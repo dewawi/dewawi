@@ -50,7 +50,7 @@ final class Mail_Service_AiWorker
 				continue;
 			}
 			$provider = $cache[$slot];
-			$message = $this->db->fetchRow('SELECT id, clientid, mailboxid, subject, bodytext, bodyhtml, attachmentcount, rawsha256, rawpath, rawsize FROM mailmessage WHERE clientid = ? AND id = ?',
+			$message = $this->db->fetchRow('SELECT id, clientid, mailboxid, subject, bodytext, bodyhtml, attachmentcount, rawsha256, rawpath, rawsize, receivedutc FROM mailmessage WHERE clientid = ? AND id = ?',
 				[$client, (int)$job['mailmessageid']]);
 			if (!$message || !$this->allowed($job, $job['state'])) {
 				$result['discarded'] += $this->finish($job, $job['state'], ['state' => 'discarded']);
@@ -87,6 +87,7 @@ final class Mail_Service_AiWorker
 					'category' => $hint['category'], 'priority' => $hint['priority'],
 					'reply' => $hint['reply'], 'summary' => $hint['summary'], 'nextstep' => $hint['nextstep'], 'deadline' => $hint['deadline'] !== '' ? $hint['deadline'] : null,
 					'omitted' => $hint['omitted'] ? implode(',', $hint['omitted']) : null,
+					'duedate' => $hint['deadline'] !== '' ? Mail_Service_Deadline::resolve($hint['deadline'], (string)$message['receivedutc'], $this->zone($client)) : null,
 					'truncated' => $input['truncated'] ? 1 : 0, 'model' => $provider->model(), 'version' => Mail_Service_Ai::VERSION,
 					'inputtokens' => $usage['input'] ?? null, 'outputtokens' => $usage['output'] ?? null]);
 				if ($kept) $result['done']++;
@@ -251,6 +252,13 @@ final class Mail_Service_AiWorker
 	}
 
 	// Ends or returns the item only while it is still in this state and generation. @return int 1 when changed
+	// Time zone of a tenant (its configuration), for the day a deadline names; UTC when none is set.
+	private function zone(int $client): DateTimeZone
+	{
+		$name = (string)$this->db->fetchOne('SELECT timezone FROM config WHERE clientid = ? LIMIT 1', [$client]);
+		return new DateTimeZone(in_array($name, timezone_identifiers_list(), true) ? $name : 'UTC');
+	}
+
 	private function finish(array $job, string $state, array $values): int
 	{
 		$values += ['finished' => gmdate('Y-m-d H:i:s'), 'detail' => null];

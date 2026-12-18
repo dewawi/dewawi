@@ -281,12 +281,23 @@
 .dw-mail-triage { display: flex; flex-direction: column; gap: var(--dw-space-2); margin-bottom: var(--dw-space-3); }
 .dw-mail-triage p { margin: 0; overflow-wrap: anywhere; }
 .dw-mail-triage__ranks { display: flex; flex-wrap: wrap; gap: var(--dw-space-1) var(--dw-space-3); }
-.dw-mail-triage__rank--urgent strong { color: var(--dw-color-danger-text); }
+.dw-mail-triage__rank--due strong, .dw-mail-triage__rank--urgent strong { color: var(--dw-color-danger-text); }
 .dw-mail-triage__review { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2) var(--dw-space-3); }
 .dw-mail-list__section th { padding-top: var(--dw-space-3); background: var(--dw-color-surface-hover); font-size: var(--dw-font-size-sm); text-align: left; }
-.dw-mail-list__section--urgent th { color: var(--dw-color-danger-text); }
+.dw-mail-list__section--due th, .dw-mail-list__section--urgent th { color: var(--dw-color-danger-text); }
 .dw-mail-reason { display: block; margin-top: var(--dw-space-1); font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-reason__deadline { font-weight: 600; }
+.dw-mail-reason__deadline .dw-mail-muted { font-weight: normal; }
+.dw-mail-reason__due { color: var(--dw-color-danger-text); }
+.dw-mail-follow { margin: var(--dw-space-3) 0; padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
+.dw-mail-follow > summary { cursor: pointer; overflow-wrap: anywhere; }
+.dw-mail-follow > summary .dw-mail-muted { margin-left: var(--dw-space-2); }
+.dw-mail-follow__body { display: flex; flex-direction: column; gap: var(--dw-space-2); margin-top: var(--dw-space-2); }
+.dw-mail-follow__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1) var(--dw-space-2); }
+.dw-mail-follow__label { min-width: 9rem; font-weight: 600; }
+.dw-mail-follow__form { display: inline-flex; align-items: center; gap: var(--dw-space-1); }
+.dw-mail-follow__body p, .dw-mail-follow__log ol { margin: 0; }
+.dw-mail-follow__log ol { padding-left: var(--dw-space-4); font-size: var(--dw-font-size-sm); }
 .dw-mail-row-action { margin: var(--dw-space-1) var(--dw-space-2) 0 0; }
 .dw-mail-row-action .dw-btn { min-height: 32px; padding: 0 var(--dw-space-2); font-size: var(--dw-font-size-sm); }
 .dw-mail-tidy { display: flex; flex-direction: column; gap: var(--dw-space-2); }
@@ -301,6 +312,9 @@
 	.dw-mail-views__item { flex: 1 1 auto; justify-content: center; min-height: 44px; padding: 0 var(--dw-space-2); }
 	.dw-mail-row-action .dw-btn { min-height: 44px; }
 	.dw-mail-list__section th { display: block; }
+	.dw-mail-follow > summary { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; }
+	.dw-mail-follow .dw-btn, .dw-mail-follow .dw-select, .dw-mail-follow .dw-input { min-height: 44px; }
+	.dw-mail-follow__label { flex-basis: 100%; }
 }
 
 /* Moving on the mail server (E4.3): the bar of a list of one mailbox, the selection column and the outcome. */

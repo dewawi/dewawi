@@ -46,8 +46,24 @@ class Mail_IndexController extends Zend_Controller_Action
 				'tidy' => $filter['view'] === 'tidy' && $filter['group'] === '' ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone()) : null,
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
 				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($list['rows']),
-				'checked' => $this->checked()] + $this->status($mailboxes));
+				'checked' => $this->checked(), 'replyable' => $filter['view'] === 'open' ? $this->replyable($list['rows']) : []] + $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// Mailboxes of listed matters that wait for our reply from which this user can answer now (a usable sender), so the
+	// open view offers "Antworten" only where the editor would accept it; one check per mailbox.
+	private function replyable(array $rows): array
+	{
+		$sources = [];
+		foreach ($rows as $row) if ((int)$row['openrank'] === 3) $sources[(int)$row['mailboxid']] ??= (int)$row['id'];
+		if (!$sources) return [];
+		try { $compose = new Mail_Service_Compose(); } catch (RuntimeException $exception) { return []; }
+		$usable = [];
+		foreach ($sources as $mailboxId => $id) {
+			try { $usable[$mailboxId] = (bool)array_filter($compose->allowed('reply', $compose->source($id)), static fn(array $identity) => $identity['problem'] === null); }
+			catch (RuntimeException $exception) { $usable[$mailboxId] = false; }
+		}
+		return $usable;
 	}
 
 	// Selected place of the list: a folder (which implies its mailbox), otherwise the INBOX of one or all mailboxes.
@@ -187,11 +203,13 @@ class Mail_IndexController extends Zend_Controller_Action
 			[$mailboxId, $folder] = $this->place($post);
 			$upto = filter_var($post['upto'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
 			if ($upto === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-			$this->inbox()->review($mailboxId, $folder, $upto);
 			$context = $this->context($post);
+			// A narrowed list showed only part of the messages: finishing the review there would hide the others.
+			$narrowed = Mail_Model_Inbox::narrowed(Mail_Model_Inbox::filter($post)) || Mail_Model_Inbox::invalidFilter($post);
+			if (!$narrowed) $this->inbox()->review($mailboxId, $folder, $upto);
 		} catch (Exception $exception) { return $this->failure($exception); }
 		unset($context['page']);
-		$this->back(['action' => 'index'] + $context + ['notice' => 'reviewed']);
+		$this->back(['action' => 'index'] + $context + ['notice' => $narrowed ? 'review_narrowed' : 'reviewed']);
 	}
 
 	/**
@@ -249,6 +267,34 @@ class Mail_IndexController extends Zend_Controller_Action
 			if ($notice === 'work_done') $context = $this->home($this->inbox()->message($id), $context);
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(($notice === 'work_done' ? ['action' => 'index'] : ['action' => 'message', 'id' => $id]) + $context + ['notice' => $notice]);
+	}
+
+	/**
+	 * The matter of a message as people decide it and follow-ups (Mail_Service_Follow): what is to be done, the deadline,
+	 * the team's or a private follow-up. Bound to the revision of the matter the page showed; a conflict shows the message
+	 * with the current state. Back to the message.
+	 */
+	public function followAction()
+	{
+		try {
+			$this->post();
+			$post = $this->getRequest()->getPost();
+			$id = $this->id('id');
+			$revision = filter_var($post['revision'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 4294967295]]);
+			$text = static fn(string $name): string => is_string($post[$name] ?? null) ? $post[$name] : '';
+			if ($revision === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$context = $this->context($post);
+			$message = $this->inbox()->message($id);
+			// The need comes as one choice: waiting carries with whom we wait (waiting.customer).
+			[$value, $waitingon] = $text('op') === 'need' ? array_pad(explode('.', $text('value'), 2), 2, '') : [$text('value'), ''];
+			try {
+				$notice = (new Mail_Service_Follow($this->zone()))->change($message, $text('op'), $value, $revision, $waitingon, $text('scope') ?: 'team');
+			} catch (RuntimeException $exception) {
+				if ($exception->getCode() !== 409 && $exception->getMessage() !== 'MAIL_FOLLOW_DATE') throw $exception;
+				$notice = $exception->getCode() === 409 ? 'conflict' : 'follow_date';
+			}
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->back(['action' => 'message', 'id' => $id] + $context + ['notice' => $notice]);
 	}
 
 	/**
@@ -535,7 +581,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'mark_important', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
 	}
 
 	public function messageAction()
@@ -549,11 +595,13 @@ class Mail_IndexController extends Zend_Controller_Action
 			$notice = (string)$this->_getParam('notice', '');
 			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $this->inbox()->unverifiedAttachments($message),
 				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message), 'moves' => $this->inbox()->moveTargets($message),
-				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
+				'follow' => (new Mail_Service_Follow($this->zone()))->state($message),
+				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', ...self::FOLLOW_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
+	private const FOLLOW_NOTICES = ['follow_need', 'follow_deadline', 'follow_followup', 'follow_unchanged', 'follow_date'];
 	private const LINK_NOTICES = ['link_added', 'link_removed', 'link_corrected', 'link_unchanged', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'contact_created', 'person_created'];
 
 	/**

@@ -109,7 +109,11 @@ existing results to the time they were finished; no other data changes. 025 adds
 (the state a message had in its check of existing messages when a later request took it over, so the
 progress of that check stays as it was); existing items get none, it changes no data. 026 adds
 `mailai.omitted` (the optional parts of an AI hint left out instead of being shortened, so the hint
-asks for a look at the original); existing results get none, it changes no data. The 1.1.8
+asks for a look at the original); existing results get none, it changes no data. 027 adds
+`mailai.duedate` (the day an AI deadline names unambiguously), `mailfollow` (the open matter as
+members decided it, a confirmed deadline, the follow-up day and private reminders) and
+`mailfollowlog` (who changed it or the processing state, and when, as fixed codes); it creates no rows
+and changes no data. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

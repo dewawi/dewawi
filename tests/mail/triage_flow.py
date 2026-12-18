@@ -141,7 +141,7 @@ check(status == 200 and -1 not in order and order == sorted(order), f'Open view 
 check('Frist: „morgen“ (Mail vom' in body and 'Antwort erbeten – keine gesendete Antwort bekannt' in body and 'Nächster Schritt: Techniker schicken' in body and 'KI-Ergebnis unklar' in body
       and 'Noch nicht mit KI geprüft' in body, 'Reasons: deadline in its own words with the date of its message, uncertain reply, next step, to check')
 check('Kälte-News' not in body and 'Backup erfolgreich' not in body and 'Gewinnspiel' not in body and 'Verbandsnews' not in body, 'Mass mail is not open')
-check(body.count('<tr class="dw-mail-list__section ') == 4 and 'Dringend <strong>1</strong>' in body and 'Zu prüfen <strong>2</strong>' in body and 'aria-current="page">Was ist offen?' in body,
+check(body.count('<tr class="dw-mail-list__section ') == 3 and 'Dringend oder Frist <strong>2</strong>' in body and 'Zu prüfen <strong>2</strong>' in body and 'aria-current="page">Was ist offen?' in body,
       'Sections, counts per rank, the active tab')
 check('>Kundendienst<' in body and '>Unterwegs<' in body and 'Seit meiner letzten Durchsicht' in body and 'Durchsicht abschließen' in body, 'Combined view names the mailbox of each row; review controls')
 check('Ungelesen und noch nicht mit KI geprüft in Unterwegs: 1' in body and f'mailbox={own}&amp;aistate=unchecked' in body, 'Unchecked messages point to the existing check')
@@ -240,8 +240,8 @@ script = r'''
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
-texts = {'de_DE': {'open': 'Was ist offen?', 'tidy': 'Aufräumen', 'urgent': 'Dringend', 'deadline': 'Frist: „morgen“', 'back': 'Zurück zur Liste', 'done': 'Erledigt', 'important': 'Doch wichtig', 'finish': 'Durchsicht abschließen'},
-         'en_US': {'open': 'What is open?', 'tidy': 'Tidy up', 'urgent': 'Urgent', 'deadline': 'Deadline: “morgen”', 'back': 'Back to the list', 'done': 'Done', 'important': 'Important after all', 'finish': 'Finish review'}}
+texts = {'de_DE': {'open': 'Was ist offen?', 'tidy': 'Aufräumen', 'urgent': 'Dringend oder Frist', 'deadline': 'Frist: „morgen“', 'back': 'Zurück zur Liste', 'done': 'Erledigt', 'important': 'Doch wichtig', 'finish': 'Durchsicht abschließen'},
+         'en_US': {'open': 'What is open?', 'tidy': 'Tidy up', 'urgent': 'Urgent or deadline', 'deadline': 'Deadline: “morgen”', 'back': 'Back to the list', 'done': 'Done', 'important': 'Important after all', 'finish': 'Finish review'}}
 shots = work/'screenshots'
 shots.mkdir(exist_ok=True)
 chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']

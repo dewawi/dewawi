@@ -4190,6 +4190,7 @@ CREATE TABLE `mailai` (
   `nextstep` varchar(160) DEFAULT NULL,
   `deadline` varchar(160) DEFAULT NULL,
   `omitted` varchar(32) CHARACTER SET ascii DEFAULT NULL,
+  `duedate` date DEFAULT NULL,
   `truncated` tinyint(1) NOT NULL DEFAULT 0,
   `model` varchar(64) CHARACTER SET ascii DEFAULT NULL,
   `version` smallint(5) unsigned DEFAULT NULL,
@@ -4266,6 +4267,41 @@ CREATE TABLE `mailreview` (
   `reviewed` datetime NOT NULL,
   PRIMARY KEY (`clientid`, `userid`, `mailboxid`),
   CONSTRAINT `mailreview_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `mailfollow` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `mailboxid` int(11) NOT NULL,
+  `mailmessageid` int(11) NOT NULL,
+  `userid` int(11) NOT NULL DEFAULT 0,
+  `need` varchar(16) CHARACTER SET ascii DEFAULT NULL,
+  `waitingon` varchar(16) CHARACTER SET ascii DEFAULT NULL,
+  `deadlineset` tinyint(1) NOT NULL DEFAULT 0,
+  `deadline` date DEFAULT NULL,
+  `followup` date DEFAULT NULL,
+  `revision` int(10) unsigned NOT NULL DEFAULT 0,
+  `changedby` int(11) NOT NULL,
+  `changed` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `message_user` (`clientid`, `mailmessageid`, `userid`),
+  KEY `mailbox_followup` (`clientid`, `mailboxid`, `followup`),
+  CONSTRAINT `mailfollow_message` FOREIGN KEY (`clientid`, `mailmessageid`) REFERENCES `mailmessage` (`clientid`, `id`) ON DELETE CASCADE ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `mailfollowlog` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `mailboxid` int(11) NOT NULL,
+  `mailmessageid` int(11) NOT NULL,
+  `userid` int(11) NOT NULL DEFAULT 0,
+  `actor` int(11) NOT NULL,
+  `action` varchar(16) CHARACTER SET ascii NOT NULL,
+  `value` varchar(32) CHARACTER SET ascii DEFAULT NULL,
+  `created` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `message_log` (`clientid`, `mailmessageid`, `id`),
+  CONSTRAINT `mailfollowlog_message` FOREIGN KEY (`clientid`, `mailmessageid`) REFERENCES `mailmessage` (`clientid`, `id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `mailmove` (

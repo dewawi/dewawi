@@ -179,15 +179,20 @@ $open = static fn(int $user, array $filter = [], ?int $mailbox = null, int $page
 $listed = $open(2101);
 $rows = array_column($listed['rows'], null, 'id');
 $ranks = array_map('intval', array_column($listed['rows'], 'openrank', 'id'));
-$expected = [$fault => 1, $delivery => 2, $request => 3, $ids['order'][0] => 3, $ids['order'][1] => 3, $complaint => 3, $taken => 3, $teamNews[0] => 3, $unclear => 4, $listscan => 4]
-	+ array_fill_keys($ids['plain'], 4);
+// The answered order still needs its order entered (internal work); a sent answer alone closes nothing.
+$expected = [$fault => 2, $delivery => 2, $request => 3, $ids['order'][0] => 4, $ids['order'][1] => 3, $complaint => 3, $taken => 4, $teamNews[0] => 4, $unclear => 6, $listscan => 6]
+	+ array_fill_keys($ids['plain'], 6);
 ksort($expected);
 ksort($ranks);
-check($ranks === $expected && $listed['total'] === 15, 'Open: urgent, deadline, reply and work, to check, nothing else: ' . json_encode($ranks));
+check($ranks === $expected && $listed['total'] === 15, 'Open: urgent or a deadline, a reply, internal work, to check, nothing else: ' . json_encode($ranks));
 $sorted = array_map('intval', array_column($listed['rows'], 'openrank'));
 $ascending = $sorted;
 sort($ascending);
-check($sorted === $ascending && (int)$listed['rows'][0]['id'] === $fault && (int)$listed['rows'][1]['id'] === $delivery, 'Ranked: the urgent fault first, then the deadline; ranks never go back down the list');
+$top = [(int)$listed['rows'][0]['id'], (int)$listed['rows'][1]['id']];
+sort($top);
+$pair = [$fault, $delivery];
+sort($pair);
+check($sorted === $ascending && $top === $pair, 'Ranked: the urgent fault and the deadline first; ranks never go back down the list');
 check(!isset($rows[$finished]) && !isset($rows[$foreign]) && !array_intersect(array_keys($rows), array_merge($ids['news'], $ids['auto'], $ids['spam'], $ids['routine'], array_slice($teamNews, 1))),
 	'Not open: done requests, another user\'s mailbox, newsletters, notifications, spam, routine messages');
 $hints = $inbox(2101)->hints($listed['rows']);
@@ -197,7 +202,7 @@ check($rows[$answered]['replied'] !== '' && $rows[$ids['order'][1]]['replied'] =
 	'A known answer is shown, a missing one stays uncertain; to check: unclear result, not checked yet');
 check($inbox(2101)->messages($trip, 1, ['view' => 'open'], $utc)['total'] === 12 && $inbox(2101)->messages($team, 1, ['view' => 'open'], $utc)['total'] === 3, 'One mailbox at a time: 12 personal, 3 shared');
 $triage = $inbox(2101)->triage(null, null, [], $utc);
-check($triage['ranks'] === [1 => 1, 2 => 1, 3 => 6, 4 => 7] && $triage['older'] === 0 && $triage['unchecked'] == [$trip => 6, $team => 2] && $triage['upto'] === end($teamNews),
+check($triage['ranks'] === [2 => 2, 3 => 3, 4 => 3, 6 => 7] && $triage['older'] === 0 && $triage['unchecked'] == [$trip => 6, $team => 2] && $triage['upto'] === end($teamNews),
 	'Overview: counts per rank, unchecked messages per mailbox, newest message: ' . json_encode($triage));
 
 // Since the last review: the request read before the trip is older, but still counted and listed without the selection.
@@ -238,7 +243,7 @@ check($kinds == ['news' => 8, 'auto' => 3, 'spam' => 1] && (int)$groups[$team . 
 	&& count($groups[$newsGroup]['examples']) === 3 && $groups[$newsGroup]['first'] < $groups[$newsGroup]['last'], 'Kinds, the shared newsletters without the reopened one, examples and period');
 // "Doch wichtig" takes one out of its group and lists it as open; removing the mark puts it back.
 $inbox(2101)->flag($ids['news'][3], 'important');
-check(count($members($newsGroup)) === 21 && (int)array_column($open(2101)['rows'], 'openrank', 'id')[$ids['news'][3]] === 3, 'Important after all: out of the group, open');
+check(count($members($newsGroup)) === 21 && (int)array_column($open(2101)['rows'], 'openrank', 'id')[$ids['news'][3]] === 4, 'Important after all: out of the group, open');
 $inbox(2101)->flag($ids['news'][3], 'clear');
 check(count($members($newsGroup)) === 22, 'Mark removed: back in its group');
 // No downgrade because a check is missing: the 12 unchecked newsletters are in the group by their list, unchecked plain

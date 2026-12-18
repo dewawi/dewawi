@@ -1631,8 +1631,9 @@ AI button, readers see no tick. Rows whose check is waiting or running have no A
    `020-mail-ai-bulk` the empty table `mailaibulk` and `mailai.bulkid`, `023-mail-ai-failures`
    the empty table `mailaifailure` and `mailai.detail`, `024-mail-ai-repeat` `mailai.checked`,
    taken over from the finish time of existing results, `025-mail-ai-bulk-state` `mailai.bulkstate`,
-   empty for existing items, `026-mail-ai-omitted` `mailai.omitted`, empty for existing items; back up
-   and check the state before). The update page offers 023 to 026 only on the terminal route (their
+   empty for existing items, `026-mail-ai-omitted` `mailai.omitted`, empty for existing items,
+   `027-mail-follow-up` `mailai.duedate` and the empty tables `mailfollow` and `mailfollowlog`; back up
+   and check the state before). The update page offers 023 to 027 only on the terminal route (their
    column definitions with character set and position,
    the foreign key of 023 and the data change of 024 are outside the browser route): after the
    approval it shows the complete command, with `systemUpdates.phpCliPath` set in
@@ -1779,20 +1780,33 @@ After an absence with hundreds of arrivals the INBOX list offers two further vie
 for one mailbox or *Alle Posteingänge* (each row then names its mailbox). They only read: showing,
 filtering and paging request no AI check and change nothing on the mail server.
 
-- **Was ist offen?** ranks the messages that need work, newest first within a rank:
-  1. *Dringend* – an AI hint with urgent priority.
-  2. *Frist genannt* – the AI hint names a deadline. It is shown in the words of the message with
-     the date of that message (*Frist: „morgen“ (Mail vom 14.12.2026)*) and never converted into a
-     date: "morgen" in an old message is not tomorrow. A deadline calendar is not part of E4.2.
-  3. *Antwort oder Bearbeitung nötig* – a reply asked for (AI), a request category (Angebotsanfrage,
-     Bestellung, Service, Reklamation), an open or taken request of a shared mailbox, or a message
-     marked important. Read messages stay here: reading is not finishing. A requested reply shows
-     *Antwort gesendet am …* when an answer is known (sent through DEWAWI, or a message of the
-     mailbox from its own address that refers to it); otherwise *keine gesendete Antwort bekannt
-     (vielleicht anders beantwortet)* – an answer from another program or address stays unknown.
-  4. *Zu prüfen* – a failed check, one that needs a person (attachment only, unreadable), an unclear
+- **Was ist offen?** ranks the messages that need work; within a rank the earliest deadline or
+  follow-up comes first, then the newest message:
+  1. *Überfällig oder heute fällig* – a deadline or follow-up (the team's, or the user's own
+     reminder) on or before today in the tenant time zone; the row says *überfällig* or *heute fällig*.
+  2. *Dringend oder Frist* – an AI hint with urgent priority, or a deadline. A deadline is shown as a
+     day only when it is certain: confirmed by a person, or named by the AI in words that give exactly
+     one day relative to the message (below); the row then shows the day with the words and the date of
+     the message (*Frist: Fr., 18.12.2026 („morgen“, Mail vom 17.12.2026)*). Otherwise the words stay
+     as they are, with *Datum unklar – bitte an der Nachricht bestätigen*: "morgen" in an old message is
+     not tomorrow, and no date is invented.
+  3. *Antwort nötig* – people decided *Wir müssen antworten*, the AI asks for a reply that is not yet
+     known as sent, or a new message arrived in the conversation of a matter we wait for (below).
+     A requested reply shows *Antwort gesendet am …* when an answer is known (sent through DEWAWI, or a
+     message of the mailbox from its own address that refers to it); otherwise *keine gesendete Antwort
+     bekannt (vielleicht anders beantwortet)* – an answer from another program or address stays
+     unknown. A sent answer alone never closes a matter. Where the user may answer, the row's main
+     action is *Antworten* (the existing draft, nothing is sent).
+  4. *Interne Bearbeitung* – people decided so, a request category (Angebotsanfrage, Bestellung,
+     Service, Reklamation), an open or taken request of a shared mailbox, or a message marked
+     important. Read messages stay: reading is not finishing.
+  5. *Wir warten* – people decided that we wait for the customer, the supplier or an internal answer,
+     an answered request, or a follow-up that is not due yet.
+  6. *Zu prüfen* – a failed check, one that needs a person (attachment only, unreadable), an unclear
      AI result, and unread messages without a result. Mass mail declared by its headers is not
      listed here only because a check is missing; with attachments it is.
+  What people decided at the message (*Vorgang*, below) wins over the AI hint: a later AI check never
+  changes it, and the AI's reply note gives way to it.
   Done requests (shared: the processing state; personal: *Erledigt*) leave the view. Each row shows
   the reason, the AI hint, the next step and in shared mailboxes who works on it. Personal mailboxes
   have no team states; their owner marks a message *Erledigt* (and *Wieder öffnen*); editors of a
@@ -1804,7 +1818,10 @@ filtering and paging request no AI check and change nothing on the mail server.
 - **Seit meiner letzten Durchsicht** narrows the view to messages that arrived after the user's
   last finished review (per user and mailbox, `mailreview`). Only *Durchsicht abschließen* moves it,
   up to the newest message the page showed: opening, reading, retrieving, colleagues' work and their
-  own reviews do not, and messages that arrive meanwhile stay new. Older open matters stay counted
+  own reviews do not, and messages that arrive meanwhile stay new. A review can only be finished
+  in the unfiltered view: with a search or filter the page hides other messages, so it offers the
+  unfiltered view instead (*Durchsicht nur ohne Filter abschließbar*) and a forged request stores
+  nothing. Older open matters stay counted
   (*Ältere offene Vorgänge ausgeblendet: n*) and one click away.
 - **Aufräumen** suggests groups of at least two messages of the INBOX, largest first (at most 50):
   *Newsletter und Werbung* (a mailing list by `List-Id` or `Precedence: bulk/list/junk`, or the AI
@@ -1814,7 +1831,9 @@ filtering and paging request no AI check and change nothing on the mail server.
   result is required, so an unsubscribe link alone is not enough. Never suggested: messages with
   attachments or ERP assignments, marked important, taken or reopened by a person, and messages
   whose AI result names business (Angebotsanfrage, Bestellung, Service, Reklamation, Lieferung,
-  Buchhaltung), urgency, a reply, a deadline or an unclear case. Each group shows its kind, sender,
+  Buchhaltung), urgency, a reply, a deadline or an unclear case, messages with a matter or a
+  follow-up set by a person, and messages whose requested check has no result yet. A delivery delay
+  with a deadline sent in the layout of a newsletter therefore stays among the open matters. Each group shows its kind, sender,
   mailbox, number, unread ones, period and three subjects; *Alle n anzeigen* lists all of them.
   *Doch wichtig* takes a misplaced message out and lists it among the open matters. Nothing is moved
   or deleted automatically.
@@ -1826,6 +1845,44 @@ filtering and paging request no AI check and change nothing on the mail server.
   `bulkkey`). Messages stored before migration `021` get them from the minute worker, at most 500
   per start from the head of the stored original (index `bulk_pending`); until then they are no
   candidates for tidying up. An original that cannot be read records none.
+
+### Vorgang und Wiedervorlage
+
+The message page shows the matter of a message, folded below one line (*Vorgang: Wir warten auf den
+Lieferanten · Frist Do., 17.12.2026 überfällig · Wiedervorlage Sa., 19.12.2026*); it opens after a
+change. Nothing here sends, moves or closes a message, and no reminder leaves DEWAWI.
+
+- **Was ist zu tun?** *Nach den Hinweisen* (the default: the AI hint and the processing state rank the
+  message), *Wir müssen antworten*, *Interne Bearbeitung*, *Wir warten auf den Kunden / den
+  Lieferanten / eine interne Rückmeldung*. While we wait, a later message of the conversation that
+  refers to the message by `In-Reply-To` or `References` (never by subject) brings it back as
+  *Antwort nötig* with *Neue Nachricht im Verlauf eingegangen*.
+- **Frist.** The AI deadline is shown in its words with the date of the message and, when it gives
+  exactly one day, as a proposal to confirm (*Vorschlag: Fr., 18.12.2026 – bitte bestätigen*). A
+  person confirms or corrects the day, removes the deadline (*Keine Frist*) or returns to the AI hint.
+  The day of AI words is resolved when the hint is stored (`mailai.duedate`), relative to the day of
+  the message in the tenant time zone: *heute*, *morgen*, *übermorgen*, a weekday (the next one after
+  the message day), `2026-12-18`, `18.12.2026`, `18.12.`, *18. Dezember*, *December 18th* and their
+  English forms. Ranges and vague words (*nicht vor*, *ab*, *nach*, *bis Ende*, *nächste Woche*, *KW*,
+  *zeitnah*, *asap*), more than one day, a day before the message or more than a year later give no
+  day. Hints stored before migration 027 have no day until they are checked again; their words stay.
+- **Wiedervorlage.** *Morgen*, *Nächste Woche* (its Monday) or a day, in the tenant time zone; not in
+  the past, at most two years ahead; *Entfernen*. A due follow-up lists the message under
+  *Überfällig oder heute fällig*.
+- **Shared mailboxes.** Matter, deadline and follow-up belong to the team and are changed by members
+  with *Bearbeiten erlauben*; the processing state shows who took the request and whether an answer
+  is known, as before. Every member may also keep a reminder *Nur für mich* that nobody else sees,
+  neither in the list nor in the history. In a personal mailbox its owner sets the matter.
+- **History.** *Verlauf* lists the last 20 changes of the matter and of the processing state (taken,
+  handed over to whom, released, done, reopened) and marks, with who and when; private reminders
+  only for their owner. Only fixed codes and days are stored (`mailfollowlog`), no content.
+- **Conflicts.** Every form carries the revision of the matter it showed: an old page or a second
+  member changes nothing unseen (*Diese Anfrage wurde inzwischen geändert …*), the same change twice
+  shows *Keine Änderung*. Rights are checked again on every request; changes need POST with the
+  CSRF token.
+- **Data.** Migration `1.1.9-1.2.0/027-mail-follow-up.sql` adds `mailai.duedate` and the tables
+  `mailfollow` (one row per message for the team, `userid` 0, and one per private reminder) and
+  `mailfollowlog`, both removed with their message. Nothing existing is changed.
 
 ### Archivieren, Spam und Papierkorb (E4.3)
 
@@ -2092,6 +2149,20 @@ tenant); the old messages stay in the existing mailbox.
   the check, 150 in all) and 50 (40 and 50), and 20,000 further messages. `tests/mail/triage_flow.py`
   adds HTTP, CSRF and method checks and Chromium in German and English at 1280/390 px (tabs, ranked
   view, message and back, *Erledigt*, groups, *Doch wichtig*, review) with screenshots.
+  `tests/mail/follow.php` covers the matter and follow-ups on the model: the resolution of deadline
+  words (relative words, weekdays, dates with and without year, month names, vague words, ranges,
+  several days, days before the message, the tenant time zone around midnight), the ranks with and
+  without decisions, a later AI check that changes nothing people decided, an answer that arrives
+  while we wait (by `In-Reply-To`), confirming, removing and returning to the AI deadline,
+  follow-ups (tomorrow, next week, a day, past and invalid days), done and reopened requests, rights
+  (owner, editor, reader, non-member, other tenant), the revision conflict, private reminders
+  (invisible to others in list and history), the history of processing changes without content,
+  tidying that never offers decided matters, `narrowed()` and the worker storing the day of a
+  deadline. `tests/mail/follow_flow.py` adds HTTP, CSRF and method checks and the example of the
+  order (we wait for the supplier, the customer writes earlier, a colleague takes over, the deadline
+  expires, the request is done), a delivery delay with a deadline in a newsletter layout, a
+  filtered pass that finishes no review, and Chromium in German and English at 1280/390 px (folded
+  matter, need, follow-up and removal, history, sections) with screenshots.
   `tests/mail/move.php` covers moving on the synthetic IMAP server: rights (owner, non-member,
   reader, editor, members with the move permission, administrator, other tenant, tenant switch,
   permission withdrawn between request and execution, invalid ids, targets and tokens), one message
@@ -2580,7 +2651,7 @@ shared mailbox after a trip: 368 messages in the INBOXes (8 pages of 50).
 |---|---|---|
 | urgent fault report | row 266 | row 1 |
 | changed delivery confirmation | row 271 | row 2 |
-| request read before the trip | row 363 | row 8 |
+| request read before the trip | row 363 | row 5 (row 8 before the ranks of 027: a reply now comes before internal work) |
 | unclear message with attachment | row 194 | row 16 |
 
 *Was ist offen?* lists 16 messages on one page instead of 368 on eight; none of the four is missed.

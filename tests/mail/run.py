@@ -130,6 +130,8 @@ try:
     subprocess.run(['php', str(root/'tests/mail/triage.php')], check=True, env=env)
     # Moving messages on the mail server: rights, lists, server effect, move back and failures (E4.3).
     subprocess.run(['php', str(root/'tests/mail/move.php')], check=True, env=env)
+    # Open matters decided by people, deadlines and follow-ups.
+    subprocess.run(['php', str(root/'tests/mail/follow.php')], check=True, env=env)
     # AI checks of chosen messages: failure reasons, checks of existing messages by date, selection and repetition.
     subprocess.run(['php', str(root/'tests/mail/ai_select.php')], check=True, env=env)
     subprocess.run([sys.executable, '-B', str(root/'tests/mail/ai_api.py'), str(work)], check=True, env=env)
@@ -161,6 +163,8 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/ai_personal_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/triage_flow.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/follow_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/move_flow.py'), str(work), address])
         if not result.returncode:

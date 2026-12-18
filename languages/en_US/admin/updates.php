@@ -33,6 +33,7 @@
     'UPDATES_MIGRATION_MAIL_AI_REPEAT' => 'Email: the last AI result stays while a check is repeated',
     'UPDATES_MIGRATION_MAIL_AI_BULK_STATE' => 'Email: the progress of a check of existing messages stays when a message is checked again',
     'UPDATES_MIGRATION_MAIL_AI_OMITTED' => 'Email: unsafe parts of an AI hint are left out and marked instead of being shortened',
+    'UPDATES_MIGRATION_MAIL_FOLLOW_UP' => 'Email: follow-ups, confirmed deadlines and the state of open matters as people decided it',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

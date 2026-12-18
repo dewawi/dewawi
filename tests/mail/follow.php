@@ -1,0 +1,216 @@
+<?php
+
+// Open matters decided by people and follow-ups (Mail_Service_Follow, Mail_Model_Inbox open ranks): the day an AI deadline
+// names (Mail_Service_Deadline) and nothing guessed; overdue and due today first; what people decided wins over a later AI
+// result; waiting with an answer that arrives before the follow-up; a sent answer alone closes nothing; confirmed and
+// removed deadlines; team and private follow-ups; rights (owner, editor, reader, other tenant, administrator), revisions,
+// invalid values; the history of the matter and the processing state, private entries only for their user; tidy-up
+// protection; a review is finished only on an unfiltered list. Synthetic data only; nothing reaches a network.
+require __DIR__ . '/bootstrap.php';
+
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
+$checks = 0;
+function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
+function fails(callable $run): string { try { $run(); return 'none'; } catch (Throwable $e) { return $e->getMessage() . '/' . $e->getCode(); } }
+
+// --- The day a deadline names ----------------------------------------------------------------------------------------
+$berlin = new DateTimeZone('Europe/Berlin');
+// Wednesday, 16.12.2026, 10:00 in Berlin.
+$wednesday = '2026-12-16 09:00:00';
+foreach ([
+	'heute bis 14 Uhr' => '2026-12-16', 'Heute Morgen' => '2026-12-16', 'morgen früh' => '2026-12-17', 'übermorgen' => '2026-12-18', 'bis Freitag' => '2026-12-18',
+	'Freitag, 18.12.' => '2026-12-18', 'bis 18.12.2026' => '2026-12-18', '18.12.26' => '2026-12-18', '2027-01-08' => '2027-01-08', 'January 8th, 2027' => '2027-01-08', 'by tomorrow' => '2026-12-17',
+	'Lieferung 1.240,00 EUR bis 20.12.' => '2026-12-20', '18. Dezember' => '2026-12-18',
+	// Nothing guessed: a weekday that contradicts the date, the weekday of the message, "nächsten", a day without year before
+	// the message, vague periods, a start instead of a deadline, two days, an impossible date, no day at all.
+	'Freitag, 19.12.' => null, 'bis Mittwoch' => null, 'nächsten Freitag' => null, 'bis 15.12.' => null, '8. Januar' => null, 'Ende der Woche' => null, 'KW 52' => null,
+	'zeitnah' => null, 'nicht vor dem 3. März 2027' => null, 'ab Montag' => null, 'bis 20.12. oder 21.12.' => null, '31.02.2027' => null, '12,5 kg' => null, 'Dezember 2026' => null, '' => null,
+] as $words => $day) check(Mail_Service_Deadline::resolve($words, $wednesday, $berlin) === $day, "Deadline \"$words\": " . var_export(Mail_Service_Deadline::resolve($words, $wednesday, $berlin), true));
+// Relative to the message in the tenant time zone: 23:30 UTC is already the next day in Berlin.
+check(Mail_Service_Deadline::resolve('morgen', '2026-12-16 23:30:00', $berlin) === '2026-12-18' && Mail_Service_Deadline::resolve('morgen', '2026-12-16 23:30:00', new DateTimeZone('UTC')) === '2026-12-17',
+	'"morgen" counts from the day of the message in the tenant time zone');
+
+// --- Accounts, mailboxes, messages ----------------------------------------------------------------------------------
+// 2901 owns "Termine" and edits the shared "Vertrieb"; 2902 edits, 2903 reads "Vertrieb"; 2904 belongs to tenant 2;
+// 2905 administrates tenant 1 without membership.
+$db = Mail_Model_Database::adapter();
+$now = gmdate('Y-m-d H:i:s');
+$utc = new DateTimeZone('UTC');
+foreach ([2901 => [1, 0], 2902 => [1, 0], 2903 => [1, 0], 2904 => [2, 0], 2905 => [1, 1]] as $id => [$client, $admin]) {
+	$db->insert('user', ['id' => $id, 'name' => 'Vorgang ' . $id, 'password' => 'fixture', 'clientid' => $client, 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
+}
+$box = static function (string $name, string $type, ?int $owner, array $members) use ($db, $now): int {
+	$db->insert('mailbox', ['clientid' => 1, 'name' => $name, 'address' => strtolower($name) . '@follow.test', 'type' => $type, 'owneruserid' => $owner, 'aimode' => 'manual', 'created' => $now,
+		'imaphost' => $type === 'personal' ? 'mail.test' : null, 'imapport' => $type === 'personal' ? 993 : null, 'imapsecurity' => $type === 'personal' ? 'tls' : null, 'imapuser' => $type === 'personal' ? 'x' : null]);
+	$id = (int)$db->lastInsertId();
+	foreach ($members as $user => $canWork) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $id, 'userid' => $user, 'canwork' => $canWork, 'created' => $now]);
+	if ($owner) $db->insert('mailboxlog', ['clientid' => 1, 'mailboxid' => $id, 'action' => 'ai_manual', 'actor' => $owner, 'created' => $now]);
+	return $id;
+};
+$own = $box('Termine', 'personal', 2901, [2901 => 0]);
+$team = $box('Vertrieb', 'shared', null, [2901 => 1, 2902 => 1, 2903 => 0]);
+$counter = 0;
+$import = static function (int $mailbox, string $subject, array $headers = [], string $from = 'Kunde <kunde@kunde.test>', string $body = 'Bitte um Rückmeldung.', int $hoursAgo = 2) use ($db, &$counter): int {
+	$counter++;
+	$raw = "From: $from\r\nTo: <x@follow.test>\r\nSubject: $subject\r\nMessage-ID: <follow-$counter@example.test>\r\nDate: " . gmdate('D, d M Y H:i:s +0000', time() - $hoursAgo * 3600) . "\r\n"
+		. implode('', array_map(fn($h) => "$h\r\n", $headers)) . "Content-Type: text/plain; charset=utf-8\r\n\r\n$body\r\n";
+	return (new Mail_Service_Import($db))->import(1, $mailbox, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 7000 + $counter, 'arrival' => true, 'seen' => false])['id'];
+};
+$result = static function (int $message, string $category, string $priority = 'normal', string $reply = 'nein', string $deadline = '', ?string $due = null, string $state = 'done') use ($db): void {
+	$row = $db->fetchRow('SELECT mailboxid, rawsha256 FROM mailmessage WHERE id = ?', [$message]);
+	$db->query('DELETE FROM mailai WHERE mailmessageid = ?', [$message]);
+	$db->insert('mailai', ['clientid' => 1, 'mailboxid' => (int)$row['mailboxid'], 'mailmessageid' => $message, 'rawsha256' => $row['rawsha256'], 'origin' => 'manual', 'requestedby' => 2901, 'state' => $state,
+		'category' => $state === 'done' ? $category : null, 'priority' => $state === 'done' ? $priority : null, 'reply' => $state === 'done' ? $reply : null, 'summary' => $state === 'done' ? 'Zusammenfassung' : null,
+		'deadline' => $state === 'done' && $deadline !== '' ? $deadline : null, 'duedate' => $due, 'created' => gmdate('Y-m-d H:i:s'), 'requested' => gmdate('Y-m-d H:i:s'),
+		'finished' => $state === 'done' ? gmdate('Y-m-d H:i:s') : null, 'checked' => $state === 'done' ? gmdate('Y-m-d H:i:s') : null]);
+};
+$inbox = static function (int $user, int $client = 1): Mail_Model_Inbox { mailActor($user, $client); return new Mail_Model_Inbox(); };
+$follow = static function (int $user, int $client = 1) use ($berlin): Mail_Service_Follow { mailActor($user, $client); return new Mail_Service_Follow($berlin); };
+$change = static fn(int $user, int $id, string $op, string $value, int $revision, string $waitingon = '', string $scope = 'team') => $follow($user)->change($inbox($user)->message($id), $op, $value, $revision, $waitingon, $scope);
+$revision = static fn(int $id) => (int)$db->fetchOne('SELECT revision FROM mailfollow WHERE mailmessageid = ? AND userid = 0', [$id]);
+$open = static fn(int $user, ?int $mailbox = null, array $filter = []) => array_column($inbox($user)->messages($mailbox, 1, ['view' => 'open'] + $filter, $berlin)['rows'], null, 'id');
+$rank = static fn(int $user, int $id) => (int)($open($user)[$id]['openrank'] ?? 0);
+$today = (new DateTimeImmutable('today', $berlin));
+$day = static fn(int $days) => $today->modify(($days >= 0 ? '+' : '') . $days . ' days')->format('Y-m-d');
+// The tenant's own AI access (a synthetic key, never sent anywhere) and the settings of this run, restored at the end.
+$ini = BASE_PATH . '/configs/mail.ini';
+$original = file_get_contents($ini);
+$access = $db->fetchAll('SELECT * FROM mailaiaccess WHERE clientid = 1');
+register_shutdown_function(static function () use ($ini, $original, $db, $access): void {
+	file_put_contents($ini, $original);
+	$db->query('DELETE FROM mailaiaccess WHERE clientid = 1');
+	foreach ($access as $row) $db->insert('mailaiaccess', $row);
+	Mail_Service_Ai::reset();
+});
+file_put_contents($ini, preg_replace('/^\[ai\].*\z/ms', '', $original) . "[ai]\ncalls_per_run = 5\n");
+$sealed = DEEC_Mail_Credentials::seal($db, Mail_Service_Ai::PURPOSE, Mail_Service_Ai::context(1), 'test-follow-' . bin2hex(random_bytes(12)));
+$db->query('INSERT INTO mailaiaccess (clientid, enabled, dailylimit, credential, created, modified, modifiedby) VALUES (1, 1, 50, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(), 0)'
+	. ' ON DUPLICATE KEY UPDATE enabled = 1, dailylimit = 50, credential = VALUES(credential)', [$sealed]);
+Mail_Service_Ai::reset();
+
+// --- Ranks: due first, then what people decided, then the hints -------------------------------------------------------
+$overdue = $import($own, 'Angebot Kühlzelle – Frist');
+$result($overdue, 'Angebotsanfrage', 'normal', 'ja', 'bis Freitag', $day(-1));
+$dueToday = $import($own, 'Lieferung heute bestätigen');
+$result($dueToday, 'Lieferung', 'normal', 'nein', 'heute', $day(0));
+$vague = $import($own, 'Rückmeldung Ende der Woche');
+$result($vague, 'Sonstiges', 'normal', 'nein', 'Ende der Woche');
+$question = $import($own, 'Frage zu Pumpen');
+$result($question, 'Angebotsanfrage', 'normal', 'ja');
+$advert = $import($own, 'Rabattaktion', ['List-Id: <aktion.lieferant.test>']);
+$result($advert, 'Werbung');
+$answered = $import($own, 'Bitte um Bestätigung');
+$result($answered, 'Sonstiges', 'normal', 'ja');
+// Answered with another mail program: its copy in Sent refers to it.
+$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $own, 'sourcekey' => hash('sha256', 'follow-answer'), 'source' => 'imap', 'folder' => 'Sent', 'fromaddress' => 'termine@follow.test', 'subject' => 'AW: Bitte um Bestätigung',
+	'inreplyto' => $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$answered]), 'messageid' => '<follow-sent@follow.test>', 'receivedutc' => gmdate('Y-m-d H:i:s', time() - 600), 'parsestatus' => 'complete',
+	'rawpath' => 'files/mail/x', 'rawsize' => 1, 'rawsha256' => str_repeat('b', 64), 'bulkkind' => '', 'created' => $now]);
+$rows = $open(2901, $own);
+check((int)$rows[$overdue]['openrank'] === 1 && (int)$rows[$dueToday]['openrank'] === 1 && (int)$rows[$vague]['openrank'] === 2 && (int)$rows[$question]['openrank'] === 3 && !isset($rows[$advert])
+	&& (int)$rows[$answered]['openrank'] === 5, 'Overdue and due today first, a vague deadline with urgent ones, a reply needed, advertising not open, answered: waiting: ' . json_encode(array_map(fn($r) => (int)$r['openrank'], $rows)));
+check(array_keys($rows)[0] === $overdue && array_keys($rows)[1] === $dueToday && $rows[$overdue]['duedate'] === $day(-1) && $rows[$vague]['duedate'] === null, 'Within a rank the earliest day first; no day for vague words');
+// Critical cases stand out among read messages as well.
+$inbox(2901)->mark($overdue, true);
+check($rank(2901, $overdue) === 1, 'A read overdue matter stays first');
+
+// --- People decide; a later AI result changes nothing of it ---------------------------------------------------------
+check($change(2901, $question, 'need', 'waiting', 0, 'customer') === 'follow_need' && $rank(2901, $question) === 5, 'Waiting for the customer');
+$result($question, 'Angebotsanfrage', 'dringend', 'ja', 'heute', $day(0));
+check($rank(2901, $question) === 1 && $db->fetchOne('SELECT need FROM mailfollow WHERE mailmessageid = ?', [$question]) === 'waiting', 'A new AI result keeps the decision; only its deadline today makes it due');
+$result($question, 'Angebotsanfrage', 'dringend', 'ja');
+check($rank(2901, $question) === 5, 'Urgent by the AI does not override waiting');
+// The customer writes before the follow-up: the answer is listed and the matter moves up.
+$early = $import($own, 'AW: Frage zu Pumpen', ['In-Reply-To: <' . $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$question]) . '>'], 'Kunde <kunde@kunde.test>', 'Noch eine Frage.', 0);
+$rows = $open(2901, $own);
+check((int)$rows[$question]['openrank'] === 3 && (int)$rows[$question]['answered'] === 1 && isset($rows[$early]), 'An answer before the follow-up: the matter needs a reply again, the answer is listed: '
+	. json_encode([$rows[$question]['openrank'] ?? null, $rows[$question]['answered'] ?? null, isset($rows[$early]), $db->fetchRow('SELECT messageid, inreplyto, threadreferences, fromaddress FROM mailmessage WHERE id = ?', [$early]), $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$question])]));
+check($change(2901, $advert, 'need', 'internal', 0) === 'follow_need' && $rank(2901, $advert) === 4, 'A person corrects advertising to internal work');
+check($change(2901, $advert, 'need', 'internal', $revision($advert)) === 'follow_unchanged' && (int)$db->fetchOne('SELECT COUNT(*) FROM mailfollowlog WHERE mailmessageid = ?', [$advert]) === 1, 'The same choice again changes nothing');
+check($change(2901, $advert, 'need', 'auto', $revision($advert)) === 'follow_need' && $rank(2901, $advert) === 0, 'Back to the hints');
+// Deadlines: confirm, remove (the AI words no longer count), back to the AI.
+check($change(2901, $vague, 'deadline', $day(3), 0) === 'follow_deadline' && $open(2901, $own)[$vague]['duedate'] === $day(3) && $rank(2901, $vague) === 2, 'A confirmed day');
+check($change(2901, $vague, 'deadline', $day(-2), $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 1, 'A confirmed day in the past is overdue');
+check($change(2901, $vague, 'deadline', 'none', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 0, 'Removed: the AI words count no more');
+check($change(2901, $vague, 'deadline', 'auto', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 2, 'Back to the AI words');
+// Follow-ups: tomorrow, next week, a day, today, removed.
+$later = $import($own, 'Rückruf vereinbart');
+$result($later, 'Sonstiges');
+check($change(2901, $later, 'followup', 'tomorrow', 0) === 'follow_followup' && $open(2901, $own)[$later]['followup'] === $day(1) && $rank(2901, $later) === 5, 'Follow-up tomorrow: waiting until then');
+check($change(2901, $later, 'followup', 'week', $revision($later)) === 'follow_followup' && $open(2901, $own)[$later]['followup'] === $today->modify('monday next week')->format('Y-m-d'), 'Next week: its Monday');
+check($change(2901, $later, 'followup', $day(0), $revision($later)) === 'follow_followup' && $rank(2901, $later) === 1, 'Due today');
+check($change(2901, $later, 'followup', 'none', $revision($later)) === 'follow_followup' && $rank(2901, $later) === 0, 'Removed');
+// Done is done: a follow-up does not reopen it; reopening shows it again.
+$change(2901, $later, 'followup', $day(0), $revision($later));
+$inbox(2901)->flag($later, 'done');
+check($rank(2901, $later) === 0, 'Done ends the matter, also with a follow-up');
+$inbox(2901)->flag($later, 'clear');
+check($rank(2901, $later) === 1, 'Reopened: the follow-up counts again');
+
+// --- Invalid values, rights, revisions --------------------------------------------------------------------------------
+foreach ([['op', 'x'], ['need', 'waiting'], ['need', 'later'], ['deadline', '2026-02-30'], ['deadline', '18.12.2026'], ['followup', $day(-1)], ['followup', $day(800)], ['deadline', $day(-800)]] as [$op, $value]) {
+	$error = fails(fn() => $change(2901, $later, $op, $value, $revision($later)));
+	check(in_array($error, ['MAIL_NOT_FOUND/404', 'MAIL_FOLLOW_DATE/404'], true), "Refused: $op $value ($error)");
+}
+check(fails(fn() => $change(2901, $later, 'need', 'reply', $revision($later), 'customer')) === 'MAIL_NOT_FOUND/404', 'Only waiting names whom we wait for');
+check(fails(fn() => $change(2901, $later, 'followup', 'tomorrow', 0, '', 'private')) === 'MAIL_DENIED/403', 'A personal mailbox has no private reminder apart from the matter');
+$shared = $import($team, 'Reklamation Verdampfer');
+$result($shared, 'Reklamation', 'dringend', 'ja');
+check($change(2902, $shared, 'need', 'waiting', 0, 'supplier') === 'follow_need' && $rank(2902, $shared) === 5 && $rank(2901, $shared) === 5 && $rank(2903, $shared) === 5, 'The matter applies to all members');
+check(fails(fn() => $change(2901, $shared, 'need', 'reply', 0)) === 'MAIL_FOLLOW_CONFLICT/409' && $db->fetchOne('SELECT need FROM mailfollow WHERE mailmessageid = ? AND userid = 0', [$shared]) === 'waiting',
+	'An old page never overwrites a newer decision');
+check(fails(fn() => $change(2903, $shared, 'need', 'reply', $revision($shared))) === 'MAIL_DENIED/403' && fails(fn() => $change(2903, $shared, 'followup', 'tomorrow', $revision($shared))) === 'MAIL_DENIED/403',
+	'Readers do not change the matter');
+check(fails(fn() => $change(2904, $shared, 'need', 'reply', 0)) === 'MAIL_DENIED/403' && fails(fn() => $inbox(2904, 2)->message($shared)) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $change(2905, $shared, 'need', 'reply', 0)) === 'MAIL_NOT_FOUND/404', 'Another tenant and an administrator without membership see nothing: ' . json_encode([fails(fn() => $change(2904, $shared, 'need', 'reply', 0)), fails(fn() => $inbox(2904, 2)->message($shared)), fails(fn() => $change(2905, $shared, 'need', 'reply', 0))]));
+// A private reminder: any member, seen by nobody else.
+check($change(2903, $shared, 'followup', $day(0), 0, '', 'private') === 'follow_followup' && $rank(2903, $shared) === 1 && $rank(2902, $shared) === 5
+	&& $open(2903)[$shared]['privatefollowup'] === $day(0) && $open(2902)[$shared]['privatefollowup'] === null, 'A private reminder is due for its member only');
+check($follow(2902)->state($inbox(2902)->message($shared))['private'] === null && $follow(2903)->state($inbox(2903)->message($shared))['private']['followup'] === $day(0), 'Nobody else reads it');
+// Taking over, handing over and the history.
+$work = static fn(int $user, string $op, ?int $target = null) => $inbox($user)->work($shared, $op, (int)$db->fetchOne('SELECT workrevision FROM mailmessage WHERE id = ?', [$shared]), $target);
+$work(2902, 'take');
+$work(2902, 'assign', 2901);
+$history = $follow(2902)->state($inbox(2902)->message($shared))['log'];
+$actions = array_map(fn($entry) => $entry['action'] . ':' . $entry['value'] . ':' . ($entry['targetname'] ?? ''), $history);
+check($actions === ['assign:2901:Vorgang 2901', 'take::', 'need:waiting.supplier:'] && $history[0]['actorname'] === 'Vorgang 2902', 'History: hand-over with its name, take-over, decision; newest first: ' . json_encode($actions));
+$readerLog = $follow(2903)->state($inbox(2903)->message($shared))['log'];
+check(count($readerLog) === 4 && array_map('intval', array_column($readerLog, 'userid')) === [0, 0, 2903, 0], 'The private entry only in its member\'s history');
+check($open(2901)[$shared]['workuserid'] == 2901 && (int)$open(2901)[$shared]['openrank'] === 5, 'The colleague who took over is shown; the matter still waits');
+$stored = json_encode($db->fetchAll('SELECT * FROM mailfollowlog'));
+check(!str_contains($stored, 'Reklamation') && !str_contains($stored, 'kunde'), 'The history holds codes, no content');
+
+// --- Tidy-up protection ------------------------------------------------------------------------------------------------
+$tidy = static fn() => array_map('intval', array_column($inbox(2901)->messages($own, 1, ['view' => 'tidy'], $berlin)['rows'], 'id'));
+$delay = $import($own, 'Lieferverzögerung Ihrer Bestellung', ['List-Id: <versand.lieferant.test>'], 'Lieferant <news@lieferant.test>', 'Neuer Liefertermin, bitte bis morgen bestätigen.');
+$result($delay, 'Lieferung', 'normal', 'nein', 'bis morgen', $day(1));
+$pending = $import($own, 'Newsletter Januar', ['List-Id: <versand.lieferant.test>'], 'Lieferant <news@lieferant.test>');
+$result($pending, '', 'normal', 'nein', '', null, 'queued');
+$plainNews = $import($own, 'Newsletter Februar', ['List-Id: <versand.lieferant.test>'], 'Lieferant <news@lieferant.test>');
+$decided = $import($own, 'Newsletter März', ['List-Id: <versand.lieferant.test>'], 'Lieferant <news@lieferant.test>');
+$change(2901, $decided, 'followup', 'tomorrow', 0);
+$listed = $tidy();
+check(in_array($plainNews, $listed, true) && !in_array($delay, $listed, true) && !in_array($pending, $listed, true) && !in_array($decided, $listed, true) && $rank(2901, $delay) === 2,
+	'A delivery delay with a deadline in newsletter layout, a message whose check is on its way and one with a follow-up are never tidied: ' . json_encode($listed));
+
+// --- A review only on an unfiltered list -------------------------------------------------------------------------------
+check(!Mail_Model_Inbox::narrowed([]) && !Mail_Model_Inbox::narrowed(['view' => 'open', 'since' => true]) && Mail_Model_Inbox::narrowed(['q' => 'Pumpe']) && Mail_Model_Inbox::narrowed(['unread' => true])
+	&& Mail_Model_Inbox::narrowed(['aiurgent' => true]) && Mail_Model_Inbox::narrowed(['work' => 'open']) && Mail_Model_Inbox::narrowed(['from' => '2026-12-01']), 'Narrowing filters are recognised');
+
+// --- The worker stores the day of the deadline its result names -------------------------------------------------------
+final class DeadlineProvider implements DEEC_Ai_Provider
+{
+	public function structured(string $instruction, string $content, array $schema, int $maxTokens): array
+	{
+		return ['status' => 'ok', 'data' => ['category' => 'Lieferung', 'priority' => 'normal', 'reply' => 'ja', 'summary' => 'Liefertermin bestätigen', 'next_step' => '', 'deadline' => 'bis morgen'], 'usage' => ['input' => 9, 'output' => 9]];
+	}
+	public function model(): string { return Mail_Service_Ai::MODEL; }
+}
+$db->query("UPDATE mailai SET state = 'discarded' WHERE state IN ('queued', 'waiting')");
+$asked = $import($own, 'Liefertermin', [], 'Kunde <kunde@kunde.test>', 'Bitte bis morgen den Liefertermin bestätigen.', 30);
+check($inbox(2901)->analyse($asked, false) === 'requested', 'Requested');
+(new Mail_Service_AiWorker($db))->run(fn() => new DeadlineProvider());
+$zone = new DateTimeZone((string)($db->fetchOne('SELECT timezone FROM config WHERE clientid = 1 LIMIT 1') ?: 'UTC'));
+$expected = Mail_Service_Deadline::resolve('bis morgen', (string)$db->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$asked]), $zone);
+$job = $db->fetchRow('SELECT state, deadline, duedate FROM mailai WHERE mailmessageid = ?', [$asked]);
+check($job['state'] === 'done' && $job['deadline'] === 'bis morgen' && $job['duedate'] === $expected && $expected !== null, 'The worker stores the words and the day they name: ' . json_encode($job));
+echo "PASS: $checks open matter and follow-up checks\n";

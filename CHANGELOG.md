@@ -181,7 +181,7 @@ Entwicklungsstand.
   *Künstliche Intelligenz* nennt nur die Zahl der freigegebenen persönlichen Postfächer. Siehe
   [persönliche Postfächer](docs/mail-inbox.md#personal-mailboxes).
 - Posteingang nach Abwesenheit: Neben *Alle* zeigt der Posteingang (einzeln oder alle) „Was ist
-  offen?“ – Dringendes, genannte Fristen (im Wortlaut mit dem Datum der Mail, ohne Umrechnung),
+  offen?“ – Dringendes, genannte Fristen (im Wortlaut mit dem Datum der Mail),
   erbetene Antworten und Bearbeitung, Zu-prüfen-Fälle – mit Grund, nächstem Schritt, Postfach und
   Teamstand; eine bekannte gesendete Antwort wird genannt, sonst bleibt sie ausdrücklich offen.
   „Seit meiner letzten Durchsicht“ bewegt sich nur mit „Durchsicht abschließen“. „Aufräumen“ schlägt
@@ -190,6 +190,20 @@ Entwicklungsstand.
   mit Anhang, Zuordnung, Bearbeitung oder geschäftlichem Inhalt); „Doch wichtig“ nimmt eine
   Nachricht heraus. Ansichten lösen keine KI-Prüfung aus und verschieben nichts. Siehe
   [Was ist offen? und Aufräumen](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42).
+- Vorgang und Wiedervorlage: Auf der Nachrichtenseite legen Bearbeiter (gemeinsames Postfach) bzw.
+  der Inhaber (persönliches Postfach) fest, was zu tun ist (antworten, intern bearbeiten, warten auf
+  Kunde, Lieferant oder intern), bestätigen, korrigieren oder entfernen die Frist und setzen eine
+  Wiedervorlage (morgen, nächste Woche, Datum; Zeitzone des Unternehmens). Eine KI-Frist wird nur
+  dann als Tag vorgeschlagen, wenn ihr Wortlaut relativ zum Eingang der Mail genau einen Tag ergibt
+  („morgen“, „Freitag“, „18.12.“), sonst bleibt der Wortlaut mit Hinweis zur Bestätigung. „Was ist
+  offen?“ ordnet jetzt: überfällig oder heute fällig, dringend oder Frist, Antwort nötig, interne
+  Bearbeitung, wir warten, zu prüfen; Entscheidungen von Personen gehen dem KI-Hinweis vor und
+  werden durch eine erneute KI-Prüfung nicht geändert. Schreibt der Kunde, während wir warten, in
+  derselben Unterhaltung (Message-ID/References, nie Betreff), erscheint der Vorgang wieder als
+  Antwort nötig. Mitglieder gemeinsamer Postfächer können eine private Erinnerung „Nur für mich“
+  setzen. Ein Verlauf nennt Änderungen an Vorgang und Bearbeitung mit Person und Zeit (ohne Inhalte);
+  es werden keine Erinnerungsmails versendet. Antwortbedürftige Zeilen bieten „Antworten“ (Entwurf,
+  nichts wird gesendet). Siehe [Vorgang und Wiedervorlage](docs/mail-inbox.md#vorgang-und-wiedervorlage).
 - Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
   verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern
   *In den Posteingang*) die gewählten Nachrichten oder alle Nachrichten der Liste über alle Seiten
@@ -705,6 +719,9 @@ Entwicklungsstand.
   (aus „2 von 2 geprüft“ wurde „1 von 2“). Der Fortschritt behält jetzt das Ergebnis, das die
   Bestandsprüfung für sie hatte; die Einzelprüfung wird von deren Stopp nicht beendet und belebt
   sie nicht wieder. Früher abgelöste Nachrichten erscheinen als „nicht mehr zuzuordnen“.
+- „Durchsicht abschließen“ war auch in einer gesuchten oder gefilterten Liste möglich und hätte
+  dort nicht angezeigte Nachrichten als durchgesehen gelten lassen; jetzt nur in der ungefilterten
+  Ansicht, die Seite verweist darauf.
 - „Was ist offen?“ zählte Nachrichten mit gültigem Ergebnis, deren erneute Prüfung verworfen wurde,
   als ungeprüft; die Zahl entspricht jetzt dem Filter „Ungeprüft“.
 - Posteingang: Die gemeinsame Leiste zählte nur zur KI-Prüfung angehakte Zeilen als zu verschieben.
@@ -827,12 +844,16 @@ Entwicklungsstand.
 - Migration `1.1.9-1.2.0/026-mail-ai-omitted.sql` (hängt von 025 ab): `mailai.omitted` (Teile eines
   KI-Hinweises, die nicht sicher übernommen wurden: `nextstep`, `deadline`). Bestehende Einträge
   bleiben leer; keine Datenänderung.
+- Migration `1.1.9-1.2.0/027-mail-follow-up.sql` (hängt von 026 ab): `mailai.duedate` (Tag einer
+  eindeutigen KI-Frist) und die Tabellen `mailfollow` (Vorgang je Nachricht und private
+  Erinnerungen) und `mailfollowlog` (Verlauf, nur feste Codes und Tage), beide mit ihrer Nachricht
+  gelöscht. Bestehende Einträge bleiben leer; keine Datenänderung.
 
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
-- Die Migrationen `1.1.9-1.2.0/023` bis `026` (KI-Hinweise) bietet die Updateseite nur über den
-  Terminalweg an: den nach der Freigabe angezeigten Befehl (`tools/update-hosting.php …
+- Die Migrationen `1.1.9-1.2.0/023` bis `027` (KI-Hinweise, Wiedervorlage) bietet die Updateseite
+  nur über den Terminalweg an: den nach der Freigabe angezeigten Befehl (`tools/update-hosting.php …
   --command=execute --request=<id>`) einmal als Benutzer des Webservers ausführen. Wiederholen
   nur, wenn der Start vor seiner Annahme endete (nichts ausgeführt); ein angenommener, aber
   fehlgeschlagener oder unterbrochener Lauf bleibt in Wartung und wird erst geprüft; siehe
@@ -1056,8 +1077,10 @@ Entwicklungsstand.
   von 1 nur einzeln. Ein angehakter Eintrag, der nur geprüft, aber nicht verschoben werden darf,
   wird ohne JavaScript beim Verschieben als geänderte Liste abgewiesen.
 - „Was ist offen?“: eine Antwort aus einem anderen Programm oder von einer anderen Adresse ist nicht
-  bekannt und wird als ungewiss angezeigt; Fristen werden nicht in Daten umgerechnet (kein
-  Fristenkalender). „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;
+  bekannt und wird als ungewiss angezeigt; KI-Fristen werden nur bei eindeutigem Wortlaut als Tag
+  vorgeschlagen (Hinweise vor Migration 027 erst nach erneuter Prüfung), Zeiträume und vage Angaben
+  nie; ein Kalender aller Fristen fehlt. Wiedervorlagen erscheinen nur in DEWAWI, ohne
+  Erinnerungsmail. „Aufräumen“ zeigt höchstens 50 Gruppen mit je mindestens zwei Nachrichten;
   vor der Migration gespeicherte Nachrichten erscheinen dort erst nach ihrer Ergänzung durch den
   Worker. Beide Ansichten lesen jede Nachricht des Posteingangs einmal; ihre Dauer wächst mit der
   Postfachgröße (bei mehr Nachrichten, als der Datenbank-Puffer hält, mehrere Sekunden).

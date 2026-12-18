@@ -30,18 +30,32 @@ $hint = function (array $row) use ($e): string {
 		$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]);
 	return '<span class="dw-mail-ai-tag' . ($hint['priority'] === 'dringend' ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>';
 };
-// Why a message is open and what to do next (open view): urgency, the deadline in its own words with the date of the
-// message (never converted to a date: "tomorrow" means the day after that message), a requested reply and whether an
-// answer is known, the team's state, a mark, or why it is to be checked.
-$reason = function (array $row) use ($e, $formatter): string {
+// Why a message is open and what to do next (open view): a deadline as a day (confirmed, or named unambiguously by the AI
+// deadline relative to the message, with its words) or in its own words with the date of the message when no day is
+// certain, a follow-up, what people decided, an answer that arrived while we wait, a requested reply and whether an answer
+// is known, the team's state, a mark, or why it is to be checked. Overdue and due today are named.
+$dayFormat = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName());
+$today = (new DateTimeImmutable('now', $this->zone))->format('Y-m-d');
+// Days with their weekday, as on the message page (index/follow.phtml).
+$dayWeek = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName(), null, 'EEE, ' . $dayFormat->getPattern());
+$day = fn(string $value) => $dayWeek->format(new DateTimeImmutable($value, $this->zone));
+$due = fn(string $value) => $value < $today ? ' <strong class="dw-mail-reason__due">' . $e($this->translate('MAIL_FOLLOW_OVERDUE')) . '</strong>' : ($value === $today ? ' <strong class="dw-mail-reason__due">' . $e($this->translate('MAIL_FOLLOW_TODAY')) . '</strong>' : '');
+$reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
 	$parts = [];
-	if ($hint && $hint['deadline'] !== null && $hint['deadline'] !== '') $parts[] = '<span class="dw-mail-reason__deadline">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE'), $hint['deadline'],
-		(new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName()))->format(new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC'))))) . '</span>';
-	if ($hint && $hint['reply'] === 'ja') $parts[] = $e((string)$row['replied'] !== '' ? sprintf($this->translate('MAIL_OPEN_REPLIED'), $formatter->format(new DateTimeImmutable($row['replied'], new DateTimeZone('UTC'))))
+	$words = $hint && $hint['deadline'] !== null && $hint['deadline'] !== '' && !(int)$row['deadlineset'] ? $hint['deadline'] : null;
+	$mailDay = $dayFormat->format(new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC')));
+	if ($row['duedate'] !== null) $parts[] = '<span class="dw-mail-reason__deadline">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE_DAY'), $day($row['duedate'])))
+		. ($words !== null ? ' <span class="dw-mail-muted">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE_SOURCE'), $words, $mailDay)) . '</span>' : '') . $due($row['duedate']) . '</span>';
+	elseif ($words !== null) $parts[] = '<span class="dw-mail-reason__deadline">' . $e(sprintf($this->translate('MAIL_OPEN_DEADLINE'), $words, $mailDay)) . ' <span class="dw-mail-muted">' . $e($this->translate('MAIL_OPEN_DEADLINE_CONFIRM')) . '</span></span>';
+	if ($row['followup'] !== null) $parts[] = '<span class="dw-mail-reason__followup">' . $e(sprintf($this->translate($row['privatefollowup'] === $row['followup'] ? 'MAIL_OPEN_REMINDER' : 'MAIL_OPEN_FOLLOWUP'), $day($row['followup']))) . $due($row['followup']) . '</span>';
+	if ($row['need'] !== null) $parts[] = $e($this->translate('MAIL_FOLLOW_NEED_' . strtoupper($row['need'] === 'waiting' ? 'waiting_' . $row['waitingon'] : $row['need'])));
+	if ((int)$row['answered']) $parts[] = '<strong>' . $e($this->translate('MAIL_OPEN_ANSWERED')) . '</strong>';
+	// What people decided replaces the reply the AI read.
+	if ($hint && $hint['reply'] === 'ja' && in_array($row['need'], [null, 'reply'], true)) $parts[] = $e((string)$row['replied'] !== '' ? sprintf($this->translate('MAIL_OPEN_REPLIED'), $formatter->format(new DateTimeImmutable($row['replied'], new DateTimeZone('UTC'))))
 		: $this->translate('MAIL_OPEN_REPLY_UNKNOWN'));
 	if ($row['mark'] === 'important') $parts[] = $e($this->translate('MAIL_OPEN_IMPORTANT'));
-	if ((int)$row['openrank'] === 4) $parts[] = $e($this->translate('MAIL_OPEN_CHECK_' . strtoupper(match (true) {
+	if ((int)$row['openrank'] === 6) $parts[] = $e($this->translate('MAIL_OPEN_CHECK_' . strtoupper(match (true) {
 		in_array($row['aistate'], ['failed', 'manual'], true) => $row['aistate'],
 		$hint !== null => 'unclear',
 		(bool)(int)$row['aiexpected'] => 'unchecked',
@@ -57,11 +71,14 @@ $rowForm = function (string $action, array $fields, string $label) use ($e, $pla
 	foreach ($fields + ($placeParam ?: ['all' => '1']) + $state + ($list['page'] > 1 ? ['page' => $list['page']] : []) as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
 	return $html . '<button class="dw-btn dw-btn--ghost" type="submit">' . $e($this->translate($label)) . '</button></form>';
 };
-$actions = function (array $row) use ($rowForm, $filter): string {
+$actions = function (array $row) use ($rowForm, $filter, $e): string {
 	$owner = $row['mailboxtype'] === 'personal' && (int)$row['owneruserid'] === (int)$this->self;
 	$editor = $row['mailboxtype'] === 'shared' && (int)$row['canwork'];
 	if (!$owner && !$editor) return '';
 	$html = '';
+	// The main action of a matter that waits for our reply: answering it, with the existing editor.
+	if ($filter['view'] === 'open' && (int)($row['openrank'] ?? 0) === 3 && ($this->replyable[(int)$row['mailboxid']] ?? false)) $html .= '<a class="dw-btn dw-btn--primary dw-mail-row-action" href="' . $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true)
+		. '?' . http_build_query(['kind' => 'reply', 'source' => (int)$row['id']])) . '">' . $e($this->translate('MAIL_COMPOSE_REPLY')) . '</a>';
 	if ($filter['view'] === 'open' && $owner) $html .= $rowForm('mark', ['id' => (int)$row['id'], 'mark' => 'done'], 'MAIL_MARK_DONE');
 	if ($filter['view'] === 'open' && $editor && in_array($row['workstate'], ['open', 'progress'], true) && ($row['workstate'] === 'open' || (int)$row['workuserid'] === (int)$this->self))
 		$html .= $rowForm('work', ['id' => (int)$row['id'], 'op' => 'done', 'revision' => (int)$row['workrevision']], 'MAIL_MARK_DONE');
@@ -135,7 +152,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	</div>
 	<?php endif; ?>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_gone' => 'info', 'move_mixed' => 'warning', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning'][$this->notice] ?? 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_gone' => 'info', 'move_mixed' => 'warning', 'review_narrowed' => 'warning', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning'][$this->notice] ?? 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 <?php
 // Outcome of the user's Mit KI prüfen: requested new and again, already queued, not requested.
 $checked = $this->checked;
@@ -272,7 +289,8 @@ if ($moved):
 	<div class="dw-mail-triage__review">
 		<a class="dw-mail-work-filter__item<?php echo $filter['since'] ? ' is-active' : ''; ?>" href="<?php echo $e($url($placeParam + ['since' => $filter['since'] ? null : '1'] + array_diff_key($state, ['since' => 1]))); ?>"<?php echo $filter['since'] ? ' aria-current="true"' : ''; ?>><?php echo $e($this->translate('MAIL_REVIEW_SINCE')); ?></a>
 		<span class="dw-mail-muted"><?php echo $e($triage['reviewed'] ? sprintf($this->translate('MAIL_REVIEW_LAST'), $formatter->format(new DateTimeImmutable($triage['reviewed'], new DateTimeZone('UTC')))) : $this->translate('MAIL_REVIEW_NONE')); ?></span>
-		<?php if ($triage['upto'] > 0) echo $reviewForm(); ?>
+		<?php if ($triage['upto'] > 0 && !Mail_Model_Inbox::narrowed($filter)): echo $reviewForm(); elseif ($triage['upto'] > 0): ?><span class="dw-mail-muted" data-mail-review-narrowed><?php echo $e($this->translate('MAIL_REVIEW_NARROWED')); ?>
+			<a href="<?php echo $e($url($placeParam + ['view' => 'open'] + ($filter['since'] ? ['since' => '1'] : []))); ?>"><?php echo $e($this->translate('MAIL_REVIEW_UNFILTERED')); ?></a></span><?php endif; ?>
 	</div>
 	<?php if ($triage['older'] > 0): ?><p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_REVIEW_OLDER'), $triage['older'])); ?> <a href="<?php echo $e($url($placeParam + array_diff_key($state, ['since' => 1]))); ?>"><?php echo $e($this->translate('MAIL_REVIEW_OLDER_SHOW')); ?></a></p><?php endif; ?>
 	<?php foreach ($triage['unchecked'] as $uncheckedBox => $uncheckedCount): $box = $byId[$uncheckedBox] ?? null; if (!$box) continue; ?>
