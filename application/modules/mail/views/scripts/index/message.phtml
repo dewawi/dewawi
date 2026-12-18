@@ -114,7 +114,6 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 	<?php echo $this->render('index/follow.phtml'); ?>
 	<?php if ($this->ai) echo $this->render('index/ai.phtml'); ?>
 	<?php if ($this->overview) echo $this->render('index/overview.phtml'); ?>
-	<?php if ($this->suggest) echo $this->render('index/suggest.phtml'); ?>
 	<h2 class="dw-mail-detail__subject"><?php echo $e($subject); ?></h2>
 	<dl class="dw-mail-meta">
 		<dt><?php echo $e($this->translate('MAIL_FROM')); ?></dt>
@@ -280,4 +279,6 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 			<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_NO_CONTENT')); ?></p>
 		<?php endif; ?>
 	</section>
+	<?php // The suggested reply below the message it answers. ?>
+	<?php if ($this->suggest) echo $this->render('index/suggest.phtml'); ?>
 </article>

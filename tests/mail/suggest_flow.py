@@ -126,6 +126,14 @@ check(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'send', 'tone': '
 body = section(page(editor))
 check('Antwort vorschlagen' in body and 'name="tone"' in body and 'Zählt als eine KI-Anfrage des Tageslimits' in body and 'In Antwortentwurf übernehmen' not in body, 'Offered with tone and cost note')
 
+# The open view offers the editor's reply also for an urgent matter that waits for it, not only in the section of replies.
+php(f"$row = $db->fetchRow('SELECT mailboxid, rawsha256 FROM mailmessage WHERE id = {MESSAGE}'); $now = gmdate('Y-m-d H:i:s'); $db->insert('mailai', ['clientid' => 1, 'mailboxid' => (int)$row['mailboxid'],"
+    f" 'mailmessageid' => {MESSAGE}, 'rawsha256' => $row['rawsha256'], 'origin' => 'manual', 'requestedby' => 3411, 'state' => 'done', 'category' => 'Service', 'priority' => 'dringend', 'reply' => 'ja',"
+    " 'summary' => 'Fragt nach Termin und Kosten der Wartung.', 'deadline' => '', 'created' => $now, 'requested' => $now, 'finished' => $now, 'checked' => $now]); echo 'null';")
+listing = editor.get(f'/mail/index?mailbox={BOX}&view=open')[1]
+check('dw-mail-list__section--urgent' in listing and f'kind=reply&amp;source={MESSAGE}' in listing and 'kind=reply' not in reader.get(f'/mail/index?mailbox={BOX}&view=open')[1],
+      'Open view: an urgent matter waiting for a reply offers Antworten to the editor, not to readers')
+
 # --- Guidelines by the administrator ---------------------------------------------------------------------------------------
 status, _, headers = admin.get('/admin/ai/guideline')
 check(status == 405 and headers.get('Allow') == 'POST', 'Guidelines: GET refused')
@@ -193,6 +201,6 @@ php(f"$db->update('mailsuggest', ['state' => 'queued'], ['mailmessageid = ?' => 
 for locale in ['de_DE', 'en_US']:
     for width in [1280, 390]:
         framed(f'suggest-pending-{locale[:2]}', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}&notice=suggest_requested', width, '#mail-reply-suggest')
-php(f"$db->query('DELETE FROM mailsuggest WHERE mailmessageid = {MESSAGE}'); $db->query('DELETE FROM maildraft WHERE id = {draft}'); $db->query('DELETE FROM mailguideline');"
+php(f"$db->query('DELETE FROM mailsuggest WHERE mailmessageid = {MESSAGE}'); $db->query('DELETE FROM maildraft WHERE id = {draft}'); $db->query('DELETE FROM mailguideline'); $db->query('DELETE FROM mailai WHERE mailmessageid = " + str(MESSAGE) + "');"
     " $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => " + str(BOX) + "]); $db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); echo 'null';")
 print(f'PASS: {checks} reply suggestion HTTP, CSRF, rights and browser checks; screenshots in {shots}')

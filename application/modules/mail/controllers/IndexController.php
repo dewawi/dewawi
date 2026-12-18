@@ -50,12 +50,12 @@ class Mail_IndexController extends Zend_Controller_Action
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
-	// Mailboxes of listed matters that wait for our reply from which this user can answer now (a usable sender), so the
-	// open view offers "Antworten" only where the editor would accept it; one check per mailbox.
+	// Mailboxes of listed matters that may wait for our reply (due, urgent or a reply) from which this user can answer now (a
+	// usable sender), so the open view offers "Antworten" only where the editor would accept it; one check per mailbox.
 	private function replyable(array $rows): array
 	{
 		$sources = [];
-		foreach ($rows as $row) if ((int)$row['openrank'] === 3) $sources[(int)$row['mailboxid']] ??= (int)$row['id'];
+		foreach ($rows as $row) if (in_array((int)$row['openrank'], [1, 2, 3], true)) $sources[(int)$row['mailboxid']] ??= (int)$row['id'];
 		if (!$sources) return [];
 		try { $compose = new Mail_Service_Compose(); } catch (RuntimeException $exception) { return []; }
 		$usable = [];

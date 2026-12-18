@@ -211,15 +211,16 @@ Entwicklungsstand.
   References, nie über den Betreff; nur sichtbare Nachrichten, KI-Hinweise nur, wo sie für das
   Postfach freigegeben sind. Siehe
   [Unterhaltung auf einen Blick](docs/mail-inbox.md#unterhaltung-auf-einen-blick).
-- Antwort vorschlagen: Auf einer Nachricht des Posteingangs schreibt die KI auf ausdrückliche Anfrage
-  (Ton wählbar: sachlich, kurz, ausführlich, förmlich, persönlich) einen Antwortvorschlag nach den
-  versionierten Antwortleitlinien des Unternehmens, die Administratoren unter *Künstliche
-  Intelligenz* pflegen. Fehlende Angaben bleiben Platzhalter in eckigen Klammern und werden
-  genannt; Vorschläge mit erfundenen Adressen, Links, Telefon- oder Bankdaten oder Beträgen werden
-  verworfen. Nur die anfragende Person sieht den Vorschlag; *In Antwortentwurf übernehmen* setzt
-  ihn über den Inhalt ihres offenen Antwortentwurfs oder in einen neuen und öffnet den Editor –
-  nichts geht verloren, nichts wird gesendet. Jeder Vorschlag ist eine Anfrage des Tageslimits und
-  wird vom bestehenden KI-Worker geschrieben (ohne Kosten beim Öffnen einer Seite). Siehe
+- Antwort vorschlagen: Auf einer Nachricht des Posteingangs schreibt die KI auf ausdrückliche
+  Anfrage (Ton wählbar: sachlich, kurz, ausführlich, förmlich, persönlich) einen Antwortvorschlag
+  nach den versionierten Antwortleitlinien des Unternehmens, die Administratoren unter *Künstliche
+  Intelligenz* pflegen; der Vorschlag steht unter dem Nachrichtentext. Fehlende Angaben bleiben
+  Platzhalter in eckigen Klammern und werden genannt; Vorschläge mit erfundenen Adressen, Links,
+  Telefon- oder Bankdaten oder Beträgen werden verworfen. Nur die anfragende Person sieht den
+  Vorschlag; *In Antwortentwurf übernehmen* setzt ihn über den Inhalt ihres offenen Antwortentwurfs
+  oder in einen neuen und öffnet den Editor – nichts geht verloren, nichts wird gesendet. Jeder
+  Vorschlag ist eine Anfrage des Tageslimits und wird vom bestehenden KI-Worker geschrieben (ohne
+  Kosten beim Öffnen einer Seite). Siehe
   [Antwort vorschlagen](docs/mail-inbox.md#antwort-vorschlagen).
 - Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
   verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern
@@ -344,6 +345,8 @@ Entwicklungsstand.
   Nachrichtentabelle zu lesen (20.000 Nachrichten: 1 statt 20.001 gelesene Zeilen je Start).
 - „Was ist offen?“ bewertet erledigte Anfragen nicht mehr einzeln: In einem Postfach mit 60.400
   Nachrichten, davon 1.500 offen, erscheint die erste Seite in 0,14 statt 0,73 s.
+- „Was ist offen?“ bietet *Antworten* auch bei fälligen und dringenden Vorgängen an, die auf
+  unsere Antwort warten, nicht nur im Abschnitt „Antwort nötig“.
 - Gesendete Nachrichten speichern Empfänger, Kopie, Blindkopie und Betreff vollständig statt nach
   255 Zeichen abzuschneiden, und Texte mit Zeichen außerhalb der Basisebene (z. B. Emojis in
   zitierten Kundennachrichten) unverändert.

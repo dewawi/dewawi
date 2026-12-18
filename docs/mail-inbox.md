@@ -1797,7 +1797,8 @@ filtering and paging request no AI check and change nothing on the mail server.
      message of the mailbox from its own address that refers to it); otherwise *keine gesendete Antwort
      bekannt (vielleicht anders beantwortet)* – an answer from another program or address stays
      unknown. A sent answer alone never closes a matter. Where the user may answer, the row's main
-     action is *Antworten* (the existing draft, nothing is sent).
+     action is *Antworten* (the existing draft, nothing is sent) – also for a due or urgent matter
+     (ranks 1 and 2) that waits for our reply by the hint or by people's decision.
   4. *Interne Bearbeitung* – people decided so, a request category (Angebotsanfrage, Bestellung,
      Service, Reklamation), an open or taken request of a shared mailbox, or a message marked
      important. Read messages stay: reading is not finishing.
@@ -1918,7 +1919,7 @@ older one, and the last line counts on how many messages of the other side the o
 
 On a message of the INBOX whose AI hints are shown and released, an editor of a shared mailbox who
 may send from it, or the owner of a personal mailbox with a usable sender, finds *Antwort
-vorschlagen* below the conversation overview: a tone (*Sachlich*, *Kurz*, *Ausführlich*, *Förmlich*,
+vorschlagen* below the message text: a tone (*Sachlich*, *Kurz*, *Ausführlich*, *Förmlich*,
 *Persönlich*) and one button, with the note that it counts as one AI request of the daily limit and
 is seen only by its user. Readers, members without the send permission, other folders, mailboxes
 with hints off and tenants without an active access see nothing of it.

@@ -76,8 +76,11 @@ $actions = function (array $row) use ($rowForm, $filter, $e): string {
 	$editor = $row['mailboxtype'] === 'shared' && (int)$row['canwork'];
 	if (!$owner && !$editor) return '';
 	$html = '';
-	// The main action of a matter that waits for our reply: answering it, with the existing editor.
-	if ($filter['view'] === 'open' && (int)($row['openrank'] ?? 0) === 3 && ($this->replyable[(int)$row['mailboxid']] ?? false)) $html .= '<a class="dw-btn dw-btn--primary dw-mail-row-action" href="' . $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true)
+	// The main action of a matter that waits for our reply, also when it is due or urgent: answering it, with the existing editor.
+	$rank = (int)($row['openrank'] ?? 0);
+	$hint = $this->hints[(int)$row['id']] ?? null;
+	$reply = $rank === 3 || in_array($rank, [1, 2], true) && ($row['need'] === 'reply' || $row['need'] === null && $hint && $hint['reply'] === 'ja' && (string)$row['replied'] === '');
+	if ($filter['view'] === 'open' && $reply && ($this->replyable[(int)$row['mailboxid']] ?? false)) $html .= '<a class="dw-btn dw-btn--primary dw-mail-row-action" href="' . $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true)
 		. '?' . http_build_query(['kind' => 'reply', 'source' => (int)$row['id']])) . '">' . $e($this->translate('MAIL_COMPOSE_REPLY')) . '</a>';
 	if ($filter['view'] === 'open' && $owner) $html .= $rowForm('mark', ['id' => (int)$row['id'], 'mark' => 'done'], 'MAIL_MARK_DONE');
 	if ($filter['view'] === 'open' && $editor && in_array($row['workstate'], ['open', 'progress'], true) && ($row['workstate'] === 'open' || (int)$row['workuserid'] === (int)$this->self))
