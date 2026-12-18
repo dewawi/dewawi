@@ -39,13 +39,15 @@ class Mail_Service_Follow
 	 * What the message page shows for a message the user may read (Mail_Model_Inbox::message()): the matter, this user's
 	 * private reminder, whether the user may change the matter (editors of a shared, the owner of a personal mailbox) and
 	 * keep a private reminder (members of a shared mailbox), the AI deadline in its words with the day it names (a proposal
-	 * to confirm), and the latest changes this user may see.
+	 * to confirm, only while the mailbox's hints are shown), and the latest changes this user may see.
 	 */
 	public function state(array $message): array
 	{
 		$rows = $this->db->fetchAssoc('SELECT userid, need, waitingon, deadlineset, deadline, followup, revision, changedby, changed FROM mailfollow WHERE clientid = ? AND mailmessageid = ? AND userid IN (0, ?)',
 			[$this->clientId, (int)$message['id'], $this->userId]);
-		$ai = $this->db->fetchRow('SELECT deadline, duedate FROM mailai WHERE clientid = ? AND mailmessageid = ? AND checked IS NOT NULL', [$this->clientId, (int)$message['id']]) ?: null;
+		// The AI deadline only while the mailbox's hints are shown to this user (Mail_Model_Inbox); confirmed deadlines stay.
+		$shown = Mail_Service_Ai::enabled($this->clientId) && $message['aimode'] !== 'off' && (int)$message['aireleased'];
+		$ai = $shown ? ($this->db->fetchRow('SELECT deadline, duedate FROM mailai WHERE clientid = ? AND mailmessageid = ? AND checked IS NOT NULL', [$this->clientId, (int)$message['id']]) ?: null) : null;
 		$log = $this->db->fetchAll('SELECT l.userid, l.action, l.value, l.created, u.name AS actorname, t.name AS targetname FROM mailfollowlog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid'
 			. " LEFT JOIN user t ON l.action = 'assign' AND t.id = l.value AND t.clientid = l.clientid WHERE l.clientid = ? AND l.mailmessageid = ? AND l.userid IN (0, ?) ORDER BY l.id DESC LIMIT " . self::LOG, [$this->clientId, (int)$message['id'], $this->userId]);
 		return ['matter' => $rows[0] ?? null, 'private' => $rows[$this->userId] ?? null, 'canedit' => $this->editor($message), 'canremind' => $message['mailboxtype'] === 'shared',

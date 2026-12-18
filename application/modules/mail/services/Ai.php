@@ -84,8 +84,9 @@ final class Mail_Service_Ai
 	 * becomes off and all their checks are dropped, so only a new release by the owner turns them on again. Runs in the
 	 * caller's transaction on its adapter and locks the mailboxes first, so a start, a request or an arrival at the same
 	 * time waits and then sees the change. Their queued, waiting and running messages are dropped: a late result is never
-	 * taken over and nothing is revived when the right is given back at once (the call under way stays counted). Automatic
-	 * checks of arrivals and other editors' checks of shared mailboxes stay.
+	 * taken over and nothing is revived when the right is given back at once (the call under way stays counted). The
+	 * user's reply suggestions of these mailboxes end the same way (suggestions()). Automatic checks of arrivals and other
+	 * editors' checks and suggestions of shared mailboxes stay.
 	 * @return int dropped messages
 	 */
 	public static function revoke(Zend_Db_Adapter_Abstract $db, int $clientId, int $userId, ?int $mailboxId, int $actor): int
@@ -93,8 +94,9 @@ final class Mail_Service_Ai
 		$mailboxes = $mailboxId !== null ? [$mailboxId] : array_map('intval', $db->fetchCol('SELECT mailboxid FROM mailboxuser WHERE clientid = ? AND userid = ?'
 			. " UNION SELECT id FROM mailbox WHERE clientid = ? AND type = 'personal' AND owneruserid = ?"
 			. " UNION SELECT mailboxid FROM mailaibulk WHERE clientid = ? AND requestedby = ? AND state = 'active'"
-			. " UNION SELECT mailboxid FROM mailai WHERE clientid = ? AND requestedby = ? AND origin IN ('manual', 'bulk', 'select') AND state IN ('queued', 'waiting', 'running')",
-			[$clientId, $userId, $clientId, $userId, $clientId, $userId, $clientId, $userId]));
+			. " UNION SELECT mailboxid FROM mailai WHERE clientid = ? AND requestedby = ? AND origin IN ('manual', 'bulk', 'select') AND state IN ('queued', 'waiting', 'running')"
+			. " UNION SELECT mailboxid FROM mailsuggest WHERE clientid = ? AND userid = ? AND state IN ('queued', 'running')",
+			[$clientId, $userId, $clientId, $userId, $clientId, $userId, $clientId, $userId, $clientId, $userId]));
 		if (!$mailboxes) return 0;
 		sort($mailboxes);
 		$in = implode(',', $mailboxes);
@@ -103,17 +105,33 @@ final class Mail_Service_Ai
 		$db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND mailboxid IN ($in) AND requestedby = ? AND state = 'active'", [$now, $actor, $clientId, $userId]);
 		$dropped = $db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid IN ($in) AND requestedby = ? AND origin IN ('manual', 'bulk', 'select') AND state IN ('queued', 'waiting', 'running')",
 			[$now, $clientId, $userId])->rowCount();
+		self::suggestions($db, $clientId, $mailboxes, $userId);
 		if ($mailboxId !== null) return $dropped;
 		$own = array_map('intval', $db->fetchCol("SELECT id FROM mailbox WHERE clientid = ? AND id IN ($in) AND type = 'personal' AND owneruserid = ?", [$clientId, $userId]));
 		if (!$own) return $dropped;
 		$in = implode(',', $own);
 		$db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND mailboxid IN ($in) AND state = 'active'", [$now, $actor, $clientId]);
 		$dropped += $db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid IN ($in) AND state IN ('queued', 'waiting', 'running')", [$now, $clientId])->rowCount();
+		self::suggestions($db, $clientId, $own, null);
 		foreach ($db->fetchCol("SELECT id FROM mailbox WHERE clientid = ? AND id IN ($in) AND aimode <> 'off'", [$clientId]) as $id) {
 			$db->update('mailbox', ['aimode' => 'off'], ['clientid = ?' => $clientId, 'id = ?' => (int)$id]);
 			$db->insert('mailboxlog', ['clientid' => $clientId, 'mailboxid' => (int)$id, 'action' => 'ai_ended', 'userid' => $userId, 'actor' => $actor, 'created' => $now]);
 		}
 		return $dropped;
+	}
+
+	/**
+	 * Ends the queued and running reply suggestions (Mail_Service_Suggest) of mailboxes, of one user or of all, in the
+	 * caller's transaction: once a right ends they are never written or taken over, also when it is given back at once
+	 * (a call under way stays counted). Finished suggestions stay; they are shown and taken only with the full right.
+	 * @param int[] $mailboxIds
+	 * @return int ended suggestions
+	 */
+	public static function suggestions(Zend_Db_Adapter_Abstract $db, int $clientId, array $mailboxIds, ?int $userId): int
+	{
+		if (!$mailboxIds) return 0;
+		return $db->query("UPDATE mailsuggest SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid IN (" . implode(',', array_map('intval', $mailboxIds)) . ") AND state IN ('queued', 'running')"
+			. ($userId !== null ? ' AND userid = ' . $userId : ''), [gmdate('Y-m-d H:i:s'), $clientId])->rowCount();
 	}
 
 	/**

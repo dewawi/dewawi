@@ -7,8 +7,11 @@
  * the share of checks of existing messages). The suggestion follows the tenant's guidelines (mailguideline, newest
  * version; its administrator writes them) and the chosen tone, and invents nothing: facts that are not in the message or
  * the guidelines become placeholders in brackets and are named as missing; a text with contact or payment data or
- * amounts that neither contains is refused. Only the user who asked sees it; only that user puts it into a reply
- * draft (Mail_Service_Compose), above whatever the draft holds, so nothing is lost and nothing is sent.
+ * amounts that neither contains is refused. Only the user who asked sees it, and only while that user still may request
+ * it (can(): the same rule for the request, the worker before and after the call, the display and the take); only that
+ * user puts it into a reply draft (Mail_Service_Compose) the user chose, above whatever the draft holds, so nothing is
+ * lost and nothing is sent. Request and take are bound to the suggestion the page showed (its generation): an old form,
+ * a second click or a second window never starts another paid call, nor puts the text in twice.
  */
 final class Mail_Service_Suggest
 {
@@ -52,34 +55,62 @@ final class Mail_Service_Suggest
 	}
 
 	/**
-	 * What the message page shows: this user's suggestion (never another user's) and whether a new one may be requested;
-	 * null when there is neither. A suggestion of an earlier version of the message (changed original) is not shown.
+	 * What the message page shows, only while the user may request a suggestion (can()), null otherwise: this user's
+	 * suggestion (never another user's; one of an earlier version of the message is not shown), its generation (the forms
+	 * name it), whether the guidelines changed since it was requested (basis: it is neither written nor taken, a new one
+	 * must be requested), the draft it was put into, and the reply drafts it may go into (targets()).
+	 * @return ?array{row: ?array, generation: int, guideline: int, basis: bool, draft: ?array, targets: array[]}
 	 */
 	public function state(array $message): ?array
 	{
-		$row = $this->db->fetchRow('SELECT id, tone, guideline, state, error, detail, text, missing, draftid, requested, finished FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ? AND rawsha256 = ?',
-			[$this->clientId, (int)$message['id'], $this->userId, (string)$message['rawsha256']]) ?: null;
-		$can = $this->can($message);
-		if (!$row && !$can) return null;
-		return ['row' => $row, 'can' => $can, 'guideline' => (int)$this->db->fetchOne('SELECT MAX(version) FROM mailguideline WHERE clientid = ?', [$this->clientId])];
+		if (!$this->can($message)) return null;
+		$row = $this->db->fetchRow('SELECT id, rawsha256, tone, guideline, state, generation, error, detail, text, missing, draftid, requested, finished FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ?',
+			[$this->clientId, (int)$message['id'], $this->userId]) ?: null;
+		$generation = (int)($row['generation'] ?? 0);
+		if ($row && $row['rawsha256'] !== (string)$message['rawsha256']) $row = null;
+		$guideline = $this->version();
+		$draft = $row && $row['draftid'] !== null ? ($this->db->fetchRow('SELECT id, state FROM maildraft WHERE clientid = ? AND id = ? AND userid = ?', [$this->clientId, (int)$row['draftid'], $this->userId]) ?: null) : null;
+		return ['row' => $row, 'generation' => $generation, 'guideline' => $guideline, 'basis' => $row && $row['state'] !== 'discarded' && (int)$row['guideline'] !== $guideline,
+			'draft' => $draft && $draft['state'] !== 'discarded' ? $draft : null, 'targets' => $this->targets((int)$message['id'])];
 	}
 
 	/**
-	 * Requests a suggestion in a tone; one at a time per user and message: while one is queued or being written, a
-	 * repeated click changes nothing. A new request replaces the user's earlier suggestion of the message.
-	 * @return string notice suggest_requested or suggest_pending
+	 * The user's open reply drafts of the message, newest first, with their recipients: where a suggestion may go. The key
+	 * names the draft and the revision the page showed (id:revision).
+	 * @return array<int, array{key: string, id: int, kind: string, recipients: string, cc: string, modified: string}>
+	 */
+	public function targets(int $messageId): array
+	{
+		return array_map(static fn(array $draft) => ['key' => $draft['id'] . ':' . $draft['revision'], 'id' => (int)$draft['id'], 'kind' => $draft['kind'], 'recipients' => (string)$draft['recipients'], 'cc' => (string)$draft['cc'],
+			'modified' => $draft['modified']], $this->db->fetchAll("SELECT id, revision, kind, recipients, cc, modified FROM maildraft WHERE clientid = ? AND userid = ? AND sourceid = ? AND kind IN ('reply', 'replyall') AND state = 'open'"
+			. ' ORDER BY modified DESC, id DESC LIMIT 10', [$this->clientId, $this->userId, $messageId]));
+	}
+
+	// The version of the tenant's guidelines in effect (0 without any); a withdrawal is a version of its own.
+	private function version(): int
+	{
+		return (int)$this->db->fetchOne('SELECT MAX(version) FROM mailguideline WHERE clientid = ?', [$this->clientId]);
+	}
+
+	/**
+	 * Requests a suggestion in a tone, on top of the suggestion the page showed ($generation, 0 without one); one at a
+	 * time per user and message: while one is queued or being written a repeated click changes nothing, and an old form
+	 * (another window or the back button already asked again) starts nothing. A new request replaces the user's earlier
+	 * suggestion of the message.
+	 * @return string notice suggest_requested, suggest_pending or suggest_changed
 	 * @throws RuntimeException 404 (invalid tone), 403 (not allowed)
 	 */
-	public function request(array $message, string $tone): string
+	public function request(array $message, string $tone, int $generation): string
 	{
 		if (!in_array($tone, self::TONES, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		if (!$this->can($message)) throw new RuntimeException('MAIL_DENIED', 403);
-		$guideline = (int)$this->db->fetchOne('SELECT MAX(version) FROM mailguideline WHERE clientid = ?', [$this->clientId]);
+		$guideline = $this->version();
 		$now = gmdate('Y-m-d H:i:s');
 		$this->db->beginTransaction();
 		try {
-			$row = $this->db->fetchRow('SELECT id, state FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ? FOR UPDATE', [$this->clientId, (int)$message['id'], $this->userId]);
+			$row = $this->db->fetchRow('SELECT id, state, generation FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ? FOR UPDATE', [$this->clientId, (int)$message['id'], $this->userId]);
 			if ($row && in_array($row['state'], ['queued', 'running'], true)) { $this->db->commit(); return 'suggest_pending'; }
+			if ((int)($row['generation'] ?? 0) !== $generation) { $this->db->commit(); return 'suggest_changed'; }
 			$values = ['mailboxid' => (int)$message['mailboxid'], 'rawsha256' => (string)$message['rawsha256'], 'tone' => $tone, 'guideline' => $guideline, 'state' => 'queued', 'error' => null, 'detail' => null,
 				'text' => null, 'missing' => null, 'draftid' => null, 'model' => null, 'inputtokens' => null, 'outputtokens' => null, 'requested' => $now, 'started' => null, 'finished' => null];
 			if ($row) $this->db->update('mailsuggest', $values + ['generation' => new Zend_Db_Expr('generation + 1')], ['id = ?' => (int)$row['id']]);
@@ -93,29 +124,52 @@ final class Mail_Service_Suggest
 	}
 
 	/**
-	 * Puts the user's finished suggestion into a reply draft: above the content of the user's open reply draft to the
-	 * message (newest first), or into a new reply draft with the usual recipients, subject, signature and quote, sent from
-	 * the message's mailbox when the user may send from it. Nothing is removed, nothing is sent.
-	 * @return array{id: int, revision: int} the draft
-	 * @throws RuntimeException 404 (no finished suggestion), 403/409/410 (Mail_Service_Compose); DomainException MAIL_SUGGEST_SENDER (a sender must be chosen first)
+	 * Puts the user's finished suggestion, as the page showed it ($generation), into the reply draft the user chose
+	 * ($target: id:revision of one of targets(), new when there is none, another for a new one besides them): above the content of that draft, or into a new reply draft with
+	 * the usual recipients, subject, signature and quote, sent from the message's mailbox when the user may send from it.
+	 * A suggestion already put into a draft that still exists is not put in again: that draft is answered (taken true).
+	 * The draft and the record of the take are written together or not at all. Nothing is removed, nothing is sent.
+	 * @return array{id: int, revision: int, taken: bool} the draft
+	 * @throws RuntimeException 403 (not allowed), 409/410 (the chosen draft changed or was closed meanwhile: the suggestion
+	 *         stays); DomainException MAIL_SUGGEST_CHANGED (no longer the suggestion shown), MAIL_SUGGEST_BASIS (guidelines
+	 *         changed), MAIL_SUGGEST_CHOOSE (the choice of drafts changed), MAIL_SUGGEST_SENDER (a sender must be chosen
+	 *         first), MAIL_COMPOSE_BODY_TOO_LONG
 	 */
-	public function take(array $message): array
+	public function take(array $message, int $generation, string $target): array
 	{
-		$row = $this->db->fetchRow("SELECT id, text FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ? AND rawsha256 = ? AND state = 'done'",
-			[$this->clientId, (int)$message['id'], $this->userId, (string)$message['rawsha256']]);
-		if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		if (!$this->can($message)) throw new RuntimeException('MAIL_DENIED', 403);
 		$compose = new Mail_Service_Compose($this->db);
-		$html = self::html((string)$row['text']);
-		$draft = $this->db->fetchRow("SELECT id, revision FROM maildraft WHERE clientid = ? AND userid = ? AND sourceid = ? AND kind IN ('reply', 'replyall') AND state = 'open' ORDER BY modified DESC, id DESC LIMIT 1",
-			[$this->clientId, $this->userId, (int)$message['id']]);
-		if ($draft) $result = $compose->prepend((int)$draft['id'], (int)$draft['revision'], $html);
-		else {
-			$values = $compose->prefill('reply', (int)$message['id'], 'mailbox:' . (int)$message['mailboxid']);
-			if ($values['identity'] === '') throw new DomainException('MAIL_SUGGEST_SENDER');
-			$result = $compose->save(0, 0, ['body' => $html . $values['body'], 'seen' => (string)$compose->latest((int)$message['id'])] + $values);
+		$this->db->beginTransaction();
+		try {
+			$row = $this->db->fetchRow('SELECT id, rawsha256, state, generation, guideline, text, draftid FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ? FOR UPDATE',
+				[$this->clientId, (int)$message['id'], $this->userId]);
+			if (!$row || $row['state'] !== 'done' || (int)$row['generation'] !== $generation || $row['rawsha256'] !== (string)$message['rawsha256']) throw new DomainException('MAIL_SUGGEST_CHANGED');
+			if ((int)$row['guideline'] !== $this->version()) throw new DomainException('MAIL_SUGGEST_BASIS');
+			$taken = $row['draftid'] !== null ? $this->db->fetchRow("SELECT id, revision FROM maildraft WHERE clientid = ? AND id = ? AND userid = ? AND state <> 'discarded'", [$this->clientId, (int)$row['draftid'], $this->userId]) : null;
+			if ($taken) { $this->db->commit(); return ['id' => (int)$taken['id'], 'revision' => (int)$taken['revision'], 'taken' => true]; }
+			$html = self::html((string)$row['text']);
+			$targets = array_column($this->targets((int)$message['id']), null, 'key');
+			// new: the page offered no draft; another: a new draft chosen besides the open ones.
+			if ($target === 'new' && !$targets || $target === 'another') {
+				$values = $compose->prefill('reply', (int)$message['id'], 'mailbox:' . (int)$message['mailboxid']);
+				if ($values['identity'] === '') throw new DomainException('MAIL_SUGGEST_SENDER');
+				$result = $compose->save(0, 0, ['body' => $html . $values['body'], 'seen' => (string)$compose->latest((int)$message['id'])] + $values);
+			} elseif (isset($targets[$target])) {
+				[$id, $revision] = array_map('intval', explode(':', $target));
+				$result = $compose->prepend($id, $revision, $html);
+			} else {
+				// A draft of the choice changed (revision), closed or appeared meanwhile, or none was chosen.
+				$id = (int)explode(':', $target)[0];
+				if ($id > 0 && in_array($id, array_column($targets, 'id'), true)) throw new RuntimeException('MAIL_DRAFT_CONFLICT', 409);
+				throw new DomainException('MAIL_SUGGEST_CHOOSE');
+			}
+			$this->db->update('mailsuggest', ['draftid' => $result['id']], ['id = ?' => (int)$row['id']]);
+			$this->db->commit();
+		} catch (Throwable $exception) {
+			if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
+			throw $exception;
 		}
-		$this->db->update('mailsuggest', ['draftid' => $result['id']], ['id = ?' => (int)$row['id']]);
-		return $result;
+		return $result + ['taken' => false];
 	}
 
 	/** The suggested text as paragraphs of the editor; every character escaped. */
@@ -241,7 +295,9 @@ TEXT;
 		while ($result['calls'] < $budget && ($job = $db->fetchRow("SELECT * FROM mailsuggest WHERE state = 'queued' AND clientid NOT IN (" . implode(',', $skip) . ') ORDER BY requested, id LIMIT 1'))) {
 			$client = (int)$job['clientid'];
 			$access = Mail_Service_Ai::access($db, $client);
-			if (!$access['active'] || !self::allowed($db, $job, 'queued')) { $result['discarded'] += self::finish($db, $job, 'queued', ['state' => 'discarded']); continue; }
+			if (!$access['active'] || !self::eligible($db, $job, 'queued')) { $result['discarded'] += self::finish($db, $job, 'queued', ['state' => 'discarded']); continue; }
+			// The guidelines changed since the request (also a first version or a withdrawal): the user asks anew.
+			if (!self::basis($db, $job)) { $result['failed'] += self::finish($db, $job, 'queued', ['state' => 'failed', 'error' => 'basis']); continue; }
 			if (isset($pauses[$client]) || isset($blocked[$client])) { $skip[] = $client; continue; }
 			$provider = $providers($client, $access);
 			if (!$provider instanceof DEEC_Ai_Provider) { $blocked[$client] = 'key'; $skip[] = $client; continue; }
@@ -269,16 +325,38 @@ TEXT;
 				continue;
 			}
 			$values = ['state' => 'done', 'text' => $reply['reply'], 'missing' => $reply['missing'] !== '' ? $reply['missing'] : null, 'model' => $provider->model(), 'inputtokens' => $usage['input'] ?? null, 'outputtokens' => $usage['output'] ?? null];
-			// A right withdrawn or a message changed during the call: the text is not kept.
-			if (self::allowed($db, $job, 'running') && self::finish($db, $job, 'running', $values)) $result['done']++;
-			else $result['discarded'] += self::finish($db, $job, 'running', ['state' => 'discarded']);
+			// A right withdrawn or a message changed during the call: the text is not kept; changed guidelines: asked anew.
+			if (!self::eligible($db, $job, 'running')) $result['discarded'] += self::finish($db, $job, 'running', ['state' => 'discarded']);
+			elseif (!self::basis($db, $job)) $result['failed'] += self::finish($db, $job, 'running', ['state' => 'failed', 'error' => 'basis']);
+			elseif (self::finish($db, $job, 'running', $values)) $result['done']++;
 		}
 		$result['queued'] = (int)$db->fetchOne("SELECT COUNT(*) FROM mailsuggest WHERE state = 'queued'");
 		return $result;
 	}
 
-	// The requesting user may still request it: active editor of the shared or owner of the personal mailbox, hints of the
-	// mailbox released and not off, the message unchanged in the INBOX.
+	/**
+	 * The requesting user may still request it, by the rule of the message page (can(), with the user's access as in a
+	 * request: active account of the tenant, membership or ownership, edit and send right, a usable sender), the mailbox's
+	 * hints released and not off and the message unchanged in the INBOX; the suggestion still in this state and generation.
+	 */
+	private static function eligible(Zend_Db_Adapter_Abstract $db, array $job, string $state): bool
+	{
+		if (!self::allowed($db, $job, $state)) return false;
+		return (bool)DEEC_Mail_Access::actAs((int)$job['clientid'], (int)$job['userid'], static function () use ($db, $job): bool {
+			try {
+				$message = (new Mail_Model_Inbox($db))->message((int)$job['mailmessageid']);
+				return $message['rawsha256'] === $job['rawsha256'] && (new self($db))->can($message);
+			} catch (RuntimeException $exception) { return false; }
+		});
+	}
+
+	// The guideline version of the request is still the one in effect.
+	private static function basis(Zend_Db_Adapter_Abstract $db, array $job): bool
+	{
+		return (int)$db->fetchOne('SELECT COALESCE(MAX(version), 0) FROM mailguideline WHERE clientid = ?', [(int)$job['clientid']]) === (int)$job['guideline'];
+	}
+
+	// The same as a query, without the user's access: the cheap first test.
 	private static function allowed(Zend_Db_Adapter_Abstract $db, array $job, string $state): bool
 	{
 		return (bool)$db->fetchOne('SELECT 1 FROM mailsuggest s JOIN mailmessage m ON m.clientid = s.clientid AND m.id = s.mailmessageid AND m.mailboxid = s.mailboxid AND m.rawsha256 = s.rawsha256'

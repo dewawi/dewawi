@@ -132,6 +132,15 @@ check($change(2901, $vague, 'deadline', $day(3), 0) === 'follow_deadline' && $op
 check($change(2901, $vague, 'deadline', $day(-2), $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 1, 'A confirmed day in the past is overdue');
 check($change(2901, $vague, 'deadline', 'none', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 0, 'Removed: the AI words count no more');
 check($change(2901, $vague, 'deadline', 'auto', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 2, 'Back to the AI words');
+// The AI deadline only while the mailbox's hints are shown; a confirmed one stays when they are off.
+$aiDeadline = static fn() => $follow(2901)->state($inbox(2901)->message($vague))['ai'];
+$shownBefore = $aiDeadline() !== null;
+$db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $own]);
+$hidden = $aiDeadline() === null;
+$change(2901, $vague, 'deadline', $day(4), $revision($vague));
+$kept = $follow(2901)->state($inbox(2901)->message($vague))['matter']['deadline'] === $day(4) && $open(2901, $own)[$vague]['duedate'] === $day(4);
+$db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $own]);
+check($shownBefore && $hidden && $kept && $change(2901, $vague, 'deadline', 'auto', $revision($vague)) === 'follow_deadline', 'Hints off: no AI deadline shown, the confirmed day kept');
 // Follow-ups: tomorrow, next week, a day, today, removed.
 $later = $import($own, 'Rückruf vereinbart');
 $result($later, 'Sonstiges');

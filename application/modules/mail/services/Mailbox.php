@@ -450,6 +450,7 @@ class Mail_Service_Mailbox
 		$this->logged(function () use ($id, $row): void {
 			$this->db->update('mailbox', ['deleted' => 1, 'syncenabled' => 0, 'modified' => gmdate('Y-m-d H:i:s'), 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 			$this->log($id, 'removed');
+			Mail_Service_Ai::suggestions($this->db, $this->clientId, [$id], null);
 			if ($row['type'] !== 'personal') return;
 			$this->discardAi($id, 'off');
 			if ($row['aimode'] === 'off') return;
@@ -533,7 +534,8 @@ class Mail_Service_Mailbox
 
 	/**
 	 * Permission of a member to send as the shared mailbox (new messages, replies, forwards). Separate from reading and
-	 * working together; giving it to oneself needs an explicit confirmation. Only an effective change is logged.
+	 * working together; giving it to oneself needs an explicit confirmation. Only an effective change is logged. Withdrawing
+	 * it ends the member's queued reply suggestions of the mailbox (Mail_Service_Ai::suggestions()).
 	 */
 	public function sending(int $id, int $userId, bool $canSend, bool $confirmSelf): void
 	{
@@ -542,8 +544,9 @@ class Mail_Service_Mailbox
 		if ($this->db->fetchOne('SELECT 1 FROM mailboxuser WHERE clientid = ? AND mailboxid = ? AND userid = ?', [$this->clientId, $id, $userId]) === false) throw new DomainException('MAIL_MEMBER_INVALID');
 		if ($canSend && $userId === $this->userId && !$confirmSelf) throw new DomainException('MAIL_MEMBER_SEND_SELF_CONFIRM');
 		$this->logged(function () use ($id, $userId, $canSend): void {
-			if ($this->db->update('mailboxuser', ['cansend' => $canSend ? 1 : 0], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId, 'cansend <> ?' => $canSend ? 1 : 0]))
-				$this->log($id, $canSend ? ($userId === $this->userId ? 'member_send_self' : 'member_send_granted') : 'member_send_revoked', $userId);
+			if (!$this->db->update('mailboxuser', ['cansend' => $canSend ? 1 : 0], ['clientid = ?' => $this->clientId, 'mailboxid = ?' => $id, 'userid = ?' => $userId, 'cansend <> ?' => $canSend ? 1 : 0])) return;
+			$this->log($id, $canSend ? ($userId === $this->userId ? 'member_send_self' : 'member_send_granted') : 'member_send_revoked', $userId);
+			if (!$canSend) Mail_Service_Ai::suggestions($this->db, $this->clientId, [$id], $userId);
 		});
 	}
 
@@ -788,12 +791,15 @@ class Mail_Service_Mailbox
 	}
 
 	// Drops the checks of a mailbox that its new mode no longer covers: all when off (also stopping its checks of existing
-	// messages), the automatic ones when on request.
+	// messages and ending its queued reply suggestions), the automatic ones when on request.
 	private function discardAi(int $id, string $mode): void
 	{
 		if ($mode === 'auto') return;
 		$now = gmdate('Y-m-d H:i:s');
-		if ($mode === 'off') $this->db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND mailboxid = ? AND state = 'active'", [$now, $this->userId, $this->clientId, $id]);
+		if ($mode === 'off') {
+			$this->db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND mailboxid = ? AND state = 'active'", [$now, $this->userId, $this->clientId, $id]);
+			Mail_Service_Ai::suggestions($this->db, $this->clientId, [$id], null);
+		}
 		$this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid = ? AND state IN ('queued', 'waiting', 'running')" . ($mode === 'manual' ? " AND origin = 'auto'" : ''),
 			[$now, $this->clientId, $id]);
 	}

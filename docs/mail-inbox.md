@@ -1924,9 +1924,25 @@ vorschlagen* below the message text: a tone (*Sachlich*, *Kurz*, *Ausführlich*,
 is seen only by its user. Readers, members without the send permission, other folders, mailboxes
 with hints off and tenants without an active access see nothing of it.
 
+**One rule for every step.** Request, the worker before the call and again before it accepts the
+text, the display and the take all ask the same question (`Mail_Service_Suggest::can()`, in the
+worker with the user's access through `DEEC_Mail_Access::actAs()`): the account is active in its
+own tenant (no tenant switching), a member of the shared mailbox with the edit and the send right or
+the owner of the personal one with its contacts send permission, the tenant's access is active, the
+mailbox's hints are released and not off, the message is unchanged in the INBOX and a usable sender
+exists. A finished suggestion whose user lost any of it is neither shown nor taken (shown again once
+the right is back). Withdrawing a right ends the user's queued and running suggestions of the
+mailbox in the same transaction (`Mail_Service_Ai::suggestions()`: edit or send right, membership,
+deactivation, deletion or move of the account, the end of a personal release, hints off, removal of
+the mailbox, the tenant's access off); a right given back at once revives nothing, a call already
+under way stays counted and its text is dropped.
+
 - **Request.** A POST with the CSRF token stores the request (`mailsuggest`, one per message and
-  user, with the tone and the version of the guidelines in effect); a second click while it is
-  queued or being written changes nothing. The page says that the suggestion is written in the next
+  user, with the tone and the version of the guidelines in effect). The form names the suggestion
+  the page showed (its `generation`): a second click while it is queued or being written, an old
+  form, the back button or a second window that showed an earlier state start nothing (*Dieser
+  Vorschlag wurde inzwischen erneuert oder übernommen*); only *Neuen Vorschlag schreiben* on the
+  current page renews it. The page says that the suggestion is written in the next
   run of the AI worker (usually within 5 minutes) and offers *Aktualisieren*; no call is made by
   opening or requesting.
 - **Writing.** `application/cli/mail-ai.php --mode=run` writes queued suggestions first, oldest
@@ -1945,12 +1961,27 @@ with hints off and tenants without an active access see nothing of it.
   what is missing longer than 300 characters is left out. Refusals are counted by code in
   `mailaifailure` and shown on the administrator's page; no content is logged.
 - **Shown and taken over.** Only its user sees the text (escaped), what is missing, when, in which
-  tone and after which guideline version it was written (and that the guidelines changed since).
-  *In Antwortentwurf übernehmen* puts it above the content of the user's newest open reply draft to
-  the message, or into a new reply draft from the message's mailbox with the usual recipients,
-  subject, signature and quote, and opens the editor. Nothing is removed and nothing is sent; an
-  editor still open on the earlier revision of the draft gets the usual conflict instead of
-  overwriting it. When the user must choose a sender first, the page says so.
+  tone and after which guideline version it was written. *In Antwortentwurf übernehmen* names the
+  suggestion shown and the draft it goes into: without an open reply draft a new one from the
+  message's mailbox with the usual recipients, subject, signature (once) and quote; with exactly one
+  open reply draft that one (its recipients are named); otherwise – a reply-to-all draft or several
+  drafts – the user chooses (*In welchen Entwurf?*, each with its recipients and time, or *Neuer
+  Antwortentwurf an den Absender*); DEWAWI never picks a reply-to-all draft by itself. The chosen
+  draft must still be in the revision the page showed: if it changed, was sent or discarded
+  meanwhile, nothing is written, the suggestion stays and the page shows the drafts as they are now.
+  The text goes above the draft's content; recipients, CC, BCC, sender, attachments, assignments and
+  the signature stay as they are; the draft and the record of the take are written in one
+  transaction. Afterwards the page shows *Der Vorschlag steht bereits im Antwortentwurf* with
+  *Entwurf öffnen* (after sending: *Gesendete Antwort ansehen*); a second click or another window
+  opens that draft instead of putting the text in again. After the draft is discarded the suggestion
+  may go into a new one. Nothing is sent, marked done or moved; an editor still open on the earlier
+  revision of the draft gets the usual conflict instead of overwriting it. When the user must choose
+  a sender first, the page says so.
+- **Changed guidelines.** A suggestion requested under another guideline version than the one in
+  effect (a new version, a first one or a withdrawal) is not written (the worker ends it without a
+  call, also when the guidelines change during the call), not shown and not taken: the page says
+  *Grundlage geändert – … Bitte einen neuen Vorschlag anfordern* and offers only the request; no
+  call is made without that click.
 - **Guidelines.** Administrators write the tenant's *Antwortleitlinien* on *Einstellungen >
   Künstliche Intelligenz* (at most 4,000 characters). Each change is a new version
   (`mailguideline`), saved only on top of the version the form showed; the same text stores
@@ -2257,15 +2288,23 @@ tenant); the old messages stay in the existing mailbox.
   text, 4,000/4,001 characters, invalid characters), who may request (editor with and without the
   send permission, reader, other tenant, administrator without membership, other folders, hints
   off, tenant without access, a personal mailbox with and without its owner's release), one request
-  at a time and only for its user, the worker (guideline and tone sent, one call of the daily limit,
-  limit reached, a right withdrawn before and during the call, a changed message, an access error,
-  an unreadable key, an unreadable message, suggestions before checks within the calls per run, the
-  operator's stop, expiry and interrupted calls, status without content) and taking it into a new
-  and an existing reply draft (nothing lost, a conflict for an open editor, a draft without room, a
-  sent draft). `tests/mail/suggest_flow.py` adds HTTP, CSRF, method and rights checks for requests
-  and guidelines, the way from the request through the worker into the editor, and Chromium in
-  German and English at 1280/390 px with screenshots of the pending and finished suggestion and of
-  the guidelines.
+  at a time and only for its user, old forms and two windows (no new request, exactly one further
+  provider call), the worker (guideline and tone sent, one call of the daily limit, limit reached,
+  a right withdrawn before and during the call, a changed message, an access error, an unreadable
+  key, an unreadable message, suggestions before checks within the calls per run, the operator's
+  stop, expiry and interrupted calls, status without content), changed guidelines (a new version,
+  a withdrawal before and a new version during the call, 0 to 1), rights through the services (send
+  right alone and edit right withdrawn and given back in the same second, the send right withdrawn
+  during the call and after the text was written, a deactivated account, `Mail_Service_Ai::revoke()`,
+  a switched tenant, hints off, a personal mailbox and the end of its owner's release) and taking it
+  (a new draft with the signature once, a second click, the choice between a reply and a newer
+  reply-to-all draft with their recipients, a stale revision, a draft without room, a failure of
+  the record between the two writes for a chosen and a new draft, a sent and a discarded draft,
+  nothing sent). `tests/mail/suggest_flow.py` adds HTTP, CSRF, method and rights checks for requests
+  and guidelines, the way from the request through the worker into the editor, two clicks and an
+  old form, the choice of drafts, changed guidelines and a withdrawn send right, and Chromium in
+  German and English at 1280/390 px with screenshots of the pending, taken and changed-basis
+  suggestion, the choice of drafts and the guidelines.
   `tests/mail/move.php` covers moving on the synthetic IMAP server: rights (owner, non-member,
   reader, editor, members with the move permission, administrator, other tenant, tenant switch,
   permission withdrawn between request and execution, invalid ids, targets and tokens), one message

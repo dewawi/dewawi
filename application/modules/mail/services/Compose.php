@@ -468,7 +468,9 @@ class Mail_Service_Compose
 			// What the editor had seen when it opened (never more than exists now), so an answer sent before this first save counts as new.
 			$latest = $sourceId ? $this->latest($sourceId) : 0;
 			if ($sourceId && isset($input['seen']) && is_scalar($input['seen']) && preg_match('/^\d{1,19}$/D', (string)$input['seen'])) $latest = min($latest, (int)$input['seen']);
-			$this->db->beginTransaction();
+			// Within the caller's transaction when there is one (a suggestion taken together with its record, Mail_Service_Suggest).
+			$own = !$this->db->getConnection()->inTransaction();
+			if ($own) $this->db->beginTransaction();
 			try {
 				$this->db->insert('maildraft', ['clientid' => $this->clientId, 'userid' => $this->userId, 'mailboxid' => $identity['mailboxid'], 'kind' => $kind, 'sourceid' => $sourceId, 'sourceseen' => $latest, 'token' => $token,
 					'state' => 'open', 'revision' => 1, 'created' => $now, 'modified' => $now] + $values);
@@ -476,8 +478,8 @@ class Mail_Service_Compose
 				// A forward carries the original's attachments whose bytes can be proven identical; the author may remove them.
 				if ($kind === 'forward') foreach ($this->forwardable($source) as $part) $this->db->insert('maildraftfile', ['clientid' => $this->clientId, 'draftid' => $id, 'mailattachmentid' => (int)$part['id'],
 					'filename' => $part['filename'], 'contenttype' => $part['contenttype'], 'size' => (int)$part['size'], 'sha256' => $part['sha256'], 'created' => $now]);
-				$this->db->commit();
-			} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
+				if ($own) $this->db->commit();
+			} catch (Throwable $exception) { if ($own) $this->db->rollBack(); throw $exception; }
 			return ['id' => $id, 'revision' => 1];
 		}
 		$draft = $this->draft($id);

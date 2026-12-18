@@ -1,8 +1,10 @@
 """Reply suggestions ("Antwort vorschlagen") and the tenant's reply guidelines over loopback HTTP with the real ACL and CSRF
 plugins, then headless Chromium in German and English at 1280/390 px with screenshots: request in a tone, the worker writes
 it with a stand-in model, the text is shown only to its user, escaped, and taken into a reply draft that opens in the
-editor; nothing is sent. Refused: GET, no token, readers, other tenants, unknown operations; guidelines only by
-administrators, a stale form changes nothing. No model is called and nothing reaches a network."""
+editor; a second click, an old form or a second window starts no further call and puts nothing in twice; with a reply and
+a reply-to-all draft open the user chooses (recipients shown); changed guidelines or a withdrawn send right hide it;
+nothing is sent. Refused: GET, no token, readers, other tenants, unknown operations; guidelines only by administrators, a
+stale form changes nothing. No model is called and nothing reaches a network."""
 from pathlib import Path
 import http.cookiejar
 import json
@@ -110,6 +112,10 @@ class Session:
 
 
 editor, reader, foreign, admin = Session(3411), Session(3412), Session(3413, tenant=2), Session(4)
+DRAFTS, SENDS = count('maildraft'), count('mailsend')
+# The hidden fields and choices of a form of the suggestion section, as a browser would send them.
+fields = lambda body, op: dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', (re.search(r'<form[^>]*>(?:(?!</form>).)*name="op" value="%s".*?</form>' % op, body, re.S) or [''])[0]))
+choices = lambda body: re.findall(r'<input type="radio" name="target" value="([^"]+)"', body)
 location = lambda answer: answer[2].get('Location') or ''
 page = lambda session: session.get(f'/mail/index/message/id/{MESSAGE}')[1]
 section = lambda body: (re.search(r'<section class="dw-mail-reply-suggest".*?</section>', body, re.S) or [''])[0]
@@ -122,9 +128,12 @@ check(reader.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone'
       'Readers neither see nor request a suggestion')
 check(foreign.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'standard'})[0] in (403, 404) and suggestion() is None, 'Other tenant refused')
 check(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'send', 'tone': 'standard'})[0] == 404 and editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'laut'})[0] == 404
-      and editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'take'})[0] == 404 and suggestion() is None, 'Unknown operation, tone, or nothing to take: refused')
+      and suggestion() is None, 'Unknown operation or tone: refused')
+check('notice=suggest_changed' in location(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'take', 'generation': 0, 'target': 'new'})) and suggestion() is None and count('maildraft') == DRAFTS,
+      'Nothing to take: back to the message, nothing written')
 body = section(page(editor))
-check('Antwort vorschlagen' in body and 'name="tone"' in body and 'Zählt als eine KI-Anfrage des Tageslimits' in body and 'In Antwortentwurf übernehmen' not in body, 'Offered with tone and cost note')
+check('Antwort vorschlagen' in body and 'name="tone"' in body and 'Zählt als eine KI-Anfrage des Tageslimits' in body and 'In Antwortentwurf übernehmen' not in body and 'name="generation" value="0"' in body,
+      'Offered with tone, cost note and the generation shown')
 
 # The open view offers the editor's reply also for an urgent matter that waits for it, not only in the section of replies.
 php(f"$row = $db->fetchRow('SELECT mailboxid, rawsha256 FROM mailmessage WHERE id = {MESSAGE}'); $now = gmdate('Y-m-d H:i:s'); $db->insert('mailai', ['clientid' => 1, 'mailboxid' => (int)$row['mailboxid'],"
@@ -147,10 +156,10 @@ check(admin.post('/admin/ai/guideline', {'version': 0, 'text': 'Veraltet'})[0] =
       'A stale form changes nothing')
 
 # --- Request, worker, take ------------------------------------------------------------------------------------------------
-answer = editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'short', 'mailbox': BOX})
+answer = editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'short', 'mailbox': BOX, 'generation': 0})
 check(answer[0] == 302 and 'notice=suggest_requested' in location(answer) and f'mailbox={BOX}' in location(answer) and suggestion()['state'] == 'queued' and suggestion()['guideline'] == '1',
       'Requested with the list context kept: ' + location(answer))
-check('notice=suggest_pending' in location(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'formal'})) and suggestion()['tone'] == 'short', 'A second click changes nothing')
+check('notice=suggest_pending' in location(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'formal', 'generation': 0})) and suggestion()['tone'] == 'short', 'A second click changes nothing')
 body = page(editor)
 check('Antwortvorschlag angefordert' not in body and 'beim nächsten Durchlauf geschrieben' in section(body) and 'Aktualisieren' in section(body) and 'name="tone"' not in section(body), 'Pending: no second request offered')
 run = php(worker)
@@ -159,15 +168,41 @@ body = section(page(editor))
 check('vielen Dank für Ihre Anfrage' in body and '&lt;b&gt;Danke&lt;/b&gt;' in body and '<b>Danke</b>' not in body and 'Termin und Preis eintragen' in body and 'Version 1' in body
       and 'In Antwortentwurf übernehmen' in body and 'Neuen Vorschlag schreiben' in body, 'Shown escaped with what is missing and the guideline version')
 check('id="mail-reply-suggest"' not in page(reader) and 'vielen Dank für Ihre Anfrage' not in page(reader), 'Readers see nothing of it')
-answer = editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'take'})
+# An old window that showed no suggestion yet asks again: nothing new is requested, no call follows.
+check('notice=suggest_changed' in location(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'standard', 'generation': 0})) and suggestion()['state'] == 'done'
+      and php(worker)['result']['calls'] == 0, 'An old form renews nothing; the next run makes no call')
+take = fields(body, 'take')
+check(take.get('generation') == '1' and take.get('target') == 'new', f'The take form names the suggestion shown and a new draft: {take}')
+answer = editor.post('/mail/index/suggest', take)
 draft = int(re.search(r'/mail/compose/edit/id/(\d+)$', location(answer)).group(1)) if re.search(r'/mail/compose/edit/id/(\d+)$', location(answer)) else 0
-stored = php(f"echo json_encode($db->fetchRow('SELECT userid, kind, sourceid, recipients, body FROM maildraft WHERE id = {draft}') ?: null);")
-check(answer[0] == 302 and stored and stored['kind'] == 'reply' and stored['userid'] == '3411' and stored['recipients'] == 'einkauf@kunde-west.test' and stored['body'].startswith('<p>Guten Tag,</p><p>vielen Dank')
-      and 'Ihr Service' in stored['body'] and suggestion()['draftid'] == str(draft) and count('mailsend') == php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE draftid <> {draft}'));"),
-      'Taken into a new reply draft, opened in the editor, nothing sent')
+stored = php(f"echo json_encode($db->fetchRow('SELECT userid, kind, sourceid, recipients, cc, bcc, body FROM maildraft WHERE id = {draft}') ?: null);")
+check(answer[0] == 302 and stored and stored['kind'] == 'reply' and stored['userid'] == '3411' and stored['recipients'] == 'einkauf@kunde-west.test' and stored['cc'] == '' and stored['bcc'] == ''
+      and stored['body'].startswith('<p>Guten Tag,</p><p>vielen Dank') and stored['body'].count('Ihr Service') == 1 and suggestion()['draftid'] == str(draft) and count('mailsend') == SENDS,
+      'Taken into a new reply draft (signature once), opened in the editor, nothing sent')
+again = editor.post('/mail/index/suggest', take)
+check(location(again) == location(answer) and count('maildraft') == DRAFTS + 1 and php(f"echo json_encode($db->fetchOne('SELECT body FROM maildraft WHERE id = {draft}'));") == stored['body'],
+      'A second click (or a second window) opens the same draft: no second draft, no text twice')
 status, editor_page, _ = editor.get(location(answer))
 check(status == 200 and 'vielen Dank für Ihre Anfrage' in editor_page and 'einkauf@kunde-west.test' in editor_page, 'The editor shows the draft with the suggestion')
-check('Bereits übernommen in' in section(page(editor)), 'The message names the draft')
+body = section(page(editor))
+check('Der Vorschlag steht bereits im Antwortentwurf.' in body and 'Entwurf öffnen' in body and f'/mail/compose/edit/id/{draft}' in body and 'name="op" value="take"' not in body, 'The message offers to open the draft')
+
+# --- A new suggestion with a reply and a reply-to-all draft open: the user chooses ------------------------------------------
+php(f"mailActor(3411, 1); $all = (new Mail_Service_Compose())->save(0, 0, ['kind' => 'replyall', 'sourceid' => {MESSAGE}, 'identity' => 'mailbox:{BOX}', 'recipients' => 'einkauf@kunde-west.test, technik@kunde-west.test',"
+    " 'subject' => 'Re: Wartung', 'body' => '<p>An alle.</p>']); $db->update('maildraft', ['modified' => gmdate('Y-m-d H:i:s', time() + 60)], ['id = ?' => $all['id']]); echo json_encode($all);")
+check('notice=suggest_requested' in location(editor.post('/mail/index/suggest', dict(fields(body, 'request'), tone='standard'))) and php(worker)['result']['done'] == 1, 'Renewed only on request')
+body = section(page(editor))
+keys = choices(body)
+check(len(keys) == 3 and keys[-1] == 'another' and 'In welchen Entwurf?' in body and 'Antwort an alle: einkauf@kunde-west.test, technik@kunde-west.test' in body
+      and 'Antwortentwurf an einkauf@kunde-west.test' in body and 'required' in body, f'Both drafts offered with their recipients, none chosen: {keys}')
+take = fields(body, 'take')
+check('notice=suggest_choose' in location(editor.post('/mail/index/suggest', take)) and suggestion()['draftid'] is None, 'Without a choice nothing is taken')
+reply_key = [key for key in keys if key.startswith(f'{draft}:')][0]
+answer = editor.post('/mail/index/suggest', dict(take, target=reply_key))
+check(location(answer).endswith(f'/mail/compose/edit/id/{draft}') and php(f"echo json_encode($db->fetchOne('SELECT body FROM maildraft WHERE kind = \\'replyall\\' AND sourceid = {MESSAGE}'));") == '<p>An alle.</p>'
+      and count('maildraft') == DRAFTS + 2 and count('mailsend') == SENDS, 'Into the chosen reply draft; the reply-to-all draft untouched')
+check(location(editor.post('/mail/index/suggest', dict(take, target=reply_key))).endswith(f'/mail/compose/edit/id/{draft}'), 'The same form again leads to the draft')
+check(php(f"echo json_encode(substr_count($db->fetchOne('SELECT body FROM maildraft WHERE id = {draft}'), 'vielen Dank für Ihre Anfrage'));") == 2, 'Two suggestions, each put in once')
 
 # --- Browser: German and English, desktop and phone -------------------------------------------------------------------------
 shots = work/'screenshots'
@@ -193,14 +228,34 @@ def framed(name, path, width, element, open_details=False):
 for locale in ['de_DE', 'en_US']:
     lang = locale[:2]
     for width in [1280, 390]:
-        framed(f'suggest-done-{lang}', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}', width, '#mail-reply-suggest')
+        framed(f'suggest-taken-{lang}', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}', width, '#mail-reply-suggest')
         framed(f'suggest-admin-{lang}', f'/admin/ai/index?actor=4&tenant=1&locale={locale}', width, '[data-ai-guideline]', True)
+# The choice of drafts as the user sees it (the suggestion not yet taken).
+php(f"$db->update('mailsuggest', ['draftid' => null], ['mailmessageid = ?' => {MESSAGE}]); echo 'null';")
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        framed(f'suggest-choice-{locale[:2]}', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}', width, '#mail-reply-suggest')
 english = Session(3411, locale='en_US')
-check('Put into reply draft' in section(page(english)) and 'Suggest a reply' in section(page(english)), 'English texts')
+body = section(page(english))
+check('Put into reply draft' in body and 'Suggest a reply' in body and 'Into which draft?' in body and 'Reply to all: einkauf@kunde-west.test, technik@kunde-west.test' in body, 'English texts')
+
+# --- Guidelines changed: marked, not taken, no call until the user asks ------------------------------------------------------
+take = fields(section(page(editor)), 'take')
+check(admin.post('/admin/ai/guideline', {'version': 1, 'text': 'Wir siezen immer. Neu.'})[0] == 302, 'Guidelines changed')
+body = section(page(editor))
+check('Grundlage geändert' in body and 'name="op" value="take"' not in body and 'vielen Dank für Ihre Anfrage' not in body and 'Neuen Vorschlag schreiben' in body, 'Marked as changed basis, only a new request offered')
+check('notice=suggest_basis' in location(editor.post('/mail/index/suggest', dict(take, target='another'))) and count('maildraft') == DRAFTS + 2 and php(worker)['result']['calls'] == 0, 'An old form takes nothing; no call')
+for width in [1280, 390]:
+    framed('suggest-basis-de', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale=de_DE', width, '#mail-reply-suggest')
+# The send right withdrawn: the suggestion is neither shown nor taken.
+php(f"$db->update('mailboxuser', ['cansend' => 0], ['mailboxid = ?' => {BOX}, 'userid = ?' => 3411]); echo 'null';")
+check('id="mail-reply-suggest"' not in page(editor) and editor.post('/mail/index/suggest', dict(take, target='another'))[0] == 403 and count('maildraft') == DRAFTS + 2, 'Send right withdrawn: hidden, take refused')
+php(f"$db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => {BOX}, 'userid = ?' => 3411]); echo 'null';")
+check(count('mailsend') == SENDS, 'Nothing sent at any point')
 php(f"$db->update('mailsuggest', ['state' => 'queued'], ['mailmessageid = ?' => {MESSAGE}]); echo 'null';")
 for locale in ['de_DE', 'en_US']:
     for width in [1280, 390]:
         framed(f'suggest-pending-{locale[:2]}', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}&notice=suggest_requested', width, '#mail-reply-suggest')
-php(f"$db->query('DELETE FROM mailsuggest WHERE mailmessageid = {MESSAGE}'); $db->query('DELETE FROM maildraft WHERE id = {draft}'); $db->query('DELETE FROM mailguideline'); $db->query('DELETE FROM mailai WHERE mailmessageid = " + str(MESSAGE) + "');"
+php(f"$db->query('DELETE FROM mailsuggest WHERE mailmessageid = {MESSAGE}'); $db->query('DELETE FROM maildraft WHERE sourceid = {MESSAGE}'); $db->query('DELETE FROM mailguideline'); $db->query('DELETE FROM mailai WHERE mailmessageid = " + str(MESSAGE) + "');"
     " $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => " + str(BOX) + "]); $db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); echo 'null';")
 print(f'PASS: {checks} reply suggestion HTTP, CSRF, rights and browser checks; screenshots in {shots}')

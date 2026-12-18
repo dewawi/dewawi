@@ -217,10 +217,15 @@ Entwicklungsstand.
   Intelligenz* pflegen; der Vorschlag steht unter dem Nachrichtentext. Fehlende Angaben bleiben
   Platzhalter in eckigen Klammern und werden genannt; Vorschläge mit erfundenen Adressen, Links,
   Telefon- oder Bankdaten oder Beträgen werden verworfen. Nur die anfragende Person sieht den
-  Vorschlag; *In Antwortentwurf übernehmen* setzt ihn über den Inhalt ihres offenen Antwortentwurfs
-  oder in einen neuen und öffnet den Editor – nichts geht verloren, nichts wird gesendet. Jeder
-  Vorschlag ist eine Anfrage des Tageslimits und wird vom bestehenden KI-Worker geschrieben (ohne
-  Kosten beim Öffnen einer Seite). Siehe
+  Vorschlag, und nur solange sie ihn anfordern dürfte (Bearbeiten- und Senderecht, Freigabe,
+  aktives Konto); wird ein Recht entzogen, endet ein wartender Vorschlag sofort. *In
+  Antwortentwurf übernehmen* setzt ihn über den Inhalt des gewählten offenen Antwortentwurfs oder
+  in einen neuen und öffnet den Editor; bei mehreren Entwürfen oder einem Entwurf an alle wählt
+  man mit Anzeige der Empfänger. Doppelklick, alte Formulare oder ein zweites Fenster erzeugen
+  weder einen weiteren Aufruf noch doppelten Text; nach geänderten Leitlinien heißt es
+  „Grundlage geändert – neuen Vorschlag anfordern“. Nichts geht verloren, nichts wird gesendet.
+  Jeder Vorschlag ist eine Anfrage des Tageslimits und wird vom bestehenden KI-Worker geschrieben
+  (ohne Kosten beim Öffnen einer Seite). Siehe
   [Antwort vorschlagen](docs/mail-inbox.md#antwort-vorschlagen).
 - Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
   verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern

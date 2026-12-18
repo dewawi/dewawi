@@ -140,7 +140,7 @@ check($save(2, "Wir siezen.\nLieferzeit ab Lager: 5 Arbeitstage.") === 'saved' &
 // --- Who may request ---------------------------------------------------------------------------------------------------
 check($can(3201, $ask) && !$can(3202, $ask) && !$can(3203, $ask) && !$can(3201, $archived) && !$can(3205, $own), 'Editor with a sender only: not without sending, not readers, not outside the INBOX, not without a sender');
 check(fails(fn() => $message(3204, $ask)) === 'MAIL_DENIED/403' && fails(fn() => $message(3206, $ask)) === 'MAIL_NOT_FOUND/404', 'Other tenant and administrator without membership do not see the message');
-check(fails(fn() => $service(3203)->request($message(3203, $ask), 'standard')) === 'MAIL_DENIED/403' && fails(fn() => $service(3201)->request($message(3201, $ask), 'laut')) === 'MAIL_NOT_FOUND/404'
+check(fails(fn() => $service(3203)->request($message(3203, $ask), 'standard', 0)) === 'MAIL_DENIED/403' && fails(fn() => $service(3201)->request($message(3201, $ask), 'laut', 0)) === 'MAIL_NOT_FOUND/404'
 	&& !$db->fetchOne('SELECT COUNT(*) FROM mailsuggest'), 'Reader and an invalid tone store nothing');
 $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $team]);
 check(!$can(3201, $ask) && $service(3201)->state($message(3201, $ask)) === null, 'Hints of the mailbox off: nothing offered');
@@ -158,11 +158,12 @@ $db->insert('mailboxlog', ['clientid' => 1, 'mailboxid' => $private, 'action' =>
 
 // --- One request at a time; only its user sees it -------------------------------------------------------------------------
 $before = $calls();
-check($service(3201)->request($message(3201, $ask), 'short') === 'suggest_requested' && $service(3201)->request($message(3201, $ask), 'formal') === 'suggest_pending'
+check($service(3201)->request($message(3201, $ask), 'short', 0) === 'suggest_requested' && $service(3201)->request($message(3201, $ask), 'formal', 0) === 'suggest_pending'
 	&& $row($ask)['tone'] === 'short' && (int)$row($ask)['guideline'] === 3 && $row($ask)['state'] === 'queued' && $calls() === $before && $opened === 0,
 	'Requested once with the guideline version in effect; a second click changes nothing; no call on request');
 $state = $service(3201)->state($message(3201, $ask));
-check($state['row']['state'] === 'queued' && $state['can'] && $state['guideline'] === 3 && $service(3202)->state($message(3202, $ask)) === null, 'Its user sees it queued; another editor sees nothing of it');
+check($state['row']['state'] === 'queued' && $state['generation'] === 1 && $state['guideline'] === 3 && !$state['basis'] && $service(3202)->state($message(3202, $ask)) === null,
+	'Its user sees it queued with its generation; another editor sees nothing of it');
 
 // --- The worker: a suggestion written within the daily limit -------------------------------------------------------------
 $result = $run();
@@ -171,54 +172,178 @@ $sent = $provider->sent[0];
 check($result['calls'] === 1 && $result['done'] === 1 && $done['state'] === 'done' && $done['text'] === REPLY && $done['missing'] === 'Lieferzeit eintragen' && $done['model'] === Mail_Service_Ai::MODEL
 	&& (int)$done['inputtokens'] === 700 && $calls() === $before + 1, 'Written, stored with its model and tokens, one call of the daily limit');
 check(str_contains($sent['instruction'], 'Lieferzeit ab Lager: 5 Arbeitstage.') && str_contains($sent['instruction'], 'höchstens drei Sätze') && str_contains($sent['content'], '3 Verdampfer')
-	&& $sent['max'] === Mail_Service_Ai::MAX_TOKENS && $sent['schema'] === Mail_Service_Suggest::schema(), 'Sent with the guideline version asked for, the tone, the message as data and the usual token limit');
+	&& $sent['max'] === Mail_Service_Ai::MAX_TOKENS && $sent['schema'] === Mail_Service_Suggest::schema(), 'Sent with the guideline version in effect, the tone, the message as data and the usual token limit');
 $state = $service(3201)->state($message(3201, $ask));
-check($state['row']['text'] === REPLY && $service(3202)->state($message(3202, $ask)) === null, 'Only its user sees the text');
+check($state['row']['text'] === REPLY && $state['targets'] === [] && $state['draft'] === null && $service(3202)->state($message(3202, $ask)) === null, 'Only its user sees the text; no draft yet');
+// Two windows of the same page: the second request names the shown suggestion and starts nothing new.
+$tabCalls = count($provider->sent);
+check($service(3201)->request($message(3201, $ask), 'standard', 0) === 'suggest_changed' && (int)$row($ask)['generation'] === 1 && $row($ask)['state'] === 'done',
+	'An old form (no suggestion shown yet) renews nothing');
 
-// --- Into a new reply draft, then into the user's open one --------------------------------------------------------------------
-check(fails(fn() => $service(3202)->take($message(3202, $ask))) === 'MAIL_NOT_FOUND/404' && fails(fn() => $service(3201)->take($message(3201, $second))) === 'MAIL_NOT_FOUND/404',
-	'Nothing to take for another user or another message');
-$draft = $service(3201)->take($message(3201, $ask));
+// --- Into a new reply draft; a second click, an old form and a second window -----------------------------------------------
+$drafts = static fn(int $id) => (int)$db->fetchOne('SELECT COUNT(*) FROM maildraft WHERE sourceid = ?', [$id]);
+check(fails(fn() => $service(3202)->take($message(3202, $ask), 1, 'new')) === 'MAIL_DENIED/403' && fails(fn() => $service(3201)->take($message(3201, $second), 1, 'new')) === 'MAIL_SUGGEST_CHANGED/0'
+	&& fails(fn() => $service(3201)->take($message(3201, $ask), 2, 'new')) === 'MAIL_SUGGEST_CHANGED/0' && $drafts($ask) === 0,
+	'Nothing to take for an editor without sending, another message or a generation not shown');
+$draft = $service(3201)->take($message(3201, $ask), 1, 'new');
 $stored = $db->fetchRow('SELECT * FROM maildraft WHERE id = ?', [$draft['id']]);
-check($stored['kind'] === 'reply' && (int)$stored['sourceid'] === $ask && (int)$stored['mailboxid'] === $team && (int)$stored['userid'] === 3201 && $stored['state'] === 'open'
-	&& $stored['recipients'] === 'einkauf@kunde.test' && str_starts_with($stored['subject'], 'Re: Angebot Verdampfer') && str_starts_with($stored['body'], Mail_Service_Suggest::html(REPLY))
-	&& str_contains($stored['body'], 'Ihr Team') && str_contains($stored['body'], 'Wie lang ist die Lieferzeit?') && (int)$row($ask)['draftid'] === $draft['id'],
-	'A new reply draft: recipients, subject, the suggestion above signature and quote, from the mailbox');
+check(!$draft['taken'] && $stored['kind'] === 'reply' && (int)$stored['sourceid'] === $ask && (int)$stored['mailboxid'] === $team && (int)$stored['userid'] === 3201 && $stored['state'] === 'open'
+	&& $stored['recipients'] === 'einkauf@kunde.test' && $stored['cc'] === '' && $stored['bcc'] === '' && str_starts_with($stored['subject'], 'Re: Angebot Verdampfer') && str_starts_with($stored['body'], Mail_Service_Suggest::html(REPLY))
+	&& substr_count($stored['body'], 'Ihr Team') === 1 && substr_count($stored['body'], 'Wie lang ist die Lieferzeit?') === 1 && (int)$row($ask)['draftid'] === $draft['id'],
+	'A new reply draft: recipients, subject, the suggestion above signature (once) and quote, from the mailbox');
+$again = $service(3201)->take($message(3201, $ask), 1, 'new');
+check($again === ['id' => $draft['id'], 'revision' => 1, 'taken' => true] && $drafts($ask) === 1 && (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]) === $stored['body'],
+	'A second click or a second window opens the same draft: no second draft, the text not put in twice');
+$state = $service(3201)->state($message(3201, $ask));
+check((int)$state['draft']['id'] === $draft['id'] && $state['draft']['state'] === 'open' && count($state['targets']) === 1, 'The page offers to open that draft');
 check(!$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE draftid = ?', [$draft['id']]), 'Nothing sent');
-// The author wrote something meanwhile; a second suggestion goes above it, nothing is lost.
+
+// --- A new suggestion into the draft the user chose -------------------------------------------------------------------------
+// The author wrote something meanwhile; a newer reply-to-all draft exists too: never chosen silently.
 $actor(3201);
 $compose = new Mail_Service_Compose();
-$typed = $compose->save($draft['id'], $draft['revision'], ['identity' => 'mailbox:' . $team, 'recipients' => 'einkauf@kunde.test', 'subject' => $stored['subject'], 'body' => '<p>Eigener Satz.</p>' . $stored['body']]);
-$db->update('mailsuggest', ['text' => 'Zweiter Vorschlag'], ['id = ?' => (int)$row($ask)['id']]);
-$again = $service(3201)->take($message(3201, $ask));
-$body = (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]);
-check($again === ['id' => $draft['id'], 'revision' => $typed['revision'] + 1] && $body === '<p>Zweiter Vorschlag</p><p></p><p>Eigener Satz.</p>' . $stored['body'] && (int)$db->fetchOne('SELECT COUNT(*) FROM maildraft WHERE sourceid = ?', [$ask]) === 1,
-	'Into the open reply draft, above everything it holds');
-// An editor window still on the earlier revision learns of the change instead of overwriting it.
-check(fails(fn() => $compose->save($draft['id'], $typed['revision'], ['identity' => 'mailbox:' . $team, 'body' => '<p>Alt</p>'])) === 'MAIL_DRAFT_CONFLICT/409'
-	&& (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]) === $body, 'The open editor gets a conflict; the suggestion stays');
-// Too long for the draft: refused, the draft unchanged.
+$typed = $compose->save($draft['id'], $draft['revision'], ['identity' => 'mailbox:' . $team, 'recipients' => 'einkauf@kunde.test', 'cc' => 'chef@kunde.test', 'subject' => $stored['subject'], 'body' => '<p>Eigener Satz.</p>' . $stored['body']]);
+$all = $compose->save(0, 0, ['kind' => 'replyall', 'sourceid' => $ask, 'identity' => 'mailbox:' . $team, 'recipients' => 'einkauf@kunde.test, lager@kunde.test', 'subject' => 'Re: alle', 'body' => '<p>An alle.</p>']);
+$db->update('maildraft', ['modified' => gmdate('Y-m-d H:i:s', time() + 60)], ['id = ?' => $all['id']]);
+$provider->answers = [['status' => 'ok', 'data' => ['reply' => 'Zweiter Vorschlag', 'missing' => ''], 'usage' => ['input' => 10, 'output' => 5]]];
+check($service(3201)->request($message(3201, $ask), 'standard', 1) === 'suggest_requested' && $run()['done'] === 1 && (int)$row($ask)['generation'] === 2 && $row($ask)['draftid'] === null, 'A new suggestion on request');
+$state = $service(3201)->state($message(3201, $ask));
+$keys = array_column($state['targets'], 'key', 'kind');
+check(count($state['targets']) === 2 && $state['targets'][0]['kind'] === 'replyall' && $state['targets'][0]['recipients'] === 'einkauf@kunde.test, lager@kunde.test' && $state['targets'][1]['cc'] === 'chef@kunde.test'
+	&& $keys['reply'] === $draft['id'] . ':' . $typed['revision'], 'Both open drafts offered with their recipients, newest first');
+$replyAll = (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$all['id']]);
+check(fails(fn() => $service(3201)->take($message(3201, $ask), 2, 'new')) === 'MAIL_SUGGEST_CHOOSE/0' && fails(fn() => $service(3201)->take($message(3201, $ask), 2, '')) === 'MAIL_SUGGEST_CHOOSE/0'
+	&& $drafts($ask) === 2 && $row($ask)['draftid'] === null, 'A form that offered no draft (or no choice) is refused: the user chooses');
+// Too long for the chosen draft: refused, the draft unchanged.
 $db->update('maildraft', ['body' => str_repeat('x', Mail_Service_Compose::MAX_BODY - 10)], ['id = ?' => $draft['id']]);
-check(fails(fn() => $service(3201)->take($message(3201, $ask))) === 'MAIL_COMPOSE_BODY_TOO_LONG/0' && strlen((string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']])) === Mail_Service_Compose::MAX_BODY - 10,
+check(fails(fn() => $service(3201)->take($message(3201, $ask), 2, $keys['reply'])) === 'MAIL_COMPOSE_BODY_TOO_LONG/0' && strlen((string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']])) === Mail_Service_Compose::MAX_BODY - 10,
 	'A draft without room is not changed');
-$db->update('maildraft', ['body' => $body], ['id = ?' => $draft['id']]);
-// A sent draft is no longer continued: a new one is begun.
+$db->update('maildraft', ['body' => '<p>Eigener Satz.</p>' . $stored['body']], ['id = ?' => $draft['id']]);
+// The draft changed after the page was shown (an editor window saved): the suggestion stays, the page shows the drafts anew.
+$typed2 = $compose->save($draft['id'], $typed['revision'], ['identity' => 'mailbox:' . $team, 'recipients' => 'einkauf@kunde.test', 'cc' => 'chef@kunde.test', 'subject' => $stored['subject'], 'body' => '<p>Noch ein Satz.</p><p>Eigener Satz.</p>' . $stored['body']]);
+$current = (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]);
+check(fails(fn() => $service(3201)->take($message(3201, $ask), 2, $keys['reply'])) === 'MAIL_DRAFT_CONFLICT/409' && (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]) === $current
+	&& $row($ask)['state'] === 'done' && $row($ask)['draftid'] === null, 'A stale revision: nothing changed, the suggestion stays');
+// The take and its record together: a failure of the record leaves the draft as it was.
+$db->query("CREATE TRIGGER suggest_test_fail BEFORE UPDATE ON mailsuggest FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'test'");
+$key = $draft['id'] . ':' . $typed2['revision'];
+$failed = fails(fn() => $service(3201)->take($message(3201, $ask), 2, $key));
+$failedNew = fails(fn() => $service(3201)->take($message(3201, $ask), 2, 'another'));
+$db->query('DROP TRIGGER suggest_test_fail');
+check(str_contains($failed, 'test') && str_contains($failedNew, 'test') && (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]) === $current
+	&& (int)$db->fetchOne('SELECT revision FROM maildraft WHERE id = ?', [$draft['id']]) === $typed2['revision'] && $drafts($ask) === 2 && $row($ask)['draftid'] === null,
+	'A failure between the draft and its record: neither the chosen nor a new draft is written');
+$into = $service(3201)->take($message(3201, $ask), 2, $key);
+$body = (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]);
+$target = $db->fetchRow('SELECT recipients, cc, bcc, subject, mailboxid FROM maildraft WHERE id = ?', [$draft['id']]);
+check($into === ['id' => $draft['id'], 'revision' => $typed2['revision'] + 1, 'taken' => false] && $body === '<p>Zweiter Vorschlag</p><p></p>' . $current
+	&& $target == ['recipients' => 'einkauf@kunde.test', 'cc' => 'chef@kunde.test', 'bcc' => '', 'subject' => $stored['subject'], 'mailboxid' => $team]
+	&& (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$all['id']]) === $replyAll && $drafts($ask) === 2 && (int)$row($ask)['draftid'] === $draft['id'],
+	'Into the chosen reply draft, above everything it holds; recipients, sender and the reply-to-all draft untouched');
+// An editor window still on the earlier revision learns of the change instead of overwriting it.
+check(fails(fn() => $compose->save($draft['id'], $typed2['revision'], ['identity' => 'mailbox:' . $team, 'body' => '<p>Alt</p>'])) === 'MAIL_DRAFT_CONFLICT/409'
+	&& (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]) === $body, 'The open editor gets a conflict; the suggestion stays');
+// Sent: the suggestion leads to the sent reply, never into another draft; discarded: it may go into a new one.
 $db->update('maildraft', ['state' => 'sent'], ['id = ?' => $draft['id']]);
-$third = $service(3201)->take($message(3201, $ask));
-check($third['id'] !== $draft['id'] && (int)$db->fetchOne("SELECT COUNT(*) FROM maildraft WHERE sourceid = ? AND state = 'open'", [$ask]) === 1, 'After sending, a new reply draft');
+check($service(3201)->take($message(3201, $ask), 2, 'another') === ['id' => $draft['id'], 'revision' => $typed2['revision'] + 1, 'taken' => true] && $drafts($ask) === 2
+	&& $service(3201)->state($message(3201, $ask))['draft']['state'] === 'sent', 'After sending: the sent reply, no new draft');
+$db->update('maildraft', ['state' => 'discarded'], ['id IN (?)' => [$draft['id'], $all['id']]]);
+$fresh = $service(3201)->take($message(3201, $ask), 2, 'new');
+check(!$fresh['taken'] && $fresh['id'] !== $draft['id'] && $drafts($ask) === 3 && (int)$row($ask)['draftid'] === $fresh['id'] && $service(3201)->state($message(3201, $ask))['draft']['id'] == $fresh['id'],
+	'After discarding: into a new reply draft');
+check(count($provider->sent) === $tabCalls + 1 && !$db->fetchOne('SELECT COUNT(*) FROM mailsend WHERE sourceid = ?', [$ask]), 'Exactly one further provider call; nothing sent');
 $db->query('DELETE FROM maildraft WHERE sourceid = ?', [$ask]);
+
+// --- Guidelines changed after the request: shown as such, neither written nor taken, no call without the user ---------------
+$db->update('mailsuggest', ['draftid' => null], ['mailmessageid = ?' => $ask]);
+$version = (int)Mail_Service_Suggest::guideline($db, 1)['version'];
+check($save($version, 'Wir siezen. Neu.') === 'saved' && $service(3201)->state($message(3201, $ask))['basis'] && fails(fn() => $service(3201)->take($message(3201, $ask), 2, 'new')) === 'MAIL_SUGGEST_BASIS/0'
+	&& $drafts($ask) === 0, 'Guidelines changed: the suggestion is marked and not taken');
+$count = count($provider->sent);
+check($service(3201)->request($message(3201, $ask), 'standard', 2) === 'suggest_requested' && $save($version + 1, '') === 'saved' && ($result = $run())['calls'] === 0 && $result['failed'] === 1
+	&& $row($ask)['error'] === 'basis' && $service(3201)->state($message(3201, $ask))['basis'] && count($provider->sent) === $count, 'Withdrawn before the run: failed as changed basis, without a call');
+$provider->during = static function () use ($save, $version): void { $save($version + 2, 'Wir siezen. Wieder da.'); };
+check($service(3201)->request($message(3201, $ask), 'standard', 3) === 'suggest_requested' && ($result = $run())['calls'] === 1 && $result['failed'] === 1 && $row($ask)['error'] === 'basis' && $row($ask)['text'] === null,
+	'Changed during the call (a new version after a withdrawal): the text is not kept');
+$provider->during = null;
+// A first version after a request without any (0 to 1) counts the same way.
+$service(3201)->request($message(3201, $ask), 'standard', 4);
+$db->update('mailsuggest', ['guideline' => 0], ['mailmessageid = ?' => $ask]);
+check($run()['calls'] === 0 && $row($ask)['error'] === 'basis', 'Requested without guidelines, a first version since: asked anew');
+$request0 = (int)$row($ask)['generation'];
+
+// --- Rights: the same rule before, during and after the call --------------------------------------------------------------------
+$admin = static function () use ($actor): Mail_Service_Mailbox { mailActor(3206, 1, 1); return new Mail_Service_Mailbox(); };
+$ask0 = static fn() => (int)$row($ask)['generation'];
+// The send right alone, withdrawn and given back in the same second: the request stays ended, no call.
+$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$admin()->sending($team, 3201, false, false);
+$ended = $row($ask)['state'];
+$admin()->sending($team, 3201, true, false);
+$count = count($provider->sent);
+check($ended === 'discarded' && $run()['calls'] === 0 && $row($ask)['state'] === 'discarded' && count($provider->sent) === $count, 'Send right withdrawn and given back: ended at once, not revived, no call');
+// The edit right the same way.
+$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$admin()->permission($team, 3201, false);
+$ended = $row($ask)['state'];
+$admin()->permission($team, 3201, true);
+check($ended === 'discarded' && $run()['calls'] === 0 && $row($ask)['state'] === 'discarded', 'Edit right withdrawn and given back: ended, not revived');
+// The send right withdrawn during the call (directly, without the service): the text is not kept.
+$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$provider->during = static function () use ($db, $team): void { $db->update('mailboxuser', ['cansend' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 3201]); };
+$result = $run();
+$provider->during = null;
+check($result['calls'] === 1 && $result['discarded'] === 1 && $row($ask)['state'] === 'discarded' && $row($ask)['text'] === null, 'Send right withdrawn during the call: discarded');
+$db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 3201]);
+// Written, then the send right withdrawn: neither shown nor taken; shown again once given back.
+$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$run();
+$db->update('mailboxuser', ['cansend' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 3201]);
+check($row($ask)['state'] === 'done' && $service(3201)->state($message(3201, $ask)) === null && fails(fn() => $service(3201)->take($message(3201, $ask), $ask0(), 'new')) === 'MAIL_DENIED/403' && $drafts($ask) === 0,
+	'Written, then the send right withdrawn: not shown, not taken');
+$db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 3201]);
+// The account deactivated (before the run) and the end of all rights of a user (Mail_Service_Ai::revoke()).
+$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$db->update('user', ['activated' => 0], ['id = ?' => 3201]);
+check($run()['discarded'] === 1 && $row($ask)['state'] === 'discarded', 'Account deactivated: discarded without a call');
+$db->update('user', ['activated' => 1], ['id = ?' => 3201]);
+$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$db->beginTransaction();
+Mail_Service_Ai::revoke($db, 1, 3201, null, 3206);
+$db->commit();
+check($row($ask)['state'] === 'discarded', 'Deactivation, deletion or move of the account: ended in the same transaction');
+// Another tenant selected (tenant switch): no access at all.
+check(fails(fn() => $service(3201, 2)) === 'MAIL_DENIED/403', 'Tenant switched: nothing offered');
+// The release of the mailbox ended: queued suggestions end with it.
+$service(3201)->request($message(3201, $ask), 'standard', $ask0());
+$admin()->ai($team, 'off', false);
+check($row($ask)['state'] === 'discarded', 'Hints of the mailbox switched off: ended');
+$admin()->ai($team, 'manual', true);
+
+// --- A personal mailbox: its owner takes the suggestion into a reply from it ---------------------------------------------------
+$service(3205)->request($message(3205, $own), 'personal', 0);
+$run();
+$personal = $service(3205)->take($message(3205, $own), 1, 'new');
+check($row($own, 3205)['state'] === 'done' && (int)$db->fetchOne('SELECT mailboxid FROM maildraft WHERE id = ?', [$personal['id']]) === $private && $drafts($own) === 1, 'Personal mailbox: into a reply from it');
+mailActor(3205, 1);
+$service(3205)->request($message(3205, $own), 'standard', 1);
+(new Mail_Service_Mailbox())->ai($private, 'off', false);
+check($row($own, 3205)['state'] === 'discarded', 'Release ended by its owner: ended');
+mailActor(3205, 1);
+(new Mail_Service_Mailbox())->ai($private, 'manual', true);
+$db->query('DELETE FROM maildraft WHERE sourceid = ?', [$own]);
 
 // --- Refusals by the worker: invented, limit, rights, access errors ------------------------------------------------------
 $request = static function (int $id, string $tone = 'standard', int $user = 3201) use ($service, $message, $row, $db): void {
 	if ($row($id, $user)) $db->update('mailsuggest', ['state' => 'done'], ['id = ?' => (int)$row($id, $user)['id']]);
-	check($service($user)->request($message($user, $id), $tone) === 'suggest_requested', 'Requested');
+	check($service($user)->request($message($user, $id), $tone, (int)($row($id, $user)['generation'] ?? 0)) === 'suggest_requested', 'Requested');
 };
 $request($ask);
-$generation = (int)$row($ask)['generation'];
+$generation = (int)$row($ask)['generation'] - $request0;
 $provider->answers = [['status' => 'ok', 'data' => ['reply' => 'Bitte überweisen Sie 980,00 EUR an DE89 3704 0044 0532 0130 00.', 'missing' => ''], 'usage' => ['input' => 10, 'output' => 5]]];
 $result = $run();
 $failure = $db->fetchRow('SELECT error, detail, count FROM mailaifailure WHERE clientid = 1 AND detail = ?', ['invented']);
-check($result['failed'] === 1 && $row($ask)['state'] === 'failed' && $row($ask)['error'] === 'invalid' && $row($ask)['detail'] === 'invented' && $row($ask)['text'] === null && $generation === 2
+check($result['failed'] === 1 && $row($ask)['state'] === 'failed' && $row($ask)['error'] === 'invalid' && $row($ask)['detail'] === 'invented' && $row($ask)['text'] === null && $generation > 0
 	&& $failure == ['error' => 'invalid', 'detail' => 'invented', 'count' => 1], 'Invented bank data and amount: refused, counted by code without any content');
 // The daily limit reached: stays queued, nothing sent.
 $request($ask);
@@ -244,7 +369,7 @@ $db->update('mailsuggest', ['rawsha256' => str_repeat('0', 64)], ['id = ?' => (i
 check($run()['discarded'] === 1 && $service(3201)->state($message(3201, $ask))['row'] === null, 'A suggestion of another version of the message is neither sent nor shown');
 // An error of the access ends the suggestion and stops the tenant for this run; its other suggestions wait.
 $request($ask);
-$service(3201)->request($message(3201, $second), 'standard');
+$service(3201)->request($message(3201, $second), 'standard', 0);
 $provider->answers = [['status' => 'auth', 'data' => null, 'usage' => null, 'reason' => null]];
 $blocked = [];
 $result = Mail_Service_Suggest::run($db, $providers, 5, $blocked);
@@ -255,7 +380,7 @@ $blocked = [];
 check(Mail_Service_Suggest::run($db, $noKey, 5, $blocked)['calls'] === 0 && $blocked === [1 => 'key'] && $row($second)['state'] === 'queued', 'Key not readable: queued, tenant blocked');
 // Messages the AI cannot read end as manual without a call.
 $long = $import($team, 'Nur Anhang', '');
-$service(3201)->request($message(3201, $long), 'standard');
+$service(3201)->request($message(3201, $long), 'standard', 0);
 $db->update('mailsuggest', ['requested' => gmdate('Y-m-d H:i:s', time() - 120)], ['mailmessageid = ?' => $long]);
 
 // --- In the worker run: suggestions first, within the calls per run; the operator's stop ---------------------------------------

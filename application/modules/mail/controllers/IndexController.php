@@ -298,9 +298,10 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	/**
-	 * Antwort vorschlagen (op request, with a tone) and In Antwortentwurf übernehmen (op take): Mail_Service_Suggest. A
-	 * request writes nothing but the queued request (the AI worker writes the text); taking it puts it into the user's
-	 * reply draft and opens that draft in the editor. Nothing is sent.
+	 * Antwort vorschlagen (op request, with a tone) and In Antwortentwurf übernehmen (op take, with the chosen draft as
+	 * target): Mail_Service_Suggest, both bound to the suggestion the page showed (generation). A request writes nothing
+	 * but the queued request (the AI worker writes the text); taking it puts it into the chosen reply draft and opens that
+	 * draft in the editor, as does a suggestion taken before. Otherwise back to the message, which says why. Nothing is sent.
 	 */
 	public function suggestAction()
 	{
@@ -312,18 +313,23 @@ class Mail_IndexController extends Zend_Controller_Action
 			$message = $this->inbox()->message($id);
 			$suggest = new Mail_Service_Suggest();
 			$op = is_string($post['op'] ?? null) ? $post['op'] : '';
-			if ($op === 'request') $notice = $suggest->request($message, is_string($post['tone'] ?? null) ? $post['tone'] : '');
+			$generation = is_scalar($post['generation'] ?? null) && preg_match('/^\d{1,9}$/D', (string)$post['generation']) ? (int)$post['generation'] : -1;
+			if ($op === 'request') $notice = $suggest->request($message, is_string($post['tone'] ?? null) ? $post['tone'] : '', $generation);
 			elseif ($op === 'take') {
 				try {
-					$draft = $suggest->take($message);
+					$draft = $suggest->take($message, $generation, is_string($post['target'] ?? null) ? $post['target'] : '');
 					$this->_helper->redirector->gotoUrl($this->view->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => $draft['id']], 'default', true), ['prependBase' => false]);
 					return;
 				} catch (DomainException $exception) {
-					// A sender to choose first, or a draft that cannot take more text.
-					$notice = $exception->getMessage() === 'MAIL_SUGGEST_SENDER' ? 'suggest_sender' : 'suggest_draft';
+					$notice = match ($exception->getMessage()) {
+						'MAIL_SUGGEST_SENDER' => 'suggest_sender', 'MAIL_SUGGEST_CHANGED' => 'suggest_changed', 'MAIL_SUGGEST_BASIS' => 'suggest_basis', 'MAIL_SUGGEST_CHOOSE' => 'suggest_choose',
+						// A draft that cannot take more text.
+						default => 'suggest_draft',
+					};
 				} catch (RuntimeException $exception) {
+					// The chosen draft changed or was closed meanwhile: the suggestion stays, the page shows the drafts as they are.
 					if (!in_array($exception->getCode(), [409, 410], true)) throw $exception;
-					$notice = 'suggest_draft';
+					$notice = 'suggest_draft_changed';
 				}
 			} else throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		} catch (Exception $exception) { return $this->failure($exception); }
@@ -635,7 +641,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	private const FOLLOW_NOTICES = ['follow_need', 'follow_deadline', 'follow_followup', 'follow_unchanged', 'follow_date'];
-	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_pending', 'suggest_sender', 'suggest_draft'];
+	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_pending', 'suggest_sender', 'suggest_draft', 'suggest_changed', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed'];
 	private const LINK_NOTICES = ['link_added', 'link_removed', 'link_corrected', 'link_unchanged', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'contact_created', 'person_created'];
 
 	/**
