@@ -878,12 +878,12 @@ Entwicklungsstand.
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
-- Die Migrationen `1.1.9-1.2.0/023` bis `028` (KI-Hinweise, Wiedervorlage, Antwortvorschläge) bietet die Updateseite
-  nur über den Terminalweg an: den nach der Freigabe angezeigten Befehl (`tools/update-hosting.php …
-  --command=execute --request=<id>`) einmal als Benutzer des Webservers ausführen. Wiederholen
-  nur, wenn der Start vor seiner Annahme endete (nichts ausgeführt); ein angenommener, aber
-  fehlgeschlagener oder unterbrochener Lauf bleibt in Wartung und wird erst geprüft; siehe
-  [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints).
+- Die Migrationen `1.1.9-1.2.0/023` bis `028` (KI-Hinweise, Wiedervorlage, Antwortvorschläge) bietet
+  die Updateseite nur über den Terminalweg an: den nach der Freigabe angezeigten Befehl
+  (`tools/update-hosting.php … --command=execute --request=<id>`) einmal als Benutzer des Webservers
+  ausführen. Wiederholen nur, wenn der Start vor seiner Annahme endete (nichts ausgeführt); ein
+  angenommener, aber fehlgeschlagener oder unterbrochener Lauf bleibt in Wartung und wird erst
+  geprüft; siehe [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints).
 - `files/mail/` und alle Unterordner müssen echte Verzeichnisse (keine Verknüpfungen) sein, in
   die Webserver und Abruf-Worker schreiben dürfen (gleicher Benutzer oder gemeinsame Gruppe);
   sonst wird jeder Versand aus „E-Mail schreiben“ vor der Übergabe angehalten.
