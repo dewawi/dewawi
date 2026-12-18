@@ -70,7 +70,11 @@ approval stays usable within its window, so “Start in the browser now” or th
 same terminal command can simply be repeated. If the process dies before
 acceptance, the marker stops blocking at its drain deadline by itself (ordinary
 requests check whether an `accepted:` record exists for it); the next start
-removes it. Once accepted, the marker blocks until the execution is proven
+removes it. The server ends a dead start's pending gate wait only at its
+three-second lock timeout, and new requests queue behind it until then; a drain
+starts no wait that would outlast its deadline. MariaDB 10.5 checks lock
+timeouts about once per second, so there such a wait ends up to about a second
+later (measured 3.0 s on 10.11.14, about 4 s on 10.5.29). Once accepted, the marker blocks until the execution is proven
 complete: failures, interruptions and unclear states keep maintenance and need
 review; nothing is retried automatically. A busy gate is never a database error
 and never changes request evidence.

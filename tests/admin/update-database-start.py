@@ -102,6 +102,13 @@ def run(c, h):
         state('starting')
         running.kill(); running.wait(timeout=10)
         check(paused() and row('accepted:'+data['job']) is None, 'Killed drain lost its marker or was accepted')
+        # The server ends the killed start's pending three-second gate wait only at its lock timeout (MariaDB 10.5
+        # checks those about once per second). A drain starts no wait it cannot finish before its deadline, so the
+        # deadline is emulated only after that wait is gone; it must not outlive its bound.
+        killed = time.monotonic()
+        while sql("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE USER='dbupdates' AND INFO LIKE '%FOR UPDATE%'") != '0':
+            check(time.monotonic() - killed < 5, 'Killed start left a gate wait beyond its lock timeout')
+            time.sleep(.05)
         sql("UPDATE dewawi_system_update SET payload=JSON_SET(payload,'$.until',UNIX_TIMESTAMP()-1) WHERE id='maintenance'", c['database'])
         check(writable(), 'Aborted drain blocked after its deadline')
         state('approved')
