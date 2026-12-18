@@ -243,6 +243,35 @@ script = r"""
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 """
+# The message page: actions and subject at the top, the text without scrolling at 1280x800, the details below it; on a
+# phone the actions come before the details. Back to the list at the place it was left, with the message focused.
+detail = r"""
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');
+ const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
+ const doc=()=>frame.contentDocument;const win=()=>frame.contentWindow;const small=frame.clientWidth<768;const top=(el)=>el.getBoundingClientRect().top+win().scrollY;
+ try {
+  // The router keeps the test user in cookies; the list is then opened as staff open it, without them in the address.
+  await load(()=>frame.src='/mail/index?mailbox=OWN&actor=2501&tenant=1&locale=LOCALE','sign-in');
+  await load(()=>frame.src='/mail/index?mailbox=OWN','list');
+  const link=doc().querySelector('tr[data-mail-row="REQUEST"] .dw-mail-list__subject > a');
+  link.scrollIntoView();win().scrollBy(0,-120);const y=win().scrollY,at=link.getBoundingClientRect().top;
+  check(y>0||small===false,'The list scrolled');
+  await load(()=>link.click(),'message');
+  const content=doc().getElementById('mail-content'),toolbar=doc().querySelector('.dw-mail-toolbar'),more=doc().querySelector('.dw-mail-detail__more');
+  const subject=link.textContent.trim(),headings=[...doc().querySelectorAll('h1,h2,h3')].filter(h=>h.textContent.includes(subject));
+  check(headings.length===1&&doc().querySelector('.dw-mail-detail__subject').textContent.includes(subject),'The subject once, as the title of the message');
+  check(toolbar.querySelector('button[name=target][value=archive]')&&top(toolbar)<top(doc().querySelector('.dw-mail-detail__subject'))&&top(toolbar)<top(content)&&top(content)<top(more),'Actions first, then subject and text, the details after the text');
+  if(!small)check(content.getBoundingClientRect().top<800-60,'At 1280x800 the text begins without scrolling: '+Math.round(content.getBoundingClientRect().top));
+  const fold=doc().getElementById('mail-links-fold');
+  check(!doc().querySelector('.dw-mail-recipients').open&&!fold.open,'Recipients and assignments on demand: an unknown sender is no match to decide on');
+  check(doc().documentElement.scrollWidth<=frame.clientWidth+1,'Nothing wider than the page');
+  await load(()=>doc().querySelector('.dw-mail-header > a').click(),'back');
+  const back=doc().activeElement;check(back&&back.closest('tr[data-mail-row="REQUEST"]')&&Math.abs(back.getBoundingClientRect().top-at)<3&&(win().scrollY>0||y===0),'Back at the same place of the list, the message focused: '+(back?Math.round(back.getBoundingClientRect().top):'-')+' '+Math.round(at));
+  result.textContent='PASS: actions, subject and text first, details on demand, back to the same place of the list';
+ } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
+})();
+"""
 texts = {'de_DE': {'trash': '2 in den Papierkorb', 'moved': 'Nach „Papierkorb“ verschoben: 2.', 'junk': 'Nach „Spam“ verschoben: 2.', 'undo': 'Rückgängig machen', 'back': 'Zurück nach „Posteingang“ verschoben: 2.'},
          'en_US': {'trash': '2 to the trash', 'moved': 'Moved to “Trash”: 2.', 'junk': 'Moved to “Junk”: 2.', 'undo': 'Undo', 'back': 'Moved back to “Inbox”: 2.'}}
 for locale, text in texts.items():
@@ -263,5 +292,15 @@ for locale, text in texts.items():
         check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
         print(f'{locale} {width}px: {match.group(1)}')
         check(located() == {'INBOX': 8} and jobs() - requested == 4, f'Browser {locale} {width}: two groups moved and back, nothing twice: {jobs() - requested}')
+        (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx;height:%dpx"></iframe><script>%s</script>'
+                                         % (width, 800 if width > 500 else 844, detail.replace('LOCALE', locale).replace('OWN', str(own)).replace('REQUEST', str(ids[4]))))
+        browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-groups-detail-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
+        match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+        check(match and match.group(1).startswith('PASS:'), f'Message browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
+        print(f'{locale} {width}px: {match.group(1)}')
+        target = shots/f'groups-message-{lang}-{width}.png'
+        subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{800 if width > 500 else 1600}', '--screenshot='+str(target),
+                                   '--user-data-dir='+str(work/f'chromium-groups-shot-{width}'), address + f'/mail/index/message/id/{ids[4]}?mailbox={own}&actor=2501&tenant=1&locale={locale}'], capture_output=True, timeout=60)
+        check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
 check(php("echo json_encode((int)$db->fetchOne(\"SELECT COUNT(*) FROM mailmove WHERE state = 'queued'\"));") == 0, 'Nothing waiting')
 print(f'PASS: {checks} tidy group HTTP, CSRF, rights and browser checks; screenshots in {shots}')

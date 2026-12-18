@@ -430,6 +430,14 @@ Entwicklungsstand.
   verschiebt genau die gezählten Nachrichten dieser Gruppe in ihrem Postfach – später eingegangene,
   angekreuzte andere Nachrichten und eine echte Anfrage desselben Absenders bleiben –, ein Klick auf
   *Rückgängig machen* holt sie zurück. Ohne Verschieberecht keine Schaltfläche.
+- Posteingang, Nachricht: Oben stehen Zurück und die Aktionen (Antworten, Archivieren, Spam,
+  Papierkorb), darunter einmal der Betreff mit Fälligkeit (*Heute fällig*, *Überfällig*), eine Zeile
+  mit Absender, Postfach und Datum und gleich danach der Originaltext; bei 1280 × 800 beginnt er ohne
+  Scrollen. Empfänger und Details, KI-Hinweis und Zuordnung sind darunter aufklappbar; die Zuordnung
+  öffnet sich nur bei einem Treffer zum Entscheiden. Antwortvorschlag oder Firmenwissen stehen ab
+  1100 px rechts neben dem Text, auf dem Handy nach dem Text und die Aktionen im 2er-Raster vor allen
+  Verwaltungsangaben. *Zurück zur Liste* führt an dieselbe Stelle der Liste, die geöffnete Nachricht
+  hat den Fokus.
 - Gesendete Nachrichten speichern Empfänger, Kopie, Blindkopie und Betreff vollständig statt nach
   255 Zeichen abzuschneiden, und Texte mit Zeichen außerhalb der Basisebene (z. B. Emojis in
   zitierten Kundennachrichten) unverändert.

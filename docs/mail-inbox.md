@@ -1890,6 +1890,28 @@ filtering and paging request no AI check and change nothing on the mail server.
   per start from the head of the stored original (index `bulk_pending`); until then they are no
   candidates for tidying up. An original that cannot be read records none.
 
+### Message page
+
+Order of the page, the same for every mailbox: *Zurück zur Liste* and the actions (*Antworten*,
+*Allen antworten*, *Weiterleiten*, *Archivieren*, *In Spam verschieben*, *In den Papierkorb*,
+*Als ungelesen markieren*, each only where the user may use it); the subject once as the title with
+the deadline state (*Überfällig*, *Heute fällig*, *Dringend*); one line with sender, mailbox (and
+folder outside the inbox), date and a link to the attachments; *Empfänger und Details* (folded);
+the hint what to do (need and next step of the AI hint) and then the original text. At 1280 × 800 the
+text begins without scrolling. Below the text: matter, conversation, history and the folds
+*KI-Hinweis* and *Zuordnung*; the summary of each fold names its state (*Rückmeldung nötig*,
+*keine Zuordnung*, number of links). *Zuordnung* opens by itself only with a match to decide on (a
+known contact, a document or a record of the conversation), after an assignment action or a search;
+an unknown sender alone keeps it folded. *KI-Hinweis* opens while a check waits, runs or failed.
+From 1100 px the reply suggestion (or the company knowledge search) stands to the right of the text;
+narrower it follows the text. On phones the actions form an even grid of buttons at least 44 px high,
+before all administrative details.
+
+*Zurück zur Liste* returns to the same list (place, filters, page) at the same height of the window;
+the message opened before has the focus and its longer preview stays closed. The position is kept
+for the browser tab only (`sessionStorage`) and only for exactly that list; nothing is stored on the
+server.
+
 ### Vorgang und Wiedervorlage
 
 The message page shows the matter of a message, folded below one line (*Vorgang: Wir warten auf den

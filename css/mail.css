@@ -429,3 +429,39 @@
 	.dw-mail-group { padding: var(--dw-space-3); }
 	.dw-mail-acts--group .dw-btn--control { --dw-btn-height: 44px; flex: 1 1 auto; }
 }
+
+/* Message page: the actions in one bar, subject and sender, at most one short hint, then the text at once; the suggested
+   reply beside it on wide screens and after it on narrow ones; assignments, matter, conversation and AI on demand. */
+.dw-mail-detail > .dw-mail-header { margin-bottom: 0; align-items: flex-start; }
+.dw-mail-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--dw-space-2); }
+.dw-mail-toolbar .dw-mail-answer { margin: 0; }
+.dw-mail-toolbar .dw-mail-move-one, .dw-mail-toolbar .dw-mail-read { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1); margin: 0; }
+.dw-mail-toolbar .dw-mail-read[hidden] { display: none; }
+.dw-mail-head { display: flex; flex-direction: column; gap: var(--dw-space-1); }
+.dw-mail-head .dw-mail-detail__subject .dw-mail-first__badge { vertical-align: middle; font-size: var(--dw-font-size-sm); }
+.dw-mail-byline { display: flex; flex-wrap: wrap; gap: 0 var(--dw-space-3); margin: 0; overflow-wrap: anywhere; }
+.dw-mail-byline .dw-mail-muted { display: inline; }
+.dw-mail-recipients { margin: 0; padding-top: 0; border-top: 0; }
+.dw-mail-recipients > summary { font-weight: 400; color: var(--dw-color-primary); margin-bottom: var(--dw-space-1); }
+.dw-mail-replies { display: flex; flex-wrap: wrap; gap: var(--dw-space-1) var(--dw-space-3); margin: 0; }
+.dw-mail-hint { margin: 0; padding: var(--dw-space-2) var(--dw-space-3); border-left: 4px solid var(--dw-color-warning-text); border-radius: var(--dw-radius-sm); background: var(--dw-color-warning); overflow-wrap: anywhere; }
+.dw-mail-hint strong { margin-right: var(--dw-space-2); }
+.dw-mail-detail__grid, .dw-mail-detail__main, .dw-mail-detail__more { display: flex; flex-direction: column; gap: var(--dw-space-3); min-width: 0; }
+.dw-mail-detail__side > .dw-mail-reply-suggest { margin: 0; }
+.dw-mail-fold { margin: 0; }
+.dw-mail-fold > summary .dw-mail-muted { display: inline; font-weight: 400; }
+.dw-mail-fold > .dw-mail-ai > h3:first-child, .dw-mail-fold > .dw-mail-links > h3:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (min-width: 1100px) {
+	.dw-mail-detail__grid--side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); grid-template-areas: "main side" "more side"; align-items: start; gap: var(--dw-space-3) var(--dw-space-4); }
+	.dw-mail-detail__grid--side > .dw-mail-detail__main { grid-area: main; }
+	.dw-mail-detail__grid--side > .dw-mail-detail__side { grid-area: side; }
+	.dw-mail-detail__grid--side > .dw-mail-detail__more { grid-area: more; }
+}
+@media (max-width: 767px) {
+	/* Phones: the actions in even columns instead of ragged rows; a single action takes the whole width. */
+	.dw-mail-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); width: 100%; }
+	.dw-mail-toolbar .dw-mail-answer, .dw-mail-toolbar .dw-mail-move-one, .dw-mail-toolbar .dw-mail-read { display: contents; }
+	.dw-mail-toolbar .dw-mail-read[hidden] { display: none; }
+	.dw-mail-toolbar .dw-btn { min-height: 44px; width: 100%; justify-content: center; text-align: center; }
+	.dw-mail-toolbar .dw-mail-inline-text { grid-column: 1 / -1; }
+}

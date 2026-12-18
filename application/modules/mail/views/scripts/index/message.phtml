@@ -49,6 +49,29 @@ $linkForm = function (array $add, array $remove, string $label, bool $primary = 
 };
 $query = fn(array $params) => $self([]) . (str_contains($self([]), '?') ? '&' : '?') . http_build_query($params) . '#mail-link-search';
 $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] === $this->self ? $this->translate('MAIL_WORK_YOU') : ($message['workname'] ?? $this->translate('MAIL_WORK_UNKNOWN'))) : null;
+// The head of the page: a due mark from the deadline people confirmed (or the AI read), urgency from a shown AI result,
+// and at most one short hint (what people decided and the AI's next step); everything else is on demand below the text.
+$follow = $this->follow;
+$job = $this->ai['job'] ?? null;
+$result = $job !== null && $job['checked'] !== null ? $job : null;
+$deadline = ($follow['matter']['deadlineset'] ?? 0) ? $follow['matter']['deadline'] : ($follow['ai']['duedate'] ?? null);
+$due = $deadline !== null && $deadline < $follow['today'] ? 'OVERDUE' : ($deadline === $follow['today'] ? 'TODAY' : ($result && $result['priority'] === 'dringend' ? 'URGENT' : null));
+$need = $follow['matter']['need'] ?? null;
+$hintNeed = $need ? $this->translate('MAIL_FOLLOW_NEED_' . strtoupper(str_replace('.', '_', $need === 'waiting' ? 'waiting.' . $follow['matter']['waitingon'] : $need))) : '';
+$hintStep = $result ? trim((string)$result['nextstep']) : '';
+// The suggested reply beside the text on wide screens, after it on narrow ones.
+$sideHtml = $this->suggest ? $this->render('index/suggest.phtml') : ($this->knowledge ? '<section class="dw-mail-reply-suggest" data-mail-knowledge aria-label="' . $e($this->translate('MAIL_KNOWLEDGE_SEARCH')) . '">'
+	. $this->render('index/knowledge-search.phtml') . '</section>' : '');
+// The AI hint folds with its result in the summary; a check that waits, runs, failed or needs the person stays open.
+$aiHtml = $this->ai ? trim($this->render('index/ai.phtml')) : '';
+$aiOpen = $job && (in_array($job['state'], ['waiting', 'running', 'failed'], true) || (string)$job['error'] !== '') || str_starts_with((string)$this->notice, 'ai');
+$aiSummary = $result ? $this->translate('MAIL_AI_REPLY_' . strtoupper((string)$result['reply'])) : '';
+// Assignments fold with their number; a suggestion to decide, a search or a change in progress keeps them open.
+// Assignments open by themselves only with a match to decide on; an unknown sender alone keeps them folded.
+$linksOpen = ($this->suggestions && ($this->suggestions['documents'] || $this->suggestions['conversation'] || array_filter(array_column($this->suggestions['contacts'], 'targets'))))
+	|| str_starts_with((string)$this->notice, 'link')
+	|| $this->find !== '' || $this->replace || $this->person || $this->results !== null;
+$linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT') : ($links['targets'] ? sprintf($this->translate('MAIL_LINKS_COUNT'), count($links['targets'])) : $this->translate('MAIL_LINKS_NONE_SHORT'));
 ?>
 <article class="dw-mail-detail dw-card">
 	<div class="dw-mail-header">
@@ -56,6 +79,22 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 		<a href="<?php echo $e($targetUrl($this->origin) . (isset($this->context['back']) ? '?' . http_build_query(['back' => $this->context['back']]) : '')); ?>"><?php echo $e(sprintf($this->translate('MAIL_BACK_ORIGIN'), $target($this->origin))); ?></a>
 		<?php else: ?>
 		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '')); ?>"><?php echo $e($this->translate('MAIL_BACK_LIST')); ?></a>
+		<?php endif; ?>
+		<div class="dw-mail-toolbar">
+		<?php if ($this->answer): ?>
+		<div class="dw-mail-answer">
+			<?php foreach ($this->answer as $index => $kind): ?>
+			<a class="dw-btn<?php echo $index === 0 ? ' dw-btn--primary' : ''; ?>" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true) . '?' . http_build_query(['kind' => $kind, 'source' => (int)$message['id']])); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_' . strtoupper($kind))); ?></a>
+			<?php endforeach; ?>
+		</div>
+		<?php endif; ?>
+		<?php // Moving on the mail server: for the owner of a personal mailbox and members of a shared one with the move permission. ?>
+		<?php if ($this->moves['targets']): ?>
+		<form class="dw-mail-move-one" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'move'], 'default', true)); ?>" data-autosave="false">
+			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="token" value="<?php echo $e($this->moves['token']); ?>"><input type="hidden" name="at" value="<?php echo $e(Mail_Model_Inbox::at($message)); ?>"><?php echo $context; ?>
+			<?php foreach ($this->moves['targets'] as $role): ?><button class="dw-btn dw-btn--ghost" type="submit" name="target" value="<?php echo $e($role); ?>"><?php echo $e($this->translate('MAIL_MOVE_' . strtoupper($role))); ?></button><?php endforeach; ?>
+			<?php if ($message['mailboxtype'] === 'shared'): ?><span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate('MAIL_MOVE_SHARED_SHORT')); ?></span><?php endif; ?>
+		</form>
 		<?php endif; ?>
 		<?php // Opening the message stores nothing; scripts submit the read form in the background, without scripts it is a button. ?>
 		<form class="dw-mail-read" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'read'], 'default', true)); ?>"<?php echo (int)$message['seen'] ? ' hidden' : ' data-mail-autoread'; ?>>
@@ -66,30 +105,40 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><?php echo $context; ?>
 			<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_MARK_UNREAD')); ?></button>
 		</form>
-		<?php // Moving on the mail server: for the owner of a personal mailbox and members of a shared one with the move permission. ?>
-		<?php if ($this->moves['targets']): ?>
-		<form class="dw-mail-move-one" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'move'], 'default', true)); ?>" data-autosave="false">
-			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="token" value="<?php echo $e($this->moves['token']); ?>"><input type="hidden" name="at" value="<?php echo $e(Mail_Model_Inbox::at($message)); ?>"><?php echo $context; ?>
-			<?php foreach ($this->moves['targets'] as $role): ?><button class="dw-btn dw-btn--ghost" type="submit" name="target" value="<?php echo $e($role); ?>"><?php echo $e($this->translate('MAIL_MOVE_' . strtoupper($role))); ?></button><?php endforeach; ?>
-			<?php if ($message['mailboxtype'] === 'shared'): ?><span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate('MAIL_MOVE_SHARED_SHORT')); ?></span><?php endif; ?>
-		</form>
-		<?php endif; ?>
+		</div>
 	</div>
-	<?php if ($this->answer || $this->replies): ?>
-	<div class="dw-mail-answer">
-		<?php foreach ($this->answer as $index => $kind): ?>
-		<a class="dw-btn<?php echo $index === 0 ? ' dw-btn--primary' : ''; ?>" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true) . '?' . http_build_query(['kind' => $kind, 'source' => (int)$message['id']])); ?>"><?php echo $e($this->translate('MAIL_COMPOSE_' . strtoupper($kind))); ?></a>
-		<?php endforeach; ?>
+	<header class="dw-mail-head">
+		<h2 class="dw-mail-detail__subject"><?php echo $e($subject); ?><?php if ($due): ?> <span class="dw-mail-first__badge dw-mail-first__badge--<?php echo $e(strtolower($due)); ?>"><?php echo $e($this->translate('MAIL_FIRST_' . $due)); ?></span><?php endif; ?></h2>
+		<p class="dw-mail-byline"><span><?php echo $message['fromaddress'] || $message['fromname'] ? $addresses([['name' => (string)$message['fromname'], 'address' => (string)$message['fromaddress']]]) : $e($this->translate('MAIL_UNKNOWN_SENDER')); ?></span>
+			<span class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_TO_MAILBOX'), $message['mailbox'] . ($folderLabel !== null && $message['folder'] !== Mail_Service_Folders::INBOX ? ' · ' . $folderLabel : ''))); ?> · <?php echo $e($date($message['receivedutc'])); ?></span>
+			<?php if ($message['attachments']): ?><a class="dw-mail-byline__attachments" href="#mail-attachments">📎 <?php echo $e(sprintf($this->translate('MAIL_ATTACHMENTS_COUNT'), count($message['attachments']))); ?></a><?php endif; ?></p>
+		<details class="dw-mail-details dw-mail-recipients">
+			<summary><?php echo $e($this->translate('MAIL_DETAILS')); ?></summary>
+			<dl class="dw-mail-meta">
+				<dt><?php echo $e($this->translate('MAIL_FROM')); ?></dt>
+				<dd><?php echo $message['fromaddress'] || $message['fromname'] ? $addresses([['name' => (string)$message['fromname'], 'address' => (string)$message['fromaddress']]]) : $e($this->translate('MAIL_UNKNOWN_SENDER')); ?></dd>
+				<?php if ($message['recipients']): ?><dt><?php echo $e($this->translate('MAIL_TO')); ?></dt><dd><?php echo $addresses($message['recipients']); ?></dd><?php endif; ?>
+				<?php if ($message['cc']): ?><dt><?php echo $e($this->translate('MAIL_CC')); ?></dt><dd><?php echo $addresses($message['cc']); ?></dd><?php endif; ?>
+				<?php if ($message['replyto']): ?><dt><?php echo $e($this->translate('MAIL_REPLY_TO')); ?></dt><dd><?php echo $addresses($message['replyto']); ?></dd><?php endif; ?>
+				<dt><?php echo $e($this->translate('MAIL_RECEIVED')); ?></dt><dd><?php echo $e($date($message['receivedutc'])); ?></dd>
+				<?php if ($message['sentutc'] && $message['sentutc'] !== $message['receivedutc']): ?><dt><?php echo $e($this->translate('MAIL_SENT')); ?></dt><dd><?php echo $e($date($message['sentutc'])); ?></dd><?php endif; ?>
+				<dt><?php echo $e($this->translate('MAIL_MAILBOX')); ?></dt><dd><?php echo $e($message['mailbox']); ?><?php if ($folderLabel !== null): ?> · <?php echo $e($folderLabel); ?><?php endif; ?></dd>
+			</dl>
+		</details>
+	</header>
+	<?php if ($this->replies): ?>
+	<p class="dw-mail-replies">
 		<?php foreach ($this->replies as $reply): ?>
 		<span class="dw-mail-reply-state dw-mail-muted" role="status"><?php echo $e(sprintf($this->translate((in_array($reply['state'], Mail_Service_Send::RUNNING, true) ? 'MAIL_REPLY_STATE_RUNNING' : ($reply['state'] === 'unclear' ? 'MAIL_REPLY_STATE_UNCLEAR' : 'MAIL_REPLY_STATE_SENT')) . ((int)$reply['userid'] === (int)$this->self ? '_SELF' : '')),
 			(int)$reply['userid'] === $this->self ? $this->translate('MAIL_WORK_YOU') : ($reply['name'] ?? $this->translate('MAIL_WORK_UNKNOWN')), $date($reply['date']))); ?></span>
 		<?php endforeach; ?>
-	</div>
+	</p>
 	<?php endif; ?>
 	<?php if ($message['serverremoved']): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_SERVER_REMOVED_NOTICE')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'rejected'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_READ_REFUSED')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'pending'): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_READ_PENDING')); ?></p><?php endif; ?>
 	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['conflict', 'follow_date', 'suggest_sender', 'suggest_draft', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'link_conflict', 'link_known', 'link_invalid', 'link_denied'], true) ? 'warning' : (in_array($this->notice, ['link_unchanged', 'follow_unchanged', 'suggest_pending', 'suggest_changed'], true) ? 'info' : 'success'); ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+	<?php if ($message['parsestatus'] !== 'complete'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_PARTIAL')); ?></p><?php endif; ?>
 	<?php if ($message['mailboxtype'] === 'shared' && ($work !== null || $actions)): ?>
 	<section class="dw-mail-work" aria-label="<?php echo $e($this->translate('MAIL_WORK')); ?>">
 		<p class="dw-mail-work__state">
@@ -111,20 +160,106 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 		<?php endif; ?>
 	</section>
 	<?php endif; ?>
+	<?php if ($hintNeed !== '' || $hintStep !== ''): ?><p class="dw-mail-hint"><?php if ($hintNeed !== ''): ?><strong><?php echo $e($hintNeed); ?></strong> <?php endif; ?><?php echo $e($hintStep); ?></p><?php endif; ?>
+	<div class="dw-mail-detail__grid<?php echo $sideHtml !== '' ? ' dw-mail-detail__grid--side' : ''; ?>">
+	<div class="dw-mail-detail__main">
+	<section class="dw-mail-body" id="mail-content" aria-label="<?php echo $e($this->translate('MAIL_CONTENT')); ?>">
+		<?php if ($this->html !== null && $message['bodytext'] !== null && trim((string)$message['bodytext']) !== ''): ?>
+		<p class="dw-mail-format">
+			<?php if ($this->format === 'html'): ?><strong><?php echo $e($this->translate('MAIL_FORMAT_HTML')); ?></strong> · <a href="<?php echo $e($self(['format' => 'text'])); ?>"><?php echo $e($this->translate('MAIL_FORMAT_TEXT')); ?></a>
+			<?php else: ?><a href="<?php echo $e($self([])); ?>"><?php echo $e($this->translate('MAIL_FORMAT_HTML')); ?></a> · <strong><?php echo $e($this->translate('MAIL_FORMAT_TEXT')); ?></strong><?php endif; ?>
+		</p>
+		<?php endif; ?>
+		<?php if ($this->format === 'html'): ?>
+			<?php if ($this->html['blocked'] > 0): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_EXTERNAL_BLOCKED')); ?></p><?php endif; ?>
+			<iframe class="dw-mail-frame" title="<?php echo $e($this->translate('MAIL_CONTENT')); ?>" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="<?php echo $e($this->srcdoc); ?>"></iframe>
+		<?php elseif (trim((string)$message['bodytext']) !== ''): ?>
+			<div class="dw-mail-text"><?php echo $e($message['bodytext']); ?></div>
+		<?php else: ?>
+			<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_NO_CONTENT')); ?></p>
+		<?php endif; ?>
+	</section>
+	<?php if ($message['attachments']): ?>
+	<section class="dw-mail-attachments" aria-labelledby="mail-attachments">
+		<h3 id="mail-attachments"><?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?></h3>
+		<?php
+		// Anhang prüfen (Mail_Service_AttachmentText): local, free, nothing is sent. When the message points to its
+		// attachment or has no text of its own, the next step comes first, for the only unchecked file right away.
+		$checks = $this->checks;
+		$checkForm = fn(array $attachment, string $label, string $class = 'dw-btn') => '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachmentcheck'], 'default', true)) . '">'
+			. '<input type="hidden" name="id" value="' . (int)$attachment['id'] . '">' . $context . '<button class="' . $class . '" type="submit" data-mail-attachment-check="' . (int)$attachment['id'] . '">' . $e($label) . '</button></form>';
+		$open = array_values(array_filter($checks, fn(array $attachment) => $attachment['check'] === null));
+		?>
+		<?php if ($this->pointer && $open): ?>
+		<div class="dw-alert dw-alert--info dw-mail-attachments__next" role="status" data-mail-attachment-next>
+			<p><?php echo $e($this->translate('MAIL_ATTACHMENT_CHECK_HINT')); ?></p>
+			<?php if (count($open) === 1) echo $checkForm($open[0], sprintf($this->translate('MAIL_ATTACHMENT_CHECK_ONE'), $open[0]['filename']), 'dw-btn dw-btn--primary'); ?>
+		</div>
+		<?php endif; ?>
+		<ul>
+		<?php foreach ($message['attachments'] as $attachment): ?>
+			<?php $unverified = in_array((int)$attachment['ordering'], $this->unverified, true); $checkable = $checks[(int)$attachment['id']] ?? null; $check = $checkable['check'] ?? null; ?>
+			<li id="mail-attachment-<?php echo (int)$attachment['id']; ?>"><?php if ($unverified): ?><?php echo $e($attachment['filename']); ?><?php else: ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachment', 'id' => (int)$attachment['id']], 'default', true)); ?>" download><?php echo $e($attachment['filename']); ?></a><?php endif; ?>
+				<span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$attachment['size'], 1)); ?> · <?php echo $e($attachment['contenttype']); ?></span>
+				<?php if ($unverified): ?><br><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_UNVERIFIED')); ?></span><?php endif; ?>
+				<?php if ($checkable && !$check && !($this->pointer && count($open) === 1)): ?> <?php echo $checkForm($checkable, $this->translate('MAIL_ATTACHMENT_CHECK')); ?><?php endif; ?>
+				<?php if ($check): ?>
+				<?php
+				$pages = (int)$check['pages'];
+				$status = match ($check['status']) {
+					'ok' => sprintf($this->translate($pages === 1 ? 'MAIL_ATTACHMENT_TEXT_OK_ONE' : 'MAIL_ATTACHMENT_TEXT_OK'), $pages),
+					'partial' => sprintf($this->translate('MAIL_ATTACHMENT_TEXT_PARTIAL'), $pages, (string)$check['missing'] !== '' ? str_replace(',', ', ', $check['missing']) : '–')
+						. ((int)$check['more'] ? ' ' . sprintf($this->translate('MAIL_ATTACHMENT_TEXT_MORE'), Mail_Service_Text::PAGES) : ''),
+					default => $this->translate('MAIL_ATTACHMENT_TEXT_' . strtoupper($check['status'])),
+				};
+				?>
+				<div class="dw-mail-attachments__text" data-mail-attachment-text="<?php echo $e($check['status']); ?>">
+					<span class="<?php echo in_array($check['status'], ['ok', 'partial'], true) ? 'dw-mail-muted' : 'dw-mail-attachments__problem'; ?>"><?php echo $e($status); ?></span>
+					<?php if (in_array($check['status'], ['ok', 'partial'], true)): ?>
+					<details><summary><?php echo $e($this->translate('MAIL_ATTACHMENT_TEXT_SHOW')); ?></summary>
+						<?php foreach (explode("\f", (string)$check['text']) as $index => $page): ?>
+						<?php if ($pages > 1): ?><p class="dw-mail-muted"><strong><?php echo $e(sprintf($this->translate('MAIL_ATTACHMENT_TEXT_PAGE'), $index + 1)); ?></strong></p><?php endif; ?>
+						<div class="dw-mail-text"><?php echo $e(trim($page) !== '' ? $page : $this->translate('MAIL_ATTACHMENT_TEXT_EMPTY')); ?></div>
+						<?php endforeach; ?>
+					</details>
+					<?php endif; ?>
+					<?php if (!in_array($check['status'], ['ok'], true)) echo $checkForm($checkable, $this->translate('MAIL_ATTACHMENT_TEXT_RECHECK'), 'dw-btn dw-btn--sm'); ?>
+				</div>
+				<?php endif; ?></li>
+		<?php endforeach; ?>
+		</ul>
+		<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_NOTICE')); ?></p>
+	</section>
+	<?php endif; ?>
+	</div>
+	<?php if ($sideHtml !== ''): ?><aside class="dw-mail-detail__side" aria-label="<?php echo $e($this->translate('MAIL_SUGGEST')); ?>"><?php echo $sideHtml; ?></aside><?php endif; ?>
+	<div class="dw-mail-detail__more">
 	<?php echo $this->render('index/follow.phtml'); ?>
-	<?php if ($this->ai) echo $this->render('index/ai.phtml'); ?>
+	<?php if ($this->thread): ?>
+	<details class="dw-mail-thread">
+		<summary><?php echo $e(sprintf($this->translate('MAIL_THREAD'), count($this->thread))); ?></summary>
+		<ol>
+			<?php foreach ($this->thread as $row): ?>
+			<li<?php echo (int)$row['id'] === (int)$message['id'] ? ' aria-current="true"' : ''; ?>>
+				<span class="dw-mail-muted"><?php echo $e($date($row['receivedutc'])); ?></span>
+				<?php $label = ($row['fromname'] ?: $row['fromaddress'] ?: $this->translate('MAIL_UNKNOWN_SENDER')) . ' – ' . (trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?>
+				<?php if ((int)$row['id'] === (int)$message['id']): ?><strong><?php echo $e($label); ?></strong> <span class="dw-mail-muted">(<?php echo $e($this->translate('MAIL_THREAD_CURRENT')); ?>)</span>
+				<?php else: ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '')); ?>"><?php echo $e($label); ?></a><?php endif; ?>
+				<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-muted"> · <?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?></span><?php endif; ?>
+			</li>
+			<?php endforeach; ?>
+		</ol>
+	</details>
+	<?php endif; ?>
 	<?php if ($this->overview) echo $this->render('index/overview.phtml'); ?>
-	<h2 class="dw-mail-detail__subject"><?php echo $e($subject); ?></h2>
-	<dl class="dw-mail-meta">
-		<dt><?php echo $e($this->translate('MAIL_FROM')); ?></dt>
-		<dd><?php echo $message['fromaddress'] || $message['fromname'] ? $addresses([['name' => (string)$message['fromname'], 'address' => (string)$message['fromaddress']]]) : $e($this->translate('MAIL_UNKNOWN_SENDER')); ?></dd>
-		<?php if ($message['recipients']): ?><dt><?php echo $e($this->translate('MAIL_TO')); ?></dt><dd><?php echo $addresses($message['recipients']); ?></dd><?php endif; ?>
-		<?php if ($message['cc']): ?><dt><?php echo $e($this->translate('MAIL_CC')); ?></dt><dd><?php echo $addresses($message['cc']); ?></dd><?php endif; ?>
-		<?php if ($message['replyto']): ?><dt><?php echo $e($this->translate('MAIL_REPLY_TO')); ?></dt><dd><?php echo $addresses($message['replyto']); ?></dd><?php endif; ?>
-		<dt><?php echo $e($this->translate('MAIL_RECEIVED')); ?></dt><dd><?php echo $e($date($message['receivedutc'])); ?></dd>
-		<?php if ($message['sentutc'] && $message['sentutc'] !== $message['receivedutc']): ?><dt><?php echo $e($this->translate('MAIL_SENT')); ?></dt><dd><?php echo $e($date($message['sentutc'])); ?></dd><?php endif; ?>
-		<dt><?php echo $e($this->translate('MAIL_MAILBOX')); ?></dt><dd><?php echo $e($message['mailbox']); ?><?php if ($folderLabel !== null): ?> · <?php echo $e($folderLabel); ?><?php endif; ?></dd>
-	</dl>
+	<?php if ($aiHtml !== ''): ?>
+	<details class="dw-mail-details dw-mail-fold" id="mail-ai-fold"<?php echo $aiOpen ? ' open' : ''; ?>>
+		<summary><?php echo $e($this->translate('MAIL_AI')); ?><?php if ($aiSummary !== ''): ?> <span class="dw-mail-muted">(<?php echo $e($aiSummary); ?>)</span><?php endif; ?></summary>
+		<?php echo $aiHtml; ?>
+	</details>
+	<?php endif; ?>
+	<details class="dw-mail-details dw-mail-fold" id="mail-links-fold"<?php echo $linksOpen ? ' open' : ''; ?>>
+		<summary><?php echo $e($this->translate('MAIL_LINKS')); ?> <span class="dw-mail-muted">(<?php echo $e($linksSummary); ?>)</span></summary>
 	<?php if ($links === null): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_LINK_UNAVAILABLE')); ?></p><?php else: ?>
 	<section class="dw-mail-links" aria-labelledby="mail-links">
 		<h3 id="mail-links"><?php echo $e($this->translate('MAIL_LINKS')); ?></h3>
@@ -232,94 +367,7 @@ $responsible = $message['workuserid'] !== null ? ((int)$message['workuserid'] ==
 		<?php endif; ?>
 	</section>
 	<?php endif; ?>
-	<?php if ($this->thread): ?>
-	<details class="dw-mail-thread">
-		<summary><?php echo $e(sprintf($this->translate('MAIL_THREAD'), count($this->thread))); ?></summary>
-		<ol>
-			<?php foreach ($this->thread as $row): ?>
-			<li<?php echo (int)$row['id'] === (int)$message['id'] ? ' aria-current="true"' : ''; ?>>
-				<span class="dw-mail-muted"><?php echo $e($date($row['receivedutc'])); ?></span>
-				<?php $label = ($row['fromname'] ?: $row['fromaddress'] ?: $this->translate('MAIL_UNKNOWN_SENDER')) . ' – ' . (trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?>
-				<?php if ((int)$row['id'] === (int)$message['id']): ?><strong><?php echo $e($label); ?></strong> <span class="dw-mail-muted">(<?php echo $e($this->translate('MAIL_THREAD_CURRENT')); ?>)</span>
-				<?php else: ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '')); ?>"><?php echo $e($label); ?></a><?php endif; ?>
-				<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-muted"> · <?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?></span><?php endif; ?>
-			</li>
-			<?php endforeach; ?>
-		</ol>
 	</details>
-	<?php endif; ?>
-	<?php if ($message['parsestatus'] !== 'complete'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_PARTIAL')); ?></p><?php endif; ?>
-	<?php if ($message['attachments']): ?>
-	<section class="dw-mail-attachments" aria-labelledby="mail-attachments">
-		<h3 id="mail-attachments"><?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?></h3>
-		<?php
-		// Anhang prüfen (Mail_Service_AttachmentText): local, free, nothing is sent. When the message points to its
-		// attachment or has no text of its own, the next step comes first, for the only unchecked file right away.
-		$checks = $this->checks;
-		$checkForm = fn(array $attachment, string $label, string $class = 'dw-btn') => '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachmentcheck'], 'default', true)) . '">'
-			. '<input type="hidden" name="id" value="' . (int)$attachment['id'] . '">' . $context . '<button class="' . $class . '" type="submit" data-mail-attachment-check="' . (int)$attachment['id'] . '">' . $e($label) . '</button></form>';
-		$open = array_values(array_filter($checks, fn(array $attachment) => $attachment['check'] === null));
-		?>
-		<?php if ($this->pointer && $open): ?>
-		<div class="dw-alert dw-alert--info dw-mail-attachments__next" role="status" data-mail-attachment-next>
-			<p><?php echo $e($this->translate('MAIL_ATTACHMENT_CHECK_HINT')); ?></p>
-			<?php if (count($open) === 1) echo $checkForm($open[0], sprintf($this->translate('MAIL_ATTACHMENT_CHECK_ONE'), $open[0]['filename']), 'dw-btn dw-btn--primary'); ?>
-		</div>
-		<?php endif; ?>
-		<ul>
-		<?php foreach ($message['attachments'] as $attachment): ?>
-			<?php $unverified = in_array((int)$attachment['ordering'], $this->unverified, true); $checkable = $checks[(int)$attachment['id']] ?? null; $check = $checkable['check'] ?? null; ?>
-			<li id="mail-attachment-<?php echo (int)$attachment['id']; ?>"><?php if ($unverified): ?><?php echo $e($attachment['filename']); ?><?php else: ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachment', 'id' => (int)$attachment['id']], 'default', true)); ?>" download><?php echo $e($attachment['filename']); ?></a><?php endif; ?>
-				<span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$attachment['size'], 1)); ?> · <?php echo $e($attachment['contenttype']); ?></span>
-				<?php if ($unverified): ?><br><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_UNVERIFIED')); ?></span><?php endif; ?>
-				<?php if ($checkable && !$check && !($this->pointer && count($open) === 1)): ?> <?php echo $checkForm($checkable, $this->translate('MAIL_ATTACHMENT_CHECK')); ?><?php endif; ?>
-				<?php if ($check): ?>
-				<?php
-				$pages = (int)$check['pages'];
-				$status = match ($check['status']) {
-					'ok' => sprintf($this->translate($pages === 1 ? 'MAIL_ATTACHMENT_TEXT_OK_ONE' : 'MAIL_ATTACHMENT_TEXT_OK'), $pages),
-					'partial' => sprintf($this->translate('MAIL_ATTACHMENT_TEXT_PARTIAL'), $pages, (string)$check['missing'] !== '' ? str_replace(',', ', ', $check['missing']) : '–')
-						. ((int)$check['more'] ? ' ' . sprintf($this->translate('MAIL_ATTACHMENT_TEXT_MORE'), Mail_Service_Text::PAGES) : ''),
-					default => $this->translate('MAIL_ATTACHMENT_TEXT_' . strtoupper($check['status'])),
-				};
-				?>
-				<div class="dw-mail-attachments__text" data-mail-attachment-text="<?php echo $e($check['status']); ?>">
-					<span class="<?php echo in_array($check['status'], ['ok', 'partial'], true) ? 'dw-mail-muted' : 'dw-mail-attachments__problem'; ?>"><?php echo $e($status); ?></span>
-					<?php if (in_array($check['status'], ['ok', 'partial'], true)): ?>
-					<details><summary><?php echo $e($this->translate('MAIL_ATTACHMENT_TEXT_SHOW')); ?></summary>
-						<?php foreach (explode("\f", (string)$check['text']) as $index => $page): ?>
-						<?php if ($pages > 1): ?><p class="dw-mail-muted"><strong><?php echo $e(sprintf($this->translate('MAIL_ATTACHMENT_TEXT_PAGE'), $index + 1)); ?></strong></p><?php endif; ?>
-						<div class="dw-mail-text"><?php echo $e(trim($page) !== '' ? $page : $this->translate('MAIL_ATTACHMENT_TEXT_EMPTY')); ?></div>
-						<?php endforeach; ?>
-					</details>
-					<?php endif; ?>
-					<?php if (!in_array($check['status'], ['ok'], true)) echo $checkForm($checkable, $this->translate('MAIL_ATTACHMENT_TEXT_RECHECK'), 'dw-btn dw-btn--sm'); ?>
-				</div>
-				<?php endif; ?></li>
-		<?php endforeach; ?>
-		</ul>
-		<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_NOTICE')); ?></p>
-	</section>
-	<?php endif; ?>
-	<section class="dw-mail-body" id="mail-content" aria-label="<?php echo $e($this->translate('MAIL_CONTENT')); ?>">
-		<?php if ($this->html !== null && $message['bodytext'] !== null && trim((string)$message['bodytext']) !== ''): ?>
-		<p class="dw-mail-format">
-			<?php if ($this->format === 'html'): ?><strong><?php echo $e($this->translate('MAIL_FORMAT_HTML')); ?></strong> · <a href="<?php echo $e($self(['format' => 'text'])); ?>"><?php echo $e($this->translate('MAIL_FORMAT_TEXT')); ?></a>
-			<?php else: ?><a href="<?php echo $e($self([])); ?>"><?php echo $e($this->translate('MAIL_FORMAT_HTML')); ?></a> · <strong><?php echo $e($this->translate('MAIL_FORMAT_TEXT')); ?></strong><?php endif; ?>
-		</p>
-		<?php endif; ?>
-		<?php if ($this->format === 'html'): ?>
-			<?php if ($this->html['blocked'] > 0): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_EXTERNAL_BLOCKED')); ?></p><?php endif; ?>
-			<iframe class="dw-mail-frame" title="<?php echo $e($this->translate('MAIL_CONTENT')); ?>" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="<?php echo $e($this->srcdoc); ?>"></iframe>
-		<?php elseif (trim((string)$message['bodytext']) !== ''): ?>
-			<div class="dw-mail-text"><?php echo $e($message['bodytext']); ?></div>
-		<?php else: ?>
-			<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_NO_CONTENT')); ?></p>
-		<?php endif; ?>
-	</section>
-	<?php // The suggested reply below the message it answers. ?>
-	<?php if ($this->suggest) echo $this->render('index/suggest.phtml'); ?>
-	<?php if (!$this->suggest && $this->knowledge): ?>
-	<section class="dw-mail-reply-suggest" data-mail-knowledge aria-label="<?php echo $e($this->translate('MAIL_KNOWLEDGE_SEARCH')); ?>"><?php echo $this->render('index/knowledge-search.phtml'); ?></section>
-	<?php endif; ?>
+	</div>
+	</div>
 </article>

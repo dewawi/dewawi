@@ -222,6 +222,33 @@ $(function () {
 			});
 	});
 
+	// Back from a message to the same place of the list: the list (place, filters, page) and its scroll position are kept for
+	// this tab when a message is opened and restored when exactly that list is shown again; the message gets the focus.
+	var listKey = function (href) {
+		var url = new URL(href, window.location.href), params = [];
+		url.searchParams.forEach(function (value, name) { if (['notice', 'moved', 'checked'].indexOf(name) < 0) params.push(name + '=' + value); });
+		// /mail, /mail/index and /mail/index/index show the same list.
+		return url.pathname.replace(/(\/index){1,2}\/?$/, '') + '?' + params.sort().join('&');
+	};
+	if ($('tr[data-mail-row]').length && window.sessionStorage) {
+		var kept = null;
+		try { kept = JSON.parse(sessionStorage.getItem('dewawi-mail-list') || 'null'); } catch (error) { kept = null; }
+		if (kept && kept.list === listKey(window.location.href)) {
+			sessionStorage.removeItem('dewawi-mail-list');
+			window.scrollTo(0, kept.y);
+			var $opened = $('tr[data-mail-row="' + kept.row + '"]').not('[hidden]').find('.dw-mail-list__subject > a').first();
+			// The focus marks the message opened before; its longer preview stays closed. The message goes back to the same
+			// height in the window even when the list above it changed meanwhile.
+			if ($opened.length) {
+				$opened[0].focus({ preventScroll: true }); hidePeek();
+				if (typeof kept.top === 'number') window.scrollBy(0, $opened[0].getBoundingClientRect().top - kept.top);
+			}
+		}
+		$(document).on('click', '.dw-mail-list__subject > a', function () {
+			try { sessionStorage.setItem('dewawi-mail-list', JSON.stringify({ list: listKey(window.location.href), y: window.scrollY, top: this.getBoundingClientRect().top, row: $(this).closest('tr').attr('data-mail-row') })); } catch (error) { /* private mode: no way back */ }
+		});
+	}
+
 	// Folder tree: branches without the selected folder start collapsed; without scripts every folder stays visible.
 	$('.dw-mail-tree__toggle').each(function () {
 		var $toggle = $(this), $list = $('#' + $toggle.attr('aria-controls'));

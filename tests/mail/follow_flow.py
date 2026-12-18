@@ -167,7 +167,7 @@ html = page(owner)
 part = section(html)
 check('<details class="dw-mail-follow" id="mail-follow">' in html and 'Vorgang' in part and 'Nach den Hinweisen; keine Frist und keine Wiedervorlage festgelegt' in part
       and 'name="op" value="need"' in part and part.count('data-mail-follow-scope=') == 2 and 'Es werden keine Erinnerungsmails versendet.' in part, 'Owner: folded matter with need, deadline, team and private follow-up')
-check(html.find('id="mail-follow"') < html.find('id="mail-content"'), 'The matter comes before the message text')
+check(-1 < html.find('id="mail-content"') < html.find('id="mail-follow"'), 'The message text first, the matter folded below it')
 read = page(reader)
 check('id="mail-follow"' in read and 'name="op" value="need"' not in read and 'data-mail-follow-scope="private"' in read and 'data-mail-follow-scope="team"' not in read, 'Reader: no change of the matter, a private reminder')
 check(owner.get(f'/mail/index/message/id/{DELAY}')[1].count('data-mail-follow-scope=') == 1 and f'value="{seed["in2"]}"' in section(owner.get(f'/mail/index/message/id/{DELAY}')[1])
@@ -271,7 +271,7 @@ check(part and 'Unterhaltung auf einen Blick' in part.group(0) and 'Wir sind dra
       and 'Ändert die Anfrage auf 3 Verdampfer.' in part.group(0) and 'Preis passt; fragt nach der Lieferzeit.' in part.group(0) and 'Nächster Schritt: Lieferzeit nennen' in part.group(0)
       and 'beantwortet am' in part.group(0) and f'/mail/index/message/id/{talk[2]}' in part.group(0) and f'/mail/index/message/id/{talk[0]}' in part.group(0) and '#mail-content' in part.group(0)
       and 'Aus den gespeicherten KI-Hinweisen von 3 der 3 Nachrichten des Gegenübers' in part.group(0), 'Overview: asked, since, our answer, wanted now, whose turn, links to each message')
-check(html.find('id="mail-follow"') < html.find('id="mail-overview"') < html.find('class="dw-mail-thread"') < html.find('id="mail-content"'), 'The overview follows the matter, before the list of the conversation and the message text')
+check(-1 < html.find('id="mail-content"') < html.find('id="mail-follow"') < html.find('class="dw-mail-thread"') < html.find('id="mail-overview"'), 'Below the message text: the matter, the conversation and its overview')
 check(owner.get(f'/mail/index/message/id/{talk[3]}')[0] == 404 and 'Ändert die Anfrage' not in owner.get(f'/mail/index/message/id/{REQUEST}')[1], 'Non-members see nothing of it')
 check('Conversation at a glance' in Session(3402, locale='en_US').get(f'/mail/index/message/id/{talk[3]}')[1], 'English overview')
 
