@@ -334,6 +334,17 @@ Entwicklungsstand.
   dem bisherigen Schema (für 1.2.0 betrifft das z. B. den SMTP-Versand). Ältere
   Ausführungen lehnen neue Aufträge vor jeder SQL-Anweisung ab; vorhandene Aufträge
   und Wartungen bleiben unverändert. Siehe [M2G](tools/updates/DATABASE.md#lifecycle-and-maintenance-timing).
+- Updateverwaltung (U3A): Datenbank-Updates, die einer Tabelle nur Spalten hinzufügen, laufen
+  jetzt auch mit mehreren Spalten in einer Anweisung, mit `FIRST`/`AFTER` und mit Zeichensatz
+  oder Sortierung im Browser, unabhängig von der Tabellengröße (bisher höchstens 8 MiB). Der
+  Browserlauf erzwingt weiterhin `ALGORITHM=INSTANT`: Was die Datenbank nicht sofort ändern kann,
+  lehnt sie ohne Änderung ab, statt die Tabelle zu kopieren. Spaltennamen, Positionen, Tabellenart
+  und die Servereinstellung `innodb_instant_alter_column_allowed` werden vor der Freigabe und
+  erneut vor dem Start geprüft. Muss ein Plan ins Terminal, nennt die Seite den Grund und den
+  ersten betroffenen Schritt. Damit laufen zehn weitere Schritte des 1.2.0-Katalogs einzeln im
+  Browser. Indexe, Fremdschlüssel, FULLTEXT-Tabellen und Datenübernahmen bleiben im Terminal;
+  das vollständige Upgrade von 1.1.9 auf 1.2.0 ebenfalls. Geprüft mit MariaDB 10.11.14 und
+  10.5.29. Siehe [M2G](tools/updates/DATABASE.md#supported-database-versions-and-browser-suitability).
 - E-Mail-Versand: Die Update-Seite zeigt unter „E-Mail-Versand (SMTP)“ zuerst den
   Gesamtstand („Versandbereit“, „Freigabe erforderlich“, „Einschränkung akzeptiert“ oder
   blockiert) mit Anzahlen je Kategorie, danach die Freigabe des Normalbetriebs und erst

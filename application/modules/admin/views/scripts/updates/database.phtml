@@ -11,6 +11,12 @@ $time = function($value) use ($zone): string {
     return $date ? $this->escape($date->setTimezone($zone)->format($this->translate('UPDATES_DB_TIME_FORMAT'))) : '—';
 };
 $name = function(string $id) use ($names): string { return $this->escape($names[$id] ?? $this->translate('UPDATES_STATUS_UNKNOWN')); };
+// Execution route of a plan; a terminal route names its reason and the first step that needs it.
+$route = function(array $r) use ($label, $name): string {
+    if ($r['http']) return '<strong>' . $label('UPDATES_DB_ROUTE_HTTP') . '</strong>';
+    return '<strong>' . $label('UPDATES_DB_ROUTE_CLI') . '</strong> – ' . $label('UPDATES_DB_REASON_' . strtoupper($r['reason'] ?? 'ddl'))
+        . (isset($r['migration']) ? ' <span data-update-route-step>(' . $name($r['migration']) . ')</span>' : '');
+};
 $badge = function(string $id) use ($unreleased, $label): string {
     return isset($unreleased[$id]) ? ' <span class="dw-badge dw-badge--warning">' . $label('UPDATES_DB_UNRELEASED', [$unreleased[$id]]) . '</span>' : '';
 };
@@ -94,7 +100,7 @@ $checkForm = function() use ($url, $label) { ?>
             <?php else : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_COMMAND_' . strtoupper($terminal['error'])); ?></p><?php endif; ?>
         <?php endif; ?>
         <?php if ($awaitingExternal) $checkForm(); ?>
-        <p><strong><?php echo $label($job['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?></strong><?php if (!$job['http']) : ?> – <?php echo $label('UPDATES_DB_REASON_' . strtoupper($job['reason'] ?? 'ddl')); ?><?php endif; ?></p>
+        <p><?php echo $route($job); ?></p>
         <p><?php echo $label($fresh && empty($job['approved']) ? 'UPDATES_DB_VALID_UNTIL' : 'UPDATES_DB_START_UNTIL'); ?> <?php echo $time((int)$job['until']); ?>
             <?php echo $label('UPDATES_DB_REMAINING', [max(1, (int)ceil(((int)$job['until'] - time()) / 60))]); ?></p>
         <?php if ($fresh && empty($job['approved'])) : ?><p class="dw-alert dw-alert--info"><?php echo $label('UPDATES_DB_PAUSE_NOTICE'); ?></p><?php endif; ?>
@@ -125,8 +131,8 @@ $checkForm = function() use ($url, $label) { ?>
         <?php endif; ?>
     </section>
 <?php elseif ($open && ($preparable || $blocked)) : ?>
-    <?php if ($preparable) : $route = $this->databaseRoute; ?>
-        <?php if ($route) : ?><p><strong><?php echo $label($route['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?></strong><?php if (!$route['http']) : ?> – <?php echo $label('UPDATES_DB_REASON_' . strtoupper($route['reason'])); ?><?php endif; ?></p><?php endif; ?>
+    <?php if ($preparable) : ?>
+        <?php if ($this->databaseRoute) : ?><p><?php echo $route($this->databaseRoute); ?></p><?php endif; ?>
         <form method="post" action="<?php echo $url('prepare'); ?>" data-autosave="false">
             <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
             <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label($report['baseline'] === 'not_registered' ? 'UPDATES_DB_PREPARE_BASELINE' : 'UPDATES_DB_PREPARE'); ?></button>
@@ -180,7 +186,7 @@ $checkForm = function() use ($url, $label) { ?>
     <?php if (!$baselineProminent || $report['baseline'] === 'unknown') echo $baselineNotice; ?>
     <?php if ($report['issues']) : ?><ul><?php foreach ($report['issues'] as $issue) : ?><li><?php echo $label('UPDATES_ISSUE_' . strtoupper($issue)); ?></li><?php endforeach; ?></ul><?php endif; ?>
     <?php if ($last && !$showLast) $lastBlock(); ?>
-    <?php if ($this->databaseRoutes) : ?><ul><?php foreach ($this->databaseRoutes as $id => $route) : ?><li><code><?php echo $this->escape($id); ?></code>: <?php echo $label($route['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?><?php if (!$route['http']) : ?> – <?php echo $label('UPDATES_DB_REASON_' . strtoupper($route['reason'])); ?><?php endif; ?></li><?php endforeach; ?></ul><?php endif; ?>
+    <?php if ($this->databaseRoutes) : ?><ul><?php foreach ($this->databaseRoutes as $id => $item) : ?><li><code><?php echo $this->escape($id); ?></code>: <?php echo $label($item['http'] ? 'UPDATES_DB_ROUTE_HTTP' : 'UPDATES_DB_ROUTE_CLI'); ?><?php if (!$item['http']) : ?> – <?php echo $label('UPDATES_DB_REASON_' . strtoupper($item['reason'])); ?><?php endif; ?></li><?php endforeach; ?></ul><?php endif; ?>
     <?php if ($job) : $entries = array_column($job['plan']['catalog'], null, 'id'); ?>
         <p><?php echo $label('UPDATES_DB_NEXT'); ?> <code><?php echo $this->escape(implode(', ', $job['targets'])); ?></code></p><p><code><?php echo $this->escape($job['id']); ?></code></p>
         <p><?php echo $label('UPDATES_DB_PLAN_BINDING'); ?> <code><?php echo $this->escape($job['plan']['version']); ?></code> · <code><?php echo $this->escape($job['plan']['database']); ?></code> · <code><?php echo $this->escape($job['plan']['history']); ?></code></p>

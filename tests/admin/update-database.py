@@ -396,10 +396,13 @@ def run(c):
         post('run', data); assert_state('completed')
         check(request('/ordinary-write')[0] == 200, 'Independent large table blocked short migration')
 
+    # An instant column addition takes constant time, so the affected table's size no longer decides the route.
     fresh('ALTER TABLE affected_large ADD COLUMN extra_field int;'); big_table('affected_large')
     post('prepare'); data=evidence()
-    check('Größenbegrenzung' in get(), 'Affected-table size reason absent')
-    technical(data)
+    check('Größenbegrenzung' not in get(), 'Instant addition still limited by table size')
+    started=time.monotonic(); post('run', data); assert_state('completed')
+    check(time.monotonic()-started < 8 and request('/ordinary-write')[0] == 200, 'Instant addition on a large table slow or kept maintenance')
+    runpy.run_path(str(c['ROOT']/'tests/admin/update-database-instant.py'))['run'](c, locals())
 
     for content in ['ALTER TABLE tenant_fixture ADD KEY balance_lookup (balance);',
                     'ALTER TABLE tenant_fixture MODIFY COLUMN balance bigint;',

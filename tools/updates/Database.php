@@ -343,40 +343,116 @@ class DewawiDatabaseUpdates
         if (array_diff($baseline ? ['SELECT', 'CREATE', 'INSERT', 'UPDATE', 'DELETE'] : ['SELECT', 'CREATE', 'ALTER', 'INDEX', 'DROP', 'INSERT', 'UPDATE', 'DELETE', 'REFERENCES'], $rights)) throw new RuntimeException('rights');
     }
 
+    /**
+     * Whether a plan may run in the browser: only short sequences of independent CREATE TABLE statements and ALTER TABLE
+     * statements that add columns, which InnoDB performs as a metadata change (alter_algorithm=INSTANT, enforced by the
+     * engine at execution). The whole plan is checked statement by statement with a simulated column list per table, so
+     * positions (FIRST, AFTER) and repeated names are verified before approval. A refusal names the reason and the first
+     * migration that needs the terminal ('migration').
+     */
     public function suitability(array $plan): array
     {
-        $no = static fn(string $reason): array => ['http' => false, 'reason' => $reason];
+        $no = static fn(string $reason, ?string $migration = null): array => ['http' => false, 'reason' => $reason] + ($migration ? ['migration' => $migration] : []);
         $limit = (int)ini_get('max_execution_time');
         if ($limit > 0 && $limit < 25) return $no('time');
         $version = $this->db->fetchOne('SELECT VERSION()');
         if (!preg_match('/^(10\.(?:5|11))\.([0-9]+).*MariaDB/i', $version, $v)
             || (int)$v[2] < ($v[1] === '10.5' ? 29 : 14)) return $no('server');
-        $settings = $this->db->fetchRow('SELECT @@session.max_statement_time AS statement_time, @@session.lock_wait_timeout AS metadata_wait, @@session.innodb_lock_wait_timeout AS row_wait, @@session.alter_algorithm AS algorithm, @@default_storage_engine AS engine, @@wsrep_on AS cluster');
+        $settings = $this->db->fetchRow('SELECT @@session.max_statement_time AS statement_time, @@session.lock_wait_timeout AS metadata_wait, @@session.innodb_lock_wait_timeout AS row_wait, @@session.alter_algorithm AS algorithm, @@default_storage_engine AS engine, @@wsrep_on AS cluster, @@innodb_instant_alter_column_allowed AS instant');
         if (!$settings || (int)$settings['cluster'] !== 0 || strtoupper($settings['engine']) !== 'INNODB') return $no('prerequisites');
         if (($plan['operation'] ?? '') === 'baseline') return ['http' => true, 'reason' => null];
-        $sql = '';
-        foreach ($plan['pending'] as $id) $sql .= file_get_contents($this->catalog . '/' . $id) . "\n;\n";
-        $statements = DewawiMigrationInspector::statements($sql);
-        if (count($statements) > 10 || strlen($sql) > 131072) return $no('extent');
-        foreach ($statements as $statement) {
-            $plain = trim(preg_replace('/\/\*.*?\*\/|--[^\S\r\n][^\r\n]*|#[^\r\n]*/s', '', $statement));
-            // Unknown syntax, dependencies, expressions and data movement stay on the CLI.
-            if (preg_match('/^(?:INSERT|UPDATE|DELETE)\b/i', $plain)) return $no('data');
-            if (preg_match('/^CREATE\s+TABLE\s+`?(\w+)`?\s*\((.+)\)\s*(?:ENGINE\s*=\s*InnoDB\s*)?(?:DEFAULT\s+CHARSET\s*=\s*\w+\s*)?(?:COLLATE\s*=\s*\w+\s*)?$/isD', $plain, $m)) {
-                if (preg_match('/\b(?:SELECT|LIKE|REFERENCES|FOREIGN|PARTITION|CHECK|GENERATED|AS|TABLESPACE|DIRECTORY|UNION|CONNECTION|SLEEP|BENCHMARK)\b/i', $m[2])) return $no('ddl');
-                if (preg_match("/\\bDEFAULT\\s+(?!(?:NULL|-?[0-9]+(?:\\.[0-9]+)?)(?=[\\s,)])|'[a-z0-9 _.-]*')/i", $m[2])) return $no('ddl');
-                if ($this->db->fetchOne('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$m[1]])) return $no('prerequisites');
-                continue;
+        $columns = []; $count = $size = 0;
+        foreach ($plan['pending'] as $id) {
+            $sql = file_get_contents($this->catalog . '/' . $id);
+            $size += strlen($sql);
+            foreach (DewawiMigrationInspector::statements($sql) as $statement) {
+                $count++;
+                if ($reason = $this->statementRoute($statement, $columns, (string)$settings['instant'])) return $no($reason, $id);
             }
-            if (!preg_match("/^ALTER\\s+TABLE\\s+`?(\\w+)`?\\s+ADD\\s+COLUMN\\s+`?\\w+`?\\s+(?:tinyint|smallint|mediumint|int|bigint|char|varchar|decimal|date|datetime|timestamp|text)(?:\\([0-9]+(?:,[0-9]+)?\\))?(?:\\s+UNSIGNED)?(?:\\s+(?:NOT\\s+)?NULL)?(?:\\s+DEFAULT\\s+(?:NULL|-?[0-9]+(?:\\.[0-9]+)?|'[a-z0-9 _.-]*'))?$/iD", $plain, $m)) return $no('ddl');
-            $table = $this->db->fetchRow('SELECT ENGINE, TABLE_TYPE, ROW_FORMAT, DATA_LENGTH, INDEX_LENGTH FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$m[1]]);
-            if (!$table || $table['TABLE_TYPE'] !== 'BASE TABLE' || $table['ENGINE'] !== 'InnoDB' || !in_array($table['ROW_FORMAT'], ['Dynamic', 'Compact', 'Redundant'], true)
-                || $table['DATA_LENGTH'] === null || $table['INDEX_LENGTH'] === null) return $no('prerequisites');
-            if ((int)$table['DATA_LENGTH'] + (int)$table['INDEX_LENGTH'] > 8 * 1024 * 1024) return $no('size');
-            if ($this->db->fetchOne("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_TYPE IN ('FULLTEXT','SPATIAL')", [$m[1]])
-                || $this->db->fetchOne('SELECT COUNT(*) FROM information_schema.PARTITIONS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND PARTITION_NAME IS NOT NULL', [$m[1]])) return $no('ddl');
         }
+        // Checked after the statements, so a plan that needs the terminal anyway names the actual reason.
+        if ($count > 10 || $size > 131072) return $no('extent');
         return ['http' => true, 'reason' => null];
+    }
+
+    /**
+     * Null when one statement may run in the browser, else the reason. $columns holds the simulated column names of each
+     * table this plan touched (null: a created table that is not altered in the browser). Unknown syntax, dependencies,
+     * expressions, indexes and data movement stay on the terminal.
+     */
+    private function statementRoute(string $statement, array &$columns, string $instant): ?string
+    {
+        $plain = trim(preg_replace('/\/\*.*?\*\/|--[^\S\r\n][^\r\n]*|#[^\r\n]*/s', '', $statement));
+        if (preg_match('/^(?:INSERT|UPDATE|DELETE|REPLACE)\b/i', $plain)) return 'data';
+        if (preg_match('/^CREATE\s+TABLE\s+`?(\w+)`?\s*\((.+)\)\s*(?:ENGINE\s*=\s*InnoDB\s*)?(?:DEFAULT\s+CHARSET\s*=\s*\w+\s*)?(?:COLLATE\s*=\s*\w+\s*)?$/isD', $plain, $m)) {
+            if (preg_match('/\b(?:SELECT|LIKE|REFERENCES|FOREIGN|PARTITION|CHECK|GENERATED|AS|TABLESPACE|DIRECTORY|UNION|CONNECTION|SLEEP|BENCHMARK)\b/i', $m[2])) return 'ddl';
+            if (preg_match("/\\bDEFAULT\\s+(?!(?:NULL|-?[0-9]+(?:\\.[0-9]+)?)(?=[\\s,)])|'[a-z0-9 _.-]*')/i", $m[2])) return 'ddl';
+            $table = strtolower($m[1]);
+            if (array_key_exists($table, $columns) || $this->db->fetchOne('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$m[1]])) return 'prerequisites';
+            $columns[$table] = self::createdColumns($m[2]);
+            return null;
+        }
+        // One or more ADD COLUMN clauses with an ordinary type, optional character set and collation (text types only), a
+        // constant default and an optional position; the same pattern validates the whole statement and each clause.
+        $type = "(?:(?:tinyint|smallint|mediumint|int|bigint|decimal)(?:\\([0-9]+(?:,[0-9]+)?\\))?(?:\\s+UNSIGNED)?|date|datetime|timestamp"
+            . "|(?<text>(?:char|varchar)\\([0-9]+\\)|text|mediumtext)(?:\\s+CHARACTER\\s+SET\\s+(?<charset>\\w+))?(?:\\s+COLLATE\\s+(?<collation>\\w+))?)";
+        $tail = "(?:\\s+(?:NOT\\s+)?NULL)?(?:\\s+DEFAULT\\s+(?:NULL|-?[0-9]+(?:\\.[0-9]+)?|'[a-z0-9 _.-]*'))?(?:\\s+(?<position>FIRST|AFTER\\s+`?(?<after>\\w+)`?))?";
+        $clause = "ADD\\s+(?:COLUMN\\s+)?`?(?<name>\\w+)`?\\s+$type$tail";
+        if (!preg_match("/(?J)^ALTER\\s+TABLE\\s+`?(?<table>\\w+)`?\\s+(?<clauses>$clause(?:\\s*,\\s*$clause)*)$/iD", $plain, $alter)) return 'ddl';
+        $table = strtolower($alter['table']);
+        if (!array_key_exists($table, $columns)) {
+            $info = $this->db->fetchRow('SELECT ENGINE, TABLE_TYPE, ROW_FORMAT, DATA_LENGTH, INDEX_LENGTH FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$alter['table']]);
+            if (!$info || $info['TABLE_TYPE'] !== 'BASE TABLE' || $info['ENGINE'] !== 'InnoDB' || !in_array($info['ROW_FORMAT'], ['Dynamic', 'Compact', 'Redundant'], true)
+                || $info['DATA_LENGTH'] === null || $info['INDEX_LENGTH'] === null) return 'prerequisites';
+            // InnoDB adds no column instantly beside a FULLTEXT index or its hidden FTS_DOC_ID column (it stays after the
+            // index was dropped and is visible only with the PROCESS privilege; without it the engine still refuses).
+            if ($this->db->fetchOne("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_TYPE IN ('FULLTEXT','SPATIAL')", [$alter['table']])
+                || $this->db->fetchOne('SELECT COUNT(*) FROM information_schema.PARTITIONS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND PARTITION_NAME IS NOT NULL', [$alter['table']])
+                || $this->hiddenDocumentId($alter['table'])) return 'ddl';
+            $columns[$table] = array_map('strtolower', $this->db->fetchCol('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION', [$alter['table']]));
+        }
+        if ($columns[$table] === null) return 'ddl';
+        preg_match_all("/$clause/i", $alter['clauses'], $clauses, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
+        foreach ($clauses as $c) {
+            // A position needs the column map of innodb_instant_alter_column_allowed=add_drop_reorder; 'never' adds nothing.
+            if ($instant === 'never' || ($c['position'] !== null && $instant !== 'add_drop_reorder')) return 'prerequisites';
+            if (($c['charset'] !== null || $c['collation'] !== null) && !$this->collation($c['charset'], $c['collation'])) return 'ddl';
+            $name = strtolower($c['name']);
+            if (in_array($name, $columns[$table], true)) return 'prerequisites';
+            if ($c['position'] === null) { $columns[$table][] = $name; continue; }
+            $at = $c['after'] === null ? 0 : array_search(strtolower($c['after']), $columns[$table], true);
+            if ($at === false) return 'prerequisites';
+            array_splice($columns[$table], $c['after'] === null ? 0 : $at + 1, 0, [$name]);
+        }
+        return null;
+    }
+
+    // Column names of a CREATE TABLE body, or null when a later instant ADD COLUMN could not be verified (FULLTEXT/SPATIAL).
+    private static function createdColumns(string $body): ?array
+    {
+        if (preg_match('/\b(?:FULLTEXT|SPATIAL)\b/i', $body)) return null;
+        $names = [];
+        foreach (preg_split('/,(?![^(]*\))/', $body) as $item) {
+            if (preg_match('/^\s*(?:PRIMARY|UNIQUE|KEY|INDEX|CONSTRAINT)\b/i', $item)) continue;
+            if (!preg_match('/^\s*`?(\w+)`?\s+\w/', $item, $n)) return null;
+            $names[] = strtolower($n[1]);
+        }
+        return $names;
+    }
+
+    // Whether a character set and collation of a new text column exist and belong together.
+    private function collation(?string $charset, ?string $collation): bool
+    {
+        if ($collation === null) return (bool)$this->db->fetchOne('SELECT COUNT(*) FROM information_schema.CHARACTER_SETS WHERE CHARACTER_SET_NAME = ?', [$charset]);
+        return (bool)$this->db->fetchOne('SELECT COUNT(*) FROM information_schema.COLLATIONS WHERE COLLATION_NAME = ?' . ($charset === null ? '' : ' AND CHARACTER_SET_NAME = ?'), $charset === null ? [$collation] : [$collation, $charset]);
+    }
+
+    // The hidden FTS_DOC_ID column of InnoDB, when the account may read the InnoDB dictionary (PROCESS); else false.
+    private function hiddenDocumentId(string $table): bool
+    {
+        try {
+            return (bool)$this->db->fetchOne("SELECT COUNT(*) FROM information_schema.INNODB_SYS_COLUMNS c JOIN information_schema.INNODB_SYS_TABLES t ON t.TABLE_ID = c.TABLE_ID WHERE t.NAME = CONCAT(DATABASE(), '/', ?) AND c.NAME = 'FTS_DOC_ID'", [$table]);
+        } catch (Throwable $e) { return false; }
     }
 
     public function terminalCommand(array $job, string $environment): array
@@ -494,7 +570,9 @@ class DewawiDatabaseUpdates
         if (!$cli) {
             $remaining = (int)ini_get('max_execution_time');
             if ($remaining > 0 && $remaining - (microtime(true) - ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true))) < 25) throw new RuntimeException('alternative');
+            // The engine then refuses any ALTER that would copy or rebuild a table; verified before the acceptance.
             $this->db->query("SET SESSION alter_algorithm = 'INSTANT'");
+            if ($this->db->fetchOne('SELECT @@session.alter_algorithm') !== 'INSTANT') throw new RuntimeException('alternative');
             ignore_user_abort(true);
         }
         $deadline = microtime(true) + ($cli ? 3600 : 20);

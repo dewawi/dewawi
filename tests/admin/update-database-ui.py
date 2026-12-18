@@ -44,8 +44,9 @@ def run(c, h):
     main, details = body.split('class="dw-system-updates__details"', 1)
     for name in ['E-Mail-Posteingang: Datenbankgrundlage', 'E-Mail-Posteingang: IMAP-Abruf und Synchronisation', 'E-Mail-Posteingang: Volltextsuche', 'Shop: Versandklassen, Lieferzonen und Tarife']:
         check(name in main, 'Translated migration name missing: '+name)
-    route = re.search(r'<p><strong>([^<]+)</strong> – ([^<]+)</p>\s*<form method="post" action="[^"]*/prepare"', main)
-    check(route and route[1] == 'Ausführung im Terminal durch den Betreiber' and 'Umfang' in route[2], 'Plan route not shown once before the primary action')
+    # The route names the actual reason and the first step that needs the terminal, not the plan's overall extent.
+    route = re.search(r'<p><strong>([^<]+)</strong> – ([^<]+?) <span data-update-route-step>\(([^<]+)\)</span></p>\s*<form method="post" action="[^"]*/prepare"', main)
+    check(route and route[1] == 'Ausführung im Terminal durch den Betreiber' and route[2].startswith('Tabellenkopien, Indexaufbau') and route[3] == 'Shop: Versandklassen, Lieferzonen und Tarife', 'Plan route not shown once before the primary action')
     released = [i for i, to in shipped if to == '1.1.9']; unreleased = [i for i, to in shipped if to != '1.1.9']
     check(len(unreleased) >= 2 and main.count('Unveröffentlicht (1.2.0)') == len(unreleased), 'Unreleased development steps not marked')
     check('Entwicklungsstand im installierten Code</dt><dd>1.2.0 (unveröffentlicht)' in main and 'Veröffentlichte Anwendungsversion</dt><dd>1.1.9' in main, 'Version distinction missing')

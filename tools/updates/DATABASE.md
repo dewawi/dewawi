@@ -294,13 +294,30 @@ size/statement count:
 - Independent, absent `CREATE TABLE` targets with ordinary InnoDB definitions may
   run regardless of unrelated table sizes. Dependencies, `LIKE`/`SELECT`, foreign
   keys, partitioning and unknown options require CLI execution.
-- A single simple `ADD COLUMN` per statement is eligible only on an existing
-  nonpartitioned InnoDB table in a supported row format, without FULLTEXT/SPATIAL
-  indexes and with known data+index size at most 8 MiB. That limit applies to each
-  affected existing table. HTTP sets `alter_algorithm=INSTANT`: an unsupported
-  instant operation fails instead of silently falling back to a table copy.
-  See the [MariaDB INSTANT DDL documentation](https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-online-ddl/innodb-online-ddl-operations-with-the-instant-alter-algorithm)
+- `ALTER TABLE` statements that only add columns are eligible: one or several
+  `ADD [COLUMN]` clauses, optionally positioned with `FIRST`/`AFTER`, with numeric,
+  date/time, `char`/`varchar`/`text`/`mediumtext` types, optional
+  `CHARACTER SET`/`COLLATE` known to the server, `NULL`/`NOT NULL` and a constant
+  default. The target must be a nonpartitioned InnoDB base table in DYNAMIC, COMPACT
+  or REDUNDANT row format without FULLTEXT/SPATIAL indexes, or a table created
+  earlier in the same plan. Every column name and `AFTER` target is checked against
+  the current (or simulated) column list. `innodb_instant_alter_column_allowed` must
+  allow the addition (`add_drop_reorder` for positions, at least `add_last` for
+  appended columns). Expressions, `AUTO_INCREMENT`, generated columns, keys, other
+  clauses and `ALGORITHM`/`LOCK` options require CLI execution.
+- HTTP sets `alter_algorithm=INSTANT` and verifies it before the acceptance: an
+  operation the engine cannot perform instantly fails without changing the table
+  (errors 1845/1846/4119) instead of falling back to a table copy or rebuild. An
+  instant addition only changes metadata and takes constant time, so the former
+  8 MiB limit for affected tables was removed for it (measurements below). See the
+  [MariaDB INSTANT DDL documentation](https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-online-ddl/innodb-online-ddl-operations-with-the-instant-alter-algorithm)
   for engine restrictions; SQL timeouts alone do not establish DDL suitability.
+- A hidden `FTS_DOC_ID` column left by a dropped FULLTEXT index prevents instant
+  additions but is only visible with the PROCESS privilege. With PROCESS such a
+  table uses the CLI; without it the browser attempt is refused by the engine,
+  recorded as failed and blocks further steps like any failed migration (no copy,
+  no change, no automatic retry). The DEWAWI catalog only replaces the FULLTEXT
+  index of `mailmessage`, which keeps a visible one and therefore always uses the CLI.
 - Index creation, other DDL, expressions, data conversions and all DML require
   CLI execution, even on small or empty tables. No performance estimate makes
   those generally safe for HTTP. Unknown server versions also use the CLI.
@@ -425,6 +442,33 @@ The general database support stated in the release notes (MariaDB 10.5, 10.6,
 additionally limited to the verified MariaDB 10.5.29+/10.11.14+ branches and to
 short plans as described above; every other supported server runs the same plan
 through the approved terminal command.
+
+The route is determined for the whole plan; a terminal route names its reason
+and the first step that needs it. Eligibility of the actual catalog
+(`1.1.8-1.1.9/001`–`007`, `1.1.9-1.2.0/001`–`030`), each step alone:
+
+| Steps | Before | Now |
+| --- | --- | --- |
+| 1.1.8-1.1.9/002, 003 | browser | browser |
+| 1.1.9-1.2.0/003, 004, 005, 008, 010, 017, 025, 026, 029, 030 | terminal | browser |
+| 1.1.8-1.1.9/005; 1.1.9-1.2.0/007, 024 | terminal | terminal (data) |
+| all other steps | terminal | terminal (indexes, foreign keys, FULLTEXT, `MODIFY`) |
+
+A complete 1.1.9 → 1.2.0 upgrade still uses the terminal (its first step creates
+indexes and FULLTEXT); later remainders, e.g. from step 029, run in the browser.
+
+Verified with MariaDB 10.11.14 (distribution build) and the official 10.5.29
+binary build, with identical results: instant additions of several positioned
+columns took 0.02–0.05 s on tables of 2, 125 and 497 MiB; index creation in the
+same statement, `ROW_FORMAT=COMPRESSED`, visible or hidden FULLTEXT columns,
+system versioning, `AUTO_INCREMENT`, stored generated columns and MyISAM were
+refused within about 0.02 s without a change; `add_last` refused positions and
+`never` every addition; a held metadata lock ended the statement after the
+three-second wait (error 1205). System-versioned tables also refuse the addition
+on the terminal while `system_versioning_alter_history` is `ERROR` (the default);
+that remains an operator decision. Other patch levels, 10.6, 11.4 and later are
+unverified for the browser route; from 11.5 `alter_algorithm` no longer exists,
+which is one reason those versions stay on the terminal.
 
 ## Existing M2E/M2F and worker installations
 
