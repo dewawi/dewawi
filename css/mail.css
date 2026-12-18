@@ -314,6 +314,9 @@
 .dw-mail-reply-suggest__request { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); margin: 0; }
 .dw-mail-reply-suggest__request .dw-select { width: auto; }
 .dw-mail-reply-suggest__request .dw-mail-muted { flex-basis: 100%; }
+.dw-mail-reply-suggest__instruction { flex: 1 1 18rem; min-width: 0; }
+.dw-mail-reply-suggest__note { display: block; }
+.dw-mail-overview__gaps { color: var(--dw-color-text-muted); }
 .dw-mail-reply-suggest a.dw-btn { text-decoration: none; }
 .dw-mail-reply-suggest__take { display: flex; flex-direction: column; align-items: flex-start; gap: var(--dw-space-2); margin: 0; }
 .dw-mail-reply-suggest__targets { display: flex; flex-direction: column; gap: var(--dw-space-1); margin: 0; padding: 0; border: 0; min-width: 0; }
@@ -339,7 +342,7 @@
 	.dw-mail-follow .dw-btn, .dw-mail-follow .dw-select, .dw-mail-follow .dw-input { min-height: 44px; }
 	.dw-mail-follow__label { flex-basis: 100%; }
 	.dw-mail-overview > summary { min-height: 44px; }
-	.dw-mail-reply-suggest .dw-btn, .dw-mail-reply-suggest .dw-select { min-height: 44px; }
+	.dw-mail-reply-suggest .dw-btn, .dw-mail-reply-suggest .dw-select, .dw-mail-reply-suggest__instruction { min-height: 44px; }
 	.dw-mail-reply-suggest__targets label { min-height: 44px; display: flex; align-items: center; gap: var(--dw-space-2); }
 	.dw-mail-reply-suggest__request .dw-select { flex: 1; }
 	.dw-mail-overview__list { grid-template-columns: 1fr; gap: var(--dw-space-1); }

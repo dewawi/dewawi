@@ -35,6 +35,7 @@
     'UPDATES_MIGRATION_MAIL_AI_OMITTED' => 'Email: unsafe parts of an AI hint are left out and marked instead of being shortened',
     'UPDATES_MIGRATION_MAIL_FOLLOW_UP' => 'Email: follow-ups, confirmed deadlines and the state of open matters as people decided it',
     'UPDATES_MIGRATION_MAIL_REPLY_SUGGESTION' => 'Email: reply suggestions and versioned reply guidelines',
+    'UPDATES_MIGRATION_MAIL_SUGGEST_INSTRUCTION' => 'Email: the user\'s note for a reply suggestion',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

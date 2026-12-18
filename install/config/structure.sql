@@ -4324,6 +4324,7 @@ CREATE TABLE `mailsuggest` (
   `userid` int(11) NOT NULL,
   `rawsha256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `tone` varchar(16) CHARACTER SET ascii NOT NULL,
+  `instruction` varchar(300) DEFAULT NULL,
   `guideline` int(10) unsigned NOT NULL DEFAULT 0,
   `state` varchar(16) CHARACTER SET ascii NOT NULL,
   `generation` int(10) unsigned NOT NULL DEFAULT 1,

@@ -35,6 +35,7 @@
     'UPDATES_MIGRATION_MAIL_AI_OMITTED' => 'E-Mail: unsichere Teile eines KI-Hinweises werden weggelassen und gekennzeichnet statt gekürzt',
     'UPDATES_MIGRATION_MAIL_FOLLOW_UP' => 'E-Mail: Wiedervorlage, bestätigte Fristen und von Personen festgelegter Stand offener Vorgänge',
     'UPDATES_MIGRATION_MAIL_REPLY_SUGGESTION' => 'E-Mail: Antwortvorschläge und versionierte Antwortleitlinien',
+    'UPDATES_MIGRATION_MAIL_SUGGEST_INSTRUCTION' => 'E-Mail: Hinweis der antwortenden Person für einen Antwortvorschlag',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

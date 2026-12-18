@@ -36,7 +36,8 @@ $reason = $row && $row['state'] === 'failed' ? match (true) {
 	<?php if ($suggest['amounts']): ?><p class="dw-alert dw-alert--warning" data-mail-reply-suggest-amounts><strong><?php echo $e($this->translate('MAIL_SUGGEST_AMOUNTS')); ?></strong> <?php echo $e(implode(', ', $suggest['amounts'])); ?> – <?php echo $e($this->translate('MAIL_SUGGEST_AMOUNTS_NOTE')); ?></p><?php endif; ?>
 	<?php if ($row['missing'] !== null): ?><p class="dw-mail-reply-suggest__missing"><strong><?php echo $e($this->translate('MAIL_SUGGEST_MISSING')); ?></strong> <?php echo $e($row['missing']); ?></p><?php endif; ?>
 	<p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_SUGGEST_META'), $formatter->format(new DateTimeImmutable($row['finished'], new DateTimeZone('UTC'))), $this->translate('MAIL_SUGGEST_TONE_' . strtoupper($row['tone'])),
-		(int)$row['guideline'] ? sprintf($this->translate('MAIL_SUGGEST_GUIDELINE'), (int)$row['guideline']) : $this->translate('MAIL_SUGGEST_NO_GUIDELINE'))); ?></p>
+		(int)$row['guideline'] ? sprintf($this->translate('MAIL_SUGGEST_GUIDELINE'), (int)$row['guideline']) : $this->translate('MAIL_SUGGEST_NO_GUIDELINE'))); ?>
+		<?php if ($row['instruction'] !== null): ?><span class="dw-mail-reply-suggest__note"><?php echo $e(sprintf($this->translate('MAIL_SUGGEST_NOTE'), $row['instruction'])); ?></span><?php endif; ?></p>
 	<?php if ($suggest['draft']): ?>
 	<p data-mail-reply-suggest-taken><?php echo $e($this->translate('MAIL_SUGGEST_TAKEN')); ?>
 		<a class="dw-btn dw-btn--primary" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => (int)$suggest['draft']['id']], 'default', true)); ?>"><?php echo $e($this->translate($suggest['draft']['state'] === 'open' ? 'MAIL_SUGGEST_DRAFT' : 'MAIL_SUGGEST_SENT')); ?></a></p>
@@ -67,6 +68,8 @@ $reason = $row && $row['state'] === 'failed' ? match (true) {
 	<form class="dw-mail-reply-suggest__request" method="post" action="<?php echo $action; ?>"><input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="op" value="request"><?php echo $generation . $context; ?>
 		<label for="mail-reply-suggest-tone"><?php echo $e($this->translate('MAIL_SUGGEST_TONE')); ?></label>
 		<select class="dw-select" id="mail-reply-suggest-tone" name="tone"><?php foreach (Mail_Service_Suggest::TONES as $tone): ?><option value="<?php echo $e($tone); ?>"<?php echo $row && $row['tone'] === $tone ? ' selected' : ''; ?>><?php echo $e($this->translate('MAIL_SUGGEST_TONE_' . strtoupper($tone))); ?></option><?php endforeach; ?></select>
+		<label for="mail-reply-suggest-instruction"><?php echo $e($this->translate('MAIL_SUGGEST_INSTRUCTION')); ?></label>
+		<input class="dw-input dw-mail-reply-suggest__instruction" type="text" id="mail-reply-suggest-instruction" name="instruction" maxlength="<?php echo Mail_Service_Suggest::INSTRUCTION; ?>" placeholder="<?php echo $e($this->translate('MAIL_SUGGEST_INSTRUCTION_HINT')); ?>">
 		<button class="dw-btn" type="submit"><?php echo $e($this->translate($row ? 'MAIL_SUGGEST_AGAIN' : 'MAIL_SUGGEST_REQUEST')); ?></button>
 		<span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SUGGEST_COST')); ?></span>
 	</form>

@@ -580,15 +580,18 @@ class Mail_Model_Inbox
 	 * messages, their AI hints where hints are shown and released for their mailbox, the answers sent through DEWAWI or
 	 * from the mailbox's own address and the matters people set (Mail_Service_Follow, never private reminders). Nothing is
 	 * evaluated anew; every point names the message it rests on, and a newest message without a hint is said to be
-	 * unchecked instead of being filled from an older one. Null for a single message.
-	 * @return ?array{asked: array, since: array[], latest: ?array, ours: array[], turn: string, waitingon: ?string, due: ?array, followup: ?array, checked: int, inbound: int}
+	 * unchecked instead of being filled from an older one. An answer counts only for the messages it replies to (its
+	 * In-Reply-To and References, the source of an answer sent through DEWAWI), never by time alone; copies of one message
+	 * count once; earlier messages in another branch that nothing replies to and predecessors that are not visible are
+	 * named. Null for a single message.
+	 * @return ?array{asked: array, since: array[], latest: ?array, ours: array[], turn: string, waitingon: ?string, due: ?array, followup: ?array, checked: int, inbound: int, branches: array[], missing: int}
 	 */
 	public function overview(array $thread): ?array
 	{
 		if (count($thread) < 2) return null;
 		$ids = implode(',', array_map('intval', array_column($thread, 'id')));
 		$ai = Mail_Service_Ai::enabled($this->clientId) ? "(a.checked IS NOT NULL AND b.aimode <> 'off' AND " . $this->aiReleased() . ')' : '0';
-		$rows = $this->db->fetchAssoc("SELECT m.id, m.receivedutc AS date, m.fromname, m.fromaddress, m.subject,"
+		$rows = $this->db->fetchAssoc("SELECT m.id, m.receivedutc AS date, m.fromname, m.fromaddress, m.subject, m.messageid, m.inreplyto, m.threadreferences,"
 			. " (m.fromaddress <=> b.address OR EXISTS (SELECT 1 FROM mailsend s WHERE s.clientid = m.clientid AND s.mailmessageid = m.id)) AS ours,"
 			. " IF($ai, a.summary, NULL) AS summary, IF($ai, a.reply, NULL) AS reply, IF($ai, a.nextstep, NULL) AS nextstep, IF($ai, a.deadline, NULL) AS deadline,"
 			. " IF(f.deadlineset <=> 1, f.deadline, IF($ai, a.duedate, NULL)) AS due, f.deadlineset, f.need, f.waitingon, f.followup, m.workstate, m.mark"
@@ -597,24 +600,57 @@ class Mail_Model_Inbox
 		// Answers sent through DEWAWI whose copy is not among the visible messages.
 		$sent = $this->db->fetchAll("SELECT s.sourceid, s.finished AS date, u.name FROM mailsend s LEFT JOIN user u ON u.id = s.userid AND u.clientid = s.clientid"
 			. " WHERE s.clientid = ? AND s.sourceid IN ($ids) AND s.kind IN ('reply', 'replyall') AND s.state IN ('accepted', 'partial') AND (s.mailmessageid IS NULL OR s.mailmessageid NOT IN ($ids))", [$this->clientId]);
-		$events = [];
-		foreach ($thread as $message) if (isset($rows[(int)$message['id']])) $events[] = ['id' => (int)$message['id']] + $rows[(int)$message['id']];
-		foreach ($sent as $row) $events[] = ['id' => null, 'date' => $row['date'], 'fromname' => $row['name'], 'ours' => 1, 'source' => (int)$row['sourceid']];
+		// Copies of one message (the same Message-ID in several folders) count once: the copy with a hint, else the first.
+		$events = $byId = [];
+		foreach ($thread as $message) {
+			$row = $rows[(int)$message['id']] ?? null;
+			if ($row === null) continue;
+			$key = (string)$row['messageid'] !== '' ? 'm:' . $row['messageid'] : 'i:' . (int)$message['id'];
+			if (isset($events[$key])) { if ($events[$key]['summary'] === null && $row['summary'] !== null) $events[$key] = ['id' => (int)$message['id']] + $row; continue; }
+			$events[$key] = ['id' => (int)$message['id']] + $row;
+		}
+		$events = array_values($events);
+		foreach ($events as $event) if ((string)$event['messageid'] !== '') $byId[$event['messageid']] = $event;
+		// What a message replies to, directly or through the messages it replies to (In-Reply-To, References).
+		$ancestors = function (?array $event, array $seen = []) use (&$ancestors, $byId): array {
+			if ($event === null) return [];
+			$refs = array_filter(array_merge([(string)$event['inreplyto']], explode(' ', (string)$event['threadreferences'])), 'strlen');
+			$all = array_fill_keys($refs, true);
+			$parent = (string)$event['inreplyto'];
+			if ($parent !== '' && isset($byId[$parent]) && !isset($seen[$parent]) && count($seen) < self::THREAD_LIMIT) $all += $ancestors($byId[$parent], $seen + [$parent => true]);
+			return $all;
+		};
+		foreach ($events as $index => $event) $events[$index]['refs'] = $ancestors($event);
+		// Answers sent through DEWAWI whose copy is not among the visible messages answer their source and what it replies to.
+		foreach ($sent as $row) {
+			$source = array_values(array_filter($events, fn(array $event) => $event['id'] === (int)$row['sourceid']))[0] ?? null;
+			$refs = $source ? $source['refs'] + ((string)$source['messageid'] !== '' ? [$source['messageid'] => true] : []) : [];
+			$events[] = ['id' => null, 'date' => $row['date'], 'fromname' => $row['name'], 'ours' => 1, 'source' => (int)$row['sourceid'], 'refs' => $refs];
+		}
 		usort($events, fn(array $a, array $b) => [$a['date'], (int)$a['id']] <=> [$b['date'], (int)$b['id']]);
-		// Each message of the other side with the first answer of ours after it.
+		// Each message of the other side with the first answer of ours that replies to it (or to a later message of the
+		// same branch); an answer in another branch answers nothing here. replied: anything at all refers to it.
 		foreach ($events as $index => $event) {
 			if ((int)$event['ours']) continue;
 			$events[$index]['answered'] = null;
-			foreach (array_slice($events, $index + 1) as $later) if ((int)$later['ours']) { $events[$index]['answered'] = $later['date']; break; }
+			$events[$index]['replied'] = false;
+			foreach ($events as $other) {
+				$refers = (string)$event['messageid'] !== '' && isset($other['refs'][$event['messageid']]) || ($other['source'] ?? null) === $event['id'];
+				if (!$refers) continue;
+				$events[$index]['replied'] = true;
+				if ((int)$other['ours'] && $events[$index]['answered'] === null) $events[$index]['answered'] = $other['date'];
+			}
 		}
+		// The direct predecessors named by In-Reply-To that are not visible: missing parts of the conversation.
+		$missing = count(array_unique(array_filter(array_map(fn(array $event) => (string)($event['inreplyto'] ?? ''), $events), fn(string $parent) => $parent !== '' && !isset($byId[$parent]))));
 		$inbound = array_values(array_filter($events, fn(array $event) => !(int)$event['ours']));
 		$ours = array_values(array_filter($events, fn(array $event) => (int)$event['ours']));
 		if (!$inbound) return null;
-		$last = end($events);
 		$latest = end($inbound);
-		// Whose turn: the other side after our last answer, else as people decided, else as the newest hint says.
+		// Whose turn: the other side when an answer of ours replies to the newest message, else as people decided, else as
+		// the newest hint says.
 		$turn = match (true) {
-			(bool)(int)$last['ours'] => 'them',
+			$latest['answered'] !== null => 'them',
 			$latest['workstate'] === 'done' || $latest['mark'] === 'done' => 'done',
 			$latest['need'] === 'waiting' => 'waiting',
 			in_array($latest['need'], ['reply', 'internal'], true) => 'us',
@@ -628,7 +664,9 @@ class Mail_Model_Inbox
 		usort($followups, fn(array $a, array $b) => $a['followup'] <=> $b['followup']);
 		return ['asked' => $inbound[0], 'since' => array_slice($inbound, 1, -1), 'latest' => count($inbound) > 1 ? $latest : null, 'ours' => $ours, 'turn' => $turn,
 			'waitingon' => $turn === 'waiting' ? $latest['waitingon'] : null, 'due' => $due, 'followup' => $followups[0] ?? null,
-			'checked' => count(array_filter($inbound, fn(array $event) => $event['summary'] !== null)), 'inbound' => count($inbound)];
+			'checked' => count(array_filter($inbound, fn(array $event) => $event['summary'] !== null)), 'inbound' => count($inbound),
+			// Earlier messages of the other side in another branch that nothing replies to, and parts not visible.
+			'branches' => array_values(array_filter(array_slice($inbound, 0, -1), fn(array $event) => !$event['replied'] && $event['answered'] === null)), 'missing' => $missing];
 	}
 
 	// An active member of the message's mailbox with the edit permission; $user is a user id or a column.

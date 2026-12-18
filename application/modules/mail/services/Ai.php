@@ -277,7 +277,7 @@ TEXT;
 	}
 
 	// Obvious credentials: such a message is never sent and is shown for a manual check.
-	private static function secret(string $text): bool
+	public static function secret(string $text): bool
 	{
 		return (bool)preg_match('/\b(passw(or)?[dt]|kennwort|passcode|pin|tan|zugangsdaten|benutzername|username|api[ _-]?key|access[ _-]?token|token|secret|client[ _-]?secret)\b\s*[:=]\s*\S{4,}'
 			. '|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}/iu', $text);

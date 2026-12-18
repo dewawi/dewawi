@@ -314,7 +314,11 @@ class Mail_IndexController extends Zend_Controller_Action
 			$suggest = new Mail_Service_Suggest();
 			$op = is_string($post['op'] ?? null) ? $post['op'] : '';
 			$generation = is_scalar($post['generation'] ?? null) && preg_match('/^\d{1,9}$/D', (string)$post['generation']) ? (int)$post['generation'] : -1;
-			if ($op === 'request') $notice = $suggest->request($message, is_string($post['tone'] ?? null) ? $post['tone'] : '', $generation);
+			if ($op === 'request') {
+				try {
+					$notice = $suggest->request($message, is_string($post['tone'] ?? null) ? $post['tone'] : '', $generation, is_string($post['instruction'] ?? null) ? $post['instruction'] : '');
+				} catch (DomainException $exception) { $notice = 'suggest_instruction'; }
+			}
 			elseif ($op === 'take') {
 				try {
 					$draft = $suggest->take($message, $generation, is_string($post['target'] ?? null) ? $post['target'] : '');
@@ -641,7 +645,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	private const FOLLOW_NOTICES = ['follow_need', 'follow_deadline', 'follow_followup', 'follow_unchanged', 'follow_date'];
-	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_pending', 'suggest_sender', 'suggest_draft', 'suggest_changed', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed'];
+	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_pending', 'suggest_sender', 'suggest_draft', 'suggest_changed', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction'];
 	private const LINK_NOTICES = ['link_added', 'link_removed', 'link_corrected', 'link_unchanged', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'contact_created', 'person_created'];
 
 	/**

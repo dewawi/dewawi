@@ -71,5 +71,9 @@ $followup = $overview['followup'] ? sprintf($this->translate('MAIL_OPEN_FOLLOWUP
 			<?php if ($followup): ?><span class="dw-mail-overview__line"><?php echo $e($followup); ?> <span class="dw-mail-muted dw-mail-inline-text">(<?php echo $link($overview['followup'], sprintf($this->translate('MAIL_OVERVIEW_MAIL'), $mailDay->format(new DateTimeImmutable($overview['followup']['date'], new DateTimeZone('UTC'))))); ?>)</span></span><?php endif; ?>
 			<?php else: ?><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_FOLLOW_DEADLINE_NONE')); ?></span><?php endif; ?></dd>
 	</dl>
+	<?php if ($overview['branches'] || $overview['missing']): ?>
+	<p class="dw-mail-overview__gaps" data-mail-overview="gaps"><?php if ($overview['branches']): ?><?php echo $e($this->translate('MAIL_OVERVIEW_BRANCHES')); ?> <?php echo implode(', ', array_map(fn(array $event) => $link($event, $when($event['date'])), $overview['branches'])); ?>.<?php endif; ?>
+		<?php if ($overview['missing']): ?><?php echo $e(sprintf($this->translate('MAIL_OVERVIEW_MISSING'), $overview['missing'])); ?><?php endif; ?></p>
+	<?php endif; ?>
 	<p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_OVERVIEW_BASIS'), $overview['checked'], $overview['inbound'])); ?></p>
 </details>

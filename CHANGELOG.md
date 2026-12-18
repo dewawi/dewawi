@@ -215,7 +215,10 @@ Entwicklungsstand.
   was jetzt gewünscht ist – jeweils mit Link zur Nachricht, aus den gespeicherten KI-Hinweisen der
   einzelnen Nachrichten (keine neue Prüfung, keine Kosten). Verknüpft über Message-ID und
   References, nie über den Betreff; nur sichtbare Nachrichten, KI-Hinweise nur, wo sie für das
-  Postfach freigegeben sind. Siehe
+  Postfach freigegeben sind. „Beantwortet“ gilt nur, wenn unsere Antwort sich per In-Reply-To,
+  References oder als in DEWAWI gesendete Antwort auf die Nachricht (oder eine spätere desselben
+  Zweigs) bezieht – nie allein wegen der Zeit; Kopien zählen einmal, unbeantwortete Nachrichten
+  anderer Gesprächszweige und nicht sichtbare Vorgänger werden kurz genannt. Siehe
   [Unterhaltung auf einen Blick](docs/mail-inbox.md#unterhaltung-auf-einen-blick).
 - Antwort vorschlagen: Auf einer Nachricht des Posteingangs schreibt die KI auf ausdrückliche
   Anfrage (Ton wählbar: sachlich, kurz, ausführlich, förmlich, persönlich) einen Antwortvorschlag
@@ -230,8 +233,12 @@ Entwicklungsstand.
   Antwortentwurf übernehmen* setzt ihn über den Inhalt des gewählten offenen Antwortentwurfs oder
   in einen neuen und öffnet den Editor; bei mehreren Entwürfen oder einem Entwurf an alle wählt
   man mit Anzeige der Empfänger. Doppelklick, alte Formulare oder ein zweites Fenster erzeugen
-  weder einen weiteren Aufruf noch doppelten Text; nach geänderten Leitlinien heißt es
-  „Grundlage geändert – neuen Vorschlag anfordern“. Nichts geht verloren, nichts wird gesendet.
+  weder einen weiteren Aufruf noch doppelten Text. Der Vorschlag kennt den Verlauf derselben
+  Unterhaltung im selben Postfach, wie die Person ihn sieht (eigener Text ohne Zitate, Kontakt- und
+  Zahlungsdaten unkenntlich, höchstens sechs Nachrichten; nie private Mails oder fremde Anfragen
+  mit gleichem Betreff), und nimmt einen optionalen Hinweis für diese Antwort auf (höchstens 300
+  Zeichen, ohne Zugangsdaten). Nach geänderten Leitlinien oder einer neuen Nachricht im Verlauf
+  heißt es „Grundlage geändert – neuen Vorschlag anfordern“. Nichts geht verloren, nichts wird gesendet.
   Jeder Vorschlag ist eine Anfrage des Tageslimits und wird vom bestehenden KI-Worker geschrieben
   (ohne Kosten beim Öffnen einer Seite). Siehe
   [Antwort vorschlagen](docs/mail-inbox.md#antwort-vorschlagen).
@@ -887,11 +894,14 @@ Entwicklungsstand.
   `mailguideline` (Versionen der Antwortleitlinien je Unternehmen) und `mailsuggest`
   (angefragte Antwortvorschläge je Nachricht und Person, mit ihrer Nachricht gelöscht). Keine
   Datenänderung.
+- Migration `1.1.9-1.2.0/029-mail-suggest-instruction.sql` (hängt von 028 ab):
+  `mailsuggest.instruction` (optionaler Hinweis der Person für einen Antwortvorschlag). Bestehende
+  Vorschläge bleiben ohne Hinweis; keine Datenänderung.
 
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
-- Die Migrationen `1.1.9-1.2.0/023` bis `028` (KI-Hinweise, Wiedervorlage, Antwortvorschläge) bietet
+- Die Migrationen `1.1.9-1.2.0/023` bis `029` (KI-Hinweise, Wiedervorlage, Antwortvorschläge) bietet
   die Updateseite nur über den Terminalweg an: den nach der Freigabe angezeigten Befehl
   (`tools/update-hosting.php … --command=execute --request=<id>`) einmal als Benutzer des Webservers
   ausführen. Wiederholen nur, wenn der Start vor seiner Annahme endete (nichts ausgeführt); ein
