@@ -69,7 +69,7 @@ $now = time();
 
 // Issue: the page's website address, a token that does not show its claims, a new token each time.
 $issued = DEEC_Site_Preview::issue($db, 11, 50, $now);
-check($issued['action'] === 'https://www.one.test/site-preview/50' && $issued['expires'] === $now + 3600 && is_string($issued['token']) && strlen($issued['token']) < 1024, 'Preview not issued for the page website');
+check($issued['action'] === 'https://www.one.test/_preview/50' && $issued['expires'] === $now + 3600 && is_string($issued['token']) && strlen($issued['token']) < 1024, 'Preview not issued for the page website');
 check(!str_contains((string)base64_decode(substr($issued['token'], 3)), '"user"') && DEEC_Site_Preview::issue($db, 11, 50, $now)['token'] !== $issued['token'], 'Token readable or repeated');
 check(is_file(BASE_PATH . '/configs/mail-credentials.key'), 'Installation key not created for the first token');
 
@@ -115,16 +115,16 @@ foreach ([[13, 50, 'ordinary user'], [14, 50, 'administrator of a foreign tenant
 	[10, 54, 'website without address'], [10, 999, 'unknown page'], [0, 50, 'no account']] as [$user, $page, $case]) {
 	check(fails(fn() => DEEC_Site_Preview::issue($db, $user, $page, $now)) === 'MESSAGES_PREVIEW_UNAVAILABLE', 'Preview issued for: ' . $case);
 }
-check(DEEC_Site_Preview::issue($db, 11, 55, $now)['action'] === 'https://child.test/en/site-preview/55' && DEEC_Site_Preview::issue($db, 12, 55, $now)['action'] === 'https://child.test/en/site-preview/55'
-	&& DEEC_Site_Preview::issue($db, 10, 52, $now)['action'] === 'https://three.test/site-preview/52', 'Administrator of the parent, the tenant or the operator refused');
+check(DEEC_Site_Preview::issue($db, 11, 55, $now)['action'] === 'https://child.test/en/_preview/55' && DEEC_Site_Preview::issue($db, 12, 55, $now)['action'] === 'https://child.test/en/_preview/55'
+	&& DEEC_Site_Preview::issue($db, 10, 52, $now)['action'] === 'https://three.test/_preview/52', 'Administrator of the parent, the tenant or the operator refused');
 
 // Response headers and the cookie: only the page's preview path, not readable by scripts.
 $response = new Zend_Controller_Response_Http();
 DEEC_Site_Preview::headers($response);
 $headers = array_column($response->getHeaders(), 'value', 'name');
 check($headers === ['Cache-Control' => 'private, no-store, max-age=0', 'X-Robots-Tag' => 'noindex, nofollow, noarchive', 'Referrer-Policy' => 'no-referrer'], 'Preview headers incomplete');
-check(DEEC_Site_Preview::cookie($live, 50, $now + 3600, true) === ['expires' => $now + 3600, 'path' => '/site-preview/50', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']
-	&& DEEC_Site_Preview::cookie($context(9, 'child.test'), 55, $now, false)['path'] === '/en/site-preview/55', 'Preview cookie not limited to the page preview path');
+check(DEEC_Site_Preview::cookie($live, 50, $now + 3600, true) === ['expires' => $now + 3600, 'path' => '/_preview/50', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']
+	&& DEEC_Site_Preview::cookie($context(9, 'child.test'), 55, $now, false)['path'] === '/en/_preview/55', 'Preview cookie not limited to the page preview path');
 
 // Without the installation key (with stored passwords it is never replaced) nothing is issued or accepted.
 rename(BASE_PATH . '/configs/mail-credentials.key', BASE_PATH . '/configs/key.saved');
@@ -169,30 +169,34 @@ $pdo->exec('DELETE FROM pagedraft');
 // Inactive websites answer their preview path only, when nothing else claims the address and it is no administration address.
 $resolver = new DEEC_Site_Resolver();
 $ini = BASE_PATH . DEEC_Site_Resolver::ADMINISTRATION_FILE;
-check($resolver->resolvePreview('new.one.test', ['requestPath' => '/site-preview/51']) === null, 'Inactive website resolved without an operator file naming the administration');
+check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) === null, 'Inactive website resolved without an operator file naming the administration');
 file_put_contents($ini, "[administration]\n");
-check($resolver->resolvePreview('new.one.test', ['requestPath' => '/site-preview/51']) === null, 'Inactive website resolved with an operator file naming no administration');
+check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) === null, 'Inactive website resolved with an operator file naming no administration');
 file_put_contents($ini, "[administration]\nurl[] = \"https://erp.one.test\"\n");
-$preview = $resolver->resolvePreview('new.one.test', ['requestPath' => '/site-preview/51']);
+// The preview path is reserved and no page address can take it (addresses are [a-z0-9-]); the former site-preview is free.
+check(DEEC_Site_Router::isReservedPath('_preview/51') && !DEEC_Site_Router::isReservedPath('site-preview') && !DEEC_Site_Router::isReservedPath('site-preview/51')
+	&& DEEC_Filter::slug('_preview') === 'preview' && !DEEC_Site_Router::isRedirectablePath('_preview/x') && DEEC_Site_Router::isRedirectablePath('site-preview/x'),
+	'Preview path could collide with page addresses or redirects');
+$preview = $resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']);
 check($preview instanceof DEEC_Site_Context && (int)$preview->getSiteId() === 6 && !$preview->isIndexable(), 'Inactive website not resolved for its preview');
-check($resolver->resolveByHost('new.one.test', ['requestPath' => '/site-preview/51']) === null, 'Inactive website resolved as public website');
-foreach ([['new.one.test', '/'], ['new.one.test', '/about'], ['new.one.test', '/x/site-preview/51'], ['new.one.test', '/site-preview'], ['www.one.test', '/site-preview/50'],
-	['unknown.test', '/site-preview/51'], ['child.test', '/site-preview/55'], ['new.one.test:8443', '/site-preview/51']] as [$host, $path]) {
+check($resolver->resolveByHost('new.one.test', ['requestPath' => '/_preview/51']) === null, 'Inactive website resolved as public website');
+foreach ([['new.one.test', '/'], ['new.one.test', '/about'], ['new.one.test', '/x/_preview/51'], ['new.one.test', '/_preview'], ['www.one.test', '/_preview/50'],
+	['unknown.test', '/_preview/51'], ['child.test', '/_preview/55'], ['new.one.test:8443', '/_preview/51']] as [$host, $path]) {
 	check($resolver->resolvePreview($host, ['requestPath' => $path]) === null, 'Preview resolution outside an inactive website preview path: ' . $host . $path);
 }
-check((int)$resolver->resolvePreview('child.test', ['requestPath' => '/en/site-preview/55'])->getSiteId() === 9, 'Inactive website with base path not resolved for its preview');
+check((int)$resolver->resolvePreview('child.test', ['requestPath' => '/en/_preview/55'])->getSiteId() === 9, 'Inactive website with base path not resolved for its preview');
 $pdo->exec("INSERT INTO shop (id, url, title, clientid, activated, deleted) VALUES (20, 'https://new.one.test', 'Same address', 3, 0, 0)");
-check($resolver->resolvePreview('new.one.test', ['requestPath' => '/site-preview/51']) === null, 'Ambiguous inactive address resolved');
+check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) === null, 'Ambiguous inactive address resolved');
 $pdo->exec('UPDATE shop SET deleted = 1 WHERE id = 20');
-check($resolver->resolvePreview('new.one.test', ['requestPath' => '/site-preview/51']) !== null, 'Deleted website still made the address ambiguous');
+check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) !== null, 'Deleted website still made the address ambiguous');
 $pdo->exec("INSERT INTO shop (id, url, title, clientid, activated, deleted) VALUES (21, 'https://new.one.test/shop', 'Active below', 1, 1, 0)");
-check($resolver->resolvePreview('new.one.test', ['requestPath' => '/site-preview/51']) !== null && $resolver->resolvePreview('new.one.test', ['requestPath' => '/shop/site-preview/51']) === null, 'Active website beside or above the preview path handled wrongly');
+check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) !== null && $resolver->resolvePreview('new.one.test', ['requestPath' => '/shop/_preview/51']) === null, 'Active website beside or above the preview path handled wrongly');
 file_put_contents($ini, "[administration]\nurl[] = \"https://new.one.test/dewawi\"\n");
-check($resolver->resolvePreview('new.one.test', ['requestPath' => '/site-preview/51']) === null, 'Inactive website over the administration resolved');
+check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) === null, 'Inactive website over the administration resolved');
 file_put_contents($ini, "[administration]\nurl[] = \"https://erp.one.test\"\n");
-check($resolver->resolvePreview('new.one.test', ['requestPath' => '/site-preview/51']) !== null, 'Administration elsewhere blocked the preview');
+check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) !== null, 'Administration elsewhere blocked the preview');
 file_put_contents($ini, "[administration]\nurl[] = \"not an address\"\n");
-check($resolver->resolvePreview('new.one.test', ['requestPath' => '/site-preview/51']) === null, 'Unclear operator file resolved an inactive website');
+check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) === null, 'Unclear operator file resolved an inactive website');
 unlink($ini);
 
 echo 'PASS: ' . $checks . " website preview token, revocation and inactive website resolution cases\n";

@@ -18,7 +18,7 @@ Status 2026-12-19: drafts and their preview are implemented for 1.2.0 (migration
 
 ## Preview
 
-`DEEC_Site_Preview` (token, checks, response headers, cookie options) and the resolution of a website that is not active yet for its preview path (`DEEC_Site_Resolver::resolvePreview()`, `Bootstrap`) come from the security contract; `Shops_PreviewController` (route `site_preview`, `<base path>/site-preview/<page>`, reserved in `DEEC_Site_Router::isReservedPath()`), the editor button (`Admin_PageController::previewAction()`) and the texts are the website integration.
+`DEEC_Site_Preview` (token, checks, response headers, cookie options) and the resolution of a website that is not active yet for its preview path (`DEEC_Site_Resolver::resolvePreview()`, `Bootstrap`) come from the security contract; `Shops_PreviewController` (route `site_preview`, `<base path>/_preview/<page>`, reserved in `DEEC_Site_Router::isReservedPath()`), the editor button (`Admin_PageController::previewAction()`) and the texts are the website integration.
 
 **In the page editor** the button *Vorschau öffnen* sits beside the publication status and tells the website, whether it is active, and what the preview shows (the draft with unpublished changes, the draft equal to the published version, or the unpublished page). Without a website address, or for a website that is not active yet while `configs/site.ini` names no administration address, it says why there is no preview instead of offering a button that leads nowhere. The public page link is called *Öffentliche Seite ansehen*.
 
@@ -28,7 +28,7 @@ Status 2026-12-19: drafts and their preview are implemented for 1.2.0 (migration
 
 **Flow**
 
-1. The page editor in the administration calls `DEEC_Site_Preview::issue($db, $userId, $pageId)` in a POST request with the CSRF token, and answers with a form that the browser submits at once to `action` (`<website address>/site-preview/<page>`) with the field `token`. One click; no second login and no confirmation.
+1. The page editor in the administration calls `DEEC_Site_Preview::issue($db, $userId, $pageId)` in a POST request with the CSRF token, and answers with a form that the browser submits at once to `action` (`<website address>/_preview/<page>`) with the field `token`. One click; no second login and no confirmation.
 2. The website answers the POST with `accept()`. If it succeeds, it sets the cookie `dewawi_preview` with the options of `cookie()` and redirects (303) to the same path. Every GET there reads the cookie and calls `accept()` again; reloading works until the token expires.
 3. Every preview response, refusals included, gets `headers()`: `Cache-Control: private, no-store, max-age=0`, `X-Robots-Tag: noindex, nofollow, noarchive`, `Referrer-Policy: no-referrer`.
 4. If `accept()` returns null, the response shows no draft and no unpublished content, only the message that the preview is no longer valid and has to be opened again in DEWAWI. A missing or invalid preview never leads to delivering unpublished content.

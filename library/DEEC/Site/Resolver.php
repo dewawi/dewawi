@@ -28,7 +28,7 @@ class DEEC_Site_Resolver
 	}
 
 	/**
-	 * An inactive website for its preview path only (<base path>/site-preview/..., DEEC_Site_Preview), so a website can be
+	 * An inactive website for its preview path only (<base path>/_preview/..., DEEC_Site_Preview), so a website can be
 	 * previewed before it goes live. Only when no active website claims the request, exactly one inactive website has the
 	 * longest matching base path, and its address is none of the administration's in configs/site.ini (an unclear file
 	 * resolves nothing). Never indexable; DEEC_Site_Preview::accept() still requires a token for exactly this site.

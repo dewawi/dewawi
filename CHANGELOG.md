@@ -406,8 +406,9 @@ Entwicklungsstand.
   und ohne zweite Anmeldung. Die Vorschau ist als solche gekennzeichnet, gilt eine Stunde nur für den
   Bearbeiter, wird nie zwischengespeichert, indexiert oder von Analysen erfasst und endet mit dem
   Veröffentlichen oder Verwerfen des Entwurfs. Der Seiteneditor nennt Website, ob sie aktiv ist und was
-  die Vorschau zeigt; der bisherige Link heißt jetzt *Öffentliche Seite ansehen*. Die Adresse
-  `site-preview` ist für Seiten reserviert. Für noch nicht aktive Websites muss der Betreiber die Adressen
+  die Vorschau zeigt; der bisherige Link heißt jetzt *Öffentliche Seite ansehen*. Die Vorschau liegt unter
+  `<Website>/_preview/<Seite>`; diesen Pfad kann keine Seitenadresse annehmen, bestehende Seiten bleiben
+  unverändert erreichbar (zu Weiterleitungen siehe Upgrade-Hinweise). Für noch nicht aktive Websites muss der Betreiber die Adressen
   der Verwaltung in `configs/site.ini` eintragen. Siehe [CMS-Entwürfe](docs/cms-drafts.md#preview).
 
 ### Verbesserungen
@@ -1211,6 +1212,11 @@ Entwicklungsstand.
 
 - Websites mit eigenem Theme (`css/themes/<name>.css`) oder eigenen Vorlagen, die Bootstrap-4-Klassen
   oder -Attribute verwenden (`data-toggle`, `sr-only`, `ml-*`/`mr-*`, `jumbotron`, `btn-block`,
+- Die Vorschau von Website-Seiten belegt den Pfad `_preview`. Seitenadressen können ihn nicht annehmen;
+  eine früher von Hand angelegte Weiterleitung mit dieser Quelle wäre danach nicht mehr erreichbar. Vor dem
+  Update rein lesend prüfen:
+  `SELECT id, shopid, clientid, path FROM slugredirect WHERE deleted = 0 AND (path = '_preview' OR path LIKE '\_preview/%');`
+  Einen Treffer vor dem Update auf eine andere Quelle umstellen; es wird nichts automatisch geändert.
   `form-group`), auf Bootstrap 5 umstellen (`data-bs-*`, `visually-hidden`, `ms-*`/`me-*`, `w-100`,
   `mb-3`). Der Webserver muss `library/Bootstrap/` wie `library/jQuery/` ausliefern; ein CDN wird
   nicht mehr benötigt.

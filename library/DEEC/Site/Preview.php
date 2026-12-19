@@ -11,7 +11,7 @@
 final class DEEC_Site_Preview
 {
 	public const COOKIE = 'dewawi_preview';
-	public const PATH = 'site-preview';
+	public const PATH = '_preview';
 	public const LIFETIME = 3600;
 	private const VERSION = 1;
 	// A page with a draft (Admin_Service_PageDraft) is previewed from exactly that draft.
