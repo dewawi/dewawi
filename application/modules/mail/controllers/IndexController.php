@@ -309,7 +309,8 @@ class Mail_IndexController extends Zend_Controller_Action
 
 	/**
 	 * Antwort vorschlagen (op request, with a tone) and In Antwortentwurf übernehmen (op take, with the chosen draft as
-	 * target): Mail_Service_Suggest, both bound to the suggestion the page showed (generation). A request writes nothing
+	 * target; "Mit n Anlagen übernehmen" (attach 1) also with the documents checked, "Nur Text übernehmen" without them):
+	 * Mail_Service_Suggest, both bound to the suggestion the page showed (generation). A request writes nothing
 	 * but the queued request (the AI worker writes the text); taking it puts it into the chosen reply draft and opens that
 	 * draft in the editor, as does a suggestion taken before. Otherwise back to the message, which says why. Nothing is sent.
 	 */
@@ -332,12 +333,15 @@ class Mail_IndexController extends Zend_Controller_Action
 			}
 			elseif ($op === 'take') {
 				try {
-					$draft = $suggest->take($message, $generation, is_string($post['target'] ?? null) ? $post['target'] : '');
+					$files = ($post['attach'] ?? null) === '1' && is_array($post['documents'] ?? null) ? array_values(array_filter($post['documents'], 'is_string')) : null;
+					$draft = $suggest->take($message, $generation, is_string($post['target'] ?? null) ? $post['target'] : '', $files);
 					$this->_helper->redirector->gotoUrl($this->view->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => $draft['id']], 'default', true), ['prependBase' => false]);
 					return;
 				} catch (DomainException $exception) {
 					$notice = match ($exception->getMessage()) {
 						'MAIL_SUGGEST_SENDER' => 'suggest_sender', 'MAIL_SUGGEST_CHANGED' => 'suggest_changed', 'MAIL_SUGGEST_BASIS' => 'suggest_basis', 'MAIL_SUGGEST_CHOOSE' => 'suggest_choose',
+						// A document no longer offered as shown, or too much together: nothing taken, the page shows the current choice.
+						'MAIL_SUGGEST_DOCUMENTS' => 'suggest_documents', 'MAIL_COMPOSE_ATTACHMENTS_TOO_LARGE' => 'suggest_documents_large',
 						// A draft that cannot take more text.
 						default => 'suggest_draft',
 					};
@@ -734,7 +738,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	private const FOLLOW_NOTICES = ['follow_need', 'follow_deadline', 'follow_followup', 'follow_unchanged', 'follow_date'];
-	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_pending', 'suggest_sender', 'suggest_draft', 'suggest_changed', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated'];
+	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_pending', 'suggest_sender', 'suggest_draft', 'suggest_changed', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large'];
 	private const LINK_NOTICES = ['link_added', 'link_removed', 'link_corrected', 'link_unchanged', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'contact_created', 'person_created'];
 
 	/**

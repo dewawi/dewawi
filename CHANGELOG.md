@@ -323,6 +323,16 @@ Entwicklungsstand.
   gesendet, der Entwurf bleibt vollständig erhalten und die Anlage bietet *Fassung 3 verwenden*,
   *Geprüft, behalten* oder *Entfernen*; nie ein stiller Fassungswechsel. Siehe
   [E-Mail schreiben](docs/mail-inbox.md#writing-replying-and-forwarding-e3).
+- Antwort vorschlagen mit Unterlagen: Unter dem Vorschlag stehen die Unterlagen zu den Artikeln der
+  Unterhaltung (Artikelnummer, sonst Hersteller und Modell) mit Dateiname, Fassung, Sprache und Größe;
+  angefragte Arten (Datenblatt, Bedienungsanleitung, …) sind vorausgewählt, wenn sie versendet werden
+  dürfen. Die KI wählt keine Datei und erfährt nichts von gesperrten Unterlagen. *Mit 2 Anlagen
+  übernehmen* übernimmt Text und Unterlagen gemeinsam oder gar nicht, *Nur Text übernehmen* lässt
+  die Anlagen des Entwurfs unverändert. Wurde eine Freigabe seit dem Anzeigen entzogen oder
+  geändert, bleibt der Entwurf unverändert und die aktuelle Auswahl wird angeboten. Ist die Variante
+  unklar, ist nichts vorausgewählt und die Seite rät zur Rückfrage. Spricht der Text von Anlagen,
+  ohne dass eine gewählt oder angehängt ist, weisen Vorschlag und Editor darauf hin. Siehe
+  [Antwort vorschlagen](docs/mail-inbox.md#antwort-vorschlagen).
 - Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
   verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern
   *In den Posteingang*) die gewählten Nachrichten oder alle Nachrichten der Liste über alle Seiten

@@ -494,6 +494,39 @@ final class Application_Service_Documents
 		return $this->current = array_values($ids);
 	}
 
+	/** The kinds of documents (datasheet, manual, …) a name or a text names. @return string[] */
+	public static function kinds(string $text): array
+	{
+		$found = [];
+		foreach (self::KINDS as $kind => $pattern) if (preg_match('/(?<!\p{L})(?:' . $pattern . ')(?!\p{L})/iu', str_replace(['_', '-'], ' ', $text))) $found[] = $kind;
+		return $found;
+	}
+
+	/**
+	 * The documents this user reads that belong to item numbers or products named somewhere (an email, an order), by
+	 * their details: the same item number; without an item number, the manufacturer and model of a document with such an
+	 * item number, or a model named as an item or product. With products only, the documents of each of their item
+	 * numbers; ambiguous when they belong to more than one (which variant is meant is open). Each as entry().
+	 * @param string[] $items @param string[] $products
+	 * @return array{documents: array[], ambiguous: bool}
+	 */
+	public function related(array $items, array $products): array
+	{
+		$upper = static fn($value): string => mb_strtoupper(trim((string)$value), 'UTF-8');
+		$items = array_map($upper, $items);
+		$products = array_map($upper, $products);
+		$documents = array_filter($this->state()['documents'], fn(array $document, int $id) => $this->readsDocument($id), ARRAY_FILTER_USE_BOTH);
+		$models = [];
+		foreach ($documents as $document) if (in_array($upper($document['itemnumber']), $items, true) && $upper($document['model']) !== '') $models[$upper($document['manufacturer']) . "\n" . $upper($document['model'])] = true;
+		$found = $variants = [];
+		foreach ($documents as $id => $document) {
+			[$item, $model] = [$upper($document['itemnumber']), $upper($document['model'])];
+			if ($item !== '' ? in_array($item, $items, true) : $model !== '' && (isset($models[$upper($document['manufacturer']) . "\n" . $model]) || in_array($model, $items, true) || in_array($model, $products, true))) $found[] = $id;
+			elseif (!$items && $item !== '' && in_array($model, $products, true)) { $found[] = $id; $variants[$item] = true; }
+		}
+		return ['documents' => array_map(fn(int $id) => $this->entry($id), $found), 'ambiguous' => count($variants) > 1];
+	}
+
 	/**
 	 * Search for staff (no AI call): documents this user reads whose title, details, file names, version or read text
 	 * contain every word, with where they lie, their validity and version and where the text matched; documents found
@@ -1042,13 +1075,8 @@ final class Application_Service_Documents
 	public function prefill(array $path, string $filename, string $text): array
 	{
 		$details = ['manufacturer' => '', 'model' => '', 'itemnumber' => '', 'doctype' => '', 'unclear' => []];
-		$kinds = static function (string $name): array {
-			$found = [];
-			foreach (self::KINDS as $kind => $pattern) if (preg_match('/(?<!\p{L})(?:' . $pattern . ')(?!\p{L})/iu', str_replace(['_', '-'], ' ', $name))) $found[] = $kind;
-			return $found;
-		};
-		$found = $kinds(pathinfo($filename, PATHINFO_FILENAME));
-		foreach (array_reverse($path) as $name) { if ($found) break; $found = $kinds($name); }
+		$found = self::kinds(pathinfo($filename, PATHINFO_FILENAME));
+		foreach (array_reverse($path) as $name) { if ($found) break; $found = self::kinds($name); }
 		if (count($found) === 1) $details['doctype'] = $found[0];
 		elseif ($found) $details['unclear'][] = 'doctype';
 		if (!$this->masterData()) return $details;
@@ -1066,7 +1094,7 @@ final class Application_Service_Documents
 			$index = array_key_first($matches);
 			$details['manufacturer'] = $matches[$index];
 			$model = $path[$index + 1] ?? '';
-			if ($model !== '' && !$kinds($model)) $details['model'] = mb_substr($model, 0, self::DETAIL, 'UTF-8');
+			if ($model !== '' && !self::kinds($model)) $details['model'] = mb_substr($model, 0, self::DETAIL, 'UTF-8');
 		} elseif ($matches) $details['unclear'][] = 'manufacturer';
 		$terms = array_slice(Mail_Service_Knowledge::terms($filename . "\n" . $text)['items'], 0, 20);
 		if ($terms) {

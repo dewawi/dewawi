@@ -18,6 +18,8 @@ class Mail_Service_Compose
 	public const MAX_RECIPIENTS = 100;
 	public const MAX_SUBJECT = 900;
 	public const MAX_BODY = 2097152;
+	// Words that say something is attached; the same pattern checks the editor's text in the browser (u and i flags).
+	public const ATTACHED = '(?<!\\p{L})(?:anbei|anliegend|beigef(?:ü|ue)gt\\p{L}*|im\\s+anhang|in\\s+der\\s+anlage|als\\s+anlage|attached|enclosed|see\\s+attachment)(?!\\p{L})';
 	public const MAX_FILES = 20;
 	public const MAX_ATTACHMENTS = 15728640;
 	// Largest prepared message (MIME, base64 attachments included) the sending code hands over or stores.
@@ -352,6 +354,12 @@ class Mail_Service_Compose
 		return (bool)(int)$this->db->fetchOne('SELECT ' . self::readableSql() . ' FROM maildraft d WHERE d.clientid = ? AND d.id = ? AND d.userid = ?', [$this->clientId, $id, $this->userId]);
 	}
 
+	/** Whether a text says that something is attached ("anbei", "im Anhang", "attached", …), for a reply without attachments. */
+	public static function mentionsAttachment(string $text): bool
+	{
+		return (bool)preg_match('/' . self::ATTACHED . '/iu', $text);
+	}
+
 	/**
 	 * The author's own text of a draft whose original may no longer be read: what precedes the signature (kept), or without
 	 * a signature what precedes the quoted original and the line introducing it. The quote, its header and everything after
@@ -627,12 +635,14 @@ class Mail_Service_Compose
 		if (!$rows) return ['id' => $id, 'revision' => (int)$draft['revision']];
 		if (count($draft['files']) + count($rows) > self::MAX_FILES || array_sum(array_column($draft['files'], 'size')) + array_sum(array_column($rows, 'size')) > self::MAX_ATTACHMENTS) throw new DomainException('MAIL_COMPOSE_ATTACHMENTS_TOO_LARGE');
 		$now = gmdate('Y-m-d H:i:s');
-		$this->db->beginTransaction();
+		// Within the caller's transaction when there is one (documents taken with a reply suggestion, Mail_Service_Suggest).
+		$own = !$this->db->getConnection()->inTransaction();
+		if ($own) $this->db->beginTransaction();
 		try {
 			$this->revise($id, $revision, []);
 			foreach ($rows as $row) $this->db->insert('maildraftfile', ['clientid' => $this->clientId, 'draftid' => $id, 'created' => $now] + $row);
-			$this->db->commit();
-		} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
+			if ($own) $this->db->commit();
+		} catch (Throwable $exception) { if ($own) $this->db->rollBack(); throw $exception; }
 		return ['id' => $id, 'revision' => $revision + 1];
 	}
 

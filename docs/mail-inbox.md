@@ -2123,6 +2123,30 @@ under way stays counted and its text is dropped.
   may go into a new one. Nothing is sent, marked done or moved; an editor still open on the earlier
   revision of the draft gets the usual conflict instead of overwriting it. When the user must choose
   a sender first, the page says so.
+- **Documents to send along.** For users who read documents (*Unterlagen*) the take form lists the
+  documents of the items the conversation decided (`Mail_Service_Suggest::proposal()`): the item
+  numbers of the newest message naming any, else its product names, the same that choose the
+  passages, matched with the details of each document (`Application_Service_Documents::related()`):
+  the same item number; without one, the manufacturer and model of a document with that item number,
+  or a model named as a product. Each shows title, file name, version, language and size, the version
+  proposed for the language of the mail (`Application_Service_DocumentPackages::choose()`) and, when
+  it cannot be sent now, why. A document of a kind the message asks for (*Datenblatt*,
+  *Bedienungsanleitung*, … – `Application_Service_Documents::kinds()`) that may be sent is checked in
+  advance. Nothing of this is decided by the AI or passed to it: a manual blocked for the external AI
+  may be checked and sent as a file, its text, title and file name never reach the provider. When only
+  a product is named and its documents belong to several item numbers, nothing is checked and the box
+  says to ask the sender which variant is meant; while an attachment that may name another variant is
+  unchecked, nothing is proposed. *Mit 2 Anlagen übernehmen* (the count follows the choice) puts the
+  text and the chosen documents into the draft in one transaction (`Mail_Service_Compose::attachDocuments()`
+  inside the take): only versions offered now exactly as the page showed them (version and revision);
+  a document revoked, changed (also revoked and given back at once), replaced, no longer valid,
+  unreadable or too large together with the draft's files takes nothing, leaves the draft as it was and
+  shows the current choice (*Nichts übernommen: …*). *Nur Text übernehmen* keeps the draft's
+  attachments. A suggestion that says something is attached (*anbei*, *im Anhang*, *attached*, …) is
+  pointed out while no document is chosen, and the editor points it out as long as the author's own
+  text says so and the message has no attachment (`Mail_Service_Compose::mentionsAttachment()`, checked
+  again after each save). The attached documents are checked again right before sending like those
+  attached in the editor.
 - **Changed basis.** A suggestion requested under another guideline version than the one in
   effect (a new version, a first one or a withdrawal) is not written (the worker ends it without a
   call, also when the guidelines change during the call), not shown and not taken; the same holds

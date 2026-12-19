@@ -145,6 +145,13 @@ version stops the send and is renewed or removed by the author, never replaced s
 from the draft leaves the document as it is, and a version referenced by a draft is not deleted
 (foreign key `maildraftfile_knowledgefile`).
 
+A reply suggestion (*Antwort vorschlagen*) proposes the documents of the items the customer asked
+about, chosen by their details (item number, manufacturer and model, kind) and never by the AI, and
+puts them into the draft together with the text (see
+[Antwort vorschlagen](mail-inbox.md#antwort-vorschlagen)). Other modules can use the same matching:
+`Application_Service_Documents::related()` for item numbers and products, `kinds()` for the kinds of
+documents a text asks for.
+
 ## File packages
 
 A file package (*Dateipaket*) is a named choice of documents, e.g. *K40 B · Angebotsunterlagen*,

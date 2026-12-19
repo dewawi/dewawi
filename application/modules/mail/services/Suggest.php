@@ -13,7 +13,9 @@
  * it (can(): the same rule for the request, the worker before and after the call, the display and the take); only that
  * user puts it into a reply draft (Mail_Service_Compose) the user chose, above whatever the draft holds, so nothing is
  * lost and nothing is sent. Request and take are bound to the suggestion the page showed (its generation): an old form,
- * a second click or a second window never starts another paid call, nor puts the text in twice.
+ * a second click or a second window never starts another paid call, nor puts the text in twice. Documents to send
+ * along are proposed here by the items of the conversation, never by the AI, and go into the draft with the text or not
+ * at all (proposal(), take()).
  */
 final class Mail_Service_Suggest
 {
@@ -76,8 +78,9 @@ final class Mail_Service_Suggest
 	 * suggestion was requested with; pending: a message whose attachment should be checked first (sources()). A changed
 	 * source (withdrawn, released anew, another version) or a changed right of the user on the mailbox changes the basis too.
 	 * shown: what the page shows a request would be written from (shown()); the request form names it. withheld: an
-	 * attachment that stays here names items, so no document is chosen (sources()).
-	 * @return ?array{row: ?array, generation: int, guideline: int, basis: bool, draft: ?array, targets: array[], amounts: string[], context: int, sources: array[], used: array[], pending: ?int, withheld: bool, shown: string}
+	 * attachment that stays here names items, so no document is chosen (sources()). documents: the documents to send along
+	 * with the reply (proposal()).
+	 * @return ?array{row: ?array, generation: int, guideline: int, basis: bool, draft: ?array, targets: array[], amounts: string[], context: int, sources: array[], used: array[], pending: ?int, withheld: bool, shown: string, documents: array}
 	 */
 	public function state(array $message): ?array
 	{
@@ -89,7 +92,7 @@ final class Mail_Service_Suggest
 		$guideline = $this->version();
 		$draft = $row && $row['draftid'] !== null ? ($this->db->fetchRow('SELECT id, state FROM maildraft WHERE clientid = ? AND id = ? AND userid = ?', [$this->clientId, (int)$row['draftid'], $this->userId]) ?: null) : null;
 		$conversation = $this->conversation($message);
-		$sources = $this->sources($message, $conversation, $pending, $withheld);
+		$sources = $this->sources($message, $conversation, $pending, $withheld, $chosen);
 		$done = $row && $row['state'] === 'done';
 		// The sources it was written from; a document withdrawn since shows its name only, never its excerpt kept here.
 		$used = $row && $row['sources'] !== null ? (json_decode($row['sources'], true) ?: []) : [];
@@ -110,8 +113,40 @@ final class Mail_Service_Suggest
 		return ['row' => $row, 'generation' => $generation, 'guideline' => $guideline, 'basis' => $basis,
 			'draft' => $draft && $draft['state'] !== 'discarded' ? $draft : null, 'targets' => $this->targets((int)$message['id']), 'amounts' => $amounts, 'context' => count($conversation['items']),
 			'sources' => array_map(static fn(array $source) => ['key' => self::key($source)] + array_diff_key($source, ['text' => true]), $sources), 'pending' => $pending, 'withheld' => $withheld, 'used' => $used,
-			'shown' => $this->shown($message, $guideline, $conversation, $sources)];
+			'shown' => $this->shown($message, $guideline, $conversation, $sources), 'documents' => $this->proposal($chosen)];
 	}
+
+	/**
+	 * The documents a reply may send along, proposed here and never by the AI (it chooses no file, path, recipient or
+	 * release, and nothing of this goes to it): those this user reads that belong to the items the conversation decided
+	 * (sources(), Application_Service_Documents::related()), each with the version in the language of the answer
+	 * (Application_Service_DocumentPackages::choose()) and whether it may be sent now (state: sendable(), language when it
+	 * exists only in another language, missing without a valid version). A document of a kind the message asks for
+	 * (datasheet, manual, …) that may be sent is checked in advance, unless the variant is open (ambiguous: none is
+	 * checked, the page suggests asking back). None while an attachment that may name another variant is unchecked.
+	 * key: version:revision, as the take form names it.
+	 * @return array{items: array<int, array{document: int, title: string, version: ?array, state: string, key: string, checked: bool}>, ambiguous: bool}
+	 */
+	private function proposal(array $chosen): array
+	{
+		$documents = new Application_Service_Documents($this->db, $this->clientId, $this->userId);
+		if (!$chosen['items'] && !$chosen['products'] || !$documents->reader()) return ['items' => [], 'ambiguous' => false];
+		$related = $documents->related($chosen['items'], $chosen['products']);
+		$asked = Application_Service_Documents::kinds($chosen['text']);
+		$items = [];
+		foreach (array_slice($related['documents'], 0, Mail_Service_Compose::MAX_FILES) as $entry) {
+			$choice = Application_Service_DocumentPackages::choose($entry['all'], $chosen['language']);
+			$version = $choice['version'];
+			$state = $version === null ? $choice['state'] : $documents->sendable((int)$version['id'])['state'];
+			if ($state === 'ok' && $choice['state'] === 'language') $state = 'language';
+			$items[] = ['document' => (int)$entry['id'], 'title' => (string)$entry['title'], 'version' => $version, 'state' => $state, 'key' => $version ? $version['id'] . ':' . $version['revision'] : '',
+				'checked' => !$related['ambiguous'] && $state === 'ok' && in_array((string)$entry['doctype'], $asked, true)];
+		}
+		// Those to send first, then those that may be sent, by title.
+		usort($items, static fn(array $a, array $b) => [$b['checked'], in_array($b['state'], ['ok', 'language'], true), $a['title'], $a['document']] <=> [$a['checked'], in_array($a['state'], ['ok', 'language'], true), $b['title'], $b['document']]);
+		return ['items' => $items, 'ambiguous' => $related['ambiguous']];
+	}
+
 
 	/**
 	 * Digest of everything a request would be written from and the page shows: the guidelines in effect, the user's
@@ -242,10 +277,11 @@ final class Mail_Service_Suggest
 	 * correction: older messages then decide nothing, no document is chosen, and $pending names it, so the page asks to
 	 * check it first. An attachment that stays here (no release, or credentials in it) still chooses documents for the
 	 * page, but when it names items or products the text going out does not, none of them goes to the provider
-	 * ($withheld): its variant is never told through a passage either.
+	 * ($withheld): its variant is never told through a passage either. $chosen: the item numbers and products decided,
+	 * the language of the answer and the message's own text (documents to send along, proposal()).
 	 * @return array<int, array{kind: string, id: int, revision: int, send: bool, title: string, label: string, page: int, text: string, snippet: string}>
 	 */
-	public function sources(array $message, array $conversation, ?int &$pending = null, ?bool &$withheld = null): array
+	public function sources(array $message, array $conversation, ?int &$pending = null, ?bool &$withheld = null, ?array &$chosen = null): array
 	{
 		$pending = null;
 		$withheld = false;
@@ -291,7 +327,8 @@ final class Mail_Service_Suggest
 		}
 		// Until the pending attachment is read, no document is chosen: it may name another variant.
 		$terms = $pending === null ? $items ?? $products ?? ['items' => [], 'products' => []] : ['items' => [], 'products' => []];
-		foreach ((new Mail_Service_Knowledge($this->db, $this->clientId, $this->userId))->passages($terms, Mail_Service_Knowledge::language($chain[0]['text'])) as $passage) {
+		$chosen = $terms + ['language' => Mail_Service_Knowledge::language($chain[0]['text']), 'text' => $input['status'] === 'ok' ? $input['text'] : ''];
+		foreach ((new Mail_Service_Knowledge($this->db, $this->clientId, $this->userId))->passages($terms, $chosen['language']) as $passage) {
 			$sources[] = ['send' => $passage['send'] && !$withheld && !Mail_Service_Ai::secret($passage['text']), 'text' => Mail_Service_Ai::mask($passage['text'])] + $passage;
 		}
 		$words = array_merge($terms['items'], $terms['products']);
@@ -419,13 +456,16 @@ final class Mail_Service_Suggest
 	 * the usual recipients, subject, signature and quote, sent from the message's mailbox when the user may send from it.
 	 * A suggestion already put into a draft that still exists is not put in again: that draft is answered (taken true).
 	 * The draft and the record of the take are written together or not at all. Nothing is removed, nothing is sent.
+	 * $files: the documents to attach with it (keys of proposal(), as the page showed them; null: the text only, the
+	 * draft's attachments stay as they are): attached with the text or neither (Mail_Service_Compose::attachDocuments()).
 	 * @return array{id: int, revision: int, taken: bool} the draft
 	 * @throws RuntimeException 403 (not allowed), 409/410 (the chosen draft changed or was closed meanwhile: the suggestion
 	 *         stays); DomainException MAIL_SUGGEST_CHANGED (no longer the suggestion shown), MAIL_SUGGEST_BASIS (guidelines
 	 *         changed or a new message in the conversation), MAIL_SUGGEST_CHOOSE (the choice of drafts changed), MAIL_SUGGEST_SENDER (a sender must be chosen
-	 *         first), MAIL_COMPOSE_BODY_TOO_LONG
+	 *         first), MAIL_COMPOSE_BODY_TOO_LONG, MAIL_SUGGEST_DOCUMENTS (a document is no longer offered as shown: withdrawn,
+	 *         no longer released, changed, replaced or no longer valid), MAIL_COMPOSE_ATTACHMENTS_TOO_LARGE
 	 */
-	public function take(array $message, int $generation, string $target): array
+	public function take(array $message, int $generation, string $target, ?array $files = null): array
 	{
 		if (!$this->can($message)) throw new RuntimeException('MAIL_DENIED', 403);
 		$compose = new Mail_Service_Compose($this->db);
@@ -437,7 +477,11 @@ final class Mail_Service_Suggest
 			$taken = $row['draftid'] !== null ? $this->db->fetchRow("SELECT id, revision FROM maildraft WHERE clientid = ? AND id = ? AND userid = ? AND state <> 'discarded'", [$this->clientId, (int)$row['draftid'], $this->userId]) : null;
 			if ($taken) { $this->db->commit(); return ['id' => (int)$taken['id'], 'revision' => (int)$taken['revision'], 'taken' => true]; }
 			$conversation = $this->conversation($message);
-			if ((int)$row['guideline'] !== $this->version() || self::rightsChanged($this->db, $row) || self::digest($conversation, $this->sources($message, $conversation)) !== $row['basis']) throw new DomainException('MAIL_SUGGEST_BASIS');
+			if ((int)$row['guideline'] !== $this->version() || self::rightsChanged($this->db, $row) || self::digest($conversation, $this->sources($message, $conversation, $pending, $withheld, $chosen)) !== $row['basis']) throw new DomainException('MAIL_SUGGEST_BASIS');
+			// Only documents offered now exactly as the page showed them (version and revision); the AI chose none of them.
+			$offered = array_column(array_filter($this->proposal($chosen)['items'], static fn(array $item) => in_array($item['state'], ['ok', 'language'], true)), 'version', 'key');
+			$files = array_values(array_unique(array_filter($files ?? [], 'is_string')));
+			if (array_diff($files, array_keys($offered))) throw new DomainException('MAIL_SUGGEST_DOCUMENTS');
 			$html = self::html((string)$row['text']);
 			$targets = array_column($this->targets((int)$message['id']), null, 'key');
 			// new: the page offered no draft; another: a new draft chosen besides the open ones.
@@ -453,6 +497,13 @@ final class Mail_Service_Suggest
 				$id = (int)explode(':', $target)[0];
 				if ($id > 0 && in_array($id, array_column($targets, 'id'), true)) throw new RuntimeException('MAIL_DRAFT_CONFLICT', 409);
 				throw new DomainException('MAIL_SUGGEST_CHOOSE');
+			}
+			if ($files) {
+				try {
+					$result = $compose->attachDocuments($result['id'], $result['revision'], array_map(static fn(string $key) => (int)$offered[$key]['id'], $files), new Application_Service_Documents($this->db, $this->clientId, $this->userId));
+				} catch (DomainException $exception) {
+					throw $exception->getMessage() === 'MAIL_COMPOSE_ATTACHMENTS_TOO_LARGE' ? $exception : new DomainException('MAIL_SUGGEST_DOCUMENTS');
+				}
 			}
 			$this->db->update('mailsuggest', ['draftid' => $result['id']], ['id = ?' => (int)$row['id']]);
 			// The draft remembers the released sources of every suggestion put into it (stale()), also after a new request.

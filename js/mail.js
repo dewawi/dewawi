@@ -298,6 +298,18 @@ $(function () {
 		var lost = null, failed = false, busy = false, uploading = false, waiting = false, retry = null;
 		var editor = function () { return window.tinymce ? tinymce.get('mail-body') : null; };
 		var field = function (name) { return $compose.find('[name="' + name + '"]'); };
+		// The author's own text (above the quote, up to the signature) says something is attached while the message has nothing.
+		var $hint = $compose.find('[data-mail-attachment-hint]');
+		var mentioned = function () {
+			if (!$hint.length || $compose.find('.dw-mail-compose__filelist li').length) return;
+			var ed = editor(), body = new DOMParser().parseFromString(ed ? ed.getContent() : form.elements.body.value, 'text/html').body, text = '';
+			for (var node = body.firstChild; node; node = node.nextSibling) {
+				if (node.nodeType === 1 && (node.matches('.dw-quote') || node.querySelector('.dw-quote'))) break;
+				text += ' ' + node.textContent;
+				if (node.nodeType === 1 && (node.matches('.dw-signature') || node.querySelector('.dw-signature'))) break;
+			}
+			$hint.prop('hidden', !new RegExp($hint.attr('data-pattern'), 'iu').test(text));
+		};
 		// Without a connection or after a failure the state is emphasized: the author has to know nothing was stored or sent.
 		var show = function (key) { $state.text($compose.data('state-' + key) || '').toggleClass('is-problem', /offline/.test(key)); };
 		var data = function () {
@@ -345,6 +357,7 @@ $(function () {
 				if (ed && !dirty) DewawiEditor.acknowledge(form.elements.body, ed.getContent());
 				if (!dirty && window.Dewawi) Dewawi.setDirty(false);
 				show(dirty ? 'unsaved' : 'saved');
+				mentioned();
 			}, function (xhr) {
 				saving = null;
 				if (sent) return;
@@ -605,6 +618,13 @@ $(function () {
 		});
 	}
 	// A draft whose original is no longer readable: discarding it is confirmed as in the editor.
+	// Documents to take with a reply suggestion: the button names how many go along; a suggestion that says something is
+	// attached is pointed out while none is chosen.
+	$(document).on('change', '[data-mail-reply-suggest-docs] input[type=checkbox]', function () {
+		var $form = $(this.form), count = $form.find('[data-mail-reply-suggest-docs] input:checked').length, $with = $form.find('[data-mail-reply-suggest-with]');
+		$with.prop('disabled', !count).text(String($with.attr(count === 1 ? 'data-one' : 'data-more')).replace('%d', count));
+		$form.find('[data-mail-reply-suggest-mentions]').prop('hidden', count > 0);
+	});
 	$('form[data-mail-orphan]').on('click', '[data-mail-discard]', function (event) {
 		if (!window.confirm($(this.form).data('confirm-discard'))) event.preventDefault();
 	});

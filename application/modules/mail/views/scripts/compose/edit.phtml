@@ -111,6 +111,9 @@ $hints = function (string $field) use ($e) {
 	</div>
 	<fieldset class="dw-mail-compose__files">
 		<legend><?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?></legend>
+		<?php // The author's own text says something is attached while the message has nothing (js/mail.js checks again on saving). ?>
+		<p class="dw-alert dw-alert--warning" data-mail-attachment-hint data-pattern="<?php echo $e(Mail_Service_Compose::ATTACHED); ?>"<?php echo !$draft['files'] && !$this->forwardable
+			&& Mail_Service_Compose::mentionsAttachment(html_entity_decode(strip_tags(str_replace('<', ' <', Mail_Service_Compose::ownText((string)$draft['body']))), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ? '' : ' hidden'; ?> role="status"><?php echo $e($this->translate('MAIL_COMPOSE_MENTIONS')); ?></p>
 		<?php if ($draft['files'] || $this->forwardable): ?>
 		<ul class="dw-mail-compose__filelist">
 			<?php foreach ($draft['files'] as $file): ?>

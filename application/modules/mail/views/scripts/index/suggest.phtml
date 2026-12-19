@@ -3,6 +3,8 @@
 // shown only while the user may request one. A request is one explicit POST (a call of the daily limit, written by the AI
 // worker); the finished text goes into a reply draft only by "In Antwortentwurf übernehmen", into the draft the user
 // chooses when there is more than one. Both forms name the suggestion shown (generation). Nothing here sends anything.
+// Documents of the items the conversation decided may go into the draft with the text, chosen here and never by the AI
+// (Mail_Service_Suggest::proposal()): those the message asks for are checked when they may be sent and the variant is clear.
 $e = fn($value) => $this->escape((string)$value);
 $suggest = $this->suggest;
 $row = $suggest['row'];
@@ -43,6 +45,9 @@ $sourceList = function (array $sources, string $title, string $marker) use ($e, 
 	return $html . '</ul></div>';
 };
 $sent = count(array_filter($suggest['sources'], fn(array $source) => $source['send']));
+$documents = $suggest['documents'];
+$checked = count(array_filter($documents['items'], fn(array $item) => $item['checked']));
+$with = fn(int $count) => sprintf($this->translate($count === 1 ? 'MAIL_SUGGEST_TAKE_WITH_ONE' : 'MAIL_SUGGEST_TAKE_WITH'), $count);
 $reason = $row && $row['state'] === 'failed' ? match (true) {
 	$row['error'] === 'manual' => 'MAIL_SUGGEST_FAILED_MANUAL',
 	$row['error'] === 'invalid' && $row['detail'] === 'invented' => 'MAIL_SUGGEST_FAILED_INVENTED',
@@ -89,7 +94,28 @@ $reason = $row && $row['state'] === 'failed' ? match (true) {
 			<label><input type="radio" name="target" value="another" required> <?php echo $e($this->translate('MAIL_SUGGEST_TARGET_NEW')); ?></label>
 		</fieldset>
 		<?php endif; ?>
+		<?php if ($documents['items']): ?>
+		<fieldset class="dw-mail-reply-suggest__docs" data-mail-reply-suggest-docs><legend><?php echo $e($this->translate('MAIL_SUGGEST_DOCUMENTS')); ?></legend>
+			<?php if ($documents['ambiguous']): ?><p class="dw-alert dw-alert--info" data-mail-reply-suggest-ambiguous><?php echo $e($this->translate('MAIL_SUGGEST_DOCUMENTS_AMBIGUOUS')); ?></p><?php endif; ?>
+			<ul>
+			<?php foreach ($documents['items'] as $item): $version = $item['version']; $usable = in_array($item['state'], ['ok', 'language'], true); ?>
+				<li data-mail-reply-suggest-document="<?php echo (int)$item['document']; ?>" data-state="<?php echo $e($item['state']); ?>"><label><input type="checkbox" name="documents[]" value="<?php echo $e($item['key']); ?>"<?php echo $item['checked'] ? ' checked' : ''; ?><?php echo $usable ? '' : ' disabled'; ?> data-size="<?php echo (int)($version['size'] ?? 0); ?>">
+					<span><?php echo $e($item['title']); ?></span></label>
+					<span class="dw-mail-muted"><?php echo $e(implode(' · ', array_filter([$version ? $version['filename'] : '', $version && $version['label'] !== '' ? sprintf($this->translate('MAIL_COMPOSE_DOCUMENTS_VERSION'), $version['label']) : '',
+						$version && $version['language'] ? strtoupper($version['language']) : '', $version ? $this->HumanFileSize((int)$version['size']) : '']))); ?></span>
+					<?php if ($item['state'] !== 'ok'): ?><span class="dw-mail-reply-suggest__docstate"><?php echo $e(sprintf($this->translate('MAIL_COMPOSE_DOCUMENT_STATE_' . strtoupper($item['state'])), strtoupper((string)($version['language'] ?? '')))); ?></span><?php endif; ?></li>
+			<?php endforeach; ?>
+			</ul>
+		</fieldset>
+		<?php endif; ?>
+		<?php // A suggestion that says something is attached while nothing is chosen (the draft's own attachments stay). ?>
+		<?php if (Mail_Service_Compose::mentionsAttachment((string)$row['text'])): ?><p class="dw-alert dw-alert--warning" data-mail-reply-suggest-mentions<?php echo $checked ? ' hidden' : ''; ?>><?php echo $e($this->translate('MAIL_SUGGEST_MENTIONS')); ?></p><?php endif; ?>
+		<?php if ($documents['items']): ?>
+		<button class="dw-btn dw-btn--primary" type="submit" name="attach" value="1" data-mail-reply-suggest-with data-one="<?php echo $e($this->translate('MAIL_SUGGEST_TAKE_WITH_ONE')); ?>" data-more="<?php echo $e($this->translate('MAIL_SUGGEST_TAKE_WITH')); ?>"<?php echo $checked ? '' : ' disabled'; ?>><?php echo $e($with($checked)); ?></button>
+		<button class="dw-btn" type="submit" name="attach" value="0"><?php echo $e($this->translate('MAIL_SUGGEST_TAKE_TEXT')); ?></button></form>
+		<?php else: ?>
 		<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_SUGGEST_TAKE')); ?></button></form>
+		<?php endif; ?>
 	<?php endif; ?>
 	<?php elseif ($reason): ?>
 	<p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate($reason)); ?></p>

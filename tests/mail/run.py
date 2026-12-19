@@ -190,6 +190,8 @@ try:
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/compose_documents.py'), str(work), address])
         if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/suggest_documents.py'), str(work), address])
+        if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/move_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/groups_flow.py'), str(work), address])

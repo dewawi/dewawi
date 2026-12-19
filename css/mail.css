@@ -367,6 +367,16 @@
 .dw-mail-reply-suggest__targets { display: flex; flex-direction: column; gap: var(--dw-space-1); margin: 0; padding: 0; border: 0; min-width: 0; }
 .dw-mail-reply-suggest__targets legend { padding: 0; margin-bottom: var(--dw-space-1); font-weight: 600; }
 .dw-mail-reply-suggest__targets label { overflow-wrap: anywhere; }
+/* Long source notes wrap on narrow screens instead of widening the page. */
+.dw-mail-reply-suggest__sources .dw-badge { white-space: normal; max-width: 100%; }
+.dw-mail-reply-suggest__docs { margin: 0; padding: 0; border: 0; min-width: 0; align-self: stretch; }
+.dw-mail-reply-suggest__docs legend { padding: 0; margin-bottom: var(--dw-space-1); font-weight: 600; }
+.dw-mail-reply-suggest__docs ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--dw-space-1); }
+.dw-mail-reply-suggest__docs li { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--dw-space-2); overflow-wrap: anywhere; }
+.dw-mail-reply-suggest__docs label { display: inline-flex; align-items: baseline; gap: var(--dw-space-2); font-weight: 500; }
+.dw-mail-reply-suggest__docs li > .dw-mail-muted, .dw-mail-reply-suggest__docstate { flex-basis: 100%; padding-left: 1.5rem; font-size: .875rem; }
+.dw-mail-reply-suggest__docstate { color: var(--dw-color-warning-text, #8a5a00); }
+[data-mail-reply-suggest-mentions][hidden], [data-mail-attachment-hint][hidden] { display: none; }
 .dw-mail-follow__body p, .dw-mail-follow__log ol { margin: 0; }
 .dw-mail-follow__log ol { padding-left: var(--dw-space-4); font-size: var(--dw-font-size-sm); }
 .dw-mail-row-action { margin: var(--dw-space-1) var(--dw-space-2) 0 0; }
@@ -391,7 +401,7 @@
 	.dw-mail-follow__label { flex-basis: 100%; }
 	.dw-mail-overview > summary { min-height: 44px; }
 	.dw-mail-reply-suggest .dw-btn, .dw-mail-reply-suggest .dw-select, .dw-mail-reply-suggest__instruction { min-height: 44px; }
-	.dw-mail-reply-suggest__targets label { min-height: 44px; display: flex; align-items: center; gap: var(--dw-space-2); }
+	.dw-mail-reply-suggest__targets label, .dw-mail-reply-suggest__docs label { min-height: 44px; display: flex; align-items: center; gap: var(--dw-space-2); }
 	.dw-mail-reply-suggest__request .dw-select { flex: 1; }
 	.dw-mail-overview__list { grid-template-columns: 1fr; gap: var(--dw-space-1); }
 	.dw-mail-overview__list dd + dt { margin-top: var(--dw-space-2); }
