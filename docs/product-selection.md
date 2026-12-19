@@ -594,6 +594,36 @@ spread range, `tight` only with the operator target `tight_reserve_below_percent
 recommendation policy is `bergcold_adequate_top3_v2`; choices and evidence of v1 stay as saved and
 are never recalculated, and a v1 choice in an open browser form is renewed like any changed result.
 
+## Website availability
+
+`Shops_Service_SelectionPublication::availability(array $itemIds, array $categoryIds = []): array`
+tells product and category pages of the **current site** (`SiteContext`) whether a released
+product selection leads from there. It applies the release and form binding rules of the public
+selection (public, enabled, valid now, active form of an active website with catalog and inquiry,
+form bound to exactly the current revision, method and publication) and the article publication
+rule of the configuration (`Items_Service_SelectionStore::published()`). It performs no technical
+calculation and reads each public configuration of the site once and all requested articles in
+one query (constant query count, at most 500 articles and 100 categories per call).
+
+Result: `['items' => [id => entry], 'categories' => [id => entry]]`, one entry per requested
+positive ID:
+
+| Key | Meaning |
+| --- | --- |
+| `available` | `true` only for exactly one released selection form and a public path |
+| `formid` | form to link (`null` when unavailable) |
+| `method` | registered method, e.g. `compressor_polynomial_cooling` |
+| `path` | public path of the form (`Shops_Model_DbTable_Slug::getPublicPath('inquiry', formid)`) |
+| `reasons` | empty, or one of `site_inquiry_unavailable`, `item_not_published`, `category_not_published`, `selection_not_configured`, `form_ambiguous`, `route_unavailable` |
+
+A category is available when its published articles that belong to a released selection all lead
+to the same form (direct articles of the category, no subcategories). The website links with
+`$this->SlugUrl('inquiry', $entry['formid'])` and passes no model, configuration or input
+parameters: the visitor enters the operating conditions in the form, which still offers an
+inquiry without a model. Unavailable entries show no selection link; the ordinary product inquiry
+stays as it is. Other tenants, unpublished articles and categories, disabled, expired or rebound
+configurations and sites without inquiries never report availability.
+
 ## Open manufacturer and operator data
 
 None of the following is invented, extrapolated or shown as confirmed; until it exists the

@@ -74,10 +74,16 @@ class Items_Service_SelectionStore
 		if($configuration['items']) {
 			$items = $this->db->select()->from(['i' => 'item'], ['id'])->where('i.clientid = ?', $owner)->where('i.id IN (?)', $configuration['items']);
 			if($configuration['enabled']) $items->where('i.deleted = 0');
-			if($configuration['enabled'] && $visibility === 'public') $items->joinInner(['c' => 'category'], "c.id = i.shopcatid AND c.clientid = i.clientid AND c.shopid = i.shopid AND c.type = 'shop' AND c.activated = 1 AND c.deleted = 0", [])->where('i.shopid = ?', $shop)->where('i.shopenabled = 1');
+			if($configuration['enabled'] && $visibility === 'public') self::published($items, $shop);
 			if(array_diff($configuration['items'], $this->db->fetchCol($lock ? $items->forUpdate() : $items))) throw new DomainException('SELECTION_ITEMS');
 		}
 		return $form;
+	}
+
+	// Articles published on a website (alias i): active, enabled for the website and in an active shop category of it.
+	public static function published(Zend_Db_Select $items, int $shop): Zend_Db_Select
+	{
+		return $items->joinInner(['c' => 'category'], "c.id = i.shopcatid AND c.clientid = i.clientid AND c.shopid = i.shopid AND c.type = 'shop' AND c.activated = 1 AND c.deleted = 0", [])->where('i.shopid = ?', $shop)->where('i.shopenabled = 1')->where('i.deleted = 0');
 	}
 
 	// Payload construction must be pure: technical preparation happens before this transaction under its existing locks.

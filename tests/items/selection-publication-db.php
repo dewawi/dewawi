@@ -105,6 +105,7 @@ return (function() use ($db,$adminSite,$adminItems,$selectionFixture,$unboundFor
 	$scope(200,$adminSite); $reject(fn() => $adapter->compare($settings,$publicInput),'Cross-tenant DB public access'); technicalContext(21,200); $reject(fn() => $service->options($adminSite,$formId),'Cross-tenant DB administration'); technicalContext(50,500);
 	$other = array_replace($input,['formid' => $browserForm,'items' => $adminItems,'output_fields' => ['description']]); $service->save($adminSite,$other,'');
 	$check($load()['configuration']['enabled'] === 1 && count($service->options($adminSite,$browserForm)['selected']) === 5,'Two DB configurations overwrote each other');
+	require __DIR__.'/selection-availability-db.php';
 	$service->save($adminSite,$input,$load()['sha256']);
 	require __DIR__.'/selection-current-data-db.php';
 	require __DIR__.'/selection-public-concurrency-db.php';
