@@ -422,9 +422,13 @@ def upload(session, entries):
     for name, content in entries:
         body += f'--{boundary}\r\nContent-Disposition: form-data; name="files[]"; filename="{name}"\r\nContent-Type: application/pdf\r\n\r\n'.encode() + content + b'\r\n'
     return session.open('/documents/upload', body + f'--{boundary}--\r\n'.encode(), {'Content-Type': f'multipart/form-data; boundary={boundary}'})
-os.chmod(tenant_dir/'knowledge', 0o555)
+# Every level is locked: a content whose first two hex digits match an existing folder is written into that folder.
+locked = [tenant_dir/'knowledge'] + [path for path in (tenant_dir/'knowledge').iterdir() if path.is_dir()]
+for path in locked:
+    os.chmod(path, 0o555)
 answer = upload(cold_admin, [('Ohne Skript 1.pdf', cold['p35']), ('Ohne Skript 2.pdf', cold['p34'])])
-os.chmod(tenant_dir/'knowledge', 0o755)
+for path in locked:
+    os.chmod(path, 0o755)
 shown = text(cold_admin.get(location(answer).replace(address, ''))[1])
 check(answer[0] == 302 and 'Nicht gespeichert: 1. Danach nicht versucht: 1.' in shown and re.search(r'Speicher nicht verfügbar\. Bitte Verwaltung informieren \(Ref\. [0-9a-f]{8}\)\.', shown) and cold_files() == 43, 'Without script: stopped and said why: ' + shown[:300])
 answer = upload(cold_admin, [('Ohne Skript 1.pdf', cold['p35'])])
