@@ -14,6 +14,18 @@ class Zend_View_Helper_Breadcrumbs extends Zend_View_Helper_Abstract
 				. '">' . $this->view->translate($this->view->module === 'users' ? 'USERS_TITLE' : strtoupper($this->view->module)) . '</a></span>';
 		}
 
+		// A controller may name the edited record's context instead of controller and action.
+		if (!empty($this->view->breadcrumbTrail)) {
+			foreach ($this->view->breadcrumbTrail as $crumb) {
+				$label = $this->view->escape($crumb['label'] !== '' ? $crumb['label'] : '…');
+				$breadcrumbs .= '<span> &raquo; </span><span>'
+					. (isset($crumb['url']) ? '<a href="' . $this->view->escape($crumb['url']) . '">' . $label . '</a>' : $label)
+					. '</span>';
+			}
+
+			return $breadcrumbs;
+		}
+
 		if ($this->view->controller !== 'index') {
 			$breadcrumbs .= '<span> &raquo; </span><span><a href="'
 				. $this->buildUrl($this->view->module, $this->view->controller)

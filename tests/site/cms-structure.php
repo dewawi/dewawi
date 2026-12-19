@@ -251,4 +251,25 @@ checkCms(!str_contains($shopJsSource, '${item.title}') && !str_contains($shopJsS
 checkCms(str_contains($shopJsSource, "trigger('focus')") && str_contains($shopJsSource, "event.key !== 'Escape'"), 'Navigation does not restore focus after Escape');
 checkCms(!preg_match('/<button(?![^>]*\\btype=)/', $itemViewSource), 'Product detail contains a button without an explicit type');
 
+// The block editor names website, page and parent block in the breadcrumbs and leads back to them.
+require_once $root . '/application/views/helpers/Breadcrumbs.php';
+$crumbView = new class extends Zend_View {
+	public function translate($key) { return $key; }
+	public function url(array $params = [], $name = null, $reset = false, $encode = true) { return '/' . implode('/', $params); }
+};
+Zend_Controller_Front::getInstance()->setRequest(new Zend_Controller_Request_Simple());
+$crumbs = new Zend_View_Helper_Breadcrumbs();
+$crumbs->setView($crumbView);
+$crumbView->module = 'admin';
+$crumbView->controller = 'pageblock';
+$crumbView->action = 'edit';
+$crumbView->breadcrumbTrail = [['label' => 'Site <b>', 'url' => '/admin/shop/edit/id/1'], ['label' => 'Home', 'url' => '/admin/page/edit/id/2?a=1&b=2'], ['label' => '']];
+$crumbHtml = $crumbs->Breadcrumbs();
+checkCms(str_contains($crumbHtml, '<a href="/admin/shop/edit/id/1">Site &lt;b&gt;</a>') && str_contains($crumbHtml, 'href="/admin/page/edit/id/2?a=1&amp;b=2">Home</a>')
+	&& str_ends_with($crumbHtml, '<span>…</span>') && !str_contains($crumbHtml, 'PAGEBLOCK'), 'Block editor breadcrumbs lack the escaped website and page context');
+$crumbView->breadcrumbTrail = null;
+checkCms(str_contains($crumbs->Breadcrumbs(), '>PAGEBLOCK</a></span><span> &raquo; </span><span>EDIT</span>'), 'Breadcrumbs without a context trail changed');
+$pageblockSource = file_get_contents($root . '/application/modules/admin/controllers/PageblockController.php');
+checkCms(str_contains($pageblockSource, "'breadcrumbTrail' => \$trail") && str_contains($pageblockSource, "\$edit('page', \$pageId)") && str_contains($pageblockSource, "\$edit('pageblock', (int)\$parent['id'])"), 'Block editor no longer links back to its page and parent block');
+
 echo 'PASS: ' . $checks . " CMS block, CTA, theme and 404 structure cases\n";

@@ -9,10 +9,32 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 		$this->_helper->redirector->gotoSimple('index', 'page');
 	}
 
+	// The breadcrumbs name the website, page and parent block and lead back to each of them.
 	protected function buildEditViewModel(int $id, array $row): array
 	{
+		$pageId = (int)($row['pageid'] ?? 0);
+		$page = $pageId > 0 ? (new Admin_Model_DbTable_Page())->getById($pageId) : null;
+		$shop = $page ? (new Admin_Model_DbTable_Shop())->getById((int)$page['shopid']) : null;
+		$parent = (int)($row['parentid'] ?? 0) > 0 ? $this->getDb()->getById((int)$row['parentid']) : null;
+		$edit = function(string $controller, int $id): string {
+			return $this->view->url(['module' => 'admin', 'controller' => $controller, 'action' => 'edit', 'id' => $id], null, true);
+		};
+		$trail = [];
+
+		if ($shop) {
+			$trail[] = ['label' => (string)$shop['title'], 'url' => $edit('shop', (int)$shop['id'])];
+		}
+		if ($page) {
+			$trail[] = ['label' => (string)$page['title'], 'url' => $edit('page', $pageId)];
+		}
+		if ($parent) {
+			$trail[] = ['label' => $this->view->translate(DEEC_Site_Block::getDefinition((string)$parent['type'])['label']), 'url' => $edit('pageblock', (int)$parent['id'])];
+		}
+		$trail[] = ['label' => $this->view->translate(DEEC_Site_Block::getDefinition((string)$row['type'])['label'])];
+
 		return [
-			'pageid' => (int)($row['pageid'] ?? 0),
+			'pageid' => $pageId,
+			'breadcrumbTrail' => $trail,
 		];
 	}
 

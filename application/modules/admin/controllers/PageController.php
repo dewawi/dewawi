@@ -40,6 +40,11 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 			'previewUrl' => $isPageActive && $isShopActive ? $previewUrl : '',
 			'status' => $status,
 		];
+		$viewModel['breadcrumbTrail'] = array_merge(
+			[['label' => $this->view->translate('PAGE'), 'url' => $this->view->url(['module' => 'admin', 'controller' => 'page', 'action' => 'index'], null, true)]],
+			$shop ? [['label' => (string)$shop['title'], 'url' => $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'edit', 'id' => $shopId], null, true)]] : [],
+			[['label' => (string)($row['title'] ?? '')]]
+		);
 
 		return $viewModel;
 	}
