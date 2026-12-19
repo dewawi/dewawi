@@ -56,6 +56,7 @@
 	'MESSAGES_POSITION_SET_FAILED' => 'The position group could not be updated.',
 	'MESSAGES_SAVED' => 'Changes saved.',
 	'MESSAGES_SAVE_FAILED' => 'Changes could not be saved.',
+	'MESSAGES_MEDIA_UNAVAILABLE' => 'The file is not available or not public. Please choose a public file from the media library; the previous choice is kept.',
 	'MESSAGES_SLUG_CONFLICT' => 'This public URL is already used in this website.',
 	'MESSAGES_SLUG_RESERVED' => 'This slug is reserved for a system route.',
 	'MESSAGES_SLUG_PARENT_INVALID' => 'The parent public path is invalid or missing.',

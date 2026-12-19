@@ -69,7 +69,7 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
     for value in ['/media/website/missing.png', '/media/2/0/2/website/foreign.png', 'https://example.invalid/x.png', '//example.invalid/x.png',
                   '/media/website/manual.pdf', '/media/website/../header/logo.png', '/files/library/1/secret.png']:
         status, result = admin.save('pageblock', 62, {'image': value})
-        check(result.get('ok') is False and result.get('message') == 'MEDIA_UNAVAILABLE' and '"image":"/media/website/hero.png"' in block(62),
+        check(result.get('ok') is False and result.get('message') == 'MESSAGES_MEDIA_UNAVAILABLE' and '"image":"/media/website/hero.png"' in block(62),
               'Picture accepted or previous choice lost for %s: %s %s' % (value, result, block(62)))
 
     # The public page shows the pictures with the entered alternative text, never the file name.
@@ -98,7 +98,7 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
     check(result.get('ok') is True and site.value('SELECT logo FROM shop WHERE id = 1') == 'logo.png', 'Logo refused: %s' % result)
     for value in ['missing.png', '../website/hero.png', '/media/header/logo.png', 'https://example.invalid/logo.png']:
         status, result = admin.save('shop', 1, {'logo': value})
-        check(result.get('ok') is False and result.get('message') == 'MEDIA_UNAVAILABLE' and site.value('SELECT logo FROM shop WHERE id = 1') == 'logo.png',
+        check(result.get('ok') is False and result.get('message') == 'MESSAGES_MEDIA_UNAVAILABLE' and site.value('SELECT logo FROM shop WHERE id = 1') == 'logo.png',
               'Logo accepted or lost for %s: %s' % (value, result))
     status, body = public(site, '/prepared')
     check(re.search(r'<img[^>]*src="[^"]*logo\.png"[^>]*alt="Fixture site"', body) is not None, 'Public logo missing or without the site name')

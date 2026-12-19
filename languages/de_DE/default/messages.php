@@ -46,6 +46,7 @@
 	'MESSAGES_POSITION_SET_FAILED' => 'Positionsgruppe konnte nicht aktualisiert werden.',
 	'MESSAGES_SAVED' => 'Änderungen gespeichert.',
 	'MESSAGES_SAVE_FAILED' => 'Änderungen konnten nicht gespeichert werden.',
+	'MESSAGES_MEDIA_UNAVAILABLE' => 'Die Datei ist nicht verfügbar oder nicht öffentlich. Bitte wählen Sie eine öffentliche Datei aus der Medienbibliothek; die bisherige Auswahl bleibt erhalten.',
 	'MESSAGES_SLUG_CONFLICT' => 'Diese öffentliche URL wird in dieser Website bereits verwendet.',
 	'MESSAGES_SLUG_RESERVED' => 'Dieser Slug ist für eine Systemroute reserviert.',
 	'MESSAGES_SLUG_PARENT_INVALID' => 'Der übergeordnete öffentliche Pfad ist ungültig oder nicht vorhanden.',

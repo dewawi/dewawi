@@ -63,7 +63,8 @@ $logo = Application_Service_PublicMedia::admin()->reference($input, 'image', 'he
 in `languages/*/admin/media.php`: the file is missing, not public, of another tenant, of a type the
 field does not take, or the reference was manipulated). Keep the stored value in that case. `admin()`
 returns `null` without an authenticated administrator of the tenant; `referenceList()` checks
-several values.
+several values. Auto-saved fields report it to the browser as `MESSAGES_MEDIA_UNAVAILABLE` from
+`languages/*/default/messages.php`, because the browser messages are loaded in every module.
 
 **Unavailable**: a stored value that is no longer public (deleted, withdrawn, foreign) is shown in the
 card as *Nicht verfügbar* with the hint to choose another file; the public page simply finds no file

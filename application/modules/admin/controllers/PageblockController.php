@@ -141,8 +141,12 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 			// A chosen picture must be public media of this tenant; otherwise the previous choice stays.
 			if (isset($field['attribs']['data-media-picker'])) {
 				$media = Application_Service_PublicMedia::admin();
-				if (!$media) throw new DomainException('MEDIA_UNAVAILABLE');
-				$values[$name] = $media->reference((string)$values[$name], (string)$field['attribs']['data-media-picker']);
+				try {
+					if (!$media) throw new DomainException('MEDIA_UNAVAILABLE');
+					$values[$name] = $media->reference((string)$values[$name], (string)$field['attribs']['data-media-picker']);
+				} catch (DomainException $e) {
+					throw new DomainException('MESSAGES_MEDIA_UNAVAILABLE', 0, $e);
+				}
 			}
 
 			$data[$name] = $values[$name];
@@ -182,7 +186,7 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 
 	protected function isPublicUrlError(string $message): bool
 	{
-		return $message === 'MEDIA_UNAVAILABLE' || parent::isPublicUrlError($message);
+		return $message === 'MESSAGES_MEDIA_UNAVAILABLE' || parent::isPublicUrlError($message);
 	}
 
 	private function decodeBlockData($data): array

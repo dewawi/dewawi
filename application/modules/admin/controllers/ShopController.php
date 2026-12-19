@@ -76,8 +76,12 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 		// The logo must be a public picture of this tenant in its header folder; otherwise the previous logo stays.
 		if (array_key_exists('logo', $values)) {
 			$media = Application_Service_PublicMedia::admin();
-			if (!$media) throw new DomainException('MEDIA_UNAVAILABLE');
-			$values['logo'] = $media->reference((string)$values['logo'], 'image', 'header');
+			try {
+				if (!$media) throw new DomainException('MEDIA_UNAVAILABLE');
+				$values['logo'] = $media->reference((string)$values['logo'], 'image', 'header');
+			} catch (DomainException $e) {
+				throw new DomainException('MESSAGES_MEDIA_UNAVAILABLE', 0, $e);
+			}
 		}
 		return DEEC_Mail_Smtp::values(Zend_Db_Table::getDefaultAdapter(), 'shop', $row, $values);
 	}
@@ -110,7 +114,7 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 
 	protected function isPublicUrlError(string $message): bool
 	{
-		return str_starts_with($message, 'MESSAGES_SMTP_') || str_starts_with($message, 'MESSAGES_SITE_') || $message === 'MEDIA_UNAVAILABLE' || parent::isPublicUrlError($message);
+		return str_starts_with($message, 'MESSAGES_SMTP_') || str_starts_with($message, 'MESSAGES_SITE_') || $message === 'MESSAGES_MEDIA_UNAVAILABLE' || parent::isPublicUrlError($message);
 	}
 
 	protected function getCreateData(): array
