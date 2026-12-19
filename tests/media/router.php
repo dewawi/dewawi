@@ -70,11 +70,11 @@ if ("$controller/$action" === 'pageblock/host') {
 	$form = '<div class="edit"><form id="pageblock" class="dw-form" method="post"><h2>' . $e($locale === 'de_DE' ? 'Block bearbeiten' : 'Edit block') . '</h2>';
 	foreach ($fields as [$name, $label, $kind, $base, $default]) {
 		$attributes = 'data-media-picker="' . $kind . '"' . ($base !== '' ? ' data-media-base="' . $base . '"' : '');
-		$control = $name === 'gallery' ? '<textarea name="gallery" id="gallery" ' . $attributes . ' data-media-multiple>' . $e($value($name, $default)) . '</textarea>'
-			: '<input type="text" name="' . $name . '" id="' . $name . '" ' . $attributes . ' value="' . $e($value($name, $default)) . '">';
+		$control = $name === 'gallery' ? '<textarea class="dw-textarea" name="gallery" id="gallery" ' . $attributes . ' data-media-multiple>' . $e($value($name, $default)) . '</textarea>'
+			: '<input type="text" class="dw-input" name="' . $name . '" id="' . $name . '" ' . $attributes . ' value="' . $e($value($name, $default)) . '">';
 		$form .= '<div class="dw-field"><label class="dw-label" for="' . $name . '">' . $e($label) . '</label>' . $control . '</div>';
 	}
-	$form .= '<div class="dw-field"><label class="dw-label" for="imagealt">Alt</label><input type="text" name="imagealt" id="imagealt" value=""></div></form></div>' . $view->MediaPicker();
+	$form .= '<div class="dw-field"><label class="dw-label" for="imagealt">Alt</label><input type="text" class="dw-input" name="imagealt" id="imagealt" value=""></div></form></div>' . $view->MediaPicker();
 	$layout = Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
 	$layout->content = $form;
 	$view->addScriptPath($root . '/application/layouts/scripts');

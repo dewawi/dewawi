@@ -1,6 +1,7 @@
 /* Fields of public media and their selection (js/media-picker.js, admin/media/select.phtml). */
 .dw-media-card [hidden], .dw-media-select [hidden] { display: none; }
-.dw-media-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0; margin: -1px; }
+/* The field behind a card stays in the form but takes no room; it also wins over the size of .dw-input/.dw-textarea. */
+.dw-media-input { position: absolute !important; width: 1px !important; min-width: 0 !important; max-width: 1px !important; height: 1px !important; min-height: 0 !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; padding: 0 !important; margin: -1px !important; }
 .dw-media-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2) var(--dw-space-3); padding: var(--dw-space-2); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); background: var(--dw-color-surface); }
 .dw-media-card__empty { margin: 0; color: var(--dw-color-text-muted); }
 .dw-media-card__items { display: flex; flex-direction: column; gap: var(--dw-space-2); flex: 1 1 260px; min-width: 0; margin: 0; padding: 0; list-style: none; }
