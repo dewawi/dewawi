@@ -913,6 +913,10 @@ Entwicklungsstand.
 
 ### Fehlerbehebungen
 
+- Onlineshop: Das Bestellformular (`/checkout`) brach für Besucher ohne Anmeldung mit einem
+  Serverfehler ab, weil die Zahlungs- und Versandeinstellungen Mandant und Benutzer der Verwaltung
+  voraussetzten (seit 1.1.9). Der Checkout liest sie jetzt allein aus der Website; die Verwaltung dieser
+  Einstellungen bleibt Administratoren vorbehalten.
 - Unterlagen: Der Ordnerimport meldete bei einem nicht beschreibbaren Speicher jede Datei als
   „nicht gespeichert (Fehler beim Ablegen)“, zählte sie dennoch als „bearbeitet“, legte die Ordner
   trotzdem leer an und bot keinen erneuten Versuch an. Ordner entstehen jetzt nur zusammen mit ihrer

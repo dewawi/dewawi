@@ -11,8 +11,9 @@ class Shops_Service_ShippingConfiguration
 	public function __construct()
 	{
 		$this->db = Zend_Db_Table::getDefaultAdapter();
-		$this->client = Zend_Registry::get('Client');
-		$this->user = Zend_Registry::get('User');
+		// Website visitors have neither: the public checkout uses the site context, the administration checks stay closed.
+		$this->client = Zend_Registry::isRegistered('Client') ? (array)Zend_Registry::get('Client') : [];
+		$this->user = Zend_Registry::isRegistered('User') ? (array)Zend_Registry::get('User') : [];
 	}
 
 	// Client.id may already have been rewritten for an inherited module.
