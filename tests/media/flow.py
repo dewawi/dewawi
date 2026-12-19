@@ -144,6 +144,8 @@ status, body, _ = admin.post('/admin/media/publish', {'kind': 'file', 'document'
 check(status == 200 and 'ist jetzt öffentlich' in text(body) and (media/'website/Datenblatt-KW-90.pdf').exists(), 'Published with confirmation')
 status, body, _ = admin.post('/admin/media/withdraw', {'ref': '/media/website/Ae-Bild-neu-1.png'})
 check(status == 200 and 'wird noch verwendet' in text(body) and 'Startseite' in text(body) and (media/'website/Ae-Bild-neu-1.png').exists(), 'A used file is not withdrawn; the page using it is named')
+status, body, _ = admin.post('/admin/media/withdraw', {'ref': '/media/website/Entwurf-Seite.png'})
+check(status == 200 and 'Startseite (Entwurf)' in text(body) and (media/'website/Entwurf-Seite.png').exists(), 'A file only in a draft is not withdrawn; the draft is named as such')
 status, body, _ = admin.post('/admin/media/withdraw', {'ref': '/media/header/logo.png'})
 check(status == 200 and 'Datensatz' in text(body) and (media/'header/logo.png').exists(), 'Files of records are not withdrawn here')
 

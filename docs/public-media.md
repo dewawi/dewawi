@@ -82,9 +82,9 @@ card as *Nicht verfügbar* with the hint to choose another file; the public page
   to `website/` under the document title; the library log records `published`. The original stays
   private; folders or the whole library cannot be published at once.
 - **Withdraw** (*Veröffentlichung zurückziehen*): only files of `website/`, and only while no page
-  block, page, footer or shop logo of the tenant refers to them (the dialog names the uses). The file
-  is deleted from the media folder; the document in the library stays, its log records
-  `unpublished`. Other folders (item images, logos uploaded elsewhere) are managed where they belong.
+  block, page, footer or shop logo of the tenant refers to them, also in a page draft not published
+  yet (the dialog names the uses, drafts as *Entwurf*). The file is deleted from the media folder; the
+  document in the library stays, its log records `unpublished`. Other folders (item images, logos uploaded elsewhere) are managed where they belong.
 
 ## Routes and permissions
 

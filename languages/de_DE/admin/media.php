@@ -62,6 +62,7 @@
 	'MEDIA_FOLDER_FIXED' => 'Diese Datei gehört zu ihrem Datensatz und wird dort verwaltet.',
 	'MEDIA_IN_USE' => '„%s“ wird noch verwendet und bleibt öffentlich. Entfernen Sie sie zuerst dort.',
 	'MEDIA_USED_BY' => 'Verwendet in:',
+	'MEDIA_DRAFT' => 'Entwurf',
 	'MEDIA_DOCUMENTS' => 'Nur Verwalter der Unterlagen können Unterlagen veröffentlichen.',
 	'MEDIA_CONFIRM' => 'Bitte bestätigen Sie, dass die Unterlage öffentlich gezeigt werden darf.',
 	'MEDIA_NOTHING' => 'Es wurde keine Datei übertragen.',

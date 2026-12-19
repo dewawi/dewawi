@@ -169,11 +169,12 @@ final class Application_Service_PublicMedia
 	}
 
 	// The texts of the websites that may name a public file: page blocks, pages, footers; shop logos lie in header/.
-	private const TEXTS = ['pageblock' => ['data'], 'page' => ['image', 'header', 'footer', 'content'], 'footer' => ['text']];
+	// Stored texts that can name a public file, also unpublished page drafts (pagedraft has no deleted flag: discarding removes it).
+	private const TEXTS = ['pageblock' => ['data'], 'page' => ['image', 'header', 'footer', 'content'], 'footer' => ['text'], 'pagedraftblock' => ['data'], 'pagedraft' => ['data']];
 
 	/**
-	 * Where a public file is used on the tenant's websites: page blocks, pages and footers naming its address (also in
-	 * their texts) and shops showing it as logo.
+	 * Where a public file is used on the tenant's websites: page blocks, pages, footers and drafts of pages and blocks
+	 * naming its address (also in their texts) and shops showing it as logo.
 	 * @return array<int, array{kind: string, id: int, title: string}>
 	 */
 	public function uses(string $ref): array
@@ -185,8 +186,8 @@ final class Application_Service_PublicMedia
 		$like = '%' . addcslashes(basename($path), '%_\\') . '%';
 		$uses = [];
 		foreach (self::TEXTS as $table => $columns) {
-			$title = $table === 'page' ? 'title' : ($table === 'pageblock' ? '(SELECT p.title FROM page p WHERE p.id = t.pageid AND p.clientid = t.clientid)' : "''");
-			$rows = $db->fetchAll('SELECT t.id, ' . $title . ' AS title, ' . implode(', ', array_map(fn($column) => 't.`' . $column . '`', $columns)) . ' FROM `' . $table . '` t WHERE t.clientid = ? AND t.deleted = 0 AND ('
+			$title = $table === 'page' ? 'title' : ($table === 'footer' ? "''" : '(SELECT p.title FROM page p WHERE p.id = t.pageid AND p.clientid = t.clientid)');
+			$rows = $db->fetchAll('SELECT t.id, ' . $title . ' AS title, ' . implode(', ', array_map(fn($column) => 't.`' . $column . '`', $columns)) . ' FROM `' . $table . '` t WHERE t.clientid = ?' . ($table === 'pagedraft' ? '' : ' AND t.deleted = 0') . ' AND ('
 				. implode(' OR ', array_map(fn($column) => 't.`' . $column . '` LIKE ?', $columns)) . ')', array_merge([$this->owner], array_fill(0, count($columns), $like)));
 			foreach ($rows as $row) {
 				foreach ($columns as $column) {
@@ -200,10 +201,16 @@ final class Application_Service_PublicMedia
 		return $uses;
 	}
 
-	// Whether a stored text names the public file $ref: the whole value or an address in it, also a full link, in JSON or
-	// below another address of a site (whatever stands before media/).
+	// Whether a stored text names the public file $ref: the whole value or an address in it, also a full link, in a value
+	// of JSON (block data, drafted page fields, HTML with escaped quotes) or below another address of a site.
 	private function names(string $text, string $ref): bool
 	{
+		$json = json_decode($text, true);
+		if (is_array($json)) {
+			$found = false;
+			array_walk_recursive($json, function ($value) use (&$found, $ref) { $found = $found || (is_string($value) && $this->names($value, $ref)); });
+			return $found;
+		}
 		$text = html_entity_decode(str_replace('\\/', '/', $text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 		preg_match_all('~(?<=^|/|[\s"\'=(])media/[^\s"\'<>()?#]+~i', $text, $matches);
 		foreach (array_merge([trim($text)], $matches[0]) as $candidate) {

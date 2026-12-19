@@ -202,6 +202,21 @@ check($uses('/media/website/blatt.pdf') === ['page:701'], 'A page links the docu
 check($uses($added['item']['ref']) === ['footer:901'], 'A footer links the picture with its tenant folder');
 check($uses('/media/header/logo.png') === ['shop:601'], 'A shop shows the logo');
 check($uses('/media/website/Datenblatt-KW-90.pdf') === [], 'Deleted blocks and blocks of another tenant do not count');
+// HTML in the JSON of a block (escaped quotes and slashes), and drafts not published yet: withdrawing would break the page later.
+picture("$media/website/Text-Bild.png", 41, 31, [1, 2, 3]);
+picture("$media/website/Entwurf-Seite.png", 42, 32, [4, 5, 6]);
+picture("$media/website/Entwurf-Block.png", 43, 33, [7, 8, 9]);
+row('pageblock', ['id' => 804, 'pageid' => 701, 'type' => 'text', 'data' => json_encode(['text' => '<p><img src="/media/website/Text-Bild.png" alt=""></p>']), 'clientid' => 31, 'deleted' => 0]);
+row('page', ['id' => 702, 'shopid' => 1, 'title' => 'Fremd', 'clientid' => 32, 'deleted' => 0]);
+row('pagedraft', ['id' => 1001, 'pageid' => 701, 'data' => json_encode(['title' => 'Startseite', 'content' => '<p><img src="/media/website/Entwurf-Seite.png"></p>']), 'basehash' => str_repeat('0', 64), 'clientid' => 31]);
+row('pagedraft', ['id' => 1002, 'pageid' => 702, 'data' => json_encode(['content' => '<img src="/media/website/Entwurf-Block.png">']), 'basehash' => str_repeat('0', 64), 'clientid' => 32]);
+row('pagedraftblock', ['id' => 1101, 'draftid' => 1001, 'pageid' => 701, 'type' => 'hero', 'data' => json_encode(['image' => '/media/website/Entwurf-Block.png']), 'clientid' => 31, 'deleted' => 0]);
+row('pagedraftblock', ['id' => 1102, 'draftid' => 1001, 'pageid' => 701, 'type' => 'hero', 'data' => json_encode(['image' => '/media/website/Text-Bild.png']), 'clientid' => 31, 'deleted' => 1]);
+check($uses('/media/website/Text-Bild.png') === ['pageblock:804'], 'A text block shows the picture in its HTML: ' . json_encode($uses('/media/website/Text-Bild.png')));
+check($uses('/media/website/Entwurf-Seite.png') === ['pagedraft:1001'] && $service->uses('/media/website/Entwurf-Seite.png')[0]['title'] === 'Startseite', 'The drafted page fields use the picture, named by their page');
+check($uses('/media/website/Entwurf-Block.png') === ['pagedraftblock:1101'], 'A drafted block uses the picture; a deleted draft block and the draft of another tenant do not count');
+refused(fn() => $service->withdraw('/media/website/Entwurf-Seite.png'), 'MEDIA_IN_USE', 'A picture only in an unpublished draft stays public');
+refused(fn() => $service->withdraw('/media/website/Entwurf-Block.png'), 'MEDIA_IN_USE', 'A picture only in a drafted block stays public');
 refused(fn() => $service->withdraw($hero), 'MEDIA_IN_USE', 'A used file stays public');
 refused(fn() => $service->withdraw('/media/header/logo.png'), 'MEDIA_FOLDER_FIXED', 'Files of other folders are managed with their records');
 refused(fn() => $service->withdraw('/media/3/2/32/images/fremd.png'), 'MEDIA_UNAVAILABLE', 'Another tenant\'s file');

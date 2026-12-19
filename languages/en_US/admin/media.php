@@ -62,6 +62,7 @@
 	'MEDIA_FOLDER_FIXED' => 'This file belongs to its record and is managed there.',
 	'MEDIA_IN_USE' => '“%s” is still in use and stays public. Remove it there first.',
 	'MEDIA_USED_BY' => 'Used in:',
+	'MEDIA_DRAFT' => 'draft',
 	'MEDIA_DOCUMENTS' => 'Only managers of the documents can publish documents.',
 	'MEDIA_CONFIRM' => 'Please confirm that the document may be shown publicly.',
 	'MEDIA_NOTHING' => 'No file was sent.',

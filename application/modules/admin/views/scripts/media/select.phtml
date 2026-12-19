@@ -18,7 +18,7 @@ $messages = ['added' => 'MEDIA_DONE_ADDED', 'present' => 'MEDIA_DONE_PRESENT', '
 	<?php foreach ($this->results as $result): $done = isset($messages[$result['result']]); ?>
 		<p class="dw-alert <?php echo $done ? 'dw-alert--success' : 'dw-alert--danger'; ?>" role="<?php echo $done ? 'status' : 'alert'; ?>" data-media-notice>
 			<?php echo $e(sprintf($t($done ? $messages[$result['result']] : (str_starts_with($result['result'], 'MEDIA_') ? $result['result'] : 'MEDIA_FAILED')), $result['name'])); ?>
-			<?php if (!empty($result['uses'])): ?><br><?php echo $e($t('MEDIA_USED_BY')); ?> <?php echo $e(implode(', ', array_unique(array_map(fn(array $use) => ($use['title'] !== '' ? $use['title'] : '#' . $use['id']), $result['uses'])))); ?><?php endif; ?>
+			<?php if (!empty($result['uses'])): ?><br><?php echo $e($t('MEDIA_USED_BY')); ?> <?php echo $e(implode(', ', array_unique(array_map(fn(array $use) => ($use['title'] !== '' ? $use['title'] : '#' . $use['id']) . (str_starts_with($use['kind'], 'pagedraft') ? ' (' . $t('MEDIA_DRAFT') . ')' : ''), $result['uses'])))); ?><?php endif; ?>
 		</p>
 	<?php endforeach; ?>
 
