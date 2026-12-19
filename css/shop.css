@@ -1,3 +1,95 @@
+/* Website theme: a theme file in css/themes/<name>.css only overrides these properties, so all sites share one set of templates.
+   Defaults keep the standard look; text colors reach at least 4.5:1 against their background. */
+:root {
+	--dw-site-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif;
+	--dw-site-font-family-heading: var(--dw-site-font-family);
+	--dw-site-color-text: #212529;
+	--dw-site-color-text-muted: #5b6770;
+	--dw-site-color-primary: #0d6efd;
+	--dw-site-color-primary-hover: #0a58ca;
+	--dw-site-color-primary-text: #fff;
+	--dw-site-color-accent: #117a8b;
+	--dw-site-color-accent-hover: #0e6574;
+	--dw-site-color-accent-text: #fff;
+	--dw-site-color-surface-alt: #e9ecef;
+	--dw-site-color-header: #fff;
+	--dw-site-color-header-home: #e9ecef;
+	--dw-site-color-header-text: #343a40;
+	--dw-site-color-header-text-hover: #000;
+	--dw-site-color-footer: #343a40;
+	--dw-site-color-footer-text: #fff;
+	--dw-site-radius: .25rem;
+}
+
+body {
+	font-family: var(--dw-site-font-family);
+	color: var(--dw-site-color-text);
+}
+
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6 {
+	font-family: var(--dw-site-font-family-heading);
+}
+
+a {
+	color: var(--dw-site-color-primary);
+}
+
+a:hover {
+	color: var(--dw-site-color-primary-hover);
+}
+
+.btn {
+	border-radius: var(--dw-site-radius);
+}
+
+.btn-primary,
+.btn-primary.disabled,
+.btn-primary:disabled {
+	border-color: var(--dw-site-color-primary);
+	background-color: var(--dw-site-color-primary);
+	color: var(--dw-site-color-primary-text);
+}
+
+.btn-primary:hover,
+.btn-primary:focus,
+.btn-primary:not(:disabled):not(.disabled):active,
+.btn-primary:not(:disabled):not(.disabled).active {
+	border-color: var(--dw-site-color-primary-hover);
+	background-color: var(--dw-site-color-primary-hover);
+	color: var(--dw-site-color-primary-text);
+}
+
+.btn-outline-primary {
+	border-color: var(--dw-site-color-primary);
+	color: var(--dw-site-color-primary);
+}
+
+.btn-outline-primary:hover,
+.btn-outline-primary:not(:disabled):not(.disabled):active,
+.btn-outline-primary:not(:disabled):not(.disabled).active {
+	border-color: var(--dw-site-color-primary);
+	background-color: var(--dw-site-color-primary);
+	color: var(--dw-site-color-primary-text);
+}
+
+/* Inquiry and secondary calls to action. */
+.btn-info,
+.btn-info.disabled,
+.btn-info:disabled {
+	border-color: var(--dw-site-color-accent);
+	background-color: var(--dw-site-color-accent);
+	color: var(--dw-site-color-accent-text);
+}
+
+.btn-info:hover,
+.btn-info:focus,
+.btn-info:not(:disabled):not(.disabled):active {
+	border-color: var(--dw-site-color-accent-hover);
+	background-color: var(--dw-site-color-accent-hover);
+	color: var(--dw-site-color-accent-text);
+}
+
 @media (min-width: 1400px) {
   .container {
 	max-width: 1320px;
@@ -129,11 +221,11 @@ footer button:focus-visible,
 .dw-site-header {
 	position: relative;
 	padding: 0;
-	background: #fff;
+	background: var(--dw-site-color-header);
 }
 
 .dw-site-header.home {
-	background: #e9ecef;
+	background: var(--dw-site-color-header-home);
 }
 
 .dw-site-header .navbar {
@@ -150,6 +242,31 @@ footer button:focus-visible,
 	padding: 0;
 }
 
+/* The menu icon follows the header text color, so it stays visible on dark theme headers. */
+.dw-site-header .navbar-toggler {
+	border-color: currentColor;
+	color: var(--dw-site-color-header-text);
+}
+
+.dw-site-header .navbar-toggler-icon {
+	background: currentColor;
+	-webkit-mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3e%3cpath stroke='black' stroke-linecap='round' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") center / 100% 100% no-repeat;
+	mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3e%3cpath stroke='black' stroke-linecap='round' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") center / 100% 100% no-repeat;
+}
+
+.dw-site-name {
+	display: block;
+	max-width: min(280px, 70vw);
+	overflow: hidden;
+	color: var(--dw-site-color-header-text);
+	font-family: var(--dw-site-font-family-heading);
+	font-size: 1.375rem;
+	font-weight: 700;
+	line-height: 1.2;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .dw-site-header .navbar-brand img {
 	display: block;
 	max-width: min(280px, 70vw);
@@ -162,12 +279,12 @@ footer button:focus-visible,
 }
 
 .dw-site-header .navbar-light .navbar-nav .nav-link {
-	color: #343a40;
+	color: var(--dw-site-color-header-text);
 }
 
 .dw-site-header .navbar-light .navbar-nav .nav-link:hover,
 .dw-site-header .navbar-light .navbar-nav .nav-link:focus {
-	color: #000;
+	color: var(--dw-site-color-header-text-hover);
 }
 
 .dw-main-nav,
@@ -284,7 +401,7 @@ footer button:focus-visible,
 }
 
 .dw-mega-menu__heading:hover {
-	color: #007bff;
+	color: var(--dw-site-color-primary);
 	text-decoration: none;
 }
 
@@ -307,7 +424,7 @@ footer button:focus-visible,
 
 .dw-mega-menu__links a:hover,
 .dw-mega-menu__flat a:hover {
-	color: #007bff;
+	color: var(--dw-site-color-primary);
 	text-decoration: none;
 }
 
@@ -395,6 +512,12 @@ footer button:focus-visible,
 @media (max-width: 1199.98px) {
 	.dw-site-header .navbar {
 		padding: .5rem 0;
+	}
+
+	/* Bootstrap drops the container padding in a collapsed navbar; keep the site name and menu off the screen edge. */
+	.dw-site-header .navbar > .container {
+		padding-right: 15px;
+		padding-left: 15px;
 	}
 
 	.dw-site-header .navbar-collapse {
@@ -544,11 +667,11 @@ footer .nav-item {
 
 footer .nav-link {
 	padding: .25rem 0;
-	color: #fff;
+	color: var(--dw-site-color-footer-text);
 }
 
 footer .nav-link:hover {
-	color: #fff;
+	color: var(--dw-site-color-footer-text);
 	text-decoration: underline;
 }
 
@@ -639,21 +762,26 @@ footer .submenu a:hover {
 }
 
 #breadcrumb {
-	background-color: #e9ecef;
+	background-color: var(--dw-site-color-surface-alt);
 	border-bottom: 1px solid #ccc;
 }
 
 ol.breadcrumb {
-	background-color: #e9ecef;
+	background-color: var(--dw-site-color-surface-alt);
 	padding: 0px;
 }
 
 footer {
-	background-color: #333; /* Dark background color */
-	color: #fff; /* Text color */
-	padding-top: 50px;
-	padding: 20px 0; /* Padding top and bottom */
-	text-align: center; /* Center align text */
+	background-color: var(--dw-site-color-footer);
+	color: var(--dw-site-color-footer-text);
+	padding: 20px 0;
+	text-align: center;
+}
+
+footer a,
+footer a:hover,
+footer .btn-link {
+	color: var(--dw-site-color-footer-text);
 }
 
 .dw-consent-panel {
@@ -933,7 +1061,7 @@ footer {
 
 /* Fix the bottom border issue for active tabs */
 .nav-tabs .nav-link.active {
-	border-bottom: 2px solid #007bff; /* Adjust this color to match your theme */
+	border-bottom: 2px solid var(--dw-site-color-primary);
 }
 
 /* Remove the top border from the first card inside the tab content */
@@ -1250,7 +1378,7 @@ form .hidden {
 }
 
 .inquiry-progress-step.is-current {
-  border-top-color: #0d6efd;
+  border-top-color: var(--dw-site-color-primary);
   color: #212529;
   font-weight: 600;
 }
@@ -1277,8 +1405,8 @@ form .hidden {
 }
 
 .inquiry-progress-step.is-current .inquiry-progress-mark {
-  border-color: #0d6efd;
-  background: #0d6efd;
+  border-color: var(--dw-site-color-primary);
+  background: var(--dw-site-color-primary);
   color: #fff;
 }
 
@@ -1362,7 +1490,7 @@ form .hidden {
 }
 
 .inquiry-catalog-item.is-selected {
-  border-color: #0d6efd;
+  border-color: var(--dw-site-color-primary);
   box-shadow: 0 0 0 2px rgba(13, 110, 253, .25);
 }
 
@@ -1428,7 +1556,7 @@ form .hidden {
 }
 
 .inquiry-bergcold-info:focus-visible {
-  outline: 2px solid #0d6efd;
+  outline: 2px solid var(--dw-site-color-primary);
   outline-offset: 2px;
 }
 
@@ -1491,13 +1619,13 @@ form .hidden {
 
 .inquiry-bergcold-details summary,
 .inquiry-bergcold-explanations summary {
-  color: #0d6efd;
+  color: var(--dw-site-color-primary);
   cursor: pointer;
 }
 
 .inquiry-bergcold-details summary:focus-visible,
 .inquiry-bergcold-explanations summary:focus-visible {
-  outline: 2px solid #0d6efd;
+  outline: 2px solid var(--dw-site-color-primary);
   outline-offset: 2px;
 }
 
@@ -1535,7 +1663,7 @@ form .hidden {
   margin-bottom: 1rem;
   padding: .75rem 1rem;
   background-color: #f7fbff;
-  border: 1px solid #0d6efd;
+  border: 1px solid var(--dw-site-color-primary);
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
@@ -1567,7 +1695,7 @@ form .hidden {
   width: 1.25rem;
   height: 1.25rem;
   border: 3px solid #cfe2ff;
-  border-top-color: #0d6efd;
+  border-top-color: var(--dw-site-color-primary);
   border-radius: 50%;
   animation: inquiry-spin .9s linear infinite;
 }
@@ -1579,7 +1707,7 @@ form .hidden {
 @media (prefers-reduced-motion: reduce) {
   .inquiry-equipment-spinner {
     animation: none;
-    border-color: #0d6efd;
+    border-color: var(--dw-site-color-primary);
     border-right-color: #cfe2ff;
   }
 }
@@ -1596,13 +1724,13 @@ form .hidden {
 
 .inquiry-equipment-itemized > summary {
   padding: .5rem 0;
-  color: #0a58ca;
+  color: var(--dw-site-color-primary-hover);
   font-weight: 600;
   cursor: pointer;
 }
 
 .inquiry-equipment-itemized > summary:focus-visible {
-  outline: 2px solid #0d6efd;
+  outline: 2px solid var(--dw-site-color-primary);
   outline-offset: 2px;
 }
 
@@ -1642,7 +1770,7 @@ form .hidden {
 
 .inquiry-equipment-group > summary:focus-visible,
 .inquiry-equipment-more summary:focus-visible {
-  outline: 2px solid #0d6efd;
+  outline: 2px solid var(--dw-site-color-primary);
   outline-offset: 2px;
 }
 
@@ -1661,7 +1789,7 @@ form .hidden {
 
 .inquiry-equipment-hint {
   margin: .5rem 1rem 0;
-  color: #0a58ca;
+  color: var(--dw-site-color-primary-hover);
   font-size: .875rem;
 }
 
@@ -1778,13 +1906,13 @@ form .hidden {
 }
 
 .inquiry-equipment-package.is-chosen {
-  border-color: #0d6efd;
-  box-shadow: inset 0 0 0 1px #0d6efd;
+  border-color: var(--dw-site-color-primary);
+  box-shadow: inset 0 0 0 1px var(--dw-site-color-primary);
   background: #f7fbff;
 }
 
 .inquiry-equipment-package:focus-within {
-  outline: 3px solid #0a58ca;
+  outline: 3px solid var(--dw-site-color-primary-hover);
   outline-offset: 2px;
 }
 
@@ -1820,7 +1948,7 @@ form .hidden {
 .inquiry-equipment-picked {
   display: none;
   margin: .25rem 0 0 1.3rem;
-  color: #0a58ca;
+  color: var(--dw-site-color-primary-hover);
   font-size: .875rem;
   font-weight: 600;
 }
@@ -1886,7 +2014,7 @@ form .hidden {
 
 .inquiry-equipment-switched {
   margin: .5rem 0;
-  color: #0a58ca;
+  color: var(--dw-site-color-primary-hover);
   font-size: .9375rem;
 }
 
@@ -1896,7 +2024,7 @@ form .hidden {
   padding: 0 .375rem;
   border-radius: .25rem;
   background: #e7f1ff;
-  color: #0a58ca;
+  color: var(--dw-site-color-primary-hover);
   font-size: .75rem;
   font-weight: 600;
   white-space: nowrap;
@@ -1925,7 +2053,7 @@ form .hidden {
 
 .inquiry-equipment-pump-fit {
   display: block;
-  color: #0a58ca;
+  color: var(--dw-site-color-primary-hover);
   font-weight: 600;
 }
 
@@ -1937,7 +2065,7 @@ form .hidden {
 }
 
 .inquiry-equipment-more summary {
-  color: #0d6efd;
+  color: var(--dw-site-color-primary);
   cursor: pointer;
   font-size: .875rem;
 }
@@ -2362,4 +2490,26 @@ form .hidden {
 	.dw-checkout-actions .btn {
 		width: 100%;
 	}
+}
+
+/* Technical data of a product: one table per attribute set, two sets side by side on wide screens. */
+.dw-attribute-sets {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+	gap: 1.5rem 2rem;
+}
+
+.dw-attribute-table {
+	margin-bottom: 0;
+}
+
+.dw-attribute-table th {
+	width: 45%;
+	color: var(--dw-site-color-text-muted);
+	font-weight: 600;
+}
+
+.dw-attribute-table th,
+.dw-attribute-table td {
+	overflow-wrap: anywhere;
 }

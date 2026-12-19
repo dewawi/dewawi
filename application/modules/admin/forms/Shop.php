@@ -55,12 +55,12 @@ class Admin_Form_Shop extends DEEC_Form
 
 		$this->addElement([
 			'name' => 'theme',
-			'type' => 'text',
+			'type' => 'select',
 			'label' => 'ADMIN_THEME',
 			'description' => 'ADMIN_THEME_INFO',
 			'format' => ['type' => 'string'],
 			'default' => 'default',
-			'attribs' => ['maxlength' => 100],
+			'options' => self::themes(),
 			'section' => 'ADMIN_SITE_APPEARANCE',
 			'tab' => 'design',
 			'col' => 6,
@@ -297,4 +297,14 @@ class Admin_Form_Shop extends DEEC_Form
 		return true;
 	}
 
+	// Themes are the stylesheets in css/themes; each only overrides the website theme properties of css/shop.css.
+	public static function themes(): array
+	{
+		$themes = ['default' => 'ADMIN_THEME_DEFAULT'];
+		foreach (glob(dirname(__DIR__, 4) . '/css/themes/*.css') ?: [] as $file) {
+			$name = basename($file, '.css');
+			if (preg_match('/^[a-z0-9_-]+$/', $name) && $name !== 'default') $themes[$name] = $name;
+		}
+		return $themes;
+	}
 }

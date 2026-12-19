@@ -211,6 +211,8 @@ return array(
 	'SHOPS_VARIANT_CHANGED' => 'Your selection has changed. Please update the configuration so that the price and assignments can be checked again.',
 	'SHOPS_FORM_PROCESSING_FAILED' => 'The form could not be processed. Please reload the page.',
 	'SHOPS_PRODUCT' => 'Product',
+	'SHOPS_CATEGORY_PRODUCTS' => 'Products in this category: %d',
+	'SHOPS_CATEGORY_EMPTY' => 'No products are currently published in this category.',
 	'SHOPS_ACTIONS' => 'Actions',
 	'SHOPS_PAYMENT_BANK_TRANSFER' => 'Bank transfer',
 	'SHOPS_INQUIRY_INPUT_ERRORS' => 'Please check your input. Errors were found.',

@@ -5,6 +5,8 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 	private const REDIRECT_SESSION = 'AdminLegacyRedirect';
 	private const REDIRECT_SESSION_TTL = 900;
 
+	protected string $theme = '';
+
 	protected function buildIndexView(): void
 	{
 		$this->buildListView([
@@ -23,6 +25,20 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 			DEEC_Mail_Smtp::prepareForm($this->view->form, $row['smtpstate'] ?? 'none', 'ADMIN_');
 		}
 		return $result;
+	}
+
+	protected function prepareEditRow(array $row): array
+	{
+		$this->theme = (string)($row['theme'] ?? '');
+		return $row;
+	}
+
+	// A stored theme without stylesheet stays selectable, so saving other fields does not change it.
+	protected function getEditForm(): array
+	{
+		$formData = parent::getEditForm();
+		if ($this->theme !== '' && !isset(Admin_Form_Shop::themes()[$this->theme])) $formData['form']->addOptions('theme', [$this->theme => $this->theme]);
+		return $formData;
 	}
 
 	protected function beforeEditSave(array $values, array $row): array

@@ -21,6 +21,7 @@ $assetVersion = static function(string $path): string {
 	return is_file($file) ? '?v=' . substr(hash_file('sha256', $file), 0, 12) : '';
 };
 
+$logo = trim((string)($shop['logo'] ?? '')) !== '' ? $this->SiteImage('/media/header/' . (string)$shop['logo'], (string)($shop['title'] ?? ''), ['loading' => false, 'sizes' => '280px']) : '';
 $headerNavigation = '';
 $headerActions = '';
 
@@ -59,7 +60,8 @@ echo $this->doctype();
 		<nav class="navbar navbar-expand-xl navbar-light" aria-label="<?php echo $this->translate('SHOPS_MAIN_NAVIGATION'); ?>">
 			<div class="container">
 				<a class="navbar-brand" href="<?php echo $this->url(array(), 'shop_home'); ?>">
-					<?php echo $this->SiteImage('/media/header/' . (string)($shop['logo'] ?? ''), (string)($shop['title'] ?? ''), ['loading' => false, 'sizes' => '280px']); ?>
+					<?php // Without a published logo the site name identifies the website. ?>
+					<?php echo $logo !== '' ? $logo : '<span class="dw-site-name">' . $this->escape((string)($shop['title'] ?? '')) . '</span>'; ?>
 				</a>
 				<button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="<?php echo $this->translate('SHOPS_MENU_TOGGLE'); ?>">
 					<span class="navbar-toggler-icon"></span>
@@ -129,7 +131,7 @@ echo $this->doctype();
 		<?php endif; ?>
 	</main>
 
-	<footer class="py-4 bg-dark text-white">
+	<footer class="dw-site-footer py-4">
 		<div class="container text-center">
 			<nav aria-label="<?php echo $this->translate('SHOPS_FOOTER_NAVIGATION'); ?>">
 				<ul class="row-menu">
@@ -146,7 +148,7 @@ echo $this->doctype();
 			<p><?php echo $this->translate('SHOPS_FOOTER_LEGAL_NOTICE'); ?></p>
 			<p><?php echo $this->translate('SHOPS_FOOTER_COOKIE_NOTICE'); ?></p>
 			<?php if($hasAnalytics) : ?>
-				<button class="btn btn-link text-white dw-consent-settings" type="button" data-consent-open aria-controls="site-consent-panel" aria-expanded="<?php echo $analyticsConsent === null ? 'true' : 'false'; ?>">
+				<button class="btn btn-link dw-consent-settings" type="button" data-consent-open aria-controls="site-consent-panel" aria-expanded="<?php echo $analyticsConsent === null ? 'true' : 'false'; ?>">
 					<?php echo $this->translate('SHOPS_CONSENT_SETTINGS'); ?>
 				</button>
 			<?php endif; ?>

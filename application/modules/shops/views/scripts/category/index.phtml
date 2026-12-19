@@ -193,7 +193,8 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 	?>
 	<section id="category" class="py-5">
 		<div class="container">
-			<h2 class="text-center mb-4"><?php echo $this->escape($this->category['title']); ?></h2>
+			<?php // The page heading already names the category; this one counts its products. ?>
+			<h2 class="text-center mb-4"><?php echo $this->escape(sprintf($this->translate('SHOPS_CATEGORY_PRODUCTS'), (int)($pagination['total'] ?? count($this->items)))); ?></h2>
 
 			<!-- List Overview of Products -->
 			<div class="list-group">
@@ -499,6 +500,17 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 					</ul>
 				</nav>
 			<?php endif; ?>
+		</div>
+	</section>
+<?php elseif (!$hasSubcategories) : ?>
+	<?php // A category without published products or subcategories still tells customers where to continue. ?>
+	<section id="category" class="py-5">
+		<div class="container">
+			<p class="lead"><?php echo $this->translate('SHOPS_CATEGORY_EMPTY'); ?></p>
+			<p class="dw-category-empty-actions">
+				<a class="btn btn-outline-primary" href="<?php echo $this->url([], 'search', true); ?>"><?php echo $this->translate('SHOPS_SEARCH_LABEL'); ?></a>
+				<a class="btn btn-link" href="<?php echo $this->url([], 'shop_home', true); ?>"><?php echo $this->translate('SHOPS_BACK_HOME'); ?></a>
+			</p>
 		</div>
 	</section>
 <?php endif; ?>

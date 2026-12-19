@@ -210,6 +210,8 @@
 	'SHOPS_VARIANT_CHANGED' => 'Auswahl geändert. Bitte aktualisieren Sie die Konfiguration; Preis und Zuordnung werden erneut geprüft.',
 	'SHOPS_FORM_PROCESSING_FAILED' => 'Das Formular konnte nicht verarbeitet werden. Bitte laden Sie die Seite neu.',
 	'SHOPS_PRODUCT' => 'Produkt',
+	'SHOPS_CATEGORY_PRODUCTS' => 'Produkte in dieser Kategorie: %d',
+	'SHOPS_CATEGORY_EMPTY' => 'In dieser Kategorie sind derzeit keine Produkte veröffentlicht.',
 	'SHOPS_ACTIONS' => 'Aktionen',
 	'SHOPS_PAYMENT_BANK_TRANSFER' => 'Überweisung',
 	'SHOPS_INQUIRY_INPUT_ERRORS' => 'Bitte prüfen Sie Ihre Eingaben. Es sind Fehler aufgetreten.',

@@ -30,6 +30,8 @@ $seo = $this->SiteMetadata([
 ]);
 
 $hasSpecial = (float)($this->prices['rawspecialprice'] ?? 0) > 0;
+// Like the category list, a product without price is offered on request and not as an order for 0.
+$onRequest = !$hasSpecial && (float)($this->prices['raw'] ?? 0) == 0;
 $base = (float)($this->prices['raw'] ?? 0);
 $special = (float)($this->prices['rawspecialprice'] ?? 0);
 $discountPct = $hasSpecial && $base > 0 && $special > 0 && $special < $base ? round((1 - ($special / $base)) * 100) : null;
@@ -85,6 +87,8 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 					<h1><?php echo $this->escape($this->item['title']); ?></h1>
 				</div>
 			<?php endif; ?>
+			<?php // Without a published image the product information takes the space instead of an empty frame. ?>
+			<?php if($previewImage) : ?>
 			<div class="col-md-6 mb-4">
 				<div class="main-image-wrapper">
 					<?php if($previewImage) : ?>
@@ -154,7 +158,8 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 					<?php endif; ?>
 				</div>
 			</div>
-			<div class="col-md-6 mb-4">
+			<?php endif; ?>
+			<div class="<?php echo $previewImage ? 'col-md-6' : 'col-lg-8'; ?> mb-4">
 				<?php if($this->item['shopdescription']) : ?>
 					<p><?php echo $this->item['shopdescription']; ?></p>
 				<?php else : ?>
@@ -182,6 +187,8 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 							<?php if($this->siteContext->hasFeature('inquiry')) : ?>
 								<strong><?php echo $this->translate('SHOPS_DISCOUNT_INQUIRY'); ?></strong>
 							<?php endif; ?>
+						<?php elseif($onRequest) : ?>
+							<strong style="font-size: 1.3rem;"><?php echo $this->translate('SHOPS_PRICE_ON_REQUEST'); ?></strong>
 						<?php else : ?>
 							<span style="font-size: 1.3rem;"><?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?php echo $this->prices['formatted']; ?></span> *<br>
 							<?php if($this->siteContext->hasFeature('inquiry')) : ?>
@@ -207,7 +214,7 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 				<?php endif; ?>
 
 				<div>
-					<?php if($this->siteContext->hasFeature('cart')) : ?>
+					<?php if($this->siteContext->hasFeature('cart') && !$onRequest) : ?>
 						<button class="btn btn-primary btn-lg add-to-cart" type="button" data-id="<?php echo $this->item['id']; ?>">
 							<?php echo $this->translate('SHOPS_ADD_TO_CART'); ?>
 						</button>
@@ -222,59 +229,56 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 </section>
 
 <!-- Attributes -->
+<?php $attributeSets = array_filter((array)$this->attributeSets, static fn(array $set): bool => !empty($set['attributes'])); ?>
+<?php if ($attributeSets) : ?>
 <section id="attributes" class="py-5">
 	<div class="container">
 		<h2 class="text-center mb-4"><?php echo $this->translate('SHOPS_ATTRIBUTES'); ?></h2>
-		<?php if (!empty($this->attributeSets)) : ?>
-			<div class="card card-body">
-				<div class="row">
-					<?php foreach ($this->attributeSets as $attributeSet) : ?>
-						<div class="col-md-4 mb-4">
-							<div class="card">
-								<div class="card-header">
-									<h5 class="mb-0"><?php echo $text($attributeSet['title']); ?></h5>
-								</div>
-								<div class="card-body">
-									<ul class="list-unstyled">
-										<?php foreach ($attributeSet['attributes'] as $attribute) : ?>
-											<li>
-												<strong><?php echo $text($attribute['title']); ?>:</strong> <?php echo $text($attribute['description']); ?>
-											</li>
-										<?php endforeach; ?>
-									</ul>
-								</div>
-							</div>
-						</div>
-					<?php endforeach; ?>
+		<div class="dw-attribute-sets">
+			<?php foreach ($attributeSets as $attributeSet) : ?>
+				<div class="dw-attribute-set">
+					<?php if ($attributeSet['title'] !== '') : ?><h3 class="h5"><?php echo $text($attributeSet['title']); ?></h3><?php endif; ?>
+					<table class="table table-sm dw-attribute-table">
+						<tbody>
+							<?php foreach ($attributeSet['attributes'] as $attribute) : ?>
+								<tr>
+									<th scope="row"><?php echo $text($attribute['title']); ?></th>
+									<td><?php echo $text($attribute['description']); ?></td>
+								</tr>
+							<?php endforeach; ?>
+						</tbody>
+					</table>
 				</div>
-			</div>
-		<?php endif; ?>
+			<?php endforeach; ?>
+		</div>
 	</div>
 </section>
+<?php endif; ?>
 
 <!-- Options -->
+<?php $optionSets = array_filter((array)$this->optionSets, static fn(array $set): bool => !empty($set['options'])); ?>
+<?php if ($optionSets) : ?>
 <section id="options" class="py-5">
 	<div class="container">
-		<?php if (!empty($this->optionSets)) : ?>
-			<div class="card card-body">
-				<?php foreach ($this->optionSets as $optionSet) : ?>
-					<h5><?php echo $text($optionSet['title']); ?></h5>
-					<ul>
-						<?php foreach ($optionSet['options'] as $option) : ?>
-							<li><strong><?php echo $text($option['title']); ?>:</strong>
-								<?php if ($option['description']) : ?>
-									<?php echo $text($option['description']); ?>
-								<?php else : ?>
-									<span><?php echo $this->translate('SHOPS_ALREADY_INCLUDED'); ?></span>
-								<?php endif; ?>
-							</li>
-						<?php endforeach; ?>
-					</ul>
-				<?php endforeach; ?>
-			</div>
-		<?php endif; ?>
+		<div class="card card-body">
+			<?php foreach ($optionSets as $optionSet) : ?>
+				<h5><?php echo $text($optionSet['title']); ?></h5>
+				<ul>
+					<?php foreach ($optionSet['options'] as $option) : ?>
+						<li><strong><?php echo $text($option['title']); ?>:</strong>
+							<?php if ($option['description']) : ?>
+								<?php echo $text($option['description']); ?>
+							<?php else : ?>
+								<span><?php echo $this->translate('SHOPS_ALREADY_INCLUDED'); ?></span>
+							<?php endif; ?>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endforeach; ?>
+		</div>
 	</div>
 </section>
+<?php endif; ?>
 
 <?php $categoryImages = $this->categoryImages; ?>
 <?php //if(count($categoryImages)) : ?>
