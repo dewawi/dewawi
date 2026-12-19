@@ -111,7 +111,6 @@ return array(
 	'SHOPS_CHECKOUT_MESSAGE' => 'Message from buyer',
 	'SHOPS_SALE_DATE' => 'Sale date',
 	'SHOPS_PAID_DATE' => 'Payment date',
-	'SHOPS_PAYMENT_METHOD' => 'Payment method',
 	'SHOPS_PRICE' => 'Price',
 	'SHOPS_SUBTOTAL' => 'Subtotal',
 	'SHOPS_TOTAL' => 'Total',

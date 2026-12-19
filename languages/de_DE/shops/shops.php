@@ -95,7 +95,6 @@
 	'SHOPS_CHECKOUT_MESSAGE' => 'Nachricht vom Käufer',
 	'SHOPS_SALE_DATE' => 'Verkauft am',
 	'SHOPS_PAID_DATE' => 'Zahlungsdatum',
-	'SHOPS_PAYMENT_METHOD' => 'Zahlungsart',
 	'SHOPS_PRICE' => 'Preis',
 	'SHOPS_SUBTOTAL' => 'Zwischensumme',
 	'SHOPS_TOTAL' => 'Gesamtbetrag',
