@@ -61,7 +61,7 @@ class Admin_Service_Navigation
 	];
 
 	/** Admin pages without an own entry that belong to a listed function. */
-	private const PARENTS = ['menuitem' => 'menu', 'pageblock' => 'page', 'shoppayment' => 'shop'];
+	private const PARENTS = ['menuitem' => 'menu', 'pageblock' => 'page', 'shoppayment' => 'shop', 'knowledge' => 'ai'];
 
 	/** Visible groups with their visible functions; empty groups are omitted. */
 	public function groups(): array
