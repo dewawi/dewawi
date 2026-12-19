@@ -42,7 +42,9 @@ try:
     for name in ['tools/updates', 'tools/migrations', 'install']:
         (work/name).symlink_to(root/name, target_is_directory=True)
     subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--socket='+str(work/'mysql.sock'), '--skip-networking', '--pid-file='+str(work/'server.pid'), '--log-error='+str(work/'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # A temporary directory of this run's own: a MariaDB server removes the temporary files in its tmpdir when it starts.
+    (work/'dbtmp').mkdir()
+    server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--socket='+str(work/'mysql.sock'), '--skip-networking', '--tmpdir='+str(work/'dbtmp'), '--pid-file='+str(work/'server.pid'), '--log-error='+str(work/'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     client = ['mariadb', '--no-defaults', '--socket='+str(work/'mysql.sock'), '-uroot']
     for _ in range(100):
         if server.poll() is not None:

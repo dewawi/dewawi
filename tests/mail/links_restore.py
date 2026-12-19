@@ -37,7 +37,8 @@ class Server:
         self.work = Path(tempfile.mkdtemp(prefix='dewawi-mail-', dir='/tmp'))
         self.sock = self.work/'mysql.sock'
         subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(self.work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.process = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(self.work/'data'), '--socket='+str(self.sock), '--skip-networking', '--pid-file='+str(self.work/'server.pid'),
+        (self.work/'dbtmp').mkdir()
+        self.process = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(self.work/'data'), '--socket='+str(self.sock), '--skip-networking', '--tmpdir='+str(self.work/'dbtmp'), '--pid-file='+str(self.work/'server.pid'),
                                          '--log-error='+str(self.work/'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.client = self.work/'client.cnf'
         self.client.write_text(f'[client]\nsocket={self.sock}\nuser=root\npassword=\n')
