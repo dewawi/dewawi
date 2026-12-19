@@ -2711,6 +2711,29 @@ span.editable {
   border-left-color: var(--dw-color-info-text);
 }
 
+/* Publication status of a page with its actions: the text takes the room, the buttons keep their size and wrap. */
+.dw-page-publication {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.dw-page-publication__status {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.dw-page-publication__status small {
+  display: block;
+  margin-top: var(--dw-space-1);
+  color: var(--dw-color-text-muted);
+}
+
+.dw-page-publication > a,
+.dw-page-publication > form {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
 .dw-alert--success {
   background: var(--dw-color-success);
   border-left-color: var(--dw-color-success-text);

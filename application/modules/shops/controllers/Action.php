@@ -60,6 +60,36 @@ abstract class Shops_Controller_Action extends DEEC_Controller_SiteAction
 		$this->view->conversionEvents = $this->consumeSiteConversions();
 	}
 
+	// View of the start page (index/index.phtml): its blocks, or the home slide without blocks, and the category pictures.
+	protected function assignStartPage(?array $page, array $pageblocks): void
+	{
+		$slide = null;
+		$slideImages = [];
+
+		if (!$pageblocks) {
+			$slideDb = new Shops_Model_DbTable_Slide();
+			$slide = $slideDb->getByPosition('home');
+
+			if ($slide) {
+				$mediaDb = new Shops_Model_DbTable_Media();
+				$slideImages = $mediaDb->getSlideImages((int)$slide['id']);
+			}
+		}
+
+		$images = ['categories' => []];
+
+		if ($this->_siteContext->hasFeature('catalog')) {
+			$imageDb = new Shops_Model_DbTable_Media();
+			$images['categories'] = $imageDb->getCategoryMedia($this->view->categories);
+		}
+
+		$this->view->page = $page;
+		$this->view->pageblocks = $pageblocks;
+		$this->view->slide = $slide;
+		$this->view->slideImages = $slideImages;
+		$this->view->images = $images;
+	}
+
 	protected function renderSiteError(int $status): void
 	{
 		if (!in_array($status, [404, 410], true)) throw new InvalidArgumentException('Unsupported public error status');

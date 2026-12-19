@@ -227,6 +227,19 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 			return true;
 		}
 
+		// The preview checks its token itself on every request (DEEC_Site_Preview); without one, or with another method, it
+		// shows nothing (403/405) instead of leading to the administration's login.
+		if (
+			$request instanceof Zend_Controller_Request_Http
+			&& $request->getModuleName() === 'shops'
+			&& $request->getControllerName() === 'preview'
+			&& $request->getActionName() === 'index'
+			&& Zend_Registry::isRegistered('SiteContext')
+			&& Zend_Registry::get('SiteContext') instanceof DEEC_Site_Context
+		) {
+			return true;
+		}
+
 		if (
 			$request instanceof Zend_Controller_Request_Http
 			&& $request->getModuleName() === 'shops'

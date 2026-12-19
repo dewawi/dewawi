@@ -73,7 +73,7 @@ class Zend_View_Helper_ShopBreadcrumbs extends Zend_View_Helper_Abstract
 			foreach ($this->categoryParents($this->view->category) as $category) $items[] = $this->entityItem('category', $category);
 			$items[] = $this->entityItem('category', $this->view->category);
 			$items[] = $this->entityItem('item', $this->view->item);
-		} elseif ($controller === 'page' && isset($this->view->page)) {
+		} elseif (in_array($controller, ['page', 'preview'], true) && isset($this->view->page)) {
 			foreach ($this->pageParents($this->view->page) as $page) $items[] = $this->entityItem('page', $page);
 			$items[] = $this->entityItem('page', $this->view->page);
 		} elseif ($controller === 'tag' && isset($this->view->tag)) {

@@ -8,16 +8,30 @@ echo $this->TinyMCE();
 echo $this->FileManager();
 
 $publication = is_array($this->pagePublication ?? null) ? $this->pagePublication : [];
+$preview = is_array($this->pagePreview ?? null) ? $this->pagePreview : null;
 
 if ($publication) :
 	$alertClass = !empty($publication['published']) ? 'success' : 'warning';
 ?>
-	<div class="dw-alert dw-alert--<?php echo $alertClass; ?>">
-		<span><?php echo $this->translate((string)$publication['status']); ?></span>
+	<div class="dw-alert dw-alert--<?php echo $alertClass; ?> dw-page-publication">
+		<div class="dw-page-publication__status">
+			<span><?php echo $this->translate((string)$publication['status']); ?></span>
+			<?php if($preview) : ?>
+				<small id="page-preview-state">
+					<?php echo $this->escape(sprintf($this->translate($preview['siteActive'] ? 'ADMIN_PAGE_PREVIEW_SITE_ACTIVE_%s' : 'ADMIN_PAGE_PREVIEW_SITE_INACTIVE_%s'), $preview['site'])); ?>
+					<?php echo $this->escape($this->translate($preview['reason'] ?? $preview['shows'])); ?>
+				</small>
+			<?php endif; ?>
+		</div>
 		<?php if(!empty($publication['previewUrl'])) : ?>
 			<a class="dw-btn" href="<?php echo $this->escape($publication['previewUrl']); ?>" target="_blank" rel="noopener">
 				<?php echo $this->translate('ADMIN_PAGE_PREVIEW'); ?>
 			</a>
+		<?php endif; ?>
+		<?php if($preview && $preview['reason'] === null) : ?>
+			<form method="post" target="_blank" action="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'page', 'action' => 'preview', 'id' => (int)$this->id], null, true)); ?>">
+				<button type="submit" class="dw-btn" aria-describedby="page-preview-state"><?php echo $this->translate('ADMIN_PAGE_PREVIEW_OPEN'); ?></button>
+			</form>
 		<?php endif; ?>
 		<?php if(!empty($publication['changes'])) : ?>
 			<form method="post" action="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'page', 'action' => 'publish', 'id' => (int)$this->id], null, true)); ?>">

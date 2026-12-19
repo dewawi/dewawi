@@ -401,6 +401,14 @@ Entwicklungsstand.
   wird nichts veröffentlicht und der Entwurf bleibt erhalten. Veröffentlichen aktiviert weder Seite noch
   Website und ändert keine Adressen, Weiterleitungen oder Startseite. Nicht veröffentlichte Seiten
   werden wie bisher direkt bearbeitet. Siehe [CMS-Entwürfe](docs/cms-drafts.md).
+- Vorschau von Website-Seiten: *Vorschau öffnen* im Seiteneditor zeigt den Entwurf (oder eine nicht
+  veröffentlichte Seite) unter der Adresse der Website, auch bevor die Website aktiv ist, mit einem Klick
+  und ohne zweite Anmeldung. Die Vorschau ist als solche gekennzeichnet, gilt eine Stunde nur für den
+  Bearbeiter, wird nie zwischengespeichert, indexiert oder von Analysen erfasst und endet mit dem
+  Veröffentlichen oder Verwerfen des Entwurfs. Der Seiteneditor nennt Website, ob sie aktiv ist und was
+  die Vorschau zeigt; der bisherige Link heißt jetzt *Öffentliche Seite ansehen*. Die Adresse
+  `site-preview` ist für Seiten reserviert. Für noch nicht aktive Websites muss der Betreiber die Adressen
+  der Verwaltung in `configs/site.ini` eintragen. Siehe [CMS-Entwürfe](docs/cms-drafts.md#preview).
 
 ### Verbesserungen
 
@@ -891,7 +899,7 @@ Entwicklungsstand.
   in einer Adresse steht und nicht zwischengespeichert oder indexiert wird. Noch nicht aktive Websites
   werden dafür nur unter ihrem Vorschaupfad aufgelöst und nur, wenn `configs/site.ini` die Verwaltung
   nennt. Die Vorschau selbst folgt mit den Entwürfen; siehe
-  [CMS-Vorschau](docs/cms-drafts.md#preview-security-contract-v1).
+  [CMS-Vorschau](docs/cms-drafts.md#preview).
 
 ### Fehlerbehebungen
 

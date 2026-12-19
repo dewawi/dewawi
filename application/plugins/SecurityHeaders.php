@@ -12,7 +12,8 @@ class Application_Plugin_SecurityHeaders extends Zend_Controller_Plugin_Abstract
 			&& Zend_Registry::get('SiteContext') instanceof DEEC_Site_Context;
 
 		$response->setHeader('X-Content-Type-Options', 'nosniff', true);
-		$response->setHeader('Referrer-Policy', 'strict-origin-when-cross-origin', true);
+		// A stricter policy a response set itself (e.g. the website preview, DEEC_Site_Preview::headers()) stays.
+		if (!$this->hasHeader($response, 'Referrer-Policy')) $response->setHeader('Referrer-Policy', 'strict-origin-when-cross-origin', true);
 		$response->setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()', true);
 		if (!$this->hasHeader($response, 'Cache-Control')) $response->setHeader('Cache-Control', 'private, no-store', true);
 
@@ -25,7 +26,9 @@ class Application_Plugin_SecurityHeaders extends Zend_Controller_Plugin_Abstract
 			return;
 		}
 
-		if (!Zend_Registry::get('SiteContext')->isIndexable()) {
+		// A website that may not be indexed is never followed either; a response that already says so keeps its own rule.
+		$robots = (string)$this->header($response, 'X-Robots-Tag');
+		if (!Zend_Registry::get('SiteContext')->isIndexable() && !(str_contains($robots, 'noindex') && str_contains($robots, 'nofollow'))) {
 			$response->setHeader('X-Robots-Tag', 'noindex, nofollow', true);
 		}
 	}

@@ -376,4 +376,5 @@
 	'MESSAGES_PAGE_DRAFT_CONFLICT' => 'The published page has been changed in another way in the meantime, so the changes were not published. Please check the page and, if necessary, discard and redo the changes.',
 	'MESSAGES_PAGE_DRAFT_MISSING' => 'This page has no unpublished changes.',
 	'MESSAGES_PAGE_DRAFT_REQUIRED' => 'This page is now edited in a draft. Please reload the page; nothing was saved.',
+	'MESSAGES_PREVIEW_UNAVAILABLE' => 'The preview cannot be opened. Please reload the page; the website needs an address and you must be allowed to edit the page.',
 );

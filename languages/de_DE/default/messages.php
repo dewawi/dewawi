@@ -376,4 +376,5 @@
 	'MESSAGES_PAGE_DRAFT_CONFLICT' => 'Die veröffentlichte Seite wurde inzwischen auf anderem Weg geändert. Die Änderungen wurden deshalb nicht veröffentlicht. Bitte die Seite prüfen und die Änderungen gegebenenfalls verwerfen und neu vornehmen.',
 	'MESSAGES_PAGE_DRAFT_MISSING' => 'Für diese Seite gibt es keine unveröffentlichten Änderungen.',
 	'MESSAGES_PAGE_DRAFT_REQUIRED' => 'Diese Seite wird inzwischen im Entwurf bearbeitet. Bitte die Seite neu laden; es wurde nichts gespeichert.',
+	'MESSAGES_PREVIEW_UNAVAILABLE' => 'Die Vorschau kann nicht geöffnet werden. Bitte laden Sie die Seite neu; die Website braucht eine Adresse und Sie müssen die Seite bearbeiten dürfen.',
 );

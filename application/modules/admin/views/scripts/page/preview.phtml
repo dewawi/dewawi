@@ -1,0 +1,25 @@
+<?php
+// Hands the preview token to the website in the body of a POST (never in an address); the CSRF token stays here.
+$preview = is_array($this->preview ?? null) ? $this->preview : null;
+$title = (string)$this->translate('ADMIN_PAGE_PREVIEW_OPEN');
+?>
+<!DOCTYPE html>
+<html lang="<?php echo $this->escape(str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale'))); ?>">
+<head>
+	<meta charset="UTF-8">
+	<meta name="robots" content="noindex, nofollow">
+	<title><?php echo $this->escape($title); ?></title>
+</head>
+<body>
+	<?php if($preview) : ?>
+		<form id="dw-preview" method="post" action="<?php echo $this->escape($preview['action']); ?>" data-dewawi-csrf="none">
+			<input type="hidden" name="token" value="<?php echo $this->escape($preview['token']); ?>">
+			<p><?php echo $this->translate('ADMIN_PAGE_PREVIEW_OPENING'); ?></p>
+			<button type="submit"><?php echo $this->escape($title); ?></button>
+		</form>
+		<script>document.getElementById('dw-preview').submit();</script>
+	<?php else : ?>
+		<p role="alert"><?php echo $this->translate('MESSAGES_PREVIEW_UNAVAILABLE'); ?></p>
+	<?php endif; ?>
+</body>
+</html>

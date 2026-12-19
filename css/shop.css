@@ -212,6 +212,22 @@ a:hover {
 	transform: translateY(0);
 }
 
+/* Marks a preview of unpublished content (Shops_PreviewController); stays visible while scrolling. */
+.dw-preview-bar {
+	position: sticky;
+	top: 0;
+	z-index: 1030;
+	padding: .5rem 0;
+	border-bottom: 1px solid var(--dw-site-color-warning);
+	background: var(--dw-site-color-warning-bg);
+	color: var(--dw-site-color-text);
+}
+
+.dw-preview-bar strong {
+	margin-right: .5rem;
+	color: var(--dw-site-color-warning);
+}
+
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,

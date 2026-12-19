@@ -40,7 +40,7 @@ $pdo = new PDO('mysql:unix_socket=' . $socket, 'root', '', [PDO::ATTR_ERRMODE =>
 $pdo->exec('CREATE DATABASE site_preview CHARACTER SET utf8mb4');
 $pdo->exec('USE site_preview');
 $structure = file_get_contents($root . '/install/config/structure.sql');
-foreach (['user', 'client', 'shop', 'page', 'mailbox', 'config'] as $table) {
+foreach (['user', 'client', 'shop', 'page', 'pagedraft', 'mailbox', 'config'] as $table) {
 	check(preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`' . $table . '` \(.*?\n\) ENGINE=[^;]+;/s', $structure, $match) === 1, 'Schema missing: ' . $table);
 	$pdo->exec($match[0]);
 }
@@ -133,6 +133,37 @@ check(fails(fn() => DEEC_Site_Preview::issue($db, 11, 50, $now)) === 'MESSAGES_P
 	&& !is_file(BASE_PATH . '/configs/mail-credentials.key'), 'Missing key replaced or ignored');
 rename(BASE_PATH . '/configs/key.saved', BASE_PATH . '/configs/mail-credentials.key');
 check(DEEC_Site_Preview::accept($db, $issued['token'], $live, 50, $now) !== null, 'Restored key does not open earlier tokens');
+
+// Version 2: a page with a draft is previewed from exactly that draft. Later saves of the draft stay visible; discarding,
+// publishing or replacing it ends the preview, also when the database hands out the same draft id again.
+$pdo->exec("INSERT INTO pagedraft (id, pageid, data, basehash, clientid, created) VALUES (70, 50, '{}', '" . str_repeat('a', 64) . "', 1, '2026-12-19 10:00:00')");
+$drafted = DEEC_Site_Preview::issue($db, 11, 50, $now);
+$claims = DEEC_Site_Preview::accept($db, $drafted['token'], $live, 50, $now);
+check(array_keys($claims) === ['v', 'client', 'site', 'page', 'draft', 'revision', 'user', 'expires'] && $claims['v'] === 2 && $claims['draft'] === 70
+	&& preg_match('/^[0-9a-f]{64}$/D', $claims['revision']) === 1 && !str_contains((string)base64_decode(substr($drafted['token'], 3)), '"draft"'), 'Draft preview not bound to its draft');
+$pdo->exec("UPDATE pagedraft SET data = '{\"title\":\"Saved later\"}', modified = '2026-12-19 10:05:00' WHERE id = 70");
+check(DEEC_Site_Preview::accept($db, $drafted['token'], $live, 50, $now) == $claims, 'A later save of the same draft ended the preview');
+check(DEEC_Site_Preview::accept($db, $issued['token'], $live, 50, $now) !== null, 'Version 1 preview of the page refused while a draft exists');
+foreach (['basehash = \'' . str_repeat('b', 64) . '\'' => 'draft taken over again from the published page', "created = '2026-12-19 11:00:00'" => 'draft created again under the same id',
+	'pageid = 51' => 'draft of another page'] as $change => $case) {
+	$pdo->exec('UPDATE pagedraft SET ' . $change . ' WHERE id = 70');
+	check(DEEC_Site_Preview::accept($db, $drafted['token'], $live, 50, $now) === null, 'Preview of a replaced draft accepted: ' . $case);
+	$pdo->exec("UPDATE pagedraft SET pageid = 50, basehash = '" . str_repeat('a', 64) . "', created = '2026-12-19 10:00:00' WHERE id = 70");
+	check(DEEC_Site_Preview::accept($db, $drafted['token'], $live, 50, $now) !== null, 'Draft preview not usable again after: ' . $case);
+}
+$pdo->exec('UPDATE pagedraft SET clientid = 3 WHERE id = 70');
+check(DEEC_Site_Preview::accept($db, $drafted['token'], $live, 50, $now) === null, 'Draft of another tenant previewed');
+$pdo->exec('DELETE FROM pagedraft WHERE id = 70');
+check(DEEC_Site_Preview::accept($db, $drafted['token'], $live, 50, $now) === null, 'Discarded or published draft still previewed');
+$pdo->exec("INSERT INTO pagedraft (id, pageid, data, basehash, clientid, created) VALUES (71, 50, '{}', '" . str_repeat('a', 64) . "', 1, '2026-12-19 10:00:00')");
+check(DEEC_Site_Preview::accept($db, $drafted['token'], $live, 50, $now) === null && DEEC_Site_Preview::issue($db, 11, 50, $now)['action'] === $drafted['action'], 'Preview moved to a new draft');
+// A version 2 token without draft claims, or a version 1 token with them, is no preview.
+foreach ([['v' => 2, 'client' => 1, 'site' => 5, 'page' => 50, 'user' => 11, 'expires' => $now + 60], ['v' => 1, 'client' => 1, 'site' => 5, 'page' => 50, 'draft' => 71, 'revision' => 'x', 'user' => 11, 'expires' => $now + 60],
+	['v' => 2, 'client' => 1, 'site' => 5, 'page' => 50, 'draft' => 71, 'revision' => 7, 'user' => 11, 'expires' => $now + 60], ['v' => '2', 'client' => 1, 'site' => 5, 'page' => 50, 'user' => 11, 'expires' => $now + 60]] as $index => $forged) {
+	$token = DEEC_Mail_Credentials::seal($db, 'preview', ['site' => 5, 'page' => 50], json_encode($forged));
+	check(DEEC_Site_Preview::accept($db, $token, $live, 50, $now) === null, 'Claims of the wrong shape accepted: ' . $index);
+}
+$pdo->exec('DELETE FROM pagedraft');
 
 // Inactive websites answer their preview path only, when nothing else claims the address and it is no administration address.
 $resolver = new DEEC_Site_Resolver();

@@ -1,0 +1,21 @@
+<?php
+// Standalone: a refused preview shows nothing of the website, not even its layout, menus or name.
+$css = '/library/Bootstrap/bootstrap-5.3.9.min.css';
+$title = (string)$this->translate('SHOPS_PREVIEW_UNAVAILABLE_TITLE');
+?>
+<!DOCTYPE html>
+<html lang="<?php echo $this->escape(str_replace('_', '-', (string)$this->siteContext->getLanguage())); ?>">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="robots" content="noindex, nofollow">
+	<title><?php echo $this->escape($title); ?></title>
+	<link rel="stylesheet" href="<?php echo $this->baseUrl() . $css . (is_file(BASE_PATH . $css) ? '?v=' . substr(hash_file('sha256', BASE_PATH . $css), 0, 12) : ''); ?>">
+</head>
+<body>
+	<main class="container py-5">
+		<h1 class="h3"><?php echo $this->escape($title); ?></h1>
+		<p><?php echo $this->escape($this->translate('SHOPS_PREVIEW_UNAVAILABLE_MESSAGE')); ?></p>
+	</main>
+</body>
+</html>

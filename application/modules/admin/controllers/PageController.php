@@ -48,6 +48,7 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 			'draftid' => $this->draft ? (int)$this->draft['id'] : 0,
 			'changes' => $draftStatus === 'changed',
 		];
+		$viewModel['pagePreview'] = $shop ? $this->previewState($shop, $draftStatus) : null;
 		$viewModel['breadcrumbTrail'] = array_merge(
 			[['label' => $this->view->translate('PAGE'), 'url' => $this->view->url(['module' => 'admin', 'controller' => 'page', 'action' => 'index'], null, true)]],
 			$shop ? [['label' => (string)$shop['title'], 'url' => $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'edit', 'id' => $shopId], null, true)]] : [],
@@ -196,6 +197,44 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 	public function discardAction()
 	{
 		return $this->changeDraft('discard', 'MESSAGES_PAGE_DRAFT_DISCARDED');
+	}
+
+	// Opens the preview on the website's own address (DEEC_Site_Preview): a token for the draft, or for the page while it is
+	// edited directly, that the browser posts there at once. A POST with the CSRF token; the token never enters an address.
+	public function previewAction()
+	{
+		$response = $this->getResponse()->setHeader('Cache-Control', 'private, no-store', true)->setHeader('Referrer-Policy', 'no-referrer', true);
+		if (!$this->getRequest()->isPost()) {
+			$response->setHttpResponseCode(405)->setHeader('Allow', 'POST', true);
+			$this->disableView();
+			return;
+		}
+		$this->_helper->layout->disableLayout();
+		$id = (int)$this->_getParam('id', 0);
+		try {
+			if (!(new Admin_Model_DbTable_Page())->getById($id)) throw new DomainException('MESSAGES_PREVIEW_UNAVAILABLE');
+			$this->view->preview = DEEC_Site_Preview::issue(Zend_Db_Table::getDefaultAdapter(), (int)Zend_Registry::get('User')['id'], $id);
+		} catch (DomainException $e) {
+			$response->setHttpResponseCode(409);
+			$this->view->preview = null;
+		}
+	}
+
+	// What the preview button tells before it is used: website, whether it is active, what the preview shows, or why it cannot.
+	private function previewState(array $shop, string $draftStatus): array
+	{
+		$active = !empty($shop['activated']);
+		$address = DEEC_Site_Context::parseCanonicalUrl((string)($shop['url'] ?? ''));
+		$administration = $active ? [] : DEEC_Site_Resolver::administrationAddresses();
+		$reason = null;
+		if (!$address) $reason = 'ADMIN_PAGE_PREVIEW_NO_ADDRESS';
+		elseif (!$active && (!$administration || (new DEEC_Site_Resolver())->coversAdministrationAddresses($address['url'], $administration))) $reason = 'ADMIN_PAGE_PREVIEW_NOT_SET_UP';
+		return [
+			'site' => (string)($shop['title'] ?? ''),
+			'siteActive' => $active,
+			'reason' => $reason,
+			'shows' => ['changed' => 'ADMIN_PAGE_PREVIEW_SHOWS_CHANGES', 'published' => 'ADMIN_PAGE_PREVIEW_SHOWS_PUBLISHED'][$draftStatus] ?? 'ADMIN_PAGE_PREVIEW_SHOWS_UNPUBLISHED',
+		];
 	}
 
 	// Publishing and discarding are deliberate form submissions (POST with the CSRF token) that return to the page editor.

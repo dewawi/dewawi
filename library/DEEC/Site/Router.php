@@ -10,7 +10,7 @@ class DEEC_Site_Router
 			'robots.txt', 'sitemap.xml', 'search', 'contact', 'inquiry', 'cart',
 			'checkout', 'cookie-consent', 'products-de.xml', 'product', 'files',
 			'media', 'cache', 'library', 'admin', 'user', 'users', 'login', 'logout',
-			'email-delivery', 'campaigns',
+			'email-delivery', 'campaigns', DEEC_Site_Preview::PATH,
 		], true);
 	}
 
@@ -156,6 +156,17 @@ class DEEC_Site_Router
 				'controller' => 'search',
 				'action' => 'index'
 			)
+		));
+
+		// Preview of unpublished pages (Shops_PreviewController); the path is reserved, so no page or redirect can take it.
+		$router->addRoute('site_preview', new Zend_Controller_Router_Route(
+			DEEC_Site_Preview::PATH . '/:id',
+			array(
+				'module' => 'shops',
+				'controller' => 'preview',
+				'action' => 'index'
+			),
+			array('id' => '[1-9][0-9]{0,9}')
 		));
 
 		$router->addRoute('site_consent', new Zend_Controller_Router_Route(

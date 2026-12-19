@@ -1,6 +1,6 @@
 # CMS: drafts and published content
 
-Status 2026-12-19: drafts are implemented for 1.2.0 (migration `1.1.9-1.2.0/037-page-drafts.sql`, `Admin_Service_PageDraft`); the preview below is a separate step.
+Status 2026-12-19: drafts and their preview are implemented for 1.2.0 (migration `1.1.9-1.2.0/037-page-drafts.sql`, `Admin_Service_PageDraft`, `Shops_PreviewController`).
 
 ## Behaviour
 
@@ -15,9 +15,15 @@ Status 2026-12-19: drafts are implemented for 1.2.0 (migration `1.1.9-1.2.0/037-
 - **Tenants and rights** as for `page`/`pageblock`: every draft query is limited to the tenant; editing, publishing and discarding belong to the administrators of the tenant, like the rest of the website administration. There is no separate approval right yet.
 - **Deletion**: drafts and their blocks are removed physically on publishing and discarding; the foreign keys (`RESTRICT`) keep a draft from losing its page and a draft block from losing its draft.
 
-## Preview (security contract v1)
+## Preview
 
-Implemented 2026-12-19 by the security session: `DEEC_Site_Preview` (token, checks, response headers, cookie options) and the resolution of a website that is not active yet for its preview path (`DEEC_Site_Resolver::resolvePreview()`, `Bootstrap`). The preview controller (`Shops_PreviewController`), the editor button and the texts belong to the website integration.
+`DEEC_Site_Preview` (token, checks, response headers, cookie options) and the resolution of a website that is not active yet for its preview path (`DEEC_Site_Resolver::resolvePreview()`, `Bootstrap`) come from the security contract; `Shops_PreviewController` (route `site_preview`, `<base path>/site-preview/<page>`, reserved in `DEEC_Site_Router::isReservedPath()`), the editor button (`Admin_PageController::previewAction()`) and the texts are the website integration.
+
+**In the page editor** the button *Vorschau öffnen* sits beside the publication status and tells the website, whether it is active, and what the preview shows (the draft with unpublished changes, the draft equal to the published version, or the unpublished page). Without a website address, or for a website that is not active yet while `configs/site.ini` names no administration address, it says why there is no preview instead of offering a button that leads nowhere. The public page link is called *Öffentliche Seite ansehen*.
+
+**On the website** the preview renders through the normal templates (`page/index.phtml`, the start page through `index/index.phtml`) with a sticky *Vorschau* bar saying what is shown and, if so, that the website is not active yet; `robots` `noindex, nofollow`, no canonical link, no analytics and no consent panel. A refused preview (403, also for a missing cookie) is a standalone page in the language of the website, without its layout, menus or name, so nothing of a website that is not active yet becomes visible.
+
+**Version 2 (drafts):** `issue()` binds the token to the page's draft when it has one (`draft`, `revision`, exact key list, `v` = 2); without a draft it stays version 1. `revision` is the identity of the draft (sha256 of id, page, `basehash` and creation time), not of its content: saving the draft again keeps the open preview current, while discarding, publishing or a draft created again (also under a reused id) ends it. `accept()` checks the draft on every request; the preview reads the drafted fields from `pagedraft` and the blocks from `pagedraftblock` only, never the published blocks.
 
 **Flow**
 
@@ -40,7 +46,7 @@ Implemented 2026-12-19 by the security session: `DEEC_Site_Preview` (token, chec
 - A website that is not active yet is resolved for its preview path only, when exactly one inactive website matches, no active website uses the address, the operator file `configs/site.ini` names the administration's addresses (without it no inactive website is previewed) and the website's address is not one of them ([website addresses](site-domain-verification.md)). Every other path of such an address stays unknown (404) as before. An active website answering a path above the preview path (e.g. at the root of the host) takes the request, so an inactive website below it cannot be previewed.
 - Passing the preview on is not supported: the address contains no token. Whoever has to see a draft needs an account that may edit the page.
 
-**For the website integration (W5):** when drafts exist, `issue()` adds the draft and its revision to the claims (version 2) and `accept()` refuses a discarded or replaced draft; the preview renders the draft through the normal templates, never the live tables. `tests/security/site-preview-db.py` covers the cases above and must stay green.
+Tests: `tests/security/site-preview-db.py` (token, revocation, version 2 draft binding, inactive websites) and `tests/site/site-preview-http.py` (editor button, CSRF, the hand-over, cookie, rendering of draft, unpublished page and start page, refusals without content, reserved address, inactive website).
 
 ## Tests
 

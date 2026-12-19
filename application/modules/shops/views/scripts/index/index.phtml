@@ -53,7 +53,7 @@ $content = str_replace('{contact}', $contact, $content);
 
 <?php if ($pageblocks): ?>
 
-	<?php echo $this->RenderPageBlocks($pageblocks, !$contentHasH1); ?>
+	<?php echo $this->RenderPageBlocks($pageblocks, !$contentHasH1, $this->pageblockChildren ?? null); ?>
 
 <?php else: ?>
 

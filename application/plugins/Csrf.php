@@ -14,6 +14,8 @@ class Application_Plugin_Csrf extends Zend_Controller_Plugin_Abstract
 		'tag' => ['index'], 'search' => ['index'], 'robots' => ['index'], 'sitemap' => ['index'], 'redirect' => ['index'],
 		'consent' => ['save'], 'cart' => ['index', 'add', 'update', 'count', 'remove', 'clear'],
 		'checkout' => ['index', 'send', 'success'], 'contact' => ['send', 'success', 'error'], 'inquiry' => ['index', 'success'],
+		// The preview token posted from the administration replaces the CSRF token (DEEC_Site_Preview).
+		'preview' => ['index'],
 	];
 	private ?string $verifiedToken = null;
 

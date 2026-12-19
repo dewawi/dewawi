@@ -11,10 +11,12 @@ $themeFile = BASE_PATH . '/css/themes/' . $theme . '.css';
 $activeTheme = $theme !== 'default' && is_file($themeFile) ? $theme : 'default';
 // A theme declares a dark color mode in its header comment, e.g. /* dw-site-mode: dark */, so Bootstrap renders its controls dark.
 $themeMode = $activeTheme !== 'default' && preg_match('~/\*\s*dw-site-mode:\s*dark\s*\*/~', (string)file_get_contents($themeFile, false, null, 0, 1024)) ? 'dark' : 'light';
-$home = $this->controller === 'index' && $this->action === 'index';
-$hasAnalytics = $this->siteContext->hasAnalytics();
+// A preview (Shops_PreviewController) is marked as such, never indexed and never counted by analytics.
+$preview = is_array($this->sitePreview ?? null) ? $this->sitePreview : null;
+$home = $this->controller === 'index' && $this->action === 'index' || $preview && ($this->page['type'] ?? '') === 'home';
+$hasAnalytics = $this->siteContext->hasAnalytics() && !$preview;
 $analyticsConsent = $this->siteContext->getAnalyticsConsentState();
-$analyticsAllowed = $this->siteContext->canLoadAnalytics();
+$analyticsAllowed = $this->siteContext->canLoadAnalytics() && !$preview;
 $analyticsEventInterface = $this->siteContext->getAnalyticsEventInterface();
 $conversionEvents = is_array($this->conversionEvents ?? null) ? $this->conversionEvents : [];
 $consentReturn = (string)($_SERVER['REQUEST_URI'] ?? '/');
@@ -37,7 +39,7 @@ foreach ($menus as $menu) {
 	}
 }
 
-if (!$this->siteContext->isIndexable()) $this->headMeta()->setName('robots', 'noindex, nofollow');
+if ($preview || !$this->siteContext->isIndexable()) $this->headMeta()->setName('robots', 'noindex, nofollow');
 $siteMetadata = $this->SiteMetadata()->finalize();
 
 echo $this->doctype();
@@ -58,6 +60,15 @@ echo $this->doctype();
 </head>
 <body class="dw-theme-<?php echo $this->escape($activeTheme); ?>" data-theme="<?php echo $this->escape($activeTheme); ?>">
 	<a class="dw-skip-link" href="#main-content"><?php echo $this->translate('SHOPS_SKIP_TO_CONTENT'); ?></a>
+	<?php if($preview) : ?>
+		<div class="dw-preview-bar" role="status">
+			<div class="container">
+				<strong><?php echo $this->translate('SHOPS_PREVIEW'); ?></strong>
+				<?php echo $this->escape($this->translate($preview['status'])); ?>
+				<?php if(empty($preview['siteActive'])) echo $this->escape($this->translate('SHOPS_PREVIEW_SITE_INACTIVE')); ?>
+			</div>
+		</div>
+	<?php endif; ?>
 	<header class="dw-site-header<?php echo $home ? ' home' : ''; ?>">
 		<nav class="navbar navbar-expand-xl" aria-label="<?php echo $this->translate('SHOPS_MAIN_NAVIGATION'); ?>">
 			<div class="container">

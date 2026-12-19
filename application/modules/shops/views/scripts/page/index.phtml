@@ -35,7 +35,7 @@ foreach ($pageblocks as $pageblock) {
 <?php endif; ?>
 
 <?php if ($pageblocks): ?>
-	<?php echo $this->RenderPageBlocks($pageblocks, !$contentHasH1); ?>
+	<?php echo $this->RenderPageBlocks($pageblocks, !$contentHasH1, $this->pageblockChildren ?? null); ?>
 <?php endif; ?>
 
 <?php if (trim($content) !== ''): ?>
