@@ -119,6 +119,14 @@ UPDATE pageblock SET deleted = 1 WHERE id = 14;
     operator_file.write_text('[administration]\nurl[] = "not an address"\n')
     status, result = admin.save('shop', copy, {'url': 'http://unrelated.invalid', 'activated': '1'})
     check(result.get('message') == 'MESSAGES_SITE_URL_ADMINISTRATION_INVALID' and site.value(f"SELECT activated FROM shop WHERE id = {copy}") == '0', 'Unclear operator file did not stop the operator: %s' % result)
+    # A tenant administrator (not the operator) is told whom to ask, with an unclear file and without one.
+    site.sql('UPDATE user SET operator = 0 WHERE id = 1')
+    for present in [True, False]:
+        if not present: operator_file.unlink()
+        status, result = admin.save('shop', copy, {'url': 'http://unrelated.invalid', 'activated': '1'})
+        check(result.get('message') == 'MESSAGES_SITE_URL_ADMINISTRATION_UNKNOWN' and site.value(f"SELECT activated FROM shop WHERE id = {copy}") == '0', 'Tenant administrator activated an address without known administration addresses: %s' % result)
+    site.sql('UPDATE user SET operator = 1 WHERE id = 1')
+    operator_file.write_text('[administration]\nurl[] = "not an address"\n')
     status, result = admin.save('shop', copy, {'url': 'http://prepared.invalid'})
     check(result.get('ok') is True, 'Unclear operator file blocked preparing an inactive website: %s' % result)
     operator_file.unlink()

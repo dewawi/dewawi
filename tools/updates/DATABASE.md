@@ -541,24 +541,21 @@ own approval. No SQL migration executes on GET or the read-only check POST.
 ## Authorization compatibility
 
 `DEEC_SystemOperator::allowed()` verifies the authenticated account ID, `admin=1`,
+`operator=1` (missing or NULL before migration 1.2.0/036: every administrator),
 active and undeleted flags. The account is loaded again from the database at
 execution and before each SQL statement; UI approval additionally requires exact
 CSRF, session and user binding (requests of earlier versions also keep their
 selected-tenant binding). The selected tenant does not matter for new requests:
 update authority is installation-wide, a tenant switch in the same session keeps
 the request, another user, session or a new login never inherits it, and a
-revoked, deactivated or deleted administrator is refused before acceptance and
+revoked, deactivated or deleted operator is refused before acceptance and
 before every statement, in the browser and in the terminal. A tenant's module permissions or
 parent-child selection alone never confer update authority. Parent-child data
 sharing and feature entitlements do not alter the update gate.
 
-The existing `admin` flag also bypasses ordinary admin-module ACL checks; it is
-not separated into “tenant administrator” and “installation operator” in this
-product. This task preserves that established authority, including cross-tenant
-operation, and introduces no new role or entitlement. If the product must prevent
-some current `admin=1` accounts from managing updates, a separate installation
-operator grant with explicit assignment/revocation and upgrade provisioning must
-be approved. It must cover menus, ACL/controller, HTTP approval and CLI statement
-guards together. Making that grant default-deny would remove existing operator
-access until provisioned; copying all existing administrators would retain today's
-scope. No implicit migration of authority is performed here.
+Migration 1.2.0/036 separates the installation operator (`user.operator`) from the
+tenant administrator (`admin`, which keeps the ordinary administration of its own
+tenant and its children). It copies `admin` into `operator`, so every existing
+administrator keeps update authority; operators who should only administer their
+tenant are set to 0 afterwards ([operators](../../docs/operators.md)). Menus,
+ACL/controller, HTTP approval and the CLI statement guards apply the same rule.

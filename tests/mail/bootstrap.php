@@ -25,7 +25,8 @@ Zend_Controller_Action_HelperBroker::addPath($root . '/application/controllers/h
 // Tenant 2 is a child of tenant 1 and shares contacts/items, as in Bootstrap::_initClient().
 function mailActor(int $id, int $client, int $admin = 0): void {
 	Zend_Auth::getInstance()->getStorage()->write((object)['id' => $id, 'clientid' => $client]);
-	Zend_Registry::set('User', ['id' => $id, 'name' => 'Member ' . $id, 'clientid' => $client, 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
+	// Administrators of these fixtures operate the installation too (DEEC_SystemOperator, migration 1.2.0/036).
+	Zend_Registry::set('User', ['id' => $id, 'name' => 'Member ' . $id, 'clientid' => $client, 'admin' => $admin, 'operator' => $admin, 'activated' => 1, 'deleted' => 0]);
 	Zend_Registry::set('Client', ['id' => $client, 'parentid' => $client === 2 ? 1 : 0, 'modules' => $client === 2 ? ['contacts' => 1, 'items' => 1, 'sales' => 2] : []]);
 	Zend_Registry::set('Config', ['timezone' => 'Europe/Berlin']);
 }

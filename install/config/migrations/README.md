@@ -142,7 +142,10 @@ renames the tables of 031-033 for every module (`mailknowledge` → `librarydocu
 `librarypackage`, `mailknowledgepackageitem` → `librarypackageitem`) and their foreign keys, keeping every row, id
 and column; it adds `librarycontent` (each content of a tenant once, filled from the versions, which refer to it
 instead of being unique themselves), `librarydocument.record`/`recordid` (a file kept with one record only) and
-`libraryuse` (documents used by a record); it releases, moves and removes nothing. The 1.1.8
+`libraryuse` (documents used by a record); it releases, moves and removes nothing. 036 adds `user.operator` (operator
+of the installation, separate from the tenant administrator `admin`): it is created empty, filled with `admin`, so every
+administrator stays an operator, and then defaults to 0 for new accounts; until it is filled DEWAWI treats every
+administrator as an operator, so no step of the update can lock the operators out. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

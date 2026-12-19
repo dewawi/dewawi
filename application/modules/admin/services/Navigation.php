@@ -57,8 +57,8 @@ class Admin_Service_Navigation
 		'export' => ['group' => 'data', 'label' => 'ADMIN_EXPORT', 'controller' => 'export'],
 		'updates' => ['group' => 'system', 'label' => 'UPDATES_TITLE', 'controller' => 'updates', 'requires' => 'systemOperator'],
 		'storage' => ['group' => 'system', 'label' => 'ADMIN_STORAGE', 'controller' => 'storage', 'requires' => 'systemOperator'],
-		'info' => ['group' => 'system', 'label' => 'ADMIN_INFO', 'controller' => 'info'],
-		'module' => ['group' => 'system', 'label' => 'ADMIN_MODULES', 'controller' => 'module'],
+		'info' => ['group' => 'system', 'label' => 'ADMIN_INFO', 'controller' => 'info', 'requires' => 'systemOperator'],
+		'module' => ['group' => 'system', 'label' => 'ADMIN_MODULES', 'controller' => 'module', 'requires' => 'systemOperator'],
 	];
 
 	/** Admin pages without an own entry that belong to a listed function. */

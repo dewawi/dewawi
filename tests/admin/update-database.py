@@ -241,7 +241,7 @@ def run(c):
     # A current fresh schema can contain unrecorded feature objects. Never infer completion.
     fresh(baseline=False); sql('DROP TABLE user,permission,tenant_fixture',c['database'])
     sql((c['ROOT']/'install/config/structure.sql').read_text(),c['database'])
-    sql("INSERT INTO user (id,password,clientid,admin,activated,deleted) VALUES (42,'fixture',7,1,1,0)",c['database'])
+    sql("INSERT INTO user (id,password,clientid,admin,operator,activated,deleted) VALUES (42,'fixture',7,1,1,1,0)",c['database'])
     c['catalog'](None)
     post('prepare'); post('run',evidence()); post('prepare',expected=409)
     check(sql('SELECT migration_id FROM dewawi_schema_migration',c['database'])=='baseline/1.1.8','Fresh schema inferred an executed feature from existing tables')

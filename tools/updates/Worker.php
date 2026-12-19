@@ -3,6 +3,7 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/Files.php';
 require_once dirname(__DIR__) . '/migrations/Migrator.php';
+require_once dirname(__DIR__, 2) . '/library/DEEC/SystemOperator.php';
 
 class DewawiUpdateWorker
 {
@@ -110,8 +111,9 @@ class DewawiUpdateWorker
 
     private function operator(int $id): void
     {
-        $user = $this->db->fetchRow('SELECT id, admin, activated, deleted FROM user WHERE id = ?', [$id]);
-        if (!$user || (int)$user['admin'] !== 1 || (int)$user['activated'] !== 1 || (int)$user['deleted'] !== 0) throw new RuntimeException('operator_denied');
+        // All columns: user.operator exists only after migration 1.2.0/036, which may be the one this run executes.
+        $user = $this->db->fetchRow('SELECT * FROM user WHERE id = ?', [$id]);
+        if (!$user || !DEEC_SystemOperator::account($user, true)) throw new RuntimeException('operator_denied');
     }
 
     public function tick(bool $publishOnly = false): array

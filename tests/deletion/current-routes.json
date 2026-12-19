@@ -1,7 +1,7 @@
 {
     "counts": {
         "routes": 94,
-        "methods": 211,
+        "methods": 212,
         "mutation_candidates": 216,
         "button_candidates": 399
     },

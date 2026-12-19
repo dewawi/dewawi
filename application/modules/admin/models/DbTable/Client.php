@@ -6,7 +6,7 @@ class Admin_Model_DbTable_Client extends DEEC_Model_DbTable_Entity
 
 	protected function prepareCreateData(array $data): array
 	{
-		if (empty($this->_user['admin'])) {
+		if (!DEEC_SystemOperator::allowed()) {
 			$data['parentid'] = (int)$this->_user['clientid'];
 		}
 
@@ -18,7 +18,8 @@ class Admin_Model_DbTable_Client extends DEEC_Model_DbTable_Entity
 
 	protected function prepareUpdateData(array $data): array
 	{
-		if (empty($this->_user['admin'])) {
+		// Only the operator places tenants in the hierarchy and switches them on or off.
+		if (!DEEC_SystemOperator::allowed()) {
 			unset($data['parentid'], $data['activated']);
 		}
 
@@ -27,7 +28,7 @@ class Admin_Model_DbTable_Client extends DEEC_Model_DbTable_Entity
 
 	protected function getAccessWhere(): array
 	{
-		if (!empty($this->_user['admin'])) {
+		if (DEEC_SystemOperator::allowed()) {
 			return [];
 		}
 

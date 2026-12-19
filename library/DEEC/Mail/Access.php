@@ -29,7 +29,7 @@ final class DEEC_Mail_Access
 		try {
 			$account = (new Users_Model_DbTable_User())->getActiveUserById($userId);
 			if (!$account) return null;
-			Zend_Registry::set('User', ['clientid' => $clientId] + array_intersect_key($account, array_flip(['id', 'username', 'name', 'email', 'admin', 'activated', 'deleted'])));
+			Zend_Registry::set('User', ['clientid' => $clientId] + array_intersect_key($account, array_flip(['id', 'username', 'name', 'email', 'admin', 'operator', 'activated', 'deleted'])));
 			$clients = new Application_Model_DbTable_Client();
 			if (!array_key_exists($clientId, $clients->getSwitchableClients())) return null;
 			Zend_Registry::set('Client', Application_Model_DbTable_Client::modules($clients->getClient()));

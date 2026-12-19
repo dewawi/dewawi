@@ -67,6 +67,8 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 				'smtphost' => $account['smtphost'],
 				'smtpuser' => $account['smtpuser'],
 				'admin' => $account['admin'],
+				// Missing before migration 1.2.0/036: every administrator stays an operator (DEEC_SystemOperator).
+				'operator' => $account['operator'] ?? null,
 				'clientid' => $account['clientid'],
 				'activated' => $account['activated'],
 				'deleted' => $account['deleted']
@@ -83,6 +85,8 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 			}
 
 			$user['clientid'] = $clientId;
+			// 'admin' means administrator of the selected tenant (DEEC_SystemOperator::administers()).
+			if(!empty($user['admin']) && !DEEC_SystemOperator::administers($account, $clientDb->fetchRow($clientDb->select()->where('id = ?', $clientId))?->toArray() ?? [])) $user['admin'] = 0;
 			Zend_Registry::set('User', $user);
 
 			// The session keeps only the account and the selected client; account data is read for each request.

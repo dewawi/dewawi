@@ -93,8 +93,9 @@ class DewawiDatabaseUpdates
 
     private function operator(int $id): void
     {
-        $u = $this->db->fetchRow('SELECT id, admin, activated, deleted FROM user WHERE id = ?', [$id]);
-        if (!$u || (int)$u['admin'] !== 1 || (int)$u['activated'] !== 1 || (int)$u['deleted'] !== 0) throw new RuntimeException('authentication');
+        // All columns: user.operator exists only after migration 1.2.0/036, which may be the one this guard protects.
+        $u = $this->db->fetchRow('SELECT * FROM user WHERE id = ?', [$id]);
+        if (!$u || !DEEC_SystemOperator::account($u, true)) throw new RuntimeException('authentication');
     }
 
     public function authorize(array $post, array $keys): void

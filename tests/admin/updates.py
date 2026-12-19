@@ -174,7 +174,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-') as directory:
                 check(status == 200 and 'UPDATES_' not in body and 'APP_VERSION_' not in body, 'Broken or untranslated overview: '+state+' '+locale)
                 check(not any(secret in body for secret in ['fixture-secret', 'PRIVATE_', 'CREATE TABLE', 'SELECT *', str(work), 'sqlstate_42000']), 'SQL, secret or private path leaked')
                 check('Prüfung erforderlich' in body if locale == 'de_DE' else 'Verification required' in body, 'Verification limitation not shown')
-        for role in ['reader', 'guest', 'inactive', 'deleted', 'mismatch']:
+        for role in ['reader', 'nonoperator', 'guest', 'inactive', 'deleted', 'mismatch']:
             for direct in ['', '&direct=1']:
                 for tenant in [7, 8, 9]:
                     status, body, _ = request('/admin/updates/index?role='+role+'&tenant='+str(tenant)+direct)
@@ -188,7 +188,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-') as directory:
                 dashboard = request('/fixture-dashboard'+query)[1]
                 check('/admin/updates' in menu and 'UPDATES_' not in menu, 'Administrator menu entry missing')
                 check(dashboard.count('href="/admin/updates"') == 1 and 'dw-admin-nav' not in dashboard, 'Administration overview and menu disagree')
-        for role in ['reader', 'guest', 'inactive', 'deleted', 'mismatch']:
+        for role in ['reader', 'nonoperator', 'guest', 'inactive', 'deleted', 'mismatch']:
             check('/admin/updates' not in request('/fixture-dashboard?role='+role)[1], 'Dashboard exposed updates to an unauthorized account')
         for method in ['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']:
             status, _, headers = request(method=method)

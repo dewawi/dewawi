@@ -867,6 +867,16 @@ Entwicklungsstand.
   Aktivieren und Ändern einer Adresse wird unter einer Sperre gegen den aktuellen Stand geprüft;
   zuvor konnten zwei aktive Websites dieselbe Adresse erhalten. Siehe
   [Website-Adressen](docs/site-domain-verification.md).
+- Betreiber der Installation und Mandanten-Administratoren getrennt: Updates und
+  Datenbankmigrationen, die Dateiablage aller Mandanten, die Serverinformationen, die globale
+  Modultabelle, Anlegen, Kopieren und Löschen von Mandanten sowie die Auswahl jedes Mandanten stehen
+  nur dem Betreiber zu und werden auf dem Server geprüft. Bisher konnte jeder Administrator jeden
+  Mandanten auswählen und verwalten und die Dateiablage aller Mandanten einsehen und kopieren.
+  Administratoren eines Mandanten verwalten ihren Mandanten und dessen Untermandanten; einen
+  übergeordneten Mandanten, den sie für geteilte Daten auswählen, nutzen sie mit ihren
+  Benutzerrechten. Betreiberkonten öffnet, ändert oder löscht nur ein Betreiber, der letzte aktive
+  Betreiber kann nicht deaktiviert werden. Die Serverinformationen zeigen keine Umgebungsvariablen und
+  Anfrage-Header mehr. Siehe [Betreiber und Mandanten-Administratoren](docs/operators.md).
 
 ### Fehlerbehebungen
 
@@ -1157,6 +1167,10 @@ Entwicklungsstand.
   `maildraftfile.knowledgefileid` und `knowledgerevision` (Unterlage als Verweis im Entwurf) mit
   Fremdschlüssel auf `mailknowledgefile`; vorhandene Entwurfsanlagen bleiben unverändert, keine
   Datenänderung. Ändert eine bestehende Tabelle, läuft daher über den Terminalweg.
+- `1.1.9-1.2.0/036-user-operator.sql`: neue Spalte `user.operator` (`tinyint(1) NOT NULL DEFAULT 0`,
+  Betreiber der Installation). Alle zum Zeitpunkt der Migration vorhandenen Administratoren werden
+  Betreiber; solange die Spalte fehlt oder leer ist, gilt jeder Administrator als Betreiber, sodass
+  kein Zwischenschritt des Updates die Betreiber aussperrt.
 
 ### Upgrade-Hinweise
 
@@ -1324,6 +1338,11 @@ Entwicklungsstand.
   `configs/site.sample.ini` nach `configs/site.ini` kopieren und alle Adressen eintragen, unter denen
   DEWAWI selbst erreichbar ist (Datei in die Sicherung aufnehmen; sie wird nicht ausgeliefert). Ohne
   Datei können nur Betreiber Websites aktivieren oder Adressen aktiver Websites ändern.
+- Nach Migration 036 sind alle bisherigen Administratoren Betreiber, es ändert sich also zunächst
+  nichts. Installationen mit Administratoren, die nur ihren Mandanten verwalten sollen (z. B. SaaS),
+  nehmen ihnen nach einer Sicherung die Betreiberrolle mit
+  `UPDATE user SET operator = 0 WHERE id IN (...) AND admin = 1;` und behalten mindestens einen
+  aktiven Betreiber (siehe [docs/operators.md](docs/operators.md)).
 
 ### Bekannte Einschränkungen
 

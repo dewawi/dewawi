@@ -108,8 +108,8 @@ try:
         8: ('auth-default', hashlib.md5(b'admin').hexdigest(), 0, 1, 0),
     }
     sql('DELETE FROM user; ' + ' '.join(
-        f"INSERT INTO user (id, username, password, name, email, admin, clientid, activated, deleted) VALUES ({uid}, '{name}', '', "
-        f"'{name.replace('-', ' ').title()}', '{name[5:]}@example.invalid', {admin}, 1, 1, 0);" for uid, (name, _, admin, _, _) in USERS.items()))
+        f"INSERT INTO user (id, username, password, name, email, admin, operator, clientid, activated, deleted) VALUES ({uid}, '{name}', '', "
+        f"'{name.replace('-', ' ').title()}', '{name[5:]}@example.invalid', {admin}, {admin}, 1, 1, 0);" for uid, (name, _, admin, _, _) in USERS.items()))
     sql(' '.join(f"""INSERT INTO permission (id, userid, clientid, `default`, contacts, deleted) VALUES ({100 + uid}, {uid}, 1, '{{"index":["view"]}}', '{{"contact":["view","edit"]}}', 0);"""
                  for uid in USERS if uid > 1))
     sql("INSERT INTO contact (id, contactid, catid, name1, clientid, deleted) VALUES (1, 1001, 0, 'Auth Contact', 1, 0)")
@@ -586,6 +586,11 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         status, _, page, _ = admin.request('GET', '/admin/user/edit/id/2')
         check(status == 200 and 'name="language"' not in page.split('id="user-overview-form"', 1)[1].split('</form>', 1)[0], 'The user form still offers a language without storage')
         check(client_options(page) == [('1', home, True), ('2', 'Zweites Unternehmen', False)], f'Home tenant choices wrong: {client_options(page)}')
+        # An administrator who is not the operator assigns its own tenant and its children only (migration 1.2.0/036).
+        sql('UPDATE user SET operator = 0 WHERE id = 1')
+        status, _, tenant_page, _ = admin.request('GET', '/admin/user/edit/id/2')
+        sql('UPDATE user SET operator = 1 WHERE id = 1')
+        check(status == 200 and client_options(tenant_page) == [('1', home, True)], f'Tenant administrator offered foreign home tenants: {status} {client_options(tenant_page)}')
         check('Heimatmandant' in page and 'Aktiv' in page, 'Home tenant or activation field without a label')
         check(re.search(r'<select[^>]*name="clientid"[^>]*id="clientid"|<select[^>]*id="clientid"[^>]*name="clientid"', page.split('id="user-overview-form"', 1)[1]) is None,
               'The home tenant field takes the id of the client switcher in the header')
@@ -747,6 +752,46 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         check('Heimatmandant' in admin.request('GET', '/admin/user/edit/id/2')[2], 'Switching back to German failed')
         sql(f"DELETE FROM user WHERE id = {created}; DELETE FROM permission WHERE userid = {created}; DELETE FROM mailboxuser; DELETE FROM mailbox;"
             " UPDATE user SET name = 'Auth Clerk', phone = NULL WHERE id = 2")
+
+    def section_operator():
+        # Operator of the installation and tenant administrators (migration 1.2.0/036) through the whole application:
+        # auth-admin administers tenant 1 only, auth-operator runs the installation.
+        sql("INSERT IGNORE INTO client (id, company, country) VALUES (2, 'Zweites Unternehmen', 'DE')")
+        sql(f"UPDATE user SET operator = 0 WHERE id = 1; INSERT INTO user (id, username, password, name, admin, operator, clientid, activated, deleted) "
+            f"VALUES (9, 'auth-operator', '{hashed(PASSWORD)}', 'Auth Operator', 1, 1, 1, 1, 0); INSERT INTO permission (id, userid, clientid, `default`, contacts, deleted) "
+            """VALUES (109, 9, 1, '{"index":["view"]}', '{"contact":["view","edit"]}', 0)""")
+        try:
+            tenant = login('auth-admin')
+            clients = sql('SELECT COUNT(*) FROM client')
+            for path in ['/admin/updates', '/admin/storage', '/admin/info', '/admin/module']:
+                status, _, page, _ = tenant.request('GET', path)
+                check(status == 403 and 'phpinfo' not in page.lower(), f'Tenant administrator reached an installation function: {path} {status}')
+            status, _, _, _ = tenant.request('POST', '/admin/client/copy/id/1', {}, ajax=True)
+            check(status == 403 and sql('SELECT COUNT(*) FROM client') == clients, f'Tenant administrator copied a tenant: {status}')
+            check(tenant.request('GET', '/admin/user/index')[0] == 200, 'Tenant administrator lost the administration of its tenant')
+            # The operator's account is out of reach: no form, password, activation, move or deletion by a tenant administrator.
+            before = sql("SELECT CONCAT_WS('|', password, activated, clientid, deleted) FROM user WHERE id = 9")
+            for fields in [{'password': 'Uebernahme Versuch 1'}, {'activated': '0'}, {'clientid': '1'}]:
+                status, _, page, _ = tenant.request('POST', '/admin/user/edit/id/9', fields, ajax=True)
+                check(status == 200 and json.loads(page) == {'ok': False, 'message': 'MESSAGES_USER_OPERATOR_PROTECTED'}, f'Operator account changed by a tenant administrator: {fields} {page[:200]}')
+            status, location, _, _ = tenant.request('GET', '/admin/user/edit/id/9')
+            check(status == 302 and re.search(r'/admin/user(/index)?$', location) and sql('SELECT locked FROM user WHERE id = 9') == '0', f'Operator account opened or locked by a tenant administrator: {status} {location}')
+            tenant.request('POST', '/admin/user/delete', {'ids[]': '9'}, ajax=True)
+            check(sql("SELECT CONCAT_WS('|', password, activated, clientid, deleted) FROM user WHERE id = 9") == before, 'Operator account changed or deleted by a tenant administrator')
+            # The operator reaches them; server information without request headers or environment.
+            operator = login('auth-operator')
+            for path in ['/admin/updates', '/admin/storage', '/admin/module']:
+                check(operator.request('GET', path)[0] == 200, f'Operator lost an installation function: {path}')
+            status, _, page, _ = operator.request('GET', '/admin/info', headers={'X-Probe-Header': 'probe-header-value-5521'})
+            check(status == 200 and 'PHP Version' in page and 'probe-header-value-5521' not in page and 'HTTP_X_PROBE_HEADER' not in page, f'Server information shows request data: {status}')
+            # The last active operator cannot be deactivated, also not by itself.
+            status, _, page, _ = operator.request('POST', '/admin/user/edit/id/9', {'activated': '0'}, ajax=True)
+            check(json.loads(page) == {'ok': False, 'message': 'MESSAGES_USER_LAST_OPERATOR'} and sql('SELECT activated FROM user WHERE id = 9') == '1', f'Last operator deactivated: {page[:200]}')
+            sql('UPDATE user SET operator = 1 WHERE id = 1')
+            status, _, page, _ = operator.request('POST', '/admin/user/edit/id/9', {'activated': '0'}, ajax=True)
+            check(json.loads(page).get('ok') is True and sql('SELECT activated FROM user WHERE id = 9') == '0', f'Operator not deactivated beside another operator: {page[:200]}')
+        finally:
+            sql('DELETE FROM user WHERE id = 9; DELETE FROM permission WHERE userid = 9; UPDATE user SET operator = 1 WHERE id = 1')
 
     def section_user_browser():
         # The user form in Chromium, in German and English at desktop and phone width: labels and choices, a normal
@@ -1202,7 +1247,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
 
     failures = []
     for section in [section_login_csrf, section_uniform_failures, section_login_targets, section_hashes, section_throttle,
-                    section_password_change, section_admin_password, section_user_admin, section_user_browser, section_mail_checks, section_default_password, section_sessions, section_browser, section_logs]:
+                    section_password_change, section_admin_password, section_user_admin, section_operator, section_user_browser, section_mail_checks, section_default_password, section_sessions, section_browser, section_logs]:
         reset_throttle()
         reset_users()
         try:

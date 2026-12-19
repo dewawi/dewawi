@@ -48,7 +48,9 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 		}
 
 		$user = Zend_Registry::get('User');
-		if ($module === 'admin' && in_array($controller, ['updates', 'storage'], true)) {
+		// Functions of the whole installation: the operator only, not the administrator of a tenant.
+		if ($module === 'admin' && (in_array($controller, ['updates', 'storage', 'info', 'module'], true)
+			|| $controller === 'client' && in_array($request->getActionName(), ['add', 'copy', 'delete'], true))) {
 			if (!DEEC_SystemOperator::allowed()) $this->denyAccess($request);
 			return;
 		}

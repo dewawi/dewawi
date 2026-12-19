@@ -22,7 +22,7 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 	{
 		$form = parent::getEditForm();
 		// The home tenants an administrator may assign are those Admin_Model_DbTable_User accepts.
-		$form['form']->addOptions('clientid', (new Application_Model_DbTable_Client())->getSwitchableClients(), 'replace');
+		$form['form']->addOptions('clientid', (new Application_Model_DbTable_Client())->getAdministeredClients(), 'replace');
 		return $form;
 	}
 
@@ -66,7 +66,23 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 		$permissionDb->create($permissions);
 	}
 
+	/**
+	 * An account of the installation's operator is opened and changed by an operator only: otherwise the administrator of a
+	 * tenant could set its password, activate it or move it and act as operator, or hold its edit lock.
+	 */
+	protected function beforeEdit(array $row)
+	{
+		if (!DEEC_SystemOperator::marked($row, true) || DEEC_SystemOperator::allowed()) return null;
+		if ($this->getRequest()->isXmlHttpRequest()) return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_USER_OPERATOR_PROTECTED']);
+		$this->_flashMessenger->addMessage('MESSAGES_USER_OPERATOR_PROTECTED');
+		return $this->_helper->redirector->gotoSimple('index', 'user');
+	}
+
 	protected function beforeEditSave(array $values, array $row): array {
+		// The installation keeps an active operator: the last one cannot be deactivated (locking read against a parallel change).
+		if (array_key_exists('activated', $values) && !(int)$values['activated'] && DEEC_SystemOperator::account($row, true)
+			&& DEEC_SystemOperator::count($this->getDb()->getAdapter(), true) <= 1) throw new DomainException('MESSAGES_USER_LAST_OPERATOR');
+
 		// The login finds an account by its user name (case ignored): a changed name no other account may have. An
 		// unchanged one stays saveable, also where earlier data has it twice. The locking read (in the transaction of the
 		// save) makes a concurrent change of another account to the same name wait and then see it.
@@ -119,7 +135,7 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 	protected function sendUnavailableAfterSave(int $id, array $values, array $row)
 	{
 		if (!$this->moved($values, $row)) return parent::sendUnavailableAfterSave($id, $values, $row);
-		$clients = (new Application_Model_DbTable_Client())->getSwitchableClients();
+		$clients = (new Application_Model_DbTable_Client())->getAdministeredClients();
 		$this->_flashMessenger->addMessage(['type' => 'success', 'message' => sprintf($this->view->translate('MESSAGES_USER_MOVED_%s'), $clients[(int)$values['clientid']] ?? '')]);
 		if (!$this->getRequest()->isXmlHttpRequest()) return $this->_helper->redirector->gotoSimple('index', 'user');
 		return $this->_helper->json(['ok' => true, 'id' => $id, 'redirect' => $this->_helper->url->simple('index', 'user')]);
@@ -132,7 +148,7 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 
 	protected function isPublicUrlError(string $message): bool
 	{
-		return str_starts_with($message, 'MESSAGES_PASSWORD_') || in_array($message, ['MESSAGES_USER_CLIENT_INVALID', 'MESSAGES_USER_USERNAME_TAKEN'], true) || parent::isPublicUrlError($message);
+		return str_starts_with($message, 'MESSAGES_PASSWORD_') || in_array($message, ['MESSAGES_USER_CLIENT_INVALID', 'MESSAGES_USER_USERNAME_TAKEN', 'MESSAGES_USER_LAST_OPERATOR'], true) || parent::isPublicUrlError($message);
 	}
 
 	protected function sendSaveResponse(?int $id = null, array $values = [], array $display = [])
@@ -166,6 +182,10 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 	{
 		if ((int)$row['id'] === (int)$this->_user['id']) {
 			$this->_flashMessenger->addMessage('MESSAGES_OWN_USER_CAN_NOT_BE_DELETED');
+			return false;
+		}
+		if (DEEC_SystemOperator::marked($row, true) && !DEEC_SystemOperator::allowed()) {
+			$this->_flashMessenger->addMessage('MESSAGES_USER_OPERATOR_PROTECTED');
 			return false;
 		}
 

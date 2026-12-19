@@ -10,7 +10,7 @@ class Admin_Model_DbTable_User extends DEEC_Model_DbTable_Entity
 		$clientId = $data['clientid'] ?? null;
 		$data = parent::prepareUpdateData($data);
 		if ($clientId !== null) {
-			if (!filter_var($clientId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) || empty($this->_user['admin']) || !array_key_exists($clientId, (new Application_Model_DbTable_Client())->getSwitchableClients())) throw new DomainException('MESSAGES_USER_CLIENT_INVALID');
+			if (!filter_var($clientId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) || !array_key_exists((int)$clientId, (new Application_Model_DbTable_Client())->getAdministeredClients())) throw new DomainException('MESSAGES_USER_CLIENT_INVALID');
 			$data['clientid'] = (int)$clientId;
 			// An account moved to another home tenant leaves no edit lock behind, which no one here could release.
 			if ($data['clientid'] !== $this->getClientId()) $data += ['locked' => 0, 'lockedtime' => null];
@@ -33,6 +33,8 @@ class Admin_Model_DbTable_User extends DEEC_Model_DbTable_Entity
 		$data['email'] = '';
 		$data['activated'] = 0;
 		$data['logintime'] = null;
+		// A copy never operates the installation (the column exists after migration 1.2.0/036).
+		if (array_key_exists('operator', $data)) $data['operator'] = 0;
 		foreach (DEEC_Mail_Smtp::SECRETS as $field) $data[$field] = null;
 		return $data;
 	}

@@ -61,12 +61,14 @@ identifier is currently shipped, so none is inferred from Git, timestamps or dat
 Missing, malformed or output-producing version files display an unknown version;
 there is no hardcoded fallback.
 
-Since M2C, every authenticated, active, undeleted account with `user.admin = 1`
-may open the update overview and confirm a concrete plan. The authenticated user
-ID must match the current account. No INI or JSON user allowlist is required.
-Administrators from any tenant, including selected parent/child contexts, therefore
-receive this **installation-wide** authority. Ordinary users, inactive/deleted
-admins and mismatched identities are denied. The left menu and central System
+Since migration 1.2.0/036, the operator of the installation (an authenticated,
+active, undeleted account with `user.admin = 1` and `user.operator = 1`; before 036
+every administrator, see [operators](../../docs/operators.md)) may open the update
+overview and confirm a concrete plan. The authenticated user ID must match the
+current account. No INI or JSON user allowlist is required. The authority is
+**installation-wide**, whichever tenant is selected. Ordinary users, administrators
+of a tenant who are not operators, inactive/deleted accounts and mismatched
+identities are denied. The left menu and central System
 card use the same gate as the ACL and controller.
 
 In mode B, execution requires the separate worker and per-request root-controlled

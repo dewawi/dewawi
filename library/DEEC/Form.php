@@ -888,6 +888,8 @@ class DEEC_Form
 
 	public function getElements(){ return $this->elements; }
 
+	public function removeElement(string $name): void { unset($this->elements[$name]); }
+
 	public function getValue(string $name)
 	{
 		$el = $this->getElement($name);

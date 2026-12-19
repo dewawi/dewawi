@@ -130,6 +130,8 @@
 	'MESSAGES_OWN_USER_CAN_NOT_BE_DELETED' => 'Own user account can not be deleted!',
 	'MESSAGES_USER_MOVED_%s' => 'Saved: the user now belongs to the client "%s" and is managed there.',
 	'MESSAGES_USER_CLIENT_INVALID' => 'This client cannot be assigned to the user. Nothing was changed.',
+	'MESSAGES_USER_OPERATOR_PROTECTED' => 'This account belongs to the operator of the installation and can only be changed or deleted by the operator.',
+	'MESSAGES_USER_LAST_OPERATOR' => 'The last active operator account cannot be deactivated, otherwise nobody could manage updates, storage and tenants.',
 	'MESSAGES_USER_USERNAME_TAKEN' => 'This user name is already taken. Please choose another one; nothing was changed.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPDATED' => 'Records successfully updated.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPLOADED' => 'Records successfully uploaded.',

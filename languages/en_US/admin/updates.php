@@ -42,6 +42,7 @@
     'UPDATES_MIGRATION_MAIL_DOCUMENT_PACKAGES' => 'Documents: file packages (named choices of documents)',
     'UPDATES_MIGRATION_MAIL_DRAFT_DOCUMENTS' => 'Email: documents as attachments of a draft (reference, no copy)',
     'UPDATES_MIGRATION_DOCUMENT_LIBRARY' => 'Documents: own tables for every module, file contents and uses by records',
+    'UPDATES_MIGRATION_USER_OPERATOR' => 'Users: operator of the installation separate from tenant administrators',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

@@ -69,6 +69,8 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-') as directory:
         baseline_reference = json.loads((ROOT/'tools/migrations/baseline-1.1.8.json').read_text())
         release_structure = subprocess.run(['git', 'show', '1.1.8:install/config/structure.sql'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
         release_update = subprocess.check_output(['git', 'show', '1.1.8:install/config/update-1.1.7-1.1.8.sql'], cwd=ROOT)
+        # The release database pairs the published structure with its own initial data.
+        release_data = subprocess.run(['git', 'show', '1.1.8:install/config/data.sql'], cwd=ROOT, check=True, capture_output=True, text=True).stdout
         original_tables = list(baseline_reference['tables'])
         check(len(original_tables) == 124, 'Frozen release table count')
         for filename, field in [('structure.sql', 'source_structure_sha256'), ('update-1.1.7-1.1.8.sql', 'source_update_sha256')]:
@@ -99,7 +101,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-') as directory:
                 sql(release_update.decode(), database)
             else:
                 sql(release_structure, database)
-                sql((ROOT/'install/config/data.sql').read_text(), database)
+                sql(release_data, database)
             config = work/(database+'.ini')
             config.write_text('[test]\nresources.db.adapter = Pdo_Mysql\nresources.db.params.host = localhost\nresources.db.params.unix_socket = "'+db_socket+'"\nresources.db.params.username = root\nresources.db.params.password = ""\nresources.db.params.dbname = '+database+'\n')
             config.chmod(0o600)

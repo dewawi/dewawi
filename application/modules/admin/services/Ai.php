@@ -31,7 +31,9 @@ final class Admin_Service_Ai
 	public static function current(): ?self
 	{
 		$context = DEEC_Mail_Access::context();
-		if (!$context || !DEEC_SystemOperator::allowed()) return null;
+		// The tenant's own setting: its administrators, operators or not, but only as the signed-in account itself.
+		$identity = Zend_Auth::getInstance()->getIdentity();
+		if (!$context || !is_object($identity) || (string)($identity->id ?? '') !== (string)$context[1]) return null;
 		[$clientId, $userId] = $context;
 		$admin = Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT 1 FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0 AND admin = 1', [$userId, $clientId]);
 		return $admin ? new self($clientId, $userId) : null;

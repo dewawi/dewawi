@@ -9,6 +9,20 @@ class Admin_ClientController extends DEEC_Controller_AdminAction
 			'list' => 'Admin_Model_List_Clients',
 			'entity' => Admin_Model_Entity_Client::listConfig(),
 		]);
+		$this->operatorActions($this->view->toolbar);
+	}
+
+	protected function getEditToolbar()
+	{
+		$toolbar = parent::getEditToolbar();
+		if ($toolbar) $this->operatorActions($toolbar);
+		return $toolbar;
+	}
+
+	// Creating, copying and deleting tenants are functions of the operator (Application_Plugin_Acl); others do not see them.
+	private function operatorActions(DEEC_Form $toolbar): void
+	{
+		if (!DEEC_SystemOperator::allowed()) foreach (['add', 'copy', 'delete'] as $name) $toolbar->removeElement($name);
 	}
 
 	protected function getCreateData(): array

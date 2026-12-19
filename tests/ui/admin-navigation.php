@@ -80,7 +80,7 @@ check(array_keys($groups) === array_values(array_unique(array_column($items, 'gr
 foreach ($groups as $id => $group) check(in_array('dw-icon-' . $group['icon'], $symbols, true), 'Group symbol missing from catalog: ' . $id);
 check(array_keys(array_filter($groups, static fn(array $group): bool => isset($group['scope']))) === ['system'], 'Only the system group is installation-wide');
 check(array_keys(array_filter($items, static fn(array $item): bool => $item['group'] === 'system')) === ['updates', 'storage', 'info', 'module'], 'Installation-wide functions changed');
-check(($items['updates']['requires'] ?? null) === 'systemOperator' && ($items['storage']['requires'] ?? null) === 'systemOperator' && ($items['item-tag']['requires'] ?? null) === 'tags:items' && ($items['contact-tag']['requires'] ?? null) === 'tags:contacts'
+check(($items['updates']['requires'] ?? null) === 'systemOperator' && ($items['storage']['requires'] ?? null) === 'systemOperator' && ($items['info']['requires'] ?? null) === 'systemOperator' && ($items['module']['requires'] ?? null) === 'systemOperator' && ($items['item-tag']['requires'] ?? null) === 'tags:items' && ($items['contact-tag']['requires'] ?? null) === 'tags:contacts'
 	&& ($items['ai']['requires'] ?? null) === 'homeAdmin' && $items['ai']['group'] === 'company', 'Server gates not mirrored');
 
 // Translations: every label and note exists in both locales, is not the key and is unique where it names a function.
@@ -110,7 +110,8 @@ $visible = static function (?array $user, array $client = ['id' => 7, 'parentid'
 	}
 	return $result;
 };
-$admin = ['id' => 5, 'clientid' => 7, 'admin' => 1, 'activated' => 1, 'deleted' => 0];
+$admin = ['id' => 5, 'clientid' => 7, 'admin' => 1, 'operator' => 1, 'activated' => 1, 'deleted' => 0];
+$system = ['updates', 'storage', 'info', 'module'];
 // The own AI access needs the home tenant of the account, read from the database; without one it stays hidden
 // (visible case and its server gate: tests/mail/ai_flow.py).
 $all = array_values(array_diff(array_keys($items), ['ai']));
@@ -118,10 +119,12 @@ check($visible(null) === [], 'Navigation without user');
 check($visible(['admin' => 0] + $admin, ['id' => 7], 5) === [], 'Navigation for non-administrator');
 check($visible(['admin' => '0'] + $admin) === [], 'Navigation for string non-administrator');
 check($visible($admin, ['id' => 7], 5) === $all, 'Operator lost functions or order');
-check($visible($admin) === array_values(array_diff($all, ['updates', 'storage'])), 'Updates and file storage without operator identity');
-check($visible($admin, ['id' => 7], 6) === array_values(array_diff($all, ['updates', 'storage'])), 'Updates for another identity');
-check($visible(['activated' => 0] + $admin, ['id' => 7], 5) === array_values(array_diff($all, ['updates', 'storage'])), 'Updates for inactive administrator');
-check($visible(['deleted' => 1] + $admin, ['id' => 7], 5) === array_values(array_diff($all, ['updates', 'storage'])), 'Updates for deleted administrator');
+check($visible($admin) === array_values(array_diff($all, $system)), 'Installation functions without operator identity');
+check($visible($admin, ['id' => 7], 6) === array_values(array_diff($all, $system)), 'Installation functions for another identity');
+check($visible(['activated' => 0] + $admin, ['id' => 7], 5) === array_values(array_diff($all, $system)), 'Installation functions for inactive administrator');
+check($visible(['deleted' => 1] + $admin, ['id' => 7], 5) === array_values(array_diff($all, $system)), 'Installation functions for deleted administrator');
+check($visible(['operator' => 0] + $admin, ['id' => 7], 5) === array_values(array_diff($all, $system)), 'Installation functions for a tenant administrator who is not the operator');
+check($visible(array_diff_key($admin, ['operator' => 1]), ['id' => 7], 5) === array_values(array_diff($all, $system)), 'Installation functions for an account without a known operator mark');
 $child = ['clientid' => 71] + $admin;
 check($visible($child, ['id' => 71, 'parentid' => 70, 'modules' => ['items' => 70, 'contacts' => 70]], 5) === array_values(array_diff($all, ['item-tag', 'contact-tag'])), 'Shared tags managed by child client');
 check($visible($child, ['id' => 71, 'parentid' => 70, 'modules' => ['items' => 70, 'contacts' => 71]], 5) === array_values(array_diff($all, ['item-tag'])), 'Tag owners not decided per catalog');

@@ -44,14 +44,29 @@ class Application_Model_DbTable_Client extends DEEC_Model_DbTable_Entity
 
 	public function getSwitchableClients(): array
 	{
+		return $this->scope(true);
+	}
+
+	/**
+	 * Tenants the account administers, such as home tenants it may give its users: those it may switch to except the
+	 * parent of its tenant, none for an account that is no administrator (DEEC_SystemOperator::administers()).
+	 */
+	public function getAdministeredClients(): array
+	{
+		return $this->scope(false);
+	}
+
+	private function scope(bool $switching): array
+	{
 		// Anchor access to the persisted account, not the selected session client.
 		$userDb = new Users_Model_DbTable_User();
 		$user = $userDb->getActiveUserById((int)$this->_user['id']);
-		if(!$user) return [];
+		if(!$user || !$switching && empty($user['admin'])) return [];
 
 		$select = $this->select()->where('deleted = ?', 0);
 
-		if(empty($user['admin'])) {
+		// Every tenant for the operator; others, tenant administrators included, their own tenant, its children and its parent.
+		if(!DEEC_SystemOperator::account($user, true)) {
 			$clientid = (int)$user['clientid'];
 			$home = $this->fetchRow($this->select()->where('id = ?', $clientid)->where('deleted = ?', 0));
 			if(!$home) return [];
@@ -61,7 +76,7 @@ class Application_Model_DbTable_Client extends DEEC_Model_DbTable_Entity
 				$adapter->quoteInto('id = ?', $clientid),
 				$adapter->quoteInto('parentid = ?', $clientid),
 			];
-			if((int)$home->parentid > 0) $scope[] = $adapter->quoteInto('id = ?', (int)$home->parentid);
+			if($switching && (int)$home->parentid > 0) $scope[] = $adapter->quoteInto('id = ?', (int)$home->parentid);
 			$select->where('(' . implode(' OR ', $scope) . ')');
 		}
 

@@ -3342,6 +3342,7 @@ CREATE TABLE IF NOT EXISTS `user` (
   `phone` varchar(255) DEFAULT NULL,
   `mobile` varchar(255) DEFAULT NULL,
   `admin` tinyint(1) NOT NULL DEFAULT 0,
+  `operator` tinyint(1) NOT NULL DEFAULT 0,
   `emailsender` varchar(255) DEFAULT NULL,
   `emailsignature` text DEFAULT NULL,
   `smtphost` varchar(255) DEFAULT NULL,

@@ -231,6 +231,28 @@ $acl->routeShutdown($request);
 check($response->getHttpResponseCode() === 403, 'Revoked administrator passed the admin ACL');
 $checks++;
 
+// Migration 1.2.0/036: an administrator who is not the operator administers its tenant and the children; in the parent,
+// selected for its shared data, it has the permissions of any user, and other tenants it cannot select at all.
+$tenantAdmin = array_replace($account, ['admin' => 1, 'operator' => 0]);
+foreach ([2 => 1, 4 => 1, 1 => 0] as $selected => $admin) {
+    [, , $auth] = bootstrapAccount($tenantAdmin, $clients, $selected);
+    check($auth->hasIdentity() && Zend_Registry::get('User')['admin'] === $admin && Zend_Registry::get('Client')['id'] === $selected, 'Tenant administrator in tenant ' . $selected);
+    $response = new Zend_Controller_Response_Http();
+    $acl = new Application_Plugin_Acl();
+    $acl->setResponse($response);
+    $acl->routeShutdown((new Zend_Controller_Request_Http())->setModuleName('admin')->setControllerName('user')->setActionName('edit'));
+    check(($response->getHttpResponseCode() === 403) === !$admin, 'Administration of tenant ' . $selected . ' does not follow the tenant administrator');
+    $checks += 2;
+}
+foreach ([3, 6] as $selected) {
+    [, , $auth] = bootstrapAccount($tenantAdmin, $clients, $selected);
+    check(!$auth->hasIdentity(), 'Tenant administrator selected a tenant it does not belong to: ' . $selected);
+    $checks++;
+}
+[, , $auth] = bootstrapAccount(array_replace($tenantAdmin, ['operator' => 1]), $clients, 1);
+check($auth->hasIdentity() && Zend_Registry::get('User')['admin'] === 1 && Zend_Registry::get('User')['operator'] === 1, 'Operator lost the administration of another tenant');
+$checks++;
+
 // Verify that invalid authentication also blocks tenant configuration loading.
 [, , $auth] = bootstrapAccount($account, $clients, 6, [], 'Locale');
 check(!$auth->hasIdentity() && !Zend_Registry::isRegistered('Config'), 'Locale loaded configuration for an unauthorized client');

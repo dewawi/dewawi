@@ -69,15 +69,11 @@ class Admin_Model_List_Clients extends DEEC_List
 				'elements' => [
 					[
 						'name' => 'copy',
-						'show' => function ($client, $element, $list) {
-							return $list->hasPermission('admin');
-						},
+						'show' => fn() => DEEC_SystemOperator::allowed(),
 					],
 					[
 						'name' => 'delete',
-						'show' => function ($client, $element, $list) {
-							return $list->hasPermission('admin');
-						},
+						'show' => fn() => DEEC_SystemOperator::allowed(),
 					],
 				],
 			],
