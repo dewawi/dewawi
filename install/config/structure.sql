@@ -4092,22 +4092,6 @@ CREATE TABLE `maildraft` (
   CONSTRAINT `maildraft_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `maildraftfile` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `clientid` int(11) NOT NULL,
-  `draftid` int(11) NOT NULL,
-  `mailattachmentid` int(11) DEFAULT NULL,
-  `filename` varchar(255) NOT NULL,
-  `contenttype` varchar(129) CHARACTER SET ascii NOT NULL,
-  `size` int(10) unsigned NOT NULL,
-  `sha256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `path` varchar(512) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
-  `created` datetime NOT NULL,
-  PRIMARY KEY (`id`),
-  KEY `draft` (`clientid`, `draftid`),
-  CONSTRAINT `maildraftfile_draft` FOREIGN KEY (`clientid`, `draftid`) REFERENCES `maildraft` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 CREATE TABLE `mailsend` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
@@ -4394,6 +4378,26 @@ CREATE TABLE `mailknowledgefile` (
   UNIQUE KEY `client_sha256` (`clientid`, `sha256`),
   KEY `knowledge` (`knowledgeid`),
   CONSTRAINT `mailknowledgefile_knowledge` FOREIGN KEY (`knowledgeid`) REFERENCES `mailknowledge` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `maildraftfile` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `draftid` int(11) NOT NULL,
+  `mailattachmentid` int(11) DEFAULT NULL,
+  `knowledgefileid` int(11) DEFAULT NULL,
+  `knowledgerevision` int(11) DEFAULT NULL,
+  `filename` varchar(255) NOT NULL,
+  `contenttype` varchar(129) CHARACTER SET ascii NOT NULL,
+  `size` int(10) unsigned NOT NULL,
+  `sha256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `path` varchar(512) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `created` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `draft` (`clientid`, `draftid`),
+  KEY `knowledgefile` (`knowledgefileid`),
+  CONSTRAINT `maildraftfile_draft` FOREIGN KEY (`clientid`, `draftid`) REFERENCES `maildraft` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `maildraftfile_knowledgefile` FOREIGN KEY (`knowledgefileid`) REFERENCES `mailknowledgefile` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `mailknowledgefolder` (

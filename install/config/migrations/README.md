@@ -134,7 +134,8 @@ sets the readers of existing documents to `email` (everyone with access to email
 the value is only kept, never set anew). Reading and managing documents is the permission `default`/`documents`
 (view, edit), granted explicitly; the update grants it to no one. 033 adds `mailknowledgepackage` and `mailknowledgepackageitem`
 (packages of documents: a named choice of documents, never of copies or versions); it creates no package
-and changes no data. The 1.1.8
+and changes no data. 034 adds `maildraftfile.knowledgefileid` and `knowledgerevision` (a document
+version attached to a draft by reference, with the revision of its decisions the author saw); it changes no data. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

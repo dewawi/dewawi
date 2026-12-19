@@ -445,6 +445,40 @@ final class Application_Service_Documents
 			'content' => Mail_Model_Database::read(Mail_Model_Database::knowledgePath($this->clientId, $row['sha256']), (int)$row['size'], $row['sha256'])];
 	}
 
+	/**
+	 * Whether this user may send a version as an email attachment now and, if not, why. States in this order: gone (no
+	 * such version for this user: never says whether it exists), withdrawn, invalid (not valid today), blocked (not
+	 * released for sending), type (the mail rules refuse its name, type or size: DEEC_Emailattachment), superseded (a
+	 * newer valid version of the same document and language may be sent: replacement), changed (its decisions or places
+	 * changed since $revision, the revision the author saw), defect (with $content: the stored bytes are missing or
+	 * differ, or their type does not match the mail rules) and ok. With $content and state ok the bytes are returned.
+	 * @return array{state: string, version: ?array, replacement: ?int, content: ?string}
+	 */
+	public function sendable(int $fileId, ?int $revision = null, bool $content = false): array
+	{
+		$state = $this->state();
+		$rights = $this->rights()[$fileId] ?? null;
+		$version = $rights && $rights['read'] ? $state['versions'][$fileId] : null;
+		$result = static fn(string $name, ?int $replacement = null, ?string $bytes = null) => ['state' => $name, 'version' => $version, 'replacement' => $replacement, 'content' => $bytes];
+		if ($version === null) return $result('gone');
+		if ($version['withdrawn'] !== null) return $result('withdrawn');
+		if (!$rights['valid']) return $result('invalid');
+		if (!$rights['send']) return $result('blocked');
+		if (!DEEC_Emailattachment::validName((string)$version['filename'], (int)$version['size'])) return $result('type');
+		// The newest valid version of the same language that may be sent (the later start of validity, then the later version).
+		$newest = $fileId;
+		foreach ($state['byDocument'][(int)$version['knowledgeid']] ?? [] as $other) {
+			$row = $state['versions'][$other];
+			if ($other === $fileId || (string)$row['language'] !== (string)$version['language'] || !$this->rights()[$other]['send'] || !DEEC_Emailattachment::validName((string)$row['filename'], (int)$row['size'])) continue;
+			if ([$row['validfrom'] ?? '', $other] > [$state['versions'][$newest]['validfrom'] ?? '', $newest]) $newest = $other;
+		}
+		if ($newest !== $fileId) return $result('superseded', $newest);
+		if ($revision !== null && $revision !== (int)$version['revision']) return $result('changed');
+		if (!$content) return $result('ok');
+		try { $bytes = $this->file($fileId)['content']; } catch (Exception $exception) { return $result('defect'); }
+		return DEEC_Emailattachment::validContent((string)$version['filename'], $bytes) ? $result('ok', null, $bytes) : $result('defect');
+	}
+
 	/** Ids of the versions answers use today for this user: per document the newest released, valid, readable one. @return int[] */
 	public function current(): array
 	{

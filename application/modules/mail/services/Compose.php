@@ -399,7 +399,7 @@ class Mail_Service_Compose
 	{
 		$draft = $this->db->fetchRow('SELECT * FROM maildraft WHERE clientid = ? AND id = ? AND userid = ?' . ($lock ? ' FOR UPDATE' : ''), [$this->clientId, $id, $this->userId]);
 		if (!$draft) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-		$draft['files'] = $this->db->fetchAll('SELECT id, mailattachmentid, filename, contenttype, size, sha256, path FROM maildraftfile WHERE clientid = ? AND draftid = ? ORDER BY id', [$this->clientId, $id]);
+		$draft['files'] = $this->db->fetchAll('SELECT id, mailattachmentid, knowledgefileid, knowledgerevision, filename, contenttype, size, sha256, path FROM maildraftfile WHERE clientid = ? AND draftid = ? ORDER BY id', [$this->clientId, $id]);
 		return $draft;
 	}
 
@@ -597,6 +597,93 @@ class Mail_Service_Compose
 			$this->db->commit();
 		} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
 		return ['id' => $id, 'revision' => $revision + 1];
+	}
+
+	/**
+	 * Attaches versions of the tenant's documents to the draft as its next revision, all or none: each one checked as
+	 * sendable for the author now (Application_Service_Documents::sendable(), content included) and bound to the
+	 * version and the revision of its decisions; the file stays in the central store (no copy, path NULL). A version
+	 * attached already is not attached twice (double click, repeated request); a name taken in the draft gets the
+	 * document's details. The draft's limits hold for all attachments together.
+	 * @throws DomainException MAIL_COMPOSE_DOCUMENTS_NONE, MAIL_COMPOSE_DOCUMENT_<STATE>, MAIL_COMPOSE_ATTACHMENTS_TOO_LARGE
+	 */
+	public function attachDocuments(int $id, int $revision, array $fileIds, Application_Service_Documents $documents): array
+	{
+		$draft = $this->draft($id);
+		if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_DRAFT_CLOSED', 410);
+		$fileIds = array_values(array_unique(array_filter(array_map('intval', array_filter($fileIds, 'is_scalar')), static fn(int $fileId) => $fileId > 0)));
+		if (!$fileIds) throw new DomainException('MAIL_COMPOSE_DOCUMENTS_NONE');
+		$attached = array_map('intval', array_filter(array_column($draft['files'], 'knowledgefileid')));
+		$names = array_map(static fn(string $name) => mb_strtolower($name, 'UTF-8'), array_column($draft['files'], 'filename'));
+		$rows = [];
+		foreach (array_diff($fileIds, $attached) as $fileId) {
+			$checked = $documents->sendable($fileId, null, true);
+			if ($checked['state'] !== 'ok') throw new DomainException('MAIL_COMPOSE_DOCUMENT_' . strtoupper($checked['state']));
+			$name = $this->documentName($checked['version'], $documents, $names);
+			$names[] = mb_strtolower($name, 'UTF-8');
+			$rows[] = ['knowledgefileid' => $fileId, 'knowledgerevision' => (int)$checked['version']['revision'], 'filename' => $name, 'contenttype' => (string)$checked['version']['contenttype'],
+				'size' => strlen($checked['content']), 'sha256' => hash('sha256', $checked['content'])];
+		}
+		if (!$rows) return ['id' => $id, 'revision' => (int)$draft['revision']];
+		if (count($draft['files']) + count($rows) > self::MAX_FILES || array_sum(array_column($draft['files'], 'size')) + array_sum(array_column($rows, 'size')) > self::MAX_ATTACHMENTS) throw new DomainException('MAIL_COMPOSE_ATTACHMENTS_TOO_LARGE');
+		$now = gmdate('Y-m-d H:i:s');
+		$this->db->beginTransaction();
+		try {
+			$this->revise($id, $revision, []);
+			foreach ($rows as $row) $this->db->insert('maildraftfile', ['clientid' => $this->clientId, 'draftid' => $id, 'created' => $now] + $row);
+			$this->db->commit();
+		} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
+		return ['id' => $id, 'revision' => $revision + 1];
+	}
+
+	/**
+	 * Brings an attached document up to date by the author's deliberate choice, never on its own: a version whose
+	 * decisions changed since it was attached is bound to their current revision once it is still sendable, a version
+	 * replaced by a newer one is replaced by it. Anything else is refused with its reason (the author removes it).
+	 * @throws DomainException MAIL_COMPOSE_DOCUMENT_<STATE>
+	 */
+	public function renewDocument(int $id, int $revision, int $draftFileId, Application_Service_Documents $documents): array
+	{
+		$draft = $this->draft($id);
+		if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_DRAFT_CLOSED', 410);
+		$file = null;
+		foreach ($draft['files'] as $row) if ((int)$row['id'] === $draftFileId && $row['knowledgefileid'] !== null) $file = $row;
+		if (!$file) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$checked = $documents->sendable((int)$file['knowledgefileid'], null, true);
+		if ($checked['state'] === 'superseded') $checked = $documents->sendable((int)$checked['replacement'], null, true);
+		if ($checked['state'] !== 'ok') throw new DomainException('MAIL_COMPOSE_DOCUMENT_' . strtoupper($checked['state']));
+		$others = array_filter($draft['files'], static fn(array $row) => (int)$row['id'] !== $draftFileId);
+		if (in_array((int)$checked['version']['id'], array_map('intval', array_column($others, 'knowledgefileid')), true)) throw new DomainException('MAIL_COMPOSE_DOCUMENT_TWICE');
+		if (array_sum(array_column($others, 'size')) + strlen($checked['content']) > self::MAX_ATTACHMENTS) throw new DomainException('MAIL_COMPOSE_ATTACHMENTS_TOO_LARGE');
+		$same = (int)$checked['version']['id'] === (int)$file['knowledgefileid'];
+		$names = array_map(static fn(string $name) => mb_strtolower($name, 'UTF-8'), array_column($others, 'filename'));
+		$this->db->beginTransaction();
+		try {
+			$this->revise($id, $revision, []);
+			$this->db->update('maildraftfile', ['knowledgefileid' => (int)$checked['version']['id'], 'knowledgerevision' => (int)$checked['version']['revision'],
+				'filename' => $same ? $file['filename'] : $this->documentName($checked['version'], $documents, $names), 'contenttype' => (string)$checked['version']['contenttype'],
+				'size' => strlen($checked['content']), 'sha256' => hash('sha256', $checked['content'])], ['clientid = ?' => $this->clientId, 'id = ?' => $draftFileId]);
+			$this->db->commit();
+		} catch (Throwable $exception) { $this->db->rollBack(); throw $exception; }
+		return ['id' => $id, 'revision' => $revision + 1];
+	}
+
+	// The file name of an attached version; a name the draft has already (in any case) gets the document's details, then a number.
+	private function documentName(array $version, Application_Service_Documents $documents, array $taken): string
+	{
+		$name = (string)$version['filename'];
+		if (!in_array(mb_strtolower($name, 'UTF-8'), $taken, true)) return $name;
+		$entry = $documents->entry((int)$version['knowledgeid']);
+		$base = pathinfo($name, PATHINFO_FILENAME);
+		$extension = pathinfo($name, PATHINFO_EXTENSION);
+		$details = trim(implode(' ', array_filter([$entry['manufacturer'] ?? '', $entry['model'] ?? ''])));
+		$details = trim((string)preg_replace('#[,/\\\\\s\p{Cc}]+#u', ' ', $details));
+		for ($number = 1; $number < 100; $number++) {
+			$label = $number === 1 && $details !== '' ? $details : ($details !== '' ? $details . ' ' . $number : (string)$number);
+			$candidate = mb_substr($base . ' (' . $label . ')', 0, 240, 'UTF-8') . ($extension !== '' ? '.' . $extension : '');
+			if (!in_array(mb_strtolower($candidate, 'UTF-8'), $taken, true)) return $candidate;
+		}
+		throw new DomainException('MAIL_COMPOSE_DOCUMENT_TWICE');
 	}
 
 	/** Removes an attachment from the draft as its next revision; an uploaded file is deleted once no other entry needs it. */

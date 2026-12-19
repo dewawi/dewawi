@@ -79,8 +79,16 @@ class Mail_Service_Send
 		if (mb_strlen($subject, 'UTF-8') > Mail_Service_Compose::MAX_SUBJECT) throw new DomainException('MAIL_COMPOSE_SUBJECT_TOO_LONG');
 		$html = trim(DEEC_Mail_Html::sanitize((string)$draft['body'])['html']);
 		$attachments = [];
+		$documents = null;
 		foreach ($draft['files'] as $file) {
-			if ($file['mailattachmentid'] !== null) {
+			if ($file['knowledgefileid'] !== null) {
+				// A document of the tenant's store: still readable and released for sending by the author, valid today, the
+				// version and the revision of its decisions the author attached, its stored bytes unchanged; never another version.
+				$documents ??= new Application_Service_Documents($this->db, $this->clientId, $this->userId);
+				$checked = $documents->sendable((int)$file['knowledgefileid'], (int)$file['knowledgerevision'], true);
+				if ($checked['state'] !== 'ok') throw new DomainException('MAIL_COMPOSE_DOCUMENT_CHECK');
+				$content = $checked['content'];
+			} elseif ($file['mailattachmentid'] !== null) {
 				// A forwarded part only while the original is still readable and its bytes are unchanged.
 				try { $content = (new Mail_Model_Inbox($this->db))->attachment((int)$file['mailattachmentid'])['content']; }
 				catch (RuntimeException $exception) { throw new DomainException('MAIL_COMPOSE_ATTACHMENT_CHANGED'); }
@@ -412,7 +420,7 @@ class Mail_Service_Send
 	/**
 	 * A new draft from an attempt, only by the author's deliberate action: after a partial acceptance for the rejected
 	 * recipients only, after an unclear outcome (checked by the author) for the same recipients. Content, sender, source
-	 * and assignments are taken over; uploaded attachments are copied into the new draft.
+	 * and assignments are taken over; uploaded attachments are copied into the new draft, documents stay references.
 	 */
 	public function again(int $id): int
 	{
@@ -442,7 +450,9 @@ class Mail_Service_Send
 					$content = Mail_Model_Database::read((string)$file['path'], (int)$file['size'], (string)$file['sha256']);
 					Mail_Model_Database::store($path = Mail_Model_Database::draftPath($this->clientId, $new, (string)$file['sha256']), $content, (string)$file['sha256']);
 				}
-				$this->db->insert('maildraftfile', ['clientid' => $this->clientId, 'draftid' => $new, 'mailattachmentid' => $file['mailattachmentid'], 'filename' => $file['filename'], 'contenttype' => $file['contenttype'],
+				// A document stays a reference to its version and revision: sending the new draft checks it again.
+				$this->db->insert('maildraftfile', ['clientid' => $this->clientId, 'draftid' => $new, 'mailattachmentid' => $file['mailattachmentid'], 'knowledgefileid' => $file['knowledgefileid'],
+					'knowledgerevision' => $file['knowledgerevision'], 'filename' => $file['filename'], 'contenttype' => $file['contenttype'],
 					'size' => (int)$file['size'], 'sha256' => $file['sha256'], 'path' => $path, 'created' => $now]);
 			}
 			$this->db->commit();

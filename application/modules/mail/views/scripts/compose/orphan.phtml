@@ -1,5 +1,5 @@
 <?php
-// A draft whose original the author may no longer read: only the author's own text and uploaded files (Mail_Service_Compose::ownText()).
+// A draft whose original the author may no longer read: only the author's own text and files (uploaded or from the documents; Mail_Service_Compose::ownText()).
 $e = fn($value) => $this->escape((string)$value);
 $draft = $this->draft;
 $url = fn(string $action) => $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => $action], 'default', true);

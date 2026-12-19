@@ -114,13 +114,24 @@ $hints = function (string $field) use ($e) {
 		<?php if ($draft['files'] || $this->forwardable): ?>
 		<ul class="dw-mail-compose__filelist">
 			<?php foreach ($draft['files'] as $file): ?>
-			<li><?php echo $e($file['filename']); ?> <span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$file['size'])); ?></span>
+			<?php // A document of the tenant's store: its version, and what keeps it from being sent as attached, with the way out. ?>
+			<?php $document = $this->documentStates[(int)$file['id']] ?? null; $problem = $document && $document['state'] !== 'ok' ? $document['state'] : null; ?>
+			<li<?php echo $document ? ' data-mail-document="' . (int)$file['knowledgefileid'] . '" data-state="' . $e($document['state']) . '"' : ''; ?>><span class="dw-mail-compose__filename"><?php echo $e($file['filename']); ?></span> <span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$file['size'])); ?><?php
+				if ($document && $document['version']) echo $e(' · ' . $this->translate('MAIL_COMPOSE_FILE_DOCUMENT') . ($document['version']['label'] !== '' ? ' · ' . sprintf($this->translate('MAIL_COMPOSE_DOCUMENTS_VERSION'), $document['version']['label']) : '') . ($document['version']['language'] ? ' · ' . strtoupper($document['version']['language']) : ''));
+				elseif ($document) echo $e(' · ' . $this->translate('MAIL_COMPOSE_FILE_DOCUMENT')); ?></span>
+				<?php if ($problem): ?><span class="dw-mail-compose__fileproblem" role="status"><?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENT_STATE_' . strtoupper($problem))); ?></span>
+				<?php if ($problem === 'superseded' && $document['replacement']): ?><button class="dw-btn dw-btn--small" type="submit" formaction="<?php echo $e($url('renew')); ?>" name="renew" value="<?php echo (int)$file['id']; ?>" data-mail-step><?php echo $e(sprintf($this->translate('MAIL_COMPOSE_FILE_USE'), $document['replacement']['label'] !== '' ? $document['replacement']['label'] : $document['replacement']['filename'])); ?></button>
+				<?php elseif ($problem === 'changed'): ?><button class="dw-btn dw-btn--small" type="submit" formaction="<?php echo $e($url('renew')); ?>" name="renew" value="<?php echo (int)$file['id']; ?>" data-mail-step><?php echo $e($this->translate('MAIL_COMPOSE_FILE_CONFIRM')); ?></button><?php endif; ?>
+				<?php endif; ?>
 				<button class="dw-btn dw-btn--ghost dw-btn--small" type="submit" formaction="<?php echo $e($url('unfile')); ?>" name="remove" value="<?php echo (int)$file['id']; ?>" data-mail-step><?php echo $e($this->translate('MAIL_COMPOSE_FILE_REMOVE')); ?></button></li>
 			<?php endforeach; ?>
 			<?php foreach ($this->forwardable as $file): ?>
 			<li><?php echo $e($file['filename']); ?> <span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$file['size'])); ?></span></li>
 			<?php endforeach; ?>
 		</ul>
+		<?php $files = array_merge($draft['files'], $this->forwardable); ?>
+		<p class="dw-mail-muted dw-mail-compose__total"><?php echo $e(sprintf($this->translate('MAIL_COMPOSE_FILES_TOTAL'), count($files), Mail_Service_Compose::MAX_FILES,
+			$this->HumanFileSize(array_sum(array_map('intval', array_column($files, 'size')))), $this->HumanFileSize(Mail_Service_Compose::MAX_ATTACHMENTS))); ?></p>
 		<?php endif; ?>
 		<?php if ($kind !== 'forward' && $source && !$draft['files']): ?><p class="dw-field__description"><?php echo $e($this->translate('MAIL_COMPOSE_REPLY_FILES')); ?></p><?php endif; ?>
 		<div class="dw-mail-compose__upload">
@@ -128,6 +139,40 @@ $hints = function (string $field) use ($e) {
 			<button class="dw-btn" type="submit" formaction="<?php echo $e($url('upload')); ?>" data-mail-step data-mail-upload><?php echo $e($this->translate('MAIL_COMPOSE_FILE_ADD')); ?></button>
 		</div>
 		<p class="dw-field__description"><?php echo $e($this->translate('MAIL_COMPOSE_FILES_HELP')); ?></p>
+		<?php if ($this->documents): ?>
+		<?php
+		// The choice of documents (js/mail.js): searched, by folder or by package; nothing of it is saved with the draft.
+		$attachedDocuments = array_values(array_map('intval', array_filter(array_column($draft['files'], 'knowledgefileid'))));
+		$usedFiles = array_merge($draft['files'], $this->forwardable);
+		$texts = ['loading', 'failed', 'empty', 'start', 'start-search', 'partial', 'attached', 'version', 'add', 'add-one', 'add-many', 'total', 'over', 'all', 'packages'];
+		?>
+		<details class="dw-mail-docs" data-mail-docs="<?php echo $e($url('documents')); ?>" data-language="<?php echo $e($this->documentLanguage); ?>"
+			data-attached="<?php echo $e(json_encode($attachedDocuments)); ?>" data-count="<?php echo count($usedFiles); ?>" data-size="<?php echo (int)array_sum(array_map('intval', array_column($usedFiles, 'size'))); ?>"
+			data-max-files="<?php echo Mail_Service_Compose::MAX_FILES; ?>" data-max-size="<?php echo Mail_Service_Compose::MAX_ATTACHMENTS; ?>"
+			<?php foreach ($texts as $key) echo ' data-text-' . $key . '="' . $e($this->translate('MAIL_COMPOSE_DOCUMENTS_' . strtoupper(str_replace('-', '_', $key)))) . '"'; ?>>
+			<summary class="dw-btn"><?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENTS')); ?></summary>
+			<div class="dw-mail-docs__panel">
+				<p class="dw-field__description"><?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENTS_HELP')); ?></p>
+				<div class="dw-mail-docs__bar">
+					<label class="dw-mail-sr" for="mail-docs-query"><?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENTS_SEARCH_LABEL')); ?></label>
+					<input class="dw-input" type="search" id="mail-docs-query" placeholder="<?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENTS_SEARCH')); ?>" maxlength="100" autocomplete="off" data-mail-docs-query>
+					<label class="dw-mail-sr" for="mail-docs-language"><?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENTS_LANGUAGE')); ?></label>
+					<select class="dw-select" id="mail-docs-language" data-mail-docs-language title="<?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENTS_LANGUAGE')); ?>">
+						<option value="de"<?php echo $this->documentLanguage === 'de' ? ' selected' : ''; ?>>DE</option>
+						<option value="en"<?php echo $this->documentLanguage === 'en' ? ' selected' : ''; ?>>EN</option>
+					</select>
+				</div>
+				<nav class="dw-mail-docs__nav" data-mail-docs-nav aria-label="<?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENTS')); ?>"></nav>
+				<p class="dw-mail-muted" data-mail-docs-status role="status" aria-live="polite"></p>
+				<ul class="dw-mail-docs__list" data-mail-docs-list></ul>
+				<div data-mail-docs-chosen hidden></div>
+				<div class="dw-mail-docs__foot">
+					<span class="dw-mail-docs__total" data-mail-docs-total aria-live="polite"></span>
+					<button class="dw-btn dw-btn--primary" type="submit" formaction="<?php echo $e($url('attach')); ?>" data-mail-step data-mail-docs-attach disabled><?php echo $e($this->translate('MAIL_COMPOSE_DOCUMENTS_ADD')); ?></button>
+				</div>
+			</div>
+		</details>
+		<?php endif; ?>
 	</fieldset>
 	<?php if ($this->targets): ?>
 	<fieldset class="dw-mail-compose__targets">

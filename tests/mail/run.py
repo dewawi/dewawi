@@ -80,7 +80,7 @@ try:
     # further personal senders; two more ports present a certificate for another name and an expired one.
     smtp_port = free_port()
     smtp_listeners = {'wrongname': free_port(), 'expired': free_port()}
-    smtp_accounts = {name: {'user': f'{name}@mail.test', 'password': 'Sm tp"' + secrets.token_hex(8) + ' 🔑'} for name in ['team', 'tenant', 'second', 'sendera', 'senderb', 'senderc', 'senderd', 'profile']}
+    smtp_accounts = {name: {'user': f'{name}@mail.test', 'password': 'Sm tp"' + secrets.token_hex(8) + ' 🔑'} for name in ['team', 'tenant', 'second', 'sendera', 'senderb', 'senderc', 'senderd', 'profile', 'documents']}
     (work/'smtp.json').write_text(json.dumps({'control': free_port(), 'port': smtp_port, 'listeners': smtp_listeners, 'pki': str(work/'pki'), 'ready': str(work/'smtp.ready'),
         'accounts': {a['user']: sha(a['password']) for a in smtp_accounts.values()}}))
     (work/'smtp-fixture.json').write_text(json.dumps({'port': smtp_port, 'listeners': smtp_listeners, 'control': json.loads((work/'smtp.json').read_text())['control'], 'accounts': smtp_accounts}))
@@ -187,6 +187,8 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/documents_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/documents_import.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/compose_documents.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/move_flow.py'), str(work), address])
         if not result.returncode:

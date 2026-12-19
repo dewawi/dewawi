@@ -49,7 +49,8 @@
                 {"file": "030-mail-suggest-basis.sql", "depends": ["1.1.9-1.2.0/029-mail-suggest-instruction.sql"]},
                 {"file": "031-mail-knowledge.sql", "depends": ["1.1.9-1.2.0/030-mail-suggest-basis.sql"]},
                 {"file": "032-mail-documents.sql", "depends": ["1.1.9-1.2.0/031-mail-knowledge.sql"]},
-                {"file": "033-mail-document-packages.sql", "depends": ["1.1.9-1.2.0/032-mail-documents.sql"]}
+                {"file": "033-mail-document-packages.sql", "depends": ["1.1.9-1.2.0/032-mail-documents.sql"]},
+                {"file": "034-mail-draft-documents.sql", "depends": ["1.1.9-1.2.0/033-mail-document-packages.sql"]}
             ]
         }
     ]

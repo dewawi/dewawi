@@ -12,7 +12,7 @@ def run(c):
     later = registry['transitions'][1]['migrations']
     ids = ['1.1.8-1.1.9/'+entry['file'] for entry in entries] + ['1.1.9-1.2.0/'+entry['file'] for entry in later]
     check(len(registry['transitions']) == 2 and registry['transitions'][1]['from'] == '1.1.9' and registry['transitions'][1]['to'] == '1.2.0', 'Unreleased 1.2.0 transition follows the published chain')
-    check(len(ids) == 40 and ids[5].endswith('006-product-selection.sql') and ids[6].endswith('007-mail-inbox.sql') and ids[7] == '1.1.9-1.2.0/001-mail-imap-sync.sql' and ids[8] == '1.1.9-1.2.0/002-mail-search-index.sql' and ids[9] == '1.1.9-1.2.0/003-smtp-credential-binding.sql' and ids[10] == '1.1.9-1.2.0/004-smtp-credential-encryption.sql' and ids[11] == '1.1.9-1.2.0/005-mail-sync-state.sql' and ids[12] == '1.1.9-1.2.0/006-mail-read-state.sql' and ids[13] == '1.1.9-1.2.0/007-mail-folders.sql' and ids[14] == '1.1.9-1.2.0/008-ebay-credentials.sql' and ids[15] == '1.1.9-1.2.0/009-mail-content-index.sql' and ids[16] == '1.1.9-1.2.0/010-item-option-rules.sql' and ids[17] == '1.1.9-1.2.0/011-mail-shared-work.sql' and ids[18] == '1.1.9-1.2.0/012-mail-search-pending.sql' and ids[19] == '1.1.9-1.2.0/013-mail-message-links.sql' and ids[20] == '1.1.9-1.2.0/014-mail-compose.sql' and ids[21] == '1.1.9-1.2.0/015-email-message-text.sql' and ids[22] == '1.1.9-1.2.0/016-mail-draft-token.sql' and ids[23] == '1.1.9-1.2.0/017-mail-sent-copy-binding.sql' and ids[24] == '1.1.9-1.2.0/018-mail-ai-hints.sql' and ids[25] == '1.1.9-1.2.0/019-mail-ai-access.sql' and ids[26] == '1.1.9-1.2.0/020-mail-ai-bulk.sql' and ids[27] == '1.1.9-1.2.0/021-mail-triage.sql' and ids[28] == '1.1.9-1.2.0/022-mail-move.sql' and ids[29] == '1.1.9-1.2.0/023-mail-ai-failures.sql' and ids[30] == '1.1.9-1.2.0/024-mail-ai-repeat.sql' and ids[31] == '1.1.9-1.2.0/025-mail-ai-bulk-state.sql' and ids[32] == '1.1.9-1.2.0/026-mail-ai-omitted.sql' and ids[33] == '1.1.9-1.2.0/027-mail-follow-up.sql' and ids[34] == '1.1.9-1.2.0/028-mail-reply-suggestion.sql' and ids[35] == '1.1.9-1.2.0/029-mail-suggest-instruction.sql' and ids[36] == '1.1.9-1.2.0/030-mail-suggest-basis.sql' and ids[37] == '1.1.9-1.2.0/031-mail-knowledge.sql' and ids[38] == '1.1.9-1.2.0/032-mail-documents.sql' and ids[39] == '1.1.9-1.2.0/033-mail-document-packages.sql', 'Actual catalog sequence')
+    check(len(ids) == 41 and ids[5].endswith('006-product-selection.sql') and ids[6].endswith('007-mail-inbox.sql') and ids[7] == '1.1.9-1.2.0/001-mail-imap-sync.sql' and ids[8] == '1.1.9-1.2.0/002-mail-search-index.sql' and ids[9] == '1.1.9-1.2.0/003-smtp-credential-binding.sql' and ids[10] == '1.1.9-1.2.0/004-smtp-credential-encryption.sql' and ids[11] == '1.1.9-1.2.0/005-mail-sync-state.sql' and ids[12] == '1.1.9-1.2.0/006-mail-read-state.sql' and ids[13] == '1.1.9-1.2.0/007-mail-folders.sql' and ids[14] == '1.1.9-1.2.0/008-ebay-credentials.sql' and ids[15] == '1.1.9-1.2.0/009-mail-content-index.sql' and ids[16] == '1.1.9-1.2.0/010-item-option-rules.sql' and ids[17] == '1.1.9-1.2.0/011-mail-shared-work.sql' and ids[18] == '1.1.9-1.2.0/012-mail-search-pending.sql' and ids[19] == '1.1.9-1.2.0/013-mail-message-links.sql' and ids[20] == '1.1.9-1.2.0/014-mail-compose.sql' and ids[21] == '1.1.9-1.2.0/015-email-message-text.sql' and ids[22] == '1.1.9-1.2.0/016-mail-draft-token.sql' and ids[23] == '1.1.9-1.2.0/017-mail-sent-copy-binding.sql' and ids[24] == '1.1.9-1.2.0/018-mail-ai-hints.sql' and ids[25] == '1.1.9-1.2.0/019-mail-ai-access.sql' and ids[26] == '1.1.9-1.2.0/020-mail-ai-bulk.sql' and ids[27] == '1.1.9-1.2.0/021-mail-triage.sql' and ids[28] == '1.1.9-1.2.0/022-mail-move.sql' and ids[29] == '1.1.9-1.2.0/023-mail-ai-failures.sql' and ids[30] == '1.1.9-1.2.0/024-mail-ai-repeat.sql' and ids[31] == '1.1.9-1.2.0/025-mail-ai-bulk-state.sql' and ids[32] == '1.1.9-1.2.0/026-mail-ai-omitted.sql' and ids[33] == '1.1.9-1.2.0/027-mail-follow-up.sql' and ids[34] == '1.1.9-1.2.0/028-mail-reply-suggestion.sql' and ids[35] == '1.1.9-1.2.0/029-mail-suggest-instruction.sql' and ids[36] == '1.1.9-1.2.0/030-mail-suggest-basis.sql' and ids[37] == '1.1.9-1.2.0/031-mail-knowledge.sql' and ids[38] == '1.1.9-1.2.0/032-mail-documents.sql' and ids[39] == '1.1.9-1.2.0/033-mail-document-packages.sql' and ids[40] == '1.1.9-1.2.0/034-mail-draft-documents.sql', 'Actual catalog sequence')
     released_registry = json.loads(subprocess.check_output(['git', 'show', '1.1.9:install/config/migrations/registry.json'], cwd=root))
     check(registry['transitions'][0] == released_registry['transitions'][0] and len(released_registry['transitions']) == 1, 'Published 1.1.8-1.1.9 registry transition unchanged')
     for entry in entries:
@@ -32,7 +32,7 @@ def run(c):
     check(subprocess.check_output(['git', 'show', '97390383:'+selection_path], cwd=root) == (root/selection_path).read_bytes(), 'Migration 006 bytes preserved')
     check(entries[:6] == json.loads(subprocess.check_output(['git', 'show', '97390383:install/config/migrations/registry.json'], cwd=root))['transitions'][0]['migrations'], 'Registry entries 001-006 unchanged')
 
-    def actual(count=40):
+    def actual(count=41):
         transitions = [('1.1.8', '1.1.9', [(e['file'], (root/'install/config/migrations/1.1.8-1.1.9'/e['file']).read_text(), e['depends']) for e in entries[:count]])]
         if count > len(entries):
             transitions.append(('1.1.9', '1.2.0', [(e['file'], (root/'install/config/migrations/1.1.9-1.2.0'/e['file']).read_text(), e['depends']) for e in later[:count - len(entries)]]))
@@ -67,7 +67,7 @@ def run(c):
     check(sql('SELECT GROUP_CONCAT(suppressed ORDER BY parentid) FROM email', 'catalog_full').stdout.strip() == '1,1,0,0,0', 'Backfill preserves released/unsuppressed addresses and isolates tenants')
     check(sql("SELECT COUNT(*) FROM email_suppression WHERE email IN ('released@example.invalid','free@example.invalid')", 'catalog_full').stdout.strip() == '0', 'Backfill does not invent suppression for unsuppressed source rows')
     sql('CREATE DATABASE catalog_fresh'); sql((root/'install/config/structure.sql').read_text(), 'catalog_fresh')
-    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007 and 1.2.0/001-033 upgrade equals entire fresh schema')
+    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007 and 1.2.0/001-034 upgrade equals entire fresh schema')
     check(sql("SELECT COUNT(*) FROM permission WHERE mail IS NOT NULL", 'catalog_full').stdout.strip() == '0', '1.2.0/001 grants no mail permission')
     (work/'catalog_fresh.ini').write_text((work/'catalog_full.ini').read_text().replace('dbname = catalog_full', 'dbname = catalog_fresh'))
     cli('catalog_fresh', 'baseline'); before = history('catalog_fresh')
@@ -78,8 +78,9 @@ def run(c):
     # it was, a written one of 029 keeps its text and note and gets no basis (so it counts as written on a changed basis), one of
     # 030 keeps its basis and gets no sources and no rights marker (written without documents); nothing is released. Company
     # knowledge of 031 keeps its versions, releases and log and the reach it had (everyone with access to email, kept as 'email'), without a guessed folder.
+    # Draft files of 033 (uploaded copies and forwarded parts) stay as they are; none becomes a document reference.
     fresh = schema('catalog_fresh')
-    for name, done in [('mail_from_twentyfive', 25), ('mail_from_twentyeight', 28), ('mail_from_twentynine', 29), ('mail_from_thirty', 30), ('mail_from_thirtyone', 31), ('mail_from_thirtytwo', 32)]:
+    for name, done in [('mail_from_twentyfive', 25), ('mail_from_twentyeight', 28), ('mail_from_twentynine', 29), ('mail_from_thirty', 30), ('mail_from_thirtyone', 31), ('mail_from_thirtytwo', 32), ('mail_from_thirtythree', 33)]:
         actual(len(entries) + done); create(name); cli(name, 'baseline'); cli(name, 'apply'); actual()
         if done == 28:
             sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO mailsuggest (clientid,mailboxid,mailmessageid,userid,rawsha256,tone,state,requested) VALUES (7,1,1,1,REPEAT('a',64),'short','queued','2026-12-18 08:00:00')", name)
@@ -96,6 +97,9 @@ def run(c):
             sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO mailknowledge (id,clientid,title,readers,created,createdby) VALUES (1,7,'Datenblatt K40','staff','2026-12-01 08:00:00',1);"
                 " INSERT INTO mailknowledgefolder (id,clientid,name,readers,send,created,createdby,modified,modifiedby) VALUES (1,7,'Maxa','staff',1,'2026-12-01 08:00:00',1,'2026-12-01 08:00:00',1);"
                 " INSERT INTO mailknowledgeplace (clientid,knowledgeid,folderid,created,createdby) VALUES (7,1,1,'2026-12-01 08:00:00',1)", name)
+        if done == 33:
+            sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO maildraftfile (id,clientid,draftid,mailattachmentid,filename,contenttype,size,sha256,path,created)"
+                " VALUES (1,7,1,NULL,'Angebot.pdf','application/pdf',31,REPEAT('e',64),'files/mail/x/draft/1/e','2026-12-01 08:00:00'),(2,7,1,5,'Weitergeleitet.pdf','application/pdf',12,REPEAT('f',64),NULL,'2026-12-01 08:00:00')", name)
         check(json.loads(cli(name, 'plan').stdout)['pending'] == ids[len(entries) + done:], 'Upgrade from 1.2.0/%03d plans the rest in order: ' % done + name)
         cli(name, 'apply')
         check(schema(name) == fresh and json.loads(cli(name, 'plan').stdout)['pending'] == [], 'Upgrade from 1.2.0/%03d equals the fresh schema: ' % done + name)
@@ -115,6 +119,9 @@ def run(c):
         if done == 32:
             check(sql("SELECT CONCAT((SELECT COUNT(*) FROM mailknowledgepackage), '|', (SELECT COUNT(*) FROM mailknowledgepackageitem), '|', (SELECT CONCAT_WS(',', k.readers, f.name, f.send) FROM mailknowledge k JOIN mailknowledgeplace p ON p.knowledgeid = k.id JOIN mailknowledgefolder f ON f.id = p.folderid))", name).stdout.strip() == '0|0|staff,Maxa,1',
                   'Documents of 032 keep their folders and decisions; no package is created')
+        if done == 33:
+            check(sql("SELECT GROUP_CONCAT(CONCAT_WS('|', id, filename, COALESCE(mailattachmentid, 'n'), COALESCE(path, 'n'), COALESCE(knowledgefileid, 'n'), COALESCE(knowledgerevision, 'n')) ORDER BY id) FROM maildraftfile", name).stdout.strip()
+                  == '1|Angebot.pdf|n|files/mail/x/draft/1/e|n|n,2|Weitergeleitet.pdf|5|n|n|n', 'Draft files of 033 stay as they were; none becomes a document')
 
     selection_sql = (root/'install/config/migrations'/ids[5]).read_text()
     selection_first = re.search(r'CREATE TABLE `selectionconfiguration`.*?;', selection_sql, re.S)[0]

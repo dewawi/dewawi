@@ -303,7 +303,7 @@ $(function () {
 		var data = function () {
 			var ed = editor();
 			if (ed && ed._dewawiEdited) form.elements.body.value = ed.getContent();
-			return $compose.find(':input').not('[type=file],[type=submit],button').serialize();
+			return $compose.find(':input').not('[type=file],[type=submit],button,[data-mail-docs] :input').serialize();
 		};
 		// Another window changed the draft, or the message was sent or discarded meanwhile: this page stores nothing more.
 		var stop = function (result) {
@@ -404,7 +404,8 @@ $(function () {
 			clearTimeout(timer);
 			timer = setTimeout(save, 2000);
 		};
-		$compose.on('input change', 'input:not([type=file]), select, textarea', change);
+		// The choice of documents is no part of the draft: it is neither saved nor marks the draft as changed.
+		$compose.on('input change', 'input:not([type=file]), select, textarea', function () { if (!$(this).closest('[data-mail-docs]').length) change(); });
 		// The editor marks its field when the author changes the text (js/editor.js).
 		new MutationObserver(change).observe(form.elements.body, { attributes: true, attributeFilter: ['data-autosave-unsaved'] });
 		// Changing the sender replaces its signature, never adds a second one.
@@ -477,6 +478,98 @@ $(function () {
 		});
 		// A chosen file is attached right away.
 		$compose.on('change', '[data-mail-file]', function () { if (this.files && this.files.length) upload(); });
+		// Documents of the tenant: searched (manufacturer, item number, term), by folder or by package, in the language
+		// chosen; each with the version proposed and why it cannot be attached. The choice is kept while browsing and
+		// checked against the draft's limits before it is attached in one step (Mail_Service_Compose::attachDocuments()).
+		var $docs = $compose.find('[data-mail-docs]');
+		if ($docs.length) {
+			var $docsList = $docs.find('[data-mail-docs-list]'), $docsNav = $docs.find('[data-mail-docs-nav]'), $docsStatus = $docs.find('[data-mail-docs-status]');
+			var $docsTotal = $docs.find('[data-mail-docs-total]'), $docsAttach = $docs.find('[data-mail-docs-attach]'), $docsChosen = $docs.find('[data-mail-docs-chosen]');
+			var docsText = function (key) { return String($docs.data('text-' + key) || ''); };
+			var format = function (text, values) { var index = 0; return text.replace(/%(?:(\d)\$)?([ds])/g, function (match, position) { return String(values[position ? position - 1 : index++]); }); };
+			var megabytes = function (bytes) {
+				var locale = document.documentElement.lang || undefined;
+				return bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)).toLocaleString(locale) + ' kB' : (bytes / 1048576).toLocaleString(locale, { maximumFractionDigits: 1 }) + ' MB';
+			};
+			var attached = $docs.data('attached') || [], chosen = {}, view = {}, sequence = 0, loaded = false, searchTimer = null;
+			var total = function () {
+				var ids = Object.keys(chosen), size = 0;
+				ids.forEach(function (id) { size += chosen[id]; });
+				var count = ids.length, files = Number($docs.data('count')) + count, bytes = Number($docs.data('size')) + size;
+				var over = files > Number($docs.data('max-files')) || bytes > Number($docs.data('max-size'));
+				$docsTotal.toggleClass('is-problem', over).text(!count ? '' : over ? format(docsText('over'), [$docs.data('max-files'), megabytes(Number($docs.data('max-size')))])
+					: format(docsText('total'), [count, megabytes(size), files, $docs.data('max-files'), megabytes(bytes), megabytes(Number($docs.data('max-size')))]));
+				$docsAttach.prop('disabled', !count || over).text(!count ? docsText('add') : count === 1 ? docsText('add-one') : format(docsText('add-many'), [count]));
+				$docsChosen.empty();
+				ids.forEach(function (id) { $('<input type="hidden" name="documents[]">').val(id).appendTo($docsChosen); });
+			};
+			var row = function (item, version, preselect) {
+				var already = attached.indexOf(version.id) !== -1, usable = version.attachable && !already;
+				if (preselect && usable && chosen[version.id] === undefined) chosen[version.id] = version.size;
+				var $box = $('<input type="checkbox">').val(version.id).prop({ disabled: !usable, checked: usable && chosen[version.id] !== undefined }).attr('data-size', version.size);
+				var meta = [version.filename, version.label ? format(docsText('version'), [version.label]) : '', version.language, version.sizeText].filter(Boolean).join(' · ');
+				var note = already ? docsText('attached') : version.text;
+				return $('<li class="dw-mail-docs__item">').toggleClass('is-off', !usable).append($('<label>').append($box, ' ',
+					$('<span class="dw-mail-docs__head">').append($('<span class="dw-mail-docs__title">').text(item.title), item.details ? [' ', $('<span class="dw-mail-muted">').text(item.details)] : ''),
+					$('<span class="dw-mail-docs__meta">').text(meta), note ? $('<span class="dw-mail-docs__note">').text(note) : '', item.place ? $('<span class="dw-mail-docs__place dw-mail-muted">').text(item.place) : ''));
+			};
+			var render = function (answer) {
+				$docsNav.empty();
+				var link = function (text, target, current) {
+					return $('<button type="button" class="dw-mail-docs__link">').text(text).attr('aria-current', current ? 'true' : null).on('click', function () { load(target); });
+				};
+				if (answer.packages.length || answer.path.length || answer.folders.length || view.folder !== undefined || view.package !== undefined) {
+					var $path = $('<div class="dw-mail-docs__path">').append(link(docsText('all'), {}, !answer.path.length && view.package === undefined && !view.q));
+					answer.path.forEach(function (folder) { $path.append(' › ', link(folder.name, { folder: folder.id }, folder.id === view.folder)); });
+					if (answer.title) $path.append(' › ', $('<strong>').text(answer.title));
+					$docsNav.append($path);
+					if (answer.folders.length) $docsNav.append($('<div class="dw-mail-docs__folders">').append(answer.folders.map(function (folder) { return link(folder.name, { folder: folder.id }); })));
+					if (answer.packages.length && view.package === undefined) $docsNav.append($('<div class="dw-mail-docs__packages">').append($('<span class="dw-mail-muted">').text(docsText('packages') + ': '),
+						answer.packages.map(function (pack) { return link(pack.name, { package: pack.id }); })));
+				}
+				$docsList.empty();
+				answer.items.forEach(function (item) {
+					if (item.versions.length > 1 || item.state === 'ambiguous') $docsList.append($('<li class="dw-mail-docs__item is-group">').append($('<span class="dw-mail-docs__title">').text(item.title), ' ', $('<span class="dw-mail-docs__note">').text(item.text)));
+					if (!item.versions.length) $docsList.append($('<li class="dw-mail-docs__item is-off">').append($('<span class="dw-mail-docs__title">').text(item.title), ' ', $('<span class="dw-mail-docs__note">').text(item.text)));
+					// A package proposes its sendable versions; ambiguous ones wait for the author's choice.
+					item.versions.forEach(function (version) { $docsList.append(row(item, version, view.package !== undefined && item.state !== 'ambiguous')); });
+				});
+				$docsStatus.text(answer.items.length ? (answer.partial ? docsText('partial') : '') : (view.q || view.folder !== undefined || view.package !== undefined ? docsText('empty') : (answer.packages.length || answer.folders.length ? docsText('start') : docsText('start-search'))));
+				total();
+			};
+			var load = function (target) {
+				view = target || {};
+				var mine = ++sequence;
+				$docsStatus.text(docsText('loading'));
+				$.ajax({ url: $docs.data('mail-docs'), type: 'GET', dataType: 'json', timeout: 30000, dewawiBackground: true,
+					data: $.extend({ language: $docs.find('[data-mail-docs-language]').val() }, view) }).then(function (answer) {
+					if (mine === sequence) render(answer);
+				}, function (xhr) {
+					if (mine !== sequence) return;
+					$docsList.empty();
+					$docsStatus.text((xhr.responseJSON && xhr.responseJSON.message) || docsText('failed'));
+				});
+			};
+			$docs.on('toggle', function () { if (this.open && !loaded) { loaded = true; load({}); } });
+			$docs.on('input', '[data-mail-docs-query]', function () {
+				var query = this.value.trim();
+				clearTimeout(searchTimer);
+				searchTimer = setTimeout(function () { load(query.length >= 2 ? { q: query } : {}); }, 300);
+			});
+			// Enter searches at once and never submits the draft.
+			$docs.on('keydown', '[data-mail-docs-query]', function (event) {
+				if (event.key !== 'Enter') return;
+				event.preventDefault();
+				clearTimeout(searchTimer);
+				var query = this.value.trim();
+				load(query.length >= 2 ? { q: query } : {});
+			});
+			$docs.on('change', '[data-mail-docs-language]', function () { load(view); });
+			$docsList.on('change', 'input[type=checkbox]', function () {
+				if (this.checked) chosen[this.value] = Number($(this).attr('data-size')); else delete chosen[this.value];
+				total();
+			});
+		}
 		// Every other button submits the shown state once the server holds it; without a connection nothing is submitted and
 		// the editor stays as it is. Sending is submitted once.
 		$compose.on('click', 'button[type=submit]', function (event) {

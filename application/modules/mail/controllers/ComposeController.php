@@ -7,10 +7,11 @@
  */
 class Mail_ComposeController extends Zend_Controller_Action
 {
-	private const NOTICES = ['saved', 'discarded', 'uploaded', 'unfiled', 'conflict', 'closed', 'again', 'resend', 'copied', 'adopted'];
-	private const POSTS = ['save', 'upload', 'unfile', 'discard', 'adopt', 'send', 'again', 'copy', 'contacts', 'hints'];
+	private const NOTICES = ['saved', 'discarded', 'uploaded', 'unfiled', 'conflict', 'closed', 'again', 'resend', 'copied', 'adopted', 'attached', 'renewed'];
+	private const POSTS = ['save', 'upload', 'attach', 'renew', 'unfile', 'discard', 'adopt', 'send', 'again', 'copy', 'contacts', 'hints'];
 
 	private ?Mail_Service_Compose $compose = null;
+	private ?Application_Service_Documents $documents = null;
 
 	public function init()
 	{
@@ -84,7 +85,7 @@ class Mail_ComposeController extends Zend_Controller_Action
 				if ($draft['state'] !== 'open') throw new RuntimeException('MAIL_NOT_FOUND', 404);
 				// The original is no longer readable (membership or folder withdrawn): only the author's own text and files are shown.
 				if ($draft['sourceid'] !== null && !$compose->readable($id)) {
-					$this->view->assign(['draft' => $draft, 'own' => Mail_Service_Compose::ownText((string)$draft['body']), 'files' => array_values(array_filter($draft['files'], fn(array $file) => $file['path'] !== null)),
+					$this->view->assign(['draft' => $draft, 'own' => Mail_Service_Compose::ownText((string)$draft['body']), 'files' => array_values(array_filter($draft['files'], fn(array $file) => $file['mailattachmentid'] === null)),
 						'error' => $this->error()]);
 					return $this->_helper->viewRenderer->setScriptAction('orphan');
 				}
@@ -103,8 +104,23 @@ class Mail_ComposeController extends Zend_Controller_Action
 				'forwardable' => $id === null && $draft['kind'] === 'forward' ? $compose->forwardable($source) : [], 'replies' => $source ? Mail_Service_Send::replies($compose->db(), $compose->clientId(), (int)$source['id']) : [],
 				'notice' => $this->notice(), 'error' => $this->error(), 'self' => $compose->userId(), 'hints' => $this->hints($compose->notices($draft)),
 				// A suggestion taken into this draft whose sources were withdrawn or changed since: the text stays, a review is asked for.
-				'stale' => $id !== null && (new Mail_Service_Suggest($compose->db()))->stale($id)]);
+				'stale' => $id !== null && (new Mail_Service_Suggest($compose->db()))->stale($id),
+				// Documents: the choice for readers of them, and per attached document whether it can still be sent as attached.
+				'documents' => $this->documents()->reader(), 'documentStates' => $this->documentStates($draft['files']),
+				'documentLanguage' => str_starts_with((string)Zend_Registry::get('Zend_Locale'), 'en') ? 'en' : 'de']);
 		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	// Per attached document (draft file id) its state now and, when a newer version replaces it, that version.
+	private function documentStates(array $files): array
+	{
+		$states = [];
+		foreach ($files as $file) {
+			if ($file['knowledgefileid'] === null) continue;
+			$checked = $this->documents()->sendable((int)$file['knowledgefileid'], (int)$file['knowledgerevision']);
+			$states[(int)$file['id']] = ['state' => $checked['state'], 'version' => $checked['version'], 'replacement' => $checked['replacement'] !== null ? $this->documents()->sendable($checked['replacement'])['version'] : null];
+		}
+		return $states;
 	}
 
 	/**
@@ -196,6 +212,99 @@ class Mail_ComposeController extends Zend_Controller_Action
 		// The editor's script uploads in the background and opens the editor with the file once it is attached.
 		if ($this->getRequest()->isXmlHttpRequest()) return $this->json(['ok' => true, 'id' => $id]);
 		$this->go('edit', ['id' => $id, 'notice' => 'uploaded']);
+	}
+
+	// The author's view of the tenant's documents (Application_Service_Documents), once per request.
+	private function documents(): Application_Service_Documents
+	{
+		$compose = $this->compose();
+		return $this->documents ??= new Application_Service_Documents($compose->db(), $compose->clientId(), $compose->userId());
+	}
+
+	/**
+	 * The documents the author may attach, for the editor's choice (JSON, GET only): found by a search (manufacturer,
+	 * item number, term), in a folder or in a package, each with the version proposed for the language and whether it
+	 * can be attached and if not why (Application_Service_Documents::sendable()); nothing the author may not read.
+	 */
+	public function documentsAction()
+	{
+		try {
+			if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 405);
+			$documents = $this->documents();
+			if (!$this->compose()->available() || !$documents->reader()) throw new RuntimeException('MAIL_DENIED', 403);
+			$language = in_array($this->_getParam('language'), ['de', 'en'], true) ? $this->_getParam('language') : null;
+			$query = is_string($this->_getParam('q')) ? trim($this->_getParam('q')) : '';
+			$package = $this->id('package', true);
+			$folder = $this->id('folder', true, 0);
+			$answer = ['language' => $language, 'query' => $query, 'path' => [], 'folders' => [], 'packages' => [], 'items' => [], 'partial' => false, 'title' => null];
+			// Folders and packages are part of the documents page (read permission); the earlier company knowledge is only searched.
+			if ($documents->page()) $answer['packages'] = array_map(static fn(array $row) => ['id' => (int)$row['id'], 'name' => $row['name']], (new Application_Service_DocumentPackages($this->compose()->db(), $documents))->all());
+			if ($package !== null) {
+				if (!$documents->page()) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+				$chosen = (new Application_Service_DocumentPackages($this->compose()->db(), $documents))->package($package, $language);
+				$answer['title'] = $chosen['name'];
+				$answer['partial'] = $chosen['partial'];
+				foreach ($chosen['items'] as $item) $answer['items'][] = $this->documentItem($item['document'], $language);
+			} elseif ($query !== '') {
+				foreach ($documents->search($query) as $hit) if ($entry = $documents->entry((int)$hit['id'])) $answer['items'][] = $this->documentItem($entry, $language);
+			} elseif ($documents->page()) {
+				$shown = $documents->folder($folder);
+				$answer['path'] = $shown['path'];
+				$answer['folders'] = $shown['folders'];
+				foreach ($shown['documents'] as $summary) if ($entry = $documents->entry((int)$summary['id'])) $answer['items'][] = $this->documentItem($entry, $language);
+			}
+			$this->json($answer);
+		} catch (Exception $exception) {
+			$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+			if ($code === 500) error_log('Mail compose documents failed: ' . get_class($exception));
+			$this->getResponse()->setHttpResponseCode($code);
+			if ($code === 405) $this->getResponse()->setHeader('Allow', 'GET, HEAD', true);
+			$this->json(['ok' => false, 'message' => $this->view->translate($code === 403 ? 'MAIL_DENIED' : ($code === 500 ? 'MAIL_FAILED' : 'MAIL_NOT_FOUND'))]);
+		}
+	}
+
+	// One document of the choice: its details, the proposed version (or the versions to choose from) and its state.
+	private function documentItem(array $entry, ?string $language): array
+	{
+		$chosen = Application_Service_DocumentPackages::choose($entry['all'], $language);
+		$version = function (array $version, string $state) {
+			if (in_array($state, ['ok', 'language'], true)) {
+				$checked = $this->documents()->sendable((int)$version['id'])['state'];
+				if ($checked !== 'ok') $state = $checked;
+			}
+			$text = $state === 'language' ? sprintf($this->view->translate('MAIL_COMPOSE_DOCUMENT_STATE_LANGUAGE'), strtoupper((string)$version['language'])) : ($state === 'ok' ? '' : $this->view->translate('MAIL_COMPOSE_DOCUMENT_STATE_' . strtoupper($state)));
+			return ['id' => (int)$version['id'], 'filename' => $version['filename'], 'label' => $version['label'], 'language' => strtoupper((string)$version['language']), 'size' => (int)$version['size'],
+				'sizeText' => $this->view->HumanFileSize((int)$version['size']), 'attachable' => in_array($state, ['ok', 'language'], true), 'state' => $state, 'text' => $text];
+		};
+		$versions = $chosen['version'] ? [$version($chosen['version'], $chosen['state'])] : array_map(fn(array $row) => $version($row, 'ok'), $chosen['versions']);
+		return ['id' => (int)$entry['id'], 'title' => $entry['title'], 'details' => implode(' · ', array_filter([$entry['manufacturer'], $entry['model'], $entry['itemnumber']])),
+			'place' => $entry['places'] ? implode(' › ', $entry['places'][0]['path']) : '', 'state' => $chosen['state'], 'versions' => $versions,
+			'text' => $chosen['state'] === 'missing' ? $this->view->translate('MAIL_COMPOSE_DOCUMENT_STATE_MISSING') : ($chosen['state'] === 'ambiguous' ? $this->view->translate('MAIL_COMPOSE_DOCUMENT_STATE_AMBIGUOUS') : '')];
+	}
+
+	/** Attaches the chosen documents (versions) to the shown draft, all or none (Mail_Service_Compose::attachDocuments()). */
+	public function attachAction()
+	{
+		try {
+			$this->post();
+			$chosen = $this->getRequest()->getPost('documents');
+			if (!is_array($chosen) || !$chosen) throw new DomainException('MAIL_COMPOSE_DOCUMENTS_NONE');
+			[$id, $revision] = $this->stored();
+			$this->compose()->attachDocuments($id, $revision, $chosen, $this->documents());
+		} catch (Exception $exception) { return $this->draftFailure($exception, $id ?? null); }
+		$this->go('edit', ['id' => $id, 'notice' => 'attached']);
+	}
+
+	/** Brings an attached document up to date by the author's choice (Mail_Service_Compose::renewDocument()). */
+	public function renewAction()
+	{
+		try {
+			$this->post();
+			$renew = (int)$this->id('renew');
+			[$id, $revision] = $this->stored();
+			$this->compose()->renewDocument($id, $revision, $renew, $this->documents());
+		} catch (Exception $exception) { return $this->draftFailure($exception, $id ?? null); }
+		$this->go('edit', ['id' => $id, 'notice' => 'renewed']);
 	}
 
 	/** Continues a draft whose original may no longer be read as a new message with the author's own text (Mail_Service_Compose::adopt()). */

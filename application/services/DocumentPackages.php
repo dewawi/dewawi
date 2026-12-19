@@ -61,7 +61,8 @@ final class Application_Service_DocumentPackages
 
 	/**
 	 * The version to propose of a document's versions (newest first, each with its rights): the newest valid one in the
-	 * language asked for, else without language, else of the only other language.
+	 * language asked for that may be sent (else the newest valid one), else without language, else of the only other
+	 * language.
 	 * @return array{state: string, version: ?array, versions: array}
 	 */
 	public static function choose(array $versions, ?string $language): array
@@ -71,8 +72,9 @@ final class Application_Service_DocumentPackages
 			if ($version['withdrawn'] !== null || !$version['rights']['read'] || !$version['rights']['valid']) continue;
 			$groups[(string)$version['language']][] = $version;
 		}
-		// Newest valid first: the later start of validity, then the later version.
-		foreach ($groups as &$group) usort($group, static fn(array $a, array $b) => [$b['validfrom'] ?? '', (int)$b['id']] <=> [$a['validfrom'] ?? '', (int)$a['id']]);
+		// A version that may be sent first (a newer one not released for sending does not replace it), then the newest
+		// valid: the later start of validity, then the later version.
+		foreach ($groups as &$group) usort($group, static fn(array $a, array $b) => [$b['rights']['send'], $b['validfrom'] ?? '', (int)$b['id']] <=> [$a['rights']['send'], $a['validfrom'] ?? '', (int)$a['id']]);
 		unset($group);
 		if (!$groups) return ['state' => 'missing', 'version' => null, 'versions' => []];
 		$other = false;

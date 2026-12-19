@@ -1136,6 +1136,34 @@ each, 15 MB and 20 files per message) and attached right after choosing them; a 
 no attachments of the original, a forward only its verified parts (byte-exact base64 parts).
 Removing or discarding deletes only the draft's own files.
 
+**From documents.** Beside the upload, *Aus Unterlagen* (new message, reply, reply to all and
+forward; for users who read documents and have a usable sender) opens a choice in the editor itself:
+search by manufacturer, item number or term, go through the folders or open a file package, in the
+language of the answer (*DE*/*EN*, preset from the user's language). Each document shows the version
+proposed for that language with file name, version, language and size; what cannot be attached says
+why (*Nicht zum Versand freigegeben*, *Für den E-Mail-Versand nicht zugelassen*, *Nur auf EN vorhanden*,
+*bereits angehängt*). A package proposes its sendable versions; the chosen count and size are shown
+against the limits of the message, and a choice above them is not attached (*Zu viel für eine
+Nachricht … Bitte weniger auswählen*). *n Unterlagen anhängen* saves the shown draft and attaches the
+choice in one step, all or none (`compose/attach`, POST with the shown revision; a version already
+attached is not added again, a name taken in the draft gets the manufacturer and model, e.g.
+*Datenblatt (Nordkälte N20).pdf*). Nothing is downloaded or uploaded again and nothing passes
+through an AI: the draft keeps a reference (`maildraftfile.knowledgefileid`, `knowledgerevision`:
+the version and the revision of its decisions the author saw, `path` empty). Removing it from the
+draft never touches the document. The list of attachments names each document's origin, version
+and language and the total (*2 von 20 Dateien · 10,7 kB von 15 MB*).
+
+Right before the handoff (also for a draft made again from the history, *Neuer Entwurf an die
+abgelehnten Adressen*, which keeps the reference) every attached document is checked again
+(`Application_Service_Documents::sendable`): readable and released for sending for the author, valid
+today, not withdrawn, allowed by the mail rules, not replaced by a newer valid version of the same
+language, its decisions unchanged since attaching, and its stored bytes unchanged. Otherwise nothing
+is sent and the draft (recipients, Cc/Bcc, sender, text, own files, signature) stays; the document is
+marked with the reason and offers the way out: *Fassung 3 verwenden* for a newer version, *Geprüft,
+behalten* after a change of its release or filing (`compose/renew`), else *Entfernen*. Another
+version is never taken by itself. The sent message, its prepared copy and the copy in Sent hold the
+bytes as sent; later changes of the document do not touch them.
+
 **Sending.** *Senden* stores the visible state as the next revision when it differs from the
 saved one and sends exactly that revision, at most once: the attempt is reserved atomically
 (unique per draft revision), repeated or parallel requests and double clicks return the known
@@ -2207,7 +2235,8 @@ administrators only):
 
 The documents are a function of the tenant of their own, not part of email: see
 [Documents (Unterlagen)](documents.md) for the page, folders, decisions, the permission and the
-existing company knowledge. On the message page, suggestions and AI excerpts use only documents the
+existing company knowledge. Attaching them to a message: *From documents* under
+[Writing, replying and forwarding (E3)](#writing-replying-and-forwarding-e3). On the message page, suggestions and AI excerpts use only documents the
 user reads there.
 
 **Release of attachment text for the AI.** *Einstellungen > Künstliche Intelligenz > Weitere Quellen

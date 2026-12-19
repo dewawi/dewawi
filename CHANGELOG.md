@@ -309,6 +309,20 @@ Entwicklungsstand.
   Auflösen lässt die Unterlagen bestehen, keine Kopie, keine ZIP-Datei. Die Ordnerauswahl der Seite
   *Firmenwissen* führt jetzt in die Unterlagen. Siehe
   [Unterlagen](docs/documents.md#uploading-files-and-whole-folders).
+- E-Mail schreiben: *Aus Unterlagen* neben dem Datei-Upload (neue Nachricht, Antwort, Antwort an alle,
+  Weiterleitung). Im Editor nach Hersteller, Artikelnummer oder Begriff suchen, durch Ordner gehen oder
+  ein Dateipaket öffnen, in der Sprache der Antwort; je Unterlage Dateiname, Fassung, Sprache und
+  Größe, nicht Anhängbares mit Grund (*Nicht zum Versand freigegeben*, *Für den E-Mail-Versand nicht
+  zugelassen*), Auswahl und Gesamtgröße gegen die Grenzen der Nachricht. Mehrere Unterlagen werden in
+  einem Schritt angehängt, alle oder keine, ohne Herunterladen, erneutes Hochladen oder KI; doppelte
+  Klicks, Autosave und erneute Übernahme erzeugen keine Dubletten, gleiche Dateinamen erhalten
+  Hersteller und Modell. Der Entwurf verweist auf die Fassung und den Stand ihrer Freigabe;
+  Entfernen löscht nie das Original. Direkt vor dem Versand (auch beim erneuten Versand aus der
+  Historie) wird jede Unterlage erneut geprüft: Leserecht, Versandfreigabe, Gültigkeit, Rückzug,
+  E-Mail-Regeln, neuere Fassung, geänderte Freigabe und unveränderter Inhalt. Sonst wird nichts
+  gesendet, der Entwurf bleibt vollständig erhalten und die Anlage bietet *Fassung 3 verwenden*,
+  *Geprüft, behalten* oder *Entfernen*; nie ein stiller Fassungswechsel. Siehe
+  [E-Mail schreiben](docs/mail-inbox.md#writing-replying-and-forwarding-e3).
 - Archivieren, Spam und Papierkorb: In der Liste eines Postfachs und auf der Nachrichtenseite
   verschieben *Archivieren*, *In Spam verschieben* und *In den Papierkorb* (in anderen Ordnern
   *In den Posteingang*) die gewählten Nachrichten oder alle Nachrichten der Liste über alle Seiten
@@ -1059,12 +1073,16 @@ Entwicklungsstand.
 - Migration `1.1.9-1.2.0/033-mail-document-packages.sql` (hängt von 032 ab): leere Tabellen
   `mailknowledgepackage` und `mailknowledgepackageitem` (Dateipakete) mit mandantengebundenen
   Fremdschlüsseln; keine Datenänderung, läuft über den Browserweg der Aktualisierung.
+- Migration `1.1.9-1.2.0/034-mail-draft-documents.sql` (hängt von 033 ab): neue Spalten
+  `maildraftfile.knowledgefileid` und `knowledgerevision` (Unterlage als Verweis im Entwurf) mit
+  Fremdschlüssel auf `mailknowledgefile`; vorhandene Entwurfsanlagen bleiben unverändert, keine
+  Datenänderung. Ändert eine bestehende Tabelle, läuft daher über den Terminalweg.
 
 ### Upgrade-Hinweise
 
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
-- Ein Plan mit einer der Migrationen `1.1.9-1.2.0/023`, `024`, `027`, `028`, `031` oder `032`
-  (KI-Hinweise, Wiedervorlage, Antwortvorschläge, Firmenwissen, Unterlagen) läuft über den Terminalweg: den nach der Freigabe
+- Ein Plan mit einer der Migrationen `1.1.9-1.2.0/023`, `024`, `027`, `028`, `031`, `032` oder `034`
+  (KI-Hinweise, Wiedervorlage, Antwortvorschläge, Firmenwissen, Unterlagen, Unterlagen im Entwurf) läuft über den Terminalweg: den nach der Freigabe
   angezeigten Befehl (`tools/update-hosting.php … --command=execute --request=<id>`) einmal als
   Benutzer des Webservers ausführen. Wiederholen nur, wenn der Start vor seiner Annahme endete (nichts ausgeführt); ein
   angenommener, aber fehlgeschlagener oder unterbrochener Lauf bleibt in Wartung und wird erst

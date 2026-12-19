@@ -64,19 +64,35 @@ class DEEC_Emailattachment {
 		return $path;
 	}
 
+	// Types an attachment may have (extension => accepted MIME types of its content) and its largest size.
+	public const TYPES = [
+		'pdf' => ['application/pdf'], 'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'],
+		'png' => ['image/png'], 'gif' => ['image/gif'], 'csv' => ['text/plain', 'text/csv', 'application/csv'],
+		'zip' => ['application/zip', 'application/x-zip', 'application/x-zip-compressed'],
+	];
+	public const MAX_SIZE = 10240000;
+
 	public static function validUpload(string $filename, string $path): bool
 	{
-		$types = [
-			'pdf' => ['application/pdf'], 'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'],
-			'png' => ['image/png'], 'gif' => ['image/gif'], 'csv' => ['text/plain', 'text/csv', 'application/csv'],
-			'zip' => ['application/zip', 'application/x-zip', 'application/x-zip-compressed'],
-		];
-		$extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-		return self::validFilename($filename) && $filename[0] !== '.' && !str_contains($filename, ',')
-			&& rtrim($filename, '. ') === $filename && isset($types[$extension]) && is_file($path)
-			&& filesize($path) > 0 && filesize($path) <= 10240000
-			&& in_array((new finfo(FILEINFO_MIME_TYPE))->file($path), $types[$extension], true);
+		return is_file($path) && self::validName($filename) && filesize($path) > 0 && filesize($path) <= self::MAX_SIZE
+			&& in_array((new finfo(FILEINFO_MIME_TYPE))->file($path), self::TYPES[self::extension($filename)], true);
 	}
+
+	/** The same rules for content already held (e.g. a file of the tenant's documents). */
+	public static function validContent(string $filename, string $content): bool
+	{
+		return self::validName($filename) && $content !== '' && strlen($content) <= self::MAX_SIZE
+			&& in_array((new finfo(FILEINFO_MIME_TYPE))->buffer($content), self::TYPES[self::extension($filename)], true);
+	}
+
+	/** Whether a file name and size could be sent at all (the content is checked by validUpload() or validContent()). */
+	public static function validName(string $filename, ?int $size = null): bool
+	{
+		return self::validFilename($filename) && $filename[0] !== '.' && !str_contains($filename, ',') && rtrim($filename, '. ') === $filename
+			&& isset(self::TYPES[self::extension($filename)]) && ($size === null || ($size > 0 && $size <= self::MAX_SIZE));
+	}
+
+	private static function extension(string $filename): string { return strtolower(pathinfo($filename, PATHINFO_EXTENSION)); }
 
 	protected $basePath;
 

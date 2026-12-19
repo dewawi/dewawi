@@ -119,18 +119,31 @@ Storing, reading (search, suggestions, AI excerpts) and sending are separate. Wh
 says nothing about what is read or sent; sending whole files is decided per folder and version
 (*Ganze Datei versenden*) and checked again when a message is sent.
 
-| Format | Stored | Read | Checked on upload |
-|---|---|---|---|
-| PDF (`.pdf`) | yes | text layer page by page (`pdftotext`), no OCR | `%PDF-` header; a `.pdf` without it is *beschädigt* |
-| Text (`.txt`) | yes | yes, one page | UTF-8 or Windows-1252 text |
-| PNG, JPEG (`.png`, `.jpg`, `.jpeg`) | yes | no (*nur abgelegt*) | signature and image header must match the name |
-| Word, Excel, PowerPoint (`.docx`, `.xlsx`, `.pptx`) | yes | no (*nur abgelegt*) | archive listed (at most 5000 parts), main part of that kind; macros, VBA, ActiveX or `macroEnabled` types are refused |
-| OpenDocument spreadsheet (`.ods`) | yes | no (*nur abgelegt*) | `mimetype` part and `content.xml`; macros and scripts are refused |
-| anything else (`.exe`, `.zip`, `.doc`, `.xls`, `.docm`, …) | no | – | *Format nicht unterstützt* |
+| Format | Stored | Read | Sent as email attachment | Checked on upload |
+|---|---|---|---|---|
+| PDF (`.pdf`) | yes | text layer page by page (`pdftotext`), no OCR | yes, when released | `%PDF-` header; a `.pdf` without it is *beschädigt* |
+| Text (`.txt`) | yes | yes, one page | no | UTF-8 or Windows-1252 text |
+| PNG, JPEG (`.png`, `.jpg`, `.jpeg`) | yes | no (*nur abgelegt*) | yes, when released | signature and image header must match the name |
+| Word, Excel, PowerPoint (`.docx`, `.xlsx`, `.pptx`) | yes | no (*nur abgelegt*) | no | archive listed (at most 5000 parts), main part of that kind; macros, VBA, ActiveX or `macroEnabled` types are refused |
+| OpenDocument spreadsheet (`.ods`) | yes | no (*nur abgelegt*) | no | `mimetype` part and `content.xml`; macros and scripts are refused |
+| anything else (`.exe`, `.zip`, `.doc`, `.xls`, `.docm`, …) | no | – | – | *Format nicht unterstützt* |
 
 The content must agree with the file name; nothing is unpacked, converted or executed, and archives
 are never extracted. Each file is at most 10 MiB. The import result and the document page say *nur abgelegt* or
-the concrete reason (e.g. *Kein Text gefunden* for a scanned PDF).
+the concrete reason (e.g. *Kein Text gefunden* for a scanned PDF). Sending follows the unchanged rules for
+email attachments (`DEEC_Emailattachment`: PDF, JPG, PNG, GIF, CSV, ZIP, at most 10,240,000 bytes each,
+name, type and content must agree); a stored Word file stays on the page and is not offered for sending.
+
+## Attaching to an email
+
+In the email editor *Aus Unterlagen* attaches documents by reference, without download and upload
+(see [Writing, replying and forwarding](mail-inbox.md#writing-replying-and-forwarding-e3)). The
+choice shows only what the author reads; folders and packages need the read permission, the earlier
+company knowledge is found by search. The version and the revision of its decisions are bound to the
+draft and checked again right before sending: a revoked, expired, withdrawn, replaced or changed
+version stops the send and is renewed or removed by the author, never replaced silently. Removing it
+from the draft leaves the document as it is, and a version referenced by a draft is not deleted
+(foreign key `maildraftfile_knowledgefile`).
 
 ## File packages
 
@@ -161,6 +174,12 @@ foreign keys and changes data, so a plan containing it runs on the terminal rout
 Migration `1.1.9-1.2.0/033-mail-document-packages.sql` adds `mailknowledgepackage` and
 `mailknowledgepackageitem` (packages and their documents, tenant-bound foreign keys). It only creates
 two empty tables and changes no data, so it runs on the browser route of the update.
+
+Migration `1.1.9-1.2.0/034-mail-draft-documents.sql` adds `maildraftfile.knowledgefileid` and
+`knowledgerevision` (a document version attached to a draft by reference, with the revision of its
+decisions the author saw) with a foreign key to `mailknowledgefile`. Existing draft files stay as they
+are. It alters an existing table and adds a foreign key, so a plan containing it runs on the terminal
+route.
 
 After the update, administrators decide who reads or manages documents: *Benutzer bearbeiten >
 Berechtigungen > DEFAULT > documents* (*Ansehen* to read, *Bearbeiten* to manage).
