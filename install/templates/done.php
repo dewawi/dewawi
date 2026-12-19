@@ -5,6 +5,7 @@
 <hr>
 
 <p><?= installerText('INSTALL_LOGIN_ADMIN'); ?></p>
+<p><?= installerText('INSTALL_STORAGE_CHECK'); ?></p>
 
 <hr>
 <p><a href="<?php echo $config['applicationPath']; ?>"><b><big><?= installerText('INSTALL_LOGIN'); ?></big></b></a></p>

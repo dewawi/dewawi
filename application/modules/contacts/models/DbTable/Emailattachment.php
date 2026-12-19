@@ -52,7 +52,8 @@ class Contacts_Model_DbTable_Emailattachment extends DEEC_Model_DbTable_Entity
 		$user = Zend_Registry::get('User');
 		$client = Zend_Registry::get('Client');
 		$relative = preg_replace(['~^cache/thumbs/files/~', '~^cache/thumbs/media/~'], ['files/', 'media/'], $relative);
-		if (str_starts_with($relative, 'files/documents/') || str_starts_with($relative, 'files/mail/')) return false;
+		// Private areas are read only through their own checked actions, in any spelling.
+		if (preg_match('~^files/+(?:documents|mail|library|import)(?:/|$)~i', $relative)) return false;
 		if (str_starts_with($relative, 'files/images/')) {
 			$filename = substr($relative, strlen('files/images/'));
 			$permission = new DEEC_Permission($user);

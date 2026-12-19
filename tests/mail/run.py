@@ -142,6 +142,8 @@ try:
     subprocess.run(['php', str(root/'tests/mail/knowledge.php')], check=True, env=env)
     # The central documents: folder rules, inheritance, confirmed widening, versions and duplicates.
     subprocess.run(['php', str(root/'tests/mail/documents_rights.php')], check=True, env=env)
+    # The protected library of the documents: protection check, reading order, move in steps, way back, CLI.
+    subprocess.run(['php', str(root/'tests/mail/documents_storage.php')], check=True, env=env)
     # The worker under load: 5,000 queued checks, new arrivals and suggestions of two tenants at the same time.
     subprocess.run(['php', str(root/'tests/mail/queue.php')], check=True, env=env)
     # AI checks of chosen messages: failure reasons, checks of existing messages by date, selection and repetition.
@@ -187,6 +189,8 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/documents_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/documents_import.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/documents_storage_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/compose_documents.py'), str(work), address])
         if not result.returncode:

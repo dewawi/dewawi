@@ -8,6 +8,13 @@ Entwicklungsstand.
 
 ### Neue Funktionen
 
+- Unterlagen: geschützte Dateiablage `files/library/<Mandant>/<xx>/<SHA-256>` innerhalb der
+  Installation mit einem gemeinsamen Schreib- und Lesepfad für alle Module (`DEEC_Storage`). Unter
+  *Einstellungen › System › Dateiablage* prüft der Systembetreiber im Browser, ob der Webserver die
+  Ablage verweigert; erst danach werden neue Unterlagen dort gespeichert. Vorhandene Dateien werden
+  auf derselben Seite (oder mit `tools/documents-storage.php`) in prüfbaren, fortsetzbaren Schritten
+  übernommen, mit Rückweg für eine Rückkehr zu einer älteren Version; nichts wird gelöscht. Siehe
+  [Dateiablage](docs/documents.md#file-storage-fileslibrary).
 - E-Mail-Posteingang mit IMAP (E1B): persönliche und gemeinsame Postfächer werden
   automatisch aus dem Posteingang (INBOX) des Mailservers abgerufen; Nachrichten werden
   dabei nur gelesen, Thunderbird und andere Programme behalten ihren Stand. Einrichtung mit
@@ -532,6 +539,9 @@ Entwicklungsstand.
 
 ### Sicherheit
 
+- Private Dateibereiche (`files/library`, `files/mail`, `files/documents`, `files/import`) werden
+  auch in anderer Schreibweise (Groß-/Kleinschreibung, doppelte Schrägstriche) von der allgemeinen
+  Dateiroute und den Dateimanagern verweigert; `.htaccess` sperrt zusätzlich `files/library`.
 - Dateien im Browser ansehen: Der allgemeine Sicherheitskopf ersetzte bisher die eigene
   `Content-Security-Policy` einer Seite, sodass die Sandbox für angezeigte Dateien (Kontaktanhänge,
   Belegdateien, Rechnungs-PDF, Unterlagen) im internen Bereich verloren ging. Eine eigene Richtlinie
@@ -1100,6 +1110,11 @@ Entwicklungsstand.
 
 ### Upgrade-Hinweise
 
+- Dateiablage der Unterlagen: nach dem Update unter *Einstellungen › System › Dateiablage* den
+  Schutz prüfen (Webserver ohne `.htaccess`-Unterstützung brauchen die Regeln aus
+  [Dateiablage](docs/documents.md#file-storage-fileslibrary)), dann je Mandant „In die Ablage
+  übernehmen“. Bis dahin bleibt alles am bisherigen Ort. Keine SQL-Migration. Sicherungen enthalten
+  `files/library/` mit `files/`.
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
 - Ein Plan mit einer der Migrationen `1.1.9-1.2.0/023`, `024`, `027`, `028`, `031`, `032` oder `034`
   (KI-Hinweise, Wiedervorlage, Antwortvorschläge, Firmenwissen, Unterlagen, Unterlagen im Entwurf) läuft über den Terminalweg: den nach der Freigabe

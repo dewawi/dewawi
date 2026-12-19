@@ -39,6 +39,7 @@
 	'INSTALL_LOGIN' => '» DEWAWI-Anmeldung',
 	'INSTALL_IMPORT_REQUIRED' => 'Die Installation ist noch nicht vollständig. Bitte legen Sie zuerst Datenbankverbindung und Administratorpasswort fest und führen Sie den Import aus.',
 	'INSTALL_LOGIN_ADMIN' => 'Melden Sie sich mit dem Benutzernamen „admin“ und dem festgelegten Administratorpasswort an.',
+	'INSTALL_STORAGE_CHECK' => 'Prüfen Sie danach unter Einstellungen › System › Dateiablage, ob der Webserver die Dateiablage files/library schützt. Bis zur bestandenen Prüfung bleiben neue Unterlagen am bisherigen Ort.',
 	'INSTALL_FILE_PERMISSIONS' => 'Dateiberechtigungen',
 	'INSTALL_PERMISSIONS_ERROR' => 'Dem Installer fehlen Dateiberechtigungen. Prüfen Sie die Berechtigungen oder wenden Sie sich an Ihren Support.',
 	'INSTALL_NAME' => 'Name',

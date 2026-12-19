@@ -1,0 +1,80 @@
+<?php
+// File storage (Admin_StorageController): first whether the library is protected, then per tenant where the documents'
+// files lie, with the copy into the library and the way back. A running step shows its result and goes on by itself.
+$this->title = $this->translate('ADMIN_STORAGE');
+$this->headTitle($this->title);
+$this->headScript()->appendFile($this->baseUrl() . '/js/admin-storage.js?v=' . substr(hash_file('sha256', dirname(__DIR__, 6) . '/js/admin-storage.js'), 0, 12));
+echo $this->Messages();
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key) => (string)$this->translate($key);
+$url = fn(string $action) => $this->url(['module' => 'admin', 'controller' => 'storage', 'action' => $action], null, true);
+$state = $this->protection['state'];
+$step = $this->step;
+$csrf = DEEC_Session::csrfField();
+?>
+<div class="dw-ai-access dw-storage">
+	<p><?php echo $e($t('ADMIN_STORAGE_INTRO')); ?></p>
+	<section aria-labelledby="dw-storage-protection">
+		<h3 id="dw-storage-protection"><?php echo $e($t('ADMIN_STORAGE_PROTECTION')); ?></h3>
+		<p class="dw-alert dw-alert--<?php echo ['protected' => 'success', 'exposed' => 'danger'][$state] ?? 'warning'; ?>" data-storage-protection="<?php echo $e($state); ?>"><?php
+			echo $e($t('ADMIN_STORAGE_STATE_' . strtoupper($state)));
+			if ($this->protection['checked']) echo ' ' . $e(sprintf($t('ADMIN_STORAGE_CHECKED_AT'), gmdate('Y-m-d H:i', strtotime($this->protection['checked'])) . ' UTC')); ?></p>
+		<?php if ($this->probe): ?>
+		<div data-storage-probe data-base="<?php echo $e(rtrim($this->baseUrl(), '/') . '/'); ?>" data-paths="<?php echo $e(json_encode($this->probe['paths'], JSON_UNESCAPED_SLASHES)); ?>">
+			<p role="status"><?php echo $e($t('ADMIN_STORAGE_CHECKING')); ?></p>
+			<form method="post" action="<?php echo $e($url('judge')); ?>" data-autosave="false"><?php echo $csrf; ?><input type="hidden" name="token" value="<?php echo $e($this->probe['token']); ?>"></form>
+		</div>
+		<?php else: ?>
+		<form method="post" action="<?php echo $e($url('check')); ?>" data-autosave="false"><?php echo $csrf; ?><button class="dw-btn<?php echo $state === 'protected' ? '' : ' dw-btn--primary'; ?>" type="submit" data-storage-check><?php echo $e($t('ADMIN_STORAGE_CHECK')); ?></button></form>
+		<?php endif; ?>
+		<p class="dw-field__description"><?php echo $e($t('ADMIN_STORAGE_PROTECTION_HELP')); ?></p>
+	</section>
+
+	<section aria-labelledby="dw-storage-documents">
+		<h3 id="dw-storage-documents"><?php echo $e($t('ADMIN_STORAGE_DOCUMENTS')); ?></h3>
+		<?php if ($step): ?>
+		<div class="dw-alert dw-alert--<?php echo $step['missing'] || $step['conflict'] ? 'warning' : 'info'; ?>" role="status" data-storage-step="<?php echo $step['done'] ? 'done' : 'running'; ?>">
+			<p><?php echo $e(sprintf($t('ADMIN_STORAGE_STEP_' . strtoupper($step['direction'])), $this->tenants[$step['tenant']]['name'] ?? $step['tenant'], $step['checked'], $step['copied'], $step['kept'], $step['missing'], $step['conflict']));
+				echo ' ' . $e($t($step['done'] ? 'ADMIN_STORAGE_STEP_DONE' : 'ADMIN_STORAGE_STEP_NEXT')); ?></p>
+			<?php if (!$step['done']): ?>
+			<form method="post" action="<?php echo $e($url('copy')); ?>" data-autosave="false" data-storage-next><?php echo $csrf; ?>
+				<input type="hidden" name="tenant" value="<?php echo (int)$step['tenant']; ?>"><input type="hidden" name="direction" value="<?php echo $e($step['direction']); ?>"><input type="hidden" name="after" value="<?php echo $e($step['next']); ?>">
+				<button class="dw-btn" type="submit"><?php echo $e($t('ADMIN_STORAGE_CONTINUE')); ?></button> <button class="dw-btn" type="button" data-storage-stop><?php echo $e($t('ADMIN_STORAGE_STOP')); ?></button>
+			</form>
+			<?php endif; ?>
+		</div>
+		<?php endif; ?>
+		<?php if (!$this->tenants): ?><p data-storage-empty><?php echo $e($t('ADMIN_STORAGE_EMPTY')); ?></p><?php else: ?>
+		<div class="dw-table-wrap">
+			<table class="dw-table dw-storage__tenants" data-storage-tenants>
+				<thead><tr><th scope="col"><?php echo $e($t('ADMIN_STORAGE_TENANT')); ?></th><th scope="col"><?php echo $e($t('ADMIN_STORAGE_FILES')); ?></th><th scope="col"><?php echo $e($t('ADMIN_STORAGE_IN_LIBRARY')); ?></th>
+					<th scope="col"><?php echo $e($t('ADMIN_STORAGE_IN_OLD')); ?></th><th scope="col"><?php echo $e($t('ADMIN_STORAGE_PROBLEMS')); ?></th><th scope="col"><?php echo $e($t('ADMIN_STORAGE_ACTIONS')); ?></th></tr></thead>
+				<tbody>
+				<?php foreach ($this->tenants as $id => $tenant): ?>
+				<tr data-storage-tenant="<?php echo (int)$id; ?>" data-library="<?php echo (int)$tenant['library']; ?>" data-old="<?php echo (int)$tenant['old']; ?>" data-missing="<?php echo (int)$tenant['missing']; ?>" data-conflict="<?php echo (int)$tenant['conflict']; ?>">
+					<td data-label="<?php echo $e($t('ADMIN_STORAGE_TENANT')); ?>"><?php echo $e($tenant['name'] !== '' ? $tenant['name'] : '#' . $id); ?></td>
+					<td data-label="<?php echo $e($t('ADMIN_STORAGE_FILES')); ?>"><?php echo (int)$tenant['files']; ?></td>
+					<td data-label="<?php echo $e($t('ADMIN_STORAGE_IN_LIBRARY')); ?>"><?php echo (int)$tenant['library']; ?></td>
+					<td data-label="<?php echo $e($t('ADMIN_STORAGE_IN_OLD')); ?>"><?php echo (int)$tenant['old']; ?></td>
+					<td data-label="<?php echo $e($t('ADMIN_STORAGE_PROBLEMS')); ?>"><?php
+						$problems = array_filter(['ADMIN_STORAGE_MISSING' => $tenant['missing'], 'ADMIN_STORAGE_CONFLICT' => $tenant['conflict'], 'ADMIN_STORAGE_LEFT' => $tenant['left']['library'] + $tenant['left']['old']]);
+						echo $problems ? $e(implode(' · ', array_map(fn(string $key, int $count) => sprintf($t($key), $count), array_keys($problems), $problems))) : '–';
+						if ($tenant['problems']) echo '<br><span class="dw-field__description">' . $e(sprintf($t('ADMIN_STORAGE_VERSIONS'), implode(', ', array_column($tenant['problems'], 'id')))) . '</span>'; ?></td>
+					<td data-label="<?php echo $e($t('ADMIN_STORAGE_ACTIONS')); ?>">
+						<form method="post" action="<?php echo $e($url('copy')); ?>" data-autosave="false"><?php echo $csrf; ?><input type="hidden" name="tenant" value="<?php echo (int)$id; ?>">
+							<?php if ($tenant['old'] && $state === 'protected'): ?><button class="dw-btn dw-btn--primary" type="submit" name="direction" value="copy" data-storage-copy><?php echo $e($t('ADMIN_STORAGE_COPY')); ?></button>
+							<?php elseif ($tenant['old']): ?><span class="dw-field__description"><?php echo $e($t('ADMIN_STORAGE_COPY_AFTER_CHECK')); ?></span>
+							<?php elseif ($tenant['files'] && !$tenant['missing'] && !$tenant['conflict']): ?><span data-storage-complete><?php echo $e($t('ADMIN_STORAGE_COMPLETE')); ?></span><?php endif; ?>
+							<?php if ($tenant['library']): ?><details class="dw-storage__back"><summary><?php echo $e($t('ADMIN_STORAGE_BACK')); ?></summary><p class="dw-field__description"><?php echo $e($t('ADMIN_STORAGE_BACK_HELP')); ?></p>
+								<button class="dw-btn" type="submit" name="direction" value="back" data-storage-back><?php echo $e($t('ADMIN_STORAGE_BACK_START')); ?></button></details><?php endif; ?>
+						</form>
+					</td>
+				</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+		<?php endif; ?>
+		<p class="dw-field__description"><?php echo $e($t('ADMIN_STORAGE_DOCUMENTS_HELP')); ?></p>
+	</section>
+</div>

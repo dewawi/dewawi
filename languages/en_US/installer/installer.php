@@ -39,6 +39,7 @@
 	'INSTALL_LOGIN' => '» DEWAWI Login',
 	'INSTALL_IMPORT_REQUIRED' => 'The installation is not complete yet. Please set the database connection and the administrator password first and run the import.',
 	'INSTALL_LOGIN_ADMIN' => 'Log in with the username "admin" and the administrator password you chose.',
+	'INSTALL_STORAGE_CHECK' => 'Then check under Settings › System › File storage that the web server protects the storage files/library. Until the check is passed, new documents stay in the previous place.',
 	'INSTALL_FILE_PERMISSIONS' => 'File permissions',
 	'INSTALL_PERMISSIONS_ERROR' => 'The Installer has insufficient file permissions on this server! Please check your chmod permissions or contact support to get this issue resolved.',
 	'INSTALL_NAME' => 'Name',

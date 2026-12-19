@@ -182,6 +182,7 @@ class MediaController extends DEEC_Controller_Action
 		$path = rawurldecode($path);
 		if (strpbrk($path, "\\\0") !== false || str_starts_with($path, '/') || preg_match('~(?:^|/)\.{1,2}(?:/|$)~', $path)) return false;
 		if ($folder !== '' && $path !== $folder && !str_starts_with($path, $folder . '/')) return false;
+		if ($base === BASE_PATH . '/files/' && preg_match('~^(?:documents|mail|library|import)(?:/|$)~i', $path)) return false;
 		if ($action !== 'view' && $base === BASE_PATH . '/files/' && preg_match('~^items/[0-9]/[0-9]/[1-9][0-9]*/[0-9]/[0-9]/[1-9][0-9]*/technical(?:/|$)~D', $path)) return false;
 		$target = $base . $path;
 		try { DEEC_Emailattachment::checkPath(rtrim($target, '/')); } catch (Exception $exception) { return false; }

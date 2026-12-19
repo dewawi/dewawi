@@ -3,7 +3,7 @@
 /**
  * Single definition of the administration functions for the admin dashboard and the admin sidebar.
  * Visibility mirrors the existing server-side gates (Acl: admin module only for administrators,
- * updates only for the system operator, internal tags only for their owning client, the own AI access only in the home
+ * updates and file storage only for the system operator, internal tags only for their owning client, the own AI access only in the home
  * tenant of an administrator); it never replaces them.
  */
 class Admin_Service_Navigation
@@ -56,6 +56,7 @@ class Admin_Service_Navigation
 		'media' => ['group' => 'data', 'label' => 'ADMIN_MEDIA', 'controller' => 'media'],
 		'export' => ['group' => 'data', 'label' => 'ADMIN_EXPORT', 'controller' => 'export'],
 		'updates' => ['group' => 'system', 'label' => 'UPDATES_TITLE', 'controller' => 'updates', 'requires' => 'systemOperator'],
+		'storage' => ['group' => 'system', 'label' => 'ADMIN_STORAGE', 'controller' => 'storage', 'requires' => 'systemOperator'],
 		'info' => ['group' => 'system', 'label' => 'ADMIN_INFO', 'controller' => 'info'],
 		'module' => ['group' => 'system', 'label' => 'ADMIN_MODULES', 'controller' => 'module'],
 	];

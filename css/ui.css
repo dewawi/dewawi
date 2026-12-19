@@ -3522,6 +3522,14 @@ cursor: default;
   .dw-knowledge__versions :is(tr, td) { display: block; }
   .dw-knowledge__versions td[data-label]::before { content: attr(data-label) ": "; font-weight: 600; }
 }
+/* File storage (admin/storage): each tenant a block with its labels on a phone. */
+.dw-storage__tenants :is(th, td) { vertical-align: top; overflow-wrap: normal; }
+.dw-storage__back summary { cursor: pointer; min-height: 36px; }
+@media (max-width: 600px) {
+  .dw-storage__tenants thead { display: none; }
+  .dw-storage__tenants :is(tr, td) { display: block; }
+  .dw-storage__tenants td[data-label]::before { content: attr(data-label) ": "; font-weight: 600; }
+}
 .dw-knowledge__edit > td { padding-top: 0; }
 .dw-knowledge__release { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; border: 0; }
 .dw-knowledge__release legend { font-weight: 600; margin-bottom: 4px; }

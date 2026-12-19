@@ -444,7 +444,7 @@ final class Application_Service_Documents
 		if (empty($this->rights()[$fileId]['read'])) throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
 		$row = $this->state()['versions'][$fileId];
 		return ['filename' => $row['filename'], 'contenttype' => $row['contenttype'],
-			'content' => Mail_Model_Database::read(Mail_Model_Database::knowledgePath($this->clientId, $row['sha256']), (int)$row['size'], $row['sha256'])];
+			'content' => Application_Service_DocumentStorage::read($this->clientId, $row['sha256'], (int)$row['size'])];
 	}
 
 	/**
@@ -924,7 +924,7 @@ final class Application_Service_Documents
 			$path = array_merge($folder !== null && isset($folders[$folder]) ? array_column(self::chain($folders, $folder), 'name') : [], $names);
 			$prepared = ['text' => $text, 'prefill' => Mail_Service_Knowledge::prefill($filename, implode("\n", $text['pages'])),
 				'details' => $this->prefill($path, $filename, implode("\n", array_slice($text['pages'], 0, 2)))];
-			try { Mail_Model_Database::store(Mail_Model_Database::knowledgePath($this->clientId, $sha), $bytes, $sha); }
+			try { DEEC_Storage::write(Application_Service_DocumentStorage::place($this->clientId, $sha), $bytes, $sha); }
 			catch (RuntimeException $exception) { throw new RuntimeException('DOCSTORE_STORAGE', 0, $exception); }
 			return $prepared;
 		};

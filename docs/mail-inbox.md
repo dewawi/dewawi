@@ -117,7 +117,9 @@ Concurrent imports of one source yield one row (unique key + reuse of the winner
 - Originals are stored as `files/mail/<shard>/<mailbox>/<xx>/<sha256>.eml`
   (0640, directories 0770, symlinks rejected, atomic link). `.htaccess` denies
   `files/mail`, and the generic stored-file route refuses it.
-  Other web servers must deny `files/mail` equivalently. `files/mail` and everything
+  Other web servers must deny `files/mail` equivalently (rules for all private areas:
+  [File storage](documents.md#file-storage-fileslibrary)). All private files are written and read
+  through `DEEC_Storage`. `files/mail` and everything
   below it must be real directories (a link anywhere below the installation is refused)
   that the web server and the worker may both write (same user or a common group):
   the web server writes draft files and every message as sent there before the transport.
@@ -1775,7 +1777,7 @@ AI button, readers see no tick. Rows whose check is waiting or running have no A
   installation key `configs/mail-credentials.key`; the installation key is no provider key and is
   never sent. If a company stores the same provider key that the operator used before, deleting that
   key in the Claude Console also interrupts the company's access; give each company its own key.
-- **Backup and restore.** Back up and restore the database, `files/mail/`,
+- **Backup and restore.** Back up and restore the database, `files/mail/`, `files/library/`,
   `configs/mail-credentials.key` and `configs/mail.ini` together and keep their owner and modes
   (key file `0600`, created that way; originals `0640` in directories `0770`), all owned by the user
   that runs the web server and both workers. A restore
@@ -2250,8 +2252,9 @@ administrators only):
   logged with author and time (`mailknowledgelog`, last five per version on the page); every change
   of release, permission, validity or withdrawal counts up the version's revision. Forms carry the
   revision they showed; a stale form changes nothing (*inzwischen geändert*). The original file can be
-  downloaded by administrators only; there are no public links. Files are stored under
-  `files/mail/<…>/knowledge/` outside the web root like mail originals.
+  downloaded by administrators only; there are no public links. Files are stored in the protected
+  library `files/library/<…>/` once its protection check passed, before that and for older contents
+  under `files/mail/<…>/knowledge/` ([File storage](documents.md#file-storage-fileslibrary)).
 - **Tenant isolation.** Only the own tenant: neither a parent nor a child tenant sees or uses the
   documents.
 
@@ -2483,8 +2486,8 @@ mailbox details name the read state rule and the open changes.
   `mailaiusage`, `mailaifailure`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`, `mailreview`, `mailmove`, `mailmoveitem`,
   `mailfollow`, `mailfollowlog`, `mailguideline`, `mailsuggest`, `mailattachmenttext`, `mailaisource`,
   `mailknowledge`, `mailknowledgefile`, `mailknowledgepassage`, `mailknowledgelog`), `files/mail/`
-  (originals, draft attachments, prepared sent messages and the company knowledge files under
-  `files/mail/*/*/knowledge/`)
+  (originals, draft attachments, prepared sent messages and older company knowledge files under
+  `files/mail/*/*/knowledge/`), `files/library/` (the documents' files)
   and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.
   Restore them together (see the procedure in `TECHNICAL_MODERNIZATION.md`,
   section 5.20). A database restored without its matching key behaves like a lost

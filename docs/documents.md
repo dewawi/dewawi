@@ -8,8 +8,9 @@ sales, stock, engineering, item management and other modules can use the same st
 
 One check (`Application_Service_Documents`, `application/services/Documents.php`) decides for every
 use: the documents page, the search on a message, suggestions, the AI excerpts and downloads. Files
-are stored once per tenant, content-addressed by their SHA-256 (`files/mail/<tenant>/knowledge/`,
-outside the web root); a document in several folders and the same file uploaded twice are never copied.
+are stored once per tenant, content-addressed by their SHA-256, in the protected library
+`files/library/<tenant>/<xx>/<sha256>` (see [File storage](#file-storage-fileslibrary)); a document in
+several folders and the same file uploaded twice are never copied.
 The tables keep their historical names (`mailknowledge`, `mailknowledgefile`, `mailknowledgefolder`,
 `mailknowledgeplace`, `mailknowledgelog`, `mailknowledgepassage`).
 
@@ -139,11 +140,12 @@ again later reuses them); nothing is deleted automatically.
 paths, content, SQL or messages: `Documents import of a file failed: ref=<8 hex> step=<store|record|process>
 class=<storage|conflict|database|data|internal> [cause=<path|directory|write|link>] [sqlstate=<SQLSTATE>]
 type=<exception class>`. The reference is the one the user sees. `class=storage cause=directory` means
-the web server may not create a folder below `files/mail/<tenant>/` (for example made by the mail worker
-under another user or umask); `cause=link` means the file system refuses hard links; `cause=path` means a
-symbolic link below the storage (never followed). Read-only checks on the server:
-`namei -l "$PWD/files/mail/<tenant path>/knowledge"` in the installation directory shows owner and mode
-of each level; the web server's user must be able to write the tenant's folder. Change the rights of
+the web server may not create a folder below the tenant's storage (`files/library/<tenant>/` or, before the
+protection check, `files/mail/<tenant>/`, for example made by the mail worker under another user or
+umask); `cause=link` means the file system refuses hard links; `cause=path` means a symbolic link below
+the storage (never followed). Read-only checks on the server: `namei -l "$PWD/files/library/<tenant path>"`
+(or `namei -l "$PWD/files/mail/<tenant path>/knowledge"`) in the installation directory shows owner and
+mode of each level; the web server's user must be able to write the tenant's folder. Change the rights of
 that folder only, never of the whole installation.
 
 ## Formats: storing, reading and sending
@@ -199,6 +201,79 @@ valid, live version of that language, else one without language. It marks what i
 selbst wählen* (several other languages, no preselection), *Nicht zum Versand freigegeben* and *Keine gültige Fassung vorhanden*. Readers see a
 package only when they may read one of its documents, and only those; a note says the package is
 not complete for them, without names or counts of the others.
+
+## File storage (`files/library`)
+
+The documents' files lie in `files/library/<tenant>/<xx>/<sha256>` inside the installation (the data
+folder `files/library`, not the source folder `library/`), one file per content and tenant, mode `0640`
+in folders `0770`. Every module writes and reads private files through one path, `DEEC_Storage`
+(`library/DEEC/Storage.php`): written once to a temporary file, checked against the SHA-256 and linked
+into place, never over an existing file, never through a symbolic link or outside the installation; read
+only while size and SHA-256 match. The mail originals, drafts and sent messages keep their place below
+`files/mail/` and use the same path.
+
+**Protection.** The library is refused by the web server (`.htaccess`: `RewriteRule ^files/library(?:/|$)
+- [F,NC]`, next to `files/mail`, `files/documents` and `files/import`), by the application's stored-file
+check (`canReadStoredFile`) and by the file managers, in any spelling. Whether this works on a given
+server is checked, not assumed: *Einstellungen › System › Dateiablage* (system operator only) writes a
+harmless probe below `files/library/probe/`, requests it through the web server in several spellings,
+with a query, as thumbnail and as folder listing, and records the result in `files/library/protection.json`
+(*geschützt* or *nicht geschützt*). The result holds only for the installation folder and the library
+folder it was made for: after moving or restoring the installation, or after changing the web server
+or domain, check again. **Until the check is passed, new files go to the older place
+`files/mail/<tenant>/knowledge/`, nothing private is stored in the library.** The check needs JavaScript
+in the browser; it runs no repair and changes nothing else.
+
+Servers that ignore `.htaccess` (nginx, Apache with `AllowOverride None`, others) need the equivalent
+rules in their configuration, for every private area:
+
+```nginx
+location ~* ^/+(?:files/+(?:library|mail|documents|import)|cache/+thumbs/+files/+(?:library|mail|documents|import))(?:/|$) { return 403; }
+```
+
+```apache
+<LocationMatch "(?i)^/+(?:files/+(?:library|mail|documents|import)|cache/+thumbs/+files/+(?:library|mail|documents|import))(?:/|$)">
+    Require all denied
+</LocationMatch>
+```
+
+and must not execute scripts or list folders below `files/`. `tests/security/library-http.py` proves both
+variants with a real Apache (and the exposure without them); run the check on the page afterwards.
+
+**Reading.** A content is read from the library; from the older place only while the library has
+nothing under its name. A damaged or different file in the library is an error (*nicht verfügbar*),
+never silently answered from the older place.
+
+**Moving existing files.** The same page shows per tenant how many contents are in the library, only in
+the older place, missing (intact nowhere) or different in the library, and files no version refers to.
+*In die Ablage übernehmen* copies a tenant's contents in bounded steps (100 contents or 20 seconds each;
+the page goes on by itself and can be stopped and started again at any time): size and SHA-256 are
+checked before and after; an intact file already in the library is kept, a different one is reported
+and never replaced; missing originals are reported by version id. The older files stay where they are;
+deleting them is not part of this version. Without a browser the operator tool does the same:
+
+```sh
+DEWAWI_DB_PASSWORD=… php tools/documents-storage.php status --socket=/run/mysqld/mysqld.sock --database=dewawi --db-user=dewawi [--client=ID] [--verify]
+DEWAWI_DB_PASSWORD=… php tools/documents-storage.php copy   --socket=… --database=… --db-user=… [--client=ID]
+DEWAWI_DB_PASSWORD=… php tools/documents-storage.php back   --socket=… --database=… --db-user=… [--client=ID]
+```
+
+It prints counts and version ids as JSON (exit code 2 while anything is missing or different) and runs
+as the user that owns `files/`. `copy` refuses until the protection check passed.
+
+**Way back.** Before returning to an earlier version of DEWAWI (which reads only `files/mail/…/knowledge/`),
+run *Rückweg* on the page or `tools/documents-storage.php back`: it copies contents that are only in the
+library (uploaded after the move) to the older place, checked the same way, and deletes nothing. Then
+restore the earlier version as usual; the library stays and is used again after a later update.
+
+**Backup and restore.** `files/library/` belongs to the file backup together with `files/mail/` and the
+database (it is part of `files/`, already in the file archive of the update backup). Keep owner and
+modes. A restored installation in another folder reports *nicht geprüft* until the check is repeated
+and meanwhile stores new files in the older place, so nothing is lost either way.
+
+**Installation and release.** The release package contains the empty `files/library/` (with
+`.gitkeep`); the installer checks that it is writable and asks for the protection check after the
+first login. Its content and `protection.json` are excluded from Git. No SQL change is needed.
 
 ## Data and update
 

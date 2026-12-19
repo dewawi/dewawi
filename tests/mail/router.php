@@ -10,6 +10,11 @@ if (preg_match('#^/(?:css|js|library/jQuery|library/TinyMCE|images)/#', $path)) 
 	header('Content-Type: ' . (['css' => 'text/css', 'js' => 'application/javascript', 'png' => 'image/png', 'gif' => 'image/gif'][$ext[1]]));
 	readfile($file); exit;
 }
+// A web server that delivers files/ as they are (no .htaccess), while the documents' storage flow asks for it.
+if (str_starts_with($path, '/files/') && is_file($work . '/expose-files')) {
+	$file = realpath($work . $path);
+	if ($file && str_starts_with($file, $work . '/files/') && is_file($file)) { header('Content-Type: text/plain'); readfile($file); exit; }
+}
 if ($path === '/leak-count') { header('Content-Type: text/plain'); echo is_file($work . '/leaks.log') ? count(file($work . '/leaks.log')) : 0; exit; }
 if (preg_match('#^/(browser|setup-error-(?:de|en))\.html$#D', $path, $page)) { header('Content-Type: text/html'); readfile($work . '/' . $page[1] . '.html'); exit; }
 $actor = (int)($_GET['actor'] ?? $_COOKIE['actor'] ?? 1);
@@ -21,13 +26,13 @@ if (!empty($_GET['guest'])) Zend_Auth::getInstance()->clearIdentity();
 // object's message tab provides it; the history itself comes from the real contacts/email/index route below.
 if (preg_match('#^/host/([a-z]+)/([a-z]+)/([0-9]+)(?:/contact/([0-9]+))?$#D', $path, $host)) $path = '/mail/host';
 // Mail routes, the communication history of contacts and ERP objects (contacts/email/index), the AI setup (admin/ai,
-// admin/knowledge) and the tenant's documents (/documents, a controller of the default module).
+// admin/knowledge), the file storage (admin/storage) and the tenant's documents (/documents, a controller of the default module).
 if (preg_match('#^/documents(/.*)?$#D', $path, $documents)) $path = '/default/documents' . ($documents[1] ?? '');
 if (!preg_match('#^/(mail|contacts|admin|default)(?:/([a-z]+))?(?:/([a-z]+))?((?:/[a-z]+/[^/]+)*)/?$#', $path, $parts)) { http_response_code(404); exit; }
 $module = $parts[1];
 $controller = ($parts[2] ?? '') ?: 'index';
 $action = ($parts[3] ?? '') ?: 'index';
-if ($module === 'contacts' && "$controller/$action" !== 'email/index' || $module === 'admin' && !in_array($controller, ['ai', 'knowledge'], true) || $module === 'default' && $controller !== 'documents') { http_response_code(404); exit; }
+if ($module === 'contacts' && "$controller/$action" !== 'email/index' || $module === 'admin' && !in_array($controller, ['ai', 'knowledge', 'storage'], true) || $module === 'default' && $controller !== 'documents') { http_response_code(404); exit; }
 $params = ['module' => $module, 'controller' => $controller, 'action' => $action];
 preg_match_all('#/([a-z]+)/([^/]+)#', $parts[4] ?? '', $pairs, PREG_SET_ORDER);
 foreach ($pairs as $pair) $params[$pair[1]] = rawurldecode($pair[2]);

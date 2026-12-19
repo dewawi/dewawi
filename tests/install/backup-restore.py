@@ -201,6 +201,9 @@ def fixture_files(source):
         'files/mail/0/7/send/ef/' + 'ef' * 32 + '.eml': b'Subject: sent\r\n\r\nbody\r\n',
         # Company knowledge for reply suggestions: a private version of a tenant document.
         'files/mail/0/7/knowledge/12/' + '12' * 32: b'%PDF-1.4 synthetic company catalogue',
+        # The documents' protected library and its protection verdict (valid only for the folder it was made for).
+        'files/library/0/7/7/34/' + '34' * 32: b'%PDF-1.4 synthetic library document',
+        'files/library/protection.json': b'{"state":"protected","checked":"2026-01-01T00:00:00Z","place":"/elsewhere|1:2"}',
         'cache/thumbs/media/generated.jpg': b'regenerable thumbnail',
         'session/sess_test': b'regenerable session',
         'logs/application.log': b'operational log',
@@ -281,8 +284,8 @@ def test_files(work):
     check((restored / 'configs/mail.ini').is_file() and any(name.startswith('files/mail/') for name in names),
           'mail settings or private mail originals missing from the backup')
     check(all((restored / name).read_bytes() == (source / name).read_bytes() for name in ('files/mail/0/7/draft/5/' + 'cd' * 32, 'files/mail/0/7/send/ef/' + 'ef' * 32 + '.eml',
-                                                                              'files/mail/0/7/knowledge/12/' + '12' * 32)),
-          'draft attachments, prepared sent messages or company knowledge not restored unchanged')
+                                                                              'files/mail/0/7/knowledge/12/' + '12' * 32, 'files/library/0/7/7/34/' + '34' * 32)),
+          'draft attachments, prepared sent messages, company knowledge or the documents library not restored unchanged')
     check(not any((restored / name).exists() for name in ('cache', 'session', 'logs')),
           'runtime directories were restored')
 

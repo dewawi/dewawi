@@ -18,6 +18,7 @@ RewriteRule ^files/attachments(?:/|$) index.php [NC,L]
 RewriteRule ^files/documents(?:/|$) - [F,NC]
 RewriteRule ^files/import(?:/|$) - [F,NC]
 RewriteRule ^files/mail(?:/|$) - [F,NC]
+RewriteRule ^files/library(?:/|$) - [F,NC]
 RewriteRule ^(?:files|media|cache)(?:/|$) index.php [NC,L]
 
 RewriteCond %{REQUEST_FILENAME} -s [OR]

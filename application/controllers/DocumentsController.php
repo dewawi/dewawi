@@ -323,8 +323,8 @@ class DocumentsController extends Zend_Controller_Action
 		$previous = $exception->getPrevious();
 		$cause = $sqlstate = '';
 		if ($exception->getMessage() === 'DOCSTORE_STORAGE') {
-			[$step, $class] = ['store', $previous && $previous->getMessage() === 'MAIL_STORAGE_CONFLICT' ? 'conflict' : 'storage'];
-			$cause = [Mail_Model_Database::STORAGE_PATH => 'path', Mail_Model_Database::STORAGE_DIRECTORY => 'directory', Mail_Model_Database::STORAGE_WRITE => 'write', Mail_Model_Database::STORAGE_LINK => 'link'][$previous ? $previous->getCode() : 0] ?? '';
+			[$step, $class] = ['store', $previous && $previous->getMessage() === 'STORAGE_CONFLICT' ? 'conflict' : 'storage'];
+			$cause = [DEEC_Storage::PATH => 'path', DEEC_Storage::DIRECTORY => 'directory', DEEC_Storage::WRITE => 'write', DEEC_Storage::LINK => 'link'][$previous ? $previous->getCode() : 0] ?? '';
 		} elseif ($exception->getMessage() === 'DOCSTORE_DATABASE') {
 			for ($error = $previous; $error && $sqlstate === ''; $error = $error->getPrevious()) {
 				if ($error instanceof PDOException) $sqlstate = (string)($error->errorInfo[0] ?? $error->getCode());

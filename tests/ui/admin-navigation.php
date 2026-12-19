@@ -79,8 +79,8 @@ check(count(array_unique($targets)) === count($items), 'Two functions share one 
 check(array_keys($groups) === array_values(array_unique(array_column($items, 'group'))), 'Group without function or out of display order');
 foreach ($groups as $id => $group) check(in_array('dw-icon-' . $group['icon'], $symbols, true), 'Group symbol missing from catalog: ' . $id);
 check(array_keys(array_filter($groups, static fn(array $group): bool => isset($group['scope']))) === ['system'], 'Only the system group is installation-wide');
-check(array_keys(array_filter($items, static fn(array $item): bool => $item['group'] === 'system')) === ['updates', 'info', 'module'], 'Installation-wide functions changed');
-check(($items['updates']['requires'] ?? null) === 'systemOperator' && ($items['item-tag']['requires'] ?? null) === 'tags:items' && ($items['contact-tag']['requires'] ?? null) === 'tags:contacts'
+check(array_keys(array_filter($items, static fn(array $item): bool => $item['group'] === 'system')) === ['updates', 'storage', 'info', 'module'], 'Installation-wide functions changed');
+check(($items['updates']['requires'] ?? null) === 'systemOperator' && ($items['storage']['requires'] ?? null) === 'systemOperator' && ($items['item-tag']['requires'] ?? null) === 'tags:items' && ($items['contact-tag']['requires'] ?? null) === 'tags:contacts'
 	&& ($items['ai']['requires'] ?? null) === 'homeAdmin' && $items['ai']['group'] === 'company', 'Server gates not mirrored');
 
 // Translations: every label and note exists in both locales, is not the key and is unique where it names a function.
@@ -118,10 +118,10 @@ check($visible(null) === [], 'Navigation without user');
 check($visible(['admin' => 0] + $admin, ['id' => 7], 5) === [], 'Navigation for non-administrator');
 check($visible(['admin' => '0'] + $admin) === [], 'Navigation for string non-administrator');
 check($visible($admin, ['id' => 7], 5) === $all, 'Operator lost functions or order');
-check($visible($admin) === array_values(array_diff($all, ['updates'])), 'Updates without operator identity');
-check($visible($admin, ['id' => 7], 6) === array_values(array_diff($all, ['updates'])), 'Updates for another identity');
-check($visible(['activated' => 0] + $admin, ['id' => 7], 5) === array_values(array_diff($all, ['updates'])), 'Updates for inactive administrator');
-check($visible(['deleted' => 1] + $admin, ['id' => 7], 5) === array_values(array_diff($all, ['updates'])), 'Updates for deleted administrator');
+check($visible($admin) === array_values(array_diff($all, ['updates', 'storage'])), 'Updates and file storage without operator identity');
+check($visible($admin, ['id' => 7], 6) === array_values(array_diff($all, ['updates', 'storage'])), 'Updates for another identity');
+check($visible(['activated' => 0] + $admin, ['id' => 7], 5) === array_values(array_diff($all, ['updates', 'storage'])), 'Updates for inactive administrator');
+check($visible(['deleted' => 1] + $admin, ['id' => 7], 5) === array_values(array_diff($all, ['updates', 'storage'])), 'Updates for deleted administrator');
 $child = ['clientid' => 71] + $admin;
 check($visible($child, ['id' => 71, 'parentid' => 70, 'modules' => ['items' => 70, 'contacts' => 70]], 5) === array_values(array_diff($all, ['item-tag', 'contact-tag'])), 'Shared tags managed by child client');
 check($visible($child, ['id' => 71, 'parentid' => 70, 'modules' => ['items' => 70, 'contacts' => 71]], 5) === array_values(array_diff($all, ['item-tag'])), 'Tag owners not decided per catalog');
@@ -133,7 +133,7 @@ foreach ([
 	['country', [], 'country'], ['category', ['type' => 'contact'], 'contact-category'], ['category', ['type' => 'shop', 'page' => '2'], 'shop-category'],
 	['category', [], null], ['category', ['type' => 'other'], null], ['internaltag', ['catalog' => 'contacts'], 'contact-tag'], ['tag', [], 'shop-tag'],
 	['menu', [], 'menu'], ['menuitem', ['menuid' => '3'], 'menu'], ['pageblock', [], 'page'], ['shoppayment', ['shopid' => '1'], 'shop'],
-	['slide', ['type' => 'null'], 'slide'], ['updates', [], 'updates'], ['slug', [], null], ['permission', [], null], ['unknown', [], null],
+	['slide', ['type' => 'null'], 'slide'], ['updates', [], 'updates'], ['storage', [], 'storage'], ['slug', [], null], ['permission', [], null], ['unknown', [], null],
 ] as [$controller, $params, $expected]) {
 	check($navigation->activeId($controller, $params) === $expected, 'Wrong current function for ' . $controller . json_encode($params));
 }
@@ -163,7 +163,7 @@ $render = static function (string $controller, array $params, string $mode) use 
 $hrefs = static fn(DOMXPath $xpath, string $class): array => array_map(static fn(DOMElement $link): string => $link->getAttribute('href'), iterator_to_array($xpath->query('//a[contains(@class,"' . $class . '")]')));
 $overview = $render('index', [], 'overview');
 $sidebar = $render('category', ['type' => 'contact'], 'sidebar');
-$expected = ['/admin/config/index', '/admin/client/index', '/admin/user/index', '/admin/category/index/type/item', '/admin/internaltag/index/catalog/items', '/admin/category/index/type/contact', '/admin/internaltag/index/catalog/contacts', '/admin/manufacturer/index', '/admin/uom/index', '/admin/country/index', '/admin/currency/index', '/admin/taxrate/index', '/admin/paymentmethod/index', '/admin/warehouse/index', '/admin/shippingmethod/index', '/admin/deliverytime/index', '/admin/shipping/index', '/admin/shop/index', '/admin/page/index', '/admin/menu/index/type/null', '/admin/category/index/type/shop', '/admin/tag/index/type/shop', '/admin/slide/index/type/null', '/admin/template/index', '/admin/footer/index', '/admin/media/index', '/admin/export/index', '/admin/updates/index', '/admin/info/index', '/admin/module/index'];
+$expected = ['/admin/config/index', '/admin/client/index', '/admin/user/index', '/admin/category/index/type/item', '/admin/internaltag/index/catalog/items', '/admin/category/index/type/contact', '/admin/internaltag/index/catalog/contacts', '/admin/manufacturer/index', '/admin/uom/index', '/admin/country/index', '/admin/currency/index', '/admin/taxrate/index', '/admin/paymentmethod/index', '/admin/warehouse/index', '/admin/shippingmethod/index', '/admin/deliverytime/index', '/admin/shipping/index', '/admin/shop/index', '/admin/page/index', '/admin/menu/index/type/null', '/admin/category/index/type/shop', '/admin/tag/index/type/shop', '/admin/slide/index/type/null', '/admin/template/index', '/admin/footer/index', '/admin/media/index', '/admin/export/index', '/admin/updates/index', '/admin/storage/index', '/admin/info/index', '/admin/module/index'];
 $overviewLinks = $hrefs($overview, 'dw-admin-group__link');
 check(array_map(static fn(string $href): string => preg_replace('#^/admin/([a-z]+)$#', '/admin/$1/index', $href), $overviewLinks) === $expected, 'Dashboard targets changed: ' . json_encode($overviewLinks));
 check(array_values(array_diff($hrefs($sidebar, 'dw-admin-nav__link'), [$sidebar->query('//a[contains(@class,"dw-admin-nav__overview")]')->item(0)->getAttribute('href')])) === $overviewLinks, 'Sidebar and dashboard disagree');

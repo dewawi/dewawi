@@ -24,5 +24,6 @@
 	$filePermissions["cache"] = "rw";
 	$filePermissions["configs"] = "rw";
 	$filePermissions["files"] = "rw";
+	$filePermissions["files/library"] = "rw";
 	$filePermissions["media"] = "rw";
 	$filePermissions["session"] = "rw";
