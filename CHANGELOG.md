@@ -15,6 +15,15 @@ Entwicklungsstand.
   auf derselben Seite (oder mit `tools/documents-storage.php`) in prüfbaren, fortsetzbaren Schritten
   übernommen, mit Rückweg für eine Rückkehr zu einer älteren Version; nichts wird gelöscht. Siehe
   [Dateiablage](docs/documents.md#file-storage-fileslibrary).
+- Unterlagen an Datensätzen: Kontakte, Artikel, Verkaufs- und Einkaufsbelege, Vorgänge und
+  Kampagnen zeigen im Reiter *Dateien* ihre Unterlagen in einem Block. Mit *Aus Unterlagen hinzufügen* werden mehrere Unterlagen auf einmal gewählt (Suche,
+  Ordner, *Passend zum Datensatz*, Dateipakete), auf Wunsch mit festgehaltener Version; mit
+  *Dateien hochladen* entstehen Dateien nur für diesen Datensatz, auch ohne Rechte an den
+  Unterlagen, mit Versionen bei gleichem Namen. Eine Verwendung gibt nichts frei; wer welche
+  Unterlage sieht, entscheiden weiter die Rechte der Unterlagen. *Entfernen* lässt die Unterlage
+  in den Unterlagen, *Zurückziehen* bewahrt eine eigene Datei auf. Die bisherigen Dateien bleiben
+  darunter als *Ältere Dateien* erreichbar. Siehe
+  [Unterlagen eines Datensatzes](docs/documents.md#documents-of-a-record).
 - E-Mail-Posteingang mit IMAP (E1B): persönliche und gemeinsame Postfächer werden
   automatisch aus dem Posteingang (INBOX) des Mailservers abgerufen; Nachrichten werden
   dabei nur gelesen, Thunderbird und andere Programme behalten ihren Stand. Einrichtung mit

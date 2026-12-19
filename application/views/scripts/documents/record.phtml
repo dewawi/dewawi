@@ -1,0 +1,63 @@
+<?php
+// The documents of a record (DocumentsController::recordAction(), useAction()): what the user sees of them with the
+// version shown, adding from the documents (picker, js/record-documents.js) or by upload, removing. A part of the mask
+// of the record, loaded and changed in the page; documents the user does not read are only counted.
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key) => (string)$this->translate($key);
+$url = fn(string $action, array $query = []) => $this->url(['controller' => 'documents', 'action' => $action], 'default', true) . '?' . http_build_query(['record' => $this->recordKey, 'recordid' => $this->recordId] + $query);
+$items = $this->list['items'];
+$hidden = (int)$this->list['hidden'];
+$notice = $this->notice;
+$size = static fn(int $bytes) => $bytes >= 1048576 ? number_format($bytes / 1048576, 1, ',', '.') . ' MB' : max(1, (int)ceil($bytes / 1024)) . ' KB';
+$accept = implode(',', array_map(static fn(string $extension) => '.' . $extension, array_merge(...array_column(Mail_Service_Text::FORMATS, 1))));
+?>
+<div class="dw-record-documents__body" data-record-documents-body>
+	<div class="dw-record-documents__head">
+		<h3 class="dw-record-documents__title"><?php echo $e($t('RECORDDOCS_TITLE')); ?><?php if ($items): ?> <span class="dw-documents-count"><?php echo count($items); ?></span><?php endif; ?></h3>
+		<?php if ($this->canAdd): ?>
+		<div class="dw-documents__buttons">
+			<?php if ($this->library): ?><button type="button" class="dw-btn dw-btn--primary" data-record-documents-open="<?php echo $e($url('pick')); ?>"<?php if ($this->related): ?> data-related="1"<?php endif; ?>><?php echo $e($t('RECORDDOCS_FROM_LIBRARY')); ?></button><?php endif; ?>
+			<form method="post" action="<?php echo $e($url('use')); ?>" enctype="multipart/form-data" class="dw-record-documents__upload" data-record-documents-form>
+				<input type="hidden" name="op" value="upload">
+				<label class="dw-btn<?php echo $this->library ? '' : ' dw-btn--primary'; ?>"><?php echo $e($t('RECORDDOCS_UPLOAD')); ?><input type="file" name="files[]" multiple accept="<?php echo $e($accept); ?>" class="dw-documents-sr" data-record-documents-files></label>
+			</form>
+		</div>
+		<?php endif; ?>
+	</div>
+	<?php if ($notice): ?>
+		<?php if ($notice['op'] === 'error'): ?><p class="dw-alert dw-alert--danger" role="alert" data-record-documents-notice="error"><?php echo $e($t($notice['error'])); ?></p>
+		<?php else: ?><p class="dw-alert dw-alert--<?php echo array_intersect_key($notice['counts'], array_flip(['added', 'version', 'removed', 'withdrawn'])) ? 'success' : (array_intersect_key($notice['counts'], array_flip(['skipped', 'unavailable'])) ? 'warning' : 'info'); ?>" role="status" data-record-documents-notice="<?php echo $e($notice['op']); ?>"><?php
+			echo $e(implode(' · ', array_map(fn(string $key, int $count) => sprintf($t('RECORDDOCS_DONE_' . strtoupper($key)), $count), array_keys($notice['counts']), $notice['counts'])) ?: $t('RECORDDOCS_DONE_NOTHING')); ?></p><?php endif; ?>
+	<?php endif; ?>
+	<?php if ($items): ?>
+	<div class="dw-table-wrap">
+		<table class="dw-table dw-record-documents__table">
+			<thead><tr><th scope="col"><?php echo $e($t('RECORDDOCS_NAME')); ?></th><th scope="col"><?php echo $e($t('RECORDDOCS_SOURCE')); ?></th><th scope="col"><?php echo $e($t('RECORDDOCS_FILE')); ?></th><th scope="col"><span class="dw-documents-sr"><?php echo $e($t('RECORDDOCS_ACTIONS')); ?></span></th></tr></thead>
+			<tbody>
+			<?php foreach ($items as $item): ?>
+				<tr data-record-documents-use="<?php echo (int)$item['id']; ?>">
+					<td data-label="<?php echo $e($t('RECORDDOCS_NAME')); ?>">
+						<a href="<?php echo $e($url('usefile', ['use' => $item['id'], 'inline' => '1'])); ?>" target="_blank" rel="noopener"><?php echo $e($item['title']); ?></a>
+						<?php if ($item['fixed']): ?><span class="dw-documents-muted"><?php echo $e($item['newer'] ? $t('RECORDDOCS_FIXED_NEWER') : $t('RECORDDOCS_FIXED')); ?></span><?php endif; ?>
+					</td>
+					<td data-label="<?php echo $e($t('RECORDDOCS_SOURCE')); ?>"><?php echo $e($t($item['own'] ? 'RECORDDOCS_OWN' : 'RECORDDOCS_LIBRARY')); ?><?php if ($item['versions'] > 1): ?><span class="dw-documents-muted"><?php echo $e(sprintf($t('RECORDDOCS_VERSIONS'), $item['versions'])); ?></span><?php endif; ?></td>
+					<td data-label="<?php echo $e($t('RECORDDOCS_FILE')); ?>"><span class="dw-documents__type"><?php echo $e(strtoupper(pathinfo($item['filename'], PATHINFO_EXTENSION) ?: '–')); ?></span> <?php echo $e($size($item['size'])); ?><span class="dw-documents-muted"><?php echo $e($item['filename']); ?></span></td>
+					<td><div class="dw-record-documents__actions">
+						<a class="dw-btn" href="<?php echo $e($url('usefile', ['use' => $item['id']])); ?>"><?php echo $e($t('RECORDDOCS_DOWNLOAD')); ?></a>
+						<?php if ($this->canRemove): ?>
+						<form method="post" action="<?php echo $e($url('use')); ?>" data-record-documents-form<?php if ($item['own']): ?> data-confirm="<?php echo $e($t('RECORDDOCS_WITHDRAW_CONFIRM')); ?>"<?php endif; ?>>
+							<input type="hidden" name="op" value="remove"><input type="hidden" name="use" value="<?php echo (int)$item['id']; ?>">
+							<button type="submit" class="dw-btn" aria-label="<?php echo $e(sprintf($t($item['own'] ? 'RECORDDOCS_WITHDRAW_LABEL' : 'RECORDDOCS_REMOVE_LABEL'), $item['title'])); ?>"><?php echo $e($t($item['own'] ? 'RECORDDOCS_WITHDRAW' : 'RECORDDOCS_REMOVE')); ?></button>
+						</form>
+						<?php endif; ?>
+					</div></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+	</div>
+	<?php else: ?>
+	<p class="dw-documents-muted" data-record-documents-empty><?php echo $e($t($this->canAdd ? 'RECORDDOCS_EMPTY_ADD' : 'RECORDDOCS_EMPTY')); ?></p>
+	<?php endif; ?>
+	<?php if ($hidden): ?><p class="dw-documents-muted" data-record-documents-hidden><?php echo $e(sprintf($t($hidden === 1 ? 'RECORDDOCS_HIDDEN_ONE' : 'RECORDDOCS_HIDDEN'), $hidden)); ?></p><?php endif; ?>
+</div>

@@ -267,6 +267,7 @@ foreach ($documentTypes as $controller => $module) {
 }
 require_once $root . '/application/modules/contacts/views/helpers/Files.php';
 $filesView = new ContactFilesPartialView(['scriptPath' => $root . '/application/modules/contacts/views/scripts']);
+$filesView->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
 $filesView->documentFiles = $documentFiles;
 $filesHelper = new Zend_View_Helper_Files();
 $filesHelper->setView($filesView);

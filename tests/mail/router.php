@@ -25,6 +25,8 @@ if (!empty($_GET['guest'])) Zend_Auth::getInstance()->clearIdentity();
 // A host page in the real layout with the history container of an ERP object page (contact, document, task ...), as the
 // object's message tab provides it; the history itself comes from the real contacts/email/index route below.
 if (preg_match('#^/host/([a-z]+)/([a-z]+)/([0-9]+)(?:/contact/([0-9]+))?$#D', $path, $host)) $path = '/mail/host';
+// A host page in the real layout with the documents block of a record (RecordDocuments), as the record's files tab shows it.
+if (preg_match('#^/recordhost/([a-z]+)/([a-z]+)/([0-9]+)$#D', $path, $recordHost)) $path = '/mail/host';
 // Mail routes, the communication history of contacts and ERP objects (contacts/email/index), the AI setup (admin/ai,
 // admin/knowledge), the file storage (admin/storage) and the tenant's documents (/documents, a controller of the default module).
 if (preg_match('#^/documents(/.*)?$#D', $path, $documents)) $path = '/default/documents' . ($documents[1] ?? '');
@@ -54,14 +56,16 @@ Zend_Registry::set('Zend_Locale', new Zend_Locale($locale));
 $acl = new Application_Plugin_Acl();
 $acl->setRequest($request)->setResponse($response);
 if (!Zend_Auth::getInstance()->hasIdentity()) { http_response_code(302); header('Location: /users/user/login'); exit; }
-if (!empty($host)) {
+if (!empty($host) || !empty($recordHost)) {
+	$host = $host ?: $recordHost;
 	$view = new Zend_View(['scriptPath' => $root . '/application/layouts/scripts']);
 	$view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
 	[$view->module, $view->controller, $view->id, $view->language, $view->user] = [$host[1], $host[2], (int)$host[3], $locale, Zend_Registry::get('User')];
 	// The session token the CSRF plugin hands every page of a signed-in user.
 	Zend_Registry::set('RequestCsrfToken', DEEC_Session::csrfToken());
 	$layout = Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
-	$layout->content = '<input type="hidden" name="contactid" value="' . (int)($host[4] ?? 0) . '"><div id="output" style="display:none"></div><div id="emailmessages" class="dw-email-history" data-history-autoload></div>';
+	$layout->content = !empty($recordHost) ? '<div id="tabFiles">' . $view->RecordDocuments($host[1], $host[2], (int)$host[3]) . '</div>'
+		: '<input type="hidden" name="contactid" value="' . (int)($host[4] ?? 0) . '"><div id="output" style="display:none"></div><div id="emailmessages" class="dw-email-history" data-history-autoload></div>';
 	header('Content-Type: text/html; charset=utf-8');
 	echo $view->render('layout.phtml');
 	exit;
@@ -108,7 +112,8 @@ try {
 		$layout = Zend_Layout::getMvcInstance();
 		$layout->content = $view->render($controller . '/' . $script . '.phtml');
 		$view->addScriptPath($root . '/application/layouts/scripts');
-		$response->setBody($view->render('layout.phtml'));
+		// Parts of a page (the documents of a record) come without layout.
+		$response->setBody($layout->isEnabled() ? $view->render('layout.phtml') : $layout->content);
 	}
 } catch (Zend_Controller_Action_Exception $e) {
 	// The admin page refuses like the error controller does: status only, no details.

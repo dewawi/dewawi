@@ -205,6 +205,37 @@ selbst wählen* (several other languages, no preselection), *Nicht zum Versand f
 package only when they may read one of its documents, and only those; a note says the package is
 not complete for them, without names or counts of the others.
 
+## Documents of a record
+
+A record (contact, contact person, item, item list, process, task, campaign, sales and purchase
+documents) shows its documents in one block (`Application_Service_RecordDocuments`, view helper
+`RecordDocuments`, actions `record`, `pick`, `use`, `usefile` of `DocumentsController`). The block is
+loaded in the page; every request names its record (`record=module/controller`, `recordid`), so
+several records open in tabs never mix (the legacy managers kept one folder per session).
+
+- **Aus Unterlagen hinzufügen** (users with documents rights and the add right of the record): a
+  dialog with search, folders, *Passend zum Datensatz* (documents whose item number or model fits
+  the item, or the positions of a sales or purchase document) and packages; documents are chosen
+  together and added in one step, documents used already are marked. A use refers to the document
+  and shows its newest version; with *Diese Version festhalten* it keeps the version chosen and
+  says when a newer one exists. Using a document releases nothing: who sees it on the record is
+  decided by the documents' rights as everywhere (*n weitere Unterlagen sind für Sie nicht
+  freigegeben* counts the rest, without names), and a later restriction applies at once.
+- **Dateien hochladen** (the add right of the record, no documents rights needed): files that belong
+  to the record only (*Nur hier*). They are documents of the record's tenant marked with the record
+  (`librarydocument.record`, `recordid`), never part of the library, its search or its counts; the
+  same file name again becomes the next version, the same content nothing new. Accepted are the
+  formats of the documents (see above); stored once per content in the protected storage.
+- **Entfernen** (the delete right of the record) takes a library document off the record; it stays
+  in the library unchanged. **Zurückziehen** withdraws a file of the record: it is no longer shown,
+  served or sent, but stays stored with its record (nothing is deleted).
+- A child tenant sharing the contacts of its parent sees the record's own files; library documents
+  are always those of the user's own tenant.
+
+The tab *Dateien* of contacts (the pilot), items, sales and purchase documents, processes and
+campaigns shows the block first; the legacy file manager stays below as *Ältere Dateien* for the
+existing files until they are taken over (see [file-library.md](file-library.md)).
+
 ## File storage (`files/library`)
 
 The documents' files lie in `files/library/<tenant>/<xx>/<sha256>` inside the installation (the data

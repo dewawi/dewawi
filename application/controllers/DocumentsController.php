@@ -13,7 +13,7 @@ class DocumentsController extends Zend_Controller_Action
 {
 	private const NOTICES = ['folder_created', 'folder_renamed', 'folder_moved', 'rules_saved', 'placed', 'moved', 'unplaced', 'details_saved', 'uploaded', 'withdrawn', 'assigned',
 		'package_created', 'package_added', 'package_removed', 'package_renamed', 'package_dissolved', 'nothing'];
-	private const POSTS = ['folder', 'place', 'rules', 'details', 'upload', 'import', 'withdraw', 'assign', 'packages'];
+	private const POSTS = ['folder', 'place', 'rules', 'details', 'upload', 'import', 'withdraw', 'assign', 'packages', 'use'];
 	// A folder import: entries checked at once, files and bytes sent in one part at most (also below the PHP limits).
 	public const IMPORT_FILES = 5000;
 	private const IMPORT_PART = 10;
@@ -77,6 +77,12 @@ class DocumentsController extends Zend_Controller_Action
 			$this->get();
 			$file = $this->documents()->file($this->id('id'));
 		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->send($file);
+	}
+
+	// A file as a download, or shown in the browser (inline=1) for PDF, PNG, JPEG and text, sandboxed.
+	private function send(array $file): void
+	{
 		$this->_helper->viewRenderer->setNoRender(true);
 		$this->_helper->layout->disableLayout();
 		$head = $this->getRequest()->getMethod() === 'HEAD';
@@ -396,6 +402,130 @@ class DocumentsController extends Zend_Controller_Action
 		elseif (isset($result['folder'])) $url = $this->view->url(['controller' => 'documents', 'action' => 'index'], 'default', true) . '?folder=' . (int)$result['folder'] . '&';
 		else $url = $this->back();
 		$this->_helper->redirector->gotoUrl($url . (str_contains($url, '?') ? (str_ends_with($url, '&') ? '' : '&') : '?') . http_build_query($query), ['prependBase' => false]);
+	}
+
+	/**
+	 * The documents of a record (record: module/controller of Application_Service_RecordDocuments::RECORDS, recordid) as a
+	 * block for its mask: what the user sees of it, adding from the documents or by upload, removing. Loaded and changed
+	 * in the page (no layout); every request names its record, so several records open in tabs do not mix.
+	 */
+	public function recordAction()
+	{
+		try {
+			$this->get();
+			$this->partial();
+			$this->showRecord($this->record(), null);
+		} catch (Exception $exception) { $this->partialFailure($exception); }
+	}
+
+	/**
+	 * The choice from the documents for a record: a folder (folder: an id, 0 without folder, none the top), the hits of a
+	 * search (q), the documents that fit the record (related=1) or the packages; documents used there already are marked.
+	 */
+	public function pickAction()
+	{
+		try {
+			$this->get();
+			$this->partial();
+			$record = $this->record();
+			$library = $record->library();
+			if (!$library || !$record->may('upload')) throw new RuntimeException('DOCSTORE_DENIED', 403);
+			$query = trim((string)$this->_getParam('q', ''));
+			$folder = $this->id('folder', true, 0);
+			$related = $this->_getParam('related') === '1';
+			$current = $query === '' && !$related ? $library->folder($folder) : null;
+			$documents = $current ? $current['documents'] : ($query !== '' ? $library->search($query) : array_filter($record->related()['documents']));
+			$this->view->assign(['recordKey' => $record->record(), 'recordId' => (int)$this->_getParam('recordid'), 'query' => $query, 'folderid' => $folder, 'related' => $related,
+				'current' => $current, 'documents' => array_values($documents), 'tree' => $library->tree(), 'unplaced' => $library->unplaced(),
+				'packages' => (new Application_Service_DocumentPackages($library->db(), $library))->all(), 'used' => array_column($record->all()['items'], 'document')]);
+		} catch (Exception $exception) { $this->partialFailure($exception); }
+	}
+
+	/**
+	 * Changes the documents of a record (POST, CSRF token): op attach (ids, fixed: keep the version), package (id: its
+	 * documents), upload (files) or remove (use). Answers with the block again and what was done.
+	 */
+	public function useAction()
+	{
+		try {
+			$this->post();
+			$this->partial();
+			$op = (string)$this->_getParam('op', '');
+			$record = $this->record($op === 'remove' ? 'delete' : 'upload');
+			$counts = [];
+			switch ($op) {
+				case 'attach': $counts = self::available($record->attach($this->ids(), $this->_getParam('fixed') === '1')); break;
+				case 'package':
+					$library = $record->library();
+					if (!$library) throw new RuntimeException('DOCSTORE_DENIED', 403);
+					$package = (new Application_Service_DocumentPackages($library->db(), $library))->package($this->id('id'), null);
+					$counts = self::available($record->attach(array_map(static fn(array $item) => (int)$item['document']['id'], $package['items'])));
+					break;
+				case 'upload':
+					$files = Mail_Service_Knowledge::uploads($_FILES['files'] ?? null);
+					if (!$files) throw new DomainException('DOCSTORE_NONE_CHOSEN');
+					foreach (array_slice($files, 0, Application_Service_RecordDocuments::FILES) as $file) {
+						$error = (int)$file['error'];
+						$result = $error !== UPLOAD_ERR_OK || !is_uploaded_file((string)$file['tmp_name']) ? ['result' => 'skipped']
+							: $record->upload((string)$file['name'], (string)$file['type'], (string)file_get_contents((string)$file['tmp_name'], false, null, 0, Mail_Service_Text::SIZE + 1));
+						$key = $result['result'] === 'version' ? 'version' : ($result['result'] === 'added' ? 'added' : ($result['result'] === 'unchanged' ? 'unchanged' : 'skipped'));
+						$counts[$key] = ($counts[$key] ?? 0) + 1;
+					}
+					$counts['skipped'] = ($counts['skipped'] ?? 0) + max(0, count($files) - Application_Service_RecordDocuments::FILES);
+					break;
+				case 'remove': $counts = [$record->remove($this->id('use')) => 1]; break;
+				default: throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
+			}
+			$this->showRecord($record, ['op' => $op, 'counts' => array_filter($counts)]);
+		} catch (DomainException $exception) {
+			$this->showRecord($this->record(), ['op' => 'error', 'error' => preg_match('/^DOCSTORE_[A-Z_]+$/D', $exception->getMessage()) ? $exception->getMessage() : 'DOCSTORE_INVALID']);
+		} catch (Exception $exception) { $this->partialFailure($exception); }
+	}
+
+	/** A file of a record's documents (use; version: one of its versions) as a download or shown (inline=1). */
+	public function usefileAction()
+	{
+		try {
+			$this->get();
+			$file = $this->record()->file($this->id('use'), $this->id('version', true));
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->send($file);
+	}
+
+	// Documents skipped when used at a record are not available to the user (not read, or withdrawn).
+	private static function available(array $counts): array
+	{
+		return ['added' => $counts['added'], 'present' => $counts['present'], 'unavailable' => $counts['skipped']];
+	}
+
+	// The record a request names (record, recordid) for an action of it (view, upload, delete); 404 when the user may not.
+	private function record(string $action = 'view'): Application_Service_RecordDocuments
+	{
+		[$module, $controller] = array_pad(explode('/', (string)$this->_getParam('record', ''), 2), 2, '');
+		$record = Application_Service_RecordDocuments::open($module, $controller, $this->id('recordid'), 'view');
+		if (!$record) throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
+		if ($action !== 'view' && !$record->may($action)) throw new RuntimeException('DOCSTORE_DENIED', 403);
+		return $record;
+	}
+
+	private function showRecord(Application_Service_RecordDocuments $record, ?array $notice): void
+	{
+		$this->view->assign(['recordKey' => $record->record(), 'recordId' => (int)$this->_getParam('recordid'), 'list' => $record->all(), 'canAdd' => $record->may('upload'), 'canRemove' => $record->may('delete'),
+			'library' => $record->library() !== null, 'related' => $record->may('upload') && $record->library() !== null && $record->related()['documents'] !== [], 'notice' => $notice]);
+		$this->_helper->viewRenderer->setRender('record');
+	}
+
+	// A part of a page: without layout, never cached.
+	private function partial(): void
+	{
+		$this->_helper->layout->disableLayout();
+	}
+
+	private function partialFailure(Exception $exception): void
+	{
+		$this->failure($exception);
+		$this->_helper->layout->disableLayout();
+		$this->view->documentsPartial = true;
 	}
 
 	// The page a form came from (back, a path of this module only), else the top of the documents.

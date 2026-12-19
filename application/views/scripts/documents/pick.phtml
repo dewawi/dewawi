@@ -1,0 +1,76 @@
+<?php
+// The choice from the documents for a record (DocumentsController::pickAction()): search, folders, what fits the record
+// and packages; documents are chosen together and added in one step. Loaded into the dialog of the record's block
+// (js/record-documents.js); the record travels with every request.
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key) => (string)$this->translate($key);
+$url = fn(string $action) => $this->url(['controller' => 'documents', 'action' => $action], 'default', true);
+$hidden = '<input type="hidden" name="record" value="' . $e($this->recordKey) . '"><input type="hidden" name="recordid" value="' . (int)$this->recordId . '">';
+$options = function (array $nodes, int $depth = 0) use (&$options, $e): string {
+	$html = '';
+	foreach ($nodes as $node) $html .= '<option value="' . (int)$node['id'] . '"' . ($this->folderid === $node['id'] && $this->query === '' && !$this->related ? ' selected' : '') . '>' . str_repeat('&nbsp;&nbsp;', $depth) . $e($node['name']) . '</option>' . $options($node['children'], $depth + 1);
+	return $html;
+};
+$used = array_flip($this->used);
+$current = $this->current;
+?>
+<div class="dw-record-documents-pick" data-record-documents-pick>
+	<form method="get" action="<?php echo $e($url('pick')); ?>" class="dw-record-documents-pick__search" role="search" data-record-documents-browse>
+		<?php echo $hidden; ?>
+		<label class="dw-documents-sr" for="dw-record-documents-q"><?php echo $e($t('RECORDDOCS_SEARCH')); ?></label>
+		<input type="search" id="dw-record-documents-q" name="q" value="<?php echo $e($this->query); ?>" placeholder="<?php echo $e($t('RECORDDOCS_SEARCH')); ?>" maxlength="100">
+		<label class="dw-documents-sr" for="dw-record-documents-folder"><?php echo $e($t('DOCSTORE_FOLDERS')); ?></label>
+		<select id="dw-record-documents-folder" name="folder" data-record-documents-folder>
+			<option value=""<?php echo $this->folderid === null && $this->query === '' && !$this->related ? ' selected' : ''; ?>><?php echo $e($t('RECORDDOCS_TOP')); ?></option>
+			<?php echo $options($this->tree); ?>
+			<?php if ($this->unplaced): ?><option value="0"<?php echo $this->folderid === 0 && $this->query === '' && !$this->related ? ' selected' : ''; ?>><?php echo $e($t('DOCSTORE_UNPLACED')); ?></option><?php endif; ?>
+		</select>
+		<button type="submit" class="dw-btn"><?php echo $e($t('RECORDDOCS_SEARCH_GO')); ?></button>
+		<button type="submit" class="dw-btn<?php echo $this->related ? ' is-active' : ''; ?>" name="related" value="1" aria-pressed="<?php echo $this->related ? 'true' : 'false'; ?>"><?php echo $e($t('RECORDDOCS_RELATED')); ?></button>
+	</form>
+	<?php if ($this->packages): ?>
+	<form method="post" action="<?php echo $e($url('use')); ?>" class="dw-record-documents-pick__package" data-record-documents-form>
+		<?php echo $hidden; ?><input type="hidden" name="op" value="package">
+		<label for="dw-record-documents-package"><?php echo $e($t('RECORDDOCS_PACKAGE')); ?></label>
+		<select id="dw-record-documents-package" name="id"><?php foreach ($this->packages as $package): ?><option value="<?php echo (int)$package['id']; ?>"><?php echo $e($package['name'] . ' (' . (int)$package['count'] . ')'); ?></option><?php endforeach; ?></select>
+		<button type="submit" class="dw-btn"><?php echo $e($t('RECORDDOCS_PACKAGE_ADD')); ?></button>
+	</form>
+	<?php endif; ?>
+	<form method="post" action="<?php echo $e($url('use')); ?>" data-record-documents-form data-record-documents-choose>
+		<?php echo $hidden; ?><input type="hidden" name="op" value="attach">
+		<p class="dw-record-documents-pick__where" aria-live="polite"><?php
+			if ($this->query !== '') echo $e(sprintf($t('RECORDDOCS_HITS'), count($this->documents), $this->query));
+			elseif ($this->related) echo $e($t('RECORDDOCS_RELATED_FOR'));
+			elseif ($current && $current['folder']) echo $e(implode(' › ', array_column($current['path'], 'name')));
+			elseif ($this->folderid === 0) echo $e($t('DOCSTORE_UNPLACED'));
+			else echo $e($t('RECORDDOCS_TOP')); ?></p>
+		<?php $top = $current && $this->folderid === null && $this->unplaced; ?>
+		<?php if ($current && $current['folders'] || $top): ?>
+		<ul class="dw-record-documents-pick__folders">
+			<?php foreach ($current['folders'] as $folder): ?><li><button type="button" class="dw-btn" data-record-documents-goto="<?php echo (int)$folder['id']; ?>">📁 <?php echo $e($folder['name']); ?></button></li><?php endforeach; ?>
+			<?php if ($top): ?><li><button type="button" class="dw-btn" data-record-documents-goto="0">📁 <?php echo $e($t('DOCSTORE_UNPLACED')); ?></button></li><?php endif; ?>
+		</ul>
+		<?php endif; ?>
+		<?php if ($this->documents): ?>
+		<ul class="dw-record-documents-pick__list">
+			<?php foreach ($this->documents as $document): $version = $document['version']; $isUsed = isset($used[$document['id']]); ?>
+			<li class="dw-record-documents-pick__item<?php echo $isUsed ? ' is-used' : ''; ?>">
+				<label>
+					<input type="checkbox" name="ids[]" value="<?php echo (int)$document['id']; ?>" data-record-documents-pick-item<?php echo $isUsed ? ' disabled' : ''; ?>>
+					<span class="dw-record-documents-pick__name"><?php echo $e($document['title']); ?>
+						<span class="dw-documents-muted"><?php echo $e(implode(' · ', array_filter([$version['filename'] ?? '', $document['manufacturer'], $document['itemnumber'], $isUsed ? $t('RECORDDOCS_USED') : '']))); ?></span>
+						<?php if (!empty($document['snippet'])): ?><span class="dw-documents-muted">… <?php echo $e($document['snippet']); ?> …</span><?php endif; ?>
+					</span>
+				</label>
+			</li>
+			<?php endforeach; ?>
+		</ul>
+		<?php elseif (!$current || !$current['folders'] && !$top): ?>
+		<p class="dw-documents-muted" data-record-documents-none><?php echo $e($t($this->query !== '' ? 'RECORDDOCS_NO_HITS' : ($this->related ? 'RECORDDOCS_NO_RELATED' : 'RECORDDOCS_NO_DOCUMENTS'))); ?></p>
+		<?php endif; ?>
+		<div class="dw-record-documents-pick__bar">
+			<label class="dw-record-documents-pick__fixed"><input type="checkbox" name="fixed" value="1"> <?php echo $e($t('RECORDDOCS_KEEP_VERSION')); ?></label>
+			<button type="submit" class="dw-btn dw-btn--primary" disabled data-record-documents-add data-none="<?php echo $e($t('RECORDDOCS_ADD_NONE')); ?>" data-one="<?php echo $e($t('RECORDDOCS_ADD_ONE')); ?>" data-many="<?php echo $e($t('RECORDDOCS_ADD_MANY')); ?>"><?php echo $e($t('RECORDDOCS_ADD_NONE')); ?></button>
+		</div>
+	</form>
+</div>
