@@ -58,7 +58,7 @@
  *								min, max, step, pattern, minlength, maxlength,
  *								autocomplete, autofocus, multiple, size,
  *								rows, cols, accept, inputmode, spellcheck, title,
- *								checked, tabindex, rel
+ *								checked, tabindex, rel, list
  *								- always allowed: data-* and aria-*
  *
  * ------------------------------------------------------------------
@@ -855,7 +855,7 @@ class DEEC_Form
 			'min','max','step','pattern','minlength','maxlength',
 			'autocomplete','autofocus','multiple','size',
 			'rows','cols','accept','inputmode','spellcheck','title',
-			'checked','tabindex','rel',
+			'checked','tabindex','rel','list',
 		];
 
 		$out = [];

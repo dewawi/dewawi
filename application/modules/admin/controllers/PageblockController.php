@@ -34,6 +34,7 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 
 		return [
 			'pageid' => $pageId,
+			'shopid' => $shop ? (int)$shop['id'] : 0,
 			'breadcrumbTrail' => $trail,
 		];
 	}

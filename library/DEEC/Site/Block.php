@@ -49,6 +49,8 @@ class DEEC_Site_Block
 						'type' => 'text',
 						'label' => 'ADMIN_URL',
 						'format' => ['type' => 'string'],
+						'attribs' => ['list' => 'site-link-targets', 'autocomplete' => 'off'],
+						'description' => 'ADMIN_PAGEBLOCK_LINK_INFO',
 						'col' => 6,
 					],
 					[
@@ -63,6 +65,7 @@ class DEEC_Site_Block
 						'type' => 'text',
 						'label' => 'ADMIN_PAGEBLOCK_SECOND_BUTTON_URL',
 						'format' => ['type' => 'string'],
+						'attribs' => ['list' => 'site-link-targets', 'autocomplete' => 'off'],
 						'col' => 6,
 					],
 					[
@@ -138,6 +141,8 @@ class DEEC_Site_Block
 						'type' => 'text',
 						'label' => 'ADMIN_URL',
 						'format' => ['type' => 'string'],
+						'attribs' => ['list' => 'site-link-targets', 'autocomplete' => 'off'],
+						'description' => 'ADMIN_PAGEBLOCK_LINK_INFO',
 						'col' => 6,
 					],
 					[
@@ -152,6 +157,7 @@ class DEEC_Site_Block
 						'type' => 'text',
 						'label' => 'ADMIN_PAGEBLOCK_SECOND_BUTTON_URL',
 						'format' => ['type' => 'string'],
+						'attribs' => ['list' => 'site-link-targets', 'autocomplete' => 'off'],
 						'col' => 6,
 					],
 					[
@@ -327,6 +333,8 @@ class DEEC_Site_Block
 						'type' => 'text',
 						'label' => 'ADMIN_URL',
 						'format' => ['type' => 'string'],
+						'attribs' => ['list' => 'site-link-targets', 'autocomplete' => 'off'],
+						'description' => 'ADMIN_PAGEBLOCK_LINK_INFO',
 						'col' => 6,
 					],
 				],
@@ -391,6 +399,8 @@ class DEEC_Site_Block
 						'type' => 'text',
 						'label' => 'ADMIN_URL',
 						'format' => ['type' => 'string'],
+						'attribs' => ['list' => 'site-link-targets', 'autocomplete' => 'off'],
+						'description' => 'ADMIN_PAGEBLOCK_LINK_INFO',
 						'col' => 6,
 					],
 				],
