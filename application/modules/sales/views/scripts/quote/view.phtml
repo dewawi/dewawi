@@ -26,7 +26,7 @@ echo $this->DocumentChanges('quote', (array)$this->quote);
 		'document' => ['title' => 'TABS_DOCUMENT', 'html' => $this->Document()],
 		'messages' => [
 			'title' => 'TABS_MESSAGES',
-			'html' => $this->emailForm ? $this->partial('partials/quote-feedback.phtml', ['feedbackHistory' => $this->feedbackHistory]) . $this->EmailMessages() : $this->EmailMessages(['mode' => 'history']),
+			'html' => (isset($this->feedbackHistory) ? $this->partial('partials/quote-feedback.phtml', ['feedbackHistory' => $this->feedbackHistory]) : '') . ($this->emailForm ? $this->EmailMessages() : $this->EmailMessages(['mode' => 'history'])),
 			'a_attrs' => [
 				'data-tab-load' => 'getEmailmessages',
 			],

@@ -706,7 +706,9 @@ $historyRequest = static function (array $params = []) {
     $request = new Zend_Controller_Request_Http();
     return $request->setModuleName('sales')->setControllerName('quote')->setActionName('view')->setParams($params + ['id' => 1]);
 };
-$adapter->rows = ['quote' => [$quote, array_replace($quote, ['id' => 2, 'clientid' => 8])], 'feedback' => array_merge([$pendingAnswer, $interestedAnswer, $openRequest, $declinedAnswer], $invalidFeedback)];
+// The send form needs the send permission (add); with view only the read view shows the history alone.
+$sendPermission = array_replace($permissionRow, ['sales' => json_encode(['quote' => ['view', 'add']])]);
+$adapter->rows = ['quote' => [$quote, array_replace($quote, ['id' => 2, 'clientid' => 8])], 'feedback' => array_merge([$pendingAnswer, $interestedAnswer, $openRequest, $declinedAnswer], $invalidFeedback), 'permission' => [$sendPermission]];
 $historyController = new QuoteFeedbackHistoryTestController($historyRequest(['history' => 1]), new Zend_Controller_Response_Http());
 $historyController->viewAction();
 $history = $historyController->view->feedbackHistory;
@@ -715,6 +717,16 @@ check(!isset($history[1]['token']) && !str_contains(json_encode($history), str_r
 check($historyController->view->activeTab === 'messages', 'History link did not activate messages tab');
 check($historyController->view->emailForm->getValue('subject') === 'Original subject' && $historyController->view->emailForm->getValue('body') === 'Original body' && !$historyController->view->emailForm->getElement('feedback'), 'Read-only history link prepared a follow-up email');
 check($historyController->visibleQuote(2) === null, 'Foreign quote accessible through history view');
+$adapter->rows['permission'] = [$permissionRow];
+$readerController = new QuoteFeedbackHistoryTestController($historyRequest(['history' => 1]), new Zend_Controller_Response_Http());
+$readerController->viewAction();
+check(empty($readerController->view->emailForm) && array_column((array)$readerController->view->feedbackHistory, 'id') === [23, 22, 21, 20], 'Read view offered the send form without send permission or lost the history');
+$adapter->rows['quote'][0] = array_replace($quote, ['quoteid' => 0, 'state' => 100, 'completed' => 0]);
+$draftController = new QuoteFeedbackHistoryTestController($historyRequest(['history' => 1]), new Zend_Controller_Response_Http());
+$draftController->viewAction();
+check(!isset($draftController->view->feedbackHistory) && empty($draftController->view->emailForm), 'Draft quote offered feedback history or send form');
+$adapter->rows['quote'][0] = $quote;
+$adapter->rows['permission'] = [$sendPermission];
 $feedbackBefore = $adapter->rows['feedback'];
 foreach (['de_DE', 'en_US'] as $locale) {
     $view = $historyController->view;

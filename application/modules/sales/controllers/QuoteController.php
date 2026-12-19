@@ -45,6 +45,8 @@ class Sales_QuoteController extends DEEC_Controller_DocumentAction
 	protected function getViewAssigns(array $row, $form): array
 	{
 		$assign = parent::getViewAssigns($row, $form);
+		// Feedback requests follow issued quotes: every reader sees their history, the follow-up email needs the send form.
+		if (!$this->isReadonlyState($row)) return $assign;
 		$feedbackDb = new Application_Model_DbTable_Feedback();
 		$feedbackDb->setClientId((int)$row['clientid']);
 		$fields = array_flip(['id', 'created', 'responded', 'status', 'reason', 'message']);

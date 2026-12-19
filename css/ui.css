@@ -2536,6 +2536,9 @@ select[aria-busy="true"] {
 /* Column widths of the history: the message carries subject, mailbox and assigned objects; the action column is empty.
    Only for the table layout, so the cards on narrow screens use the full width. */
 @media (min-width: 768px) {
+  /* The shares are preferences: headings and buttons keep whole words, so a narrow column grows instead of splitting "Anhang". */
+  .dw-email-history .dw-table { table-layout: auto; }
+  .dw-email-history .dw-table :is(thead th, .dw-btn__label) { overflow-wrap: normal; word-break: normal; }
   .dw-email-history .dw-table .dw-col-check { width: 40px; }
   .dw-email-history .dw-table .dw-col-recipient { width: 17%; }
   .dw-email-history .dw-table .dw-col-body { width: 30%; }

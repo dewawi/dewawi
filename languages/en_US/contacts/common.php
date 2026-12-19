@@ -8,6 +8,7 @@
 	'CONTACTS_EMAILS' => 'Messages',
 	'CONTACTS_ATTACHMENTS' => 'Attachment',
 	'CONTACTS_NO_ATTACHMENTS' => 'No attachments available',
+	'CONTACTS_EMAIL_ORIGINAL_MISSING' => 'Archived original missing',
 	'CONTACTS_EMAIL_SENDER' => 'From',
 	'CONTACTS_EMAIL_RECIPIENT' => 'Recipient',
 	'CONTACTS_EMAIL_CC' => 'CC',

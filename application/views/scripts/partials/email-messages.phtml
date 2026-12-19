@@ -59,7 +59,7 @@ $uploadUrl = $this->baseUrl()
 												<span class="dw-attachment-item__name"><?= $this->escape($filename); ?></span>
 												<span class="dw-attachment-item__meta">(<?= $this->HumanFileSize($attachment['filesize']); ?>)</span>
 											<?php if(($attachment['available'] ?? true) !== false) : ?></a><?php else : ?></span><?php endif; ?>
-											<?php if(($attachment['available'] ?? true) === false) : ?><span class="dw-status-message dw-status-message--error"><?= $this->escape($this->translate('CONTACTS_DOCUMENT_FILE_MISSING')); ?></span><?php endif; ?>
+											<?php if(($attachment['available'] ?? true) === false) : ?><span class="dw-status-message dw-status-message--error"><?= $this->escape($this->translate('CONTACTS_EMAIL_ORIGINAL_MISSING')); ?></span><?php endif; ?>
 
 											<?php if(($attachment['deletable'] ?? true) !== false) : ?><button
 												type="button"

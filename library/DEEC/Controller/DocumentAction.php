@@ -92,6 +92,9 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 		];
 		// A draft has no number to send yet: its read view shows only the message history, and no PDF attachment is prepared.
 		if (!$this->isReadonlyState($row)) return $assign;
+		// Without the send permission (add) neither sending nor uploading attachments is possible: only the history is shown.
+		$permission = new DEEC_Permission((array)Zend_Registry::get('User'));
+		if (!$permission->getObjectContext($row['id'] ?? 0, $this->getRequest()->getModuleName(), $controller, 'send')) return $assign;
 
 		$emailFactory = $this->getEmailFormFactory();
 		if($emailFactory) {
