@@ -2,7 +2,7 @@
 -- `pagedraft` holds the drafted page fields and the hash of the published state the draft started from; `pagedraftblock`
 -- mirrors `pageblock` for the block editor (parentid refers to pagedraftblock.id, liveid to the published block or 0).
 -- The public website never reads these tables. Publishing and discarding remove the draft physically. No data changes.
-CREATE TABLE IF NOT EXISTS `pagedraft` (
+CREATE TABLE `pagedraft` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `pageid` int(11) NOT NULL,
   `data` mediumtext NOT NULL,
@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS `pagedraft` (
   CONSTRAINT `pagedraft_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
-CREATE TABLE IF NOT EXISTS `pagedraftblock` (
+CREATE TABLE `pagedraftblock` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `draftid` int(11) NOT NULL,
   `liveid` int(11) NOT NULL DEFAULT 0,

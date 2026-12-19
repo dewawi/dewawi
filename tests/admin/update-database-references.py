@@ -144,7 +144,7 @@ def run(c, h):
         check(history(steps[count-1][1]['file']) == 'completed' and writable() and not paused(), 'Catalog step not completed: '+step)
     walked = schema()
     browser = sorted(s for s, r in routes.items() if r == 'http')
-    for step in ['1.1.8-1.1.9/007-mail-inbox.sql', '1.1.9-1.2.0/018-mail-ai-hints.sql', '1.1.9-1.2.0/019-mail-ai-access.sql', '1.1.9-1.2.0/022-mail-move.sql', '1.1.9-1.2.0/023-mail-ai-failures.sql', '1.1.9-1.2.0/027-mail-follow-up.sql', '1.1.9-1.2.0/028-mail-reply-suggestion.sql', '1.1.9-1.2.0/031-mail-knowledge.sql']:
+    for step in ['1.1.8-1.1.9/007-mail-inbox.sql', '1.1.9-1.2.0/018-mail-ai-hints.sql', '1.1.9-1.2.0/019-mail-ai-access.sql', '1.1.9-1.2.0/022-mail-move.sql', '1.1.9-1.2.0/023-mail-ai-failures.sql', '1.1.9-1.2.0/027-mail-follow-up.sql', '1.1.9-1.2.0/028-mail-reply-suggestion.sql', '1.1.9-1.2.0/031-mail-knowledge.sql', '1.1.9-1.2.0/037-page-drafts.sql']:
         check(step in browser, 'Catalog step with new tables and foreign keys not run in the browser: '+step+' '+str(routes.get(step)))
     print('U3B catalog routes: '+', '.join(s+'='+r for s, r in routes.items()))
     publish(len(steps)); fresh(full=True); post('prepare'); data = evidence(); post('run', data); state('approved')

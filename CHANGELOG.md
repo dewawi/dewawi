@@ -1206,7 +1206,9 @@ Entwicklungsstand.
   kein Zwischenschritt des Updates die Betreiber aussperrt.
 - `1.1.9-1.2.0/037-page-drafts.sql` (hängt von 036 ab): neue Tabellen `pagedraft` und
   `pagedraftblock` (Entwurf einer Website-Seite und ihrer Blöcke) mit Fremdschlüsseln
-  (`RESTRICT`); keine Datenänderung, läuft über den Browserweg der Aktualisierung.
+  (`RESTRICT`); keine Datenänderung, läuft über den Browserweg der Aktualisierung. Sind die Tabellen
+  ohne Eintrag von 037 bereits ganz oder teilweise vorhanden, bricht die Aktualisierung vor der ersten
+  Änderung als unklarer Zustand ab und trägt nichts ein.
 
 ### Upgrade-Hinweise
 
