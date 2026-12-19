@@ -1210,13 +1210,13 @@ Entwicklungsstand.
 
 ### Upgrade-Hinweise
 
-- Websites mit eigenem Theme (`css/themes/<name>.css`) oder eigenen Vorlagen, die Bootstrap-4-Klassen
-  oder -Attribute verwenden (`data-toggle`, `sr-only`, `ml-*`/`mr-*`, `jumbotron`, `btn-block`,
 - Die Vorschau von Website-Seiten belegt den Pfad `_preview`. Seitenadressen können ihn nicht annehmen;
   eine früher von Hand angelegte Weiterleitung mit dieser Quelle wäre danach nicht mehr erreichbar. Vor dem
   Update rein lesend prüfen:
   `SELECT id, shopid, clientid, path FROM slugredirect WHERE deleted = 0 AND (path = '_preview' OR path LIKE '\_preview/%');`
   Einen Treffer vor dem Update auf eine andere Quelle umstellen; es wird nichts automatisch geändert.
+- Websites mit eigenem Theme (`css/themes/<name>.css`) oder eigenen Vorlagen, die Bootstrap-4-Klassen
+  oder -Attribute verwenden (`data-toggle`, `sr-only`, `ml-*`/`mr-*`, `jumbotron`, `btn-block`,
   `form-group`), auf Bootstrap 5 umstellen (`data-bs-*`, `visually-hidden`, `ms-*`/`me-*`, `w-100`,
   `mb-3`). Der Webserver muss `library/Bootstrap/` wie `library/jQuery/` ausliefern; ein CDN wird
   nicht mehr benötigt.
