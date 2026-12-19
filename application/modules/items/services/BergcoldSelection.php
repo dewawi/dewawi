@@ -2,7 +2,9 @@
 
 class Items_Service_BergcoldSelection
 {
-	public const VERSION = 'bergcold_comparison_absolute_deviation_v1';
+	// v2: frost-protected candidates and reserve classes; the order (absolute deviation) is unchanged.
+	public const VERSION = 'bergcold_comparison_absolute_deviation_v2';
+	public const FROST_VERSION = 'outlet_and_evaporating_temperature_above_freezing_v1';
 	public const MAX_EVIDENCE_BYTES = 65536;
 
 	public static function inputs(array $values, bool $allowUnusablePoint = false): array
@@ -44,7 +46,7 @@ class Items_Service_BergcoldSelection
 				$request = $this->request($machine, $input);
 				$evaluation = $evaluate ? $evaluate($catalog, $request, self::medium($input)) : $technical->evaluateBergcold($catalog, $request, 'mathematical_reference', null, self::medium($input));
 				$candidate = $this->candidate($evaluation, $input);
-				if($candidate === null) $result['rejected'][] = ['sku' => $machine->sku, 'stage_key' => $machine->stage_key, 'reasons' => $evaluation['reasons']];
+				if($candidate === null) $result['rejected'][] = ['sku' => $machine->sku, 'stage_key' => $machine->stage_key, 'reasons' => array_values(array_unique(array_merge($evaluation['reasons'], self::frost($evaluation, $input)['reasons'])))];
 				else $result['candidates'][] = $candidate;
 			} catch(RuntimeException|InvalidArgumentException $e) {
 				$result['rejected'][] = ['sku' => $machine->sku, 'stage_key' => $machine->stage_key, 'reasons' => ['assignment_or_revision_unavailable']];
@@ -52,6 +54,35 @@ class Items_Service_BergcoldSelection
 		}
 		$result['candidates'] = $this->rank($result['candidates']);
 		return $result;
+	}
+
+	// Frost protection of the operating point: the medium must stay liquid at the outlet, and the method's evaporating temperature
+	// (outlet minus the fixed water approach) must not lie below its freezing point, otherwise the evaporator can freeze. A valid
+	// compressor envelope is no such proof. Pure water freezes at 0 °C; a water-glycol mixture at the freezing point of its
+	// assigned correction profile (without a usable profile the mixture is no candidate anyway). This is a necessary condition of
+	// the method, not a manufacturer release: refrigerant glide, evaporator design and frost protection controls are not known.
+	public static function frost(array $evaluation, array $input): array
+	{
+		$water = self::medium($input) === null;
+		$freezing = $water ? 0.0 : ($evaluation['fluid_correction']['limits']['freezing_degC'] ?? null);
+		$result = ['version' => 1, 'method' => self::FROST_VERSION, 'status' => 'not_evaluated', 'freezing_degC' => $freezing, 'freezing_basis' => $water ? 'water' : 'fluid_correction_profile',
+			'outlet_degC' => (float)$input['water_outlet_degC'], 'evaporating_degC' => (float)$evaluation['point']->Te_degC, 'manufacturer_release' => 'not_confirmed', 'reasons' => []];
+		if($freezing === null) return $result;
+		if(round($result['outlet_degC'] - $freezing, 9) <= 0) $result['reasons'][] = 'frost_outlet_at_or_below_freezing_point';
+		if(round($result['evaporating_degC'] - $freezing, 9) < 0) $result['reasons'][] = 'frost_evaporating_temperature_below_freezing_point';
+		$result['status'] = $result['reasons'] ? 'violated' : 'passed';
+		return $result;
+	}
+
+	// Reserve classes of a candidate. A tight reserve needs the operator's design target of the machine's design profile; without
+	// one it is not classified. Part load: the demand flow at the design spread lies below the machine's smallest design flow, so
+	// the machine is clearly larger than the demand. No general minimum reserve or upper limit is assumed.
+	private static function reserve(?array $basis, array $hydraulics, float $percent): array
+	{
+		$tight = $basis['profile']['record']->data->tight_reserve_below_percent ?? null; $classes = [];
+		if($tight !== null && round($percent - (float)$tight, 9) < 0) $classes[] = 'tight';
+		if(($hydraulics['flow_status'] ?? null) === 'part_load') $classes[] = 'part_load';
+		return ['tight_below_percent' => $tight, 'flow_status' => $hydraulics['flow_status'] ?? null, 'classes' => $classes];
 	}
 
 	public function rank(array $candidates): array
@@ -87,6 +118,8 @@ class Items_Service_BergcoldSelection
 		// Another medium is compared with its corrected capacity only; without a usable correction the machine is not a candidate.
 		$medium = self::medium($input); $correction = $evaluation['fluid_correction'] ?? null;
 		if($medium !== null && (($correction['status'] ?? null) !== 'calculated' || $correction['medium'] !== $medium)) return null;
+		$frost = self::frost($evaluation, $input);
+		if($frost['status'] !== 'passed') return null;
 		$capacity = $medium === null ? $sums['cooling_capacity']['value'] : $correction['cooling_capacity_kW'];
 		$deviation = $capacity - (float)$input['required_cooling_kW'];
 		$percent = $deviation / (float)$input['required_cooling_kW'] * 100;
@@ -104,7 +137,9 @@ class Items_Service_BergcoldSelection
 			'deviation_kW' => $deviation, 'deviation_percent' => $percent, 'technical' => ['status' => 'review_required', 'machine_status' => 'not_released', 'reasons' => $evaluation['reasons']], 'commercial' => $commercial, 'eligible' => false];
 		// The compressor sums stay the water reference; no COP is formed from a corrected capacity and an uncorrected input.
 		if($medium !== null) $candidate['fluid_correction'] = $correction;
+		$candidate['frost_protection'] = $frost;
 		$candidate['hydraulics'] = (new Items_Service_FluidHydraulics())->design($evaluation['hydraulic_basis'] ?? null, $input, $capacity);
+		$candidate['reserve'] = self::reserve($evaluation['hydraulic_basis'] ?? null, $candidate['hydraulics'], $percent);
 		$candidate = json_decode(self::encode($candidate), true, 32, JSON_THROW_ON_ERROR);
 		$candidate['selection_sha256'] = self::digest($candidate);
 		if(strlen(self::encode($candidate)) > self::MAX_EVIDENCE_BYTES) throw new RuntimeException('BERGCOLD evidence exceeds limit');

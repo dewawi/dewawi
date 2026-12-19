@@ -94,6 +94,23 @@
 	foreach([$glycol('30','propylene_glycol_water'),array_replace($glycol(),['fluid_concentration_basis' => 'volume_fraction']),$glycol('5'),$glycol('55'),$glycol('10','ethylene_glycol_water',['water_outlet_degC' => '-1'])] as $input) $check($public($input)['candidates'] === [],'Unsupported glycol condition recommended: '.json_encode($input));
 	foreach([array_diff_key($glycol(),['fluid_mixture' => 1]),array_replace($glycol(),['fluid_mixture' => 'brine']),array_replace($glycol(),['fluid_concentration_percent' => '0']),array_replace($glycol(),['fluid_concentration_percent' => '101']),array_replace($glycol(),['fluid_concentration_percent' => 'NaN'])] as $input) $reject(fn() => $public($input),'Invalid glycol input accepted: '.json_encode($input));
 
+	// Frost protection: the outlet must lie above the freezing point and the method's evaporating temperature (outlet - 5 K) not
+	// below it. Water freezes at 0 °C (outlet 5 °C still allowed, 4.9 °C and 0 °C not); 15 % EG freezes at -5.5 °C in the profile
+	// (D2A case: outlet -2.4 °C, evaporating -7.4 °C). Internal comparisons name the reason; inquiries remain possible.
+	$frost = fn(array $input) => $public(array_replace($input,['required_cooling_kW' => '0.1']));
+	$waterAt = fn(string $outlet) => $frost(array_replace($water,['water_outlet_degC' => $outlet]));
+	$five = $waterAt('5');
+	$check(count($five['candidates']) === 3 && empty($five['limits']),'Water at 5 °C outlet no longer recommended');
+	foreach(['4.9','2','0','-5'] as $outlet) { $r = $waterAt($outlet); $check($r['candidates'] === [] && ($r['limits'] ?? []) === ['water_freezing'],'Water recommended with an evaporator below 0 °C at '.$outlet.' °C: '.json_encode($r['limits'] ?? null)); }
+	$check(count($frost($glycol('15','ethylene_glycol_water',['water_outlet_degC' => '-0.5']))['candidates']) === 3,'15 % EG with the evaporating temperature at the freezing point refused');
+	foreach(['-0.6','-2.4'] as $outlet) { $r = $frost($glycol('15','ethylene_glycol_water',['water_outlet_degC' => $outlet])); $check($r['candidates'] === [] && in_array('fluid_freezing',$r['limits'] ?? [],true),'15 % EG recommended with the evaporating temperature below its freezing point at '.$outlet.' °C'); }
+	technicalContext(50,500); $internal = (new Items_Service_BergcoldAttributes())->compare(array_replace($water,['water_outlet_degC' => '0']));
+	$check($internal['candidates'] === [] && $internal['rejected'] && !array_filter($internal['rejected'],fn($r) => !in_array('frost_outlet_at_or_below_freezing_point',$r['reasons'],true) && !in_array('assignment_or_revision_unavailable',$r['reasons'],true)),'Internal comparison of water at 0 °C without frost reason');
+	$internal = (new Items_Service_BergcoldAttributes())->compare($glycol('15','ethylene_glycol_water',['water_outlet_degC' => '-2.4','required_cooling_kW' => '0.1']));
+	$check($internal['candidates'] === [] && array_filter($internal['rejected'],fn($r) => in_array('frost_evaporating_temperature_below_freezing_point',$r['reasons'],true)),'Internal comparison of the D2A glycol case without frost reason');
+	$proofFrost = (new Items_Service_BergcoldAttributes())->compare($glycol('15','ethylene_glycol_water',['water_outlet_degC' => '-0.5','required_cooling_kW' => '0.1']))['candidates'][0]['frost_protection'];
+	$check($proofFrost['status'] === 'passed' && abs($proofFrost['freezing_degC'] + 5.5) < 1e-9 && $proofFrost['evaporating_degC'] === -5.5 && $proofFrost['freezing_basis'] === 'fluid_correction_profile' && $proofFrost['manufacturer_release'] === 'not_confirmed','Frost evidence of a candidate: '.json_encode($proofFrost));
+
 	// Submission: the form values give the medium; browser factors or capacities are ignored; the evidence names the revision.
 	$values = fn(string $choice, array $extra = []) => array_replace(['water' => '7','ambient' => '35','load' => $demand,'medium' => 'glykol','glykol_typ' => 'eg','glykol_anteil' => '30','bergcold_choice' => $choice,'email' => 'sizing-glycol@example.test','privacy' => '1'],$extra);
 	$submit = function(array $posted) use ($scope,$adminSite,$adapter,$loadForm,$fluidForm,$next) { $scope(500,$adminSite); $next(); return $adapter->submit($loadForm($fluidForm),$posted,$posted,bin2hex(random_bytes(16))); };

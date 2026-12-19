@@ -20,8 +20,9 @@
 	$references = [
 		[7,35,'c2369357729d02529eac4bf48a60fbdd663afce587bdb5858a6d2253627d9d6b',['ZZZ-SELECTION-00','ZZZ-SELECTION-01','ZZZ-SELECTION-02'],100.1312326],
 		[15,35,'dcd6f2f7b3b8ce4cf25cb203afba65778bd2e33cf184932ae7a4b928a6052e91',['ZZZ-SELECTION-00','ZZZ-SELECTION-01','ZZZ-SELECTION-02'],100.154007],
-		[-5,35,'1bccf53b6ad32e010c7ec6fc71e2500bd26429ac7e2ffd5a11c19fa0eda7668e',['ZZZ-SELECTION-12','ZZZ-SELECTION-13','ZZZ-SELECTION-14'],100.107103],
-		[-5,25,'9cfe32ab9a762708d28971d30e3d425f1b9281fa250c9c21f18c33fa38cf14e3',['ZZZ-SELECTION-00','ZZZ-SELECTION-01','ZZZ-SELECTION-02'],100.05291],
+		// Water at -5 °C: unchanged calculation, but no recommendation (evaporating temperature below 0 °C, frost protection).
+		[-5,35,'1bccf53b6ad32e010c7ec6fc71e2500bd26429ac7e2ffd5a11c19fa0eda7668e',[],null],
+		[-5,25,'9cfe32ab9a762708d28971d30e3d425f1b9281fa250c9c21f18c33fa38cf14e3',[],null],
 		[7,45,'4dbe15728db7185b604f7fdc9d02dadddb8e0972a608098162b4dc1eb7e48efd',['ZZZ-SELECTION-07','ZZZ-SELECTION-08','ZZZ-SELECTION-09'],100.2249176],
 		[7,40,'aa267ad1143e31d6991c79eb0b21e9c145f6356d764f1dda6ce448c33bc6a1d1',['ZZZ-SELECTION-00','ZZZ-SELECTION-01','ZZZ-SELECTION-02'],100.1738901],
 	];
@@ -30,7 +31,7 @@
 		$next(); $evaluations = $all($reference,$point($water,$ambient));
 		$check(count($evaluations) === 45 && $numeric($evaluations) === $digest,'100 kW numerical reference changed at '.$water.'/'.$ambient);
 		$next(); $result = $adapter->compare($reference,$point($water,$ambient));
-		$check($top($result) === array_map(fn($sku) => [$sku,$capacity],$skus),'100 kW recommendation/order changed at '.$water.'/'.$ambient);
+		$check($top($result) === array_map(fn($sku) => [$sku,$capacity],$skus) && ($result['limits'] ?? []) === ($skus ? [] : ['water_freezing']),'100 kW recommendation/order changed at '.$water.'/'.$ambient);
 		foreach($result['candidates'] as $candidate) $check($candidate['cooling_capacity_kW'] >= 100 && !$result['invalid'] && $result['selected'] === null,'Undersized or selected machine recommended at '.$water.'/'.$ambient);
 	}
 	echo "PASS: 100 kW reference 7/35 and all six temperature combinations match the recorded 45-machine numerical results\n";

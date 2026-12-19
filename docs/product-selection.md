@@ -572,6 +572,45 @@ or state and delivery mode, groups left to the supplier, open equipment requirem
 total or subtotal; the quote draft takes these rows into its notes. The quote draft takes chosen
 options over as sub-positions of the machine (see `docs/sizing-commercial-data.md`).
 
+## Technically suitable recommendation
+
+A calculable point, a valid compressor envelope, a technically suitable operating point of the whole
+machine, frost requirements and a manufacturer release are distinct. The public and internal
+comparison share one candidate builder (`Items_Service_BergcoldSelection::describe()`,
+`bergcold_comparison_absolute_deviation_v2`) and recommend a machine only when:
+
+- its compressor sums are calculated (inside the registered envelope data),
+- for water-glycol, its assigned correction profile gives a corrected capacity,
+- the operating point is frost-protected (`frost()`, see
+  [Frostschutz des Betriebspunkts](sizing-fluid-conditions.md#frostschutz-des-betriebspunkts)):
+  outlet above the freezing point and the method's evaporating temperature not below it,
+- the (corrected) capacity covers the demand.
+
+Every recommendation stays `review_required` / `not_released`: none of these checks is a
+manufacturer release. The order is unchanged (smallest absolute reserve first). Each candidate
+carries `frost_protection` and a `reserve` classification (`part_load` from the design profile's
+spread range, `tight` only with the operator target `tight_reserve_below_percent`; see
+[Einstufung der Leistungsreserve](sizing-hydraulics.md#einstufung-der-leistungsreserve)). The public
+recommendation policy is `bergcold_adequate_top3_v2`; choices and evidence of v1 stay as saved and
+are never recalculated, and a v1 choice in an open browser form is renewed like any changed result.
+
+## Open manufacturer and operator data
+
+None of the following is invented, extrapolated or shown as confirmed; until it exists the
+selection stays preliminary and inquiries are reviewed manually. Private manufacturer sources are
+not part of the repository.
+
+| Topic | Current basis | Needed |
+| --- | --- | --- |
+| Compressor curves (45 BERGCOLD machines, 26 Danfoss models, 129 compressor instances) | Private Danfoss archives (26), not present in development checkouts; private comparisons (`compressor-polynomial-private.php`, `danfoss-private.php`) only run where they are | Archived originals for every installation that publishes the selection |
+| HRH029/032/034/038/044 | Standard datasets documented for R410A, used for R454B only through the planning assignment (`planning_refrigerant_assignment`) | Danfoss R454B curves or confirmation of the assignment |
+| Superheat 11.1 K of these datasets | No SH11.1K envelope edge; not extrapolated, envelope missing with review note | Envelope for 11.1 K or curves at a documented superheat |
+| Water-glycol | Planning profiles derived from manufacturer references (`machine-fluid-correction-glycol-planning.json`) | BERGCOLD/R454B correction tables with reference basis and limits |
+| Frost protection | Method check only (outlet and evaporating temperature against freezing point) | Minimum outlet temperature per medium and concentration, temperature reference (dew/bubble point, glide), frost protection controls, evaporator minimum flow |
+| Capacity | Compressor contributions with fixed 5 K / 15 K approaches | Whole-machine capacity and power input (fans, pumps, controls), circuit layout, part-load stages |
+| Reserve | Part load from the operator spread range | Operator target for tight reserves (`tight_reserve_below_percent`), if desired |
+| Equipment | Option prices and states | Mandatory and compatibility rules per series, options required for glycol |
+
 ## Controlled legacy file takeover
 
 No file is imported, deleted, moved, overwritten or activated by deployment or by opening

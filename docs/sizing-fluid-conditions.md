@@ -4,7 +4,7 @@
 
 Die Kälteauslegung (`compressor_polynomial_cooling`, BERGCOLD-Vergleich) rechnet Wasser wie bisher aus Verdichterkennlinien. Für Wasser-Glykol (Ethylen- oder Propylenglykol) korrigiert sie das unveränderte Wasserergebnis anschließend mit einem zentral gepflegten Korrekturprofil der Maschine. Erst danach werden Bedarfsdeckung, Leistungsreserve und Rangfolge berechnet. Sonderpreise, Ausstattung und Angebotsablauf bleiben unverändert.
 
-- Wasser: Ergebnisse, Nachweise und Auswahlkennungen sind byteidentisch zu vorher.
+- Wasser: Verdichterrechnung und Leistungswerte unverändert. Empfohlen werden nur frostsichere Betriebspunkte (siehe [Frostschutz des Betriebspunkts](#frostschutz-des-betriebspunkts)); Nachweise enthalten seit `bergcold_comparison_absolute_deviation_v2` die Frost- und Reserveprüfung.
 - Wasser-Glykol mit zugeordnetem, nutzbarem Profil: reguläre Modellvorschläge mit „Kälteleistung (Auslegungswert)“, Reserve, Preis und Ausstattung, ohne manuelle Freigabe je Anfrage.
 - Maschine ohne passendes Profil: wird für dieses Medium nicht empfohlen; andere Maschinen bleiben verfügbar. Es wird nie still mit Wasserwerten gerechnet.
 - Keine Maschine berechenbar oder anderes Medium: Anfrage ohne Modellauswahl wie bisher, mit verständlichem Grund (z. B. zu nahe am Gefrierpunkt).
@@ -17,12 +17,34 @@ Die Kälteauslegung (`compressor_polynomial_cooling`, BERGCOLD-Vergleich) rechne
 3. Profil der Maschine suchen: genau ein aktuelles Profil, das die Artikelnummer ausdrücklich nennt, mit derselben Glykolart und Konzentrationsbasis und dem Kältemittel der Kennlinien. Mehrere Treffer sind mehrdeutig und sperren die Maschine.
 4. Faktoren für den Anteil (und ggf. die Austrittstemperatur) linear zwischen dokumentierten Stützstellen interpolieren, nie extrapolieren.
 5. `Q_korrigiert = Q_Wasserreferenz × Faktor_Kälteleistung`.
-6. Reserve und Bedarfsdeckung mit `Q_korrigiert`.
-7. Filter (Bedarf gedeckt) und Rangfolge (kleinste Reserve) mit `Q_korrigiert`.
+6. Frostschutz des Betriebspunkts prüfen (Wasser und Wasser-Glykol, siehe unten).
+7. Reserve und Bedarfsdeckung mit `Q_korrigiert`.
+8. Filter (Bedarf gedeckt) und Rangfolge (kleinste Reserve) mit `Q_korrigiert`.
 
 Der Leistungsaufnahmefaktor wird nur angewendet, wenn seine Basis `compressor_power_input` ist (die Rechnung kennt nur Verdichterleistung). Andernfalls bleibt die Leistungsaufnahme leer. Bei Glykol wird kein Verdichter-COP ausgegeben. Durchfluss- und Druckverlustfaktoren des Profils werden dokumentiert, aber nicht gerechnet. Volumenströme berechnet die hydraulische Auslegung allein aus der korrigierten Kälteleistung und den Stoffwerten (siehe [Hydraulische Auslegung](sizing-hydraulics.md)); ein Profilfaktor wird nicht zusätzlich angewendet.
 
 Ein Profil wird je Berechnung einmal geladen (eine Abfrage für alle Maschinen). Ein Profil, dessen aktuelle Revision zurückgezogen ist, wirkt nicht mehr; ältere Revisionen werden nicht ersatzweise verwendet.
+
+## Frostschutz des Betriebspunkts
+
+Ein berechenbarer Punkt und eine gültige Verdichter-Einsatzgrenze belegen nicht, dass die Maschine dort betrieben werden darf. `Items_Service_BergcoldSelection::frost()` (`outlet_and_evaporating_temperature_above_freezing_v1`) prüft deshalb für jede Maschine im gemeinsamen Kern (Website und interne Auslegung) zwei notwendige Bedingungen mit klar definierten Bezugspunkten:
+
+| Bezugspunkt | Bedingung | Grund |
+| --- | --- | --- |
+| Austrittstemperatur des Mediums | muss über dem Gefrierpunkt liegen | Medium bleibt flüssig (`frost_outlet_at_or_below_freezing_point`) |
+| Verdampfungstemperatur der Methode `Te = Austritt − 5 K` (derselbe Punkt wie für die Leistung) | darf nicht unter dem Gefrierpunkt liegen | Verdampferwand liegt zwischen `Te` und Medium; darunter kann das Medium im Verdampfer gefrieren (`frost_evaporating_temperature_below_freezing_point`) |
+
+Gefrierpunkt: reines Wasser 0 °C (physikalische Konstante); Wasser-Glykol der interpoliert Gefrierpunkt des zugeordneten Korrekturprofils (Planungsdaten). Der Frostabstand des Profils (`freeze_margin_K`, bezogen auf die Austrittstemperatur) gilt unverändert zusätzlich.
+
+Folgen (keine pauschale Mindesttemperatur und keine pauschale Frostreserve):
+
+- Wasser: Austritt 5 °C (`Te` 0 °C) wird empfohlen, 4,9 °C, 2 °C, 0 °C und darunter nicht. Diese Grenze folgt aus der festen 5-K-Annäherung der Methode, nicht aus einer Herstellerfreigabe.
+- 15 % Ethylenglykol (Gefrierpunkt −5,5 °C): Austritt −0,5 °C (`Te` −5,5 °C) zulässig, −0,6 °C nicht; der D2A-Fall Austritt −2,4 °C / `Te` −7,4 °C wird nicht empfohlen.
+- Website: Keine Maschine wird vorgeschlagen; der Hinweis nennt die Frostgefahr (Wasser) bzw. den zu geringen Abstand zum Gefrierpunkt (Glykol). Die Anfrage ohne Modellauswahl bleibt möglich.
+- Intern: Die abgelehnten Maschinen nennen den Frostgrund.
+- Nachweis: `frost_protection` je Kandidat mit Gefrierpunkt, Herkunft, Austritts- und Verdampfungstemperatur und `manufacturer_release: not_confirmed`.
+
+Nicht berücksichtigt (fehlende Herstellerdaten, keine Freigabe): Temperaturgleit von R454B (Taupunkt- gegenüber Blasenpunkttemperatur), Bauart des Verdampfers, Frostschutzregelung und Mindestdurchfluss. Bei bestätigten Herstellergrenzen werden sie als Daten ergänzt, nicht als feste Zahl im Code.
 
 ## Datenvertrag `machine_fluid_correction`
 
@@ -125,7 +147,7 @@ Diese Angaben ergänzen die Auslegung später, ohne Angebote zu blockieren. Bis 
 Für jede angebotene Baureihe:
 
 - Eigene Glykolkorrekturtabellen (ersetzen die Planungsprofile) für Leistung, Leistungsaufnahme, Durchfluss und Druckverlust je Glykolart und Konzentration, mit Bezugsgröße und Grenzen.
-- Minimale Austrittstemperatur und Frostschutzanforderungen je Konzentration; erforderliche Optionen bei Glykolbetrieb.
+- Minimale Austrittstemperatur und Frostschutzanforderungen je Medium und Konzentration (Bezugspunkt: Austritt, Verdampfungs-Tau- oder Blasenpunkt), Frostschutzregelung und Mindestdurchfluss des Verdampfers; erforderliche Optionen bei Glykolbetrieb.
 - Wasserseitige Druckverlustkennfelder und Kennlinien der Pumpenoptionen.
 - Gesamtmaschinenleistung und Leistungsaufnahme (statt nur Verdichterkennlinien), Mindestwasserinhalt, Schalldaten je Option.
 - Dokumentversion, Seite und Gültigkeitsbereich für jede Tabelle.

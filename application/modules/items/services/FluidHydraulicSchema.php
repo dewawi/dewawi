@@ -61,13 +61,15 @@ class Items_Service_FluidHydraulicSchema
 				break;
 			case 'machine_hydraulic_design':
 				// Operator design targets shared by the assigned machines; no measured evaporator or pump characteristic.
-				$d = $this->schema->fields($value, ['contract_version' => 'int', 'usage' => ['synthetic_test_only', 'operator_specification'], 'title' => 'text', 'temperature_spread_K' => 'object', 'assignment' => 'object', 'missing_evidence' => 'list:key'], ['pumps' => 'object']);
+				$d = $this->schema->fields($value, ['contract_version' => 'int', 'usage' => ['synthetic_test_only', 'operator_specification'], 'title' => 'text', 'temperature_spread_K' => 'object', 'assignment' => 'object', 'missing_evidence' => 'list:key'], ['pumps' => 'object', 'tight_reserve_below_percent' => 'positive']);
 				$d->temperature_spread_K = $this->schema->fields($d->temperature_spread_K, ['default' => 'positive', 'min' => 'positive', 'max' => 'positive']);
 				$spread = $d->temperature_spread_K;
 				if(Items_Service_TechnicalJson::compareDecimal($spread->min, $spread->default) > 0 || Items_Service_TechnicalJson::compareDecimal($spread->default, $spread->max) > 0 || Items_Service_TechnicalJson::compareDecimal($spread->max, '50') > 0) throw new InvalidArgumentException('Invalid temperature spread range');
 				$d->assignment = $this->schema->fields($d->assignment, ['machine_skus' => 'list:text']);
 				if(count($d->assignment->machine_skus) > 500 || count($d->assignment->machine_skus) !== count(array_unique($d->assignment->machine_skus))) throw new InvalidArgumentException('Invalid hydraulic design assignment');
 				if(isset($d->pumps)) $d->pumps = $this->pumps($d->pumps);
+				// Optional operator target: a capacity reserve below this percentage is shown as tight (no default).
+				if(isset($d->tight_reserve_below_percent) && Items_Service_TechnicalJson::compareDecimal($d->tight_reserve_below_percent, '100') > 0) throw new InvalidArgumentException('Invalid tight reserve target');
 				break;
 			default: throw new InvalidArgumentException('Unsupported fluid/hydraulic contract');
 		}

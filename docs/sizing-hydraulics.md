@@ -63,6 +63,7 @@ Datensatztyp in `technicaldataset` (bestehender JSON-Import mit Revisionen, Quel
 | `temperature_spread_K` | `default`, `min`, `max` in K, `0 < min ≤ default ≤ max ≤ 50` |
 | `assignment.machine_skus` | genaue Artikelnummern (höchstens 500, eindeutig) |
 | `pumps` (optional) | `internal_pressure_loss_bar` und `variants[]` (siehe [Pumpenauslegung](#pumpenauslegung)) |
+| `tight_reserve_below_percent` (optional) | Auslegungsziel des Betreibers: Leistungsreserven unter diesem Prozentwert gelten als knapp (`0 < x ≤ 100`). Ohne Wert wird keine Reserve als knapp eingestuft; es gibt keinen Standardwert |
 | `missing_evidence` | offene Nachweise |
 
 Eine Maschine darf nur in einem aktuellen Profil stehen; mehrere Treffer sind mehrdeutig und liefern keine Werte. Baureihenspezifische Werte: eigenes Profil mit anderem `dataset_key` und nur den Artikeln dieser Baureihe (die Artikel aus dem allgemeinen Profil entfernen). Die Spreizung ist eine Auslegungsvorgabe und unabhängig von der Grädigkeit des Verdampfers.
@@ -137,9 +138,18 @@ Im Formulareditor ergänzt der Vorschlag fehlende Felder genau in dieser Form, o
 
 Ein leeres Feld behält die Standardauslegung. Ist „Erweiterte Betriebsbedingungen“ nicht angehakt, werden die abhängigen Felder serverseitig verworfen (`Shops_Form_DynamicForm::getActiveValues`). Die interne „Neue Auslegung“ hat dieselben vier Angaben unter „Erweiterte Betriebsbedingungen“.
 
+## Einstufung der Leistungsreserve
+
+Rechnerisch passt jede Maschine, deren (ggf. glykolkorrigierte) Kälteleistung den Bedarf deckt; die Rangfolge (kleinste Reserve zuerst) bleibt unverändert. Zusätzlich stuft `Items_Service_BergcoldSelection` jede Maschine ein (`reserve` im Nachweis, Website-Hinweise):
+
+- **Teillast** (`part_load`): Der Bedarfsvolumenstrom bei der Auslegungsspreizung liegt unter dem kleinsten Auslegungsvolumenstrom der Maschine (Höchstspreizung des Profils). Die Maschine ist deutlich größer als der Bedarf und arbeitet überwiegend in Teillast; bei BERGCOLD (5 K, 3–8 K) ab einer Leistung von etwa dem 1,6-Fachen des Bedarfs. Hinweis: „Diese Maschine ist deutlich größer als Ihr Bedarf und arbeitet überwiegend in Teillast.“
+- **Knappe Reserve** (`tight`): nur mit `tight_reserve_below_percent` im Profil der Maschine. Hinweis: „Die Leistungsreserve ist knapp. …“
+
+Es gibt keine allgemeine Mindestreserve und keine allgemeine Obergrenze. Für BERGCOLD ist kein Grenzwert für knappe Reserven hinterlegt; er ist eine Betreiberentscheidung (siehe [offene Herstellerdaten](product-selection.md#open-manufacturer-and-operator-data)). Teillastfähigkeit (Leistungsstufen, Mindestlast, Taktung) ist nicht als Herstellerdatum vorhanden und wird nicht bewertet.
+
 ## Darstellung und Nachweis
 
-- **Website:** In der Hauptansicht jedes Modells der Auslegungsvolumenstrom. In den Details: Medium, Vor-/Rücklauf, Spreizung (mit „Standard“), Volumenstrom des Bedarfs bzw. bekannter Volumenstrom und Auslegungsbereich der Maschine. Kurze Erläuterungen zu Spreizung, Volumenstrom, Reserve, Verdichter-COP, Verdichteranzahl und Kältekreisläufen über kleine Info-Schaltflächen (Tastatur, Touch, ohne Pop-up; Texte übersetzbar und über `_settings.selection.explanations` überschreibbar). Hinweise nur bei Bedarf: widersprüchliche Angaben, außerhalb der Stoffdaten, Spreizung außerhalb des Auslegungsbereichs, hydraulische Anpassung nötig. Profile, Revisionen, Massenströme und interne Gründe werden nicht öffentlich gezeigt.
+- **Website:** In der Hauptansicht jedes Modells der Auslegungsvolumenstrom. In den Details: Medium, Vor-/Rücklauf, Spreizung (mit „Standard“), Volumenstrom des Bedarfs bzw. bekannter Volumenstrom und Auslegungsbereich der Maschine. Kurze Erläuterungen zu Spreizung, Volumenstrom, Reserve, Verdichter-COP, Verdichteranzahl und Kältekreisläufen über kleine Info-Schaltflächen (Tastatur, Touch, ohne Pop-up; Texte übersetzbar und über `_settings.selection.explanations` überschreibbar). Hinweise nur bei Bedarf: widersprüchliche Angaben, außerhalb der Stoffdaten, Spreizung außerhalb des Auslegungsbereichs, hydraulische Anpassung nötig, Teillast, knappe Reserve. Profile, Revisionen, Massenströme und interne Gründe werden nicht öffentlich gezeigt.
 - **Nachweis** (`hydraulics` in der Auswahl): Methode, Profil- und Stoffdatenidentität (Schlüssel, Revision, Prüfsumme), Zusammensetzung, Spreizung mit Herkunft und Bereich, Dichtebezug, Bedarf und Maschine mit Volumen- und Massenstrom, Auslegungsbereich und Hinweise. Teil der Auswahlprüfsumme; vom Browser gesendete Werte werden ignoriert, geänderte Angaben machen die Auswahl ungültig.
 - **Intern, E-Mail und Angebotsentwurf:** Vor-/Rücklauf, Spreizung, Volumenströme und Anpassungshinweis in der Zusammenfassung; intern zusätzlich die Zeile „Hydraulische Grundlage“ mit Profil- und Stoffdatenrevision und Dichtebezug bzw. den Gründen, warum nichts berechnet wurde.
 
@@ -152,5 +162,5 @@ Ein leeres Feld behält die Standardauslegung. Ist „Erweiterte Betriebsbedingu
 ## Prüfung
 
 - `php tests/items/fluid-hydraulic-design.php`: CoolProp-Referenzen (Wasser 20 kW, ARION 22,85 kW, Ethylen-/Propylenglykol), vereinfachte Formel, Interpolation, Gefrierpunkte, Rücklauftemperatur, bekannter Volumenstrom, Widersprüche, Bereichsgrenzen, fehlende Grundlage, Vertrag; Pumpen P2/P3/P5 = 1,5/2,5/4,5 bar, Doppel- und frequenzgeregelte Pumpen ohne Verdopplung, Druckstufenvorschlag inkl. Grenzwerten, P6 nur über Daten, anderer interner Verlust, gelieferte BERGCOLD-Datei.
-- `python3 tests/items/technical-data.py --php-only` (`selection-hydraulics-db.php`): Formulareinstellungen, Import, unveränderte Kälteauslegung und Rangfolge, je eine Abfrage für 45 Maschinen, öffentlich = intern = Stoffwerte, Kundenspreizung, Rücklauf, bekannter Volumenstrom, Widersprüche, Glykol ohne Doppelkorrektur, Pumpendruckstufen und Vorschlag, Ausstattungsschritt mit Pumpenzielen (keine Vorauswahl, unveränderte Preise und Prüfsumme), Nachweis und Prüfsumme, Zusammenfassung de/en, Profilrevision, Mehrdeutigkeit, synthetische und gesperrte Quellen, fremde Mandanten.
+- `python3 tests/items/technical-data.py --php-only` (`selection-hydraulics-db.php`): Formulareinstellungen, Import, unveränderte Kälteauslegung und Rangfolge, je eine Abfrage für 45 Maschinen, öffentlich = intern = Stoffwerte, Kundenspreizung, Rücklauf, bekannter Volumenstrom, Widersprüche, Glykol ohne Doppelkorrektur, Pumpendruckstufen und Vorschlag, Teillast- und Knappheitseinstufung (nur mit Betreiberziel, ungültige Ziele abgelehnt), Ausstattungsschritt mit Pumpenzielen (keine Vorauswahl, unveränderte Preise und Prüfsumme), Nachweis und Prüfsumme, Zusammenfassung de/en, Profilrevision, Mehrdeutigkeit, synthetische und gesperrte Quellen, fremde Mandanten.
 - `python3 tests/ui/inquiry-hydraulics.py`: Browserprüfung de/en, Desktop und Mobil.

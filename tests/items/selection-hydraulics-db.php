@@ -32,7 +32,8 @@
 	$ip = 0; $next = function() use (&$ip) { $_SERVER['REMOTE_ADDR'] = '198.51.100.'.(++$ip % 250 + 1); array_map('unlink',glob(BASE_PATH.'/cache/submission-rate/*.json') ?: []); };
 	$water = ['water_outlet_degC' => '7','ambient_degC' => '35','required_cooling_kW' => '0.1'];
 	$public = function(array $input) use ($scope,$adminSite,$adapter,$mapping,$hydraulicForm,$next) { $scope(500,$adminSite); $next(); return $adapter->compare($mapping($hydraulicForm),$input); };
-	$cooling = fn(array $result) => array_map(fn($c) => array_diff_key($c,['hydraulics' => 1,'choice' => 1]),$result['candidates']);
+	// Reserve warnings follow the design profile (part load, tight reserve target); the cooling values and order must not.
+	$cooling = fn(array $result) => array_map(fn($c) => array_diff_key($c,['hydraulics' => 1,'choice' => 1,'warnings' => 1]),$result['candidates']);
 	$profiler = $db->getProfiler();
 	$queries = function(callable $run) use ($profiler) {
 		$profiler->setEnabled(true); $profiler->clear(); $started = microtime(true); $out = $run(); $seconds = microtime(true) - $started;
@@ -58,7 +59,8 @@
 	$check($cooling($after) === $cooling($before),'Hydraulic data changed the cooling calculation or ranking');
 	$check($counts === ['machine_hydraulic_design' => 1,'fluid_properties' => 1],'Central hydraulic data not loaded once per calculation: '.json_encode($counts));
 	$check($seconds < 10,'45-machine comparison with hydraulic values too slow: '.round($seconds,2).' s');
-	$check($after['candidates'][0]['hydraulics'] === ['status' => 'unavailable','notice' => null],'Unassigned machine got hydraulic values');
+	$check($after['candidates'][0]['hydraulics'] === ['status' => 'unavailable','notice' => null] && !in_array('part_load',$after['candidates'][0]['warnings'],true),'Unassigned machine got hydraulic values or a reserve class');
+	$check(!array_filter($before['candidates'],fn($c) => array_intersect(['part_load','tight_reserve'],$c['warnings'])),'Reserve classified without a design profile');
 	foreach(array_slice($after['candidates'],1) as $candidate) {
 		$h = $candidate['hydraulics'];
 		$check($h['status'] === 'calculated' && $h['temperature_spread_K'] === ['value' => 5.0,'source' => 'profile_default','min' => 3.0,'max' => 8.0] && $h['supply_degC'] === 7.0 && $h['return_degC'] === 12.0,'Default spread not applied for '.$candidate['machine']['sku']);
@@ -66,6 +68,7 @@
 		$check(abs($h['machine_range']['volume_flow_min_m3_h'] - $flow($waterData,$candidate['cooling_capacity_kW'],8)) < 1e-9 && abs($h['machine_range']['volume_flow_max_m3_h'] - $flow($waterData,$candidate['cooling_capacity_kW'],3)) < 1e-9,'Machine flow range');
 		// A tiny demand at the default spread is ordinary part load: requestable, without an adjustment hint.
 		$check($h['flow_status'] === 'part_load' && $h['hints'] === [],'Part load marked for hydraulic adjustment');
+		$check(in_array('part_load',$candidate['warnings'],true) && !in_array('tight_reserve',$candidate['warnings'],true),'Clearly larger machine not marked as part load for '.$candidate['machine']['sku']);
 		$check(array_keys($h) === ['status','supply_degC','return_degC','machine_range','flow_status','hints','temperature_spread_K','required','machine'] && !str_contains(json_encode($candidate),'fixture:hydraulic') && !str_contains(json_encode($candidate),'mass_flow'),'Public hydraulic values expose internal evidence');
 	}
 	// The internal comparison of the same owner gives the same flows.
@@ -244,6 +247,22 @@
 	$check(array_column($hpRows,'value') === ['Hochdruckpumpe (HP) – + 1.000,00 EUR · verfügbarer Differenzdruck ca. 2,5 bar (Auslegungsziel)'],'Referenced pump in the summary: '.json_encode(array_column($hpRows,'value'),JSON_UNESCAPED_UNICODE));
 	$db->delete('itemopt',['optsetid = ?' => $set,'sku IN (?)' => ['D3','IP3','HP']]);
 	$db->update('itemopt',['recommended' => null],['optsetid = ?' => $set,'sku = ?' => 'P2']);
+	// Tight reserve: only with the operator target of the machine's design profile; a reserve at or above it and every reserve
+	// without a target stay unmarked. Neither changes the cooling values or the order.
+	$firstSku = $before['candidates'][0]['machine']['sku']; $firstCapacity = $before['candidates'][0]['cooling_capacity_kW'];
+	$near = fn(float $share) => array_replace($water,['required_cooling_kW' => number_format($firstCapacity * $share,4,'.','')]);
+	$warnings = fn(array $input) => array_column(array_map(fn($c) => ['sku' => $c['machine']['sku'],'w' => $c['warnings']],$public($input)['candidates']),'w','sku')[$firstSku] ?? null;
+	$untargeted = $cooling($public($near(0.97)));
+	$plainReserve = fn(array $input) => !in_array('tight_reserve',$warnings($input) ?? ['tight_reserve'],true);
+	$check($plainReserve($near(0.97)),'Tight reserve marked without an operator target');
+	foreach(['0','-1','100.1','abc'] as $target) { $invalid = hydraulicDesignFixture('fixture:hydraulic:tight',[$firstSku]); $invalid->data->tight_reserve_below_percent = $target; $reject(fn() => $import([$invalid]),'Invalid tight reserve target accepted: '.$target); }
+	$tight = hydraulicDesignFixture('fixture:hydraulic:tight',[$firstSku]); $tight->data->tight_reserve_below_percent = '5';
+	$import([$tight]);
+	$check(in_array('tight_reserve',$warnings($near(0.97)),true) && $plainReserve($near(0.94)) && $cooling($public($near(0.97))) === $untargeted,'Tight reserve target not applied or changed the cooling result');
+	technicalContext(50,500); $reserve = array_column(array_map(fn($c) => ['sku' => $c['machine']['sku'],'r' => $c['reserve']],(new Items_Service_BergcoldAttributes())->compare($near(0.97))['candidates']),'r','sku')[$firstSku];
+	$check($reserve['classes'] === ['tight'] && $reserve['tight_below_percent'] === '5' && $reserve['flow_status'] === 'inside','Internal reserve classification: '.json_encode($reserve));
+	$db->update('technicaldataset',['status' => 'withdrawn'],['dataset_key = ?' => 'fixture:hydraulic:tight']);
+	$check($plainReserve($near(0.97)),'Withdrawn tight reserve target still applied');
 	// Real controller and browser check (tests/ui/inquiry-hydraulics.py) on the same form, machines and current profile revision.
 	file_put_contents($work.'/selection-hydraulics-public.json',json_encode(['siteA' => $adminSite,'siteB' => $adminSite,'formid' => $hydraulicForm,'formB' => $hydraulicForm,'machines' => $ids,'demand' => $demand,'sku' => $second['machine']['sku']]));
 	echo 'PASS: hydraulic design values from central fluid properties and one assigned design profile, unchanged cooling ranking, contradictions, glycol without double correction, pump pressure classes and suggestion, equipment pump targets, evidence, summaries, revisions, sources and tenants ('.round($seconds,2)." s for 45 machines)\n";

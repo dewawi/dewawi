@@ -26,10 +26,10 @@ $pumpClass = fn(array $class): string => $this->escape($this->translate('SHOPS_B
 // Customer details that prevent the hydraulic values are named once; missing design data is not a customer topic.
 $notices = array_values(array_unique(array_filter(array_map(static fn($candidate) => $candidate['hydraulics']['notice'] ?? null, $selection['candidates']))));
 // Only customer-relevant warnings are public; evidence, release and data-quality findings stay internal.
-$public = ['under_capacity'];
+$public = ['under_capacity', 'tight_reserve', 'part_load'];
 // An empty result names the concrete, customer-relevant reason: another medium, a water-glycol limit or general conditions.
 $glycol = in_array('preliminary_fluid_correction', $selection['reasons'] ?? [], true); $limits = $selection['limits'] ?? [];
-$empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FLUID_REVIEW' : (!$glycol ? 'UNAVAILABLE' : (in_array('fluid_freezing', $limits, true) ? 'FLUID_FREEZING' : (in_array('fluid_concentration', $limits, true) ? 'FLUID_CONCENTRATION' : 'FLUID_UNAVAILABLE')));
+$empty = in_array('fluid_not_verified', $selection['reasons'] ?? [], true) ? 'FLUID_REVIEW' : (!$glycol ? (in_array('water_freezing', $limits, true) ? 'WATER_FREEZING' : 'UNAVAILABLE') : (in_array('fluid_freezing', $limits, true) ? 'FLUID_FREEZING' : (in_array('fluid_concentration', $limits, true) ? 'FLUID_CONCENTRATION' : 'FLUID_UNAVAILABLE')));
 ?>
 <section class="inquiry-bergcold">
 	<?php if(!empty($selection['requirements'])): ?>

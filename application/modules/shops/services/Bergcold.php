@@ -2,7 +2,8 @@
 
 class Shops_Service_Bergcold
 {
-	public const RECOMMENDATION_POLICY = 'bergcold_adequate_top3_v1';
+	// v2: only frost-protected operating points; tight reserves and part load are marked (stored v1 evidence stays as saved).
+	public const RECOMMENDATION_POLICY = 'bergcold_adequate_top3_v2';
 	// Fluid correction reasons a customer can act on (shown only when no machine can be recommended).
 	private const FLUID_LIMITS = ['fluid_correction_freezing_limit_violated' => 'fluid_freezing', 'fluid_correction_concentration_outside_profile' => 'fluid_concentration'];
 	public function compare(array $settings, array $inputs, $choice = ''): array
@@ -25,6 +26,7 @@ class Shops_Service_Bergcold
 					$proof = $core->describe($evaluation, $input, $item, $commercial);
 					// Customer-relevant limits of the medium explain an empty result; profiles and sources stay internal.
 					if($proof === null) foreach(array_intersect_key(self::FLUID_LIMITS, array_flip($evaluation['fluid_correction']['reasons'] ?? [])) as $limit) $limits[$limit] = $limit;
+					if($proof === null && $core::frost($evaluation, $input)['status'] === 'violated') { $limit = $core::medium($input) === null ? 'water_freezing' : 'fluid_freezing'; $limits[$limit] = $limit; }
 					if($proof === null || Items_Service_TechnicalJson::compareDecimal(json_encode($proof['cooling_capacity_kW'], JSON_THROW_ON_ERROR), $input['required_cooling_kW']) < 0) continue;
 					if($snapshot = $publication->attributeEvidence($assignment)) {
 						foreach($proof['compressors'] as $compressor) if($compressor['curve']['refrigerant'] !== $snapshot->compressor->refrigerant) throw new DomainException('BERGCOLD_ATTRIBUTE_REFRIGERANT');
@@ -40,6 +42,8 @@ class Shops_Service_Bergcold
 					if(isset($proof['fluid_correction'])) $candidate['fluid'] = $proof['fluid_correction']['medium'] + ['reference_cooling_capacity_kW' => $proof['fluid_correction']['reference']['cooling_capacity_kW'], 'level' => $proof['fluid_correction']['level']];
 					$candidate['hydraulics'] = self::hydraulics($proof['hydraulics']);
 					$candidate['warnings'] = ['preliminary'];
+					// A tight reserve (operator target) and part load of a clearly larger machine are named to the customer.
+					foreach($proof['reserve']['classes'] as $class) $candidate['warnings'][] = $class === 'tight' ? 'tight_reserve' : 'part_load';
 					foreach($proof['compressors'] as $compressor) {
 						if($compressor['operating_region']['status'] !== 'inside' || $compressor['package']['status'] !== 'approved' || count($compressor['reasons']) > 1) $candidate['warnings'][] = 'missing_evidence';
 						if(isset($compressor['curve']['refrigerant_assignment'])) $candidate['warnings'][] = 'planning_refrigerant_assignment';
