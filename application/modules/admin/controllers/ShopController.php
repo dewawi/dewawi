@@ -47,8 +47,8 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 		if (array_key_exists('url', $values) || array_key_exists('activated', $values)) {
 			$url = (string)($values['url'] ?? $row['url'] ?? '');
 			$active = !empty($values['activated'] ?? $row['activated']);
-			// Two active sites with the same host, port and base path would make both unreachable.
-			if ($active && (new DEEC_Site_Resolver())->hasConflict($url, (int)$row['id'])) throw new DomainException('MESSAGES_SITE_URL_CONFLICT');
+			// An address another active site already answers would make one of the sites unreachable or take over its requests.
+			if ($active && (new DEEC_Site_Resolver())->hasConflict($url, (int)$row['id'], (int)$row['clientid'])) throw new DomainException('MESSAGES_SITE_URL_CONFLICT');
 		}
 		return DEEC_Mail_Smtp::values(Zend_Db_Table::getDefaultAdapter(), 'shop', $row, $values);
 	}

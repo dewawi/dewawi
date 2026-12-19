@@ -32,7 +32,7 @@ class Admin_Service_ShopReadiness
 		$url = DEEC_Site_Context::parseCanonicalUrl((string)$shop['url']);
 		$resolved = $url ? (new DEEC_Site_Resolver())->resolveByHost(parse_url($url['origin'], PHP_URL_HOST) . ($url['port'] ? ':' . $url['port'] : ''), ['requestPath' => $url['path'] . '/']) : null;
 		$this->add('host', $resolved && $resolved->getSiteId() === $shopId && $resolved->getClientId() === $owner ? 'ready' : 'blocked');
-		if ($url && (new DEEC_Site_Resolver())->hasConflict($url['url'], $shopId)) $this->add('url_conflict', 'blocked');
+		if ($url && (new DEEC_Site_Resolver())->hasConflict($url['url'], $shopId, $owner)) $this->add('url_conflict', 'blocked');
 		$this->add('https', $url && $url['scheme'] === 'https' ? 'ready' : 'warning');
 		$this->add('indexing', !empty($shop['indexable']) ? 'ready' : 'warning');
 		$language = $this->db->fetchOne($this->db->select()->from('language', ['id'])->where('clientid = ?', $owner)->where('code = ?', (string)$shop['language'])->where('deleted = 0'));

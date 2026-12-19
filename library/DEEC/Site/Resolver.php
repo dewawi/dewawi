@@ -30,21 +30,31 @@ class DEEC_Site_Resolver
 		), $this->detectFeatures($shopData));
 	}
 
-	// True when another active site of any tenant has the same host, port and base path, so neither could be resolved.
-	public function hasConflict(string $url, int $siteId): bool
+	// True when another active site could take requests of this address: the same base path at the same host and port,
+	// or for a site of another tenant a base path containing the other, since the longest base path wins.
+	public function hasConflict(string $url, int $siteId, int $clientId): bool
 	{
 		$canonical = DEEC_Site_Context::parseCanonicalUrl($url);
 		if ($canonical === null) return false;
+		$path = rawurldecode($canonical['path']);
 
 		foreach ($this->getActiveSites() as $shop) {
 			$shopData = is_array($shop) ? $shop : $shop->toArray();
 			if ((int)$shopData['id'] === $siteId) continue;
 			$other = DEEC_Site_Context::parseCanonicalUrl((string)($shopData['url'] ?? ''));
-			if ($other !== null && $other['host'] === $canonical['host'] && $other['port'] === $canonical['port']
-				&& rawurldecode($other['path']) === rawurldecode($canonical['path'])) return true;
+			if ($other === null || $other['host'] !== $canonical['host'] || !$this->portsOverlap($other['port'], $canonical['port'])) continue;
+			$otherPath = rawurldecode($other['path']);
+			if ($otherPath === $path) return true;
+			if ((int)$shopData['clientid'] !== $clientId && (str_starts_with($path, $otherPath . '/') || str_starts_with($otherPath, $path . '/'))) return true;
 		}
 
 		return false;
+	}
+
+	// A canonical address without port also answers requests on the standard ports 80 and 443.
+	private function portsOverlap(?int $first, ?int $second): bool
+	{
+		return $first === $second || $first === null && in_array($second, [80, 443], true) || $second === null && in_array($first, [80, 443], true);
 	}
 
 	protected function getActiveSites()

@@ -114,17 +114,22 @@ foreach (['/site//page', '/site/%2fpage', '/site/%5cpage', '/site/%252fpage', '/
 $resolver->sites[] = ['id' => 15, 'clientid' => 11, 'url' => 'https://www.alpha.example.test/site'];
 checkBaseline($resolver->resolveByHost('www.alpha.example.test', ['requestPath' => '/site/page']) === null, 'Duplicate canonical host and base path selected an arbitrary tenant');
 
-// Saving a site address is rejected exactly when the resolver could no longer tell the sites apart.
+// Saving a site address is rejected when another active site could take its requests (site 11: tenant 7, /site; site 14: tenant 10, /other).
 array_pop($resolver->sites);
-checkBaseline(!$resolver->hasConflict('https://www.alpha.example.test/site', 11), 'A site conflicts with itself');
-foreach (['https://www.alpha.example.test/site', 'http://www.alpha.example.test/site/', 'https://WWW.alpha.example.test:443/site', 'http://www.alpha.example.test:80/site'] as $url) {
-	checkBaseline($resolver->hasConflict($url, 99), 'Same host, port and base path not detected: ' . $url);
+checkBaseline(!$resolver->hasConflict('https://www.alpha.example.test/site', 11, 7), 'A site conflicts with itself');
+foreach (['https://www.alpha.example.test/site', 'http://www.alpha.example.test/site/', 'https://WWW.alpha.example.test:443/site', 'http://www.alpha.example.test:80/site', 'http://www.alpha.example.test:443/site'] as $url) {
+	checkBaseline($resolver->hasConflict($url, 99, 7), 'Same host, port and base path not detected: ' . $url);
 }
-foreach (['https://www.alpha.example.test', 'https://www.alpha.example.test/site/en', 'https://www.alpha.example.test/sites', 'https://www.alpha.example.test:8443/site', 'https://alpha.example.test/site', 'https://port.example.test/base', '', 'not a url'] as $url) {
-	checkBaseline(!$resolver->hasConflict($url, 99), 'Distinct or invalid address reported as conflict: ' . $url);
+foreach (['https://www.alpha.example.test/site/en', 'https://www.alpha.example.test/sites', 'https://www.alpha.example.test:8443/site', 'https://alpha.example.test/site', 'https://port.example.test/base', '', 'not a url'] as $url) {
+	checkBaseline(!$resolver->hasConflict($url, 99, 7), 'Distinct, own or invalid address reported as conflict: ' . $url);
 }
-checkBaseline($resolver->hasConflict('https://port.example.test:8443/base', 11), 'Explicit port conflict across tenants not detected');
-checkBaseline($resolver->hasConflict('https://www.alpha.example.test/k%C3%BChlung', 99) === false, 'Unused encoded base path reported as conflict');
+foreach (['https://www.alpha.example.test/site/en', 'https://www.alpha.example.test/site/en/de', 'https://www.alpha.example.test'] as $url) {
+	checkBaseline($resolver->hasConflict($url, 99, 8), 'Foreign base path inside or around another site not detected: ' . $url);
+}
+checkBaseline($resolver->hasConflict('https://www.alpha.example.test', 99, 7), 'Root address over a foreign base path not detected');
+checkBaseline(!$resolver->hasConflict('https://www.alpha.example.test/sites/en', 99, 8), 'Base path with a shared name prefix reported as conflict');
+checkBaseline($resolver->hasConflict('https://port.example.test:8443/base', 11, 7), 'Explicit port conflict across tenants not detected');
+checkBaseline($resolver->hasConflict('https://www.alpha.example.test/k%C3%BChlung', 99, 7) === false, 'Unused encoded base path reported as conflict');
 
 $internalHeaders = applySecurityHeaders('admin');
 checkBaseline(($internalHeaders['x-robots-tag'] ?? '') === 'noindex, nofollow', 'Internal responses are indexable');
