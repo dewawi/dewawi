@@ -33,11 +33,8 @@ class DocumentsController extends Zend_Controller_Action
 			$helper->$method($this->view->baseUrl('/' . $type . '/documents.' . $type) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../' . $type . '/documents.' . $type), 0, 12));
 		}
 		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
-		$context = DEEC_Mail_Access::context();
-		if ($context) {
-			$documents = new Application_Service_Documents(Mail_Model_Database::adapter(), ...$context);
-			if ($documents->page()) $this->documents = $documents;
-		}
+		$documents = Application_Service_Documents::home();
+		if ($documents && $documents->page()) $this->documents = $documents;
 	}
 
 	private function documents(): Application_Service_Documents
@@ -54,7 +51,7 @@ class DocumentsController extends Zend_Controller_Action
 			$documents = $this->documents();
 			$query = trim((string)$this->_getParam('q', ''));
 			$folder = $this->id('folder', true, 0);
-			$this->view->assign(['tree' => $documents->tree(), 'unplaced' => $documents->unplaced(), 'packages' => (new Application_Service_DocumentPackages(Mail_Model_Database::adapter(), $documents))->all(), 'manager' => $documents->manager(), 'query' => $query,
+			$this->view->assign(['tree' => $documents->tree(), 'unplaced' => $documents->unplaced(), 'packages' => (new Application_Service_DocumentPackages($documents->db(), $documents))->all(), 'manager' => $documents->manager(), 'query' => $query,
 				'hits' => $query !== '' ? $documents->search($query) : null, 'current' => $query !== '' ? null : $documents->folder($folder), 'folderid' => $folder, 'notice' => $this->notice(), 'limits' => self::importLimits()]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -112,7 +109,7 @@ class DocumentsController extends Zend_Controller_Action
 				$translator = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
 				$language = $translator instanceof DEEC_Translate && str_starts_with($translator->getLocale(), 'en') ? 'en' : 'de';
 			}
-			$packages = new Application_Service_DocumentPackages(Mail_Model_Database::adapter(), $documents);
+			$packages = new Application_Service_DocumentPackages($documents->db(), $documents);
 			$this->view->assign(['package' => $packages->package($this->id('id'), $language), 'manager' => $documents->manager(), 'notice' => $this->notice()]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -124,7 +121,7 @@ class DocumentsController extends Zend_Controller_Action
 	public function packagesAction()
 	{
 		$this->change(function (Application_Service_Documents $documents): array {
-			$packages = new Application_Service_DocumentPackages(Mail_Model_Database::adapter(), $documents);
+			$packages = new Application_Service_DocumentPackages($documents->db(), $documents);
 			$op = (string)$this->_getParam('op', '');
 			$package = $op === 'add' && $this->_getParam('package') === 'new' ? null : (int)$this->id($op === 'add' ? 'package' : 'id');
 			switch ($op) {
@@ -360,7 +357,7 @@ class DocumentsController extends Zend_Controller_Action
 	{
 		$this->change(function (Application_Service_Documents $documents): array {
 			if ($this->_getParam('confirm') !== '1') throw new DomainException('DOCSTORE_CONFIRM');
-			$knowledge = new Mail_Service_Knowledge(Mail_Model_Database::adapter(), $documents->clientId(), DEEC_Mail_Access::context()[1]);
+			$knowledge = new Mail_Service_Knowledge($documents->db(), $documents->clientId(), $documents->userId());
 			$knowledge->withdraw($this->id('id'), $this->id('revision', false, 0));
 			return ['back' => true, 'notice' => 'withdrawn'];
 		});

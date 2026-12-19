@@ -11,12 +11,7 @@ final class DEEC_Mail_Access
 	 */
 	public static function context(): ?array
 	{
-		$user = Zend_Registry::isRegistered('User') ? Zend_Registry::get('User') : [];
-		$client = Zend_Registry::isRegistered('Client') ? Zend_Registry::get('Client') : [];
-		if (!Zend_Auth::getInstance()->hasIdentity() || empty($user['id']) || empty($user['clientid']) || (int)$user['clientid'] !== (int)($client['id'] ?? 0)) return null;
-		$db = Zend_Db_Table::getDefaultAdapter();
-		if (!$db || (int)$db->fetchOne('SELECT clientid FROM user WHERE id = ? AND activated = 1 AND deleted = 0', [(int)$user['id']]) !== (int)$user['clientid']) return null;
-		return [(int)$user['clientid'], (int)$user['id']];
+		return DEEC_Permission::home();
 	}
 
 	/**

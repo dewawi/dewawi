@@ -54,6 +54,16 @@ final class Application_Service_Documents
 		$this->mail = $this->role === 'mail' || $this->role === 'staff' && Mail_Service_Knowledge::reader($db, $clientId, $userId);
 	}
 
+	/** The documents for the user of the request in the home tenant (DEEC_Permission::home()), or null. */
+	public static function home(): ?self
+	{
+		$context = DEEC_Permission::home();
+		return $context ? new self(DEEC_Database::adapter(), ...$context) : null;
+	}
+
+	/** The connection of the documents (DEEC_Database): one per request, also for changes of several tables. */
+	public function db(): Zend_Db_Adapter_Abstract { return $this->db; }
+
 	/**
 	 * The role of a user in a tenant: manager (an active administrator of it or permission default/documents edit), staff
 	 * (permission default/documents view), mail (none of them, but access to email: the earlier company knowledge only)

@@ -26,7 +26,7 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 	// The tenant's documents for those who may read or manage them (Application_Service_Documents), without mailbox or AI.
 	private static function documents(): bool
 	{
-		$context = DEEC_Mail_Access::context();
+		$context = DEEC_Permission::home();
 		try {
 			return $context && in_array(Application_Service_Documents::role(Zend_Db_Table::getDefaultAdapter(), ...$context), ['manager', 'staff'], true);
 		} catch (Zend_Db_Exception $exception) {
