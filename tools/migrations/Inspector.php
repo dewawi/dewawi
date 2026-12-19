@@ -118,6 +118,31 @@ class DewawiMigrationInspector
         }
     }
 
+    /**
+     * Database privileges a plan needs, as MariaDB 10.5/10.11 check them: SELECT/INSERT/UPDATE for the history (CREATE for its
+     * creation by a baseline registration) plus each pending statement. ALTER TABLE needs ALTER alone, also for keys and foreign
+     * keys; renaming a table also needs CREATE, DROP and INSERT; UPDATE and DELETE with a condition read with SELECT.
+     */
+    public function requiredPrivileges(array $plan): array
+    {
+        $rights = ['SELECT', 'INSERT', 'UPDATE'];
+        if (($plan['operation'] ?? 'migrate') === 'baseline') $rights[] = 'CREATE';
+        else foreach ($plan['pending'] as $id) {
+            if (!isset($this->catalog[$id])) throw new DewawiMigrationException('unknown_migration');
+            foreach ($this->catalog[$id]['statements'] as $statement) {
+                $plain = trim(preg_replace('/\/\*.*?\*\/|--[^\S\r\n][^\r\n]*|#[^\r\n]*/s', '', $statement));
+                if (preg_match('/^RENAME\s+TABLE\b|^ALTER\s+TABLE\b.*\bRENAME\s+(?!(?:COLUMN|INDEX|KEY)\b)/is', $plain)) array_push($rights, 'ALTER', 'CREATE', 'DROP');
+                elseif (preg_match('/^ALTER\s+TABLE\b/i', $plain)) $rights[] = 'ALTER';
+                elseif (preg_match('/^CREATE\s+TABLE\b/i', $plain)) $rights[] = 'CREATE';
+                elseif (preg_match('/^(?:CREATE\s+(?:UNIQUE\s+)?|DROP\s+)INDEX\b/i', $plain)) $rights[] = 'INDEX';
+                elseif (preg_match('/^DROP\s+TABLE\b/i', $plain)) $rights[] = 'DROP';
+                elseif (preg_match('/^DELETE\b/i', $plain)) $rights[] = 'DELETE';
+                elseif (!preg_match('/^(?:INSERT|UPDATE)\b/i', $plain)) throw new DewawiMigrationException('unsupported_migration_statement');
+            }
+        }
+        return array_values(array_intersect(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'INDEX'], $rights));
+    }
+
     protected function history(): array
     {
         $table = $this->db->fetchRow('SELECT ENGINE, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [self::HISTORY]);

@@ -296,6 +296,8 @@
     'UPDATES_WORKER_CODE_MIGRATION_LOCK_BUSY' => 'Eine andere M1-Ausführung hält die Datenbanksperre. Der Auftrag bleibt wartend.',
     'UPDATES_WORKER_CODE_QUEUE_UNSAFE' => 'Dateiwarteschlange oder Dateirechte sind nicht sicher prüfbar. Betreiberprüfung erforderlich.',
     'UPDATES_WORKER_CODE_OPERATOR_DENIED' => 'Das Administratorkonto ist nicht mehr aktiv, wurde gelöscht oder hat keine Adminrechte.',
+    'UPDATES_WORKER_CODE_PRIVILEGES_MISSING' => 'Dem Datenbankkonto des Workers fehlen Rechte, die dieser Plan braucht. Es wurde kein SQL ausgeführt. Die Rechte nur auf dieser Datenbank erteilen (Anleitung zum Worker), dann den Plan neu freigeben; der Worker vergibt keine Rechte selbst.',
+    'UPDATES_WORKER_PRIVILEGES' => 'Fehlende Rechte:',
     'UPDATES_WORKER_CODE_BASELINE_REQUIRED' => 'Zuerst den eigenen Vorgang „Datenbankbasis prüfen und registrieren“ mit unabhängiger Betriebsevidenz abschließen.',
     'UPDATES_WORKER_CODE_VERIFICATION_FAILED' => 'M1-Prüfung fehlgeschlagen. Geschützte Konfiguration, Historie und Katalog manuell prüfen.',
     'UPDATES_WORKER_CODE_MANUAL_REVIEW' => 'Ein ungeklärter Auftrag oder M1-Zustand sperrt weitere Ausführungen. Manuelle Prüfung erforderlich.',

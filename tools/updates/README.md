@@ -144,13 +144,21 @@ private connection selects the intended installation, pin that value in the
 root-owned `control.json`. The worker cannot change this pin.
 
 Copy [M1's database template](../migrations/database.sample.ini) to the private
-`database.ini`. Use a dedicated DB account with SELECT for M1 schema/history and
-operator checks, CREATE plus INSERT/UPDATE for the central history table (including
-its first creation), and **only**
-the SQL rights needed by the reviewed catalog. Current shipping migration 001
-needs CREATE/ALTER/INDEX/REFERENCES; no generic SUPER privilege is necessary on
-MariaDB 10.11 when a DBA grants `READ_ONLY ADMIN` for the maintenance bypass.
-Review actual grants with the DBA, especially for future DML/DROP migrations.
+`database.ini`. Use a dedicated DB account with **only** the privileges the
+pending steps need, granted on this database: SELECT/INSERT/UPDATE for M1
+schema, history and operator checks, and per step CREATE for new tables, ALTER
+for column, key and foreign key changes, ALTER/CREATE/DROP for renamed tables
+(`RENAME TABLE`, as in 1.1.9-1.2.0/035), DROP for dropped tables, INDEX for
+`CREATE`/`DROP INDEX` and DELETE for `DELETE`. The complete current catalog
+needs SELECT, INSERT, UPDATE, CREATE, DROP and ALTER; a baseline registration
+needs SELECT, INSERT, UPDATE and CREATE. Writing under the read-only fence also
+needs the global `READ_ONLY ADMIN` (before MariaDB 10.11 `SUPER` suffices); no
+other global privilege is required. When it publishes a plan and again before
+it accepts a request, the worker compares these needs with the account's grants
+on this database or global (role and table grants are not recognized). A gap
+blocks the approval with `privileges_missing` and names the missing privileges
+on the update page; no SQL runs and the worker grants nothing. Have the DBA
+grant them, then approve the republished plan.
 The ordinary web DB account must have no DDL, M1-history mutation or read-only
 bypass authority. Never copy worker credentials into application configuration,
 URLs, environment variables visible through phpinfo, inbox files or public results.
@@ -227,8 +235,8 @@ Perform these steps under a separately authorized operational change:
    restore test identity, confirmer and time. No automatic backup/restore promise
    is made by this software. Prepare this before the short approval window.
 3. Run `--command=publish` as the worker, or let the reviewed periodic `tick` do so.
-   `publish` never executes migrations. With no valid baseline/plan or write fence,
-   the UI exposes blockers and no approval form.
+   `publish` never executes migrations. With no valid baseline/plan, write fence or
+   required database privileges, the UI exposes blockers and no approval form.
 4. Review and confirm the exact plan in Administration → System → Updates. The
    web writes one request; it cannot launch the worker or privileged subprocesses.
 5. Let `tick` capture it. The worker shows `waiting/evidence_required`; find its

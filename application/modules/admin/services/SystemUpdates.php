@@ -4,7 +4,7 @@ require_once dirname(__DIR__, 4) . '/tools/updates/Files.php';
 
 class Admin_Service_SystemUpdates
 {
-    public const CODES = ['running', 'completed', 'interrupted', 'migration_failed', 'request_invalid', 'evidence_required', 'evidence_invalid', 'database_identity', 'plan_changed', 'maintenance_required', 'migration_lock_busy', 'queue_unsafe', 'operator_denied', 'baseline_required', 'verification_failed', 'manual_review', 'baseline_incomplete', 'historical_required', 'historical_invalid', 'baseline_registered', 'baseline_registration_failed'];
+    public const CODES = ['running', 'completed', 'interrupted', 'migration_failed', 'request_invalid', 'evidence_required', 'evidence_invalid', 'database_identity', 'plan_changed', 'maintenance_required', 'migration_lock_busy', 'queue_unsafe', 'operator_denied', 'privileges_missing', 'baseline_required', 'verification_failed', 'manual_review', 'baseline_incomplete', 'historical_required', 'historical_invalid', 'baseline_registered', 'baseline_registration_failed'];
     private DewawiUpdateFiles $files;
 
     public function __construct(DewawiUpdateFiles $files) { $this->files = $files; }
@@ -29,6 +29,8 @@ class Admin_Service_SystemUpdates
             } catch (Throwable $error) { $state['available'] = false; $state['plan'] = null; $state['issues'][] = 'plan_changed'; }
         }
         $state['issues'] = array_values(array_unique(array_map(static fn($code): string => in_array($code, self::CODES, true) ? $code : 'verification_failed', $state['issues'])));
+        // Only known privilege names of the worker's own account are shown; the worker never grants them.
+        $state['privileges'] = in_array('privileges_missing', $state['issues'], true) ? array_values(array_intersect(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'INDEX', 'READ_ONLY ADMIN'], (array)($state['privileges'] ?? []))) : [];
         $state['job'] = self::job($state['job']);
         $state['recent'] = array_values(array_filter(array_map([self::class, 'job'], $state['recent'])));
         return $state;

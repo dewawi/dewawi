@@ -85,7 +85,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-worker-') as directory:
             if baseline:
                 sql('CREATE TABLE dewawi_schema_migration LIKE template.dewawi_schema_migration; INSERT INTO dewawi_schema_migration SELECT * FROM template.dewawi_schema_migration', database)
             sql('CREATE TABLE tenant_fixture (id int PRIMARY KEY, balance int); INSERT INTO tenant_fixture VALUES (7,100),(8,200)', database)
-            sql('GRANT SELECT ON '+database+'.* TO overview@localhost; GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON '+database+'.* TO executor@localhost')
+            sql('GRANT SELECT ON '+database+'.* TO overview@localhost; GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, REFERENCES ON '+database+'.* TO executor@localhost')
             write(work/'states.json', {'missing':database})
             if (work/'queue').exists(): (work/'queue').rename(work/('archive-'+str(case_number)))
             q = work/'queue'; q.mkdir(mode=0o755)
@@ -183,6 +183,47 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-worker-') as directory:
             check(driver()['job']['status']=='completed' and count_history()==2, 'Worker rejected a valid administrator without an allowlist')
         new_case(full=True); req,_=approve(); driver(); release_request(req); check(driver()['job']['status']=='completed','Real shipping migration did not complete in isolated DB')
         check(sql("SHOW TABLES LIKE 'shopshippingclass'",database)=='shopshippingclass','Shipping tables absent')
+        # The worker asks only for the privileges the pending steps need and refuses a plan it cannot run before accepting it.
+        def grant(rights): sql('REVOKE ALL PRIVILEGES ON '+database+'.* FROM executor@localhost; GRANT '+', '.join(rights)+' ON '+database+'.* TO executor@localhost')
+        def required(ids): return json.loads(subprocess.check_output(['php','-r','require $argv[1]; echo json_encode((new DewawiMigrationInspector(null, $argv[2]))->requiredPrivileges(["pending" => array_slice($argv, 3)]));',str(source/'tools/migrations/Inspector.php'),str(registry.parent)]+ids,text=True))
+        def history_rows(): return sql('SELECT migration_id, status FROM dewawi_schema_migration ORDER BY migration_id',database)
+        new_case(full=True); everything=[t['from']+'-'+t['to']+'/'+m['file'] for t in json.loads(original_catalog)['transitions'] for m in t['migrations']]
+        check(required(everything)==['SELECT','INSERT','UPDATE','CREATE','DROP','ALTER'],'Catalog privileges changed: '+str(required(everything)))
+        grant(['SELECT','INSERT','UPDATE','CREATE','ALTER']); state=driver('publish')
+        check(state['issues']==['privileges_missing'] and state['privileges']==['DROP'],'Missing DROP not published: '+str(state['issues'])+str(state.get('privileges')))
+        for locale,text in [('de_DE','Fehlende Rechte:'),('en_US','Missing privileges:')]:
+            status,body,_=request('/admin/updates/index?locale='+locale); check(status==200 and 'name="csrf"' not in body and text+' <code>DROP</code>' in body and 'UPDATES_' not in body,'Approval offered or privileges not named: '+locale)
+            for width in [1280,320]:
+                script=r'''const f=document.querySelector('iframe');f.onload=()=>setTimeout(()=>{const d=f.contentDocument,w=f.contentWindow,c=d.querySelector('.dw-system-updates [role=alert] code');document.querySelector('#metrics').textContent=JSON.stringify({fits:d.documentElement.scrollWidth<=w.innerWidth&&!!c&&c.getBoundingClientRect().right<=w.innerWidth,code:c&&c.textContent,form:!!d.querySelector('.dw-system-updates [name=confirm]')});},250);'''
+                (work/'browser.html').write_text('<!doctype html><iframe src="'+origin+'/admin/updates/index?locale='+locale+'" style="width:'+str(width)+'px;height:2300px;border:0"></iframe><pre id="metrics"></pre><script>'+script+'</script>')
+                with tempfile.TemporaryDirectory(prefix='dewawi-m2b-chrome-') as profile:
+                    r=subprocess.run([shutil.which('chromium') or shutil.which('google-chrome'),'--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--user-data-dir='+profile,'--window-size=1400,2500','--virtual-time-budget=5000','--dump-dom',origin+'/browser.html'],capture_output=True,text=True,timeout=30)
+                metrics=re.findall(r'<pre id="metrics">(.*?)</pre>',r.stdout,re.S); check(r.returncode==0 and metrics and metrics[-1],'Browser incomplete')
+                check(json.loads(html.unescape(metrics[-1]))=={'fits':True,'code':'DROP','form':False},'Missing privileges not readable at '+str(width)+' '+locale+': '+metrics[-1])
+        grant(['SELECT','INSERT','UPDATE','CREATE','DROP','ALTER']); check(driver('publish')['issues']==[],'Exact catalog privileges refused')
+        req,_=approve(); driver(); release_request(req); before=history_rows(); grant(['SELECT','INSERT','UPDATE','CREATE','ALTER']); r=driver()
+        check(r['job']['status']=='rejected' and r['job']['code']=='privileges_missing' and r['privileges']==['DROP'] and history_rows()==before and count_history()==1,'A migration started without DROP')
+        check(not any((work/('queue/private/'+req['id']+suffix)).exists() for suffix in ['.accepted.json','.release.json']) and not list((work/'queue/private').glob('token-*')),'Request accepted without privileges')
+        check(not any('DROP' in line for line in sql('SHOW GRANTS FOR executor@localhost').splitlines() if '`'+database+'`' in line),'Worker granted a privilege')
+        grant(['SELECT','INSERT','UPDATE','CREATE','DROP','ALTER']); check(driver('publish')['issues']==[],'Granted privileges not recognized')
+        req,_=approve(); driver(); release_request(req); check(driver()['job']['status']=='completed' and int(sql("SELECT COUNT(*) FROM dewawi_schema_migration WHERE status='completed'",database))==len(everything)+1,'Plan did not run after the grant')
+        new_case(); sql('REVOKE READ_ONLY ADMIN ON *.* FROM executor@localhost'); state=driver('publish')
+        sql('GRANT READ_ONLY ADMIN ON *.* TO executor@localhost')
+        check(state['issues']==['privileges_missing'] and state['privileges']==['READ_ONLY ADMIN'] and count_history()==1,'Missing write-fence bypass not published')
+        # Each real step alone runs with exactly the privileges derived for it (a plan covers the remaining steps only).
+        new_case(full=True); entries=json.loads(original_catalog)
+        for number,step in enumerate(everything):
+            prefix={'transitions':[]}
+            for t in entries['transitions']:
+                kept=[m for m in t['migrations'] if t['from']+'-'+t['to']+'/'+m['file'] in everything[:number+1]]
+                if kept: prefix['transitions'].append(dict(t,migrations=kept))
+            for entry in registry.parent.glob('*/*.sql'): entry.unlink()
+            for relative,data in original_files.items():
+                if str(relative) in everything[:number+1]: (registry.parent/relative).write_bytes(data)
+            write(registry,prefix); rights=required([step]); grant(rights); state=driver('publish')
+            check(state['issues']==[] and state['plan']['pending']==[step],'Step refused with its own privileges: '+step+' '+str(state['issues'])+str(state.get('privileges')))
+            req,_=approve(); driver(); release_request(req); r=driver()
+            check(r['job']['status']=='completed','Step failed with exactly '+str(rights)+': '+step+' '+r['job']['code'])
         new_case(); first=client(); second=client(); a=form(first); b=form(second)
         with concurrent.futures.ThreadPoolExecutor() as pool:
             results=list(pool.map(lambda pair:request('/admin/updates/approve',pair[1],pair[0])[0],[(first,a),(second,b)]))

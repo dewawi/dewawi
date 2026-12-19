@@ -296,6 +296,8 @@
     'UPDATES_WORKER_CODE_MIGRATION_LOCK_BUSY' => 'Another M1 execution holds the database lock. The request remains pending.',
     'UPDATES_WORKER_CODE_QUEUE_UNSAFE' => 'The file queue or permissions cannot be verified safely. Operator review required.',
     'UPDATES_WORKER_CODE_OPERATOR_DENIED' => 'The administrator account is inactive, deleted or no longer has admin rights.',
+    'UPDATES_WORKER_CODE_PRIVILEGES_MISSING' => 'The worker\'s database account lacks privileges this plan needs. No SQL was run. Grant them on this database only (worker guide), then approve the plan again; the worker never grants privileges itself.',
+    'UPDATES_WORKER_PRIVILEGES' => 'Missing privileges:',
     'UPDATES_WORKER_CODE_BASELINE_REQUIRED' => 'First complete the separate “Check and register database baseline” operation with independent operational evidence.',
     'UPDATES_WORKER_CODE_VERIFICATION_FAILED' => 'M1 verification failed. Manually review protected configuration, history and catalog.',
     'UPDATES_WORKER_CODE_MANUAL_REVIEW' => 'An unresolved request or M1 state blocks further execution. Manual review required.',

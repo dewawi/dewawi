@@ -83,7 +83,7 @@ $smtp = $this->smtpReadiness; $followUp = $smtp && ($smtp['blocking'] || $smtp['
             <p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_WORKER_UNAVAILABLE'); ?></p>
         <?php else : ?>
             <p><?php echo $label($state['available'] ? 'UPDATES_WORKER_ONLINE' : 'UPDATES_WORKER_UNAVAILABLE'); ?></p>
-            <?php if ($state['issues']) : ?><div class="dw-alert dw-alert--warning" role="alert" tabindex="0"><ul><?php foreach ($state['issues'] as $code) : ?><li><?php echo $label('UPDATES_WORKER_CODE_' . strtoupper($code)); ?></li><?php endforeach; ?></ul></div><?php endif; ?>
+            <?php if ($state['issues']) : ?><div class="dw-alert dw-alert--warning" role="alert" tabindex="0"><ul><?php foreach ($state['issues'] as $code) : ?><li><?php echo $label('UPDATES_WORKER_CODE_' . strtoupper($code)); ?><?php if ($code === 'privileges_missing' && $state['privileges']) : ?> <?php echo $label('UPDATES_WORKER_PRIVILEGES'); ?> <code><?php echo $this->escape(implode(', ', $state['privileges'])); ?></code><?php endif; ?></li><?php endforeach; ?></ul></div><?php endif; ?>
             <?php if ($state['job']) : $job = $state['job']; ?>
                 <h4><?php echo $label('UPDATES_JOB'); ?></h4>
                 <dl><dt><?php echo $label('UPDATES_JOB_ID'); ?></dt><dd><code><?php echo $this->escape($job['id']); ?></code></dd>

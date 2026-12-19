@@ -10,6 +10,7 @@ class DewawiUpdateWorker
     private DewawiUpdateFiles $files;
     private Zend_Db_Adapter_Abstract $db;
     private array $recent = [];
+    private array $missing = [];
 
     public function __construct(DewawiUpdateFiles $files, Zend_Db_Adapter_Abstract $db)
     {
@@ -39,7 +40,8 @@ class DewawiUpdateWorker
         $state = ['format' => 1, 'installation' => $this->files->policy['installation'], 'database' => $this->files->policy['database'],
             'token' => $previous['token'] ?? bin2hex(random_bytes(16)), 'digest' => $plan ? DewawiSqlMigrator::digest($plan) : null,
             'created_at' => $previous['created_at'] ?? time(), 'expires_at' => $previous['expires_at'] ?? time() + 900,
-            'heartbeat_until' => time() + 60, 'plan' => $plan, 'issues' => $issues, 'job' => $job, 'recent' => array_slice($this->recent, -10)];
+            'heartbeat_until' => time() + 60, 'plan' => $plan, 'issues' => $issues, 'job' => $job, 'recent' => array_slice($this->recent, -10),
+            'privileges' => in_array('privileges_missing', $issues, true) ? $this->missing : []];
         $this->files->write('published/current.json', $state);
         return $state;
     }
@@ -116,6 +118,27 @@ class DewawiUpdateWorker
         if (!$user || !DEEC_SystemOperator::account($user, true)) throw new RuntimeException('operator_denied');
     }
 
+    /**
+     * Privileges of this database account that the plan needs and lacks, read from its grants on this database or globally;
+     * the worker never grants anything. Writing under the read-only fence needs READ_ONLY ADMIN (SUPER before MariaDB 10.11).
+     */
+    private function privileges(DewawiSqlMigrator $migrator, array $plan): array
+    {
+        $database = $this->db->fetchOne('SELECT DATABASE()'); $held = []; $global = [];
+        foreach ($this->db->fetchCol('SHOW GRANTS') as $grant) {
+            if (!preg_match('/^GRANT (.+?) ON (.+?) TO /', $grant, $m)) continue;
+            $scope = $m[2] === '*.*' ? 'global' : (preg_match('/^`((?:[^`]|``)+)`\.\*$/D', $m[2], $name) && str_replace(['``', '\\_', '\\%'], ['`', '_', '%'], $name[1]) === $database ? 'database' : null);
+            if (!$scope) continue;
+            $rights = $m[1] === 'ALL PRIVILEGES' ? ['ALL'] : explode(', ', $m[1]);
+            $held = array_merge($held, $rights);
+            if ($scope === 'global') $global = array_merge($global, $rights);
+        }
+        $this->missing = in_array('ALL', $held, true) ? [] : array_values(array_diff($migrator->requiredPrivileges($plan), $held));
+        $old = preg_match('/^10\.([0-9]+)\./', (string)$this->db->fetchOne('SELECT VERSION()'), $v) && (int)$v[1] < 11;
+        if (!array_intersect(['ALL', 'READ_ONLY ADMIN'], $global) && !($old && in_array('SUPER', $global, true))) $this->missing[] = 'READ_ONLY ADMIN';
+        return $this->missing;
+    }
+
     public function tick(bool $publishOnly = false): array
     {
         $lock = $this->files->lock();
@@ -177,6 +200,7 @@ class DewawiUpdateWorker
                         $plan = $this->plan($migrator);
                         $operation = $plan['operation'] ?? 'migrate';
                         if (!hash_equals($request['digest'], DewawiSqlMigrator::digest($plan))) throw new RuntimeException('plan_changed');
+                        if ($this->privileges($migrator, $plan)) throw new RuntimeException('privileges_missing');
                         $archived = 'private/' . $request['id'] . '.plan.json';
                         if (!$this->files->exists($archived)) $this->files->write($archived, $plan, true);
                         elseif (!hash_equals($request['digest'], DewawiSqlMigrator::digest($this->files->read($archived)))) throw new RuntimeException('plan_changed');
@@ -231,6 +255,7 @@ class DewawiUpdateWorker
                 $plan = $migrator->locked(fn(): array => $this->plan($migrator));
                 $issues = [];
                 try { $this->fence(); } catch (Throwable $error) { $issues[] = 'maintenance_required'; }
+                if ($plan['pending'] && $this->privileges($migrator, $plan)) $issues[] = 'privileges_missing';
                 return $this->publish($plan, $issues, $this->recent ? end($this->recent) : null);
             } catch (Throwable $error) {
                 return $this->publish(null, [self::safeCode($error)], $this->recent ? end($this->recent) : null);
@@ -243,7 +268,7 @@ class DewawiUpdateWorker
         $code = explode(':', $error->getMessage(), 2)[0];
         if ($code === 'explicit_baseline_registration_required') return 'baseline_required';
         if ($code === 'incomplete_1.1.8_schema') return 'baseline_incomplete';
-        if (in_array($code, ['request_invalid', 'evidence_required', 'evidence_invalid', 'historical_required', 'historical_invalid', 'database_identity', 'plan_changed', 'maintenance_required', 'migration_lock_busy', 'queue_unsafe', 'operator_denied'], true)) return $code;
+        if (in_array($code, ['request_invalid', 'evidence_required', 'evidence_invalid', 'historical_required', 'historical_invalid', 'database_identity', 'plan_changed', 'maintenance_required', 'migration_lock_busy', 'queue_unsafe', 'operator_denied', 'privileges_missing'], true)) return $code;
         return 'verification_failed';
     }
 }

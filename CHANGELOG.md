@@ -492,6 +492,15 @@ Entwicklungsstand.
   Fremdschlüssel, Datenübernahmen und das vollständige Upgrade von 1.1.9 auf 1.2.0 bleiben im
   Terminal. Geprüft mit MariaDB 10.11.14 und 10.5.29. Siehe
   [M2G](tools/updates/DATABASE.md#supported-database-versions-and-browser-suitability).
+- Updateverwaltung (Worker-Modus): Der Update-Worker prüft beim Bereitstellen eines Plans und erneut
+  vor der Übernahme eines Auftrags, ob sein Datenbankkonto die Rechte hat, die die offenen Schritte
+  brauchen – SELECT, INSERT und UPDATE für die Historie, je nach Schritt CREATE, ALTER, DROP, INDEX
+  oder DELETE auf dieser Datenbank und global `READ_ONLY ADMIN` für das Schreiben unter dem
+  Schreibschutz. Fehlt ein Recht, nennt die Update-Seite es und bietet keine Freigabe an; ein bereits
+  freigegebener Auftrag wird abgelehnt, bevor eine Migration beginnt. Der Worker vergibt keine Rechte
+  selbst. Bisher scheiterte ein Konto ohne DROP erst während `1.1.9-1.2.0/035` (`RENAME TABLE`) und
+  blieb zur manuellen Prüfung stehen. Geprüft mit MariaDB 10.11.14 und 10.5.29, jeder Schritt des
+  Katalogs mit genau seinen Rechten. Siehe [Worker-Betrieb](tools/updates/README.md).
 - E-Mail-Versand: Die Update-Seite zeigt unter „E-Mail-Versand (SMTP)“ zuerst den
   Gesamtstand („Versandbereit“, „Freigabe erforderlich“, „Einschränkung akzeptiert“ oder
   blockiert) mit Anzahlen je Kategorie, danach die Freigabe des Normalbetriebs und erst
@@ -1207,6 +1216,10 @@ Entwicklungsstand.
   nicht mehr benötigt.
 - Migration 035 (Unterlagen unter neuen Tabellennamen) läuft über den Terminalweg des Updates; eigene
   Auswertungen oder Sicherungsskripte, die `mailknowledge*` nennen, auf `library*` umstellen.
+- Worker-Updatemodus: Das Datenbankkonto des Workers braucht für das Upgrade auf 1.2.0 SELECT, INSERT,
+  UPDATE, CREATE, DROP und ALTER auf der DEWAWI-Datenbank (DROP ist neu, weil 035 Tabellen umbenennt)
+  sowie global `READ_ONLY ADMIN` (vor MariaDB 10.11 genügt `SUPER`). Fehlende Rechte nennt die
+  Update-Seite vor der Freigabe; nach dem Erteilen den Plan erneut freigeben.
 - Dateiablage der Unterlagen: nach dem Update unter *Einstellungen › System › Dateiablage* den
   Schutz prüfen (Webserver ohne `.htaccess`-Unterstützung brauchen die Regeln aus
   [Dateiablage](docs/documents.md#file-storage-fileslibrary)), dann je Mandant „In die Ablage
