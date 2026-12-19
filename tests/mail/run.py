@@ -144,6 +144,8 @@ try:
     subprocess.run(['php', str(root/'tests/mail/documents_rights.php')], check=True, env=env)
     # The protected library of the documents: protection check, reading order, move in steps, way back, CLI.
     subprocess.run(['php', str(root/'tests/mail/documents_storage.php')], check=True, env=env)
+    # Documents of records: library documents used at a record, own files of the record, rights, versions, tenants.
+    subprocess.run(['php', str(root/'tests/mail/record_documents.php')], check=True, env=env)
     # The worker under load: 5,000 queued checks, new arrivals and suggestions of two tenants at the same time.
     subprocess.run(['php', str(root/'tests/mail/queue.php')], check=True, env=env)
     # AI checks of chosen messages: failure reasons, checks of existing messages by date, selection and repetition.
