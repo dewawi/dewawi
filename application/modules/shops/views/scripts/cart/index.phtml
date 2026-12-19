@@ -1,7 +1,8 @@
+<?php $this->headTitle($this->translate('SHOPS_SHOPPING_CART')); ?>
 <section id="cart" class="jumbotron jumbotron-fluid py-5">
 	<div class="container">
 		<?php echo $this->Messages(); ?>
-		<h2 class="text-center mb-4"><?php echo $this->translate('SHOPS_SHOPPING_CART'); ?></h2>
+		<h1 class="text-center mb-4"><?php echo $this->translate('SHOPS_SHOPPING_CART'); ?></h1>
 		<div class="cart-wrapper">
 			<div id="cart-container" aria-busy="false">
 				<div class="cart-header"<?php if (!$this->items) echo ' hidden'; ?>>

@@ -282,4 +282,9 @@ foreach (['de_DE' => 'inkl. 19 % MwSt.', 'en_US' => 'incl. 19 % VAT'] as $priceL
 	checkCms(vsprintf($priceTexts['SHOPS_PRICE_INCL_TAX'] ?? '', ['19']) === $priceText, 'Gross price text is missing for ' . $priceLocale);
 }
 
+// The cart is a page of its own with a heading and title; product pages show downloads only when there are some.
+$cartViewSource = file_get_contents($root . '/application/modules/shops/views/scripts/cart/index.phtml');
+checkCms(str_contains($cartViewSource, 'headTitle($this->translate(\'SHOPS_SHOPPING_CART\'))') && str_contains($cartViewSource, '<h1 class="text-center mb-4"><?php echo $this->translate(\'SHOPS_SHOPPING_CART\'); ?></h1>'), 'Cart page lacks its title or main heading');
+checkCms(str_contains($itemViewSource, '<?php if (!empty($this->item[\'downloads\']) || $downloads) : ?>' . "\n\t" . '<section id="downloads"'), 'Product page renders an empty downloads section');
+
 echo 'PASS: ' . $checks . " CMS block, CTA, theme and 404 structure cases\n";

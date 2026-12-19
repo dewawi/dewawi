@@ -300,11 +300,10 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 	<?php endforeach; ?>
 <?php //endif; ?>
 
-<!-- Downloads -->
-<?php if(isset($categoryImages)) : ?>
+<!-- Downloads: only shown when there is something to download -->
+<?php if (!empty($this->item['downloads']) || $downloads) : ?>
 	<section id="downloads" class="py-5">
 		<div class="container">
-			<?php if (!empty($this->item['downloads']) || $downloads) : ?>
 			<h2 class="text-center mb-4"><?php echo $this->translate('SHOPS_DOWNLOADS'); ?></h2>
 				<div class="card card-body">
 					<ul>
@@ -348,7 +347,6 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 						<?php } ?>
 					</ul>
 				</div>
-			<?php endif; ?>
 		</div>
 	</section>
 <?php endif; ?>
