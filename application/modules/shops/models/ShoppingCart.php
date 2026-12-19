@@ -29,14 +29,21 @@ class Shops_Model_ShoppingCart
 		return is_finite($quantity) && ($allowZero ? $quantity >= 0 : $quantity > 0) && $quantity <= self::MAX_QUANTITY;
 	}
 
+	// Only a positive price can be ordered: the item form stores an entered 0 as no price, so 0 means the price is not known yet.
 	public static function itemPrice(array $item): ?float
 	{
 		$special = $item['specialprice'] ?? null;
 		if ($special !== null && $special !== '' && (!is_numeric($special) || !is_finite((float)$special) || (float)$special < 0)) return null;
 		$price = (float)$special > 0 ? $special : ($item['price'] ?? null);
 		if (strtoupper((string)($item['currency'] ?? '')) !== 'EUR' || !is_numeric($price)
-			|| !is_finite((float)$price) || (float)$price < 0 || (float)$price > self::MAX_TOTAL) return null;
+			|| !is_finite((float)$price) || (float)$price <= 0 || (float)$price > self::MAX_TOTAL) return null;
 		return (float)$price;
+	}
+
+	// Neither price nor special price is set: the website shows the price on request instead of an amount.
+	public static function onRequest(array $item): bool
+	{
+		return (float)($item['specialprice'] ?? 0) == 0 && (float)($item['price'] ?? 0) == 0;
 	}
 
 	public function getCsrfToken(): string
@@ -90,7 +97,7 @@ class Shops_Model_ShoppingCart
 	{
 		$id = (int)$id;
 		if ($id <= 0 || !self::validQuantity($quantity) || !is_numeric($price)
-			|| !is_finite((float)$price) || (float)$price < 0 || (float)$price > self::MAX_TOTAL) return false;
+			|| !is_finite((float)$price) || (float)$price <= 0 || (float)$price > self::MAX_TOTAL) return false;
 		$quantity = round(($this->session->items[$id]['quantity'] ?? 0) + (float)$quantity, 4);
 		if (!self::validQuantity($quantity) || !$this->fitsTotal($id, (float)$price, $quantity)) return false;
 		$this->session->items[$id] = ['title' => $title, 'sku' => $sku, 'price' => (float)$price, 'quantity' => $quantity, 'uom' => $uom];

@@ -99,7 +99,7 @@ $categories = $this->{'categories'};
 									<div class="row">
 										<?php foreach ($this->suggestedItems as $item): ?>
 											<?php
-											$hasSpecial = !empty($item['item']['specialprice']);
+											$hasSpecial = (float)($item['item']['specialprice'] ?? 0) > 0;
 											$base = (float)($item['item']['price'] ?? 0);
 											$special = (float)($item['item']['specialprice'] ?? 0);
 
@@ -145,9 +145,11 @@ $categories = $this->{'categories'};
 																	<span class="badge bg-danger ms-2" style="color: #ffffff;">-<?= $discountPct; ?>%</span>
 																<?php endif; ?>
 																</p>
-																<p class="fw-bold"><?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?= number_format($base, 2, ',', '.') ?> <?= $this->escape($item['item']['currency'] ?? ''); ?></p>
+																<?php if ($base > $special): ?><p class="fw-bold"><span style="text-decoration:line-through;"><?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?= number_format($base, 2, ',', '.') ?> <?= $this->escape($item['item']['currency'] ?? ''); ?></span></p><?php endif; ?>
+															<?php elseif ($base > 0): ?>
+																<p class="fw-bold"><span style="font-size:1.3rem;"><?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?= number_format($base, 2, ',', '.') ?> <?= $this->escape($item['item']['currency'] ?? ''); ?></span></p>
 															<?php else: ?>
-																<p class="fw-bold"><span style="text-decoration:line-through;font-size:1.3rem;"><?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?= number_format($base, 2, ',', '.') ?> <?= $this->escape($item['item']['currency'] ?? ''); ?></span></p>
+																<p class="fw-bold"><?php echo $this->translate('SHOPS_PRICE_ON_REQUEST'); ?></p>
 															<?php endif; ?>
 															<button type="button" class="btn btn-outline-primary mt-2 select-suggestion"
 																	data-sku="<?= $this->escape($item['item']['sku']) ?>"

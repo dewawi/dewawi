@@ -270,8 +270,8 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 													<span class="badge bg-danger ms-2" style="color: #ffffff;">-<?= $discountPct; ?>%</span>
 												<?php endif; ?>
 											</strong> *<br>
-											<span style="text-decoration: line-through;"><?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?php echo $itemPrice['formatted']; ?></span><br>
-										<?php elseif($itemPrice['raw'] == 0) : ?>
+											<?php if ($base > $special) : ?><span style="text-decoration: line-through;"><?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?php echo $itemPrice['formatted']; ?></span><br><?php endif; ?>
+										<?php elseif($itemPrice['onRequest']) : ?>
 											<span><strong><?php echo $this->translate('SHOPS_PRICE_ON_REQUEST'); ?></strong></span>
 										<?php else : ?>
 											<strong><?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?php echo $itemPrice['formatted']; ?></strong> *<br>

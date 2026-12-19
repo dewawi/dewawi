@@ -176,3 +176,25 @@ kein neuer Updateweg und kein SQL-Nacharbeitsbedarf. Reale Inhalte, Tarife,
 rechtliche und betriebliche Abnahme sowie reale Geräte-/Hostingabnahme bleiben
 manuell. Keine Produktivfreigabe, Provideraufrufe, produktiven Datenänderungen,
 kein Push und kein Deployment.
+
+## Produkte ohne Preis – 2026-12-19
+
+Das Artikelformular speichert einen eingegebenen Preis 0 als „kein Preis“ (`DEEC_Filter`
+ohne `preserveZero`). Ein gespeicherter Preis 0 entsteht nur durch Importe oder direkte
+Daten und bedeutet fachlich ebenfalls „Preis noch nicht bekannt“; einen Zustand für
+bewusst kostenlose Shopartikel gibt es im Datenmodell nicht. Deshalb gilt einheitlich:
+
+- Bestellbar ist nur ein positiver Preis oder Sonderpreis in EUR
+  (`Shops_Model_ShoppingCart::itemPrice`). Warenkorb, gespeicherte Session-Warenkörbe
+  (Entfernen mit sichtbarem Hinweis) und Checkout verwenden dieselbe Regel.
+- Ohne Preis und Sonderpreis (`onRequest`) zeigen Produktseite, Kategorieliste und
+  Anfragevorschläge „Auf Anfrage“ ohne Warenkorbschaltfläche; Anfragen bleiben möglich.
+- Go-live: Ohne Checkout ist ein fehlender Preis kein Befund. Mit Checkout listet
+  „Produkte ohne Preis“ die Artikel als Warnung, wenn Produktanfragen eingeschaltet
+  sind, sonst als Sperre (sichtbares Produkt ohne nächste Aktion). Negative, zu hohe
+  oder nicht in EUR angegebene Preise bleiben eine Preissperre.
+
+Offene fachliche Entscheidung: Sollen kostenlose Artikel (z. B. Muster oder Beigaben)
+online bestellbar sein, braucht es eine ausdrückliche Kennzeichnung am Artikel; Preis 0
+allein reicht dafür nicht. Historische Bestellungen, Angebote und Rechnungen behalten
+ihre gespeicherten Beträge; nichts wird neu berechnet.

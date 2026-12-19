@@ -49,12 +49,13 @@ class Admin_Service_ShopReadiness
 		$categoryIds = array_fill_keys(array_column($categories, 'id'), true);
 		$assignedCount = count($items);
 		$items = array_values(array_filter($items, static fn(array $item): bool => (int)$item['shopenabled'] === 1));
-		$buyable = $items;
+		$buyable = array_values(array_filter($items, static fn(array $item): bool => Shops_Model_ShoppingCart::itemPrice($item) !== null));
 		if ($catalog || $checkout) {
 			$this->add('catalog', $catalog && $items ? 'ready' : 'blocked', (string)count($items));
-			$invalidPrices = []; $unreachable = []; $missingTitles = []; $missingDescriptions = [];
+			$invalidPrices = []; $onRequest = []; $unreachable = []; $missingTitles = []; $missingDescriptions = [];
 			foreach ($items as $item) {
-				if (Shops_Model_ShoppingCart::itemPrice($item) === null) $invalidPrices[] = $item;
+				if (Shops_Model_ShoppingCart::onRequest($item)) $onRequest[] = $item;
+				elseif (Shops_Model_ShoppingCart::itemPrice($item) === null) $invalidPrices[] = $item;
 				if (!isset($categoryIds[$item['shopcatid']])) { $unreachable[] = $item; continue; }
 				if ($catalog) {
 					if (!$this->hasText((string)$item['title'])) $missingTitles[] = $item;
@@ -64,6 +65,8 @@ class Admin_Service_ShopReadiness
 				}
 			}
 			$this->addRecords('prices', $invalidPrices ? 'blocked' : 'ready', $invalidPrices, 'price');
+			// Products without price are shown on request and cannot be ordered; without an inquiry form they are a dead end.
+			if ($checkout && $onRequest) $this->addRecords('price_request', !empty($shop['inquiryenabled']) ? 'warning' : 'blocked', $onRequest, 'price_request');
 			$this->addRecords('categories', !$categories || $unreachable ? 'blocked' : 'ready', $unreachable, 'category');
 			$used = array_fill_keys(array_column($items, 'shopcatid'), true);
 			$parents = array_fill_keys(array_column($categories, 'parentid'), true);

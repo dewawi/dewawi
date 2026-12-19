@@ -30,8 +30,9 @@ $seo = $this->SiteMetadata([
 ]);
 
 $hasSpecial = (float)($this->prices['rawspecialprice'] ?? 0) > 0;
-// Like the category list, a product without price is offered on request and not as an order for 0.
-$onRequest = !$hasSpecial && (float)($this->prices['raw'] ?? 0) == 0;
+// A product without price is offered on request; the cart button follows the same server rule as the cart itself.
+$onRequest = $this->prices['onRequest'];
+$orderable = $this->siteContext->hasFeature('cart') && $this->prices['orderable'];
 $base = (float)($this->prices['raw'] ?? 0);
 $special = (float)($this->prices['rawspecialprice'] ?? 0);
 $discountPct = $hasSpecial && $base > 0 && $special > 0 && $special < $base ? round((1 - ($special / $base)) * 100) : null;
@@ -181,9 +182,11 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 									<span class="badge bg-danger ms-2" style="color: #ffffff;">-<?= $discountPct; ?>%</span>
 								<?php endif; ?>
 							</strong> *<br>
-							<span style="text-decoration: line-through; font-size: 1.3rem;">
-								<?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?php echo $this->prices['formatted']; ?>
-							</span><br>
+							<?php if ($base > $special) : ?>
+								<span style="text-decoration: line-through; font-size: 1.3rem;">
+									<?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?php echo $this->prices['formatted']; ?>
+								</span><br>
+							<?php endif; ?>
 							<?php if($this->siteContext->hasFeature('inquiry')) : ?>
 								<strong><?php echo $this->translate('SHOPS_DISCOUNT_INQUIRY'); ?></strong>
 							<?php endif; ?>
@@ -214,7 +217,7 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 				<?php endif; ?>
 
 				<div>
-					<?php if($this->siteContext->hasFeature('cart') && !$onRequest) : ?>
+					<?php if($orderable) : ?>
 						<button class="btn btn-primary btn-lg add-to-cart" type="button" data-id="<?php echo $this->item['id']; ?>">
 							<?php echo $this->translate('SHOPS_ADD_TO_CART'); ?>
 						</button>

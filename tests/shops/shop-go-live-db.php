@@ -121,6 +121,18 @@ $db->update('item', ['packweight' => null], 'id = 501');
 checkLive(statusesLive($service->inspect(51))['freight'] === 'blocked', 'Missing packaging released');
 $db->update('item', ['packweight' => 5, 'currency' => 'USD'], 'id = 501');
 checkLive(statusesLive($service->inspect(51))['prices'] === 'blocked', 'Unsupported currency released');
+// Without price a product is shown on request: no price error, not orderable, and a dead end only without product inquiries.
+$db->update('item', ['currency' => 'EUR', 'price' => '0'], 'id = 501');
+$report = $service->inspect(51); $states = statusesLive($report);
+checkLive($states['prices'] === 'ready' && $states['price_request'] === 'blocked' && array_column(liveCheck($report, 'price_request')['findings'], 'id') === [501]
+	&& str_starts_with(liveCheck($report, 'availability')['detail'], '1 / '), 'Product without price treated as price error, orderable or without dead-end blocker');
+$db->update('shop', ['inquiryenabled' => 1], 'id = 51');
+checkLive(statusesLive($service->inspect(51))['price_request'] === 'warning', 'Product without price blocked despite product inquiries');
+$db->update('shop', ['checkoutenabled' => 0], 'id = 51');
+$states = statusesLive($service->inspect(51));
+checkLive(!isset($states['price_request']) && $states['prices'] === 'ready', 'Catalog without checkout asks for prices');
+$db->update('shop', ['checkoutenabled' => 1, 'inquiryenabled' => 0], 'id = 51');
+$db->update('item', ['price' => '100'], 'id = 501');
 $db->update('item', ['currency' => 'EUR', 'taxid' => 999], 'id = 501');
 checkLive(statusesLive($service->inspect(51))['taxes'] === 'blocked', 'Unknown tax released');
 $db->update('item', ['taxid' => 71, 'shopcatid' => 999], 'id = 501');
