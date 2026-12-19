@@ -70,6 +70,28 @@ other built-in icons for a dark background. A dark theme must set every color pr
 `tests/site/fixtures/themes/dark.css` is checked by `tests/site/site-themes-http.py` together with the standard theme
 (contrast of all visible text, focus rings, hover states, fields, check boxes and the color mode).
 
+## Upgrading own themes and templates from Bootstrap 4
+
+Since 1.2.0 the public websites load Bootstrap 5.3.9 and jQuery 4.1.0 from `library/Bootstrap/` and `library/jQuery/`
+(no CDN; the web server must serve both folders, as the release package and `.htaccess` do). A theme that only sets the
+`--dw-site-*` properties above needs no change. Own CSS in a theme or own template files that use Bootstrap 4 class names
+or attributes must be updated, otherwise menus, dialogs and spacing stop working:
+
+| Bootstrap 4 | Bootstrap 5 |
+| --- | --- |
+| `data-toggle`, `data-target`, `data-dismiss`, `data-ride`, `data-slide` | `data-bs-toggle`, `data-bs-target`, `data-bs-dismiss`, `data-bs-ride`, `data-bs-slide` |
+| `sr-only`, `sr-only-focusable` | `visually-hidden`, `visually-hidden-focusable` |
+| `ml-*`, `mr-*`, `pl-*`, `pr-*`, `float-left/right`, `text-left/right` | `ms-*`, `me-*`, `ps-*`, `pe-*`, `float-start/end`, `text-start/end` |
+| `form-group`, `custom-select`, `custom-control custom-checkbox`, `input-group-append/prepend` | `mb-3`, `form-select`, `form-check`, the button directly in `input-group` |
+| `btn-block`, `badge-primary`, `font-weight-bold`, `no-gutters`, `embed-responsive` | `w-100`, `text-bg-primary`, `fw-bold`, `g-0`, `ratio ratio-16x9` |
+| `close` button, `jumbotron`, `card-deck`, `media` | `btn-close`, a section with own spacing (`p-5 rounded-3`), a `row`/`col` grid, `d-flex` |
+
+Scripts: the Bootstrap 5 bundle opens dialogs, menus and carousels from the `data-bs-*` attributes without own code;
+`bootstrap.Modal.getOrCreateInstance(element).show()` replaces `$('#id').modal('show')`. jQuery 4 no longer offers
+`$.trim`, `$.isArray`, `$.parseJSON`, `$.type`, `$.isFunction` and `$.now`; use `String.prototype.trim`, `Array.isArray`,
+`JSON.parse`, `typeof` and `Date.now`. The shared templates, `js/shops.js` and the CMS blocks are already converted;
+`tests/site/frontend-assets-http.py` and `tests/site/accessibility-http.py` check them.
+
 ## Open points
 
 - Company themes for DEEC, BERGCOLD and RENOCOLD: the repository holds no approved brand colors, fonts or logos for them.

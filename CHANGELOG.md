@@ -1228,7 +1228,8 @@ Entwicklungsstand.
   oder -Attribute verwenden (`data-toggle`, `sr-only`, `ml-*`/`mr-*`, `jumbotron`, `btn-block`,
   `form-group`), auf Bootstrap 5 umstellen (`data-bs-*`, `visually-hidden`, `ms-*`/`me-*`, `w-100`,
   `mb-3`). Der Webserver muss `library/Bootstrap/` wie `library/jQuery/` ausliefern; ein CDN wird
-  nicht mehr benötigt.
+  nicht mehr benötigt. Vollständige Zuordnung und Hinweise zu jQuery 4 siehe
+  [Website-Themes](docs/site-themes.md#upgrading-own-themes-and-templates-from-bootstrap-4).
 - Migration 035 (Unterlagen unter neuen Tabellennamen) läuft über den Terminalweg des Updates; eigene
   Auswertungen oder Sicherungsskripte, die `mailknowledge*` nennen, auf `library*` umstellen.
 - Worker-Updatemodus: Das Datenbankkonto des Workers braucht für das Upgrade auf 1.2.0 SELECT, INSERT,
