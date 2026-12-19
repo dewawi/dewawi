@@ -131,7 +131,8 @@ php_admin_flag log_errors on
             time.sleep(0.05)
 
     def rejections():
-        return php_log.read_text().count('Non-canonical route name') if php_log.exists() else 0
+        # One line per refusal (ErrorController); the Acl refuses non-canonical names with a router exception.
+        return php_log.read_text().count('(Zend_Controller_Router_Exception)') if php_log.exists() else 0
 
     class Browser:
         def __init__(self):

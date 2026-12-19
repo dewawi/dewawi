@@ -2,6 +2,9 @@
 
 class ErrorController extends Zend_Controller_Action
 {
+	// Statuses of refused requests (Zend_Controller_Action_Exception codes) and the fixed message shown for them.
+	private const MESSAGES = [400 => 'Bad request', 403 => 'Forbidden', 404 => 'Page not found', 405 => 'Method not allowed', 409 => 'Conflict', 500 => 'Application error'];
+
 	protected $_date = null;
 
 	protected $_user = null;
@@ -71,20 +74,24 @@ class ErrorController extends Zend_Controller_Action
 		foreach (['Content-Disposition', 'Content-Length', 'Location'] as $header) $response->clearHeader($header);
 		$response->setHeader('Cache-Control', 'no-store', true);
 
-		if ($this->isNotFound($errors)) {
-			$this->getResponse()->setHttpResponseCode(404);
-			$this->view->message = 'Page not found';
-		} else {
-			$this->getResponse()->setHttpResponseCode(500);
-			$this->view->message = 'Application error';
-		}
+		$status = $this->isNotFound($errors) ? 404 : (int)$exception->getCode();
+		if (!$exception instanceof Zend_Controller_Action_Exception && $status !== 404 || !isset(self::MESSAGES[$status])) $status = 500;
+		$response->setHttpResponseCode($status);
+		$this->view->message = self::MESSAGES[$status];
 
-		// Always retain the full exception even if the application logger is unavailable.
-		error_log((string)$exception);
-		try {
-			if ($log = $this->getLog()) $log->crit((string)$exception);
-		} catch (Throwable $loggingException) {
-			error_log((string)$loggingException);
+		if ($status === 500) {
+			// Always retain the full exception even if the application logger is unavailable.
+			error_log((string)$exception);
+			try {
+				if ($log = $this->getLog()) $log->crit((string)$exception);
+			} catch (Throwable $loggingException) {
+				error_log((string)$loggingException);
+			}
+		} else {
+			// Refused or unknown requests are expected: one line with the route and the kind of refusal, without trace or exception text.
+			$source = $errors->request ?? $this->getRequest();
+			$route = preg_replace('/[^A-Za-z0-9_.-]/', '?', [$source->getModuleName(), $source->getControllerName(), $source->getActionName()]);
+			error_log(sprintf('DEWAWI HTTP %d %s %s (%s)', $status, $this->getRequest()->getMethod(), implode('/', $route), get_class($exception)));
 		}
 
 		$debug = defined('APPLICATION_ENV') && APPLICATION_ENV === 'development' && $this->getInvokeArg('displayExceptions');

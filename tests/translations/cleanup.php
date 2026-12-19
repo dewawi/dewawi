@@ -121,7 +121,7 @@ foreach (['de_DE', 'en_US'] as $locale) {
     $exports = (new Zend_View_Helper_Messages())->setView($view)->getTranslations();
     foreach (['MESSAGES_DELETE_CONFIRM', 'MESSAGES_VARIANT_CREATE_FAILED', 'MESSAGES_RECORD_UNAVAILABLE', 'MESSAGES_SAVE_FAILED'] as $key) verifyCleanup(($exports[$key] ?? null) === $translator->t($key) && $exports[$key] !== $key, $locale, 'JS export ' . $key);
     $view->setScriptPath($root . '/application/views/scripts');
-    foreach (['Page not found' => 'ERROR_NOT_FOUND', 'Application error' => 'ERROR_APPLICATION'] as $message => $key) {
+    foreach (['Bad request' => 'ERROR_BAD_REQUEST', 'Forbidden' => 'ERROR_FORBIDDEN', 'Page not found' => 'ERROR_NOT_FOUND', 'Method not allowed' => 'ERROR_METHOD_NOT_ALLOWED', 'Conflict' => 'ERROR_CONFLICT', 'Application error' => 'ERROR_APPLICATION'] as $message => $key) {
         $view->message = $message;
         $html = $view->render('error/error.phtml');
         verifyCleanup(includesCleanup($html, $translator, ['ERROR_OCCURRED', 'ERROR_RETRY', $key]) && str_contains($html, '<html lang="' . substr($locale, 0, 2) . '">'), $locale, 'localized error page ' . $key);

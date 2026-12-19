@@ -95,6 +95,12 @@ class ProbeController extends Zend_Controller_Action {
     }
     public function typeAction() { throw new TypeError(SENSITIVE); }
     public function notfoundAction() { throw new Zend_Controller_Action_Exception(SENSITIVE, 404); }
+    public function invalidAction() { throw new Zend_Controller_Action_Exception(SENSITIVE, 400); }
+    public function forbiddenAction() { throw new Zend_Controller_Action_Exception(SENSITIVE, 403); }
+    public function methodAction() { $this->getResponse()->setHeader('Allow', 'POST', true); throw new Zend_Controller_Action_Exception(SENSITIVE, 405); }
+    public function conflictAction() { throw new Zend_Controller_Action_Exception(SENSITIVE, 409); }
+    public function unmappedAction() { throw new Zend_Controller_Action_Exception(SENSITIVE, 418); }
+    public function codedAction() { throw new RuntimeException(SENSITIVE, 403); }
     public function variantAction() {
         $request = clone $this->getRequest();
         $operation = ($_GET['operation'] ?? 'add') === 'edit' ? 'edit' : 'add';
@@ -280,6 +286,36 @@ with tempfile.TemporaryDirectory(prefix="dewawi-errors-http-") as temp:
                     assert "Page not found" in body
                 body, _ = request("/absent/controller", headers={"Accept": "application/json"}, status=404)
                 assert json.loads(body)["message"] == "Page not found"
+                # Refusals keep their status and a fixed message and are logged as one line without trace or exception text.
+                for action, status, message, text in [("invalid", 400, "Bad request", "The request is invalid."), ("forbidden", 403, "Forbidden", "You do not have permission"),
+                                                      ("method", 405, "Method not allowed", "This action is not possible this way."), ("conflict", 409, "Conflict", "The action is not possible in the current state.")]:
+                    before = log.stat().st_size if log.exists() else 0
+                    body, _ = request("/probe/" + action, status=status)
+                    assert text in body and "Application error" not in body, body
+                    body, content_type = request("/probe/" + action, headers={"X-Requested-With": "XMLHttpRequest"}, status=status)
+                    result = json.loads(body)
+                    assert "application/json" in content_type and result["ok"] is False and result["message"] == message and ("exception" in result) == debug, body
+                    logged = log.read_bytes()[before:].decode("utf-8", "replace")
+                    assert logged.count(f"DEWAWI HTTP {status} GET default/probe/{action} (Zend_Controller_Action_Exception)") == 2 and "SQLSTATE fixture" not in logged and "Stack trace:" not in logged, logged
+                # Route names come from the request: a line break in them cannot forge a log line.
+                before = log.stat().st_size if log.exists() else 0
+                request("/absent%0ADEWAWI%20HTTP%20200%20forged/controller", status=404)
+                logged = log.read_bytes()[before:].decode("utf-8", "replace")
+                assert logged.count("DEWAWI HTTP 404 GET ") == 1 and "DEWAWI HTTP 200" not in logged and "forged" in logged, logged
+                connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                connection.request("GET", "/probe/method")
+                response = connection.getresponse()
+                response.read()
+                connection.close()
+                assert response.status == 405 and response.getheader("Allow") == "POST", response.getheaders()
+                checks += 1
+                # Other exception types and unknown codes stay internal errors with the full log.
+                for action in ["coded", "unmapped"]:
+                    before = log.stat().st_size if log.exists() else 0
+                    body, _ = request("/probe/" + action)
+                    assert "Application error" in body, body
+                    logged = log.read_bytes()[before:].decode("utf-8", "replace")
+                    assert secret in logged and "Stack trace:" in logged, logged
                 request("/error/error")
                 request("/cron?failure=config")
                 request("/cron?failure=missing")

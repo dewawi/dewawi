@@ -976,6 +976,11 @@ Entwicklungsstand.
   Rolle mit mehr als einem Ordner keines an. Endete die Zeit während des Abgleichs, gingen bereits
   gefundene unklare Nachrichten verloren; sie werden jetzt gespeichert und der Rest im nächsten
   Lauf abgeglichen.
+- Fehlerseiten: Abgelehnte Aufrufe behalten ihren Status – 403 bei fehlender Berechtigung, 405 bei
+  einer unzulässigen Methode, 400 und 409 bei ungültiger Anfrage oder einem Konflikt, 404 für nicht
+  vorhandene Seiten – statt als Anwendungsfehler (500) gemeldet zu werden. Benutzer sehen eine
+  verständliche Meldung ohne technische Angaben, auch als JSON. Erwartete Ablehnungen werden als eine
+  Zeile ohne Stacktrace und ohne Fehlertext protokolliert, echte Fehler weiterhin vollständig.
 
 ### SQL/Schema
 
