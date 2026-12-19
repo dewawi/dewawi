@@ -4,6 +4,7 @@ HTTP client that logs in through the real login form. Nothing outside the tempor
 from pathlib import Path
 import http.cookiejar
 import json
+import os
 import re
 import shutil
 import socket
@@ -75,7 +76,9 @@ class Site:
                                                      'resources.db.params.password = ""\nresources.db.params.dbname = site\nresources.db.params.charset = utf8\n' % self.socket)
         self.port = free_port()
         self.log = (self.work / 'web.log').open('w')
-        self.web = subprocess.Popen(['php', '-S', '127.0.0.1:%d' % self.port, 'router.php'], cwd=mirror, stdout=self.log, stderr=self.log)
+        # Several workers, so concurrent requests really run in parallel.
+        self.web = subprocess.Popen(['php', '-S', '127.0.0.1:%d' % self.port, 'router.php'], cwd=mirror, stdout=self.log, stderr=self.log,
+                                    env={**os.environ, 'PHP_CLI_SERVER_WORKERS': '4'})
         self.erp = 'http://127.0.0.1:%d' % self.port
         self.public = 'http://localhost:%d' % self.port
         for _ in range(100):

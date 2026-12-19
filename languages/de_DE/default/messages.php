@@ -52,6 +52,8 @@
 	'MESSAGES_SLUG_HAS_CHILDREN' => 'Der öffentliche Pfad besitzt untergeordnete URLs und kann nicht entfernt oder in eine andere Website verschoben werden.',
 	'MESSAGES_SLUG_SHOP_INVALID' => 'Die ausgewählte Website gehört nicht zum aktuellen Mandanten oder ist nicht verfügbar.',
 	'MESSAGES_SITE_URL_CONFLICT' => 'Diese Adresse verwendet bereits eine andere aktive Website. Bitte eine eigene Domain oder einen eigenen Basispfad eintragen oder die andere Website zuerst deaktivieren.',
+	'MESSAGES_SITE_URL_ADMINISTRATION' => 'Unter dieser Adresse läuft die DEWAWI-Verwaltung. Eine Website dort würde Verwaltungsseiten verdecken. Bitte eine eigene Domain oder einen Basispfad verwenden, der keinem Verwaltungsbereich entspricht.',
+	'MESSAGES_SITE_URL_BUSY' => 'Eine andere Website-Adresse wird gerade gespeichert. Bitte in einigen Sekunden erneut versuchen.',
 	'MESSAGES_SITE_URL_INVALID' => 'Bitte eine vollständige Website-Adresse eintragen, z. B. https://www.example.com oder https://www.example.com/de.',
 	'MESSAGES_REDIRECT_CONFLICT' => 'Die bisherige oder neue URL steht im Konflikt mit einer vorhandenen Weiterleitung.',
 	'MESSAGES_REDIRECT_TARGET_INVALID' => 'Das Ziel der Weiterleitung ist nicht mehr als öffentliche URL verfügbar.',

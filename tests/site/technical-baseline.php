@@ -131,6 +131,22 @@ checkBaseline(!$resolver->hasConflict('https://www.alpha.example.test/sites/en',
 checkBaseline($resolver->hasConflict('https://port.example.test:8443/base', 11, 7), 'Explicit port conflict across tenants not detected');
 checkBaseline($resolver->hasConflict('https://www.alpha.example.test/k%C3%BChlung', 99, 7) === false, 'Unused encoded base path reported as conflict');
 
+// A site must not take requests the administration answers at its own host and base path.
+Zend_Controller_Front::getInstance()->addModuleDirectory($root . '/application/modules');
+foreach (['https://erp.example.test', 'http://erp.example.test/', 'https://ERP.example.test/sales', 'https://erp.example.test/documents/x', 'https://erp.example.test/email-delivery', 'https://erp.example.test/files', 'https://erp.example.test:443/contacts'] as $url) {
+	checkBaseline($resolver->coversAdministration($url, 'erp.example.test', ''), 'Site over the administration not detected: ' . $url);
+}
+foreach (['https://erp.example.test/web', 'https://erp.example.test/salesforce', 'https://erp.example.test:8443', 'https://www.example.test', 'http://erp.example.test:443', '', 'not a url'] as $url) {
+	checkBaseline(!$resolver->coversAdministration($url, 'erp.example.test', ''), 'Address beside the administration reported: ' . $url);
+}
+foreach (['http://erp.example.test:8080', 'http://erp.example.test:8080/dewawi', 'http://erp.example.test:8080/dewawi/items/'] as $url) {
+	checkBaseline($resolver->coversAdministration($url, 'erp.example.test:8080', '/dewawi'), 'Site over an administration base path not detected: ' . $url);
+}
+foreach (['http://erp.example.test:8080/dewawi/web', 'http://erp.example.test:8080/other', 'http://erp.example.test/dewawi'] as $url) {
+	checkBaseline(!$resolver->coversAdministration($url, 'erp.example.test:8080', '/dewawi'), 'Address beside an administration base path reported: ' . $url);
+}
+checkBaseline(!$resolver->coversAdministration('https://erp.example.test', "erp.example.test\r\nX: y", ''), 'Malformed administration host accepted');
+
 $internalHeaders = applySecurityHeaders('admin');
 checkBaseline(($internalHeaders['x-robots-tag'] ?? '') === 'noindex, nofollow', 'Internal responses are indexable');
 checkBaseline(($internalHeaders['x-frame-options'] ?? '') === 'SAMEORIGIN', 'Internal frame protection is missing');

@@ -51,6 +51,31 @@ class DEEC_Site_Resolver
 		return false;
 	}
 
+	// True when a site at this address would take requests the administration answers at this host and base path:
+	// its base path contains the administration's, or starts with a module or other path of the administration.
+	public function coversAdministration(string $url, string $host, string $basePath): bool
+	{
+		$canonical = DEEC_Site_Context::parseCanonicalUrl($url);
+		$authority = DEEC_Site_Context::parseAuthority($host);
+		if ($canonical === null || $authority === null || !$this->authorityMatches($authority, $canonical)) return false;
+		$path = rawurldecode($canonical['path']);
+		$basePath = rtrim(rawurldecode($basePath), '/');
+		if ($path === $basePath || str_starts_with($basePath, $path . '/')) return true;
+		if (!str_starts_with($path, $basePath . '/')) return false;
+		return in_array(strtolower(explode('/', substr($path, strlen($basePath) + 1))[0]), self::administrationPaths(), true);
+	}
+
+	// First path segments the administration routes itself: its modules, default controllers and stored files.
+	public static function administrationPaths(): array
+	{
+		$front = Zend_Controller_Front::getInstance();
+		$paths = array_keys((array)$front->getControllerDirectory());
+		foreach (glob(dirname(__DIR__, 3) . '/application/controllers/*Controller.php') ?: [] as $file) {
+			$paths[] = strtolower(preg_replace('/(?<!^)[A-Z]/', '-$0', basename($file, 'Controller.php')));
+		}
+		return array_values(array_unique(array_merge($paths, ['files', 'media', 'cache', 'library', 'login', 'logout'])));
+	}
+
 	// A canonical address without port also answers requests on the standard ports 80 and 443.
 	private function portsOverlap(?int $first, ?int $second): bool
 	{

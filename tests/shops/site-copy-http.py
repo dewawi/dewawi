@@ -2,7 +2,10 @@
 
 Run with: python3 -B tests/shops/site-copy-http.py (temporary MariaDB, loopback PHP server, synthetic data only)."""
 import re
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -84,6 +87,42 @@ UPDATE pageblock SET deleted = 1 WHERE id = 14;
     check(result.get('ok') is True, 'Inactive copy cannot keep a prepared address')
     status, result = admin.save('shop', copy, {'url': ''})
     check(result.get('ok') is True and site.value(f"SELECT IFNULL(url, 'NULL') FROM shop WHERE id = {copy}") == 'NULL', 'Address cannot be removed')
+
+    # The administration's own address: a site there or on one of its paths would hide administration pages.
+    for url in [f'http://127.0.0.1:{port}', f'http://127.0.0.1:{port}/sales', f'http://127.0.0.1:{port}/documents', f'http://127.0.0.1:{port}/media/x']:
+        status, result = admin.save('shop', copy, {'url': url, 'activated': '1'})
+        check(result.get('message') == 'MESSAGES_SITE_URL_ADMINISTRATION' and site.value(f"SELECT activated FROM shop WHERE id = {copy}") == '0', 'Site over the administration accepted: ' + url)
+    check(admin.get('/admin/shop/index')[0] == 200, 'Administration lost after a rejected address')
+    status, result = admin.save('shop', copy, {'url': f'http://127.0.0.1:{port}/web', 'activated': '1'})
+    check(result.get('ok') is True and admin.get('/admin/shop/index')[0] == 200, 'Own path beside the administration rejected or harmful: %s' % result)
+    admin.save('shop', copy, {'activated': '0'})
+    admin.save('shop', copy, {'url': ''})
+
+    # Concurrent activation of the same address by two administrators: exactly one wins, the other sees the conflict.
+    status, result = admin.ajax('/admin/shop/copy/id/1', {})
+    second = int(result['id'])
+    for record in [copy, second]: admin.save('shop', record, {'url': f'http://localhost:{port}/race'})
+    sessions = [Client(site), Client(site)]
+    for session, record in zip(sessions, [copy, second]): session.get(f'/admin/shop/edit/id/{record}')
+    results = [None, None]
+    def activate(index, record):
+        results[index] = sessions[index].ajax(f'/admin/shop/edit/id/{record}', {'activated': '1'})[1]
+    threads = [threading.Thread(target=activate, args=(index, record)) for index, record in enumerate([copy, second])]
+    for thread in threads: thread.start()
+    for thread in threads: thread.join()
+    check(sorted(str(result.get('ok')) + str(result.get('message', '')) for result in results) == ['FalseMESSAGES_SITE_URL_CONFLICT', 'True'], 'Concurrent activation: %s' % results)
+    check(site.value(f"SELECT COUNT(*) FROM shop WHERE url = 'http://localhost:{port}/race' AND activated = 1") == '1', 'Both concurrent activations stored')
+    # While another save holds the address lock, a save waits and then reports that it can be retried.
+    holder = subprocess.Popen(['mariadb', '--no-defaults', '--socket=' + site.socket, '-uroot', '-e', "SELECT GET_LOCK('dewawi_site_address', 0); SELECT SLEEP(13);"], stdout=subprocess.DEVNULL)
+    time.sleep(1)
+    status, result = admin.save('shop', copy, {'url': f'http://localhost:{port}/waiting', 'activated': '1'})
+    holder.wait(timeout=30)
+    check(result.get('message') == 'MESSAGES_SITE_URL_BUSY' and site.value(f"SELECT activated FROM shop WHERE id = {copy}") == '0', 'Save ignored a held address lock: %s' % result)
+    status, result = admin.save('shop', copy, {'url': f'http://localhost:{port}/waiting', 'activated': '1'})
+    check(result.get('ok') is True, 'Save after the lock was released failed: %s' % result)
+    for record in [copy, second]:
+        admin.save('shop', record, {'activated': '0'})
+        admin.save('shop', record, {'url': ''})
 
     # Page copy: unpublished draft with its own address and all blocks, nesting and states; never a second start page.
     admin.get('/admin/page')

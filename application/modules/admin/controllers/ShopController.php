@@ -6,6 +6,9 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 	private const REDIRECT_SESSION_TTL = 900;
 
 	protected string $theme = '';
+	// A failed save keeps the lock until its connection ends with the request.
+	private const ADDRESS_LOCK = 'dewawi_site_address';
+	private bool $addressLock = false;
 
 	protected function buildIndexView(): void
 	{
@@ -44,11 +47,17 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 	protected function beforeEditSave(array $values, array $row): array
 	{
 		if (array_key_exists('url', $values)) $values['url'] = $this->normalizeSiteUrl((string)$values['url']);
-		if (array_key_exists('url', $values) || array_key_exists('activated', $values)) {
-			$url = (string)($values['url'] ?? $row['url'] ?? '');
-			$active = !empty($values['activated'] ?? $row['activated']);
+		$url = (string)(array_key_exists('url', $values) ? $values['url'] : $row['url'] ?? '');
+		if ((array_key_exists('url', $values) || array_key_exists('activated', $values)) && !empty($values['activated'] ?? $row['activated']) && $url !== '') {
+			// Saves that make an address active are serialized until commit, so concurrent saves cannot both pass the checks.
+			$this->addressLock = (int)Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT GET_LOCK(?, 10)', [self::ADDRESS_LOCK]) === 1;
+			if (!$this->addressLock) throw new DomainException('MESSAGES_SITE_URL_BUSY');
+			$resolver = new DEEC_Site_Resolver();
 			// An address another active site already answers would make one of the sites unreachable or take over its requests.
-			if ($active && (new DEEC_Site_Resolver())->hasConflict($url, (int)$row['id'], (int)$row['clientid'])) throw new DomainException('MESSAGES_SITE_URL_CONFLICT');
+			if ($resolver->hasConflict($url, (int)$row['id'], (int)$row['clientid'])) throw new DomainException('MESSAGES_SITE_URL_CONFLICT');
+			// The administration answers this request at its host and base path; a site there would take over its pages.
+			$request = $this->getRequest();
+			if ($resolver->coversAdministration($url, (string)$request->getHttpHost(), $request->getBaseUrl())) throw new DomainException('MESSAGES_SITE_URL_ADMINISTRATION');
 		}
 		return DEEC_Mail_Smtp::values(Zend_Db_Table::getDefaultAdapter(), 'shop', $row, $values);
 	}
@@ -70,6 +79,13 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 		if (array_intersect_key($values, array_flip(['smtphost', 'smtpuser', 'smtpcredential', 'smtppass'])))
 			$fields += DEEC_Mail_Smtp::saveFields($this->getDb()->getById($id)['smtpstate'], 'ADMIN_', [$this->view, 'translate']);
 		if ($fields) $this->setSaveFields($fields);
+	}
+
+	protected function afterEditCommit(int $id, array $values): void
+	{
+		parent::afterEditCommit($id, $values);
+		if ($this->addressLock) Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT RELEASE_LOCK(?)', [self::ADDRESS_LOCK]);
+		$this->addressLock = false;
 	}
 
 	protected function isPublicUrlError(string $message): bool
