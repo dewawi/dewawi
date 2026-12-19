@@ -17,9 +17,9 @@ class Admin_Form_Page extends DEEC_Form
 		$this->addElement([
 			'name' => 'shopid',
 			'type' => 'select',
-			'label' => 'ADMIN_SHOP',
+			'label' => 'ADMIN_SITE',
 			'options' => [
-				'0' => 'ADMIN_SHOP',
+				'0' => 'ADMIN_PAGE_NO_SITE',
 			],
 			'source' => 'shop',
 			'default' => '0',
@@ -67,7 +67,8 @@ class Admin_Form_Page extends DEEC_Form
 		$this->addElement([
 			'name' => 'slug',
 			'type' => 'text',
-			'label' => 'ADMIN_SLUG',
+			'label' => 'ADMIN_PAGE_ADDRESS',
+			'description' => 'ADMIN_PAGE_SLUG_INFO',
 			'format' => ['type' => 'string'],
 			'attribs' => [
 				'size' => 12,
@@ -183,11 +184,12 @@ class Admin_Form_Page extends DEEC_Form
 		$this->addElement([
 			'name' => 'activated',
 			'type' => 'checkbox',
-			'label' => 'ADMIN_ACTIVATED',
+			'label' => 'ADMIN_PAGE_PUBLISHED',
+			'description' => 'ADMIN_PAGE_PUBLISHED_INFO',
 			'format' => ['type' => 'int'],
 			'default' => 0,
 			'tab' => 'overview',
-			'col' => 3,
+			'col' => 6,
 		]);
 	}
 }
