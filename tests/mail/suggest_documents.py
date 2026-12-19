@@ -129,7 +129,7 @@ $intern = $m->createFolder(null, 'Intern');
 $m->folderRules($makers, ['readers' => 'staff', 'answers' => '1', 'external' => '1', 'send' => '1']);
 $m->folderRules($intern, ['readers' => 'staff', 'answers' => '0', 'external' => '', 'send' => '0']);
 $set = static function (int $file, string $label, ?string $from) use ($db): void {
-	$db->update('mailknowledgefile', ['language' => 'de', 'label' => $label, 'validfrom' => $from], ['id = ?' => $file]);
+	$db->update('libraryversion', ['language' => 'de', 'label' => $label, 'validfrom' => $from], ['id = ?' => $file]);
 };
 $sheet = static fn(string $item, string $variant, int $version, string $kit) => TestDocuments::pdf(["DATENBLATT KALTWERK K40 · FASSUNG $version\nBaureihe K40, Übersicht der Varianten",
 	"K40 Variante $variant\nArtikel $item\nZur Variante $variant gehört der Montagesatz $kit."]);
@@ -162,7 +162,7 @@ $other = new Application_Service_Documents($db, 28, 6805);
 $otherFolder = $other->createFolder(null, 'Fremdwerk');
 $other->folderRules($otherFolder, ['readers' => 'staff', 'answers' => '1', 'external' => '1', 'send' => '1']);
 $fremd = $other->add('Datenblatt Fremdwerk.pdf', 'application/pdf', TestDocuments::pdf(["DATENBLATT FREMDWERK\nArtikel DEMO-40-B\nMontagesatz F-01"]), 'pdf', $otherFolder);
-$db->update('mailknowledgefile', ['language' => 'de', 'label' => '1'], ['id = ?' => $fremd['id']]);
+$db->update('libraryversion', ['language' => 'de', 'label' => '1'], ['id = ?' => $fremd['id']]);
 $other->details([$fremd['knowledge']], ['title' => 'Datenblatt Fremdwerk', 'manufacturer' => 'Fremdwerk', 'model' => 'F40', 'itemnumber' => 'DEMO-40-B', 'doctype' => 'datasheet'], true);
 echo json_encode(['boxes' => $boxes, 'messages' => [$first, $second, $third, $open, $private, $foreign], 'attachment' => (int)$db->fetchOne('SELECT id FROM mailattachment WHERE mailmessageid = ?', [$second]),
 	'folders' => ['kaltwerk' => $kaltwerk, 'b' => $variantB, 'makers' => $makers], 'v1' => $v1['id'], 'v2' => $v2['id'], 'a' => $a['id'], 'manual' => $manual['id'], 'note' => $note['id'], 'nord' => $nordSheet['id'],
@@ -307,7 +307,7 @@ body = section(page(writer, THIRD))
 docs = offered(body)
 check([d[:4] for d in docs] == [('Betriebshandbuch Kaltwerk K40', 'ok', True, True), ('Datenblatt K40 Variante B', 'ok', True, True), ('Preisliste K40', 'blocked', False, False), ('Servicehinweis K40', 'blocked', False, False)],
       f'The B sheet and the manual checked, the others explained; neither variant A nor the other manufacturer: {docs}')
-check(docs[1][4] == f"{V2}:{one(f'SELECT revision FROM mailknowledgefile WHERE id = {V2}')}" and 'Datenblatt.pdf · Fassung 2 · DE' in text(body) and 'Nicht zum Versand freigegeben' in text(body),
+check(docs[1][4] == f"{V2}:{one(f'SELECT revision FROM libraryversion WHERE id = {V2}')}" and 'Datenblatt.pdf · Fassung 2 · DE' in text(body) and 'Nicht zum Versand freigegeben' in text(body),
       'Version 2 (not version 1) with name, version, language and size')
 check('data-mail-reply-suggest-with' in body and '>Mit 2 Anlagen übernehmen<' in body and '>Nur Text übernehmen<' in body and 'data-mail-reply-suggest-ambiguous' not in body
       and re.search(r'data-mail-reply-suggest-mentions hidden', body), '"Mit 2 Anlagen übernehmen" and "Nur Text übernehmen"; the attachment note hidden while documents are chosen')
@@ -322,7 +322,7 @@ check([d[:4] for d in offered(body)][:2] == [('Datenblatt K40 Variante B', 'ok',
 rules(DOCS['manual'], {'send': ''})
 
 # Text and documents together or nothing: a stored file that changed makes the whole take fail, also the new draft.
-path = work/php(f"$row = $db->fetchRow('SELECT clientid, sha256 FROM mailknowledgefile WHERE id = {MANUAL}'); echo json_encode(Mail_Model_Database::knowledgePath((int)$row['clientid'], $row['sha256']));")
+path = work/php(f"$row = $db->fetchRow('SELECT clientid, sha256 FROM libraryversion WHERE id = {MANUAL}'); echo json_encode(Mail_Model_Database::knowledgePath((int)$row['clientid'], $row['sha256']));")
 original = path.read_bytes()
 body = section(page(writer, THIRD))
 drafts = DRAFTS()
@@ -380,9 +380,9 @@ check(re.search(r'data-mail-attachment-hint[^>]*hidden', body) and 'aus Unterlag
 # 3. At the send: a newer version whose day has come replaces nothing by itself; the author renews it.
 V3 = php(f'''mailActor(6802, 27, 1); $m = new Application_Service_Documents($db, 27, 6802);
 $v3 = $m->add('Datenblatt.pdf', 'application/pdf', TestDocuments::pdf(["DATENBLATT KALTWERK K40 · FASSUNG 3\\nBaureihe K40", "K40 Variante B\\nArtikel DEMO-40-B\\nZur Variante B gehört der Montagesatz B-26."]), 'pdf', {F['b']});
-$db->update('mailknowledgefile', ['language' => 'de', 'label' => '3', 'validfrom' => gmdate('Y-m-d', time() + 86400)], ['id = ?' => $v3['id']]);
+$db->update('libraryversion', ['language' => 'de', 'label' => '3', 'validfrom' => gmdate('Y-m-d', time() + 86400)], ['id = ?' => $v3['id']]);
 echo json_encode($v3['id']);''')
-php(f"$db->update('mailknowledgefile', ['validfrom' => gmdate('Y-m-d')], ['id = ?' => {V3}]); echo 'null';")
+php(f"$db->update('libraryversion', ['validfrom' => gmdate('Y-m-d')], ['id = ?' => {V3}]); echo 'null';")
 mails = len(received())
 answer = writer.post('/mail/compose/send', edit(writer, DRAFT)[1])
 body, fields = edit(writer, DRAFT)
@@ -449,7 +449,7 @@ request(foreign, FOREIGN)
 run = php(worker)
 body = section(page(foreign, FOREIGN))
 check(run['result']['done'] == 1 and [d[:3] for d in offered(body)] == [('Datenblatt Fremdwerk', 'ok', True)] and 'Kaltwerk' not in body, 'Tenant 28: only its own sheet: ' + str(offered(body)))
-check('notice=suggest_documents' in location(take(foreign, body, True, [('documents[]', f"{V2}:{one(f'SELECT revision FROM mailknowledgefile WHERE id = {V2}')}")]))
+check('notice=suggest_documents' in location(take(foreign, body, True, [('documents[]', f"{V2}:{one(f'SELECT revision FROM libraryversion WHERE id = {V2}')}")]))
       and one(f'SELECT draftid FROM mailsuggest WHERE mailmessageid = {FOREIGN}') is None, 'A version of tenant 27 posted in tenant 28: refused')
 answer = take(foreign, body, True)
 draft = int(re.search(r'/mail/compose/edit/id/([0-9]+)$', location(answer)).group(1))

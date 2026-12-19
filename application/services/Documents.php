@@ -1,9 +1,9 @@
 <?php
 
 /**
- * The tenant's documents ("Unterlagen"): one private store of originals and their versions (mailknowledge,
- * mailknowledgefile; the company knowledge of Mail_Service_Knowledge is the same stock) in folders
- * (mailknowledgefolder). A document can lie in several folders (mailknowledgeplace) without being copied, and the same
+ * The tenant's documents ("Unterlagen"): one private store of originals and their versions (librarydocument,
+ * libraryversion; the company knowledge of Mail_Service_Knowledge is the same stock) in folders
+ * (libraryfolder). A document can lie in several folders (libraryplace) without being copied, and the same
  * content is stored once per tenant. This class is also the one check of who may see and use a document: the folder
  * view, search, excerpts, downloads, selection, suggestions, takes and sending all ask rights().
  *
@@ -95,13 +95,13 @@ final class Application_Service_Documents
 		if ($this->state !== null) return $this->state;
 		$keyed = static function (array $rows): array { $keyed = []; foreach ($rows as $row) $keyed[(int)$row['id']] = $row; return $keyed; };
 		$places = [];
-		foreach ($this->db->fetchAll('SELECT knowledgeid, folderid FROM mailknowledgeplace WHERE clientid = ? ORDER BY id', [$this->clientId]) as $row) $places[(int)$row['knowledgeid']][] = (int)$row['folderid'];
+		foreach ($this->db->fetchAll('SELECT knowledgeid, folderid FROM libraryplace WHERE clientid = ? ORDER BY id', [$this->clientId]) as $row) $places[(int)$row['knowledgeid']][] = (int)$row['folderid'];
 		$state = [
-			'folders' => $keyed($this->db->fetchAll('SELECT id, parentid, name, readers, answers, external, send FROM mailknowledgefolder WHERE clientid = ? ORDER BY name, id', [$this->clientId])),
+			'folders' => $keyed($this->db->fetchAll('SELECT id, parentid, name, readers, answers, external, send FROM libraryfolder WHERE clientid = ? ORDER BY name, id', [$this->clientId])),
 			'places' => $places,
-			'documents' => $keyed($this->db->fetchAll('SELECT id, title, readers, answers, external, send, manufacturer, model, itemnumber, doctype, unclear, created FROM mailknowledge WHERE clientid = ? ORDER BY title, id', [$this->clientId])),
+			'documents' => $keyed($this->db->fetchAll('SELECT id, title, readers, answers, external, send, manufacturer, model, itemnumber, doctype, unclear, created FROM librarydocument WHERE clientid = ? AND record IS NULL ORDER BY title, id', [$this->clientId])),
 			'versions' => $keyed($this->db->fetchAll('SELECT id, knowledgeid, label, language, validfrom, validuntil, filename, contenttype, size, sha256, status, pages, missing, more, audience, external, send, withdrawn, revision, created'
-				. ' FROM mailknowledgefile WHERE clientid = ? ORDER BY id DESC', [$this->clientId])),
+				. ' FROM libraryversion WHERE clientid = ? AND knowledgeid IN (SELECT id FROM librarydocument WHERE clientid = ? AND record IS NULL) ORDER BY id DESC', [$this->clientId, $this->clientId])),
 			'byDocument' => [],
 		];
 		// The versions of each document, newest first.
@@ -408,8 +408,8 @@ final class Application_Service_Documents
 		$current = array_flip($this->current());
 		$versions = [];
 		foreach ($state['byDocument'][$id] ?? [] as $versionId) $versions[] = $state['versions'][$versionId] + ['rights' => $rights[$versionId], 'current' => isset($current[$versionId])];
-		$log = $this->manager() ? $this->db->fetchAll('SELECT l.action, l.created, l.fileid, u.name FROM mailknowledgelog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid'
-			. ' WHERE l.clientid = ? AND (l.knowledgeid = ? OR l.fileid IN (SELECT id FROM mailknowledgefile WHERE clientid = ? AND knowledgeid = ?)) ORDER BY l.id DESC LIMIT 20', [$this->clientId, $id, $this->clientId, $id]) : [];
+		$log = $this->manager() ? $this->db->fetchAll('SELECT l.action, l.created, l.fileid, u.name FROM librarylog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid'
+			. ' WHERE l.clientid = ? AND (l.knowledgeid = ? OR l.fileid IN (SELECT id FROM libraryversion WHERE clientid = ? AND knowledgeid = ?)) ORDER BY l.id DESC LIMIT 20', [$this->clientId, $id, $this->clientId, $id]) : [];
 		return $this->summary($id) + ['all' => $versions, 'log' => $log, 'own' => array_map(fn(string $decision) => self::value($decision, $state['documents'][$id][$decision]), array_combine(self::DECISIONS, self::DECISIONS))];
 	}
 
@@ -431,7 +431,7 @@ final class Application_Service_Documents
 	{
 		if (empty($this->rights()[$fileId]['read'])) throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
 		return array_map(static fn(array $row) => ['page' => (int)$row['page'], 'text' => $row['text']],
-			$this->db->fetchAll('SELECT page, text FROM mailknowledgepassage WHERE clientid = ? AND fileid = ? ORDER BY page', [$this->clientId, $fileId]));
+			$this->db->fetchAll('SELECT page, text FROM librarypassage WHERE clientid = ? AND fileid = ? ORDER BY page', [$this->clientId, $fileId]));
 	}
 
 	/**
@@ -553,7 +553,7 @@ final class Application_Service_Documents
 			$haystack = $lower($haystack);
 			if (!array_filter($words, static fn(string $word) => !str_contains($haystack, $lower($word))) && $this->readsDocument($id)) $found[$id] = ['details' => true, 'snippet' => '', 'page' => null];
 		}
-		$rows = $this->db->fetchAll('SELECT p.fileid, p.page, p.text, f.knowledgeid FROM mailknowledgepassage p JOIN mailknowledgefile f ON f.id = p.fileid AND f.clientid = p.clientid'
+		$rows = $this->db->fetchAll('SELECT p.fileid, p.page, p.text, f.knowledgeid FROM librarypassage p JOIN libraryversion f ON f.id = p.fileid AND f.clientid = p.clientid'
 			. ' WHERE p.clientid = ? AND p.fileid IN (' . implode(',', $readable) . ') AND ' . implode(' AND ', array_fill(0, count($words), '(p.terms LIKE ? OR p.text LIKE ?)')) . ' ORDER BY f.id DESC, p.page LIMIT 200',
 			array_merge([$this->clientId], ...array_map(static fn(string $word) => ['% ' . addcslashes(mb_strtoupper($word, 'UTF-8'), '%_\\') . ' %', '%' . addcslashes($word, '%_\\') . '%'], $words)));
 		foreach ($rows as $row) {
@@ -607,7 +607,7 @@ final class Application_Service_Documents
 		}
 		$this->db->beginTransaction();
 		try {
-			$this->db->fetchCol('SELECT id FROM mailknowledgefolder WHERE clientid = ? FOR UPDATE', [$this->clientId]);
+			$this->db->fetchCol('SELECT id FROM libraryfolder WHERE clientid = ? FOR UPDATE', [$this->clientId]);
 			$this->forget();
 			$this->now = gmdate('Y-m-d H:i:s');
 			$result = $change($this->now);
@@ -630,7 +630,7 @@ final class Application_Service_Documents
 			$this->folderExists($parent);
 			if ($parent !== null && count(self::chain($this->state()['folders'], $parent)) >= self::DEPTH) throw new DomainException('DOCSTORE_DEPTH');
 			$this->freeName($parent, $name);
-			$this->db->insert('mailknowledgefolder', ['clientid' => $this->clientId, 'parentid' => $parent, 'name' => $name, 'created' => $now, 'createdby' => $this->userId, 'modified' => $now, 'modifiedby' => $this->userId]);
+			$this->db->insert('libraryfolder', ['clientid' => $this->clientId, 'parentid' => $parent, 'name' => $name, 'created' => $now, 'createdby' => $this->userId, 'modified' => $now, 'modifiedby' => $this->userId]);
 			$id = (int)$this->db->lastInsertId();
 			$this->log('folder_created', $now, null, null, $id);
 			return $id;
@@ -643,7 +643,7 @@ final class Application_Service_Documents
 			$name = self::folderName($name);
 			$this->folderExists($id);
 			$this->freeName((int)$this->state()['folders'][$id]['parentid'] ?: null, $name, $id);
-			$this->db->update('mailknowledgefolder', ['name' => $name, 'modified' => $now, 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+			$this->db->update('libraryfolder', ['name' => $name, 'modified' => $now, 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 			$this->log('folder_renamed', $now, null, null, $id);
 		});
 	}
@@ -669,7 +669,7 @@ final class Application_Service_Documents
 			$after['folders'][$id]['parentid'] = $parent;
 			$wider = self::wider($state, $after);
 			if ($wider && !$confirm) return ['wider' => $wider, 'done' => false];
-			$this->db->update('mailknowledgefolder', ['parentid' => $parent, 'modified' => $now, 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+			$this->db->update('libraryfolder', ['parentid' => $parent, 'modified' => $now, 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 			$this->touch($this->documentsIn($this->subtree($id)), $now);
 			$this->log('folder_moved', $now, null, null, $id);
 			return ['wider' => $wider, 'done' => true];
@@ -690,7 +690,7 @@ final class Application_Service_Documents
 			$row = $this->state()['folders'][$id];
 			$changed = array_filter($set, static fn($value, string $decision) => (string)$row[$decision] !== (string)$value, ARRAY_FILTER_USE_BOTH);
 			if ($changed) {
-				$this->db->update('mailknowledgefolder', $set + ['modified' => $now, 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+				$this->db->update('libraryfolder', $set + ['modified' => $now, 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 				$this->touch($this->documentsIn($this->subtree($id)), $now);
 				$this->log('folder_rules', $now, null, null, $id);
 				$this->forget();
@@ -720,7 +720,7 @@ final class Application_Service_Documents
 			foreach ($ids as $id) {
 				$row = $this->state()['documents'][$id];
 				if (!array_filter($set, static fn($value, string $decision) => (string)$row[$decision] !== (string)$value, ARRAY_FILTER_USE_BOTH)) continue;
-				$this->db->update('mailknowledge', $set, ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+				$this->db->update('librarydocument', $set, ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 				$this->touch([$id], $now);
 				$this->log('rules', $now, null, $id);
 				$changed++;
@@ -774,9 +774,9 @@ final class Application_Service_Documents
 			$wider = self::wider($state, $after);
 			if ($wider && !$confirm) return ['wider' => $wider, 'done' => false];
 			foreach ($ids as $id) {
-				if ($from !== null && $from !== $folder) $this->db->delete('mailknowledgeplace', ['clientid = ?' => $this->clientId, 'knowledgeid = ?' => $id, 'folderid = ?' => $from]);
+				if ($from !== null && $from !== $folder) $this->db->delete('libraryplace', ['clientid = ?' => $this->clientId, 'knowledgeid = ?' => $id, 'folderid = ?' => $from]);
 				if (!in_array($folder, $state['places'][$id] ?? [], true)) {
-					$this->db->insert('mailknowledgeplace', ['clientid' => $this->clientId, 'knowledgeid' => $id, 'folderid' => $folder, 'created' => $now, 'createdby' => $this->userId]);
+					$this->db->insert('libraryplace', ['clientid' => $this->clientId, 'knowledgeid' => $id, 'folderid' => $folder, 'created' => $now, 'createdby' => $this->userId]);
 				}
 				$this->log($from !== null ? 'moved' : 'placed', $now, null, $id, $folder);
 			}
@@ -801,7 +801,7 @@ final class Application_Service_Documents
 			if (!$after['places'][$id]) unset($after['places'][$id]);
 			$wider = self::wider($state, $after);
 			if ($wider && !$confirm) return ['wider' => $wider, 'done' => false];
-			$this->db->delete('mailknowledgeplace', ['clientid = ?' => $this->clientId, 'knowledgeid = ?' => $id, 'folderid = ?' => $folder]);
+			$this->db->delete('libraryplace', ['clientid = ?' => $this->clientId, 'knowledgeid = ?' => $id, 'folderid = ?' => $folder]);
 			$this->touch([$id], $now);
 			$this->log('unplaced', $now, null, $id, $folder);
 			return ['wider' => $wider, 'done' => true];
@@ -825,11 +825,17 @@ final class Application_Service_Documents
 			$after['versions'][$fileId]['knowledgeid'] = $target;
 			$wider = self::wider($state, $after);
 			if ($wider && !$confirm) return ['wider' => $wider, 'done' => false];
-			$this->db->update('mailknowledgefile', ['knowledgeid' => $target, 'revision' => new Zend_Db_Expr('revision + 1'), 'modified' => $now, 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $fileId]);
+			$this->db->update('libraryversion', ['knowledgeid' => $target, 'revision' => new Zend_Db_Expr('revision + 1'), 'modified' => $now, 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $fileId]);
 			$this->log('assigned', $now, $fileId, $target);
-			if (!$this->db->fetchOne('SELECT 1 FROM mailknowledgefile WHERE clientid = ? AND knowledgeid = ? LIMIT 1', [$this->clientId, $source])) {
-				$this->db->delete('mailknowledgeplace', ['clientid = ?' => $this->clientId, 'knowledgeid = ?' => $source]);
-				$this->db->delete('mailknowledge', ['clientid = ?' => $this->clientId, 'id = ?' => $source]);
+			// Records that used the version or the emptied document use the target from now on (each document once per record).
+			$emptied = !$this->db->fetchOne('SELECT 1 FROM libraryversion WHERE clientid = ? AND knowledgeid = ? LIMIT 1', [$this->clientId, $source]);
+			$bound = $emptied ? '' : ' AND u.versionid = ' . $fileId;
+			$this->db->query('DELETE u FROM libraryuse u JOIN libraryuse t ON t.recordclientid = u.recordclientid AND t.record = u.record AND t.recordid = u.recordid AND t.clientid = u.clientid AND t.documentid = ?'
+				. ' WHERE u.clientid = ? AND u.documentid = ?' . $bound, [$target, $this->clientId, $source]);
+			$this->db->query('UPDATE libraryuse u SET u.documentid = ? WHERE u.clientid = ? AND u.documentid = ?' . $bound, [$target, $this->clientId, $source]);
+			if ($emptied) {
+				$this->db->delete('libraryplace', ['clientid = ?' => $this->clientId, 'knowledgeid = ?' => $source]);
+				$this->db->delete('librarydocument', ['clientid = ?' => $this->clientId, 'id = ?' => $source]);
 			}
 			return ['wider' => $wider, 'done' => true];
 		});
@@ -855,7 +861,7 @@ final class Application_Service_Documents
 			if (!$set && !$checked) return 0;
 			foreach ($ids as $id) {
 				$unclear = $checked ? [] : array_diff(array_filter(explode(',', $this->state()['documents'][$id]['unclear'])), array_keys($set));
-				$this->db->update('mailknowledge', $set + ['unclear' => implode(',', $unclear)], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+				$this->db->update('librarydocument', $set + ['unclear' => implode(',', $unclear)], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 				$this->log('details', $now, null, $id);
 			}
 			return count($ids);
@@ -886,13 +892,13 @@ final class Application_Service_Documents
 	private function touch(array $documents, string $now): void
 	{
 		foreach (array_chunk(array_values(array_unique(array_map('intval', $documents))), 500) as $chunk) {
-			$this->db->query('UPDATE mailknowledgefile SET revision = revision + 1, modified = ?, modifiedby = ? WHERE clientid = ? AND knowledgeid IN (' . implode(',', $chunk) . ')', [$now, $this->userId, $this->clientId]);
+			$this->db->query('UPDATE libraryversion SET revision = revision + 1, modified = ?, modifiedby = ? WHERE clientid = ? AND knowledgeid IN (' . implode(',', $chunk) . ')', [$now, $this->userId, $this->clientId]);
 		}
 	}
 
 	public function log(string $action, string $now, ?int $fileId = null, ?int $knowledgeId = null, ?int $folderId = null): void
 	{
-		$this->db->insert('mailknowledgelog', ['clientid' => $this->clientId, 'fileid' => $fileId, 'knowledgeid' => $knowledgeId, 'folderid' => $folderId, 'action' => $action, 'actor' => $this->userId, 'created' => $now]);
+		$this->db->insert('librarylog', ['clientid' => $this->clientId, 'fileid' => $fileId, 'knowledgeid' => $knowledgeId, 'folderid' => $folderId, 'action' => $action, 'actor' => $this->userId, 'created' => $now]);
 	}
 
 	/**
@@ -929,7 +935,7 @@ final class Application_Service_Documents
 			return $prepared;
 		};
 		try {
-			if (!$this->db->fetchOne('SELECT 1 FROM mailknowledgefile WHERE clientid = ? AND sha256 = ?', [$this->clientId, $sha])) $prepare();
+			if (!$this->known($sha)) $prepare();
 			return $this->change(function (string $now) use ($filename, $contenttype, $bytes, $sha, $folder, $names, $prepare, &$kept): array {
 				$this->folderExists($folder);
 				$created = false;
@@ -938,7 +944,7 @@ final class Application_Service_Documents
 					$folder = $found === false ? $this->createFolder($folder, $name) : $found;
 					$created = $created || $found === false;
 				}
-				$known = $this->db->fetchRow('SELECT id, knowledgeid, status FROM mailknowledgefile WHERE clientid = ? AND sha256 = ?', [$this->clientId, $sha]);
+				$known = $this->known($sha);
 				if ($known) {
 					$document = (int)$known['knowledgeid'];
 					$result = ['id' => (int)$known['id'], 'knowledge' => $document, 'title' => $this->state()['documents'][$document]['title'] ?? '', 'status' => $known['status']];
@@ -954,14 +960,15 @@ final class Application_Service_Documents
 				$found = $this->target($folder, $filename, $prefill['title']);
 				$document = $found === null ? null : ['id' => $found, 'title' => $state['documents'][$found]['title'], 'newest' => $state['versions'][$state['byDocument'][$found][0]] ?? null];
 				if ($document === null) {
-					$this->db->insert('mailknowledge', ['clientid' => $this->clientId, 'title' => $prefill['title'], 'manufacturer' => $details['manufacturer'], 'model' => $details['model'], 'itemnumber' => $details['itemnumber'],
+					$this->db->insert('librarydocument', ['clientid' => $this->clientId, 'title' => $prefill['title'], 'manufacturer' => $details['manufacturer'], 'model' => $details['model'], 'itemnumber' => $details['itemnumber'],
 						'doctype' => $details['doctype'], 'unclear' => implode(',', $details['unclear']), 'created' => $now, 'createdby' => $this->userId]);
 					$document = ['id' => (int)$this->db->lastInsertId(), 'title' => $prefill['title'], 'newest' => null];
-					if ($folder !== null) $this->db->insert('mailknowledgeplace', ['clientid' => $this->clientId, 'knowledgeid' => $document['id'], 'folderid' => $folder, 'created' => $now, 'createdby' => $this->userId]);
+					if ($folder !== null) $this->db->insert('libraryplace', ['clientid' => $this->clientId, 'knowledgeid' => $document['id'], 'folderid' => $folder, 'created' => $now, 'createdby' => $this->userId]);
 				}
 				// Only the stricter decisions of the version before carry over: a replacement never allows more by itself.
 				$newest = $document['newest'];
-				$this->db->insert('mailknowledgefile', ['clientid' => $this->clientId, 'knowledgeid' => $document['id'], 'label' => mb_substr($prefill['label'], 0, Mail_Service_Knowledge::LABEL, 'UTF-8'), 'language' => $prefill['language'],
+				Application_Service_DocumentStorage::content($this->db, $this->clientId, $sha, strlen($bytes), $contenttype, $now);
+				$this->db->insert('libraryversion', ['clientid' => $this->clientId, 'knowledgeid' => $document['id'], 'label' => mb_substr($prefill['label'], 0, Mail_Service_Knowledge::LABEL, 'UTF-8'), 'language' => $prefill['language'],
 					'filename' => $filename, 'contenttype' => $contenttype, 'size' => strlen($bytes), 'sha256' => $sha, 'status' => $text['status'], 'pages' => count($text['pages']),
 					'missing' => $text['missing'] ? implode(',', $text['missing']) : null, 'more' => (int)$text['more'],
 					'audience' => $newest && $newest['audience'] === 'internal' ? 'internal' : null, 'external' => $newest && $newest['external'] !== null && (int)$newest['external'] === 0 ? 0 : null,
@@ -977,6 +984,13 @@ final class Application_Service_Documents
 		} catch (Zend_Db_Exception | PDOException $exception) {
 			throw new RuntimeException('DOCSTORE_DATABASE', 0, $exception);
 		}
+	}
+
+	// The version of a document of the library with this content (the oldest; a record's own files do not count).
+	private function known(string $sha): ?array
+	{
+		return $this->db->fetchRow('SELECT v.id, v.knowledgeid, v.status FROM libraryversion v JOIN librarydocument d ON d.id = v.knowledgeid AND d.clientid = v.clientid'
+			. ' WHERE v.clientid = ? AND v.sha256 = ? AND d.record IS NULL ORDER BY v.id LIMIT 1', [$this->clientId, $sha]) ?: null;
 	}
 
 	// The document a file becomes a new version of: in $folder the one whose newest version has the same file name, without

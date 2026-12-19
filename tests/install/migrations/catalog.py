@@ -12,7 +12,7 @@ def run(c):
     later = registry['transitions'][1]['migrations']
     ids = ['1.1.8-1.1.9/'+entry['file'] for entry in entries] + ['1.1.9-1.2.0/'+entry['file'] for entry in later]
     check(len(registry['transitions']) == 2 and registry['transitions'][1]['from'] == '1.1.9' and registry['transitions'][1]['to'] == '1.2.0', 'Unreleased 1.2.0 transition follows the published chain')
-    check(len(ids) == 41 and ids[5].endswith('006-product-selection.sql') and ids[6].endswith('007-mail-inbox.sql') and ids[7] == '1.1.9-1.2.0/001-mail-imap-sync.sql' and ids[8] == '1.1.9-1.2.0/002-mail-search-index.sql' and ids[9] == '1.1.9-1.2.0/003-smtp-credential-binding.sql' and ids[10] == '1.1.9-1.2.0/004-smtp-credential-encryption.sql' and ids[11] == '1.1.9-1.2.0/005-mail-sync-state.sql' and ids[12] == '1.1.9-1.2.0/006-mail-read-state.sql' and ids[13] == '1.1.9-1.2.0/007-mail-folders.sql' and ids[14] == '1.1.9-1.2.0/008-ebay-credentials.sql' and ids[15] == '1.1.9-1.2.0/009-mail-content-index.sql' and ids[16] == '1.1.9-1.2.0/010-item-option-rules.sql' and ids[17] == '1.1.9-1.2.0/011-mail-shared-work.sql' and ids[18] == '1.1.9-1.2.0/012-mail-search-pending.sql' and ids[19] == '1.1.9-1.2.0/013-mail-message-links.sql' and ids[20] == '1.1.9-1.2.0/014-mail-compose.sql' and ids[21] == '1.1.9-1.2.0/015-email-message-text.sql' and ids[22] == '1.1.9-1.2.0/016-mail-draft-token.sql' and ids[23] == '1.1.9-1.2.0/017-mail-sent-copy-binding.sql' and ids[24] == '1.1.9-1.2.0/018-mail-ai-hints.sql' and ids[25] == '1.1.9-1.2.0/019-mail-ai-access.sql' and ids[26] == '1.1.9-1.2.0/020-mail-ai-bulk.sql' and ids[27] == '1.1.9-1.2.0/021-mail-triage.sql' and ids[28] == '1.1.9-1.2.0/022-mail-move.sql' and ids[29] == '1.1.9-1.2.0/023-mail-ai-failures.sql' and ids[30] == '1.1.9-1.2.0/024-mail-ai-repeat.sql' and ids[31] == '1.1.9-1.2.0/025-mail-ai-bulk-state.sql' and ids[32] == '1.1.9-1.2.0/026-mail-ai-omitted.sql' and ids[33] == '1.1.9-1.2.0/027-mail-follow-up.sql' and ids[34] == '1.1.9-1.2.0/028-mail-reply-suggestion.sql' and ids[35] == '1.1.9-1.2.0/029-mail-suggest-instruction.sql' and ids[36] == '1.1.9-1.2.0/030-mail-suggest-basis.sql' and ids[37] == '1.1.9-1.2.0/031-mail-knowledge.sql' and ids[38] == '1.1.9-1.2.0/032-mail-documents.sql' and ids[39] == '1.1.9-1.2.0/033-mail-document-packages.sql' and ids[40] == '1.1.9-1.2.0/034-mail-draft-documents.sql', 'Actual catalog sequence')
+    check(len(ids) == 42 and ids[5].endswith('006-product-selection.sql') and ids[6].endswith('007-mail-inbox.sql') and ids[7] == '1.1.9-1.2.0/001-mail-imap-sync.sql' and ids[8] == '1.1.9-1.2.0/002-mail-search-index.sql' and ids[9] == '1.1.9-1.2.0/003-smtp-credential-binding.sql' and ids[10] == '1.1.9-1.2.0/004-smtp-credential-encryption.sql' and ids[11] == '1.1.9-1.2.0/005-mail-sync-state.sql' and ids[12] == '1.1.9-1.2.0/006-mail-read-state.sql' and ids[13] == '1.1.9-1.2.0/007-mail-folders.sql' and ids[14] == '1.1.9-1.2.0/008-ebay-credentials.sql' and ids[15] == '1.1.9-1.2.0/009-mail-content-index.sql' and ids[16] == '1.1.9-1.2.0/010-item-option-rules.sql' and ids[17] == '1.1.9-1.2.0/011-mail-shared-work.sql' and ids[18] == '1.1.9-1.2.0/012-mail-search-pending.sql' and ids[19] == '1.1.9-1.2.0/013-mail-message-links.sql' and ids[20] == '1.1.9-1.2.0/014-mail-compose.sql' and ids[21] == '1.1.9-1.2.0/015-email-message-text.sql' and ids[22] == '1.1.9-1.2.0/016-mail-draft-token.sql' and ids[23] == '1.1.9-1.2.0/017-mail-sent-copy-binding.sql' and ids[24] == '1.1.9-1.2.0/018-mail-ai-hints.sql' and ids[25] == '1.1.9-1.2.0/019-mail-ai-access.sql' and ids[26] == '1.1.9-1.2.0/020-mail-ai-bulk.sql' and ids[27] == '1.1.9-1.2.0/021-mail-triage.sql' and ids[28] == '1.1.9-1.2.0/022-mail-move.sql' and ids[29] == '1.1.9-1.2.0/023-mail-ai-failures.sql' and ids[30] == '1.1.9-1.2.0/024-mail-ai-repeat.sql' and ids[31] == '1.1.9-1.2.0/025-mail-ai-bulk-state.sql' and ids[32] == '1.1.9-1.2.0/026-mail-ai-omitted.sql' and ids[33] == '1.1.9-1.2.0/027-mail-follow-up.sql' and ids[34] == '1.1.9-1.2.0/028-mail-reply-suggestion.sql' and ids[35] == '1.1.9-1.2.0/029-mail-suggest-instruction.sql' and ids[36] == '1.1.9-1.2.0/030-mail-suggest-basis.sql' and ids[37] == '1.1.9-1.2.0/031-mail-knowledge.sql' and ids[38] == '1.1.9-1.2.0/032-mail-documents.sql' and ids[39] == '1.1.9-1.2.0/033-mail-document-packages.sql' and ids[40] == '1.1.9-1.2.0/034-mail-draft-documents.sql' and ids[41] == '1.1.9-1.2.0/035-document-library.sql', 'Actual catalog sequence')
     released_registry = json.loads(subprocess.check_output(['git', 'show', '1.1.9:install/config/migrations/registry.json'], cwd=root))
     check(registry['transitions'][0] == released_registry['transitions'][0] and len(released_registry['transitions']) == 1, 'Published 1.1.8-1.1.9 registry transition unchanged')
     for entry in entries:
@@ -32,7 +32,7 @@ def run(c):
     check(subprocess.check_output(['git', 'show', '97390383:'+selection_path], cwd=root) == (root/selection_path).read_bytes(), 'Migration 006 bytes preserved')
     check(entries[:6] == json.loads(subprocess.check_output(['git', 'show', '97390383:install/config/migrations/registry.json'], cwd=root))['transitions'][0]['migrations'], 'Registry entries 001-006 unchanged')
 
-    def actual(count=41):
+    def actual(count=42):
         transitions = [('1.1.8', '1.1.9', [(e['file'], (root/'install/config/migrations/1.1.8-1.1.9'/e['file']).read_text(), e['depends']) for e in entries[:count]])]
         if count > len(entries):
             transitions.append(('1.1.9', '1.2.0', [(e['file'], (root/'install/config/migrations/1.1.9-1.2.0'/e['file']).read_text(), e['depends']) for e in later[:count - len(entries)]]))
@@ -67,7 +67,7 @@ def run(c):
     check(sql('SELECT GROUP_CONCAT(suppressed ORDER BY parentid) FROM email', 'catalog_full').stdout.strip() == '1,1,0,0,0', 'Backfill preserves released/unsuppressed addresses and isolates tenants')
     check(sql("SELECT COUNT(*) FROM email_suppression WHERE email IN ('released@example.invalid','free@example.invalid')", 'catalog_full').stdout.strip() == '0', 'Backfill does not invent suppression for unsuppressed source rows')
     sql('CREATE DATABASE catalog_fresh'); sql((root/'install/config/structure.sql').read_text(), 'catalog_fresh')
-    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007 and 1.2.0/001-034 upgrade equals entire fresh schema')
+    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007 and 1.2.0/001-035 upgrade equals entire fresh schema')
     check(sql("SELECT COUNT(*) FROM permission WHERE mail IS NOT NULL", 'catalog_full').stdout.strip() == '0', '1.2.0/001 grants no mail permission')
     (work/'catalog_fresh.ini').write_text((work/'catalog_full.ini').read_text().replace('dbname = catalog_full', 'dbname = catalog_fresh'))
     cli('catalog_fresh', 'baseline'); before = history('catalog_fresh')
@@ -80,7 +80,7 @@ def run(c):
     # knowledge of 031 keeps its versions, releases and log and the reach it had (everyone with access to email, kept as 'email'), without a guessed folder.
     # Draft files of 033 (uploaded copies and forwarded parts) stay as they are; none becomes a document reference.
     fresh = schema('catalog_fresh')
-    for name, done in [('mail_from_twentyfive', 25), ('mail_from_twentyeight', 28), ('mail_from_twentynine', 29), ('mail_from_thirty', 30), ('mail_from_thirtyone', 31), ('mail_from_thirtytwo', 32), ('mail_from_thirtythree', 33)]:
+    for name, done in [('mail_from_twentyfive', 25), ('mail_from_twentyeight', 28), ('mail_from_twentynine', 29), ('mail_from_thirty', 30), ('mail_from_thirtyone', 31), ('mail_from_thirtytwo', 32), ('mail_from_thirtythree', 33), ('mail_from_thirtyfour', 34)]:
         actual(len(entries) + done); create(name); cli(name, 'baseline'); cli(name, 'apply'); actual()
         if done == 28:
             sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO mailsuggest (clientid,mailboxid,mailmessageid,userid,rawsha256,tone,state,requested) VALUES (7,1,1,1,REPEAT('a',64),'short','queued','2026-12-18 08:00:00')", name)
@@ -89,17 +89,32 @@ def run(c):
         if done == 30:
             sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO mailsuggest (clientid,mailboxid,mailmessageid,userid,rawsha256,tone,state,basis,text,requested) VALUES (7,1,1,1,REPEAT('a',64),'short','done',REPEAT('b',64),'Guten Tag','2026-12-18 08:00:00')", name)
         if done == 31:
-            sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO mailknowledge (id,clientid,title,created,createdby) VALUES (1,7,'Katalog K40','2026-12-01 08:00:00',1),(2,8,'Preisliste','2026-12-01 08:00:00',2);"
+            sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO client (id) VALUES (7),(8); INSERT INTO mailknowledge (id,clientid,title,created,createdby) VALUES (1,7,'Katalog K40','2026-12-01 08:00:00',1),(2,8,'Preisliste','2026-12-01 08:00:00',2);"
                 " INSERT INTO mailknowledgefile (id,clientid,knowledgeid,label,filename,contenttype,size,sha256,status,pages,audience,external,revision,created,createdby,modified,modifiedby)"
                 " VALUES (1,7,1,'2','k40.pdf','application/pdf',10,REPEAT('c',64),'ok',2,'customer',1,3,'2026-12-01 08:00:00',1,'2026-12-01 08:00:00',1),(2,8,2,'','preise.txt','text/plain',5,REPEAT('d',64),'ok',1,'internal',0,1,'2026-12-01 08:00:00',2,'2026-12-01 08:00:00',2);"
                 " INSERT INTO mailknowledgelog (clientid,fileid,action,actor,created) VALUES (7,1,'released',1,'2026-12-01 09:00:00')", name)
         if done == 32:
-            sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO mailknowledge (id,clientid,title,readers,created,createdby) VALUES (1,7,'Datenblatt K40','staff','2026-12-01 08:00:00',1);"
+            sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO client (id) VALUES (7),(8); INSERT INTO mailknowledge (id,clientid,title,readers,created,createdby) VALUES (1,7,'Datenblatt K40','staff','2026-12-01 08:00:00',1);"
                 " INSERT INTO mailknowledgefolder (id,clientid,name,readers,send,created,createdby,modified,modifiedby) VALUES (1,7,'Maxa','staff',1,'2026-12-01 08:00:00',1,'2026-12-01 08:00:00',1);"
                 " INSERT INTO mailknowledgeplace (clientid,knowledgeid,folderid,created,createdby) VALUES (7,1,1,'2026-12-01 08:00:00',1)", name)
         if done == 33:
             sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO maildraftfile (id,clientid,draftid,mailattachmentid,filename,contenttype,size,sha256,path,created)"
                 " VALUES (1,7,1,NULL,'Angebot.pdf','application/pdf',31,REPEAT('e',64),'files/mail/x/draft/1/e','2026-12-01 08:00:00'),(2,7,1,5,'Weitergeleitet.pdf','application/pdf',12,REPEAT('f',64),NULL,'2026-12-01 08:00:00')", name)
+        if done == 34:
+            # Two tenants with the same bytes, a document in a folder and a package, a withdrawn version, its text and log and a draft bound to a version.
+            sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO client (id) VALUES (7),(8); INSERT INTO mailknowledge (id,clientid,title,readers,send,created,createdby) VALUES (4,7,'Datenblatt K40','staff',1,'2026-12-01 08:00:00',1),(9,8,'Preisliste','email',NULL,'2026-12-02 08:00:00',2);"
+                " INSERT INTO mailknowledgefile (id,clientid,knowledgeid,label,language,filename,contenttype,size,sha256,status,pages,audience,external,send,withdrawn,revision,created,createdby,modified,modifiedby) VALUES"
+                " (5,7,4,'DE','de','k40.pdf','application/pdf',10,REPEAT('a',64),'ok',1,'customer',1,1,NULL,4,'2026-12-01 08:00:00',1,'2026-12-03 08:00:00',1),"
+                " (6,7,4,'EN','en','k40-en.pdf','application/pdf',11,REPEAT('b',64),'ok',1,NULL,NULL,NULL,'2026-12-04 08:00:00',2,'2026-12-01 09:00:00',1,'2026-12-04 08:00:00',1),"
+                " (8,8,9,'','de','preise.xlsx','application/zip',12,REPEAT('a',64),'stored',0,NULL,NULL,NULL,NULL,1,'2026-12-02 08:00:00',2,'2026-12-02 08:00:00',2);"
+                " INSERT INTO mailknowledgefolder (id,clientid,name,readers,send,created,createdby,modified,modifiedby) VALUES (3,7,'Bergcold','staff',1,'2026-12-01 08:00:00',1,'2026-12-01 08:00:00',1);"
+                " INSERT INTO mailknowledgefolder (id,clientid,parentid,name,created,createdby,modified,modifiedby) VALUES (4,7,3,'alt','2026-12-01 08:00:00',1,'2026-12-01 08:00:00',1);"
+                " INSERT INTO mailknowledgeplace (clientid,knowledgeid,folderid,created,createdby) VALUES (7,4,4,'2026-12-01 08:00:00',1);"
+                " INSERT INTO mailknowledgepassage (clientid,fileid,page,text,terms) VALUES (7,5,1,'K40 Seite',' K40 ');"
+                " INSERT INTO mailknowledgelog (clientid,fileid,knowledgeid,folderid,action,actor,created) VALUES (7,6,4,NULL,'withdrawn',1,'2026-12-04 08:00:00');"
+                " INSERT INTO mailknowledgepackage (id,clientid,name,created,createdby,modified,modifiedby) VALUES (2,7,'K40 Angebot','2026-12-01 08:00:00',1,'2026-12-01 08:00:00',1);"
+                " INSERT INTO mailknowledgepackageitem (clientid,packageid,knowledgeid,position,created,createdby) VALUES (7,2,4,1,'2026-12-01 08:00:00',1);"
+                " INSERT INTO maildraftfile (id,clientid,draftid,knowledgefileid,knowledgerevision,filename,contenttype,size,sha256,created) VALUES (3,7,1,5,4,'k40.pdf','application/pdf',10,REPEAT('a',64),'2026-12-05 08:00:00')", name)
         check(json.loads(cli(name, 'plan').stdout)['pending'] == ids[len(entries) + done:], 'Upgrade from 1.2.0/%03d plans the rest in order: ' % done + name)
         cli(name, 'apply')
         check(schema(name) == fresh and json.loads(cli(name, 'plan').stdout)['pending'] == [], 'Upgrade from 1.2.0/%03d equals the fresh schema: ' % done + name)
@@ -109,19 +124,32 @@ def run(c):
             check(sql("SELECT CONCAT_WS('|', tone, state, instruction, text, COALESCE(basis, 'none')) FROM mailsuggest", name).stdout.strip() == 'short|done|Lieferzeit offen|Guten Tag|none', 'A suggestion of 029 keeps text and note and gets no basis')
         if done == 30:
             check(sql("SELECT CONCAT_WS('|', state, text, basis = REPEAT('b',64), COALESCE(sources, 'none'), COALESCE(rights, 'none')) FROM mailsuggest", name).stdout.strip() == 'done|Guten Tag|1|none|none', 'A suggestion of 030 keeps its basis, without sources or rights marker')
-            check(sql("SELECT (SELECT COUNT(*) FROM mailaisource) + (SELECT COUNT(*) FROM mailknowledgefile) + (SELECT COUNT(*) FROM mailattachmenttext)", name).stdout.strip() == '0', 'The update releases nothing and creates no rows')
+            check(sql("SELECT (SELECT COUNT(*) FROM mailaisource) + (SELECT COUNT(*) FROM libraryversion) + (SELECT COUNT(*) FROM librarycontent) + (SELECT COUNT(*) FROM mailattachmenttext)", name).stdout.strip() == '0', 'The update releases nothing and creates no rows')
         if done == 31:
             kept = sql("SELECT GROUP_CONCAT(CONCAT_WS('|', k.id, k.readers, COALESCE(k.answers, 'n'), COALESCE(k.external, 'n'), COALESCE(k.send, 'n'), k.manufacturer = '', k.doctype = '', k.unclear = '', f.audience, f.external, COALESCE(f.send, 'n'), f.revision) ORDER BY k.id)"
-                       " FROM mailknowledge k JOIN mailknowledgefile f ON f.knowledgeid = k.id", name).stdout.strip()
+                       " FROM librarydocument k JOIN libraryversion f ON f.knowledgeid = k.id", name).stdout.strip()
             check(kept == '1|email|n|n|n|1|1|1|customer|1|n|3,2|email|n|n|n|1|1|1|internal|0|n|1', 'Knowledge of 031: same releases and revisions, the reach it had, nothing else decided: ' + kept)
-            check(sql("SELECT CONCAT((SELECT COUNT(*) FROM mailknowledgefolder), '|', (SELECT COUNT(*) FROM mailknowledgeplace), '|', (SELECT CONCAT_WS(',', fileid, action, COALESCE(knowledgeid, 'n'), COALESCE(folderid, 'n')) FROM mailknowledgelog))", name).stdout.strip() == '0|0|1,released,n,n',
+            check(sql("SELECT CONCAT((SELECT COUNT(*) FROM libraryfolder), '|', (SELECT COUNT(*) FROM libraryplace), '|', (SELECT CONCAT_WS(',', fileid, action, COALESCE(knowledgeid, 'n'), COALESCE(folderid, 'n')) FROM librarylog))", name).stdout.strip() == '0|0|1,released,n,n',
                   'No guessed folders or places; the log stays as it was')
         if done == 32:
-            check(sql("SELECT CONCAT((SELECT COUNT(*) FROM mailknowledgepackage), '|', (SELECT COUNT(*) FROM mailknowledgepackageitem), '|', (SELECT CONCAT_WS(',', k.readers, f.name, f.send) FROM mailknowledge k JOIN mailknowledgeplace p ON p.knowledgeid = k.id JOIN mailknowledgefolder f ON f.id = p.folderid))", name).stdout.strip() == '0|0|staff,Maxa,1',
+            check(sql("SELECT CONCAT((SELECT COUNT(*) FROM librarypackage), '|', (SELECT COUNT(*) FROM librarypackageitem), '|', (SELECT CONCAT_WS(',', k.readers, f.name, f.send) FROM librarydocument k JOIN libraryplace p ON p.knowledgeid = k.id JOIN libraryfolder f ON f.id = p.folderid))", name).stdout.strip() == '0|0|staff,Maxa,1',
                   'Documents of 032 keep their folders and decisions; no package is created')
         if done == 33:
             check(sql("SELECT GROUP_CONCAT(CONCAT_WS('|', id, filename, COALESCE(mailattachmentid, 'n'), COALESCE(path, 'n'), COALESCE(knowledgefileid, 'n'), COALESCE(knowledgerevision, 'n')) ORDER BY id) FROM maildraftfile", name).stdout.strip()
                   == '1|Angebot.pdf|n|files/mail/x/draft/1/e|n|n,2|Weitergeleitet.pdf|5|n|n|n', 'Draft files of 033 stay as they were; none becomes a document')
+        if done == 34:
+            versions = sql("SELECT GROUP_CONCAT(CONCAT_WS('|', v.id, v.clientid, v.knowledgeid, v.language, v.sha256 = REPEAT('a',64), COALESCE(v.audience, 'n'), COALESCE(v.send, 'n'), COALESCE(v.withdrawn, 'n'), v.revision, d.readers, COALESCE(d.record, 'n'), c.id IS NOT NULL) ORDER BY v.id)"
+                           " FROM libraryversion v JOIN librarydocument d ON d.id = v.knowledgeid LEFT JOIN librarycontent c ON c.clientid = v.clientid AND c.sha256 = v.sha256 AND c.size = v.size", name).stdout.strip()
+            check(versions == '5|7|4|de|1|customer|1|n|4|staff|n|1,6|7|4|en|0|n|n|2026-12-04 08:00:00|2|staff|n|1,8|8|9|de|1|n|n|n|1|email|n|1',
+                  'Versions of 034 keep ids, tenants, languages, hashes, releases, withdrawal and revisions, each with its content: ' + versions)
+            check(sql("SELECT CONCAT((SELECT GROUP_CONCAT(CONCAT_WS('|', clientid, size, contenttype) ORDER BY clientid, sha256) FROM librarycontent), '#', (SELECT COUNT(*) FROM libraryuse))", name).stdout.strip()
+                  == '7|10|application/pdf,7|11|application/pdf,8|12|application/zip#0', 'One content per tenant and hash, also for the same bytes in two tenants; no use is invented')
+            check(sql("SELECT CONCAT_WS('#', (SELECT GROUP_CONCAT(CONCAT_WS('|', id, COALESCE(parentid, 'n'), name) ORDER BY id) FROM libraryfolder), (SELECT CONCAT_WS('|', knowledgeid, folderid) FROM libraryplace),"
+                      " (SELECT CONCAT_WS('|', fileid, page, text) FROM librarypassage), (SELECT CONCAT_WS('|', fileid, knowledgeid, action) FROM librarylog), (SELECT CONCAT_WS('|', p.name, i.knowledgeid) FROM librarypackage p JOIN librarypackageitem i ON i.packageid = p.id),"
+                      " (SELECT CONCAT_WS('|', d.id, d.knowledgefileid, d.knowledgerevision, v.filename) FROM maildraftfile d JOIN libraryversion v ON v.id = d.knowledgefileid))", name).stdout.strip()
+                  == '3|n|Bergcold,4|3|alt#4|4#5|1|K40 Seite#6|4|withdrawn#K40 Angebot|4#3|5|4|k40.pdf', 'Folders, places, text, log, packages and the draft bound to its version stay under the new names')
+            check('foreign key' in sql("INSERT INTO libraryversion (clientid,knowledgeid,filename,contenttype,size,sha256,status,created,createdby,modified,modifiedby) VALUES (7,4,'x.pdf','application/pdf',1,REPEAT('9',64),'ok',NOW(),1,NOW(),1)", name, success=False).stderr.lower(),
+                  'A version needs a recorded content of its own tenant')
 
     selection_sql = (root/'install/config/migrations'/ids[5]).read_text()
     selection_first = re.search(r'CREATE TABLE `selectionconfiguration`.*?;', selection_sql, re.S)[0]

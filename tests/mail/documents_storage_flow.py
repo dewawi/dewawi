@@ -155,7 +155,7 @@ check(all(place(61, f'{name}\nSynthetische Testunterlage.'.encode())[0] for name
 check(place(61, b'Preisliste\nSynthetische Testunterlage.')[1], 'The older place is kept')
 status, _, _ = admin61.upload('Neu.txt', b'Neu\nSynthetische Testunterlage.')
 check(status == 302 and place(61, b'Neu\nSynthetische Testunterlage.') == [True, False], 'Protected: a new upload goes only into the library')
-file_id = int(php("echo json_encode($db->fetchOne(\"SELECT id FROM mailknowledgefile WHERE clientid = 61 AND filename = 'Preisliste.txt'\"));"))
+file_id = int(php("echo json_encode($db->fetchOne(\"SELECT id FROM libraryversion WHERE clientid = 61 AND filename = 'Preisliste.txt'\"));"))
 status, body, _ = admin61.open(f'/documents/file/id/{file_id}')
 check(status == 200 and body.startswith('Preisliste'), f'Download read from the library ({status})')
 stored = php('echo json_encode(DEEC_Storage::library(61, "' + sha(b'Preisliste\nSynthetische Testunterlage.') + '"));')

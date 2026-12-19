@@ -4329,7 +4329,7 @@ CREATE TABLE `mailguideline` (
   CONSTRAINT `mailguideline_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `mailknowledge` (
+CREATE TABLE `librarydocument` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
   `title` varchar(200) NOT NULL,
@@ -4342,14 +4342,29 @@ CREATE TABLE `mailknowledge` (
   `itemnumber` varchar(100) NOT NULL DEFAULT '',
   `doctype` varchar(16) CHARACTER SET ascii NOT NULL DEFAULT '',
   `unclear` varchar(100) CHARACTER SET ascii NOT NULL DEFAULT '',
+  `record` varchar(40) CHARACTER SET ascii DEFAULT NULL,
+  `recordid` int(11) DEFAULT NULL,
   `created` datetime NOT NULL,
   `createdby` int(11) NOT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `client_id` (`clientid`, `id`),
   KEY `client_title` (`clientid`, `title`),
-  CONSTRAINT `mailknowledge_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+  KEY `client_record` (`clientid`, `record`, `recordid`),
+  CONSTRAINT `librarydocument_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `mailknowledgefile` (
+CREATE TABLE `librarycontent` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `sha256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `size` int(10) unsigned NOT NULL,
+  `contenttype` varchar(129) CHARACTER SET ascii NOT NULL,
+  `created` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `client_sha256` (`clientid`, `sha256`),
+  CONSTRAINT `librarycontent_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE `libraryversion` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
   `knowledgeid` int(11) NOT NULL,
@@ -4375,9 +4390,11 @@ CREATE TABLE `mailknowledgefile` (
   `modified` datetime NOT NULL,
   `modifiedby` int(11) NOT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `client_sha256` (`clientid`, `sha256`),
+  UNIQUE KEY `client_id` (`clientid`, `id`),
   KEY `knowledge` (`knowledgeid`),
-  CONSTRAINT `mailknowledgefile_knowledge` FOREIGN KEY (`knowledgeid`) REFERENCES `mailknowledge` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+  KEY `content` (`clientid`, `sha256`),
+  CONSTRAINT `libraryversion_document` FOREIGN KEY (`knowledgeid`) REFERENCES `librarydocument` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `libraryversion_content` FOREIGN KEY (`clientid`, `sha256`) REFERENCES `librarycontent` (`clientid`, `sha256`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `maildraftfile` (
@@ -4397,10 +4414,10 @@ CREATE TABLE `maildraftfile` (
   KEY `draft` (`clientid`, `draftid`),
   KEY `knowledgefile` (`knowledgefileid`),
   CONSTRAINT `maildraftfile_draft` FOREIGN KEY (`clientid`, `draftid`) REFERENCES `maildraft` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT `maildraftfile_knowledgefile` FOREIGN KEY (`knowledgefileid`) REFERENCES `mailknowledgefile` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+  CONSTRAINT `maildraftfile_knowledgefile` FOREIGN KEY (`knowledgefileid`) REFERENCES `libraryversion` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `mailknowledgefolder` (
+CREATE TABLE `libraryfolder` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
   `parentid` int(11) DEFAULT NULL,
@@ -4416,11 +4433,11 @@ CREATE TABLE `mailknowledgefolder` (
   PRIMARY KEY (`id`),
   KEY `client_parent_name` (`clientid`, `parentid`, `name`),
   KEY `parent` (`parentid`),
-  CONSTRAINT `mailknowledgefolder_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT `mailknowledgefolder_parent` FOREIGN KEY (`parentid`) REFERENCES `mailknowledgefolder` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+  CONSTRAINT `libraryfolder_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `libraryfolder_parent` FOREIGN KEY (`parentid`) REFERENCES `libraryfolder` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `mailknowledgeplace` (
+CREATE TABLE `libraryplace` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
   `knowledgeid` int(11) NOT NULL,
@@ -4431,11 +4448,11 @@ CREATE TABLE `mailknowledgeplace` (
   UNIQUE KEY `knowledge_folder` (`knowledgeid`, `folderid`),
   KEY `client_folder` (`clientid`, `folderid`),
   KEY `folder` (`folderid`),
-  CONSTRAINT `mailknowledgeplace_knowledge` FOREIGN KEY (`knowledgeid`) REFERENCES `mailknowledge` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT `mailknowledgeplace_folder` FOREIGN KEY (`folderid`) REFERENCES `mailknowledgefolder` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+  CONSTRAINT `libraryplace_document` FOREIGN KEY (`knowledgeid`) REFERENCES `librarydocument` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `libraryplace_folder` FOREIGN KEY (`folderid`) REFERENCES `libraryfolder` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `mailknowledgepackage` (
+CREATE TABLE `librarypackage` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
   `name` varchar(120) NOT NULL,
@@ -4446,10 +4463,10 @@ CREATE TABLE `mailknowledgepackage` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `client_id` (`clientid`, `id`),
   KEY `client_name` (`clientid`, `name`),
-  CONSTRAINT `mailknowledgepackage_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+  CONSTRAINT `librarypackage_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `mailknowledgepackageitem` (
+CREATE TABLE `librarypackageitem` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
   `packageid` int(11) NOT NULL,
@@ -4461,11 +4478,11 @@ CREATE TABLE `mailknowledgepackageitem` (
   UNIQUE KEY `package_knowledge` (`packageid`, `knowledgeid`),
   KEY `client_package` (`clientid`, `packageid`),
   KEY `knowledge` (`knowledgeid`),
-  CONSTRAINT `mailknowledgepackageitem_package` FOREIGN KEY (`clientid`, `packageid`) REFERENCES `mailknowledgepackage` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT `mailknowledgepackageitem_knowledge` FOREIGN KEY (`knowledgeid`) REFERENCES `mailknowledge` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+  CONSTRAINT `librarypackageitem_package` FOREIGN KEY (`clientid`, `packageid`) REFERENCES `librarypackage` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `librarypackageitem_document` FOREIGN KEY (`knowledgeid`) REFERENCES `librarydocument` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `mailknowledgepassage` (
+CREATE TABLE `librarypassage` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
   `fileid` int(11) NOT NULL,
@@ -4476,10 +4493,10 @@ CREATE TABLE `mailknowledgepassage` (
   PRIMARY KEY (`id`),
   KEY `file_page` (`fileid`, `page`),
   KEY `client` (`clientid`),
-  CONSTRAINT `mailknowledgepassage_file` FOREIGN KEY (`fileid`) REFERENCES `mailknowledgefile` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
+  CONSTRAINT `librarypassage_version` FOREIGN KEY (`fileid`) REFERENCES `libraryversion` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `mailknowledgelog` (
+CREATE TABLE `librarylog` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `clientid` int(11) NOT NULL,
   `fileid` int(11) DEFAULT NULL,
@@ -4492,7 +4509,25 @@ CREATE TABLE `mailknowledgelog` (
   KEY `file` (`clientid`, `fileid`, `id`),
   KEY `client_knowledge` (`clientid`, `knowledgeid`, `id`),
   KEY `client_folder` (`clientid`, `folderid`, `id`),
-  CONSTRAINT `mailknowledgelog_file` FOREIGN KEY (`fileid`) REFERENCES `mailknowledgefile` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+  CONSTRAINT `librarylog_version` FOREIGN KEY (`fileid`) REFERENCES `libraryversion` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE `libraryuse` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `documentid` int(11) NOT NULL,
+  `versionid` int(11) DEFAULT NULL,
+  `recordclientid` int(11) NOT NULL,
+  `record` varchar(40) CHARACTER SET ascii NOT NULL,
+  `recordid` int(11) NOT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `record_document` (`recordclientid`, `record`, `recordid`, `documentid`),
+  KEY `client_document` (`clientid`, `documentid`),
+  KEY `client_version` (`clientid`, `versionid`),
+  CONSTRAINT `libraryuse_document` FOREIGN KEY (`clientid`, `documentid`) REFERENCES `librarydocument` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `libraryuse_version` FOREIGN KEY (`clientid`, `versionid`) REFERENCES `libraryversion` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `libraryuse_record_client` FOREIGN KEY (`recordclientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `mailsuggest` (

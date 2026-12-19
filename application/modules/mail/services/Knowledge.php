@@ -3,8 +3,8 @@
 /**
  * The tenant's company knowledge for answers (Admin > Künstliche Intelligenz > Firmenwissen): documents the tenant's
  * administrators upload on purpose (single files, several or a chosen folder; never a drive scan), each a version of a
- * document (mailknowledge, mailknowledgefile) whose text is read locally (Mail_Service_Text) and kept page by page with
- * the item numbers found (mailknowledgepassage). Three decisions are kept apart: who may read it (every user of the
+ * document (librarydocument, libraryversion) whose text is read locally (Mail_Service_Text) and kept page by page with
+ * the item numbers found (librarypassage). Three decisions are kept apart: who may read it (every user of the
  * tenant with access to email, also for internal documents), whether it may back statements to customers (audience
  * customer; new versions stay internal) and whether its excerpts may go to the external AI (external, only for a version
  * released for customers). Who may read and use what is decided by folder, document and version and checked in one
@@ -164,7 +164,7 @@ final class Mail_Service_Knowledge
 		$now = gmdate('Y-m-d H:i:s');
 		$this->db->beginTransaction();
 		try {
-			$row = $this->db->fetchRow('SELECT * FROM mailknowledgefile WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $fileId]);
+			$row = $this->db->fetchRow('SELECT * FROM libraryversion WHERE clientid = ? AND id = ? AND knowledgeid IN (SELECT id FROM librarydocument WHERE record IS NULL) FOR UPDATE', [$this->clientId, $fileId]);
 			if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			if ((int)$row['revision'] !== $revision) throw new DomainException('KNOWLEDGE_CONFLICT');
 			if ($row['withdrawn'] !== null) throw new DomainException('KNOWLEDGE_WITHDRAWN');
@@ -175,10 +175,10 @@ final class Mail_Service_Knowledge
 			if ($row['external'] !== ($external === null ? null : (string)$external)) $actions[] = $external ? 'external_on' : 'external_off';
 			if ($row['validfrom'] !== $dates['validfrom'] || $row['validuntil'] !== $dates['validuntil']) $actions[] = 'validity';
 			$details = $row['label'] !== $label || (string)$row['language'] !== $language;
-			$this->db->update('mailknowledgefile', ['label' => $label, 'language' => $language !== '' ? $language : null, 'audience' => $stored, 'external' => $external, 'modified' => $now, 'modifiedby' => $this->userId]
+			$this->db->update('libraryversion', ['label' => $label, 'language' => $language !== '' ? $language : null, 'audience' => $stored, 'external' => $external, 'modified' => $now, 'modifiedby' => $this->userId]
 				+ $dates + ($actions ? ['revision' => new Zend_Db_Expr('revision + 1')] : []), ['id = ?' => $fileId]);
-			$document = $this->db->fetchRow('SELECT id, title FROM mailknowledge WHERE clientid = ? AND id = ?', [$this->clientId, (int)$row['knowledgeid']]);
-			if ($document['title'] !== $title) { $this->db->update('mailknowledge', ['title' => $title], ['id = ?' => (int)$document['id']]); $details = true; }
+			$document = $this->db->fetchRow('SELECT id, title FROM librarydocument WHERE clientid = ? AND id = ?', [$this->clientId, (int)$row['knowledgeid']]);
+			if ($document['title'] !== $title) { $this->db->update('librarydocument', ['title' => $title], ['id = ?' => (int)$document['id']]); $details = true; }
 			if ($details) $actions[] = 'edited';
 			foreach ($actions as $action) $this->log($fileId, $action, $now);
 			$this->db->commit();
@@ -199,17 +199,17 @@ final class Mail_Service_Knowledge
 	{
 		if (Mail_Service_Text::reader() === null) throw new DomainException('KNOWLEDGE_NO_READER');
 		$file = $this->file($fileId);
-		$row = $this->db->fetchRow('SELECT contenttype, filename FROM mailknowledgefile WHERE clientid = ? AND id = ?', [$this->clientId, $fileId]);
+		$row = $this->db->fetchRow('SELECT contenttype, filename FROM libraryversion WHERE clientid = ? AND id = ?', [$this->clientId, $fileId]);
 		$kind = Mail_Service_Text::kind($row['filename'], $row['contenttype'], $file['content']);
 		$text = $kind === null ? ['status' => 'unsupported', 'pages' => [], 'missing' => [], 'more' => false] : Mail_Service_Text::extract($kind, $file['content']);
 		$now = gmdate('Y-m-d H:i:s');
 		$this->db->beginTransaction();
 		try {
-			$current = $this->db->fetchRow('SELECT revision, status, withdrawn FROM mailknowledgefile WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $fileId]);
+			$current = $this->db->fetchRow('SELECT revision, status, withdrawn FROM libraryversion WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $fileId]);
 			if ((int)$current['revision'] !== $revision || $current['withdrawn'] !== null || $current['status'] !== 'unavailable') throw new DomainException('KNOWLEDGE_CONFLICT');
-			$this->db->update('mailknowledgefile', ['status' => $text['status'], 'pages' => count($text['pages']), 'missing' => $text['missing'] ? implode(',', $text['missing']) : null, 'more' => (int)$text['more'],
+			$this->db->update('libraryversion', ['status' => $text['status'], 'pages' => count($text['pages']), 'missing' => $text['missing'] ? implode(',', $text['missing']) : null, 'more' => (int)$text['more'],
 				'language' => self::language(implode("\n", $text['pages'])), 'revision' => new Zend_Db_Expr('revision + 1'), 'modified' => $now, 'modifiedby' => $this->userId], ['id = ?' => $fileId]);
-			$this->db->delete('mailknowledgepassage', ['clientid = ?' => $this->clientId, 'fileid = ?' => $fileId]);
+			$this->db->delete('librarypassage', ['clientid = ?' => $this->clientId, 'fileid = ?' => $fileId]);
 			self::storePassages($this->db, $this->clientId, $fileId, $text);
 			$this->log($fileId, 'reread', $now);
 			$this->db->commit();
@@ -226,7 +226,7 @@ final class Mail_Service_Knowledge
 		foreach ($text['pages'] as $page => $content) {
 			if (in_array($page, $text['missing'], true)) continue;
 			$terms = self::terms($content);
-			$db->insert('mailknowledgepassage', ['clientid' => $clientId, 'fileid' => $fileId, 'page' => $page, 'section' => mb_substr(strtok($content, "\n") ?: '', 0, 200, 'UTF-8'),
+			$db->insert('librarypassage', ['clientid' => $clientId, 'fileid' => $fileId, 'page' => $page, 'section' => mb_substr(strtok($content, "\n") ?: '', 0, 200, 'UTF-8'),
 				'text' => mb_substr($content, 0, 20000, 'UTF-8'), 'terms' => mb_substr(' ' . implode(' ', array_merge($terms['items'], $terms['products'])) . ' ', 0, 1000, 'UTF-8')]);
 		}
 	}
@@ -241,10 +241,10 @@ final class Mail_Service_Knowledge
 		$now = gmdate('Y-m-d H:i:s');
 		$this->db->beginTransaction();
 		try {
-			$row = $this->db->fetchRow('SELECT revision, withdrawn FROM mailknowledgefile WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $fileId]);
+			$row = $this->db->fetchRow('SELECT revision, withdrawn FROM libraryversion WHERE clientid = ? AND id = ? AND knowledgeid IN (SELECT id FROM librarydocument WHERE record IS NULL) FOR UPDATE', [$this->clientId, $fileId]);
 			if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			if ((int)$row['revision'] !== $revision || $row['withdrawn'] !== null) throw new DomainException('KNOWLEDGE_CONFLICT');
-			$this->db->update('mailknowledgefile', ['withdrawn' => $now, 'external' => 0, 'revision' => new Zend_Db_Expr('revision + 1'), 'modified' => $now, 'modifiedby' => $this->userId], ['id = ?' => $fileId]);
+			$this->db->update('libraryversion', ['withdrawn' => $now, 'external' => 0, 'revision' => new Zend_Db_Expr('revision + 1'), 'modified' => $now, 'modifiedby' => $this->userId], ['id = ?' => $fileId]);
 			$this->log($fileId, 'withdrawn', $now);
 			$this->db->commit();
 		} catch (Throwable $exception) {
@@ -263,10 +263,10 @@ final class Mail_Service_Knowledge
 		$current = array_flip($access->current());
 		$rights = $access->rights();
 		$reach = $access->reach();
-		$files = $this->db->fetchAll('SELECT f.*, k.title, u.name AS modifiedname FROM mailknowledgefile f JOIN mailknowledge k ON k.id = f.knowledgeid AND k.clientid = f.clientid'
-			. ' LEFT JOIN user u ON u.id = f.modifiedby AND u.clientid = f.clientid WHERE f.clientid = ? ORDER BY k.title, k.id, f.id DESC', [$this->clientId]);
+		$files = $this->db->fetchAll('SELECT f.*, k.title, u.name AS modifiedname FROM libraryversion f JOIN librarydocument k ON k.id = f.knowledgeid AND k.clientid = f.clientid'
+			. ' LEFT JOIN user u ON u.id = f.modifiedby AND u.clientid = f.clientid WHERE f.clientid = ? AND k.record IS NULL ORDER BY k.title, k.id, f.id DESC', [$this->clientId]);
 		$logs = [];
-		foreach ($this->db->fetchAll('SELECT l.fileid, l.action, l.created, u.name FROM mailknowledgelog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid WHERE l.clientid = ? ORDER BY l.id DESC', [$this->clientId]) as $log) {
+		foreach ($this->db->fetchAll('SELECT l.fileid, l.action, l.created, u.name FROM librarylog l LEFT JOIN user u ON u.id = l.actor AND u.clientid = l.clientid WHERE l.clientid = ? ORDER BY l.id DESC', [$this->clientId]) as $log) {
 			if (count($logs[$log['fileid']] ?? []) < 5) $logs[$log['fileid']][] = $log;
 		}
 		$documents = [];
@@ -295,8 +295,8 @@ final class Mail_Service_Knowledge
 		$rights = $this->access()->rights();
 		$words = $terms['items'] ?: $terms['products'];
 		if (!$current || !$words) return [];
-		$rows = $this->db->fetchAll('SELECT p.id, p.fileid, p.page, p.section, p.text, p.terms, f.label, f.language, f.external, f.revision, f.knowledgeid, f.status, f.missing, f.more, k.title FROM mailknowledgepassage p'
-			. ' JOIN mailknowledgefile f ON f.id = p.fileid AND f.clientid = p.clientid JOIN mailknowledge k ON k.id = f.knowledgeid AND k.clientid = f.clientid'
+		$rows = $this->db->fetchAll('SELECT p.id, p.fileid, p.page, p.section, p.text, p.terms, f.label, f.language, f.external, f.revision, f.knowledgeid, f.status, f.missing, f.more, k.title FROM librarypassage p'
+			. ' JOIN libraryversion f ON f.id = p.fileid AND f.clientid = p.clientid JOIN librarydocument k ON k.id = f.knowledgeid AND k.clientid = f.clientid'
 			. ' WHERE p.clientid = ? AND p.fileid IN (' . implode(',', $current) . ') AND (' . implode(' OR ', array_fill(0, count($words), 'p.terms LIKE ?')) . ') ORDER BY p.fileid, p.page',
 			array_merge([$this->clientId], array_map(static fn(string $word) => '% ' . addcslashes($word, '%_\\') . ' %', $words)));
 		// Another language only for terms no passage in the language of the answer names.
@@ -327,8 +327,8 @@ final class Mail_Service_Knowledge
 		$readable = array_keys(array_filter($rights, static fn(array $right) => $right['read']));
 		if (!$words || !$readable) return [];
 		$current = array_flip($this->current());
-		$rows = $this->db->fetchAll('SELECT p.id, p.fileid, p.page, p.section, p.text, f.label, f.language, k.title FROM mailknowledgepassage p'
-			. ' JOIN mailknowledgefile f ON f.id = p.fileid AND f.clientid = p.clientid JOIN mailknowledge k ON k.id = f.knowledgeid AND k.clientid = f.clientid'
+		$rows = $this->db->fetchAll('SELECT p.id, p.fileid, p.page, p.section, p.text, f.label, f.language, k.title FROM librarypassage p'
+			. ' JOIN libraryversion f ON f.id = p.fileid AND f.clientid = p.clientid JOIN librarydocument k ON k.id = f.knowledgeid AND k.clientid = f.clientid'
 			. ' WHERE p.clientid = ? AND f.withdrawn IS NULL AND p.fileid IN (' . implode(',', $readable) . ') AND ' . implode(' AND ', array_fill(0, count($words), '(p.terms LIKE ? OR p.text LIKE ?)')) . ' ORDER BY f.id DESC, p.page LIMIT 50',
 			array_merge([$this->clientId], ...array_map(static fn(string $word) => ['% ' . addcslashes(mb_strtoupper($word, 'UTF-8'), '%_\\') . ' %', '%' . addcslashes($word, '%_\\') . '%'], $words)));
 		foreach ($rows as &$row) {
@@ -345,10 +345,10 @@ final class Mail_Service_Knowledge
 	/** A passage with its document for staff (no AI call), or null when it is not the tenant's, withdrawn or not for this user. */
 	public function passage(int $id): ?array
 	{
-		$row = $this->db->fetchRow('SELECT p.id, p.fileid, p.page, p.section, p.text, f.label, f.knowledgeid, f.language, f.validfrom, f.validuntil, f.pages, f.status, k.title FROM mailknowledgepassage p'
-			. ' JOIN mailknowledgefile f ON f.id = p.fileid AND f.clientid = p.clientid JOIN mailknowledge k ON k.id = f.knowledgeid AND k.clientid = f.clientid WHERE p.clientid = ? AND p.id = ? AND f.withdrawn IS NULL',
+		$row = $this->db->fetchRow('SELECT p.id, p.fileid, p.page, p.section, p.text, f.label, f.knowledgeid, f.language, f.validfrom, f.validuntil, f.pages, f.status, k.title FROM librarypassage p'
+			. ' JOIN libraryversion f ON f.id = p.fileid AND f.clientid = p.clientid JOIN librarydocument k ON k.id = f.knowledgeid AND k.clientid = f.clientid WHERE p.clientid = ? AND p.id = ? AND f.withdrawn IS NULL',
 			[$this->clientId, $id]);
-		$rights = $row ? $this->access()->rights()[(int)$row['fileid']] : null;
+		$rights = $row ? $this->access()->rights()[(int)$row['fileid']] ?? null : null;
 		return $rights && $rights['read'] ? $row + ['current' => in_array((int)$row['fileid'], $this->current(), true), 'answers' => $rights['answers'], 'external' => $rights['external']] : null;
 	}
 

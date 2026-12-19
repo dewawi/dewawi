@@ -11,8 +11,11 @@ use: the documents page, the search on a message, suggestions, the AI excerpts a
 are stored once per tenant, content-addressed by their SHA-256, in the protected library
 `files/library/<tenant>/<xx>/<sha256>` (see [File storage](#file-storage-fileslibrary)); a document in
 several folders and the same file uploaded twice are never copied.
-The tables keep their historical names (`mailknowledge`, `mailknowledgefile`, `mailknowledgefolder`,
-`mailknowledgeplace`, `mailknowledgelog`, `mailknowledgepassage`).
+The tables are named for every module since migration 035 (see [Data and update](#data-and-update)):
+`librarydocument` (a document), `libraryversion` (its versions), `librarycontent` (each stored content
+of a tenant once), `libraryfolder`, `libraryplace`, `librarypassage`, `librarylog`, `librarypackage`,
+`librarypackageitem` and `libraryuse` (documents a record uses). Some columns keep their historical
+names (`knowledgeid` for the document, `fileid` for the version).
 
 ## Permission and existing company knowledge
 
@@ -295,6 +298,29 @@ Migration `1.1.9-1.2.0/034-mail-draft-documents.sql` adds `maildraftfile.knowled
 decisions the author saw) with a foreign key to `mailknowledgefile`. Existing draft files stay as they
 are. It alters an existing table and adds a foreign key, so a plan containing it runs on the terminal
 route.
+
+Migration `1.1.9-1.2.0/035-document-library.sql` gives the tables of 031–033 neutral names
+(`mailknowledge` → `librarydocument`, `mailknowledgefile` → `libraryversion`, `mailknowledgefolder` →
+`libraryfolder`, `mailknowledgeplace` → `libraryplace`, `mailknowledgepassage` → `librarypassage`,
+`mailknowledgelog` → `librarylog`, `mailknowledgepackage` → `librarypackage`,
+`mailknowledgepackageitem` → `librarypackageitem`) and renames their foreign keys; rows, ids, columns,
+releases, revisions, withdrawals, languages, dates and the log stay, and `maildraftfile.knowledgefileid`
+refers to `libraryversion` (a draft keeps the version it was bound to). It adds:
+
+- `librarycontent`: each content of a tenant once (SHA-256, size, checked type), filled from the
+  versions. The uniqueness per tenant and SHA-256 moves from the version to the content: a version
+  refers to its content by `(clientid, sha256)`. Importing the same files again still finds the
+  document of the library that has them (nothing is added twice); a record's own file with the same
+  bytes becomes a document of its own with its own rights and history, stored once. Tenants never share
+  a content, also for identical bytes.
+- `librarydocument.record`, `recordid`: a document kept with one record only (for example
+  `contacts/contact` 17). It is not part of the library: not in folders, search, packages, suggestions
+  or the knowledge page, and read with the permission of its record.
+- `libraryuse`: a document of the library used by a record, optionally bound to one version. A use
+  grants nothing: who opens the record sees the document only when the library lets them read it.
+
+It renames tables, adds keys and foreign keys to existing tables and copies rows, so a plan containing it
+runs on the terminal route. The physical files (`files/library`, task A) are not touched.
 
 After the update, administrators decide who reads or manages documents: *Benutzer bearbeiten >
 Berechtigungen > DEFAULT > documents* (*Ansehen* to read, *Bearbeiten* to manage).

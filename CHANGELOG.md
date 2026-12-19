@@ -970,6 +970,14 @@ Entwicklungsstand.
 
 ### SQL/Schema
 
+- Migration `1.1.9-1.2.0/035-document-library.sql`: die Tabellen der Unterlagen heißen
+  modulneutral `librarydocument`, `libraryversion`, `libraryfolder`, `libraryplace`,
+  `librarypassage`, `librarylog`, `librarypackage`, `librarypackageitem` (vorher `mailknowledge*`);
+  IDs, Spalten, Freigaben, Revisionen und Protokoll bleiben, Entwürfe behalten ihre gebundene
+  Fassung. Neu: `librarycontent` (jeder Dateiinhalt einmal je Mandant; die Eindeutigkeit liegt jetzt
+  am Inhalt statt an der Fassung), `librarydocument.record`/`recordid` (Datei, die nur zu einem
+  Datensatz gehört) und `libraryuse` (Unterlagen, die ein Datensatz verwendet). Nur über den
+  Terminalweg des Updates. `structure.sql` enthält denselben Endstand.
 - Migration `1.1.9-1.2.0/001-mail-imap-sync.sql`: Berechtigungsspalte `permission.mail`,
   Verbindungs-, Abruf- und Zugangsdatenspalten in `mailbox`, Tabellen `mailfolder`,
   `mailskip`, `mailmessagesource`, `mailmessageuser`, `mailboxlog`, `mailworker`.
@@ -1110,6 +1118,8 @@ Entwicklungsstand.
 
 ### Upgrade-Hinweise
 
+- Migration 035 (Unterlagen unter neuen Tabellennamen) läuft über den Terminalweg des Updates; eigene
+  Auswertungen oder Sicherungsskripte, die `mailknowledge*` nennen, auf `library*` umstellen.
 - Dateiablage der Unterlagen: nach dem Update unter *Einstellungen › System › Dateiablage* den
   Schutz prüfen (Webserver ohne `.htaccess`-Unterstützung brauchen die Regeln aus
   [Dateiablage](docs/documents.md#file-storage-fileslibrary)), dann je Mandant „In die Ablage

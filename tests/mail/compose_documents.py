@@ -99,7 +99,7 @@ $m->folderRules($intern, ['readers' => 'staff', 'answers' => '0', 'external' => 
 $sheet = static fn(string $maker, string $item, int $version, string $kit, string $language = 'de') => TestDocuments::pdf([($language === 'de' ? 'DATENBLATT' : 'DATASHEET') . " $maker K40 · VERSION $version\nArtikel $item\n"
 	. ($language === 'de' ? 'Montagesatz' : 'Mounting kit') . " $kit\nSynthetische Testunterlage"]);
 $set = static function (int $file, string $language, string $label, ?string $from, ?string $until = null) use ($db): void {
-	$db->update('mailknowledgefile', ['language' => $language, 'label' => $label, 'validfrom' => $from, 'validuntil' => $until], ['id = ?' => $file]);
+	$db->update('libraryversion', ['language' => $language, 'label' => $label, 'validfrom' => $from, 'validuntil' => $until], ['id = ?' => $file]);
 };
 $v1 = $m->add('Datenblatt.pdf', 'application/pdf', $sheet('Kaltwerk', 'DEMO-40-B', 1, 'B-09'), 'pdf', $kaltwerk);
 $en = $m->add('Datenblatt.pdf', 'application/pdf', $sheet('Kaltwerk', 'DEMO-40-B', 2, 'B-26', 'en'), 'pdf', $kaltwerk);
@@ -123,7 +123,7 @@ foreach (['A', 'B'] as $part) {
 	$set(end($big), 'de', '1', null);
 }
 $legacy = $m->add('Altkatalog.pdf', 'application/pdf', TestDocuments::pdf(["ALTKATALOG\nArtikel DEMO-10-X"]), 'pdf', null);
-$db->update('mailknowledge', ['readers' => 'email', 'send' => 1], ['id = ?' => $legacy['knowledge']]);
+$db->update('librarydocument', ['readers' => 'email', 'send' => 1], ['id = ?' => $legacy['knowledge']]);
 $set($legacy['id'], 'de', '1', null);
 $package = (new Application_Service_DocumentPackages($db, $m))->create('K40 Angebot', [$v2['knowledge'], $nordSheet['knowledge'], $prices['knowledge']]);
 mailActor(6506, 26, 1);
@@ -205,7 +205,7 @@ def files(draft):
 
 def central(file_id):
     """The stored original of a version: present and unchanged."""
-    return php(f'''$row = $db->fetchRow('SELECT clientid, sha256, size FROM mailknowledgefile WHERE id = {file_id}');
+    return php(f'''$row = $db->fetchRow('SELECT clientid, sha256, size FROM libraryversion WHERE id = {file_id}');
 $path = Mail_Model_Database::knowledgePath((int)$row['clientid'], $row['sha256']);
 echo json_encode(is_file(BASE_PATH . '/' . $path) && hash_file('sha256', BASE_PATH . '/' . $path) === $row['sha256']);''')
 
@@ -300,7 +300,7 @@ check(writer.post('/mail/compose/attach', fields + [('documents[]', 'x')])[0] ==
 # Removing a document from the draft never touches the central original.
 nord_row = [f['id'] for f in files(DRAFT) if f['knowledgefileid'] == str(NORD)][0]
 check(writer.post('/mail/compose/unfile', fields + [('remove', nord_row)])[0] == 302 and [f['knowledgefileid'] for f in files(DRAFT)] == [str(V2)] and central(NORD)
-      and one(f'SELECT COUNT(*) FROM mailknowledgefile WHERE id = {NORD} AND withdrawn IS NULL') == '1', 'Removed from the draft, the original stays')
+      and one(f'SELECT COUNT(*) FROM libraryversion WHERE id = {NORD} AND withdrawn IS NULL') == '1', 'Removed from the draft, the original stays')
 # An uploaded file of the author's own beside it.
 pdf = b'%PDF-1.4\n% eigene Anlage\n%%EOF\n'
 boundary = 'docs' + os.urandom(6).hex()
@@ -347,10 +347,10 @@ check('notice=renewed' in location(writer.post('/mail/compose/renew', fields + [
 # and only the author's choice brings it in.
 v3 = php(f'''mailActor(6502, 25, 1); $m = new Application_Service_Documents($db, 25, 6502);
 $v3 = $m->add('Datenblatt.pdf', 'application/pdf', TestDocuments::pdf(["DATENBLATT Kaltwerk K40 · VERSION 3\\nArtikel DEMO-40-B\\nMontagesatz B-26 (neue Ausführung)"]), 'pdf', {F['kaltwerk']});
-$db->update('mailknowledgefile', ['language' => 'de', 'label' => '3', 'validfrom' => gmdate('Y-m-d', time() + 86400)], ['id = ?' => $v3['id']]);
+$db->update('libraryversion', ['language' => 'de', 'label' => '3', 'validfrom' => gmdate('Y-m-d', time() + 86400)], ['id = ?' => $v3['id']]);
 echo json_encode($v3['id']);''')
 check(state() == 'ok', 'A future version replaces nothing today')
-php(f"$db->update('mailknowledgefile', ['validfrom' => gmdate('Y-m-d')], ['id = ?' => {v3}]); echo 'null';")
+php(f"$db->update('libraryversion', ['validfrom' => gmdate('Y-m-d')], ['id = ?' => {v3}]); echo 'null';")
 response, sent, _ = send('superseded')
 page, fields = edit(writer, DRAFT)
 row = re.search(r'name="renew" value="([0-9]+)"[^>]*>([^<]+)</button>', page)
@@ -359,12 +359,12 @@ check('error=MAIL_COMPOSE_DOCUMENT_CHECK' in location(response) and sent == 0 an
 check('notice=renewed' in location(writer.post('/mail/compose/renew', fields + [('renew', row.group(1))])) and [f['knowledgefileid'] for f in files(DRAFT)][0] == str(v3) and state() == 'ok' and kept(),
       'Replaced by the author: version 3')
 # 4. Its validity ended (a day change).
-php(f"$db->update('mailknowledgefile', ['validuntil' => gmdate('Y-m-d', time() - 86400)], ['id = ?' => {v3}]); echo 'null';")
+php(f"$db->update('libraryversion', ['validuntil' => gmdate('Y-m-d', time() - 86400)], ['id = ?' => {v3}]); echo 'null';")
 response, sent, _ = send('expired')
 check('error=MAIL_COMPOSE_DOCUMENT_CHECK' in location(response) and sent == 0 and kept() and state() in ('invalid', 'superseded'), 'Validity ended: not sent: ' + state())
-php(f"$db->update('mailknowledgefile', ['validuntil' => null], ['id = ?' => {v3}]); echo 'null';")
+php(f"$db->update('libraryversion', ['validuntil' => null], ['id = ?' => {v3}]); echo 'null';")
 # 5. The stored bytes changed: never sent.
-path = work/php(f"$row = $db->fetchRow('SELECT clientid, sha256 FROM mailknowledgefile WHERE id = {v3}'); echo json_encode(Mail_Model_Database::knowledgePath((int)$row['clientid'], $row['sha256']));")
+path = work/php(f"$row = $db->fetchRow('SELECT clientid, sha256 FROM libraryversion WHERE id = {v3}'); echo json_encode(Mail_Model_Database::knowledgePath((int)$row['clientid'], $row['sha256']));")
 original = path.read_bytes()
 path.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
 response, sent, _ = send('defect')

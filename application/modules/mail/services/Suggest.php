@@ -97,7 +97,7 @@ final class Mail_Service_Suggest
 		// The sources it was written from; a document withdrawn since shows its name only, never its excerpt kept here.
 		$used = $row && $row['sources'] !== null ? (json_decode($row['sources'], true) ?: []) : [];
 		$files = array_filter(array_map(static fn(array $source) => $source['kind'] === 'knowledge' ? (int)$source['file'] : 0, $used));
-		$gone = $files ? array_map('intval', $this->db->fetchCol('SELECT id FROM mailknowledgefile WHERE clientid = ? AND withdrawn IS NOT NULL AND id IN (' . implode(',', $files) . ')', [$this->clientId])) : [];
+		$gone = $files ? array_map('intval', $this->db->fetchCol('SELECT id FROM libraryversion WHERE clientid = ? AND withdrawn IS NOT NULL AND id IN (' . implode(',', $files) . ')', [$this->clientId])) : [];
 		// One the user may no longer read shows nothing of it, not even its name.
 		$rights = $files ? (new Application_Service_Documents($this->db, $this->clientId, $this->userId))->rights() : [];
 		foreach ($used as &$source) {
@@ -395,7 +395,7 @@ final class Mail_Service_Suggest
 		$rights = $documents->rights();
 		foreach ($sources as $source) {
 			if ($source['kind'] === 'attachment' ? (int)$source['revision'] !== $attachments : !isset($current[(int)$source['file']]) || empty($rights[(int)$source['file']]['external'])
-				|| !$this->db->fetchOne('SELECT 1 FROM mailknowledgefile WHERE clientid = ? AND id = ? AND revision = ?', [$this->clientId, (int)$source['file'], (int)$source['revision']])) return true;
+				|| !$this->db->fetchOne('SELECT 1 FROM libraryversion WHERE clientid = ? AND id = ? AND revision = ?', [$this->clientId, (int)$source['file'], (int)$source['revision']])) return true;
 		}
 		return false;
 	}

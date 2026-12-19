@@ -2336,7 +2336,9 @@ attachment text changes, the draft shows *In diesem Entwurf
 steht ein Antwortvorschlag, dessen Quelle inzwischen zurückgezogen oder geändert wurde. Bitte den Text
 vor dem Senden prüfen.* Nothing is ever sent automatically.
 
-**Data.** Migration `1.1.9-1.2.0/031-mail-knowledge.sql` adds `mailattachmenttext`, `mailknowledge`,
+**Data.** Migration `1.1.9-1.2.0/035-document-library.sql` renames the tables below to `library*`
+([documents.md](documents.md#data-and-update)); the names here are those of the earlier steps.
+Migration `1.1.9-1.2.0/031-mail-knowledge.sql` adds `mailattachmenttext`, `mailknowledge`,
 `mailknowledgefile`, `mailknowledgepassage`, `mailknowledgelog`, `mailaisource` and the columns
 `mailsuggest.sources`, `mailsuggest.rights` and `maildraft.suggestsources`; nothing is released, no
 row is created and existing suggestions and drafts keep their content (a suggestion of 030 without
@@ -2485,7 +2487,7 @@ mailbox details name the read state rule and the open changes.
   `mailmessagelinklog`, `maildraft`, `maildraftfile`, `mailsend`, `mailsendlink`, `mailai`,
   `mailaiusage`, `mailaifailure`, `mailaiaccess`, `mailaiaccesslog`, `mailaibulk`, `mailreview`, `mailmove`, `mailmoveitem`,
   `mailfollow`, `mailfollowlog`, `mailguideline`, `mailsuggest`, `mailattachmenttext`, `mailaisource`,
-  `mailknowledge`, `mailknowledgefile`, `mailknowledgepassage`, `mailknowledgelog`), `files/mail/`
+  and the documents' `library*` tables, before migration 035 `mailknowledge*`), `files/mail/`
   (originals, draft attachments, prepared sent messages and older company knowledge files under
   `files/mail/*/*/knowledge/`), `files/library/` (the documents' files)
   and `configs/mail-credentials.key` (plus `configs/mail.ini` if used) together.

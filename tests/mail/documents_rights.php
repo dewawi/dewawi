@@ -37,7 +37,7 @@ foreach ([[5802, ['documents' => ['view']], 0], [5807, ['documents' => ['view', 
 
 $as = static function (int $user, int $client = 11): Application_Service_Documents { mailActor($user, $client, $user === 5801 || $user === 5804 ? 1 : 0); return new Application_Service_Documents(Mail_Model_Database::adapter(), $client, $user); };
 $keep = ['readers' => 'keep', 'answers' => 'keep', 'external' => 'keep', 'send' => 'keep'];
-$revision = static fn(int $file) => (int)$db->fetchOne('SELECT revision FROM mailknowledgefile WHERE id = ?', [$file]);
+$revision = static fn(int $file) => (int)$db->fetchOne('SELECT revision FROM libraryversion WHERE id = ?', [$file]);
 $text = static fn(string $title, string $body) => "$title\n$body\nSynthetische Testunterlage, keine echten Daten.";
 
 $role = static fn(int $client, int $user) => Application_Service_Documents::role($db, $client, $user);
@@ -48,20 +48,20 @@ check($as(5802)->page() && $as(5807)->page() && !$as(5806)->page() && $as(5806)-
 	'The page for readers and managers, without mailbox; a mailbox alone gives none');
 check(fails(fn() => $as(5803)->folder(null)) === 'DOCSTORE_DENIED/403' && fails(fn() => $as(5806)->folder(null)) === 'DOCSTORE_DENIED/403' && fails(fn() => $as(5802)->createFolder(null, 'X')) === 'DOCSTORE_DENIED/403'
 	&& is_int($as(5807)->createFolder(null, 'Verwaltet')), 'Without the permission nothing; staff change nothing; managing by permission works');
-$db->delete('mailknowledgelog', ['clientid = 11']);
-$db->delete('mailknowledgefolder', ['clientid = 11']);
+$db->delete('librarylog', ['clientid = 11']);
+$db->delete('libraryfolder', ['clientid = 11']);
 
 // --- New files without folder: managers only (4.5) ------------------------------------------------------------------
 $manager = $as(5801);
 $sheet = $manager->add('Datenblatt K40.txt', 'text/plain', $text('Datenblatt K40', 'Artikel DEMO-40-B, Montagesatz B-26.'), 'text', null);
-check($sheet['result'] === 'added' && $db->fetchOne('SELECT readers FROM mailknowledge WHERE id = ?', [$sheet['knowledge']]) === null, 'A new file without folder has no reach of its own');
+check($sheet['result'] === 'added' && $db->fetchOne('SELECT readers FROM librarydocument WHERE id = ?', [$sheet['knowledge']]) === null, 'A new file without folder has no reach of its own');
 $staff = $as(5802);
 check(!$staff->rights()[$sheet['id']]['read'] && $staff->unplaced() === 0 && $staff->folder(0)['documents'] === [] && $staff->search('DEMO-40-B') === [] && $staff->search('Datenblatt') === []
 	&& fails(fn() => $staff->document($sheet['knowledge'])) === 'DOCSTORE_NOT_FOUND/404' && fails(fn() => $staff->file($sheet['id'])) === 'DOCSTORE_NOT_FOUND/404' && fails(fn() => $staff->pages($sheet['id'])) === 'DOCSTORE_NOT_FOUND/404'
 	&& $staff->tree() === [] && $staff->current() === [], 'Staff neither see, count, find nor open it');
 check($manager->rights()[$sheet['id']]['read'] && !$manager->rights()[$sheet['id']]['answers'] && $manager->unplaced() === 1 && $manager->document($sheet['knowledge'])['staff'] === false, 'Managers see it; nothing is released by itself');
 check($manager->add('Kopie.txt', 'text/plain', $text('Datenblatt K40', 'Artikel DEMO-40-B, Montagesatz B-26.'), 'text', null)['result'] === 'unchanged'
-	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 11') === 1, 'The same file is stored once per tenant');
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM libraryversion WHERE clientid = 11') === 1, 'The same file is stored once per tenant');
 
 // --- Folders and their decisions ---------------------------------------------------------------------------------------
 $catalogs = $manager->createFolder(null, 'Kataloge');
@@ -99,9 +99,9 @@ check(!$out['done'] && $out['wider']['readers'] === 1 && $manager->unplace($shee
 $manager->documentRules([$sheet['knowledge']], ['external' => '0'] + $keep);
 check(!$as(5802)->rights()[$sheet['id']]['external'] && $as(5802)->rights()[$sheet['id']]['answers'] && $as(5801)->folder($catalogs)['scope']['exceptions']['external'] === 1, 'No external AI for this document although the folder allows it');
 $manager->documentRules([$sheet['knowledge']], ['external' => ''] + $keep);
-$db->update('mailknowledgefile', ['send' => 0], ['id = ?' => $sheet['id']]);
+$db->update('libraryversion', ['send' => 0], ['id = ?' => $sheet['id']]);
 check(!$as(5802)->rights()[$sheet['id']]['send'], 'A version that may not be sent stays so in a folder that allows sending');
-$db->update('mailknowledgefile', ['send' => null], ['id = ?' => $sheet['id']]);
+$db->update('libraryversion', ['send' => null], ['id = ?' => $sheet['id']]);
 
 // Revoking and giving back at once: the revision is different, so what used the old state is refused.
 $before = $revision($sheet['id']);
@@ -117,42 +117,43 @@ $archive = $manager->createFolder(null, 'Archiv');
 $old = $manager->add('Preisliste 2025.txt', 'text/plain', $text('Preisliste 2025', 'Listenpreis DEMO-40-B 1 234,00 EUR.'), 'text', $archive);
 check($old['result'] === 'added' && !$as(5802)->rights()[$old['id']]['read'], 'In a folder without decisions: managers only');
 $move = $manager->moveFolder($archive, $catalogs, false);
-check(!$move['done'] && $move['wider'] === ['readers' => 1, 'answers' => 1, 'external' => 1, 'send' => 1] && (int)$db->fetchOne('SELECT parentid FROM mailknowledgefolder WHERE id = ?', [$archive]) === 0, 'Moving under "Kataloge" waits for its confirmation');
+check(!$move['done'] && $move['wider'] === ['readers' => 1, 'answers' => 1, 'external' => 1, 'send' => 1] && (int)$db->fetchOne('SELECT parentid FROM libraryfolder WHERE id = ?', [$archive]) === 0, 'Moving under "Kataloge" waits for its confirmation');
 check($manager->moveFolder($archive, $catalogs, true)['done'] && $as(5802)->rights()[$old['id']]['read'], 'Confirmed: moved, inherited');
 
 // A new version in the folder: same file name, keeps the stricter decisions of the one before.
-$db->update('mailknowledgefile', ['external' => 0, 'audience' => 'internal'], ['id = ?' => $old['id']]);
+$db->update('libraryversion', ['external' => 0, 'audience' => 'internal'], ['id = ?' => $old['id']]);
 $new = $manager->add('Preisliste 2025.txt', 'text/plain', $text('Preisliste 2025', 'Listenpreis DEMO-40-B 1 299,00 EUR.'), 'text', $archive);
-$row = $db->fetchRow('SELECT knowledgeid, audience, external, send FROM mailknowledgefile WHERE id = ?', [$new['id']]);
+$row = $db->fetchRow('SELECT knowledgeid, audience, external, send FROM libraryversion WHERE id = ?', [$new['id']]);
 check($new['result'] === 'version' && (int)$row['knowledgeid'] === $old['knowledge'] && $row['audience'] === 'internal' && (int)$row['external'] === 0 && $row['send'] === null && !$as(5802)->rights()[$new['id']]['answers'],
 	'A replacement never allows more by itself');
 // The same file into a second folder: no second copy; into a stricter one at once, into a wider one not without confirmation.
 check($manager->add('Preisliste 2025.txt', 'text/plain', $text('Preisliste 2025', 'Listenpreis DEMO-40-B 1 299,00 EUR.'), 'text', $internal)['result'] === 'placed'
-	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 11') === 3, 'Known file into a stricter folder: placed, not stored again');
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM libraryversion WHERE clientid = 11') === 3, 'Known file into a stricter folder: placed, not stored again');
 $loose = $manager->add('Notiz.txt', 'text/plain', $text('Notiz', 'Servicehinweis S-1.'), 'text', null);
 check($manager->add('Notiz.txt', 'text/plain', $text('Notiz', 'Servicehinweis S-1.'), 'text', $catalogs)['result'] === 'exists' && !$as(5802)->rights()[$loose['id']]['read'], 'Known file into a wider folder: not without confirmation');
 
 // Assigning a version to another document inherits no right that document does not allow.
 $assign = $manager->assign($loose['id'], $sheet['knowledge'], false);
 check(!$assign['done'] && isset($assign['wider']['readers']) && $manager->assign($loose['id'], $sheet['knowledge'], true)['done']
-	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledge WHERE id = ?', [$loose['knowledge']]) === 0 && (int)$db->fetchOne('SELECT knowledgeid FROM mailknowledgefile WHERE id = ?', [$loose['id']]) === $sheet['knowledge'],
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM librarydocument WHERE id = ?', [$loose['knowledge']]) === 0 && (int)$db->fetchOne('SELECT knowledgeid FROM libraryversion WHERE id = ?', [$loose['id']]) === $sheet['knowledge'],
 	'Assigning: confirmed when wider, the empty document goes');
 
 // Bulk details: only given fields change; checked removes the note.
-$db->update('mailknowledge', ['unclear' => 'manufacturer'], ['id = ?' => $old['knowledge']]);
-check($manager->details([$old['knowledge'], $sheet['knowledge']], ['manufacturer' => 'Testwerk'], true) === 2 && $db->fetchOne('SELECT unclear FROM mailknowledge WHERE id = ?', [$old['knowledge']]) === ''
-	&& $db->fetchOne('SELECT title FROM mailknowledge WHERE id = ?', [$sheet['knowledge']]) === 'Datenblatt K40', 'Bulk correction of the chosen documents');
+$db->update('librarydocument', ['unclear' => 'manufacturer'], ['id = ?' => $old['knowledge']]);
+check($manager->details([$old['knowledge'], $sheet['knowledge']], ['manufacturer' => 'Testwerk'], true) === 2 && $db->fetchOne('SELECT unclear FROM librarydocument WHERE id = ?', [$old['knowledge']]) === ''
+	&& $db->fetchOne('SELECT title FROM librarydocument WHERE id = ?', [$sheet['knowledge']]) === 'Datenblatt K40', 'Bulk correction of the chosen documents');
 
 // --- Legacy stock: keeps its reach, marked, no guessed folder ---------------------------------------------------------------
-$db->insert('mailknowledge', ['clientid' => 11, 'title' => 'Altbestand', 'readers' => 'email', 'created' => $now, 'createdby' => 5801]);
+$db->insert('librarydocument', ['clientid' => 11, 'title' => 'Altbestand', 'readers' => 'email', 'created' => $now, 'createdby' => 5801]);
 $legacy = (int)$db->lastInsertId();
-$db->insert('mailknowledgefile', ['clientid' => 11, 'knowledgeid' => $legacy, 'label' => '', 'filename' => 'Alt.txt', 'contenttype' => 'text/plain', 'size' => 3, 'sha256' => hash('sha256', 'alt'), 'status' => 'ok', 'pages' => 1,
+$db->insert('librarycontent', ['clientid' => 11, 'sha256' => hash('sha256', 'alt'), 'size' => 3, 'contenttype' => 'text/plain', 'created' => $now]);
+$db->insert('libraryversion', ['clientid' => 11, 'knowledgeid' => $legacy, 'label' => '', 'filename' => 'Alt.txt', 'contenttype' => 'text/plain', 'size' => 3, 'sha256' => hash('sha256', 'alt'), 'status' => 'ok', 'pages' => 1,
 	'audience' => 'customer', 'external' => 0, 'created' => $now, 'createdby' => 5801, 'modified' => $now, 'modifiedby' => 5801]);
 $legacyFile = (int)$db->lastInsertId();
 $summary = $as(5801)->folder(0)['documents'];
 $mail = $as(5806);
 check(count($summary) === 1 && $summary[0]['legacy'] && $mail->rights()[$legacyFile]['answers'] && !$mail->rights()[$legacyFile]['external'] && $mail->search('Altbestand') !== []
-	&& !$db->fetchOne('SELECT COUNT(*) FROM mailknowledgeplace WHERE knowledgeid = ?', [$legacy]) && $as(5801)->reach()[$legacy] === 'email', 'Legacy stock: same reach as before (everyone with access to email), marked, without folder');
+	&& !$db->fetchOne('SELECT COUNT(*) FROM libraryplace WHERE knowledgeid = ?', [$legacy]) && $as(5801)->reach()[$legacy] === 'email', 'Legacy stock: same reach as before (everyone with access to email), marked, without folder');
 check(!$mail->rights()[$sheet['id']]['read'] && $mail->search('DEMO-40-B') === [] && !$as(5802)->rights()[$legacyFile]['read'] && $as(5802)->unplaced() === 0,
 	'No widening: a mailbox reads no new document, a new reader without email not the earlier knowledge');
 check(fails(fn() => $manager->documentRules([$sheet['knowledge']], ['readers' => 'email'] + $keep)) === 'DOCSTORE_INVALID/0' && $manager->documentRules([$legacy], ['readers' => 'email'] + $keep) === 0,
@@ -183,7 +184,7 @@ check($unclear['manufacturer'] === '' && $unclear['model'] === '' && $unclear['i
 check($as(5802)->prefill(['Testwerk'], 'x.pdf', 'DEMO-40-B') === ['manufacturer' => '', 'model' => '', 'itemnumber' => '', 'doctype' => '', 'unclear' => []], 'Without the right to see items no master data are used');
 
 // --- Log ----------------------------------------------------------------------------------------------------------------
-$actions = $db->fetchCol('SELECT DISTINCT action FROM mailknowledgelog WHERE clientid = 11 ORDER BY action');
+$actions = $db->fetchCol('SELECT DISTINCT action FROM librarylog WHERE clientid = 11 ORDER BY action');
 check(!array_diff(['assigned', 'details', 'folder_created', 'folder_moved', 'folder_rules', 'placed', 'rules', 'unplaced', 'uploaded'], $actions), 'Every change is logged: ' . implode(',', $actions));
 
 echo "PASS: $checks checks of the documents' rights (roles, managers only for new files, inheritance, strictest place, confirmations, revisions, legacy stock, tenants, prefill, log)\n";

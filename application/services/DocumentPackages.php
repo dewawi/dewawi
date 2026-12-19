@@ -29,9 +29,9 @@ final class Application_Service_DocumentPackages
 	{
 		if (!$this->documents->page()) return [];
 		$items = [];
-		foreach ($this->db->fetchAll('SELECT packageid, knowledgeid FROM mailknowledgepackageitem WHERE clientid = ?', [$this->clientId]) as $row) $items[(int)$row['packageid']][] = (int)$row['knowledgeid'];
+		foreach ($this->db->fetchAll('SELECT packageid, knowledgeid FROM librarypackageitem WHERE clientid = ?', [$this->clientId]) as $row) $items[(int)$row['packageid']][] = (int)$row['knowledgeid'];
 		$packages = [];
-		foreach ($this->db->fetchAll('SELECT id, name FROM mailknowledgepackage WHERE clientid = ? ORDER BY name, id', [$this->clientId]) as $row) {
+		foreach ($this->db->fetchAll('SELECT id, name FROM librarypackage WHERE clientid = ? ORDER BY name, id', [$this->clientId]) as $row) {
 			$ids = $items[(int)$row['id']] ?? [];
 			$count = count(array_filter($ids, fn(int $id) => $this->documents->reads($id)));
 			if ($count || $this->documents->manager()) $packages[] = ['id' => (int)$row['id'], 'name' => $row['name'], 'count' => $count, 'partial' => $count < count($ids)];
@@ -49,7 +49,7 @@ final class Application_Service_DocumentPackages
 	public function package(int $id, ?string $language): array
 	{
 		$row = $this->row($id);
-		$ids = array_map('intval', $this->db->fetchCol('SELECT knowledgeid FROM mailknowledgepackageitem WHERE clientid = ? AND packageid = ? ORDER BY position, id', [$this->clientId, $id]));
+		$ids = array_map('intval', $this->db->fetchCol('SELECT knowledgeid FROM librarypackageitem WHERE clientid = ? AND packageid = ? ORDER BY position, id', [$this->clientId, $id]));
 		$items = [];
 		foreach ($ids as $documentId) {
 			$entry = $this->documents->entry($documentId);
@@ -90,7 +90,7 @@ final class Application_Service_DocumentPackages
 	{
 		return $this->change(function (string $now) use ($name, $documentIds): int {
 			$name = $this->freeName($name);
-			$this->db->insert('mailknowledgepackage', ['clientid' => $this->clientId, 'name' => $name, 'created' => $now, 'createdby' => $this->documents->userId(), 'modified' => $now, 'modifiedby' => $this->documents->userId()]);
+			$this->db->insert('librarypackage', ['clientid' => $this->clientId, 'name' => $name, 'created' => $now, 'createdby' => $this->documents->userId(), 'modified' => $now, 'modifiedby' => $this->documents->userId()]);
 			$id = (int)$this->db->lastInsertId();
 			$this->insert($id, $documentIds, $now);
 			return $id;
@@ -111,7 +111,7 @@ final class Application_Service_DocumentPackages
 	{
 		$this->change(function (string $now) use ($id, $documentId): void {
 			$this->row($id, true);
-			$this->db->delete('mailknowledgepackageitem', ['clientid = ?' => $this->clientId, 'packageid = ?' => $id, 'knowledgeid = ?' => $documentId]);
+			$this->db->delete('librarypackageitem', ['clientid = ?' => $this->clientId, 'packageid = ?' => $id, 'knowledgeid = ?' => $documentId]);
 			$this->touch($id, $now);
 		});
 	}
@@ -120,7 +120,7 @@ final class Application_Service_DocumentPackages
 	{
 		$this->change(function (string $now) use ($id, $name): void {
 			$this->row($id, true);
-			$this->db->update('mailknowledgepackage', ['name' => $this->freeName($name, $id), 'modified' => $now, 'modifiedby' => $this->documents->userId()], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+			$this->db->update('librarypackage', ['name' => $this->freeName($name, $id), 'modified' => $now, 'modifiedby' => $this->documents->userId()], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 		});
 	}
 
@@ -129,14 +129,14 @@ final class Application_Service_DocumentPackages
 	{
 		$this->change(function () use ($id): void {
 			$this->row($id, true);
-			$this->db->delete('mailknowledgepackageitem', ['clientid = ?' => $this->clientId, 'packageid = ?' => $id]);
-			$this->db->delete('mailknowledgepackage', ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+			$this->db->delete('librarypackageitem', ['clientid = ?' => $this->clientId, 'packageid = ?' => $id]);
+			$this->db->delete('librarypackage', ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 		});
 	}
 
 	private function row(int $id, bool $lock = false): array
 	{
-		$row = $this->db->fetchRow('SELECT id, name FROM mailknowledgepackage WHERE clientid = ? AND id = ?' . ($lock ? ' FOR UPDATE' : ''), [$this->clientId, $id]);
+		$row = $this->db->fetchRow('SELECT id, name FROM librarypackage WHERE clientid = ? AND id = ?' . ($lock ? ' FOR UPDATE' : ''), [$this->clientId, $id]);
 		if (!$row || !$this->documents->page()) throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
 		return $row;
 	}
@@ -146,18 +146,18 @@ final class Application_Service_DocumentPackages
 	{
 		$documentIds = array_values(array_unique(array_filter(array_map('intval', $documentIds), fn(int $documentId) => $documentId > 0 && $this->documents->reads($documentId))));
 		if (!$documentIds) throw new DomainException('DOCSTORE_NONE_CHOSEN');
-		$present = array_map('intval', $this->db->fetchCol('SELECT knowledgeid FROM mailknowledgepackageitem WHERE clientid = ? AND packageid = ?', [$this->clientId, $id]));
+		$present = array_map('intval', $this->db->fetchCol('SELECT knowledgeid FROM librarypackageitem WHERE clientid = ? AND packageid = ?', [$this->clientId, $id]));
 		$new = array_values(array_diff($documentIds, $present));
 		if (count($present) + count($new) > self::ITEMS) throw new DomainException('DOCSTORE_PACKAGE_FULL');
-		$position = (int)$this->db->fetchOne('SELECT COALESCE(MAX(position), 0) FROM mailknowledgepackageitem WHERE clientid = ? AND packageid = ?', [$this->clientId, $id]);
-		foreach ($new as $documentId) $this->db->insert('mailknowledgepackageitem', ['clientid' => $this->clientId, 'packageid' => $id, 'knowledgeid' => $documentId, 'position' => ++$position, 'created' => $now, 'createdby' => $this->documents->userId()]);
+		$position = (int)$this->db->fetchOne('SELECT COALESCE(MAX(position), 0) FROM librarypackageitem WHERE clientid = ? AND packageid = ?', [$this->clientId, $id]);
+		foreach ($new as $documentId) $this->db->insert('librarypackageitem', ['clientid' => $this->clientId, 'packageid' => $id, 'knowledgeid' => $documentId, 'position' => ++$position, 'created' => $now, 'createdby' => $this->documents->userId()]);
 		$this->touch($id, $now);
 		return count($new);
 	}
 
 	private function touch(int $id, string $now): void
 	{
-		$this->db->update('mailknowledgepackage', ['modified' => $now, 'modifiedby' => $this->documents->userId()], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+		$this->db->update('librarypackage', ['modified' => $now, 'modifiedby' => $this->documents->userId()], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 	}
 
 	// A name for a package: one line, not empty, no other package of the tenant has it (also differing in case only).
@@ -165,7 +165,7 @@ final class Application_Service_DocumentPackages
 	{
 		$name = trim(preg_replace('/\s+/u', ' ', $name) ?? '');
 		if ($name === '' || !mb_check_encoding($name, 'UTF-8') || preg_match('/\p{Cc}|\p{Cf}/u', $name) || mb_strlen($name, 'UTF-8') > self::NAME) throw new DomainException('DOCSTORE_PACKAGE_INVALID_NAME');
-		foreach ($this->db->fetchAll('SELECT id, name FROM mailknowledgepackage WHERE clientid = ?', [$this->clientId]) as $row) {
+		foreach ($this->db->fetchAll('SELECT id, name FROM librarypackage WHERE clientid = ?', [$this->clientId]) as $row) {
 			if ((int)$row['id'] !== $except && mb_strtolower($row['name'], 'UTF-8') === mb_strtolower($name, 'UTF-8')) throw new DomainException('DOCSTORE_PACKAGE_TAKEN');
 		}
 		return $name;
@@ -177,7 +177,7 @@ final class Application_Service_DocumentPackages
 		if (!$this->documents->manager()) throw new RuntimeException('DOCSTORE_DENIED', 403);
 		$this->db->beginTransaction();
 		try {
-			$this->db->fetchCol('SELECT id FROM mailknowledgepackage WHERE clientid = ? FOR UPDATE', [$this->clientId]);
+			$this->db->fetchCol('SELECT id FROM librarypackage WHERE clientid = ? FOR UPDATE', [$this->clientId]);
 			$result = $change(gmdate('Y-m-d H:i:s'));
 			$this->db->commit();
 			return $result;

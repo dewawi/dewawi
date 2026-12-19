@@ -154,8 +154,8 @@ text = lambda body: html.unescape(re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', bo
 location = lambda answer: answer[2].get('Location') or ''
 one = lambda sql: php(f"echo json_encode($db->fetchOne({json.dumps(sql, ensure_ascii=False)}));")
 admin, staff, foreign = Session(6101), Session(6102), Session(6103, tenant=24)
-files = lambda: int(one('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 23'))
-folders = lambda: int(one('SELECT COUNT(*) FROM mailknowledgefolder WHERE clientid = 23'))
+files = lambda: int(one('SELECT COUNT(*) FROM libraryversion WHERE clientid = 23'))
+folders = lambda: int(one('SELECT COUNT(*) FROM libraryfolder WHERE clientid = 23'))
 
 # --- The manufacturer tree: 51 entries ----------------------------------------------------------------------------------------
 tree = [('Maxa/i-290/Datenblatt.pdf', pdf['sheet290']), ('Maxa/i-290/Montageanleitung.pdf', pdf['manual290']), ('Maxa/i-350/Datenblatt.pdf', pdf['sheet350']),
@@ -200,16 +200,16 @@ for start in range(0, len(taken(answer)), 10):
     check(status == 200, 'Rest sent')
     results.update({entry['path']: entry for entry in part['files']})
 check(files() == 44, 'Every readable or storable file once: %d' % files())
-names = php(r'''echo json_encode($db->fetchCol("SELECT CONCAT(COALESCE(p.name, ''), '/', f.name) FROM mailknowledgefolder f LEFT JOIN mailknowledgefolder p ON p.id = f.parentid WHERE f.clientid = 23 ORDER BY f.id"));''')
+names = php(r'''echo json_encode($db->fetchCol("SELECT CONCAT(COALESCE(p.name, ''), '/', f.name) FROM libraryfolder f LEFT JOIN libraryfolder p ON p.id = f.parentid WHERE f.clientid = 23 ORDER BY f.id"));''')
 # No folder for a file not taken (Kopie, Notizen, Alt).
 check(sorted(names) == sorted(['/Maxa', 'Maxa/i-290', 'Maxa/i-350', 'Maxa/Ersatzteile', 'Maxa/Zertifikate', 'Maxa/Preise', 'Maxa/Schulung', 'Maxa/Service', 'Maxa/Serie']), 'The folders as on disk, each once: ' + json.dumps(names, ensure_ascii=False))
-check(one("SELECT COUNT(*) FROM mailknowledgeplace p JOIN mailknowledgefolder f ON f.id = p.folderid JOIN mailknowledgefile v ON v.knowledgeid = p.knowledgeid WHERE p.clientid = 23 AND f.name = 'i-290' AND v.filename = 'Datenblatt.pdf'") == '1'
-      and one("SELECT COUNT(*) FROM mailknowledgeplace p JOIN mailknowledgefolder f ON f.id = p.folderid JOIN mailknowledgefile v ON v.knowledgeid = p.knowledgeid WHERE p.clientid = 23 AND f.name = 'i-350' AND v.filename = 'Datenblatt.pdf'") == '1',
+check(one("SELECT COUNT(*) FROM libraryplace p JOIN libraryfolder f ON f.id = p.folderid JOIN libraryversion v ON v.knowledgeid = p.knowledgeid WHERE p.clientid = 23 AND f.name = 'i-290' AND v.filename = 'Datenblatt.pdf'") == '1'
+      and one("SELECT COUNT(*) FROM libraryplace p JOIN libraryfolder f ON f.id = p.folderid JOIN libraryversion v ON v.knowledgeid = p.knowledgeid WHERE p.clientid = 23 AND f.name = 'i-350' AND v.filename = 'Datenblatt.pdf'") == '1',
       'The same name in two folders: two documents')
-check(one("SELECT GROUP_CONCAT(DISTINCT status ORDER BY status) FROM mailknowledgefile WHERE clientid = 23") == 'image,office,ok', 'Statuses: read, image, office')
-stored = php(r'''$ok = 0; foreach ($db->fetchAll('SELECT size, sha256 FROM mailknowledgefile WHERE clientid = 23') as $row) { Mail_Model_Database::read(Mail_Model_Database::knowledgePath(23, $row['sha256']), (int)$row['size'], $row['sha256']); $ok++; }
+check(one("SELECT GROUP_CONCAT(DISTINCT status ORDER BY status) FROM libraryversion WHERE clientid = 23") == 'image,office,ok', 'Statuses: read, image, office')
+stored = php(r'''$ok = 0; foreach ($db->fetchAll('SELECT size, sha256 FROM libraryversion WHERE clientid = 23') as $row) { Mail_Model_Database::read(Mail_Model_Database::knowledgePath(23, $row['sha256']), (int)$row['size'], $row['sha256']); $ok++; }
 echo json_encode($ok);''')
-check(stored == files() == int(one('SELECT COUNT(DISTINCT sha256) FROM mailknowledgefile WHERE clientid = 23')), 'Each content stored once, privately below the tenant, intact')
+check(stored == files() == int(one('SELECT COUNT(DISTINCT sha256) FROM libraryversion WHERE clientid = 23')), 'Each content stored once, privately below the tenant, intact')
 
 # A second import of the unchanged tree sends only the two files refused for their content (and refused again); sent
 # anyway nothing is stored twice.
@@ -221,7 +221,7 @@ check(files() == 44 and [entry['state'] for entry in answer['files']] == ['uncha
 changed = [('Maxa/i-290/Datenblatt.pdf', pdf['sheet290v2'])]
 status, answer = admin.check(changed)
 check(answer['files'][0]['state'] == 'version' and admin.send(changed)[1]['files'][0]['state'] == 'version', 'A changed file is a new version')
-check(files() == 45 and one("SELECT COUNT(DISTINCT knowledgeid) FROM mailknowledgefile WHERE clientid = 23 AND filename = 'Datenblatt.pdf'") == '2', 'and nothing missing locally is deleted')
+check(files() == 45 and one("SELECT COUNT(DISTINCT knowledgeid) FROM libraryversion WHERE clientid = 23 AND filename = 'Datenblatt.pdf'") == '2', 'and nothing missing locally is deleted')
 
 # Paths cannot leave the chosen folder or reach anything else.
 attacks = ['../ausbruch.pdf', '/etc/ausbruch.pdf', 'C:/ausbruch.pdf', 'Maxa//ausbruch.pdf', 'Maxa/../ausbruch.pdf', 'Maxa/./ausbruch.pdf', '/'.join(['E'] * 13) + '/tief.pdf', 'Maxa/\x01/x.pdf']
@@ -232,9 +232,9 @@ check(all(entry['state'] == 'skipped' for entry in answer['files']) and files() 
 check(admin.send([(f'Maxa/Viele/{n}.pdf', pdf['series3']) for n in range(11)])[0] == 422, 'More than one part at once is refused')
 
 # Below a chosen folder: its path counts towards the depth.
-I290 = int(one("SELECT id FROM mailknowledgefolder WHERE clientid = 23 AND name = 'i-290'"))
+I290 = int(one("SELECT id FROM libraryfolder WHERE clientid = 23 AND name = 'i-290'"))
 status, answer = admin.send([('Neu/Zubehör/Datenblatt Zubehör.txt', 'Zubehör i-290: Wandkonsole WK-2'.encode())], folder=str(I290))
-check(answer['files'][0]['state'] == 'added' and one("SELECT p.name FROM mailknowledgefolder f JOIN mailknowledgefolder p ON p.id = f.parentid WHERE f.clientid = 23 AND f.name = 'Zubehör'") == 'Neu', 'Into a chosen folder, with subfolders')
+check(answer['files'][0]['state'] == 'added' and one("SELECT p.name FROM libraryfolder f JOIN libraryfolder p ON p.id = f.parentid WHERE f.clientid = 23 AND f.name = 'Zubehör'") == 'Neu', 'Into a chosen folder, with subfolders')
 
 # Who may: managers only, with the token, in their own tenant; new files are seen by managers only.
 check(staff.check(tree[:1])[0] == 403 and staff.send(tree[:1])[0] == 403, 'Staff may not import')
@@ -247,23 +247,23 @@ body = admin.get(f'/documents?folder={I290}')[1]
 check('webkitdirectory' in body and 'data-documents-import="/documents/import"' in body and '"files":10' in html.unescape(body) and 'Sehen dürfen neue Dateien hier: nur Verwalter.' in text(body), 'The page offers files or a folder, its limits and who sees them')
 
 # --- Packages ------------------------------------------------------------------------------------------------------------------
-doc = lambda name, folder: int(one(f"SELECT v.knowledgeid FROM mailknowledgefile v JOIN mailknowledgeplace p ON p.knowledgeid = v.knowledgeid JOIN mailknowledgefolder f ON f.id = p.folderid WHERE v.clientid = 23 AND v.filename = '{name}' AND f.name = '{folder}' LIMIT 1"))
+doc = lambda name, folder: int(one(f"SELECT v.knowledgeid FROM libraryversion v JOIN libraryplace p ON p.knowledgeid = v.knowledgeid JOIN libraryfolder f ON f.id = p.folderid WHERE v.clientid = 23 AND v.filename = '{name}' AND f.name = '{folder}' LIMIT 1"))
 SHEET, MANUAL, PRICES, SHEET350 = doc('Datenblatt.pdf', 'i-290'), doc('Montageanleitung.pdf', 'i-290'), doc('Preisliste 2026.xlsx', 'Preise'), doc('Datenblatt.pdf', 'i-350')
 # The data sheet: version 2 in German released for sending, an English one; the manual German only; the price list internal.
-php(f'''$db->query("UPDATE mailknowledgefile SET language = 'de', send = 1 WHERE knowledgeid = {SHEET}");
-$db->query("UPDATE mailknowledgefile SET language = 'de', send = 1 WHERE knowledgeid = {MANUAL}");
-$db->query("UPDATE mailknowledgefile SET language = 'de', send = 0 WHERE knowledgeid = {PRICES}");
-$db->query("UPDATE mailknowledgefile SET send = 1, withdrawn = UTC_TIMESTAMP() WHERE knowledgeid = {SHEET350}");
-$db->query("UPDATE mailknowledgefolder SET readers = 'staff', send = 1 WHERE clientid = 23 AND name = 'i-290'");
+php(f'''$db->query("UPDATE libraryversion SET language = 'de', send = 1 WHERE knowledgeid = {SHEET}");
+$db->query("UPDATE libraryversion SET language = 'de', send = 1 WHERE knowledgeid = {MANUAL}");
+$db->query("UPDATE libraryversion SET language = 'de', send = 0 WHERE knowledgeid = {PRICES}");
+$db->query("UPDATE libraryversion SET send = 1, withdrawn = UTC_TIMESTAMP() WHERE knowledgeid = {SHEET350}");
+$db->query("UPDATE libraryfolder SET readers = 'staff', send = 1 WHERE clientid = 23 AND name = 'i-290'");
 echo 'null';''')
-english = int(one(f'SELECT id FROM mailknowledgefile WHERE knowledgeid = {SHEET} ORDER BY id LIMIT 1'))
-php(f'''$db->query("UPDATE mailknowledgefile SET language = 'en' WHERE id = {english}"); echo 'null';''')
-newest = int(one(f'SELECT MAX(id) FROM mailknowledgefile WHERE knowledgeid = {SHEET}'))
+english = int(one(f'SELECT id FROM libraryversion WHERE knowledgeid = {SHEET} ORDER BY id LIMIT 1'))
+php(f'''$db->query("UPDATE libraryversion SET language = 'en' WHERE id = {english}"); echo 'null';''')
+newest = int(one(f'SELECT MAX(id) FROM libraryversion WHERE knowledgeid = {SHEET}'))
 
 answer = admin.post('/documents/packages', {'op': 'add', 'package': 'new', 'name': 'K40 B · Angebotsunterlagen', 'ids[]': [SHEET, MANUAL, PRICES, SHEET350]})
-PACKAGE = int(one("SELECT id FROM mailknowledgepackage WHERE clientid = 23 AND name = 'K40 B · Angebotsunterlagen'"))
-check(answer[0] == 302 and f'/documents/package/id/{PACKAGE}' in location(answer) and one(f'SELECT COUNT(*) FROM mailknowledgepackageitem WHERE packageid = {PACKAGE}') == '4', 'A package from a choice of documents')
-check(admin.post('/documents/packages', {'op': 'add', 'package': PACKAGE, 'ids[]': [SHEET, MANUAL]})[0] == 302 and one(f'SELECT COUNT(*) FROM mailknowledgepackageitem WHERE packageid = {PACKAGE}') == '4', 'Added again: each document once')
+PACKAGE = int(one("SELECT id FROM librarypackage WHERE clientid = 23 AND name = 'K40 B · Angebotsunterlagen'"))
+check(answer[0] == 302 and f'/documents/package/id/{PACKAGE}' in location(answer) and one(f'SELECT COUNT(*) FROM librarypackageitem WHERE packageid = {PACKAGE}') == '4', 'A package from a choice of documents')
+check(admin.post('/documents/packages', {'op': 'add', 'package': PACKAGE, 'ids[]': [SHEET, MANUAL]})[0] == 302 and one(f'SELECT COUNT(*) FROM librarypackageitem WHERE packageid = {PACKAGE}') == '4', 'Added again: each document once')
 check('Ein Paket mit diesem Namen gibt es schon.' in text(admin.get(location(admin.post('/documents/packages', {'op': 'add', 'package': 'new', 'name': 'k40 b · angebotsunterlagen', 'ids[]': [SHEET]})).replace(address, ''))[1]),
       'The same name twice is refused with a reason')
 body = admin.get(f'/documents/package/id/{PACKAGE}?language=de')[1]
@@ -279,8 +279,8 @@ check(staff.get(f'/documents/package/id/{PACKAGE}')[0] == 200 and 'Preisliste' n
 check(foreign.get(f'/documents/package/id/{PACKAGE}')[0] == 404 and staff.post('/documents/packages', {'op': 'dissolve', 'id': PACKAGE})[0] == 403
       and admin.post('/documents/packages', {'op': 'dissolve', 'id': PACKAGE}, token=False)[0] == 403 and admin.get(f'/documents/packages?op=dissolve&id={PACKAGE}')[0] == 405, 'Another tenant, staff, no token and GET are refused')
 answer = admin.post('/documents/packages', {'op': 'remove', 'id': PACKAGE, 'document': PRICES, 'back': f'/documents/package/id/{PACKAGE}?language=de'})
-check(answer[0] == 302 and one(f'SELECT COUNT(*) FROM mailknowledgepackageitem WHERE packageid = {PACKAGE}') == '3' and one(f'SELECT COUNT(*) FROM mailknowledge WHERE id = {PRICES}') == '1', 'Taken out: the document stays')
-check(admin.post('/documents/packages', {'op': 'rename', 'id': PACKAGE, 'name': 'K40 B · Unterlagen'})[0] == 302 and one(f'SELECT name FROM mailknowledgepackage WHERE id = {PACKAGE}') == 'K40 B · Unterlagen', 'Renamed')
+check(answer[0] == 302 and one(f'SELECT COUNT(*) FROM librarypackageitem WHERE packageid = {PACKAGE}') == '3' and one(f'SELECT COUNT(*) FROM librarydocument WHERE id = {PRICES}') == '1', 'Taken out: the document stays')
+check(admin.post('/documents/packages', {'op': 'rename', 'id': PACKAGE, 'name': 'K40 B · Unterlagen'})[0] == 302 and one(f'SELECT name FROM librarypackage WHERE id = {PACKAGE}') == 'K40 B · Unterlagen', 'Renamed')
 body = admin.get(f'/documents?folder={I290}')[1]
 check(f'data-documents-package-link="{PACKAGE}"' in body and 'data-documents-to-package' in body, 'Packages beside the folders and from the choice')
 
@@ -300,8 +300,8 @@ bergcold[3:3] = [('Bergcold/alt/RBC_backup.pdf', cold['rubicon']), ('Bergcold/al
 bergcold += [('Bergcold/RUBICON.pdf', cold['rubicon']), ('Bergcold/Preisliste.xlsx', XLSX), ('Bergcold/Archiv.zip', b'PK\x03\x04' + b'\x00' * 40)]
 check(len(bergcold) == 39 and sum(p.endswith('.pdf') for p, _ in bergcold) == 36, 'The reported folder: 39 entries')
 cold_admin, cold_second = Session(6105, tenant=25), Session(6106, tenant=25)
-cold_files = lambda: int(one('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 25'))
-cold_folders = lambda: sorted(php(r'''echo json_encode($db->fetchCol("SELECT CONCAT(COALESCE(p.name, ''), '/', f.name) FROM mailknowledgefolder f LEFT JOIN mailknowledgefolder p ON p.id = f.parentid WHERE f.clientid = 25"));'''))
+cold_files = lambda: int(one('SELECT COUNT(*) FROM libraryversion WHERE clientid = 25'))
+cold_folders = lambda: sorted(php(r'''echo json_encode($db->fetchCol("SELECT CONCAT(COALESCE(p.name, ''), '/', f.name) FROM libraryfolder f LEFT JOIN libraryfolder p ON p.id = f.parentid WHERE f.clientid = 25"));'''))
 SHORT = php('echo json_encode((new DEEC_Directory())->getShortUrl(25));')
 tenant_dir = work/'files/mail'/SHORT
 log_lines = lambda: [line.split('failed: ', 1)[1] for line in (work/'http.log').read_text(errors='replace').splitlines() if 'Documents import of a file failed: ' in line]
@@ -337,12 +337,12 @@ status, answer = cold_admin.send(parts[0][:2])
 check([entry['state'] for entry in answer['files']] == ['failed', 'untried'] and LOGGED.fullmatch(log_lines()[-1]).group(4) == 'path' and not any(elsewhere.iterdir()) and cold_files() == 0, 'A symbolic link is never followed')
 
 # 3. The database refuses every file (data of the file): each fails on its own, all are tried, nothing is half recorded.
-php(r'''$db->query("CREATE TRIGGER docstore_fail BEFORE INSERT ON mailknowledgefile FOR EACH ROW BEGIN
-	IF NEW.clientid = 25 AND NOT EXISTS (SELECT 1 FROM mailknowledgefolder WHERE clientid = 25 AND name = 'Fehler behoben') THEN
-		IF EXISTS (SELECT 1 FROM mailknowledgefolder WHERE clientid = 25 AND name = 'Einzeln') OR NEW.filename <> 'Datenblatt 05.pdf' THEN SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'refused by the test';
+php(r'''$db->query("CREATE TRIGGER docstore_fail BEFORE INSERT ON libraryversion FOR EACH ROW BEGIN
+	IF NEW.clientid = 25 AND NOT EXISTS (SELECT 1 FROM libraryfolder WHERE clientid = 25 AND name = 'Fehler behoben') THEN
+		IF EXISTS (SELECT 1 FROM libraryfolder WHERE clientid = 25 AND name = 'Einzeln') OR NEW.filename <> 'Datenblatt 05.pdf' THEN SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'refused by the test';
 		ELSE SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'unavailable in the test'; END IF;
 	END IF; END");
-$now = gmdate('Y-m-d H:i:s'); $db->insert('mailknowledgefolder', ['clientid' => 25, 'parentid' => null, 'name' => 'Einzeln', 'created' => $now, 'createdby' => 6105, 'modified' => $now, 'modifiedby' => 6105]); echo 'null';''')
+$now = gmdate('Y-m-d H:i:s'); $db->insert('libraryfolder', ['clientid' => 25, 'parentid' => null, 'name' => 'Einzeln', 'created' => $now, 'createdby' => 6105, 'modified' => $now, 'modifiedby' => 6105]); echo 'null';''')
 logged = len(log_lines())
 results = []
 for part in parts:
@@ -357,8 +357,8 @@ stored_now = sorted(p.name for p in (tenant_dir/'knowledge').rglob('*') if p.is_
 check(len(stored_now) == 37 and not any(name.endswith('.tmp') for name in stored_now), 'Stored content stays without reference; no temporary file is left: %d' % len(stored_now))
 
 # 4. A database error of all files in the middle of a part: what came before is kept, the rest is not tried.
-php(r'''$db->query("DELETE FROM mailknowledgefolder WHERE clientid = 25 AND name = 'Einzeln'"); echo 'null';''')
-php(r'''$db->query("DROP TRIGGER docstore_fail"); $db->query("CREATE TRIGGER docstore_fail BEFORE INSERT ON mailknowledgefile FOR EACH ROW BEGIN IF NEW.clientid = 25 AND NEW.filename = 'Datenblatt 05.pdf' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'unavailable in the test'; END IF; END"); echo 'null';''')
+php(r'''$db->query("DELETE FROM libraryfolder WHERE clientid = 25 AND name = 'Einzeln'"); echo 'null';''')
+php(r'''$db->query("DROP TRIGGER docstore_fail"); $db->query("CREATE TRIGGER docstore_fail BEFORE INSERT ON libraryversion FOR EACH ROW BEGIN IF NEW.clientid = 25 AND NEW.filename = 'Datenblatt 05.pdf' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'unavailable in the test'; END IF; END"); echo 'null';''')
 status, answer = cold_admin.send(parts[0])
 states = [entry['state'] for entry in answer['files']]
 failed_at = states.index('failed')
@@ -380,13 +380,13 @@ check(answer['summary'] == 'Unverändert: 37 · Unklar: 1 · Übersprungen: 1', 
 status, answer = cold_admin.send(rest[-7:])
 check({entry['state'] for entry in answer['files']} == {'unchanged'} and cold_files() == 37, 'Sent again anyway: nothing twice')
 check(cold_folders() == ['/Bergcold', 'Bergcold/alt'], 'The folders as on disk, alt below Bergcold: ' + json.dumps(cold_folders()))
-check(one("SELECT GROUP_CONCAT(v.filename ORDER BY v.filename SEPARATOR '|') FROM mailknowledgefile v JOIN mailknowledgeplace p ON p.knowledgeid = v.knowledgeid JOIN mailknowledgefolder f ON f.id = p.folderid WHERE v.clientid = 25 AND f.name = 'alt'")
+check(one("SELECT GROUP_CONCAT(v.filename ORDER BY v.filename SEPARATOR '|') FROM libraryversion v JOIN libraryplace p ON p.knowledgeid = v.knowledgeid JOIN libraryfolder f ON f.id = p.folderid WHERE v.clientid = 25 AND f.name = 'alt'")
       == 'Altes Datenblatt.pdf|Preise 2024.xlsx|RBC_backup.pdf', 'The files of alt lie in alt')
-version = int(one("SELECT id FROM mailknowledgefile WHERE clientid = 25 AND filename = 'RBC_backup.pdf'"))
+version = int(one("SELECT id FROM libraryversion WHERE clientid = 25 AND filename = 'RBC_backup.pdf'"))
 for inline in ['', '?inline=1']:
     response = cold_admin.opener.open(address + f'/documents/file/id/{version}{inline}', timeout=60)
     check(response.status == 200 and response.read() == cold['rubicon'] and response.headers.get('Content-Disposition', '').startswith('inline' if inline else 'attachment'), f'The same bytes downloaded ({inline or "download"})')
-listing = cold_admin.get('/documents?folder=' + one("SELECT id FROM mailknowledgefolder WHERE clientid = 25 AND name = 'alt'"))[1]
+listing = cold_admin.get('/documents?folder=' + one("SELECT id FROM libraryfolder WHERE clientid = 25 AND name = 'alt'"))[1]
 check('RBC_backup' in listing and 'Altes Datenblatt' in listing, 'Visible in the list after reload')
 
 # 6. A double click and two people importing into the same new folder at once: each folder and each content once.
@@ -411,8 +411,8 @@ check(cold_second.send([('Bergcold/spät.pdf', cold['p38'])])[0] == 403 and cold
 switch = Session(6105, tenant=25)
 status, answer = switch.check([('Bergcold/anders.pdf', cold['p37'])])
 switch.get('/documents?tenant=26')
-check(switch.send([('Bergcold/anders.pdf', cold['p37'])])[0] == 403 and cold_files() == 43 and one('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 26') == '0', 'The tenant switched: refused in both')
-alt = one("SELECT id FROM mailknowledgefolder WHERE clientid = 25 AND name = 'alt'")
+check(switch.send([('Bergcold/anders.pdf', cold['p37'])])[0] == 403 and cold_files() == 43 and one('SELECT COUNT(*) FROM libraryversion WHERE clientid = 26') == '0', 'The tenant switched: refused in both')
+alt = one("SELECT id FROM libraryfolder WHERE clientid = 25 AND name = 'alt'")
 check(Session(6107, tenant=26).send([('x.pdf', cold['p36'])], folder=alt)[0] == 404, 'A folder of another tenant is not found')
 
 # 8. Without script: the files are posted at once; an unavailable storage stops there and the page says what happened.
@@ -470,7 +470,7 @@ f.onload=async function(){
 # Each Chromium call (one for the picture, one for the result) imports into a folder of its own, with its own content.
 def import_page(run, width, locale, done):
     admin.post('/documents/folder', {'op': 'create', 'name': f'Browser {run}'})
-    folder = int(one(f"SELECT id FROM mailknowledgefolder WHERE clientid = 23 AND name = 'Browser {run}'"))
+    folder = int(one(f"SELECT id FROM libraryfolder WHERE clientid = 23 AND name = 'Browser {run}'"))
     (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><title>wait</title><style>body{margin:0}iframe{border:0;display:block}</style><iframe id="f" style="width:%dpx;height:100vh" src="/documents?folder=%d&actor=6101&tenant=23&locale=%s"></iframe><script>%s</script>'
                                      % (width, folder, locale, SCRIPT % {'run': run, 'done': done}))
 
@@ -502,9 +502,9 @@ for locale, done in [('de_DE', 'Fertig'), ('en_US', 'Done')]:
 # The reported case in the browser: the storage of all files fails (the import stops and says why), then every file fails
 # on its own, then all are stored. One page throughout: counts, trying again after a recheck, the problems only, the
 # folders shown without reloading. Tenants 41-48, one per Chromium call; their state comes from synthetic triggers.
-php(r'''$db->query("CREATE TRIGGER docstore_browser BEFORE INSERT ON mailknowledgefile FOR EACH ROW BEGIN
-	IF NEW.clientid BETWEEN 41 AND 48 AND NOT EXISTS (SELECT 1 FROM mailknowledgefolder WHERE clientid = NEW.clientid AND name = 'Fehler behoben') THEN
-		IF EXISTS (SELECT 1 FROM mailknowledgefolder WHERE clientid = NEW.clientid AND name = 'Einzeln') THEN SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'refused by the test';
+php(r'''$db->query("CREATE TRIGGER docstore_browser BEFORE INSERT ON libraryversion FOR EACH ROW BEGIN
+	IF NEW.clientid BETWEEN 41 AND 48 AND NOT EXISTS (SELECT 1 FROM libraryfolder WHERE clientid = NEW.clientid AND name = 'Fehler behoben') THEN
+		IF EXISTS (SELECT 1 FROM libraryfolder WHERE clientid = NEW.clientid AND name = 'Einzeln') THEN SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'refused by the test';
 		ELSE SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'unavailable in the test'; END IF;
 	END IF; END");
 for ($client = 41; $client <= 48; $client++) {
@@ -581,13 +581,13 @@ for locale in ['de_DE', 'en_US']:
                 check(got[1] == expect[lang][0] and got[2].startswith(expect[lang][1]) and re.search(r'\([Rr]ef\. [0-9a-f]{8}\)\. \| focus \| open$', got[2]), f'Stopped at the shared error, the last error and trying again reachable ({lang} {width}): {got[2]}')
                 check(got[3] == expect[lang][2] + (' Was fehlt, steht je Datei unten.' if lang == 'de' else ' What is missing is listed per file below.') and got[4] == expect[lang][3], f'Every file failed on its own ({lang} {width}): {got[3]} {got[4]}')
                 check(got[5] == expect[lang][4], f'Stored after trying again, the folders shown at once ({lang} {width}): {got[5]}')
-                check(one(f'SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = {client}') == '37' and one(f"SELECT COUNT(*) FROM mailknowledgefolder WHERE clientid = {client} AND name IN ('Bergcold', 'alt')") == '2',
+                check(one(f'SELECT COUNT(*) FROM libraryversion WHERE clientid = {client}') == '37' and one(f"SELECT COUNT(*) FROM libraryfolder WHERE clientid = {client} AND name IN ('Bergcold', 'alt')") == '2',
                       f'37 versions, the folders once ({lang} {width})')
-                listing = Session(6100 + client, tenant=client).get('/documents?folder=' + one(f"SELECT id FROM mailknowledgefolder WHERE clientid = {client} AND name = 'alt'"))[1]
+                listing = Session(6100 + client, tenant=client).get('/documents?folder=' + one(f"SELECT id FROM libraryfolder WHERE clientid = {client} AND name = 'alt'"))[1]
                 check('RBC_backup' in listing and 'Preise 2024' in listing, f'Visible after reload ({lang} {width})')
             client += 1
 php(r'''$db->query("DROP TRIGGER docstore_browser"); echo 'null';''')
 
-check(admin.post('/documents/packages', {'op': 'dissolve', 'id': PACKAGE})[0] == 302 and one(f'SELECT COUNT(*) FROM mailknowledgepackage WHERE id = {PACKAGE}') == '0'
-      and one(f'SELECT COUNT(*) FROM mailknowledge WHERE id IN ({SHEET}, {MANUAL}, {PRICES}, {SHEET350})') == '4' and admin.get(f'/documents/package/id/{PACKAGE}')[0] == 404, 'Dissolved: the documents stay')
+check(admin.post('/documents/packages', {'op': 'dissolve', 'id': PACKAGE})[0] == 302 and one(f'SELECT COUNT(*) FROM librarypackage WHERE id = {PACKAGE}') == '0'
+      and one(f'SELECT COUNT(*) FROM librarydocument WHERE id IN ({SHEET}, {MANUAL}, {PRICES}, {SHEET350})') == '4' and admin.get(f'/documents/package/id/{PACKAGE}')[0] == 404, 'Dissolved: the documents stay')
 print(f'PASS: {checks} folder import, format, path, rights, package and browser checks; screenshots in {shots}')

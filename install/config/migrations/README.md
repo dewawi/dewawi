@@ -135,7 +135,14 @@ the value is only kept, never set anew). Reading and managing documents is the p
 (view, edit), granted explicitly; the update grants it to no one. 033 adds `mailknowledgepackage` and `mailknowledgepackageitem`
 (packages of documents: a named choice of documents, never of copies or versions); it creates no package
 and changes no data. 034 adds `maildraftfile.knowledgefileid` and `knowledgerevision` (a document
-version attached to a draft by reference, with the revision of its decisions the author saw); it changes no data. The 1.1.8
+version attached to a draft by reference, with the revision of its decisions the author saw); it changes no data. 035
+renames the tables of 031-033 for every module (`mailknowledge` → `librarydocument`, `mailknowledgefile` →
+`libraryversion`, `mailknowledgefolder` → `libraryfolder`, `mailknowledgeplace` → `libraryplace`,
+`mailknowledgepassage` → `librarypassage`, `mailknowledgelog` → `librarylog`, `mailknowledgepackage` →
+`librarypackage`, `mailknowledgepackageitem` → `librarypackageitem`) and their foreign keys, keeping every row, id
+and column; it adds `librarycontent` (each content of a tenant once, filled from the versions, which refer to it
+instead of being unique themselves), `librarydocument.record`/`recordid` (a file kept with one record only) and
+`libraryuse` (documents used by a record); it releases, moves and removes nothing. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

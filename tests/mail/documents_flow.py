@@ -115,12 +115,12 @@ check(staff.get('/documents')[0] == 200 and 'Für Sie sind noch keine Unterlagen
 # --- Folder and upload ---------------------------------------------------------------------------------------------------------
 status, _, headers = admin.get('/documents/folder?op=create&name=X')
 check(status == 405 and headers.get('Allow') == 'POST' and admin.post('/documents/folder', {'op': 'create', 'name': 'X'}, token=False)[0] == 403
-      and staff.post('/documents/folder', {'op': 'create', 'name': 'X'})[0] == 403 and one('SELECT COUNT(*) FROM mailknowledgefolder WHERE clientid = 21 AND name = \'X\'') == '0', 'Changes: GET, no token and staff refused')
+      and staff.post('/documents/folder', {'op': 'create', 'name': 'X'})[0] == 403 and one('SELECT COUNT(*) FROM libraryfolder WHERE clientid = 21 AND name = \'X\'') == '0', 'Changes: GET, no token and staff refused')
 answer = admin.post('/documents/folder', {'op': 'create', 'name': 'Datenblätter'})
-SHEETS = int(one("SELECT id FROM mailknowledgefolder WHERE clientid = 21 AND name = 'Datenblätter'"))
+SHEETS = int(one("SELECT id FROM libraryfolder WHERE clientid = 21 AND name = 'Datenblätter'"))
 check(answer[0] == 302 and f'folder={SHEETS}' in location(answer) and 'notice=folder_created' in location(answer), 'Folder created; back in it')
 answer = admin.post('/documents/folder', {'op': 'create', 'name': 'Intern', 'parent': SHEETS})
-INTERNAL = int(one("SELECT id FROM mailknowledgefolder WHERE clientid = 21 AND name = 'Intern'"))
+INTERNAL = int(one("SELECT id FROM libraryfolder WHERE clientid = 21 AND name = 'Intern'"))
 check(answer[0] == 302 and 'Diesen Namen gibt es an dieser Stelle schon.' in text(admin.get(location(admin.post('/documents/folder', {'op': 'create', 'name': 'intern', 'parent': SHEETS})).replace(address, ''))[1]),
       'A second "Intern" next to it is refused with a reason')
 body = admin.get(f'/documents?folder={SHEETS}')[1]
@@ -131,11 +131,11 @@ answer = admin.upload('/documents/upload', {'folder': SHEETS}, [('Datenblatt KW-
                                                                      ('Servicehinweis KW-70.txt', 'text/plain', 'Servicehinweis KW-70\nFilter alle 6 Monate tauschen.'.encode())])
 body = admin.get(location(answer).replace(address, ''))[1]
 check(answer[0] == 302 and 'Hochgeladen. Neu: 2. Nicht übernommen (Format nicht erkannt, beschädigt oder mit Makros): 1.' in text(body) and 'Datenblatt KW-70' in body and body.count('data-documents-document=') == 2, 'Uploaded into the folder; the Word file named')
-DOC = int(one("SELECT knowledgeid FROM mailknowledgefile WHERE clientid = 21 AND filename = 'Datenblatt KW-70.pdf'"))
-FILE = int(one("SELECT id FROM mailknowledgefile WHERE clientid = 21 AND filename = 'Datenblatt KW-70.pdf'"))
-check(one(f'SELECT doctype FROM mailknowledge WHERE id = {DOC}') == 'datasheet', 'The kind prefilled from the name')
+DOC = int(one("SELECT knowledgeid FROM libraryversion WHERE clientid = 21 AND filename = 'Datenblatt KW-70.pdf'"))
+FILE = int(one("SELECT id FROM libraryversion WHERE clientid = 21 AND filename = 'Datenblatt KW-70.pdf'"))
+check(one(f'SELECT doctype FROM librarydocument WHERE id = {DOC}') == 'datasheet', 'The kind prefilled from the name')
 answer = admin.upload('/documents/upload', {'folder': SHEETS}, [('Kopie.pdf', 'application/pdf', sheet)])
-check('Schon vorhanden: 1.' in text(admin.get(location(answer).replace(address, ''))[1]) and one('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 21 AND sha256 = (SELECT sha256 FROM mailknowledgefile WHERE id = %d)' % FILE) == '1',
+check('Schon vorhanden: 1.' in text(admin.get(location(answer).replace(address, ''))[1]) and one('SELECT COUNT(*) FROM libraryversion WHERE clientid = 21 AND sha256 = (SELECT sha256 FROM libraryversion WHERE id = %d)' % FILE) == '1',
       'The same file again: not stored twice')
 
 # --- Before the folder decides: staff see nothing, not even names ------------------------------------------------------------------
@@ -182,7 +182,7 @@ check(answer[0] == 302 and staff.get(f'/documents/view/id/{DOC}')[0] == 200, 'Co
 # --- Withdraw a version from the document page -----------------------------------------------------------------------------------
 body = admin.get(f'/documents/view/id/{DOC}')[1]
 form = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', (re.search(r'<form[^>]*data-documents-withdraw.*?</form>', body, re.S) or [''])[0]))
-check(form.get('id') == str(FILE) and admin.post('/documents/withdraw', form)[0] == 302 and one(f'SELECT withdrawn FROM mailknowledgefile WHERE id = {FILE}') is None, 'Without the confirmation nothing is withdrawn')
+check(form.get('id') == str(FILE) and admin.post('/documents/withdraw', form)[0] == 302 and one(f'SELECT withdrawn FROM libraryversion WHERE id = {FILE}') is None, 'Without the confirmation nothing is withdrawn')
 check('Bitte das Zurückziehen bestätigen.' in text(admin.get(f'/documents/view/id/{DOC}?notice=error&error=DOCSTORE_CONFIRM')[1]), 'and the page says why')
 
 # --- Browser: German and English, desktop and phone -----------------------------------------------------------------------------
@@ -222,6 +222,6 @@ for locale in ['de_DE', 'en_US']:
         framed(f'documents-search-{lang}', f'/documents?q=M-71&actor=5901&tenant=21&locale={locale}', width, '.dw-documents__hits')
 english = Session(5901, locale='en_US')
 check('Customer answer' in text(english.get(f'/documents?folder={SHEETS}')[1]) and 'Download' in text(english.get(f'/documents/view/id/{DOC}')[1]), 'English texts')
-check(menu(admin.get('/documents')[1]) and keeper.post('/documents/folder', {'op': 'create', 'name': 'Verwaltet'})[0] == 302 and one("SELECT COUNT(*) FROM mailknowledgefolder WHERE clientid = 21 AND name = 'Verwaltet'") == '1'
+check(menu(admin.get('/documents')[1]) and keeper.post('/documents/folder', {'op': 'create', 'name': 'Verwaltet'})[0] == 302 and one("SELECT COUNT(*) FROM libraryfolder WHERE clientid = 21 AND name = 'Verwaltet'") == '1'
       and 'data-documents-folder-manage' in keeper.get('/documents')[1], 'Managing by permission, without being an administrator')
 print(f'PASS: {checks} documents HTTP, CSRF, rights and browser checks; screenshots in {shots}')

@@ -114,7 +114,7 @@ $calls = static fn() => count($provider->sent);
 // --- Company knowledge: versions, release, validity, conflicts -----------------------------------------------------------
 $admin = new Mail_Service_Knowledge($db, 1, 3503);
 $sorted = static function (array $ids): array { sort($ids); return $ids; };
-$file = static fn(int $id) => $db->fetchRow('SELECT f.*, k.title FROM mailknowledgefile f JOIN mailknowledge k ON k.id = f.knowledgeid WHERE f.id = ?', [$id]);
+$file = static fn(int $id) => $db->fetchRow('SELECT f.*, k.title FROM libraryversion f JOIN librarydocument k ON k.id = f.knowledgeid WHERE f.id = ?', [$id]);
 $set = static function (int $id, array $values, ?Mail_Service_Knowledge $as = null) use ($admin, $file): void {
 	$current = $file($id);
 	($as ?? $admin)->update($id, (int)$current['revision'], $values + ['title' => $current['title'], 'label' => $current['label'], 'language' => (string)$current['language'], 'audience' => $current['audience'] ?? 'inherit',
@@ -123,7 +123,7 @@ $set = static function (int $id, array $values, ?Mail_Service_Knowledge $as = nu
 // New documents without folder are seen by managers only (Application_Service_Documents); like the company knowledge the
 // update 032 keeps for everyone with access to email, these tests let the mailbox users read every document of both
 // tenants without a permission for the documents page. Rights themselves are tested in documents_rights.php.
-$staff = static fn() => $db->query("UPDATE mailknowledge SET readers = 'email' WHERE readers IS NULL");
+$staff = static fn() => $db->query("UPDATE librarydocument SET readers = 'email' WHERE readers IS NULL");
 $catalog = static fn(int $version, string $kitB) => TestDocuments::pdf([
 	"DEWAWI / TESTKATALOG / K40 / VERSION $version\nK40 · Variante A\nArtikel DEMO-40-A\nZur Variante A gehört der Montagesatz A-17.\nKarton KA-40",
 	"DEWAWI / TESTKATALOG / K40 / VERSION $version\nK40 · Variante B\nArtikel DEMO-40-B\nZur Variante B gehört der Montagesatz $kitB.\nKarton KB-40"]);
@@ -133,7 +133,7 @@ $staff();
 $bytes = $first;
 $first = $file($v1['id']);
 check($v1['title'] === 'Testkatalog K40' && $v1['status'] === 'ok' && $first['label'] === '1' && $first['language'] === 'de' && $first['audience'] === null && $first['external'] === null && !$admin->documents()[0]['files'][0]['rights']['answers']
-	&& (int)$first['pages'] === 2 && (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgepassage WHERE fileid = ?', [$v1['id']]) === 2, 'Uploaded: title and version prefilled, internal, read page by page: ' . json_encode([$v1, array_intersect_key($first, array_flip(['label', 'language', 'audience', 'pages']))]));
+	&& (int)$first['pages'] === 2 && (int)$db->fetchOne('SELECT COUNT(*) FROM librarypassage WHERE fileid = ?', [$v1['id']]) === 2, 'Uploaded: title and version prefilled, internal, read page by page: ' . json_encode([$v1, array_intersect_key($first, array_flip(['label', 'language', 'audience', 'pages']))]));
 check($admin->add('Kopie.pdf', 'application/pdf', $bytes, 'pdf') === null && $admin->current() === [], 'The same file is not stored twice; a new version is not used before its release');
 check(hash('sha256', $admin->file($v1['id'])['content']) === $first['sha256'] && !str_starts_with(Mail_Model_Database::knowledgePath(1, $first['sha256']), 'public'), 'The original stays private and unchanged');
 $set($v1['id'], ['audience' => 'customer', 'external' => 1]);
@@ -151,8 +151,8 @@ check(fails(fn() => $set($v2['id'], ['validfrom' => $tomorrow, 'validuntil' => g
 	&& fails(fn() => $set($v2['id'], ['language' => 'fr'])) === 'KNOWLEDGE_INVALID/0' && fails(fn() => $set($v2['id'], ['title' => ''])) === 'KNOWLEDGE_INVALID/0', 'Invalid dates, language or title refused');
 $set($v2['id'], ['validfrom' => gmdate('Y-m-d')]);
 check($admin->current() === [$v2['id']], 'Version 2 replaces version 1 once released and valid');
-check(array_column($db->fetchAll('SELECT action FROM mailknowledgelog WHERE fileid = ? ORDER BY id', [$v2['id']]), 'action') === ['uploaded', 'released', 'external_on', 'validity', 'validity']
-	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgelog WHERE fileid = ? AND actor = 3503', [$v2['id']]) === 5, 'Every change logged with who made it');
+check(array_column($db->fetchAll('SELECT action FROM librarylog WHERE fileid = ? ORDER BY id', [$v2['id']]), 'action') === ['uploaded', 'released', 'external_on', 'validity', 'validity']
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM librarylog WHERE fileid = ? AND actor = 3503', [$v2['id']]) === 5, 'Every change logged with who made it');
 // Not readable: neither releasable nor used.
 $scan = $admin->add('Datenblatt Scan.pdf', 'application/pdf', TestDocuments::scan(), 'pdf');
 $locked = $admin->add('Preisliste geschützt.pdf', 'application/pdf', TestDocuments::pdf(['Geschützte Preisliste mit DEMO-40-B und genug Text.'], 'P', 'geheim'), 'pdf');
@@ -170,7 +170,7 @@ $staff();
 $set($foreign['id'], ['audience' => 'customer', 'external' => 1], $foreignAdmin);
 check($file($internal['id'])['audience'] === null && $foreignAdmin->current() === [$foreign['id']] && !in_array($foreign['id'], $admin->current(), true), 'Each tenant its own documents');
 check(fails(fn() => $admin->file($foreign['id'])) === 'DOCSTORE_NOT_FOUND/404' && fails(fn() => $admin->update($foreign['id'], 2, ['title' => 'X'])) === 'MAIL_NOT_FOUND/404'
-	&& fails(fn() => $admin->withdraw($foreign['id'], 2)) === 'MAIL_NOT_FOUND/404' && $admin->passage((int)$db->fetchOne('SELECT id FROM mailknowledgepassage WHERE fileid = ?', [$foreign['id']])) === null,
+	&& fails(fn() => $admin->withdraw($foreign['id'], 2)) === 'MAIL_NOT_FOUND/404' && $admin->passage((int)$db->fetchOne('SELECT id FROM librarypassage WHERE fileid = ?', [$foreign['id']])) === null,
 	'Another tenant\'s document is neither read, changed nor withdrawn');
 // Staff search: current versions first, internal ones marked, nothing of another tenant, no withdrawn version.
 $hits = $admin->search('DEMO-40-B');
@@ -282,7 +282,7 @@ check($service(3501)->stale($taken) && $db->fetchOne('SELECT body FROM maildraft
 $request($m3);
 check($service(3501)->stale($taken) && $service(3501)->stale($draft['id']) && $row($m3)['draftid'] === null, 'A new request does not lift the review of the drafts written with it');
 $run();
-check(!in_array($v2['id'], $admin->current(), true) && $admin->passage((int)$db->fetchOne('SELECT id FROM mailknowledgepassage WHERE fileid = ? AND page = 2', [$v2['id']])) === null
+check(!in_array($v2['id'], $admin->current(), true) && $admin->passage((int)$db->fetchOne('SELECT id FROM librarypassage WHERE fileid = ? AND page = 2', [$v2['id']])) === null
 	&& !in_array($v2['id'], array_map('intval', array_column($admin->search('B-26'), 'fileid')), true) && fails(fn() => $set($v2['id'], ['audience' => 'customer'])) === 'KNOWLEDGE_WITHDRAWN/0',
 	'Withdrawn: out of answers, search and passages at once, never released again');
 // The still released version 1 applies again (the withdrawal says so); withdrawn too, the catalogue gives nothing.
@@ -352,12 +352,12 @@ check(!str_contains(implode("\n", array_column($provider->sent, 'content')), 'So
 
 // --- Open findings of the earlier review --------------------------------------------------------------------------------
 // Read again once the PDF reader is set up: the same version and the same attachment, nothing uploaded anew.
-$noReader = (int)$db->fetchOne("SELECT id FROM mailknowledgefile WHERE clientid = 1 AND filename = 'Ohne Leser.pdf'");
-$versions = (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 1');
+$noReader = (int)$db->fetchOne("SELECT id FROM libraryversion WHERE clientid = 1 AND filename = 'Ohne Leser.pdf'");
+$versions = (int)$db->fetchOne('SELECT COUNT(*) FROM libraryversion WHERE clientid = 1');
 check(fails(fn() => $admin->reread($v3['id'], (int)$file($v3['id'])['revision'])) === 'KNOWLEDGE_CONFLICT/0', 'A version that was read is not read again');
-check($admin->reread($noReader, (int)$file($noReader)['revision']) === 'ok' && (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 1') === $versions && $file($noReader)['status'] === 'ok'
-	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgepassage WHERE fileid = ?', [$noReader]) === 2 && $file($noReader)['audience'] === null
-	&& $db->fetchOne('SELECT action FROM mailknowledgelog WHERE fileid = ? ORDER BY id DESC LIMIT 1', [$noReader]) === 'reread'
+check($admin->reread($noReader, (int)$file($noReader)['revision']) === 'ok' && (int)$db->fetchOne('SELECT COUNT(*) FROM libraryversion WHERE clientid = 1') === $versions && $file($noReader)['status'] === 'ok'
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM librarypassage WHERE fileid = ?', [$noReader]) === 2 && $file($noReader)['audience'] === null
+	&& $db->fetchOne('SELECT action FROM librarylog WHERE fileid = ? ORDER BY id DESC LIMIT 1', [$noReader]) === 'reread'
 	&& fails(fn() => $admin->reread($noReader, (int)$file($noReader)['revision'] - 1)) === 'KNOWLEDGE_CONFLICT/0', 'Read again after the reader is set up: the same version, its pages, still internal, logged');
 check($checker(3501)->suitable($message(3501, $unreadable), [])[0]['check'] === null && $checker(3501)->check($attachment($unreadable))['status'] === 'ok', 'An attachment read without a reader is offered again and read');
 
@@ -464,9 +464,9 @@ $request($m3);
 $run();
 $expiring = $take($m3, 'another')['id'];
 check(!$service(3501)->stale($expiring), 'Taken with the current version');
-$db->update('mailknowledgefile', ['validuntil' => gmdate('Y-m-d', time() - 86400)], ['id = ?' => $v3['id']]);
+$db->update('libraryversion', ['validuntil' => gmdate('Y-m-d', time() - 86400)], ['id = ?' => $v3['id']]);
 check($service(3501)->stale($expiring), 'Expired meanwhile (no change by anyone, only the day): marked for review');
-$db->update('mailknowledgefile', ['validuntil' => null], ['id = ?' => $v3['id']]);
+$db->update('libraryversion', ['validuntil' => null], ['id = ?' => $v3['id']]);
 $v5 = $admin->add('Testkatalog K40 v5.pdf', 'application/pdf', $catalog(5, 'B-26'), 'pdf');
 $staff();
 check(!$service(3501)->stale($expiring), 'A new version not yet released changes nothing');

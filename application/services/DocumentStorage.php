@@ -20,7 +20,7 @@ final class Application_Service_DocumentStorage
 	/** The tenants whose documents have files, with their names. @return array<int, string> */
 	public function tenants(): array
 	{
-		$rows = $this->db->fetchAll('SELECT f.clientid, MAX(c.company) AS company FROM mailknowledgefile f LEFT JOIN client c ON c.id = f.clientid GROUP BY f.clientid ORDER BY f.clientid');
+		$rows = $this->db->fetchAll('SELECT f.clientid, MAX(c.company) AS company FROM libraryversion f LEFT JOIN client c ON c.id = f.clientid GROUP BY f.clientid ORDER BY f.clientid');
 		return array_combine(array_map('intval', array_column($rows, 'clientid')), array_map('strval', array_column($rows, 'company')));
 	}
 
@@ -34,6 +34,15 @@ final class Application_Service_DocumentStorage
 	public static function place(int $clientId, string $sha256): string
 	{
 		return DEEC_Storage::protection()['state'] === 'protected' ? DEEC_Storage::library($clientId, $sha256) : self::old($clientId, $sha256);
+	}
+
+	/**
+	 * Records a content of the tenant once (librarycontent) before a version refers to it; a content known already is
+	 * left as it is. Runs in the caller's transaction.
+	 */
+	public static function content(Zend_Db_Adapter_Abstract $db, int $clientId, string $sha256, int $size, string $contenttype, string $now): void
+	{
+		$db->query('INSERT INTO librarycontent (clientid, sha256, size, contenttype, created) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id', [$clientId, $sha256, $size, $contenttype, $now]);
 	}
 
 	/**
@@ -139,7 +148,7 @@ final class Application_Service_DocumentStorage
 	/** The contents the tenant's versions refer to, each once, in the order of their SHA-256. @return array<int, array{sha256: string, size: int, id: int}> */
 	private function contents(int $clientId, string $after, int $limit): array
 	{
-		$rows = $this->db->fetchAll('SELECT sha256, MAX(size) AS size, MIN(id) AS id FROM mailknowledgefile WHERE clientid = ? AND sha256 > ? GROUP BY sha256 ORDER BY sha256 LIMIT ' . (int)min($limit, 1000000),
+		$rows = $this->db->fetchAll('SELECT sha256, MAX(size) AS size, MIN(id) AS id FROM libraryversion WHERE clientid = ? AND sha256 > ? GROUP BY sha256 ORDER BY sha256 LIMIT ' . (int)min($limit, 1000000),
 			[$clientId, $after]);
 		return array_map(static fn(array $row): array => ['sha256' => (string)$row['sha256'], 'size' => (int)$row['size'], 'id' => (int)$row['id']], $rows);
 	}

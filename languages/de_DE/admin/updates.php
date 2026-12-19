@@ -41,6 +41,7 @@
     'UPDATES_MIGRATION_MAIL_DOCUMENTS' => 'Unterlagen: Ordner, Freigaben und Angaben zum gemeinsamen Bestand',
     'UPDATES_MIGRATION_MAIL_DOCUMENT_PACKAGES' => 'Unterlagen: Dateipakete (benannte Auswahl von Unterlagen)',
     'UPDATES_MIGRATION_MAIL_DRAFT_DOCUMENTS' => 'E-Mail: Unterlagen als Anlage im Entwurf (Verweis statt Kopie)',
+    'UPDATES_MIGRATION_DOCUMENT_LIBRARY' => 'Unterlagen: eigene Tabellen für alle Module, Dateiinhalte und Verwendungen an Datensätzen',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

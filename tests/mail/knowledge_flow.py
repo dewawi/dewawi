@@ -157,21 +157,21 @@ text = lambda body: html.unescape(re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', bo
 
 # --- Company knowledge by the administrator ----------------------------------------------------------------------------------
 check(editor.get('/admin/knowledge/index')[0] == 403 and reader.get('/admin/knowledge/index')[0] == 403 and foreign.get('/admin/knowledge/index')[0] == 403, 'Only administrators manage company knowledge')
-FILES = count('mailknowledgefile')
+FILES = count('libraryversion')
 status, body, _ = admin.get('/admin/knowledge/index')
 check(status == 200 and ('Noch keine Unterlagen.' in body) == (FILES == 0) and 'name="files[]"' in body and 'data-knowledge-folder' in body and 'webkitdirectory' not in body and 'data-knowledge-reader' not in body, 'Empty page with upload of files or a folder')
 status, _, headers = admin.get('/admin/knowledge/upload')
 check(status == 405 and headers.get('Allow') == 'POST' and admin.post('/admin/knowledge/withdraw', {'id': 1, 'revision': 1, 'confirm': 1}, token=False)[0] == 403, 'Changes: GET and missing token refused')
-check(admin.upload('/admin/knowledge/upload', [('Flowkatalog K50 v2.pdf', 'application/pdf', CATALOG)], token=False)[0] == 403 and count('mailknowledgefile') == FILES, 'Upload without token stores nothing')
+check(admin.upload('/admin/knowledge/upload', [('Flowkatalog K50 v2.pdf', 'application/pdf', CATALOG)], token=False)[0] == 403 and count('libraryversion') == FILES, 'Upload without token stores nothing')
 answer = admin.upload('/admin/knowledge/upload', [('Flowkatalog K50 v2.pdf', 'application/pdf', CATALOG), ('Angebot.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', b'PK\x03\x04docx'),
                                                   ('Einkaufspreise K50.txt', 'text/plain', 'Interne Einkaufspreise K50\nDEMO-50-B Einkaufspreis 512,00 EUR\nNur für den Einkauf.'.encode())])
 status, body, _ = admin.get('/admin/knowledge/index')
 plain = text(body)
-CATALOG_ID = php("echo json_encode((int)$db->fetchOne(\"SELECT id FROM mailknowledgefile WHERE clientid = 1 AND filename = 'Flowkatalog K50 v2.pdf'\"));")
+CATALOG_ID = php("echo json_encode((int)$db->fetchOne(\"SELECT id FROM libraryversion WHERE clientid = 1 AND filename = 'Flowkatalog K50 v2.pdf'\"));")
 row = (re.search(r'<tr data-knowledge-file="%d".*?</tr>' % CATALOG_ID, body, re.S) or [''])[0]
 check(answer[0] == 302 and '2 Unterlagen gelesen. Noch nicht freigegeben und zunächst nur für Verwalter sichtbar.' in plain and 'Nicht unterstütztes Format, nicht übernommen: Angebot.docx' in plain and 'Flowkatalog K50' in plain
       and '2 Seiten gelesen' in text(row) and 'nur intern' in text(row) and 'data-knowledge-current="0"' in row and text(row).startswith(' 2 '), 'Uploaded: read, prefilled, internal; the Word file named and left out: ' + text(row))
-check(admin.upload('/admin/knowledge/upload', [('Kopie.pdf', 'application/pdf', CATALOG)])[0] == 302 and 'Bereits vorhanden: Kopie.pdf' in text(admin.get('/admin/knowledge/index')[1]) and count('mailknowledgefile') == FILES + 2,
+check(admin.upload('/admin/knowledge/upload', [('Kopie.pdf', 'application/pdf', CATALOG)])[0] == 302 and 'Bereits vorhanden: Kopie.pdf' in text(admin.get('/admin/knowledge/index')[1]) and count('libraryversion') == FILES + 2,
       'The same file again: named, not stored twice')
 form = version(body, CATALOG_ID)
 check(form.get('revision') == '1', f'The form names the revision it shows: {form}')
@@ -179,22 +179,22 @@ answer = admin.post('/admin/knowledge/update', dict(form, title='Flowkatalog K50
 body = admin.get('/admin/knowledge/index')[1]
 check(answer[0] == 302 and 'Gespeichert.' in text(body) and 'für Kundenantworten und externe KI' in text(body) and f'data-knowledge-file="{CATALOG_ID}" data-knowledge-current="1"' in body, 'Released for customer answers and external AI')
 check(admin.post('/admin/knowledge/update', dict(form, title='Alt', audience='internal'))[0] == 302 and 'Die Fassung wurde inzwischen geändert' in text(admin.get('/admin/knowledge/index')[1])
-      and php(f"echo json_encode($db->fetchOne('SELECT audience FROM mailknowledgefile WHERE id = {CATALOG_ID}'));") == 'customer', 'A stale form changes nothing')
+      and php(f"echo json_encode($db->fetchOne('SELECT audience FROM libraryversion WHERE id = {CATALOG_ID}'));") == 'customer', 'A stale form changes nothing')
 download = admin.get(f'/admin/knowledge/file/id/{CATALOG_ID}')
 check(download[0] == 200 and editor.get(f'/admin/knowledge/file/id/{CATALOG_ID}')[0] == 403 and foreign.get(f'/admin/knowledge/file/id/{CATALOG_ID}')[0] == 403, 'The original only for administrators')
 # A version stored while the server had no PDF reader: read again in place once it has one (here it has).
-INTERNAL_ID = php("echo json_encode((int)$db->fetchOne(\"SELECT id FROM mailknowledgefile WHERE clientid = 1 AND filename = 'Einkaufspreise K50.txt'\"));")
-php(f"$db->update('mailknowledgefile', ['status' => 'unavailable', 'pages' => 0], ['id = ?' => {INTERNAL_ID}]); $db->delete('mailknowledgepassage', ['fileid = ?' => {INTERNAL_ID}]); echo 'null';")
+INTERNAL_ID = php("echo json_encode((int)$db->fetchOne(\"SELECT id FROM libraryversion WHERE clientid = 1 AND filename = 'Einkaufspreise K50.txt'\"));")
+php(f"$db->update('libraryversion', ['status' => 'unavailable', 'pages' => 0], ['id = ?' => {INTERNAL_ID}]); $db->delete('librarypassage', ['fileid = ?' => {INTERNAL_ID}]); echo 'null';")
 body = admin.get('/admin/knowledge/index')[1]
 row = (re.search(r'<tr data-knowledge-file="%d".*?</tr>' % INTERNAL_ID, body, re.S) or [''])[0]
 reread = {name: value for name, value in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', (re.search(r'<form[^>]*action="[^"]*/reread"[^>]*>.*?</form>', row, re.S) or [''])[0]) if name != '_csrf'}
 check('Nicht gelesen: kein PDF-Leser' in text(row) and 'data-knowledge-reread' in row and reread.get('id') == str(INTERNAL_ID), f'Not read for want of a reader: "Jetzt lesen" offered: {reread}')
 refused = [admin.post('/admin/knowledge/reread', reread, token=False)[0], editor.post('/admin/knowledge/reread', reread)[0], foreign.post('/admin/knowledge/reread', reread)[0], admin.get('/admin/knowledge/reread')[0]]
-check(refused == [403, 403, 403, 405] and php(f"echo json_encode($db->fetchOne('SELECT status FROM mailknowledgefile WHERE id = {INTERNAL_ID}'));") == 'unavailable', f'Read again: no token, no administrator, another tenant, GET refused: {refused}')
-files = count('mailknowledgefile')
+check(refused == [403, 403, 403, 405] and php(f"echo json_encode($db->fetchOne('SELECT status FROM libraryversion WHERE id = {INTERNAL_ID}'));") == 'unavailable', f'Read again: no token, no administrator, another tenant, GET refused: {refused}')
+files = count('libraryversion')
 answer = admin.post('/admin/knowledge/reread', reread)
-stored = php(f"echo json_encode($db->fetchRow('SELECT status, audience, (SELECT COUNT(*) FROM mailknowledgepassage WHERE fileid = {INTERNAL_ID}) AS passages FROM mailknowledgefile WHERE id = {INTERNAL_ID}'));")
-check(answer[0] == 302 and 'Die Datei wurde gelesen' in text(admin.get('/admin/knowledge/index')[1]) and stored == {'status': 'ok', 'audience': None, 'passages': '1'} and count('mailknowledgefile') == files,
+stored = php(f"echo json_encode($db->fetchRow('SELECT status, audience, (SELECT COUNT(*) FROM librarypassage WHERE fileid = {INTERNAL_ID}) AS passages FROM libraryversion WHERE id = {INTERNAL_ID}'));")
+check(answer[0] == 302 and 'Die Datei wurde gelesen' in text(admin.get('/admin/knowledge/index')[1]) and stored == {'status': 'ok', 'audience': None, 'passages': '1'} and count('libraryversion') == files,
       f'Read in place: the same version, its text, still not released: {stored}')
 check(admin.post('/admin/knowledge/reread', reread)[0] == 302 and 'Die Fassung wurde inzwischen geändert' in text(admin.get('/admin/knowledge/index')[1]), 'The same form again changes nothing')
 # The release of checked attachment text on the AI page: off until an administrator turns it on.
@@ -205,15 +205,15 @@ check(editor.post('/admin/ai/sources', {'revision': 0, 'attachments': '1'})[0] =
 # New documents are seen by managers only until they lie in a folder for everyone allowed to read documents ("Unterlagen"):
 # the administrator files them there in two steps, confirming that those readers now see them.
 answer = admin.post('/documents/folder', {'op': 'create', 'name': 'Kataloge'})
-FOLDER = php("echo json_encode((int)$db->fetchOne(\"SELECT id FROM mailknowledgefolder WHERE clientid = 1 AND name = 'Kataloge'\"));")
+FOLDER = php("echo json_encode((int)$db->fetchOne(\"SELECT id FROM libraryfolder WHERE clientid = 1 AND name = 'Kataloge'\"));")
 rules = admin.post('/documents/folder', {'op': 'rules', 'id': FOLDER, 'readers': 'staff', 'answers': '', 'external': '', 'send': ''})
 check(answer[0] == 302 and FOLDER and rules[0] == 302, f'A folder for all staff: {answer[0]} {FOLDER} {rules[0]} {text(rules[1])[:300]}')
 # This flow's documents: new, without folder and not yet for staff (earlier tests of the suite keep their own).
-IDS = php("echo json_encode(array_map('strval', $db->fetchCol('SELECT k.id FROM mailknowledge k WHERE k.clientid = 1 AND k.readers IS NULL AND NOT EXISTS (SELECT 1 FROM mailknowledgeplace p WHERE p.knowledgeid = k.id) ORDER BY k.id')));")
+IDS = php("echo json_encode(array_map('strval', $db->fetchCol('SELECT k.id FROM librarydocument k WHERE k.clientid = 1 AND k.readers IS NULL AND NOT EXISTS (SELECT 1 FROM libraryplace p WHERE p.knowledgeid = k.id) ORDER BY k.id')));")
 status, body, _ = admin.post('/documents/place', {'ids[]': IDS, 'folder': FOLDER, 'mode': 'move', 'back': '/documents?folder=0'})
 check(status == 200 and 'data-documents-confirm' in body and f'{len(IDS)} Unterlagen werden für alle mit Leserecht sichtbar' in text(body), 'Filing them: what staff will see is confirmed first')
 answer = admin.post('/documents/place', {'ids[]': IDS, 'folder': FOLDER, 'mode': 'move', 'back': '/documents?folder=0', 'confirm': '1'})
-check(answer[0] == 302 and php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailknowledgeplace WHERE folderid = {FOLDER}'));") == len(IDS), 'Confirmed: filed')
+check(answer[0] == 302 and php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM libraryplace WHERE folderid = {FOLDER}'));") == len(IDS), 'Confirmed: filed')
 
 # --- The message: check the attachment, see the sources, request, take ----------------------------------------------------------
 body = section(page(editor, THIRD))
@@ -268,7 +268,7 @@ check('B-36' in editor.get(location(answer))[1] and 'data-mail-suggest-stale' no
 body = admin.get('/admin/knowledge/index')[1]
 withdraw = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', re.search(r'<form[^>]*action="[^"]*/knowledge/withdraw"[^>]*>(?:(?!</form>).)*?name="id" value="%d">.*?</form>' % CATALOG_ID, body, re.S)[0]))
 check(admin.post('/admin/knowledge/withdraw', withdraw)[0] == 302 and 'Bitte das Zurückziehen bestätigen.' in text(admin.get('/admin/knowledge/index')[1])
-      and php(f"echo json_encode($db->fetchOne('SELECT withdrawn FROM mailknowledgefile WHERE id = {CATALOG_ID}'));") is None, 'Withdrawal needs the confirmation')
+      and php(f"echo json_encode($db->fetchOne('SELECT withdrawn FROM libraryversion WHERE id = {CATALOG_ID}'));") is None, 'Withdrawal needs the confirmation')
 check(admin.post('/admin/knowledge/withdraw', dict(withdraw, confirm='1'))[0] == 302 and 'Fassung zurückgezogen.' in text(admin.get('/admin/knowledge/index')[1]), 'Withdrawn')
 edit_page = editor.get(f'/mail/compose/edit/id/{draft}')[1]
 check('data-mail-suggest-stale' in edit_page and 'Bitte den Text vor dem Senden prüfen.' in text(edit_page) and 'B-36' in edit_page, 'The draft keeps its text and asks for a review')
