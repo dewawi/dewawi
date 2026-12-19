@@ -81,6 +81,8 @@ class Shops_CategoryController extends Shops_Controller_Action
 
 		$this->view->category = $category;
 		$this->view->items = $items;
+		// Released product selections that lead from this category or the products shown, in one query budget per page.
+		$this->view->selection = Shops_Service_SelectionPublication::availability(array_map(static fn($item): int => (int)$item->id, iterator_to_array($items)), [(int)$category['id']]);
 		$this->view->tagEntities = $tagEntities;
 		$this->view->prices = $prices;
 		$this->view->images = $images;

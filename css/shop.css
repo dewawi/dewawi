@@ -2513,3 +2513,32 @@ form .hidden {
 .dw-attribute-table td {
 	overflow-wrap: anywhere;
 }
+
+/* Entry into a released product selection: one clear action with a short explanation. */
+.dw-selection-entry__hint {
+	margin: .5rem 0 0;
+	color: var(--dw-site-color-text-muted);
+	font-size: .9rem;
+}
+
+.dw-selection-entry--category {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: .75rem 1.5rem;
+	padding: 1rem 1.25rem;
+	background: var(--dw-site-color-surface-alt);
+	border-radius: .5rem;
+}
+
+.dw-selection-entry--category .dw-selection-entry__hint {
+	flex: 1 1 18rem;
+	margin: 0;
+	color: var(--dw-site-color-text);
+	font-size: 1rem;
+}
+
+.dw-item-actions .btn {
+	white-space: normal;
+}

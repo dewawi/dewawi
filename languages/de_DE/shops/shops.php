@@ -598,4 +598,8 @@
 	'SHOPS_INQUIRY_REVIEW_CHANGE' => 'Modell oder Ausstattung ändern',
 	'SHOPS_INQUIRY_REVIEW_QUESTIONS' => 'Rückfragen',
 	'SHOPS_INQUIRY_REVIEW_QUESTIONS_TEXT' => 'Zu %s fragen wir unten kurz nach. Die Angaben sind freiwillig; was offen bleibt, klären wir mit Ihnen.',
+	// Entry into a released product selection from product and category pages
+	'SHOPS_SELECTION_CATEGORY_ACTION' => 'Passendes Modell auslegen',
+	'SHOPS_SELECTION_ITEM_ACTION' => 'Auslegen und anfragen',
+	'SHOPS_SELECTION_HINT' => 'Sie geben Ihre Betriebsdaten ein, die Auslegung empfiehlt das passende Modell. Eine Anfrage ohne Auslegung bleibt jederzeit möglich.',
 );

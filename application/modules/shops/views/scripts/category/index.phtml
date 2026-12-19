@@ -76,6 +76,17 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 	</div>
 <?php endif; ?>
 
+<?php // One released product selection for this category: its entry comes first; the form recommends the model. ?>
+<?php $categorySelection = $this->selection['categories'][(int)$this->category['id']] ?? null; ?>
+<?php if (!empty($categorySelection['available'])) : ?>
+	<div class="container pt-4">
+		<div class="dw-selection-entry dw-selection-entry--category">
+			<p class="dw-selection-entry__hint"><?php echo $this->translate('SHOPS_SELECTION_HINT'); ?></p>
+			<a class="btn btn-primary btn-lg" href="<?php echo $this->escape($this->baseUrl('/' . $categorySelection['path'])); ?>"><?php echo $this->translate('SHOPS_SELECTION_CATEGORY_ACTION'); ?></a>
+		</div>
+	</div>
+<?php endif; ?>
+
 <!-- Display description if the category is a child category -->
 <?php if($this->category['parentid'] != 0) : ?>
 	<?php if($this->category['shortdescription']) : ?>
@@ -297,8 +308,12 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 
 								</div>
 								<?php if($inquiryEnabled) : ?>
-									<div class="col-md-2 d-flex justify-content-between">
+									<?php $itemSelection = empty($categorySelection['available']) ? ($this->selection['items'][$itemId] ?? null) : null; ?>
+									<div class="col-md-2 d-flex flex-column align-items-start dw-item-actions">
 										<button class="btn btn-info" type="button" data-show-tab="inquiry" data-item-id="<?php echo $itemId; ?>"><?php echo $this->translate('SHOPS_SEND_INQUIRY'); ?></button>
+										<?php if (!empty($itemSelection['available'])) : ?>
+											<a class="btn btn-outline-primary mt-2" href="<?php echo $this->escape($this->baseUrl('/' . $itemSelection['path'])); ?>"><?php echo $this->translate('SHOPS_SELECTION_ITEM_ACTION'); ?></a>
+										<?php endif; ?>
 									</div>
 								<?php endif; ?>
 

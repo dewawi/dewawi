@@ -599,4 +599,8 @@ return array(
 	'SHOPS_INQUIRY_REVIEW_CHANGE' => 'Change model or equipment',
 	'SHOPS_INQUIRY_REVIEW_QUESTIONS' => 'Follow-up questions',
 	'SHOPS_INQUIRY_REVIEW_QUESTIONS_TEXT' => 'Below we briefly ask about %s. The details are optional; anything left open we clarify with you.',
+	// Entry into a released product selection from product and category pages
+	'SHOPS_SELECTION_CATEGORY_ACTION' => 'Find the right model',
+	'SHOPS_SELECTION_ITEM_ACTION' => 'Size and request a quote',
+	'SHOPS_SELECTION_HINT' => 'You enter your operating data and the sizing recommends the suitable model. You can always send an inquiry without sizing.',
 );

@@ -226,6 +226,13 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 						<button class="btn btn-info btn-lg" type="button" data-show-section="inquiry"><?php echo $this->translate('SHOPS_SEND_INQUIRY'); ?></button>
 					<?php endif; ?>
 				</div>
+				<?php if (!empty($this->selection['available'])) : ?>
+					<?php // The selection form recommends the model from the visitor's operating data; it is not preselected here. ?>
+					<div class="dw-selection-entry mt-3">
+						<a class="btn btn-outline-primary btn-lg" href="<?php echo $this->escape($this->baseUrl('/' . $this->selection['path'])); ?>"><?php echo $this->translate('SHOPS_SELECTION_ITEM_ACTION'); ?></a>
+						<p class="dw-selection-entry__hint"><?php echo $this->translate('SHOPS_SELECTION_HINT'); ?></p>
+					</div>
+				<?php endif; ?>
 			</div>
 		</div>
 	</div>

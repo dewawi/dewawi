@@ -67,6 +67,8 @@ class Shops_ItemController extends Shops_Controller_Action
 		$dir2 = strlen($clientid) > 1 ? substr($clientid, 1, 1) : '0';
 
 		$this->view->item = $item;
+		// A released product selection of this site that leads from this product (link only, no model preselection).
+		$this->view->selection = Shops_Service_SelectionPublication::availability([$id])['items'][$id] ?? null;
 		$this->view->images = $images;
 		$this->view->categoryImages = $categoryImages;
 		$this->view->parentCategoryImages = $parentCategoryImages;
