@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = 'Fixture-Site-Pass-71'
 ROUTER = r'''<?php
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if (preg_match('~^/(?:css|js|images|library/(?:jQuery|TinyMCE|FileManager)|vendor)/~', $path) && !preg_match('/\.php/i', $path) && is_file(__DIR__ . $path)) return false;
+if (preg_match('~^/(?:css|js|images|library/(?:jQuery|Bootstrap|TinyMCE|FileManager)|vendor)/~', $path) && !preg_match('/\.php/i', $path) && is_file(__DIR__ . $path)) return false;
 $_SERVER['SCRIPT_NAME'] = '/index.php'; $_SERVER['SCRIPT_FILENAME'] = __DIR__ . '/index.php';
 require __DIR__ . '/index.php';
 '''
