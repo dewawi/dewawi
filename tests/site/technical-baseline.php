@@ -147,6 +147,37 @@ foreach (['http://erp.example.test:8080/dewawi/web', 'http://erp.example.test:80
 }
 checkBaseline(!$resolver->coversAdministration('https://erp.example.test', "erp.example.test\r\nX: y", ''), 'Malformed administration host accepted');
 
+// Authoritative administration addresses come only from the operator file; missing, invalid and linked files are distinguished.
+$configs = sys_get_temp_dir() . '/dewawi-site-ini-' . bin2hex(random_bytes(6));
+mkdir($configs, 0700);
+$ini = $configs . '/site.ini';
+try {
+	checkBaseline(DEEC_Site_Resolver::administrationAddresses($ini) === [], 'Missing operator file not read as no configured address');
+	file_put_contents($ini, "[administration]\nurl[] = \"https://ERP.example.test/\"\nurl[] = \"http://10.0.0.5:8080/dewawi\"\n");
+	$addresses = DEEC_Site_Resolver::administrationAddresses($ini);
+	checkBaseline(array_column((array)$addresses, 'url') === ['https://erp.example.test', 'http://10.0.0.5:8080/dewawi'], 'Configured administration addresses not normalized');
+	foreach (['https://erp.example.test', 'http://erp.example.test/contacts', 'http://10.0.0.5:8080/dewawi', 'http://10.0.0.5:8080/dewawi/sales', 'http://10.0.0.5:8080'] as $url) {
+		checkBaseline($resolver->coversAdministrationAddresses($url, $addresses), 'Site over a configured administration address not detected: ' . $url);
+	}
+	foreach (['https://erp.example.test/web', 'https://www.example.test', 'http://10.0.0.5:8080/dewawi/web', 'http://10.0.0.5', 'http://10.0.0.6:8080/dewawi'] as $url) {
+		checkBaseline(!$resolver->coversAdministrationAddresses($url, $addresses), 'Address beside a configured administration reported: ' . $url);
+	}
+	checkBaseline(!$resolver->coversAdministrationAddresses('https://erp.example.test', []), 'Empty address list reported a site');
+	foreach (["[administration]\nurl[] = \"not an address\"\n", "[administration]\nurl[] = \"https://erp.example.test/?x=1\"\n", "[administration]\nurl = \"https://erp.example.test\"\n", "[administration\n"] as $content) {
+		file_put_contents($ini, $content);
+		checkBaseline(DEEC_Site_Resolver::administrationAddresses($ini) === null, 'Invalid operator file not reported as unclear: ' . $content);
+	}
+	file_put_contents($ini, "[network]\nallow[] = 1\n");
+	checkBaseline(DEEC_Site_Resolver::administrationAddresses($ini) === [], 'Operator file without administration section not read as no address');
+	unlink($ini);
+	file_put_contents($configs . '/other.ini', "[administration]\nurl[] = \"https://erp.example.test\"\n");
+	symlink($configs . '/other.ini', $ini);
+	checkBaseline(DEEC_Site_Resolver::administrationAddresses($ini) === null, 'Linked operator file accepted');
+} finally {
+	foreach ([$ini, $configs . '/other.ini'] as $file) if (is_link($file) || is_file($file)) unlink($file);
+	rmdir($configs);
+}
+
 $internalHeaders = applySecurityHeaders('admin');
 checkBaseline(($internalHeaders['x-robots-tag'] ?? '') === 'noindex, nofollow', 'Internal responses are indexable');
 checkBaseline(($internalHeaders['x-frame-options'] ?? '') === 'SAMEORIGIN', 'Internal frame protection is missing');

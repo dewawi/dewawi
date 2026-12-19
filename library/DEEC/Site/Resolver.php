@@ -2,6 +2,9 @@
 
 class DEEC_Site_Resolver
 {
+	// Optional operator file naming the addresses of the administration ([administration] url[]); never written by the application.
+	public const ADMINISTRATION_FILE = '/configs/site.ini';
+
 	public function resolveByHost($host, array $options = array())
 	{
 		$authority = DEEC_Site_Context::parseAuthority((string)$host);
@@ -63,6 +66,35 @@ class DEEC_Site_Resolver
 		if ($path === $basePath || str_starts_with($basePath, $path . '/')) return true;
 		if (!str_starts_with($path, $basePath . '/')) return false;
 		return in_array(strtolower(explode('/', substr($path, strlen($basePath) + 1))[0]), self::administrationPaths(), true);
+	}
+
+	/**
+	 * Addresses of the administration named by the operator in configs/site.ini, as parsed canonical addresses. Request
+	 * headers never add one. [] when the file does not exist; null when it cannot be read or holds an invalid address.
+	 */
+	public static function administrationAddresses(?string $path = null): ?array
+	{
+		$path ??= BASE_PATH . self::ADMINISTRATION_FILE;
+		clearstatcache(true, $path);
+		if (!file_exists($path) && !is_link($path)) return [];
+		$ini = is_file($path) && !is_link($path) ? @parse_ini_file($path, true, INI_SCANNER_RAW) : false;
+		if (!is_array($ini) || !is_array($ini['administration'] ?? []) || !is_array($ini['administration']['url'] ?? [])) return null;
+		$addresses = [];
+		foreach ($ini['administration']['url'] ?? [] as $url) {
+			$canonical = DEEC_Site_Context::parseCanonicalUrl(trim((string)$url));
+			if ($canonical === null) return null;
+			$addresses[] = $canonical;
+		}
+		return $addresses;
+	}
+
+	// True when a site at this address would take requests of one of the given administration addresses.
+	public function coversAdministrationAddresses(string $url, array $addresses): bool
+	{
+		foreach ($addresses as $address) {
+			if ($this->coversAdministration($url, substr($address['origin'], strlen($address['scheme']) + 3), $address['path'])) return true;
+		}
+		return false;
 	}
 
 	// First path segments the administration routes itself: its modules, default controllers and stored files.

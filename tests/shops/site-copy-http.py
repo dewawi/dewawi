@@ -1,6 +1,7 @@
 """S1: copying websites and CMS pages, site addresses and the start page through the real administration.
 
 Run with: python3 -B tests/shops/site-copy-http.py (temporary MariaDB, loopback PHP server, synthetic data only)."""
+import json
 import re
 import subprocess
 import sys
@@ -98,6 +99,32 @@ UPDATE pageblock SET deleted = 1 WHERE id = 14;
     admin.save('shop', copy, {'activated': '0'})
     admin.save('shop', copy, {'url': ''})
 
+    # Forwarding headers never name the administration; with the operator file a chosen Host header no longer hides it.
+    def forged(values, headers):
+        admin.get(f'/admin/shop/edit/id/{copy}')
+        status, text = admin.request(f'/admin/shop/edit/id/{copy}', values, {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': admin.token, **headers})
+        return json.loads(text) if text.startswith('{') else {'raw': text[:300]}
+    erp_address = f'http://127.0.0.1:{port}'
+    for headers in [{'X-Forwarded-Host': 'proxy.invalid'}, {'Forwarded': 'host=proxy.invalid;proto=https'}, {'X-Forwarded-Host': 'proxy.invalid', 'X-Forwarded-Port': '443', 'X-Forwarded-Proto': 'https'}]:
+        result = forged({'url': erp_address, 'activated': '1'}, headers)
+        check(result.get('message') == 'MESSAGES_SITE_URL_ADMINISTRATION' and site.value(f"SELECT activated FROM shop WHERE id = {copy}") == '0', 'Forwarding header hid the administration: %s %s' % (headers, result))
+    operator_file = site.work / 'm' / 'configs' / 'site.ini'
+    operator_file.write_text(f'[administration]\nurl[] = "{erp_address}"\nurl[] = "http://erp-alias.invalid/dewawi"\n')
+    for url, host in [(erp_address, 'forged.invalid'), (erp_address + '/sales', 'forged.invalid'), ('http://erp-alias.invalid/dewawi', f'127.0.0.1:{port}'), ('http://erp-alias.invalid', 'forged.invalid')]:
+        result = forged({'url': url, 'activated': '1'}, {'Host': host})
+        check(result.get('message') == 'MESSAGES_SITE_URL_ADMINISTRATION' and site.value(f"SELECT activated FROM shop WHERE id = {copy}") == '0', 'Chosen Host header bypassed the configured administration: %s %s' % (url, result))
+    status, result = admin.save('shop', copy, {'url': 'http://erp-alias.invalid/web', 'activated': '1'})
+    check(result.get('ok') is True, 'Path beside a configured administration address rejected: %s' % result)
+    admin.save('shop', copy, {'activated': '0'})
+    operator_file.write_text('[administration]\nurl[] = "not an address"\n')
+    status, result = admin.save('shop', copy, {'url': 'http://unrelated.invalid', 'activated': '1'})
+    check(result.get('message') == 'MESSAGES_SITE_URL_ADMINISTRATION_INVALID' and site.value(f"SELECT activated FROM shop WHERE id = {copy}") == '0', 'Unclear operator file did not stop the operator: %s' % result)
+    status, result = admin.save('shop', copy, {'url': 'http://prepared.invalid'})
+    check(result.get('ok') is True, 'Unclear operator file blocked preparing an inactive website: %s' % result)
+    operator_file.unlink()
+    check(public(site)[0] == 200 and admin.get('/admin/shop/index')[0] == 200, 'Operator file changes affected the running websites or the administration')
+    admin.save('shop', copy, {'url': ''})
+
     # Concurrent activation of the same address by two administrators: exactly one wins, the other sees the conflict.
     status, result = admin.ajax('/admin/shop/copy/id/1', {})
     second = int(result['id'])
@@ -112,7 +139,9 @@ UPDATE pageblock SET deleted = 1 WHERE id = 14;
     for thread in threads: thread.join()
     check(sorted(str(result.get('ok')) + str(result.get('message', '')) for result in results) == ['FalseMESSAGES_SITE_URL_CONFLICT', 'True'], 'Concurrent activation: %s' % results)
     check(site.value(f"SELECT COUNT(*) FROM shop WHERE url = 'http://localhost:{port}/race' AND activated = 1") == '1', 'Both concurrent activations stored')
-    # While another save holds the address lock, a save waits and then reports that it can be retried.
+    # While another save holds the address lock, a save waits and then reports that it can be retried (from an inactive
+    # site, whichever save won above).
+    admin.save('shop', copy, {'activated': '0'})
     holder = subprocess.Popen(['mariadb', '--no-defaults', '--socket=' + site.socket, '-uroot', '-e', "SELECT GET_LOCK('dewawi_site_address', 0); SELECT SLEEP(13);"], stdout=subprocess.DEVNULL)
     time.sleep(1)
     status, result = admin.save('shop', copy, {'url': f'http://localhost:{port}/waiting', 'activated': '1'})
@@ -123,6 +152,27 @@ UPDATE pageblock SET deleted = 1 WHERE id = 14;
     for record in [copy, second]:
         admin.save('shop', record, {'activated': '0'})
         admin.save('shop', record, {'url': ''})
+    # A new address while another save activates the site: both wait for the lock and decide on the current row, so the
+    # site never becomes active at an address that was not checked (here the original site's address).
+    admin.save('shop', copy, {'url': f'http://localhost:{port}/checked'})
+    sessions = [Client(site), Client(site)]
+    for session in sessions: session.get(f'/admin/shop/edit/id/{copy}')
+    holder = subprocess.Popen(['mariadb', '--no-defaults', '--socket=' + site.socket, '-uroot', '-e', "SELECT GET_LOCK('dewawi_site_address', 0); SELECT SLEEP(4);"], stdout=subprocess.DEVNULL)
+    time.sleep(1)
+    results = [None, None]
+    def change(index, values):
+        results[index] = sessions[index].ajax(f'/admin/shop/edit/id/{copy}', values)[1]
+    threads = [threading.Thread(target=change, args=(0, {'activated': '1'})), threading.Thread(target=change, args=(1, {'url': f'http://localhost:{port}'}))]
+    threads[0].start()
+    time.sleep(.5)
+    threads[1].start()
+    for thread in threads: thread.join()
+    holder.wait(timeout=30)
+    state = site.rows(f"SELECT url, activated FROM shop WHERE id = {copy}")[0]
+    check(state != [f'http://localhost:{port}', '1'] and any(r.get('message') == 'MESSAGES_SITE_URL_CONFLICT' for r in results), 'Concurrent address change activated an unchecked address: %s %s' % (state, results))
+    check(public(site)[0] == 200 and 'Original start page' in public(site)[1], 'Original site lost after concurrent address change')
+    admin.save('shop', copy, {'activated': '0'})
+    admin.save('shop', copy, {'url': ''})
 
     # Page copy: unpublished draft with its own address and all blocks, nesting and states; never a second start page.
     admin.get('/admin/page')

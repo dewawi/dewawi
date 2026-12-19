@@ -47,17 +47,31 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 	protected function beforeEditSave(array $values, array $row): array
 	{
 		if (array_key_exists('url', $values)) $values['url'] = $this->normalizeSiteUrl((string)$values['url']);
-		$url = (string)(array_key_exists('url', $values) ? $values['url'] : $row['url'] ?? '');
-		if ((array_key_exists('url', $values) || array_key_exists('activated', $values)) && !empty($values['activated'] ?? $row['activated']) && $url !== '') {
-			// Saves that make an address active are serialized until commit, so concurrent saves cannot both pass the checks.
-			$this->addressLock = (int)Zend_Db_Table::getDefaultAdapter()->fetchOne('SELECT GET_LOCK(?, 10)', [self::ADDRESS_LOCK]) === 1;
+		if (array_key_exists('url', $values) || array_key_exists('activated', $values)) {
+			// Every change of address or activation is serialized until commit and decided on the current row, so concurrent
+			// saves (two activations, or a new address while another save activates the site) cannot both pass the checks.
+			$adapter = Zend_Db_Table::getDefaultAdapter();
+			$this->addressLock = (int)$adapter->fetchOne('SELECT GET_LOCK(?, 10)', [self::ADDRESS_LOCK]) === 1;
 			if (!$this->addressLock) throw new DomainException('MESSAGES_SITE_URL_BUSY');
+			$current = $adapter->fetchRow('SELECT url, activated FROM shop WHERE id = ? FOR UPDATE', [(int)$row['id']]);
+			if (!$current) throw new DomainException('MESSAGES_RECORD_UNAVAILABLE');
+			$row = array_replace($row, $current);
+		}
+		$url = (string)(array_key_exists('url', $values) ? $values['url'] : $row['url'] ?? '');
+		if ($this->addressLock && !empty($values['activated'] ?? $row['activated']) && $url !== '') {
 			$resolver = new DEEC_Site_Resolver();
 			// An address another active site already answers would make one of the sites unreachable or take over its requests.
 			if ($resolver->hasConflict($url, (int)$row['id'], (int)$row['clientid'])) throw new DomainException('MESSAGES_SITE_URL_CONFLICT');
 			// The administration answers this request at its host and base path; a site there would take over its pages.
 			$request = $this->getRequest();
 			if ($resolver->coversAdministration($url, (string)$request->getHttpHost(), $request->getBaseUrl())) throw new DomainException('MESSAGES_SITE_URL_ADMINISTRATION');
+			// The sender chooses the Host header of this request, so it only catches mistakes. The operator file names the
+			// administration authoritatively; without it only the operator, who may change the installation anyway, assigns addresses.
+			$addresses = DEEC_Site_Resolver::administrationAddresses();
+			$operator = DEEC_SystemOperator::allowed();
+			if ($addresses === null && $operator) throw new DomainException('MESSAGES_SITE_URL_ADMINISTRATION_INVALID');
+			if ($addresses === null || !$addresses && !$operator) throw new DomainException('MESSAGES_SITE_URL_ADMINISTRATION_UNKNOWN');
+			if ($resolver->coversAdministrationAddresses($url, $addresses)) throw new DomainException('MESSAGES_SITE_URL_ADMINISTRATION');
 		}
 		return DEEC_Mail_Smtp::values(Zend_Db_Table::getDefaultAdapter(), 'shop', $row, $values);
 	}

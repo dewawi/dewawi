@@ -4,6 +4,7 @@
 /configs/magento.ini
 /configs/albis.env
 /configs/mail.ini
+/configs/site.ini
 /configs/mail-credentials.key
 /configs/mail-credentials.key.*
 /cache/*

@@ -839,6 +839,14 @@ Entwicklungsstand.
   interne Nachrichtenkennung nie in der Nachricht. Entwürfe, Anhänge und gesendete Kopien
   liegen privat unter `files/mail/` und sind nur für den Verfasser abrufbar; Export und
   Kontakt-Nachrichten zeigen keine Inhalte aus dem Mailmodul.
+- Website-Adressen: Ob eine Website die Adresse der Verwaltung selbst belegen würde, wurde nur am
+  Host-Header der speichernden Anfrage geprüft, den ein Client frei wählt; weitergeleitete Header
+  (`X-Forwarded-Host`, `Forwarded`) gelten weiterhin nie als Systemadresse. Die Adressen der Verwaltung
+  nennt jetzt der Betreiber in `configs/site.ini` (Vorlage `configs/site.sample.ini`); ohne diese
+  Datei aktiviert oder ändert nur der Betreiber der Installation Website-Adressen. Gleichzeitiges
+  Aktivieren und Ändern einer Adresse wird unter einer Sperre gegen den aktuellen Stand geprüft;
+  zuvor konnten zwei aktive Websites dieselbe Adresse erhalten. Siehe
+  [Website-Adressen](docs/site-domain-verification.md).
 
 ### Fehlerbehebungen
 
@@ -1283,6 +1291,10 @@ Entwicklungsstand.
   Postfachdetails den Mitgliedern, die aufräumen sollen, *Verschieben erlauben* geben. Persönliche
   Postfächer verschieben ihre Inhaber ohne weitere Einstellung. Der Mailserver muss MOVE (RFC 6851)
   unterstützen; sonst nennt das Ergebnis den Grund und es wird nichts verschoben.
+- Website-Adressen hinter einem Reverse Proxy oder unter mehreren Namen der Verwaltung:
+  `configs/site.sample.ini` nach `configs/site.ini` kopieren und alle Adressen eintragen, unter denen
+  DEWAWI selbst erreichbar ist (Datei in die Sicherung aufnehmen; sie wird nicht ausgeliefert). Ohne
+  Datei können nur Betreiber Websites aktivieren oder Adressen aktiver Websites ändern.
 
 ### Bekannte Einschränkungen
 

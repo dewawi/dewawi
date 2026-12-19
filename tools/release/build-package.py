@@ -36,7 +36,7 @@ try:
     label = re.search(r"'([0-9]+\.[0-9]+\.[0-9]+)'", (tree/'configs/version.php').read_text())
     label = label[1] if label else fail('configs/version.php has no version label')
     # Installation secrets and operator settings are never part of a package, even if tracked by mistake.
-    for private in ['configs/mail-credentials.key', 'configs/mail.ini', 'configs/database.ini']:
+    for private in ['configs/mail-credentials.key', 'configs/mail.ini', 'configs/site.ini', 'configs/database.ini']:
         if (tree/private).exists():
             fail(f'{private} must not be committed')
 
