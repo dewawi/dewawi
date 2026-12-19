@@ -98,10 +98,15 @@ foreach ([['checkoutenabled' => 0], ['checkoutenabled' => 0, 'inquiryenabled' =>
 	$db->update('shop', $changes, 'id = 51');
 	if (!empty($changes['inquiryenabled'])) $db->insert('shopinquiryform', ['shopid' => 51, 'clientid' => 7, 'quotetemplateid' => 0, 'fields' => '{"first":[{"name":"email","type":"email"}]}']);
 	$report = $service->inspect(51); $states = statusesLive($report);
-	checkLive($report['status'] === 'warning' && $states['checkout'] === 'warning' && !isset($states['freight']), 'Non-ordering shop incorrectly released or blocked by rates');
+	// A website without ordering is a deliberate operating mode: checkout itself is fulfilled, manual acceptance keeps the overall warning.
+	checkLive($report['status'] === 'warning' && $states['checkout'] === 'ready' && !isset($states['freight']) && !isset($states['payment_methods']), 'Non-ordering shop incorrectly released or blocked by rates');
+	$variants = array_column($report['checks'], 'variant', 'key');
+	checkLive($variants['checkout'] === 'off' && $variants['legal'] === 'site' && $variants['journey'] === 'site', 'Non-ordering shop explained as a shop');
 	if (!empty($changes['inquiryenabled'])) checkLive($states['inquiry'] === 'ready', 'Valid inquiry-only shop blocked');
 }
-$db->update('shop', ['checkoutenabled' => 1, 'inquiryenabled' => 0, 'shippingcurrency' => null], 'id = 51');
+$db->update('shop', ['catalogenabled' => 0, 'checkoutenabled' => 1], 'id = 51');
+checkLive(statusesLive($service->inspect(51))['checkout'] === 'blocked', 'Checkout without catalog released');
+$db->update('shop', ['catalogenabled' => 1, 'checkoutenabled' => 1, 'inquiryenabled' => 0, 'shippingcurrency' => null], 'id = 51');
 checkLive(statusesLive($service->inspect(51))['legacy'] === 'blocked', 'Unknown legacy shipping released');
 $db->update('shop', ['shippingcurrency' => 'EUR'], 'id = 51');
 $db->update('shopitemshipping', ['active' => 0], ['id = ?' => $assignment]);

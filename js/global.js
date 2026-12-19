@@ -2677,7 +2677,7 @@ $(document).on('click', '[data-document-validation-target]', function(event) {
 	(function focusField() {
 		var positionId = $target.data('position-id');
 		var $scope = positionId ? $('.dw-position-card[data-id="' + positionId + '"]') : $($target.attr('href'));
-		var $field = $target.data('field') ? $scope.find('[name="' + $target.data('field') + '"]').first() : $scope;
+		var $field = $target.data('field') ? $scope.find('[name="' + $target.data('field') + '"]').not('[type="hidden"]').first() : $scope;
 		if ($field.length) {
 			$field.trigger('focus');
 			$field[0].scrollIntoView({behavior: 'smooth', block: 'center'});

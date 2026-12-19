@@ -8,17 +8,18 @@ echo $this->FileManager();
 
 $shopId = (int)$this->id;
 $shopTitle = (string)$this->form->getValue('title');
+$shop = $this->form->getValues();
+$link = fn(string $label, array $route): string => $this->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->translate($label)], ['class' => 'dw-btn', 'href' => $this->url($route, null, true)]);
+$checkout = !empty($shop['checkoutenabled']);
 
+// Tabs follow the daily work on a website: state, content, navigation, products, design, inquiries, settings and go-live.
 echo $this->form->renderForm([
 	'id' => 'shop',
 	'activeTab' => $this->activeTab,
 	'tabs' => [
-		'overview' => ['title' => 'TABS_OVERVIEW'],
-		'selection' => ['title' => $this->translate('SELECTION_TITLE'), 'html' => '<p><a class="dw-btn" href="'.$this->escape($this->selectionUrl).'">'.$this->escape($this->translate('SELECTION_MANAGE')).'</a></p>'],
-		'inquiryforms' => ['title' => $this->translate('INQUIRY_FORM_TITLE'), 'html' => $this->partial('shop/_inquiryforms.phtml', ['forms' => $this->inquiryForms, 'url' => $this->inquiryFormsUrl])],
-		'golive' => [
-			'title' => 'ADMIN_GOLIVE',
-			'html' => $this->partial('shop/_readiness.phtml', ['report' => $this->shopReadiness]),
+		'overview' => [
+			'title' => 'TABS_OVERVIEW',
+			'before' => $this->partial('shop/_summary.phtml', ['summary' => $this->siteSummary, 'shop' => $shop, 'report' => $this->shopReadiness]),
 		],
 		'pages' => [
 			'title' => 'ADMIN_PAGES',
@@ -28,15 +29,32 @@ echo $this->form->renderForm([
 			]),
 		],
 		'menus' => [
-			'title' => 'ADMIN_MENUS',
+			'title' => 'ADMIN_NAVIGATION',
 			'html' => $this->SiteMenus([
 				'shopid' => $shopId,
 				'shoptitle' => $shopTitle,
 			]),
 		],
-		'redirects' => [
-			'title' => 'ADMIN_LEGACY_REDIRECTS',
-			'html' => $this->partial('shop/_redirects.phtml', [
+		'products' => [
+			'title' => 'ADMIN_SITE_PRODUCTS',
+			'before' => '<p class="dw-site-tab__info">' . $this->escape($this->translate('ADMIN_SITE_PRODUCTS_INFO')) . ' '
+				. $this->escape(sprintf($this->translate('ADMIN_SITE_PRODUCTS_COUNT'), $this->siteSummary['items'], $this->siteSummary['categories'])) . '</p>'
+				. '<p class="dw-site-tab__actions">' . $link('ADMIN_SITE_MANAGE_CATEGORIES', ['module' => 'admin', 'controller' => 'category', 'action' => 'index'])
+				. ' ' . $link('ADMIN_SITE_MANAGE_ITEMS', ['module' => 'items', 'controller' => 'item', 'action' => 'index'])
+				. ($checkout ? ' ' . $link('PAYMENT_MANAGEMENT', ['module' => 'admin', 'controller' => 'shoppayment', 'action' => 'index', 'shopid' => $shopId])
+					. ' ' . $link('ADMIN_SITE_MANAGE_SHIPPING', ['module' => 'admin', 'controller' => 'shipping', 'action' => 'index']) : '') . '</p>',
+		],
+		'design' => ['title' => 'ADMIN_DESIGN'],
+		'inquiries' => [
+			'title' => 'ADMIN_SITE_INQUIRIES',
+			'after' => '<section class="dw-site-tab__section" aria-labelledby="site-inquiry-forms"><h4 id="site-inquiry-forms">' . $this->escape($this->translate('INQUIRY_FORM_TITLE')) . '</h4>'
+				. $this->partial('shop/_inquiryforms.phtml', ['forms' => $this->inquiryForms, 'url' => $this->inquiryFormsUrl]) . '</section>'
+				. '<section class="dw-site-tab__section" aria-labelledby="site-selection"><h4 id="site-selection">' . $this->escape($this->translate('SELECTION_TITLE')) . '</h4>'
+				. '<p><a class="dw-btn" href="' . $this->escape($this->selectionUrl) . '">' . $this->escape($this->translate('SELECTION_MANAGE')) . '</a></p></section>',
+		],
+		'settings' => [
+			'title' => 'TABS_SETTINGS',
+			'after' => $this->partial('shop/_redirects.phtml', [
 				'shopId' => $shopId,
 				'redirects' => $this->legacyRedirects,
 				'targets' => $this->legacyRedirectTargets,
@@ -45,11 +63,9 @@ echo $this->form->renderForm([
 				'previewToken' => $this->legacyRedirectPreviewToken,
 			]),
 		],
-		'payments' => ['title' => 'PAYMENT_MANAGEMENT', 'html' => '<p><a class="dw-btn" href="' . $this->escape($this->url(['module' => 'admin', 'controller' => 'shoppayment', 'action' => 'index', 'shopid' => $shopId], null, true)) . '">' . $this->translate('PAYMENT_MANAGEMENT') . '</a></p>'],
-		'design' => ['title' => 'ADMIN_DESIGN'],
-		'content' => ['title' => 'TABS_CONTENT'],
-		'features' => ['title' => 'ADMIN_SITE_FEATURES'],
-		'leasing' => ['title' => 'ADMIN_ALBIS'],
-		'settings' => ['title' => 'TABS_SETTINGS'],
+		'golive' => [
+			'title' => 'ADMIN_GOLIVE',
+			'html' => $this->partial('shop/_readiness.phtml', ['report' => $this->shopReadiness, 'shopId' => $shopId]),
+		],
 	],
 ]);

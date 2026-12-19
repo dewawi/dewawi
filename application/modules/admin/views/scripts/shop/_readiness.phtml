@@ -1,21 +1,49 @@
-<?php $report = $this->report; $styles = ['ready' => 'success', 'warning' => 'warning', 'blocked' => 'danger']; ?>
-<section id="shop-readiness" aria-labelledby="shop-readiness-heading">
-	<h2 id="shop-readiness-heading"><?php echo $this->escape($this->translate('ADMIN_GOLIVE')); ?></h2>
-	<p><?php echo $this->escape($this->translate('ADMIN_GOLIVE_INFO')); ?></p>
-	<p class="dw-alert dw-alert--<?php echo $styles[$report['status']]; ?>" data-readiness-status="<?php echo $report['status']; ?>">
-		<strong><?php echo $this->escape($this->translate('ADMIN_GOLIVE_' . strtoupper($report['status']))); ?></strong>
-	</p>
-	<p><?php echo $this->escape($this->translate('ADMIN_GOLIVE_TECHNICAL') . ': ' . $this->translate('ADMIN_GOLIVE_' . strtoupper($report['technicalStatus']))); ?></p>
-	<?php foreach (['details' => false, 'editorial' => true] as $group => $editorial): ?>
-	<?php $checks = array_filter($report['checks'], static fn(array $check): bool => ($check['editorial'] ?? false) === $editorial); ?>
-	<details class="shop-readiness-<?php echo $group; ?>">
-	<summary><?php echo $this->escape($this->translate('ADMIN_GOLIVE_' . strtoupper($group))); ?> (<?php echo count($checks); ?>)</summary>
-	<?php if ($editorial): ?><p><?php echo $this->escape($this->translate('ADMIN_GOLIVE_EDITORIAL_INFO')); ?></p><?php endif; ?>
+<?php
+$report = $this->report;
+$shopId = (int)$this->shopId;
+$styles = ['ready' => 'success', 'warning' => 'warning', 'blocked' => 'danger'];
+// Where each check is fixed: a tab of this form (with the field to focus) or another administration page.
+$tabs = ['site' => ['overview', 'activated'], 'host' => ['overview', 'url'], 'url_conflict' => ['overview', 'url'], 'https' => ['overview', 'url'],
+	'indexing' => ['overview', 'indexable'], 'settings' => ['settings', 'language'], 'home' => ['pages', ''], 'page_content' => ['pages', ''],
+	'navigation' => ['menus', ''], 'catalog' => ['products', 'catalogenabled'], 'checkout' => ['products', 'checkoutenabled'], 'categories' => ['products', ''],
+	'empty_categories' => ['products', ''], 'availability' => ['products', ''],
+	'contact' => ['inquiries', 'contactenabled'], 'inquiry' => ['inquiries', ''], 'notifications' => ['settings', 'emailsender']];
+$pages = ['shoppayment' => ['payment_schema', 'payment_methods', 'payment_delivery', 'payment_pickup', 'payment_legacy'],
+	'shipping' => ['legacy', 'shipping_config', 'freight', 'tax_policy']];
+$fix = function (array $check) use ($tabs, $pages, $shopId): string {
+	if ($check['status'] === 'ready' || $check['manual'] && $check['status'] !== 'blocked') return '';
+	$label = $this->escape($this->translate('ADMIN_GOLIVE_FIX'));
+	if (isset($tabs[$check['key']])) {
+		[$tab, $field] = $tabs[$check['key']];
+		return '<a class="shop-readiness-fix" href="#tab' . $tab . '" data-document-validation-target' . ($field !== '' ? ' data-field="' . $field . '"' : '') . '>' . $label . '</a>';
+	}
+	foreach ($pages as $controller => $keys) {
+		if (!in_array($check['key'], $keys, true)) continue;
+		$url = $this->url(['module' => 'admin', 'controller' => $controller, 'action' => 'index'] + ($controller === 'shoppayment' ? ['shopid' => $shopId] : []), null, true);
+		return '<a class="shop-readiness-fix" href="' . $this->escape($url) . '">' . $label . '</a>';
+	}
+	return '';
+};
+$text = fn(array $check): string => 'ADMIN_GOLIVE_CHECK_' . strtoupper($check['key'] . ($check['variant'] !== '' ? '_' . $check['variant'] : ''));
+$technical = array_filter($report['checks'], static fn(array $check): bool => !$check['manual'] && !$check['editorial']);
+// Blocking checks are always listed first, including manual ones such as missing orderable products.
+$groups = [
+	'blocked' => array_filter($report['checks'], static fn(array $check): bool => $check['status'] === 'blocked' && !$check['editorial']),
+	'warning' => array_filter($technical, static fn(array $check): bool => $check['status'] === 'warning'),
+];
+$collapsed = [
+	'manual' => array_filter($report['checks'], static fn(array $check): bool => $check['manual'] && $check['status'] !== 'blocked'),
+	'editorial' => array_filter($report['checks'], static fn(array $check): bool => $check['editorial']),
+	'details' => array_filter($technical, static fn(array $check): bool => $check['status'] === 'ready'),
+];
+$renderChecks = function (array $checks) use ($fix, $text): void { ?>
 	<ul class="shop-readiness-checks">
 		<?php foreach ($checks as $check): ?>
 			<li data-check="<?php echo $this->escape($check['key']); ?>" data-status="<?php echo $this->escape($check['status']); ?>">
-				<strong><?php echo $this->escape($this->translate('ADMIN_GOLIVE_' . strtoupper($check['status']))); ?>:</strong>
-				<?php echo $this->escape($this->translate('ADMIN_GOLIVE_CHECK_' . strtoupper($check['key']))); ?>
+				<strong class="shop-readiness-title"><?php echo $this->escape($this->translate('ADMIN_GOLIVE_TITLE_' . strtoupper($check['key']))); ?></strong>
+				<span class="dw-badge dw-badge--<?php echo ['ready' => 'released', 'warning' => 'warning', 'blocked' => 'delete'][$check['status']]; ?>"><?php echo $this->escape($this->translate('ADMIN_GOLIVE_' . strtoupper($check['status']))); ?></span>
+				<?php echo $fix($check); ?>
+				<div class="shop-readiness-text"><?php echo $this->escape($this->translate($text($check))); ?></div>
 				<?php if ($check['detail'] !== ''): ?><div class="shop-readiness-detail"><?php echo $this->escape($check['detail']); ?></div><?php endif; ?>
 				<?php if (isset($check['total'])): ?>
 					<p class="shop-readiness-count"><?php echo $this->escape($this->translate('ADMIN_GOLIVE_FINDINGS') . ': ' . $check['total']); ?>
@@ -35,6 +63,27 @@
 			</li>
 		<?php endforeach; ?>
 	</ul>
-	</details>
+<?php };
+?>
+<section id="shop-readiness" aria-labelledby="shop-readiness-heading">
+	<h2 id="shop-readiness-heading"><?php echo $this->escape($this->translate('ADMIN_GOLIVE')); ?></h2>
+	<p><?php echo $this->escape($this->translate('ADMIN_GOLIVE_INFO')); ?></p>
+	<div class="dw-alert dw-alert--<?php echo $styles[$report['status']]; ?>" data-readiness-status="<?php echo $report['status']; ?>">
+		<strong><?php echo $this->escape($this->translate('ADMIN_GOLIVE_' . strtoupper($report['status']))); ?></strong>
+		<span><?php echo $this->escape(sprintf($this->translate('ADMIN_GOLIVE_SUMMARY'), count($groups['blocked']), count($groups['warning']), count($collapsed['manual']))); ?></span>
+	</div>
+	<p><?php echo $this->escape($this->translate('ADMIN_GOLIVE_TECHNICAL') . ': ' . $this->translate('ADMIN_GOLIVE_' . strtoupper($report['technicalStatus']))); ?></p>
+	<?php foreach ($groups as $group => $checks): ?>
+		<?php if (!$checks) continue; ?>
+		<h3 class="shop-readiness-group"><?php echo $this->escape($this->translate('ADMIN_GOLIVE_GROUP_' . strtoupper($group))); ?></h3>
+		<?php $renderChecks($checks); ?>
+	<?php endforeach; ?>
+	<?php foreach ($collapsed as $group => $checks): ?>
+		<?php if (!$checks) continue; ?>
+		<details class="shop-readiness-<?php echo $group; ?>">
+			<summary><?php echo $this->escape($this->translate('ADMIN_GOLIVE_' . strtoupper($group))); ?> (<?php echo count($checks); ?>)</summary>
+			<?php if ($group === 'editorial'): ?><p><?php echo $this->escape($this->translate('ADMIN_GOLIVE_EDITORIAL_INFO')); ?></p><?php endif; ?>
+			<?php $renderChecks($checks); ?>
+		</details>
 	<?php endforeach; ?>
 </section>

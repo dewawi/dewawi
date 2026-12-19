@@ -1087,6 +1087,8 @@ class DEEC_Form
 
 			$tabFormId = $formId . '-' . $key . '-form';
 
+			// Optional html around the fields of a tab, e.g. a status summary above its settings.
+			$content .= (string)($t['before'] ?? '');
 			$content .= '<form'
 				. ' id="' . htmlspecialchars($tabFormId) . '"'
 				. ' enctype="application/x-www-form-urlencoded"'
@@ -1137,6 +1139,7 @@ class DEEC_Form
 			}
 
 			$content .= '</div></form>';
+			$content .= (string)($t['after'] ?? '');
 			$content .= '</div>';
 		}
 		$content .= '</div>';

@@ -32,6 +32,7 @@ class Admin_Service_ShopReadiness
 		$url = DEEC_Site_Context::parseCanonicalUrl((string)$shop['url']);
 		$resolved = $url ? (new DEEC_Site_Resolver())->resolveByHost(parse_url($url['origin'], PHP_URL_HOST) . ($url['port'] ? ':' . $url['port'] : ''), ['requestPath' => $url['path'] . '/']) : null;
 		$this->add('host', $resolved && $resolved->getSiteId() === $shopId && $resolved->getClientId() === $owner ? 'ready' : 'blocked');
+		if ($url && (new DEEC_Site_Resolver())->hasConflict($url['url'], $shopId)) $this->add('url_conflict', 'blocked');
 		$this->add('https', $url && $url['scheme'] === 'https' ? 'ready' : 'warning');
 		$this->add('indexing', !empty($shop['indexable']) ? 'ready' : 'warning');
 		$language = $this->db->fetchOne($this->db->select()->from('language', ['id'])->where('clientid = ?', $owner)->where('code = ?', (string)$shop['language'])->where('deleted = 0'));
@@ -74,7 +75,8 @@ class Admin_Service_ShopReadiness
 			$this->checkImages($owner, $items);
 		}
 		$this->checkPageContent($shop, $pages, $categories);
-		$this->add('checkout', $checkout && $catalog ? 'ready' : ($checkout ? 'blocked' : 'warning'));
+		// Without checkout the site deliberately takes no orders; payments and freight are then not checked.
+		$this->add('checkout', $checkout && !$catalog ? 'blocked' : 'ready', '', false, $checkout ? '' : 'off');
 		$this->add('contact', !empty($shop['contactenabled']) || !empty($shop['inquiryenabled']) ? 'ready' : 'warning');
 		if (!empty($shop['inquiryenabled'])) {
 			$forms = $this->rows('shopinquiryform', $owner, $shopId);
@@ -95,9 +97,10 @@ class Admin_Service_ShopReadiness
 		} catch (Zend_Db_Exception $e) {
 			$this->add('schema_access', $checkout ? 'blocked' : 'warning');
 		}
-		$this->add('legal', 'warning', '', true);
-		$this->add('operations', 'warning', '', true);
-		$this->add('journey', 'warning', '', true);
+		$variant = $checkout ? '' : 'site';
+		$this->add('legal', 'warning', '', true, $variant);
+		if ($checkout || !empty($shop['contactenabled']) || !empty($shop['inquiryenabled'])) $this->add('operations', 'warning', '', true, $variant);
+		$this->add('journey', 'warning', '', true, $variant);
 		$technical = array_filter($this->checks, static fn(array $check): bool => !$check['manual'] && !$check['editorial']);
 		return ['status' => $this->status($this->checks), 'technicalStatus' => $this->status($technical), 'checks' => $this->checks];
 	}
@@ -179,7 +182,7 @@ class Admin_Service_ShopReadiness
 				'context' => (string)($row['findingContext'] ?? ''),
 				'route' => isset($this->editRoutes[$recordType]) ? $this->editRoutes[$recordType] + ['action' => 'edit', 'id' => (int)$row['id']] : null];
 		}
-		$this->checks[] = ['key' => $key, 'status' => $status, 'detail' => '', 'manual' => false, 'editorial' => $editorial,
+		$this->checks[] = ['key' => $key, 'status' => $status, 'detail' => '', 'manual' => false, 'editorial' => $editorial, 'variant' => '',
 			'findings' => $findings, 'total' => count($rows), 'hidden' => count($rows) - count($findings)];
 	}
 
@@ -274,9 +277,9 @@ class Admin_Service_ShopReadiness
 		return implode(', ', array_unique($reasons));
 	}
 
-	private function add(string $key, string $status, string $detail = '', bool $manual = false): void
+	private function add(string $key, string $status, string $detail = '', bool $manual = false, string $variant = ''): void
 	{
-		$this->checks[] = ['key' => $key, 'status' => $status, 'detail' => $detail, 'manual' => $manual, 'editorial' => false];
+		$this->checks[] = ['key' => $key, 'status' => $status, 'detail' => $detail, 'manual' => $manual, 'editorial' => false, 'variant' => $variant];
 	}
 
 	private function status(array $checks): string

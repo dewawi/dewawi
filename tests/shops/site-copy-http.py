@@ -1,6 +1,7 @@
 """S1: copying websites and CMS pages, site addresses and the start page through the real administration.
 
 Run with: python3 -B tests/shops/site-copy-http.py (temporary MariaDB, loopback PHP server, synthetic data only)."""
+import re
 import sys
 from pathlib import Path
 
@@ -121,7 +122,19 @@ UPDATE pageblock SET deleted = 1 WHERE id = 14;
     status, result = admin.save('page', 3, {'title': 'Legacy role page'})
     check(site.value("SELECT type FROM page WHERE id = 3") == 'legacy-role', 'Legacy page type changed on save')
 
+    # Administration: status summary and a go-live check that follows the switched-on functions.
+    status, body = admin.get('/admin/shop/edit/id/1')
+    check(status == 200 and 'data-site-status="online"' in body and f'href="http://localhost:{port}/"' in body, 'Website status summary missing')
+    check(all(f'href="#tab{tab}"' in body for tab in ['overview', 'pages', 'menus', 'products', 'design', 'inquiries', 'settings', 'golive']), 'Website sections missing')
+    check(not re.search(r'>\s*(ADMIN|MESSAGES|TABS)_[A-Z_]+\s*<', body), 'Untranslated labels: %s' % re.findall(r'>\s*((?:ADMIN|MESSAGES|TABS)_[A-Z_]+)\s*<', body)[:5])
+    check(re.search(r'data-check="checkout" data-status="ready"', body) and 'data-check="payment_methods"' not in body and 'data-check="freight"' not in body, 'Website without checkout asked for payment or shipping')
+    check(re.search(r'data-check="notifications" data-status="blocked">.*?href="#tabsettings" data-document-validation-target data-field="emailsender"', body, re.S), 'Blocking check has no direct fix link')
+    status, result = admin.save('shop', 1, {'checkoutenabled': '1'})
+    status, body = admin.get('/admin/shop/edit/id/1')
+    check(re.search(r'data-check="payment_[a-z]+" data-status="blocked">[^<]*<strong[^>]*>[^<]*</strong>\s*<span[^>]*>[^<]*</span>\s*<a class="shop-readiness-fix" href="/admin/shoppayment/index/shopid/1"', body), 'Shop checkout without payment check or fix link')
+    admin.save('shop', 1, {'checkoutenabled': '0'})
+
     check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
 finally:
     site.close()
-print(f'PASS: {checks} website copy, address, page copy and start page cases')
+print(f"PASS: {checks} website copy, address, page copy, start page and administration cases")

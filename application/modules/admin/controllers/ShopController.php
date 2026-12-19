@@ -81,11 +81,24 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 			$session->unsetAll();
 		}
 
+		$db = Zend_Db_Table::getDefaultAdapter();
+		$owner = (int)$row['clientid'];
+		$readiness = (new Admin_Service_ShopReadiness())->inspect($id);
+		$host = array_column($readiness['checks'], 'status', 'key')['host'] ?? 'blocked';
+		$canonical = DEEC_Site_Context::parseCanonicalUrl((string)$row['url']);
+
 		return $viewModel + [
+			'siteSummary' => [
+				'status' => empty($row['activated']) ? 'offline' : ($host === 'ready' ? 'online' : 'unreachable'),
+				'url' => $canonical ? $canonical['url'] . '/' : '',
+				'pages' => $db->fetchRow('SELECT COUNT(*) AS total, COALESCE(SUM(activated = 1), 0) AS active FROM page WHERE shopid = ? AND clientid = ? AND deleted = 0', [$id, $owner]),
+				'items' => (int)$db->fetchOne('SELECT COUNT(*) FROM item WHERE shopid = ? AND clientid = ? AND shopenabled = 1 AND deleted = 0', [$id, $owner]),
+				'categories' => (int)$db->fetchOne("SELECT COUNT(*) FROM category WHERE shopid = ? AND clientid = ? AND type = 'shop' AND activated = 1 AND deleted = 0", [$id, $owner]),
+			],
 			'selectionUrl' => $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'selection', 'id' => $id], null, true),
 			'inquiryFormsUrl' => $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'inquiryform', 'id' => $id], null, true),
 			'inquiryForms' => Zend_Db_Table::getDefaultAdapter()->fetchAll('SELECT id, title, language FROM shopinquiryform WHERE shopid = ? AND clientid = ? AND deleted = 0 ORDER BY id', [$id, (int)$row['clientid']]),
-			'shopReadiness' => (new Admin_Service_ShopReadiness())->inspect($id),
+			'shopReadiness' => $readiness,
 			'legacyRedirects' => $redirectDb->getManagementRows($id),
 			'legacyRedirectTargets' => $redirectDb->getTargetsByShop($id),
 			'legacyRedirectCsrf' => $this->getRedirectCsrfToken($session),

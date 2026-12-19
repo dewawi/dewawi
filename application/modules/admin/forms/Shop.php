@@ -14,7 +14,7 @@ class Admin_Form_Shop extends DEEC_Form
 		$this->addElement([
 			'name' => 'title',
 			'type' => 'text',
-			'label' => 'ADMIN_TITLE',
+			'label' => 'ADMIN_SITE_TITLE',
 			'format' => ['type' => 'string'],
 			'attribs' => ['maxlength' => 255],
 			'tab' => 'overview',
@@ -24,9 +24,10 @@ class Admin_Form_Shop extends DEEC_Form
 		$this->addElement([
 			'name' => 'url',
 			'type' => 'text',
-			'label' => 'ADMIN_URL',
+			'label' => 'ADMIN_SITE_URL',
 			'format' => ['type' => 'string'],
 			'attribs' => ['maxlength' => 255],
+			'description' => 'ADMIN_SITE_URL_INFO',
 			'tab' => 'overview',
 			'col' => 6,
 		]);
@@ -34,8 +35,9 @@ class Admin_Form_Shop extends DEEC_Form
 		$this->addElement([
 			'name' => 'activated',
 			'type' => 'checkbox',
-			'label' => 'ADMIN_ACTIVATED',
+			'label' => 'ADMIN_SITE_ACTIVATED',
 			'format' => ['type' => 'int'],
+			'description' => 'ADMIN_SITE_ACTIVATED_INFO',
 			'tab' => 'overview',
 			'col' => 6,
 		]);
@@ -59,6 +61,7 @@ class Admin_Form_Shop extends DEEC_Form
 			'format' => ['type' => 'string'],
 			'default' => 'default',
 			'attribs' => ['maxlength' => 100],
+			'section' => 'ADMIN_SITE_APPEARANCE',
 			'tab' => 'design',
 			'col' => 6,
 		]);
@@ -69,6 +72,8 @@ class Admin_Form_Shop extends DEEC_Form
 			'label' => 'ADMIN_LOGO',
 			'format' => ['type' => 'string'],
 			'attribs' => ['maxlength' => 255],
+			'section' => 'ADMIN_SITE_APPEARANCE',
+			'description' => 'ADMIN_LOGO_INFO',
 			'tab' => 'design',
 			'col' => 6,
 		]);
@@ -87,7 +92,9 @@ class Admin_Form_Shop extends DEEC_Form
 				'rows' => 12,
 				'class' => 'editor',
 			],
-			'tab' => 'content',
+			'section' => 'ADMIN_SITE_TEXTS',
+			'description' => 'ADMIN_SITE_CONTACT_INFO',
+			'tab' => 'design',
 			'col' => 12,
 		]);
 
@@ -105,7 +112,8 @@ class Admin_Form_Shop extends DEEC_Form
 				'rows' => 8,
 				'class' => 'editor',
 			],
-			'tab' => 'content',
+			'section' => 'ADMIN_SITE_TEXTS',
+			'tab' => 'design',
 			'col' => 12,
 		]);
 
@@ -115,7 +123,8 @@ class Admin_Form_Shop extends DEEC_Form
 			'label' => 'ADMIN_COPYRIGHT',
 			'format' => ['type' => 'string'],
 			'attribs' => ['maxlength' => 255],
-			'tab' => 'content',
+			'section' => 'ADMIN_SITE_TEXTS',
+			'tab' => 'design',
 			'col' => 12,
 		]);
 
@@ -125,7 +134,8 @@ class Admin_Form_Shop extends DEEC_Form
 			'label' => 'ADMIN_CATALOG_ENABLED',
 			'format' => ['type' => 'int'],
 			'default' => 0,
-			'tab' => 'features',
+			'description' => 'ADMIN_CATALOG_ENABLED_INFO',
+			'tab' => 'products',
 			'col' => 6,
 		]);
 
@@ -135,7 +145,8 @@ class Admin_Form_Shop extends DEEC_Form
 			'label' => 'ADMIN_CHECKOUT_ENABLED',
 			'format' => ['type' => 'int'],
 			'default' => 0,
-			'tab' => 'features',
+			'description' => 'ADMIN_CHECKOUT_ENABLED_INFO',
+			'tab' => 'products',
 			'col' => 6,
 		]);
 
@@ -145,7 +156,8 @@ class Admin_Form_Shop extends DEEC_Form
 			'label' => 'ADMIN_CONTACT_ENABLED',
 			'format' => ['type' => 'int'],
 			'default' => 0,
-			'tab' => 'features',
+			'description' => 'ADMIN_CONTACT_ENABLED_INFO',
+			'tab' => 'inquiries',
 			'col' => 6,
 		]);
 
@@ -155,7 +167,8 @@ class Admin_Form_Shop extends DEEC_Form
 			'label' => 'ADMIN_INQUIRY_ENABLED',
 			'format' => ['type' => 'int'],
 			'default' => 0,
-			'tab' => 'features',
+			'description' => 'ADMIN_INQUIRY_ENABLED_INFO',
+			'tab' => 'inquiries',
 			'col' => 6,
 		]);
 
@@ -166,29 +179,30 @@ class Admin_Form_Shop extends DEEC_Form
 			'options' => [],
 			'source' => 'language',
 			'format' => ['type' => 'string'],
+			'section' => 'ADMIN_SITE_REGION',
 			'tab' => 'settings',
 			'col' => 6,
 		]);
 
 		$this->addElement([
 			'name' => 'albisenabled', 'type' => 'checkbox', 'label' => 'ADMIN_ALBIS_ENABLED',
-			'description' => 'ADMIN_ALBIS_INFO', 'format' => ['type' => 'int'], 'default' => 0, 'tab' => 'leasing', 'col' => 12,
+			'description' => 'ADMIN_ALBIS_INFO', 'format' => ['type' => 'int'], 'default' => 0, 'section' => 'ADMIN_ALBIS', 'tab' => 'products', 'col' => 12,
 		]);
 		$this->addElement([
 			'name' => 'albisenvironment', 'type' => 'select', 'label' => 'ADMIN_ALBIS_ENVIRONMENT',
 			'options' => ['test' => 'Test', 'live' => 'Live'], 'format' => ['type' => 'string'],
-			'default' => 'test', 'attribs' => ['pattern' => 'test|live'], 'tab' => 'leasing', 'col' => 6,
+			'default' => 'test', 'attribs' => ['pattern' => 'test|live'], 'section' => 'ADMIN_ALBIS', 'tab' => 'products', 'col' => 6,
 		]);
 		foreach (['albisthreshold' => ['ADMIN_ALBIS_THRESHOLD', 5000], 'albisfeenet' => ['ADMIN_ALBIS_FEE_NET', null]] as $name => [$label, $default]) {
 			$this->addElement([
 				'name' => $name, 'type' => 'text', 'label' => $label, 'default' => $default,
-				'format' => ['type' => 'decimal', 'precision' => 2, 'preserveZero' => true], 'attribs' => ['class' => 'number'], 'tab' => 'leasing', 'col' => 6,
+				'format' => ['type' => 'decimal', 'precision' => 2, 'preserveZero' => true], 'attribs' => ['class' => 'number'], 'section' => 'ADMIN_ALBIS', 'tab' => 'products', 'col' => 6,
 			]);
 		}
 		foreach (['albisproductgroup' => ['ADMIN_ALBIS_PRODUCT_GROUP', 23], 'albiscontracttype' => ['ADMIN_ALBIS_CONTRACT_TYPE', 1], 'albispaymentmode' => ['ADMIN_ALBIS_PAYMENT_MODE', 2]] as $name => [$label, $default]) {
 			$this->addElement([
 				'name' => $name, 'type' => 'number', 'label' => $label, 'default' => $default,
-				'format' => ['type' => 'int'], 'attribs' => ['min' => 1, 'max' => 2147483647], 'tab' => 'leasing', 'col' => 6,
+				'format' => ['type' => 'int'], 'attribs' => ['min' => 1, 'max' => 2147483647], 'section' => 'ADMIN_ALBIS', 'tab' => 'products', 'col' => 6,
 			]);
 		}
 
@@ -198,6 +212,8 @@ class Admin_Form_Shop extends DEEC_Form
 			'label' => 'ADMIN_TIMEZONE',
 			'format' => ['type' => 'string'],
 			'attribs' => ['maxlength' => 255],
+			'section' => 'ADMIN_SITE_REGION',
+			'description' => 'ADMIN_TIMEZONE_INFO',
 			'tab' => 'settings',
 			'col' => 6,
 		]);
@@ -208,6 +224,8 @@ class Admin_Form_Shop extends DEEC_Form
 			'label' => 'ADMIN_EMAIL',
 			'format' => ['type' => 'string'],
 			'attribs' => ['maxlength' => 255],
+			'section' => 'ADMIN_SITE_EMAIL',
+			'description' => 'ADMIN_SITE_EMAIL_INFO',
 			'tab' => 'settings',
 			'col' => 6,
 		]);
@@ -220,6 +238,7 @@ class Admin_Form_Shop extends DEEC_Form
 			'description' => 'ADMIN_SMTP_FIXED_CONNECTION',
 			'format' => ['type' => 'string'],
 			'attribs' => ['maxlength' => 255],
+			'section' => 'ADMIN_SITE_EMAIL',
 			'tab' => 'settings',
 			'col' => 6,
 		]);
@@ -230,6 +249,7 @@ class Admin_Form_Shop extends DEEC_Form
 			'label' => 'ADMIN_SMTP_USER',
 			'format' => ['type' => 'string'],
 			'attribs' => ['maxlength' => 255, 'autocomplete' => 'off'],
+			'section' => 'ADMIN_SITE_EMAIL',
 			'tab' => 'settings',
 			'col' => 6,
 		]);
@@ -239,6 +259,7 @@ class Admin_Form_Shop extends DEEC_Form
 			'type' => 'password',
 			'label' => 'ADMIN_SMTP_PASSWORD',
 			'attribs' => ['autocomplete' => 'new-password', 'maxlength' => DEEC_Mail_Credentials::MAX_PASSWORD],
+			'section' => 'ADMIN_SITE_EMAIL',
 			'tab' => 'settings',
 			'col' => 6,
 		]);
@@ -248,6 +269,7 @@ class Admin_Form_Shop extends DEEC_Form
 			'type' => 'checkbox',
 			'label' => 'ADMIN_SMTP_PASSWORD_REMOVE',
 			'format' => ['type' => 'bool'],
+			'section' => 'ADMIN_SITE_EMAIL',
 			'tab' => 'settings',
 			'col' => 6,
 		]);
@@ -259,6 +281,7 @@ class Admin_Form_Shop extends DEEC_Form
 			'description' => 'ADMIN_ANALYTICS_INFO',
 			'format' => ['type' => 'string'],
 			'attribs' => ['rows' => 12],
+			'section' => 'ADMIN_ANALYTICS',
 			'tab' => 'settings',
 			'col' => 12,
 		]);
@@ -273,4 +296,5 @@ class Admin_Form_Shop extends DEEC_Form
 		}
 		return true;
 	}
+
 }

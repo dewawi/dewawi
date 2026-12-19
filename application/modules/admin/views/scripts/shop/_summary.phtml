@@ -1,0 +1,53 @@
+<?php
+$summary = $this->summary;
+$shop = $this->shop;
+$report = $this->report;
+$styles = ['online' => 'released', 'offline' => 'default', 'unreachable' => 'delete'];
+$checkout = !empty($shop['checkoutenabled']);
+$catalog = !empty($shop['catalogenabled']);
+$mode = $checkout ? 'SHOP' : ($catalog ? (!empty($shop['inquiryenabled']) ? 'CATALOG_INQUIRY' : 'CATALOG') : 'COMPANY');
+$contact = array_filter(['ADMIN_SITE_CONTACT_FORM' => !empty($shop['contactenabled']), 'ADMIN_SITE_INQUIRY_FORM' => !empty($shop['inquiryenabled'])]);
+$technical = array_filter($report['checks'], static fn(array $check): bool => !$check['manual'] && !$check['editorial']);
+$blocked = array_filter($report['checks'], static fn(array $check): bool => $check['status'] === 'blocked' && !$check['editorial']);
+$warnings = array_filter($technical, static fn(array $check): bool => $check['status'] === 'warning');
+?>
+<section class="dw-site-summary" aria-labelledby="site-summary-heading">
+	<div class="dw-site-summary__head">
+		<h2 id="site-summary-heading" class="dw-site-summary__status">
+			<span class="dw-badge dw-badge--<?php echo $styles[$summary['status']]; ?>" data-site-status="<?php echo $summary['status']; ?>"><?php echo $this->escape($this->translate('ADMIN_SITE_STATUS_' . strtoupper($summary['status']))); ?></span>
+		</h2>
+		<?php if ($summary['url'] !== ''): ?>
+			<a class="dw-site-summary__url" href="<?php echo $this->escape($summary['url']); ?>" target="_blank" rel="noopener"><?php echo $this->escape($summary['url']); ?></a>
+		<?php endif; ?>
+		<?php if ($summary['status'] === 'online'): ?>
+			<?php echo $this->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->translate('ADMIN_SITE_OPEN')], ['class' => 'dw-btn', 'href' => $summary['url'], 'target' => '_blank', 'rel' => 'noopener']); ?>
+		<?php endif; ?>
+	</div>
+	<p class="dw-site-summary__info"><?php echo $this->escape($this->translate('ADMIN_SITE_STATUS_' . strtoupper($summary['status']) . '_INFO')); ?></p>
+	<dl class="dw-site-summary__facts">
+		<div><dt><?php echo $this->escape($this->translate('ADMIN_SITE_MODE')); ?></dt><dd><?php echo $this->escape($this->translate('ADMIN_SITE_MODE_' . $mode)); ?></dd></div>
+		<div><dt><?php echo $this->escape($this->translate('ADMIN_SITE_CONTENT')); ?></dt><dd>
+			<a href="#tabpages" data-document-validation-target><?php echo $this->escape(sprintf($this->translate('ADMIN_SITE_PAGES_COUNT'), (int)$summary['pages']['active'], (int)$summary['pages']['total'])); ?></a>
+		</dd></div>
+		<?php if ($catalog || $checkout): ?>
+			<div><dt><?php echo $this->escape($this->translate('ADMIN_SITE_PRODUCTS')); ?></dt><dd>
+				<a href="#tabproducts" data-document-validation-target><?php echo $this->escape(sprintf($this->translate('ADMIN_SITE_PRODUCTS_COUNT'), $summary['items'], $summary['categories'])); ?></a>
+			</dd></div>
+		<?php endif; ?>
+		<div><dt><?php echo $this->escape($this->translate('ADMIN_SITE_CONTACT_PATHS')); ?></dt><dd>
+			<a href="#tabinquiries" data-document-validation-target><?php echo $this->escape($contact ? implode(', ', array_map([$this, 'translate'], array_keys($contact))) : $this->translate('ADMIN_SITE_CONTACT_NONE')); ?></a>
+		</dd></div>
+		<div><dt><?php echo $this->escape($this->translate('ADMIN_GOLIVE')); ?></dt><dd>
+			<a href="#tabgolive" data-document-validation-target data-readiness-summary="<?php echo $report['status']; ?>">
+				<?php echo $this->escape($this->translate('ADMIN_GOLIVE_' . strtoupper($report['status'])) . ' – ' . sprintf($this->translate('ADMIN_GOLIVE_SUMMARY'), count($blocked), count($warnings), count(array_filter($report['checks'], static fn(array $check): bool => $check['manual'] && $check['status'] !== 'blocked')))); ?>
+			</a>
+		</dd></div>
+	</dl>
+	<?php if ($blocked): ?>
+		<ul class="dw-site-summary__blockers">
+			<?php foreach ($blocked as $check): ?>
+				<li><?php echo $this->escape($this->translate('ADMIN_GOLIVE_TITLE_' . strtoupper($check['key']))); ?></li>
+			<?php endforeach; ?>
+		</ul>
+	<?php endif; ?>
+</section>

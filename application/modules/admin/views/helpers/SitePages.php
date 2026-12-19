@@ -13,11 +13,6 @@ class Zend_View_Helper_SitePages extends Zend_View_Helper_Abstract
 		$db = new Admin_Model_DbTable_Page();
 		$items = $db->getPagesByShopId($shopId);
 
-		foreach ($items as &$item) {
-			$item['shoptitle'] = (string)($config['shoptitle'] ?? '');
-		}
-		unset($item);
-
 		$toolbarInline = $this->view->toolbarInline ?? null;
 
 		if (!$toolbarInline && class_exists('Admin_Form_ToolbarInline')) {
@@ -32,6 +27,8 @@ class Zend_View_Helper_SitePages extends Zend_View_Helper_Abstract
 			'module' => 'admin',
 			'controller' => 'page',
 			'toolbarInline' => $toolbarInline,
+			// Every page of this list belongs to the website being edited.
+			'columns' => array_values(array_filter($list->getColumns(), static fn(array $column): bool => $column['name'] !== 'shop')),
 			'context' => [
 				'user' => $this->view->user,
 				'action' => 'index',
