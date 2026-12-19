@@ -124,9 +124,7 @@ class DEEC_Site_Block
 						'type' => 'text',
 						'label' => 'ADMIN_CATEGORY_IMAGE',
 						'format' => ['type' => 'string'],
-						'attribs' => [
-							'data-filemanager' => 'media',
-						],
+						'attribs' => ['data-media-picker' => 'image'],
 						'col' => 12,
 					],
 					[
@@ -226,9 +224,7 @@ class DEEC_Site_Block
 						'type' => 'text',
 						'label' => 'ADMIN_CATEGORY_IMAGE',
 						'format' => ['type' => 'string'],
-						'attribs' => [
-							'data-filemanager' => 'media',
-						],
+						'attribs' => ['data-media-picker' => 'image'],
 						'col' => 12,
 					],
 					[
@@ -377,7 +373,7 @@ class DEEC_Site_Block
 						'type' => 'text',
 						'label' => 'ADMIN_CATEGORY_IMAGE',
 						'format' => ['type' => 'string'],
-						'attribs' => ['data-filemanager' => 'media'],
+						'attribs' => ['data-media-picker' => 'image'],
 						'col' => 12,
 					],
 					[

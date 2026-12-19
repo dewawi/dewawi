@@ -155,8 +155,8 @@ checkCms(str_contains($itemControllerSource, "getMediaByParentID(\$id, 'items', 
 $pageBlockViewSource = file_get_contents($root . '/application/modules/admin/views/scripts/pageblock/edit.phtml');
 $globalJsSource = file_get_contents($root . '/js/global.js');
 $blockSource = file_get_contents($root . '/library/DEEC/Site/Block.php');
-checkCms(str_contains($pageBlockViewSource, '$this->MediaManager()') && !str_contains($pageBlockViewSource, '$this->FileManager()'), 'Page block editor does not use the public media library');
-checkCms(substr_count($blockSource, "'data-filemanager' => 'media'") === 3, 'Page block image fields do not select public media');
+checkCms(str_contains($pageBlockViewSource, '$this->MediaPicker()') && !str_contains($pageBlockViewSource, '$this->FileManager()') && !str_contains($pageBlockViewSource, '$this->MediaManager()'), 'Page block editor does not use the public media selection');
+checkCms(substr_count($blockSource, "'data-media-picker' => 'image'") === 3 && !str_contains($blockSource, 'data-filemanager'), 'Page block image fields do not select public media');
 checkCms(str_contains($globalJsSource, "=== 'media' ? 'MediaManager' : 'FileManager'") && str_contains($globalJsSource, "'/library/' + manager + '/dialog.php'"), 'File picker does not route public image fields to MediaManager');
 
 $itemViewSource = file_get_contents($root . '/application/modules/shops/views/scripts/item/index.phtml');

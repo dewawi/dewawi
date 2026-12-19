@@ -71,7 +71,7 @@ class Admin_Form_Shop extends DEEC_Form
 			'type' => 'text',
 			'label' => 'ADMIN_LOGO',
 			'format' => ['type' => 'string'],
-			'attribs' => ['maxlength' => 255],
+			'attribs' => ['maxlength' => 255, 'data-media-picker' => 'image', 'data-media-base' => 'header'],
 			'section' => 'ADMIN_SITE_APPEARANCE',
 			'description' => 'ADMIN_LOGO_INFO',
 			'tab' => 'design',

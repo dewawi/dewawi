@@ -138,6 +138,13 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 				continue;
 			}
 
+			// A chosen picture must be public media of this tenant; otherwise the previous choice stays.
+			if (isset($field['attribs']['data-media-picker'])) {
+				$media = Application_Service_PublicMedia::admin();
+				if (!$media) throw new DomainException('MEDIA_UNAVAILABLE');
+				$values[$name] = $media->reference((string)$values[$name], (string)$field['attribs']['data-media-picker']);
+			}
+
 			$data[$name] = $values[$name];
 			unset($values[$name]);
 			$changed = true;
@@ -171,6 +178,11 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 			$newChildId = $db->create($child);
 			$this->afterCopy($oldChildId, $newChildId, $child, []);
 		}
+	}
+
+	protected function isPublicUrlError(string $message): bool
+	{
+		return $message === 'MEDIA_UNAVAILABLE' || parent::isPublicUrlError($message);
 	}
 
 	private function decodeBlockData($data): array
