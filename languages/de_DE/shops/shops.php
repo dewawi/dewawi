@@ -282,6 +282,7 @@
 	'SHOPS_FORM_NEXT' => 'Weiter',
 	'SHOPS_BREADCRUMB' => 'Brotkrümelnavigation',
 	'SHOPS_NET_PRICE_NOTICE' => '* Preise exkl. MwSt. zzgl.',
+	'SHOPS_PRICE_INCL_TAX' => 'inkl. %s %% MwSt.',
 	'SHOPS_SHIPPING_COSTS' => 'Versandkosten',
 	'SHOPS_APPLICATION_AREAS' => 'Anwendungs- und Einsatzgebiete:',
 	'SHOPS_PRICE_ON_REQUEST' => 'Auf Anfrage',

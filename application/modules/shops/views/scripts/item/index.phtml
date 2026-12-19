@@ -201,9 +201,9 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 					</p>
 					<?php if($this->prices['rawtax'] > $this->prices['raw']) : ?>
 						<?php if($hasSpecial) : ?>
-							<p style="margin-bottom: 0; font-size: 0.8rem;"><?php echo $this->prices['formattedspecialpricetax']; ?> inkl. MwSt.</p>
+							<p style="margin-bottom: 0; font-size: 0.8rem;"><?php echo $this->prices['formattedspecialpricetax'] . ' ' . $this->escape($this->translate('SHOPS_PRICE_INCL_TAX', [Zend_Locale_Format::toNumber($this->prices['taxrate'], ['locale' => Zend_Registry::get('Zend_Locale')])])); ?></p>
 						<?php else : ?>
-							<p style="margin-bottom: 0; font-size: 0.8rem;"><?php echo $this->prices['formattedtax']; ?> inkl. MwSt.</p>
+							<p style="margin-bottom: 0; font-size: 0.8rem;"><?php echo $this->prices['formattedtax'] . ' ' . $this->escape($this->translate('SHOPS_PRICE_INCL_TAX', [Zend_Locale_Format::toNumber($this->prices['taxrate'], ['locale' => Zend_Registry::get('Zend_Locale')])])); ?></p>
 						<?php endif; ?>
 					<?php endif; ?>
 					<?php $shippingPage = $this->PageByType('shipping'); ?>

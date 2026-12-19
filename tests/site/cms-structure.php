@@ -272,4 +272,14 @@ checkCms(str_contains($crumbs->Breadcrumbs(), '>PAGEBLOCK</a></span><span> &raqu
 $pageblockSource = file_get_contents($root . '/application/modules/admin/controllers/PageblockController.php');
 checkCms(str_contains($pageblockSource, "'breadcrumbTrail' => \$trail") && str_contains($pageblockSource, "\$edit('page', \$pageId)") && str_contains($pageblockSource, "\$edit('pageblock', (int)\$parent['id'])"), 'Block editor no longer links back to its page and parent block');
 
+// The gross price line names the applied rate in the site language instead of a fixed German text.
+foreach (['item', 'category'] as $priceView) {
+	$priceViewSource = file_get_contents($root . '/application/modules/shops/views/scripts/' . $priceView . '/index.phtml');
+	checkCms(!str_contains($priceViewSource, 'inkl. MwSt.') && substr_count($priceViewSource, "translate('SHOPS_PRICE_INCL_TAX', [Zend_Locale_Format::toNumber(") === 2, 'Gross price line of the ' . $priceView . ' view is not translated');
+}
+foreach (['de_DE' => 'inkl. 19 % MwSt.', 'en_US' => 'incl. 19 % VAT'] as $priceLocale => $priceText) {
+	$priceTexts = require $root . '/languages/' . $priceLocale . '/shops/shops.php';
+	checkCms(vsprintf($priceTexts['SHOPS_PRICE_INCL_TAX'] ?? '', ['19']) === $priceText, 'Gross price text is missing for ' . $priceLocale);
+}
+
 echo 'PASS: ' . $checks . " CMS block, CTA, theme and 404 structure cases\n";

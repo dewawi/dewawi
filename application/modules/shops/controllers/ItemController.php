@@ -41,6 +41,7 @@ class Shops_ItemController extends Shops_Controller_Action
 			'formattedtax' => $currency->toCurrency($priceWithTax),
 			'formattedspecialprice' => $currency->toCurrency($item['specialprice']),
 			'formattedspecialpricetax' => $currency->toCurrency($specialPriceWithTax),
+			'taxrate' => $item['taxid'] ? (float)($taxrate['rate'] ?? 0) : 0,
 			'onRequest' => Shops_Model_ShoppingCart::onRequest($item),
 			'orderable' => Shops_Model_ShoppingCart::itemPrice($item) !== null,
 		];

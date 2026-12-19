@@ -282,9 +282,9 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 									</p>
 									<?php if($itemPrice['rawtax'] > $itemPrice['raw']) : ?>
 										<?php if($hasSpecial) : ?>
-											<p style="margin-bottom: 0; font-size: 0.8rem;"><?php echo $itemPrice['formattedspecialpricetax']; ?> inkl. MwSt.</p>
+											<p style="margin-bottom: 0; font-size: 0.8rem;"><?php echo $itemPrice['formattedspecialpricetax'] . ' ' . $this->escape($this->translate('SHOPS_PRICE_INCL_TAX', [Zend_Locale_Format::toNumber($itemPrice['taxrate'], ['locale' => Zend_Registry::get('Zend_Locale')])])); ?></p>
 										<?php else : ?>
-											<p style="margin-bottom: 0; font-size: 0.8rem;"><?php echo $itemPrice['formattedtax']; ?> inkl. MwSt.</p>
+											<p style="margin-bottom: 0; font-size: 0.8rem;"><?php echo $itemPrice['formattedtax'] . ' ' . $this->escape($this->translate('SHOPS_PRICE_INCL_TAX', [Zend_Locale_Format::toNumber($itemPrice['taxrate'], ['locale' => Zend_Registry::get('Zend_Locale')])])); ?></p>
 										<?php endif; ?>
 									<?php endif; ?>
 									<?php if ($shippingPage) : ?>

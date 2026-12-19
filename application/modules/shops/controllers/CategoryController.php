@@ -56,6 +56,7 @@ class Shops_CategoryController extends Shops_Controller_Action
 				'formattedtax' => $currency->toCurrency($priceWithTax),
 				'formattedspecialprice' => $currency->toCurrency($item['specialprice']),
 				'formattedspecialpricetax' => $currency->toCurrency($specialPriceWithTax),
+				'taxrate' => (float)$taxRate,
 				'onRequest' => Shops_Model_ShoppingCart::onRequest($item->toArray()),
 			];
 		}

@@ -303,6 +303,9 @@ $renderView->prices = [
 	'formattedtax' => '0.00',
 	'formattedspecialprice' => '0.00',
 	'formattedspecialpricetax' => '0.00',
+	'taxrate' => 0,
+	'onRequest' => true,
+	'orderable' => false,
 ];
 $renderView->manufacturers = [];
 $renderView->categoryImages = [];

@@ -100,7 +100,8 @@ $render = static function(string $name, string $html, string $stylesheet) use (&
 $context = new DEEC_Site_Context(['title' => 'Shop', 'url' => 'https://shop.example.test', 'language' => 'de_DE'], [], ['cart', 'inquiry', 'contact']);
 $shop = new StoredOutputView($root, 'shops', $context);
 $shop->addHelperPath($root . '/application/modules/shops/views/helpers', 'Zend_View_Helper');
-$prices = ['raw' => 10, 'rawtax' => 11.9, 'rawspecialprice' => 0, 'rawspecialpricetax' => 0, 'formatted' => '10,00 €', 'formattedtax' => '11,90 €', 'formattedspecialprice' => '', 'formattedspecialpricetax' => '', 'currency' => 'EUR'];
+$prices = ['raw' => 10, 'rawtax' => 11.9, 'rawspecialprice' => 0, 'rawspecialpricetax' => 0, 'formatted' => '10,00 €', 'formattedtax' => '11,90 €', 'formattedspecialprice' => '', 'formattedspecialpricetax' => '', 'taxrate' => 19.0, 'onRequest' => false, 'orderable' => true, 'currency' => 'EUR'];
+Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
 $item = ['id' => 7, 'title' => 'Pumpe <X>', 'sku' => 'P-1', 'manufacturerid' => 0, 'downloads' => '', 'description' => $storedText, 'shopdescription' => $storedHtml, 'shopdescriptionshort' => $storedHtml, 'shopdescriptionmini' => $storedHtml];
 $attributeSets = [['title' => "Technik <img src=x onerror=alert('xss-set')>", 'attributes' => [['title' => 'Spannung <V>', 'description' => "230 V <script>alert('xss-attribute')</script> 2 m&sup2;"]]]];
 $optionSets = [['title' => "Optionen <svg onload=alert('xss-optionset')>", 'options' => [['title' => "Kabel \"5 m\"", 'description' => "<img src=x onerror=alert('xss-option')> inkl. Stecker"]]]];

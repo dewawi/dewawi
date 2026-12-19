@@ -283,6 +283,7 @@ return array(
 	'SHOPS_FORM_NEXT' => 'Next',
 	'SHOPS_BREADCRUMB' => 'Breadcrumb navigation',
 	'SHOPS_NET_PRICE_NOTICE' => '* Prices exclude VAT and',
+	'SHOPS_PRICE_INCL_TAX' => 'incl. %s %% VAT',
 	'SHOPS_SHIPPING_COSTS' => 'shipping costs',
 	'SHOPS_APPLICATION_AREAS' => 'Applications and areas of use:',
 	'SHOPS_PRICE_ON_REQUEST' => 'Price on request',
