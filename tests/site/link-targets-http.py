@@ -1,8 +1,9 @@
 """B.9: internal link choice of CMS block buttons through the real administration.
 
 Run with: python3 -B tests/site/link-targets-http.py (temporary MariaDB, loopback PHP server, synthetic data only).
-The block editor offers the public addresses of its own website (below its base path), marks unpublished targets, escapes
-titles, never lists targets of another website or tenant, and auto-save keeps a chosen, a manual and an external address."""
+The block editor offers the public addresses of its own website (below its base path), its public downloads without
+pictures, marks unpublished targets, escapes titles, never lists targets of another website or tenant, and auto-save keeps a chosen, a manual and an external address."""
+import base64
 import html
 import re
 import subprocess
@@ -12,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'shops'))
 from site_fixture import Client, Site  # noqa: E402
 
+PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=')
 checks = 0
 
 
@@ -37,6 +39,10 @@ def fixture(query):
 
 site = Site()
 try:
+    media = site.work / 'm' / 'media'
+    for path in ['1/0/1/website/manual.pdf', '1/0/1/website/photo.png', '2/0/2/website/foreign.pdf']:
+        (media / path).parent.mkdir(parents=True, exist_ok=True)
+        (media / path).write_bytes(b'%PDF-1.4\n%fixture\n' if path.endswith('.pdf') else PNG)
     fixture("""
 INSERT INTO client (id, company, activated, deleted) VALUES (2, 'Foreign tenant', 1, 0);
 INSERT INTO shop (id, title, url, language, timezone, theme, analytics, contactenabled, catalogenabled, checkoutenabled, clientid, activated, indexable) VALUES
@@ -71,6 +77,7 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
         '/de/chillers': 'Kategorie: Chillers', '/de/chiller-5': 'Produkt: Chiller 5 kW (CH-5)',
         '/de/chiller-9': 'Produkt: Chiller 9 kW (CH-9) – nicht veröffentlicht',
         '/de/silent': 'Schlagwort: Silent', '/de/size-a-chiller': 'Anfrageformular: Size a chiller',
+        '/de/media/website/manual.pdf': 'Download: manual.pdf',
     }, 'Unexpected link targets: %s' % found)
     check('<b>' not in re.search(r'<datalist.*?</datalist>', body, re.S).group(0), 'Target title not escaped')
     fields = re.findall(r'<input[^>]*name="(buttonurl2?)"[^>]*>', body)

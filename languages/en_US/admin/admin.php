@@ -802,5 +802,6 @@
 	'ADMIN_LINK_TARGET_ITEM' => 'Product',
 	'ADMIN_LINK_TARGET_TAG' => 'Tag',
 	'ADMIN_LINK_TARGET_FORM' => 'Inquiry form',
+	'ADMIN_LINK_TARGET_DOWNLOAD' => 'Download',
 	'ADMIN_LINK_TARGET_UNPUBLISHED' => 'not published',
 );

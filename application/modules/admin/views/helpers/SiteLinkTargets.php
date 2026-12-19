@@ -1,12 +1,15 @@
 <?php
 
-// Suggestions for link fields of a website: its public addresses (start page, pages, categories, products, tags, forms and
-// fixed routes) as a <datalist>, so editors choose a target instead of typing its path. The field keeps a plain address:
-// external links stay possible, and stored paths survive later slug changes through the automatic redirects.
+// Suggestions for link fields of a website: its public addresses (start page, pages, categories, products, tags, forms,
+// fixed routes and public downloads) as a <datalist>, so editors choose a target instead of typing its path. The field
+// keeps a plain address: external links stay possible, and stored paths survive later slug changes through the automatic
+// redirects.
 class Zend_View_Helper_SiteLinkTargets extends Zend_View_Helper_Abstract
 {
 	public const LIST_ID = 'site-link-targets';
 	private const ITEM_LIMIT = 1500;
+	// Public downloads are listed newest first, in at most this many pages of the media search.
+	private const DOWNLOAD_PAGES = 3;
 
 	public function SiteLinkTargets(int $shopId): string
 	{
@@ -40,6 +43,14 @@ class Zend_View_Helper_SiteLinkTargets extends Zend_View_Helper_Abstract
 			if (trim((string)($row['sku'] ?? '')) !== '') $label .= ' (' . trim((string)$row['sku']) . ')';
 			if (empty($row['published'])) $label .= ' – ' . $this->view->translate('ADMIN_LINK_TARGET_UNPUBLISHED');
 			$options[$base . '/' . ltrim((string)$slug['path'], '/')] = $label;
+		}
+
+		// Public downloads (every non-picture file of the tenant's media) at their address below the website.
+		$media = Application_Service_PublicMedia::admin();
+		for ($page = 1; $media && $media->owner() === $client && $page <= self::DOWNLOAD_PAGES; $page++) {
+			$found = $media->find('', 'file', '', $page, '', true);
+			foreach ($found['items'] as $file) $options[Application_Service_PublicMedia::url($base, (string)$file['ref'])] = $this->view->translate('ADMIN_LINK_TARGET_DOWNLOAD') . ': ' . (string)$file['name'];
+			if ($page >= $found['pages']) break;
 		}
 
 		$html = '<datalist id="' . self::LIST_ID . '">';

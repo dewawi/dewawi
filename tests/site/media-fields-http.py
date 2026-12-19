@@ -80,6 +80,12 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
     check(status == 200 and len(hero) == 3, 'Public pictures missing: %s %s' % (status, images))
     check(any('alt="Cooling unit on a roof"' in tag for tag in hero) and not any(re.search(r'alt="[^"]*hero', tag) for tag in hero), 'File name used as alternative text: %s' % hero)
 
+    # The short references are delivered by the website: pictures and downloads offered by the link choice.
+    src = re.search(r'src="([^"]*hero\.png)"', hero[0]).group(1)
+    for path in [src, '/media/website/manual.pdf']:
+        status, content = public(site, path)
+        check(status == 200, 'Public media not delivered: %s %s' % (path, status))
+
     # Removing a picture.
     status, result = admin.save('pageblock', 64, {'image': ''})
     check(result.get('ok') is True and '"image":""' in block(64), 'Picture not removed: %s' % result)
