@@ -423,8 +423,9 @@ Entwicklungsstand.
   und `ON DELETE`/`ON UPDATE` mit `RESTRICT`, `NO ACTION`, `CASCADE` oder `SET NULL`. Vor der
   Freigabe und erneut vor dem Start werden Constraint-Namen, Tabellenart, Spaltentypen, Indexe
   der verwiesenen Tabelle und die Reihenfolge im Plan geprüft; die Fremdschlüsselprüfung bleibt
-  eingeschaltet. Damit laufen neun weitere Schritte des Katalogs einzeln im Browser
-  (1.1.8-1.1.9/007; 1.1.9-1.2.0/014, 018, 019, 022, 023, 027, 028, 031). Nachträgliche
+  eingeschaltet. Damit sind zehn weitere Schritte des Katalogs einzeln browserfähig
+  (1.1.8-1.1.9/007; 1.1.9-1.2.0/014, 018, 019, 022, 023, 027, 028, 031, 033); ein Plan umfasst
+  aber alle offenen Schritte, und 032 und 034 brauchen das Terminal. Nachträgliche
   Fremdschlüssel und Indexe auf bestehenden Tabellen, `SET DEFAULT`, unbenannte
   Fremdschlüssel, Datenübernahmen und das vollständige Upgrade von 1.1.9 auf 1.2.0 bleiben im
   Terminal. Geprüft mit MariaDB 10.11.14 und 10.5.29. Siehe

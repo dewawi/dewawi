@@ -465,27 +465,26 @@ through the approved terminal command.
 
 The route is determined for the whole plan; a terminal route names its reason
 and the first step that needs it. Eligibility of the actual catalog
-(`1.1.8-1.1.9/001`–`007`, `1.1.9-1.2.0/001`–`031`), each step alone, before and
+(`1.1.8-1.1.9/001`–`007`, `1.1.9-1.2.0/001`–`034`), each step alone, before and
 after new tables with foreign keys became eligible:
 
 | Steps | Before | Now |
 | --- | --- | --- |
 | 1.1.8-1.1.9/002, 003; 1.1.9-1.2.0/003, 004, 005, 008, 010, 017, 025, 026, 029, 030 | browser | browser |
-| 1.1.8-1.1.9/007; 1.1.9-1.2.0/014, 018, 019, 022, 023, 027, 028, 031 | terminal | browser |
+| 1.1.8-1.1.9/007; 1.1.9-1.2.0/014, 018, 019, 022, 023, 027, 028, 031, 033 | terminal | browser |
 | 1.1.8-1.1.9/005; 1.1.9-1.2.0/007, 024 | terminal | terminal (data) |
-| 1.1.8-1.1.9/004, 006; 1.1.9-1.2.0/001, 002, 006, 009, 011, 012, 013, 016, 020, 021 | terminal | terminal (indexes or foreign keys on existing tables, FULLTEXT) |
-| 1.1.8-1.1.9/001; 1.1.9-1.2.0/015 | terminal | terminal (`MODIFY`, other `ALTER` forms) |
+| 1.1.8-1.1.9/004, 006; 1.1.9-1.2.0/001, 002, 006, 009, 011, 012, 013, 016, 020, 021, 034 | terminal | terminal (indexes or foreign keys on existing tables, FULLTEXT) |
+| 1.1.8-1.1.9/001; 1.1.9-1.2.0/015, 032 | terminal | terminal (`MODIFY`, other `ALTER` forms) |
 
-A complete 1.1.9 → 1.2.0 upgrade still uses the terminal (its first step creates
-indexes and FULLTEXT). Remainders from step 029, 030 or 031 run in the browser;
-remainders from 025–028 exceed the limit of ten statements, those from 022–023
-contain data changes (024) and those from 017–019 add a foreign key to an
-existing table (020). Migration `1.1.9-1.2.0/032` (mail documents, in
-preparation at the time of writing) was assessed without changes: its two new
-tables with foreign keys (one self-referencing, one referencing a table of 031)
-are eligible, but `MODIFY COLUMN`, new indexes on existing tables and an `UPDATE`
-keep the step on the terminal; remainders from 029–031 would then use the
-terminal as well.
+A new plan covers all pending steps of the catalog, so the browser route needs
+every one of them to be eligible; the individual eligibility above also applies
+to saved single-step jobs. With the catalog through 034, every remaining plan
+uses the terminal, including the complete upgrade: plans from step 032 or
+earlier because of steps such as 020, 024 or 032 (`MODIFY COLUMN`, new indexes on
+existing tables and an `UPDATE`), from step 033 because 034 adds a foreign key to the
+existing table `maildraftfile`. The new tables of 032 and 033 with their foreign
+keys (self-references, composite keys, references to tables of 031 and 032) are
+themselves eligible.
 
 Verified with MariaDB 10.11.14 (distribution build) and the official 10.5.29
 binary build, with identical results: instant additions of several positioned
