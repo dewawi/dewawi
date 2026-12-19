@@ -243,10 +243,12 @@ def main():
                     element = driver.element('input[name=' + field + ']')
                     driver.command('POST', '/element/' + element + '/value', {'text': value})
                 driver.click('button.password')
-                driver.wait('return !!document.querySelector("#messages") && document.querySelector("#messages").innerText.indexOf("Please check your entries.") !== -1')
-                extra('password dialog rejects incorrect password in English', 'Please check your entries.' in driver.execute('return document.querySelector("#messages").innerText'))
+                # A wrong current password is refused with its own message since login throttling (9cea35c4), not the generic form error.
+                driver.wait('return !!document.querySelector("#messages") && document.querySelector("#messages").innerText.indexOf("The current password is incorrect.") !== -1')
+                messages_text = driver.execute('return document.querySelector("#messages").innerText')
+                extra('password dialog rejects incorrect password in English', 'The current password is incorrect.' in messages_text and 'Passwort' not in messages_text, text=messages_text)
                 invalid_password = browser_request('/users/user/password', {'passwordactual': 'wrong', 'passwordnew': 'fixture-only-new', 'passwordconfirm': 'fixture-only-new'})
-                extra('English invalid password response', invalid_password['status'] == 200 and 'Please check your entries.' in invalid_password['text'], response=invalid_password['text'])
+                extra('English invalid password response', invalid_password['status'] == 200 and json.loads(invalid_password['text']) == {'saved': False, 'message': 'MESSAGES_PASSWORD_ACTUAL_INVALID'}, response=invalid_password['text'])
         except Exception as error:
             record('fixture execution', False, error=str(error), driver_error=error.read().decode(errors='replace')[:1800] if hasattr(error, 'read') else None, browser_text=driver.execute('return document.body.innerText').strip()[:600] if driver else None)
         finally:
