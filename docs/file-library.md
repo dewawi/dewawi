@@ -68,7 +68,7 @@ modules). Reference: how the record finds its files. Delete: what removes a file
 ### File manager initialized only (no frame, no picker field)
 
 admin: category, client, country, currency, deliverytime, footer, manufacturer, menu, menuitem,
-page, paymentmethod, shippingmethod, shop, slide, taxrate, template, uom, user, warehouse; items:
+page, paymentmethod, shippingmethod, slide, taxrate, template, uom, user, warehouse; items:
 ledger, pricerule; contacts: download, downloadset; users/user edit.
 
 These pages call `$this->FileManager()` but show no dialog: no frame, and no form field with
@@ -82,7 +82,7 @@ session context. `users/user edit` is the only allowed `uploads/` folder outside
 | Module, page | Integration | Files | Storage | Owner | Actions | Visibility | Reference | New integration | Test |
 |---|---|---|---|---|---|---|---|---|---|
 | admin/media (*Medienverwaltung*) | frame `MediaManager/dialog.php` | images, public files | `media/<tenant>/…` | tenant | administrators | public: published through `getPublishedFilePath()` | URLs in CMS blocks, shops, items, categories | **B6 available**: the media selection (`data-media-picker`, `admin/media/select`, [public-media.md](public-media.md)) with upload, explicit publishing from the documents and withdrawal while unused; the legacy page stays until every caller uses the selection (B7) | `tests/media/run.py` |
-| admin/pageblock edit | picker field `image` of `DEEC_Site_Block` (`data-filemanager="media"`, popup `type=1&field_id=…`, `js/global.js`) | block images | `media/…` | tenant | administrators | public (CMS) | the URL in the block's JSON | B6 selection available; switching the fields hero/image_text/card `image` and the shop logo (`shop/edit`, base `header`) is done by the website and shop work (W9 B), with the server check `PublicMedia::reference()` | `tests/media/run.py` (selection); integration: website tests |
+| admin/pageblock edit, admin/shop edit | formerly the picker field `image` of `DEEC_Site_Block` (`data-filemanager="media"`) and the shop logo through the file manager | block images (hero, image_text, card), website logo | `media/…` (logo: `media/…/header/`) | tenant | administrators | public (CMS) | the URL in the block's JSON; the logo file name (base `header`) | **Switched** (a190a915): `data-media-picker` fields with `MediaPicker()`, server check `PublicMedia::reference()` in `beforeEditSave`, the previous value stays when a file is unavailable; public downloads as link targets of blocks (e3f68081) | `tests/media/run.py`, `tests/site/media-fields-http.py`, `tests/site/link-targets-http.py`, `tests/site/cms-structure.php` |
 
 ### Editors and other entries
 
@@ -124,12 +124,13 @@ have been taken over (or are offered read-only through the stored-file route).
 - the session context written by `$this->FileManager()` on 49 pages (most of them only
   initialize it, see *File manager initialized only*).
 
-**Media manager** (`library/MediaManager`), callers left: admin/media (*Medienverwaltung*), the
-image fields of `DEEC_Site_Block` (`data-filemanager="media"`, admin/pageblock edit) and the view
-helper `MediaManager()`. The selection with an explicit publish step (B6, [public-media.md](public-media.md))
-is available; the callers are switched one by one (page blocks and shop logo: website and shop work).
-The media manager and its entries stay until no caller is left; closing them is a separate decision
-(B7), not part of B6.
+**Media manager** (`library/MediaManager`), callers left: the page admin/media (*Medienverwaltung*,
+`media/index.phtml` through the view helper `MediaManager()`) only. The block images and the website
+logo use the media selection (B6, [public-media.md](public-media.md)); no field of the application
+carries `data-filemanager` any more, the handler for it in `js/global.js` is unused. The media manager,
+its entries and that handler stay until the page admin/media is replaced as well (it still offers
+folders, renaming and deleting outside `website/`, which the selection deliberately does not);
+closing them is a separate decision (B7), not part of B6.
 
 **Uploading whole folders at a record (B4)** is still open: *Dateien hochladen* in the documents block
 of a record takes several files, not a folder; whole folders are taken by the documents page only. The
