@@ -371,4 +371,9 @@
 	'MESSAGES_INQUIRY_QUOTE_PRICE_CHANGED_REVIEW' => 'The public price has changed since the inquiry. Please check the price in the quote.',
 	'MESSAGES_INQUIRY_QUOTE_ITEM_REVIEW' => 'The selected item is no longer available unchanged. Please add the position manually.',
 	'MESSAGES_POSITION_CONFLICT' => 'The change was not saved because it conflicts with the equipment.',
+	'MESSAGES_PAGE_DRAFT_PUBLISHED' => 'The changes to the page are published.',
+	'MESSAGES_PAGE_DRAFT_DISCARDED' => 'The unpublished changes were discarded. The page shows the published version again.',
+	'MESSAGES_PAGE_DRAFT_CONFLICT' => 'The published page has been changed in another way in the meantime, so the changes were not published. Please check the page and, if necessary, discard and redo the changes.',
+	'MESSAGES_PAGE_DRAFT_MISSING' => 'This page has no unpublished changes.',
+	'MESSAGES_PAGE_DRAFT_REQUIRED' => 'This page is now edited in a draft. Please reload the page; nothing was saved.',
 );

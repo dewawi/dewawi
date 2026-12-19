@@ -1,14 +1,14 @@
 {
     "counts": {
-        "routes": 94,
-        "methods": 212,
-        "mutation_candidates": 216,
-        "button_candidates": 399
+        "routes": 95,
+        "methods": 213,
+        "mutation_candidates": 219,
+        "button_candidates": 405
     },
     "families": {
         "blocked": 11,
         "group": 4,
-        "pipeline": 49,
+        "pipeline": 50,
         "position": 6,
         "price": 1,
         "special": 3,
@@ -266,6 +266,19 @@
             "route": "admin/pageblock/delete",
             "class": "Admin_PageblockController",
             "file": "application/modules/admin/controllers/PageblockController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 854,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
+        },
+        {
+            "route": "admin/pagedraftblock/delete",
+            "class": "Admin_PagedraftblockController",
+            "file": "application/modules/admin/controllers/PagedraftblockController.php",
             "implementation": "DEEC_Controller_Action",
             "line": 854,
             "hooks": {

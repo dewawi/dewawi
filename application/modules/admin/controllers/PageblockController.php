@@ -28,12 +28,13 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 			$trail[] = ['label' => (string)$page['title'], 'url' => $edit('page', $pageId)];
 		}
 		if ($parent) {
-			$trail[] = ['label' => $this->view->translate(DEEC_Site_Block::getDefinition((string)$parent['type'])['label']), 'url' => $edit('pageblock', (int)$parent['id'])];
+			$trail[] = ['label' => $this->view->translate(DEEC_Site_Block::getDefinition((string)$parent['type'])['label']), 'url' => $edit($this->getRequest()->getControllerName(), (int)$parent['id'])];
 		}
 		$trail[] = ['label' => $this->view->translate(DEEC_Site_Block::getDefinition((string)$row['type'])['label'])];
 
 		return [
 			'pageid' => $pageId,
+			'draftid' => (int)($row['draftid'] ?? 0),
 			'shopid' => $shop ? (int)$shop['id'] : 0,
 			'breadcrumbTrail' => $trail,
 		];
@@ -42,6 +43,40 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 	protected function getDbTableClass(): string
 	{
 		return Application_Model_DbTable_Pageblock::class;
+	}
+
+	// The blocks of a published page are edited as draft blocks (Admin_PagedraftblockController): an old link to a published
+	// block leads there (also from the breadcrumbs of a draft block), and the published block itself is not changed.
+	protected function getDraftContext(int $pageId): array
+	{
+		if (!empty((new Admin_Model_DbTable_Page())->getById($pageId)['activated'])) throw new DomainException('MESSAGES_PAGE_DRAFT_REQUIRED');
+		return [];
+	}
+
+	public function preDispatch()
+	{
+		parent::preDispatch();
+		if ($this->getDbTableClass() !== Application_Model_DbTable_Pageblock::class) return;
+		$request = $this->getRequest();
+		$action = $request->getActionName();
+		if ($action === 'add') {
+			$page = (new Admin_Model_DbTable_Page())->getById((int)$this->_getParam('pageid', 0));
+			if ($page && (new Admin_Service_PageDraft())->open($page)) $this->_forward('add', 'pagedraftblock');
+			return;
+		}
+		if ($action !== 'edit') return;
+		$block = $this->getDb()->getById((int)$this->_getParam('id', 0));
+		$page = $block ? (new Admin_Model_DbTable_Page())->getById((int)$block['pageid']) : null;
+		$drafts = new Admin_Service_PageDraft();
+		$draft = $page ? $drafts->open($page) : null;
+		if (!$draft) return;
+		if ($request->isXmlHttpRequest()) {
+			$this->disableView();
+			$this->_helper->json(['ok' => false, 'message' => 'MESSAGES_PAGE_DRAFT_REQUIRED']);
+			return;
+		}
+		$target = (new Application_Model_DbTable_Pagedraftblock())->fetchRow(['draftid = ?' => (int)$draft['id'], 'liveid = ?' => (int)$block['id'], 'deleted = ?' => 0]);
+		$this->_helper->redirector->gotoSimple('edit', $target ? 'pagedraftblock' : 'page', null, ['id' => $target ? (int)$target['id'] : (int)$page['id']]);
 	}
 
 	protected function getCreateData(): array
@@ -62,7 +97,7 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 
 		DEEC_Site_Block::getDefinition($type);
 
-		$db = new Application_Model_DbTable_Pageblock();
+		$db = $this->getDb();
 
 		$parentType = null;
 
@@ -82,7 +117,7 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 			throw new RuntimeException('Invalid page block hierarchy');
 		}
 
-		return [
+		return $this->getDraftContext($pageId) + [
 			'parentid' => $parentId,
 			'pageid' => $pageId,
 			'type' => $type,
@@ -174,7 +209,7 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 
 		foreach ($children as $child) {
 			$oldChildId = (int)$child['id'];
-			unset($child['id'], $child['created'], $child['createdby'], $child['modified'], $child['modifiedby']);
+			unset($child['id'], $child['liveid'], $child['created'], $child['createdby'], $child['modified'], $child['modifiedby']);
 			$child['parentid'] = $newId;
 			$child['locked'] = 0;
 			$child['lockedtime'] = null;

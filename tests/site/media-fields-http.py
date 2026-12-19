@@ -86,7 +86,8 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
         status, content = public(site, path)
         check(status == 200, 'Public media not delivered: %s %s' % (path, status))
 
-    # Removing a picture.
+    # Removing a picture; blocks of a published page change only through its draft (tests/site/page-drafts-http.py).
+    fixture('UPDATE page SET activated = 0 WHERE id = 3')
     status, result = admin.save('pageblock', 64, {'image': ''})
     check(result.get('ok') is True and '"image":""' in block(64), 'Picture not removed: %s' % result)
 

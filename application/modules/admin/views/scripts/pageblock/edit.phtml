@@ -10,6 +10,13 @@ echo $this->TinyMCE();
 echo $this->MediaPicker();
 echo $this->SiteLinkTargets((int)$this->shopid);
 
+if ($this->draftid) : ?>
+	<div class="dw-alert dw-alert--info">
+		<span><?php echo $this->translate('ADMIN_PAGEBLOCK_DRAFT_INFO'); ?></span>
+		<a class="dw-btn" href="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'page', 'action' => 'edit', 'id' => (int)$this->pageid], null, true)); ?>"><?php echo $this->translate('ADMIN_PAGEBLOCK_DRAFT_PAGE'); ?></a>
+	</div>
+<?php endif;
+
 $tabs = [
 	'overview' => [
 		'title' => 'TABS_OVERVIEW',
@@ -25,6 +32,7 @@ if ($childTypes) {
 			'pageid' => (int)$this->pageid,
 			'parentid' => (int)$this->id,
 			'parenttype' => $type,
+			'draftid' => (int)$this->draftid,
 		]),
 	];
 }

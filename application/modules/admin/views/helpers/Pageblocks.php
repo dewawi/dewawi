@@ -7,12 +7,14 @@ class Zend_View_Helper_Pageblocks extends Zend_View_Helper_Abstract
 		$pageId = (int)($config['pageid'] ?? 0);
 		$parentId = (int)($config['parentid'] ?? 0);
 		$parentType = trim((string)($config['parenttype'] ?? ''));
+		// The blocks of a page edited in its draft are its draft blocks (Admin_Service_PageDraft).
+		$controller = !empty($config['draftid']) ? 'pagedraftblock' : 'pageblock';
 
 		if ($pageId <= 0) {
 			return '<div class="dw-empty">'.$this->view->translate('ADMIN_SAVE_PAGE_FIRST').'</div>';
 		}
 
-		$db = new Application_Model_DbTable_Pageblock();
+		$db = $controller === 'pagedraftblock' ? new Application_Model_DbTable_Pagedraftblock() : new Application_Model_DbTable_Pageblock();
 		$blocks = $db->getBlocksByPageId($pageId, false, $parentId);
 
 		foreach ($blocks as &$block) {
@@ -37,7 +39,7 @@ class Zend_View_Helper_Pageblocks extends Zend_View_Helper_Abstract
 			'items' => $blocks,
 			'view' => $this->view,
 			'module' => 'admin',
-			'controller' => 'pageblock',
+			'controller' => $controller,
 			'options' => ['activated' => ['0' => 'ADMIN_INACTIVE', '1' => 'ADMIN_ACTIVE']],
 			'toolbarInline' => $toolbarInline,
 			'context' => [
@@ -54,7 +56,7 @@ class Zend_View_Helper_Pageblocks extends Zend_View_Helper_Abstract
 		?>
 		<div class="dw-child-list"
 			 data-list-id="<?php echo $this->view->escape($listId); ?>"
-			 data-controller="pageblock"
+			 data-controller="<?php echo $controller; ?>"
 			 data-pageid="<?php echo $this->view->escape($pageId); ?>"
 			 data-parentid="<?php echo $this->view->escape($parentId); ?>">
 			<div class="dw-child-list-toolbar">
@@ -64,7 +66,7 @@ class Zend_View_Helper_Pageblocks extends Zend_View_Helper_Abstract
 					<?php
 					$params = [
 						'module' => 'admin',
-						'controller' => 'pageblock',
+						'controller' => $controller,
 						'action' => 'add',
 						'pageid' => $pageId,
 						'type' => $type,

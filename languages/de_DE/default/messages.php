@@ -371,4 +371,9 @@
 	'MESSAGES_INQUIRY_QUOTE_PRICE_CHANGED_REVIEW' => 'Der öffentliche Preis hat sich seit der Anfrage geändert. Bitte den Preis im Angebot prüfen.',
 	'MESSAGES_INQUIRY_QUOTE_ITEM_REVIEW' => 'Der ausgewählte Artikel ist nicht mehr unverändert verfügbar. Bitte die Position manuell ergänzen.',
 	'MESSAGES_POSITION_CONFLICT' => 'Die Änderung wurde nicht gespeichert, weil sie der Ausstattung widerspricht.',
+	'MESSAGES_PAGE_DRAFT_PUBLISHED' => 'Die Änderungen der Seite sind veröffentlicht.',
+	'MESSAGES_PAGE_DRAFT_DISCARDED' => 'Die unveröffentlichten Änderungen wurden verworfen. Die Seite zeigt wieder die veröffentlichte Fassung.',
+	'MESSAGES_PAGE_DRAFT_CONFLICT' => 'Die veröffentlichte Seite wurde inzwischen auf anderem Weg geändert. Die Änderungen wurden deshalb nicht veröffentlicht. Bitte die Seite prüfen und die Änderungen gegebenenfalls verwerfen und neu vornehmen.',
+	'MESSAGES_PAGE_DRAFT_MISSING' => 'Für diese Seite gibt es keine unveröffentlichten Änderungen.',
+	'MESSAGES_PAGE_DRAFT_REQUIRED' => 'Diese Seite wird inzwischen im Entwurf bearbeitet. Bitte die Seite neu laden; es wurde nichts gespeichert.',
 );

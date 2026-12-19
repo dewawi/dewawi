@@ -4,6 +4,8 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 {
 	protected int $shopId = 0;
 	protected string $pageType = '';
+	// Draft the page is edited in (see Admin_Service_PageDraft), or null while it is edited directly.
+	protected ?array $draft = null;
 
 	protected function buildEditViewModel(int $id, array $row): array
 	{
@@ -25,7 +27,11 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 			? rtrim($baseUrl, '/') . ($path !== '' ? '/' . ltrim($path, '/') : '/')
 			: '';
 
-		if (!$isPageActive) {
+		$draftStatus = (new Admin_Service_PageDraft())->status($row, $this->draft);
+
+		if ($draftStatus === 'changed') {
+			$status = 'ADMIN_PAGE_STATUS_CHANGES';
+		} elseif (!$isPageActive) {
 			$status = 'ADMIN_PAGE_STATUS_DRAFT';
 		} elseif (!$isShopActive) {
 			$status = 'ADMIN_PAGE_STATUS_SHOP_INACTIVE';
@@ -39,6 +45,8 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 			'published' => $isPageActive && $isShopActive && $previewUrl !== '',
 			'previewUrl' => $isPageActive && $isShopActive ? $previewUrl : '',
 			'status' => $status,
+			'draftid' => $this->draft ? (int)$this->draft['id'] : 0,
+			'changes' => $draftStatus === 'changed',
 		];
 		$viewModel['breadcrumbTrail'] = array_merge(
 			[['label' => $this->view->translate('PAGE'), 'url' => $this->view->url(['module' => 'admin', 'controller' => 'page', 'action' => 'index'], null, true)]],
@@ -110,6 +118,9 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 	{
 		$this->shopId = (int)($row['shopid'] ?? 0);
 		$this->pageType = (string)($row['type'] ?? '');
+		$drafts = new Admin_Service_PageDraft();
+		$this->draft = $drafts->open($row);
+		if ($this->draft) $row = array_replace($row, $drafts->fields($this->draft));
 
 		if (empty($row['shopid']) || empty($row['id'])) {
 			$row['slug'] = '';
@@ -161,6 +172,53 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 			$id = $db->create(['pageid' => $newPageId, 'parentid' => $newParentId] + $data);
 			$this->copyBlocks($db, $oldPageId, $newPageId, (int)$block['id'], $id);
 		}
+	}
+
+	// Page fields of a page edited in its draft are saved into the draft; the published page keeps its fields until publishing.
+	protected function beforeEditSave(array $values, array $row): array
+	{
+		$fields = array_intersect_key($values, array_flip(Admin_Service_PageDraft::FIELDS));
+		if ($this->draft === null || !$fields) return $values;
+
+		$drafts = new Admin_Service_PageDraft();
+		$draft = $drafts->draftFor((int)$row['id']);
+		if ($draft === null) return $values;
+		$drafts->saveFields($draft, $fields);
+
+		return array_diff_key($values, $fields);
+	}
+
+	public function publishAction()
+	{
+		return $this->changeDraft('publish', 'MESSAGES_PAGE_DRAFT_PUBLISHED');
+	}
+
+	public function discardAction()
+	{
+		return $this->changeDraft('discard', 'MESSAGES_PAGE_DRAFT_DISCARDED');
+	}
+
+	// Publishing and discarding are deliberate form submissions (POST with the CSRF token) that return to the page editor.
+	private function changeDraft(string $method, string $message)
+	{
+		$id = (int)$this->_getParam('id', 0);
+		if (!$this->getRequest()->isPost()) {
+			$this->getResponse()->setHttpResponseCode(405)->setHeader('Allow', 'POST', true);
+			$this->disableView();
+			return;
+		}
+		if (!(new Admin_Model_DbTable_Page())->getById($id)) {
+			$this->_flashMessenger->addMessage($this->getNotFoundMessage());
+			return $this->_helper->redirector->gotoSimple('index', 'page');
+		}
+		try {
+			(new Admin_Service_PageDraft())->$method($id);
+			$this->_flashMessenger->addMessage(['type' => 'success', 'message' => $message]);
+		} catch (DomainException $e) {
+			$this->_flashMessenger->addMessage($e->getMessage());
+		}
+
+		return $this->_helper->redirector->gotoSimple('edit', 'page', null, ['id' => $id]);
 	}
 
 	protected function afterEditSave(int $id, array $values, array $oldRow): void

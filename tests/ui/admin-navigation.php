@@ -135,7 +135,7 @@ $navigation = new Admin_Service_Navigation();
 foreach ([
 	['country', [], 'country'], ['category', ['type' => 'contact'], 'contact-category'], ['category', ['type' => 'shop', 'page' => '2'], 'shop-category'],
 	['category', [], null], ['category', ['type' => 'other'], null], ['internaltag', ['catalog' => 'contacts'], 'contact-tag'], ['tag', [], 'shop-tag'],
-	['menu', [], 'menu'], ['menuitem', ['menuid' => '3'], 'menu'], ['pageblock', [], 'page'], ['shoppayment', ['shopid' => '1'], 'shop'],
+	['menu', [], 'menu'], ['menuitem', ['menuid' => '3'], 'menu'], ['pageblock', [], 'page'], ['pagedraftblock', [], 'page'], ['shoppayment', ['shopid' => '1'], 'shop'],
 	['slide', ['type' => 'null'], 'slide'], ['updates', [], 'updates'], ['storage', [], 'storage'], ['slug', [], null], ['permission', [], null], ['unknown', [], null],
 ] as [$controller, $params, $expected]) {
 	check($navigation->activeId($controller, $params) === $expected, 'Wrong current function for ' . $controller . json_encode($params));

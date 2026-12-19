@@ -230,6 +230,17 @@
             }
         },
         {
+            "route": "admin/pagedraftblock/delete",
+            "class": "Admin_PagedraftblockController",
+            "file": "application/modules/admin/controllers/PagedraftblockController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 803,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
             "route": "admin/paymentmethod/delete",
             "class": "Admin_PaymentmethodController",
             "file": "application/modules/admin/controllers/PaymentmethodController.php",

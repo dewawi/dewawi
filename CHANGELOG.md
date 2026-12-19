@@ -393,6 +393,14 @@ Entwicklungsstand.
   Anteil der Bestandsprüfung am Tageslimit (vier Fünftel) und werden vor ihr, neueste zuerst,
   gesendet; eine einzelne gilt wie eine Einzelprüfung. Siehe
   [ausgewählte Nachrichten](docs/mail-inbox.md#ticked-messages-and-checking-again).
+- Entwürfe für Website-Seiten: Änderungen an einer veröffentlichten Seite und ihren Blöcken werden
+  automatisch in einem Entwurf gespeichert; die Website zeigt bis zum Veröffentlichen unverändert die
+  veröffentlichte Fassung. Der Seiteneditor zeigt *Unveröffentlichte Änderungen* mit *Änderungen
+  veröffentlichen* und *Änderungen verwerfen*. Veröffentlicht wird in einem Schritt (Felder, neue,
+  geänderte und entfernte Blöcke); wurde die veröffentlichte Seite inzwischen auf anderem Weg geändert,
+  wird nichts veröffentlicht und der Entwurf bleibt erhalten. Veröffentlichen aktiviert weder Seite noch
+  Website und ändert keine Adressen, Weiterleitungen oder Startseite. Nicht veröffentlichte Seiten
+  werden wie bisher direkt bearbeitet. Siehe [CMS-Entwürfe](docs/cms-drafts.md).
 
 ### Verbesserungen
 
@@ -1178,6 +1186,9 @@ Entwicklungsstand.
   Betreiber der Installation). Alle zum Zeitpunkt der Migration vorhandenen Administratoren werden
   Betreiber; solange die Spalte fehlt oder leer ist, gilt jeder Administrator als Betreiber, sodass
   kein Zwischenschritt des Updates die Betreiber aussperrt.
+- `1.1.9-1.2.0/037-page-drafts.sql` (hängt von 036 ab): neue Tabellen `pagedraft` und
+  `pagedraftblock` (Entwurf einer Website-Seite und ihrer Blöcke) mit Fremdschlüsseln
+  (`RESTRICT`); keine Datenänderung, läuft über den Browserweg der Aktualisierung.
 
 ### Upgrade-Hinweise
 

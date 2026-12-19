@@ -846,7 +846,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 			'tasks' => ['task'],
 			'campaigns' => ['campaign'],
 			'admin' => ['country', 'uom', 'deliverytime', 'manufacturer', 'warehouse', 'shippingmethod',
-				'category', 'menu', 'menuitem', 'page', 'pageblock', 'tag', 'slide', 'user',
+				'category', 'menu', 'menuitem', 'page', 'pageblock', 'pagedraftblock', 'tag', 'slide', 'user',
 				'currency', 'footer', 'paymentmethod', 'permission', 'shop', 'slug', 'taxrate', 'template'],
 		];
 	}

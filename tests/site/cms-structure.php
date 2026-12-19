@@ -274,7 +274,7 @@ checkCms(str_contains($crumbHtml, '<a href="/admin/shop/edit/id/1">Site &lt;b&gt
 $crumbView->breadcrumbTrail = null;
 checkCms(str_contains($crumbs->Breadcrumbs(), '>PAGEBLOCK</a></span><span> &raquo; </span><span>EDIT</span>'), 'Breadcrumbs without a context trail changed');
 $pageblockSource = file_get_contents($root . '/application/modules/admin/controllers/PageblockController.php');
-checkCms(str_contains($pageblockSource, "'breadcrumbTrail' => \$trail") && str_contains($pageblockSource, "\$edit('page', \$pageId)") && str_contains($pageblockSource, "\$edit('pageblock', (int)\$parent['id'])"), 'Block editor no longer links back to its page and parent block');
+checkCms(str_contains($pageblockSource, "'breadcrumbTrail' => \$trail") && str_contains($pageblockSource, "\$edit('page', \$pageId)") && str_contains($pageblockSource, "\$edit(\$this->getRequest()->getControllerName(), (int)\$parent['id'])"), 'Block editor no longer links back to its page and parent block');
 
 // The gross price line names the applied rate in the site language instead of a fixed German text.
 foreach (['item', 'category'] as $priceView) {

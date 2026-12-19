@@ -145,7 +145,9 @@ instead of being unique themselves), `librarydocument.record`/`recordid` (a file
 `libraryuse` (documents used by a record); it releases, moves and removes nothing. 036 adds `user.operator` (operator
 of the installation, separate from the tenant administrator `admin`): it is created empty, filled with `admin`, so every
 administrator stays an operator, and then defaults to 0 for new accounts; until it is filled DEWAWI treats every
-administrator as an operator, so no step of the update can lock the operators out. The 1.1.8
+administrator as an operator, so no step of the update can lock the operators out. 037 adds `pagedraft` and
+`pagedraftblock` (an unpublished draft of a CMS page and its blocks, published at once and then removed; the public
+website never reads them); it changes no data. The 1.1.8
 baseline verification accepts exactly these definitions (see
 [narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
 installations from release sources register these migrations as contained through

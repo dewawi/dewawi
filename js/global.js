@@ -1596,7 +1596,7 @@ function trash(ids, message, type, cmodule, button) {
 			notify();
 			if (!deletedIds.length) return;
 
-			if (cmodule === 'admin' && type === 'pageblock') {
+			if (cmodule === 'admin' && (type === 'pageblock' || type === 'pagedraftblock')) {
 				location.reload();
 				return;
 			}
@@ -1972,6 +1972,11 @@ function refreshSection(section, scrollTop) {
 		});
 	}
 }
+
+// A form whose submission cannot be undone (e.g. discarding a page draft) asks first.
+$(document).on('submit', 'form[data-confirm]', function (event) {
+	if (!window.confirm(String($(this).attr('data-confirm') || ''))) event.preventDefault();
+});
 
 //Add option
 function addOption(parent, type, optionid, setid, masterid, button) {

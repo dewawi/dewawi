@@ -154,6 +154,8 @@ $result = cascadeDelete('admin', 'slide', [1], CascadeSlideController::class);
 cascadeCheck($result['deletedIds'] === [1] && deleted('media', 1) === 1, 'Slide media metadata hook was skipped');
 fixtureRow('contact', 40, ['contactid' => 10040]);
 fixtureRow('page', 2001);
+// Draft blocks belong to a page draft (pagedraftblock_draft).
+fixtureRow('pagedraft', 2001, ['pageid' => 2001, 'data' => '{}', 'basehash' => str_repeat('0', 64)]);
 $db->update('permission', ['default' => '{"comment":["delete"]}', 'sales' => json_encode(array_fill_keys(['quote', 'salesorder', 'invoice', 'creditnote', 'reminder'], ['delete'])), 'purchases' => '{"quoterequest":["delete"],"purchaseorder":["delete"]}'], ['id = ?' => 1]);
 require_once $root . '/application/controllers/TrashController.php';
 $targets = DEEC_Controller_Action::getDeleteTargets();
@@ -167,7 +169,7 @@ foreach ($targets as $module => $names) foreach ($names as $name) {
 	eval('class ' . $testClass . ' extends ' . $class . ' { use CascadeInit; }');
 	$method = new ReflectionMethod($class, 'deleteAction');
 	cascadeCheck($method->getDeclaringClass()->getName() === DEEC_Controller_Action::class, 'Migrated route bypasses the common pipeline: ' . $module . '/' . $name);
-	$modelClass = $module === 'admin' && $name === 'pageblock' ? Application_Model_DbTable_Pageblock::class : DEEC_Util::dbTableClassFromModuleController($module, $name);
+	$modelClass = $module === 'admin' && in_array($name, ['pageblock', 'pagedraftblock'], true) ? 'Application_Model_DbTable_' . ucfirst($name) : DEEC_Util::dbTableClassFromModuleController($module, $name);
 	if ($module === 'items' && $name === 'tag') $modelClass = Application_Model_DbTable_Tagentity::class;
 	$model = new $modelClass();
 	$table = $model->info(Zend_Db_Table_Abstract::NAME);
@@ -176,6 +178,7 @@ foreach ($targets as $module => $names) foreach ($names as $name) {
 	if ($name === 'tag' && $module === 'contacts') $data = ['entityid' => 40, 'tagid' => 1, 'module' => 'contacts', 'controller' => 'contact'];
 	if ($module === 'items' && $name === 'tag') $data = ['entityid' => 12, 'tagid' => 1, 'module' => 'items', 'controller' => 'item'];
 	if ($name === 'pageblock') $data = ['pageid' => 2001, 'type' => 'text'];
+	if ($name === 'pagedraftblock') $data = ['draftid' => 2001, 'pageid' => 2001, 'type' => 'text'];
 	if ($name === 'uom') $data = ['default' => 0];
 	if ($name === 'user') $data = ['username' => 'target-pipeline'];
 	if (in_array($name, ['ledger', 'stockplanning'], true)) $data = ['itemid' => 12, 'warehouseid' => 1, 'quantity' => 1, 'type' => $name === 'ledger' ? 'inflow' : 'incoming'];

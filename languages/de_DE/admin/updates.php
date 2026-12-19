@@ -43,6 +43,7 @@
     'UPDATES_MIGRATION_MAIL_DRAFT_DOCUMENTS' => 'E-Mail: Unterlagen als Anlage im Entwurf (Verweis statt Kopie)',
     'UPDATES_MIGRATION_DOCUMENT_LIBRARY' => 'Unterlagen: eigene Tabellen für alle Module, Dateiinhalte und Verwendungen an Datensätzen',
     'UPDATES_MIGRATION_USER_OPERATOR' => 'Benutzer: Betreiber der Installation getrennt von Mandanten-Administratoren',
+    'UPDATES_MIGRATION_PAGE_DRAFTS' => 'Websites: Entwürfe von Seiten getrennt von der veröffentlichten Fassung',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

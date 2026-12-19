@@ -61,8 +61,9 @@ INSERT INTO slug (shopid, parentid, module, controller, entityid, slug, clientid
   (1, 0, 'shops', 'category', 11, 'chillers', 1, 0), (1, 0, 'shops', 'item', 21, 'chiller-5', 1, 0), (1, 0, 'shops', 'item', 22, 'chiller-9', 1, 0),
   (1, 0, 'shops', 'tag', 31, 'silent', 1, 0), (1, 0, 'shops', 'inquiry', 41, 'size-a-chiller', 1, 0),
   (3, 0, 'shops', 'page', 6, 'second-site-page', 1, 0), (2, 0, 'shops', 'page', 7, 'foreign-page', 2, 0), (2, 0, 'shops', 'inquiry', 42, 'foreign-form', 2, 0);
+-- The edited block sits on the unpublished page: blocks of published pages change through their draft (tests/site/page-drafts-http.py).
 INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, activated) VALUES
-  (51, 0, 2, 'hero', '{"title":"Hero","buttonurl":"/de/old-about","buttonurl2":"https://partner.example.invalid/x"}', 1, 1, 1),
+  (51, 0, 5, 'hero', '{"title":"Hero","buttonurl":"/de/old-about","buttonurl2":"https://partner.example.invalid/x"}', 1, 1, 1),
   (52, 0, 7, 'hero', '{"title":"Foreign hero"}', 1, 2, 1);
 """)
     admin = Client(site)

@@ -3,6 +3,7 @@
 $this->title = $this->form->getValue('title');
 $this->headTitle($this->title);
 
+echo $this->Messages();
 echo $this->TinyMCE();
 echo $this->FileManager();
 
@@ -17,6 +18,14 @@ if ($publication) :
 			<a class="dw-btn" href="<?php echo $this->escape($publication['previewUrl']); ?>" target="_blank" rel="noopener">
 				<?php echo $this->translate('ADMIN_PAGE_PREVIEW'); ?>
 			</a>
+		<?php endif; ?>
+		<?php if(!empty($publication['changes'])) : ?>
+			<form method="post" action="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'page', 'action' => 'publish', 'id' => (int)$this->id], null, true)); ?>">
+				<button type="submit" class="dw-btn dw-btn--primary"><?php echo $this->translate('ADMIN_PAGE_DRAFT_PUBLISH'); ?></button>
+			</form>
+			<form method="post" data-confirm="<?php echo $this->escape($this->translate('ADMIN_PAGE_DRAFT_DISCARD_CONFIRM')); ?>" action="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'page', 'action' => 'discard', 'id' => (int)$this->id], null, true)); ?>">
+				<button type="submit" class="dw-btn"><?php echo $this->translate('ADMIN_PAGE_DRAFT_DISCARD'); ?></button>
+			</form>
 		<?php endif; ?>
 	</div>
 <?php endif;
@@ -33,7 +42,7 @@ echo $this->form->renderForm([
 		],
 		'blocks' => [
 			'title' => 'TABS_PAGE_BLOCKS',
-			'html' => $this->Pageblocks(['pageid' => $this->id]),
+			'html' => $this->Pageblocks(['pageid' => $this->id, 'draftid' => (int)($publication['draftid'] ?? 0)]),
 		],
 		'settings' => [
 			'title' => 'TABS_SETTINGS',

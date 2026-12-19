@@ -1,52 +1,23 @@
-# CMS: drafts and published content (concept)
+# CMS: drafts and published content
 
-Status: concept only. Nothing in this document is implemented; it needs a separately approved task and a 1.2.0 migration.
+Status 2026-12-19: drafts are implemented for 1.2.0 (migration `1.1.9-1.2.0/037-page-drafts.sql`, `Admin_Service_PageDraft`); the preview below is a separate step.
 
-## Current behaviour (verified 2026-12-19)
+## Behaviour
 
-- A page (`page`) and its blocks (`pageblock`, nested through `parentid`) exist once. The public website reads the same rows the administration edits.
-- `page.activated` is publication, not a draft state: an unpublished page is not public at all; on a published page every auto-saved change of the page or of an active block is public immediately.
-- The administration therefore labels the field **Veröffentlicht** and the status line of a published page says that changes are public immediately. Unpublished pages are called *nicht veröffentlicht*, never *Entwurf einer veröffentlichten Seite*.
-- New and copied pages start unpublished; a copied start page becomes a content page, and a start page only takes over once it is published (see `Admin_PageController::afterEditSave`).
-- Safe preparation today: copy the page, edit the unpublished copy, check it in the administration, then publish the copy and unpublish (or delete) the old page. Addresses (slugs) are per page, so the copy needs the old slug after the switch.
-
-## Goal
-
-Editors prepare changes to a published page, preview them, and publish all changes at once, without a second page and without changing the public result before publishing. Pages without a draft behave exactly as today.
-
-## Proposed model (backward compatible)
-
-1. **One draft per page** in a new table `pagedraft` (`id`, `pageid`, `clientid`, `data` JSON, `basehash`, `created`, `createdby`, `modified`, `modifiedby`). `data` holds the editable page fields (title, content, header, footer, meta fields, image) and the complete block tree (type, data, ordering, activated, nesting) with the live block ids where they exist.
-2. **Live rows stay authoritative.** The public site, sitemap, search, SEO metadata and menus never read `pagedraft`. Without a draft row nothing changes for existing installations.
-3. **Starting a draft** copies the live page and blocks into `data` and stores `basehash` (hash of the live state). Edits in draft mode auto-save into the draft through the existing auto-save conventions (`data-*`, CSRF, JSON `{ok, values, fields, message}`); the block editor works on the draft tree.
-4. **Preview** renders the draft through the normal public templates in a signed, short-lived, non-indexed preview request (no caching, `noindex`, only for authenticated users with page edit permission of the owning tenant).
-5. **Publishing** runs in one transaction: verify that the live state still matches `basehash` (otherwise show the conflict and keep both), write page fields, insert/update/soft-delete blocks according to the draft tree, keep block ids where possible, delete the draft. Slug and start-page rules run as today.
-6. **Discarding** deletes the draft only.
-7. **Permissions:** editing a draft needs page edit permission; publishing may become a separate ACL action (`publish`) so that tenants can require approval. Tenant scoping as for `page`/`pageblock`.
-8. **Status display:** "Veröffentlicht", "Veröffentlicht – unveröffentlichte Änderungen vorhanden", "Nicht veröffentlicht". The website overview counts pages with open drafts.
-
-## Out of scope
-
-- No version history or rollback of older states (a later step could keep published `data` snapshots).
-- No drafts for products, categories or menus; they keep their existing publication flags (`shopenabled`, `activated`).
-- No change to the public rendering path except the authenticated preview.
-
-## Feasibility review (2026-12-19, not implemented)
-
-Implementation was assessed and deliberately not started, because two decisions belong to other owners and a partial version would weaken the guarantee that drafts never become public:
-
-1. **Preview on the website's own address.** The administration session cookie belongs to the administration host only; a website on its own domain never sees it. An authenticated preview therefore needs a signed, short-lived, page- and tenant-bound preview token that the public module accepts instead of a session (no cache, `noindex`, `Cache-Control: private, no-store`, token never logged or linked). Token format, lifetime, key handling and revocation are a security decision (security session) and must be agreed before any code. Agreed and implemented: see [Preview](#preview-security-contract-v1).
-2. **Where the block editor edits.** Blocks are edited as `pageblock` rows through the shared list, ordering, copy and deletion components (`Admin_Model_List_Pageblocks`, `DEEC_Model_DbTable_Entity` ordering/hierarchy). Two options:
-   - *JSON tree in `pagedraft.data`* (this concept): live tables untouched, nothing can leak, but the block editor, child lists, ordering and copy need a second implementation working on JSON.
-   - *Draft block rows* (e.g. a draft page row linked to its live page): the block editor stays as it is, but every reader must exclude draft rows. Public readers today: `shops` `IndexController`, `PageController`, `Model_DbTable_Page`, `Model_DbTable_Slug`, `Model_Search`, `PageByType`, `RenderPageBlocks`; administration readers that would also have to exclude or carry drafts: `MenuitemController` (page selection), `ShopController` (website copy), `SlugController`, `ShopReadiness`, `SitePages`. A single missed filter would publish or copy draft content.
-
-   The JSON tree keeps the safety property by construction and is recommended; it is the larger change.
-
-Until both decisions are made, the safe preparation path above stays the supported workflow.
+- **Unpublished pages** (`page.activated = 0`) are edited directly as before: they are not public, so no draft is needed.
+- **Published pages** are edited in a draft. Opening the page editor creates the draft from the published page and its blocks: `pagedraft` holds the drafted page fields (`Admin_Service_PageDraft::FIELDS`: title, image, header, footer, content, meta title, description and keywords) and `basehash`, the hash of the published state it started from; `pagedraftblock` mirrors `pageblock` (`liveid` is the published block or 0 for a new one, `parentid` refers to the draft block).
+- **Auto-save** writes those fields and every block change into the draft through the usual auto-save (`data-*`, CSRF, JSON `{ok, values, fields, message}`). The block editor is the same one: `Admin_PagedraftblockController` extends `Admin_PageblockController` and only switches the table. Address (slug), parent, start page, ordering and *Veröffentlicht* of the page itself are not drafted; they keep their existing checks and take effect at once.
+- **Public readers never read the draft tables**: website, sitemap, search, SEO metadata, menus and the website copy keep reading `page` and `pageblock`.
+- **Status** in the editor: *Nicht veröffentlicht*, *Veröffentlicht* (draft without own changes) or *Unveröffentlichte Änderungen* with **Änderungen veröffentlichen** and **Änderungen verwerfen** (with a confirmation, since it cannot be undone). A draft without own changes is taken over again from the published state each time the editor opens, so it never hides newer published content.
+- **Publishing** (POST with the CSRF token) runs in one transaction under a row lock of the page: it refuses with `MESSAGES_PAGE_DRAFT_CONFLICT` when the published state no longer matches `basehash` (changed elsewhere meanwhile; the draft stays), writes the page fields, updates blocks that still exist with their ids, creates new ones parents first, marks removed ones deleted, and removes the draft. Publishing never activates a page or a website, never changes addresses, redirects or the start page, and leaves block pictures and links as checked when they were saved (public media of the tenant, internal link targets).
+- **Discarding** removes the draft only; the published page stays unchanged.
+- **Old links and requests**: opening a published block of a page that is edited in a draft leads to its draft block; an auto-save to a published block of such a page is refused with `MESSAGES_PAGE_DRAFT_REQUIRED` and changes nothing.
+- **Tenants and rights** as for `page`/`pageblock`: every draft query is limited to the tenant; editing, publishing and discarding belong to the administrators of the tenant, like the rest of the website administration. There is no separate approval right yet.
+- **Deletion**: drafts and their blocks are removed physically on publishing and discarding; the foreign keys (`RESTRICT`) keep a draft from losing its page and a draft block from losing its draft.
 
 ## Preview (security contract v1)
 
-Implemented 2026-12-19 by the security session: `DEEC_Site_Preview` (token, checks, response headers, cookie options) and the resolution of a website that is not active yet for its preview path (`DEEC_Site_Resolver::resolvePreview()`, `Bootstrap`). Drafts, the preview controller (`Shops_PreviewController`), the editor button and the texts belong to the website integration and are not part of this step.
+Implemented 2026-12-19 by the security session: `DEEC_Site_Preview` (token, checks, response headers, cookie options) and the resolution of a website that is not active yet for its preview path (`DEEC_Site_Resolver::resolvePreview()`, `Bootstrap`). The preview controller (`Shops_PreviewController`), the editor button and the texts belong to the website integration.
 
 **Flow**
 
@@ -71,7 +42,13 @@ Implemented 2026-12-19 by the security session: `DEEC_Site_Preview` (token, chec
 
 **For the website integration (W5):** when drafts exist, `issue()` adds the draft and its revision to the claims (version 2) and `accept()` refuses a discarded or replaced draft; the preview renders the draft through the normal templates, never the live tables. `tests/security/site-preview-db.py` covers the cases above and must stay green.
 
-## Migration and tests (when approved)
+## Tests
 
-- New transition `1.1.9 → 1.2.0` migration creating `pagedraft` (M1 runner, `structure.sql` synchronized); no data migration needed.
-- Tests: draft never public, preview only for authorized users of the owning tenant, publish transaction incl. nested blocks and deleted blocks, conflict on changed live page, discard, copy and start-page rules unchanged, cross-tenant negative cases.
+- `tests/site/page-drafts-http.py`: draft never public, auto-save of fields and blocks into the draft, nested, new and removed blocks, publish, discard, conflict after a change elsewhere, stale editor requests, unpublished pages edited directly, tenant isolation.
+- `tests/install/migrations/catalog.py` (fresh installation equals the upgrade through 037), `tests/deletion/` (deletion route of `pagedraftblock`), `tests/ui/admin-navigation.php`.
+
+## Out of scope
+
+- No version history or rollback of older states.
+- No drafts for products, categories, menus or website settings; they keep their own publication flags.
+- Copying, sorting or deleting a published block through older list actions while a draft is open is not drafted; publishing then refuses with the conflict message because the published state changed.
