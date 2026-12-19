@@ -179,8 +179,32 @@ $row('mailfolder', ['clientid' => 1, 'mailboxid' => $info, 'name' => 'Sent', 'ro
 $db->insert('mailmessage', ['clientid' => 2, 'mailboxid' => $foreign, 'sourcekey' => hash('sha256', 'erpflow-foreign'), 'source' => 'import', 'folder' => 'INBOX', 'subject' => 'Fremde Rückfrage zu Angebot 41123',
 	'fromname' => 'Max Mustermann', 'fromaddress' => 'max@kaelte.test', 'recipients' => '[]', 'bodytext' => 'Fremd', 'searchtext' => 'Fremd', 'receivedutc' => $now, 'seenatimport' => 0,
 	'parsestatus' => 'complete', 'rawpath' => 'files/mail/erpflow/foreign', 'rawsize' => 1, 'rawsha256' => str_repeat('b', 64), 'created' => $now]);
+// Child tenant 3 of tenant 1: it shares the contacts and items of tenant 1 and keeps its own quotes, tasks, mailboxes
+// and documents. Kim (2008) works in its mailbox "Kind Info" and manages its documents; Karl (2009) has neither.
+$db->query("INSERT INTO client (id, parentid, company, deleted) VALUES (3, 1, 'Kindmandant', 0)");
+$db->query("INSERT INTO config (id, timezone, language, clientid) VALUES (3, 'Europe/Berlin', 'de_DE', 3)");
+$child = ['contacts' => ['contact' => ['view']], 'items' => ['item' => ['view']], 'sales' => ['quote' => ['view']]];
+foreach ([2008 => ['kim', ['index' => ['view'], 'documents' => ['view', 'edit']]], 2009 => ['karl', ['index' => ['view']]]] as $id => [$name, $default]) {
+	$row('user', ['id' => $id, 'username' => 'mail-' . $name, 'password' => HASH, 'name' => ucfirst($name) . ' Kind', 'email' => $name . '@kind.test', 'admin' => 0, 'clientid' => 3, 'activated' => 1, 'deleted' => 0]);
+	$row('permission', ['userid' => $id, 'clientid' => 3, 'deleted' => 0] + array_map('json_encode', ['default' => $default] + $child));
+}
+$row('item', ['id' => 5001, 'sku' => 'DEMO-40-B', 'title' => 'Kühlaggregat K40', 'clientid' => 1, 'deleted' => 0]);
+$row('quote', ['id' => 4302, 'quoteid' => 51001, 'title' => 'Kindangebot', 'clientid' => 3] + $quote);
+$row('task', ['id' => 4102, 'contactid' => 31001, 'title' => 'Kindaufgabe', 'taskdate' => '2026-12-08', 'clientid' => 3, 'deleted' => 0]);
+$kidbox = $box(['clientid' => 3, 'name' => 'Kind Info', 'address' => 'info@kind.test', 'type' => 'shared']);
+$db->insert('mailboxuser', ['clientid' => 3, 'mailboxid' => $kidbox, 'userid' => 2008, 'canwork' => 1, 'created' => $now]);
+$kid = [];
+foreach ([['contact', 1, 3001, 'Kindnachricht Kontakt'], ['quote', 3, 4302, 'Kindnachricht Angebot'], ['task', 3, 4102, 'Kindnachricht Aufgabe']] as [$type, $owner, $target, $subject]) {
+	$kid[$type] = $add($kidbox, $subject, $at('2026-12-11 15:00:00', count($kid)), ['clientid' => 3]);
+	$db->insert('mailmessagelink', ['clientid' => 3, 'mailmessageid' => $kid[$type], 'targettype' => $type, 'targetclientid' => $owner, 'targetid' => $target, 'created' => $now, 'createdby' => 2008]);
+}
+foreach ([[1, 'Elternhandbuch'], [3, 'Kindhandbuch']] as [$client, $title]) {
+	$document = $row('librarydocument', ['clientid' => $client, 'title' => $title, 'created' => $now, 'createdby' => 2001]);
+	$db->insert('librarycontent', ['clientid' => $client, 'sha256' => hash('sha256', $title), 'size' => 1, 'contenttype' => 'application/pdf', 'created' => $now]);
+	$row('libraryversion', ['clientid' => $client, 'knowledgeid' => $document, 'filename' => $title . '.pdf', 'contenttype' => 'application/pdf', 'size' => 1, 'sha256' => hash('sha256', $title), 'created' => $now, 'createdby' => 2001]);
+}
 echo json_encode(['runs' => $runs, 'personal' => $personal, 'ambiguous' => $ambiguous, 'unknown' => $unknown, 'call' => $call, 'shop' => $shop, 'revoked' => $revoked, 'info' => $info,
-	'delivery' => $delivery, 'older' => (int)$db->fetchOne("SELECT id FROM mailmessage WHERE subject = 'Frühere Abstimmung 5'")]);
+	'delivery' => $delivery, 'older' => (int)$db->fetchOne("SELECT id FROM mailmessage WHERE subject = 'Frühere Abstimmung 5'"), 'kid' => $kid]);
 '''.replace('HASH', "'" + hashed + "'"))
 
     site = work / 'site'
@@ -356,6 +380,50 @@ echo json_encode($out);
     admin = login('mail-admin')
     page = admin.history(quote)[2]
     check('Ihr Angebot 41123' in page and 'Frühere Abstimmung' not in page and 'Privat' not in page, 'Administrator without membership sees mailbox messages')
+
+    # The child tenant through the real plugin chain, where contacts and items requests run with the parent as tenant:
+    # its users keep their own mail in the histories of the shared contact, their quote and their task, and their own
+    # documents in the menu of contact and item pages; nobody sees another tenant's messages or documents, and a session
+    # switched to another tenant reaches neither mail nor documents.
+    kid_contact = {'contactid': 3001}
+    kid_quote = {'documentid': 4302, 'module': 'sales', 'controller': 'quote'}
+    kid_task = {'documentid': 4102, 'module': 'tasks', 'controller': 'task'}
+    tenant1_mail = [seed['runs']['de_DE1280']['contact'], request_de]
+
+    def contact_history(session):
+        return session.request('POST', '/contacts/email/index/contactid/3001', kid_contact, {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': session.csrf})[2]
+
+    def mails(page):
+        return {kind for kind, message in seed['kid'].items() if f'/mail/index/message/id/{message}?' in page} | ({'tenant 1'} if any(f'/mail/index/message/id/{m}?' in page for m in tenant1_mail) else set())
+
+    def menu(session, path, shown=True):
+        status, _, page = session.request('GET', path)
+        check(status == 200 or not shown and status in (302, 403), f'{path}: {status}')
+        return bool(re.search(r'<a class="dw-nav-link[^"]*" href="[^"]*/documents(?:/index)?"', page))
+
+    def switch(session, client):
+        token = re.search(r'name="client_csrf" value="([^"]+)"', session.request('GET', '/contacts/contact/index')[2])
+        status = session.request('POST', '/users/user/client', {'clientid': str(client), 'client_csrf': token.group(1) if token else ''}, {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': session.csrf})[0]
+        check(status == 200, f'Switch to tenant {client}: {status}')
+
+    kim, karl = login('mail-kim'), login('mail-karl')
+    check(mails(contact_history(kim)) == {'contact', 'quote', 'task'}, f'Child tenant: contact history {mails(contact_history(kim))}')
+    check(mails(kim.history(kid_quote)[2]) == {'quote'} and mails(kim.history(kid_task)[2]) == {'task'}, 'Child tenant: quote and task histories')
+    check(kim.request('GET', f"/mail/index/message/id/{seed['kid']['contact']}")[0] == 200 and kim.request('GET', f'/mail/index/message/id/{request_de}')[0] in (403, 404), 'Child tenant: own and foreign message')
+    check(menu(kim, '/contacts/contact/view/id/3001') and menu(kim, '/items/item/index') and menu(kim, '/sales/quote/view/id/4302') and menu(kim, '/mail'), 'Child tenant: documents in the menu')
+    status, _, page = kim.request('GET', '/documents?q=handbuch')
+    check(status == 200 and 'Kindhandbuch' in page and 'Elternhandbuch' not in page, f'Child tenant: own documents only: {status}')
+    check(not mails(contact_history(karl)) and not mails(karl.history(kid_quote)[2]) and not menu(karl, '/contacts/contact/view/id/3001') and not menu(karl, '/items/item/index')
+          and karl.request('GET', '/documents')[0] in (302, 403), 'Child tenant without mailbox and documents: neither')
+    anna_parent = login('mail-anna')
+    check(mails(contact_history(anna_parent)) == {'tenant 1'} and menu(anna_parent, '/contacts/contact/view/id/3001') is False, 'Parent tenant: own mail only, no documents right')
+    # Switched sessions: Anna into the child tenant and Kim into the parent keep nothing of their home tenant's mail or documents.
+    for session, target in [(anna_parent, 3), (kim, 1)]:
+        switch(session, target)
+        check(not mails(contact_history(session)) and session.request('GET', f"/mail/index/message/id/{seed['kid']['contact']}")[0] in (302, 403, 404)
+              and session.request('GET', '/mail')[0] in (302, 403) and session.request('GET', '/documents')[0] in (302, 403) and not menu(session, '/contacts/contact/view/id/3001', False),
+              f'Session switched to tenant {target}: mail or documents reachable')
+    print('PASS: child tenant histories, documents menu, own and foreign mail and documents, users without rights and switched sessions through the real plugin chain')
 
     # Chromium on the real pages. The access log counts history requests per click.
     spec = importlib.util.spec_from_file_location('erp_browser', root / 'tests/site/accessibility-http.py')
@@ -1041,7 +1109,7 @@ echo json_encode($out);
     # Opening edit pages locks the record for others and opening a message marks it read; every other write is an assignment
     # or, from the editor, a draft, its file and its sending (and the sender of "Info" set by the administrator).
     # The message page itself is posted to by its search form, which reads only.
-    unknown_posts = sorted(set(line.split(' ')[1] for line in access() if line.startswith('POST ') and not re.match(r'POST /(mail/index/(link|contact|read|message/id/[0-9]+)|mail/compose/(save|send|upload|hints|contacts)|mail/mailbox/sender/id/[0-9]+|contacts/email/index|users/user/(login|language)|(contacts/contact|tasks/task|processes/process|sales/quote)/(lock|unlock|keepalive)/)', line)))
+    unknown_posts = sorted(set(line.split(' ')[1] for line in access() if line.startswith('POST ') and not re.match(r'POST /(mail/index/(link|contact|read|message/id/[0-9]+)|mail/compose/(save|send|upload|hints|contacts)|mail/mailbox/sender/id/[0-9]+|contacts/email/index|users/user/(login|language|client)|(contacts/contact|tasks/task|processes/process|sales/quote)/(lock|unlock|keepalive)/)', line)))
     check(not unknown_posts, 'Unexpected write requests: ' + ', '.join(unknown_posts))
     if os.environ.get('DEWAWI_MAIL_SCREENSHOTS'):
         shutil.copytree(shots, os.environ['DEWAWI_MAIL_SCREENSHOTS'], dirs_exist_ok=True)

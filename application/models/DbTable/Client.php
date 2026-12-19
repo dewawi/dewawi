@@ -25,9 +25,13 @@ class Application_Model_DbTable_Client extends DEEC_Model_DbTable_Entity
 		return $row->toArray();
 	}
 
-	/** A selected tenant with the tenants that own its modules' data (a child tenant shares contacts and items of its parent). */
+	/**
+	 * A selected tenant with the tenants that own its modules' data (a child tenant shares contacts and items of its parent).
+	 * 'selected' keeps the selected tenant where a module's request later sets 'id' to the owner of its data.
+	 */
 	public static function modules(array $client): array
 	{
+		$client['selected'] = (int)$client['id'];
 		if ($client['parentid']) $client['modules'] = ['contacts' => $client['parentid'], 'items' => $client['parentid'], 'sales' => $client['id'], 'purchases' => $client['id'],
 			'processes' => $client['id'], 'statistics' => $client['id']];
 		return $client;

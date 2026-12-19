@@ -58,13 +58,18 @@ class Mail_Service_Links
 		$this->permission = new DEEC_Permission(Zend_Registry::get('User'));
 	}
 
-	/** The tenant that currently owns the data of a target type, as the ERP modules resolve it; 0 when there is none. */
+	/**
+	 * The tenant that currently owns the data of a target type, as the ERP modules resolve it; 0 when there is none. A
+	 * module without an owner of its own (tasks) belongs to the selected tenant, also where the request runs in a module
+	 * whose data the parent owns (the history of a contact).
+	 */
 	public function owner(string $type): int
 	{
 		if (isset($this->owners[$type])) return $this->owners[$type];
 		$client = Zend_Registry::get('Client');
+		$selected = (int)($client['selected'] ?? $client['id']);
 		$module = $type === 'inquiry' ? 'shops' : self::TYPES[$type][0];
-		$owner = !empty($client['parentid']) ? (int)($client['modules'][$module] ?? ($type === 'inquiry' ? 0 : $client['id'])) : (int)$client['id'];
+		$owner = !empty($client['parentid']) ? (int)($client['modules'][$module] ?? ($type === 'inquiry' ? 0 : $selected)) : $selected;
 		return $this->owners[$type] = $owner;
 	}
 
