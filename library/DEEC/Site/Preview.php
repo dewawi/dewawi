@@ -59,7 +59,7 @@ final class DEEC_Site_Preview
 		}
 		$now ??= time();
 		if (!is_array($claims) || !is_int($claims['v'] ?? null) || array_keys($claims) !== (self::KEYS[$claims['v']] ?? null)
-			|| array_filter($claims, 'is_int') !== array_diff_key($claims, ['revision' => true]) || isset($claims['revision']) && !is_string($claims['revision'])
+			|| array_filter($claims, 'is_int') !== array_diff_key($claims, ['revision' => true]) || array_key_exists('revision', $claims) && !is_string($claims['revision'])
 			|| $claims['expires'] <= $now || $claims['expires'] > $now + self::LIFETIME) return null;
 		if ($claims['site'] !== (int)$site->getSiteId() || $claims['client'] !== (int)$site->getClientId() || $claims['page'] !== $pageId) return null;
 		$page = self::page($db, $pageId);

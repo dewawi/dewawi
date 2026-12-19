@@ -159,7 +159,8 @@ $pdo->exec("INSERT INTO pagedraft (id, pageid, data, basehash, clientid, created
 check(DEEC_Site_Preview::accept($db, $drafted['token'], $live, 50, $now) === null && DEEC_Site_Preview::issue($db, 11, 50, $now)['action'] === $drafted['action'], 'Preview moved to a new draft');
 // A version 2 token without draft claims, or a version 1 token with them, is no preview.
 foreach ([['v' => 2, 'client' => 1, 'site' => 5, 'page' => 50, 'user' => 11, 'expires' => $now + 60], ['v' => 1, 'client' => 1, 'site' => 5, 'page' => 50, 'draft' => 71, 'revision' => 'x', 'user' => 11, 'expires' => $now + 60],
-	['v' => 2, 'client' => 1, 'site' => 5, 'page' => 50, 'draft' => 71, 'revision' => 7, 'user' => 11, 'expires' => $now + 60], ['v' => '2', 'client' => 1, 'site' => 5, 'page' => 50, 'user' => 11, 'expires' => $now + 60]] as $index => $forged) {
+	['v' => 2, 'client' => 1, 'site' => 5, 'page' => 50, 'draft' => 71, 'revision' => 7, 'user' => 11, 'expires' => $now + 60],
+	['v' => 2, 'client' => 1, 'site' => 5, 'page' => 50, 'draft' => 71, 'revision' => null, 'user' => 11, 'expires' => $now + 60], ['v' => '2', 'client' => 1, 'site' => 5, 'page' => 50, 'user' => 11, 'expires' => $now + 60]] as $index => $forged) {
 	$token = DEEC_Mail_Credentials::seal($db, 'preview', ['site' => 5, 'page' => 50], json_encode($forged));
 	check(DEEC_Site_Preview::accept($db, $token, $live, 50, $now) === null, 'Claims of the wrong shape accepted: ' . $index);
 }
