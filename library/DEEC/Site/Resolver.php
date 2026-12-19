@@ -24,13 +24,35 @@ class DEEC_Site_Resolver
 
 		[$shopData, $canonical] = $matches[0];
 
-		return new DEEC_Site_Context($shopData, array(
-			'host' => $authority['host'],
-			'port' => $authority['port'],
-			'canonicalHost' => $canonical['host'],
-			'canonicalPort' => $canonical['port'],
-			'indexable' => $this->isIndexable($shopData, $options),
-		), $this->detectFeatures($shopData));
+		return $this->context($shopData, $authority, $canonical, $this->isIndexable($shopData, $options));
+	}
+
+	/**
+	 * An inactive website for its preview path only (<base path>/site-preview/..., DEEC_Site_Preview), so a website can be
+	 * previewed before it goes live. Only when no active website claims the request, exactly one inactive website has the
+	 * longest matching base path, and its address is none of the administration's in configs/site.ini (an unclear file
+	 * resolves nothing). Never indexable; DEEC_Site_Preview::accept() still requires a token for exactly this site.
+	 */
+	public function resolvePreview($host, array $options): ?DEEC_Site_Context
+	{
+		$authority = DEEC_Site_Context::parseAuthority((string)$host);
+		$requestPath = (string)($options['requestPath'] ?? '');
+		if ($authority === null || !str_contains($requestPath, '/' . DEEC_Site_Preview::PATH . '/')) return null;
+		$candidates = ['active' => [], 'inactive' => []];
+		foreach ($this->getSites() as $shop) {
+			$shopData = is_array($shop) ? $shop : $shop->toArray();
+			$canonical = DEEC_Site_Context::parseCanonicalUrl((string)($shopData['url'] ?? ''));
+			if ($canonical !== null && $this->authorityMatches($authority, $canonical)) $candidates[empty($shopData['activated']) ? 'inactive' : 'active'][] = [$shopData, $canonical];
+		}
+		$addresses = self::administrationAddresses();
+		$matches = $this->matchRequestPath($candidates['inactive'], $requestPath);
+		// Only where the operator file names the administration: an inactive address was never checked against it.
+		if (!$addresses || $this->matchRequestPath($candidates['active'], $requestPath) || count($matches) !== 1) return null;
+		[$shopData, $canonical] = $matches[0];
+		if ($this->coversAdministrationAddresses($canonical['url'], $addresses)) return null;
+		$preview = rawurldecode($canonical['path']) . '/' . DEEC_Site_Preview::PATH . '/';
+		if (!str_starts_with(rawurldecode($requestPath), $preview)) return null;
+		return $this->context($shopData, $authority, $canonical, false);
 	}
 
 	// True when another active site could take requests of this address: the same base path at the same host and port,
@@ -119,12 +141,29 @@ class DEEC_Site_Resolver
 		return (new Zend_Db_Table('shop'))->fetchAll(array('activated = ?' => 1, 'deleted = ?' => 0));
 	}
 
+	// Active and inactive websites that are not deleted.
+	protected function getSites()
+	{
+		return (new Zend_Db_Table('shop'))->fetchAll(array('deleted = ?' => 0));
+	}
+
 	protected function authorityMatches(array $request, array $canonical): bool
 	{
 		if ($request['host'] !== $canonical['host']) return false;
 		if ($canonical['port'] !== null) return $request['port'] === $canonical['port'];
 
 		return $request['port'] === null || in_array($request['port'], [80, 443], true);
+	}
+
+	private function context(array $shopData, array $authority, array $canonical, bool $indexable): DEEC_Site_Context
+	{
+		return new DEEC_Site_Context($shopData, array(
+			'host' => $authority['host'],
+			'port' => $authority['port'],
+			'canonicalHost' => $canonical['host'],
+			'canonicalPort' => $canonical['port'],
+			'indexable' => $indexable,
+		), $this->detectFeatures($shopData));
 	}
 
 	protected function matchRequestPath(array $matches, string $requestPath): array

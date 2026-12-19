@@ -211,10 +211,11 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 	{
 		$host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '';
 		$resolver = new DEEC_Site_Resolver();
-		$siteContext = $resolver->resolveByHost($host, [
+		$options = [
 			'environment' => defined('APPLICATION_ENV') ? APPLICATION_ENV : 'production',
 			'requestPath' => (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH),
-		]);
+		];
+		$siteContext = $resolver->resolveByHost($host, $options) ?? $resolver->resolvePreview($host, $options);
 
 		if ($siteContext) {
 			Zend_Registry::set('SiteContext', $siteContext);

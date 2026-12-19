@@ -877,6 +877,13 @@ Entwicklungsstand.
   Benutzerrechten. Betreiberkonten öffnet, ändert oder löscht nur ein Betreiber, der letzte aktive
   Betreiber kann nicht deaktiviert werden. Die Serverinformationen zeigen keine Umgebungsvariablen und
   Anfrage-Header mehr. Siehe [Betreiber und Mandanten-Administratoren](docs/operators.md).
+- Grundlage der Vorschau unveröffentlichter Seiten auf der Adresse der Website: ein versiegelter,
+  höchstens eine Stunde gültiger Nachweis für genau eine Seite einer Website, der bei jedem Aufruf
+  erneut geprüft wird (Aussteller verwaltet den Mandanten weiterhin, Seite und Website bestehen), nie
+  in einer Adresse steht und nicht zwischengespeichert oder indexiert wird. Noch nicht aktive Websites
+  werden dafür nur unter ihrem Vorschaupfad aufgelöst und nur, wenn `configs/site.ini` die Verwaltung
+  nennt. Die Vorschau selbst folgt mit den Entwürfen; siehe
+  [CMS-Vorschau](docs/cms-drafts.md#preview-security-contract-v1).
 
 ### Fehlerbehebungen
 

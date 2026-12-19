@@ -4,8 +4,9 @@
 // libsodium XChaCha20-Poly1305 with a random nonce. IMAP passwords (format v1) are bound to tenant, mailbox and key
 // version. Other secrets (format v2, see seal()) use a key derived per purpose and are bound to a caller context, so a
 // ciphertext can neither be read for another purpose nor moved to another owner, tenant or endpoint. Besides mail, the
-// eBay upload credentials (purpose 'ebay', DEEC_Ebay_Credentials) and the own AI access of a tenant (purpose 'anthropic',
-// Mail_Service_Ai) use this key; there is no second key.
+// eBay upload credentials (purpose 'ebay', DEEC_Ebay_Credentials), the own AI access of a tenant (purpose 'anthropic',
+// Mail_Service_Ai) and the short-lived website preview tokens (purpose 'preview', DEEC_Site_Preview) use this key; there
+// is no second key.
 final class DEEC_Mail_Credentials
 {
 	public const FILE = '/configs/mail-credentials.key';
@@ -14,7 +15,7 @@ final class DEEC_Mail_Credentials
 	// the 1024-character credential columns.
 	public const MAX_PASSWORD = 725;
 	// Purposes of v2 secrets and their key derivation ids; an id is never reused or renumbered.
-	public const PURPOSES = ['smtp' => 1, 'ebay' => 2, 'anthropic' => 3];
+	public const PURPOSES = ['smtp' => 1, 'ebay' => 2, 'anthropic' => 3, 'preview' => 4];
 	// Encrypted columns per table: while any of them holds a value, a missing key is restored, never replaced.
 	private const STORED = ['mailbox' => ['credential'], 'user' => ['smtpcredential'], 'config' => ['smtpcredential'], 'shop' => ['smtpcredential'],
 		'ebayaccount' => ['ftpcredential', 'tokencredential', 'certcredential'], 'mailaiaccess' => ['credential']];

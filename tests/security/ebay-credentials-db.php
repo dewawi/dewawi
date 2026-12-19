@@ -92,7 +92,7 @@ $context = ['ebayaccount', 7, 1, 'sftp', ['upload.example.test', 22, 'seller-7']
 check(DEEC_Mail_Credentials::open('ebay', $context, $sealed) === $secret && fails(fn() => DEEC_Mail_Credentials::open('smtp', $context, $sealed)) === 'MAIL_CREDENTIAL_INVALID', 'eBay ciphertext readable for SMTP');
 check(DEEC_Ebay_Credentials::state('sftp', ['ftpcredential' => DEEC_Mail_Credentials::seal($db, 'smtp', $context, $secret)] + $base) === 'reauthorize', 'SMTP ciphertext accepted as eBay credential');
 check(DEEC_Ebay_Credentials::state('sftp', ['ftpcredential' => DEEC_Mail_Credentials::encrypt($db, 7, 1, $secret)['credential']] + $base) === 'reauthorize', 'IMAP ciphertext accepted as eBay credential');
-check(DEEC_Mail_Credentials::PURPOSES === ['smtp' => 1, 'ebay' => 2, 'anthropic' => 3] && DEEC_Mail_Credentials_Previous::PURPOSES === ['smtp' => 1], 'Key derivation ids changed or reused');
+check(DEEC_Mail_Credentials::PURPOSES === ['smtp' => 1, 'ebay' => 2, 'anthropic' => 3, 'preview' => 4] && DEEC_Mail_Credentials_Previous::PURPOSES === ['smtp' => 1], 'Key derivation ids changed or reused');
 // Changed ciphertexts never fall back to a plaintext beside them.
 $raw = base64_decode(substr($sealed, 3));
 foreach (['flipped' => 'v2:' . base64_encode(substr($raw, 0, -1) . chr(ord($raw[-1]) ^ 1)), 'truncated' => substr($sealed, 0, -8), 'nonce' => 'v2:' . base64_encode(str_repeat("\0", 24) . substr($raw, 24)),
