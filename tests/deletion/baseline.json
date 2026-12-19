@@ -318,6 +318,18 @@
             }
         },
         {
+            "route": "admin/storage/delete",
+            "class": "Admin_StorageController",
+            "file": "application/modules/admin/controllers/StorageController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 854,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
             "route": "admin/tag/delete",
             "class": "Admin_TagController",
             "file": "application/modules/admin/controllers/TagController.php",
