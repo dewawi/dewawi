@@ -255,6 +255,10 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 			$this->_flashMessenger->addMessage(['type' => 'success', 'message' => $message]);
 		} catch (DomainException $e) {
 			$this->_flashMessenger->addMessage($e->getMessage());
+		} catch (Throwable $e) {
+			// The transaction was rolled back: the published page and the draft are as before.
+			error_log('Page draft ' . $method . ' failed: ' . get_class($e));
+			$this->_flashMessenger->addMessage('MESSAGES_PAGE_DRAFT_FAILED');
 		}
 
 		return $this->_helper->redirector->gotoSimple('edit', 'page', null, ['id' => $id]);

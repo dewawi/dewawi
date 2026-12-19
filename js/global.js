@@ -1521,7 +1521,8 @@ function getDeleteResultMessages(response, ids, deletedIds) {
 		MESSAGES_DELIVERYORDER_DELETE_BLOCKED: true,
 		MESSAGES_CONTACT_DELETE_BLOCKED_DOCUMENTS: true,
 		MESSAGES_CONTACT_DELETE_BLOCKED_OPERATIONS: true,
-		MESSAGES_CONTACT_DELETE_BLOCKED_COMMUNICATIONS: true
+		MESSAGES_CONTACT_DELETE_BLOCKED_COMMUNICATIONS: true,
+		MESSAGES_PAGE_DRAFT_REQUIRED: true
 	};
 	var messages = [];
 	var success = response.ok === true && deletedIds.length === ids.length;

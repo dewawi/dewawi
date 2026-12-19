@@ -99,6 +99,30 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
     check(result.get('ok') is False and result.get('message') == 'MESSAGES_PAGE_DRAFT_REQUIRED', 'Published block saved directly: %s' % result)
     check(site.value('SELECT data FROM pageblock WHERE id = 51') == '{"title":"Live hero"}', 'Published block changed through an old link')
 
+    # Older list actions on published blocks (copy, move, delete) act on their draft blocks; published rows stay as they are.
+    live = site.rows('SELECT id, parentid, data, ordering, deleted FROM pageblock WHERE pageid = 2 ORDER BY id')
+    status, result = admin.ajax('/admin/pageblock/copy/id/51', {})
+    check(result.get('ok') is True and site.value('SELECT CONCAT(liveid, pageid) FROM pagedraftblock WHERE id = %d' % int(result.get('id', 0))) == '02', 'Published block not copied in the draft: %s' % result)
+    legacy_copy = int(result['id'])
+    status, result = admin.ajax('/admin/pageblock/sort/id/54', {'direction': 'up'})
+    check(result.get('ok') is True and site.value(f'SELECT ordering FROM pagedraftblock WHERE id = {card_b}') == '1', 'Published block not moved in the draft: %s' % result)
+    request = urllib.request.Request(site.erp + '/admin/pageblock/delete/', data=json.dumps({'id': [54]}).encode(),
+                                     headers={'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': admin.token})
+    with admin.opener.open(request, timeout=30) as response:
+        result = json.loads(response.read())
+    check(result.get('deletedIds') == [card_b] and site.value(f'SELECT deleted FROM pagedraftblock WHERE id = {card_b}') == '1', 'Published block not deleted in the draft: %s' % result)
+    # A block the draft no longer holds is refused, and blocks of other tenants stay unknown.
+    with admin.opener.open(urllib.request.Request(request.full_url, data=request.data, headers=dict(request.header_items())), timeout=30) as response:
+        result = json.loads(response.read())
+    check(result.get('deletedIds') == [] and result.get('blockedReasons') == {'54': 'MESSAGES_PAGE_DRAFT_REQUIRED'}, 'Block deleted in the draft not refused: %s' % result)
+    status, result = admin.ajax('/admin/pageblock/copy/id/54', {})
+    check(result.get('ok') is False and result.get('message') == 'MESSAGES_PAGE_DRAFT_REQUIRED', 'Copy of a block deleted in the draft not refused: %s' % result)
+    status, result = admin.ajax('/admin/pageblock/copy/id/71', {})
+    check(result.get('ok') is False and site.value('SELECT COUNT(*) FROM pageblock WHERE pageid = 7') == '1' and site.value('SELECT COUNT(*) FROM pagedraft WHERE pageid = 7') == '0', 'Foreign block copied: %s' % result)
+    check(site.rows('SELECT id, parentid, data, ordering, deleted FROM pageblock WHERE pageid = 2 ORDER BY id') == live, 'Older list actions changed published blocks')
+    status, body = public(site, '/about-us')
+    check('Live card B' in body and body.count('Live hero') == 1, 'Website shows list actions of the draft')
+
     # New, copied and deleted draft blocks: the add link of the published editor leads into the draft as well.
     status, body = admin.request('/admin/pageblock/add/pageid/2/type/text', {}, {'X-DEWAWI-CSRF': admin.token})
     new = site.value("SELECT IFNULL(MAX(id), 0) FROM pagedraftblock WHERE pageid = 2 AND type = 'text'")
@@ -110,12 +134,22 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
     status, result = admin.ajax('/admin/pagedraftblock/copy/id/%d' % hero, {})
     check(result.get('ok') is True and site.value('SELECT liveid FROM pagedraftblock WHERE id = %d' % int(result['id'])) == '0', 'Draft copy kept the published id: %s' % result)
     copy = int(result['id'])
-    request = urllib.request.Request(site.erp + '/admin/pagedraftblock/delete/', data=json.dumps({'id': [card_b, copy]}).encode(),
+    request = urllib.request.Request(site.erp + '/admin/pagedraftblock/delete/', data=json.dumps({'id': [legacy_copy, copy]}).encode(),
                                      headers={'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': admin.token})
     with admin.opener.open(request, timeout=30) as response:
         result = json.loads(response.read())
-    check(sorted(result.get('deletedIds', [])) == sorted([card_b, copy]), 'Draft blocks not deleted: %s' % result)
+    check(sorted(result.get('deletedIds', [])) == sorted([legacy_copy, copy]), 'Draft blocks not deleted: %s' % result)
     check(site.value('SELECT deleted FROM pageblock WHERE id = 54') == '0', 'Deleting a draft block deleted the published block')
+
+    # A publication that fails midway is rolled back: published rows and draft stay, the editor explains it.
+    live = site.rows('SELECT id, parentid, data, ordering, deleted FROM pageblock WHERE pageid = 2 ORDER BY id')
+    draft = site.rows('SELECT id, liveid, parentid, data, ordering, deleted FROM pagedraftblock WHERE pageid = 2 ORDER BY id')
+    fixture(f"INSERT INTO pagedraftblock (id, draftid, liveid, parentid, pageid, type, data, ordering, clientid, activated) SELECT 999, id, 0, 998, 2, 'card', '{{}}', 9, 1, 1 FROM pagedraft WHERE pageid = 2")
+    status, body = form_post(admin, '/admin/page/publish/id/2')
+    check(status == 200 and 'konnten nicht übernommen werden' in body, 'Failed publication not explained: %s %s' % (status, body[:300]))
+    fixture('DELETE FROM pagedraftblock WHERE id = 999')
+    check(site.rows('SELECT id, parentid, data, ordering, deleted FROM pageblock WHERE pageid = 2 ORDER BY id') == live and site.rows('SELECT title FROM page WHERE id = 2') == [['About us']]
+          and site.rows('SELECT id, liveid, parentid, data, ordering, deleted FROM pagedraftblock WHERE pageid = 2 ORDER BY id') == draft, 'Failed publication changed published rows or the draft')
 
     # A published page changed in another way stops publishing; nothing changes and the draft stays.
     fixture('UPDATE pageblock SET data = \'{"title":"Changed elsewhere"}\' WHERE id = 53')
@@ -156,6 +190,8 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
     check(site.value('SELECT title FROM page WHERE id = 3') == 'Prepared (edited)' and site.value('SELECT COUNT(*) FROM pagedraft WHERE pageid = 3') == '0', 'Unpublished page not edited directly')
     status, body = admin.get('/admin/pageblock/edit/id/61')
     check(status == 200 and 'Prepared text' in body and 'im Entwurf der Seite gespeichert' not in body, 'Unpublished page block not edited directly')
+    status, result = admin.ajax('/admin/pageblock/copy/id/61', {})
+    check(result.get('ok') is True and site.value('SELECT COUNT(*) FROM pageblock WHERE pageid = 3 AND deleted = 0') == '2' and site.value('SELECT COUNT(*) FROM pagedraft WHERE pageid = 3') == '0', 'Unpublished page block not copied directly: %s' % result)
 
     # Other tenants, GET requests and draft blocks of others change nothing.
     for path in ['/admin/page/publish/id/7', '/admin/page/discard/id/7']:

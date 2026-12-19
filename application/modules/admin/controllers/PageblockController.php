@@ -64,6 +64,10 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 			if ($page && (new Admin_Service_PageDraft())->open($page)) $this->_forward('add', 'pagedraftblock');
 			return;
 		}
+		if (in_array($action, ['copy', 'sort', 'delete'], true)) {
+			$this->forwardToDraft($action);
+			return;
+		}
 		if ($action !== 'edit') return;
 		$block = $this->getDb()->getById((int)$this->_getParam('id', 0));
 		$page = $block ? (new Admin_Model_DbTable_Page())->getById((int)$block['pageid']) : null;
@@ -77,6 +81,37 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 		}
 		$target = (new Application_Model_DbTable_Pagedraftblock())->fetchRow(['draftid = ?' => (int)$draft['id'], 'liveid = ?' => (int)$block['id'], 'deleted = ?' => 0]);
 		$this->_helper->redirector->gotoSimple('edit', $target ? 'pagedraftblock' : 'page', null, ['id' => $target ? (int)$target['id'] : (int)$page['id']]);
+	}
+
+	// Copying, moving and deleting published blocks of a page edited in a draft act on their draft blocks, so these list
+	// actions never change the website before publishing. A block the draft no longer holds is refused unchanged.
+	private function forwardToDraft(string $action): void
+	{
+		try { $ids = $action === 'delete' ? $this->getDeleteIds() : [(int)$this->_getParam('id', 0)]; }
+		catch (InvalidArgumentException $e) { return; }
+		$pages = new Admin_Model_DbTable_Page();
+		$drafts = new Admin_Service_PageDraft();
+		$draftBlocks = new Application_Model_DbTable_Pagedraftblock();
+		$targets = [];
+		$applies = false;
+		foreach ($ids as $id) {
+			$block = $this->getDb()->getById($id);
+			$page = $block ? $pages->getById((int)$block['pageid']) : null;
+			$draft = $page ? $drafts->open($page) : null;
+			if (!$draft) continue;
+			$applies = true;
+			$target = $draftBlocks->fetchRow(['draftid = ?' => (int)$draft['id'], 'liveid = ?' => $id, 'deleted = ?' => 0]);
+			if ($target) $targets[] = (int)$target['id'];
+		}
+		if (!$applies) return;
+		if (count($targets) !== count($ids)) {
+			$this->disableView();
+			if ($action === 'delete') $this->sendDeleteResponse(['ok' => false, 'deletedIds' => [], 'blockedIds' => $ids, 'blockedReasons' => array_fill_keys($ids, 'MESSAGES_PAGE_DRAFT_REQUIRED')]);
+			else $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_PAGE_DRAFT_REQUIRED']);
+			return;
+		}
+		$params = $action === 'delete' ? ['ids' => $targets] + ($this->isDeleteJsonRequest() ? ['_delete_json' => 1] : []) : ['id' => $targets[0]];
+		$this->_forward($action, 'pagedraftblock', null, $params);
 	}
 
 	protected function getCreateData(): array
