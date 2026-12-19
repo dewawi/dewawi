@@ -201,7 +201,7 @@ with (work / 'public-http.log').open('w') as log:
               const step = name => form() && form().getAttribute('data-current-step') === name;
               try {
                 await new Promise(resolve => { frame.onload = resolve; frame.src = TARGET; });
-                frame.contentWindow.alert = text => { alertText = text; };
+                frame.contentWindow.alert = text => { alertText = text; }; const showNotice = frame.contentWindow.showInquiryNotice; frame.contentWindow.showInquiryNotice = (text, failed) => { if (failed) alertText = text; return showNotice(text, failed); };
                 await wait(() => frame.contentWindow.jQuery && step('requirements'));
                 let d = frame.contentDocument;
                 if(ENVELOPES) {

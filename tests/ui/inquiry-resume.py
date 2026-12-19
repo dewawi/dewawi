@@ -30,7 +30,7 @@ SCRIPT = r'''
   }
   async function load(frame, url) {
     await new Promise(resolve => { frame.onload = resolve; frame.src = url; });
-    frame.contentWindow.alert = text => alerts.push(text);
+    frame.contentWindow.alert = text => alerts.push(text); const showNotice = frame.contentWindow.showInquiryNotice; frame.contentWindow.showInquiryNotice = (text, failed) => { if (failed) alerts.push(text); return showNotice(text, failed); };
     await wait(() => frame.contentWindow.jQuery && frame.contentDocument.querySelector('#inquiry-form'), 'load ' + url);
   }
   const form = f => f.contentDocument.querySelector('#inquiry-form');

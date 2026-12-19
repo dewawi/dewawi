@@ -169,7 +169,7 @@ with (work / 'glycol-http.log').open('w') as log:
               const fits = () => d().documentElement.scrollWidth <= frame.contentWindow.innerWidth;
               try {
                 await new Promise(resolve => { frame.onload = resolve; frame.src = TARGET; });
-                frame.contentWindow.alert = text => { alertText = text; };
+                frame.contentWindow.alert = text => { alertText = text; }; const showNotice = frame.contentWindow.showInquiryNotice; frame.contentWindow.showInquiryNotice = (text, failed) => { if (failed) alertText = text; return showNotice(text, failed); };
                 await wait(() => frame.contentWindow.jQuery && step('requirements'));
                 set('medium', 'wasser');
                 check(!shown('glykol_typ') && !shown('glykol_anteil'), 'Glycol fields shown for water');

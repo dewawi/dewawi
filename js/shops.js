@@ -1091,11 +1091,12 @@ function inquiryResumeParam() {
 	return draft && draft.resume ? '&resume_token=' + encodeURIComponent(draft.resume) : '';
 }
 
-function showInquiryNotice(text) {
+// A failed request shows its reason in the form instead of a browser dialog.
+function showInquiryNotice(text, failed) {
 	const $form = $('#inquiry-form');
 	if (!$form.length || !text) return;
 	$form.find('[data-inquiry-notice]').remove();
-	$('<div class="alert alert-info" role="status" tabindex="-1" data-inquiry-notice>').text(text).prependTo($form).trigger('focus');
+	$('<div class="alert ' + (failed ? 'alert-danger' : 'alert-info') + '" role="' + (failed ? 'alert' : 'status') + '" tabindex="-1" data-inquiry-notice>').text(text).prependTo($form).trigger('focus');
 }
 
 function replaceInquiryForm(response) {
@@ -1143,7 +1144,7 @@ function resumeInquiry(target, proceed, notice, reload) {
 		const response = (xhr && xhr.responseJSON) || {};
 		inquiryResuming = false;
 		if (response.status === 'submitted') return handleInquiryState(response, target, false);
-		if (!replaceInquiryForm(response)) window.alert(response.message || $('#inquiry-form').attr('data-inquiry-failed'));
+		if (!replaceInquiryForm(response)) showInquiryNotice(response.message || $('#inquiry-form').attr('data-inquiry-failed'), true);
 	}
 	function next() {
 		const form = $('#inquiry-form')[0];
@@ -1204,13 +1205,13 @@ function submitStep(formElement, currentStep, preview = false) {
 		dispatchSiteConversions(response && response.conversionEvents);
 		if (response && response.status === 'ok' && !preview) recordInquiryStep(currentStep);
 		if (!replaceInquiryForm(response) && (!response || response.status !== 'ok')) {
-			window.alert((response && response.message) || $form.attr('data-inquiry-failed'));
+			showInquiryNotice((response && response.message) || $form.attr('data-inquiry-failed'), true);
 		}
 	}, 'json').fail(function (xhr) {
 		const response = xhr.responseJSON || {};
 		if (handleInquiryState(response, currentStep, !preview)) return;
 		// A refused step may return the current form, e.g. updated recommendations; its notice explains the change.
-		if (!replaceInquiryForm(response)) window.alert(response.message || $form.attr('data-inquiry-failed'));
+		if (!replaceInquiryForm(response)) showInquiryNotice(response.message || $form.attr('data-inquiry-failed'), true);
 	}).always(function () {
 		$form.data('submitting', false);
 		if (!$form.data('closed')) $buttons.prop('disabled', false);
@@ -1394,7 +1395,7 @@ function goBackStep(currentStep) {
 		}
 	}, 'json').fail(function (xhr) {
 		const response = xhr.responseJSON || {};
-		if (!handleInquiryState(response, currentStep, false)) window.alert(response.message || $form.attr('data-inquiry-failed'));
+		if (!handleInquiryState(response, currentStep, false)) showInquiryNotice(response.message || $form.attr('data-inquiry-failed'), true);
 	}).always(function () {
 		$form.data('submitting', false);
 		$buttons.prop('disabled', false);
