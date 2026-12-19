@@ -124,7 +124,7 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
     check(admin.request('/admin/page/preview/id/2', {'_csrf': 'wrong'})[0] == 403, 'Preview issued without the CSRF token')
     status, body, form = preview_form(2)
     check(status == 200 and form is not None and form[0] == 'http://localhost:%d/site-preview/2' % site.port and '_csrf' not in body
-          and 'document.getElementById(\'dw-preview\').submit()' in body and 'noindex' in body, 'Preview form wrong: %s %s' % (status, body[:400]))
+          and '<body onload="document.getElementById(\'dw-preview\').submit()">' in body and 'noindex' in body, 'Preview form wrong: %s %s' % (status, body[:400]))
     status, issued, _ = raw('GET', '/site-preview/2', host)
     check(status == 403, 'Preview shown without token: %s' % status)
 

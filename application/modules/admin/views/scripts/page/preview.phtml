@@ -10,14 +10,13 @@ $title = (string)$this->translate('ADMIN_PAGE_PREVIEW_OPEN');
 	<meta name="robots" content="noindex, nofollow">
 	<title><?php echo $this->escape($title); ?></title>
 </head>
-<body>
+<body<?php echo $preview ? ' onload="document.getElementById(\'dw-preview\').submit()"' : ''; ?>>
 	<?php if($preview) : ?>
 		<form id="dw-preview" method="post" action="<?php echo $this->escape($preview['action']); ?>" data-dewawi-csrf="none">
 			<input type="hidden" name="token" value="<?php echo $this->escape($preview['token']); ?>">
 			<p><?php echo $this->translate('ADMIN_PAGE_PREVIEW_OPENING'); ?></p>
 			<button type="submit"><?php echo $this->escape($title); ?></button>
 		</form>
-		<script>document.getElementById('dw-preview').submit();</script>
 	<?php else : ?>
 		<p role="alert"><?php echo $this->translate('MESSAGES_PREVIEW_UNAVAILABLE'); ?></p>
 	<?php endif; ?>
