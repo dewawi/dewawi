@@ -21,6 +21,17 @@
 	--dw-site-radius: .25rem;
 }
 
+/* Full-width section on the alternate surface, as on the established category, cart and contact pages. */
+.dw-band {
+	margin-bottom: 2rem;
+	background-color: var(--dw-site-color-surface-alt);
+}
+
+:root {
+	/* Bootstrap 5 animates scrolling; anchors and focus moves keep jumping immediately as before. */
+	scroll-behavior: auto;
+}
+
 body {
 	font-family: var(--dw-site-font-family);
 	color: var(--dw-site-color-text);
@@ -33,10 +44,17 @@ h1, h2, h3, h4, h5, h6,
 
 a {
 	color: var(--dw-site-color-primary);
+	text-decoration: none;
 }
 
 a:hover {
 	color: var(--dw-site-color-primary-hover);
+	text-decoration: underline;
+}
+
+/* Links in running text stay underlined, so they are not recognized by color alone (WCAG 1.4.1); navigation, buttons and cards do not. */
+:where(p, td, dd, blockquote, figcaption, .dw-site-block__text li) a:not(.btn) {
+	text-decoration: underline;
 }
 
 .btn {
@@ -278,13 +296,10 @@ footer button:focus-visible,
 	align-items: stretch;
 }
 
-.dw-site-header .navbar-light .navbar-nav .nav-link {
-	color: var(--dw-site-color-header-text);
-}
-
-.dw-site-header .navbar-light .navbar-nav .nav-link:hover,
-.dw-site-header .navbar-light .navbar-nav .nav-link:focus {
-	color: var(--dw-site-color-header-text-hover);
+.dw-site-header .navbar {
+	--bs-navbar-color: var(--dw-site-color-header-text);
+	--bs-navbar-hover-color: var(--dw-site-color-header-text-hover);
+	--bs-navbar-active-color: var(--dw-site-color-header-text-hover);
 }
 
 .dw-main-nav,
@@ -906,11 +921,7 @@ footer .btn-link {
   background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%23fff' viewBox='0 0 8 8'%3E%3Cpath d='M2.75 0l-1.5 1.5 2.5 2.5-2.5 2.5 1.5 1.5 4-4-4-4z'/%3E%3C/svg%3E") !important;
 }
 
-.carousel-indicators li {
-  height: 15px;
-}
-
-.dw-carousel-indicator {
+.carousel-indicators .dw-carousel-indicator {
 	box-sizing: content-box;
 	width: 30px;
 	height: 8px;
@@ -921,10 +932,11 @@ footer .btn-link {
 	border-bottom: 10px solid transparent;
 	background-clip: padding-box;
 	background-color: rgba(255, 255, 255, .5);
+	opacity: 1;
 	cursor: pointer;
 }
 
-.dw-carousel-indicator.active {
+.carousel-indicators .dw-carousel-indicator.active {
 	background-color: #fff;
 }
 
@@ -1340,7 +1352,7 @@ form .hidden {
 }
 
 /* Progress of a multi-step inquiry: orientation only, finished steps ticked, the current one emphasized, open ones subdued. */
-#inquiry-form .sr-only {
+#inquiry-form .visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;

@@ -234,7 +234,8 @@ $(document).ready(function () {
 
 		if ($('#navbarNav').hasClass('show')) {
 			event.preventDefault();
-			$('#navbarNav').data('restore-focus', true).collapse('hide');
+			$('#navbarNav').data('restore-focus', true);
+			bootstrap.Collapse.getOrCreateInstance(document.getElementById('navbarNav'), { toggle: false }).hide();
 		}
 	});
 
@@ -274,34 +275,39 @@ $(document).ready(function () {
 		else setSubmenu($item, false);
 	});
 
-	$('#navbarNav').on('hidden.bs.collapse', function () {
-		closeMegaMenus();
-		closeSubmenus($(this));
-		if ($(this).data('restore-focus')) {
-			$(this).removeData('restore-focus');
-			$('.navbar-toggler').trigger('focus');
-		}
+	$('#navbarNav').each(function () {
+		this.addEventListener('hidden.bs.collapse', function () {
+			closeMegaMenus();
+			closeSubmenus($(this));
+			if ($(this).data('restore-focus')) {
+				$(this).removeData('restore-focus');
+				$('.navbar-toggler').trigger('focus');
+			}
+		});
 	});
 
 	$(document).on('click', '[data-carousel-toggle]', function () {
 		const $button = $(this);
 		const $carousel = $(document.getElementById($button.attr('aria-controls')));
 		const paused = $button.attr('data-paused') !== 'true';
-		$carousel.carousel(paused ? 'pause' : 'cycle');
+		const carousel = bootstrap.Carousel.getOrCreateInstance($carousel[0]);
+		if (paused) carousel.pause(); else carousel.cycle();
 		$button.attr('data-paused', paused ? 'true' : 'false')
 			.text($button.data(paused ? 'play-label' : 'pause-label'));
 	});
 
-	$('.carousel[data-ride="carousel"]').each(function () {
+	$('.carousel[data-bs-ride="carousel"]').each(function () {
 		if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		$(this).carousel('pause');
+		bootstrap.Carousel.getOrCreateInstance(this).pause();
 		$(this).find('[data-carousel-toggle]').attr('data-paused', 'true').each(function () {
 			$(this).text($(this).data('play-label'));
 		});
 	});
 
-	$('.carousel').on('slid.bs.carousel', function () {
-		$(this).find('.dw-carousel-indicator').removeAttr('aria-current').filter('.active').attr('aria-current', 'true');
+	$('.carousel').each(function () {
+		this.addEventListener('slid.bs.carousel', function () {
+			$(this).find('.dw-carousel-indicator').removeAttr('aria-current').filter('.active').attr('aria-current', 'true');
+		});
 	});
 
 	let consentOpener = null;
@@ -1337,8 +1343,10 @@ $(document).on('click', '[data-show-tab]', function () {
 	const itemId = String($(this).data('item-id') || '');
 	const tabName = String($(this).data('show-tab') || '');
 	if (!/^\d+$/.test(itemId) || !/^[a-z0-9_-]+$/i.test(tabName)) return;
-	$('#details_' + itemId).collapse('show');
-	$('#productTab_' + itemId + ' a[href="#' + tabName + '_' + itemId + '"]').tab('show');
+	const details = document.getElementById('details_' + itemId);
+	if (details) bootstrap.Collapse.getOrCreateInstance(details, { toggle: false }).show();
+	const tab = document.querySelector('#productTab_' + itemId + ' a[href="#' + tabName + '_' + itemId + '"]');
+	if (tab) bootstrap.Tab.getOrCreateInstance(tab).show();
 });
 
 $(document).on('click', '[data-show-section]', function () {

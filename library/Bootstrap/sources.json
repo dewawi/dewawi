@@ -1,0 +1,31 @@
+{
+  "packages": [
+    {
+      "name": "bootstrap",
+      "version": "5.3.9",
+      "license": "MIT",
+      "source_url": "https://registry.npmjs.org/bootstrap/-/bootstrap-5.3.9.tgz",
+      "source_archive_sha256": "06bdf78289c3c12ea99d40df84eedf6278c724c73eebf38f11f3a65b44ec8c94",
+      "source_archive_integrity": "sha512-20cU0rcfw8WdxtVbmfU+xT2EjvVTw9Ror/h1Qvd7DXCujRg8OO9mdBCsmTHdJFf3BuadmBNJtgIuUXsBqSkk/w==",
+      "cdn_url": "https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/",
+      "cdn_npm_identical": true,
+      "files": [
+        {
+          "file": "library/Bootstrap/bootstrap-5.3.9.min.css",
+          "source": "package/dist/css/bootstrap.min.css",
+          "sha256": "9caac977a0af0c2229abd397eee3345899c4020da2a1a0b711c1cc543fe3719d"
+        },
+        {
+          "file": "library/Bootstrap/bootstrap-5.3.9.bundle.min.js",
+          "source": "package/dist/js/bootstrap.bundle.min.js",
+          "sha256": "4ad2ad30a7df1fa0a615c4cfeb1aeffbe92019a8dff0262c99464acbd56dca5c"
+        },
+        {
+          "file": "library/Bootstrap/LICENSE.bootstrap.txt",
+          "source": "package/LICENSE",
+          "sha256": "bc0cd18d94c028f1c0b62ec9fdaddcb9921c1e07c29cf52dc7df8cca9daf2488"
+        }
+      ]
+    }
+  ]
+}

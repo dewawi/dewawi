@@ -101,7 +101,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 			if ($imageHtml !== '') $categorySlides[] = $imageHtml;
 		}
 		?>
-		<section id="description" class="jumbotron jumbotron-fluid py-5">
+		<section id="description" class="dw-band py-5">
 			<div class="container">
 				<?php if(!$this->category['header'] && !$contentHasH1) : ?>
 					<h2 class="text-center mb-4"><?php echo $this->escape($this->category['title']); ?></h2>
@@ -110,7 +110,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 					<?php if($categorySlides) : ?>
 					<div class="col-md-6 mb-4" style="padding: 0 50px;">
 						<div class="card">
-							<div id="carousel_<?php echo $this->category['id']; ?>" class="carousel slide dw-category-carousel" data-ride="carousel">
+							<div id="carousel_<?php echo $this->category['id']; ?>" class="carousel slide dw-category-carousel" data-bs-ride="carousel">
 								<div class="carousel-inner">
 									<?php foreach($categorySlides as $index => $imageHtml) : ?>
 										<div class="carousel-item<?php echo $index === 0 ? ' active' : ''; ?>">
@@ -119,13 +119,13 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 									<?php endforeach; ?>
 								</div>
 								<?php if(count($categorySlides) > 1) : ?>
-									<a class="carousel-control-prev" href="#carousel_<?php echo $this->category['id']; ?>" role="button" data-slide="prev">
+									<a class="carousel-control-prev" href="#carousel_<?php echo $this->category['id']; ?>" role="button" data-bs-slide="prev">
 										<span class="carousel-control-prev-icon" aria-hidden="true"></span>
-										<span class="sr-only"><?php echo $this->translate('SHOPS_PREVIOUS'); ?></span>
+										<span class="visually-hidden"><?php echo $this->translate('SHOPS_PREVIOUS'); ?></span>
 									</a>
-									<a class="carousel-control-next" href="#carousel_<?php echo $this->category['id']; ?>" role="button" data-slide="next">
+									<a class="carousel-control-next" href="#carousel_<?php echo $this->category['id']; ?>" role="button" data-bs-slide="next">
 										<span class="carousel-control-next-icon" aria-hidden="true"></span>
-										<span class="sr-only"><?php echo $this->translate('SHOPS_NEXT'); ?></span>
+										<span class="visually-hidden"><?php echo $this->translate('SHOPS_NEXT'); ?></span>
 									</a>
 								<?php endif; ?>
 							</div>
@@ -246,7 +246,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 									<?php endif; ?>
 								</div>
 								<div class="col-md-4 d-flex align-items-center">
-									<button class="btn btn-info mr-2" type="button" data-toggle="collapse" data-target="#details_<?php echo $item->id; ?>" aria-expanded="false" aria-controls="details_<?php echo $item->id; ?>">
+									<button class="btn btn-info me-2" type="button" data-bs-toggle="collapse" data-bs-target="#details_<?php echo $item->id; ?>" aria-expanded="false" aria-controls="details_<?php echo $item->id; ?>">
 										+
 									</button>
 									<div>
@@ -329,28 +329,28 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 							<div class="collapse mt-3" id="details_<?php echo $item->id; ?>">
 								<ul class="nav nav-tabs" id="productTab_<?php echo $item->id; ?>" role="tablist">
 									<li class="nav-item">
-										<a class="nav-link active" id="description-tab_<?php echo $item->id; ?>" data-toggle="tab" href="#description_<?php echo $item->id; ?>" role="tab" aria-controls="description_<?php echo $item->id; ?>" aria-selected="true"><?php echo $this->translate('SHOPS_DESCRIPTION'); ?></a>
+										<a class="nav-link active" id="description-tab_<?php echo $item->id; ?>" data-bs-toggle="tab" href="#description_<?php echo $item->id; ?>" role="tab" aria-controls="description_<?php echo $item->id; ?>" aria-selected="true"><?php echo $this->translate('SHOPS_DESCRIPTION'); ?></a>
 									</li>
 									<?php if($itemAttributes) : ?>
 									<li class="nav-item">
-										<a class="nav-link" id="attributes-tab_<?php echo $item->id; ?>" data-toggle="tab" href="#attributes_<?php echo $item->id; ?>" role="tab" aria-controls="attributes_<?php echo $item->id; ?>" aria-selected="false"><?php echo $this->translate('SHOPS_ATTRIBUTES'); ?></a>
+										<a class="nav-link" id="attributes-tab_<?php echo $item->id; ?>" data-bs-toggle="tab" href="#attributes_<?php echo $item->id; ?>" role="tab" aria-controls="attributes_<?php echo $item->id; ?>" aria-selected="false"><?php echo $this->translate('SHOPS_ATTRIBUTES'); ?></a>
 									</li>
 									<?php endif; ?>
 									<?php if($itemOptions) : ?>
 										<li class="nav-item">
-											<a class="nav-link" id="options-tab_<?php echo $item->id; ?>" data-toggle="tab" href="#options_<?php echo $item->id; ?>" role="tab" aria-controls="options_<?php echo $item->id; ?>" aria-selected="false"><?php echo $this->translate('SHOPS_OPTIONS'); ?></a>
+											<a class="nav-link" id="options-tab_<?php echo $item->id; ?>" data-bs-toggle="tab" href="#options_<?php echo $item->id; ?>" role="tab" aria-controls="options_<?php echo $item->id; ?>" aria-selected="false"><?php echo $this->translate('SHOPS_OPTIONS'); ?></a>
 										</li>
 									<?php endif; ?>
 									<?php if (!empty($item->downloads) || $downloads) : ?>
 										<li class="nav-item">
-											<a class="nav-link" id="downloads-tab_<?php echo $item->id; ?>" data-toggle="tab" href="#downloads_<?php echo $item->id; ?>" role="tab" aria-controls="downloads_<?php echo $item->id; ?>" aria-selected="false">
+											<a class="nav-link" id="downloads-tab_<?php echo $item->id; ?>" data-bs-toggle="tab" href="#downloads_<?php echo $item->id; ?>" role="tab" aria-controls="downloads_<?php echo $item->id; ?>" aria-selected="false">
 												<?php echo $this->translate('SHOPS_DOWNLOADS'); ?>
 											</a>
 										</li>
 									<?php endif; ?>
 									<?php if($inquiryEnabled) : ?>
 										<li class="nav-item">
-											<a class="nav-link" id="inquiry-tab_<?php echo $itemId; ?>" data-toggle="tab" href="#inquiry_<?php echo $itemId; ?>" role="tab" aria-controls="inquiry_<?php echo $itemId; ?>" aria-selected="false"><?php echo $this->translate('SHOPS_SEND_INQUIRY'); ?></a>
+											<a class="nav-link" id="inquiry-tab_<?php echo $itemId; ?>" data-bs-toggle="tab" href="#inquiry_<?php echo $itemId; ?>" role="tab" aria-controls="inquiry_<?php echo $itemId; ?>" aria-selected="false"><?php echo $this->translate('SHOPS_SEND_INQUIRY'); ?></a>
 										</li>
 									<?php endif; ?>
 								</ul>

@@ -396,6 +396,11 @@ Entwicklungsstand.
 
 ### Verbesserungen
 
+- Websites: Öffentliche Seiten verwenden das lokal mitgelieferte Bootstrap 5.3.9 und dasselbe jQuery
+  4.1.0 wie das ERP statt Bootstrap 4.6.2 und jQuery 3.7.1 aus einem CDN; Quellen, Lizenz und
+  Prüfsummen stehen in `library/Bootstrap/sources.json`. Aussehen, Inhaltsbreite, Navigation,
+  Galerie, Karussell, Akkordeons, Reiter, Warenkorb, Kasse und Anfragen bleiben gleich; Links im
+  Fließtext sind unterstrichen, damit sie nicht nur an der Farbe erkennbar sind. Das ERP ist unverändert.
 - E-Mail: In den Postfachdetails sind Mitglieder, deren Konto deaktiviert, gelöscht oder einem
   anderen Mandanten zugeordnet ist, als „Ohne Zugriff“ gekennzeichnet; für sie wird nur noch
   „Entfernen“ angeboten. Die Schaltflächen der Mitgliederliste brechen auf dem Telefon nicht mehr
@@ -1147,6 +1152,11 @@ Entwicklungsstand.
 
 ### Upgrade-Hinweise
 
+- Websites mit eigenem Theme (`css/themes/<name>.css`) oder eigenen Vorlagen, die Bootstrap-4-Klassen
+  oder -Attribute verwenden (`data-toggle`, `sr-only`, `ml-*`/`mr-*`, `jumbotron`, `btn-block`,
+  `form-group`), auf Bootstrap 5 umstellen (`data-bs-*`, `visually-hidden`, `ms-*`/`me-*`, `w-100`,
+  `mb-3`). Der Webserver muss `library/Bootstrap/` wie `library/jQuery/` ausliefern; ein CDN wird
+  nicht mehr benötigt.
 - Migration 035 (Unterlagen unter neuen Tabellennamen) läuft über den Terminalweg des Updates; eigene
   Auswertungen oder Sicherungsskripte, die `mailknowledge*` nennen, auf `library*` umstellen.
 - Dateiablage der Unterlagen: nach dem Update unter *Einstellungen › System › Dateiablage* den

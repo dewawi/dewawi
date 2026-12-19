@@ -92,7 +92,7 @@ if (PHP_SAPI === 'cli') {
 	exit;
 }
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-$assets = ['/_assets/jquery.min.js' => '/tmp/dewawi-jquery-3.7.1.min.js', '/_assets/bootstrap.min.css' => '/tmp/dewawi-bootstrap-4.6.2.min.css', '/js/shops.js' => $root . '/js/shops.js', '/css/shop.css' => $root . '/css/shop.css'];
+$assets = ['/_assets/jquery.min.js' => $root . '/library/jQuery/jquery-4.1.0.min.js', '/_assets/bootstrap.min.css' => $root . '/library/Bootstrap/bootstrap-5.3.9.min.css', '/js/shops.js' => $root . '/js/shops.js', '/css/shop.css' => $root . '/css/shop.css'];
 if (isset($assets[$path])) { header('Content-Type: ' . (str_ends_with($path, '.css') ? 'text/css' : 'application/javascript')); readfile($assets[$path]); exit; }
 if ($path === '/_checkout-runner') { header('Content-Type: text/html; charset=UTF-8'); readfile($root . '/tests/site/checkout-runner.html'); exit; }
 if ($path === '/_shipping-runner') { header('Content-Type: text/html; charset=UTF-8'); readfile($root . '/tests/site/checkout-shipping-runner.html'); exit; }

@@ -25,7 +25,7 @@ class Zend_View_Helper_RenderSubCategory extends Zend_View_Helper_Abstract
 
 			if ($children !== '') {
 				$label = sprintf($this->view->translate('SHOPS_SUBMENU_TOGGLE'), (string)$subcategory['title']);
-				$html .= '<button class="dw-submenu-toggle" type="button" aria-expanded="false" aria-controls="'.$submenuId.'"><span aria-hidden="true">&#9656;</span><span class="sr-only">'.$this->view->escape($label).'</span></button>';
+				$html .= '<button class="dw-submenu-toggle" type="button" aria-expanded="false" aria-controls="'.$submenuId.'"><span aria-hidden="true">&#9656;</span><span class="visually-hidden">'.$this->view->escape($label).'</span></button>';
 				$html .= '<ul class="submenu" id="'.$submenuId.'" hidden>' . $children . '</ul>';
 			}
 

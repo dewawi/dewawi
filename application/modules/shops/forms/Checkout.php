@@ -7,7 +7,7 @@ class Shops_Form_Checkout extends Zend_Form
 	{
 		$this->setName('checkout');
 		$this->setAction('/checkout/send');
-		$this->addElement('select', 'paymentmethod', ['multiOptions' => ['' => ''], 'class' => 'form-control']);
+		$this->addElement('select', 'paymentmethod', ['multiOptions' => ['' => ''], 'class' => 'form-select']);
 		$this->paymentmethod->setRegisterInArrayValidator(false);
 
 		// Add CSRF token
@@ -186,7 +186,7 @@ class Shops_Form_Checkout extends Zend_Form
 		// Submit button
 		$submit = new Zend_Form_Element_Submit('submit');
 		$submit->setLabel($this->getView()->translate('SHOPS_LABEL_ORDER'))
-			   ->setAttrib('class', 'btn btn-primary btn-block');
+			   ->setAttrib('class', 'btn btn-primary w-100');
 
 		// Add elements to form
 		$this->addElements(array($subject, $billingname, $billingcompany, $billingdepartment, $billingstreet, $billingpostcode, $billingcity, $billingcountry, $billingphone, $differentshippingaddress, $shippingname, $shippingcompany, $shippingdepartment, $shippingstreet, $shippingpostcode, $shippingcity, $shippingcountry, $shippingphone, $email, $message, $module, $controller, $privacy, $submit));
@@ -205,7 +205,7 @@ class Shops_Form_Checkout extends Zend_Form
 		$this->email->setAttrib('inputmode', 'email')->setAttrib('autocomplete', 'email');
 		foreach (['billing', 'shipping'] as $prefix) {
 			foreach (['name' => 'name', 'company' => 'organization', 'department' => 'organization-title', 'street' => 'street-address', 'postcode' => 'postal-code', 'city' => 'address-level2', 'country' => 'country', 'phone' => 'tel'] as $field => $autocomplete) {
-				$this->getElement($prefix . $field)->setAttrib('autocomplete', $prefix . ' ' . $autocomplete)->setAttrib('class', 'form-control');
+				$this->getElement($prefix . $field)->setAttrib('autocomplete', $prefix . ' ' . $autocomplete)->setAttrib('class', $field === 'country' ? 'form-select' : 'form-control');
 			}
 		}
 		$this->billingphone->setAttrib('inputmode', 'tel');

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise the public frontend with the pinned jQuery and Bootstrap assets."""
+"""Exercise the public frontend with the local jQuery and Bootstrap assets."""
 
 from __future__ import annotations
 
-import base64
 import gzip
 import hashlib
 import html
@@ -15,52 +14,32 @@ import tempfile
 import threading
 import time
 import urllib.parse
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
 CHROMIUM = shutil.which("chromium") or shutil.which("chromium-browser") or shutil.which("google-chrome")
+# The public site serves the same verified local files as the release package; no CDN is involved.
 ASSET_DEFINITIONS = {
-    "/assets/jquery.min.js": (
-        "https://code.jquery.com/jquery-3.7.1.min.js",
-        "sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs",
-        b"jQuery v3.7.1",
-        "/tmp/dewawi-jquery-3.7.1.min.js",
-    ),
-    "/assets/bootstrap.min.css": (
-        "https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css",
-        "sha384-xOolHFLEh07PJGoPkLv1IbcEPTNtaed2xpHsD9ESMhqIYd0nLMwNLD69Npy4HI+N",
-        b"Bootstrap v4.6.2",
-        "/tmp/dewawi-bootstrap-4.6.2.min.css",
-    ),
-    "/assets/bootstrap.bundle.min.js": (
-        "https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js",
-        "sha384-Fy6S3B9q64WdZWQUiU+q4/2Lc9npb8tCaSX9FK7E8HnRr0Jz8D6OP9dO5Vg3Q9ct",
-        b"Bootstrap v4.6.2",
-        "/tmp/dewawi-bootstrap-4.6.2.bundle.min.js",
-    ),
+    "/assets/jquery.min.js": ("library/jQuery/jquery-4.1.0.min.js", b"jQuery v4.1.0"),
+    "/assets/bootstrap.min.css": ("library/Bootstrap/bootstrap-5.3.9.min.css", b"Bootstrap  v5.3.9"),
+    "/assets/bootstrap.bundle.min.js": ("library/Bootstrap/bootstrap-5.3.9.bundle.min.js", b"Bootstrap v5.3.9"),
 }
 
 
-def integrity(data: bytes) -> str:
-    return "sha384-" + base64.b64encode(hashlib.sha384(data).digest()).decode()
-
-
 def load_assets() -> dict[str, bytes]:
+    recorded = {}
+    for manifest in ("library/jQuery/sources.json", "library/Bootstrap/sources.json"):
+        for package in json.loads((ROOT / manifest).read_text())["packages"]:
+            recorded.update({entry["file"]: entry["sha256"] for entry in package["files"]})
     assets = {}
-    for path, (url, expected_integrity, version_marker, cache_path) in ASSET_DEFINITIONS.items():
-        cache = Path(cache_path)
-        data = cache.read_bytes() if cache.is_file() else b""
-        if integrity(data) != expected_integrity:
-            with urllib.request.urlopen(url, timeout=30) as response:
-                data = response.read()
-            cache.write_bytes(data)
-        if integrity(data) != expected_integrity:
-            raise RuntimeError(f"Integrity mismatch for {url}")
+    for path, (file, version_marker) in ASSET_DEFINITIONS.items():
+        data = (ROOT / file).read_bytes()
+        if hashlib.sha256(data).hexdigest() != recorded.get(file):
+            raise RuntimeError(f"{file} does not match its recorded source")
         if version_marker not in data[:500]:
-            raise RuntimeError(f"Version marker missing from {url}")
+            raise RuntimeError(f"Version marker missing from {file}")
         assets[path] = data
     return assets
 
@@ -229,25 +208,25 @@ class FixtureHandler(BaseHTTPRequestHandler):
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Frontend fixture</title><link rel="icon" href="data:,">
 <script>window.fixtureErrors=[];window.dataLayer=[];window.addEventListener('error',function(e){{window.fixtureErrors.push(e.message||e.target.src||e.target.href||'resource error')}},true);window.addEventListener('unhandledrejection',function(e){{window.fixtureErrors.push(String(e.reason))}});</script>
-<link rel="stylesheet" href="/assets/bootstrap.min.css" integrity="{ASSET_DEFINITIONS['/assets/bootstrap.min.css'][1]}" crossorigin="anonymous">
+<link rel="stylesheet" href="/assets/bootstrap.min.css">
 <link rel="stylesheet" href="/css/shop.css"></head><body class="dw-theme-default" data-page="{mode}" data-theme="default">
-<a class="dw-skip-link" href="#main-content">Skip to main content</a><header class="dw-site-header"><nav class="navbar navbar-expand-xl navbar-light" aria-label="Main navigation"><div class="container">
-<a class="navbar-brand" href="/"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="DEWAWI" width="120" height="40"></a><button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false"><span class="navbar-toggler-icon"></span></button>
-<div class="collapse navbar-collapse" id="navbarNav"><ul class="navbar-nav ml-auto dw-main-nav"><li class="nav-item dw-mega-nav-item"><button class="nav-link dw-mega-toggle" type="button" data-mega-toggle aria-expanded="false" aria-controls="mega-products">Products</button><div class="dw-mega-menu" id="mega-products" hidden><div class="container"><div class="dw-mega-menu__grid"><a href="#product-list">Pumps</a></div></div></div></li><li class="nav-item dw-submenu-item"><a class="nav-link" href="#categories">Categories</a><button class="dw-submenu-toggle" type="button" aria-expanded="false" aria-controls="category-menu"><span aria-hidden="true">▼</span><span class="sr-only">Categories submenu</span></button><ul class="submenu" id="category-menu" hidden><li><a href="#category-one">Category one</a></li></ul></li></ul>
-<form class="dw-header-search" action="/search" method="get" role="search"><label class="sr-only" for="query">Search</label><input id="query" name="q" value="heat"><button type="submit">Search</button></form><ul class="navbar-nav dw-header-actions"><li class="nav-item"><a class="nav-link" id="navbar-cart" href="/cart">Cart <span id="cart-count" aria-live="polite">2</span></a></li></ul></div></div></nav><section id="breadcrumb"><nav aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="/">Home</a></li><li class="breadcrumb-item active" aria-current="page">Products</li></ol></nav></section></header>
+<a class="dw-skip-link" href="#main-content">Skip to main content</a><header class="dw-site-header"><nav class="navbar navbar-expand-xl" aria-label="Main navigation"><div class="container">
+<a class="navbar-brand" href="/"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="DEWAWI" width="120" height="40"></a><button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false"><span class="navbar-toggler-icon"></span></button>
+<div class="collapse navbar-collapse" id="navbarNav"><ul class="navbar-nav ms-auto dw-main-nav"><li class="nav-item dw-mega-nav-item"><button class="nav-link dw-mega-toggle" type="button" data-mega-toggle aria-expanded="false" aria-controls="mega-products">Products</button><div class="dw-mega-menu" id="mega-products" hidden><div class="container"><div class="dw-mega-menu__grid"><a href="#product-list">Pumps</a></div></div></div></li><li class="nav-item dw-submenu-item"><a class="nav-link" href="#categories">Categories</a><button class="dw-submenu-toggle" type="button" aria-expanded="false" aria-controls="category-menu"><span aria-hidden="true">▼</span><span class="visually-hidden">Categories submenu</span></button><ul class="submenu" id="category-menu" hidden><li><a href="#category-one">Category one</a></li></ul></li></ul>
+<form class="dw-header-search" action="/search" method="get" role="search"><label class="visually-hidden" for="query">Search</label><input id="query" name="q" value="heat"><button type="submit">Search</button></form><ul class="navbar-nav dw-header-actions"><li class="nav-item"><a class="nav-link" id="navbar-cart" href="/cart">Cart <span id="cart-count" aria-live="polite">2</span></a></li></ul></div></div></nav><section id="breadcrumb"><nav aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="/">Home</a></li><li class="breadcrumb-item active" aria-current="page">Products</li></ol></nav></section></header>
 <main id="main-content" tabindex="-1"><section class="dw-site-block dw-site-block--hero"><h1>{'CMS page' if mode == 'cms' else 'Start page'}</h1></section>
 <section id="product-list"><article class="product-card"><h2>Product list</h2><label for="product-option">Variant</label><select id="product-option"><option>Standard</option><option>High output</option></select></article></section>
 <section id="categories" class="container"><div class="row"><div class="col-md-3"><article class="card dw-category-card"><a class="dw-category-card__media" href="#category-one"><img class="card-img-top dw-category-card__image" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" width="400" height="1200" alt="Tall category"></a><div class="card-body">Category</div></article></div></div></section>
 <div id="category-carousel" class="carousel slide dw-category-carousel"><div class="carousel-inner"><div class="carousel-item active"><img class="d-block w-100 dw-category-carousel__image" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" width="400" height="1200" alt="Tall category detail"></div></div></div>
-<div id="slider" class="carousel slide" data-ride="carousel" data-interval="5000"><button class="btn dw-carousel-toggle" type="button" data-carousel-toggle aria-controls="slider" data-paused="false" data-pause-label="Pause" data-play-label="Play">Pause</button><div class="carousel-inner"><div class="carousel-item active">First</div><div class="carousel-item">Second</div></div></div>
-<button id="details-button" data-toggle="collapse" data-target="#details">Details</button><div id="details" class="collapse"><ul class="nav nav-tabs"><li><a id="tab-one" class="nav-link active" data-toggle="tab" href="#pane-one">One</a></li><li><a id="tab-two" class="nav-link" data-toggle="tab" href="#pane-two">Two</a></li></ul><div class="tab-content"><div id="pane-one" class="tab-pane active">One</div><div id="pane-two" class="tab-pane">Two</div></div></div>
-<button id="gallery-button" type="button" data-toggle="modal" data-target="#imageModal">Gallery</button><div id="imageModal" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="modal-label"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h2 id="modal-label">Product images</h2><button type="button" data-dismiss="modal">Close</button></div><div class="modal-body"><a href="#modal-link">Image link</a></div></div></div></div>
+<div id="slider" class="carousel slide" data-bs-ride="carousel" data-bs-interval="5000"><button class="btn dw-carousel-toggle" type="button" data-carousel-toggle aria-controls="slider" data-paused="false" data-pause-label="Pause" data-play-label="Play">Pause</button><div class="carousel-inner"><div class="carousel-item active">First</div><div class="carousel-item">Second</div></div></div>
+<button id="details-button" data-bs-toggle="collapse" data-bs-target="#details">Details</button><div id="details" class="collapse"><ul class="nav nav-tabs"><li><a id="tab-one" class="nav-link active" data-bs-toggle="tab" href="#pane-one">One</a></li><li><a id="tab-two" class="nav-link" data-bs-toggle="tab" href="#pane-two">Two</a></li></ul><div class="tab-content"><div id="pane-one" class="tab-pane active">One</div><div id="pane-two" class="tab-pane">Two</div></div></div>
+<button id="gallery-button" type="button" data-bs-toggle="modal" data-bs-target="#imageModal">Gallery</button><div id="imageModal" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="modal-label"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h2 id="modal-label">Product images</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><a href="#modal-link">Image link</a></div></div></div></div>
 {self.cart_state()}<p id="cart-empty" hidden>Empty</p><div id="cart-items" aria-live="polite" data-quantity-label="Quantity" data-remove-label="Remove" data-empty-label="Empty"><input class="quantity-input" data-id="7" value="2" aria-label="Quantity Pump"></div><span id="cart-total"></span><button id="clear-cart" type="button">Clear cart</button>
 <label for="suggestion-sku">Suggested SKU</label><input id="suggestion-sku" name="sku"><label for="suggestion-title">Suggested product</label><input id="suggestion-title" name="titel"><button class="select-suggestion" type="button" data-sku="P-7" data-title="Heat pump">Choose suggestion</button>
 <form id="inquiry-form" data-current-step="1"><label for="message">Message</label><input id="message" name="message" value="Request" required><button type="submit">Send</button></form><div id="form-container">Form</div>
 <button id="checkout-btn" type="button">Checkout</button></main>
-<script src="/assets/jquery.min.js" integrity="{ASSET_DEFINITIONS['/assets/jquery.min.js'][1]}" crossorigin="anonymous"></script>
-<script src="/assets/bootstrap.bundle.min.js" integrity="{ASSET_DEFINITIONS['/assets/bootstrap.bundle.min.js'][1]}" crossorigin="anonymous"></script>
+<script src="/assets/jquery.min.js"></script>
+<script src="/assets/bootstrap.bundle.min.js"></script>
 <script src="/js/shops.js"></script>{'' if manual else '<script>' + self.test_script() + '</script>'}<footer><nav aria-label="Footer navigation"><a href="#legal">Legal</a></nav></footer></body></html>"""
 
     @staticmethod
@@ -263,15 +242,15 @@ class FixtureHandler(BaseHTTPRequestHandler):
     @staticmethod
     def checkout_fixture() -> str:
         return f"""<!doctype html><html><body>{FixtureHandler.cart_state()}<button id="checkout-btn">Checkout</button>
-<script src="/assets/jquery.min.js" integrity="{ASSET_DEFINITIONS['/assets/jquery.min.js'][1]}" crossorigin="anonymous"></script>
-<script src="/assets/bootstrap.bundle.min.js" integrity="{ASSET_DEFINITIONS['/assets/bootstrap.bundle.min.js'][1]}" crossorigin="anonymous"></script>
+<script src="/assets/jquery.min.js"></script>
+<script src="/assets/bootstrap.bundle.min.js"></script>
 <script src="/js/shops.js"></script><script>setTimeout(function(){{$('#checkout-btn').trigger('click')}},100)</script></body></html>"""
 
     @staticmethod
     def cart_add_fixture() -> str:
         return f"""<!doctype html><html><body>{FixtureHandler.cart_state()}<button class="add-to-cart" type="button" data-id="7">Add</button>
-<script src="/assets/jquery.min.js" integrity="{ASSET_DEFINITIONS['/assets/jquery.min.js'][1]}" crossorigin="anonymous"></script>
-<script src="/assets/bootstrap.bundle.min.js" integrity="{ASSET_DEFINITIONS['/assets/bootstrap.bundle.min.js'][1]}" crossorigin="anonymous"></script>
+<script src="/assets/jquery.min.js"></script>
+<script src="/assets/bootstrap.bundle.min.js"></script>
 <script src="/js/shops.js"></script><script>setTimeout(function(){{$('.add-to-cart').trigger('click')}},100)</script></body></html>"""
 
     @staticmethod
@@ -283,9 +262,9 @@ class FixtureHandler(BaseHTTPRequestHandler):
  function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
  function frameResult(url,selector,validate){return new Promise(resolve=>{const frame=document.createElement('iframe');frame.hidden=true;const timer=setTimeout(()=>resolve(false),2000);frame.onload=function(){try{const node=frame.contentDocument.querySelector(selector);if(node&&validate(node)){clearTimeout(timer);resolve(true)}}catch(error){resolve(false)}};frame.src=url;document.body.appendChild(frame)})}
  async function run(){
-  check(window.jQuery&&jQuery.fn.jquery==='3.7.1','jQuery 3.7.1 not active');
+  check(window.jQuery&&jQuery.fn.jquery==='4.1.0','jQuery 4.1.0 not active');
   check(!jQuery.migrateVersion,'jQuery Migrate was loaded');
-  check(jQuery.fn.modal&&jQuery.fn.modal.Constructor.VERSION==='4.6.2','Bootstrap 4.6.2 not active');
+  check(window.bootstrap&&bootstrap.Modal.VERSION==='5.3.9','Bootstrap 5.3.9 not active');
   check(document.querySelectorAll('link[rel=stylesheet]').length===2,'unexpected stylesheet count');
   check(document.querySelectorAll('script[src]').length===3,'unexpected script count');
   const mobile=innerWidth<1200;
@@ -295,10 +274,10 @@ class FixtureHandler(BaseHTTPRequestHandler):
   $('.dw-mega-toggle').trigger('focus').trigger('click');check($('.dw-mega-nav-item').hasClass('is-open')&&$('.dw-mega-toggle').attr('aria-expanded')==='true'&&!$('#mega-products').prop('hidden'),'mega menu did not open');
   $('.dw-mega-menu a').trigger('focus').trigger($.Event('keydown',{key:'Escape'}));check(!$('.dw-mega-nav-item').hasClass('is-open')&&document.activeElement===$('.dw-mega-toggle').get(0)&&$('#mega-products').prop('hidden'),'Escape did not close mega menu and restore focus');
   $('.dw-submenu-toggle').trigger('click');check($('.dw-submenu-item').hasClass('is-open')&&!$('#category-menu').prop('hidden'),'category submenu did not open');$('.dw-submenu-toggle').trigger('click');
-  $('#details').collapse('show');await wait(450);check($('#details').hasClass('show'),'product accordion did not open');
-  $('#tab-two').tab('show');check($('#tab-two').hasClass('active')&&$('#pane-two').hasClass('active'),'product tab did not activate');
-  $('#gallery-button').trigger('click');await wait(500);check($('#imageModal').hasClass('show')&&$('#imageModal').attr('aria-labelledby')==='modal-label','gallery modal did not open with a name');$('#imageModal [data-dismiss=modal]').trigger('click');await wait(500);check(!$('#imageModal').hasClass('show'),'gallery modal did not close');
-  $('#slider').carousel('next');await wait(700);check($('#slider .carousel-item').eq(1).hasClass('active'),'slider did not advance');
+  $('#details-button').trigger('click');await wait(450);check($('#details').hasClass('show'),'product accordion did not open');
+  document.getElementById('tab-two').click();check($('#tab-two').hasClass('active')&&$('#pane-two').hasClass('active'),'product tab did not activate');
+  $('#gallery-button').trigger('click');await wait(500);check($('#imageModal').hasClass('show')&&$('#imageModal').attr('aria-labelledby')==='modal-label','gallery modal did not open with a name');document.querySelector('#imageModal [data-bs-dismiss=modal]').click();await wait(500);check(!$('#imageModal').hasClass('show'),'gallery modal did not close');
+  bootstrap.Carousel.getOrCreateInstance(document.getElementById('slider')).next();await wait(700);check($('#slider .carousel-item').eq(1).hasClass('active'),'slider did not advance');
   $('.select-suggestion').trigger('click');check($('[name=sku]').val()==='P-7'&&$('[name=titel]').val()==='Heat pump','product suggestion was not applied');
   check($('#product-option option').length===2&&$('#product-option').val()==='Standard','product options were not rendered');
   const categoryMedia=document.querySelector('.dw-category-card__media');const categoryImage=document.querySelector('.dw-category-card__image');const categoryDetail=document.querySelector('.dw-category-carousel .carousel-inner');const categoryDetailImage=document.querySelector('.dw-category-carousel__image');

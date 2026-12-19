@@ -108,7 +108,7 @@ class Shops_Form_Contact extends Zend_Form
 		// Submit button
 		$submit = new Zend_Form_Element_Submit('submit');
 		$submit->setLabel($this->getView()->translate('SHOPS_LABEL_SUBMIT'))
-			   ->setAttrib('class', 'btn btn-primary btn-block');
+			   ->setAttrib('class', 'btn btn-primary w-100');
 
 		// Add elements to form
 		$this->addElements(array($subject, $name, $email, $phone, $message, $module, $controller, $privacy, $submit));

@@ -25,13 +25,13 @@ $this->headTitle($this->title);
 				<div class="card">
 					<div class="card-header" id="headingOne">
 						<h2 class="mb-0">
-							<button class="btn btn-link" type="button" data-toggle="collapse" data-target="#collapseOne" aria-expanded="true" aria-controls="collapseOne">
+							<button class="btn btn-link" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOne" aria-expanded="true" aria-controls="collapseOne">
 								<?php echo $this->translate('SHOPS_YOUR_CONTACT_DATA'); ?>
 							</button>
 						</h2>
 					</div>
 
-					<div id="collapseOne" class="collapse show" aria-labelledby="headingOne" data-parent="#accordionExample">
+					<div id="collapseOne" class="collapse show" aria-labelledby="headingOne" data-bs-parent="#accordionExample">
 						<div class="card-body">
 							<ul class="list-group">
 								<?php if (isset($this->formData['name'])): ?>

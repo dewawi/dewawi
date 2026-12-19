@@ -1,6 +1,6 @@
 # Website themes
 
-All websites (company website, product and inquiry platform, online shop) use the same templates and `css/shop.css`.
+All websites (company website, product and inquiry platform, online shop) use the same templates, `css/shop.css` and the locally hosted Bootstrap 5.3.9 and jQuery 4.1.0.
 A theme only changes the look through CSS custom properties, so a site keeps every fix and feature of the shared templates.
 
 ## Choosing a theme

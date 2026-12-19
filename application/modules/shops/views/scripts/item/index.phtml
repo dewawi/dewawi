@@ -93,7 +93,7 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 			<div class="col-md-6 mb-4">
 				<div class="main-image-wrapper">
 					<?php if($previewImage) : ?>
-						<button class="dw-product-image-button" type="button" data-toggle="modal" data-target="#imageModal" aria-label="<?php echo $this->translate('SHOPS_OPEN_GALLERY'); ?>">
+						<button class="dw-product-image-button" type="button" data-bs-toggle="modal" data-bs-target="#imageModal" aria-label="<?php echo $this->translate('SHOPS_OPEN_GALLERY'); ?>">
 						<?php
 						$imageAlt = trim((string)($previewImage['title'] ?? '')) ?: $itemTitle;
 						echo $this->SiteImage('/media/images/' . (string)$previewImage['url'], $imageAlt, [
@@ -111,17 +111,17 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 					<span class="imagetitle"><?php echo $this->escape($previewImage['title'] ?? ''); ?></span>
 					<span class="imagedescription"></span>
 				<?php endif; ?>
-				<div class="row">
+				<div>
 					<?php if($itemImages) : ?>
 						<div class="modal fade" id="imageModal" tabindex="-1" role="dialog" aria-labelledby="imageModalLabel" aria-hidden="true">
 							<div class="modal-dialog modal-xl" role="document">
 								<div class="modal-content">
 									<div class="modal-header">
 										<h2 class="modal-title h5" id="imageModalLabel"><?php echo $this->escape($itemTitle); ?></h2>
-										<button type="button" class="close" data-dismiss="modal" aria-label="<?php echo $this->translate('SHOPS_CLOSE'); ?>"><span aria-hidden="true">&times;</span></button>
+										<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<?php echo $this->translate('SHOPS_CLOSE'); ?>"></button>
 									</div>
 									<div class="modal-body">
-										<div id="carouselExampleControls" class="carousel slide" data-interval="false">
+										<div id="carouselExampleControls" class="carousel slide" data-bs-interval="false">
 											<div class="carousel-inner">
 												<?php foreach($itemImages as $index => $image) : ?>
 													<div class="carousel-item<?php echo $index === 0 ? ' active' : ''; ?>">
@@ -142,13 +142,13 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 											</div>
 
 											<?php if(count($itemImages) > 1) : ?>
-												<button class="carousel-control-prev" type="button" data-target="#carouselExampleControls" data-slide="prev">
+												<button class="carousel-control-prev" type="button" data-bs-target="#carouselExampleControls" data-bs-slide="prev">
 													<span class="carousel-control-prev-icon" aria-hidden="true"></span>
-													<span class="sr-only"><?php echo $this->translate('SHOPS_PREVIOUS'); ?></span>
+													<span class="visually-hidden"><?php echo $this->translate('SHOPS_PREVIOUS'); ?></span>
 												</button>
-												<button class="carousel-control-next" type="button" data-target="#carouselExampleControls" data-slide="next">
+												<button class="carousel-control-next" type="button" data-bs-target="#carouselExampleControls" data-bs-slide="next">
 													<span class="carousel-control-next-icon" aria-hidden="true"></span>
-													<span class="sr-only"><?php echo $this->translate('SHOPS_NEXT'); ?></span>
+													<span class="visually-hidden"><?php echo $this->translate('SHOPS_NEXT'); ?></span>
 												</button>
 											<?php endif; ?>
 										</div>
@@ -372,7 +372,8 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 
 <script>
 	document.addEventListener('DOMContentLoaded', function () {
-		$('#carouselExampleControls').on('slid.bs.carousel', function () {
+		var gallery = document.getElementById('carouselExampleControls');
+		if (gallery) gallery.addEventListener('slid.bs.carousel', function () {
 			var activeImage = $(this).find('.carousel-item.active img').get(0);
 			if (activeImage) $('#mainImage').attr('src', activeImage.src);
 		});

@@ -48,7 +48,7 @@ echo $this->doctype();
 	<?php echo $this->headTitle(); ?>
 	<?php echo $this->headLink(); ?>
 	<?php echo $siteMetadata->renderOrganization(); ?>
-	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css" integrity="sha384-xOolHFLEh07PJGoPkLv1IbcEPTNtaed2xpHsD9ESMhqIYd0nLMwNLD69Npy4HI+N" crossorigin="anonymous">
+	<link rel="stylesheet" href="<?php echo $this->baseUrl(); ?>/library/Bootstrap/bootstrap-5.3.9.min.css<?php echo $assetVersion('/library/Bootstrap/bootstrap-5.3.9.min.css'); ?>">
 	<link rel="stylesheet" href="<?php echo $this->baseUrl(); ?>/css/shop.css<?php echo $assetVersion('/css/shop.css'); ?>">
 	<?php if($activeTheme !== 'default') : ?>
 		<link rel="stylesheet" href="<?php echo $this->baseUrl(); ?>/css/themes/<?php echo $this->escape($activeTheme); ?>.css<?php echo $assetVersion('/css/themes/' . $activeTheme . '.css'); ?>">
@@ -57,17 +57,17 @@ echo $this->doctype();
 <body class="dw-theme-<?php echo $this->escape($activeTheme); ?>" data-theme="<?php echo $this->escape($activeTheme); ?>">
 	<a class="dw-skip-link" href="#main-content"><?php echo $this->translate('SHOPS_SKIP_TO_CONTENT'); ?></a>
 	<header class="dw-site-header<?php echo $home ? ' home' : ''; ?>">
-		<nav class="navbar navbar-expand-xl navbar-light" aria-label="<?php echo $this->translate('SHOPS_MAIN_NAVIGATION'); ?>">
+		<nav class="navbar navbar-expand-xl" aria-label="<?php echo $this->translate('SHOPS_MAIN_NAVIGATION'); ?>">
 			<div class="container">
 				<a class="navbar-brand" href="<?php echo $this->url(array(), 'shop_home'); ?>">
 					<?php // Without a published logo the site name identifies the website. ?>
 					<?php echo $logo !== '' ? $logo : '<span class="dw-site-name">' . $this->escape((string)($shop['title'] ?? '')) . '</span>'; ?>
 				</a>
-				<button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="<?php echo $this->translate('SHOPS_MENU_TOGGLE'); ?>">
+				<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="<?php echo $this->translate('SHOPS_MENU_TOGGLE'); ?>">
 					<span class="navbar-toggler-icon"></span>
 				</button>
 				<div class="collapse navbar-collapse" id="navbarNav">
-					<ul class="navbar-nav ml-auto dw-main-nav">
+					<ul class="navbar-nav ms-auto dw-main-nav">
 						<?php if($headerNavigation !== '') : ?>
 							<?php echo $headerNavigation; ?>
 						<?php else : ?>
@@ -76,15 +76,13 @@ echo $this->doctype();
 					</ul>
 
 					<form class="dw-header-search" action="<?php echo $this->url([], 'search', true); ?>" method="get" role="search">
-						<label class="sr-only" for="header-search-query"><?php echo $this->translate('SHOPS_SEARCH_LABEL'); ?></label>
+						<label class="visually-hidden" for="header-search-query"><?php echo $this->translate('SHOPS_SEARCH_LABEL'); ?></label>
 						<div class="input-group">
 							<input id="header-search-query" class="form-control" type="search" name="q" value="<?php echo $this->escape((string)($this->search['query'] ?? '')); ?>" placeholder="<?php echo $this->escape($this->translate('SHOPS_SEARCH_PLACEHOLDER')); ?>" maxlength="100">
-							<div class="input-group-append">
-								<button class="btn btn-outline-secondary" type="submit">
-									<span aria-hidden="true">&#128269;</span>
-									<span class="sr-only"><?php echo $this->translate('SHOPS_SEARCH_SUBMIT'); ?></span>
-								</button>
-							</div>
+							<button class="btn btn-outline-secondary" type="submit">
+								<span aria-hidden="true">&#128269;</span>
+								<span class="visually-hidden"><?php echo $this->translate('SHOPS_SEARCH_SUBMIT'); ?></span>
+							</button>
 						</div>
 					</form>
 
@@ -95,7 +93,7 @@ echo $this->doctype();
 							<?php if($this->siteContext->hasFeature('cart')) : ?>
 								<li class="nav-item">
 									<a class="nav-link" href="<?php echo $this->url(array(), 'cart'); ?>" id="navbar-cart">
-										<span aria-hidden="true">🛒</span><span class="sr-only"><?php echo $this->translate('SHOPS_SHOPPING_CART'); ?>: </span> <span id="cart-count" class="badge badge-danger" aria-live="polite" aria-atomic="true"><?php echo $this->cart->getItemCount(); ?></span>
+										<span aria-hidden="true">🛒</span><span class="visually-hidden"><?php echo $this->translate('SHOPS_SHOPPING_CART'); ?>: </span> <span id="cart-count" class="badge text-bg-danger" aria-live="polite" aria-atomic="true"><?php echo $this->cart->getItemCount(); ?></span>
 									</a>
 								</li>
 							<?php endif; ?>
@@ -115,7 +113,7 @@ echo $this->doctype();
 		<?php echo $this->layout()->content; ?>
 
 		<?php if($this->controller === 'category' && $this->siteContext->hasFeature('inquiry') && isset($this->category)) : ?>
-			<section id="contact" class="jumbotron jumbotron-fluid py-5 mb-0">
+			<section id="contact" class="dw-band py-5 mb-0">
 				<div class="container">
 					<h2 class="text-center mb-4"><?php echo $this->translate('SHOPS_INQUIRY_HEADING'); ?></h2>
 					<div class="row">
@@ -179,8 +177,8 @@ echo $this->doctype();
 		</section>
 	<?php endif; ?>
 
-	<script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs" crossorigin="anonymous"></script>
-	<script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-Fy6S3B9q64WdZWQUiU+q4/2Lc9npb8tCaSX9FK7E8HnRr0Jz8D6OP9dO5Vg3Q9ct" crossorigin="anonymous"></script>
+	<script src="<?php echo $this->baseUrl(); ?>/library/jQuery/jquery-4.1.0.min.js<?php echo $assetVersion('/library/jQuery/jquery-4.1.0.min.js'); ?>"></script>
+	<script src="<?php echo $this->baseUrl(); ?>/library/Bootstrap/bootstrap-5.3.9.bundle.min.js<?php echo $assetVersion('/library/Bootstrap/bootstrap-5.3.9.bundle.min.js'); ?>"></script>
 	<script type="text/javascript" src="<?php echo $this->baseUrl(); ?>/js/shops.js<?php echo $assetVersion('/js/shops.js'); ?>"></script>
 	<?php if($analyticsAllowed) echo $shop['analytics']; ?>
 	<?php if($analyticsAllowed && $analyticsEventInterface !== null && $conversionEvents) : ?>

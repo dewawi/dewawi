@@ -63,6 +63,6 @@ class Zend_View_Helper_RenderCategoryNavigation extends Zend_View_Helper_Abstrac
 	protected function submenuToggle(string $submenuId, string $title): string
 	{
 		$label = sprintf($this->view->translate('SHOPS_SUBMENU_TOGGLE'), $title);
-		return '<button class="dw-submenu-toggle" type="button" aria-expanded="false" aria-controls="'.$submenuId.'"><span aria-hidden="true">&#9662;</span><span class="sr-only">'.$this->view->escape($label).'</span></button>';
+		return '<button class="dw-submenu-toggle" type="button" aria-expanded="false" aria-controls="'.$submenuId.'"><span aria-hidden="true">&#9662;</span><span class="visually-hidden">'.$this->view->escape($label).'</span></button>';
 	}
 }

@@ -32,7 +32,7 @@ class Zend_View_Helper_RenderCategory extends Zend_View_Helper_Abstract
 
 				if ($imageSubtitle !== '') {
 					$html .= '<div class="category-text">';
-					$html .= '<h3 class="text-right text-white">' . $this->view->escape($imageSubtitle) . '</h3>';
+					$html .= '<h3 class="text-end text-white">' . $this->view->escape($imageSubtitle) . '</h3>';
 					$html .= '</div>';
 				}
 			}

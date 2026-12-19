@@ -43,7 +43,7 @@ class Shops_CheckoutController extends Shops_Controller_Action
 			->addValidator('InArray', true, ['haystack' => array_keys($countries), 'messages' => $this->view->translate('SHOPS_CHECKOUT_COUNTRY_INVALID')]);
 		$methods = ['delivery' => $this->view->translate('SHOPS_SHIPPING_DELIVERY')];
 		if (!empty($this->_site['shippingcurrency']) && !empty($this->_site['pickupenabled'])) $methods['pickup'] = $this->view->translate('SHOPS_SHIPPING_PICKUP');
-		$checkout->addElement('select', 'shippingmethod', ['multiOptions' => $methods, 'value' => 'delivery', 'class' => 'form-control']);
+		$checkout->addElement('select', 'shippingmethod', ['multiOptions' => $methods, 'value' => 'delivery', 'class' => 'form-select']);
 		$config = (new Shops_Service_PaymentConfiguration())->checkout();
 		$public = [];
 		foreach ($config['methods'] as $method) {

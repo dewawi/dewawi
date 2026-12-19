@@ -13,7 +13,7 @@ $text = fn(string $key, ...$values): string => $this->escape(sprintf($this->tran
 	<details class="dw-leasing__calculator">
 		<summary><?php echo $text('SHOPS_ALBIS_CALCULATOR'); ?></summary>
 		<label for="albis-term"><?php echo $text('SHOPS_ALBIS_TERM'); ?></label>
-		<select id="albis-term" class="form-control" data-albis-term>
+		<select id="albis-term" class="form-select" data-albis-term>
 			<?php foreach ($quote['rates'] as $rate) : ?>
 				<option value="<?php echo (int)$rate['term']; ?>"><?php echo $text('SHOPS_ALBIS_TERM_OPTION', $rate['term'], $money($rate['monthly'])); ?></option>
 			<?php endforeach; ?>

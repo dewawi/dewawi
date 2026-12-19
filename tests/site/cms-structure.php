@@ -163,7 +163,7 @@ $itemViewSource = file_get_contents($root . '/application/modules/shops/views/sc
 checkCms(substr_count($itemViewSource, "'id' => 'mainImage'") === 1, 'Product detail renders duplicate main image IDs');
 checkCms(substr_count($itemViewSource, 'id="imageModal"') === 1, 'Product detail renders duplicate image modal IDs');
 checkCms(substr_count($itemViewSource, 'id="carouselExampleControls"') === 1, 'Product detail renders duplicate carousel IDs');
-checkCms(!str_contains($itemViewSource, 'data-bs-'), 'Product detail mixes Bootstrap 5 controls into its Bootstrap 4 layout');
+checkCms(!preg_match('/\bdata-(?:toggle|target|dismiss|slide|ride|interval)=/', $itemViewSource), 'Product detail keeps Bootstrap 4 controls in its Bootstrap 5 layout');
 
 $imageTemplates = [
 	'application/layouts/scripts/site.phtml',
@@ -213,21 +213,25 @@ $categoryImageView->imageHtml = '<img src="/media/category/available.jpg" alt="I
 $availableCategoryImage = $categoryRendererHelper->RenderCategory(['id' => 5, 'title' => 'Category', 'subtitle' => 'Subtitle']);
 checkCms(str_contains($availableCategoryImage, 'dw-category-card__media') && str_contains($availableCategoryImage, 'category-text'), 'A renderable category image lost its media link or overlay');
 checkCms(!str_contains($siteLayoutSource, 'as="image"'), 'Public layout preloads an image without a page-specific responsive source');
-checkCms(str_contains($siteLayoutSource, 'jquery-3.7.1.min.js') && !str_contains($siteLayoutSource, 'jquery-3.5.1'), 'Public layout does not use jQuery 3.7.1 exclusively');
-checkCms(!str_contains($siteLayoutSource, 'jquery-3.7.1.slim') && !str_contains($siteLayoutSource, 'jquery-migrate'), 'Public layout uses an incompatible jQuery build or Migrate');
-checkCms(str_contains($siteLayoutSource, 'bootstrap@4.6.2/dist/css/bootstrap.min.css')
-	&& str_contains($siteLayoutSource, 'bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js')
-	&& !str_contains($siteLayoutSource, 'bootstrap/4.5.2'), 'Public layout does not use Bootstrap 4.6.2 exclusively');
-checkCms(substr_count($siteLayoutSource, 'integrity="sha384-') === 3 && substr_count($siteLayoutSource, 'crossorigin="anonymous"') === 3, 'External public assets are not protected by SRI and anonymous CORS');
-checkCms(str_contains($siteLayoutSource, 'sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs')
-	&& str_contains($siteLayoutSource, 'sha384-xOolHFLEh07PJGoPkLv1IbcEPTNtaed2xpHsD9ESMhqIYd0nLMwNLD69Npy4HI+N')
-	&& str_contains($siteLayoutSource, 'sha384-Fy6S3B9q64WdZWQUiU+q4/2Lc9npb8tCaSX9FK7E8HnRr0Jz8D6OP9dO5Vg3Q9ct'), 'Public asset integrity hashes changed unexpectedly');
+$publicSources = '';
+foreach (array_merge([$root . '/application/layouts/scripts/site.phtml', $root . '/js/shops.js', $root . '/css/shop.css'], glob($root . '/application/modules/shops/views/scripts/*/*.phtml'), glob($root . '/application/modules/shops/views/helpers/*.php'), glob($root . '/application/modules/shops/forms/*.php')) as $publicFile) {
+	if (!str_ends_with($publicFile, '/order/view.phtml')) $publicSources .= file_get_contents($publicFile);
+}
+checkCms(!preg_match('/\bdata-(?:toggle|target|dismiss|slide|slide-to|ride|interval|parent)=|\b(?:sr-only|jumbotron|input-group-append|input-group-prepend|btn-block|badge-danger|navbar-light|ml-auto|mr-2)\b|\.(?:collapse|carousel|tab|modal)\(\'/', $publicSources), 'Public pages keep Bootstrap 4 markup or jQuery component calls');
+checkCms(substr_count($siteLayoutSource, '/library/jQuery/jquery-4.1.0.min.js') === 2 && !str_contains($siteLayoutSource, 'jquery-3.') && !str_contains($siteLayoutSource, 'jquery-migrate'), 'Public layout does not use the local jQuery 4.1.0 exclusively');
+checkCms(substr_count($siteLayoutSource, '/library/Bootstrap/bootstrap-5.3.9.min.css') === 2
+	&& substr_count($siteLayoutSource, '/library/Bootstrap/bootstrap-5.3.9.bundle.min.js') === 2
+	&& !preg_match('/https?:\/\/|bootstrap@|integrity=/', $siteLayoutSource), 'Public layout does not use the local Bootstrap 5.3.9 exclusively');
+$bootstrapManifest = json_decode(file_get_contents($root . '/library/Bootstrap/sources.json'), true);
+foreach ($bootstrapManifest['packages'][0]['files'] as $bootstrapFile) {
+	checkCms(hash_file('sha256', $root . '/' . $bootstrapFile['file']) === $bootstrapFile['sha256'], 'Bootstrap file does not match its recorded source: ' . $bootstrapFile['file']);
+}
 checkCms(substr_count($siteLayoutSource, '<script src=') === 2
 	&& substr_count($siteLayoutSource, 'src="<?php echo $this->baseUrl(); ?>/js/shops.js') === 1, 'Public layout loads duplicate JavaScript libraries');
 checkCms(str_contains($siteLayoutSource, "substr(hash_file('sha256', \$file), 0, 12)"), 'Local public assets lack content-derived version URLs');
-checkCms(substr_count($siteLayoutSource, '$assetVersion(') === 3, 'Not all local public layout assets use content-derived version URLs');
-checkCms(strpos($siteLayoutSource, 'jquery-3.7.1.min.js') < strpos($siteLayoutSource, 'bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js')
-	&& strpos($siteLayoutSource, 'bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js') < strpos($siteLayoutSource, '/js/shops.js'), 'Public script dependency order is invalid');
+checkCms(substr_count($siteLayoutSource, '$assetVersion(') === 6, 'Not all local public layout assets use content-derived version URLs');
+checkCms(strpos($siteLayoutSource, 'jquery-4.1.0.min.js') < strpos($siteLayoutSource, 'bootstrap-5.3.9.bundle.min.js')
+	&& strpos($siteLayoutSource, 'bootstrap-5.3.9.bundle.min.js') < strpos($siteLayoutSource, '/js/shops.js'), 'Public script dependency order is invalid');
 checkCms(substr_count($shopCss, '.dw-site-header {') === 1 && !preg_match('/^header(?:\.home)?\s*\{/m', $shopCss), 'Public stylesheet retains duplicate generic header rules');
 
 $menuSource = file_get_contents($root . '/application/modules/shops/views/helpers/RenderMenuItems.php');
