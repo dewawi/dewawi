@@ -51,7 +51,8 @@ $plain = Mail_Service_Text::extract('text', "Korrigierte Anfrage\r\n3 × DEMO-40
 check($plain['status'] === 'ok' && $plain['pages'] === [1 => "Korrigierte Anfrage\n3 × DEMO-40-B"], 'Plain text: one page, control and format characters removed');
 check(Mail_Service_Text::extract('text', "Gr\xFC\xDFe aus K\xF6ln, Bestellung DEMO-40-B")['pages'][1] === 'Grüße aus Köln, Bestellung DEMO-40-B', 'Windows-1252 converted');
 check(Mail_Service_Text::extract('text', "a\0b")['status'] === 'defect' && Mail_Service_Text::extract('text', '  - ')['status'] === 'scan', 'Binary text is defect, text without letters has none');
-check(Mail_Service_Text::extract('docx', 'PK')['status'] === 'unsupported', 'Other kinds are not read');
+check(Mail_Service_Text::extract('docx', 'PK')['status'] === 'office' && Mail_Service_Text::extract('png', 'x')['status'] === 'image' && Mail_Service_Text::extract('odt', 'PK')['status'] === 'unsupported',
+	'Office files and images are stored only, other kinds are not read');
 
 // --- The reader: switched off, missing, configured -----------------------------------------------------------------------
 $reader('off');
