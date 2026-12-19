@@ -5,7 +5,7 @@
 
 	'SHOPS_PAYMENT_METHOD' => 'Zahlungsart',
 	'SHOPS_PAYMENT_SELECT' => 'Bitte Zahlungsart auswählen',
-	'SHOPS_PAYMENT_LEGACY' => 'Legacy-Zahlungsabwicklung: keine Shop-Zahlungsart konfiguriert; weitere Abwicklung manuell, Zahlung nicht bestätigt.',
+	'SHOPS_PAYMENT_LEGACY' => 'Die Zahlung wird nach Prüfung Ihrer Bestellung mit Ihnen abgestimmt; es wird noch keine Zahlung ausgelöst.',
 	'SHOPS_PAYMENT_UNCONFIRMED' => 'Zahlung nicht bestätigt. Diese Bestellung löst keine Zahlung aus und ist kein Zahlungseingangsnachweis.',
 	'SHOPS_PAYMENT_UNAVAILABLE' => 'Keine zulässige Zahlungsart für diese Auswahl verfügbar. Bitte Auswahl ändern oder den Shop kontaktieren.',
 	'SHOPS_PAYMENT_DUE_DAYS' => 'Rechnungsziel in Tagen ab Rechnung',
@@ -426,7 +426,7 @@
 	'SHOPS_ORDER_SUGGESTED_CONTACT' => 'Vorläufige Kontaktzuordnung',
 	'SHOPS_ORDER_CONTACT_UNCONFIRMED' => 'Kein zugänglicher Kontakt bestätigt. Für die Übernahme ist eine ausdrückliche Kontaktwahl erforderlich.',
 	'SHOPS_ORDER_SNAPSHOT_NOTICE' => 'Adressen, Positionen und Beträge stammen aus der gespeicherten Bestellung. Eine Kontaktwahl ersetzt diese Bestelldaten nicht.',
-	'SHOPS_ORDER_SHIPPING_UNKNOWN' => 'Für diese historische Bestellung liegt kein verlässlicher Versandkostennachweis vor.',
+	'SHOPS_ORDER_SHIPPING_UNKNOWN' => 'Noch nicht bekannt',
 	'SHOPS_ORDER_INTERNAL_ID' => 'Interne ID',
 	'SHOPS_ORDER_STATUS_NOTICE' => 'Der Bearbeitungsstatus betrifft die Shop-Bestellung. Ein Statuswechsel ändert keine ERP-Dokumente und bestätigt keine Zahlung oder Lieferung.',
 	'SHOPS_ORDER_SELECT_STATUS' => 'Statuswechsel auswählen',

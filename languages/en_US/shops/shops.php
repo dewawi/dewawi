@@ -7,7 +7,7 @@ return array(
 
 	'SHOPS_PAYMENT_METHOD' => 'Payment method',
 	'SHOPS_PAYMENT_SELECT' => 'Select a payment method',
-	'SHOPS_PAYMENT_LEGACY' => 'Legacy payment handling: no shop payment method configured; manual follow-up, payment unconfirmed.',
+	'SHOPS_PAYMENT_LEGACY' => 'Payment will be arranged with you after your order has been reviewed; no payment is taken yet.',
 	'SHOPS_PAYMENT_UNCONFIRMED' => 'Payment unconfirmed. This order does not execute a payment and is not proof of payment.',
 	'SHOPS_PAYMENT_UNAVAILABLE' => 'No eligible payment method is available for this selection. Change your selection or contact the shop.',
 	'SHOPS_PAYMENT_DUE_DAYS' => 'Days due from invoice',
@@ -427,7 +427,7 @@ return array(
 	'SHOPS_ORDER_SUGGESTED_CONTACT' => 'Provisional contact assignment',
 	'SHOPS_ORDER_CONTACT_UNCONFIRMED' => 'No accessible contact has been confirmed. Explicit contact selection is required for transfer.',
 	'SHOPS_ORDER_SNAPSHOT_NOTICE' => 'Addresses, positions and amounts come from the saved order. Selecting a contact does not replace these order details.',
-	'SHOPS_ORDER_SHIPPING_UNKNOWN' => 'No reliable shipping cost record is available for this historical order.',
+	'SHOPS_ORDER_SHIPPING_UNKNOWN' => 'Not known yet',
 	'SHOPS_ORDER_INTERNAL_ID' => 'Internal ID',
 	'SHOPS_ORDER_STATUS_NOTICE' => 'This processing status applies to the shop order. Changing it does not change ERP documents or confirm payment or delivery.',
 	'SHOPS_ORDER_SELECT_STATUS' => 'Select a status transition',

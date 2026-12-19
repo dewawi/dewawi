@@ -917,6 +917,9 @@ Entwicklungsstand.
   Serverfehler ab, weil die Zahlungs- und Versandeinstellungen Mandant und Benutzer der Verwaltung
   voraussetzten (seit 1.1.9). Der Checkout liest sie jetzt allein aus der Website; die Verwaltung dieser
   Einstellungen bleibt Administratoren vorbehalten.
+- Onlineshop: Ohne eingerichtete Zahlungsarten oder Versandkosten nannten Bestellformular, Bestätigung,
+  Bestell-E-Mail und Bestellansicht interne Begriffe („Legacy-Zahlungsabwicklung“, „historische Bestellung“).
+  Sie sagen jetzt, dass die Zahlung nach Prüfung abgestimmt wird und die Versandkosten noch nicht bekannt sind.
 - Unterlagen: Der Ordnerimport meldete bei einem nicht beschreibbaren Speicher jede Datei als
   „nicht gespeichert (Fehler beim Ablegen)“, zählte sie dennoch als „bearbeitet“, legte die Ordner
   trotzdem leer an und bot keinen erneuten Versuch an. Ordner entstehen jetzt nur zusammen mit ihrer
