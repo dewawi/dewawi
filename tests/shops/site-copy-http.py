@@ -1,0 +1,127 @@
+"""S1: copying websites and CMS pages, site addresses and the start page through the real administration.
+
+Run with: python3 -B tests/shops/site-copy-http.py (temporary MariaDB, loopback PHP server, synthetic data only)."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from site_fixture import Client, Site, public  # noqa: E402
+
+checks = 0
+
+
+def check(condition, message):
+    global checks
+    checks += 1
+    if not condition:
+        raise AssertionError(message)
+
+
+site = Site()
+try:
+    port = site.port
+    site.sql(f"""
+INSERT INTO shop (id, title, url, language, timezone, theme, emailsender, smtphost, smtpuser, smtpcredential, analytics, contactenabled, catalogenabled,
+  albisenabled, paymentconfigured, clientid, activated, indexable) VALUES
+  (1, 'Fixture Original', 'http://localhost:{port}', 'de_DE', 'Europe/Berlin', 'default', 'site@example.invalid', 'smtp.example.invalid', 'fixture',
+   'v2:fixture-secret-never-copied', '', 1, 1, 0, 1, 1, 1, 1),
+  (2, 'Foreign tenant site', 'http://foreign.invalid', 'de_DE', 'Europe/Berlin', 'default', NULL, NULL, NULL, NULL, '', 0, 0, 0, 0, 2, 1, 0);
+INSERT INTO client (id, company, activated, deleted) VALUES (2, 'Foreign tenant', 1, 0);
+INSERT INTO page (id, shopid, parentid, type, title, content, ordering, clientid, activated) VALUES
+  (1, 1, 0, 'home', 'Fixture Start', '<p>Original start page</p>', 1, 1, 1),
+  (2, 1, 0, '', 'About fixture', '<p>About</p>', 2, 1, 1),
+  (3, 1, 0, 'legacy-role', 'Legacy role page', '', 3, 1, 1),
+  (4, 2, 0, '', 'Foreign page', '', 1, 2, 1);
+INSERT INTO slug (shopid, parentid, module, controller, entityid, slug, clientid) VALUES
+  (1, 0, 'shops', 'page', 2, 'about-fixture', 1), (1, 0, 'shops', 'page', 3, 'legacy-role', 1);
+INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, activated) VALUES
+  (10, 0, 2, 'hero', '{{"title":"Hero fixture"}}', 1, 1, 1), (11, 0, 2, 'cards', '{{"title":"Cards fixture"}}', 2, 1, 1),
+  (12, 11, 2, 'card', '{{"title":"Card A"}}', 1, 1, 1), (13, 11, 2, 'card', '{{"title":"Card B"}}', 2, 1, 0),
+  (14, 0, 2, 'text', '{{"title":"Deleted block"}}', 3, 1, 1);
+UPDATE pageblock SET deleted = 1 WHERE id = 14;
+""")
+    admin = Client(site)
+    status, body = public(site)
+    check(status == 200 and 'Original start page' in body, 'Fixture site not public: %s' % status)
+
+    # Website copy: settings without address, publication, indexing or password; own start page and menus.
+    admin.get('/admin/shop')
+    status, result = admin.ajax('/admin/shop/copy/id/1', {})
+    check(status == 200 and result.get('ok') is True, 'Website copy failed: %s %s' % (status, result))
+    copy = int(result['id'])
+    row = site.rows(f"SELECT title, IFNULL(url, 'NULL'), activated, indexable, IFNULL(smtpcredential, ''), smtphost, emailsender, language, contactenabled, catalogenabled, paymentconfigured FROM shop WHERE id = {copy}")[0]
+    check(row[:5] == ['Fixture Original 2', 'NULL', '0', '0', ''], 'Copy took over address, publication, indexing or password: %s' % row)
+    check(row[5:] == ['smtp.example.invalid', 'site@example.invalid', 'de_DE', '1', '1', '1'], 'Copy lost ordinary settings: %s' % row)
+    check(site.rows(f"SELECT type, activated FROM page WHERE shopid = {copy}") == [['home', '1']], 'Copy has no own start page')
+    check(sorted(r[0] for r in site.rows(f"SELECT position FROM menu WHERE shopid = {copy}")) == ['footer', 'header', 'header-actions'], 'Copy has no menus')
+    check(site.value("SELECT COUNT(*) FROM page WHERE shopid = 1") == '3' and site.value("SELECT COUNT(*) FROM config") == '1', 'Copy changed the original or its configuration')
+    status, body = public(site)
+    check(status == 200 and 'Original start page' in body, 'Original site not reachable after copy')
+    status, result = admin.ajax('/admin/shop/copy/id/2', {})
+    check(result.get('ok') is not True and site.value("SELECT COUNT(*) FROM shop WHERE clientid = 2") == '1', 'Foreign tenant website copied')
+
+    # Addresses: completion, conflict with another active site, legitimate own base path, invalid input.
+    status, result = admin.save('shop', copy, {'url': f'localhost:{port}'})
+    check(result.get('ok') is True and result['fields']['url']['value'] == f'https://localhost:{port}', 'Address not completed and returned: %s' % result)
+    status, result = admin.save('shop', copy, {'activated': '1'})
+    check(result.get('ok') is False and result.get('message') == 'MESSAGES_SITE_URL_CONFLICT', 'Conflicting activation accepted: %s' % result)
+    check(site.value(f"SELECT activated FROM shop WHERE id = {copy}") == '0', 'Conflicting activation stored')
+    status, body = public(site)
+    check(status == 200 and 'Original start page' in body, 'Original site lost after rejected conflict')
+    status, result = admin.save('shop', copy, {'url': f'http://localhost:{port}/en/', 'activated': '1'})
+    check(result.get('ok') is True and site.value(f"SELECT CONCAT(url, ' ', activated) FROM shop WHERE id = {copy}") == f'http://localhost:{port}/en 1', 'Own base path rejected: %s' % result)
+    status, body = public(site)
+    check(status == 200 and 'Original start page' in body, 'Base path copy blocked the original site')
+    status, result = admin.save('shop', copy, {'url': f'http://localhost:{port}'})
+    check(result.get('message') == 'MESSAGES_SITE_URL_CONFLICT', 'Active copy moved onto the original address')
+    status, result = admin.save('shop', 1, {'url': f'http://localhost:{port}/en'})
+    check(result.get('message') == 'MESSAGES_SITE_URL_CONFLICT', 'Original moved onto the active copy address')
+    status, result = admin.save('shop', copy, {'url': 'not a site address'})
+    check(result.get('message') == 'MESSAGES_SITE_URL_INVALID' and site.value(f"SELECT url FROM shop WHERE id = {copy}") == f'http://localhost:{port}/en', 'Invalid address stored')
+    status, result = admin.save('shop', copy, {'activated': '0'})
+    status, result = admin.save('shop', copy, {'url': f'http://localhost:{port}'})
+    check(result.get('ok') is True, 'Inactive copy cannot keep a prepared address')
+    status, result = admin.save('shop', copy, {'url': ''})
+    check(result.get('ok') is True and site.value(f"SELECT IFNULL(url, 'NULL') FROM shop WHERE id = {copy}") == 'NULL', 'Address cannot be removed')
+
+    # Page copy: unpublished draft with its own address and all blocks, nesting and states; never a second start page.
+    admin.get('/admin/page')
+    status, result = admin.ajax('/admin/page/copy/id/2', {})
+    check(result.get('ok') is True, 'Page copy failed: %s' % result)
+    page = int(result['id'])
+    check(site.rows(f"SELECT shopid, type, title, activated FROM page WHERE id = {page}") == [['1', '', 'About fixture 2', '0']], 'Page copy not a draft of the same site')
+    check(site.value(f"SELECT slug FROM slug WHERE controller = 'page' AND entityid = {page} AND deleted = 0") == str(page), 'Page copy has no own address')
+    blocks = site.rows(f"SELECT id, parentid, type, data, activated FROM pageblock WHERE pageid = {page} AND deleted = 0 ORDER BY id")
+    check([b[2:] for b in blocks] == [['hero', '{"title":"Hero fixture"}', '1'], ['cards', '{"title":"Cards fixture"}', '1'], ['card', '{"title":"Card A"}', '1'], ['card', '{"title":"Card B"}', '0']], 'Blocks not copied: %s' % blocks)
+    check(blocks[0][1] == '0' and blocks[2][1] == blocks[1][0] and blocks[3][1] == blocks[1][0], 'Block nesting not copied')
+    check(site.value("SELECT COUNT(*) FROM pageblock WHERE pageid = 2 AND deleted = 0") == '4', 'Original blocks changed')
+    status, result = admin.ajax('/admin/page/copy/id/1', {})
+    home_copy = int(result['id'])
+    check(site.rows(f"SELECT type, activated FROM page WHERE id = {home_copy}") == [['', '0']], 'Copy of the start page became a second start page')
+    status, body = public(site)
+    check('Original start page' in body, 'Start page changed by copy')
+    status, result = admin.ajax('/admin/page/copy/id/4', {})
+    check(result.get('ok') is not True and site.value("SELECT COUNT(*) FROM page WHERE clientid = 2") == '1', 'Foreign tenant page copied')
+
+    # Start page: a draft start page waits; publishing it turns the previous one into a content page with an address.
+    status, body = admin.get(f'/admin/page/edit/id/{page}')
+    check('value="home"' in body and 'value="shipping"' in body, 'Page type choice missing')
+    status, result = admin.save('page', page, {'type': 'home'})
+    check(result.get('ok') is True and site.rows("SELECT id FROM page WHERE shopid = 1 AND type = 'home' AND activated = 1") == [['1']], 'Draft start page replaced the published one')
+    status, body = public(site)
+    check('Original start page' in body, 'Site lost its start page while the new one is a draft')
+    status, result = admin.save('page', page, {'activated': '1'})
+    check(result.get('ok') is True and site.rows("SELECT id FROM page WHERE shopid = 1 AND type = 'home'") == [[str(page)]], 'Published start page did not take over')
+    check(site.value("SELECT slug FROM slug WHERE controller = 'page' AND entityid = 1 AND deleted = 0") == '1', 'Previous start page has no address')
+    status, body = public(site)
+    check(status == 200 and 'Hero fixture' in body, 'New start page not public')
+    check(public(site, '/1')[0] == 200 and 'Original start page' in public(site, '/1')[1], 'Previous start page not reachable')
+    status, body = admin.get('/admin/page/edit/id/3')
+    check('value="legacy-role" selected' in body, 'Stored legacy page type not kept in the choice')
+    status, result = admin.save('page', 3, {'title': 'Legacy role page'})
+    check(site.value("SELECT type FROM page WHERE id = 3") == 'legacy-role', 'Legacy page type changed on save')
+
+    check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
+finally:
+    site.close()
+print(f'PASS: {checks} website copy, address, page copy and start page cases')

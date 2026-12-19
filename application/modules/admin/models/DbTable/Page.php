@@ -18,6 +18,14 @@ class Admin_Model_DbTable_Page extends DEEC_Model_DbTable_Entity
 		$this->_client = Zend_Registry::get('Client');
 	}
 
+	// A copy starts unpublished and never becomes a second start page of its site.
+	protected function prepareCopyData(array $data): array
+	{
+		$data['activated'] = 0;
+		if (($data['type'] ?? '') === 'home') $data['type'] = '';
+		return parent::prepareCopyData($data);
+	}
+
 	public function getPage($id)
 	{
 		$id = (int)$id;

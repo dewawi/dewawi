@@ -28,9 +28,13 @@ class Admin_Model_DbTable_Shop extends DEEC_Model_DbTable_Entity
 	}
 
 	// A copy never takes over the sending password: it is encrypted for the original shop.
+	// It starts unpublished without an address, so it cannot take over or block the original site.
 	protected function prepareCopyData(array $data): array
 	{
 		unset($data['smtpstate']);
+		$data['url'] = null;
+		$data['activated'] = 0;
+		$data['indexable'] = 0;
 		return parent::prepareCopyData($data);
 	}
 

@@ -15,6 +15,7 @@ class Shops_Model_DbTable_Page extends DEEC_Model_DbTable_SiteEntity
 		$row = $this->fetchRow(
 			$this->getPublicSelect()
 				->where('type = ?', $type)
+				->order(['ordering ASC', 'id ASC'])
 				->limit(1)
 		);
 

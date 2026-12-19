@@ -3,6 +3,7 @@
 class Admin_PageController extends DEEC_Controller_AdminAction
 {
 	protected int $shopId = 0;
+	protected string $pageType = '';
 
 	protected function buildEditViewModel(int $id, array $row): array
 	{
@@ -66,6 +67,10 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 	{
 		$formData = parent::getEditForm();
 
+		if (!isset(Admin_Form_Page::TYPES[$this->pageType])) {
+			$formData['form']->addOptions('type', [$this->pageType => $this->pageType]);
+		}
+
 		if ($this->shopId <= 0) {
 			return $formData;
 		}
@@ -99,6 +104,7 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 	protected function prepareEditRow(array $row): array
 	{
 		$this->shopId = (int)($row['shopid'] ?? 0);
+		$this->pageType = (string)($row['type'] ?? '');
 
 		if (empty($row['shopid']) || empty($row['id'])) {
 			$row['slug'] = '';
@@ -136,16 +142,36 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 		);
 	}
 
+	// The copy receives its own public path and the content blocks of the original, with their nesting.
+	protected function afterCopy(int $oldId, int $newId, array $oldRow, array $newRow): void
+	{
+		$this->afterCreate($newId, $newRow);
+		$this->copyBlocks(new Application_Model_DbTable_Pageblock(), $oldId, $newId, 0, 0);
+	}
+
+	private function copyBlocks(Application_Model_DbTable_Pageblock $db, int $oldPageId, int $newPageId, int $oldParentId, int $newParentId): void
+	{
+		foreach ($db->getBlocksByPageId($oldPageId, false, $oldParentId) as $block) {
+			$data = array_diff_key($block, array_flip(['id', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime']));
+			$id = $db->create(['pageid' => $newPageId, 'parentid' => $newParentId] + $data);
+			$this->copyBlocks($db, $oldPageId, $newPageId, (int)$block['id'], $id);
+		}
+	}
+
 	protected function afterEditSave(int $id, array $values, array $oldRow): void
 	{
-		if (!array_intersect_key($values, array_flip(['slug', 'type', 'parentid', 'shopid']))) {
-			return;
-		}
-
 		$type = (string)($values['type'] ?? $oldRow['type'] ?? '');
 		$shopId = (int)($values['shopid'] ?? $oldRow['shopid'] ?? 0);
 		$parentId = (int)($values['parentid'] ?? $oldRow['parentid'] ?? 0);
 		$slugDb = new Admin_Model_DbTable_Slug();
+
+		// A start page prepared as draft takes over only when it is published, so the site keeps a start page.
+		if ($type === 'home' && $shopId > 0 && !empty($values['activated'] ?? $oldRow['activated'])
+			&& array_intersect_key($values, array_flip(['type', 'shopid', 'activated']))) $this->releaseStartPages($slugDb, $shopId, $id);
+
+		if (!array_intersect_key($values, array_flip(['slug', 'type', 'parentid', 'shopid']))) {
+			return;
+		}
 
 		if ($type === 'home' || $shopId <= 0) {
 			$slugDb->saveSlug('shops', 'page', 0, 0, $id);
@@ -160,6 +186,17 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 		}
 
 		$slugDb->saveSlug('shops', 'page', $shopId, $parentId, $id, $slug);
+	}
+
+	// A site has one start page: the previous one becomes a content page with its own public path.
+	private function releaseStartPages(Admin_Model_DbTable_Slug $slugDb, int $shopId, int $id): void
+	{
+		$pageDb = new Admin_Model_DbTable_Page();
+		foreach ($pageDb->getPagesByShopId($shopId) as $page) {
+			if ($page['type'] !== 'home' || (int)$page['id'] === $id) continue;
+			$pageDb->updateById((int)$page['id'], ['type' => '']);
+			$slugDb->saveSlug('shops', 'page', $shopId, (int)$page['parentid'], (int)$page['id']);
+		}
 	}
 
 	protected function afterDelete(int $id, array $row): void

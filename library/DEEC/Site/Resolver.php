@@ -30,6 +30,23 @@ class DEEC_Site_Resolver
 		), $this->detectFeatures($shopData));
 	}
 
+	// True when another active site of any tenant has the same host, port and base path, so neither could be resolved.
+	public function hasConflict(string $url, int $siteId): bool
+	{
+		$canonical = DEEC_Site_Context::parseCanonicalUrl($url);
+		if ($canonical === null) return false;
+
+		foreach ($this->getActiveSites() as $shop) {
+			$shopData = is_array($shop) ? $shop : $shop->toArray();
+			if ((int)$shopData['id'] === $siteId) continue;
+			$other = DEEC_Site_Context::parseCanonicalUrl((string)($shopData['url'] ?? ''));
+			if ($other !== null && $other['host'] === $canonical['host'] && $other['port'] === $canonical['port']
+				&& rawurldecode($other['path']) === rawurldecode($canonical['path'])) return true;
+		}
+
+		return false;
+	}
+
 	protected function getActiveSites()
 	{
 		return (new Zend_Db_Table('shop'))->fetchAll(array('activated = ?' => 1, 'deleted = ?' => 0));

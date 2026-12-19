@@ -2,6 +2,9 @@
 
 class Admin_Form_Page extends DEEC_Form
 {
+	// Page roles the public site looks up; other stored values are kept and offered as they are.
+	public const TYPES = ['' => 'ADMIN_PAGE_TYPE_CONTENT', 'home' => 'ADMIN_HOME_PAGE', 'shipping' => 'ADMIN_PAGE_TYPE_SHIPPING'];
+
 	public function __construct()
 	{
 		$this->addElement([
@@ -51,12 +54,12 @@ class Admin_Form_Page extends DEEC_Form
 
 		$this->addElement([
 			'name' => 'type',
-			'type' => 'text',
-			'label' => 'ADMIN_TYPE',
+			'type' => 'select',
+			'label' => 'ADMIN_PAGE_TYPE',
+			'description' => 'ADMIN_PAGE_TYPE_INFO',
+			'options' => self::TYPES,
+			'default' => '',
 			'format' => ['type' => 'string'],
-			'attribs' => [
-				'size' => 12,
-			],
 			'tab' => 'overview',
 			'col' => 6,
 		]);

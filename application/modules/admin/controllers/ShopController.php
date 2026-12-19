@@ -27,18 +27,38 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 
 	protected function beforeEditSave(array $values, array $row): array
 	{
+		if (array_key_exists('url', $values)) $values['url'] = $this->normalizeSiteUrl((string)$values['url']);
+		if (array_key_exists('url', $values) || array_key_exists('activated', $values)) {
+			$url = (string)($values['url'] ?? $row['url'] ?? '');
+			$active = !empty($values['activated'] ?? $row['activated']);
+			// Two active sites with the same host, port and base path would make both unreachable.
+			if ($active && (new DEEC_Site_Resolver())->hasConflict($url, (int)$row['id'])) throw new DomainException('MESSAGES_SITE_URL_CONFLICT');
+		}
 		return DEEC_Mail_Smtp::values(Zend_Db_Table::getDefaultAdapter(), 'shop', $row, $values);
+	}
+
+	// An address entered without scheme is completed with https; an address that cannot serve a site is rejected.
+	private function normalizeSiteUrl(string $url): ?string
+	{
+		$url = trim($url);
+		if ($url === '') return null;
+		if (!preg_match('~^[a-z][a-z0-9+.-]*://~i', $url)) $url = 'https://' . ltrim($url, '/');
+		$canonical = DEEC_Site_Context::parseCanonicalUrl($url);
+		if ($canonical === null) throw new DomainException('MESSAGES_SITE_URL_INVALID');
+		return $canonical['url'];
 	}
 
 	protected function afterEditSave(int $id, array $values, array $oldRow): void
 	{
+		$fields = array_key_exists('url', $values) ? ['url' => ['value' => (string)$values['url']]] : [];
 		if (array_intersect_key($values, array_flip(['smtphost', 'smtpuser', 'smtpcredential', 'smtppass'])))
-			$this->setSaveFields(DEEC_Mail_Smtp::saveFields($this->getDb()->getById($id)['smtpstate'], 'ADMIN_', [$this->view, 'translate']));
+			$fields += DEEC_Mail_Smtp::saveFields($this->getDb()->getById($id)['smtpstate'], 'ADMIN_', [$this->view, 'translate']);
+		if ($fields) $this->setSaveFields($fields);
 	}
 
 	protected function isPublicUrlError(string $message): bool
 	{
-		return str_starts_with($message, 'MESSAGES_SMTP_') || parent::isPublicUrlError($message);
+		return str_starts_with($message, 'MESSAGES_SMTP_') || str_starts_with($message, 'MESSAGES_SITE_') || parent::isPublicUrlError($message);
 	}
 
 	protected function getCreateData(): array
@@ -294,6 +314,17 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 
 	protected function afterCreate(int $id, array $data): void
 	{
+		$this->createSiteStructure($id);
+	}
+
+	// A copy keeps the settings of the original and receives its own start page and menus, like a new site.
+	protected function afterCopy(int $oldId, int $newId, array $oldRow, array $newRow): void
+	{
+		$this->createSiteStructure($newId);
+	}
+
+	private function createSiteStructure(int $id): void
+	{
 		$pageDb = new Admin_Model_DbTable_Page();
 		$pageDb->create([
 			'shopid' => $id,
@@ -326,25 +357,5 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 				'activated' => 1,
 			]);
 		}
-	}
-
-	protected function afterCopy(int $oldId, int $newId, array $oldRow, array $newRow): void
-	{
-		$configDb = new Admin_Model_DbTable_Config();
-		$config = $configDb->getConfigByShopID($oldId);
-
-		if (!$config) {
-			return;
-		}
-
-		unset($config['id']);
-
-		$config['shopid'] = $newId;
-		$config['modified'] = null;
-		$config['modifiedby'] = 0;
-		$config['locked'] = 0;
-		$config['lockedtime'] = null;
-
-		$configDb->addConfig($config);
 	}
 }
