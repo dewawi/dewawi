@@ -190,6 +190,17 @@ puts them into the draft together with the text (see
 `Application_Service_Documents::related()` for item numbers and products, `kinds()` for the kinds of
 documents a text asks for.
 
+## Publishing on the website
+
+Documents are private; using one at a record or in an email publishes nothing. A document reaches a
+website only as a **copy** in the public media, made on purpose in the media selection of the
+administration (*Aus Unterlagen veröffentlichen*, [public media](public-media.md)): by an administrator
+who manages the documents, for the current version, after confirming that it may be shown publicly.
+The version is read with all checks of the documents (withdrawal, SHA-256 and size) first. The log of
+the document records *auf der Website veröffentlicht* and, when the copy is withdrawn,
+*Veröffentlichung auf der Website zurückgezogen*. Changing or withdrawing the document later does not
+change the published copy; withdraw it in the media selection.
+
 ## File packages
 
 A file package (*Dateipaket*) is a named choice of documents, e.g. *K40 B · Angebotsunterlagen*,

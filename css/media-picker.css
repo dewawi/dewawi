@@ -1,0 +1,59 @@
+/* Fields of public media and their selection (js/media-picker.js, admin/media/select.phtml). */
+.dw-media-card [hidden], .dw-media-select [hidden] { display: none; }
+.dw-media-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0; margin: -1px; }
+.dw-media-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2) var(--dw-space-3); padding: var(--dw-space-2); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); background: var(--dw-color-surface); }
+.dw-media-card__empty { margin: 0; color: var(--dw-color-text-muted); }
+.dw-media-card__items { display: flex; flex-direction: column; gap: var(--dw-space-2); flex: 1 1 260px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.dw-media-card__items:empty { display: none; }
+.dw-media-card__item { display: flex; align-items: center; gap: var(--dw-space-2); min-width: 0; }
+.dw-media-card__item.is-unavailable .dw-media-card__name { color: var(--dw-color-danger-text); }
+.dw-media-card__preview, .dw-media-tile__preview { display: flex; align-items: center; justify-content: center; flex: none; overflow: hidden; background: var(--dw-color-bg); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
+.dw-media-card__preview { width: 64px; height: 48px; }
+.dw-media-card__preview img, .dw-media-tile__preview img { width: 100%; height: 100%; object-fit: contain; }
+.dw-media-card__text { display: flex; flex-direction: column; min-width: 0; }
+.dw-media-card__name { font-weight: 600; overflow-wrap: anywhere; }
+.dw-media-card__meta, .dw-media-tile__meta { color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
+.dw-media-card__actions { display: flex; flex-wrap: wrap; gap: var(--dw-space-1); margin: 0; }
+.dw-media-card__remove { margin-left: auto; }
+.dw-media-tile__type { font-size: var(--dw-font-size-sm); font-weight: 600; color: var(--dw-color-text-muted); }
+
+.popup_block.dw-media-dialog { font-size: inherit; }
+@media (min-width: 1280px) { .popup_block.dw-media-dialog { width: 920px; bottom: auto; max-height: 85vh; } }
+@media (max-width: 1279px) { .popup_block.dw-media-dialog { padding: var(--dw-space-3); } }
+.dw-media-select__sources { display: flex; flex-wrap: wrap; gap: var(--dw-space-1); margin: 0 0 var(--dw-space-3); }
+.dw-media-select__sources .is-active { border-color: var(--dw-color-primary); color: var(--dw-color-primary); font-weight: 600; }
+.dw-media-select__search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--dw-space-2); margin: 0 0 var(--dw-space-2); }
+.dw-media-select__field { display: flex; flex-direction: column; gap: 2px; flex: 0 1 200px; min-width: 0; margin: 0; font-size: var(--dw-font-size-sm); }
+.dw-media-select__field:first-of-type { flex: 1 1 220px; }
+.dw-media-select__field :is(input, select) { width: 100%; min-width: 0; }
+.dw-media-select__count, .dw-media-select__empty, .dw-media-select__intro { margin: var(--dw-space-2) 0; color: var(--dw-color-text-muted); }
+.dw-media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--dw-space-2); max-height: 52vh; overflow: auto; margin: 0 0 var(--dw-space-2); padding: 2px; list-style: none; }
+.dw-media-tile { display: flex; flex-direction: column; min-width: 0; }
+.dw-media-tile__choose { display: flex; flex-direction: column; gap: 4px; width: 100%; min-height: 44px; padding: var(--dw-space-1); text-align: left; background: #fff; border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); cursor: pointer; }
+.dw-media-tile__choose:hover { border-color: var(--dw-color-primary); }
+.dw-media-tile__choose:focus-visible { outline: var(--dw-focus-width, 2px) solid var(--dw-color-focus, var(--dw-color-primary)); outline-offset: 2px; }
+.dw-media-tile.is-chosen .dw-media-tile__choose { border-color: var(--dw-color-primary); box-shadow: inset 0 0 0 2px var(--dw-color-primary); }
+.dw-media-tile__preview { width: 100%; aspect-ratio: 4 / 3; }
+.dw-media-tile__title { font-weight: 600; overflow-wrap: anywhere; }
+.dw-media-tile form { margin: 2px 0 0; }
+.dw-media-tile__withdraw { padding: 2px 0; background: none; border: 0; color: var(--dw-color-danger-text); font-size: var(--dw-font-size-sm); text-decoration: underline; cursor: pointer; }
+.dw-media-select__pages { display: flex; align-items: center; justify-content: center; gap: var(--dw-space-2); margin: 0 0 var(--dw-space-2); }
+.dw-media-select__upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); margin: var(--dw-space-2) 0 0; padding-top: var(--dw-space-2); border-top: 1px solid var(--dw-color-border); }
+.dw-media-select__upload label { cursor: pointer; }
+.dw-media-select__upload label:focus-within { outline: 2px solid var(--dw-color-primary); outline-offset: 2px; }
+.dw-media-select__file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.dw-media-select__hint { color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); }
+.dw-media-documents { margin: 0 0 var(--dw-space-2); padding: 0; list-style: none; border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
+.dw-media-documents li { display: flex; align-items: center; justify-content: space-between; gap: var(--dw-space-2); padding: var(--dw-space-2); }
+.dw-media-documents li + li { border-top: 1px solid var(--dw-color-border); }
+.dw-media-documents li > span { min-width: 0; overflow-wrap: anywhere; }
+.dw-media-select__publish { max-width: 40rem; }
+.dw-media-select__document { overflow-wrap: anywhere; }
+.dw-media-select__confirm { display: flex; align-items: flex-start; gap: var(--dw-space-2); }
+.dw-media-select__apply { position: sticky; bottom: 0; margin: 0; padding-top: var(--dw-space-2); background: #fff; border-top: 1px solid var(--dw-color-border); text-align: right; }
+@media (max-width: 767px) {
+	.dw-media-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; }
+	.dw-media-select__field { flex-basis: 100%; }
+	.dw-media-select :is(.dw-btn, button) { min-height: 44px; }
+	.dw-media-card__actions .dw-btn { min-height: 44px; }
+}

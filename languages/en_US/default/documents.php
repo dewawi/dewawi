@@ -189,6 +189,8 @@ return [
 	'DOCSTORE_LOG_EDITED' => 'details changed',
 	'DOCSTORE_LOG_WITHDRAWN' => 'withdrawn',
 	'DOCSTORE_LOG_REREAD' => 'read again',
+	'DOCSTORE_LOG_PUBLISHED' => 'published on the website',
+	'DOCSTORE_LOG_UNPUBLISHED' => 'publication on the website withdrawn',
 	'DOCSTORE_UPLOAD_FOLDER' => 'or a whole folder with subfolders',
 	'DOCSTORE_IMPORT_HALT' => 'Stop',
 	'DOCSTORE_IMPORT_EACH' => 'Each file',

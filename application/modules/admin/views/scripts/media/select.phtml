@@ -1,0 +1,117 @@
+<?php
+// The selection of public media for a field (Admin_MediaController::choice(), js/media-picker.js): existing files found
+// by search, folder and page, uploading a new one and, for managers of the documents, publishing a document as a copy.
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key) => $this->translate($key);
+$action = fn(string $name) => $this->url(['module' => 'admin', 'controller' => 'media', 'action' => $name], null, true);
+$size = static fn(int $bytes) => $bytes >= 1048576 ? number_format($bytes / 1048576, 1, ',', '.') . ' MB' : max(1, (int)round($bytes / 1024)) . ' KB';
+$folderLabel = function (string $folder) use ($t) {
+	if ($folder === '') return $t('MEDIA_FOLDER_ROOT');
+	$key = 'MEDIA_FOLDER_' . strtoupper($folder);
+	return in_array($folder, ['website', 'images', 'category', 'slide', 'header', 'downloads', 'download'], true) ? $t($key) : $folder;
+};
+$keep = '<input type="hidden" name="kind" value="' . $e($this->kind) . '"><input type="hidden" name="base" value="' . $e($this->base) . '"><input type="hidden" name="multiple" value="' . ($this->multiple ? '1' : '0') . '">';
+$messages = ['added' => 'MEDIA_DONE_ADDED', 'present' => 'MEDIA_DONE_PRESENT', 'published' => 'MEDIA_DONE_PUBLISHED', 'withdrawn' => 'MEDIA_DONE_WITHDRAWN'];
+?>
+<div class="dw-media-select" data-media-select data-media-chosen="<?php echo $e(json_encode($this->chosen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); ?>">
+	<h3><?php echo $e($t('MEDIA_CHOOSE_TITLE')); ?></h3>
+	<?php foreach ($this->results as $result): $done = isset($messages[$result['result']]); ?>
+		<p class="dw-alert <?php echo $done ? 'dw-alert--success' : 'dw-alert--danger'; ?>" role="<?php echo $done ? 'status' : 'alert'; ?>" data-media-notice>
+			<?php echo $e(sprintf($t($done ? $messages[$result['result']] : (str_starts_with($result['result'], 'MEDIA_') ? $result['result'] : 'MEDIA_FAILED')), $result['name'])); ?>
+			<?php if (!empty($result['uses'])): ?><br><?php echo $e($t('MEDIA_USED_BY')); ?> <?php echo $e(implode(', ', array_unique(array_map(fn(array $use) => ($use['title'] !== '' ? $use['title'] : '#' . $use['id']), $result['uses'])))); ?><?php endif; ?>
+		</p>
+	<?php endforeach; ?>
+
+	<?php if ($this->library): ?>
+		<div class="dw-media-select__sources" role="group" aria-label="<?php echo $e($t('MEDIA_SOURCE')); ?>">
+			<button type="button" class="dw-btn<?php echo $this->source === 'media' ? ' is-active' : ''; ?>" data-media-source="media" aria-pressed="<?php echo $this->source === 'media' ? 'true' : 'false'; ?>"><?php echo $e($t('MEDIA_SOURCE_MEDIA')); ?></button>
+			<button type="button" class="dw-btn<?php echo $this->source === 'documents' ? ' is-active' : ''; ?>" data-media-source="documents" aria-pressed="<?php echo $this->source === 'documents' ? 'true' : 'false'; ?>"><?php echo $e($t('MEDIA_SOURCE_DOCUMENTS')); ?></button>
+		</div>
+	<?php endif; ?>
+
+	<?php if ($this->source === 'media'): $found = $this->found; ?>
+		<form class="dw-media-select__search" action="<?php echo $e($action('select')); ?>" method="get" data-media-browse role="search">
+			<?php echo $keep; ?><input type="hidden" name="source" value="media"><input type="hidden" name="page" value="1">
+			<label class="dw-media-select__field"><span><?php echo $e($t('MEDIA_SEARCH')); ?></span><input type="search" name="q" value="<?php echo $e($this->query); ?>" placeholder="<?php echo $e($t('MEDIA_SEARCH_HINT')); ?>"></label>
+			<?php if ($this->base === '' && $found['folders']): ?>
+				<label class="dw-media-select__field"><span><?php echo $e($t('MEDIA_FOLDER')); ?></span><select name="folder" data-media-filter>
+					<option value=""><?php echo $e($t('MEDIA_FOLDER_ALL')); ?></option>
+					<?php foreach ($found['folders'] as $folder): ?><option value="<?php echo $e($folder); ?>"<?php echo $folder === $this->folder ? ' selected' : ''; ?>><?php echo $e($folderLabel($folder)); ?></option><?php endforeach; ?>
+				</select></label>
+			<?php endif; ?>
+			<?php if ($this->kind === 'file'): ?>
+				<label class="dw-media-select__field"><span><?php echo $e($t('MEDIA_TYPE_FILTER')); ?></span><select name="show" data-media-filter>
+					<?php foreach (['' => 'MEDIA_TYPE_ALL', 'image' => 'MEDIA_TYPE_IMAGES', 'document' => 'MEDIA_TYPE_DOCUMENTS'] as $value => $label): ?><option value="<?php echo $e($value); ?>"<?php echo $value === $this->show ? ' selected' : ''; ?>><?php echo $e($t($label)); ?></option><?php endforeach; ?>
+				</select></label>
+			<?php endif; ?>
+			<button type="submit" class="dw-btn"><?php echo $e($t('MEDIA_SEARCH_BUTTON')); ?></button>
+		</form>
+
+		<?php if ($found['items']): ?>
+			<p class="dw-media-select__count"><?php echo $e(sprintf($t($found['total'] === 1 ? 'MEDIA_COUNT_ONE' : 'MEDIA_COUNT'), $found['total'])); ?><?php if ($found['truncated']): ?> <?php echo $e($t('MEDIA_TRUNCATED')); ?><?php endif; ?></p>
+			<ul class="dw-media-grid">
+				<?php foreach ($found['items'] as $item): ?>
+					<li class="dw-media-tile">
+						<button type="button" class="dw-media-tile__choose" data-media-choose="<?php echo $e(json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); ?>" aria-pressed="false">
+							<span class="dw-media-tile__preview"><?php if ($item['preview']): ?><img src="<?php echo $e($item['preview']); ?>" alt="" loading="lazy" decoding="async"><?php else: ?><span class="dw-media-tile__type"><?php echo $e(strtoupper(pathinfo($item['name'], PATHINFO_EXTENSION) ?: $t('MEDIA_FILE'))); ?></span><?php endif; ?></span>
+							<span class="dw-media-tile__title"><?php echo $e($item['title']); ?></span>
+							<span class="dw-media-tile__meta"><?php echo $e($folderLabel($item['folder']) . ' · ' . $size((int)$item['size'])); ?></span>
+						</button>
+						<?php if ($item['withdraw']): ?>
+							<form action="<?php echo $e($action('withdraw')); ?>" method="post" data-media-change data-confirm="<?php echo $e(sprintf($t('MEDIA_WITHDRAW_CONFIRM'), $item['name'])); ?>">
+								<?php echo $keep; ?><input type="hidden" name="ref" value="<?php echo $e($item['ref']); ?>">
+								<button type="submit" class="dw-media-tile__withdraw"><?php echo $e($t('MEDIA_WITHDRAW')); ?></button>
+							</form>
+						<?php endif; ?>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+			<?php if ($found['pages'] > 1): ?>
+				<nav class="dw-media-select__pages" aria-label="<?php echo $e($t('MEDIA_PAGES')); ?>">
+					<button type="button" class="dw-btn" data-media-page="<?php echo $found['page'] - 1; ?>"<?php echo $found['page'] <= 1 ? ' disabled' : ''; ?>><?php echo $e($t('MEDIA_PREVIOUS')); ?></button>
+					<span><?php echo $e(sprintf($t('MEDIA_PAGE'), $found['page'], $found['pages'])); ?></span>
+					<button type="button" class="dw-btn" data-media-page="<?php echo $found['page'] + 1; ?>"<?php echo $found['page'] >= $found['pages'] ? ' disabled' : ''; ?>><?php echo $e($t('MEDIA_NEXT')); ?></button>
+				</nav>
+			<?php endif; ?>
+		<?php else: ?>
+			<p class="dw-media-select__empty"><?php echo $e($t($this->query !== '' || $this->folder !== '' || $this->show !== '' ? 'MEDIA_NONE_FOUND' : ($this->kind === 'image' ? 'MEDIA_NONE_IMAGES' : 'MEDIA_NONE'))); ?></p>
+		<?php endif; ?>
+
+		<form class="dw-media-select__upload" action="<?php echo $e($action('upload')); ?>" method="post" enctype="multipart/form-data" data-media-change>
+			<?php echo $keep; ?>
+			<label class="dw-btn dw-btn--primary"><?php echo $e($t($this->kind === 'image' ? 'MEDIA_UPLOAD_IMAGE' : 'MEDIA_UPLOAD_FILE')); ?><input type="file" name="files[]" class="dw-media-select__file" data-media-files<?php echo $this->multiple ? ' multiple' : ''; ?><?php echo $this->kind === 'image' ? ' accept="image/*"' : ''; ?>></label>
+			<span class="dw-media-select__hint"><?php echo $e($t('MEDIA_UPLOAD_PUBLIC')); ?></span>
+		</form>
+	<?php else: ?>
+		<p class="dw-media-select__intro"><?php echo $e($t('MEDIA_PUBLISH_INTRO')); ?></p>
+		<?php if ($this->publish): $version = $this->publish['version']; ?>
+			<form class="dw-media-select__publish" action="<?php echo $e($action('publish')); ?>" method="post" data-media-change>
+				<?php echo $keep; ?><input type="hidden" name="source" value="documents"><input type="hidden" name="document" value="<?php echo (int)$this->publish['id']; ?>">
+				<p class="dw-media-select__document"><strong><?php echo $e($this->publish['title']); ?></strong><br><span><?php echo $e(($version['filename'] ?? '') . ' · ' . $size((int)($version['size'] ?? 0))); ?></span></p>
+				<p class="dw-alert dw-alert--warning"><?php echo $e($t('MEDIA_PUBLISH_WARNING')); ?></p>
+				<label class="dw-media-select__confirm"><input type="checkbox" name="confirm" value="1" required> <?php echo $e($t('MEDIA_PUBLISH_CONFIRM')); ?></label>
+				<p><button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($t('MEDIA_PUBLISH')); ?></button> <button type="button" class="dw-btn" data-media-source="documents"><?php echo $e($t('MEDIA_BACK')); ?></button></p>
+			</form>
+		<?php else: ?>
+			<form class="dw-media-select__search" action="<?php echo $e($action('select')); ?>" method="get" data-media-browse role="search">
+				<?php echo $keep; ?><input type="hidden" name="source" value="documents">
+				<label class="dw-media-select__field"><span><?php echo $e($t('MEDIA_SEARCH_DOCUMENTS')); ?></span><input type="search" name="q" value="<?php echo $e($this->query); ?>" placeholder="<?php echo $e($t('MEDIA_SEARCH_HINT')); ?>"></label>
+				<button type="submit" class="dw-btn"><?php echo $e($t('MEDIA_SEARCH_BUTTON')); ?></button>
+			</form>
+			<?php if ($this->documents): ?>
+				<ul class="dw-media-documents">
+					<?php foreach ($this->documents as $document): ?>
+						<li><span><strong><?php echo $e($document['title']); ?></strong><br><span class="dw-media-tile__meta"><?php echo $e($document['version']['filename'] ?? ''); ?></span></span>
+							<button type="button" class="dw-btn" data-media-document="<?php echo (int)$document['id']; ?>"><?php echo $e($t('MEDIA_PUBLISH_CHOOSE')); ?></button></li>
+					<?php endforeach; ?>
+				</ul>
+			<?php elseif ($this->query !== ''): ?>
+				<p class="dw-media-select__empty"><?php echo $e($t('MEDIA_NONE_FOUND')); ?></p>
+			<?php endif; ?>
+		<?php endif; ?>
+	<?php endif; ?>
+
+	<?php if ($this->multiple): ?>
+		<p class="dw-media-select__apply"><button type="button" class="dw-btn dw-btn--primary" data-media-apply disabled data-none="<?php echo $e($t('MEDIA_APPLY_NONE')); ?>" data-many="<?php echo $e($t('MEDIA_APPLY')); ?>"><?php echo $e($t('MEDIA_APPLY_NONE')); ?></button></p>
+	<?php endif; ?>
+</div>

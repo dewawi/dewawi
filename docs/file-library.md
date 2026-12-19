@@ -79,10 +79,10 @@ session context. `users/user edit` is the only allowed `uploads/` folder outside
 
 ### Media manager
 
-| Module, page | Integration | Files | Storage | Owner | Actions | Visibility | Reference | New integration |
-|---|---|---|---|---|---|---|---|---|
-| admin/media (*Medienverwaltung*) | frame `MediaManager/dialog.php` | images, public files | `media/<tenant>/…` | tenant | administrators | public: published through `getPublishedFilePath()` | URLs in CMS blocks, shops, items, categories | B6: selection with an explicit publish step; legacy page stays until every reference is served by the new publication |
-| admin/pageblock edit | picker field `image` of `DEEC_Site_Block` (`data-filemanager="media"`, popup `type=1&field_id=…`, `js/global.js`) | block images | `media/…` | tenant | administrators | public (CMS) | the URL in the block's JSON | B6 |
+| Module, page | Integration | Files | Storage | Owner | Actions | Visibility | Reference | New integration | Test |
+|---|---|---|---|---|---|---|---|---|---|
+| admin/media (*Medienverwaltung*) | frame `MediaManager/dialog.php` | images, public files | `media/<tenant>/…` | tenant | administrators | public: published through `getPublishedFilePath()` | URLs in CMS blocks, shops, items, categories | **B6 available**: the media selection (`data-media-picker`, `admin/media/select`, [public-media.md](public-media.md)) with upload, explicit publishing from the documents and withdrawal while unused; the legacy page stays until every caller uses the selection (B7) | `tests/media/run.py` |
+| admin/pageblock edit | picker field `image` of `DEEC_Site_Block` (`data-filemanager="media"`, popup `type=1&field_id=…`, `js/global.js`) | block images | `media/…` | tenant | administrators | public (CMS) | the URL in the block's JSON | B6 selection available; switching the fields hero/image_text/card `image` and the shop logo (`shop/edit`, base `header`) is done by the website and shop work (W9 B), with the server check `PublicMedia::reference()` | `tests/media/run.py` (selection); integration: website tests |
 
 ### Editors and other entries
 
@@ -126,5 +126,11 @@ have been taken over (or are offered read-only through the stored-file route).
 
 **Media manager** (`library/MediaManager`), callers left: admin/media (*Medienverwaltung*), the
 image fields of `DEEC_Site_Block` (`data-filemanager="media"`, admin/pageblock edit) and the view
-helper `MediaManager()`. Public media need a selection with an explicit publish step (B6), which is
-not built yet; until then every media entry stays as it is.
+helper `MediaManager()`. The selection with an explicit publish step (B6, [public-media.md](public-media.md))
+is available; the callers are switched one by one (page blocks and shop logo: website and shop work).
+The media manager and its entries stay until no caller is left; closing them is a separate decision
+(B7), not part of B6.
+
+**Uploading whole folders at a record (B4)** is still open: *Dateien hochladen* in the documents block
+of a record takes several files, not a folder; whole folders are taken by the documents page only. The
+media selection does not need it.

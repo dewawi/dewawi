@@ -12,11 +12,15 @@ class Contacts_Model_DbTable_Emailattachment extends DEEC_Model_DbTable_Entity
 	public function getPublishedFilePath(string $relative): ?string
 	{
 		if (!Zend_Registry::isRegistered('SiteContext')) return null;
-		$site = Zend_Registry::get('SiteContext');
+		return self::publishedPath((int)Zend_Registry::get('SiteContext')->getClientId(), $relative);
+	}
+
+	// The stored path of a public media file of $owner (with or without its tenant folder), null when it is not public.
+	public static function publishedPath(int $owner, string $relative): ?string
+	{
 		$thumb = str_starts_with($relative, 'cache/thumbs/media/');
 		$relative = preg_replace('~^cache/thumbs/media/~', 'media/', $relative);
 		if (!preg_match('~^media/(?:([0-9]+)/([0-9]+)/([0-9]+)/)?(.+)$~D', $relative, $parts)) return null;
-		$owner = (int)$site->getClientId();
 		if ($owner < 1) return null;
 		$shard = (new DEEC_Directory())->getShortUrl($owner);
 		if ($parts[3] !== '' && implode('/', array_slice($parts, 1, 3)) !== $shard) return null;

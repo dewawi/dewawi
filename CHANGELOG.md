@@ -8,6 +8,13 @@ Entwicklungsstand.
 
 ### Neue Funktionen
 
+- Öffentliche Medien: Felder für Bilder und Dateien öffentlicher Seiten können als Medienauswahl
+  erscheinen (`data-media-picker`): Vorschau, verständlicher Name, *Ändern*, *Entfernen*; ein Dialog mit
+  Suche, Ordner- und Typfilter, Seiten für große Bestände, Hochladen (sofort öffentlich, ohne
+  Überschreiben) und Mehrfachauswahl, wo ein Feld mehrere Dateien nimmt. Niemand tippt Pfade oder IDs.
+  Eine Unterlage wird nur auf ausdrückliche Bestätigung als Kopie veröffentlicht; das Original bleibt
+  privat. *Veröffentlichung zurückziehen* ist nur möglich, solange keine Seite die Datei verwendet.
+  Bestehende Medienadressen bleiben gültig. Siehe [Öffentliche Medien](docs/public-media.md).
 - Unterlagen: geschützte Dateiablage `files/library/<Mandant>/<xx>/<SHA-256>` innerhalb der
   Installation mit einem gemeinsamen Schreib- und Lesepfad für alle Module (`DEEC_Storage`). Unter
   *Einstellungen › System › Dateiablage* prüft der Systembetreiber im Browser, ob der Webserver die
