@@ -521,7 +521,7 @@ class DocumentsController extends Zend_Controller_Action
 		$this->_helper->layout->disableLayout();
 	}
 
-	private function partialFailure(Exception $exception): void
+	private function partialFailure(Throwable $exception): void
 	{
 		$this->failure($exception);
 		$this->_helper->layout->disableLayout();
@@ -604,13 +604,31 @@ class DocumentsController extends Zend_Controller_Action
 		return $id;
 	}
 
-	private function failure(Exception $exception): void
+	// A failure the actions do not catch themselves: the tables missing before the update are answered as unavailable.
+	public function dispatch($action)
 	{
-		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405, 409], true) ? $exception->getCode() : 500;
+		try {
+			parent::dispatch($action);
+		} catch (Zend_Db_Exception | PDOException $exception) {
+			if (!Application_Service_Documents::pending($exception)) throw $exception;
+			$this->failure($exception);
+			if ($this->getRequest()->isXmlHttpRequest()) $this->_helper->layout->disableLayout();
+			$this->getResponse()->setBody($this->view->render('documents/error.phtml'));
+		}
+	}
+
+	private function failure(Throwable $exception): void
+	{
+		$pending = Application_Service_Documents::pending($exception);
+		$code = $pending ? 503 : ($exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405, 409], true) ? $exception->getCode() : 500);
 		if ($code === 500) error_log('Documents failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
 		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), self::POSTS, true) ? 'POST' : 'GET, HEAD', true);
-		$this->view->documentsError = $this->view->translate([403 => 'DOCSTORE_DENIED', 500 => 'DOCSTORE_FAILED'][$code] ?? 'DOCSTORE_NOT_FOUND');
+		if ($pending) $this->getResponse()->setHeader('Retry-After', '60', true)->setHeader('Cache-Control', 'no-store', true);
+		$this->view->documentsPending = $pending;
+		// The operator of the installation runs the update (admin/updates).
+		$this->view->documentsUpdate = $pending && DEEC_SystemOperator::allowed();
+		$this->view->documentsError = $this->view->translate([403 => 'DOCSTORE_DENIED', 500 => 'DOCSTORE_FAILED', 503 => 'DOCSTORE_UPDATE_PENDING'][$code] ?? 'DOCSTORE_NOT_FOUND');
 		// Without access the way back to the overview would only lead here again.
 		$this->view->documentsBack = $this->documents !== null;
 		$this->_helper->viewRenderer->setRender('error');

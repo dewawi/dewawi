@@ -1147,6 +1147,10 @@ Entwicklungsstand.
   [Dateiablage](docs/documents.md#file-storage-fileslibrary)), dann je Mandant „In die Ablage
   übernehmen“. Bis dahin bleibt alles am bisherigen Ort. Keine SQL-Migration. Sicherungen enthalten
   `files/library/` mit `files/`.
+- Unterlagen vor dem Datenbank-Update: Solange Migration `1.1.9-1.2.0/035-document-library.sql` nicht
+  ausgeführt ist, melden die Unterlagen *Die Unterlagen stehen nach dem ausstehenden Datenbank-Update
+  zur Verfügung* (HTTP 503) statt eines Fehlers; der Systembetreiber erhält einen Link zu den Updates.
+  Die Anfrage selbst migriert nichts.
 - Migrationen über Administration → System → Updates (M1/M2G) ausführen.
 - Ein Plan mit einer der Migrationen `1.1.9-1.2.0/023`, `024`, `027`, `028`, `031`, `032` oder `034`
   (KI-Hinweise, Wiedervorlage, Antwortvorschläge, Firmenwissen, Unterlagen, Unterlagen im Entwurf) läuft über den Terminalweg: den nach der Freigabe

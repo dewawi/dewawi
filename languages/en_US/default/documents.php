@@ -168,6 +168,8 @@ return [
 	'DOCSTORE_DENIED' => 'You have no access to the documents. An administrator grants it in user management.',
 	'DOCSTORE_NOT_FOUND' => 'The document or folder does not exist or is not released for you.',
 	'DOCSTORE_FAILED' => 'The documents could not be loaded. Please try again later.',
+	'DOCSTORE_UPDATE_PENDING' => 'The documents are available after the pending database update.',
+	'DOCSTORE_UPDATE_OPEN' => 'Check the update now',
 	'DOCSTORE_READERS_EMAIL' => 'earlier release: everyone with email access (kept)',
 	'DOCSTORE_NONE_CHOSEN' => 'Please select files first.',
 	'DOCSTORE_CONFIRM' => 'Please confirm the withdrawal.',

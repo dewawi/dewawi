@@ -168,6 +168,8 @@ return [
 	'DOCSTORE_DENIED' => 'Sie haben keinen Zugriff auf die Unterlagen. Das Recht vergibt ein Administrator in der Benutzerverwaltung.',
 	'DOCSTORE_NOT_FOUND' => 'Die Unterlage oder der Ordner ist nicht vorhanden oder für Sie nicht freigegeben.',
 	'DOCSTORE_FAILED' => 'Die Unterlagen konnten nicht geladen werden. Bitte versuchen Sie es später erneut.',
+	'DOCSTORE_UPDATE_PENDING' => 'Die Unterlagen stehen nach dem ausstehenden Datenbank-Update zur Verfügung.',
+	'DOCSTORE_UPDATE_OPEN' => 'Update jetzt prüfen',
 	'DOCSTORE_READERS_EMAIL' => 'bisherige Freigabe: alle mit E-Mail-Zugang (beibehalten)',
 	'DOCSTORE_NONE_CHOSEN' => 'Bitte zuerst Dateien auswählen.',
 	'DOCSTORE_CONFIRM' => 'Bitte das Zurückziehen bestätigen.',

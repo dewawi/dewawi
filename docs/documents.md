@@ -353,5 +353,15 @@ refers to `libraryversion` (a draft keeps the version it was bound to). It adds:
 It renames tables, adds keys and foreign keys to existing tables and copies rows, so a plan containing it
 runs on the terminal route. The physical files (`files/library`, task A) are not touched.
 
+**Before 035 has run** (new code, database not updated yet) the tables `library*` do not exist. The
+documents page, the documents block of a record and the other documents requests then answer
+`503 Service Unavailable` (`Retry-After: 60`, `Cache-Control: no-store`) with *Die Unterlagen stehen nach
+dem ausstehenden Datenbank-Update zur Verfügung*: the full page in the layout, the block within the
+record, and for the operator of the installation a link to *Update jetzt prüfen* (`admin/updates`).
+`Application_Service_Documents::pending()` decides this only when a database error reports a missing
+`library*` table *and* the migration history (`dewawi_schema_migration`) has neither 035 nor a snapshot
+from 1.2.0 on completed (no history table: nothing has run). Nothing is migrated or created by the
+request, and every other failure, also a missing table after 035, stays an error (500, logged).
+
 After the update, administrators decide who reads or manages documents: *Benutzer bearbeiten >
 Berechtigungen > DEFAULT > documents* (*Ansehen* to read, *Bearbeiten* to manage).

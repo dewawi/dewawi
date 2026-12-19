@@ -31,6 +31,8 @@ final class Application_Service_Documents
 	public const DETAIL = 100;
 	public const DEPTH = 12;
 	public const RESULTS = 50;
+	// The migration that creates the tables of the documents.
+	public const MIGRATION = '1.1.9-1.2.0/035-document-library.sql';
 	// Words in names of files and folders that tell the kind of a document.
 	private const KINDS = ['datasheet' => '(?:daten|produkt|technisches\s?)blatt|datasheet|data\s?sheet|spec(?:ification)?s?', 'manual' => '(?:montage|bedienungs|betriebs|installations|gebrauchs)?anleitung|handbuch|manual|instructions?',
 		'certificate' => 'zertifikat|zulassung|konformit\w*|certificate|declaration', 'spareparts' => 'ersatzteil\w*|spare\s?parts?', 'pricelist' => 'preisliste|preise|price\s?list|prices',
@@ -59,6 +61,25 @@ final class Application_Service_Documents
 	{
 		$context = DEEC_Permission::home();
 		return $context ? new self(DEEC_Database::adapter(), ...$context) : null;
+	}
+
+	/**
+	 * Whether $exception reports a missing table of the documents while their migration is still pending: neither run
+	 * nor covered by a snapshot from 1.2.0 on in the migration history (no history: nothing has run). The documents are
+	 * unavailable until the update then; any other failure, also a missing table after the migration, stays an error.
+	 */
+	public static function pending(Throwable $exception): bool
+	{
+		$missing = static fn(Throwable $error) => str_contains($error->getMessage(), '42S02');
+		for ($cause = $exception; $cause && !($missing($cause) && preg_match('/\blibrary[a-z]*\b/', $cause->getMessage())); $cause = $cause->getPrevious());
+		if (!$cause) return false;
+		try {
+			$done = DEEC_Database::adapter()->fetchCol("SELECT migration_id FROM dewawi_schema_migration WHERE status = 'completed' AND (migration_id = ? OR migration_id LIKE 'snapshot/%')", [self::MIGRATION]);
+		} catch (Zend_Db_Exception $error) {
+			return $missing($error);
+		}
+		foreach ($done as $id) if ($id === self::MIGRATION || version_compare(substr($id, strlen('snapshot/')), '1.2.0', '>=')) return false;
+		return true;
 	}
 
 	/** The connection of the documents (DEEC_Database): one per request, also for changes of several tables. */
