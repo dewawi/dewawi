@@ -207,7 +207,7 @@ check(one("SELECT COUNT(*) FROM libraryplace p JOIN libraryfolder f ON f.id = p.
       and one("SELECT COUNT(*) FROM libraryplace p JOIN libraryfolder f ON f.id = p.folderid JOIN libraryversion v ON v.knowledgeid = p.knowledgeid WHERE p.clientid = 23 AND f.name = 'i-350' AND v.filename = 'Datenblatt.pdf'") == '1',
       'The same name in two folders: two documents')
 check(one("SELECT GROUP_CONCAT(DISTINCT status ORDER BY status) FROM libraryversion WHERE clientid = 23") == 'image,office,ok', 'Statuses: read, image, office')
-stored = php(r'''$ok = 0; foreach ($db->fetchAll('SELECT size, sha256 FROM libraryversion WHERE clientid = 23') as $row) { Mail_Model_Database::read(Mail_Model_Database::knowledgePath(23, $row['sha256']), (int)$row['size'], $row['sha256']); $ok++; }
+stored = php(r'''$ok = 0; foreach ($db->fetchAll('SELECT size, sha256 FROM libraryversion WHERE clientid = 23') as $row) if (DEEC_Storage::state(Application_Service_DocumentStorage::place(23, $row['sha256']), (int)$row['size'], $row['sha256']) === 'ok') $ok++;
 echo json_encode($ok);''')
 check(stored == files() == int(one('SELECT COUNT(DISTINCT sha256) FROM libraryversion WHERE clientid = 23')), 'Each content stored once, privately below the tenant, intact')
 
@@ -302,8 +302,8 @@ check(len(bergcold) == 39 and sum(p.endswith('.pdf') for p, _ in bergcold) == 36
 cold_admin, cold_second = Session(6105, tenant=25), Session(6106, tenant=25)
 cold_files = lambda: int(one('SELECT COUNT(*) FROM libraryversion WHERE clientid = 25'))
 cold_folders = lambda: sorted(php(r'''echo json_encode($db->fetchCol("SELECT CONCAT(COALESCE(p.name, ''), '/', f.name) FROM libraryfolder f LEFT JOIN libraryfolder p ON p.id = f.parentid WHERE f.clientid = 25"));'''))
-SHORT = php('echo json_encode((new DEEC_Directory())->getShortUrl(25));')
-tenant_dir = work/'files/mail'/SHORT
+# The tenant's storage folder: below files/library once the library is protected, before that the older place below files/mail.
+store = work/php("echo json_encode(dirname(Application_Service_DocumentStorage::place(25, str_repeat('0', 64)), 2));")
 log_lines = lambda: [line.split('failed: ', 1)[1] for line in (work/'http.log').read_text(errors='replace').splitlines() if 'Documents import of a file failed: ' in line]
 LOGGED = re.compile(r'ref=([0-9a-f]{8}) step=(store|record|process) class=(storage|conflict|database|data|internal)(?: cause=(path|directory|write|link))?(?: sqlstate=([0-9A-Z]{5}))? type=[A-Za-z_\\]+')
 status, answer = cold_admin.check(bergcold)
@@ -314,11 +314,11 @@ cold_queue = [entry for entry, checked in zip(bergcold, answer['files']) if chec
 parts = [cold_queue[start:start + 10] for start in range(0, len(cold_queue), 10)]
 
 # 1. The tenant's storage folder exists but the web server may not write below it (made by another user, e.g. the worker).
-tenant_dir.mkdir(parents=True, exist_ok=True)
-os.chmod(tenant_dir, 0o555)
+store.mkdir(parents=True, exist_ok=True)
+os.chmod(store, 0o555)
 logged = len(log_lines())
 status, answer = cold_admin.send(parts[0])
-os.chmod(tenant_dir, 0o755)
+os.chmod(store, 0o755)
 states = [entry['state'] for entry in answer['files']]
 check(status == 200 and states == ['failed'] + ['untried'] * 9 and [entry['path'] for entry in answer['files']] == [path for path, _ in parts[0]], 'Storage unavailable: the first file fails, the rest of the part is not tried: ' + json.dumps(states))
 ref = answer['files'][0]['ref']
@@ -326,14 +326,15 @@ check(answer['halt'] == f'nicht gespeichert: Speicher nicht verfügbar. Bitte Ve
 check((cold_files(), cold_folders()) == (0, []), 'No folder and no version without the stored file')
 new = log_lines()[logged:]
 check(len(new) == 1 and LOGGED.fullmatch(new[0]) and LOGGED.fullmatch(new[0]).groups()[:4] == (ref, 'store', 'storage', 'directory'), 'One log line for the operator: ' + json.dumps(new))
-check(not any(word in line for line in log_lines() for word in ['Bergcold', '.pdf', 'Datenblatt', str(work), 'files/mail']), 'The log names no file, path or content')
+check(not any(word in line for line in log_lines() for word in ['Bergcold', '.pdf', 'Datenblatt', str(work), 'files/mail', 'files/library']), 'The log names no file, path or content')
 
 # 2. A symbolic link below the storage: refused like an unavailable storage, nothing written through it.
 elsewhere = work/'elsewhere'
 elsewhere.mkdir(exist_ok=True)
-(tenant_dir/'knowledge').symlink_to(elsewhere, target_is_directory=True)
+store.rmdir()
+store.symlink_to(elsewhere, target_is_directory=True)
 status, answer = cold_admin.send(parts[0][:2])
-(tenant_dir/'knowledge').unlink()
+store.unlink()
 check([entry['state'] for entry in answer['files']] == ['failed', 'untried'] and LOGGED.fullmatch(log_lines()[-1]).group(4) == 'path' and not any(elsewhere.iterdir()) and cold_files() == 0, 'A symbolic link is never followed')
 
 # 3. The database refuses every file (data of the file): each fails on its own, all are tried, nothing is half recorded.
@@ -353,7 +354,7 @@ check(len(results) == 37 and {entry['state'] for entry in results} == {'failed'}
 check(results[0]['text'].startswith('nicht gespeichert: die Angaben zur Datei wurden nicht angenommen.') and cold_files() == 0 and cold_folders() == ['/Einzeln'], 'No folder created for files that failed')
 check(all(LOGGED.fullmatch(line) and LOGGED.fullmatch(line).group(5) == '23000' for line in log_lines()[logged:]) and len(log_lines()) - logged == 37, 'Logged with the SQLSTATE only')
 # The bytes were stored before the database refused: unreferenced content stays for the read-only reconciliation, never a reference without bytes.
-stored_now = sorted(p.name for p in (tenant_dir/'knowledge').rglob('*') if p.is_file())
+stored_now = sorted(p.name for p in store.rglob('*') if p.is_file())
 check(len(stored_now) == 37 and not any(name.endswith('.tmp') for name in stored_now), 'Stored content stays without reference; no temporary file is left: %d' % len(stored_now))
 
 # 4. A database error of all files in the middle of a part: what came before is kept, the rest is not tried.
@@ -423,7 +424,7 @@ def upload(session, entries):
         body += f'--{boundary}\r\nContent-Disposition: form-data; name="files[]"; filename="{name}"\r\nContent-Type: application/pdf\r\n\r\n'.encode() + content + b'\r\n'
     return session.open('/documents/upload', body + f'--{boundary}--\r\n'.encode(), {'Content-Type': f'multipart/form-data; boundary={boundary}'})
 # Every level is locked: a content whose first two hex digits match an existing folder is written into that folder.
-locked = [tenant_dir/'knowledge'] + [path for path in (tenant_dir/'knowledge').iterdir() if path.is_dir()]
+locked = [store] + [path for path in store.iterdir() if path.is_dir()]
 for path in locked:
     os.chmod(path, 0o555)
 answer = upload(cold_admin, [('Ohne Skript 1.pdf', cold['p35']), ('Ohne Skript 2.pdf', cold['p34'])])

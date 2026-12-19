@@ -197,10 +197,16 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/documents_storage_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/record_documents_flow.py'), str(work), address])
+        # Documents in the editor and in proposals once the library is protected (a passed protection check): their files lie
+        # in files/library and are checked there; the stages before use the older place.
+        if not result.returncode:
+            result = subprocess.run(['php', '-r', f"require {str(root/'tests/mail/bootstrap.php')!r}; $p = DEEC_Storage::probe(); exit(DEEC_Storage::judge($p['token'], array_fill(0, count($p['paths']), '')) === 'protected' ? 0 : 1);"], env=env)
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/compose_documents.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/suggest_documents.py'), str(work), address])
+        if not result.returncode:
+            (work/'files/library/protection.json').unlink()
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/move_flow.py'), str(work), address])
         if not result.returncode:

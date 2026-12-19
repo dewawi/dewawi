@@ -322,7 +322,7 @@ check([d[:4] for d in offered(body)][:2] == [('Datenblatt K40 Variante B', 'ok',
 rules(DOCS['manual'], {'send': ''})
 
 # Text and documents together or nothing: a stored file that changed makes the whole take fail, also the new draft.
-path = work/php(f"$row = $db->fetchRow('SELECT clientid, sha256 FROM libraryversion WHERE id = {MANUAL}'); echo json_encode(Mail_Model_Database::knowledgePath((int)$row['clientid'], $row['sha256']));")
+path = work/php(f"$row = $db->fetchRow('SELECT clientid, sha256 FROM libraryversion WHERE id = {MANUAL}'); echo json_encode(Application_Service_DocumentStorage::place((int)$row['clientid'], $row['sha256']));")
 original = path.read_bytes()
 body = section(page(writer, THIRD))
 drafts = DRAFTS()

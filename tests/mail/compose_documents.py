@@ -206,8 +206,7 @@ def files(draft):
 def central(file_id):
     """The stored original of a version: present and unchanged."""
     return php(f'''$row = $db->fetchRow('SELECT clientid, sha256, size FROM libraryversion WHERE id = {file_id}');
-$path = Mail_Model_Database::knowledgePath((int)$row['clientid'], $row['sha256']);
-echo json_encode(is_file(BASE_PATH . '/' . $path) && hash_file('sha256', BASE_PATH . '/' . $path) === $row['sha256']);''')
+echo json_encode(DEEC_Storage::state(Application_Service_DocumentStorage::place((int)$row['clientid'], $row['sha256']), (int)$row['size'], $row['sha256']) === 'ok');''')
 
 
 def location(response):
@@ -363,12 +362,22 @@ php(f"$db->update('libraryversion', ['validuntil' => gmdate('Y-m-d', time() - 86
 response, sent, _ = send('expired')
 check('error=MAIL_COMPOSE_DOCUMENT_CHECK' in location(response) and sent == 0 and kept() and state() in ('invalid', 'superseded'), 'Validity ended: not sent: ' + state())
 php(f"$db->update('libraryversion', ['validuntil' => null], ['id = ?' => {v3}]); echo 'null';")
-# 5. The stored bytes changed: never sent.
-path = work/php(f"$row = $db->fetchRow('SELECT clientid, sha256 FROM libraryversion WHERE id = {v3}'); echo json_encode(Mail_Model_Database::knowledgePath((int)$row['clientid'], $row['sha256']));")
+# 5. The stored bytes changed or are gone: never sent. An intact copy at the older place below files/mail never stands in
+# for a damaged file in the protected library.
+path, older = [work/p for p in php(f"$row = $db->fetchRow('SELECT clientid, sha256 FROM libraryversion WHERE id = {v3}'); $c = (int)$row['clientid'];"
+                                    " echo json_encode([Application_Service_DocumentStorage::place($c, $row['sha256']), Application_Service_DocumentStorage::old($c, $row['sha256'])]);")]
 original = path.read_bytes()
+if older != path:
+    older.parent.mkdir(parents=True, exist_ok=True)
+    older.write_bytes(original)
 path.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
 response, sent, _ = send('defect')
-check('error=MAIL_COMPOSE_DOCUMENT_CHECK' in location(response) and sent == 0 and kept(), 'Changed bytes: not sent')
+check('error=MAIL_COMPOSE_DOCUMENT_CHECK' in location(response) and sent == 0 and kept(), 'Changed bytes: not sent' + (', an intact older copy does not stand in' if older != path else ''))
+if older != path:
+    older.unlink()
+path.unlink()
+response, sent, _ = send('missing')
+check('error=MAIL_COMPOSE_DOCUMENT_CHECK' in location(response) and sent == 0 and kept(), 'File gone: not sent')
 path.write_bytes(original)
 # The other tenant cannot attach this tenant's version to its own draft.
 status, page, _ = foreign.get('/mail/compose/edit')
