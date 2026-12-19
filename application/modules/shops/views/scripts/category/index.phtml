@@ -276,9 +276,9 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 								<div class="col-md-5">
 									<p style="margin-bottom: 0;">
 										<?php if($hasSpecial) : ?>
-											<strong style="color: #008000;"><?php echo $this->translate('SHOPS_SPECIAL_PRICE'); ?> <?php echo $itemPrice['formattedspecialprice']; ?>
+											<strong class="dw-special-price"><?php echo $this->translate('SHOPS_SPECIAL_PRICE'); ?> <?php echo $itemPrice['formattedspecialprice']; ?>
 												<?php if ($discountPct !== null): ?>
-													<span class="badge bg-danger ms-2" style="color: #ffffff;">-<?= $discountPct; ?>%</span>
+													<span class="badge text-bg-danger ms-2">-<?= $discountPct; ?>%</span>
 												<?php endif; ?>
 											</strong> *<br>
 											<?php if ($base > $special) : ?><span style="text-decoration: line-through;"><?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?php echo $itemPrice['formatted']; ?></span><br><?php endif; ?>

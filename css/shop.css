@@ -1,12 +1,12 @@
 /* Website theme: a theme file in css/themes/<name>.css only overrides these properties, so all sites share one set of templates.
-   Defaults keep the standard look; text colors reach at least 4.5:1 against their background. */
+   Text colors reach at least 4.5:1 on the surface, the alternate surface and the information background. */
 :root {
 	--dw-site-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif;
 	--dw-site-font-family-heading: var(--dw-site-font-family);
 	--dw-site-color-text: #212529;
 	--dw-site-color-text-muted: #5b6770;
-	--dw-site-color-primary: #0d6efd;
-	--dw-site-color-primary-hover: #0a58ca;
+	--dw-site-color-primary: #0b5ed7;
+	--dw-site-color-primary-hover: #0950b8;
 	--dw-site-color-primary-text: #fff;
 	--dw-site-color-accent: #117a8b;
 	--dw-site-color-accent-hover: #0e6574;
@@ -18,7 +18,76 @@
 	--dw-site-color-header-text-hover: #000;
 	--dw-site-color-footer: #343a40;
 	--dw-site-color-footer-text: #fff;
+	--dw-site-color-surface: #fff;
+	--dw-site-color-text-secondary: #3c4650;
+	--dw-site-color-border: #dee2e6;
+	--dw-site-color-focus: #005fcc;
+	--dw-site-color-focus-on-dark: #ffbf47;
+	--dw-site-color-danger: #b02a37;
+	--dw-site-color-success: #1b7030;
+	--dw-site-color-success-text: #fff;
+	--dw-site-color-warning: #9a5b00;
+	--dw-site-color-warning-bg: #fff8e6;
+	--dw-site-color-info-bg: #f7fbff;
+	--dw-site-color-info-border: #e3edf5;
+	--dw-site-color-surface-subtle: #f8f9fa;
+	--dw-site-color-image-bg: var(--dw-site-color-surface-subtle);
+	--dw-site-font-size-base: 1rem;
+	--dw-site-line-height: 1.5;
 	--dw-site-radius: .25rem;
+	--dw-site-card-radius: var(--dw-site-radius);
+	--dw-site-logo-max-height: 75px;
+	--dw-site-container-width: 1320px;
+}
+
+/* Bootstrap 5.3 components read these properties; the website theme drives them in light and dark mode. */
+:root,
+[data-bs-theme] {
+	--bs-body-font-family: var(--dw-site-font-family);
+	--bs-body-font-size: var(--dw-site-font-size-base);
+	--bs-body-line-height: var(--dw-site-line-height);
+	--bs-body-color: var(--dw-site-color-text);
+	--bs-body-bg: var(--dw-site-color-surface);
+	--bs-secondary-color: var(--dw-site-color-text-muted);
+	--bs-tertiary-bg: var(--dw-site-color-surface-alt);
+	--bs-border-color: var(--dw-site-color-border);
+	--bs-border-radius: var(--dw-site-radius);
+	--bs-heading-color: inherit;
+	--bs-focus-ring-color: color-mix(in srgb, var(--dw-site-color-focus) 25%, transparent);
+	--bs-form-invalid-color: var(--dw-site-color-danger);
+	--bs-form-invalid-border-color: var(--dw-site-color-danger);
+	--bs-form-valid-color: var(--dw-site-color-success);
+	--bs-form-valid-border-color: var(--dw-site-color-success);
+	color-scheme: light;
+}
+
+[data-bs-theme="dark"] {
+	color-scheme: dark;
+}
+
+.text-danger {
+	color: var(--dw-site-color-danger) !important;
+}
+
+.card {
+	--bs-card-border-radius: var(--dw-site-card-radius);
+	--bs-card-bg: var(--dw-site-color-surface);
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+	border-color: var(--dw-site-color-focus);
+	box-shadow: 0 0 0 .25rem color-mix(in srgb, var(--dw-site-color-focus) 25%, transparent);
+}
+
+.dw-special-price {
+	color: var(--dw-site-color-success);
+}
+
+.form-check-input:checked {
+	border-color: var(--dw-site-color-primary);
+	background-color: var(--dw-site-color-primary);
 }
 
 /* Full-width section on the alternate surface, as on the established category, cart and contact pages. */
@@ -58,60 +127,72 @@ a:hover {
 }
 
 .btn {
-	border-radius: var(--dw-site-radius);
+	--bs-btn-border-radius: var(--dw-site-radius);
 }
 
-.btn-primary,
-.btn-primary.disabled,
-.btn-primary:disabled {
-	border-color: var(--dw-site-color-primary);
-	background-color: var(--dw-site-color-primary);
-	color: var(--dw-site-color-primary-text);
-}
-
-.btn-primary:hover,
-.btn-primary:focus,
-.btn-primary:not(:disabled):not(.disabled):active,
-.btn-primary:not(:disabled):not(.disabled).active {
-	border-color: var(--dw-site-color-primary-hover);
-	background-color: var(--dw-site-color-primary-hover);
-	color: var(--dw-site-color-primary-text);
+.btn-primary {
+	--bs-btn-color: var(--dw-site-color-primary-text);
+	--bs-btn-bg: var(--dw-site-color-primary);
+	--bs-btn-border-color: var(--dw-site-color-primary);
+	--bs-btn-hover-color: var(--dw-site-color-primary-text);
+	--bs-btn-hover-bg: var(--dw-site-color-primary-hover);
+	--bs-btn-hover-border-color: var(--dw-site-color-primary-hover);
+	--bs-btn-active-color: var(--dw-site-color-primary-text);
+	--bs-btn-active-bg: var(--dw-site-color-primary-hover);
+	--bs-btn-active-border-color: var(--dw-site-color-primary-hover);
+	--bs-btn-disabled-color: var(--dw-site-color-primary-text);
+	--bs-btn-disabled-bg: var(--dw-site-color-primary);
+	--bs-btn-disabled-border-color: var(--dw-site-color-primary);
 }
 
 .btn-outline-primary {
-	border-color: var(--dw-site-color-primary);
-	color: var(--dw-site-color-primary);
+	--bs-btn-color: var(--dw-site-color-primary);
+	--bs-btn-border-color: var(--dw-site-color-primary);
+	--bs-btn-hover-color: var(--dw-site-color-primary-text);
+	--bs-btn-hover-bg: var(--dw-site-color-primary);
+	--bs-btn-hover-border-color: var(--dw-site-color-primary);
+	--bs-btn-active-color: var(--dw-site-color-primary-text);
+	--bs-btn-active-bg: var(--dw-site-color-primary);
+	--bs-btn-active-border-color: var(--dw-site-color-primary);
+	--bs-btn-disabled-color: var(--dw-site-color-primary);
+	--bs-btn-disabled-border-color: var(--dw-site-color-primary);
 }
 
-.btn-outline-primary:hover,
-.btn-outline-primary:not(:disabled):not(.disabled):active,
-.btn-outline-primary:not(:disabled):not(.disabled).active {
-	border-color: var(--dw-site-color-primary);
-	background-color: var(--dw-site-color-primary);
-	color: var(--dw-site-color-primary-text);
+/* Search, filters and other secondary actions. */
+.btn-outline-secondary {
+	--bs-btn-color: var(--dw-site-color-text-muted);
+	--bs-btn-border-color: var(--dw-site-color-text-muted);
+	--bs-btn-hover-color: var(--dw-site-color-surface);
+	--bs-btn-hover-bg: var(--dw-site-color-text-muted);
+	--bs-btn-hover-border-color: var(--dw-site-color-text-muted);
+	--bs-btn-active-color: var(--dw-site-color-surface);
+	--bs-btn-active-bg: var(--dw-site-color-text-muted);
+	--bs-btn-active-border-color: var(--dw-site-color-text-muted);
+	--bs-btn-disabled-color: var(--dw-site-color-text-muted);
+	--bs-btn-disabled-border-color: var(--dw-site-color-text-muted);
 }
 
 /* Inquiry and secondary calls to action. */
-.btn-info,
-.btn-info.disabled,
-.btn-info:disabled {
-	border-color: var(--dw-site-color-accent);
-	background-color: var(--dw-site-color-accent);
-	color: var(--dw-site-color-accent-text);
-}
-
-.btn-info:hover,
-.btn-info:focus,
-.btn-info:not(:disabled):not(.disabled):active {
-	border-color: var(--dw-site-color-accent-hover);
-	background-color: var(--dw-site-color-accent-hover);
-	color: var(--dw-site-color-accent-text);
+.btn-info {
+	--bs-btn-color: var(--dw-site-color-accent-text);
+	--bs-btn-bg: var(--dw-site-color-accent);
+	--bs-btn-border-color: var(--dw-site-color-accent);
+	--bs-btn-hover-color: var(--dw-site-color-accent-text);
+	--bs-btn-hover-bg: var(--dw-site-color-accent-hover);
+	--bs-btn-hover-border-color: var(--dw-site-color-accent-hover);
+	--bs-btn-active-color: var(--dw-site-color-accent-text);
+	--bs-btn-active-bg: var(--dw-site-color-accent-hover);
+	--bs-btn-active-border-color: var(--dw-site-color-accent-hover);
+	--bs-btn-disabled-color: var(--dw-site-color-accent-text);
+	--bs-btn-disabled-bg: var(--dw-site-color-accent);
+	--bs-btn-disabled-border-color: var(--dw-site-color-accent);
 }
 
 @media (min-width: 1400px) {
-  .container {
-	max-width: 1320px;
-  }
+	.container,
+	.container-xxl {
+		max-width: var(--dw-site-container-width);
+	}
 }
 
 .dw-skip-link {
@@ -121,8 +202,8 @@ a:hover {
 	z-index: 2000;
 	padding: .75rem 1rem;
 	border-radius: .25rem;
-	background: #fff;
-	color: #000;
+	background: var(--dw-site-color-surface);
+	color: var(--dw-site-color-text);
 	font-weight: 700;
 	transform: translateY(-200%);
 }
@@ -137,7 +218,7 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
-	outline: 3px solid #005fcc !important;
+	outline: 3px solid var(--dw-site-color-focus) !important;
 	outline-offset: 3px !important;
 	box-shadow: none;
 }
@@ -148,11 +229,11 @@ footer a:focus-visible,
 footer button:focus-visible,
 .carousel a:focus-visible,
 .carousel button:focus-visible {
-	outline-color: #ffbf47 !important;
+	outline-color: var(--dw-site-color-focus-on-dark) !important;
 }
 
 #main-content:focus {
-	outline: 3px solid #005fcc;
+	outline: 3px solid var(--dw-site-color-focus);
 	outline-offset: -3px;
 }
 
@@ -163,7 +244,7 @@ footer button:focus-visible,
 	select:focus,
 	textarea:focus,
 	[tabindex]:focus {
-		outline: 3px solid #005fcc !important;
+		outline: 3px solid var(--dw-site-color-focus) !important;
 		outline-offset: 3px !important;
 	}
 }
@@ -190,7 +271,7 @@ footer button:focus-visible,
 	font-size: 1.2rem;
 	font-weight: bold;
 	margin-bottom: 1rem;
-	color: #333;
+	color: var(--dw-site-color-text-secondary);
 }
 
 /* Messages */
@@ -288,7 +369,7 @@ footer button:focus-visible,
 .dw-site-header .navbar-brand img {
 	display: block;
 	max-width: min(280px, 70vw);
-	max-height: 75px;
+	max-height: var(--dw-site-logo-max-height);
 	height: auto;
 }
 
@@ -410,7 +491,7 @@ footer button:focus-visible,
 .dw-mega-menu__heading {
 	display: block;
 	margin-bottom: 1rem;
-	color: #212529;
+	color: var(--dw-site-color-text);
 	font-weight: 700;
 	text-decoration: none;
 }
@@ -433,7 +514,7 @@ footer button:focus-visible,
 
 .dw-mega-menu__links a,
 .dw-mega-menu__flat a {
-	color: #495057;
+	color: var(--dw-site-color-text-secondary);
 	text-decoration: none;
 }
 
@@ -455,7 +536,7 @@ footer button:focus-visible,
 	gap: 1.5rem;
 	margin-top: 2rem;
 	padding-top: 1.25rem;
-	border-top: 1px solid #dee2e6;
+	border-top: 1px solid var(--dw-site-color-border);
 }
 
 .dw-mega-menu__actions a {
@@ -473,7 +554,7 @@ footer button:focus-visible,
 		z-index: 1100;
 		width: 100%;
 		padding: 2.5rem 0;
-		background: #fff;
+		background: var(--dw-site-color-surface);
 		box-shadow: 0 12px 30px rgba(0, 0, 0, .12);
 		opacity: 0;
 		visibility: hidden;
@@ -498,7 +579,7 @@ footer button:focus-visible,
 		min-width: 300px;
 		margin: 0;
 		padding: .625rem 0;
-		background: #fff;
+		background: var(--dw-site-color-surface);
 		box-shadow: 0 2px 5px rgba(0, 0, 0, .2);
 		list-style: none;
 	}
@@ -598,7 +679,7 @@ footer button:focus-visible,
 		gap: 0;
 		margin-left: 0;
 		padding-top: .75rem;
-		border-top: 1px solid #dee2e6;
+		border-top: 1px solid var(--dw-site-color-border);
 	}
 
 	.dw-main-nav .submenu {
@@ -644,14 +725,14 @@ footer button:focus-visible,
 	display: block;
 	max-width: 300px;
 	padding: .625rem;
-	color: #333;
+	color: var(--dw-site-color-text-secondary);
 	text-decoration: none;
 	white-space: normal;
 	overflow-wrap: break-word;
 }
 
 .dw-main-nav .submenu a:hover {
-	background: #f0f0f0;
+	background: var(--dw-site-color-surface-alt);
 }
 
 @media (max-width: 1199.98px) {
@@ -721,12 +802,12 @@ footer .nav-link:hover {
 
 .dw-search-result {
 	padding: 1.5rem 0;
-	border-top: 1px solid #dee2e6;
+	border-top: 1px solid var(--dw-site-color-border);
 	overflow-wrap: anywhere;
 }
 
 .dw-search-result:last-child {
-	border-bottom: 1px solid #dee2e6;
+	border-bottom: 1px solid var(--dw-site-color-border);
 }
 
 .dw-search-result h2 {
@@ -735,7 +816,7 @@ footer .nav-link:hover {
 }
 
 .dw-search-result__type {
-	color: #6c757d;
+	color: var(--dw-site-color-text-muted);
 	font-size: .8rem;
 	font-weight: 700;
 	letter-spacing: .04em;
@@ -778,7 +859,7 @@ footer .submenu a:hover {
 
 #breadcrumb {
 	background-color: var(--dw-site-color-surface-alt);
-	border-bottom: 1px solid #ccc;
+	border-bottom: 1px solid var(--dw-site-color-border);
 }
 
 ol.breadcrumb {
@@ -807,7 +888,7 @@ footer .btn-link {
 	z-index: 1090;
 	max-width: 720px;
 	margin: 0 auto;
-	color: #212529;
+	color: var(--dw-site-color-text);
 }
 
 .dw-consent-panel[hidden] {
@@ -818,7 +899,7 @@ footer .btn-link {
 	padding: 1.25rem;
 	border: 1px solid #6c757d;
 	border-radius: .25rem;
-	background: #fff;
+	background: var(--dw-site-color-surface);
 	box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .25);
 }
 
@@ -958,7 +1039,7 @@ footer .btn-link {
 	width: 100%;
 	aspect-ratio: 4 / 3;
 	overflow: hidden;
-	background-color: #f8f9fa;
+	background-color: var(--dw-site-color-image-bg);
 }
 
 .dw-category-card__image {
@@ -972,7 +1053,7 @@ footer .btn-link {
 	width: 100%;
 	max-height: 420px;
 	aspect-ratio: 4 / 3;
-	background-color: #f8f9fa;
+	background-color: var(--dw-site-color-image-bg);
 }
 
 .dw-category-carousel .carousel-item {
@@ -1012,8 +1093,8 @@ footer .btn-link {
 	align-items: center; /* Center vertically */
 	overflow: hidden; /* Hide any overflowing content */
 	position: relative;
-	background-color: #f8f9fa;
-	border: 1px solid #ddd;
+	background-color: var(--dw-site-color-image-bg);
+	border: 1px solid var(--dw-site-color-border);
 	border-radius: 8px;
 }
 
@@ -1110,7 +1191,7 @@ footer .btn-link {
 .image-gallery .image-caption {
 	margin-top: 5px;
 	font-size: 14px;
-	color: #555;
+	color: var(--dw-site-color-text-secondary);
 }
 
 .dw-product-list__thumbnail-column {
@@ -1150,7 +1231,7 @@ footer .btn-link {
 	text-decoration: underline;
 }
 .cart-wrapper {
-	background: #f9f9f9;
+	background: var(--dw-site-color-surface-subtle);
 	padding: 20px;
 	border-radius: 8px;
 }
@@ -1186,13 +1267,13 @@ footer .btn-link {
 
 .cart-header {
 	font-weight: bold;
-	border-bottom: 1px solid #ddd;
+	border-bottom: 1px solid var(--dw-site-color-border);
 	padding: 10px 0;
 }
 
 .cart-item {
 	padding: 10px 0;
-	border-bottom: 1px solid #ddd;
+	border-bottom: 1px solid var(--dw-site-color-border);
 }
 
 .cart-summary {
@@ -1290,7 +1371,7 @@ form .hidden {
 #inquiry-form .inquiry-details {
   margin: 1.25rem 0;
   padding: 1rem;
-  border: 1px solid #dce3e8;
+  border: 1px solid var(--dw-site-color-border);
   border-radius: 8px;
 }
 
@@ -1379,14 +1460,14 @@ form .hidden {
   gap: .5rem;
   min-width: 0;
   padding: .375rem 0 .5rem;
-  border-top: 4px solid #dde3e8;
-  color: #5b6770;
+  border-top: 4px solid var(--dw-site-color-border);
+  color: var(--dw-site-color-text-muted);
   font-size: .875rem;
 }
 
 .inquiry-progress-step.is-done {
-  border-top-color: #1e7b34;
-  color: #3c4650;
+  border-top-color: var(--dw-site-color-success);
+  color: var(--dw-site-color-text-secondary);
 }
 
 .inquiry-progress-step.is-current {
@@ -1404,15 +1485,15 @@ form .hidden {
   height: 1.5rem;
   border: 1px solid #b4bec7;
   border-radius: 50%;
-  background: #fff;
+  background: var(--dw-site-color-surface);
   font-size: .8125rem;
   font-weight: 600;
   line-height: 1;
 }
 
 .inquiry-progress-step.is-done .inquiry-progress-mark {
-  border-color: #1e7b34;
-  background: #1e7b34;
+  border-color: var(--dw-site-color-success);
+  background: var(--dw-site-color-success);
   color: #fff;
 }
 
@@ -1446,8 +1527,8 @@ form .hidden {
 .inquiry-review {
   margin-bottom: 1.5rem;
   padding: .75rem 1rem;
-  background-color: #f7fbff;
-  border: 1px solid #e3edf5;
+  background-color: var(--dw-site-color-info-bg);
+  border: 1px solid var(--dw-site-color-info-border);
   border-radius: 8px;
 }
 
@@ -1486,7 +1567,7 @@ form .hidden {
 .inquiry-catalog-item {
   min-width: 0;
   padding: 1rem;
-  border: 1px solid #dce3e8;
+  border: 1px solid var(--dw-site-color-border);
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
@@ -1503,19 +1584,19 @@ form .hidden {
 
 .inquiry-catalog-item.is-selected {
   border-color: var(--dw-site-color-primary);
-  box-shadow: 0 0 0 2px rgba(13, 110, 253, .25);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dw-site-color-primary) 25%, transparent);
 }
 
 .inquiry-bergcold-requirements {
   margin-bottom: 1rem;
   padding: .75rem 1rem;
-  background-color: #f7fbff;
-  border: 1px solid #e3edf5;
+  background-color: var(--dw-site-color-info-bg);
+  border: 1px solid var(--dw-site-color-info-border);
   border-radius: 8px;
 }
 
 .inquiry-bergcold-sku {
-  color: #5b6770;
+  color: var(--dw-site-color-text-muted);
   font-size: .875rem;
 }
 
@@ -1557,14 +1638,14 @@ form .hidden {
   border: 1px solid #8a99a6;
   border-radius: 50%;
   background: transparent;
-  color: #3d4f5c;
+  color: var(--dw-site-color-text-secondary);
   font: italic 600 .8125rem/1 Georgia, serif;
   vertical-align: middle;
   cursor: pointer;
 }
 
 .inquiry-bergcold-info[aria-expanded="true"] {
-  background: #e8eef3;
+  background: var(--dw-site-color-surface-alt);
 }
 
 .inquiry-bergcold-info:focus-visible {
@@ -1575,7 +1656,7 @@ form .hidden {
 .inquiry-bergcold-values .inquiry-bergcold-info-text {
   grid-column: 1 / -1;
   margin: 0 0 .25rem;
-  color: #4a5864;
+  color: var(--dw-site-color-text-secondary);
   font-size: .875rem;
   text-align: left;
 }
@@ -1583,7 +1664,7 @@ form .hidden {
 .inquiry-bergcold-notice {
   padding: .5rem .75rem;
   border-left: 3px solid #b8860b;
-  background: #fff8e6;
+  background: var(--dw-site-color-warning-bg);
 }
 
 .inquiry-bergcold-price {
@@ -1596,7 +1677,7 @@ form .hidden {
 
 .inquiry-bergcold-price-label {
   width: 100%;
-  color: #5b6770;
+  color: var(--dw-site-color-text-muted);
   font-size: .875rem;
 }
 
@@ -1607,7 +1688,7 @@ form .hidden {
 .inquiry-bergcold-price-net,
 .inquiry-bergcold-price-list,
 .inquiry-bergcold-price-note {
-  color: #5b6770;
+  color: var(--dw-site-color-text-muted);
   font-size: .875rem;
 }
 
@@ -1617,8 +1698,8 @@ form .hidden {
 
 .inquiry-bergcold-saving {
   padding: .125rem .5rem;
-  color: #ffffff;
-  background-color: #1e7b34;
+  color: var(--dw-site-color-success-text);
+  background-color: var(--dw-site-color-success);
   border-radius: 4px;
   font-size: .8125rem;
   font-weight: 600;
@@ -1661,7 +1742,7 @@ form .hidden {
 
 .inquiry-bergcold-explanations dd {
   margin: 0 0 .5rem;
-  color: #3c4650;
+  color: var(--dw-site-color-text-secondary);
 }
 
 .inquiry-bergcold .inquiry-catalog-choice {
@@ -1674,14 +1755,14 @@ form .hidden {
   scroll-margin-top: 1rem;
   margin-bottom: 1rem;
   padding: .75rem 1rem;
-  background-color: #f7fbff;
+  background-color: var(--dw-site-color-info-bg);
   border: 1px solid var(--dw-site-color-primary);
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
 
 .inquiry-bergcold-chosen-label {
-  color: #3c4650;
+  color: var(--dw-site-color-text-secondary);
 }
 
 .inquiry-equipment-slot {
@@ -1696,7 +1777,7 @@ form .hidden {
   padding: .75rem 1rem;
   border: 1px solid #9ec5fe;
   border-radius: 8px;
-  background: #f7fbff;
+  background: var(--dw-site-color-info-bg);
   color: #212529;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -1751,12 +1832,12 @@ form .hidden {
 }
 
 .inquiry-equipment-intro {
-  color: #3c4650;
+  color: var(--dw-site-color-text-secondary);
 }
 
 .inquiry-equipment-group {
   margin-bottom: .5rem;
-  border: 1px solid #e3edf5;
+  border: 1px solid var(--dw-site-color-info-border);
   border-radius: 8px;
 }
 
@@ -1771,12 +1852,12 @@ form .hidden {
   gap: .25rem 1rem;
   padding: .625rem 1rem;
   cursor: pointer;
-  background-color: #f7fbff;
+  background-color: var(--dw-site-color-info-bg);
   border-radius: 8px;
 }
 
 .inquiry-equipment-group[open] > summary {
-  border-bottom: 1px solid #e3edf5;
+  border-bottom: 1px solid var(--dw-site-color-info-border);
   border-radius: 8px 8px 0 0;
 }
 
@@ -1795,7 +1876,7 @@ form .hidden {
 .inquiry-equipment-package-note,
 .inquiry-equipment-replaced-note,
 .inquiry-equipment-rule {
-  color: #5b6770;
+  color: var(--dw-site-color-text-muted);
   font-size: .875rem;
 }
 
@@ -1813,7 +1894,7 @@ form .hidden {
 
 .inquiry-equipment-option {
   padding: .5rem 0;
-  border-bottom: 1px solid #eef2f5;
+  border-bottom: 1px solid var(--dw-site-color-info-border);
 }
 
 .inquiry-equipment-line {
@@ -1844,12 +1925,12 @@ form .hidden {
 }
 
 .inquiry-equipment-option.is-included .inquiry-equipment-state {
-  color: #1e7b34;
+  color: var(--dw-site-color-success);
 }
 
 .inquiry-equipment-option.is-on_request .inquiry-equipment-state,
 .inquiry-equipment-option.is-package .inquiry-equipment-name {
-  color: #5b6770;
+  color: var(--dw-site-color-text-muted);
 }
 
 /* Opened details replace the shortened text; a package component is not charged separately. */
@@ -1889,7 +1970,7 @@ form .hidden {
 
 .inquiry-equipment-packages-hint {
   margin-bottom: .75rem;
-  color: #3c4650;
+  color: var(--dw-site-color-text-secondary);
 }
 
 .inquiry-equipment-choices {
@@ -1908,9 +1989,9 @@ form .hidden {
   position: relative;
   min-width: 0;
   padding: .75rem 1rem;
-  border: 1px solid #c9d6e2;
+  border: 1px solid var(--dw-site-color-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--dw-site-color-surface);
 }
 
 .inquiry-equipment-package:hover {
@@ -1920,7 +2001,7 @@ form .hidden {
 .inquiry-equipment-package.is-chosen {
   border-color: var(--dw-site-color-primary);
   box-shadow: inset 0 0 0 1px var(--dw-site-color-primary);
-  background: #f7fbff;
+  background: var(--dw-site-color-info-bg);
 }
 
 .inquiry-equipment-package:focus-within {
@@ -1975,25 +2056,25 @@ form .hidden {
 
 .inquiry-equipment-switch-hint {
   margin: .75rem 0 0;
-  color: #9a5b00;
+  color: var(--dw-site-color-warning);
   font-size: .9375rem;
 }
 
 .inquiry-equipment-switch-note,
 .inquiry-equipment-held-note {
   margin: .125rem 0 0 1.3rem;
-  color: #9a5b00;
+  color: var(--dw-site-color-warning);
   font-size: .875rem;
 }
 
 .inquiry-equipment-fluid {
   margin: .125rem 0 0 1.3rem;
-  color: #1e7b34;
+  color: var(--dw-site-color-success);
   font-size: .875rem;
 }
 
 .inquiry-equipment-fluid.is-deviating {
-  color: #9a5b00;
+  color: var(--dw-site-color-warning);
 }
 
 /* Number of containers of a chosen delivery: a compact input with the delivered amount and the line total. */
@@ -2035,7 +2116,7 @@ form .hidden {
   flex: 0 0 auto;
   padding: 0 .375rem;
   border-radius: .25rem;
-  background: #e7f1ff;
+  background: var(--dw-site-color-info-bg);
   color: var(--dw-site-color-primary-hover);
   font-size: .75rem;
   font-weight: 600;
@@ -2048,7 +2129,7 @@ form .hidden {
 }
 
 .inquiry-equipment-option.is-unmet .inquiry-equipment-requires {
-  color: #9a5b00;
+  color: var(--dw-site-color-warning);
   font-weight: 600;
 }
 
@@ -2059,7 +2140,7 @@ form .hidden {
 
 /* Hydraulic design target of a pump option; a match with the stated pressure is emphasized, never preselected. */
 .inquiry-equipment-pump {
-  color: #3c4650;
+  color: var(--dw-site-color-text-secondary);
   font-size: .875rem;
 }
 
@@ -2072,7 +2153,7 @@ form .hidden {
 .inquiry-equipment-summary,
 .inquiry-equipment-more p {
   margin-bottom: 0;
-  color: #3c4650;
+  color: var(--dw-site-color-text-secondary);
   font-size: .875rem;
 }
 
@@ -2097,8 +2178,8 @@ form .hidden {
 .inquiry-equipment-total {
   margin-top: 1rem;
   padding: .75rem 1rem;
-  background-color: #f7fbff;
-  border: 1px solid #e3edf5;
+  background-color: var(--dw-site-color-info-bg);
+  border: 1px solid var(--dw-site-color-info-border);
   border-radius: 8px;
 }
 
@@ -2122,7 +2203,7 @@ form .hidden {
 .inquiry-equipment-total .inquiry-equipment-total-label,
 .inquiry-equipment-total .inquiry-equipment-total-amount {
   padding-top: .25rem;
-  border-top: 1px solid #d5e1ea;
+  border-top: 1px solid var(--dw-site-color-info-border);
   font-size: 1.125rem;
   font-weight: 600;
 }
@@ -2130,17 +2211,17 @@ form .hidden {
 .inquiry-equipment-open,
 .inquiry-equipment-note {
   margin: .5rem 0 0;
-  color: #5b6770;
+  color: var(--dw-site-color-text-muted);
   font-size: .875rem;
 }
 
 .inquiry-equipment-open {
-  color: #8a5300;
+  color: var(--dw-site-color-warning);
 }
 
 .sidebar {
-  background-color: #f7fbff;
-  border: 1px solid #e3edf5;
+  background-color: var(--dw-site-color-info-bg);
+  border: 1px solid var(--dw-site-color-info-border);
   border-radius: 8px;
   padding: 16px;
 }
@@ -2240,7 +2321,7 @@ form .hidden {
 	align-items: center;
 	min-height: 420px;
 	overflow: hidden;
-	background: #e9ecef;
+	background: var(--dw-site-color-surface-alt);
 }
 
 .dw-site-block--hero .dw-site-block__eyebrow {
@@ -2439,11 +2520,11 @@ form .hidden {
 .dw-leasing {
 	margin: 1rem 0;
 	padding: 1.1rem;
-	border: 1px solid #b9d5e4;
+	border: 1px solid var(--dw-site-color-info-border);
 	border-left: 4px solid #15749b;
 	border-radius: .5rem;
-	background: #f2f8fb;
-	color: #193b4c;
+	background: var(--dw-site-color-info-bg);
+	color: var(--dw-site-color-text-secondary);
 	overflow-wrap: anywhere;
 }
 

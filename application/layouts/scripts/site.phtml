@@ -9,6 +9,8 @@ $language = str_replace('_', '-', (string)$this->siteContext->getLanguage());
 $theme = $this->siteContext->getTheme();
 $themeFile = BASE_PATH . '/css/themes/' . $theme . '.css';
 $activeTheme = $theme !== 'default' && is_file($themeFile) ? $theme : 'default';
+// A theme declares a dark color mode in its header comment, e.g. /* dw-site-mode: dark */, so Bootstrap renders its controls dark.
+$themeMode = $activeTheme !== 'default' && preg_match('~/\*\s*dw-site-mode:\s*dark\s*\*/~', (string)file_get_contents($themeFile, false, null, 0, 1024)) ? 'dark' : 'light';
 $home = $this->controller === 'index' && $this->action === 'index';
 $hasAnalytics = $this->siteContext->hasAnalytics();
 $analyticsConsent = $this->siteContext->getAnalyticsConsentState();
@@ -40,7 +42,7 @@ $siteMetadata = $this->SiteMetadata()->finalize();
 
 echo $this->doctype();
 ?>
-<html lang="<?php echo $this->escape($language); ?>">
+<html lang="<?php echo $this->escape($language); ?>" data-bs-theme="<?php echo $themeMode; ?>">
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">

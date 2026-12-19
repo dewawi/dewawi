@@ -401,6 +401,14 @@ Entwicklungsstand.
   Prüfsummen stehen in `library/Bootstrap/sources.json`. Aussehen, Inhaltsbreite, Navigation,
   Galerie, Karussell, Akkordeons, Reiter, Warenkorb, Kasse und Anfragen bleiben gleich; Links im
   Fließtext sind unterstrichen, damit sie nicht nur an der Farbe erkennbar sind. Das ERP ist unverändert.
+- Website-Themes: Ein Theme steuert jetzt auch Flächen, Rahmen, Fokus-, Fehler-, Erfolgs- und Hinweisfarben,
+  Logohöhe und Inhaltsbreite sowie Buttons, Eingabefelder und Auswahlkästchen von Bootstrap 5. Ein dunkles
+  Theme kennzeichnet sich mit `/* dw-site-mode: dark */`; Bootstrap zeichnet dann auch Pfeile und
+  Schließen-Symbole für dunklen Hintergrund. Sichtbare Änderung für Websites ohne eigenes Theme: Links und
+  Hauptbuttons `#0d6efd` → `#0b5ed7` (Hover `#0a58ca` → `#0950b8`), Fehler `#dc3545` → `#b02a37`,
+  Erfolg `#1e7b34` → `#1b7030`, weil Links in der Brotkrumennavigation und auf grauen Abschnitten nur
+  3,8:1 Kontrast erreichten. Themes, die diese Farben selbst setzen, sind nicht betroffen. Siehe
+  [Website-Themes](docs/site-themes.md).
 - E-Mail: In den Postfachdetails sind Mitglieder, deren Konto deaktiviert, gelöscht oder einem
   anderen Mandanten zugeordnet ist, als „Ohne Zugriff“ gekennzeichnet; für sie wird nur noch
   „Entfernen“ angeboten. Die Schaltflächen der Mitgliederliste brechen auf dem Telefon nicht mehr

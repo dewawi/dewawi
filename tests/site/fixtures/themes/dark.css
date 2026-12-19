@@ -1,0 +1,31 @@
+/* dw-site-mode: dark */
+/* Test fixture only: a complete dark website theme that exercises every theme property. Not shipped in css/themes. */
+:root {
+	--dw-site-color-text: #e9ecef;
+	--dw-site-color-text-muted: #adb5bd;
+	--dw-site-color-text-secondary: #ced4da;
+	--dw-site-color-surface: #16191d;
+	--dw-site-color-surface-alt: #22272e;
+	--dw-site-color-surface-subtle: #1c2025;
+	--dw-site-color-border: #6c757d;
+	--dw-site-color-primary: #6ea8fe;
+	--dw-site-color-primary-hover: #9ec5fe;
+	--dw-site-color-primary-text: #0b1a33;
+	--dw-site-color-accent: #3dd5f3;
+	--dw-site-color-accent-hover: #6edff6;
+	--dw-site-color-accent-text: #062c33;
+	--dw-site-color-header: #16191d;
+	--dw-site-color-header-home: #22272e;
+	--dw-site-color-header-text: #e9ecef;
+	--dw-site-color-header-text-hover: #fff;
+	--dw-site-color-footer: #0b0d10;
+	--dw-site-color-footer-text: #e9ecef;
+	--dw-site-color-focus: #ffbf47;
+	--dw-site-color-danger: #ea868f;
+	--dw-site-color-success: #75b798;
+	--dw-site-color-success-text: #0b2016;
+	--dw-site-color-warning: #ffda6a;
+	--dw-site-color-warning-bg: #332701;
+	--dw-site-color-info-bg: #1a2433;
+	--dw-site-color-info-border: #2b3a52;
+}
