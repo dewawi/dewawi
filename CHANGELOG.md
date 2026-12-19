@@ -823,6 +823,15 @@ Entwicklungsstand.
 
 ### Fehlerbehebungen
 
+- Unterlagen: Der Ordnerimport meldete bei einem nicht beschreibbaren Speicher jede Datei als
+  „nicht gespeichert (Fehler beim Ablegen)“, zählte sie dennoch als „bearbeitet“, legte die Ordner
+  trotzdem leer an und bot keinen erneuten Versuch an. Ordner entstehen jetzt nur zusammen mit ihrer
+  ersten gespeicherten Datei; ein Fehler aller Dateien (Speicher, Datenbank, Berechtigung,
+  Zielordner) hält den Import mit einer verständlichen Meldung und einer Referenz an; die
+  Zusammenfassung zählt jede Datei genau einmal („0 gespeichert · 37 fehlgeschlagen · …“);
+  „Fehlgeschlagene erneut versuchen“ prüft zuerst, was schon gespeichert ist; „Nur Probleme“ filtert
+  die Liste; Ordnerbaum und Liste werden danach ohne Neuladen aktualisiert. Das Fehlerprotokoll nennt
+  Referenz, Schritt und Fehlerklasse, aber keine Dateinamen, Pfade oder Inhalte.
 - Antwortvorschläge: Ein Betrag mit schmalem oder Ziffern-Leerzeichen („1 500 €“) in einer
   Firmenunterlage ließ den KI-Worker endlos laufen; Beträge werden jetzt in einem Durchgang in jeder
   Schreibweise entfernt, auch zwei direkt aufeinanderfolgende („EUR 1.500,00 EUR 1.500,00“).

@@ -4,6 +4,11 @@ class Mail_Model_Database
 {
 	private static ?Zend_Db_Adapter_Abstract $source = null;
 	private static ?Zend_Db_Adapter_Abstract $adapter = null;
+	// The step of store() that failed: path (outside the installation or a symbolic link), folder, writing, completing.
+	public const STORAGE_PATH = 1;
+	public const STORAGE_DIRECTORY = 2;
+	public const STORAGE_WRITE = 3;
+	public const STORAGE_LINK = 4;
 
 	// Message content needs utf8mb4 even where the application connection still uses utf8.
 	public static function adapter(): Zend_Db_Adapter_Abstract
@@ -28,12 +33,14 @@ class Mail_Model_Database
 
 	/**
 	 * Writes a private file below the installation once (content-addressed: an existing file must have the same SHA-256).
-	 * Returns true only when this call created the file. @throws RuntimeException MAIL_STORAGE_UNAVAILABLE, MAIL_STORAGE_CONFLICT
+	 * Returns true only when this call created the file. @throws RuntimeException MAIL_STORAGE_UNAVAILABLE (code: the step that
+	 * failed, STORAGE_*), MAIL_STORAGE_CONFLICT
 	 */
 	public static function store(string $relative, string $raw, string $sha256): bool
 	{
 		$target = realpath(BASE_PATH) . '/' . $relative;
-		DEEC_Emailattachment::checkPath($target);
+		try { DEEC_Emailattachment::checkPath($target); }
+		catch (InvalidArgumentException $exception) { throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE', self::STORAGE_PATH, $exception); }
 		if (file_exists($target)) {
 			if (is_link($target) || !is_file($target) || !hash_equals($sha256, (string)hash_file('sha256', $target))) throw new RuntimeException('MAIL_STORAGE_CONFLICT');
 			return false;
@@ -41,18 +48,18 @@ class Mail_Model_Database
 		self::directory(dirname($target));
 		$temporary = $target . '.' . bin2hex(random_bytes(8)) . '.tmp';
 		$handle = @fopen($temporary, 'xb');
-		if (!$handle) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
+		if (!$handle) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE', self::STORAGE_WRITE);
 		try {
-			if (fwrite($handle, $raw) !== strlen($raw) || !fflush($handle) || (function_exists('fsync') && !fsync($handle))) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
+			if (fwrite($handle, $raw) !== strlen($raw) || !fflush($handle) || (function_exists('fsync') && !fsync($handle))) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE', self::STORAGE_WRITE);
 		} catch (Throwable $exception) { fclose($handle); @unlink($temporary); throw $exception; }
 		fclose($handle);
 		chmod($temporary, 0640);
-		if (!hash_equals($sha256, (string)hash_file('sha256', $temporary))) { @unlink($temporary); throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE'); }
+		if (!hash_equals($sha256, (string)hash_file('sha256', $temporary))) { @unlink($temporary); throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE', self::STORAGE_WRITE); }
 		// link() never replaces a file that a parallel write completed in the meantime.
 		if (!@link($temporary, $target)) {
 			@unlink($temporary);
 			if (is_file($target) && !is_link($target) && hash_equals($sha256, (string)hash_file('sha256', $target))) return false;
-			throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
+			throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE', self::STORAGE_LINK);
 		}
 		@unlink($temporary);
 		return true;
@@ -113,13 +120,13 @@ class Mail_Model_Database
 	private static function directory(string $directory): void
 	{
 		$base = realpath(BASE_PATH);
-		if (!$base || !str_starts_with($directory, $base . '/')) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
+		if (!$base || !str_starts_with($directory, $base . '/')) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE', self::STORAGE_PATH);
 		$current = $base;
 		foreach (explode('/', substr($directory, strlen($base) + 1)) as $part) {
 			$current .= '/' . $part;
-			if (is_link($current)) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
+			if (is_link($current)) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE', self::STORAGE_PATH);
 			if (is_dir($current)) continue;
-			if (!@mkdir($current, 0770) && !is_dir($current)) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE');
+			if (!@mkdir($current, 0770) && !is_dir($current)) throw new RuntimeException('MAIL_STORAGE_UNAVAILABLE', self::STORAGE_DIRECTORY);
 		}
 	}
 }

@@ -207,17 +207,20 @@ class DocumentsController extends Zend_Controller_Action
 	{
 		$this->change(function (Application_Service_Documents $documents): array {
 			$folder = $this->id('folder', true);
-			$counts = ['added' => 0, 'version' => 0, 'unchanged' => 0, 'placed' => 0, 'exists' => 0, 'unsupported' => 0, 'skipped' => 0];
+			$counts = ['added' => 0, 'version' => 0, 'unchanged' => 0, 'placed' => 0, 'exists' => 0, 'unsupported' => 0, 'skipped' => 0, 'failed' => 0, 'untried' => 0];
 			$files = Mail_Service_Knowledge::uploads($_FILES['files'] ?? null);
 			if (!$files) return ['folder' => $folder ?? 0, 'notice' => 'nothing'];
+			$problem = null;
 			foreach ($files as $file) {
 				$name = mb_substr(basename(str_replace('\\', '/', (string)$file['name'])), 0, 255, 'UTF-8');
 				if ((int)$file['error'] === UPLOAD_ERR_NO_FILE || $name === '') continue;
+				if (!empty($problem['halt'])) { $counts['untried']++; continue; }
 				if ($counts['added'] + $counts['version'] >= Mail_Service_Knowledge::FILES) { $counts['skipped']++; continue; }
-				$result = $this->stored($documents, $folder, $name, $file);
+				try { $result = $this->stored($documents, $folder, $name, $file); }
+				catch (Exception $exception) { $result = $problem = $this->importFailure($exception); }
 				$counts[$result['result'] === 'skipped' ? (in_array($result['reason'], ['type', 'macros', 'defect', 'empty'], true) ? 'unsupported' : 'skipped') : $result['result']]++;
 			}
-			return ['folder' => $folder ?? 0, 'notice' => 'uploaded', 'counts' => array_filter($counts)];
+			return ['folder' => $folder ?? 0, 'notice' => 'uploaded', 'counts' => array_filter($counts)] + ($problem ? ['problem' => $problem['reason'], 'ref' => $problem['ref']] : []);
 		});
 	}
 
@@ -242,24 +245,26 @@ class DocumentsController extends Zend_Controller_Action
 				$counts = array_count_values(array_column($checked, 'state'));
 				$parts = [];
 				foreach (['new', 'version', 'unchanged', 'unclear', 'skipped'] as $state) if (!empty($counts[$state])) $parts[] = sprintf($this->view->translate('DOCSTORE_IMPORT_COUNT_' . strtoupper($state)), $counts[$state]);
-				return $this->json(['summary' => implode(' · ', $parts), 'files' => array_map(fn(array $file) => ['state' => $file['state'], 'take' => $file['take'], 'text' => $this->checkText($file)], $checked)]);
+				return $this->json(['summary' => implode(' · ', $parts), 'files' => array_map(fn(array $file) => ['state' => $file['state'], 'reason' => $file['reason'], 'take' => $file['take'], 'same' => $file['same'], 'text' => $this->checkText($file)], $checked)]);
 			}
 			$paths = $this->getRequest()->getPost('paths', []);
 			$files = Mail_Service_Knowledge::uploads($_FILES['files'] ?? null);
-			if (!is_array($paths) || !$files || count($paths) !== count($files) || count($files) > self::IMPORT_PART) throw new DomainException('DOCSTORE_INVALID');
+			if (!is_array($paths) || !array_is_list($paths) || !$files || count($paths) !== count($files) || count($files) > self::IMPORT_PART) throw new DomainException('DOCSTORE_INVALID');
+			$documents->folderExists($folder);
+			// Every posted file gets exactly one result, in the order sent; after an error of all files the rest is not tried.
 			$results = [];
+			$halt = null;
 			foreach ($files as $index => $file) {
-				$path = is_string($paths[$index] ?? null) ? $paths[$index] : '';
-				try { $result = $this->stored($documents, $folder, $path, $file, true); }
-				catch (Exception $exception) {
-					// One file that could not be stored (storage, database) does not end the part; a missing folder or right does.
-					if ($exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404], true)) throw $exception;
-					error_log('Documents import of a file failed: ' . get_class($exception));
-					$result = ['result' => 'skipped', 'reason' => 'failed'];
+				$path = is_string($paths[$index]) ? $paths[$index] : '';
+				if ($halt !== null) $result = ['result' => 'untried'];
+				else {
+					try { $result = $this->stored($documents, $folder, $path, $file, true); }
+					catch (Exception $exception) { $result = $this->importFailure($exception); }
+					if (!empty($result['halt'])) $halt = $this->resultText($result);
 				}
-				$results[] = ['path' => $path, 'state' => $result['result'], 'text' => $this->resultText($result)];
+				$results[] = ['path' => $path, 'state' => $result['result'], 'reason' => $result['reason'] ?? '', 'text' => $this->resultText($result)] + (isset($result['ref']) ? ['ref' => $result['ref']] : []);
 			}
-			return $this->json(['files' => $results]);
+			return $this->json(['files' => $results, 'halt' => $halt]);
 		} catch (DomainException $exception) {
 			return $this->json(['error' => $this->view->translate(preg_match('/^DOCSTORE_[A-Z_]+$/D', $exception->getMessage()) ? $exception->getMessage() : 'DOCSTORE_INVALID')], 422);
 		} catch (Exception $exception) {
@@ -307,9 +312,37 @@ class DocumentsController extends Zend_Controller_Action
 		return $file['where'] !== '' ? sprintf($text, $file['where']) : $text;
 	}
 
+	/**
+	 * A file that could not be kept, as a result (failed, reason: storage, conflict, database, data, internal, denied,
+	 * gone; ref; halt: the error concerns all files, the rest is not tried). Logged for the operator with the reference,
+	 * the step and the class only: no content, names, paths, SQL or messages.
+	 */
+	private function importFailure(Exception $exception): array
+	{
+		if ($exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404], true)) return ['result' => 'failed', 'reason' => $exception->getCode() === 403 ? 'denied' : 'gone', 'halt' => true];
+		$previous = $exception->getPrevious();
+		$cause = $sqlstate = '';
+		if ($exception->getMessage() === 'DOCSTORE_STORAGE') {
+			[$step, $class] = ['store', $previous && $previous->getMessage() === 'MAIL_STORAGE_CONFLICT' ? 'conflict' : 'storage'];
+			$cause = [Mail_Model_Database::STORAGE_PATH => 'path', Mail_Model_Database::STORAGE_DIRECTORY => 'directory', Mail_Model_Database::STORAGE_WRITE => 'write', Mail_Model_Database::STORAGE_LINK => 'link'][$previous ? $previous->getCode() : 0] ?? '';
+		} elseif ($exception->getMessage() === 'DOCSTORE_DATABASE') {
+			for ($error = $previous; $error && $sqlstate === ''; $error = $error->getPrevious()) {
+				if ($error instanceof PDOException) $sqlstate = (string)($error->errorInfo[0] ?? $error->getCode());
+			}
+			if (!preg_match('/^[0-9A-Z]{5}$/D', $sqlstate)) $sqlstate = '';
+			// Data a column does not take or a broken relation concern this file only.
+			[$step, $class] = ['record', in_array(substr($sqlstate, 0, 2), ['22', '23'], true) ? 'data' : 'database'];
+		} else [$step, $class] = ['process', 'internal'];
+		$ref = bin2hex(random_bytes(4));
+		error_log('Documents import of a file failed: ref=' . $ref . ' step=' . $step . ' class=' . $class . ($cause !== '' ? ' cause=' . $cause : '') . ($sqlstate !== '' ? ' sqlstate=' . $sqlstate : '') . ' type=' . get_class($previous ?? $exception));
+		return ['result' => 'failed', 'reason' => $class, 'ref' => $ref, 'halt' => in_array($class, ['storage', 'database'], true)];
+	}
+
 	// One line per stored file: its result with what was read, or why it was not taken.
 	private function resultText(array $result): string
 	{
+		if ($result['result'] === 'untried') return $this->view->translate('DOCSTORE_IMPORT_UNTRIED');
+		if ($result['result'] === 'failed') return sprintf($this->view->translate('DOCSTORE_IMPORT_FAILED_' . strtoupper($result['reason'])), $result['ref'] ?? '');
 		if ($result['result'] === 'skipped') return $this->view->translate('DOCSTORE_IMPORT_SKIPPED_' . strtoupper($result['reason']));
 		$text = $this->view->translate('DOCSTORE_IMPORT_DONE_' . strtoupper($result['result']));
 		if (!in_array($result['result'], ['added', 'version'], true)) return $text;
@@ -359,7 +392,7 @@ class DocumentsController extends Zend_Controller_Action
 			return;
 		}
 		$query = array_filter(['notice' => $result['notice'], 'error' => $result['error'] ?? null, 'count' => isset($result['count']) ? (string)$result['count'] : null,
-			'counts' => isset($result['counts']) ? http_build_query($result['counts']) : null], static fn($value) => $value !== null);
+			'counts' => isset($result['counts']) ? http_build_query($result['counts']) : null, 'problem' => $result['problem'] ?? null, 'ref' => $result['ref'] ?? null], static fn($value) => $value !== null);
 		if (isset($result['document'])) $url = $this->view->url(['controller' => 'documents', 'action' => 'view', 'id' => $result['document']], 'default', true);
 		elseif (isset($result['package'])) $url = $this->view->url(['controller' => 'documents', 'action' => 'package', 'id' => $result['package']], 'default', true);
 		elseif (array_key_exists('folder', $result) && $result['folder'] === null) $url = $this->view->url(['controller' => 'documents', 'action' => 'index'], 'default', true);
@@ -419,8 +452,10 @@ class DocumentsController extends Zend_Controller_Action
 		}
 		if (!in_array($notice, self::NOTICES, true)) return null;
 		parse_str((string)$this->_getParam('counts', ''), $counts);
-		return ['type' => $notice === 'nothing' ? 'info' : 'success', 'key' => $notice, 'count' => (int)$this->_getParam('count', 0),
-			'counts' => array_map('intval', array_intersect_key(is_array($counts) ? $counts : [], array_flip(['added', 'version', 'unchanged', 'placed', 'exists', 'unsupported', 'skipped'])))];
+		$problem = (string)$this->_getParam('problem', '');
+		$problem = in_array($problem, ['storage', 'conflict', 'database', 'data', 'internal', 'denied', 'gone'], true) ? sprintf($this->view->translate('DOCSTORE_IMPORT_FAILED_' . strtoupper($problem)), preg_replace('/[^a-f0-9]/', '', substr((string)$this->_getParam('ref', ''), 0, 8))) : null;
+		return ['type' => $notice === 'nothing' ? 'info' : ($problem !== null ? 'danger' : 'success'), 'key' => $notice, 'count' => (int)$this->_getParam('count', 0), 'problem' => $problem,
+			'counts' => array_map('intval', array_intersect_key(is_array($counts) ? $counts : [], array_flip(['added', 'version', 'unchanged', 'placed', 'exists', 'unsupported', 'skipped', 'failed', 'untried'])))];
 	}
 
 	private function get(): void

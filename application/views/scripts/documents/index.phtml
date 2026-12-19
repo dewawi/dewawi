@@ -46,7 +46,8 @@ $accept = implode(',', array_map(static fn(string $extension) => '.' . $extensio
 	<?php if ($notice['type'] === 'error'): ?><p class="dw-alert dw-alert--danger" role="alert" data-documents-notice="error"><?php echo $e($t($notice['key'])); ?></p>
 	<?php else: ?><p class="dw-alert dw-alert--<?php echo $notice['type']; ?>" role="status" data-documents-notice="<?php echo $e($notice['key']); ?>"><?php
 		echo $e(sprintf($t('DOCSTORE_NOTICE_' . strtoupper($notice['key'])), $notice['count']));
-		foreach ($notice['counts'] as $key => $count) echo ' ' . $e(sprintf($t('DOCSTORE_UPLOAD_' . strtoupper($key)), $count)); ?></p><?php endif; ?>
+		foreach ($notice['counts'] as $key => $count) echo ' ' . $e(sprintf($t('DOCSTORE_UPLOAD_' . strtoupper($key)), $count));
+		if (!empty($notice['problem'])) echo ' ' . $e($notice['problem']); ?></p><?php endif; ?>
 <?php endif; ?>
 <div class="dw-documents-layout">
 <details class="dw-documents-nav" open data-documents-nav>
@@ -115,7 +116,7 @@ $accept = implode(',', array_map(static fn(string $extension) => '.' . $extensio
 						</div>
 						<button class="dw-btn dw-btn--primary" type="submit" data-documents-upload-send><?php echo $e($t('DOCSTORE_UPLOAD_START')); ?></button>
 						<div class="dw-documents__import" data-documents-import="<?php echo $e($list('import')); ?>" data-limits="<?php echo $e(json_encode($this->limits)); ?>" hidden
-							<?php foreach (['checking', 'failed', 'take', 'continue', 'running', 'paused', 'finished', 'stopping', 'lost', 'nothing'] as $key) echo ' data-' . $key . '="' . $e($t('DOCSTORE_IMPORT_JS_' . strtoupper($key))) . '"'; ?>>
+							<?php foreach (['checking', 'failed', 'take', 'continue', 'retry', 'recheck', 'running', 'paused', 'finished', 'problems', 'halted', 'stopping', 'lost', 'nothing', 'saved', 'failedcount', 'untried', 'unclear', 'unchanged', 'same', 'samefailed', 'sameopen', 'exists', 'format', 'skipped', 'rowunclear', 'rowsame', 'rowsamefailed'] as $key) echo ' data-' . $key . '="' . $e($t('DOCSTORE_IMPORT_JS_' . strtoupper($key))) . '"'; ?>>
 							<p class="dw-documents__import-summary" data-import-summary role="status" aria-live="polite"></p>
 							<progress class="dw-documents__progress" hidden></progress>
 							<p class="dw-documents__import-state" data-import-state aria-live="polite"></p>
@@ -123,7 +124,9 @@ $accept = implode(',', array_map(static fn(string $extension) => '.' . $extensio
 								<button class="dw-btn dw-btn--primary" type="button" data-import-start hidden></button>
 								<button class="dw-btn" type="button" data-import-halt hidden><?php echo $e($t('DOCSTORE_IMPORT_HALT')); ?></button>
 							</div>
-							<details class="dw-documents__import-details"><summary><?php echo $e($t('DOCSTORE_IMPORT_EACH')); ?></summary><ol class="dw-documents__import-list" data-import-list></ol></details>
+							<details class="dw-documents__import-details"><summary><?php echo $e($t('DOCSTORE_IMPORT_EACH')); ?></summary>
+								<label class="dw-documents__import-only" hidden><input type="checkbox" data-import-problems> <?php echo $e($t('DOCSTORE_IMPORT_PROBLEMS')); ?></label>
+								<ol class="dw-documents__import-list" data-import-list></ol></details>
 						</div>
 					</form>
 				</div>

@@ -4,8 +4,11 @@ then headless Chromium in German and English at 1280/390 px with screenshots. A 
 with macros, one damaged file, system files, an empty file) is checked first, sent in parts, interrupted, chosen again
 and finished; a second import stores nothing twice and a file missing locally stays. Paths cannot leave the chosen
 folder. Packages propose the valid version per language and mark what is missing, blocked or in another language,
-without naming hidden documents; taking out or dissolving keeps every document. Synthetic data only; nothing reaches a
-network."""
+without naming hidden documents; taking out or dissolving keeps every document. The reported case of 39 entries runs
+against a storage the web server may not write, a symbolic link, a database refusing each file or all of them, a lost
+answer, a triple click, two people at once, a right revoked and a tenant switched between check and sending, and
+without script; in the browser it stops at the shared error, counts every file once, tries again after a recheck and
+shows the folders without reloading. Synthetic data only; nothing reaches a network."""
 from pathlib import Path
 import base64
 import hashlib
@@ -281,6 +284,152 @@ check(admin.post('/documents/packages', {'op': 'rename', 'id': PACKAGE, 'name': 
 body = admin.get(f'/documents?folder={I290}')[1]
 check(f'data-documents-package-link="{PACKAGE}"' in body and 'data-documents-to-package' in body, 'Packages beside the folders and from the choice')
 
+# --- The reported case: a chosen folder Bergcold with 39 entries while the storage or the database fails ------------------------
+# Tenant 25 (admins 6105, 6106) and 26 (6107); synthetic files only. 36 PDF (one content twice), 2 XLSX, one ZIP.
+php(r'''
+foreach ([25, 26] as $client) $db->query('INSERT IGNORE INTO client (id, parentid, company, activated) VALUES (?, 0, ?, 1)', [$client, 'Tenant ' . $client]);
+foreach ([6105 => 25, 6106 => 25, 6107 => 26] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Person ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 1, 'activated' => 1, 'deleted' => 0]);
+echo 'null';''')
+cold = {key: base64.b64decode(value) for key, value in php(r'''$out = [];
+for ($n = 1; $n <= 40; $n++) $out['p' . $n] = base64_encode(TestDocuments::pdf(["BERGCOLD KÜHLZELLE TYP $n\nDatenblatt Typ $n"]));
+$out['rubicon'] = base64_encode(TestDocuments::pdf(["BERGCOLD RUBICON\nVerflüssiger RBC"]));
+echo json_encode($out);''').items()}
+XLSX2 = office({'[Content_Types].xml': types, 'xl/workbook.xml': '<workbook><sheet name="2024"/></workbook>'})
+bergcold = [(f'Bergcold/Datenblatt {n:02d}.pdf', cold[f'p{n}']) for n in range(1, 34)]
+bergcold[3:3] = [('Bergcold/alt/RBC_backup.pdf', cold['rubicon']), ('Bergcold/alt/Altes Datenblatt.pdf', cold['p40']), ('Bergcold/alt/Preise 2024.xlsx', XLSX2)]
+bergcold += [('Bergcold/RUBICON.pdf', cold['rubicon']), ('Bergcold/Preisliste.xlsx', XLSX), ('Bergcold/Archiv.zip', b'PK\x03\x04' + b'\x00' * 40)]
+check(len(bergcold) == 39 and sum(p.endswith('.pdf') for p, _ in bergcold) == 36, 'The reported folder: 39 entries')
+cold_admin, cold_second = Session(6105, tenant=25), Session(6106, tenant=25)
+cold_files = lambda: int(one('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 25'))
+cold_folders = lambda: sorted(php(r'''echo json_encode($db->fetchCol("SELECT CONCAT(COALESCE(p.name, ''), '/', f.name) FROM mailknowledgefolder f LEFT JOIN mailknowledgefolder p ON p.id = f.parentid WHERE f.clientid = 25"));'''))
+SHORT = php('echo json_encode((new DEEC_Directory())->getShortUrl(25));')
+tenant_dir = work/'files/mail'/SHORT
+log_lines = lambda: [line.split('failed: ', 1)[1] for line in (work/'http.log').read_text(errors='replace').splitlines() if 'Documents import of a file failed: ' in line]
+LOGGED = re.compile(r'ref=([0-9a-f]{8}) step=(store|record|process) class=(storage|conflict|database|data|internal)(?: cause=(path|directory|write|link))?(?: sqlstate=([0-9A-Z]{5}))? type=[A-Za-z_\\]+')
+status, answer = cold_admin.check(bergcold)
+check(status == 200 and answer['summary'] == 'Neu: 37 · Unklar: 1 · Übersprungen: 1', 'Checked as reported: ' + answer['summary'])
+twin = [entry for entry in answer['files'] if entry['state'] == 'unclear'][0]
+check(twin['same'] == 3 and not twin['take'] and answer['files'][-1]['reason'] == 'type', 'The second RUBICON content follows the first; the ZIP is skipped for its format')
+cold_queue = [entry for entry, checked in zip(bergcold, answer['files']) if checked['take']]
+parts = [cold_queue[start:start + 10] for start in range(0, len(cold_queue), 10)]
+
+# 1. The tenant's storage folder exists but the web server may not write below it (made by another user, e.g. the worker).
+tenant_dir.mkdir(parents=True, exist_ok=True)
+os.chmod(tenant_dir, 0o555)
+logged = len(log_lines())
+status, answer = cold_admin.send(parts[0])
+os.chmod(tenant_dir, 0o755)
+states = [entry['state'] for entry in answer['files']]
+check(status == 200 and states == ['failed'] + ['untried'] * 9 and [entry['path'] for entry in answer['files']] == [path for path, _ in parts[0]], 'Storage unavailable: the first file fails, the rest of the part is not tried: ' + json.dumps(states))
+ref = answer['files'][0]['ref']
+check(answer['halt'] == f'nicht gespeichert: Speicher nicht verfügbar. Bitte Verwaltung informieren (Ref. {ref}).' == answer['files'][0]['text'] and answer['files'][0]['reason'] == 'storage', 'The page is told to stop, with what to do and a reference')
+check((cold_files(), cold_folders()) == (0, []), 'No folder and no version without the stored file')
+new = log_lines()[logged:]
+check(len(new) == 1 and LOGGED.fullmatch(new[0]) and LOGGED.fullmatch(new[0]).groups()[:4] == (ref, 'store', 'storage', 'directory'), 'One log line for the operator: ' + json.dumps(new))
+check(not any(word in line for line in log_lines() for word in ['Bergcold', '.pdf', 'Datenblatt', str(work), 'files/mail']), 'The log names no file, path or content')
+
+# 2. A symbolic link below the storage: refused like an unavailable storage, nothing written through it.
+elsewhere = work/'elsewhere'
+elsewhere.mkdir(exist_ok=True)
+(tenant_dir/'knowledge').symlink_to(elsewhere, target_is_directory=True)
+status, answer = cold_admin.send(parts[0][:2])
+(tenant_dir/'knowledge').unlink()
+check([entry['state'] for entry in answer['files']] == ['failed', 'untried'] and LOGGED.fullmatch(log_lines()[-1]).group(4) == 'path' and not any(elsewhere.iterdir()) and cold_files() == 0, 'A symbolic link is never followed')
+
+# 3. The database refuses every file (data of the file): each fails on its own, all are tried, nothing is half recorded.
+php(r'''$db->query("CREATE TRIGGER docstore_fail BEFORE INSERT ON mailknowledgefile FOR EACH ROW BEGIN
+	IF NEW.clientid = 25 AND NOT EXISTS (SELECT 1 FROM mailknowledgefolder WHERE clientid = 25 AND name = 'Fehler behoben') THEN
+		IF EXISTS (SELECT 1 FROM mailknowledgefolder WHERE clientid = 25 AND name = 'Einzeln') OR NEW.filename <> 'Datenblatt 05.pdf' THEN SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'refused by the test';
+		ELSE SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'unavailable in the test'; END IF;
+	END IF; END");
+$now = gmdate('Y-m-d H:i:s'); $db->insert('mailknowledgefolder', ['clientid' => 25, 'parentid' => null, 'name' => 'Einzeln', 'created' => $now, 'createdby' => 6105, 'modified' => $now, 'modifiedby' => 6105]); echo 'null';''')
+logged = len(log_lines())
+results = []
+for part in parts:
+    status, answer = cold_admin.send(part)
+    check(status == 200 and answer['halt'] is None and len(answer['files']) == len(part), 'A failure of one file does not stop the part')
+    results += answer['files']
+check(len(results) == 37 and {entry['state'] for entry in results} == {'failed'} and {entry['reason'] for entry in results} == {'data'} and len({entry['ref'] for entry in results}) == 37, 'All 37 failed, each with its own reference')
+check(results[0]['text'].startswith('nicht gespeichert: die Angaben zur Datei wurden nicht angenommen.') and cold_files() == 0 and cold_folders() == ['/Einzeln'], 'No folder created for files that failed')
+check(all(LOGGED.fullmatch(line) and LOGGED.fullmatch(line).group(5) == '23000' for line in log_lines()[logged:]) and len(log_lines()) - logged == 37, 'Logged with the SQLSTATE only')
+# The bytes were stored before the database refused: unreferenced content stays for the read-only reconciliation, never a reference without bytes.
+stored_now = sorted(p.name for p in (tenant_dir/'knowledge').rglob('*') if p.is_file())
+check(len(stored_now) == 37 and not any(name.endswith('.tmp') for name in stored_now), 'Stored content stays without reference; no temporary file is left: %d' % len(stored_now))
+
+# 4. A database error of all files in the middle of a part: what came before is kept, the rest is not tried.
+php(r'''$db->query("DELETE FROM mailknowledgefolder WHERE clientid = 25 AND name = 'Einzeln'"); echo 'null';''')
+php(r'''$db->query("DROP TRIGGER docstore_fail"); $db->query("CREATE TRIGGER docstore_fail BEFORE INSERT ON mailknowledgefile FOR EACH ROW BEGIN IF NEW.clientid = 25 AND NEW.filename = 'Datenblatt 05.pdf' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'unavailable in the test'; END IF; END"); echo 'null';''')
+status, answer = cold_admin.send(parts[0])
+states = [entry['state'] for entry in answer['files']]
+failed_at = states.index('failed')
+check(states[:failed_at] == ['added'] * failed_at and states[failed_at + 1:] == ['untried'] * (9 - failed_at) and answer['files'][failed_at]['reason'] == 'database' and answer['halt'].startswith('nicht gespeichert: Datenbank nicht verfügbar.'),
+      'Mixed part: kept, then the shared error, then not tried: ' + json.dumps(states))
+check(cold_files() == failed_at and LOGGED.fullmatch(log_lines()[-1]).group(5) == '45000', 'Only the files before the error are recorded')
+php(r'''$db->query("DROP TRIGGER docstore_fail"); echo 'null';''')
+
+# 5. Trying again first asks what is stored: what arrived is unchanged and not sent; the last part's answer is lost after the commit.
+status, answer = cold_admin.check(bergcold)
+check(answer['summary'] == f'Neu: {37 - failed_at} · Unverändert: {failed_at} · Unklar: 1 · Übersprungen: 1', 'Rechecked: ' + answer['summary'])
+rest = [entry for entry, checked in zip(bergcold, answer['files']) if checked['take']]
+for start in range(0, len(rest), 10):
+    status, part = cold_admin.send(rest[start:start + 10])
+    check(status == 200 and {entry['state'] for entry in part['files']} <= {'added'}, 'Rest stored')
+check(cold_files() == 37, 'Every file once')
+status, answer = cold_admin.check(bergcold)
+check(answer['summary'] == 'Unverändert: 37 · Unklar: 1 · Übersprungen: 1', 'The lost answer of the last part: the check shows it stored: ' + answer['summary'])
+status, answer = cold_admin.send(rest[-7:])
+check({entry['state'] for entry in answer['files']} == {'unchanged'} and cold_files() == 37, 'Sent again anyway: nothing twice')
+check(cold_folders() == ['/Bergcold', 'Bergcold/alt'], 'The folders as on disk, alt below Bergcold: ' + json.dumps(cold_folders()))
+check(one("SELECT GROUP_CONCAT(v.filename ORDER BY v.filename SEPARATOR '|') FROM mailknowledgefile v JOIN mailknowledgeplace p ON p.knowledgeid = v.knowledgeid JOIN mailknowledgefolder f ON f.id = p.folderid WHERE v.clientid = 25 AND f.name = 'alt'")
+      == 'Altes Datenblatt.pdf|Preise 2024.xlsx|RBC_backup.pdf', 'The files of alt lie in alt')
+version = int(one("SELECT id FROM mailknowledgefile WHERE clientid = 25 AND filename = 'RBC_backup.pdf'"))
+for inline in ['', '?inline=1']:
+    response = cold_admin.opener.open(address + f'/documents/file/id/{version}{inline}', timeout=60)
+    check(response.status == 200 and response.read() == cold['rubicon'] and response.headers.get('Content-Disposition', '').startswith('inline' if inline else 'attachment'), f'The same bytes downloaded ({inline or "download"})')
+listing = cold_admin.get('/documents?folder=' + one("SELECT id FROM mailknowledgefolder WHERE clientid = 25 AND name = 'alt'"))[1]
+check('RBC_backup' in listing and 'Altes Datenblatt' in listing, 'Visible in the list after reload')
+
+# 6. A double click and two people importing into the same new folder at once: each folder and each content once.
+import threading
+twice = [(f'Bergcold/neu/Doppel {n}.pdf', cold[f'p{n}'] + b'%' + str(n).encode()) for n in range(1, 6)]
+outcomes = []
+threads = [threading.Thread(target=lambda session: outcomes.append(session.send(twice)), args=(session,)) for session in [cold_admin, cold_admin, cold_second]]
+[thread.start() for thread in threads]
+[thread.join() for thread in threads]
+states = sorted(entry['state'] for _, answer in outcomes for entry in answer['files'])
+check(all(status == 200 for status, _ in outcomes) and states.count('added') == 5 and set(states) == {'added', 'unchanged'}, 'Sent three times at once: stored once each: ' + json.dumps(states))
+check(cold_files() == 42 and cold_folders().count('Bergcold/neu') == 1, 'One new folder, five versions')
+# The same name differing in case is the same folder; the same file name there is a new version.
+status, answer = cold_admin.send([('bergcold/ALT/rbc_BACKUP.pdf', cold['p39'])])
+check(answer['files'][0]['state'] == 'version' and cold_folders().count('Bergcold/alt') == 1, 'Names compared regardless of case')
+
+# 7. Between the check and sending, the right is revoked or the tenant switched: nothing is stored anywhere.
+status, answer = cold_second.check([('Bergcold/spät.pdf', cold['p38'])])
+check(status == 200 and answer['files'][0]['take'], 'Checked while still allowed')
+php(r'''$db->query("UPDATE user SET admin = 0 WHERE id = 6106"); echo 'null';''')
+check(cold_second.send([('Bergcold/spät.pdf', cold['p38'])])[0] == 403 and cold_files() == 43, 'The right revoked: refused')
+switch = Session(6105, tenant=25)
+status, answer = switch.check([('Bergcold/anders.pdf', cold['p37'])])
+switch.get('/documents?tenant=26')
+check(switch.send([('Bergcold/anders.pdf', cold['p37'])])[0] == 403 and cold_files() == 43 and one('SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = 26') == '0', 'The tenant switched: refused in both')
+alt = one("SELECT id FROM mailknowledgefolder WHERE clientid = 25 AND name = 'alt'")
+check(Session(6107, tenant=26).send([('x.pdf', cold['p36'])], folder=alt)[0] == 404, 'A folder of another tenant is not found')
+
+# 8. Without script: the files are posted at once; an unavailable storage stops there and the page says what happened.
+def upload(session, entries):
+    boundary = 'plain' + secrets.token_hex(8)
+    body = f'--{boundary}\r\nContent-Disposition: form-data; name="_csrf"\r\n\r\n{session.token}\r\n'.encode()
+    for name, content in entries:
+        body += f'--{boundary}\r\nContent-Disposition: form-data; name="files[]"; filename="{name}"\r\nContent-Type: application/pdf\r\n\r\n'.encode() + content + b'\r\n'
+    return session.open('/documents/upload', body + f'--{boundary}--\r\n'.encode(), {'Content-Type': f'multipart/form-data; boundary={boundary}'})
+os.chmod(tenant_dir/'knowledge', 0o555)
+answer = upload(cold_admin, [('Ohne Skript 1.pdf', cold['p35']), ('Ohne Skript 2.pdf', cold['p34'])])
+os.chmod(tenant_dir/'knowledge', 0o755)
+shown = text(cold_admin.get(location(answer).replace(address, ''))[1])
+check(answer[0] == 302 and 'Nicht gespeichert: 1. Danach nicht versucht: 1.' in shown and re.search(r'Speicher nicht verfügbar\. Bitte Verwaltung informieren \(Ref\. [0-9a-f]{8}\)\.', shown) and cold_files() == 43, 'Without script: stopped and said why: ' + shown[:300])
+answer = upload(cold_admin, [('Ohne Skript 1.pdf', cold['p35'])])
+check('Neu: 1.' in text(cold_admin.get(location(answer).replace(address, ''))[1]) and cold_files() == 44, 'and stored when the storage is back')
+
 # --- Browser: the import in German and English, desktop and phone ---------------------------------------------------------------
 shots = work/'screenshots'
 shots.mkdir(exist_ok=True)
@@ -309,8 +458,8 @@ f.onload=async function(){
   start.click();
   await until(()=>!shown(start)&&!shown(halt)&&/%(done)s/.test(state.textContent),'finish');
   d.querySelector('.dw-documents__import-details').open=true;
-  const skipped=d.querySelector('[data-import-state="skipped"] .dw-documents__import-result');
-  document.title=(d.documentElement.scrollWidth>f.clientWidth+1?'OVERFLOW':'FIT')+' | '+before+' | '+paused+' | '+state.textContent+' | '+(skipped?skipped.textContent:'none');
+  const skipped=d.querySelector('[data-import-state="format"] .dw-documents__import-result');
+  document.title=(d.documentElement.scrollWidth>f.clientWidth+1?'OVERFLOW':'FIT')+' | '+before+' | '+paused+' | '+summary.textContent+' | '+state.textContent+' | '+(skipped?skipped.textContent:'none');
  }catch(e){document.title='FAIL '+e.message;}
 };
 """
@@ -324,8 +473,8 @@ def import_page(run, width, locale, done):
 
 for locale, done in [('de_DE', 'Fertig'), ('en_US', 'Done')]:
     lang = locale[:2]
-    expect = {'de': ['Neu: 12 · Übersprungen: 1 | 12 Dateien übernehmen', 'Angehalten nach 10 von 12', 'Fertig: 12 von 12', 'übersprungen: Format nicht unterstützt'],
-              'en': ['New: 12 · Skipped: 1 | Take 12 files', 'Stopped after 10 of 12', 'Done: 12 of 12', 'skipped: format not supported']}[lang]
+    expect = {'de': ['Neu: 12 · Übersprungen: 1 | 12 Dateien übernehmen', 'Angehalten nach 10 von 12', '12 gespeichert · 1 Format übersprungen | Fertig. Ergebnis je Datei unten', 'übersprungen: Format nicht unterstützt'],
+              'en': ['New: 12 · Skipped: 1 | Take 12 files', 'Stopped after 10 of 12', '12 stored · 1 format skipped | Done. Result per file below', 'skipped: format not supported']}[lang]
     for width in [1280, 390]:
         run = f'{lang}{width}'
         profile = '--user-data-dir=' + str(work/f'chromium-import-{width}')
@@ -345,6 +494,95 @@ for locale, done in [('de_DE', 'Fertig'), ('en_US', 'Done')]:
         subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{900 if width > 500 else 1400}', '--screenshot=' + str(target), profile, address + '/browser.html'], capture_output=True, timeout=60)
         dom = subprocess.run(chromium + ['--virtual-time-budget=8000', '--dump-dom', profile, address + '/browser.html'], capture_output=True, text=True, timeout=60).stdout
         check(target.stat().st_size > 5000 and '<title>FIT</title>' in dom, f'Package page {lang} {width} fits')
+
+# The reported case in the browser: the storage of all files fails (the import stops and says why), then every file fails
+# on its own, then all are stored. One page throughout: counts, trying again after a recheck, the problems only, the
+# folders shown without reloading. Tenants 41-48, one per Chromium call; their state comes from synthetic triggers.
+php(r'''$db->query("CREATE TRIGGER docstore_browser BEFORE INSERT ON mailknowledgefile FOR EACH ROW BEGIN
+	IF NEW.clientid BETWEEN 41 AND 48 AND NOT EXISTS (SELECT 1 FROM mailknowledgefolder WHERE clientid = NEW.clientid AND name = 'Fehler behoben') THEN
+		IF EXISTS (SELECT 1 FROM mailknowledgefolder WHERE clientid = NEW.clientid AND name = 'Einzeln') THEN SIGNAL SQLSTATE '23000' SET MESSAGE_TEXT = 'refused by the test';
+		ELSE SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'unavailable in the test'; END IF;
+	END IF; END");
+for ($client = 41; $client <= 48; $client++) {
+	$db->query('INSERT IGNORE INTO client (id, parentid, company, activated) VALUES (?, 0, ?, 1)', [$client, 'Tenant ' . $client]);
+	$db->insert('user', ['id' => 6100 + $client, 'name' => 'Person ' . (6100 + $client), 'password' => 'fixture', 'clientid' => $client, 'admin' => 1, 'activated' => 1, 'deleted' => 0]);
+}
+echo 'null';''')
+COLD = json.dumps([[path, base64.b64encode(content).decode()] for path, content in bergcold])
+SCRIPT_COLD = r"""
+const f=document.getElementById('f'),entries=%(entries)s;
+f.onload=async function(){
+ const d=f.contentDocument,w=f.contentWindow,wait=ms=>new Promise(r=>setTimeout(r,ms)),errors=[];
+ w.addEventListener('error',e=>errors.push(e.message));w.addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
+ const shown=el=>el&&el.getClientRects().length>0;
+ const until=async(test,label)=>{for(let i=0;i<600;i++){if(test())return;await wait(50);}throw new Error('timeout '+label+' '+errors.join(';'));};
+ const folder=name=>w.fetch('/documents/folder',{method:'POST',body:new w.URLSearchParams({op:'create',name:name,_csrf:d.querySelector('meta[name=dewawi-csrf-token]').content})});
+ const out=[];
+ try{
+  d.querySelector('[data-documents-upload] > summary').click();
+  const pick=d.getElementById('dw-documents-folder');
+  await until(()=>shown(pick),'folder choice');
+  const files=entries.map(([path,data])=>{const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));const file=new w.File([bytes],path.split('/').pop());Object.defineProperty(file,'webkitRelativePath',{value:path});return file;});
+  Object.defineProperty(pick,'files',{value:files,configurable:true});pick.dispatchEvent(new w.Event('change',{bubbles:true}));
+  const summary=d.querySelector('[data-import-summary]'),start=d.querySelector('[data-import-start]'),halt=d.querySelector('[data-import-halt]'),state=d.querySelector('[data-import-state]'),only=d.querySelector('[data-import-problems]');
+  await until(()=>shown(start),'check');
+  out.push(summary.textContent+' | '+start.textContent);
+  start.click();
+  await until(()=>shown(start)&&!shown(halt),'halt');
+  start.focus();
+  out.push(summary.textContent+' | '+start.textContent+' | '+state.textContent+' | '+(d.activeElement===start&&!start.disabled?'focus':'nofocus')+' | '+(d.querySelector('.dw-documents__import-details').open?'open':'closed'));
+  await folder('Einzeln');start.click();
+  await until(()=>/^0 .*· 37 /.test(summary.textContent)&&shown(start)&&!shown(halt),'second end');
+  out.push(summary.textContent+' | '+start.textContent+' | '+state.textContent);
+  only.click();
+  out.push('rows '+[...d.querySelectorAll('.dw-documents__import-row')].filter(shown).length);
+  if(%(upto)d>2){
+   only.click();
+   await folder('Fehler behoben');start.click();
+   await until(()=>!shown(start)&&!shown(halt)&&/%(done)s/.test(state.textContent),'stored');
+   await until(()=>[...d.querySelectorAll('[data-documents-nav] [data-documents-folder]')].some(a=>a.firstChild.textContent.trim()==='Bergcold')&&[...d.querySelectorAll('[data-documents-subfolder]')].some(a=>a.textContent.includes('Bergcold')),'tree');
+   only.click();
+   out.push(summary.textContent+' | '+state.textContent+' | problems '+[...d.querySelectorAll('.dw-documents__import-row')].filter(shown).length+' | tree');
+  }
+  document.title=(d.documentElement.scrollWidth>f.clientWidth+1?'OVERFLOW':'FIT')+' || '+out.join(' || ')+(errors.length?' || ERR '+errors.join(';'):'');
+ }catch(e){document.title='FAIL '+e.message+' || '+out.join(' || ');}
+};
+"""
+words = {'de': {'done': 'Fertig'}, 'en': {'done': 'Done'}}
+expect = {'de': ['Neu: 37 · Unklar: 1 · Übersprungen: 1 | 37 Dateien übernehmen',
+                 '0 gespeichert · 1 fehlgeschlagen · 36 nicht versucht · 1 inhaltsgleich, Original nicht versucht · 1 Format übersprungen | Fehlgeschlagene erneut versuchen (37) | Angehalten. nicht gespeichert: Datenbank nicht verfügbar. Später erneut versuchen, sonst Verwaltung informieren (Ref. ',
+                 '0 gespeichert · 37 fehlgeschlagen · 1 inhaltsgleich, Original fehlgeschlagen · 1 Format übersprungen | Fehlgeschlagene erneut versuchen (37) | Beendet, nicht alles gespeichert.',
+                 'rows 39', '37 gespeichert · 1 inhaltsgleich, einmal gespeichert · 1 Format übersprungen | Fertig. Ergebnis je Datei unten; die Liste ist aktualisiert. | problems 1 | tree'],
+          'en': ['New: 37 · Unclear: 1 · Skipped: 1 | Take 37 files',
+                 '0 stored · 1 failed · 36 not tried · 1 same content, original not tried · 1 format skipped | Try failed files again (37) | Stopped. not stored: database unavailable. Try again later, else inform your administrator (ref. ',
+                 '0 stored · 37 failed · 1 same content, original failed · 1 format skipped | Try failed files again (37) | Finished, not everything stored.',
+                 'rows 39', '37 stored · 1 same content, stored once · 1 format skipped | Done. Result per file below; the list is up to date. | problems 1 | tree']}
+client = 41
+for locale in ['de_DE', 'en_US']:
+    lang = locale[:2]
+    for width in [1280, 390]:
+        profile = '--user-data-dir=' + str(work/f'chromium-cold-{width}')
+        for upto in [2, 3]:
+            (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><title>wait</title><style>body{margin:0}iframe{border:0;display:block}</style><iframe id="f" style="width:%dpx;height:100vh" src="/documents?actor=%d&tenant=%d&locale=%s"></iframe><script>%s</script>'
+                                             % (width, 6100 + client, client, locale, SCRIPT_COLD % dict(entries=COLD, upto=upto, **words[lang])))
+            if upto == 2:
+                target = shots/f'documents-import-failed-{lang}-{width}.png'
+                subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=60000', f'--window-size={width},{1100 if width > 500 else 1700}', '--screenshot=' + str(target), profile, address + '/browser.html'], capture_output=True, timeout=300)
+                check(target.stat().st_size > 5000, f'Picture of the failed import {lang} {width}')
+            else:
+                dom = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', profile, address + '/browser.html'], capture_output=True, text=True, timeout=300).stdout
+                title = html.unescape((re.search(r'<title>(.*?)</title>', dom, re.S) or [None, 'no title'])[1])
+                got = title.split(' || ')
+                check(got[0] == 'FIT' and len(got) == 6, f'Reported case in the browser {lang} {width}: {title}')
+                check(got[1] == expect[lang][0] and got[2].startswith(expect[lang][1]) and re.search(r'\([Rr]ef\. [0-9a-f]{8}\)\. \| focus \| open$', got[2]), f'Stopped at the shared error, the last error and trying again reachable ({lang} {width}): {got[2]}')
+                check(got[3] == expect[lang][2] + (' Was fehlt, steht je Datei unten.' if lang == 'de' else ' What is missing is listed per file below.') and got[4] == expect[lang][3], f'Every file failed on its own ({lang} {width}): {got[3]} {got[4]}')
+                check(got[5] == expect[lang][4], f'Stored after trying again, the folders shown at once ({lang} {width}): {got[5]}')
+                check(one(f'SELECT COUNT(*) FROM mailknowledgefile WHERE clientid = {client}') == '37' and one(f"SELECT COUNT(*) FROM mailknowledgefolder WHERE clientid = {client} AND name IN ('Bergcold', 'alt')") == '2',
+                      f'37 versions, the folders once ({lang} {width})')
+                listing = Session(6100 + client, tenant=client).get('/documents?folder=' + one(f"SELECT id FROM mailknowledgefolder WHERE clientid = {client} AND name = 'alt'"))[1]
+                check('RBC_backup' in listing and 'Preise 2024' in listing, f'Visible after reload ({lang} {width})')
+            client += 1
+php(r'''$db->query("DROP TRIGGER docstore_browser"); echo 'null';''')
 
 check(admin.post('/documents/packages', {'op': 'dissolve', 'id': PACKAGE})[0] == 302 and one(f'SELECT COUNT(*) FROM mailknowledgepackage WHERE id = {PACKAGE}') == '0'
       and one(f'SELECT COUNT(*) FROM mailknowledge WHERE id IN ({SHEET}, {MANUAL}, {PRICES}, {SHEET350})') == '4' and admin.get(f'/documents/package/id/{PACKAGE}')[0] == 404, 'Dissolved: the documents stay')

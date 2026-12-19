@@ -101,17 +101,50 @@ folders below the folder shown.
 2. **Sent in parts.** *N Dateien übernehmen* sends the files one part after the other below the
    server's limits (at most 10 files and the smaller of `post_max_size`, `upload_max_filesize` and
    `max_file_uploads` per part) with a progress bar. *Anhalten* stops after the part on its way;
-   *Fortsetzen* sends what is left and again what was lost on the way. Leaving the page while parts
-   are sent asks first.
-3. **Each file has its result** (*Jede Datei einzeln*): stored, new version, already there, skipped
-   or not taken with the reason. One file that cannot be stored does not end the import.
+   *Fortsetzen* sends what is left. Leaving the page while parts are sent asks first. Each answer
+   must hold exactly one result per file sent, in order; a lost or incomplete answer marks the part
+   *Ergebnis unklar*.
+3. **Each file has its result** (*Jede Datei einzeln*, with *Nur Probleme*): stored, new version,
+   already there, skipped or not taken with the reason, *nicht gespeichert* with what to do and a
+   short reference (*Ref. 1a2b3c4d*), or *nicht versucht*. The summary counts every file once, for
+   example *0 gespeichert · 37 fehlgeschlagen · 1 inhaltsgleich, Original fehlgeschlagen · 1 Format
+   übersprungen*; a file with the same content as another one of the choice follows that one.
+4. **Errors.** An error of all files – the storage cannot be written (*Speicher nicht verfügbar.
+   Bitte Verwaltung informieren.*), the database is unavailable, the right was revoked or the target
+   folder is gone – stops the import at that file: the rest of the part is *nicht versucht* and no
+   further part is sent. An error of one file only (its details are refused, the storage holds a
+   different file under its content address, an unexpected error) is shown for it and the others
+   continue. *Fehlgeschlagene erneut versuchen (N)* first asks the server again what is stored by now
+   (so an answer lost after the server stored the files never leads to a second version), then sends
+   what is still missing. When something was stored, the folder tree and the list of the page are
+   shown anew in the same view (folder or search) without leaving the upload.
 
 Choosing the same folder again skips everything already there (found by content), so an interrupted
 import can simply be repeated. An unchanged file never becomes a second version; a file missing
-locally is never deleted in DEWAWI. Missing folders are created below the folder shown; folders and
-files keep the rights of where they land (new files without released folder: managers only). Without
-script, the chosen files are posted at once as before. Only managers import, in their own tenant,
-with the CSRF token.
+locally is never deleted in DEWAWI. Missing folders are created below the folder shown, together with
+their first file in the same transaction: a file that cannot be stored or recorded never leaves an empty
+folder behind (folders created by hand stay). Folders and files keep the rights of where they land
+(new files without released folder: managers only). Without script, the chosen files are posted at once
+as before; an error of all files stops there and the notice names how many were stored, not stored and
+not tried, with the reference. Only managers import, in their own tenant, with the CSRF token.
+
+**Storing one file.** Its text, details and bytes are prepared before the tenant's folder changes are
+held up: the bytes are written to a temporary file next to their place, checked against their SHA-256
+and linked into place without ever replacing a file (`link()`), and only then is the version recorded,
+in one transaction with its folders and places. A version therefore never points to missing bytes. When
+recording fails after the bytes were stored, they stay as unreferenced content (the same content stored
+again later reuses them); nothing is deleted automatically.
+
+**For the operator.** Each failed file writes one line to the PHP error log, without file names,
+paths, content, SQL or messages: `Documents import of a file failed: ref=<8 hex> step=<store|record|process>
+class=<storage|conflict|database|data|internal> [cause=<path|directory|write|link>] [sqlstate=<SQLSTATE>]
+type=<exception class>`. The reference is the one the user sees. `class=storage cause=directory` means
+the web server may not create a folder below `files/mail/<tenant>/` (for example made by the mail worker
+under another user or umask); `cause=link` means the file system refuses hard links; `cause=path` means a
+symbolic link below the storage (never followed). Read-only checks on the server:
+`namei -l "$PWD/files/mail/<tenant path>/knowledge"` in the installation directory shows owner and mode
+of each level; the web server's user must be able to write the tenant's folder. Change the rights of
+that folder only, never of the whole installation.
 
 ## Formats: storing, reading and sending
 

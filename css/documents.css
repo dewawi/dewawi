@@ -58,7 +58,10 @@
 .dw-documents__import-list { max-height: 16rem; overflow: auto; margin: var(--dw-space-1) 0 0; padding-left: 1.5rem; font-size: .875rem; }
 .dw-documents__import-name { overflow-wrap: anywhere; }
 .dw-documents__import-result { color: var(--dw-color-text-muted); }
-.dw-documents__import-row[data-import-state="skipped"] .dw-documents__import-result, .dw-documents__import-row[data-import-state="failed"] .dw-documents__import-result { color: var(--dw-color-danger-text); }
+.dw-documents__import-row[data-import-state="failed"] .dw-documents__import-result, .dw-documents__import-row[data-import-state="unclear"] .dw-documents__import-result,
+.dw-documents__import-row[data-import-state="samefailed"] .dw-documents__import-result { color: var(--dw-color-danger-text); }
+.dw-documents__import-only { display: flex; gap: var(--dw-space-1); align-items: center; margin-top: var(--dw-space-1); font-size: .875rem; }
+.dw-documents__import-only[hidden], .dw-documents__import-list.is-problems .dw-documents__import-row:not([data-import-problem]) { display: none; }
 .dw-documents__panel > :first-child { margin-top: 0; }
 .dw-documents__form + .dw-documents__form { margin-top: var(--dw-space-3); padding-top: var(--dw-space-3); border-top: 1px solid var(--dw-color-border); }
 .dw-documents__form .dw-field { margin-bottom: var(--dw-space-2); }

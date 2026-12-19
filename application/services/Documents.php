@@ -45,6 +45,8 @@ final class Application_Service_Documents
 	private ?array $decided = null;
 	private ?array $current = null;
 	private ?array $visible = null;
+	// The time of the change running (change()); a change called within it is part of it.
+	private ?string $now = null;
 
 	public function __construct(private Zend_Db_Adapter_Abstract $db, private int $clientId, private int $userId)
 	{
@@ -589,26 +591,33 @@ final class Application_Service_Documents
 		}
 	}
 
-	private function folderExists(?int $id): void
+	/** @throws RuntimeException DOCSTORE_NOT_FOUND (404) when $id is no folder of the tenant */
+	public function folderExists(?int $id): void
 	{
 		if ($id !== null && !isset($this->state()['folders'][$id])) throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
 	}
 
-	// Runs a change of a manager in one transaction; changes of folders and places of the tenant wait for each other.
+	// Runs a change of a manager in one transaction; changes of folders and places of the tenant wait for each other. A
+	// change called within another one is part of its transaction and is kept or undone with it.
 	private function change(callable $change)
 	{
 		$this->manage();
+		if ($this->now !== null) {
+			try { return $change($this->now); } finally { $this->forget(); }
+		}
 		$this->db->beginTransaction();
 		try {
 			$this->db->fetchCol('SELECT id FROM mailknowledgefolder WHERE clientid = ? FOR UPDATE', [$this->clientId]);
 			$this->forget();
-			$result = $change(gmdate('Y-m-d H:i:s'));
+			$this->now = gmdate('Y-m-d H:i:s');
+			$result = $change($this->now);
 			$this->db->commit();
 			return $result;
 		} catch (Throwable $exception) {
 			if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
 			throw $exception;
 		} finally {
+			$this->now = null;
 			$this->forget();
 		}
 	}
@@ -893,47 +902,81 @@ final class Application_Service_Documents
 	 * version keeps the stricter decisions of the version before it. A file the tenant already has is not stored again:
 	 * it is put into $folder as well unless that would widen what staff may do (exists), else it stays (unchanged).
 	 * @return array{result: string, id: int, knowledge: int, title: string, status: string}
+	 * @throws RuntimeException DOCSTORE_STORAGE (the file could not be stored), DOCSTORE_DATABASE (not recorded); the error before as previous
 	 */
 	public function add(string $filename, string $contenttype, string $bytes, string $kind, ?int $folder): array
 	{
+		return $this->keep($filename, $contenttype, $bytes, $kind, $folder, []);
+	}
+
+	// add() into the folders $names below $folder, created where they are missing in the same transaction as the file:
+	// a folder is never left behind empty because its file could not be kept.
+	private function keep(string $filename, string $contenttype, string $bytes, string $kind, ?int $folder, array $names): array
+	{
 		$this->manage();
 		$sha = hash('sha256', $bytes);
-		$known = $this->db->fetchRow('SELECT id, knowledgeid, status FROM mailknowledgefile WHERE clientid = ? AND sha256 = ?', [$this->clientId, $sha]);
-		if ($known) {
-			$document = (int)$known['knowledgeid'];
-			$title = (string)$this->db->fetchOne('SELECT title FROM mailknowledge WHERE clientid = ? AND id = ?', [$this->clientId, $document]);
-			$result = ['id' => (int)$known['id'], 'knowledge' => $document, 'title' => $title, 'status' => $known['status']];
-			if ($folder === null || in_array($folder, $this->state()['places'][$document] ?? [], true)) return ['result' => 'unchanged'] + $result;
-			$placed = $this->place([$document], $folder, null, false);
-			return ['result' => $placed['done'] ? 'placed' : 'exists'] + $result;
+		$prepared = $kept = null;
+		// Text and details are read and the bytes stored before the tenant's changes wait; a version refers to stored bytes only.
+		$prepare = function () use (&$prepared, $filename, $bytes, $kind, $folder, $names, $sha): array {
+			if ($prepared !== null) return $prepared;
+			$text = Mail_Service_Text::extract($kind, $bytes);
+			$folders = $this->state()['folders'];
+			$path = array_merge($folder !== null && isset($folders[$folder]) ? array_column(self::chain($folders, $folder), 'name') : [], $names);
+			$prepared = ['text' => $text, 'prefill' => Mail_Service_Knowledge::prefill($filename, implode("\n", $text['pages'])),
+				'details' => $this->prefill($path, $filename, implode("\n", array_slice($text['pages'], 0, 2)))];
+			try { Mail_Model_Database::store(Mail_Model_Database::knowledgePath($this->clientId, $sha), $bytes, $sha); }
+			catch (RuntimeException $exception) { throw new RuntimeException('DOCSTORE_STORAGE', 0, $exception); }
+			return $prepared;
+		};
+		try {
+			if (!$this->db->fetchOne('SELECT 1 FROM mailknowledgefile WHERE clientid = ? AND sha256 = ?', [$this->clientId, $sha])) $prepare();
+			return $this->change(function (string $now) use ($filename, $contenttype, $bytes, $sha, $folder, $names, $prepare, &$kept): array {
+				$this->folderExists($folder);
+				$created = false;
+				foreach ($names as $name) {
+					$found = $this->find($folder, [$name]);
+					$folder = $found === false ? $this->createFolder($folder, $name) : $found;
+					$created = $created || $found === false;
+				}
+				$known = $this->db->fetchRow('SELECT id, knowledgeid, status FROM mailknowledgefile WHERE clientid = ? AND sha256 = ?', [$this->clientId, $sha]);
+				if ($known) {
+					$document = (int)$known['knowledgeid'];
+					$result = ['id' => (int)$known['id'], 'knowledge' => $document, 'title' => $this->state()['documents'][$document]['title'] ?? '', 'status' => $known['status']];
+					if ($folder === null || in_array($folder, $this->state()['places'][$document] ?? [], true)) return ['result' => 'unchanged'] + $result;
+					if ($this->place([$document], $folder, null, false)['done']) return ['result' => 'placed'] + $result;
+					$kept = ['result' => 'exists'] + $result;
+					// A folder created for it only stays with a file in it.
+					if ($created) throw new LogicException('Nothing filed');
+					return $kept;
+				}
+				['text' => $text, 'prefill' => $prefill, 'details' => $details] = $prepare();
+				$state = $this->state();
+				$found = $this->target($folder, $filename, $prefill['title']);
+				$document = $found === null ? null : ['id' => $found, 'title' => $state['documents'][$found]['title'], 'newest' => $state['versions'][$state['byDocument'][$found][0]] ?? null];
+				if ($document === null) {
+					$this->db->insert('mailknowledge', ['clientid' => $this->clientId, 'title' => $prefill['title'], 'manufacturer' => $details['manufacturer'], 'model' => $details['model'], 'itemnumber' => $details['itemnumber'],
+						'doctype' => $details['doctype'], 'unclear' => implode(',', $details['unclear']), 'created' => $now, 'createdby' => $this->userId]);
+					$document = ['id' => (int)$this->db->lastInsertId(), 'title' => $prefill['title'], 'newest' => null];
+					if ($folder !== null) $this->db->insert('mailknowledgeplace', ['clientid' => $this->clientId, 'knowledgeid' => $document['id'], 'folderid' => $folder, 'created' => $now, 'createdby' => $this->userId]);
+				}
+				// Only the stricter decisions of the version before carry over: a replacement never allows more by itself.
+				$newest = $document['newest'];
+				$this->db->insert('mailknowledgefile', ['clientid' => $this->clientId, 'knowledgeid' => $document['id'], 'label' => mb_substr($prefill['label'], 0, Mail_Service_Knowledge::LABEL, 'UTF-8'), 'language' => $prefill['language'],
+					'filename' => $filename, 'contenttype' => $contenttype, 'size' => strlen($bytes), 'sha256' => $sha, 'status' => $text['status'], 'pages' => count($text['pages']),
+					'missing' => $text['missing'] ? implode(',', $text['missing']) : null, 'more' => (int)$text['more'],
+					'audience' => $newest && $newest['audience'] === 'internal' ? 'internal' : null, 'external' => $newest && $newest['external'] !== null && (int)$newest['external'] === 0 ? 0 : null,
+					'send' => $newest && $newest['send'] !== null && (int)$newest['send'] === 0 ? 0 : null, 'created' => $now, 'createdby' => $this->userId, 'modified' => $now, 'modifiedby' => $this->userId]);
+				$id = (int)$this->db->lastInsertId();
+				Mail_Service_Knowledge::storePassages($this->db, $this->clientId, $id, $text);
+				$this->log('uploaded', $now, $id, $document['id'], $folder);
+				return ['result' => $newest ? 'version' : 'added', 'id' => $id, 'knowledge' => $document['id'], 'title' => $document['title'], 'status' => $text['status']];
+			});
+		} catch (LogicException $exception) {
+			if ($kept === null) throw $exception;
+			return $kept;
+		} catch (Zend_Db_Exception | PDOException $exception) {
+			throw new RuntimeException('DOCSTORE_DATABASE', 0, $exception);
 		}
-		$text = Mail_Service_Text::extract($kind, $bytes);
-		$prefill = Mail_Service_Knowledge::prefill($filename, implode("\n", $text['pages']));
-		Mail_Model_Database::store(Mail_Model_Database::knowledgePath($this->clientId, $sha), $bytes, $sha);
-		return $this->change(function (string $now) use ($filename, $contenttype, $bytes, $sha, $text, $prefill, $folder): array {
-			$this->folderExists($folder);
-			$state = $this->state();
-			$found = $this->target($folder, $filename, $prefill['title']);
-			$document = $found === null ? null : ['id' => $found, 'title' => $state['documents'][$found]['title'], 'newest' => $state['versions'][$state['byDocument'][$found][0]] ?? null];
-			if ($document === null) {
-				$details = $this->prefill($folder === null ? [] : array_column(self::chain($state['folders'], $folder), 'name'), $filename, implode("\n", array_slice($text['pages'], 0, 2)));
-				$this->db->insert('mailknowledge', ['clientid' => $this->clientId, 'title' => $prefill['title'], 'manufacturer' => $details['manufacturer'], 'model' => $details['model'], 'itemnumber' => $details['itemnumber'],
-					'doctype' => $details['doctype'], 'unclear' => implode(',', $details['unclear']), 'created' => $now, 'createdby' => $this->userId]);
-				$document = ['id' => (int)$this->db->lastInsertId(), 'title' => $prefill['title'], 'newest' => null];
-				if ($folder !== null) $this->db->insert('mailknowledgeplace', ['clientid' => $this->clientId, 'knowledgeid' => $document['id'], 'folderid' => $folder, 'created' => $now, 'createdby' => $this->userId]);
-			}
-			// Only the stricter decisions of the version before carry over: a replacement never allows more by itself.
-			$newest = $document['newest'];
-			$this->db->insert('mailknowledgefile', ['clientid' => $this->clientId, 'knowledgeid' => $document['id'], 'label' => mb_substr($prefill['label'], 0, Mail_Service_Knowledge::LABEL, 'UTF-8'), 'language' => $prefill['language'],
-				'filename' => $filename, 'contenttype' => $contenttype, 'size' => strlen($bytes), 'sha256' => $sha, 'status' => $text['status'], 'pages' => count($text['pages']),
-				'missing' => $text['missing'] ? implode(',', $text['missing']) : null, 'more' => (int)$text['more'],
-				'audience' => $newest && $newest['audience'] === 'internal' ? 'internal' : null, 'external' => $newest && $newest['external'] !== null && (int)$newest['external'] === 0 ? 0 : null,
-				'send' => $newest && $newest['send'] !== null && (int)$newest['send'] === 0 ? 0 : null, 'created' => $now, 'createdby' => $this->userId, 'modified' => $now, 'modifiedby' => $this->userId]);
-			$id = (int)$this->db->lastInsertId();
-			Mail_Service_Knowledge::storePassages($this->db, $this->clientId, $id, $text);
-			$this->log('uploaded', $now, $id, $document['id'], $folder);
-			return ['result' => $newest ? 'version' : 'added', 'id' => $id, 'knowledge' => $document['id'], 'title' => $document['title'], 'status' => $text['status']];
-		});
 	}
 
 	// The document a file becomes a new version of: in $folder the one whose newest version has the same file name, without
@@ -998,10 +1041,10 @@ final class Application_Service_Documents
 	 * (path as relative() takes it, size, SHA-256 or '' when the browser could not tell): state new, version (a document
 	 * with this name lies there), unchanged (this content lies there already: not sent), unclear (reason elsewhere: the
 	 * content lies in another folder (where) and is filed here as well where that allows nothing more; twice: the same
-	 * content twice in the choice, stored once) or skipped (reason path, system, type, empty, size: not sent). Folders
-	 * are only looked up, never created.
+	 * content twice in the choice, stored once; same: the index of the entry it follows) or skipped (reason path, system,
+	 * type, empty, size: not sent). Folders are only looked up, never created.
 	 * @param array<int, array{path: string, size: int, sha: string}> $entries
-	 * @return array<int, array{state: string, reason: string, take: bool, where: string}>
+	 * @return array<int, array{state: string, reason: string, take: bool, where: string, same: ?int}>
 	 */
 	public function preview(?int $base, array $entries): array
 	{
@@ -1012,9 +1055,9 @@ final class Application_Service_Documents
 		$valid = static fn($sha): string => is_string($sha) && preg_match('/^[0-9a-f]{64}$/D', $sha) ? $sha : '';
 		$known = [];
 		foreach ($state['versions'] as $version) $known[$version['sha256']] = (int)$version['knowledgeid'];
-		$seen = $result = [];
+		$seen = $first = $result = [];
 		foreach ($entries as $index => $entry) {
-			$skip = static fn(string $reason): array => ['state' => 'skipped', 'reason' => $reason, 'take' => false, 'where' => ''];
+			$skip = static fn(string $reason): array => ['state' => 'skipped', 'reason' => $reason, 'take' => false, 'where' => '', 'same' => null];
 			$path = self::relative(is_string($entry['path'] ?? null) ? $entry['path'] : '', $depth);
 			$size = is_int($entry['size'] ?? null) ? $entry['size'] : -1;
 			$sha = $valid($entry['sha'] ?? null);
@@ -1023,18 +1066,18 @@ final class Application_Service_Documents
 			elseif (Mail_Service_Text::named($path['name']) === null) $result[$index] = $skip('type');
 			elseif ($size <= 0) $result[$index] = $skip('empty');
 			elseif ($size > Mail_Service_Text::SIZE) $result[$index] = $skip('size');
-			elseif ($sha !== '' && isset($seen[$sha])) $result[$index] = ['state' => 'unclear', 'reason' => 'twice', 'take' => false, 'where' => $seen[$sha]];
+			elseif ($sha !== '' && isset($seen[$sha])) $result[$index] = ['state' => 'unclear', 'reason' => 'twice', 'take' => false, 'where' => $seen[$sha], 'same' => $first[$sha]];
 			else {
-				if ($sha !== '') $seen[$sha] = $entry['path'];
+				if ($sha !== '') { $seen[$sha] = $entry['path']; $first[$sha] = $index; }
 				$folder = $this->find($base, $path['folders']);
 				if ($sha !== '' && isset($known[$sha])) {
 					$places = $state['places'][$known[$sha]] ?? [];
 					$here = $folder !== false && ($folder === null ? !$places : in_array($folder, $places, true));
-					$result[$index] = $here ? ['state' => 'unchanged', 'reason' => '', 'take' => false, 'where' => '']
-						: ['state' => 'unclear', 'reason' => 'elsewhere', 'take' => true, 'where' => $places ? implode(' / ', $this->path($places[0], $this->visibleFolders())) : ''];
+					$result[$index] = $here ? ['state' => 'unchanged', 'reason' => '', 'take' => false, 'where' => '', 'same' => null]
+						: ['state' => 'unclear', 'reason' => 'elsewhere', 'take' => true, 'where' => $places ? implode(' / ', $this->path($places[0], $this->visibleFolders())) : '', 'same' => null];
 				} else {
 					$version = $folder !== false && $this->target($folder, $path['name'], Mail_Service_Knowledge::prefill($path['name'], '')['title']) !== null;
-					$result[$index] = ['state' => $version ? 'version' : 'new', 'reason' => '', 'take' => true, 'where' => ''];
+					$result[$index] = ['state' => $version ? 'version' : 'new', 'reason' => '', 'take' => true, 'where' => '', 'same' => null];
 				}
 			}
 		}
@@ -1043,9 +1086,9 @@ final class Application_Service_Documents
 
 	/**
 	 * Stores one file of a chosen folder (path as relative() takes it) below $base, for managers, creating its folders
-	 * where they are missing (an existing folder of the same name is used, regardless of case). What the content is
-	 * decides, not the name alone (Mail_Service_Text::format()). Result as add(), or ['result' => 'skipped', 'reason' =>
-	 * path, system, type, macros, defect, empty, size].
+	 * where they are missing together with the file (an existing folder of the same name is used, regardless of case).
+	 * What the content is decides, not the name alone (Mail_Service_Text::format()). Result and errors as add(), or
+	 * ['result' => 'skipped', 'reason' => path, system, type, macros, defect, empty, size].
 	 */
 	public function import(?int $base, string $path, string $contenttype, string $bytes): array
 	{
@@ -1056,12 +1099,7 @@ final class Application_Service_Documents
 		if (self::system($relative['name'])) return ['result' => 'skipped', 'reason' => 'system'];
 		$format = Mail_Service_Text::format($relative['name'], $contenttype, $bytes);
 		if (isset($format['reason'])) return ['result' => 'skipped', 'reason' => $format['reason']];
-		$folder = $base;
-		foreach ($relative['folders'] as $name) {
-			$found = $this->find($folder, [$name]);
-			$folder = $found === false ? $this->createFolder($folder, $name) : $found;
-		}
-		return $this->add($relative['name'], Mail_Service_Text::FORMATS[$format['kind']][0], $bytes, $format['kind'], $folder);
+		return $this->keep($relative['name'], Mail_Service_Text::FORMATS[$format['kind']][0], $bytes, $format['kind'], $base, $relative['folders']);
 	}
 
 	/**
