@@ -31,6 +31,19 @@ Editors prepare changes to a published page, preview them, and publish all chang
 - No drafts for products, categories or menus; they keep their existing publication flags (`shopenabled`, `activated`).
 - No change to the public rendering path except the authenticated preview.
 
+## Feasibility review (2026-12-19, not implemented)
+
+Implementation was assessed and deliberately not started, because two decisions belong to other owners and a partial version would weaken the guarantee that drafts never become public:
+
+1. **Preview on the website's own address.** The administration session cookie belongs to the administration host only; a website on its own domain never sees it. An authenticated preview therefore needs a signed, short-lived, page- and tenant-bound preview token that the public module accepts instead of a session (no cache, `noindex`, `Cache-Control: private, no-store`, token never logged or linked). Token format, lifetime, key handling and revocation are a security decision (security session) and must be agreed before any code.
+2. **Where the block editor edits.** Blocks are edited as `pageblock` rows through the shared list, ordering, copy and deletion components (`Admin_Model_List_Pageblocks`, `DEEC_Model_DbTable_Entity` ordering/hierarchy). Two options:
+   - *JSON tree in `pagedraft.data`* (this concept): live tables untouched, nothing can leak, but the block editor, child lists, ordering and copy need a second implementation working on JSON.
+   - *Draft block rows* (e.g. a draft page row linked to its live page): the block editor stays as it is, but every reader must exclude draft rows. Public readers today: `shops` `IndexController`, `PageController`, `Model_DbTable_Page`, `Model_DbTable_Slug`, `Model_Search`, `PageByType`, `RenderPageBlocks`; administration readers that would also have to exclude or carry drafts: `MenuitemController` (page selection), `ShopController` (website copy), `SlugController`, `ShopReadiness`, `SitePages`. A single missed filter would publish or copy draft content.
+
+   The JSON tree keeps the safety property by construction and is recommended; it is the larger change.
+
+Until both decisions are made, the safe preparation path above stays the supported workflow.
+
 ## Migration and tests (when approved)
 
 - New transition `1.1.9 → 1.2.0` migration creating `pagedraft` (M1 runner, `structure.sql` synchronized); no data migration needed.
