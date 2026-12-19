@@ -447,7 +447,8 @@ the pause the start had begun.
 Before approving, the operator should hold a consistent backup of:
 
 - the complete database, including `dewawi_schema_migration` and `dewawi_system_update`;
-- configuration under `configs/` (at least `database.ini`, `mail.ini`);
+- configuration under `configs/` (at least `database.ini`, `mail.ini` and, where used, the
+  website settings `site.ini`);
 - `configs/mail-credentials.key` — without it stored mailbox and SMTP passwords cannot be decrypted;
 - file storage under `files/` (including `files/mail`, the document library `files/library`,
   documents and attachments) and `media/`. After a restore into another folder, repeat the
@@ -467,25 +468,26 @@ through the approved terminal command.
 
 The route is determined for the whole plan; a terminal route names its reason
 and the first step that needs it. Eligibility of the actual catalog
-(`1.1.8-1.1.9/001`–`007`, `1.1.9-1.2.0/001`–`035`), each step alone, before and
+(`1.1.8-1.1.9/001`–`007`, `1.1.9-1.2.0/001`–`036`), each step alone, before and
 after new tables with foreign keys became eligible:
 
 | Steps | Before | Now |
 | --- | --- | --- |
 | 1.1.8-1.1.9/002, 003; 1.1.9-1.2.0/003, 004, 005, 008, 010, 017, 025, 026, 029, 030 | browser | browser |
 | 1.1.8-1.1.9/007; 1.1.9-1.2.0/014, 018, 019, 022, 023, 027, 028, 031, 033 | terminal | browser |
-| 1.1.8-1.1.9/005; 1.1.9-1.2.0/007, 024 | terminal | terminal (data) |
+| 1.1.8-1.1.9/005; 1.1.9-1.2.0/007, 024, 036 | terminal | terminal (data) |
 | 1.1.8-1.1.9/004, 006; 1.1.9-1.2.0/001, 002, 006, 009, 011, 012, 013, 016, 020, 021, 034, 035 | terminal | terminal (indexes or foreign keys on existing tables, FULLTEXT, `RENAME TABLE`) |
 | 1.1.8-1.1.9/001; 1.1.9-1.2.0/015, 032 | terminal | terminal (`MODIFY`, other `ALTER` forms) |
 
 A new plan covers all pending steps of the catalog, so the browser route needs
 every one of them to be eligible; the individual eligibility above also applies
-to saved single-step jobs. With the catalog through 035, every remaining plan
+to saved single-step jobs. With the catalog through 036, every remaining plan
 uses the terminal, including the complete upgrade: plans from step 032 or
 earlier because of steps such as 020, 024 or 032 (`MODIFY COLUMN`, new indexes on
 existing tables and an `UPDATE`), later plans because 034 adds a foreign key to the
-existing table `maildraftfile` and 035 renames the document tables, copies data
-and changes their foreign keys. The new tables of 032 and 033 with their foreign
+existing table `maildraftfile`, 035 renames the document tables, copies data
+and changes their foreign keys, and 036 fills the new operator mark of `user`
+from `admin` (`UPDATE`). The new tables of 032 and 033 with their foreign
 keys (self-references, composite keys, references to tables of 031 and 032) are
 themselves eligible.
 
