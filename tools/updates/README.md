@@ -201,11 +201,12 @@ Keep their matching original technical archives and separately retained legacy p
 files. See [product selection recovery](../../docs/product-selection.md#backup-and-recovery).
 
 Inbound email backup/restore must include the `mail*` tables, the private originals in
-`files/mail/` and the installation key `configs/mail-credentials.key` (plus the optional
-`configs/mail.ini`). The key is not in the database, Git or release packages; without it,
+`files/mail/`, the document library `files/library/` and the installation key
+`configs/mail-credentials.key` (plus the optional `configs/mail.ini`). The key is not in the database, Git or release packages; without it,
 stored IMAP and SMTP passwords must be entered again. Backups taken before the SMTP
 password conversion contain those passwords in plaintext. See
-[inbound email backup](../../docs/mail-inbox.md#backup-restore-and-upgrade).
+[inbound email backup](../../docs/mail-inbox.md#backup-restore-and-upgrade) and
+[document library storage](../../docs/documents.md#file-storage-fileslibrary).
 
 
 Perform these steps under a separately authorized operational change:
