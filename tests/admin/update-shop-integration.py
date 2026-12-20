@@ -92,6 +92,9 @@ def run(c):
     for migration in ids:
         check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id='"+migration+"'", database) == 'completed', 'Missing completion: '+migration)
     check(subprocess.run(cli, capture_output=True, text=True).returncode != 0, 'Completed approval executed twice')
+    # 038 leaves nobody operator: maintenance stays until the server operator designates one.
+    check(request('/ordinary-write')[0] == 503, 'Maintenance ended without a designated operator')
+    sql('UPDATE user SET systemoperator=1 WHERE id=42', database)
     check(request('/ordinary-write')[0] == 200, 'Feature completion did not release writes')
     sql('DELETE FROM tenant_fixture WHERE id=99', database)
     history = sql('SELECT migration_id,checksum,status,statement_number,completed_at FROM dewawi_schema_migration ORDER BY migration_id', database)
