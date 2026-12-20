@@ -6,7 +6,8 @@ are separate functions and unchanged.
 
 ## For users
 
-1. Click *CSV-Export* or *SQL-Export*.
+1. Optionally choose one table under *Tabelle* (default *Alle Tabellen*; readable name with the database table name in
+   brackets), then click *CSV-Export* or *SQL-Export*. The choice applies to both.
 2. A small export is finished at once: *Export erfolgreich erstellt.* and the ZIP file is at the top of the export list.
 3. A larger export shows what has been done so far, for example *CSV-Export wird erstellt (gestartet 2026-12-20 10:15):
    18 von 78 Tabellen abgeschlossen, 52.300 Datensätze exportiert.* The page continues the export by itself, one step
@@ -14,7 +15,8 @@ are separate functions and unchanged.
    the same by hand.
 4. The export continues only while the export page is open. When the page is closed, it stops after the current step and
    continues the next time an administrator of the tenant opens the export page. Clicking the same export button again
-   continues the running export instead of starting a second one. An export that is not continued for 24 hours is
+   with the same table choice continues the running export instead of starting a second one; a different type or table
+   is a separate export that can run at the same time. An export that is not continued for 24 hours is
    discarded with a message, and has to be started again.
 5. If an export fails, the page says so in plain words and nothing is published: either *Die Exportdatei konnte nicht
    gespeichert werden ...* (storage space or permissions of the installation) or a general message to start again.
@@ -23,7 +25,9 @@ The archive contains one file per table as before: `export_<table>.csv` (semicol
 column names, `NULL` as empty value, values trimmed) or `export_<table>.sql` (one `INSERT` per row, `NULL` and quoted
 values of the database adapter). Tables, columns, order, encoding and file names are unchanged; empty tables still give
 an empty file. The ZIP file is named `export-<yyyymmdd>-<hhmmss>-csv|sql.zip`; if that name exists already (two exports
-finished in the same second), `-2`, `-3` ... is added before the type.
+finished in the same second), `-2`, `-3` ... is added before the type. The export of one table contains only that
+table's file, byte for byte the same as in the full export, and names the table before the type, for example
+`export-20261220-090000-emailmessage-csv.zip`.
 
 ## Cause of the previous failure
 
@@ -45,7 +49,14 @@ archive.
   `files/export/<tenant>/.export-<32 hex>/` (mode 0700): `state.json` (progress), `export.zip` (archive being written)
   and `lock`. Directories and files starting with a dot are never listed and are refused by the web server
   (`.htaccess`), like the `.gobd-*` staging of the GoBD export. Simultaneous exports never share files.
-- **Steps.** `exportAction()` starts the job (or continues the running one of the same type) and works on it for one step;
+- **Table choice.** The selection offers the tables of the full export: `TABLES` that exist in the database and have a
+  `clientid` column (`getAllTableNames()`), with readable names (`TABLE_LABELS`). `exportAction()` accepts the `table`
+  parameter only if it is exactly one of them (strict comparison), otherwise it reports *Diese Tabelle kann nicht
+  exportiert werden* and starts nothing. The job stores the table as `selection` (a plain identifier and the job's only
+  table, checked again when the state is read); the tenant filter, `SECRET_COLUMNS`, the mail exclusion and permissions
+  are those of `selectTable()`, unchanged.
+- **Steps.** `exportAction()` starts the job (or continues the running one of the same type and table choice) and works on
+  it for one step;
   `processAction()` (POST, CSRF token, administrator of the tenant) does the next step. A step lasts a third of
   `max_execution_time`, at most 10 seconds, and holds an exclusive `flock` on the job: a second request for the same job
   waits that long and then leaves it alone. The page posts the next step itself (`js/admin-export.js`, the same pattern as
@@ -59,9 +70,15 @@ archive.
   step reopens the file, cuts off anything written after the stored state (an interrupted step) and continues the entry
   with a new compressor. Local headers carry a ZIP64 field and are completed when an entry ends; entries, offsets and the
   directory over 4 GiB use ZIP64.
-- **Publication.** After the last table the central directory is written, the archive is opened with
-  `ZipArchive::CHECKCONS` and every entry's name, size and CRC are compared with the state. Only then is it published with
-  `link()` (no overwriting; the same mechanism as the GoBD export) and the staging directory is removed.
+- **Publication.** After the last table the central directory is written and the state is stored as `publish`; from
+  then on the archive is never written again. The archive is opened with `ZipArchive::CHECKCONS` and every entry's name,
+  size and CRC are compared with the state. Only then is it published with `link()` (no overwriting; the same mechanism
+  as the GoBD export) and the staging directory is removed, state first. A step cut off before the link links it in the
+  next step; one cut off after the link finds the published file by its inode (the archive has a second link) and only
+  removes the job, so an export is never published twice. A job cut off while it was removed has no state left and is
+  cleaned up after 24 hours without touching the published file. As a second guard the archive writer refuses a work
+  file that has another link or is shorter than the stored state, instead of cutting or zero-filling it; the job then
+  fails.
 - **Failures.** Write errors (disk full, permissions), a failed check or publication and database errors end the job: the
   archive is deleted at once, the state keeps the reason until the export page has shown it once. A step that ended
   without storing its result (killed request, exhausted memory) is repeated; after three such attempts in a row the job
@@ -116,18 +133,21 @@ Do not delete `export-*.zip` files: they are complete exports.
 - `python3 -B tests/admin/export-database.py`: isolated MariaDB; byte-for-byte comparison of every CSV/SQL entry with the
   previous code (commit `ff2fd139`), steps of one row and of several query blocks, interrupted steps with stray bytes,
   simultaneous jobs, a held job, failures (repeated interruptions, changed archive, unwritable archive, publication and
-  start failures, abandoned jobs), tenants, the allowlist and the export list; every archive is read with Python `zipfile`
-  and `unzip`.
-- `python3 -B tests/admin/export-database.py --large=135000`: load test with synthetic messages, every step in its own PHP
-  process with `memory_limit=128M` and `max_execution_time=30`, ZIP64 entry, complete read-back. Measured on a
+  start failures, abandoned jobs), cut-offs before, after and during the publication, a linked or shortened work file,
+  single-table exports (large, empty, with secret columns) and invalid or changed table choices, full and table exports
+  side by side, tenants, the allowlist and the export list; every archive is read with Python `zipfile` and `unzip`.
+- `python3 -B tests/admin/export-database.py --large=135000`: load test with synthetic messages (full CSV and SQL export
+  and the CSV export of the table `emailmessage`), every step in its own PHP process with `memory_limit=128M` and
+  `max_execution_time=30`, ZIP64 entry, complete read-back. Measured on a
   development machine (2026-12-20) with 108,000 exported messages (4.8 GB message text):
 
   | Export | Entry in ZIP | Archive | Steps | Processing time | Longest step | Peak PHP memory |
   |--------|--------------|---------|-------|-----------------|--------------|-----------------|
   | CSV    | 4,907 MiB    | 1,123 MiB | 6   | 55 s            | 10.2 s       | 12.0 MiB        |
   | SQL    | 5,028 MiB    | 1,166 MiB | 7   | 69 s            | 10.2 s       | 12.0 MiB        |
+  | CSV, table `emailmessage` only | 4,907 MiB | 1,123 MiB | 6 | 56 s | 10.2 s | 12.0 MiB |
 
   The previous code stops with exhausted memory within the first second on the same data.
 - `python3 -B tests/admin/export-database-http.py`: Apache with mod_php and `index.php`, Chromium at 1280 and 390 px:
-  start, status, automatic continuation, leaving and returning, download, storage failure, abandoned export, access and
-  CSRF.
+  table choice, start, status, *Fortsetzen* shown whole, automatic continuation, leaving and returning, download, export
+  of one table, invalid tables, storage failure, abandoned export, access and CSRF.

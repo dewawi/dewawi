@@ -5,7 +5,8 @@
  * the caller keeps the state that pause() returns and passes it back to the constructor. pause() ends a piece on a byte
  * boundary of the deflate stream (sync flush), so a later piece continues the same entry with a new compressor. PHP
  * flushes nothing for an empty input, so the last byte written is held back for the flush. The bytes a piece
- * wrote after the last saved state, for example before an aborted request, are cut off when the archive is reopened.
+ * wrote after the last saved state, for example before an aborted request, are cut off when the archive is reopened; a
+ * file shorter than the state or with a second link is refused.
  * Every local header carries a ZIP64 field whose sizes are filled in once the entry is complete.
  */
 class DEEC_Export_Zip
@@ -24,7 +25,15 @@ class DEEC_Export_Zip
 	{
 		$this->state = $state ?? ['offset' => 0, 'entries' => [], 'entry' => null];
 		$this->handle = @fopen($path, $state === null ? 'cb' : 'r+b');
-		if (!$this->handle || !ftruncate($this->handle, $this->state['offset']) || fseek($this->handle, $this->state['offset']) !== 0) $this->fail('Export archive is unavailable');
+		if (!$this->handle) $this->fail('Export archive is unavailable');
+		// Never cut a file that is linked elsewhere (a published archive) and never fill a missing part with zeros.
+		$stat = fstat($this->handle);
+		if (!$stat || $stat['nlink'] !== 1 || $stat['size'] < $this->state['offset']) {
+			fclose($this->handle);
+			$this->handle = null;
+			throw new RuntimeException('Export archive does not match its state');
+		}
+		if (!ftruncate($this->handle, $this->state['offset']) || fseek($this->handle, $this->state['offset']) !== 0) $this->fail('Export archive is unavailable');
 		if ($this->state['entry'] !== null) $this->resume();
 	}
 

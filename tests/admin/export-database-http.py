@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """CSV/SQL export through the real front controller: isolated Apache with mod_php (memory_limit=128M, max_execution_time=3,
 so a step lasts one second), MariaDB with structure.sql and data.sql, synthetic messages, Chromium at desktop and phone
-width. Start, running status, continuation by the page and after leaving it, download, failure and abandoned messages,
-access protection and CSRF. DEWAWI_EXPORT_SHOTS=<directory> stores screenshots.
+width. Start, running status, continuation by the page and after leaving it, download, export of one table, failure and
+abandoned messages, access protection, CSRF and invalid tables. DEWAWI_EXPORT_SHOTS=<directory> stores screenshots.
 
 python3 -B tests/admin/export-database-http.py
 """
@@ -219,9 +219,34 @@ php_admin_value max_execution_time 3
                 time.sleep(0.2)
             raise AssertionError(f'Export page did not reach the expected state: {seen[-1]} {php_errors()[-2000:]}')
 
-        def click_export(kind):
-            driver.execute("document.querySelector('.dw-export-list a[href*=\"/type/" + kind + "\"]').click()")
+        def click_export(kind, table=''):
+            driver.execute("""const select = document.querySelector('#export-table');
+                select.value = arguments[1];
+                select.dispatchEvent(new Event('change'));
+                document.querySelector('.dw-export-list a[href*="/type/' + arguments[0] + '"]').click()""", [kind, table])
             time.sleep(0.3)
+
+        # The table choice: labelled, all tables by default, readable names with the table name, only exported tables.
+        def selection():
+            return driver.execute("""const select = document.querySelector('#export-table');
+                const label = document.querySelector('label[for=export-table]');
+                const box = select.getBoundingClientRect();
+                return {label: label && label.innerText.trim(), value: select.value, hint: document.getElementById(select.getAttribute('aria-describedby')).innerText,
+                    options: [...select.options].map(o => [o.value, o.text]), before: !!(select.compareDocumentPosition(document.querySelector('.dw-export-list')) & 4),
+                    inside: box.left >= 0 && box.right <= innerWidth}""")
+
+        # The continue button of a running export is shown whole, on one line and within the page.
+        def continue_button():
+            return driver.execute("""const button = document.querySelector('[data-export-job] button[type=submit]');
+                if (!button) return null;
+                button.scrollIntoView({block: 'center'});
+                const box = button.getBoundingClientRect(), alert = button.closest('.dw-alert').getBoundingClientRect();
+                const range = document.createRange();
+                range.selectNodeContents(button);
+                const lines = new Set([...range.getClientRects()].map(r => Math.round(r.top))).size;
+                return {text: button.innerText.trim(), whole: box.left >= alert.left && box.right <= alert.right && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
+                    oneLine: lines === 1 && button.scrollWidth <= button.clientWidth + 1, lines, scroll: button.scrollWidth, client: button.clientWidth, width: box.width, height: box.height,
+                    visible: getComputedStyle(button).visibility === 'visible' && box.width > 40}""")
 
         driver.navigate(base + '/users/user/login')
         driver.execute("document.querySelector('[name=username]').value = 'export-admin'; document.querySelector('[name=password]').value = arguments[0];", [PASSWORD])
@@ -232,9 +257,19 @@ php_admin_value max_execution_time 3
         for width in [1280, 390]:
             driver.emulate_viewport(width, 900)
             driver.navigate(base + '/admin/export/index')
+            choice = selection()
+            exported = [line.split()[0] for line in sql("SELECT DISTINCT TABLE_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME = 'clientid' ORDER BY 1").splitlines()]
+            values = [value for value, _ in choice['options']]
+            check(choice['label'] == 'Tabelle' and choice['value'] == '' and choice['options'][0] == ['', 'Alle Tabellen'] and choice['before'] and choice['inside']
+                  and ['emailmessage', 'E-Mail-Nachrichten (emailmessage)'] in choice['options'] and ['item', 'Artikel (item)'] in choice['options']
+                  and 'Datenbanktabelle' in choice['hint'] and set(values[1:]) <= set(exported) and not {'user', 'dewawi_schema_migration', 'client', ''} & set(values[1:])
+                  and len(values) > 60 and [text for _, text in choice['options'][1:]] == sorted((text for _, text in choice['options'][1:]), key=lambda t: t.casefold().replace('ü', 'u').replace('ä', 'a').replace('ö', 'o')),
+                  f'Table choice wrong at {width}px: {choice}')
             before = archives()
             click_export('csv')
             running, _ = until(lambda s: s['running'] == 1)
+            button = continue_button()
+            check(button and button['text'] == 'Fortsetzen' and button['whole'] and button['oneLine'] and button['visible'], f'Continue button not shown whole at {width}px: {button}')
             text = ' '.join(t for kind, t in running['alerts'] if kind == 'info')
             check(re.search(r'CSV-Export wird erstellt \(gestartet [0-9-]+ [0-9:]+\): \d+ von \d+ Tabellen abgeschlossen, [0-9.]+ Datensätze exportiert\.', text)
                   and 'Seite geöffnet lassen' in text and running['next'] and not running['untranslated'] and running['fits'], f'Running export not shown at {width}px: {running}')
@@ -251,6 +286,37 @@ php_admin_value max_execution_time 3
                 messages = package.read('export_emailmessage.csv').decode()
                 check(messages.count('@example.invalid') == int(sql("SELECT COUNT(*) FROM emailmessage WHERE clientid = 1 AND module <> 'mail'")) and 'Fremdkunde' not in package.read('export_contact.csv').decode(),
                       'Downloaded export has wrong rows')
+
+        # One table at phone width: same steps and status, the archive holds that table only and names it.
+        driver.emulate_viewport(390, 844)
+        driver.navigate(base + '/admin/export/index')
+        before = archives()
+        click_export('sql', 'emailmessage')
+        running, _ = until(lambda s: s['running'] == 1)
+        text = ' '.join(t for kind, t in running['alerts'] if kind == 'info')
+        check(re.search(r'SQL-Export – E-Mail-Nachrichten \(emailmessage\) wird erstellt \(gestartet [0-9-]+ [0-9:]+\): 0 von 1 Tabellen abgeschlossen', text) and running['fits'], f'Running table export not shown: {running}')
+        button = continue_button()
+        check(button and button['whole'] and button['oneLine'] and button['visible'], f'Continue button not shown whole at 390px: {button}')
+        shot('export-table-running-390')
+        done, seen = until(lambda s: s['running'] == 0 and any(kind == 'success' for kind, _ in s['alerts']))
+        new = sorted(set(archives()) - set(before))
+        check(len([s for s in seen if s['running']]) >= 2 and len(new) == 1 and re.fullmatch(r'export-\d{8}-\d{6}(-\d+)?-emailmessage-sql\.zip', new[0].name) and not jobs()
+              and any(new[0].name in link for link in done['links']), f'Table export not finished and listed: {new} {done}')
+        shot('export-table-done-390')
+        status, _, content = admin.request('GET', next(link for link in done['links'] if new[0].name in link))
+        with zipfile.ZipFile(io.BytesIO(content)) as package:
+            check(status == 200 and package.testzip() is None and package.namelist() == ['export_emailmessage.sql'], f'Table export holds other tables: {package.namelist()}')
+            statements = package.read('export_emailmessage.sql').decode().splitlines()
+            check(len(statements) == int(sql("SELECT COUNT(*) FROM emailmessage WHERE clientid = 1 AND module <> 'mail'")) and all(line.startswith('INSERT INTO `emailmessage`') for line in statements), 'Table export has wrong rows')
+        # Tables outside the export, unknown or crafted names: a message, no job and no file.
+        before = archives()
+        for table in ['user', 'dewawi_schema_migration', 'mailaiaccess', 'client', 'inventory', '../contact', 'contact/../user', 'Contact', 'contact ', 'contact%00', 'contact\'']:
+            status, location, _ = admin.request('POST', '/admin/export/export/type/csv', {'table': table})
+            check(status == 302 and re.search(r'/admin/export(/index)?$', location) and archives() == before and not jobs(), f'Invalid table {table!r} was accepted: {status} {location}')
+        status, location, _ = admin.request('POST', '/admin/export/export/type/csv', {'table[]': 'contact'})
+        check(status == 302 and archives() == before and not jobs(), f'Table list accepted: {status} {location}')
+        _, _, page = admin.request('GET', '/admin/export/index')
+        check('Diese Tabelle kann nicht exportiert werden.'.encode() in page, 'Invalid table not reported')
 
         # Leaving the page stops the export; it goes on when the export page is opened again.
         driver.emulate_viewport(1280, 900)
@@ -325,7 +391,7 @@ php_admin_value max_execution_time 3
         until(lambda s: s['running'] == 0 and any(kind == 'success' for kind, _ in s['alerts']))
         check(not jobs() and 'Fatal' not in php_errors() and 'Allowed memory' not in php_errors(), 'PHP errors: ' + php_errors()[-2000:])
         print(f'PASS: {checks} checks: real front controller (Apache, mod_php, 128M, 3 s), Chromium 1280/390 px, start, status, '
-              f'continuation, leaving and returning, download, storage failure, abandoned export, access, CSRF and tenants')
+              f'continuation, leaving and returning, download, table export, invalid tables, storage failure, abandoned export, access, CSRF and tenants')
     finally:
         if driver is not None:
             driver.close()

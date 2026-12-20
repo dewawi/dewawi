@@ -14,6 +14,36 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		'shoporder' => ['token'],
 	];
 
+	// Readable names of the exported tables for the table selection (translation keys).
+	private const TABLE_LABELS = [
+		'address' => 'ADMIN_EXPORT_TABLE_ADDRESS', 'bankaccount' => 'ADMIN_EXPORT_TABLE_BANKACCOUNT', 'campaign' => 'MENU_CAMPAIGNS',
+		'category' => 'CATEGORIES', 'comment' => 'COMMENTS', 'contact' => 'ADMIN_EXPORT_TABLE_CONTACT', 'contactperson' => 'ADMIN_EXPORT_TABLE_CONTACTPERSON',
+		'country' => 'ADMIN_COUNTRIES', 'creditnote' => 'ADMIN_EXPORT_TABLE_CREDITNOTE', 'creditnotepos' => 'ADMIN_EXPORT_TABLE_CREDITNOTEPOS',
+		'creditnoteposset' => 'ADMIN_EXPORT_TABLE_CREDITNOTEPOSSET', 'currency' => 'ADMIN_CURRENCIES', 'deliveryorder' => 'ADMIN_EXPORT_TABLE_DELIVERYORDER',
+		'deliveryorderpos' => 'ADMIN_EXPORT_TABLE_DELIVERYORDERPOS', 'deliveryorderposset' => 'ADMIN_EXPORT_TABLE_DELIVERYORDERPOSSET',
+		'deliverytime' => 'ADMIN_DELIVERY_TIMES', 'email' => 'ADMIN_EXPORT_TABLE_EMAIL', 'emailmessage' => 'ADMIN_EXPORT_TABLE_EMAILMESSAGE',
+		'emailtemplate' => 'ADMIN_EXPORT_TABLE_EMAILTEMPLATE', 'feedback' => 'ADMIN_EXPORT_TABLE_FEEDBACK', 'footer' => 'FOOTERS',
+		'increment' => 'ADMIN_EXPORT_TABLE_INCREMENT', 'internet' => 'ADMIN_EXPORT_TABLE_INTERNET', 'inventory' => 'ADMIN_EXPORT_TABLE_INVENTORY',
+		'invoice' => 'ADMIN_EXPORT_TABLE_INVOICE', 'invoicepos' => 'ADMIN_EXPORT_TABLE_INVOICEPOS', 'invoiceposset' => 'ADMIN_EXPORT_TABLE_INVOICEPOSSET',
+		'item' => 'ADMIN_EXPORT_TABLE_ITEM', 'itematr' => 'ADMIN_EXPORT_TABLE_ITEMATR', 'itematrset' => 'ADMIN_EXPORT_TABLE_ITEMATRSET',
+		'itemlist' => 'MENU_ITEM_LISTS', 'itemopt' => 'ADMIN_EXPORT_TABLE_ITEMOPT', 'itemoptset' => 'ADMIN_EXPORT_TABLE_ITEMOPTSET',
+		'manufacturer' => 'ADMIN_MANUFACTURERS', 'media' => 'ADMIN_MEDIA', 'menu' => 'ADMIN_MENUS', 'menuitem' => 'ADMIN_EXPORT_TABLE_MENUITEM',
+		'page' => 'ADMIN_PAGES', 'paymentmethod' => 'ADMIN_PAYMENT_METHODS', 'permission' => 'ADMIN_EXPORT_TABLE_PERMISSION',
+		'phone' => 'ADMIN_EXPORT_TABLE_PHONE', 'pricerule' => 'MENU_PRICE_RULES', 'pricerulepos' => 'ADMIN_EXPORT_TABLE_PRICERULEPOS',
+		'process' => 'MENU_PROCESSES', 'processpos' => 'ADMIN_EXPORT_TABLE_PROCESSPOS', 'processposset' => 'ADMIN_EXPORT_TABLE_PROCESSPOSSET',
+		'purchaseorder' => 'ADMIN_EXPORT_TABLE_PURCHASEORDER', 'purchaseorderpos' => 'ADMIN_EXPORT_TABLE_PURCHASEORDERPOS',
+		'purchaseorderposset' => 'ADMIN_EXPORT_TABLE_PURCHASEORDERPOSSET', 'quote' => 'ADMIN_EXPORT_TABLE_QUOTE', 'quotepos' => 'ADMIN_EXPORT_TABLE_QUOTEPOS',
+		'quoteposset' => 'ADMIN_EXPORT_TABLE_QUOTEPOSSET', 'quoterequest' => 'ADMIN_EXPORT_TABLE_QUOTEREQUEST', 'quoterequestpos' => 'ADMIN_EXPORT_TABLE_QUOTEREQUESTPOS',
+		'quoterequestposset' => 'ADMIN_EXPORT_TABLE_QUOTEREQUESTPOSSET', 'reminder' => 'ADMIN_EXPORT_TABLE_REMINDER', 'reminderpos' => 'ADMIN_EXPORT_TABLE_REMINDERPOS',
+		'reminderposset' => 'ADMIN_EXPORT_TABLE_REMINDERPOSSET', 'salesorder' => 'ADMIN_EXPORT_TABLE_SALESORDER', 'salesorderpos' => 'ADMIN_EXPORT_TABLE_SALESORDERPOS',
+		'salesorderposset' => 'ADMIN_EXPORT_TABLE_SALESORDERPOSSET', 'shippingmethod' => 'ADMIN_SHIPPING_METHODS', 'shop' => 'ADMIN_SHOPS',
+		'shoporder' => 'ADMIN_EXPORT_TABLE_SHOPORDER', 'shoporderpos' => 'ADMIN_EXPORT_TABLE_SHOPORDERPOS', 'slide' => 'ADMIN_EXPORT_TABLE_SLIDE',
+		'slug' => 'ADMIN_EXPORT_TABLE_SLUG', 'state' => 'ADMIN_EXPORT_TABLE_STATE', 'tag' => 'TAGS', 'tagentity' => 'ADMIN_EXPORT_TABLE_TAGENTITY',
+		'task' => 'ADMIN_EXPORT_TABLE_TASK', 'taskpos' => 'ADMIN_EXPORT_TABLE_TASKPOS', 'taskposset' => 'ADMIN_EXPORT_TABLE_TASKPOSSET',
+		'taxrate' => 'ADMIN_TAX_RATES', 'template' => 'ADMIN_TEMPLATES', 'textblock' => 'ADMIN_EXPORT_TABLE_TEXTBLOCK', 'uom' => 'ADMIN_UOMS',
+		'usertracking' => 'ADMIN_EXPORT_TABLE_USERTRACKING', 'warehouse' => 'ADMIN_WAREHOUSES',
+	];
+
 	// Messages for CSV/SQL export jobs that ended without a file.
 	private const JOB_ERRORS = ['storage' => 'ADMIN_EXPORT_STORAGE_FAILED', 'abandoned' => 'ADMIN_EXPORT_ABANDONED', 'failed' => 'ADMIN_EXPORT_DATABASE_FAILED'];
 
@@ -37,6 +67,7 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 	protected function assignExportPage(): void
 	{
 		$this->view->exportJobs = $this->databaseJobs($this->databaseExport($this->getExportPath()));
+		$this->view->exportTables = $this->getTableLabels($this->getAllTableNames('csv'));
 		$this->assignExportList($this->getExportedFilesForCurrentClient());
 		$this->assignMessages();
 	}
@@ -145,7 +176,13 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 				return $this->_helper->redirector->gotoSimple('index');
 			}
 		} elseif ($type === 'csv' || $type === 'sql') {
-			$result = $this->exportDatabase($filePath, $type);
+			// One table of the export instead of all of them; only a table that the export would contain is accepted.
+			$table = $this->_getParam('table', '');
+			if ($table !== '' && (!is_string($table) || !in_array($table, $this->getAllTableNames($type), true))) {
+				$this->_flashMessenger->addMessage('ADMIN_EXPORT_INVALID_TABLE');
+				return $this->_helper->redirector->gotoSimple('index');
+			}
+			$result = $this->exportDatabase($filePath, $type, $table === '' ? null : $table);
 			if ($result['status'] !== 'done') {
 				$this->addDatabaseMessage($result);
 				return $this->_helper->redirector->gotoSimple('index');
@@ -190,15 +227,16 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 	}
 
 	/**
-	 * Starts the CSV or SQL export of all exported tables, or continues the one of the type that is still running, and
-	 * works on it for one step. Larger exports go on with processAction() from the export page (DEEC_Export_Database).
+	 * Starts the CSV or SQL export of all exported tables or of the validated $table, or continues the running one of the
+	 * same type and table selection, and works on it for one step. Larger exports go on with processAction() from the
+	 * export page (DEEC_Export_Database).
 	 */
-	protected function exportDatabase(string $filePath, string $type): array
+	protected function exportDatabase(string $filePath, string $type, ?string $table = null): array
 	{
 		$export = $this->databaseExport($filePath);
-		$running = array_values(array_filter($this->databaseJobs($export), fn($job) => $job['type'] === $type));
+		$running = array_values(array_filter($this->databaseJobs($export), fn($job) => $job['type'] === $type && $job['selection'] === $table));
 
-		try { $id = $running ? $running[0]['id'] : $export->start($type, $this->getAllTableNames($type)); }
+		try { $id = $running ? $running[0]['id'] : ($table === null ? $export->start($type, $this->getAllTableNames($type)) : $export->start($type, [$table], $table)); }
 		catch (RuntimeException $exception) {
 			error_log('Database export could not start: type=' . $type . ' code=' . $exception->getCode());
 			return ['status' => 'failed', 'error' => 'storage'];
@@ -229,7 +267,7 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 	{
 		$running = [];
 		foreach ($export->jobs() as $job) {
-			if ($job['status'] === 'running') $running[] = $job;
+			if ($job['status'] === 'running' || $job['status'] === 'publish') $running[] = $job;
 			else $this->addDatabaseMessage($job);
 		}
 
@@ -284,6 +322,16 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		$this->disableView();
 		$this->getResponse()->setHttpResponseCode(403);
 		return $this->_helper->json(['ok' => false, 'deletedIds' => [], 'message' => 'MESSAGES_CANNOT_BE_DELETED']);
+	}
+
+	// The readable names of $tables, sorted by name.
+	protected function getTableLabels(array $tables): array
+	{
+		$labels = [];
+		foreach ($tables as $table) $labels[$table] = $this->view->translate(self::TABLE_LABELS[$table]);
+		(new Collator(Zend_Registry::get('DEEC_Translate')->getLocale()))->asort($labels);
+
+		return $labels;
 	}
 
 	// Fetch all table names from the database

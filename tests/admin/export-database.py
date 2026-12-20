@@ -66,10 +66,10 @@ def load(work, rows):
     if legacy.returncode == 0:
         raise SystemExit('The previous export unexpectedly succeeded; the load is not representative')
     directory = work / 'app/files/export/1/0/100'
-    for kind in ['csv', 'sql']:
+    for kind, table in [('csv', None), ('sql', None), ('csv', 'emailmessage')]:
         steps, peak, longest, started = 0, 0, 0, time.time()
         while True:
-            step = subprocess.run(['php', *LIMITS, script, str(work), 'step', kind], capture_output=True, text=True)
+            step = subprocess.run(['php', *LIMITS, script, str(work), 'step', kind, *([table] if table else [])], capture_output=True, text=True)
             if step.returncode:
                 raise SystemExit(f'{kind} step {steps + 1} failed: {step.stdout}{step.stderr}')
             state = json.loads(step.stdout)
@@ -82,7 +82,11 @@ def load(work, rows):
             raise SystemExit(f'{kind} export ended with {state}')
         archive = directory / state['file']
         started = time.time()
+        if table and not re.fullmatch(rf'export-\d{{8}}-\d{{6}}(-\d+)?-{table}-{kind}\.zip', archive.name):
+            raise SystemExit(f'{kind} export of {table} has the wrong name {archive.name}')
         with zipfile.ZipFile(archive) as package:
+            if table and package.namelist() != [f'export_{table}.{kind}']:
+                raise SystemExit(f'{kind} export of {table} contains {package.namelist()}')
             entry = package.getinfo(f'export_emailmessage.{kind}')
             if package.testzip() is not None:
                 raise SystemExit(f'{kind}: CRC error')
@@ -97,7 +101,7 @@ def load(work, rows):
                     ids = [int(line.split('VALUES (', 1)[1].split(',', 1)[0].strip("'")) for line in text]
         if ids != sorted(set(ids)) or len(ids) != seeded['rows']:
             raise SystemExit(f'{kind}: {len(ids)} rows, expected {seeded["rows"]} in ascending id order without duplicates')
-        print(f'PASS {kind}: {seeded["rows"]} messages, entry {entry.file_size / 2**20:.0f} MiB ({"ZIP64" if entry.file_size >= 2**32 else "ZIP"}), '
+        print(f'PASS {kind}{" of table " + table if table else ""}: {seeded["rows"]} messages, entry {entry.file_size / 2**20:.0f} MiB ({"ZIP64" if entry.file_size >= 2**32 else "ZIP"}), '
               f'archive {archive.stat().st_size / 2**20:.0f} MiB; {steps} steps in {duration:.0f} s, longest step {longest:.1f} s, '
               f'peak memory {peak / 2**20:.1f} MiB of 128 MiB; archive read and checked in {time.time() - started:.0f} s')
 

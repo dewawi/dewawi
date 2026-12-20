@@ -99,7 +99,7 @@ final class ExportFixture extends Admin_ExportController
 {
 	public function init() { $this->_user = Zend_Registry::get('User'); }
 	public function export(string $path): DEEC_Export_Database { return $this->databaseExport($path); }
-	public function database(string $path, string $type): array { return $this->exportDatabase($path, $type); }
+	public function database(string $path, string $type, ?string $table = null): array { return $this->exportDatabase($path, $type, $table); }
 	public function tables(): array { return $this->getAllTableNames('csv'); }
 	public function listing(string $path): array { return $this->getExportedFiles('7/0/7', $path); }
 	public function select(string $table): Zend_Db_Select { return $this->selectTable($table); }
@@ -304,5 +304,127 @@ $names = array_column($controller->listing($directory), 'name');
 check($names && !array_diff($names, array_map('basename', glob($directory . 'export-*.zip'))) && count($names) === count(glob($directory . 'export-*.zip')), 'Export list shows unfinished files: ' . implode(', ', $names));
 check(is_file($directory . 'export_contact.csv') && is_file($directory . 'export_emailmessage.sql'), 'Earlier table files were removed');
 finish($export, $id);
+
+// 8. Cut off around the publication: a complete archive is never written again and is published exactly once.
+$step = new ReflectionMethod(DEEC_Export_Database::class, 'step');
+$publish = new ReflectionMethod(DEEC_Export_Database::class, 'publish');
+$complete = function (string $type) use ($export, $directory, $tables, $step): array {
+	$id = $export->start($type, $tables);
+	$export->run($id, 0.0);
+	$state = $step->invoke($export, stage($directory, $id), state($directory, $id), microtime(true) + 60);
+	check($state['status'] === 'publish' && state($directory, $id)['status'] === 'publish' && fileinode(stage($directory, $id) . 'export.zip') && stat(stage($directory, $id) . 'export.zip')['nlink'] === 1, 'Complete archive was not stored before its publication');
+	return [$id, $state];
+};
+foreach (['csv', 'sql'] as $type) {
+	// Cut off after the archive was complete and stored, before the link: the next step only links it.
+	$before = glob($directory . 'export-*.zip');
+	[$id, $state] = $complete($type);
+	$jobs = $export->jobs();
+	check(count($jobs) === 1 && $jobs[0]['id'] === $id && $jobs[0]['status'] === 'publish' && glob($directory . 'export-*.zip') === $before, "$type: complete archive is not shown as running or was published early");
+	$result = $export->run($id, 0.0);
+	$new = array_values(array_diff(glob($directory . 'export-*.zip'), $before));
+	check($result['status'] === 'done' && $new === [$directory . $result['file']] && entries($new[0]) === $reference[$type] && !is_dir(stage($directory, $id)), "$type: archive cut off before its link was not published once");
+	// Cut off after the link, before the job was removed: the next steps find the published file and change nothing.
+	$before = glob($directory . 'export-*.zip');
+	[$id, $state] = $complete($type);
+	$file = $publish->invoke($export, stage($directory, $id), $state);
+	$hash = hash_file('sha256', $directory . $file);
+	check(stat($directory . $file)['nlink'] === 2 && state($directory, $id)['status'] === 'publish', "$type: link was not simulated");
+	$result = $export->run($id, 0.0);
+	clearstatcache();
+	check($result['status'] === 'done' && $result['file'] === $file && array_values(array_diff(glob($directory . 'export-*.zip'), $before)) === [$directory . $file], "$type: archive linked before the cut-off was published again: " . json_encode($result));
+	check(hash_file('sha256', $directory . $file) === $hash && stat($directory . $file)['nlink'] === 1 && entries($directory . $file) === $reference[$type] && !is_dir(stage($directory, $id)) && $export->jobs() === [], "$type: published archive changed after the cut-off");
+}
+// Cut off while the job was removed (state already gone): the job is left alone and cleaned up later, the archive stays.
+$before = glob($directory . 'export-*.zip');
+[$id, $state] = $complete('csv');
+$file = $publish->invoke($export, stage($directory, $id), $state);
+$hash = hash_file('sha256', $directory . $file);
+unlink(stage($directory, $id) . 'state.json');
+check($export->run($id, 0.0) === ['status' => 'missing'] && $export->jobs() === [] && is_dir(stage($directory, $id)), 'Job without state was continued or reported');
+touch(stage($directory, $id), time() - DEEC_Export_Database::STALE - 1);
+clearstatcache();
+check($export->jobs() === [] && !is_dir(stage($directory, $id)), 'Job without state was not cleaned up');
+clearstatcache();
+check(hash_file('sha256', $directory . $file) === $hash && stat($directory . $file)['nlink'] === 1 && array_values(array_diff(glob($directory . 'export-*.zip'), $before)) === [$directory . $file], 'Cleaning up changed the published archive');
+// A running job whose archive is linked elsewhere (the case before this guard): the archive is never cut, the job fails.
+$id = $export->start('csv', $tables);
+do $export->run($id, 0.0); while (state($directory, $id)['table'] < 3);
+link(stage($directory, $id) . 'export.zip', $directory . 'linked-elsewhere.zip');
+$hash = hash_file('sha256', $directory . 'linked-elsewhere.zip');
+$result = $export->run($id, 1);
+clearstatcache();
+check($result['status'] === 'failed' && $result['error'] === 'failed' && hash_file('sha256', $directory . 'linked-elsewhere.zip') === $hash, 'A linked archive was written by a later step');
+unlink($directory . 'linked-elsewhere.zip');
+$files = $snapshot();
+$report($id, 'failed');
+// A work file shorter than the stored state is refused instead of being filled with zeros.
+$id = $export->start('sql', $tables);
+do $export->run($id, 0.0); while (state($directory, $id)['table'] < 3);
+$state = state($directory, $id);
+$short = $state['zip']['offset'] - 100;
+$handle = fopen(stage($directory, $id) . 'export.zip', 'r+b');
+ftruncate($handle, $short);
+fclose($handle);
+$refused = false;
+try { new DEEC_Export_Zip(stage($directory, $id) . 'export.zip', $state['zip']); } catch (RuntimeException $exception) { $refused = $exception->getCode() !== DEEC_Export_Zip::WRITE_FAILED; }
+clearstatcache();
+check($refused && filesize(stage($directory, $id) . 'export.zip') === $short, 'A short work file was extended');
+check(finish($export, $id)[0]['error'] === 'failed', 'Export with a short work file was published');
+$report($id, 'failed');
+
+// 9. Single tables: the same job, archive and checks for one table of the export; its name is part of the file name.
+$selected = fn(string $table, string $type) => glob($directory . 'export-*-' . $table . '-' . $type . '.zip');
+foreach (['csv', 'sql'] as $type) {
+	foreach (['emailmessage', 'tag', 'shop'] as $table) {
+		$before = $selected($table, $type);
+		$id = $export->start($type, [$table], $table);
+		[$result, $steps] = finish($export, $id);
+		$new = array_values(array_diff($selected($table, $type), $before));
+		check($result['status'] === 'done' && count($new) === 1 && preg_match('/^export-\d{8}-\d{6}(?:-\d+)?-' . $table . '-' . $type . '\.zip$/D', $result['file']) && $new[0] === $directory . $result['file'], "$type export of $table has the wrong name: " . json_encode($result['file'] ?? $result));
+		check(entries($new[0]) === ["export_$table.$type" => $reference[$type]["export_$table.$type"]], "$type export of $table differs from that table of the full export");
+		if ($table === 'emailmessage') check($steps > 5 && $result['rows'] === $expectedRows - 6, "$type export of $table did not go through several steps: $steps");
+	}
+}
+// Only a table of the export, given alone, can be selected; a changed state with another table publishes nothing.
+foreach ([['csv', $tables, 'contact'], ['csv', ['contact', 'item'], 'contact'], ['csv', ['../x'], '../x'], ['xls', ['contact'], 'contact']] as [$type, $list, $table]) {
+	$rejected = false;
+	try { $export->start($type, $list, $table); } catch (InvalidArgumentException $exception) { $rejected = true; }
+	check($rejected, 'Invalid table selection accepted: ' . json_encode([$type, $table]));
+}
+$files = $snapshot();
+$id = $export->start('csv', ['user'], 'user');
+check($export->run($id, 1)['error'] === 'failed', 'Table outside the allowlist was exported');
+$report($id, 'failed');
+$id = $export->start('csv', ['contact'], 'contact');
+store($directory, $id, ['tables' => ['user'], 'selection' => 'user'] + state($directory, $id));
+check($export->run($id, 1)['error'] === 'failed', 'Changed table of a job was exported');
+$report($id, 'failed');
+foreach ([['selection' => '../user', 'tables' => ['../user']], ['selection' => 'contact', 'tables' => ['contact', 'item']], ['selection' => ['contact']]] as $changed) {
+	$id = $export->start('csv', ['contact'], 'contact');
+	store($directory, $id, $changed + state($directory, $id));
+	check($export->run($id, 1) === ['status' => 'missing'] && $snapshot() === $files, 'Job with a changed table selection was continued: ' . json_encode($changed));
+	touch(stage($directory, $id), time() - DEEC_Export_Database::STALE - 1);
+	clearstatcache();
+	check($export->jobs() === [] && !is_dir(stage($directory, $id)), 'Job with a changed table selection was not cleaned up');
+}
+// Full and table exports run side by side; starting one again continues exactly the job of its type and table.
+$full = $export->start('csv', $tables);
+$export->run($full, 0.0);
+$message = $export->start('csv', ['emailmessage'], 'emailmessage');
+$export->run($message, 0.0);
+$fullState = state($directory, $full);
+$before = glob($directory . 'export-*.zip');
+$result = $controller->database($directory, 'csv', 'contact');
+check($result['status'] === 'done' && preg_match('/-contact-csv\.zip$/', $result['file']) && is_dir(stage($directory, $message)) && state($directory, $full) === $fullState, 'A table export continued another job');
+$result = $controller->database($directory, 'sql', 'emailmessage');
+check($result['status'] === 'done' && preg_match('/-emailmessage-sql\.zip$/', $result['file']) && is_dir(stage($directory, $message)), 'An export of another type continued the table job');
+$result = $controller->database($directory, 'csv', 'emailmessage');
+check($result['status'] === 'done' && preg_match('/-emailmessage-csv\.zip$/', $result['file']) && !is_dir(stage($directory, $message)) && state($directory, $full) === $fullState, 'The running table export was not continued');
+$result = $controller->database($directory, 'csv');
+check($result['status'] === 'done' && preg_match('/^export-\d{8}-\d{6}(?:-\d+)?-csv\.zip$/D', $result['file']) && !is_dir(stage($directory, $full)) && entries($directory . $result['file']) === $reference['csv'], 'The running full export was not continued');
+check(count(array_diff(glob($directory . 'export-*.zip'), $before)) === 4 && $export->jobs() === [], 'Side by side exports left jobs or files');
+$names = array_column($controller->listing($directory), 'name');
+check(count($names) === count(glob($directory . 'export-*.zip')) && count(preg_grep('/-emailmessage-(csv|sql)\.zip$/', $names)) >= 4, 'Export list does not show table exports');
 
 echo 'PASS: ' . $checks . ' checks; peak memory ' . round(memory_get_peak_usage(true) / 1048576, 1) . " MiB\n";

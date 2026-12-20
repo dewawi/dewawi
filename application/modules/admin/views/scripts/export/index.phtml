@@ -20,9 +20,20 @@ $locale = Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_
 <div class="dw-card">
 	<div class="dw-card__content">
 
+		<div class="dw-field">
+			<label class="dw-label" for="export-table"><?php echo $this->escape($this->translate('ADMIN_EXPORT_TABLE')); ?></label>
+			<select class="dw-select" id="export-table" name="table" data-export-table aria-describedby="export-table-hint">
+				<option value=""><?php echo $this->escape($this->translate('ADMIN_EXPORT_TABLE_ALL')); ?></option>
+				<?php foreach ((array)$this->exportTables as $table => $label): ?>
+				<option value="<?php echo $this->escape($table); ?>"><?php echo $this->escape($label . ' (' . $table . ')'); ?></option>
+				<?php endforeach; ?>
+			</select>
+			<p class="dw-field__description" id="export-table-hint"><?php echo $this->escape($this->translate('ADMIN_EXPORT_TABLE_HINT')); ?></p>
+		</div>
+
 		<div class="dw-export-list">
 			<div class="dw-export-list__item">
-				<a class="dw-button dw-button--primary" data-method="post"
+				<a class="dw-button dw-button--primary" data-method="post" data-export-database
 					href="<?php echo $this->url([
 						'module' => 'admin',
 						'controller' => 'export',
@@ -39,7 +50,7 @@ $locale = Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_
 			</div>
 
 			<div class="dw-export-list__item">
-				<a class="dw-button dw-button--primary" data-method="post"
+				<a class="dw-button dw-button--primary" data-method="post" data-export-database
 					href="<?php echo $this->url([
 						'module' => 'admin',
 						'controller' => 'export',
@@ -56,9 +67,10 @@ $locale = Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_
 			</div>
 		</div>
 
-		<?php foreach ((array)$this->exportJobs as $index => $job): ?>
-		<div class="dw-alert dw-alert--info" role="status" data-export-job="<?php echo $this->escape($job['type']); ?>"><div>
-			<p><?php echo $this->escape(sprintf($this->translate('ADMIN_EXPORT_RUNNING'), $this->translate('ADMIN_EXPORT_' . strtoupper($job['type'])), date('Y-m-d H:i', $job['started']),
+		<?php foreach ((array)$this->exportJobs as $index => $job):
+			$name = $this->translate('ADMIN_EXPORT_' . strtoupper($job['type'])) . ($job['selection'] !== null ? ' – ' . ($this->exportTables[$job['selection']] ?? '') . ' (' . $job['selection'] . ')' : ''); ?>
+		<div class="dw-alert dw-alert--info" role="status" data-export-job="<?php echo $this->escape($job['type']); ?>" data-export-selection="<?php echo $this->escape((string)$job['selection']); ?>"><div>
+			<p><?php echo $this->escape(sprintf($this->translate('ADMIN_EXPORT_RUNNING'), $name, date('Y-m-d H:i', $job['started']),
 				$job['table'], count($job['tables']), Zend_Locale_Format::toNumber($job['rows'], ['locale' => $locale]))); ?></p>
 			<p><?php echo $this->escape($this->translate('ADMIN_EXPORT_RUNNING_HINT')); ?></p>
 			<form method="post" data-autosave="false" action="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'export', 'action' => 'process'], null, true)); ?>"<?php echo $index === 0 ? ' data-export-next' : ''; ?>>

@@ -4,7 +4,8 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 // Load test of the CSV/SQL export, run by python3 tests/admin/export-database.py --large=<rows>:
 //   seed <rows>    synthetic messages of about 50 KB in an isolated database
-//   step <type>    one step of the export in this process, as one request would do it (prints its measurements)
+//   step <type> [table]  one step of the export (of all tables or of one) in this process, as one request would do it
+//                  (prints its measurements)
 //   legacy <type>  the export before the stepwise jobs (commit ff2fd139), for comparison
 $work = realpath($argv[1] ?? '');
 if ($work === false || !str_starts_with(basename($work), 'dewawi-export-db-') || @filetype($work . '/mysql.sock') !== 'socket') {
@@ -65,9 +66,9 @@ if ($argv[2] === 'legacy') {
 
 $controller = new class($request, new Zend_Controller_Response_Http()) extends Admin_ExportController {
 	public function init() { $this->_user = Zend_Registry::get('User'); }
-	public function step(string $type): array { return $this->exportDatabase(BASE_PATH . '/files/export/1/0/100/', $type); }
+	public function step(string $type, ?string $table): array { return $this->exportDatabase(BASE_PATH . '/files/export/1/0/100/', $type, $table); }
 };
 $started = microtime(true);
-$result = $controller->step($argv[3]);
+$result = $controller->step($argv[3], $argv[4] ?? null);
 echo json_encode(['status' => $result['status'], 'error' => $result['error'] ?? null, 'file' => $result['file'] ?? null, 'table' => $result['table'] ?? null, 'rows' => $result['rows'] ?? null,
 	'seconds' => round(microtime(true) - $started, 2), 'peak' => memory_get_peak_usage(true), 'peak_used' => memory_get_peak_usage()]), "\n";

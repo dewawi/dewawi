@@ -6,7 +6,9 @@
  * of at most ROWS rows at a time, one row in memory) and appends them deflated to the archive (DEEC_Export_Zip). Each job
  * lives in its own hidden directory .export-<id> of the tenant's export directory together with its state; a step that
  * was cut off continues from the last stored state. The finished archive is checked and linked into the export directory
- * without overwriting anything. See docs/export-database.md.
+ * without overwriting anything. Once the archive is complete (status publish) it is never written again: a step that was
+ * cut off around the link finds the published file by its inode instead of linking it a second time.
+ * See docs/export-database.md.
  */
 class DEEC_Export_Database
 {
@@ -16,7 +18,8 @@ class DEEC_Export_Database
 	private const BUFFER = 1048576;
 	// Steps that ended without storing their result (killed request, exhausted memory) before the job is given up.
 	private const ATTEMPTS = 3;
-	private const FILES = ['export.zip', 'state.json.tmp', 'state.json', 'lock'];
+	// The state goes first: a job cut off while it is removed has no state left and is never continued.
+	private const FILES = ['state.json', 'state.json.tmp', 'export.zip', 'lock'];
 
 	private $db;
 	private string $directory;
@@ -33,13 +36,15 @@ class DEEC_Export_Database
 		$this->select = Closure::fromCallable($select);
 	}
 
-	public function start(string $type, array $tables): string
+	// $selection names the single table of a table export (it becomes part of the file name); null exports all $tables.
+	public function start(string $type, array $tables, ?string $selection = null): string
 	{
 		if (!in_array($type, ['csv', 'sql'], true)) throw new InvalidArgumentException('Invalid export type');
+		if (!$this->validSelection($selection, $tables)) throw new InvalidArgumentException('Invalid export table');
 		$id = bin2hex(random_bytes(16));
 		$path = $this->path($id);
 		if (!@mkdir($path, 0700)) throw new RuntimeException('Export staging is unavailable', DEEC_Export_Zip::WRITE_FAILED);
-		$this->save($path, ['type' => $type, 'clientid' => $this->clientId, 'started' => time(), 'updated' => time(), 'status' => 'running', 'error' => null,
+		$this->save($path, ['type' => $type, 'selection' => $selection, 'clientid' => $this->clientId, 'started' => time(), 'updated' => time(), 'status' => 'running', 'error' => null,
 			'tables' => array_values($tables), 'table' => 0, 'entry' => false, 'last' => null, 'header' => false, 'rows' => 0, 'attempts' => 0, 'zip' => null]);
 		return $id;
 	}
@@ -60,7 +65,8 @@ class DEEC_Export_Database
 			}
 			try {
 				$abandoned = ($state['updated'] ?? filemtime($path)) < time() - self::STALE;
-				if ($state && $state['status'] === 'running' && !$abandoned) $jobs[] = ['id' => $id] + $state;
+				// A complete archive only waits to be linked and is not given up.
+				if ($state && ($state['status'] === 'publish' || $state['status'] === 'running' && !$abandoned)) $jobs[] = ['id' => $id] + $state;
 				elseif ($state || $abandoned) {
 					if ($state) $jobs[] = ['id' => $id, 'status' => 'failed', 'error' => $state['error'] ?? 'abandoned'] + $state;
 					$this->remove($path);
@@ -73,7 +79,8 @@ class DEEC_Export_Database
 
 	/**
 	 * Continues the job for about $seconds and returns its state: status running, done (with the published file), failed
-	 * (with error storage or failed), busy (another request is working on it) or missing.
+	 * (with error storage or failed), busy (another request is working on it) or missing. A complete archive (status
+	 * publish) is published in the same call.
 	 */
 	public function run(string $id, float $seconds): array
 	{
@@ -84,12 +91,13 @@ class DEEC_Export_Database
 		try {
 			$state = $this->load($path);
 			if (!$state) return ['status' => 'missing'];
-			if ($state['status'] !== 'running') return $state;
+			if ($state['status'] === 'failed') return $state;
 			if ($state['attempts'] >= self::ATTEMPTS) return $this->fail($path, $state, 'failed');
 			$state['attempts']++;
 			try {
 				$this->save($path, $state);
-				$state = $this->step($path, $state, $deadline);
+				if ($state['status'] === 'running') $state = $this->step($path, $state, $deadline);
+				if ($state['status'] === 'publish') $state = ['status' => 'done', 'file' => $this->publish($path, $state)] + $state;
 			}
 			catch (Throwable $exception) {
 				$own = in_array(get_class($exception), [RuntimeException::class, LogicException::class], true);
@@ -117,14 +125,11 @@ class DEEC_Export_Database
 			$state = ['table' => $state['table'] + 1, 'entry' => false] + $state;
 			if (microtime(true) >= $deadline) break;
 		}
-		$state = ['attempts' => 0, 'updated' => time()] + $state;
-		if ($state['table'] < count($tables)) {
-			$state['zip'] = $zip->pause();
-			$this->save($path, $state);
-			return $state;
-		}
-		$state['zip'] = $zip->finish();
-		return ['status' => 'done', 'file' => $this->publish($path, $state)] + $state;
+		// A complete archive is stored as such before it is published and never written again.
+		$complete = $state['table'] === count($tables);
+		$state = ['attempts' => 0, 'updated' => time(), 'status' => $complete ? 'publish' : 'running', 'zip' => $complete ? $zip->finish() : $zip->pause()] + $state;
+		$this->save($path, $state);
+		return $state;
 	}
 
 	// Appends the table's rows after the last exported one until the deadline; true once the table is complete.
@@ -211,9 +216,21 @@ class DEEC_Export_Database
 		rewind($buffer);
 	}
 
-	// Checks the archive against the state and links it into the export directory under a name that is still free.
+	/**
+	 * Checks the archive against the state and links it into the export directory under a name that is still free. An
+	 * archive with a second link was published by a step that was cut off afterwards: its published name is returned.
+	 */
 	private function publish(string $path, array $state): string
 	{
+		$archive = @stat($path . 'export.zip');
+		if (!$archive) throw new RuntimeException('Export archive is missing');
+		if ($archive['nlink'] > 1) {
+			foreach (glob($this->directory . 'export-*.zip') ?: [] as $file) {
+				$published = @stat($file);
+				if ($published && $published['ino'] === $archive['ino'] && $published['dev'] === $archive['dev'] && !is_link($file)) return basename($file);
+			}
+			throw new RuntimeException('Export archive is linked outside the export directory');
+		}
 		$zip = new ZipArchive();
 		if ($zip->open($path . 'export.zip', ZipArchive::CHECKCONS | ZipArchive::RDONLY) !== true) throw new RuntimeException('Export archive is invalid');
 		try {
@@ -226,7 +243,7 @@ class DEEC_Export_Database
 		} finally { $zip->close(); }
 		$base = 'export-' . date('Ymd-His');
 		for ($number = 1; $number <= 100; $number++) {
-			$name = $base . ($number > 1 ? '-' . $number : '') . '-' . $state['type'] . '.zip';
+			$name = $base . ($number > 1 ? '-' . $number : '') . ($state['selection'] !== null ? '-' . $state['selection'] : '') . '-' . $state['type'] . '.zip';
 			if (@link($path . 'export.zip', $this->directory . $name)) return $name;
 			if (!file_exists($this->directory . $name)) break;
 		}
@@ -253,8 +270,15 @@ class DEEC_Export_Database
 		$content = @file_get_contents($path . 'state.json');
 		$state = $content === false ? null : json_decode($content, true);
 		if (!is_array($state) || ($state['clientid'] ?? null) !== $this->clientId || !in_array($state['type'] ?? null, ['csv', 'sql'], true)
-			|| !in_array($state['status'] ?? null, ['running', 'failed'], true) || !is_array($state['tables'] ?? null) || !is_int($state['table'] ?? null)) return null;
-		return $state;
+			|| !in_array($state['status'] ?? null, ['running', 'publish', 'failed'], true) || !is_array($state['tables'] ?? null) || !is_int($state['table'] ?? null)
+			|| !$this->validSelection($state['selection'] ?? null, $state['tables'])) return null;
+		return $state + ['selection' => null];
+	}
+
+	// A table export names its only table with a plain identifier, so the name is safe in the file name.
+	private function validSelection($selection, array $tables): bool
+	{
+		return $selection === null || is_string($selection) && preg_match('/^[a-z0-9_]+$/D', $selection) && $tables === [$selection];
 	}
 
 	private function save(string $path, array $state): void
