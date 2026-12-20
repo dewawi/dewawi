@@ -6,6 +6,9 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 
 	protected string $setField = 'optsetid';
 
+	// Stored option values an import writes besides the option data fields of Items_Service_OptionRules.
+	const IMPORT_FIELDS = ['sku', 'title', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'];
+
 	// Option prices encode the offer state: empty or 0 is included, -1 on request, -2 unavailable.
 	public static function priceState($price): string
 	{
@@ -33,7 +36,7 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		$items = $items ?? Items_Service_CsvImport::items($adapter, $clientId, array_column($rows, 'parentsku'), $validation, 'parentsku');
 		$columns = Items_Service_CsvImport::columns($adapter, 'itemopt');
 		$setColumns = Items_Service_CsvImport::columns($adapter, 'itemoptset');
-		$allowed = array_flip(array_merge(['sku', 'title', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'], Items_Service_OptionRules::FIELDS));
+		$allowed = array_flip(array_merge(self::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS));
 		$map = [];
 		foreach($rows as $row) if(empty($row['_invalid'])) { $map = $row; break; }
 		$currencies = array_key_exists('currency', $map) ? Items_Service_CsvImport::references($adapter, $clientId, 'currency') : [];
@@ -59,6 +62,9 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 					$placeholders[$itemId]['sku'] = $item['sku'];
 				}
 				$data = Items_Service_CsvImport::placeholders(array_intersect_key($row, $allowed), $placeholders[$itemId]);
+				$validation->placeholders($data + ['_line' => $line, 'sku' => $row['parentsku']]);
+				// An empty price means "included in the price"; the workbook preview names these options.
+				if(array_key_exists('price', $row) && trim((string)$row['price']) === '') $validation->notice(['_line' => $line, 'sku' => $row['parentsku']], 'price', 'option_included', ['option' => $data['sku'] ?? '' ?: ($data['title'] ?? '')]);
 				$data = $validation->fields($data, $columns, $source);
 				if(!$validation->failed($source, 'title') && trim($data['title'] ?? '') === '') $validation->add($source, 'title', 'required');
 				$data = $validation->capture($source, 'dewawidiscount', fn() => Items_Service_CsvImport::discount($data, $row['dewawidiscount'] ?? '', $line, !$validation->failed($source, 'price'))) ?? $data;
@@ -99,10 +105,22 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 
 	public function previewImport(array $options): array
 	{
-		$result = ['created' => 0, 'updated' => 0, 'replaced' => count($options), 'removed' => 0, 'removedGroups' => 0];
+		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => count($options), 'removed' => 0, 'removedGroups' => 0];
+		$columns = Items_Service_CsvImport::columns($this->getAdapter(), 'itemopt');
 		foreach($options as $itemId => $rows) {
 			$plan = $this->importPlan($itemId, $rows);
-			foreach($plan['options'] as [$data, $id]) $result[$id ? 'updated' : 'created']++;
+			$stored = $itemId > 0 ? array_column($this->getPositions($itemId)->toArray(), null, 'id') : [];
+			$sets = $itemId > 0 ? array_column((new Items_Model_DbTable_Itemoptset(['db' => $this->getAdapter()]))->setClientId($this->getClientId())->getPositionSets($itemId)->toArray(), 'title', 'id') : [];
+			foreach($plan['options'] as $index => [$data, $id]) {
+				$result[$id ? 'updated' : 'created']++;
+				if(!$id || (int)$stored[$id]['ordering'] !== $index + 1 || (string)($sets[$stored[$id]['optsetid']] ?? '') !== (string)$data['set']) continue;
+				$same = true;
+				foreach(array_intersect_key($data, $columns) as $field => $value) {
+					$old = $stored[$id][$field];
+					$same = $same && (str_starts_with($columns[$field]['COLUMN_TYPE'], 'decimal') && $old !== null && $value !== null ? number_format((float)$old, 4, '.', '') === number_format((float)$value, 4, '.', '') : (string)$old === (string)$value);
+				}
+				if($same) $result['unchanged']++;
+			}
 			$result['removed'] += count($plan['removed']);
 			$result['removedGroups'] += count($plan['removedSets']);
 		}

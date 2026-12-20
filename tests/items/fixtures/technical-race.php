@@ -33,7 +33,7 @@ try {
 		(new Admin_Service_SelectionConfiguration())->save($target['site'],$target['input'],$target['hash']); $result=['saved'=>true];
 	}
 	elseif($argv[3]==='attributes') {
-		// The regular attribute importer replaces all rows and groups of the listed machines with new IDs.
+		// The regular attribute importer writes the attribute lists of the listed machines; identical rows keep their IDs.
 		define('BASE_PATH',$work.'/article-files');
 		Zend_Registry::set('User',$db->fetchRow('SELECT * FROM user WHERE id=50')); Zend_Registry::set('Client',$db->fetchRow('SELECT * FROM client WHERE id=500')); Zend_Auth::getInstance()->getStorage()->write((object)['id'=>50]);
 		$file=realpath($argv[4]??''); if(!$file || !str_starts_with($file,$work.'/')) throw new InvalidArgumentException('Invalid race input');

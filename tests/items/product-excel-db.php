@@ -37,7 +37,7 @@ function workbookCsv(array $rows): string
 $before = productSnapshot(); $writes = $adapter->writes;
 $preview = $import->process($book, $mapping);
 checkImport(!$preview['saved'] && $before === productSnapshot() && $adapter->writes === $writes, 'Preview mutated database or attempted writes');
-checkImport($preview['summary']['newItems'] === 1 && $preview['summary']['updatedItems'] === 0 && $preview['summary']['attributes'] === 1 && $preview['summary']['options'] === 2, 'Preview counts incorrect');
+checkImport($preview['summary']['newItems'] === 1 && $preview['summary']['changedItems'] === 0 && $preview['summary']['unchangedItems'] === 0 && $preview['summary']['attributes'] === 1 && $preview['summary']['options'] === 2, 'Preview counts incorrect');
 $result = $import->process($book, $mapping, $preview['fingerprint']);
 checkImport($result['saved'], 'Confirmed workbook did not save');
 $actual = workbookBusiness();
@@ -45,9 +45,11 @@ checkImport($actual[0]['title'] === 'Gerät 12,5 kW 000123' && $actual[0]['price
 checkImport(count($actual[1]) === 1 && $actual[1][0]['groupTitle'] === 'Technik' && count($actual[2]) === 2 && $actual[2][0]['title'] === 'Zubehör 12,5 kW 1' && $actual[2][0]['quantity'] === '0.0000', 'Attribute/option values or placeholders incorrect');
 $id = (int)$adapter->fetchOne("SELECT id FROM item WHERE sku = '000123' AND clientid = 7 AND deleted = 0");
 $ids = array_column($optionDb->getPositions($id)->toArray(), 'id');
+$attributeIds = array_column($attributeDb->getPositions($id)->toArray(), 'id');
 $preview = $import->process($book, $mapping);
+checkImport($preview['summary']['unchangedItems'] === 1 && $preview['summary']['changedItems'] === 0 && $preview['summary']['unchangedAttributeLists'] === 1 && $preview['summary']['unchangedOptions'] === 2, 'Repeated workbook not previewed as unchanged: '.json_encode($preview['summary']));
 $import->process($book, $mapping, $preview['fingerprint']);
-checkImport(array_column($optionDb->getPositions($id)->toArray(), 'id') === $ids && workbookBusiness() === $actual, 'Repeated workbook changed option IDs or business values');
+checkImport(array_column($optionDb->getPositions($id)->toArray(), 'id') === $ids && array_column($attributeDb->getPositions($id)->toArray(), 'id') === $attributeIds && workbookBusiness() === $actual, 'Repeated workbook changed option or attribute IDs or business values');
 $csv = $parser->rows($book, $mapping);
 productCsv($attributeDb, workbookCsv($csv['attribute']));
 productCsv($itemDb, workbookCsv($csv['item']));
@@ -104,7 +106,7 @@ $adapter->insert('media', ['parentid' => $id, 'module' => 'items', 'controller' 
 	}
 }, 1);
 $preview = $import->process($imagesBook, $map);
-checkImport($preview['summary']['oldImages'] === 10 && $preview['summary']['imageLists'] === 1 && $preview['summary']['removedOptions'] === 1 && $preview['summary']['oldAttributes'] === 1, 'Replacement/deletion preview incorrect');
+checkImport($preview['summary']['oldImages'] === 10 && $preview['summary']['imageLists'] === 1 && $preview['summary']['removedOptions'] === 1 && $preview['summary']['removedAttributes'] === 1, 'Replacement/deletion preview incorrect');
 $import->process($imagesBook, $map, $preview['fingerprint']);
 checkImport(count($mediaDb->getMediaByContext('items', 'item', $id, 'image')) === 8 && count($mediaDb->getMediaByContext('items', 'item', $id, 'download')) === 1 && is_file($images.'/10.png'), 'Workbook image replacement or downloads incorrect');
 checkImport(count($optionDb->getPositions($id)) === 1 && count($attributeDb->getPositions($id)) === 1 && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE parentid = ? AND deleted = 1', [$id]) > 0, 'Lists were not replaced or history lost');
@@ -340,6 +342,148 @@ foreach([static function($book) { $book->getSheet(0)->setCellValue('C4', 9999999
 	catch(Items_Service_ImportValidation $e) { checkImport(array_column($e->report()['errors'], 'reason') === ['decimal'], 'Overflow/text decimal not rejected'); }
 }
 
+// Workbook contract for existing items: missing columns change nothing, empty price/cost/tax cells keep stored values unless
+// clearing is chosen for the preview (the tax rate is never cleared), 0 is a value, other empty cells clear, and every
+// cleared, kept and financial change is listed in the preview. Synthetic XLS and XLSX files only.
+function sheetWorkbook(array $sheets, string $format = 'Xlsx', bool $known = false): array
+{
+	global $path, $parser;
+	$book = new PhpOffice\PhpSpreadsheet\Spreadsheet();
+	foreach(array_keys($sheets) as $index => $name) {
+		$sheet = $index ? $book->createSheet() : $book->getActiveSheet();
+		$sheet->setTitle($name);
+		foreach($sheets[$name] as $r => $row) foreach(array_values($row) as $c => $value) {
+			if($value === null) continue;
+			$address = PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c + 1).($r + 1);
+			is_string($value) ? $sheet->setCellValueExplicit($address, $value, 's') : $sheet->setCellValue($address, $value);
+		}
+	}
+	$file = dirname($path).'/sheets.'.strtolower($format);
+	$class = 'PhpOffice\\PhpSpreadsheet\\Writer\\'.$format;
+	(new $class($book))->save($file);
+	$book->disconnectWorksheets();
+	$read = $parser->read($file, strtolower($format), [], $known ? [Items_Service_WorkbookImport::class, 'known'] : null);
+	return [$read, $parser->mapping($read)];
+}
+function sheetImport(array $book, array $map, bool $clear = false): array
+{
+	global $import;
+	$preview = $import->process($book, $map, null, $clear);
+	$import->process($book, $map, $preview['fingerprint'], $clear);
+	return $preview;
+}
+function sheetReasons(array $book, array $map): array
+{
+	global $import, $adapter;
+	$before = productSnapshot(); $writes = $adapter->writes;
+	try { $import->process($book, $map); }
+	catch(Items_Service_ImportValidation $e) {
+		checkImport(productSnapshot() === $before && $adapter->writes === $writes, 'Rejected workbook wrote data');
+		return array_map(static fn($error) => $error['field'].':'.$error['reason'], $e->report()['errors']);
+	}
+	return [];
+}
+$stored = static fn(string $sku) => $adapter->fetchRow('SELECT id, title, price, cost, taxid, description FROM item WHERE sku = ? AND clientid = 7 AND deleted = 0', [$sku]);
+$fields = static function(array $entries): array { $fields = array_column($entries, 'old', 'field'); ksort($fields); return $fields; };
+$header = ['sku', 'title', 'price', 'cost', 'tax', 'description'];
+foreach(['Xls', 'Xlsx'] as $format) {
+	$sku = 'KEEP-'.$format;
+	[$book, $map] = sheetWorkbook(['Artikel' => [$header, [$sku, 'Kälte', 12.5, 7.25, '19', 'Text']]], $format);
+	$preview = sheetImport($book, $map);
+	$item = $stored($sku);
+	checkImport($preview['summary']['newItems'] === 1 && $item['price'] === '12.5000' && $item['cost'] === '7.2500' && (int)$item['taxid'] === 1, $format.' new financial item: '.json_encode($item));
+	// Identical rows are neither counted nor written as updates.
+	$before = productSnapshot(); $writes = $adapter->writes;
+	$preview = sheetImport($book, $map);
+	checkImport($preview['summary']['unchangedItems'] === 1 && $preview['summary']['changedItems'] === 0 && !$preview['changes']['count']['kept'] && productSnapshot() === $before && $adapter->writes === $writes, $format.' identical item counted or written: '.json_encode($preview['summary']));
+	// A missing column changes nothing.
+	[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title'], [$sku, 'Kälte']]], $format);
+	checkImport(sheetImport($book, $map)['summary']['unchangedItems'] === 1 && productSnapshot() === $before, $format.' missing columns changed data');
+	// Empty financial cells keep stored values, other empty cells clear; both are listed before confirmation.
+	[$book, $map] = sheetWorkbook(['Artikel' => [$header, [$sku, 'Kälte', null, null, null, null]]], $format);
+	$before = productSnapshot(); $writes = $adapter->writes;
+	$preview = $import->process($book, $map);
+	checkImport(productSnapshot() === $before && $adapter->writes === $writes && !$preview['clear'], $format.' preview wrote data');
+	checkImport($fields($preview['changes']['kept']) === ['cost' => '7.25', 'price' => '12.50', 'taxid' => 'VAT (19 %)'] && $preview['changes']['fields']['price']['kept'] === 1 && $fields($preview['changes']['cleared']) === ['description' => 'Text']
+		&& $preview['changes']['kept'][0]['sku'] === $sku && $preview['changes']['kept'][0]['line'] === 2 && $preview['changes']['kept'][0]['sheet'] === 'Artikel' && $preview['summary']['changedItems'] === 1, $format.' kept/cleared preview: '.json_encode($preview['changes']));
+	$import->process($book, $map, $preview['fingerprint']);
+	$item = $stored($sku);
+	checkImport($item['price'] === '12.5000' && $item['cost'] === '7.2500' && (int)$item['taxid'] === 1 && in_array($item['description'], [null, ''], true), $format.' empty cells: '.json_encode($item));
+	// Clearing is one explicit preview choice, bound to the confirmation; the tax rate stays.
+	$preview = $import->process($book, $map, null, true);
+	checkImport($preview['clear'] && $fields($preview['changes']['cleared']) === ['cost' => '7.25', 'price' => '12.50'] && $fields($preview['changes']['kept']) === ['taxid' => 'VAT (19 %)'], $format.' clear preview: '.json_encode($preview['changes']));
+	$before = productSnapshot(); $writes = $adapter->writes;
+	try { $import->process($book, $map, $preview['fingerprint']); throw new RuntimeException('Confirmed a clearing preview without the choice'); }
+	catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before && $adapter->writes === $writes, $format.' clearing choice not bound to the preview'); }
+	$import->process($book, $map, $preview['fingerprint'], true);
+	$item = $stored($sku);
+	checkImport($item['price'] === null && $item['cost'] === null && (int)$item['taxid'] === 1, $format.' chosen clearing: '.json_encode($item));
+	// An explicit 0 is a value and a visible financial change.
+	[$book, $map] = sheetWorkbook(['Artikel' => [$header, [$sku, 'Kälte', 0, 3, null, null]]], $format);
+	$preview = sheetImport($book, $map);
+	$financial = array_map(static fn($entry) => $entry['field'].':'.$entry['old'].'>'.$entry['new'], $preview['changes']['financial']);
+	checkImport($financial === ['price:>0.00', 'cost:>3.00'] && $stored($sku)['price'] === '0.0000' && $stored($sku)['cost'] === '3.0000', $format.' explicit 0: '.json_encode($financial));
+	[$book, $map] = sheetWorkbook(['Artikel' => [$header, [$sku, 'Kälte', 9.99, 3, null, null]]], $format);
+	$preview = sheetImport($book, $map);
+	checkImport(array_column($preview['changes']['financial'], 'new', 'field') === ['price' => '9.99'] && $preview['changes']['financial'][0]['old'] === '0.00', $format.' price change preview: '.json_encode($preview['changes']['financial']));
+}
+// The CSV item import keeps its contract: an empty price cell clears the stored price.
+productCsv($itemDb, "sku;price\nKEEP-Xlsx;\n");
+checkImport($stored('KEEP-Xlsx')['price'] === null, 'CSV empty price contract changed');
+
+// New items need a title, and SKUs with surrounding spaces never create items; a historic stored SKU still matches exactly.
+[$book, $map] = sheetWorkbook(['Artikel' => [$header, ['NEW-NO-TITLE', null, 5, null, null, null], [' NEW-SPACE', 'Kälte', 5, null, null, null], ['NEW-TRAIL ', 'Kälte', 5, null, null, null], [' KEEP-Xls', 'Kälte', 5, null, null, null]]]);
+$reasons = sheetReasons($book, $map); sort($reasons);
+checkImport($reasons === ['sku:sku_space', 'sku:sku_space', 'sku:sku_space', 'title:required'], 'Title or SKU spaces: '.json_encode($reasons));
+$adapter->insert('item', ['sku' => ' HIST-SPACE', 'title' => 'Historic', 'catid' => 0, 'shopid' => 0, 'clientid' => 7]);
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title'], [' HIST-SPACE', 'Historic updated']]]);
+sheetImport($book, $map);
+checkImport($stored(' HIST-SPACE')['title'] === 'Historic updated' && !$stored('HIST-SPACE'), 'Historic SKU with a leading space not matched exactly');
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title'], ['NEW-NUM', 'Ohne Steuer']]]);
+sheetImport($book, $map);
+checkImport($stored('NEW-NUM')['price'] === null && $stored('NEW-NUM')['cost'] === null, 'New item without financial columns invented values');
+
+// Column names are recognized regardless of case; unknown columns are reported, placeholder helper columns are not.
+[$book, $map] = sheetWorkbook(['Artikel' => [['SKU', 'Title', 'PRICE', 'Preis', 'leistung'], ['CASE-HEADER', 'Gerät #leistung# #Fehlt#', 4.5, 'x', '5 kW']]], 'Xlsx', true);
+$unknown = array_column(array_filter($book['warnings'], static fn($warning) => $warning['message'] === 'ITEMS_EXCEL_UNKNOWN_COLUMN'), 'cells', 'column');
+checkImport($unknown === ['Preis' => ['D1']] && $map['item'] === 'Artikel', 'Unknown columns: '.json_encode($book['warnings']));
+$preview = sheetImport($book, $map);
+$notices = array_map(static fn($notice) => $notice['sheet'].'!'.$notice['record'].':'.$notice['field'].':'.$notice['context']['placeholder'], $preview['notices']['notices']);
+checkImport($stored('CASE-HEADER')['price'] === '4.5000' && $stored('CASE-HEADER')['title'] === 'Gerät 5 kW #Fehlt#' && $notices === ['Artikel!2:title:#Fehlt#'], 'Case headers or placeholder notices: '.json_encode([$stored('CASE-HEADER'), $notices]));
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'Price', 'price'], ['CASE-DUP', 1, 2]]], 'Xlsx', true);
+checkImport(in_array('excel_header', array_map(static fn($reason) => substr($reason, strpos($reason, ':') + 1), sheetReasons($book, $map)), true), 'Duplicate case header accepted');
+
+// Option price states are counted; empty prices stay "included" and are named.
+[$book, $map] = sheetWorkbook(['Optionen' => [['parentsku', 'sku', 'title', 'set', 'price'], ['KEEP-Xls', 'S1', 'Leer', 'G', null], ['KEEP-Xls', 'S2', 'Null', 'G', 0], ['KEEP-Xls', 'S3', 'Anfrage', 'G', -1], ['KEEP-Xls', 'S4', 'Nicht verfügbar', 'G', -2], ['KEEP-Xls', 'S5', 'Aufpreis', 'G', 5]]]);
+$preview = sheetImport($book, $map);
+$states = array_intersect_key($preview['summary'], array_flip(['optionsPriced', 'optionsIncluded', 'optionsOnRequest', 'optionsUnavailable']));
+$included = array_map(static fn($notice) => $notice['record'].':'.$notice['context']['option'], array_filter($preview['notices']['notices'], static fn($notice) => $notice['reason'] === 'option_included'));
+checkImport($states === ['optionsPriced' => 1, 'optionsIncluded' => 2, 'optionsOnRequest' => 1, 'optionsUnavailable' => 1] && array_values($included) === ['2:S1'], 'Option states: '.json_encode([$states, $included]));
+$optionIds = $adapter->fetchCol("SELECT id FROM itemopt WHERE parentid = ? AND deleted = 0 ORDER BY ordering", [$stored('KEEP-Xls')['id']]);
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['unchangedOptions'] === 5 && $adapter->fetchCol("SELECT id FROM itemopt WHERE parentid = ? AND deleted = 0 ORDER BY ordering", [$stored('KEEP-Xls')['id']]) === $optionIds, 'Identical options not recognized: '.json_encode($preview['summary']));
+
+// Identical attribute re-imports keep IDs and rows; a real change replaces only the changed row and keeps its history.
+$attributeRows = static fn(int $item) => $adapter->fetchAll('SELECT * FROM itematr WHERE parentid = ? AND clientid = 7 ORDER BY id', [$item]);
+$attributes = [['sku', 'title', 'description', 'set', 'value'], ['KEEP-Xls', 'Leistung', '5 kW', 'Technik', '5'], ['KEEP-Xls', 'Gewicht', '80 kg', 'Technik', '80'], ['KEEP-Xls', 'Farbe', 'Grau', 'Optik', null]];
+[$book, $map] = sheetWorkbook(['Attribute' => $attributes], 'Xls');
+sheetImport($book, $map);
+$keepId = (int)$stored('KEEP-Xls')['id'];
+$rows = $attributeRows($keepId); $sets = $adapter->fetchAll('SELECT * FROM itematrset WHERE parentid = ? ORDER BY id', [$keepId]);
+$writes = $adapter->writes;
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['unchangedAttributeLists'] === 1 && $preview['summary']['removedAttributes'] === 0 && $attributeRows($keepId) === $rows && $adapter->fetchAll('SELECT * FROM itematrset WHERE parentid = ? ORDER BY id', [$keepId]) === $sets && $adapter->writes === $writes, 'Identical attribute re-import changed rows: '.json_encode($preview['summary']));
+// CSV cannot express NULL: an empty text cell of an otherwise identical list keeps the rows.
+productCsv($attributeDb, "sku;set;title;value;description;uom\nKEEP-Xls;Technik;Leistung;5;5 kW;\nKEEP-Xls;Technik;Gewicht;80;80 kg;\nKEEP-Xls;Optik;Farbe;;Grau;\n");
+checkImport($attributeRows($keepId) === $rows, 'Empty CSV text cells replaced identical attributes');
+$attributes[2][2] = '85 kg';
+[$book, $map] = sheetWorkbook(['Attribute' => $attributes], 'Xlsx');
+$preview = sheetImport($book, $map);
+$active = array_column($adapter->fetchAll('SELECT id, title, description FROM itematr WHERE parentid = ? AND deleted = 0 ORDER BY ordering', [$keepId]), null, 'title');
+$old = array_column($rows, null, 'title');
+checkImport($preview['summary']['removedAttributes'] === 1 && (int)$active['Leistung']['id'] === (int)$old['Leistung']['id'] && (int)$active['Farbe']['id'] === (int)$old['Farbe']['id'] && (int)$active['Gewicht']['id'] > (int)$old['Farbe']['id']
+	&& $active['Gewicht']['description'] === '85 kg' && $adapter->fetchRow('SELECT description, deleted FROM itematr WHERE id = ?', [$old['Gewicht']['id']]) === ['description' => '80 kg', 'deleted' => '1'], 'Changed attribute: '.json_encode([$preview['summary'], $active]));
+
 // Confirmation is bound to the reviewed areas: an explicitly skipped area cannot be added afterwards.
 excelFixture($path);
 $skipped = $parser->read($path, 'xlsx', ['option' => Items_Service_ExcelImport::NONE]);
@@ -430,4 +574,6 @@ excelFixture(dirname($socket).'/http-errors.xlsx', 'Xlsx', static function($book
 	$book->getSheet(2)->setCellValue('B3', 'OPT1')->setCellValue('D3', 'Gruppe 1');
 });
 excelFixture(dirname($socket).'/http-rounding.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', '=10+0.123456'); });
+// Item sheet only, with an empty price cell of the existing item: the stored price is kept unless clearing is chosen.
+excelFixture(dirname($socket).'/http-keep.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', null); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 echo "PASS: $checks Excel workbook preview, atomicity, identity, replacement, tenant and load checks (+ $csvChecks product and $attributeChecks attribute checks)\n";

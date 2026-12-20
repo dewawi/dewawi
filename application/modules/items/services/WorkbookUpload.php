@@ -21,7 +21,7 @@ class Items_Service_WorkbookUpload
 		unset($this->session->preview);
 	}
 
-	public function read(array $mapping = []): array
+	public function read(array $mapping = [], ?callable $known = null): array
 	{
 		$upload = $this->session->upload;
 		if(!$upload || !hash_equals($upload['sha256'], hash('sha256', $upload['bytes']))) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
@@ -30,13 +30,13 @@ class Items_Service_WorkbookUpload
 		try {
 			chmod($path, 0600);
 			if(file_put_contents($path, $upload['bytes']) !== strlen($upload['bytes'])) throw new RuntimeException('Could not write workbook temporary file');
-			return (new Items_Service_ExcelImport())->read($path, $upload['extension'], $mapping);
+			return (new Items_Service_ExcelImport())->read($path, $upload['extension'], $mapping, $known);
 		} finally { unlink($path); }
 	}
 
 	public function preview(array $mapping, array $result): void
 	{
-		$this->session->preview = ['mapping' => $mapping, 'fingerprint' => $result['fingerprint'], 'nonce' => bin2hex(random_bytes(32))];
+		$this->session->preview = ['mapping' => $mapping, 'clear' => $result['clear'] ?? false, 'fingerprint' => $result['fingerprint'], 'nonce' => bin2hex(random_bytes(32))];
 	}
 
 	public function confirmation(string $nonce): array

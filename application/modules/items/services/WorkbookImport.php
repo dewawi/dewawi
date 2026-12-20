@@ -4,6 +4,11 @@ class Items_Service_WorkbookImport
 {
 	const TABLES = ['item' => 'item', 'attribute' => 'itematr', 'option' => 'itemopt'];
 	const IDENTITY = ['item' => 'sku', 'attribute' => 'sku', 'option' => 'parentsku'];
+	// Empty cells of these fields keep the stored values of existing items; $clear lets empty price and cost cells clear them.
+	const PROTECTED = ['price', 'cost', 'taxid'];
+	const FINANCIAL = ['price', 'cost', 'specialprice', 'taxid'];
+	const DETAILS = 500;
+	private static array $columns = [];
 	private $adapter;
 	private int $clientId;
 	private Items_Model_DbTable_Item $items;
@@ -21,12 +26,12 @@ class Items_Service_WorkbookImport
 
 	// A preview only prepares plans and reads locked state; it never executes a write/rollback simulation.
 	// Every mapped area is checked even after errors elsewhere; checks needing unreliable data are skipped and reported.
-	public function process(array $workbook, array $mapping, ?string $confirmation = null): array
+	public function process(array $workbook, array $mapping, ?string $confirmation = null, bool $clear = false): array
 	{
 		$rows = (new Items_Service_ExcelImport())->rows($workbook, $mapping);
 		$tables = array_values(array_unique(array_merge($this->items->importTables($rows['item']), ['itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'category', 'shop', 'taxrate', 'currency', 'manufacturer', 'deliverytime', 'uom', 'warehouse'])));
 		if(in_array('ebaylisting', $tables, true)) $tables[] = 'ebayaccount';
-		return Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $tables, function() use ($workbook, $mapping, $rows, $tables, $confirmation) {
+		return Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $tables, function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear) {
 			$state = $this->state($tables);
 			$sheets = $checks = [];
 			$rounded = [];
@@ -36,10 +41,10 @@ class Items_Service_WorkbookImport
 				$checks[$type] = ['validation' => (new Items_Service_ImportValidation())->defer(), 'skipped' => 0];
 				$checks[$type]['validation']->setRows($rows[$type], self::IDENTITY[$type]);
 				$byLine = array_column($rows[$type], null, '_line');
-				foreach($sheets[$type]['errors'] as $error) $checks[$type]['validation']->add(($byLine[$error['line']] ?? ['_line' => $error['line']]) + [$error['field'] => ''], $error['field'], $error['reason'], ['cell' => $error['cell']]);
+				foreach($sheets[$type]['errors'] as $error) $checks[$type]['validation']->add(($byLine[$error['line']] ?? ['_line' => $error['line']]) + [$error['field'] => ''], $error['field'], $error['reason'], ['cell' => $error['cell']] + array_intersect_key($error, ['function' => true]));
 				$rows[$type] = $this->round($type, $name, $rows[$type], $sheets[$type]['numeric'], $rounded);
 			}
-			[$identities, $ambiguous] = $this->identities($rows);
+			[$identities, $ambiguous, $spaced] = $this->identities($rows);
 			$reliable = $mapping['item'] === '' || $sheets['item']['identities'];
 			$attributes = $items = $options = [];
 			$aborted = false;
@@ -47,7 +52,7 @@ class Items_Service_WorkbookImport
 				// Attributes: references must be planned in this import or exist in the effective tenant.
 				$attributeState = 'none'; $unreliable = [];
 				if(isset($checks['attribute'])) {
-					$check = $this->references('attribute', $rows['attribute'], $identities, $ambiguous, $reliable, $checks['attribute']);
+					$check = $this->references('attribute', $rows['attribute'], $identities, $ambiguous, $spaced, $reliable, $checks['attribute']);
 					$attributes = $this->attributes->prepareImport($check, $identities, $checks['attribute']['validation']);
 					// Unreadable attribute identities could belong to any item, so all incoming attribute values are unreliable.
 					$attributeState = $sheets['attribute']['identities'] ? 'checked' : 'unknown';
@@ -59,19 +64,19 @@ class Items_Service_WorkbookImport
 					$bySku = []; $check = [];
 					foreach($identities as $sku => $item) if(isset($attributeValues[$item['id']])) $bySku[$sku] = $attributeValues[$item['id']];
 					foreach($rows['item'] as $row) {
-						if($row['sku'] === 'FORM_CALC') {
-							$checks['item']['validation']->add($row, 'sku', 'reserved_sku');
+						if(empty($row['_invalid']) && ($row['sku'] === 'FORM_CALC' || isset($spaced[$row['sku']]))) {
+							$checks['item']['validation']->add($row, 'sku', $row['sku'] === 'FORM_CALC' ? 'reserved_sku' : 'sku_space');
 							$checks['item']['validation']->checked($row);
 						} elseif(empty($row['_invalid']) && $this->dependent($row, array_keys($row), $attributeState === 'unknown' || isset($unreliable[$identities[$row['sku']]['id'] ?? 0]))) $checks['item']['skipped']++;
 						else $check[] = $row;
 					}
-					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation']);
+					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], $clear ? ['taxid'] : self::PROTECTED);
 				}
 				// New parents without incoming attributes have an explicitly empty placeholder set.
 				foreach($identities as $item) if($item['id'] < 0 && !isset($attributeValues[$item['id']]) && !isset($unreliable[$item['id']])) $attributeValues[$item['id']] = [];
 				if(isset($checks['option'])) {
 					$check = [];
-					foreach($this->references('option', $rows['option'], $identities, $ambiguous, $reliable, $checks['option']) as $row) {
+					foreach($this->references('option', $rows['option'], $identities, $ambiguous, $spaced, $reliable, $checks['option']) as $row) {
 						if(empty($row['_invalid']) && $this->dependent($row, ['sku'], $attributeState === 'unknown' || isset($unreliable[$identities[$row['parentsku']]['id'] ?? 0]))) $checks['option']['skipped']++;
 						else $check[] = $row;
 					}
@@ -90,7 +95,7 @@ class Items_Service_WorkbookImport
 			if($result['errorCount'] || !$result['complete']) throw $report;
 			$summary = $this->summary($items, $attributes, $options);
 			// Hash the normalized scope as well as the exact upload and the complete locked input state.
-			$fingerprint = hash('sha256', serialize([$this->clientId, $workbook['sha256'], $mapping, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary]));
+			$fingerprint = hash('sha256', serialize([$this->clientId, $workbook['sha256'], $mapping, $clear, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary]));
 			if($confirmation !== null) {
 				if(!hash_equals($fingerprint, $confirmation)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 				$created = [];
@@ -100,7 +105,10 @@ class Items_Service_WorkbookImport
 				$this->attributes->saveImport($attributes, $resolved);
 				$this->options->saveImport($options, $resolved);
 			}
-			return ['summary' => $summary, 'rounded' => $rounded, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
+			$notices = [];
+			foreach($checks as $type => $check) foreach($check['validation']->notices()['notices'] as $notice) $notices[] = ['sheet' => $mapping[$type]] + $notice;
+			$count = array_sum(array_map(static fn($check) => $check['validation']->notices()['count'], $checks));
+			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item']), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
 		});
 	}
 
@@ -124,14 +132,14 @@ class Items_Service_WorkbookImport
 	}
 
 	// Rows whose item reference cannot be decided reliably are skipped instead of reported as unknown.
-	private function references(string $type, array $rows, array $identities, array $ambiguous, bool $reliable, array &$check): array
+	private function references(string $type, array $rows, array $identities, array $ambiguous, array $spaced, bool $reliable, array &$check): array
 	{
 		$field = self::IDENTITY[$type];
 		$result = [];
 		foreach($rows as $row) {
 			$sku = $row[$field];
-			if(empty($row['_invalid']) && isset($ambiguous[$sku])) {
-				$check['validation']->add($row, $field, 'ambiguous_sku');
+			if(empty($row['_invalid']) && (isset($ambiguous[$sku]) || isset($spaced[$sku]))) {
+				$check['validation']->add($row, $field, isset($ambiguous[$sku]) ? 'ambiguous_sku' : 'sku_space');
 				$check['validation']->checked($row);
 			} elseif(empty($row['_invalid']) && !$reliable && trim($sku) !== '' && $sku !== 'FORM_CALC' && !isset($identities[$sku])) $check['skipped']++;
 			else $result[] = $row;
@@ -158,14 +166,18 @@ class Items_Service_WorkbookImport
 		$items = Items_Service_CsvImport::items($this->adapter, $this->clientId, $skus, $probe);
 		$ambiguous = array_fill_keys($probe->ambiguousSkus(), true);
 		$keys = Items_Service_CsvImport::skuKeys($this->adapter, $skus);
+		// Spaces around a SKU are refused unless an existing item has exactly this SKU; they never create a second item.
+		$spaced = [];
+		foreach($skus as $sku) if(trim($sku) !== $sku && (!isset($items[$sku]) || $items[$sku]['sku'] !== $sku)) $spaced[$sku] = true;
+		$items = array_diff_key($items, $spaced);
 		$new = []; $id = 0;
 		foreach($rows['item'] as $row) {
 			$sku = $row['sku'];
-			if(trim($sku) === '' || $sku === 'FORM_CALC' || isset($items[$sku]) || isset($ambiguous[$sku]) || isset($new[$keys[$sku]])) continue;
+			if(trim($sku) === '' || $sku === 'FORM_CALC' || isset($items[$sku]) || isset($ambiguous[$sku]) || isset($spaced[$sku]) || isset($new[$keys[$sku]])) continue;
 			$new[$keys[$sku]] = ['id' => --$id, 'sku' => $sku];
 		}
 		foreach($skus as $sku) if(!isset($items[$sku]) && isset($new[$keys[$sku]])) $items[$sku] = $new[$keys[$sku]];
-		return [$items, $ambiguous];
+		return [$items, $ambiguous, $spaced];
 	}
 
 	private function state(array $writeTables): string
@@ -199,22 +211,73 @@ class Items_Service_WorkbookImport
 
 	private function summary(array $items, array $attributes, array $options): array
 	{
-		$result = ['newItems' => 0, 'updatedItems' => 0, 'attributes' => array_sum(array_map('count', $attributes)), 'options' => array_sum(array_map('count', $options)), 'attributeLists' => count($attributes), 'optionLists' => count($options), 'oldAttributes' => 0, 'oldAttributeGroups' => 0, 'removedOptions' => 0, 'removedOptionGroups' => 0, 'imageLists' => 0, 'oldImages' => 0, 'downloadLists' => 0, 'oldDownloads' => 0];
-		foreach($items as [$item, $data, $media]) {
-			$result[$item ? 'updatedItems' : 'newItems']++;
+		$result = ['newItems' => 0, 'changedItems' => 0, 'unchangedItems' => 0, 'attributes' => array_sum(array_map('count', $attributes)), 'options' => array_sum(array_map('count', $options)), 'attributeLists' => count($attributes), 'unchangedAttributeLists' => 0, 'optionLists' => count($options), 'unchangedOptions' => 0, 'removedAttributes' => 0, 'removedAttributeGroups' => 0, 'removedOptions' => 0, 'removedOptionGroups' => 0, 'imageLists' => 0, 'oldImages' => 0, 'downloadLists' => 0, 'oldDownloads' => 0, 'optionsPriced' => 0, 'optionsIncluded' => 0, 'optionsOnRequest' => 0, 'optionsUnavailable' => 0];
+		foreach($items as [$item, $data, $media, $listing, $plan]) {
+			$result[!$item ? 'newItems' : ($plan['unchanged'] ? 'unchangedItems' : 'changedItems')]++;
+			if($plan && $plan['unchanged']) continue;
 			foreach($media as $type => $entries) {
 				$result[$type === 'image' ? 'imageLists' : 'downloadLists']++;
 				if($item) $result[$type === 'image' ? 'oldImages' : 'oldDownloads'] += (int)$this->adapter->fetchOne('SELECT COUNT(*) FROM media WHERE parentid = ? AND clientid = ? AND module = ? AND controller = ? AND type = ? AND deleted = 0', [$item['id'], $this->clientId, 'items', 'item', $type]);
 			}
 		}
-		foreach($attributes as $id => $list) {
-			if($id < 0) continue;
-			$result['oldAttributes'] += (int)$this->adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE parentid = ? AND clientid = ? AND deleted = 0'.($id === 0 ? " AND sku = 'FORM_CALC'" : ''), [$id, $this->clientId]);
-			if($id > 0) $result['oldAttributeGroups'] += (int)$this->adapter->fetchOne('SELECT COUNT(*) FROM itematrset WHERE parentid = ? AND clientid = ? AND deleted = 0', [$id, $this->clientId]);
-		}
+		$plan = $this->attributes->previewImport($attributes);
+		$result['unchangedAttributeLists'] = $plan['unchangedLists'];
+		$result['removedAttributes'] = $plan['removed'];
+		$result['removedAttributeGroups'] = $plan['removedGroups'];
 		$plan = $this->options->previewImport($options);
+		$result['unchangedOptions'] = $plan['unchanged'];
 		$result['removedOptions'] = $plan['removed'];
 		$result['removedOptionGroups'] = $plan['removedGroups'];
+		$states = ['priced' => 'optionsPriced', 'included' => 'optionsIncluded', 'on_request' => 'optionsOnRequest', 'unavailable' => 'optionsUnavailable'];
+		foreach($options as $list) foreach($list as $option) $result[$states[Items_Model_DbTable_Itemopt::priceState($option['price'] ?? null)]]++;
 		return $result;
+	}
+
+	// Preview details of existing items: cleared values, empty cells that kept a stored value and financial changes.
+	private function changes(array $items, string $sheet): array
+	{
+		$result = ['cleared' => [], 'kept' => [], 'financial' => [], 'fields' => [], 'count' => ['cleared' => 0, 'kept' => 0, 'financial' => 0]];
+		$taxes = array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, 'taxrate'), null, 'id');
+		$show = static function(string $field, $value) use ($taxes): string {
+			if($value === null || $value === '') return '';
+			if($field === 'taxid') return isset($taxes[$value]) ? $taxes[$value]['name'].' ('.(float)$taxes[$value]['rate'].' %)' : (string)$value;
+			// Prices and other decimals show at least two and at most the four stored decimal places.
+			if(is_numeric($value) && in_array($field, ['price', 'cost', 'specialprice', 'margin', 'minquantity', 'orderquantity', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight'], true)) return preg_replace('/(\.\d\d\d*?)0+$/D', '$1', number_format((float)$value, 4, '.', ''));
+			return (string)$value;
+		};
+		$add = static function(string $kind, array $entry) use (&$result): void {
+			if(++$result['count'][$kind] <= self::DETAILS) $result[$kind][] = $entry;
+		};
+		foreach($items as [$item, $data, $media, $listing, $plan]) {
+			if(!$plan) continue;
+			$base = ['sheet' => $sheet, 'line' => $plan['line'], 'sku' => $data['sku']];
+			foreach($plan['changes'] as $field => [$old, $new]) {
+				$cleared = $new === null || $new === '';
+				$result['fields'][$field][$cleared ? 'cleared' : 'changed'] = ($result['fields'][$field][$cleared ? 'cleared' : 'changed'] ?? 0) + 1;
+				if($cleared) $add('cleared', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => '']);
+				elseif(in_array($field, self::FINANCIAL, true)) $add('financial', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => $show($field, $new)]);
+			}
+			foreach($plan['kept'] as $field => $old) {
+				$result['fields'][$field]['kept'] = ($result['fields'][$field]['kept'] ?? 0) + 1;
+				$add('kept', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => $show($field, $old)]);
+			}
+		}
+		ksort($result['fields']);
+		return $result;
+	}
+
+	// Known import columns per area for header matching and unknown-column notices.
+	public static function known(string $column, ?string $type = null): bool
+	{
+		if($type === null) {
+			foreach(array_keys(self::TABLES) as $area) if(self::known($column, $area)) return true;
+			return false;
+		}
+		if($type === 'item') {
+			self::$columns['item'] ??= array_keys(array_diff_key(Items_Service_CsvImport::columns(Zend_Db_Table::getDefaultAdapter(), 'item'), array_flip(['id', 'clientid', 'parentid', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime', 'deleted'])));
+			return in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES), true) || (bool)preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column);
+		}
+		if($type === 'attribute') return in_array($column, array_merge(Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['set', 'dewawidiscount']), true);
+		return in_array($column, array_merge(Items_Model_DbTable_Itemopt::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS, ['parentsku', 'set', 'dewawidiscount']), true);
 	}
 }

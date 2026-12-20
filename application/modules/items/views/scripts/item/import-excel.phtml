@@ -34,7 +34,7 @@ echo $this->escape($error);
 <?php endif; ?>
 <?php $summary = $this->workbookPreview ?: $this->workbookResult; if($summary): ?>
 <dl class="form">
-<?php foreach($summary as $key => $count): if(!$count && !in_array($key, ['newItems', 'updatedItems', 'attributes', 'options'], true)) continue; ?>
+<?php foreach($summary as $key => $count): if(!$count && !in_array($key, ['newItems', 'changedItems', 'unchangedItems', 'attributes', 'options'], true)) continue; ?>
 	<dt><?php echo $this->translate('ITEMS_EXCEL_COUNT_'.$key); ?></dt><dd><?php echo (int)$count; ?></dd>
 <?php endforeach; ?>
 </dl>
@@ -59,15 +59,23 @@ echo $this->escape($error);
 		?></span></dd>
 	<?php endforeach; ?>
 	</dl>
+	<?php $changes = $this->workbookChanges; $clearable = $changes ? ($changes['fields']['price']['kept'] ?? 0) + ($changes['fields']['cost']['kept'] ?? 0) : 0; if($this->workbookClear || $clearable): ?>
+	<p><label><input type="checkbox" name="clear" value="1"<?php if($this->workbookClear) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_EXCEL_CLEAR'); ?></label>
+	<?php if($clearable): ?><a href="#excel-kept"><?php echo $this->translate('ITEMS_EXCEL_CLEAR_AFFECTED', [$clearable]); ?></a><?php endif; ?>
+	<br><small><?php echo $this->translate('ITEMS_EXCEL_CLEAR_HINT'); ?></small></p>
+	<?php endif; ?>
 	<button class="dw-btn" type="submit" name="step" value="preview"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button>
 	<button class="dw-btn" type="submit" name="step" value="cancel" formnovalidate><?php echo $this->translate('ITEMS_EXCEL_CANCEL'); ?></button>
 </form>
 <?php if(!$resolved): ?><p role="alert"><?php echo $this->translate('ITEMS_EXCEL_MAPPING'); ?></p><?php endif; ?>
-<?php if($this->workbook['warnings']): ?>
+<?php if($this->workbook['warnings']): $unknown = []; foreach($this->workbook['warnings'] as $warning) if($warning['message'] === 'ITEMS_EXCEL_UNKNOWN_COLUMN') $unknown[$warning['sheet']][] = $warning['column']; ?>
 <section aria-labelledby="excel-warnings">
 	<h3 id="excel-warnings"><?php echo $this->translate('ITEMS_EXCEL_WARNINGS'); ?></h3>
 	<ul>
-	<?php foreach($this->workbook['warnings'] as $warning): ?>
+	<?php foreach($unknown as $sheet => $columns): ?>
+		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_UNKNOWN_COLUMNS', [$sheet, implode(', ', $columns)])); ?></li>
+	<?php endforeach; ?>
+	<?php foreach($this->workbook['warnings'] as $warning): if($warning['message'] === 'ITEMS_EXCEL_UNKNOWN_COLUMN') continue; ?>
 		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_WARNING', [$warning['sheet'], $warning['column'], $this->translate($warning['message']), $warning['count'], implode(', ', $warning['cells']).($warning['count'] > count($warning['cells']) ? ', …' : '')])); ?></li>
 	<?php endforeach; ?>
 	</ul>
@@ -94,6 +102,7 @@ echo $this->escape($error);
 	</details>
 </section>
 <?php endif; ?>
+<?php if($this->workbookPreview && $changes): echo $this->partial('partials/import-changes.phtml', ['changes' => $changes, 'notices' => $this->workbookNotices, 'clear' => $this->workbookClear]); endif; ?>
 <?php if($this->workbookPreview): ?>
 <p><?php echo $this->translate('ITEMS_EXCEL_SCOPE'); ?></p>
 <form method="post" action="">

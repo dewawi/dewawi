@@ -44,7 +44,10 @@ try {
 	$path = $directory.'/cases.xlsx';
 	foreach(['=1/0', '=WEBSERVICE("https://example.invalid")', '=HYPERLINK("file:///etc/passwd")', "='[other.xlsx]Sheet1'!A1", '=INDIRECT("A1")', '=UNKNOWN(1)', '=C4'] as $formula) {
 		excelFixture($path, 'Xlsx', static function($book) use ($formula) { $book->getSheet(0)->setCellValue('C4', $formula); });
-		$book = excelError($path, 'excel_formula', $formula);
+		// Unsupported functions are named so the user knows what to replace; other unsafe formulas stay generic.
+		$function = preg_match('/^=([A-Z]+)\(/', $formula, $m) && $m[1] !== 'ROUND' ? $m[1] : null;
+		$book = excelError($path, $function ? 'excel_function' : 'excel_formula', $formula);
+		if($function) excelCheck($book['sheets']['Artikel']['errors'][0]['function'] === $function && $book['sheets']['Artikel']['errors'][0]['cell'] === 'Artikel!C4', $formula.' function not named: '.json_encode($book['sheets']['Artikel']['errors']));
 		excelCheck($book['sheets']['Artikel']['rows'][0]['_invalid'] && $book['sheets']['Artikel']['rows'][0]['price'] === '' && count($book['sheets']['Optionen']['rows']) === 2, $formula.' did not keep other sheets readable');
 	}
 	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', '=SUM(A1:DX50000)'); });
@@ -99,7 +102,21 @@ try {
 	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->setCellValueExplicit('DX50001', 'outside limits', DataType::TYPE_ERROR); });
 	excelInvalid(fn() => $parser->read($path, 'xlsx'), 'oversized cell');
 	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->getStyle('C4')->getNumberFormat()->setFormatCode('0.00%'); });
-	excelError($path, 'excel_number_format', 'percentage ambiguity');
+	excelError($path, 'excel_percent', 'percentage ambiguity');
+	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->getStyle('C4')->getNumberFormat()->setFormatCode('dd.mm.yyyy'); });
+	excelError($path, 'excel_date', 'date ambiguity');
+	// Known column names are recognized regardless of case; unknown names stay as written and are reported.
+	$known = static fn(string $column, ?string $type = null): bool => in_array($column, ['sku', 'title', 'price', 'manufacturersku', 'description', 'parentsku', 'set', 'value', 'quantity'], true);
+	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['SKU', 'Title', 'PRICE', 'ManufacturerSKU', 'Description', 'Preis'], null, 'A3'); });
+	$book = $parser->read($path, 'xlsx', [], $known);
+	$row = $book['sheets']['Artikel']['rows'][0];
+	excelCheck($parser->mapping($book)['item'] === 'Artikel' && $row['sku'] === '000123' && $row['price'] === '12.0468' && $row['Preis'] === 'optional' && !isset($row['PRICE']), 'Case-insensitive headers: '.json_encode($row));
+	$unknown = array_values(array_filter($book['warnings'], static fn($w) => $w['message'] === 'ITEMS_EXCEL_UNKNOWN_COLUMN'));
+	excelCheck(count($unknown) === 1 && $unknown[0]['column'] === 'Preis' && $unknown[0]['cells'] === ['F3'], 'Unknown column notice: '.json_encode($book['warnings']));
+	excelCheck(!array_filter($parser->read($path, 'xlsx')['warnings'], static fn($w) => $w['message'] === 'ITEMS_EXCEL_UNKNOWN_COLUMN'), 'Unknown columns reported without known columns');
+	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('F3', 'Price'); });
+	$errors = $parser->read($path, 'xlsx', [], $known)['sheets']['Artikel']['errors'] ?? [];
+	excelCheck(array_column($errors, 'reason') === ['excel_header'], 'Duplicate header after case folding: '.json_encode($errors));
 	excelFixture($path, 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('D3', 'title'); });
 	$book = excelError($path, 'excel_header', 'duplicate header');
 	excelCheck(!$book['sheets']['Artikel']['readable'] && $book['sheets']['Artikel']['total'] === 1 && count($book['sheets']['Attribute']['rows']) === 1, 'Unreadable worksheet counts or other sheets incorrect');
@@ -173,7 +190,7 @@ try {
 		excelCheck($book['sheets']['Artikel']['rows'][0]['price'] === '11.9' && $book['sheets']['Artikel']['rows'][0]['sku'] === '000123', $format.' unused helpers, required unheaded dependency or locale number mask');
 		excelCheck(count(array_filter($book['warnings'], static fn($w) => $w['message'] === 'ITEMS_EXCEL_UNNAMED_COLUMN')) === 2, 'Unnamed columns are not disclosed: '.json_encode($book['warnings']));
 		excelFixture($path, $format, static function($book) { $book->createSheet()->setTitle('sql')->setCellValue('A1', '=ISBLANK(A2)'); $book->getSheet(0)->setCellValue('C4', "='sql'!A1"); });
-		excelError($path, 'excel_formula', $format.' referenced unsupported helper formula', strtolower($format));
+		excelError($path, 'excel_function', $format.' referenced unsupported helper formula', strtolower($format));
 		excelFixture($path, $format, static function($book) { $book->createSheet()->setTitle('sql')->setCellValueExplicit('A1', '#VALUE!', DataType::TYPE_ERROR); $book->getSheet(0)->setCellValue('C4', "='sql'!A1"); });
 		excelError($path, 'excel_formula', $format.' referenced helper error', strtolower($format));
 		excelFixture($path, $format, static function($book) { $book->getSheet(0)->setCellValue('A4', 123); $book->getSheet(0)->getStyle('A4')->getNumberFormat()->setFormatCode('[$USD-409]000000'); });

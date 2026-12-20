@@ -524,22 +524,26 @@ class Items_ItemController extends DEEC_Controller_Action
 			$confirmed = $step === 'confirm' ? $upload->confirmation(is_string($data['confirmation'] ?? null) ? $data['confirmation'] : '') : null;
 			// Confirmation re-reads exactly the reviewed areas; posted selections never widen or change them.
 			$selection = $confirmed ? Items_Service_ExcelImport::selection($confirmed['mapping']) : ($step === 'preview' && is_array($data['mapping'] ?? null) ? $data['mapping'] : []);
-			$workbook = $upload->read($selection);
+			$workbook = $upload->read($selection, [Items_Service_WorkbookImport::class, 'known']);
 			$this->view->workbook = $workbook;
 			$this->view->mapping = $mapping = (new Items_Service_ExcelImport())->mapping($workbook);
 			if($step === 'confirm') {
 				if($mapping !== $confirmed['mapping']) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
-				$result = (new Items_Service_WorkbookImport())->process($workbook, $confirmed['mapping'], $confirmed['fingerprint']);
+				$result = (new Items_Service_WorkbookImport())->process($workbook, $confirmed['mapping'], $confirmed['fingerprint'], !empty($confirmed['clear']));
 				$this->view->workbookResult = $result['summary'];
 				$this->view->workbook = null;
 				$upload->clear();
 			} else {
 				$upload->invalidate();
 				if(!Items_Service_ExcelImport::resolved($workbook['areas'])) return;
-				$result = (new Items_Service_WorkbookImport())->process($workbook, $mapping);
+				// Empty price and cost cells clear stored values only when the user chose so for this preview.
+				$result = (new Items_Service_WorkbookImport())->process($workbook, $mapping, null, $step === 'preview' && ($data['clear'] ?? '') === '1');
 				$upload->preview($mapping, $result);
 				$this->view->workbookPreview = $result['summary'];
 				$this->view->workbookRounded = $result['rounded'];
+				$this->view->workbookChanges = $result['changes'];
+				$this->view->workbookNotices = $result['notices'];
+				$this->view->workbookClear = $result['clear'];
 				$this->view->confirmation = $upload->nonce();
 			}
 		} catch(Items_Service_ImportValidation $e) {

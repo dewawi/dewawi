@@ -71,18 +71,22 @@ if(!function_exists('selectionAttributeCsv')) {
 	$unchanged('Price maintenance required a new configuration revision');
 	echo "PASS: current prices and descriptions without re-saving; changed price renews only the affected choice\n";
 
-	// An identical attribute re-import through the regular importer creates new row and group IDs for all 45 machines.
-	$before = $db->fetchOne('SELECT MAX(id) FROM itematr WHERE parentid IN ('.implode(',', array_map('intval', $ids)).') AND deleted = 0');
+	// An identical attribute re-import through the regular importer writes nothing: all 45 machines keep their row and group IDs.
+	$in = implode(',', array_map('intval', $ids));
+	$stored = fn() => [$db->fetchAll('SELECT * FROM itematr WHERE parentid IN ('.$in.') ORDER BY id'), $db->fetchAll('SELECT * FROM itematrset WHERE parentid IN ('.$in.') ORDER BY id')];
+	$snapshot = fn(array $submitted) => json_decode($db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$submitted['id']]),true)['_selection']['bergcold_public']['evidence']['attribute_snapshot'];
+	$previous = $submit($choices['ZZZ-SELECTION-00']); $before = $stored();
+	$check($previous['inserted'] && count($before[0]) > 45 * 5,'Submission before re-import failed');
 	technicalContext(50,500); $csv = selectionAttributeCsv($db,$ids); $imported = selectionAttributeImport($db,$csv);
-	$check($imported['created'] > 45 * 5 && (int)$db->fetchOne('SELECT MIN(id) FROM itematr WHERE parentid IN ('.implode(',', array_map('intval', $ids)).') AND deleted = 0') > (int)$before,'Identical re-import did not replace attribute rows');
+	$check($imported['created'] === count(array_filter($before[0], fn($row) => !$row['deleted'])) && $stored() === $before,'Identical re-import wrote attribute rows or groups');
 	$reimported = $compare($choices['ZZZ-SELECTION-00']);
 	$scope(500,$adminSite); $next(); $check($top($reimported) === $expected && $reimported['selected']['machine']['sku'] === 'ZZZ-SELECTION-00' && $numeric($all($reference,$point)) === $digest,'Identical re-import changed results or invalidated the choice');
-	$after = $submit($choices['ZZZ-SELECTION-00']); $evidence = json_decode($db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$after['id']]),true)['_selection']['bergcold_public']['evidence'];
-	$check($after['inserted'] && (int)$evidence['attribute_snapshot']['attributes'][0]['id'] > (int)$before,'Submission after re-import lacks fresh attribute evidence');
+	$after = $submit($choices['ZZZ-SELECTION-00']);
+	$check($after['inserted'] && $snapshot($after) === $snapshot($previous),'Identical re-import changed the attribute evidence');
 	$options = $admin();
 	$check($options['status'] === 'enabled' && $options['summary'] === ['selected' => 45,'ready' => 45,'unavailable' => 0],'Identical re-import required an operator decision');
 	$unchanged('Identical re-import created a configuration revision');
-	echo "PASS: identical attribute re-import with new IDs keeps results, choices and status; fresh evidence recorded\n";
+	echo "PASS: identical attribute re-import keeps IDs, results, choices, status and the same attribute evidence\n";
 
 	// Unrelated attributes are ignored; a relevant change is revalidated and used.
 	$db->insert('itematrset',['parentid' => $skus['ZZZ-SELECTION-00'],'title' => 'Synthetic acoustics','clientid' => 500]); $group = (int)$db->lastInsertId();

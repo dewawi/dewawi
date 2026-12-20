@@ -47,7 +47,8 @@
 	$check(json_encode($old) === $oldBytes, 'New calculation mutated earlier evidence');
 	bergcoldImportAttributes($change); $repeated = $engine->compare($input);
 	$check(count($repeated['candidates']) === 45 && count((new Items_Model_DbTable_Itematr())->getPositions($id)) === 6 && $bySku($repeated, $sku)['cooling_capacity_kW'] === 164.0, 'Repeated CSV import duplicated assignments');
-	$check($bySku($repeated, $sku)['attribute_snapshot']['sha256'] !== $updated['attribute_snapshot']['sha256'], 'Snapshot incorrectly pretends regenerated DB row IDs are original CSV evidence');
+	// An identical re-import writes nothing, so rows keep their IDs and the evidence stays the same.
+	$check($bySku($repeated, $sku)['attribute_snapshot']['sha256'] === $updated['attribute_snapshot']['sha256'], 'Identical CSV re-import changed the attribute evidence');
 	bergcoldImportAttributes($assignments);
 	$expectRejected = function($reason) use ($engine, $input, $sku, $check) { $r = $engine->compare($input); $found = array_values(array_filter($r['rejected'], fn($row) => $row['sku'] === $sku)); $check(count($r['candidates']) === 44 && count($found) === 1 && in_array($reason, $found[0]['reasons'], true), 'Expected diagnostic '.$reason); };
 	$attribute = function($title) use ($db, $id) { return $db->fetchRow('SELECT * FROM itematr WHERE clientid = 300 AND parentid = ? AND title = ? AND deleted = 0', [$id, $title]); };

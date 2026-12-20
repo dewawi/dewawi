@@ -1,0 +1,55 @@
+<?php
+// Workbook preview: cleared and kept values, financial changes and non-blocking notices of the planned import.
+$changes = $this->changes;
+$label = fn(string $field): string => in_array($field, Items_Service_WorkbookImport::FINANCIAL, true) ? $this->translate('ITEMS_EXCEL_FIELD_'.$field).' ('.$field.')' : $field;
+$table = function(string $title, array $rows, int $count, bool $new, bool $open, string $id = '') use ($label): void { ?>
+	<details<?php if($id !== '') echo ' id="'.$id.'"'; if($open) echo ' open'; ?>>
+		<summary><?php echo $this->escape($title); ?></summary>
+		<?php if($count > count($rows)): ?><p><?php echo $this->translate('ITEMS_EXCEL_DETAILS_BOUNDED', [count($rows), $count]); ?></p><?php endif; ?>
+		<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $this->escape($title); ?>"><table class="dw-table">
+			<thead><tr>
+				<?php foreach(['ITEMS_IMPORT_REPORT_SHEET', 'ITEMS_IMPORT_REPORT_ROW', 'ITEMS_IMPORT_REPORT_IDENTIFIER', 'ITEMS_IMPORT_REPORT_FIELD', 'ITEMS_EXCEL_OLD'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?>
+				<?php if($new): ?><th scope="col"><?php echo $this->translate('ITEMS_EXCEL_NEW'); ?></th><?php endif; ?>
+			</tr></thead>
+			<tbody>
+			<?php foreach($rows as $row): ?>
+			<tr><td><?php echo $this->escape($row['sheet']); ?></td><td><?php echo (int)$row['line']; ?></td><td><?php echo $this->escape($row['sku']); ?></td><td><?php echo $this->escape($label($row['field'])); ?></td><td><?php echo $this->escape($row['old']); ?></td><?php if($new): ?><td><?php echo $this->escape($row['new']); ?></td><?php endif; ?></tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table></div>
+	</details>
+<?php };
+$fields = [];
+foreach($changes['fields'] as $field => $counts) if(!empty($counts['changed'])) $fields[] = $label($field).' ('.$counts['changed'].')';
+$groups = [];
+foreach($this->notices['notices'] as $notice) {
+	$key = $notice['reason'] === 'placeholder' ? $notice['sheet']."\0".$notice['context']['placeholder'] : $notice['sheet']."\0".$notice['reason'];
+	$groups[$notice['reason']][$key] ??= ['sheet' => $notice['sheet'], 'placeholder' => $notice['context']['placeholder'] ?? '', 'rows' => [], 'identifiers' => [], 'notices' => []];
+	$groups[$notice['reason']][$key]['rows'][] = $notice['record'];
+	$groups[$notice['reason']][$key]['identifiers'][$notice['identifier']] = true;
+	$groups[$notice['reason']][$key]['notices'][] = $notice;
+}
+?>
+<section class="dw-import-report" aria-labelledby="excel-changes">
+	<h3 id="excel-changes"><?php echo $this->translate('ITEMS_EXCEL_CHANGES'); ?></h3>
+	<?php if($fields): ?><p><?php echo $this->escape($this->translate('ITEMS_EXCEL_CHANGED_FIELDS', [implode(', ', $fields)])); ?></p><?php endif; ?>
+	<?php if($changes['count']['cleared']) $table($this->translate($this->clear ? 'ITEMS_EXCEL_CLEARED_CHOSEN' : 'ITEMS_EXCEL_CLEARED', [$changes['count']['cleared']]), $changes['cleared'], $changes['count']['cleared'], false, true, 'excel-cleared'); ?>
+	<?php if($changes['count']['kept']) $table($this->translate('ITEMS_EXCEL_KEPT', [$changes['count']['kept']]), $changes['kept'], $changes['count']['kept'], false, true, 'excel-kept'); ?>
+	<?php if($changes['count']['financial']) $table($this->translate('ITEMS_EXCEL_FINANCIAL', [$changes['count']['financial']]), $changes['financial'], $changes['count']['financial'], true, false, 'excel-financial'); ?>
+	<?php if(!$fields && !$changes['count']['cleared'] && !$changes['count']['kept']): ?><p><?php echo $this->translate('ITEMS_EXCEL_NO_CHANGES'); ?></p><?php endif; ?>
+	<?php if($groups): ?>
+	<h4><?php echo $this->translate('ITEMS_EXCEL_NOTICES'); ?></h4>
+	<?php if($this->notices['count'] > count($this->notices['notices'])): ?><p><?php echo $this->translate('ITEMS_EXCEL_DETAILS_BOUNDED', [count($this->notices['notices']), $this->notices['count']]); ?></p><?php endif; ?>
+	<ul>
+	<?php foreach($groups['placeholder'] ?? [] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
+		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_PLACEHOLDER', [$group['placeholder'], $group['sheet'], $rows['text'].($rows['more'] ? ' …' : ''), implode(', ', array_slice(array_keys($group['identifiers']), 0, 10))])); ?></li>
+	<?php endforeach; ?>
+	<?php foreach($groups['option_included'] ?? [] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
+		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_OPTION_INCLUDED', [count($group['rows']), $group['sheet'], $rows['text'].($rows['more'] ? ' …' : '')])); ?>
+		<details><summary><?php echo $this->translate('ITEMS_EXCEL_OPTION_INCLUDED_DETAILS'); ?></summary>
+			<ul><?php foreach(array_slice($group['notices'], 0, Items_Service_ImportValidation::DISPLAY_ERRORS) as $notice): ?><li><?php echo $this->escape($this->translate('ITEMS_EXCEL_OPTION_INCLUDED_ROW', [$notice['record'], $notice['identifier'], $notice['context']['option'] ?? ''])); ?></li><?php endforeach; ?></ul>
+		</details></li>
+	<?php endforeach; ?>
+	</ul>
+	<?php endif; ?>
+</section>

@@ -154,8 +154,15 @@ class Items_Service_CsvImport
 
 	public static function decimal(string $value, int $line, string $field): string
 	{
-		$value = str_replace(',', '.', trim($value));
-		if(!preg_match('/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/D', $value) || abs((float)$value) >= 100000000 || (strpos($value, '.') !== false && strlen(rtrim(substr(strrchr($value, '.'), 1), '0')) > 4)) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid decimal '.$field, 'decimal', $field);
+		$raw = trim($value);
+		$value = str_replace(',', '.', $raw);
+		if(!preg_match('/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/D', $value) || abs((float)$value) >= 100000000 || (strpos($value, '.') !== false && strlen(rtrim(substr(strrchr($value, '.'), 1), '0')) > 4)) {
+			// Name the usual causes: a currency sign or a thousands separator such as 1.234,50.
+			$reason = 'decimal';
+			if(preg_match('/\p{Sc}|\b(?:EUR|USD|CHF|GBP)\b/iu', $raw)) $reason = 'decimal_currency';
+			elseif(preg_match('/^[+-]?\d{1,3}(?:([.,\x{2019}\x{a0}\x{202f} ])\d{3})(?:\1\d{3})*(?:[.,]\d+)?$/uD', $raw, $match) && !preg_match('/^[+-]?\d{1,3}[.,]\d{3}$/D', $raw)) $reason = 'decimal_thousands';
+			throw new Items_Service_ImportValueError('CSV row '.$line.': invalid decimal '.$field, $reason, $field);
+		}
 		return $value;
 	}
 

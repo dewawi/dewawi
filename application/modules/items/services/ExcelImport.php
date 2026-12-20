@@ -21,16 +21,23 @@ class Items_Service_ExcelImport
 	const REQUIRED = ['item' => ['sku'], 'attribute' => ['sku', 'title'], 'option' => ['parentsku', 'title']];
 	const ALIASES = ['item' => ['artikel', 'items', 'products', 'produkte'], 'attribute' => ['attribute', 'attributes', 'eigenschaften'], 'option' => ['optionen', 'options']];
 	const IDENTITIES = ['sku', 'parentsku', 'manufacturersku'];
+	// Column names the parser itself relies on; further known names come from the import models.
+	const CORE = ['sku', 'parentsku', 'title', 'set', 'value'];
 	// Excel forbids brackets in sheet names, so this explicit "do not import" choice never names a sheet.
 	const NONE = '[none]';
 	private int $referenceCount = 0;
+	private array $functions = [];
+	// fn(string $column, ?string $area = null): bool tells known import columns (all areas for null).
+	private $known = null;
 
-	public function read(string $path, string $extension, array $selected = []): array
+	public function read(string $path, string $extension, array $selected = [], ?callable $known = null): array
 	{
+		$this->known = $known;
 		$autoload = dirname(__DIR__, 4).'/vendor/autoload.php';
 		if(PHP_VERSION_ID < 80200 || !is_file($autoload)) throw new InvalidArgumentException('ITEMS_EXCEL_DEPENDENCIES');
 		require_once $autoload;
 		$this->referenceCount = 0;
+		$this->functions = [];
 		if(!is_file($path) || filesize($path) < 8 || filesize($path) > self::MAX_BYTES) throw new InvalidArgumentException('ITEMS_EXCEL_FILE');
 		$magic = file_get_contents($path, false, null, 0, 8);
 		if($extension === 'xlsx' && substr($magic, 0, 4) === "PK\x03\x04") {
@@ -131,7 +138,8 @@ class Items_Service_ExcelImport
 					[$value, $reason] = $this->value($cell, $calculation, $warnings, $name, $header['columns'][$index], $address);
 					if($reason === null && (is_int($value) || is_float($value))) {
 						$format = preg_replace('/\[\$-[0-9a-f]+\]/i', '', $cell->getStyle()->getNumberFormat()->getFormatCode());
-						if(Date::isDateTimeFormatCode($format) || str_contains($format, '%')) $reason = 'excel_number_format';
+						if(Date::isDateTimeFormatCode($format)) $reason = 'excel_date';
+						elseif(str_contains($format, '%')) $reason = 'excel_percent';
 						else {
 							if(!in_array($format, ['General', '@'], true) && !preg_match('/^0+$/D', $format) || abs($value) >= 1e15 || preg_match('/^00+$/D', $format) && floor($value) !== (float)$value) $identityRisks[$line][$index] = true;
 							// Pure zero masks carry significant leading zeroes (for example SKU 000123).
@@ -149,6 +157,7 @@ class Items_Service_ExcelImport
 					else $records[$line] ??= [];
 				}
 				$sheets[$name] = $this->table($sheets[$name], $type, $name, $header, $records, $errors, $numeric, $identityRisks);
+				if($known && $header['error'] === '') $this->unknown($warnings, $sheets[$name], $type, $name, $header);
 			}
 			return ['sheets' => $sheets, 'warnings' => array_values($warnings)] + $result;
 		} finally {
@@ -168,6 +177,16 @@ class Items_Service_ExcelImport
 		$digits = rtrim($digits, '0');
 		if($point <= 0) return $m[1].'0.'.str_repeat('0', -$point).$digits;
 		return $m[1].substr($digits, 0, $point).'.'.substr($digits, $point);
+	}
+
+	// Unknown columns are reported once with their header cell; item columns used as #placeholders# are known.
+	private function unknown(array &$warnings, array $sheet, string $type, string $name, array $header): void
+	{
+		foreach($header['columns'] as $index => $column) {
+			if(($this->known)($column, $type)) continue;
+			if($type === 'item') foreach($sheet['rows'] as $row) foreach($row as $value) if(is_string($value) && str_contains($value, '#'.$column.'#')) continue 3;
+			self::warn($warnings, $name, $column, Coordinate::stringFromColumnIndex($index).$header['line'], 'ITEMS_EXCEL_UNKNOWN_COLUMN');
+		}
 	}
 
 	private function checkZip(string $path): void
@@ -224,7 +243,10 @@ class Items_Service_ExcelImport
 			$rest = substr($formula, $offset);
 			if(preg_match('/\A(?:\s+|"(?:[^"]|"")*"|(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?|TRUE\b|FALSE\b)/i', $rest, $m)) { $offset += strlen($m[0]); continue; }
 			if(preg_match('/\A([A-Z][A-Z0-9.]*)\s*\(/i', $rest, $m)) {
-				if(!in_array(strtoupper($m[1]), $functions, true)) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
+				if(!in_array(strtoupper($m[1]), $functions, true)) {
+					$this->functions[$location] = strtoupper($m[1]);
+					throw new InvalidArgumentException($location.': ITEMS_EXCEL_FUNCTION');
+				}
 				$offset += strlen($m[0]); continue;
 			}
 			if(preg_match("/\\A(?:(?:'(?:[^']|'')+'|[\\pL_][\\pL\\pN_.]*)!)?\\$?([A-Z]{1,3})\\$?([1-9][0-9]*)(?::\\$?([A-Z]{1,3})\\$?([1-9][0-9]*))?/iu", $rest, $m)) {
@@ -257,7 +279,7 @@ class Items_Service_ExcelImport
 			$value = $sheet->getCell($address)->getValue();
 			if($value instanceof RichText) $value = $value->getPlainText();
 			if($value !== null && $value !== '') $content = true;
-			if(!is_string($value) || !in_array(trim($value), ['sku', 'parentsku'], true)) continue;
+			if(!is_string($value) || !in_array(mb_strtolower(trim($value)), ['sku', 'parentsku'], true)) continue;
 			[, $line] = Coordinate::coordinateFromString($address);
 			$columns = []; $error = '';
 			for($index = 1; $index <= self::MAX_COLUMNS; $index++) {
@@ -269,6 +291,9 @@ class Items_Service_ExcelImport
 				if($field === null || trim((string)$field) === '') continue;
 				if(!is_string($field) || $cell->getDataType() === DataType::TYPE_FORMULA) { $error = $sheet->getTitle().'!'.$cellAddress; continue; }
 				$field = trim($field);
+				// Known names are matched regardless of case (SKU, Title, PRICE); a name that then occurs twice is ambiguous.
+				$lower = mb_strtolower($field);
+				if($lower !== $field && (in_array($lower, self::CORE, true) || $this->known && ($this->known)($lower))) $field = $lower;
 				if(in_array($field, $columns, true) || str_starts_with($field, '_')) $error = $sheet->getTitle().'!'.$cellAddress;
 				$columns[$index] = $field;
 			}
@@ -310,7 +335,7 @@ class Items_Service_ExcelImport
 		$depths = []; $visiting = []; $broken = []; $failed = []; $formulas = 0;
 		$visit = function($sheet, string $address, int $depth) use (&$visit, &$depths, &$visiting, &$broken, &$formulas, $book, $invalid): int {
 			$location = $sheet->getTitle().'!'.$address;
-			if(isset($broken[$location])) throw new InvalidArgumentException($broken[$location].': ITEMS_EXCEL_FORMULA');
+			if(isset($broken[$location])) throw new InvalidArgumentException($broken[$location]);
 			// Depth is relative to the evaluated import cell and therefore never cached as broken.
 			if($depth > 64) throw new InvalidArgumentException($location.': ITEMS_EXCEL_DEPTH');
 			if(isset($visiting[$location]) || isset($invalid[$location])) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
@@ -330,7 +355,7 @@ class Items_Service_ExcelImport
 				}
 				if($length > 64) throw new InvalidArgumentException($location.': ITEMS_EXCEL_FORMULA');
 			} catch(InvalidArgumentException $e) {
-				if(str_ends_with($e->getMessage(), ': ITEMS_EXCEL_FORMULA')) $broken[$location] = strstr($e->getMessage(), ': ', true);
+				if(preg_match('/: ITEMS_EXCEL_(?:FORMULA|FUNCTION)$/D', $e->getMessage())) $broken[$location] = $e->getMessage();
 				throw $e;
 			} finally { unset($visiting[$location]); }
 			return $depths[$location] = $length;
@@ -345,7 +370,8 @@ class Items_Service_ExcelImport
 				try { $visit($sheet, $address, 1); }
 				catch(InvalidArgumentException $e) {
 					if(str_ends_with($e->getMessage(), 'ITEMS_EXCEL_LIMIT')) throw $e;
-					$failed[$sheet->getTitle().'!'.$address] = ['reason' => 'excel_formula', 'cell' => strstr($e->getMessage(), ': ', true)];
+					$cell = strstr($e->getMessage(), ': ', true);
+					$failed[$sheet->getTitle().'!'.$address] = str_ends_with($e->getMessage(), 'ITEMS_EXCEL_FUNCTION') ? ['reason' => 'excel_function', 'cell' => $cell, 'function' => $this->functions[$cell]] : ['reason' => 'excel_formula', 'cell' => $cell];
 				}
 			}
 		}
@@ -377,7 +403,7 @@ class Items_Service_ExcelImport
 				$row['_invalid'] = true;
 				ksort($errors[$line]);
 				foreach($errors[$line] as $index => $error) {
-					$sheet['errors'][] = ['line' => $line, 'field' => $columns[$index], 'reason' => $error['reason'], 'cell' => $error['cell']];
+					$sheet['errors'][] = ['line' => $line, 'field' => $columns[$index], 'reason' => $error['reason'], 'cell' => $error['cell']] + array_intersect_key($error, ['function' => true]);
 					if($columns[$index] === self::REQUIRED[$type][0]) $sheet['identities'] = false;
 				}
 			}

@@ -5,6 +5,9 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 
 	protected $_name = 'item';
 
+	// Import columns besides the item table columns: references by name, price discount and eBay listing data.
+	const IMPORT_ALIASES = ['manufacturer', 'tax', 'uom', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
+
 	protected $_date = null;
 
 	protected $_user = null;
@@ -56,7 +59,10 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		return [];
 	}
 
-	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null): array
+	// $keep switches to the workbook contract: these fields keep stored values for empty cells of existing items, empty tax
+	// cells of new items use the default tax rate, new items need a title, and each existing item gets a change plan so that
+	// the preview can show it and unchanged items are not written. Without $keep the CSV contract stays unchanged.
+	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, ?array $keep = null): array
 	{
 		$adapter = $this->getAdapter();
 		$clientId = $this->getClientId();
@@ -90,7 +96,17 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if(array_key_exists($sku, $attributeValues)) $placeholders = $attributeValues[$sku];
 			$placeholders = array_replace($placeholders, array_diff_key($row, ['_line' => true]));
 			$row = Items_Service_CsvImport::placeholders($row, $placeholders);
+			$validation->placeholders($row);
 			$row['sku'] = $item ? $item['sku'] : $sku;
+			$kept = [];
+			if($keep !== null) {
+				foreach(['taxid' => 'tax'] + array_fill_keys($keep, null) as $field => $alias) foreach(array_filter([$field, $alias]) as $column) {
+					if(!array_key_exists($column, $row) || trim((string)$row[$column]) !== '' || ($item && !in_array($field, $keep, true))) continue;
+					unset($row[$column]);
+					if($item && $item[$field] !== null && $item[$field] !== '') $kept[$field] = $item[$field];
+				}
+				if(!$item && trim((string)($row['title'] ?? '')) === '') $validation->add($row, 'title', 'required');
+			}
 			$shopId = (int)($item['shopid'] ?? 0);
 			if(array_key_exists('shopid', $row)) {
 				$shopValues = $validation->fields(['shopid' => $row['shopid']], $columns, $row);
@@ -153,7 +169,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				foreach(['ebaycategory1' => 'category1', 'ebaycategory2' => 'category2', 'ebaystorecategory1' => 'ebaystorecategory1', 'ebaystorecategory2' => 'ebaystorecategory2'] as $source => $target) if(isset($row[$source])) $listing[$target] = $row[$source];
 				$listing = $validation->fields($listing, Items_Service_CsvImport::columns($adapter, 'ebaylisting'), $row);
 			}
-			$prepared[] = [$item, $data, $media, $listing];
+			$plan = $keep !== null && $item ? $this->importChanges($item, $data, $columns, $media, $listing, $row) + ['kept' => $kept, 'line' => $line] : null;
+			$prepared[] = [$item, $data, $media, $listing, $plan];
 			$validation->checked($row);
 		}
 
@@ -169,7 +186,11 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$mediaDb = (new Application_Model_DbTable_Media(['db' => $adapter]))->setClientId($clientId);
 		$result = ['created' => 0, 'updated' => 0, 'replaced' => 0];
 		$shopColumns = (bool)array_intersect(['shopid', 'shopcatid', 'shopcategory'], self::importColumns($rows));
-		foreach($prepared as [$item, $data, $media, $listing]) {
+		foreach($prepared as [$item, $data, $media, $listing, $plan]) {
+			if($plan && $plan['unchanged']) {
+				$identities[$data['sku']] = (int)$item['id'];
+				continue;
+			}
 			if($item) {
 				$id = (int)$item['id'];
 				$this->updateItem($id, $data);
@@ -199,6 +220,35 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			}
 		}
 		return $result;
+	}
+
+	// Changed stored values of an existing item; NULL and '' are the same empty text, decimals compare as numbers.
+	protected function importChanges(array $item, array $data, array $columns, array $media, ?array $listing, array $row): array
+	{
+		$changes = [];
+		foreach(array_intersect_key($data, $columns) as $field => $value) {
+			$old = $item[$field];
+			$type = $columns[$field]['COLUMN_TYPE'];
+			if(str_starts_with($type, 'decimal')) $same = $old === null || $value === null ? $old === $value : number_format((float)$old, 4, '.', '') === number_format((float)$value, 4, '.', '');
+			elseif(preg_match('/^(?:tinyint|int)\b/', $type)) $same = $old === null || $value === null ? $old === $value : (int)$old === (int)$value;
+			else $same = (string)$old === (string)$value;
+			if(!$same) $changes[$field] = [$old, $value];
+		}
+		$unchanged = !$changes && $listing === null;
+		foreach($media as $type => $entries) {
+			$stored = $this->getAdapter()->fetchAll('SELECT url, title, ordering FROM media WHERE parentid = ? AND clientid = ? AND module = ? AND controller = ? AND type = ? AND deleted = 0 ORDER BY ordering, id', [$item['id'], $this->getClientId(), 'items', 'item', $type]);
+			$normalize = static fn(array $list): array => array_map(static fn($entry) => [(string)$entry['url'], (string)$entry['title'], (int)$entry['ordering']], $list);
+			$incoming = $normalize($entries);
+			usort($incoming, static fn($a, $b) => $a[2] <=> $b[2]);
+			if($incoming !== $normalize($stored)) $unchanged = false;
+		}
+		// Shop columns also repair a missing or outdated slug of an otherwise unchanged item.
+		if($unchanged && array_intersect(['shopid', 'shopcatid', 'shopcategory'], array_keys($row))) {
+			$slug = (new Admin_Model_DbTable_Slug(['db' => $this->getAdapter()]))->setClientId($this->getClientId())->getEntitySlug('shops', 'item', (int)$item['id']);
+			$shopId = !empty($item['shopcatid']) ? (int)$item['shopid'] : 0;
+			if($shopId ? !$slug || empty($slug['slug']) || (int)$slug['shopid'] !== $shopId || (int)$slug['parentid'] !== (int)$item['shopcatid'] : (bool)$slug) $unchanged = false;
+		}
+		return ['changes' => $changes, 'unchanged' => $unchanged];
 	}
 
 	protected function importReference(array $references, string $label, string $value, int $line, string $field): int

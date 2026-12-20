@@ -118,11 +118,16 @@
 	$blocked('update',['table' => 'item','id' => $ids[0],'values' => ['shopenabled' => 0]]);
 	$next(); $check(!in_array('ZZZ-SELECTION-00',array_column(array_column($adapter->compare($reference,$point(7,35))['candidates'],'machine'),'sku'),true),'Concurrently deactivated machine still recommended');
 	$db->update('item',['shopenabled' => 1],['id = ?' => $ids[0]]);
-	// A regular attribute import replacing the rows of all machines waits for running calculations; afterwards results are unchanged.
-	$before = (int)$db->fetchOne('SELECT MAX(id) FROM itematr WHERE parentid IN ('.implode(',',array_map('intval',$ids)).') AND deleted = 0');
-	$import = $blocked('attributes',['csv' => selectionAttributeCsv($db,$ids)]);
-	$check($import['out']['created'] > 45 * 5 && (int)$db->fetchOne('SELECT MIN(id) FROM itematr WHERE parentid IN ('.implode(',',array_map('intval',$ids)).') AND deleted = 0') > $before,'Concurrent attribute import did not replace rows');
-	$next(); $check($top($adapter->compare($reference,$point(7,35))) === $expected,'Results changed after an identical concurrent attribute import');
+	// A regular attribute import writing to all machines (an irrelevant extra attribute) waits for running calculations; afterwards
+	// results are unchanged. Identical rows keep their IDs, so the import writes only the new rows and groups. A plain import first
+	// brings rows that earlier checks inserted directly (without the stored SKU) into the stored import form.
+	$in = implode(',',array_map('intval',$ids)); selectionAttributeImport($db,selectionAttributeCsv($db,$ids));
+	$before = (int)$db->fetchOne('SELECT MAX(id) FROM itematr WHERE parentid IN ('.$in.')'); $kept = $db->fetchCol('SELECT id FROM itematr WHERE parentid IN ('.$in.') AND deleted = 0 ORDER BY id');
+	$csv = selectionAttributeCsv($db,$ids); foreach($db->fetchCol('SELECT sku FROM item WHERE id IN ('.$in.')') as $sku) $csv .= $sku.";Synthetic;Synthetic note;;concurrent;\n";
+	$import = $blocked('attributes',['csv' => $csv]);
+	$check($import['out']['created'] > 45 * 6 && (int)$db->fetchOne("SELECT COUNT(*) FROM itematr WHERE parentid IN (".$in.") AND title = 'Synthetic note' AND deleted = 0 AND id > ?",[$before]) === 45 && array_values(array_diff($db->fetchCol('SELECT id FROM itematr WHERE parentid IN ('.$in.') AND deleted = 0 ORDER BY id'),$kept)) === $db->fetchCol("SELECT id FROM itematr WHERE parentid IN (".$in.") AND title = 'Synthetic note' AND deleted = 0 ORDER BY id"),'Concurrent attribute import did not write the new rows or replaced identical ones');
+	$next(); $check($top($adapter->compare($reference,$point(7,35))) === $expected,'Results changed after a concurrent attribute import');
+	$db->update('itematr',['deleted' => 1],"parentid IN (".$in.") AND title = 'Synthetic note'"); $db->update('itematrset',['deleted' => 1],"parentid IN (".$in.") AND title = 'Synthetic'");
 	$children = [$publicChild(500,$reference,$point(7,35)),$publicChild(500,$reference,$point(7,35))];
 	technicalContext(50,500); $parallelImport = $spawn('attributes',['csv' => selectionAttributeCsv($db,array_slice($ids,0,5))]);
 	foreach(array_map($finish,$children) as $child) $check($child['code'] === 0 && $child['out']['candidates'] === $expected,'Visitor failed during a parallel attribute import: '.trim($child['error']));

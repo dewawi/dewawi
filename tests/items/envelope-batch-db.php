@@ -37,7 +37,7 @@ foreach($items as $model => $id) {
 $invalid = $plan; $invalid['expires'] = 0; $reject(fn() => $batch->execute($invalid, 'create'), 'Expired/tampered batch');
 $changed = $assignments; $firstSku = array_key_first($changed); $changed[$firstSku][1] = 2; bergcoldImportAttributes($changed);
 $reject(fn() => $batch->execute($plan, 'activate', $created['rows']), 'Stale attribute batch accepted'); bergcoldImportAttributes($assignments);
-// Re-import produces new row identities, requiring a fresh operator preview even with identical CSV values.
+// Changing and restoring a value replaces that attribute row, so the preview stays invalid although the values match again.
 $reject(fn() => $batch->execute($plan, 'create'), 'Repeated CSV import did not invalidate preview');
 $plan = $batch->preview(); $created = $batch->execute($plan, 'create');
 technicalContext(51, 501, 500); $reject(fn() => $batch->execute($plan, 'activate', $created['rows']), 'Another authorized actor reused operator plan'); technicalContext(50, 500);

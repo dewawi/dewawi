@@ -204,11 +204,12 @@ checkImport(count($model->getPositions(10)) === 1 && $model->getPositions(10)[0]
 checkImport($calcBefore === $adapter->fetchAll("SELECT * FROM itematr WHERE sku = 'FORM_CALC' ORDER BY id"), 'Ordinary-only CSV replaced calculation fields');
 importText($model, $repeatMixed);
 
-// A database failure after set and ordinary attribute replacement must restore both tables.
+// A database failure after set and ordinary attribute replacement must restore both tables. Identical lists are not
+// rewritten, so each failure case changes the list it injects into.
 $before = importSnapshot();
 $adapter->query("CREATE TRIGGER fail_calc BEFORE INSERT ON itematr FOR EACH ROW BEGIN IF NEW.sku = 'FORM_CALC' AND NEW.title = 'referenzleistung' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'injected insert failure'; END IF; END");
 try {
-	importText($model, str_replace('blue', 'red', $repeatMixed));
+	importText($model, str_replace(['blue', ';1,41;'], ['red', ';1,42;'], $repeatMixed));
 	throw new RuntimeException('Injected database failure did not run');
 } catch(Zend_Db_Exception $e) {
 	checkImport(str_contains($e->getMessage(), 'injected insert failure'), 'Unexpected database error');
@@ -224,7 +225,7 @@ checkImport(count($model->getPositions(10)) === 3, 'Import after rollback failed
 $before = importSnapshot();
 $adapter->query("CREATE TRIGGER fail_normal BEFORE INSERT ON itematr FOR EACH ROW BEGIN IF NEW.sku = 'ZCE110' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'injected ordinary failure'; END IF; END");
 try {
-	importText($model, importFixture()."ZCE110;New attribute;new;description\n");
+	importText($model, importFixture('1,42')."ZCE110;New attribute;new;description\n");
 	throw new RuntimeException('Ordinary insert failure did not run');
 } catch(Zend_Db_Exception $e) {
 	checkImport(str_contains($e->getMessage(), 'injected ordinary failure') && importSnapshot() === $before, 'Ordinary insertion failed to restore FORM_CALC and groups');
@@ -233,7 +234,7 @@ try {
 }
 $adapter->query("CREATE TRIGGER fail_set BEFORE INSERT ON itematrset FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'injected group failure'");
 try {
-	importText($model, $repeatMixed);
+	importText($model, str_replace('Dimensions', 'Measures', $repeatMixed));
 	throw new RuntimeException('Group insert failure did not run');
 } catch(Zend_Db_Exception $e) {
 	checkImport(str_contains($e->getMessage(), 'injected group failure') && importSnapshot() === $before, 'Group insertion failed to restore attributes and groups');

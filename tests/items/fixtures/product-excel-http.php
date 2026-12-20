@@ -9,7 +9,7 @@ if($path === '/workbook') {
 	readfile(dirname($socket).'/http-workbook.xlsx');
 	return;
 }
-if($path === '/fixture' && in_array($_GET['name'] ?? '', ['http-two-areas.xls', 'http-errors.xlsx', 'http-rounding.xlsx'], true)) {
+if($path === '/fixture' && in_array($_GET['name'] ?? '', ['http-two-areas.xls', 'http-errors.xlsx', 'http-rounding.xlsx', 'http-keep.xlsx'], true)) {
 	header('Content-Type: application/octet-stream');
 	readfile(dirname($socket).'/'.$_GET['name']);
 	return;

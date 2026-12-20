@@ -75,7 +75,7 @@ checkImport(optionCatalogCompare($expected, $changed) === ['missing' => ['7|BC15
 $ids = $catalogIds();
 $snapshot = $catalogRows();
 $preview = $catalogImport($catalog);
-checkImport($preview['summary']['newItems'] === 0 && $preview['summary']['updatedItems'] === 45 && $preview['summary']['removedOptions'] === 0 && $preview['summary']['removedOptionGroups'] === 0, 'Identical catalog preview: '.json_encode($preview['summary']));
+checkImport($preview['summary']['newItems'] === 0 && $preview['summary']['unchangedItems'] === 45 && $preview['summary']['changedItems'] === 0 && $preview['summary']['unchangedOptions'] === $preview['summary']['options'] && $preview['summary']['removedOptions'] === 0 && $preview['summary']['removedOptionGroups'] === 0, 'Identical catalog preview: '.json_encode($preview['summary']));
 checkImport($catalogIds() === $ids && optionCatalogCompare($expected, optionCatalogState($adapter, 7)) === $noDifference, 'Identical catalog changed IDs or business values');
 $strip = static fn(array $rows): array => array_map(static fn(array $table): array => array_map(static fn(array $row): array => array_diff_key($row, ['modified' => 1, 'modifiedby' => 1]), $table), $rows);
 checkImport($strip($catalogRows()) === $strip($snapshot), 'Identical catalog changed stored rows beyond modification stamps');

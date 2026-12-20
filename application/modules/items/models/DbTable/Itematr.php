@@ -6,6 +6,9 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 
 	protected string $setField = 'atrsetid';
 
+	// Stored attribute values an import writes; columns missing in the import are stored as NULL.
+	const IMPORT_FIELDS = ['sku', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'];
+
 	public function importCsv($stream, string $separator = ',', string $enclosure = '"', ?Items_Service_ImportValidation $validation = null): array
 	{
 		$validation = $validation ?? new Items_Service_ImportValidation();
@@ -39,7 +42,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			if(!$validation->required($row, $identityField) || $validation->failed($row, $identityField)) { $validation->checked($row); continue; }
 			$line = $row['_line'];
 			try {
-				$row = array_intersect_key($row, array_flip(['sku', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'set', 'dewawidiscount']));
+				$row = array_intersect_key($row, array_flip(array_merge(self::IMPORT_FIELDS, ['set', 'dewawidiscount'])));
 				if($row['sku'] === 'FORM_CALC' && (!array_key_exists('value', $row) || !array_key_exists('description', $row))) throw new Items_Service_ImportValueError('Missing FORM_CALC value or description', 'formcalc', 'value');
 				$sku = $row['sku'];
 				$itemId = 0;
@@ -55,6 +58,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 							foreach($row as $key => $value) $row[$key] = str_replace('#'.$attribute['title'].'#', $attribute['description'], $value);
 						}
 					}
+					$validation->placeholders($row + ['_line' => $line]);
 				}
 				$row = $this->validateImportAttribute($row, $line, $columns, $validation, $source);
 				if(isset($row['currency']) && !$validation->failed($source, 'currency')) $row['currency'] = $validation->capture($source, 'currency', fn() => Items_Service_CsvImport::currency($row['currency'], $currencies, $line));
@@ -92,34 +96,94 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		// All rows and item references have been checked before the first write.
 		foreach($attributes as $itemId => $itemRows) {
 			$itemId = $identities[$itemId] ?? $itemId;
-			$where = [$adapter->quoteInto('clientid = ?', $clientId), $adapter->quoteInto('parentid = ?', $itemId)];
+			$plan = $this->importPlan($itemId, $itemRows);
+			// An identical list keeps its rows, groups and IDs without any write.
+			if($plan['unchanged']) continue;
 			if($itemId === 0) {
-				$where[] = $adapter->quoteInto('sku = ?', 'FORM_CALC');
-				$this->delete($where);
-			} else {
-				$this->update(['deleted' => 1], $where);
-				$setDb->update(['deleted' => 1], $where);
+				$this->delete([$adapter->quoteInto('clientid = ?', $clientId), 'parentid = 0', $adapter->quoteInto('sku = ?', 'FORM_CALC')]);
+				foreach($plan['rows'] as [$row]) $this->create($row);
+				continue;
 			}
 			$sets = [];
-			$orderings = [];
-			foreach($itemRows as $row) {
-				$row['parentid'] = $row['itemid'] = $itemId;
-				$setId = 0;
-				if($itemId > 0 && isset($row['set']) && $row['set'] !== '') {
-					$title = $row['set'];
-					if(!isset($sets[$title])) $sets[$title] = $setDb->addPositionSet(['parentid' => $itemId, 'title' => $title, 'ordering' => count($sets) + 1]);
-					$setId = (int)$sets[$title];
-				}
-				unset($row['set']);
-				$row['atrsetid'] = $setId;
-				$row['masterid'] = null;
-				$row['ordering'] = $orderings[$setId] = ($orderings[$setId] ?? 0) + 1;
-				// Only this validated import path creates historical parentless FORM_CALC rows.
-				if($itemId > 0) $row = $this->preparePositionData($row);
-				$this->create($row);
+			foreach($plan['sets'] as $title => [$id, $ordering, $current]) {
+				if(!$id) $id = (int)$setDb->addPositionSet(['parentid' => $itemId, 'title' => (string)$title, 'ordering' => $ordering]);
+				elseif($ordering !== $current) $setDb->updatePositionSet($id, ['ordering' => $ordering]);
+				$sets[$title] = $id;
 			}
+			foreach($plan['rows'] as [$row, $id, $current, $title]) {
+				$row['atrsetid'] = $title === '' ? 0 : $sets[$title];
+				if(!$id) $this->create($this->preparePositionData($row));
+				elseif((int)$current['ordering'] !== $row['ordering'] || (int)$current['atrsetid'] !== $row['atrsetid']) $this->updatePosition($id, ['ordering' => $row['ordering'], 'atrsetid' => $row['atrsetid']]);
+			}
+			$where = [$adapter->quoteInto('clientid = ?', $clientId), $adapter->quoteInto('parentid = ?', $itemId)];
+			if($plan['removed']) $this->update(['deleted' => 1], array_merge($where, [$adapter->quoteInto('id IN (?)', $plan['removed'])]));
+			if($plan['removedSets']) $setDb->update(['deleted' => 1], array_merge($where, [$adapter->quoteInto('id IN (?)', $plan['removedSets'])]));
 		}
 		return ['created' => array_sum(array_map('count', $attributes))];
+	}
+
+	// Counts for the import preview: replaced lists, unchanged lists and rows that keep their ID.
+	public function previewImport(array $attributes): array
+	{
+		$result = ['unchangedLists' => 0, 'kept' => 0, 'removed' => 0, 'removedGroups' => 0];
+		foreach($attributes as $itemId => $itemRows) {
+			$plan = $this->importPlan($itemId, $itemRows);
+			if($plan['unchanged']) $result['unchangedLists']++;
+			$result['kept'] += count(array_filter(array_column($plan['rows'], 1)));
+			$result['removed'] += count($plan['removed']);
+			$result['removedGroups'] += count($plan['removedSets']);
+		}
+		return $result;
+	}
+
+	// Incoming rows keep the ID of an active row of the same item with exactly the values the import would store;
+	// groups keep their ID by title. Other rows and groups are replaced as before.
+	protected function importPlan(int $itemId, array $itemRows): array
+	{
+		$adapter = $this->getAdapter();
+		$setDb = (new Items_Model_DbTable_Itematrset(['db' => $adapter]))->setClientId($this->getClientId());
+		if($itemId === 0) $current = $adapter->fetchAll('SELECT * FROM itematr WHERE clientid = ? AND parentid = 0 AND sku = ? AND deleted = 0 ORDER BY ordering, id', [$this->getClientId(), 'FORM_CALC']);
+		else $current = $itemId > 0 ? $this->getPositions($itemId)->toArray() : [];
+		$currentSets = $itemId > 0 ? $setDb->getPositionSets($itemId)->toArray() : [];
+		$titles = array_column($currentSets, 'title', 'id');
+		$available = [];
+		foreach($current as $row) $available[$this->importIdentity($row, (int)$row['atrsetid'] === 0 ? '' : ($titles[$row['atrsetid']] ?? null))][] = $row;
+		$sets = []; $byTitle = []; $orderings = []; $rows = [];
+		foreach($currentSets as $set) $byTitle[(string)$set['title']] ??= $set;
+		foreach($itemRows as $row) {
+			$title = $itemId > 0 ? (string)($row['set'] ?? '') : '';
+			if($title !== '' && !isset($sets[$title])) $sets[$title] = [isset($byTitle[$title]) ? (int)$byTitle[$title]['id'] : 0, count($sets) + 1, isset($byTitle[$title]) ? (int)$byTitle[$title]['ordering'] : null];
+			unset($row['set']);
+			$row['parentid'] = $row['itemid'] = $itemId;
+			$row['masterid'] = null;
+			$row['atrsetid'] = 0;
+			$row['ordering'] = $orderings[$title] = ($orderings[$title] ?? 0) + 1;
+			$key = $this->importIdentity($row, $title);
+			$match = empty($available[$key]) ? null : array_shift($available[$key]);
+			$rows[] = [$row, $match ? (int)$match['id'] : 0, $match, $title];
+		}
+		$removed = [];
+		foreach($available as $list) foreach($list as $row) $removed[] = (int)$row['id'];
+		$removedSets = array_values(array_diff(array_map('intval', array_column($currentSets, 'id')), array_filter(array_column($sets, 0))));
+		$unchanged = !$removed && !$removedSets;
+		foreach($sets as [$id, $ordering, $old]) if(!$id || $ordering !== $old) $unchanged = false;
+		foreach($rows as [$row, $id, $match, $title]) if(!$id || (int)$match['ordering'] !== $row['ordering'] || (int)$match['atrsetid'] !== ($title === '' ? 0 : $sets[$title][0])) $unchanged = false;
+		return ['rows' => $rows, 'sets' => $sets, 'removed' => $removed, 'removedSets' => $removedSets, 'unchanged' => $unchanged];
+	}
+
+	// Stored values compared exactly; decimals by their stored number, absent import columns as the NULL a new row gets.
+	// Empty text columns equal NULL because CSV and Excel cannot tell them apart.
+	protected function importIdentity(array $row, ?string $set): string
+	{
+		$values = [$set];
+		foreach(array_merge(self::IMPORT_FIELDS, ['itemid', 'masterid']) as $field) {
+			$value = $row[$field] ?? null;
+			// decimal(12,4) values have at most 12 significant digits and convert exactly; NULL stays distinct from 0.
+			if($value !== null && in_array($field, ['price', 'taxrate', 'priceruleamount', 'quantity', 'total'], true)) $value = number_format((float)$value, 4, '.', '');
+			elseif($value === '' && !in_array($field, ['manufacturerid', 'itemid', 'masterid'], true)) $value = null;
+			$values[] = $value === null ? null : (string)$value;
+		}
+		return json_encode($values);
 	}
 
 	protected function validateImportAttribute(array $row, int $line, array $columns, Items_Service_ImportValidation $validation, array $source): array

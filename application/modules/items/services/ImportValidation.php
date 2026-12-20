@@ -6,7 +6,10 @@ class Items_Service_ImportValidation extends InvalidArgumentException
 	const MAX_ERRORS = 5000;
 	const MAX_REPORT_BYTES = 4194304;
 	const DISPLAY_ERRORS = 100;
+	const MAX_NOTICES = 1000;
 	private array $errors = [];
+	private array $notices = [];
+	private int $noticeCount = 0;
 	private array $rows = [];
 	private array $checked = [];
 	private array $invalid = [];
@@ -68,6 +71,24 @@ class Items_Service_ImportValidation extends InvalidArgumentException
 		$this->bytes += strlen(serialize($error));
 		$this->invalid[$record][$field] = true;
 		if(count($this->errors) === 1) $this->message = $message ?? ('CSV row '.$record.': '.$reason.' '.$field);
+	}
+
+	// Non-blocking notices are bounded; their total count stays exact.
+	public function notice(array $row, string $field, string $reason, array $context = []): void
+	{
+		if(++$this->noticeCount > self::MAX_NOTICES) return;
+		$this->notices[] = ['record' => (int)($row['_line'] ?? 0), 'identifier' => self::text($row['sku'] ?? $row['parentsku'] ?? ''), 'field' => self::text($field), 'reason' => $reason, 'context' => array_map([self::class, 'text'], $context)];
+	}
+
+	public function notices(): array { return ['count' => $this->noticeCount, 'notices' => $this->notices]; }
+
+	// Placeholders left after substitution have no value in the row or its attributes; they are reported, never filled.
+	public function placeholders(array $row): void
+	{
+		foreach($row as $field => $value) {
+			if($field === '_line' || !is_string($value) || !preg_match_all('/#([^#\s;&<>"](?:[^#;&<>"]{0,62}[^#\s;&<>"])?)#/u', $value, $matches)) continue;
+			foreach(array_unique($matches[1]) as $name) $this->notice($row, (string)$field, 'placeholder', ['placeholder' => '#'.$name.'#']);
+		}
 	}
 
 	public function capture(array $row, string $field, callable $validate)
