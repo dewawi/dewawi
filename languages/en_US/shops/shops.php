@@ -405,6 +405,7 @@ return array(
 	'SHOPS_CHECKOUT_TAX_UNKNOWN' => 'Not fully known',
 	'SHOPS_CHECKOUT_NO_PAYMENT' => 'No payment is processed through this checkout.',
 	'SHOPS_CHECKOUT_NEXT_STEPS' => 'We will review your order and contact you about the next steps. Please keep your order number.',
+	'SHOPS_ITEM_DETAILS_TOGGLE' => 'Show or hide the summary of %s',
 	'SHOPS_CHECKOUT_DETAILS' => 'Show saved order details',
 	'SHOPS_CHECKOUT_NO_RECEIPT' => 'No confirmation available',
 	'SHOPS_CHECKOUT_NO_RECEIPT_NOTE' => 'No saved order is available for confirmation in this shop session. If your order status is unclear, please contact the shop instead of placing a new order.',

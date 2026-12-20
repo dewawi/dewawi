@@ -33,6 +33,7 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   werden erst mit „Änderungen veröffentlichen“ öffentlich.
 - Seitenblöcke: Der Entwurfshinweis im Blockeditor bricht auf schmalen Bildschirmen um, statt die
   Schaltfläche „Zur Seite“ zu stauchen.
+- Produktliste der Website: Die Aufklappschaltfläche „+“ nennt Screenreadern das Produkt.
 
 ### Sicherheit
 

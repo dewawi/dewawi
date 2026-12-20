@@ -247,7 +247,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 								</div>
 								<div class="col-md-4 d-flex align-items-center">
 									<button class="btn btn-info me-2" type="button" data-bs-toggle="collapse" data-bs-target="#details_<?php echo $item->id; ?>" aria-expanded="false" aria-controls="details_<?php echo $item->id; ?>">
-										+
+										<span aria-hidden="true">+</span><span class="visually-hidden"><?php echo $this->escape($this->translate('SHOPS_ITEM_DETAILS_TOGGLE', [(string)$item->title])); ?></span>
 									</button>
 									<div>
 										<?php if($itemUrl) : ?>
