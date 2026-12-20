@@ -273,6 +273,10 @@ $filesHelper = new Zend_View_Helper_Files();
 $filesHelper->setView($filesView);
 $filesHtml = $filesHelper->Files();
 check(str_contains($filesHtml, 'invoice-112153.pdf') && str_contains($filesHtml, 'CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE')
+    && !str_contains($filesHtml, '/library/FileManager/dialog.php'), 'Contact files tab lost document statuses or offered the manual FileManager without its folder');
+$filesView->dirwritable = true;
+$filesHtml = $filesHelper->Files();
+check(str_contains($filesHtml, 'invoice-112153.pdf') && str_contains($filesHtml, 'CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE')
     && str_contains($filesHtml, '/library/FileManager/dialog.php'), 'Contact files tab lost document statuses or the manual FileManager');
 check(storedResponse($legacyFolder . 'invoice-112153.pdf')[0] === 200, 'Authorized legacy original is unavailable');
 check(storedResponse($currentFolder . 'invoice-112279.pdf')[0] === 200, 'Authorized current original is unavailable');
