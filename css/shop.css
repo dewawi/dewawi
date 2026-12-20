@@ -1082,24 +1082,6 @@ footer .btn-link {
 	object-fit: contain;
 }
 
-.language-flag {
-	display: inline-block;
-	margin-top: 10px;
-	width: 30px;
-	height: 20px;
-	background-image: url('../flags.png');
-	background-size: auto;
-	background-repeat: no-repeat;
-}
-
-.language-flag-en {
-	background-position: 0 -5596px;
-}
-
-.language-flag-de {
-	background-position: 0 -2020px;
-}
-
 .main-image-wrapper {
 	height: auto;
 	aspect-ratio: 4 / 3;
