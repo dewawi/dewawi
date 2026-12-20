@@ -11,6 +11,10 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 
 - Unterlagen eines Datensatzes: Über „Dateien hochladen“ im Reiter *Dateien* gewählte Dateien kamen nicht an
   („Bitte zuerst Dateien auswählen.“); sie werden wieder hochgeladen (seit 1.2.0).
+- E-Mail-Zustellmeldungen (Amazon SES/SNS): Bounces und Beschwerden an `/email-delivery` wurden auf die
+  Anmeldeseite umgeleitet und nie verarbeitet, die Sperrliste erhielt sie nicht. Der Empfangspunkt nimmt
+  Meldungen jetzt ohne Anmeldung an, aber nur per POST und nur mit gültiger Signatur des eingerichteten
+  Themas (seit 1.1.7).
 - Kontakte und Artikel: Der Reiter *Dateien* samt Unterlagen fehlte, wenn der Ordner der älteren Dateien
   nicht beschreibbar war; die Unterlagen werden nun immer gezeigt, nur der ältere Dateimanager entfällt dann.
 - Älterer Dateimanager: Masken ohne Dateimanager (Verwaltung, Tags, Downloads, Preisregeln, Buchungsverlauf,

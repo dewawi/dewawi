@@ -210,8 +210,36 @@ php_admin_flag log_errors on
     accepted(guest, 'GET', '/users/user/login', 200)
     location, _ = accepted(guest, 'GET', '/contacts/contact/index', 302)
     check(location.endswith('/users/user/login/url/contacts%7Ccontact%7Cindex'), 'Guest login redirect changed: ' + location)
-    accepted(guest, 'POST', '/email-delivery', 302, csrf=False)
-    accepted(guest, 'POST', '/campaigns/feedback', 302, csrf=False)
+    # Amazon SNS posts bounces and complaints without a session: the webhook answers itself (400 without a message) and
+    # only accepts messages signed for a configured topic; other methods keep the login redirect.
+    accepted(guest, 'POST', '/email-delivery', 400, csrf=False)
+    accepted(guest, 'POST', '/campaigns/feedback', 400, csrf=False)
+    accepted(guest, 'GET', '/email-delivery', 302)
+    topic = 'arn:aws:sns:eu-central-1:000000000000:dewawi-route-test'
+    sql(f"""UPDATE config SET sesfeedbacktopicarn = '{topic}' WHERE clientid = 1;
+        INSERT INTO emailmessage (id, contactid, module, controller, documentid, recipient, subject, response, clientid, deleted)
+        VALUES (1, 1, 'contacts', 'contact', 1, 'route.recipient@example.invalid', 'Route message', 'sent', 1, 0);""")
+
+    def delivery(payload):
+        # Raw JSON as SNS sends it; the certificate URL is never on an SNS host, so nothing leaves the machine.
+        connection = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
+        connection.request('POST', '/email-delivery', json.dumps(payload), {'Host': 'localhost', 'Content-Type': 'text/plain; charset=UTF-8'})
+        response = connection.getresponse()
+        body = response.read()
+        connection.close()
+        return response.status, response.getheader('Location') or '', body
+
+    state = lambda: sql("SELECT CONCAT_WS('|', response, COALESCE(providermessageid, ''), COALESCE(deliverystatus, ''), (SELECT COUNT(*) FROM email_suppression)) FROM emailmessage WHERE id = 1")
+    before = state()
+    bounce = json.dumps({'notificationType': 'Bounce', 'mail': {'messageId': 'route-provider-1', 'headers': [{'name': 'X-DEWAWI-Emailmessage-ID', 'value': '1'}]},
+                         'bounce': {'bounceType': 'Permanent', 'bouncedRecipients': [{'emailAddress': 'route.recipient@example.invalid'}]}})
+    forged = {'Type': 'Notification', 'MessageId': 'route-1', 'TopicArn': topic, 'Message': bounce, 'Timestamp': '2026-12-20T00:00:00.000Z',
+              'SignatureVersion': '1', 'Signature': 'AAAA', 'SigningCertURL': 'https://sns.eu-central-1.amazonaws.com.example.invalid/SimpleNotificationService-x.pem'}
+    for name, payload, expected in [('unknown topic', dict(forged, TopicArn=topic + '-other'), 403), ('forged signature', forged, 403),
+                                    ('unsigned', {key: value for key, value in forged.items() if key != 'Signature'}, 403), ('no topic', {'Type': 'Notification'}, 400)]:
+        status, location, _ = delivery(payload)
+        check(status == expected and not location, f'SNS webhook answered {status} {location} for {name}')
+    check(state() == before, 'Unverified SNS message changed the delivery state or the suppression list')
     accepted(guest, 'GET', '/library/FileManager/dialog.php', 403)
     for path in variants:
         rejected(guest, 'GET', path)

@@ -274,9 +274,13 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 			return true;
 		}
 
-		return $request->getModuleName() === 'campaigns'
-			&& $request->getControllerName() === 'feedback'
-			&& $request->getActionName() === 'index';
+		// Amazon SNS posts bounces and complaints without a session (also over the legacy route campaigns/feedback); the
+		// controller accepts only messages signed for the topic a tenant configured (DEEC_Sns).
+		return $request instanceof Zend_Controller_Request_Http
+			&& $request->getModuleName() === 'default'
+			&& $request->getControllerName() === 'email-delivery'
+			&& $request->getActionName() === 'index'
+			&& $request->isPost();
 	}
 
 	/**

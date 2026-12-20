@@ -260,6 +260,18 @@ foreach ([['index', 'POST'], ['preview', 'GET']] as [$action, $method]) {
 }
 
 Zend_Registry::getInstance()->offsetUnset('SiteContext');
+
+// Amazon SNS posts bounces and complaints without a session; the webhook verifies the signature itself. Other methods,
+// and the former dead entry campaigns/feedback (a route to the same action), are not public.
+[$request, $response] = permissionRoute('default', 'email-delivery', 'index', 'POST');
+check([$request->getModuleName(), $request->getControllerName(), $request->getActionName()] === ['default', 'email-delivery', 'index'] && !$response->isRedirect() && $response->getHttpResponseCode() === 200, 'Guest SNS notification did not reach the webhook');
+check($publicRequest->invoke(new Application_Plugin_Acl(), $request), 'SNS webhook POST did not use the public ACL path');
+$checks += 2;
+foreach ([['default', 'email-delivery', 'GET'], ['default', 'email-delivery', 'HEAD'], ['campaigns', 'feedback', 'POST']] as [$module, $controller, $method]) {
+    [$request, $response] = permissionRoute($module, $controller, 'index', $method);
+    check($response->isRedirect() && !$publicRequest->invoke(new Application_Plugin_Acl(), $request), 'Non-public webhook request matched the public ACL path: ' . $module . '/' . $controller . '/' . $method);
+    $checks++;
+}
 [$request, $response] = permissionRoute('shops', 'search', 'index');
 check($response->isRedirect(), 'Guest website search is public without a site context');
 check(!$publicRequest->invoke(new Application_Plugin_Acl(), $request), 'Website search matched the public ACL path without a site context');
