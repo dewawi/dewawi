@@ -4,6 +4,7 @@ class Admin_MenuitemController extends DEEC_Controller_AdminAction
 {
 	protected int $menuId = 0;
 	protected int $shopId = 0;
+	protected array $choices = ['menuid' => [], 'pageid' => [], 'categoryid' => [], 'parentid' => []];
 
 	public function indexAction()
 	{
@@ -14,13 +15,35 @@ class Admin_MenuitemController extends DEEC_Controller_AdminAction
 		);
 	}
 
+	// A new item belongs to a menu of the own websites; its parent item comes from the same menu, its page from the same website.
 	protected function getCreateData(): array
 	{
+		$menuId = (int)$this->_getParam('menuid', 0);
+		$pageId = (int)$this->_getParam('pageid', 0);
+		$parentId = (int)$this->_getParam('parentid', 0);
+		$shopId = $this->getShopIdByMenuId($menuId);
+
+		if ($shopId <= 0) {
+			throw new RuntimeException('Menu not found');
+		}
+
+		$parent = $parentId !== 0 ? (new Admin_Model_DbTable_Menuitem())->getById($parentId) : null;
+
+		if ($parentId !== 0 && (!$parent || (int)$parent['menuid'] !== $menuId)) {
+			throw new RuntimeException('Invalid parent menu item');
+		}
+
+		$page = $pageId !== 0 ? (new Admin_Model_DbTable_Page())->getById($pageId) : null;
+
+		if ($pageId !== 0 && (!$page || (int)$page['shopid'] !== $shopId)) {
+			throw new RuntimeException('Invalid menu item page');
+		}
+
 		return [
 			'title' => $this->view->translate('ADMIN_NEW_MENU_ITEM'),
-			'menuid' => (int)$this->_getParam('menuid', 0),
-			'pageid' => (int)$this->_getParam('pageid', 0),
-			'parentid' => (int)$this->_getParam('parentid', 0),
+			'menuid' => $menuId,
+			'pageid' => $pageId,
+			'parentid' => $parentId,
 		];
 	}
 
@@ -48,10 +71,10 @@ class Admin_MenuitemController extends DEEC_Controller_AdminAction
 		$categoryOptions = ['0' => 'ADMIN_MENU_NO_CATEGORY'] + $categoryDb->getSelectOptions($this->shopId);
 
 		$menuitemDb = new Admin_Model_DbTable_Menuitem();
-		$parentOptions = ['0' => 'ADMIN_MAIN_MENU_ITEM'] + $menuitemDb->getSelectOptions(
+		$parentOptions = ['0' => 'ADMIN_MAIN_MENU_ITEM'] + array_diff_key($menuitemDb->getSelectOptions(
 			$this->menuId,
 			(int)$this->view->id
-		);
+		), array_flip($this->getDescendantIds((int)$this->view->id)));
 
 		$form->addOptions('menuid', $menuOptions, 'replace');
 		$form->addOptions('pageid', $pageOptions, 'replace');
@@ -62,6 +85,7 @@ class Admin_MenuitemController extends DEEC_Controller_AdminAction
 		$formData['options']['pageid'] = $pageOptions;
 		$formData['options']['categoryid'] = $categoryOptions;
 		$formData['options']['parentid'] = $parentOptions;
+		$this->choices = ['menuid' => $menuOptions, 'pageid' => $pageOptions, 'categoryid' => $categoryOptions, 'parentid' => $parentOptions];
 
 		return $formData;
 	}
@@ -129,6 +153,13 @@ class Admin_MenuitemController extends DEEC_Controller_AdminAction
 
 	protected function beforeEditSave(array $values, array $row): array
 	{
+		// Saving keeps the menu and accepts only pages and categories of its website and items of the same menu outside the own branch.
+		foreach ($this->choices as $field => $options) {
+			if (array_key_exists($field, $values) && (string)$values[$field] !== (string)$row[$field] && !isset($options[(string)$values[$field]])) {
+				throw new RuntimeException('Invalid menu item ' . $field);
+			}
+		}
+
 		if (array_key_exists('parentid', $values) && (int)$values['parentid'] !== (int)$row['parentid']) {
 			$db = new Admin_Model_DbTable_Menuitem();
 
@@ -227,6 +258,16 @@ class Admin_MenuitemController extends DEEC_Controller_AdminAction
 
 			$this->copyMenuitemChildren($oldChildId, $newChildId);
 		}
+	}
+
+	// The items below an item, which cannot become its parent.
+	protected function getDescendantIds(int $id, array $ids = []): array
+	{
+		foreach ((new Admin_Model_DbTable_Menuitem())->getChildren($id) as $child) {
+			if (!in_array((int)$child['id'], $ids, true)) $ids = $this->getDescendantIds((int)$child['id'], array_merge($ids, [(int)$child['id']]));
+		}
+
+		return $ids;
 	}
 
 	protected function getShopIdByMenuId(int $menuId): int

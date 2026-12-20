@@ -34,6 +34,11 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   der Empfänger erhalten. Diese drei Felder können sie jetzt nur noch lesen, alle übrigen Kampagnenfelder
   bleiben bearbeitbar. Bereits gespeicherte Adressen bleiben unverändert, bis ein berechtigter Benutzer sie
   ändert (bestand bereits vor 1.2.0).
+- Website-Verwaltung, Menüpunkte: Anlegen und Speichern nehmen nur noch ein Menü der eigenen Websites, einen
+  übergeordneten Punkt desselben Menüs außerhalb des eigenen Zweigs sowie Seiten und Kategorien derselben
+  Website an; das Menü eines Punkts bleibt fest. Zuvor ließ sich ein Menüpunkt des eigenen Mandanten mit
+  einer manipulierten Anfrage an Menü, Menüpunkt, Seite oder Kategorie eines anderen Mandanten hängen oder
+  unter sich selbst einordnen. Fremde Inhalte wurden dabei nicht angezeigt.
 
 ## 1.2.0 – 20.12.2026
 
