@@ -28,6 +28,8 @@ class MediaController extends DEEC_Controller_Action
 		$controller = $context['controller'] ?? '';
 		$owner = $client['modules'][$module] ?? $client['id'];
 		if (($context['ownerid'] ?? 0) !== (int)$owner || ($manager === 'MediaManager' && $module !== 'admin')) return $this->rejectManager(403);
+		// The folders of these modules belong to one item or contact, checked below: no other page of them opens one.
+		if ($manager === 'FileManager' && in_array($module, ['items', 'contacts'], true) && !in_array([$module, $context['controller'] ?? ''], [['items', 'item'], ['contacts', 'contact']], true)) return $this->rejectManager(403);
 		$permission = new DEEC_Permission($user);
 		$route = new Zend_Controller_Request_Simple($context['action'] ?? '', $controller, $module);
 		$controller = $permission->resolveController($route);

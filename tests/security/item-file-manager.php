@@ -106,6 +106,18 @@ foreach (['foreign', 'deleted', 'unknown', 'invalid', 'guest', 'switched', 'wron
     }
 }
 
+// Other pages of the module (inventory, item lists, ledger with the same id) never open an item's folder, existing or not.
+foreach (['inventory', 'itemlist', 'ledger', 'pricerule'] as $number => $controller) {
+    foreach (['existing', 'missing', 'unknown'] as $index => $case) {
+        $folder = setupItemManager(false, 'view,edit', 52850 + 3 * $number + $index);
+        if ($case === 'existing') mkdir(BASE_PATH . '/files/' . $folder, 0775, true);
+        if ($case === 'unknown') { $adapter->rows['item'] = []; mkdir(BASE_PATH . '/files/' . $folder, 0775, true); }
+        $session = new Zend_Session_Namespace('FileManager');
+        $session->context = array_replace($session->context, ['controller' => $controller]);
+        check(itemManagerRequest()[0] === 403 && is_dir(BASE_PATH . '/files/' . $folder) === ($case !== 'missing'), 'Item folder opened from ' . $controller . ': ' . $case);
+    }
+}
+
 $folder = setupItemManager(false, 'view,edit', 52841);
 $session = new Zend_Session_Namespace('FileManager');
 foreach ([$folder . '/extra', $folder . '/../52842', $folder . '/%2e%2e/52842', $folder . '/%252e%252e/52842', $folder . "\0", $folder . '\\extra', 'items/0/0/7/5/2/52841', 'items/8/0/8/5/2/52841', 'uploads/7/0/7'] as $badFolder) {

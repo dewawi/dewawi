@@ -17,6 +17,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   Inventar, Artikellisten, Benutzer) stellen seinen Ordner nicht mehr um. Ein in einem anderen Tab geöffneter
   Dateimanager legt Dateien damit nicht mehr im Ordner eines fremden Datensatzes ab, etwa eines Artikels
   mit derselben Nummer wie die geöffnete Inventarbuchung.
+- Älterer Dateimanager: Die Ordner von Artikeln und Kontakten öffnet er nur noch aus der Artikel- bzw.
+  Kontaktmaske, mit deren Prüfung von Datensatz und Rechten; andere Seiten dieser Bereiche werden
+  abgewiesen. Zuvor ließ sich so etwa der Ordner eines gelöschten Artikels öffnen.
 
 ## 1.2.0 – 20.12.2026
 

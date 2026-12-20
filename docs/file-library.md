@@ -23,9 +23,14 @@ module, the route permission, the edit permission for writes, CSRF for every POS
 (never `files/documents`, `files/mail`, `files/library`, `files/import`).
 
 The context (folder, record, owner, writable) is kept **once per session** in the namespaces
-`FileManager` and `MediaManager`, written by the view helpers `FileManager()` and `MediaManager()`
-whenever a page calls them. The page opened last decides the folder of every manager dialog that is
-still open: a known weakness the replacement removes (the target travels with every request).
+`FileManager` and `MediaManager`, written by the view helpers `FileManager()` and `MediaManager()`.
+Only pages that show the manager call them (`tests/library/legacy.php`), and the folders of items
+and contacts are opened only from the item or contact mask: other pages of these modules are refused,
+so the record, its tenant and the rights are checked on every request.
+
+Known limitation until the frames are replaced: with two manager windows open, uploads land in the
+folder of the record opened last. Both records are ones the user may change; the documents block
+does not have this weakness (every request names its record).
 
 Operations the configuration enables when writable (`library/*/config/config.php`): upload, create,
 rename and delete files and folders, duplicate, copy/cut/paste of files and folders, extract
@@ -55,27 +60,22 @@ modules). Reference: how the record finds its files. Delete: what removes a file
 | Module, page | Helper / dialog | Files | Storage | Owner | Actions | Visibility | Reference | Delete | New integration | Regression test |
 |---|---|---|---|---|---|---|---|---|---|---|
 | contacts/contact edit (tab *Dateien*) | `Contacts_View_Helper_Files`, partial `contact/document-files` | any upload | `files/contacts/<getUrl(contact, contacts owner)>` | contacts owner tenant (parent/child) | edit permission of the contact | users who may view the contact; sales PDFs and mail attachments of the contact in the same folder are hidden in the manager (`hidden_files`) | folder by contact id | manager delete | **Switched (pilot)**: block *Unterlagen* first (view helper `RecordDocuments`, [documents of a record](documents.md#documents-of-a-record)): *Aus Unterlagen hinzufügen*, *Dateien hochladen* (files of the contact only), *Entfernen*/*Zurückziehen*; the legacy frame stays below as *Ältere Dateien* for the existing files until they are taken over | `tests/mail/record_documents.php`, `tests/mail/record_documents_flow.py`; legacy: `tests/security/contact-file-manager.php` |
-| items/item edit (tab *Dateien*, only when the folder is writable) | `Items_View_Helper_Files` | images, data sheets, technical sources | `files/items/<getUrl(item, items owner)>`; `technical/` = calculation sources | items owner tenant | edit permission of the item | users who may view the item; `technical/` read only through the stored-file route | folder by item id | manager delete (`technical/` refused for writes outside view) | **Switched**: block *Unterlagen* (`RecordDocuments`) first, legacy frame below as *Ältere Dateien*; `technical/` calculation sources stay in the item folder | `tests/mail/record_documents.php`, `tests/mail/record_documents_flow.py` (block and rights; the mask itself: contact pilot); legacy: `tests/security/item-file-manager.php` |
-| items/inventory edit | two frames, one with `controller=item` | as items | `files/items/<url(inventory id)>` | tenant | edit | – | the inventory id is used in the item path | manager delete | verify use before replacing; no data moved | – |
-| items/itemlist edit | frame `controller=item` | as items | `files/items/<url(itemlist id)>` | tenant | edit | – | itemlist id in the item path | manager delete | verify use before replacing | – |
+| items/item edit (tab *Dateien*; the frame only when the folder is writable) | `Items_View_Helper_Files` | images, data sheets, technical sources | `files/items/<getUrl(item, items owner)>`; `technical/` = calculation sources | items owner tenant | edit permission of the item | users who may view the item; `technical/` read only through the stored-file route | folder by item id | manager delete (`technical/` refused for writes outside view) | **Switched**: block *Unterlagen* (`RecordDocuments`) first, legacy frame below as *Ältere Dateien*; `technical/` calculation sources stay in the item folder | `tests/mail/record_documents.php`, `tests/mail/record_documents_flow.py` (block and rights; the mask itself: contact pilot); legacy: `tests/security/item-file-manager.php` |
+| items/inventory edit, items/itemlist edit | none (formerly frames commented out or never shown) | – | – | – | – | – | – | – | **Removed** (b37c9730): the pages set the folder of the item with their own id; `MediaController` refuses such contexts | `tests/library/legacy.php`, `tests/security/item-file-manager.php` |
 | sales: quote, salesorder, invoice, deliveryorder, creditnote, reminder (edit and view) | `Sales_View_Helper_Files` | files of the contact | `files/contacts/<url(contact, tenant)>`, else `uploads/…` read only | tenant (`client.id`, not the contacts owner) | edit of the document; view pages read only | as the contact | the contact of the document | manager delete | **Switched**: block *Unterlagen* (`RecordDocuments`) first, legacy frame below as *Ältere Dateien* | `tests/mail/record_documents.php`, `tests/mail/record_documents_flow.py` (block and rights; the mask itself: contact pilot); legacy: `tests/sales/*` (document views) |
 | purchases: quoterequest, purchaseorder (edit and view) | `Purchases_View_Helper_Files` | as sales | as sales | tenant | as sales | as sales | contact | manager delete | **Switched**: block *Unterlagen* (`RecordDocuments`) first, legacy frame below as *Ältere Dateien* | `tests/mail/record_documents.php`, `tests/mail/record_documents_flow.py` (block and rights; the mask itself: contact pilot) |
 | processes/process edit and view | `Processes_View_Helper_Files`, frame | as sales | contact folder | tenant | edit; view read only | as sales | contact | manager delete | **Switched**: block *Unterlagen* (`RecordDocuments`) first, legacy frame below as *Ältere Dateien* | `tests/mail/record_documents.php`, `tests/mail/record_documents_flow.py` (block and rights; the mask itself: contact pilot) |
 | tasks/task view | frame | – | default `uploads/<tenant>`, refused by `MediaController` outside admin | – | – | – | – | – | dead entry: remove with the replacement of processes | – |
 | campaigns/campaign edit | `Campaigns_View_Helper_Files` | attachments of a campaign | `files/campaigns/<url(campaign)>` | tenant | edit | campaign users | folder by campaign id | manager delete | **Switched**: block *Unterlagen* (`RecordDocuments`) first, legacy frame below as *Ältere Dateien* | `tests/mail/record_documents.php`, `tests/mail/record_documents_flow.py` (block and rights; the mask itself: contact pilot) |
-| admin/tag edit | frame `controller=item` | tag image | `uploads/<tenant>/` (admin) | tenant | administrators | admin | image field holds the file name (`files/images/`) | manager delete | media selection (B6) | – |
+| admin/tag edit | none (the image tab is commented out) | tag image (`tag.image`, not shown on the website or in shops) | – | tenant | – | – | – | – | **Removed** (b37c9730): no selection needed while the field is unused | `tests/library/legacy.php` |
 
 ### File manager initialized only (no frame, no picker field)
 
-admin: category, client, country, currency, deliverytime, footer, manufacturer, menu, menuitem,
-page, paymentmethod, shippingmethod, slide, taxrate, template, uom, user, warehouse; items:
-ledger, pricerule; contacts: download, downloadset; users/user edit.
-
-These pages call `$this->FileManager()` but show no dialog: no frame, and no form field with
-`data-filemanager`. The call only rewrites the session context (and so changes the folder of a
-manager open in another tab). Replacement: remove the call once no other integration needs the
-session context. `users/user edit` is the only allowed `uploads/` folder outside admin
-(`uploads/<tenant>/users/<id>`), but has no dialog either.
+None left. The admin edit pages (category, client, country, currency, deliverytime, footer,
+manufacturer, menu, menuitem, page, paymentmethod, shippingmethod, slide, taxrate, template, uom, user,
+warehouse), items ledger and pricerule, contacts download and downloadset and users/user edit called
+`$this->FileManager()` without showing a dialog; the call only rewrote the folder of a manager open in
+another tab. Removed in 99fae377; `tests/library/legacy.php` keeps it so.
 
 ### Media manager
 
@@ -119,10 +119,8 @@ have been taken over (or are offered read-only through the stored-file route).
 
 - *Ältere Dateien* below the documents block in the tab *Dateien* of contacts, items, sales and
   purchase documents, processes and campaigns (the existing files of the record folders);
-- frames without a documents block: items/inventory edit, items/itemlist edit, processes/process
-  view, tasks/task view (dead entry, see the matrix), admin/tag edit (tag image, moves with B6);
-- the session context written by `$this->FileManager()` on 49 pages (most of them only
-  initialize it, see *File manager initialized only*).
+- frames without a documents block: processes/process view, tasks/task view (dead entry, see the
+  matrix).
 
 **Media manager** (`library/MediaManager`), callers left: the page admin/media (*Medienverwaltung*,
 `media/index.phtml` through the view helper `MediaManager()`) only. The block images and the website

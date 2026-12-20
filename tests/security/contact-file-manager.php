@@ -102,7 +102,7 @@ foreach (['foreign', 'deleted', 'unknown', 'invalid', 'no-view', 'no-edit', 'non
     if ($case === 'wrong-owner') $session->context = array_replace($session->context, ['ownerid' => 8]);
     if ($case === 'unrelated') $session->context = array_replace($session->context, ['controller' => 'contactperson']);
     check(itemManagerRequest()[0] === 403 && !is_dir(BASE_PATH . '/files/' . $folder), 'Invalid contact context created a root: ' . $case);
-    if ($case === 'foreign' || $case === 'deleted' || $case === 'unknown') {
+    if ($case === 'foreign' || $case === 'deleted' || $case === 'unknown' || $case === 'unrelated') {
         mkdir(BASE_PATH . '/files/' . $folder, 0775, true);
         check(itemManagerRequest()[0] === 403, 'Existing root bypassed contact authorization: ' . $case);
     }
