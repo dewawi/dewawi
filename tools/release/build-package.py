@@ -69,6 +69,24 @@ try:
         for match in re.findall(r"require(?:_once)?\s+dirname\(__DIR__\)\s*\.\s*'/(tests/[^']+)'", php.read_text(errors='replace')):
             if not (tree/match).is_file():
                 fail(f'{php.relative_to(tree)} requires {match}, which is not packaged')
+    # Every local runtime file a view, layout or installer page names literally must be packaged, and so
+    # must the fonts, icons and pictures of those stylesheets. Names built from variables are not checked.
+    asset = r'(?:library|js|css|images|img|fonts)/[A-Za-z0-9_./-]+\.(?:js|css|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot)'
+    literal = re.compile(r"""(?:baseUrl\(\);?\s*\?>\s*|baseUrl\(\)\s*\.\s*['"]|baseUrl\(['"]|href=["']|src=["'])/?(""" + asset + ')')
+    missing, sheets = set(), set()
+    for base, views in [(tree, tree.glob('application/**/*.ph*')), (tree/'install', tree.glob('install/*.php')), (tree/'install', tree.glob('install/templates/*.php'))]:
+        for view in views:
+            for match in literal.finditer(view.read_text(errors='replace')):
+                if not (base/match[1]).is_file():
+                    missing.add(f'{view.relative_to(tree)}: {match[1]}')
+                elif match[1].endswith('.css'):
+                    sheets.add(base/match[1])
+    for sheet in sheets:
+        for match in re.finditer(r"""url\(\s*['"]?(?!data:|https?:|//|#)([^'")?#]+)""", sheet.read_text(errors='replace')):
+            if not (sheet.parent/match[1]).resolve().is_file():
+                missing.add(f'{sheet.relative_to(tree)}: {match[1]}')
+    if missing:
+        fail('referenced runtime files are not packaged:\n' + '\n'.join(sorted(missing)))
 
     # Deterministic ZIP: sorted entries, commit timestamp, normalized permissions.
     stamp = int(subprocess.check_output(['git', 'show', '-s', '--format=%ct', commit], cwd=root, text=True))
