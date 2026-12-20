@@ -22,3 +22,4 @@
 /library/Tcpdf/.gitattributes
 /library/Tcpdf/.github/
 /vendor/
+__pycache__/
