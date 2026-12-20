@@ -34,8 +34,9 @@ administrator, belongs to the first tenant or has the lowest ID, and the adminis
     and adds `user.systemoperator` with 0 for every account, in one statement. The application never reads
     `user.operator`, so the copied marks of 036 grant nothing, also where 036 ran before 038.
   - After 038 the approved update finishes, but the installation stays in maintenance until at least one active
-    operator exists (the update page and the terminal command name it). The server operator then designates the
-    operators once, after a database backup:
+    operator exists: the terminal command and the state of the update worker name the cause, the other pages show the
+    maintenance notice, and the update page opens for designated operators only. The server operator then designates
+    the operators once, after a database backup:
 
     ```sql
     -- Candidates: active administrators with their home tenant.
