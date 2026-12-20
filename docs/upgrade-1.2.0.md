@@ -93,6 +93,13 @@ wiederholt; vor jeder Wiederherstellung `dewawi_schema_migration` und die betrof
 ([Abgleich](sql-migration-reconciliation.md)). Sind Tabellen eines Schritts ohne passenden Eintrag bereits
 vorhanden, bricht das Update vor der ersten Änderung als unklarer Zustand ab.
 
+**Konsolidierte Datei** (optional, nur Terminal): `update-1.1.9-1.2.0.sql` enthält dieselben Migrationen
+001–038 mit ihren Prüfsummen. Nach Prüfung der veröffentlichten SHA-256 wird sie mit
+`php tools/migrate.php --config=… --environment=… --command=plan --bundle=update-1.1.9-1.2.0.sql` geprüft
+und mit `--command=apply` ausgeführt; eine vom Katalog abweichende Datei wird vor jeder Ausführung
+abgelehnt. Sie schreibt dieselbe Migrationshistorie wie die Einzelschritte, bereits ausgeführte Schritte
+werden übersprungen. Nie direkt in die Datenbank importieren. Danach gilt ebenfalls Abschnitt 5.
+
 **Sperren anderer Verbindungen**: Jede Anweisung wartet im Terminal und Worker höchstens 120 Sekunden auf
 Sperren anderer Verbindungen (im Browser 3 Sekunden). Endet die Wartezeit, hat die Anweisung nachweislich
 nichts verändert; der Schritt wird als fehlgeschlagen mit `lock_wait_timeout` protokolliert und bleibt ohne

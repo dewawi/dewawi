@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 – 20.12.2026
 
-Entwicklung für **1.2.0** (Minor-Version: kompatible Erweiterungen, versionierte SQL-Migrationen
-`1.1.9-1.2.0/001`–`038`). Noch nicht veröffentlicht. Upgrade Schritt für Schritt:
+Minor-Version: kompatible Erweiterungen, versionierte SQL-Migrationen `1.1.9-1.2.0/001`–`038` ab 1.1.9.
+Upgrade Schritt für Schritt:
 [docs/upgrade-1.2.0.md](docs/upgrade-1.2.0.md); Build, Prüfung und Grenzen:
 [docs/release-1.2.0.md](docs/release-1.2.0.md).
 
@@ -232,6 +232,10 @@ Neuinstallationen denselben Endstand. Neuinstallationen registrieren die Referen
 | 036 | `user.operator` (Kopie der Administratorkennung; von der Anwendung nicht gelesen) | Kopie, durch 038 entfernt |
 | 037 | `pagedraft`, `pagedraftblock` | keine |
 | 038 | ersetzt `user.operator` durch `user.systemoperator` | für jedes Konto 0; Betreiber werden nach dem Update bestimmt |
+
+Optionales konsolidiertes Update `update-1.1.9-1.2.0.sql` (Migrationen 001–038), erzeugt über den
+M1-Bundle-Weg und mit SHA-256 veröffentlicht; es wird nur über `tools/migrate.php` angewendet und teilt
+die Migrationshistorie der Einzelmigrationen, nie direkt importieren.
 
 ### Upgrade-Hinweise
 

@@ -1,8 +1,8 @@
 # DEWAWI 1.2.0 – release notes
 
-Status: **release candidate, not published.** The code version label in `configs/version.php` is still
-`1.1.9`; the version change, the consolidated update file, the tag and the publication are separate,
-explicitly approved steps (see [Remaining release steps](#remaining-release-steps)). Changes:
+Status: **prepared for publication, not yet published.** The code version label in `configs/version.php`
+is `1.2.0` (release date 20.12.2026); tag, push and publication are separate, explicitly approved steps
+(see [Remaining release steps](#remaining-release-steps)). Changes:
 [CHANGELOG](../CHANGELOG.md). Upgrade guide: [upgrade-1.2.0.md](upgrade-1.2.0.md).
 
 ## System requirements
@@ -43,9 +43,8 @@ The build requires a snapshot reference matching `structure.sql` and `data.sql`
 on a disposable server). It now also stops when a view, layout or installer page names a local runtime
 file (under `library/`, `js/`, `css/`, `images/`, `img/`, `fonts/`) that the package does not contain, or
 when a stylesheet named there refers to a missing font, icon or picture. Names built from variables
-(themes, language files) are not checked. The ZIP is named after the code version label, so a candidate
-built before the version change is called `dewawi-1.1.9-<commit>.zip`; the published file is
-`dewawi-1.2.0.zip`.
+(themes, language files) are not checked. The build writes `dewawi-1.2.0-<commit>.zip`; for publication
+it is named `dewawi-1.2.0.zip` with `sha256sum dewawi-1.2.0.zip > dewawi-1.2.0.zip.sha256`.
 
 ## New installation
 
@@ -59,9 +58,11 @@ Dateiablage*.
 
 See [upgrade-1.2.0.md](upgrade-1.2.0.md). The plan always contains every pending step and needs the
 terminal; after migration 038 the installation stays in maintenance until the server operator designates
-an operator. The optional consolidated `update-1.1.9-1.2.0.sql` is generated with
-`php tools/migrate.php --command=bundle --transition=1.1.9-1.2.0 --output=…` at the approved version
-change and is used only through the M1 CLI, never imported directly.
+an operator. The optional consolidated `update-1.1.9-1.2.0.sql` (migrations 001–038) is generated with
+`php tools/migrate.php --command=bundle --transition=1.1.9-1.2.0 --output=…`, published with its SHA-256
+file and used only through `php tools/migrate.php --config=… --environment=… --command=plan|apply
+--bundle=update-1.1.9-1.2.0.sql`, never imported directly. It writes the same history as the single
+migrations; a file that differs from the catalog by a single byte is refused before any execution.
 
 ## Verification
 
@@ -87,6 +88,16 @@ changed for the results below.
 | Translations | audit without missing keys or duplicates; acceptance mail 15 checks |
 | Mail | `tests/mail/run.py` unchanged on `30fdb5d2`, run on a Sunday: 57 stages, 5,504 checks (IMAP, SMTP, AI stub, documents, Chromium flows at 390/1280 px) |
 
+After the version change to `1.2.0` (release commit) the version-dependent suites ran again:
+`tests/security/system-updates.php`, `tests/admin/updates.py`, `tests/admin/update-worker.py` (default,
+`--database-only` 3,087 checks incl. released and unreleased version labels, `--hosting-only`,
+`--shop-integration` 168, `--configuration-only`), `tests/install/import-db.py`, `tests/install/migrations.py`,
+`tests/install/backup-restore.py`, `auth-http.py`, `configuration-http.py` and `route-canonical-http.py`.
+`--shop-integration` had not yet been adapted to the operator designation after 038; the test now expects
+maintenance until the designation. Fresh installation and upgrade were repeated with the final package and
+with `update-1.1.9-1.2.0.sql` (refusal of a changed file, repeated run before and after the designation,
+completion of a state that ran 001–010 singly, no steps on a fresh 1.2.0 installation).
+
 Not verified: the private Danfoss and BERGCOLD manufacturer files (compressor curves, original price
 lists) are not available; sizing tests use synthetic and planning data only and are no proof against
 manufacturer reference data. MySQL, MariaDB 11.8 and hosting-specific web servers other than Apache and
@@ -102,11 +113,8 @@ large exports continue only while the export page is open.
 
 ## Remaining release steps
 
-Each needs explicit approval:
+Version change, changelog section `1.2.0 – 20.12.2026`, `update-1.1.9-1.2.0.sql` and `dewawi-1.2.0.zip` are
+prepared from the release commit. Each remaining step needs explicit approval:
 
-1. Version change: `configs/version.php` to `1.2.0` and the version references in installer, documentation
-   and tests (for example `tests/admin/update-database-ui.py`, which then expects released wording).
-2. `CHANGELOG.md`: turn *Unreleased* into `1.2.0 – <date>`.
-3. Generate `update-1.1.9-1.2.0.sql` with the bundle command above and record its SHA-256.
-4. Build `dewawi-1.2.0.zip` from the tagged commit, repeat the package installation and upgrade checks.
-5. Tag, push and publish the GitHub release.
+1. Tag `1.2.0` on the release commit and push.
+2. Publish the GitHub release with `dewawi-1.2.0.zip`, `update-1.1.9-1.2.0.sql` and their SHA-256 files.

@@ -47,9 +47,8 @@ def run(c, h):
     # The route names the actual reason and the first step that needs the terminal, not the plan's overall extent.
     route = re.search(r'<p><strong>([^<]+)</strong> – ([^<]+?) <span data-update-route-step>\(([^<]+)\)</span></p>\s*<form method="post" action="[^"]*/prepare"', main)
     check(route and route[1] == 'Ausführung im Terminal durch den Betreiber' and route[2].startswith('Tabellenkopien, Indexaufbau') and route[3] == 'Shop: Versandklassen, Lieferzonen und Tarife', 'Plan route not shown once before the primary action')
-    released = [i for i, to in shipped if to == '1.1.9']; unreleased = [i for i, to in shipped if to != '1.1.9']
-    check(len(unreleased) >= 2 and main.count('Unveröffentlicht (1.2.0)') == len(unreleased), 'Unreleased development steps not marked')
-    check('Entwicklungsstand im installierten Code</dt><dd>1.2.0 (unveröffentlicht)' in main and 'Veröffentlichte Anwendungsversion</dt><dd>1.1.9' in main, 'Version distinction missing')
+    # The code label of release 1.2.0 covers the whole catalog: no step is marked as unreleased.
+    check('Unveröffentlicht (' not in main and 'Entwicklungsstand im installierten Code' not in main and 'Veröffentlichte Anwendungsversion</dt><dd>1.2.0' in main, 'Released catalog marked as unreleased')
     for migration, _ in shipped:
         raw = (source/'install/config/migrations'/migration).read_bytes()
         check(hashlib.sha256(raw).hexdigest() in main and '<code>'+migration+'</code>' in main, 'SQL source identity missing: '+migration)
@@ -58,7 +57,18 @@ def run(c, h):
     check(main.count('data-update-copy="update-sql-') == len(shipped) and '<details class="dw-system-updates__sql" open' not in main, 'SQL previews not closed or not copyable')
     check('id="updates-baseline-notice"' in details and 'id="updates-baseline-notice"' not in main, 'Registered baseline notice not limited to details')
     en = get('?locale=en_US')
-    check('Email inbox: IMAP retrieval and synchronization' in en and 'Email inbox: full-text search' in en and 'Unreleased (1.2.0)' in en and 'database updates pending' in en, 'English overview incomplete')
+    check('Email inbox: IMAP retrieval and synchronization' in en and 'Email inbox: full-text search' in en and 'Unreleased (' not in en and 'database updates pending' in en, 'English overview incomplete')
+    # Code still labelled with the previous release: the steps of the newer transition are development steps.
+    label = source/'configs/version.php'; released_label = label.read_bytes()
+    label.write_text("<?php\n\nreturn '1.1.9';\n")
+    try:
+        older, older_en = (get(q).split('class="dw-system-updates__details"', 1)[0] for q in ('', '?locale=en_US'))
+        unreleased = [i for i, to in shipped if to != '1.1.9']
+        check(len(unreleased) >= 2 and older.count('Unveröffentlicht (1.2.0)') == len(unreleased) and older_en.count('Unreleased (1.2.0)') == len(unreleased), 'Unreleased development steps not marked')
+        check('Entwicklungsstand im installierten Code</dt><dd>1.2.0 (unveröffentlicht)' in older and 'Veröffentlichte Anwendungsversion</dt><dd>1.1.9' in older, 'Version distinction missing')
+    finally:
+        label.write_bytes(released_label)
+    check('Unveröffentlicht (' not in get(), 'Restored release label still marks unreleased steps')
     # Every catalog step has a translated name in both languages; the file description is only a fallback.
     for migration, _ in shipped:
         slug = re.sub(r'^[0-9]+-', '', migration.rsplit('/', 1)[1][:-4]).replace('-', ' ')

@@ -80,8 +80,8 @@ Several agent sessions may work in the same checkout. Use the existing cross-ses
 ### Versioning
 
 - Apply Semantic Versioning (`MAJOR.MINOR.PATCH`) consistently: patch versions for backward-compatible bug fixes, minor versions for backward-compatible feature additions, and major versions for incompatible changes.
-- The published application release is `1.1.9` (`2026-12-12`). The next regular development target is `1.2.0`. Interim patch releases (e.g. `1.1.10`) remain possible for backward-compatible fixes when separately approved.
-- Keep the code version label in `configs/version.php` at `1.1.9` until an explicitly approved version change. This does not prohibit authorized development for `1.2.0`.
+- The code version label in `configs/version.php` is `1.2.0` (approved version change; release planned for `2026-12-20`). The last published release is `1.1.9` (`2026-12-12`) until 1.2.0 is actually published. Interim patch releases remain possible for backward-compatible fixes when separately approved.
+- Any further version change requires explicit approval.
 - Distinguish the published release, development target, code version label and each installation's actual schema/migration state. An application version alone does not prove which SQL changes have been applied.
 - Version changes, publication, tags and deployment each require separate explicit authorization. Local release preparation authorizes none of them; only the user pushes.
 

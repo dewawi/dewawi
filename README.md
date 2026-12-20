@@ -10,13 +10,13 @@ It is free software; you can redistribute it and/or modify it under the terms of
 
 ## Requirements
 
-  * PHP 8.2 or greater on a 64-bit platform (required by the bundled dependencies). Release 1.1.9 was verified with PHP 8.3.6 (CLI, Apache with mod_php); PHP 8.2 and 8.4+ were not verified for this release.
-  * Database: MariaDB 10.5, 10.6, 10.11 or 11.4 with the default character set collations (`utf8mb3_general_ci`/`utf8mb4_general_ci`); release 1.1.9 was verified on exactly these series (10.5.27, 10.6.21, 10.11.14, 11.4.5). MariaDB 11.8 and later use `uca1400_ai_ci` as default collation and are not supported, nor is MySQL; the installer rejects such servers before importing anything. Both MySQLi and PDO MySQL are used.
+  * PHP 8.2 or greater on a 64-bit platform (required by the bundled dependencies). Release 1.2.0 was verified with PHP 8.3.6 (CLI, Apache with mod_php); PHP 8.2 and 8.4+ were not verified for this release.
+  * Database: MariaDB 10.5, 10.6, 10.11 or 11.4 with the default character set collations (`utf8mb3_general_ci`/`utf8mb4_general_ci`); release 1.2.0 was verified on exactly these series (10.5.27, 10.6.21, 10.11.14, 11.4.5). MariaDB 11.8 and later use `uca1400_ai_ci` as default collation and are not supported, nor is MySQL; the installer rejects such servers before importing anything. Both MySQLi and PDO MySQL are used.
   * Required PHP extensions: ctype, curl, dom, fileinfo, filter, gd, hash, iconv, intl, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, simplexml, xml, xmlreader, xmlwriter, zip and zlib. The browser installer checks PHP version, 64-bit, these extensions and the bundled runtime libraries before it continues.
   * Release packages contain all runtime libraries in `vendor/`; installation needs neither Composer nor SSH. A new installation requires an empty database. Source checkouts install the locked dependencies with `composer install --no-dev --prefer-dist --no-scripts` (check the target PHP SAPI with `composer check-platform-reqs`).
   * DEWAWI is OS / server independent
 
-Building a release package, fresh installation and upgrades from 1.1.8 are described in [docs/release-1.1.9.md](docs/release-1.1.9.md). See the [architecture and dependency audit](docs/architecture-audit-2026-12.md) for verified versions, remaining compatibility gaps and the modernization plan.
+Building a release package, fresh installation and upgrades from 1.1.9 are described in [docs/release-1.2.0.md](docs/release-1.2.0.md) and [docs/upgrade-1.2.0.md](docs/upgrade-1.2.0.md); older upgrades from 1.1.8 in [docs/release-1.1.9.md](docs/release-1.1.9.md). See the [architecture and dependency audit](docs/architecture-audit-2026-12.md) for verified versions, remaining compatibility gaps and the modernization plan.
 
 ## Excel-Gesamtimport
 
@@ -54,7 +54,7 @@ Phase 4B replaces TinyMCE 5.2.1 with local TinyMCE 8.11.1 Community (`license_ke
 
 Phase 4C.2 integrates **native tc-lib-pdf 8.90.1** into the existing document and item/catalog flows. The TCPDF 7 facade is unused and TCPDF 6 is removed. DEWAWI owns complete byte writes and atomic original publication; stored originals and business calculations retain their contracts. Fonts are committed and reproducible offline, without HTTP downloads or Composer scripts. See the [native PDF decision, historical comparisons, tests and deployment steps](docs/pdf-engine-compatibility.md), [font build](tools/pdf/README.md) and [audit evidence](docs/architecture-audit-evidence.json). Deploy the locked dependencies, renderer, fonts and notices together; no SQL or application version change is included.
 
-DEWAWI 1.1.9 was published on 2026-12-12. Current work belongs to the 1.2.0 development line; the application version marker remains 1.1.9 until a separately approved version change. See the [CHANGELOG](CHANGELOG.md).
+The application version is 1.2.0 (release planned for 2026-12-20); the previous release 1.1.9 was published on 2026-12-12. See the [CHANGELOG](CHANGELOG.md).
 
 ## Shopbestellungen bearbeiten
 

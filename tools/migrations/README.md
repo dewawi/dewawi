@@ -55,8 +55,8 @@ This is not a migration or a history-repair command; no 006 is added.
 
 `Administration → System → Updates` (`/admin/updates/index`) displays the
 released version from the Git-versioned `configs/version.php`, shared with the
-ERP footer and installer. The released version remains **1.1.8**, independently
-of development transitions and registered database migrations. No reliable build
+ERP footer and installer (currently **1.2.0**), independently of development
+transitions and registered database migrations. No reliable build
 identifier is currently shipped, so none is inferred from Git, timestamps or dates.
 Missing, malformed or output-producing version files display an unknown version;
 there is no hardcoded fallback.
