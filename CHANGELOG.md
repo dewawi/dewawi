@@ -14,7 +14,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - E-Mail-Zustellmeldungen (Amazon SES/SNS): Bounces und Beschwerden an `/email-delivery` wurden auf die
   Anmeldeseite umgeleitet und nie verarbeitet, die Sperrliste erhielt sie nicht. Der Empfangspunkt nimmt
   Meldungen jetzt ohne Anmeldung an, aber nur per POST und nur mit gültiger Signatur des eingerichteten
-  Themas (seit 1.1.7).
+  Themas (seit 1.1.7). Auch die Bestätigung des SNS-Abonnements kam bisher nicht an: Nach dem Update in AWS
+  prüfen, ob das HTTPS-Abonnement bestätigt ist, und sonst die Bestätigung erneut anfordern oder das
+  Abonnement neu anlegen; DEWAWI bestätigt es dann selbst.
 - Kontakte und Artikel: Der Reiter *Dateien* samt Unterlagen fehlte, wenn der Ordner der älteren Dateien
   nicht beschreibbar war; die Unterlagen werden nun immer gezeigt, nur der ältere Dateimanager entfällt dann.
 - Älterer Dateimanager: Masken ohne Dateimanager (Verwaltung, Tags, Downloads, Preisregeln, Buchungsverlauf,
