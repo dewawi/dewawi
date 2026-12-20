@@ -242,6 +242,12 @@ make an old approval valid. Do not switch to B to clear interrupted A state.
    evidence; do not overwrite it during an accepted run. End maintenance explicitly
    with your password only when requests/history are settled. Failed/started or
    ambiguously accepted jobs block this action; no automatic repair/resume exists.
+   After migration 1.2.0/038 no operator is designated yet, so this release is
+   refused (`operator_required`; the update page itself then opens for designated
+   operators only). The completed step marks maintenance instead;
+   once the server operator designates an active administrator with the statement
+   in [operators](../../docs/operators.md), the next request ends it by itself
+   (see [database updates](DATABASE.md#operator-of-the-installation-after-038)).
 
 `evidence.json` in the state directory (0600, no links) has this strict top-level
 schema; replace identifiers, paths, hashes and UTC Unix timestamps with real values:

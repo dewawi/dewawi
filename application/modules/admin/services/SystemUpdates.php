@@ -4,7 +4,7 @@ require_once dirname(__DIR__, 4) . '/tools/updates/Files.php';
 
 class Admin_Service_SystemUpdates
 {
-    public const CODES = ['running', 'completed', 'interrupted', 'migration_failed', 'request_invalid', 'evidence_required', 'evidence_invalid', 'database_identity', 'plan_changed', 'maintenance_required', 'migration_lock_busy', 'queue_unsafe', 'operator_denied', 'privileges_missing', 'baseline_required', 'verification_failed', 'manual_review', 'baseline_incomplete', 'historical_required', 'historical_invalid', 'baseline_registered', 'baseline_registration_failed'];
+    public const CODES = ['running', 'completed', 'interrupted', 'migration_failed', 'request_invalid', 'evidence_required', 'evidence_invalid', 'database_identity', 'plan_changed', 'maintenance_required', 'migration_lock_busy', 'queue_unsafe', 'operator_denied', 'operator_required', 'privileges_missing', 'baseline_required', 'verification_failed', 'manual_review', 'baseline_incomplete', 'historical_required', 'historical_invalid', 'baseline_registered', 'baseline_registration_failed'];
     private DewawiUpdateFiles $files;
 
     public function __construct(DewawiUpdateFiles $files) { $this->files = $files; }

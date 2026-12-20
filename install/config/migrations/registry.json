@@ -53,7 +53,8 @@
                 {"file": "034-mail-draft-documents.sql", "depends": ["1.1.9-1.2.0/033-mail-document-packages.sql"]},
                 {"file": "035-document-library.sql", "depends": ["1.1.9-1.2.0/034-mail-draft-documents.sql"]},
                 {"file": "036-user-operator.sql", "depends": ["1.1.9-1.2.0/035-document-library.sql"]},
-                {"file": "037-page-drafts.sql", "depends": ["1.1.9-1.2.0/036-user-operator.sql"]}
+                {"file": "037-page-drafts.sql", "depends": ["1.1.9-1.2.0/036-user-operator.sql"]},
+                {"file": "038-user-system-operator.sql", "depends": ["1.1.9-1.2.0/037-page-drafts.sql"]}
             ]
         }
     ]

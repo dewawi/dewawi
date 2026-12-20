@@ -167,6 +167,11 @@ The unreleased 1.1.9 → 1.2.0 transition contains:
   operator, so no step of the update can lock the operators out.
 - `037` adds `pagedraft` and `pagedraftblock` (an unpublished draft of a CMS page and its blocks,
   published at once and then removed; the public website never reads them); it changes no data.
+- `038` replaces `user.operator` of 036 by an empty `user.systemoperator`: a mark copied from `admin`
+  grants nothing, and the server operator designates the operators of the installation explicitly
+  (see [the operator after 038](../../../tools/updates/DATABASE.md#operator-of-the-installation-after-038));
+  until then the completed update keeps maintenance active. Tenant administrator rights stay
+  unchanged.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

@@ -13,7 +13,7 @@ import time
 
 def run(c, h):
     check, sql, source, work = [c[k] for k in ['check', 'sql', 'source', 'work']]
-    fresh, get, post, evidence, technical, cli_args, state, fields = [h[k] for k in ['fresh','get','post','evidence','technical','cli_args','assert_state','fields']]
+    fresh, get, post, evidence, technical, cli_args, state, fields, designate = [h[k] for k in ['fresh','get','post','evidence','technical','cli_args','assert_state','fields','designate']]
 
     def records():
         return sql('SELECT migration_id FROM dewawi_schema_migration ORDER BY migration_id',c['database']).splitlines()
@@ -31,6 +31,7 @@ def run(c, h):
     def run_cli(data, success=True):
         result=subprocess.run(cli_args(data),capture_output=True,text=True,timeout=15)
         check((result.returncode==0)==success,'Plan CLI outcome: '+result.stderr)
+        if success: designate()
         return result
 
     def layout(name, secrets=()):
@@ -54,7 +55,13 @@ def run(c, h):
     fresh(full=True); post('prepare'); data=evidence()
     body=get()
     check(len(shipped)>=7 and all('/'+name in body for name in shipped), 'Complete actual plan not shown')
-    technical(data)
+    result=technical(data,operator=False)
+    # 038 leaves nobody operator: the completed update keeps maintenance until the server operator designates one.
+    check('Maintenance stays active: no operator of the installation is designated yet' in result.stdout and c['request']('/ordinary-write')[0]==503
+          and sql("SELECT JSON_VALUE(payload,'$.awaiting') FROM dewawi_system_update WHERE id='maintenance'",c['database'])=='operator','Update without operator released maintenance: '+result.stdout)
+    sql('UPDATE user SET systemoperator=1 WHERE id=44',c['database'])
+    check(c['request']('/ordinary-write')[0]==503,'A mark on an account without administrator rights released maintenance')
+    designate()
     check(len(records())==len(shipped)+1 and sql('SELECT version FROM email_suppression_state WHERE id=1',c['database'])=='1' and sql("SHOW TABLES LIKE 'mailattachment'",c['database'])=='mailattachment', 'Complete catalog execution omitted steps')
     check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'approval:%'",c['database'])=='1','Catalog required multiple approvals')
     check(f'data-update-progress="{len(shipped)}"' in get(),'Complete plan progress omitted migrations')

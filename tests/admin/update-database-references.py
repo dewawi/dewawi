@@ -141,6 +141,10 @@ def run(c, h):
             state('approved')
             result = subprocess.run(cli_args(data), capture_output=True, text=True, timeout=120)
             check(result.returncode == 0, 'Terminal step failed: '+step+' '+result.stderr)
+        if step.endswith('/038-user-system-operator.sql'):
+            # Nobody is operator after 038: maintenance stays until the server operator designates one.
+            check(history(steps[count-1][1]['file']) == 'completed' and paused() and not writable(), 'Maintenance ended without a designated operator')
+            sql('UPDATE user SET systemoperator=1 WHERE id=42', c['database'])
         check(history(steps[count-1][1]['file']) == 'completed' and writable() and not paused(), 'Catalog step not completed: '+step)
     walked = schema()
     browser = sorted(s for s, r in routes.items() if r == 'http')

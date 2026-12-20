@@ -4,6 +4,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__ . '/Files.php';
 require_once dirname(__DIR__) . '/migrations/Migrator.php';
 require_once dirname(__DIR__, 2) . '/library/DEEC/SystemOperator.php';
+require_once dirname(__DIR__, 2) . '/library/DEEC/UpdateDatabase.php';
 
 class DewawiUpdateWorker
 {
@@ -113,9 +114,9 @@ class DewawiUpdateWorker
 
     private function operator(int $id): void
     {
-        // All columns: user.operator exists only after migration 1.2.0/036, which may be the one this run executes.
+        // All columns: user.systemoperator exists only after migration 1.2.0/038, which may be the one this run executes.
         $user = $this->db->fetchRow('SELECT * FROM user WHERE id = ?', [$id]);
-        if (!$user || !DEEC_SystemOperator::account($user, true)) throw new RuntimeException('operator_denied');
+        if (!$user || !DEEC_SystemOperator::approver($user, $this->db)) throw new RuntimeException('operator_denied');
     }
 
     /**
@@ -256,6 +257,8 @@ class DewawiUpdateWorker
                 $issues = [];
                 try { $this->fence(); } catch (Throwable $error) { $issues[] = 'maintenance_required'; }
                 if ($plan['pending'] && $this->privileges($migrator, $plan)) $issues[] = 'privileges_missing';
+                // After 038 normal operation needs an explicitly designated operator before the maintenance window ends.
+                if (!DEEC_UpdateDatabase::operatorReady($this->db)) $issues[] = 'operator_required';
                 return $this->publish($plan, $issues, $this->recent ? end($this->recent) : null);
             } catch (Throwable $error) {
                 return $this->publish(null, [self::safeCode($error)], $this->recent ? end($this->recent) : null);

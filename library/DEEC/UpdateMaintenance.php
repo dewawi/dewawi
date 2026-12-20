@@ -280,10 +280,14 @@ class DEEC_UpdateMaintenance
     public static function enter(array $options, bool $updateRoute = false, ?string $root = null, array $database = []): void
     {
         try {
+            $db = null;
             if (self::mode($options) !== 'database' && $database) {
                 require_once __DIR__ . '/UpdateDatabase.php';
                 $params = $database['params']; $params['persistent'] = false; $params['driver_options'][PDO::ATTR_PERSISTENT] = false;
-                if ((new DEEC_UpdateDatabase(Zend_Db::factory($database['adapter'], $params)))->exists()) throw new RuntimeException('configuration');
+                $db = Zend_Db::factory($database['adapter'], $params);
+                // Normal operation after migration 038 waits for an explicitly designated operator, whichever path ran it.
+                if (!$updateRoute && !DEEC_UpdateDatabase::operatorReady($db)) throw new RuntimeException('operator_required');
+                if ((new DEEC_UpdateDatabase($db))->exists()) throw new RuntimeException('configuration');
             }
             if (self::mode($options) === 'database') {
                 $base = getenv('DEWAWI_GOBD_REPORT_DIR');
@@ -300,6 +304,12 @@ class DEEC_UpdateMaintenance
             $gate = new self($path); self::$active = $gate;
             if (!$gate->exists('gate.lock') && $updateRoute && !$gate->maintenance()) return;
             self::$lease = $gate->lock();
+            // A completed update that waited only for the designation of an operator (docs/operators.md) ends with it.
+            if (($gate->maintenance()['awaiting'] ?? null) === 'operator' && $db) {
+                require_once __DIR__ . '/SystemOperator.php';
+                // An execution holds the gate exclusively, so none runs now; a parallel request may have ended it already.
+                if (DEEC_SystemOperator::count($db) > 0) try { $gate->end(); } catch (Throwable $e) {}
+            }
             if ($gate->maintenance() && !$updateRoute) { self::release(); throw new RuntimeException('maintenance'); }
         } catch (Throwable $e) {
             if (!$updateRoute) throw $e;

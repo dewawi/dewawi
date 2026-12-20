@@ -3,6 +3,7 @@
 // The gate connection keeps its row lock while DDL commits on the application connection.
 class DEEC_UpdateDatabase
 {
+    const OPERATOR_MIGRATION = '1.1.9-1.2.0/038-user-system-operator.sql';
     const TABLE = 'dewawi_system_update';
     private Zend_Db_Adapter_Abstract $db;
     private static ?Zend_Db_Adapter_Abstract $lease = null;
@@ -108,6 +109,8 @@ class DEEC_UpdateDatabase
         if (strtolower($settings['adapter'] ?? '') !== 'pdo_mysql') throw new RuntimeException('configuration');
         $params = $settings['params']; $params['persistent'] = false; $params['driver_options'][PDO::ATTR_PERSISTENT] = false;
         $db = Zend_Db::factory('Pdo_Mysql', $params); $store = new self($db);
+        // Normal operation after migration 038 waits for an explicitly designated operator, whichever path ran it.
+        if (!$updateRoute && !self::operatorReady($db)) throw new RuntimeException('operator_required');
         if (!$store->exists()) return;
         $control = $store->read('control');
         if (!$control || array_keys($control) !== ['format', 'installation', 'database'] || $control['format'] !== 1
@@ -121,7 +124,13 @@ class DEEC_UpdateDatabase
                 register_shutdown_function([self::class, 'release']);
             } catch (Throwable $e) { $gate->rollBack(); throw $e; }
         }
-        self::$maintenance = $store->active() !== null;
+        $active = $store->active();
+        // A completed update that waited only for the designation of an operator (docs/operators.md) ends with it.
+        if (($active['awaiting'] ?? null) === 'operator') {
+            require_once __DIR__ . '/SystemOperator.php';
+            if (DEEC_SystemOperator::count($db) > 0) { $store->finish($active); $active = $store->active(); }
+        }
+        self::$maintenance = $active !== null;
         if (self::$maintenance && !$updateRoute) { self::release(); throw new RuntimeException('maintenance'); }
     }
 
@@ -132,6 +141,7 @@ class DEEC_UpdateDatabase
         $stored = $this->db->fetchOne('SELECT payload FROM ' . self::TABLE . " WHERE id = 'maintenance'");
         if ($stored !== false && json_decode($stored, true, 512, JSON_THROW_ON_ERROR) === $row) $this->db->delete(self::TABLE, ['id = ?' => 'maintenance', 'payload = ?' => $stored]);
     }
+
     /**
      * Whether $exception reports a missing table or column while the database update of the installed code is pending:
      * a migration of the catalog has neither completed nor been covered by a release snapshot (no history: nothing has
@@ -165,6 +175,29 @@ class DEEC_UpdateDatabase
         if ($code !== 500 || !self::schemaPending($exception)) return $code;
         $response->setHeader('Retry-After', '60', true)->setHeader('Cache-Control', 'no-store', true);
         return 503;
+    }
+
+    /**
+     * Whether normal operation may run as far as operators go: until migration 038 is recorded, every active administrator
+     * keeps the update page as in 1.1.9 (new installations designate the installer account); after it only once at least
+     * one active operator has been designated explicitly (docs/operators.md).
+     */
+    public static function operatorReady(Zend_Db_Adapter_Abstract $db): bool
+    {
+        require_once __DIR__ . '/SystemOperator.php';
+        try {
+            $ran = $db->fetchOne("SELECT COUNT(*) FROM dewawi_schema_migration WHERE migration_id = ? AND status = 'completed'", [self::OPERATOR_MIGRATION]);
+        } catch (Zend_Db_Exception $error) {
+            if (str_contains($error->getMessage(), '42S02')) return true;
+            throw $error;
+        }
+        return !$ran || DEEC_SystemOperator::count($db) > 0;
+    }
+
+    // Keeps the maintenance $row of a completed update until an operator is designated; enter() then ends it.
+    public function awaitOperator(array $row): void
+    {
+        $this->db->update(self::TABLE, ['payload' => json_encode($row + ['awaiting' => 'operator'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)], ['id = ?' => 'maintenance', 'payload = ?' => json_encode($row, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]);
     }
 
     public static function exclusiveHeld(): bool { return self::$exclusive; }

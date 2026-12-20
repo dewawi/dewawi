@@ -43,9 +43,12 @@ class DewawiDatabaseUpdates
         return self::fresh($job) ? $job['context'][0] === $context[0] && $job['context'][2] === $context[2] : $job['context'] === $context;
     }
 
+    // Terminal instruction while a completed update waits for the explicit designation of an operator.
+    public const OPERATOR_REQUIRED = 'no operator of the installation is designated yet. Maintenance stays active until the server operator designates at least one active administrator as operator with the database statement in docs/operators.md; the next request then ends maintenance by itself.';
+
     // Stable, user-facing error categories; anything unknown stays a generic verification failure.
     public const CODES = ['busy', 'authentication', 'rights', 'confirmation', 'evidence', 'expired', 'alternative', 'legacy', 'plan_changed', 'ambiguous', 'integrity', 'manual_review', 'verification',
-        'smtp_blocked', 'smtp_acceptance', 'maintenance_required', 'maintenance_mismatch', 'selection_changed', 'selection_invalid', 'key_unavailable', 'schema_missing'];
+        'smtp_blocked', 'smtp_acceptance', 'maintenance_required', 'maintenance_mismatch', 'selection_changed', 'selection_invalid', 'key_unavailable', 'schema_missing', 'operator_required'];
 
     public static function code(Throwable $error): string
     {
@@ -77,6 +80,7 @@ class DewawiDatabaseUpdates
             'ambiguous' => 'objects of a not yet recorded migration already exist. A technical review is required; nothing is registered or repaired automatically.',
             'integrity' => 'the migration catalog, history or schema does not match the verified references. A technical review is required.',
             'manual_review' => 'a migration failed, was interrupted or could not be verified. Maintenance stays active. Do not run the command again; inspect the update page and the migration history.',
+            'operator_required' => self::OPERATOR_REQUIRED,
         ];
         $pre = !in_array($code, ['manual_review', 'verification'], true) ? ' This run executed no migration.' : '';
         return 'Database update stopped [' . $code . ']: ' . ($messages[$code] ?? 'verification failed. Inspect the update page and the migration history; success is never assumed.') . $pre . "\n";
@@ -93,14 +97,14 @@ class DewawiDatabaseUpdates
 
     private function operator(int $id): void
     {
-        // All columns: user.operator exists only after migration 1.2.0/036, which may be the one this guard protects.
+        // All columns: user.systemoperator exists only after migration 1.2.0/038, which may be the one this guard protects.
         $u = $this->db->fetchRow('SELECT * FROM user WHERE id = ?', [$id]);
-        if (!$u || !DEEC_SystemOperator::account($u, true)) throw new RuntimeException('authentication');
+        if (!$u || !DEEC_SystemOperator::approver($u, $this->db)) throw new RuntimeException('authentication');
     }
 
     public function authorize(array $post, array $keys): void
     {
-        if (!DEEC_SystemOperator::allowed()) throw new RuntimeException('authentication');
+        if (!DEEC_SystemOperator::updatesAllowed()) throw new RuntimeException('authentication');
         if (array_diff(array_keys($post), $keys) || array_diff($keys, array_keys($post), ['backup', 'restore', 'historical', 'historical_reference', 'smtp_accept', 'select']) || !is_string($post['csrf']) || !hash_equals(self::csrf(), $post['csrf'])) throw new RuntimeException('confirmation');
         $this->operator(self::context()[0]);
     }
@@ -232,7 +236,7 @@ class DewawiDatabaseUpdates
             if ($job['approved'] && $job['http']) $job = array_replace($job, ['http' => false, 'reason' => 'start', 'retry' => self::fresh($job)]);
         }
         $active = $this->store->active();
-        return ['initialized' => true, 'maintenance' => $active !== null, 'maintenance_id' => $active['id'] ?? null,
+        return ['initialized' => true, 'maintenance' => $active !== null, 'maintenance_id' => $active['id'] ?? null, 'operator_required' => ($active['awaiting'] ?? null) === 'operator',
             'job' => $job, 'last' => $last, 'blocked' => $blocked, 'remainder' => $remainder, 'smtp' => $this->smtp()];
     }
 
@@ -712,6 +716,10 @@ class DewawiDatabaseUpdates
         $this->secureCredentials();
         $smtp = $this->smtp();
         if ($smtp && ($smtp['blocking'] || $smtp['open'])) return false;
+        if (!DEEC_UpdateDatabase::operatorReady($this->db)) {
+            if ($row = $this->store->read('maintenance')) $this->store->awaitOperator($row);
+            return false;
+        }
         $this->store->finish();
         return true;
     }
@@ -869,6 +877,7 @@ class DewawiDatabaseUpdates
             $report = (new DewawiMigrationInspector($this->db, $this->catalog))->inspect();
             if (array_diff($report['issues'], ['history_missing', 'baseline_missing'])) throw new RuntimeException('manual_review');
             $this->secureCredentials();
+            if (!DEEC_UpdateDatabase::operatorReady($this->db)) throw new RuntimeException('operator_required');
             $this->releaseSmtp($accept, self::context()[0]);
             $cancel();
             $this->store->finish();

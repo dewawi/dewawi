@@ -179,16 +179,18 @@ def run(c, h):
     finally:
         stop.set()
         for thread in threads: thread.join()
-    probe('completed')
-    check(result.returncode == 0 and 'completed and verified' in result.stdout and 'maintenance ended' in result.stdout, 'Mail plan not completed: '+result.stdout+result.stderr)
+    # The full catalog ends with 038: maintenance stays until the server operator designates an operator.
+    check(result.returncode == 0 and 'completed and verified' in result.stdout and 'no operator of the installation is designated yet' in result.stdout, 'Mail plan not completed: '+result.stdout+result.stderr)
+    check(paused() and not writable(), 'Maintenance ended without a designated operator')
+    h['designate'](); probe('completed')
     for migration in shipped:
         check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id='"+migration+"'", c['database']) == 'completed', 'Missing completion: '+migration)
     check([t[2] for t in timeline] == ['available', 'available', 'available', 'available'], 'Availability outside the execution: '+str(timeline))
     window = [t for t, on in marks if on]
-    check(window and launched <= window[0] and window[-1] <= finished, 'Maintenance outside the execution: '+str(marks[:5]))
+    check(window and launched <= window[0], 'Maintenance before the execution: '+str(marks[:5]))
     check(all(status in (200, 503) for _, _, status in writes) and all(status == 200 for sent, _, status in writes if sent < launched), 'Ordinary writes failed outside the execution: '+str(writes))
     blocked = [w for w in writes if w[2] == 503]
     print('U2 mail plan timeline (s): '+', '.join(label+'@'+str(at)+' '+status for label, at, status in timeline)
-          + f'; CLI {launched}–{finished}; maintenance {window[0]}–{window[-1]} ({round(window[-1]-window[0], 2)} s)'
+          + f'; CLI {launched}–{finished}; maintenance from {window[0]} until the designation'
           + f'; ordinary writes {len(writes)}: {len(writes)-len(blocked)} ok, {len(blocked)} refused, longest wait {max(w[1] for w in writes)} s', flush=True)
     print('PASS: '+str(c['checks']-start)+' U2 execution-start maintenance, approval window, session binding, busy/aborted starts and request formats', flush=True)

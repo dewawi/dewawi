@@ -78,7 +78,11 @@ def run(c):
     def assert_state(expected):
         check('data-update-state="'+expected+'"' in get(), 'Expected durable request status '+expected)
 
-    def technical(data):
+    def designate():
+        # After 038 the server operator designates an operator (docs/operators.md); before 038 the column does not exist.
+        if sql("SHOW COLUMNS FROM user LIKE 'systemoperator'", c['database']): sql('UPDATE user SET systemoperator=1 WHERE id=42', c['database'])
+
+    def technical(data, operator=True):
         post('run', data)
         assert_state('approved')
         body = get()
@@ -89,7 +93,9 @@ def run(c):
         check(args[1:] == cli_args(data)[1:] and Path(args[0]).resolve() == Path(shutil.which('php')).resolve(), 'Command does not match trusted installation')
         result = subprocess.run(args, capture_output=True, text=True)
         check(result.returncode == 0 and 'completed and verified' in result.stdout, 'Technical execution failed: '+result.stderr)
+        if operator: designate()
         assert_state('completed')
+        return result
 
     mode=subprocess.check_output(['php','-r','require $argv[1]."/library/DEEC/UpdateMaintenance.php"; echo DEEC_UpdateMaintenance::mode([]);',str(source)],text=True)
     check(mode=='database','Unconfigured installation does not select database storage')
@@ -241,7 +247,7 @@ def run(c):
     # A current fresh schema can contain unrecorded feature objects. Never infer completion.
     fresh(baseline=False); sql('DROP TABLE user,permission,tenant_fixture',c['database'])
     sql((c['ROOT']/'install/config/structure.sql').read_text(),c['database'])
-    sql("INSERT INTO user (id,password,clientid,admin,operator,activated,deleted) VALUES (42,'fixture',7,1,1,1,0)",c['database'])
+    sql("INSERT INTO user (id,password,clientid,admin,systemoperator,activated,deleted) VALUES (42,'fixture',7,1,1,1,0)",c['database'])
     c['catalog'](None)
     post('prepare'); post('run',evidence()); post('prepare',expected=409)
     check(sql('SELECT migration_id FROM dewawi_schema_migration',c['database'])=='baseline/1.1.8','Fresh schema inferred an executed feature from existing tables')

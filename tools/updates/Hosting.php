@@ -1,6 +1,7 @@
 <?php
 
 require_once dirname(__DIR__, 2) . '/library/DEEC/UpdateMaintenance.php';
+require_once dirname(__DIR__, 2) . '/library/DEEC/UpdateDatabase.php';
 require_once dirname(__DIR__) . '/migrations/Inspector.php';
 
 // Variant A deliberately shares the web account and its database privileges.
@@ -13,7 +14,7 @@ class DewawiHostingUpdates
     private string $path;
     private ?array $selection;
     public const CODES = ['configuration', 'busy', 'maintenance', 'evidence', 'rights', 'authentication', 'confirmation', 'plan_changed', 'expired', 'manual_review', 'alternative', 'verification', 'state_io', 'storage_unavailable', 'storage_conflict', 'storage_incomplete',
-        'smtp_blocked', 'smtp_acceptance', 'maintenance_required', 'maintenance_mismatch', 'selection_changed', 'selection_invalid', 'key_unavailable', 'schema_missing'];
+        'smtp_blocked', 'smtp_acceptance', 'maintenance_required', 'maintenance_mismatch', 'selection_changed', 'selection_invalid', 'key_unavailable', 'schema_missing', 'operator_required'];
 
     public function __construct(string $path, Zend_Db_Adapter_Abstract $db, string $catalog, bool $initializing = false, ?array $selection = null)
     {
@@ -98,9 +99,9 @@ class DewawiHostingUpdates
 
     private function operator(int $id, ?string $password = null): void
     {
-        // All columns: user.operator exists only after migration 1.2.0/036, which may be the one this guard protects.
+        // All columns: user.systemoperator exists only after migration 1.2.0/038, which may be the one this guard protects.
         $u = $this->db->fetchRow('SELECT * FROM user WHERE id = ?', [$id]);
-        if (!$u || !DEEC_SystemOperator::account($u, true)) throw new RuntimeException('authentication');
+        if (!$u || !DEEC_SystemOperator::approver($u, $this->db)) throw new RuntimeException('authentication');
         if ($password === null) return;
         // Confirming the password is limited like a login, also for a session used by someone else.
         $throttle = new DEEC_LoginThrottle();
@@ -113,7 +114,7 @@ class DewawiHostingUpdates
 
     public function authorize(array $post, array $keys, bool $password = false): void
     {
-        if (!DEEC_SystemOperator::allowed()) throw new RuntimeException('authentication');
+        if (!DEEC_SystemOperator::updatesAllowed()) throw new RuntimeException('authentication');
         if (!DewawiUpdateFiles::keys($post, $keys) || !is_string($post['csrf'] ?? null) || !hash_equals(self::csrf(), $post['csrf'])) throw new RuntimeException('confirmation');
         if ($password && !is_string($post['password'] ?? null)) throw new RuntimeException('authentication');
         $this->operator(self::context()[0], $password ? $post['password'] : null);
@@ -196,12 +197,32 @@ class DewawiHostingUpdates
             if (array_intersect($report['issues'], ['unresolved', 'invalid_history', 'checksum'])) throw new RuntimeException('manual_review');
             // Steps without an operator decision (SMTP and eBay conversion, old sessions). A failed step is never reported as
             // done: the readiness checked by the release still blocks with it, so maintenance stays active.
-            if ($this->files->maintenance()) try { (new DEEC_Mail_SmtpConversion($this->db))->secure(); } catch (Throwable $e) {}
-            if ($this->files->maintenance()) try { (new DEEC_Ebay_Credentials($this->db))->secure(); } catch (Throwable $e) {}
+            $this->secureCredentials();
+            if (!DEEC_UpdateDatabase::operatorReady($this->db)) throw new RuntimeException('operator_required');
             $release = DEEC_Mail_SmtpConversion::release(DEEC_Mail_SmtpConversion::check($this->db), $this->accepted(), $accept);
             if ($release) $this->files->write('smtp-release.json', $release + ['operator' => self::context()[0], 'maintenance' => $this->files->maintenance()['id'] ?? null]);
             $this->files->end();
         });
+    }
+
+    private function secureCredentials(): void
+    {
+        if ($this->files->maintenance()) try { (new DEEC_Mail_SmtpConversion($this->db))->secure(); } catch (Throwable $e) {}
+        if ($this->files->maintenance()) try { (new DEEC_Ebay_Credentials($this->db))->secure(); } catch (Throwable $e) {}
+    }
+
+    /**
+     * After a completed step that leaves no operator designated (migration 038) nobody can release normal operation in
+     * the browser: the credential steps run now and, unless their readiness needs a decision, maintenance is marked to
+     * end with the designation of an operator (DEEC_UpdateMaintenance::enter()).
+     */
+    private function awaitOperator(): void
+    {
+        if (DEEC_UpdateDatabase::operatorReady($this->db) || !($maintenance = $this->files->maintenance())) return;
+        $this->secureCredentials();
+        try { if (DEEC_Mail_SmtpConversion::release(DEEC_Mail_SmtpConversion::check($this->db), $this->accepted(), null)) return; }
+        catch (RuntimeException $e) { return; }
+        $this->files->write('maintenance.json', $maintenance + ['awaiting' => 'operator']);
     }
 
     /**
@@ -360,6 +381,7 @@ class DewawiHostingUpdates
                     else $m->applyApproved($p['m1'], $this->control['installation'], $guard, true);
                 } catch (Throwable $e) { $status = 'manual_review'; $code = in_array($e->getMessage(), self::CODES, true) ? $e->getMessage() : 'manual_review'; }
                 $this->files->write($id . '.result.json', ['id' => $id, 'selected' => $p['selected'], 'operator' => $r['operator'], 'status' => $status, 'code' => $code, 'at' => time()]);
+                if ($status === 'completed') $this->awaitOperator();
                 return $status;
             }); } catch (Throwable $e) {
                 if (!$this->files->exists($id . '.accepted.json') && !$this->files->exists($id . '.result.json') && !in_array($e->getMessage(), ['alternative', 'migration_lock_busy'], true)) {

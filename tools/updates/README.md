@@ -169,10 +169,10 @@ Configure the existing protected `configs/database.ini` environment section:
 systemUpdates.queuePath = "/var/lib/dewawi-updates"
 ```
 
-Since migration 1.2.0/036, the operator of the installation reviews and confirms
-an installation-wide plan, irrespective of its selected tenant: an authenticated,
-active, undeleted account with `user.admin = 1` and `user.operator = 1` (before
-036 created and filled the column, every administrator; see
+The operator of the installation reviews and confirms an installation-wide plan,
+irrespective of its selected tenant: an authenticated, active, undeleted account
+with `user.admin = 1` and `user.systemoperator = 1` (until migration 1.2.0/038 adds
+that column, every active administrator, for the update page only; see
 [operators](../../docs/operators.md)). Web checks require an identical
 authenticated/current user ID. Administrators of a tenant who are not operators
 are denied like ordinary users; parent/child sharing and SaaS module permissions
@@ -180,9 +180,14 @@ neither grant nor constrain this authority. Both the menu and System dashboard
 card use the same permission gate.
 
 There is **no user allowlist** in either the INI or worker JSON. The worker checks
-the captured approving user's actual database row for `admin = 1`, `operator = 1`
-(or the column missing or NULL before migration 036), `activated = 1` and
-`deleted = 0`, independently of the web session. Revocation after approval
+the captured approving user's actual database row for `admin = 1`,
+`systemoperator = 1` (or the column missing before migration 038), `activated = 1`
+and `deleted = 0`, independently of the web session. A job accepted before 038
+keeps running after it for the approving administrator only while no operator is
+designated yet. After 038 the worker reports `operator_required` until at least one
+active administrator is designated with the statement in
+[operators](../../docs/operators.md); designate before ending the maintenance window
+(`read_only = 0`), otherwise every page still answers with maintenance. Revocation after approval
 blocks both not-yet-captured and already-captured queued requests, and the existing
 per-statement checks also detect revocation during execution. The root release
 must still match that exact actor/request/plan; removing allowlists does not remove

@@ -61,10 +61,14 @@ identifier is currently shipped, so none is inferred from Git, timestamps or dat
 Missing, malformed or output-producing version files display an unknown version;
 there is no hardcoded fallback.
 
-Since migration 1.2.0/036, the operator of the installation (an authenticated,
-active, undeleted account with `user.admin = 1` and `user.operator = 1`; before 036
-every administrator, see [operators](../../docs/operators.md)) may open the update
-overview and confirm a concrete plan. The authenticated user ID must match the
+The operator of the installation (an authenticated, active, undeleted account with
+`user.admin = 1` and `user.systemoperator = 1`, see [operators](../../docs/operators.md))
+may open the update overview and confirm a concrete plan. Until migration 1.2.0/038
+adds `user.systemoperator`, every active administrator keeps this update page as in
+1.1.9 and nothing else; the column `user.operator` of 036 is never read and 038
+removes it. After 038, also when this runner applied it, normal operation (pages,
+cron and this tool itself) waits until an operator is designated (see
+[database updates](../updates/DATABASE.md#operator-of-the-installation-after-038)). The authenticated user ID must match the
 current account. No INI or JSON user allowlist is required. The authority is
 **installation-wide**, whichever tenant is selected. Ordinary users, administrators
 of a tenant who are not operators, inactive/deleted accounts and mismatched

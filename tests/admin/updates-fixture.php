@@ -62,7 +62,7 @@ if (preg_match('~^/(css|js|library|images)/~', $path) && preg_match('~\.(css|js|
 Zend_Session::setOptions(['save_path' => $work . '/sessions']);
 $role = $_GET['role'] ?? 'operator';
 // tenantadmin: a second operator signed in to another tenant; nonoperator: a tenant administrator without operator rights.
-$user = ['id' => ['tenantadmin' => 43, 'nonoperator' => 45][$role] ?? 42, 'clientid' => (int)($_GET['tenant'] ?? 7), 'admin' => $role === 'reader' ? 0 : 1, 'operator' => $role === 'nonoperator' ? 0 : 1, 'activated' => $role === 'inactive' ? 0 : 1, 'deleted' => $role === 'deleted' ? 1 : 0, 'name' => 'Fixture operator'];
+$user = ['id' => ['tenantadmin' => 43, 'nonoperator' => 45][$role] ?? 42, 'clientid' => (int)($_GET['tenant'] ?? 7), 'admin' => $role === 'reader' ? 0 : 1, 'systemoperator' => $role === 'nonoperator' ? 0 : 1, 'activated' => $role === 'inactive' ? 0 : 1, 'deleted' => $role === 'deleted' ? 1 : 0, 'name' => 'Fixture operator'];
 Zend_Registry::set('User', $user);
 Zend_Registry::set('Client', ['id' => $user['clientid'], 'modules' => ['admin' => 7]]);
 if ($role !== 'guest') Zend_Auth::getInstance()->getStorage()->write((object)['id' => $role === 'mismatch' ? 99 : $user['id']]);

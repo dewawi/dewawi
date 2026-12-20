@@ -207,6 +207,9 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-worker-') as directory:
         check(not any('DROP' in line for line in sql('SHOW GRANTS FOR executor@localhost').splitlines() if '`'+database+'`' in line),'Worker granted a privilege')
         grant(['SELECT','INSERT','UPDATE','CREATE','DROP','ALTER']); check(driver('publish')['issues']==[],'Granted privileges not recognized')
         req,_=approve(); driver(); release_request(req); check(driver()['job']['status']=='completed' and int(sql("SELECT COUNT(*) FROM dewawi_schema_migration WHERE status='completed'",database))==len(everything)+1,'Plan did not run after the grant')
+        # After 038 nobody is operator until the server operator designates one; the worker names it until then.
+        check(driver('publish')['issues']==['operator_required'],'Missing operator after 038 not published')
+        sql('UPDATE user SET systemoperator=1 WHERE id=42',database); check(driver('publish')['issues']==[],'Designated operator not recognized')
         new_case(); sql('REVOKE READ_ONLY ADMIN ON *.* FROM executor@localhost'); state=driver('publish')
         sql('GRANT READ_ONLY ADMIN ON *.* TO executor@localhost')
         check(state['issues']==['privileges_missing'] and state['privileges']==['READ_ONLY ADMIN'] and count_history()==1,'Missing write-fence bypass not published')

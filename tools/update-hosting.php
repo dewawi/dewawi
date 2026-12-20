@@ -24,7 +24,8 @@ try {
         catch (Throwable $e) { fwrite(STDERR, DewawiDatabaseUpdates::cliMessage(DewawiDatabaseUpdates::code($e))); exit(1); }
         // execute() returns only after every target is verified in the M1 history.
         echo $released ? "Database update completed and verified against the migration history; maintenance ended. Reload the update page.\n"
-            : "Database update completed and verified against the migration history. Maintenance stays active: further update steps, a stored SMTP or eBay credential that could not be converted, or an explicit release need attention. Reload the update page.\n";
+            : (!DEEC_UpdateDatabase::operatorReady($db) ? 'Database update completed and verified against the migration history. Maintenance stays active: ' . DewawiDatabaseUpdates::OPERATOR_REQUIRED . "\n"
+            : "Database update completed and verified against the migration history. Maintenance stays active: further update steps, a stored SMTP or eBay credential that could not be converted, or an explicit release need attention. Reload the update page.\n");
         exit;
     }
     $selection = DEEC_UpdateMaintenance::storage($options, $root, $args['command'] === 'init');
