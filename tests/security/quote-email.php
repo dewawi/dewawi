@@ -28,7 +28,13 @@ $work = sys_get_temp_dir() . '/dewawi-quote-email-' . bin2hex(random_bytes(6));
 mkdir($work . '/configs', 0700, true);
 define('BASE_PATH', $work);
 file_put_contents($work . '/configs/mail-credentials.key', 'DEWAWI-MAIL-KEY-1 ' . base64_encode(random_bytes(32)) . "\n");
-register_shutdown_function(static function () use ($work): void { @unlink($work . '/configs/mail-credentials.key'); @rmdir($work . '/configs'); @rmdir($work); });
+// The sent fixtures also leave received attachments and caches below the directory, so remove all of it.
+register_shutdown_function(static function () use ($work): void {
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($work, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $entry) {
+        $entry->isDir() && !$entry->isLink() ? rmdir($entry->getPathname()) : unlink($entry->getPathname());
+    }
+    rmdir($work);
+});
 
 $checks = 0;
 function check(bool $condition, string $message): void

@@ -198,6 +198,11 @@ Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 41, 'clientid' 
 // Contact form: render once to initialize Zend's CSRF session, then validate a real POST form.
 $sessionDir = sys_get_temp_dir() . '/dewawi-shop-inquiry-session-' . getmypid();
 if (!is_dir($sessionDir) && !mkdir($sessionDir, 0700)) throw new RuntimeException('Could not create session directory');
+register_shutdown_function(static function () use ($sessionDir): void {
+    Zend_Session::writeClose();
+    foreach (glob($sessionDir . '/*') as $file) unlink($file);
+    rmdir($sessionDir);
+});
 Zend_Session::setOptions(['save_path' => $sessionDir, 'use_cookies' => false]);
 $view = new Zend_View();
 $contactGet = new Shops_Form_Contact(['view' => $view]);
