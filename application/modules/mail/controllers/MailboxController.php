@@ -122,7 +122,7 @@ class Mail_MailboxController extends Zend_Controller_Action
 			$found = $this->service()->discover($this->getRequest()->getPost('type') === 'shared' ? 'shared' : 'personal', (string)$this->getRequest()->getPost('address'), microtime(true) + Mail_Service_Mailbox::TEST_BUDGET);
 			$body = $found ?? ['found' => false];
 		} catch (Exception $exception) {
-			$this->getResponse()->setHttpResponseCode(in_array($exception->getCode(), [403, 404], true) ? $exception->getCode() : 500);
+			$this->getResponse()->setHttpResponseCode(DEEC_UpdateDatabase::unavailable($this->getResponse(), $exception, in_array($exception->getCode(), [403, 404], true) ? $exception->getCode() : 500));
 			$body = ['found' => false];
 		}
 		$this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody(json_encode($body + ['found' => true], JSON_THROW_ON_ERROR));
@@ -286,11 +286,11 @@ class Mail_MailboxController extends Zend_Controller_Action
 
 	private function failure(Exception $exception): void
 	{
-		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		$code = DEEC_UpdateDatabase::unavailable($this->getResponse(), $exception, $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500);
 		if ($code === 500) error_log('Mailbox management failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
 		if ($code === 405) $this->getResponse()->setHeader('Allow', 'POST', true);
-		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
+		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 500 => 'MAIL_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}
 }

@@ -255,11 +255,11 @@ class Mail_ComposeController extends Zend_Controller_Action
 			}
 			$this->json($answer);
 		} catch (Exception $exception) {
-			$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+			$code = DEEC_UpdateDatabase::unavailable($this->getResponse(), $exception, $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500);
 			if ($code === 500) error_log('Mail compose documents failed: ' . get_class($exception));
 			$this->getResponse()->setHttpResponseCode($code);
 			if ($code === 405) $this->getResponse()->setHeader('Allow', 'GET, HEAD', true);
-			$this->json(['ok' => false, 'message' => $this->view->translate($code === 403 ? 'MAIL_DENIED' : ($code === 500 ? 'MAIL_FAILED' : 'MAIL_NOT_FOUND'))]);
+			$this->json(['ok' => false, 'message' => $this->view->translate([403 => 'MAIL_DENIED', 500 => 'MAIL_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND')]);
 		}
 	}
 
@@ -478,11 +478,11 @@ class Mail_ComposeController extends Zend_Controller_Action
 
 	private function jsonFailure(Exception $exception): void
 	{
-		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		$code = DEEC_UpdateDatabase::unavailable($this->getResponse(), $exception, $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500);
 		if ($code === 500) error_log('Mail compose failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
 		if ($code === 405) $this->getResponse()->setHeader('Allow', 'POST', true);
-		$this->json(['ok' => false, 'message' => $this->view->translate($code === 403 ? 'MAIL_DENIED' : ($code === 500 ? 'MAIL_FAILED' : 'MAIL_NOT_FOUND'))]);
+		$this->json(['ok' => false, 'message' => $this->view->translate([403 => 'MAIL_DENIED', 500 => 'MAIL_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND')]);
 	}
 
 	private function go(string $action, array $query = []): void
@@ -514,12 +514,12 @@ class Mail_ComposeController extends Zend_Controller_Action
 
 	private function failure(Exception $exception): void
 	{
-		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405, 409], true) ? $exception->getCode() : 500;
+		$code = DEEC_UpdateDatabase::unavailable($this->getResponse(), $exception, $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405, 409], true) ? $exception->getCode() : 500);
 		if ($code === 500) error_log('Mail compose failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
 		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), self::POSTS, true) ? 'POST' : 'GET, HEAD', true);
 		// A conflict names its reason (e.g. MAIL_ATTACHMENT_UNVERIFIED); nothing else of an exception is shown.
-		$this->view->mailError = $this->view->translate($code === 409 && preg_match('/^MAIL_[A-Z_]+$/D', $exception->getMessage()) ? $exception->getMessage() : ([403 => 'MAIL_DENIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND'));
+		$this->view->mailError = $this->view->translate($code === 409 && preg_match('/^MAIL_[A-Z_]+$/D', $exception->getMessage()) ? $exception->getMessage() : ([403 => 'MAIL_DENIED', 500 => 'MAIL_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND'));
 		$this->_helper->viewRenderer->setRender('error');
 	}
 }

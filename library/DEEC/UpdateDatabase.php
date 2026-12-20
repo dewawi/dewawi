@@ -132,6 +132,41 @@ class DEEC_UpdateDatabase
         $stored = $this->db->fetchOne('SELECT payload FROM ' . self::TABLE . " WHERE id = 'maintenance'");
         if ($stored !== false && json_decode($stored, true, 512, JSON_THROW_ON_ERROR) === $row) $this->db->delete(self::TABLE, ['id = ?' => 'maintenance', 'payload = ?' => $stored]);
     }
+    /**
+     * Whether $exception reports a missing table or column while the database update of the installed code is pending:
+     * a migration of the catalog has neither completed nor been covered by a release snapshot (no history: nothing has
+     * run). Such requests are answered as unavailable until the update instead of failing; nothing runs SQL here.
+     */
+    public static function schemaPending(Throwable $exception): bool
+    {
+        for ($cause = $exception; $cause && !preg_match('/\b42S(?:02|22)\b/', $cause->getMessage() . ' ' . $cause->getCode()); $cause = $cause->getPrevious());
+        $registry = json_decode((string)@file_get_contents(dirname(__DIR__, 2) . '/install/config/migrations/registry.json'), true);
+        if (!$cause || !is_array($registry['transitions'] ?? null)) return false;
+        try {
+            $done = Zend_Db_Table::getDefaultAdapter()->fetchCol("SELECT migration_id FROM dewawi_schema_migration WHERE status = 'completed'");
+        } catch (Zend_Db_Exception $error) {
+            return str_contains($error->getMessage(), '42S02');
+        }
+        $snapshot = '0';
+        foreach ($done as $id) if (str_starts_with($id, 'snapshot/')) $snapshot = substr($id, strlen('snapshot/'));
+        foreach ($registry['transitions'] as $transition) {
+            if (!version_compare((string)$transition['to'], $snapshot, '>')) continue;
+            foreach ($transition['migrations'] as $migration) if (!in_array($transition['from'] . '-' . $transition['to'] . '/' . $migration['file'], $done, true)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The status for a failed request: 503 instead of $code 500 while schemaPending($exception), with the headers of a
+     * temporary unavailability; for the controllers that answer their own failures.
+     */
+    public static function unavailable(Zend_Controller_Response_Abstract $response, Throwable $exception, int $code): int
+    {
+        if ($code !== 500 || !self::schemaPending($exception)) return $code;
+        $response->setHeader('Retry-After', '60', true)->setHeader('Cache-Control', 'no-store', true);
+        return 503;
+    }
+
     public static function exclusiveHeld(): bool { return self::$exclusive; }
     public static function maintenance(): bool { return self::$maintenance; }
     public static function release(): void

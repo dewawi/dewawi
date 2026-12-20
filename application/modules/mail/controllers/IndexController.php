@@ -543,10 +543,10 @@ class Mail_IndexController extends Zend_Controller_Action
 	// A failed request of a script: the code and a short text, without details.
 	private function jsonFailure(Exception $exception): void
 	{
-		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		$code = DEEC_UpdateDatabase::unavailable($this->getResponse(), $exception, $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500);
 		if ($code === 500) error_log('Mail action failed: ' . get_class($exception));
 		if ($code === 405) $this->getResponse()->setHeader('Allow', 'POST', true);
-		$this->json(['ok' => false, 'state' => 'error', 'message' => $this->view->translate([403 => 'MAIL_DENIED', 500 => 'MAIL_ROW_FAILED'][$code] ?? 'MAIL_NOT_FOUND')], $code);
+		$this->json(['ok' => false, 'state' => 'error', 'message' => $this->view->translate([403 => 'MAIL_DENIED', 500 => 'MAIL_ROW_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND')], $code);
 	}
 
 	// Counts of the user's Mit KI prüfen named in the list address (checked=new-repeat-pending-skipped).
@@ -656,12 +656,12 @@ class Mail_IndexController extends Zend_Controller_Action
 			if ($exception instanceof RuntimeException && $exception->getMessage() === 'MAIL_LINK_DENIED') return $this->back(['action' => 'message', 'id' => $this->id('id')] + $this->context($this->getRequest()->getPost()) + ['notice' => 'link_denied']);
 			return $this->failure($exception);
 		}
-		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500;
+		$code = DEEC_UpdateDatabase::unavailable($this->getResponse(), $exception, $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500);
 		if ($code === 500) error_log('Mail link failed: ' . get_class($exception));
 		$this->_helper->viewRenderer->setNoRender(true);
 		$this->_helper->layout->disableLayout();
 		$this->getResponse()->setHttpResponseCode($code)->setHeader('Content-Type', 'application/json', true)
-			->setBody(json_encode(['ok' => false, 'message' => $this->view->translate($code === 403 ? 'MAIL_LINK_DENIED' : 'MAIL_LINK_FAILED')]));
+			->setBody(json_encode(['ok' => false, 'message' => $this->view->translate([403 => 'MAIL_LINK_DENIED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_LINK_FAILED')]));
 	}
 
 	// Writing for this user: whether a sender is usable and the number of own open drafts; null when writing is not possible.
@@ -835,12 +835,12 @@ class Mail_IndexController extends Zend_Controller_Action
 
 	private function failure(Exception $exception): void
 	{
-		$code = $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405, 409], true) ? $exception->getCode() : 500;
+		$code = DEEC_UpdateDatabase::unavailable($this->getResponse(), $exception, $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405, 409], true) ? $exception->getCode() : 500);
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
 		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'suggest', 'attachmentcheck'], true) ? 'POST' : 'GET, HEAD', true);
-		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED'][$code] ?? 'MAIL_NOT_FOUND');
+		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}
 }

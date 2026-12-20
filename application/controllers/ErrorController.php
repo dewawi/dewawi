@@ -3,7 +3,7 @@
 class ErrorController extends Zend_Controller_Action
 {
 	// Statuses of refused requests (Zend_Controller_Action_Exception codes) and the fixed message shown for them.
-	private const MESSAGES = [400 => 'Bad request', 403 => 'Forbidden', 404 => 'Page not found', 405 => 'Method not allowed', 409 => 'Conflict', 500 => 'Application error'];
+	private const MESSAGES = [400 => 'Bad request', 403 => 'Forbidden', 404 => 'Page not found', 405 => 'Method not allowed', 409 => 'Conflict', 500 => 'Application error', 503 => 'Update pending'];
 
 	protected $_date = null;
 
@@ -76,10 +76,14 @@ class ErrorController extends Zend_Controller_Action
 
 		$status = $this->isNotFound($errors) ? 404 : (int)$exception->getCode();
 		if (!$exception instanceof Zend_Controller_Action_Exception && $status !== 404 || !isset(self::MESSAGES[$status])) $status = 500;
+		// A table or column of a database update that has not run yet: unavailable until the update, not an application error.
+		if (($status = DEEC_UpdateDatabase::unavailable($response, $exception, $status)) === 503) {
+			$this->view->updateLink = DEEC_SystemOperator::updatesAllowed() ? $this->view->url(['module' => 'admin', 'controller' => 'updates', 'action' => 'index'], 'default', true) : null;
+		}
 		$response->setHttpResponseCode($status);
 		$this->view->message = self::MESSAGES[$status];
 
-		if ($status === 500) {
+		if ($status >= 500) {
 			// Always retain the full exception even if the application logger is unavailable.
 			error_log((string)$exception);
 			try {
