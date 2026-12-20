@@ -7,6 +7,11 @@ Noch nicht veröffentlicht. Fehlerbehebungen stehen unter *Fehlerbehebungen*, ne
 Verbesserungen getrennt davon, damit ein Patch-Release nur Fehlerbehebungen enthält. Ein
 Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migration festgelegt.
 
+### Fehlerbehebungen
+
+- Unterlagen eines Datensatzes: Über „Dateien hochladen“ im Reiter *Dateien* gewählte Dateien kamen nicht an
+  („Bitte zuerst Dateien auswählen.“); sie werden wieder hochgeladen (seit 1.2.0).
+
 ## 1.2.0 – 20.12.2026
 
 Minor-Version: kompatible Erweiterungen, versionierte SQL-Migrationen `1.1.9-1.2.0/001`–`038` ab 1.1.9.

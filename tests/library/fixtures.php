@@ -1,0 +1,31 @@
+<?php
+
+// Synthetic tenants, accounts, records and library documents of the record documents checks. 4101 administrates tenant 41
+// (library manager, all rights); 4102 may view, add and edit contacts and items, without documents rights; 4103 only views
+// contacts; 4201 administrates tenant 42. No real data.
+require __DIR__ . '/bootstrap.php';
+
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
+$required = static function (string $table) use ($db): array {
+	$values = [];
+	foreach ($db->fetchAll("SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%auto_increment%'", [$table]) as $column) {
+		$values[$column['COLUMN_NAME']] = str_contains($column['DATA_TYPE'], 'int') || in_array($column['DATA_TYPE'], ['decimal', 'float', 'double'], true) ? 0 : (in_array($column['DATA_TYPE'], ['date', 'datetime', 'timestamp'], true) ? '2026-01-01' : '');
+	}
+	return $values;
+};
+foreach ([41, 42] as $client) $db->insert('client', ['id' => $client, 'parentid' => 0, 'company' => 'Mandant ' . $client, 'activated' => 1]);
+$all = ['view', 'add', 'edit', 'delete'];
+foreach ([4101 => [41, 1, $all, null], 4102 => [41, 0, ['view', 'add', 'edit'], null], 4103 => [41, 0, ['view'], ['documents' => ['view']]], 4201 => [42, 1, $all, null]] as $id => [$client, $admin, $rights, $default]) {
+	$db->insert('user', ['id' => $id, 'name' => 'Konto ' . $id, 'password' => 'fixture', 'clientid' => $client, 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
+	$db->insert('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0, 'contacts' => json_encode(['contact' => $rights]), 'items' => json_encode(['item' => $rights]), 'default' => $default ? json_encode($default) : null]);
+}
+if ($db->fetchOne("SHOW COLUMNS FROM user LIKE 'systemoperator'")) $db->update('user', ['systemoperator' => 1], 'id = 4101');
+foreach ([4111 => 41, 4211 => 42] as $id => $client) $db->insert('contact', ['id' => $id, 'contactid' => $id, 'catid' => 0, 'name1' => 'Synthetischer Kunde ' . $id, 'clientid' => $client, 'deleted' => 0] + $required('contact'));
+$db->insert('item', ['id' => 4121, 'sku' => 'SYN-4121', 'title' => 'Synthetischer Artikel', 'clientid' => 41, 'deleted' => 0] + $required('item'));
+
+libraryActor(4101);
+$manager = Application_Service_Documents::home();
+$folder = $manager->createFolder(null, 'Datenblätter');
+$manager->folderRules($folder, ['readers' => 'staff', 'answers' => '', 'external' => '', 'send' => '1']);
+foreach (['Datenblatt Pumpe P1', 'Montageanleitung P1'] as $title) $manager->add($title . '.txt', 'text/plain', "$title\nSynthetische Testunterlage.", 'text', $folder);
+echo "Fixtures ready\n";

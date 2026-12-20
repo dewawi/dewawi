@@ -58,9 +58,11 @@ $(function () {
 		var form = this, $form = $(form), $dialog = $form.closest('.dw-record-documents-dialog');
 		var $block = $dialog.length ? $dialog.data('block') : $form.closest('[data-record-documents]');
 		if ($form.data('busy') || ($form.data('confirm') && !window.confirm($form.data('confirm')))) return;
+		// The data is taken before the controls are disabled: disabled fields (the chosen files) are never sent.
+		var data = new FormData(form);
 		$form.data('busy', true).find('button, input[type=file]').prop('disabled', true);
 		$block.attr('aria-busy', 'true');
-		$.ajax({ url: form.action, method: 'POST', data: new FormData(form), processData: false, contentType: false, dataType: 'html' })
+		$.ajax({ url: form.action, method: 'POST', data: data, processData: false, contentType: false, dataType: 'html' })
 			.done(function (html) {
 				if ($dialog.length) modalWindowClose(true);
 				show($block, html);

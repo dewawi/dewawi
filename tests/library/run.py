@@ -1,0 +1,64 @@
+"""Documents of records in their masks on a disposable MariaDB and a disposable installation folder: over loopback HTTP
+with the real ACL and CSRF plugins and in headless Chromium (flow.py). Synthetic data only; nothing reaches a network.
+DEWAWI_LIBRARY_KEEP=1 keeps the folder (screenshots, logs)."""
+from pathlib import Path
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+root = Path(__file__).resolve().parents[2]
+work = Path(tempfile.mkdtemp(prefix='dewawi-library-'))
+server = web = None
+try:
+    for name in ['files', 'media', 'cache', 'dbtmp']:
+        (work/name).mkdir()
+    # The database writes its temporary tables below the disposable folder, never into a shared /tmp.
+    subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--tmpdir='+str(work), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--socket='+str(work/'mysql.sock'), '--skip-networking', '--tmpdir='+str(work/'dbtmp'),
+                               '--pid-file='+str(work/'server.pid'), '--log-error='+str(work/'server.log'), '--innodb-buffer-pool-size=64M', '--innodb-log-file-size=16M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    client = ['mariadb', '--no-defaults', '--socket='+str(work/'mysql.sock'), '-uroot']
+    for _ in range(100):
+        if server.poll() is not None:
+            raise RuntimeError((work/'server.log').read_text())
+        if subprocess.run(client + ['-e', 'SELECT 1'], capture_output=True).returncode == 0:
+            break
+        time.sleep(.1)
+    print('Isolated server: ' + subprocess.check_output(client + ['-N', '-e', 'SELECT VERSION()'], text=True).strip(), flush=True)
+    subprocess.run(client + ['-e', 'CREATE DATABASE library_test'], check=True)
+    subprocess.run(client + ['library_test'], stdin=(root/'install/config/structure.sql').open('rb'), check=True)
+    env = dict(os.environ, DEWAWI_LIBRARY_TEST=str(work))
+    subprocess.run(['php', str(root/'tests/library/fixtures.php')], check=True, env=env)
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/library/router.php')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        with socket.socket() as sock:
+            if sock.connect_ex(('127.0.0.1', port)) == 0:
+                break
+        time.sleep(.05)
+    subprocess.run([sys.executable, str(root/'tests/library/flow.py'), str(work), f'http://127.0.0.1:{port}'] + sys.argv[1:], check=True, env=env)
+    log = work/'php.log'
+    if log.exists() and log.read_text().strip():
+        print(log.read_text())
+except subprocess.CalledProcessError as error:
+    log = work/'php.log'
+    if log.exists():
+        print(log.read_text()[-6000:])
+    raise SystemExit(error.returncode)
+finally:
+    if web is not None:
+        web.terminate()
+        web.wait(timeout=20)
+    if server is not None:
+        server.terminate()
+        server.wait(timeout=20)
+    if os.environ.get('DEWAWI_LIBRARY_KEEP'):
+        print('Kept: ' + str(work))
+    else:
+        shutil.rmtree(work)
