@@ -12,6 +12,7 @@ import time
 
 sys.dont_write_bytecode = True
 root = Path(__file__).resolve().parents[2]
+subprocess.run(['php', str(root/'tests/library/legacy.php')], check=True)
 work = Path(tempfile.mkdtemp(prefix='dewawi-library-'))
 server = web = None
 try:

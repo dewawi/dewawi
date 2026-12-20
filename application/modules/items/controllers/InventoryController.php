@@ -115,7 +115,6 @@ class Items_InventoryController extends DEEC_Controller_Action
 					$toolbar = new Items_Form_Toolbar();
 
 					$this->view->form = $form;
-					$this->view->dirwritable = $dirwritable;
 					$this->view->inventory = $inventory;
 					$this->view->activeTab = $activeTab;
 					$this->view->toolbar = $toolbar;

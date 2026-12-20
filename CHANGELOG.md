@@ -13,9 +13,10 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   („Bitte zuerst Dateien auswählen.“); sie werden wieder hochgeladen (seit 1.2.0).
 - Kontakte und Artikel: Der Reiter *Dateien* samt Unterlagen fehlte, wenn der Ordner der älteren Dateien
   nicht beschreibbar war; die Unterlagen werden nun immer gezeigt, nur der ältere Dateimanager entfällt dann.
-- Älterer Dateimanager: Masken ohne Dateimanager (Verwaltung, Downloads, Preisregeln, Lagerbuchungen,
-  Benutzer) stellen seinen Ordner nicht mehr um. Ein in einem anderen Tab geöffneter Dateimanager legt
-  Dateien damit nicht mehr im Ordner eines fremden Datensatzes ab.
+- Älterer Dateimanager: Masken ohne Dateimanager (Verwaltung, Tags, Downloads, Preisregeln, Buchungsverlauf,
+  Inventar, Artikellisten, Benutzer) stellen seinen Ordner nicht mehr um. Ein in einem anderen Tab geöffneter
+  Dateimanager legt Dateien damit nicht mehr im Ordner eines fremden Datensatzes ab, etwa eines Artikels
+  mit derselben Nummer wie die geöffnete Inventarbuchung.
 
 ## 1.2.0 – 20.12.2026
 
