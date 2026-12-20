@@ -33,10 +33,11 @@ administrator, belongs to the first tenant or has the lowest ID, and the adminis
   - Migration 036 had copied the administrator flag into a column `user.operator`. Migration 038 drops that column
     and adds `user.systemoperator` with 0 for every account, in one statement. The application never reads
     `user.operator`, so the copied marks of 036 grant nothing, also where 036 ran before 038.
-  - After 038 the approved update finishes, but the installation stays in maintenance until at least one active
-    operator exists: the terminal command and the state of the update worker name the cause, the other pages show the
-    maintenance notice, and the update page opens for designated operators only. The server operator then designates
-    the operators once, after a database backup:
+  - After 038 the approved update finishes, but normal operation waits for at least one active operator, whichever
+    path ran 038 (browser, terminal, worker or `tools/migrate.php`): every page, cron and the protected technical tools
+    answer with maintenance, the update page opens for designated operators only, and the terminal command and the
+    state of the update worker name the cause. The server operator then designates the operators once, after a
+    database backup:
 
     ```sql
     -- Candidates: active administrators with their home tenant.
@@ -51,7 +52,8 @@ administrator, belongs to the first tenant or has the lowest ID, and the adminis
 - **Further operators** are designated deliberately the same way, by whoever administers the database. There is no
   field in the user form, as for the administrator flag itself; new and copied accounts are never operators.
 - **Withdrawing the role:** `UPDATE user SET systemoperator = 0 WHERE id IN (...);` keeping at least one active
-  operator. Every change takes effect with the next request of the account.
+  operator (otherwise the installation goes into maintenance, see below). Every change takes effect with the next
+  request of the account.
 
 ## Protection against lockout and takeover
 
@@ -60,8 +62,11 @@ administrator, belongs to the first tenant or has the lowest ID, and the adminis
   administrator sees it in the list of its tenant, but its form does not open and so is not locked.
 - The last active operator cannot be deactivated (`MESSAGES_USER_LAST_OPERATOR`; locking read against a parallel
   change); the own account cannot be deleted. An administrator moves accounts only into tenants it administers.
-- If all operators are lost anyway (e.g. by a direct database change), whoever administers the database designates one
-  with the statement above. While no operator exists, tenant administrators keep the administration of their tenants.
+- If all operators are lost anyway (e.g. by a direct database change), the whole installation, websites and shops
+  included, answers with maintenance until whoever administers the database designates one with the statement above;
+  the next request then ends it. This holds where the migration history records 038; a database without that record
+  (no history, or a schema imported by hand) stays in operation, and its administrators get no operator rights until
+  one is designated (`DEEC_UpdateDatabase::operatorReady()`, [database updates](../tools/updates/DATABASE.md#operator-of-the-installation-after-038)).
 
 ## Tenant hierarchy
 

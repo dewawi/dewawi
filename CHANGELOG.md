@@ -1419,9 +1419,9 @@ Entwicklungsstand.
   DEWAWI selbst erreichbar ist (Datei in die Sicherung aufnehmen; sie wird nicht ausgeliefert). Ohne
   Datei können nur Betreiber Websites aktivieren oder Adressen aktiver Websites ändern.
 - Betreiber der Installation: Nach Migration 038 ist zunächst kein Konto Betreiber, die Wartung bleibt
-  nach dem erfolgreichen Update daher aktiv; Terminalbefehl und Worker melden, dass ein Betreiber
-  bestimmt werden muss, die Update-Seite öffnet sich bis dahin nur bestimmten Betreibern. Der
-  Serverbetreiber bestimmt nach einer Sicherung einmalig
+  nach dem erfolgreichen Update daher aktiv, gleich auf welchem Weg 038 ausgeführt wurde; Terminalbefehl
+  und Worker melden, dass ein Betreiber bestimmt werden muss, die Update-Seite öffnet sich bis dahin nur
+  bestimmten Betreibern. Der Serverbetreiber bestimmt nach einer Sicherung einmalig
   die Betreiberkonten unter den aktiven Administratoren mit
   `UPDATE user SET systemoperator = 1 WHERE id IN (...) AND admin = 1 AND activated = 1 AND deleted = 0;`
   Die nächste Anfrage beendet die Wartung dann von selbst. Die Rechte der übrigen Administratoren für
