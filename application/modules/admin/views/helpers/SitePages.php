@@ -40,7 +40,7 @@ class Zend_View_Helper_SitePages extends Zend_View_Helper_Abstract
 		?>
 		<div class="dw-child-list" data-list-id="site-pages" data-controller="page" data-shopid="<?php echo $this->view->escape($shopId); ?>">
 			<div class="dw-child-list-toolbar">
-				<?php echo $this->view->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->view->translate('ADMIN_NEW_PAGE'), 'icon' => 'add', 'iconFormat' => 'svg'], ['class' => 'dw-btn',
+				<?php echo $this->view->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->view->translate('ADMIN_NEW_PAGE'), 'icon' => 'add', 'iconFormat' => 'svg'], ['class' => 'dw-btn', 'data-method' => 'post',
 					'href' => $this->view->url(['module' => 'admin', 'controller' => 'page', 'action' => 'add', 'shopid' => $shopId], null, true)]); ?>
 			</div>
 

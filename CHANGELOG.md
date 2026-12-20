@@ -26,6 +26,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - Älterer Dateimanager: Die Ordner von Artikeln und Kontakten öffnet er nur noch aus der Artikel- bzw.
   Kontaktmaske, mit deren Prüfung von Datensatz und Rechten; andere Seiten dieser Bereiche werden
   abgewiesen. Zuvor ließ sich so etwa der Ordner eines gelöschten Artikels öffnen.
+- Website-Verwaltung: Die Schaltflächen zum Hinzufügen von Seiten, Menüs, Menüpunkten, Untermenüpunkten und
+  Seitenblöcken endeten mit „Diese Anfrage ist mit der verwendeten HTTP-Methode nicht zulässig“; sie legen
+  wieder an (seit 1.1.9).
 
 ### Sicherheit
 

@@ -124,6 +124,6 @@ class Admin_Model_List_Menuitems extends DEEC_List
 		], null, true);
 
 		return '<a href="'.$this->escapeAttr($editUrl).'">'.$this->escape($title).'</a>'
-			.' <a class="dw-menuitem-add-child" href="'.$this->escapeAttr($addUrl).'">+ '.$this->escape($this->translate('ADMIN_ADD_SUBMENUITEM')).'</a>';
+			.' <a class="dw-menuitem-add-child" data-method="post" href="'.$this->escapeAttr($addUrl).'">+ '.$this->escape($this->translate('ADMIN_ADD_SUBMENUITEM')).'</a>';
 	}
 }
