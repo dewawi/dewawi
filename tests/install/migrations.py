@@ -281,6 +281,40 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-') as directory:
         check(sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='m1_after_interrupt'", 'concurrent').stdout.strip() == '0', 'DDL after interruption never ran')
         print('PASS: concurrent writer/baseline locks, killed process and interrupted DDL never repeated', flush=True)
 
+        # A foreign open transaction (backup, report, SQL console) holds the metadata lock of a table the migration alters.
+        def hold(seconds):
+            holder = subprocess.Popen(['mariadb', '--no-defaults', '--socket='+db_socket, '-uroot', 'locked', '-e', 'START TRANSACTION; SELECT COUNT(*) FROM m1_held; DO SLEEP('+str(seconds)+'); COMMIT'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            children.append(holder)
+            wait_for("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE DB='locked' AND INFO LIKE 'DO SLEEP%'", 'locked', '1')
+            return holder
+        held = ('001-held.sql', 'CREATE TABLE m1_lock_before (id int);\nALTER TABLE m1_held ADD extra int;\nCREATE TABLE m1_lock_after (id int);', [])
+        catalog([('1.1.8', '1.1.9', [held])])
+        create('locked')
+        cli('locked', 'baseline')
+        sql('CREATE TABLE m1_held (id int PRIMARY KEY); INSERT INTO m1_held VALUES (1)', 'locked')
+        holder = hold(3)
+        started = time.time()
+        cli('locked', 'apply')
+        check(time.time() - started > 1.5 and holder.wait(timeout=10) == 0, 'A short foreign lock is waited for instead of failing')
+        check(sql("SELECT CONCAT(status,':',statement_number) FROM dewawi_schema_migration WHERE migration_id LIKE '1.1.8-%'", 'locked').stdout.strip() == 'completed:3', 'Migration completes after the foreign lock ends')
+        sql('DROP TABLE m1_lock_before, m1_lock_after; ALTER TABLE m1_held DROP extra; DELETE FROM dewawi_schema_migration WHERE migration_id LIKE \'1.1.8-%\'', 'locked')
+        global_wait = sql('SELECT @@global.lock_wait_timeout').stdout.strip()
+        # The 120 second bound of the runner, shortened through the global default for the test.
+        sql('SET GLOBAL lock_wait_timeout = 2')
+        try:
+            holder = hold(10)
+            started = time.time()
+            error = cli('locked', 'apply', success=False)
+            check(time.time() - started < 8 and 'statement 2 lock_wait_timeout' in error.stderr, 'A lock held past the bound stops the migration with a named cause')
+        finally:
+            sql('SET GLOBAL lock_wait_timeout = '+global_wait)
+        holder.wait(timeout=15)
+        check(sql("SELECT status,statement_number,error_code FROM dewawi_schema_migration WHERE migration_id LIKE '1.1.8-%'", 'locked').stdout.strip() == 'failed\t2\tlock_wait_timeout', 'Lock timeout recorded as failed statement')
+        check(sql("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='m1_held' AND COLUMN_NAME='extra'", 'locked').stdout.strip() == '0', 'Statement ending at the lock bound changed nothing')
+        check(sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('m1_lock_before','m1_lock_after')", 'locked').stdout.strip() == '1', 'Earlier statement stays, later statement never runs')
+        check('unresolved_migration' in cli('locked', 'apply', success=False).stderr, 'Lock timeout is never retried automatically')
+        print('PASS: foreign locks waited for within the bound, timeout recorded without change and kept for review', flush=True)
+
         catalog()
         create('broken_history')
         cli('broken_history', 'baseline')

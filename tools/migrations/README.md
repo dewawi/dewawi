@@ -240,7 +240,7 @@ No historical SQL file is silently entered as a successful migration.
 
 Each row stores the full ID, SHA-256 of the exact SQL bytes, a second checksum of
 ID/file checksum/dependencies, `started_at`/`completed_at` UTC timestamps, status,
-current statement number and sanitized SQLSTATE error code. Baseline checksums
+current statement number and sanitized error code (SQLSTATE or `lock_wait_timeout`). Baseline checksums
 refer to the frozen reference file. Completed history must form an unbroken
 prefix of the catalog, and executed definitions must still be present unchanged.
 Malformed history or unresolved rows block further commands.
@@ -266,6 +266,22 @@ Both states block retry and later migrations. There is no automatic rollback,
 resume, retry, mark-completed, checksum override, baseline override or repair
 command. Earlier DDL and DML may remain committed. Even an interruption after the
 last SQL statement but before completion recording requires manual review.
+
+Lock waits are bounded. Each statement waits at most 120 seconds for a metadata or
+row lock held by another session; a stricter session or server value is kept, and
+browser runs use three seconds. A statement that reaches the bound ends with error
+1205 and is recorded as `failed` with error code `lock_wait_timeout`. On isolated
+MariaDB 10.5.29 and 10.11.14 such a statement left no change: column, key and
+foreign-key changes (instant, in place or copying, also when only the final step
+waited), `CREATE`/`DROP INDEX`, `RENAME`/`DROP TABLE` and `UPDATE`, `DELETE` and
+`INSERT … SELECT` behind a row lock. Earlier statements of the migration stay
+committed, so the recorded statement number names exactly where the run stopped.
+The row still blocks retry and later migrations; find the session that held the
+lock (a backup, report or SQL console with an open transaction), end it and follow
+the recovery steps below. Ordinary application requests are paused by the update
+paths before the first statement; other sessions on the database are not visible
+without extra privileges, so M1 cannot probe for them and they must be stopped
+before the run.
 
 For a failure/interruption:
 

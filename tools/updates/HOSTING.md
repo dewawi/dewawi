@@ -326,7 +326,8 @@ evidence/lease and persisted-account checks. It does not accept free SQL, bypass
 failed history, accept expired approvals or initialize the baseline implicitly.
 The UI supplies the approved request ID; the operator must execute it within the
 approval lease. CLI has a one-hour application deadline, still bounded by the
-approval/evidence expiry and external runtime limits. It never resets an accepted
+approval/evidence expiry and external runtime limits. Each statement waits at most
+120 seconds for a metadata or row lock (the M1 bound, see `tools/migrations/README.md`). It never resets an accepted
 request. Cron is optional; there is no automatic migration on ordinary cron calls.
 
 Without CLI and with unsuitable HTTP limits, automatic execution is unavailable.

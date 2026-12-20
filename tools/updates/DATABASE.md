@@ -374,7 +374,9 @@ minutes, never beyond the window); the installation is paused only from then on.
 Execution rechecks the window immediately before acceptance. After durable
 acceptance the controlled CLI sequence has a separate
 one-hour deadline, with MariaDB SQL statement limits bounded by the remaining
-runtime and any stricter existing limit. MySQL retains the existing supervised
+runtime and any stricter existing limit. Each statement waits at most 120 seconds
+for a metadata or row lock (the M1 bound); a statement that gives up made no change
+and is recorded as failed with `lock_wait_timeout` for manual review. MySQL retains the existing supervised
 CLI route and checks the deadline between statements; its DDL cannot be bounded
 by MariaDB-specific statement limits.
 It continues across the end of the start window without reauthorizing the job.

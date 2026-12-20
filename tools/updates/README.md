@@ -437,7 +437,10 @@ Missing external evidence or a busy M1 lock leaves an unaccepted request waiting
 until expiry; no migration runs. Duplicate POSTs, competing approvals and consumed
 plan tokens cannot run a migration twice. Keep one queue on one local worker host.
 
-After durable acceptance, SQL failures are recorded by M1 and worker. Process loss
+After durable acceptance, SQL failures are recorded by M1 and worker. Each statement
+waits at most 120 seconds for a lock held by another session (for example a report
+or backup with an open transaction under `read_only`); a statement that gives up
+made no change and is recorded as `lock_wait_timeout`. Process loss
 leaves immutable acceptance without completion; the next worker marks manual review
 and blocks all further execution. A crash before the first SQL statement is also
 blocked conservatively. Neither existing tables nor last statement number prove

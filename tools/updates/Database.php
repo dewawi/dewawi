@@ -658,9 +658,9 @@ class DewawiDatabaseUpdates
     {
         $id = $job['id'];
         $statementLimit = str_contains($this->db->fetchOne('SELECT VERSION()'), 'MariaDB') ? (float)$this->db->fetchOne('SELECT @@session.max_statement_time') : null;
-        $waits = $this->db->fetchRow('SELECT @@session.lock_wait_timeout AS metadata_wait, @@session.innodb_lock_wait_timeout AS row_wait');
-        $this->db->query('SET SESSION lock_wait_timeout = ' . min(3, (int)$waits['metadata_wait']) . ', innodb_lock_wait_timeout = ' . min(3, (int)$waits['row_wait']));
         if (!$cli) {
+            // The browser request keeps short lock waits; terminal runs use the bounded M1 wait.
+            $this->db->query('SET SESSION lock_wait_timeout = LEAST(@@session.lock_wait_timeout, 3), innodb_lock_wait_timeout = LEAST(@@session.innodb_lock_wait_timeout, 3)');
             $remaining = (int)ini_get('max_execution_time');
             if ($remaining > 0 && $remaining - (microtime(true) - ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true))) < 25) throw new RuntimeException('alternative');
             // The engine then refuses any ALTER that would copy or rebuild a table; verified before the acceptance.

@@ -10,6 +10,9 @@ require_once __DIR__ . '/Inspector.php';
 // Execution belongs to CLI or the explicitly authorized hosting maintenance boundary.
 class DewawiSqlMigrator extends DewawiMigrationInspector
 {
+    // Seconds a statement may wait for a metadata or row lock; stricter session limits (browser runs) stay.
+    const LOCK_WAIT = 120;
+
     private $lock;
     private bool $locked = false;
 
@@ -25,6 +28,8 @@ class DewawiSqlMigrator extends DewawiMigrationInspector
             $this->db->query('SET SESSION sql_quote_show_create = 1');
             $this->db->query("SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO,NO_ENGINE_SUBSTITUTION'");
             $this->db->query("SET time_zone = '+00:00'");
+            // A statement ending at this bound (error 1205) made no change; the run then stops for review.
+            $this->db->query('SET SESSION lock_wait_timeout = LEAST(@@session.lock_wait_timeout, ' . self::LOCK_WAIT . '), innodb_lock_wait_timeout = LEAST(@@session.innodb_lock_wait_timeout, ' . self::LOCK_WAIT . ')');
             return $action();
         } finally {
             $this->locked = false;
@@ -202,7 +207,9 @@ class DewawiSqlMigrator extends DewawiMigrationInspector
                     $this->db->query($statement);
                 } catch (Throwable $error) {
                     $code = $validated ? 'sql_error' : 'precondition_failed';
-                    if ($validated && $error instanceof Zend_Db_Statement_Exception && $error->getPrevious() instanceof PDOException) $code = 'sqlstate_' . preg_replace('/[^A-Z0-9]/', '', (string)$error->getPrevious()->getCode());
+                    if ($validated && $error instanceof Zend_Db_Statement_Exception && $error->getPrevious() instanceof PDOException) {
+                        $code = (int)($error->getPrevious()->errorInfo[1] ?? 0) === 1205 ? 'lock_wait_timeout' : 'sqlstate_' . preg_replace('/[^A-Z0-9]/', '', (string)$error->getPrevious()->getCode());
+                    }
                     $this->db->update(self::HISTORY, ['status' => 'failed', 'error_code' => $code], ['migration_id = ?' => $id]);
                     throw new DewawiMigrationException('migration_failed: ' . $id . ' statement ' . ($number + 1) . ' ' . $code);
                 }

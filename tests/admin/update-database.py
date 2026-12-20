@@ -448,6 +448,36 @@ def run(c):
         check(request('/ordinary-write')[0] == 503, 'Statement timeout released maintenance')
     finally: sql('ALTER USER dbupdates@localhost WITH MAX_STATEMENT_TIME 0')
 
+    # Terminal runs wait (bounded) for a short foreign transaction on the affected table instead of failing after
+    # the browser's three seconds; a wait that reaches its bound changed nothing and stays for manual review.
+    def hold(seconds):
+        holder = subprocess.Popen(['mariadb','--no-defaults','--socket='+str(work/'mysql.sock'),'-uroot','--batch','--skip-column-names','--unbuffered',c['database'],'-e','START TRANSACTION; SELECT COUNT(*) FROM tenant_fixture; DO SLEEP('+str(seconds)+'); COMMIT'],stdout=subprocess.PIPE,text=True)
+        check(holder.stdout.readline().strip().isdigit(), 'Foreign transaction not open')
+        return holder
+    lock_change = 'ALTER TABLE tenant_fixture ADD COLUMN cli_wait int; UPDATE tenant_fixture SET cli_wait = 1;'
+    fresh(lock_change); post('prepare'); data=evidence(); post('run',data)
+    holder = hold(6)
+    try:
+        started = time.monotonic(); result = subprocess.run(cli_args(data),capture_output=True,text=True,timeout=60)
+        check(result.returncode == 0 and time.monotonic()-started > 4, 'Terminal run did not wait for the foreign transaction: '+result.stderr)
+    finally: holder.wait(timeout=30)
+    assert_state('completed')
+    check(sql("SELECT CONCAT(status, ':', error_code IS NULL) FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database']) == 'completed:1', 'Waited terminal run not completed')
+    check(sql('SELECT MIN(cli_wait) FROM tenant_fixture',c['database']) == '1', 'Waited terminal run incomplete')
+    default_wait = sql('SELECT @@global.lock_wait_timeout')
+    fresh(lock_change); post('prepare'); data=evidence(); post('run',data)
+    sql('SET GLOBAL lock_wait_timeout = 2')
+    holder = hold(8)
+    try:
+        started = time.monotonic(); result = subprocess.run(cli_args(data),capture_output=True,text=True,timeout=60)
+        check(result.returncode != 0 and time.monotonic()-started < 7, 'Stricter server lock wait not kept')
+    finally: holder.wait(timeout=30); sql('SET GLOBAL lock_wait_timeout = '+default_wait)
+    check(sql("SELECT CONCAT(status, ':', statement_number, ':', error_code) FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database']) == 'failed:1:lock_wait_timeout', 'Lock timeout not recorded for review')
+    check(not sql("SHOW COLUMNS FROM tenant_fixture LIKE 'cli_wait'",c['database']), 'Statement that gave up changed the table')
+    assert_state('failed')
+    check(request('/ordinary-write')[0] == 503, 'Lock timeout released maintenance')
+    check(subprocess.run(cli_args(data),capture_output=True).returncode != 0, 'Failed request started again')
+
     # Explicit CLI configuration and a matching active environment are required.
     fresh('UPDATE tenant_fixture SET balance=balance+1;'); post('prepare'); data=evidence()
     check('id="update-command"' not in get(), 'Unapproved terminal command exposed')
