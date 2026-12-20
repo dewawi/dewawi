@@ -1,8 +1,7 @@
 # DEWAWI 1.2.0 – release notes
 
-Status: **prepared for publication, not yet published.** The code version label in `configs/version.php`
-is `1.2.0` (release date 20.12.2026); tag, push and publication are separate, explicitly approved steps
-(see [Remaining release steps](#remaining-release-steps)). Changes:
+Status: published on 2026-12-20 (tag `1.2.0` on commit `eff36deb`). Release files and checksums:
+[Release files](#release-files). Changes:
 [CHANGELOG](../CHANGELOG.md). Upgrade guide: [upgrade-1.2.0.md](upgrade-1.2.0.md).
 
 ## System requirements
@@ -111,10 +110,11 @@ manufacturer corrections; no automatic domain verification and no favicon manage
 managers remain next to the new media selection; maintenance after 038 until an operator is designated;
 large exports continue only while the export page is open.
 
-## Remaining release steps
+## Release files
 
-Version change, changelog section `1.2.0 – 20.12.2026`, `update-1.1.9-1.2.0.sql` and `dewawi-1.2.0.zip` are
-prepared from the release commit. Each remaining step needs explicit approval:
+Built from the release commit `eff36deb`:
 
-1. Tag `1.2.0` on the release commit and push.
-2. Publish the GitHub release with `dewawi-1.2.0.zip`, `update-1.1.9-1.2.0.sql` and their SHA-256 files.
+| File | SHA-256 |
+| --- | --- |
+| `dewawi-1.2.0.zip` (39,317,243 bytes, 8,187 files) | `38a128824a3e77bcffb239d0485bd730869af977b169281efc9a43219b81b6d6` |
+| `update-1.1.9-1.2.0.sql` (76,779 bytes, migrations 001–038) | `07cddde5ad0fef8e0f4dc60c75c904c07456f4afbb77fb852e3fbfcaa4c67185` |

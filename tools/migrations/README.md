@@ -328,9 +328,9 @@ stops. Direct import (especially force/continue-on-error clients, removing the
 guard or executing a selected fragment) is **not a supported update path** and
 cannot maintain reliable history. Distribute individual migrations and registry
 with the bundle; the bundle is not a standalone replacement for the catalog.
-Release 1.1.9 published `update-1.1.8-1.1.9.sql` (migrations 001–007) with its SHA-256
-checksum; it is immutable. A bundle for 1.1.9 → 1.2.0 is generated only at that
-release's approved version change.
+Release 1.1.9 published `update-1.1.8-1.1.9.sql` (migrations 001–007) and release 1.2.0
+`update-1.1.9-1.2.0.sql` (migrations 001–038), each with its SHA-256 checksum; both are
+immutable. A bundle for a later transition is generated only in that release's approved task.
 
 ## Fresh installations and future releases
 
@@ -367,10 +367,13 @@ followed by plan/apply. Real catalog tests compare the M1-upgraded schema of the
 published 1.1.7 → 1.1.8 path plus 001–007 with a fresh install (excluding the history
 table); the snapshot reference equals that fresh schema exactly.
 
-The published `snapshots/1.1.9.json` is immutable. The next regular release adds a new
-transition `1.1.9` → `1.2.0` (`install/config/migrations/1.1.9-1.2.0/001-…`) together
-with its first real migration, and a new `snapshots/1.2.0.json` in the approved release
-task; 1.1.9 installations then plan only the 1.2.0 migrations.
+The published `snapshots/1.1.9.json` and `snapshots/1.2.0.json` are immutable. There is
+currently no open transition: the next one (for example `1.2.0` → `1.2.1` for an SQL-relevant
+fix, or the transition for 1.3.0 determined from the chain that exists by then) is added
+only together with its first real migration, after the update and version planning have
+agreed on it; never as an empty or placeholder transition. Its release snapshot is
+generated in the approved release task; installations of the previous release then plan
+only the new migrations.
 
 For every later feature migration, updating `structure.sql` for the equivalent
 fresh schema is mandatory in the same development block. Keep any required

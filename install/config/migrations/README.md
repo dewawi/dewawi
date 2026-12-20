@@ -10,7 +10,10 @@ table; see [inbound email](../../../docs/mail-inbox.md). See the
 [SQL inventory and reconciliation procedure](../../../docs/sql-migration-reconciliation.md).
 These migrations were published with release 1.1.9 and are immutable.
 
-The 1.1.9 → 1.2.0 transition of release 1.2.0 contains:
+The 1.1.9 → 1.2.0 transition was published with release 1.2.0 (snapshot `snapshots/1.2.0.json`,
+bundle `update-1.1.9-1.2.0.sql`); its migrations 001–038 are immutable and no step is appended to
+it. A new transition is added only together with its first real migration, after the update and
+version planning have agreed on its target (see `AGENTS.md`). It contains:
 
 - `001` inbound email IMAP sync: the `permission.mail` column (no grant), mailbox
   connection/sync/credential columns, folder progress, skipped sources, additional source

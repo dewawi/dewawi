@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+Entwicklung nach 1.2.0; nächstes größeres Ziel ist **1.3.0**, Patch-Releases (1.2.1 …) bleiben möglich.
+Noch nicht veröffentlicht. Fehlerbehebungen stehen unter *Fehlerbehebungen*, neue Funktionen und
+Verbesserungen getrennt davon, damit ein Patch-Release nur Fehlerbehebungen enthält. Ein
+Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migration festgelegt.
+
 ## 1.2.0 – 20.12.2026
 
 Minor-Version: kompatible Erweiterungen, versionierte SQL-Migrationen `1.1.9-1.2.0/001`–`038` ab 1.1.9.

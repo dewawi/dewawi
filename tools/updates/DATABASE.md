@@ -14,8 +14,8 @@ session (a tenant switch in that session keeps it).
 
 The page separates three facts: the published application version
 (`configs/version.php`), an unreleased development state in the installed catalog
-(any transition ending above that version, e.g. 1.1.9 → 1.2.0, whose steps carry an
-“Unreleased (1.2.0)” badge) and the database migration level (the baseline plus
+(any transition ending above that version, e.g. a later 1.2.0 → 1.3.0, whose steps carry
+an “Unreleased (1.3.0)” badge) and the database migration level (the baseline plus
 every transition whose steps are all verified in the M1 history, with a partially
 applied transition shown as “6 of 7 updates for 1.1.9”). A release number never
 proves a schema state.
