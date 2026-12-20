@@ -50,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path.lstrip('/')
         if path in ('allowed', 'restricted', 'mailbox'):
-            self.send(200, page(f'edit-{path}.html'), 'text/html')
+            self.send(200, page(f'edit-{path}.html'), 'text/html; charset=utf-8')
             return
         file = (root / path).resolve()
         if path.startswith(('library/', 'js/', 'css/')) and file.is_relative_to(root) and file.is_file():
@@ -96,7 +96,19 @@ try:
         tabs = driver.execute("return $('.dw-tabs__link').map(function(){return this.getAttribute('href');}).get();")
         assert tabs == ['#taboverview', '#tabmessages', '#tabfiles'], tabs
         assert not driver.execute('return $("#campaign-recipients, #campaign-errors").length'), 'Contact data containers rendered without permission'
-        checks += 2
+        # Copy and reply addresses are read-only with their reason beside them; subject and body stay editable.
+        driver.execute("$('.dw-tabs__link[href=\"#tabmessages\"]').trigger('click')")
+        fields = driver.execute('''return ['cc', 'bcc', 'replyto', 'subject'].map(function (name) {
+            var $f = $('#emailmessage [name="' + name + '"]').first(), $d = $f.closest('.dw-field').find('.dw-field__description'), r = $d.length ? $d[0].getBoundingClientRect() : null;
+            return {name: name, readonly: $f.prop('readOnly'), text: $d.text(), visible: !!r && r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= window.innerWidth};
+        }).concat([{overflow: document.documentElement.scrollWidth > window.innerWidth}]);''')
+        assert all(field['readonly'] for field in fields[:3]) and not fields[0]['text'] and not fields[1]['text'], fields
+        assert fields[2]['text'].startswith('Only users who may view contacts can change CC, BCC and') and fields[2]['visible'], fields
+        assert not fields[3]['readonly'] and not fields[3]['text'] and not fields[4]['overflow'], fields
+        if screenshots:
+            driver.execute("document.querySelector('#emailmessage [name=bcc]').scrollIntoView({block: 'center'});")
+            Path(screenshots, f'campaign-copy-restricted-{width}.png').write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
+        checks += 6
 
         driver.navigate(f'http://127.0.0.1:{server.server_port}/allowed')
         driver.wait('return window.fixtureReady === true')

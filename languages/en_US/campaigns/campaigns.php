@@ -25,6 +25,7 @@
 	'CAMPAIGNS_RESPONSIBLE_NOT_AUTHORIZED' => 'This user cannot send emails for this client. Please choose an active user of this client.',
 	'CAMPAIGNS_RESPONSIBLE_MAILBOX' => 'Sent from this person\'s own email account. After changes by other users, sending starts only once this person has edited the campaign.',
 	'CAMPAIGNS_RESPONSIBLE_MAILBOX_CONFIRM' => 'Sent from your own email account. Another user changed the campaign last; sending starts only once you edit it yourself, for example by disabling and enabling it again.',
+	'CAMPAIGNS_RECIPIENT_DATA_FIELDS' => 'Only users who may view contacts can change CC, BCC and “Reply to”: copies of the campaign emails and replies of the recipients go there.',
 	'CAMPAIGNS_TITLE' => 'Title',
 	'CAMPAIGNS_RECIPIENT_CATEGORY' => 'Recipient category',
 	'CAMPAIGNS_ALL_CATEGORIES' => 'All categories',

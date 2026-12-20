@@ -4,6 +4,8 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 {
 	// Campaign columns edited through the shared email form.
 	protected const EMAIL_FIELDS = ['cc' => 'emailcc', 'bcc' => 'emailbcc', 'replyto' => 'emailreplyto', 'subject' => 'emailsubject', 'body' => 'emailbody'];
+	// Every campaign email is copied to these addresses or answered there: they pass on recipients' data.
+	protected const RECIPIENT_DATA_FIELDS = ['cc', 'bcc', 'replyto'];
 
 	protected function buildIndexView(): void
 	{
@@ -102,6 +104,10 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 						'body' => $data['emailbody'],
 					]);
 
+					if (!$this->canViewContacts()) {
+						foreach (self::RECIPIENT_DATA_FIELDS as $name) $emailForm->setElementData($name, ['attribs' => ['readonly' => 'readonly']]);
+						$emailForm->setElementData('replyto', ['description' => 'CAMPAIGNS_RECIPIENT_DATA_FIELDS']);
+					}
 					$this->view->emailForm = $emailForm;
 
 					//Get email attachments
@@ -135,6 +141,9 @@ class Campaigns_CampaignController extends DEEC_Controller_Action
 		unset($post['id']);
 		$posted = array_intersect_key($post, $form->getElements() + self::EMAIL_FIELDS + ['state' => true]);
 		if (!$posted) return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_FORM_IS_INVALID']);
+		// Without the contacts view permission these addresses stay as they are; a request changing one saves nothing.
+		$denied = $this->canViewContacts() ? [] : array_filter(self::RECIPIENT_DATA_FIELDS, static fn($name) => array_key_exists($name, $posted) && (string)$posted[$name] !== (string)$campaign[self::EMAIL_FIELDS[$name]]);
+		if ($denied) return $this->_helper->json(['ok' => false, 'errors' => array_fill_keys($denied, [$this->view->translate('CAMPAIGNS_RECIPIENT_DATA_FIELDS')])]);
 
 		if (array_key_exists('state', $posted)) $options['state'] = $this->_helper->Options->getOptions(new Campaigns_Form_Toolbar())['state'] ?? [];
 		$errors = [];

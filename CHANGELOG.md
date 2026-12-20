@@ -25,6 +25,14 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   Kontaktmaske, mit deren Prüfung von Datensatz und Rechten; andere Seiten dieser Bereiche werden
   abgewiesen. Zuvor ließ sich so etwa der Ordner eines gelöschten Artikels öffnen.
 
+### Sicherheit
+
+- Kampagnen: Benutzer ohne das Recht, Kontakte anzusehen, konnten CC, BCC und „Antworten auf“ einer Kampagne
+  auf eigene Adressen setzen und so Kopien aller Kampagnen-E-Mails samt Empfängeradressen oder die Antworten
+  der Empfänger erhalten. Diese drei Felder können sie jetzt nur noch lesen, alle übrigen Kampagnenfelder
+  bleiben bearbeitbar. Bereits gespeicherte Adressen bleiben unverändert, bis ein berechtigter Benutzer sie
+  ändert (bestand bereits vor 1.2.0).
+
 ## 1.2.0 – 20.12.2026
 
 Minor-Version: kompatible Erweiterungen, versionierte SQL-Migrationen `1.1.9-1.2.0/001`–`038` ab 1.1.9.

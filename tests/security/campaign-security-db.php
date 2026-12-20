@@ -261,6 +261,29 @@ foreach (['edit', 'view'] as $template) {
 // Campaign editing itself stays available without contacts permission (after the editing lock of the first user is released).
 $pdo->exec('UPDATE campaign SET locked = 0, lockedtime = NULL');
 check((save(501, ['title' => 'Edited without contacts'])[2]['ok'] ?? null) === true, 'Campaign editing requires contacts permission');
+// Copy and reply addresses receive every recipient's message or answer: without the contacts view permission they stay as
+// they are, also next to other fields (nothing is saved), while the unchanged value and the other fields remain editable.
+$message = $translate->t('CAMPAIGNS_RECIPIENT_DATA_FIELDS');
+check($message !== 'CAMPAIGNS_RECIPIENT_DATA_FIELDS', 'Copy address notice is not translated');
+$fields = ['cc' => 'emailcc', 'bcc' => 'emailbcc', 'replyto' => 'emailreplyto'];
+foreach ($fields as $field => $column) {
+	$before = $data(501);
+	// Adding an address (empty bcc of the fixture), replacing or clearing one (cc, replyto), alone or next to a title.
+	foreach ([[$field => 'eve@outside.example.invalid'], [$field => (string)$before[$column] === '' ? 'eve2@outside.example.invalid' : ''], ['title' => 'Copy to myself', $field => 'eve@outside.example.invalid']] as $post) {
+		[$status, , $json] = save(501, $post);
+		check($status === 200 && $json === ['ok' => false, 'errors' => [$field => [$message]]] && $data(501) === $before, 'Copy address changed without contacts permission: ' . json_encode($post));
+	}
+	check((save(501, [$field => (string)$before[$column], 'subject' => 'Same ' . $field])[2]['ok'] ?? null) === true && $row(501)['emailsubject'] === 'Same ' . $field
+		&& $row(501)[$column] === $before[$column], 'Unchanged copy address blocked other fields: ' . $field);
+}
+check((save(501, ['body' => '<p>Edited body</p>'])[2]['ok'] ?? null) === true && $row(501)['emailbody'] === '<p>Edited body</p>', 'Campaign body requires contacts permission');
+$stored = $row(501);
+login(42);
+$pdo->exec('UPDATE campaign SET locked = 0, lockedtime = NULL');
+foreach ($fields as $field => $column) {
+	check((save(501, [$field => 'archive@client7.example.invalid'])[2]['ok'] ?? null) === true && $row(501)[$column] === 'archive@client7.example.invalid'
+		&& (save(501, [$field => $stored[$column]])[2]['ok'] ?? null) === true && $row(501)[$column] === $stored[$column], 'Contacts permission no longer allows the copy address: ' . $field);
+}
 
 // Browser fixtures for campaign-security-ui.py: the real edit page (GET) and real save responses of the controller.
 Zend_Registry::set('Zend_Currency', new Zend_Currency(['locale' => 'de_DE', 'precision' => 2]));
@@ -277,6 +300,15 @@ $page = static function (int $userId, int $id = 501, int $clientId = 7) use ($vi
 };
 file_put_contents($work . '/ui/edit-restricted.html', $page(46));
 file_put_contents($work . '/ui/edit-allowed.html', $page(42));
+// Without the contacts view permission the copy and reply addresses are shown read-only with the reason.
+$input = static fn(string $html, string $name): string => preg_match('/<input[^>]*name="' . $name . '"[^>]*>/', $html, $match) ? $match[0] : '';
+foreach (['restricted' => true, 'allowed' => false] as $file => $restricted) {
+	$html = file_get_contents($work . '/ui/edit-' . $file . '.html');
+	foreach (['cc', 'bcc', 'replyto', 'subject'] as $name) {
+		check($input($html, $name) !== '' && str_contains($input($html, $name), 'readonly') === ($restricted && $name !== 'subject'), "Read-only state of $name changed on the $file page");
+	}
+	check(substr_count($html, htmlspecialchars($message)) === ($restricted ? 1 : 0) && (!$restricted || preg_match('/name="replyto"[^>]*>\\s*<div class="dw-field__description">' . preg_quote(htmlspecialchars($message), '/') . '/', $html)), "Copy address reason shown wrongly on the $file page");
+}
 // The responsible selection offers only users who may send for the campaign, by the same rule as saving and the cron.
 $options = static fn(string $html): array => preg_match('/<select[^>]*name="responsible".*?<\/select>/s', $html, $select) && preg_match_all('/<option value="(\d+)"/', $select[0], $values) ? array_map('intval', $values[1]) : [];
 $description = static fn(string $html): string => preg_match('/name="responsible".*?<\/select>\s*(?:<div class="dw-field__description">(.*?)<\/div>)?/s', $html, $match) ? ($match[1] ?? '') : 'missing';
