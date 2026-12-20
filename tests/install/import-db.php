@@ -104,8 +104,13 @@ check($albisItemSchema['Default'] === '0', 'Existing products become finance eli
 
 check(json_decode($db->query('SELECT calendar FROM permission WHERE userid = 1')->fetch_row()[0], true) === ['index' => ['add', 'edit', 'view', 'delete']], 'Fresh installation calendar permissions are missing');
 
-// Development sources with unreleased migrations match no release reference and install without history.
-check($db->query("SHOW TABLES LIKE 'dewawi_schema_migration'")->num_rows === 0, 'Development sources registered release history');
+// The current sources are the 1.2.0 release sources: the installer records the whole catalog as contained, never as executed.
+$currentIds = array_map(static fn($entry) => $entry['id'], json_decode(file_get_contents($root . '/tools/migrations/snapshots/1.2.0.json'), true)['migrations']);
+$catalog = json_decode(file_get_contents($root . '/install/config/migrations/registry.json'), true)['transitions'];
+check($currentIds === array_merge(...array_map(static fn($t) => array_map(static fn($e) => $t['from'] . '-' . $t['to'] . '/' . $e['file'], $t['migrations']), $catalog)), 'Release 1.2.0 reference does not cover the whole catalog');
+$currentRows = $db->query('SELECT migration_id, status, statement_number, started_at, completed_at, error_code FROM dewawi_schema_migration ORDER BY migration_id')->fetch_all(MYSQLI_ASSOC);
+check(array_column($currentRows, 'migration_id') === array_merge($currentIds, ['baseline/1.1.8', 'snapshot/1.2.0']), 'Current sources did not register the 1.2.0 snapshot history: ' . json_encode(array_column($currentRows, 'migration_id')));
+foreach ($currentRows as $row) check($row['status'] === 'completed' && (int)$row['statement_number'] === 0 && $row['error_code'] === null && $row['started_at'] === $currentRows[0]['started_at'] && $row['completed_at'] === $row['started_at'], 'Snapshot history row is not a single contained registration: ' . $row['migration_id']);
 check($db->query("SHOW COLUMNS FROM permission LIKE 'mail'")->num_rows === 1 && $db->query('SELECT mail FROM permission WHERE userid = 1')->fetch_row()[0] === null, 'Fresh development installation grants mail setup permission');
 
 // Release snapshot: the installer records covered migrations of the published 1.1.9 sources as contained, never as executed.
@@ -125,6 +130,8 @@ $inspector = static fn(string $database) => new DewawiSqlMigrator($snapshotDb($d
 $later = array_map(static fn($e) => '1.1.9-1.2.0/' . $e['file'], json_decode(file_get_contents($root . '/install/config/migrations/registry.json'), true)['transitions'][1]['migrations']);
 $report = $inspector('install_release')->inspect();
 check($report['baseline'] === 'completed' && $report['pending'] === count($later) && $report['snapshot'] === $snapshotId && $report['issues'] === [] && count(array_filter($report['migrations'], static fn($m) => $m['status'] === 'completed' && $m['origin'] === 'snapshot')) === count($catalogIds) + 1, 'Update inspection does not show a complete snapshot installation: ' . json_encode($report));
+$current = $inspector('install_success')->inspect();
+check($current['baseline'] === 'completed' && $current['pending'] === 0 && $current['snapshot'] === 'snapshot/1.2.0' && $current['issues'] === [], 'Update inspection does not show a complete 1.2.0 installation: ' . json_encode($current));
 $migrator = $inspector('install_release');
 check($migrator->locked(static fn() => $migrator->plan())['pending'] === $later, 'Snapshot installation does not plan exactly the later migrations');
 try { $migrator->locked(static fn() => $migrator->initializeSnapshot($snapshotId)); check(false, 'Snapshot registered twice'); } catch (DewawiMigrationException $e) { check($e->getMessage() === 'snapshot_requires_fresh_installation', 'Repeated snapshot registration: ' . $e->getMessage()); }
