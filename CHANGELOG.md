@@ -18,6 +18,7 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   Eingabe verwendet wird.
 - Produktseite im Katalogbetrieb: Ohne Anfragen führt „Frage zum Produkt stellen“ zur veröffentlichten Seite
   mit Kontaktformular. In der Produktliste führt das Bild zum Produkt statt zur Bilddatei.
+- Kategorien: Ohne eigenen Meta-Titel trennt der Seitentitel Kategorie, Untertitel und Oberkategorie lesbar.
 
 ### Fehlerbehebungen
 

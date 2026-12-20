@@ -17,11 +17,9 @@ $subtitle = trim((string)($category['subtitle'] ?? ''));
 $metaTitle = trim((string)($category['metatitle'] ?? ''));
 $metaDescription = trim((string)($category['metadescription'] ?? ''));
 
-$this->title = trim($title . ($subtitle !== '' ? ' ' . $subtitle : ''));
-
-if ($parentCategoryId > 0 && isset($this->categories[$parentCategoryId])) {
-	$this->title .= ' ' . trim((string)$this->categories[$parentCategoryId]['title']);
-}
+// Document title without a meta title: category, subtitle and parent category as separate parts like the website name.
+$parentTitle = $parentCategoryId > 0 && isset($this->categories[$parentCategoryId]) ? trim((string)$this->categories[$parentCategoryId]['title']) : '';
+$this->title = implode(' - ', array_unique(array_filter([$title, $subtitle, $parentTitle], static fn(string $part): bool => $part !== '')));
 
 $descriptionSource = $metaDescription !== '' ? $metaDescription : trim(html_entity_decode(strip_tags((string)($category['shortdescription'] ?: $category['description'])), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 $contentHasH1 = preg_match('/<h1\b/i', implode(' ', [
