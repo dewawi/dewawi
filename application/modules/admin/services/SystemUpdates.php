@@ -62,7 +62,7 @@ class Admin_Service_SystemUpdates
 
     public function approve(array $post, DewawiMigrationInspector $inspector): string
     {
-        if (!DEEC_SystemOperator::allowed()) throw new Zend_Controller_Action_Exception('Forbidden', 403);
+        if (!DEEC_SystemOperator::updatesAllowed()) throw new Zend_Controller_Action_Exception('Forbidden', 403);
         $s = self::session(); $approval = $s->approval;
         if (!DewawiUpdateFiles::keys($post, ['csrf', 'nonce', 'plan', 'confirm']) || !is_array($approval) || !is_string($post['csrf']) || !is_string($post['nonce'])
             || !is_string($post['plan']) || $post['confirm'] !== '1' || !hash_equals($approval['csrf'], $post['csrf']) || !hash_equals($approval['nonce'], $post['nonce']) || $approval['expires'] <= time()) throw new Zend_Controller_Action_Exception('Forbidden', 403);

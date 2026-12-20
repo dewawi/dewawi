@@ -3,7 +3,7 @@
 /**
  * Single definition of the administration functions for the admin dashboard and the admin sidebar.
  * Visibility mirrors the existing server-side gates (Acl: admin module only for administrators,
- * updates and file storage only for the system operator, internal tags only for their owning client, the own AI access only in the home
+ * file storage only for the system operator, updates for the account that may run them (DEEC_SystemOperator::updatesAllowed()), internal tags only for their owning client, the own AI access only in the home
  * tenant of an administrator); it never replaces them.
  */
 class Admin_Service_Navigation
@@ -55,7 +55,7 @@ class Admin_Service_Navigation
 		'footer' => ['group' => 'documents', 'label' => 'ADMIN_FOOTERS', 'controller' => 'footer'],
 		'media' => ['group' => 'data', 'label' => 'ADMIN_MEDIA', 'controller' => 'media'],
 		'export' => ['group' => 'data', 'label' => 'ADMIN_EXPORT', 'controller' => 'export'],
-		'updates' => ['group' => 'system', 'label' => 'UPDATES_TITLE', 'controller' => 'updates', 'requires' => 'systemOperator'],
+		'updates' => ['group' => 'system', 'label' => 'UPDATES_TITLE', 'controller' => 'updates', 'requires' => 'systemUpdates'],
 		'storage' => ['group' => 'system', 'label' => 'ADMIN_STORAGE', 'controller' => 'storage', 'requires' => 'systemOperator'],
 		'info' => ['group' => 'system', 'label' => 'ADMIN_INFO', 'controller' => 'info', 'requires' => 'systemOperator'],
 		'module' => ['group' => 'system', 'label' => 'ADMIN_MODULES', 'controller' => 'module', 'requires' => 'systemOperator'],
@@ -93,6 +93,7 @@ class Admin_Service_Navigation
 		$user = Zend_Registry::isRegistered('User') ? (array)Zend_Registry::get('User') : [];
 		if (empty($user['admin'])) return false;
 		if ($requirement === 'systemOperator') return DEEC_SystemOperator::allowed();
+		if ($requirement === 'systemUpdates') return DEEC_SystemOperator::updatesAllowed();
 		if ($requirement === 'homeAdmin') return Admin_Service_Ai::current() !== null;
 		if ($requirement !== null && str_starts_with($requirement, 'tags:')) return Application_Model_DbTable_Tag::canManage(substr($requirement, 5));
 		return $requirement === null;

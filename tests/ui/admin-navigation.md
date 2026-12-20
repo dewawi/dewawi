@@ -41,10 +41,11 @@ Funktion). Unterseiten ohne eigenen Eintrag markieren ihre Elternfunktion
 | Shops und Inhalte | Shops, Seiten, Menüs, Shopkategorien, Shop-Tags, Slides |
 | Belegvorlagen | Vorlagen, Fußzeilen |
 | Medien und Export | Medien, Export |
-| System – installationsweit | Updates², Info, Module |
+| System – installationsweit | Updates³, Dateiablage², Info², Module² |
 
 ¹ nur für den Mandanten, dem der Tag-Katalog gehört (`Application_Model_DbTable_Tag::canManage`).
 ² nur für den Systembetreiber (`DEEC_SystemOperator::allowed`).
+³ für den Systembetreiber, vor Migration 1.2.0/038 für jeden aktiven Administrator (`DEEC_SystemOperator::updatesAllowed`).
 
 Bewusst ohne eigenen Eintrag: `index` (Übersicht selbst), `permission` (keine Liste,
 Pflege in der Benutzerbearbeitung), `slug` (interner Endpunkt ohne Layout).
@@ -54,8 +55,8 @@ ohne hier eingeordnet zu werden.
 ## Rechte
 
 Die Sichtbarkeit spiegelt ausschließlich bestehende Server-Gates; sie ersetzt keines:
-Admin-Modul nur mit `user['admin']` (ACL), Updates zusätzlich nur für den
-Systembetreiber (ACL), interne Tags nur für den Eigentümer-Mandanten (Controller).
+Admin-Modul nur mit `user['admin']` (ACL), Systemfunktionen zusätzlich nur für den
+Systembetreiber (ACL, Updates wie ³), interne Tags nur für den Eigentümer-Mandanten (Controller).
 Direkte URLs ohne Recht antworten weiterhin mit „Forbidden“. Die Übersicht ist eine
 reine Linkliste ohne Formulare, Schaltflächen oder Schreibzugriffe.
 

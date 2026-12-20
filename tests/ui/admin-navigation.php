@@ -72,7 +72,7 @@ $targets = [];
 foreach ($items as $id => $item) {
 	check(preg_match('/^[a-z]+(-[a-z]+)?$/D', $id) === 1 && isset($groups[$item['group']]), 'Invalid function id or group: ' . $id);
 	check(array_diff(array_keys($item), ['group', 'label', 'controller', 'params', 'requires', 'description']) === [], 'Unknown function attribute: ' . $id);
-	check(!isset($item['requires']) || in_array($item['requires'], ['systemOperator', 'tags:items', 'tags:contacts', 'homeAdmin'], true), 'Unknown requirement: ' . $id);
+	check(!isset($item['requires']) || in_array($item['requires'], ['systemOperator', 'systemUpdates', 'tags:items', 'tags:contacts', 'homeAdmin'], true), 'Unknown requirement: ' . $id);
 	$targets[] = $item['controller'] . json_encode($item['params'] ?? []);
 }
 check(count(array_unique($targets)) === count($items), 'Two functions share one target');
@@ -80,7 +80,7 @@ check(array_keys($groups) === array_values(array_unique(array_column($items, 'gr
 foreach ($groups as $id => $group) check(in_array('dw-icon-' . $group['icon'], $symbols, true), 'Group symbol missing from catalog: ' . $id);
 check(array_keys(array_filter($groups, static fn(array $group): bool => isset($group['scope']))) === ['system'], 'Only the system group is installation-wide');
 check(array_keys(array_filter($items, static fn(array $item): bool => $item['group'] === 'system')) === ['updates', 'storage', 'info', 'module'], 'Installation-wide functions changed');
-check(($items['updates']['requires'] ?? null) === 'systemOperator' && ($items['storage']['requires'] ?? null) === 'systemOperator' && ($items['info']['requires'] ?? null) === 'systemOperator' && ($items['module']['requires'] ?? null) === 'systemOperator' && ($items['item-tag']['requires'] ?? null) === 'tags:items' && ($items['contact-tag']['requires'] ?? null) === 'tags:contacts'
+check(($items['updates']['requires'] ?? null) === 'systemUpdates' && ($items['storage']['requires'] ?? null) === 'systemOperator' && ($items['info']['requires'] ?? null) === 'systemOperator' && ($items['module']['requires'] ?? null) === 'systemOperator' && ($items['item-tag']['requires'] ?? null) === 'tags:items' && ($items['contact-tag']['requires'] ?? null) === 'tags:contacts'
 	&& ($items['ai']['requires'] ?? null) === 'homeAdmin' && $items['ai']['group'] === 'company', 'Server gates not mirrored');
 
 // Translations: every label and note exists in both locales, is not the key and is unique where it names a function.
@@ -110,7 +110,7 @@ $visible = static function (?array $user, array $client = ['id' => 7, 'parentid'
 	}
 	return $result;
 };
-$admin = ['id' => 5, 'clientid' => 7, 'admin' => 1, 'operator' => 1, 'activated' => 1, 'deleted' => 0];
+$admin = ['id' => 5, 'clientid' => 7, 'admin' => 1, 'systemoperator' => 1, 'activated' => 1, 'deleted' => 0];
 $system = ['updates', 'storage', 'info', 'module'];
 // The own AI access needs the home tenant of the account, read from the database; without one it stays hidden
 // (visible case and its server gate: tests/mail/ai_flow.py).
@@ -123,8 +123,12 @@ check($visible($admin) === array_values(array_diff($all, $system)), 'Installatio
 check($visible($admin, ['id' => 7], 6) === array_values(array_diff($all, $system)), 'Installation functions for another identity');
 check($visible(['activated' => 0] + $admin, ['id' => 7], 5) === array_values(array_diff($all, $system)), 'Installation functions for inactive administrator');
 check($visible(['deleted' => 1] + $admin, ['id' => 7], 5) === array_values(array_diff($all, $system)), 'Installation functions for deleted administrator');
-check($visible(['operator' => 0] + $admin, ['id' => 7], 5) === array_values(array_diff($all, $system)), 'Installation functions for a tenant administrator who is not the operator');
-check($visible(array_diff_key($admin, ['operator' => 1]), ['id' => 7], 5) === array_values(array_diff($all, $system)), 'Installation functions for an account without a known operator mark');
+check($visible(['systemoperator' => 0] + $admin, ['id' => 7], 5) === array_values(array_diff($all, $system)), 'Installation functions for a tenant administrator who is not the operator');
+check($visible(array_diff_key($admin, ['systemoperator' => 1]), ['id' => 7], 5) === array_values(array_diff($all, $system)), 'Installation functions for an account without a known operator mark');
+// Before migration 038 created the mark (NULL in the request) no account is operator; administrators may run the update.
+check($visible(['systemoperator' => null] + $admin, ['id' => 7], 5) === array_values(array_diff($all, ['storage', 'info', 'module'])), 'Before migration 038: the update only');
+check($visible(['systemoperator' => null, 'activated' => 0] + $admin, ['id' => 7], 5) === array_values(array_diff($all, $system)), 'Before migration 038: update for an inactive administrator');
+check($visible(['systemoperator' => null] + $admin, ['id' => 7], 6) === array_values(array_diff($all, $system)), 'Before migration 038: update for another identity');
 $child = ['clientid' => 71] + $admin;
 check($visible($child, ['id' => 71, 'parentid' => 70, 'modules' => ['items' => 70, 'contacts' => 70]], 5) === array_values(array_diff($all, ['item-tag', 'contact-tag'])), 'Shared tags managed by child client');
 check($visible($child, ['id' => 71, 'parentid' => 70, 'modules' => ['items' => 70, 'contacts' => 71]], 5) === array_values(array_diff($all, ['item-tag'])), 'Tag owners not decided per catalog');

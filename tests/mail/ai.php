@@ -473,9 +473,9 @@ $revision = static fn(int $client) => (int)$row($client)['revision'];
 $secret = static fn(?DEEC_Ai_Provider $provider) => $provider ? (new ReflectionProperty(DEEC_Ai_Anthropic::class, 'key'))->getValue($provider) : null;
 // Who may open the setup: an active administrator in the tenant of his own account, checked against the database.
 check($setup() instanceof Admin_Service_Ai && $setup(1558, 2) instanceof Admin_Service_Ai, 'Administrators of their home tenant open the setup');
-// The setup belongs to the tenant: its administrator needs no operator role of the installation (migration 1.2.0/036).
+// The setup belongs to the tenant: its administrator needs no operator role of the installation (migration 1.2.0/038).
 mailActor(1555, 1, 1);
-Zend_Registry::set('User', ['operator' => 0] + Zend_Registry::get('User'));
+Zend_Registry::set('User', ['systemoperator' => 0] + Zend_Registry::get('User'));
 check(Admin_Service_Ai::current() instanceof Admin_Service_Ai, 'A tenant administrator who is not the operator lost the setup');
 mailActor(1551, 1);
 check(Admin_Service_Ai::current() === null, 'Members without administration have no setup');

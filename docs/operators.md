@@ -1,6 +1,7 @@
 # Operator of the installation and tenant administrators
 
-Status 2026-12-19 (development for 1.2.0, migration `1.1.9-1.2.0/036-user-operator.sql`).
+Status 2026-12-20 (development for 1.2.0, migrations `1.1.9-1.2.0/036-user-operator.sql` and
+`1.1.9-1.2.0/038-user-system-operator.sql`).
 
 ## Roles
 
@@ -9,29 +10,47 @@ Status 2026-12-19 (development for 1.2.0, migration `1.1.9-1.2.0/036-user-operat
   master data, exports. Like the users of its tenant it can select the own tenant, its children and its parent. In the
   parent, selected for its shared data, it is no administrator: it works with its permissions like any user
   (`Bootstrap` sets the administrator flag of the request by `DEEC_SystemOperator::administers()`).
-- **Operator** (`user.admin = 1` and `user.operator = 1`): additionally runs the installation (`DEEC_SystemOperator`):
-  updates and database migrations, file storage (all tenants), server information (reduced `phpinfo`: version,
-  configuration, extensions; never environment, request headers or variables), the global module table, creating,
-  copying and deleting tenants and placing them in the hierarchy, selecting every tenant, website addresses without
-  `configs/site.ini` (see [website addresses](site-domain-verification.md)). The operator has no business rights
-  beyond those of an administrator in the selected tenant.
+- **Operator** (`user.admin = 1` and `user.systemoperator = 1`, designated explicitly): additionally runs the
+  installation (`DEEC_SystemOperator`): updates and database migrations, file storage (all tenants), server information
+  (reduced `phpinfo`: version, configuration, extensions; never environment, request headers or variables), the global
+  module table, creating, copying and deleting tenants and placing them in the hierarchy, selecting every tenant,
+  website addresses without `configs/site.ini` (see [website addresses](site-domain-verification.md)). The operator has
+  no business rights beyond those of an administrator in the selected tenant.
 - Everything is checked on the server (`Bootstrap`, `Application_Plugin_Acl`, the controllers and the update tools);
   hidden menu entries and buttons only spare refused clicks.
 
 ## Assignment
 
-- **Existing installations:** migration 036 marks every account that is an administrator at that moment as operator,
-  so nobody who runs the installation today loses access. Until the column exists and while the update fills it, every
-  administrator counts as operator; no intermediate step can lock the operators out (the update guards read the same
-  rule).
-- **New installations:** the first account of `install/config/data.sql` is administrator and operator.
-- **New and copied accounts** are never operators. There is deliberately no field in the user form, as for the
-  administrator flag itself.
-- **Making an administrator a tenant administrator only** (installations with several organizations, e.g. SaaS):
-  the operator runs, after a database backup,
-  `UPDATE user SET operator = 0 WHERE id IN (...) AND admin = 1;`
-  and keeps at least one active operator. `UPDATE user SET operator = 1 WHERE id = ... AND admin = 1;` appoints one.
-  Both take effect with the next request of the account.
+Only explicitly designated accounts operate the installation. No account becomes operator because it is an
+administrator, belongs to the first tenant or has the lowest ID, and the administrator flag itself never changes.
+
+- **New installations:** the account the installer sets up (the first account of `install/config/data.sql`, whose
+  password the installation sets) is administrator and operator.
+- **Existing installations (upgrade to 1.2.0):** no account becomes operator by itself.
+  - Before migration 038 the column `user.systemoperator` does not exist. Nobody is operator then; every active
+    administrator may still open *Einstellungen › System › Updates* and approve the update, as in 1.1.9. The other
+    installation functions are unavailable until an operator is designated.
+  - Migration 036 had copied the administrator flag into a column `user.operator`. Migration 038 drops that column
+    and adds `user.systemoperator` with 0 for every account, in one statement. The application never reads
+    `user.operator`, so the copied marks of 036 grant nothing, also where 036 ran before 038.
+  - After 038 the approved update finishes, but the installation stays in maintenance until at least one active
+    operator exists (the update page and the terminal command name it). The server operator then designates the
+    operators once, after a database backup:
+
+    ```sql
+    -- Candidates: active administrators with their home tenant.
+    SELECT id, username, name, clientid FROM user WHERE admin = 1 AND activated = 1 AND deleted = 0;
+    -- Designate the chosen accounts.
+    UPDATE user SET systemoperator = 1 WHERE id IN (...) AND admin = 1 AND activated = 1 AND deleted = 0;
+    ```
+
+    The next request ends that maintenance by itself (see
+    [database updates](../tools/updates/DATABASE.md#operator-of-the-installation-after-038)); no further release is
+    needed.
+- **Further operators** are designated deliberately the same way, by whoever administers the database. There is no
+  field in the user form, as for the administrator flag itself; new and copied accounts are never operators.
+- **Withdrawing the role:** `UPDATE user SET systemoperator = 0 WHERE id IN (...);` keeping at least one active
+  operator. Every change takes effect with the next request of the account.
 
 ## Protection against lockout and takeover
 
@@ -40,8 +59,8 @@ Status 2026-12-19 (development for 1.2.0, migration `1.1.9-1.2.0/036-user-operat
   administrator sees it in the list of its tenant, but its form does not open and so is not locked.
 - The last active operator cannot be deactivated (`MESSAGES_USER_LAST_OPERATOR`; locking read against a parallel
   change); the own account cannot be deleted. An administrator moves accounts only into tenants it administers.
-- If all operators are lost anyway (e.g. by a direct database change), the next step is the same SQL statement as
-  above, run by whoever administers the database.
+- If all operators are lost anyway (e.g. by a direct database change), whoever administers the database designates one
+  with the statement above. While no operator exists, tenant administrators keep the administration of their tenants.
 
 ## Open decisions
 

@@ -66,7 +66,7 @@ class Application_Model_DbTable_Client extends DEEC_Model_DbTable_Entity
 		$select = $this->select()->where('deleted = ?', 0);
 
 		// Every tenant for the operator; others, tenant administrators included, their own tenant, its children and its parent.
-		if(!DEEC_SystemOperator::account($user, true)) {
+		if(!DEEC_SystemOperator::account($user)) {
 			$clientid = (int)$user['clientid'];
 			$home = $this->fetchRow($this->select()->where('id = ?', $clientid)->where('deleted = ?', 0));
 			if(!$home) return [];

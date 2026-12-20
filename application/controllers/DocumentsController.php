@@ -626,8 +626,8 @@ class DocumentsController extends Zend_Controller_Action
 		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), self::POSTS, true) ? 'POST' : 'GET, HEAD', true);
 		if ($pending) $this->getResponse()->setHeader('Retry-After', '60', true)->setHeader('Cache-Control', 'no-store', true);
 		$this->view->documentsPending = $pending;
-		// The operator of the installation runs the update (admin/updates).
-		$this->view->documentsUpdate = $pending && DEEC_SystemOperator::allowed();
+		// The account that may run the update (admin/updates).
+		$this->view->documentsUpdate = $pending && DEEC_SystemOperator::updatesAllowed();
 		$this->view->documentsError = $this->view->translate([403 => 'DOCSTORE_DENIED', 500 => 'DOCSTORE_FAILED', 503 => 'DOCSTORE_UPDATE_PENDING'][$code] ?? 'DOCSTORE_NOT_FOUND');
 		// Without access the way back to the overview would only lead here again.
 		$this->view->documentsBack = $this->documents !== null;

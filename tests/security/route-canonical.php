@@ -170,8 +170,8 @@ assertAccepted('/default/trash/add', ['default', 'trash', 'add'], null, 'POST');
 assertAccepted('/contacts', ['contacts', 'index', 'index']);
 assertAccepted('/', ['default', 'index', 'index']);
 assertAccepted('/library/FileManager/dialog.php', ['default', 'media', 'manager']);
-// The operator of the installation (migration 1.2.0/036) also reaches the updates.
-login(['id' => 1, 'admin' => 1, 'operator' => 1]);
+// The operator of the installation (migration 1.2.0/038) also reaches the updates.
+login(['id' => 1, 'admin' => 1, 'systemoperator' => 1]);
 foreach (['/ebay/log/index', '/shops/log/index', '/admin/user/index', '/admin/updates/index', '/admin/updates/prepare'] as $uri) assertAccepted($uri, explode('/', trim($uri, '/')), null, 'POST');
 assertAccepted('/admin/updates/prepare', $csrfError, ['admin', 'updates', 'prepare'], 'POST', false);
 assertAccepted('/users/user/logout', ['users', 'user', 'logout'], null, 'POST');

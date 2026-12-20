@@ -347,7 +347,7 @@ INSERT INTO `uom` (`id`, `title`, `ordering`, `default`, `clientid`, `created`, 
 (4, 'kg', 0, 0, 1, '2015-12-06 15:41:54', 1, NULL, 0, 0, NULL),
 (5, 'm', 0, 0, 1, '2015-12-06 15:41:57', 1, NULL, 0, 0, NULL);
 
-INSERT INTO `user` (`id`, `username`, `password`, `name`, `email`, `admin`, `operator`, `smtphost`, `smtpauth`, `smtpsecure`, `smtpuser`, `smtppass`, `clientid`, `created`, `createdby`, `modified`, `modifiedby`, `locked`, `lockedtime`, `activated`, `deleted`) VALUES
+INSERT INTO `user` (`id`, `username`, `password`, `name`, `email`, `admin`, `systemoperator`, `smtphost`, `smtpauth`, `smtpsecure`, `smtpuser`, `smtppass`, `clientid`, `created`, `createdby`, `modified`, `modifiedby`, `locked`, `lockedtime`, `activated`, `deleted`) VALUES
 (1, 'admin', '21232f297a57a5a743894a0e4a801fc3', 'Admin', NULL, 1, 1, NULL, NULL, NULL, NULL, NULL, 1, NULL, 0, NULL, 0, 0, NULL, 1, 0);
 
 INSERT INTO `warehouse` (`id`, `title`, `description`, `clientid`, `created`, `createdby`, `modified`, `modifiedby`, `locked`, `lockedtime`) VALUES

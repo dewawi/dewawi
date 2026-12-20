@@ -4,7 +4,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
 {
     public function init()
     {
-        if (!DEEC_SystemOperator::allowed()) throw new Zend_Controller_Action_Exception('Forbidden', 403);
+        if (!DEEC_SystemOperator::updatesAllowed()) throw new Zend_Controller_Action_Exception('Forbidden', 403);
         $action = $this->getRequest()->getActionName();
         $options = $this->options();
         $mode = DEEC_UpdateMaintenance::mode($options);

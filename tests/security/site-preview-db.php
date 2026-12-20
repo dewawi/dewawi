@@ -50,7 +50,7 @@ Zend_Db_Table::setDefaultAdapter($db);
 // Tenants: 1 with its child 2, a foreign tenant 3. Accounts: operator 10, administrator of 1 (11), of the child (12),
 // an ordinary user of 1 (13), the administrator of 3 (14).
 $pdo->exec("INSERT INTO client (id, parentid, company, activated, deleted) VALUES (1, 0, 'Home', 1, 0), (2, 1, 'Child', 1, 0), (3, 0, 'Foreign', 1, 0)");
-$pdo->exec("INSERT INTO user (id, username, password, admin, operator, clientid, activated, deleted) VALUES
+$pdo->exec("INSERT INTO user (id, username, password, admin, systemoperator, clientid, activated, deleted) VALUES
 	(10, 'operator', 'x', 1, 1, 1, 1, 0), (11, 'admin-home', 'x', 1, 0, 1, 1, 0), (12, 'admin-child', 'x', 1, 0, 2, 1, 0),
 	(13, 'clerk', 'x', 0, 0, 1, 1, 0), (14, 'admin-foreign', 'x', 1, 0, 3, 1, 0)");
 $pdo->exec("INSERT INTO shop (id, url, title, clientid, activated, deleted) VALUES

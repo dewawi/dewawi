@@ -48,17 +48,21 @@ foreach ([1, 2, 4, 6] as $selected) {
     $checks += 2;
 }
 $adapter->users[0]['admin'] = 1;
-check(array_keys((new Application_Model_DbTable_Client())->getSwitchableClients()) === [1, 2, 3, 4, 6, 7], 'Administrator scope changed or includes deleted clients');
+$adapter->users[0]['systemoperator'] = 1;
+check(array_keys((new Application_Model_DbTable_Client())->getSwitchableClients()) === [1, 2, 3, 4, 6, 7], 'Operator scope changed or includes deleted clients');
 $checks++;
-// Migration 1.2.0/036: every tenant for the operator only; a tenant administrator keeps the scope of its users.
-foreach ([[0, [1, 2, 4]], ['0', [1, 2, 4]], [1, [1, 2, 3, 4, 6, 7]], [null, [1, 2, 3, 4, 6, 7]]] as [$operator, $expected]) {
-    $adapter->users[0]['operator'] = $operator;
+// Migration 1.2.0/038: every tenant for the operator only; a tenant administrator keeps the scope of its users, also
+// before the migration (no column) and with the operator column of 036, which copied every administrator.
+foreach ([[0, [1, 2, 4]], ['0', [1, 2, 4]], [1, [1, 2, 3, 4, 6, 7]], ['1', [1, 2, 3, 4, 6, 7]], [null, [1, 2, 4]], ['missing', [1, 2, 4]], ['036', [1, 2, 4]]] as [$operator, $expected]) {
+    unset($adapter->users[0]['systemoperator'], $adapter->users[0]['operator']);
+    if ($operator === '036') $adapter->users[0]['operator'] = 1;
+    elseif ($operator !== 'missing') $adapter->users[0]['systemoperator'] = $operator;
     check(array_keys((new Application_Model_DbTable_Client())->getSwitchableClients()) === $expected, 'Switchable tenants of an administrator with operator mark ' . var_export($operator, true));
     // Administered: the same without the parent, which a tenant administrator only selects for its shared data.
-    check(array_keys((new Application_Model_DbTable_Client())->getAdministeredClients()) === array_values(array_diff($expected, $operator ?? 1 ? [] : [1])), 'Administered tenants with operator mark ' . var_export($operator, true));
+    check(array_keys((new Application_Model_DbTable_Client())->getAdministeredClients()) === ($expected === [1, 2, 4] ? [2, 4] : $expected), 'Administered tenants with operator mark ' . var_export($operator, true));
     $checks += 2;
 }
-unset($adapter->users[0]['operator']);
+unset($adapter->users[0]['systemoperator'], $adapter->users[0]['operator']);
 $adapter->users[0]['admin'] = 0;
 check((new Application_Model_DbTable_Client())->getAdministeredClients() === [], 'A user who is no administrator administers tenants');
 $adapter->users[0]['admin'] = 1;
@@ -157,12 +161,13 @@ foreach (['FileManager', 'MediaManager'] as $manager) {
 }
 $checks++;
 $adapter->users[0]['admin'] = 1;
-check(switchClient('POST', ['clientid'=>'6', 'client_csrf'=>$token]) === [200, 6], 'Administrator cannot switch to unrelated active client');
+$adapter->users[0]['systemoperator'] = 1;
+check(switchClient('POST', ['clientid'=>'6', 'client_csrf'=>$token]) === [200, 6], 'Operator cannot switch to unrelated active client');
 $checks++;
-$adapter->users[0]['operator'] = 0;
+$adapter->users[0]['systemoperator'] = 0;
 check(switchClient('POST', ['clientid'=>'3', 'client_csrf'=>$token]) === [403, 2], 'Tenant administrator switched to a tenant it does not belong to');
 check(switchClient('POST', ['clientid'=>'1', 'client_csrf'=>$token]) === [200, 1], 'Tenant administrator cannot switch to the parent of its tenant');
-unset($adapter->users[0]['operator']);
+unset($adapter->users[0]['systemoperator']);
 $checks += 2;
 
 $csrfSession = new Zend_Session_Namespace('ClientSwitch');

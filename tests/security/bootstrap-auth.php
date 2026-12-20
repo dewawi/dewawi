@@ -211,8 +211,8 @@ $checks++;
 
 [, , $auth] = bootstrapAccount($account, $clients, 6, ['admin' => 1]);
 check(!$auth->hasIdentity(), 'Revoked administrator retained access to another company');
-[, , $auth] = bootstrapAccount(array_replace($account, ['admin' => 1]), $clients, 6, ['admin' => 0]);
-check($auth->hasIdentity() && Zend_Registry::get('User')['admin'] === 1 && Zend_Registry::get('Client')['id'] === 6, 'Current administrator lost global access');
+[, , $auth] = bootstrapAccount(array_replace($account, ['admin' => 1, 'systemoperator' => 1]), $clients, 6, ['admin' => 0]);
+check($auth->hasIdentity() && Zend_Registry::get('User')['admin'] === 1 && Zend_Registry::get('Client')['id'] === 6, 'Current operator lost global access');
 $checks += 2;
 
 // Current roles must reach the real ACL, including revocation while staying in an allowed client.
@@ -231,9 +231,9 @@ $acl->routeShutdown($request);
 check($response->getHttpResponseCode() === 403, 'Revoked administrator passed the admin ACL');
 $checks++;
 
-// Migration 1.2.0/036: an administrator who is not the operator administers its tenant and the children; in the parent,
+// Migration 1.2.0/038: an administrator who is not the operator administers its tenant and the children; in the parent,
 // selected for its shared data, it has the permissions of any user, and other tenants it cannot select at all.
-$tenantAdmin = array_replace($account, ['admin' => 1, 'operator' => 0]);
+$tenantAdmin = array_replace($account, ['admin' => 1, 'systemoperator' => 0]);
 foreach ([2 => 1, 4 => 1, 1 => 0] as $selected => $admin) {
     [, , $auth] = bootstrapAccount($tenantAdmin, $clients, $selected);
     check($auth->hasIdentity() && Zend_Registry::get('User')['admin'] === $admin && Zend_Registry::get('Client')['id'] === $selected, 'Tenant administrator in tenant ' . $selected);
@@ -249,9 +249,23 @@ foreach ([3, 6] as $selected) {
     check(!$auth->hasIdentity(), 'Tenant administrator selected a tenant it does not belong to: ' . $selected);
     $checks++;
 }
-[, , $auth] = bootstrapAccount(array_replace($tenantAdmin, ['operator' => 1]), $clients, 1);
-check($auth->hasIdentity() && Zend_Registry::get('User')['admin'] === 1 && Zend_Registry::get('User')['operator'] === 1, 'Operator lost the administration of another tenant');
+[, , $auth] = bootstrapAccount(array_replace($tenantAdmin, ['systemoperator' => 1]), $clients, 1);
+check($auth->hasIdentity() && Zend_Registry::get('User')['admin'] === 1 && Zend_Registry::get('User')['systemoperator'] === 1, 'Operator lost the administration of another tenant');
 $checks++;
+// Before migration 038 (no column; the operator column of 036 copied every administrator) no account is operator: the
+// request keeps the column as NULL, so the administrator may still run the update, and administers its own tenants only.
+foreach ([array_diff_key($tenantAdmin, ['systemoperator' => 0]), array_diff_key($tenantAdmin, ['systemoperator' => 0]) + ['operator' => 1]] as $before) {
+    foreach ([2 => 1, 1 => 0] as $selected => $admin) {
+        [, , $auth] = bootstrapAccount($before, $clients, $selected);
+        $user = Zend_Registry::get('User');
+        check($auth->hasIdentity() && $user['admin'] === $admin && array_key_exists('systemoperator', $user) && $user['systemoperator'] === null
+            && !array_key_exists('operator', $user) && !DEEC_SystemOperator::allowed() && DEEC_SystemOperator::updatesAllowed() === (bool)$admin, 'Account before migration 038 in tenant ' . $selected);
+        $checks++;
+    }
+    [, , $auth] = bootstrapAccount($before, $clients, 6);
+    check(!$auth->hasIdentity(), 'Account before migration 038 selected a tenant it does not belong to');
+    $checks++;
+}
 
 // Verify that invalid authentication also blocks tenant configuration loading.
 [, , $auth] = bootstrapAccount($account, $clients, 6, [], 'Locale');

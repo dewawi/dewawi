@@ -33,8 +33,8 @@ class Admin_Model_DbTable_User extends DEEC_Model_DbTable_Entity
 		$data['email'] = '';
 		$data['activated'] = 0;
 		$data['logintime'] = null;
-		// A copy never operates the installation (the column exists after migration 1.2.0/036).
-		if (array_key_exists('operator', $data)) $data['operator'] = 0;
+		// A copy never operates the installation (the column exists after migration 1.2.0/038).
+		if (array_key_exists(DEEC_SystemOperator::COLUMN, $data)) $data[DEEC_SystemOperator::COLUMN] = 0;
 		foreach (DEEC_Mail_Smtp::SECRETS as $field) $data[$field] = null;
 		return $data;
 	}

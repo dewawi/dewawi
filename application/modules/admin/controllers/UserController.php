@@ -72,7 +72,7 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 	 */
 	protected function beforeEdit(array $row)
 	{
-		if (!DEEC_SystemOperator::marked($row, true) || DEEC_SystemOperator::allowed()) return null;
+		if (!DEEC_SystemOperator::marked($row) || DEEC_SystemOperator::allowed()) return null;
 		if ($this->getRequest()->isXmlHttpRequest()) return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_USER_OPERATOR_PROTECTED']);
 		$this->_flashMessenger->addMessage('MESSAGES_USER_OPERATOR_PROTECTED');
 		return $this->_helper->redirector->gotoSimple('index', 'user');
@@ -80,7 +80,7 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 
 	protected function beforeEditSave(array $values, array $row): array {
 		// The installation keeps an active operator: the last one cannot be deactivated (locking read against a parallel change).
-		if (array_key_exists('activated', $values) && !(int)$values['activated'] && DEEC_SystemOperator::account($row, true)
+		if (array_key_exists('activated', $values) && !(int)$values['activated'] && DEEC_SystemOperator::account($row)
 			&& DEEC_SystemOperator::count($this->getDb()->getAdapter(), true) <= 1) throw new DomainException('MESSAGES_USER_LAST_OPERATOR');
 
 		// The login finds an account by its user name (case ignored): a changed name no other account may have. An
@@ -184,7 +184,7 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 			$this->_flashMessenger->addMessage('MESSAGES_OWN_USER_CAN_NOT_BE_DELETED');
 			return false;
 		}
-		if (DEEC_SystemOperator::marked($row, true) && !DEEC_SystemOperator::allowed()) {
+		if (DEEC_SystemOperator::marked($row) && !DEEC_SystemOperator::allowed()) {
 			$this->_flashMessenger->addMessage('MESSAGES_USER_OPERATOR_PROTECTED');
 			return false;
 		}

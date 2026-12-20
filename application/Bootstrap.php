@@ -67,8 +67,8 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 				'smtphost' => $account['smtphost'],
 				'smtpuser' => $account['smtpuser'],
 				'admin' => $account['admin'],
-				// Missing before migration 1.2.0/036: every administrator stays an operator (DEEC_SystemOperator).
-				'operator' => $account['operator'] ?? null,
+				// NULL before migration 1.2.0/038 created the column: no operator, administrators may update (DEEC_SystemOperator).
+				'systemoperator' => $account['systemoperator'] ?? null,
 				'clientid' => $account['clientid'],
 				'activated' => $account['activated'],
 				'deleted' => $account['deleted']

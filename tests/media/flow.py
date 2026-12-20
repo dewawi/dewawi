@@ -171,7 +171,7 @@ foreach ($db->fetchAll("SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.CO
 	$required[$column['COLUMN_NAME']] = str_contains($column['DATA_TYPE'], 'int') || in_array($column['DATA_TYPE'], ['decimal', 'float', 'double'], true) ? 0 : (in_array($column['DATA_TYPE'], ['date', 'datetime', 'timestamp'], true) ? '2026-01-01' : '');
 }
 // The operator of the installation (where the user table marks one) is offered the update.
-if ($db->fetchOne("SHOW COLUMNS FROM user LIKE 'operator'")) $db->update('user', ['operator' => 1], 'id = 3101');
+if ($db->fetchOne("SHOW COLUMNS FROM user LIKE 'systemoperator'")) $db->update('user', ['systemoperator' => 1], 'id = 3101');
 $db->insert('contact', ['id' => 3111, 'contactid' => 3111, 'catid' => 0, 'name1' => 'Alt Kunde', 'clientid' => 31, 'deleted' => 0] + $required);
 echo 'null';
 ''', 'media_old')

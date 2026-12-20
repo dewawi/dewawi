@@ -902,7 +902,10 @@ Entwicklungsstand.
   übergeordneten Mandanten, den sie für geteilte Daten auswählen, nutzen sie mit ihren
   Benutzerrechten. Betreiberkonten öffnet, ändert oder löscht nur ein Betreiber, der letzte aktive
   Betreiber kann nicht deaktiviert werden. Die Serverinformationen zeigen keine Umgebungsvariablen und
-  Anfrage-Header mehr. Siehe [Betreiber und Mandanten-Administratoren](docs/operators.md).
+  Anfrage-Header mehr. Betreiber werden ausdrücklich bestimmt: bei Neuinstallationen das vom
+  Installationsprogramm eingerichtete Konto, bei bestehenden Installationen legt der Serverbetreiber sie
+  nach dem Update fest; kein Administrator wird automatisch Betreiber. Siehe
+  [Betreiber und Mandanten-Administratoren](docs/operators.md).
 - Grundlage der Vorschau unveröffentlichter Seiten auf der Adresse der Website: ein versiegelter,
   höchstens eine Stunde gültiger Nachweis für genau eine Seite einer Website, der bei jedem Aufruf
   erneut geprüft wird (Aussteller verwaltet den Mandanten weiterhin, Seite und Website bestehen), nie
@@ -1207,10 +1210,13 @@ Entwicklungsstand.
   `maildraftfile.knowledgefileid` und `knowledgerevision` (Unterlage als Verweis im Entwurf) mit
   Fremdschlüssel auf `mailknowledgefile`; vorhandene Entwurfsanlagen bleiben unverändert, keine
   Datenänderung. Ändert eine bestehende Tabelle, läuft daher über den Terminalweg.
-- `1.1.9-1.2.0/036-user-operator.sql`: neue Spalte `user.operator` (`tinyint(1) NOT NULL DEFAULT 0`,
-  Betreiber der Installation). Alle zum Zeitpunkt der Migration vorhandenen Administratoren werden
-  Betreiber; solange die Spalte fehlt oder leer ist, gilt jeder Administrator als Betreiber, sodass
-  kein Zwischenschritt des Updates die Betreiber aussperrt.
+- `1.1.9-1.2.0/036-user-operator.sql`: neue Spalte `user.operator` als Kopie der
+  Administratorkennung. Die Anwendung liest sie nicht; Migration 038 entfernt sie wieder.
+- `1.1.9-1.2.0/038-user-system-operator.sql` (hängt von 037 ab): entfernt `user.operator` und legt in
+  derselben Anweisung `user.systemoperator` (`tinyint(1) NOT NULL DEFAULT 0`, Betreiber der
+  Installation) an, für jedes Konto 0. Vor 038 ist niemand Betreiber, aktive Administratoren dürfen
+  wie in 1.1.9 das Update ausführen; die von 036 kopierten Kennungen gewähren nie Betreiberrechte.
+  Läuft über den Terminalweg des Updates.
 - `1.1.9-1.2.0/037-page-drafts.sql` (hängt von 036 ab): neue Tabellen `pagedraft` und
   `pagedraftblock` (Entwurf einer Website-Seite und ihrer Blöcke) mit Fremdschlüsseln
   (`RESTRICT`); keine Datenänderung, läuft über den Browserweg der Aktualisierung. Sind die Tabellen
@@ -1393,11 +1399,13 @@ Entwicklungsstand.
   `configs/site.sample.ini` nach `configs/site.ini` kopieren und alle Adressen eintragen, unter denen
   DEWAWI selbst erreichbar ist (Datei in die Sicherung aufnehmen; sie wird nicht ausgeliefert). Ohne
   Datei können nur Betreiber Websites aktivieren oder Adressen aktiver Websites ändern.
-- Nach Migration 036 sind alle bisherigen Administratoren Betreiber, es ändert sich also zunächst
-  nichts. Installationen mit Administratoren, die nur ihren Mandanten verwalten sollen (z. B. SaaS),
-  nehmen ihnen nach einer Sicherung die Betreiberrolle mit
-  `UPDATE user SET operator = 0 WHERE id IN (...) AND admin = 1;` und behalten mindestens einen
-  aktiven Betreiber (siehe [docs/operators.md](docs/operators.md)).
+- Betreiber der Installation: Nach Migration 038 ist zunächst kein Konto Betreiber, die Wartung bleibt
+  nach dem erfolgreichen Update daher aktiv; Update-Seite, Terminalbefehl und Worker melden, dass ein
+  Betreiber bestimmt werden muss. Der Serverbetreiber bestimmt nach einer Sicherung einmalig
+  die Betreiberkonten unter den aktiven Administratoren mit
+  `UPDATE user SET systemoperator = 1 WHERE id IN (...) AND admin = 1 AND activated = 1 AND deleted = 0;`
+  Die nächste Anfrage beendet die Wartung dann von selbst. Die Rechte der übrigen Administratoren für
+  ihren Mandanten bleiben unverändert (siehe [docs/operators.md](docs/operators.md)).
 
 ### Bekannte Einschränkungen
 

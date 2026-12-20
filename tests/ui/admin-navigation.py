@@ -137,7 +137,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-ui4-') as directory:
                         check(all(a['h'] >= 44 for a in shown), f'{context}: touch targets below 44px')
                     links.setdefault(key, {a['href'] for a in shown})
                     check(links[key] == {a['href'] for a in shown}, f'{context}: functions differ between widths')
-                    # Installation-wide functions, marked as such, are the operator's only (migration 1.2.0/036).
+                    # Installation-wide functions, marked as such, are the operator's only (migration 1.2.0/038).
                     check(any('alle Mandanten' in n or 'all clients' in n for n in m['notes']) == ('fixture_operator=1' in path), f'{context}: installation-wide functions not marked or shown without the operator')
                     if current is None:
                         # Overview: groups in a responsive grid, no duplicated sidebar, no empty group.
