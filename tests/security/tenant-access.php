@@ -236,7 +236,9 @@ foreach ([9, [9], '9 OR 1=1'] as $clientId) {
     check($denied && $adapter->rows['user'][0]['clientid'] === 7, 'Non-admin assigned a user to another client');
 }
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 7, 'admin' => 1]);
+// The operator of the installation assigns any existing tenant (migration 1.2.0/038), here the unrelated tenant 8.
 $adapter->rows['user'][0]['admin'] = 1;
+$adapter->rows['user'][0]['systemoperator'] = 1;
 $adapter->rows['client'] = [['id' => 7, 'company' => 'Home', 'deleted' => 0], ['id' => 8, 'company' => 'Allowed', 'deleted' => 0], ['id' => 9, 'company' => 'Deleted', 'deleted' => 1]];
 foreach ([9, [8], '8 OR 1=1'] as $clientId) {
     try { (new Admin_Model_DbTable_User())->updateById(42, ['clientid' => $clientId]); $denied = false; } catch (DomainException $exception) { $denied = $exception->getMessage() === 'MESSAGES_USER_CLIENT_INVALID'; }
