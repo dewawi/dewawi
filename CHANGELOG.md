@@ -12,6 +12,8 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - Menüs: Die Position wird gewählt („Hauptnavigation oben“, „Schaltflächen oben rechts“, „Fußzeile“, „Nicht
   angezeigt“) statt frei eingetippt; eine bestehende eigene Position bleibt wählbar. Die Menüliste zeigt
   dieselben Namen.
+- Seitenliste: übergeordnete Seite mit Namen und Link („Hauptseite“ für oberste Seiten), Kennzeichnung
+  „Unveröffentlichte Änderungen“ bei offenen Entwürfen, Spalte „Website“.
 
 ### Fehlerbehebungen
 

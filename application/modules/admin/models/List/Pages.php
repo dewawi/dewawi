@@ -31,14 +31,14 @@ class Admin_Model_List_Pages extends DEEC_List
 			],
 			[
 				'name' => 'parentid',
-				'label' => 'ADMIN_PARENT_CATEGORY',
+				'label' => 'ADMIN_PARENT_PAGE',
 				'type' => 'callback',
 				'class' => 'dw-col-parentid',
-				'callback' => fn($item): string => (int)$this->getFieldValue($item, 'parentid', 0) ? (string)(int)$this->getFieldValue($item, 'parentid') : '',
+				'callback' => fn($item): string => $this->parentLink((int)$this->getFieldValue($item, 'parentid', 0)),
 			],
 			[
 				'name' => 'shop',
-				'label' => 'ADMIN_SHOP',
+				'label' => 'ADMIN_SITE',
 				'type' => 'text',
 				'field' => 'shoptitle',
 				'class' => 'dw-col-shop',
@@ -54,10 +54,11 @@ class Admin_Model_List_Pages extends DEEC_List
 				'label' => 'ADMIN_PAGE_STATUS',
 				'type' => 'callback',
 				'class' => 'dw-col-activated',
-				// Changes to a published page are public at once, so an unpublished page is labelled as such and not as a draft version.
-				'callback' => fn($item): string => !empty($this->getFieldValue($item, 'activated'))
+				// Published pages are edited in a draft (Admin_Service_PageDraft); open changes are named beside the publication state.
+				'callback' => fn($item): string => (!empty($this->getFieldValue($item, 'activated'))
 					? '<span class="dw-badge dw-badge--released">' . $this->escape($this->translate('ADMIN_PAGE_PUBLISHED')) . '</span>'
-					: '<span class="dw-badge dw-badge--default">' . $this->escape($this->translate('ADMIN_PAGE_UNPUBLISHED')) . '</span>',
+					: '<span class="dw-badge dw-badge--default">' . $this->escape($this->translate('ADMIN_PAGE_UNPUBLISHED')) . '</span>')
+					. ($this->hasDraftChanges($item) ? ' <span class="dw-badge dw-badge--warning">' . $this->escape($this->translate('ADMIN_PAGE_CHANGES_PENDING')) . '</span>' : ''),
 			],
 			[
 				'name' => 'actions',
@@ -72,5 +73,29 @@ class Admin_Model_List_Pages extends DEEC_List
 				],
 			],
 		];
+	}
+
+	private array $titles = [];
+	private ?Admin_Service_PageDraft $drafts = null;
+
+	// The parent page by its title, linked to its editor; pages on the top level say so.
+	private function parentLink(int $parentId): string
+	{
+		if ($parentId <= 0) return $this->escape($this->translate('ADMIN_MAIN_PAGE'));
+		if (!array_key_exists($parentId, $this->titles)) {
+			$parent = (new Admin_Model_DbTable_Page())->getById($parentId);
+			$this->titles[$parentId] = $parent ? (string)($parent['title'] ?? '') : null;
+		}
+		if ($this->titles[$parentId] === null) return '';
+		$url = $this->view ? $this->view->url(['module' => 'admin', 'controller' => 'page', 'action' => 'edit', 'id' => $parentId], null, true) : '#';
+		return '<a href="' . $this->escapeAttr($url) . '">' . $this->escape($this->titles[$parentId] !== '' ? $this->titles[$parentId] : '#' . $parentId) . '</a>';
+	}
+
+	private function hasDraftChanges($item): bool
+	{
+		$this->drafts ??= new Admin_Service_PageDraft();
+		$page = ['id' => (int)$this->getFieldValue($item, 'id', 0), 'activated' => (int)$this->getFieldValue($item, 'activated', 0)];
+		$draft = $page['id'] > 0 ? $this->drafts->get($page['id']) : null;
+		return $draft !== null && $this->drafts->status($page, $draft) === 'changed';
 	}
 }
