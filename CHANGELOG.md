@@ -34,6 +34,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - Seitenblöcke: Der Entwurfshinweis im Blockeditor bricht auf schmalen Bildschirmen um, statt die
   Schaltfläche „Zur Seite“ zu stauchen.
 - Produktliste der Website: Die Aufklappschaltfläche „+“ nennt Screenreadern das Produkt.
+- Go-live-Prüfung: Fehlende Shop-E-Mail-Vorlagen werden verständlich benannt (Bestellbestätigung,
+  Kontaktformular, Anfragebestätigung), mit dem Hinweis, dass sie noch nicht in der Website-Verwaltung
+  gepflegt werden.
 
 ### Sicherheit
 

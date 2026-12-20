@@ -44,7 +44,9 @@ $renderChecks = function (array $checks) use ($fix, $text): void { ?>
 				<span class="dw-badge dw-badge--<?php echo ['ready' => 'released', 'warning' => 'warning', 'blocked' => 'delete'][$check['status']]; ?>"><?php echo $this->escape($this->translate('ADMIN_GOLIVE_' . strtoupper($check['status']))); ?></span>
 				<?php echo $fix($check); ?>
 				<div class="shop-readiness-text"><?php echo $this->escape($this->translate($text($check))); ?></div>
-				<?php if ($check['detail'] !== ''): ?><div class="shop-readiness-detail"><?php echo $this->escape($check['detail']); ?></div><?php endif; ?>
+				<?php // Missing e-mail templates are named by the customer journey they serve, not by their internal type. ?>
+				<?php $detail = $check['key'] === 'templates' && $check['detail'] !== '' ? implode(', ', array_map(fn(string $type): string => $this->translate('ADMIN_GOLIVE_TEMPLATE_' . strtoupper($type)), explode(', ', $check['detail']))) : $check['detail']; ?>
+				<?php if ($detail !== ''): ?><div class="shop-readiness-detail"><?php echo $this->escape($detail); ?></div><?php endif; ?>
 				<?php if (isset($check['total'])): ?>
 					<p class="shop-readiness-count"><?php echo $this->escape($this->translate('ADMIN_GOLIVE_FINDINGS') . ': ' . $check['total']); ?>
 					<?php if ($check['hidden']): ?> · <?php echo $this->escape($this->translate('ADMIN_GOLIVE_HIDDEN') . ': ' . $check['hidden']); ?><?php endif; ?></p>
