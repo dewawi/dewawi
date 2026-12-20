@@ -687,7 +687,7 @@
             "class": "MediaController",
             "file": "application/controllers/MediaController.php",
             "implementation": "MediaController",
-            "line": 385,
+            "line": 387,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -758,7 +758,7 @@
             "class": "Items_InventoryController",
             "file": "application/modules/items/controllers/InventoryController.php",
             "implementation": "Items_InventoryController",
-            "line": 152,
+            "line": 151,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
