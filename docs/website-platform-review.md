@@ -29,7 +29,7 @@ Each point below needs a business decision, a data model or theme change, or wor
 - **Favicon per website**: the public layout has no icon link, so every website shows the DEWAWI icon from `/favicon.ico`.
   - Proposal: one nullable column `shop.favicon varchar(255) DEFAULT NULL` holding a public media path of the tenant, chosen with the existing public media picker and checked like other block pictures.
   - `site.phtml` writes `<link rel="icon">` only when it is set; otherwise nothing changes.
-  - Planned DDL: `ALTER TABLE shop ADD COLUMN favicon varchar(255) DEFAULT NULL AFTER theme;` plus `structure.sql`.
+  - Planned DDL: `ALTER TABLE shop ADD COLUMN favicon varchar(255) DEFAULT NULL;`, and the same column at the end of the `shop` columns in `structure.sql`, so new and upgraded installations have the same column order. Without `AFTER`, the update session confirms it can run in the browser (M2G) on all supported MariaDB versions; it is a 1.3.0 feature, and its transition and number are fixed only when it is created.
   - Not implemented: there is no open transition.
 - **Domain verification** for future SaaS self-service domains: see [website addresses](site-domain-verification.md).
 
