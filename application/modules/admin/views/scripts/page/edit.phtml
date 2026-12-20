@@ -5,7 +5,6 @@ $this->headTitle($this->title);
 
 echo $this->Messages();
 echo $this->TinyMCE();
-echo $this->FileManager();
 
 $publication = is_array($this->pagePublication ?? null) ? $this->pagePublication : [];
 $preview = is_array($this->pagePreview ?? null) ? $this->pagePreview : null;
