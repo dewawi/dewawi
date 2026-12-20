@@ -10,8 +10,10 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[2]
-# Ignored installation files that exist only on some installations; the mail key protects stored IMAP passwords.
-OPTIONAL_CONFIGS = ('configs/magento.ini', 'configs/mail-credentials.key', 'configs/mail.ini')
+# Ignored installation files that exist only on some installations (.gitignore); the mail key protects stored
+# mailbox, SMTP and eBay passwords, the update storage files pin the private update state directory.
+OPTIONAL_CONFIGS = ('configs/albis.env', 'configs/magento.ini', 'configs/mail-credentials.key', 'configs/mail.ini', 'configs/site.ini',
+                    'configs/update-storage.json', 'configs/update-storage.ready.json')
 checks = 0
 
 
@@ -195,6 +197,10 @@ def fixture_files(source):
         'configs/magento.ini': b'[production]\nurl = example.invalid\n',
         'configs/mail-credentials.key': b'DEWAWI-MAIL-KEY-1 synthetic-test-key-material\n',
         'configs/mail.ini': b'[network]\nallow[] = "192.0.2.0/24"\n',
+        'configs/site.ini': b'[administration]\nurl[] = "https://erp.example.invalid/"\n',
+        'configs/albis.env': b'ALBIS_SYNTHETIC=1\n',
+        'configs/update-storage.json': b'{"format":1,"path":"/private/example"}\n',
+        'configs/update-storage.ready.json': b'{"format":1,"locator":"synthetic"}\n',
         'files/mail/0/7/1/ab/' + 'ab' * 32 + '.eml': b'Subject: synthetic\r\n\r\nbody\r\n',
         # Writing email (E3): a private draft attachment and the prepared copy of a sent message.
         'files/mail/0/7/draft/5/' + 'cd' * 32: b'%PDF-1.4 synthetic draft attachment',
@@ -236,7 +242,7 @@ def test_code(work, commit):
           'ignored installation secret was included in code archive')
     with tarfile.open(archive) as handle:
         names = set(handle.getnames())
-    check(not names & {'configs/database.ini', 'configs/mail-credentials.key', 'configs/mail.ini'},
+    check(not names & {'configs/database.ini'}.union(OPTIONAL_CONFIGS),
           'ignored installation secrets were included in code archive')
 
 
@@ -286,6 +292,8 @@ def test_files(work):
     check(all((restored / name).read_bytes() == (source / name).read_bytes() for name in ('files/mail/0/7/draft/5/' + 'cd' * 32, 'files/mail/0/7/send/ef/' + 'ef' * 32 + '.eml',
                                                                               'files/mail/0/7/knowledge/12/' + '12' * 32, 'files/library/0/7/7/34/' + '34' * 32)),
           'draft attachments, prepared sent messages, company knowledge or the documents library not restored unchanged')
+    check(all((restored / name).read_bytes() == (source / name).read_bytes() and stat.S_IMODE((restored / name).stat().st_mode) == 0o600
+              for name in OPTIONAL_CONFIGS), 'installation settings (site.ini, albis.env, update storage) not restored unchanged with mode 0600')
     check(not any((restored / name).exists() for name in ('cache', 'session', 'logs')),
           'runtime directories were restored')
 

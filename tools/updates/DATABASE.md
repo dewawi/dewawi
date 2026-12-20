@@ -448,13 +448,21 @@ the pause the start had begun.
 
 Before approving, the operator should hold a consistent backup of:
 
-- the complete database, including `dewawi_schema_migration` and `dewawi_system_update`;
-- configuration under `configs/` (at least `database.ini`, `mail.ini` and, where used, the
-  website settings `site.ini`);
-- `configs/mail-credentials.key` — without it stored mailbox and SMTP passwords cannot be decrypted;
+- the complete database, including `dewawi_schema_migration` and `dewawi_system_update`
+  (the update evidence of this mode);
+- the installation's own files under `configs/`, as far as present: `database.ini`,
+  `mail.ini`, the website settings `site.ini`, `magento.ini`, `albis.env` and the
+  update storage selection `update-storage.json`/`update-storage.ready.json`;
+- `configs/mail-credentials.key` — without it stored mailbox, SMTP and eBay passwords
+  cannot be decrypted;
 - file storage under `files/` (including `files/mail`, the document library `files/library`,
-  documents and attachments) and `media/`. After a restore into another folder, repeat the
-  [library protection check](../../docs/documents.md#file-storage-fileslibrary).
+  documents and attachments; not the temporary `files/import`), the public `media/`
+  and the own website themes under `templates/`. After a restore into another folder,
+  repeat the [library protection check](../../docs/documents.md#file-storage-fileslibrary);
+- in the hosting and worker modes also their update state directory (approvals,
+  evidence, results), which lies outside the installation.
+
+`cache/`, `logs/` and `session/` are regenerated and need no backup.
 
 Restore database and files from the same point in time and never edit the
 migration history by hand. The application neither takes nor verifies backups;
