@@ -5,11 +5,15 @@ from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import tempfile
 import time
 from urllib.parse import urlencode
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 ROOT = Path(__file__).resolve().parents[2]
 # A GET on the POST-only action answers 405 with the method message (ErrorController, 29dc9e89).

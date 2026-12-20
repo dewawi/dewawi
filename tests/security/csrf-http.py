@@ -5,11 +5,15 @@ from http.cookies import SimpleCookie
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import tempfile
 import time
 from urllib.parse import urlencode
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 ROOT = Path(__file__).resolve().parents[2]
 

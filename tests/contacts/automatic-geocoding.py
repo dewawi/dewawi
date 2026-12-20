@@ -1,6 +1,7 @@
 """Run the automatic geocoding worker with disposable SQL and mocked HTTP only."""
 from pathlib import Path
 import os
+import signal
 import socket
 import json
 import urllib.request
@@ -8,6 +9,9 @@ import urllib.error
 import subprocess
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 
 root = Path(__file__).resolve().parents[2]

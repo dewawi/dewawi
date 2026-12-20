@@ -7,12 +7,16 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
 import urllib.request
 import urllib.error
 import urllib.parse
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()

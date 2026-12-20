@@ -4,9 +4,13 @@ The PHP part runs from a mirror installation below the disposable directory, so 
 operator tool use only that directory. No network connection is opened."""
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 root = Path(__file__).resolve().parents[2]
 # Last commit with the mail credential class before eBay used it: its formats must stay readable in both directions.

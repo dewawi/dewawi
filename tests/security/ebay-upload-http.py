@@ -15,6 +15,7 @@ from pathlib import Path
 import pwd
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -26,6 +27,9 @@ import zipfile
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sftp_server import HostKey, SftpServer  # noqa: E402
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 apache = shutil.which('apache2')
 if not apache:

@@ -7,11 +7,15 @@ import os
 from pathlib import Path
 import pwd
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
 import time
 from urllib.parse import urlencode
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 root = Path(__file__).resolve().parents[2]
 apache = shutil.which("apache2")

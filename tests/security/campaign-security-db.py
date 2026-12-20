@@ -1,8 +1,12 @@
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 # Isolated MariaDB without networking; mail delivery is simulated and only temporary files are written.
 root = Path(__file__).resolve().parents[2]

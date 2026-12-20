@@ -7,12 +7,16 @@ import html
 import json
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 
 ROOT = Path(__file__).resolve().parents[2]

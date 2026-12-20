@@ -1,9 +1,13 @@
 """Test diagnosis and the manual geocoding CLI against a disposable database only."""
 from pathlib import Path
 import os
+import signal
 import subprocess
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 
 root = Path(__file__).resolve().parents[2]

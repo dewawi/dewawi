@@ -8,6 +8,7 @@ import base64
 import grp
 import hashlib
 import http.client
+import signal
 import urllib.error
 import urllib.parse
 import importlib.util
@@ -26,6 +27,9 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from urllib.parse import urlencode
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 root = Path(__file__).resolve().parents[2]
 apache = shutil.which('apache2')

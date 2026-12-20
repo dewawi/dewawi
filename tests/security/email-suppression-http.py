@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -13,6 +14,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 root = Path(__file__).resolve().parents[2]
 front = root / 'tests/security/fixtures/email-suppression-http.php'

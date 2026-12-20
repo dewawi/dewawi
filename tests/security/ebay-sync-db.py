@@ -1,8 +1,12 @@
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 # Isolated MariaDB without networking; the PHP test also uses a simulated SFTP client and temporary files only.
 work = Path(tempfile.mkdtemp(prefix='dewawi-ebay-sync-db-'))

@@ -1,10 +1,14 @@
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
 import importlib.util
 import sys
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 # Only this disposable, networkless server is used by the database regression.
 work = Path(tempfile.mkdtemp(prefix='dewawi-document-recovery-db-'))

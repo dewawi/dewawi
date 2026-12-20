@@ -4,8 +4,12 @@ from html.parser import HTMLParser
 from pathlib import Path
 import json
 import re
+import signal
 import subprocess
 import tempfile
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 
 class ResultParser(HTMLParser):

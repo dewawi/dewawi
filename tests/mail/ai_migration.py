@@ -18,9 +18,13 @@ import json
 import os
 import runpy
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKUP = runpy.run_path(str(ROOT/'tests/install/backup-restore.py'), run_name='dewawi_backup_restore')

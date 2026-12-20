@@ -1,5 +1,9 @@
 from pathlib import Path
 import subprocess, tempfile, time, shutil
+import signal
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 root=Path(__file__).parent
 work=Path(tempfile.mkdtemp(prefix='dewawi-suppression-db-'))
 server=None

@@ -1,5 +1,6 @@
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -8,6 +9,9 @@ import socket as socket_module
 import urllib.request
 import importlib.util
 import sys
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 work = Path(tempfile.mkdtemp(prefix='dewawi-deletion-db-'))
 server = None

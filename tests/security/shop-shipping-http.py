@@ -3,6 +3,10 @@ from pathlib import Path
 import html, http.cookiejar, json, os, re, shutil, socket, subprocess, sys, tempfile, time
 from html.parser import HTMLParser
 import urllib.error, urllib.parse, urllib.request
+import signal
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 ROOT = Path(__file__).resolve().parents[2]
 work = Path(sys.argv[1]).resolve()
 if not str(work).startswith('/tmp/dewawi-migrations-shipping-'):

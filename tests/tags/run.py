@@ -1,6 +1,7 @@
 """Run internal tag regressions only against disposable local services."""
 from pathlib import Path
 import os
+import signal
 import subprocess
 import tempfile
 import time
@@ -12,6 +13,9 @@ import urllib.error
 import http.cookiejar
 import re
 import sys
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 integrity_only = "--integrity-only" in sys.argv
 

@@ -1,9 +1,13 @@
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 suite = sys.argv[1] if len(sys.argv) > 1 else 'attribute-import-db.php'
 if suite not in ('attribute-import-db.php', 'product-import-db.php', 'product-excel-db.php'):

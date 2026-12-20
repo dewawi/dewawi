@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 import pwd
 import shutil
+import signal
 import socket
 import subprocess
 import tarfile
@@ -19,6 +20,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, urlencode
 import zipfile
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 try:
     import brotli

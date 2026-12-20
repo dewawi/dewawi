@@ -1,5 +1,9 @@
 from pathlib import Path
 import tempfile, subprocess, time, shutil
+import signal
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 # Run the real installer against a disposable server, never an existing database.
 work = Path(tempfile.mkdtemp(prefix='dewawi-install-db-'))

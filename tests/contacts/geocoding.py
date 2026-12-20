@@ -1,8 +1,12 @@
 """Exercise geocoding with a disposable MariaDB and mocked HTTP responses only."""
 from pathlib import Path
+import signal
 import subprocess
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 
 with tempfile.TemporaryDirectory(prefix='dewawi-geocoding-') as directory:

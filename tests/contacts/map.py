@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import signal
 import socket
 import subprocess
 import tempfile
@@ -9,6 +10,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 
 root = Path(__file__).resolve().parents[2]

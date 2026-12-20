@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 import json
 import os
 import shutil
+import signal
 import socket as socket_module
 import subprocess
 import tempfile
@@ -13,6 +14,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import runpy
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 
 def check(condition, message):

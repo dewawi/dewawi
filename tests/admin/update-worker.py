@@ -4,6 +4,9 @@ from pathlib import Path
 from html.parser import HTMLParser
 import concurrent.futures, hashlib, html, http.cookiejar, json, os, re, runpy, shutil, signal, socket, subprocess, sys, tempfile, time
 import urllib.error, urllib.parse, urllib.request
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 ROOT = Path(__file__).resolve().parents[2]
 checks = 0
 

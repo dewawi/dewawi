@@ -1,5 +1,6 @@
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -12,6 +13,9 @@ import json
 import hashlib
 from email.parser import BytesParser
 from email import policy
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 messages = []
 class FixtureSmtp(socketserver.StreamRequestHandler):

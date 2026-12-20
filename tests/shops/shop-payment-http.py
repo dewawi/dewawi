@@ -5,12 +5,16 @@ import http.cookiejar
 import json
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 origin = sys.argv[1]
 work = Path(sys.argv[2])
 if not origin.startswith('http://127.0.0.1:') or not str(work).startswith('/tmp/dewawi-migrations-shipping-'):

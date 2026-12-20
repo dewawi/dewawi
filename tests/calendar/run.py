@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import tempfile
@@ -10,6 +11,9 @@ import json
 import threading
 import socketserver
 import uuid
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 root = Path(__file__).resolve().parents[2]
 work = Path(tempfile.mkdtemp(prefix='dewawi-calendar-'))

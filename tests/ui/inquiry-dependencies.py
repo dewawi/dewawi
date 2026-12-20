@@ -1,8 +1,12 @@
 """Run actual dynamic-form markup and dependency JavaScript in isolated Chromium."""
 from html import escape
 from pathlib import Path
+import signal
 import subprocess
 import tempfile
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 root = Path(__file__).resolve().parents[2]
 source = (root / 'js/shops.js').read_text()

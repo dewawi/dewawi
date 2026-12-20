@@ -1,8 +1,12 @@
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 # Only the disposable socket server below is used; no installed database is contacted.
 work = Path(tempfile.mkdtemp(prefix='dewawi-document-completeness-'))

@@ -2,8 +2,12 @@
 from pathlib import Path
 import json
 import os
+import signal
 import subprocess
 import tempfile
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 root = Path(__file__).resolve().parents[2]
 forms = {}

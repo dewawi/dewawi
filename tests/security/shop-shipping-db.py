@@ -1,6 +1,10 @@
 """C4A.2: frozen-release upgrade, development fresh schema and shipping fixtures only."""
 from pathlib import Path
 import json, os, socket, subprocess, tempfile, time
+import signal
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 ROOT = Path(__file__).resolve().parents[2]
 with tempfile.TemporaryDirectory(prefix='dewawi-migrations-shipping-') as directory:
     work = Path(directory)

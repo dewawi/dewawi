@@ -4,6 +4,7 @@ from email import policy
 from email.parser import BytesParser
 import json
 from pathlib import Path
+import signal
 import socketserver
 import ssl
 import subprocess
@@ -16,6 +17,9 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'tests/mail'))
 from imap_server import make_pki  # noqa: E402
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 DEFAULT_ENVELOPE = dict(to=['receiver@xn--bcher-kva.invalid'], cc=['cc@example.invalid'], bcc=['bcc@example.invalid'])
 
 

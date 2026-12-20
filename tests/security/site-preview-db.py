@@ -4,9 +4,13 @@ Run with: python3 -B tests/security/site-preview-db.py. The PHP part uses a key 
 below the disposable directory only; no web server and no network connection."""
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 root = Path(__file__).resolve().parents[2]
 work = Path(tempfile.mkdtemp(prefix='dewawi-site-preview-db-'))

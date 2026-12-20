@@ -3,6 +3,10 @@
 from pathlib import Path
 import hashlib, html, json, os, re, shutil, socket, subprocess, sys, tempfile, time
 import urllib.error, urllib.request
+import signal
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 ROOT = Path(__file__).resolve().parents[2]
 checks = 0

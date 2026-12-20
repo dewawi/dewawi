@@ -2,11 +2,15 @@ from hashlib import sha256
 from pathlib import Path, PurePosixPath
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import tarfile
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 
 ROOT = Path(__file__).resolve().parents[2]

@@ -9,6 +9,7 @@ import json
 import random
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import tempfile
@@ -17,6 +18,9 @@ import urllib.parse
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 
 ROOT = Path(__file__).resolve().parents[2]

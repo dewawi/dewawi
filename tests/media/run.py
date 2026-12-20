@@ -4,11 +4,15 @@ documents before their update on a second database without their tables. Synthet
 from pathlib import Path
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 sys.dont_write_bytecode = True
 root = Path(__file__).resolve().parents[2]

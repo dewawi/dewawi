@@ -1,8 +1,12 @@
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
+
+# Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 work = Path(tempfile.mkdtemp(prefix='dewawi-email-message-status-db-'))
 server = None
