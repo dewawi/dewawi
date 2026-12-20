@@ -198,7 +198,7 @@ if ($moved):
 <section class="dw-alert dw-alert--<?php echo $moved['remaining'] || $moved['unclear'] ? 'warning' : ($moved['waiting'] ? 'info' : 'success'); ?> dw-mail-moved" role="status" data-mail-moved="<?php echo (int)$moved['id']; ?>">
 	<?php if ($moved['moved']): ?><p><strong><?php echo $e(sprintf($this->translate($moved['restore'] ? 'MAIL_MOVED_BACK' : 'MAIL_MOVED'), $movedTo, $moved['moved'])); ?></strong></p><?php endif; ?>
 	<?php if ($moved['waiting']): ?><p data-mail-moved-waiting><?php echo $e(sprintf($this->translate('MAIL_MOVE_WAITING'), $moved['waiting'])); ?></p><?php endif; ?>
-	<?php foreach ($moved['remaining'] as $reason => $count): ?><p data-mail-moved-remaining="<?php echo $e($reason); ?>"><?php echo $e(sprintf($this->translate('MAIL_MOVE_REMAINING'), $count) . ' ' . $this->translate('MAIL_MOVE_REASON_' . strtoupper($reason))); ?></p><?php endforeach; ?>
+	<?php foreach ($moved['remaining'] as $left => $number): ?><p data-mail-moved-remaining="<?php echo $e($left); ?>"><?php echo $e(sprintf($this->translate('MAIL_MOVE_REMAINING'), $number) . ' ' . $this->translate('MAIL_MOVE_REASON_' . strtoupper($left))); ?></p><?php endforeach; ?>
 	<?php if ($moved['unclear']): ?><p data-mail-moved-unclear><?php echo $e(sprintf($this->translate('MAIL_MOVE_UNCLEAR'), $moved['unclear'])); ?></p><?php endif; ?>
 	<?php if ($moved['back']): ?>
 	<form class="dw-mail-inline" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'moveback'], 'default', true)); ?>" data-autosave="false">

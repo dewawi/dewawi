@@ -53,6 +53,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - Go-live-Prüfung: Fehlende Shop-E-Mail-Vorlagen werden verständlich benannt (Bestellbestätigung,
   Kontaktformular, Anfragebestätigung), mit dem Hinweis, dass sie noch nicht in der Website-Verwaltung
   gepflegt werden.
+- E-Mail: Nach einem Verschieben, bei dem Nachrichten liegen blieben, brach die Nachrichtenliste mit einem
+  Fehler ab, wenn der Benutzer mehrere Postfächer hat oder offene Vorgänge zuerst gereiht werden; sie wird
+  wieder vollständig angezeigt (seit 1.2.0).
 
 ### Sicherheit
 

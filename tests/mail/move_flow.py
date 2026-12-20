@@ -253,6 +253,17 @@ status, junk = owner.script('/mail/index/move', dict(fresh, target='junk'))
 status, refused = owner.script('/mail/index/move', dict(stale, target='trash', token='c' * 32))
 check(junk['state'] == 'done' and status == 200 and refused['ok'] is False and refused['state'] == 'changed' and refused['message'] == 'Die Nachricht liegt inzwischen an einem anderen Ort und bleibt dort.'
       and located() == {'INBOX': 59, 'Junk': 1} and server('Trash') == [], f'Moved elsewhere meanwhile: it stays there: {refused}')
+# The list with the outcome of a move that left a message (stored as the move records it), with the navigation of several
+# mailboxes (2401 reads "Lager" meanwhile) and the open matters first: 1.2.0 failed there once it had named the reason.
+left = php(f"""$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => {team}, 'userid' => 2401, 'created' => gmdate('Y-m-d H:i:s')]);
+    $db->insert('mailmove', ['clientid' => 1, 'mailboxid' => {own}, 'userid' => 2401, 'token' => str_repeat('d', 32), 'folder' => 'INBOX', 'target' => 'Trash', 'targetrole' => 'trash',
+    'state' => 'done', 'total' => 1, 'created' => gmdate('Y-m-d H:i:s'), 'finished' => gmdate('Y-m-d H:i:s')]); $move = (int)$db->lastInsertId();
+    $db->query("INSERT INTO mailmoveitem (moveid, clientid, mailmessageid, uidvalidity, uid, state, reason) SELECT ?, clientid, id, uidvalidity, uid, 'remaining', 'changed' FROM mailmessage WHERE id = ?", [$move, {ids[2]}]);
+    echo json_encode($move);""")
+for path in [f'/mail/index?mailbox={own}&moved={left}', f'/mail/index?moved={left}', f'/mail/index?mailbox={own}&view=open&moved={left}']:
+    status, outcome, _ = owner.get(path)
+    check(status == 200 and 'data-mail-moved-remaining="changed"' in outcome and 'dw-mail-nav__all' in outcome and '</html>' in outcome, f'The outcome of a move that left a message: {path} {status} {outcome[-400:]}')
+php(f"$db->query('DELETE FROM mailmoveitem WHERE moveid = {left}'); $db->query('DELETE FROM mailmove WHERE id = {left}'); $db->query('DELETE FROM mailboxuser WHERE mailboxid = {team} AND userid = 2401');")
 owner.script('/mail/index/moveback', dict(junk['back'], mailbox=own))
 # The combined list: the move of one row of a shared mailbox, named for every member, and undone.
 status, result = member.script('/mail/index/move', dict(acts(member.get('/mail/index')[1])[list(teamrows)[0]]['fields'], target='trash'))
