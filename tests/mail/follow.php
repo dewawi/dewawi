@@ -76,10 +76,12 @@ $day = static fn(int $days) => $today->modify(($days >= 0 ? '+' : '') . $days . 
 $ini = BASE_PATH . '/configs/mail.ini';
 $original = file_get_contents($ini);
 $access = $db->fetchAll('SELECT * FROM mailaiaccess WHERE clientid = 1');
-register_shutdown_function(static function () use ($ini, $original, $db, $access): void {
+// Also after a failed check: later suites expect no mailbox of these with hints switched on.
+register_shutdown_function(static function () use ($ini, $original, $db, $access, $own, $team): void {
 	file_put_contents($ini, $original);
 	$db->query('DELETE FROM mailaiaccess WHERE clientid = 1');
 	foreach ($access as $row) $db->insert('mailaiaccess', $row);
+	$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$own, $team]]);
 	Mail_Service_Ai::reset();
 });
 file_put_contents($ini, preg_replace('/^\[ai\].*\z/ms', '', $original) . "[ai]\ncalls_per_run = 5\n");
@@ -197,12 +199,17 @@ $change(2901, $vague, 'deadline', $day(4), $revision($vague));
 $kept = $follow(2901)->state($inbox(2901)->message($vague))['matter']['deadline'] === $day(4) && $open(2901, $own)[$vague]['duedate'] === $day(4);
 $db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $own]);
 check($shownBefore && $hidden && $kept && $change(2901, $vague, 'deadline', 'auto', $revision($vague)) === 'follow_deadline', 'Hints off: no AI deadline shown, the confirmed day kept');
-// Follow-ups: tomorrow, next week, a day, today, removed.
+// Follow-ups: tomorrow, today, next week, the same day again, removed. Next week starts from today, which always lies
+// before the Monday of next week (on a Sunday that Monday is tomorrow).
 $later = $import($own, 'Rückruf vereinbart');
 $result($later, 'Sonstiges');
 check($change(2901, $later, 'followup', 'tomorrow', 0) === 'follow_followup' && $open(2901, $own)[$later]['followup'] === $day(1) && $rank(2901, $later) === 5, 'Follow-up tomorrow: waiting until then');
-check($change(2901, $later, 'followup', 'week', $revision($later)) === 'follow_followup' && $open(2901, $own)[$later]['followup'] === $today->modify('monday next week')->format('Y-m-d'), 'Next week: its Monday');
 check($change(2901, $later, 'followup', $day(0), $revision($later)) === 'follow_followup' && $rank(2901, $later) === 1, 'Due today');
+$monday = $today->modify('monday next week')->format('Y-m-d');
+check($change(2901, $later, 'followup', 'week', $revision($later)) === 'follow_followup' && $open(2901, $own)[$later]['followup'] === $monday, 'Next week: its Monday');
+$before = [$revision($later), count($follow(2901)->state($inbox(2901)->message($later))['log'])];
+check($change(2901, $later, 'followup', 'week', $revision($later)) === 'follow_unchanged' && $open(2901, $own)[$later]['followup'] === $monday
+	&& [$revision($later), count($follow(2901)->state($inbox(2901)->message($later))['log'])] === $before, 'The same day again: unchanged, no new revision or history entry');
 check($change(2901, $later, 'followup', 'none', $revision($later)) === 'follow_followup' && $rank(2901, $later) === 0, 'Removed');
 // Done is done: a follow-up does not reopen it; reopening shows it again.
 $change(2901, $later, 'followup', $day(0), $revision($later));
@@ -287,6 +294,4 @@ $zone = new DateTimeZone((string)($db->fetchOne('SELECT timezone FROM config WHE
 $expected = Mail_Service_Deadline::resolve('bis morgen', (string)$db->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$asked]), $zone);
 $job = $db->fetchRow('SELECT state, deadline, duedate FROM mailai WHERE mailmessageid = ?', [$asked]);
 check($job['state'] === 'done' && $job['deadline'] === 'bis morgen' && $job['duedate'] === $expected && $expected !== null, 'The worker stores the words and the day they name: ' . json_encode($job));
-// Later suites expect no mailbox of these with hints switched on.
-$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$own, $team]]);
 echo "PASS: $checks open matter and follow-up checks\n";
