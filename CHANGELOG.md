@@ -19,6 +19,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - Produktseite im Katalogbetrieb: Ohne Anfragen führt „Frage zum Produkt stellen“ zur veröffentlichten Seite
   mit Kontaktformular. In der Produktliste führt das Bild zum Produkt statt zur Bilddatei.
 - Kategorien: Ohne eigenen Meta-Titel trennt der Seitentitel Kategorie, Untertitel und Oberkategorie lesbar.
+- Website-, CMS- und Shop-Plattform: Befunde nach 1.2.0 und vorgeschlagene Folgephase (Favicon je Website,
+  Shop-E-Mail-Vorlagen, Sprachversionen u. a.) in
+  [docs/website-platform-review.md](docs/website-platform-review.md).
 
 ### Fehlerbehebungen
 

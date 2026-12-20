@@ -1,0 +1,69 @@
+# Website, CMS and shop platform: review after 1.2.0
+
+Status 2026-12-21. Review of the editorial workflows, the public presentation, SEO and the operating modes (company website, catalogue with inquiries, full shop) after release 1.2.0. It builds on the finished 1.2.0 functions (website administration, go-live check, website copy, themes, local frontend libraries, public media picker, internal links, [drafts and preview](cms-drafts.md), product selection links, inquiries, guest checkout, [media protection](public-media.md)) and does not redo them. Checked with synthetic data through the real front controller, in German and English, at 320, 390, 768, 1280 and 1440 px.
+
+## Fixed (1.2.x)
+
+- **Add buttons**: since the POST-only rule of 1.1.9, the buttons that create pages, menus, menu items, sub-items and page blocks were plain links. Every click ended with "Diese Anfrage ist mit der verwendeten HTTP-Methode nicht zulässig". They are now sent as POST with the CSRF token, like the other actions that create records (`data-method="post"`).
+- **Menu items**, when created or saved, accept only a menu of the user's own websites, a parent item from the same menu outside the item's own branch, and pages and categories of the same website. The menu of an item cannot be changed. Before, a forged request could attach a menu item of the own tenant to another tenant's menu, item, page or category, or below the item itself. Public menus stayed tenant-scoped, so nothing foreign was shown.
+- **Help for "Veröffentlicht"** no longer says that changes go online at once. It now explains drafts: changes to published pages become public only with "Änderungen veröffentlichen".
+- **Draft notice in the block editor**: the text wraps beside the button instead of squeezing it on narrow screens.
+- **Product list**: the "+" expander has an accessible name ("Kurzinfo zu … ein- oder ausblenden").
+- **Go-live check, e-mail templates**: names the missing templates in plain words (order confirmation, contact form, inquiry confirmation) instead of internal identifiers. It says that the templates are not yet maintained in the website administration.
+
+## Improved (1.3.0)
+
+- **Menu position** is a choice ("Hauptnavigation oben", "Schaltflächen oben rechts", "Fußzeile", "Nicht angezeigt") instead of free text that only worked when spelled like the layout. A stored custom position stays selectable and is labelled as such. The menu list shows the same names.
+- **Page list**: the parent page is shown by name and links to it ("Hauptseite" for top-level pages), instead of a number under "Überkategorie". Pages with unpublished draft changes are marked "Unveröffentlichte Änderungen". The website column is called "Website".
+- **Page form**: the language field had no choices and no effect (a website has one language; language versions are separate websites below their own path) and is gone. Meta title and description explain what is used without an entry and how much the search result shows.
+- **Product page in catalogue mode**: without inquiries, a product page offers "Frage zum Produkt stellen". It leads to the first published page of the website with an active contact form. Inactive, deleted or drafted blocks, unpublished pages and other tenants' pages are never used. Without a contact form there is no button. The product selection entry is unchanged.
+- **Product list**: the picture leads to the product like its name (before: to the raw image file). It is left out of the keyboard order, so each product is announced once.
+- **Category title** in the browser tab and search results without its own meta title: "Category - subtitle - parent category - website" instead of the parts run together.
+
+## Remaining findings and follow-up phase
+
+Each point below needs a business decision, a data model or theme change, or work in another session's area. None needs a page builder.
+
+### Needs a migration (transition to be agreed with the update session and version planning)
+
+- **Favicon per website**: the public layout has no icon link, so every website shows the DEWAWI icon from `/favicon.ico`.
+  - Proposal: one nullable column `shop.favicon varchar(255) DEFAULT NULL` holding a public media path of the tenant, chosen with the existing public media picker and checked like other block pictures.
+  - `site.phtml` writes `<link rel="icon">` only when it is set; otherwise nothing changes.
+  - Planned DDL: `ALTER TABLE shop ADD COLUMN favicon varchar(255) DEFAULT NULL AFTER theme;` plus `structure.sql`.
+  - Not implemented: there is no open transition.
+- **Domain verification** for future SaaS self-service domains: see [website addresses](site-domain-verification.md).
+
+### Needs a business decision
+
+- **Shop e-mail templates** (order confirmation, contact form, inquiry confirmation) can only be created by the operator; the go-live check blocks without them. The e-mail module has no management for them and none is planned. Decide whether the website administration gets a small template editor or whether sensible defaults ship with new websites.
+- **New blocks start inactive**: they do not show in the preview until they are activated, and nothing says so. Options: start new blocks active on unpublished pages and in drafts (both are not public until published), or show a hint in the preview. The default was kept, because it changes what editors are used to.
+- **Page picture** (`page.image`): editable but not shown on the website. Either use it as the social-media picture (`og:image`) or remove it from the form.
+- **Language versions**: one language per website. Language versions are separate websites below their own path, without `hreflang` links between them. A link between corresponding pages would need a mapping table.
+
+### Usability and presentation (no data model)
+
+- Block type names use jargon ("Hero", "Call to Action", "Trust-Zeile"). Plain names with a short description in the type selection would help, together with the design session.
+- Go-live and website texts still use technical terms ("Kategorie-IDs", "Artikel-IDs", "Datensatz bearbeiten", "Technischer Konfigurationsstand").
+- The website list shows technical columns (language code, "Aktiv 1"). Its heading says "Shops" while the navigation says "Websites".
+- The category editor shows "Sprache" and "Mandant" fields without choices.
+- An empty side card appears on all administration edit pages (global layout, design session).
+- Search results show neither picture nor price. Category and product pages leave large empty areas on wide screens. Image captions repeat the product title. The start page can show "Leere Kategorie".
+- **Reusable content**: copying a page already serves as a page template (it copies its blocks and starts unpublished). Copying a single block to another page would reuse the existing copy action with a target page and needs no new table. Shared blocks that change everywhere at once would need a data model and are not proposed.
+
+### Other areas
+
+- **Shop orders**: the "new contact" link in the order view is a plain link to `contacts/contact/add` and gets the same 405 as the add buttons above. It is to be fixed with the owners of the contacts and shop order views.
+- **Sales quotes**: `sales/models/List/Quotes.php` builds add links in the same way; not checked here.
+- The website resolver still serves websites of deleted tenants (`client.deleted = 1`); reported by the security session for a separate change.
+
+## Tests
+
+- `tests/site/site-admin-add-http.py` covers the add buttons:
+  - POST with token, GET refused;
+  - own tenant only, foreign parents refused;
+  - menu item saves limited to the offered choices;
+  - draft blocks for published pages;
+  - without the administration right, nothing is created.
+- `tests/site/product-actions-http.py` covers:
+  - the contact link, the product list picture and the expander name;
+  - drafts that stay out of the page, the search and the sitemap.
