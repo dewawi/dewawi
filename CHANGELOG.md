@@ -31,6 +31,8 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   wieder an (seit 1.1.9).
 - Seiten: Die Hilfe zu „Veröffentlicht“ beschreibt nun die Entwürfe: Änderungen an veröffentlichten Seiten
   werden erst mit „Änderungen veröffentlichen“ öffentlich.
+- Seitenblöcke: Der Entwurfshinweis im Blockeditor bricht auf schmalen Bildschirmen um, statt die
+  Schaltfläche „Zur Seite“ zu stauchen.
 
 ### Sicherheit
 

@@ -11,8 +11,9 @@ echo $this->MediaPicker();
 echo $this->SiteLinkTargets((int)$this->shopid);
 
 if ($this->draftid) : ?>
-	<div class="dw-alert dw-alert--info">
-		<span><?php echo $this->translate('ADMIN_PAGEBLOCK_DRAFT_INFO'); ?></span>
+	<?php // Same layout as the publication status of the page: the text wraps, the button keeps its size. ?>
+	<div class="dw-alert dw-alert--info dw-page-publication">
+		<span class="dw-page-publication__status"><?php echo $this->translate('ADMIN_PAGEBLOCK_DRAFT_INFO'); ?></span>
 		<a class="dw-btn" href="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'page', 'action' => 'edit', 'id' => (int)$this->pageid], null, true)); ?>"><?php echo $this->translate('ADMIN_PAGEBLOCK_DRAFT_PAGE'); ?></a>
 	</div>
 <?php endif;
