@@ -405,6 +405,7 @@ return array(
 	'SHOPS_CHECKOUT_TAX_UNKNOWN' => 'Not fully known',
 	'SHOPS_CHECKOUT_NO_PAYMENT' => 'No payment is processed through this checkout.',
 	'SHOPS_CHECKOUT_NEXT_STEPS' => 'We will review your order and contact you about the next steps. Please keep your order number.',
+	'SHOPS_ITEM_CONTACT' => 'Ask about this product',
 	'SHOPS_ITEM_DETAILS_TOGGLE' => 'Show or hide the summary of %s',
 	'SHOPS_CHECKOUT_DETAILS' => 'Show saved order details',
 	'SHOPS_CHECKOUT_NO_RECEIPT' => 'No confirmation available',

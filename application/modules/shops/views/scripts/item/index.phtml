@@ -224,6 +224,15 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 					<?php endif; ?>
 					<?php if($this->siteContext->hasFeature('inquiry')) : ?>
 						<button class="btn btn-info btn-lg" type="button" data-show-section="inquiry"><?php echo $this->translate('SHOPS_SEND_INQUIRY'); ?></button>
+					<?php else : ?>
+						<?php
+						// Without inquiries, questions about the product go to the published page with the contact form.
+						$contactPage = $this->siteContext->hasFeature('contact') ? $this->PageWithBlock('contact') : null;
+						$contactUrl = !$contactPage ? null : (($contactPage['type'] ?? '') === 'home' ? $this->baseUrl('/') : $this->SlugUrl('page', (int)$contactPage['id']));
+						?>
+						<?php if($contactUrl) : ?>
+							<a class="btn btn-outline-primary btn-lg" href="<?php echo $this->escape($contactUrl); ?>"><?php echo $this->translate('SHOPS_ITEM_CONTACT'); ?></a>
+						<?php endif; ?>
 					<?php endif; ?>
 				</div>
 				<?php if (!empty($this->selection['available'])) : ?>

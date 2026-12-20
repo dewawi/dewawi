@@ -404,6 +404,7 @@
 	'SHOPS_CHECKOUT_TAX_UNKNOWN' => 'Nicht vollständig bekannt',
 	'SHOPS_CHECKOUT_NO_PAYMENT' => 'Über diesen Checkout wird keine Zahlung ausgeführt.',
 	'SHOPS_CHECKOUT_NEXT_STEPS' => 'Wir prüfen Ihre Bestellung und melden uns zur weiteren Abwicklung. Bitte bewahren Sie Ihre Bestellnummer auf.',
+	'SHOPS_ITEM_CONTACT' => 'Frage zum Produkt stellen',
 	'SHOPS_ITEM_DETAILS_TOGGLE' => 'Kurzinfo zu %s ein- oder ausblenden',
 	'SHOPS_CHECKOUT_DETAILS' => 'Gespeicherte Bestelldaten anzeigen',
 	'SHOPS_CHECKOUT_NO_RECEIPT' => 'Keine Bestätigung verfügbar',

@@ -232,7 +232,8 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 									<?php if($previewImage) : ?>
 										<div class="image-grid dw-product-list__thumbnail">
 											<div class="image">
-												<a href="<?php echo $this->baseUrl(); ?>/media/images/<?php echo $this->escape($previewImage['url']); ?>" target="_blank">
+												<?php // The picture leads to the product like its name; the name link is the one announced to screen readers. ?>
+												<a href="<?php echo $this->escape($itemUrl ?: $this->baseUrl() . '/media/images/' . $previewImage['url']); ?>" tabindex="-1" aria-hidden="true">
 												<?php
 												$imageAlt = trim((string)($previewImage['title'] ?? '')) ?: (string)$item->title;
 												echo $this->SiteImage('/media/images/' . (string)$previewImage['url'], $imageAlt, [

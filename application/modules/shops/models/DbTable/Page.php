@@ -22,6 +22,17 @@ class Shops_Model_DbTable_Page extends DEEC_Model_DbTable_SiteEntity
 		return $row ? $row->toArray() : null;
 	}
 
+	// The first published page of the website with an active top-level block of the type, e.g. the page with the contact form.
+	public function getPageWithBlock(string $type): ?array
+	{
+		$blocks = $this->getAdapter()->select()->from('pageblock', ['pageid'])
+			->where('type = ?', $type)->where('parentid = ?', 0)->where('activated = ?', 1)->where('deleted = ?', 0)
+			->where('clientid = ?', $this->getClientId());
+		$row = $this->fetchRow($this->getPublicSelect()->where('id IN (?)', $blocks)->order(['ordering ASC', 'id ASC'])->limit(1));
+
+		return $row ? $row->toArray() : null;
+	}
+
 	public function getPages(): array
 	{
 		return $this->fetchAll(
