@@ -10,149 +10,169 @@ table; see [inbound email](../../../docs/mail-inbox.md). See the
 [SQL inventory and reconciliation procedure](../../../docs/sql-migration-reconciliation.md).
 These migrations were published with release 1.1.9 and are immutable.
 
-The unreleased 1.1.9 → 1.2.0 transition contains 001 inbound email IMAP sync: the
-`permission.mail` column (no grant), mailbox connection/sync/credential columns,
-folder progress, skipped sources, additional source identities, per-user read
-state, a full-text search index, the mailbox audit log and the worker heartbeat.
-It migrates no data and stores no plain-text secret; existing mailboxes become
-shared mailboxes without IMAP and with sync disabled. 002 replaces the inbound email
-full-text index with one over subject, sender and `searchtext` (which carries recipient
-and CC names and addresses) instead of the stored JSON address lists; it changes no
-data, and the mail worker fills `searchtext` of existing messages. 003 adds
-`user.smtpbinding` and `config.smtpbinding`: the server, port, transport and account a
-sending password was entered for, recorded when the password is saved. The inbox only
-reuses a sending password while this binding matches; existing passwords stay unbound
-until they are saved again. It changes no data. 004 adds `smtpcredential` to `user`,
-`config` and `shop`: the encrypted SMTP password, bound to owner and endpoint. It changes
-no data; existing plaintext passwords are converted afterwards by the separately approved
-tool `application/cli/smtp-credentials.php` (see `docs/mail-inbox.md`, SMTP passwords),
-never by a migration. 005 adds `mailfolder.uidnext` and `mailfolder.fullsync`: the
-retrieval state that lets the mail worker fetch only new server copies between complete
-comparisons. Both start empty, so the first run after the update compares completely; it
-changes no data. 006 adds `mailmessageuser.serverstate`, `serverrevision` and
-`serverattempts` (read state changes of personal IMAP mailboxes still to be written to the
-server, or refused by it) and `mailfolder.flagmodseq` and `flagsync` (the last comparison
-of the server's read flags). Existing read states get no pending change, so nothing stored
-before the update is written to a server; personal mailboxes adopt the server's read state
-at their first run. It changes no data. 007 adds the folder structure columns to
-`mailfolder` (exact server name with its path separator, standard role, selectability,
-subscription, sync choice, per-folder schedule and removal mark) and `mailbox.foldersync`
-and `folderpending` (last complete folder list, messages of further folders still to be
-imported). Existing INBOX rows keep their progress and get the inbox role; messages, read
-states and pending read state changes are not altered. 008 adds `ebayaccount.ftpcredential`,
-`tokencredential` and `certcredential` (the encrypted SFTP password, eBay token and
-certificate ID, bound to tenant, account and, for the SFTP password, server, port and login)
-and `ftphostkey` (the server key an administrator confirmed for that server and port). It
-changes no data; existing plaintext values are converted inside the update maintenance or by
-`application/cli/ebay-credentials.php` (see `docs/ebay-credentials.md`), never by a
-migration. 009 adds the index `mailmessage.mailbox_content` (tenant, mailbox, SHA-256 of the
-original), with which the mail worker compares each new server copy with the stored messages
-of its mailbox instead of reading the whole table; it changes no data. 010 adds the generic
-option data to `itemopt`: `deliverymode`, `configgroup`, `recommended`, `technicalref`,
-`includes`, `excludes` and `requires`, maintained with the option import (see
-`docs/product-selection.md`, equipment rules). All start empty, so existing options keep
-their behaviour; it changes no data. 011 adds the shared processing of requests in shared
-mailboxes: `mailmessage.workstate`, `workuserid`, `workby`, `workchanged` and `workrevision`
-with the index `mailbox_work`, `mailboxuser.canwork` (edit permission; existing members keep
-reading only) and `mailfolder.arrivaluid`/`arrivalsince` (the arrival boundary of new
-requests). Existing messages get no state. The boundary is set only for folders whose
-retrieval is complete, so only messages arriving after the update become open requests (see
-`docs/mail-inbox.md`). 012 adds the index `mailmessage.search_pending` on the first character
-of `searchtext`, with which each start of the mail worker finds the messages still without
-search text directly instead of reading the whole message table; it changes no data. 013 adds
-`mailmessagelink` (confirmed assignments of stored messages to contacts and ERP objects, by
-mail tenant, message, fixed target type, target tenant and internal target ID),
-`mailmessagelinklog` (who linked, corrected and removed which target, without texts or
-addresses) and the index `mailmessage.mailbox_inreplyto` for the conversation view; existing
-messages get no assignments. 014 adds writing email: `mailboxuser.cansend` (send permission,
-0 for existing members), the sender of a shared mailbox (`mailbox.sendmode`, `sendaddress`,
-`sendername`, `sendsignature`, an own SMTP account with the encrypted, endpoint-bound password
-`smtpcredential`, and the approval `sendbinding`, `sendauthorized`, `sendauthorizedby`), the copy
-in Sent (`mailbox.sentcopy`, off, `sentfolderid`) and the tables `maildraft`, `maildraftfile`,
-`mailsend` (one attempt per draft revision, unique) and `mailsendlink`; it changes no data and
-creates no jobs. 015 widens `emailmessage.recipient`, `cc`, `bcc` and `subject` to `text` and
-stores the texts of sent messages (`sender`, `recipient`, `cc`, `bcc`, `replyto`, `subject`,
-`body`) in utf8mb4 with the named collation `utf8mb4_general_ci`, not the server default;
-values stay unchanged, the table is rebuilt once (about 11 s for 200,000 messages of 2.3 KB
-in the test) and writes to it wait meanwhile. An earlier, never published draft of 015 (local commit
-`8b1cb8f1`, file SHA-256 `64a48275…9837b87`, without the named collation) differs from the
-catalog file (`31e07e87…0b7152`); no installation with it is known. A database whose history holds
-that checksum stops with a changed checksum and is a separate reconciliation case
-(`docs/sql-migration-reconciliation.md`): no history correction, repair, reinstallation or cleanup.
-016 adds `maildraft.token` with the unique key
-`user_token` (tenant, author, token): the key of a message begun in the mail editor, so repeated
-or parallel first requests of one editor create one draft and send it at most once; existing drafts
-keep NULL and no data changes. 017 adds `mailsend.copybinding`: the account of the mailbox a copy
-in Sent was planned for when sending, so the mail worker never writes an older copy into a changed
-account; existing attempts keep NULL, are not written anymore and no data changes. 018 adds the
-AI hints of shared mailboxes: `mailbox.aimode` (`off` for every mailbox), `mailai` (one job and
-result per message, removed with it) and `mailaiusage` (calls, failures and tokens per tenant and
-day); it creates no jobs and sends nothing. 019 adds `mailaiaccess` (the own Anthropic access of a
-tenant: encrypted key, activation, daily limit and a revision against stale forms and outdated work)
-and `mailaiaccesslog` (who changed it and when); it creates no rows, so every tenant keeps its
-previous state. 020 adds `mailaibulk` (a check of existing messages of a shared INBOX started by
-an editor: who, how many, active, stopped or done) and `mailai.bulkid` (its queued work items);
-it creates no rows and checks nothing until an editor starts it. 021 adds the inbox triage:
-`mailmessage.bulkkind` and `bulkkey` (header features of mass mail and the List-Id of a mailing;
-NULL until the mail worker has read the stored original of an existing message), `mark`, `markby`
-and `marked` (a member's correction: important, or done in a personal mailbox) and `mailreview`
-(the end of a user's last review per mailbox); it creates no rows and changes no data. 022 adds
-moving messages on the mail server: `mailboxuser.canmove` (the explicit move permission of a member
-of a shared mailbox, withdrawn for every existing member), `mailmove` (a user's request: mailbox,
-source and target folder, state, the request a move back reverses) and `mailmoveitem` (its fixed
-messages with the server location they had, outcome, reason and new location); it creates no rows
-and changes no data. 023 adds the reasons of failed AI checks: `mailai.detail` (the fixed reason of an
-unusable answer, such as max_tokens) and `mailaifailure` (failed calls per tenant, day, error and
-reason); neither holds content, it creates no rows and changes no data. 024 adds `mailai.checked`
-(the time of the AI result an item holds, kept while a repeated check runs or fails) and sets it for
-existing results to the time they were finished; no other data changes. 025 adds `mailai.bulkstate`
-(the state a message had in its check of existing messages when a later request took it over, so the
-progress of that check stays as it was); existing items get none, it changes no data. 026 adds
-`mailai.omitted` (the optional parts of an AI hint left out instead of being shortened, so the hint
-asks for a look at the original); existing results get none, it changes no data. 027 adds
-`mailai.duedate` (the day an AI deadline names unambiguously), `mailfollow` (the open matter as
-members decided it, a confirmed deadline, the follow-up day and private reminders) and
-`mailfollowlog` (who changed it or the processing state, and when, as fixed codes); it creates no rows
-and changes no data. 028 adds `mailguideline` (versions of a tenant's guidelines for reply suggestions)
-and `mailsuggest` (per message and user the requested reply suggestion, its state and text); it creates
-no rows and changes no data. 029 adds `mailsuggest.instruction` (the optional note of the user for one
-suggested reply); existing suggestions get none, it changes no data. 030 adds `mailsuggest.basis` (the
-SHA-256 of the conversation a suggestion was written from, compared by content on display and take);
-suggestions written before it have none and count as written on a changed basis, it changes no data. 031
-adds `mailattachmenttext` (text read locally from an attachment on a user's request), `mailknowledge`,
-`mailknowledgefile`, `mailknowledgepassage` and `mailknowledgelog` (the tenant's company knowledge: documents, their
-versions with release, permission for external AI, validity and withdrawal, their text page by page and the log of
-changes), `mailaisource` (a tenant's release of attachment text for suggestions), `mailsuggest.sources` and
-`mailsuggest.rights` (the sources and the user's mailbox rights a suggestion was requested with) and
-`maildraft.suggestsources` (the released sources of suggestions taken into a draft); it creates
-no rows, releases nothing and changes no data. 032 adds `mailknowledgefolder` and `mailknowledgeplace`
-(the tenant's folders of documents with their decisions on readers, customer answers, external AI and
-sending, and where each document lies), the details and own decisions of `mailknowledge`, the open
-(inherited) release and the sending decision of `mailknowledgefile` and the document and folder of a
-`mailknowledgelog` entry; it creates no folder or place, keeps every release, revision and log entry and
-sets the readers of existing documents to `email` (everyone with access to email, the reach they had before;
-the value is only kept, never set anew). Reading and managing documents is the permission `default`/`documents`
-(view, edit), granted explicitly; the update grants it to no one. 033 adds `mailknowledgepackage` and `mailknowledgepackageitem`
-(packages of documents: a named choice of documents, never of copies or versions); it creates no package
-and changes no data. 034 adds `maildraftfile.knowledgefileid` and `knowledgerevision` (a document
-version attached to a draft by reference, with the revision of its decisions the author saw); it changes no data. 035
-renames the tables of 031-033 for every module (`mailknowledge` → `librarydocument`, `mailknowledgefile` →
-`libraryversion`, `mailknowledgefolder` → `libraryfolder`, `mailknowledgeplace` → `libraryplace`,
-`mailknowledgepassage` → `librarypassage`, `mailknowledgelog` → `librarylog`, `mailknowledgepackage` →
-`librarypackage`, `mailknowledgepackageitem` → `librarypackageitem`) and their foreign keys, keeping every row, id
-and column; it adds `librarycontent` (each content of a tenant once, filled from the versions, which refer to it
-instead of being unique themselves), `librarydocument.record`/`recordid` (a file kept with one record only) and
-`libraryuse` (documents used by a record); it releases, moves and removes nothing. 036 adds `user.operator` (operator
-of the installation, separate from the tenant administrator `admin`): it is created empty, filled with `admin`, so every
-administrator stays an operator, and then defaults to 0 for new accounts; until it is filled DEWAWI treats every
-administrator as an operator, so no step of the update can lock the operators out. 037 adds `pagedraft` and
-`pagedraftblock` (an unpublished draft of a CMS page and its blocks, published at once and then removed; the public
-website never reads them); it changes no data. The 1.1.8
-baseline verification accepts exactly these definitions (see
-[narrow compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)). Fresh
-installations from release sources register these migrations as contained through
-the verified snapshot reference (`tools/migrations/snapshots/`); see
-[fresh installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).
+The unreleased 1.1.9 → 1.2.0 transition contains:
+
+- `001` inbound email IMAP sync: the `permission.mail` column (no grant), mailbox
+  connection/sync/credential columns, folder progress, skipped sources, additional source
+  identities, per-user read state, a full-text search index, the mailbox audit log and the worker
+  heartbeat. It migrates no data and stores no plain-text secret; existing mailboxes become shared
+  mailboxes without IMAP and with sync disabled.
+- `002` replaces the inbound email full-text index with one over subject, sender and `searchtext`
+  (which carries recipient and CC names and addresses) instead of the stored JSON address lists; it
+  changes no data, and the mail worker fills `searchtext` of existing messages.
+- `003` adds `user.smtpbinding` and `config.smtpbinding`: the server, port, transport and account a
+  sending password was entered for, recorded when the password is saved. The inbox only reuses a
+  sending password while this binding matches; existing passwords stay unbound until they are saved
+  again. It changes no data.
+- `004` adds `smtpcredential` to `user`, `config` and `shop`: the encrypted SMTP password, bound to
+  owner and endpoint. It changes no data; existing plaintext passwords are converted afterwards by
+  the separately approved tool `application/cli/smtp-credentials.php` (see `docs/mail-inbox.md`,
+  SMTP passwords), never by a migration.
+- `005` adds `mailfolder.uidnext` and `mailfolder.fullsync`: the retrieval state that lets the mail
+  worker fetch only new server copies between complete comparisons. Both start empty, so the first
+  run after the update compares completely; it changes no data.
+- `006` adds `mailmessageuser.serverstate`, `serverrevision` and `serverattempts` (read state
+  changes of personal IMAP mailboxes still to be written to the server, or refused by it) and
+  `mailfolder.flagmodseq` and `flagsync` (the last comparison of the server's read flags). Existing
+  read states get no pending change, so nothing stored before the update is written to a server;
+  personal mailboxes adopt the server's read state at their first run. It changes no data.
+- `007` adds the folder structure columns to `mailfolder` (exact server name with its path
+  separator, standard role, selectability, subscription, sync choice, per-folder schedule and
+  removal mark) and `mailbox.foldersync` and `folderpending` (last complete folder list, messages of
+  further folders still to be imported). Existing INBOX rows keep their progress and get the inbox
+  role; messages, read states and pending read state changes are not altered.
+- `008` adds `ebayaccount.ftpcredential`, `tokencredential` and `certcredential` (the encrypted SFTP
+  password, eBay token and certificate ID, bound to tenant, account and, for the SFTP password,
+  server, port and login) and `ftphostkey` (the server key an administrator confirmed for that
+  server and port). It changes no data; existing plaintext values are converted inside the update
+  maintenance or by `application/cli/ebay-credentials.php` (see `docs/ebay-credentials.md`), never
+  by a migration.
+- `009` adds the index `mailmessage.mailbox_content` (tenant, mailbox, SHA-256 of the original),
+  with which the mail worker compares each new server copy with the stored messages of its mailbox
+  instead of reading the whole table; it changes no data.
+- `010` adds the generic option data to `itemopt`: `deliverymode`, `configgroup`, `recommended`,
+  `technicalref`, `includes`, `excludes` and `requires`, maintained with the option import (see
+  `docs/product-selection.md`, equipment rules). All start empty, so existing options keep their
+  behaviour; it changes no data.
+- `011` adds the shared processing of requests in shared mailboxes: `mailmessage.workstate`,
+  `workuserid`, `workby`, `workchanged` and `workrevision` with the index `mailbox_work`,
+  `mailboxuser.canwork` (edit permission; existing members keep reading only) and
+  `mailfolder.arrivaluid`/`arrivalsince` (the arrival boundary of new requests). Existing messages
+  get no state. The boundary is set only for folders whose retrieval is complete, so only messages
+  arriving after the update become open requests (see `docs/mail-inbox.md`).
+- `012` adds the index `mailmessage.search_pending` on the first character of `searchtext`, with
+  which each start of the mail worker finds the messages still without search text directly instead
+  of reading the whole message table; it changes no data.
+- `013` adds `mailmessagelink` (confirmed assignments of stored messages to contacts and ERP
+  objects, by mail tenant, message, fixed target type, target tenant and internal target ID),
+  `mailmessagelinklog` (who linked, corrected and removed which target, without texts or addresses)
+  and the index `mailmessage.mailbox_inreplyto` for the conversation view; existing messages get no
+  assignments.
+- `014` adds writing email: `mailboxuser.cansend` (send permission, 0 for existing members), the
+  sender of a shared mailbox (`mailbox.sendmode`, `sendaddress`, `sendername`, `sendsignature`, an
+  own SMTP account with the encrypted, endpoint-bound password `smtpcredential`, and the approval
+  `sendbinding`, `sendauthorized`, `sendauthorizedby`), the copy in Sent (`mailbox.sentcopy`, off,
+  `sentfolderid`) and the tables `maildraft`, `maildraftfile`, `mailsend` (one attempt per draft
+  revision, unique) and `mailsendlink`; it changes no data and creates no jobs.
+- `015` widens `emailmessage.recipient`, `cc`, `bcc` and `subject` to `text` and stores the texts of
+  sent messages (`sender`, `recipient`, `cc`, `bcc`, `replyto`, `subject`, `body`) in utf8mb4 with
+  the named collation `utf8mb4_general_ci`, not the server default; values stay unchanged, the table
+  is rebuilt once (about 11 s for 200,000 messages of 2.3 KB in the test) and writes to it wait
+  meanwhile. An earlier, never published draft of 015 (local commit `8b1cb8f1`, file SHA-256
+  `64a48275…9837b87`, without the named collation) differs from the catalog file
+  (`31e07e87…0b7152`); no installation with it is known. A database whose history holds that
+  checksum stops with a changed checksum and is a separate reconciliation case
+  (`docs/sql-migration-reconciliation.md`): no history correction, repair, reinstallation or
+  cleanup.
+- `016` adds `maildraft.token` with the unique key `user_token` (tenant, author, token): the key of
+  a message begun in the mail editor, so repeated or parallel first requests of one editor create
+  one draft and send it at most once; existing drafts keep NULL and no data changes.
+- `017` adds `mailsend.copybinding`: the account of the mailbox a copy in Sent was planned for when
+  sending, so the mail worker never writes an older copy into a changed account; existing attempts
+  keep NULL, are not written anymore and no data changes.
+- `018` adds the AI hints of shared mailboxes: `mailbox.aimode` (`off` for every mailbox), `mailai`
+  (one job and result per message, removed with it) and `mailaiusage` (calls, failures and tokens
+  per tenant and day); it creates no jobs and sends nothing.
+- `019` adds `mailaiaccess` (the own Anthropic access of a tenant: encrypted key, activation, daily
+  limit and a revision against stale forms and outdated work) and `mailaiaccesslog` (who changed it
+  and when); it creates no rows, so every tenant keeps its previous state.
+- `020` adds `mailaibulk` (a check of existing messages of a shared INBOX started by an editor: who,
+  how many, active, stopped or done) and `mailai.bulkid` (its queued work items); it creates no rows
+  and checks nothing until an editor starts it.
+- `021` adds the inbox triage: `mailmessage.bulkkind` and `bulkkey` (header features of mass mail
+  and the List-Id of a mailing; NULL until the mail worker has read the stored original of an
+  existing message), `mark`, `markby` and `marked` (a member's correction: important, or done in a
+  personal mailbox) and `mailreview` (the end of a user's last review per mailbox); it creates no
+  rows and changes no data.
+- `022` adds moving messages on the mail server: `mailboxuser.canmove` (the explicit move permission
+  of a member of a shared mailbox, withdrawn for every existing member), `mailmove` (a user's
+  request: mailbox, source and target folder, state, the request a move back reverses) and
+  `mailmoveitem` (its fixed messages with the server location they had, outcome, reason and new
+  location); it creates no rows and changes no data.
+- `023` adds the reasons of failed AI checks: `mailai.detail` (the fixed reason of an unusable
+  answer, such as max_tokens) and `mailaifailure` (failed calls per tenant, day, error and reason);
+  neither holds content, it creates no rows and changes no data.
+- `024` adds `mailai.checked` (the time of the AI result an item holds, kept while a repeated check
+  runs or fails) and sets it for existing results to the time they were finished; no other data
+  changes.
+- `025` adds `mailai.bulkstate` (the state a message had in its check of existing messages when a
+  later request took it over, so the progress of that check stays as it was); existing items get
+  none, it changes no data.
+- `026` adds `mailai.omitted` (the optional parts of an AI hint left out instead of being shortened,
+  so the hint asks for a look at the original); existing results get none, it changes no data.
+- `027` adds `mailai.duedate` (the day an AI deadline names unambiguously), `mailfollow` (the open
+  matter as members decided it, a confirmed deadline, the follow-up day and private reminders) and
+  `mailfollowlog` (who changed it or the processing state, and when, as fixed codes); it creates no
+  rows and changes no data.
+- `028` adds `mailguideline` (versions of a tenant's guidelines for reply suggestions) and
+  `mailsuggest` (per message and user the requested reply suggestion, its state and text); it
+  creates no rows and changes no data.
+- `029` adds `mailsuggest.instruction` (the optional note of the user for one suggested reply);
+  existing suggestions get none, it changes no data.
+- `030` adds `mailsuggest.basis` (the SHA-256 of the conversation a suggestion was written from,
+  compared by content on display and take); suggestions written before it have none and count as
+  written on a changed basis, it changes no data.
+- `031` adds `mailattachmenttext` (text read locally from an attachment on a user's request),
+  `mailknowledge`, `mailknowledgefile`, `mailknowledgepassage` and `mailknowledgelog` (the tenant's
+  company knowledge: documents, their versions with release, permission for external AI, validity
+  and withdrawal, their text page by page and the log of changes), `mailaisource` (a tenant's
+  release of attachment text for suggestions), `mailsuggest.sources` and `mailsuggest.rights` (the
+  sources and the user's mailbox rights a suggestion was requested with) and
+  `maildraft.suggestsources` (the released sources of suggestions taken into a draft); it creates no
+  rows, releases nothing and changes no data.
+- `032` adds `mailknowledgefolder` and `mailknowledgeplace` (the tenant's folders of documents with
+  their decisions on readers, customer answers, external AI and sending, and where each document
+  lies), the details and own decisions of `mailknowledge`, the open (inherited) release and the
+  sending decision of `mailknowledgefile` and the document and folder of a `mailknowledgelog` entry;
+  it creates no folder or place, keeps every release, revision and log entry and sets the readers of
+  existing documents to `email` (everyone with access to email, the reach they had before; the value
+  is only kept, never set anew). Reading and managing documents is the permission
+  `default`/`documents` (view, edit), granted explicitly; the update grants it to no one.
+- `033` adds `mailknowledgepackage` and `mailknowledgepackageitem` (packages of documents: a named
+  choice of documents, never of copies or versions); it creates no package and changes no data.
+- `034` adds `maildraftfile.knowledgefileid` and `knowledgerevision` (a document version attached to
+  a draft by reference, with the revision of its decisions the author saw); it changes no data.
+- `035` renames the tables of 031-033 for every module (`mailknowledge` → `librarydocument`,
+  `mailknowledgefile` → `libraryversion`, `mailknowledgefolder` → `libraryfolder`,
+  `mailknowledgeplace` → `libraryplace`, `mailknowledgepassage` → `librarypassage`,
+  `mailknowledgelog` → `librarylog`, `mailknowledgepackage` → `librarypackage`,
+  `mailknowledgepackageitem` → `librarypackageitem`) and their foreign keys, keeping every row, id
+  and column; it adds `librarycontent` (each content of a tenant once, filled from the versions,
+  which refer to it instead of being unique themselves), `librarydocument.record`/`recordid` (a file
+  kept with one record only) and `libraryuse` (documents used by a record); it releases, moves and
+  removes nothing.
+- `036` adds `user.operator` (operator of the installation, separate from the tenant administrator
+  `admin`): it is created empty, filled with `admin`, so every administrator stays an operator, and
+  then defaults to 0 for new accounts; until it is filled DEWAWI treats every administrator as an
+  operator, so no step of the update can lock the operators out.
+- `037` adds `pagedraft` and `pagedraftblock` (an unpublished draft of a CMS page and its blocks,
+  published at once and then removed; the public website never reads them); it changes no data.
+
+The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
+compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).
+Fresh installations from release sources register these migrations as contained through the verified
+snapshot reference (`tools/migrations/snapshots/`); see [fresh
+installations](../../../tools/migrations/README.md#fresh-installations-and-future-releases).
 
 Use `FROM-TO/NNN-description.sql`, starting with
 `1.1.8-1.1.9/001-description.sql`. Each transition starts at `001`; numbers are
