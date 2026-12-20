@@ -486,7 +486,7 @@
 	'ADMIN_SITE' => 'Website',
 	'ADMIN_PAGE_NO_SITE' => 'Keiner Website zugeordnet',
 	'ADMIN_PAGE_SLUG_INFO' => 'Teil der Adresse nach der Domain, z. B. ueber-uns. Ohne Eingabe ist die Seite unter ihrer Nummer erreichbar, die Startseite immer unter /.',
-	'ADMIN_PAGE_PUBLISHED_INFO' => 'Veröffentlichte Seiten und ihre aktiven Blöcke sind öffentlich; Änderungen daran wirken sofort. Neue und kopierte Seiten beginnen unveröffentlicht.',
+	'ADMIN_PAGE_PUBLISHED_INFO' => 'Veröffentlichte Seiten und ihre aktiven Blöcke sind öffentlich; Änderungen daran werden als Entwurf gespeichert und erst mit „Änderungen veröffentlichen“ öffentlich. Neue und kopierte Seiten beginnen unveröffentlicht.',
 	'PAGE' => 'Seiten',
 	'SHOP' => 'Websites',
 	'PAGEBLOCK' => 'Seitenblöcke',

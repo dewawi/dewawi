@@ -366,7 +366,7 @@
 	'ADMIN_SITE' => 'Website',
 	'ADMIN_PAGE_NO_SITE' => 'Not assigned to a website',
 	'ADMIN_PAGE_SLUG_INFO' => 'Part of the address after the domain, e.g. about-us. Without an entry the page answers at its number, the start page always at /.',
-	'ADMIN_PAGE_PUBLISHED_INFO' => 'Published pages and their active blocks are public; changes take effect immediately. New and copied pages start unpublished.',
+	'ADMIN_PAGE_PUBLISHED_INFO' => 'Published pages and their active blocks are public; changes to them are saved as a draft and become public only with “Publish changes”. New and copied pages start unpublished.',
 	'PAGE' => 'Pages',
 	'SHOP' => 'Websites',
 	'PAGEBLOCK' => 'Page blocks',

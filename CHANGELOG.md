@@ -29,6 +29,8 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - Website-Verwaltung: Die Schaltflächen zum Hinzufügen von Seiten, Menüs, Menüpunkten, Untermenüpunkten und
   Seitenblöcken endeten mit „Diese Anfrage ist mit der verwendeten HTTP-Methode nicht zulässig“; sie legen
   wieder an (seit 1.1.9).
+- Seiten: Die Hilfe zu „Veröffentlicht“ beschreibt nun die Entwürfe: Änderungen an veröffentlichten Seiten
+  werden erst mit „Änderungen veröffentlichen“ öffentlich.
 
 ### Sicherheit
 
