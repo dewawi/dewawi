@@ -2,6 +2,10 @@
 
 class Admin_Form_Menu extends DEEC_Form
 {
+	// Positions the website layout renders (layouts/scripts/site.phtml); other stored values stay selectable as they are.
+	public const POSITIONS = ['' => 'ADMIN_MENU_POSITION_NONE', 'header' => 'ADMIN_MENU_POSITION_HEADER',
+		'header-actions' => 'ADMIN_MENU_POSITION_HEADER_ACTIONS', 'footer' => 'ADMIN_MENU_POSITION_FOOTER'];
+
 	public function __construct()
 	{
 		$this->addElement([
@@ -38,12 +42,11 @@ class Admin_Form_Menu extends DEEC_Form
 
 		$this->addElement([
 			'name' => 'position',
-			'type' => 'text',
+			'type' => 'select',
 			'label' => 'ADMIN_MENU_POSITION',
-			'format' => ['type' => 'string'],
-			'attribs' => [
-				'size' => 12,
-			],
+			'description' => 'ADMIN_MENU_POSITION_INFO',
+			'options' => self::POSITIONS,
+			'default' => '',
 			'tab' => 'overview',
 			'col' => 6,
 		]);

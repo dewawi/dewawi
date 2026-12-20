@@ -28,9 +28,12 @@ class Admin_Model_List_Menus extends DEEC_List
 			],
 			[
 				'name' => 'position',
-				'label' => 'ADMIN_POSITION',
-				'type' => 'text',
+				'label' => 'ADMIN_MENU_POSITION',
+				'type' => 'callback',
 				'class' => 'dw-col-position',
+				'callback' => fn($item): string => $this->escape(isset(Admin_Form_Menu::POSITIONS[(string)$this->getFieldValue($item, 'position', '')])
+					? $this->translate(Admin_Form_Menu::POSITIONS[(string)$this->getFieldValue($item, 'position', '')])
+					: $this->translate('ADMIN_MENU_POSITION_CUSTOM', [(string)$this->getFieldValue($item, 'position', '')])),
 			],
 			[
 				'name' => 'ordering',

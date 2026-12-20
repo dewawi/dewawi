@@ -7,6 +7,12 @@ Noch nicht veröffentlicht. Fehlerbehebungen stehen unter *Fehlerbehebungen*, ne
 Verbesserungen getrennt davon, damit ein Patch-Release nur Fehlerbehebungen enthält. Ein
 Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migration festgelegt.
 
+### Verbesserungen
+
+- Menüs: Die Position wird gewählt („Hauptnavigation oben“, „Schaltflächen oben rechts“, „Fußzeile“, „Nicht
+  angezeigt“) statt frei eingetippt; eine bestehende eigene Position bleibt wählbar. Die Menüliste zeigt
+  dieselben Namen.
+
 ### Fehlerbehebungen
 
 - Unterlagen eines Datensatzes: Über „Dateien hochladen“ im Reiter *Dateien* gewählte Dateien kamen nicht an

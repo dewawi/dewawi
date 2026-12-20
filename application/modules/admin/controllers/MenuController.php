@@ -2,6 +2,8 @@
 
 class Admin_MenuController extends DEEC_Controller_AdminAction
 {
+	protected string $position = '';
+
 	protected function buildIndexView(): void
 	{
 		$this->buildListView([
@@ -30,6 +32,22 @@ class Admin_MenuController extends DEEC_Controller_AdminAction
 		]);
 
 		return $data;
+	}
+
+	protected function prepareEditRow(array $row): array
+	{
+		$this->position = (string)($row['position'] ?? '');
+		return $row;
+	}
+
+	// A position set before the selection existed (e.g. for an own template) stays as it is until it is changed.
+	protected function getEditForm(): array
+	{
+		$formData = parent::getEditForm();
+		if (!isset(Admin_Form_Menu::POSITIONS[$this->position])) {
+			$formData['form']->addOptions('position', [$this->position => $this->view->translate('ADMIN_MENU_POSITION_CUSTOM', [$this->position])]);
+		}
+		return $formData;
 	}
 
 	protected function afterEditLoad(array $row): void
