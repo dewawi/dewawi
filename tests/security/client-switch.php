@@ -85,6 +85,20 @@ check((new Application_Model_DbTable_Client())->getSwitchableClients() === [], '
 $adapter->clients[1]['deleted'] = 0;
 $adapter->users[0]['clientid'] = 1;
 check(array_keys((new Application_Model_DbTable_Client())->getSwitchableClients()) === [1, 2, 3], 'Parent account lost direct children or gained unrelated clients');
+// An older, deeper hierarchy (1 > 2 > 4 > 7) grants nothing beyond two levels: an account of 4 selects its own tenant and
+// its child, not its parent 2, which is no main tenant and would share the data of 1; an administrator of 4 administers 4
+// and 7 only. Once 4 is placed below a main tenant again, its parent is selectable as before.
+foreach ([0, 1] as $admin) {
+    $adapter->users[0]['clientid'] = 4;
+    $adapter->users[0]['admin'] = $admin;
+    check(array_keys((new Application_Model_DbTable_Client())->getSwitchableClients()) === [4, 7], 'Account of a child of a child tenant selects its parent');
+    check(array_keys((new Application_Model_DbTable_Client())->getAdministeredClients()) === ($admin ? [4, 7] : []), 'Administered tenants of a child of a child tenant');
+    $adapter->clients[3]['parentid'] = 1;
+    check(array_keys((new Application_Model_DbTable_Client())->getSwitchableClients()) === [1, 4, 7], 'Main tenant above a corrected child no longer selectable');
+    $adapter->clients[3]['parentid'] = 2;
+    $checks += 3;
+}
+$adapter->users[0]['admin'] = 0;
 $adapter->users[0]['clientid'] = 2;
 $checks += 2;
 

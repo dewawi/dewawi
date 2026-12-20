@@ -236,7 +236,8 @@ $checks++;
 $tenantAdmin = array_replace($account, ['admin' => 1, 'systemoperator' => 0]);
 foreach ([2 => 1, 4 => 1, 1 => 0] as $selected => $admin) {
     [, , $auth] = bootstrapAccount($tenantAdmin, $clients, $selected);
-    check($auth->hasIdentity() && Zend_Registry::get('User')['admin'] === $admin && Zend_Registry::get('Client')['id'] === $selected, 'Tenant administrator in tenant ' . $selected);
+    check($auth->hasIdentity() && Zend_Registry::get('User')['admin'] === $admin && Zend_Registry::get('Client')['id'] === $selected
+        && Zend_Registry::get('User')['clientid'] === $selected && Zend_Registry::get('User')['homeclientid'] === 2, 'Tenant administrator in tenant ' . $selected);
     $response = new Zend_Controller_Response_Http();
     $acl = new Application_Plugin_Acl();
     $acl->setResponse($response);

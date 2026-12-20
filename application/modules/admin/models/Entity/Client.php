@@ -5,13 +5,15 @@ class Admin_Model_Entity_Client
 	public static function listConfig(): array
 	{
 		$user = Zend_Registry::get('User');
+		$operator = DEEC_SystemOperator::allowed();
 
 		return [
 			'tableClass' => 'Admin_Model_DbTable_Client',
 			'alias' => 'c',
 
-			'clientFilter' => !DEEC_SystemOperator::allowed(),
-			'clientColumns' => ['id', 'parentid'],
+			// The tenants the model gives this account (Admin_Model_DbTable_Client::scopeColumns()).
+			'clientFilter' => !$operator,
+			'clientColumns' => $operator ? ['id', 'parentid'] : Admin_Model_DbTable_Client::scopeColumns(),
 			'clientId' => (int)$user['clientid'],
 
 			'search' => [

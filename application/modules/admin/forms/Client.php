@@ -11,10 +11,12 @@ class Admin_Form_Client extends DEEC_Form
 			'wrap' => false,
 		]);
 
+		// The choices come from Admin_ClientController::getEditForm(); the model checks the parent (Admin_Model_DbTable_Client).
 		$this->addElement([
 			'name' => 'parentid',
-			'type' => 'text',
-			'label' => 'ADMIN_PARENT_ID',
+			'type' => 'select',
+			'label' => 'ADMIN_CLIENT_PARENT',
+			'description' => 'ADMIN_CLIENT_PARENT_HELP',
 			'format' => ['type' => 'int'],
 			'col' => 12,
 		]);

@@ -7,9 +7,9 @@ Status 2026-12-20 (development for 1.2.0, migrations `1.1.9-1.2.0/036-user-opera
 
 - **Tenant administrator** (`user.admin = 1`): administers the own tenant (the tenant of the account, read for every
   request) and its child tenants in *Einstellungen*: company data, users and their permissions, websites, templates,
-  master data, exports. Like the users of its tenant it can select the own tenant, its children and its parent. In the
-  parent, selected for its shared data, it is no administrator: it works with its permissions like any user
-  (`Bootstrap` sets the administrator flag of the request by `DEEC_SystemOperator::administers()`).
+  master data, exports. Like the users of its tenant it can select the own tenant, its children and its parent (a main
+  tenant). In the parent, selected for its shared data, it is no administrator: it works with its permissions like any
+  user (`Bootstrap` sets the administrator flag of the request by `DEEC_SystemOperator::administers()`).
 - **Operator** (`user.admin = 1` and `user.systemoperator = 1`, designated explicitly): additionally runs the
   installation (`DEEC_SystemOperator`): updates and database migrations, file storage (all tenants), server information
   (reduced `phpinfo`: version, configuration, extensions; never environment, request headers or variables), the global
@@ -62,6 +62,26 @@ administrator, belongs to the first tenant or has the lowest ID, and the adminis
 - If all operators are lost anyway (e.g. by a direct database change), whoever administers the database designates one
   with the statement above. While no operator exists, tenant administrators keep the administration of their tenants.
 
+## Tenant hierarchy
+
+- Two levels: main tenants (`client.parentid = 0`) and their child tenants. A child shares the contacts and items of its
+  parent (`Application_Model_DbTable_Client::modules()`); sales, purchases, processes and statistics stay its own.
+- Only the operator places tenants (*Einstellungen › Mandanten*, field *Übergeordneter Mandant*: none or a main tenant,
+  chosen by name). The server accepts an existing, undeleted main tenant other than the tenant itself, and only for a
+  tenant without children of its own; the checks read the rows with locks in the transaction of the save, so two
+  parallel changes cannot form a loop. An unchanged parent is not checked again (`Admin_Model_DbTable_Client`).
+- Older installations may have deeper or otherwise invalid assignments. Nothing changes them automatically: such a tenant
+  stays editable and shows its current parent, cannot be copied below it, and the operator corrects it by choosing a
+  main tenant or none. To find them, read-only:
+  `SELECT c.id, c.company, c.parentid FROM client c JOIN client p ON p.id = c.parentid WHERE c.deleted = 0 AND (p.parentid <> 0 OR p.deleted = 1);`
+  and tenants pointing to a missing parent:
+  `SELECT c.id, c.company, c.parentid FROM client c LEFT JOIN client p ON p.id = c.parentid WHERE c.deleted = 0 AND c.parentid <> 0 AND p.id IS NULL;`
+- Such assignments grant no additional rights: an administrator administers its home tenant and the children of it
+  (`DEEC_SystemOperator::administers()`); a selected child tenant shows itself only in the tenant administration, not
+  children an older assignment gave it (`Admin_Model_DbTable_Client::scopeColumns()`); and an account selects the parent
+  of its tenant only if that parent is a main tenant, so it never reaches the data a child parent shares from its own
+  parent (`Application_Model_DbTable_Client::getSwitchableClients()`).
+
 ## Open decisions
 
 - **E7 (child tenants):** tenant administrators cannot create tenants; the operator creates them and places them in
@@ -69,4 +89,6 @@ administrator, belongs to the first tenant or has the lowest ID, and the adminis
 - **E2 (business data of a parent):** an account of a child tenant may still select the parent for its shared data, as
   before; an administrator of the child has only its user permissions there (see Roles). Whether selecting the parent
   should be limited further (e.g. to the shared contacts and items) is a separate decision.
+- **Deactivated tenants:** `client.activated` (switched by the operator) does not stop the login or the selection of the
+  tenant; only the shop readiness reads it. Whether a deactivated tenant should lock out its users is a separate decision.
 - **Accounts working for several tenants** (`clientuser`, S3.1 WP9) are not part of this step.

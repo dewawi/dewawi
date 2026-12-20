@@ -89,6 +89,13 @@ foreach ([[0, 0, true], [1, 0, true], [0, 1, true], [1, 1, false]] as [$admin, $
     check($config['clientId'] === 7, 'Incorrect user client ID');
     $checks++;
 }
+// A tenant administrator lists its home tenant with the children, a selected child tenant alone: not the children an
+// older hierarchy gave that child; without a known home tenant only the selected one.
+foreach ([[7, ['id', 'parentid']], [3, ['id']], [null, ['id']]] as [$home, $columns]) {
+    Zend_Registry::set('User', ['id'=>42, 'admin'=>1, 'systemoperator'=>0, 'clientid'=>7, 'activated'=>1, 'deleted'=>0] + ($home === null ? [] : ['homeclientid'=>$home]));
+    check(Admin_Model_Entity_Client::listConfig()['clientColumns'] === $columns && Admin_Model_DbTable_Client::scopeColumns() === $columns, 'Client list scope with home tenant ' . var_export($home, true));
+    $checks++;
+}
 Zend_Auth::getInstance()->clearIdentity();
 Zend_Registry::set('User', ['id'=>42, 'admin'=>0, 'clientid'=>7]);
 check(DEEC_List_Ordering::column('0', ['title','modified']) === 'modified', 'Numeric index accepted as order');

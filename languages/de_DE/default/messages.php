@@ -133,6 +133,7 @@
 	'MESSAGES_USER_OPERATOR_PROTECTED' => 'Dieses Konto gehört zum Betreiber der Installation und kann nur vom Betreiber geändert oder gelöscht werden.',
 	'MESSAGES_USER_LAST_OPERATOR' => 'Das letzte aktive Betreiberkonto kann nicht deaktiviert werden, sonst könnte niemand mehr Updates, Speicher und Mandanten verwalten.',
 	'MESSAGES_USER_USERNAME_TAKEN' => 'Dieser Benutzername ist bereits vergeben. Bitte wählen Sie einen anderen; es wurde nichts geändert.',
+	'MESSAGES_CLIENT_PARENT_INVALID' => 'Der Mandant kann dort nicht eingeordnet werden: Bitte einen bestehenden Hauptmandanten wählen. Ein Mandant mit eigenen Untermandanten bleibt Hauptmandant. Es wurde nichts geändert.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPDATED' => 'Datensätze wurden erfolgreich aktualisiert.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPLOADED' => 'Datensätze wurden erfolgreich hochgeladen.',
 	'MESSAGES_EMAIL_SENT_ERROR' => 'E-Mail konnte nicht gesendet werden.',

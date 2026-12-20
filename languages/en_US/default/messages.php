@@ -133,6 +133,7 @@
 	'MESSAGES_USER_OPERATOR_PROTECTED' => 'This account belongs to the operator of the installation and can only be changed or deleted by the operator.',
 	'MESSAGES_USER_LAST_OPERATOR' => 'The last active operator account cannot be deactivated, otherwise nobody could manage updates, storage and tenants.',
 	'MESSAGES_USER_USERNAME_TAKEN' => 'This user name is already taken. Please choose another one; nothing was changed.',
+	'MESSAGES_CLIENT_PARENT_INVALID' => 'The client cannot be placed there: please choose an existing main client. A client with child clients of its own stays a main client. Nothing was changed.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPDATED' => 'Records successfully updated.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPLOADED' => 'Records successfully uploaded.',
 	'MESSAGES_ACCESS_DENIED_%s' => 'Access denied! The entry is being edited by <b>%s</b>.',

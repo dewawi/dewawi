@@ -808,6 +808,141 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         finally:
             sql('DELETE FROM user WHERE id = 9; DELETE FROM permission WHERE userid = 9; UPDATE user SET systemoperator = 1 WHERE id = 1')
 
+    def section_client_hierarchy():
+        # Tenant hierarchy of two levels: a tenant administrator reaches its own tenant and its children only, also where an
+        # older, deeper hierarchy gives a child children of its own; the operator places tenants below main tenants only,
+        # an unchanged historical parent keeps the other data editable and can be corrected.
+        sql("INSERT INTO client (id, parentid, company, country, deleted) VALUES (21, 1, 'Kind Eins', 'DE', 0), (22, 21, 'Enkel Alt', 'DE', 0), "
+            "(23, 0, 'Haupt Drei', 'DE', 0), (24, 23, 'Kind Drei', 'DE', 0), (25, 0, 'Haupt Geloescht', 'DE', 1), (26, 0, 'Haupt Vier', 'DE', 0), (27, 0, 'Haupt Fuenf', 'DE', 0)")
+        sql(f"UPDATE user SET systemoperator = 0 WHERE id = 1; INSERT INTO user (id, username, password, name, admin, systemoperator, clientid, activated, deleted) "
+            f"VALUES (9, 'auth-operator', '{hashed(PASSWORD)}', 'Auth Operator', 1, 1, 1, 1, 0); INSERT INTO permission (id, userid, clientid, `default`, contacts, deleted) "
+            """VALUES (109, 9, 1, '{"index":["view"]}', '{"contact":["view","edit"]}', 0)""")
+        tree = lambda: sql('SELECT GROUP_CONCAT(CONCAT(id, ":", parentid, ":", company) ORDER BY id) FROM client WHERE id >= 21')
+        clients = sql('SELECT COUNT(*) FROM client')
+
+        def switch(browser, client):
+            token = re.search(r'name="client_csrf" value="([^"]+)"', browser.request('GET', '/contacts/contact/index')[2])
+            status = browser.request('POST', '/users/user/client', {'clientid': str(client), 'client_csrf': token.group(1) if token else ''}, ajax=True)[0]
+            check(status == 200, f'Tenant switch to {client} failed: {status}')
+
+        def save(browser, client, fields):
+            status, _, page, _ = browser.request('POST', f'/admin/client/edit/id/{client}', fields, ajax=True)
+            check(status == 200, f'Client save answered {status}: {page[:200]}')
+            return json.loads(page)
+
+        def parent_select(page):
+            found = re.search(r'<select[^>]*name="parentid"[^>]*>(.*?)</select>', page, re.S)
+            check(found is not None, 'Parent client field missing or not a choice')
+            return found.group(0), re.findall(r'<option value="(\d+)"( selected)?>([^<]*)</option>', found.group(1))
+
+        try:
+            tenant = login('auth-admin')
+            check(tenant.request('GET', '/admin/client/edit/id/21')[0] == 200, 'Tenant administrator cannot open its child tenant')
+            check(tenant.request('GET', '/admin/client/edit/id/22')[0] == 302, 'Tenant administrator opened a grandchild from its home tenant')
+            select, options = parent_select(tenant.request('GET', '/admin/client/edit/id/21')[2])
+            check(' disabled' in select and [value for value, _, _ in options] == ['1'], f'Tenant administrator offered parent choices: {options}')
+            check(save(tenant, 21, {'parentid': '23'}).get('ok') is True and tree().startswith('21:1:'), 'Tenant administrator moved a tenant in the hierarchy')
+            # Selected for its administration, the child shows itself only, not the children an older hierarchy gave it.
+            switch(tenant, 21)
+            check(tenant.request('GET', '/admin/client/edit/id/21')[0] == 200, 'Tenant administrator cannot open the selected child tenant')
+            status, location, _, _ = tenant.request('GET', '/admin/client/edit/id/22')
+            check(status == 302 and '/admin/client' in location and sql('SELECT locked FROM client WHERE id = 22') == '0', f'Tenant administrator opened or locked a grandchild through the selected child: {status}')
+            before = tree()
+            check(save(tenant, 22, {'company': 'Uebernommen'}) == {'ok': False, 'message': 'not_found'} and tree() == before, 'Tenant administrator changed a grandchild through the selected child')
+            status, _, page, _ = tenant.request('GET', '/admin/client/index')
+            check(status == 200 and 'Enkel Alt' not in page, 'Client list shows a grandchild of the home tenant')
+            tenant.request('GET', '/users/user/logout')
+            # The edit pages opened above hold their record locks, which would refuse the operator's changes as locked.
+            sql('UPDATE client SET locked = 0, lockedtime = NULL WHERE id >= 21')
+
+            operator = login('auth-operator')
+            select, options = parent_select(operator.request('GET', '/admin/client/edit/id/26')[2])
+            roots = sql('SELECT GROUP_CONCAT(id ORDER BY company, id) FROM client WHERE parentid = 0 AND deleted = 0 AND id <> 26').split(',')
+            check([value for value, _, _ in options] == ['0'] + roots and '23' in roots and '24' not in roots and '25' not in roots and ' disabled' not in select
+                  and options[0][1] == ' selected' and 'Keiner (Hauptmandant)' in options[0][2] and ('23', '', 'Haupt Drei') in options,
+                  f'Operator choices are not none and the main tenants by name: {options}')
+            # Valid assignment, and back to a main tenant.
+            check(save(operator, 26, {'parentid': '23'}).get('ok') is True and '26:23:' in tree(), 'Operator could not place a main tenant below another one')
+            check(save(operator, 26, {'parentid': '0'}).get('ok') is True and '26:0:' in tree(), 'Operator could not make a child a main tenant again')
+            # Invalid: itself, a child tenant, a deleted or missing tenant, a malformed value; a tenant with children of its own.
+            before = tree()
+            for client, parent in [(26, '26'), (26, '24'), (26, '25'), (26, '999999'), (23, '1'), (21, '23'), (1, '23')]:
+                check(save(operator, client, {'parentid': parent}) == {'ok': False, 'message': 'MESSAGES_CLIENT_PARENT_INVALID'} and tree() == before,
+                      f'Invalid parent {parent} for tenant {client} accepted')
+            for parent in ['-1', 'abc']:
+                check(save(operator, 26, {'parentid': parent}).get('ok') is False and tree() == before, f'Malformed parent {parent} accepted')
+            status, _, page, _ = operator.request('GET', '/admin/client/edit/id/26')
+            check('Der Mandant kann dort nicht eingeordnet werden' in page, 'Refusal of a parent not translated for the browser')
+            # Older hierarchy: the grandchild keeps its other data editable, also when the unchanged parent is sent along,
+            # shows its current parent, cannot be copied below it, and is corrected by choosing a main tenant.
+            select, options = parent_select(operator.request('GET', '/admin/client/edit/id/22')[2])
+            check(('21', ' selected', 'Kind Eins') in options, f'Historical parent not shown: {options}')
+            check(save(operator, 22, {'company': 'Enkel Neu', 'parentid': '21'}).get('ok') is True and '22:21:Enkel Neu' in tree(), 'Tenant with a historical parent not editable')
+            status, _, page, _ = operator.request('POST', '/admin/client/copy/id/22', {}, ajax=True)
+            check(status == 200 and json.loads(page) == {'ok': False, 'message': 'MESSAGES_CLIENT_PARENT_INVALID'} and sql('SELECT COUNT(*) FROM client') == clients,
+                  f'Tenant copied below a tenant that is no main tenant: {page[:200]}')
+            check(save(operator, 22, {'parentid': '1'}).get('ok') is True and '22:1:' in tree(), 'Historical parent could not be corrected')
+            status, _, page, _ = operator.request('POST', '/admin/client/copy/id/24', {}, ajax=True)
+            copy = json.loads(page).get('id')
+            check(status == 200 and copy and sql(f'SELECT parentid FROM client WHERE id = {int(copy)}') == '23', f'Copy of a child tenant failed: {page[:200]}')
+            # Two operators placing two main tenants below each other at the same time: at most one succeeds, no loop.
+            second = login('auth-operator')
+            for _ in range(4):
+                sql('UPDATE client SET parentid = 0 WHERE id IN (26, 27)')
+                with concurrent.futures.ThreadPoolExecutor(2) as pool:
+                    results = list(pool.map(lambda job: save(*job), [(operator, 26, {'parentid': '27'}), (second, 27, {'parentid': '26'})]))
+                check(sql('SELECT COUNT(*) FROM client WHERE id IN (26, 27) AND parentid IN (26, 27)') != '2' and sum(bool(r.get('ok')) for r in results) <= 1,
+                      f'Parallel placement created a loop: {results} {tree()}')
+            sql('UPDATE client SET parentid = 0 WHERE id IN (26, 27)')
+            # The choice in Chromium at desktop and phone width: label, help and names, a valid choice saved by itself, a
+            # refused one explained at the field.
+            if shutil.which('chromedriver'):
+                spec = importlib.util.spec_from_file_location('auth_browser', root / 'tests/site/accessibility-http.py')
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                driver = module.WebDriver()
+                base = f'http://localhost:{port}'
+                field = "document.querySelector('#client-overview-form [name=parentid], form [name=parentid]')"
+                try:
+                    driver.navigate(base + '/users/user/login')
+                    driver.execute("document.querySelector('[name=username]').value = 'auth-operator'; document.querySelector('[name=password]').value = arguments[0]; window.dwSubmitted = true;", [PASSWORD])
+                    driver.click('#user button[type=submit]')
+                    driver.wait("return !window.dwSubmitted && document.readyState === 'complete'", 10)
+                    for width in [1280, 390]:
+                        driver.emulate_viewport(width)
+                        sql('UPDATE client SET parentid = 0, locked = 0 WHERE id IN (23, 26)')
+                        driver.navigate(base + '/admin/client/edit/id/26')
+                        state = driver.execute(f"var s = {field}, f = s.closest('.dw-field'); return {{label: f.querySelector('label').innerText, "
+                                               "help: (f.querySelector('.dw-field__description') || {}).innerText || '', options: [...s.options].map(o => o.text), "
+                                               "visible: s.offsetWidth > 0, fits: document.documentElement.scrollWidth <= innerWidth}")
+                        check(state['label'] == 'Übergeordneter Mandant' and 'Hauptmandanten' in state['help'] and state['options'][0] == 'Keiner (Hauptmandant)'
+                              and 'Haupt Drei' in state['options'] and 'Kind Drei' not in state['options'] and state['visible'] and state['fits'], f'Parent client field wrong at {width} px: {state}')
+                        driver.execute(f"var s = {field}; s.value = '23'; $(s).trigger('change');")
+                        for _ in range(40):
+                            if sql('SELECT parentid FROM client WHERE id = 26') == '23': break
+                            time.sleep(0.25)
+                        driver.wait(f"return !{field}.hasAttribute('aria-busy')", 10)
+                        check(sql('SELECT parentid FROM client WHERE id = 26') == '23' and not driver.execute("return !!document.querySelector('.dw-field-error')"),
+                              f'Valid parent not saved at {width} px')
+                        shot = os.environ.get('DEWAWI_AUTH_SHOTS')
+                        if shot:
+                            driver.execute(f"{field}.scrollIntoView({{block: 'center'}})")
+                            Path(shot, f'client-parent-{width}.png').write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
+                        # Main tenant 23 now has a child, so it cannot be placed below another main tenant.
+                        driver.navigate(base + '/admin/client/edit/id/23')
+                        driver.execute(f"var s = {field}; s.value = '27'; $(s).trigger('change');")
+                        # The auto-save shows the refusal below the field (markFieldError in js/global.js).
+                        driver.wait("return !!document.querySelector('.dw-field-error')", 10)
+                        error = driver.execute("return document.querySelector('.dw-field-error').innerText")
+                        check('Der Mandant kann dort nicht eingeordnet werden' in error and sql('SELECT parentid FROM client WHERE id = 23') == '0'
+                              and driver.execute('return document.documentElement.scrollWidth <= innerWidth'), f'Refused parent not explained at the field at {width} px: {error}')
+                        if shot:
+                            Path(shot, f'client-parent-refused-{width}.png').write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
+                finally:
+                    driver.close()
+        finally:
+            sql('DELETE FROM client WHERE id >= 21; DELETE FROM user WHERE id = 9; DELETE FROM permission WHERE userid = 9; UPDATE user SET systemoperator = 1 WHERE id = 1')
+
     def section_user_browser():
         # The user form in Chromium, in German and English at desktop and phone width: labels and choices, a normal
         # auto-save, and the move to another home tenant with its return to the list.
@@ -847,7 +982,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
                     # A normal change saves by itself and stays on the account.
                     driver.execute(f"var p = {form}.querySelector('[name=phone]'); p.value = arguments[0]; $(p).trigger('change');", [f'+49 {width}'])
                     check(sql('SELECT phone FROM user WHERE id = 2') == f'+49 {width}' and driver.execute("return location.pathname") == '/admin/user/edit/id/2'
-                          and not driver.execute("return document.querySelector('.dw-field__error') !== null"), f'Auto-save of a field failed in {language} at {width} px')
+                          and not driver.execute("return document.querySelector('.dw-field-error') !== null"), f'Auto-save of a field failed in {language} at {width} px')
                     if (language, width) not in [('de_DE', 390), ('en_US', 1280)]:
                         continue
                     # The move: saved without a confirmation, back to the list of this tenant with the new home tenant named.
@@ -1262,7 +1397,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
 
     failures = []
     for section in [section_login_csrf, section_uniform_failures, section_login_targets, section_hashes, section_throttle,
-                    section_password_change, section_admin_password, section_user_admin, section_operator, section_user_browser, section_mail_checks, section_default_password, section_sessions, section_browser, section_logs]:
+                    section_password_change, section_admin_password, section_user_admin, section_operator, section_client_hierarchy, section_user_browser, section_mail_checks, section_default_password, section_sessions, section_browser, section_logs]:
         reset_throttle()
         reset_users()
         try:

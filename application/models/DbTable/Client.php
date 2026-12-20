@@ -65,7 +65,8 @@ class Application_Model_DbTable_Client extends DEEC_Model_DbTable_Entity
 
 		$select = $this->select()->where('deleted = ?', 0);
 
-		// Every tenant for the operator; others, tenant administrators included, their own tenant, its children and its parent.
+		// Every tenant for the operator; others, tenant administrators included, their own tenant, its children and its parent
+		// if that is a main tenant: a parent of an older, deeper hierarchy would open the data it shares from its own parent.
 		if(!DEEC_SystemOperator::account($user)) {
 			$clientid = (int)$user['clientid'];
 			$home = $this->fetchRow($this->select()->where('id = ?', $clientid)->where('deleted = ?', 0));
@@ -76,7 +77,7 @@ class Application_Model_DbTable_Client extends DEEC_Model_DbTable_Entity
 				$adapter->quoteInto('id = ?', $clientid),
 				$adapter->quoteInto('parentid = ?', $clientid),
 			];
-			if($switching && (int)$home->parentid > 0) $scope[] = $adapter->quoteInto('id = ?', (int)$home->parentid);
+			if($switching && (int)$home->parentid > 0) $scope[] = '(' . $adapter->quoteInto('id = ?', (int)$home->parentid) . ' AND parentid = 0)';
 			$select->where('(' . implode(' OR ', $scope) . ')');
 		}
 

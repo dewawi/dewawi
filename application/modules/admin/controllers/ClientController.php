@@ -19,6 +19,31 @@ class Admin_ClientController extends DEEC_Controller_AdminAction
 		return $toolbar;
 	}
 
+	protected function getEditForm(): array
+	{
+		$form = parent::getEditForm();
+		// The operator places a tenant below a main tenant; others see its parent only (Admin_Model_DbTable_Client).
+		$form['form']->addOptions('parentid', $this->getDb()->parentOptions((int)$this->_getParam('id', 0)), 'replace');
+		if (!DEEC_SystemOperator::allowed()) $form['form']->setElementData('parentid', ['attribs' => ['disabled' => 'disabled'], 'description' => null]);
+		return $form;
+	}
+
+	// A copy keeps the parent, which must still be a valid one (Admin_Model_DbTable_Client).
+	public function copyAction()
+	{
+		try {
+			return parent::copyAction();
+		} catch (DomainException $error) {
+			if ($error->getMessage() !== 'MESSAGES_CLIENT_PARENT_INVALID') throw $error;
+			return $this->_helper->json(['ok' => false, 'message' => $error->getMessage()]);
+		}
+	}
+
+	protected function isPublicUrlError(string $message): bool
+	{
+		return $message === 'MESSAGES_CLIENT_PARENT_INVALID' || parent::isPublicUrlError($message);
+	}
+
 	// Creating, copying and deleting tenants are functions of the operator (Application_Plugin_Acl); others do not see them.
 	private function operatorActions(DEEC_Form $toolbar): void
 	{

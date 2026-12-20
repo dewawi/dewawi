@@ -906,6 +906,17 @@ Entwicklungsstand.
   Installationsprogramm eingerichtete Konto, bei bestehenden Installationen legt der Serverbetreiber sie
   nach dem Update fest; kein Administrator wird automatisch Betreiber. Siehe
   [Betreiber und Mandanten-Administratoren](docs/operators.md).
+- Mandantenhierarchie mit höchstens zwei Ebenen: Ein Mandanten-Administrator, der einen Untermandanten
+  seines Mandanten auswählt, sieht und ändert in der Mandantenverwaltung nur noch diesen Untermandanten,
+  nicht dessen eigene Untermandanten aus älteren, tieferen Zuordnungen, die er nicht verwaltet. Der
+  Betreiber ordnet einen Mandanten nur einem bestehenden Hauptmandanten unter, gewählt nach Name statt
+  Nummer; ein Mandant mit eigenen Untermandanten bleibt Hauptmandant. Zuordnungen zu sich selbst, zu
+  gelöschten oder fehlenden Mandanten und Schleifen lehnt der Server ab. Bestehende tiefere Zuordnungen
+  bleiben unverändert und bearbeitbar, gewähren aber keine zusätzlichen Rechte: Benutzer eines
+  Untermandanten zweiter Stufe können dessen übergeordneten Mandanten nicht mehr auswählen und damit nicht
+  mehr die Daten erreichen, die dieser von seinem eigenen übergeordneten Mandanten teilt. Der Betreiber
+  korrigiert solche Zuordnungen durch die Wahl eines Hauptmandanten (siehe
+  [Mandantenhierarchie](docs/operators.md#tenant-hierarchy)).
 - Grundlage der Vorschau unveröffentlichter Seiten auf der Adresse der Website: ein versiegelter,
   höchstens eine Stunde gültiger Nachweis für genau eine Seite einer Website, der bei jedem Aufruf
   erneut geprüft wird (Aussteller verwaltet den Mandanten weiterhin, Seite und Website bestehen), nie
@@ -1406,6 +1417,10 @@ Entwicklungsstand.
   `UPDATE user SET systemoperator = 1 WHERE id IN (...) AND admin = 1 AND activated = 1 AND deleted = 0;`
   Die nächste Anfrage beendet die Wartung dann von selbst. Die Rechte der übrigen Administratoren für
   ihren Mandanten bleiben unverändert (siehe [docs/operators.md](docs/operators.md)).
+- Mandantenhierarchie: Ältere Zuordnungen über mehr als zwei Ebenen oder zu gelöschten bzw. fehlenden
+  Mandanten bleiben erhalten, aber ohne zusätzliche Rechte. Sie lassen sich mit den lesenden Abfragen aus
+  [Mandantenhierarchie](docs/operators.md#tenant-hierarchy) finden und vom Betreiber durch die Wahl eines
+  Hauptmandanten korrigieren; es wird nichts automatisch verschoben.
 
 ### Bekannte Einschränkungen
 

@@ -70,6 +70,8 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 				// NULL before migration 1.2.0/038 created the column: no operator, administrators may update (DEEC_SystemOperator).
 				'systemoperator' => $account['systemoperator'] ?? null,
 				'clientid' => $account['clientid'],
+				// The home tenant of the account; 'clientid' becomes the selected one below.
+				'homeclientid' => (int)$account['clientid'],
 				'activated' => $account['activated'],
 				'deleted' => $account['deleted']
 			);
