@@ -1,5 +1,6 @@
 """Documents of records over loopback HTTP with the real ACL and CSRF plugins, then the files tab of the masks in headless
-Chromium: uploading several files through the block's own file input, versions and unchanged content. Refused: other tenants,
+Chromium in German and English at 1280/390 px with screenshots: uploading several files through the block's own file
+input, versions and unchanged content, the tab when the older files folder cannot be written. Refused: other tenants,
 missing rights, no token. Synthetic data only."""
 from pathlib import Path
 import base64
@@ -144,5 +145,19 @@ result = drive('upload', '/record?actor=4101&record=items/item&id=4121', 1280, [
     ['wait', notice, 'notice'], ['eval', rows, 'rows']], shot=True)
 check(result['notice'] == '2 hinzugefügt' and result['rows'] == 2, f'Uploaded in the browser: {result}')
 check([row['filename'] for row in own('items/item', 4121)] == ['Zeichnung 1.txt', 'Zeichnung 2.txt'], 'Stored as own files of the item')
+
+# The files tab shows the documents also where the older files folder cannot be written; its frame only where it can.
+for record, recordid in [('items/item', 4121), ('contacts/contact', 4111)]:
+    for writable in ['1', '0']:
+        result = drive(f'tab-{record.split("/")[0]}-{writable}', f'/record?actor=4101&record={record}&id={recordid}&writable={writable}', 1280, [
+            ['eval', 'd.querySelectorAll("[data-record-documents] [data-record-documents-body]").length', 'block', True], ['eval', 'd.querySelectorAll("#tabFiles iframe").length', 'frames']])
+        check(result['block'] == 1 and result['frames'] == int(writable), f'{record} writable={writable}: {result}')
+# German and English, desktop and phone: the block with its own files and the buttons.
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        result = drive(f'block-{locale[:2]}', f'/record?actor=4101&locale={locale}&record=contacts/contact&id=4111', width, [
+            ['eval', rows, 'rows', True], ['eval', 'd.querySelector("[data-record-documents-open]").textContent.trim()', 'pick'],
+            ['eval', 'd.querySelector("[data-record-documents] .dw-record-documents__upload label").offsetWidth', 'upload']], shot=True)
+        check(result['rows'] == 2 and result['pick'] in ('Aus Unterlagen hinzufügen', 'Add from documents') and result['upload'] > 0, f'Block {locale} {width}: {result}')
 
 print(f'PASS: {checks} record documents HTTP, rights and browser checks; screenshots in {shots}')

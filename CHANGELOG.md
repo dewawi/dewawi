@@ -11,6 +11,8 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 
 - Unterlagen eines Datensatzes: Über „Dateien hochladen“ im Reiter *Dateien* gewählte Dateien kamen nicht an
   („Bitte zuerst Dateien auswählen.“); sie werden wieder hochgeladen (seit 1.2.0).
+- Kontakte und Artikel: Der Reiter *Dateien* samt Unterlagen fehlte, wenn der Ordner der älteren Dateien
+  nicht beschreibbar war; die Unterlagen werden nun immer gezeigt, nur der ältere Dateimanager entfällt dann.
 
 ## 1.2.0 – 20.12.2026
 
