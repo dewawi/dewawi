@@ -1,8 +1,8 @@
 {
     "counts": {
         "routes": 95,
-        "methods": 213,
-        "mutation_candidates": 219,
+        "methods": 212,
+        "mutation_candidates": 220,
         "button_candidates": 405
     },
     "families": {
@@ -111,7 +111,7 @@
             "class": "Admin_ExportController",
             "file": "application/modules/admin/controllers/ExportController.php",
             "implementation": "Admin_ExportController",
-            "line": 232,
+            "line": 282,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",

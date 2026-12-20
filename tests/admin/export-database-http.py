@@ -1,0 +1,342 @@
+#!/usr/bin/env python3
+"""CSV/SQL export through the real front controller: isolated Apache with mod_php (memory_limit=128M, max_execution_time=3,
+so a step lasts one second), MariaDB with structure.sql and data.sql, synthetic messages, Chromium at desktop and phone
+width. Start, running status, continuation by the page and after leaving it, download, failure and abandoned messages,
+access protection and CSRF. DEWAWI_EXPORT_SHOTS=<directory> stores screenshots.
+
+python3 -B tests/admin/export-database-http.py
+"""
+import base64
+import grp
+import http.client
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import urlencode
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+PASSWORD = 'isolated-export-test-only'
+DATABASE = 'dewawi_export_http'
+SHOTS = os.environ.get('DEWAWI_EXPORT_SHOTS')
+checks = 0
+
+
+def check(condition, message):
+    global checks
+    if not condition:
+        raise AssertionError(message)
+    checks += 1
+
+
+def main():
+    apache = shutil.which('apache2')
+    if not apache or not shutil.which('chromedriver'):
+        raise SystemExit('Apache and chromedriver are required for this test')
+    work = Path(tempfile.mkdtemp(prefix='dewawi-export-http-'))
+    database = server = driver = None
+    try:
+        init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--tmpdir=' + str(work), '--auth-root-authentication-method=normal', '--skip-test-db'],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if init.returncode:
+            raise SystemExit(init.stdout)
+        sock = str(work / 'mysql.sock')
+        database = subprocess.Popen(['mariadbd', '--no-defaults', '--user=root', '--datadir=' + str(work / 'data'), '--socket=' + sock, '--skip-networking', '--tmpdir=' + str(work),
+                                     '--pid-file=' + str(work / 'server.pid'), '--log-error=' + str(work / 'server.log'), '--innodb-buffer-pool-size=128M', '--innodb-log-file-size=64M'],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(100):
+            if database.poll() is not None:
+                raise SystemExit((work / 'server.log').read_text())
+            if Path(sock).exists() and subprocess.run(['mariadb-admin', '--no-defaults', '--socket=' + sock, '--user=root', 'ping'], capture_output=True).returncode == 0:
+                break
+            time.sleep(0.1)
+        client = ['mariadb', '--no-defaults', '--socket=' + sock, '--user=root', '--batch', '--skip-column-names']
+        subprocess.run(client + ['-e', f'CREATE DATABASE {DATABASE} CHARACTER SET utf8mb4'], check=True)
+        for name in ['structure.sql', 'data.sql']:
+            with open(ROOT / 'install/config' / name, 'rb') as sql_file:
+                subprocess.run(client + [DATABASE], stdin=sql_file, check=True)
+
+        def sql(statement):
+            return subprocess.run(client + [DATABASE, '-e', statement], check=True, capture_output=True, text=True).stdout.strip()
+
+        hashed = subprocess.run(['php', '-r', 'echo password_hash($argv[1], PASSWORD_DEFAULT);', '--', PASSWORD], check=True, capture_output=True, text=True).stdout
+        sql("INSERT INTO client (id, company, country) VALUES (2, 'Fremd', 'DE'); DELETE FROM user;")
+        for uid, name, admin, tenant in [(1, 'export-admin', 1, 1), (2, 'export-clerk', 0, 1), (3, 'export-foreign', 1, 2)]:
+            sql(f"INSERT INTO user (id, username, password, name, email, admin, systemoperator, clientid, activated, deleted) VALUES ({uid}, '{name}', '{hashed}', '{name}', '{name}@example.invalid', {admin}, 0, {tenant}, 1, 0)")
+        sql("""INSERT INTO permission (userid, clientid, `default`, contacts, deleted) VALUES (2, 1, '{"index":["view"]}', '{"contact":["view"]}', 0)""")
+        # About 150 MB of messages of tenant 1, so that the export needs several steps of one second; mail module rows are private.
+        data = 'CONCAT(' + ', '.join(['TO_BASE64(RANDOM_BYTES(1024))'] * 40) + ')'
+        sql(f"INSERT INTO emailmessage (clientid, contactid, documentid, module, controller, recipient, subject, body) SELECT IF(seq % 10 = 0, 2, 1), seq, 0, "
+            f"IF(seq % 9 = 0, 'mail', 'contacts'), 'email', CONCAT('kunde', seq, '@example.invalid'), CONCAT('Betreff ', seq), {data} FROM seq_1_to_2700")
+        sql("INSERT INTO contact (contactid, catid, name1, clientid) VALUES (1001, 0, 'Exportkunde; \"Test\"', 1), (2001, 0, 'Fremdkunde', 2)")
+
+        site = work / 'site'
+        for folder in ['cache', 'session', 'logs', 'files', 'media', 'configs']:
+            (site / folder).mkdir(parents=True)
+        for name in ['application', 'library', 'languages', 'templates', 'js', 'css', 'images']:
+            (site / name).symlink_to(ROOT / name, target_is_directory=True)
+        for name in ['application.ini', 'version.php']:
+            (site / 'configs' / name).symlink_to(ROOT / 'configs' / name)
+        shutil.copy(ROOT / 'index.php', site / 'index.php')
+        shutil.copy(ROOT / '.htaccess', site / '.htaccess')
+        (site / 'configs/database.ini').write_text('[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.username = root\n'
+                                                   f'resources.db.params.password = ""\nresources.db.params.dbname = {DATABASE}\nresources.db.params.charset = utf8mb4\n')
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+        modules = Path('/usr/lib/apache2/modules')
+        php_log = work / 'php.log'
+        (work / 'apache.conf').write_text(f'''
+ServerRoot "{work}"
+DefaultRuntimeDir "{work}"
+PidFile "{work}/apache.pid"
+Listen 127.0.0.1:{port}
+ServerName localhost
+User {pwd.getpwuid(os.getuid()).pw_name}
+Group {grp.getgrgid(os.getgid()).gr_name}
+ErrorLog "{work}/error.log"
+LogLevel warn
+LoadModule mpm_prefork_module "{modules}/mod_mpm_prefork.so"
+LoadModule authz_core_module "{modules}/mod_authz_core.so"
+LoadModule rewrite_module "{modules}/mod_rewrite.so"
+LoadModule php_module "{modules}/libphp8.3.so"
+StartServers 4
+DocumentRoot "{site}"
+php_admin_value pdo_mysql.default_socket "{sock}"
+php_admin_value error_log "{php_log}"
+php_admin_flag log_errors on
+php_admin_value memory_limit 128M
+php_admin_value max_execution_time 3
+<Directory "{site}">
+    AllowOverride All
+    Options FollowSymLinks
+    Require all granted
+</Directory>
+<FilesMatch "\\.php$">
+    SetHandler application/x-httpd-php
+</FilesMatch>
+''')
+        server = subprocess.Popen([apache, '-f', str(work / 'apache.conf'), '-DFOREGROUND'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+        for _ in range(100):
+            if server.poll() is not None:
+                raise SystemExit(server.communicate()[1].decode())
+            try:
+                with socket.create_connection(('127.0.0.1', port), timeout=0.1):
+                    break
+            except OSError:
+                time.sleep(0.05)
+        base = f'http://localhost:{port}'
+
+        class Session:
+            """HTTP client with its own cookies and the CSRF token of the last page."""
+            def __init__(self):
+                self.cookies, self.csrf = {}, None
+
+            def request(self, method, path, fields=None, csrf=True):
+                headers = {'Host': 'localhost'}
+                if self.cookies:
+                    headers['Cookie'] = '; '.join(f'{k}={v}' for k, v in self.cookies.items())
+                body = None
+                if method == 'POST':
+                    fields = dict(fields or {})
+                    if csrf and self.csrf:
+                        fields.setdefault('_csrf', self.csrf)
+                    body = urlencode(fields)
+                    headers['Content-Type'] = 'application/x-www-form-urlencoded'
+                connection = http.client.HTTPConnection('127.0.0.1', port, timeout=60)
+                connection.request(method, path, body, headers)
+                response = connection.getresponse()
+                payload = response.read()
+                connection.close()
+                for name, value in response.getheaders():
+                    if name.lower() == 'set-cookie':
+                        key, _, content = value.partition(';')[0].partition('=')
+                        self.cookies[key] = content
+                token = re.search(rb'name="dewawi-csrf-token" content="([a-f0-9]{64})"', payload)
+                if token:
+                    self.csrf = token.group(1).decode()
+                return response.status, response.getheader('Location') or '', payload
+
+            def login(self, username):
+                _, _, page = self.request('GET', '/users/user/login')
+                token = re.search(rb'name="_csrf" value="([a-f0-9]{64})"', page).group(1).decode()
+                status, location, _ = self.request('POST', '/users/user/login', {'_csrf': token, 'username': username, 'password': PASSWORD, 'stayLoggedIn': '0'}, csrf=False)
+                check(status == 302 and 'login' not in location, f'Login of {username} failed: {status} {location}')
+                self.request('GET', '/admin/export/index')
+                return self
+
+        exports = site / 'files/export'
+
+        def archives():
+            return sorted(exports.rglob('export-*.zip'))
+
+        def jobs():
+            return sorted(exports.rglob('.export-*'))
+
+        def php_errors():
+            return php_log.read_text() if php_log.exists() else ''
+
+        spec = importlib.util.spec_from_file_location('export_browser', ROOT / 'tests/site/accessibility-http.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        driver = module.WebDriver()
+
+        def page_state():
+            for _ in range(100):
+                try:
+                    return driver.execute("""if (document.readyState !== 'complete' || !document.querySelector('#content')) return null;
+                        const alerts = [...document.querySelectorAll('.dw-alert')].map(a => [a.className.match(/dw-alert--(\\w+)/)[1], [...a.querySelectorAll('li, p')].map(x => x.innerText.trim()).join(' ')]);
+                        return {path: location.pathname, alerts, running: document.querySelectorAll('[data-export-job]').length,
+                            next: !!document.querySelector('form[data-export-next]'), untranslated: /ADMIN_EXPORT/.test(document.body.innerText),
+                            fits: document.documentElement.scrollWidth <= innerWidth,
+                            links: [...document.querySelectorAll('a[download]')].map(a => a.getAttribute('href'))}""") or time.sleep(0.1)
+                except RuntimeError:
+                    time.sleep(0.1)
+            raise AssertionError('Export page did not load')
+
+        def shot(name):
+            if SHOTS:
+                Path(SHOTS, name + '.png').write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
+
+        def until(condition, seconds=90):
+            seen = []
+            deadline = time.time() + seconds
+            while time.time() < deadline:
+                state = page_state()
+                seen.append(state)
+                if condition(state):
+                    return state, seen
+                time.sleep(0.2)
+            raise AssertionError(f'Export page did not reach the expected state: {seen[-1]} {php_errors()[-2000:]}')
+
+        def click_export(kind):
+            driver.execute("document.querySelector('.dw-export-list a[href*=\"/type/" + kind + "\"]').click()")
+            time.sleep(0.3)
+
+        driver.navigate(base + '/users/user/login')
+        driver.execute("document.querySelector('[name=username]').value = 'export-admin'; document.querySelector('[name=password]').value = arguments[0];", [PASSWORD])
+        driver.click('#user button[type=submit]')
+        time.sleep(1)
+        admin = Session().login('export-admin')
+
+        for width in [1280, 390]:
+            driver.emulate_viewport(width, 900)
+            driver.navigate(base + '/admin/export/index')
+            before = archives()
+            click_export('csv')
+            running, _ = until(lambda s: s['running'] == 1)
+            text = ' '.join(t for kind, t in running['alerts'] if kind == 'info')
+            check(re.search(r'CSV-Export wird erstellt \(gestartet [0-9-]+ [0-9:]+\): \d+ von \d+ Tabellen abgeschlossen, [0-9.]+ Datensätze exportiert\.', text)
+                  and 'Seite geöffnet lassen' in text and running['next'] and not running['untranslated'] and running['fits'], f'Running export not shown at {width}px: {running}')
+            shot(f'export-running-{width}')
+            done, seen = until(lambda s: s['running'] == 0 and any(kind == 'success' for kind, _ in s['alerts']))
+            check(len([s for s in seen if s['running']]) >= 2, f'Export did not continue over several page steps at {width}px')
+            check(['success', 'Export erfolgreich erstellt.'] in done['alerts'] and done['fits'] and not done['untranslated'], f'Finished export not reported at {width}px: {done}')
+            new = sorted(set(archives()) - set(before))
+            check(len(new) == 1 and not jobs() and any(new[0].name in link for link in done['links']), f'Finished export not listed at {width}px: {new} {done["links"]}')
+            shot(f'export-done-{width}')
+            status, _, content = admin.request('GET', next(link for link in done['links'] if new[0].name in link))
+            with zipfile.ZipFile(io.BytesIO(content)) as package:
+                check(status == 200 and package.testzip() is None and 'export_emailmessage.csv' in package.namelist(), 'Download of the export failed')
+                messages = package.read('export_emailmessage.csv').decode()
+                check(messages.count('@example.invalid') == int(sql("SELECT COUNT(*) FROM emailmessage WHERE clientid = 1 AND module <> 'mail'")) and 'Fremdkunde' not in package.read('export_contact.csv').decode(),
+                      'Downloaded export has wrong rows')
+
+        # Leaving the page stops the export; it goes on when the export page is opened again.
+        driver.emulate_viewport(1280, 900)
+        driver.navigate(base + '/admin/export/index')
+        before = archives()
+        click_export('sql')
+        until(lambda s: s['running'] == 1)
+        driver.navigate('about:blank')
+        time.sleep(4)
+        state = json.loads(next(iter(jobs())).joinpath('state.json').read_text())
+        time.sleep(3)
+        check(len(jobs()) == 1 and json.loads(jobs()[0].joinpath('state.json').read_text()) == state and archives() == before, 'Export went on or was published without the page')
+        driver.navigate(base + '/admin/export/index')
+        done, _ = until(lambda s: s['running'] == 0 and any(kind == 'success' for kind, _ in s['alerts']))
+        check(len(set(archives()) - set(before)) == 1 and not jobs(), 'Interrupted export was not finished after returning')
+
+        # The export file cannot be stored: a clear message, nothing published.
+        target = next(p for p in exports.rglob('*') if p.is_dir() and list(p.glob('export-*.zip')))
+        before = archives()
+        target.chmod(0o500)
+        try:
+            click_export('csv')
+            failed, _ = until(lambda s: any(kind == 'danger' for kind, _ in s['alerts']))
+        finally:
+            target.chmod(0o755)
+        check(any('Die Exportdatei konnte nicht gespeichert werden' in t for _, t in failed['alerts']) and archives() == before and not jobs(), f'Storage failure not reported: {failed}')
+        shot('export-storage-failed-1280')
+
+        # An abandoned export is reported once, in the user's language, and removed.
+        sql("UPDATE config SET language = 'en_US' WHERE clientid = 1")
+        driver.navigate(base + '/admin/export/index')
+        click_export('sql')
+        until(lambda s: s['running'] == 1)
+        driver.navigate('about:blank')
+        time.sleep(1.5)
+        job = jobs()[0] / 'state.json'
+        state = json.loads(job.read_text())
+        state['updated'] -= 86401
+        job.write_text(json.dumps(state))
+        driver.navigate(base + '/admin/export/index')
+        abandoned = page_state()
+        check(['warning', 'An export was cancelled because it was not continued for 24 hours. Please start the export again and keep this page open until it is finished.'] in abandoned['alerts']
+              and not jobs() and not abandoned['untranslated'], f'Abandoned export not reported: {abandoned}')
+        driver.navigate(base + '/admin/export/index')
+        check(not any(kind == 'warning' for kind, _ in page_state()['alerts']), 'Abandoned export reported twice')
+        sql("UPDATE config SET language = 'de_DE' WHERE clientid = 1")
+
+        # Access: the step needs POST, the CSRF token, an administrator and the job's own tenant.
+        driver.navigate(base + '/admin/export/index')
+        click_export('csv')
+        until(lambda s: s['running'] == 1)
+        driver.navigate('about:blank')
+        time.sleep(1.5)
+        job = jobs()[0]
+        state = (job / 'state.json').read_text()
+        ident = job.name.removeprefix('.export-')
+        check(admin.request('GET', '/admin/export/process')[0] == 405, 'Step accepted GET')
+        check(admin.request('POST', '/admin/export/process', {'job': ident, '_csrf': 'invalid'})[0] == 403, 'Step accepted an invalid CSRF token')
+        clerk = Session().login('export-clerk')
+        status, location, _ = clerk.request('POST', '/admin/export/process', {'job': ident})
+        check(status in (302, 403) and 'admin/export' not in location, f'Non-administrator reached the export step: {status} {location}')
+        status, location, _ = clerk.request('POST', '/admin/export/export/type/csv')
+        check(status in (302, 403) and 'admin/export' not in location and len(jobs()) == 1, 'Non-administrator started an export')
+        foreign = Session().login('export-foreign')
+        status, location, page = foreign.request('POST', '/admin/export/process', {'job': ident})
+        check(status == 302 and re.search(r'/admin/export(/index)?$', location), f'Foreign step: {status} {location}')
+        _, _, page = foreign.request('GET', '/admin/export/index')
+        check((job / 'state.json').read_text() == state and b'data-export-job' not in page and b'Exportkunde' not in page, 'Another tenant saw or continued the export')
+        status, _, _ = admin.request('POST', '/admin/export/process', {'job': ident})
+        check(status == 302 and (job / 'state.json').read_text() != state, 'Own step did not continue the export')
+        driver.navigate(base + '/admin/export/index')
+        until(lambda s: s['running'] == 0 and any(kind == 'success' for kind, _ in s['alerts']))
+        check(not jobs() and 'Fatal' not in php_errors() and 'Allowed memory' not in php_errors(), 'PHP errors: ' + php_errors()[-2000:])
+        print(f'PASS: {checks} checks: real front controller (Apache, mod_php, 128M, 3 s), Chromium 1280/390 px, start, status, '
+              f'continuation, leaving and returning, download, storage failure, abandoned export, access, CSRF and tenants')
+    finally:
+        if driver is not None:
+            driver.close()
+        if server is not None:
+            os.killpg(server.pid, 15)
+            server.wait(timeout=20)
+        if database is not None:
+            database.terminate()
+            database.wait(timeout=30)
+        shutil.rmtree(work)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

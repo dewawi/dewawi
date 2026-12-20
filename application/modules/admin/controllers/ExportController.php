@@ -14,16 +14,16 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		'shoporder' => ['token'],
 	];
 
+	// Messages for CSV/SQL export jobs that ended without a file.
+	private const JOB_ERRORS = ['storage' => 'ADMIN_EXPORT_STORAGE_FAILED', 'abandoned' => 'ADMIN_EXPORT_ABANDONED', 'failed' => 'ADMIN_EXPORT_DATABASE_FAILED'];
+
 	public function indexAction()
 	{
 		if ($this->getRequest()->isPost()) {
 			$this->_helper->getHelper('layout')->disableLayout();
 		}
 
-		$exportedFiles = $this->getExportedFilesForCurrentClient();
-
-		$this->assignExportList($exportedFiles);
-		$this->view->messages = $this->_flashMessenger->getMessages();
+		$this->assignExportPage();
 	}
 
 	public function searchAction()
@@ -31,10 +31,14 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		$this->_helper->viewRenderer->setRender('index');
 		$this->_helper->getHelper('layout')->disableLayout();
 
-		$exportedFiles = $this->getExportedFilesForCurrentClient();
+		$this->assignExportPage();
+	}
 
-		$this->assignExportList($exportedFiles);
-		$this->view->messages = $this->_flashMessenger->getMessages();
+	protected function assignExportPage(): void
+	{
+		$this->view->exportJobs = $this->databaseJobs($this->databaseExport($this->getExportPath()));
+		$this->assignExportList($this->getExportedFilesForCurrentClient());
+		$this->assignMessages();
 	}
 
 	protected function getExportedFilesForCurrentClient(): array
@@ -43,9 +47,15 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 
 		$directory = new DEEC_Directory();
 		$fileUrl = $directory->getShortUrl($this->_user['clientid']);
-		$filePath = BASE_PATH . '/files/export/' . $fileUrl . '/';
 
-		return $this->getExportedFiles($fileUrl, $filePath);
+		return $this->getExportedFiles($fileUrl, $this->getExportPath());
+	}
+
+	protected function getExportPath(): string
+	{
+		require_once(BASE_PATH . '/library/DEEC/Directory.php');
+
+		return BASE_PATH . '/files/export/' . (new DEEC_Directory())->getShortUrl($this->_user['clientid']) . '/';
 	}
 
 	protected function assignExportList(array $exportedFiles): void
@@ -135,7 +145,11 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 				return $this->_helper->redirector->gotoSimple('index');
 			}
 		} elseif ($type === 'csv' || $type === 'sql') {
-			$this->exportDatabase($filePath, $type);
+			$result = $this->exportDatabase($filePath, $type);
+			if ($result['status'] !== 'done') {
+				$this->addDatabaseMessage($result);
+				return $this->_helper->redirector->gotoSimple('index');
+			}
 		} else {
 			$this->_flashMessenger->addMessage('ADMIN_EXPORT_INVALID_TYPE');
 			return $this->_helper->redirector->gotoSimple('index');
@@ -175,32 +189,68 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		]);
 	}
 
-	protected function exportDatabase(string $filePath, string $type): void
+	/**
+	 * Starts the CSV or SQL export of all exported tables, or continues the one of the type that is still running, and
+	 * works on it for one step. Larger exports go on with processAction() from the export page (DEEC_Export_Database).
+	 */
+	protected function exportDatabase(string $filePath, string $type): array
 	{
-		$tableNames = $this->getAllTableNames($type);
-		$files = [];
+		$export = $this->databaseExport($filePath);
+		$running = array_values(array_filter($this->databaseJobs($export), fn($job) => $job['type'] === $type));
 
-		foreach ($tableNames as $tableName) {
-			$data = $this->fetchDataFromTable($tableName);
-
-			if ($type === 'csv') {
-				$filename = 'export_' . $tableName . '.csv';
-				$this->writeCsvFile($filePath . $filename, $data);
-			} else {
-				$filename = 'export_' . $tableName . '.sql';
-				$this->writeSqlFile($filePath . $filename, $tableName, $data);
-			}
-
-			$files[] = $filename;
+		try { $id = $running ? $running[0]['id'] : $export->start($type, $this->getAllTableNames($type)); }
+		catch (RuntimeException $exception) {
+			error_log('Database export could not start: type=' . $type . ' code=' . $exception->getCode());
+			return ['status' => 'failed', 'error' => 'storage'];
 		}
 
-		$this->createZipArchiveFromFiles($filePath, $files, 'export-' . date('Ymd-His') . '-' . $type . '.zip');
+		return $export->run($id, $this->getStepSeconds());
 	}
 
-	protected function writeSqlFile(string $filename, string $tableName, array $data): void
+	// One more step of a running CSV/SQL export; the export page posts it by itself until the export is finished.
+	public function processAction()
 	{
-		$content = $this->generateSql($tableName, $data);
-		file_put_contents($filename, $content);
+		$this->_helper->viewRenderer->setNoRender();
+		$this->_helper->getHelper('layout')->disableLayout();
+
+		$result = $this->databaseExport($this->getExportPath())->run((string)$this->getRequest()->getPost('job', ''), $this->getStepSeconds());
+		$this->addDatabaseMessage($result);
+
+		return $this->_helper->redirector->gotoSimple('index');
+	}
+
+	protected function databaseExport(string $filePath): DEEC_Export_Database
+	{
+		return new DEEC_Export_Database(Zend_Db_Table::getDefaultAdapter(), $filePath, (int)$this->_user['clientid'], fn(string $table) => $this->selectTable($table));
+	}
+
+	// The running CSV/SQL exports of the tenant; failed and abandoned ones are reported once.
+	protected function databaseJobs(DEEC_Export_Database $export): array
+	{
+		$running = [];
+		foreach ($export->jobs() as $job) {
+			if ($job['status'] === 'running') $running[] = $job;
+			else $this->addDatabaseMessage($job);
+		}
+
+		return $running;
+	}
+
+	protected function addDatabaseMessage(array $result): void
+	{
+		if ($result['status'] === 'done') {
+			$this->_flashMessenger->addMessage(['type' => 'success', 'message' => 'ADMIN_EXPORT_CREATED']);
+		} elseif ($result['status'] === 'failed') {
+			$this->_flashMessenger->addMessage(['type' => $result['error'] === 'abandoned' ? 'warning' : 'danger', 'message' => self::JOB_ERRORS[$result['error']] ?? 'ADMIN_EXPORT_DATABASE_FAILED']);
+		}
+	}
+
+	// A step ends well before the request's time limit; the rest of the export follows in the next steps.
+	protected function getStepSeconds(): float
+	{
+		$limit = (int)ini_get('max_execution_time');
+
+		return $limit > 0 ? min(10, $limit / 3) : 10;
 	}
 
 	protected function getListExportConfig(string $target): ?array
@@ -257,8 +307,13 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		return $clientidTables;
 	}
 
-	protected function fetchDataFromTable($tableName)
+	// The tenant's rows of an exported table without its secret columns.
+	protected function selectTable(string $tableName): Zend_Db_Select
 	{
+		if (!in_array($tableName, self::TABLES, true)) {
+			throw new InvalidArgumentException('Table is not exported');
+		}
+
 		$db = Zend_Db_Table::getDefaultAdapter();
 
 		$columns = $db->describeTable($tableName);
@@ -273,171 +328,7 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 			$select->order('id ASC');
 		}
 
-		return $db->fetchAll($select);
-	}
-
-	protected function writeCsvFile(string $filename, array $data, array $columns = []): void
-	{
-		$handle = fopen($filename, 'w');
-
-		if (!$handle) {
-			throw new RuntimeException('Could not create CSV file: ' . $filename);
-		}
-
-		if (!empty($columns)) {
-			fputcsv($handle, $columns, ';');
-		} elseif (!empty($data)) {
-			fputcsv($handle, array_keys($data[0]), ';');
-		}
-
-		foreach ($data as $row) {
-			$cleanRow = [];
-
-			if (!empty($columns)) {
-				foreach ($columns as $column) {
-					$cleanRow[] = $this->normalizeExportValue($row[$column] ?? null);
-				}
-			} else {
-				foreach ($row as $value) {
-					$cleanRow[] = $this->normalizeExportValue($value);
-				}
-			}
-
-			fputcsv($handle, $cleanRow, ';');
-		}
-
-		fclose($handle);
-	}
-
-	protected function createZipArchiveFromFiles(string $filePath, array $files, string $zipFileName): void
-	{
-		$zip = new ZipArchive();
-
-		if ($zip->open($filePath . $zipFileName, ZipArchive::CREATE) !== true) {
-			throw new RuntimeException('Could not create ZIP archive.');
-		}
-
-		foreach ($files as $file) {
-			$fullPath = $filePath . $file;
-
-			if (file_exists($fullPath)) {
-				$zip->addFile($fullPath, $file);
-			}
-		}
-
-		$zip->close();
-
-		foreach ($files as $file) {
-			$fullPath = $filePath . $file;
-
-			if (file_exists($fullPath)) {
-				unlink($fullPath);
-			}
-		}
-	}
-
-	protected function normalizeExportValue($value)
-	{
-		if ($value === null) {
-			return '';
-		}
-
-		if ($value instanceof DateTime) {
-			return $value->format('Y-m-d H:i:s');
-		}
-
-		if (is_bool($value)) {
-			return $value ? '1' : '0';
-		}
-
-		return trim((string)$value);
-	}
-
-	protected function generateCsv($data)
-	{
-		// Initialize CSV content with an empty string
-		$csv = '';
-
-		// Check if data is not empty
-		if (!empty($data)) {
-			// Get column names from the first row of data
-			$columnNames = array_keys($data[0]);
-
-			// Create header row by imploding column names with comma
-			$headerRow = implode(',', $columnNames) . "\n";
-
-			// Add header row to CSV content
-			$csv .= $headerRow;
-
-			// Iterate over data rows and generate CSV content
-			foreach ($data as $row) {
-				// Process each row of data
-				$processedRow = [];
-				foreach ($row as $value) {
-					// Handle TEXT data type (if needed)
-					if (is_string($value)) {
-						// Escape double quotes and enclose in quotes
-						$value = '"' . str_replace('"', '""', $value) . '"';
-					}
-					$processedRow[] = $value;
-				}
-				// Add processed row to CSV content
-				$csv .= implode(',', $processedRow) . "\n";
-			}
-		}
-
-		return $csv;
-	}
-
-	// Generate SQL content
-	protected function generateSql($tableName, $data)
-	{
-		if (empty($data)) {
-			return '';
-		}
-
-		$db = Zend_Db_Table::getDefaultAdapter();
-		$sql = '';
-
-		foreach ($data as $row) {
-			$columns = [];
-			$values = [];
-
-			foreach ($row as $column => $value) {
-				$columns[] = $db->quoteIdentifier($column);
-
-				if ($value === null) {
-					$values[] = 'NULL';
-				} else {
-					$values[] = $db->quote((string)$value);
-				}
-			}
-
-			$sql .= 'INSERT INTO ' . $db->quoteIdentifier($tableName)
-				. ' (' . implode(', ', $columns) . ') VALUES ('
-				. implode(', ', $values) . ");\n";
-		}
-
-		return $sql;
-	}
-
-	protected function createZipArchive($filePath, $tableNames, $type)
-	{
-		$zip = new ZipArchive();
-		$zipFileName = 'export-'.time().'-'.$type.'.zip';
-
-		if ($zip->open($filePath.$zipFileName, ZipArchive::CREATE) === TRUE) {
-			foreach ($tableNames as $tableName) {
-				$fileName = "export_$tableName.$type";
-				$zip->addFile($filePath.$fileName, $fileName);
-			}
-			$zip->close();
-			// Clean up: Delete individual files
-			foreach ($tableNames as $tableName) {
-				$fileName = "export_$tableName.$type";
-				unlink($filePath.$fileName);
-			}
-		}
+		return $select;
 	}
 
 	protected function getExportedFiles($fileUrl, $exportDir)
@@ -457,6 +348,8 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 				// Get the full path of the file
 				$filePath = $exportDir . $file;
 				if ($file[0] === '.' || !is_file($filePath) || is_link($filePath)) continue;
+				// Table files of an earlier CSV/SQL export that was cut off before its archive (docs/export-database.md).
+				if (preg_match('/^export_([a-z]+)\.(?:csv|sql)$/D', $file, $match) && in_array($match[1], self::TABLES, true)) continue;
 
 				// Get the file size in bytes
 				$fileSize = filesize($filePath);

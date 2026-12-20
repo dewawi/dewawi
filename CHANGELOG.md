@@ -927,6 +927,14 @@ Entwicklungsstand.
 
 ### Fehlerbehebungen
 
+- Datenexport (Administration → Export, CSV und SQL): Bei großen Datenbeständen brach der Export ab
+  (Speichergrenze von PHP überschritten, z. B. bei rund 100.000 E-Mail-Nachrichten), hinterließ einzelne
+  Tabellendateien in der Exportliste und erzeugte keine ZIP-Datei. Der Export liest jetzt blockweise, schreibt
+  die ZIP-Datei fortlaufend (ZIP64 für Dateien über 4 GB) und arbeitet in kurzen Schritten, die die geöffnete
+  Exportseite selbst fortsetzt, mit Statusanzeige; der Speicherbedarf hängt nicht mehr von der Datenmenge ab.
+  Jeder Export hat einen eigenen verborgenen Arbeitsbereich, unvollständige Dateien erscheinen nicht mehr in der
+  Liste, und erst die geprüfte ZIP-Datei wird ohne Überschreiben veröffentlicht. Formate, Tabellen, Spalten und
+  Ausschlüsse bleiben unverändert. Siehe [CSV- und SQL-Export](docs/export-database.md).
 - Onlineshop: Das Bestellformular (`/checkout`) brach für Besucher ohne Anmeldung mit einem
   Serverfehler ab, weil die Zahlungs- und Versandeinstellungen Mandant und Benutzer der Verwaltung
   voraussetzten (seit 1.1.9). Der Checkout liest sie jetzt allein aus der Website; die Verwaltung dieser
@@ -1470,6 +1478,10 @@ Entwicklungsstand.
   Verfügung, die DEWAWI nicht voraussetzt; eine Sicherung ließe sich dann auf einem Server
   ohne diese Unterstützung nicht mehr anmelden. bcrypt (PHP-Standard) bleibt das Format.
 - Der Installer ist weiterhin nicht für schmale Bildschirme ausgelegt.
+- Große CSV-/SQL-Exporte laufen nur weiter, solange die Exportseite geöffnet ist (keine Hintergrundverarbeitung);
+  geschlossen wird der Export beim nächsten Öffnen fortgesetzt und nach 24 Stunden ohne Fortschritt verworfen.
+  Tabellendateien früherer abgebrochener Exporte (`export_<Tabelle>.csv/.sql`) werden nicht mehr angezeigt, aber
+  auch nicht automatisch gelöscht (siehe [CSV- und SQL-Export](docs/export-database.md#files-of-earlier-failed-exports)).
 - Der SQL-Export ist kein Wiederherstellungsformat: Zeilen der Tabellen `email` und
   `feedback` enthalten ihre Pflichtspalten mit Geheimnissen nicht. Für Sicherung und
   Wiederherstellung Datenbanksicherung, `files/`, `media/` und `configs/` (insbesondere

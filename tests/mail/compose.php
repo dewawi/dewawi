@@ -694,7 +694,7 @@ require_once dirname(__DIR__, 2) . '/application/modules/admin/controllers/Expor
 $db->insert('emailmessage', ['clientid' => 5, 'contactid' => 9001, 'module' => 'contacts', 'controller' => 'email', 'documentid' => 0, 'recipient' => 'export@kunde.test', 'subject' => 'Export']);
 $export = (new ReflectionClass('Admin_ExportController'))->newInstanceWithoutConstructor();
 (new ReflectionProperty($export, '_user'))->setValue($export, ['id' => 503, 'clientid' => 5]);
-$exported = (new ReflectionMethod($export, 'fetchDataFromTable'))->invoke($export, 'emailmessage');
+$exported = Zend_Db_Table::getDefaultAdapter()->fetchAll((new ReflectionMethod($export, 'selectTable'))->invoke($export, 'emailmessage'));
 check($exported && !in_array('mail', array_column($exported, 'module'), true) && in_array('export@kunde.test', array_column($exported, 'recipient'), true), 'Export without the mail module\'s messages (and their Bcc)');
 
 // --- 5.2: assignments only by a deliberate choice with the current right; the send permission alone shares none ---
