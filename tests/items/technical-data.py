@@ -12,7 +12,7 @@ try:
     # The upgrade starts from the repository's real tagged 1.1.7 schema.
     historical = subprocess.run(['git', 'show', '1.1.7:install/config/structure.sql'], cwd=root, check=True, capture_output=True)
     (work / 'structure-1.1.7.sql').write_bytes(historical.stdout)
-    result = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], capture_output=True, text=True)
+    result = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--tmpdir='+str(work), '--auth-root-authentication-method=normal', '--skip-test-db'], capture_output=True, text=True)
     if result.returncode:
         raise RuntimeError(result.stdout + result.stderr)
     socket = str(work / 'mysql.sock')

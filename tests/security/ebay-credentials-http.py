@@ -55,11 +55,12 @@ def key_line(seed):
 work = Path(tempfile.mkdtemp(prefix='dewawi-ebay-http-'))
 database = server = None
 try:
-    init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--tmpdir=' + str(work), '--auth-root-authentication-method=normal', '--skip-test-db'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if init.returncode:
         raise SystemExit(init.stdout)
     sock = str(work / 'mysql.sock')
     database = subprocess.Popen(['mariadbd', '--no-defaults', '--user=root', '--datadir=' + str(work / 'data'), '--socket=' + sock, '--skip-networking',
+                                 '--tmpdir=' + str(work),
                                  '--pid-file=' + str(work / 'server.pid'), '--log-error=' + str(work / 'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(100):

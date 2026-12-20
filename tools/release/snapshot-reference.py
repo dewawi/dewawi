@@ -14,9 +14,9 @@ if output.exists():
 work = Path(tempfile.mkdtemp(prefix='dewawi-snapshot-'))
 server = None
 try:
-    subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, capture_output=True)
+    subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work/'data'), '--tmpdir=' + str(work), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, capture_output=True)
     socket = str(work/'mysql.sock')
-    server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir=' + str(work/'data'), '--socket=' + socket, '--skip-networking', '--pid-file=' + str(work/'server.pid'), '--log-error=' + str(work/'server.log')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir=' + str(work/'data'), '--socket=' + socket, '--skip-networking', '--tmpdir=' + str(work), '--pid-file=' + str(work/'server.pid'), '--log-error=' + str(work/'server.log')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     client = ['mariadb', '--no-defaults', '--socket=' + socket, '-uroot']
     for _ in range(200):
         if subprocess.run(client + ['-e', 'SELECT 1'], capture_output=True).returncode == 0:

@@ -6,9 +6,9 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-shipping-') as direct
     work = Path(directory)
     server = None
     try:
-        subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--tmpdir='+str(work), '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         db_socket = str(work/'mysql.sock')
-        server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--socket='+db_socket, '--skip-networking', '--pid-file='+str(work/'pid'), '--log-error='+str(work/'db.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--socket='+db_socket, '--skip-networking', '--tmpdir='+str(work), '--pid-file='+str(work/'pid'), '--log-error='+str(work/'db.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         def sql(query, db=None):
             return subprocess.run(['mariadb', '--no-defaults', '--socket='+db_socket, '-uroot']+([db] if db else []), input=query, text=True, capture_output=True, check=True).stdout
         for _ in range(100):

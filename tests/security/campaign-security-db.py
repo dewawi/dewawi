@@ -10,7 +10,7 @@ work = Path(tempfile.mkdtemp(prefix='dewawi-campaign-security-'))
 server = None
 try:
     init = subprocess.run(
-        ['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--auth-root-authentication-method=normal', '--skip-test-db'],
+        ['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--tmpdir=' + str(work), '--auth-root-authentication-method=normal', '--skip-test-db'],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -23,7 +23,7 @@ try:
     server = subprocess.Popen(
         [
             'mariadbd', '--no-defaults', '--user=root', '--datadir=' + str(work / 'data'), '--socket=' + socket,
-            '--skip-networking', '--pid-file=' + str(work / 'server.pid'), '--log-error=' + str(work / 'server.log'),
+            '--skip-networking', '--tmpdir=' + str(work), '--pid-file=' + str(work / 'server.pid'), '--log-error=' + str(work / 'server.log'),
             '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M',
             # The legacy mail storage (also used by the cron) expects the non-strict mode of the existing email tests.
             '--sql-mode=',

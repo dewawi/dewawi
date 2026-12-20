@@ -31,13 +31,14 @@ try:
         raise SystemExit('Previous credential class cannot be loaded beside the current one')
     (work / 'previous-credentials.php').write_text(renamed)
 
-    init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--auth-root-authentication-method=normal', '--skip-test-db'],
+    init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--tmpdir=' + str(work), '--auth-root-authentication-method=normal', '--skip-test-db'],
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if init.returncode:
         print(init.stdout)
         raise SystemExit(init.returncode)
     socket = str(work / 'mysql.sock')
     server = subprocess.Popen(['mariadbd', '--no-defaults', '--user=root', '--datadir=' + str(work / 'data'), '--socket=' + socket, '--skip-networking',
+                               '--tmpdir=' + str(work),
                                '--pid-file=' + str(work / 'server.pid'), '--log-error=' + str(work / 'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(100):

@@ -14,7 +14,7 @@ server = None
 
 try:
     init = subprocess.run(
-        ['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--auth-root-authentication-method=normal', '--skip-test-db'],
+        ['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--tmpdir=' + str(work), '--auth-root-authentication-method=normal', '--skip-test-db'],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

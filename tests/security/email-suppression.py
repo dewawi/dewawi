@@ -4,10 +4,10 @@ root=Path(__file__).parent
 work=Path(tempfile.mkdtemp(prefix='dewawi-suppression-db-'))
 server=None
 try:
- r=subprocess.run(['mariadb-install-db','--no-defaults','--datadir='+str(work/'data'),'--auth-root-authentication-method=normal','--skip-test-db'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+ r=subprocess.run(['mariadb-install-db','--no-defaults','--datadir='+str(work/'data'),'--tmpdir='+str(work),'--auth-root-authentication-method=normal','--skip-test-db'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
  if r.returncode: raise RuntimeError(r.stdout)
  socket=str(work/'mysql.sock')
- server=subprocess.Popen(['mariadbd','--no-defaults','--datadir='+str(work/'data'),'--socket='+socket,'--skip-networking','--pid-file='+str(work/'server.pid'),'--log-error='+str(work/'server.log'),'--innodb-buffer-pool-size=32M','--innodb-log-file-size=8M'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+ server=subprocess.Popen(['mariadbd','--no-defaults','--datadir='+str(work/'data'),'--socket='+socket,'--skip-networking','--tmpdir='+str(work),'--pid-file='+str(work/'server.pid'),'--log-error='+str(work/'server.log'),'--innodb-buffer-pool-size=32M','--innodb-log-file-size=8M'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  for _ in range(100):
   if server.poll() is not None: raise RuntimeError((work/'server.log').read_text())
   if Path(socket).exists(): break

@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-tags-') as name:
     (work/'cache').mkdir()
     server = None
     try:
-        subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+name+'/data', '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+name+'/data', '--tmpdir='+name, '--auth-root-authentication-method=normal', '--skip-test-db'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+name+'/data', '--socket='+name+'/mysql.sock', '--tmpdir='+name, '--skip-networking', '--pid-file='+name+'/pid', '--log-error='+name+'/log', '--innodb-buffer-pool-size=32M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         client = ['mariadb','--no-defaults','--socket='+name+'/mysql.sock','-uroot']
         for _ in range(100):

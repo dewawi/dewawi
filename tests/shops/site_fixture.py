@@ -55,9 +55,10 @@ class Site:
             shutil.copy(ROOT / 'configs' / name, mirror / 'configs' / name)
         (mirror / 'router.php').write_text(ROUTER)
         self.socket = str(self.work / 'mysql.sock')
-        subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(self.work / 'data'), '--auth-root-authentication-method=normal', '--skip-test-db'],
+        subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(self.work / 'data'), '--tmpdir=' + str(self.work), '--auth-root-authentication-method=normal', '--skip-test-db'],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.db = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir=' + str(self.work / 'data'), '--socket=' + self.socket, '--skip-networking',
+                                    '--tmpdir=' + str(self.work),
                                     '--pid-file=' + str(self.work / 'pid'), '--log-error=' + str(self.work / 'db.log'), '--innodb-buffer-pool-size=32M'],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(150):

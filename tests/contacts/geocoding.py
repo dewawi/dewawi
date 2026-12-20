@@ -11,12 +11,13 @@ with tempfile.TemporaryDirectory(prefix='dewawi-geocoding-') as directory:
     try:
         subprocess.run([
             'mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'),
-            '--auth-root-authentication-method=normal', '--skip-test-db',
+            '--tmpdir=' + str(work), '--auth-root-authentication-method=normal', '--skip-test-db',
         ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         socket = work / 'mysql.sock'
         server = subprocess.Popen([
             'mariadbd', '--no-defaults', '--datadir=' + str(work / 'data'),
             '--socket=' + str(socket), '--skip-networking',
+            '--tmpdir=' + str(work),
             '--pid-file=' + str(work / 'server.pid'), '--log-error=' + str(work / 'server.log'),
             '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M',
         ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

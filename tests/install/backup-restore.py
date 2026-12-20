@@ -338,11 +338,12 @@ def test_files(work):
 def test_database(work):
     data = work / 'mariadb'
     run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(data),
-         '--auth-root-authentication-method=normal', '--skip-test-db'])
+         '--tmpdir=' + str(work), '--auth-root-authentication-method=normal', '--skip-test-db'])
     socket = work / 'mariadb.sock'
     server = subprocess.Popen([
         'mariadbd', '--no-defaults', '--datadir=' + str(data),
         '--socket=' + str(socket), '--skip-networking',
+        '--tmpdir=' + str(work),
         '--pid-file=' + str(work / 'mariadb.pid'),
         '--log-error=' + str(work / 'mariadb.log'), '--innodb-buffer-pool-size=32M',
         '--innodb-log-file-size=8M'

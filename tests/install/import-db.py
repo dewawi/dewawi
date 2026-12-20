@@ -8,11 +8,11 @@ try:
     historical = subprocess.run(['git', 'show', '1.1.7:install/config/structure.sql'], cwd=Path(__file__).resolve().parents[2], check=True, capture_output=True)
     (work/'structure-1.1.7.sql').write_bytes(historical.stdout)
     (work/'update-1.1.7-1.1.8.sql').write_bytes(subprocess.check_output(['git', 'show', '1.1.8:install/config/update-1.1.7-1.1.8.sql'], cwd=Path(__file__).resolve().parents[2]))
-    init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--auth-root-authentication-method=normal', '--skip-test-db'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir='+str(work/'data'), '--tmpdir='+str(work), '--auth-root-authentication-method=normal', '--skip-test-db'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if init.returncode:
         raise RuntimeError(init.stdout)
     socket = str(work/'mysql.sock')
-    server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--socket='+socket, '--skip-networking', '--pid-file='+str(work/'server.pid'), '--log-error='+str(work/'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir='+str(work/'data'), '--socket='+socket, '--skip-networking', '--tmpdir='+str(work), '--pid-file='+str(work/'server.pid'), '--log-error='+str(work/'server.log'), '--innodb-buffer-pool-size=32M', '--innodb-log-file-size=8M'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for attempt in range(100):
         if server.poll() is not None:
             raise RuntimeError((work/'server.log').read_text())
