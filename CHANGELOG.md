@@ -14,6 +14,8 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   dieselben Namen.
 - Seitenliste: übergeordnete Seite mit Namen und Link („Hauptseite“ für oberste Seiten), Kennzeichnung
   „Unveröffentlichte Änderungen“ bei offenen Entwürfen, Spalte „Website“.
+- Seitenformular: Das wirkungslose Feld „Sprache“ entfällt; Meta-Titel und -Beschreibung erklären, was ohne
+  Eingabe verwendet wird.
 
 ### Fehlerbehebungen
 

@@ -150,6 +150,7 @@ class Admin_Form_Page extends DEEC_Form
 			'name' => 'metatitle',
 			'type' => 'text',
 			'label' => 'ADMIN_META_TITLE',
+			'description' => 'ADMIN_PAGE_META_TITLE_INFO',
 			'format' => ['type' => 'string'],
 			'attribs' => [
 				'maxlength' => 255,
@@ -162,6 +163,7 @@ class Admin_Form_Page extends DEEC_Form
 			'name' => 'metadescription',
 			'type' => 'textarea',
 			'label' => 'ADMIN_META_DESCRIPTION',
+			'description' => 'ADMIN_PAGE_META_DESCRIPTION_INFO',
 			'format' => ['type' => 'string'],
 			'attribs' => [
 				'rows' => 4,
@@ -170,16 +172,6 @@ class Admin_Form_Page extends DEEC_Form
 			'tab' => 'settings',
 			'col' => 12,
 ]);
-
-		$this->addElement([
-			'name' => 'language',
-			'type' => 'select',
-			'label' => 'ADMIN_LANGUAGE',
-			'options' => [],
-			'default' => '',
-			'tab' => 'settings',
-			'col' => 3,
-		]);
 
 		$this->addElement([
 			'name' => 'activated',
