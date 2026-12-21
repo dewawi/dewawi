@@ -269,4 +269,29 @@ for locale in ['de_DE', 'en_US']:
             ['eval', 'd.querySelector("[data-record-documents] .dw-record-documents__upload label").offsetWidth', 'upload']], shot=True)
         check(result['rows'] == 4 and result['pick'] in ('Aus Unterlagen hinzufügen', 'Add from documents') and result['upload'] > 0, f'Block {locale} {width}: {result}')
 
+# The issued documents of a contact are not part of its page: they load with the files tab, a page of 25 at a time, newest
+# first, with the rights of the documents (no sales rights: none; another tenant: not found).
+status, body, _ = Session(4101).open('/record?actor=4101&record=contacts/contact&id=4111')
+check(status == 200 and 'data-contact-document-files' in body and '70061' not in body, 'The contact page holds no issued document, only the place they load into')
+listing = '/contacts/contact/documentfiles/id/4111'
+issued = lambda body: re.findall(r'>(700[0-9]{2})</a>', body)
+status, body, _ = admin.get(listing)
+check(status == 200 and issued(body) == [str(70061 - i) for i in range(25)] and 'Seite 1 von 3' in text(body), f'First page, newest first: {status} {issued(body)}')
+status, body, _ = admin.get(listing + '?page=3')
+check(issued(body) == [str(70011 - i) for i in range(11)] and 'Seite 3 von 3' in text(body), f'Last page without the deleted, the other tenant\'s and the draft: {issued(body)}')
+check(issued(admin.get(listing + '?page=99')[1]) == issued(body) and issued(admin.get(listing + '?page=x')[1])[0] == '70061', 'Pages out of range or not a number')
+status, body, _ = Session(4103).get(listing)
+check(status == 200 and issued(body) == [], f'Without sales rights no issued document: {status} {body[:200]}')
+status, body, _ = Session(4201).get('/contacts/contact/documentfiles/id/4111')
+check(issued(body) == [] and 'not_found' in body, f'Another tenant: not found: {status} {body[:200]}')
+first = 'd.querySelector(".dw-contact-document-files tbody tr td:nth-child(2) a")'
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        result = drive(f'issued-{locale[:2]}', f'/record?actor=4101&locale={locale}&record=contacts/contact&id=4111', width, [
+            ['eval', 'd.querySelectorAll(".dw-contact-document-files tbody tr").length', 'rows', True], ['eval', first + '.textContent', 'newest'],
+            ['click', '[data-contact-document-page="2"]'], ['eval', first + '.textContent === "70036"', 'second', True],
+            ['eval', 'd.querySelector(".dw-contact-document-files .dw-history-pages span").textContent', 'page'],
+            ['eval', '(d.querySelector(".dw-contact-document-files").scrollIntoView(), true)', 'shown']], shot=True)
+        check(result['rows'] == 25 and result['newest'] == '70061' and result['page'] in ('Seite 2 von 3', 'Page 2 of 3'), f'Issued documents {locale} {width}: {result}')
+
 print(f'PASS: {checks} record documents HTTP, rights and browser checks; screenshots in {shots}')

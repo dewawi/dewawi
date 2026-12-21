@@ -1,6 +1,6 @@
 """Documents of records in their masks on a disposable MariaDB and a disposable installation folder: over loopback HTTP
 with the real ACL and CSRF plugins and in headless Chromium (flow.py). Synthetic data only; nothing reaches a network.
-DEWAWI_LIBRARY_KEEP=1 keeps the folder (screenshots, logs). --performance [documents folders records own-files] times the choice
+DEWAWI_LIBRARY_KEEP=1 keeps the folder (screenshots, logs). --performance [documents folders records own-files issued] times the choice
 of documents on a large synthetic stock instead (performance.php)."""
 from pathlib import Path
 import os
@@ -58,8 +58,9 @@ try:
         base = f'http://127.0.0.1:{port}'
         opener.open(base + '/record?actor=4101&record=contacts/contact&id=4111').read()
         for name, query in [('record block', None), ('choice, top', ''), ('choice, a folder', '&folder=%d' % int(subprocess.check_output(client + ['-N', 'library_test', '-e', "SELECT MIN(id) FROM libraryfolder WHERE name = 'Bereich 7'"], text=True))),
-                            ('choice, search', '&q=Pumpe'), ('choice, rare text', '&q=Sonderpr%C3%BCfung'), ('choice, fitting', '&related=1')]:
-            url = base + ('/record?actor=4101&record=contacts/contact&id=4111' if query is None else '/documents/pick?record=contacts/contact&recordid=4111' + query)
+                            ('choice, search', '&q=Pumpe'), ('choice, rare text', '&q=Sonderpr%C3%BCfung'), ('choice, fitting', '&related=1'),
+                            ('issued documents, first page', '/contacts/contact/documentfiles/id/4111'), ('issued documents, page 50', '/contacts/contact/documentfiles/id/4111?page=50')]:
+            url = base + ('/record?actor=4101&record=contacts/contact&id=4111' if query is None else query if query.startswith('/') else '/documents/pick?record=contacts/contact&recordid=4111' + query)
             times, size = [], 0
             for _ in range(5):
                 started = time.perf_counter()

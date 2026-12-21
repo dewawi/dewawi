@@ -49,6 +49,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Listen: Eine Aktion, die eine Auswahl braucht (z. B. Kopieren, Löschen, Bearbeiten), meldet ohne markierten
   Eintrag „Bitte markieren Sie zuerst einen Eintrag in der Liste.“ bzw. bei mehreren markierten Einträgen für eine
   Einzelaktion „Bitte markieren Sie für diese Aktion genau einen Eintrag.“ statt wirkungslos zu bleiben.
+- Kontakte: Der Reiter *Dateien* lädt die ausgestellten Belege erst beim Öffnen und seitenweise (25 je Seite,
+  neueste zuerst), mit denselben Lese- und Mandantenrechten wie bisher; auf schmalen Bildschirmen erscheint jeder
+  Beleg als beschriftete Karte. Ein Kontakt mit 3.000 Belegen öffnet sich dadurch in rund 0,4 statt 5,7 Sekunden
+  (synthetische Messung). Siehe [Unterlagen](docs/documents.md#documents-of-a-record).
 
 ### Fehlerbehebungen
 

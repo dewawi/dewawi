@@ -159,3 +159,12 @@
 	.dw-record-documents__actions { justify-content: flex-start; }
 	.dw-record-documents__actions .dw-btn, .dw-record-documents-pick__bar .dw-btn { min-height: 44px; }
 }
+
+/* The issued documents of a contact (files tab): on narrow screens a card per document with labelled values. */
+@media (max-width: 767px) {
+	.dw-contact-document-files thead { display: none; }
+	.dw-contact-document-files :is(table, tbody, tr, td) { display: block; width: auto; }
+	.dw-contact-document-files tbody tr { padding: var(--dw-space-2) 0; border-bottom: 1px solid var(--dw-color-border); }
+	.dw-contact-document-files tbody td { padding: 2px var(--dw-space-3); border: 0; overflow-wrap: anywhere; }
+	.dw-contact-document-files td[data-label]::before { content: attr(data-label) ": "; color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); }
+}

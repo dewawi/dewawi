@@ -29,26 +29,37 @@
 					$status = 'CONTACTS_DOCUMENT_FILE_' . strtoupper((string)$file['status']);
 					?>
 					<tr>
-						<td><?php echo $this->escape($this->translate(mb_strtoupper((string)$file['controller']))); ?></td>
-						<td>
+						<td data-label="<?php echo $this->escape($this->translate('CONTACTS_DOCUMENT_TYPE')); ?>"><?php echo $this->escape($this->translate(mb_strtoupper((string)$file['controller']))); ?></td>
+						<td data-label="<?php echo $this->escape($this->translate('CONTACTS_DOCUMENT_ID')); ?>">
 							<a href="<?php echo $this->escape($this->url([
 								'module' => $file['module'], 'controller' => $file['controller'],
 								'action' => 'view', 'id' => (int)$file['id'],
 							], null, true)); ?>"><?php echo $this->escape((string)$file['number']); ?></a>
 						</td>
-						<td><?php echo $this->escape($file['date'] ? date('d.m.Y', strtotime($file['date'])) : ''); ?></td>
-						<td>
+						<td data-label="<?php echo $this->escape($this->translate('CONTACTS_DOCUMENT_DATE')); ?>"><?php echo $this->escape($file['date'] ? date('d.m.Y', strtotime($file['date'])) : ''); ?></td>
+						<td data-label="<?php echo $this->escape($this->translate('CONTACTS_FILE_NAME')); ?>">
 							<?php if ($url !== '') : ?>
 								<a href="<?php echo $this->escape($url); ?>" target="_blank" rel="noopener"><?php echo $this->escape((string)$file['filename']); ?></a>
 							<?php else : ?>
 								<?php echo $this->escape((string)$file['filename']); ?>
 							<?php endif; ?>
 						</td>
-						<td><?php echo $this->escape($this->translate($status)); ?><?php if (($file['source'] ?? '') === 'viewing_copy' && $file['status'] !== 'copy_available') : ?><br><?php echo $this->escape($this->translate('CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE')); ?><?php endif; ?></td>
+						<td data-label="<?php echo $this->escape($this->translate('CONTACTS_DOCUMENT_FILE_STATUS')); ?>"><?php echo $this->escape($this->translate($status)); ?><?php if (($file['source'] ?? '') === 'viewing_copy' && $file['status'] !== 'copy_available') : ?><br><?php echo $this->escape($this->translate('CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE')); ?><?php endif; ?></td>
 					</tr>
 				<?php endforeach; ?>
 			</tbody>
 		</table>
 		</div>
+		<?php $pager = $this->pager ?? null; ?>
+		<?php if ($pager && $pager['pages'] > 1) : ?>
+		<div class="dw-list-footer">
+			<div class="dw-list-footer__total"><?php echo (int)$pager['total']; ?></div>
+			<nav class="dw-history-pages" aria-label="<?php echo $this->escape($this->translate('CONTACTS_HISTORY_PAGES')); ?>">
+				<?php if ($pager['page'] > 1) : ?><button class="dw-btn" type="button" data-contact-document-page="<?php echo (int)$pager['page'] - 1; ?>"><?php echo $this->escape($this->translate('CONTACTS_HISTORY_PREVIOUS')); ?></button><?php endif; ?>
+				<span><?php echo $this->escape(sprintf($this->translate('CONTACTS_HISTORY_PAGE'), (int)$pager['page'], (int)$pager['pages'])); ?></span>
+				<?php if ($pager['page'] < $pager['pages']) : ?><button class="dw-btn" type="button" data-contact-document-page="<?php echo (int)$pager['page'] + 1; ?>"><?php echo $this->escape($this->translate('CONTACTS_HISTORY_NEXT')); ?></button><?php endif; ?>
+			</nav>
+		</div>
+		<?php endif; ?>
 	</section>
 <?php endif; ?>

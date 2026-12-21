@@ -66,6 +66,14 @@ final class Application_Service_RecordDocuments
 		return ['items' => $items, 'hidden' => $hidden];
 	}
 
+	// The newest documents of the record as all() shows them (the latest added or linked first), at most $limit, with the
+	// number shown and hidden in all.
+	public function latest(int $limit): array
+	{
+		$all = $this->all();
+		return ['items' => array_slice(array_reverse($all['items']), 0, max(0, $limit)), 'total' => count($all['items']), 'hidden' => $all['hidden']];
+	}
+
 	private function uses(?int $id = null): array
 	{
 		return $this->db->fetchAll('SELECT u.id, u.clientid, u.documentid, u.versionid, u.created, d.title, d.record AS own FROM libraryuse u'

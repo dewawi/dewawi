@@ -170,57 +170,59 @@ class Contacts_Model_DbTable_Emailattachment extends DEEC_Model_DbTable_Entity
 		return (int)($contact['id'] ?? 0);
 	}
 
+	// All issued documents of a contact, newest first (see getContactDocumentPage()).
 	public function getContactDocumentFiles(int $contactId): array
 	{
+		return $this->getContactDocumentPage($contactId, 1, null)['files'];
+	}
+
+	/**
+	 * One page of the issued documents of a contact, newest first, with their total ($size null: all of them). The
+	 * candidates come from one narrow query per document type the user may view; only the documents of the page are
+	 * checked one by one (getParentContext()) and resolved, which reads their stored files.
+	 * @return array{files: array, total: int, page: int, pages: int}
+	 */
+	public function getContactDocumentPage(int $contactId, int $page = 1, ?int $size = 25): array
+	{
+		$empty = ['files' => [], 'total' => 0, 'page' => 1, 'pages' => 1];
 		$contactContext = $this->getParentContext($contactId, 'contacts', 'contact');
-		if (!$contactContext) return [];
+		if (!$contactContext) return $empty;
 		$contact = $contactContext['parent'];
 		$contactNumber = (int)($contact['contactid'] ?? 0);
-		if ($contactNumber <= 0) return [];
+		if ($contactNumber <= 0) return $empty;
 		$contacts = new Contacts_Model_DbTable_Contact();
-		if (count($contacts->fetchAll($contacts->select()->where('clientid = ?', $contactContext['clientid'])->where('contactid = ?', $contactNumber)->where('deleted = ?', 0))) !== 1) return [];
+		if (count($contacts->fetchAll($contacts->select()->where('clientid = ?', $contactContext['clientid'])->where('contactid = ?', $contactNumber)->where('deleted = ?', 0))) !== 1) return $empty;
 
-		$user = Zend_Registry::get('User');
-		$client = Zend_Registry::get('Client');
-		$permission = new DEEC_Permission((array)$user);
-		$files = [];
+		$permission = new DEEC_Permission((array)Zend_Registry::get('User'));
+		$candidates = [];
 		foreach (self::DOCUMENTS as $module => $controllers) {
-			$owner = (int)($client['modules'][$module] ?? $user['clientid']);
+			$owner = $permission->owner($module);
 			if ($owner <= 0) continue;
 			foreach ($controllers as $controller) {
+				// The view check of DEEC_Permission::getObjectContext() for every document of the type at once (same owner and
+				// permission): a restriction of single objects added there must be added here too.
 				if (!$permission->hasActionPermission($module, $controller, 'view')) continue;
 				$class = ucfirst($module) . '_Model_DbTable_' . ucfirst($controller);
-				$rows = (new $class())->setClientId($owner)->getByContactId($contactNumber, 'id DESC');
-				foreach ($rows as $row) {
-					$document = $row instanceof Zend_Db_Table_Row_Abstract ? $row->toArray() : (array)$row;
-					if (!DEEC_Permission::isDocumentReadonly($module, $controller, $document)) continue;
-					$context = $this->getParentContext((int)$document['id'], $module, $controller);
-					if (!$context || $context['clientid'] !== $owner) continue;
-					$files[] = $this->resolveContactDocumentFile($context['parent'], $module, $controller, $contactId, $contactNumber, $owner);
+				$table = new $class();
+				$select = $table->select()->from($table, ['id', $controller . 'id', $controller . 'date', 'completed', 'cancelled', 'state'])
+					->where('contactid = ?', $contactNumber)->where('clientid = ?', $owner)->where('deleted = ?', 0);
+				foreach ($table->getAdapter()->fetchAll($select) as $row) {
+					if (DEEC_Permission::isDocumentReadonly($module, $controller, $row)) $candidates[] = ['id' => (int)$row['id'], 'date' => (string)$row[$controller . 'date'], 'module' => $module, 'controller' => $controller, 'owner' => $owner];
 				}
 			}
 		}
-		usort($files, static function (array $left, array $right): int {
-			return strcmp((string)($right['date'] ?? ''), (string)($left['date'] ?? '')) ?: ((int)$right['id'] <=> (int)$left['id']);
-		});
-		$paths = [];
-		foreach ($files as $index => $file) if ($file['relative'] !== '') $paths[$file['relative']][] = $index;
-		foreach ($paths as $indexes) {
-			if (count($indexes) < 2) continue;
-			foreach ($indexes as $index) {
-				if ($files[$index]['fallbackAttachmentId']) {
-					$files[$index]['source'] = 'attachment';
-					$files[$index]['relative'] = '';
-					$files[$index]['attachmentId'] = $files[$index]['fallbackAttachmentId'];
-				} else {
-					$files[$index]['status'] = 'conflict';
-					$files[$index]['source'] = $files[$index]['relative'] = '';
-				}
-			}
+		usort($candidates, static fn(array $left, array $right): int => strcmp($right['date'], $left['date']) ?: $right['id'] <=> $left['id']);
+		$total = count($candidates);
+		$pages = $size === null ? 1 : max(1, (int)ceil($total / $size));
+		$page = min(max(1, $page), $pages);
+		$files = [];
+		foreach ($size === null ? $candidates : array_slice($candidates, ($page - 1) * $size, $size) as $candidate) {
+			['id' => $id, 'module' => $module, 'controller' => $controller, 'owner' => $owner] = $candidate;
+			$context = $this->getParentContext($id, $module, $controller);
+			if (!$context || $context['clientid'] !== $owner) continue;
+			$files[] = $this->resolveContactDocumentFile($context, $module, $controller, $contactId, $contactNumber);
 		}
-		foreach ($files as &$file) unset($file['fallbackAttachmentId']);
-		unset($file);
-		return $files;
+		return ['files' => $files, 'total' => $total, 'page' => $page, 'pages' => $pages];
 	}
 
 	public function getContactDocumentFilenames(int $contactId): array
@@ -249,14 +251,16 @@ class Contacts_Model_DbTable_Emailattachment extends DEEC_Model_DbTable_Entity
 		return array_keys($filenames);
 	}
 
-	private function resolveContactDocumentFile(array $document, string $module, string $controller, int $contactId, int $contactNumber, int $owner): array
+	// The original of a document whose context getParentContext() returned.
+	private function resolveContactDocumentFile(array $context, string $module, string $controller, int $contactId, int $contactNumber): array
 	{
+		[$document, $owner] = [$context['parent'], (int)$context['clientid']];
 		$filename = (string)($document['filename'] ?? '');
 		$result = [
 			'id' => (int)$document['id'], 'module' => $module, 'controller' => $controller,
 			'number' => (string)($document[$controller . 'id'] ?? ''),
 			'date' => (string)($document[$controller . 'date'] ?? ''), 'filename' => $filename,
-			'status' => 'missing', 'source' => '', 'relative' => '', 'attachmentId' => 0, 'fallbackAttachmentId' => 0, 'documentUrl' => '',
+			'status' => 'missing', 'source' => '', 'relative' => '', 'attachmentId' => 0, 'documentUrl' => '',
 		];
 		try {
 			$archive = (new Application_Model_DbTable_Documentarchive())->getForDocument((int)$document['id'], $module, $controller, 'pdf', true);
@@ -289,7 +293,10 @@ class Contacts_Model_DbTable_Emailattachment extends DEEC_Model_DbTable_Entity
 		}
 
 		$attachments = [];
-		foreach ($this->getEmailattachments((int)$document['id'], $module, $controller) as $attachment) {
+		// The attachments of the document in the storage tenants of its context (as getEmailattachments() without checking it again).
+		$select = $this->select()->where('documentid = ?', (int)$document['id'])->where('module = ?', $module)->where('controller = ?', $controller)
+			->where('clientid IN (?)', $context['storageClients'])->where('deleted = ?', 0);
+		foreach ($this->fetchAll($select)->toArray() as $attachment) {
 			if ((string)$attachment['filename'] !== $filename) continue;
 			try {
 				$path = DEEC_Emailattachment::getPath($attachment);

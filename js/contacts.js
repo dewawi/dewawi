@@ -397,3 +397,40 @@ function contactActionError($dialog, response, failureKey) {
 jQuery(document).on('change', '#sizing-medium', function () {
 	jQuery('[data-sizing-glycol]').prop('hidden', this.value !== 'glycol');
 });
+
+// The issued documents of a contact (files tab) load only when the tab is shown, as they can be many, one page at a time;
+// an answer to an older request (another page) is dropped. Opening the tab again after a failure tries once more.
+function loadContactDocumentFiles($box, page) {
+	var request = (Number($box.data('request')) || 0) + 1;
+	$box.data('request', request).attr({'aria-busy': 'true', 'data-loaded': 'loading'});
+	$.ajax({
+		type: 'GET',
+		url: $box.attr('data-contact-document-files'),
+		data: {page: page || 1},
+		cache: false,
+		success: function (html) {
+			if ($box.data('request') !== request) return;
+			$box.html(html).attr('data-loaded', '1').removeAttr('aria-busy');
+		},
+		error: function () {
+			if ($box.data('request') !== request) return;
+			$box.attr('data-loaded', '0').removeAttr('aria-busy').empty().append($('<p>', {'class': 'dw-history-empty', role: 'status'}).text($box.attr('data-failed')));
+		}
+	});
+}
+
+// Loads the list once it is shown: on a page that opens with the files tab, or when that tab is chosen.
+function showContactDocumentFiles() {
+	$('[data-contact-document-files]').filter(':visible').each(function () {
+		if (!$(this).attr('data-loaded') || $(this).attr('data-loaded') === '0') loadContactDocumentFiles($(this), 1);
+	});
+}
+
+$(document).on('click', '.dw-tabs__link', showContactDocumentFiles);
+$(function () { showContactDocumentFiles(); });
+
+$(document).on('click', '[data-contact-document-files] [data-contact-document-page]', function () {
+	var $box = $(this).closest('[data-contact-document-files]');
+	loadContactDocumentFiles($box, Number($(this).attr('data-contact-document-page')) || 1);
+	if ($box[0].getBoundingClientRect().top < 0) $box[0].scrollIntoView();
+});

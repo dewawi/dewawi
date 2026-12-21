@@ -229,6 +229,10 @@ foreach (array_merge($productionDocuments, array_merge(...array_map(static fn(st
 $writesBeforeDocumentFiles = $adapter->writes;
 $documentFiles = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFiles(80560);
 $byNumber = array_column($documentFiles, null, 'number');
+// A page of them (the files tab loads them so) holds the same documents in the same order, with the same total.
+$documentPage = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(80560, 2, 2);
+check($documentPage['files'] === array_slice($documentFiles, 2, 2) && $documentPage['total'] === count($documentFiles) && $documentPage['page'] === 2,
+    'A page of the issued documents differs from the whole list');
 $hiddenDocumentFiles = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFilenames(80560);
 check(in_array('invoice-112153.pdf', $hiddenDocumentFiles, true) && in_array('purchaseorder-916.pdf', $hiddenDocumentFiles, true),
     'Issued documents were not separated from manual FileManager files');
@@ -268,18 +272,18 @@ foreach ($documentTypes as $controller => $module) {
 require_once $root . '/application/modules/contacts/views/helpers/Files.php';
 $filesView = new ContactFilesPartialView(['scriptPath' => $root . '/application/modules/contacts/views/scripts']);
 $filesView->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
-$filesView->documentFiles = $documentFiles;
+// The tab loads the issued documents with their statuses (contact/documentfiles renders this partial, a page at a time).
+$listHtml = $filesView->partial('contact/document-files.phtml', ['documentFiles' => $documentFiles]);
+check(str_contains($listHtml, 'invoice-112153.pdf') && str_contains($listHtml, 'CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE'), 'Contact files tab lost document statuses');
 $filesHelper = new Zend_View_Helper_Files();
 $filesHelper->setView($filesView);
 $filesHtml = $filesHelper->Files();
-check(str_contains($filesHtml, 'invoice-112153.pdf') && str_contains($filesHtml, 'CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE')
-    && !str_contains($filesHtml, '/library/FileManager/dialog.php'), 'Contact files tab lost document statuses or offered the manual FileManager without its folder');
+check(!str_contains($filesHtml, '/library/FileManager/dialog.php'), 'Contact files tab offered the manual FileManager without its folder');
 // The frame of the older files shows only for the folder FileManager() set for this contact, and only where that folder
 // holds a file the manager lists: the issued originals in it are listed by the tab itself.
 $filesView->dirwritable = true;
 $filesHtml = $filesHelper->Files();
-check(str_contains($filesHtml, 'invoice-112153.pdf') && str_contains($filesHtml, 'CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE')
-    && !str_contains($filesHtml, '/library/FileManager/dialog.php'), 'Contact files tab offered the manual FileManager of another folder');
+check(!str_contains($filesHtml, '/library/FileManager/dialog.php'), 'Contact files tab offered the manual FileManager of another folder');
 [$filesView->module, $filesView->controller, $filesView->id] = ['contacts', 'contact', 80560];
 $filesView->FileManager();
 check(str_contains($filesView->getHelper('FileManager')->older(), '/library/FileManager/dialog.php'), 'Contact files tab lost the manual FileManager of its older files');
@@ -303,6 +307,17 @@ check(storedResponse($currentFolder . 'invoice-112279.pdf')[0] === 404, 'Contact
 check(storedResponse($legacyFolder . 'manual-note.txt')[0] === 200, 'Manual contact file was hidden with document permission');
 check(in_array('invoice-112153.pdf', (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFilenames(80560), true),
     'FileManager exposed an issued filename when its document permission was missing');
+// The issued documents of the files tab follow the document permission and the tenant of the contact, also in their total.
+$withoutInvoices = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(80560, 1, 100);
+check(!in_array('invoice', array_column($withoutInvoices['files'], 'controller'), true)
+    && $withoutInvoices['total'] === count(array_filter($documentFiles, static fn(array $file): bool => $file['controller'] !== 'invoice')), 'Issued documents listed or counted invoices without invoice permission');
+[$savedSales, $savedPurchases] = [$adapter->rows['permission'][0]['sales'], $adapter->rows['permission'][0]['purchases']];
+[$adapter->rows['permission'][0]['sales'], $adapter->rows['permission'][0]['purchases']] = ['{}', '{}'];
+check((new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(80560) === ['files' => [], 'total' => 0, 'page' => 1, 'pages' => 1], 'Issued documents shown without any document permission');
+[$adapter->rows['permission'][0]['sales'], $adapter->rows['permission'][0]['purchases']] = [$savedSales, $savedPurchases];
+$adapter->rows['contact'][0]['clientid'] = 101;
+check((new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(80560) === ['files' => [], 'total' => 0, 'page' => 1, 'pages' => 1], 'Issued documents of a contact of another tenant');
+$adapter->rows['contact'][0]['clientid'] = 100;
 $foreignLegacy = str_replace('/1/0/100/', '/1/0/101/', $legacyFolder) . 'invoice-112153.pdf';
 storedFixture($foreignLegacy, $pdf);
 check(storedResponse($foreignLegacy)[0] === 404, 'Legacy original crossed tenants');

@@ -15,13 +15,19 @@ class Contacts_ContactController extends DEEC_Controller_Action
 
 		$id = $this->view->contactid ?: $this->view->id;
 
-		if ($id) {
+		if ($id && $this->shouldPrepareAttachmentDirectory()) {
 			$this->view->dirwritable = $this->_helper->Directory->isWritable(
 				$id,
 				'attachment',
 				$this->_flashMessenger
 			);
 		}
+	}
+
+	// Reading the issued documents prepares no folder.
+	protected function shouldPrepareAttachmentDirectory(): bool
+	{
+		return $this->getRequest()->getActionName() !== 'documentfiles';
 	}
 
 	protected function beforeDeleteTransaction(): void
@@ -539,6 +545,16 @@ class Contacts_ContactController extends DEEC_Controller_Action
 			'id' => $id,
 			'toolbar' => new Contacts_Form_Toolbar(),
 		]);
+	}
+
+	// The issued documents of the contact for its files tab, one page (page) at a time; loaded when the tab is opened.
+	public function documentfilesAction()
+	{
+		$this->disableView();
+		$id = (int)$this->_getParam('id', 0);
+		$this->requireRow($id);
+		$page = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage($id, (int)$this->_getParam('page', 1));
+		$this->getResponse()->appendBody($this->view->partial('contact/document-files.phtml', ['documentFiles' => $page['files'], 'pager' => $page]));
 	}
 
 	public function copyAction()

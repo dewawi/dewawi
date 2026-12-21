@@ -265,12 +265,22 @@ several records open in tabs never mix (the legacy managers kept one folder per 
   transition); the same file taken again is *unchanged*.
 - A child tenant sharing the contacts of its parent sees the record's own files; library documents
   are always those of the user's own tenant.
+- **For other views** (for example the overview of a contact): `latest($limit)` gives the newest uses
+  as `all()` shows them (`items`, newest added or linked first), with `total` and `hidden`, under the
+  same rights; a summary shows `items` and `total` only.
 
 The tab *Dateien* of contacts (the pilot), items, sales and purchase documents, processes (edit and
 view) and campaigns shows the block first; the legacy file manager stays below as *Ältere Dateien* for
 the existing files until they are taken over (see [file-library.md](file-library.md)), only where the
 record's folder (a sales or purchase document or process: its contact's) holds a file the manager
 lists: new files go to the documents. Items always keep it for their images and technical sources.
+Below the block, the tab of a contact lists the files of its **issued documents** (quotes, orders,
+invoices, delivery notes, credit notes, reminders, quote requests, purchase orders) with the state of
+their original. They load when the tab is shown, 25 per page and newest first
+(`contacts/contact/documentfiles`, `Contacts_Model_DbTable_Emailattachment::getContactDocumentPage()`):
+only document types the user may view, of the owner tenant and not deleted, and each document of the
+page checked once more on its own, so a contact with thousands of documents opens without reading
+them all.
 Tasks show the block below the form of their edit page and in the tab *Dateien* of their view; they
 never had a folder of the legacy manager. Tasks have no rights of their own: every user of the tenant
 adds documents there, and nobody removes or withdraws them, as nobody deletes a task. Contact persons

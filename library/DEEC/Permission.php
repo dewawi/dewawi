@@ -99,6 +99,7 @@ class DEEC_Permission
 			'search',
 			'select',
 			'history',
+			'documentfiles',
 			'suggest',
 			'export',
 			'preview',
@@ -127,9 +128,10 @@ class DEEC_Permission
 		if (!$id || empty($this->user['id']) || empty($this->user['clientid']) || !Zend_Registry::isRegistered('Client')) return null;
 		if (!in_array($module, ['contacts', 'items', 'sales', 'purchases', 'processes', 'tasks', 'campaigns', 'admin'], true) || !preg_match('/^[a-z][a-z0-9]*$/D', $controller)) return null;
 		if ($module === 'admin' && empty($this->user['admin'])) return null;
-		$client = Zend_Registry::get('Client');
-		$owner = (int)($client['modules'][$module] ?? $this->user['clientid']);
-		$contactOwner = (int)($client['modules']['contacts'] ?? $this->user['clientid']);
+		// Contacts_Model_DbTable_Emailattachment::getContactDocumentPage() lists the documents of a contact with the same owner
+		// and view check: a restriction of single objects added here must be added there too.
+		$owner = $this->owner($module);
+		$contactOwner = $this->owner('contacts');
 		if ($owner <= 0 || $contactOwner <= 0) return null;
 		$parentController = preg_replace('/(?:pos|atr|opt)(?:set)?$/', '', $controller);
 		$route = new Zend_Controller_Request_Simple($action, $parentController, $module);
@@ -144,6 +146,12 @@ class DEEC_Permission
 		if ($parentController !== $controller && !$this->getObjectContext($parent['parentid'] ?? 0, $module, $parentController, $action)) return null;
 		if ($module === 'contacts' && $controller === 'contactperson' && !$this->getObjectContext($parent['parentid'] ?? 0, 'contacts', 'contact', $action)) return null;
 		return ['parent' => $parent, 'clientid' => $owner, 'storageClients' => array_values(array_unique([$owner, $contactOwner]))];
+	}
+
+	// The tenant whose records of $module the user works on: the one the module is shared from, else the user's own.
+	public function owner(string $module): int
+	{
+		return (int)(Zend_Registry::get('Client')['modules'][$module] ?? $this->user['clientid']);
 	}
 
 	public function hasDeletePermission(Zend_Controller_Request_Abstract $request): bool

@@ -48,15 +48,17 @@ if ($path === '/record') {
 	exit;
 }
 
-// The documents controller with the real ACL and CSRF plugins.
-if (!preg_match('#^/documents/([a-z]+)/?$#D', $path, $parts)) { http_response_code(404); exit; }
-[$module, $controller, $action] = ['default', 'documents', $parts[1]];
+// The documents controller, and the issued documents of a contact (/contacts/contact/documentfiles/id/N), with the real
+// ACL and CSRF plugins.
+if (preg_match('#^/documents/([a-z]+)/?$#D', $path, $parts)) [$module, $controller, $action, $params] = ['default', 'documents', $parts[1], []];
+elseif (preg_match('#^/contacts/contact/documentfiles/id/([0-9]+)$#D', $path, $parts)) [$module, $controller, $action, $params] = ['contacts', 'contact', 'documentfiles', ['id' => $parts[1]]];
+else { http_response_code(404); exit; }
 $tr->loadModule($module);
 $request = new Zend_Controller_Request_Http();
-$request->setModuleName($module)->setControllerName($controller)->setActionName($action)->setParams(['module' => $module, 'controller' => $controller, 'action' => $action]);
+$request->setModuleName($module)->setControllerName($controller)->setActionName($action)->setParams(['module' => $module, 'controller' => $controller, 'action' => $action] + $params);
 $response = new Zend_Controller_Response_Http();
 $front = Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
-$front->setControllerDirectory(['default' => $root . '/application/controllers'])->setParam('noErrorHandler', true);
+$front->setControllerDirectory(['default' => $root . '/application/controllers', 'contacts' => $root . '/application/modules/contacts/controllers'])->setParam('noErrorHandler', true);
 Zend_Controller_Action_HelperBroker::getStaticHelper('redirector')->setExit(false);
 [$view->language, $view->user, $view->module, $view->controller, $view->action] = [$locale, Zend_Registry::get('User'), $module, $controller, $action];
 $acl = new Application_Plugin_Acl();
@@ -71,8 +73,14 @@ $renderer = Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer')
 $renderer->setView($view);
 Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
 try {
-	require_once $root . '/application/controllers/DocumentsController.php';
-	$instance = new DocumentsController($request, $response);
+	if ($module === 'contacts') {
+		$view->addScriptPath($root . '/application/modules/contacts/views/scripts');
+		require_once $root . '/application/modules/contacts/controllers/ContactController.php';
+		$instance = new Contacts_ContactController($request, $response);
+	} else {
+		require_once $root . '/application/controllers/DocumentsController.php';
+		$instance = new DocumentsController($request, $response);
+	}
 	$request->setDispatched(true);
 	$instance->dispatch($action . 'Action');
 	if (!$renderer->getNoRender() && !$response->isRedirect() && $response->getBody() === '') {

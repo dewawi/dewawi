@@ -1,11 +1,11 @@
 <?php
 
 // Synthetic stock for the documents choice (run.py --performance): many library documents in folders with versions and
-// read text, and many own files of records, written straight into the disposable database. Times the services the choice
+// read text, and many own files of records and issued documents of a contact, written straight into the disposable database. Times the services the choice
 // of a record uses; run.py times the same over HTTP. The numbers describe this fixture only. Results: JSON on stdout.
 require __DIR__ . '/bootstrap.php';
 
-[$documents, $folders, $records, $own] = array_map('intval', array_slice($argv, 1, 4) + [6000, 60, 2000, 10]);
+[$documents, $folders, $records, $own, $issued] = array_map('intval', array_slice($argv, 1, 5) + [6000, 60, 2000, 10, 3000]);
 $client = 41;
 $now = gmdate('Y-m-d H:i:s');
 $words = ['Pumpe', 'Ventil', 'Druck', 'Montage', 'Wartung', 'Kühlung', 'Dichtung', 'Motor', 'Steuerung', 'Filter', 'Sensor', 'Gehäuse'];
@@ -59,6 +59,14 @@ $bulk('libraryversion', ['id', 'clientid', 'knowledgeid', 'filename', 'contentty
 $bulk('libraryplace', ['clientid', 'knowledgeid', 'folderid', 'created', 'createdby'], $placeRows);
 $bulk('librarypassage', ['clientid', 'fileid', 'page', 'text', 'terms'], $passageRows);
 $bulk('libraryuse', ['clientid', 'documentid', 'recordclientid', 'record', 'recordid', 'created', 'createdby'], $useRows);
+// Issued documents of contact 4111 (half quotes, half invoices, as on a long-standing customer), without stored originals.
+$quoteRows = $invoiceRows = [];
+for ($i = 0; $i < $issued; $i++) {
+	if ($i % 2) $invoiceRows[] = [900000 + $i, 800000 + $i, 4111, 'Rechnung ' . $i, date('Y-m-d', strtotime('2020-01-01 +' . intdiv($i, 3) . ' days')), 105, 'invoice-' . (800000 + $i) . '.pdf', $client, 0, 0, ''];
+	else $quoteRows[] = [900000 + $i, 800000 + $i, 4111, 'Angebot ' . $i, date('Y-m-d', strtotime('2020-01-01 +' . intdiv($i, 3) . ' days')), 106, 1, $client, 0, 0, ''];
+}
+$bulk('invoice', ['id', 'invoiceid', 'contactid', 'title', 'invoicedate', 'state', 'filename', 'clientid', 'deleted', 'templateid', 'language'], $invoiceRows);
+$bulk('quote', ['id', 'quoteid', 'contactid', 'title', 'quotedate', 'state', 'cancelled', 'clientid', 'deleted', 'templateid', 'language'], $quoteRows);
 $db->commit();
 $db->query('ANALYZE TABLE librarydocument, libraryversion, libraryplace, librarypassage, libraryuse');
 
@@ -89,5 +97,10 @@ $result['search two words'] = $timed(static fn() => count($library()->search('Ve
 $result['search rare text'] = $timed(static fn() => count($library()->search('Sonderprüfung')));
 $result['search nothing'] = $timed(static fn() => count($library()->search('Quergrätsche')));
 $result['record list'] = $timed(static fn() => count($record()->all()['items']));
+$attachments = static fn() => new Contacts_Model_DbTable_Emailattachment();
+$result['issued documents'] = (int)$db->fetchOne('SELECT COUNT(*) FROM invoice WHERE contactid = 4111') + (int)$db->fetchOne('SELECT COUNT(*) FROM quote WHERE contactid = 4111');
+$result['issued documents, all (as the contact page loaded them before)'] = $timed(static fn() => count($attachments()->getContactDocumentFiles(4111)));
+$result['issued documents, first page'] = $timed(static fn() => count($attachments()->getContactDocumentPage(4111, 1)['files']));
+$result['issued documents, last page'] = $timed(static fn() => count($attachments()->getContactDocumentPage(4111, PHP_INT_MAX)['files']));
 $result['peak memory MB'] = round(memory_get_peak_usage(true) / 1048576, 1);
 echo json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), "\n";

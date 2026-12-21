@@ -103,6 +103,8 @@
 	'CONTACTS_DOCUMENT_TOTAL' => 'Betrag',
 	'CONTACTS_DOCUMENT_STATE' => 'Status',
 	'CONTACTS_ISSUED_DOCUMENT_FILES' => 'Ausgestellte Belege',
+	'CONTACTS_ISSUED_DOCUMENT_FILES_LOADING' => 'Ausgestellte Belege werden geladen …',
+	'CONTACTS_ISSUED_DOCUMENT_FILES_FAILED' => 'Die ausgestellten Belege konnten nicht geladen werden. Bitte öffnen Sie den Reiter erneut.',
 	'CONTACTS_DOCUMENT_FILE_STATUS' => 'Originalstatus',
 	'CONTACTS_DOCUMENT_FILE_AVAILABLE' => 'Archiviertes Original verfügbar',
 	'CONTACTS_DOCUMENT_FILE_ORIGINAL_ONLY' => 'Original verfügbar, Attachment fehlt',

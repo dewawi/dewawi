@@ -98,6 +98,8 @@
 	'CONTACTS_DOCUMENT_TYPE' => 'Document type',
 	'CONTACTS_DOCUMENT_DATE' => 'Document date',
 	'CONTACTS_ISSUED_DOCUMENT_FILES' => 'Issued documents',
+	'CONTACTS_ISSUED_DOCUMENT_FILES_LOADING' => 'Loading issued documents …',
+	'CONTACTS_ISSUED_DOCUMENT_FILES_FAILED' => 'The issued documents could not be loaded. Please open the tab again.',
 	'CONTACTS_DOCUMENT_FILE_STATUS' => 'Original status',
 	'CONTACTS_DOCUMENT_FILE_AVAILABLE' => 'Archived original available',
 	'CONTACTS_DOCUMENT_FILE_ORIGINAL_ONLY' => 'Original available, attachment missing',
