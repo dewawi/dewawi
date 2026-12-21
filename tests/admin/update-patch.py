@@ -1,4 +1,4 @@
-"""Patch releases without SQL on the disposable M2G fixture: a code label above the last catalog transition needs no
+"""Patch releases without SQL on the disposable M2G fixture: a code label above the last published catalog needs no
 database update, no maintenance, no DDL right and no new operator; a direct upgrade from the previous release still
 runs the registered transition once; a fresh installation of the patch registers the matching release snapshot."""
 import hashlib
@@ -84,7 +84,7 @@ def run(c, h):
         body = get()
         check(head(body) == 'pending' and str(len(expected)) + ' Datenbank-Updates ausstehend' in body and shows(body, first, previous), 'Patch code over ' + previous + ' does not show the open transition')
         check('Unveröffentlicht (' not in body and 'Entwicklungsstand im installierten Code' not in body, 'Released transition marked as development state under a patch label')
-        # The open update leaves the application running until its start (the notice before 038 is a 1.3.0 improvement).
+        # The open update leaves the application running until its start (the notice before 038 came after 1.2.0).
         check(request('/ordinary-write')[0] == 200, 'The open update paused the application before its start')
         post('prepare'); data = evidence()
         check('<code>' + first + '</code>' in get(), 'Plan not bound to the installed code label')
@@ -145,5 +145,5 @@ def run(c, h):
               and sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '', 'Fresh patch installation executed or recorded work')
     finally:
         label.write_bytes(original)
-    print('PASS: ' + str(c['checks'] - start) + ' patch release checks without SQL (' + previous + ' -> ' + first + ' -> ' + second + ', fresh ' + first
+    print('PASS: ' + str(c['checks'] - start) + ' checks of patch labels without SQL above the last published catalog (' + previous + ' -> ' + first + ' -> ' + second + ', fresh ' + first
           + (', catalog up to ' + released + ' without ' + ', '.join(t['from'] + '-' + t['to'] for t in development) if development else '') + ')', flush=True)

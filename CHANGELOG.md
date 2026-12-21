@@ -46,7 +46,7 @@ Gesamtupdate): `001-mail-suggest-revision.sql` ergänzt `mailsuggest` um die lee
   scheitert; geänderte Zahlen und Termine werden vor dem Übernehmen genannt, eine unverändert übernommene
   frühere Fassung wird im Entwurf ersetzt, eine bearbeitete bleibt. Jede Überarbeitung zählt als eine
   KI-Anfrage des Tageslimits; *Neu beginnen* schreibt einen neuen Vorschlag. Benötigt die Migration
-  `1.2.0-1.3.0/001`. Siehe [docs/mail-inbox.md](docs/mail-inbox.md#antwort-vorschlagen).
+  `1.2.0-1.2.1/001`. Siehe [docs/mail-inbox.md](docs/mail-inbox.md#antwort-vorschlagen).
 - E-Mail: KI-Schnellfilter über der Liste (*Werbung*, *Nicht geprüft*, *Fehlgeschlagen*, *Dringend*,
   *Rückmeldung nötig*) mit einem Klick und ohne Neuladen; wartende, laufende und fehlgeschlagene Prüfungen
   stehen neben dem Betreff, getrennt von Nachrichten, die nur manuell prüfbar sind und nie an die KI gingen.

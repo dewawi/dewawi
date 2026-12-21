@@ -2336,7 +2336,7 @@ under way stays counted and its text is dropped.
   and `mailsuggest` (removed with its message), `029-mail-suggest-instruction.sql` the column
   `mailsuggest.instruction` (existing suggestions get none), `030-mail-suggest-basis.sql` the column
   `mailsuggest.basis` (existing suggestions get none and are asked anew on request). Nothing existing
-  is changed. Migration `1.2.0-1.3.0/001-mail-suggest-revision.sql` adds the nullable columns
+  is changed. Migration `1.2.0-1.2.1/001-mail-suggest-revision.sql` adds the nullable columns
   `mailsuggest.notes` (the user's earlier instructions in force, a JSON list of at most 8 entries of
   up to 300 characters) and `mailsuggest.previous` (the version before the current text, at most
   3,000 characters, and which version is in which draft); existing suggestions get none.
