@@ -594,6 +594,12 @@ select.is-valid {
 	color: var(--dw-color-text);
 }
 
+/* A required field shows a star after its label; screen readers announce the field as required already. */
+.dw-field:has(:is(input, select, textarea)[required]) > .dw-label::after {
+	content: " *" / "";
+	color: var(--dw-color-danger-text);
+}
+
 .dw-field__description,
 .dw-field__info {
 	font-size: var(--dw-font-size-xs);
