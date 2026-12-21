@@ -23,6 +23,8 @@ final class Mail_Service_Ai
 	public const SUBJECT = 250;
 	public const TEXT = 6000;
 	public const MAX_TOKENS = 2048;
+	// Registry entry of stand-in providers in a test installation (providers()).
+	public const PROVIDERS = 'Mail_Service_Ai_Providers';
 	// Credential purpose of the own key (DEEC_Mail_Credentials::PURPOSES).
 	public const PURPOSE = 'anthropic';
 	public const DAILY = [50, 1, 5000];
@@ -164,6 +166,18 @@ final class Mail_Service_Ai
 		if (!is_string($sealed) || $sealed === '') return null;
 		try { return new DEEC_Ai_Anthropic(DEEC_Mail_Credentials::open(self::PURPOSE, self::context($clientId), $sealed), self::MODEL); }
 		catch (Throwable $exception) { return null; }
+	}
+
+	/**
+	 * The providers of the cron and of immediate processing: a tenant's access (access()) as its own key's provider
+	 * (provider()). A test installation registers stand-ins under PROVIDERS, so no test reaches a provider, or null to
+	 * leave everything to the cron.
+	 * @return ?callable(int, array): ?DEEC_Ai_Provider
+	 */
+	public static function providers(Zend_Db_Adapter_Abstract $db): ?callable
+	{
+		if (Zend_Registry::isRegistered(self::PROVIDERS)) return Zend_Registry::get(self::PROVIDERS);
+		return static fn(int $clientId, array $access): ?DEEC_Ai_Provider => self::provider($db, $clientId, (string)$access['keyid']);
 	}
 
 	/**

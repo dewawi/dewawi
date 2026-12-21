@@ -212,8 +212,10 @@ script = r'''
   await load(()=>frame.src='/mail/index/message/id/REQUEST?actor=1901&tenant=1&locale=LOCALE','message');
   const button=[...doc().querySelectorAll('#mail-ai button')].find(b=>b.textContent===T.request);
   check(button&&button.getBoundingClientRect().height>=(small?36:24)&&!overflow(),'Request button');
-  await load(()=>button.click(),'request');
-  check(doc().querySelector('#mail-ai').textContent.includes(T.waiting)&&!overflow(),'Waiting');
+  // The request is sent by the page and its section replaced, without loading the page again.
+  step='request';frame.contentWindow.kept=1;button.click();
+  const wait=async(test,ms)=>{for(let i=0;i<ms/100;i++){if(test())return true;await new Promise(r=>setTimeout(r,100))}return false};
+  check(await wait(()=>doc().querySelector('#mail-ai').textContent.includes(T.waiting),15000)&&frame.contentWindow.kept===1&&!overflow(),'Waiting, no reload');
   await load(()=>frame.src='/mail/index?mailbox=OWN&actor=1901&tenant=1&locale=LOCALE','list');
   const offer=doc().querySelector('.dw-mail-bulk__start summary');
   check(offer&&offer.textContent.includes(T.offer)&&!overflow(),'Offer in the list');

@@ -31,7 +31,7 @@ $manualAction = fn() => (string)$job['error'] === 'attachment' && !empty($messag
 $queuedNote = fn() => '<p role="status">' . $e($this->translate($job['origin'] === 'select' ? 'MAIL_AI_QUEUED_SELECT' : 'MAIL_AI_QUEUED')) . ($ai['delay'] ? ' <span class="dw-mail-muted">'
 	. $e($this->translate(($job['origin'] === 'select' ? 'MAIL_AI_SELECT_WAIT_' : 'MAIL_AI_BULK_WAIT_') . strtoupper($ai['delay']))) . '</span>' : '') . '</p>';
 ?>
-<section class="dw-mail-ai dw-mail-ai--<?php echo $e($state ?? 'none'); ?>" id="mail-ai" aria-labelledby="mail-ai-title"<?php if ($waiting): ?> data-mail-ai="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'hint', 'id' => (int)$message['id']], 'default', true) . $query); ?>" aria-busy="true"<?php endif; ?>>
+<section class="dw-mail-ai dw-mail-ai--<?php echo $e($state ?? 'none'); ?>" id="mail-ai" aria-labelledby="mail-ai-title" data-mail-ai-running="<?php echo $e($this->translate('MAIL_AI_RUNNING')); ?>"<?php if ($waiting): ?> data-mail-ai="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'hint', 'id' => (int)$message['id']], 'default', true) . $query); ?>" aria-busy="true"<?php endif; ?>>
 	<h3 id="mail-ai-title"><?php echo $e($this->translate('MAIL_AI')); ?></h3>
 	<?php if ($result): ?>
 	<?php if ((string)$job['summary'] !== ''): ?><p class="dw-mail-ai__summary"><?php echo $e($job['summary']); ?></p><?php endif; ?>

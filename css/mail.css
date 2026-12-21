@@ -168,6 +168,7 @@
 .dw-mail-work-filter__item { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: 999px; color: inherit; text-decoration: none; }
 .dw-mail-work-filter__item:hover, .dw-mail-work-filter__item:focus-visible { background: var(--dw-color-surface-hover); }
 .dw-mail-work-filter__item.is-active { border-color: var(--dw-color-primary); background: var(--dw-color-primary); color: #fff; }
+.dw-mail-quick > span { flex: none; align-self: center; white-space: nowrap; }
 .dw-mail-work { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dw-space-2) var(--dw-space-3); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
 .dw-mail-work__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1) var(--dw-space-2); margin: 0; }
 .dw-mail-work__changed { display: block; flex-basis: 100%; }
@@ -295,6 +296,7 @@
 /* AI hints: a quiet tag beside the subject, a framed section on the message page that is checked against the original. */
 .dw-mail-ai-tag { display: inline-block; margin-left: var(--dw-space-2); color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); white-space: nowrap; }
 .dw-mail-ai-tag.is-urgent { color: var(--dw-color-danger-text); }
+.dw-mail-ai-tag--failed { color: var(--dw-color-warning-text); }
 .dw-mail-ai { display: flex; flex-direction: column; gap: var(--dw-space-2); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-left: 3px solid var(--dw-color-primary); border-radius: var(--dw-radius-sm); }
 .dw-mail-ai h3 { margin: 0; font-size: var(--dw-font-size-md); }
 .dw-mail-ai p { margin: 0; overflow-wrap: anywhere; }

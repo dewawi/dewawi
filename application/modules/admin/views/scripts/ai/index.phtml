@@ -107,6 +107,21 @@ $test = $s['test']['testresult'] ?? null;
 		</div>
 		<?php $messages = array_filter(['ADMIN_AI_MESSAGES_DONE' => $s['done'], 'ADMIN_AI_MESSAGES_WAITING' => $s['waiting'], 'ADMIN_AI_MESSAGES_FAILED' => $s['failed'], 'ADMIN_AI_MESSAGES_MANUAL' => $s['manual']]); ?>
 		<?php if ($messages): ?><p data-ai-messages><strong><?php echo $e($t('ADMIN_AI_MESSAGES')); ?></strong> <?php echo implode(' · ', array_map(fn(string $key, int $count) => $e(sprintf($t($key), $number($count))), array_keys($messages), $messages)); ?></p><?php endif; ?>
+		<?php if ($s['causes']): $earlier = array_filter($s['causes'], static fn(array $cause) => $cause['state'] === 'failed' && in_array($cause['reason'], Admin_Service_Ai::EARLIER, true)); ?>
+		<details class="dw-ai-access__more" data-ai-causes<?php echo $earlier ? ' open' : ''; ?>>
+			<summary><?php echo $e($t('ADMIN_AI_CAUSES')); ?></summary>
+			<?php foreach (['failed' => 'ADMIN_AI_CAUSES_FAILED', 'manual' => 'ADMIN_AI_CAUSES_MANUAL'] as $kind => $heading): $rows = array_filter($s['causes'], static fn(array $cause) => $cause['state'] === $kind); if (!$rows) continue; ?>
+			<p><strong><?php echo $e($t($heading)); ?></strong></p>
+			<ul class="dw-ai-access__causes">
+				<?php foreach ($rows as $cause): $key = ($kind === 'failed' ? 'ADMIN_AI_REASON_' : 'ADMIN_AI_MANUAL_') . strtoupper(str_replace('.', '_', $cause['reason'])); $label = $t($key); $old = $kind === 'failed' && in_array($cause['reason'], Admin_Service_Ai::EARLIER, true); ?>
+				<li data-ai-cause="<?php echo $e($kind . ':' . $cause['reason']); ?>"<?php echo $old ? ' data-ai-earlier' : ''; ?>><?php echo $e(sprintf($t('ADMIN_AI_CAUSE'), $number((int)$cause['total']), $label === $key ? $cause['reason'] : $label, substr((string)$cause['last'], 0, 10))); ?>
+					<?php if ($old): ?><span class="dw-field__description"> – <?php echo $e($t($cause['reason'] === 'invalid' ? 'ADMIN_AI_EARLIER_UNRECORDED' : 'ADMIN_AI_EARLIER_LENGTH')); ?></span><?php endif; ?></li>
+				<?php endforeach; ?>
+			</ul>
+			<?php endforeach; ?>
+			<p class="dw-field__description"><?php echo $e($t($earlier ? 'ADMIN_AI_CAUSES_EARLIER_HELP' : 'ADMIN_AI_CAUSES_HELP')); ?></p>
+		</details>
+		<?php endif; ?>
 		<p data-ai-remaining><?php echo $e(sprintf($t('ADMIN_AI_REMAINING'), $number($s['remaining']), $number($access['daily']))); ?></p>
 		<p class="dw-field__description"><?php echo $e($t('ADMIN_AI_USAGE_HELP')); ?></p>
 		<?php if ($s['reasons']['month']): ?>

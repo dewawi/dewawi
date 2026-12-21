@@ -219,8 +219,9 @@ script = r'''
   await load(()=>frame.src='/mail/index/message/id/NEWID?actor=1701&tenant=1&locale=LOCALE','other message');
   const button=[...doc().querySelectorAll('#mail-ai button')].find(b=>b.textContent===T.request);
   check(button&&button.getBoundingClientRect().height>=(small?36:24)&&!overflow(),'Request button');
-  await load(()=>button.click(),'request');
-  check(doc().querySelector('#mail-ai[data-mail-ai]')&&doc().querySelector('#mail-ai').textContent.includes(T.waiting),'Waiting, refreshed in the background');
+  // The request is sent by the page and its section replaced, without loading the page again.
+  step='request';frame.contentWindow.kept=1;button.click();
+  check(await wait(()=>doc().querySelector('#mail-ai[data-mail-ai]')&&doc().querySelector('#mail-ai').textContent.includes(T.waiting),15000)&&frame.contentWindow.kept===1,'Waiting, refreshed in the background, no reload');
   await new Promise(resolve=>setTimeout(resolve,200000));
   check(doc().querySelector('#mail-ai').textContent.includes(T.waiting)&&!overflow(),'Still waiting after the bounded refresh');
   const polls=frame.contentWindow.performance.getEntriesByType('resource').filter(entry=>entry.name.includes('/mail/index/hint/')).length;

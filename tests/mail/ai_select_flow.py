@@ -303,7 +303,10 @@ script = r'''
   await load(()=>link.click(),'message');
   const again=[...doc().querySelectorAll('#mail-ai button')].find(b=>b.textContent===T.again);
   check(again&&tall(again)&&doc().querySelector('#mail-ai').textContent.includes(T.summary)&&!overflow(),'Message page: check again, result shown');
-  await load(()=>again.click(),'again');
+  // Sent by the page, its section replaced without a reload.
+  step='again';frame.contentWindow.kept=1;again.click();
+  const wait=async(test,ms)=>{for(let i=0;i<ms/100;i++){if(test())return true;await new Promise(r=>setTimeout(r,100))}return false};
+  check(await wait(()=>doc().querySelector('[data-mail-ai-repeat=waiting]'),15000)&&frame.contentWindow.kept===1,'Requested again without a reload');
   check(doc().querySelector('[data-mail-ai-repeat=waiting]')&&doc().querySelector('#mail-ai').textContent.includes(T.summary)&&!overflow(),'Requested again; the result stays');
   result.textContent='PASS: ticks with count, new and again apart with the note on cost, outcome on the same page and filter, checked again on the message page with the result kept';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }

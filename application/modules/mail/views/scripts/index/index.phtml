@@ -43,14 +43,22 @@ $groupActs = function (array $group, array $roles) use ($e, $placeParam, $state,
 // The rows of a group shown on this page, which leave and come back with it.
 $groupRows = fn(array $group) => implode(',', array_intersect($this->groupMoves[$group['id']]['ids'] ?? [], $pageIds));
 $groupShow = fn(array $group) => (int)$group['total'] === 2 ? $this->translate('MAIL_TIDY_SHOW_BOTH') : sprintf($this->translate('MAIL_TIDY_SHOW'), (int)$group['total']);
-$advanced = $filter['attachments'] || $filter['removed'] || $filter['aiurgent'] || $filter['aireply'] || $filter['from'] !== null || $filter['to'] !== null || $filter['aicategory'] !== '' || $filter['aistate'] !== '';
-// AI hint of a listed message, shown quietly beside the subject: category, urgency and a needed reply, nothing else.
+// AI quick filters (above the search): one click sets or clears one AI filter of the form; a filter set this way keeps
+// "Weitere Filter" folded, its button shows it.
+$quick = ['werbung' => ['aicategory', 'Werbung'], 'unchecked' => ['aistate', 'unchecked'], 'failed' => ['aistate', 'failed'], 'urgent' => ['aiurgent', '1'], 'reply' => ['aireply', '1']];
+$quicked = $this->ai ? array_column(array_filter($quick, static fn(array $item) => ($state[$item[0]] ?? '') === $item[1]), 0) : [];
+$advanced = $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null
+	|| array_diff(array_keys(array_intersect_key($state, ['aiurgent' => 1, 'aireply' => 1, 'aicategory' => 1, 'aistate' => 1])), $quicked) !== [];
+// AI hint of a listed message, shown quietly beside the subject: category, urgency and a needed reply, nothing else; and a
+// check that waits, runs or failed (a previous result stays shown beside it).
 $hint = function (array $row) use ($e): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
-	if (!$hint) return '';
+	$check = $this->checks[(int)$row['id']] ?? null;
+	$state = $check ? '<span class="dw-mail-ai-tag dw-mail-ai-tag--' . $e($check) . '" data-mail-ai-state="' . $e($check) . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . $this->translate('MAIL_AI_LIST_' . strtoupper($check))) . '</span>' : '';
+	if (!$hint) return $state;
 	$parts = array_filter([$this->translate('MAIL_AI_CATEGORY_' . strtoupper($hint['category'])), $hint['priority'] === 'dringend' ? $this->translate('MAIL_AI_PRIORITY_DRINGEND') : null,
 		$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]);
-	return '<span class="dw-mail-ai-tag' . ($hint['priority'] === 'dringend' ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>';
+	return '<span class="dw-mail-ai-tag' . ($hint['priority'] === 'dringend' ? ' is-urgent' : '') . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . implode(' · ', $parts)) . '</span>' . $state;
 };
 // Why a message is open and what to do next (open view): a deadline as a day (confirmed, or named unambiguously by the AI
 // deadline relative to the message, with its words) or in its own words with the date of the message when no day is
@@ -272,6 +280,14 @@ if ($moved):
 <nav class="dw-mail-work-filter" aria-label="<?php echo $e($this->translate('MAIL_WORK_FILTER')); ?>">
 	<?php foreach (['' => 'MAIL_WORK_ALL', 'open' => 'MAIL_WORK_OPEN', 'mine' => 'MAIL_WORK_MINE', 'done' => 'MAIL_WORK_DONE', 'none' => 'MAIL_WORK_NONE'] as $value => $key): $active = $filter['work'] === $value; ?>
 	<a class="dw-mail-work-filter__item<?php echo $active ? ' is-active' : ''; ?>" href="<?php echo $e($url($placeParam + ['work' => $value !== '' ? $value : null] + $state)); ?>"<?php echo $active ? ' aria-current="page"' : ''; ?>><?php echo $e($this->translate($key)); ?><?php echo $value === 'open' ? $open($requests['open']) : ($value === 'mine' ? $open($requests['mine'], 'MAIL_WORK_MINE_COUNT') : ''); ?></a>
+	<?php endforeach; ?>
+</nav>
+<?php endif; ?>
+<?php if ($this->ai): // Kind, check state and relevance, keeping place, view and the other filters; the list follows without a reload. ?>
+<nav class="dw-mail-work-filter dw-mail-quick" aria-label="<?php echo $e($this->translate('MAIL_AI_QUICK')); ?>">
+	<span class="dw-mail-muted" aria-hidden="true"><?php echo $e($this->translate('MAIL_AI_SHORT')); ?>:</span>
+	<?php foreach ($quick as $name => [$param, $value]): $active = ($state[$param] ?? '') === $value; ?>
+	<a class="dw-mail-work-filter__item<?php echo $active ? ' is-active' : ''; ?>" href="<?php echo $e($url($placeParam + [$param => $active ? null : $value] + $state)); ?>" aria-pressed="<?php echo $active ? 'true' : 'false'; ?>" data-mail-quick="<?php echo $e($name); ?>"><?php echo $e($this->translate('MAIL_AI_QUICK_' . strtoupper($name))); ?></a>
 	<?php endforeach; ?>
 </nav>
 <?php endif; ?>

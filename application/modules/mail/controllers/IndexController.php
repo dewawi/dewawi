@@ -50,7 +50,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$tidy = $inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS
 				: ($start ? Mail_Model_Inbox::FIRST_GROUPS : 0)) : null;
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'first' => $first, 'zone' => $this->zone(),
-				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
+				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($rows), 'checks' => $this->inbox()->checks($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
 				'triage' => $inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
@@ -331,13 +331,19 @@ class Mail_IndexController extends Zend_Controller_Action
 	/**
 	 * Antwort vorschlagen (op request, with a tone) and In Antwortentwurf übernehmen (op take, with the chosen draft as
 	 * target; "Mit n Anlagen übernehmen" (attach 1) also with the documents checked, "Nur Text übernehmen" without them):
-	 * Mail_Service_Suggest, both bound to the suggestion the page showed (generation). A request writes nothing
-	 * but the queued request (the AI worker writes the text); taking it puts it into the chosen reply draft and opens that
-	 * draft in the editor, as does a suggestion taken before. Otherwise back to the message, which says why. Nothing is sent.
+	 * Mail_Service_Suggest, both bound to the suggestion the page showed (generation). A request is written at once
+	 * (Mail_Service_Suggest::now(), the cron takes it when that is not possible now); a script of the page receives the
+	 * section, otherwise back to the message. Taking it puts it into the chosen reply draft and opens that draft in the
+	 * editor, as does a suggestion taken before. Otherwise back to the message, which says why. Nothing is sent. GET: the
+	 * section as it is now (the page reads it again while a suggestion is being written); it changes nothing.
 	 */
 	public function suggestAction()
 	{
 		try {
+			if (in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) {
+				$message = $this->inbox()->message($this->id('id'));
+				return $this->section('suggest', $message, $this->context($this->getRequest()->getQuery()));
+			}
 			$this->post();
 			$post = $this->getRequest()->getPost();
 			$id = $this->id('id');
@@ -351,6 +357,11 @@ class Mail_IndexController extends Zend_Controller_Action
 					$notice = $suggest->request($message, is_string($post['tone'] ?? null) ? $post['tone'] : '', $generation, is_string($post['instruction'] ?? null) ? $post['instruction'] : '',
 						is_string($post['shown'] ?? null) ? $post['shown'] : '');
 				} catch (DomainException $exception) { $notice = 'suggest_instruction'; }
+				if ($notice === 'suggest_requested') $notice = match ($this->now(static fn(Zend_Db_Adapter_Abstract $db, int $clientId, int $userId, callable $providers): string
+					=> Mail_Service_Suggest::now($db, $clientId, $userId, (int)$message['id'], $providers))) {
+					// Written, failed or ended: the section shows how; otherwise it shows that and why it waits.
+					'done', 'failed', 'manual', 'discarded', 'kept' => null, 'key' => 'suggest_key', 'busy' => 'suggest_busy', default => $notice };
+				if ($this->getRequest()->isXmlHttpRequest()) return $this->section('suggest', $message, $context, $notice);
 			}
 			elseif ($op === 'take') {
 				try {
@@ -377,17 +388,52 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	/**
+	 * Runs what the user waits for at once (Mail_Service_AiWorker::interactive()) with the user's tenant and the providers
+	 * of its own access, after the session is written, so the user's further requests do not wait for the call.
+	 * @param callable(Zend_Db_Adapter_Abstract, int, int, callable): string $work
+	 * @return string what $work returns; off where everything is left to the cron (Mail_Service_Ai::providers())
+	 */
+	private function now(callable $work): string
+	{
+		[$clientId, $userId] = DEEC_Mail_Access::context();
+		$db = Mail_Model_Database::adapter();
+		$providers = Mail_Service_Ai::providers($db);
+		if ($providers === null) return 'off';
+		Zend_Session::writeClose(false);
+		return $work($db, $clientId, $userId, $providers);
+	}
+
+	/**
+	 * The AI hint (ai) or the reply suggestion (suggest) of a message as a section of its page, as it is now, for a script
+	 * of the page; never cached. $notice: what a request of the script led to.
+	 */
+	private function section(string $part, array $message, array $context, ?string $notice = null): void
+	{
+		$values = $part === 'ai' ? ['ai' => $this->inbox()->hint($message)] : ['suggest' => (new Mail_Service_Suggest())->state($message), 'knowledge' => $this->knowledge() ? ['query' => '', 'hits' => null] : null];
+		if (reset($values) === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$this->view->assign($values + ['message' => $message, 'zone' => $this->zone(), 'context' => $this->home($message, $context), 'sectionNotice' => $notice]);
+		$this->_helper->viewRenderer->setNoRender(true);
+		$this->_helper->layout->disableLayout();
+		$this->getResponse()->setHeader('Cache-Control', 'no-store', true)->setBody($this->view->render('index/' . $part . '.phtml'));
+	}
+
+	/**
 	 * Mit KI prüfen / Erneut versuchen / Erneut mit KI prüfen / Jetzt prüfen: requests the AI hint of a message of an INBOX
 	 * whose hints are shown (editors of a shared, the owner of a personal mailbox), only from the state the page showed
-	 * (seen): a repeated click or an old form changes nothing. Back to the message, which shows the state.
+	 * (seen): a repeated click or an old form changes nothing. A check of this message is made at once
+	 * (Mail_Service_AiWorker::now(), the cron takes it when that is not possible now). A script of the page receives the
+	 * section, otherwise back to the message, which shows the state.
 	 */
 	public function analyseAction()
 	{
 		try {
 			$this->post();
 			$id = $this->id('id');
-			$this->inbox()->analyse($id, false, self::seen($this->getRequest()->getPost('seen')) ?? '');
+			$outcome = $this->inbox()->analyse($id, false, self::seen($this->getRequest()->getPost('seen')) ?? '');
 			$context = $this->context($this->getRequest()->getPost());
+			if (in_array($outcome, ['requested', 'repeated'], true)) $this->now(static fn(Zend_Db_Adapter_Abstract $db, int $clientId, int $userId, callable $providers): string
+				=> (new Mail_Service_AiWorker($db))->now($clientId, $userId, $id, $providers));
+			if ($this->getRequest()->isXmlHttpRequest()) return $this->section('ai', $this->inbox()->message($id), $context);
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(['action' => 'message', 'id' => $id] + $context);
 	}
@@ -438,12 +484,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		try {
 			if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 405);
 			$message = $this->inbox()->message($this->id('id'));
-			$hint = $this->inbox()->hint($message);
-			if ($hint === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-			$this->view->assign(['message' => $message, 'ai' => $hint, 'zone' => $this->zone(), 'context' => $this->home($message, $this->context($this->getRequest()->getQuery()))]);
-			$this->_helper->viewRenderer->setNoRender(true);
-			$this->_helper->layout->disableLayout();
-			$this->getResponse()->setHeader('Cache-Control', 'no-store', true)->setBody($this->view->render('index/ai.phtml'));
+			$this->section('ai', $message, $this->context($this->getRequest()->getQuery()));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
@@ -759,7 +800,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	private const FOLLOW_NOTICES = ['follow_need', 'follow_deadline', 'follow_followup', 'follow_unchanged', 'follow_date'];
-	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_pending', 'suggest_sender', 'suggest_draft', 'suggest_changed', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large'];
+	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_key', 'suggest_busy', 'suggest_pending', 'suggest_sender', 'suggest_draft', 'suggest_changed', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large'];
 	private const FILE_NOTICES = ['file_added', 'file_version', 'file_unchanged', 'file_skipped'];
 	private const LINK_NOTICES = ['link_added', 'link_removed', 'link_corrected', 'link_unchanged', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'contact_created', 'person_created'];
 
@@ -893,7 +934,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'suggest', 'attachmentcheck', 'file'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', $this->getRequest()->getActionName() === 'suggest' ? 'GET, HEAD, POST' : (in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'attachmentcheck', 'file'], true) ? 'POST' : 'GET, HEAD'), true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

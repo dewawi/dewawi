@@ -1,6 +1,10 @@
 <?php
 
 require __DIR__ . '/bootstrap.php';
+require __DIR__ . '/ai_standin.php';
+// Immediate AI processing (a reply suggestion, a check of one message) with the stand-in while a check scripts it,
+// otherwise left to the worker the checks run themselves: no request ever reaches a provider.
+Zend_Registry::set(Mail_Service_Ai::PROVIDERS, is_file($work . '/ai-standin.json') ? MailAiStandIn::factory($work) : null);
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 // Any request for these paths proves that untrusted content reached the network or executed.
 if (preg_match('#^/(track|xss|remote)#', $path)) { file_put_contents($work . '/leaks.log', $path . "\n", FILE_APPEND); http_response_code(204); exit; }

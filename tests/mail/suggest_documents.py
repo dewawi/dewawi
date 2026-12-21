@@ -466,7 +466,8 @@ php(f"$db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => {BOXES['t
 check(answer[0] == 403 and DRAFTS() == drafts and one(f'SELECT draftid FROM mailsuggest WHERE mailmessageid = {FIRST}') is None, f'No longer an editor: nothing taken ({answer[0]})')
 # The page carries the token in its forms; this request leaves it out.
 refused = (writer.post('/mail/index/suggest', [f for f in form(body, 'take') if f[0] != '_csrf'] + [('attach', '1')], token=False)[0], writer.get('/mail/index/suggest')[0])
-check(refused == (403, 405) and DRAFTS() == drafts, f'No token, GET: refused {refused}')
+# GET only reads the section for its own polling; without a message there is nothing to show.
+check(refused == (403, 404) and DRAFTS() == drafts, f'No token, GET: refused {refused}')
 
 # --- Browser: the choice in German and English, desktop and phone ------------------------------------------------------------------
 shots = work/'screenshots'

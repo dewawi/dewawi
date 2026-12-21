@@ -270,7 +270,7 @@ $(function () {
 			var $form = $('form[data-mail-filter]'), query = $.param($form.serializeArray().filter(function (field) { return field.value !== ''; }));
 			return new URL($form.attr('action') + (query ? '?' + query : ''), window.location.href).href;
 		};
-		var showList = function (url, whole) {
+		var showList = function (url, whole, focus) {
 			var round = ++filterRound, $main = $('form[data-mail-filter]').closest('.dw-mail-main');
 			clearTimeout(filterTimer);
 			if (filterRequest) filterRequest.abort();
@@ -297,7 +297,7 @@ $(function () {
 				previews($main);
 				$main.removeClass('is-loading').removeAttr('aria-busy');
 				window.history.replaceState(window.history.state, '', url);
-				if (whole) $main.find('[name=q]').trigger('focus');
+				if (whole) $main.find(focus || '[name=q]').first().trigger('focus');
 				var $status = $main.find('[data-mail-filter-status]'), said = ($main.find('[data-mail-empty]').text() || $main.find('.dw-mail-summary > span').first().text()).replace(/\s+/g, ' ').trim();
 				$status.text('');
 				setTimeout(function () { $status.text(said); }, 100);
@@ -317,6 +317,9 @@ $(function () {
 		}).on('click', '[data-mail-filter-reset]', function (event) {
 			event.preventDefault();
 			showList(this.href, true);
+		}).on('click', '[data-mail-quick]', function (event) {
+			event.preventDefault();
+			showList(this.href, true, '[data-mail-quick="' + $(this).attr('data-mail-quick') + '"]');
 		});
 	}
 
@@ -347,24 +350,105 @@ $(function () {
 			$('form[data-mail-unread]').prop('hidden', false);
 		});
 	}
-	// While an AI check waits or runs, its section is read again a limited number of times; reading changes nothing.
-	var refreshAi = function (rounds) {
+	// While an AI check waits or runs, its section is read again a limited number of times; reading changes nothing. A new
+	// round (after a request of the page) ends the one before.
+	var aiRound = 0;
+	var refreshAi = function (rounds, round) {
 		var $ai = $('[data-mail-ai]');
-		if (!$ai.length || rounds <= 0) return;
+		if (round === undefined) round = ++aiRound;
+		if (!$ai.length || rounds <= 0 || round !== aiRound) return;
 		setTimeout(function () {
+			if (round !== aiRound) return;
 			$.ajax({ url: $ai.attr('data-mail-ai'), type: 'GET', dataType: 'html', cache: false, dewawiBackground: true }).done(function (html) {
+				if (round !== aiRound) return;
 				$ai.replaceWith($($.parseHTML(html.trim())));
-				refreshAi(rounds - 1);
+				refreshAi(rounds - 1, round);
 			});
 		}, 5000);
 	};
 	refreshAi(24);
+	// Mit KI prüfen (and checking again) from the message page: the check is made at once and its section replaced, no
+	// reload; when no answer comes, the page is read again and shows the state.
+	$(document).on('submit', 'section#mail-ai[data-mail-ai-running] form[action$="/analyse"]', function (event) {
+		var form = this, $section = $(form).closest('#mail-ai');
+		event.preventDefault();
+		if ($section.attr('aria-busy') === 'true') return;
+		$section.attr('aria-busy', 'true');
+		$(form).prop('hidden', true).before($('<p role="status" data-mail-ai-sending>').text($section.attr('data-mail-ai-running')));
+		$.ajax({ url: form.action, type: 'POST', data: $(form).serialize(), dataType: 'html', dewawiBackground: true }).done(function (html) {
+			$section.replaceWith($($.parseHTML(html.trim())));
+			refreshAi(24);
+		}).fail(function () { window.location.reload(); });
+	});
 	// "Aktualisieren" of a pending reply suggestion leads to this page and its anchor; on the same address the browser would
 	// only scroll there, so the page is read again.
 	$(document).on('click', '[data-mail-reply-suggest-reload]', function (event) {
 		if (this.href.split('#')[0] !== window.location.href.split('#')[0]) return;
 		event.preventDefault();
 		window.location.reload();
+	});
+	// Antwort vorschlagen: the request is sent by the page and written at once; while a suggestion waits or is being written
+	// its section is read again (often at first, then less often) until it changes, without a reload. What the user typed in
+	// the section (the knowledge search) stays, also the focus. No answer to the request (a time limit of the web server,
+	// the connection): the request may be written meanwhile, so its state is read again and nothing is requested twice.
+	var suggestRound = 0;
+	var swapSuggest = function (html) {
+		var $old = $('#mail-reply-suggest'), $new = $($.parseHTML(html.trim())).filter('#mail-reply-suggest'), focused = document.activeElement;
+		if (!$old.length || !$new.length) return false;
+		$old.find('input[id]:not([type=hidden]), textarea[id]').each(function () {
+			var $field = $new.find('#' + this.id);
+			if ($field.length && this.value !== this.defaultValue) $field.val(this.value);
+		});
+		$old.replaceWith($new);
+		if (focused && focused.id && $.contains($old[0], focused)) {
+			var field = document.getElementById(focused.id);
+			if (field) {
+				field.focus();
+				if (typeof focused.selectionStart === 'number' && field.setSelectionRange) field.setSelectionRange(focused.selectionStart, focused.selectionEnd);
+			}
+		}
+		return true;
+	};
+	var suggestNote = function ($section, attribute) {
+		$section.find('[data-mail-reply-suggest-sending]').remove();
+		$section.children('h3').after($('<p class="dw-alert dw-alert--warning" role="status" data-mail-reply-suggest-sending>').text($section.attr(attribute)));
+	};
+	var pollSuggest = function (wait, round, rounds) {
+		var $section = $('#mail-reply-suggest[data-mail-reply-suggest-poll]');
+		if (round === undefined) { round = ++suggestRound; rounds = 0; }
+		if (!$section.length || round !== suggestRound || rounds >= 60) return;
+		setTimeout(function () {
+			if (round !== suggestRound) return;
+			$.ajax({ url: $section.attr('data-mail-reply-suggest-url'), type: 'GET', dataType: 'html', cache: false, dewawiBackground: true }).done(function (html) {
+				if (round !== suggestRound) return;
+				// Unchanged: nothing is replaced, so nothing the user does in the section is interrupted.
+				if (html.trim() !== $section.data('shown')) { swapSuggest(html); $('#mail-reply-suggest').data('shown', html.trim()); }
+				pollSuggest(rounds < 20 ? 3000 : 15000, round, rounds + 1);
+			}).fail(function (xhr) {
+				if (round !== suggestRound) return;
+				if (xhr.status === 403 || xhr.status === 404) suggestNote($section, 'data-mail-reply-suggest-gone');
+				else pollSuggest(15000, round, rounds + 1);
+			});
+		}, wait);
+	};
+	pollSuggest(3000);
+	$(document).on('submit', 'form.dw-mail-reply-suggest__request', function (event) {
+		var form = this, $section = $(form).closest('#mail-reply-suggest');
+		event.preventDefault();
+		if ($section.attr('aria-busy') === 'true') return;
+		$section.attr('aria-busy', 'true');
+		$(form).prop('hidden', true).before($('<p role="status" data-mail-reply-suggest-sending>').text($(form).attr('data-mail-reply-suggest-writing')));
+		suggestRound++;
+		$.ajax({ url: form.action, type: 'POST', data: $(form).serialize(), dataType: 'html', dewawiBackground: true }).done(function (html) {
+			// An answer without the section (another page): its state is read like after a lost answer.
+			if (!swapSuggest(html)) $section.attr('data-mail-reply-suggest-poll', '');
+			pollSuggest(3000);
+		}).fail(function (xhr) {
+			if (xhr.status === 403 || xhr.status === 404 || xhr.status === 405) { suggestNote($section, 'data-mail-reply-suggest-gone'); return; }
+			suggestNote($section, 'data-mail-reply-suggest-lost');
+			$section.attr('data-mail-reply-suggest-poll', '');
+			pollSuggest(3000);
+		});
 	});
 	// Compose: the draft is saved a moment after the author's last change (never before one), each save names the revision
 	// it replaces; a newer state elsewhere (second window) stops saving instead of overwriting it.

@@ -25,6 +25,10 @@ final class Mail_Service_AiWorker
 	public const MESSAGE_ERRORS = ['invalid', 'refused', 'request'];
 	// Access changes seen while reserving one tenant's items in a run before it is left out.
 	private const CHANGES = 3;
+	// Immediate processing of what a user waits for on the message page (now()): at most this many calls at the same time
+	// per user, per tenant and in the whole installation; beyond them the item stays for the cron. Time a request may take.
+	public const SLOTS = ['user' => 1, 'tenant' => 3, 'installation' => 6];
+	public const INTERACTIVE_TIME = 120;
 
 	public function __construct(private Zend_Db_Adapter_Abstract $db) {}
 
@@ -60,55 +64,16 @@ final class Mail_Service_AiWorker
 				$result['blocked'][$client] = 'key';
 				continue;
 			}
-			$message = $this->db->fetchRow('SELECT id, clientid, mailboxid, subject, bodytext, bodyhtml, attachmentcount, rawsha256, rawpath, rawsize, receivedutc FROM mailmessage WHERE clientid = ? AND id = ?',
-				[$client, (int)$job['mailmessageid']]);
-			if (!$message || !$this->allowed($job, $job['state'])) {
-				$result['discarded'] += $this->finish($job, $job['state'], ['state' => 'discarded']);
-				continue;
+			$outcome = $this->process($job, $access, $provider, $called, $error);
+			if ($outcome === 'limit') $full[] = $client;
+			if ($outcome === 'bulk') $bulk[] = $client;
+			if ($outcome === 'changed' && ($changes[$client] = ($changes[$client] ?? 0) + 1) >= self::CHANGES) $full[] = $client;
+			if ($called) {
+				$result['calls']++;
+				$calls[$client] = ($calls[$client] ?? 0) + 1;
 			}
-			$input = Mail_Service_Ai::input(Mail_Model_Inbox::readable($message));
-			if ($input['status'] === 'manual') {
-				$result['manual'] += $this->finish($job, $job['state'], ['state' => 'manual', 'error' => $input['reason']]);
-				continue;
-			}
-			$day = gmdate('Y-m-d');
-			$reserved = $this->reserve($job, $day, $access);
-			if ($reserved === 'limit') $full[] = $client;
-			if ($reserved === 'bulk') $bulk[] = $client;
-			if ($reserved === 'changed' && ($changes[$client] = ($changes[$client] ?? 0) + 1) >= self::CHANGES) $full[] = $client;
-			if ($reserved !== 'ok') continue;
-			$result['calls']++;
-			$calls[$client] = ($calls[$client] ?? 0) + 1;
-			$response = $provider->structured(Mail_Service_Ai::instruction(), $input['content'], Mail_Service_Ai::schema(), Mail_Service_Ai::MAX_TOKENS);
-			$violation = null;
-			$hint = $response['status'] === 'ok' ? Mail_Service_Ai::validate($response['data'], $input['text'], $violation) : null;
-			$status = $response['status'] === 'ok' && $hint === null ? 'invalid' : $response['status'];
-			// Why an answer was unusable, as a fixed code: never content, sender, model output or key.
-			$detail = $status === 'invalid' ? ($violation ?? $response['reason'] ?? null) : null;
-			$usage = $response['usage'] ?? null;
-			$this->db->query('UPDATE mailaiusage SET failures = failures + ?, inputtokens = inputtokens + ?, outputtokens = outputtokens + ? WHERE clientid = ? AND day = ?',
-				[$status === 'ok' ? 0 : 1, (int)($usage['input'] ?? 0), (int)($usage['output'] ?? 0), $client, $day]);
-			if ($status !== 'ok') $this->db->query('INSERT INTO mailaifailure (clientid, day, error, detail, count) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE count = count + 1',
-				[$client, $day, $status, (string)$detail]);
-			$job['attempts'] = (int)$job['attempts'] + 1;
-			if ($status === 'ok') {
-				// The result replaces an earlier one only now; a repeated check that fails or is dropped leaves it as it was.
-				$kept = $this->allowed($job, 'running', $access) && $this->finish($job, 'running', ['state' => 'done', 'error' => null, 'nextattempt' => null, 'checked' => gmdate('Y-m-d H:i:s'),
-					'category' => $hint['category'], 'priority' => $hint['priority'],
-					'reply' => $hint['reply'], 'summary' => $hint['summary'], 'nextstep' => $hint['nextstep'], 'deadline' => $hint['deadline'] !== '' ? $hint['deadline'] : null,
-					'omitted' => $hint['omitted'] ? implode(',', $hint['omitted']) : null,
-					'duedate' => $hint['deadline'] !== '' ? Mail_Service_Deadline::resolve($hint['deadline'], (string)$message['receivedutc'], $this->zone($client)) : null,
-					'truncated' => $input['truncated'] ? 1 : 0, 'model' => $provider->model(), 'version' => Mail_Service_Ai::VERSION,
-					'inputtokens' => $usage['input'] ?? null, 'outputtokens' => $usage['output'] ?? null]);
-				if ($kept) $result['done']++;
-				else $result['discarded'] += $this->finish($job, 'running', ['state' => 'discarded']);
-				continue;
-			}
-			if (in_array($status, DEEC_Ai_Provider::RETRYABLE, true) && $job['attempts'] < self::ATTEMPTS) {
-				$next = max(time() + self::BACKOFF[$job['attempts'] - 1], $status === 'ratelimit' ? (int)($response['retry'] ?? 0) : 0);
-				$this->finish($job, 'running', ['state' => 'waiting', 'error' => $status, 'nextattempt' => gmdate('Y-m-d H:i:s', $next)]);
-			} else $result['failed'] += $this->finish($job, 'running', ['state' => 'failed', 'error' => $status, 'detail' => $detail]);
-			if (!in_array($status, self::MESSAGE_ERRORS, true)) $result['blocked'][$client] = $status;
+			if (in_array($outcome, ['done', 'failed', 'manual', 'discarded'], true)) $result[$outcome]++;
+			if ($error !== null) $result['blocked'][$client] = $error;
 		}
 		if ($result['stopped'] === null && $result['calls'] < $settings['run'] && (int)$result['suggested']['queued'] > 0) {
 			$more = Mail_Service_Suggest::run($this->db, $open, $settings['run'] - $result['calls'], $result['blocked']);
@@ -127,6 +92,117 @@ final class Mail_Service_AiWorker
 			if ((int)$row['calls'] >= Mail_Service_Ai::bulkDaily($daily)) $result['limited'] += (int)$row['bulk'];
 		}
 		return $result;
+	}
+
+	/**
+	 * Checks the message $messageId at once that the user $userId just asked to check (Mail_Model_Inbox::analyse(): a
+	 * manual check, new or repeated) instead of waiting for the cron, in the same way (process()): only that request's item
+	 * while it is still unsent, with the tenant's own access and within its daily limit; never while the operator stopped
+	 * the service or the access is paused. An item someone else (the cron, another window) reserved first is left to them.
+	 * @param callable(int, array): ?DEEC_Ai_Provider $providers as for run()
+	 * @return string done, failed, waiting, manual, discarded, kept or gone (see process()); limit, changed, stopped, paused,
+	 *         key or busy (no free slot, interactive()): the item stays for the cron
+	 */
+	public function now(int $clientId, int $userId, int $messageId, callable $providers): string
+	{
+		if (Mail_Service_Ai::settings()['stop'] !== null) return 'stopped';
+		$job = $this->db->fetchRow("SELECT id, clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, bulkid, state, generation, attempts FROM mailai"
+			. " WHERE clientid = ? AND mailmessageid = ? AND requestedby = ? AND origin = 'manual' AND state = 'waiting' AND attempts = 0 AND nextattempt IS NULL", [$clientId, $messageId, $userId]);
+		if (!$job) return 'gone';
+		$access = Mail_Service_Ai::access($this->db, $clientId);
+		if (!$access['active']) return 'gone';
+		if (isset(self::pauses($this->db)[$clientId])) return 'paused';
+		return self::interactive($this->db, $clientId, $userId, function () use ($job, $access, $providers): string {
+			$provider = $providers((int)$job['clientid'], $access);
+			return $provider instanceof DEEC_Ai_Provider ? $this->process($job, $access, $provider) : 'key';
+		});
+	}
+
+	/**
+	 * Runs $work for a user who waits for it (now(), Mail_Service_Suggest::now()) in a free slot (SLOTS: named locks of the
+	 * database server, per installation, released at the end and when the connection ends), so a crowd of requests never
+	 * holds more web processes than that; the request goes on when the user leaves the page and may take up to
+	 * INTERACTIVE_TIME seconds (the provider's time limit and the reading before and after it).
+	 * @return string what $work returns, busy when no slot is free
+	 */
+	public static function interactive(Zend_Db_Adapter_Abstract $db, int $clientId, int $userId, callable $work): string
+	{
+		$base = 'dewawi-ai-' . substr(hash('sha256', (string)$db->fetchOne('SELECT DATABASE()')), 0, 16);
+		$held = [];
+		$take = static function (string $name, int $count) use ($db, &$held): bool {
+			for ($slot = 0; $slot < $count; $slot++) {
+				if ((int)$db->fetchOne('SELECT GET_LOCK(?, 0)', [$name . $slot]) === 1) { $held[] = $name . $slot; return true; }
+			}
+			return false;
+		};
+		$release = static function () use ($db, &$held): void {
+			foreach ($held as $name) $db->fetchOne('SELECT RELEASE_LOCK(?)', [$name]);
+			$held = [];
+		};
+		// Also after a fatal error (the time limit), where finally does not run and a persistent connection would keep the locks.
+		register_shutdown_function(static function () use ($release): void { try { $release(); } catch (Throwable) {} });
+		try {
+			if (!$take("$base-u$userId-", self::SLOTS['user']) || !$take("$base-c$clientId-", self::SLOTS['tenant']) || !$take("$base-i-", self::SLOTS['installation'])) return 'busy';
+			ignore_user_abort(true);
+			set_time_limit(self::INTERACTIVE_TIME);
+			return $work();
+		} finally {
+			$release();
+		}
+	}
+
+	/**
+	 * One item with the provider of its tenant's access ($access as read before): dropped when the message or the request
+	 * no longer allows it, manual when the AI cannot read it, otherwise reserved (one call of the daily limit) and sent; the
+	 * cron (run()) and an immediate check of one message (now()) take the same way. $called: whether a call was made;
+	 * $error: an error of the access, which pauses the tenant.
+	 * @return string limit, bulk, changed or gone (not reserved, the item stays as it is), discarded, manual, done, failed,
+	 *         waiting (a retry is due later) or kept (changed meanwhile by someone else)
+	 */
+	private function process(array $job, array $access, DEEC_Ai_Provider $provider, ?bool &$called = null, ?string &$error = null): string
+	{
+		[$called, $error] = [false, null];
+		$client = (int)$job['clientid'];
+		$message = $this->db->fetchRow('SELECT id, clientid, mailboxid, subject, bodytext, bodyhtml, attachmentcount, rawsha256, rawpath, rawsize, receivedutc FROM mailmessage WHERE clientid = ? AND id = ?',
+			[$client, (int)$job['mailmessageid']]);
+		if (!$message || !$this->allowed($job, $job['state'])) return $this->finish($job, $job['state'], ['state' => 'discarded']) ? 'discarded' : 'kept';
+		$input = Mail_Service_Ai::input(Mail_Model_Inbox::readable($message));
+		if ($input['status'] === 'manual') return $this->finish($job, $job['state'], ['state' => 'manual', 'error' => $input['reason']]) ? 'manual' : 'kept';
+		$day = gmdate('Y-m-d');
+		$reserved = $this->reserve($job, $day, $access);
+		if ($reserved !== 'ok') return $reserved;
+		$called = true;
+		$response = $provider->structured(Mail_Service_Ai::instruction(), $input['content'], Mail_Service_Ai::schema(), Mail_Service_Ai::MAX_TOKENS);
+		$violation = null;
+		$hint = $response['status'] === 'ok' ? Mail_Service_Ai::validate($response['data'], $input['text'], $violation) : null;
+		$status = $response['status'] === 'ok' && $hint === null ? 'invalid' : $response['status'];
+		// Why an answer was unusable, as a fixed code: never content, sender, model output or key.
+		$detail = $status === 'invalid' ? ($violation ?? $response['reason'] ?? null) : null;
+		$usage = $response['usage'] ?? null;
+		$this->db->query('UPDATE mailaiusage SET failures = failures + ?, inputtokens = inputtokens + ?, outputtokens = outputtokens + ? WHERE clientid = ? AND day = ?',
+			[$status === 'ok' ? 0 : 1, (int)($usage['input'] ?? 0), (int)($usage['output'] ?? 0), $client, $day]);
+		if ($status !== 'ok') $this->db->query('INSERT INTO mailaifailure (clientid, day, error, detail, count) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE count = count + 1',
+			[$client, $day, $status, (string)$detail]);
+		$job['attempts'] = (int)$job['attempts'] + 1;
+		if ($status === 'ok') {
+			// The result replaces an earlier one only now; a repeated check that fails or is dropped leaves it as it was.
+			$kept = $this->allowed($job, 'running', $access) && $this->finish($job, 'running', ['state' => 'done', 'error' => null, 'nextattempt' => null, 'checked' => gmdate('Y-m-d H:i:s'),
+				'category' => $hint['category'], 'priority' => $hint['priority'],
+				'reply' => $hint['reply'], 'summary' => $hint['summary'], 'nextstep' => $hint['nextstep'], 'deadline' => $hint['deadline'] !== '' ? $hint['deadline'] : null,
+				'omitted' => $hint['omitted'] ? implode(',', $hint['omitted']) : null,
+				'duedate' => $hint['deadline'] !== '' ? Mail_Service_Deadline::resolve($hint['deadline'], (string)$message['receivedutc'], $this->zone($client)) : null,
+				'truncated' => $input['truncated'] ? 1 : 0, 'model' => $provider->model(), 'version' => Mail_Service_Ai::VERSION,
+				'inputtokens' => $usage['input'] ?? null, 'outputtokens' => $usage['output'] ?? null]);
+			if ($kept) return 'done';
+			return $this->finish($job, 'running', ['state' => 'discarded']) ? 'discarded' : 'kept';
+		}
+		if (!in_array($status, self::MESSAGE_ERRORS, true)) $error = $status;
+		if (in_array($status, DEEC_Ai_Provider::RETRYABLE, true) && $job['attempts'] < self::ATTEMPTS) {
+			$next = max(time() + self::BACKOFF[$job['attempts'] - 1], $status === 'ratelimit' ? (int)($response['retry'] ?? 0) : 0);
+			$this->finish($job, 'running', ['state' => 'waiting', 'error' => $status, 'nextattempt' => gmdate('Y-m-d H:i:s', $next)]);
+			return 'waiting';
+		}
+		return $this->finish($job, 'running', ['state' => 'failed', 'error' => $status, 'detail' => $detail]) ? 'failed' : 'kept';
 	}
 
 	/**

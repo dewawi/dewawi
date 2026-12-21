@@ -3574,6 +3574,7 @@ cursor: default;
 .dw-ai-access__check { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
 .dw-ai-access__check input { width: 17px; height: 17px; margin: 0; }
 .dw-ai-access__usage { table-layout: auto; }
+.dw-ai-access__causes { margin: 0 0 var(--dw-space-2); padding-left: var(--dw-space-4); }
 .dw-ai-access__usage :is(th, td) { overflow-wrap: normal; word-break: normal; }
 .dw-ai-access__usage :is(thead th:not(:first-child), td) { text-align: right; font-variant-numeric: tabular-nums; }
 .dw-ai-access__usage tbody th { padding: 10px 12px; border-bottom: 1px solid #eef2f7; text-align: start; }

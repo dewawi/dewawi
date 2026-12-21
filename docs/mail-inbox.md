@@ -1450,6 +1450,34 @@ request left, nobody knows whether it was processed and billed: the check is mar
 (*unclear*) and is never repeated automatically; *Erneut versuchen* names the possible extra cost.
 Waiting checks show whether they wait for the daily limit or a pause.
 
+**Immediate processing.** A request made by a person for one message – *Mit KI prüfen*, *Erneut
+versuchen* and *Erneut mit KI prüfen* on the message page, *Vorschlag schreiben* and *Neuen Vorschlag
+schreiben* – is written to the queue as before and then processed at once in the same web request,
+by the same code the worker runs for it (`Mail_Service_AiWorker::now()`, `Mail_Service_Suggest::now()`):
+the same reservation (daily limit, access and generation in one short transaction, no lock during the
+call), the same tenant key, the same checks before and after the call and the same result. The
+session is closed before the call, so the user keeps working in other tabs; the page shows *Vorschlag
+wird geschrieben … Sie können weiterarbeiten; er erscheint hier von selbst.* and replaces the section by itself as soon as the result is there (the page polls
+its own state every 3 seconds, later every 15; polling never calls the provider and is sent with
+`Cache-Control: no-store`). Typed notes, drafts and the focus stay untouched. Exactly one place wins
+each request: a second click, a second window, a reload or the worker at the same moment find the
+item reserved and start nothing; the worker takes only what was not processed at once. Interactive
+calls are limited by named database locks (`GET_LOCK`, the name contains a hash of the database
+name): at most 1 per user, 3 per tenant and 6 per installation at the same time, each held only for
+the call and released at its end; with all slots in use the request stays queued for the worker
+(*Gerade laufen viele KI-Anfragen. Der Vorschlag wird in wenigen Minuten im Hintergrund geschrieben
+…*). The request may run up to
+120 seconds (`set_time_limit` only for it; provider timeout 60 seconds). A provider error, timeout or
+refusal of one immediate call is treated exactly like one of the worker (pause, retry after 2 and 10
+minutes for checks, *unclear* never repeated, failed suggestions with *Neuen Vorschlag schreiben*);
+the reason is shown in plain words. A daily limit reached, a pause, a missing key or the operator
+stop leave the request queued with the reason (e.g. *Das Tageskontingent ist ausgeschöpft; der Vorschlag
+folgt nach dem Tageswechsel (UTC) oder verfällt nach 24 Stunden.*). Such a request then reads *Vorschlag (…) ist angefordert.* without
+the promise *wird gleich geschrieben*; a pause after a provider error (5 or 15 minutes, or `retry-after`)
+holds immediate requests exactly like the worker and ends early when the access is changed. Ticked messages, checks of existing messages and new arrivals stay
+with the worker, so a large check never delays a request of a person. Without the worker nothing
+changes for them; the cron entry is still needed for them and for queued requests.
+
 **Status without network.** `php application/cli/mail-ai.php --mode=status` prints JSON: `stopped`
 (`operator` for `enabled = 0`, `config` for an unreadable `configs/mail.ini`, otherwise `null`),
 model and calls per run, the number of checks per state and error, and per tenant (`tenants`) the
@@ -1487,6 +1515,19 @@ several. Apart from them the page states the messages as they are now: with a hi
 without a hint (can be checked again) and to be checked manually only; numbers that are zero are left out. The validation is unchanged and the token limit stays at 2,048 tokens
 (`Mail_Service_Ai::MAX_TOKENS`, thinking included): frequent `invalid.max_tokens` are the evidence
 for raising it, other reasons point elsewhere. Counts before migration 023 have no reasons.
+
+Below these numbers, *Nachrichten ohne Hinweis nach Ursache* lists the messages without a result by
+cause with the day of their last attempt, in two groups that are never mixed: *Fehlgeschlagen* (sent
+to the AI, the answer unusable or refused: `mailai.error` with `detail`) and *Nur manuell prüfbar*
+(never sent, no request used: `attachment`, `empty`, `credentials`, `unreadable`). Causes the
+current check no longer gives are marked *früherer Fehler* (`Admin_Service_Ai::EARLIER`): `invalid`
+without a reason (recorded before migration 023 of 1.2.0 stored reasons) and `invalid.length` (until
+18 December 2026 a too long part refused the whole answer; since 1.2.0 it is left out and the hint
+kept). Such messages are old states, not new failures; they stay failed until a member with *Bearbeiten
+erlauben* checks them again (list filter *Fehlgeschlagen*, each check one counted request); nothing is
+repeated automatically. The section opens by itself while such earlier failures exist. The message list
+shows the same difference beside the subject (*KI · Prüfung fehlgeschlagen* or *KI · manuell prüfen,
+nicht an die KI gesendet*).
 
 #### Own access per company (E4.1a)
 
@@ -1735,8 +1776,12 @@ of inboxes the user may check there (moving stays limited to the list of one mai
    a remainder after a clean stop needs its own preparation and approval (see
    [database updates](../tools/updates/DATABASE.md#concurrency-and-interruption)). After a first update every mailbox is *Aus* and nothing is sent:
    without an own access of a company and without the cron entry, no request is ever made. The
-   update and the web interface never call the API for mail content (only the explicit connection
-   test of the setup page queries the model's metadata).
+   update never calls the API; the web interface calls it for mail content only for a request a
+   person made for one message (immediate processing, see above) and for the explicit connection
+   test of the setup page. **Updates from the browser:** every web request holds the shared update
+   gate, also during an immediate AI call (at most 75 seconds); an update started from the browser
+   waits only 8 seconds for running requests and may therefore end with *busy* while such a call
+   runs (start again a moment later), while an update from the terminal waits up to 300 seconds.
 2. **Schedule, once per installation.** One cron entry as the user that runs the mail retrieval
    (e.g. the web server user), next to the unchanged entry of `mail-sync.php`:
 
@@ -2114,9 +2159,11 @@ under way stays counted and its text is dropped.
   the page showed (its `generation`): a second click while it is queued or being written, an old
   form, the back button or a second window that showed an earlier state start nothing (*Dieser
   Vorschlag wurde inzwischen erneuert oder übernommen*); only *Neuen Vorschlag schreiben* on the
-  current page renews it. The page says that the suggestion is written in the next
-  run of the AI worker (usually within 5 minutes) and offers *Aktualisieren*; no call is made by
-  opening or requesting.
+  current page renews it. The suggestion is then written at once (see
+  [immediate processing](#ai-hints-e41)); if that is not possible right now (daily limit, pause, all
+  slots in use) it stays queued for the worker and the page names the reason. The page shows the
+  suggestion by itself as soon as it is there and keeps *Aktualisieren* as a fallback; opening the
+  page or polling makes no call.
 - **Conversation.** The worker passes the mail together with the conversation as the user sees it
   (`Mail_Service_Suggest::conversation()`, read with the user's access): the other visible messages
   of the same mailbox on the mail's own line of the conversation – what it refers to by `In-Reply-To`
@@ -2550,6 +2597,17 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   moment; screen readers hear the number of matches or the empty-list note. An empty filtered
   list offers „Filter zurücksetzen“ in place. When no list arrives (lost session, network) the
   page is loaded as without scripts. Pages, views and folders still load as pages.
+- AI quick filters: where AI hints are shown, a row of buttons above the search (*KI: Werbung ·
+  Nicht geprüft · Fehlgeschlagen · Dringend · Rückmeldung nötig*) sets or clears exactly one of
+  the AI filters of *Weitere Filter* (category *Werbung*, check state, urgency, reply), keeping
+  place, view, search and the other filters; with scripts the list follows like the quick filter
+  and the focus stays on the button (`aria-pressed`). They only narrow the list: moving,
+  deleting or checking again stays a decision of the user through the ticks and buttons of the
+  list. Messages whose check waits, runs or failed carry *KI · Prüfung wartet / läuft /
+  fehlgeschlagen* beside the subject, messages never sent to the AI *KI · manuell prüfen, nicht an
+  die KI gesendet* (a previous result stays shown beside it); unchecked messages
+  carry no tag (filter *Nicht geprüft*). The AI knows no separate category for notifications or
+  spam: these remain *Sonstiges*/*Werbung* or the spam folder of the mail server.
 - Start view: the list without any parameter (the menu entry, „Posteingang“ buttons) opens the inbox
   shown last in this session – one mailbox or *Alle Posteingänge* – else the user's own personal
   mailbox, else all inboxes (users without a personal mailbox). Folders other than the INBOX are not

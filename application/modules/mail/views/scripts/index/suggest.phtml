@@ -1,7 +1,8 @@
 <?php
 // "Antwort vorschlagen" (Mail_Service_Suggest): this user's suggestion of a reply and the request of a new one in a tone,
-// shown only while the user may request one. A request is one explicit POST (a call of the daily limit, written by the AI
-// worker); the finished text goes into a reply draft only by "In Antwortentwurf übernehmen", into the draft the user
+// shown only while the user may request one. A request is one explicit POST (a call of the daily limit), written at once
+// or, when that is not possible now, by the AI worker; while it is being written the page reads this section again
+// (data-mail-reply-suggest-poll), so the result appears without a reload. The finished text goes into a reply draft only by "In Antwortentwurf übernehmen", into the draft the user
 // chooses when there is more than one. Both forms name the suggestion shown (generation). Nothing here sends anything.
 // Documents of the items the conversation decided may go into the draft with the text, chosen here and never by the AI
 // (Mail_Service_Suggest::proposal()): those the message asks for are checked when they may be sent and the variant is clear.
@@ -50,17 +51,28 @@ $checked = count(array_filter($documents['items'], fn(array $item) => $item['che
 $with = fn(int $count) => sprintf($this->translate($count === 1 ? 'MAIL_SUGGEST_TAKE_WITH_ONE' : 'MAIL_SUGGEST_TAKE_WITH'), $count);
 $reason = $row && $row['state'] === 'failed' ? match (true) {
 	$row['error'] === 'manual' => 'MAIL_SUGGEST_FAILED_MANUAL',
+	$row['error'] === 'basis' => 'MAIL_SUGGEST_FAILED_BASIS',
 	$row['error'] === 'invalid' && $row['detail'] === 'invented' => 'MAIL_SUGGEST_FAILED_INVENTED',
 	$row['error'] === 'invalid' && in_array($row['detail'], ['price', 'delivery'], true) => 'MAIL_SUGGEST_FAILED_PRICE',
 	$row['error'] === 'invalid' && $row['detail'] === 'citation' => 'MAIL_SUGGEST_FAILED_CITATION',
 	$row['error'] === 'invalid' => 'MAIL_SUGGEST_FAILED_INVALID',
 	default => 'MAIL_SUGGEST_FAILED',
 } : null;
+// Why the provider did not write it, in words (codes only are stored): the user may request it again.
+$cause = $reason === 'MAIL_SUGGEST_FAILED' ? match ((string)$row['error']) {
+	'auth', 'ratelimit', 'server', 'network', 'tls', 'timeout', 'refused', 'request' => 'MAIL_AI_ERROR_' . strtoupper($row['error']),
+	'interrupted', 'model' => 'MAIL_SUGGEST_ERROR_' . strtoupper($row['error']),
+	default => null,
+} : null;
+// The section as it is now, read again by the page while a suggestion waits or is being written.
+$url = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'suggest', 'id' => (int)$message['id']], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : ''));
 ?>
-<section class="dw-mail-reply-suggest" id="mail-reply-suggest" aria-labelledby="mail-reply-suggest-title">
+<section class="dw-mail-reply-suggest" id="mail-reply-suggest" aria-labelledby="mail-reply-suggest-title" data-mail-reply-suggest-url="<?php echo $url; ?>" data-mail-reply-suggest-lost="<?php echo $e($this->translate('MAIL_SUGGEST_LOST')); ?>" data-mail-reply-suggest-gone="<?php echo $e($this->translate('MAIL_SUGGEST_GONE')); ?>"<?php if ($pending): ?> data-mail-reply-suggest-poll aria-busy="true"<?php endif; ?>>
 	<h3 id="mail-reply-suggest-title"><?php echo $e($this->translate('MAIL_SUGGEST')); ?></h3>
+	<?php if ($this->sectionNotice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->sectionNotice, ['suggest_key', 'suggest_instruction', 'suggest_updated'], true) ? 'warning' : 'info'; ?>" role="status" data-mail-reply-suggest-notice="<?php echo $e($this->sectionNotice); ?>"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->sectionNotice))); ?></p><?php endif; ?>
 	<?php if ($pending): ?>
-	<p role="status"><?php echo $e(sprintf($this->translate('MAIL_SUGGEST_PENDING'), $this->translate('MAIL_SUGGEST_TONE_' . strtoupper($row['tone'])))); ?>
+	<p role="status" data-mail-reply-suggest-state="<?php echo $e($row['state']); ?>"><?php echo $e(sprintf($this->translate($row['state'] === 'running' ? 'MAIL_SUGGEST_RUNNING' : ($suggest['delay'] ? 'MAIL_SUGGEST_QUEUED' : 'MAIL_SUGGEST_PENDING')), $this->translate('MAIL_SUGGEST_TONE_' . strtoupper($row['tone'])))); ?>
+		<?php if ($suggest['delay']): ?><span class="dw-mail-muted" data-mail-reply-suggest-delay="<?php echo $e($suggest['delay']); ?>"><?php echo $e($this->translate('MAIL_SUGGEST_DELAY_' . strtoupper($suggest['delay']))); ?></span><?php endif; ?>
 		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$message['id']], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '') . '#mail-reply-suggest'); ?>" data-mail-reply-suggest-reload><?php echo $e($this->translate('MAIL_SUGGEST_RELOAD')); ?></a></p>
 	<?php elseif ($basis): ?>
 	<p class="dw-alert dw-alert--warning" role="status" data-mail-reply-suggest-basis><?php echo $e($this->translate('MAIL_SUGGEST_BASIS')); ?></p>
@@ -118,12 +130,12 @@ $reason = $row && $row['state'] === 'failed' ? match (true) {
 		<?php endif; ?>
 	<?php endif; ?>
 	<?php elseif ($reason): ?>
-	<p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate($reason)); ?></p>
+	<p class="dw-alert dw-alert--warning" role="status" data-mail-reply-suggest-failed="<?php echo $e((string)$row['error']); ?>"><?php echo $e($this->translate($reason)); ?><?php if ($cause): ?> <?php echo $e($this->translate($cause)); ?><?php endif; ?></p>
 	<?php elseif ($row && $row['state'] === 'discarded'): ?>
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SUGGEST_DISCARDED')); ?></p>
 	<?php endif; ?>
 	<?php if (!$pending): ?>
-	<form class="dw-mail-reply-suggest__request" method="post" action="<?php echo $action; ?>"><input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="op" value="request"><input type="hidden" name="shown" value="<?php echo $e($suggest['shown']); ?>"><?php echo $generation . $context; ?>
+	<form class="dw-mail-reply-suggest__request" method="post" action="<?php echo $action; ?>" data-mail-reply-suggest-writing="<?php echo $e($this->translate('MAIL_SUGGEST_WRITING')); ?>"><input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="op" value="request"><input type="hidden" name="shown" value="<?php echo $e($suggest['shown']); ?>"><?php echo $generation . $context; ?>
 		<label for="mail-reply-suggest-tone"><?php echo $e($this->translate('MAIL_SUGGEST_TONE')); ?></label>
 		<select class="dw-select" id="mail-reply-suggest-tone" name="tone"><?php foreach (Mail_Service_Suggest::TONES as $tone): ?><option value="<?php echo $e($tone); ?>"<?php echo $row && $row['tone'] === $tone ? ' selected' : ''; ?>><?php echo $e($this->translate('MAIL_SUGGEST_TONE_' . strtoupper($tone))); ?></option><?php endforeach; ?></select>
 		<label for="mail-reply-suggest-instruction"><?php echo $e($this->translate('MAIL_SUGGEST_INSTRUCTION')); ?></label>

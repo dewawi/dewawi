@@ -123,7 +123,7 @@ section = lambda body: (re.search(r'<section class="dw-mail-reply-suggest".*?</s
 
 # --- Refusals -------------------------------------------------------------------------------------------------------------
 status, _, headers = editor.get('/mail/index/suggest')
-check(status == 405 and headers.get('Allow') == 'POST', f'GET refused: {status} {headers.get("Allow")}')
+check(status == 404, f'GET without a message: not found ({status})')
 check(editor.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'standard'}, token=False)[0] == 403 and suggestion() is None, 'No token: nothing stored')
 check(reader.post('/mail/index/suggest', {'id': MESSAGE, 'op': 'request', 'tone': 'standard'})[0] == 403 and 'id="mail-reply-suggest"' not in page(reader) and suggestion() is None,
       'Readers neither see nor request a suggestion')
@@ -172,7 +172,7 @@ check(answer[0] == 302 and 'notice=suggest_requested' in location(answer) and f'
       'Requested with the list context kept: ' + location(answer))
 check('notice=suggest_pending' in location(editor.post('/mail/index/suggest', dict(ask, tone='formal'))) and suggestion()['tone'] == 'short', 'A second click changes nothing')
 body = page(editor)
-check('Antwortvorschlag angefordert' not in body and 'beim nächsten Durchlauf geschrieben' in section(body) and 'Aktualisieren' in section(body) and 'name="tone"' not in section(body), 'Pending: no second request offered')
+check('Antwortvorschlag angefordert' not in body and 'ist angefordert und wird gleich geschrieben' in section(body) and 'data-mail-reply-suggest-poll' in section(body) and 'Aktualisieren' in section(body) and 'name="tone"' not in section(body), 'Pending: no second request offered')
 run = php(worker)
 check(run['result']['calls'] == 1 and run['result']['done'] == 1 and run['sent'] == [{'guideline': True, 'short': True, 'mail': True}], f'Written by the worker: {run}')
 body = section(page(editor))

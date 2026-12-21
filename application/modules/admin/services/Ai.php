@@ -39,6 +39,12 @@ final class Admin_Service_Ai
 		return $admin ? new self($clientId, $userId) : null;
 	}
 
+	/**
+	 * Reasons of unusable answers that the current check no longer gives: answers refused before their reason was recorded
+	 * (before 1.2.0) and answers refused for a too long part (now left out, the hint is kept). Such failures are old, not new.
+	 */
+	public const EARLIER = ['invalid', 'invalid.length'];
+
 	/** Everything the page shows: never a key or ciphertext. */
 	public function state(): array
 	{
@@ -59,6 +65,10 @@ final class Admin_Service_Ai
 			+ ['done' => (int)$this->db->fetchOne('SELECT COUNT(*) FROM mailai WHERE clientid = ? AND checked IS NOT NULL', [$this->clientId])];
 		// Messages without a result by their current state, apart from the calls per day: one message may have had several attempts.
 		$open = array_map('intval', $this->db->fetchPairs("SELECT state, COUNT(*) FROM mailai WHERE clientid = ? AND state IN ('failed', 'manual') AND checked IS NULL GROUP BY state", [$this->clientId]));
+		// The same messages by cause and the day of their last attempt: an unusable answer apart from a message that was never
+		// sent (manual: credentials, only an attachment, no text), most frequent first.
+		$causes = $this->db->fetchAll("SELECT state, IF(COALESCE(detail, '') = '', error, CONCAT(error, '.', detail)) AS reason, COUNT(*) AS total, MAX(COALESCE(finished, requested)) AS last FROM mailai"
+			. " WHERE clientid = ? AND state IN ('failed', 'manual') AND checked IS NULL GROUP BY state, reason ORDER BY state, total DESC, reason", [$this->clientId]);
 		$pause = Mail_Service_AiWorker::pauses($this->db)[$this->clientId] ?? null;
 		return ['client' => (string)$this->db->fetchOne('SELECT company FROM client WHERE id = ?', [$this->clientId]), 'stop' => $settings['stop'], 'access' => $access,
 			'test' => $access['source'] === 'own' && $access['stored'] ? $row : ['testresult' => null, 'tested' => null],
@@ -69,7 +79,7 @@ final class Admin_Service_Ai
 			'auto' => array_values(array_filter($mailboxes, static fn(array $box) => $box['aimode'] === 'auto')),
 			// Personal mailboxes only as a number: their owners decide, administrators see no names or contents.
 			'personal' => (int)$this->db->fetchOne("SELECT COUNT(*) FROM mailbox b WHERE b.clientid = ? AND b.type = 'personal' AND b.deleted = 0 AND b.aimode <> 'off' AND " . Mail_Service_Ai::released('b'), [$this->clientId]),
-			'waiting' => ($items['queued'] ?? 0) + ($items['waiting'] ?? 0) + ($items['running'] ?? 0), 'done' => $items['done'] ?? 0, 'failed' => $open['failed'] ?? 0, 'manual' => $open['manual'] ?? 0, 'paused' => $pause['reason'] ?? null,
+			'waiting' => ($items['queued'] ?? 0) + ($items['waiting'] ?? 0) + ($items['running'] ?? 0), 'done' => $items['done'] ?? 0, 'failed' => $open['failed'] ?? 0, 'manual' => $open['manual'] ?? 0, 'causes' => $causes, 'paused' => $pause['reason'] ?? null,
 			// Names only of accounts of this tenant: an account moved to another tenant shows no profile data from there.
 			// Reply guidelines (Mail_Service_Suggest): the text in effect and earlier versions without their text.
 			'guideline' => Mail_Service_Suggest::guideline($this->db, $this->clientId), 'versions' => Mail_Service_Suggest::versions($this->db, $this->clientId),

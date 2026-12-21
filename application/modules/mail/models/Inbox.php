@@ -783,9 +783,27 @@ class Mail_Model_Inbox
 	/** AI hints of listed messages by id: results of mailboxes whose hints are shown to this user (also while a repeat of one is open). */
 	public function hints(array $rows): array
 	{
-		$ids = array_map('intval', array_column(array_filter($rows, fn(array $row) => Mail_Service_Ai::mode($this->clientId, ['type' => $row['mailboxtype']] + $row) !== 'off'), 'id'));
+		$ids = $this->hinted($rows);
 		if (!$ids) return [];
 		return $this->db->fetchAssoc("SELECT mailmessageid, category, priority, reply, nextstep, deadline, duedate, omitted FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ') AND checked IS NOT NULL', [$this->clientId]);
+	}
+
+	/**
+	 * Open, failed or manual AI checks of listed messages whose hints are shown, by id: pending (queued or waiting), running,
+	 * failed (sent, answer unusable or refused) or manual (never sent: only an attachment, no text, credentials).
+	 */
+	public function checks(array $rows): array
+	{
+		$ids = $this->hinted($rows);
+		if (!$ids) return [];
+		$states = $this->db->fetchPairs("SELECT mailmessageid, state FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ") AND state IN ('queued', 'waiting', 'running', 'failed', 'manual')", [$this->clientId]);
+		return array_map(fn(string $state) => in_array($state, ['queued', 'waiting'], true) ? 'pending' : $state, $states);
+	}
+
+	/** Ids of listed messages whose AI hints are shown to this user. @return list<int> */
+	private function hinted(array $rows): array
+	{
+		return array_map('intval', array_column(array_filter($rows, fn(array $row) => Mail_Service_Ai::mode($this->clientId, ['type' => $row['mailboxtype']] + $row) !== 'off'), 'id'));
 	}
 
 	/**

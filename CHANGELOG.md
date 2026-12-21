@@ -27,6 +27,22 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   Daten, mit den Rechten und Mandanten jedes Bereichs; auf Mobilgeräten eingeklappt. Der Verlauf zeigt nun
   auch die Aufgaben des Kontakts, die Seitenleiste bietet „Aufgabe erstellen“ und „Vorgang erstellen“.
   Siehe [docs/customer-overview.md](docs/customer-overview.md).
+- E-Mail: Antwortvorschläge und die KI-Prüfung einer einzelnen Nachricht starten **sofort** statt im
+  nächsten Lauf des KI-Workers (bis zu 5 Minuten). Das Ergebnis erscheint ohne Neuladen; Eingaben, Entwürfe
+  und andere Tabs bleiben nutzbar. Dieselbe Verarbeitung wie im Worker mit Tageslimit, Mandantenschlüssel und
+  Rechteprüfung vor und nach dem Aufruf; Doppelklick, zweites Fenster oder gleichzeitiger Worker lösen genau
+  einen Aufruf aus. Sind Tageslimit, Störung oder Abschaltung der Grund, bleibt die Anfrage mit verständlichem
+  Hinweis in der Warteschlange; Massenprüfungen laufen weiter im Hintergrund. Siehe
+  [docs/mail-inbox.md](docs/mail-inbox.md#ai-hints-e41).
+- E-Mail: KI-Schnellfilter über der Liste (*Werbung*, *Nicht geprüft*, *Fehlgeschlagen*, *Dringend*,
+  *Rückmeldung nötig*) mit einem Klick und ohne Neuladen; wartende, laufende und fehlgeschlagene Prüfungen
+  stehen neben dem Betreff, getrennt von Nachrichten, die nur manuell prüfbar sind und nie an die KI gingen.
+  Verschieben, Löschen und erneutes Prüfen bleiben Entscheidungen des Benutzers.
+  Siehe [docs/mail-inbox.md](docs/mail-inbox.md#read-state-search-and-filters).
+- KI-Einstellungen: *Nachrichten ohne Hinweis nach Ursache* trennt fehlgeschlagene Prüfungen von nur manuell
+  prüfbaren Nachrichten, nennt den letzten Versuch und kennzeichnet frühere Fehler, die mit der aktuellen
+  Prüfung nicht mehr entstehen (Grund vor 1.2.0 nicht erfasst, früher zu lange Teile). Siehe
+  [docs/mail-inbox.md](docs/mail-inbox.md#failure-reasons).
 - E-Mail: KI-Prüfung bestehender Nachrichten auch über *Alle Posteingänge*, nur in Postfächern, die der
   Benutzer bearbeiten darf: ungeprüfte Nachrichten, fehlgeschlagene Prüfungen erneut oder geprüfte Nachrichten
   noch einmal, je nach KI-Filter der Liste; ein bisheriges Ergebnis bleibt bis zu einem gültigen neuen.
