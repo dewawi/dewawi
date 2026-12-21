@@ -3,7 +3,10 @@
 ## Patch releases without SQL (U6): 2026-12-21
 
 `update-patch.py` (also `update-worker.py --patch-only`) labels the code one and
-two patch versions above the last catalog transition. A 1.1.9 database installed by
+two patch versions above the newest release snapshot. Like a patch package it uses
+only the published catalog up to that release and the release tag's installation
+sources; transitions already added for the next version are left out (checked with
+a simulated `1.2.0-1.3.0` transition). A 1.1.9 database installed by
 the 1.1.9 installer runs the complete 1.2.0 transition once through approval and
 terminal, waits for the operator designation of 038 and is then current; the
 repeated command runs nothing. The next patch label then shows the database as

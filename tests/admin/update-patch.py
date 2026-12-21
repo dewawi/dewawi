@@ -4,7 +4,6 @@ runs the registered transition once; a fresh installation of the patch registers
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 
 
@@ -12,15 +11,30 @@ def run(c, h):
     check, sql, request, source, work = [c[k] for k in ['check', 'sql', 'request', 'source', 'work']]
     get, post, evidence, technical, cli_args, configure, designate, token = [h[k] for k in ['get', 'post', 'evidence', 'technical', 'cli_args', 'configure', 'designate', 'token']]
     start = c['checks']
-    # The published catalog; earlier cases of the fixture replace it in the installation copy with test catalogs.
+    # The published chain ends at the newest release snapshot. A patch package of that release carries exactly this
+    # catalog and the release's installation sources; transitions after it belong to the next development version.
     registry = json.loads((c['ROOT']/'install/config/migrations/registry.json').read_text())
-    released = registry['transitions'][-1]['to']
-    previous = registry['transitions'][-1]['from']
+    released = max((json.loads(p.read_text())['version'] for p in (c['ROOT']/'tools/migrations/snapshots').glob('*.json')), key=lambda v: tuple(map(int, v.split('.'))))
+    published = registry['transitions'][:[t['to'] for t in registry['transitions']].index(released) + 1]
+    development = registry['transitions'][len(published):]
+    previous = published[-1]['from']
     major, minor, patch = map(int, released.split('.'))
     first, second = '%d.%d.%d' % (major, minor, patch + 1), '%d.%d.%d' % (major, minor, patch + 2)
     label = source/'configs/version.php'; original = label.read_bytes()
     # The installation sources belong to every release package; the fixture copies only the migration catalog.
-    for name in ['structure.sql', 'data.sql']: shutil.copyfile(c['ROOT']/'install/config'/name, source/'install/config'/name)
+    release_sources = {name: subprocess.run(['git', 'show', released + ':install/config/' + name], cwd=c['ROOT'], check=True, capture_output=True).stdout for name in ['structure.sql', 'data.sql']}
+    for name, content in release_sources.items(): (source/'install/config'/name).write_bytes(content)
+    # Without development transitions the sources of the tree under test are those of the release.
+    if not development:
+        check(all((c['ROOT']/'install/config'/name).read_bytes() == content for name, content in release_sources.items()), 'Installation sources changed without a transition after ' + released)
+
+    def catalog():
+        c['catalog'](None)
+        folder = source/'install/config/migrations'
+        # Only registered files count; the folders stay for the shared catalog restore of the other suites.
+        for transition in development:
+            for entry in (folder/(transition['from'] + '-' + transition['to'])).glob('*.sql'): entry.unlink()
+        (folder/'registry.json').write_text(json.dumps({'transitions': published}, indent=4) + '\n')
     prepare_form = re.compile(r'action="[^"]*/prepare"')
 
     def code(version):
@@ -44,7 +58,7 @@ def run(c, h):
         return result.stdout
 
     def install(name, structure, data, root, fixture_operator):
-        c['catalog'](None)
+        catalog()
         sql('SET GLOBAL read_only=0; CREATE DATABASE ' + name + ' CHARACTER SET utf8mb4')
         sql(structure, name); sql(data, name)
         snapshot = installer(name, root)
@@ -66,7 +80,7 @@ def run(c, h):
         code(first)
         snapshot, _ = install('patch_older', (older/'install/config/structure.sql').read_text(), (older/'install/config/data.sql').read_text(), older, False)
         check(snapshot == 'snapshot/' + previous, 'Release installer of ' + previous + ' did not register its snapshot: ' + snapshot)
-        expected = [previous + '-' + released + '/' + m['file'] for m in registry['transitions'][-1]['migrations']]
+        expected = [previous + '-' + released + '/' + m['file'] for m in published[-1]['migrations']]
         body = get()
         check(head(body) == 'pending' and str(len(expected)) + ' Datenbank-Updates ausstehend' in body and shows(body, first, previous), 'Patch code over ' + previous + ' does not show the open transition')
         check('Unveröffentlicht (' not in body and 'Entwicklungsstand im installierten Code' not in body, 'Released transition marked as development state under a patch label')
@@ -119,9 +133,9 @@ def run(c, h):
         # 5. A fresh installation of the patch release: its unchanged installation sources register the release snapshot
         # they match, the installing account is the operator, and nothing is pending or paused.
         code(first)
-        sources = {name: hashlib.sha256((source/'install/config'/name).read_bytes()).hexdigest() for name in ['structure.sql', 'data.sql']}
+        sources = {name: hashlib.sha256(content).hexdigest() for name, content in release_sources.items()}
         matching = [json.loads(p.read_text())['id'] for p in sorted((source/'tools/migrations/snapshots').glob('*.json')) if json.loads(p.read_text()).get('sources') == sources]
-        check(matching == ['snapshot/' + released], 'Current installation sources do not match exactly the release snapshot ' + released + ': ' + str(matching))
+        check(matching == ['snapshot/' + released], 'Installation sources of ' + released + ' do not match exactly its release snapshot: ' + str(matching))
         snapshot, operators = install('patch_fresh', (source/'install/config/structure.sql').read_text(), (source/'install/config/data.sql').read_text(), source, True)
         check(snapshot == 'snapshot/' + released and operators == '1', 'Fresh patch installation: snapshot ' + snapshot + ', operators ' + str(operators))
         check(request('/ordinary-write')[0] == 200, 'Fresh patch installation paused')
@@ -131,4 +145,5 @@ def run(c, h):
               and sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '', 'Fresh patch installation executed or recorded work')
     finally:
         label.write_bytes(original)
-    print('PASS: ' + str(c['checks'] - start) + ' patch release checks without SQL (' + previous + ' -> ' + first + ' -> ' + second + ', fresh ' + first + ')', flush=True)
+    print('PASS: ' + str(c['checks'] - start) + ' patch release checks without SQL (' + previous + ' -> ' + first + ' -> ' + second + ', fresh ' + first
+          + (', catalog up to ' + released + ' without ' + ', '.join(t['from'] + '-' + t['to'] for t in development) if development else '') + ')', flush=True)
