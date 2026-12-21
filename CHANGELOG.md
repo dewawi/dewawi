@@ -87,6 +87,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   wie die Bearbeitung zuerst die Unterlagen des Vorgangs, darunter die älteren Dateien (seit 1.2.0).
 - Belege und Vorgänge ohne Kontakt: Im Reiter *Dateien* zeigte der ältere Dateimanager nur eine Fehlermeldung,
   weil der allgemeine Ablageordner für Datensätze gesperrt ist; er entfällt dort nun (seit 1.1.8).
+- Kontakte: Auf den Seiten von Shop-Anfragen und Downloads bot die Seitenleiste „Angebot erstellen“ und die
+  übrigen Belegaktionen mit der internen Nummer der Anfrage bzw. des Downloads als Kontakt an; ein neuer Beleg
+  konnte so einem falschen Kontakt zugeordnet werden. Diese Aktionen erscheinen nur noch beim Kontakt selbst.
 
 ### Sicherheit
 

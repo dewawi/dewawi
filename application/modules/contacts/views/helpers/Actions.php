@@ -4,7 +4,10 @@
 */
 class Zend_View_Helper_Actions extends Zend_View_Helper_Abstract{
 
-	public function Actions() { ?>
+	public function Actions() {
+		// Documents for the contact of the page: on other pages of the module (shop inquiries, downloads) the ID names no contact.
+		if (($this->view->controller ?? '') !== 'contact') return;
+		?>
 		<p><a data-method="post" href="<?php echo $this->view->url(array('module'=>'sales', 'controller'=>'quote', 'action'=>'add', 'contactid'=>$this->view->id));?>"><?php echo $this->view->translate('ACTIONS_CREATE_QUOTE') ?></a></p>
 		<p><a data-method="post" href="<?php echo $this->view->url(array('module'=>'sales', 'controller'=>'salesorder', 'action'=>'add', 'contactid'=>$this->view->id));?>"><?php echo $this->view->translate('ACTIONS_CREATE_SALES_ORDER') ?></a></p>
 		<p><a data-method="post" href="<?php echo $this->view->url(array('module'=>'sales', 'controller'=>'invoice', 'action'=>'add', 'contactid'=>$this->view->id));?>"><?php echo $this->view->translate('ACTIONS_CREATE_INVOICE') ?></a></p>
