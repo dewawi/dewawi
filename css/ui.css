@@ -758,6 +758,7 @@ select[aria-busy="true"] {
 	color: var(--dw-color-text);
 	font-size: var(--dw-font-size-sm);
 	line-height: 1;
+	text-decoration: none;
 	cursor: pointer;
 	transition:
 		background-color 0.15s ease,

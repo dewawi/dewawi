@@ -126,10 +126,15 @@ const headings = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(visi
 const table = document.querySelector('.dw-table');
 const rows = table ? [...table.querySelectorAll('tbody tr')].filter(visible).slice(0, 5).map(r => Math.round(r.getBoundingClientRect().height)) : [];
 const clipped = [...document.querySelectorAll('.dw-table-wrap, .dw-page-content, .dw-position-card')].filter(e => visible(e) && getComputedStyle(e).overflowX === 'hidden' && e.scrollWidth > e.clientWidth + 1).map(e => ({element: label(e), scroll: e.scrollWidth, client: e.clientWidth}));
+// Links styled as buttons must look like the buttons beside them, without a link underline; a sample covers pages without one.
+const sample = document.body.appendChild(Object.assign(document.createElement('a'), {className: 'dw-btn', href: '#', textContent: 'x'}));
+const linkButtons = [...document.querySelectorAll('a.dw-btn')].filter(visible).map(e => ({element: e === sample ? 'sample' : label(e), line: getComputedStyle(e).textDecorationLine}));
+sample.remove();
 const title = document.querySelector('.dw-page-header h2');
 const firstRow = table && table.querySelector('tbody tr');
 return {
   fonts, headings, rows, clipped, sizes, families,
+  linkButtons: {count: linkButtons.length, underlined: linkButtons.filter(b => b.line.includes('underline')).slice(0, 5)},
   contrast: {checked, undecided, failures: failures.slice(0, 40), failureCount: failures.length},
   boundaries: {count: boundaries.length, min: boundaries.length ? Math.min(...boundaries.map(b => b.ratio)) : null, sample: boundaries.slice(0, 3)},
   overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -317,6 +322,8 @@ if args.check:
                 failures.append(f'{key}: {probe} font-family {family!r} differs from body {body!r}')
         for failure in data['contrast']['failures']:
             failures.append(f'{key}: text contrast {failure}')
+        for button in data['linkButtons']['underlined']:
+            failures.append(f'{key}: link button is underlined {button}')
         if data['boundaries']['min'] is not None and data['boundaries']['min'] < 3:
             failures.append(f'{key}: form control boundary contrast {data["boundaries"]["min"]} {data["boundaries"]["sample"]}')
         for state in data.get('focus', []):
