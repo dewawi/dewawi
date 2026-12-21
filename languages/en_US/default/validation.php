@@ -7,4 +7,10 @@
 	'VALIDATION_MAX_LENGTH' => 'The entered value is too long.',
 	'VALIDATION_PATTERN' => 'The format is invalid.',
 	'VALIDATION_INVALID' => 'Invalid input.',
+	'VALIDATION_OPTION' => 'Please choose one of the offered values.',
+	'VALIDATION_FILE_REQUIRED' => 'Please select a file.',
+	'VALIDATION_FILE_COUNT_MAX' => 'Please select no more than %max% file(s).',
+	'VALIDATION_FILE_SIZE' => 'The file “%value%” exceeds the permitted size.',
+	'VALIDATION_FILE_TYPE' => 'The file “%value%” does not have a permitted file type (allowed: %extension%).',
+	'VALIDATION_FILE_UPLOAD' => 'The file “%value%” could not be uploaded. Please try again.',
 );

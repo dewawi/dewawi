@@ -7,4 +7,10 @@
 	'VALIDATION_MAX_LENGTH' => 'Die Eingabe ist zu lang.',
     'VALIDATION_PATTERN' => 'Das Format ist ungültig.',
     'VALIDATION_INVALID' => 'Ungültige Eingabe.',
+	'VALIDATION_OPTION' => 'Bitte wählen Sie einen der angebotenen Werte.',
+	'VALIDATION_FILE_REQUIRED' => 'Bitte wählen Sie eine Datei aus.',
+	'VALIDATION_FILE_COUNT_MAX' => 'Bitte wählen Sie höchstens %max% Datei(en) aus.',
+	'VALIDATION_FILE_SIZE' => 'Die Datei „%value%“ überschreitet die zulässige Größe.',
+	'VALIDATION_FILE_TYPE' => 'Die Datei „%value%“ hat keinen zulässigen Dateityp (erlaubt: %extension%).',
+	'VALIDATION_FILE_UPLOAD' => 'Die Datei „%value%“ konnte nicht hochgeladen werden. Bitte versuchen Sie es erneut.',
 );
