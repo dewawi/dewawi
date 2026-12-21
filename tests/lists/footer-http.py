@@ -64,6 +64,8 @@ def verify(condition, message):
         raise RuntimeError(message)
 
 
+if not (root / "configs/database.ini").is_file():
+    raise SystemExit("SKIP: no configured development database (configs/database.ini)")
 session = subprocess.run(
     [php, "-r", session_script.removeprefix("<?php\n")],
     cwd=root,
