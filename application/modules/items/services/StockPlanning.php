@@ -4,8 +4,10 @@ class Items_Service_StockPlanning
 {
 	protected Items_Model_DbTable_Stockplanning $_planningDb;
 	protected Items_Model_DbTable_Itemstock $_stockDb;
+	protected bool $_readOnly = false;
 
 	// Pages of other modules pass the owner of the items module, which holds the stock of a child tenant's items.
+	// Such an instance only reads availability: postings and other changes keep the tenant of the request.
 	public function __construct(?int $clientId = null)
 	{
 		$this->_planningDb = new Items_Model_DbTable_Stockplanning();
@@ -13,11 +15,18 @@ class Items_Service_StockPlanning
 		if($clientId !== null) {
 			$this->_planningDb->setClientId($clientId);
 			$this->_stockDb->setClientId($clientId);
+			$this->_readOnly = true;
 		}
+	}
+
+	protected function requireWritable(): void
+	{
+		if($this->_readOnly) throw new LogicException('Stock planning for a given tenant is read-only');
 	}
 
 	public function validate(array $data, int $excludeId = 0, bool $checkAvailability = true): array
 	{
+		$this->requireWritable();
 		$type = (string)($data['type'] ?? '');
 		$status = (string)($data['status'] ?? 'draft');
 		$itemId = (int)($data['itemid'] ?? 0);
@@ -204,6 +213,7 @@ class Items_Service_StockPlanning
 
 	public function fulfill(int $id, float $quantity, ?string $ledgerDate = null, ?string $expectedType = null): int
 	{
+		$this->requireWritable();
 		$quantity = round($quantity, 4);
 		if($quantity <= 0) throw new InvalidArgumentException('ITEMS_PLANNING_INVALID_QUANTITY');
 		$db = $this->_planningDb;
@@ -254,6 +264,7 @@ class Items_Service_StockPlanning
 
 	public function revertFulfillment(array $ledger): void
 	{
+		$this->requireWritable();
 		if(($ledger['referencemodule'] ?? '') !== 'items' || ($ledger['referencetype'] ?? '') !== 'stockplanning') return;
 		$id = (int)($ledger['referenceid'] ?? 0);
 		if($id <= 0) return;
@@ -268,11 +279,13 @@ class Items_Service_StockPlanning
 
 	public function sync(int $itemId, int $warehouseId): void
 	{
+		$this->requireWritable();
 		if($itemId > 0 && $warehouseId > 0) $this->_stockDb->syncPlanningTotals($itemId, $warehouseId);
 	}
 
 	public function lockScope(int $itemId, int $warehouseId): void
 	{
+		$this->requireWritable();
 		if($itemId > 0 && $warehouseId > 0) $this->_stockDb->lockPlanningScope($itemId, $warehouseId);
 	}
 

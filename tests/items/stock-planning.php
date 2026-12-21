@@ -125,6 +125,15 @@ $scope = static function(Items_Service_StockPlanning $planning): array {
 };
 checkPlanning($scope(new Items_Service_StockPlanning()) === [7, 7], 'Stock planning left the request tenant');
 checkPlanning($scope(new Items_Service_StockPlanning(9)) === [9, 9], 'Stock planning ignores the item owner tenant');
+foreach(['validate' => [[]], 'fulfill' => [1, 1.0], 'revertFulfillment' => [['referencemodule' => 'items', 'referencetype' => 'stockplanning', 'referenceid' => 1]], 'sync' => [1, 1], 'lockScope' => [1, 1]] as $method => $arguments) {
+	try {
+		(new Items_Service_StockPlanning(9))->$method(...$arguments);
+		$refused = false;
+	} catch(LogicException $e) {
+		$refused = $e->getMessage() === 'Stock planning for a given tenant is read-only';
+	}
+	checkPlanning($refused, 'Stock planning for a given tenant changes data: ' . $method);
+}
 
 $schema = file_get_contents($root . '/install/config/structure.sql');
 $migration = file_get_contents($root . '/install/config/update-1.1.7-1.1.8.sql');
