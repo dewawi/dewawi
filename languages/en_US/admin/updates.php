@@ -45,6 +45,7 @@
     'UPDATES_MIGRATION_USER_OPERATOR' => 'Users: operator of the installation separate from tenant administrators',
     'UPDATES_MIGRATION_PAGE_DRAFTS' => 'Websites: page drafts separate from the published version',
     'UPDATES_MIGRATION_USER_SYSTEM_OPERATOR' => 'Users: operators of the installation only by explicit designation',
+    'UPDATES_MIGRATION_MAIL_SUGGEST_REVISION' => 'Email: revise reply suggestions (earlier instructions and previous version)',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

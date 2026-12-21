@@ -151,7 +151,9 @@ try:
         return json.loads(result.stdout)
 
     registry = json.loads((ROOT/'install/config/migrations/registry.json').read_text())
-    expected = ['1.1.9-1.2.0/' + entry['file'] for entry in registry['transitions'][1]['migrations']]
+    # Everything after the release: 1.1.9 -> 1.2.0 and any later transition of the catalog (e.g. 1.2.0 -> 1.3.0 in development).
+    later = [transition['from'] + '-' + transition['to'] + '/' for transition in registry['transitions'][1:]]
+    expected = [prefix + entry['file'] for prefix, transition in zip(later, registry['transitions'][1:]) for entry in transition['migrations']]
     check(expected[19] == '1.1.9-1.2.0/020-mail-ai-bulk.sql' and len(expected) >= 20, 'Catalog does not contain 1.2.0/001-020')
     status = migrate('status')
     check([item['id'] if isinstance(item, dict) else item for item in status['pending']] == expected, 'Pending migrations of the release installation: ' + json.dumps(status)[:800])
@@ -161,7 +163,7 @@ try:
         status = migrate('status')
         check(status['pending'] == [] and checksums(source) == unchanged, 'Status after the upgrade is not read-only or still pending: ' + json.dumps(status)[:800])
     history = source.sql("SELECT migration_id, status FROM dewawi_schema_migration ORDER BY migration_id").splitlines()
-    check([line for line in history if line.startswith('1.1.9-1.2.0/')] == [item + '\tcompleted' for item in expected] and all(line.endswith('\tcompleted') for line in history)
+    check([line for line in history if line.startswith(tuple(later))] == [item + '\tcompleted' for item in expected] and all(line.endswith('\tcompleted') for line in history)
           and any(line.startswith('snapshot/1.1.9\t') for line in history), 'Migration history after the upgrade: ' + str(history))
 
     # 4. The upgrade keeps every old row and assigns nothing; existing memberships stay read only.

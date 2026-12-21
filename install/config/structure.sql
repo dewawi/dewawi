@@ -4601,6 +4601,8 @@ CREATE TABLE `mailsuggest` (
   `requested` datetime NOT NULL,
   `started` datetime DEFAULT NULL,
   `finished` datetime DEFAULT NULL,
+  `notes` text DEFAULT NULL,
+  `previous` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `message_user` (`clientid`, `mailmessageid`, `userid`),
   KEY `due` (`state`, `clientid`, `requested`),

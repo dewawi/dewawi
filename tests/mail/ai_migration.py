@@ -139,6 +139,10 @@ try:
     at = [entry['file'] for entry in entries].index('018-mail-ai-hints.sql')
     later = [entry['file'] for entry in entries[at + 1:]]
     check(later[:2] == ['019-mail-ai-access.sql', '020-mail-ai-bulk.sql'], 'Catalog does not continue 1.2.0/018 with 019 and 020')
+    # The catalog of release 1.2.0 (later transitions in development are not part of this update).
+    for transition in registry['transitions'][2:]:
+        shutil.rmtree(catalog/(transition['from'] + '-' + transition['to']))
+    registry['transitions'] = registry['transitions'][:2]
     truncated = json.loads(json.dumps(registry))
     truncated['transitions'][1]['migrations'] = entries[:at + 1]
     (catalog/'registry.json').write_text(json.dumps(truncated, indent=2))
@@ -163,7 +167,7 @@ try:
     source.sql(f"UPDATE mailai SET state = 'done', finished = '2026-12-01 10:00:00' WHERE mailmessageid = {int(ids['foreign'])}")
 
     # 4. The current catalog: the plan of the consolidated update names 019, 020 and the later migrations only and reads only.
-    shutil.copy(ROOT/'install/config/migrations/registry.json', catalog/'registry.json')
+    (catalog/'registry.json').write_text(json.dumps(registry, indent=2))
     for name in later:
         shutil.copy(ROOT/'install/config/migrations/1.1.9-1.2.0'/name, catalog/'1.1.9-1.2.0'/name)
     expected = ['1.1.9-1.2.0/' + name for name in later]
@@ -234,7 +238,14 @@ try:
     check(migrate('status', restored_config)['pending'] == [] and checksums(restored) == sums, 'Restored migration status pending or not read-only')
     check(restored.php('state', json.dumps(ids)) == state, 'Releases, pending checks or what each user gets differ after the restore')
 
-    # 10. Schema: updated, restored and fresh installation agree.
+    # 10. Schema: updated and restored installation, both taken on to the current catalog (also a transition in
+    #     development), and a fresh installation agree.
+    shutil.rmtree(catalog)
+    shutil.copytree(ROOT/'install/config/migrations', catalog)
+    for server_config in [config, restored_config]:
+        migrate('apply', server_config)
+        check(migrate('status', server_config)['pending'] == [], 'Pending after taking the installation on to the current catalog')
+    tables = complete(source)
     source.sql('CREATE DATABASE fresh_test CHARACTER SET utf8mb4', None)
     source.load((ROOT/'install/config/structure.sql').read_bytes(), 'fresh_test')
     updated = schema(source)

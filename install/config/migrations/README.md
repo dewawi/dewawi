@@ -176,6 +176,16 @@ version planning have agreed on its target (see `AGENTS.md`). It contains:
   until then the completed update keeps maintenance active. Tenant administrator rights stay
   unchanged.
 
+The 1.2.0 → 1.3.0 transition is in development (agreed with the update and version planning; no
+snapshot or bundle before its release). A schema change in a later 1.2.x patch release would need
+separate planning. It contains:
+
+- `001` adds `mailsuggest.notes` (the user's earlier instructions for a reply suggestion, a JSON list
+  of at most 8 entries) and `mailsuggest.previous` (the version before the current suggestion), so a
+  suggestion can be revised without losing what the user stated or the last valid version (see
+  [revising a suggestion](../../../docs/mail-inbox.md#antwort-vorschlagen)); both start empty and it
+  changes no data.
+
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).
 Fresh installations from release sources register these migrations as contained through the verified

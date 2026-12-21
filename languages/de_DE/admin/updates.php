@@ -45,6 +45,7 @@
     'UPDATES_MIGRATION_USER_OPERATOR' => 'Benutzer: Betreiber der Installation getrennt von Mandanten-Administratoren',
     'UPDATES_MIGRATION_PAGE_DRAFTS' => 'Websites: Entwürfe von Seiten getrennt von der veröffentlichten Fassung',
     'UPDATES_MIGRATION_USER_SYSTEM_OPERATOR' => 'Benutzer: Betreiber der Installation nur nach ausdrücklicher Bestimmung',
+    'UPDATES_MIGRATION_MAIL_SUGGEST_REVISION' => 'E-Mail: Antwortvorschläge gezielt überarbeiten (frühere Vorgaben und vorherige Fassung)',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

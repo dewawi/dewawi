@@ -4,8 +4,10 @@
 
 Entwicklung nach 1.2.0; nächstes größeres Ziel ist **1.3.0**, Patch-Releases (1.2.1 …) bleiben möglich.
 Noch nicht veröffentlicht. Fehlerbehebungen stehen unter *Fehlerbehebungen*, neue Funktionen und
-Verbesserungen getrennt davon, damit ein Patch-Release nur Fehlerbehebungen enthält. Ein
-Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migration festgelegt.
+Verbesserungen getrennt davon, damit ein Patch-Release nur Fehlerbehebungen enthält. Der
+Migrationsübergang **1.2.0 → 1.3.0** ist in Entwicklung (noch nicht veröffentlicht, ohne Snapshot und
+Gesamtupdate): `001-mail-suggest-revision.sql` ergänzt `mailsuggest` um die leeren Spalten `notes` und
+`previous`, ohne bestehende Daten zu ändern. Fehlerbehebungen für 1.2.x benötigen keine SQL-Migration.
 
 ### Neue Funktionen
 
