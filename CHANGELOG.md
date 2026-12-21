@@ -180,6 +180,9 @@ Spalten `notes` und `previous`, ohne bestehende Daten zu ändern.
   aktives Betreiberkonto übrig; Updates, Speicher und Mandanten ließen sich dann erst nach einer erneuten
   Bestimmung per SQL wieder verwalten. Das letzte aktive Betreiberkonto lässt sich nun wie beim Deaktivieren
   auch beim Löschen nicht entfernen, auch bei gleichzeitigen Änderungen (seit 1.2.0).
+- Shop-Bestellungen: „Neuer Kontakt“ in der Bestellansicht endete mit „Diese Anfrage ist mit der verwendeten
+  HTTP-Methode nicht zulässig“; die Schaltfläche öffnet die neue Kontaktmaske wieder in einem neuen Tab
+  (seit 1.1.9).
 
 ### Sicherheit
 

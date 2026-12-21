@@ -106,8 +106,14 @@ try:
     check(request('/view?tenant=8')[0] == 404, 'Foreign tenant accesses order')
     check(request('/view?id=999999')[0] == 404, 'Missing order is not 404')
     check(request('/add')[0] == 404 and request('/delete')[0] == 404, 'Legacy write actions remain available')
+    # Creating a contact is a POST (the CSRF plugin refuses GET add) in a new tab, offered only with contact add and edit rights
+    # (the editor has both, the restricted roles have at most the contact view right).
+    new_contact = '<form class="dw-order-new-contact" method="post" target="_blank" rel="noopener" action="/contacts/contact/add">'
+    check(new_contact in text and 'href="/contacts/contact/add"' not in text, 'New contact is not offered as a POST form')
     for role in ('noadd', 'nocontacts', 'noedit'):
-        check(request('/view?role=' + role)[0] == 200, role + ' cannot inspect authorized order')
+        status, restricted, _ = request('/view?role=' + role)
+        check(status == 200, role + ' cannot inspect authorized order')
+        check('dw-order-new-contact' not in restricted, role + ' without contact add and edit rights is offered a new contact')
         check(request(convert_url + '?role=' + role, {'csrf': csrf, 'contactid': fixtures['contact']})[0] == 403, role + ' bypassed combined conversion rights')
     status, notification_view, _ = request('/view?contactquery=Changed')
     check(all(address in notification_view for address in ['customer-order@example.test', 'internal-order@example.test', 'pending-order@example.test']), 'Linked notification recipients missing')
@@ -249,6 +255,12 @@ frame.onload=()=>{frame.onload=null;setTimeout(async()=>{
   check(d.documentElement.scrollWidth<=w.innerWidth,'Detail overflow: '+JSON.stringify([...d.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>w.innerWidth+1).slice(0,8).map(e=>[e.tagName,e.className,e.getBoundingClientRect().right])));
   check($('#order-contact').val()==='','A contact was selected automatically');
   check($('#order-status').val()==='','A state transition was selected automatically');
+  const add=d.querySelector('form.dw-order-new-contact');
+  check(add&&add.method==='post'&&add.target==='_blank'&&add.getBoundingClientRect().right<=w.innerWidth,'New contact form missing or outside the view');
+  // The isolated router renders the view without the layout and its token, and has no CSRF plugin removing _csrf from other forms.
+  const token=d.createElement('meta');token.name='dewawi-csrf-token';token.content='layout-token';if(!w.Dewawi.csrfToken())d.head.append(token);
+  add.addEventListener('submit',e=>e.preventDefault());add.requestSubmit();
+  check(w.Dewawi.csrfToken()&&add.querySelector('input[name="_csrf"]')&&add.querySelector('input[name="_csrf"]').value===w.Dewawi.csrfToken(),'New contact form is sent without the CSRF token');token.remove();
   check(d.querySelector('[role="region"][tabindex="0"]'),'Positions cannot receive keyboard focus');
   const state=d.querySelector('#shop-order-state');
   state.requestSubmit();check(!$(state).data('dw-submit-complete'),'Invalid state submission was allowed');

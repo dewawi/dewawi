@@ -88,6 +88,14 @@ INSERT INTO user (id, username, password, name, admin, systemoperator, clientid,
         check(status == 405, 'GET %s answered %d instead of 405' % (path, status))
     check([count('page'), count('menu'), count('menuitem'), count('pageblock'), count('pagedraftblock')] == before, 'GET created a record')
 
+    # The new contact button of the shop order view posts the same way to the contact form (shops/order/view.phtml).
+    contacts = count('contact')
+    status, _ = admin.get('/contacts/contact/add')
+    check(status == 405 and count('contact') == contacts, 'GET contact add answered %d or created a contact' % status)
+    admin.get('/admin/shop/edit/id/1')
+    status, body = post(admin, '/contacts/contact/add')
+    check(status == 200 and count('contact', 'clientid = 1') == contacts + 1, 'POST contact add did not create a contact of the own tenant: %d' % status)
+
     # POST with the token creates the record in the own website and opens it.
     admin.get('/admin/shop/edit/id/1')
     status, body = post(admin, '/admin/page/add/shopid/1')

@@ -121,7 +121,8 @@ echo $this->Messages();
 				<button type="submit" class="dw-btn dw-btn--primary"<?php if (!$this->contacts) echo ' disabled'; ?>><?php echo $t('SHOPS_ORDER_CREATE_ERP'); ?></button>
 				<p data-order-feedback role="status" hidden></p>
 			</form>
-			<?php if ($this->canCreateContact) : ?><p><a href="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => 'add'], null, true)); ?>" target="_blank" rel="noopener"><?php echo $t('SHOPS_ORDER_NEW_CONTACT'); ?></a></p><?php endif; ?>
+			<?php // Creating a contact is a POST with the CSRF token (added on submit); it opens in a new tab beside the order. ?>
+			<?php if ($this->canCreateContact) : ?><form class="dw-order-new-contact" method="post" target="_blank" rel="noopener" action="<?php echo $this->escape($this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => 'add'], null, true)); ?>"><button type="submit" class="dw-btn"><?php echo $t('SHOPS_ORDER_NEW_CONTACT'); ?></button></form><?php endif; ?>
 		</section>
 	<?php elseif ($this->canTransfer) : ?><section class="dw-card"><p><?php echo $t('SHOPS_ORDER_TRANSFER_DENIED'); ?></p></section><?php endif; ?>
 
