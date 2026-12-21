@@ -19,7 +19,7 @@ def literal(token):
     return None
 
 def inventory():
-    paths = subprocess.check_output(['rg', '--files', *roots], cwd=root, text=True).splitlines()
+    paths = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', *roots], cwd=root, text=True).splitlines()
     records = []
     files = []
     for path in sorted(paths):
