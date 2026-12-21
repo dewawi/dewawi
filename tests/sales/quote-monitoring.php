@@ -355,6 +355,7 @@ foreach ([3 => 'future', 7 => 'today', 10 => 'overdue'] as $days => $state) {
         $html = $render($row);
         check(!str_contains($html, 'QUOTES_MONITORING_') && str_contains($html, '/sales/quote/view/1/1'), 'Localized due state or manual email entry missing');
         check(str_contains($html, '/tasks/task/add/1'), 'Task entry must use internal source quote ID without untrusted contact join');
+        check(preg_match('~<a data-method="post" href="[^"]*/tasks/task/add/1"~', $html) === 1, 'Task entry must be posted: a GET add is rejected by the CSRF plugin');
     }
 }
 $oldMail = array_replace($email, ['messagesent' => $sentAgo(10)]);

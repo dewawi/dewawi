@@ -351,7 +351,8 @@ class Sales_Model_List_Quotes extends DEEC_List
 		if($sourceId > 0) $params = ['module' => 'tasks', 'controller' => 'task', 'action' => 'add', 'sourcequote' => $sourceId];
 		$url = $this->getView()->url($params, null, true);
 
-		return '<a href="' . $this->escapeAttr($url) . '">' . $this->text('QUOTES_MONITORING_CREATE_TASK') . '</a>';
+		// Creating a task is a mutation: posted with the CSRF token like the other create actions.
+		return '<a data-method="post" href="' . $this->escapeAttr($url) . '">' . $this->text('QUOTES_MONITORING_CREATE_TASK') . '</a>';
 	}
 
 	private function renderFeedbackLink($item): string

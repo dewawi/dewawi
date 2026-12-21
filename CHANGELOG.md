@@ -90,6 +90,8 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - Kontakte: Auf den Seiten von Shop-Anfragen und Downloads bot die Seitenleiste „Angebot erstellen“ und die
   übrigen Belegaktionen mit der internen Nummer der Anfrage bzw. des Downloads als Kontakt an; ein neuer Beleg
   konnte so einem falschen Kontakt zugeordnet werden. Diese Aktionen erscheinen nur noch beim Kontakt selbst.
+- Angebotsüberwachung: „Aufgabe erstellen“ in der Angebotsliste wurde seit 1.1.9 vom CSRF-Schutz abgewiesen
+  (Fehler 405); der Link öffnet die vorbefüllte Wiedervorlage wieder.
 
 ### Sicherheit
 
