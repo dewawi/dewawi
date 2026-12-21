@@ -460,6 +460,8 @@
 	'SHOPS_BERGCOLD_WATER_FREEZING' => 'Bei dieser Austrittstemperatur besteht für reines Wasser Frostgefahr im Verdampfer. Online empfehlen wir dafür keine Maschine. Geben Sie ein Wasser-Glykol-Gemisch an oder senden Sie uns Ihre Anfrage – wir prüfen den Frostschutz und legen das Gerät individuell aus.',
 	'SHOPS_BERGCOLD_FLUID_FREEZING' => 'Die gewünschte Austrittstemperatur liegt zu nahe am Gefrierpunkt des angegebenen Wasser-Glykol-Gemischs. Bitte prüfen Sie Glykolanteil und Temperatur oder senden Sie uns Ihre Anfrage – wir legen das Gerät individuell aus.',
 	'SHOPS_BERGCOLD_FLUID_CONCENTRATION' => 'Für diesen Glykolanteil können wir online keine Auslegung berechnen. Senden Sie uns Ihre Anfrage – wir legen das Gerät individuell aus.',
+	'SHOPS_BERGCOLD_OPERATING_LIMITS' => 'Bei dieser Kombination aus Wasseraustritts- und Umgebungstemperatur können wir online keine Maschine mit ausreichender Leistung innerhalb ihrer Einsatzgrenzen empfehlen. Prüfen Sie die Temperaturen oder senden Sie uns Ihre Anfrage – wir legen das Gerät individuell aus.',
+	'SHOPS_BERGCOLD_CAPACITY' => 'Ihr Kältebedarf ist bei diesen Betriebsbedingungen größer als die Leistung der Maschinen, die wir online auslegen. Senden Sie uns Ihre Anfrage – wir legen eine passende Lösung individuell aus.',
 	'SHOPS_BERGCOLD_FLUID_UNAVAILABLE' => 'Für dieses Wasser-Glykol-Gemisch können wir online keine passende Empfehlung berechnen. Senden Sie uns Ihre Anfrage – wir legen das Gerät individuell aus.',
 	'SHOPS_BERGCOLD_MEDIUM' => 'Medium',
 	'SHOPS_BERGCOLD_FLUID_ETHYLENE' => 'Wasser-Ethylenglykol',

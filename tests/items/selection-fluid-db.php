@@ -104,6 +104,23 @@
 	foreach(['4.9','2','0','-5'] as $outlet) { $r = $waterAt($outlet); $check($r['candidates'] === [] && ($r['limits'] ?? []) === ['water_freezing'],'Water recommended with an evaporator below 0 °C at '.$outlet.' °C: '.json_encode($r['limits'] ?? null)); }
 	$check(count($frost($glycol('15','ethylene_glycol_water',['water_outlet_degC' => '-0.5']))['candidates']) === 3,'15 % EG with the evaporating temperature at the freezing point refused');
 	foreach(['-0.6','-2.4'] as $outlet) { $r = $frost($glycol('15','ethylene_glycol_water',['water_outlet_degC' => $outlet])); $check($r['candidates'] === [] && in_array('fluid_freezing',$r['limits'] ?? [],true),'15 % EG recommended with the evaporating temperature below its freezing point at '.$outlet.' °C'); }
+	// Without a frost or medium limit an empty result names a demand above every calculable machine or the operating limits.
+	technicalContext(50,500); $largest = max(array_column((new Items_Service_BergcoldAttributes())->compare($water)['candidates'],'cooling_capacity_kW'));
+	$check($largest < 1000,'Synthetic machines exceed the published demand range');
+	$check(($public(array_replace($water,['required_cooling_kW' => '1000']))['limits'] ?? null) === ['capacity'],'Demand above every machine not named');
+	$check(($public($glycol('30','ethylene_glycol_water',['required_cooling_kW' => '1000']))['limits'] ?? null) === ['capacity'],'Glycol demand above every machine not named');
+	// Within the published ranges and above frost: a temperature pair at which no published machine is calculable and at least one
+	// lies outside its compressor envelope (from the per-machine evaluations of the publication itself).
+	$outside = null;
+	foreach([35,25,15,10] as $outlet) foreach([55,45,35,25,15,5,-5,-20] as $ambient) {
+		if($outside !== null || $outlet - 5 >= $ambient + 15) continue;
+		try { [$evaluations] = $raw(array_replace($water,['water_outlet_degC' => (string)$outlet,'ambient_degC' => (string)$ambient])); } catch(InvalidArgumentException $e) { continue; }
+		$calculated = array_filter($evaluations,fn($e) => ($e['compressor_sums']['cooling_capacity']['status'] ?? null) === 'calculated');
+		if(!$calculated && array_filter($evaluations,fn($e) => preg_grep('/:outside_operating_envelope$/',$e['violations'] ?? []))) $outside = [(string)$outlet,(string)$ambient];
+	}
+	$check($outside !== null,'No published temperature pair outside the synthetic envelopes');
+	$hot = $public(array_replace($water,['water_outlet_degC' => $outside[0],'ambient_degC' => $outside[1]]));
+	$check($hot['candidates'] === [] && ($hot['limits'] ?? null) === ['operating_limits'],'Operating limits not named at '.implode('/',$outside).': '.json_encode($hot['limits'] ?? null));
 	technicalContext(50,500); $internal = (new Items_Service_BergcoldAttributes())->compare(array_replace($water,['water_outlet_degC' => '0']));
 	$check($internal['candidates'] === [] && $internal['rejected'] && !array_filter($internal['rejected'],fn($r) => !in_array('frost_outlet_at_or_below_freezing_point',$r['reasons'],true) && !in_array('assignment_or_revision_unavailable',$r['reasons'],true)),'Internal comparison of water at 0 °C without frost reason');
 	$internal = (new Items_Service_BergcoldAttributes())->compare($glycol('15','ethylene_glycol_water',['water_outlet_degC' => '-2.4','required_cooling_kW' => '0.1']));

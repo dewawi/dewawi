@@ -14,7 +14,7 @@ class Shops_Service_Bergcold
 	private function run(array $settings, array $inputs, $choice, ?callable $persist = null): array
 	{
 		return (new Items_Service_TechnicalDataset())->withPublishedBergcold($settings, $inputs, function($publication, $input, $evaluate) use ($choice, $persist) {
-			$core = new Items_Service_BergcoldSelection(); $candidates = []; $proofs = []; $stages = []; $currencies = []; $limits = [];
+			$core = new Items_Service_BergcoldSelection(); $candidates = []; $proofs = []; $stages = []; $currencies = []; $limits = []; $outside = false; $smaller = false;
 			foreach($publication->assignments() as $assignment) {
 				try {
 					$item = $publication->machine($assignment); $entry = $publication->entry($assignment);
@@ -27,7 +27,9 @@ class Shops_Service_Bergcold
 					// Customer-relevant limits of the medium explain an empty result; profiles and sources stay internal.
 					if($proof === null) foreach(array_intersect_key(self::FLUID_LIMITS, array_flip($evaluation['fluid_correction']['reasons'] ?? [])) as $limit) $limits[$limit] = $limit;
 					if($proof === null && $core::frost($evaluation, $input)['status'] === 'violated') { $limit = $core::medium($input) === null ? 'water_freezing' : 'fluid_freezing'; $limits[$limit] = $limit; }
-					if($proof === null || Items_Service_TechnicalJson::compareDecimal(json_encode($proof['cooling_capacity_kW'], JSON_THROW_ON_ERROR), $input['required_cooling_kW']) < 0) continue;
+					if($proof === null && preg_grep('/:outside_operating_envelope$/', $evaluation['violations'] ?? [])) $outside = true;
+					if($proof === null) continue;
+					if(Items_Service_TechnicalJson::compareDecimal(json_encode($proof['cooling_capacity_kW'], JSON_THROW_ON_ERROR), $input['required_cooling_kW']) < 0) { $smaller = true; continue; }
 					if($snapshot = $publication->attributeEvidence($assignment)) {
 						foreach($proof['compressors'] as $compressor) if($compressor['curve']['refrigerant'] !== $snapshot->compressor->refrigerant) throw new DomainException('BERGCOLD_ATTRIBUTE_REFRIGERANT');
 						$proof['attribute_snapshot'] = $snapshot;
@@ -62,6 +64,9 @@ class Shops_Service_Bergcold
 					error_log('BERGCOLD public candidate rejected: '.$e->getMessage()); continue;
 				}
 			}
+			// Without a recommendation and a medium limit, name the remaining customer-relevant cause: temperatures outside the compressor
+			// operating limits of at least one machine, or every calculable machine smaller than the demand. Other causes stay general.
+			if(!$candidates && !$limits) { if($outside) $limits['operating_limits'] = 'operating_limits'; elseif($smaller) $limits['capacity'] = 'capacity'; }
 			$candidates = array_slice($core->rank($candidates), 0, 3);
 			$recommendations = [];
 			foreach($candidates as $candidate) {

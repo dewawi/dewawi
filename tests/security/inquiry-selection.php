@@ -66,6 +66,14 @@ $fluidView->addHelperPath($root.'/application/views/helpers', 'Zend_View_Helper'
 $fluidHtml = $fluidView->partial('inquiry/bergcold.phtml', ['selection' => $fluidResult]);
 $waterHtml = $fluidView->partial('inquiry/bergcold.phtml', ['selection' => ['reasons' => []] + $fluidResult]);
 checkDynamic(str_contains($fluidHtml, 'SHOPS_BERGCOLD_FLUID_REVIEW') && !str_contains($fluidHtml, 'SHOPS_BERGCOLD_UNAVAILABLE') && str_contains($waterHtml, 'SHOPS_BERGCOLD_UNAVAILABLE'), 'Public fluid review message missing');
+// An empty result names one customer-relevant cause: frost and medium limits first, then operating limits, then capacity.
+$glycolReasons = ['reasons' => ['preliminary_fluid_correction']];
+foreach([[['reasons' => [], 'limits' => ['water_freezing']], 'WATER_FREEZING'], [['reasons' => [], 'limits' => ['operating_limits']], 'OPERATING_LIMITS'], [['reasons' => [], 'limits' => ['capacity']], 'CAPACITY'],
+	[['reasons' => [], 'limits' => ['unknown']], 'UNAVAILABLE'], [$glycolReasons + ['limits' => ['capacity']], 'CAPACITY'], [$glycolReasons + ['limits' => ['capacity', 'fluid_concentration']], 'FLUID_CONCENTRATION'],
+	[$glycolReasons + ['limits' => ['fluid_freezing']], 'FLUID_FREEZING'], [$glycolReasons, 'FLUID_UNAVAILABLE'], [['limits' => ['capacity']] + $fluidResult, 'FLUID_REVIEW']] as [$change, $key]) {
+	preg_match('/<p role="status">([^<]*)<\/p>/', $fluidView->partial('inquiry/bergcold.phtml', ['selection' => $change + $fluidResult]), $empty);
+	checkDynamic(($empty[1] ?? null) === 'SHOPS_BERGCOLD_'.$key, 'Empty result text for '.json_encode($change).': '.($empty[1] ?? 'none'));
+}
 $unpublished = $coolingSettings; unset($unpublished['selection']['publication_key']);
 $waterResult = $service->evaluate($cooling, $unpublished, $coolingValues + ['medium' => '0'], []);
 checkDynamic(!in_array('fluid_not_verified', $waterResult['reasons'], true), 'Water inquiry marked for fluid review');

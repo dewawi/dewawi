@@ -594,6 +594,15 @@ spread range, `tight` only with the operator target `tight_reserve_below_percent
 recommendation policy is `bergcold_adequate_top3_v2`; choices and evidence of v1 stay as saved and
 are never recalculated, and a v1 choice in an open browser form is renewed like any changed result.
 
+Without a recommendation the website names one cause the visitor can act on, in this order: the
+other medium needs an individual review (`FLUID_REVIEW`), frost (`water_freezing`, `fluid_freezing`),
+a glycol content outside the profiles (`fluid_concentration`), the operating limits (`operating_limits`:
+at least one machine lies outside its compressor envelope at this outlet/ambient combination) or the
+demand (`capacity`: every calculable machine is smaller). Other causes, such as missing data of single
+machines, keep the general text; machines, values and sources are never named. The causes are only
+part of the displayed result (`limits`), not of the ranking, choice or evidence, and an inquiry without
+a model stays possible.
+
 ## Website availability
 
 `Shops_Service_SelectionPublication::availability(array $itemIds, array $categoryIds = []): array`

@@ -461,6 +461,8 @@ return array(
 	'SHOPS_BERGCOLD_WATER_FREEZING' => 'At this outlet temperature pure water may freeze in the evaporator, so we do not recommend a unit online. Specify a water-glycol mixture or send us your inquiry – we will check the frost protection and size the unit individually.',
 	'SHOPS_BERGCOLD_FLUID_FREEZING' => 'The requested outlet temperature is too close to the freezing point of the specified water-glycol mixture. Please check the glycol content and temperature, or send us your inquiry – we will size the unit individually.',
 	'SHOPS_BERGCOLD_FLUID_CONCENTRATION' => 'We cannot calculate a sizing online for this glycol content. Send us your inquiry – we will size the unit individually.',
+	'SHOPS_BERGCOLD_OPERATING_LIMITS' => 'For this combination of water outlet and ambient temperature we cannot recommend a machine online with sufficient capacity within its operating limits. Check the temperatures or send us your inquiry – we will size the unit individually.',
+	'SHOPS_BERGCOLD_CAPACITY' => 'At these operating conditions your cooling demand exceeds the capacity of the machines we size online. Send us your inquiry – we will size a suitable solution individually.',
 	'SHOPS_BERGCOLD_FLUID_UNAVAILABLE' => 'We cannot calculate a suitable recommendation online for this water-glycol mixture. Send us your inquiry – we will size the unit individually.',
 	'SHOPS_BERGCOLD_MEDIUM' => 'Fluid',
 	'SHOPS_BERGCOLD_FLUID_ETHYLENE' => 'Water-ethylene glycol',
