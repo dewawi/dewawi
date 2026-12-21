@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Run one test suite in an isolated copy under the shared test lock, clean up what the run started and measure it.
 
-    python3 -B tests/run.py [--commit REV | --in COPY] [--timeout SEC] [--pilot] [--report FILE] [--keep] -- tests/x/y.py ARGS
+    python3 -B tests/run.py [--commit REV | --in COPY] [--timeout SEC] [--pilot] [--report FILE] [--keep] -- python3 -B tests/x/y.py ARGS
 
 The runner (see tests/README.md):
 - clones REV (default HEAD) of the shared checkout into its own run directory /tmp/dewawi-run-*, or uses COPY;
 - takes dewawi-tests.lock exclusively, as `flock` does, or with --pilot shared together with one of two slot locks;
 - starts the suite in its own process session and stops it at the time limit with SIGINT, then SIGTERM, then SIGKILL;
-- starts chromium and chromedriver with TMPDIR inside the run directory, so their profile and scoped directories go away
-  with it; the suite itself keeps the system TMPDIR, as its isolation checks expect /tmp/dewawi-*;
+- starts chromium and chromedriver with TMPDIR inside the run directory, unless the suite set one for them, so their
+  profile and scoped directories go away with it; the suite itself keeps the system TMPDIR, as its isolation checks
+  expect /tmp/dewawi-*;
 - afterwards stops every process the run started that is still alive and removes the run directory and the /tmp/dewawi-*
   directories that did not exist before the run and that its own processes named on their command line;
 - reports wall time, lock wait, peak memory (PSS) and process count of the run, bytes written and peak disk use;
 - rates the run: PASS only with exit 0, at least one PASS line and no SKIP line. FAIL keeps the suite's exit code;
-  SKIP (77), NO-PASS (78), TIMEOUT (124) and INTERRUPTED (130) are never a pass.
+  SKIP (77), NO-PASS (78), TIMEOUT (124) and INTERRUPTED (130) are never a pass; a command that cannot start is a FAIL
+  (126), found before the lock is taken.
 """
 import argparse
 import fcntl
@@ -196,14 +198,16 @@ def take_lock(git_dir, pilot, interrupted):
 
 
 def shims(run_dir):
-    """chromium and chromedriver with TMPDIR in the run directory; the path stays short for Chromium's socket names."""
+    """chromium and chromedriver with TMPDIR in the run directory, unless the suite gave them a directory of their own.
+
+    The path stays short for Chromium's socket names."""
     bin_dir, browser_tmp = run_dir / 'bin', run_dir / 't'
     bin_dir.mkdir()
     browser_tmp.mkdir()
     for name in ('chromium', 'chromium-browser', 'chromedriver'):
         if real := shutil.which(name):
             shim = bin_dir / name
-            shim.write_text(f'#!/bin/sh\nTMPDIR={browser_tmp} exec {real} "$@"\n')
+            shim.write_text(f'#!/bin/sh\ncase "${{TMPDIR:-/tmp}}" in /tmp|/tmp/) export TMPDIR={browser_tmp};; esac\nexec {real} "$@"\n')
             shim.chmod(0o755)
     return bin_dir
 
@@ -261,6 +265,12 @@ def main():
         result['commit'] = git('rev-parse', 'HEAD', cwd=copy)
         result['prepare_s'] = round(time.monotonic() - started, 1)
         environment = dict(os.environ, PATH=f'{shims(run_dir)}:{os.environ["PATH"]}')
+        program = command[0]
+        target = copy / program if '/' in program else shutil.which(program, path=environment['PATH'])
+        if not target or not os.path.isfile(target) or not os.access(target, os.X_OK):
+            result['exit'] = 126
+            print(f'run: cannot start {program} in {copy}; start a script with its interpreter, e.g. -- python3 -B tests/x/y.py', file=sys.stderr, flush=True)
+            return 126
 
         waited = time.monotonic()
         handles, slot = take_lock(git_dir, args.pilot, interrupted)
@@ -272,7 +282,12 @@ def main():
 
         usage = resource.getrusage(resource.RUSAGE_CHILDREN)
         began = time.monotonic()
-        suite = subprocess.Popen(command, cwd=copy, env=environment, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            suite = subprocess.Popen(command, cwd=copy, env=environment, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        except OSError as error:
+            result['exit'] = 126
+            print(f'run: cannot start {program}: {error}', file=sys.stderr, flush=True)
+            return 126
         reader = threading.Thread(target=relay, args=(suite.stdout, args.log, marks), daemon=True)
         reader.start()
         run = Run(suite.pid, before | {run_dir.name})
