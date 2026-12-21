@@ -35,6 +35,8 @@ class Mail_Model_Inbox
 	// Start view of the list: the first open matters (ranks due, urgent, reply) and the first tidy-up groups.
 	public const FIRST = 5;
 	public const FIRST_GROUPS = 2;
+	// The most messages one page lets a user tick: the start view adds its first open matters to a full page of the list.
+	public const PICKABLE = self::PAGE_SIZE + self::FIRST;
 	// Preview of a listed message from its stored text: a line under the subject and a longer text on hover or focus.
 	public const PREVIEW_LINE = 160;
 	public const PREVIEW = 600;
@@ -874,7 +876,7 @@ class Mail_Model_Inbox
 
 	/**
 	 * Mit KI prüfen for messages ticked in the list that it offered to check, with the state it showed for each ($seen:
-	 * message id => seen(), at most PAGE_SIZE): each as analyse() decides for this user from that state, so a failed check
+	 * message id => seen(), at most PICKABLE): each as analyse() decides for this user from that state, so a failed check
 	 * is tried again and a result checked again only as shown. Several messages are queued within the share of the daily
 	 * limit, so a selection never takes the room of new arrivals; one message is requested as on its page. Read state,
 	 * folder and processing stay as they are.

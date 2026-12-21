@@ -405,7 +405,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->post();
 			$post = $this->getRequest()->getPost();
 			$picked = self::picks($post['pick'] ?? null);
-			if (!$picked || count($picked) > Mail_Model_Inbox::PAGE_SIZE || !is_array($post['seen'] ?? [])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			if (!$picked || count($picked) > Mail_Model_Inbox::PICKABLE || !is_array($post['seen'] ?? [])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$context = $this->context($post);
 			$seen = [];
 			foreach ($picked as $id) if (($shown = self::seen($post['seen'][$id] ?? null)) !== null) $seen[$id] = $shown;

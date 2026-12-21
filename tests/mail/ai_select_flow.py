@@ -166,7 +166,7 @@ refusals = {'GET': (status, headers.get('Allow')), 'no token': editor.post('/mai
             'reader': reader.post('/mail/index/check', list(fields.items()) + pick)[0], 'other tenant': foreign.post('/mail/index/check', list(fields.items()) + pick)[0],
             'nothing ticked': editor.post('/mail/index/check', fields)[0], 'invalid pick': editor.post('/mail/index/check', list(fields.items()) + [('pick[]', 'x')])[0],
             'no state list': editor.post('/mail/index/check', list(fields.items()) + pick[:2] + [('seen', '0')])[0],
-            'too many': editor.post('/mail/index/check', list(fields.items()) + [('pick[]', i) for i in ids[:51]] + [(f'seen[{i}]', '0') for i in ids[:51]])[0]}
+            'too many': editor.post('/mail/index/check', list(fields.items()) + [('pick[]', i) for i in ids[:56]] + [(f'seen[{i}]', '0') for i in ids[:56]])[0]}
 check(refusals == {'GET': (405, 'POST'), 'no token': 403, 'reader': 403, 'other tenant': 404, 'nothing ticked': 404, 'invalid pick': 404, 'no state list': 404, 'too many': 404}
       and len(jobs()) == 3, f'Refused without a work item: {refusals}')
 

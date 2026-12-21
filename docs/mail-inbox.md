@@ -1653,7 +1653,8 @@ of inboxes the user may check there (moving stays limited to the list of one mai
   all pages stays the [check of existing messages](#check-of-existing-messages-e41b).
 
 - **Mit KI prüfen (n).** The button counts the ticked rows that may be checked and requests
-  exactly these (POST with the CSRF token, at most one page of 50). It never covers all pages:
+  exactly these (POST with the CSRF token, at most the rows of one page: 50, on the start view up to
+  55 with its first open matters, `Mail_Model_Inbox::PICKABLE`). It never covers all pages:
   *alle Seiten* of moving does not apply to it, and without ticks it is disabled; *Ungeprüfte
   Nachrichten mit KI prüfen* stays the separate action for all hits. When ticked rows already have
   a result, the bar shows new ones and checks again apart (*2 neu · 1 erneut*) with the note that a

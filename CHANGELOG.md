@@ -79,6 +79,12 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 
 ### Fehlerbehebungen
 
+- E-Mail: *Mit KI prüfen (n)* in der Startansicht des Posteingangs öffnete bei mehr als 50 angehakten
+  Nachrichten eine leere Seite („nicht vorhanden oder nicht freigegeben“) und reihte nichts ein, obwohl die
+  Seite mit den ersten offenen Anliegen bis zu 55 Nachrichten zur Auswahl anbietet. Der Server nimmt jetzt
+  alle auf einer Seite auswählbaren Nachrichten an (höchstens 55) und prüft jede wie bisher einzeln; nur zum
+  Verschieben angehakte Zeilen werden nicht geprüft (seit 1.2.0). Siehe
+  [docs/mail-inbox.md](docs/mail-inbox.md#ticked-messages-and-checking-again).
 - E-Mail: Der KI-Worker (`mail-ai.php --mode=run`) brach ab, sobald ein Antwortvorschlag wartete
   („Mail AI worker failed“, Exit-Code 1): Das Kommando lud die Klassen für den Zugriff des anfragenden
   Benutzers und für die Firmenunterlagen nicht. Vorschlag und alle KI-Prüfungen blieben in der Warteschlange
