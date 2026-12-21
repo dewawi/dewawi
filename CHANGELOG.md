@@ -115,6 +115,8 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Attributimport (CSV und Excel): In der Oberfläche angelegte Attribute ohne gespeicherte Artikelnummer oder
   Artikel-ID wurden beim ersten Reimport historisiert und mit neuer ID neu angelegt. Sie behalten jetzt ihre ID,
   wenn alle übrigen Werte übereinstimmen; Artikelnummer und Artikel-ID werden einmalig nachgetragen.
+- Kontakte, Reiter *Verlauf*: Nach dem Löschen oder Kopieren eines Belegs im Verlauf sprang die Ansicht auf den
+  ersten Abschnitt (Angebote) zurück, statt im zuletzt gewählten Abschnitt zu bleiben (seit 1.1.5).
 
 ## 1.2.1 – 21.12.2026
 

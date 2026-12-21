@@ -539,7 +539,6 @@ class Contacts_ContactController extends DEEC_Controller_Action
 
 		echo $this->view->partial('partials/history.phtml', [
 			'history' => $get->history((int)$contact['contactid']),
-			'activeTabHistory' => $this->getRequest()->getCookie('tab-history', null),
 			'options' => [],
 			'contactId' => $id,
 			'id' => $id,

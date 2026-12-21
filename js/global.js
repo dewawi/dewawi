@@ -4400,6 +4400,10 @@ function reloadHistory(onSuccess, onError) {
 		success: function (html) {
 			$('#tabhistory').html(html);
 			initDwTabs('#tabhistory');
+			// The section chosen last: its cookie belongs to the edit page, the history request does not carry it.
+			var remembered = Dewawi.getCookie('tab-history');
+			var $remembered = $('#tabhistory .dw-tabs--history .dw-tabs__link').filter(function () { return $(this).attr('href') === remembered; }).first();
+			if ($remembered.length) activateDwTab($remembered, false);
 			if (typeof onSuccess === 'function') onSuccess();
 		},
 		error: function () {
