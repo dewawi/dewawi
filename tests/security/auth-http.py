@@ -176,7 +176,9 @@ php_admin_flag log_errors on
     SetHandler application/x-httpd-php
 </FilesMatch>
 ''')
-    server = subprocess.Popen([apache, '-f', str(work / 'apache.conf'), '-DFOREGROUND'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+    # A variable of the server's environment that the server information never shows (section_operator()).
+    server = subprocess.Popen([apache, '-f', str(work / 'apache.conf'), '-DFOREGROUND'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True,
+                              env=dict(os.environ, DEWAWI_PROBE_ENVIRONMENT='probe-environment-value-6630'))
     for _ in range(100):
         if server.poll() is not None:
             raise SystemExit(server.communicate()[1].decode())
@@ -763,14 +765,21 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
         # auth-admin administers tenant 1 only, auth-operator runs the installation.
         sql("INSERT IGNORE INTO client (id, company, country) VALUES (2, 'Zweites Unternehmen', 'DE')")
         sql(f"UPDATE user SET systemoperator = 0 WHERE id = 1; INSERT INTO user (id, username, password, name, admin, systemoperator, clientid, activated, deleted) "
-            f"VALUES (9, 'auth-operator', '{hashed(PASSWORD)}', 'Auth Operator', 1, 1, 1, 1, 0); INSERT INTO permission (id, userid, clientid, `default`, contacts, deleted) "
-            """VALUES (109, 9, 1, '{"index":["view"]}', '{"contact":["view","edit"]}', 0)""")
+            f"VALUES (9, 'auth-operator', '{hashed(PASSWORD)}', 'Auth Operator', 1, 1, 1, 1, 0), (11, 'auth-admin-2', '{hashed(PASSWORD)}', 'Auth Admin 2', 1, 0, 2, 1, 0); "
+            "INSERT INTO permission (id, userid, clientid, `default`, contacts, deleted) "
+            """VALUES (109, 9, 1, '{"index":["view"]}', '{"contact":["view","edit"]}', 0), (111, 11, 2, '{"index":["view"]}', '{"contact":["view","edit"]}', 0)""")
         try:
             tenant = login('auth-admin')
             clients = sql('SELECT COUNT(*) FROM client')
             for path in ['/admin/updates', '/admin/storage', '/admin/info', '/admin/module']:
                 status, _, page, _ = tenant.request('GET', path)
                 check(status == 403 and 'phpinfo' not in page.lower(), f'Tenant administrator reached an installation function: {path} {status}')
+            # The same for the administrator of another tenant, who still administers its own tenant.
+            other = login('auth-admin-2')
+            for path in ['/admin/storage', '/admin/info', '/admin/module']:
+                status, _, page, _ = other.request('GET', path)
+                check(status == 403 and 'PHP Version' not in page and 'probe-environment-value-6630' not in page, f'Administrator of another tenant reached an installation function: {path} {status}')
+            check(other.request('GET', '/admin/user/index')[0] == 200, 'Administrator of another tenant lost the administration of its tenant')
             status, _, _, _ = tenant.request('POST', '/admin/client/copy/id/1', {}, ajax=True)
             check(status == 403 and sql('SELECT COUNT(*) FROM client') == clients, f'Tenant administrator copied a tenant: {status}')
             check(tenant.request('GET', '/admin/user/index')[0] == 200, 'Tenant administrator lost the administration of its tenant')
@@ -788,7 +797,8 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
             for path in ['/admin/updates', '/admin/storage', '/admin/module']:
                 check(operator.request('GET', path)[0] == 200, f'Operator lost an installation function: {path}')
             status, _, page, _ = operator.request('GET', '/admin/info', headers={'X-Probe-Header': 'probe-header-value-5521'})
-            check(status == 200 and 'PHP Version' in page and 'probe-header-value-5521' not in page and 'HTTP_X_PROBE_HEADER' not in page, f'Server information shows request data: {status}')
+            check(status == 200 and 'PHP Version' in page and 'probe-header-value-5521' not in page and 'HTTP_X_PROBE_HEADER' not in page
+                  and 'probe-environment-value-6630' not in page and 'DEWAWI_PROBE_ENVIRONMENT' not in page, f'Server information shows request data or the environment: {status}')
             # The last active operator cannot be deactivated, also not by itself.
             status, _, page, _ = operator.request('POST', '/admin/user/edit/id/9', {'activated': '0'}, ajax=True)
             check(json.loads(page) == {'ok': False, 'message': 'MESSAGES_USER_LAST_OPERATOR'} and sql('SELECT activated FROM user WHERE id = 9') == '1', f'Last operator deactivated: {page[:200]}')
@@ -842,7 +852,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
             finally:
                 sql('ALTER TABLE user DROP COLUMN operator, ADD COLUMN systemoperator tinyint(1) NOT NULL DEFAULT 0 AFTER admin; UPDATE user SET systemoperator = 1 WHERE id = 1')
         finally:
-            sql('DELETE FROM user WHERE id IN (9, 10); DELETE FROM permission WHERE userid IN (9, 10); UPDATE user SET systemoperator = 1 WHERE id = 1')
+            sql('DELETE FROM user WHERE id IN (9, 10, 11); DELETE FROM permission WHERE userid IN (9, 10, 11); UPDATE user SET systemoperator = 1 WHERE id = 1')
 
     def section_client_hierarchy():
         # Tenant hierarchy of two levels: a tenant administrator reaches its own tenant and its children only, also where an
