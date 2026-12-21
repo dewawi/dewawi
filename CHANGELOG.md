@@ -70,6 +70,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
   (synthetische Messung). Siehe [Unterlagen](docs/documents.md#documents-of-a-record).
 - Excel-Import: Ob leere Zellen gespeicherte Preise oder Einkaufspreise leeren, wird je Feld getrennt gewählt;
   der Steuersatz wird weiterhin nie geleert.
+- Kontakte: Der Reiter *Verlauf* lädt die Belege des Kontakts erst beim Öffnen, im zuletzt gewählten Abschnitt;
+  die Kontaktmaske wartet so auch bei umfangreichen Kundenhistorien nicht mehr darauf (3.000 Belege: Verlauf in
+  rund 0,3 s beim Öffnen). Während des Ladens und bei einem Fehler zeigt der Reiter einen Hinweis; „Alle anzeigen“
+  der Übersicht „Aktuell“ führt direkt in den passenden Abschnitt.
 
 ### Fehlerbehebungen
 

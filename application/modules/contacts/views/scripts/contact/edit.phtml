@@ -14,7 +14,9 @@ echo $this->FileManager();
 		'overview' => ['title' => 'TABS_OVERVIEW', 'before' => $this->partial('contact/overview.phtml', ['overview' => $this->overview, 'tabs' => ['history' => true, 'messages' => true]])],
 		'contactperson' => ['title' => 'TABS_CONTACT_PERSONS'],
 		'payment' => ['title' => 'TABS_PAYMENT'],
-		'history' => ['title' => 'TABS_HISTORY', 'html' => $this->History()],
+		// Loaded when the tab opens: large histories do not slow down the page.
+		'history' => ['title' => 'TABS_HISTORY', 'html' => '<p class="dw-history-empty" role="status">' . $this->escape($this->translate('CONTACTS_HISTORY_LOADING')) . '</p>',
+			'a_attrs' => ['data-tab-load' => 'reloadHistory']],
 		'messages' => [
 			'title' => 'TABS_MESSAGES',
 			'html' => $this->EmailMessages(),

@@ -4407,6 +4407,8 @@ function reloadHistory(onSuccess, onError) {
 			if (typeof onSuccess === 'function') onSuccess();
 		},
 		error: function () {
+			// A history opened for the first time does not keep saying it is loading.
+			$('#tabhistory > .dw-history-empty').text(Dewawi.message('MESSAGES_HISTORY_REFRESH_FAILED'));
 			if (typeof onError === 'function') onError();
 			else pushMessages(Dewawi.message('MESSAGES_HISTORY_REFRESH_FAILED'), 'danger', '#messages');
 		}

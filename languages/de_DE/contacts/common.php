@@ -29,6 +29,7 @@
 	'CONTACTS_EMAIL_SUPPRESS' => 'Werbung erlaubt – sperren',
 	'CONTACTS_EMAIL_RELEASE' => 'Werbung gesperrt – entsperren',
 	'CONTACTS_EMAIL_SUPPRESSION_UNKNOWN' => 'Werbesperrstatus nicht verfügbar',
+	'CONTACTS_HISTORY_LOADING' => 'Verlauf wird geladen …',
 	'CONTACTS_HISTORY_SEARCH' => 'Suchen',
 	'CONTACTS_HISTORY_FROM' => 'Von',
 	'CONTACTS_HISTORY_TO' => 'Bis',

@@ -27,6 +27,7 @@
 	'CONTACTS_EMAIL_SUPPRESS' => 'Advertising allowed – suppress',
 	'CONTACTS_EMAIL_RELEASE' => 'Advertising suppressed – release',
 	'CONTACTS_EMAIL_SUPPRESSION_UNKNOWN' => 'Advertising suppression status unavailable',
+	'CONTACTS_HISTORY_LOADING' => 'Loading history …',
 	'CONTACTS_HISTORY_SEARCH' => 'Search',
 	'CONTACTS_HISTORY_FROM' => 'From',
 	'CONTACTS_HISTORY_TO' => 'To',

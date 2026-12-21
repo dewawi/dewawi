@@ -443,7 +443,6 @@ class Contacts_ContactController extends DEEC_Controller_Action
 			'toolbar' => $toolbar,
 			'options' => $options,
 			'activeTab' => $request->getCookie('tab', null),
-			'activeTabHistory' => $request->getCookie('tab-history', null),
 		]));
 
 		$this->assignMessages();

@@ -42,7 +42,6 @@ class Contacts_Service_ContactEditViewModel
 
 		$get = new Contacts_Model_Get();
 		$tags = $get->tags('contacts', 'contact', $contactRow['id']);
-		$history = $get->history($contactRow['contactid']);
 
 		$files = $this->getContactFiles($contactId);
 
@@ -134,7 +133,6 @@ class Contacts_Service_ContactEditViewModel
 
 		return [
 			'tags' => $tags,
-			'history' => $history,
 			'files' => $files,
 			'url' => $url,
 			'emailForm' => $emailForm,
