@@ -269,11 +269,15 @@ several records open in tabs never mix (the legacy managers kept one folder per 
   as `all()` shows them (`items`, newest added or linked first), with `total` and `hidden`, under the
   same rights; a summary shows `items` and `total` only.
 
-The tab *Dateien* of contacts (the pilot), items, sales and purchase documents, processes (edit and
-view) and campaigns shows the block first; the legacy file manager stays below as *Ältere Dateien* for
+The tab *Dateien* of contacts (edit and view), items, sales and purchase documents, processes (edit and
+view) and campaigns (edit and view) shows the block first; the legacy file manager stays below as *Ältere Dateien* for
 the existing files until they are taken over (see [file-library.md](file-library.md)), only where the
 record's folder (a sales or purchase document or process: its contact's) holds a file the manager
 lists: new files go to the documents. Items always keep it for their images and technical sources.
+The view pages of contacts and campaigns show the tab without the legacy manager (it can change files;
+`Files(false)`): users who may only view a contact, and completed or cancelled campaigns, which open
+only there, reach the documents with the rights of the block. `tests/library/legacy.php` requires
+every record whose edit page shows its documents to show them in its view page as well.
 Below the block, the tab of a contact lists the files of its **issued documents** (quotes, orders,
 invoices, delivery notes, credit notes, reminders, quote requests, purchase orders) with the state of
 their original. They load when the tab is shown, 25 per page and newest first

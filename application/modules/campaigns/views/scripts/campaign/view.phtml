@@ -24,5 +24,7 @@ $this->headTitle($this->title);
 				'data-tab-load' => 'getCampaignErrors',
 			],
 		],
+		// A completed or cancelled campaign opens here only: its documents stay reachable.
+		'files' => ['title' => 'TABS_FILES', 'html' => $this->Files(false)],
 	],
 ]); ?>

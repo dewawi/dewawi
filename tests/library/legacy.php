@@ -23,4 +23,16 @@ foreach ($views as $view) {
 		exit(1);
 	}
 }
-echo "PASS: no view shows the older file manager without the documents; $checks views set its folder only where they show it\n";
+// A record whose edit page shows its documents shows them in its view as well: users who may only view it, and finished
+// records that open there, reach them too.
+$masks = 0;
+foreach (glob($root . '/application/modules/*/views/scripts/*/edit.phtml') as $edit) {
+	$view = dirname($edit) . '/view.phtml';
+	if (!is_file($view) || !preg_match('/\$this->(?:Files|RecordDocuments)\(/', (string)file_get_contents($edit))) continue;
+	$masks++;
+	if (!preg_match('/\$this->(?:Files|RecordDocuments)\(/', (string)file_get_contents($view))) {
+		fwrite(STDERR, 'Shows the documents in its edit page only: ' . substr($view, strlen($root) + 1) . "\n");
+		exit(1);
+	}
+}
+echo "PASS: no view shows the older file manager without the documents; $checks views set its folder only where they show it; $masks records show their documents in edit and view\n";

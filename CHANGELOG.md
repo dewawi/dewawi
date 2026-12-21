@@ -40,6 +40,11 @@ Migrationsübergang 1.2.1 → 1.2.2.
   letzter Mahnung sowie der gespeicherte Liefer- und Zahlungsstatus offener Vorgänge. Belege werden nur über
   eindeutige Belegnummern verknüpft, Zahlungen nicht abgeleitet; ohne Recht für Rechnungen, Lieferscheine oder
   Mahnungen lässt die Übersicht keine Rückschlüsse auf diese zu. Siehe [Kundenübersicht](docs/customer-overview.md).
+- Kontakte und Kampagnen: Die Ansichtsseite hat jetzt den Reiter *Dateien* mit den Unterlagen des Datensatzes
+  und bei Kontakten den ausgestellten Belegen, mit denselben Rechten wie die Bearbeitungsseite. So erreichen
+  Benutzer mit reinem Leserecht und abgeschlossene oder stornierte Kampagnen, die sich nur dort öffnen, ihre
+  Unterlagen; der bisherige Dateimanager erscheint dort nicht. Siehe
+  [Unterlagen](docs/documents.md#documents-of-a-record).
 
 ### Verbesserungen
 

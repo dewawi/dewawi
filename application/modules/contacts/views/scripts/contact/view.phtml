@@ -14,5 +14,7 @@ echo $this->form->renderForm([
 			'html' => $this->EmailMessages(['mode' => 'history']),
 			'a_attrs' => ['data-tab-load' => 'getEmailmessages'],
 		],
+		// Users who may only view the contact reach its documents and issued documents too.
+		'files' => ['title' => 'TABS_FILES', 'html' => $this->Files(false)],
 	],
 ]);
