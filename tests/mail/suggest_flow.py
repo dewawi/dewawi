@@ -299,6 +299,30 @@ check('id="mail-reply-suggest"' not in page(editor) and editor.post('/mail/index
 php(f"$db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => {BOX}, 'userid = ?' => 3411]); echo 'null';")
 check(count('mailsend') == SENDS, 'Nothing sent at any point')
 php(f"$db->update('mailsuggest', ['state' => 'queued'], ['mailmessageid = ?' => {MESSAGE}]); echo 'null';")
+# "Aktualisieren" of the pending suggestion reads the page again on every click, also on the address it leads to, where
+# a link with only the anchor would just scroll (1.2.0).
+reload_script = r"""
+(async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const check=(ok,message)=>{if(!ok)throw new Error(message)};
+ // Without a time limit: virtual time would pass it before a navigation starts; a click that loads nothing leaves the step
+ // shown. The page's handlers are bound just after its load event (jQuery runs them asynchronously), as for a user.
+ const loaded=()=>new Promise(resolve=>{frame.onload=()=>setTimeout(resolve,300)});
+ try {
+  let load=loaded();frame.src=PATH;await load;
+  for (let click=1;click<=3;click++) {
+   const link=frame.contentDocument.querySelector('#mail-reply-suggest a[href$="#mail-reply-suggest"]');check(link,'Link '+click);
+   frame.contentWindow.kept=click;load=loaded();result.textContent='Click '+click+' read nothing';link.click();await load;
+   check(frame.contentWindow.kept===undefined,'Click '+click+' read the page again');
+   check(frame.contentWindow.location.hash==='#mail-reply-suggest'&&frame.contentDocument.querySelector('#mail-reply-suggest a[href$="#mail-reply-suggest"]'),'Still pending at the suggestion '+click);
+  }
+  result.textContent='PASS';
+ } catch (error) { result.textContent='FAIL: '+error.message; }
+})();
+"""
+(work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><pre id="result">PENDING</pre><iframe id="workflow" style="width:1280px;height:900px"></iframe><script>%s</script>'
+                                 % reload_script.replace('PATH', json.dumps(f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale=de_DE&notice=suggest_requested')))
+browser = subprocess.run(chromium + ['--virtual-time-budget=30000', '--dump-dom', '--user-data-dir='+str(work/'chromium-suggest-reload'), address+'/browser.html'], capture_output=True, text=True, timeout=120)
+match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
+check(match and match.group(1) == 'PASS', 'Aktualisieren reads the page again: ' + (match.group(1) if match else browser.stderr[-2000:]))
 for locale in ['de_DE', 'en_US']:
     for width in [1280, 390]:
         framed(f'suggest-pending-{locale[:2]}', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}&notice=suggest_requested', width, '#mail-reply-suggest')

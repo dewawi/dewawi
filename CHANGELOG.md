@@ -75,6 +75,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 
 ### Fehlerbehebungen
 
+- E-Mail: „Aktualisieren“ bei einem angeforderten Antwortvorschlag lud die Seite nur beim ersten Klick neu;
+  danach sprang der Link nur zur Vorschlagsstelle, und ein inzwischen fertiger Vorschlag blieb unsichtbar. Der
+  Link liest die Seite jetzt bei jedem Klick neu (seit 1.2.0).
 - Unterlagen eines Datensatzes: Über „Dateien hochladen“ im Reiter *Dateien* gewählte Dateien kamen nicht an
   („Bitte zuerst Dateien auswählen.“); sie werden wieder hochgeladen (seit 1.2.0).
 - E-Mail-Zustellmeldungen (Amazon SES/SNS): Bounces und Beschwerden an `/email-delivery` wurden auf die

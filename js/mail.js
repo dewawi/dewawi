@@ -359,6 +359,13 @@ $(function () {
 		}, 5000);
 	};
 	refreshAi(24);
+	// "Aktualisieren" of a pending reply suggestion leads to this page and its anchor; on the same address the browser would
+	// only scroll there, so the page is read again.
+	$(document).on('click', '[data-mail-reply-suggest-reload]', function (event) {
+		if (this.href.split('#')[0] !== window.location.href.split('#')[0]) return;
+		event.preventDefault();
+		window.location.reload();
+	});
 	// Compose: the draft is saved a moment after the author's last change (never before one), each save names the revision
 	// it replaces; a newer state elsewhere (second window) stops saving instead of overwriting it.
 	var $compose = $('form[data-mail-compose]');

@@ -61,7 +61,7 @@ $reason = $row && $row['state'] === 'failed' ? match (true) {
 	<h3 id="mail-reply-suggest-title"><?php echo $e($this->translate('MAIL_SUGGEST')); ?></h3>
 	<?php if ($pending): ?>
 	<p role="status"><?php echo $e(sprintf($this->translate('MAIL_SUGGEST_PENDING'), $this->translate('MAIL_SUGGEST_TONE_' . strtoupper($row['tone'])))); ?>
-		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$message['id']], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '') . '#mail-reply-suggest'); ?>"><?php echo $e($this->translate('MAIL_SUGGEST_RELOAD')); ?></a></p>
+		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$message['id']], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '') . '#mail-reply-suggest'); ?>" data-mail-reply-suggest-reload><?php echo $e($this->translate('MAIL_SUGGEST_RELOAD')); ?></a></p>
 	<?php elseif ($basis): ?>
 	<p class="dw-alert dw-alert--warning" role="status" data-mail-reply-suggest-basis><?php echo $e($this->translate('MAIL_SUGGEST_BASIS')); ?></p>
 	<?php elseif ($row && $row['state'] === 'done'): ?>
