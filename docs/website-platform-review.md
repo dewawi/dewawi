@@ -11,7 +11,7 @@ Status 2026-12-21. Review of the editorial workflows, the public presentation, S
 - **Product list**: the "+" expander has an accessible name ("Kurzinfo zu … ein- oder ausblenden").
 - **Go-live check, e-mail templates**: names the missing templates in plain words (order confirmation, contact form, inquiry confirmation) instead of internal identifiers. It says that the templates are not yet maintained in the website administration.
 
-## Improved (1.3.0)
+## Improved (1.2.1)
 
 - **Menu position** is a choice ("Hauptnavigation oben", "Schaltflächen oben rechts", "Fußzeile", "Nicht angezeigt") instead of free text that only worked when spelled like the layout. A stored custom position stays selectable and is labelled as such. The menu list shows the same names.
 - **Page list**: the parent page is shown by name and links to it ("Hauptseite" for top-level pages), instead of a number under "Überkategorie". Pages with unpublished draft changes are marked "Unveröffentlichte Änderungen". The website column is called "Website".
@@ -29,8 +29,8 @@ Each point below needs a business decision, a data model or theme change, or wor
 - **Favicon per website**: the public layout has no icon link, so every website shows the DEWAWI icon from `/favicon.ico`.
   - Proposal: one nullable column `shop.favicon varchar(255) DEFAULT NULL` holding a public media path of the tenant, chosen with the existing public media picker and checked like other block pictures.
   - `site.phtml` writes `<link rel="icon">` only when it is set; otherwise nothing changes.
-  - Planned DDL: `ALTER TABLE shop ADD COLUMN favicon varchar(255) DEFAULT NULL;`, and the same column at the end of the `shop` columns in `structure.sql`, so new and upgraded installations have the same column order. Without `AFTER`, the update session confirms it can run in the browser (M2G) on all supported MariaDB versions; it is a 1.3.0 feature, and its transition and number are fixed only when it is created.
-  - Not implemented: there is no open transition.
+  - Planned DDL: `ALTER TABLE shop ADD COLUMN favicon varchar(255) DEFAULT NULL;`, and the same column at the end of the `shop` columns in `structure.sql`, so new and upgraded installations have the same column order. Without `AFTER`, the update session confirms it can run in the browser (M2G) on all supported MariaDB versions. Its transition and number are fixed only when it is created.
+  - Not implemented: deferred until after 1.2.1; it is not part of 1.2.1 or its open transition `1.2.0-1.2.1`.
 - **Domain verification** for future SaaS self-service domains: see [website addresses](site-domain-verification.md).
 
 ### Needs a business decision
