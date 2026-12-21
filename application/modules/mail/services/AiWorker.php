@@ -338,7 +338,9 @@ final class Mail_Service_AiWorker
 				$this->db->rollBack();
 				return 'changed';
 			}
-			$this->db->query('INSERT IGNORE INTO mailaiusage (clientid, day) VALUES (?, ?)', [$client, $day]);
+			// The day's row is locked exclusively at once (INSERT IGNORE would share it, and two reservations at the same moment
+			// deadlocked when both raised that lock for the update).
+			$this->db->query('INSERT INTO mailaiusage (clientid, day) VALUES (?, ?) ON DUPLICATE KEY UPDATE calls = calls', [$client, $day]);
 			$used = (int)$this->db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = ? AND day = ? FOR UPDATE', [$client, $day]);
 			// The daily limit in effect now, also when it was just lowered.
 			$daily = (int)$row['dailylimit'];

@@ -1132,7 +1132,9 @@ TEXT;
 		try {
 			$row = $db->fetchRow('SELECT enabled, dailylimit, SHA2(credential, 256) AS keyid FROM mailaiaccess WHERE clientid = ? LOCK IN SHARE MODE', [$client]);
 			if (!$row || (int)$row['enabled'] !== 1 || $row['keyid'] === null || $row['keyid'] !== $access['keyid']) { $db->rollBack(); return 'changed'; }
-			$db->query('INSERT IGNORE INTO mailaiusage (clientid, day) VALUES (?, ?)', [$client, $day]);
+			// The day's row is locked exclusively at once (INSERT IGNORE would share it, and two reservations at the same moment
+			// deadlocked when both raised that lock for the update).
+			$db->query('INSERT INTO mailaiusage (clientid, day) VALUES (?, ?) ON DUPLICATE KEY UPDATE calls = calls', [$client, $day]);
 			if ((int)$db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = ? AND day = ? FOR UPDATE', [$client, $day]) >= (int)$row['dailylimit']) { $db->rollBack(); return 'limit'; }
 			$now = gmdate('Y-m-d H:i:s');
 			if (!$db->query("UPDATE mailsuggest SET state = 'running', started = ? WHERE id = ? AND state = 'queued' AND generation = ?", [$now, (int)$job['id'], (int)$job['generation']])->rowCount()) { $db->rollBack(); return 'gone'; }

@@ -55,6 +55,16 @@ address = f'http://127.0.0.1:{port}'
 log = (work/'ai-load-http.log').open('w')
 server = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/mail/router.php')], env=dict(os.environ, DEWAWI_MAIL_TEST=str(work), DEWAWI_MAIL_REMOTE=address, PHP_CLI_SERVER_WORKERS='12'),
                           stdout=log, stderr=log)
+# Requests sent at the same moment go each to a web server process of its own (same router, environment and sessions): a
+# worker of php -S may accept two of them together and start the second only after the first has ended, which a production
+# web server (the next free worker takes a connection) does not do, and which delayed a call here by the provider's time.
+lanes = []
+for _ in USERS:
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        lane = f'127.0.0.1:{probe.getsockname()[1]}'
+    lanes.append(('http://' + lane, subprocess.Popen(['php', '-S', lane, str(root/'tests/mail/router.php')], env=dict(os.environ, DEWAWI_MAIL_TEST=str(work), DEWAWI_MAIL_REMOTE=address),
+                                                     stdout=log, stderr=log)))
 script, calls_log, ends_log, release = work/'ai-standin.json', work/'ai-calls.log', work/'ai-ends.log', work/'ai-release'
 mail_ini = work/'configs/mail.ini'
 ini = mail_ini.read_text()
@@ -80,8 +90,8 @@ class Session:
         self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.token = re.search(r'name="dewawi-csrf-token" content="([^"]+)"', self.open(f'/mail/index?actor={actor}&tenant={tenant}&locale=de_DE')[1]).group(1)
 
-    def open(self, path, data=None, headers=None):
-        request = urllib.request.Request(address + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
+    def open(self, path, data=None, headers=None, lane=None):
+        request = urllib.request.Request((lane or address) + path, data=data, headers=headers or {}, method='POST' if data is not None else 'GET')
         try:
             response = self.opener.open(request, timeout=120)
         except urllib.error.HTTPError as error:
@@ -93,9 +103,9 @@ class Session:
         form = (re.search(r'<form[^>]*dw-mail-reply-suggest__request.*?</form>', body, re.S) or [''])[0]
         return {k: html.unescape(v) for k, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form)}
 
-    def suggest(self, fields):
+    def suggest(self, fields, lane=None):
         return self.open('/mail/index/suggest', urllib.parse.urlencode(dict(fields, tone='standard', _csrf=self.token)).encode(),
-                         {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest'})
+                         {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest'}, lane)
 
 
 def cron(calls_per_run=None):
@@ -107,12 +117,13 @@ def cron(calls_per_run=None):
 
 
 try:
-    for _ in range(100):
-        try:
-            with socket.create_connection(('127.0.0.1', port), timeout=.2):
-                break
-        except OSError:
-            time.sleep(.05)
+    for listening in [port] + [int(lane.rsplit(':', 1)[1]) for lane, _ in lanes]:
+        for _ in range(100):
+            try:
+                with socket.create_connection(('127.0.0.1', listening), timeout=.2):
+                    break
+            except OSError:
+                time.sleep(.05)
     # Tenant 1: "Last" (shared) with eight editors who may send, 8 messages to answer and 110 older ones; tenant 2: "Last B".
     # Both with their own AI access (sealed synthetic keys that are never opened: the stand-in answers).
     seed = php(r'''
@@ -216,7 +227,7 @@ echo json_encode(['boxes' => $boxes, 'answer' => $answer, 'older' => $older, 'ac
     def one(user):
         barrier.wait()
         begin = time.time()
-        status, body, _ = sessions[user].suggest(forms[user])
+        status, body, _ = sessions[user].suggest(forms[user], lanes[USERS.index(user)][0])
         outcome[user] = {'begin': begin, 'end': time.time(), 'status': status, 'written': 'data-mail-reply-suggest>' in body,
                          'queued': 'data-mail-reply-suggest-poll' in body}
     threads = [threading.Thread(target=one, args=(user,)) for user in USERS]
@@ -253,7 +264,7 @@ echo json_encode(['boxes' => $boxes, 'answer' => $answer, 'older' => $older, 'ac
     def window(index):
         barrier.wait()
         begin = time.time()
-        status, body, _ = windows[index].suggest(forms[index])
+        status, body, _ = windows[index].suggest(forms[index], lanes[index][0])
         outcome[index] = {'took': time.time() - begin, 'status': status, 'written': 'data-mail-reply-suggest>' in body, 'queued': 'data-mail-reply-suggest-poll' in body}
     threads = [threading.Thread(target=window, args=(index,)) for index in range(3)]
     for thread in threads:
@@ -337,8 +348,9 @@ echo json_encode(['boxes' => $boxes, 'answer' => $answer, 'older' => $older, 'ac
     print(f'PASS: {checks} AI timing, parallel use and background capacity checks')
 finally:
     mail_ini.write_text(ini)
-    server.terminate()
-    server.wait(timeout=20)
+    for process in [server] + [process for _, process in lanes]:
+        process.terminate()
+        process.wait(timeout=20)
     script.unlink(missing_ok=True)
     if 'boxes' in globals():
         php(f"$db->query('DELETE FROM mailsuggest WHERE mailboxid IN ({boxes['1']}, {boxes['2']})'); $db->query('DELETE FROM mailai WHERE mailboxid IN ({boxes['1']}, {boxes['2']})');"
