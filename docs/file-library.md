@@ -119,8 +119,8 @@ have been taken over (or are offered read-only through the stored-file route).
 
 - *Ältere Dateien* below the documents block in the tab *Dateien* of contacts, items, sales and
   purchase documents, processes and campaigns (the existing files of the record folders);
-- frames without a documents block: processes/process view, tasks/task view (dead entry, see the
-  matrix).
+- frames without a documents block: tasks/task view (dead entry, see the matrix); the view of a
+  process shows the same tab *Dateien* as its edit page.
 
 **Media manager** (`library/MediaManager`), callers left: the page admin/media (*Medienverwaltung*,
 `media/index.phtml` through the view helper `MediaManager()`) only. The block images and the website

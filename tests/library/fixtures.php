@@ -2,7 +2,7 @@
 
 // Synthetic tenants, accounts, records and library documents of the record documents checks. 4101 administrates tenant 41
 // (library manager, all rights); 4102 may view, add and edit contacts and items, without documents rights; 4103 only views
-// contacts; 4201 administrates tenant 42. No real data.
+// contacts; 4201 administrates tenant 42. Process 4141 of tenant 41. No real data.
 require __DIR__ . '/bootstrap.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
@@ -17,11 +17,12 @@ foreach ([41, 42] as $client) $db->insert('client', ['id' => $client, 'parentid'
 $all = ['view', 'add', 'edit', 'delete'];
 foreach ([4101 => [41, 1, $all, null], 4102 => [41, 0, ['view', 'add', 'edit'], null], 4103 => [41, 0, ['view'], ['documents' => ['view']]], 4201 => [42, 1, $all, null]] as $id => [$client, $admin, $rights, $default]) {
 	$db->insert('user', ['id' => $id, 'name' => 'Konto ' . $id, 'password' => 'fixture', 'clientid' => $client, 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
-	$db->insert('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0, 'contacts' => json_encode(['contact' => $rights]), 'items' => json_encode(['item' => $rights]), 'default' => $default ? json_encode($default) : null]);
+	$db->insert('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0, 'contacts' => json_encode(['contact' => $rights]), 'items' => json_encode(['item' => $rights]), 'processes' => json_encode(['process' => $rights]), 'default' => $default ? json_encode($default) : null]);
 }
 if ($db->fetchOne("SHOW COLUMNS FROM user LIKE 'systemoperator'")) $db->update('user', ['systemoperator' => 1], 'id = 4101');
 foreach ([4111 => 41, 4211 => 42] as $id => $client) $db->insert('contact', ['id' => $id, 'contactid' => $id, 'catid' => 0, 'name1' => 'Synthetischer Kunde ' . $id, 'clientid' => $client, 'deleted' => 0] + $required('contact'));
 $db->insert('item', ['id' => 4121, 'sku' => 'SYN-4121', 'title' => 'Synthetischer Artikel', 'clientid' => 41, 'deleted' => 0] + $required('item'));
+$db->insert('process', ['id' => 4141, 'contactid' => 0, 'title' => 'Synthetischer Vorgang', 'clientid' => 41, 'deleted' => 0] + $required('process'));
 
 libraryActor(4101);
 $manager = Application_Service_Documents::home();

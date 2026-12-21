@@ -228,6 +228,11 @@ for record, recordid in [('items/item', 4121), ('contacts/contact', 4111)]:
         result = drive(f'tab-{record.split("/")[0]}-{writable}', f'/record?actor=4101&record={record}&id={recordid}&writable={writable}', 1280, [
             ['eval', 'd.querySelectorAll("[data-record-documents] [data-record-documents-body]").length', 'block', True], ['eval', 'd.querySelectorAll("#tabFiles iframe").length', 'frames']])
         check(result['block'] == 1 and result['frames'] == int(writable), f'{record} writable={writable}: {result}')
+# A process (edit and view share its Files helper): the documents first, the older files below.
+result = drive('tab-processes', '/record?actor=4101&record=processes/process&id=4141', 1280, [
+    ['eval', 'd.querySelectorAll("[data-record-documents] [data-record-documents-body]").length', 'block', True], ['eval', 'd.querySelectorAll("#tabFiles iframe").length', 'frames'],
+    ['eval', '!!(d.querySelector("[data-record-documents]").compareDocumentPosition(d.querySelector("#tabFiles iframe")) & Node.DOCUMENT_POSITION_FOLLOWING)', 'below']])
+check(result['block'] == 1 and result['frames'] == 1 and result['below'], f'Process files tab: {result}')
 # German and English, desktop and phone: the block with its own files and the buttons.
 for locale in ['de_DE', 'en_US']:
     for width in [1280, 390]:

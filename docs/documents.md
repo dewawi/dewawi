@@ -253,9 +253,9 @@ several records open in tabs never mix (the legacy managers kept one folder per 
 - A child tenant sharing the contacts of its parent sees the record's own files; library documents
   are always those of the user's own tenant.
 
-The tab *Dateien* of contacts (the pilot), items, sales and purchase documents, processes and
-campaigns shows the block first; the legacy file manager stays below as *Ältere Dateien* for the
-existing files until they are taken over (see [file-library.md](file-library.md)).
+The tab *Dateien* of contacts (the pilot), items, sales and purchase documents, processes (edit and
+view) and campaigns shows the block first; the legacy file manager stays below as *Ältere Dateien* for
+the existing files until they are taken over (see [file-library.md](file-library.md)).
 
 ## File storage (`files/library`)
 
