@@ -232,6 +232,8 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-worker-') as directory:
             check(state['issues']==[] and state['plan']['pending']==[step],'Step refused with its own privileges: '+step+' '+str(state['issues'])+str(state.get('privileges')))
             req,_=approve(); driver(); release_request(req); r=driver()
             check(r['job']['status']=='completed','Step failed with exactly '+str(rights)+': '+step+' '+r['job']['code'])
+            # Later steps wait for the operator designation that 038 requires, as on any installation.
+            if step.endswith('/038-user-system-operator.sql'): sql('UPDATE user SET systemoperator=1 WHERE id=42',database)
         new_case(); first=client(); second=client(); a=form(first); b=form(second)
         with concurrent.futures.ThreadPoolExecutor() as pool:
             results=list(pool.map(lambda pair:request('/admin/updates/approve',pair[1],pair[0])[0],[(first,a),(second,b)]))
