@@ -38,6 +38,8 @@ def php(code):
 
 seed = php(r'''
 $now = gmdate('Y-m-d H:i:s');
+// The AI access of tenant 1 as found: restored at the end.
+$access = $db->fetchAll('SELECT * FROM mailaiaccess WHERE clientid = 1');
 foreach (range(3481, 3486) as $user) $db->insert('user', ['id' => $user, 'name' => 'Person ' . $user, 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
 $db->insert('mailbox', ['clientid' => 1, 'name' => 'Gleichzeitig', 'address' => 'parallel@parallel-flow.test', 'type' => 'shared', 'aimode' => 'manual', 'created' => $now, 'sendmode' => 'own',
 	'sendaddress' => 'parallel@parallel-flow.test', 'sendername' => 'Parallel', 'smtphost' => 'mail.test', 'smtpport' => 465, 'smtpsecure' => 'ssl', 'smtpauth' => 1, 'smtpuser' => 'parallel@parallel-flow.test',
@@ -56,7 +58,7 @@ foreach (range(1, 12 * 6 + 1) as $n) {
 		. "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nGuten Tag,\r\nbitte um Rückmeldung zu Frage $n.\r\n";
 	$ids[] = (new Mail_Service_Import($db))->import(1, $box, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 9, 'uid' => 500 + $n, 'arrival' => true, 'seen' => false])['id'];
 }
-echo json_encode(['box' => $box, 'messages' => $ids]);
+echo json_encode(['box' => $box, 'messages' => $ids, 'access' => $access]);
 ''')
 BOX, M = seed['box'], seed['messages']
 
@@ -87,4 +89,5 @@ try:
     check(php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailsuggest WHERE mailmessageid = {M[-1]}'));") == 1, 'Exactly one row')
     print(f'PASS: {checks} parallel first reply suggestion requests ({ROUNDS} rounds of {len(USERS)} users) without database errors')
 finally:
-    php(f"$db->query('DELETE FROM mailsuggest WHERE mailboxid = {BOX}'); $db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); echo 'null';")
+    php(f"$db->query('DELETE FROM mailsuggest WHERE mailboxid = {BOX}'); $db->query('DELETE FROM mailaiaccess WHERE clientid = 1');"
+        f" foreach (json_decode({json.dumps(json.dumps(seed['access']))}, true) as $row) $db->insert('mailaiaccess', $row); echo 'null';")

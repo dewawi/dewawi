@@ -115,6 +115,8 @@ try:
     # synthetic key that is never opened here: the stand-in answers).
     seed = php(r'''
 $now = gmdate('Y-m-d H:i:s');
+// The AI access of tenant 1 as found: restored at the end.
+$access = $db->fetchAll('SELECT * FROM mailaiaccess WHERE clientid = 1');
 $db->query('INSERT INTO mailaiaccess (clientid, enabled, dailylimit, credential, created, modified, modifiedby) VALUES (1, 1, 1000, ?, ?, ?, 4)'
 	. ' ON DUPLICATE KEY UPDATE enabled = 1, dailylimit = 1000, credential = COALESCE(credential, VALUES(credential)), modified = VALUES(modified)',
 	[DEEC_Mail_Credentials::seal($db, Mail_Service_Ai::PURPOSE, Mail_Service_Ai::context(1), 'fake-now-flow-' . bin2hex(random_bytes(12))), $now, $now]);
@@ -134,7 +136,7 @@ foreach (range(1, 16) as $n) {
 		. "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nGuten Tag,\r\nbitte nennen Sie uns einen Termin für die Wartung Nummer $n.\r\nViele Grüße\r\nKunde $n\r\n";
 	$ids[] = (new Mail_Service_Import($db))->import(1, $box, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 9, 'uid' => 600 + $n, 'arrival' => true, 'seen' => false])['id'];
 }
-echo json_encode(['box' => $box, 'messages' => $ids, 'today' => (int)$db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = 1 AND day = ?', [gmdate('Y-m-d')])]);
+echo json_encode(['box' => $box, 'messages' => $ids, 'access' => $access, 'today' => (int)$db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = 1 AND day = ?', [gmdate('Y-m-d')])]);
 ''')
     BOX, M = seed['box'], seed['messages']
     editor, reader, foreign = Session(3451), Session(3452), Session(3453, tenant=2)
@@ -486,5 +488,6 @@ finally:
     server.wait(timeout=20)
     release.unlink(missing_ok=True)
     if 'BOX' in globals():
-        php(f"$db->query('DELETE FROM mailsuggest WHERE mailboxid = {BOX}'); $db->query('DELETE FROM mailai WHERE mailboxid = {BOX}'); $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => {BOX}]); $db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); echo 'null';")
+        php(f"$db->query('DELETE FROM mailsuggest WHERE mailboxid = {BOX}'); $db->query('DELETE FROM mailai WHERE mailboxid = {BOX}'); $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => {BOX}]); $db->query('DELETE FROM mailaiaccess WHERE clientid = 1');"
+            f" foreach (json_decode({json.dumps(json.dumps(seed['access']))}, true) as $row) $db->insert('mailaiaccess', $row); echo 'null';")
     log.close()
