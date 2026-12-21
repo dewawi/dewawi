@@ -47,7 +47,6 @@
 	'QUOTES_SUBTOTAL' => 'Nettobetrag',
 	'QUOTES_TAXES' => 'Umsatzsteuer',
 	'QUOTES_TAX_FREE' => 'Umsatzsteuer frei',
-	'QUOTES_CURRENCY' => 'Währung',
 	'QUOTES_TOTAL' => 'Gesamtbetrag',
 	'QUOTES_PREPAYMENT' => 'Erhaltene Anzahlung',
 	'QUOTES_TEMPLATE' => 'Vorlage',

@@ -43,7 +43,7 @@ class Tasks_Form_Task extends DEEC_Form
 			'label' => 'TASKS_STATE',
 			'options' => [
 				'100' => 'STATES_CREATED',
-				'101' => 'STATES_IN_TASK',
+				'101' => 'STATES_IN_PROCESS',
 				'102' => 'STATES_PLEASE_CHECK',
 				'103' => 'STATES_PLEASE_DELETE',
 				'104' => 'STATES_RELEASED',
@@ -58,7 +58,7 @@ class Tasks_Form_Task extends DEEC_Form
 		foreach([
 			'startdate' => 'TASKS_START_DATE',
 			'duedate' => 'TASKS_DUE_DATE',
-			'taskdate' => 'TASKS_QUOTE_DATE',
+			'taskdate' => 'TASKS_TASK_DATE',
 		] as $name => $label) {
 			$this->addElement([
 				'type' => 'text',

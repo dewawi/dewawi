@@ -35,6 +35,12 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Website-Verwaltung: Menüpunkte und Kategorien zeigen „Keine Kategorie“, „Keine Website“ und die
   Darstellungsvarianten eines Menüpunkts (Standard, Als Aktion, Hervorgehoben) übersetzt statt als interne
   Textschlüssel.
+- Formulare und Navigationspfad: Feldnamen, Auswahlwerte und Abschnittsüberschriften in Aufgaben, Vorgängen,
+  Artikeln, Lagerbuchungen, Preisregeln und Gutschriften (z. B. Artikelart, Anschrift, Währung, Termindatum)
+  erscheinen übersetzt statt als interne Textschlüssel; ein Test prüft alle Formulartexte in beiden Sprachen.
+  Der Navigationspfad über dem Seitentitel benennt Menügruppe und Seite wie das Hauptmenü, verlinkt nur
+  vorhandene Seiten und wiederholt keine Bezeichnung. Ein nicht gefundener oder nicht zugänglicher Datensatz
+  wird mit verständlichem Hinweis statt mit einem Textschlüssel gemeldet.
 - Websites: Produkt-Feed (`/products-de.xml`) und Produktdaten für Suchmaschinen enthalten nur noch Werte, die
   der Artikel wirklich hat. Die festen Angaben „auf Lager“, Menge 10, Zustand „neu“ und Versandkosten 29 EUR
   entfallen, ebenso der Websitename und der Hersteller als Marke. Ein Preis erscheint nur mit Betrag und

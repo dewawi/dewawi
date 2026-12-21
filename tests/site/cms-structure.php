@@ -283,9 +283,14 @@ $crumbView->action = 'edit';
 $crumbView->breadcrumbTrail = [['label' => 'Site <b>', 'url' => '/admin/shop/edit/id/1'], ['label' => 'Home', 'url' => '/admin/page/edit/id/2?a=1&b=2'], ['label' => '']];
 $crumbHtml = $crumbs->Breadcrumbs();
 checkCms(str_contains($crumbHtml, '<a href="/admin/shop/edit/id/1">Site &lt;b&gt;</a>') && str_contains($crumbHtml, 'href="/admin/page/edit/id/2?a=1&amp;b=2">Home</a>')
-	&& str_ends_with($crumbHtml, '<span>…</span>') && !str_contains($crumbHtml, 'PAGEBLOCK'), 'Block editor breadcrumbs lack the escaped website and page context');
+	&& str_ends_with($crumbHtml, '<span aria-current="page">…</span>') && !str_contains($crumbHtml, 'PAGEBLOCK'), 'Block editor breadcrumbs lack the escaped website and page context');
+// Without a context trail the path names the admin page as the admin navigation does, then the action.
 $crumbView->breadcrumbTrail = null;
-checkCms(str_contains($crumbs->Breadcrumbs(), '>PAGEBLOCK</a></span><span> &raquo; </span><span>EDIT</span>'), 'Breadcrumbs without a context trail changed');
+$crumbView->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
+require_once $root . '/application/modules/admin/services/Navigation.php';
+Zend_Registry::set('DEEC_Translate', new class { public function has(string $key): bool { return $key === 'EDIT'; } });
+$crumbHtml = $crumbs->Breadcrumbs();
+checkCms(str_ends_with($crumbHtml, '<span aria-hidden="true"> &raquo; </span><span aria-current="page">EDIT</span>') && !str_contains($crumbHtml, '…'), 'Breadcrumbs without a context trail changed');
 $pageblockSource = file_get_contents($root . '/application/modules/admin/controllers/PageblockController.php');
 checkCms(str_contains($pageblockSource, "'breadcrumbTrail' => \$trail") && str_contains($pageblockSource, "\$edit('page', \$pageId)") && str_contains($pageblockSource, "\$edit(\$this->getRequest()->getControllerName(), (int)\$parent['id'])"), 'Block editor no longer links back to its page and parent block');
 

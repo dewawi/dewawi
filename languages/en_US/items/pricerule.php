@@ -32,4 +32,10 @@
 	'PRICE_RULES_BY_FIXED' => 'Fixed-amount discount',
 	'PRICE_RULES_TO_PERCENT' => 'Percentage surcharge',
 	'PRICE_RULES_TO_FIXED' => 'Fixed-amount surcharge',
+	'PRICE_RULES_VALUE' => 'Value',
+	'PRICE_RULES_PRICE_RANGE' => 'Price range',
+	'PRICE_RULES_ITEMS' => 'Items',
+	'PRICE_RULES_CONTACTS' => 'Contacts',
+	'PRICE_RULES_VALIDITY' => 'Validity',
+	'PRICE_RULES_CONTROL' => 'Control',
 );

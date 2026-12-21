@@ -296,6 +296,17 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 		];
 	}
 
+	/** Group label (null for top-level links) and menu label of a list page, for the breadcrumbs; [null, null] when not in the menu. */
+	public function trail(string $module, string $controller): array
+	{
+		foreach ($this->getMenuConfig() as $item) {
+			foreach ($item['children'] ?? [$item] as $child) {
+				if (($child['module'] ?? '') === $module && ($child['controller'] ?? '') === $controller) return [isset($item['children']) ? $item['label'] : null, $child['label']];
+			}
+		}
+		return [null, null];
+	}
+
 	protected function isActive(string $module, string $controller): bool
 	{
 		return ($this->view->module === $module && $this->view->controller === $controller);

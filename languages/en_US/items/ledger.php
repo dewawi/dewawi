@@ -48,4 +48,5 @@
 	'ITEMS_LEDGER_UOM' => 'Unit of measure',
 	'ITEMS_LEDGER_ACTIVATED' => 'Activate inventory management',
 	'ITEMS_LEDGER_EMPTY' => 'No stock movements available.',
+	'ITEMS_LEDGER_BOOKING' => 'Booking',
 );

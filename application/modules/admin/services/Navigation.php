@@ -88,6 +88,12 @@ class Admin_Service_Navigation
 		return null;
 	}
 
+	/** Label, controller and fixed parameters of a function, for the breadcrumbs. */
+	public function target(string $id): array
+	{
+		return [self::ITEMS[$id]['label'], self::ITEMS[$id]['controller'], self::ITEMS[$id]['params'] ?? []];
+	}
+
 	private function allowed(?string $requirement): bool
 	{
 		$user = Zend_Registry::isRegistered('User') ? (array)Zend_Registry::get('User') : [];

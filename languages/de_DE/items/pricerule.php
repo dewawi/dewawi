@@ -32,4 +32,10 @@
 	'PRICE_RULES_ITEMS_ALL_MANUFACTURERS' => 'Alle Hersteller',
 	'MENU_PRICE_RULES' => 'Preisregeln',
 	'ITEMS_PRICE_RULES' => 'Preisregeln',
+	'PRICE_RULES_VALUE' => 'Wert',
+	'PRICE_RULES_PRICE_RANGE' => 'Preisbereich',
+	'PRICE_RULES_ITEMS' => 'Artikel',
+	'PRICE_RULES_CONTACTS' => 'Kontakte',
+	'PRICE_RULES_VALIDITY' => 'Gültigkeit',
+	'PRICE_RULES_CONTROL' => 'Steuerung',
 );

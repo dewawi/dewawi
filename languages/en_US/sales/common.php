@@ -38,4 +38,8 @@
 	'ACTIONS_CREATE_SALES_ORDER' => 'Create sales order',
 	'ACTIONS_GENERATE_SALES_ORDER' => 'Generate sales order',
 	'ACTIONS_GENERATE_DOCUMENTS' => 'Generate documents',
+	//Shared document fields, also used by tasks, tags and shop categories
+	'QUOTES_CURRENCY' => 'Currency',
+	'CREDIT_NOTES_HEADER' => 'Header',
+	'CREDIT_NOTES_FOOTER' => 'Footer',
 );

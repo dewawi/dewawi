@@ -48,4 +48,5 @@
 	'MENU_STOCK_MOVEMENTS' => 'Lagerbewegungen',
 	'ITEMS_LEDGER' => 'Buchungsverlauf',
 	'ITEMS_LEDGER_EMPTY' => 'Keine Buchungen vorhanden.',
+	'ITEMS_LEDGER_BOOKING' => 'Buchung',
 );

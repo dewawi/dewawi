@@ -33,6 +33,7 @@
 	'NAV_MOBILE' => 'Mobile navigation',
 	'NAV_CLOSE_MENU' => 'Close menu',
 	'NAV_MAIN' => 'Main navigation',
+	'NAV_BREADCRUMBS' => 'Breadcrumb',
 	'NAV_MENU' => 'Menu',
 	'MENU_SHOP_ORDERS' => 'Shop orders',
 	'MENU_MAIL' => 'Email',

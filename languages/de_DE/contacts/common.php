@@ -63,4 +63,13 @@
 	'CONTACTS_HISTORY_ASSIGN_SEARCH' => 'Betreff, Absender oder Text',
 	'CONTACTS_HISTORY_ASSIGN_NONE' => 'Keine passende Nachricht, die Sie zuordnen dürfen.',
 	'CONTACTS_HISTORY_ASSIGN_BUTTON' => 'Zuordnen',
+	//Address fields, also used by tasks, processes and shop forms
+	'CONTACTS_NAME' => 'Name',
+	'CONTACTS_STREET' => 'Straße',
+	'CONTACTS_POSTCODE' => 'PLZ',
+	'CONTACTS_CITY' => 'Ort',
+	'CONTACTS_COUNTRY' => 'Land',
+	'CONTACTS_DEPARTMENT' => 'Abteilung',
+	'CONTACTS_TAX_FREE' => 'Umsatzsteuer frei',
+	'CONTACTS_CUSTOMER' => 'Kunde',
 );

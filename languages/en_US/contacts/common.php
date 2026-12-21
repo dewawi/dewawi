@@ -61,4 +61,13 @@
 	'CONTACTS_HISTORY_ASSIGN_SEARCH' => 'Subject, sender or text',
 	'CONTACTS_HISTORY_ASSIGN_NONE' => 'No matching message that you may assign.',
 	'CONTACTS_HISTORY_ASSIGN_BUTTON' => 'Assign',
+	//Address fields, also used by tasks, processes and shop forms
+	'CONTACTS_NAME' => 'Name',
+	'CONTACTS_STREET' => 'Street',
+	'CONTACTS_POSTCODE' => 'Post code',
+	'CONTACTS_CITY' => 'City',
+	'CONTACTS_COUNTRY' => 'Country',
+	'CONTACTS_DEPARTMENT' => 'Department',
+	'CONTACTS_TAX_FREE' => 'Tax free',
+	'CONTACTS_CUSTOMER' => 'Customer',
 );

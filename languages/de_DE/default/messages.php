@@ -99,6 +99,7 @@
 	'MESSAGES_FORM_IS_INVALID' => 'Bitte überprüfen Sie Ihre Eingaben.',
 	'MESSAGES_NO_ITEM_FOUND' => 'Artikel <b>%s</b> konnte nicht gefunden werden.',
 	'MESSAGES_CONTACT_NOT_FOUND' => 'Kontakt konnte nicht gefunden werden.',
+	'MESSAGES_RECORD_NOT_FOUND' => 'Der Datensatz wurde nicht gefunden. Er wurde gelöscht oder Sie haben keinen Zugriff darauf.',
 	'MESSAGES_INVALID_CONTACT_ROLES' => 'Die ausgewählten Kontaktrollen sind ungültig.',
 	'MESSAGES_EMAIL_CONTACTPERSON_ASSIGNMENT_INVALID' => 'Die E-Mail-Adresse kann der ausgewählten Kontaktperson nicht zugeordnet werden.',
 	'MESSAGES_EMAIL_CONTACTPERSON_ASSIGNMENT_FAILED' => 'Die E-Mail-Zuordnung konnte nicht gespeichert werden.',

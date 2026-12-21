@@ -25,8 +25,6 @@
 	'CREDIT_NOTES_CREDIT_NOTE_DATE' => 'Belegdatum',
 	'CREDIT_NOTES_ORDER_DATE' => 'Bestelldatum',
 	'CREDIT_NOTES_DELIVERY_DATE' => 'Lieferdatum',
-	'CREDIT_NOTES_HEADER' => 'Kopftext',
-	'CREDIT_NOTES_FOOTER' => 'Fußtext',
 	'CREDIT_NOTES_INFO' => 'Info',
 	'CREDIT_NOTES_NOTES' => 'Notizen',
 	'CREDIT_NOTES_CONTACT_INFO' => 'Kontakt-Info',

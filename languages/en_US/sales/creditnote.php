@@ -18,8 +18,6 @@
 	'CREDIT_NOTES_CREDIT_NOTE_DATE' => 'Credit note date',
 	'CREDIT_NOTES_ORDER_DATE' => 'Order date',
 	'CREDIT_NOTES_DELIVERY_DATE' => 'Delivery date',
-	'CREDIT_NOTES_HEADER' => 'Header',
-	'CREDIT_NOTES_FOOTER' => 'Footer',
 	'CREDIT_NOTES_INFO' => 'Information',
 	'CREDIT_NOTES_CONTACT_INFO' => 'Contact Info',
 	'CREDIT_NOTES_SELECT' => 'Select',

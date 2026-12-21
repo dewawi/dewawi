@@ -19,4 +19,10 @@
 	'ITEMS_TAGS' => 'Tags',
 	'ITEMS_PRICE_RULES_APPLY' => 'Preisregeln anwenden',
 	'TAG_ALREADY_EXISTS' => 'Dieser Tag ist bereits vorhanden.',
+	//Item types and description, also used by tasks, processes and campaigns
+	'ITEMS_STOCK_ITEM' => 'Lagerware',
+	'ITEMS_DELIVERY_ITEM' => 'Bestellware',
+	'ITEMS_SERVICE' => 'Service',
+	'ITEMS_DESCRIPTION' => 'Beschreibung',
+	'ITEMS_NONE' => '- keine -',
 );

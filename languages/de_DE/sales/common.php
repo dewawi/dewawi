@@ -46,4 +46,8 @@
 	'ACTIONS_CREATE_SALES_ORDER' => 'Auftragsbestätigung erstellen',
 	'ACTIONS_GENERATE_SALES_ORDER' => 'Auftragsbestätigung generieren',
 	'ACTIONS_GENERATE_DOCUMENTS' => 'Belege generieren',
+	//Shared document fields, also used by tasks, tags and shop categories
+	'QUOTES_CURRENCY' => 'Währung',
+	'CREDIT_NOTES_HEADER' => 'Kopftext',
+	'CREDIT_NOTES_FOOTER' => 'Fußtext',
 );

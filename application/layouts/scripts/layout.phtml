@@ -125,9 +125,9 @@ $currentDate = $date->get(Zend_Date::WEEKDAY) . ', '
 			<?php echo $this->MainMenu(); ?>
 
 			<div class="dw-page-meta">
-				<div class="dw-breadcrumbs" id="breadcrumbs">
+				<nav class="dw-breadcrumbs" id="breadcrumbs" aria-label="<?php echo $this->escape($this->translate('NAV_BREADCRUMBS')); ?>">
 					<?php echo $this->Breadcrumbs(); ?>
-				</div>
+				</nav>
 			</div>
 		<?php endif; ?>
 

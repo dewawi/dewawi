@@ -16,4 +16,10 @@
 	'ITEMS_TAGS' => 'Tags',
 	'ITEMS_PRICE_RULES_APPLY' => 'Apply price rules',
 	'TAG_ALREADY_EXISTS' => 'This tag already exists.',
+	//Item types and description, also used by tasks, processes and campaigns
+	'ITEMS_STOCK_ITEM' => 'Stock item',
+	'ITEMS_DELIVERY_ITEM' => 'Delivery item',
+	'ITEMS_SERVICE' => 'Service',
+	'ITEMS_DESCRIPTION' => 'Description',
+	'ITEMS_NONE' => '- None -',
 );

@@ -583,7 +583,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 
 	protected function getNotFoundMessage(): string
 	{
-		return 'MESSAGES_' . strtoupper($this->getRequest()->getControllerName()) . '_NOT_FOUND';
+		return Zend_Registry::get('DEEC_Translate')->has($key = 'MESSAGES_' . strtoupper($this->getRequest()->getControllerName()) . '_NOT_FOUND') ? $key : 'MESSAGES_RECORD_NOT_FOUND';
 	}
 
 	protected function loadRow(int $id): ?array
