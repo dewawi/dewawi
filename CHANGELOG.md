@@ -14,6 +14,8 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Artikelimport (CSV und Excel): Ein erneuter Import unveränderter Artikel und Optionen schreibt nichts mehr.
   Änderungsdatum und -benutzer bleiben erhalten, das Ergebnis zählt diese Einträge als unverändert. Options-IDs
   und -Reihenfolge bleiben wie bisher erhalten.
+- Artikel-, Attribut- und Optionsimport (CSV): Das Ergebnis erscheint übersetzt als Übersicht der neuen,
+  geänderten und unveränderten Einträge statt als englischer Satz.
 
 ## 1.2.1 – 21.12.2026
 

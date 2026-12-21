@@ -215,4 +215,8 @@
 	'ITEMS_IMPORT_CONTEXT_function' => 'Funktion',
 	'ITEMS_IMPORT_CONTEXT_placeholder' => 'Platzhalter',
 	'ITEMS_IMPORT_CONTEXT_option' => 'Option',
+	'ITEMS_IMPORT_SUCCESS' => 'Der Import wurde vollständig gespeichert.',
+	'ITEMS_IMPORT_COUNT_mediaLists' => 'Ersetzte Bild- und Downloadlisten',
+	'ITEMS_IMPORT_COUNT_newOptions' => 'Neue Optionen',
+	'ITEMS_IMPORT_COUNT_changedOptions' => 'Geänderte Optionen',
 );

@@ -8,7 +8,7 @@ echo $this->Messages();
 <?php elseif($this->importError): ?>
 <p role="alert"><?php echo $this->escape($this->importError); ?></p>
 <?php elseif($this->importResult): ?>
-<p><?php echo (int)$this->importResult['created']; ?> rows imported successfully.</p>
+<?php echo $this->partial('partials/import-result.phtml', ['result' => $this->importResult, 'always' => ['created'], 'labels' => ['created' => 'ITEMS_EXCEL_COUNT_attributes']]); ?>
 <?php endif; ?>
 
 <p>

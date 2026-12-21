@@ -8,9 +8,7 @@ echo $this->Messages();
 <?php elseif($this->importError): ?>
 <p role="alert"><?php echo $this->escape($this->importError); ?></p>
 <?php elseif($this->importResult): ?>
-<p><?php echo (int)$this->importResult['created']; ?> created,
-<?php echo (int)$this->importResult['updated']; ?> updated,
-<?php echo (int)$this->importResult['replaced']; ?> lists replaced successfully.</p>
+<?php echo $this->partial('partials/import-result.phtml', ['result' => $this->importResult, 'always' => ['created', 'updated', 'unchanged'], 'labels' => ['replaced' => 'ITEMS_EXCEL_COUNT_optionLists', 'created' => 'ITEMS_IMPORT_COUNT_newOptions', 'updated' => 'ITEMS_IMPORT_COUNT_changedOptions', 'unchanged' => 'ITEMS_EXCEL_COUNT_unchangedOptions', 'removed' => 'ITEMS_EXCEL_COUNT_removedOptions']]); ?>
 <?php endif; ?>
 
 <p>

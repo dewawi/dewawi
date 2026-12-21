@@ -363,9 +363,10 @@ $presentation->view->setScriptPath($root.'/application/modules/items/views/scrip
 foreach($presentation->view->form->getElements() as $element) $element->setView($presentation->view);
 $presentation->view->importError = '<script>invalid CSV</script>';
 $html = $presentation->view->render('attribute/import.phtml');
-checkImport(str_contains($html, 'role="alert"') && str_contains($html, '&lt;script&gt;invalid CSV&lt;/script&gt;') && !str_contains($html, 'rows imported successfully'), 'Import error is unsafe or accompanied by success');
+checkImport(str_contains($html, 'role="alert"') && str_contains($html, '&lt;script&gt;invalid CSV&lt;/script&gt;') && !str_contains($html, 'role="status"'), 'Import error is unsafe or accompanied by success');
 $presentation->view->importError = null;
 $presentation->view->importResult = ['created' => 2];
-checkImport(str_contains($presentation->view->render('attribute/import.phtml'), '2 rows imported successfully.'), 'Committed import result is missing');
+$html = $presentation->view->render('attribute/import.phtml');
+checkImport(str_contains($html, '<p role="status">ITEMS_IMPORT_SUCCESS</p>') && str_contains($html, '<dt>ITEMS_EXCEL_COUNT_attributes</dt><dd>2</dd>'), 'Committed import result is missing');
 
 echo "PASS: $checks attribute import, rollback, tenant, decimal, public Inquiry and concurrency checks\n";

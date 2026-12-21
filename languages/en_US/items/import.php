@@ -214,4 +214,8 @@
 	'ITEMS_IMPORT_CONTEXT_function' => 'Function',
 	'ITEMS_IMPORT_CONTEXT_placeholder' => 'Placeholder',
 	'ITEMS_IMPORT_CONTEXT_option' => 'Option',
+	'ITEMS_IMPORT_SUCCESS' => 'The import was saved completely.',
+	'ITEMS_IMPORT_COUNT_mediaLists' => 'Replaced image and download lists',
+	'ITEMS_IMPORT_COUNT_newOptions' => 'New options',
+	'ITEMS_IMPORT_COUNT_changedOptions' => 'Changed options',
 );
