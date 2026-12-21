@@ -202,7 +202,7 @@ $detail = $inbox->message($ids['html.eml']);
 check($detail['subject'] === 'Grüße aus Köln 😀' && str_contains($detail['bodyhtml'], '😀') && $detail['fromname'] === 'Jürgen Müller', 'utf8mb4 content survives the utf8 application connection');
 $pdfId = (int)$db->fetchOne('SELECT id FROM mailattachment WHERE mailmessageid = ? AND ordering = 2', [$ids['attachments.eml']]);
 $download = $inbox->attachment($pdfId);
-check($download === ['filename' => 'Rechnung Ä.pdf', 'content' => "%PDF-1.4\n% synthetic invoice\n%%EOF\n"], 'Verified attachment extraction');
+check($download === ['filename' => 'Rechnung Ä.pdf', 'contenttype' => 'application/pdf', 'content' => "%PDF-1.4\n% synthetic invoice\n%%EOF\n", 'message' => (int)$ids['attachments.eml']], 'Verified attachment extraction');
 $evilId = (int)$db->fetchOne('SELECT id FROM mailattachment WHERE mailmessageid = ? AND ordering = 3', [$ids['attachments.eml']]);
 rejects(fn() => $inbox->attachment($evilId), '409', 'Unverifiable attachment is not delivered');
 check($inbox->unverifiedAttachments($inbox->message($ids['attachments.eml'])) === [3, 5] && $inbox->unverifiedAttachments($inbox->message($ids['plain.eml'])) === [], 'Unverifiable attachments identified for the detail view');

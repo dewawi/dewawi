@@ -2280,6 +2280,18 @@ words such as *Anlage*, *Anhang*, *beigefügt*, *beiliegend*, *attached*, *enclo
 is checked, a suggestion chooses no company document, since the attachment may name another variant.
 Images, unverified parts and attachments of messages the user cannot see are never offered.
 
+**Beim Datensatz ablegen.** When the message is assigned to a contact, contact person, quote, sales
+order, invoice, quote request, purchase order, process or task to whose documents the user may add
+(the same right as on the record's own files tab: `Application_Service_RecordDocuments::open()` and
+`may('upload')`, the record's add right), each downloadable attachment offers *Bei … ablegen* (one such record) or a choice
+of those records and *Ablegen* (POST with the CSRF token, `mail/index/file`). Only the verified
+original bytes are filed, among the record's own files: a file of the same name and content there
+stays as it is (*liegt bereits unverändert*), other content becomes its new version, and a file name
+or type the documents do not accept is named and not filed. The record's rights then decide who sees
+the file; the message, its assignments and the mailbox stay unchanged, and an assignment gives no one
+access to the mailbox. Records not assigned to the message, records the user may only read and
+unverified attachments are refused (404, 403 or 409). Filing makes no AI call and sends nothing.
+
 **Firmenwissen (store).** *Einstellungen > Künstliche Intelligenz > Firmenwissen verwalten* (tenant
 administrators only):
 

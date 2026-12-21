@@ -144,7 +144,7 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 	<?php if ($message['serverremoved']): ?><p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('MAIL_SERVER_REMOVED_NOTICE')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'rejected'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_READ_REFUSED')); ?></p><?php endif; ?>
 	<?php if ($message['serverstate'] === 'pending'): ?><p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_READ_PENDING')); ?></p><?php endif; ?>
-	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['conflict', 'follow_date', 'suggest_sender', 'suggest_draft', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large', 'link_conflict', 'link_known', 'link_invalid', 'link_denied'], true) ? 'warning' : (in_array($this->notice, ['link_unchanged', 'follow_unchanged', 'suggest_pending', 'suggest_changed'], true) ? 'info' : 'success'); ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+	<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['conflict', 'follow_date', 'suggest_sender', 'suggest_draft', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'file_skipped'], true) ? 'warning' : (in_array($this->notice, ['link_unchanged', 'follow_unchanged', 'suggest_pending', 'suggest_changed', 'file_unchanged'], true) ? 'info' : 'success'); ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 	<?php if ($message['parsestatus'] !== 'complete'): ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($this->translate('MAIL_PARTIAL')); ?></p><?php endif; ?>
 	<?php if ($message['mailboxtype'] === 'shared' && ($work !== null || $actions)): ?>
 	<section class="dw-mail-work" aria-label="<?php echo $e($this->translate('MAIL_WORK')); ?>">
@@ -197,6 +197,19 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 		$checkForm = fn(array $attachment, string $label, string $class = 'dw-btn') => '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachmentcheck'], 'default', true)) . '">'
 			. '<input type="hidden" name="id" value="' . (int)$attachment['id'] . '">' . $context . '<button class="' . $class . '" type="submit" data-mail-attachment-check="' . (int)$attachment['id'] . '">' . $e($label) . '</button></form>';
 		$open = array_values(array_filter($checks, fn(array $attachment) => $attachment['check'] === null));
+		// Beim Datensatz ablegen: the verified file goes to the documents of an assigned record the user may add to; with
+		// one such record its name is on the button, with several the user chooses.
+		$filing = $this->filing ?? [];
+		$fileForm = function (array $attachment) use ($e, $context, $filing, $target): string {
+			$html = '<form class="dw-mail-inline dw-mail-attachments__file' . (count($filing) > 1 ? ' dw-mail-attachments__file--choose' : '') . '" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'file'], 'default', true)) . '">'
+				. '<input type="hidden" name="attachment" value="' . (int)$attachment['id'] . '">' . $context;
+			if (count($filing) === 1) return $html . '<input type="hidden" name="target" value="' . $e($filing[0]['type'] . ':' . $filing[0]['id']) . '"><button class="dw-btn dw-btn--ghost dw-btn--sm" type="submit">'
+				. $e(sprintf($this->translate('MAIL_FILE_ONE'), $target($filing[0]))) . '</button></form>';
+			$options = '';
+			foreach ($filing as $row) $options .= '<option value="' . $e($row['type'] . ':' . $row['id']) . '">' . $e($target($row)) . '</option>';
+			return $html . '<label class="dw-mail-muted" for="mail-file-' . (int)$attachment['id'] . '">' . $e($this->translate('MAIL_FILE_TO')) . '</label><select class="dw-select" id="mail-file-' . (int)$attachment['id'] . '" name="target">' . $options . '</select>'
+				. '<button class="dw-btn dw-btn--ghost dw-btn--sm" type="submit">' . $e($this->translate('MAIL_FILE')) . '</button></form>';
+		};
 		?>
 		<?php if ($this->pointer && $open): ?>
 		<div class="dw-alert dw-alert--info dw-mail-attachments__next" role="status" data-mail-attachment-next>
@@ -211,6 +224,7 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 				<span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$attachment['size'], 1)); ?> · <?php echo $e($attachment['contenttype']); ?></span>
 				<?php if ($unverified): ?><br><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_UNVERIFIED')); ?></span><?php endif; ?>
 				<?php if ($checkable && !$check && !($this->pointer && count($open) === 1)): ?> <?php echo $checkForm($checkable, $this->translate('MAIL_ATTACHMENT_CHECK')); ?><?php endif; ?>
+				<?php if ($filing && !$unverified) echo $fileForm($attachment); ?>
 				<?php if ($check): ?>
 				<?php
 				$pages = (int)$check['pages'];

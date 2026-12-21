@@ -42,6 +42,10 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   widersprüchliche Referenzen werden benannt; nichts wird automatisch zugeordnet, bestätigte Zuordnungen
   bleiben, und eine Zuordnung gibt keine Rechte am Postfach. Siehe
   [docs/mail-inbox.md](docs/mail-inbox.md#assignments-history-and-conversations-e2).
+- E-Mail: Anhänge lassen sich bei einem zugeordneten Datensatz (Kontakt, Beleg, Vorgang, Aufgabe u. a.) in
+  dessen Unterlagen ablegen, mit dessen Recht zum Hinzufügen; eine gleiche Datei bleibt unverändert, anderer
+  Inhalt wird neue Fassung, nicht angenommene Dateinamen oder -arten werden genannt. Siehe
+  [docs/mail-inbox.md](docs/mail-inbox.md#anhänge-und-firmenwissen).
 
 ### Verbesserungen
 

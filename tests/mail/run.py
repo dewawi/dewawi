@@ -197,6 +197,9 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/documents_storage_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/record_documents_flow.py'), str(work), address])
+        # A received attachment filed with an assigned record (RecordDocuments upload) from the message.
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/file_flow.py'), str(work), address])
         # Documents in the editor and in proposals once the library is protected (a passed protection check): their files lie
         # in files/library and are checked there; the stages before use the older place.
         if not result.returncode:

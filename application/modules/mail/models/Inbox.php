@@ -1304,17 +1304,17 @@ class Mail_Model_Inbox
 		}
 	}
 
-	/** @return array{filename: string, content: string} */
+	/** @return array{filename: string, contenttype: string, content: string, message: int} */
 	public function attachment(int $id): array
 	{
-		$attachment = $this->db->fetchRow('SELECT mailmessageid, ordering, filename, size, sha256 FROM mailattachment WHERE id = ? AND clientid = ?', [$id, $this->clientId]);
+		$attachment = $this->db->fetchRow('SELECT mailmessageid, ordering, filename, contenttype, size, sha256 FROM mailattachment WHERE id = ? AND clientid = ?', [$id, $this->clientId]);
 		if (!$attachment) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$message = $this->message((int)$attachment['mailmessageid']);
 		$part = self::part(DEEC_Mail_Parser::parse($this->original($message), true)['attachments'], $attachment);
 		if (!$part) throw new RuntimeException('MAIL_ORIGINAL_UNAVAILABLE', 404);
 		// Bytes that cannot be proven identical to the sent file are never delivered.
 		if (!$part['exact']) throw new RuntimeException('MAIL_ATTACHMENT_UNVERIFIED', 409);
-		return ['filename' => $attachment['filename'], 'content' => $part['content']];
+		return ['filename' => $attachment['filename'], 'contenttype' => $attachment['contenttype'], 'content' => $part['content'], 'message' => (int)$attachment['mailmessageid']];
 	}
 
 	/** Orderings of attachments whose original bytes cannot be verified; parses only flagged messages. */

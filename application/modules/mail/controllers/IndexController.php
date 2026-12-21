@@ -753,13 +753,14 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $unverified,
 				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message), 'moves' => $this->inbox()->moveTargets($message),
 				'follow' => (new Mail_Service_Follow($this->zone()))->state($message), 'suggest' => (new Mail_Service_Suggest())->state($message),
-				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', 'attachment_checked', ...self::FOLLOW_NOTICES, ...self::SUGGEST_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
+				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', 'attachment_checked', ...self::FILE_NOTICES, ...self::FOLLOW_NOTICES, ...self::SUGGEST_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 
 	private const FOLLOW_NOTICES = ['follow_need', 'follow_deadline', 'follow_followup', 'follow_unchanged', 'follow_date'];
 	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_pending', 'suggest_sender', 'suggest_draft', 'suggest_changed', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large'];
+	private const FILE_NOTICES = ['file_added', 'file_version', 'file_unchanged', 'file_skipped'];
 	private const LINK_NOTICES = ['link_added', 'link_removed', 'link_corrected', 'link_unchanged', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'contact_created', 'person_created'];
 
 	/**
@@ -788,7 +789,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$origin = isset($context['origin']) ? $links->origin($context['origin']) : null;
 			return ['links' => $current, 'thread' => $thread, 'overview' => $this->inbox()->overview($thread), 'suggestions' => $current['canlink'] ? $links->suggestions($message, $thread) : null, 'find' => $find, 'kind' => $kind,
 				'results' => $current['canlink'] && $find !== '' ? $links->search($kind, $find) : null, 'replace' => $replace, 'person' => $person, 'origin' => $origin,
-				'types' => array_values(array_filter(array_keys(Mail_Service_Links::TYPES), [$links, 'allowed']))];
+				'types' => array_values(array_filter(array_keys(Mail_Service_Links::TYPES), [$links, 'allowed'])), 'filing' => $this->filing($current['targets'])];
 		} catch (Exception $exception) {
 			if ($exception instanceof RuntimeException && $exception->getCode() === 404) throw $exception;
 			error_log('Mail assignments failed: ' . get_class($exception));
@@ -811,6 +812,38 @@ class Mail_IndexController extends Zend_Controller_Action
 			$message = (int)Mail_Model_Database::adapter()->fetchOne('SELECT mailmessageid FROM mailattachment WHERE id = ?', [$id]);
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(['action' => 'message', 'id' => $message] + $context + ['notice' => 'attachment_checked']);
+	}
+
+	/**
+	 * Files an attachment among the documents of a record the message is assigned to (Application_Service_RecordDocuments):
+	 * only the verified original bytes, only to an assigned record whose documents the user may add to. A file of the same
+	 * name and content there stays as it is, other content becomes its new version. The record's rights decide who sees
+	 * the file; the message, its assignments and the mailbox stay unchanged.
+	 */
+	public function fileAction()
+	{
+		try {
+			$this->post();
+			$file = $this->inbox()->attachment($this->id('attachment'));
+			$context = $this->context($this->getRequest()->getPost());
+			[[$type, $id]] = Mail_Service_Links::keys([$this->_getParam('target')]);
+			$target = array_filter($this->filing((new Mail_Service_Links())->links($file['message'])['targets']), static fn(array $row) => $row['type'] === $type && $row['id'] === $id);
+			if (!$target) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$record = Application_Service_RecordDocuments::open(Mail_Service_Links::TYPES[$type][0], Mail_Service_Links::TYPES[$type][1], $id);
+			if (!$record) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$result = $record->upload($file['filename'], $file['contenttype'], $file['content'])['result'];
+		} catch (Exception $exception) { return $this->failure($exception); }
+		$this->back(['action' => 'message', 'id' => $file['message']] + $context + ['notice' => 'file_' . $result]);
+	}
+
+	// Assigned records whose documents this user may add to (the right of the record's own files tab), for filing there.
+	private function filing(array $targets): array
+	{
+		return array_values(array_filter($targets, static function (array $row): bool {
+			[$module, $controller] = Mail_Service_Links::TYPES[$row['type']];
+			$record = Application_Service_RecordDocuments::open($module, $controller, $row['id']);
+			return $record !== null && $record->may('upload');
+		}));
 	}
 
 	/**
@@ -860,7 +893,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'suggest', 'attachmentcheck'], true) ? 'POST' : 'GET, HEAD', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'suggest', 'attachmentcheck', 'file'], true) ? 'POST' : 'GET, HEAD', true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND');
 		$this->_helper->viewRenderer->setRender('error');
 	}

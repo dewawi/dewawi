@@ -24,6 +24,10 @@
 .dw-mail-attachments__text { margin: var(--dw-space-1) 0 var(--dw-space-2); }
 .dw-mail-attachments__text .dw-mail-muted { margin-left: 0; }
 .dw-mail-attachments__problem { color: var(--dw-color-warning-text, #8a5a00); }
+/* Filing with one of several records: label, choice and button in one row below the attachment. */
+.dw-mail-attachments li .dw-mail-attachments__file--choose { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); margin: var(--dw-space-1) 0 var(--dw-space-2); }
+.dw-mail-attachments li .dw-mail-attachments__file--choose .dw-mail-muted { margin-left: 0; }
+.dw-mail-attachments__file--choose .dw-select { width: auto; max-width: 14rem; }
 .dw-mail-attachments__text details { margin-top: var(--dw-space-1); }
 .dw-mail-attachments__text .dw-mail-text { max-height: 24rem; overflow: auto; }
 .dw-mail-format { margin: 0 0 var(--dw-space-2); }
