@@ -246,11 +246,14 @@ for locale in ['de_DE', 'en_US']:
         result = drive(f'task-{locale[:2]}', f'/record?actor=4101&locale={locale}&record=tasks/task&id=4131', width, [
             ['eval', rows, 'rows', True], ['eval', '!d.querySelector("[data-documents-folder-pick]").hidden', 'folder']], shot=True)
         check(result['rows'] == 4 and result['folder'], f'Task block {locale} {width}: {result}')
-# A process (edit and view share its Files helper): the documents first, the older files below.
-result = drive('tab-processes', '/record?actor=4101&record=processes/process&id=4141', 1280, [
-    ['eval', 'd.querySelectorAll("[data-record-documents] [data-record-documents-body]").length', 'block', True], ['eval', 'd.querySelectorAll("#tabFiles iframe").length', 'frames'],
+# A process (edit and view share its Files helper): the documents first, the older files of its contact below; without
+# a contact no frame (the tenant's general uploads are no record's folder).
+tab = [['eval', 'd.querySelectorAll("[data-record-documents] [data-record-documents-body]").length', 'block', True], ['eval', 'd.querySelectorAll("#tabFiles iframe").length', 'frames']]
+result = drive('tab-processes', '/record?actor=4101&record=processes/process&id=4141', 1280, tab)
+check(result['block'] == 1 and result['frames'] == 0, f'Process files tab without contact: {result}')
+result = drive('tab-processes-contact', '/record?actor=4101&record=processes/process&id=4141&contact=4111', 1280, tab + [
     ['eval', '!!(d.querySelector("[data-record-documents]").compareDocumentPosition(d.querySelector("#tabFiles iframe")) & Node.DOCUMENT_POSITION_FOLLOWING)', 'below']])
-check(result['block'] == 1 and result['frames'] == 1 and result['below'], f'Process files tab: {result}')
+check(result['block'] == 1 and result['frames'] == 1 and result['below'], f'Process files tab with the older files of its contact: {result}')
 # German and English, desktop and phone: the block with its own files and the buttons.
 for locale in ['de_DE', 'en_US']:
     for width in [1280, 390]:

@@ -36,6 +36,8 @@ if ($path === '/record') {
 	$view->addHelperPath($root . '/application/modules/' . $module . '/views/helpers', 'Zend_View_Helper');
 	[$view->language, $view->user, $view->module, $view->controller, $view->action, $view->id] = [$locale, Zend_Registry::get('User'), $module, $controller, 'edit', (int)($_GET['id'] ?? 0)];
 	$view->dirwritable = ($_GET['writable'] ?? '1') === '1';
+	// A sales or purchase document or process with its contact (contact: its id).
+	$view->contact = isset($_GET['contact']) ? ['id' => (int)$_GET['contact']] : null;
 	Zend_Controller_Front::getInstance()->setRequest((new Zend_Controller_Request_Http())->setModuleName($module)->setControllerName($controller)->setActionName('edit'));
 	$layout = Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
 	$layout->content = '<div class="edit"><h2>' . $view->escape($module . '/' . $controller . ' ' . $view->id) . '</h2><div id="tabFiles">' . ($files ? $view->Files() : $view->RecordDocuments($module, $controller, $view->id)) . '</div></div>';
