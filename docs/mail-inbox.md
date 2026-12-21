@@ -957,6 +957,18 @@ per request.
   types, deleted records excluded; a number shared by several types or tenants shows only the
   permitted hits, each with its type. A contact number is the visible number, never an
   internal ID.
+- DEEC references „document number/customer number“ (for example „Ihr Zeichen 47124/47002“) in
+  the subject or the first 20,000 characters of the text, each number of five to eleven digits and
+  not part of a date, a longer number or a code; at most three per message. A quote, order
+  confirmation or invoice of that number whose customer has that customer number is suggested
+  with the tag *aus Referenz 47124/47002* and with its customer. Several such documents (a quote and
+  an order of the same number) need the document word of the subject („Angebot 47123/47001“) to
+  pick one; otherwise the reference is named as ambiguous and nothing is suggested. When the
+  number belongs only to documents of other customers, the reference is named as a contradiction
+  and no document of that number is suggested, not even from a subject hint. Unknown numbers stay
+  silent. Nothing is assigned automatically, confirmed assignments stay, and an assignment never
+  grants rights to a mailbox. Other document kinds (delivery notes, credit notes) are not part of
+  the assignment targets yet.
 - *Angebot 47123 und Max Muster zuordnen*: a record together with its partner – the matching
   sender when it belongs to the record's contact, otherwise the record's own contact; another
   contact is never swapped in.

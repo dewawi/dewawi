@@ -37,6 +37,11 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   Eingabe, Fokus und Häkchen bleiben, eine leere Liste bietet „Filter zurücksetzen“. Ohne Parameter öffnet die
   Liste den zuletzt gezeigten Posteingang der Sitzung, sonst das eigene persönliche Postfach – nur solange der
   Benutzer dort Mitglied ist. Siehe [docs/mail-inbox.md](docs/mail-inbox.md#read-state-search-and-filters).
+- E-Mail: DEEC-Referenzen „Belegnummer/Kundennummer“ in Betreff oder Text werden gegen das ERP geprüft und
+  als Zuordnung vorgeschlagen (Angebot, Auftragsbestätigung, Rechnung des passenden Kunden). Mehrdeutige oder
+  widersprüchliche Referenzen werden benannt; nichts wird automatisch zugeordnet, bestätigte Zuordnungen
+  bleiben, und eine Zuordnung gibt keine Rechte am Postfach. Siehe
+  [docs/mail-inbox.md](docs/mail-inbox.md#assignments-history-and-conversations-e2).
 
 ### Verbesserungen
 

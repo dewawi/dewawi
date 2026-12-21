@@ -42,6 +42,10 @@ class Mail_Service_Links
 	public const MAX_CHANGES = 10;
 	private const SEARCH_LIMIT = 10;
 	private const HINT_LIMIT = 5;
+	// Sales documents a DEEC reference "document number/customer number" may name, and the text searched for it.
+	public const REFERENCE_TYPES = ['quote', 'salesorder', 'invoice'];
+	private const REFERENCE_LIMIT = 3;
+	private const REFERENCE_TEXT = 20000;
 
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
@@ -424,6 +428,19 @@ class Mail_Service_Links
 		return array_map('array_values', $hints);
 	}
 
+	/**
+	 * DEEC references in a text: "47123/10045" (document number/customer number), each part of five to eleven digits and
+	 * not part of a longer number, date or code; at most REFERENCE_LIMIT different pairs.
+	 * @return list<array{int, int}>
+	 */
+	public static function references(string $text): array
+	{
+		preg_match_all('#(?<![\p{L}\p{N}/]|[\p{N}][.,:-])([0-9]{5,11})[ \t]*/[ \t]*([0-9]{5,11})(?![\p{L}\p{N}/]|[.,:-][\p{N}])#u', $text, $matches, PREG_SET_ORDER);
+		$pairs = [];
+		foreach ($matches as $match) if (count($pairs) < self::REFERENCE_LIMIT) $pairs[$match[1] . '/' . $match[2]] = [(int)$match[1], (int)$match[2]];
+		return array_values($pairs);
+	}
+
 	/** Own addresses of the mail tenant: never suggested as a contact. */
 	private function own(): array
 	{
@@ -506,6 +523,31 @@ class Mail_Service_Links
 				if (!isset($linked[$type . ':' . $row['id']])) $documents[$type . ':' . $row['id']] = $row;
 			}
 		}
+		// DEEC references (subject and text): a sales document of the first number whose customer has the second number is
+		// suggested with that reference; several such documents need the subject's document word to pick one. A reference
+		// that fits no document of its customer while the number belongs to another customer is named and the documents of
+		// that number are not suggested: nothing contradictory is offered for assignment. An assignment is always chosen.
+		$references = [];
+		foreach (self::references((string)$message['subject'] . "\n" . mb_substr((string)($message['bodytext'] ?? ''), 0, self::REFERENCE_TEXT, 'UTF-8')) as [$number, $customer]) {
+			$reference = $number . '/' . $customer;
+			$types = array_values(array_filter(self::REFERENCE_TYPES, fn(string $type) => $this->allowed($type)));
+			$found = $other = [];
+			foreach ($types as $type) {
+				$where = $this->number($type, (string)$number);
+				foreach ($this->fetch($type, $where . $this->db->quoteInto(' AND t.contactid = ?', $customer), self::SEARCH_LIMIT) as $row) $found[$type . ':' . $row['id']] = $row;
+				foreach ($this->fetch($type, $where . $this->db->quoteInto(' AND t.contactid <> ?', $customer), self::SEARCH_LIMIT) as $row) $other[$type . ':' . $row['id']] = $row;
+			}
+			$hinted = array_intersect_key($found, $documents);
+			$pick = count($found) === 1 ? $found : (count($hinted) === 1 ? $hinted : []);
+			if ($pick) {
+				foreach ($pick as $key => $row) if (!isset($linked[$key])) $documents[$key] = ['deec' => $reference] + $row;
+			} elseif ($found) {
+				$references[] = ['reference' => $reference, 'reason' => 'ambiguous'];
+			} elseif ($other) {
+				$documents = array_diff_key($documents, $other);
+				$references[] = ['reference' => $reference, 'reason' => 'contradiction'];
+			}
+		}
 		// A document together with its partner: the person or contact the sender matched when it belongs to the same
 		// contact, otherwise the document's own contact; another partner is never swapped in.
 		$partners = [];
@@ -521,7 +563,7 @@ class Mail_Service_Links
 		$keys = [];
 		foreach ($this->stored($earlier) as $rows) foreach ($rows as $row) $keys[] = [$row['targettype'], (int)$row['targetclientid'], (int)$row['targetid']];
 		foreach ($this->targets($keys) as $key => $target) if (!isset($linked[$key])) $conversation[$key] = $target;
-		return ['contacts' => $contacts, 'documents' => array_values($documents), 'partners' => $partners, 'conversation' => array_values($conversation)];
+		return ['contacts' => $contacts, 'documents' => array_values($documents), 'partners' => $partners, 'conversation' => array_values($conversation), 'references' => $references];
 	}
 
 	/** Bounded search of one target type (or all permitted ones) by number, name, address or title. */

@@ -75,7 +75,7 @@ $followHtml = trim($this->render('index/follow.phtml'));
 $sided = $aiBrief || $sideHtml !== '';
 // Assignments fold with their number; a suggestion to decide, a search or a change in progress keeps them open.
 // Assignments open by themselves only with a match to decide on; an unknown sender alone keeps them folded.
-$linksOpen = ($this->suggestions && ($this->suggestions['documents'] || $this->suggestions['conversation'] || array_filter(array_column($this->suggestions['contacts'], 'targets'))))
+$linksOpen = ($this->suggestions && ($this->suggestions['documents'] || $this->suggestions['conversation'] || $this->suggestions['references'] || array_filter(array_column($this->suggestions['contacts'], 'targets'))))
 	|| str_starts_with((string)$this->notice, 'link')
 	|| $this->find !== '' || $this->replace || $this->person || $this->results !== null;
 $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT') : ($links['targets'] ? sprintf($this->translate('MAIL_LINKS_COUNT'), count($links['targets'])) : $this->translate('MAIL_LINKS_NONE_SHORT'));
@@ -285,12 +285,13 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 		<?php else: ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_LINKS_NONE')); ?></p><?php endif; ?>
 		<?php if (!$links['canlink']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_LINK_READONLY')); ?></p><?php endif; ?>
 		<?php $suggestions = $this->suggestions; ?>
-		<?php if ($suggestions && ($suggestions['contacts'] || $suggestions['documents'] || $suggestions['conversation'])): ?>
+		<?php if ($suggestions && ($suggestions['contacts'] || $suggestions['documents'] || $suggestions['conversation'] || $suggestions['references'])): ?>
 		<div class="dw-mail-links__suggestions">
 			<h4><?php echo $e($this->translate('MAIL_LINK_SUGGESTED')); ?></h4>
+			<?php foreach ($suggestions['references'] as $note): ?><p class="dw-mail-muted" data-mail-link-reference="<?php echo $e($note['reason']); ?>"><?php echo $e(sprintf($this->translate('MAIL_LINK_REFERENCE_' . strtoupper($note['reason'])), $note['reference'])); ?></p><?php endforeach; ?>
 			<ul class="dw-mail-links__list">
 				<?php foreach ($suggestions['documents'] as $row): ?>
-				<li><span class="dw-mail-links__target"><?php echo $targetLine($row); ?> <span class="dw-mail-tag"><?php echo $e($this->translate('MAIL_LINK_FROM_SUBJECT')); ?></span></span>
+				<li><span class="dw-mail-links__target"><?php echo $targetLine($row); ?> <span class="dw-mail-tag"><?php echo $e(isset($row['deec']) ? sprintf($this->translate('MAIL_LINK_FROM_REFERENCE'), $row['deec']) : $this->translate('MAIL_LINK_FROM_SUBJECT')); ?></span></span>
 					<span class="dw-mail-links__actions">
 					<?php $partner = $suggestions['partners'][$row['type'] . ':' . $row['id']] ?? null; ?>
 					<?php if ($partner): ?><?php echo $linkForm([$row, $partner], [], sprintf($this->translate('MAIL_LINK_ASSIGN_BOTH'), $target($row), $partner['type'] === 'contactperson' ? $partner['detail'] : $partner['name']), true); ?><?php endif; ?>

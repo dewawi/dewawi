@@ -170,6 +170,28 @@ $overlap = $as(1101)->search('', '47123');
 check($keys($overlap) === ['quote:6001', 'salesorder:6101'], 'A number shared by two document types shows both with their type: ' . json_encode($keys($overlap)));
 check($keys($as(1105)->search('', '47123')) === [] && $keys($as(1105)->suggestions($inbox(1105)->message($request))['documents']) === [], 'No sales documents for a user without sales permission');
 check($keys($as(1101)->search('contact', 'Zweitort')) === ['contact:5003'] && $keys($as(1101)->search('contact', '47002')) === ['contact:5002'], 'Contacts found by place and contact number');
+// DEEC references "document number/customer number" in subject or text, checked against the ERP: one document of that
+// customer is suggested with the reference; the subject's document word picks one of several; several without it and a
+// number of another customer suggest nothing and are named. Suggestions store nothing; rights apply as for every hint.
+check(Mail_Service_Links::references('Ihr Zeichen: 47123/10045, Ref 47124 / 47002. Datum 20/12/2026, 2025/2026, Tel 0711/1234567, 12345/67890/11111, 12345/67890.5')
+	=== [[47123, 10045], [47124, 47002]], 'References: two numbers of five or more digits, no dates, years, phone numbers or longer codes');
+$refUnique = $message($info, ['subject' => 'Rückfrage', 'bodytext' => "Guten Tag,\nunser Zeichen 47124/47002, bitte um Rückruf."]);
+$refWord = $message($info, ['subject' => 'Angebot 47123/47001']);
+$refAmbiguous = $message($info, ['subject' => 'Ihr Zeichen 47123/47001']);
+$refContra = $message($info, ['subject' => 'Angebot 47124/47001']);
+$linksBefore = $db->fetchOne('SELECT COUNT(*) FROM mailmessagelink');
+$ref = $as(1101)->suggestions($inbox(1101)->message($refUnique));
+check($keys($ref['documents']) === ['quote:6002'] && $ref['documents'][0]['deec'] === '47124/47002' && $ref['partners']['quote:6002']['id'] === 5002 && $ref['references'] === [], 'Reference in the text: the quote of that customer, with its customer: ' . json_encode([$keys($ref['documents']), $ref['references']]));
+$ref = $as(1101)->suggestions($inbox(1101)->message($refWord));
+check($keys($ref['documents']) === ['quote:6001'] && $ref['documents'][0]['deec'] === '47123/47001' && $ref['references'] === [], 'Quote and order of the same number and customer: the document word picks the quote');
+$ref = $as(1101)->suggestions($inbox(1101)->message($refAmbiguous));
+check($ref['documents'] === [] && $ref['references'] === [['reference' => '47123/47001', 'reason' => 'ambiguous']], 'Several documents without a document word: nothing suggested, named as ambiguous');
+$ref = $as(1101)->suggestions($inbox(1101)->message($refContra));
+check($ref['documents'] === [] && $ref['references'] === [['reference' => '47124/47001', 'reason' => 'contradiction']], 'Number of another customer: the quote named in the subject is not offered either, named as contradiction: ' . json_encode([$keys($ref['documents']), $ref['references']]));
+$ref = $as(1105)->suggestions($inbox(1105)->message($refUnique));
+check($ref['documents'] === [] && $ref['references'] === [], 'Without the sales permission: no document and no note');
+check($db->fetchOne('SELECT COUNT(*) FROM mailmessagelink') === $linksBefore && $rows('mailmessagelink', $refUnique) === [], 'Suggestions store nothing');
+$mail->delete('mailmessage', $mail->quoteInto('id IN (?)', [$refUnique, $refWord, $refAmbiguous, $refContra]));
 check($keys($as(1101)->search('process', 'Nord')) === ['process:6501'] && $keys($as(1101)->search('task', 'Rückruf')) === ['task:6601'] && $keys($as(1101)->search('inquiry', '6701')) === ['inquiry:6701'], 'Process by its project title, task and shop inquiry without a contact');
 check($keys($as(1101)->search('', 'Nord')) === ['quote:6001', 'salesorder:6101', 'process:6501'] && $keys($as(1101)->search('', 'Verdichter')) === ['quoterequest:6401', 'purchaseorder:6301'], 'Text search over every permitted type: ' . json_encode($keys($as(1101)->search('', 'Nord'))));
 check($keys($as(1101)->search('quote', 'Entwurf')) === ['quote:6006'] && $as(1101)->search('quote', 'Entwurf')[0]['number'] === null, 'A draft is found by title and shows no number');
