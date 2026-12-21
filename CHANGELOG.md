@@ -61,6 +61,11 @@ Migrationsübergang 1.2.1 → 1.2.2.
   geänderten Felder mit bisherigem und neuem Wert. Siehe
   [Importprüfung](tests/items/product-excel-import-review.md#nachtrag-2026-12-21-gezielte-stammdatenaktualisierung-122).
 
+### Verbesserungen
+
+- Excel-Import: Ob leere Zellen gespeicherte Preise oder Einkaufspreise leeren, wird je Feld getrennt gewählt;
+  der Steuersatz wird weiterhin nie geleert.
+
 ### Fehlerbehebungen
 
 - Website-Verwaltung: Menüpunkte und Kategorien zeigen „Keine Kategorie“, „Keine Website“ und die

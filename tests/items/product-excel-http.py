@@ -205,15 +205,15 @@ def run(socket_path):
             assert result['preview'] and rounded in markup and '10.123456' in markup and '10.1235' in markup and '<details>' in markup, result
             checks += 1
         # Empty financial cells of existing items are listed as kept; clearing is one explicit, preview-bound choice.
-        for locale, kept, cleared in [('de_DE', 'leere Zelle(n) ignoriert', 'auch Preise und Einkaufspreise'), ('en_US', 'empty cell(s) ignored', 'including prices and costs')]:
+        for locale, kept, cleared in [('de_DE', 'leere Zelle(n) ignoriert', 'auch die ausgewählten Preisfelder'), ('en_US', 'empty cell(s) ignored', 'including the selected price fields')]:
             api = '/item?format=excel&locale=' + locale
             result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'keep.xlsx', (work / 'http-keep.xlsx').read_bytes())])
             markup = html.unescape(result['html'])
             assert result['preview'] and result['changes']['count']['kept'] == 1 and result['changes']['kept'][0]['sku'] == '000123' and not result['clear'], result
-            assert kept in markup and 'name="clear" value="1">' in markup and 'href="#excel-kept"' in markup and 'ITEMS_' not in markup, markup
-            result = post({'import_csrf': token, 'step': 'preview', 'mapping[item]': 'Artikel', 'mapping[attribute]': '[none]', 'mapping[option]': '[none]', 'clear': '1'})
+            assert kept in markup and 'name="clear[]" value="price">' in markup and 'value="cost"' not in markup and 'href="#excel-kept"' in markup and 'ITEMS_' not in markup, markup
+            result = post({'import_csrf': token, 'step': 'preview', 'mapping[item]': 'Artikel', 'mapping[attribute]': '[none]', 'mapping[option]': '[none]', 'clear[]': 'price'})
             markup = html.unescape(result['html'])
-            assert result['preview'] and result['clear'] and [c['field'] for c in result['changes']['cleared']] == ['price'] and cleared in markup and 'name="clear" value="1" checked' in markup, result
+            assert result['preview'] and result['clear'] and [c['field'] for c in result['changes']['cleared']] == ['price'] and cleared in markup and 'name="clear[]" value="price" checked' in markup, result
             checks += 2
             if locale == 'en_US':
                 result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation']})

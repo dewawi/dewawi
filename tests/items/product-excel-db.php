@@ -365,7 +365,7 @@ function sheetWorkbook(array $sheets, string $format = 'Xlsx', bool $known = fal
 	$read = $parser->read($file, strtolower($format), [], $known ? [Items_Service_WorkbookImport::class, 'known'] : null);
 	return [$read, $parser->mapping($read)];
 }
-function sheetImport(array $book, array $map, bool $clear = false): array
+function sheetImport(array $book, array $map, array $clear = []): array
 {
 	global $import;
 	$preview = $import->process($book, $map, null, $clear);
@@ -410,12 +410,12 @@ foreach(['Xls', 'Xlsx'] as $format) {
 	$item = $stored($sku);
 	checkImport($item['price'] === '12.5000' && $item['cost'] === '7.2500' && (int)$item['taxid'] === 1 && in_array($item['description'], [null, ''], true), $format.' empty cells: '.json_encode($item));
 	// Clearing is one explicit preview choice, bound to the confirmation; the tax rate stays.
-	$preview = $import->process($book, $map, null, true);
+	$preview = $import->process($book, $map, null, ['price', 'cost']);
 	checkImport($preview['clear'] && $fields($preview['changes']['cleared']) === ['cost' => '7.25', 'price' => '12.50'] && $fields($preview['changes']['kept']) === ['taxid' => 'VAT (19 %)'], $format.' clear preview: '.json_encode($preview['changes']));
 	$before = productSnapshot(); $writes = $adapter->writes;
 	try { $import->process($book, $map, $preview['fingerprint']); throw new RuntimeException('Confirmed a clearing preview without the choice'); }
 	catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before && $adapter->writes === $writes, $format.' clearing choice not bound to the preview'); }
-	$import->process($book, $map, $preview['fingerprint'], true);
+	$import->process($book, $map, $preview['fingerprint'], ['price', 'cost']);
 	$item = $stored($sku);
 	checkImport($item['price'] === null && $item['cost'] === null && (int)$item['taxid'] === 1, $format.' chosen clearing: '.json_encode($item));
 	// An explicit 0 is a value and a visible financial change.
@@ -427,6 +427,16 @@ foreach(['Xls', 'Xlsx'] as $format) {
 	$preview = sheetImport($book, $map);
 	checkImport(array_column($preview['changes']['financial'], 'new', 'field') === ['price' => '9.99'] && $preview['changes']['financial'][0]['old'] === '0.00', $format.' price change preview: '.json_encode($preview['changes']['financial']));
 }
+// Clearing is chosen per field: only the chosen price field is cleared, unknown or tax choices are ignored, and another
+// choice than the previewed one is refused.
+[$book, $map] = sheetWorkbook(['Artikel' => [$header, ['KEEP-Xls', 'Kälte', null, null, null, null]]]);
+$preview = $import->process($book, $map, null, ['cost', 'taxid', 'unknown']);
+checkImport($preview['clear'] === ['cost'] && $fields($preview['changes']['cleared']) === ['cost' => '3.00'] && $fields($preview['changes']['kept']) === ['price' => '9.99', 'taxid' => 'VAT (19 %)'], 'Cost-only clear preview: '.json_encode($preview['changes']));
+$before = productSnapshot(); $writes = $adapter->writes;
+try { $import->process($book, $map, $preview['fingerprint'], ['price', 'cost']); throw new RuntimeException('Confirmed another clearing choice'); }
+catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before && $adapter->writes === $writes, 'Other clearing choice changed data'); }
+$import->process($book, $map, $preview['fingerprint'], ['cost']);
+checkImport($stored('KEEP-Xls')['price'] === '9.9900' && $stored('KEEP-Xls')['cost'] === null && (int)$stored('KEEP-Xls')['taxid'] === 1, 'Cost-only clearing: '.json_encode($stored('KEEP-Xls')));
 // The CSV item import keeps its contract: an empty price cell clears the stored price.
 productCsv($itemDb, "sku;price\nKEEP-Xlsx;\n");
 checkImport($stored('KEEP-Xlsx')['price'] === null, 'CSV empty price contract changed');
@@ -448,7 +458,7 @@ checkImport($stored('NEW-NUM')['price'] === null && $stored('NEW-NUM')['cost'] =
 checkImport(Items_Service_WorkbookImport::known('id', 'item') && !Items_Service_WorkbookImport::known('id', 'option'), 'The item id column is not recognized as a check column');
 $reasonsOf = static function(array $book, array $map, bool $existing = false) use ($import, $adapter): array {
 	$before = productSnapshot(); $writes = $adapter->writes;
-	try { $import->process($book, $map, null, false, $existing); return []; }
+	try { $import->process($book, $map, null, [], $existing); return []; }
 	catch(Items_Service_ImportValidation $e) {
 		checkImport(productSnapshot() === $before && $adapter->writes === $writes, 'Rejected targeted workbook wrote data');
 		return array_map(static fn($error) => $error['identifier'].':'.$error['field'].':'.$error['reason'], $e->report()['errors']);
@@ -462,7 +472,7 @@ $preview = $import->process($book, $map);
 checkImport($preview['summary']['newItems'] === 1 && !$preview['existing'], 'Workbook without the choice did not preview a new item');
 [$book, $map] = sheetWorkbook(['Artikel' => [['id', 'sku', 'description'], [$stored('NEW-NUM')['id'], 'NEW-NUM', 'Nur Text']]]);
 $before = productSnapshot(); $writes = $adapter->writes;
-$preview = $import->process($book, $map, null, false, true);
+$preview = $import->process($book, $map, null, [], true);
 checkImport($preview['existing'] && $preview['summary']['changedItems'] === 1 && productSnapshot() === $before && $adapter->writes === $writes, 'Existing-only preview: '.json_encode($preview['summary']));
 try { $import->process($book, $map, $preview['fingerprint']); throw new RuntimeException('Confirmed an existing-only preview without the choice'); }
 catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before && $adapter->writes === $writes, 'Existing-only choice not bound to the preview'); }
@@ -472,13 +482,13 @@ $before = productSnapshot(); $writes = $adapter->writes;
 $client = Zend_Registry::get('Client'); Zend_Registry::set('Client', ['id' => 8]);
 [$tenantBook, $tenantMap] = sheetWorkbook(['Artikel' => [['sku', 'description'], ['NEW-NUM', 'Nur Text']]]);
 Zend_Registry::set('Client', $client);
-$tenantPreview = $import->process($tenantBook, $tenantMap, null, false, true);
+$tenantPreview = $import->process($tenantBook, $tenantMap, null, [], true);
 Zend_Registry::set('Client', ['id' => 8]);
-try { (new Items_Service_WorkbookImport())->process($tenantBook, $tenantMap, $tenantPreview['fingerprint'], false, true); throw new RuntimeException('Confirmed a preview of another tenant'); }
+try { (new Items_Service_WorkbookImport())->process($tenantBook, $tenantMap, $tenantPreview['fingerprint'], [], true); throw new RuntimeException('Confirmed a preview of another tenant'); }
 catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before && $adapter->writes === $writes, 'Preview of another tenant changed data'); }
 finally { Zend_Registry::set('Client', $client); }
 $before = productSnapshot(); $writes = $adapter->writes;
-$import->process($book, $map, $preview['fingerprint'], false, true);
+$import->process($book, $map, $preview['fingerprint'], [], true);
 checkImport($stored('NEW-NUM')['description'] === 'Nur Text' && $stored('NEW-NUM')['title'] === 'Ohne Steuer', 'Existing-only workbook did not update only the given field');
 [$book, $map] = sheetWorkbook(['Artikel' => [['id', 'sku', 'description'], [$stored('KEEP-Xls')['id'], 'NEW-NUM', 'Falsch'], [52, 'PRODUCT', 'Fremd'], ['abc', 'KEEP-Xls', 'Text']]]);
 checkImport($reasonsOf($book, $map) === ['NEW-NUM:id:id_mismatch', 'PRODUCT:id:id_mismatch', 'KEEP-Xls:id:integer'], 'Workbook id cross-check: '.json_encode($reasonsOf($book, $map)));

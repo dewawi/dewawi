@@ -6,6 +6,8 @@ class Items_Service_WorkbookImport
 	const IDENTITY = ['item' => 'sku', 'attribute' => 'sku', 'option' => 'parentsku'];
 	// Empty cells of these fields keep the stored values of existing items; $clear lets empty price and cost cells clear them.
 	const PROTECTED = ['price', 'cost', 'taxid'];
+	// Protected fields whose empty cells clear stored values when chosen for the preview; the tax rate is never cleared.
+	const CLEARABLE = ['price', 'cost'];
 	const FINANCIAL = ['price', 'cost', 'specialprice', 'taxid'];
 	const DETAILS = 500;
 	// References shown by their name in the preview: field => [table, label column].
@@ -29,8 +31,9 @@ class Items_Service_WorkbookImport
 
 	// A preview only prepares plans and reads locked state; it never executes a write/rollback simulation.
 	// Every mapped area is checked even after errors elsewhere; checks needing unreliable data are skipped and reported.
-	public function process(array $workbook, array $mapping, ?string $confirmation = null, bool $clear = false, bool $existing = false): array
+	public function process(array $workbook, array $mapping, ?string $confirmation = null, array $clear = [], bool $existing = false): array
 	{
+		$clear = array_values(array_filter(self::CLEARABLE, static fn($field) => in_array($field, $clear, true)));
 		$rows = (new Items_Service_ExcelImport())->rows($workbook, $mapping);
 		$tables = array_values(array_unique(array_merge($this->items->importTables($rows['item']), ['itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'category', 'shop', 'taxrate', 'currency', 'manufacturer', 'deliverytime', 'uom', 'warehouse'])));
 		if(in_array('ebaylisting', $tables, true)) $tables[] = 'ebayaccount';
@@ -73,7 +76,7 @@ class Items_Service_WorkbookImport
 						} elseif(empty($row['_invalid']) && $this->dependent($row, array_keys($row), $attributeState === 'unknown' || isset($unreliable[$identities[$row['sku']]['id'] ?? 0]))) $checks['item']['skipped']++;
 						else $check[] = $row;
 					}
-					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], $clear ? ['taxid'] : self::PROTECTED, $existing);
+					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], array_values(array_diff(self::PROTECTED, $clear)), $existing);
 				}
 				// New parents without incoming attributes have an explicitly empty placeholder set.
 				foreach($identities as $item) if($item['id'] < 0 && !isset($attributeValues[$item['id']]) && !isset($unreliable[$item['id']])) $attributeValues[$item['id']] = [];

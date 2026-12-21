@@ -36,7 +36,7 @@ class Items_Service_WorkbookUpload
 
 	public function preview(array $mapping, array $result): void
 	{
-		$this->session->preview = ['mapping' => $mapping, 'clear' => $result['clear'] ?? false, 'existing' => $result['existing'] ?? false, 'fingerprint' => $result['fingerprint'], 'nonce' => bin2hex(random_bytes(32))];
+		$this->session->preview = ['mapping' => $mapping, 'clear' => $result['clear'] ?? [], 'existing' => $result['existing'] ?? false, 'fingerprint' => $result['fingerprint'], 'nonce' => bin2hex(random_bytes(32))];
 	}
 
 	public function confirmation(string $nonce): array

@@ -63,10 +63,14 @@ echo $this->escape($error);
 	<p><label><input type="checkbox" name="existing" value="1"<?php if($this->workbookExisting) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_EXCEL_EXISTING'); ?></label>
 	<br><small><?php echo $this->translate('ITEMS_EXCEL_EXISTING_HINT'); ?></small></p>
 	<?php endif; ?>
-	<?php $changes = $this->workbookChanges; $clearable = $changes ? ($changes['fields']['price']['kept'] ?? 0) + ($changes['fields']['cost']['kept'] ?? 0) : 0; if($this->workbookClear || $clearable): ?>
-	<p><label><input type="checkbox" name="clear" value="1"<?php if($this->workbookClear) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_EXCEL_CLEAR'); ?></label>
-	<?php if($clearable): ?><a href="#excel-kept"><?php echo $this->translate('ITEMS_EXCEL_CLEAR_AFFECTED', [$clearable]); ?></a><?php endif; ?>
-	<br><small><?php echo $this->translate('ITEMS_EXCEL_CLEAR_HINT'); ?></small></p>
+	<?php $changes = $this->workbookChanges; $chosen = (array)$this->workbookClear; $clearable = [];
+	foreach(Items_Service_WorkbookImport::CLEARABLE as $field) if(in_array($field, $chosen, true) || ($changes['fields'][$field]['kept'] ?? 0)) $clearable[$field] = $changes['fields'][$field]['kept'] ?? 0;
+	if($clearable): ?>
+	<p><?php foreach($clearable as $field => $kept): ?>
+	<label><input type="checkbox" name="clear[]" value="<?php echo $field; ?>"<?php if(in_array($field, $chosen, true)) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_EXCEL_CLEAR_'.$field); ?></label>
+	<?php if($kept): ?><a href="#excel-kept"><?php echo $this->translate('ITEMS_EXCEL_CLEAR_AFFECTED', [$kept]); ?></a><?php endif; ?><br>
+	<?php endforeach; ?>
+	<small><?php echo $this->translate('ITEMS_EXCEL_CLEAR_HINT'); ?></small></p>
 	<?php endif; ?>
 	<button class="dw-btn" type="submit" name="step" value="preview"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button>
 	<button class="dw-btn" type="submit" name="step" value="cancel" formnovalidate><?php echo $this->translate('ITEMS_EXCEL_CANCEL'); ?></button>

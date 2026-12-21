@@ -50,13 +50,13 @@
  const details=doc.querySelector('details');check(!!details&&!!result.preview,'rounding summary');
  details.open=true;check(details.querySelector('tbody tr').textContent.includes('10.1235')&&!overflow(doc),'rounding details without overflow');
  result=await post({step:'upload',import_csrf:result.token},await fixture('http-keep.xlsx'));doc=await display(result.html);
- const kept=doc.querySelector('#excel-kept'),clear=doc.querySelector('input[name=clear]');
+ const kept=doc.querySelector('#excel-kept'),clear=doc.querySelector('input[name="clear[]"]');
  check(!!kept&&kept.open&&kept.querySelector('tbody tr').textContent.includes('000123'),'kept values listed and open');
  check(!!clear&&!clear.checked&&!!doc.querySelector('a[href="#excel-kept"]'),'clearing choice off by default with affected cells');
  check(!!kept.querySelector('.dw-import-report__sheets table')&&!overflow(doc)&&!doc.body.textContent.includes('ITEMS_'),'change details scroll inside the page at '+width);
  clear.checked=true;const previewValues=Object.fromEntries(new FormData(clear.form));previewValues.step='preview';
  result=await post(previewValues);doc=await display(result.html);
- check(!!result.clear&&!!doc.querySelector('#excel-cleared[open]')&&doc.querySelector('input[name=clear]').checked&&!overflow(doc),'chosen clearing previewed');
+ check(!!result.clear&&!!doc.querySelector('#excel-cleared[open]')&&doc.querySelector('input[name="clear[]"]').checked&&!overflow(doc),'chosen clearing previewed');
  } catch(error) { failures.push(String(error)); }
  document.getElementById('metrics').textContent=JSON.stringify({checks,failures});
 })();
