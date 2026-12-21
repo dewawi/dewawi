@@ -5,10 +5,15 @@ class Items_Service_StockPlanning
 	protected Items_Model_DbTable_Stockplanning $_planningDb;
 	protected Items_Model_DbTable_Itemstock $_stockDb;
 
-	public function __construct()
+	// Pages of other modules pass the owner of the items module, which holds the stock of a child tenant's items.
+	public function __construct(?int $clientId = null)
 	{
 		$this->_planningDb = new Items_Model_DbTable_Stockplanning();
 		$this->_stockDb = new Items_Model_DbTable_Itemstock();
+		if($clientId !== null) {
+			$this->_planningDb->setClientId($clientId);
+			$this->_stockDb->setClientId($clientId);
+		}
 	}
 
 	public function validate(array $data, int $excludeId = 0, bool $checkAvailability = true): array

@@ -119,6 +119,12 @@ checkPlanning(str_contains($planningTable->sql, 'clientid = 7'), 'Planning event
 checkPlanning(str_contains($planningTable->sql, 'itemid = 10') && str_contains($planningTable->sql, 'warehouseid = 3'), 'Planning event query mixes items or warehouses');
 checkPlanning(str_contains($planningTable->sql, "status = 'planned'") && str_contains($planningTable->sql, 'deleted = 0'), 'Closed planning events are not excluded');
 checkPlanning(str_contains($planningTable->sql, 'id != 22'), 'Reservation availability does not exclude the edited plan');
+$scope = static function(Items_Service_StockPlanning $planning): array {
+	$read = static fn(string $property): int => (new ReflectionProperty(Items_Service_StockPlanning::class, $property))->getValue($planning)->getClientId();
+	return [$read('_planningDb'), $read('_stockDb')];
+};
+checkPlanning($scope(new Items_Service_StockPlanning()) === [7, 7], 'Stock planning left the request tenant');
+checkPlanning($scope(new Items_Service_StockPlanning(9)) === [9, 9], 'Stock planning ignores the item owner tenant');
 
 $schema = file_get_contents($root . '/install/config/structure.sql');
 $migration = file_get_contents($root . '/install/config/update-1.1.7-1.1.8.sql');
