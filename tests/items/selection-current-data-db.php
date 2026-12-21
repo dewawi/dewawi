@@ -88,6 +88,21 @@ if(!function_exists('selectionAttributeCsv')) {
 	$unchanged('Identical re-import created a configuration revision');
 	echo "PASS: identical attribute re-import keeps IDs, results, choices, status and the same attribute evidence\n";
 
+	// A row saved outside the import (no item SKU or item ID) keeps its ID on re-import and gets both filled in, the machine
+	// stays selectable, and the next re-import writes nothing.
+	$ui = $db->fetchRow("SELECT id, sku, itemid FROM itematr WHERE parentid = ? AND title = 'Verdichteranzahl' AND deleted = 0",[$skus['ZZZ-SELECTION-00']]);
+	$db->update('itematr',['sku' => null,'itemid' => null],['id = ?' => $ui['id']]);
+	technicalContext(50,500); selectionAttributeImport($db,$csv);
+	$filled = $db->fetchRow('SELECT sku, itemid, deleted FROM itematr WHERE id = ?',[$ui['id']]);
+	$active = fn(array $rows) => array_column(array_filter($rows, fn($row) => !$row['deleted']), 'id');
+	$check($filled === ['sku' => $ui['sku'],'itemid' => $ui['itemid'],'deleted' => '0'] && $active($stored()[0]) === $active($before[0]) && $stored()[1] === $before[1],'Row without item SKU or item ID was replaced or not filled: '.json_encode($filled));
+	$filledState = $stored();
+	technicalContext(50,500); selectionAttributeImport($db,$csv);
+	$check($stored() === $filledState,'Filled row was written again');
+	$refilled = $compare($choices['ZZZ-SELECTION-00']);
+	$scope(500,$adminSite); $next(); $check($top($refilled) === $expected && $refilled['selected']['machine']['sku'] === 'ZZZ-SELECTION-00' && $numeric($all($reference,$point)) === $digest,'Filled row changed results or invalidated the choice');
+	echo "PASS: a row without item SKU or item ID keeps its ID, is filled in once and the machine stays selectable\n";
+
 	// Unrelated attributes are ignored; a relevant change is revalidated and used.
 	$db->insert('itematrset',['parentid' => $skus['ZZZ-SELECTION-00'],'title' => 'Synthetic acoustics','clientid' => 500]); $group = (int)$db->lastInsertId();
 	$db->insert('itematr',['parentid' => $skus['ZZZ-SELECTION-00'],'itemid' => $skus['ZZZ-SELECTION-00'],'atrsetid' => $group,'title' => 'Schalldruckpegel','description' => '62 dB(A)','clientid' => 500]);

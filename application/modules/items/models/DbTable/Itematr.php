@@ -113,7 +113,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			foreach($plan['rows'] as [$row, $id, $current, $title]) {
 				$row['atrsetid'] = $title === '' ? 0 : $sets[$title];
 				if(!$id) $this->create($this->preparePositionData($row));
-				elseif((int)$current['ordering'] !== $row['ordering'] || (int)$current['atrsetid'] !== $row['atrsetid']) $this->updatePosition($id, ['ordering' => $row['ordering'], 'atrsetid' => $row['atrsetid']]);
+				elseif($current['_fill'] || (int)$current['ordering'] !== $row['ordering'] || (int)$current['atrsetid'] !== $row['atrsetid']) $this->updatePosition($id, $current['_fill'] + ['ordering' => $row['ordering'], 'atrsetid' => $row['atrsetid']]);
 			}
 			$where = [$adapter->quoteInto('clientid = ?', $clientId), $adapter->quoteInto('parentid = ?', $itemId)];
 			if($plan['removed']) $this->update(['deleted' => 1], array_merge($where, [$adapter->quoteInto('id IN (?)', $plan['removed'])]));
@@ -137,7 +137,9 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	}
 
 	// Incoming rows keep the ID of an active row of the same item with exactly the values the import would store;
-	// groups keep their ID by title. Other rows and groups are replaced as before.
+	// groups keep their ID by title. Other rows and groups are replaced as before. Rows added outside the import lack the
+	// item SKU and item ID; these two derivable fields count as the item's own and are filled in place when such a row
+	// is kept. Each stored row is kept for at most one incoming row, exact matches first.
 	protected function importPlan(int $itemId, array $itemRows): array
 	{
 		$adapter = $this->getAdapter();
@@ -146,8 +148,16 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		else $current = $itemId > 0 ? $this->getPositions($itemId)->toArray() : [];
 		$currentSets = $itemId > 0 ? $setDb->getPositionSets($itemId)->toArray() : [];
 		$titles = array_column($currentSets, 'title', 'id');
+		$itemSku = $itemId > 0 ? (string)($itemRows ? reset($itemRows)['sku'] : '') : '';
 		$available = [];
-		foreach($current as $row) $available[$this->importIdentity($row, (int)$row['atrsetid'] === 0 ? '' : ($titles[$row['atrsetid']] ?? null))][] = $row;
+		foreach($current as $row) {
+			$row['_fill'] = [];
+			if($itemSku !== '' && ($row['sku'] === null || $row['sku'] === '')) $row['_fill']['sku'] = $itemSku;
+			if($itemId > 0 && (int)$row['itemid'] === 0) $row['_fill']['itemid'] = $itemId;
+			$available[$this->importIdentity($row['_fill'] + $row, (int)$row['atrsetid'] === 0 ? '' : ($titles[$row['atrsetid']] ?? null))][] = $row;
+		}
+		foreach($available as &$list) usort($list, static fn($a, $b) => count($a['_fill']) <=> count($b['_fill']));
+		unset($list);
 		$sets = []; $byTitle = []; $orderings = []; $rows = [];
 		foreach($currentSets as $set) $byTitle[(string)$set['title']] ??= $set;
 		foreach($itemRows as $row) {
@@ -167,7 +177,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$removedSets = array_values(array_diff(array_map('intval', array_column($currentSets, 'id')), array_filter(array_column($sets, 0))));
 		$unchanged = !$removed && !$removedSets;
 		foreach($sets as [$id, $ordering, $old]) if(!$id || $ordering !== $old) $unchanged = false;
-		foreach($rows as [$row, $id, $match, $title]) if(!$id || (int)$match['ordering'] !== $row['ordering'] || (int)$match['atrsetid'] !== ($title === '' ? 0 : $sets[$title][0])) $unchanged = false;
+		foreach($rows as [$row, $id, $match, $title]) if(!$id || $match['_fill'] || (int)$match['ordering'] !== $row['ordering'] || (int)$match['atrsetid'] !== ($title === '' ? 0 : $sets[$title][0])) $unchanged = false;
 		return ['rows' => $rows, 'sets' => $sets, 'removed' => $removed, 'removedSets' => $removedSets, 'unchanged' => $unchanged];
 	}
 

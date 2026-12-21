@@ -242,6 +242,32 @@ try {
 	$adapter->query('DROP TRIGGER fail_set');
 }
 
+// Rows added outside the import have no item SKU or item ID. They keep their ID on the first re-import and get both filled
+// in; the next re-import writes nothing. Each stored row is kept once, exact rows first; another stored SKU or item ID
+// remains a different row.
+$adapter->insert('item', ['id' => 12, 'catid' => 0, 'sku' => 'UIROW', 'title' => 'UI rows', 'shopid' => 0, 'clientid' => 7]);
+$ui = static function(array $row) use ($adapter): int { $adapter->insert('itematr', $row + ['parentid' => 12, 'atrsetid' => 0, 'clientid' => 7]); return (int)$adapter->lastInsertId(); };
+$first = $ui(['title' => 'Leistung', 'value' => '12', 'ordering' => 1]);
+$second = $ui(['title' => 'Spannung', 'value' => '400', 'ordering' => 2, 'sku' => '', 'itemid' => 0]);
+$uiCsv = "sku;title;value\nUIROW;Leistung;12\nUIROW;Spannung;400\n";
+importText($model, $uiCsv);
+$rows = $adapter->fetchAll('SELECT id, sku, itemid, ordering, deleted FROM itematr WHERE parentid = 12 ORDER BY id');
+checkImport($rows === [['id' => (string)$first, 'sku' => 'UIROW', 'itemid' => '12', 'ordering' => '1', 'deleted' => '0'], ['id' => (string)$second, 'sku' => 'UIROW', 'itemid' => '12', 'ordering' => '2', 'deleted' => '0']], 'UI rows were not kept and filled: '.json_encode($rows));
+$before = importSnapshot(); $writes = $adapter->writes;
+importText($model, $uiCsv);
+checkImport(importSnapshot() === $before && $adapter->writes === $writes, 'Filled UI rows were written again');
+// Two stored rows equal to one incoming row: the exact one stays, the derived duplicate is removed with its history.
+$duplicate = $ui(['title' => 'Leistung', 'value' => '12', 'ordering' => 3]);
+importText($model, $uiCsv);
+$active = array_column($adapter->fetchAll('SELECT id FROM itematr WHERE parentid = 12 AND deleted = 0 ORDER BY id'), 'id');
+checkImport($active === [(string)$first, (string)$second] && (int)$adapter->fetchOne('SELECT deleted FROM itematr WHERE id = ?', [$duplicate]) === 1, 'Duplicate UI row matched twice or replaced the exact row: '.json_encode($active));
+// A different stored SKU or item ID is never treated as the item's own.
+$adapter->update('itematr', ['sku' => 'OTHER'], ['id = ?' => $first]);
+$adapter->update('itematr', ['itemid' => 99], ['id = ?' => $second]);
+importText($model, $uiCsv);
+$active = array_column($adapter->fetchAll('SELECT id FROM itematr WHERE parentid = 12 AND deleted = 0 ORDER BY id'), 'id');
+checkImport(!array_intersect($active, [(string)$first, (string)$second]) && count($active) === 2, 'A different stored SKU or item ID was kept: '.json_encode($active));
+
 // Fail closed for installations whose existing tables are not transactional.
 $adapter->query('ALTER TABLE itematrset ENGINE=MyISAM');
 $before = importSnapshot();

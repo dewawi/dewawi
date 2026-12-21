@@ -50,6 +50,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
   und -Reihenfolge bleiben wie bisher erhalten.
 - Artikel-, Attribut- und Optionsimport (CSV): Das Ergebnis erscheint übersetzt als Übersicht der neuen,
   geänderten und unveränderten Einträge statt als englischer Satz.
+- Attributimport (CSV und Excel): In der Oberfläche angelegte Attribute ohne gespeicherte Artikelnummer oder
+  Artikel-ID wurden beim ersten Reimport historisiert und mit neuer ID neu angelegt. Sie behalten jetzt ihre ID,
+  wenn alle übrigen Werte übereinstimmen; Artikelnummer und Artikel-ID werden einmalig nachgetragen.
 
 ## 1.2.1 – 21.12.2026
 
