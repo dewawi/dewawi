@@ -109,6 +109,8 @@ Migrationsübergang 1.2.1 → 1.2.2.
   vorhanden“ statt interner Schlüssel. Die Diagramme der Statistikseiten passen sich schmalen Bildschirmen an,
   statt die Seite auf dem Smartphone seitlich zu verbreitern, und haben eine Textalternative.
 - Schaltflächen, die als Link umgesetzt sind, erscheinen wie die übrigen Schaltflächen ohne Unterstreichung.
+- Kontaktimport, Versandkonfiguration und interne Tags zeigen ihren Seitentitel nur noch einmal statt doppelt
+  untereinander.
 - Statistiken: Das Reporting zeigt den Zeitraum und die Schaltflächen „Analysieren“ und „Excel exportieren“ wieder
   gestaltet in einem Filterbereich; die Datumsfelder stehen nebeneinander statt über die ganze Seitenbreite.
 - Websites: Produkt-Feed (`/products-de.xml`) und Produktdaten für Suchmaschinen enthalten nur noch Werte, die

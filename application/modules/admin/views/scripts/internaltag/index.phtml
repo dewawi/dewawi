@@ -1,6 +1,5 @@
 <?php $this->title = $this->translate('TAGADMIN_TITLE'); $this->headTitle($this->title); echo $this->Messages(); ?>
 <section class="dw-tag-admin" data-tag-admin data-catalog="<?php echo $this->escape($this->catalog); ?>" data-error="<?php echo $this->escape($this->translate('MESSAGES_REQUEST_FAILED')); ?>" data-select="<?php echo $this->escape($this->translate('TAGADMIN_SELECT')); ?>">
-	<h2><?php echo $this->escape($this->title); ?></h2>
 	<nav aria-label="<?php echo $this->escape($this->title); ?>">
 	<?php foreach (['contacts' => 'CONTACTS', 'items' => 'ITEMS'] as $catalog => $label): if (!Application_Model_DbTable_Tag::canManage($catalog)) continue; ?>
 		<a href="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'internaltag', 'action' => 'index', 'catalog' => $catalog], null, true)); ?>"<?php if ($catalog === $this->catalog) echo ' aria-current="page"'; ?>><?php echo $this->translate($label); ?></a>
