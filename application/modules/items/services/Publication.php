@@ -1,0 +1,24 @@
+<?php
+
+// The one item-level rule for public visibility; callers keep their tenant, website and category scope.
+class Items_Service_Publication
+{
+	public static function where(string $alias = ''): array
+	{
+		$prefix = $alias === '' ? '' : $alias . '.';
+		return [$prefix . 'deleted = 0', $prefix . 'shopenabled = 1'];
+	}
+
+	public static function apply(Zend_Db_Select $select, string $alias = ''): Zend_Db_Select
+	{
+		foreach (self::where($alias) as $where) $select->where($where);
+		return $select;
+	}
+
+	public static function isPublic(?array $item): bool
+	{
+		// A row loaded without a checked column is never public.
+		return $item !== null && array_key_exists('deleted', $item) && array_key_exists('shopenabled', $item)
+			&& in_array($item['deleted'], [0, '0'], true) && in_array($item['shopenabled'], [1, '1'], true);
+	}
+}

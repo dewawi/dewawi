@@ -17,6 +17,7 @@ spl_autoload_register(static function(string $class): void {
 require_once $root . '/library/DEEC/Site/Context.php';
 require_once $root . '/library/DEEC/Site/Block.php';
 require_once $root . '/library/DEEC/Site/Router.php';
+require_once $root . '/application/modules/items/services/Publication.php';
 require_once $root . '/application/modules/shops/models/Search.php';
 require_once $root . '/application/modules/shops/models/DbTable/Item.php';
 require_once $root . '/application/modules/shops/models/DbTable/Category.php';
@@ -352,14 +353,14 @@ foreach (['de_DE' => 'Was suchen Sie?', 'en_US' => 'What are you looking for?'] 
 $searchViewSource = file_get_contents($root . '/application/modules/shops/views/scripts/search/index.phtml');
 checkSearch(substr_count($searchViewSource, '$this->escape(') >= 8, 'Search output is not consistently escaped');
 $searchSource = file_get_contents($root . '/application/modules/shops/models/Search.php');
-foreach (['i.clientid = ?', 'i.shopid = ?', 'i.deleted = ?', 'c.clientid = ?', 'c.shopid = ?', 'c.activated = ?', 's.deleted = 0'] as $tenantFilter) {
+foreach (['i.clientid = ?', 'i.shopid = ?', 'c.clientid = ?', 'c.shopid = ?', 'c.activated = ?', 's.deleted = 0'] as $tenantFilter) {
 	checkSearch(str_contains($searchSource, $tenantFilter), 'Missing item tenant/public filter: ' . $tenantFilter);
 }
-checkSearch(str_contains($searchSource, 'i.shopenabled = ?'), 'Website search lacks mandatory shop visibility');
+checkSearch(str_contains($searchSource, 'Items_Service_Publication::apply(') && str_contains($searchSource, "->where(\$matchWhere), 'i')"), 'Website search lacks mandatory shop visibility');
+checkSearch(Items_Service_Publication::where('i') === ['i.deleted = 0', 'i.shopenabled = 1'], 'Public item rule changed');
 $pageblockSource = file_get_contents($root . '/application/models/DbTable/Pageblock.php');
 checkSearch(str_contains($pageblockSource, "where('clientid = ?', \$this->getClientId())") && str_contains($pageblockSource, "where('activated = ?', 1)") && str_contains($pageblockSource, "where('deleted = ?', 0)"), 'Page block public/tenant filters are incomplete');
-$itemDefaults = (new ReflectionClass(Shops_Model_DbTable_Item::class))->getDefaultProperties();
-checkSearch(($itemDefaults['publicField'] ?? null) === 'shopenabled', 'Public item model does not enforce shop visibility');
+checkSearch(str_contains(file_get_contents($root . '/application/modules/shops/models/DbTable/Item.php'), 'Items_Service_Publication::apply(parent::getPublicSelect())'), 'Public item model does not enforce shop visibility');
 
 $adapter = new ShopVisibilityTestAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
 $adapter->rows = [

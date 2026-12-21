@@ -28,8 +28,8 @@ class DEEC_Albis
 		if ($environment === 'production' && $context->get('albisenvironment', 'test') !== 'live') return null;
 		if (!$context->get('albisenabled') || !$context->get('activated') || !$context->hasFeature('catalog') || !$context->hasFeature('inquiry')
 			|| $context->getClientId() <= 0 || $context->getSiteId() <= 0
-			|| (int)($item['shopid'] ?? 0) !== $context->getSiteId() || (int)($item['clientid'] ?? 0) !== $context->getClientId() || !empty($item['deleted'])
-			|| empty($item['shopenabled']) || empty($item['albiseligible']) || (int)($item['shopcatid'] ?? 0) <= 0
+			|| (int)($item['shopid'] ?? 0) !== $context->getSiteId() || (int)($item['clientid'] ?? 0) !== $context->getClientId()
+			|| !Items_Service_Publication::isPublic($item) || empty($item['albiseligible']) || (int)($item['shopcatid'] ?? 0) <= 0
 			|| strtoupper(trim((string)($item['currency'] ?? ''))) !== 'EUR'
 			|| !isset(self::URLS[$context->get('albisenvironment', 'test')])) return null;
 

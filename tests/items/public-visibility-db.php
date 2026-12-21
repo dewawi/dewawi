@@ -96,6 +96,34 @@ class VisibilitySitemap extends Shops_SitemapController
 }
 $sitemap = (new VisibilitySitemap($request, $response))->xml();
 checkImport(!str_contains($sitemap, 'exposure-0-') && !str_contains($sitemap, 'exposure-1-0<') && str_contains($sitemap, 'exposure-1-1<'), 'Sitemap exposes disabled products or omits enabled ones');
+// Every public read path agrees on one item rule, tenant and website scope included.
+$matrixId = $enabledIds[3];
+$adapter->insert('itemopt', ['parentid' => $enabledIds[4], 'optsetid' => 0, 'itemid' => $matrixId, 'title' => 'Matrix accessory', 'clientid' => 7]);
+$paths = static function(int $id) use ($publicDb, $search, $publicOptionDb, $adapter, $enabledIds): array {
+	$candidates = $adapter->fetchCol((new Items_Service_SelectionCandidates(7, 1))->query()->where('i.id = ?', $id));
+	$published = $adapter->fetchCol(Items_Service_SelectionStore::published($adapter->select()->from(['i' => 'item'], ['id'])->where('i.clientid = ?', 7)->where('i.id = ?', $id), 1));
+	$options = array_map('intval', array_column($publicOptionDb->getInquiryOptions($enabledIds[4]), 'itemid'));
+	return ['item' => $publicDb->getItem($id) !== null, 'cart' => $publicDb->getCartItem($id) !== null,
+		'search' => in_array($id, array_map('intval', array_column($search->search('exposurefixture', 1, 'item')['results'] ?? [], 'id')), true)
+			|| in_array($id, array_map('intval', array_column($search->search('exposurefixture', 2, 'item')['results'] ?? [], 'id')), true),
+		'candidates' => $candidates === [(string)$id] || $candidates === [$id], 'published' => $published === [(string)$id] || $published === [$id],
+		'accessory' => in_array($id, $options, true)];
+};
+$visible = $paths($matrixId);
+checkImport(!in_array(false, $visible, true), 'Enabled product missing from a public path: '.json_encode($visible));
+foreach([['clientid' => 8], ['shopid' => 3], ['deleted' => 1], ['shopenabled' => 0]] as $restriction) {
+	$before = $itemDb->getById($matrixId);
+	$adapter->update('item', $restriction, ['id = ?' => $matrixId]);
+	$hidden = $paths($matrixId);
+	checkImport(!in_array(true, $hidden, true), 'Public path ignores '.json_encode($restriction).': '.json_encode($hidden));
+	$adapter->update('item', array_intersect_key($before, $restriction), ['id = ?' => $matrixId]);
+}
+$adapter->update('category', ['activated' => 0], 'id = 108');
+$hidden = $paths($matrixId);
+checkImport(!$hidden['search'] && !$hidden['candidates'] && !$hidden['published'] && !$hidden['accessory'], 'Inactive category exposed a product on a category-scoped path: '.json_encode($hidden));
+$adapter->update('category', ['activated' => 1], 'id = 108');
+checkImport($paths($matrixId) === $visible, 'Restoring the product did not restore every public path');
+
 $internalSnapshot = $adapter->fetchAll('SELECT * FROM salesorderpos');
 checkImport($history === $internalSnapshot, 'Public visibility changed historical ERP positions');
 echo "PASS: public visibility database listings, pagination, search, variants, identifiers, slugs, redirects, downloads, sitemap and history\n";

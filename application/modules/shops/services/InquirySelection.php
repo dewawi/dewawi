@@ -206,7 +206,7 @@ class Shops_Service_InquirySelection
 		}
 		$items = new Shops_Model_DbTable_Item();
 		$categories = (new Shops_Model_DbTable_Category())->getCategories();
-		$public = static fn(?array $item): bool => $item && (int)$item['shopenabled'] === 1 && isset($categories[$item['shopcatid']]) && trim((string)$item['sku']) !== '';
+		$public = static fn(?array $item): bool => Items_Service_Publication::isPublic($item) && isset($categories[$item['shopcatid']]) && trim((string)$item['sku']) !== '';
 		$bases = array_column($items->getInquiryBases(array_column($settings['bases'], 'itemid')), null, 'id');
 		foreach($settings['bases'] as $value => $mapping) {
 			$item = $bases[(int)$mapping['itemid']] ?? null;
@@ -396,7 +396,7 @@ class Shops_Service_InquirySelection
 			$accessoryId = (int)$option['itemid'];
 			if($accessoryId > 0) {
 				$accessory = (new Shops_Model_DbTable_Item())->getItem($accessoryId);
-				if(!$accessory || !(int)$accessory['shopenabled'] || !(new Shops_Model_DbTable_Category())->getCategory((int)$accessory['shopcatid'])) { $priced = false; $accessoryId = 0; }
+				if(!Items_Service_Publication::isPublic($accessory) || !(new Shops_Model_DbTable_Category())->getCategory((int)$accessory['shopcatid'])) { $priced = false; $accessoryId = 0; }
 			}
 			if(!$isIncluded && (($requested[$id]['compatibility_verified'] ?? false) !== true || !isset($requested[$id]['exclusivity']))) $priced = false;
 			$record = ['itemoptid' => $id, 'itemid' => $accessoryId ?: null, 'variantid' => (int)$variant['id'], 'group_id' => (int)$option['optsetid'],

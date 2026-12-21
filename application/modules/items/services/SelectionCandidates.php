@@ -21,9 +21,9 @@ class Items_Service_SelectionCandidates
 
 	public function query(): Zend_Db_Select
 	{
-		return $this->db->select()->from(['i' => 'item'], ['id','sku','title','shopcatid'])
+		return Items_Service_Publication::apply($this->db->select()->from(['i' => 'item'], ['id','sku','title','shopcatid'])
 			->joinInner(['g' => 'category'], "g.id = i.shopcatid AND g.clientid = i.clientid AND g.shopid = i.shopid AND g.activated = 1 AND g.deleted = 0 AND g.type = 'shop'", [])
-			->where('i.clientid = ?', $this->owner)->where('i.shopid = ?', $this->shop)->where('i.deleted = 0')->where('i.shopenabled = 1');
+			->where('i.clientid = ?', $this->owner)->where('i.shopid = ?', $this->shop), 'i');
 	}
 
 	public function selection(array $ids, array $categories, bool $strict = true): Zend_Db_Select

@@ -3,10 +3,14 @@
 class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 {
 	protected $_name = 'item';
-	protected ?string $publicField = 'shopenabled';
 	public const PER_PAGE = 25;
 	public const INQUIRY_SCAN_LIMIT = 200;
 	public const INQUIRY_VARIANT_LIMIT = 100;
+
+	protected function getPublicSelect(): Zend_Db_Table_Select
+	{
+		return Items_Service_Publication::apply(parent::getPublicSelect());
+	}
 
 	public function getInquiryBases(array $ids): array
 	{

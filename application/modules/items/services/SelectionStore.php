@@ -83,7 +83,7 @@ class Items_Service_SelectionStore
 	// Articles published on a website (alias i): active, enabled for the website and in an active shop category of it.
 	public static function published(Zend_Db_Select $items, int $shop): Zend_Db_Select
 	{
-		return $items->joinInner(['c' => 'category'], "c.id = i.shopcatid AND c.clientid = i.clientid AND c.shopid = i.shopid AND c.type = 'shop' AND c.activated = 1 AND c.deleted = 0", [])->where('i.shopid = ?', $shop)->where('i.shopenabled = 1')->where('i.deleted = 0');
+		return Items_Service_Publication::apply($items->joinInner(['c' => 'category'], "c.id = i.shopcatid AND c.clientid = i.clientid AND c.shopid = i.shopid AND c.type = 'shop' AND c.activated = 1 AND c.deleted = 0", [])->where('i.shopid = ?', $shop), 'i');
 	}
 
 	// Payload construction must be pure: technical preparation happens before this transaction under its existing locks.

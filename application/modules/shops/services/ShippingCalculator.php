@@ -44,7 +44,7 @@ class Shops_Service_ShippingCalculator
 			$prices = []; $goodsValue = 0;
 			foreach ($quantities as $id => $quantity) {
 				$item = $catalog[$id] ?? null;
-				if (!$item || !in_array($item['deleted'] ?? 0, [0, '0'], true) || !in_array($item['shopenabled'] ?? null, [1, '1'], true)) throw new DomainException('item_unavailable', 403);
+				if (!Items_Service_Publication::isPublic($item)) throw new DomainException('item_unavailable', 403);
 				if (($item['currency'] ?? null) !== $config['currency']) throw new DomainException('item_currency_mismatch');
 				$special = $item['specialprice'] ?? null;
 				$special = $special === null || $special === '' ? 0 : self::decimal($special, 4, 999999999999);

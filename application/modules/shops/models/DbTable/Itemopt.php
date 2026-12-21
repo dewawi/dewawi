@@ -8,11 +8,10 @@ class Shops_Model_DbTable_Itemopt extends DEEC_Model_DbTable_SiteEntity
 
 	protected function getPublicSelect(): Zend_Db_Table_Select
 	{
-		$accessories = $this->getAdapter()->select()->from(['i' => 'item'], ['id'])
+		$accessories = Items_Service_Publication::apply($this->getAdapter()->select()->from(['i' => 'item'], ['id'])
 			->joinInner(['c' => 'category'], 'c.id = i.shopcatid AND c.clientid = i.clientid AND c.shopid = i.shopid', [])
 			->where('i.clientid = ?', $this->getClientId())->where('i.shopid = ?', $this->getSiteId())
-			->where('i.deleted = ?', 0)->where('i.shopenabled = ?', 1)
-			->where('c.deleted = ?', 0)->where('c.activated = ?', 1)->where('c.type = ?', 'shop');
+			->where('c.deleted = ?', 0)->where('c.activated = ?', 1)->where('c.type = ?', 'shop'), 'i');
 		return parent::getPublicSelect()->where('(itemid IS NULL OR itemid = 0 OR itemid IN ('.$accessories.'))');
 	}
 

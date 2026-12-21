@@ -185,7 +185,7 @@ class Shops_Service_ShippingConfiguration
 		try {
 			$config = $this->load($shop, $owner);
 			$ids = array_column($selection, 'itemid');
-			$items = $this->db->fetchAll($this->db->select()->from('item')->where('clientid = ?', $owner)->where('shopid = ?', $shopId)->where('deleted = 0')->where('shopenabled = 1')->where('id IN (?)', $ids ?: [0]));
+			$items = $this->db->fetchAll(Items_Service_Publication::apply($this->db->select()->from('item')->where('clientid = ?', $owner)->where('shopid = ?', $shopId))->where('id IN (?)', $ids ?: [0]));
 			$result = (new Shops_Service_ShippingCalculator())->calculate(['clientid' => $owner, 'shopid' => $shopId], $config, $items, $selection, $destination);
 			$result['tax_policy'] = $shop['shippingtaxpolicy'] ?? null;
 			$result['configuration_hash'] = hash('sha256', json_encode([$config, $result['tax_policy']], JSON_THROW_ON_ERROR));
@@ -206,7 +206,7 @@ class Shops_Service_ShippingConfiguration
 			$config = $this->load($shop);
 			$ids = [];
 			foreach ($selection as $line) if (is_array($line) && ($id = filter_var($line['itemid'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]))) $ids[] = $id;
-			$items = $this->db->fetchAll($this->db->select()->from('item')->where('clientid = ?', $this->owner())->where('shopid = ?', $shopId)->where('deleted = 0')->where('shopenabled = 1')->where('id IN (?)', $ids ?: [0]));
+			$items = $this->db->fetchAll(Items_Service_Publication::apply($this->db->select()->from('item')->where('clientid = ?', $this->owner())->where('shopid = ?', $shopId))->where('id IN (?)', $ids ?: [0]));
 			$result = (new Shops_Service_ShippingCalculator())->calculate(['clientid' => $this->owner(), 'shopid' => $shopId], $config, $items, $selection, $destination);
 			$this->db->commit();
 			return $result;

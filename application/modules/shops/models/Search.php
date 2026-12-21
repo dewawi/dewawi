@@ -329,20 +329,18 @@ class Shops_Model_Search
 		$supplementalIds = $this->getSupplementalMatchingItemIds($terms);
 		if ($supplementalIds) $matchWhere .= ' OR i.id IN (' . implode(',', $supplementalIds) . ')';
 
-		return $db->select()
+		return Items_Service_Publication::apply($db->select()
 			->from(['i' => 'item'], [])
 			->joinInner(['c' => 'category'], 'c.id = i.shopcatid', [])
 			->where('i.clientid = ?', $this->siteContext->getClientId())
 			->where('i.shopid = ?', $this->siteContext->getSiteId())
-			->where('i.deleted = ?', 0)
-			->where('i.shopenabled = ?', 1)
 			->where('c.clientid = ?', $this->siteContext->getClientId())
 			->where('c.shopid = ?', $this->siteContext->getSiteId())
 			->where('c.type = ?', 'shop')
 			->where('c.activated = ?', 1)
 			->where('c.deleted = ?', 0)
 			->where('EXISTS (SELECT 1 FROM slug s WHERE s.entityid = i.id AND s.module = ' . $db->quote('shops') . ' AND s.controller = ' . $db->quote('item') . ' AND s.clientid = i.clientid AND s.shopid = i.shopid AND s.deleted = 0 AND s.slug <> ' . $db->quote('') . ')')
-			->where($matchWhere);
+			->where($matchWhere), 'i');
 	}
 
 	protected function getItemHaystack(): string

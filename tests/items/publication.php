@@ -1,0 +1,49 @@
+<?php
+
+if (PHP_SAPI !== 'cli') {
+	http_response_code(404);
+	exit;
+}
+
+// Run with: php tests/items/publication.php (no database required).
+
+$root = dirname(__DIR__, 2);
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+spl_autoload_register(static function(string $class): void {
+	if ($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) require_once $path;
+});
+require_once $root . '/application/modules/items/services/Publication.php';
+
+$checks = 0;
+function checkPublication(bool $condition, string $message): void
+{
+	global $checks;
+	$checks++;
+	if (!$condition) throw new RuntimeException($message);
+}
+
+$public = ['deleted' => 0, 'shopenabled' => 1];
+checkPublication(Items_Service_Publication::isPublic($public), 'Enabled row is not public');
+checkPublication(Items_Service_Publication::isPublic(['deleted' => '0', 'shopenabled' => '1']), 'Database string values are not public');
+foreach ([null, [], ['shopenabled' => 1], ['deleted' => 0], ['deleted' => 0, 'shopenabled' => null], ['deleted' => null, 'shopenabled' => 1],
+	['deleted' => 1, 'shopenabled' => 1], ['deleted' => '1', 'shopenabled' => '1'], ['deleted' => 0, 'shopenabled' => 0], ['deleted' => 0, 'shopenabled' => '0'],
+	['deleted' => 0, 'shopenabled' => true], ['deleted' => false, 'shopenabled' => 1], ['deleted' => 0, 'shopenabled' => 2], ['deleted' => '', 'shopenabled' => 1]] as $row) {
+	checkPublication(!Items_Service_Publication::isPublic($row), 'Row is public although a checked column is missing or not published: ' . json_encode($row));
+}
+checkPublication(Items_Service_Publication::where() === ['deleted = 0', 'shopenabled = 1'], 'Unaliased rule changed');
+checkPublication(Items_Service_Publication::where('i') === ['i.deleted = 0', 'i.shopenabled = 1'], 'Aliased rule changed');
+
+$adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
+$sql = Items_Service_Publication::apply($adapter->select()->from(['i' => 'item'], ['id'])->where('i.clientid = 7'), 'i')->assemble();
+checkPublication(str_contains($sql, '(i.clientid = 7) AND (i.deleted = 0) AND (i.shopenabled = 1)'), 'Rule is not added to the existing scope with AND: ' . $sql);
+
+// The rule is the only public item check of these read paths; a local copy would drift from it.
+foreach (['application/modules/shops/models/DbTable/Item.php', 'application/modules/shops/models/DbTable/Itemopt.php', 'application/modules/shops/models/Search.php',
+	'application/modules/shops/services/ShippingCalculator.php', 'application/modules/shops/services/ShippingConfiguration.php', 'application/modules/shops/services/InquirySelection.php',
+	'application/modules/items/services/SelectionCandidates.php', 'application/modules/items/services/SelectionStore.php', 'library/DEEC/Albis.php'] as $file) {
+	$source = file_get_contents($root . '/' . $file);
+	checkPublication(str_contains($source, 'Items_Service_Publication::'), 'Public read path does not use the shared rule: ' . $file);
+	checkPublication(!preg_match('/shopenabled\'?\]?\s*(=|\?\?|\)|===)/', $source), 'Public read path keeps its own shopenabled check: ' . $file);
+}
+
+echo "PASS: {$checks} public item rule, missing columns, SQL scope and read path checks\n";
