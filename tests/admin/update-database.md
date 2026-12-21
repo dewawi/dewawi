@@ -1,5 +1,18 @@
 # M2G verification and operating boundaries
 
+## Patch releases without SQL (U6): 2026-12-21
+
+`update-patch.py` (also `update-worker.py --patch-only`) labels the code one and
+two patch versions above the last catalog transition. A 1.1.9 database installed by
+the 1.1.9 installer runs the complete 1.2.0 transition once through approval and
+terminal, waits for the operator designation of 038 and is then current; the
+repeated command runs nothing. The next patch label then shows the database as
+current in DE/EN, offers no step, writes no update state, pauses nothing and needs
+no designation, also for an account with only SELECT/INSERT/UPDATE/DELETE. An
+independent maintenance stays with an existing operator, the operator wait ends.
+A fresh installation of the patch registers the matching 1.2.0 snapshot with the
+installing account as operator.
+
 ## Execution-start maintenance (U2): 2026-12-14
 
 Preparation, approval and the terminal command no longer pause the installation;

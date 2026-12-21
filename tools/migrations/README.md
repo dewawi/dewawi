@@ -378,6 +378,17 @@ agreed on it; never as an empty or placeholder transition. Its release snapshot 
 generated in the approved release task; installations of the previous release then plan
 only the new migrations.
 
+A **patch release without SQL** (for example 1.2.1 with fixes only) needs nothing of
+this: no transition, migration, catalog entry or snapshot. The code label in
+`configs/version.php` is not stored in the database and decides no migration; only the
+history does. Installations of the previous release therefore find nothing pending,
+show the database as current, enter no maintenance and keep their operator. Older
+installations run the registered transitions in order up to the last one. A fresh
+installation of the patch registers the release snapshot whose sources its unchanged
+`structure.sql`/`data.sql` match (the package build refuses sources without one). A
+fix that changes either file is SQL-relevant and needs its agreed transition and
+snapshot. `tests/admin/update-patch.py` covers these cases.
+
 For every later feature migration, updating `structure.sql` for the equivalent
 fresh schema is mandatory in the same development block. Keep any required
 initial-data changes in sync too, and regenerate the unreleased snapshot reference

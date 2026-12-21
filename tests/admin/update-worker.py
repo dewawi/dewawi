@@ -144,7 +144,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-worker-') as directory:
         if '--storage-only' in sys.argv:
             runpy.run_path(str(ROOT/'tests/admin/update-hosting.py'))['run'](globals(), True)
             raise SystemExit(0)
-        if '--database-only' in sys.argv:
+        if '--database-only' in sys.argv or '--patch-only' in sys.argv:
             runpy.run_path(str(ROOT/'tests/admin/update-database.py'))['run'](globals())
             raise SystemExit(0)
         if '--shop-integration' in sys.argv:

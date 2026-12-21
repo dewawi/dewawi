@@ -97,6 +97,9 @@ def run(c):
         assert_state('completed')
         return result
 
+    if '--patch-only' in sys.argv:
+        runpy.run_path(str(c['ROOT']/'tests/admin/update-patch.py'))['run'](c, locals())
+        return
     mode=subprocess.check_output(['php','-r','require $argv[1]."/library/DEEC/UpdateMaintenance.php"; echo DEEC_UpdateMaintenance::mode([]);',str(source)],text=True)
     check(mode=='database','Unconfigured installation does not select database storage')
     orphan_base=work/'orphan-reports'; orphan_base.mkdir()
@@ -243,6 +246,7 @@ def run(c):
     runpy.run_path(str(c['ROOT']/'tests/admin/update-database-plan.py'))['run'](c, locals())
     runpy.run_path(str(c['ROOT']/'tests/admin/update-database-ui.py'))['run'](c, locals())
     runpy.run_path(str(c['ROOT']/'tests/admin/update-database-start.py'))['run'](c, locals())
+    runpy.run_path(str(c['ROOT']/'tests/admin/update-patch.py'))['run'](c, locals())
 
     # A current fresh schema can contain unrecorded feature objects. Never infer completion.
     fresh(baseline=False); sql('DROP TABLE user,permission,tenant_fixture',c['database'])
