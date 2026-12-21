@@ -178,6 +178,16 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 	// Page fields of a page edited in its draft are saved into the draft; the published page keeps its fields until publishing.
 	protected function beforeEditSave(array $values, array $row): array
 	{
+		// The preview picture must be a public picture of this tenant; otherwise the previous picture stays.
+		if (array_key_exists('image', $values)) {
+			$media = Application_Service_PublicMedia::admin();
+			try {
+				if (!$media) throw new DomainException('MEDIA_UNAVAILABLE');
+				$values['image'] = $media->reference((string)$values['image'], 'image');
+			} catch (DomainException $e) {
+				throw new DomainException('MESSAGES_MEDIA_UNAVAILABLE', 0, $e);
+			}
+		}
 		$fields = array_intersect_key($values, array_flip(Admin_Service_PageDraft::FIELDS));
 		if ($this->draft === null || !$fields) return $values;
 
@@ -187,6 +197,11 @@ class Admin_PageController extends DEEC_Controller_AdminAction
 		$drafts->saveFields($draft, $fields);
 
 		return array_diff_key($values, $fields);
+	}
+
+	protected function isPublicUrlError(string $message): bool
+	{
+		return $message === 'MESSAGES_MEDIA_UNAVAILABLE' || parent::isPublicUrlError($message);
 	}
 
 	public function publishAction()

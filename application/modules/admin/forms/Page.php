@@ -80,11 +80,10 @@ class Admin_Form_Page extends DEEC_Form
 		$this->addElement([
 			'name' => 'image',
 			'type' => 'text',
-			'label' => 'ADMIN_CATEGORY_IMAGE',
+			'label' => 'ADMIN_PAGE_IMAGE',
+			'description' => 'ADMIN_PAGE_IMAGE_INFO',
 			'format' => ['type' => 'string'],
-			'attribs' => [
-				'size' => 12,
-			],
+			'attribs' => ['maxlength' => 255, 'data-media-picker' => 'image'],
 			'tab' => 'overview',
 			'col' => 6,
 		]);

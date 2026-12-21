@@ -10,6 +10,7 @@ $descriptionSource = $metaDescription !== '' ? $metaDescription : trim(html_enti
 $this->SiteMetadata([
 	'title' => $metaTitle !== '' ? $metaTitle : $title,
 	'description' => $descriptionSource,
+	'imageSource' => trim((string)($this->page['image'] ?? '')),
 ]);
 
 $contentHasH1 = preg_match('/<h1\b/i', $content) === 1;
@@ -18,6 +19,14 @@ $content = str_replace('{contact}', $contact, $content);
 
 $pageblocks = is_array($this->pageblocks ?? null) ? $this->pageblocks : [];
 $hasHero = false;
+// A page without own content, e.g. a parent page of the menu, leads to its published subpages instead of showing only its title.
+$subpages = [];
+if (!$pageblocks && trim($content) === '') {
+	foreach ((array)($this->pages ?? []) as $candidate) {
+		$url = (int)$candidate['parentid'] === (int)($this->page['id'] ?? 0) ? $this->SlugUrl('page', (int)$candidate['id']) : null;
+		if ($url) $subpages[] = ['url' => $url, 'title' => (string)$candidate['title'], 'description' => trim((string)($candidate['metadescription'] ?? ''))];
+	}
+}
 
 foreach ($pageblocks as $pageblock) {
 	$data = json_decode((string)($pageblock['data'] ?? ''), true);
@@ -42,6 +51,25 @@ foreach ($pageblocks as $pageblock) {
 	<section class="py-5">
 		<div class="container">
 			<?php echo $content; ?>
+		</div>
+	</section>
+<?php endif; ?>
+
+<?php if ($subpages): ?>
+	<section class="py-5 dw-subpages">
+		<div class="container">
+			<div class="row">
+				<?php foreach ($subpages as $subpage): ?>
+					<div class="col-md-4 mb-3 d-flex align-items-stretch">
+						<div class="card w-100">
+							<div class="card-body">
+								<h2 class="h5 card-title"><a class="stretched-link" href="<?php echo $this->escape($subpage['url']); ?>"><?php echo $this->escape($subpage['title']); ?></a></h2>
+								<?php if ($subpage['description'] !== ''): ?><p class="card-text"><?php echo $this->escape($subpage['description']); ?></p><?php endif; ?>
+							</div>
+						</div>
+					</div>
+				<?php endforeach; ?>
+			</div>
 		</div>
 	</section>
 <?php endif; ?>

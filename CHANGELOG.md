@@ -16,6 +16,20 @@ Migrationsübergang 1.2.1 → 1.2.2.
   oder mehrfach vergebene Nummern werden benannt statt geraten. Nichts wird verändert, ein Vorgang ohne Belege
   bleibt unverändert nutzbar. Siehe [Vorgänge](docs/processes.md).
 
+### Verbesserungen
+
+- Website-Verwaltung verständlicher: Der Bereich heißt durchgehend „Websites“, die Liste zeigt Name, Adresse,
+  Betriebsart und Online-Status statt Logo, Fußzeile, Absender, Zeitzone und Sprachcode. Blocktypen tragen
+  verständliche Namen („Titelbereich“, „Hinweis mit Schaltfläche“, „Bild mit Text“, „Kacheln“ …) mit kurzer
+  Beschreibung, die Go-live-Prüfung nennt Probleme und nächste Schritte ohne Kennungen und Fachbegriffe.
+  Kategorie- und Menüformulare zeigen keine wirkungslosen Felder „Sprache“ und „Mandant“ mehr.
+- Seiten: Neue Blöcke sind sofort aktiv und erscheinen gleich in der Vorschau; öffentlich werden sie wie bisher
+  erst mit der Seite bzw. mit „Änderungen veröffentlichen“. Eine Seite ohne Blöcke und Inhalt zeigt ihre
+  veröffentlichten Unterseiten als Kacheln statt nur ihres Titels, der Reiter *Blöcke* weist darauf hin.
+- Seiten: Das bisher ungenutzte Seitenbild heißt „Vorschaubild“, wird aus den Website-Medien gewählt und beim
+  Teilen der Seite angezeigt (`og:image`); angenommen und ausgegeben werden nur veröffentlichte Bilder des
+  eigenen Mandanten. Siehe [Website-Prüfung](docs/website-platform-review.md#improved-122).
+
 ### Fehlerbehebungen
 
 - Website-Verwaltung: Menüpunkte und Kategorien zeigen „Keine Kategorie“, „Keine Website“ und die

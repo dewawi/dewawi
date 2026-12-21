@@ -38,7 +38,7 @@ Funktion). Unterseiten ohne eigenen Eintrag markieren ihre Elternfunktion
 | Stammdaten | Artikelkategorien, Artikel-Tags¹, Kontaktkategorien, Kontakt-Tags¹, Hersteller, Maßeinheiten, Länder |
 | Finanzen und Zahlung | Währungen, Steuersätze, Zahlungsarten |
 | Versand und Lager | Lager, Versandarten, Lieferzeiten, Versandkonfiguration (Versandregeln je Shop) |
-| Shops und Inhalte | Shops, Seiten, Menüs, Shopkategorien, Shop-Tags, Slides |
+| Websites und Inhalte | Websites, Seiten, Menüs, Shopkategorien, Shop-Tags, Slides |
 | Belegvorlagen | Vorlagen, Fußzeilen |
 | Medien und Export | Medien, Export |
 | System – installationsweit | Updates³, Dateiablage², Info², Module² |

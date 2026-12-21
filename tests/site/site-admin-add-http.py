@@ -116,14 +116,17 @@ INSERT INTO user (id, username, password, name, admin, systemoperator, clientid,
     admin.get('/admin/page/edit/id/3')
     status, body = post(admin, '/admin/pageblock/add/pageid/3/type/text')
     check(status == 200 and site.value('SELECT COUNT(*) FROM pageblock WHERE pageid = 3 AND type = "text"') == '1', 'Block of an unpublished page not created')
+    # New blocks start active: they are not public before their page or draft is published, and they show in the preview.
+    check(site.value('SELECT activated FROM pageblock WHERE pageid = 3 AND type = "text"') == '1', 'New block of an unpublished page starts inactive')
 
     # A block added to a published page lands in its draft only.
     live = site.rows('SELECT id, data, activated FROM pageblock WHERE pageid = 2 ORDER BY id')
+    published = public(site, '/about-us')
     admin.get('/admin/page/edit/id/2')
     status, body = post(admin, '/admin/pagedraftblock/add/pageid/2/type/text')
-    check(status == 200 and site.value('SELECT COUNT(*) FROM pagedraftblock WHERE pageid = 2 AND type = "text" AND COALESCE(liveid, 0) = 0') == '1', 'Draft block not created')
+    check(status == 200 and site.value('SELECT COUNT(*) FROM pagedraftblock WHERE pageid = 2 AND type = "text" AND COALESCE(liveid, 0) = 0 AND activated = 1') == '1', 'Draft block not created active')
     check(site.rows('SELECT id, data, activated FROM pageblock WHERE pageid = 2 ORDER BY id') == live, 'Adding a block changed the published blocks')
-    check(public(site, '/about-us')[0] == 200, 'Published page not reachable')
+    check(public(site, '/about-us') == published and published[0] == 200, 'Published page changed by a new draft block')
 
     # Foreign tenants: no block in a foreign page, nothing in the foreign website.
     foreign = [count('page', 'shopid = 2'), count('menu', 'shopid = 2'), count('menuitem', 'menuid = 9'), count('pageblock', 'pageid = 7'), count('pagedraftblock', 'pageid = 7')]

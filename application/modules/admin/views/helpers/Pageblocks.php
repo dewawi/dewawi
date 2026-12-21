@@ -76,9 +76,13 @@ class Zend_View_Helper_Pageblocks extends Zend_View_Helper_Abstract
 						$params['parentid'] = $parentId;
 					}
 					?>
-					<?php echo $this->view->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->view->translate($label), 'icon' => 'add', 'iconFormat' => 'svg'], ['class' => 'dw-btn', 'data-method' => 'post', 'href' => $this->view->url($params, null, true)]); ?>
+					<?php echo $this->view->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->view->translate($label), 'icon' => 'add', 'iconFormat' => 'svg'], ['class' => 'dw-btn', 'data-method' => 'post', 'title' => $this->view->translate($label . '_INFO'), 'href' => $this->view->url($params, null, true)]); ?>
 				<?php endforeach; ?>
 			</div>
+
+			<?php if (!$blocks && $parentId === 0) : ?>
+				<p class="dw-field__description"><?php echo $this->view->escape($this->view->translate('ADMIN_PAGEBLOCK_EMPTY')); ?></p>
+			<?php endif; ?>
 
 			<?php echo $list->render(); ?>
 		</div>

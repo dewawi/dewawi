@@ -233,25 +233,5 @@ class Admin_Form_Category extends DEEC_Form
 			'tab' => 'overview',
 			'col' => 12,
 		]);
-
-		$this->addElement([
-			'name' => 'language',
-			'type' => 'select',
-			'label' => 'ADMIN_LANGUAGE',
-			'options' => [],
-			'source' => 'language',
-			'default' => '',
-			'tab' => 'overview',
-			'col' => 3,
-		]);
-
-		$this->addElement([
-			'name' => 'clientid',
-			'type' => 'select',
-			'label' => 'ADMIN_CLIENT',
-			'options' => [],
-			'default' => '0',
-			'col' => 6,
-		]);
 	}
 }

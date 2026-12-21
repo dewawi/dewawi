@@ -1,4 +1,4 @@
-"""Website media fields (hero, picture with text, card, logo) through the real administration and the public website.
+"""Website media fields (hero, picture with text, card, logo, preview picture of a page) through the real administration and the public website.
 
 Run with: python3 -B tests/site/media-fields-http.py (temporary MariaDB, loopback PHP server, synthetic data only).
 The fields use the media selection; the server accepts only public pictures of the own tenant, stores the short reference,
@@ -103,6 +103,27 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
               'Logo accepted or lost for %s: %s' % (value, result))
     status, body = public(site, '/prepared')
     check(re.search(r'<img[^>]*src="[^"]*logo\.png"[^>]*alt="Fixture site"', body) is not None, 'Public logo missing or without the site name')
+
+    # Preview picture of a page: the same media selection and checks; the public page offers it to link previews (og:image).
+    fixture('UPDATE page SET activated = 0 WHERE id = 3')
+    status, body = admin.get('/admin/page/edit/id/3')
+    field = re.search(r'<input[^>]*name="image"[^>]*>', body)
+    check(status == 200 and 'media-picker.js' in body and field and 'data-media-picker="image"' in field.group(0), 'Page picture without media selection: %s' % (field.group(0) if field else body[:300]))
+    status, result = admin.save('page', 3, {'image': '/media/1/0/1/website/hero.png'})
+    check(result.get('ok') is True and site.value('SELECT image FROM page WHERE id = 3') == '/media/website/hero.png', 'Page picture refused: %s' % result)
+    for value in ['/media/website/missing.png', '/media/2/0/2/website/foreign.png', 'https://example.invalid/x.png', '/media/website/manual.pdf']:
+        status, result = admin.save('page', 3, {'image': value})
+        check(result.get('ok') is False and result.get('message') == 'MESSAGES_MEDIA_UNAVAILABLE' and site.value('SELECT image FROM page WHERE id = 3') == '/media/website/hero.png',
+              'Page picture accepted or lost for %s: %s' % (value, result))
+    fixture('UPDATE page SET activated = 1 WHERE id = 3')
+    status, body = public(site, '/prepared')
+    og = re.search(r'<meta[^>]*property="og:image"[^>]*content="([^"]*)"', body)
+    check(status == 200 and og and og.group(1) == f'http://localhost:{site.port}/media/website/hero.png', 'Page picture not offered as og:image: %s' % (og.group(0) if og else ''))
+    # Older values that are no published picture of the tenant are left out, never offered as a foreign or invented address.
+    for value in ['legacy.png', '/media/2/0/2/website/foreign.png', 'https://example.invalid/x.png']:
+        fixture("UPDATE page SET image = '%s' WHERE id = 3" % value)
+        status, body = public(site, '/prepared')
+        check(status == 200 and 'og:image' not in body, 'Unchecked page picture offered for %s' % value)
 
     check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
     print('PASS: %d media field checks' % checks)

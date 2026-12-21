@@ -40,7 +40,7 @@ PAGES = {
     'overview-child': ('/admin?fixture_child=1&fixture_operator=1', None),
     'country': ('/admin/country', {'de_DE': 'Länder', 'en_US': 'Countries'}),
     'contact-category': ('/admin/category/index/type/contact', {'de_DE': 'Kontaktkategorien', 'en_US': 'Contact categories'}),
-    'shop': ('/admin/shop', {'de_DE': 'Shops', 'en_US': 'Shops'}),
+    'shop': ('/admin/shop', {'de_DE': 'Websites', 'en_US': 'Websites'}),
 }
 METRICS = r'''
 var vw = document.documentElement.clientWidth;

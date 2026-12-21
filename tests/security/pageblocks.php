@@ -247,15 +247,16 @@ foreach ([['pageid' => 30, 'type' => 'text'], ['pageid' => 10, 'parentid' => 4, 
     check($rejected, 'Invalid page/block hierarchy accepted');
     check($adapter->rows === $before, 'Rejected creation changed data');
 }
+// Page 10 is unpublished: a new block starts active, it shows in the preview and goes public only with the page.
 runPageblock('add', ['pageid' => 10, 'type' => 'hero']);
 $newRootId = $adapter->lastInsertId();
 $newRoot = $db->getById($newRootId);
-check($newRoot['type'] === 'hero' && (int)$newRoot['parentid'] === 0 && (int)$newRoot['ordering'] === 4 && (int)$newRoot['activated'] === 0, 'Root creation lost type, ordering or activation');
+check($newRoot['type'] === 'hero' && (int)$newRoot['parentid'] === 0 && (int)$newRoot['ordering'] === 4 && (int)$newRoot['activated'] === 1, 'Root creation lost type, ordering or activation');
 [$result] = trashPageblock($newRootId);
 check($result['deletedIds'] === [$newRootId], 'New root deletion failed');
 runPageblock('add', ['pageid' => 10, 'parentid' => 1, 'type' => 'card']);
 $newChildId = $adapter->lastInsertId();
-check(count($db->getBlocksByPageId(10, false, 1)) === 2 && (int)$db->getById($newChildId)['activated'] === 0, 'Child creation failed');
+check(count($db->getBlocksByPageId(10, false, 1)) === 2 && (int)$db->getById($newChildId)['activated'] === 1, 'Child creation failed');
 $rootRows = $db->getBlocksByPageId(10, false, 0);
 check(runPageblock('sort', ['id' => $newChildId], ['direction' => 'up'])['ok'] === true, 'Child sort failed');
 check(array_column($db->getBlocksByPageId(10, false, 1), 'id') === [$newChildId, 3] && $db->getBlocksByPageId(10, false, 0) === $rootRows, 'Child sort changed the wrong hierarchy level');

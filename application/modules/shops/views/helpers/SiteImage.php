@@ -41,6 +41,12 @@ class Zend_View_Helper_SiteImage extends Zend_View_Helper_Abstract
 		return $html . '>';
 	}
 
+	/** The address of a published picture of the site's tenant, null for anything else. */
+	public function url(string $source): ?string
+	{
+		return $this->getImage($source)['url'] ?? null;
+	}
+
 	private function getImage(string $source): ?array
 	{
 		$relative = $this->relativePath($source);

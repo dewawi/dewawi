@@ -161,7 +161,9 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 				'pageid' => $pageId,
 				'parentid' => $parentId,
 			]),
-			'activated' => 0,
+			// A new block is never public at once: it belongs to an unpublished page or to the draft of a published one.
+			// Starting active, it shows in the preview and goes public with the page or its draft.
+			'activated' => 1,
 		];
 	}
 

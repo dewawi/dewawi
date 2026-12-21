@@ -49,6 +49,10 @@ class Zend_View_Helper_SiteMetadata extends Zend_View_Helper_Abstract
 
 		if (!empty($metadata['imageDirectory']) && !empty($metadata['image'])) {
 			$image = $this->mediaUrl((string)$metadata['imageDirectory'], (string)$metadata['image']);
+		} elseif (!empty($metadata['imageSource'])) {
+			// A media reference such as /media/website/team.jpg, only when it is a published picture of the site's tenant.
+			$source = $this->view->getHelper('SiteImage')->url((string)$metadata['imageSource']);
+			$image = $source !== null ? $this->absoluteUrl($source) : null;
 		}
 
 		$type = trim((string)($metadata['type'] ?? 'website'));

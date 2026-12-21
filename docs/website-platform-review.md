@@ -20,6 +20,15 @@ Status 2026-12-21. Review of the editorial workflows, the public presentation, S
 - **Product list**: the picture leads to the product like its name (before: to the raw image file). It is left out of the keyboard order, so each product is announced once.
 - **Category title** in the browser tab and search results without its own meta title: "Category - subtitle - parent category - website" instead of the parts run together.
 
+## Improved (1.2.2)
+
+- **Plain names**: the administration area and list are called "Websites" ("Websites und Inhalte" in the navigation). Block types have plain names ("Titelbereich", "Hinweis mit Schaltfläche", "Bild mit Text", "Kacheln", "Vertrauensmerkmale", …) and a short description on their add button. The go-live check names problems and next steps in everyday words instead of IDs, records and configuration states.
+- **Website list**: name, address, operating mode (company website, product catalogue, catalogue with inquiries, shop) and an online/offline badge, instead of logo, footer, sender, time zone and language code.
+- **Forms without dead fields**: the category, menu and menu item forms no longer show "Sprache" and "Mandant" fields that had no choices and no effect.
+- **New blocks start active**: a block is only ever added to an unpublished page or to the draft of a published page, so it shows in the preview at once and goes public only with the page or its draft. Before, it had to be activated first and the preview showed nothing.
+- **Empty pages**: a page without active blocks and without content (typically a parent page of the menu) shows its published subpages as tiles instead of only its title. The block editor says so when a page has no blocks.
+- **Page picture**: now "Vorschaubild", chosen with the public media picker and checked like block pictures (own tenant, a picture, published). The public page offers it to link previews (`og:image`). Older values that are no published picture of the tenant are left out.
+
 ## Remaining findings and follow-up phase
 
 Each point below needs a business decision, a data model or theme change, or work in another session's area. None needs a page builder.
@@ -36,16 +45,10 @@ Each point below needs a business decision, a data model or theme change, or wor
 ### Needs a business decision
 
 - **Shop e-mail templates** (order confirmation, contact form, inquiry confirmation) can only be created by the operator; the go-live check blocks without them. The e-mail module has no management for them and none is planned. Decide whether the website administration gets a small template editor or whether sensible defaults ship with new websites.
-- **New blocks start inactive**: they do not show in the preview until they are activated, and nothing says so. Options: start new blocks active on unpublished pages and in drafts (both are not public until published), or show a hint in the preview. The default was kept, because it changes what editors are used to.
-- **Page picture** (`page.image`): editable but not shown on the website. Either use it as the social-media picture (`og:image`) or remove it from the form.
 - **Language versions**: one language per website. Language versions are separate websites below their own path, without `hreflang` links between them. A link between corresponding pages would need a mapping table.
 
 ### Usability and presentation (no data model)
 
-- Block type names use jargon ("Hero", "Call to Action", "Trust-Zeile"). Plain names with a short description in the type selection would help, together with the design session.
-- Go-live and website texts still use technical terms ("Kategorie-IDs", "Artikel-IDs", "Datensatz bearbeiten", "Technischer Konfigurationsstand").
-- The website list shows technical columns (language code, "Aktiv 1"). Its heading says "Shops" while the navigation says "Websites".
-- The category editor shows "Sprache" and "Mandant" fields without choices.
 - An empty side card appears on all administration edit pages (global layout, design session).
 - Search results show neither picture nor price. Category and product pages leave large empty areas on wide screens. Image captions repeat the product title. The start page can show "Leere Kategorie".
 - **Reusable content**: copying a page already serves as a page template (it copies its blocks and starts unpublished). Copying a single block to another page would reuse the existing copy action with a target page and needs no new table. Shared blocks that change everywhere at once would need a data model and are not proposed.
@@ -67,3 +70,5 @@ Each point below needs a business decision, a data model or theme change, or wor
 - `tests/site/product-actions-http.py` covers:
   - the contact link, the product list picture and the expander name;
   - drafts that stay out of the page, the search and the sitemap.
+- `tests/site/media-fields-http.py` covers the page picture: the media picker, accepted and refused values, and `og:image` only for a published picture of the own tenant.
+- `tests/site/cms-structure.php` checks that every text key of the website administration forms, controllers and lists, and every block description, is translated in both languages.

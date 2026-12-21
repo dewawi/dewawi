@@ -7,58 +7,38 @@ class Admin_Model_List_Shops extends DEEC_List
 		return [
 			[
 				'name' => 'id',
-				'label' => 'ADMIN_SHOP_ID',
+				'label' => 'ADMIN_ID',
 				'type' => 'link',
 				'class' => 'dw-col-id',
 				'empty_hide' => true,
 			],
 			[
 				'name' => 'title',
-				'label' => 'ADMIN_TITLE',
+				'label' => 'ADMIN_SITE_TITLE',
 				'type' => 'text',
 				'class' => 'dw-col-title',
 			],
 			[
 				'name' => 'url',
-				'label' => 'ADMIN_URL',
+				'label' => 'ADMIN_SITE_URL',
 				'type' => 'text',
 				'class' => 'dw-col-url',
 			],
 			[
-				'name' => 'logo',
-				'label' => 'ADMIN_LOGO',
-				'type' => 'text',
-				'class' => 'dw-col-logo',
-			],
-			[
-				'name' => 'footer',
-				'label' => 'ADMIN_FOOTER',
-				'type' => 'text',
-				'class' => 'dw-col-footer',
-			],
-			[
-				'name' => 'emailsender',
-				'label' => 'ADMIN_EMAIL',
-				'type' => 'text',
-				'class' => 'dw-col-email',
-			],
-			[
-				'name' => 'timezone',
-				'label' => 'ADMIN_TIMEZONE',
-				'type' => 'text',
-				'class' => 'dw-col-timezone',
-			],
-			[
-				'name' => 'language',
-				'label' => 'ADMIN_LANGUAGE',
-				'type' => 'text',
-				'class' => 'dw-col-language',
+				'name' => 'mode',
+				'label' => 'ADMIN_SITE_MODE',
+				'type' => 'callback',
+				'class' => 'dw-col-mode',
+				'callback' => fn($shop): string => $this->escape($this->translate('ADMIN_SITE_MODE_' . self::mode($shop, fn(string $field) => $this->getFieldValue($shop, $field)))),
 			],
 			[
 				'name' => 'activated',
-				'label' => 'ADMIN_ACTIVATED',
-				'type' => 'text',
+				'label' => 'ADMIN_PAGE_STATUS',
+				'type' => 'callback',
 				'class' => 'dw-col-activated',
+				'callback' => fn($shop): string => !empty($this->getFieldValue($shop, 'activated'))
+					? '<span class="dw-badge dw-badge--released">' . $this->escape($this->translate('ADMIN_SITE_STATUS_ONLINE')) . '</span>'
+					: '<span class="dw-badge dw-badge--default">' . $this->escape($this->translate('ADMIN_SITE_STATUS_OFFLINE')) . '</span>',
 			],
 			[
 				'name' => 'actions',
@@ -81,5 +61,13 @@ class Admin_Model_List_Shops extends DEEC_List
 				],
 			],
 		];
+	}
+
+	// Operating mode of a website, as named in its overview: shop, catalogue with or without inquiries, or company website.
+	public static function mode($shop, callable $value): string
+	{
+		if (!empty($value('checkoutenabled'))) return 'SHOP';
+		if (empty($value('catalogenabled'))) return 'COMPANY';
+		return !empty($value('inquiryenabled')) ? 'CATALOG_INQUIRY' : 'CATALOG';
 	}
 }

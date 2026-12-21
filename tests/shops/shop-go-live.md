@@ -10,7 +10,7 @@ Prüfdatum: 2026-11-22. Anwendungsversion unverändert **1.1.8**.
 
 Die unten genannten technischen Prüfungen sind mit synthetischen Daten und isolierten Datenbanken bestanden. Sie erteilen **keine produktive Freigabe für Renocold oder einen anderen realen Shop**. Produktive Shopdaten, Tarife, Bestellungen, Benutzer, SMTP- und Zahlungsdienste wurden nicht verwendet oder verändert. Es gab kein Deployment.
 
-Unter **Administration → Shops → Shop bearbeiten → Go-live-Prüfung** wird der gespeicherte Zustand des ausgewählten Shops lesend geprüft. Nach Auto-Save die Seite neu laden. Die kompakte Zusammenfassung zeigt „Bereit“, „Warnung / manuell prüfen“ oder „Blockiert“; aufklappbare Prüfhinweise nennen Einstellungen, betroffene Artikel-/Kategorie-IDs und fehlende Schemaelemente. Ein separater technischer Status berücksichtigt die ausdrücklich manuellen Abnahmen nicht. Diese bleiben in der Gesamtbewertung Warnungen. Es gibt keine automatische Aktivierung, Reparatur, Migration oder gespeicherte Produktionsfreigabe.
+Unter **Administration → Websites → Website bearbeiten → Go-live-Prüfung** wird der gespeicherte Zustand des ausgewählten Shops lesend geprüft. Nach Auto-Save die Seite neu laden. Die kompakte Zusammenfassung zeigt „Bereit“, „Warnung / manuell prüfen“ oder „Blockiert“; aufklappbare Prüfhinweise nennen Einstellungen, betroffene Artikel-/Kategorie-IDs und fehlende Schemaelemente. Ein separater technischer Status berücksichtigt die ausdrücklich manuellen Abnahmen nicht. Diese bleiben in der Gesamtbewertung Warnungen. Es gibt keine automatische Aktivierung, Reparatur, Migration oder gespeicherte Produktionsfreigabe.
 
 ## Tatsächlich gefundene und behobene Fehler
 

@@ -102,17 +102,6 @@ class Admin_Form_Menuitem extends DEEC_Form
 		]);
 
 		$this->addElement([
-			'name' => 'language',
-			'type' => 'select',
-			'label' => 'ADMIN_LANGUAGE',
-			'options' => [],
-			'source' => 'language',
-			'default' => '',
-			'tab' => 'settings',
-			'col' => 3,
-		]);
-
-		$this->addElement([
 			'name' => 'activated',
 			'type' => 'checkbox',
 			'label' => 'ADMIN_ACTIVATED',
@@ -120,16 +109,6 @@ class Admin_Form_Menuitem extends DEEC_Form
 			'default' => 0,
 			'tab' => 'settings',
 			'col' => 3,
-		]);
-
-		$this->addElement([
-			'name' => 'clientid',
-			'type' => 'select',
-			'label' => 'ADMIN_CLIENT',
-			'options' => [],
-			'default' => '0',
-			'tab' => 'settings',
-			'col' => 6,
 		]);
 	}
 }

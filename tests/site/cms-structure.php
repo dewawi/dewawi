@@ -90,10 +90,11 @@ foreach (['de_DE', 'en_US'] as $language) {
 	}
 }
 
-// Every text of the website administration forms and lists is translated (an untranslated key shows as ADMIN_...).
+// Every text of the website administration forms, lists and block types is translated (an untranslated key shows as ADMIN_...).
 foreach (['de_DE', 'en_US'] as $language) {
 	$translations = [];
 	foreach (glob($root . '/languages/' . $language . '/{admin,default}/*.php', GLOB_BRACE) as $file) $translations += require $file;
+	foreach (DEEC_Site_Block::getDefinitions() as $type => $definition) checkCms(isset($translations[$definition['label'] . '_INFO']), 'Missing ' . $language . ' block description: ' . $type);
 	foreach (['forms/Category', 'forms/Menu', 'forms/Menuitem', 'forms/Page', 'forms/Pageblock', 'forms/Shop', 'controllers/CategoryController', 'controllers/MenuController',
 		'controllers/MenuitemController', 'controllers/PageController', 'controllers/PageblockController', 'controllers/ShopController', 'models/List/Shops', 'models/List/Pages',
 		'models/List/Menus', 'models/List/Menuitems', 'models/List/Pageblocks', 'views/helpers/Pageblocks'] as $file) {
