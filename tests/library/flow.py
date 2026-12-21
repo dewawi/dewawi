@@ -100,6 +100,47 @@ check(Session(4201).post(contact, {'op': 'upload'}, [('files[]', 'fremd.txt', b'
 check(Session(4103).post(contact, {'op': 'upload'}, [('files[]', 'lesen.txt', b'lesen', 'text/plain')])[0] == 403, 'Viewing the record does not allow adding')
 check(len(own('contacts/contact', 4111)) == 3, 'Refused uploads stored nothing')
 
+# --- HTTP: files or a whole folder, checked first and sent in parts ---------------------------------------------------------------
+import hashlib
+item = '/documents/use?record=items/item&recordid=4121'
+
+
+def ask(session, url, entries):
+    status, body, _ = session.post(url, {'op': 'check', 'files': json.dumps([{'path': p, 'size': len(c), 'sha': hashlib.sha256(c).hexdigest()} for p, c in entries])})
+    return status, (json.loads(body) if body.startswith('{') else body)
+
+
+def part(session, url, entries):
+    status, body, _ = session.post(url, [('op', 'import')] + [('paths[]', p) for p, _ in entries], [('files[]', p.split('/')[-1], c, 'text/plain') for p, c in entries])
+    return status, (json.loads(body) if body.startswith('{') else body)
+
+
+folder = [('Pläne/Ansicht A.txt', b'Ansicht A'), ('Pläne/Details/Schnitt.txt', b'Schnitt'), ('Pläne/Kopie von A.txt', b'Ansicht A'), ('Pläne/Thumbs.db', b'x'),
+          ('Pläne/skript.exe', b'MZ'), ('Pläne/leer.txt', b'')]
+status, answer = ask(admin, item, folder)
+check(status == 200 and [f['state'] for f in answer['files']] == ['new', 'new', 'unclear', 'skipped', 'skipped', 'skipped'] and answer['files'][2]['same'] == 0
+      and [f['reason'] for f in answer['files'][3:]] == ['system', 'type', 'empty'], f'Folder checked: {answer}')
+bad = [('../aussen.txt', b'a'), ('/etc/passwd', b'b'), ('C:/Windows/x.txt', b'c'), ('Pläne/\x01steuer.txt', b'd'), ('a/' * 13 + 'tief.txt', b'e'), ('Pläne/../../x.txt', b'f')]
+status, answer = ask(admin, item, bad)
+check(status == 200 and all(f['state'] == 'skipped' and f['reason'] == 'path' for f in answer['files']), f'Manipulated paths are refused: {answer}')
+status, answer = part(admin, item, bad)
+check(status == 200 and all(f['state'] == 'skipped' for f in answer['files']), f'Manipulated paths are not stored: {answer}')
+status, answer = part(admin, item, folder[:2])
+check(status == 200 and [f['state'] for f in answer['files']] == ['added', 'added'] and answer['halt'] is None, f'A part stored, one result per file: {answer}')
+stored = own('items/item', 4121)
+check([(r['title'], r['filename']) for r in stored if r['title'].startswith('Pläne')] == [('Pläne / Ansicht A', 'Ansicht A.txt'), ('Pläne / Details / Schnitt', 'Schnitt.txt')], f'Titles keep the folders: {stored}')
+contents = php("echo json_encode((int)$db->fetchOne(\"SELECT COUNT(*) FROM librarycontent WHERE clientid = 41 AND sha256 = ?\", [hash('sha256', 'Ansicht A')]));")
+check(contents == 1, 'The content is stored once')
+status, answer = ask(admin, item, [('Pläne/Ansicht A.txt', b'Ansicht A'), ('Pläne/Details/Schnitt.txt', b'Schnitt 2'), ('Ansicht A.txt', b'Ansicht ohne Ordner')])
+check([f['state'] for f in answer['files']] == ['unchanged', 'version', 'new'], f'Unchanged, a version, and the same name in another folder is another file: {answer}')
+status, answer = part(admin, item, [('Pläne/Details/Schnitt.txt', b'Schnitt 2'), ('Pläne/Ansicht A.txt', b'Ansicht A')])
+check([f['state'] for f in answer['files']] == ['version', 'unchanged'], f'Sent again: a version and nothing changed: {answer}')
+check(Session(4201).post(item, {'op': 'check', 'files': '[]'})[0] == 404 and part(Session(4201), item, folder[:1])[0] == 404, 'Another tenant: neither check nor part')
+check(ask(Session(4103), contact, folder[:1])[0] == 403 and part(Session(4103), contact, folder[:1])[0] == 403, 'Viewing the record: neither check nor part')
+check(admin.post(item, {'op': 'check', 'files': '[]'}, token=False)[0] == 403 and admin.get(item + '&op=check')[0] == 405, 'Token and POST required')
+check(part(admin, item, [('a.txt', b'a')] * 11)[0] == 422, 'A part holds at most 10 files')
+check(len(own('items/item', 4121)) == 3, 'Refused requests stored nothing: ' + json.dumps(own('items/item', 4121)))
+
 # --- Browser ----------------------------------------------------------------------------------------------------------------------------
 shots = work/'screenshots'
 shots.mkdir(exist_ok=True)
@@ -120,16 +161,23 @@ f.onload=function(){setTimeout(run,200)};</script>'''
 
 
 def drive(name, path, width, steps, shot=False):
+    """Runs the steps in a page and returns what they read. The screenshot is a run of its own: with shot='before' it runs
+    first (it shows a first upload; the checked run then repeats it), else after the checked run."""
     page = f'drive-{name}-{width}'
     (work/f'{page}.html').write_text(DRIVER % (width, path, json.dumps(steps)))
     profile = '--user-data-dir='+str(work/f'chromium-{name}-{width}')
-    dom = subprocess.run(chromium + ['--virtual-time-budget=30000', '--dump-dom', profile, f'{address}/{page}.html'], capture_output=True, text=True, timeout=120).stdout
-    title = html.unescape((re.search(r'<title>(.*?)</title>', dom, re.S) or [None, 'no title'])[1])
-    check(title.startswith('DONE FIT'), f'{name} {width}: {title[:400]}')
-    if shot:
+
+    def screenshot():
         target = shots/f'{name}-{width}.png'
         subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=30000', f'--window-size={width},{900 if width > 500 else 1300}', '--screenshot='+str(target), profile + '-shot', f'{address}/{page}.html'], capture_output=True, timeout=120)
         check(target.exists() and target.stat().st_size > 5000, f'Screenshot {target.name}')
+    if shot == 'before':
+        screenshot()
+    dom = subprocess.run(chromium + ['--virtual-time-budget=30000', '--dump-dom', profile, f'{address}/{page}.html'], capture_output=True, text=True, timeout=120).stdout
+    title = html.unescape((re.search(r'<title>(.*?)</title>', dom, re.S) or [None, 'no title'])[1])
+    check(title.startswith('DONE FIT'), f'{name} {width}: {title[:400]}')
+    if shot is True:
+        screenshot()
     return json.loads(title.split(' ', 2)[2])
 
 
@@ -139,12 +187,40 @@ def b64(data):
 
 notice = '[data-record-documents] [data-record-documents-notice]'
 rows = 'd.querySelectorAll("[data-record-documents] [data-record-documents-use]").length'
-# Several files chosen in the block's own file input are uploaded in one go and listed.
+# Several files chosen in the block's own file input are checked, uploaded in one go and listed with a result each;
+# withdrawing one posts its form (the data is taken before the buttons are disabled).
+# Checked and, where something was to send, sent: neither the check nor a part is on its way.
+idle = '(s => s.length > 0 && !s.endsWith("…"))(d.querySelector("[data-import-summary]").textContent) && !d.querySelector("[data-import-state]").textContent.endsWith("…") && !d.querySelector("[data-import-halt]:not([hidden])")'
 result = drive('upload', '/record?actor=4101&record=items/item&id=4121', 1280, [
-    ['files', '[data-record-documents-files]', [['Zeichnung 1.txt', b64(b'Zeichnung 1'), 'text/plain'], ['Zeichnung 2.txt', b64(b'Zeichnung 2'), 'text/plain']]],
-    ['wait', notice, 'notice'], ['eval', rows, 'rows']], shot=True)
-check(result['notice'] == '2 hinzugefügt' and result['rows'] == 2, f'Uploaded in the browser: {result}')
-check([row['filename'] for row in own('items/item', 4121)] == ['Zeichnung 1.txt', 'Zeichnung 2.txt'], 'Stored as own files of the item')
+    ['files', '.dw-record-documents__upload input[name="files[]"]', [['Zeichnung 1.txt', b64(b'Zeichnung 1'), 'text/plain'], ['Zeichnung 2.txt', b64(b'Zeichnung 2'), 'text/plain']]],
+    ['eval', idle, 'idle', True], ['eval', 'd.querySelector("[data-import-summary]").textContent', 'summary'], ['eval', rows + ' === 4', 'listed', True],
+    ['click', '[data-record-documents-use]:last-child form[data-record-documents-form] button'], ['wait', notice, 'notice'], ['eval', rows, 'rows']])
+check(result['summary'] == '2 gespeichert' and result['notice'] == 'Datei zurückgezogen.' and result['rows'] == 3, f'Uploaded and withdrawn in the browser: {result}')
+check([row['filename'] for row in own('items/item', 4121) if row['filename'].startswith('Zeichnung')] == ['Zeichnung 1.txt', 'Zeichnung 2.txt'], 'Stored as own files of the item: ' + json.dumps(own('items/item', 4121)))
+
+# A whole folder chosen in the block: checked, sent at once with progress and a result per file; the list shows it.
+tree = [['Angebot/Preise.txt', b64(b'Preise 1'), 'text/plain', 'Angebot/Preise.txt'], ['Angebot/Anlagen/Plan.txt', b64(b'Plan 1'), 'text/plain', 'Angebot/Anlagen/Plan.txt'],
+        ['Angebot/Anlagen/Plan Kopie.txt', b64(b'Plan 1'), 'text/plain', 'Angebot/Anlagen/Plan Kopie.txt'], ['Angebot/.DS_Store', b64(b'x'), 'application/octet-stream', 'Angebot/.DS_Store']]
+folder_steps = [['eval', '!d.querySelector("[data-documents-folder-pick]").hidden', 'button', True], ['files', '[data-record-documents] input[webkitdirectory]', tree], ['eval', idle, 'idle', True],
+                ['eval', 'd.querySelector("[data-import-summary]").textContent', 'summary'], ['eval', 'd.querySelector("[data-import-state]").textContent', 'state'],
+                ['eval', 'Array.from(d.querySelectorAll("[data-record-documents-use] td:first-child a")).map(a => a.textContent).join("|")', 'titles'],
+                ['eval', 'Array.from(d.querySelectorAll("[data-import-list] li")).map(li => li.textContent).join("|")', 'each'], ['eval', 'd.querySelector("[data-documents-folder-pick]").textContent.trim()', 'label']]
+result = drive('folder-item', '/record?actor=4101&record=items/item&id=4121', 1280, folder_steps)
+check(result['button'] and result['label'] == 'Ordner hochladen' and result['summary'] == '2 gespeichert · 1 inhaltsgleich, einmal gespeichert · 1 übersprungen'
+      and result['state'].startswith('Fertig') and result['each'].count('|') == 3 and 'Systemdatei' in result['each'], f'A folder taken at once, every file with its result: {result}')
+check('Angebot / Preise' in result['titles'] and 'Angebot / Anlagen / Plan' in result['titles'], f'The list shows the files with their folders: {result}')
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        # The screenshot run takes the folder first; the checked run chooses it again: nothing is sent twice.
+        result = drive(f'folder-{locale[:2]}', f'/record?actor=4101&locale={locale}&record=contacts/contact&id=4111', width, folder_steps, shot='before')
+        check(result['label'] in ('Ordner hochladen', 'Upload folder') and result['summary'] in ('Unverändert: 2 · Unklar: 1 · Übersprungen: 1', 'Unchanged: 2 · Unclear: 1 · Skipped: 1') and result['state'] == '', f'Folder again {locale} {width}: {result}')
+check(sorted(r['title'] for r in own('contacts/contact', 4111) if r['title'].startswith('Angebot /')) == ['Angebot / Anlagen / Plan', 'Angebot / Preise'], 'Stored once each, the copy and the system file not')
+# Several files with the plain button use the same check and results.
+result = drive('files-import', '/record?actor=4101&record=items/item&id=4121', 1280, [
+    ['files', '.dw-record-documents__upload input[name="files[]"]', [['Zeichnung 3.txt', b64(b'Zeichnung 3'), 'text/plain'], ['Zeichnung 1.txt', b64(b'Zeichnung 1 neu'), 'text/plain']]],
+    ['eval', 'd.querySelector("[data-import-state]").textContent.length > 0 && !d.querySelector("[data-import-halt]:not([hidden])")', 'idle', True],
+    ['eval', 'd.querySelector("[data-import-summary]").textContent', 'summary'], ['eval', rows, 'rows']])
+check(result['summary'] == '2 gespeichert' and result['rows'] == 6, f'Files uploaded with results: {result}')
 
 # The files tab shows the documents also where the older files folder cannot be written; its frame only where it can.
 for record, recordid in [('items/item', 4121), ('contacts/contact', 4111)]:
@@ -158,6 +234,6 @@ for locale in ['de_DE', 'en_US']:
         result = drive(f'block-{locale[:2]}', f'/record?actor=4101&locale={locale}&record=contacts/contact&id=4111', width, [
             ['eval', rows, 'rows', True], ['eval', 'd.querySelector("[data-record-documents-open]").textContent.trim()', 'pick'],
             ['eval', 'd.querySelector("[data-record-documents] .dw-record-documents__upload label").offsetWidth', 'upload']], shot=True)
-        check(result['rows'] == 2 and result['pick'] in ('Aus Unterlagen hinzufügen', 'Add from documents') and result['upload'] > 0, f'Block {locale} {width}: {result}')
+        check(result['rows'] == 4 and result['pick'] in ('Aus Unterlagen hinzufügen', 'Add from documents') and result['upload'] > 0, f'Block {locale} {width}: {result}')
 
 print(f'PASS: {checks} record documents HTTP, rights and browser checks; screenshots in {shots}')

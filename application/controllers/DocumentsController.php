@@ -28,9 +28,9 @@ class DocumentsController extends Zend_Controller_Action
 		// The document page is no record with an action panel: the layout keeps the full width for it.
 		$action = $this->getRequest()->getActionName();
 		$this->view->assign(['module' => 'default', 'controller' => 'documents', 'action' => $action === 'view' ? 'document' : $action, 'title' => $this->view->translate('DOCUMENTS')]);
-		foreach (['css' => 'appendStylesheet', 'js' => 'appendFile'] as $type => $method) {
-			$helper = $type === 'css' ? $this->view->headLink() : $this->view->headScript();
-			$helper->$method($this->view->baseUrl('/' . $type . '/documents.' . $type) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../' . $type . '/documents.' . $type), 0, 12));
+		foreach (['css/documents.css' => 'appendStylesheet', 'js/document-import.js' => 'appendFile', 'js/documents.js' => 'appendFile'] as $file => $method) {
+			$helper = $method === 'appendStylesheet' ? $this->view->headLink() : $this->view->headScript();
+			$helper->$method($this->view->baseUrl('/' . $file) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../' . $file), 0, 12));
 		}
 		$this->getResponse()->setHeader('Cache-Control', 'private, no-store', true);
 		$documents = Application_Service_Documents::home();
@@ -234,17 +234,32 @@ class DocumentsController extends Zend_Controller_Action
 	 */
 	public function importAction()
 	{
+		$this->importRun(function (): array {
+			$documents = $this->documents();
+			if (!$documents->manager()) throw new RuntimeException('DOCSTORE_DENIED', 403);
+			$folder = $this->id('folder', true);
+			if ($this->_getParam('op') !== 'check') $documents->folderExists($folder);
+			return [fn(array $entries) => $documents->preview($folder, $entries), fn(string $path, array $file) => $this->stored($documents, $folder, $path, $file, true)];
+		});
+	}
+
+	/**
+	 * The check (op check) or one part of an import (js/document-import.js) as JSON: $target answers the preview of the
+	 * chosen files and how one posted file (path, upload) is kept. Every posted file gets exactly one result, in the
+	 * order sent; after an error of all files the rest of the part is not tried.
+	 * @param callable(): array{0: callable(array): array, 1: callable(string, array): array} $target
+	 */
+	private function importRun(callable $target)
+	{
 		$this->_helper->viewRenderer->setNoRender(true);
 		$this->_helper->layout->disableLayout();
 		try {
 			$this->post();
-			$documents = $this->documents();
-			if (!$documents->manager()) throw new RuntimeException('DOCSTORE_DENIED', 403);
-			$folder = $this->id('folder', true);
+			[$preview, $store] = $target();
 			if ($this->_getParam('op') === 'check') {
 				$entries = json_decode((string)$this->getRequest()->getPost('files', ''), true);
 				if (!is_array($entries) || !array_is_list($entries) || !$entries || count($entries) > self::IMPORT_FILES) throw new DomainException('DOCSTORE_IMPORT_TOO_MANY');
-				$checked = $documents->preview($folder, array_map(static fn($entry) => is_array($entry) ? $entry : [], $entries));
+				$checked = $preview(array_map(static fn($entry) => is_array($entry) ? $entry : [], $entries));
 				$counts = array_count_values(array_column($checked, 'state'));
 				$parts = [];
 				foreach (['new', 'version', 'unchanged', 'unclear', 'skipped'] as $state) if (!empty($counts[$state])) $parts[] = sprintf($this->view->translate('DOCSTORE_IMPORT_COUNT_' . strtoupper($state)), $counts[$state]);
@@ -253,15 +268,13 @@ class DocumentsController extends Zend_Controller_Action
 			$paths = $this->getRequest()->getPost('paths', []);
 			$files = Mail_Service_Knowledge::uploads($_FILES['files'] ?? null);
 			if (!is_array($paths) || !array_is_list($paths) || !$files || count($paths) !== count($files) || count($files) > self::IMPORT_PART) throw new DomainException('DOCSTORE_INVALID');
-			$documents->folderExists($folder);
-			// Every posted file gets exactly one result, in the order sent; after an error of all files the rest is not tried.
 			$results = [];
 			$halt = null;
 			foreach ($files as $index => $file) {
 				$path = is_string($paths[$index]) ? $paths[$index] : '';
 				if ($halt !== null) $result = ['result' => 'untried'];
 				else {
-					try { $result = $this->stored($documents, $folder, $path, $file, true); }
+					try { $result = $store($path, $file); }
 					catch (Exception $exception) { $result = $this->importFailure($exception); }
 					if (!empty($result['halt'])) $halt = $this->resultText($result);
 				}
@@ -296,16 +309,23 @@ class DocumentsController extends Zend_Controller_Action
 	// Stores one uploaded file ($name: its name, or with $path its path in the chosen folder).
 	private function stored(Application_Service_Documents $documents, ?int $folder, string $name, array $file, bool $path = false): array
 	{
+		return self::posted($file, function (string $bytes) use ($documents, $folder, $name, $file, $path): array {
+			if ($path) {
+				try { return $documents->import($folder, $name, (string)$file['type'], $bytes); }
+				catch (DomainException $exception) { return ['result' => 'skipped', 'reason' => $exception->getMessage() === 'DOCSTORE_DEPTH' ? 'path' : 'folder']; }
+			}
+			$format = Mail_Service_Text::format($name, (string)$file['type'], $bytes);
+			return isset($format['reason']) ? ['result' => 'skipped', 'reason' => $format['reason']] : $documents->add($name, Mail_Service_Text::FORMATS[$format['kind']][0], $bytes, $format['kind'], $folder);
+		});
+	}
+
+	// The bytes of one posted file handed to $keep, or why they are not taken: too large (size) or not arrived (lost).
+	private static function posted(array $file, callable $keep): array
+	{
 		$error = (int)$file['error'];
 		if (in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || (int)$file['size'] > Mail_Service_Text::SIZE) return ['result' => 'skipped', 'reason' => 'size'];
 		if ($error !== UPLOAD_ERR_OK || !is_uploaded_file((string)$file['tmp_name'])) return ['result' => 'skipped', 'reason' => 'lost'];
-		$bytes = (string)file_get_contents((string)$file['tmp_name'], false, null, 0, Mail_Service_Text::SIZE + 1);
-		if ($path) {
-			try { return $documents->import($folder, $name, (string)$file['type'], $bytes); }
-			catch (DomainException $exception) { return ['result' => 'skipped', 'reason' => $exception->getMessage() === 'DOCSTORE_DEPTH' ? 'path' : 'folder']; }
-		}
-		$format = Mail_Service_Text::format($name, (string)$file['type'], $bytes);
-		return isset($format['reason']) ? ['result' => 'skipped', 'reason' => $format['reason']] : $documents->add($name, Mail_Service_Text::FORMATS[$format['kind']][0], $bytes, $format['kind'], $folder);
+		return $keep((string)file_get_contents((string)$file['tmp_name'], false, null, 0, Mail_Service_Text::SIZE + 1));
 	}
 
 	// One line per checked file: what will happen, or why it is not taken.
@@ -443,14 +463,22 @@ class DocumentsController extends Zend_Controller_Action
 
 	/**
 	 * Changes the documents of a record (POST, CSRF token): op attach (ids, fixed: keep the version), package (id: its
-	 * documents), upload (files) or remove (use). Answers with the block again and what was done.
+	 * documents), upload (files) or remove (use). Answers with the block again and what was done. Files or a whole
+	 * folder are checked (op check) and sent in parts (op import) as on the documents page, answered as JSON.
 	 */
 	public function useAction()
 	{
+		$op = (string)$this->_getParam('op', '');
+		if (in_array($op, ['check', 'import'], true)) {
+			$this->importRun(function (): array {
+				$record = $this->record('upload');
+				return [fn(array $entries) => $record->preview($entries), fn(string $path, array $file) => self::posted($file, fn(string $bytes) => $record->upload($path, (string)$file['type'], $bytes))];
+			});
+			return;
+		}
 		try {
 			$this->post();
 			$this->partial();
-			$op = (string)$this->_getParam('op', '');
 			$record = $this->record($op === 'remove' ? 'delete' : 'upload');
 			$counts = [];
 			switch ($op) {
@@ -465,9 +493,7 @@ class DocumentsController extends Zend_Controller_Action
 					$files = Mail_Service_Knowledge::uploads($_FILES['files'] ?? null);
 					if (!$files) throw new DomainException('DOCSTORE_NONE_CHOSEN');
 					foreach (array_slice($files, 0, Application_Service_RecordDocuments::FILES) as $file) {
-						$error = (int)$file['error'];
-						$result = $error !== UPLOAD_ERR_OK || !is_uploaded_file((string)$file['tmp_name']) ? ['result' => 'skipped']
-							: $record->upload((string)$file['name'], (string)$file['type'], (string)file_get_contents((string)$file['tmp_name'], false, null, 0, Mail_Service_Text::SIZE + 1));
+						$result = self::posted($file, fn(string $bytes) => $record->upload((string)$file['name'], (string)$file['type'], $bytes));
 						$key = $result['result'] === 'version' ? 'version' : ($result['result'] === 'added' ? 'added' : ($result['result'] === 'unchanged' ? 'unchanged' : 'skipped'));
 						$counts[$key] = ($counts[$key] ?? 0) + 1;
 					}
@@ -511,7 +537,7 @@ class DocumentsController extends Zend_Controller_Action
 	private function showRecord(Application_Service_RecordDocuments $record, ?array $notice): void
 	{
 		$this->view->assign(['recordKey' => $record->record(), 'recordId' => (int)$this->_getParam('recordid'), 'list' => $record->all(), 'canAdd' => $record->may('upload'), 'canRemove' => $record->may('delete'),
-			'library' => $record->library() !== null, 'related' => $record->may('upload') && $record->library() !== null && $record->related()['documents'] !== [], 'notice' => $notice]);
+			'library' => $record->library() !== null, 'related' => $record->may('upload') && $record->library() !== null && $record->related()['documents'] !== [], 'notice' => $notice, 'limits' => self::importLimits()]);
 		$this->_helper->viewRenderer->setRender('record');
 	}
 

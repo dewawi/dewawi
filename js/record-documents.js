@@ -1,10 +1,24 @@
 /* The documents of a record (views/helpers/RecordDocuments.php, scripts/documents/record.phtml and pick.phtml): the block
-   is loaded in the page; adding, uploading and removing post in the page and show the block again. The choice from the
-   documents opens in the dialog of the record; each block and dialog names its own record, so tabs do not mix. */
+   is loaded in the page; adding and removing post in the page and show the block again. Files or a whole folder are
+   checked and sent in parts with the result per file (js/document-import.js); then the list is shown anew. The choice
+   from the documents opens in the dialog of the record; each block and dialog names its own record, so tabs do not mix. */
 $(function () {
 	var failed = function (xhr) { return $('<div>').html(xhr && xhr.responseText ? xhr.responseText : '').find('.dw-alert').first().prop('outerHTML') || ''; };
+	// The list and its count as they are now; the upload with its results stays.
+	var refresh = function ($block) {
+		$.ajax({ url: $block.data('record-documents'), dataType: 'html', cache: false }).done(function (html) {
+			var $fresh = $('<div>').html(html);
+			$block.find('[data-record-documents-list]').replaceWith($fresh.find('[data-record-documents-list]'));
+			$block.find('.dw-record-documents__head .dw-record-documents__title').replaceWith($fresh.find('.dw-record-documents__head .dw-record-documents__title'));
+		});
+	};
 	var show = function ($block, html) {
 		$block.html(html).attr('aria-busy', 'false');
+		var $upload = $block.find('form.dw-record-documents__upload');
+		if ($upload.length && window.DewawiImport && window.DewawiImport($block.find('[data-documents-import]'), { form: $upload, auto: true, refresh: function () { refresh($block); } })) {
+			// Taken by the import: the files are no longer posted at once.
+			$upload.removeAttr('data-record-documents-form').find('[data-record-documents-files]').removeAttr('data-record-documents-files');
+		}
 		$block.find('[data-record-documents-notice]').attr('tabindex', '-1').trigger('focus');
 	};
 	var load = function ($block) {

@@ -12,7 +12,7 @@ class Zend_View_Helper_RecordDocuments extends Zend_View_Helper_Abstract
 		if ($id <= 0 || !Application_Service_RecordDocuments::open($module, $controller, $id)) return '';
 		$versioned = fn(string $file) => $this->view->baseUrl($file) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/..' . $file), 0, 12);
 		$this->view->headLink()->appendStylesheet($versioned('/css/documents.css'));
-		$this->view->headScript()->appendFile($versioned('/js/record-documents.js'));
+		$this->view->headScript()->appendFile($versioned('/js/document-import.js'))->appendFile($versioned('/js/record-documents.js'));
 		$e = fn($value) => $this->view->escape((string)$value);
 		$dialog = 'dw-record-documents-' . $module . '-' . $controller . '-' . $id;
 		$url = $this->view->url(['controller' => 'documents', 'action' => 'record'], 'default', true) . '?' . http_build_query(['record' => $module . '/' . $controller, 'recordid' => $id]);

@@ -130,6 +130,6 @@ its entries and that handler stay until the page admin/media is replaced as well
 folders, renaming and deleting outside `website/`, which the selection deliberately does not);
 closing them is a separate decision (B7), not part of B6.
 
-**Uploading whole folders at a record (B4)** is still open: *Dateien hochladen* in the documents block
-of a record takes several files, not a folder; whole folders are taken by the documents page only. The
-media selection does not need it.
+**Uploading whole folders at a record (B4)** is available: *Ordner hochladen* in the documents block of
+a record takes a folder with its subfolders through the same checked import as the documents page
+([documents.md](documents.md#documents-of-a-record)). The media selection does not need it.

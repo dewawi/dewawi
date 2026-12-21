@@ -232,11 +232,21 @@ several records open in tabs never mix (the legacy managers kept one folder per 
   says when a newer one exists. Using a document releases nothing: who sees it on the record is
   decided by the documents' rights as everywhere (*n weitere Unterlagen sind für Sie nicht
   freigegeben* counts the rest, without names), and a later restriction applies at once.
-- **Dateien hochladen** (the add right of the record, no documents rights needed): files that belong
-  to the record only (*Nur hier*). They are documents of the record's tenant marked with the record
-  (`librarydocument.record`, `recordid`), never part of the library, its search or its counts; the
-  same file name again becomes the next version, the same content nothing new. Accepted are the
-  formats of the documents (see above); stored once per content in the protected storage.
+- **Dateien hochladen** and **Ordner hochladen** (the add right of the record, no documents rights
+  needed): files that belong to the record only (*Nur hier*). They are documents of the record's
+  tenant marked with the record (`librarydocument.record`, `recordid`), never part of the library, its
+  search or its counts. Accepted are the formats of the documents (see above); stored once per content
+  in the protected storage (no copy for a second file or record with the same content).
+  Files and whole folders go through the same check, parts, progress and result per file as on the
+  documents page ([above](#uploading-files-and-whole-folders), `js/document-import.js`), starting
+  right after the check: *Neu*, *Neue Fassung*, *Unverändert* (not sent again), the same content twice
+  in the choice taken once, system files, unknown formats, empty, too large files and invalid paths
+  (`..`, absolute, drive letters, control characters, deeper than 12 levels) skipped with the reason;
+  *Fehlgeschlagene erneut versuchen* first asks what is stored by now. The record has no folders: the
+  path below the chosen folder becomes part of the title (`Pläne / Ansicht A`, file `Ansicht A.pdf`),
+  and a file with the same title and file name becomes its next version. Files uploaded before keep
+  their title (the name without extension), so they get versions as before. The plain post of the
+  files (op `upload`, at most 20) stays for browsers without the check.
 - **Entfernen** (the delete right of the record) takes a library document off the record; it stays
   in the library unchanged. **Zurückziehen** withdraws a file of the record: it is no longer shown,
   served or sent, but stays stored with its record (nothing is deleted).

@@ -1,7 +1,8 @@
 <?php
 // The documents of a record (DocumentsController::recordAction(), useAction()): what the user sees of them with the
-// version shown, adding from the documents (picker, js/record-documents.js) or by upload, removing. A part of the mask
-// of the record, loaded and changed in the page; documents the user does not read are only counted.
+// version shown, adding from the documents (picker, js/record-documents.js) or by upload of files or a whole folder
+// (js/document-import.js), removing. A part of the mask of the record, loaded and changed in the page; documents the
+// user does not read are only counted.
 $e = fn($value) => $this->escape((string)$value);
 $t = fn(string $key) => (string)$this->translate($key);
 $url = fn(string $action, array $query = []) => $this->url(['controller' => 'documents', 'action' => $action], 'default', true) . '?' . http_build_query(['record' => $this->recordKey, 'recordid' => $this->recordId] + $query);
@@ -20,6 +21,7 @@ $accept = implode(',', array_map(static fn(string $extension) => '.' . $extensio
 			<form method="post" action="<?php echo $e($url('use')); ?>" enctype="multipart/form-data" class="dw-record-documents__upload" data-record-documents-form>
 				<input type="hidden" name="op" value="upload">
 				<label class="dw-btn<?php echo $this->library ? '' : ' dw-btn--primary'; ?>"><?php echo $e($t('RECORDDOCS_UPLOAD')); ?><input type="file" name="files[]" multiple accept="<?php echo $e($accept); ?>" class="dw-documents-sr" data-record-documents-files></label>
+				<label class="dw-btn" data-documents-folder-pick hidden><?php echo $e($t('RECORDDOCS_UPLOAD_FOLDER')); ?><input type="file" webkitdirectory multiple class="dw-documents-sr" hidden></label>
 			</form>
 		</div>
 		<?php endif; ?>
@@ -29,6 +31,8 @@ $accept = implode(',', array_map(static fn(string $extension) => '.' . $extensio
 		<?php else: ?><p class="dw-alert dw-alert--<?php echo array_intersect_key($notice['counts'], array_flip(['added', 'version', 'removed', 'withdrawn'])) ? 'success' : (array_intersect_key($notice['counts'], array_flip(['skipped', 'unavailable'])) ? 'warning' : 'info'); ?>" role="status" data-record-documents-notice="<?php echo $e($notice['op']); ?>"><?php
 			echo $e(implode(' · ', array_map(fn(string $key, int $count) => sprintf($t('RECORDDOCS_DONE_' . strtoupper($key)), $count), array_keys($notice['counts']), $notice['counts'])) ?: $t('RECORDDOCS_DONE_NOTHING')); ?></p><?php endif; ?>
 	<?php endif; ?>
+	<?php if ($this->canAdd) echo $this->partial('documents/import.phtml', ['url' => $url('use'), 'limits' => $this->limits]); ?>
+	<div data-record-documents-list>
 	<?php if ($items): ?>
 	<div class="dw-table-wrap">
 		<table class="dw-table dw-record-documents__table">
@@ -60,4 +64,5 @@ $accept = implode(',', array_map(static fn(string $extension) => '.' . $extensio
 	<p class="dw-documents-muted" data-record-documents-empty><?php echo $e($t($this->canAdd ? 'RECORDDOCS_EMPTY_ADD' : 'RECORDDOCS_EMPTY')); ?></p>
 	<?php endif; ?>
 	<?php if ($hidden): ?><p class="dw-documents-muted" data-record-documents-hidden><?php echo $e(sprintf($t($hidden === 1 ? 'RECORDDOCS_HIDDEN_ONE' : 'RECORDDOCS_HIDDEN'), $hidden)); ?></p><?php endif; ?>
+	</div>
 </div>

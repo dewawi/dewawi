@@ -52,7 +52,7 @@
 /* The upload: choosing files or a folder, the check before and the result of each file. */
 .dw-documents__choose { display: grid; gap: var(--dw-space-1); margin-bottom: var(--dw-space-2); }
 .dw-documents__import { margin-top: var(--dw-space-2); }
-.dw-documents__form [hidden] { display: none; }
+.dw-documents__form [hidden], .dw-documents__import [hidden], .dw-record-documents [hidden] { display: none; }
 .dw-documents__import-summary { font-weight: 600; }
 .dw-documents__progress { width: 100%; }
 .dw-documents__import-list { max-height: 16rem; overflow: auto; margin: var(--dw-space-1) 0 0; padding-left: 1.5rem; font-size: .875rem; }

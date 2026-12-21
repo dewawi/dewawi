@@ -1062,7 +1062,7 @@ final class Application_Service_Documents
 	}
 
 	// Files a system or an editor leaves in folders, never documents: hidden files, lock files, thumbnails.
-	private static function system(string $name): bool
+	public static function system(string $name): bool
 	{
 		return str_starts_with($name, '.') || str_starts_with($name, '~$') || in_array(strtolower($name), ['thumbs.db', 'desktop.ini', 'ehthumbs.db'], true);
 	}

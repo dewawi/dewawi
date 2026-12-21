@@ -156,16 +156,87 @@ final class Application_Service_RecordDocuments
 	}
 
 	/**
-	 * Keeps a file as an own file of the record: as the next version of the own file of the record with the same name,
-	 * else as a new one. The library and its rights stay untouched.
-	 * @return array{result: string, use: int, version: int}|array{result: string, reason: string}
-	 * @throws RuntimeException DOCSTORE_DENIED (403), DOCSTORE_STORAGE, DOCSTORE_DATABASE
+	 * The name an own file gets from its path in a chosen folder (as Application_Service_Documents::relative() takes it,
+	 * or a plain file name): the file name, and as title the folders and the name without extension ("Pläne / Ansicht A").
+	 * A file is the same own file of the record when both are the same. Null for paths that are not acceptable.
+	 * @return array{title: string, filename: string, system: bool}|null
 	 */
-	public function upload(string $filename, string $contenttype, string $bytes): array
+	public static function named(string $path): ?array
+	{
+		$relative = Application_Service_Documents::relative(trim($path), 0);
+		if ($relative === null) return null;
+		$filename = trim($relative['name']);
+		$title = implode(' / ', array_merge($relative['folders'], [pathinfo($filename, PATHINFO_FILENAME) ?: $filename]));
+		return ['title' => mb_substr($title, 0, 200, 'UTF-8'), 'filename' => $filename, 'system' => Application_Service_Documents::system($filename)];
+	}
+
+	// Why named() refuses a path: its file name (missing or longer than 255 characters) or the folders around it.
+	private static function refused(string $path): string
+	{
+		$name = trim((string)strrchr('/' . str_replace('\\', '/', trim($path)), '/'), '/ ');
+		return $name === '' || mb_strlen($name, 'UTF-8') > 255 ? 'name' : 'path';
+	}
+
+	// The own file of the record with this title and file name (its newest version not withdrawn): document, use, content.
+	private function own(string $title, string $filename): ?array
+	{
+		$client = $this->owner();
+		$same = $this->db->fetchRow('SELECT d.id AS document, u.id AS use_id FROM librarydocument d JOIN libraryuse u ON u.clientid = d.clientid AND u.documentid = d.id AND u.recordclientid = d.clientid AND u.record = d.record AND u.recordid = d.recordid'
+			. ' JOIN libraryversion v ON v.clientid = d.clientid AND v.knowledgeid = d.id WHERE d.clientid = ? AND d.record = ? AND d.recordid = ? AND d.title = ? AND v.filename = ? AND v.withdrawn IS NULL ORDER BY v.id DESC LIMIT 1',
+			[$client, $this->record(), $this->recordId, $title, $filename]);
+		if (!$same) return null;
+		$newest = $this->db->fetchRow('SELECT id, sha256 FROM libraryversion WHERE clientid = ? AND knowledgeid = ? ORDER BY id DESC LIMIT 1', [$client, (int)$same['document']]);
+		return ['document' => (int)$same['document'], 'use' => (int)$same['use_id'], 'version' => (int)$newest['id'], 'sha' => $newest['sha256']];
+	}
+
+	/**
+	 * What uploading chosen files (path as named() takes it, size, SHA-256 or '' when the browser could not tell) would
+	 * do, before anything is sent, as Application_Service_Documents::preview(): new, version (an own file of this name),
+	 * unchanged (this content is that file's newest version: not sent), unclear twice (the same content twice in the
+	 * choice: taken once; same: the entry it follows) or skipped (name, path, system, type, empty, size: not sent).
+	 * @param array<int, array{path: string, size: int, sha: string}> $entries
+	 * @return array<int, array{state: string, reason: string, take: bool, where: string, same: ?int}>
+	 */
+	public function preview(array $entries): array
 	{
 		if (!$this->may('upload')) throw new RuntimeException('DOCSTORE_DENIED', 403);
-		$filename = trim(str_replace(["\0", '/', '\\'], '', $filename));
-		if ($filename === '' || mb_strlen($filename, 'UTF-8') > 255) return ['result' => 'skipped', 'reason' => 'name'];
+		$seen = $first = $result = [];
+		foreach ($entries as $index => $entry) {
+			$skip = static fn(string $reason): array => ['state' => 'skipped', 'reason' => $reason, 'take' => false, 'where' => '', 'same' => null];
+			$path = is_string($entry['path'] ?? null) ? $entry['path'] : '';
+			$named = self::named($path);
+			$size = is_int($entry['size'] ?? null) ? $entry['size'] : -1;
+			$sha = is_string($entry['sha'] ?? null) && preg_match('/^[0-9a-f]{64}$/D', $entry['sha']) ? $entry['sha'] : '';
+			if ($named === null) $result[$index] = $skip(self::refused($path));
+			elseif ($named['system']) $result[$index] = $skip('system');
+			elseif (Mail_Service_Text::named($named['filename']) === null) $result[$index] = $skip('type');
+			elseif ($size <= 0) $result[$index] = $skip('empty');
+			elseif ($size > Mail_Service_Text::SIZE) $result[$index] = $skip('size');
+			elseif ($sha !== '' && isset($seen[$sha])) $result[$index] = ['state' => 'unclear', 'reason' => 'twice', 'take' => false, 'where' => $seen[$sha], 'same' => $first[$sha]];
+			else {
+				if ($sha !== '') { $seen[$sha] = $path; $first[$sha] = $index; }
+				$own = $this->own($named['title'], $named['filename']);
+				$result[$index] = $own && $sha !== '' && $own['sha'] === $sha ? ['state' => 'unchanged', 'reason' => '', 'take' => false, 'where' => '', 'same' => null]
+					: ['state' => $own ? 'version' : 'new', 'reason' => '', 'take' => true, 'where' => '', 'same' => null];
+			}
+		}
+		return $result;
+	}
+
+	/**
+	 * Keeps a file as an own file of the record ($path: its name, or its path in a chosen folder, see named()): as the
+	 * next version of the own file with the same title and name, else as a new one; the same content as that file's
+	 * newest version changes nothing. Content is stored once per tenant. The library and its rights stay untouched.
+	 * @return array{result: string, use: int, version: int, status: string}|array{result: string, reason: string}
+	 * @throws RuntimeException DOCSTORE_DENIED (403), DOCSTORE_STORAGE, DOCSTORE_DATABASE
+	 */
+	public function upload(string $path, string $contenttype, string $bytes): array
+	{
+		if (!$this->may('upload')) throw new RuntimeException('DOCSTORE_DENIED', 403);
+		$named = self::named($path);
+		if ($named === null) return ['result' => 'skipped', 'reason' => self::refused($path)];
+		if ($named['system']) return ['result' => 'skipped', 'reason' => 'system'];
+		$filename = $named['filename'];
 		$format = Mail_Service_Text::format($filename, $contenttype, $bytes);
 		if (isset($format['reason'])) return ['result' => 'skipped', 'reason' => $format['reason']];
 		$client = $this->owner();
@@ -176,20 +247,18 @@ final class Application_Service_RecordDocuments
 		$this->db->beginTransaction();
 		try {
 			$now = gmdate('Y-m-d H:i:s');
-			// Uploads to the same record wait for each other: one name is one file of the record.
+			// Uploads to the same record wait for each other: one title and name is one file of the record.
 			$this->db->fetchCol('SELECT id FROM librarydocument WHERE clientid = ? AND record = ? AND recordid = ? FOR UPDATE', [$client, $this->record(), $this->recordId]);
-			$same = $this->db->fetchRow('SELECT d.id AS document, u.id AS use_id FROM librarydocument d JOIN libraryuse u ON u.clientid = d.clientid AND u.documentid = d.id AND u.recordclientid = d.clientid AND u.record = d.record AND u.recordid = d.recordid'
-				. ' JOIN libraryversion v ON v.clientid = d.clientid AND v.knowledgeid = d.id WHERE d.clientid = ? AND d.record = ? AND d.recordid = ? AND v.filename = ? AND v.withdrawn IS NULL ORDER BY v.id DESC LIMIT 1',
-				[$client, $this->record(), $this->recordId, $filename]);
-			if ($same && $this->db->fetchOne('SELECT sha256 FROM libraryversion WHERE clientid = ? AND knowledgeid = ? ORDER BY id DESC LIMIT 1', [$client, (int)$same['document']]) === $sha) {
+			$same = $this->own($named['title'], $filename);
+			if ($same && $same['sha'] === $sha) {
 				$this->db->commit();
-				return ['result' => 'unchanged', 'use' => (int)$same['use_id'], 'version' => (int)$this->db->fetchOne('SELECT MAX(id) FROM libraryversion WHERE clientid = ? AND knowledgeid = ?', [$client, (int)$same['document']])];
+				return ['result' => 'unchanged', 'use' => $same['use'], 'version' => $same['version'], 'status' => $text['status']];
 			}
 			if ($same) {
-				$document = (int)$same['document'];
-				$use = (int)$same['use_id'];
+				$document = $same['document'];
+				$use = $same['use'];
 			} else {
-				$this->db->insert('librarydocument', ['clientid' => $client, 'title' => mb_substr(pathinfo($filename, PATHINFO_FILENAME) ?: $filename, 0, 200, 'UTF-8'), 'record' => $this->record(), 'recordid' => $this->recordId, 'created' => $now, 'createdby' => $this->userId]);
+				$this->db->insert('librarydocument', ['clientid' => $client, 'title' => $named['title'], 'record' => $this->record(), 'recordid' => $this->recordId, 'created' => $now, 'createdby' => $this->userId]);
 				$document = (int)$this->db->lastInsertId();
 				$this->db->insert('libraryuse', ['clientid' => $client, 'documentid' => $document, 'recordclientid' => $client, 'record' => $this->record(), 'recordid' => $this->recordId, 'created' => $now, 'createdby' => $this->userId]);
 				$use = (int)$this->db->lastInsertId();
@@ -202,7 +271,7 @@ final class Application_Service_RecordDocuments
 			Mail_Service_Knowledge::storePassages($this->db, $client, $version, $text);
 			$this->db->insert('librarylog', ['clientid' => $client, 'fileid' => $version, 'knowledgeid' => $document, 'action' => 'uploaded', 'actor' => $this->userId, 'created' => $now]);
 			$this->db->commit();
-			return ['result' => $same ? 'version' : 'added', 'use' => $use, 'version' => $version];
+			return ['result' => $same ? 'version' : 'added', 'use' => $use, 'version' => $version, 'status' => $text['status']];
 		} catch (Zend_Db_Exception | PDOException $exception) {
 			if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
 			throw new RuntimeException('DOCSTORE_DATABASE', 0, $exception);

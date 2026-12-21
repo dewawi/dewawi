@@ -7,6 +7,14 @@ Noch nicht veröffentlicht. Fehlerbehebungen stehen unter *Fehlerbehebungen*, ne
 Verbesserungen getrennt davon, damit ein Patch-Release nur Fehlerbehebungen enthält. Ein
 Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migration festgelegt.
 
+### Neue Funktionen
+
+- Unterlagen eines Datensatzes: **Ordner hochladen** übernimmt einen ganzen Ordner mit Unterordnern;
+  mehrere Dateien und Ordner werden wie auf der Seite *Unterlagen* zuerst geprüft und dann in Portionen
+  mit Fortschritt und Ergebnis je Datei übertragen. Unveränderte Dateien werden nicht erneut gesendet,
+  gleicher Inhalt nur einmal gespeichert, ungültige Pfade abgewiesen; der Ordnerpfad wird Teil des
+  Titels. Siehe [Unterlagen eines Datensatzes](docs/documents.md#documents-of-a-record).
+
 ### Verbesserungen
 
 - Menüs: Die Position wird gewählt („Hauptnavigation oben“, „Schaltflächen oben rechts“, „Fußzeile“, „Nicht
