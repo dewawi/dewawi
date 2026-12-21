@@ -2,12 +2,12 @@
 
 ## Unreleased
 
-Entwicklung nach 1.2.0; nächstes größeres Ziel ist **1.3.0**, Patch-Releases (1.2.1 …) bleiben möglich.
-Noch nicht veröffentlicht. Fehlerbehebungen stehen unter *Fehlerbehebungen*, neue Funktionen und
-Verbesserungen getrennt davon, damit ein Patch-Release nur Fehlerbehebungen enthält. Der
-Migrationsübergang **1.2.0 → 1.3.0** ist in Entwicklung (noch nicht veröffentlicht, ohne Snapshot und
-Gesamtupdate): `001-mail-suggest-revision.sql` ergänzt `mailsuggest` um die leeren Spalten `notes` und
-`previous`, ohne bestehende Daten zu ändern. Fehlerbehebungen für 1.2.x benötigen keine SQL-Migration.
+Entwicklung für **1.2.1** auf einer gemeinsamen Linie: 1.2.1 enthält alle bis zur Release-Abnahme
+abgeschlossenen und geprüften Fehlerbehebungen, Sicherheitskorrekturen, Verbesserungen und neuen
+Funktionen (bewusste Abweichung von der strikten SemVer-Trennung; 1.3.0 bleibt ein späterer
+Meilenstein). Noch nicht veröffentlicht. Der Migrationsübergang **1.2.0 → 1.2.1** ist in Entwicklung
+(ohne Snapshot und Gesamtupdate): `001-mail-suggest-revision.sql` ergänzt `mailsuggest` um die leeren
+Spalten `notes` und `previous`, ohne bestehende Daten zu ändern.
 
 ### Neue Funktionen
 

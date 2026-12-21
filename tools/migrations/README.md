@@ -370,23 +370,23 @@ followed by plan/apply. Real catalog tests compare the M1-upgraded schema of the
 published 1.1.7 → 1.1.8 path plus 001–007 with a fresh install (excluding the history
 table); the snapshot reference equals that fresh schema exactly.
 
-The published `snapshots/1.1.9.json` and `snapshots/1.2.0.json` are immutable. There is
-currently no open transition: the next one (for example `1.2.0` → `1.2.1` for an SQL-relevant
-fix, or the transition for 1.3.0 determined from the chain that exists by then) is added
-only together with its first real migration, after the update and version planning have
-agreed on it; never as an empty or placeholder transition. Its release snapshot is
-generated in the approved release task; installations of the previous release then plan
-only the new migrations.
+The published `snapshots/1.1.9.json` and `snapshots/1.2.0.json` are immutable. The open
+development transition is `1.2.0` → `1.2.1`, released with 1.2.1; further migrations of the
+development line are appended to it after agreement with the update session. A later
+transition is added only together with its first real migration, after the update and
+version planning have agreed on it; never as an empty or placeholder transition. The
+release snapshot of a transition is generated in the approved release task; installations
+of the previous release then plan only the new migrations.
 
-A **patch release without SQL** (for example a later 1.2.2 with fixes only) needs nothing of
+A **release without SQL changes** (for example a later 1.2.2) needs nothing of
 this: no transition, migration, catalog entry or snapshot. The code label in
 `configs/version.php` is not stored in the database and decides no migration; only the
 history does. Installations of the previous release therefore find nothing pending,
 show the database as current, enter no maintenance and keep their operator. Older
 installations run the registered transitions in order up to the last one. A fresh
-installation of the patch registers the release snapshot whose sources its unchanged
+installation of such a release registers the release snapshot whose sources its unchanged
 `structure.sql`/`data.sql` match (the package build refuses sources without one). A
-fix that changes either file is SQL-relevant and needs its agreed transition and
+change to either file is SQL-relevant and needs its agreed transition and
 snapshot. `tests/admin/update-patch.py` covers these cases.
 
 For every later feature migration, updating `structure.sql` for the equivalent

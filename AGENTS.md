@@ -79,18 +79,19 @@ Several agent sessions may work in the same checkout. Use the existing cross-ses
 
 ### Versioning
 
-- Apply Semantic Versioning (`MAJOR.MINOR.PATCH`) consistently: patch versions for backward-compatible bug fixes, minor versions for backward-compatible feature additions, and major versions for incompatible changes.
-- The last published release is `1.2.0` (`2026-12-20`, tag `1.2.0` on commit `eff36deb`). The code version label in `configs/version.php` stays `1.2.0` until a version change is explicitly approved.
-- The next major development target is `1.3.0`; it is not necessarily the next published version. Patch releases `1.2.1`, `1.2.2` and later remain possible for backward-compatible fixes when separately approved.
-- Distinguish the published release, development target, code version label and each installation's actual schema/migration state. An application version alone does not prove which SQL changes have been applied.
+- DEWAWI uses one continuous development line on `master`. The next release is `1.2.1`; it contains every fix, security correction, improvement and feature that is completed, integrated and sufficiently verified at release acceptance. This deliberately departs from strict Semantic Versioning (no separation of patch and minor releases); version numbers still increase monotonically, and incompatible changes still require a major version.
+- `1.3.0` remains a later, larger development milestone; it is not the target of current work unless the user assigns it.
+- The last published release is `1.2.0` (`2026-12-20`, tag `1.2.0` on commit `eff36deb`). The code version label in `configs/version.php` stays `1.2.0` until a version change is explicitly approved. An installation running later `master` commits still shows `1.2.0`.
+- Distinguish the published release, the next release, the code version label and each installation's actual schema/migration state. An application version alone does not prove which SQL changes have been applied.
 - Version changes, publication, tags and deployment each require separate explicit authorization. Local release preparation authorizes none of them; only the user pushes.
 
-### Fixes and features
+### Changes and release scope
 
-- A patch release contains only backward-compatible fixes; new features never ship in a patch release, not even together with an urgent fix.
-- Commit a fix separately from feature work, with a subject that names the corrected behavior, so it can be identified and carried over on its own. Never mix a fix and a feature in one commit; keep feature-only changes (including their `CHANGELOG.md` lines) out of fix commits.
-- Record each change under `Unreleased` in `CHANGELOG.md` as a fix or as a new feature/improvement, so the content of a possible patch release stays visible.
-- A patch release is prepared from the last published tag (e.g. `1.2.0`) plus the selected fix commits, never from a development state that contains features. Creating a release branch, cherry-picking, merging or rewriting history each needs separate explicit approval; agents never do this automatically.
+- All sessions develop on `master`. No release branches, cherry-picks or duplicate maintenance of the same change.
+- Commit completed changes in traceable single commits. Keep fixes and features in separate commits, with a subject that names the corrected or added behavior.
+- Record each change that reaches a release (application, package, installer, upgrade or documented behavior) under `Unreleased` in `CHANGELOG.md`, with fixes, security corrections, improvements and new features under their own headings. Test-only changes need no entry.
+- Only completed, integrated and verified changes go into a release; the single development line does not relax this. Unfinished work and changes with open security or data-integrity problems stay out of the release.
+- Release acceptance runs on one defined, integrated `master` commit, agreed with all sessions before the acceptance tests start.
 
 ### Published transitions
 
@@ -102,8 +103,8 @@ The transitions below are published and immutable, including file identities, co
 
 ### Migration system after 1.2.0 (M1/M2G)
 
-- There is currently no open transition. Before the first new SQL migration, the update/migration session and the version planning agree which actually intended database transition it belongs to, then add that transition with its first real migration. Examples: a patch release without SQL needs no transition; an SQL-relevant fix for `1.2.1` may need its own transition `1.2.0-1.2.1`; the first migrations for `1.3.0` go into a transition determined from the migration chain that exists by then.
-- Never create a transition in advance, empty migrations or placeholder catalog entries. Transitions form one consecutive chain, so decide the order before adding one.
+- The open development transition is `1.2.0-1.2.1` (released with `1.2.1`); it exists because of its first real migration `001-mail-suggest-revision.sql`. Further SQL migrations of the current development line are appended to it after agreement with the update/migration session.
+- Never create a transition in advance, empty migrations or placeholder catalog entries. A transition after `1.2.1` is added only together with its first real migration, after the update/migration session and the version planning have agreed on its target. Transitions form one consecutive chain.
 - Use the existing M1 runner and `registry.json`. No parallel updater or new migration framework.
 - Append consecutively numbered SQL files under the version-specific directory. Read current migrations and dependencies from `registry.json`; maintain catalog descriptions at the [existing catalog documentation](install/config/migrations/README.md). A catalog transition is not an application release.
 - Keep executed files, identifiers, order, dependencies and checksums immutable. Never modify an old migration to accommodate an existing installation.
@@ -113,7 +114,7 @@ The transitions below are published and immutable, including file identities, co
 - Update inspection is read-only. Explicit preparation may initialize state and stores a draft plan; preparation and approval activate no maintenance. Maintenance begins only with the started execution (start marker, bounded drain on the exclusive gate, rechecks, durable acceptance) and ends automatically only after verified success of an execution start; older, foreign, failed or unclear maintenance stays. Baseline registration and each bound update plan require separate approval. New M2G plans may cover all ordered pending migrations; preserve the scope of saved single-step jobs and the separate legacy release gates. Preserve maintenance, request draining, privileges, identity, plan expiry, named locks and failure gates.
 - Preexisting target objects without matching M1 history are ambiguous, even when apparently complete. Do not infer execution, replay, repair, reset or invent history. See `docs/sql-migration-reconciliation.md` for the separately approved reconciliation process.
 - DDL may commit partially. Started/failed migrations block subsequent execution and automatic retries. Preserve evidence and inspect the actual schema/data before any separately authorized recovery.
-- Fresh installations of release sources register the matching verified snapshot reference. Fresh development schemas with unreleased changes receive no automatic feature-history initialization. A new release snapshot (e.g. `snapshot/1.3.0`) is generated only within an approved release task; never regenerate a published snapshot.
+- Fresh installations of release sources register the matching verified snapshot reference. Fresh development schemas with unreleased changes receive no automatic feature-history initialization. A new release snapshot (e.g. `snapshot/1.2.1`) is generated only within an approved release task; never regenerate a published snapshot.
 - A consolidated release update must be generated through the existing M1 bundle path and use the same history as individual migrations, only within an approved release task.
 
 ### Existing installations and upgrade paths
