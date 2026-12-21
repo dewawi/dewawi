@@ -11,13 +11,13 @@ $result = $this->importResult ?? null;
 <p><strong><?php echo $this->escape($this->translate('CONTACTS_IMPORT_SUPPORTED_HEADERS')); ?></strong></p>
 
 <?php if (!empty($this->importError)) : ?>
-	<div class="dw-status-message dw-status-message--error">
+	<div class="dw-alert dw-alert--danger" role="alert">
 		<?php echo $this->escape($this->translate($this->importError)); ?>
 	</div>
 <?php endif; ?>
 
 <?php if ($result) : ?>
-	<div class="dw-status-message dw-status-message--success">
+	<div class="dw-alert dw-alert--success" role="status">
 		<?php echo $this->escape(sprintf(
 			$this->translate('CONTACTS_IMPORT_RESULT'),
 			(int)$result['created'],
@@ -42,11 +42,11 @@ $result = $this->importResult ?? null;
 	<h3><?php echo $this->escape($this->translate('CONTACTS_IMPORT_PREVIEW_TITLE')); ?></h3>
 
 	<?php foreach ($preview['errors'] as $error) : ?>
-		<div class="dw-status-message dw-status-message--error"><?php echo $this->escape($this->translate($error)); ?></div>
+		<div class="dw-alert dw-alert--danger" role="alert"><?php echo $this->escape($this->translate($error)); ?></div>
 	<?php endforeach; ?>
 
 	<?php if ($preview['unknownHeaders']) : ?>
-		<div class="dw-status-message">
+		<div class="dw-alert dw-alert--warning">
 			<?php echo $this->escape(sprintf(
 				$this->translate('CONTACTS_IMPORT_UNKNOWN_HEADERS'),
 				implode(', ', $preview['unknownHeaders'])

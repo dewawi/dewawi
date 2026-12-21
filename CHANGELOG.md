@@ -71,6 +71,8 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Einzelaktion „Bitte markieren Sie für diese Aktion genau einen Eintrag.“ statt wirkungslos zu bleiben.
 - Statistiken: Die Seiten heißen wie im Menü „Umsatz“, „Kunden“ und „Angebote“ statt einheitlich „Statistiken“.
 - Formulare: Pflichtfelder sind mit einem Stern hinter der Beschriftung gekennzeichnet.
+- Kontaktimport: Fehler, Erfolg und ignorierte Spalten erscheinen als farbige Hinweise; Fehler werden von
+  Screenreadern sofort angesagt.
 - Kontakte: Der Reiter *Dateien* lädt die ausgestellten Belege erst beim Öffnen und seitenweise (25 je Seite,
   neueste zuerst), mit denselben Lese- und Mandantenrechten wie bisher; auf schmalen Bildschirmen erscheint jeder
   Beleg als beschriftete Karte. Ein Kontakt mit 3.000 Belegen öffnet sich dadurch in rund 0,4 statt 5,7 Sekunden
