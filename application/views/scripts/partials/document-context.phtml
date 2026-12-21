@@ -10,7 +10,7 @@ $tasks = $context['tasks'] ?? null;
 $stock = $context['stock'] ?? null;
 $messages = $context['messages'] ?? null;
 $contact = $context['contact'] ?? null;
-if (!empty($context['empty']) && !$contact) return;
+if (($context['empty'] ?? true) && !$contact) return;
 $e = fn($value) => $this->escape((string)$value);
 $t = fn(string $key, ...$args) => $args ? vsprintf((string)$this->translate($key), $args) : (string)$this->translate($key);
 $zone = new DateTimeZone(date_default_timezone_get());

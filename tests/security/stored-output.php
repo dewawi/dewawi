@@ -12,6 +12,7 @@ if (PHP_SAPI !== 'cli') {
 error_reporting(E_ALL & ~E_DEPRECATED);
 $root = dirname(__DIR__, 2);
 define('BASE_PATH', $root);
+define('APPLICATION_PATH', $root . '/application');
 set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
 spl_autoload_register(static function(string $class): void {
 	if ($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) require_once $path;
@@ -37,11 +38,15 @@ class StoredOutputView extends Zend_View
 		$this->siteContext = $context;
 		$this->doctype('HTML5');
 		$this->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
+		// Shared partials and action helpers as the bootstrap adds them; the module's own scripts come first.
+		$this->addScriptPath($root . '/application/views/scripts');
+		Zend_Controller_Action_HelperBroker::addPath($root . '/application/controllers/helpers', 'Application_Controller_Action_Helper');
 		$this->addBasePath($root . '/application/modules/' . $module . '/views', ucfirst($module) . '_View');
 	}
 
 	// Short readable labels instead of message ids keep the screenshots representative.
-	public function translate($messageId) { return ucfirst(strtolower(substr((string)strrchr('_' . $messageId, '_'), 1))); }
+	// The related information formats stored names into its texts: keep a placeholder so they appear.
+	public function translate($messageId) { return ucfirst(strtolower(substr((string)strrchr('_' . $messageId, '_'), 1))) . (str_starts_with((string)$messageId, 'DOCUMENT_CONTEXT_') ? ' %s' : ''); }
 	public function url(array $options = [], $name = null, $reset = false, $encode = true): string { return '/' . implode('/', array_map('rawurlencode', array_map('strval', $options))); }
 	public function baseUrl($path = null): string { return (string)$path; }
 	public function SlugUrl($controller, $entityId): string { return '/' . $controller . '/' . (int)$entityId; }
@@ -149,6 +154,21 @@ $html = $render('shop layout', $layout->render('site'), 'css/shop.css');
 check(str_contains($html, '© 2026 Firma <a href="/impressum">Impressum</a>') && substr_count($html, $richExpected) >= 2, 'Shop footer, copyright or contact lost their formatting');
 
 // ERP: tasks, processes, email history, legacy logs and the contact data of documents.
+// The related information of a process (Application_Service_DocumentContext) with markup in every stored text it shows.
+$mark = static fn(string $name) => "<svg onload=alert('xss-ctx-$name')>";
+Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
+Zend_Registry::set('Zend_Currency', new Zend_Currency(['locale' => 'de_DE', 'precision' => 2]));
+$context = ['failed' => false, 'empty' => false, 'today' => '2026-12-13', 'unresolved' => [['type' => 'invoice', 'number' => 79999, 'state' => 'missing']],
+	'contact' => ['id' => 1, 'number' => 1000, 'name' => $mark('contact'), 'action' => 'view'],
+	'documents' => ['quote' => ['total' => 1, 'active' => 1, 'rows' => [['id' => 1, 'number' => 41001, 'date' => '2026-12-01', 'title' => $mark('doc'), 'state' => 105, 'completed' => 1,
+		'cancelled' => false, 'total' => '1.19', 'currency' => 'EUR', 'type' => 'quote', 'module' => 'sales', 'controller' => 'quote', 'draft' => false, 'action' => 'view', 'current' => false]]]],
+	'tasks' => ['total' => 1, 'due' => 0, 'rows' => [['id' => 1, 'title' => $mark('task'), 'duedate' => '2026-12-30', 'module' => 'tasks', 'controller' => 'task', 'action' => 'view',
+		'responsiblename' => $mark('responsible'), 'due' => 'future']]],
+	'stock' => ['total' => 1, 'rows' => [['id' => 1, 'type' => 'reservation', 'quantity' => 2, 'fulfilled' => 0, 'planningdate' => '2026-12-30', 'dateconfirmed' => 0, 'status' => 'planned',
+		'referencetype' => 'salesorder', 'number' => 51001, 'sku' => $mark('sku'), 'itemtitle' => $mark('item'), 'warehouse' => $mark('warehouse'), 'module' => 'items',
+		'controller' => 'stockplanning', 'action' => 'view', 'remaining' => 2, 'availability' => ['shortage' => 1, 'earliestDate' => null]]]],
+	'messages' => ['total' => 2, 'origin' => 'process:1', 'rows' => [['source' => 'sent', 'subject' => $mark('subject'), 'messagesent' => '2026-12-13 10:00:00', 'recipient' => $mark('recipient')],
+		['source' => 'mailbox', 'id' => 1, 'subject' => $mark('mailsubject'), 'receivedutc' => '2026-12-13 09:00:00', 'direction' => 'in', 'fromname' => $mark('sender'), 'fromaddress' => 'a@example.test']]]];
 $positions = [['id' => 1, 'sku' => '<b>S</b>', 'title' => "Titel <img src=x onerror=alert('xss-pos')>", 'description' => $storedText, 'price' => '1,00', 'quantity' => '2', 'uom' => 'Stk']];
 foreach (['tasks' => ['task', 'task/view.phtml'], 'processes' => ['process', 'process/view.phtml']] as $module => [$key, $template]) {
 	$view = new StoredOutputView($root, $module);
@@ -159,9 +179,13 @@ foreach (['tasks' => ['task', 'task/view.phtml'], 'processes' => ['process', 'pr
 	// Every address and document field holds markup that must stay text.
 	foreach (['vatin', 'paymentmethod', 'shippingmethod', 'deliverydate', 'billingname2', 'billingdepartment', 'billingstreet', 'billingpostcode', 'billingcity', 'shippingname1', 'shippingname2', 'shippingdepartment',
 		'shippingstreet', 'shippingpostcode', 'shippingcity', 'subtotal', 'taxes', 'total'] as $field) $record[$field] = "$field <img src=x onerror=alert('xss-$field')>";
-	$view->assign([$key => $record, 'contact' => ['id' => 1], 'positions' => $positions, 'activeTab' => 'overview']);
+	$view->assign([$key => $record, 'contact' => ['id' => 1], 'positions' => $positions, 'activeTab' => 'overview', 'context' => $module === 'processes' ? $context : null]);
 	$html = $render($module . ' view', $view->render($template), 'css/ui.css');
 	check(substr_count($html, $richExpected) === 2, ucfirst($module) . ' header and footer lost their formatting');
+	if ($module === 'processes') {
+		foreach (['doc', 'task', 'responsible', 'sku', 'item', 'warehouse', 'subject', 'recipient', 'mailsubject', 'sender', 'contact'] as $name)
+			check(str_contains($html, 'xss-ctx-' . $name) && !str_contains($html, "<svg onload=alert('xss-ctx-" . $name), "Process context does not escape its $name");
+	}
 	check(str_contains($html, $textExpected) && str_contains($html, 'Kunde &lt;img') && str_contains($html, 'Titel &lt;img') && str_contains($html, $descriptionExpected)
 		&& substr_count($html, ' &lt;img src=x onerror=alert(') === 21, ucfirst($module) . ' plain fields are not escaped');
 }
