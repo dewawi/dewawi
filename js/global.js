@@ -1446,6 +1446,12 @@ function initExportFilters(scope) {
 
 $(function () { initExportFilters(document); });
 
+// A main menu submenu without room on the right opens to the left, so it stays inside the window.
+$(document).on('mouseenter focusin', '.dw-nav-item', function () {
+	var menu = $(this).children('.dw-nav-dropdown').removeClass('dw-nav-dropdown--end')[0];
+	if (menu && menu.getBoundingClientRect().right > document.documentElement.clientWidth) $(menu).addClass('dw-nav-dropdown--end');
+});
+
 function collectToolbarData() {
 	var data = {};
 

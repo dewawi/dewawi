@@ -404,9 +404,10 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 			}
 
 			$html .= '<div class="dw-nav-item">';
-			$html .= '<span class="dw-nav-link'.($this->isItemActive($item) ? ' is-active' : '').'">';
+			// A button, so keyboard and touch users can open the group: focusing it shows the submenu (:focus-within).
+			$html .= '<button type="button" class="dw-nav-link'.($this->isItemActive($item) ? ' is-active' : '').'">';
 			$html .= htmlspecialchars($this->getItemTitle($item));
-			$html .= '</span>';
+			$html .= '</button>';
 			$html .= '<div class="dw-nav-dropdown">';
 
 			foreach (($item['children'] ?? []) as $child) {

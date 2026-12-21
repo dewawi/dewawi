@@ -2895,11 +2895,13 @@ span.editable {
   background: transparent;
 }
 
-span.dw-nav-link {
-  cursor: default;
+button.dw-nav-link {
+  border: 0;
+  font: inherit;
 }
 
-a.dw-nav-link {
+a.dw-nav-link,
+button.dw-nav-link {
   cursor: pointer;
 }
 
@@ -2929,6 +2931,25 @@ a.dw-nav-link {
 .dw-nav-item:hover > .dw-nav-dropdown,
 .dw-nav-item:focus-within > .dw-nav-dropdown {
   display: block;
+}
+
+/* Submenus stay inside the window: one without room on the right opens to the left (global.js); on small
+   screens a submenu spans the menu bar below it. */
+.dw-nav-dropdown--end {
+  left: auto;
+  right: 0;
+}
+
+@media (max-width: 767px) {
+  .dw-nav-item {
+    position: static;
+  }
+
+  .dw-nav-item > .dw-nav-dropdown {
+    left: var(--dw-space-2);
+    right: var(--dw-space-2);
+    min-width: 0;
+  }
 }
 
 .dw-nav-dropdown::before {
