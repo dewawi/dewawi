@@ -10,6 +10,11 @@ $this->item = $item;
 $text = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 $itemId = (int)$item['id'];
 $itemTitle = trim((string)($item['title'] ?? ''));
+// A picture title is shown as caption only when it says more than the product name beside it.
+$caption = static function(array $image) use ($itemTitle): string {
+	$title = trim((string)($image['title'] ?? ''));
+	return mb_strtolower(preg_replace('/\s+/u', ' ', $title), 'UTF-8') === mb_strtolower(preg_replace('/\s+/u', ' ', $itemTitle), 'UTF-8') ? '' : $title;
+};
 $itemUrl = $this->SlugUrl('item', $itemId);
 $itemMedia = is_array($this->images ?? null) ? $this->images : [];
 $itemImages = array_values(array_filter($itemMedia, static function($media) {
@@ -98,9 +103,8 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 						</button>
 					<?php endif; ?>
 				</div>
-				<?php if($previewImage) : ?>
-					<span class="imagetitle"><?php echo $this->escape($previewImage['title'] ?? ''); ?></span>
-					<span class="imagedescription"></span>
+				<?php if($previewImage && $caption($previewImage) !== '') : ?>
+					<span class="imagetitle"><?php echo $this->escape($caption($previewImage)); ?></span>
 				<?php endif; ?>
 				<div>
 					<?php if($itemImages) : ?>
@@ -125,8 +129,8 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 														]);
 														?>
 														</div>
-														<?php if(!empty($image['title'])) : ?>
-															<span><?php echo $this->escape($image['title']); ?></span>
+														<?php if($caption($image) !== '') : ?>
+															<span><?php echo $this->escape($caption($image)); ?></span>
 														<?php endif; ?>
 													</div>
 												<?php endforeach; ?>

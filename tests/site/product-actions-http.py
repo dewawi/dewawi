@@ -3,8 +3,8 @@
 Run with: python3 -B tests/site/product-actions-http.py (temporary MariaDB, loopback PHP server, synthetic data only).
 Without inquiries, a product page leads to the published page of the own website that carries an active contact form;
 unpublished pages, inactive blocks, block drafts and other tenants' pages are never offered. In the product list the
-picture leads to the product like its name, and the expander names the product for screen readers. Unpublished draft
-titles stay out of the page, search and sitemap."""
+picture leads to the product like its name, and the expander names the product for screen readers. A picture title that
+only repeats the product name is no caption. Unpublished draft titles stay out of the page, search and sitemap."""
 import re
 import sys
 from pathlib import Path
@@ -98,6 +98,13 @@ INSERT INTO pagedraftblock (draftid, liveid, parentid, pageid, type, data, order
     site.sql('UPDATE shop SET inquiryenabled = 0, contactenabled = 0 WHERE id = 1')
     check(contact_links(product()) == [], 'Contact link without the contact form')
     site.sql('UPDATE shop SET contactenabled = 1 WHERE id = 1')
+
+    # A picture title is a caption only when it says more than the product name (no repetition below the picture).
+    for title, caption in [('Chiller 5 kW', None), ('  chiller 5  KW ', None), ('Front view with service panel', 'Front view with service panel')]:
+        site.sql("UPDATE media SET title = '%s' WHERE parentid = 21" % title)
+        captions = re.findall(r'<span class="imagetitle">([^<]*)</span>', product())
+        check(captions == ([caption] if caption else []), 'Picture caption for %r: %s' % (title, captions))
+    site.sql("UPDATE media SET title = '' WHERE parentid = 21")
 
     # A draft title of a published page stays internal: page, search and sitemap show the published title.
     admin = Client(site)

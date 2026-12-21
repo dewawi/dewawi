@@ -36,6 +36,8 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Seiten: Das bisher ungenutzte Seitenbild heißt „Vorschaubild“, wird aus den Website-Medien gewählt und beim
   Teilen der Seite angezeigt (`og:image`); angenommen und ausgegeben werden nur veröffentlichte Bilder des
   eigenen Mandanten. Siehe [Website-Prüfung](docs/website-platform-review.md#improved-122).
+- Produktseite: Bildunterschriften erscheinen nur noch, wenn sie mehr sagen als der Produktname daneben; ein
+  Bildtitel, der nur den Produktnamen wiederholt, wird nicht mehr unter dem Bild angezeigt.
 - Kälteauslegung auf der Website: Kann keine Maschine empfohlen werden, nennt der Hinweis jetzt den Grund –
   Kältebedarf größer als die online auslegbaren Maschinen oder Wasseraustritts- und Umgebungstemperatur
   außerhalb der Einsatzgrenzen – statt eines allgemeinen Texts. Frost- und Glykolhinweise haben Vorrang;
