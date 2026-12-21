@@ -144,13 +144,14 @@ MARK = re.compile(rb'^\W*(PASS|SKIP)\b')
 
 
 def relay(stream, log, marks):
-    """Pass the output through and count the lines that start with PASS or SKIP."""
+    """Pass the output through, count the lines that start with PASS or SKIP and log them with the seconds since start."""
     target = log.open('ab') if log else None
+    began = time.monotonic()
     for line in iter(stream.readline, b''):
         sys.stdout.buffer.write(line)
         sys.stdout.buffer.flush()
         if target:
-            target.write(line)
+            target.write(b'[%7.1f] ' % (time.monotonic() - began) + line)
         if match := MARK.match(line):
             marks[match.group(1).decode()] += 1
     if target:
@@ -216,7 +217,7 @@ def main():
     parser.add_argument('--grace', type=float, default=120, help='seconds between SIGINT, SIGTERM and SIGKILL')
     parser.add_argument('--pilot', action='store_true', help='pilot of two parallel runs (separately agreed measurements only)')
     parser.add_argument('--report', type=Path, help='append the measurement as one JSON line to this file')
-    parser.add_argument('--log', type=Path, help='also write the output of the suite to this file')
+    parser.add_argument('--log', type=Path, help='also write the output of the suite to this file, each line with its time')
     parser.add_argument('--keep', action='store_true', help='keep the run directory and new directories of the run')
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
