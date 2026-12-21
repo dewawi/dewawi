@@ -73,6 +73,8 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
         $names = [];
         foreach ($report['migrations'] as $migration) $names[$migration['id']] = $this->migrationName($migration['id']);
         $this->view->migrationNames = $names;
+        // Migration 038 leaves maintenance on until the server operator designates an operator; said before it runs.
+        $this->view->operatorStep = (bool)array_filter($report['migrations'], static fn(array $m): bool => $m['id'] === DEEC_UpdateDatabase::OPERATOR_MIGRATION && in_array($m['status'], ['pending', 'started', 'failed'], true));
         $databaseMode = DEEC_UpdateMaintenance::mode($this->options()) === 'database';
         $this->view->databaseMode = $databaseMode;
         if ($databaseMode) {

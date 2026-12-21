@@ -184,7 +184,8 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-worker-') as directory:
             check(driver()['job']['status']=='waiting' and count_history()==1, 'Administrator approval bypassed external evidence')
             release_request(req)
             check(driver()['job']['status']=='completed' and count_history()==2, 'Worker rejected a valid administrator without an allowlist')
-        new_case(full=True); req,_=approve(); driver(); release_request(req); check(driver()['job']['status']=='completed','Real shipping migration did not complete in isolated DB')
+        new_case(full=True); check('id="updates-operator-notice"' in request('/admin/updates/index')[1],'Worker page does not announce the operator designation')
+        req,_=approve(); driver(); release_request(req); check(driver()['job']['status']=='completed','Real shipping migration did not complete in isolated DB')
         check(sql("SHOW TABLES LIKE 'shopshippingclass'",database)=='shopshippingclass','Shipping tables absent')
         # The worker asks only for the privileges the pending steps need and refuses a plan it cannot run before accepting it.
         def grant(rights): sql('REVOKE ALL PRIVILEGES ON '+database+'.* FROM executor@localhost; GRANT '+', '.join(rights)+' ON '+database+'.* TO executor@localhost')
@@ -213,6 +214,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-worker-') as directory:
         # After 038 nobody is operator until the server operator designates one; the worker names it until then.
         check(driver('publish')['issues']==['operator_required'],'Missing operator after 038 not published')
         sql('UPDATE user SET systemoperator=1 WHERE id=42',database); check(driver('publish')['issues']==[],'Designated operator not recognized')
+        check('updates-operator-notice' not in request('/admin/updates/index')[1],'Operator notice stays after 038')
         new_case(); sql('REVOKE READ_ONLY ADMIN ON *.* FROM executor@localhost'); state=driver('publish')
         sql('GRANT READ_ONLY ADMIN ON *.* TO executor@localhost')
         check(state['issues']==['privileges_missing'] and state['privileges']==['READ_ONLY ADMIN'] and count_history()==1,'Missing write-fence bypass not published')

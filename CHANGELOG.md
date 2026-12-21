@@ -37,6 +37,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - Website-, CMS- und Shop-Plattform: Befunde nach 1.2.0 und vorgeschlagene Folgephase (Favicon je Website,
   Shop-E-Mail-Vorlagen, Sprachversionen u. a.) in
   [docs/website-platform-review.md](docs/website-platform-review.md).
+- System-Updates: Enthält ein Update den Schritt, der den Betreiber der Installation nur nach ausdrücklicher
+  Bestimmung zulässt (1.2.0/038), weist die Update-Seite vorher darauf hin, dass die Installation danach bis zu dieser
+  Bestimmung in Wartung bleibt, und zeigt die Datenbankanweisung aus [docs/operators.md](docs/operators.md).
 
 ### Fehlerbehebungen
 

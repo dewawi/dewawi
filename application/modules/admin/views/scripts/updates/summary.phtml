@@ -7,6 +7,7 @@ $label = function(string $key): string { return $this->escape($this->translate($
     <p><?php echo $label('UPDATES_RELEASED_VERSION'); ?>: <strong><?php echo $this->escape($this->applicationVersion ?? $this->translate('APP_VERSION_UNKNOWN')); ?></strong></p>
     <p><?php echo $label('UPDATES_DB_BASELINE'); ?>: <strong><?php echo $label('UPDATES_BASELINE_' . strtoupper($this->updateReport['baseline'])); ?></strong></p>
     <?php if (!empty($this->updateReport['snapshot'])) : ?><p id="updates-snapshot-notice" class="dw-alert dw-alert--info"><?php echo $label('UPDATES_DB_SNAPSHOT_NOTICE'); ?></p><?php endif; ?>
+    <?php if ($this->operatorStep) echo $this->render('updates/operator-notice.phtml'); ?>
     <p><?php echo $label('UPDATES_DB_OUTSTANDING'); ?>: <strong><?php echo $this->updateReport['pending'] === null ? $label('UPDATES_STATUS_UNKNOWN') : (int)$this->updateReport['pending']; ?></strong></p>
     <h3><?php echo $label('UPDATES_AVAILABLE'); ?></h3>
     <ul class="dw-system-updates__steps">

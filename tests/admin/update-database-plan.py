@@ -55,6 +55,9 @@ def run(c, h):
     fresh(full=True); post('prepare'); data=evidence()
     body=get()
     check(len(shipped)>=7 and all('/'+name in body for name in shipped), 'Complete actual plan not shown')
+    # Before 038 runs, the page says that normal operation then waits for the designation of an operator.
+    for locale,text in [('de_DE','Ihr Konto hat die Nummer 42.'),('en_US','Your account number is 42.')]:
+        page=get('?locale='+locale); check('id="updates-operator-notice"' in page and text in page and 'docs/operators.md' in page,'Operator designation not announced: '+locale)
     result=technical(data,operator=False)
     # 038 leaves nobody operator: the completed update keeps maintenance until the server operator designates one.
     check('Maintenance stays active: no operator of the installation is designated yet' in result.stdout and c['request']('/ordinary-write')[0]==503
@@ -66,6 +69,7 @@ def run(c, h):
     check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'approval:%'",c['database'])=='1','Catalog required multiple approvals')
     check(f'data-update-progress="{len(shipped)}"' in get(),'Complete plan progress omitted migrations')
     check(c['request']('/ordinary-write')[0]==200,'Complete plan retained maintenance')
+    check('updates-operator-notice' not in get(),'Operator notice stays after 038')
     before=sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id',c['database'])
     replay=run_cli(data,False)
     check('[confirmation]' in replay.stderr and 'executed no migration' in replay.stderr, 'Replay of a completed request is not explained: '+replay.stderr)

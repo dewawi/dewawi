@@ -106,6 +106,7 @@ $checkForm = function() use ($url, $label) { ?>
         <?php if ($fresh && empty($job['approved'])) : ?><p class="dw-alert dw-alert--info"><?php echo $label('UPDATES_DB_PAUSE_NOTICE'); ?></p><?php endif; ?>
         <p><?php echo $label($baseline ? 'UPDATES_DB_REGISTER_NOTICE' : 'UPDATES_DB_NEXT'); ?></p>
         <ol class="dw-system-updates__steps"><?php foreach ($job['targets'] as $target) : ?><li><strong><?php echo $name($target); ?></strong><?php echo $badge($target) . $sql($target); ?></li><?php endforeach; ?></ol>
+        <?php if (in_array(DEEC_UpdateDatabase::OPERATOR_MIGRATION, $job['targets'], true)) echo $this->render('updates/operator-notice.phtml'); ?>
         <p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_BACKUP_NOTICE'); ?></p>
         <details><summary><?php echo $label('UPDATES_DB_BACKUP_SCOPE'); ?></summary>
             <ul><?php foreach (['DATABASE', 'CONFIG', 'MAIL_KEY', 'FILES', 'RESTORE'] as $item) : ?><li><?php echo $label('UPDATES_DB_BACKUP_' . $item); ?></li><?php endforeach; ?></ul>
@@ -138,6 +139,7 @@ $checkForm = function() use ($url, $label) { ?>
             <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label($report['baseline'] === 'not_registered' ? 'UPDATES_DB_PREPARE_BASELINE' : 'UPDATES_DB_PREPARE'); ?></button>
         </form>
         <p><?php echo $label('UPDATES_DB_PREPARE_NOTICE'); ?></p>
+        <?php if ($this->operatorStep) echo $this->render('updates/operator-notice.phtml'); ?>
     <?php endif; ?>
     <ul class="dw-system-updates__steps">
     <?php foreach ($open as $migration) : ?>
