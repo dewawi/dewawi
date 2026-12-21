@@ -19,7 +19,8 @@ zuerst den veröffentlichten Upgrades bis 1.1.9 (1.1.8 → 1.1.9: [release-1.1.9
   Datenbank-Updatemodus (Browser/Terminal) zusätzlich DELETE für den Update-Status, im Worker-Updatemodus
   zusätzlich global `READ_ONLY ADMIN` (MariaDB 10.5: `SUPER`). INDEX und REFERENCES sind nicht nötig.
   **DROP ist neu** (Migration 035 benennt Tabellen um). Fehlende Rechte nennt die Update-Seite vor der
-  Freigabe mit Namen; Rechte über Rollen oder nur auf einzelnen Tabellen werden nicht erkannt.
+  Freigabe mit Namen. Rechte einer aktiven Standardrolle und an `PUBLIC` zählen mit; Rechte nur auf einzelnen
+  Tabellen oder über nicht aktive Rollen werden nicht erkannt.
 
 ## 2. Vor dem Upgrade
 

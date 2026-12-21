@@ -113,7 +113,7 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   offenen Schritte brauchen (wie der Update-Worker), und nennen fehlende Rechte mit Namen. Bisher wurden pauschal
   auch INDEX und REFERENCES (im Hosting-Modus zudem DELETE) verlangt und Rechte auf Datenbanknamen mit maskiertem
   Unterstrich (`kunde\_dewawi`) nicht erkannt, sodass ein nach [docs/upgrade-1.2.0.md](docs/upgrade-1.2.0.md)
-  eingerichtetes Konto abgewiesen wurde.
+  eingerichtetes Konto abgewiesen wurde. Rechte einer aktiven Standardrolle und an `PUBLIC` zählen mit.
 - Vorgänge: Die Ansicht eines Vorgangs zeigte im Reiter *Dateien* nur den älteren Dateimanager; sie zeigt nun
   wie die Bearbeitung zuerst die Unterlagen des Vorgangs, darunter die älteren Dateien (seit 1.2.0).
 - Belege und Vorgänge ohne Kontakt: Im Reiter *Dateien* zeigte der ältere Dateimanager nur eine Fehlermeldung,

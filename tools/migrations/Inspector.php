@@ -154,15 +154,16 @@ class DewawiMigrationInspector
     }
 
     /**
-     * Privileges of this account from its grants, as MariaDB applies them: global grants add to the database grant; of the
-     * grants on database names MariaDB uses only one, the exact name before patterns with unescaped _ or %, so of several
-     * matching patterns only what all of them grant counts. 'ALL' marks ALL PRIVILEGES. Grants through roles are not read.
+     * Privileges of this account from SHOW GRANTS, as MariaDB applies them. The grants of the account, of its active roles
+     * and of PUBLIC add up, and so do their global grants. Of one grantee's grants on database names MariaDB uses only one,
+     * the exact name before patterns with unescaped _ or %, so of several matching patterns only what all of them grant
+     * counts. 'ALL' marks ALL PRIVILEGES. Table and column grants and roles that are not active are not counted.
      */
     public function grants(): array
     {
-        $database = $this->db->fetchOne('SELECT DATABASE()'); $global = []; $exact = null; $patterns = [];
+        $database = $this->db->fetchOne('SELECT DATABASE()'); $global = []; $exact = $patterns = [];
         foreach ($this->db->fetchCol('SHOW GRANTS') as $grant) {
-            if (!preg_match('/^GRANT (.+?) ON (.+?) TO /', $grant, $m)) continue;
+            if (!preg_match('/^GRANT (.+?) ON (.+?) TO (`(?:[^`]|``)*`(?:@`(?:[^`]|``)*`)?|PUBLIC)/', $grant, $m)) continue;
             $rights = $m[1] === 'ALL PRIVILEGES' ? array_merge(['ALL'], self::PRIVILEGES) : explode(', ', $m[1]);
             if ($m[2] === '*.*') { $global = array_merge($global, $rights); continue; }
             if (!preg_match('/^`((?:[^`]|``)+)`\.\*$/D', $m[2], $name)) continue;
@@ -172,9 +173,10 @@ class DewawiMigrationInspector
                 else $regex .= preg_quote($part[0] === '\\' && strlen($part) === 2 ? $part[1] : $part, '/');
             }
             if (!preg_match('/^' . $regex . '$/sD', $database)) continue;
-            if ($wildcard) $patterns[] = $rights; else $exact = $rights;
+            if ($wildcard) $patterns[$m[3]][] = $rights; else $exact[$m[3]] = $rights;
         }
-        $scoped = $exact ?? ($patterns ? array_intersect(...$patterns) : []);
+        $scoped = [];
+        foreach (array_keys($exact + $patterns) as $grantee) $scoped = array_merge($scoped, $exact[$grantee] ?? array_intersect(...$patterns[$grantee]));
         return ['global' => array_values(array_unique($global)), 'database' => array_values(array_unique(array_merge($global, $scoped)))];
     }
 

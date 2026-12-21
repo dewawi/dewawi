@@ -334,6 +334,20 @@ def run(c):
     check(sql("SELECT COUNT(*) FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database'])=='0' and writable() and not paused(),'Refused terminal start changed the installation')
     sql('GRANT DELETE ON `'+escaped+'`.* TO dbexact@localhost'); result=subprocess.run(cli_args(data),capture_output=True,text=True)
     check(result.returncode==0 and sql('SELECT id FROM exact_marker',c['database'])=='1','Update did not run with exactly its privileges: '+result.stderr)
+    # Grants of the account, of its active default role and of PUBLIC (MariaDB 10.11) add up: no privilege is reported
+    # missing that one of them grants, while an inactive role grants nothing.
+    fresh('CREATE TABLE role_marker (id int); INSERT INTO role_marker VALUES (1);'); escaped=c['database'].replace('_','\\_')
+    public=tuple(map(int,sql('SELECT VERSION()').split('-')[0].split('.')[:2]))>=(10,11)
+    sql("CREATE ROLE IF NOT EXISTS dbupdater; CREATE ROLE IF NOT EXISTS dbinactive; CREATE USER IF NOT EXISTS dbrole@localhost IDENTIFIED BY 'db-test'"
+        +'; GRANT SELECT ON `'+escaped+'`.* TO dbrole@localhost; GRANT INSERT, UPDATE ON `'+escaped+'`.* TO dbupdater; GRANT DELETE ON `'+escaped+'`.* TO dbinactive'
+        +'; GRANT dbupdater TO dbrole@localhost; GRANT dbinactive TO dbrole@localhost; SET DEFAULT ROLE dbupdater FOR dbrole@localhost')
+    configure('dbrole')
+    status,body,_=request('/admin/updates/prepare',fields('prepare'))
+    check(status==409 and 'Fehlende Rechte: <code>DELETE, CREATE</code>' in body,'Role grants not added, or an inactive role counted: '+body[-1500:])
+    sql('GRANT CREATE ON `'+escaped+'`.* TO '+('PUBLIC' if public else 'dbupdater')+'; GRANT DELETE ON `'+escaped+'`.* TO dbupdater')
+    post('prepare'); data=evidence(); post('run',data); result=subprocess.run(cli_args(data),capture_output=True,text=True)
+    check(result.returncode==0 and sql('SELECT id FROM role_marker',c['database'])=='1','Update did not run with privileges of its role'+(' and PUBLIC' if public else '')+': '+result.stderr)
+    if public: sql('REVOKE CREATE ON `'+escaped+'`.* FROM PUBLIC')
 
     fresh('CREATE TABLE before_kill (id int); INSERT INTO before_kill SELECT SLEEP(20); CREATE TABLE after_kill (id int);'); post('prepare'); data=evidence(); post('run',data)
     cli=['php',str(source/'tools/update-hosting.php'),'--config='+str(config),'--environment=production','--command=execute','--request='+data['job']]

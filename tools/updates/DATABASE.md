@@ -286,10 +286,11 @@ the history, CREATE, ALTER, DROP, INDEX or DELETE as the steps require (the
 complete current catalog needs SELECT, INSERT, UPDATE, CREATE, DROP and ALTER),
 plus SELECT/INSERT/DELETE for the update state and CREATE while its table does
 not exist yet. REFERENCES is not needed. Preparation and every start recheck them
-against SHOW GRANTS: global grants and the one database grant MariaDB applies
+against SHOW GRANTS: global grants and, per grantee, the one database grant MariaDB applies
 (the exact, possibly escaped name before patterns; of several matching patterns
 only what all of them grant). The update page and the terminal name missing
-privileges. Role/table-only grants are not recognized and are refused;
+privileges. Grants of the account, of its active default roles and of PUBLIC add
+up; table-only grants and roles that are not active are not recognized and are refused;
 have the operator review appropriate database-scoped grants, never grant global
 privileges merely to bypass a failure. Two simultaneous nonpersistent database
 connections and InnoDB row/named locks are required. All writers must participate

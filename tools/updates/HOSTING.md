@@ -186,8 +186,9 @@ an already pinned automatic binding is rejected, not treated as a migration.
    SELECT/CREATE/INSERT/UPDATE, each step SELECT/INSERT/UPDATE plus what its
    statements need (CREATE, ALTER, DROP, INDEX or DELETE; see [README](README.md)).
    The status names missing privileges of the open steps; each step is checked
-   again before approval and execution. Unresolvable role-based or table-specific
-   grants are blocked, even if an individual operation might work. Review them with the hosting operator. The
+   again before approval and execution. Grants of the account, of its active
+   default roles and of PUBLIC add up; table-specific grants and roles that are
+   not active are blocked, even if an individual operation might work. Review them with the hosting operator. The
    application never changes grants. Shared hosting without sufficient DDL rights
    cannot migrate automatically.
 
