@@ -136,6 +136,9 @@ $doc('quote', 41001, ['title' => 'Angebot Kindmandant', 'clientid' => 3]);
 $doc('salesorder', 52000, ['title' => 'Doppelte Nummer A']);
 $doc('salesorder', 52000, ['title' => 'Doppelte Nummer B']);
 $doc('deliveryorder', 62000, ['salesorderid' => 52000, 'title' => 'Lieferung zur doppelten Nummer']);
+// A standalone order and a standalone draft: nothing but themselves.
+$doc('salesorder', 53000, ['title' => 'Einzelauftrag']);
+$doc('salesorder', null, ['title' => 'Einzelentwurf']);
 $process = static fn(array $values) => $row('process', $values + ['contactid' => 31001, 'state' => 101, 'responsibleid' => 2001, 'clientid' => 1, 'deleted' => 0]);
 $p1 = $process(['title' => 'Projekt Kühlzelle', 'quoteid' => 41001, 'salesorderid' => 51001, 'invoiceid' => 71001, 'prepaymentinvoiceid' => 79999, 'notes' => "Zeile 1\nZeile 2"]);
 $p2 = $process(['title' => 'Projekt doppelte Nummer', 'salesorderid' => 52000]);
@@ -272,14 +275,14 @@ php_admin_flag log_errors on
 
     # The block as the page shows it: per section its count and the texts of its entries, the notices and the summary line.
     def context(page):
-        block = re.search(r'<details class="dw-process-context".*?</details>', page, re.S)
+        block = re.search(r'<details class="dw-document-context".*?</details>', page, re.S)
         if not block:
             return None
         text = lambda html: re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', html)).strip()
-        found = {'_block': block.group(0), '_notices': [text(n) for n in re.findall(r'<p class="dw-process-context__notice">(.*?)</p>', block.group(0), re.S)]}
-        for key, body in re.findall(r'data-process-context-section="([a-z]+)".*?>(.*?)</section>', block.group(0), re.S):
-            total = int(re.search(r'dw-process-context__count">(\d+)<', body).group(1))
-            found[key] = (total, [text(item) for item in re.findall(r'<li class="dw-process-context__item[^"]*"[^>]*>(.*?)</li>', body, re.S)])
+        found = {'_block': block.group(0), '_notices': [text(n) for n in re.findall(r'<p class="dw-document-context__notice">(.*?)</p>', block.group(0), re.S)]}
+        for key, body in re.findall(r'data-document-context-section="([a-z]+)".*?>(.*?)</section>', block.group(0), re.S):
+            total = int(re.search(r'dw-document-context__count">(\d+)<', body).group(1))
+            found[key] = (total, [text(item) for item in re.findall(r'<li class="dw-document-context__item[^"]*"[^>]*>(.*?)</li>', body, re.S)])
         return found
 
     def page(session, path):
@@ -314,12 +317,12 @@ php_admin_flag log_errors on
     for expected in ['Anfrage 96001', 'Angebot 41001 fertiggestellt', ORDER + ' 51001', 'Bestellung 95001', 'Lieferschein 61001', 'Lieferschein 61002', 'Lieferschein 61003 storniert',
                      'Rechnung 71001', 'Rechnung (Entwurf) erstellt', 'Gutschrift 81001', 'Mahnung 91001']:
         check(any(item.startswith(expected) for item in items), f'Anna: {expected} missing in {items}')
-    check(re.search(r'class="dw-process-context__item is-cancelled" data-document-type="deliveryorder"', seen['_block']), 'Anna: cancelled delivery note not marked')
+    check(re.search(r'class="dw-document-context__item is-cancelled" data-document-type="deliveryorder"', seen['_block']), 'Anna: cancelled delivery note not marked')
     check(re.search(r'1\.190,00\s*€', seen['_block']) and 'Erste Teillieferung' in seen['_block'], 'Anna: totals and titles of the documents')
     quote = int(sql('SELECT id FROM quote WHERE clientid = 1 AND quoteid = 41001'))
     draft = int(sql("SELECT id FROM invoice WHERE clientid = 1 AND invoiceid IS NULL AND title = 'Rechnungsentwurf Rest'"))
     check(f'href="/sales/quote/view/id/{quote}"' in seen['_block'] and f'href="/sales/invoice/edit/id/{draft}"' in seen['_block'], 'Anna: issued documents open read only, drafts for editing')
-    check(seen['_notices'] == ['Im Vorgang eingetragen, aber kein Beleg vorhanden: Rechnung 79999'], f'Anna: notices {seen["_notices"]}')
+    check(seen['_notices'] == ['Belegnummer eingetragen, aber kein Beleg vorhanden: Rechnung 79999'], f'Anna: notices {seen["_notices"]}')
     for word in ['Gelöschte Rechnung', 'Fremdmandant', 'Fremdes Projekt', 'Kindmandant', 'Historisch', '51999', 'Erledigte Aufgabe', 'Gelöschte Aufgabe', 'Fremdaufgabe', 'Andere Aufgabe', 'Privat Berta']:
         check(word not in seen['_block'], f'Anna: {word} shown')
     check(seen['tasks'][0] == 3 and [item.split(' ')[0] for item in seen['tasks'][1]] == ['Kunde', 'Zahlungseingang', 'Montage'], f'Anna: tasks {seen["tasks"]}')
@@ -327,6 +330,9 @@ php_admin_flag log_errors on
     check(seen['messages'][0] == 2 and seen['messages'][1][0].startswith('Liefertermin Kühlzelle') and seen['messages'][1][1].startswith('Ihr Projekt Kühlzelle'), f'Anna: messages {seen["messages"]}')
     check(f"/mail/index/message/id/{seed['messages']['Liefertermin Kühlzelle']}?origin=process%3A{p1}" in seen['_block'], 'Anna: the message opens in the mailbox with the way back')
     check('href="#tabmessages" data-contact-overview-tab' in seen['_block'], 'Anna: a sending leads to the messages tab')
+    for asset in ['document-context.css', 'contact-overview.js']:
+        href = re.search(r'(?:href|src)="([^"]*/' + re.escape(asset) + r'\?v=[0-9a-f]+)"', body)
+        check(href and anna.request('GET', href.group(1))[0] == 200, f'Anna: {asset} is not loaded by the page')
     check(re.search(r'<textarea[^>]*name="notes"[^>]*>Zeile 1\s*\nZeile 2</textarea>', body) or re.search(r'<textarea[^>]*name="notes"[^>]*>\s*Zeile 1\r?\nZeile 2', body), 'Anna: the notes field keeps its text')
     view = context(page(anna, f'/processes/process/view/id/{p1}'))
     check(view and view['documents'][0] == 11 and view['tasks'][0] == 3 and view['messages'][0] == 2 and 'data-contact-overview-tab' not in view['_block'], 'Anna: view page shows the same case without tab links')
@@ -342,7 +348,7 @@ php_admin_flag log_errors on
     check(seen['messages'][0] == 2 and any(item.startswith('Privat Berta') for item in seen['messages'][1]) and 'Liefertermin' not in seen['_block'], f'Berta: messages {seen["messages"]}')
     # Otto views quotes only: the quote, its task and the sending; no other document type, no hint of one.
     otto = login('pc-otto')
-    check(refused(otto, f'/processes/process/edit/id/{p1}') or 'dw-process-context' not in otto.request('GET', f'/processes/process/edit/id/{p1}')[2], 'Otto: edit page')
+    check(refused(otto, f'/processes/process/edit/id/{p1}') or 'dw-document-context' not in otto.request('GET', f'/processes/process/edit/id/{p1}')[2], 'Otto: edit page')
     seen = context(page(otto, f'/processes/process/view/id/{p1}'))
     check(seen and seen['documents'] == (1, ['Angebot 41001 fertiggestellt ' + seen['documents'][1][0].split('fertiggestellt ', 1)[1]]) and seen['_notices'] == [], f'Otto: documents {seen}')
     check(seen['tasks'][0] == 1 and seen['tasks'][1][0].startswith('Kunde zur Lieferung anrufen') and 'Liefertermin' not in seen['_block'] and 'Privat' not in seen['_block'], f'Otto: tasks and messages {seen}')
@@ -350,7 +356,7 @@ php_admin_flag log_errors on
         check(word not in seen['_block'], f'Otto: {word} in the block')
     # Nora views processes only: no block at all, so nothing tells of documents, tasks or messages.
     source = page(login('pc-nora'), f'/processes/process/view/id/{p1}')
-    check('dw-process-context' not in source and 'Kunde zur Lieferung' not in source and 'Liefertermin' not in source, 'Nora: the block appears without document rights')
+    check('dw-document-context' not in source and 'Kunde zur Lieferung' not in source and 'Liefertermin' not in source, 'Nora: the block appears without document rights')
     # Paul has sales but no purchases: the case without purchase order and quote request.
     seen = context(page(login('pc-paul'), f'/processes/process/edit/id/{p1}'))
     check(seen['documents'][0] == 9 and 'Bestellung' not in seen['_block'] and 'Anfrage 96001' not in seen['_block'] and '95001' not in seen['_block'], f'Paul: {seen["documents"]}')
@@ -369,6 +375,66 @@ php_admin_flag log_errors on
     check(refused(fritz, f'/processes/process/edit/id/{p1}') and refused(fritz, f'/processes/process/view/id/{p1}'), 'Fritz opened a process of tenant 1')
     print('PASS: child and foreign tenant with the same numbers see their own documents and tasks only')
 
+    # The shared entry for document and task pages (Application_Service_DocumentContext), as the sales, purchases and
+    # task pages call it: the current record marked and not counted, the contact passed through, nothing for a record
+    # without relations, an ambiguous own number named, invisible types neither named nor followed to tasks.
+    def document_context(username, code):
+        prelude = r"""
+date_default_timezone_set('Europe/Berlin');
+$base = BASE;
+spl_autoload_register(static function ($class) use ($base) {
+	foreach (['Application_Model_DbTable_' => '/application/models/DbTable/', 'Application_Service_' => '/application/services/'] as $prefix => $folder)
+		if (str_starts_with($class, $prefix) && is_file($file = $base . $folder . substr($class, strlen($prefix)) . '.php')) require_once $file;
+});
+Zend_Db_Table::setDefaultAdapter($db);
+$user = $db->fetchRow('SELECT * FROM user WHERE username = ?', [USERNAME]);
+Zend_Registry::set('User', $user);
+Zend_Registry::set('Client', Application_Model_DbTable_Client::modules($db->fetchRow('SELECT * FROM client WHERE id = ?', [(int)$user['clientid']])));
+$id = static fn(string $type, string $title) => (int)$db->fetchOne('SELECT id FROM ' . $type . ' WHERE title = ? AND clientid = 1', [$title]);
+$record = static fn(string $type, string $title) => $db->fetchRow('SELECT * FROM ' . $type . ' WHERE title = ?', [$title]);
+$build = static fn(string $title, array $options = [], string $type = 'salesorder') => (new Application_Service_DocumentContext($db))->build(DEEC_Document_Chain::seeds($type, $record($type, $title)),
+	$options + ['current' => ['type' => $type, 'id' => (int)$record($type, $title)['id']], 'contact' => (int)$record($type, $title)['contactid']]);
+$summary = static fn(array $context) => ['empty' => $context['empty'], 'contact' => $context['contact'], 'unresolved' => $context['unresolved'],
+	'tasks' => $context['tasks'] ? array_column($context['tasks']['rows'], 'title') : null,
+	'documents' => array_map(fn($section) => ['total' => $section['total'], 'rows' => array_map(fn($row) => [$row['number'], $row['current']], $section['rows'])], $context['documents'])];
+"""
+        return php(prelude.replace('BASE', json.dumps(str(root))).replace('USERNAME', json.dumps(username)) + code)
+
+    result = document_context('pc-anna', r"""
+echo json_encode([
+	'case' => $summary($build('Auftrag Kühlzelle')),
+	'single' => $summary($build('Einzelauftrag', ['contact' => 0])),
+	'single_contact' => $summary($build('Einzelauftrag')),
+	'draft' => $summary($build('Einzelentwurf')),
+	'ambiguous' => $summary($build('Doppelte Nummer A')),
+	'task' => $summary((new Application_Service_DocumentContext($db))->build(['salesorder' => [51001]], ['current' => ['type' => 'task', 'id' => $id('task', 'Montage planen')]])),
+]);""")
+    case = result['case']
+    check(case['documents']['salesorder'] == {'total': 0, 'rows': [[51001, True]]} and sum(section['total'] for section in case['documents'].values()) == 10, f'Document context: current order {case["documents"]}')
+    check(sum(row[1] for section in case['documents'].values() for row in section['rows']) == 1 and case['empty'] is False, 'Document context: exactly one current row')
+    check(case['contact'] == {'id': 3001, 'number': 31001, 'name': 'Kälte & Söhne GmbH', 'action': 'edit'} and case['tasks'] == ['Kunde zur Lieferung anrufen', 'Zahlungseingang prüfen', 'Montage planen'], f'Document context: contact and tasks {case}')
+    check(result['single']['empty'] is True and result['single']['documents']['salesorder']['total'] == 0 and result['single']['contact'] is None, f'Document context: standalone order {result["single"]}')
+    check(result['single_contact']['empty'] is True and result['single_contact']['contact']['id'] == 3001, 'Document context: standalone order keeps its contact')
+    check(result['draft']['empty'] is True and result['draft']['unresolved'] == [], f'Document context: standalone draft {result["draft"]}')
+    check(result['ambiguous']['empty'] is False and result['ambiguous']['unresolved'] == [{'type': 'salesorder', 'number': 52000, 'state': 'ambiguous'}] and result['ambiguous']['tasks'] is None
+          and result['ambiguous']['documents'] == [], f'Document context: ambiguous own number {result["ambiguous"]}')
+    check(result['task']['tasks'] == ['Kunde zur Lieferung anrufen', 'Zahlungseingang prüfen'], f'Document context: the current task is left out {result["task"]}')
+    # Otto sees quotes only: the order he cannot see is neither named nor followed to its task.
+    result = document_context('pc-otto', r"""echo json_encode(['case' => $summary($build('Auftrag Kühlzelle')), 'ambiguous' => $summary($build('Doppelte Nummer A'))]);""")
+    check(result['case']['contact'] == {'id': 3001, 'number': 31001, 'name': 'Kälte & Söhne GmbH', 'action': 'view'}, f'Document context: Otto may view the contact only {result["case"]["contact"]}')
+    check(list(result['case']['documents']) == ['quote'] and result['case']['unresolved'] == [] and result['case']['tasks'] == ['Kunde zur Lieferung anrufen'], f'Document context: Otto {result["case"]}')
+    check(result['ambiguous']['empty'] is True and result['ambiguous']['unresolved'] == [], f'Document context: Otto and an invisible ambiguous number {result["ambiguous"]}')
+    # Nora may view neither contacts nor sales: no name, no link, nothing at all. Fritz gets the contact of his tenant with
+    # the same number, Kim in the child tenant the shared contact of the parent next to the child's own quote.
+    result = document_context('pc-nora', r"""echo json_encode($summary($build('Auftrag Kühlzelle')));""")
+    check(result['empty'] is True and result['contact'] is None and result['documents'] == [] and result['unresolved'] == [], f'Document context: Nora {result}')
+    result = document_context('pc-fritz', r"""echo json_encode($summary($build('Auftrag Fremdmandant')));""")
+    check(result['contact'] and result['contact']['id'] == 3901 and result['contact']['name'] == 'Fremde GmbH' and list(result['documents']) == ['salesorder', 'invoice']
+          and 'Kühlzelle' not in json.dumps(result, ensure_ascii=False), f'Document context: Fritz {result}')
+    result = document_context('pc-kim', r"""echo json_encode($summary($build('Angebot Kindmandant', [], 'quote')));""")
+    check(result['contact'] and result['contact']['id'] == 3001 and result['empty'] is True and list(result['documents']) == ['quote'] and result['tasks'] is None, f'Document context: Kim {result}')
+    print('PASS: shared document context: current document marked and not counted, current task left out, contact only with view right and of the owner tenant, nothing for standalone records, own ambiguous number named, invisible types neither named nor followed')
+
     check(records() == unchanged, 'Opening the pages changed records')
 
     def timed(path):
@@ -381,7 +447,7 @@ php_admin_flag log_errors on
     times = {'edit case': timed(f'/processes/process/edit/id/{p1}'), 'edit independent': timed(f'/processes/process/edit/id/{p3}'), 'view case': timed(f'/processes/process/view/id/{p1}')}
     print('Times: ' + ', '.join(f'{name} {value * 1000:.0f} ms' for name, value in times.items()))
     log = php_log.read_text() if php_log.exists() else ''
-    check('Fatal error' not in log and 'Uncaught' not in log and 'Process context' not in log, 'PHP errors: ' + log[-2000:])
+    check('Fatal error' not in log and 'Uncaught' not in log and 'Document context' not in log, 'PHP errors: ' + log[-2000:])
 
     # Chromium: Anna's edit page in German and English at 1280 and 390 px; the way to the messages tab.
     spec = importlib.util.spec_from_file_location('context_browser', root / 'tests/site/accessibility-http.py')
@@ -418,14 +484,14 @@ php_admin_flag log_errors on
             driver.navigate(base + f'/processes/process/edit/id/{p1}')
             driver.wait('return !!window.jQuery && jQuery.active === 0', 15)
             js("window.__errors = []; window.addEventListener('error', function (e) { window.__errors.push(String(e.message)); });")
-            state = js("var d = document.querySelector('[data-process-context]'); return d ? {open: d.open, text: d.innerText, overflow: document.documentElement.scrollWidth - window.innerWidth,"
-                       " notes: document.querySelector('#tabOverview [name=notes], #taboverview [name=notes]') ? 1 : 0, first: document.querySelector('#taboverview .dw-process-context') ? 1 : 0} : null")
+            state = js("var d = document.querySelector('[data-document-context]'); return d ? {open: d.open, text: d.innerText, overflow: document.documentElement.scrollWidth - window.innerWidth,"
+                       " notes: document.querySelector('#tabOverview [name=notes], #taboverview [name=notes]') ? 1 : 0, first: document.querySelector('#taboverview .dw-document-context') ? 1 : 0} : null")
             check(state and state['open'] and state['notes'] == 1 and state['first'] == 1, f'{label}: block or notes field missing: {state}')
             check(state['overflow'] <= 0, f'{label}: horizontal overflow {state["overflow"]}')
             check(all(word.lower() in state['text'].lower() for word in words[locale]), f'{label}: texts {state["text"][:400]}')
             shot(f'context-{locale}-{width}')
             # The sending leads to the messages tab, which loads the history of the process.
-            js("document.querySelector('[data-process-context-section=messages] a[data-contact-overview-tab]').click()")
+            js("document.querySelector('[data-document-context-section=messages] a[data-contact-overview-tab]').click()")
             driver.wait("var p = document.getElementById('tabmessages'); return !!p && p.classList.contains('is-active') && document.getElementById('emailmessages').innerText.indexOf('Ihr Projekt Kühlzelle') >= 0", 15)
             check(js('return window.__errors') == [], f'{label}: window errors {js("return window.__errors")}')
             if width == 1280:
@@ -433,7 +499,7 @@ php_admin_flag log_errors on
     if os.environ.get('DEWAWI_PROCESS_CONTEXT_SCREENSHOTS'):
         shutil.copytree(shots, os.environ['DEWAWI_PROCESS_CONTEXT_SCREENSHOTS'], dirs_exist_ok=True)
     log = php_log.read_text() if php_log.exists() else ''
-    check('Fatal error' not in log and 'Uncaught' not in log and 'Process context' not in log, 'PHP errors: ' + log[-2000:])
+    check('Fatal error' not in log and 'Uncaught' not in log and 'Document context' not in log, 'PHP errors: ' + log[-2000:])
     print(f'PASS: {checks} checks of the process context through the real application (chain, permissions, tenants, DE/EN, 1280/390 px)')
 finally:
     if driver:

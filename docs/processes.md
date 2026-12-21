@@ -13,9 +13,10 @@ The overview tab of a process (edit page and read-only view) starts with what be
 process. The block is derived from relations that exist, stores nothing and changes no record.
 A process without related documents, tasks or messages shows no block.
 
-Implementation: `DEEC_Document_Chain` (document chain, shared with the contact overview),
-`Processes_Service_ProcessContext` (sections), `processes/process/context.phtml`,
-`css/process-context.css`.
+Implementation: `DEEC_Document_Chain` (document chain), `Application_Service_DocumentContext`
+(sections), `partials/document-context.phtml`, `css/document-context.css`;
+`Processes_Service_ProcessContext` passes the numbers and the messages of the process. Document and
+task pages use the same entry (see [Shared entry](#shared-entry-for-documents-and-tasks)).
 
 ### Documents of the case
 
@@ -76,6 +77,29 @@ process, with the access rules of `Mail_Service_Links`; personal mailboxes stay 
 A mailbox message opens in the mailbox with the way back to the process, a sending opens the
 messages tab.
 
+## Shared entry for documents and tasks
+
+`Application_Service_DocumentContext::build($seeds, $options)` gives the same sections for any record
+the request may open; `partials/document-context.phtml` renders them
+(`$this->partial('partials/document-context.phtml', ['context' => $context, 'messagesTab' => '#tab…'])`).
+The translations are global (`DOCUMENT_CONTEXT_*` in `languages/*/default/document.php`), so the
+partial works on every module page.
+
+- `$seeds`: document numbers by type, for a document `DEEC_Document_Chain::seeds($type, $row)` (its
+  own number and the numbers it names; a draft has only the numbers it names).
+- `current` (`['type' => …, 'id' => …]`): the record itself, matched by id, so drafts work. A document
+  stays in its list, marked and not linked, and is not counted; a task is left out of the tasks.
+- `contact`: the contact number the record carries. The service shows it as link only when the user
+  may view contacts and exactly one undeleted contact of the tenant that owns contacts has it (the
+  parent tenant for a child tenant); the link opens for editing only with the edit permission.
+- `messages` (`['documentid', 'module', 'controller', 'contactid']`): the latest messages of the
+  record. Document pages leave it out, they have their own messages tab.
+- `tasks` (default on) and `rounds` (default four).
+
+A record with nothing but itself renders nothing; with a contact only the contact link. A seed
+number of a visible type that is ambiguous or missing is named, the record's own number included.
+Seed numbers of types the user may not see are neither named nor followed to tasks.
+
 ## Tests
 
 `tests/processes/context-http.py` runs the real application (Apache, PHP, MariaDB, `index.php`) and
@@ -88,6 +112,8 @@ Chromium. It checks:
 - tasks and messages, including mailbox membership and a personal mailbox;
 - roles without the view permission of document types or contacts;
 - unchanged records and page times;
+- the shared entry: current document and task, contact link, standalone documents and drafts,
+  an ambiguous own number, and a role that may not see the seed type;
 - German and English at 1280 and 390 px, including the way to the messages tab.
 
 ## Next blocks
