@@ -72,6 +72,8 @@ function tenantAccessFixture(string $mode = 'full', int $selected = 7): Contactp
     Zend_Registry::set('User', ['id' => 42, 'clientid' => $selected, 'admin' => 0]);
     Zend_Registry::set('Client', ['id' => $selected, 'parentid' => 1, 'modules' => ['contacts' => 1, 'items' => 1, 'sales' => $selected, 'purchases' => $selected, 'processes' => $selected]]);
     Zend_Registry::set('Zend_Locale', new Zend_Locale('en_US'));
+    // Bootstrap registers the catalogue; controllers read it for their not-found messages.
+    Zend_Registry::set('DEEC_Translate', new DEEC_Translate('en_US'));
     $auth = Zend_Auth::getInstance();
     $auth->setStorage(new Zend_Auth_Storage_NonPersistent());
     if ($mode !== 'guest') $auth->getStorage()->write((object)['id' => 42, 'clientid' => $selected]);

@@ -12,6 +12,8 @@ require __DIR__ . '/position-read.php';
 ob_end_clean();
 Zend_Session::$_unitTestEnabled = true;
 Zend_Registry::set('User', ['id' => 42, 'name' => 'Fixture user', 'clientid' => 7]);
+// Bootstrap registers the catalogue; controllers read it for their not-found messages.
+Zend_Registry::set('DEEC_Translate', new DEEC_Translate('en_US'));
 $adapter->rows['permission'] = [['id' => 1, 'userid' => 42, 'clientid' => 7, 'deleted' => 0]];
 foreach ($modules as $module => $documents) $adapter->rows['permission'][0][$module] = json_encode(array_fill_keys($documents, ['view', 'edit', 'add', 'delete']));
 $adapter->rows['permission'][0]['items'] = json_encode(['item' => ['view', 'edit', 'add', 'delete']]);

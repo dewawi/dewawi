@@ -159,6 +159,8 @@ class TagTestFlashMessenger extends Zend_Controller_Action_Helper_Abstract
 }
 
 Zend_Db_Table_Abstract::$adapter = new TagTestAdapter(['host'=>'unused', 'username'=>'unused', 'password'=>'unused', 'dbname'=>'unused']);
+// Bootstrap registers the catalogue; controllers read it for their not-found messages.
+Zend_Registry::set('DEEC_Translate', new DEEC_Translate('en_US'));
 Zend_Registry::set('User', ['id'=>42, 'admin'=>0, 'clientid'=>7]);
 Zend_Registry::set('Client', ['id'=>7, 'parentid'=>0]);
 Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
