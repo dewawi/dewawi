@@ -100,6 +100,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
   und -Reihenfolge bleiben wie bisher erhalten.
 - Artikel-, Attribut- und Optionsimport (CSV): Das Ergebnis erscheint übersetzt als Übersicht der neuen,
   geänderten und unveränderten Einträge statt als englischer Satz.
+- Dateizugriff: Tag- und Vorlagenbilder unter `files/images/` sind für Administratoren wieder abrufbar. Die
+  Prüfung fragte zuvor eine seit Langem umbenannte Tabelle ab und brach mit einem Fehler ab, bevor sie die Tag-
+  und Vorlagenbilder erreichte; Leserechte und Mandantengrenzen bleiben unverändert.
 - Attributimport (CSV und Excel): In der Oberfläche angelegte Attribute ohne gespeicherte Artikelnummer oder
   Artikel-ID wurden beim ersten Reimport historisiert und mit neuer ID neu angelegt. Sie behalten jetzt ihre ID,
   wenn alle übrigen Werte übereinstimmen; Artikelnummer und Artikel-ID werden einmalig nachgetragen.

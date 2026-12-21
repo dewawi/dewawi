@@ -18,6 +18,7 @@ $checks = 0;
 class StoredFileAdapter extends AttachmentTestAdapter
 {
     public bool $denyReads = false;
+    public array $tables = [];
 
     public function query($sql, $bind = [])
     {
@@ -26,6 +27,7 @@ class StoredFileAdapter extends AttachmentTestAdapter
         $sql->assemble();
         $from = $sql->getPart(Zend_Db_Select::FROM);
         $table = reset($from)['tableName'];
+        $this->tables[] = $table;
         $rows = array_values(array_filter($this->rows[$table] ?? [], static function ($row) use ($sql): bool {
             foreach ($sql->getPart(Zend_Db_Select::WHERE) as $where) {
                 if (preg_match("/SUBSTRING_INDEX\(downloads, '\\|', -1\) = '(.*)'/", $where, $match)) {
@@ -415,6 +417,20 @@ check(str_contains(file_get_contents(BASE_PATH . '/file-access-test.log'), 'Inva
 
 storedFixture('files/images/internal.png');
 check(storedResponse('files/images/internal.png')[0] === 200, 'Metadata-mapped internal preview unavailable');
+// Tag and template images are found for administrators after the item images, in their own tenant only; the lookup
+// queries no table the schema lacks (the stock booking table inventory was renamed to ledger in 1.1.3).
+preg_match_all('/^CREATE TABLE IF NOT EXISTS `([a-z0-9_]+)`/m', file_get_contents($root . '/install/config/structure.sql'), $schema);
+$imageUser = Zend_Registry::get('User');
+$adapter->rows['template'] = [['id' => 1, 'clientid' => 7, 'deleted' => 0, 'logo' => 'template-logo.png'], ['id' => 2, 'clientid' => 8, 'deleted' => 0, 'logo' => 'foreign-logo.png']];
+storedFixture('files/images/template-logo.png');
+storedFixture('files/images/foreign-logo.png');
+check(storedResponse('files/images/template-logo.png')[0] === 404, 'Template logo readable without administration');
+Zend_Registry::set('User', array_replace($imageUser, ['admin' => 1]));
+$adapter->tables = [];
+check(storedResponse('files/images/template-logo.png')[0] === 200, 'Template logo unavailable to an administrator with item rights');
+check(array_diff($adapter->tables, $schema[1]) === [], 'Stored image lookup queried a table the schema does not have: ' . implode(', ', array_diff($adapter->tables, $schema[1])));
+check(storedResponse('files/images/foreign-logo.png')[0] === 404, 'Template logo of another tenant readable');
+Zend_Registry::set('User', $imageUser);
 $helper = new Application_Controller_Action_Helper_Directory();
 check($helper->getUrl(100) === '7/0/7/1/0/100', 'Directory helper changed valid paths');
 foreach (['../outside', '10/../../outside', -1, 'bad'] as $id) {

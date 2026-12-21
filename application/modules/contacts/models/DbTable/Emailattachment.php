@@ -61,7 +61,7 @@ class Contacts_Model_DbTable_Emailattachment extends DEEC_Model_DbTable_Entity
 		if (str_starts_with($relative, 'files/images/')) {
 			$filename = substr($relative, strlen('files/images/'));
 			$permission = new DEEC_Permission($user);
-			foreach (['items' => ['itemlist' => 'image', 'inventory' => 'image'], 'admin' => ['tag' => 'image', 'template' => 'logo']] as $module => $controllers) {
+			foreach (['items' => ['itemlist' => 'image'], 'admin' => ['tag' => 'image', 'template' => 'logo']] as $module => $controllers) {
 				if ($module === 'admin' ? empty($user['admin']) : !$permission->hasActionPermission('items', 'item', $action)) continue;
 				$owner = (int)($client['modules'][$module] ?? $user['clientid']);
 				foreach ($controllers as $controller => $field) {
