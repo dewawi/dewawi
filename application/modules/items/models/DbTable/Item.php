@@ -5,8 +5,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 
 	protected $_name = 'item';
 
-	// Import columns besides the item table columns: references by name, price discount and eBay listing data.
-	const IMPORT_ALIASES = ['manufacturer', 'tax', 'uom', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
+	// Import columns besides the item table columns: the ID as a check, references by name, price discount and eBay listing data.
+	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
 
 	protected $_date = null;
 
@@ -33,12 +33,12 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$this->_client = Zend_Registry::get('Client');
 	}
 
-	public function importCsv($stream, string $separator = ',', string $enclosure = '"', ?Items_Service_ImportValidation $validation = null): array
+	public function importCsv($stream, string $separator = ',', string $enclosure = '"', ?Items_Service_ImportValidation $validation = null, bool $existing = false): array
 	{
 		$validation = $validation ?? new Items_Service_ImportValidation();
 		$rows = Items_Service_CsvImport::read($stream, $separator, $enclosure, ['sku'], $validation);
-		return Items_Service_CsvImport::transaction($this->getAdapter(), $this->getClientId(), $this->importTables($rows), function() use ($rows, $validation) {
-			return $this->saveImport($this->prepareImport($rows, [], $validation), $rows);
+		return Items_Service_CsvImport::transaction($this->getAdapter(), $this->getClientId(), $this->importTables($rows), function() use ($rows, $validation, $existing) {
+			return $this->saveImport($this->prepareImport($rows, [], $validation, null, $existing), $rows);
 		});
 	}
 
@@ -62,7 +62,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	// $keep switches to the workbook contract: these fields keep stored values for empty cells of existing items, empty tax
 	// cells of new items use the default tax rate and new items need a title. Without $keep the CSV contract stays unchanged.
 	// Each existing item gets a change plan so that the preview can show it and unchanged items are not written.
-	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, ?array $keep = null): array
+	// With $existing rows of unknown SKUs are errors instead of new items. An id column only confirms the item of the SKU.
+	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, ?array $keep = null, bool $existing = false): array
 	{
 		$adapter = $this->getAdapter();
 		$clientId = $this->getClientId();
@@ -92,6 +93,14 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			$validation->fields(['sku' => $sku], $columns, $row);
 			$hasShopContext = !$validation->failed($row, 'sku') || array_key_exists('shopid', $row);
 			$item = $items[$sku] ?? null;
+			// The ID never selects the item to write; a foreign, deleted or other item's ID is an error.
+			if(trim((string)($row['id'] ?? '')) !== '' && !$validation->failed($row, 'sku')) {
+				if(!preg_match('/^\d+$/D', trim((string)$row['id']))) $validation->add($row, 'id', 'integer');
+				elseif(!$item || (int)$item['id'] !== (int)$row['id']) $validation->add($row, 'id', 'id_mismatch');
+			}
+			// A new item needs the choice to create items and, in a workbook, a title column.
+			$missing = !$item && !$validation->failed($row, 'sku') && ($existing || ($keep !== null && !array_key_exists('title', $row)));
+			if($missing) $validation->add($row, 'sku', 'item_missing');
 			$placeholders = $item ? array_column($attributeDb->getPositions((int)$item['id'])->toArray(), 'description', 'title') : [];
 			if(array_key_exists($sku, $attributeValues)) $placeholders = $attributeValues[$sku];
 			$placeholders = array_replace($placeholders, array_diff_key($row, ['_line' => true]));
@@ -105,7 +114,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 					unset($row[$column]);
 					if($item && $item[$field] !== null && $item[$field] !== '') $kept[$field] = $item[$field];
 				}
-				if(!$item && trim((string)($row['title'] ?? '')) === '') $validation->add($row, 'title', 'required');
+				if(!$item && !$missing && trim((string)($row['title'] ?? '')) === '') $validation->add($row, 'title', 'required');
 			}
 			$shopId = (int)($item['shopid'] ?? 0);
 			if(array_key_exists('shopid', $row)) {

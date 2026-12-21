@@ -59,6 +59,10 @@ echo $this->escape($error);
 		?></span></dd>
 	<?php endforeach; ?>
 	</dl>
+	<?php if($this->workbookExisting || ($this->workbookPreview['newItems'] ?? 0)): ?>
+	<p><label><input type="checkbox" name="existing" value="1"<?php if($this->workbookExisting) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_EXCEL_EXISTING'); ?></label>
+	<br><small><?php echo $this->translate('ITEMS_EXCEL_EXISTING_HINT'); ?></small></p>
+	<?php endif; ?>
 	<?php $changes = $this->workbookChanges; $clearable = $changes ? ($changes['fields']['price']['kept'] ?? 0) + ($changes['fields']['cost']['kept'] ?? 0) : 0; if($this->workbookClear || $clearable): ?>
 	<p><label><input type="checkbox" name="clear" value="1"<?php if($this->workbookClear) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_EXCEL_CLEAR'); ?></label>
 	<?php if($clearable): ?><a href="#excel-kept"><?php echo $this->translate('ITEMS_EXCEL_CLEAR_AFFECTED', [$clearable]); ?></a><?php endif; ?>

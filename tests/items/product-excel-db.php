@@ -443,6 +443,57 @@ checkImport($stored(' HIST-SPACE')['title'] === 'Historic updated' && !$stored('
 sheetImport($book, $map);
 checkImport($stored('NEW-NUM')['price'] === null && $stored('NEW-NUM')['cost'] === null, 'New item without financial columns invented values');
 
+// Targeted updates: a sheet without a title column only updates existing items, the choice to create no items is bound to
+// the preview, and an id column only confirms the item of the SKU.
+checkImport(Items_Service_WorkbookImport::known('id', 'item') && !Items_Service_WorkbookImport::known('id', 'option'), 'The item id column is not recognized as a check column');
+$reasonsOf = static function(array $book, array $map, bool $existing = false) use ($import, $adapter): array {
+	$before = productSnapshot(); $writes = $adapter->writes;
+	try { $import->process($book, $map, null, false, $existing); return []; }
+	catch(Items_Service_ImportValidation $e) {
+		checkImport(productSnapshot() === $before && $adapter->writes === $writes, 'Rejected targeted workbook wrote data');
+		return array_map(static fn($error) => $error['identifier'].':'.$error['field'].':'.$error['reason'], $e->report()['errors']);
+	}
+};
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'description'], ['NEW-NUM', 'Nur Text'], ['NOT-THERE', 'Text']]]);
+checkImport($reasonsOf($book, $map) === ['NOT-THERE:sku:item_missing'], 'Sheet without title created or misreported an unknown item: '.json_encode($reasonsOf($book, $map)));
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title', 'description'], ['NEW-NUM', 'Ohne Steuer', 'Nur Text'], ['NOT-THERE', 'Neu', 'Text']]]);
+checkImport($reasonsOf($book, $map, true) === ['NOT-THERE:sku:item_missing'], 'Existing-only workbook accepted a new item');
+$preview = $import->process($book, $map);
+checkImport($preview['summary']['newItems'] === 1 && !$preview['existing'], 'Workbook without the choice did not preview a new item');
+[$book, $map] = sheetWorkbook(['Artikel' => [['id', 'sku', 'description'], [$stored('NEW-NUM')['id'], 'NEW-NUM', 'Nur Text']]]);
+$before = productSnapshot(); $writes = $adapter->writes;
+$preview = $import->process($book, $map, null, false, true);
+checkImport($preview['existing'] && $preview['summary']['changedItems'] === 1 && productSnapshot() === $before && $adapter->writes === $writes, 'Existing-only preview: '.json_encode($preview['summary']));
+try { $import->process($book, $map, $preview['fingerprint']); throw new RuntimeException('Confirmed an existing-only preview without the choice'); }
+catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before && $adapter->writes === $writes, 'Existing-only choice not bound to the preview'); }
+// A preview of this tenant never confirms the same file in another tenant that has the same SKU.
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'NEW-NUM', 'title' => 'Other tenant', 'clientid' => 8]);
+$before = productSnapshot(); $writes = $adapter->writes;
+$client = Zend_Registry::get('Client'); Zend_Registry::set('Client', ['id' => 8]);
+[$tenantBook, $tenantMap] = sheetWorkbook(['Artikel' => [['sku', 'description'], ['NEW-NUM', 'Nur Text']]]);
+Zend_Registry::set('Client', $client);
+$tenantPreview = $import->process($tenantBook, $tenantMap, null, false, true);
+Zend_Registry::set('Client', ['id' => 8]);
+try { (new Items_Service_WorkbookImport())->process($tenantBook, $tenantMap, $tenantPreview['fingerprint'], false, true); throw new RuntimeException('Confirmed a preview of another tenant'); }
+catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before && $adapter->writes === $writes, 'Preview of another tenant changed data'); }
+finally { Zend_Registry::set('Client', $client); }
+$before = productSnapshot(); $writes = $adapter->writes;
+$import->process($book, $map, $preview['fingerprint'], false, true);
+checkImport($stored('NEW-NUM')['description'] === 'Nur Text' && $stored('NEW-NUM')['title'] === 'Ohne Steuer', 'Existing-only workbook did not update only the given field');
+[$book, $map] = sheetWorkbook(['Artikel' => [['id', 'sku', 'description'], [$stored('KEEP-Xls')['id'], 'NEW-NUM', 'Falsch'], [52, 'PRODUCT', 'Fremd'], ['abc', 'KEEP-Xls', 'Text']]]);
+checkImport($reasonsOf($book, $map) === ['NEW-NUM:id:id_mismatch', 'PRODUCT:id:id_mismatch', 'KEEP-Xls:id:integer'], 'Workbook id cross-check: '.json_encode($reasonsOf($book, $map)));
+
+// Every other changed field is listed with readable references and shortened long texts.
+$long = str_repeat('Langer Beschreibungstext ', 10);
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title', 'description', 'manufacturerid'], ['NEW-NUM', 'Neuer Titel', $long, '1']]]);
+$preview = sheetImport($book, $map);
+$other = array_column($preview['changes']['other'], null, 'field');
+$keys = array_keys($other); sort($keys);
+checkImport($keys === ['description', 'manufacturerid', 'title'] && $preview['changes']['count']['other'] === 3 && $other['title']['old'] === 'Ohne Steuer' && $other['title']['new'] === 'Neuer Titel'
+	&& $other['manufacturerid']['new'] === 'Maker (1)' && $other['manufacturerid']['old'] === '' && mb_strlen($other['description']['new']) === Items_Service_WorkbookImport::TEXT && str_ends_with($other['description']['new'], '…') && !$preview['changes']['financial'],
+	'Other changes preview: '.json_encode($preview['changes']['other']));
+checkImport($stored('NEW-NUM')['title'] === 'Neuer Titel' && $stored('NEW-NUM')['description'] === $long, 'Previewed changes were not saved completely');
+
 // Column names are recognized regardless of case; unknown columns are reported, placeholder helper columns are not.
 [$book, $map] = sheetWorkbook(['Artikel' => [['SKU', 'Title', 'PRICE', 'Preis', 'leistung'], ['CASE-HEADER', 'Gerät #leistung# #Fehlt#', 4.5, 'x', '5 kW']]], 'Xlsx', true);
 $unknown = array_column(array_filter($book['warnings'], static fn($warning) => $warning['message'] === 'ITEMS_EXCEL_UNKNOWN_COLUMN'), 'cells', 'column');

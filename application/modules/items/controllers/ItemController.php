@@ -478,6 +478,7 @@ class Items_ItemController extends DEEC_Controller_Action
 			return;
 		}
 		$form = new Items_Form_Import();
+		$form->addElement('checkbox', 'existing', ['label' => 'ITEMS_IMPORT_EXISTING']);
 		if($request->isPost()) {
 			$formData = $request->getPost();
 			if($form->isValid($formData)) {
@@ -486,7 +487,7 @@ class Items_ItemController extends DEEC_Controller_Action
 				$reports->clear();
 				try {
 					$data = $form->openCsv();
-					$this->view->importResult = (new Items_Model_DbTable_Item())->importCsv($data, $formData['separator'] === 'semicolon' ? ';' : ',', $formData['delimiter'] === 'single' ? "'" : '"', $validation);
+					$this->view->importResult = (new Items_Model_DbTable_Item())->importCsv($data, $formData['separator'] === 'semicolon' ? ';' : ',', $formData['delimiter'] === 'single' ? "'" : '"', $validation, (bool)$form->getValue('existing'));
 				} catch(Items_Service_ImportValidation $e) {
 					$reports->show($e);
 				} catch(Throwable $e) {
@@ -529,15 +530,16 @@ class Items_ItemController extends DEEC_Controller_Action
 			$this->view->mapping = $mapping = (new Items_Service_ExcelImport())->mapping($workbook);
 			if($step === 'confirm') {
 				if($mapping !== $confirmed['mapping']) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
-				$result = (new Items_Service_WorkbookImport())->process($workbook, $confirmed['mapping'], $confirmed['fingerprint'], !empty($confirmed['clear']));
+				$result = (new Items_Service_WorkbookImport())->process($workbook, $confirmed['mapping'], $confirmed['fingerprint'], !empty($confirmed['clear']), !empty($confirmed['existing']));
 				$this->view->workbookResult = $result['summary'];
 				$this->view->workbook = null;
 				$upload->clear();
 			} else {
 				$upload->invalidate();
 				if(!Items_Service_ExcelImport::resolved($workbook['areas'])) return;
-				// Empty price and cost cells clear stored values only when the user chose so for this preview.
-				$result = (new Items_Service_WorkbookImport())->process($workbook, $mapping, null, $step === 'preview' && ($data['clear'] ?? '') === '1');
+				// Empty price and cost cells clear stored values and unknown SKUs are refused only when chosen for this preview.
+				$this->view->workbookExisting = $step === 'preview' && ($data['existing'] ?? '') === '1';
+				$result = (new Items_Service_WorkbookImport())->process($workbook, $mapping, null, $step === 'preview' && ($data['clear'] ?? '') === '1', $this->view->workbookExisting);
 				$upload->preview($mapping, $result);
 				$this->view->workbookPreview = $result['summary'];
 				$this->view->workbookRounded = $result['rounded'];

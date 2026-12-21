@@ -219,4 +219,11 @@
 	'ITEMS_IMPORT_COUNT_mediaLists' => 'Ersetzte Bild- und Downloadlisten',
 	'ITEMS_IMPORT_COUNT_newOptions' => 'Neue Optionen',
 	'ITEMS_IMPORT_COUNT_changedOptions' => 'Geänderte Optionen',
+	'ITEMS_EXCEL_OTHER' => '%d weitere Änderung(en)',
+	'ITEMS_IMPORT_EXISTING' => 'Nur bestehende Artikel aktualisieren, keine neuen anlegen',
+	'ITEMS_EXCEL_EXISTING' => 'Nur bestehende Artikel aktualisieren, keine neuen anlegen',
+	'ITEMS_EXCEL_EXISTING_HINT' => 'Zeilen mit unbekannter Artikelnummer werden dann als Fehler gemeldet, und es wird nichts gespeichert. Nach einer Änderung die Vorschau erneut prüfen.',
+	'ITEMS_IMPORT_REASON_id_mismatch' => 'Die ID gehört nicht zum Artikel mit dieser Artikelnummer in diesem Mandanten. Die ID dient nur zur Kontrolle: ID leeren oder die passende Artikelnummer verwenden.',
+	'ITEMS_IMPORT_REASON_item_missing' => 'Kein bestehender Artikel mit dieser Artikelnummer. Es wird kein neuer Artikel angelegt, weil nur bestehende Artikel aktualisiert werden sollen oder die Spalte title fehlt. Artikelnummer prüfen oder die Zeile entfernen.',
+	'ITEMS_IMPORT_FIELD_id' => 'ID',
 );

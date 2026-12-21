@@ -218,4 +218,11 @@
 	'ITEMS_IMPORT_COUNT_mediaLists' => 'Replaced image and download lists',
 	'ITEMS_IMPORT_COUNT_newOptions' => 'New options',
 	'ITEMS_IMPORT_COUNT_changedOptions' => 'Changed options',
+	'ITEMS_EXCEL_OTHER' => '%d other change(s)',
+	'ITEMS_IMPORT_EXISTING' => 'Only update existing items, do not create new ones',
+	'ITEMS_EXCEL_EXISTING' => 'Only update existing items, do not create new ones',
+	'ITEMS_EXCEL_EXISTING_HINT' => 'Rows with an unknown item number are then reported as errors, and nothing is saved. Review the preview again after changing this.',
+	'ITEMS_IMPORT_REASON_id_mismatch' => 'The ID does not belong to the item with this item number in this tenant. The ID is only a check: clear the ID or use the matching item number.',
+	'ITEMS_IMPORT_REASON_item_missing' => 'No existing item with this item number. No new item is created because only existing items are to be updated or the title column is missing. Check the item number or remove the row.',
+	'ITEMS_IMPORT_FIELD_id' => 'ID',
 );

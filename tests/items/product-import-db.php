@@ -33,12 +33,12 @@ $adapter->insert('item', ['id' => 51, 'catid' => 0, 'shopid' => 0, 'sku' => 'UNT
 $adapter->insert('salesorderpos', ['id' => 50, 'parentid' => 20, 'itemid' => 50, 'possetid' => 0, 'title' => 'Issued snapshot', 'price' => 123, 'clientid' => 7]);
 $history = $adapter->fetchAll('SELECT * FROM salesorderpos');
 $untouched = $adapter->fetchRow('SELECT * FROM item WHERE id = 51');
-function productCsv($model, string $csv, string $separator = ';', string $enclosure = '"'): array
+function productCsv($model, string $csv, string $separator = ';', string $enclosure = '"', bool $existing = false): array
 {
 	$stream = fopen('php://temp', 'w+');
 	fwrite($stream, $csv);
 	rewind($stream);
-	try { return $model->importCsv($stream, $separator, $enclosure); }
+	try { return $existing ? $model->importCsv($stream, $separator, $enclosure, null, true) : $model->importCsv($stream, $separator, $enclosure); }
 	finally { fclose($stream); }
 }
 function productSnapshot(): array
@@ -48,13 +48,16 @@ function productSnapshot(): array
 	foreach(['item', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'slug', 'slugredirect', 'ebaylisting', 'itemvariantopt', 'salesorderpos'] as $table) $result[$table] = $adapter->fetchAll('SELECT * FROM '.$table.' ORDER BY id');
 	return $result;
 }
-function invalidProduct($model, string $csv, string $message): void
+function invalidProduct($model, string $csv, string $message, ?string $reason = null, bool $existing = false): void
 {
 	global $adapter;
 	$before = productSnapshot();
 	$writes = $adapter->writes;
-	try { productCsv($model, $csv); throw new RuntimeException('Accepted '.$message); }
-	catch(InvalidArgumentException $e) { checkImport(productSnapshot() === $before && $adapter->writes === $writes, $message.' changed data or attempted writes'); }
+	try { productCsv($model, $csv, ';', '"', $existing); throw new RuntimeException('Accepted '.$message); }
+	catch(InvalidArgumentException $e) {
+		checkImport(productSnapshot() === $before && $adapter->writes === $writes, $message.' changed data or attempted writes');
+		if($reason !== null) checkImport($e instanceof Items_Service_ImportValidation && in_array($reason, array_column($e->report()['errors'], 'reason'), true), $message.' did not report '.$reason.': '.($e instanceof Items_Service_ImportValidation ? json_encode($e->report()['errors']) : $e->getMessage()));
+	}
 }
 function productFailure($model, string $csv, string $trigger): void
 {
@@ -87,6 +90,24 @@ checkImport($mediaBefore === $adapter->fetchAll('SELECT * FROM media ORDER BY id
 $writes = $adapter->writes; $stored = $itemDb->getItem(50);
 $repeat = productCsv($itemDb, "sku;title;extra\nPRODUCT;Changed;technical\n");
 checkImport($repeat['unchanged'] === 1 && $repeat['updated'] === 0 && $adapter->writes === $writes && $itemDb->getItem(50) === $stored, 'Identical CSV item re-import wrote the item: '.json_encode($repeat));
+// The id column only confirms the item of the SKU in this tenant: it never selects the row to write.
+$adapter->insert('item', ['id' => 52, 'catid' => 0, 'shopid' => 0, 'sku' => 'FOREIGN-ID', 'title' => 'Foreign', 'clientid' => 8]);
+$adapter->insert('item', ['id' => 53, 'catid' => 0, 'shopid' => 0, 'sku' => 'DELETED-ID', 'title' => 'Deleted', 'clientid' => 7, 'deleted' => 1]);
+$confirmed = productCsv($itemDb, "id;sku;title\n50;PRODUCT;Confirmed\n");
+checkImport($confirmed['updated'] === 1 && $itemDb->getItem(50)['title'] === 'Confirmed' && (int)$itemDb->getItem(50)['id'] === 50, 'Matching id cross-check did not update the item');
+productCsv($itemDb, "id;sku;title\n;PRODUCT;Changed\n");
+checkImport($itemDb->getItem(50)['title'] === 'Changed', 'An empty id cell blocked the SKU update');
+foreach(["id;sku;title\n51;PRODUCT;Other item\n" => 'other item id', "id;sku;title\n52;PRODUCT;Foreign\n" => 'foreign tenant id', "id;sku;title\n53;PRODUCT;Deleted\n" => 'deleted item id', "id;sku;title\n52;FOREIGN-ID;Foreign\n" => 'foreign item SKU and id', "id;sku;title\n53;DELETED-ID;Revived\n" => 'deleted item SKU and id', "id;sku;title\n50;NEW-WITH-ID;New\n" => 'new item with an id'] as $csv => $message) invalidProduct($itemDb, $csv, $message, 'id_mismatch');
+invalidProduct($itemDb, "id;sku;title\n50x;PRODUCT;Bad\n", 'non-integer id', 'integer');
+invalidProduct($itemDb, "id;sku;title\n-50;PRODUCT;Bad\n", 'negative id', 'integer');
+checkImport($adapter->fetchOne('SELECT title FROM item WHERE id = 52') === 'Foreign' && (int)$adapter->fetchOne('SELECT deleted FROM item WHERE id = 53') === 1, 'Foreign or deleted item changed');
+// Only existing items: an unknown SKU is a row error and nothing of the file is saved, otherwise rows update as usual.
+invalidProduct($itemDb, "sku;title\nPRODUCT;Existing only\nNOT-THERE;Would be new\n", 'unknown SKU in existing-only mode', 'item_missing', true);
+invalidProduct($itemDb, "sku;title\nFOREIGN-ID;Foreign\n", 'foreign SKU in existing-only mode', 'item_missing', true);
+invalidProduct($itemDb, "sku;title\nDELETED-ID;Deleted\n", 'deleted SKU in existing-only mode', 'item_missing', true);
+$only = productCsv($itemDb, "sku;title\nPRODUCT;Existing only\n", ';', '"', true);
+checkImport($only['updated'] === 1 && $only['created'] === 0 && $itemDb->getItem(50)['title'] === 'Existing only', 'Existing-only mode did not update a known item: '.json_encode($only));
+productCsv($itemDb, "sku;title\nPRODUCT;Changed\n");
 $headers = ['sku']; $values = ['PRODUCT'];
 for($i = 1; $i <= 8; $i++) { $headers[] = 'image'.$i.'url'; $values[] = $i.'.png'; }
 $eight = implode(';', $headers)."\n".implode(';', $values)."\n";
@@ -263,7 +284,9 @@ try {
 } finally { $lockHolder->fetchOne('SELECT RELEASE_LOCK(?)', [$lock]); }
 invalidProduct($optionDb, "parentsku;title\nPRODUCT;Valid\nMISSING;Bad\n", 'late missing parent SKU');
 productFailure($optionDb, "parentsku;title;set\nPRODUCT;First parent;Multi\nNEW;Second parent;Multi\n", "CREATE TRIGGER product_import_failure BEFORE INSERT ON itemoptset FOR EACH ROW BEGIN IF NEW.parentid = ".(int)$newItem['id']." THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'second parent failure'; END IF; END");
-productCsv($itemDb, "sku;id;clientid;parentid;deleted;createdby\nPRODUCT;999;8;11;1;999\n");
+// Ownership and history columns are ignored; a wrong id is no longer ignored but rejects the file.
+invalidProduct($itemDb, "sku;id;clientid;parentid;deleted;createdby\nPRODUCT;999;8;11;1;999\n", 'protected columns with a wrong id', 'id_mismatch');
+productCsv($itemDb, "sku;id;clientid;parentid;deleted;createdby\nPRODUCT;50;8;11;1;999\n");
 checkImport((int)$itemDb->getItem(50)['clientid'] === 7 && $itemDb->getItem(50)['parentid'] === null && (int)$itemDb->getItem(50)['createdby'] !== 999, 'CSV overwrote ownership, history or variant parent');
 
 // A nontransactional media table only blocks imports that actually replace media.

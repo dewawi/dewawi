@@ -54,6 +54,7 @@ foreach(['de_DE', 'en_US'] as $locale) {
 		$message = Items_Service_ImportReport::message(['reason' => $reason, 'context' => ['segment' => 'Example', 'shop' => '1']], fn($key, $args = []) => $translator->t($key, $args));
 		checkValidation(!str_contains($message, 'ITEMS_IMPORT_') && str_contains($message, 'Example'), 'Missing report translation: '.$locale.' '.$reason);
 	}
+	foreach(['id_mismatch', 'item_missing'] as $reason) checkValidation(!str_contains(Items_Service_ImportReport::message(['reason' => $reason, 'context' => []], fn($key, $args = []) => $translator->t($key, $args)), 'ITEMS_IMPORT_'), 'Missing report translation: '.$locale.' '.$reason);
 }
 checkValidation(mb_check_encoding(Items_Service_ImportValidation::text("bad\xff"), 'UTF-8'), 'Report retained invalid encoding');
 echo "PASS: $checks report bounds, parser counts, multiline numbering, safe text and DE/EN messages\n";

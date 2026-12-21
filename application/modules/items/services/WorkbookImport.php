@@ -8,6 +8,9 @@ class Items_Service_WorkbookImport
 	const PROTECTED = ['price', 'cost', 'taxid'];
 	const FINANCIAL = ['price', 'cost', 'specialprice', 'taxid'];
 	const DETAILS = 500;
+	// References shown by their name in the preview: field => [table, label column].
+	const REFERENCES = ['catid' => ['category', 'title'], 'shopcatid' => ['category', 'title'], 'shopid' => ['shop', 'title'], 'manufacturerid' => ['manufacturer', 'name'], 'uomid' => ['uom', 'title'], 'warehouseid' => ['warehouse', 'title']];
+	const TEXT = 80;
 	private static array $columns = [];
 	private $adapter;
 	private int $clientId;
@@ -26,12 +29,12 @@ class Items_Service_WorkbookImport
 
 	// A preview only prepares plans and reads locked state; it never executes a write/rollback simulation.
 	// Every mapped area is checked even after errors elsewhere; checks needing unreliable data are skipped and reported.
-	public function process(array $workbook, array $mapping, ?string $confirmation = null, bool $clear = false): array
+	public function process(array $workbook, array $mapping, ?string $confirmation = null, bool $clear = false, bool $existing = false): array
 	{
 		$rows = (new Items_Service_ExcelImport())->rows($workbook, $mapping);
 		$tables = array_values(array_unique(array_merge($this->items->importTables($rows['item']), ['itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'category', 'shop', 'taxrate', 'currency', 'manufacturer', 'deliverytime', 'uom', 'warehouse'])));
 		if(in_array('ebaylisting', $tables, true)) $tables[] = 'ebayaccount';
-		return Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $tables, function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear) {
+		return Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $tables, function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear, $existing) {
 			$state = $this->state($tables);
 			$sheets = $checks = [];
 			$rounded = [];
@@ -70,7 +73,7 @@ class Items_Service_WorkbookImport
 						} elseif(empty($row['_invalid']) && $this->dependent($row, array_keys($row), $attributeState === 'unknown' || isset($unreliable[$identities[$row['sku']]['id'] ?? 0]))) $checks['item']['skipped']++;
 						else $check[] = $row;
 					}
-					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], $clear ? ['taxid'] : self::PROTECTED);
+					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], $clear ? ['taxid'] : self::PROTECTED, $existing);
 				}
 				// New parents without incoming attributes have an explicitly empty placeholder set.
 				foreach($identities as $item) if($item['id'] < 0 && !isset($attributeValues[$item['id']]) && !isset($unreliable[$item['id']])) $attributeValues[$item['id']] = [];
@@ -95,7 +98,7 @@ class Items_Service_WorkbookImport
 			if($result['errorCount'] || !$result['complete']) throw $report;
 			$summary = $this->summary($items, $attributes, $options);
 			// Hash the normalized scope as well as the exact upload and the complete locked input state.
-			$fingerprint = hash('sha256', serialize([$this->clientId, $workbook['sha256'], $mapping, $clear, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary]));
+			$fingerprint = hash('sha256', serialize([$this->clientId, $workbook['sha256'], $mapping, $clear, $existing, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary]));
 			if($confirmation !== null) {
 				if(!hash_equals($fingerprint, $confirmation)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 				$created = [];
@@ -108,7 +111,7 @@ class Items_Service_WorkbookImport
 			$notices = [];
 			foreach($checks as $type => $check) foreach($check['validation']->notices()['notices'] as $notice) $notices[] = ['sheet' => $mapping[$type]] + $notice;
 			$count = array_sum(array_map(static fn($check) => $check['validation']->notices()['count'], $checks));
-			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item']), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
+			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item']), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
 		});
 	}
 
@@ -233,17 +236,25 @@ class Items_Service_WorkbookImport
 		return $result;
 	}
 
-	// Preview details of existing items: cleared values, empty cells that kept a stored value and financial changes.
+	// Preview details of existing items: cleared values, empty cells that kept a stored value, financial and other changes.
 	private function changes(array $items, string $sheet): array
 	{
-		$result = ['cleared' => [], 'kept' => [], 'financial' => [], 'fields' => [], 'count' => ['cleared' => 0, 'kept' => 0, 'financial' => 0]];
+		$result = ['cleared' => [], 'kept' => [], 'financial' => [], 'other' => [], 'fields' => [], 'count' => ['cleared' => 0, 'kept' => 0, 'financial' => 0, 'other' => 0]];
 		$taxes = array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, 'taxrate'), null, 'id');
-		$show = static function(string $field, $value) use ($taxes): string {
+		$names = [];
+		$show = function(string $field, $value) use ($taxes, &$names): string {
 			if($value === null || $value === '') return '';
 			if($field === 'taxid') return isset($taxes[$value]) ? $taxes[$value]['name'].' ('.(float)$taxes[$value]['rate'].' %)' : (string)$value;
+			// References show their name with the stored ID (0 is no reference), long texts their beginning.
+			if(isset(self::REFERENCES[$field]) && ctype_digit((string)$value)) {
+				if(!(int)$value) return '';
+				[$table, $column] = self::REFERENCES[$field];
+				$names[$table] ??= array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, $table), $column, 'id');
+				return isset($names[$table][$value]) ? $names[$table][$value].' ('.$value.')' : (string)$value;
+			}
 			// Prices and other decimals show at least two and at most the four stored decimal places.
 			if(is_numeric($value) && in_array($field, ['price', 'cost', 'specialprice', 'margin', 'minquantity', 'orderquantity', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight'], true)) return preg_replace('/(\.\d\d\d*?)0+$/D', '$1', number_format((float)$value, 4, '.', ''));
-			return (string)$value;
+			return mb_strimwidth(preg_replace('/\s+/u', ' ', (string)$value), 0, self::TEXT, '…', 'UTF-8');
 		};
 		$add = static function(string $kind, array $entry) use (&$result): void {
 			if(++$result['count'][$kind] <= self::DETAILS) $result[$kind][] = $entry;
@@ -255,7 +266,7 @@ class Items_Service_WorkbookImport
 				$cleared = $new === null || $new === '';
 				$result['fields'][$field][$cleared ? 'cleared' : 'changed'] = ($result['fields'][$field][$cleared ? 'cleared' : 'changed'] ?? 0) + 1;
 				if($cleared) $add('cleared', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => '']);
-				elseif(in_array($field, self::FINANCIAL, true)) $add('financial', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => $show($field, $new)]);
+				else $add(in_array($field, self::FINANCIAL, true) ? 'financial' : 'other', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => $show($field, $new)]);
 			}
 			foreach($plan['kept'] as $field => $old) {
 				$result['fields'][$field]['kept'] = ($result['fields'][$field]['kept'] ?? 0) + 1;

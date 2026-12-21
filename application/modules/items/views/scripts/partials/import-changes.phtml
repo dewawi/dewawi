@@ -1,5 +1,5 @@
 <?php
-// Workbook preview: cleared and kept values, financial changes and non-blocking notices of the planned import.
+// Workbook preview: cleared and kept values, financial and other changes and non-blocking notices of the planned import.
 $changes = $this->changes;
 $label = fn(string $field): string => in_array($field, Items_Service_WorkbookImport::FINANCIAL, true) ? $this->translate('ITEMS_EXCEL_FIELD_'.$field).' ('.$field.')' : $field;
 $table = function(string $title, array $rows, int $count, bool $new, bool $open, string $id = '') use ($label): void { ?>
@@ -36,6 +36,7 @@ foreach($this->notices['notices'] as $notice) {
 	<?php if($changes['count']['cleared']) $table($this->translate($this->clear ? 'ITEMS_EXCEL_CLEARED_CHOSEN' : 'ITEMS_EXCEL_CLEARED', [$changes['count']['cleared']]), $changes['cleared'], $changes['count']['cleared'], false, true, 'excel-cleared'); ?>
 	<?php if($changes['count']['kept']) $table($this->translate('ITEMS_EXCEL_KEPT', [$changes['count']['kept']]), $changes['kept'], $changes['count']['kept'], false, true, 'excel-kept'); ?>
 	<?php if($changes['count']['financial']) $table($this->translate('ITEMS_EXCEL_FINANCIAL', [$changes['count']['financial']]), $changes['financial'], $changes['count']['financial'], true, false, 'excel-financial'); ?>
+	<?php if($changes['count']['other']) $table($this->translate('ITEMS_EXCEL_OTHER', [$changes['count']['other']]), $changes['other'], $changes['count']['other'], true, false, 'excel-other'); ?>
 	<?php if(!$fields && !$changes['count']['cleared'] && !$changes['count']['kept']): ?><p><?php echo $this->translate('ITEMS_EXCEL_NO_CHANGES'); ?></p><?php endif; ?>
 	<?php if($groups): ?>
 	<h4><?php echo $this->translate('ITEMS_EXCEL_NOTICES'); ?></h4>
