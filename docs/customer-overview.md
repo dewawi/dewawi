@@ -16,7 +16,9 @@ tab. A section without entries is not shown; a contact without current matters s
 | --- | --- | --- | --- |
 | Tasks | `task` by contact number | not completed, cancelled or finished; sorted by due date, overdue/today marked | tasks module default (no own permission column) |
 | Quotes | `Sales_Service_QuoteMonitoring` filter `action_required` | issued, not cancelled, not continued by a final order, invoice or delivery note; step and date from the quote monitoring | sales `quote` view |
-| Processes | `process` by contact number | not completed, cancelled or finished | processes `process` view |
+| Sales orders | `salesorder` by contact number, follow-ups via `DEEC_Document_Chain` | issued, not cancelled and not continued by an issued invoice naming its number; without the invoice view the orders of the last 90 days instead. Each order shows its issued delivery note or one in progress (delivery note view) and an invoice in progress (invoice view) | sales `salesorder` view, follow-ups per type |
+| Deliveries and invoices | `deliveryorder`, `invoice` by contact number | issued, not cancelled, dated within the last 90 days; an invoice shows the date of its latest issued reminder | view per type; reminders need the reminder view |
+| Processes | `process` by contact number | not completed, cancelled or finished; shows the delivery and payment status the user stored in the process | processes `process` view |
 | Drafts | sales and purchase documents without a number | not cancelled | view permission per document type |
 | Shop inquiries | `shopinquirydata` | status new or in progress, shop tenant only | contacts view |
 | Messages | `Contacts_Model_Get::communication()` | the three newest messages the user may read | mail access rules of `Mail_Service_Links` |
@@ -27,17 +29,25 @@ Hidden sections show neither a title nor a count. An assignment of a message to 
 no read right.
 
 The overview does not judge invoices or payments: DEWAWI has no reliable payment state, so open or
-overdue invoices are not shown. Appointments are not shown because calendar entries have no contact
+overdue invoices are not shown; only facts are: the reminders of an invoice and the statuses a user
+stored in a process. Documents follow each other by the numbers they carry. A number that more than
+one order of the tenant carries links none of them to a follow-up ("number used more than once"); the
+missing link is not guessed. Without the view of a document type nothing in the overview depends on
+documents of that type: titles, counts, order and badges stay the same whether they exist or not. Appointments are not shown because calendar entries have no contact
 relation.
 
 ## Related changes
+
+- The history tab of a contact is loaded when it is opened, not with the page, and opens with the
+  section chosen last; "Show all" of a section jumps to its section of the history.
 
 - The contact history lists the contact's tasks.
 - The actions sidebar of a contact offers "Create task" and "Create process" for the contact.
 
 ## Performance
 
-All counts and rows are bounded queries (`COUNT(*)` plus `LIMIT 3`), six sections per page. The
+All counts and rows are bounded queries (`COUNT(*)` plus `LIMIT 3`), eight sections per page; the
+follow-ups of the three orders and invoices shown are read in one bounded chain step each. The
 document tables have no `contactid` index; on large tenants an index `(clientid, contactid, deleted)`
 needs an agreed migration in a future transition.
 

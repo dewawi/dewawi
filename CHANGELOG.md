@@ -35,6 +35,11 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Datei abgelehnt (bisher wurde die Spalte ignoriert). Die Excel-Vorschau zeigt zusätzlich alle übrigen
   geänderten Felder mit bisherigem und neuem Wert. Siehe
   [Importprüfung](tests/items/product-excel-import-review.md#nachtrag-2026-12-21-gezielte-stammdatenaktualisierung-122).
+- Kontakte, Übersicht „Aktuell“: **offene Aufträge mit Bearbeitungsstand** (Lieferschein ausgestellt oder in
+  Bearbeitung, Rechnung in Bearbeitung, Liefertermin), **Lieferungen und Rechnungen der letzten 90 Tage** mit
+  letzter Mahnung sowie der gespeicherte Liefer- und Zahlungsstatus offener Vorgänge. Belege werden nur über
+  eindeutige Belegnummern verknüpft, Zahlungen nicht abgeleitet; ohne Recht für Rechnungen, Lieferscheine oder
+  Mahnungen lässt die Übersicht keine Rückschlüsse auf diese zu. Siehe [Kundenübersicht](docs/customer-overview.md).
 
 ### Verbesserungen
 

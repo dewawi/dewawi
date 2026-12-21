@@ -11,6 +11,8 @@
 class Contacts_Service_ContactOverview
 {
 	public const LIMIT = 3;
+	// Delivery notes and invoices count as current for this many days after their date.
+	public const RECENT_DAYS = 90;
 	private const DRAFTS = [
 		'sales' => ['quote', 'salesorder', 'invoice', 'deliveryorder', 'creditnote', 'reminder'],
 		'purchases' => ['quoterequest', 'purchaseorder'],
@@ -40,8 +42,9 @@ class Contacts_Service_ContactOverview
 	{
 		$id = (int)($contact['id'] ?? 0);
 		$number = $this->uniqueNumber($contact);
-		$readers = ['tasks' => fn() => $this->tasks($number), 'quotes' => fn() => $this->quotes($number), 'processes' => fn() => $this->processes($number),
-			'drafts' => fn() => $this->drafts($number), 'inquiries' => fn() => $this->inquiries($id), 'messages' => fn() => $this->messages($id)];
+		$readers = ['tasks' => fn() => $this->tasks($number), 'quotes' => fn() => $this->quotes($number), 'orders' => fn() => $this->orders($number),
+			'billing' => fn() => $this->billing($number), 'processes' => fn() => $this->processes($number), 'drafts' => fn() => $this->drafts($number),
+			'inquiries' => fn() => $this->inquiries($id), 'messages' => fn() => $this->messages($id)];
 		$sections = [];
 		$failed = false;
 		foreach ($readers as $key => $reader) {
@@ -124,7 +127,7 @@ class Contacts_Service_ContactOverview
 	{
 		if ($number <= 0 || !$this->allowed('processes', 'process')) return null;
 		$owner = $this->owner('processes');
-		$select = $this->db->select()->from('process', ['id', 'title', 'state', 'responsibleid'])
+		$select = $this->db->select()->from('process', ['id', 'title', 'state', 'responsibleid', 'deliverystatus', 'paymentstatus'])
 			->where('clientid = ?', $owner)->where('contactid = ?', $number)->where('deleted = 0')
 			->where('completed = 0')->where('cancelled = 0')->where('state NOT IN (?)', [105, 106]);
 		$total = $this->count($select);
@@ -178,6 +181,87 @@ class Contacts_Service_ContactOverview
 		if (!empty($row['monitoring_followup_due'])) return ['CONTACTS_OVERVIEW_QUOTE_FOLLOW_UP', $followup === 'overdue' ? 'cancelled' : 'warning', $row['monitoring_followup_date'] ?? null];
 		if ($status === 'feedback_open') return ['CONTACTS_OVERVIEW_QUOTE_FEEDBACK_OPEN', 'info', null];
 		return ['CONTACTS_OVERVIEW_QUOTE_SENT', 'info', substr((string)($row['monitoring_lastsent'] ?? ''), 0, 10) ?: null];
+	}
+
+	/**
+	 * Issued sales orders not yet continued by an issued invoice that names their number, newest first; an order whose number
+	 * another order of the tenant also carries stays listed (the link is not unique). Without the invoice view nothing may
+	 * tell whether an order was invoiced: then the orders of the last RECENT_DAYS days. Each row has the follow-up documents
+	 * the user may see (DEEC_Document_Chain): issued or draft delivery notes, draft invoices.
+	 */
+	private function orders(int $number): ?array
+	{
+		if ($number <= 0 || !$this->permission->hasActionPermission('sales', 'salesorder', 'view')) return null;
+		$invoices = $this->permission->hasActionPermission('sales', 'invoice', 'view');
+		$select = $this->db->select()->from(['s' => 'salesorder'], ['id', 'salesorderid', 'title', 'salesorderdate', 'deliverydate', 'state', 'completed', 'cancelled'])
+			->where('s.clientid = ?', $this->owner('sales'))->where('s.contactid = ?', $number)->where('s.deleted = 0')
+			->where('COALESCE(s.salesorderid, 0) > 0')->where('s.cancelled = 0')->where('s.state <> 106');
+		if ($invoices) $select->where('NOT EXISTS (SELECT 1 FROM invoice i WHERE i.clientid = s.clientid AND i.salesorderid = s.salesorderid AND i.deleted = 0'
+			. ' AND COALESCE(i.invoiceid, 0) > 0 AND i.cancelled = 0 AND i.state <> 106) OR EXISTS (SELECT 1 FROM salesorder o WHERE o.clientid = s.clientid'
+			. ' AND o.salesorderid = s.salesorderid AND o.deleted = 0 AND o.id <> s.id)');
+		else $select->where('s.salesorderdate >= ?', $this->since());
+		$total = $this->count($select);
+		if (!$total) return null;
+		$rows = $this->db->fetchAll($select->order('s.salesorderdate DESC')->order('s.id DESC')->limit(self::LIMIT));
+		$chain = (new DEEC_Document_Chain($this->db))->resolve(['salesorder' => array_map('intval', array_column($rows, 'salesorderid'))], 1);
+		$deliveries = $this->permission->hasActionPermission('sales', 'deliveryorder', 'view');
+		foreach ($rows as &$row) {
+			$order = (int)$row['salesorderid'];
+			// Issued documents are read only: they open in their view.
+			$row += ['module' => 'sales', 'controller' => 'salesorder', 'action' => 'view', 'steps' => []];
+			// A number carried by several orders names none of them: no follow-up is shown as theirs.
+			if (($chain['numbers']['salesorder'][$order] ?? '') === 'ambiguous') { $row['ambiguous'] = true; continue; }
+			$follow = fn(string $type) => array_values(array_filter($chain['documents'][$type] ?? [], fn($document) => (int)$document['salesorderid'] === $order && empty($document['cancelled'])));
+			if ($deliveries) {
+				$issued = array_values(array_filter($follow('deliveryorder'), fn($document) => empty($document['draft'])));
+				if ($issued) $row['steps']['delivery'] = ['done', $issued[0]['number']];
+				elseif ($follow('deliveryorder')) $row['steps']['delivery'] = ['draft', null];
+				// A delivery note left out for its ambiguous number may be this order's: then nothing is said about delivery.
+				elseif (!in_array('ambiguous', $chain['numbers']['deliveryorder'] ?? [], true)) $row['steps']['delivery'] = ['none', null];
+			}
+			if ($invoices && array_filter($follow('invoice'), fn($document) => $document['draft'])) $row['steps']['invoice'] = ['draft', null];
+		}
+		unset($row);
+		return ['total' => $total, 'rows' => $rows, 'open' => $invoices];
+	}
+
+	/**
+	 * Issued delivery notes and invoices of the last RECENT_DAYS days, each type with its view permission, newest first; an
+	 * invoice shows its latest issued reminder (with the reminder view, and only when its number is unique). Nothing about
+	 * payment: DEEC stores no payment of an invoice.
+	 */
+	private function billing(int $number): ?array
+	{
+		if ($number <= 0) return null;
+		$parts = [];
+		foreach (['deliveryorder' => 'deliveryorderdate', 'invoice' => 'invoicedate'] as $type => $date) {
+			if (!$this->permission->hasActionPermission('sales', $type, 'view')) continue;
+			$parts[] = $this->db->select()->from(['d' => $type], ['type' => new Zend_Db_Expr($this->db->quote($type)), 'id', 'number' => $type . 'id', 'day' => $date, 'title',
+				'total' => $type === 'invoice' ? 'total' : new Zend_Db_Expr('NULL'), 'currency' => $type === 'invoice' ? 'currency' : new Zend_Db_Expr('NULL')])
+				->where('d.clientid = ?', $this->owner('sales'))->where('d.contactid = ?', $number)->where('d.deleted = 0')->where('COALESCE(d.' . $type . 'id, 0) > 0')
+				->where('d.cancelled = 0')->where('d.state <> 106')->where('d.' . $date . ' >= ?', $this->since())->assemble();
+		}
+		if (!$parts) return null;
+		$union = '(' . implode(') UNION ALL (', $parts) . ')';
+		$total = (int)$this->db->fetchOne('SELECT COUNT(*) FROM (' . $union . ') d');
+		if (!$total) return null;
+		$rows = $this->db->fetchAll('SELECT * FROM (' . $union . ') d ORDER BY day DESC, id DESC LIMIT ' . self::LIMIT);
+		$invoices = array_map('intval', array_column(array_filter($rows, fn($row) => $row['type'] === 'invoice'), 'number'));
+		$chain = $invoices && $this->permission->hasActionPermission('sales', 'reminder', 'view') ? (new DEEC_Document_Chain($this->db))->resolve(['invoice' => $invoices], 1) : null;
+		foreach ($rows as &$row) {
+			$row += ['module' => 'sales', 'controller' => $row['type'], 'action' => 'view', 'reminded' => null];
+			if (!$chain || $row['type'] !== 'invoice' || ($chain['numbers']['invoice'][(int)$row['number']] ?? '') !== 'found') continue;
+			$reminders = array_filter($chain['documents']['reminder'] ?? [], fn($reminder) => (int)$reminder['invoiceid'] === (int)$row['number'] && empty($reminder['draft']) && empty($reminder['cancelled']));
+			if ($reminders) $row['reminded'] = max(array_column($reminders, 'date'));
+		}
+		unset($row);
+		return ['total' => $total, 'rows' => $rows];
+	}
+
+	// First day that still counts as recent, in the tenant's time zone.
+	private function since(): string
+	{
+		return (new DateTimeImmutable($this->today))->modify('-' . self::RECENT_DAYS . ' days')->format('Y-m-d');
 	}
 
 	/** Saved documents without a number (drafts) of every document type the user may see, last changed first. */

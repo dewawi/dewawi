@@ -2,8 +2,11 @@
 """What is current for a contact (Contacts_Service_ContactOverview) through the regular application: isolated Apache,
 PHP and MariaDB with the real index.php, Bootstrap and plugin chain (ACL, CSRF, tenant), then Chromium (chromedriver) in
 German and English at 1280 and 390 px. Checks open tasks, quotes, processes, drafts, shop inquiries and messages per
-permission, mailbox membership and tenant (parent, child, foreign), a contact without anything current, the way to all
-entries in the tabs, tasks in the history, bounded output and page times with 3,000 historical documents. Synthetic data
+permission, mailbox membership and tenant (parent, child, foreign), open sales orders with their delivery notes and draft
+invoices, recent delivery notes and invoices with reminders, the stored statuses of processes, the same output without the
+rights for invoices, delivery notes or reminders whatever exists of them, foreign and duplicate numbers, deleted documents,
+a contact without anything current, the way to all entries in the tabs, the history loaded when its tab opens with its
+remembered section, bounded output and page times with 3,000 historical documents. Synthetic data
 only; nothing leaves the loopback. Screenshots are kept with DEWAWI_OVERVIEW_SCREENSHOTS=<directory>."""
 import base64
 import grp
@@ -102,11 +105,16 @@ $full = ['default' => ['index' => ['view']], 'contacts' => ['contact' => $all], 
 $viewer = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']]];
 $nocontacts = ['default' => ['index' => ['view']], 'sales' => ['quote' => ['view']], 'processes' => ['process' => ['view']]];
 $nosales = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'processes' => ['process' => ['view']]];
-foreach ([2001 => ['anna', 1, $full], 2003 => ['otto', 1, $viewer], 2010 => ['nora', 1, $nocontacts], 2006 => ['berta', 1, $full], 2008 => ['kim', 3, $viewer], 2005 => ['fritz', 2, $full], 2012 => ['paul', 1, $nosales]] as $id => [$name, $client, $rights]) {
+// Sales orders with only some of the documents that follow them: no invoices, no delivery notes, no reminders.
+$sales = fn(array $types) => ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => array_fill_keys($types, ['view'])];
+$child = $viewer;
+$child['sales']['salesorder'] = ['view'];
+foreach ([2001 => ['anna', 1, $full], 2003 => ['otto', 1, $viewer], 2010 => ['nora', 1, $nocontacts], 2006 => ['berta', 1, $full], 2008 => ['kim', 3, $child], 2005 => ['fritz', 2, $full], 2012 => ['paul', 1, $nosales],
+	2014 => ['olga', 1, $sales(['salesorder'])], 2015 => ['ines', 1, $sales(['salesorder', 'invoice'])], 2016 => ['dora', 1, $sales(['salesorder', 'deliveryorder', 'reminder'])]] as $id => [$name, $client, $rights]) {
 	$row('user', ['id' => $id, 'username' => 'ov-' . $name, 'password' => HASH, 'name' => ucfirst($name) . ' Test', 'email' => $name . '@firma.test', 'admin' => 0, 'clientid' => $client, 'activated' => 1, 'deleted' => 0]);
 	$row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
 }
-foreach ([3001 => [31001, 'Kälte & Söhne GmbH', 1], 3002 => [31002, 'Ruhig AG', 1], 3901 => [31001, 'Fremde GmbH', 2]] as $id => [$number, $name, $client]) {
+foreach ([3001 => [31001, 'Kälte & Söhne GmbH', 1], 3002 => [31002, 'Ruhig AG', 1], 3003 => [31003, 'Doppel GmbH', 1], 3901 => [31001, 'Fremde GmbH', 2]] as $id => [$number, $name, $client]) {
 	$row('contact', ['id' => $id, 'contactid' => $number, 'catid' => 0, 'name1' => $name, 'clientid' => $client, 'deleted' => 0]);
 	$row('address', ['parentid' => $id, 'module' => 'contacts', 'controller' => 'contact', 'type' => 'billing', 'city' => 'Kassel', 'clientid' => $client, 'deleted' => 0]);
 }
@@ -116,20 +124,49 @@ $task('Rückruf überfällig', $day(-3)); $task('Angebot nachfassen heute', $day
 $task('Erledigte Aufgabe', $day(-1), ['completed' => 1, 'state' => 105]); $task('Stornierte Aufgabe', $day(-1), ['cancelled' => 1, 'state' => 106]);
 $task('Gelöschte Aufgabe', $day(-1), ['deleted' => 1]); $task('Fremdaufgabe', $day(-1), ['clientid' => 2]); $task('Kindaufgabe', $day(1), ['clientid' => 3]);
 // Processes: two open, one completed, one cancelled.
-foreach ([['Projekt Kühlhaus', 0, 101], ['Projekt Tiefkühlraum', 0, 100], ['Altes Projekt', 1, 105], ['Abgebrochenes Projekt', 0, 106]] as [$title, $completed, $state])
-	$row('process', ['title' => $title, 'contactid' => 31001, 'completed' => $completed, 'cancelled' => $state === 106 ? 1 : 0, 'state' => $state, 'responsibleid' => 2001, 'clientid' => 1, 'deleted' => 0]);
+foreach ([['Projekt Kühlhaus', 0, 101, 'partialDelivered', 'waitingForPayment'], ['Projekt Tiefkühlraum', 0, 100, null, null], ['Altes Projekt', 1, 105, null, null], ['Abgebrochenes Projekt', 0, 106, null, null]] as [$title, $completed, $state, $delivery, $payment])
+	$row('process', ['title' => $title, 'contactid' => 31001, 'completed' => $completed, 'cancelled' => $state === 106 ? 1 : 0, 'state' => $state, 'responsibleid' => 2001, 'clientid' => 1, 'deleted' => 0,
+		'deliverystatus' => $delivery, 'paymentstatus' => $payment]);
 // Quotes: sent ten days ago (follow-up due), not sent, continued by an issued sales order, cancelled, a draft, a child one.
 $quote = static fn(array $values) => $row('quote', $values + ['contactid' => 31001, 'billingname1' => 'Kälte & Söhne GmbH', 'quotedate' => $day(-12), 'state' => 105, 'clientid' => 1, 'deleted' => 0]);
 $sent = $quote(['quoteid' => 41001, 'title' => 'Kühlzelle']);
 $quote(['quoteid' => 41002, 'title' => 'Kühlregal', 'quotedate' => $day(-2)]);
 $quote(['quoteid' => 41003, 'title' => 'Weitergeführt']);
-$row('salesorder', ['salesorderid' => 51003, 'quoteid' => 41003, 'contactid' => 31001, 'title' => 'Auftrag Weitergeführt', 'state' => 105, 'clientid' => 1, 'deleted' => 0]);
+$row('salesorder', ['salesorderid' => 51003, 'quoteid' => 41003, 'contactid' => 31001, 'title' => 'Auftrag aus Angebot', 'state' => 105, 'clientid' => 1, 'deleted' => 0]);
 $quote(['quoteid' => 41004, 'title' => 'Storniertes Angebot', 'cancelled' => 1, 'state' => 106]);
 $quote(['quoteid' => null, 'title' => 'Entwurf Kühlturm', 'quotedate' => null, 'state' => 100]);
 $quote(['quoteid' => 61001, 'title' => 'Kindangebot', 'clientid' => 3]);
 $row('salesorder', ['salesorderid' => null, 'contactid' => 31001, 'title' => 'Auftrag in Arbeit', 'state' => 100, 'clientid' => 1, 'deleted' => 0, 'modified' => $day(-1) . ' 10:00:00']);
 $row('purchaseorder', ['purchaseorderid' => null, 'contactid' => 31001, 'title' => 'Bestellung in Arbeit', 'state' => 100, 'clientid' => 1, 'deleted' => 0]);
 $row('invoice', ['invoiceid' => null, 'contactid' => 31001, 'title' => 'Fremde Rechnung', 'state' => 100, 'clientid' => 2, 'deleted' => 0]);
+// Sales orders and what follows them. 51010 is delivered and its invoice drafted; 51011 has a delivery note in progress (the
+// issued one of tenant 2 and the deleted invoice are not its own); 51003 above has nothing (its delivery note is deleted);
+// 51015 waits too; 51012 is invoiced and so done. 51020 is the number of two orders of contact 31003, invoiced and
+// delivered: neither may claim them. Cancelled, deleted, child and foreign orders do not count.
+$document = static fn(string $type, array $values) => $row($type, $values + ['contactid' => 31001, 'state' => 105, 'clientid' => 1, 'deleted' => 0]);
+$document('salesorder', ['salesorderid' => 51010, 'title' => 'Auftrag Kühlzelle', 'salesorderdate' => $day(-5), 'deliverydate' => $day(10)]);
+$document('deliveryorder', ['deliveryorderid' => 81010, 'salesorderid' => 51010, 'title' => 'Lieferung Kühlzelle', 'deliveryorderdate' => $day(-2)]);
+$document('invoice', ['invoiceid' => null, 'salesorderid' => 51010, 'title' => 'Rechnung Kühlzelle', 'state' => 100]);
+$document('salesorder', ['salesorderid' => 51011, 'title' => 'Auftrag Regal', 'salesorderdate' => $day(-8)]);
+$document('deliveryorder', ['deliveryorderid' => null, 'salesorderid' => 51011, 'title' => 'Lieferung Regal', 'state' => 100]);
+$document('deliveryorder', ['deliveryorderid' => 81011, 'salesorderid' => 51011, 'title' => 'Fremdlieferung', 'deliveryorderdate' => $day(-1), 'clientid' => 2]);
+$document('invoice', ['invoiceid' => 79011, 'salesorderid' => 51011, 'title' => 'Gelöschte Rechnung', 'invoicedate' => $day(-1), 'deleted' => 1]);
+$db->update('salesorder', ['salesorderdate' => $day(-3)], 'salesorderid = 51003');
+$document('salesorder', ['salesorderid' => 51015, 'title' => 'Auftrag Wartung', 'salesorderdate' => $day(-15)]);
+$document('deliveryorder', ['deliveryorderid' => 81003, 'salesorderid' => 51003, 'title' => 'Gelöschte Lieferung', 'deliveryorderdate' => $day(-3), 'deleted' => 1]);
+$document('salesorder', ['salesorderid' => 51012, 'title' => 'Auftrag fakturiert', 'salesorderdate' => $day(-20)]);
+$document('invoice', ['invoiceid' => 79012, 'salesorderid' => 51012, 'title' => 'Rechnung fakturiert', 'invoicedate' => $day(-6), 'total' => 1190, 'currency' => 'EUR']);
+$document('reminder', ['reminderid' => 91012, 'invoiceid' => 79012, 'title' => 'Mahnung fakturiert', 'reminderdate' => $day(-1)]);
+$document('reminder', ['reminderid' => null, 'invoiceid' => 79012, 'title' => 'Mahnentwurf', 'state' => 100]);
+$document('salesorder', ['salesorderid' => 51020, 'title' => 'Doppelauftrag A', 'salesorderdate' => $day(-1), 'contactid' => 31003]);
+$document('salesorder', ['salesorderid' => 51020, 'title' => 'Doppelauftrag B', 'salesorderdate' => $day(-40), 'contactid' => 31003]);
+$document('invoice', ['invoiceid' => 79020, 'salesorderid' => 51020, 'title' => 'Rechnung Doppelauftrag', 'invoicedate' => $day(-4), 'total' => 238, 'currency' => 'EUR', 'contactid' => 31003]);
+$document('deliveryorder', ['deliveryorderid' => 81020, 'salesorderid' => 51020, 'title' => 'Lieferung Doppelauftrag', 'deliveryorderdate' => $day(-7), 'contactid' => 31003]);
+$document('invoice', ['invoiceid' => 79030, 'title' => 'Alte Rechnung', 'invoicedate' => $day(-120), 'total' => 50, 'currency' => 'EUR']);
+$document('salesorder', ['salesorderid' => 51013, 'title' => 'Stornierter Auftrag', 'salesorderdate' => $day(-2), 'cancelled' => 1, 'state' => 106]);
+$document('salesorder', ['salesorderid' => 51014, 'title' => 'Gelöschter Auftrag', 'salesorderdate' => $day(-2), 'deleted' => 1]);
+$document('salesorder', ['salesorderid' => 61010, 'title' => 'Kindauftrag', 'salesorderdate' => $day(-2), 'clientid' => 3]);
+$document('salesorder', ['salesorderid' => 51010, 'title' => 'Fremdauftrag', 'salesorderdate' => $day(-3), 'clientid' => 2]);
 // 3,000 historical documents of the contact: cancelled quotes and issued invoices.
 $db->beginTransaction();
 for ($i = 0; $i < 1500; $i++) {
@@ -282,27 +319,41 @@ php_admin_flag log_errors on
     anna = login('ov-anna')
     body = page(anna, '/contacts/contact/edit/id/3001')
     seen = overview(body)
-    check(seen is not None and list(seen) == ['tasks', 'quotes', 'processes', 'drafts', 'inquiries', 'messages'], f'Anna: categories {seen and list(seen)}')
+    check(seen is not None and list(seen) == ['tasks', 'quotes', 'orders', 'billing', 'processes', 'drafts', 'inquiries', 'messages'], f'Anna: categories {seen and list(seen)}')
     check(seen['tasks'][0] == 4 and [item.split(' ')[0] for item in seen['tasks'][1]] == ['Rückruf', 'Angebot', 'Wartung'], f'Anna: tasks {seen["tasks"]}')
     check('überfällig' in seen['tasks'][1][0] and 'heute fällig' in seen['tasks'][1][1] and 'zuständig: Anna Test' in seen['tasks'][1][0], f'Anna: task due states {seen["tasks"][1]}')
     check(seen['quotes'][0] == 2 and seen['quotes'][1][0].startswith('Angebot 41002 Versand prüfen') and seen['quotes'][1][1].startswith('Angebot 41001 Nachfassen'), f'Anna: quotes {seen["quotes"]}')
     check(re.search(r'dw-badge--cancelled">Nachfassen<', body) and re.search(r'dw-badge--warning">Versand prüfen<', body), 'Anna: quote badges keep the monitoring colours')
     check(seen['processes'][0] == 2 and {item.split(' in Bearbeitung')[0].split(' erstellt')[0] for item in seen['processes'][1]} == {'Projekt Kühlhaus', 'Projekt Tiefkühlraum'}, f'Anna: processes {seen["processes"]}')
-    check(seen['drafts'][0] == 3 and any('Bestellung' in item for item in seen['drafts'][1]) and not any('Fremde' in item for item in seen['drafts'][1]), f'Anna: drafts {seen["drafts"]}')
+    check(seen['orders'][0] == 4 and [item.split(' ')[1] for item in seen['orders'][1]] == ['51003', '51010', '51011'], f'Anna: orders {seen["orders"]}')
+    check('noch kein Lieferschein' in seen['orders'][1][0] and 'Lieferschein 81010' in seen['orders'][1][1] and 'Rechnung in Bearbeitung' in seen['orders'][1][1]
+          and 'Liefertermin' in seen['orders'][1][1] and 'Lieferschein in Bearbeitung' in seen['orders'][1][2] and 'Rechnung' not in seen['orders'][1][2], f'Anna: order steps {seen["orders"][1]}')
+    check(re.search(r'<h3 id="dw-contact-overview-orders"[^>]*>Offene Aufträge ', body) and 'data-contact-overview-section="salesorders"' in body, 'Anna: open orders with the way to all of them')
+    check(seen['billing'][0] == 2 and seen['billing'][1][0].startswith('Lieferschein 81010') and seen['billing'][1][1].startswith('Rechnung 79012 gemahnt am ')
+          and '1.190,00' in seen['billing'][1][1], f'Anna: deliveries and invoices {seen["billing"]}')
+    check(re.search(r'href="[^"]*/sales/invoice/view/id/\d+"', body) and re.search(r'href="[^"]*/sales/salesorder/view/id/\d+"', body), 'Anna: issued documents open in their view')
+    check(any('Teillieferung erfolgt' in item and 'warten auf Zahlung' in item for item in seen['processes'][1]), f'Anna: process statuses {seen["processes"]}')
+    check(seen['drafts'][0] == 6 and not any('Fremde' in item for item in seen['drafts'][1]), f'Anna: drafts {seen["drafts"]}')
     check(seen['inquiries'][0] == 1, f'Anna: inquiries {seen["inquiries"]}')
     check(seen['messages'][0] == 4 and seen['messages'][1][0].startswith('Liefertermin Kühlregal') and not any('Privat' in item for item in seen['messages'][1]), f'Anna: messages {seen["messages"]}')
     check(f"/mail/index/message/id/{seed['messages']['Liefertermin Kühlregal']}?origin=contact%3A3001" in body, 'Anna: the message opens in the mailbox with the way back')
-    for word in ['Fremdaufgabe', 'Kindaufgabe', 'Erledigte Aufgabe', 'Stornierte Aufgabe', 'Gelöschte Aufgabe', 'Kindangebot', 'Weitergeführt', 'Storniertes Angebot', 'Altes Projekt', 'Abgebrochenes Projekt', 'Privat Berta', 'Fremde Rechnung']:
+    for word in ['Fremdaufgabe', 'Kindaufgabe', 'Erledigte Aufgabe', 'Stornierte Aufgabe', 'Gelöschte Aufgabe', 'Kindangebot', 'Weitergeführt', 'Storniertes Angebot', 'Altes Projekt', 'Abgebrochenes Projekt', 'Privat Berta', 'Fremde Rechnung',
+                 'Auftrag fakturiert', 'Stornierter Auftrag', 'Gelöschter Auftrag', 'Kindauftrag', 'Fremdauftrag', 'Fremdlieferung', 'Gelöschte Lieferung', 'Gelöschte Rechnung', 'Alte Rechnung', 'Doppel', '81011']:
         check(word not in re.search(r'<details class="dw-contact-overview".*?</details>', body, re.S).group(0), f'Anna: {word} shown')
-    check(body.count('data-contact-overview-tab') == 3 and 'data-contact-overview-section="tasks"' in body, 'Anna: show-all links only for categories with more than three')
+    check(body.count('data-contact-overview-tab') == 5 and 'data-contact-overview-section="tasks"' in body, 'Anna: show-all links only for categories with more than three')
     actions = re.search(r'<div id="actions".*?</div>', body, re.S)
     actions = actions.group(0) if actions else ''
     check('Aufgabe erstellen' in actions and 'Vorgang erstellen' in actions and re.search(r'data-method="post" href="[^"]*/tasks/task/add/[^"]*contactid/3001', actions)
           and re.search(r'data-method="post" href="[^"]*/processes/process/add/[^"]*contactid/3001', actions), 'Anna: actions to create a task and a process: ' + actions[-1500:])
     # Other pages of the contacts module offer no documents for "the contact" of their own ID (a shop inquiry is no contact).
     status, _, source = anna.request('GET', f"/contacts/inquiry/edit/id/{seed['inquiry']}")
-    check(status == 200 and 'id="actions"' in source and f"contactid/{seed['inquiry']}\"" not in source and 'Angebot erstellen' not in re.search(r'<div id="actions".*?</div>', source, re.S).group(0), f'Inquiry page offers documents for a contact of its ID: {status}')
+    inquiry_actions = re.search(r'<div id="actions".*?</div>', source, re.S)
+    check(status == 200 and f"contactid/{seed['inquiry']}\"" not in source and (not inquiry_actions or 'Angebot erstellen' not in inquiry_actions.group(0)), f'Inquiry page offers documents for a contact of its ID: {status}')
+    # The history is loaded when its tab opens (the section chosen last is restored in the browser, see below).
+    check('data-tab-load="reloadHistory"' in body and 'Verlauf wird geladen' in body and 'id="tab-history-' not in body and 'Historische Rechnung' not in body, 'Anna: the edit page renders the history')
     history = page(anna, '/contacts/contact/history/id/3001')
+    active = re.findall(r'class="dw-tabs__item is-active">\s*<a class="dw-tabs__link" href="#tab-history-([a-z]+)"', history)
+    check(active == ['quotes'], f'History: first section {active}')
     panel = re.search(r'id="tab-history-tasks".*?(?=id="tab-history-|\Z)', history, re.S)
     pdf = re.compile(r'class="[^"]*\bpdf\b')
     check(panel and not pdf.search(panel.group(0)) and pdf.search(history), 'History: tasks offer no PDF, documents still do')
@@ -315,10 +366,10 @@ php_admin_flag log_errors on
     status, location, _ = otto.request('GET', '/contacts/contact/edit/id/3001')
     check(status in (302, 403) or 'dw-contact-overview' not in _, f'Otto opened the edit page: {status}')
     seen = overview(page(otto, '/contacts/contact/view/id/3001'))
-    check(set(seen) == {'tasks', 'quotes', 'drafts', 'inquiries', 'messages'} and seen['drafts'][0] == 1 and seen['messages'][0] == 2, f'Otto: {seen}')
+    check(set(seen) == {'tasks', 'quotes', 'drafts', 'inquiries', 'messages'} and overview(page(otto, '/contacts/contact/view/id/3003')) is None and seen['drafts'][0] == 1 and seen['messages'][0] == 2, f'Otto: {seen}')
     check(not any('Kühlregal' in item and 'Liefertermin' in item for item in seen['messages'][1]), 'Otto: mailbox messages without membership')
     source = page(otto, '/contacts/contact/view/id/3001')
-    for word in ['Vorgang erstellen', 'Offene Vorgänge', 'Projekt Kühlhaus', 'Auftrag in Arbeit', 'Bestellung in Arbeit', 'Rückfrage Kühlzelle', 'Liefertermin', 'Privat Berta']:
+    for word in ['Vorgang erstellen', 'Offene Vorgänge', 'Projekt Kühlhaus', 'Auftrag in Arbeit', 'Bestellung in Arbeit', 'Rückfrage Kühlzelle', 'Liefertermin', 'Privat Berta', 'Auftrag Kühlzelle', 'Lieferung Kühlzelle', 'Rechnung fakturiert', '79012', '81010', '51010']:
         check(word not in source, f'Otto: {word} in the page source')
     # Nora may view quotes and processes but not contacts: neither the contact nor anything of it.
     nora = login('ov-nora')
@@ -331,15 +382,52 @@ php_admin_flag log_errors on
     kim = login('ov-kim')
     seen = overview(page(kim, '/contacts/contact/view/id/3001'))
     check(seen and seen['tasks'][0] == 1 and 'Kindaufgabe' in seen['tasks'][1][0] and seen['quotes'][0] == 1 and '61001' in seen['quotes'][1][0] and 'inquiries' not in seen, f'Kim: {seen}')
+    check(seen['orders'][0] == 1 and 'Kindauftrag' in seen['orders'][1][0] and 'billing' not in seen, f'Kim: orders {seen.get("orders")}')
     # Fritz in tenant 2 reaches neither contact 3001 nor anything of it; his own contact with the same number shows his task.
     fritz = login('ov-fritz')
     status, location, body = fritz.request('GET', '/contacts/contact/view/id/3001')
     check(status != 200 or ('Kälte' not in body and 'Rückruf' not in body), f'Fritz opened a foreign contact: {status}')
     seen = overview(page(fritz, '/contacts/contact/edit/id/3901'))
     check(seen and seen['tasks'][0] == 1 and 'Fremdaufgabe' in seen['tasks'][1][0] and 'quotes' not in seen and seen.get('drafts', (0,))[0] == 1, f'Fritz: {seen}')
+    check(seen['orders'][0] == 1 and 'Fremdauftrag' in seen['orders'][1][0] and 'noch kein Lieferschein' in seen['orders'][1][0] and 'mehrfach' not in seen['orders'][1][0]
+          and seen['billing'][0] == 1 and 'Lieferschein 81011' in seen['billing'][1][0], f'Fritz: orders and deliveries {seen}')
     # A contact without anything current shows no block at all.
     check(overview(page(anna, '/contacts/contact/edit/id/3002')) is None, 'Contact without anything current shows the overview')
     print('PASS: child tenant, foreign tenant and a contact without anything current')
+
+    # A number two orders carry links neither of them to what names it; the invoice and delivery note are the contact's own.
+    seen = overview(page(anna, '/contacts/contact/view/id/3003'))
+    check(seen and seen['orders'][0] == 2 and all('Nummer mehrfach vergeben' in item and 'Lieferschein' not in item and 'Rechnung' not in item for item in seen['orders'][1]), f'Duplicate order numbers: {seen}')
+    check(seen['billing'][0] == 2 and [item.split(' ')[0] for item in seen['billing'][1]] == ['Rechnung', 'Lieferschein'], f'Duplicate order numbers: billing {seen.get("billing")}')
+
+    # Without the view of invoices, delivery notes or reminders nothing tells of them: the overview is the same whether
+    # they exist or not (they are hidden as deleted for the second look and restored afterwards).
+    def block(session, contact):
+        found = re.search(r'<details class="dw-contact-overview".*?</details>', page(session, f'/contacts/contact/view/id/{contact}'), re.S)
+        return found.group(0) if found else ''
+
+    def blind(username, tables):
+        session = login(username)
+        before = {contact: block(session, contact) for contact in (3001, 3003)}
+        hide = '; '.join(f'UPDATE {table} SET deleted = deleted + 2 WHERE clientid = 1 AND contactid IN (31001, 31003)' for table in tables)
+        sql(hide)
+        try:
+            after = {contact: block(session, contact) for contact in (3001, 3003)}
+        finally:
+            sql(hide.replace('+ 2', '- 2'))
+        check(before == after, f'{username}: the overview tells of {tables}')
+        return session, {contact: overview(text) for contact, text in before.items()}
+
+    _, seen = blind('ov-olga', ['invoice', 'deliveryorder', 'reminder'])
+    check(seen[3001]['orders'][0] == 5 and 'billing' not in seen[3001] and 'Aufträge der letzten 90 Tage' in block(login('ov-olga'), 3001), f'Olga: {seen[3001]}')
+    check(not any(word in ' '.join(seen[3001]['orders'][1] + seen[3003]['orders'][1]) for word in ['Lieferschein', 'Rechnung', 'gemahnt']), f'Olga: follow-ups {seen}')
+    _, seen = blind('ov-ines', ['deliveryorder', 'reminder'])
+    check(seen[3001]['orders'][0] == 4 and 'Rechnung in Bearbeitung' in seen[3001]['orders'][1][1] and not any('Lieferschein' in item for item in seen[3001]['orders'][1]), f'Ines: orders {seen[3001]}')
+    check(seen[3001]['billing'][0] == 1 and seen[3001]['billing'][1][0].startswith('Rechnung 79012') and 'gemahnt' not in seen[3001]['billing'][1][0], f'Ines: billing {seen[3001]}')
+    _, seen = blind('ov-dora', ['invoice'])
+    check(seen[3001]['orders'][0] == 5 and 'Lieferschein 81010' in seen[3001]['orders'][1][1] and not any('Rechnung' in item for item in seen[3001]['orders'][1]), f'Dora: orders {seen[3001]}')
+    check(seen[3001]['billing'][0] == 1 and seen[3001]['billing'][1][0].startswith('Lieferschein 81010') and seen[3003]['billing'][0] == 1, f'Dora: billing {seen}')
+    print('PASS: orders, deliveries and invoices per view right without telling of the documents the user may not see; duplicate numbers')
 
     # The quote list offers the follow-up task as a posted link: the CSRF plugin rejects a GET add, the POST opens the
     # prefilled task form without creating anything yet.
@@ -404,7 +492,8 @@ php_admin_flag log_errors on
                     "return fetch('/users/user/language', {method: 'POST', headers: {'X-DEWAWI-CSRF': token, 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded'}, body: 'language=' + arguments[0]}).then(function (r) { return r.status; });", locale)
         check(status == 200, f'Language change for {username} refused: {status}')
 
-    words = {'de_DE': ['Aktuell', 'Offene Aufgaben', 'Alle anzeigen (4)'], 'en_US': ['Current', 'Open tasks', 'Show all (4)']}
+    words = {'de_DE': ['Aktuell', 'Offene Aufgaben', 'Alle anzeigen (4)', 'Offene Aufträge', 'Lieferungen und Rechnungen (90 Tage)', 'Rechnung in Bearbeitung', 'gemahnt am'],
+             'en_US': ['Current', 'Open tasks', 'Show all (4)', 'Open sales orders', 'Deliveries and invoices (90 days)', 'Invoice in progress', 'reminded']}
     for locale in ['de_DE', 'en_US']:
         for width in [1280, 390]:
             label = f'{locale} {width}'
@@ -431,6 +520,23 @@ php_admin_flag log_errors on
             driver.wait("var p = document.getElementById('tab-history-tasks'); return !!p && document.getElementById('tabhistory').classList.contains('is-active') && p.classList.contains('is-active') && document.activeElement === p", 10)
             check(js("return document.getElementById('tab-history-tasks').innerText.indexOf('Wartung planen') >= 0"), f'{label}: tasks in the history')
             shot(f'history-tasks-{locale}-{width}')
+    # The way to all orders, then the page again: the history tab opens with the orders section the user went to.
+    sign_in('ov-anna', 'de_DE')
+    driver.emulate_viewport(1280)
+    driver.navigate(base + '/contacts/contact/edit/id/3001')
+    driver.wait('return !!window.jQuery && jQuery.active === 0', 15)
+    js("document.querySelector('[data-contact-overview-section=\"salesorders\"]').click()")
+    driver.wait("var p = document.getElementById('tab-history-salesorders'); return !!p && p.classList.contains('is-active') && document.activeElement === p", 10)
+    driver.navigate(base + '/contacts/contact/edit/id/3001')
+    driver.wait("var p = document.getElementById('tab-history-salesorders'); return !!p && p.classList.contains('is-active') && document.getElementById('tabhistory').classList.contains('is-active')", 15)
+    shot('history-salesorders-reload')
+    # A history that cannot be loaded says so in its tab instead of loading forever (the overview tab opens first).
+    js("document.cookie = 'tab=; path=/contacts/contact/edit; expires=Thu, 01 Jan 1970 00:00:00 GMT'")
+    driver.navigate(base + '/contacts/contact/edit/id/3002')
+    driver.wait('return !!window.jQuery && jQuery.active === 0', 15)
+    js("var ajax = jQuery.ajax; jQuery.ajax = function (options) { if (String(options && options.url).indexOf('/contacts/contact/history/') >= 0) { options.error(); return; } return ajax.apply(this, arguments); };"
+       "document.querySelector('.dw-tabs__link[href=\"#tabhistory\"]').click();")
+    check(js("return document.getElementById('tabhistory').innerText") == 'Die Historie konnte nicht aktualisiert werden.', 'History failure: ' + str(js("return document.getElementById('tabhistory').innerText")))
     sign_in('ov-otto', 'de_DE')
     driver.emulate_viewport(1280)
     driver.navigate(base + '/contacts/contact/view/id/3001')

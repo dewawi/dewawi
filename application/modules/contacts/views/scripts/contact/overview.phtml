@@ -20,8 +20,21 @@ $all = function (string $tab, ?string $section, int $total) use ($e, $t, $tabs):
 	if (empty($tabs[$tab])) return '<span class="dw-contact-overview__meta">' . $e($t('CONTACTS_OVERVIEW_MORE', $total - Contacts_Service_ContactOverview::LIMIT)) . '</span>';
 	return '<a href="#tab' . $e($tab) . '" data-contact-overview-tab' . ($section ? ' data-contact-overview-section="' . $e($section) . '"' : '') . '>' . $e($t('CONTACTS_OVERVIEW_SHOW_ALL', $total)) . '</a>';
 };
-$titles = ['tasks' => 'CONTACTS_OVERVIEW_TASKS', 'quotes' => 'CONTACTS_OVERVIEW_QUOTES', 'processes' => 'CONTACTS_OVERVIEW_PROCESSES',
+$titles = ['tasks' => 'CONTACTS_OVERVIEW_TASKS', 'quotes' => 'CONTACTS_OVERVIEW_QUOTES',
+	'orders' => empty($sections['orders']['open']) ? 'CONTACTS_OVERVIEW_ORDERS_RECENT' : 'CONTACTS_OVERVIEW_ORDERS',
+	'billing' => 'CONTACTS_OVERVIEW_BILLING', 'processes' => 'CONTACTS_OVERVIEW_PROCESSES',
 	'drafts' => 'CONTACTS_OVERVIEW_DRAFTS', 'inquiries' => 'CONTACTS_OVERVIEW_INQUIRIES', 'messages' => 'CONTACTS_OVERVIEW_MESSAGES'];
+// Stored delivery and payment status of a process, as its form names them.
+$statuses = ['deliveryIsWaiting' => 'CONTACTS_OVERVIEW_DELIVERY_WAITING', 'partialDelivered' => 'CONTACTS_OVERVIEW_DELIVERY_PARTIAL',
+	'deliveryCompleted' => 'CONTACTS_OVERVIEW_DELIVERY_COMPLETED', 'waitingForPayment' => 'CONTACTS_OVERVIEW_PAYMENT_WAITING',
+	'prepaymentReceived' => 'CONTACTS_OVERVIEW_PAYMENT_PREPAID', 'paymentCompleted' => 'CONTACTS_OVERVIEW_PAYMENT_COMPLETED'];
+$currency = Zend_Controller_Action_HelperBroker::getStaticHelper('Currency');
+$amount = function ($value, $code) use ($currency): string {
+	if ($value === null || !is_numeric($value)) return '';
+	$format = $currency->getCurrency();
+	if ((string)$code !== '') $format = $currency->setCurrency($format, (string)$code, 'USE_SYMBOL');
+	return (string)$format->toCurrency((float)$value);
+};
 $line = [];
 foreach ($sections as $key => $section) {
 	$line[] = $t($titles[$key]) . ': ' . (int)$section['total'] . ($key === 'tasks' && $section['due'] ? ' (' . $t('CONTACTS_OVERVIEW_DUE_COUNT', (int)$section['due']) . ')' : '');
@@ -55,9 +68,25 @@ $this->headScript()->appendFile($versioned('/js/contact-overview.js'));
 					<a href="<?php echo $e($link($row)); ?>"><?php echo $e($t('QUOTE') . ' ' . $row['quoteid']); ?></a>
 					<span class="dw-badge dw-badge--<?php echo $e($tone); ?>"><?php echo $e($t($step)); ?></span>
 					<span class="dw-contact-overview__meta"><?php echo $e(implode(' · ', array_filter([trim((string)$row['title']), $date ? $day($date) : '']))); ?></span>
+				<?php elseif ($key === 'orders') : ?>
+					<a href="<?php echo $e($link($row)); ?>"><?php echo $e($t('SALESORDER') . ' ' . $row['salesorderid']); ?></a>
+					<?php if (!empty($row['ambiguous'])) : ?><span class="dw-badge dw-badge--warning"><?php echo $e($t('CONTACTS_OVERVIEW_AMBIGUOUS')); ?></span><?php endif; ?>
+					<?php if (isset($row['steps']['delivery'])) : ?>
+						<?php [$step, $delivery] = $row['steps']['delivery']; ?>
+						<span class="dw-badge dw-badge--<?php echo ['done' => 'completed', 'draft' => 'in-process', 'none' => 'default'][$step]; ?>"><?php echo $e($step === 'done'
+							? $t('CONTACTS_OVERVIEW_DELIVERED', $delivery) : $t($step === 'draft' ? 'CONTACTS_OVERVIEW_DELIVERY_DRAFT' : 'CONTACTS_OVERVIEW_NO_DELIVERY')); ?></span>
+					<?php endif; ?>
+					<?php if (isset($row['steps']['invoice'])) : ?><span class="dw-badge dw-badge--in-process"><?php echo $e($t('CONTACTS_OVERVIEW_INVOICE_DRAFT')); ?></span><?php endif; ?>
+					<span class="dw-contact-overview__meta"><?php echo $e(implode(' · ', array_filter([trim((string)$row['title']), $day($row['salesorderdate']),
+						$day($row['deliverydate']) !== '' ? $t('CONTACTS_OVERVIEW_DELIVERY_DATE', $day($row['deliverydate'])) : '']))); ?></span>
+				<?php elseif ($key === 'billing') : ?>
+					<a href="<?php echo $e($link($row)); ?>"><?php echo $e($t(strtoupper($row['type'])) . ' ' . $row['number']); ?></a>
+					<?php if ($row['reminded']) : ?><span class="dw-badge dw-badge--warning"><?php echo $e($t('CONTACTS_OVERVIEW_REMINDED', $day($row['reminded']))); ?></span><?php endif; ?>
+					<span class="dw-contact-overview__meta"><?php echo $e(implode(' · ', array_filter([trim((string)$row['title']), $day($row['day']), $amount($row['total'], $row['currency'])]))); ?></span>
 				<?php elseif ($key === 'processes') : ?>
 					<a href="<?php echo $e($link($row)); ?>"><?php echo $e(trim((string)$row['title']) !== '' ? $row['title'] : $t('PROCESS') . ' ' . (int)$row['id']); ?></a>
 					<span class="dw-contact-overview__meta"><?php echo $e(implode(' · ', array_filter([$t('STATES_' . ['100' => 'CREATED', '101' => 'IN_PROCESS', '102' => 'PLEASE_CHECK', '103' => 'PLEASE_DELETE', '104' => 'RELEASED'][(string)$row['state']] ?? 'CREATED'),
+						isset($statuses[(string)$row['deliverystatus']]) ? $t($statuses[(string)$row['deliverystatus']]) : '', isset($statuses[(string)$row['paymentstatus']]) ? $t($statuses[(string)$row['paymentstatus']]) : '',
 						$row['responsiblename'] !== '' ? $t('CONTACTS_OVERVIEW_RESPONSIBLE', $row['responsiblename']) : '']))); ?></span>
 				<?php elseif ($key === 'drafts') : ?>
 					<a href="<?php echo $e($link($row)); ?>"><?php echo $e($t(strtoupper($row['controller'])) . (trim((string)$row['title']) !== '' ? ': ' . $row['title'] : '')); ?></a>
@@ -88,7 +117,7 @@ $this->headScript()->appendFile($versioned('/js/contact-overview.js'));
 			<?php endforeach; ?>
 			</ul>
 			<?php
-			$more = $all(['inquiries' => '', 'messages' => 'messages'][$key] ?? 'history', ['tasks' => 'tasks', 'quotes' => 'quotes', 'processes' => 'processes'][$key] ?? null, (int)$section['total']);
+			$more = $all(['inquiries' => '', 'messages' => 'messages'][$key] ?? 'history', ['tasks' => 'tasks', 'quotes' => 'quotes', 'orders' => 'salesorders', 'processes' => 'processes'][$key] ?? null, (int)$section['total']);
 			?>
 			<?php if ($more !== '') : ?><p class="dw-contact-overview__more"><?php echo $more; ?></p><?php endif; ?>
 		</section>
