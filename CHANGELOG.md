@@ -15,6 +15,13 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Leserecht und Mandant je Belegart; Teillieferungen und Mehrfachbelege erscheinen einzeln, nicht vorhandene
   oder mehrfach vergebene Nummern werden benannt statt geraten. Nichts wird verändert, ein Vorgang ohne Belege
   bleibt unverändert nutzbar. Siehe [Vorgänge](docs/processes.md).
+- Produktauslegung: **technischer Vergleich mit einem Referenzartikel** als Grundlage für Nachfolger,
+  Alternativen und ähnliche Produkte der Artikelverwaltung. Bis zu 25 eigene Maschinen werden mit denselben
+  Regeln wie die interne Auslegung (Kennlinien, Einsatzgrenzen, Frostschutz, Glykol) als *geeignet*, *zu klein*,
+  *außerhalb der Einsatzgrenzen*, *Frostgefahr* oder *nicht bewertbar* eingestuft, mit Leistungsabweichung und
+  abweichenden Merkmalen. Ohne Betriebspunkt dient der Normpunkt (Wasser 7 °C, Luft 35 °C) nur der Rangfolge;
+  nichts wird gespeichert, keine Herstellerfreigabe ersetzt. Siehe
+  [Produktauswahl](docs/product-selection.md#technical-comparison-with-a-reference-product).
 
 ### Verbesserungen
 

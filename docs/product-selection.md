@@ -603,6 +603,48 @@ machines, keep the general text; machines, values and sources are never named. T
 part of the displayed result (`limits`), not of the ranking, choice or evidence, and an inquiry without
 a model stays possible.
 
+## Technical comparison with a reference product
+
+`Items_Service_SelectionComparison::compare($reference, $itemIds, $point = null)` (`selection_comparison_v1`)
+compares up to 25 own articles with a reference article through a registered method (adapter operation
+`comparison()`; for cooling machines `CompressorCoolingSelection`). It is the technical check behind
+successors, alternatives and similar products of the article management, which owns those relations and
+stores none of these results. It calculates with the same attribute, curve, envelope, frost and medium rules
+as the internal sizing (`BergcoldAttributes::compare()` limited to the given articles) and never recalculates
+stored inquiries, quotes or evidence.
+
+| Relation (article management) | Meaning | Technical statement |
+| --- | --- | --- |
+| similar | rule-based on category, series, brand and attributes; ranked with this comparison at the standard rating point | none |
+| commercial alternative | maintained | none until compared at an operating point |
+| successor | maintained, directed, optional source | none until compared at an operating point |
+| compatible replacement | only with a documented source and confirmation | the documented confirmation, never derived |
+| technically suitable | not stored: this comparison at a stated operating point | `suitable` for that point only |
+
+Without `$point` the method's standard rating point is used (cooling: EN 14511 water outlet 7 °C, outdoor
+air 35 °C, `basis = standard_rating_point`) and the reference capacity is the demand: the result only ranks
+similar products. With `$point` (the method's validated inputs, for example the operating point of a stored
+inquiry) `basis = operating_point`; a stated `required_cooling_kW` is the demand, otherwise the reference
+capacity. Per article the status is one of:
+
+- `suitable`: calculated, frost-protected, inside the operating limits, capacity covers the demand,
+- `insufficient_capacity`: calculated but smaller than the demand,
+- `operating_limits` / `frost`: outside the compressor envelope / frost-endangered at this point,
+- `not_evaluable`: other reasons (no method opt-in, missing or withdrawn curve, no correction profile, no usable
+  reference without stated demand).
+
+Entries carry capacity, power input and COP (water only), the deviation from the demand in kW and percent,
+the method properties (refrigerant, compressor and circuit count) and those that differ from the reference,
+and the internal reasons; never curves, coefficients or sources. `release` stays `not_confirmed`: a
+`suitable` result is no manufacturer release. The order is status, then the smallest absolute deviation.
+
+The service checks the technical rights itself (`items/item` view and edit, `items/technicaldataset` view
+and import), takes the tenant from the technical context (including authorized parent-child sharing) and is
+not available to guests or website contexts. Foreign, deleted and unknown article IDs, as reference or
+compared article, give the same neutral entry (`not_evaluable`, `item_unavailable`) without SKU, title or
+values; own articles name their own reason. IDs must be positive integers; duplicates and the reference are
+removed, more than 25 remaining articles are refused.
+
 ## Website availability
 
 `Shops_Service_SelectionPublication::availability(array $itemIds, array $categoryIds = []): array`

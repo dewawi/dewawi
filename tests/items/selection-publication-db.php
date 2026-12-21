@@ -114,6 +114,7 @@ return (function() use ($db,$adminSite,$adminItems,$selectionFixture,$unboundFor
 	$equipmentFixture = require __DIR__.'/selection-equipment-db.php';
 	require __DIR__.'/selection-equipment-rules-db.php';
 	require __DIR__.'/selection-fluid-db.php';
+	require __DIR__.'/selection-comparison-db.php';
 	require __DIR__.'/selection-hydraulics-db.php';
 	require __DIR__.'/selection-legacy-db.php';
 	require __DIR__.'/inquiry-form-admin-db.php';

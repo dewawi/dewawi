@@ -1,0 +1,44 @@
+<?php
+
+// Technical comparison of own products with a reference product at one operating point, through a registered selection method.
+// It stores nothing and grants no release: "suitable" means that the method calculates a frost-protected point inside the operating
+// limits whose capacity covers the demand (stated, otherwise that of the reference). Without a stated point the method's standard
+// rating point only ranks similar products and states no suitability for an application. Successors, alternatives and similar
+// products are checked with it; stored inquiries, quotes and evidence are never recalculated.
+class Items_Service_SelectionComparison
+{
+	public const VERSION = 'selection_comparison_v1';
+	public const LIMIT = 25;
+	private const ORDER = ['suitable' => 0, 'insufficient_capacity' => 1, 'operating_limits' => 2, 'frost' => 3, 'not_evaluable' => 4];
+
+	public function __construct(private string $method = Items_Service_SelectionMethods::COOLING, private ?Items_Service_SelectionMethods $methods = null) {}
+
+	public function compare(int $reference, array $itemIds, ?array $point = null): array
+	{
+		$ids = array_values(array_diff(Items_Service_SelectionCandidates::ids($itemIds), [$reference]));
+		if($reference < 1 || count($ids) > self::LIMIT) throw new InvalidArgumentException('SELECTION_INPUT');
+		$methods = $this->methods ?? new Items_Service_SelectionMethods();
+		$result = $methods->implementation($this->method)->comparison(array_merge([$reference], $ids), $point);
+		$own = $result['entries'][$reference];
+		$demand = $result['demand_kW'] ?? ($own['calculated'] ? $own['cooling_capacity_kW'] : null);
+		$items = array_map(fn($id) => $this->classify($result['entries'][$id], $demand, $own), $ids);
+		usort($items, fn($a, $b) => self::ORDER[$a['status']] <=> self::ORDER[$b['status']] ?: abs($a['deviation_kW'] ?? 0) <=> abs($b['deviation_kW'] ?? 0) ?: $a['itemid'] <=> $b['itemid']);
+		return ['version' => self::VERSION, 'method' => Items_Service_SelectionMethods::resolve($this->method), 'method_version' => $result['method_version'], 'ranking' => $result['ranking'],
+			'basis' => $point === null ? 'standard_rating_point' : 'operating_point', 'inputs' => $result['inputs'], 'demand_kW' => $demand,
+			'demand_basis' => $result['demand_kW'] !== null ? 'stated' : ($demand === null ? null : 'reference'), 'release' => 'not_confirmed',
+			'reference' => $this->classify($own, $demand, null), 'items' => $items];
+	}
+
+	private function classify(array $entry, ?float $demand, ?array $reference): array
+	{
+		$out = array_diff_key($entry, ['calculated' => true, 'limit' => true]);
+		if(!$entry['calculated']) return $out + ['status' => $entry['limit'] ?? 'not_evaluable'];
+		if($demand === null) { $out['reasons'][] = 'reference_not_evaluable'; return $out + ['status' => 'not_evaluable']; }
+		$deviation = $entry['cooling_capacity_kW'] - $demand;
+		$covered = Items_Service_TechnicalJson::compareDecimal(json_encode((float)$entry['cooling_capacity_kW'], JSON_THROW_ON_ERROR), json_encode($demand, JSON_THROW_ON_ERROR)) >= 0;
+		$out += ['status' => $covered ? 'suitable' : 'insufficient_capacity', 'deviation_kW' => $deviation, 'deviation_percent' => $deviation / $demand * 100];
+		// Properties of the method that differ from the reference (for example another refrigerant or compressor count).
+		if($reference !== null && $reference['calculated']) $out['differences'] = array_keys(array_filter($entry['properties'], fn($value, $key) => $value !== $reference['properties'][$key], ARRAY_FILTER_USE_BOTH));
+		return $out;
+	}
+}

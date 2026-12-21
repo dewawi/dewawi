@@ -184,13 +184,18 @@ class Items_Service_BergcoldAttributes
 		return (object)['sku' => $item['sku'], 'manufacturersku' => $item['manufacturersku'], 'stage_key' => self::STAGE, 'source_locator' => 'database:itematr snapshot '.$hash, 'compressors' => $instances, 'circuit_count' => (int)$fields['Kältekreisläufe'], 'circuit_source_locator' => 'database:itematr Kältekreisläufe snapshot '.$hash];
 	}
 
-	public function compare(array $values, ?callable $consume = null): array
+	// Explicit article IDs limit the comparison to those own, not deleted articles (listed in `items` by ID); others are absent.
+	public function compare(array $values, ?callable $consume = null, ?array $itemIds = null): array
 	{
 		$technical = new Items_Service_TechnicalDataset();
-		return $technical->withBergcoldCatalog(function($owner, $evaluate) use ($values, $consume, $technical) {
-			$built = $this->build($owner, $technical); $core = new Items_Service_BergcoldSelection();
+		return $technical->withBergcoldCatalog(function($owner, $evaluate) use ($values, $consume, $technical, $itemIds) {
+			$db = Zend_Db_Table::getDefaultAdapter();
+			$items = $itemIds === null ? null : ($itemIds ? $db->fetchAssoc('SELECT id, sku, title FROM item WHERE clientid = ? AND deleted = 0 AND '.$db->quoteInto('id IN (?)', $itemIds).' ORDER BY id', [$owner]) : []);
+			$skus = $items === null ? null : array_values(array_unique(array_filter(array_map('strval', array_column($items, 'sku')), fn($sku) => trim($sku) !== '')));
+			$built = $this->build($owner, $technical, $skus); $core = new Items_Service_BergcoldSelection();
 			$result = $core->compare($built['catalog'], $values, $evaluate);
 			$result['rejected'] = array_merge($built['rejected'], $result['rejected']);
+			if($items !== null) $result['items'] = $items;
 			foreach($result['candidates'] as &$candidate) {
 				$candidate['attribute_snapshot'] = $built['snapshots'][$candidate['machine']['sku']];
 				$candidate = json_decode($core::encode($candidate), true, 32, JSON_THROW_ON_ERROR);

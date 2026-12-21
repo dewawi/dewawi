@@ -18,6 +18,40 @@ class Items_Service_CompressorCoolingSelection
 	}
 
 	public function candidateCondition(): string { return (new Items_Service_BergcoldAttributes())->candidateCondition(); }
+
+	// Standard rating point of air-cooled chillers (EN 14511: water outlet 7 °C, outdoor air 35 °C); it only ranks similar machines.
+	public const RATING_POINT = ['water_outlet_degC' => '7', 'ambient_degC' => '35'];
+
+	// Comparison entries of explicit own articles at one point (`Items_Service_SelectionComparison`), with the same attribute,
+	// curve, frost and operating limit rules as the internal sizing. Foreign, deleted and unknown IDs give the same neutral entry.
+	public function comparison(array $ids, ?array $point): array
+	{
+		$values = $point ?? self::RATING_POINT; $stated = array_key_exists('required_cooling_kW', $values);
+		// Without a stated demand any positive value serves the calculation; capacities do not depend on it.
+		$input = Items_Service_BergcoldSelection::inputs($values + ['required_cooling_kW' => '1']);
+		return (new Items_Service_BergcoldAttributes())->compare($values + ['required_cooling_kW' => '1'], function(array $result) use ($ids, $stated, $input) {
+			$candidates = []; $rejected = [];
+			foreach($result['candidates'] as $candidate) $candidates[(int)$candidate['machine']['id']] = $candidate;
+			foreach($result['rejected'] as $entry) $rejected[$entry['sku']] = array_merge($rejected[$entry['sku']] ?? [], $entry['reasons']);
+			$entries = [];
+			foreach($ids as $id) {
+				$item = $result['items'][$id] ?? null;
+				if($item === null) { $entries[$id] = ['itemid' => $id, 'calculated' => false, 'reasons' => ['item_unavailable']]; continue; }
+				$entry = ['itemid' => $id, 'sku' => (string)$item['sku'], 'title' => (string)$item['title']];
+				if($candidate = $candidates[$id] ?? null) {
+					$refrigerants = array_values(array_unique(array_map(fn($compressor) => $compressor['curve']['refrigerant'], $candidate['compressors'])));
+					$entries[$id] = $entry + ['calculated' => true, 'cooling_capacity_kW' => $candidate['cooling_capacity_kW'], 'power_input_kW' => $candidate['power_input_kW'], 'compressor_cop' => $candidate['compressor_cop'],
+						'properties' => ['refrigerant' => count($refrigerants) === 1 ? $refrigerants[0] : null, 'compressor_count' => $candidate['compressor_count'], 'circuit_count' => $candidate['circuit_count']], 'reasons' => []];
+					continue;
+				}
+				$reasons = array_values(array_unique($rejected[$entry['sku']] ?? ['SELECTION_ITEM_UNAVAILABLE']));
+				$limit = preg_grep('/^frost_/', $reasons) ? 'frost' : (preg_grep('/(^|:)outside_operating_envelope$/', $reasons) ? 'operating_limits' : null);
+				$entries[$id] = $entry + ['calculated' => false, 'limit' => $limit, 'reasons' => $reasons];
+			}
+			if(!$stated) unset($input['required_cooling_kW']);
+			return ['method_version' => Items_Service_Bergcold::VERSION, 'ranking' => $result['ranking'], 'inputs' => $input, 'demand_kW' => $stated ? (float)$input['required_cooling_kW'] : null, 'entries' => $entries];
+		}, $ids);
+	}
 	public function prepare(array $skus): array { return (new Items_Service_BergcoldAttributes())->preparePublication($skus); }
 	public function formSettings(array $steps, array $settings): array { return Shops_Model_FormConfig::bergcoldSettings($steps, $settings); }
 

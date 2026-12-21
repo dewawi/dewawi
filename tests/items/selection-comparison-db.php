@@ -1,0 +1,92 @@
+<?php
+
+// Technical comparison with a reference article (successor, alternative, similar product): the internal sizing rules for explicit
+// own articles at the standard rating point or a stated operating point, nothing stored. State: 45 synthetic machines of tenant 500.
+(function() use ($db,$check,$reject) {
+	technicalContext(50,500);
+	$id = fn(int $n) => (int)$db->fetchOne('SELECT id FROM item WHERE clientid = 500 AND deleted = 0 AND sku = ?',[sprintf('ZZZ-SELECTION-%02d',$n)]);
+	$ref = $id(5); $others = array_map($id,range(0,9)); $comparison = new Items_Service_SelectionComparison();
+	$oracle = function(array $values) { technicalContext(50,500); $out = []; foreach((new Items_Service_BergcoldAttributes())->compare($values + ['required_cooling_kW' => '1'])['candidates'] as $c) $out[(int)$c['machine']['id']] = $c; return $out; };
+	$tables = fn() => $db->fetchAll('CHECKSUM TABLE item, itematr, itematrset, technicaldataset, itemtechnicalprofile, selectionconfiguration, selectionrevision');
+	$before = $tables();
+
+	// Standard rating point: the reference capacity is the demand; values, order and properties are those of the internal sizing.
+	$expected = $oracle(Items_Service_CompressorCoolingSelection::RATING_POINT);
+	$r = $comparison->compare($ref,array_merge($others,[$ref,$others[0]]));
+	$check($r['version'] === Items_Service_SelectionComparison::VERSION && $r['method'] === Items_Service_SelectionMethods::COOLING && $r['basis'] === 'standard_rating_point' && $r['inputs'] === array_diff_key(Items_Service_BergcoldSelection::inputs(Items_Service_CompressorCoolingSelection::RATING_POINT + ['required_cooling_kW' => '1']),['required_cooling_kW' => 1])
+		&& $r['demand_basis'] === 'reference' && $r['demand_kW'] === $expected[$ref]['cooling_capacity_kW'] && $r['release'] === 'not_confirmed','Standard point comparison: '.json_encode(array_diff_key($r,['items' => 1,'reference' => 1])));
+	$check($r['reference']['itemid'] === $ref && $r['reference']['status'] === 'suitable' && $r['reference']['deviation_kW'] === 0.0,'Reference entry: '.json_encode($r['reference']));
+	$check(count($r['items']) === 9 && !in_array($ref,array_column($r['items'],'itemid'),true),'Reference or duplicates compared');
+	$order = []; foreach($r['items'] as $e) {
+		$c = $expected[$e['itemid']] ?? null; $order[] = [$e['status'] === 'suitable' ? 0 : 1,abs($e['deviation_kW'])];
+		$check($c !== null && $e['cooling_capacity_kW'] === $c['cooling_capacity_kW'] && $e['power_input_kW'] === $c['power_input_kW'] && $e['compressor_cop'] === $c['compressor_cop'] && $e['sku'] === $c['machine']['sku']
+			&& $e['status'] === ($c['cooling_capacity_kW'] >= $r['demand_kW'] ? 'suitable' : 'insufficient_capacity') && abs($e['deviation_kW'] - ($c['cooling_capacity_kW'] - $r['demand_kW'])) < 1e-9
+			&& $e['properties']['compressor_count'] === $c['compressor_count'] && $e['properties']['circuit_count'] === $c['circuit_count'] && is_array($e['differences']),'Entry differs from the internal sizing: '.json_encode($e));
+	}
+	$sorted = $order; sort($sorted); $check($order === $sorted,'Comparison not ordered by status and deviation');
+
+	// A stated operating point and demand decide suitability; the reference is classified against the same demand.
+	$capacities = array_column($r['items'],'cooling_capacity_kW'); sort($capacities); $demand = (string)round(($capacities[3] + $capacities[4]) / 2,3);
+	$s = $comparison->compare($ref,$others,['water_outlet_degC' => '7','ambient_degC' => '35','required_cooling_kW' => $demand]);
+	$check($s['basis'] === 'operating_point' && $s['demand_basis'] === 'stated' && $s['demand_kW'] === (float)$demand && $s['inputs']['required_cooling_kW'] === Items_Service_BergcoldSelection::inputs(['water_outlet_degC' => '7','ambient_degC' => '35','required_cooling_kW' => $demand])['required_cooling_kW']
+		&& count(array_filter($s['items'],fn($e) => $e['status'] === 'suitable')) === count(array_filter($capacities,fn($q) => $q >= (float)$demand)) && in_array($s['reference']['status'],['suitable','insufficient_capacity'],true),'Stated demand not applied: '.json_encode($s['reference']));
+
+	// Frost and operating limits are named per machine as in the internal sizing; nothing is suitable then.
+	$seen = [];
+	foreach([['2','35'],['7','60'],['25','35'],['25','45']] as [$outlet,$ambient]) {
+		$point = ['water_outlet_degC' => $outlet,'ambient_degC' => $ambient]; technicalContext(50,500); $internal = (new Items_Service_BergcoldAttributes())->compare($point + ['required_cooling_kW' => '1']);
+		$calculated = []; foreach($internal['candidates'] as $c) $calculated[(int)$c['machine']['id']] = true;
+		$reasons = []; foreach($internal['rejected'] as $rejected) $reasons[$rejected['sku']] = array_merge($reasons[$rejected['sku']] ?? [],$rejected['reasons']);
+		$l = $comparison->compare($ref,$others,$point);
+		foreach(array_merge([$l['reference']],$l['items']) as $e) {
+			$own = $reasons[$e['sku']] ?? [];
+			$status = isset($calculated[$e['itemid']]) ? null : (preg_grep('/^frost_/',$own) ? 'frost' : (preg_grep('/(^|:)outside_operating_envelope$/',$own) ? 'operating_limits' : 'not_evaluable'));
+			$check($status === null ? in_array($e['status'],['suitable','insufficient_capacity','not_evaluable'],true) : $e['status'] === $status,'Limit at '.$outlet.'/'.$ambient.' differs from the internal sizing: '.json_encode($e));
+			$seen[$e['status']] = true;
+		}
+	}
+	$check(isset($seen['frost'],$seen['operating_limits']),'Frost or operating limits not exercised: '.json_encode(array_keys($seen)));
+	// Water-glycol: corrected capacities of the internal sizing; machines without a correction profile are not evaluable.
+	$glycol = ['water_outlet_degC' => '7','ambient_degC' => '35','fluid_mixture' => 'ethylene_glycol_water','fluid_concentration_basis' => 'mass_fraction','fluid_concentration_percent' => '30'];
+	$corrected = $oracle($glycol); $g = $comparison->compare($ref,array_map($id,range(25,34)),$glycol);
+	foreach($g['items'] as $e) $check(isset($corrected[$e['itemid']]) ? $e['cooling_capacity_kW'] === $corrected[$e['itemid']]['cooling_capacity_kW'] : $e['status'] === 'not_evaluable','Glycol comparison differs: '.json_encode($e));
+	$check(count(array_filter($g['items'],fn($e) => $e['status'] === 'not_evaluable')) === count(array_diff(array_map($id,range(25,34)),array_keys($corrected))),'Glycol machines without profile evaluated');
+
+	// Foreign, deleted and unknown articles give one neutral entry; own articles without the method name their own reason.
+	$db->insert('item',['clientid' => 500,'catid' => 0,'shopid' => 0,'sku' => 'ZZZ-COMPARISON-PLAIN','manufacturersku' => 'ZZZ-COMPARISON-PLAIN','title' => 'Plain article']); $plain = (int)$db->lastInsertId();
+	$db->insert('item',['clientid' => 500,'catid' => 0,'shopid' => 0,'sku' => 'ZZZ-COMPARISON-DELETED','title' => 'Deleted article','deleted' => 1]); $deleted = (int)$db->lastInsertId();
+	$foreign = (int)$db->fetchOne('SELECT id FROM item WHERE clientid = 100 ORDER BY id LIMIT 1'); $unknown = (int)$db->fetchOne('SELECT MAX(id) + 1000 FROM item');
+	$n = $comparison->compare($ref,[$foreign,$deleted,$unknown,$plain]); $neutral = ['reasons' => ['item_unavailable'],'status' => 'not_evaluable'];
+	foreach($n['items'] as $e) $check($e['itemid'] === $plain ? $e['sku'] === 'ZZZ-COMPARISON-PLAIN' && $e['status'] === 'not_evaluable' && in_array('BERGCOLD_ATTRIBUTE_OPT_IN',$e['reasons'],true) : array_diff_key($e,['itemid' => 1]) === $neutral,'Unavailable article distinguishable: '.json_encode($e));
+	foreach([$foreign,$deleted,$unknown] as $other) {
+		$o = $comparison->compare($other,$others);
+		$check(array_diff_key($o['reference'],['itemid' => 1]) === $neutral && $o['demand_kW'] === null && !array_filter($o['items'],fn($e) => $e['status'] !== 'not_evaluable' || !in_array('reference_not_evaluable',$e['reasons'],true)),'Unavailable reference used: '.$other);
+	}
+	$check($comparison->compare($foreign,$others,['water_outlet_degC' => '7','ambient_degC' => '35','required_cooling_kW' => $demand])['demand_basis'] === 'stated','Stated demand needs an own reference');
+
+	// Bounded input: positive IDs, at most 25 distinct articles besides the reference, the method's point validation.
+	$many = $db->fetchCol('SELECT id FROM item WHERE clientid = 500 AND deleted = 0 AND id <> ? ORDER BY id LIMIT 26',[$ref]);
+	$check(count($comparison->compare($ref,array_merge(array_slice($many,0,25),array_slice($many,0,25),[$ref]))['items']) === 25,'25 distinct articles refused');
+	$reject(fn() => $comparison->compare($ref,$many),'26 articles compared');
+	foreach([[0],[-1],['abc'],[1.5],[[1]]] as $bad) $reject(fn() => $comparison->compare($ref,$bad),'Invalid article ID '.json_encode($bad));
+	$reject(fn() => $comparison->compare(0,$others),'Invalid reference');
+	foreach([['water_outlet_degC' => '7'],['water_outlet_degC' => '7','ambient_degC' => '35','extra' => '1'],['water_outlet_degC' => '50','ambient_degC' => '20'],['water_outlet_degC' => 'NaN','ambient_degC' => '35'],['water_outlet_degC' => '7','ambient_degC' => '35','required_cooling_kW' => '0']] as $bad) $reject(fn() => $comparison->compare($ref,$others,$bad),'Invalid point '.json_encode($bad));
+	$reject(fn() => (new Items_Service_SelectionComparison('unknown_method'))->compare($ref,$others),'Unregistered method');
+
+	// The service checks the technical rights and tenant itself: missing rights, guests and websites get nothing.
+	$rights = $db->fetchOne('SELECT items FROM permission WHERE userid = 50');
+	foreach([['technicaldataset','view'],['technicaldataset','import'],['item','edit'],['item','view']] as [$resource,$action]) {
+		$p = json_decode($rights,true); $p[$resource] = array_values(array_diff($p[$resource],[$action])); $db->update('permission',['items' => json_encode($p)],'userid = 50');
+		technicalContext(50,500); $reject(fn() => $comparison->compare($ref,$others),'Comparison without '.$resource.' '.$action);
+	}
+	$db->update('permission',['items' => $rights],'userid = 50');
+	technicalContext(50,500); Zend_Auth::getInstance()->clearIdentity(); $reject(fn() => $comparison->compare($ref,$others),'Guest comparison');
+	technicalContext(50,500); Zend_Registry::set('SiteContext',new DEEC_Site_Context(['id' => 1,'clientid' => 500],[],['catalog','inquiry'])); $reject(fn() => $comparison->compare($ref,$others),'Website comparison');
+	technicalContext(20,200); $f = $comparison->compare($ref,$others); $check(array_diff_key($f['reference'],['itemid' => 1]) === $neutral && !array_filter($f['items'],fn($e) => isset($e['sku'])),'Other tenant compares tenant 500 articles');
+	technicalContext(51,501,500); $check($comparison->compare($ref,$others)['reference']['status'] === 'suitable','Authorized parent-child comparison lost');
+	technicalContext(51,501); $check(array_diff_key($comparison->compare($ref,$others)['reference'],['itemid' => 1]) === $neutral,'Unshared child compares parent articles');
+	technicalContext(50,500);
+	$db->delete('item',['id IN (?)' => [$plain,$deleted]]);
+	$check($tables() === $before,'Comparison changed stored data');
+	echo "PASS: technical comparison with a reference article: standard and stated points, limits, glycol, neutral foreign IDs, bounds and rights\n";
+})();
