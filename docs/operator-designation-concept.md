@@ -31,13 +31,46 @@ controls the server or its database, not from a role inside the application.
      only where the update gates already refuse (unknown schema, history without 038);
    - with `--list` prints the candidates (ID, user name, tenant) for the server operator only.
    The update page and the terminal message of the update would then name this command next to the SQL statement.
-2. **Proof of server control from the browser (needs a business decision).** Before 038, the approving administrator
-   requests “designate me”. The page shows a one-time code; the server operator places it in a file below `configs/`
-   (or runs option 1 with the code). The next request verifies code, account, expiry and that the account is still an
-   active administrator, then designates exactly that account. This keeps the server as the source of trust but makes
-   the approving account a pre-filled candidate, so it changes the basic rule and needs approval.
+2. **Option of the update command (convenience on top of 1, no rule change).** The terminal command the update page
+   already shows (`tools/update-hosting.php --command=execute --request=<id>`, and the worker's tick) accepts
+   `--operator=<id>`. It validates the account as in option 1 before the run and, only when this run completes 038 and
+   no operator exists, marks exactly that account inside the same maintenance before the release. The account is typed
+   by the server operator, never pre-filled from the approving session. It covers only the first run of 038; a later
+   loss of every operator (for example two operators deleting each other, fixed separately for 1.2.1) still needs
+   option 1 or the statement.
 3. **Rejected:** designating all administrators, the approving administrator, the first account or the lowest ID
-   automatically; lifting maintenance without an operator; a designation field in the user form.
+   automatically; lifting maintenance without an operator; a designation field in the user form; any HTTP endpoint or
+   recovery path for the designation; new permanent credentials.
+4. **Rejected under the current constraint (no designation over HTTP or public routes): proof of server control from
+   the browser.** Before 038 the approving administrator would request “designate me”, the page would show a one-time
+   code, the server operator would place it below `configs/`, and the next request would designate that account. It
+   keeps the server as the source of trust but adds an HTTP step and makes the approving account a pre-filled
+   candidate; it could only be reconsidered if the user explicitly lifts that rule.
+
+## Comparison (review 2026-12-21)
+
+| | Statement (today) | 1 Terminal command | 2 Option of the update command | 4 Code from the browser (rejected) |
+|---|---|---|---|---|
+| Trust anchor | database access | server shell | server shell plus approved request | server file access plus browser session |
+| Validates the account | no (the statement's `WHERE`) | yes | yes | yes |
+| Covers later loss of all operators | yes | yes | no | yes |
+| New entry point | none | CLI only | CLI option | HTTP step, excluded today |
+| Steps for the server operator | open a database client | one command | none extra | copy a code |
+
+Binding for every variant (Security review): only explicitly named accounts become operators, nothing designates
+automatically, and administrator rights stay as they are. `tools/designate-operator.php` does not exist yet; options 1
+and 2 are implemented only after a separate approval, and 1.2.1 does not depend on them. Installations that already
+designated their operator (such as the production installation updated to 1.2.0) need none of this.
+
+## Conditions for options 1 and 2 (Security review)
+
+- First line `PHP_SAPI === 'cli'`, and the web server denies `tools/`; an HTTP test shows 403 or 404.
+- Exactly one numeric account ID, no matching by name or pattern.
+- The account must be active, not deleted and an administrator (`admin = 1`); otherwise nothing changes.
+- Idempotent; a log line with account ID and time, never a password, DSN or token.
+- No stored credentials; database access from the installation configuration as `tools/migrate.php` does.
+- Option 2 acts only in the run that completes 038 while no operator exists: an `--operator` left in a worker cron
+  line designates nothing on later ticks (test: a second tick after 038 without operator designates nobody).
 
 ## Tests a later implementation needs
 
