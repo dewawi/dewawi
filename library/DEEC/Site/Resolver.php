@@ -39,10 +39,12 @@ class DEEC_Site_Resolver
 		$requestPath = (string)($options['requestPath'] ?? '');
 		if ($authority === null || !str_contains($requestPath, '/' . DEEC_Site_Preview::PATH . '/')) return null;
 		$candidates = ['active' => [], 'inactive' => []];
-		foreach ($this->getSites() as $shop) {
+		// Active websites claim their address even while their tenant is deleted; only inactive websites of tenants that are not deleted are previewed.
+		foreach (['active' => $this->getReservedSites(), 'inactive' => $this->getSites()] as $state => $sites) foreach ($sites as $shop) {
 			$shopData = is_array($shop) ? $shop : $shop->toArray();
+			if ($state === 'inactive' && !empty($shopData['activated'])) continue;
 			$canonical = DEEC_Site_Context::parseCanonicalUrl((string)($shopData['url'] ?? ''));
-			if ($canonical !== null && $this->authorityMatches($authority, $canonical)) $candidates[empty($shopData['activated']) ? 'inactive' : 'active'][] = [$shopData, $canonical];
+			if ($canonical !== null && $this->authorityMatches($authority, $canonical)) $candidates[$state][] = [$shopData, $canonical];
 		}
 		$addresses = self::administrationAddresses();
 		$matches = $this->matchRequestPath($candidates['inactive'], $requestPath);

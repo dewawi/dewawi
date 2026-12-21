@@ -200,6 +200,13 @@ $owner = (int)$pdo->query('SELECT clientid FROM shop WHERE id = 6')->fetchColumn
 $pdo->exec('UPDATE client SET deleted = 1 WHERE id = ' . $owner);
 check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) === null, 'Inactive website of a deleted tenant resolved for its preview');
 $pdo->exec('UPDATE client SET deleted = 0 WHERE id = ' . $owner);
+// The active website of a deleted tenant keeps its address reserved: no inactive website of another tenant is previewed there.
+$pdo->exec("INSERT INTO shop (id, url, title, clientid, activated, deleted) VALUES (30, 'https://three.test', 'Reserved address', 1, 0, 0)");
+check($resolver->resolvePreview('three.test', ['requestPath' => '/_preview/52']) === null, 'Inactive website previewed over an active website');
+$pdo->exec('UPDATE client SET deleted = 1 WHERE id = 3');
+check($resolver->resolvePreview('three.test', ['requestPath' => '/_preview/52']) === null && $resolver->resolveByHost('three.test') === null, 'Inactive website previewed at the reserved address of a deleted tenant');
+$pdo->exec('UPDATE client SET deleted = 0 WHERE id = 3');
+$pdo->exec('DELETE FROM shop WHERE id = 30');
 file_put_contents($ini, "[administration]\nurl[] = \"not an address\"\n");
 check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) === null, 'Unclear operator file resolved an inactive website');
 unlink($ini);
