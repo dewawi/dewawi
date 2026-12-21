@@ -350,9 +350,10 @@ $(function () {
 			$('form[data-mail-unread]').prop('hidden', false);
 		});
 	}
-	// While an AI check waits or runs, its section is read again a limited number of times; reading changes nothing. A new
-	// round (after a request of the page) ends the one before.
-	var aiRound = 0;
+	// While an AI check waits or runs, its section is read again a limited number of times, every 5 seconds for two minutes,
+	// then every 15 seconds until a check that hangs has been ended as unclear (AiWorker::STALE); reading changes nothing.
+	// A new round (after a request of the page) ends the one before.
+	var aiRound = 0, AI_ROUNDS = 60;
 	var refreshAi = function (rounds, round) {
 		var $ai = $('[data-mail-ai]');
 		if (round === undefined) round = ++aiRound;
@@ -364,9 +365,9 @@ $(function () {
 				$ai.replaceWith($($.parseHTML(html.trim())));
 				refreshAi(rounds - 1, round);
 			});
-		}, 5000);
+		}, AI_ROUNDS - rounds < 24 ? 5000 : 15000);
 	};
-	refreshAi(24);
+	refreshAi(AI_ROUNDS);
 	// Mit KI prüfen (and checking again) from the message page: the check is made at once and its section replaced, no
 	// reload; when no answer comes, the page is read again and shows the state.
 	$(document).on('submit', 'section#mail-ai[data-mail-ai-running] form[action$="/analyse"]', function (event) {
@@ -377,7 +378,7 @@ $(function () {
 		$(form).prop('hidden', true).before($('<p role="status" data-mail-ai-sending>').text($section.attr('data-mail-ai-running')));
 		$.ajax({ url: form.action, type: 'POST', data: $(form).serialize(), dataType: 'html', dewawiBackground: true }).done(function (html) {
 			$section.replaceWith($($.parseHTML(html.trim())));
-			refreshAi(24);
+			refreshAi(AI_ROUNDS);
 		}).fail(function () { window.location.reload(); });
 	});
 	// "Aktualisieren" of a pending reply suggestion leads to this page and its anchor; on the same address the browser would

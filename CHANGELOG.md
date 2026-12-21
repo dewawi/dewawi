@@ -126,6 +126,12 @@ Migrationsübergang 1.2.1 → 1.2.2.
   wenn alle übrigen Werte übereinstimmen; Artikelnummer und Artikel-ID werden einmalig nachgetragen.
 - Kontakte, Reiter *Verlauf*: Nach dem Löschen oder Kopieren eines Belegs im Verlauf sprang die Ansicht auf den
   ersten Abschnitt (Angebote) zurück, statt im zuletzt gewählten Abschnitt zu bleiben (seit 1.1.5).
+- E-Mail, KI-Prüfung und Antwortvorschlag sofort: Ein unerwarteter interner Fehler endet nicht mehr in einer
+  Serverfehlerseite oder einer dauerhaft „laufenden“ Prüfung, sondern als fehlgeschlagen mit verständlichem Grund
+  (vor dem KI-Aufruf ohne Kosten, danach mit Hinweis auf mögliche Kosten). Abbrüche durch Datenbankfehler oder
+  Zeitlimit werden sofort als unklar beendet, die Verarbeitungsplätze freigegeben; nichts wird automatisch
+  wiederholt, ein vorhandenes Ergebnis und eine überarbeitete Fassung bleiben. Siehe
+  [Sofortverarbeitung](docs/mail-inbox.md).
 
 ## 1.2.1 – 21.12.2026
 

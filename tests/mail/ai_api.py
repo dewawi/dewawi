@@ -12,6 +12,7 @@ Without such namespaces the proof is reported as not verified (open); nothing fa
 """
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -163,7 +164,8 @@ try:
           and result['suggested']['done'] == 1 and result['done'] == 2 and len(sent) == 3 and [json.loads(php('state', str(job['id'])))['state'] for job in jobs] == ['done', 'done'],
           f'suggestion and checks in one run: {asked} {code} {result} {written} {outputs[-1][-300:]}')
     # A fault of one request (stored sources the worker cannot read) ends that request only, with a fixed reason and no
-    # request to the API; the next suggestion and the checks go on, and the failed request is not tried again.
+    # request to the API (aborted: nothing sent or counted); the next suggestion and the checks go on, and the failed
+    # request is not tried again.
     php('clear')
     broken, fine = json.loads(php('suggest', 'broken')), json.loads(php('suggest', 'fine'))
     php('damage', str(broken['id']))
@@ -173,10 +175,14 @@ try:
     code, result = cli()
     sent = requests()[before:]
     failed, written = json.loads(php('suggestion', str(broken['id']))), json.loads(php('suggestion', str(fine['id'])))
-    check(code == 0 and (failed['state'], failed['error'], failed['detail'], failed['started']) == ('failed', 'internal', 'code', None) and written['state'] == 'done'
+    check(code == 0 and (failed['state'], failed['error'], failed['detail'], failed['started']) == ('failed', 'aborted', 'code', None) and written['state'] == 'done'
           and json.loads(php('state', str(job['id'])))['state'] == 'done' and len(sent) == 2 and result['suggested']['internal'] == 1 and result['suggested']['done'] == 1,
           f'one faulty request does not block the others: {code} {result} {failed} {written} {outputs[-1][-300:]}')
-    check(not any(word in outputs[-1] for word in ['Worker runtime error', 'offset', 'Exception', '.php']), f'no internal details: {outputs[-1][-300:]}')
+    # For the operator only the class and the place of the fault, in a fixed line; never its message or a trace.
+    place = re.compile(r'^Mail reply suggestion ended by an internal fault: [A-Za-z_\\]+ at [A-Za-z0-9_.-]+\.php:[0-9]+$')
+    logged = [line for line in outputs[-1].splitlines() if line.startswith('Mail reply suggestion ended')]
+    rest = '\n'.join(line for line in outputs[-1].splitlines() if not place.match(line))
+    check(len(logged) == 1 and place.match(logged[0]) and not any(word in rest for word in ['Worker runtime error', 'offset', 'Exception', '.php', '#0']), f'no internal details: {outputs[-1][-300:]}')
     before = len(requests())
     code, result = cli()
     check(code == 0 and result['calls'] == 0 and len(requests()) == before and json.loads(php('suggestion', str(broken['id'])))['state'] == 'failed', f'not tried again: {result}')

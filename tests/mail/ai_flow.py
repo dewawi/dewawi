@@ -222,7 +222,8 @@ script = r'''
   // The request is sent by the page and its section replaced, without loading the page again.
   step='request';frame.contentWindow.kept=1;button.click();
   check(await wait(()=>doc().querySelector('#mail-ai[data-mail-ai]')&&doc().querySelector('#mail-ai').textContent.includes(T.waiting),15000)&&frame.contentWindow.kept===1,'Waiting, refreshed in the background, no reload');
-  await new Promise(resolve=>setTimeout(resolve,200000));
+  // 24 reads every 5 seconds, then 36 every 15 seconds (until a hanging check is ended as unclear), then none.
+  await new Promise(resolve=>setTimeout(resolve,720000));
   check(doc().querySelector('#mail-ai').textContent.includes(T.waiting)&&!overflow(),'Still waiting after the bounded refresh');
   const polls=frame.contentWindow.performance.getEntriesByType('resource').filter(entry=>entry.name.includes('/mail/index/hint/')).length;
   result.textContent='PASS: tag and urgent filter, hint area with the check notice, request without a dialog, bounded refresh|'+polls;
@@ -242,12 +243,12 @@ $db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => ''' + str(box) + r''
 	'rawpath' => 'files/mail/aiflow/new' . $uid, 'rawsize' => 1, 'rawsha256' => str_repeat('a', 64), 'created' => $now, 'workstate' => 'open']); echo (int)$db->lastInsertId();''')
         (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
                                          % (width, script.replace('LOCALE', locale).replace('BOX', str(box)).replace('NEWID', str(fresh)).replace('TEXT', json.dumps(text))))
-        browser = subprocess.run(chromium + ['--virtual-time-budget=400000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-ai-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=240)
+        browser = subprocess.run(chromium + ['--virtual-time-budget=800000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-ai-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=240)
         match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
         check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
         outcome, refreshed = match.group(1).split('|')
         refreshed = int(refreshed)
-        check(refreshed == 24 and job(fresh)['state'] == 'waiting', f'Bounded refresh: {refreshed} requests')
+        check(refreshed == 60 and job(fresh)['state'] == 'waiting', f'Bounded refresh: {refreshed} requests')
         print(f'{locale} {width}px: {outcome} ({refreshed} refreshes)')
         query = f'actor=1701&tenant=1&locale={locale}'
         for name, path in [('ai-list', f'/mail/index?mailbox={box}&{query}'), ('ai-message', f'/mail/index/message/id/{URGENT}?{query}'), ('ai-request', f'/mail/index/message/id/{fresh}?{query}'),

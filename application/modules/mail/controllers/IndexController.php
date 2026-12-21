@@ -387,7 +387,7 @@ class Mail_IndexController extends Zend_Controller_Action
 					$notice = 'suggest_draft_changed';
 				}
 			} else throw new RuntimeException('MAIL_NOT_FOUND', 404);
-		} catch (Exception $exception) { return $this->failure($exception); }
+		} catch (Throwable $exception) { return $this->failure($exception); }
 		$this->back(['action' => 'message', 'id' => $id] + $context + ['notice' => $notice]);
 	}
 
@@ -438,7 +438,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			if (in_array($outcome, ['requested', 'repeated'], true)) $this->now(static fn(Zend_Db_Adapter_Abstract $db, int $clientId, int $userId, callable $providers): string
 				=> (new Mail_Service_AiWorker($db))->now($clientId, $userId, $id, $providers));
 			if ($this->getRequest()->isXmlHttpRequest()) return $this->section('ai', $this->inbox()->message($id), $context);
-		} catch (Exception $exception) { return $this->failure($exception); }
+		} catch (Throwable $exception) { return $this->failure($exception); }
 		$this->back(['action' => 'message', 'id' => $id] + $context);
 	}
 
@@ -489,7 +489,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 405);
 			$message = $this->inbox()->message($this->id('id'));
 			$this->section('ai', $message, $this->context($this->getRequest()->getQuery()));
-		} catch (Exception $exception) { $this->failure($exception); }
+		} catch (Throwable $exception) { $this->failure($exception); }
 	}
 
 	/**
@@ -932,14 +932,18 @@ class Mail_IndexController extends Zend_Controller_Action
 		try { return new DateTimeZone((string)($config['timezone'] ?? 'UTC')); } catch (Exception $exception) { return new DateTimeZone('UTC'); }
 	}
 
-	private function failure(Exception $exception): void
+	private function failure(Throwable $exception): void
 	{
 		$code = DEEC_UpdateDatabase::unavailable($this->getResponse(), $exception, $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405, 409], true) ? $exception->getCode() : 500);
+		// A request of the AI (a check, a reply suggestion) that failed changed nothing the message page would not show: back there.
+		$ai = in_array($this->getRequest()->getActionName(), ['analyse', 'hint', 'suggest'], true);
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
 		if ($code === 405) $this->getResponse()->setHeader('Allow', $this->getRequest()->getActionName() === 'suggest' ? 'GET, HEAD, POST' : (in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'attachmentcheck', 'file'], true) ? 'POST' : 'GET, HEAD'), true);
-		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => 'MAIL_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND');
+		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => $ai ? 'MAIL_AI_REQUEST_FAILED' : 'MAIL_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND');
+		$id = $this->getRequest()->getParam('id');
+		$this->view->mailBack = $ai && $code === 500 && is_scalar($id) && preg_match('/^[1-9]\d{0,9}$/D', (string)$id) ? (int)$id : null;
 		$this->_helper->viewRenderer->setRender('error');
 	}
 }

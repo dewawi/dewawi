@@ -1,2 +1,3 @@
 <p class="dw-alert dw-alert--danger" role="alert"><?php echo $this->escape($this->mailError); ?></p>
+<?php if ($this->mailBack): ?><p><a href="<?php echo $this->escape($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => $this->mailBack], 'default', true)); ?>"><?php echo $this->escape($this->translate('MAIL_BACK_MESSAGE')); ?></a></p><?php endif; ?>
 <p><a href="<?php echo $this->escape($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'index'], 'default', true)); ?>"><?php echo $this->escape($this->translate('MAIL_BACK')); ?></a></p>

@@ -928,7 +928,7 @@ TEXT;
 			try { $outcome = self::process($db, $job, $providers, $pauses + $blocked, $called, $error); }
 			catch (Throwable $fault) {
 				$result['internal']++;
-				$outcome = self::internal($db, $job, $fault);
+				$outcome = self::internal($db, $job, $fault, (bool)$called);
 			}
 			if ($outcome === 'key') $error = 'key';
 			if ($called) {
@@ -956,21 +956,49 @@ TEXT;
 		if (Mail_Service_Ai::settings()['stop'] !== null) return 'stopped';
 		$job = $db->fetchRow("SELECT * FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ? AND state = 'queued'", [$clientId, $messageId, $userId]);
 		if (!$job) return 'gone';
-		return Mail_Service_AiWorker::interactive($db, $clientId, $userId, static function () use ($db, $job, $providers): string {
-			try { return self::process($db, $job, $providers, Mail_Service_AiWorker::pauses($db)); }
-			catch (Throwable $fault) { return self::internal($db, $job, $fault); }
+		// A request that ends without an outcome after it reserved the call (a fault of the database, a fatal error, the time
+		// limit) ends the suggestion as interrupted at once instead of running until the clean-up of run(); a revision keeps
+		// its text. Not repeated on its own: whether the call was billed is unclear.
+		[$called, $ended] = [false, false];
+		register_shutdown_function(static function () use ($db, $job, &$called, &$ended): void {
+			if ($called && !$ended) try { self::abandon($db, $job); } catch (Throwable) {}
 		});
+		return Mail_Service_AiWorker::interactive($db, $clientId, $userId, static function () use ($db, $job, $providers, &$called, &$ended): string {
+			try { $outcome = self::process($db, $job, $providers, Mail_Service_AiWorker::pauses($db), $called); }
+			catch (Throwable $fault) { $outcome = self::internal($db, $job, $fault, $called); }
+			$ended = true;
+			return $outcome;
+		});
+	}
+
+	// A suggestion this request reserved and left without an outcome, as run() ends it later when it runs too long. A
+	// transaction a fatal error left open is rolled back first, or the change would end with it.
+	private static function abandon(Zend_Db_Adapter_Abstract $db, array $job): void
+	{
+		if ($db->getConnection()->inTransaction()) $db->rollBack();
+		$db->update('mailsuggest', ['state' => 'failed', 'error' => 'interrupted', 'finished' => $job['text'] !== null ? $job['finished'] : gmdate('Y-m-d H:i:s')],
+			['id = ?' => (int)$job['id'], 'generation = ?' => (int)$job['generation'], 'state = ?' => 'running']);
 	}
 
 	/**
 	 * A fault of this request ends this request only, with a fixed reason and nothing of the error, and it is not tried
-	 * again; suggestions of others and the checks go on. A fault of the database still ends the run (rethrown).
-	 * @return string failed, or kept when the suggestion changed meanwhile
+	 * again; suggestions of others and the checks go on. aborted before the call was reserved ($called false: nothing was
+	 * sent or counted), internal after it, counted with the failures of the day (whether it was billed is unclear); detail
+	 * code (an error of the program) or runtime. A revision keeps its text. A fault of the database still ends the run
+	 * (rethrown). @return string failed, or kept when the suggestion changed meanwhile
 	 */
-	private static function internal(Zend_Db_Adapter_Abstract $db, array $job, Throwable $fault): string
+	private static function internal(Zend_Db_Adapter_Abstract $db, array $job, Throwable $fault, bool $called): string
 	{
 		if ($fault instanceof Zend_Db_Exception || $fault instanceof PDOException || $db->getConnection()->inTransaction()) throw $fault;
-		return $db->update('mailsuggest', ['state' => 'failed', 'error' => 'internal', 'detail' => $fault instanceof Error ? 'code' : 'runtime', 'finished' => $job['text'] !== null ? $job['finished'] : gmdate('Y-m-d H:i:s')],
+		$detail = $fault instanceof Error ? 'code' : 'runtime';
+		// For the operator where it happened, never a message text or content.
+		error_log('Mail reply suggestion ended by an internal fault: ' . get_class($fault) . ' at ' . basename($fault->getFile()) . ':' . $fault->getLine());
+		if ($called) {
+			$day = gmdate('Y-m-d');
+			$db->query('UPDATE mailaiusage SET failures = failures + 1 WHERE clientid = ? AND day = ?', [(int)$job['clientid'], $day]);
+			$db->query("INSERT INTO mailaifailure (clientid, day, error, detail, count) VALUES (?, ?, 'internal', ?, 1) ON DUPLICATE KEY UPDATE count = count + 1", [(int)$job['clientid'], $day, $detail]);
+		}
+		return $db->update('mailsuggest', ['state' => 'failed', 'error' => $called ? 'internal' : 'aborted', 'detail' => $detail, 'finished' => $job['text'] !== null ? $job['finished'] : gmdate('Y-m-d H:i:s')],
 			['id = ?' => (int)$job['id'], 'generation = ?' => (int)$job['generation'], "state IN ('queued', 'running')"]) ? 'failed' : 'kept';
 	}
 

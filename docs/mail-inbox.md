@@ -1473,7 +1473,19 @@ moment is queued at once) and then stays queued for the worker
 120 seconds (`set_time_limit` only for it; provider timeout 60 seconds). A provider error, timeout or
 refusal of one immediate call is treated exactly like one of the worker (pause, retry after 2 and 10
 minutes for checks, *unclear* never repeated, failed suggestions with *Neuen Vorschlag schreiben*);
-the reason is shown in plain words. A daily limit reached, a pause, a missing key or the operator
+the reason is shown in plain words. An unexpected fault of DEWAWI in an immediate request ends that
+check or suggestion as failed with a fixed reason, never as a server error page for the page's own
+request and never as an endless *wird geprüft*: before the call was reserved as *aborted* (nothing sent
+or counted), after it as *internal* (detail *code* or *runtime*; counted with the day's failures, as the
+call may have been billed). A fault of the database or a fatal error (the time limit of PHP) after the
+reservation ends it at once as *unclear* (suggestions: *interrupted*; a revision keeps the version before)
+instead of only after the ten-minute clean-up, and the slots are released. None of these is repeated by
+the worker or by itself; the user asks again (a new generation, so a late outcome of the older one changes
+nothing), and *Erneut versuchen* names the possible extra cost. An earlier result stays. The log names
+only the class and the file and line of the fault. A request whose answer is an error page (the page
+without its script) offers *Zurück zur Nachricht*; with the script the page reads its state again. The
+message page reads a waiting or running check every 5 seconds for two minutes, then every 15 seconds
+until a hanging check has been ended as *unclear*. A daily limit reached, a pause, a missing key or the operator
 stop leave the request queued with the reason (e.g. *Das Tageskontingent ist ausgeschöpft; der Vorschlag
 folgt nach dem Tageswechsel (UTC) oder verfällt nach 24 Stunden.*). Such a request then reads *Vorschlag (…) ist angefordert.* without
 the promise *wird gleich geschrieben*; a pause after a provider error (5 or 15 minutes, or `retry-after`)
@@ -1509,7 +1521,9 @@ extra), `type` (no string or not valid text), `value` (category, urgency or repl
 values) or `summary_empty`; `summary_long` (over 300 characters, counted until a too long summary was
 left out instead) and `length` (summary empty or a text too long, before version 3) stay readable
 in the history. Other errors (`timeout`, `network`, `tls`,
-`auth`, `ratelimit`, `server`, `request`, `refused`, `unclear`) are counted without a reason.
+`auth`, `ratelimit`, `server`, `request`, `refused`, `unclear`) are counted without a reason. A fault of
+DEWAWI after the call is `internal` with `code` (an error of the program) or `runtime` (an exception);
+one before the call (`aborted`, same reasons) made no call and is only kept on the message.
 `--mode=status` adds `reasons` (failed messages by `error.reason`) and per tenant `failures_today`
 (today's failed calls by error and reason, for example `{"invalid.max_tokens": 6, "timeout": 1}`);
 the setup page *Künstliche Intelligenz* shows today's and this month's failed calls by reason,
@@ -2214,8 +2228,9 @@ under way stays counted and its text is dropped.
   wait. A request not written within a day is dropped; a call without an end after ten minutes
   counts as interrupted. While the operator stops the AI, nothing is written. A fault while one
   request is processed (a damaged stored request, a part of the application that cannot be loaded)
-  ends that request only as *internal* (detail *code* or *runtime*; nothing of the error is stored
-  or printed, the run output counts it under `suggested.internal`); it is not tried again, the user
+  ends that request only, as *aborted* before the call and *internal* after it (detail *code* or
+  *runtime*; of the error only its class and place are logged, its message is neither stored nor printed; the run output counts both under
+  `suggested.internal`); it is not tried again, the user
   may request anew, and the other requests and the checks go on. A fault of the database still ends
   the run. When the command ends with exit code 1 it prints only a fixed category and what to check:
   *database* (connection, schema migration state), *application* (files of the installed version

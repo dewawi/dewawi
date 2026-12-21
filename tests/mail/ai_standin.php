@@ -8,6 +8,8 @@
  * DEEC_Ai_Provider, and may wait first: "delay" seconds, or "hold" until <dir>/ai-release exists (at most 60 s), and run
  * "sql" (synthetic test data only) before it answers, so a test can change rights or data during the call. With "record"
  * it also writes what it was sent (instruction and content) to <dir>/ai-prompts.log, for checks of synthetic data only.
+ * "throw" ("runtime" or "error") ends the call with an unexpected fault of that kind, "fatal" ends the whole request
+ * there with the time limit of PHP (a fatal error: only shutdown functions run), each after the call is logged as ended.
  */
 final class MailAiStandIn implements DEEC_Ai_Provider
 {
@@ -37,6 +39,10 @@ final class MailAiStandIn implements DEEC_Ai_Provider
 		if (!empty($answer['delay'])) usleep((int)($answer['delay'] * 1000000));
 		if (!empty($answer['sql'])) Mail_Model_Database::adapter()->query($answer['sql']);
 		file_put_contents($this->dir . '/ai-ends.log', json_encode(['client' => $this->client, 'kind' => $kind, 'at' => microtime(true)]) . "\n", FILE_APPEND | LOCK_EX);
+		if (($answer['throw'] ?? '') === 'runtime') throw new RuntimeException('Stand-in fault');
+		if (($answer['throw'] ?? '') === 'error') throw new Error('Stand-in fault');
+		// As in production: errors are not displayed, so the fatal error ends the request with status 500.
+		if (!empty($answer['fatal'])) { ini_set('display_errors', '0'); set_time_limit(1); for (;;); }
 		$status = $answer['status'] ?? 'ok';
 		if ($status !== 'ok') return ['status' => $status, 'usage' => null] + ($status === 'invalid' ? ['reason' => 'schema'] : []);
 		$data = $answer['data'] ?? ($kind === 'suggest' ? ['reply' => "Guten Tag,\n\nvielen Dank für Ihre Nachricht. Wir melden uns mit dem Termin [Datum].\n\nMit freundlichen Grüßen", 'missing' => 'Termin eintragen']

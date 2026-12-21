@@ -66,7 +66,8 @@ final class Mail_Service_AiWorker
 				$result['blocked'][$client] = 'key';
 				continue;
 			}
-			$outcome = $this->process($job, $access, $provider, $called, $error);
+			try { $outcome = $this->process($job, $access, $provider, $called, $error); }
+			catch (Throwable $fault) { $outcome = $this->internal($job, $fault, (bool)$called); }
 			if ($outcome === 'limit') $full[] = $client;
 			if ($outcome === 'bulk') $bulk[] = $client;
 			if ($outcome === 'changed' && ($changes[$client] = ($changes[$client] ?? 0) + 1) >= self::CHANGES) $full[] = $client;
@@ -102,6 +103,9 @@ final class Mail_Service_AiWorker
 	 * while it is still unsent, with the tenant's own access and within its daily limit; never while the operator stopped
 	 * the service or the access is paused. An item someone else (the cron, another window) reserved first is left to them.
 	 * @param callable(int, array): ?DEEC_Ai_Provider $providers as for run()
+	 * A fault of DEWAWI ends the check as failed (internal()); a request that ends without an outcome after it reserved the
+	 * call (a fault of the database, a fatal error, the time limit) leaves it as unclear at once (abandon()) instead of
+	 * running until the worker's clean-up. Neither is repeated on its own: whether the call was billed is unclear.
 	 * @return string done, failed, waiting, manual, discarded, kept or gone (see process()); limit, changed, stopped, paused,
 	 *         key or busy (no free slot, interactive()): the item stays for the cron
 	 */
@@ -114,9 +118,17 @@ final class Mail_Service_AiWorker
 		$access = Mail_Service_Ai::access($this->db, $clientId);
 		if (!$access['active']) return 'gone';
 		if (isset(self::pauses($this->db)[$clientId])) return 'paused';
-		return self::interactive($this->db, $clientId, $userId, function () use ($job, $access, $providers): string {
-			$provider = $providers((int)$job['clientid'], $access);
-			return $provider instanceof DEEC_Ai_Provider ? $this->process($job, $access, $provider) : 'key';
+		[$called, $ended] = [false, false];
+		register_shutdown_function(function () use ($job, &$called, &$ended): void {
+			if ($called && !$ended) try { $this->abandon($job); } catch (Throwable) {}
+		});
+		return self::interactive($this->db, $clientId, $userId, function () use ($job, $access, $providers, &$called, &$ended): string {
+			try {
+				$provider = $providers((int)$job['clientid'], $access);
+				$outcome = $provider instanceof DEEC_Ai_Provider ? $this->process($job, $access, $provider, $called) : 'key';
+			} catch (Throwable $fault) { $outcome = $this->internal($job, $fault, $called); }
+			$ended = true;
+			return $outcome;
 		});
 	}
 
@@ -223,6 +235,38 @@ final class Mail_Service_AiWorker
 			return 'waiting';
 		}
 		return $this->finish($job, 'running', ['state' => 'failed', 'error' => $status, 'detail' => $detail]) ? 'failed' : 'kept';
+	}
+
+	/**
+	 * A fault of DEWAWI in one check (not of the database) ends that check only: failed with a fixed reason and nothing of
+	 * the error; aborted before the call was reserved ($called false, nothing was sent or counted), internal after it, when
+	 * it is counted with the failures of the day and not repeated on its own (whether the call was billed is unclear).
+	 * detail: code (an error of the program) or runtime (an exception). An earlier result stays; further checks go on. A
+	 * fault of the database is rethrown. @return string failed, or kept when the check changed meanwhile
+	 */
+	private function internal(array $job, Throwable $fault, bool $called): string
+	{
+		if ($fault instanceof Zend_Db_Exception || $fault instanceof PDOException || $this->db->getConnection()->inTransaction()) throw $fault;
+		$detail = $fault instanceof Error ? 'code' : 'runtime';
+		// For the operator where it happened, never a message text or content.
+		error_log('Mail AI check ended by an internal fault: ' . get_class($fault) . ' at ' . basename($fault->getFile()) . ':' . $fault->getLine());
+		if ($called) {
+			$day = gmdate('Y-m-d');
+			$this->db->query('UPDATE mailaiusage SET failures = failures + 1 WHERE clientid = ? AND day = ?', [(int)$job['clientid'], $day]);
+			$this->db->query("INSERT INTO mailaifailure (clientid, day, error, detail, count) VALUES (?, ?, 'internal', ?, 1) ON DUPLICATE KEY UPDATE count = count + 1",
+				[(int)$job['clientid'], $day, $detail]);
+		}
+		return $this->db->update('mailai', ['state' => 'failed', 'error' => $called ? 'internal' : 'aborted', 'detail' => $detail, 'nextattempt' => null, 'finished' => gmdate('Y-m-d H:i:s')],
+			['id = ?' => (int)$job['id'], 'generation = ?' => (int)$job['generation'], "state IN ('queued', 'waiting', 'running')"]) ? 'failed' : 'kept';
+	}
+
+	// A check this request reserved and left without an outcome: unclear, as the clean-up would leave it later (clean()). A
+	// transaction a fatal error left open is rolled back first, or the change would end with it.
+	private function abandon(array $job): void
+	{
+		if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
+		$this->db->update('mailai', ['state' => 'failed', 'error' => 'unclear', 'detail' => null, 'nextattempt' => null, 'finished' => gmdate('Y-m-d H:i:s')],
+			['id = ?' => (int)$job['id'], 'generation = ?' => (int)$job['generation'], 'state = ?' => 'running']);
 	}
 
 	/**

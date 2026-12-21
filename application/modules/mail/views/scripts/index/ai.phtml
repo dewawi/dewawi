@@ -63,7 +63,7 @@ $queuedNote = fn() => '<p role="status">' . $e($this->translate($job['origin'] =
 	<?php elseif ($state === 'failed'): ?>
 	<p role="status"><?php echo $e($this->translate('MAIL_AI_FAILED')); ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_ERROR_' . strtoupper((string)$job['error']))); ?></span></p>
 	<?php if ($ai['canrequest']): ?>
-	<?php if ($job['error'] === 'unclear'): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_RETRY_COST')); ?></p><?php endif; ?>
+	<?php if (in_array($job['error'], ['unclear', 'internal'], true)): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_RETRY_COST')); ?></p><?php endif; ?>
 	<?php echo $form('MAIL_AI_RETRY'); ?>
 	<?php elseif ($ai['reader']): ?>
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_READER')); ?></p>
