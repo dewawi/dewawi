@@ -685,8 +685,11 @@ check($offer['count'] === 26 && $offer['take'] === 26 && $offer['canwork'] && $o
 check($inbox(1551)->messages($stockBox, 1, Mail_Model_Inbox::filter(['aistate' => 'unchecked']), $utc)['total'] === 26 && $jobs() === 2 && $bulks() === 0,
 	'The filter shows the same 26; showing the offer creates nothing');
 // Only the single shared INBOX of a mailbox with hints, for its members; editors start, others see no start.
-check($inbox(1551)->bulkOffer(null, null, [], $utc) === null && $inbox(1551)->bulkOffer(null, ['id' => $stockBox, 'folder' => 'INBOX/Kunden', 'serverremoved' => null], [], $utc) === null
-	&& $inbox(1557)->bulkOffer($personal, null, [], $utc) === null && $inbox(1551)->bulkOffer($sales, null, [], $utc) === null, 'No offer for all inboxes, a subfolder, a personal mailbox without its owner\'s release or hints off');
+// All inboxes: the same messages in the mailboxes this editor may edit, bound to its own selection.
+$all = $inbox(1551)->bulkOffer(null, null, [], $utc);
+$each = array_sum(array_map(static fn(int $box) => $inbox(1551)->bulkOffer($box, null, [], $utc)['count'] ?? 0, [$info, $sales, $team, $stockBox]));
+check($all['mailbox'] === null && $all['count'] === $each && $all['count'] > 26 && $all['digest'] !== $offer['digest'] && $all['readonly'] === 0 && $inbox(1551)->bulkOffer(null, ['id' => $stockBox, 'folder' => 'INBOX/Kunden', 'serverremoved' => null], [], $utc) === null
+	&& $inbox(1557)->bulkOffer($personal, null, [], $utc) === null && $inbox(1551)->bulkOffer($sales, null, [], $utc) === null, 'All inboxes offer the messages of the editable mailboxes; no offer for a subfolder, a personal mailbox without its owner\'s release or hints off: ' . json_encode($all));
 check(fails(fn() => $inbox(1556, 2)->bulkOffer($stockBox, null, [], $utc)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1556, 2)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404'
 	&& fails(fn() => $inbox(1555)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1551, 2)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_DENIED/403'
 	&& fails(fn() => $inbox(1551)->bulkStart(null, ['id' => $stockBox, 'folder' => 'INBOX/Kunden', 'serverremoved' => null], [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404'
@@ -730,7 +733,7 @@ check($db->fetchRow("SELECT workstate, workuserid, folder FROM mailmessage WHERE
 check(fails(fn() => $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_AI_BULK_NONE' && fails(fn() => $inbox(1552)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_AI_BULK_NONE'
 	&& $jobs("state = 'queued'") === 26 && $bulks() === 1, 'A double click or a second editor queues nothing twice');
 $offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
-check($offer['count'] === 1 && $offer['progress'] === ['state' => 'active', 'total' => 26, 'processed' => 0, 'remaining' => 26, 'skipped' => 0, 'failed' => 0, 'unknown' => 0, 'finished' => null, 'delay' => null]
+check($offer['count'] === 1 && $offer['progress'] === ['state' => 'active', 'total' => 26, 'processed' => 0, 'remaining' => 26, 'skipped' => 0, 'failed' => 0, 'failures' => [], 'unknown' => 0, 'finished' => null, 'delay' => null]
 	&& $inbox(1551)->messages($stockBox, 1, Mail_Model_Inbox::filter(['aistate' => 'pending']), $utc)['total'] === 26, 'Progress, the pending filter and the later arrival as the only unchecked one');
 check($inbox(1554)->bulkOffer($stockBox, null, [], $utc)['progress']['remaining'] === 26, 'Readers see the progress');
 $hint = $inbox(1552)->hint($inbox(1552)->message($existing[20]));

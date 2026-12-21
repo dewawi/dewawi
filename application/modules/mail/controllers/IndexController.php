@@ -55,7 +55,7 @@ class Mail_IndexController extends Zend_Controller_Action
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
 				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
-				'checked' => $this->checked(), 'replyable' => $this->replyable($rows), 'previews' => $this->inbox()->previews(array_column($rows, 'id')), 'rowMoves' => $this->inbox()->rowMoves($rows)]
+				'uncheckable' => $this->inbox()->uncheckable($rows), 'checked' => $this->checked(), 'replyable' => $this->replyable($rows), 'previews' => $this->inbox()->previews(array_column($rows, 'id')), 'rowMoves' => $this->inbox()->rowMoves($rows)]
 				+ $this->status($mailboxes));
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -238,16 +238,15 @@ class Mail_IndexController extends Zend_Controller_Action
 		$this->back(['action' => 'index'] + $context + ['notice' => 'mark_' . $mark]);
 	}
 
-	// Stops the check of existing messages of the list's mailbox; back to the list.
+	// Stops the checks of existing messages of the list's mailbox, or of the list of all inboxes; back to the list.
 	public function bulkstopAction()
 	{
 		try {
 			$this->post();
 			$post = $this->getRequest()->getPost();
 			[$mailboxId, $folder] = $this->place($post);
-			$id = $folder ? (int)$folder['id'] : $mailboxId;
-			if ($id === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-			$this->inbox()->bulkStop($id);
+			// Without a place: the checks of the list of all inboxes, in the mailboxes this user may edit.
+			$this->inbox()->bulkStop($folder ? (int)$folder['id'] : $mailboxId);
 			$context = $this->context($post);
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(['action' => 'index'] + $context + ['notice' => 'ai_bulk_stopped']);

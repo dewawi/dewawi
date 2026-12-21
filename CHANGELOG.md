@@ -27,6 +27,12 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   Daten, mit den Rechten und Mandanten jedes Bereichs; auf Mobilgeräten eingeklappt. Der Verlauf zeigt nun
   auch die Aufgaben des Kontakts, die Seitenleiste bietet „Aufgabe erstellen“ und „Vorgang erstellen“.
   Siehe [docs/customer-overview.md](docs/customer-overview.md).
+- E-Mail: KI-Prüfung bestehender Nachrichten auch über *Alle Posteingänge*, nur in Postfächern, die der
+  Benutzer bearbeiten darf: ungeprüfte Nachrichten, fehlgeschlagene Prüfungen erneut oder geprüfte Nachrichten
+  noch einmal, je nach KI-Filter der Liste; ein bisheriges Ergebnis bleibt bis zu einem gültigen neuen.
+  Fehlschläge werden nach Ursache gruppiert und lassen sich gezielt wiederholen. Zeilen ohne Häkchen nennen den
+  Grund, das Häkchen im Spaltenkopf wählt alle auswählbaren Zeilen der Seite. Siehe
+  [docs/mail-inbox.md](docs/mail-inbox.md#ticked-messages-and-checking-again).
 
 ### Verbesserungen
 

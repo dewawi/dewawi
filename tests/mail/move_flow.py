@@ -128,7 +128,10 @@ status, body, _ = owner.get(f'/mail/index?mailbox={own}')
 bar = form(body)
 check(status == 200 and bar and bar['targets'] == ['archive', 'junk', 'trash'] and len(bar['picks']) == 50 and 'Verschieben im Postfach „Unterwegs“' in body
       and 'Alle 60 Nachrichten dieser Liste auswählen (alle Seiten)' in body and 'Gilt für alle Mitglieder' not in body, 'Owner: the bar names the mailbox, 50 rows to tick, three targets')
-check(form(owner.get('/mail/index')[1]) is None and 'name="pick[]"' not in owner.get('/mail/index')[1], 'All inboxes together: no move')
+# All inboxes together (the bare list now opens the inbox shown last, so the place is named): no move; ticks there are
+# for AI checks only.
+together = owner.get('/mail/index?all=1')[1]
+check((form(together) is None or form(together)['targets'] == []) and 'Verschieben im Postfach' not in together, 'All inboxes together: no move')
 page2 = form(owner.get(f'/mail/index?mailbox={own}&page=2')[1])
 check(page2 and len(page2['picks']) == 10 and page2['fields']['digest'] == bar['fields']['digest'] and page2['fields']['upto'] == bar['fields']['upto'] and page2['fields']['token'] != bar['fields']['token'],
       'Page 2: the same list, its own rows and request token')

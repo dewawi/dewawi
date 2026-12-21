@@ -51,14 +51,18 @@ $(function () {
 	// unticking one leaves it out; the target buttons wait for a selection. Mit KI prüfen: only ticked rows that may be
 	// checked (never "all"), new ones and results checked again counted apart with the note on cost; ticked rows that may
 	// only be checked are no part of a move and not counted for it (without scripts the server refuses such a mixed move).
-	// A request is sent once (the server also ignores a repetition). The bar appears once a row is ticked.
+	// A request is sent once (the server also ignores a repetition). The bar appears once a row is ticked. The tick of the
+	// column head (on narrow screens the one above the list) ticks every row of this page that offers a tick, never other
+	// pages; it is partly ticked while only some are.
 	$('form[data-mail-pick]').each(function () {
 		var $form = $(this), total = parseInt($form.data('mail-move-total'), 10) || 0, busy = false, moving = false;
 		var $all = $form.find('[data-mail-move-all]'), $count = $form.find('[data-mail-move-count]'), $buttons = $form.find('button[name=target]'), $check = $form.find('[data-mail-ai-check]');
 		var $rows = $('input[name="pick[]"]').filter(function () { return this.getAttribute('form') === $form.attr('id'); });
-		var $movable = $rows.filter('[data-mail-move]');
+		var $movable = $rows.filter('[data-mail-move]'), $page = $('[data-mail-pick-all]');
 		var update = function () {
 			var $ticked = $rows.filter(':checked'), moving = $ticked.filter('[data-mail-move]').length, all = $all.prop('checked');
+			$page.prop({ checked: $ticked.length > 0 && $ticked.length === $rows.length, indeterminate: $ticked.length > 0 && $ticked.length < $rows.length });
+			$form.find('[data-mail-pick-count]').text($ticked.length);
 			var fresh = $ticked.filter('[data-mail-ai-kind=new]').length, again = $ticked.filter('[data-mail-ai-kind=repeat]').length;
 			$count.text(all ? total - ($movable.length - moving) : moving);
 			$buttons.prop('disabled', all ? total - ($movable.length - moving) < 1 : moving < 1);
@@ -70,6 +74,8 @@ $(function () {
 			$form.prop('hidden', !$ticked.length && !all);
 		};
 		$all.on('change', function () { $movable.prop('checked', $all.prop('checked')); update(); });
+		$page.prop('hidden', false).closest('.dw-mail-pick-page').prop('hidden', false);
+		$page.on('change', function () { $rows.prop('checked', this.checked); update(); });
 		$rows.on('change', update);
 		$buttons.on('click', function () { moving = true; });
 		$check.on('click', function () { moving = false; });

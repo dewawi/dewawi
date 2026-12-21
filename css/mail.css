@@ -302,6 +302,9 @@
 .dw-mail-bulk p { margin: 0; overflow-wrap: anywhere; }
 .dw-mail-bulk__progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dw-space-2); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-left: 3px solid var(--dw-color-primary); border-radius: var(--dw-radius-sm); }
 .dw-mail-bulk__progress .dw-mail-muted { display: inline; }
+/* Failures of the check by what happened, each with what helps; the progress line stays first. */
+.dw-mail-bulk__failures { flex-basis: 100%; margin: 0; padding-left: 1.25rem; }
+.dw-mail-bulk__progress > p:not(:first-child) { flex-basis: 100%; }
 .dw-mail-bulk__start { border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
 .dw-mail-bulk__start > summary { padding: var(--dw-space-2) var(--dw-space-3); cursor: pointer; font-weight: 600; }
 .dw-mail-bulk__body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--dw-space-2); padding: 0 var(--dw-space-3) var(--dw-space-3); }
@@ -416,6 +419,10 @@
 .dw-mail-move__targets { display: flex; flex-wrap: wrap; gap: var(--dw-space-2); }
 .dw-mail-list__pick { width: 2.5rem; text-align: center; }
 .dw-mail-list__pick input { width: 1.125rem; height: 1.125rem; margin: 0; }
+.dw-mail-list__pick input:disabled { opacity: .45; cursor: not-allowed; }
+/* Why a row offers no tick, next to its subject; the tick of the page for narrow screens, where the column head is hidden. */
+.dw-mail-why { display: inline-block; margin-left: var(--dw-space-1); padding: 0 6px; border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); white-space: nowrap; }
+.dw-mail-pick-page { display: none; }
 .dw-mail-move-one { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); margin: 0; }
 .dw-mail-moved p { margin: 0 0 var(--dw-space-1); overflow-wrap: anywhere; }
 .dw-mail-moved form { margin-top: var(--dw-space-1); }
@@ -425,6 +432,8 @@
 	.dw-table.dw-mail-list td.dw-mail-list__pick { float: right; width: auto; padding: 0 var(--dw-space-3) 0 var(--dw-space-2); }
 	.dw-mail-list__pick input { width: 1.5rem; height: 1.5rem; }
 	.dw-mail-list th.dw-mail-list__pick { display: none; }
+	.dw-mail-pick-page:not([hidden]) { display: flex; align-items: center; min-height: 44px; margin: 0; }
+	.dw-mail-pick-page input { width: 1.5rem; height: 1.5rem; }
 }
 
 /* Preview line and direct actions of a list row; messages of the row's actions. */

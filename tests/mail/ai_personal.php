@@ -200,7 +200,8 @@ $import($bulkBox, 'Bestand als Datei', false, null, null);
 $offer = $inbox(1801)->bulkOffer($bulkBox, null, [], $utc);
 check($offer['canwork'] && $offer['count'] === 12 && $offer['take'] === 12 && $offer['share'] === 40, 'Offered to the owner: the 12 messages of the INBOX on the mail server: ' . json_encode($offer));
 check(fails(fn() => $inbox(1802)->bulkStart($bulkBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1803)->bulkStart($bulkBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404'
-	&& fails(fn() => $inbox(1801)->bulkStart(null, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_NOT_FOUND/404' && $inbox(1801)->bulkOffer(null, null, [], $utc) === null, 'Nobody else starts it; never over all inboxes');
+	&& fails(fn() => $inbox(1801)->bulkStart(null, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_AI_BULK_CHANGED' && $inbox(1801)->bulkOffer(null, null, [], $utc)['digest'] !== $offer['digest'],
+	'Nobody else starts it; the selection of one mailbox starts nothing over all inboxes');
 check($inbox(1801)->bulkStart($bulkBox, null, [], $utc, $offer['upto'], $offer['digest']) === 12 && $jobs("mailboxid = $bulkBox AND origin = 'bulk' AND state = 'queued' AND requestedby = 1801") === 12, 'Started: 12 queued');
 $single = $import($bulkBox, 'Einzeln angefragt');
 $inbox(1801)->analyse($single, false);

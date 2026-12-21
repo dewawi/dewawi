@@ -279,12 +279,15 @@ offered = lambda body: (lambda m, c: (m.group(1), m.group(2), int(c.group(1))) i
 before = totals()
 status, body, _ = editor.get(f'/mail/index?mailbox={SBOX}')
 check(status == 200 and offered(body) and offered(body)[2] == 60 and 'Ungeprüfte Nachrichten mit KI prüfen' in body and 'Umfang: alle ungeprüften Nachrichten im Posteingang „Bestand“, über alle Seiten.' in body
-      and re.search(r'Heute sind noch \d+ Prüfungen vorhandener Nachrichten möglich \(höchstens \d+ pro Tag\)', body) and 'jede Prüfung verursacht API-Kosten' in body and '<details class="dw-mail-bulk__start">' in body
+      and re.search(r'Heute sind noch \d+ Prüfungen vorhandener Nachrichten möglich \(höchstens \d+ pro Tag\)', body) and 'jede Prüfung verursacht API-Kosten' in body and '<details class="dw-mail-bulk__start" data-mail-bulk-kind="unchecked">' in body
       and 'Prüfung starten (60)' in body, 'Offer of the whole inbox: 60 over two pages, scope, room and costs, closed until opened')
 check(totals() == before == [0, 0, 0], 'A page view creates no work and no check: ' + json.dumps(totals()))
 status, body, _ = reader.get(f'/mail/index?mailbox={SBOX}')
 check(status == 200 and not offered(body) and 'dw-mail-bulk' not in body, 'Readers get no start')
-check('dw-mail-bulk' not in editor.get('/mail/index')[1] and 'dw-mail-bulk' not in editor.get(f'/mail/index?mailbox={box}&aistate=failed')[1], 'Not in all inboxes or for a selection without unchecked messages')
+allbody = editor.get('/mail/index?all=1')[1]
+check(offered(allbody) and offered(allbody)[2] >= 60 and 'Umfang: alle ungeprüften Nachrichten in den Posteingängen, die Sie bearbeiten dürfen, über alle Seiten.' in allbody,
+      'All inboxes offer the start over the inboxes the user may edit')
+check('dw-mail-bulk' not in editor.get(f'/mail/index?mailbox={box}&aistate=failed')[1], 'Not for a selection without failed checks')
 status, body, _ = editor.get(f'/mail/index?mailbox={SBOX}&unread=1&page=2')
 check(status == 200 and offered(body)[2] == 55 and 'Seite 2 von 2' in body and 'Treffer: 55' in body and 'die ungeprüften Nachrichten der aktuellen Treffer im Posteingang „Bestand“' in body
       and 'name="unread" value="1"><input type="hidden" name="upto"' in body, 'Filter over two pages: the start covers all 55 hits, not the page')
@@ -292,15 +295,15 @@ upto, digest, count = offered(body)
 fields = {'mailbox': SBOX, 'unread': '1', 'upto': upto, 'digest': digest}
 check(editor.get('/mail/index/bulk')[0] == 405 and editor.post('/mail/index/bulk', fields, token=False)[0] == 403 and reader.post('/mail/index/bulk', fields)[0] == 403
       and foreign.post('/mail/index/bulk', fields)[0] == 404 and admin.post('/mail/index/bulk', fields)[0] == 404 and Session(1701, tenant=2).post('/mail/index/bulk', fields)[0] in (403, 404)
-      and editor.post('/mail/index/bulk', dict(fields, mailbox=''))[0] == 404 and editor.post('/mail/index/bulk', dict(fields, aistate='alle'))[0] == 404
+      and 'notice=ai_bulk_changed' in editor.post('/mail/index/bulk', dict(fields, mailbox=''))[2].get('Location', '') and editor.post('/mail/index/bulk', dict(fields, aistate='alle'))[0] == 404
       and editor.post('/mail/index/bulk', dict(fields, unread='ja'))[0] == 404 and editor.post('/mail/index/bulk', dict(fields, upto='x'))[0] == 404
       and editor.post('/mail/index/bulk', dict(fields, digest='x'))[0] == 404 and editor.post('/mail/index/bulk', dict(fields, digest=digest.upper()))[0] == 404
       and editor.post('/mail/index/bulk', {k: v for k, v in fields.items() if k != 'digest'})[0] == 404 and totals() == before,
-      'Refused: GET, no token, readers, other tenant, administrator without membership, tenant switch, all inboxes, invalid filters or digests')
+      'Refused: GET, no token, readers, other tenant, administrator without membership, tenant switch, invalid filters or digests; all inboxes with the selection of one mailbox start nothing')
 status, _, headers = editor.post('/mail/index/bulk', dict(fields, digest='0' * 64))
 page = editor.get(headers['Location'])[1]
 check(status == 302 and 'notice=ai_bulk_changed' in headers['Location'] and totals() == before and 'Die Auswahl hat sich geändert.' in page and offered(page)[2] == 55
-      and '<details class="dw-mail-bulk__start" open>' in page, 'A selection other than shown is not started; the list shows the current one, opened')
+      and '<details class="dw-mail-bulk__start" open data-mail-bulk-kind="unchecked">' in page, 'A selection other than shown is not started; the list shows the current one, opened')
 # Same number, other messages: one shown message is read meanwhile, one read message unread again.
 check(editor.post('/mail/index/read', {'id': SIDS[20]})[0] == 302 and editor.post('/mail/index/unread', {'id': SIDS[0]})[0] == 302, 'Read state changed')
 status, _, headers = editor.post('/mail/index/bulk', fields)
@@ -312,7 +315,7 @@ check(offered(editor.get(f'/mail/index?mailbox={SBOX}&unread=1')[1])[:2] == (upt
 status, _, headers = editor.post('/mail/index/bulk', fields)
 check(status == 302 and 'notice=ai_bulk' in headers['Location'] and 'unread=1' in headers['Location'] and f'mailbox={SBOX}' in headers['Location'] and totals() == [55, 1, 55], 'Started: 55 queued, the filter kept')
 status, _, headers = editor.post('/mail/index/bulk', fields)
-check(status == 302 and 'notice=ai_bulk_none' in headers['Location'] and totals() == [55, 1, 55] and 'Keine Nachricht dieser Auswahl ist mehr ungeprüft.' in editor.get(headers['Location'])[1], 'Repeated start: nothing twice')
+check(status == 302 and 'notice=ai_bulk_none' in headers['Location'] and totals() == [55, 1, 55] and 'Keine Nachricht dieser Auswahl ist mehr zu prüfen.' in editor.get(headers['Location'])[1], 'Repeated start: nothing twice')
 # Two editors start the rest at the same time on their own connections, each with the selection shown to them: one
 # queues, the other finds nothing left.
 php(f'$db->update("mailboxuser", ["canwork" => 1], ["mailboxid = ?" => {SBOX}, "userid = ?" => 1702]); echo "null";')
@@ -377,9 +380,9 @@ bulk_script = r'''
 '''
 bulk_texts = {'de_DE': {'progress': '0 von 54 geprüft · 54 ausstehend', 'stop': 'Restliche Prüfung beenden', 'offer': 'Ungeprüfte Nachrichten mit KI prüfen', 'start': 'Prüfung starten (5)',
                         'scope': 'Umfang: alle ungeprüften Nachrichten im Posteingang „Bestand“', 'cost': 'API-Kosten',
-                        'states': 'Alle|KI · Noch nicht geprüft|KI · Prüfung ausstehend|KI · Prüfung fehlgeschlagen'},
+                        'states': 'Alle|KI · Noch nicht geprüft|KI · Prüfung ausstehend|KI · Prüfung fehlgeschlagen|KI · Geprüft'},
               'en_US': {'progress': '0 of 54 checked · 54 pending', 'stop': 'Stop the remaining check', 'offer': 'Check unchecked messages with AI', 'start': 'Start check (5)',
-                        'scope': 'Scope: all unchecked messages in the inbox “Bestand”', 'cost': 'API costs', 'states': 'All|AI · Not yet checked|AI · Check pending|AI · Check failed'}}
+                        'scope': 'Scope: all unchecked messages in the inbox “Bestand”', 'cost': 'API costs', 'states': 'All|AI · Not yet checked|AI · Check pending|AI · Check failed|AI · Checked'}}
 for locale, text in bulk_texts.items():
     for width in [1280, 390]:
         (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:1500px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'

@@ -506,7 +506,7 @@ $fake->answers = [['status' => 'invalid', 'reason' => 'max_tokens', 'usage' => [
 check($run() === [1, 1] && $job($step['A'])['state'] === 'failed' && $progress() === $twoOfTwo && $inbox(2602)->analyse($step['A'], false, $fresh($step['A'])) === 'repeated' && $run() === [1, 1] && $progress() === $twoOfTwo,
 	'A failed and a successful repeat on its own: still 2 of 2');
 // A check with a result, a failure and a planned message; checked again on their own, then stopped.
-$db->query("UPDATE mailaibulk SET finished = DATE_SUB(finished, INTERVAL 1 HOUR) WHERE mailboxid = ? AND state = 'done'", [$progressBox]);
+$db->query("UPDATE mailaibulk SET created = DATE_SUB(created, INTERVAL 1 HOUR), finished = DATE_SUB(finished, INTERVAL 1 HOUR) WHERE mailboxid = ? AND state = 'done'", [$progressBox]);
 foreach (['C', 'D', 'E'] as $name) $step[$name] = $import($progressBox, "Fortschritt $name");
 $offer = $inbox(2602)->bulkOffer($progressBox, null, [], $utc);
 check($inbox(2602)->bulkStart($progressBox, null, [], $utc, $offer['upto'], $offer['digest']) === 3, 'Three queued');
@@ -541,6 +541,87 @@ foreach ([[], ['unread' => '1'], ['q' => 'Fortschritt']] as $filter) {
 	sort($listedUnchecked);
 	check($open === count($listedUnchecked) && $listedUnchecked === [$step['F'], $step['G']] && $job($step['B'])['checked'] !== null, '"Was ist offen?" counts as the filter "Ungeprüft": ' . json_encode([$filter, $open, $listedUnchecked]));
 }
+
+// --- Checks of existing messages over all inboxes, failed checks again, results again (1.3.0) -----------------------
+// 2602 edits "Sammel A" and "Sammel B" and reads "Sammel C"; "Sammel aus" has hints off; 2603 only reads A. The filter
+// keeps the earlier mailboxes of 2602 out of these numbers.
+// The earlier checks of this file lie an hour back, as they would in use: a start is told apart by its user and time.
+$db->query("UPDATE mailaibulk SET state = 'stopped', finished = COALESCE(finished, created) WHERE state = 'active'");
+$db->query('UPDATE mailaibulk SET created = DATE_SUB(created, INTERVAL 1 HOUR), finished = DATE_SUB(finished, INTERVAL 1 HOUR)');
+$db->query("UPDATE mailai SET state = 'discarded' WHERE state IN ('queued', 'waiting')");
+$db->query('DELETE FROM mailaiusage');
+$grant(500);
+$listA = $box('Sammel A', 'shared', null, [2602 => [1, 0], 2603 => [0, 0]]);
+$listB = $box('Sammel B', 'shared', null, [2602 => [1, 0]]);
+$listC = $box('Sammel C', 'shared', null, [2602 => [0, 0]]);
+$listOff = $box('Sammel aus', 'shared', null, [2602 => [1, 0]]);
+$db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $listOff]);
+$gather = [];
+foreach ([$listA => 3, $listB => 2, $listC => 4, $listOff => 1] as $mailbox => $number) for ($i = 1; $i <= $number; $i++) $gather[$mailbox][] = $import($mailbox, "Sammelliste $mailbox-$i");
+$scope = ['q' => 'Sammelliste'];
+$items = static fn(int $mailbox) => (int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE mailboxid = ?', [$mailbox]);
+$all = $inbox(2602)->bulkOffer(null, null, $scope, $utc);
+check($all['mailbox'] === null && $all['kind'] === 'unchecked' && $all['canwork'] && $all['count'] === 5 && $all['take'] === 5 && $all['readonly'] === 4 && $all['kept'] === 0 && ($all['progress']['state'] ?? 'none') !== 'active',
+	'All inboxes: 5 messages of the two mailboxes 2602 edits, 4 of the read-only one named apart (an earlier ended check may still be shown): ' . json_encode($all));
+// The list explains the missing ticks: a mailbox only read, hints off; nothing is requested by showing it.
+$rows = $inbox(2602)->messages(null, 1, Mail_Model_Inbox::filter($scope), $utc)['rows'];
+$reasons = $inbox(2602)->uncheckable($rows);
+check(count($rows) === 10 && array_count_values($reasons) == ['reader' => 4, 'off' => 1] && count(array_filter($inbox(2602)->checkable($rows), fn(array $c) => $c['kind'] === 'new')) === 5 && $items($listA) + $items($listB) + $items($listC) === 0,
+	'Ticks over all inboxes: 5 to check, 4 only readable, 1 with hints off: ' . json_encode(array_count_values($reasons)));
+// Refused: a reader, another tenant, a changed selection or a manipulated digest; nothing is queued.
+$reader = $inbox(2603)->bulkOffer(null, null, $scope, $utc);
+check($reader['canwork'] === false && $reader['count'] === 0 && fails(fn() => $inbox(2603)->bulkStart(null, null, $scope, $utc, $all['upto'], $all['digest'])) === 'MAIL_DENIED/403'
+	&& fails(fn() => $inbox(2603)->bulkStop(null)) === 'MAIL_DENIED/403', 'A reader of all inboxes: no start, no stop');
+// Another tenant's editor is refused whatever its own mailboxes offer (none there, or no share of the daily limit).
+$refused = [fails(fn() => $inbox(2604, 2)->bulkStart(null, null, $scope, $utc, $all['upto'], $all['digest'])), fails(fn() => $inbox(2602, 2)->bulkStart(null, null, $scope, $utc, $all['upto'], $all['digest'])),
+	fails(fn() => $inbox(2602)->bulkStart(null, null, $scope, $utc, $all['upto'], str_repeat('a', 64))), fails(fn() => $inbox(2602)->bulkStart(null, null, $scope, $utc, $all['upto'] - 1, $all['digest'])),
+	fails(fn() => $inbox(2602)->bulkStart(null, null, ['q' => 'Sammelliste ' . $listA], $utc, $all['upto'], $all['digest']))];
+check($refused[0] !== 'none' && array_slice($refused, 1) === ['MAIL_DENIED/403', 'MAIL_AI_BULK_CHANGED', 'MAIL_AI_BULK_CHANGED', 'MAIL_AI_BULK_CHANGED']
+	&& $items($listA) + $items($listB) + $items($listC) + $items($listOff) === 0, 'Other tenant, tenant switch, manipulated digest, another newest message or filter: nothing queued: ' . json_encode($refused));
+// A message removed meanwhile changes the selection; restored, the same selection starts.
+$db->update('mailmessage', ['serverremoved' => $now], ['id = ?' => $gather[$listB][0]]);
+check(fails(fn() => $inbox(2602)->bulkStart(null, null, $scope, $utc, $all['upto'], $all['digest'])) === 'MAIL_AI_BULK_CHANGED', 'A message removed meanwhile: the selection changed');
+$db->update('mailmessage', ['serverremoved' => null], ['id = ?' => $gather[$listB][0]]);
+check($inbox(2602)->bulkStart(null, null, $scope, $utc, $all['upto'], $all['digest']) === 5 && $items($listA) === 3 && $items($listB) === 2 && $items($listC) === 0 && $items($listOff) === 0
+	&& (int)$db->fetchOne("SELECT COUNT(*) FROM mailaibulk WHERE mailboxid IN ($listA, $listB) AND state = 'active' AND requestedby = 2602") === 2
+	&& (int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE mailboxid IN ($listA, $listB) AND origin = 'bulk' AND state = 'queued' AND bulkid IS NOT NULL") === 5,
+	'Started over all inboxes: one check per editable mailbox, 5 queued, nothing in the read-only mailbox or with hints off');
+check(fails(fn() => $inbox(2602)->bulkStart(null, null, $scope, $utc, $all['upto'], $all['digest'])) === 'MAIL_AI_BULK_NONE' && array_count_values(array_map(fn(array $c) => $c['kind'], $inbox(2602)->checkable($rows))) === ['pending' => 5],
+	'A second start queues nothing; the rows show the pending checks');
+$allProgress = static fn() => array_intersect_key($inbox(2602)->bulkOffer(null, null, $scope, $utc)['progress'] ?? [], array_flip(['state', 'total', 'processed', 'remaining', 'skipped', 'failed', 'failures']));
+check($allProgress() === ['state' => 'active', 'total' => 5, 'processed' => 0, 'remaining' => 5, 'skipped' => 0, 'failed' => 0, 'failures' => []], 'Progress over all inboxes: ' . json_encode($allProgress()));
+// The edit permission in B is withdrawn before the worker runs: its check is dropped there. A: one result, an unusable
+// answer and a refusal for the message.
+$db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $listB, 'userid = ?' => 2602]);
+$fake->answers = [$answer('Sammel 1'), ['status' => 'invalid', 'reason' => 'json', 'usage' => ['input' => 300, 'output' => 40]], ['status' => 'refused', 'usage' => ['input' => 300, 'output' => 0]]];
+$run();
+$db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $listB, 'userid = ?' => 2602]);
+// The worker stopped the check in B at once; the check in A ends at its next run. Both are shown together, as stopped.
+$run();
+check($allProgress() === ['state' => 'stopped', 'total' => 5, 'processed' => 1, 'remaining' => 0, 'skipped' => 2, 'failed' => 2, 'failures' => ['answer' => 1, 'message' => 1]],
+	'Withdrawn in B: stopped and skipped there; A: 1 checked, the failures by what happened: ' . json_encode($allProgress()));
+// Failed ones again: only the unusable answer; the refusal for the message stays and is named.
+$failed = $inbox(2602)->bulkOffer(null, null, $scope + ['aistate' => 'failed'], $utc);
+$refusedOne = (int)$db->fetchOne("SELECT mailmessageid FROM mailai WHERE mailboxid = ? AND error = 'refused'", [$listA]);
+check($failed['kind'] === 'failed' && $failed['count'] === 1 && $failed['kept'] === 1 && $inbox(2602)->bulkStart(null, null, $scope + ['aistate' => 'failed'], $utc, $failed['upto'], $failed['digest']) === 1
+	&& $job($refusedOne)['state'] === 'failed' && (int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE mailboxid = ? AND state = 'queued'", [$listA]) === 1, 'Failed ones again: 1 queued, the refusal for the message kept: ' . json_encode($failed));
+$fake->answers = [$answer('Sammel 2')];
+$run();
+check($inbox(2602)->bulkOffer(null, null, $scope + ['aistate' => 'failed'], $utc)['count'] === 0 && $inbox(2602)->analyse($refusedOne, false, $fresh($refusedOne)) === 'requested', 'Retried: done; the refused one can still be requested on its own');
+$db->update('mailai', ['state' => 'failed'], ['mailmessageid = ?' => $refusedOne]);
+// Results again: both results stay shown while they are checked again; a failed repeat keeps the result.
+$checked = $inbox(2602)->bulkOffer(null, null, $scope + ['aistate' => 'checked'], $utc);
+check($checked['kind'] === 'checked' && $checked['count'] === 2 && $inbox(2602)->bulkStart(null, null, $scope + ['aistate' => 'checked'], $utc, $checked['upto'], $checked['digest']) === 2
+	&& $db->fetchCol("SELECT summary FROM mailai WHERE mailboxid = ? AND state = 'queued' ORDER BY summary", [$listA]) === ['Sammel 1', 'Sammel 2'], 'Results again: queued with their results kept: ' . json_encode($checked));
+$fake->answers = [['status' => 'invalid', 'reason' => 'json', 'usage' => ['input' => 300, 'output' => 40]], $answer('Sammel neu')];
+$run();
+check($db->fetchCol("SELECT summary FROM mailai WHERE mailboxid = ? AND checked IS NOT NULL ORDER BY summary", [$listA]) === ['Sammel 1', 'Sammel neu'] || $db->fetchCol("SELECT summary FROM mailai WHERE mailboxid = ? AND checked IS NOT NULL ORDER BY summary", [$listA]) === ['Sammel 2', 'Sammel neu'],
+	'One repeat failed and kept its result, the other replaced it: ' . json_encode($db->fetchCol("SELECT summary FROM mailai WHERE mailboxid = ? AND checked IS NOT NULL", [$listA])));
+// Stop over all inboxes: only the mailboxes 2602 edits.
+$rest = $inbox(2602)->bulkOffer(null, null, $scope, $utc);
+check($rest['count'] === 2 && $inbox(2602)->bulkStart(null, null, $scope, $utc, $rest['upto'], $rest['digest']) === 2 && $inbox(2602)->bulkStop(null) === 2
+	&& (int)$db->fetchOne("SELECT COUNT(*) FROM mailai WHERE mailboxid IN ($listA, $listB) AND state = 'queued'") === 0 && $items($listC) === 0 && $items($listOff) === 0, 'Stopped over all inboxes; read-only and switched-off mailboxes untouched');
+$db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$listA, $listB, $listC]]);
 
 // Clean up: work items, usage, the access and the settings as found; messages and mailboxes stay as fixtures, their AI
 // hints off, so later checks of the tenant's setup see no released mailbox.

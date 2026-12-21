@@ -150,6 +150,12 @@ check(bar['fields'].get('page') == '2' and bar['fields'].get('unread') == '1' an
 check('>Mit KI prüfen (<span data-mail-ai-count>0</span>)<' in body and 'Erneute Prüfungen sind weitere kostenpflichtige Aufrufe' in body and 'name="everything"' not in body,
       'Button with its count, the note on repeats, no "all hits"')
 check(form(reader.get(listing)[1]) is None and 'name="pick[]"' not in reader.get(listing)[1], 'Reader: no ticks')
+# Why a row offers no tick: the running check, named in the row (linked to its disabled tick) and counted above the list;
+# the page tick and the number of the ticked rows of the page. A reader learns why the page offers none.
+check(f'<input type="checkbox" disabled aria-label="Auswählen: Vertrieb KI Anfrage 53" aria-describedby="mail-why-{ids[52]}">' in body
+      and f'<span class="dw-mail-why" id="mail-why-{ids[52]}">KI-Prüfung läuft</span>' in body and 'Nicht auswählbar auf dieser Seite: 1 mit laufender KI-Prüfung' in body
+      and body.count('data-mail-pick-all') == 2 and 'von 9 ausgewählt · 1 nicht auswählbar' in body, 'Reason, counts and the page tick')
+check('Keine Nachricht dieser Seite ist für eine KI-Prüfung auswählbar: 10 nur lesbar' in reader.get(listing)[1] and 'dw-mail-why' not in reader.get(listing)[1], 'Reader: why there are no ticks, once above the list')
 check('data-mail-ai-check' in editor.get(f'/mail/index?mailbox={own}')[1], 'Owner of a released personal mailbox: ticks')
 
 # --- Refused requests -----------------------------------------------------------------------------------------------------
@@ -238,6 +244,28 @@ for thread in threads: thread.start()
 for thread in threads: thread.join()
 check(outcomes == [302] * 4 and [(r['origin'], r['state'], r['generation']) for r in jobs() if r['mailmessageid'] == ids[59]] == [('manual', 'waiting', 1)], f'Simultaneous clicks of two editors: one request: {outcomes}')
 
+# --- Check of existing messages over all inboxes (1.3.0) ----------------------------------------------------------------------
+# The editor's two mailboxes; the reader sees no start. The selection shown is bound to its digest; the stop covers all.
+php(results)
+allbody = editor.get('/mail/index?all=1&unread=1')[1]
+offer = re.search(r'<details class="dw-mail-bulk__start"[^>]*data-mail-bulk-kind="unchecked">.*?</details>', allbody, re.S)
+check(offer and 'Umfang: die ungeprüften Nachrichten der aktuellen Treffer in den Posteingängen, die Sie bearbeiten dürfen, über alle Seiten.' in offer.group(0)
+      and 'Prüfung starten (60)' in offer.group(0) and 'name="all" value="1"' in offer.group(0), 'All inboxes: the offer over the editable mailboxes (57 + 3 unchecked)')
+fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', offer.group(0)))
+check('data-mail-bulk-kind' not in reader.get('/mail/index?all=1&unread=1')[1] and reader.post('/mail/index/bulk', fields)[0] == 403
+      and foreign.post('/mail/index/bulk', fields)[0] in (302, 404) and not [r for r in jobs() if r['origin'] == 'bulk'], 'Reader and other tenant start nothing over all inboxes')
+answer = editor.post('/mail/index/bulk', dict(fields, digest='0' * 64))
+check(query(location(answer)).get('notice') == ['ai_bulk_changed'] and not [r for r in jobs() if r['origin'] == 'bulk'], 'A manipulated digest starts nothing')
+answer = editor.post('/mail/index/bulk', fields)
+bulked = [r for r in jobs() if r['origin'] == 'bulk']
+check(query(location(answer)).get('notice') == ['ai_bulk'] and query(location(answer)).get('all') == ['1'] and len(bulked) == 60 and untouched() == before, f'Started over all inboxes: 60 queued, nothing else changed: {location(answer)}')
+progress = editor.get(location(answer).replace(address, ''))[1]
+check('0 von 60 geprüft · 60 ausstehend' in progress and 'Restliche Prüfung beenden' in progress, 'Progress over all inboxes with the stop')
+check(reader.post('/mail/index/bulkstop', {'all': '1'})[0] == 403 and len([r for r in jobs() if r['origin'] == 'bulk' and r['state'] == 'queued']) == 60, 'A reader cannot stop it')
+answer = editor.post('/mail/index/bulkstop', {'all': '1', 'unread': '1'})
+check(query(location(answer)).get('notice') == ['ai_bulk_stopped'] and not [r for r in jobs() if r['origin'] == 'bulk' and r['state'] == 'queued'], 'Stopped over all inboxes')
+php(results)
+php(f'$db->query("DELETE FROM mailaibulk WHERE mailboxid IN ({team}, {own})"); echo "null";')
 
 # --- Headless Chromium -----------------------------------------------------------------------------------------------------
 script = r'''
@@ -252,6 +280,16 @@ script = r'''
   await load(()=>frame.src='/mail/index?mailbox=TEAM&unread=1&page=2&actor=2801&tenant=1&locale=LOCALE','list');
   check(button()&&button().disabled&&!visible(button())&&button().textContent===T.button+' (0)'&&!visible(counts())&&!overflow(),'No bar before a tick');
   check(row(NEW1).getAttribute('aria-label').startsWith(T.pick),'Labelled rows');
+  const why=doc().getElementById('mail-why-RUNNING');
+  check(visible(why)&&why.textContent===T.why,'The reason of the row without a tick is visible');
+  const all=[...doc().querySelectorAll('[data-mail-pick-all]')].find(visible);const rows=[...doc().querySelectorAll('input[name="pick[]"]')];
+  check(all&&!all.checked&&tall(all.closest('label')||all.closest('th')),'Page tick shown');
+  all.click();
+  check(rows.every(r=>r.checked)&&doc().querySelector('[data-mail-pick-count]').textContent===String(rows.length)&&button().textContent===T.button+' ('+rows.length+')','The page tick ticks every row of the page');
+  row(NEW1).click();
+  check(all.indeterminate&&!all.checked,'Partly ticked');
+  all.click();check(all.checked&&rows.every(r=>r.checked),'All again');
+  all.click();check(!all.checked&&rows.every(r=>!r.checked)&&!visible(button()),'None: the bar goes');
   row(NEW1).click();row(NEW2).click();
   check(tall(button())&&!button().disabled&&button().textContent===T.button+' (2)'&&!visible(counts()),'Two new: the bar appears, no note');
   row(REPEAT).click();
@@ -271,9 +309,9 @@ script = r'''
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
-texts = {'de_DE': {'pick': 'Auswählen:', 'button': 'Mit KI prüfen', 'counts': '2 neu · 1 erneut', 'cost': 'kostenpflichtige', 'done': '2 neu · 1 erneut', 'again': 'Erneut mit KI prüfen',
+texts = {'de_DE': {'why': 'KI-Prüfung läuft', 'pick': 'Auswählen:', 'button': 'Mit KI prüfen', 'counts': '2 neu · 1 erneut', 'cost': 'kostenpflichtige', 'done': '2 neu · 1 erneut', 'again': 'Erneut mit KI prüfen',
                    'subject': 'Anfrage 52', 'summary': 'Anfrage nach Preis und Lieferzeit.'},
-         'en_US': {'pick': 'Select:', 'button': 'Check with AI', 'counts': '2 new · 1 again', 'cost': 'charged', 'done': '2 new · 1 again', 'again': 'Check again with AI',
+         'en_US': {'why': 'AI check under way', 'pick': 'Select:', 'button': 'Check with AI', 'counts': '2 new · 1 again', 'cost': 'charged', 'done': '2 new · 1 again', 'again': 'Check again with AI',
                    'subject': 'Anfrage 52', 'summary': 'Anfrage nach Preis und Lieferzeit.'}}
 shots = work/'screenshots'
 shots.mkdir(exist_ok=True)
@@ -294,7 +332,7 @@ for locale, text in texts.items():
         q = f'actor=2801&tenant=1&locale={locale}'
         shoot(f'ai-select-list-{lang}', f'{listing}&{q}', width)
         (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
-                                         % (width, script.replace('LOCALE', locale).replace('TEAM', str(team)).replace('NEW1', str(ids[53])).replace('NEW2', str(ids[54])).replace('REPEAT', str(ids[50]))
+                                         % (width, script.replace('LOCALE', locale).replace('TEAM', str(team)).replace('NEW1', str(ids[53])).replace('NEW2', str(ids[54])).replace('REPEAT', str(ids[50])).replace('RUNNING', str(ids[52]))
                                             .replace('TEXT', json.dumps(text, ensure_ascii=False))))
         browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-select-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
         match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)

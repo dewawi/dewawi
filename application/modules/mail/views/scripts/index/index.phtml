@@ -402,11 +402,17 @@ $asking = (bool)$checkable;
 $picking = $moving || $asking;
 // A row offers a tick when it may be moved or checked; pending checks count for moving only.
 $pickable = fn(array $row) => in_array((int)$row['id'], $shown, true) || isset($checkable[(int)$row['id']]);
+// Why a listed message of the INBOX offers no tick for Mit KI prüfen (only a note, the server decides each request): its
+// check is planned or running, it is to be checked by a person, its mailbox may only be read, or its hints are off.
+$why = fn(array $row): ?string => $pickable($row) ? null : match ($this->checkable[(int)$row['id']]['kind'] ?? null) { 'pending' => 'pending', 'none' => 'manual', default => $this->uncheckable[(int)$row['id']] ?? null };
+$excluded = array_count_values(array_filter(array_map($why, $listed)));
+$pickCount = count(array_filter($listed, $pickable));
 $columns = 3 + ($picking ? 1 : 0) + ($shared ? 1 : 0);
+// The tick of the column head selects every row of the page that offers one (not those of other pages); it appears with scripts.
 $head = function () use ($e, $picking, $outgoing, $shared): void { ?>
 			<thead>
 				<tr>
-					<?php if ($picking): ?><th scope="col" class="dw-mail-list__pick"><span class="dw-mail-sr"><?php echo $e($this->translate('MAIL_MOVE_PICK_COLUMN')); ?></span></th><?php endif; ?>
+					<?php if ($picking): ?><th scope="col" class="dw-mail-list__pick"><span class="dw-mail-sr"><?php echo $e($this->translate('MAIL_MOVE_PICK_COLUMN')); ?></span><input type="checkbox" data-mail-pick-all aria-label="<?php echo $e($this->translate('MAIL_PICK_ALL')); ?>" hidden></th><?php endif; ?>
 					<th scope="col" class="dw-mail-list__from"><?php echo $e($this->translate($outgoing ? 'MAIL_TO' : 'MAIL_FROM')); ?></th>
 					<th scope="col"><?php echo $e($this->translate('MAIL_SUBJECT')); ?></th>
 					<?php if ($shared): ?><th scope="col" class="dw-mail-list__work"><?php echo $e($this->translate('MAIL_WORK')); ?></th><?php endif; ?>
@@ -471,7 +477,7 @@ $acts = function (array $row) use ($e, $placeParam, $state, $list, $outgoing): s
 };
 // One row of a list: sender (recipients in sent and draft folders), subject with its marks and a preview line, the reason
 // and next step of a ranked row, the team's state, the time and the direct actions.
-$line = function (array $row) use ($e, $list, $url, $placeParam, $state, $base, $outgoing, $picking, $pickable, $shown, $checkable, $multiple, $hint, $reason, $actions, $badge, $shared, $work, $formatter, $filter, $firstIds, $preview, $acts): void {
+$line = function (array $row) use ($e, $list, $url, $placeParam, $state, $base, $outgoing, $picking, $pickable, $why, $shown, $checkable, $multiple, $hint, $reason, $actions, $badge, $shared, $work, $formatter, $filter, $firstIds, $preview, $acts): void {
 	// The combined list of all inboxes is marked, so the way back does not end in the folder of the message.
 	$view = $url(['page' => $list['page'] > 1 ? $list['page'] : null] + ($placeParam ?: ['all' => '1']) + $state);
 	$view = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true) . substr($view, strlen($base));
@@ -481,9 +487,10 @@ $line = function (array $row) use ($e, $list, $url, $placeParam, $state, $base, 
 	$request = $row['mailboxtype'] === 'shared' && $row['workstate'] === 'open' ? ' is-open' : ($row['mailboxtype'] === 'shared' && $row['workstate'] === 'progress' && (int)$row['workuserid'] === $this->self ? ' is-mine' : '');
 	$ranked = isset($row['openrank']);
 	$top = $filter['view'] === '' && in_array((int)$row['id'], $firstIds, true);
+	$unpicked = $picking ? $why($row) : null;
 ?>
 				<tr class="<?php echo $isUnread ? 'is-unread' : ''; ?><?php echo $row['serverremoved'] ? ' is-removed' : ''; ?><?php echo $request; ?>" data-mail-row="<?php echo (int)$row['id']; ?>">
-					<?php if ($picking): ?><td class="dw-mail-list__pick"><?php if ($pickable($row)): ?><input type="checkbox" form="mail-pick" name="pick[]" value="<?php echo (int)$row['id']; ?>"<?php echo in_array((int)$row['id'], $shown, true) ? ' data-mail-move' : ''; ?><?php echo isset($checkable[(int)$row['id']]) ? ' data-mail-ai-kind="' . $e($checkable[(int)$row['id']]['kind']) . '"' : ''; ?> aria-label="<?php echo $e(sprintf($this->translate('MAIL_MOVE_PICK'), trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT'))); ?>"><?php if (isset($checkable[(int)$row['id']])): ?><input type="hidden" form="mail-pick" name="seen[<?php echo (int)$row['id']; ?>]" value="<?php echo $e($checkable[(int)$row['id']]['seen']); ?>"><?php endif; ?><?php endif; ?></td><?php endif; ?>
+					<?php if ($picking): ?><td class="dw-mail-list__pick"><?php if ($pickable($row)): ?><input type="checkbox" form="mail-pick" name="pick[]" value="<?php echo (int)$row['id']; ?>"<?php echo in_array((int)$row['id'], $shown, true) ? ' data-mail-move' : ''; ?><?php echo isset($checkable[(int)$row['id']]) ? ' data-mail-ai-kind="' . $e($checkable[(int)$row['id']]['kind']) . '"' : ''; ?> aria-label="<?php echo $e(sprintf($this->translate('MAIL_MOVE_PICK'), trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT'))); ?>"><?php if (isset($checkable[(int)$row['id']])): ?><input type="hidden" form="mail-pick" name="seen[<?php echo (int)$row['id']; ?>]" value="<?php echo $e($checkable[(int)$row['id']]['seen']); ?>"><?php endif; ?><?php elseif ($unpicked !== null): ?><input type="checkbox" disabled aria-label="<?php echo $e(sprintf($this->translate('MAIL_MOVE_PICK'), trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT'))); ?>" aria-describedby="mail-why-<?php echo (int)$row['id']; ?>"><?php endif; ?></td><?php endif; ?>
 					<?php if ($outgoing): ?>
 					<td class="dw-mail-list__from" data-label="<?php echo $e($this->translate('MAIL_TO')); ?>"><?php echo $e($first ? (($first['name'] ?? '') !== '' ? $first['name'] : ($first['address'] ?? '')) : $this->translate('MAIL_NO_RECIPIENT')); ?>
 						<?php if (count($row['recipients']) > 1): ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e(sprintf($this->translate('MAIL_MORE_RECIPIENTS'), count($row['recipients']) - 1)); ?></span><?php endif; ?>
@@ -499,6 +506,7 @@ $line = function (array $row) use ($e, $list, $url, $placeParam, $state, $base, 
 						<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-badge" title="<?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?>">📎 <?php echo (int)$row['attachmentcount']; ?></span><?php endif; ?>
 						<?php if ($row['serverremoved']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_REMOVED')); ?></span><?php endif; ?>
 						<?php if ($multiple && $this->mailboxId === null): ?><span class="dw-mail-muted dw-mail-inline-text">· <?php echo $e($row['mailbox']); ?></span><?php endif; ?>
+						<?php if ($unpicked !== null): ?><span class="dw-mail-why" id="mail-why-<?php echo (int)$row['id']; ?>"><?php echo $e($this->translate('MAIL_PICK_WHY_' . strtoupper($unpicked))); ?></span><?php endif; ?>
 						<?php echo $preview($row); ?>
 						<?php echo $hint($row); ?>
 						<?php if ($ranked) echo $reason($row); ?>
@@ -511,6 +519,10 @@ $line = function (array $row) use ($e, $list, $url, $placeParam, $state, $base, 
 ?>
 <div class="dw-mail-summary">
 	<span><?php echo $e(sprintf($this->translate($filtered ? 'MAIL_FOUND' : 'MAIL_TOTAL'), $list['total'])); ?><?php if ($filter['work'] === 'none' && $list['total'] > 0): ?> <span class="dw-mail-muted dw-mail-inline-text dw-mail-summary__order">· <?php echo $e($this->translate('MAIL_WORK_NONE_ORDER')); ?></span><?php endif; ?></span>
+	<?php // Rows of this page without a tick and why, where the page offers ticks or more than switched-off hints explain their absence. ?>
+	<?php if ($excluded && ($picking || array_diff_key($excluded, ['off' => 1]))): ?><span class="dw-mail-muted dw-mail-summary__excluded" data-mail-pick-excluded><?php echo $e(sprintf($this->translate($picking ? 'MAIL_PICK_EXCLUDED' : 'MAIL_PICK_NONE'),
+		implode(' · ', array_map(fn(string $reason, int $count) => sprintf($this->translate('MAIL_PICK_COUNT_' . strtoupper($reason)), $count), array_keys($excluded), $excluded)))); ?></span><?php endif; ?>
+	<?php if ($picking && $pickCount > 1): ?><label class="dw-mail-check dw-mail-pick-page" hidden><input type="checkbox" data-mail-pick-all> <?php echo $e(sprintf($this->translate('MAIL_PICK_PAGE'), $pickCount)); ?></label><?php endif; ?>
 	<?php if ($unread > 0 && $list['total'] > 0): ?>
 	<form class="dw-mail-inline" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'readall'], 'default', true)); ?>">
 		<?php foreach ($placeParam + $state as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
@@ -519,18 +531,25 @@ $line = function (array $row) use ($e, $list, $url, $placeParam, $state, $base, 
 	<?php endif; ?>
 </div>
 <?php
-// Check of existing messages of one shared INBOX: progress for members, the start with its scope, today's room and the
-// note on costs and transfer for editors (opened on request; a note instead when the daily limit leaves no share), a stop
-// of the remaining check for editors.
+// Check of existing messages of the list (one INBOX or all inboxes): progress for members with the failures by what
+// happened and what helps, the start with its kind, scope and what it leaves out, today's room and the note on costs and
+// transfer for editors (opened on request; a note instead when the daily limit leaves no share), a stop of the remaining
+// check for editors.
 $bulk = $this->bulk;
 $progress = $bulk['progress'] ?? null;
 if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
-	$bulkForm = function (string $action) use ($e, $placeParam, $state): string {
+	$bulkPlace = $placeParam ?: ['all' => '1'];
+	$bulkForm = function (string $action) use ($e, $bulkPlace, $state): string {
 		$html = '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => $action], 'default', true)) . '">';
-		foreach ($placeParam + $state as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+		foreach ($bulkPlace + $state as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
 		return $html;
 	};
 	$filteredScope = array_diff_key($state, ['aistate' => 1]) !== [];
+	$bulkWhere = $bulk['mailbox'] === null ? $this->translate('MAIL_AI_BULK_PLACE_ALL') : sprintf($this->translate('MAIL_AI_BULK_PLACE_ONE'), $current['name'] ?? '');
+	$bulkScope = match ($bulk['kind']) {
+		'failed', 'checked' => sprintf($this->translate('MAIL_AI_BULK_SCOPE_' . strtoupper($bulk['kind'])), $bulkWhere),
+		default => $bulk['mailbox'] === null ? $this->translate($filteredScope ? 'MAIL_AI_BULK_SCOPE_INBOXES_FILTER' : 'MAIL_AI_BULK_SCOPE_INBOXES')
+			: sprintf($this->translate($filteredScope ? 'MAIL_AI_BULK_SCOPE_FILTER' : 'MAIL_AI_BULK_SCOPE_ALL'), $current['name'] ?? '') };
 ?>
 <section class="dw-mail-bulk" aria-labelledby="mail-bulk-title" data-mail-bulk>
 	<h3 class="dw-mail-sr" id="mail-bulk-title"><?php echo $e($this->translate('MAIL_AI_BULK')); ?></h3>
@@ -539,6 +558,13 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 		<p><strong><?php echo $e($this->translate('MAIL_AI_BULK')); ?>:</strong> <?php echo $e(sprintf($this->translate('MAIL_AI_BULK_PROGRESS'), $progress['processed'], $progress['total'], $progress['remaining'], $progress['skipped'], $progress['failed'])); ?><?php if ($progress['unknown']): ?> · <?php echo $e(sprintf($this->translate('MAIL_AI_BULK_UNKNOWN'), $progress['unknown'])); ?><?php endif; ?>
 		<?php if ($progress['state'] !== 'active'): ?><span class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_STATE_' . strtoupper($progress['state'])), $formatter->format(new DateTimeImmutable((string)$progress['finished'], new DateTimeZone('UTC'))))); ?></span>
 		<?php elseif ($progress['delay']): ?><span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_BULK_WAIT_' . strtoupper($progress['delay']))); ?></span><?php endif; ?></p>
+		<?php if ($progress['failures']): ?>
+		<ul class="dw-mail-bulk__failures" data-mail-bulk-failures>
+			<?php foreach ($progress['failures'] as $group => $number): ?><li data-mail-bulk-failure="<?php echo $e($group); ?>"><?php echo $e(sprintf($this->translate('MAIL_AI_FAILURE_' . strtoupper($group)), $number)); ?></li><?php endforeach; ?>
+		</ul>
+		<?php if ($filter['aistate'] !== 'failed'): ?><p><a href="<?php echo $e($url($placeParam + ['aistate' => 'failed'])); ?>" data-mail-bulk-failed><?php echo $e($this->translate('MAIL_AI_BULK_FAILED_SHOW')); ?></a></p><?php endif; ?>
+		<?php endif; ?>
+		<?php if ($progress['skipped']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_BULK_SKIPPED_NOTE')); ?></p><?php endif; ?>
 		<?php if ($bulk['canwork'] && $progress['state'] === 'active' && $progress['remaining'] > 0): ?>
 		<?php echo $bulkForm('bulkstop'); ?><button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_AI_BULK_STOP')); ?></button></form>
 		<?php endif; ?>
@@ -548,13 +574,15 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 	<?php // A paused check already says why; the note is not repeated. ?>
 	<?php if (($progress['delay'] ?? null) !== 'none'): ?><p class="dw-mail-muted" data-mail-bulk-none><?php echo $e($this->translate('MAIL_AI_BULK_NO_SHARE')); ?></p><?php endif; ?>
 	<?php elseif ($bulk['canwork'] && $bulk['count'] > 0): ?>
-	<details class="dw-mail-bulk__start"<?php echo $this->notice === 'ai_bulk_changed' ? ' open' : ''; ?>>
-		<summary><?php echo $e($this->translate('MAIL_AI_BULK_OFFER')); ?> <span class="dw-mail-open-count"><?php echo (int)$bulk['count']; ?></span></summary>
+	<details class="dw-mail-bulk__start"<?php echo $this->notice === 'ai_bulk_changed' ? ' open' : ''; ?> data-mail-bulk-kind="<?php echo $e($bulk['kind']); ?>">
+		<summary><?php echo $e($this->translate(match ($bulk['kind']) { 'failed' => 'MAIL_AI_BULK_OFFER_FAILED', 'checked' => 'MAIL_AI_BULK_OFFER_CHECKED', default => 'MAIL_AI_BULK_OFFER' })); ?> <span class="dw-mail-open-count"><?php echo (int)$bulk['count']; ?></span></summary>
 		<div class="dw-mail-bulk__body">
-			<p><?php echo $e(sprintf($this->translate($filteredScope ? 'MAIL_AI_BULK_SCOPE_FILTER' : 'MAIL_AI_BULK_SCOPE_ALL'), $current['name'] ?? '')); ?></p>
+			<p><?php echo $e($bulkScope); ?></p>
 			<?php if ($bulk['take'] < $bulk['count']): ?><p><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_MAX'), $bulk['take'])); ?></p><?php endif; ?>
+			<?php if ($bulk['readonly']): ?><p class="dw-mail-muted" data-mail-bulk-readonly><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_READONLY'), $bulk['readonly'])); ?></p><?php endif; ?>
+			<?php if ($bulk['kept']): ?><p class="dw-mail-muted" data-mail-bulk-kept><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_KEPT'), $bulk['kept'])); ?></p><?php endif; ?>
 			<p><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_ROOM'), $bulk['room'], $bulk['share'])); ?></p>
-			<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_BULK_COST')); ?></p>
+			<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_BULK_COST')); ?><?php if ($bulk['kind'] !== 'unchecked'): ?> <?php echo $e($this->translate('MAIL_AI_REPEAT_COST')); ?><?php endif; ?></p>
 			<?php echo $bulkForm('bulk'); ?><input type="hidden" name="upto" value="<?php echo (int)$bulk['upto']; ?>"><input type="hidden" name="digest" value="<?php echo $e($bulk['digest']); ?>">
 				<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_START'), $bulk['take'])); ?></button></form>
 		</div>
@@ -631,7 +659,8 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 <form class="dw-mail-move" id="mail-pick" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => $moving ? 'move' : 'check'], 'default', true)); ?>" data-mail-pick data-mail-move-total="<?php echo $moving ? (int)$move['count'] : 0; ?>" data-autosave="false">
 	<?php foreach ($placeParam + $state + ($list['page'] > 1 ? ['page' => $list['page']] : []) + ($moving ? ['upto' => $move['upto'], 'digest' => $move['digest'], 'token' => $move['token'], 'shown' => implode(',', $shown)] : []) as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
 	<p class="dw-mail-move__scope"><?php if ($moving): ?><strong><?php echo $e(sprintf($this->translate('MAIL_MOVE_SCOPE'), $move['name'])); ?></strong><?php endif; ?>
-		<span data-mail-move-count-wrap hidden><?php if ($moving): ?>· <?php endif; ?><?php echo sprintf($e($this->translate('MAIL_MOVE_SELECTED')), '<span data-mail-move-count>0</span>'); ?></span></p>
+		<span data-mail-move-count-wrap hidden><?php if ($moving): ?>· <?php endif; ?><?php echo sprintf($e($this->translate('MAIL_MOVE_SELECTED')), '<span data-mail-move-count>0</span>'); ?></span>
+		<?php if (!$moving): ?><span><?php echo sprintf($e($this->translate('MAIL_PICK_SELECTED')), '<span data-mail-pick-count>0</span>', $pickCount); ?><?php if ($excluded): ?> · <?php echo $e(sprintf($this->translate('MAIL_PICK_EXCLUDED_SHORT'), array_sum($excluded))); ?><?php endif; ?></span><?php endif; ?></p>
 	<?php if ($moving): ?>
 	<label class="dw-mail-check"><input type="checkbox" name="everything" value="1" data-mail-move-all> <?php echo $e(sprintf($this->translate('MAIL_MOVE_ALL'), (int)$move['count'])); ?></label>
 	<?php if ($move['shared']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_MOVE_SHARED')); ?></p><?php endif; ?>

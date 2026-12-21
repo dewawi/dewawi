@@ -16,8 +16,15 @@ class Mail_Model_Inbox
 	public const QUERY_LENGTH = 200;
 	public const WORK_FILTERS = ['open', 'mine', 'done', 'none'];
 	public const WORK_ACTIONS = ['take', 'done', 'reopen', 'release', 'assign'];
-	// State of the AI check of a message: never checked (or its check was dropped), queued, waiting or running, failed.
-	public const AI_STATES = ['unchecked', 'pending', 'failed'];
+	// State of the AI check of a message: never checked (or its check was dropped), queued, waiting or running, failed, a
+	// result that is not being checked again.
+	public const AI_STATES = ['unchecked', 'pending', 'failed', 'checked'];
+	// Failures a check of existing messages leaves as they are: the service refused the message itself (requested again
+	// only one by one on its page).
+	public const BULK_KEPT = ['refused', 'request'];
+	// Failures of AI checks by what happened, for people: the service was unavailable or overloaded for a while (checked
+	// again, it usually succeeds), its access was refused (administration), its answer was unusable, or it refused the message.
+	public const FAILURE_GROUPS = ['service' => ['timeout', 'network', 'tls', 'ratelimit', 'server', 'unclear', 'expired'], 'access' => ['auth'], 'answer' => ['invalid'], 'message' => self::BULK_KEPT];
 	// Views of an INBOX list (E4.2): what is open, ranked (due today or overdue, urgent or a deadline named, a reply needed,
 	// internal work, waiting for an answer, to check), and groups of mass mail to tidy up (newsletters and advertising,
 	// automatic notifications, suspected spam).
@@ -289,12 +296,13 @@ class Mail_Model_Inbox
 			if ($filter['aicategory'] !== '') $select->where('ai.category = ?', $filter['aicategory']);
 		}
 		// State of the check: never checked or dropped without a result (no work item to show), pending (also queued, also
-		// a repeated check of a result) or failed.
+		// a repeated check of a result), failed, or a result not being checked again.
 		if ($filter['aistate'] !== '') {
 			if (!Mail_Service_Ai::enabled($this->clientId)) $select->where('0 = 1');
 			$select->where($this->aiReleased())->where("b.aimode <> 'off'");
 			$join = 'ais.clientid = m.clientid AND ais.mailmessageid = m.id';
 			if ($filter['aistate'] === 'unchecked') $select->joinLeft(['ais' => 'mailai'], $join, [])->where("ais.id IS NULL OR ais.state = 'discarded' AND ais.checked IS NULL");
+			elseif ($filter['aistate'] === 'checked') $select->join(['ais' => 'mailai'], $join, [])->where('ais.checked IS NOT NULL')->where("ais.state NOT IN ('queued', 'waiting', 'running')");
 			else $select->join(['ais' => 'mailai'], $join, [])->where('ais.state IN (?)', $filter['aistate'] === 'pending' ? ['queued', 'waiting', 'running'] : ['failed']);
 		}
 		// Since the last review this user finished: opening, retrieving and colleagues' work do not move it.
@@ -925,42 +933,78 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Mailbox of a check of existing messages: the single INBOX of the list (the mailbox or its INBOX folder) of a shared
-	 * or an own personal mailbox whose hints are shown, with canwork: whether this user may start and stop such checks
-	 * (editors of a shared mailbox, the owner of a personal one); null for every other place (all inboxes, other folders,
-	 * hints off). @throws RuntimeException 404 when the user is no member
+	 * Why Mit KI prüfen is not offered for listed messages of the INBOX that checkable() leaves out, for a tenant with AI
+	 * access: reader (a mailbox this user may only read) or off (hints switched off or not released for the mailbox). Only
+	 * a note for the list: each request is decided anew (analyse()).
+	 * @return array<int, string> message id => reader or off
 	 */
-	private function bulkMailbox(?int $mailboxId, ?array $folder): ?array
+	public function uncheckable(array $rows): array
 	{
-		if ($folder !== null) {
-			if ($folder['folder'] !== Mail_Service_Folders::INBOX) return null;
-			$mailboxId = (int)$folder['id'];
+		if (!Mail_Service_Ai::enabled($this->clientId)) return [];
+		$reasons = [];
+		foreach ($rows as $row) if ($row['folder'] === Mail_Service_Folders::INBOX || $row['folder'] === null && $row['mailboxtype'] === 'shared') {
+			if (Mail_Service_Ai::mode($this->clientId, ['type' => $row['mailboxtype']] + $row) === 'off') $reasons[(int)$row['id']] = 'off';
+			elseif (!($row['mailboxtype'] === 'personal' ? (int)$row['owneruserid'] === $this->userId : (int)$row['canwork'])) $reasons[(int)$row['id']] = 'reader';
 		}
-		if ($mailboxId === null) return null;
-		$mailbox = $this->db->fetchRow($this->mailboxSelect()->columns(['type', 'aimode', 'aireleased' => $this->aiReleased(), 'canwork' => 'mu.canwork'])->where('b.id = ?', $mailboxId));
-		if (!$mailbox) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-		if (Mail_Service_Ai::mode($this->clientId, $mailbox) === 'off') return null;
-		return ['canwork' => $mailbox['type'] === 'personal' ? 1 : (int)$mailbox['canwork']] + $mailbox;
+		return $reasons;
 	}
 
-	// Messages of the list (place and filter, over all pages) such a check covers: never checked or dropped, on the server
-	// (in a personal mailbox only in its INBOX on the mail server).
-	private function bulkScope(array $mailbox, array $filter, DateTimeZone $zone): ?Zend_Db_Select
+	/**
+	 * Mailboxes of a check of existing messages: the single INBOX of the list (the mailbox or its INBOX folder) or, for the
+	 * list of all inboxes, every mailbox of this user, each a shared or an own personal mailbox whose hints are shown, with
+	 * canwork: whether this user may start and stop such checks there (editors of a shared mailbox, the owner of a personal
+	 * one). Empty for every other place (other folders, hints off). @return array<int, array> mailbox id => mailbox
+	 * @throws RuntimeException 404 when the user is no member of the mailbox named
+	 */
+	private function bulkMailboxes(?int $mailboxId, ?array $folder): array
+	{
+		if ($folder !== null) {
+			if ($folder['folder'] !== Mail_Service_Folders::INBOX) return [];
+			$mailboxId = (int)$folder['id'];
+		}
+		$select = $this->mailboxSelect()->columns(['type', 'aimode', 'aireleased' => $this->aiReleased(), 'canwork' => 'mu.canwork'])->order('b.id');
+		if ($mailboxId !== null) $select->where('b.id = ?', $mailboxId);
+		$rows = $this->db->fetchAll($select);
+		if ($mailboxId !== null && !$rows) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$mailboxes = [];
+		foreach ($rows as $row) if (Mail_Service_Ai::mode($this->clientId, $row) !== 'off') $mailboxes[(int)$row['id']] = ['canwork' => $row['type'] === 'personal' ? 1 : (int)$row['canwork']] + $row;
+		return $mailboxes;
+	}
+
+	/**
+	 * What a check of existing messages takes from the list by its AI filter: unchecked (never checked or dropped, also
+	 * without that filter), failed (checked again, except those the service refused for the message itself: BULK_KEPT,
+	 * requested again one by one on its page) or checked (results checked again; each stays shown until a new one replaces
+	 * it). null for pending checks.
+	 */
+	public static function bulkKind(array $filter): ?string
+	{
+		return ['' => 'unchecked', 'unchecked' => 'unchecked', 'failed' => 'failed', 'checked' => 'checked'][$filter['aistate'] ?? ''] ?? null;
+	}
+
+	// Messages of the list (place and filter, over all pages) such a check covers in these mailboxes: those of its kind
+	// (bulkKind()), on the server (in a personal mailbox only in its INBOX on the mail server).
+	private function bulkScope(array $mailboxes, array $filter, DateTimeZone $zone, bool $kept = false): ?Zend_Db_Select
 	{
 		$filter += self::filter([]);
-		if (!in_array($filter['aistate'], ['', 'unchecked'], true)) return null;
-		$select = $this->scoped((int)$mailbox['id'], null, ['aistate' => 'unchecked'] + $filter, $zone)->where('m.serverremoved IS NULL');
-		return $mailbox['type'] === 'personal' ? $select->where('m.folder = ?', Mail_Service_Folders::INBOX) : $select;
+		$kind = self::bulkKind($filter);
+		if ($kind === null || !$mailboxes) return null;
+		// One mailbox keeps the query of its own list (m.mailboxid = ?), so its plan stays the same.
+		$single = count($mailboxes) === 1 ? (int)array_key_first($mailboxes) : null;
+		$select = $this->scoped($single, null, ['aistate' => $kind] + $filter, $zone)->where('m.serverremoved IS NULL')->where("b.type = 'shared' OR m.folder = ?", Mail_Service_Folders::INBOX);
+		if ($single === null) $select->where('m.mailboxid IN (?)', array_keys($mailboxes));
+		if ($kind === 'failed') $select->where($kept ? 'ais.error IN (?)' : "COALESCE(ais.error, '') NOT IN (?)", self::BULK_KEPT);
+		return $select;
 	}
 
 	/**
 	 * Selection of a check of existing messages up to the newest id $upto (null: the newest now; later arrivals are never
 	 * part of it): the number of messages, the BULK_MAX newest of them by date of receipt as the list shows them (ties: the
-	 * latest stored), and a digest binding tenant, user, mailbox, filter, $upto, the number and the ordered ids taken, so a
-	 * start queues exactly the selection shown.
+	 * latest stored), and the digest of this selection ($place: the mailbox, or the list of all inboxes) a start must match,
+	 * so a start queues exactly the selection shown.
 	 * @return array{count: int, upto: int, ids: int[], digest: string}
 	 */
-	private function bulkSelection(int $mailboxId, Zend_Db_Select $select, array $filter, DateTimeZone $zone, ?int $upto): array
+	private function bulkSelection(int|string $place, Zend_Db_Select $select, array $filter, DateTimeZone $zone, ?int $upto): array
 	{
 		$upto ??= (int)$this->db->fetchOne((clone $select)->columns(['upto' => new Zend_Db_Expr('MAX(m.id)')]));
 		$select->where('m.id <= ?', $upto);
@@ -968,36 +1012,46 @@ class Mail_Model_Inbox
 		$ids = $count ? array_map('intval', $this->db->fetchCol($select->columns(['m.id'])->order(['m.receivedutc DESC', 'm.id DESC'])->limit(Mail_Service_Ai::BULK_MAX))) : [];
 		$filter += self::filter([]);
 		ksort($filter);
-		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, $mailboxId, $filter, $zone->getName(), $upto, $count, $ids], JSON_THROW_ON_ERROR));
+		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, $place, $filter, $zone->getName(), $upto, $count, $ids], JSON_THROW_ON_ERROR));
 		return ['count' => $count, 'upto' => $upto, 'ids' => $ids, 'digest' => $digest];
 	}
 
 	/**
 	 * Check of existing messages (E4.1b) of the list, for its members: for editors the messages it would cover over all
-	 * pages (count, the newest BULK_MAX it takes and the digest of this selection a start must match) and the room left
-	 * today for such checks (share: none with a daily limit of 1); the progress of the mailbox's checks. null where no such
-	 * check is offered.
-	 * @return array{mailbox: int, canwork: bool, count: int, upto: int, take: int, digest: ?string, room: int, share: int, progress: ?array}|null
+	 * pages in the mailboxes they may edit (count, the newest BULK_MAX it takes and the digest of this selection a start
+	 * must match), its kind (bulkKind()), what it leaves out (readonly: messages of the same selection in mailboxes this user
+	 * may only read, kept: failures refused for the message itself), the room left today for such checks (share: none with
+	 * a daily limit of 1) and the progress of the checks of these mailboxes. mailbox: null for the list of all inboxes. null
+	 * where no such check is offered.
+	 * @return array{mailbox: ?int, kind: ?string, canwork: bool, count: int, upto: int, take: int, digest: ?string, readonly: int, kept: int, room: int, share: int, progress: ?array}|null
 	 */
 	public function bulkOffer(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): ?array
 	{
-		$mailbox = $this->bulkMailbox($mailboxId, $folder);
-		if (!$mailbox) return null;
-		$canwork = (bool)(int)$mailbox['canwork'];
-		$select = $canwork ? $this->bulkScope($mailbox, $filter, $zone) : null;
-		$selection = $select ? $this->bulkSelection((int)$mailbox['id'], $select, $filter, $zone, null) : ['count' => 0, 'upto' => 0, 'ids' => [], 'digest' => null];
+		$mailboxes = $this->bulkMailboxes($mailboxId, $folder);
+		if (!$mailboxes) return null;
+		$editable = array_filter($mailboxes, static fn(array $mailbox) => (bool)$mailbox['canwork']);
+		$place = $mailboxId === null && $folder === null ? 'all' : array_key_first($mailboxes);
+		$kind = self::bulkKind($filter + self::filter([]));
+		$select = $this->bulkScope($editable, $filter, $zone);
+		$selection = $select ? $this->bulkSelection($place, $select, $filter, $zone, null) : ['count' => 0, 'upto' => 0, 'ids' => [], 'digest' => null];
+		$count = fn(?Zend_Db_Select $select) => $select ? (int)$this->db->fetchOne($select->columns(['total' => new Zend_Db_Expr('COUNT(*)')])) : 0;
 		$share = Mail_Service_Ai::bulkDaily(Mail_Service_Ai::access($this->db, $this->clientId)['daily']);
 		$calls = (int)$this->db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = ? AND day = ?', [$this->clientId, gmdate('Y-m-d')]);
-		return ['mailbox' => (int)$mailbox['id'], 'canwork' => $canwork, 'count' => $selection['count'], 'upto' => $selection['upto'], 'take' => count($selection['ids']),
-			'digest' => $selection['digest'], 'room' => max(0, $share - $calls), 'share' => $share, 'progress' => $this->bulkProgress((int)$mailbox['id'])];
+		return ['mailbox' => $place === 'all' ? null : $place, 'kind' => $kind, 'canwork' => (bool)$editable, 'count' => $selection['count'], 'upto' => $selection['upto'], 'take' => count($selection['ids']),
+			'digest' => $selection['digest'], 'readonly' => $place === 'all' ? $count($this->bulkScope(array_diff_key($mailboxes, $editable), $filter, $zone)) : 0,
+			'kept' => $kind === 'failed' ? $count($this->bulkScope($editable, $filter, $zone, true)) : 0,
+			'room' => max(0, $share - $calls), 'share' => $share, 'progress' => $this->bulkProgress(array_keys($mailboxes))];
 	}
 
 	/**
-	 * Starts a check of existing messages of the list exactly as it was shown: under the lock of the mailbox the rights and
-	 * the selection up to the newest id shown ($upto) are checked again; only when its digest still matches the one shown
-	 * are these messages, at most BULK_MAX, queued as work items of a new check of the mailbox. Only for editors of a shared
-	 * or the owner of a personal mailbox whose hints are shown; starts of one mailbox wait for each other, so a double click or two editors never
-	 * queue more than was shown. Nothing is sent here: the worker sends them when the daily limit leaves room.
+	 * Starts a check of existing messages of the list exactly as it was shown: under the locks of the mailboxes concerned
+	 * (in a fixed order) the rights and the selection up to the newest id shown ($upto) are checked again; only when its
+	 * digest still matches the one shown are these messages, at most BULK_MAX, queued as work items of a new check per
+	 * mailbox. Only in mailboxes this user may edit (editors of a shared, the owner of a personal mailbox whose hints are
+	 * shown), for the list of all inboxes in each of them, never in one this user may only read; starts of one mailbox wait
+	 * for each other, so a double click or two editors never queue more than was shown. A check queued, waiting or running
+	 * stays as it is; a result checked again stays shown until a new one replaces it. Nothing is sent here: the worker sends
+	 * them when the daily limit leaves room. Moves nothing and changes no read state.
 	 * @return int queued messages
 	 * @throws DomainException MAIL_AI_BULK_NONE when nothing is left to check, MAIL_AI_BULK_CHANGED when the selection differs from the one shown,
 	 * MAIL_AI_BULK_SHARE when the daily limit leaves no share for such checks
@@ -1006,32 +1060,40 @@ class Mail_Model_Inbox
 	public function bulkStart(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, int $upto, string $digest): int
 	{
 		$id = $folder !== null ? (int)$folder['id'] : $mailboxId;
-		if ($id === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$this->db->beginTransaction();
 		try {
-			$this->db->fetchOne('SELECT id FROM mailbox WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $id]);
-			$mailbox = $this->bulkMailbox($mailboxId, $folder);
-			$select = $mailbox ? $this->bulkScope($mailbox, $filter, $zone) : null;
-			if (!$select) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$members = $id !== null ? [$id] : array_map('intval', $this->db->fetchCol($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id')));
+			if ($members) $this->db->fetchCol('SELECT id FROM mailbox WHERE clientid = ? AND id IN (' . implode(',', $members) . ') ORDER BY id FOR UPDATE', [$this->clientId]);
+			$mailboxes = $this->bulkMailboxes($mailboxId, $folder);
+			if (!$mailboxes || self::bulkKind($filter + self::filter([])) === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$editable = array_filter($mailboxes, static fn(array $mailbox) => (bool)$mailbox['canwork']);
 			// As the worker requires: an active account of this home tenant (a deactivation at the same time came first or waits).
-			if (!(int)$mailbox['canwork'] || !$this->db->fetchOne('SELECT 1 FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$this->userId, $this->clientId]))
+			if (!$editable || !$this->db->fetchOne('SELECT 1 FROM user WHERE id = ? AND clientid = ? AND activated = 1 AND deleted = 0', [$this->userId, $this->clientId]))
 				throw new RuntimeException('MAIL_DENIED', 403);
 			if (Mail_Service_Ai::bulkDaily(Mail_Service_Ai::access($this->db, $this->clientId)['daily']) === 0) throw new DomainException('MAIL_AI_BULK_SHARE');
-			$selection = $this->bulkSelection($id, $select, $filter, $zone, $upto);
+			$selection = $this->bulkSelection($id === null ? 'all' : array_key_first($mailboxes), $this->bulkScope($editable, $filter, $zone), $filter, $zone, $upto);
 			if (!$selection['ids']) throw new DomainException('MAIL_AI_BULK_NONE');
 			if (!hash_equals($selection['digest'], $digest)) throw new DomainException('MAIL_AI_BULK_CHANGED');
-			$ids = implode(',', $selection['ids']);
 			$now = gmdate('Y-m-d H:i:s');
-			$this->db->insert('mailaibulk', ['clientid' => $this->clientId, 'mailboxid' => $id, 'requestedby' => $this->userId, 'state' => 'active', 'created' => $now]);
-			$bulk = (int)$this->db->lastInsertId();
-			// A dropped check starts anew in a new generation, so a late result of an earlier attempt is never taken over.
-			$taken = $this->db->query("UPDATE mailai a JOIN mailmessage m ON m.clientid = a.clientid AND m.id = a.mailmessageid SET a.state = 'queued', a.origin = 'bulk', a.requestedby = ?,"
-				. ' a.bulkid = ?, a.bulkstate = NULL, a.rawsha256 = m.rawsha256, a.generation = a.generation + 1, a.attempts = 0, a.nextattempt = NULL, a.error = NULL, a.detail = NULL, a.requested = ?, a.started = NULL, a.finished = NULL'
-				. " WHERE a.clientid = ? AND a.mailmessageid IN ($ids) AND a.state = 'discarded'", [$this->userId, $bulk, $now, $this->clientId])->rowCount();
-			$taken += $this->db->query('INSERT IGNORE INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, bulkid, state, created, requested)'
-				. " SELECT m.clientid, m.mailboxid, m.id, m.rawsha256, 'bulk', ?, ?, 'queued', ?, ? FROM mailmessage m WHERE m.clientid = ? AND m.id IN ($ids)",
-				[$this->userId, $bulk, $now, $now, $this->clientId])->rowCount();
-			$this->db->update('mailaibulk', ['total' => $taken] + ($taken ? [] : ['state' => 'done', 'finished' => $now]), ['id = ?' => $bulk]);
+			$taken = 0;
+			$byMailbox = [];
+			foreach ($this->db->fetchPairs('SELECT id, mailboxid FROM mailmessage WHERE clientid = ? AND id IN (' . implode(',', $selection['ids']) . ')', [$this->clientId]) as $message => $mailbox)
+				$byMailbox[(int)$mailbox][] = (int)$message;
+			ksort($byMailbox);
+			foreach ($byMailbox as $mailbox => $messages) {
+				$ids = implode(',', $messages);
+				$this->db->insert('mailaibulk', ['clientid' => $this->clientId, 'mailboxid' => $mailbox, 'requestedby' => $this->userId, 'state' => 'active', 'created' => $now]);
+				$bulk = (int)$this->db->lastInsertId();
+				// A new generation: a late result of an earlier attempt is never taken over. A result checked again stays until a new one replaces it.
+				$queued = $this->db->query("UPDATE mailai a JOIN mailmessage m ON m.clientid = a.clientid AND m.id = a.mailmessageid SET a.state = 'queued', a.origin = 'bulk', a.requestedby = ?,"
+					. ' a.bulkid = ?, a.bulkstate = NULL, a.rawsha256 = m.rawsha256, a.generation = a.generation + 1, a.attempts = 0, a.nextattempt = NULL, a.error = NULL, a.detail = NULL, a.requested = ?, a.started = NULL, a.finished = NULL'
+					. " WHERE a.clientid = ? AND a.mailmessageid IN ($ids) AND a.state NOT IN ('queued', 'waiting', 'running')", [$this->userId, $bulk, $now, $this->clientId])->rowCount();
+				$queued += $this->db->query('INSERT IGNORE INTO mailai (clientid, mailboxid, mailmessageid, rawsha256, origin, requestedby, bulkid, state, created, requested)'
+					. " SELECT m.clientid, m.mailboxid, m.id, m.rawsha256, 'bulk', ?, ?, 'queued', ?, ? FROM mailmessage m WHERE m.clientid = ? AND m.id IN ($ids)",
+					[$this->userId, $bulk, $now, $now, $this->clientId])->rowCount();
+				$this->db->update('mailaibulk', ['total' => $queued] + ($queued ? [] : ['state' => 'done', 'finished' => $now]), ['id = ?' => $bulk]);
+				$taken += $queued;
+			}
 			$this->db->commit();
 			return $taken;
 		} catch (Throwable $exception) {
@@ -1041,19 +1103,22 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Stops the active checks of existing messages of the mailbox (editors of a shared, the owner of a personal mailbox):
-	 * their remaining queued messages are dropped. This is no revocation: new arrivals, requested checks, a call already
-	 * under way (its result is kept while the rights still allow it) and results stay. @return int dropped messages
+	 * Stops the active checks of existing messages of the mailbox, or with null of every mailbox of the list of all inboxes
+	 * this user may edit (editors of a shared, the owner of a personal mailbox): their remaining queued messages are
+	 * dropped. This is no revocation: new arrivals, requested checks, a call already under way (its result is kept while the
+	 * rights still allow it) and results stay. @return int dropped messages
 	 * @throws RuntimeException 404 (no member), 403 (no edit permission)
 	 */
-	public function bulkStop(int $mailboxId): int
+	public function bulkStop(?int $mailboxId): int
 	{
-		$mailbox = $this->db->fetchRow($this->mailboxSelect()->columns(['type', 'owneruserid', 'canwork' => 'mu.canwork'])->where('b.id = ?', $mailboxId));
-		if (!$mailbox) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-		if (!($mailbox['type'] === 'personal' ? (int)$mailbox['owneruserid'] === $this->userId : (int)$mailbox['canwork'])) throw new RuntimeException('MAIL_DENIED', 403);
+		$select = $this->mailboxSelect()->columns(['type', 'owneruserid', 'canwork' => 'mu.canwork']);
+		$mailboxes = $this->db->fetchAll($mailboxId !== null ? $select->where('b.id = ?', $mailboxId) : $select);
+		$editable = array_map(static fn(array $mailbox) => (int)$mailbox['id'], array_filter($mailboxes, fn(array $mailbox) => $mailbox['type'] === 'personal' ? (int)$mailbox['owneruserid'] === $this->userId : (int)$mailbox['canwork']));
+		if (!$mailboxes) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		if (!$editable) throw new RuntimeException('MAIL_DENIED', 403);
 		$this->db->beginTransaction();
 		try {
-			$ids = implode(',', array_map('intval', $this->db->fetchCol("SELECT id FROM mailaibulk WHERE clientid = ? AND mailboxid = ? AND state = 'active' FOR UPDATE", [$this->clientId, $mailboxId])));
+			$ids = implode(',', array_map('intval', $this->db->fetchCol("SELECT id FROM mailaibulk WHERE clientid = ? AND mailboxid IN (" . implode(',', $editable) . ") AND state = 'active' FOR UPDATE", [$this->clientId])));
 			$dropped = 0;
 			if ($ids !== '') {
 				$now = gmdate('Y-m-d H:i:s');
@@ -1070,30 +1135,40 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Progress of the active checks of existing messages of the mailbox, otherwise of the last ones ended within seven days:
-	 * processed (result or manual check), remaining (queued, waiting, running), skipped (dropped, also by a stop) and
-	 * failed, and why the remaining ones wait (none: no share with this daily limit, limit: the share of today's limit is
-	 * used, paused).
-	 * @return array{state: string, total: int, processed: int, remaining: int, skipped: int, failed: int, finished: ?string, delay: ?string}|null
+	 * Progress of the active checks of existing messages of these mailboxes, otherwise of the last ones ended within seven
+	 * days: processed (result or manual check), remaining (queued, waiting, running), skipped (dropped: stopped, or no
+	 * longer allowed when its turn came) and failed, the failures by group (FAILURE_GROUPS: what happened and what helps),
+	 * and why the remaining ones wait (none: no share with this daily limit, limit: the share of today's limit is used, paused).
+	 * @return array{state: string, total: int, processed: int, remaining: int, skipped: int, failed: int, failures: array<string, int>, finished: ?string, delay: ?string}|null
 	 */
-	private function bulkProgress(int $mailboxId): ?array
+	private function bulkProgress(array $mailboxIds): ?array
 	{
-		$bulks = $this->db->fetchAll("SELECT id, state, total, finished FROM mailaibulk WHERE clientid = ? AND mailboxid = ? AND (state = 'active' OR finished > ?) ORDER BY id DESC",
-			[$this->clientId, $mailboxId, gmdate('Y-m-d H:i:s', time() - 7 * 86400)]);
+		if (!$mailboxIds) return null;
+		$bulks = $this->db->fetchAll("SELECT id, state, total, created, requestedby, finished FROM mailaibulk WHERE clientid = ? AND mailboxid IN (" . implode(',', array_map('intval', $mailboxIds)) . ") AND (state = 'active' OR finished > ?) ORDER BY id DESC",
+			[$this->clientId, gmdate('Y-m-d H:i:s', time() - 7 * 86400)]);
 		if (!$bulks) return null;
 		$active = array_values(array_filter($bulks, static fn(array $bulk) => $bulk['state'] === 'active'));
-		// One stop ends all active checks at once: they are shown together.
-		$last = max(array_column($bulks, 'finished'));
-		$bulks = $active ?: array_values(array_filter($bulks, static fn(array $bulk) => $bulk['finished'] === $last));
+		// One stop or start ends or begins the checks of several mailboxes at once: they are shown together (ended ones by the
+		// stop that ended them or by the start that began them, the same user at the same time, which may end in different seconds).
+		$last = array_reduce($bulks, static fn(?array $newest, array $bulk) => $newest === null || $bulk['finished'] > $newest['finished'] ? $bulk : $newest);
+		$bulks = $active ?: array_values(array_filter($bulks, static fn(array $bulk) => $bulk['finished'] === $last['finished']
+			|| ($bulk['created'] === $last['created'] && $bulk['requestedby'] === $last['requestedby'])));
+		$in = implode(',', array_map('intval', array_column($bulks, 'id')));
 		// A message checked again on its own later counts with the outcome the check had for it (bulkstate).
-		$counts = array_map('intval', $this->db->fetchPairs('SELECT COALESCE(bulkstate, state) AS outcome, COUNT(*) FROM mailai WHERE clientid = ? AND bulkid IN (' . implode(',', array_map('intval', array_column($bulks, 'id'))) . ')'
-			. ' GROUP BY outcome', [$this->clientId]));
+		$counts = array_map('intval', $this->db->fetchPairs("SELECT COALESCE(bulkstate, state) AS outcome, COUNT(*) FROM mailai WHERE clientid = ? AND bulkid IN ($in) GROUP BY outcome", [$this->clientId]));
+		$failures = [];
+		foreach ($this->db->fetchPairs("SELECT error, COUNT(*) FROM mailai WHERE clientid = ? AND bulkid IN ($in) AND COALESCE(bulkstate, state) = 'failed' GROUP BY error", [$this->clientId]) as $error => $number) {
+			$group = 'other';
+			foreach (self::FAILURE_GROUPS as $name => $errors) if (in_array((string)$error, $errors, true)) $group = $name;
+			$failures[$group] = ($failures[$group] ?? 0) + (int)$number;
+		}
+		$failures = array_filter(array_merge(array_fill_keys(array_keys(self::FAILURE_GROUPS), 0), $failures));
 		$remaining = ($counts['queued'] ?? 0) + ($counts['waiting'] ?? 0) + ($counts['running'] ?? 0);
 		$total = array_sum(array_map('intval', array_column($bulks, 'total')));
-		// Messages no longer linked to the check (deleted, or detached by an earlier version when checked again) are shown as such.
+		// Messages no longer linked to the check (deleted, or detached by a later check of existing messages) are shown as such.
 		return ['state' => $active ? 'active' : (in_array('stopped', array_column($bulks, 'state'), true) ? 'stopped' : 'done'), 'total' => $total, 'processed' => ($counts['done'] ?? 0) + ($counts['manual'] ?? 0),
-			'remaining' => $remaining, 'skipped' => $counts['discarded'] ?? 0, 'failed' => $counts['failed'] ?? 0, 'unknown' => max(0, $total - array_sum($counts)), 'finished' => $active ? null : $bulks[0]['finished'],
-			'delay' => $active && $remaining ? Mail_Service_AiWorker::delay($this->db, $this->clientId, true) : null];
+			'remaining' => $remaining, 'skipped' => $counts['discarded'] ?? 0, 'failed' => $counts['failed'] ?? 0, 'failures' => $failures, 'unknown' => max(0, $total - array_sum($counts)),
+			'finished' => $active ? null : $bulks[0]['finished'], 'delay' => $active && $remaining ? Mail_Service_AiWorker::delay($this->db, $this->clientId, true) : null];
 	}
 
 

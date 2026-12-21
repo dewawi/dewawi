@@ -1528,26 +1528,40 @@ is shown only while no key is stored; afterwards it is folded under *Schlüssel 
 Messages that were in the inbox before the AI hints were switched on are checked only when a
 member with *Bearbeiten erlauben* starts it in the list of **one shared inbox**, or the owner in
 the INBOX of the own released personal mailbox, whose hints are on (*Nur auf Anfrage* or
-automatic; in *Nur auf Anfrage* this start is the request). It is not offered under *Alle
-Posteingänge*, in folders below the inbox (customer folders included) or in other folders;
-members who only read see the progress only.
+automatic; in *Nur auf Anfrage* this start is the request). Under *Alle Posteingänge* the same
+start covers every such inbox the user may edit, and only these: messages of mailboxes the user
+may only read are counted apart (*n weitere Nachrichten liegen in Postfächern, die Sie nur lesen
+dürfen*) and never queued, mailboxes with hints off are left out. It is not offered in folders
+below the inbox (customer folders included) or in other folders; members who only read see the
+progress only.
+
+- **Kind.** The AI filter of the list decides what the start takes: without it or with *KI · Noch
+  nicht geprüft* the unchecked messages (*Ungeprüfte Nachrichten mit KI prüfen*); with *KI ·
+  Prüfung fehlgeschlagen* the failed checks again (*Fehlgeschlagene Prüfungen wiederholen*), except
+  those the AI service refused for the message itself (`refused`, `request`): they are named
+  (*n Prüfungen hat der KI-Dienst für die Nachricht selbst abgelehnt*) and can be requested again
+  one by one on the message; with *KI · Geprüft* the messages with a result (*Geprüfte Nachrichten
+  erneut mit KI prüfen*, with the note on further costs). A result stays shown until a valid new
+  one replaces it; a failed or dropped repeat keeps it. Pending checks are never taken.
 
 - **Scope.** Without filters: every unchecked message of the inbox, read or unread, with or
   without processing state. With filters (search, unread, dates, processing, AI filters): exactly
   the unchecked messages of the current hits over **all pages**, not only the visible page. The
   label names the scope. Unchecked means: never checked, or a check that was dropped (e.g. by a
-  stop or switching off). A result, a waiting or running check, *Bitte manuell prüfen* and a failed
-  check are never queued again (a failure only through *Erneut versuchen* or by ticking it, a
-  result only through [checking again](#ticked-messages-and-checking-again)).
+  stop or switching off). A start for unchecked messages never queues a result, a waiting or
+  running check, *Bitte manuell prüfen* or a failed check again; failed checks and results are
+  taken only by the kinds above, through the matching AI filter, or one by one (*Erneut
+  versuchen*, ticking, [checking again](#ticked-messages-and-checking-again)).
   Messages no longer on the server are left out; at most 5,000 messages per start: the newest by
   date of receipt, as the list shows them (ties: the latest stored), so an initial import that
   stores old mail after recent mail does not push the recent mail out.
 - **Start.** *Ungeprüfte Nachrichten mit KI prüfen* opens the count, the scope, the checks still
   possible today and the note on transfer and costs; *Prüfung starten (n)* queues them (POST with
   the CSRF token). The selection shown is bound to the start: the list carries the newest message
-  shown and a digest of tenant, user, mailbox, filter, the count and the ordered messages taken
-  (at most 5,000). The start checks rights and selection again while it holds the mailbox and
-  queues exactly these messages; messages arriving later follow the normal rules only. Any
+  shown and a digest of tenant, user, place (the mailbox, or all inboxes), filter, the count and the
+  ordered messages taken (at most 5,000, also over all inboxes together). The start checks rights
+  and selection again while it holds the mailboxes concerned (in a fixed order) and queues exactly
+  these messages, one `mailaibulk` row per mailbox; messages arriving later follow the normal rules only. Any
   difference (another count, other messages of the same count, another filter or user) starts
   nothing and the list shows the current selection, opened; a filter that would be ignored or an
   invalid digest is refused. A double click, a second editor or a simultaneous start on another
@@ -1572,7 +1586,15 @@ members who only read see the progress only.
   check outside the share.
 - **Progress and stop.** The list shows *geprüft*, *ausstehend*, *übersprungen* (moved, removed or
   stopped) and *fehlgeschlagen*, and why it waits (today's share used, pause, no share with this
-  daily limit). *Restliche Prüfung
+  daily limit). Failures are grouped by what happened, each with what helps: the AI service was
+  unavailable or busy for a while (`timeout`, `network`, `tls`, `ratelimit`, `server`, `unclear`,
+  `expired`: checking again usually succeeds), its access was refused (`auth`: inform the
+  administration), its answer was unusable (`invalid`: checking again is possible) or it refused the
+  message (`refused`, `request`: only one by one); *Fehlgeschlagene anzeigen* opens the list with
+  *KI · Prüfung fehlgeschlagen*, where they can be started again. Skipped ones are explained in one
+  line (stopped, or no longer allowed when their turn came). The reason codes stay in the
+  [failure counts](#failure-reasons). Under *Alle Posteingänge* the progress covers the checks of
+  all listed mailboxes together, and *Restliche Prüfung beenden* those the user may edit. *Restliche Prüfung
   beenden* drops the remaining queue of the mailbox; results, new arrivals, requested checks and a
   call already under way stay. Switching the mailbox to *Aus*, switching the company's access off,
   a new key, removing the key and the first setup of the company's access end the check as well;
@@ -1602,7 +1624,21 @@ In the list of one inbox whose hints are on (a shared inbox for members with *Be
 erlauben*, the INBOX of the own released personal mailbox for its owner), rows carry a tick that
 may be checked; it is the same tick column as for moving, independent of the move permission:
 members who may check but not move tick for the AI only, members who may move but not check see no
-AI button, readers see no tick. Rows whose check is waiting or running have no AI tick.
+AI button, readers see no tick. The same ticks are offered under *Alle Posteingänge* for the rows
+of inboxes the user may check there (moving stays limited to the list of one mailbox).
+
+- **Why a row has no tick.** Where a page offers ticks, an inbox row without one shows a disabled
+  tick and a short reason next to its subject, linked to the tick for screen readers: *KI-Prüfung
+  läuft* (waiting or running), *Manuell prüfen*, *Nur lesen* (a mailbox the user may only read) or
+  *KI-Hinweise aus*. Above the list the page names these rows with their numbers (*Nicht auswählbar
+  auf dieser Seite: 2 mit laufender KI-Prüfung · 3 nur lesbar*); a page without any tick names
+  them once (*Keine Nachricht dieser Seite ist für eine KI-Prüfung auswählbar: …*), unless only
+  switched-off hints explain it. The reasons are notes only: each request is decided again.
+- **The page tick.** The tick in the head of the tick column (on narrow screens a line above the
+  list) ticks every row of the page that offers a tick, never rows of other pages and never rows
+  without one; it is shown partly ticked while only some are. The bar counts the ticked rows
+  against those the page offers (*3 von 9 ausgewählt · 1 nicht auswählbar*). Checking all hits over
+  all pages stays the [check of existing messages](#check-of-existing-messages-e41b).
 
 - **Mit KI prüfen (n).** The button counts the ticked rows that may be checked and requests
   exactly these (POST with the CSRF token, at most one page of 50). It never covers all pages:
