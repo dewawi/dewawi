@@ -39,13 +39,18 @@ class ErrorController extends Zend_Controller_Action
 
 	public function forbiddenAction()
 	{
-		$this->_helper->viewRenderer->setNoRender(true);
 		$this->_helper->layout->disableLayout();
-		$this->getResponse()
-			->setHttpResponseCode(403)
-			->setHeader('Content-Type', 'text/plain; charset=UTF-8', true)
-			->setHeader('Cache-Control', 'no-store', true)
-			->setBody('Forbidden');
+		$request = $this->getRequest();
+		$response = $this->getResponse()->setHttpResponseCode(403)->setHeader('Cache-Control', 'no-store', true);
+		// Opened pages get the localized error page; scripts and other clients keep the short text answer.
+		if ($request->isGet() && !$request->isXmlHttpRequest() && stripos((string)$request->getHeader('Accept'), 'text/html') !== false) {
+			$this->view->message = self::MESSAGES[403];
+			$this->_helper->viewRenderer->setScriptAction('error');
+			$response->setHeader('Content-Type', 'text/html; charset=UTF-8', true);
+			return;
+		}
+		$this->_helper->viewRenderer->setNoRender(true);
+		$response->setHeader('Content-Type', 'text/plain; charset=UTF-8', true)->setBody('Forbidden');
 	}
 
 	public function requestAction()

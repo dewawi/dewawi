@@ -9,13 +9,18 @@ $t = fn($key) => $this->escape($tr->t($key));
 <head>
 	<meta charset="UTF-8">
 	<meta name="robots" content="noindex, nofollow">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>DEWAWI</title>
+	<link href="<?= $this->escape($this->baseUrl()); ?>/css/ui.css" rel="stylesheet">
 </head>
-<body>
+<body class="dw-error-page">
+<main class="dw-card dw-error-page__card">
+	<img src="<?= $this->escape($this->baseUrl()); ?>/images/dewawi.png" alt="DEWAWI" width="200" height="50">
 	<h1><?= $t('ERROR_OCCURRED'); ?></h1>
 	<h2><?php echo $t(['Bad request' => 'ERROR_BAD_REQUEST', 'Forbidden' => 'ERROR_FORBIDDEN', 'Page not found' => 'ERROR_NOT_FOUND', 'Method not allowed' => 'ERROR_METHOD_NOT_ALLOWED',
 		'Conflict' => 'ERROR_CONFLICT', 'Application error' => 'ERROR_APPLICATION', 'Update pending' => 'ERROR_UPDATE_PENDING'][$this->message] ?? 'ERROR_APPLICATION') ?></h2>
 	<p><?php if ($this->updateLink): ?><a href="<?= $this->escape($this->updateLink); ?>"><?= $t('ERROR_UPDATE_OPEN'); ?></a><?php else: ?><?= $t('ERROR_RETRY'); ?><?php endif; ?></p>
+	<p><a class="dw-btn dw-btn--primary" href="<?= $this->escape($this->baseUrl()); ?>/"><?= $t('ERROR_HOME'); ?></a></p>
 
 	<?php if(defined('APPLICATION_ENV') && APPLICATION_ENV === 'development' && isset($this->exception)): ?>
 
@@ -29,6 +34,6 @@ $t = fn($key) => $this->escape($tr->t($key));
 	</pre>
 
 	<?php endif ?>
-
+</main>
 </body>
 </html>

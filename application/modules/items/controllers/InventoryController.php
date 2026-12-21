@@ -155,4 +155,11 @@ class Items_InventoryController extends DEEC_Controller_Action
 		$this->getResponse()->setHttpResponseCode(403);
 		return $this->_helper->json(['ok' => false, 'deletedIds' => [], 'blockedIds' => [], 'blockedReasons' => [], 'message' => 'MESSAGES_ACCESS_DENIED']);
 	}
+
+	// Stock taking lost its table in structure.sql and its menu entry; its pages answer as missing instead of failing.
+	// Deletion keeps its own refusal above.
+	public function preDispatch()
+	{
+		if ($this->getRequest()->getActionName() !== 'delete') throw new Zend_Controller_Action_Exception('Page not found', 404);
+	}
 }

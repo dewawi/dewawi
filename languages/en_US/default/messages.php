@@ -173,6 +173,7 @@
 	'ERROR_CONFLICT' => 'The action is not possible in the current state. Please reload the page.',
 	'ERROR_UPDATE_PENDING' => 'This area is available after the pending database update.',
 	'ERROR_UPDATE_OPEN' => 'Open the database update',
+	'ERROR_HOME' => 'Go to the overview',
 	'MESSAGES_EMAIL_BLOCKED' => 'Message blocked: An advertising suppression applies or the sending context cannot be verified safely.',
 	'MESSAGES_SMTP_PASSWORD_MISSING' => 'No SMTP password is stored for sending email. Please enter the password in the email settings.',
 	'MESSAGES_SMTP_PASSWORD_REAUTHORIZE' => 'Please enter the SMTP password again in the email settings: it does not apply to the current server settings or has not been confirmed yet.',

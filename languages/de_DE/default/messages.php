@@ -173,6 +173,7 @@
 	'ERROR_CONFLICT' => 'Die Aktion ist im aktuellen Zustand nicht möglich. Bitte laden Sie die Seite neu.',
 	'ERROR_UPDATE_PENDING' => 'Dieser Bereich ist erst nach dem ausstehenden Datenbank-Update verfügbar.',
 	'ERROR_UPDATE_OPEN' => 'Datenbank-Update öffnen',
+	'ERROR_HOME' => 'Zur Übersicht',
 	'MESSAGES_EMAIL_BLOCKED' => 'Nachricht blockiert: Eine Werbesperre greift oder der Versandkontext kann nicht sicher geprüft werden.',
 	'MESSAGES_SMTP_PASSWORD_MISSING' => 'Für den E-Mail-Versand ist kein SMTP-Passwort gespeichert. Bitte das Passwort in den E-Mail-Einstellungen eintragen.',
 	'MESSAGES_SMTP_PASSWORD_REAUTHORIZE' => 'Bitte das SMTP-Passwort in den E-Mail-Einstellungen erneut eingeben: Es gilt nicht für die aktuellen Servereinstellungen oder wurde noch nicht bestätigt.',

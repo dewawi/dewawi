@@ -407,6 +407,36 @@ a {
   .dw-page-layout--with-sidebar:has(.dw-admin-nav) > .dw-page-main { order: -1; }
 }
 
+/* Error pages (error/error.phtml): one card with the reason and a way back, without the application frame. */
+.dw-error-page {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: var(--dw-space-4);
+}
+
+.dw-error-page__card {
+  width: 100%;
+  max-width: 560px;
+  padding: var(--dw-space-6);
+}
+
+.dw-error-page__card h1 {
+  margin: var(--dw-space-5) 0 var(--dw-space-2);
+  font-size: var(--dw-font-size-xl);
+}
+
+.dw-error-page__card h2 {
+  margin: 0 0 var(--dw-space-3);
+  font-size: var(--dw-font-size-lg);
+  font-weight: 600;
+}
+
+.dw-error-page__card img {
+  max-width: 100%;
+  height: auto;
+}
+
 .dw-footer {
   margin-top: var(--dw-space-5);
 }

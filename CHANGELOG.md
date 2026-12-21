@@ -41,6 +41,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Der Navigationspfad über dem Seitentitel benennt Menügruppe und Seite wie das Hauptmenü, verlinkt nur
   vorhandene Seiten und wiederholt keine Bezeichnung. Ein nicht gefundener oder nicht zugänglicher Datensatz
   wird mit verständlichem Hinweis statt mit einem Textschlüssel gemeldet.
+- Fehlerseiten: Fehlende Berechtigung und nicht vorhandene Seiten erscheinen beim Aufruf im Browser als
+  übersetzte, auch auf dem Smartphone lesbare Seite mit Grund und Link zur Übersicht statt als Text „Forbidden“;
+  Skripte und Hintergrundanfragen erhalten unverändert die kurze Antwort. Die verwaiste Inventurseite und die
+  Rechteseite ohne eigene Liste melden „Seite nicht gefunden“ statt eines Anwendungsfehlers.
 - Websites: Produkt-Feed (`/products-de.xml`) und Produktdaten für Suchmaschinen enthalten nur noch Werte, die
   der Artikel wirklich hat. Die festen Angaben „auf Lager“, Menge 10, Zustand „neu“ und Versandkosten 29 EUR
   entfallen, ebenso der Websitename und der Hersteller als Marke. Ein Preis erscheint nur mit Betrag und
