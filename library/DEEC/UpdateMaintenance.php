@@ -343,7 +343,49 @@ class DEEC_UpdateMaintenance
             $config = $all->get($environment) ?? ($environment === 'development' ? $all->get('production') : null);
             if (!$config) throw new RuntimeException('configuration');
             self::enter($config->get('systemUpdates') ? $config->systemUpdates->toArray() : [], false, $root, $config->resources->db->toArray());
-        } catch (Throwable $e) { fwrite(STDERR, "Maintenance unavailable\n"); exit(1); }
+        } catch (Throwable $e) { self::refuse($e); }
         finally { restore_error_handler(); set_include_path($includePath); }
+    }
+
+    // Terminal reasons by exact code; exception messages are never shown (they may name hosts, users or paths).
+    const REASONS = [
+        'maintenance' => 'A system update is running or awaiting completion; try again later.',
+        'busy' => 'A system update is running or awaiting completion; try again later.',
+        'operator_required' => 'No operator of the installation is designated yet; see docs/operators.md.',
+        'configuration' => 'The update configuration or the database connection is not usable; check configs/database.ini.',
+        'storage_conflict' => 'The update state storage is unavailable or inconsistent; see tools/updates/HOSTING.md.',
+        'storage_incomplete' => 'The update state storage is unavailable or inconsistent; see tools/updates/HOSTING.md.',
+        'storage_unavailable' => 'The update state storage is unavailable or inconsistent; see tools/updates/HOSTING.md.',
+        'state_io' => 'The update state storage is unavailable or inconsistent; see tools/updates/HOSTING.md.',
+    ];
+
+    /**
+     * Ends a request that maintenance refuses. The terminal gets "Maintenance unavailable" and a fixed reason; over HTTP
+     * every reason looks the same: 503 with a short localized page for page requests, the plain text for other clients.
+     */
+    public static function refuse(Throwable $error, int $buffers = 0): void
+    {
+        while (ob_get_level() > $buffers) ob_end_clean();
+        if (PHP_SAPI === 'cli') {
+            $code = $error instanceof RuntimeException && array_key_exists($error->getMessage(), self::REASONS) ? $error->getMessage() : ($error instanceof Zend_Db_Adapter_Exception ? 'configuration' : null);
+            // An unreachable database is a configuration matter; a lock wait timeout on the gate means an update start holds it.
+            for ($cause = $error; !$code && $cause; $cause = $cause->getPrevious()) if ($cause instanceof PDOException && (int)($cause->errorInfo[1] ?? 0) === 1205) $code = 'busy';
+            fwrite(STDERR, "Maintenance unavailable\n" . (self::REASONS[$code] ?? 'The installation state could not be verified.') . "\n");
+            exit(1);
+        }
+        // Pages get HTML; scripts (also jQuery fragment loads, which accept text/html) and other clients the plain text.
+        $page = !headers_sent() && str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'text/html') && strcasecmp($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '', 'XMLHttpRequest') !== 0;
+        if (!headers_sent()) {
+            http_response_code(503);
+            foreach (['Cache-Control: no-store', 'Retry-After: 60', 'Vary: Accept, Accept-Language, X-Requested-With', 'X-Content-Type-Options: nosniff', 'Content-Type: ' . ($page ? 'text/html' : 'text/plain') . '; charset=UTF-8'] as $header) header($header);
+        }
+        if (!$page) { echo 'Maintenance unavailable'; exit(1); }
+        [$language, $title, $text] = preg_match('/^\s*de(?:[-_,;\s]|$)/i', $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '')
+            ? ['de', 'Wartungsarbeiten', 'Diese Seite ist vorübergehend nicht erreichbar. Bitte versuchen Sie es in einigen Minuten erneut.']
+            : ['en', 'Maintenance', 'This page is temporarily unavailable. Please try again in a few minutes.'];
+        echo '<!DOCTYPE html><html lang="' . $language . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' . $title . '</title>'
+            . '<style>body{margin:0;font-family:system-ui,sans-serif;color:#222;background:#f5f6f8}main{max-width:34rem;margin:15vh auto 0;padding:0 1.25rem}h1{font-size:1.5rem}</style>'
+            . '</head><body><main><h1>' . $title . '</h1><p>' . $text . '</p></main></body></html>';
+        exit(1);
     }
 }

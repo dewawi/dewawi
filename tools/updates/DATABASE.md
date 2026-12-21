@@ -54,6 +54,8 @@ started execution and, after proven success, ends automatically:
 | Busy start, refused start, never started | available | `approved` (retry within the window), `expired` or `cancelled` |
 | Failed, interrupted, unclear after acceptance | paused, protected | `failed`, `interrupted`, `partial`, `manual_review` |
 
+A paused installation answers like the file-based modes (see [HOSTING](HOSTING.md#maintenance-response)).
+
 The start order is fixed: recheck the approval, operator, privileges and the exact
 plan under the M1 named lock; insert the start marker (the `maintenance` row with
 `job` and a drain deadline `until`, unique by primary key); take the exclusive

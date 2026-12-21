@@ -107,7 +107,7 @@ function integrityMaintenanceProbe(): array
 }
 copy($work . '/root.ini', $base . '/configs/database.ini');
 [$code, $out, $error] = integrityMaintenanceProbe();
-integrityCheck($code === 1 && $out === '' && trim($error) === 'Maintenance unavailable', 'Incomplete installation fixture did not reproduce the maintenance guard failure');
+integrityCheck($code === 1 && $out === '' && explode("\n", $error)[0] === 'Maintenance unavailable', 'Incomplete installation fixture did not reproduce the maintenance guard failure');
 file_put_contents($base . '/configs/database.ini', file_get_contents($work . '/root.ini') . "resources.db.adapter='Pdo_Mysql'\nresources.db.params.unix_socket='$socket'\nsystemUpdates.mode='database'\n");
 [$code, $out, $error] = integrityMaintenanceProbe();
 integrityCheck($code === 0 && str_starts_with($out, 'Usage:') && $error === '', 'Complete disposable installation configuration did not pass the maintenance guard');
@@ -116,7 +116,7 @@ $maintenance = new DEEC_UpdateDatabase($maintenanceDb);
 $maintenance->initialize(['format' => 1, 'installation' => str_repeat('a', 32), 'database' => str_repeat('b', 64)]);
 $maintenance->write('maintenance', ['reason' => 'Synthetic update in progress']);
 [$code, $out, $error] = integrityMaintenanceProbe();
-integrityCheck($code === 1 && $out === '' && trim($error) === 'Maintenance unavailable', 'Active disposable maintenance fence was bypassed');
+integrityCheck($code === 1 && $out === '' && $error === "Maintenance unavailable\nA system update is running or awaiting completion; try again later.\n", 'Active disposable maintenance fence was bypassed');
 $maintenance->finish();
 [$code, $out, $error] = integrityMaintenanceProbe();
 integrityCheck($code === 0 && str_starts_with($out, 'Usage:') && $error === '', 'Disposable maintenance fence did not reopen after completion');

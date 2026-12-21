@@ -43,6 +43,16 @@ admin checks. Login itself writes tracking/password data, so sign in **before**
 maintenance; lost authentication during maintenance requires operator assistance.
 The maintenance record never expires or disappears on a worker/PHP crash.
 
+### Maintenance response
+
+Every mode answers refused requests the same way (`DEEC_UpdateMaintenance::refuse()`): 503 with
+`Retry-After: 60` and `Cache-Control: no-store`. Page requests (`Accept: text/html`, not
+`X-Requested-With: XMLHttpRequest`) get a short page saying the site is temporarily unavailable, in German or
+English by `Accept-Language`; scripts and other clients get the plain text `Maintenance unavailable`. Both are
+identical for every cause, host and user. Terminal entry points (`cron.php`, protected tools) print
+`Maintenance unavailable` and one fixed line naming the cause (update running, no operator designated,
+configuration or database connection, update state storage), never an exception text, and exit with 1.
+
 Custom entry points, remote scripts, other deployments, DB events, replication,
 external integrations and human DB sessions do not become fenced by flock.
 Inventory and stop them independently, with a verified writer-exclusion report.

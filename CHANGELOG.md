@@ -40,6 +40,10 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - System-Updates: Enthält ein Update den Schritt, der den Betreiber der Installation nur nach ausdrücklicher
   Bestimmung zulässt (1.2.0/038), weist die Update-Seite vorher darauf hin, dass die Installation danach bis zu dieser
   Bestimmung in Wartung bleibt, und zeigt die Datenbankanweisung aus [docs/operators.md](docs/operators.md).
+- Wartung: Besucher von Websites, Shops und Verwaltung sehen während einer Wartung eine kurze Wartungsseite auf
+  Deutsch oder Englisch statt des Textes „Maintenance unavailable“ (weiterhin HTTP 503, für jeden Grund gleich);
+  Skripte und andere Clients erhalten unverändert den Text. Cron und geschützte Werkzeuge nennen im Terminal
+  zusätzlich den Grund in einer Zeile ([tools/updates/HOSTING.md](tools/updates/HOSTING.md#maintenance-response)).
 
 ### Fehlerbehebungen
 

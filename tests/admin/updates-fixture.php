@@ -39,7 +39,7 @@ $fixtureAsset = $fixturePath === '/browser.html' || (preg_match('~^/(css|js|libr
 if (($hostingTest || $databaseTest) && !$fixtureAsset) {
     require_once $root . '/library/DEEC/UpdateMaintenance.php';
     try { DEEC_UpdateMaintenance::enter($options['systemUpdates'] ?? [], $fixturePath === '/admin/updates' || str_starts_with($fixturePath, '/admin/updates/'), $root, $options['resources']['db'] ?? []); }
-    catch (Throwable $e) { http_response_code(503); echo 'Maintenance unavailable'; exit; }
+    catch (Throwable $e) { DEEC_UpdateMaintenance::refuse($e); }
 }
 $db = new Zend_Db_Adapter_Pdo_Mysql(($hostingTest || $databaseTest) ? $options['resources']['db']['params'] : ['host' => 'localhost', 'unix_socket' => $work . '/mysql.sock', 'username' => 'overview', 'password' => 'fixture-secret', 'dbname' => $states[$state], 'charset' => 'utf8mb4']);
 Zend_Db_Table::setDefaultAdapter($db);
