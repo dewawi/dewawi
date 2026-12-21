@@ -58,8 +58,8 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 
 <!-- Display category header if it exists -->
 <?php if($this->category['header']) : ?>
-	<section id="header" style="position: relative;">
-		<?php echo $this->category['header']; ?>
+	<section id="header">
+		<div class="dw-page-header__content"><?php echo $this->category['header']; ?></div>
 		<?php if(!$contentHasH1) : ?>
 			<div class="header-text">
 				<h1 class="text-center text-white"><?php echo $this->escape($this->category['subtitle'] ?: $this->category['title']); ?></h1>

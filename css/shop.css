@@ -265,11 +265,25 @@ footer button:focus-visible,
 	}
 }
 
+/* Category and tag header: the title box lies over the bottom of the header content, and the header is at least as tall
+   as the box, so a short header (a line of text, a small picture) never pushes it over the navigation. */
+#header {
+	display: grid;
+}
+
+#header > .dw-page-header__content,
+#header > .header-text {
+	grid-area: 1 / 1;
+	min-width: 0;
+}
+
+/* Without a picture there is nothing to lie over: the title box follows the text. */
+#header:not(:has(img, picture, video)) > .header-text {
+	grid-area: 2 / 1;
+}
+
 .header-text {
-	position: absolute;
-	bottom: 0;
-	left: 50%;
-	transform: translateX(-50%);
+	align-self: end;
 	text-align: center;
 	background-color: rgba(0, 0, 0, 0.5);
 	padding: 20px;

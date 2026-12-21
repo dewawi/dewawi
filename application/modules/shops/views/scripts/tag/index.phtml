@@ -19,8 +19,8 @@ $contentHasH1 = preg_match('/<h1\b/i', implode(' ', [
 ?>
 
 <?php if($hasHeader) : ?>
-	<section id="header" style="position: relative;">
-		<?php echo $this->tag['header']; ?>
+	<section id="header">
+		<div class="dw-page-header__content"><?php echo $this->tag['header']; ?></div>
 		<?php if(!$contentHasH1) : ?>
 			<div class="header-text">
 				<h1 class="text-center text-white"><?php echo $this->escape($this->tag['title']); ?></h1>

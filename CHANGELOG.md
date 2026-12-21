@@ -67,6 +67,8 @@ Migrationsübergang 1.2.1 → 1.2.2.
   der Artikel wirklich hat. Die festen Angaben „auf Lager“, Menge 10, Zustand „neu“ und Versandkosten 29 EUR
   entfallen, ebenso der Websitename und der Hersteller als Marke. Ein Preis erscheint nur mit Betrag und
   Währung, mit zwei Nachkommastellen.
+- Websites: Die Titelleiste einer Kategorie- oder Tag-Kopfzeile verdeckt nicht mehr Navigation und Brotkrumen,
+  wenn die Kopfzeile nur Text oder ein kleines Bild enthält; ohne Bild steht der Titel unter dem Text.
 - Artikelimport (CSV und Excel): Ein erneuter Import unveränderter Artikel und Optionen schreibt nichts mehr.
   Änderungsdatum und -benutzer bleiben erhalten, das Ergebnis zählt diese Einträge als unverändert. Options-IDs
   und -Reihenfolge bleiben wie bisher erhalten.
