@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""Run one test suite in an isolated copy under the shared test lock, clean up what the run started and measure it.
+
+    python3 -B tests/run.py [--commit REV | --in COPY] [--timeout SEC] [--pilot] [--report FILE] [--keep] -- tests/x/y.py ARGS
+
+The runner (see tests/README.md):
+- clones REV (default HEAD) of the shared checkout into its own run directory /tmp/dewawi-run-*, or uses COPY;
+- takes dewawi-tests.lock exclusively, as `flock` does, or with --pilot shared together with one of two slot locks;
+- starts the suite in its own process session and stops it at the time limit with SIGINT, then SIGTERM, then SIGKILL;
+- starts chromium and chromedriver with TMPDIR inside the run directory, so their profile and scoped directories go away
+  with it; the suite itself keeps the system TMPDIR, as its isolation checks expect /tmp/dewawi-*;
+- afterwards stops every process the run started that is still alive and removes the run directory and the /tmp/dewawi-*
+  directories that did not exist before the run and that its own processes named on their command line;
+- reports wall time, lock wait, peak memory (PSS) and process count of the run, bytes written and peak disk use;
+- rates the run: PASS only with exit 0, at least one PASS line and no SKIP line. FAIL keeps the suite's exit code;
+  SKIP (77), NO-PASS (78), TIMEOUT (124) and INTERRUPTED (130) are never a pass.
+"""
+import argparse
+import fcntl
+import json
+import os
+import re
+import resource
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+TMP = Path('/tmp')
+OWN_DIR = re.compile(r'/tmp/(dewawi-[A-Za-z0-9._-]+)')
+
+
+def git(*args, cwd):
+    return subprocess.run(['git', *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def stat(pid):
+    """(ppid, session, start time) of a process, or None when it is gone."""
+    try:
+        fields = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()
+    except (OSError, IndexError):
+        return None
+    return int(fields[1]), int(fields[3]), int(fields[19])
+
+
+def pss_kb(pid):
+    try:
+        for line in Path(f'/proc/{pid}/smaps_rollup').read_text().splitlines():
+            if line.startswith('Pss:'):
+                return int(line.split()[1])
+    except OSError:
+        pass
+    return 0
+
+
+def disk_bytes(path):
+    total = 0
+    for base, dirs, files in os.walk(path, onerror=lambda error: None):
+        for name in dirs + files:
+            try:
+                total += os.lstat(os.path.join(base, name)).st_blocks * 512
+            except OSError:
+                pass
+    return total
+
+
+class Run:
+    """The processes of the run: its session, plus every descendant, also those that start a session of their own."""
+
+    def __init__(self, root_pid, before):
+        self.root = root_pid
+        self.sid = root_pid
+        self.before = before
+        self.known = {}       # pid -> start time, for every process seen as part of the run
+        self.dirs = set()     # /tmp/dewawi-* directories new since the start and named by own processes
+        self.peak_pss = self.peak_procs = self.peak_disk = 0
+        self.stop = threading.Event()
+        self.lock = threading.Lock()
+
+    def scan(self):
+        table = {}
+        for entry in os.listdir('/proc'):
+            if entry.isdigit() and (info := stat(int(entry))):
+                table[int(entry)] = info
+        alive = set()
+        for pid, (ppid, sid, start) in sorted(table.items(), key=lambda item: item[1][2]):
+            if pid == self.root or sid == self.sid or ppid in alive or self.known.get(pid) == start:
+                alive.add(pid)
+                with self.lock:
+                    if pid not in self.known:
+                        self.known[pid] = start
+                        self.note(pid)
+        return alive
+
+    def note(self, pid):
+        try:
+            command = Path(f'/proc/{pid}/cmdline').read_bytes().replace(b'\0', b' ').decode(errors='replace')
+        except OSError:
+            return
+        for name in OWN_DIR.findall(command):
+            if name not in self.before:
+                self.dirs.add(TMP / name)
+
+    def watch(self, run_dir):
+        tick = 0
+        while True:
+            alive = self.scan()
+            self.peak_procs = max(self.peak_procs, len(alive))
+            self.peak_pss = max(self.peak_pss, sum(pss_kb(pid) for pid in alive))
+            if tick % 5 == 0:
+                with self.lock:
+                    paths = [run_dir] + sorted(self.dirs)
+                self.peak_disk = max(self.peak_disk, sum(disk_bytes(path) for path in paths))
+            tick += 1
+            if self.stop.wait(1):
+                break
+
+    def remaining(self):
+        alive = self.scan()
+        return [pid for pid in alive if pid != os.getpid() and stat(pid) and stat(pid)[2] == self.known.get(pid)]
+
+    def stop_all(self):
+        """Stop what is left of the run: SIGTERM, then SIGKILL; returns the number of processes found."""
+        left = self.remaining()
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            for pid in self.remaining():
+                try:
+                    os.kill(pid, sig)
+                except ProcessLookupError:
+                    pass
+            deadline = time.monotonic() + 10
+            while self.remaining() and time.monotonic() < deadline:
+                time.sleep(0.2)
+            if not self.remaining():
+                break
+        return len(left)
+
+
+MARK = re.compile(rb'^\W*(PASS|SKIP)\b')
+
+
+def relay(stream, log, marks):
+    """Pass the output through and count the lines that start with PASS or SKIP."""
+    target = log.open('ab') if log else None
+    for line in iter(stream.readline, b''):
+        sys.stdout.buffer.write(line)
+        sys.stdout.buffer.flush()
+        if target:
+            target.write(line)
+        if match := MARK.match(line):
+            marks[match.group(1).decode()] += 1
+    if target:
+        target.close()
+
+
+def rating(result, marks):
+    """Status and exit code of the run; only a complete, unskipped run with a PASS line passes."""
+    if result.get('stopped') == 'time limit':
+        return 'TIMEOUT', 124
+    if result.get('stopped') == 'interrupted' or not isinstance(result.get('exit'), int) or result['exit'] < 0:
+        return 'INTERRUPTED', 130
+    if result['exit']:
+        return 'FAIL', result['exit']
+    if marks['SKIP']:
+        return 'SKIP', 77
+    if not marks['PASS']:
+        return 'NO-PASS', 78
+    return 'PASS', 0
+
+
+def take_lock(git_dir, pilot, interrupted):
+    """Hold the test lock as today (exclusive), or in the pilot shared with at most one other pilot run."""
+    handles = []
+    main = open(git_dir / 'dewawi-tests.lock', 'a')
+    handles.append(main)
+    fcntl.flock(main, fcntl.LOCK_SH if pilot else fcntl.LOCK_EX)
+    if not pilot:
+        return handles, None
+    while not interrupted.is_set():
+        for slot in (1, 2):
+            handle = open(git_dir / f'dewawi-tests-slot{slot}.lock', 'a')
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                handle.close()
+                continue
+            handles.append(handle)
+            return handles, slot
+        time.sleep(1)
+    raise KeyboardInterrupt
+
+
+def shims(run_dir):
+    """chromium and chromedriver with TMPDIR in the run directory; the path stays short for Chromium's socket names."""
+    bin_dir, browser_tmp = run_dir / 'bin', run_dir / 't'
+    bin_dir.mkdir()
+    browser_tmp.mkdir()
+    for name in ('chromium', 'chromium-browser', 'chromedriver'):
+        if real := shutil.which(name):
+            shim = bin_dir / name
+            shim.write_text(f'#!/bin/sh\nTMPDIR={browser_tmp} exec {real} "$@"\n')
+            shim.chmod(0o755)
+    return bin_dir
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('--commit', help='commit to test in a fresh clone (default HEAD of the shared checkout)')
+    parser.add_argument('--in', dest='copy', type=Path, help='existing test copy to run in instead of a fresh clone')
+    parser.add_argument('--shared', type=Path, default=Path(__file__).resolve().parents[1], help='shared checkout with the locks')
+    parser.add_argument('--timeout', type=float, default=3600, help='seconds the suite may run after it got the lock')
+    parser.add_argument('--grace', type=float, default=120, help='seconds between SIGINT, SIGTERM and SIGKILL')
+    parser.add_argument('--pilot', action='store_true', help='pilot of two parallel runs (separately agreed measurements only)')
+    parser.add_argument('--report', type=Path, help='append the measurement as one JSON line to this file')
+    parser.add_argument('--log', type=Path, help='also write the output of the suite to this file')
+    parser.add_argument('--keep', action='store_true', help='keep the run directory and new directories of the run')
+    parser.add_argument('command', nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    command = args.command[1:] if args.command[:1] == ['--'] else args.command
+    if not command:
+        parser.error('no suite given')
+    if args.commit and args.copy:
+        parser.error('--commit and --in exclude each other')
+    keep = args.keep or any('KEEP' in name for name in os.environ if name.startswith('DEWAWI_'))
+
+    interrupted = threading.Event()
+
+    def interrupt(signum, frame):
+        if interrupted.is_set() or not suite:
+            raise KeyboardInterrupt
+        interrupted.set()
+
+    suite = None
+    signal.signal(signal.SIGINT, interrupt)
+    signal.signal(signal.SIGTERM, interrupt)
+
+    shared = args.shared.resolve()
+    git_dir = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir', cwd=shared))
+    before = set(os.listdir(TMP))
+    run_dir = Path(tempfile.mkdtemp(prefix='dewawi-run-', dir=TMP))
+    result = {'command': command, 'run_dir': str(run_dir), 'pilot': args.pilot}
+    handles = []
+    run = None
+    marks = {'PASS': 0, 'SKIP': 0}
+    try:
+        started = time.monotonic()
+        if args.copy:
+            copy = args.copy.resolve()
+        else:
+            copy = run_dir / 'dewawi'
+            revision = git('rev-parse', '--verify', (args.commit or 'HEAD') + '^{commit}', cwd=shared)
+            subprocess.run(['git', 'clone', '-q', '--no-checkout', str(shared), str(copy)], check=True)
+            git('checkout', '-q', '--detach', revision, cwd=copy)
+            if (shared / 'vendor').is_dir():
+                (copy / 'vendor').symlink_to(shared / 'vendor')
+        result['commit'] = git('rev-parse', 'HEAD', cwd=copy)
+        result['prepare_s'] = round(time.monotonic() - started, 1)
+        environment = dict(os.environ, PATH=f'{shims(run_dir)}:{os.environ["PATH"]}')
+
+        waited = time.monotonic()
+        handles, slot = take_lock(git_dir, args.pilot, interrupted)
+        result['lock_wait_s'] = round(time.monotonic() - waited, 1)
+        result['slot'] = slot
+        if slot:
+            environment['DEWAWI_TEST_SLOT'] = str(slot)
+        print(f'run: {" ".join(command)} at {result["commit"][:8]} in {copy}' + (f' (pilot slot {slot})' if slot else ''), file=sys.stderr, flush=True)
+
+        usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+        began = time.monotonic()
+        suite = subprocess.Popen(command, cwd=copy, env=environment, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        reader = threading.Thread(target=relay, args=(suite.stdout, args.log, marks), daemon=True)
+        reader.start()
+        run = Run(suite.pid, before | {run_dir.name})
+        watcher = threading.Thread(target=run.watch, args=(run_dir,), daemon=True)
+        watcher.start()
+        steps = [(began + args.timeout, signal.SIGINT, 'time limit'), (None, signal.SIGTERM, ''), (None, signal.SIGKILL, '')]
+        stopped = ''
+        while suite.poll() is None:
+            if steps and (interrupted.is_set() or time.monotonic() >= steps[0][0]):
+                deadline, sig, reason = steps.pop(0)
+                stopped = stopped or (reason if deadline and not interrupted.is_set() else 'interrupted')
+                suite.send_signal(sig)
+                if steps:
+                    steps[0] = (time.monotonic() + args.grace, *steps[0][1:])
+                interrupted.clear()
+            time.sleep(0.2)
+        result['exit'] = suite.returncode
+        result['stopped'] = stopped or None
+        result['suite_s'] = round(time.monotonic() - began, 1)
+        after = resource.getrusage(resource.RUSAGE_CHILDREN)
+        result['cpu_s'] = round(after.ru_utime + after.ru_stime - usage.ru_utime - usage.ru_stime, 1)
+        result['written_mb'] = round((after.ru_oublock - usage.ru_oublock) * 512 / 2**20)
+        run.stop.set()
+        watcher.join()
+        result['leftover_processes'] = run.stop_all()
+        reader.join(30)
+        result['peak_pss_mb'] = round(run.peak_pss / 1024)
+        result['peak_processes'] = run.peak_procs
+        result['processes_seen'] = len(run.known)
+        result['peak_disk_mb'] = round(run.peak_disk / 2**20)
+    except KeyboardInterrupt:
+        result['stopped'] = 'interrupted'
+        if run:
+            result['leftover_processes'] = run.stop_all()
+    finally:
+        for handle in handles:
+            handle.close()
+        left = sorted(path for path in (run.dirs if run else ()) if path.exists())
+        result['leftover_dirs'] = [str(path) for path in left]
+        result['browser_tmp_left'] = len(list((run_dir / 't').glob('*'))) if (run_dir / 't').is_dir() else 0
+        if not keep:
+            for path in left + [run_dir]:
+                shutil.rmtree(path, ignore_errors=True)
+        result['kept'] = keep
+        result['marks'] = marks
+        result['status'], code = rating(result, marks)
+        if args.report:
+            with args.report.open('a') as report:
+                report.write(json.dumps(result) + '\n')
+        summary = result['status'] + ': ' + ', '.join(f'{key} {result[key]}' for key in ('exit', 'stopped', 'lock_wait_s', 'suite_s', 'cpu_s', 'peak_pss_mb', 'peak_processes', 'processes_seen', 'written_mb', 'peak_disk_mb', 'leftover_processes', 'browser_tmp_left') if result.get(key) is not None)
+        print(f'run: {summary}; leftover directories {len(left)}' + (' (removed)' if left and not keep else ''), file=sys.stderr, flush=True)
+    return code
+
+
+if __name__ == '__main__':
+    sys.exit(main())
