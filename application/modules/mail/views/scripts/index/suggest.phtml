@@ -3,7 +3,10 @@
 // shown only while the user may request one. A request is one explicit POST (a call of the daily limit), written at once
 // or, when that is not possible now, by the AI worker; while it is being written the page reads this section again
 // (data-mail-reply-suggest-poll), so the result appears without a reload. The finished text goes into a reply draft only by "In Antwortentwurf übernehmen", into the draft the user
-// chooses when there is more than one. Both forms name the suggestion shown (generation). Nothing here sends anything.
+// chooses when there is more than one. A suggestion shown can be revised (Kürzer, … or a change in the user's words): the
+// current text stays visible while that is written and when it fails, and a revised version taken into the draft that
+// holds the earlier one unchanged replaces it there. "Neu beginnen" writes a new one without the earlier instructions.
+// All forms name the suggestion shown (generation). Nothing here sends anything.
 // Documents of the items the conversation decided may go into the draft with the text, chosen here and never by the AI
 // (Mail_Service_Suggest::proposal()): those the message asks for are checked when they may be sent and the variant is clear.
 $e = fn($value) => $this->escape((string)$value);
@@ -16,6 +19,9 @@ foreach ($this->context as $name => $value) $context .= '<input type="hidden" na
 $action = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'suggest'], 'default', true));
 $pending = $row && in_array($row['state'], ['queued', 'running'], true);
 $basis = $suggest['basis'] && !$pending;
+// A valid version to show (also while a revision of it is written and after a failed one) and whether it can be revised.
+$shownText = $suggest['text'] && !$basis;
+$revisable = $shownText && !$pending && count($suggest['notes']) < Mail_Service_Suggest::NOTES;
 $generation = '<input type="hidden" name="generation" value="' . (int)$suggest['generation'] . '">';
 $targets = $suggest['targets'];
 // Who a draft goes to, as typed in it (To and CC), shortened for the choice.
@@ -69,15 +75,28 @@ $url = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => '
 ?>
 <section class="dw-mail-reply-suggest" id="mail-reply-suggest" aria-labelledby="mail-reply-suggest-title" data-mail-reply-suggest-url="<?php echo $url; ?>" data-mail-reply-suggest-lost="<?php echo $e($this->translate('MAIL_SUGGEST_LOST')); ?>" data-mail-reply-suggest-gone="<?php echo $e($this->translate('MAIL_SUGGEST_GONE')); ?>"<?php if ($pending): ?> data-mail-reply-suggest-poll aria-busy="true"<?php endif; ?>>
 	<h3 id="mail-reply-suggest-title"><?php echo $e($this->translate('MAIL_SUGGEST')); ?></h3>
-	<?php if ($this->sectionNotice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->sectionNotice, ['suggest_key', 'suggest_instruction', 'suggest_updated'], true) ? 'warning' : 'info'; ?>" role="status" data-mail-reply-suggest-notice="<?php echo $e($this->sectionNotice); ?>"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->sectionNotice))); ?></p><?php endif; ?>
+	<?php if ($this->sectionNotice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->sectionNotice, ['suggest_key', 'suggest_instruction', 'suggest_updated', 'suggest_change', 'suggest_full', 'suggest_basis'], true) ? 'warning' : 'info'; ?>" role="status" data-mail-reply-suggest-notice="<?php echo $e($this->sectionNotice); ?>"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->sectionNotice))); ?></p><?php endif; ?>
 	<?php if ($pending): ?>
-	<p role="status" data-mail-reply-suggest-state="<?php echo $e($row['state']); ?>"><?php echo $e(sprintf($this->translate($row['state'] === 'running' ? 'MAIL_SUGGEST_RUNNING' : ($suggest['delay'] ? 'MAIL_SUGGEST_QUEUED' : 'MAIL_SUGGEST_PENDING')), $this->translate('MAIL_SUGGEST_TONE_' . strtoupper($row['tone'])))); ?>
+	<p role="status" data-mail-reply-suggest-state="<?php echo $e($row['state']); ?>"<?php if ($suggest['revising']): ?> data-mail-reply-suggest-revising<?php endif; ?>><?php echo $e($suggest['revising'] ? sprintf($this->translate($row['state'] === 'running' ? 'MAIL_SUGGEST_REVISING' : 'MAIL_SUGGEST_REVISE_QUEUED'), $row['instruction'])
+		: sprintf($this->translate($row['state'] === 'running' ? 'MAIL_SUGGEST_RUNNING' : ($suggest['delay'] ? 'MAIL_SUGGEST_QUEUED' : 'MAIL_SUGGEST_PENDING')), $this->translate('MAIL_SUGGEST_TONE_' . strtoupper($row['tone'])))); ?>
 		<?php if ($suggest['delay']): ?><span class="dw-mail-muted" data-mail-reply-suggest-delay="<?php echo $e($suggest['delay']); ?>"><?php echo $e($this->translate('MAIL_SUGGEST_DELAY_' . strtoupper($suggest['delay']))); ?></span><?php endif; ?>
 		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$message['id']], 'default', true) . ($this->context ? '?' . http_build_query($this->context) : '') . '#mail-reply-suggest'); ?>" data-mail-reply-suggest-reload><?php echo $e($this->translate('MAIL_SUGGEST_RELOAD')); ?></a></p>
 	<?php elseif ($basis): ?>
 	<p class="dw-alert dw-alert--warning" role="status" data-mail-reply-suggest-basis><?php echo $e($this->translate('MAIL_SUGGEST_BASIS')); ?></p>
-	<?php elseif ($row && $row['state'] === 'done'): ?>
-	<div class="dw-mail-reply-suggest__text" data-mail-reply-suggest><?php echo nl2br($e($row['text']), false); ?></div>
+	<?php elseif ($reason): ?>
+	<?php // A failed revision: the version it was to revise stays below, unchanged and usable. ?>
+	<p class="dw-alert dw-alert--warning" role="status" data-mail-reply-suggest-failed="<?php echo $e((string)$row['error']); ?>"<?php if ($shownText): ?> data-mail-reply-suggest-revise-failed<?php endif; ?>><?php
+		if ($shownText) echo $e(sprintf($this->translate('MAIL_SUGGEST_REVISE_FAILED'), (string)$suggest['change'])) . ' '; ?><?php echo $e($this->translate($reason)); ?><?php if ($cause): ?> <?php echo $e($this->translate($cause)); ?><?php endif; ?><?php
+		if ($shownText): ?> <?php echo $e($this->translate('MAIL_SUGGEST_REVISE_KEPT')); ?><?php endif; ?></p>
+	<?php elseif ($row && $row['state'] === 'discarded'): ?>
+	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SUGGEST_DISCARDED')); ?></p>
+	<?php endif; ?>
+	<?php if ($shownText): ?>
+	<div class="dw-mail-reply-suggest__text<?php echo $pending ? ' dw-mail-reply-suggest__text--revising' : ''; ?>" data-mail-reply-suggest><?php echo nl2br($e($row['text']), false); ?></div>
+	<?php // Figures of the version before that the revision left out or added: a revision changes wording, not facts. ?>
+	<?php if (!$pending && ($suggest['changed']['lost'] || $suggest['changed']['added'])): ?><p class="dw-alert dw-alert--warning" data-mail-reply-suggest-changed><strong><?php echo $e($this->translate('MAIL_SUGGEST_CHANGED')); ?></strong>
+		<?php echo $e(implode('; ', array_filter([$suggest['changed']['lost'] ? sprintf($this->translate('MAIL_SUGGEST_CHANGED_LOST'), implode(', ', $suggest['changed']['lost'])) : '',
+			$suggest['changed']['added'] ? sprintf($this->translate('MAIL_SUGGEST_CHANGED_ADDED'), implode(', ', $suggest['changed']['added'])) : '']))); ?> – <?php echo $e($this->translate('MAIL_SUGGEST_CHANGED_NOTE')); ?></p><?php endif; ?>
 	<?php if ($suggest['amounts']): ?><p class="dw-alert dw-alert--warning" data-mail-reply-suggest-amounts><strong><?php echo $e($this->translate('MAIL_SUGGEST_AMOUNTS')); ?></strong> <?php echo $e(implode(', ', $suggest['amounts'])); ?> – <?php echo $e($this->translate('MAIL_SUGGEST_AMOUNTS_NOTE')); ?></p><?php endif; ?>
 	<?php if ($row['missing'] !== null): ?><p class="dw-mail-reply-suggest__missing"><strong><?php echo $e($this->translate('MAIL_SUGGEST_MISSING')); ?></strong> <?php echo $e($row['missing']); ?></p><?php endif; ?>
 	<p class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_SUGGEST_META'), $formatter->format(new DateTimeImmutable($row['finished'], new DateTimeZone('UTC'))), $this->translate('MAIL_SUGGEST_TONE_' . strtoupper($row['tone'])),
@@ -85,12 +104,16 @@ $url = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => '
 		<?php // Shown only on an unchanged basis, so the messages counted now are those it was written from. ?>
 		<span class="dw-mail-reply-suggest__based" data-mail-reply-suggest-based="<?php echo (int)$suggest['context']; ?>"><?php echo $e(match ((int)$suggest['context']) {
 			0 => $this->translate('MAIL_SUGGEST_BASED'), 1 => $this->translate('MAIL_SUGGEST_BASED_ONE'), default => sprintf($this->translate('MAIL_SUGGEST_BASED_MORE'), (int)$suggest['context']) }); ?></span>
-		<?php if ($row['instruction'] !== null): ?><span class="dw-mail-reply-suggest__note"><?php echo $e(sprintf($this->translate('MAIL_SUGGEST_NOTE'), $row['instruction'])); ?></span><?php endif; ?></p>
+		<?php // The user's instructions this version was written with, oldest first (a revision keeps them in force). ?>
+		<?php if ($suggest['notes']): ?><span class="dw-mail-reply-suggest__note" data-mail-reply-suggest-notes="<?php echo count($suggest['notes']); ?>"><?php echo $e(sprintf($this->translate(count($suggest['notes']) === 1 ? 'MAIL_SUGGEST_NOTE' : 'MAIL_SUGGEST_NOTES'), implode(' → ', $suggest['notes']))); ?></span><?php endif; ?></p>
 	<?php echo $sourceList($suggest['used'], 'MAIL_SUGGEST_SOURCES_USED', 'data-mail-reply-suggest-used'); ?>
-	<?php if ($suggest['draft']): ?>
+	<?php if ($suggest['previous'] !== null): ?>
+	<details class="dw-mail-reply-suggest__previous" data-mail-reply-suggest-previous><summary><?php echo $e($this->translate('MAIL_SUGGEST_PREVIOUS')); ?></summary><div class="dw-mail-reply-suggest__text"><?php echo nl2br($e($suggest['previous']), false); ?></div></details>
+	<?php endif; ?>
+	<?php if (!$pending && $suggest['draft']): ?>
 	<p data-mail-reply-suggest-taken><?php echo $e($this->translate('MAIL_SUGGEST_TAKEN')); ?>
 		<a class="dw-btn dw-btn--primary" href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => (int)$suggest['draft']['id']], 'default', true)); ?>"><?php echo $e($this->translate($suggest['draft']['state'] === 'open' ? 'MAIL_SUGGEST_DRAFT' : 'MAIL_SUGGEST_SENT')); ?></a></p>
-	<?php else: ?>
+	<?php elseif (!$pending): ?>
 	<form class="dw-mail-reply-suggest__take" method="post" action="<?php echo $action; ?>"><input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="op" value="take"><?php echo $generation . $context; ?>
 		<?php if (!$targets): ?>
 		<input type="hidden" name="target" value="new">
@@ -106,6 +129,9 @@ $url = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => '
 			<label><input type="radio" name="target" value="another" required> <?php echo $e($this->translate('MAIL_SUGGEST_TARGET_NEW')); ?></label>
 		</fieldset>
 		<?php endif; ?>
+		<?php // The draft that holds an earlier version: replaced there while unchanged, otherwise the new one goes above it. ?>
+		<?php if ($suggest['replace'] && in_array($suggest['replace']['draft'], array_column($targets, 'id'), true)): ?><p class="dw-alert dw-alert--info" data-mail-reply-suggest-replace="<?php echo $suggest['replace']['exact'] ? 'exact' : 'edited'; ?>"><?php
+			echo $e(sprintf($this->translate($suggest['replace']['exact'] ? 'MAIL_SUGGEST_REPLACE' : 'MAIL_SUGGEST_EARLIER_EDITED'), $recipients(array_column($targets, null, 'id')[$suggest['replace']['draft']]))); ?></p><?php endif; ?>
 		<?php if ($documents['items']): ?>
 		<fieldset class="dw-mail-reply-suggest__docs" data-mail-reply-suggest-docs><legend><?php echo $e($this->translate('MAIL_SUGGEST_DOCUMENTS')); ?></legend>
 			<?php if ($documents['ambiguous']): ?><p class="dw-alert dw-alert--info" data-mail-reply-suggest-ambiguous><?php echo $e($this->translate('MAIL_SUGGEST_DOCUMENTS_AMBIGUOUS')); ?></p><?php endif; ?>
@@ -129,18 +155,29 @@ $url = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => '
 		<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_SUGGEST_TAKE')); ?></button></form>
 		<?php endif; ?>
 	<?php endif; ?>
-	<?php elseif ($reason): ?>
-	<p class="dw-alert dw-alert--warning" role="status" data-mail-reply-suggest-failed="<?php echo $e((string)$row['error']); ?>"><?php echo $e($this->translate($reason)); ?><?php if ($cause): ?> <?php echo $e($this->translate($cause)); ?><?php endif; ?></p>
-	<?php elseif ($row && $row['state'] === 'discarded'): ?>
-	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SUGGEST_DISCARDED')); ?></p>
+	<?php // Vorschlag überarbeiten: one click for a usual change, or the change in the user's words; each is one AI request. ?>
+	<?php if ($revisable): ?>
+	<form class="dw-mail-reply-suggest__revise" method="post" action="<?php echo $action; ?>" data-mail-reply-suggest-writing="<?php echo $e($this->translate('MAIL_SUGGEST_REVISE_WRITING')); ?>"><input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="op" value="revise"><input type="hidden" name="shown" value="<?php echo $e($suggest['shown']); ?>"><?php echo $generation . $context; ?>
+		<strong id="mail-reply-suggest-revise"><?php echo $e($this->translate('MAIL_SUGGEST_REVISE')); ?></strong>
+		<div class="dw-mail-reply-suggest__quick" role="group" aria-labelledby="mail-reply-suggest-revise"><?php foreach (Mail_Service_Suggest::QUICK as $quick): ?><button class="dw-btn" type="submit" name="quick" value="<?php echo $e($quick); ?>" formnovalidate aria-describedby="mail-reply-suggest-revise-sends"><?php echo $e($this->translate('MAIL_SUGGEST_QUICK_' . strtoupper($quick))); ?></button><?php endforeach; ?></div>
+		<label class="dw-mail-reply-suggest__label" for="mail-reply-suggest-change"><?php echo $e($this->translate('MAIL_SUGGEST_CHANGE')); ?></label>
+		<input class="dw-input dw-mail-reply-suggest__instruction" type="text" id="mail-reply-suggest-change" name="change" maxlength="<?php echo Mail_Service_Suggest::INSTRUCTION; ?>" required placeholder="<?php echo $e($this->translate('MAIL_SUGGEST_CHANGE_HINT')); ?>">
+		<button class="dw-btn" type="submit" aria-describedby="mail-reply-suggest-revise-sends"><?php echo $e($this->translate('MAIL_SUGGEST_REVISE_BUTTON')); ?></button>
+		<span class="dw-mail-muted" id="mail-reply-suggest-revise-sends"><?php echo $e($this->translate('MAIL_SUGGEST_REVISE_COST')); ?></span>
+	</form>
+	<?php elseif ($shownText && !$pending): ?>
+	<p class="dw-mail-muted" data-mail-reply-suggest-full><?php echo $e($this->translate('MAIL_NOTICE_SUGGEST_FULL')); ?></p>
+	<?php endif; ?>
 	<?php endif; ?>
 	<?php if (!$pending): ?>
+	<?php // Neu beginnen: a new suggestion without the earlier instructions, kept out of the way while a version is shown. ?>
+	<?php if ($shownText): ?><details class="dw-mail-reply-suggest__restart" data-mail-reply-suggest-restart><summary><?php echo $e($this->translate('MAIL_SUGGEST_RESTART')); ?></summary><?php endif; ?>
 	<form class="dw-mail-reply-suggest__request" method="post" action="<?php echo $action; ?>" data-mail-reply-suggest-writing="<?php echo $e($this->translate('MAIL_SUGGEST_WRITING')); ?>"><input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="op" value="request"><input type="hidden" name="shown" value="<?php echo $e($suggest['shown']); ?>"><?php echo $generation . $context; ?>
 		<label for="mail-reply-suggest-tone"><?php echo $e($this->translate('MAIL_SUGGEST_TONE')); ?></label>
 		<select class="dw-select" id="mail-reply-suggest-tone" name="tone"><?php foreach (Mail_Service_Suggest::TONES as $tone): ?><option value="<?php echo $e($tone); ?>"<?php echo $row && $row['tone'] === $tone ? ' selected' : ''; ?>><?php echo $e($this->translate('MAIL_SUGGEST_TONE_' . strtoupper($tone))); ?></option><?php endforeach; ?></select>
 		<label for="mail-reply-suggest-instruction"><?php echo $e($this->translate('MAIL_SUGGEST_INSTRUCTION')); ?></label>
 		<input class="dw-input dw-mail-reply-suggest__instruction" type="text" id="mail-reply-suggest-instruction" name="instruction" maxlength="<?php echo Mail_Service_Suggest::INSTRUCTION; ?>" placeholder="<?php echo $e($this->translate('MAIL_SUGGEST_INSTRUCTION_HINT')); ?>">
-		<button class="dw-btn" type="submit" aria-describedby="mail-reply-suggest-sends"><?php echo $e($this->translate($row ? 'MAIL_SUGGEST_AGAIN' : 'MAIL_SUGGEST_REQUEST')); ?></button>
+		<button class="dw-btn<?php echo $row ? '' : ' dw-btn--primary'; ?>" type="submit" aria-describedby="mail-reply-suggest-sends"><?php echo $e($this->translate($row ? 'MAIL_SUGGEST_AGAIN' : 'MAIL_SUGGEST_REQUEST')); ?></button>
 		<span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SUGGEST_COST')); ?></span>
 		<?php // Exactly what a request passes along now: the message, the messages of its line (Mail_Service_Suggest::conversation()) and the note. ?>
 		<span class="dw-mail-muted dw-mail-reply-suggest__sends" id="mail-reply-suggest-sends" data-mail-reply-suggest-sends="<?php echo (int)$suggest['context']; ?>"><?php echo $e(match ((int)$suggest['context']) {
@@ -153,6 +190,7 @@ $url = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => '
 			echo $e($this->translate((int)$suggest['pending'] === (int)$message['id'] ? 'MAIL_SUGGEST_UNCHECKED_HERE' : 'MAIL_SUGGEST_UNCHECKED'));
 			if ((int)$suggest['pending'] !== (int)$message['id']): ?> <a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$suggest['pending']], 'default', true)); ?>"><?php echo $e($this->translate('MAIL_SUGGEST_UNCHECKED_OPEN')); ?></a><?php endif; ?></p><?php endif; ?>
 	</form>
+	<?php if ($shownText): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SUGGEST_RESTART_HINT')); ?></p></details><?php endif; ?>
 	<?php endif; ?>
 	<?php if ($this->knowledge) echo $this->render('index/knowledge-search.phtml'); ?>
 </section>

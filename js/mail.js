@@ -432,14 +432,19 @@ $(function () {
 		}, wait);
 	};
 	pollSuggest(3000);
-	$(document).on('submit', 'form.dw-mail-reply-suggest__request', function (event) {
-		var form = this, $section = $(form).closest('#mail-reply-suggest');
+	// Vorschlag überarbeiten goes the same way; the shown version stays visible, only its forms give way to the status. A
+	// quick change is the button pressed (its name and value are not part of a serialized form).
+	$(document).on('submit', 'form.dw-mail-reply-suggest__request, form.dw-mail-reply-suggest__revise', function (event) {
+		var form = this, $section = $(form).closest('#mail-reply-suggest'), submitter = event.originalEvent && event.originalEvent.submitter, data = $(form).serializeArray();
 		event.preventDefault();
 		if ($section.attr('aria-busy') === 'true') return;
 		$section.attr('aria-busy', 'true');
-		$(form).prop('hidden', true).before($('<p role="status" data-mail-reply-suggest-sending>').text($(form).attr('data-mail-reply-suggest-writing')));
+		if (submitter && submitter.name) data.push({ name: submitter.name, value: submitter.value });
+		$section.find('form.dw-mail-reply-suggest__request, form.dw-mail-reply-suggest__revise, form.dw-mail-reply-suggest__take, [data-mail-reply-suggest-restart]').prop('hidden', true);
+		// Neu beginnen: its form lies in the folded block that just gave way, so the status goes before that block.
+		$($(form).closest('[data-mail-reply-suggest-restart]')[0] || form).before($('<p role="status" data-mail-reply-suggest-sending>').text($(form).attr('data-mail-reply-suggest-writing')));
 		suggestRound++;
-		$.ajax({ url: form.action, type: 'POST', data: $(form).serialize(), dataType: 'html', dewawiBackground: true }).done(function (html) {
+		$.ajax({ url: form.action, type: 'POST', data: $.param(data), dataType: 'html', dewawiBackground: true }).done(function (html) {
 			// An answer without the section (another page): its state is read like after a lost answer.
 			if (!swapSuggest(html)) $section.attr('data-mail-reply-suggest-poll', '');
 			pollSuggest(3000);

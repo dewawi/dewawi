@@ -206,6 +206,8 @@ body = section(page(editor))
 keys = choices(body)
 check(len(keys) == 3 and keys[-1] == 'another' and 'In welchen Entwurf?' in body and 'Antwort an alle: einkauf@kunde-west.test, technik@kunde-west.test' in body
       and 'Antwortentwurf an einkauf@kunde-west.test' in body and 'required' in body, f'Both drafts offered with their recipients, none chosen: {keys}')
+# The reply draft still begins with the earlier suggestion exactly as it was put in: the page says it is replaced there.
+check('data-mail-reply-suggest-replace="exact"' in body and 'die frühere Fassung dieses Vorschlags' in body, 'The replacement of the unchanged earlier suggestion is announced')
 take = fields(body, 'take')
 check('notice=suggest_choose' in location(editor.post('/mail/index/suggest', take)) and suggestion()['draftid'] is None, 'Without a choice nothing is taken')
 reply_key = [key for key in keys if key.startswith(f'{draft}:')][0]
@@ -213,7 +215,9 @@ answer = editor.post('/mail/index/suggest', dict(take, target=reply_key))
 check(location(answer).endswith(f'/mail/compose/edit/id/{draft}') and php(f"echo json_encode($db->fetchOne('SELECT body FROM maildraft WHERE kind = \\'replyall\\' AND sourceid = {MESSAGE}'));") == '<p>An alle.</p>'
       and count('maildraft') == DRAFTS + 2 and count('mailsend') == SENDS, 'Into the chosen reply draft; the reply-to-all draft untouched')
 check(location(editor.post('/mail/index/suggest', dict(take, target=reply_key))).endswith(f'/mail/compose/edit/id/{draft}'), 'The same form again leads to the draft')
-check(php(f"echo json_encode(substr_count($db->fetchOne('SELECT body FROM maildraft WHERE id = {draft}'), 'vielen Dank für Ihre Anfrage'));") == 2, 'Two suggestions, each put in once')
+check(php(f"echo json_encode(substr_count($db->fetchOne('SELECT body FROM maildraft WHERE id = {draft}'), 'vielen Dank für Ihre Anfrage'));") == 1
+      and php(f"echo json_encode(substr_count($db->fetchOne('SELECT body FROM maildraft WHERE id = {draft}'), 'Ihr Service'));") == 1,
+      'The new suggestion replaced the unchanged earlier one (not put in twice), the signature stays once')
 
 # --- Browser: German and English, desktop and phone -------------------------------------------------------------------------
 shots = work/'screenshots'
@@ -245,6 +249,9 @@ request_script = r"""
  try {
   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('load')),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};frame.src=PATH});
   const doc=frame.contentDocument;const form=doc.querySelector('.dw-mail-reply-suggest__request');check(form,'Request form');
+  // With a suggestion shown the request form is folded under "Neu beginnen": its summary is reached by keyboard and opens it.
+  const restart=form.closest('details[data-mail-reply-suggest-restart]');
+  if(restart){const summary=restart.querySelector('summary');summary.focus();check(doc.activeElement===summary&&!restart.open,'Start over folded, its summary reachable by keyboard');restart.open=true;}
   const field=doc.getElementById('mail-reply-suggest-instruction');
   check(field&&field.labels.length===1&&field.labels[0].textContent.includes(LABEL)&&field.maxLength===300&&field.tabIndex>=0&&!field.disabled,'Note labelled, at most 300 characters');
   const order=[...form.querySelectorAll('select,input:not([type=hidden]),button')].map(c=>c.id||c.type).join();

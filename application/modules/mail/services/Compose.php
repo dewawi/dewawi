@@ -529,6 +529,22 @@ class Mail_Service_Compose
 		return ['id' => $id, 'revision' => $revision + 1];
 	}
 
+	/**
+	 * Replaces $old at the very beginning of the body of an open draft by $html, only on the revision the author saw and
+	 * only while the body still begins with exactly $old (as it was put in); the rest of the body and the attachments stay.
+	 * @return ?array{id: int, revision: int} null when the body no longer begins with $old
+	 * @throws RuntimeException 409/410 as revise(); DomainException MAIL_COMPOSE_BODY_TOO_LONG
+	 */
+	public function replace(int $id, int $revision, string $old, string $html): ?array
+	{
+		$draft = $this->draft($id, true);
+		if ($old === '' || (int)$draft['revision'] !== $revision || !str_starts_with((string)$draft['body'], $old)) return null;
+		$body = $html . substr((string)$draft['body'], strlen($old));
+		if (strlen($body) > self::MAX_BODY) throw new DomainException('MAIL_COMPOSE_BODY_TOO_LONG');
+		$this->revise($id, $revision, ['body' => $body]);
+		return ['id' => $id, 'revision' => $revision + 1];
+	}
+
 	/** Whether input for a new message holds nothing of the author's own (only the sender's signature): it is not stored. */
 	public static function blank(array $input): bool
 	{

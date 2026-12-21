@@ -249,7 +249,7 @@ check(!$draft['taken'] && $stored['kind'] === 'reply' && (int)$stored['sourceid'
 	&& substr_count($stored['body'], 'Ihr Team') === 1 && substr_count($stored['body'], 'Wie lang ist die Lieferzeit?') === 1 && (int)$row($ask)['draftid'] === $draft['id'],
 	'A new reply draft: recipients, subject, the suggestion above signature (once) and quote, from the mailbox');
 $again = $service(3201)->take($message(3201, $ask), 1, 'new');
-check($again === ['id' => $draft['id'], 'revision' => 1, 'taken' => true] && $drafts($ask) === 1 && (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]) === $stored['body'],
+check($again === ['id' => $draft['id'], 'revision' => 1, 'taken' => true, 'replaced' => false] && $drafts($ask) === 1 && (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]) === $stored['body'],
 	'A second click or a second window opens the same draft: no second draft, the text not put in twice');
 $state = $service(3201)->state($message(3201, $ask));
 check((int)$state['draft']['id'] === $draft['id'] && $state['draft']['state'] === 'open' && count($state['targets']) === 1, 'The page offers to open that draft');
@@ -293,7 +293,7 @@ check(str_contains($failed, 'test') && str_contains($failedNew, 'test') && (stri
 $into = $service(3201)->take($message(3201, $ask), 2, $key);
 $body = (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]);
 $target = $db->fetchRow('SELECT recipients, cc, bcc, subject, mailboxid FROM maildraft WHERE id = ?', [$draft['id']]);
-check($into === ['id' => $draft['id'], 'revision' => $typed2['revision'] + 1, 'taken' => false] && $body === '<p>Zweiter Vorschlag</p><p></p>' . $current
+check($into === ['id' => $draft['id'], 'revision' => $typed2['revision'] + 1, 'taken' => false, 'replaced' => false] && $body === '<p>Zweiter Vorschlag</p><p></p>' . $current
 	&& $target == ['recipients' => 'einkauf@kunde.test', 'cc' => 'chef@kunde.test', 'bcc' => '', 'subject' => $stored['subject'], 'mailboxid' => $team]
 	&& (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$all['id']]) === $replyAll && $drafts($ask) === 2 && (int)$row($ask)['draftid'] === $draft['id'],
 	'Into the chosen reply draft, above everything it holds; recipients, sender and the reply-to-all draft untouched');
@@ -302,7 +302,7 @@ check(fails(fn() => $compose->save($draft['id'], $typed2['revision'], ['identity
 	&& (string)$db->fetchOne('SELECT body FROM maildraft WHERE id = ?', [$draft['id']]) === $body, 'The open editor gets a conflict; the suggestion stays');
 // Sent: the suggestion leads to the sent reply, never into another draft; discarded: it may go into a new one.
 $db->update('maildraft', ['state' => 'sent'], ['id = ?' => $draft['id']]);
-check($service(3201)->take($message(3201, $ask), 2, 'another') === ['id' => $draft['id'], 'revision' => $typed2['revision'] + 1, 'taken' => true] && $drafts($ask) === 2
+check($service(3201)->take($message(3201, $ask), 2, 'another') === ['id' => $draft['id'], 'revision' => $typed2['revision'] + 1, 'taken' => true, 'replaced' => false] && $drafts($ask) === 2
 	&& $service(3201)->state($message(3201, $ask))['draft']['state'] === 'sent', 'After sending: the sent reply, no new draft');
 $db->update('maildraft', ['state' => 'discarded'], ['id IN (?)' => [$draft['id'], $all['id']]]);
 $fresh = $service(3201)->take($message(3201, $ask), 2, 'new');

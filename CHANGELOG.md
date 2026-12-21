@@ -37,6 +37,16 @@ Gesamtupdate): `001-mail-suggest-revision.sql` ergänzt `mailsuggest` um die lee
   freien Platz statt auf den nächsten Lauf. Sind Tageslimit, Störung oder Abschaltung der Grund, bleibt die
   Anfrage mit verständlichem Hinweis in der Warteschlange; Massenprüfungen laufen weiter im Hintergrund. Siehe
   [docs/mail-inbox.md](docs/mail-inbox.md#ai-hints-e41).
+- E-Mail: Antwortvorschläge lassen sich gezielt **überarbeiten** statt neu schreiben: *Kürzer*, *Einfacher*,
+  *Sachlicher*, *Freundlicher*, *Ausführlicher* mit einem Klick oder eine eigene Änderung (Absatz streichen,
+  Angabe ergänzen, andere Sprache). Die Überarbeitung startet sofort, baut auf der letzten gültigen Fassung auf
+  und behält frühere Vorgaben (z. B. „Montag um 12:00 Uhr ist in Ordnung“), solange die Änderung sie nicht
+  aufhebt; Preise, Termine, Mengen und technische Angaben bleiben, und die bisherige Fassung gilt nie als
+  Quelle für Tatsachen. Die bisherige Fassung bleibt sichtbar und nutzbar, auch wenn die Überarbeitung
+  scheitert; geänderte Zahlen und Termine werden vor dem Übernehmen genannt, eine unverändert übernommene
+  frühere Fassung wird im Entwurf ersetzt, eine bearbeitete bleibt. Jede Überarbeitung zählt als eine
+  KI-Anfrage des Tageslimits; *Neu beginnen* schreibt einen neuen Vorschlag. Benötigt die Migration
+  `1.2.0-1.3.0/001`. Siehe [docs/mail-inbox.md](docs/mail-inbox.md#antwort-vorschlagen).
 - E-Mail: KI-Schnellfilter über der Liste (*Werbung*, *Nicht geprüft*, *Fehlgeschlagen*, *Dringend*,
   *Rückmeldung nötig*) mit einem Klick und ohne Neuladen; wartende, laufende und fehlgeschlagene Prüfungen
   stehen neben dem Betreff, getrennt von Nachrichten, die nur manuell prüfbar sind und nie an die KI gingen.

@@ -329,9 +329,10 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	/**
-	 * Antwort vorschlagen (op request, with a tone) and In Antwortentwurf übernehmen (op take, with the chosen draft as
+	 * Antwort vorschlagen (op request, with a tone), Vorschlag überarbeiten (op revise: a quick change by name or a change
+	 * as free text) and In Antwortentwurf übernehmen (op take, with the chosen draft as
 	 * target; "Mit n Anlagen übernehmen" (attach 1) also with the documents checked, "Nur Text übernehmen" without them):
-	 * Mail_Service_Suggest, both bound to the suggestion the page showed (generation). A request is written at once
+	 * Mail_Service_Suggest, all bound to the suggestion the page showed (generation). A request or revision is written at once
 	 * (Mail_Service_Suggest::now(), the cron takes it when that is not possible now); a script of the page receives the
 	 * section, otherwise back to the message. Taking it puts it into the chosen reply draft and opens that draft in the
 	 * editor, as does a suggestion taken before. Otherwise back to the message, which says why. Nothing is sent. GET: the
@@ -352,11 +353,14 @@ class Mail_IndexController extends Zend_Controller_Action
 			$suggest = new Mail_Service_Suggest();
 			$op = is_string($post['op'] ?? null) ? $post['op'] : '';
 			$generation = is_scalar($post['generation'] ?? null) && preg_match('/^\d{1,9}$/D', (string)$post['generation']) ? (int)$post['generation'] : -1;
-			if ($op === 'request') {
+			if ($op === 'request' || $op === 'revise') {
+				$shown = is_string($post['shown'] ?? null) ? $post['shown'] : '';
 				try {
-					$notice = $suggest->request($message, is_string($post['tone'] ?? null) ? $post['tone'] : '', $generation, is_string($post['instruction'] ?? null) ? $post['instruction'] : '',
-						is_string($post['shown'] ?? null) ? $post['shown'] : '');
-				} catch (DomainException $exception) { $notice = 'suggest_instruction'; }
+					// A quick change (Kürzer, Einfacher, …) goes as its wording in the user's language; free text as typed.
+					$quick = is_string($post['quick'] ?? null) && in_array($post['quick'], Mail_Service_Suggest::QUICK, true) ? $this->view->translate('MAIL_SUGGEST_QUICK_' . strtoupper($post['quick']) . '_NOTE') : null;
+					$notice = $op === 'revise' ? $suggest->revise($message, $generation, $quick ?? (is_string($post['change'] ?? null) ? $post['change'] : ''), $shown)
+						: $suggest->request($message, is_string($post['tone'] ?? null) ? $post['tone'] : '', $generation, is_string($post['instruction'] ?? null) ? $post['instruction'] : '', $shown);
+				} catch (DomainException $exception) { $notice = $op === 'revise' ? 'suggest_change' : 'suggest_instruction'; }
 				if ($notice === 'suggest_requested') $notice = match ($this->now(static fn(Zend_Db_Adapter_Abstract $db, int $clientId, int $userId, callable $providers): string
 					=> Mail_Service_Suggest::now($db, $clientId, $userId, (int)$message['id'], $providers))) {
 					// Written, failed or ended: the section shows how; otherwise it shows that and why it waits.
@@ -800,7 +804,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	private const FOLLOW_NOTICES = ['follow_need', 'follow_deadline', 'follow_followup', 'follow_unchanged', 'follow_date'];
-	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_key', 'suggest_busy', 'suggest_pending', 'suggest_sender', 'suggest_draft', 'suggest_changed', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large'];
+	private const SUGGEST_NOTICES = ['suggest_requested', 'suggest_key', 'suggest_busy', 'suggest_pending', 'suggest_sender', 'suggest_draft', 'suggest_changed', 'suggest_basis', 'suggest_choose', 'suggest_draft_changed', 'suggest_instruction', 'suggest_updated', 'suggest_documents', 'suggest_documents_large', 'suggest_change', 'suggest_full'];
 	private const FILE_NOTICES = ['file_added', 'file_version', 'file_unchanged', 'file_skipped'];
 	private const LINK_NOTICES = ['link_added', 'link_removed', 'link_corrected', 'link_unchanged', 'link_conflict', 'link_known', 'link_invalid', 'link_denied', 'contact_created', 'person_created'];
 

@@ -300,15 +300,17 @@ TEXT;
 			. '|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}/iu', $text);
 	}
 
-	// Contact and payment data that is not needed for the hint: addresses, links, bank and card numbers, phone lines and numbers.
-	public static function mask(string $text): string
+	// Contact and payment data that is not needed for the hint: addresses, links, bank and card numbers, phone lines and
+	// numbers. $keep: a text sent as it is anyway (the company's guidelines); what it contains literally stays.
+	public static function mask(string $text, string $keep = ''): string
 	{
-		$text = preg_replace('/[^\s<>()"\']{1,64}@[^\s<>()"\']{1,255}\.[a-z]{2,}/iu', '[E-Mail]', $text) ?? '';
-		$text = preg_replace('#\b(?:https?://|www\.)\S+#iu', '[Link]', $text) ?? '';
-		$text = preg_replace('/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/u', '[IBAN]', $text) ?? '';
+		$mask = static fn(string $placeholder) => static fn(array $match) => $keep !== '' && str_contains($keep, trim($match[0])) ? $match[0] : $placeholder;
+		$text = preg_replace_callback('/[^\s<>()"\']{1,64}@[^\s<>()"\']{1,255}\.[a-z]{2,}/iu', $mask('[E-Mail]'), $text) ?? '';
+		$text = preg_replace_callback('#\b(?:https?://|www\.)\S+#iu', $mask('[Link]'), $text) ?? '';
+		$text = preg_replace_callback('/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/u', $mask('[IBAN]'), $text) ?? '';
 		$text = preg_replace_callback('/\b\d(?:[ -]?\d){12,18}\b/u', static fn(array $match) => self::luhn(preg_replace('/\D/', '', $match[0])) ? '[Kartennummer]' : $match[0], $text) ?? '';
-		$text = preg_replace('/^\s*(tel(efon)?|fon|fax|mobil|handy|phone|mobile|cell)\b.*$/imu', '[Kontaktdaten]', $text) ?? '';
-		return preg_replace('/(?<![\w+])(?:\+|00)\d{1,3}[\d \/().-]{6,18}\d/u', '[Telefon]', $text) ?? '';
+		$text = preg_replace_callback('/^\s*(tel(efon)?|fon|fax|mobil|handy|phone|mobile|cell)\b.*$/imu', $mask('[Kontaktdaten]'), $text) ?? '';
+		return preg_replace_callback('/(?<![\w+])(?:\+|00)\d{1,3}[\d \/().-]{6,18}\d/u', $mask('[Telefon]'), $text) ?? '';
 	}
 
 	private static function luhn(string $digits): bool

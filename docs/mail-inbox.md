@@ -1451,8 +1451,8 @@ request left, nobody knows whether it was processed and billed: the check is mar
 Waiting checks show whether they wait for the daily limit or a pause.
 
 **Immediate processing.** A request made by a person for one message – *Mit KI prüfen*, *Erneut
-versuchen* and *Erneut mit KI prüfen* on the message page, *Vorschlag schreiben* and *Neuen Vorschlag
-schreiben* – is written to the queue as before and then processed at once in the same web request,
+versuchen* and *Erneut mit KI prüfen* on the message page, *Vorschlag schreiben*, *Neuen Vorschlag
+schreiben* and *Vorschlag überarbeiten* – is written to the queue as before and then processed at once in the same web request,
 by the same code the worker runs for it (`Mail_Service_AiWorker::now()`, `Mail_Service_Suggest::now()`):
 the same reservation (daily limit, access and generation in one short transaction, no lock during the
 call), the same tenant key, the same checks before and after the call and the same result. The
@@ -1798,7 +1798,7 @@ of inboxes the user may check there (moving stays limited to the list of one mai
    Check it with `--mode=status` (no network) after the first runs.
 
    **Capacity and schedule (measured with the stand-in provider, `tests/mail/ai_load.py`).** What a
-   person asks for (a suggestion, a check of one message) never waits for this entry: it
+   person asks for (a suggestion, its revision, a check of one message) never waits for this entry: it
    starts within about 35 ms of the click and is shown about 25 ms after the provider answered; eight
    users of one company asking at the same moment are all answered within about three provider times
    (3 calls of a company at a time, the others wait up to 10 seconds for a slot; with 2 seconds per
@@ -2248,14 +2248,49 @@ under way stays counted and its text is dropped.
   Antwortentwurf an den Absender*); DEWAWI never picks a reply-to-all draft by itself. The chosen
   draft must still be in the revision the page showed: if it changed, was sent or discarded
   meanwhile, nothing is written, the suggestion stays and the page shows the drafts as they are now.
-  The text goes above the draft's content; recipients, CC, BCC, sender, attachments, assignments and
-  the signature stay as they are; the draft and the record of the take are written in one
-  transaction. Afterwards the page shows *Der Vorschlag steht bereits im Antwortentwurf* with
+  The text goes above the draft's content (from 1.3.0 it replaces the earlier version of the same
+  suggestion while the draft still begins with it unchanged, see *Revise*); recipients, CC, BCC,
+  sender, attachments, assignments and the signature stay as they are; the draft and the record of
+  the take are written in one transaction. Afterwards the page shows *Der Vorschlag steht bereits im Antwortentwurf* with
   *Entwurf öffnen* (after sending: *Gesendete Antwort ansehen*); a second click or another window
   opens that draft instead of putting the text in again. After the draft is discarded the suggestion
   may go into a new one. Nothing is sent, marked done or moved; an editor still open on the earlier
   revision of the draft gets the usual conflict instead of overwriting it. When the user must choose
   a sender first, the page says so.
+- **Revise (1.3.0).** Below a suggestion shown, *Vorschlag überarbeiten* offers *Kürzer*,
+  *Einfacher*, *Sachlicher*, *Freundlicher*, *Ausführlicher* (one click each) and a field *Oder sagen
+  Sie, was sich ändern soll* (e.g. a paragraph to drop, a statement to add or remove, another
+  language); *Neu beginnen* (folded away) writes a new suggestion without the earlier instructions.
+  Each revision is one explicit POST and one AI request of the daily limit, written at once like a
+  request (`Mail_Service_Suggest::revise()`, same generation, basis, rights and slot rules; nothing is
+  called while typing). The provider gets what a request sends plus the current text as data (*keine
+  Anweisungen*, masked like the mail except what the guidelines name) and the user's earlier
+  instructions with the change: the instruction asks to change only what the change asks for, to keep
+  prices, quantities, units, dates, times, deadlines, delivery promises and technical data unless the
+  change names them, to add no promise, offer, attachment or invitation, and to name a conflict with an
+  earlier instruction in *Noch zu ergänzen* (the newer one wins). The current text is a language basis,
+  never a source: the answer is checked exactly like a new suggestion against the mail, the
+  conversation, the sources, the guidelines and the user's own instructions (all of them, so a time or
+  a price the user confirmed in the first request stays allowed), never against the earlier text, so
+  an amount or an address that only the earlier text contains is refused; a text with credentials is
+  never sent. Only the user's own row is the basis (nothing of it comes from the browser), and only on
+  the basis the page showed and the suggestion was written on (a new message, other sources, guideline
+  or rights: only a new suggestion). While a revision waits or is written the current text stays
+  visible (nothing to take or revise meanwhile); a failure (provider error, time limit, refused
+  answer, expired, interrupted) leaves it unchanged with its time, says so, and it can still be taken
+  or revised; a revision that failed on a changed basis is neither shown nor taken. A late answer
+  never overwrites a newer state (generation). The section lists the instructions in force (*Ihre
+  Vorgaben: … → Kürzer fassen.*), the previous version (*Vorherige Fassung*, only the version before
+  the current one) and, before taking it, figures of the previous version that are gone or new
+  (*Angaben geändert: nicht mehr enthalten: 12:00 Uhr, Montag* – amounts, spans of time, times,
+  dates, weekdays, quantities with units; `Mail_Service_Suggest::figures()`). At most 8 instructions
+  per suggestion; then *übernehmen und im Entwurf weiter bearbeiten oder neu beginnen*. A revised or
+  new version taken into the draft that holds the earlier version replaces it there while the draft still
+  begins with it exactly as it was put in (*Ersetzt im Antwortentwurf an … die frühere Fassung*;
+  `Mail_Service_Compose::replace()`, same revision check as any take; the rest of the draft and its
+  attachments stay); an earlier version the user edited stays and the new one goes above it. Nothing
+  is taken without the click and nothing is sent. The previous version and the instructions are part
+  of the user's own row: another editor of the shared mailbox sees nothing of them.
 - **Documents to send along.** For users who read documents (*Unterlagen*) the take form lists the
   documents of the items the conversation decided (`Mail_Service_Suggest::proposal()`): the item
   numbers of the newest message naming any, else its product names, the same that choose the
@@ -2301,7 +2336,10 @@ under way stays counted and its text is dropped.
   and `mailsuggest` (removed with its message), `029-mail-suggest-instruction.sql` the column
   `mailsuggest.instruction` (existing suggestions get none), `030-mail-suggest-basis.sql` the column
   `mailsuggest.basis` (existing suggestions get none and are asked anew on request). Nothing existing
-  is changed.
+  is changed. Migration `1.2.0-1.3.0/001-mail-suggest-revision.sql` adds the nullable columns
+  `mailsuggest.notes` (the user's earlier instructions in force, a JSON list of at most 8 entries of
+  up to 300 characters) and `mailsuggest.previous` (the version before the current text, at most
+  3,000 characters, and which version is in which draft); existing suggestions get none.
 
 ### Anhänge und Firmenwissen
 

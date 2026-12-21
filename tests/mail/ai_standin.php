@@ -6,7 +6,8 @@
  * the list is used up) and records each call (tenant, kind, time; never content) in <dir>/ai-calls.log and its end in <dir>/ai-ends.log. An answer may be
  * {"status": "ok"} (a valid result for a check or a suggestion, or "data" as given), any failure status of
  * DEEC_Ai_Provider, and may wait first: "delay" seconds, or "hold" until <dir>/ai-release exists (at most 60 s), and run
- * "sql" (synthetic test data only) before it answers, so a test can change rights or data during the call.
+ * "sql" (synthetic test data only) before it answers, so a test can change rights or data during the call. With "record"
+ * it also writes what it was sent (instruction and content) to <dir>/ai-prompts.log, for checks of synthetic data only.
  */
 final class MailAiStandIn implements DEEC_Ai_Provider
 {
@@ -31,6 +32,7 @@ final class MailAiStandIn implements DEEC_Ai_Provider
 		flock($handle, LOCK_UN);
 		fclose($handle);
 		file_put_contents($this->dir . '/ai-calls.log', json_encode(['client' => $this->client, 'kind' => $kind, 'at' => microtime(true)]) . "\n", FILE_APPEND | LOCK_EX);
+		if (!empty($answer['record'])) file_put_contents($this->dir . '/ai-prompts.log', json_encode(['instruction' => $instruction, 'content' => $content], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
 		if (!empty($answer['hold'])) for ($wait = 0; $wait < 600 && !is_file($this->dir . '/ai-release'); $wait++) usleep(100000);
 		if (!empty($answer['delay'])) usleep((int)($answer['delay'] * 1000000));
 		if (!empty($answer['sql'])) Mail_Model_Database::adapter()->query($answer['sql']);

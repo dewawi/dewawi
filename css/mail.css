@@ -388,6 +388,15 @@
 .dw-mail-reply-suggest__docs li > .dw-mail-muted, .dw-mail-reply-suggest__docstate { flex-basis: 100%; padding-left: 1.5rem; font-size: .875rem; }
 .dw-mail-reply-suggest__docstate { color: var(--dw-color-warning-text, #8a5a00); }
 [data-mail-reply-suggest-mentions][hidden], [data-mail-attachment-hint][hidden] { display: none; }
+.dw-mail-reply-suggest [hidden] { display: none; }
+.dw-mail-reply-suggest__text--revising { opacity: .7; }
+.dw-mail-reply-suggest__revise { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); margin: 0; padding-top: var(--dw-space-2); border-top: 1px solid var(--dw-color-border); }
+.dw-mail-reply-suggest__revise > strong, .dw-mail-reply-suggest__revise .dw-mail-muted { flex-basis: 100%; }
+.dw-mail-reply-suggest__label { flex-basis: 100%; }
+.dw-mail-reply-suggest__quick { display: flex; flex-wrap: wrap; gap: var(--dw-space-1); flex-basis: 100%; }
+.dw-mail-reply-suggest__previous summary, .dw-mail-reply-suggest__restart summary { cursor: pointer; }
+.dw-mail-reply-suggest__previous .dw-mail-reply-suggest__text { margin-top: var(--dw-space-1); }
+.dw-mail-reply-suggest__restart .dw-mail-reply-suggest__request { margin-top: var(--dw-space-2); }
 .dw-mail-follow__body p, .dw-mail-follow__log ol { margin: 0; }
 .dw-mail-follow__log ol { padding-left: var(--dw-space-4); font-size: var(--dw-font-size-sm); }
 .dw-mail-row-action { margin: var(--dw-space-1) var(--dw-space-2) 0 0; }
@@ -414,6 +423,7 @@
 	.dw-mail-reply-suggest .dw-btn, .dw-mail-reply-suggest .dw-select, .dw-mail-reply-suggest__instruction { min-height: 44px; }
 	.dw-mail-reply-suggest__targets label, .dw-mail-reply-suggest__docs label { min-height: 44px; display: flex; align-items: center; gap: var(--dw-space-2); }
 	.dw-mail-reply-suggest__request .dw-select { flex: 1; }
+	.dw-mail-reply-suggest__previous summary, .dw-mail-reply-suggest__restart summary { padding: .7rem 0; }
 	.dw-mail-overview__list { grid-template-columns: 1fr; gap: var(--dw-space-1); }
 	.dw-mail-overview__list dd + dt { margin-top: var(--dw-space-2); }
 }
