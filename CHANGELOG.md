@@ -22,6 +22,13 @@ Migrationsübergang 1.2.1 → 1.2.2.
   abweichenden Merkmalen. Ohne Betriebspunkt dient der Normpunkt (Wasser 7 °C, Luft 35 °C) nur der Rangfolge;
   nichts wird gespeichert, keine Herstellerfreigabe ersetzt. Siehe
   [Produktauswahl](docs/product-selection.md#technical-comparison-with-a-reference-product).
+- Artikelimport (CSV und Excel), gezielte Stammdatenpflege: Mit **„Nur bestehende Artikel aktualisieren“**
+  legen Tippfehler in Artikelnummern keine neuen Artikel mehr an, die Zeilen werden als Fehler gemeldet. Ein
+  Excel-Artikelblatt ohne Titelspalte legt nie Artikel an und eignet sich für Teilaktualisierungen einzelner
+  Felder. Eine Spalte `id` dient als Kontrolle: Gehört die ID nicht zum Artikel der Artikelnummer, wird die
+  Datei abgelehnt (bisher wurde die Spalte ignoriert). Die Excel-Vorschau zeigt zusätzlich alle übrigen
+  geänderten Felder mit bisherigem und neuem Wert. Siehe
+  [Importprüfung](tests/items/product-excel-import-review.md#nachtrag-2026-12-21-gezielte-stammdatenaktualisierung-122).
 
 ### Verbesserungen
 
@@ -53,16 +60,6 @@ Migrationsübergang 1.2.1 → 1.2.2.
   neueste zuerst), mit denselben Lese- und Mandantenrechten wie bisher; auf schmalen Bildschirmen erscheint jeder
   Beleg als beschriftete Karte. Ein Kontakt mit 3.000 Belegen öffnet sich dadurch in rund 0,4 statt 5,7 Sekunden
   (synthetische Messung). Siehe [Unterlagen](docs/documents.md#documents-of-a-record).
-- Artikelimport (CSV und Excel), gezielte Stammdatenpflege: Mit **„Nur bestehende Artikel aktualisieren“**
-  legen Tippfehler in Artikelnummern keine neuen Artikel mehr an, die Zeilen werden als Fehler gemeldet. Ein
-  Excel-Artikelblatt ohne Titelspalte legt nie Artikel an und eignet sich für Teilaktualisierungen einzelner
-  Felder. Eine Spalte `id` dient als Kontrolle: Gehört die ID nicht zum Artikel der Artikelnummer, wird die
-  Datei abgelehnt (bisher wurde die Spalte ignoriert). Die Excel-Vorschau zeigt zusätzlich alle übrigen
-  geänderten Felder mit bisherigem und neuem Wert. Siehe
-  [Importprüfung](tests/items/product-excel-import-review.md#nachtrag-2026-12-21-gezielte-stammdatenaktualisierung-122).
-
-### Verbesserungen
-
 - Excel-Import: Ob leere Zellen gespeicherte Preise oder Einkaufspreise leeren, wird je Feld getrennt gewählt;
   der Steuersatz wird weiterhin nie geleert.
 
