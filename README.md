@@ -54,7 +54,7 @@ Phase 4B replaces TinyMCE 5.2.1 with local TinyMCE 8.11.1 Community (`license_ke
 
 Phase 4C.2 integrates **native tc-lib-pdf 8.90.1** into the existing document and item/catalog flows. The TCPDF 7 facade is unused and TCPDF 6 is removed. DEWAWI owns complete byte writes and atomic original publication; stored originals and business calculations retain their contracts. Fonts are committed and reproducible offline, without HTTP downloads or Composer scripts. See the [native PDF decision, historical comparisons, tests and deployment steps](docs/pdf-engine-compatibility.md), [font build](tools/pdf/README.md) and [audit evidence](docs/architecture-audit-evidence.json). Deploy the locked dependencies, renderer, fonts and notices together; no SQL or application version change is included.
 
-The current release is 1.2.0, published on 2026-12-20; development continues on one line towards release 1.2.1, which will contain all completed fixes, improvements and features (1.3.0 is a later milestone). See the [CHANGELOG](CHANGELOG.md).
+The current release is 1.2.1, published on 2026-12-21; development continues on one line towards release 1.2.2, which will contain all completed fixes, optimizations, improvements and features (1.3.0 is a later milestone). See the [CHANGELOG](CHANGELOG.md).
 
 ## Shopbestellungen bearbeiten
 

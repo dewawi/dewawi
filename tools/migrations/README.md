@@ -370,11 +370,10 @@ followed by plan/apply. Real catalog tests compare the M1-upgraded schema of the
 published 1.1.7 → 1.1.8 path plus 001–007 with a fresh install (excluding the history
 table); the snapshot reference equals that fresh schema exactly.
 
-The published `snapshots/1.1.9.json` and `snapshots/1.2.0.json` are immutable. The open
-development transition is `1.2.0` → `1.2.1`, released with 1.2.1; further migrations of the
-development line are appended to it after agreement with the update session. A later
-transition is added only together with its first real migration, after the update and
-version planning have agreed on it; never as an empty or placeholder transition. The
+The published `snapshots/1.1.9.json` and `snapshots/1.2.0.json` are immutable. The transition
+`1.2.0` → `1.2.1` was released with 1.2.1 (migration 001 only, without a snapshot reference). There
+is currently no open transition: `1.2.1` → `1.2.2` is added by the update session only together
+with its first real migration; never as an empty or placeholder transition. The
 release snapshot of a transition is generated in the approved release task; installations
 of the previous release then plan only the new migrations.
 

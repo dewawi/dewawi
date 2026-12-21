@@ -2,12 +2,17 @@
 
 ## Unreleased
 
-Entwicklung für **1.2.1** auf einer gemeinsamen Linie: 1.2.1 enthält alle bis zur Release-Abnahme
-abgeschlossenen und geprüften Fehlerbehebungen, Sicherheitskorrekturen, Verbesserungen und neuen
-Funktionen (bewusste Abweichung von der strikten SemVer-Trennung; 1.3.0 bleibt ein späterer
-Meilenstein). Noch nicht veröffentlicht. Der Migrationsübergang **1.2.0 → 1.2.1** ist in Entwicklung
-(ohne Snapshot und Gesamtupdate): `001-mail-suggest-revision.sql` ergänzt `mailsuggest` um die leeren
-Spalten `notes` und `previous`, ohne bestehende Daten zu ändern.
+Entwicklung für **1.2.2** auf der gemeinsamen Linie: Fehlerbehebungen, Optimierungen, Verbesserungen und
+neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentlicht, noch kein
+Migrationsübergang 1.2.1 → 1.2.2.
+
+## 1.2.1 – 21.12.2026
+
+Erstes Release der gemeinsamen Entwicklungslinie (Tag `1.2.1` auf Commit `11fb0f36`): Fehlerbehebungen,
+Sicherheitskorrekturen, Verbesserungen und neue Funktionen seit 1.2.0, mit einer SQL-Migration
+`1.2.0-1.2.1/001`. Upgrade Schritt für Schritt: [docs/upgrade-1.2.1.md](docs/upgrade-1.2.1.md). Die Quellen des
+Tags zeigen noch die Versionsangabe 1.2.0 und enthalten weder Snapshot-Referenz noch Gesamtupdate (siehe
+*Bekannte Einschränkungen*).
 
 ### Neue Funktionen
 
@@ -199,6 +204,54 @@ Spalten `notes` und `previous`, ohne bestehende Daten zu ändern.
 - Websites: Websites gelöschter Mandanten werden nicht mehr ausgeliefert, auch nicht als Vorschau; ihre
   Adresse antwortet wie eine unbekannte Adresse, ohne Inhalte. Die Adresse bleibt reserviert, damit kein
   anderer Mandant sie übernimmt, solange der Mandant wiederhergestellt werden kann.
+
+### Datenbank und Migrationen
+
+Eine Migration im Übergang `1.2.0-1.2.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+`structure.sql` enthält für Neuinstallationen denselben Endstand.
+
+| Migration | Inhalt | Datenänderung |
+| --- | --- | --- |
+| 001 | `mailsuggest.notes`, `mailsuggest.previous` (Überarbeitung von Antwortvorschlägen) | keine; neue Spalten leer |
+
+Die Migration ist browserfähig auf MariaDB ab 10.5.29 bzw. 10.11.14; auf anderen unterstützten Versionen
+zeigt die Update-Seite den Terminalbefehl.
+
+### Upgrade-Hinweise
+
+Vollständige Anleitung: [docs/upgrade-1.2.1.md](docs/upgrade-1.2.1.md). Das Wichtigste:
+
+- Vorher Datenbank und Dateien sichern (Umfang wie bei 1.2.0).
+- Von **1.2.0**: Paket einspielen und das Datenbank-Update direkt anschließen (ein Schritt, Sekunden).
+  Betreiber und Rechte bleiben; keine erneute Betreiberbestimmung. Bis zum Update zeigen Nachrichten, zu denen
+  Antwortvorschläge angeboten werden, den Hinweis auf das ausstehende Datenbank-Update.
+- Datenbankkonto: SELECT, INSERT, UPDATE, DELETE und ALTER, dazu CREATE, solange `dewawi_system_update`
+  fehlt. Fehlende Rechte nennt die Update-Seite vor dem Start.
+- Installationen mit neueren `master`-Ständen zeigen weiterhin `1.2.0`; maßgeblich ist allein
+  `dewawi_schema_migration`.
+- Von **1.1.9**: ein Durchgang über `1.1.9-1.2.0/001`–`038` und `1.2.0-1.2.1/001` im Terminal, danach
+  Betreiberbestimmung wie in [docs/upgrade-1.2.0.md](docs/upgrade-1.2.0.md).
+- Amazon SES/SNS: nach dem Update prüfen, ob das HTTPS-Abonnement von `/email-delivery` bestätigt ist.
+
+### Bekannte Einschränkungen
+
+- Es gelten die Einschränkungen von 1.2.0 (siehe unten), soweit oben nicht behoben.
+- Veröffentlichung: Die Quellen des Tags `1.2.1` tragen noch die Versionsangabe 1.2.0; die Update-Seite
+  zeigt den Übergang 1.2.0 → 1.2.1 deshalb als unveröffentlicht an, führt ihn aber normal aus. Es gibt
+  keine Snapshot-Referenz 1.2.1, kein Installationspaket und kein Gesamtupdate `update-1.2.0-1.2.1.sql`;
+  Neuinstallationen aus diesen Quellen erhalten keine Migrationshistorie.
+- Sofort-KI: Bricht eine sofort ausgeführte KI-Prüfung oder ein Antwortvorschlag durch einen unerwarteten
+  Programmfehler ab, erhält der Benutzer eine Fehlerseite; der Eintrag bleibt bis zu 10 Minuten als „läuft“
+  stehen und wird dann als fehlgeschlagen beendet, ohne automatische Wiederholung und ohne zweiten
+  KI-Aufruf. Ein zusätzlicher Fehlerfang ist für eine spätere Version vorgesehen.
+- Sofort-KI: Bei der ersten Anfrage eines Tages können in seltenen Fällen (drei oder mehr gleichzeitige
+  Anfragen eines Mandanten, von denen die erste abgebrochen wird) einzelne Anfragen mit einer Fehlerseite
+  enden; es entsteht kein KI-Aufruf, die Anfrage kann wiederholt werden.
+- Kontakte mit sehr vielen ausgestellten Belegen (ab etwa tausend) öffnen sich langsamer, weil die Belegliste
+  im Reiter *Dateien* schon beim Öffnen geladen wird (rund 4 Sekunden bei 3.000 Belegen).
+- Ein Doppelklick auf eine Anlegen-Schaltfläche (z. B. „Neuer Kontakt“ in der Shop-Bestellung) legt zwei
+  Datensätze an.
+- Keine Favicon-Verwaltung je Website (zurückgestellt).
 
 ## 1.2.0 – 20.12.2026
 
