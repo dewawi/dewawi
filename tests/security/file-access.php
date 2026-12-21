@@ -274,10 +274,25 @@ $filesHelper->setView($filesView);
 $filesHtml = $filesHelper->Files();
 check(str_contains($filesHtml, 'invoice-112153.pdf') && str_contains($filesHtml, 'CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE')
     && !str_contains($filesHtml, '/library/FileManager/dialog.php'), 'Contact files tab lost document statuses or offered the manual FileManager without its folder');
+// The frame of the older files shows only for the folder FileManager() set for this contact, and only where that folder
+// holds a file the manager lists: the issued originals in it are listed by the tab itself.
 $filesView->dirwritable = true;
 $filesHtml = $filesHelper->Files();
 check(str_contains($filesHtml, 'invoice-112153.pdf') && str_contains($filesHtml, 'CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE')
-    && str_contains($filesHtml, '/library/FileManager/dialog.php'), 'Contact files tab lost document statuses or the manual FileManager');
+    && !str_contains($filesHtml, '/library/FileManager/dialog.php'), 'Contact files tab offered the manual FileManager of another folder');
+[$filesView->module, $filesView->controller, $filesView->id] = ['contacts', 'contact', 80560];
+$filesView->FileManager();
+check(str_contains($filesView->getHelper('FileManager')->older(), '/library/FileManager/dialog.php'), 'Contact files tab lost the manual FileManager of its older files');
+// Only the record FileManager() set the folder for: another contact or another page of the same id gets no frame.
+foreach ([['contacts', 'contact', 80561], ['contacts', 'contactperson', 80560]] as [$module, $controller, $id]) {
+    [$filesView->module, $filesView->controller, $filesView->id] = [$module, $controller, $id];
+    check($filesView->getHelper('FileManager')->older() === '', "Contact files tab offered the manual FileManager of contact 80560 on $module/$controller $id");
+}
+[$filesView->module, $filesView->controller, $filesView->id] = ['contacts', 'contact', 80560];
+rename(BASE_PATH . '/' . $legacyFolder . 'manual-note.txt', BASE_PATH . '/manual-note.txt');
+try { $older = $filesView->getHelper('FileManager')->older(); }
+finally { rename(BASE_PATH . '/manual-note.txt', BASE_PATH . '/' . $legacyFolder . 'manual-note.txt'); }
+check($older === '', 'Contact files tab offered the manual FileManager for its issued originals only');
 check(storedResponse($legacyFolder . 'invoice-112153.pdf')[0] === 200, 'Authorized legacy original is unavailable');
 check(storedResponse($currentFolder . 'invoice-112279.pdf')[0] === 200, 'Authorized current original is unavailable');
 $media = new StoredFileMediaController(new Zend_Controller_Request_Http(), new Zend_Controller_Response_Http());

@@ -116,6 +116,30 @@ class Zend_View_Helper_FileManager extends Zend_View_Helper_Abstract{
 		];
 		if (empty($defaultNamespace->csrf_token)) $defaultNamespace->csrf_token = bin2hex(random_bytes(32));
 	}
+
+	/**
+	 * The older files of a record below its documents: the frame of the manager in the folder FileManager() set, only
+	 * where that folder holds something the manager lists (new files go to the documents). Never the tenant's general
+	 * uploads, which the manager refuses for records.
+	 */
+	public function older(): string
+	{
+		$session = new Zend_Session_Namespace('FileManager');
+		$folder = trim((string)($session->subfolder ?? ''), '/');
+		$context = (array)($session->context ?? []);
+		// Only the folder FileManager() set for this page's record, never one another page left in the session.
+		if (($context['module'] ?? '') !== (string)$this->view->module || ($context['controller'] ?? '') !== (string)$this->view->controller || ($context['id'] ?? 0) !== (int)$this->view->id) return '';
+		if ($folder === '' || str_starts_with($folder, 'uploads/') || !is_dir(BASE_PATH . '/files/' . $folder)) return '';
+		$names = [];
+		foreach (new DirectoryIterator(BASE_PATH . '/files/' . $folder) as $entry) {
+			if (!$entry->isDot() && $entry->getFilename()[0] !== '.' && $entry->getFilename() !== 'config.php') $names[] = $entry->getFilename();
+		}
+		// The contact's issued documents lie in its folder too; the manager hides them there (the tab lists them itself).
+		if ($names && ($context['module'] ?? '') === 'contacts') $names = array_diff($names, (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFilenames((int)($context['id'] ?? 0)));
+		if (!$names) return '';
+		return '<h3>' . $this->view->escape($this->view->translate('RECORDDOCS_OLDER_FILES')) . '</h3><iframe src="' . $this->view->baseUrl()
+			. '/library/FileManager/dialog.php?lang=de&type=0" width="100%" height="700px"></iframe>';
+	}
 }
 
 

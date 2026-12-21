@@ -232,12 +232,20 @@ result = drive('files-import', '/record?actor=4101&record=items/item&id=4121', 1
     ['eval', 'd.querySelector("[data-import-summary]").textContent', 'summary'], ['eval', rows, 'rows']])
 check(result['summary'] == '2 gespeichert' and result['rows'] == 6, f'Files uploaded with results: {result}')
 
-# The files tab shows the documents also where the older files folder cannot be written; its frame only where it can.
-for record, recordid in [('items/item', 4121), ('contacts/contact', 4111)]:
-    for writable in ['1', '0']:
-        result = drive(f'tab-{record.split("/")[0]}-{writable}', f'/record?actor=4101&record={record}&id={recordid}&writable={writable}', 1280, [
-            ['eval', 'd.querySelectorAll("[data-record-documents] [data-record-documents-body]").length', 'block', True], ['eval', 'd.querySelectorAll("#tabFiles iframe").length', 'frames']])
-        check(result['block'] == 1 and result['frames'] == int(writable), f'{record} writable={writable}: {result}')
+# The files tab shows the documents also where the older files folder cannot be written; the frame of the older files
+# only where it can, and (but at items: images, technical sources) only where the folder holds a file the manager lists.
+tab = [['eval', 'd.querySelectorAll("[data-record-documents] [data-record-documents-body]").length', 'block', True], ['eval', 'd.querySelectorAll("#tabFiles iframe").length', 'frames']]
+contact_folder = work/'files/contacts/4/1/41/4/1/4111'
+contact_folder.mkdir(parents=True, exist_ok=True)
+(contact_folder/'.DS_Store').write_bytes(b'x')
+for contact_file in [None, 'Altakte.txt']:
+    if contact_file:
+        (contact_folder/contact_file).write_bytes(b'Synthetische Altakte')
+    for record, recordid in [('items/item', 4121), ('contacts/contact', 4111)]:
+        for writable in ['1', '0']:
+            result = drive(f'tab-{record.split("/")[0]}-{writable}-{int(bool(contact_file))}', f'/record?actor=4101&record={record}&id={recordid}&writable={writable}', 1280, tab)
+            shown = writable == '1' and (record == 'items/item' or contact_file is not None)
+            check(result['block'] == 1 and result['frames'] == int(shown), f'{record} writable={writable} file={contact_file}: {result}')
 # The task masks show the same block: a folder taken into a task, German and English, desktop and phone.
 result = drive('task-folder', '/record?actor=4101&record=tasks/task&id=4131', 1280, folder_steps)
 check(result['summary'] == '2 gespeichert · 1 inhaltsgleich, einmal gespeichert · 1 übersprungen' and 'Angebot / Anlagen / Plan' in result['titles'], f'Folder into a task: {result}')
@@ -248,7 +256,6 @@ for locale in ['de_DE', 'en_US']:
         check(result['rows'] == 4 and result['folder'], f'Task block {locale} {width}: {result}')
 # A process (edit and view share its Files helper): the documents first, the older files of its contact below; without
 # a contact no frame (the tenant's general uploads are no record's folder).
-tab = [['eval', 'd.querySelectorAll("[data-record-documents] [data-record-documents-body]").length', 'block', True], ['eval', 'd.querySelectorAll("#tabFiles iframe").length', 'frames']]
 result = drive('tab-processes', '/record?actor=4101&record=processes/process&id=4141', 1280, tab)
 check(result['block'] == 1 and result['frames'] == 0, f'Process files tab without contact: {result}')
 result = drive('tab-processes-contact', '/record?actor=4101&record=processes/process&id=4141&contact=4111', 1280, tab + [

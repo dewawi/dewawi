@@ -18,6 +18,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   und Ordner lassen sich dort hochladen oder aus den Unterlagen hinzufügen. Der bisherige leere Rahmen des
   älteren Dateimanagers in der Ansicht entfällt. Wie Aufgaben selbst lassen sich ihre Unterlagen nicht
   entfernen oder zurückziehen (Aufgaben haben keine eigenen Rechte).
+- Reiter *Dateien*: *Ältere Dateien* (älterer Dateimanager) erscheint bei Kontakten, Belegen, Vorgängen und
+  Kampagnen nur noch, wenn der Ordner dort Dateien enthält; neue Dateien gehören in die Unterlagen. Bestehende
+  Dateien bleiben unverändert erreichbar, Artikel behalten den Dateimanager für Bilder und technische Quellen.
 
 ### Verbesserungen
 

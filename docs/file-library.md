@@ -119,7 +119,11 @@ have been taken over (or are offered read-only through the stored-file route).
 **File manager** (`library/FileManager`), callers left:
 
 - *Ältere Dateien* below the documents block in the tab *Dateien* of contacts, items, sales and
-  purchase documents, processes and campaigns (the existing files of the record folders);
+  purchase documents, processes and campaigns (the existing files of the record folders), only
+  where the record's folder holds a file the manager lists
+  (`Zend_View_Helper_FileManager::older()`: not dotfiles, `config.php` or a contact's issued originals,
+  never the tenant's general `uploads/`); items always (images and technical sources need the manager
+  until the media selection and the technical files take them over);
 - none without a documents block any more: the view of a process shows the same tab *Dateien* as its
   edit page, the dead frame of the task view is replaced by the documents block.
 

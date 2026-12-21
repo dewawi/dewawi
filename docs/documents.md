@@ -266,11 +266,13 @@ several records open in tabs never mix (the legacy managers kept one folder per 
 
 The tab *Dateien* of contacts (the pilot), items, sales and purchase documents, processes (edit and
 view) and campaigns shows the block first; the legacy file manager stays below as *Ältere Dateien* for
-the existing files until they are taken over (see [file-library.md](file-library.md)). Tasks show the
-block below the form of their edit page and in the tab *Dateien* of their view; they never had a folder
-of the legacy manager. Tasks have no rights of their own: every user of the tenant adds documents
-there, and nobody removes or withdraws them, as nobody deletes a task. Contact persons and item lists
-have no mask of their own for it (see the matrix).
+the existing files until they are taken over (see [file-library.md](file-library.md)), only where the
+record's folder (a sales or purchase document or process: its contact's) holds a file the manager
+lists: new files go to the documents. Items always keep it for their images and technical sources.
+Tasks show the block below the form of their edit page and in the tab *Dateien* of their view; they
+never had a folder of the legacy manager. Tasks have no rights of their own: every user of the tenant
+adds documents there, and nobody removes or withdraws them, as nobody deletes a task. Contact persons
+and item lists have no mask of their own for it (see the matrix).
 
 ## File storage (`files/library`)
 
