@@ -1,20 +1,75 @@
 #!/usr/bin/env python3
-"""Exercise list footers through the real front controller and configured read-only database."""
+"""Exercise list footers through the real front controller with an isolated MariaDB and site copy."""
 
 from pathlib import Path
+import atexit
 import http.client
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
+import tempfile
 import time
 from urllib.parse import urlencode
 
+# Stopping the run (SIGTERM) ends the script like Ctrl+C, so the cleanup below still runs.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 
-root = Path(__file__).resolve().parents[2]
-php = os.environ.get("PHP_BINARY", "php")
+repository = Path(__file__).resolve().parents[2]
+DATABASE = "dewawi_list_footer_test"
+
+# A fresh installation (structure.sql, data.sql with its administrator) in a MariaDB server of this run, served from a
+# site copy whose configs/database.ini names that server; the configuration of the checkout is never read.
+work = Path(tempfile.mkdtemp(prefix="dewawi-list-footer-"))
+sock = str(work / "mysql.sock")
+database = None
+
+
+def cleanup():
+    if database and database.poll() is None:
+        database.terminate()
+        database.wait(timeout=60)
+    shutil.rmtree(work, ignore_errors=True)
+
+
+atexit.register(cleanup)
+subprocess.run(["mariadb-install-db", "--no-defaults", "--datadir=" + str(work / "data"), "--tmpdir=" + str(work),
+                "--auth-root-authentication-method=normal", "--skip-test-db"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+database = subprocess.Popen(["mariadbd", "--no-defaults", "--datadir=" + str(work / "data"), "--socket=" + sock, "--skip-networking",
+                             "--tmpdir=" + str(work), "--pid-file=" + str(work / "server.pid"), "--log-error=" + str(work / "server.log"),
+                             "--innodb-buffer-pool-size=32M", "--innodb-log-file-size=8M"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+for _ in range(100):
+    if database.poll() is not None:
+        raise RuntimeError((work / "server.log").read_text())
+    if subprocess.run(["mariadb-admin", "--no-defaults", "--socket=" + sock, "--user=root", "ping"], capture_output=True).returncode == 0:
+        break
+    time.sleep(0.1)
+else:
+    raise RuntimeError("The isolated MariaDB server did not start")
+client = ["mariadb", "--no-defaults", "--socket=" + sock, "--user=root", "--default-character-set=utf8mb4"]
+subprocess.run(client + ["-e", f"CREATE DATABASE {DATABASE} CHARACTER SET utf8mb4"], check=True)
+for name in ["structure.sql", "data.sql"]:
+    with open(repository / "install/config" / name, "rb") as sql_file:
+        subprocess.run(client + [DATABASE], stdin=sql_file, check=True)
+# The administrator of data.sql still has the default password, whose sessions are sent to the password change first.
+password = subprocess.run(["php", "-r", "echo password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);"], check=True, capture_output=True, text=True).stdout
+subprocess.run(client + [DATABASE, "-e", f"UPDATE user SET password = '{password}' WHERE admin = 1"], check=True)
+
+root = work / "site"
+for folder in ["cache", "session", "logs", "files", "media", "configs"]:
+    (root / folder).mkdir(parents=True)
+for name in ["application", "library", "languages", "templates", "js", "css", "images"]:
+    (root / name).symlink_to(repository / name, target_is_directory=True)
+for name in ["application.ini", "version.php"]:
+    (root / "configs" / name).symlink_to(repository / "configs" / name)
+shutil.copy(repository / "index.php", root / "index.php")
+(root / "configs/database.ini").write_text("[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\n"
+                                           "resources.db.params.username = root\nresources.db.params.password = \"\"\n"
+                                           f"resources.db.params.dbname = {DATABASE}\nresources.db.params.charset = utf8mb4\n")
+php = [os.environ.get("PHP_BINARY", "php"), "-d", "pdo_mysql.default_socket=" + sock, "-d", "mysqli.default_socket=" + sock]
 
 session_script = r'''<?php
 define('BASE_PATH', ROOT_PATH);
@@ -64,10 +119,8 @@ def verify(condition, message):
         raise RuntimeError(message)
 
 
-if not (root / "configs/database.ini").is_file():
-    raise SystemExit("SKIP: no configured development database (configs/database.ini)")
 session = subprocess.run(
-    [php, "-r", session_script.removeprefix("<?php\n")],
+    [*php, "-r", session_script.removeprefix("<?php\n")],
     cwd=root,
     text=True,
     capture_output=True,
@@ -85,7 +138,7 @@ with socket.socket() as listener:
     port = listener.getsockname()[1]
 
 server = subprocess.Popen(
-    [php, "-d", "opcache.enable_cli=0", "-S", f"127.0.0.1:{port}", "index.php"],
+    [*php, "-d", "opcache.enable_cli=0", "-S", f"127.0.0.1:{port}", "index.php"],
     cwd=root,
     stdout=subprocess.PIPE,
     stderr=subprocess.PIPE,
@@ -94,7 +147,12 @@ server = subprocess.Popen(
 )
 
 
+# The session token of the pages, which global.js sends with every POST, as the browser does.
+csrf_token = ""
+
+
 def request(path, data=None, ajax=False):
+    global csrf_token
     headers = {"Cookie": "PHPSESSID=" + session_id}
     body = None
     method = "GET"
@@ -102,6 +160,7 @@ def request(path, data=None, ajax=False):
         method = "POST"
         body = urlencode(data)
         headers["Content-Type"] = "application/x-www-form-urlencoded"
+        headers["X-DEWAWI-CSRF"] = csrf_token
     if ajax:
         headers["X-Requested-With"] = "XMLHttpRequest"
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
@@ -112,6 +171,8 @@ def request(path, data=None, ajax=False):
     connection.close()
     error = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", content)).strip()
     verify(status == 200, f"{path} returned HTTP {status}: {error[:2000]}")
+    if token := re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', content):
+        csrf_token = token.group(1)
     return content
 
 
@@ -193,7 +254,7 @@ try:
     if session_data.get("inventory_table"):
         regular_routes.append("/items/inventory")
     else:
-        print("SKIP: /items/inventory (the configured database has no inventory table)")
+        print("SKIP: /items/inventory (the database has no inventory table)")
 
     for route in regular_routes:
         verify_footer(request(route), route, route in monetary_routes)
