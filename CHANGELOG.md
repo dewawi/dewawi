@@ -107,6 +107,8 @@ Migrationsübergang 1.2.1 → 1.2.2.
   vorhanden“ statt interner Schlüssel. Die Diagramme der Statistikseiten passen sich schmalen Bildschirmen an,
   statt die Seite auf dem Smartphone seitlich zu verbreitern, und haben eine Textalternative.
 - Schaltflächen, die als Link umgesetzt sind, erscheinen wie die übrigen Schaltflächen ohne Unterstreichung.
+- Statistiken: Das Reporting zeigt den Zeitraum und die Schaltflächen „Analysieren“ und „Excel exportieren“ wieder
+  gestaltet in einem Filterbereich; die Datumsfelder stehen nebeneinander statt über die ganze Seitenbreite.
 - Websites: Produkt-Feed (`/products-de.xml`) und Produktdaten für Suchmaschinen enthalten nur noch Werte, die
   der Artikel wirklich hat. Die festen Angaben „auf Lager“, Menge 10, Zustand „neu“ und Versandkosten 29 EUR
   entfallen, ebenso der Websitename und der Hersteller als Marke. Ein Preis erscheint nur mit Betrag und
