@@ -1,7 +1,7 @@
 {
     "counts": {
         "routes": 95,
-        "methods": 212,
+        "methods": 215,
         "mutation_candidates": 220,
         "button_candidates": 405
     },
@@ -478,7 +478,7 @@
             "line": 854,
             "hooks": {
                 "canDeleteRow": "Admin_UserController",
-                "beforeDelete": "DEEC_Controller_Action",
+                "beforeDelete": "Admin_UserController",
                 "afterDelete": "Admin_UserController"
             },
             "family": "pipeline"

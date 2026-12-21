@@ -123,6 +123,10 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   konnte so einem falschen Kontakt zugeordnet werden. Diese Aktionen erscheinen nur noch beim Kontakt selbst.
 - Angebotsüberwachung: „Aufgabe erstellen“ in der Angebotsliste wurde seit 1.1.9 vom CSRF-Schutz abgewiesen
   (Fehler 405); der Link öffnet die vorbefüllte Wiedervorlage wieder.
+- Benutzerverwaltung: Löschten sich zwei Betreiber der Installation gleichzeitig gegenseitig, blieb kein
+  aktives Betreiberkonto übrig; Updates, Speicher und Mandanten ließen sich dann erst nach einer erneuten
+  Bestimmung per SQL wieder verwalten. Das letzte aktive Betreiberkonto lässt sich nun wie beim Deaktivieren
+  auch beim Löschen nicht entfernen, auch bei gleichzeitigen Änderungen (seit 1.2.0).
 
 ### Sicherheit
 

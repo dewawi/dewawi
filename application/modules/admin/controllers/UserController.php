@@ -2,6 +2,9 @@
 
 class Admin_UserController extends DEEC_Controller_AdminAction
 {
+	// Active operators of the installation during an operator's deletion (beforeDeleteTransaction()).
+	private ?int $operators = null;
+
 	protected function buildIndexView(): void
 	{
 		$this->buildListView([
@@ -190,6 +193,28 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 		}
 
 		return true;
+	}
+
+	/**
+	 * The installation keeps an active operator, also when operators delete each other at the same time: an operator's
+	 * deletion counts the active operators with a locking read before it locks the rows, as the deactivation does
+	 * (beforeEditSave), so a parallel deletion or deactivation waits and then counts anew. Only operators delete them.
+	 */
+	protected function beforeDeleteTransaction(): void
+	{
+		$this->operators = DEEC_SystemOperator::allowed() ? DEEC_SystemOperator::count($this->getDb()->getAdapter(), true) : null;
+	}
+
+	protected function getDeleteBlockReason(array $row): ?string
+	{
+		$reason = parent::getDeleteBlockReason($row);
+		if ($reason === null && DEEC_SystemOperator::account($row) && $this->operators !== null && $this->operators <= 1) return 'MESSAGES_USER_LAST_OPERATOR';
+		return $reason;
+	}
+
+	protected function beforeDelete(int $id, array $row): void
+	{
+		if (DEEC_SystemOperator::account($row) && $this->operators !== null) $this->operators--;
 	}
 
 	protected function afterDelete(int $id, array $row): void

@@ -795,6 +795,38 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
             sql('UPDATE user SET systemoperator = 1 WHERE id = 1')
             status, _, page, _ = operator.request('POST', '/admin/user/edit/id/9', {'activated': '0'}, ajax=True)
             check(json.loads(page).get('ok') is True and sql('SELECT activated FROM user WHERE id = 9') == '0', f'Operator not deactivated beside another operator: {page[:200]}')
+            # Two operators deleting each other at the same time keep one: both deletions wait on held locks of the accounts,
+            # then the later one counts anew and refuses the last active operator.
+            sql(f"UPDATE user SET systemoperator = 0 WHERE id = 1; UPDATE user SET activated = 1, locked = 0, lockedtime = NULL WHERE id = 9; "
+                f"INSERT INTO user (id, username, password, name, admin, systemoperator, clientid, activated, deleted) VALUES (10, 'auth-operator-2', '{hashed(PASSWORD)}', "
+                """'Auth Operator 2', 1, 1, 1, 1, 0); INSERT INTO permission (id, userid, clientid, `default`, contacts, deleted) VALUES (110, 10, 1, '{"index":["view"]}', '{"contact":["view","edit"]}', 0)""")
+            first, second = login('auth-operator'), login('auth-operator-2')
+            holder = subprocess.Popen(client + ['--unbuffered', DATABASE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            results = {}
+            with concurrent.futures.ThreadPoolExecutor(2) as pool:
+                try:
+                    holder.stdin.write("BEGIN; SELECT id FROM user FORCE INDEX (PRIMARY) FOR UPDATE; SELECT 'held';\n")
+                    holder.stdin.flush()
+                    while (line := holder.stdout.readline()) and line.strip() != 'held': pass
+                    check(line.strip() == 'held', 'Lock of the accounts not held')
+                    jobs = {target: pool.submit(lambda browser, target: json.loads(browser.request('POST', '/admin/user/delete', {'ids[]': str(target)}, ajax=True)[2]), browser, target)
+                            for browser, target in [(first, 10), (second, 9)]}
+                    # The deletions waiting for the held accounts (a waiting statement is listed among the processes).
+                    blocked = "SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE COMMAND = 'Query' AND ID <> CONNECTION_ID() AND INFO LIKE '%user%FOR UPDATE'"
+                    for _ in range(400):
+                        if sql(blocked) == '2': break
+                        time.sleep(0.05)
+                    waiting = sql(blocked)
+                finally:
+                    holder.stdin.write('ROLLBACK;\n')
+                    holder.stdin.close()
+                    holder.wait(timeout=30)
+                results = {target: job.result() for target, job in jobs.items()}
+            reasons = [reason for result in results.values() for reason in (result.get('blockedReasons') or {}).values()]
+            check(waiting == '2' and sql('SELECT COUNT(*) FROM user WHERE admin = 1 AND systemoperator = 1 AND activated = 1 AND deleted = 0') == '1'
+                  and sorted(result.get('ok') for result in results.values()) == [False, True] and reasons == ['MESSAGES_USER_LAST_OPERATOR'],
+                  f'Operators deleting each other left no operator or no refusal: {waiting} {results}')
+            sql('DELETE FROM user WHERE id = 10; DELETE FROM permission WHERE userid = 10; UPDATE user SET activated = 0, deleted = 0 WHERE id = 9; UPDATE user SET systemoperator = 1 WHERE id = 1')
             # The state migration 036 left before 038 (its operator column copied every administrator, no systemoperator
             # column): no account is operator, an active administrator may run the update and nothing else of the installation.
             sql('ALTER TABLE user DROP COLUMN systemoperator, ADD COLUMN operator tinyint(1) NOT NULL DEFAULT 0 AFTER admin; UPDATE user SET operator = admin')
@@ -810,7 +842,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
             finally:
                 sql('ALTER TABLE user DROP COLUMN operator, ADD COLUMN systemoperator tinyint(1) NOT NULL DEFAULT 0 AFTER admin; UPDATE user SET systemoperator = 1 WHERE id = 1')
         finally:
-            sql('DELETE FROM user WHERE id = 9; DELETE FROM permission WHERE userid = 9; UPDATE user SET systemoperator = 1 WHERE id = 1')
+            sql('DELETE FROM user WHERE id IN (9, 10); DELETE FROM permission WHERE userid IN (9, 10); UPDATE user SET systemoperator = 1 WHERE id = 1')
 
     def section_client_hierarchy():
         # Tenant hierarchy of two levels: a tenant administrator reaches its own tenant and its children only, also where an

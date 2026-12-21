@@ -131,7 +131,7 @@
 	'MESSAGES_USER_MOVED_%s' => 'Gespeichert: Der Benutzer gehört jetzt zum Mandanten „%s“ und wird dort verwaltet.',
 	'MESSAGES_USER_CLIENT_INVALID' => 'Dieser Mandant kann dem Benutzer nicht zugeordnet werden. Es wurde nichts geändert.',
 	'MESSAGES_USER_OPERATOR_PROTECTED' => 'Dieses Konto gehört zum Betreiber der Installation und kann nur vom Betreiber geändert oder gelöscht werden.',
-	'MESSAGES_USER_LAST_OPERATOR' => 'Das letzte aktive Betreiberkonto kann nicht deaktiviert werden, sonst könnte niemand mehr Updates, Speicher und Mandanten verwalten.',
+	'MESSAGES_USER_LAST_OPERATOR' => 'Das letzte aktive Betreiberkonto kann nicht deaktiviert oder gelöscht werden, sonst könnte niemand mehr Updates, Speicher und Mandanten verwalten.',
 	'MESSAGES_USER_USERNAME_TAKEN' => 'Dieser Benutzername ist bereits vergeben. Bitte wählen Sie einen anderen; es wurde nichts geändert.',
 	'MESSAGES_CLIENT_PARENT_INVALID' => 'Der Mandant kann dort nicht eingeordnet werden: Bitte einen bestehenden Hauptmandanten wählen. Ein Mandant mit eigenen Untermandanten bleibt Hauptmandant. Es wurde nichts geändert.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPDATED' => 'Datensätze wurden erfolgreich aktualisiert.',
