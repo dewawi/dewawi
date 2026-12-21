@@ -213,7 +213,10 @@ database installation and register `baseline/1.1.8`. The table has no client/ten
 key. A second valid invocation does nothing. `apply` requires the registered
 baseline; it never registers it implicitly. History creation/registration requires
 CREATE/INSERT/UPDATE plus
-schema visibility; migration privileges depend on the reviewed SQL.
+schema visibility; migration privileges depend on the reviewed SQL. Before `baseline`
+or `apply` writes anything, the CLI compares these needs with the account's grants
+(as the update modes do, see [DATABASE.md](../updates/DATABASE.md)) and stops with
+`missing_privileges: …` naming them; nothing is executed and nothing is granted.
 
 The frozen [baseline-1.1.8.json](baseline-1.1.8.json) was extracted from the released
 fresh schema on isolated MariaDB 10.11.14. It records the source SQL hashes.

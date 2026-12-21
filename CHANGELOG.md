@@ -114,6 +114,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   auch INDEX und REFERENCES (im Hosting-Modus zudem DELETE) verlangt und Rechte auf Datenbanknamen mit maskiertem
   Unterstrich (`kunde\_dewawi`) nicht erkannt, sodass ein nach [docs/upgrade-1.2.0.md](docs/upgrade-1.2.0.md)
   eingerichtetes Konto abgewiesen wurde. Rechte einer aktiven Standardrolle und an `PUBLIC` zählen mit.
+- Manuelle SQL-Migration im Terminal (`tools/migrate.php`): `baseline` und `apply` prüfen vor dem ersten Schritt die
+  nötigen Datenbankrechte und nennen fehlende mit Namen. Bisher begann eine Migration auch ohne z. B. ALTER und
+  blieb dann als fehlgeschlagen stehen, bis sie von Hand geprüft war.
 - Vorgänge: Die Ansicht eines Vorgangs zeigte im Reiter *Dateien* nur den älteren Dateimanager; sie zeigt nun
   wie die Bearbeitung zuerst die Unterlagen des Vorgangs, darunter die älteren Dateien (seit 1.2.0).
 - Belege und Vorgänge ohne Kontakt: Im Reiter *Dateien* zeigte der ältere Dateimanager nur eine Fehlermeldung,

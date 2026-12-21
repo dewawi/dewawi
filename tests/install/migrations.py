@@ -157,7 +157,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-') as directory:
         (work/'reader.ini').write_text((work/'fresh.ini').read_text().replace('username = root', 'username = m1_reader').replace('password = ""', 'password = synthetic_reader'))
         cli('reader')
         cli('reader', 'plan')
-        cli('reader', 'baseline', success=False)
+        check('missing_privileges: INSERT, UPDATE, CREATE (nothing executed)' in cli('reader', 'baseline', success=False).stderr, 'Baseline without privileges not named before it starts')
         check(no_history('fresh'), 'SELECT-only account can plan but cannot register baseline')
         check('explicit_baseline_registration_required' in cli('fresh', 'apply', success=False).stderr, 'Apply requires explicit baseline')
         cli('fresh', 'baseline')
@@ -198,7 +198,13 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-') as directory:
         pending = json.loads(cli('fresh', 'plan').stdout)['pending']
         check(pending == ['1.1.8-1.1.9/001-first.sql', '1.1.8-1.1.9/002-second.sql'], 'Deterministic numeric order')
         check(count_history('fresh') == 1 and sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='m1_first'", 'fresh').stdout.strip() == '0', 'Plan never writes history or executes migration SQL')
-        cli('fresh', 'apply')
+        # An account without ALTER is refused before the first migration starts; the missing privilege is named.
+        sql("CREATE USER 'm1_limited'@'localhost' IDENTIFIED BY 'synthetic_limited'; GRANT SELECT, INSERT, UPDATE, CREATE ON fresh.* TO 'm1_limited'@'localhost'")
+        (work/'limited.ini').write_text((work/'fresh.ini').read_text().replace('username = root', 'username = m1_limited').replace('password = ""', 'password = synthetic_limited'))
+        check('missing_privileges: ALTER (nothing executed)' in cli('limited', 'apply', success=False).stderr, 'Missing ALTER not named before the start')
+        check(count_history('fresh') == 1 and sql("SHOW TABLES LIKE 'm1_first'", 'fresh').stdout.strip() == '', 'Refused apply started a migration')
+        sql("GRANT ALTER ON fresh.* TO 'm1_limited'@'localhost'")
+        cli('limited', 'apply')
         history_before = sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id', 'fresh').stdout
         cli('fresh', 'apply')
         check(sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id', 'fresh').stdout == history_before, 'Repeated apply never updates completed history')

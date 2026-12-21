@@ -22,6 +22,7 @@ php tools/migrate.php --command=bundle --transition=1.1.8-1.1.9 --output=/privat
 status/plan: read schema and history, list pending migrations; no persistent writes.
 baseline: explicitly verify and register the complete frozen 1.1.8 schema.
 apply: execute pending migrations; requires registered baseline and clean history.
+baseline/apply: first check the database privileges the work needs and name the missing ones.
 bundle: offline generation; no database access; output must not already exist.
 --bundle is accepted only with plan/apply and must exactly match the local catalog.
 
@@ -75,9 +76,14 @@ HELP;
     $db = Zend_Db::factory('Pdo_Mysql', $params);
     $migrator = new DewawiSqlMigrator($db, $root . '/install/config/migrations');
     $result = $migrator->locked(static function() use ($migrator, $command, $args): array {
+        $plan = $migrator->plan($args['bundle'] ?? null);
+        // Writing commands first check the privileges their work needs, so no migration starts that the account cannot finish.
+        $work = $command === 'baseline' ? ($plan['baseline'] === 'completed' ? null : ['operation' => 'baseline'])
+            : ($command === 'apply' && $plan['baseline'] === 'completed' && $plan['pending'] ? $plan : null);
+        if ($work && ($missing = $migrator->missingPrivileges($migrator->requiredPrivileges($work)))) throw new DewawiMigrationException('missing_privileges: ' . implode(', ', $missing) . ' (nothing executed)');
         if ($command === 'baseline') return $migrator->baseline();
         if ($command === 'apply') return $migrator->apply($args['bundle'] ?? null);
-        return $migrator->plan($args['bundle'] ?? null);
+        return $plan;
     });
     echo json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
 } catch (Throwable $error) {
