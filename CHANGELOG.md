@@ -21,6 +21,12 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - Reiter *Dateien*: *Ältere Dateien* (älterer Dateimanager) erscheint bei Kontakten, Belegen, Vorgängen und
   Kampagnen nur noch, wenn der Ordner dort Dateien enthält; neue Dateien gehören in die Unterlagen. Bestehende
   Dateien bleiben unverändert erreichbar, Artikel behalten den Dateimanager für Bilder und technische Quellen.
+- Kontakte: Kundenübersicht „Aktuell“ im ersten Reiter eines Kontakts: offene und fällige Aufgaben, Angebote mit
+  nächstem Schritt aus der Angebotsüberwachung, offene Vorgänge, Belegentwürfe, offene Shop-Anfragen und die
+  neuesten lesbaren Nachrichten, je höchstens drei mit Sprung in den vollständigen Reiter. Nur aus bestehenden
+  Daten, mit den Rechten und Mandanten jedes Bereichs; auf Mobilgeräten eingeklappt. Der Verlauf zeigt nun
+  auch die Aufgaben des Kontakts, die Seitenleiste bietet „Aufgabe erstellen“ und „Vorgang erstellen“.
+  Siehe [docs/customer-overview.md](docs/customer-overview.md).
 
 ### Verbesserungen
 

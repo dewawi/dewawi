@@ -11,7 +11,7 @@ echo $this->FileManager();
 	'id' => 'contact',
 	'activeTab' => $this->activeTab,
 	'tabs' => [
-		'overview' => ['title' => 'TABS_OVERVIEW'],
+		'overview' => ['title' => 'TABS_OVERVIEW', 'before' => $this->partial('contact/overview.phtml', ['overview' => $this->overview, 'tabs' => ['history' => true, 'messages' => true]])],
 		'contactperson' => ['title' => 'TABS_CONTACT_PERSONS'],
 		'payment' => ['title' => 'TABS_PAYMENT'],
 		'history' => ['title' => 'TABS_HISTORY', 'html' => $this->History()],

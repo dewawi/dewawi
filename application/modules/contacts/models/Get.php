@@ -89,7 +89,8 @@ class Contacts_Model_Get
 	 * their real sending status) together with stored mailbox messages assigned to the object, for a contact also those
 	 * assigned to its contact persons and documents (with the object in between). Mailbox messages need the object's view
 	 * permission and current access to the message (Mail_Service_Links); search, date range and paging apply to the
-	 * merged permitted set. Without a contact or object only sent messages are listed, as before.
+	 * merged permitted set. Without a contact or object only sent messages are listed, as before. An optional limit below
+	 * the page size returns fewer rows of the first page (the overview of a contact); order and total stay the same.
 	 * @return array{rows: array, total: int, page: int, pages: int}
 	 */
 	public function communication(array $params): array
@@ -122,7 +123,8 @@ class Contacts_Model_Get
 		$total = (int)$db->fetchOne('SELECT COUNT(*) FROM (' . $union . ') h');
 		$pages = max(1, (int)ceil($total / self::HISTORY_PAGE_SIZE));
 		$page = min(max(1, (int)filter_var($params['page'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'default' => 1]])), $pages);
-		$keys = $db->fetchAll('SELECT source, id FROM (' . $union . ') h ORDER BY sortkey IS NULL DESC, sortkey DESC, source, id DESC LIMIT ' . self::HISTORY_PAGE_SIZE . ' OFFSET ' . (($page - 1) * self::HISTORY_PAGE_SIZE));
+		$limit = (int)filter_var($params['limit'] ?? self::HISTORY_PAGE_SIZE, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => self::HISTORY_PAGE_SIZE, 'default' => self::HISTORY_PAGE_SIZE]]);
+		$keys = $db->fetchAll('SELECT source, id FROM (' . $union . ') h ORDER BY sortkey IS NULL DESC, sortkey DESC, source, id DESC LIMIT ' . $limit . ' OFFSET ' . (($page - 1) * self::HISTORY_PAGE_SIZE));
 		$ids = ['sent' => [], 'mail' => [], 'compose' => []];
 		foreach ($keys as $key) $ids[$key['source']][] = (int)$key['id'];
 		$details = ['sent' => [], 'mail' => [], 'compose' => []];
@@ -224,11 +226,12 @@ class Contacts_Model_Get
 		$contacts = new Contacts_Model_DbTable_Contact();
 		if (count($contacts->fetchAll($contacts->select()->where('clientid = ?', $contactOwner)->where('contactid = ?', (int)$contactid)->where('deleted = ?', 0))) !== 1) return [];
 		$history = [];
-		foreach (['sales' => ['quote', 'salesorder', 'invoice', 'deliveryorder', 'reminder', 'creditnote'], 'purchases' => ['quoterequest', 'purchaseorder'], 'processes' => ['process']] as $module => $controllers) {
+		foreach (['sales' => ['quote', 'salesorder', 'invoice', 'deliveryorder', 'reminder', 'creditnote'], 'purchases' => ['quoterequest', 'purchaseorder'], 'processes' => ['process'], 'tasks' => ['task']] as $module => $controllers) {
 			foreach ($controllers as $controller) {
 				$key = $controller === 'process' ? 'processes' : $controller . 's';
 				$history[$key] = [];
-				if (!$permission->hasActionPermission($module, $controller, 'view')) continue;
+				// Tasks without a permission entry keep the ACL default, as on the start page and in the message history.
+				if ($module === 'tasks' ? $permission->hasModule($module) && !$permission->hasActionPermission($module, $controller, 'view') : !$permission->hasActionPermission($module, $controller, 'view')) continue;
 				$class = ucfirst($module) . '_Model_DbTable_' . ucfirst($controller);
 				$history[$key] = (new $class())->setClientId((int)$user['clientid'])->getByContactId((int)$contactid);
 				foreach ($history[$key] as $row) {

@@ -158,6 +158,11 @@ class Contacts_ContactController extends DEEC_Controller_Action
 		return $form;
 	}
 
+	protected function getViewAssigns(array $row, $form): array
+	{
+		return ['overview' => (new Contacts_Service_ContactOverview())->build($row)];
+	}
+
 	public function exportAction()
 	{
 		try {
@@ -427,6 +432,7 @@ class Contacts_ContactController extends DEEC_Controller_Action
 
 		$this->view->assign(array_merge($vm, [
 			'id' => $id,
+			'overview' => (new Contacts_Service_ContactOverview())->build($contact),
 			'form' => $form,
 			'toolbar' => $toolbar,
 			'options' => $options,

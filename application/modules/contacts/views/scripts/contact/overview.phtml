@@ -1,0 +1,97 @@
+<?php
+// What is current for the contact (Contacts_Service_ContactOverview), above the fields of its overview tab: only
+// categories with entries, at most three each, with a way to all of them in the tabs of the mask ($this->tabs names the
+// tabs this page has). Nothing at all when nothing is current.
+$overview = (array)$this->overview;
+$sections = (array)($overview['sections'] ?? []);
+if (!$sections && empty($overview['failed'])) return;
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key, ...$args) => $args ? vsprintf((string)$this->translate($key), $args) : (string)$this->translate($key);
+$tabs = (array)$this->tabs;
+$zone = new DateTimeZone(date_default_timezone_get());
+$day = static function ($value): string {
+	$date = is_string($value) ? DateTimeImmutable::createFromFormat('!Y-m-d', substr($value, 0, 10)) : false;
+	return $date && $date->format('Y') > '1000' ? $date->format('d.m.Y') : '';
+};
+$link = fn(array $row) => $this->url(['module' => $row['module'], 'controller' => $row['controller'], 'action' => $row['action'], 'id' => (int)$row['id']], null, true);
+// The way to all entries of a category: its tab (and section of the history) where the page has it, else how many more.
+$all = function (string $tab, ?string $section, int $total) use ($e, $t, $tabs): string {
+	if ($total <= Contacts_Service_ContactOverview::LIMIT) return '';
+	if (empty($tabs[$tab])) return '<span class="dw-contact-overview__meta">' . $e($t('CONTACTS_OVERVIEW_MORE', $total - Contacts_Service_ContactOverview::LIMIT)) . '</span>';
+	return '<a href="#tab' . $e($tab) . '" data-contact-overview-tab' . ($section ? ' data-contact-overview-section="' . $e($section) . '"' : '') . '>' . $e($t('CONTACTS_OVERVIEW_SHOW_ALL', $total)) . '</a>';
+};
+$titles = ['tasks' => 'CONTACTS_OVERVIEW_TASKS', 'quotes' => 'CONTACTS_OVERVIEW_QUOTES', 'processes' => 'CONTACTS_OVERVIEW_PROCESSES',
+	'drafts' => 'CONTACTS_OVERVIEW_DRAFTS', 'inquiries' => 'CONTACTS_OVERVIEW_INQUIRIES', 'messages' => 'CONTACTS_OVERVIEW_MESSAGES'];
+$line = [];
+foreach ($sections as $key => $section) {
+	$line[] = $t($titles[$key]) . ': ' . (int)$section['total'] . ($key === 'tasks' && $section['due'] ? ' (' . $t('CONTACTS_OVERVIEW_DUE_COUNT', (int)$section['due']) . ')' : '');
+}
+$versioned = fn(string $file) => $this->baseUrl($file) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/..' . $file), 0, 12);
+$this->headLink()->appendStylesheet($versioned('/css/contact-overview.css'));
+$this->headScript()->appendFile($versioned('/js/contact-overview.js'));
+?>
+<details class="dw-contact-overview" data-contact-overview open>
+	<summary class="dw-contact-overview__summary">
+		<h2 class="dw-contact-overview__title"><?php echo $e($t('CONTACTS_OVERVIEW_TITLE')); ?></h2>
+		<?php if ($line) : ?><span class="dw-contact-overview__line"><?php echo $e(implode(' · ', $line)); ?></span><?php endif; ?>
+	</summary>
+	<?php if (!empty($overview['failed'])) : ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($t('CONTACTS_OVERVIEW_FAILED')); ?></p><?php endif; ?>
+	<div class="dw-contact-overview__sections">
+	<?php foreach ($sections as $key => $section) : ?>
+		<section class="dw-contact-overview__section" data-contact-overview-section-key="<?php echo $e($key); ?>" aria-labelledby="dw-contact-overview-<?php echo $e($key); ?>">
+			<h3 id="dw-contact-overview-<?php echo $e($key); ?>" class="dw-contact-overview__heading"><?php echo $e($t($titles[$key])); ?> <span class="dw-contact-overview__count"><?php echo (int)$section['total']; ?></span></h3>
+			<ul class="dw-contact-overview__list">
+			<?php foreach ($section['rows'] as $row) : ?>
+				<li class="dw-contact-overview__item">
+				<?php if ($key === 'tasks') : ?>
+					<a href="<?php echo $e($link($row)); ?>"><?php echo $e(trim((string)$row['title']) !== '' ? $row['title'] : $t('CONTACTS_HISTORY_TYPE_TASK') . ' ' . (int)$row['id']); ?></a>
+					<?php if ($row['due'] === 'overdue') : ?><span class="dw-badge dw-badge--cancelled"><?php echo $e($t('CONTACTS_OVERVIEW_OVERDUE')); ?></span>
+					<?php elseif ($row['due'] === 'today') : ?><span class="dw-badge dw-badge--warning"><?php echo $e($t('CONTACTS_OVERVIEW_DUE_TODAY')); ?></span><?php endif; ?>
+					<span class="dw-contact-overview__meta"><?php echo $e(implode(' · ', array_filter([
+						$row['due'] === 'undated' ? $t('CONTACTS_OVERVIEW_NO_DUE') : $t('CONTACTS_OVERVIEW_DUE', $day($row['duedate'])),
+						$row['responsiblename'] !== '' ? $t('CONTACTS_OVERVIEW_RESPONSIBLE', $row['responsiblename']) : '']))); ?></span>
+				<?php elseif ($key === 'quotes') : ?>
+					<?php [$step, $tone, $date] = $row['step']; ?>
+					<a href="<?php echo $e($link($row)); ?>"><?php echo $e($t('QUOTE') . ' ' . $row['quoteid']); ?></a>
+					<span class="dw-badge dw-badge--<?php echo $e($tone); ?>"><?php echo $e($t($step)); ?></span>
+					<span class="dw-contact-overview__meta"><?php echo $e(implode(' · ', array_filter([trim((string)$row['title']), $date ? $day($date) : '']))); ?></span>
+				<?php elseif ($key === 'processes') : ?>
+					<a href="<?php echo $e($link($row)); ?>"><?php echo $e(trim((string)$row['title']) !== '' ? $row['title'] : $t('PROCESS') . ' ' . (int)$row['id']); ?></a>
+					<span class="dw-contact-overview__meta"><?php echo $e(implode(' · ', array_filter([$t('STATES_' . ['100' => 'CREATED', '101' => 'IN_PROCESS', '102' => 'PLEASE_CHECK', '103' => 'PLEASE_DELETE', '104' => 'RELEASED'][(string)$row['state']] ?? 'CREATED'),
+						$row['responsiblename'] !== '' ? $t('CONTACTS_OVERVIEW_RESPONSIBLE', $row['responsiblename']) : '']))); ?></span>
+				<?php elseif ($key === 'drafts') : ?>
+					<a href="<?php echo $e($link($row)); ?>"><?php echo $e($t(strtoupper($row['controller'])) . (trim((string)$row['title']) !== '' ? ': ' . $row['title'] : '')); ?></a>
+					<?php if ($day($row['changed']) !== '') : ?><span class="dw-contact-overview__meta"><?php echo $e($t('CONTACTS_OVERVIEW_CHANGED', $day($row['changed']))); ?></span><?php endif; ?>
+				<?php elseif ($key === 'inquiries') : ?>
+					<a href="<?php echo $e($link($row)); ?>"><?php echo $e($t('CONTACTS_HISTORY_TYPE_INQUIRY') . ' ' . (int)$row['id']); ?></a>
+					<span class="dw-badge dw-badge--<?php echo $row['status'] === 'new' ? 'warning' : 'info'; ?>"><?php echo $e($t(Contacts_Model_DbTable_Inquiry::STATUSES[$row['status']])); ?></span>
+					<span class="dw-contact-overview__meta"><?php echo $e($day($row['created'])); ?></span>
+				<?php else : ?>
+					<?php
+					$source = $row['source'] ?? 'sent';
+					$subject = trim((string)$row['subject']) !== '' ? (string)$row['subject'] : $t('CONTACTS_HISTORY_NO_SUBJECT');
+					if ($source === 'sent') {
+						$when = $row['messagesent'] ? (new DateTimeImmutable($row['messagesent'], $zone))->format('d.m.Y H:i') : $t('CONTACTS_OVERVIEW_NOT_SENT');
+						$who = $t('CONTACTS_HISTORY_TO_LABEL') . ' ' . $row['recipient'];
+					} else {
+						$when = (new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC')))->setTimezone($zone)->format('d.m.Y H:i');
+						$who = $row['direction'] === 'in' ? $t('CONTACTS_HISTORY_FROM_LABEL') . ' ' . ($row['fromname'] ?: $row['fromaddress'])
+							: $t('CONTACTS_HISTORY_TO_LABEL') . ' ' . implode(', ', array_slice(array_filter(array_map(fn($item) => (string)($item['address'] ?? ''), $row['recipients'])), 0, 2));
+					}
+					?>
+					<?php if ($source === 'sent') : ?><a href="#tabmessages" data-contact-overview-tab><?php echo $e($subject); ?></a>
+					<?php else : ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => $source === 'compose' ? 'compose' : 'index', 'action' => $source === 'compose' ? 'view' : 'message', 'id' => (int)$row['id']], 'default', true)
+						. ($section['origin'] ? '?' . http_build_query(['origin' => $section['origin']]) : '')); ?>"><?php echo $e($subject); ?></a><?php endif; ?>
+					<span class="dw-contact-overview__meta"><?php echo $e($when . ' · ' . $who); ?></span>
+				<?php endif; ?>
+				</li>
+			<?php endforeach; ?>
+			</ul>
+			<?php
+			$more = $all(['inquiries' => '', 'messages' => 'messages'][$key] ?? 'history', ['tasks' => 'tasks', 'quotes' => 'quotes', 'processes' => 'processes'][$key] ?? null, (int)$section['total']);
+			?>
+			<?php if ($more !== '') : ?><p class="dw-contact-overview__more"><?php echo $more; ?></p><?php endif; ?>
+		</section>
+	<?php endforeach; ?>
+	</div>
+</details>

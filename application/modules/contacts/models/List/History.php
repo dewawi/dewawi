@@ -101,7 +101,13 @@ class Contacts_Model_List_History extends DEEC_List
 						},
 					],
 					['name' => 'delete'],
-					['name' => 'pdf'],
+					[
+						'name' => 'pdf',
+						// Tasks have no document output.
+						'show' => function ($item, $element, $list) {
+							return $list->getController() !== 'task';
+						},
+					],
 				],
 			],
 		];

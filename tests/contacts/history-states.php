@@ -53,10 +53,12 @@ class Contacts_Model_DbTable_Contact
 }
 class HistoryTestDocuments
 {
+    public static array $read = [];
     private int $clientId;
     public function setClientId($id) { $this->clientId = $id; return $this; }
     public function getByContactId($contactid) {
         check($this->clientId === 7 && $contactid === 42, 'Document history lost tenant or contact scope');
+        self::$read[] = static::class;
         return [];
     }
 }
@@ -69,6 +71,7 @@ class Sales_Model_DbTable_Creditnote extends HistoryTestDocuments {}
 class Purchases_Model_DbTable_Quoterequest extends HistoryTestDocuments {}
 class Purchases_Model_DbTable_Purchaseorder extends HistoryTestDocuments {}
 class Processes_Model_DbTable_Process extends HistoryTestDocuments {}
+class Tasks_Model_DbTable_Task extends HistoryTestDocuments {}
 
 Zend_Db_Table::setDefaultAdapter(new HistoryTestAdapter([
     'host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused',
@@ -97,6 +100,12 @@ foreach (['de_DE', 'en_US'] as $locale) {
 
 $selectableStates = (new Application_Model_DbTable_State())->getSelectOptions();
 check(!isset($selectableStates[105]) && !isset($selectableStates[106]), 'Final states became selectable');
+// Tasks have no permission entry yet and keep the ACL default; a permission entry without view hides them.
+check(array_key_exists('tasks', $history) && in_array('Tasks_Model_DbTable_Task', HistoryTestDocuments::$read, true), 'Tasks missing in the history');
+Application_Model_DbTable_Permission::$permissions['tasks'] = '{"task":[]}';
+HistoryTestDocuments::$read = [];
+check((new Contacts_Model_Get())->history(42)['tasks'] === [] && !in_array('Tasks_Model_DbTable_Task', HistoryTestDocuments::$read, true), 'Tasks read without permission');
+unset(Application_Model_DbTable_Permission::$permissions['tasks']);
 Contacts_Model_DbTable_Contact::$visible = false;
 check((new Contacts_Model_Get())->history(42) === [], 'Foreign, deleted or missing contact exposed history');
 Contacts_Model_DbTable_Contact::$visible = true;

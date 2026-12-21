@@ -1,0 +1,75 @@
+/* What is current for a contact, above the fields of its overview tab (contact/overview.phtml): a light section, no card. */
+.dw-contact-overview {
+  margin: 0 0 var(--dw-space-5);
+  padding-bottom: var(--dw-space-4);
+  border-bottom: 1px solid var(--dw-color-border);
+}
+
+.dw-contact-overview__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dw-space-1) var(--dw-space-3);
+  cursor: pointer;
+}
+
+.dw-contact-overview__title {
+  display: inline;
+  margin: 0;
+  font-size: var(--dw-font-size-lg);
+}
+
+.dw-contact-overview__line,
+.dw-contact-overview__meta {
+  color: var(--dw-color-text-muted);
+  font-size: var(--dw-font-size-sm);
+}
+
+.dw-contact-overview[open] .dw-contact-overview__line {
+  display: none;
+}
+
+.dw-contact-overview__sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--dw-space-3) var(--dw-space-6);
+  margin-top: var(--dw-space-3);
+}
+
+.dw-contact-overview__section {
+  min-width: 0;
+}
+
+.dw-contact-overview__heading {
+  margin: 0 0 var(--dw-space-2);
+  font-size: var(--dw-font-size-md);
+}
+
+.dw-contact-overview__count {
+  color: var(--dw-color-text-muted);
+  font-weight: normal;
+}
+
+.dw-contact-overview__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dw-contact-overview__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--dw-space-2);
+  padding: var(--dw-space-1) 0;
+  overflow-wrap: anywhere;
+}
+
+.dw-contact-overview__item .dw-contact-overview__meta {
+  flex-basis: 100%;
+}
+
+.dw-contact-overview__more {
+  margin: var(--dw-space-1) 0 0;
+  font-size: var(--dw-font-size-sm);
+}
