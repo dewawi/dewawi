@@ -5,10 +5,13 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -44,20 +47,31 @@ class WebDriver:
         if not CHROMEDRIVER:
             raise RuntimeError("chromedriver is not installed")
         self.port = free_port()
+        # Chromium leaves its profile and singleton directories in TMPDIR even after the session ended, so chromedriver
+        # and the browser get a directory of their own, and a process group that close() can stop as a whole.
+        self.directory = tempfile.mkdtemp(prefix="dewawi-webdriver-")
         self.process = subprocess.Popen(
             [CHROMEDRIVER, f"--port={self.port}", "--silent"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            env=dict(os.environ, TMPDIR=self.directory),
+            start_new_session=True,
         )
+        group = os.getpgid(self.process.pid)
+        self.group = group if group == self.process.pid and group != os.getpgrp() else None
         self.session = ""
-        self.wait_until_ready()
-        response = self.request("POST", "/session", {
-            "capabilities": {"alwaysMatch": {
-                "browserName": "chrome",
-                "goog:chromeOptions": {"args": ["--headless", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"]},
-            }},
-        })
+        try:
+            self.wait_until_ready()
+            response = self.request("POST", "/session", {
+                "capabilities": {"alwaysMatch": {
+                    "browserName": "chrome",
+                    "goog:chromeOptions": {"args": ["--headless", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"]},
+                }},
+            })
+        except BaseException:
+            self.close()
+            raise
         value = response.get("value", {})
         self.session = value.get("sessionId") or response.get("sessionId", "")
         if not self.session:
@@ -154,12 +168,20 @@ class WebDriver:
             except Exception:
                 pass
             self.session = ""
-        if self.process.poll() is None:
-            self.process.terminate()
+        # Only the group chromedriver started holds the browser; its id is not given to another process while it has members.
+        if self.group and self.process.poll() is None:
+            os.killpg(self.group, signal.SIGTERM)
+        try:
+            self.process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+        if self.group:
             try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
+                os.killpg(self.group, signal.SIGKILL)  # a browser that outlived chromedriver
+            except ProcessLookupError:
+                pass
+        shutil.rmtree(self.directory, ignore_errors=True)
 
 
 def check(condition: bool, message: str, counter: list[int]) -> None:

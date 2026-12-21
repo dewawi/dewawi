@@ -5,6 +5,7 @@ import base64
 import hashlib
 import html
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -73,7 +74,8 @@ def main():
         work = Path(directory)
         driver_port = port()
         driver_log = (work/'driver.log').open('w')
-        driver = subprocess.Popen(['chromedriver', '--port='+str(driver_port)], stdout=driver_log, stderr=driver_log)
+        # Its own TMPDIR and process group: the browser's profile and singleton directories and the browser itself end with the run.
+        driver = subprocess.Popen(['chromedriver', '--port='+str(driver_port)], stdout=driver_log, stderr=driver_log, env=dict(os.environ, TMPDIR=str(work)), start_new_session=True)
         endpoint = f'http://127.0.0.1:{driver_port}'
         try:
             for _ in range(100):
@@ -295,8 +297,18 @@ def main():
                     log.close()
             print('PASS:', checks, 'asset integrity and offline manager checks')
         finally:
-            driver.terminate()
+            group = os.getpgid(driver.pid)
+            own_group = group == driver.pid and group != os.getpgrp()
+            if own_group:
+                os.killpg(group, signal.SIGTERM)
+            else:
+                driver.terminate()
             driver.wait(timeout=10)
+            if own_group:
+                try:
+                    os.killpg(group, signal.SIGKILL)  # a browser that outlived chromedriver
+                except ProcessLookupError:
+                    pass
             driver_log.close()
             if args.report:
                 args.report.write_text(json.dumps(results, indent=2))
