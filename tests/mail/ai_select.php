@@ -542,7 +542,7 @@ foreach ([[], ['unread' => '1'], ['q' => 'Fortschritt']] as $filter) {
 	check($open === count($listedUnchecked) && $listedUnchecked === [$step['F'], $step['G']] && $job($step['B'])['checked'] !== null, '"Was ist offen?" counts as the filter "Ungeprüft": ' . json_encode([$filter, $open, $listedUnchecked]));
 }
 
-// --- Checks of existing messages over all inboxes, failed checks again, results again (1.3.0) -----------------------
+// --- Checks of existing messages over all inboxes, failed checks again, results again (1.2.1) -----------------------
 // 2602 edits "Sammel A" and "Sammel B" and reads "Sammel C"; "Sammel aus" has hints off; 2603 only reads A. The filter
 // keeps the earlier mailboxes of 2602 out of these numbers.
 // The earlier checks of this file lie an hour back, as they would in use: a start is told apart by its user and time.

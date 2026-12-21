@@ -2248,7 +2248,7 @@ under way stays counted and its text is dropped.
   Antwortentwurf an den Absender*); DEWAWI never picks a reply-to-all draft by itself. The chosen
   draft must still be in the revision the page showed: if it changed, was sent or discarded
   meanwhile, nothing is written, the suggestion stays and the page shows the drafts as they are now.
-  The text goes above the draft's content (from 1.3.0 it replaces the earlier version of the same
+  The text goes above the draft's content (from 1.2.1 it replaces the earlier version of the same
   suggestion while the draft still begins with it unchanged, see *Revise*); recipients, CC, BCC,
   sender, attachments, assignments and the signature stay as they are; the draft and the record of
   the take are written in one transaction. Afterwards the page shows *Der Vorschlag steht bereits im Antwortentwurf* with
@@ -2257,7 +2257,7 @@ under way stays counted and its text is dropped.
   may go into a new one. Nothing is sent, marked done or moved; an editor still open on the earlier
   revision of the draft gets the usual conflict instead of overwriting it. When the user must choose
   a sender first, the page says so.
-- **Revise (1.3.0).** Below a suggestion shown, *Vorschlag überarbeiten* offers *Kürzer*,
+- **Revise (1.2.1).** Below a suggestion shown, *Vorschlag überarbeiten* offers *Kürzer*,
   *Einfacher*, *Sachlicher*, *Freundlicher*, *Ausführlicher* (one click each) and a field *Oder sagen
   Sie, was sich ändern soll* (e.g. a paragraph to drop, a statement to add or remove, another
   language); *Neu beginnen* (folded away) writes a new suggestion without the earlier instructions.

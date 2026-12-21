@@ -151,7 +151,7 @@ try:
         return json.loads(result.stdout)
 
     registry = json.loads((ROOT/'install/config/migrations/registry.json').read_text())
-    # Everything after the release: 1.1.9 -> 1.2.0 and any later transition of the catalog (e.g. 1.2.0 -> 1.3.0 in development).
+    # Everything after the release: 1.1.9 -> 1.2.0 and any later transition of the catalog (e.g. 1.2.0 -> 1.2.1 in development).
     later = [transition['from'] + '-' + transition['to'] + '/' for transition in registry['transitions'][1:]]
     expected = [prefix + entry['file'] for prefix, transition in zip(later, registry['transitions'][1:]) for entry in transition['migrations']]
     check(expected[19] == '1.1.9-1.2.0/020-mail-ai-bulk.sql' and len(expected) >= 20, 'Catalog does not contain 1.2.0/001-020')

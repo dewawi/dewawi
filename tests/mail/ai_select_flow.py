@@ -244,7 +244,7 @@ for thread in threads: thread.start()
 for thread in threads: thread.join()
 check(outcomes == [302] * 4 and [(r['origin'], r['state'], r['generation']) for r in jobs() if r['mailmessageid'] == ids[59]] == [('manual', 'waiting', 1)], f'Simultaneous clicks of two editors: one request: {outcomes}')
 
-# --- Check of existing messages over all inboxes (1.3.0) ----------------------------------------------------------------------
+# --- Check of existing messages over all inboxes (1.2.1) ----------------------------------------------------------------------
 # The editor's two mailboxes; the reader sees no start. The selection shown is bound to its digest; the stop covers all.
 php(results)
 allbody = editor.get('/mail/index?all=1&unread=1')[1]
