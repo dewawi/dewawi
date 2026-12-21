@@ -63,7 +63,7 @@ class DEEC_Site_Resolver
 		if ($canonical === null) return false;
 		$path = rawurldecode($canonical['path']);
 
-		foreach ($this->getActiveSites() as $shop) {
+		foreach ($this->getReservedSites() as $shop) {
 			$shopData = is_array($shop) ? $shop : $shop->toArray();
 			if ((int)$shopData['id'] === $siteId) continue;
 			$other = DEEC_Site_Context::parseCanonicalUrl((string)($shopData['url'] ?? ''));
@@ -136,15 +136,28 @@ class DEEC_Site_Resolver
 		return $first === $second || $first === null && in_array($second, [80, 443], true) || $second === null && in_array($first, [80, 443], true);
 	}
 
+	// Active websites that answer requests: a website of a deleted tenant is not served.
 	protected function getActiveSites()
+	{
+		return $this->selectSites()->where('s.activated = ?', 1)->query()->fetchAll();
+	}
+
+	// Active and inactive websites that are not deleted, of tenants that are not deleted.
+	protected function getSites()
+	{
+		return $this->selectSites()->query()->fetchAll();
+	}
+
+	// Active websites keep their address while their tenant is deleted, so restoring the tenant cannot meet a second website there.
+	protected function getReservedSites()
 	{
 		return (new Zend_Db_Table('shop'))->fetchAll(array('activated = ?' => 1, 'deleted = ?' => 0));
 	}
 
-	// Active and inactive websites that are not deleted.
-	protected function getSites()
+	private function selectSites(): Zend_Db_Select
 	{
-		return (new Zend_Db_Table('shop'))->fetchAll(array('deleted = ?' => 0));
+		return Zend_Db_Table::getDefaultAdapter()->select()->from(['s' => 'shop'])->join(['c' => 'client'], 'c.id = s.clientid', [])
+			->where('s.deleted = ?', 0)->where('c.deleted = ?', 0);
 	}
 
 	protected function authorityMatches(array $request, array $canonical): bool

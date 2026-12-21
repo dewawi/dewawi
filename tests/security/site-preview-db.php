@@ -195,6 +195,11 @@ file_put_contents($ini, "[administration]\nurl[] = \"https://new.one.test/dewawi
 check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) === null, 'Inactive website over the administration resolved');
 file_put_contents($ini, "[administration]\nurl[] = \"https://erp.one.test\"\n");
 check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) !== null, 'Administration elsewhere blocked the preview');
+// A website of a deleted tenant is not served, neither publicly nor for its preview.
+$owner = (int)$pdo->query('SELECT clientid FROM shop WHERE id = 6')->fetchColumn();
+$pdo->exec('UPDATE client SET deleted = 1 WHERE id = ' . $owner);
+check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) === null, 'Inactive website of a deleted tenant resolved for its preview');
+$pdo->exec('UPDATE client SET deleted = 0 WHERE id = ' . $owner);
 file_put_contents($ini, "[administration]\nurl[] = \"not an address\"\n");
 check($resolver->resolvePreview('new.one.test', ['requestPath' => '/_preview/51']) === null, 'Unclear operator file resolved an inactive website');
 unlink($ini);

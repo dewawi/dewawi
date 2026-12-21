@@ -193,6 +193,9 @@ Spalten `notes` und `previous`, ohne bestehende Daten zu ändern.
   Website an; das Menü eines Punkts bleibt fest. Zuvor ließ sich ein Menüpunkt des eigenen Mandanten mit
   einer manipulierten Anfrage an Menü, Menüpunkt, Seite oder Kategorie eines anderen Mandanten hängen oder
   unter sich selbst einordnen. Fremde Inhalte wurden dabei nicht angezeigt.
+- Websites: Websites gelöschter Mandanten werden nicht mehr ausgeliefert, auch nicht als Vorschau; ihre
+  Adresse antwortet wie eine unbekannte Adresse, ohne Inhalte. Die Adresse bleibt reserviert, damit kein
+  anderer Mandant sie übernimmt, solange der Mandant wiederhergestellt werden kann.
 
 ## 1.2.0 – 20.12.2026
 

@@ -64,6 +64,11 @@ class BaselineSiteResolver extends DEEC_Site_Resolver
 	{
 		return $this->sites;
 	}
+
+	protected function getReservedSites()
+	{
+		return $this->sites;
+	}
 }
 
 $indexable = new DEEC_Site_Context([], ['indexable' => true]);

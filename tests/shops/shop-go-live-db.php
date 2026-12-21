@@ -188,8 +188,13 @@ foreach (['shop' => ['shippingcurrency', 'pickupenabled'], 'item' => ['packweigh
 }
 $db->getProfiler()->setEnabled(false);
 
+$db->insert('client', ['id' => 8, 'country' => 'DE', 'activated' => 1]);
 $db->insert('shop', ['id' => 52, 'clientid' => 8, 'activated' => 1, 'url' => $shop['url']]);
 checkLive(statusesLive($service->inspect(51))['host'] === 'blocked', 'Ambiguous host released');
+$db->update('client', ['deleted' => 1], 'id = 8');
+$statuses = statusesLive($service->inspect(51));
+checkLive($statuses['host'] === 'ready' && ($statuses['url_conflict'] ?? '') === 'blocked', 'Address of a deleted tenant released');
+$db->update('client', ['deleted' => 0], 'id = 8');
 deniedLive(fn() => $service->inspect(52), 404);
 $db->update('shop', ['deleted' => 1], 'id = 52');
 checkLive((new DEEC_Site_Resolver())->resolveByHost('readiness.example.invalid', ['requestPath' => '/shop/'])->getSiteId() === 51, 'Deleted active shop still conflicts with host');
