@@ -79,6 +79,13 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 
 ### Fehlerbehebungen
 
+- E-Mail: Der KI-Worker (`mail-ai.php --mode=run`) brach ab, sobald ein Antwortvorschlag wartete
+  („Mail AI worker failed“, Exit-Code 1): Das Kommando lud die Klassen für den Zugriff des anfragenden
+  Benutzers und für die Firmenunterlagen nicht. Vorschlag und alle KI-Prüfungen blieben in der Warteschlange
+  (seit 1.2.0). Der Worker lädt sie jetzt; ein Fehler eines einzelnen Vorschlags beendet nur diesen
+  („konnte nicht geschrieben werden“, erneut anforderbar), andere Vorschläge und die Prüfungen laufen weiter.
+  Bricht das Kommando ab, nennt es eine feste Kategorie (Datenbank, Anwendung, Laufzeit) und
+  was zu prüfen ist, ohne interne Details. Siehe [docs/mail-inbox.md](docs/mail-inbox.md#antwort-vorschlagen).
 - E-Mail: „Aktualisieren“ bei einem angeforderten Antwortvorschlag lud die Seite nur beim ersten Klick neu;
   danach sprang der Link nur zur Vorschlagsstelle, und ein inzwischen fertiger Vorschlag blieb unsichtbar. Der
   Link liest die Seite jetzt bei jedem Klick neu (seit 1.2.0).

@@ -38,7 +38,11 @@ try {
 	set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
 	spl_autoload_register(static function (string $class) use ($root): void {
 		$path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php');
-		if (!$path && preg_match('/^Mail_(Model|Service)_(\w+)$/D', $class, $parts)) $path = $root . '/application/modules/mail/' . strtolower($parts[1]) . 's/' . $parts[2] . '.php';
+		// Models and services of the application and its modules as the application maps them (Mail_Service_Suggest,
+		// Users_Model_DbTable_User, Application_Service_Documents): a reply suggestion is written with the access of the
+		// user who asked for it (DEEC_Mail_Access::actAs()) and may cite the company documents released to it.
+		if (!$path && preg_match('/^([A-Z][a-z]+)_(Model|Service)_(\w+)$/D', $class, $parts)) $path = $root . '/application/' . ($parts[1] === 'Application' ? '' : 'modules/' . strtolower($parts[1]) . '/')
+			. strtolower($parts[2]) . 's/' . str_replace('_', '/', $parts[3]) . '.php';
 		if ($path && is_file($path)) require_once $path;
 	});
 	$environment = getenv('APPLICATION_ENV') ?: 'production';
@@ -48,6 +52,8 @@ try {
 	$db = Zend_Db::factory('Pdo_Mysql', $params + ['charset' => 'utf8mb4']);
 
 	Zend_Db_Table::setDefaultAdapter($db);
+	// No session: a user's access is set for single requests only (DEEC_Mail_Access::actAs()).
+	Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
 
 	$worker = new Mail_Service_AiWorker($db);
 	if ($mode === 'status') {
@@ -60,6 +66,12 @@ try {
 	$result = $worker->run(static fn(int $clientId, array $access): ?DEEC_Ai_Provider => Mail_Service_Ai::provider($db, $clientId, (string)$access['keyid']));
 	echo json_encode(['mode' => 'run', 'status' => 'ok'] + $result, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
 } catch (Throwable $error) {
-	fwrite(STDERR, "Mail AI worker failed. Check configs/database.ini and the schema migration state. No internal details emitted.\n");
+	// A fixed category and what to check, never the message of the error, a path, content or a key.
+	[$kind, $hint] = match (true) {
+		$error instanceof Zend_Db_Exception, $error instanceof PDOException => ['database', 'Check the database connection in configs/database.ini and the schema migration state.'],
+		$error instanceof Error => ['application', 'A part of the application could not be loaded or run; check that all files of the installed version are present and readable.'],
+		default => ['runtime', 'Check private file access (configs/mail-credentials.key) and run --mode=status.'],
+	};
+	fwrite(STDERR, "Mail AI worker failed ($kind). $hint No internal details emitted.\n");
 	exit(1);
 }

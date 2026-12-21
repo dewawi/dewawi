@@ -33,6 +33,32 @@ switch ($argv[1] ?? '') {
 		mailActor($editor, $client);
 		echo json_encode(['id' => $id, 'from' => "kundin-$subject@example.test", 'request' => $refusal(fn() => (new Mail_Model_Inbox())->analyse($id, false))]);
 		break;
+	case 'suggest':
+		// A reply suggestion the editor requests on the message page, from a sender of the mailbox (Mail_Service_Suggest::request()).
+		if (!$db->fetchOne('SELECT smtpcredential FROM mailbox WHERE id = ?', [$box])) {
+			$db->update('mailbox', ['sendmode' => 'own', 'sendaddress' => "api$client@ai.test", 'sendername' => 'API', 'smtphost' => 'mail.test', 'smtpport' => 465, 'smtpsecure' => 'ssl', 'smtpauth' => 1, 'smtpuser' => "api$client@ai.test"], ['id = ?' => $box]);
+			$db->update('mailbox', ['smtpcredential' => DEEC_Mail_Smtp::seal($db, 'mailbox', $db->fetchRow('SELECT * FROM mailbox WHERE id = ?', [$box]), 'synthetic-' . bin2hex(random_bytes(6)))], ['id = ?' => $box]);
+			$db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => $box, 'userid = ?' => $editor]);
+		}
+		$id = (new Mail_Service_Import($db))->import($client, $box, "From: Kundin <kundin-{$argv[2]}@example.test>\r\nTo: API <api@ai.test>\r\nSubject: Antwort {$argv[2]}\r\nMessage-ID: <" . bin2hex(random_bytes(8)) . "@example.test>\r\n"
+			. "Content-Type: text/plain; charset=utf-8\r\n\r\nKönnen Sie uns bitte kurz bestätigen, dass Sie die Unterlagen erhalten haben?\r\n", ['folder' => 'INBOX'])['id'];
+		mailActor($editor, $client);
+		$message = (new Mail_Model_Inbox())->message($id);
+		$suggest = new Mail_Service_Suggest();
+		$state = $suggest->state($message);
+		echo json_encode(['id' => $id, 'request' => $refusal(fn() => $suggest->request($message, 'standard', (int)($state['generation'] ?? 0), '', $state['shown'] ?? ''))]);
+		break;
+	case 'damage':
+		// Fixture only: a stored request whose sources the worker cannot read (a fault of this one request).
+		$db->update('mailsuggest', ['sources' => '[1]'], ['mailmessageid = ?' => (int)$argv[2]]);
+		break;
+	case 'schema':
+		// Fixture only: a table of the AI hints missing, as with an incomplete schema migration, and back.
+		$db->query($argv[2] === 'hide' ? 'RENAME TABLE mailsuggest TO mailsuggest_hidden' : 'RENAME TABLE mailsuggest_hidden TO mailsuggest');
+		break;
+	case 'suggestion':
+		echo json_encode($db->fetchRow('SELECT state, error, detail, text, model, started, finished FROM mailsuggest WHERE mailmessageid = ?', [(int)$argv[2]]));
+		break;
 	case 'own':
 		// argv: own <limit> <client>; the key on standard input (empty keeps the stored one); enabled.
 		$key = trim((string)stream_get_contents(STDIN));
@@ -77,6 +103,7 @@ switch ($argv[1] ?? '') {
 		break;
 	case 'clear':
 		$db->query('DELETE FROM mailai');
+		$db->query('DELETE FROM mailsuggest');
 		$db->query('DELETE FROM mailaiusage');
 		$db->query('DELETE FROM mailaifailure');
 		break;

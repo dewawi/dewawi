@@ -148,6 +148,47 @@ try:
     for needle in [created['from'], 'kollege@example.test', 'api@ai.test', '1234567', str(created['id']), 'Message-ID']:
         check(needle not in content and needle not in body['system'], f'not sent: {needle}')
 
+    # A reply suggestion and the checks after it in one run of the real CLI, with its own autoloader and without a
+    # session: the suggestion is written with the access of the editor who asked, then the checks follow.
+    php('clear')
+    asked = json.loads(php('suggest', 'combo'))
+    jobs = [json.loads(php('job', 'after-a')), json.loads(php('job', 'after-b'))]
+    reply = {'reply': 'Vielen Dank, wir bestätigen den Eingang Ihrer Unterlagen.', 'missing': ''}
+    (stub_dir/'queue.json').write_text(json.dumps([{'kind': 'ok', 'data': reply}]))
+    before = len(requests())
+    code, result = cli()
+    sent = requests()[before:]
+    written = json.loads(php('suggestion', str(asked['id'])))
+    check(asked['request'] == 'suggest_requested' and code == 0 and written['state'] == 'done' and written['text'] == reply['reply'] and written['model'] == 'claude-haiku-5-5'
+          and result['suggested']['done'] == 1 and result['done'] == 2 and len(sent) == 3 and [json.loads(php('state', str(job['id'])))['state'] for job in jobs] == ['done', 'done'],
+          f'suggestion and checks in one run: {asked} {code} {result} {written} {outputs[-1][-300:]}')
+    # A fault of one request (stored sources the worker cannot read) ends that request only, with a fixed reason and no
+    # request to the API; the next suggestion and the checks go on, and the failed request is not tried again.
+    php('clear')
+    broken, fine = json.loads(php('suggest', 'broken')), json.loads(php('suggest', 'fine'))
+    php('damage', str(broken['id']))
+    job = json.loads(php('job', 'after-fault'))
+    (stub_dir/'queue.json').write_text(json.dumps([{'kind': 'ok', 'data': reply}]))
+    before = len(requests())
+    code, result = cli()
+    sent = requests()[before:]
+    failed, written = json.loads(php('suggestion', str(broken['id']))), json.loads(php('suggestion', str(fine['id'])))
+    check(code == 0 and (failed['state'], failed['error'], failed['detail'], failed['started']) == ('failed', 'internal', 'code', None) and written['state'] == 'done'
+          and json.loads(php('state', str(job['id'])))['state'] == 'done' and len(sent) == 2 and result['suggested']['internal'] == 1 and result['suggested']['done'] == 1,
+          f'one faulty request does not block the others: {code} {result} {failed} {written} {outputs[-1][-300:]}')
+    check(not any(word in outputs[-1] for word in ['Worker runtime error', 'offset', 'Exception', '.php']), f'no internal details: {outputs[-1][-300:]}')
+    before = len(requests())
+    code, result = cli()
+    check(code == 0 and result['calls'] == 0 and len(requests()) == before and json.loads(php('suggestion', str(broken['id'])))['state'] == 'failed', f'not tried again: {result}')
+    # A fault of the database still ends the run, with a fixed category and nothing of the error.
+    php('schema', 'hide')
+    try:
+        code, result = cli()
+    finally:
+        php('schema', 'restore')
+    check(code == 1 and result is None and 'Mail AI worker failed (database).' in outputs[-1] and not any(word in outputs[-1] for word in ['mailsuggest', 'SQLSTATE', 'Exception']),
+          f'database fault: {outputs[-1][-300:]}')
+
     # Error categories over HTTP: retried later, final or unclear; nothing is followed or read beyond the limit. An unusable
     # answer keeps its fixed reason (detail); nothing of the answer is stored.
     for name, answers, expected in [

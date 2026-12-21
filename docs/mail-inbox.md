@@ -2141,7 +2141,14 @@ under way stays counted and its text is dropped.
   changed during the call drops the text); a tenant whose limit is reached keeps its suggestions
   queued; an error of the access stops that tenant for the run (and its checks), and paused tenants
   wait. A request not written within a day is dropped; a call without an end after ten minutes
-  counts as interrupted. While the operator stops the AI, nothing is written.
+  counts as interrupted. While the operator stops the AI, nothing is written. A fault while one
+  request is processed (a damaged stored request, a part of the application that cannot be loaded)
+  ends that request only as *internal* (detail *code* or *runtime*; nothing of the error is stored
+  or printed, the run output counts it under `suggested.internal`); it is not tried again, the user
+  may request anew, and the other requests and the checks go on. A fault of the database still ends
+  the run. When the command ends with exit code 1 it prints only a fixed category and what to check:
+  *database* (connection, schema migration state), *application* (files of the installed version
+  missing or unreadable) or *runtime* (private file access; `--mode=status`).
 - **Nothing invented.** The instruction treats the mail as data, asks for placeholders in brackets
   (*[Lieferzeit]*, *[Preis]*) for every fact not in the mail, the conversation, the note or the
   guidelines and for a short list of what is missing. The answer is refused (*invalid.invented*) when
