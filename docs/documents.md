@@ -253,8 +253,10 @@ several records open in tabs never mix (the legacy managers kept one folder per 
 - **From other modules** (for example an attachment of a received email, agreed with the mail module):
   the module checks its own rights and the source (the message may be read, still exists, its bytes
   match their recorded checksum), then stores through the same path as an upload:
-  `Application_Service_RecordDocuments::open($module, $controller, $id, 'edit')` (null: the record is
-  unknown or not visible, 404), `may('upload')` (else 403) and `upload($name, $contenttype, $bytes)`
+  `Application_Service_RecordDocuments::open($module, $controller, $id)` (null: the record is
+  unknown or not visible, 404), `may('upload')` (else 403; the same right as the record's *Dateien*
+  tab, so a record that only takes files, such as a finished document, still takes them) and
+  `upload($name, $contenttype, $bytes)`
   with the same results (*added*, *version*, *unchanged* or *skipped* with its reason) and errors
   (`DOCSTORE_DENIED`, `DOCSTORE_STORAGE`, `DOCSTORE_DATABASE`). Into the library only
   `Application_Service_Documents::add()`, for library managers. Taking a file makes nothing public and
