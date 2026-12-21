@@ -264,6 +264,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             return $this->_helper->redirector->gotoSimple('index', 'updates', 'admin');
         } catch (Throwable $error) {
             $this->view->updateApprovalError = $key = $this->databaseError($error);
+            $this->view->updateMissingRights = $error instanceof DewawiPrivilegeException ? $error->missing : [];
             // Unusable requests keep their 403 contract; every other refusal is a state conflict.
             $this->getResponse()->setHttpResponseCode(in_array($key, ['UPDATES_DB_ERROR_AUTHENTICATION', 'UPDATES_DB_ERROR_CONFIRMATION', 'UPDATES_DB_ERROR_EXPIRED'], true) ? 403 : 409);
             $this->_helper->viewRenderer->setRender('index'); $this->indexAction();
@@ -311,6 +312,7 @@ class Admin_UpdatesController extends DEEC_Controller_AdminAction
             $code = in_array($error->getMessage(), DewawiHostingUpdates::CODES, true) ? $error->getMessage() : 'verification';
             $this->getResponse()->setHttpResponseCode(in_array($code, ['confirmation', 'authentication'], true) ? 403 : 409);
             $this->view->updateApprovalError = 'UPDATES_HOST_CODE_' . strtoupper($code);
+            $this->view->updateMissingRights = $error instanceof DewawiPrivilegeException ? $error->missing : [];
             $this->_helper->viewRenderer->setRender('index');
             $this->indexAction();
         } finally { restore_error_handler(); }

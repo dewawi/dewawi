@@ -154,8 +154,10 @@ needs SELECT, INSERT, UPDATE, CREATE, DROP and ALTER; a baseline registration
 needs SELECT, INSERT, UPDATE and CREATE. Writing under the read-only fence also
 needs the global `READ_ONLY ADMIN` (before MariaDB 10.11 `SUPER` suffices); no
 other global privilege is required. When it publishes a plan and again before
-it accepts a request, the worker compares these needs with the account's grants
-on this database or global (role and table grants are not recognized). A gap
+it accepts a request, the worker compares these needs with the account's global
+grants and the one database grant MariaDB applies (the exact, possibly escaped
+name before patterns; of several matching patterns only what all of them grant;
+role and table grants are not recognized). A gap
 blocks the approval with `privileges_missing` and names the missing privileges
 on the update page; no SQL runs and the worker grants nothing. Have the DBA
 grant them, then approve the republished plan.

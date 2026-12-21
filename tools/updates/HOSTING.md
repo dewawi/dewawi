@@ -172,10 +172,12 @@ an already pinned automatic binding is rejected, not treated as a migration.
    Initialization cannot overwrite control/identity. Missing/unsafe storage blocks
    execution; use the hosting panel to correct rights rather than weakening checks.
 3. Ensure the existing DB account has the needed rights. A proves direct database
-   or global grants via SHOW GRANTS; baseline needs SELECT/CREATE/INSERT/UPDATE,
-   feature execution conservatively also needs ALTER/INDEX/DROP/DELETE/REFERENCES.
-   Unresolvable role-based or table-specific grants are blocked, even if an
-   individual operation might work. Review them with the hosting operator. The
+   or global grants via SHOW GRANTS, as the worker does: baseline needs
+   SELECT/CREATE/INSERT/UPDATE, each step SELECT/INSERT/UPDATE plus what its
+   statements need (CREATE, ALTER, DROP, INDEX or DELETE; see [README](README.md)).
+   The status names missing privileges of the open steps; each step is checked
+   again before approval and execution. Unresolvable role-based or table-specific
+   grants are blocked, even if an individual operation might work. Review them with the hosting operator. The
    application never changes grants. Shared hosting without sufficient DDL rights
    cannot migrate automatically.
 

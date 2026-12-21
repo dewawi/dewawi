@@ -56,6 +56,11 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - E-Mail: Nach einem Verschieben, bei dem Nachrichten liegen blieben, brach die Nachrichtenliste mit einem
   Fehler ab, wenn der Benutzer mehrere Postfächer hat oder offene Vorgänge zuerst gereiht werden; sie wird
   wieder vollständig angezeigt (seit 1.2.0).
+- System-Updates im Browser, im Terminal und im Hosting-Modus verlangen nur noch die Datenbankrechte, die die
+  offenen Schritte brauchen (wie der Update-Worker), und nennen fehlende Rechte mit Namen. Bisher wurden pauschal
+  auch INDEX und REFERENCES (im Hosting-Modus zudem DELETE) verlangt und Rechte auf Datenbanknamen mit maskiertem
+  Unterstrich (`kunde\_dewawi`) nicht erkannt, sodass ein nach [docs/upgrade-1.2.0.md](docs/upgrade-1.2.0.md)
+  eingerichtetes Konto abgewiesen wurde.
 
 ### Sicherheit
 

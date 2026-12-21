@@ -154,8 +154,10 @@ class DewawiHostingUpdates
         foreach ($jobs as $r) if ($r['status'] === 'approved' && $r['context'] === self::context()) $pending = $r['id'];
         $limit = (int)ini_get('max_execution_time');
         $http = str_contains($this->db->fetchOne('SELECT VERSION()'), 'MariaDB') && ($limit === 0 || $limit >= 25) && (!$plan || $plan['http_seconds'] <= 10);
+        // Shown for all open steps; each step is checked again before it is approved and executed.
+        try { $open = $plan['m1'] ?? $this->pending(new DewawiMigrationInspector($this->db, $this->catalog)); } catch (Throwable $e) { $open = null; }
         return ['maintenance' => $this->files->maintenance(), 'smtp' => $this->smtp(), 'plan' => $plan, 'approval' => $approval, 'pending' => $pending,
-            'http_available' => $http, 'jobs' => array_slice($jobs, -10), 'evidence' => $this->files->exists('evidence.json'), 'rights' => $this->rights(false)];
+            'http_available' => $http, 'jobs' => array_slice($jobs, -10), 'evidence' => $this->files->exists('evidence.json'), 'rights' => $this->missing($open)];
     }
 
     public function begin(): void
@@ -252,17 +254,20 @@ class DewawiHostingUpdates
         return new DewawiSqlMigrator($this->db, $this->catalog);
     }
 
-    private function rights(bool $baseline): bool
+    // Privileges these update steps need and this account lacks; without a known plan those of the migration history.
+    private function missing(?array $plan): array
     {
-        $database = $this->db->quoteIdentifier($this->db->fetchOne('SELECT DATABASE()')) . '.*';
-        $rights = [];
-        foreach ($this->db->fetchAll('SHOW GRANTS') as $row) {
-            $grant = (string)array_values($row)[0];
-            if (!preg_match('/^GRANT (.+) ON (.+) TO /', $grant, $m) || !in_array($m[2], [$database, '*.*'], true)) continue;
-            if ($m[1] === 'ALL PRIVILEGES') return true;
-            $rights = array_merge($rights, explode(', ', $m[1]));
+        $inspector = new DewawiMigrationInspector($this->db, $this->catalog);
+        return $inspector->missingPrivileges($plan ? $inspector->requiredPrivileges($plan) : ['SELECT', 'INSERT', 'UPDATE']);
+    }
+
+    private function pending(DewawiMigrationInspector $m): array
+    {
+        try { return $m->executionPlan($this->control['installation']); }
+        catch (DewawiMigrationException $e) {
+            if ($e->getMessage() !== 'explicit_baseline_registration_required') throw $e;
+            return $m->baselinePlan($this->control['installation']);
         }
-        return !array_diff($baseline ? ['SELECT', 'CREATE', 'INSERT', 'UPDATE'] : ['SELECT', 'CREATE', 'ALTER', 'INDEX', 'DROP', 'INSERT', 'UPDATE', 'DELETE', 'REFERENCES'], $rights);
     }
 
     private static function reference($value): bool { return is_string($value) && preg_match('/^[A-Za-z0-9][A-Za-z0-9 .:_-]{0,159}$/D', $value); }
@@ -300,14 +305,10 @@ class DewawiHostingUpdates
     private function plan(DewawiSqlMigrator $m): array
     {
         if (!$this->files->maintenance()) throw new RuntimeException('maintenance');
-        try { $p = $m->executionPlan($this->control['installation']); }
-        catch (DewawiMigrationException $e) {
-            if ($e->getMessage() !== 'explicit_baseline_registration_required') throw $e;
-            $p = $m->baselinePlan($this->control['installation']);
-        }
+        $p = $this->pending($m);
         if ($p['database'] !== $this->control['database']) throw new RuntimeException('plan_changed');
         if (!$p['pending']) throw new RuntimeException('verification');
-        if (!$this->rights(($p['operation'] ?? '') === 'baseline')) throw new RuntimeException('rights');
+        if ($missing = $this->missing(array_replace($p, ['pending' => [$p['pending'][0]]]))) throw new DewawiPrivilegeException($missing);
         $e = $this->evidence($p);
         return ['format' => 1, 'mode' => 'shared', 'm1' => $p, 'selected' => $p['pending'][0], 'maintenance' => $this->files->maintenance()['id'],
             'evidence_sha256' => hash('sha256', $this->files->bytes('evidence.json')), 'http_seconds' => $e['execution']['http_seconds']];

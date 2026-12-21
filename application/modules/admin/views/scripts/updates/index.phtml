@@ -14,7 +14,7 @@ $smtp = $this->smtpReadiness; $followUp = $smtp && ($smtp['blocking'] || $smtp['
 <div class="dw-system-updates">
     <h2><?php echo $this->escape($this->title); ?></h2>
     <p><?php echo $label('UPDATES_SCOPE'); ?></p>
-    <?php if ($this->updateApprovalError) : ?><p class="dw-alert dw-alert--danger" role="alert" tabindex="0"><?php echo $label($this->updateApprovalError); ?></p><?php endif; ?>
+    <?php if ($this->updateApprovalError) : ?><p class="dw-alert dw-alert--danger" role="alert" tabindex="0"><?php echo $label($this->updateApprovalError); ?><?php if ($this->updateMissingRights) : ?> <?php echo $label('UPDATES_WORKER_PRIVILEGES'); ?> <code><?php echo $this->escape(implode(', ', $this->updateMissingRights)); ?></code><?php endif; ?></p><?php endif; ?>
     <p><a href="#updates-migrations"><?php echo $label('UPDATES_AVAILABLE'); ?></a></p>
     <?php if ($report['issues']) : ?>
     <div class="dw-alert dw-alert--danger" role="alert" tabindex="0" aria-labelledby="updates-blockers">

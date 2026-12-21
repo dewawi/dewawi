@@ -19,7 +19,7 @@ def run(c):
     start = c['checks']
     config = source/'configs/database.ini'
     shutil.copyfile(c['ROOT']/'tools/update-hosting.php', source/'tools/update-hosting.php')
-    sql("CREATE USER dbupdates@localhost IDENTIFIED BY 'db-test'; CREATE USER dbread@localhost IDENTIFIED BY 'db-test'; CREATE USER dbcreate@localhost IDENTIFIED BY 'db-test'")
+    sql("CREATE USER dbupdates@localhost IDENTIFIED BY 'db-test'; CREATE USER dbread@localhost IDENTIFIED BY 'db-test'; CREATE USER dbcreate@localhost IDENTIFIED BY 'db-test'; CREATE USER dbexact@localhost IDENTIFIED BY 'db-test'")
 
     def configure(user='dbupdates', extra=''):
         text = '[production]\nsystemUpdates.mode=database\nsystemUpdates.phpCliPath="'+shutil.which('php')+'"\nresources.db.adapter=Pdo_Mysql\n'
@@ -317,6 +317,23 @@ def run(c):
     result=subprocess.run(cli,capture_output=True,text=True)
     check(result.returncode==0,'Approved technical alternative failed: '+result.stderr)
     check(sql('SELECT id FROM alternative_marker',c['database'])=='1','Technical alternative did not use M1')
+
+    # Privileges as the plan needs them, like the worker: the update state needs SELECT, INSERT and DELETE, this step CREATE;
+    # INDEX, DROP, ALTER and REFERENCES are not demanded. The grant on the escaped name applies, not a broader pattern.
+    fresh('CREATE TABLE exact_marker (id int); INSERT INTO exact_marker VALUES (1);'); escaped=c['database'].replace('_','\\_')
+    sql('GRANT SELECT, INSERT, UPDATE, CREATE ON `'+escaped+'`.* TO dbexact@localhost; GRANT ALL ON `'+c['database'].split('_')[0]+'%`.* TO dbexact@localhost')
+    configure('dbexact')
+    for locale,text in [('de_DE','Fehlende Rechte: <code>DELETE</code>'),('en_US','Missing privileges: <code>DELETE</code>')]:
+        status,body,_=request('/admin/updates/prepare?locale='+locale,fields('prepare','?locale='+locale))
+        check(status==409 and text in body and 'UPDATES_' not in body,'Missing DELETE not named: '+locale+' '+body[-1500:])
+    check(not sql("SHOW TABLES LIKE 'dewawi_system_update'",c['database']),'Refused preparation created state')
+    sql('GRANT DELETE ON `'+escaped+'`.* TO dbexact@localhost'); post('prepare'); data=evidence(); post('run',data)
+    sql('REVOKE DELETE ON `'+escaped+'`.* FROM dbexact@localhost')
+    result=subprocess.run(cli_args(data),capture_output=True,text=True)
+    check(result.returncode==1 and '[rights]' in result.stderr and '(missing: DELETE)' in result.stderr and 'executed no migration' in result.stderr,'Terminal does not name the missing privilege: '+result.stderr)
+    check(sql("SELECT COUNT(*) FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database'])=='0' and writable() and not paused(),'Refused terminal start changed the installation')
+    sql('GRANT DELETE ON `'+escaped+'`.* TO dbexact@localhost'); result=subprocess.run(cli_args(data),capture_output=True,text=True)
+    check(result.returncode==0 and sql('SELECT id FROM exact_marker',c['database'])=='1','Update did not run with exactly its privileges: '+result.stderr)
 
     fresh('CREATE TABLE before_kill (id int); INSERT INTO before_kill SELECT SLEEP(20); CREATE TABLE after_kill (id int);'); post('prepare'); data=evidence(); post('run',data)
     cli=['php',str(source/'tools/update-hosting.php'),'--config='+str(config),'--environment=production','--command=execute','--request='+data['job']]

@@ -4,12 +4,22 @@ require_once dirname(__DIR__, 2) . '/install/SqlSplitter.php';
 
 class DewawiMigrationException extends RuntimeException {}
 
+// A required database privilege is not granted; the message is the stable code 'rights', the names are only for operators.
+class DewawiPrivilegeException extends RuntimeException
+{
+    public $missing;
+
+    public function __construct(array $missing) { parent::__construct('rights'); $this->missing = $missing; }
+}
+
 // Shared catalog/history inspection. This class cannot execute migrations or register a baseline.
 class DewawiMigrationInspector
 {
     const HISTORY = 'dewawi_schema_migration';
     const BASELINE = 'baseline/1.1.8';
     const SNAPSHOT_PREFIX = 'snapshot/';
+    // Table and database privileges the update paths check.
+    const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'INDEX'];
     // Columns of sent messages widened by 1.1.9-1.2.0/015 and their new types (narrow baseline compatibility).
     const EMAILMESSAGE_TEXT = ['sender' => 'varchar(255)', 'recipient' => 'text', 'cc' => 'text', 'bcc' => 'text', 'replyto' => 'varchar(255)', 'subject' => 'text', 'body' => 'longtext'];
     protected $db;
@@ -140,7 +150,38 @@ class DewawiMigrationInspector
                 elseif (!preg_match('/^(?:INSERT|UPDATE)\b/i', $plain)) throw new DewawiMigrationException('unsupported_migration_statement');
             }
         }
-        return array_values(array_intersect(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'DROP', 'ALTER', 'INDEX'], $rights));
+        return array_values(array_intersect(self::PRIVILEGES, $rights));
+    }
+
+    /**
+     * Privileges of this account from its grants, as MariaDB applies them: global grants add to the database grant; of the
+     * grants on database names MariaDB uses only one, the exact name before patterns with unescaped _ or %, so of several
+     * matching patterns only what all of them grant counts. 'ALL' marks ALL PRIVILEGES. Grants through roles are not read.
+     */
+    public function grants(): array
+    {
+        $database = $this->db->fetchOne('SELECT DATABASE()'); $global = []; $exact = null; $patterns = [];
+        foreach ($this->db->fetchCol('SHOW GRANTS') as $grant) {
+            if (!preg_match('/^GRANT (.+?) ON (.+?) TO /', $grant, $m)) continue;
+            $rights = $m[1] === 'ALL PRIVILEGES' ? array_merge(['ALL'], self::PRIVILEGES) : explode(', ', $m[1]);
+            if ($m[2] === '*.*') { $global = array_merge($global, $rights); continue; }
+            if (!preg_match('/^`((?:[^`]|``)+)`\.\*$/D', $m[2], $name)) continue;
+            $regex = ''; $wildcard = false;
+            foreach (preg_split('/(\\\\.|[_%])/s', str_replace('``', '`', $name[1]), -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) as $part) {
+                if ($part === '_' || $part === '%') { $regex .= $part === '_' ? '.' : '.*'; $wildcard = true; }
+                else $regex .= preg_quote($part[0] === '\\' && strlen($part) === 2 ? $part[1] : $part, '/');
+            }
+            if (!preg_match('/^' . $regex . '$/sD', $database)) continue;
+            if ($wildcard) $patterns[] = $rights; else $exact = $rights;
+        }
+        $scoped = $exact ?? ($patterns ? array_intersect(...$patterns) : []);
+        return ['global' => array_values(array_unique($global)), 'database' => array_values(array_unique(array_merge($global, $scoped)))];
+    }
+
+    // Required privileges this account lacks on the current database; the application never grants any.
+    public function missingPrivileges(array $required): array
+    {
+        return array_values(array_diff(array_unique($required), $this->grants()['database']));
     }
 
     protected function history(): array

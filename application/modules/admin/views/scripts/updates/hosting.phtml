@@ -24,7 +24,7 @@ $csrf = $this->escape($this->hostingCsrf ?? '');
     <?php else : ?>
         <p><?php echo $label($h['maintenance'] ? 'UPDATES_HOST_MAINTENANCE_ON' : 'UPDATES_HOST_MAINTENANCE_OFF'); ?></p>
         <p><?php echo $label($h['evidence'] ? 'UPDATES_HOST_EVIDENCE_PRESENT' : 'UPDATES_HOST_CODE_EVIDENCE'); ?></p>
-        <?php if (!$h['rights']) : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_HOST_CODE_RIGHTS'); ?></p><?php endif; ?>
+        <?php if ($h['rights']) : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_HOST_CODE_RIGHTS'); ?> <?php echo $label('UPDATES_WORKER_PRIVILEGES'); ?> <code><?php echo $this->escape(implode(', ', $h['rights'])); ?></code></p><?php endif; ?>
         <p><?php echo $label('UPDATES_HOST_RUNTIME'); ?></p>
         <p><?php echo $label($h['http_available'] ? 'UPDATES_HOST_HTTP_AVAILABLE' : 'UPDATES_HOST_CODE_ALTERNATIVE'); ?></p>
         <?php if (!$h['maintenance']) : ?>

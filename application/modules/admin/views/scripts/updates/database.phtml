@@ -71,7 +71,7 @@ $checkForm = function() use ($url, $label) { ?>
 <?php };
 ?>
 <div class="dw-system-updates">
-<?php if ($this->updateApprovalError) : ?><p class="dw-alert dw-alert--danger" role="alert"><?php echo $label($this->updateApprovalError); ?></p><?php endif; ?>
+<?php if ($this->updateApprovalError) : ?><p class="dw-alert dw-alert--danger" role="alert"><?php echo $label($this->updateApprovalError); ?><?php if ($this->updateMissingRights) : ?> <?php echo $label('UPDATES_WORKER_PRIVILEGES'); ?> <code><?php echo $this->escape(implode(', ', $this->updateMissingRights)); ?></code><?php endif; ?></p><?php endif; ?>
 <h3 class="dw-system-updates__head" data-update-head="<?php echo $this->escape(strtolower(substr($head[0], strlen('UPDATES_DB_HEAD_')))); ?>"><?php echo $label($head[0], $head[1]); ?></h3>
 <?php if ($blocking) : ?>
     <div class="dw-alert dw-alert--danger" role="alert"><ul><?php foreach ($blocking as $issue) : ?><li><?php echo $label('UPDATES_ISSUE_' . strtoupper($issue)); ?></li><?php endforeach; ?></ul></div>

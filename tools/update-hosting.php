@@ -21,7 +21,7 @@ try {
         require_once __DIR__ . '/updates/Database.php';
         echo "Starting the approved database update. Running requests and workers (for example the mail retrieval) are awaited for up to five minutes before the installation pauses.\n";
         try { $released = (new DewawiDatabaseUpdates($db, $root, $options))->execute($args['request'] ?? '', [], true); }
-        catch (Throwable $e) { fwrite(STDERR, DewawiDatabaseUpdates::cliMessage(DewawiDatabaseUpdates::code($e))); exit(1); }
+        catch (Throwable $e) { fwrite(STDERR, DewawiDatabaseUpdates::cliMessage($e)); exit(1); }
         // execute() returns only after every target is verified in the M1 history.
         echo $released ? "Database update completed and verified against the migration history; maintenance ended. Reload the update page.\n"
             : (!DEEC_UpdateDatabase::operatorReady($db) ? 'Database update completed and verified against the migration history. Maintenance stays active: ' . DewawiDatabaseUpdates::OPERATOR_REQUIRED . "\n"

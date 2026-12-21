@@ -66,12 +66,13 @@ class DewawiDatabaseUpdates
     }
 
     // Plain CLI summary per category; codes before durable acceptance never started SQL.
-    public static function cliMessage(string $code): string
+    public static function cliMessage(Throwable $error): string
     {
+        $code = self::code($error);
         $messages = [
             'busy' => 'running requests or workers (for example the mail retrieval) did not finish within the start wait, or another update step is running. The pause was lifted again; the approval stays valid until its start deadline. Wait a minute and run the same command again.',
             'authentication' => 'the approving administrator is no longer an active administrator. Approve the update again with an authorized account.',
-            'rights' => 'the database account lacks privileges required for this update. Have the operator grant them on this database only.',
+            'rights' => 'the database account lacks privileges required for this update' . ($error instanceof DewawiPrivilegeException ? ' (missing: ' . implode(', ', $error->missing) . ')' : '') . '. Have the operator grant them on this database only.',
             'confirmation' => 'the request is unknown, already completed or cancelled, or belongs to another browser session. Reload the update page in the browser.',
             'evidence' => 'the request has not been approved in the browser. Approve it there first.',
             'expired' => 'the start window of this approval has expired. Prepare and approve the update again in the browser.',
@@ -337,15 +338,12 @@ class DewawiDatabaseUpdates
         }
     }
 
-    private function rights(bool $baseline): void
+    // Privileges the update needs: its state rows (reading, adding, removing; CREATE while the state table is missing) and the plan.
+    private function rights(?array $plan): void
     {
-        $database = $this->db->quoteIdentifier($this->db->fetchOne('SELECT DATABASE()')) . '.*'; $rights = [];
-        foreach ($this->db->fetchAll('SHOW GRANTS') as $row) {
-            if (!preg_match('/^GRANT (.+) ON (.+) TO /', (string)array_values($row)[0], $m) || !in_array($m[2], [$database, '*.*'], true)) continue;
-            if ($m[1] === 'ALL PRIVILEGES') return;
-            $rights = array_merge($rights, explode(', ', $m[1]));
-        }
-        if (array_diff($baseline ? ['SELECT', 'CREATE', 'INSERT', 'UPDATE', 'DELETE'] : ['SELECT', 'CREATE', 'ALTER', 'INDEX', 'DROP', 'INSERT', 'UPDATE', 'DELETE', 'REFERENCES'], $rights)) throw new RuntimeException('rights');
+        $inspector = new DewawiMigrationInspector($this->db, $this->catalog);
+        $required = array_merge(['SELECT', 'INSERT', 'DELETE'], $this->store->exists() ? [] : ['CREATE'], $plan ? $inspector->requiredPrivileges($plan) : []);
+        if ($missing = $inspector->missingPrivileges($required)) throw new DewawiPrivilegeException($missing);
     }
 
     /**
@@ -588,7 +586,7 @@ class DewawiDatabaseUpdates
     public function prepare(): void
     {
         $this->legacy();
-        $this->rights(true);
+        $this->rights(null);
         $installation = bin2hex(random_bytes(16));
         $this->store->initialize(['format' => 1, 'installation' => $installation, 'database' => (new DewawiMigrationInspector($this->db, $this->catalog))->databaseIdentity($installation)]);
         $c = $this->control();
@@ -598,7 +596,7 @@ class DewawiDatabaseUpdates
             if (!$plan['pending']) return false;
             if (($plan['operation'] ?? '') !== 'baseline') $plan['m2g_scope'] = 'all';
             $this->preflight($plan);
-            $this->rights(($plan['operation'] ?? '') === 'baseline');
+            $this->rights($plan);
             $id = bin2hex(random_bytes(16));
             $this->store->write('job:' . $id, ['id' => $id, 'context' => self::context(), 'created' => microtime(true), 'scope' => ($plan['operation'] ?? '') === 'baseline' ? 'single' : 'all',
                 'expires' => time() + self::DRAFT, 'plan' => $plan, 'maintenance' => false] + $this->suitability($plan));
@@ -742,8 +740,7 @@ class DewawiDatabaseUpdates
             if ($cli) $evidence = $this->store->read('approval:' . $id) ?? [];
             else unset($evidence['historical'], $evidence['historical_reference']);
             $targets = self::targets($job);
-            $baseline = ($job['plan']['operation'] ?? '') === 'baseline';
-            $this->rights($baseline);
+            $this->rights(array_replace($job['plan'], ['pending' => $targets]));
             $evidence = self::evidence($evidence);
             $this->operator($job['context'][0]);
             $m = $this->migrator();
@@ -775,8 +772,8 @@ class DewawiDatabaseUpdates
         if (!$cli && (!self::owns($job) || self::session()->job !== $id)) throw new RuntimeException('confirmation');
         $c = $this->control();
         $targets = self::targets($job);
-        $baseline = ($job['plan']['operation'] ?? '') === 'baseline';
-        $approval = $this->planned(function(DewawiMigrationInspector $m) use ($job, $id, $evidence, $c, $cli, $targets, $baseline): array {
+        $scoped = array_replace($job['plan'], ['pending' => $targets]);
+        $approval = $this->planned(function(DewawiMigrationInspector $m) use ($job, $id, $evidence, $c, $cli, $targets, $scoped): array {
             $this->settled(true);
             $this->unused($id);
             $approval = $this->store->read('approval:' . $id);
@@ -788,7 +785,7 @@ class DewawiDatabaseUpdates
                 if ($job['expires'] <= time()) throw new RuntimeException('expired');
             } elseif (!is_int($approval['until'] ?? null) || $approval['until'] <= time()) throw new RuntimeException('expired');
             elseif ($evidence && array_intersect_key($approval, $evidence) !== $evidence) throw new RuntimeException('confirmation');
-            $this->rights($baseline);
+            $this->rights($scoped);
             $this->operator($job['context'][0]);
             $this->current($m, $job, $c, $targets);
             if (!$approval) {
@@ -809,14 +806,14 @@ class DewawiDatabaseUpdates
         if ($own && !$this->store->claim($own)) throw new RuntimeException('busy');
         $maintenance = $own ?? $current;
         try {
-            return (bool)$this->drained($until, function() use ($job, $id, $c, $cli, $targets, $baseline, $maintenance, $own): bool {
+            return (bool)$this->drained($until, function() use ($job, $id, $c, $cli, $targets, $scoped, $maintenance, $own): bool {
                 if ($this->control() !== $c) throw new RuntimeException('plan_changed');
                 $this->settled(true);
                 if ($this->store->read('maintenance') !== $maintenance || ($own && time() > $own['until'])) throw new RuntimeException('busy');
                 $m = $this->migrator();
-                return $m->locked(function() use ($m, $job, $id, $c, $cli, $targets, $baseline, $maintenance): bool {
+                return $m->locked(function() use ($m, $job, $id, $c, $cli, $targets, $scoped, $maintenance): bool {
                     $this->unused($id);
-                    $this->rights($baseline);
+                    $this->rights($scoped);
                     $this->operator($job['context'][0]);
                     $this->current($m, $job, $c, $targets);
                     if (!$cli && !$this->suitability(array_replace($job['plan'], ['pending' => $targets]))['http']) throw new RuntimeException('alternative');

@@ -163,7 +163,7 @@ def run(c, h):
     post('cancel', token())
     fresh(); h['configure']('dbcreate')
     status, body, _ = request('/admin/updates/prepare', token())
-    check(status == 409 and 'fehlen erforderliche Rechte' in body and sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '', 'Missing privileges not explained: '+str(status))
+    check(status == 409 and 'fehlen Rechte, die dieses Update braucht' in body and 'Fehlende Rechte: <code>INSERT, DELETE</code>' in body and sql("SHOW TABLES LIKE 'dewawi_system_update'", c['database']) == '', 'Missing privileges not explained: '+str(status))
     h['configure']()
 
     # Layout: the primary action is reachable without scrolling on phones; the update status precedes the admin menu.

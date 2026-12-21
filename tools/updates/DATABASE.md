@@ -278,9 +278,16 @@ with the database. A partially created state table also requires operator review
 
 ## Hosting requirements and exceptional execution
 
-The normal database user needs SELECT/CREATE/INSERT/UPDATE/DELETE for setup and
-metadata. Feature execution additionally requires ALTER/INDEX/DROP/REFERENCES.
-Role/table-only grants not recognized by the conservative grant check are refused;
+The normal database user needs the privileges of the pending steps, derived per
+statement as for the worker (see [README](README.md)): SELECT/INSERT/UPDATE for
+the history, CREATE, ALTER, DROP, INDEX or DELETE as the steps require (the
+complete current catalog needs SELECT, INSERT, UPDATE, CREATE, DROP and ALTER),
+plus SELECT/INSERT/DELETE for the update state and CREATE while its table does
+not exist yet. REFERENCES is not needed. Preparation and every start recheck them
+against SHOW GRANTS: global grants and the one database grant MariaDB applies
+(the exact, possibly escaped name before patterns; of several matching patterns
+only what all of them grant). The update page and the terminal name missing
+privileges. Role/table-only grants are not recognized and are refused;
 have the operator review appropriate database-scoped grants, never grant global
 privileges merely to bypass a failure. Two simultaneous nonpersistent database
 connections and InnoDB row/named locks are required. All writers must participate
@@ -424,7 +431,7 @@ before durable acceptance add “This run executed no migration.”
 | Category | Meaning | Next step |
 | --- | --- | --- |
 | `busy` | Running requests, cron jobs or a worker (e.g. mail retrieval) did not finish within the start's drain deadline, another start is draining, or the M1 named lock is taken. Nothing executed; the start lifted its pause again. | Retry within the approval's window (“Start in the browser now” or the same command); never kill other processes blindly. |
-| `rights` | The database account lacks required privileges. | Have the operator grant database-scoped privileges. |
+| `rights` | The database account lacks privileges the plan or the update state needs; the page and the terminal name them. | Have the operator grant the named privileges on this database. |
 | `authentication` | The approving account is no longer an active administrator. | Approve again with an authorized account. |
 | `confirmation` | Unknown, foreign-session, already completed or cancelled request. | Reload the page. |
 | `expired` | The draft (30 minutes) or the approval's ten-minute start window passed before acceptance. Nothing executed. | Prepare again. |

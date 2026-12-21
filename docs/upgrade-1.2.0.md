@@ -16,8 +16,10 @@ zuerst den veröffentlichten Upgrades bis 1.1.9 (1.1.8 → 1.1.9: [release-1.1.9
   von 1.1.9 auf 1.2.0 lässt sich nicht allein im Browser ausführen (Abschnitt 4).
 - Ein Cron-Eintrag pro Minute für den E-Mail-Abruf, falls Postfächer genutzt werden (Abschnitt 6).
 - Datenbankkonto mit SELECT, INSERT, UPDATE, CREATE, DROP und ALTER auf der DEWAWI-Datenbank; im
-  Worker-Updatemodus zusätzlich global `READ_ONLY ADMIN` (MariaDB 10.5: `SUPER`). **DROP ist neu**
-  (Migration 035 benennt Tabellen um). Fehlende Rechte nennt die Update-Seite vor der Freigabe.
+  Datenbank-Updatemodus (Browser/Terminal) zusätzlich DELETE für den Update-Status, im Worker-Updatemodus
+  zusätzlich global `READ_ONLY ADMIN` (MariaDB 10.5: `SUPER`). INDEX und REFERENCES sind nicht nötig.
+  **DROP ist neu** (Migration 035 benennt Tabellen um). Fehlende Rechte nennt die Update-Seite vor der
+  Freigabe mit Namen; Rechte über Rollen oder nur auf einzelnen Tabellen werden nicht erkannt.
 
 ## 2. Vor dem Upgrade
 

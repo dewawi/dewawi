@@ -125,16 +125,8 @@ class DewawiUpdateWorker
      */
     private function privileges(DewawiSqlMigrator $migrator, array $plan): array
     {
-        $database = $this->db->fetchOne('SELECT DATABASE()'); $held = []; $global = [];
-        foreach ($this->db->fetchCol('SHOW GRANTS') as $grant) {
-            if (!preg_match('/^GRANT (.+?) ON (.+?) TO /', $grant, $m)) continue;
-            $scope = $m[2] === '*.*' ? 'global' : (preg_match('/^`((?:[^`]|``)+)`\.\*$/D', $m[2], $name) && str_replace(['``', '\\_', '\\%'], ['`', '_', '%'], $name[1]) === $database ? 'database' : null);
-            if (!$scope) continue;
-            $rights = $m[1] === 'ALL PRIVILEGES' ? ['ALL'] : explode(', ', $m[1]);
-            $held = array_merge($held, $rights);
-            if ($scope === 'global') $global = array_merge($global, $rights);
-        }
-        $this->missing = in_array('ALL', $held, true) ? [] : array_values(array_diff($migrator->requiredPrivileges($plan), $held));
+        $grants = $migrator->grants(); $global = $grants['global'];
+        $this->missing = array_values(array_diff($migrator->requiredPrivileges($plan), $grants['database']));
         $old = preg_match('/^10\.([0-9]+)\./', (string)$this->db->fetchOne('SELECT VERSION()'), $v) && (int)$v[1] < 11;
         if (!array_intersect(['ALL', 'READ_ONLY ADMIN'], $global) && !($old && in_array('SUPER', $global, true))) $this->missing[] = 'READ_ONLY ADMIN';
         return $this->missing;

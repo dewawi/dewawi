@@ -35,7 +35,7 @@ class Forms(HTMLParser):
 def run(c, storage_only=False):
     check, sql, request, work, source = c['check'], c['sql'], c['request'], c['work'], c['source']
     start = c['checks']
-    sql("CREATE USER hosting@localhost IDENTIFIED BY 'hosting-fixture'; CREATE USER hostingread@localhost IDENTIFIED BY 'hosting-fixture'")
+    sql("CREATE USER hosting@localhost IDENTIFIED BY 'hosting-fixture'; CREATE USER hostingread@localhost IDENTIFIED BY 'hosting-fixture'; CREATE USER hostingexact@localhost IDENTIFIED BY 'hosting-fixture'")
     state_dir = work/'hosting'
     config = source/'configs/database.ini'
     password = 'test-password'
@@ -243,6 +243,15 @@ if($argv[2]==='seal')$db->update('user',['smtpcredential'=>DEEC_Mail_Smtp::seal(
     approved(); post('execute')
     check(sql("SHOW TABLES LIKE 'hosting_marker'",c['database']) and not sql("SHOW TABLES LIKE 'next_migration'",c['database']),'Approval executed more than one migration')
 
+    # Only the privileges of the step count, granted on the escaped database name; a broader pattern grant does not apply then.
+    fresh(); escaped = c['database'].replace('_', '\\_')
+    sql('GRANT SELECT, INSERT, UPDATE ON `'+escaped+'`.* TO hostingexact@localhost; GRANT ALL ON `'+c['database'].split('_')[0]+'%`.* TO hostingexact@localhost')
+    configure('hostingexact'); post('maintenance'); evidence(); post('prepare', expected=409)
+    check(count()==1 and '<code>CREATE</code>' in get(),'Pattern grant counted beside the exact database grant')
+    sql('GRANT CREATE ON `'+escaped+'`.* TO hostingexact@localhost'); check('<code>CREATE</code>' not in get(),'Exact privileges still reported missing')
+    post('prepare'); post('approve'); post('execute')
+    check(sql("SELECT COUNT(*) FROM hosting_marker",c['database'])=='1' and count()==2,'Step did not run with exactly its privileges on the escaped name')
+
     fresh(full=False,baseline=False); post('maintenance'); evidence(); post('prepare',expected=409)
     check(count()==0 and not sql("SHOW TABLES LIKE 'dewawi_schema_migration'",c['database']),'Incomplete baseline registered through A')
 
@@ -253,7 +262,10 @@ if($argv[2]==='seal')$db->update('user',['smtpcredential'=>DEEC_Mail_Smtp::seal(
 
     for failure in ['rights','backup','restore','writers','identity','pin','history','catalog','evidence','expired','admin','inactive','deleted','no-maintenance']:
         fresh(); post('maintenance'); prepare_fields = fields('prepare'); e = evidence()
-        if failure == 'rights': configure('hostingread'); post('prepare', expected=409); check(count()==1,'DDL without rights'); continue
+        if failure == 'rights':
+            configure('hostingread'); post('prepare', expected=409); check(count()==1,'DDL without rights')
+            body = get(); check('<code>INSERT, UPDATE, CREATE</code>' in body and 'UPDATES_' not in body,'Missing privileges of the open step not named: '+body[-2500:])
+            continue
         if failure in ['backup','restore','writers','identity','pin']:
             if failure in ['backup','restore']: e[failure]['sha256']='0'*64
             if failure == 'writers': e['external_writers_stopped']=False
