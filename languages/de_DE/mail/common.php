@@ -376,6 +376,7 @@ return [
 	'MAIL_OVERVIEW_CONFIRMED' => '(bestätigt, Mail vom %s)',
 	'MAIL_OVERVIEW_MAIL' => 'Mail vom %s',
 	'MAIL_SUGGEST' => 'Antwort vorschlagen',
+	'MAIL_BRIEF' => 'Auf einen Blick',
 	'MAIL_SUGGEST_INSTRUCTION' => 'Hinweis für diese Antwort (optional)',
 	'MAIL_SUGGEST_INSTRUCTION_HINT' => 'z. B. Liefertermin offenlassen, auf Englisch, Rabatt nicht erwähnen',
 	'MAIL_SUGGEST_NOTE' => 'Ihr Hinweis: %s',

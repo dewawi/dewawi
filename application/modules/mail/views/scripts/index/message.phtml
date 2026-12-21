@@ -59,13 +59,20 @@ $due = $deadline !== null && $deadline < $follow['today'] ? 'OVERDUE' : ($deadli
 $need = $follow['matter']['need'] ?? null;
 $hintNeed = $need ? $this->translate('MAIL_FOLLOW_NEED_' . strtoupper(str_replace('.', '_', $need === 'waiting' ? 'waiting.' . $follow['matter']['waitingon'] : $need))) : '';
 $hintStep = $result ? trim((string)$result['nextstep']) : '';
-// The suggested reply beside the text on wide screens, after it on narrow ones.
+// The suggested reply beside the text below the brief on wide screens, after the text on narrow ones.
 $sideHtml = $this->suggest ? $this->render('index/suggest.phtml') : ($this->knowledge ? '<section class="dw-mail-reply-suggest" data-mail-knowledge aria-label="' . $e($this->translate('MAIL_KNOWLEDGE_SEARCH')) . '">'
 	. $this->render('index/knowledge-search.phtml') . '</section>' : '');
 // The AI hint folds with its result in the summary; a check that waits, runs, failed or needs the person stays open.
 $aiHtml = $this->ai ? trim($this->render('index/ai.phtml')) : '';
 $aiOpen = $job && (in_array($job['state'], ['waiting', 'running', 'failed'], true) || (string)$job['error'] !== '') || str_starts_with((string)$this->notice, 'ai');
 $aiSummary = $result ? $this->translate('MAIL_AI_REPLY_' . strtoupper((string)$result['reply'])) : '';
+// The brief at the top of the side column (on narrow screens above the text): the AI result as it stands (summary, category,
+// need for a reply, urgency, next step, deadline) and the matter with its deadline and follow-ups. A check without result
+// (waiting, failed, to request) stays folded below the text.
+$aiBrief = $result !== null && $aiHtml !== '';
+$followHtml = trim($this->render('index/follow.phtml'));
+// Without an AI result and a reply suggestion there is no side column: the matter stays first below the text.
+$sided = $aiBrief || $sideHtml !== '';
 // Assignments fold with their number; a suggestion to decide, a search or a change in progress keeps them open.
 // Assignments open by themselves only with a match to decide on; an unknown sender alone keeps them folded.
 $linksOpen = ($this->suggestions && ($this->suggestions['documents'] || $this->suggestions['conversation'] || array_filter(array_column($this->suggestions['contacts'], 'targets'))))
@@ -161,7 +168,8 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 	</section>
 	<?php endif; ?>
 	<?php if ($hintNeed !== '' || $hintStep !== ''): ?><p class="dw-mail-hint"><?php if ($hintNeed !== ''): ?><strong><?php echo $e($hintNeed); ?></strong> <?php endif; ?><?php echo $e($hintStep); ?></p><?php endif; ?>
-	<div class="dw-mail-detail__grid<?php echo $sideHtml !== '' ? ' dw-mail-detail__grid--side' : ''; ?>">
+	<div class="dw-mail-detail__grid<?php echo $sided ? ' dw-mail-detail__grid--side' : ''; ?>">
+	<div class="dw-mail-detail__primary">
 	<div class="dw-mail-detail__main">
 	<section class="dw-mail-body" id="mail-content" aria-label="<?php echo $e($this->translate('MAIL_CONTENT')); ?>">
 		<?php if ($this->html !== null && $message['bodytext'] !== null && trim((string)$message['bodytext']) !== ''): ?>
@@ -232,9 +240,8 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 	</section>
 	<?php endif; ?>
 	</div>
-	<?php if ($sideHtml !== ''): ?><aside class="dw-mail-detail__side" aria-label="<?php echo $e($this->translate('MAIL_SUGGEST')); ?>"><?php echo $sideHtml; ?></aside><?php endif; ?>
 	<div class="dw-mail-detail__more">
-	<?php echo $this->render('index/follow.phtml'); ?>
+	<?php if (!$sided) echo $followHtml; ?>
 	<?php if ($this->thread): ?>
 	<details class="dw-mail-thread">
 		<summary><?php echo $e(sprintf($this->translate('MAIL_THREAD'), count($this->thread))); ?></summary>
@@ -252,7 +259,7 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 	</details>
 	<?php endif; ?>
 	<?php if ($this->overview) echo $this->render('index/overview.phtml'); ?>
-	<?php if ($aiHtml !== ''): ?>
+	<?php if ($aiHtml !== '' && !$aiBrief): ?>
 	<details class="dw-mail-details dw-mail-fold" id="mail-ai-fold"<?php echo $aiOpen ? ' open' : ''; ?>>
 		<summary><?php echo $e($this->translate('MAIL_AI')); ?><?php if ($aiSummary !== ''): ?> <span class="dw-mail-muted">(<?php echo $e($aiSummary); ?>)</span><?php endif; ?></summary>
 		<?php echo $aiHtml; ?>
@@ -371,5 +378,17 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 	<?php endif; ?>
 	</details>
 	</div>
+	</div>
+	<?php if ($sided): ?>
+	<div class="dw-mail-detail__secondary">
+	<?php if ($aiBrief || $followHtml !== ''): ?>
+	<section class="dw-mail-detail__brief" aria-label="<?php echo $e($this->translate('MAIL_BRIEF')); ?>">
+	<?php if ($aiBrief) echo $aiHtml; ?>
+	<?php echo $followHtml; ?>
+	</section>
+	<?php endif; ?>
+	<?php if ($sideHtml !== ''): ?><aside class="dw-mail-detail__side" aria-label="<?php echo $e($this->translate('MAIL_SUGGEST')); ?>"><?php echo $sideHtml; ?></aside><?php endif; ?>
+	</div>
+	<?php endif; ?>
 	</div>
 </article>

@@ -60,6 +60,9 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   Deutsch oder Englisch statt des Textes „Maintenance unavailable“ (weiterhin HTTP 503, für jeden Grund gleich);
   Skripte und andere Clients erhalten unverändert den Text. Cron und geschützte Werkzeuge nennen im Terminal
   zusätzlich den Grund in einer Zeile ([tools/updates/HOSTING.md](tools/updates/HOSTING.md#maintenance-response)).
+- E-Mail: Nachrichtenansicht „Auf einen Blick“: Das KI-Ergebnis steht mit Vorgang und Frist oben in der
+  Seitenspalte (auf schmalen Bildschirmen über dem Text), der Antwortvorschlag darunter; der Originaltext
+  bleibt vollständig, nichts wird automatisch gesendet.
 
 ### Fehlerbehebungen
 

@@ -1966,14 +1966,19 @@ Order of the page, the same for every mailbox: *Zurück zur Liste* and the actio
 the deadline state (*Überfällig*, *Heute fällig*, *Dringend*); one line with sender, mailbox (and
 folder outside the inbox), date and a link to the attachments; *Empfänger und Details* (folded);
 the hint what to do (need and next step of the AI hint) and then the original text. At 1280 × 800 the
-text begins without scrolling. Below the text: matter, conversation, history and the folds
-*KI-Hinweis* and *Zuordnung*; the summary of each fold names its state (*Rückmeldung nötig*,
+text begins without scrolling. *Auf einen Blick*: once an AI check has a result, the result (summary,
+category, need for a reply, urgency, next step, deadline, with *Bitte am Original prüfen*) stands
+open with the matter (what is to be done, deadline, follow-ups) at the top of a side column from
+1100 px, the reply suggestion (or the company knowledge search) below it; narrower, the brief stands
+above the text and the suggestion after it. Without an AI result the reply suggestion alone forms the
+side column, and the matter stays below the text. The original text is never shortened. Below the
+text: conversation, history and the folds *KI-Hinweis* (only while there is no result) and
+*Zuordnung*; the summary of each fold names its state (*Rückmeldung nötig*,
 *keine Zuordnung*, number of links). *Zuordnung* opens by itself only with a match to decide on (a
 known contact, a document or a record of the conversation), after an assignment action or a search;
 an unknown sender alone keeps it folded. *KI-Hinweis* opens while a check waits, runs or failed.
-From 1100 px the reply suggestion (or the company knowledge search) stands to the right of the text;
-narrower it follows the text. On phones the actions form an even grid of buttons at least 44 px high,
-before all administrative details.
+Nothing on the page sends a message: a reply suggestion only fills the editor. On phones the actions
+form an even grid of buttons at least 44 px high, before all administrative details.
 
 *Zurück zur Liste* returns to the same list (place, filters, page) at the same height of the window;
 the message opened before has the focus and its longer preview stays closed. The position is kept

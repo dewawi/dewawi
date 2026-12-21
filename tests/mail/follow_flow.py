@@ -271,7 +271,10 @@ check(part and 'Unterhaltung auf einen Blick' in part.group(0) and 'Wir sind dra
       and 'Ändert die Anfrage auf 3 Verdampfer.' in part.group(0) and 'Preis passt; fragt nach der Lieferzeit.' in part.group(0) and 'Nächster Schritt: Lieferzeit nennen' in part.group(0)
       and 'beantwortet am' in part.group(0) and f'/mail/index/message/id/{talk[2]}' in part.group(0) and f'/mail/index/message/id/{talk[0]}' in part.group(0) and '#mail-content' in part.group(0)
       and 'Aus den gespeicherten KI-Hinweisen von 3 der 3 Nachrichten des Gegenübers' in part.group(0), 'Overview: asked, since, our answer, wanted now, whose turn, links to each message')
-check(-1 < html.find('id="mail-content"') < html.find('id="mail-follow"') < html.find('class="dw-mail-thread"') < html.find('id="mail-overview"'), 'Below the message text: the matter, the conversation and its overview')
+# With an AI result the matter joins it in the brief (beside the text on wide screens, above it on narrow ones).
+brief = html[html.find('<section class="dw-mail-detail__brief"'):]
+check(-1 < html.find('id="mail-content"') < html.find('class="dw-mail-thread"') < html.find('id="mail-overview"') < html.find('<section class="dw-mail-detail__brief"')
+      and brief.find('id="mail-ai"') < brief.find('id="mail-follow"') and brief.find('id="mail-ai"') > -1, 'Below the message text: the conversation and its overview; the AI result and the matter in the brief')
 check(owner.get(f'/mail/index/message/id/{talk[3]}')[0] == 404 and 'Ändert die Anfrage' not in owner.get(f'/mail/index/message/id/{REQUEST}')[1], 'Non-members see nothing of it')
 check('Conversation at a glance' in Session(3402, locale='en_US').get(f'/mail/index/message/id/{talk[3]}')[1], 'English overview')
 

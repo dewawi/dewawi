@@ -376,6 +376,7 @@ return [
 	'MAIL_OVERVIEW_CONFIRMED' => '(confirmed, message of %s)',
 	'MAIL_OVERVIEW_MAIL' => 'message of %s',
 	'MAIL_SUGGEST' => 'Suggest a reply',
+	'MAIL_BRIEF' => 'At a glance',
 	'MAIL_SUGGEST_INSTRUCTION' => 'Note for this answer (optional)',
 	'MAIL_SUGGEST_INSTRUCTION_HINT' => 'e.g. leave the delivery date open, in English, do not mention a discount',
 	'MAIL_SUGGEST_NOTE' => 'Your note: %s',

@@ -498,7 +498,10 @@
 .dw-mail-replies { display: flex; flex-wrap: wrap; gap: var(--dw-space-1) var(--dw-space-3); margin: 0; }
 .dw-mail-hint { margin: 0; padding: var(--dw-space-2) var(--dw-space-3); border-left: 4px solid var(--dw-color-warning-text); border-radius: var(--dw-radius-sm); background: var(--dw-color-warning); overflow-wrap: anywhere; }
 .dw-mail-hint strong { margin-right: var(--dw-space-2); }
-.dw-mail-detail__grid, .dw-mail-detail__main, .dw-mail-detail__more { display: flex; flex-direction: column; gap: var(--dw-space-3); min-width: 0; }
+/* Message: the text with attachments and the folded details in the first column; the brief (AI result, the matter) and the
+   reply suggestion in the second on wide screens. Narrower, one column: the brief above the text, the suggestion after it. */
+.dw-mail-detail__grid, .dw-mail-detail__primary, .dw-mail-detail__secondary, .dw-mail-detail__main, .dw-mail-detail__more, .dw-mail-detail__brief { display: flex; flex-direction: column; gap: var(--dw-space-3); min-width: 0; }
+.dw-mail-detail__brief > .dw-mail-follow { margin: 0; }
 .dw-mail-detail__side > .dw-mail-reply-suggest { margin: 0; }
 .dw-mail-fold { margin: 0; }
 .dw-mail-fold > summary .dw-mail-muted { display: inline; font-weight: 400; }
@@ -506,10 +509,12 @@
 .dw-mail-fold[open] > summary .dw-mail-links__quick { display: none; }
 .dw-mail-fold > .dw-mail-ai > h3:first-child, .dw-mail-fold > .dw-mail-links > h3:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (min-width: 1100px) {
-	.dw-mail-detail__grid--side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); grid-template-areas: "main side" "more side"; align-items: start; gap: var(--dw-space-3) var(--dw-space-4); }
-	.dw-mail-detail__grid--side > .dw-mail-detail__main { grid-area: main; }
-	.dw-mail-detail__grid--side > .dw-mail-detail__side { grid-area: side; }
-	.dw-mail-detail__grid--side > .dw-mail-detail__more { grid-area: more; }
+	.dw-mail-detail__grid--side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); align-items: start; gap: var(--dw-space-3) var(--dw-space-4); }
+}
+@media (max-width: 1099px) {
+	.dw-mail-detail__primary, .dw-mail-detail__secondary { display: contents; }
+	.dw-mail-detail__brief { order: -1; }
+	.dw-mail-detail__more { order: 1; }
 }
 @media (max-width: 767px) {
 	/* Phones: the actions in even columns instead of ragged rows; a single action takes the whole width. */

@@ -212,8 +212,10 @@ script = r'''
   const wait=async(test,ms)=>{for(let i=0;i<ms/100;i++){if(test())return true;await new Promise(r=>setTimeout(r,100))}return false};
   check(await wait(()=>doc().querySelectorAll('tbody tr').length===1&&frame.contentWindow.location.search.includes('aiurgent=1'),8000)&&doc().querySelector('tbody tr').textContent.includes('Ausfall')&&!overflow(),'Filtered to the urgent message');
   await load(()=>doc().querySelector('tbody tr a').click(),'message');
-  const area=doc().querySelector('#mail-ai');
+  // The result as a brief: beside the text on wide screens, above it on narrow ones; the original stays readable in full.
+  const area=doc().querySelector('#mail-ai'),brief=doc().querySelector('.dw-mail-detail__brief'),content=doc().getElementById('mail-content');
   check(area&&area.textContent.includes(T.check)&&area.textContent.includes('Kühlanlage')&&area.getBoundingClientRect().width<=frame.clientWidth&&!overflow(),'Hint area with the check notice');
+  check(brief&&brief.contains(area)&&!area.closest('details')&&(frame.clientWidth>=1100?brief.getBoundingClientRect().left>content.getBoundingClientRect().right:brief.getBoundingClientRect().bottom<=content.getBoundingClientRect().top),'The brief beside or above the text');
   await load(()=>frame.src='/mail/index/message/id/NEWID?actor=1701&tenant=1&locale=LOCALE','other message');
   const button=[...doc().querySelectorAll('#mail-ai button')].find(b=>b.textContent===T.request);
   check(button&&button.getBoundingClientRect().height>=(small?36:24)&&!overflow(),'Request button');
