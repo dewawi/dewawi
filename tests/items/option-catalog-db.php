@@ -117,9 +117,10 @@ checkImport(array_values(array_intersect_key($current, array_flip(array_map(stat
 checkImport((int)$adapter->fetchOne('SELECT deleted FROM itemopt WHERE id = ?', [$removedId]) === 1 && (int)$adapter->fetchOne("SELECT COUNT(*) FROM itemoptset WHERE parentid = ? AND title = 'Schalldämmung' AND deleted = 1", [$sirisId]) === 1, 'Removed option or group lost its history');
 checkImport($adapter->fetchAll('SELECT * FROM salesorderpos ORDER BY id') === $evidence && $foreignState() === $foreignBefore, 'Replacement changed issued positions or the foreign client');
 
-// A failing write in the middle of the replacement rolls back every list.
+// A failing write in the middle of the replacement rolls back every list. Unchanged options are not written, so the failure
+// hits the changed MAG package after the restored ARION and SIRIS lists were already written.
 $before = $catalogRows();
-$adapter->query("CREATE TRIGGER option_catalog_failure BEFORE UPDATE ON itemopt FOR EACH ROW BEGIN IF NEW.sku = 'FAT' AND NEW.parentid = ".(int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'BC15A-TIGRIS-15' AND clientid = 7")." THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'catalog failure'; END IF; END");
+$adapter->query("CREATE TRIGGER option_catalog_failure BEFORE UPDATE ON itemopt FOR EACH ROW BEGIN IF NEW.sku = 'MAG' AND NEW.parentid = ".(int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'BC15A-TIGRIS-03' AND clientid = 7")." THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'catalog failure'; END IF; END");
 try { $catalogImport($catalog); throw new RuntimeException('Catalog failure not injected'); }
 catch(Zend_Db_Exception $e) { checkImport($catalogRows() === $before && !$adapter->getConnection()->inTransaction(), 'Failed catalog replacement did not roll back'); }
 finally { $adapter->query('DROP TRIGGER option_catalog_failure'); }

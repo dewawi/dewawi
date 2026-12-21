@@ -11,6 +11,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Website-Verwaltung: Menüpunkte und Kategorien zeigen „Keine Kategorie“, „Keine Website“ und die
   Darstellungsvarianten eines Menüpunkts (Standard, Als Aktion, Hervorgehoben) übersetzt statt als interne
   Textschlüssel.
+- Artikelimport (CSV und Excel): Ein erneuter Import unveränderter Artikel und Optionen schreibt nichts mehr.
+  Änderungsdatum und -benutzer bleiben erhalten, das Ergebnis zählt diese Einträge als unverändert. Options-IDs
+  und -Reihenfolge bleiben wie bisher erhalten.
 
 ## 1.2.1 – 21.12.2026
 

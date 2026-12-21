@@ -37,7 +37,7 @@
 	$check($result['created'] === 9 && $rows['FEC']['deliverymode'] === 'factory' && $rows['FEC']['configgroup'] === 'Lüfterausführung' && $rows['FEC']['excludes'] === 'FRS' && $rows['KP']['includes'] === 'FEC; PS'
 		&& $rows['IBN']['requires'] === 'P2|HP' && $rows['P2']['recommended'] === '1' && $rows['HP']['technicalref'] === 'hydraulic_pump:P3' && $rows['AC']['deliverymode'] === null && $rows['AC']['recommended'] === null && $rows['FRS']['configgroup'] === null,'Imported option data: '.json_encode($rows,JSON_UNESCAPED_UNICODE));
 	$again = $import(array_merge([$header],$catalog));
-	$check($again['created'] === 0 && $again['updated'] === 9 && $stored() === $rows,'Re-import changed option identities or data');
+	$check($again['created'] === 0 && $again['updated'] === 0 && $again['unchanged'] === 9 && $stored() === $rows,'Re-import changed option identities or data');
 	// Invalid values name their field; nothing is stored.
 	foreach([[1,5,'werk','deliverymode','option_delivery'],[4,8,'pump:P3','technicalref','option_reference'],[8,9,'FEC; XX','includes','option_code_missing'],[6,11,'FH','requires','option_rule'],
 		[8,10,'FEC','excludes','option_rule'],[7,11,'P2||HP','requires','option_rule'],[3,7,'ja','recommended','integer']] as [$row,$column,$value,$field,$reason]) {
@@ -50,10 +50,10 @@
 	// Imports without option data columns keep the stored values; an included column with empty cells clears deliberately.
 	$columns = fn(array $keep) => array_map(fn($row) => array_values(array_intersect_key($row,array_flip(array_merge([0,1,2,3,4],array_map(fn($name) => array_search($name,$header,true),$keep))))),array_merge([$header],$catalog));
 	$plainImport = $import($columns([]));
-	$check($plainImport['updated'] === 9 && $stored() === $rows,'Import without option data columns changed the stored rules');
+	$check($plainImport['unchanged'] === 9 && $stored() === $rows,'Import without option data columns changed the stored rules');
 	$cleared = $import(array_map(fn($row) => $row[5] === 'excludes' ? $row : array_replace($row,[5 => '']),$columns(['excludes'])));
 	$after = $stored();
-	$check($cleared['updated'] === 9 && $after['FEC']['excludes'] === null && $after['KP']['includes'] === 'FEC; PS' && $after['IBN']['requires'] === 'P2|HP' && $after['FEC']['configgroup'] === 'Lüfterausführung','Empty option data column did not clear only that field');
+	$check($cleared['updated'] === count(array_filter($rows,fn($row) => $row['excludes'] !== null)) && $cleared['updated'] + $cleared['unchanged'] === 9 && $after['FEC']['excludes'] === null && $after['KP']['includes'] === 'FEC; PS' && $after['IBN']['requires'] === 'P2|HP' && $after['FEC']['configgroup'] === 'Lüfterausführung','Empty option data column did not clear only that field');
 	$import(array_merge([$header],$catalog));
 	$check($stored() === $rows,'Full re-import did not restore the option data');
 	// Rule checks on the resulting option list: a removed referenced option, an ambiguous code, nested packages (no include

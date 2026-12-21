@@ -109,17 +109,11 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		$columns = Items_Service_CsvImport::columns($this->getAdapter(), 'itemopt');
 		foreach($options as $itemId => $rows) {
 			$plan = $this->importPlan($itemId, $rows);
-			$stored = $itemId > 0 ? array_column($this->getPositions($itemId)->toArray(), null, 'id') : [];
-			$sets = $itemId > 0 ? array_column((new Items_Model_DbTable_Itemoptset(['db' => $this->getAdapter()]))->setClientId($this->getClientId())->getPositionSets($itemId)->toArray(), 'title', 'id') : [];
+			$sets = array_column($plan['storedSets'], 'title', 'id');
 			foreach($plan['options'] as $index => [$data, $id]) {
 				$result[$id ? 'updated' : 'created']++;
-				if(!$id || (int)$stored[$id]['ordering'] !== $index + 1 || (string)($sets[$stored[$id]['optsetid']] ?? '') !== (string)$data['set']) continue;
-				$same = true;
-				foreach(array_intersect_key($data, $columns) as $field => $value) {
-					$old = $stored[$id][$field];
-					$same = $same && (str_starts_with($columns[$field]['COLUMN_TYPE'], 'decimal') && $old !== null && $value !== null ? number_format((float)$old, 4, '.', '') === number_format((float)$value, 4, '.', '') : (string)$old === (string)$value);
-				}
-				if($same) $result['unchanged']++;
+				$stored = $id ? $plan['stored'][$id] : null;
+				if($stored && (int)$stored['ordering'] === $index + 1 && (string)($sets[$stored['optsetid']] ?? '') === (string)$data['set'] && self::importSame($stored, $data, $columns)) $result['unchanged']++;
 			}
 			$result['removed'] += count($plan['removed']);
 			$result['removedGroups'] += count($plan['removedSets']);
@@ -131,14 +125,16 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 	{
 		Items_Service_CsvImport::requireTransaction($this->getAdapter());
 		$setDb = (new Items_Model_DbTable_Itemoptset(['db' => $this->getAdapter()]))->setClientId($this->getClientId());
-		$result = ['created' => 0, 'updated' => 0, 'replaced' => count($options), 'removed' => 0];
+		$columns = Items_Service_CsvImport::columns($this->getAdapter(), 'itemopt');
+		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => count($options), 'removed' => 0];
 		foreach($options as $itemId => $itemRows) {
 			$itemId = $identities[$itemId] ?? $itemId;
 			$plan = $this->importPlan($itemId, $itemRows);
 			$sets = [];
+			// Options and groups that already have exactly the imported values are not written again.
 			foreach($plan['sets'] as $title => $id) {
 				$data = ['title' => (string)$title, 'parentid' => $itemId, 'ordering' => count($sets) + 1];
-				if($id) $setDb->updatePositionSet($id, $data);
+				if($id && (int)$plan['storedSets'][$id]['ordering'] !== $data['ordering']) $setDb->updatePositionSet($id, $data);
 				$sets[$title] = $id ?: (int)$setDb->addPositionSet($data);
 			}
 			$ordering = 0;
@@ -146,7 +142,9 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 				$setId = $sets[$data['set']] ?? 0;
 				unset($data['set']);
 				$data += ['parentid' => $itemId, 'itemid' => $itemId, 'optsetid' => $setId, 'masterid' => null, 'ordering' => ++$ordering];
-				if($id) {
+				if($id && self::importSame($plan['stored'][$id], $data, $columns)) {
+					$result['unchanged']++;
+				} elseif($id) {
 					$this->updatePosition($id, $data);
 					$result['updated']++;
 				} else {
@@ -194,7 +192,17 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 			if($id) $used[$id] = $id;
 			$options[] = [$data, $id];
 		}
-		return ['sets' => $sets, 'options' => $options, 'removed' => array_values(array_diff(array_column($current, 'id'), $used)), 'removedSets' => array_values(array_diff(array_column($currentSets, 'id'), array_values($sets)))];
+		return ['sets' => $sets, 'options' => $options, 'removed' => array_values(array_diff(array_column($current, 'id'), $used)), 'removedSets' => array_values(array_diff(array_column($currentSets, 'id'), array_values($sets))), 'stored' => array_column($current, null, 'id'), 'storedSets' => array_column($currentSets, null, 'id')];
+	}
+
+	// Stored values compared as the import writes them: decimals as numbers, other values as text (NULL equals empty text).
+	protected static function importSame(array $stored, array $data, array $columns): bool
+	{
+		foreach(array_intersect_key($data, $columns) as $field => $value) {
+			$old = $stored[$field];
+			if(str_starts_with($columns[$field]['COLUMN_TYPE'], 'decimal') && $old !== null && $value !== null ? number_format((float)$old, 4, '.', '') !== number_format((float)$value, 4, '.', '') : (string)$old !== (string)$value) return false;
+		}
+		return true;
 	}
 
 	// Imported options with the stored option data of the matched existing options for fields the import does not contain.

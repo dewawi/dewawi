@@ -83,6 +83,10 @@ $adapter->insert('media', ['parentid' => 50, 'module' => 'items', 'controller' =
 $mediaBefore = $adapter->fetchAll('SELECT * FROM media ORDER BY id');
 productCsv($itemDb, "sku;title;extra\nPRODUCT;Changed;technical\n");
 checkImport($mediaBefore === $adapter->fetchAll('SELECT * FROM media ORDER BY id') && $itemDb->getItem(50)['price'] === '20.0000', 'Omitted fields/media changed');
+// An identical re-import writes nothing and keeps the modification history; the CSV contract itself is unchanged.
+$writes = $adapter->writes; $stored = $itemDb->getItem(50);
+$repeat = productCsv($itemDb, "sku;title;extra\nPRODUCT;Changed;technical\n");
+checkImport($repeat['unchanged'] === 1 && $repeat['updated'] === 0 && $adapter->writes === $writes && $itemDb->getItem(50) === $stored, 'Identical CSV item re-import wrote the item: '.json_encode($repeat));
 $headers = ['sku']; $values = ['PRODUCT'];
 for($i = 1; $i <= 8; $i++) { $headers[] = 'image'.$i.'url'; $values[] = $i.'.png'; }
 $eight = implode(';', $headers)."\n".implode(';', $values)."\n";
@@ -96,7 +100,8 @@ checkImport(count($mediaDb->getMediaByContext('items', 'item', 50, 'image')) ===
 foreach(["sku;image1url\nPRODUCT;missing.png\n", "sku;image1url\nPRODUCT;../downloads/manual.pdf\n", "sku;image1title\nPRODUCT;orphan\n", "sku;image1url;image2url\nPRODUCT;1.png;1.png\n"] as $csv) invalidProduct($itemDb, $csv, 'invalid image list');
 symlink($downloads.'/manual.pdf', $images.'/escape.png');
 invalidProduct($itemDb, "sku;image1url\nPRODUCT;escape.png\n", 'media symlink escape');
-productFailure($itemDb, $eight, "CREATE TRIGGER product_import_failure BEFORE INSERT ON media FOR EACH ROW BEGIN IF NEW.url = '3.png' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'media failure'; END IF; END");
+// The failing list differs from the stored one, so the import has to replace it.
+productFailure($itemDb, str_replace(';1.png;2.png;', ';2.png;1.png;', $eight), "CREATE TRIGGER product_import_failure BEFORE INSERT ON media FOR EACH ROW BEGIN IF NEW.url = '3.png' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'media failure'; END IF; END");
 productCsv($itemDb, "sku;image1url\nPRODUCT;\n");
 checkImport(count($mediaDb->getMediaByContext('items', 'item', 50, 'image')) === 0 && count($mediaDb->getMediaByContext('items', 'item', 50, 'download')) === 1 && is_file($images.'/10.png'), 'Explicit empty image list or physical file preservation failed');
 productCsv($itemDb, "sku;media1url\nPRODUCT;\n");
@@ -280,7 +285,8 @@ foreach(['initial', 'repeat'] as $phase) {
 	$elapsed = microtime(true) - $start;
 	$readCount = $adapter->reads - $reads;
 	checkImport(count($optionDb->getPositions(50)) === 12000 && $readCount < 100, 'Large option import has missing rows or N+1 reads');
-	if($phase === 'repeat') checkImport($result['updated'] === 12000 && $result['created'] === 0, 'Large reimport lost option identities');
+	// An identical re-import keeps all option identities and writes no option again.
+	if($phase === 'repeat') checkImport($result['unchanged'] === 12000 && $result['updated'] === 0 && $result['created'] === 0 && $adapter->writes - $writes === 0, 'Large reimport lost option identities or rewrote unchanged options: '.json_encode($result).' '.($adapter->writes - $writes).' writes');
 	printf("LOAD %s: 12000 options, %.3fs, peak %.1f MiB, %d reads, %d writes\n", $phase, $elapsed, memory_get_peak_usage(true) / 1048576, $readCount, $adapter->writes - $writes);
 }
 checkImport($adapter->fetchAll('SELECT * FROM salesorderpos') === $history && $adapter->fetchRow('SELECT * FROM item WHERE id = 51') === $untouched, 'Document history or absent item changed');

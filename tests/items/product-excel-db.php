@@ -550,7 +550,7 @@ foreach(['Xls', 'Xlsx'] as $format) {
 		$import->process($book, $mapping, $preview['fingerprint']);
 		$values = $adapter->fetchAll('SELECT id, sku, title, price, quantity, optsetid FROM itemopt WHERE parentid = ? AND deleted = 0 ORDER BY ordering', [$id]);
 		checkImport(count($values) === 12000 && $values[11999]['sku'] === 'OPT12000' && $values[11999]['price'] === '2.5000', 'Large workbook values lost');
-		if($phase === 'repeat') checkImport($values === $previousValues, 'Large workbook repeat changed IDs/business values');
+		if($phase === 'repeat') checkImport($values === $previousValues && $adapter->writes === $writes, 'Large workbook repeat changed IDs/business values or wrote unchanged data: '.($adapter->writes - $writes).' writes');
 		$previousValues = $values;
 		printf("EXCEL IMPORT %s %s: preview + confirmation %.3fs, peak %.1f MiB, %d reads, %d writes\n", $format, $phase, microtime(true) - $start, memory_get_peak_usage(true) / 1048576, $adapter->reads - $reads, $adapter->writes - $writes);
 	}

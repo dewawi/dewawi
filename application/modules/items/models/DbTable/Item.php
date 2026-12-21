@@ -60,8 +60,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	}
 
 	// $keep switches to the workbook contract: these fields keep stored values for empty cells of existing items, empty tax
-	// cells of new items use the default tax rate, new items need a title, and each existing item gets a change plan so that
-	// the preview can show it and unchanged items are not written. Without $keep the CSV contract stays unchanged.
+	// cells of new items use the default tax rate and new items need a title. Without $keep the CSV contract stays unchanged.
+	// Each existing item gets a change plan so that the preview can show it and unchanged items are not written.
 	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, ?array $keep = null): array
 	{
 		$adapter = $this->getAdapter();
@@ -169,7 +169,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				foreach(['ebaycategory1' => 'category1', 'ebaycategory2' => 'category2', 'ebaystorecategory1' => 'ebaystorecategory1', 'ebaystorecategory2' => 'ebaystorecategory2'] as $source => $target) if(isset($row[$source])) $listing[$target] = $row[$source];
 				$listing = $validation->fields($listing, Items_Service_CsvImport::columns($adapter, 'ebaylisting'), $row);
 			}
-			$plan = $keep !== null && $item ? $this->importChanges($item, $data, $columns, $media, $listing, $row) + ['kept' => $kept, 'line' => $line] : null;
+			$plan = $item ? $this->importChanges($item, $data, $columns, $media, $listing, $row) + ['kept' => $kept, 'line' => $line] : null;
 			$prepared[] = [$item, $data, $media, $listing, $plan];
 			$validation->checked($row);
 		}
@@ -184,11 +184,12 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$adapter = $this->getAdapter();
 		$clientId = $this->getClientId();
 		$mediaDb = (new Application_Model_DbTable_Media(['db' => $adapter]))->setClientId($clientId);
-		$result = ['created' => 0, 'updated' => 0, 'replaced' => 0];
+		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => 0];
 		$shopColumns = (bool)array_intersect(['shopid', 'shopcatid', 'shopcategory'], self::importColumns($rows));
 		foreach($prepared as [$item, $data, $media, $listing, $plan]) {
 			if($plan && $plan['unchanged']) {
 				$identities[$data['sku']] = (int)$item['id'];
+				$result['unchanged']++;
 				continue;
 			}
 			if($item) {
