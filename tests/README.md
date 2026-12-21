@@ -22,10 +22,10 @@ Each run that starts services keeps them to itself:
 
 - a temporary directory created for the run (`tempfile.mkdtemp`/`TemporaryDirectory`);
 - a MariaDB server with its own data directory, socket, PID file and log in that directory, `--skip-networking`, and `--tmpdir` pointing into that directory for both `mariadb-install-db` and `mariadbd`. Both programs remove the temporary table files (`#sql*`) they find in their tmpdir when they start, so a shared tmpdir such as `/tmp` destroys the temporary tables of other running servers;
-- free loopback ports for PHP and fixture servers, and a separate browser profile in the run directory. Start Chromium with `TMPDIR` set to the run directory as well: it leaves `org.chromium.Chromium.*` directories in its temporary directory, which otherwise pile up in `/tmp`;
+- free loopback ports for PHP and fixture servers, and a separate browser profile in the run directory. Start Chromium with `TMPDIR` set to the run directory as well: it leaves `org.chromium.Chromium.*` directories in its temporary directory, which otherwise pile up in `/tmp`. Browsers started by chromedriver get a `scoped_dir` profile in its `TMPDIR`; end the WebDriver session (`DELETE /session/<id>`) before stopping chromedriver, otherwise the browser keeps running without a parent and its profile stays (`tests/run.py` sets `TMPDIR` for both programs and stops such browsers of its run);
 - cleanup of exactly these processes and files, also after failures. Never stop processes or delete files of other runs (no `pkill`, `killall` or wildcard deletions in `/tmp`).
 
-Suites that use the configured development database (`configs/database.ini`, for example `tests/lists/footer-http.py`) only read it and skip without one; do not point them at production data.
+Suites that use the configured development database (`configs/database.ini`, for example `tests/lists/footer-http.py`) read it, sign in as its first administrator in a new PHP session and skip without one; never point them at production data. A test copy has no `configs/database.ini`, so there they skip.
 
 ## Test lock
 
@@ -43,7 +43,67 @@ Put a time limit inside the lock, so waiting for the lock does not count against
 flock "$(git -C "$shared" rev-parse --absolute-git-dir)/dewawi-tests.lock" timeout -s INT -k 120 1800 python3 -B tests/install/migrations.py
 ```
 
-Running two to four independent suites at the same time is technically possible once every harness follows the isolation rules above, but it is not enabled yet; that requires a separate decision. Measured profile (December 2026, 20 cores): the database suites are I/O bound and use 0.1–0.2 cores at 250–400 MB (`tests/install/migrations.py` about 5 minutes, 2.3 GB written); browser suites need 1–2 GB with Chromium; `tests/mail/run.py` takes about 19 minutes, one core and up to 3.8 GB. Two simultaneous runs fit easily; three or four need a check of memory and disk throughput first.
+Running independent suites at the same time is technically possible once every harness follows the isolation rules above, but it is not enabled yet; that requires a separate decision by the user. A pilot with two slots is prepared, see [Pilot: two parallel runs](#pilot-two-parallel-runs) and the [measurements](#measurements-december-2026). `tests/mail/run.py` takes about 19 minutes, one core and up to 3.8 GB.
+
+## Runner
+
+`tests/run.py` runs one suite the way the sections above describe and is an alternative to the `flock … timeout …` line; that line stays valid:
+
+```sh
+python3 -B tests/run.py [--commit <rev> | --in <copy>] [--timeout 1800] [--log run.log] [--report runs.jsonl] -- python3 -B tests/install/migrations.py
+```
+
+- It clones `<rev>` (default `HEAD` of the shared checkout) into its own `/tmp/dewawi-run-*` directory with the `vendor` link, or runs in an existing copy given with `--in`. The clone is made before the lock is taken.
+- It holds `dewawi-tests.lock` exclusively for the run only; the time limit (default 3600 s) starts when the lock is held. At the limit, or when the runner gets SIGINT/SIGTERM, the suite gets SIGINT, after `--grace` seconds (default 120) SIGTERM, then SIGKILL; a second signal to the runner stops at once.
+- It starts the suite in its own process session and follows every descendant, also those with a session of their own (Apache) and browsers left without parent. Whatever of them still runs after the suite ended is stopped. Then it removes its run directory and the `/tmp/dewawi-*` directories that did not exist before the run and that one of its processes named on its command line. Nothing else is touched. `--keep`, or any `DEWAWI_*KEEP*` variable such as `DEWAWI_LIBRARY_KEEP=1`, keeps them for diagnosis.
+- `chromium`, `chromium-browser` and `chromedriver` run with `TMPDIR` inside the run directory (a small wrapper first in `PATH`). The suite itself keeps the system `TMPDIR`, because many harnesses accept only `/tmp/dewawi-*` sockets and directories.
+- The status is printed last and is the exit code. A run passes only with exit 0, at least one line starting with `PASS` and no line starting with `SKIP`:
+
+  | Status | Exit code | Meaning |
+  |---|---|---|
+  | `PASS` | 0 | exit 0, a `PASS` line, no `SKIP` line |
+  | `FAIL` | the suite's | the suite failed |
+  | `SKIP` | 77 | exit 0, but at least one part was skipped |
+  | `NO-PASS` | 78 | exit 0 without any `PASS` line |
+  | `TIMEOUT` | 124 | stopped at the time limit |
+  | `INTERRUPTED` | 130 | stopped by a signal |
+
+- It measures the lock wait, the run time, the CPU time of all processes, the peak memory (sum of PSS) and the number of processes, the bytes the run wrote, the peak disk use of its directories, and the processes, directories and browser temporary entries (`browser_tmp_left`) that the suite left behind. `--report` appends them as one JSON line; `--log` keeps the output with the seconds since the start on every line, which shows slow steps.
+
+The runner starts one suite. Steps of a chain (see [Suite chains and sub-steps](#suite-chains-and-sub-steps)) are run through their parent, not on their own.
+
+## Pilot: two parallel runs
+
+Only for measurements agreed with the release session, until the user decides about parallel runs. `tests/run.py --pilot` holds `dewawi-tests.lock` **shared** and one of `dewawi-tests-slot1.lock` and `dewawi-tests-slot2.lock` exclusively and exports `DEWAWI_TEST_SLOT=1|2`. So:
+
+- a pilot run and an ordinary run (exclusive lock, also the `flock` line) never overlap;
+- at most two pilot runs overlap; a third waits for a free slot.
+
+Suites that measure times or concurrency stay serial (ordinary lock), also during a pilot, so no tolerance has to be widened: the security suites `auth-http.py`, `tenant-access-http.py`, `csrf-http.py`, `session-http.py` and `route-canonical-http.py`, and tests with wall-clock limits such as `tests/items/envelope-public-db.php` and `tests/items/selection-public-concurrency-db.php` (through their parents).
+
+Before parallel runs are enabled for everybody: every harness of the affected suites follows [Test runs](#test-runs), the pilot pairs below pass unchanged, and the user agrees. Until then the lock rules above stay binding.
+
+## Measurements (December 2026)
+
+Machine with 20 cores, 62 GB memory, NVMe disk; commit `7bfa678a`; each line one run with `tests/run.py --report`. The lock wait is not included in the time.
+
+| Run | Time | CPU | Peak PSS | Written | Peak disk | Left behind |
+|---|---|---|---|---|---|---|
+| `install/migrations.py`, serial | 312 s | – | 347 MB | 2.4 GB | 1.4 GB | nothing |
+| same, InnoDB `flush_log_at_trx_commit=2`, `doublewrite=0` | 288 s | – | 344 MB | 2.2 GB | 0.9 GB | nothing |
+| same, additionally buffer pool 128 MB, log file 64 MB | 301 s | – | 445 MB | 1.8 GB | 0.9 GB | nothing |
+| `contacts/overview-http.py` (Apache, chromedriver), serial | 65 s | – | 772 MB | 2.4 GB | 0.4 GB | 2 browser temporary directories |
+| `media/run.py` (Chromium), serial | 37 s | 34 s | 481 MB | 0.2 GB | 0.5 GB | nothing |
+| `install/migrations.py` twice at once, pilot slots 1 and 2 | 462 s / 465 s | 47 s each | 340 MB each | 2.3 GB each | 1.1 GB each | nothing |
+| `contacts/overview-http.py` and `install/migrations.py` at once, pilot | 69 s and 309 s | 52 s and 44 s | 697 MB and 342 MB | 2.5 GB and 2.4 GB | 0.4 GB and 1.1 GB | 2 browser temporary directories (removed) |
+| `media/run.py`, third pilot run, waited for a free slot | 44 s | 25 s | 420 MB | 0.2 GB | 0.5 GB | nothing |
+
+Findings:
+
+- **The lock wait dominates.** On the evening of the measurement 25–30 runs waited for `dewawi-tests.lock`; each measured run waited 5–31 minutes for a run of 0.5–8 minutes.
+- **Two parallel runs are isolated.** A browser suite (Apache, chromedriver) and a database suite ran side by side as fast as alone. Two identical runs of `tests/install/migrations.py` (same prefixes, database names and checks) passed with 601 checks each, without leftovers. Each took about 50 % longer than alone, but both finished in 465 s instead of 624 s one after the other. The database suites wait on the disk, not on the CPU (47 s CPU in 462 s).
+- **InnoDB settings for tests are not adopted.** Without flushing the log at every commit and without the doublewrite buffer, `tests/install/migrations.py` ran 4–8 % faster, within the variance of the runs. 243 of its 309 s are the replay of the real migration catalog with its table rebuilds, and InnoDB writes and syncs the files of rebuilt tables independently of these settings. Both settings keep transactions, locks and DDL semantics and only lose data on an operating system crash, so they would not weaken the tests; the gain does not justify changing the server options of about 50 harnesses. The current `--innodb-buffer-pool-size=32M --innodb-log-file-size=8M` stays.
+- **Chromium temporary files.** A browser that ends normally leaves nothing. What piles up in `/tmp` (on 21 December 2026 about 2,700 `org.chromium.Chromium.*` directories with 18 GB, and 31 headless browsers without parent, some 9 days old) comes from browsers started by chromedriver that were not ended with their WebDriver session, and from browsers stopped by a time limit. `tests/contacts/overview-http.py` leaves two such directories per run; under `tests/run.py` they land in the run directory and are removed.
 
 ## Stopping a run and leftovers
 
@@ -57,6 +117,7 @@ A passing suite proves only what it covers. Name the suites you ran; a few suite
 - **Before a local commit:** additionally the isolated database, HTTP and browser suites of the affected flows from a test copy of the commit, under the test lock. Schema changes always include `tests/install/migrations.py`.
 - **After integrating several sessions' commits:** rerun the suites of all touched modules on the combined commit; order- or date-dependent failures show up only there.
 - **Release acceptance:** every suite of the release scope on the release commit, including migrations, package build and its runtime tests, each passed in one run. There is no single runner for this; keep the list of suites and results with the release task.
+- **Choosing the suites of a change:** start from the changed files and find the tests that load them, for example `git grep -l -e 'Mail_Service_Folders' -e 'mail/folders' -- tests`; run each hit that is a step through its parent (below). Shared code such as `DEEC_*`, `global.js`, layouts or the bootstrap affects the suites of every module that uses it.
 - **MariaDB versions:** `tests/install/migrations.py` and `tests/admin/update-worker.py` use another server installation with `DEWAWI_MARIADB_TEST_BASEDIR=/path/to/mariadb`.
 
 ## Suite chains and sub-steps
@@ -67,6 +128,8 @@ About 250 scripts are steps of a larger suite and expect arguments such as a soc
 - `tests/items/technical-data.py`: technical data, selection and inquiry browser steps; `--php-only`, `--selection-storage-only`, `--envelope-revisions-only`, `--bergcold-public-only`, `--bergcold-selection-only`, `--bergcold-attributes-only`, `--article-files-only` and `--inquiry-technical-only` run single parts.
 - `tests/translations/acceptance-suites.py` and `tests/ui/button-release-audit.py` repeat several existing suites.
 - `tests/admin/update-worker.py` loads the other `tests/admin/update-*.py` steps (database, storage, hosting, baseline, shop integration); they are not started on their own.
+
+A step is recognisable by a guard at its start that demands a disposable socket, work directory or port from its parent (for example `/tmp/dewawi-mail-*`), or by reading `sys.argv[1]`/`$argv[1]` without a default; started alone it stops with that message or an `IndexError`. `grep -rl '<file name>' tests` finds its parent. In an acceptance, run a chain or the suites it repeats, not both: `tests/translations/acceptance-suites.py` and `tests/ui/button-release-audit.py` repeat suites that otherwise run on their own.
 
 ## Commit lock
 
