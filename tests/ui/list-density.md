@@ -40,6 +40,7 @@ Gilt für jede Tabelle aus `list/list.phtml` (`.dw-table-wrap[data-list-id]`). A
    | `text`, `link`, `contact`, `address`, `callback` | teilen sich die Restbreite nach Inhaltslänge, Umbruch zwischen Wörtern |
    | `dw-col-title`, `contact`, `address`, `dw-col-email`, `dw-col-url` | ab 1024 px dürfen lange Namen/Token auch im Wort umbrechen, damit die Tabelle in die Breite passt; Titel/Kontakt min. 4,5 rem |
    | `editable_note` | 9 rem (min. 6,5 rem), höchstens drei Zeilen; voller Text im Editor |
+   | `dw-col-notes-wide` (Vorgänge) | Notizen als laufende Arbeitsnotiz: ab 1024 px nur aus freiem Platz bis 30 rem (`clamp(13rem, 100vw - 69rem, 30rem)`: 1280 px ≈ 13 rem, 1440 px ≈ 21 rem, ab ≈ 1590 px 30 rem), darunter 13 rem (min. 11 rem); höchstens acht Zeilen; Editor mind. 22 Zeilen (auf niedrigen Fenstern 70 % der Fensterhöhe), weiter vergrößerbar |
    | `dw-col-monitoring` (UI6) | unter 1024 px min. 12 rem; ab 1024 px 14 % nur aus freiem Platz, die Tabelle passt weiter (siehe `quote-monitoring.md`) |
 
 2. **Mengen sind `number`.** Neue Mengen-/Zahlenspalten verwenden `'type' => 'number'`
@@ -115,7 +116,9 @@ EN 1280, Kopfbereich), `table-view/` (390/768 auf die Tabelle gescrollt), `compa
   Seitenüberlauf, nichts abgeschnitten, Controls erreichbar, Aktionen einzeilig, keine Wortbrüche
   im Kopf und außerhalb der Token-Spalten, ab 1280 px kein horizontales Scrollen, einfache Listen
   ≤ 56 px), Paginationstexte, AJAX-Seitenwechsel, Notiz per Tab/Enter mit vollem Text und Fokus
-  (1280/390), Fokus scrollt verdeckte Aktionen in die Ansicht. `--measure-only` misst ohne Assertions.
+  (1280/390), Fokus scrollt verdeckte Aktionen in die Ansicht, breite Vorgangsnotizen (Breite je
+  Bildschirm, acht Zeilen mit Umbrüchen, Editor ≥ 20 Zeilen mit vollem Text, vergrößerbar; Angebote
+  behalten drei Zeilen). `--measure-only` misst ohne Assertions.
 - Bewusst angepasste Präsentationsverträge: `list-buttons.py --mobile` (Auto-Layout und
   einzeilige Aktionen statt B11-Zweispaltigkeit), `standard-area-browser.py` (die mobile
   44-px-Touchgröße darf die Aktionsspalte einer scrollenden Tabelle verbreitern; Seitenbreite,

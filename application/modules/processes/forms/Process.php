@@ -66,7 +66,7 @@ class Processes_Form_Process extends DEEC_Form
 			'format' => ['type' => 'string'],
 			'attribs' => [
 				'cols' => 45,
-				'rows' => 6,
+				'rows' => 20,
 			],
 			'tab' => 'overview',
 			'col' => 12,

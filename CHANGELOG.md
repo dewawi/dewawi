@@ -72,6 +72,10 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 - E-Mail: Nachrichtenansicht „Auf einen Blick“: Das KI-Ergebnis steht mit Vorgang und Frist oben in der
   Seitenspalte (auf schmalen Bildschirmen über dem Text), der Antwortvorschlag darunter; der Originaltext
   bleibt vollständig, nichts wird automatisch gesendet.
+- Vorgänge: Die Spalte *Notizen* der Vorgangsübersicht nutzt auf breiten Bildschirmen bis etwa 480 px (sonst den
+  Platz, den die übrigen Spalten lassen) und zeigt bis zu acht statt drei Zeilen. Der Editor in der Liste bietet
+  etwa 22 Zeilen und bleibt vergrößerbar; das Notizfeld eines Vorgangs zeigt 20 statt 6 Zeilen. Inhalte,
+  Speichern und die Notizen anderer Listen bleiben unverändert ([tests/ui/list-density.md](tests/ui/list-density.md)).
 
 ### Fehlerbehebungen
 

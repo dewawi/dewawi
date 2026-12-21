@@ -211,6 +211,33 @@ def interactions(driver, origin):
                                'b.focus(); var r = b.getBoundingClientRect(), w = wrap.getBoundingClientRect(); return r.left >= w.left - 1 && r.right <= w.right + 1;')
         check(reach, f'{width}: focused row action is scrolled into the table view')
 
+    # Wide process notes: 30rem where the screen has room, eight lines in the row, an editor of at least 20 lines that
+    # keeps its full text and can still be enlarged; other lists keep the narrow three-line notes.
+    for width, minimum, maximum in ((1920, 380, 480), (1440, 300, 400), (1280, 200, 260), (390, 170, 260)):
+        driver.width = width
+        driver.emulate_viewport(width, VIEWPORT.get(width, 1000))
+        load(driver, origin, '/processes/process', 'de_DE')
+        notes = driver.execute('window.lock = () => ({ok: true}); window.unlock = () => ({ok: true});'
+                               'var n = [...document.querySelectorAll("td.dw-col-notes-wide .dw-editable-note")].find(x => x.getAttribute("data-value").split("\\n").length > 20);'
+                               'if (!n) return null; n.setAttribute("data-ui5-note", ""); var s = getComputedStyle(n), lines = Math.round(n.clientHeight / parseFloat(s.lineHeight));'
+                               'return [n.getBoundingClientRect().width, lines, n.scrollHeight > n.clientHeight + 1, s.whiteSpace];')
+        if not notes:
+            failures.append(f'{width}: no long process note in the wide notes column')
+            continue
+        check(minimum <= notes[0] <= maximum, f'{width}: process notes are {notes[0]:.0f}px wide, expected {minimum}–{maximum}px')
+        check(notes[1] == 8 and notes[2] and notes[3] == 'pre-wrap', f'{width}: long process note shows {notes[1]} lines (clamped {notes[2]}, {notes[3]}), expected eight with line breaks')
+        driver.execute('document.querySelector("[data-ui5-note]").focus();')
+        driver.keys('enter')
+        editor = driver.execute('var n = document.querySelector("[data-ui5-note]"), e = n.nextElementSibling, s = getComputedStyle(e);'
+                                'if (!e || !e.matches("textarea.editableValue")) return null; var h = e.offsetHeight, lines = Math.floor((e.clientHeight - 12) / parseFloat(s.lineHeight));'
+                                'var full = e.value === n.getAttribute("data-value"), focused = document.activeElement === e; e.style.height = (h + 200) + "px";'
+                                'return [full, focused, lines, s.resize, e.offsetHeight - h];')
+        check(editor is not None and editor[0] and editor[1], f'{width}: Enter opens the process note editor with the full text and focus ({editor})')
+        check(editor is not None and editor[2] >= 20 and editor[3] == 'vertical' and editor[4] == 200, f'{width}: process note editor shows {editor and editor[2]} lines, resize {editor and editor[3]}')
+    load(driver, origin, '/sales/quote', 'de_DE')
+    quote = driver.execute('var n = document.querySelector("td .dw-editable-note"); return [document.querySelectorAll(".dw-col-notes-wide").length, getComputedStyle(n).webkitLineClamp];')
+    check(quote == [0, '3'], f'quote notes keep the narrow three-line column ({quote})')
+
 
 with tempfile.TemporaryDirectory(prefix='dewawi-ui5-') as directory:
     env = dict(os.environ, DEWAWI_ICON_TEST_SESSIONS=directory)

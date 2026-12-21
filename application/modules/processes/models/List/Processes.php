@@ -33,6 +33,7 @@ class Processes_Model_List_Processes extends DEEC_List
 				'name' => 'notes',
 				'label' => 'PROCESSES_NOTES',
 				'type' => 'editable_note',
+				'class' => 'dw-col-notes-wide',
 				'empty_label' => 'TOOLBAR_NEW',
 			],
 			[

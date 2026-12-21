@@ -1291,6 +1291,29 @@ select[aria-busy="true"] {
   resize: vertical;
 }
 
+/* Wide notes (dw-col-notes-wide, e.g. processes): where the notes carry the working record of a row, the column shows
+   up to eight lines and the editor about 22 lines (still resizable). On wide screens the column takes the room the other
+   columns leave, up to 30rem; titles and contacts keep about 6.5rem from 1280px on. Narrower screens scroll the table. */
+.dw-table-wrap[data-list-id] > .dw-table .dw-col-notes-wide {
+  width: 13rem;
+  min-width: 11rem;
+}
+
+@media (min-width: 1024px) {
+  .dw-table-wrap[data-list-id] > .dw-table .dw-col-notes-wide {
+    width: clamp(13rem, 100vw - 69rem, 30rem);
+  }
+}
+
+.dw-table-wrap[data-list-id] .dw-col-notes-wide .dw-editable-note {
+  -webkit-line-clamp: 8;
+}
+
+.dw-table-wrap[data-list-id] .dw-col-notes-wide textarea.editableValue {
+  min-height: min(calc(22 * 1.45em + 14px), 70vh);
+  line-height: 1.45;
+}
+
 /* Monitoring cells (quotes): one status badge with its date, the next step, details, muted facts and direct links.
    The column keeps room for a status and a short date line; longer values wrap between their words. */
 .dw-table-wrap[data-list-id] > .dw-table td.dw-col-monitoring {
