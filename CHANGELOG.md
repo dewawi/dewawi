@@ -33,8 +33,9 @@ Gesamtupdate): `001-mail-suggest-revision.sql` ergänzt `mailsuggest` um die lee
   nächsten Lauf des KI-Workers (bis zu 5 Minuten). Das Ergebnis erscheint ohne Neuladen; Eingaben, Entwürfe
   und andere Tabs bleiben nutzbar. Dieselbe Verarbeitung wie im Worker mit Tageslimit, Mandantenschlüssel und
   Rechteprüfung vor und nach dem Aufruf; Doppelklick, zweites Fenster oder gleichzeitiger Worker lösen genau
-  einen Aufruf aus. Sind Tageslimit, Störung oder Abschaltung der Grund, bleibt die Anfrage mit verständlichem
-  Hinweis in der Warteschlange; Massenprüfungen laufen weiter im Hintergrund. Siehe
+  einen Aufruf aus. Fragen mehrere Benutzer im selben Moment, wartet eine Anfrage bis zu 10 Sekunden auf einen
+  freien Platz statt auf den nächsten Lauf. Sind Tageslimit, Störung oder Abschaltung der Grund, bleibt die
+  Anfrage mit verständlichem Hinweis in der Warteschlange; Massenprüfungen laufen weiter im Hintergrund. Siehe
   [docs/mail-inbox.md](docs/mail-inbox.md#ai-hints-e41).
 - E-Mail: KI-Schnellfilter über der Liste (*Werbung*, *Nicht geprüft*, *Fehlgeschlagen*, *Dringend*,
   *Rückmeldung nötig*) mit einem Klick und ohne Neuladen; wartende, laufende und fehlgeschlagene Prüfungen

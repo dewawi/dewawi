@@ -124,8 +124,9 @@ final class Mail_Service_AiWorker
 	 * Runs $work for a user who waits for it (now(), Mail_Service_Suggest::now()) in a free slot (SLOTS: named locks of the
 	 * database server, per installation, released at the end and when the connection ends), so a crowd of requests never
 	 * holds more calls than that; while all are taken it waits up to SLOT_WAIT seconds for one (a call of another user
-	 * usually ends by then; no slot is held while waiting). The request goes on when the user leaves the page and may take up to
-	 * INTERACTIVE_TIME seconds (the provider's time limit and the reading before and after it).
+	 * usually ends by then; no slot is held while waiting, and only one request of a user waits). The request goes on when the
+	 * user leaves the page and may take up to INTERACTIVE_TIME seconds (the provider's time limit and the reading before
+	 * and after it).
 	 * @return string what $work returns, busy when no slot became free
 	 */
 	public static function interactive(Zend_Db_Adapter_Abstract $db, int $clientId, int $userId, callable $work): string
@@ -142,20 +143,31 @@ final class Mail_Service_AiWorker
 			foreach ($held as $name) $db->fetchOne('SELECT RELEASE_LOCK(?)', [$name]);
 			$held = [];
 		};
+		$waiter = "$base-w$userId";
+		$waiting = false;
+		$leave = static function () use ($db, $waiter, &$waiting): void {
+			if ($waiting) $db->fetchOne('SELECT RELEASE_LOCK(?)', [$waiter]);
+			$waiting = false;
+		};
 		// Also after a fatal error (the time limit), where finally does not run and a persistent connection would keep the locks.
-		register_shutdown_function(static function () use ($release): void { try { $release(); } catch (Throwable) {} });
+		register_shutdown_function(static function () use ($release, $leave): void { try { $release(); $leave(); } catch (Throwable) {} });
 		try {
 			$until = microtime(true) + self::SLOT_WAIT;
 			while (!$take("$base-u$userId-", self::SLOTS['user']) || !$take("$base-c$clientId-", self::SLOTS['tenant']) || !$take("$base-i-", self::SLOTS['installation'])) {
 				$release();
-				if (microtime(true) >= $until) return 'busy';
+				// One request of a user waits at a time: another one is left to the cron at once instead of keeping a web
+				// process per message.
+				$waiting = $waiting || (int)$db->fetchOne('SELECT GET_LOCK(?, 0)', [$waiter]) === 1;
+				if (!$waiting || microtime(true) >= $until) return 'busy';
 				usleep(200000);
 			}
+			$leave();
 			ignore_user_abort(true);
 			set_time_limit(self::INTERACTIVE_TIME);
 			return $work();
 		} finally {
 			$release();
+			$leave();
 		}
 	}
 

@@ -1466,7 +1466,8 @@ calls are limited by named database locks (`GET_LOCK`, the name contains a hash 
 name): at most 1 per user, 3 per tenant and 6 per installation at the same time, each held only for
 the call and released at its end; with all slots in use the request waits up to 10 seconds for a free one
 (`SLOT_WAIT`; a call of another user usually ends by then, so a few colleagues asking at the same moment
-are all answered within seconds) and then stays queued for the worker
+are all answered within seconds; only one request of a user waits, a further one of the same user at that
+moment is queued at once) and then stays queued for the worker
 (*Gerade laufen viele KI-Anfragen. Der Vorschlag wird in wenigen Minuten im Hintergrund geschrieben
 …*). The request may run up to
 120 seconds (`set_time_limit` only for it; provider timeout 60 seconds). A provider error, timeout or
@@ -1781,8 +1782,8 @@ of inboxes the user may check there (moving stays limited to the list of one mai
    update never calls the API; the web interface calls it for mail content only for a request a
    person made for one message (immediate processing, see above) and for the explicit connection
    test of the setup page. **Updates from the browser:** every web request holds the shared update
-   gate, also during an immediate AI call (at most 75 seconds, plus up to 10 seconds waiting for a free
-   slot); an update started from the browser
+   gate, also during an immediate AI call (the provider call at most 60 seconds, the whole request at most
+   120 seconds, plus up to 10 seconds waiting for a free slot); an update started from the browser
    waits only 8 seconds for running requests and may therefore end with *busy* while such a call
    runs (start again a moment later), while an update from the terminal waits up to 300 seconds.
 2. **Schedule, once per installation.** One cron entry as the user that runs the mail retrieval

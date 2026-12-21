@@ -5,7 +5,7 @@ display in Chromium, several users of one tenant at the same time, and the backg
 runs (each run stands for one start of mail-ai.php) with a large selection of ticked messages, new arrivals of two
 tenants and an immediate request while a run is busy. Checked as well: exactly one call per request, the slots, the order
 (arrivals before the selection, tenants in turn), that requests of several users wait briefly for a free slot of their
-tenant instead of the next run, and that nothing is lost. Synthetic data only."""
+tenant instead of the next run while only one request of a user waits, and that nothing is lost. Synthetic data only."""
 from pathlib import Path
 import http.cookiejar
 import http.server
@@ -241,6 +241,31 @@ echo json_encode(['boxes' => $boxes, 'answer' => $answer, 'older' => $older, 'ac
           f'The cron writes the rest, each exactly once: {left["suggested"]} {states}')
     measured['parallel'] = {'users': len(USERS), 'written_at_once': len(written), 'queued_for_cron': len(queued), 'call_starts': [round(value, 2) for value in starts],
                             'answers': sorted(round(item['end'] - t0, 2) for item in outcome.values())}
+
+    # --- One user, three messages at the same moment (three windows): one call, one request waits for it, the third goes to
+    #     the cron at once instead of keeping a web process waiting --------------------------------------------------------------
+    php(f"$db->query('DELETE FROM mailsuggest WHERE mailboxid = {boxes['1']}'); echo 'null';")
+    windows = [Session(USERS[0]) for _ in range(3)]
+    forms = [window.ask(message) for window, message in zip(windows, answer[1:4])]
+    standin(default={'status': 'ok', 'delay': PROVIDER})
+    outcome, barrier = {}, threading.Barrier(3)
+
+    def window(index):
+        barrier.wait()
+        begin = time.time()
+        status, body, _ = windows[index].suggest(forms[index])
+        outcome[index] = {'took': time.time() - begin, 'status': status, 'written': 'data-mail-reply-suggest>' in body, 'queued': 'data-mail-reply-suggest-poll' in body}
+    threads = [threading.Thread(target=window, args=(index,)) for index in range(3)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    written = sorted(item['took'] for item in outcome.values() if item['written'])
+    queued = [item['took'] for item in outcome.values() if item['queued']]
+    check(all(item['status'] == 200 for item in outcome.values()) and len(written) == 2 and len(queued) == 1 and queued[0] < 1 and written[1] < 2 * PROVIDER + 2
+          and len(lines(calls_log)) == 2, f'One user: one call, one waiting, the third left to the cron at once: {outcome}')
+    check(cron()['suggested']['calls'] == 1 and len(lines(calls_log)) == 3, 'The cron writes the third')
+    measured['one_user_three_windows'] = {'written': [round(value, 2) for value in written], 'queued': [round(value, 2) for value in queued]}
 
     # --- Background: a selection of 110 messages, new arrivals of two tenants in every run ------------------------------------
     php(f"$db->update('mailbox', ['aimode' => 'auto'], ['id IN (?)' => [{boxes['1']}, {boxes['2']}]]); echo 'null';")
