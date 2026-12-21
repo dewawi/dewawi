@@ -7,15 +7,15 @@ $this->headTitle($this->title);
 <?php if($this->yearlyTurnover) : ?>
 	<h3><?php echo $this->translate('STATISTICS_TURNOVER_YEARS'); ?></h3>
 	<?php if(!empty($this->chartImages['turnover-yearly'])) : ?>
-		<img src="data:image/png;base64,<?php echo $this->chartImages['turnover-yearly']; ?>" alt="<?php echo $this->translate('STATISTICS_TURNOVER_YEARS'); ?>">
+		<img class="dw-chart-image dw-chart-image--natural" src="data:image/png;base64,<?php echo $this->chartImages['turnover-yearly']; ?>" alt="<?php echo $this->translate('STATISTICS_TURNOVER_YEARS'); ?>">
 	<?php endif; ?>
 <?php endif; ?>
 
 <h3><?php echo $this->translate('STATISTICS_TURNOVER_MONTHS'); ?></h3>
-<img src="data:image/png;base64,<?php echo $this->chartImages['turnover']; ?>" alt="<?php echo $this->translate('STATISTICS_TURNOVER_MONTHS'); ?>">
+<img class="dw-chart-image dw-chart-image--natural" src="data:image/png;base64,<?php echo $this->chartImages['turnover']; ?>" alt="<?php echo $this->translate('STATISTICS_TURNOVER_MONTHS'); ?>">
 
 <h3><?php echo $this->translate('STATISTICS_TURNOVER_CUSTOMER_GROUPS'); ?></h3>
-<img src="data:image/png;base64,<?php echo $this->chartImages['turnover-category']; ?>" alt="<?php echo $this->translate('STATISTICS_TURNOVER_CUSTOMER_GROUPS'); ?>">
+<img class="dw-chart-image dw-chart-image--natural" src="data:image/png;base64,<?php echo $this->chartImages['turnover-category']; ?>" alt="<?php echo $this->translate('STATISTICS_TURNOVER_CUSTOMER_GROUPS'); ?>">
 
 <?php if($this->yearlyTurnover) : ?>
 	<h3><?php echo $this->translate('STATISTICS_TURNOVER_YEARS'); ?></h3>

@@ -2,7 +2,6 @@
 	'ACTIONS_CREATE_TASK' => 'Create task',
 	'ACTIONS_GENERATE_TASK' => 'Generate task',
 	'TASK' => 'Task',
-	'TASKS' => 'Tasks',
 	'TASKS_ID' => 'ID',
 	'TASKS_NEW_TASK' => 'New task',
 	'TASKS_TITLE' => 'Title',

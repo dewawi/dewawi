@@ -4,7 +4,6 @@
 	'ACTIONS_GENERATE_TASK' => 'Aufgabe generieren',
 	//Processes
 	'TASK' => 'Aufgabe',
-	'TASKS' => 'Aufgaben',
 	'TASKS_ID' => 'ID',
 	'TASKS_NEW_TASK' => 'Neue Aufgabe',
 	'TASKS_TITLE' => 'Titel',

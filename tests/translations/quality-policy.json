@@ -70,6 +70,7 @@
     "shops/shops.php",
     "statistics/common.php",
     "statistics/statistics.php",
+    "tasks/common.php",
     "tasks/tasks.php",
     "users/common.php",
     "users/user.php"
@@ -83,6 +84,7 @@
     "purchases_common",
     "sales_common",
     "statistics_common",
+    "tasks_common",
     "users_common"
   ],
   "exceptions": [

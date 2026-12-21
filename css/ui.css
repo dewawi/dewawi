@@ -3318,6 +3318,12 @@ cursor: default;
   height: auto;
 }
 
+/* Wide statistics charts keep their drawn size and shrink with small screens instead of widening the page. */
+.dw-chart-image--natural {
+  width: auto;
+  max-width: 100%;
+}
+
 /* Modal window */
 
 #fade { /*--Transparent background layer--*/
