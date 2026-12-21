@@ -261,8 +261,15 @@ a {
   gap: var(--dw-space-4);
 }
 
+/* Detail pages reserve the side column only when it has actions; otherwise the form uses the full width. */
 .dw-page-layout--detail {
-  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1200px) {
+  .dw-page-layout--detail:has(> .dw-page-aside) {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
 }
 
 .dw-page-layout--with-sidebar {

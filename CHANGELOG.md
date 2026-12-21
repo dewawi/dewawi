@@ -41,6 +41,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
   außerhalb der Einsatzgrenzen – statt eines allgemeinen Texts. Frost- und Glykolhinweise haben Vorrang;
   Empfehlungen, Reihenfolge und gespeicherte Nachweise bleiben unverändert. Siehe
   [Produktauswahl](docs/product-selection.md#technically-suitable-recommendation).
+- Detailseiten ohne Aktionen (z. B. Aufgaben, Vorgänge, Artikel, Preisregeln, Kampagnen, Benutzer und
+  Einstellungen) zeigen keine leere Aktionsspalte mehr; das Formular nutzt die volle Breite. Seiten mit Aktionen
+  behalten die Spalte wie bisher.
 
 ### Fehlerbehebungen
 

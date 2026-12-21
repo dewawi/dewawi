@@ -153,11 +153,13 @@ $currentDate = $date->get(Zend_Date::WEEKDAY) . ', '
 					</div>
 				</main>
 
-				<aside class="dw-page-aside">
-					<div id="actions" class="dw-actions-card">
-						<?php echo $this->Actions(); ?>
-					</div>
-				</aside>
+				<?php // Module helpers print their actions; the side column appears only when there are some.
+				ob_start(); echo $this->Actions(); $actionsHtml = trim(ob_get_clean()); ?>
+				<?php if ($actionsHtml !== '') : ?>
+					<aside class="dw-page-aside">
+						<div id="actions" class="dw-actions-card"><?php echo $actionsHtml; ?></div>
+					</aside>
+				<?php endif; ?>
 			</div>
 
 		<?php elseif ($isContactsIndex || $isItemsIndex || $isAdminIndex) : ?>
