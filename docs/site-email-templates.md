@@ -20,8 +20,10 @@ Status 2026-12-21. Proposal for decision; nothing below is implemented.
 
 ## Security and compatibility
 
-- Body HTML goes through `DEEC_HtmlSanitizer` on save. Placeholders stay a fixed list and their values stay escaped; templates never execute code or load remote content.
-- Only users with the website administration right of the tenant edit templates, with CSRF protection. Lookups are always scoped to the tenant and to a website of that tenant. A template of another tenant or website is never used.
+- Body HTML goes through `DEEC_HtmlSanitizer` on save. The subject is stored as plain text without HTML or control characters; header injection stays blocked by the mailer's header encoding, which must not be bypassed. Placeholders stay a fixed list and their values stay escaped; templates never execute code or load remote content.
+- Only users with the website administration right of the tenant edit templates, with CSRF protection. On save, the server checks that the website belongs to the owner tenant of the website module and is not deleted. Sending resolves website and template through the same owner and falls back to `shopid = 0` of that tenant only. A template of another tenant or website is never used.
+- The tab reads and writes only rows with `module = 'shops'` and a controller from the fixed list (`checkout`, `contact`, `inquiry`), so manipulated ids cannot reach the templates of other modules. "Standard verwenden" deletes only the website's own row (`shopid > 0`), never the default.
+- The preview uses sample data only, sends nothing and shows no real customer or order data. It is rendered through the same sanitizer in a sandboxed `iframe`.
 - Sender, SMTP account and suppression list stay as they are (`shop.emailsender`, `DEEC_Mail_Smtp`, e-mail suppression).
 - The other modules' document templates (`emailtemplate` rows of sales, purchases, processes, campaigns) are not affected: they keep `shopid = 0`.
 

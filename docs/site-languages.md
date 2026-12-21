@@ -21,7 +21,10 @@ Language versions stay separate websites: separate pages, menus, slugs, themes a
 
 ## Security and compatibility
 
-- Only published content of active websites of the same tenant is ever linked. Drafts, previews and unpublished pages never appear, and the links are built with the existing slug and canonical helpers.
+- `shop.languageof` is checked on save: same tenant, active, not deleted, another language, and the target is itself a main website (`languageof` empty). Groups have one level, without chains or cycles. `page.languageof` may only point to a page of a website of the same group and tenant.
+- Only published content of active websites of the same tenant is ever linked. Output checks every link again and leaves out invalid ones, also after later changes of groups, tenants or deletions; deleted tenants and websites are treated like everywhere else on the public site. Drafts, previews and unpublished pages never appear.
+- The `hreflang` value comes from the list of supported locales and is escaped; `href` is built only with the existing slug and canonical helpers. The language switch consists of ready links built on the server, not a redirect endpoint with a target parameter.
+- "Sprachversion anlegen" copies unpublished within the same tenant. Media references of the blocks stay tenant media and are delivered publicly only as published files, as today.
 - Existing websites are unchanged until a group is configured: both columns start empty.
 
 ## Needs
