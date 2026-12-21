@@ -294,7 +294,6 @@ return array(
 	'SHOPS_APPLICATION_AREAS' => 'Applications and areas of use:',
 	'SHOPS_PRICE_ON_REQUEST' => 'Price on request',
 	'SHOPS_DISCOUNT_INQUIRY' => 'Send us an inquiry for your individual discount!',
-	'SHOPS_DELIVERY_IN_STOCK' => 'Availability: In stock',
 	'SHOPS_ALREADY_INCLUDED' => 'already included',
 	'SHOPS_PERFORMANCE_REVIEW' => 'The calculated capacity is below your requirement. A manual review is required.',
 	'SHOPS_SELECT_DEVICE' => 'Select this unit',

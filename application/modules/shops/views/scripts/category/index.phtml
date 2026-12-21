@@ -302,9 +302,6 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 											<?php echo $this->translate('SHOPS_SHIPPING_COSTS'); ?>
 										</a>
 									<?php endif; ?>
-									<span style="font-size: 0.8rem;"><?php echo $this->translate('SHOPS_DELIVERY_IN_STOCK'); ?></span>
-
-
 								</div>
 								<?php if($inquiryEnabled) : ?>
 									<?php $itemSelection = empty($categorySelection['available']) ? ($this->selection['items'][$itemId] ?? null) : null; ?>

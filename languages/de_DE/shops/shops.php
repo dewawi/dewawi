@@ -293,7 +293,6 @@
 	'SHOPS_APPLICATION_AREAS' => 'Anwendungs- und Einsatzgebiete:',
 	'SHOPS_PRICE_ON_REQUEST' => 'Auf Anfrage',
 	'SHOPS_DISCOUNT_INQUIRY' => 'Für Ihren individuellen Rabatt senden Sie uns einfach eine Anfrage!',
-	'SHOPS_DELIVERY_IN_STOCK' => 'Lieferzeit: Auf Lager',
 	'SHOPS_ALREADY_INCLUDED' => 'bereits enthalten',
 	'SHOPS_PERFORMANCE_REVIEW' => 'Die berechnete Leistung liegt unter Ihrer Anforderung. Eine manuelle Prüfung ist erforderlich.',
 	'SHOPS_SELECT_DEVICE' => 'Dieses Gerät auswählen',

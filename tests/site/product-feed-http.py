@@ -2,7 +2,8 @@
 
 Run with: python3 -B tests/site/product-feed-http.py (temporary MariaDB, loopback PHP server, synthetic data only).
 Both carry only values the item really has: no assumed stock, quantity, condition or shipping costs, the website name is
-no brand and the manufacturer no brand of its own; a price only with amount and currency, formatted with two decimals."""
+no brand and the manufacturer no brand of its own; a price only with amount and currency, formatted with two decimals.
+The product list states no delivery time either."""
 import json
 import re
 import sys
@@ -60,6 +61,10 @@ INSERT INTO media (parentid, module, controller, type, title, url, ordering, cli
     product = next((data for data in blocks if data.get('@type') == 'Product'), None)
     check(status == 200 and product and product.get('sku') == 'CH-5', 'Product data missing: %s %s' % (status, blocks))
     check('brand' not in product, 'Manufacturer given as brand: %s' % product)
+
+    # The product list claims no delivery time or stock either.
+    status, body = public(site, '/chillers')
+    check(status == 200 and 'Chiller 5 kW' in body and 'Lieferzeit' not in body and 'Auf Lager' not in body, 'Category list invents availability: %s' % status)
 
     check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
     print('PASS: %d product feed checks' % checks)

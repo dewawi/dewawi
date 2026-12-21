@@ -69,6 +69,8 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Währung, mit zwei Nachkommastellen.
 - Websites: Die Titelleiste einer Kategorie- oder Tag-Kopfzeile verdeckt nicht mehr Navigation und Brotkrumen,
   wenn die Kopfzeile nur Text oder ein kleines Bild enthält; ohne Bild steht der Titel unter dem Text.
+- Websites: Die Produktliste einer Kategorie zeigt nicht mehr bei jedem Produkt „Lieferzeit: Auf Lager“, ohne
+  dass Bestand oder Lieferzeit bekannt sind.
 - Artikelimport (CSV und Excel): Ein erneuter Import unveränderter Artikel und Optionen schreibt nichts mehr.
   Änderungsdatum und -benutzer bleiben erhalten, das Ergebnis zählt diese Einträge als unverändert. Options-IDs
   und -Reihenfolge bleiben wie bisher erhalten.
