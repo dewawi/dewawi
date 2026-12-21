@@ -68,6 +68,12 @@ Migrationsübergang 1.2.1 → 1.2.2.
   außerhalb der Einsatzgrenzen – statt eines allgemeinen Texts. Frost- und Glykolhinweise haben Vorrang;
   Empfehlungen, Reihenfolge und gespeicherte Nachweise bleiben unverändert. Siehe
   [Produktauswahl](docs/product-selection.md#technically-suitable-recommendation).
+- Interne Kälteauslegung (technische Daten am Artikel und Kundenanfrage): Nicht berechenbare Maschinen nennen
+  jetzt verständlich den Hauptgrund – Frostgefahr, Einsatzgrenzen des Verdichters, keine verwendbare
+  Glykolkorrektur oder unvollständige technische Daten – statt interner Prüfcodes; die konkreten Prüfgründe
+  bleiben aufklappbar, die allgemeinen Annahmen der Methode werden nicht je Maschine wiederholt. Berechnung,
+  Nachweise und gespeicherte Auslegungen bleiben unverändert. Siehe
+  [Produktauswahl](docs/product-selection.md#main-limit-of-rejected-machines).
 - Detailseiten ohne Aktionen (z. B. Aufgaben, Vorgänge, Artikel, Preisregeln, Kampagnen, Benutzer und
   Einstellungen) zeigen keine leere Aktionsspalte mehr; das Formular nutzt die volle Breite. Seiten mit Aktionen
   behalten die Spalte wie bisher.

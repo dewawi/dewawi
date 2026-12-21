@@ -74,6 +74,9 @@ with (work / 'attributes-http.log').open('w') as log:
         status, page = request(path, values)
         check(status == 200 and page.count('<article class="dw-card"') == 45 and 'Ausgewählte Bedingungen' in page, '45 alternatives not rendered')
         check('coefficients_C0_to_C9' not in page and 'database-itematr-snapshot.json' not in page, 'Unexpected raw data display')
+        # Rejected machines name their main limit; the specific check reasons stay on demand, the method's assumptions are not listed.
+        status, page = request(path, dict(values, water_outlet_degC='2'))
+        check(status == 200 and '<article class="dw-card"' not in page and page.count('Frostgefahr') >= 45 and page.count('<summary>Prüfgründe</summary>') >= 45 and 'fixed_temperature_approaches_are_assumptions' not in page and 'SELECTION_LIMIT_' not in page, 'Rejected machines without readable limit')
         router = str(root / 'tests/security/fixtures/bergcold-attributes-http.php')
         subprocess.run(['php', router, 'limit'], env=env, check=True)
         try:
@@ -102,7 +105,11 @@ with (work / 'attributes-http.log').open('w') as log:
                 check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth,'Horizontal overflow');
                 check(!d.querySelector('[name=inquiry_token]') && !d.body.textContent.includes('coefficients_C0_to_C9'),'Inquiry required or raw coefficients');
                 check(d.querySelector('[name=water_outlet_degC]').value === '10','Input lost after AJAX');
-                result.textContent='PASS: existing technical UI and item-technical.js, 45 alternatives, selected conditions, exact evidence, no Inquiry, responsive read-only calculation';
+                const again=d.querySelector('[data-bergcold-sizing] form'); again.querySelector('[name=water_outlet_degC]').value=2; again.requestSubmit();
+                await wait(() => { const s=frame.contentDocument.querySelector('[data-bergcold-sizing]'); return s && !s.querySelector('article') && s.textContent.includes('Frostgefahr'); });
+                d=frame.contentDocument; const reasons=d.querySelector('[data-bergcold-sizing] li details');
+                check(reasons && !reasons.open && d.documentElement.scrollWidth <= frame.contentWindow.innerWidth,'Rejected limits not compact or overflowing');
+                result.textContent='PASS: existing technical UI and item-technical.js, 45 alternatives, selected conditions, exact evidence, readable rejection limits, no Inquiry, responsive read-only calculation';
               } catch(e) { result.textContent='FAIL: '+e.message; }
             })();
             '''

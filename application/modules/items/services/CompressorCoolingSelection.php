@@ -45,8 +45,8 @@ class Items_Service_CompressorCoolingSelection
 					continue;
 				}
 				$reasons = array_values(array_unique($rejected[$entry['sku']] ?? ['SELECTION_ITEM_UNAVAILABLE']));
-				$limit = preg_grep('/^frost_/', $reasons) ? 'frost' : (preg_grep('/(^|:)outside_operating_envelope$/', $reasons) ? 'operating_limits' : null);
-				$entries[$id] = $entry + ['calculated' => false, 'limit' => $limit, 'reasons' => $reasons];
+				$limit = Items_Service_BergcoldSelection::limit($reasons);
+				$entries[$id] = $entry + ['calculated' => false, 'limit' => in_array($limit, ['frost', 'operating_limits'], true) ? $limit : null, 'reasons' => $reasons];
 			}
 			if(!$stated) unset($input['required_cooling_kW']);
 			return ['method_version' => Items_Service_Bergcold::VERSION, 'ranking' => $result['ranking'], 'inputs' => $input, 'demand_kW' => $stated ? (float)$input['required_cooling_kW'] : null, 'entries' => $entries];

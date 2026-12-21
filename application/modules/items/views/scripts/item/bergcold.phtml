@@ -43,6 +43,8 @@ $comparison = $this->comparison;
 	</div>
 	<?php if(!$comparison['candidates']): ?><p role="status"><?= $label('EMPTY'); ?></p><?php endif; ?>
 	<?php if($comparison['rejected']): ?><h4><?= $label('REJECTED'); ?></h4><ul>
-	<?php foreach($comparison['rejected'] as $row): ?><li><?= $this->escape($row['sku']); ?>: <?php foreach($row['reasons'] as $reason): ?><?= $this->escape($this->translate($reason)); ?> <?php endforeach; ?></li><?php endforeach; ?>
+	<?php // The main limit first; the specific reasons of the check stay available on demand.
+	foreach($comparison['rejected'] as $row): $causes = Items_Service_BergcoldSelection::causes($row['reasons']); ?><li><?= $this->escape($row['sku']); ?>: <?= $this->escape($this->translate('SELECTION_LIMIT_'.strtoupper(Items_Service_BergcoldSelection::limit($row['reasons'])))); ?>
+		<?php if($causes): ?><details><summary><?= $this->escape($this->translate('SELECTION_LIMIT_DETAILS')); ?></summary><ul><?php foreach($causes as $reason): ?><li><?= $this->escape($this->translate($reason)); ?></li><?php endforeach; ?></ul></details><?php endif; ?></li><?php endforeach; ?>
 	</ul><?php endif; ?>
 </section>

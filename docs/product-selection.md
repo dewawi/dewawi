@@ -629,7 +629,8 @@ capacity. Per article the status is one of:
 
 - `suitable`: calculated, frost-protected, inside the operating limits, capacity covers the demand,
 - `insufficient_capacity`: calculated but smaller than the demand,
-- `operating_limits` / `frost`: outside the compressor envelope / frost-endangered at this point,
+- `operating_limits` / `frost`: outside the compressor envelope / frost-endangered at this point (including
+  the freezing limit of a water-glycol correction),
 - `not_evaluable`: other reasons (no method opt-in, missing or withdrawn curve, no correction profile, no usable
   reference without stated demand).
 
@@ -644,6 +645,19 @@ not available to guests or website contexts. Foreign, deleted and unknown articl
 compared article, give the same neutral entry (`not_evaluable`, `item_unavailable`) without SKU, title or
 values; own articles name their own reason. IDs must be positive integers; duplicates and the reference are
 removed, more than 25 remaining articles are refused.
+
+### Main limit of rejected machines
+
+The internal sizing on the article (technical data) and on the customer inquiry names one main limit per
+rejected machine, derived by `Items_Service_BergcoldSelection::limit()` from the stored reasons in this order:
+frost risk (outlet or evaporating temperature at or below the freezing point, including the freezing limit of
+a water-glycol correction), operating point outside the compressor operating limits, no usable water-glycol
+correction, otherwise incomplete, contradictory or unreleased technical data. The specific reasons of the
+check stay available under "Check reasons" for the technically authorized user. The general assumptions of
+the method (fixed temperature approaches, no machine release, unknown auxiliary power, mathematical
+reference only) apply to every machine and are not repeated there; the notice of the sizing states the
+approaches and the missing release. The comparison uses the same classification. Only the display
+changes: reasons, evidence and stored results remain unchanged.
 
 ## Website availability
 

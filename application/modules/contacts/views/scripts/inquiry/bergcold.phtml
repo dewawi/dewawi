@@ -82,7 +82,8 @@ $prices = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Tra
 	<?php if(!$view['saved'] && !$view['fluid_review'] && !$view['comparison']['candidates']): ?><p role="status"><?= $label('EMPTY'); ?></p><?php endif; ?>
 	<?php if(!$view['saved'] && $view['comparison']['rejected']): ?>
 	<details><summary><?= $label('REJECTED'); ?></summary><ul>
-	<?php foreach($view['comparison']['rejected'] as $rejected): ?><li><?= $this->escape($rejected['sku'].' / '.$rejected['stage_key'].': '.implode(', ', $rejected['reasons'])); ?></li><?php endforeach; ?>
+	<?php foreach($view['comparison']['rejected'] as $rejected): $causes = Items_Service_BergcoldSelection::causes($rejected['reasons']); ?><li><?= $this->escape($rejected['sku'].' / '.$rejected['stage_key'].': '.$this->translate('SELECTION_LIMIT_'.strtoupper(Items_Service_BergcoldSelection::limit($rejected['reasons'])))); ?>
+		<?php if($causes): ?><details><summary><?= $this->escape($this->translate('SELECTION_LIMIT_DETAILS')); ?></summary><ul><?php foreach($causes as $reason): ?><li><?= $this->escape($this->translate($reason)); ?></li><?php endforeach; ?></ul></details><?php endif; ?></li><?php endforeach; ?>
 	</ul></details>
 	<?php endif; ?>
 </section>

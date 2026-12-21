@@ -52,6 +52,25 @@
 	foreach($g['items'] as $e) $check(isset($corrected[$e['itemid']]) ? $e['cooling_capacity_kW'] === $corrected[$e['itemid']]['cooling_capacity_kW'] : $e['status'] === 'not_evaluable','Glycol comparison differs: '.json_encode($e));
 	$check(count(array_filter($g['items'],fn($e) => $e['status'] === 'not_evaluable')) === count(array_diff(array_map($id,range(25,34)),array_keys($corrected))),'Glycol machines without profile evaluated');
 
+	// Readers see the main limit of a rejected machine and its specific causes on demand, without the method's assumptions.
+	$check(Items_Service_BergcoldSelection::limit(['fixed_temperature_approaches_are_assumptions','compressor1:outside_operating_envelope','frost_outlet_at_or_below_freezing_point']) === 'frost'
+		&& Items_Service_BergcoldSelection::limit(['fluid_correction_freezing_limit_violated']) === 'frost' && Items_Service_BergcoldSelection::limit(['compressor2:outside_operating_envelope','fluid_correction_reference_unavailable']) === 'operating_limits'
+		&& Items_Service_BergcoldSelection::limit(['fluid_correction_profile_missing']) === 'fluid' && Items_Service_BergcoldSelection::limit(['BERGCOLD_ATTRIBUTE_OPT_IN']) === 'data' && Items_Service_BergcoldSelection::limit([]) === 'data'
+		&& Items_Service_BergcoldSelection::causes(['fixed_temperature_approaches_are_assumptions','compressor1:mathematical_reference_only','compressor1:outside_operating_envelope']) === ['compressor1:outside_operating_envelope'],'Limit or causes of rejected machines');
+	$view = new Zend_View(); $view->addScriptPath(dirname(__DIR__,2).'/application/modules/items/views/scripts');
+	$previous = Zend_Registry::isRegistered('Zend_Translate') ? Zend_Registry::get('Zend_Translate') : null;
+	Zend_Registry::set('Zend_Translate',new Zend_Translate('array',(require dirname(__DIR__,2).'/languages/de_DE/default/messages.php') + (require dirname(__DIR__,2).'/languages/de_DE/items/item.php'),'de'));
+	$texts = ['frost' => 'Frostgefahr','operating_limits' => 'Einsatzgrenzen des Verdichters','fluid' => 'Wasser-Glykol-Korrektur','data' => 'Technische Daten der Maschine']; $shown = [];
+	foreach([['2','35'],['7','60'],['25','35'],['25','45']] as [$outlet,$ambient]) {
+		technicalContext(50,500); $internal = (new Items_Service_BergcoldAttributes())->compare(['water_outlet_degC' => $outlet,'ambient_degC' => $ambient,'required_cooling_kW' => '1']);
+		$html = $view->partial('item/bergcold.phtml',['comparison' => $internal,'url' => '/items/item/technical/id/1','csrf' => 'fixture','inputs' => []]); $html = substr($html,(int)strrpos($html,'<h4>')); // the rejected list
+		foreach(array_unique(array_map(fn($r) => Items_Service_BergcoldSelection::limit($r['reasons']),$internal['rejected'])) as $limit) { $check(str_contains($html,$texts[$limit]),'Main limit not shown at '.$outlet.'/'.$ambient.': '.$limit); $shown[$limit] = true; }
+		$check(!str_contains($html,'fixed_temperature_approaches_are_assumptions') && !str_contains($html,'SELECTION_LIMIT_'),'Assumptions or untranslated limit at '.$outlet.'/'.$ambient);
+		if(str_contains($html,'<summary>Prüfgründe</summary>')) $shown['details'] = true;
+	}
+	$check(isset($shown['frost'],$shown['operating_limits'],$shown['details']),'Frost, operating limits or check reasons never shown: '.json_encode(array_keys($shown)));
+	if($previous) Zend_Registry::set('Zend_Translate',$previous); else Zend_Registry::getInstance()->offsetUnset('Zend_Translate');
+
 	// Foreign, deleted and unknown articles give one neutral entry; own articles without the method name their own reason.
 	$db->insert('item',['clientid' => 500,'catid' => 0,'shopid' => 0,'sku' => 'ZZZ-COMPARISON-PLAIN','manufacturersku' => 'ZZZ-COMPARISON-PLAIN','title' => 'Plain article']); $plain = (int)$db->lastInsertId();
 	$db->insert('item',['clientid' => 500,'catid' => 0,'shopid' => 0,'sku' => 'ZZZ-COMPARISON-DELETED','title' => 'Deleted article','deleted' => 1]); $deleted = (int)$db->lastInsertId();

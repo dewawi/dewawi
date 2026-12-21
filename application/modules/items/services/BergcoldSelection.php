@@ -74,6 +74,24 @@ class Items_Service_BergcoldSelection
 		return $result;
 	}
 
+	// Reasons every evaluation of the method carries (its assumptions), not causes of a rejection.
+	public const ASSUMPTIONS = ['fixed_temperature_approaches_are_assumptions', 'machine_performance_not_released', 'auxiliary_power_unknown', 'mathematical_reference_only'];
+
+	// The main limit of a machine that is no candidate, for readers: frost first (also the frost margin of a glycol profile), then the
+	// compressor operating limits, the water-glycol correction, otherwise its technical data. The reason codes stay unchanged.
+	public static function limit(array $reasons): string
+	{
+		if(preg_grep('/^(frost_|fluid_correction_freezing_limit_violated$)/', $reasons)) return 'frost';
+		if(preg_grep('/(^|:)outside_operating_envelope$/', $reasons)) return 'operating_limits';
+		return preg_grep('/^fluid_correction_/', $reasons) ? 'fluid' : 'data';
+	}
+
+	// The specific causes among the reasons of a rejected machine, without the method's standing assumptions.
+	public static function causes(array $reasons): array
+	{
+		return array_values(array_filter($reasons, fn($reason) => !in_array(preg_replace('/^[a-z0-9_]+:/', '', $reason), self::ASSUMPTIONS, true)));
+	}
+
 	// Reserve classes of a candidate. A tight reserve needs the operator's design target of the machine's design profile; without
 	// one it is not classified. Part load: the demand flow at the design spread lies below the machine's smallest design flow, so
 	// the machine is clearly larger than the demand. No general minimum reserve or upper limit is assumed.

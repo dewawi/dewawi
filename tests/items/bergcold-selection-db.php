@@ -102,8 +102,13 @@
 	$check(!$shopSelection->evaluate($normalized, $form['_settings'], $values, [])['candidates'], 'Public access exposes private candidates'); technicalContext();
 	Zend_Auth::getInstance()->clearIdentity(); $reject(fn() => $internal->open($inquiryId), 'Guest'); technicalContext();
 	$view = new Zend_View(); $view->addScriptPath($root.'/application/modules/contacts/views/scripts');
-	Zend_Registry::set('Zend_Translate', new Zend_Translate('array', require $root.'/languages/de_DE/contacts/inquiry.php', 'de'));
+	Zend_Registry::set('Zend_Translate', new Zend_Translate('array', array_merge(require $root.'/languages/de_DE/default/messages.php', require $root.'/languages/de_DE/contacts/inquiry.php'), 'de'));
 	$html = $view->partial('inquiry/bergcold.phtml', ['bergcold' => $opened, 'technicalToken' => 'fixture']);
+	$limited = $copy($opened); $limited['comparison']['rejected'] = [['sku' => 'ARN-LIMIT', 'stage_key' => 'full', 'reasons' => ['frost_evaporating_temperature_below_freezing_point', 'compressor1:fixed_temperature_approaches_are_assumptions']],
+		['sku' => 'TGS-LIMIT', 'stage_key' => 'full', 'reasons' => ['compressor1:outside_operating_envelope', 'compressor1:machine_performance_not_released']]];
+	$limits = strstr($view->partial('inquiry/bergcold.phtml', ['bergcold' => $limited, 'technicalToken' => 'fixture']), 'ARN-LIMIT');
+	$check(str_contains($limits, 'ARN-LIMIT / full: Frostgefahr') && str_contains($limits, 'TGS-LIMIT / full: Betriebspunkt außerhalb der Einsatzgrenzen') && substr_count($limits, '<summary>Prüfgründe</summary>') === 2
+		&& !str_contains($limits, 'fixed_temperature_approaches_are_assumptions') && !str_contains($limits, 'machine_performance_not_released') && !str_contains($limits, 'SELECTION_LIMIT_'), 'Rejected inquiry machines without readable main limit');
 	$check(str_contains($html, 'ARN-DEMO-8') && str_contains($html, 'unter Bedarf') && str_contains($html, 'nicht verfügbar') && !str_contains($html, 'coefficients_C0_to_C9'), 'Candidate rendering or private payload minimization');
 	$escaped = $copy($opened); $escaped['comparison']['candidates'][0]['machine']['title'] = '<script>window.bergcoldInjected=true</script>';
 	$check(!str_contains($view->partial('inquiry/bergcold.phtml', ['bergcold' => $escaped]), '<script>'), 'Candidate XSS');
