@@ -26,10 +26,11 @@ $view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
 Zend_Controller_Front::getInstance()->getRouter()->addDefaultRoutes();
 
 // The files tab of a record's mask (record: module/controller, id; writable=0: the older files folder cannot be written),
-// as the module's Files helper renders it in the edit view.
+// as the module's Files helper renders it in the edit view; masks without one (tasks) show the documents block itself.
 if ($path === '/record') {
 	[$module, $controller] = array_pad(explode('/', (string)($_GET['record'] ?? 'contacts/contact'), 2), 2, '');
-	if (!preg_match('/^[a-z]+$/D', $module) || !preg_match('/^[a-z]+$/D', $controller) || !is_file($root . '/application/modules/' . $module . '/views/helpers/Files.php')) { http_response_code(404); exit; }
+	$files = is_file($root . '/application/modules/' . $module . '/views/helpers/Files.php');
+	if (!preg_match('/^[a-z]+$/D', $module) || !preg_match('/^[a-z]+$/D', $controller) || (!$files && $module . '/' . $controller !== 'tasks/task')) { http_response_code(404); exit; }
 	$tr->loadModule($module);
 	$view->addScriptPath($root . '/application/modules/' . $module . '/views/scripts');
 	$view->addHelperPath($root . '/application/modules/' . $module . '/views/helpers', 'Zend_View_Helper');
@@ -37,7 +38,7 @@ if ($path === '/record') {
 	$view->dirwritable = ($_GET['writable'] ?? '1') === '1';
 	Zend_Controller_Front::getInstance()->setRequest((new Zend_Controller_Request_Http())->setModuleName($module)->setControllerName($controller)->setActionName('edit'));
 	$layout = Zend_Layout::startMvc(['layoutPath' => $root . '/application/layouts/scripts', 'layout' => 'layout']);
-	$layout->content = '<div class="edit"><h2>' . $view->escape($module . '/' . $controller . ' ' . $view->id) . '</h2><div id="tabFiles">' . $view->Files() . '</div></div>';
+	$layout->content = '<div class="edit"><h2>' . $view->escape($module . '/' . $controller . ' ' . $view->id) . '</h2><div id="tabFiles">' . ($files ? $view->Files() : $view->RecordDocuments($module, $controller, $view->id)) . '</div></div>';
 	$view->addScriptPath($root . '/application/layouts/scripts');
 	header('Content-Type: text/html; charset=utf-8');
 	echo $view->render('layout.phtml');

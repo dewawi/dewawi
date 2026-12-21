@@ -1,8 +1,9 @@
 <?php
 
 // Synthetic tenants, accounts, records and library documents of the record documents checks. 4101 administrates tenant 41
-// (library manager, all rights); 4102 may view, add and edit contacts and items, without documents rights; 4103 only views
-// contacts; 4201 administrates tenant 42. Process 4141 of tenant 41. No real data.
+// (library manager, all rights); 4102 may view, add and edit contacts and items, without documents rights; 4103
+// only views contacts; 4201 administrates tenant 42. Tasks 4131 (tenant 41) and 4231 (tenant 42),
+// process 4141. No real data.
 require __DIR__ . '/bootstrap.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
@@ -23,6 +24,7 @@ if ($db->fetchOne("SHOW COLUMNS FROM user LIKE 'systemoperator'")) $db->update('
 foreach ([4111 => 41, 4211 => 42] as $id => $client) $db->insert('contact', ['id' => $id, 'contactid' => $id, 'catid' => 0, 'name1' => 'Synthetischer Kunde ' . $id, 'clientid' => $client, 'deleted' => 0] + $required('contact'));
 $db->insert('item', ['id' => 4121, 'sku' => 'SYN-4121', 'title' => 'Synthetischer Artikel', 'clientid' => 41, 'deleted' => 0] + $required('item'));
 $db->insert('process', ['id' => 4141, 'contactid' => 0, 'title' => 'Synthetischer Vorgang', 'clientid' => 41, 'deleted' => 0] + $required('process'));
+foreach ([4131 => 41, 4231 => 42] as $id => $client) $db->insert('task', ['id' => $id, 'contactid' => 0, 'title' => 'Synthetische Aufgabe ' . $id, 'clientid' => $client, 'deleted' => 0] + $required('task'));
 
 libraryActor(4101);
 $manager = Application_Service_Documents::home();

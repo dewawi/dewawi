@@ -99,6 +99,16 @@ check(status == 200 and 'dw-alert--danger' in body, 'Nothing chosen is said in t
 check(Session(4201).post(contact, {'op': 'upload'}, [('files[]', 'fremd.txt', b'fremd', 'text/plain')])[0] == 404, 'Another tenant cannot upload to the record')
 check(Session(4103).post(contact, {'op': 'upload'}, [('files[]', 'lesen.txt', b'lesen', 'text/plain')])[0] == 403, 'Viewing the record does not allow adding')
 check(len(own('contacts/contact', 4111)) == 3, 'Refused uploads stored nothing')
+# Tasks take documents the same way, never from another tenant. Tasks have no rights of their own (no permission
+# module): every user of the tenant who may work on tasks adds documents there, as before.
+task = '/documents/use?record=tasks/task&recordid=4131'
+status, body, _ = admin.post(task, {'op': 'upload'}, [('files[]', 'Aufmaß.txt', b'Aufmass Raum 1', 'text/plain')])
+check(status == 200 and '1 hinzugefügt' in text(body), 'An own file of the task: ' + text(body)[:300])
+check(Session(4201).post(task, {'op': 'upload'}, [('files[]', 'fremd.txt', b'fremd', 'text/plain')])[0] == 404, 'Another tenant cannot upload to the task')
+status, body, _ = Session(4102).post(task, {'op': 'upload'}, [('files[]', 'Notiz.txt', b'Notiz', 'text/plain')])
+check(status == 200 and '1 hinzugefügt' in text(body), 'Any user of the tenant adds to a task: ' + text(body)[:200])
+check(Session(4201).get('/record?actor=4201&record=tasks/task&id=4131')[1].count('data-record-documents-body') == 0, 'Another tenant sees no documents block of the task')
+check([row['filename'] for row in own('tasks/task', 4131)] == ['Aufmaß.txt', 'Notiz.txt'] and own('tasks/task', 4231) == [], 'Only the allowed uploads stored, on their task')
 
 # --- HTTP: files or a whole folder, checked first and sent in parts ---------------------------------------------------------------
 import hashlib
@@ -228,6 +238,14 @@ for record, recordid in [('items/item', 4121), ('contacts/contact', 4111)]:
         result = drive(f'tab-{record.split("/")[0]}-{writable}', f'/record?actor=4101&record={record}&id={recordid}&writable={writable}', 1280, [
             ['eval', 'd.querySelectorAll("[data-record-documents] [data-record-documents-body]").length', 'block', True], ['eval', 'd.querySelectorAll("#tabFiles iframe").length', 'frames']])
         check(result['block'] == 1 and result['frames'] == int(writable), f'{record} writable={writable}: {result}')
+# The task masks show the same block: a folder taken into a task, German and English, desktop and phone.
+result = drive('task-folder', '/record?actor=4101&record=tasks/task&id=4131', 1280, folder_steps)
+check(result['summary'] == '2 gespeichert · 1 inhaltsgleich, einmal gespeichert · 1 übersprungen' and 'Angebot / Anlagen / Plan' in result['titles'], f'Folder into a task: {result}')
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        result = drive(f'task-{locale[:2]}', f'/record?actor=4101&locale={locale}&record=tasks/task&id=4131', width, [
+            ['eval', rows, 'rows', True], ['eval', '!d.querySelector("[data-documents-folder-pick]").hidden', 'folder']], shot=True)
+        check(result['rows'] == 4 and result['folder'], f'Task block {locale} {width}: {result}')
 # A process (edit and view share its Files helper): the documents first, the older files below.
 result = drive('tab-processes', '/record?actor=4101&record=processes/process&id=4141', 1280, [
     ['eval', 'd.querySelectorAll("[data-record-documents] [data-record-documents-body]").length', 'block', True], ['eval', 'd.querySelectorAll("#tabFiles iframe").length', 'frames'],

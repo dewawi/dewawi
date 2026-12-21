@@ -14,6 +14,10 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   mit Fortschritt und Ergebnis je Datei übertragen. Unveränderte Dateien werden nicht erneut gesendet,
   gleicher Inhalt nur einmal gespeichert, ungültige Pfade abgewiesen; der Ordnerpfad wird Teil des
   Titels. Siehe [Unterlagen eines Datensatzes](docs/documents.md#documents-of-a-record).
+- Aufgaben: Bearbeitung und Ansicht zeigen die **Unterlagen** der Aufgabe wie Vorgänge und Belege; Dateien
+  und Ordner lassen sich dort hochladen oder aus den Unterlagen hinzufügen. Der bisherige leere Rahmen des
+  älteren Dateimanagers in der Ansicht entfällt. Wie Aufgaben selbst lassen sich ihre Unterlagen nicht
+  entfernen oder zurückziehen (Aufgaben haben keine eigenen Rechte).
 
 ### Verbesserungen
 
