@@ -60,6 +60,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Hauptmenü: Menügruppen wie *Kontakte*, *Verkauf* oder *Statistiken* lassen sich per Tastatur und durch Tippen
   öffnen; bisher erreichten Tastaturnutzer die Unterpunkte nicht. Untermenüs bleiben im Fenster: Am rechten
   Rand öffnen sie nach links, auf dem Smartphone erscheinen sie in voller Breite unter der Menüleiste.
+- Importe, Downloads und Positionsformulare: Beschriftungen, Auswahlwerte und Schaltflächen der älteren Formulare
+  (Artikel-, Eigenschafts-, Options- und Kontaktimport, Downloads, Artikellisten) erscheinen wieder übersetzt statt
+  als interne Schlüssel.
 - Websites: Produkt-Feed (`/products-de.xml`) und Produktdaten für Suchmaschinen enthalten nur noch Werte, die
   der Artikel wirklich hat. Die festen Angaben „auf Lager“, Menge 10, Zustand „neu“ und Versandkosten 29 EUR
   entfallen, ebenso der Websitename und der Hersteller als Marke. Ein Preis erscheint nur mit Betrag und

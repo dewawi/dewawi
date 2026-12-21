@@ -166,6 +166,7 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 		}
 
 		Zend_Registry::set('DEEC_Translate', $tr);
+		Zend_Form::setDefaultTranslator(new DEEC_Translate_Zend($tr));
 	}
 
 	protected function _initCache()
