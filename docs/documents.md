@@ -250,6 +250,17 @@ several records open in tabs never mix (the legacy managers kept one folder per 
 - **Entfernen** (the delete right of the record) takes a library document off the record; it stays
   in the library unchanged. **Zurückziehen** withdraws a file of the record: it is no longer shown,
   served or sent, but stays stored with its record (nothing is deleted).
+- **From other modules** (for example an attachment of a received email, agreed with the mail module):
+  the module checks its own rights and the source (the message may be read, still exists, its bytes
+  match their recorded checksum), then stores through the same path as an upload:
+  `Application_Service_RecordDocuments::open($module, $controller, $id, 'edit')` (null: the record is
+  unknown or not visible, 404), `may('upload')` (else 403) and `upload($name, $contenttype, $bytes)`
+  with the same results (*added*, *version*, *unchanged* or *skipped* with its reason) and errors
+  (`DOCSTORE_DENIED`, `DOCSTORE_STORAGE`, `DOCSTORE_DATABASE`). Into the library only
+  `Application_Service_Documents::add()`, for library managers. Taking a file makes nothing public and
+  grants no right in either direction: it becomes an own file of the record, seen by those who see the
+  record. No source reference is stored (that needs a schema change, left for an agreed version
+  transition); the same file taken again is *unchanged*.
 - A child tenant sharing the contacts of its parent sees the record's own files; library documents
   are always those of the user's own tenant.
 
