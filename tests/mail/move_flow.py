@@ -222,11 +222,11 @@ rows = acts(listing)
 order = list(rows)
 check(len(rows) == 50 and all(r['targets'] == ['archive', 'junk', 'trash'] and r['fields']['mailbox'] == str(own) and re.fullmatch(r'[0-9a-f]{32}', r['fields']['at']) for r in rows.values())
       and len({r['fields']['token'] for r in rows.values()}) == 50 and rows[order[0]]['titles'] == ['Archivieren', 'Spam', 'Papierkorb'], 'Every row: archive, spam and trash from its location, each with its own request')
-combined = acts(owner.get('/mail/index')[1])
+combined = acts(owner.get('/mail/index?all=1')[1])
 check(len(combined) == 50 and all(r['fields'] and r['fields'].get('all') == '1' and r['targets'] == ['archive', 'junk', 'trash'] for r in combined.values()), 'All inboxes together: the actions of each row')
 teamrows = acts(member.get(f'/mail/index?mailbox={team}')[1])
 check(len(teamrows) == 4 and all(r['shared'] and r['titles'][0] == 'Archivieren – Gilt für alle Mitglieder' for r in teamrows.values()), 'Shared mailbox: a move applies to all members')
-check(all(r['fields'] is None for r in acts(reader.get(f'/mail/index?mailbox={team}')[1]).values()) and all(r['fields'] is None for r in acts(reader.get('/mail/index')[1]).values()), 'Reader: no move in a row')
+check(all(r['fields'] is None for r in acts(reader.get(f'/mail/index?mailbox={team}')[1]).values()) and all(r['fields'] is None for r in acts(reader.get('/mail/index?all=1')[1]).values()), 'Reader: no move in a row')
 # Refused requests of the script: GET, no CSRF token, reader, other tenant, unknown move result.
 teamfields = dict(teamrows[list(teamrows)[0]]['fields'], target='archive')
 requested = jobs()
@@ -269,7 +269,7 @@ for path in [f'/mail/index?mailbox={own}&moved={left}', f'/mail/index?moved={lef
 php(f"$db->query('DELETE FROM mailmoveitem WHERE moveid = {left}'); $db->query('DELETE FROM mailmove WHERE id = {left}'); $db->query('DELETE FROM mailboxuser WHERE mailboxid = {team} AND userid = 2401');")
 owner.script('/mail/index/moveback', dict(junk['back'], mailbox=own))
 # The combined list: the move of one row of a shared mailbox, named for every member, and undone.
-status, result = member.script('/mail/index/move', dict(acts(member.get('/mail/index')[1])[list(teamrows)[0]]['fields'], target='trash'))
+status, result = member.script('/mail/index/move', dict(acts(member.get('/mail/index?all=1')[1])[list(teamrows)[0]]['fields'], target='trash'))
 check(result['state'] == 'done' and result['message'] == 'In den Papierkorb verschoben.' and len(server('Trash', 'moveflowshared')) == 1 and result['counts'] is not None, f'All inboxes: one row of the shared mailbox: {result}')
 member.script('/mail/index/moveback', dict(result['back'], all='1'))
 # Without scripts: the row's form returns to the same list and page with the outcome.

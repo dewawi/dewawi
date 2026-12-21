@@ -230,7 +230,7 @@ if ($moved):
 	<summary class="dw-mail-nav__summary"><?php echo $e($this->translate('MAIL_FOLDERS')); ?><span class="dw-mail-nav__current"> · <?php echo $e($title); ?></span></summary>
 	<nav aria-label="<?php echo $e($this->translate('MAIL_FOLDERS')); ?>">
 		<?php if ($multiple): $all = $folder === null && $this->mailboxId === null; ?>
-		<a class="dw-mail-tree__link dw-mail-nav__all<?php echo $all ? ' is-active' : ''; ?>" href="<?php echo $e($url([])); ?>"<?php echo $all ? ' aria-current="page"' : ''; ?>><?php echo $e($this->translate('MAIL_ALL_INBOXES')) . $open(array_sum(array_column($inboxes, 'open'))) . $count(array_sum(array_column($this->mailboxes, 'unread'))); ?></a>
+		<a class="dw-mail-tree__link dw-mail-nav__all<?php echo $all ? ' is-active' : ''; ?>" href="<?php echo $e($url(['all' => '1'])); ?>"<?php echo $all ? ' aria-current="page"' : ''; ?>><?php echo $e($this->translate('MAIL_ALL_INBOXES')) . $open(array_sum(array_column($inboxes, 'open'))) . $count(array_sum(array_column($this->mailboxes, 'unread'))); ?></a>
 		<?php endif; ?>
 		<?php foreach ($this->mailboxes as $mailbox): $mailboxId = (int)$mailbox['id']; ?>
 		<div class="dw-mail-nav__mailbox">
@@ -275,14 +275,15 @@ if ($moved):
 	<?php endforeach; ?>
 </nav>
 <?php endif; ?>
-<form class="dw-mail-filter" method="get" action="<?php echo $e($base); ?>" role="search">
+<form class="dw-mail-filter" method="get" action="<?php echo $e($base); ?>" role="search" data-mail-filter>
 	<?php foreach ($placeParam + ($filter['work'] !== '' ? ['work' => $filter['work']] : []) + array_intersect_key($state, ['view' => 1, 'rank' => 1, 'group' => 1, 'since' => 1]) as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
 	<div class="dw-mail-filter__main">
 		<label class="dw-mail-sr" for="mail-search"><?php echo $e($this->translate('MAIL_SEARCH')); ?></label>
 		<input class="dw-input" id="mail-search" name="q" type="search" maxlength="<?php echo Mail_Model_Inbox::QUERY_LENGTH; ?>" value="<?php echo $e($filter['q']); ?>" placeholder="<?php echo $e($this->translate('MAIL_SEARCH_PLACEHOLDER')); ?>">
 		<label class="dw-mail-check"><input type="checkbox" name="unread" value="1"<?php echo $filter['unread'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_UNREAD')); ?></label>
 		<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_SEARCH')); ?></button>
-		<?php if ($filtered): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($url($placeParam + $views)); ?>"><?php echo $e($this->translate('MAIL_FILTER_RESET')); ?></a><?php endif; ?>
+		<span class="dw-mail-sr" role="status" data-mail-filter-status></span>
+		<?php if ($filtered): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($url($placeParam + $views)); ?>" data-mail-filter-reset><?php echo $e($this->translate('MAIL_FILTER_RESET')); ?></a><?php endif; ?>
 	</div>
 	<details class="dw-mail-filter__more"<?php echo $advanced ? ' open' : ''; ?>>
 		<summary><?php echo $e($this->translate('MAIL_FILTER_MORE')); ?></summary>
@@ -628,8 +629,9 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 </section>
 <?php endif; ?>
 <?php if (!$list['rows']): ?>
-	<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate($filter['view'] === 'open' && array_diff_key($state, $views + ['since' => 1]) === [] ? ($filter['since'] ? 'MAIL_OPEN_EMPTY_SINCE' : 'MAIL_OPEN_EMPTY') : ($filter['work'] !== '' && array_keys($state) === ['work'] ? 'MAIL_WORK_EMPTY_' . strtoupper($filter['work'])
-		: ($filtered ? 'MAIL_NOTHING_FOUND' : ($folder && ($selected['role'] ?? null) !== 'inbox' ? 'MAIL_FOLDER_EMPTY' : 'MAIL_EMPTY'))))); ?></p>
+	<p class="dw-alert dw-alert--info" role="status" data-mail-empty><?php echo $e($this->translate($filter['view'] === 'open' && array_diff_key($state, $views + ['since' => 1]) === [] ? ($filter['since'] ? 'MAIL_OPEN_EMPTY_SINCE' : 'MAIL_OPEN_EMPTY') : ($filter['work'] !== '' && array_keys($state) === ['work'] ? 'MAIL_WORK_EMPTY_' . strtoupper($filter['work'])
+		: ($filtered ? 'MAIL_NOTHING_FOUND' : ($folder && ($selected['role'] ?? null) !== 'inbox' ? 'MAIL_FOLDER_EMPTY' : 'MAIL_EMPTY'))))); ?>
+		<?php if ($filtered): ?><a href="<?php echo $e($url($placeParam + $views)); ?>" data-mail-filter-reset><?php echo $e($this->translate('MAIL_FILTER_RESET')); ?></a><?php endif; ?></p>
 <?php else: ?>
 	<?php if ($rows): ?>
 	<?php if ($first): ?><h3 class="dw-mail-section-title"><?php echo $e($this->translate('MAIL_FIRST_MORE')); ?></h3><?php endif; ?>

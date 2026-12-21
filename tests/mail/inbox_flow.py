@@ -193,6 +193,39 @@ english = Session(43, locale='en_US')
 check('Mein Postfach 43: the mail server did not accept the read state (messages: 1).' in english.get('/mail/index')[1] and 'did not accept the read state of this message' in english.get(f'/mail/index/message/id/{first}')[1]
       and 'Kept in step with the mail server · 2 still to be written, 1 refused by the server' in english.get(f'/mail/mailbox/view/id/{own_box}')[1], 'English read state notes')
 
+# Start view: the list without parameters opens the inbox shown last in this session, else the own personal mailbox, else
+# all inboxes; a remembered mailbox counts only while the user is still its member, and nothing passes to another user.
+class Fresh(Session):
+    def __init__(self, actor):
+        self.opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.signin(actor)
+
+    def signin(self, actor):
+        # The mailbox page sets the test user without showing a list.
+        check(self.get(f'/mail/mailbox?actor={actor}&tenant=1&locale=de_DE')[0] == 200, 'Sign-in page')
+
+
+def place(body):
+    found = re.search(r'<form class="dw-mail-filter"[^>]*>\s*(?:<input type="hidden" name="(mailbox|folder)" value="([0-9]+)">)?', body)
+    return found.groups() if found else 'no list'
+
+
+starter = Fresh(43)
+status, body, _ = starter.get('/mail/index')
+check(status == 200 and place(body) == ('mailbox', str(own_box)) and 'aria-current="page"' in body, 'Start view: the own personal mailbox')
+status, body, _ = starter.get('/mail/index?all=1')
+check(status == 200 and place(body) == (None, None) and re.search(r'dw-mail-nav__all is-active" href="[^"]*/mail(?:/index)?\?all=1"', body), 'All inboxes through their own link')
+check(place(starter.get('/mail/index')[1]) == (None, None), 'The start view remembers all inboxes')
+check(place(starter.get(f'/mail/index?mailbox={sales}&q=Angebot')[1]) == ('mailbox', str(sales)) and place(starter.get('/mail/index')[1]) == ('mailbox', str(sales)), 'The start view remembers a shared mailbox')
+check(starter.get(f'/mail/index?mailbox={service}')[0] == 404 and place(starter.get('/mail/index')[1]) == ('mailbox', str(sales)), 'A refused place changes nothing')
+php(f'$db->delete("mailboxuser", ["mailboxid = ?" => {sales}, "userid = ?" => 43]); echo "null";')
+check(place(starter.get('/mail/index')[1]) == ('mailbox', str(own_box)), 'A withdrawn membership falls back to the personal mailbox')
+php(f'$db->insert("mailboxuser", ["clientid" => 1, "mailboxid" => {sales}, "userid" => 43, "created" => date("Y-m-d H:i:s")]); echo "null";')
+check(place(starter.get(f'/mail/index?mailbox={own_box}')[1]) == ('mailbox', str(own_box)), 'Own mailbox again')
+starter.signin(42)
+status, body = starter.get('/mail/index')[:2]
+check(status == 200 and place(body) == (None, None) and 'Mein Postfach 43' not in body, 'Another user in the same browser: no place of the previous user, no personal mailbox: all inboxes')
+
 # Headless Chromium: automatic read marking through the page script, layouts without horizontal overflow, screenshots.
 script = r'''
 (async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');
@@ -205,6 +238,17 @@ script = r'''
   check(!overflow(),'List layout');
   check(!doc().querySelector('details.dw-mail-filter__more').open,'Advanced filters collapsed');
   const unread=doc().querySelectorAll('tr.is-unread').length;check(unread===1,'One unread in the list: '+unread);
+  // Quick filter: the list follows the search without loading the page; the newest request wins; reset from the empty list.
+  const rows=doc().querySelectorAll('tbody tr').length;frame.contentWindow.kept=1;
+  const quick=doc().querySelector('#mail-search');quick.focus();quick.value='Störung';quick.dispatchEvent(new Event('input',{bubbles:true}));
+  check(await wait(()=>doc().querySelectorAll('tbody tr').length===1&&frame.contentWindow.location.search.includes('q=St%C3%B6rung')&&doc().querySelector('[data-mail-filter-status]').textContent.includes('Treffer: 1'),8000),'Quick filter shows the match');
+  check(frame.contentWindow.kept===1&&doc().querySelector('#mail-search')===quick&&doc().activeElement===quick&&!doc().querySelector('.dw-mail-main.is-loading')&&doc().querySelector('.dw-mail-filter [data-mail-filter-reset]'),'Quick filter keeps the page, the form and its focus');
+  const form=doc().querySelector('form.dw-mail-filter');quick.value='Lieferung';form.requestSubmit();quick.value='keinetrefferxyz';form.requestSubmit();
+  check(await wait(()=>doc().querySelector('[data-mail-empty] [data-mail-filter-reset]')&&frame.contentWindow.location.search.includes('q=keinetrefferxyz'),8000),'Newest request wins; the empty list offers the reset');
+  check(!overflow()&&frame.contentWindow.kept===1,'Empty list layout');
+  doc().querySelector('[data-mail-empty] [data-mail-filter-reset]').click();
+  check(await wait(()=>doc().querySelectorAll('tbody tr').length===rows&&doc().querySelector('#mail-search').value===''&&!frame.contentWindow.location.search.includes('q='),8000),'Reset shows the whole list');
+  check(frame.contentWindow.kept===1&&doc().activeElement===doc().querySelector('#mail-search')&&!doc().querySelector('.dw-mail-filter [data-mail-filter-reset]'),'Reset without reload, focus in the search');
   const search=doc().querySelector('#mail-search');search.value='Störung';
   await load(()=>doc().querySelector('form.dw-mail-filter').submit(),'search');
   check(frame.contentWindow.location.search.includes('q=St%C3%B6rung')&&doc().querySelectorAll('tbody tr').length===1&&!overflow(),'Search through the form');
@@ -216,7 +260,7 @@ script = r'''
   await load(()=>doc().querySelector('tbody tr a').click(),'message again');
   await load(()=>doc().querySelector('form[data-mail-unread] button').click(),'unread');
   check(doc().querySelectorAll('tr.is-unread').length===1&&doc().querySelector('.dw-alert--success'),'Mark unread from the message');
-  result.textContent='PASS: list, search form, automatic read marking, unread and layouts';
+  result.textContent='PASS: list, quick filter, search form, automatic read marking, unread and layouts';
  } catch (error) { result.textContent='FAIL: '+error.message; }
 })();
 '''

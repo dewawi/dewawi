@@ -53,8 +53,8 @@ $(function () {
 	// only be checked are no part of a move and not counted for it (without scripts the server refuses such a mixed move).
 	// A request is sent once (the server also ignores a repetition). The bar appears once a row is ticked. The tick of the
 	// column head (on narrow screens the one above the list) ticks every row of this page that offers a tick, never other
-	// pages; it is partly ticked while only some are.
-	$('form[data-mail-pick]').each(function () {
+	// pages; it is partly ticked while only some are. It runs again for a list shown by the quick filter.
+	var pickForms = function () { $('form[data-mail-pick]').each(function () {
 		var $form = $(this), total = parseInt($form.data('mail-move-total'), 10) || 0, busy = false, moving = false;
 		var $all = $form.find('[data-mail-move-all]'), $count = $form.find('[data-mail-move-count]'), $buttons = $form.find('button[name=target]'), $check = $form.find('[data-mail-ai-check]');
 		var $rows = $('input[name="pick[]"]').filter(function () { return this.getAttribute('form') === $form.attr('id'); });
@@ -87,7 +87,8 @@ $(function () {
 		});
 		$form.find('[data-mail-move-count-wrap]').prop('hidden', !total);
 		update();
-	});
+	}); };
+	pickForms();
 
 	// Longer preview of a list row: after a short rest of the pointer on the subject or with the keyboard focus on its link,
 	// without moving the list; Escape closes it. On touch the visible "Mehr" opens it in the row. Only text that is already
@@ -102,12 +103,15 @@ $(function () {
 		var box = $peek[0].getBoundingClientRect();
 		if (box.bottom > window.innerHeight && $cell[0].getBoundingClientRect().top > box.height) $peek.addClass('is-above');
 	};
-	$('.dw-mail-preview__more').prop('hidden', false).on('click', function () {
-		var $button = $(this), open = $button.attr('aria-expanded') !== 'true';
-		hidePeek();
-		$button.attr('aria-expanded', open ? 'true' : 'false');
-		$('#' + $button.attr('aria-controls')).toggleClass('is-inline', open).removeClass('is-above').prop('hidden', !open);
-	});
+	var previews = function ($scope) {
+		$scope.find('.dw-mail-preview__more').prop('hidden', false).on('click', function () {
+			var $button = $(this), open = $button.attr('aria-expanded') !== 'true';
+			hidePeek();
+			$button.attr('aria-expanded', open ? 'true' : 'false');
+			$('#' + $button.attr('aria-controls')).toggleClass('is-inline', open).removeClass('is-above').prop('hidden', !open);
+		});
+	};
+	previews($(document));
 	if (window.matchMedia('(hover: hover)').matches) {
 		$(document).on('mouseenter', '.dw-mail-list__subject', function () {
 			var $cell = $(this);
@@ -236,7 +240,7 @@ $(function () {
 		// /mail, /mail/index and /mail/index/index show the same list.
 		return url.pathname.replace(/(\/index){1,2}\/?$/, '') + '?' + params.sort().join('&');
 	};
-	if ($('tr[data-mail-row]').length && window.sessionStorage) {
+	if ($('.dw-mail-main').length && window.sessionStorage) {
 		var kept = null;
 		try { kept = JSON.parse(sessionStorage.getItem('dewawi-mail-list') || 'null'); } catch (error) { kept = null; }
 		if (kept && kept.list === listKey(window.location.href)) {
@@ -252,6 +256,67 @@ $(function () {
 		}
 		$(document).on('click', '.dw-mail-list__subject > a', function () {
 			try { sessionStorage.setItem('dewawi-mail-list', JSON.stringify({ list: listKey(window.location.href), y: window.scrollY, top: this.getBoundingClientRect().top, row: $(this).closest('tr').attr('data-mail-row') })); } catch (error) { /* private mode: no way back */ }
+		});
+	}
+
+	// Quick filter of the list: typing in the search (after a short pause), changing a filter or sending the form shows the
+	// matching list without loading the page again; the address follows, so a reload, a bookmark and the way back from a
+	// message show the same list. Only the answer to the newest request is shown. The form keeps what is typed and the
+	// focus; ticks of rows that are listed again stay, moves under way keep their outcome. "Filter zurücksetzen" shows the
+	// list without filters. A list that does not arrive is loaded as without scripts; the server checks every request.
+	if ($('form[data-mail-filter]').length && window.history.replaceState && window.DOMParser) {
+		var filterTimer = null, filterRequest = null, filterRound = 0;
+		var filterUrl = function () {
+			var $form = $('form[data-mail-filter]'), query = $.param($form.serializeArray().filter(function (field) { return field.value !== ''; }));
+			return new URL($form.attr('action') + (query ? '?' + query : ''), window.location.href).href;
+		};
+		var showList = function (url, whole) {
+			var round = ++filterRound, $main = $('form[data-mail-filter]').closest('.dw-mail-main');
+			clearTimeout(filterTimer);
+			if (filterRequest) filterRequest.abort();
+			$main.addClass('is-loading').attr('aria-busy', 'true');
+			filterRequest = $.ajax({ url: url, type: 'GET', dataType: 'html', cache: false, timeout: 30000, dewawiBackground: true }).done(function (html) {
+				if (round !== filterRound) return;
+				var $next = $(new DOMParser().parseFromString(html, 'text/html')).find('.dw-mail-main').first(), $form = $next.children('form[data-mail-filter]');
+				if (!$form.length) return window.location.assign(url);
+				var $filter = $main.children('form[data-mail-filter]'), $moves = $main.find('[data-mail-toasts]').detach();
+				var ticked = $main.find('input[name="pick[]"]:checked').map(function () { return this.value; }).get();
+				hidePeek();
+				if (whole) $main.empty().append($next.children());
+				else {
+					$main.children().not($filter).remove();
+					$filter.before($form.prevAll().get().reverse()).after($form.nextAll());
+					$filter.find('[data-mail-filter-reset]').remove();
+					$filter.find('.dw-mail-filter__main').append($form.find('.dw-mail-filter__main [data-mail-filter-reset]'));
+				}
+				var $fresh = $main.find('[data-mail-toasts]');
+				if ($moves.length) { if ($fresh.length) $fresh.append($moves.children()); else $main.append($moves); }
+				$toasts = $('[data-mail-toasts]');
+				$main.find('input[name="pick[]"]').filter(function () { return !this.disabled && ticked.indexOf(this.value) >= 0; }).prop('checked', true);
+				pickForms();
+				previews($main);
+				$main.removeClass('is-loading').removeAttr('aria-busy');
+				window.history.replaceState(window.history.state, '', url);
+				if (whole) $main.find('[name=q]').trigger('focus');
+				var $status = $main.find('[data-mail-filter-status]'), said = ($main.find('[data-mail-empty]').text() || $main.find('.dw-mail-summary > span').first().text()).replace(/\s+/g, ' ').trim();
+				$status.text('');
+				setTimeout(function () { $status.text(said); }, 100);
+			}).fail(function (xhr, state) { if (state !== 'abort' && round === filterRound) window.location.assign(url); });
+		};
+		$(document).on('input', 'form[data-mail-filter] [name=q]', function () {
+			clearTimeout(filterTimer);
+			filterTimer = setTimeout(function () { var url = filterUrl(); if (url !== window.location.href) showList(url); }, 400);
+		}).on('change', 'form[data-mail-filter] :input', function () {
+			// A date typed digit by digit is one change.
+			if (this.name === 'q') return;
+			clearTimeout(filterTimer);
+			filterTimer = setTimeout(function () { showList(filterUrl()); }, 250);
+		}).on('submit', 'form[data-mail-filter]', function (event) {
+			event.preventDefault();
+			showList(filterUrl());
+		}).on('click', '[data-mail-filter-reset]', function (event) {
+			event.preventDefault();
+			showList(this.href, true);
 		});
 	}
 

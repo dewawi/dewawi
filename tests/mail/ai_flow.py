@@ -207,9 +207,10 @@ script = r'''
   check(tag&&tag.textContent===T.tag&&tag.classList.contains('is-urgent')&&!overflow(),'Tag beside the subject');
   const urgent=doc().querySelector('input[name=aiurgent]');
   check(urgent&&urgent.closest('label').textContent.trim()===T.urgent,'Urgent filter offered');
-  urgent.click();
-  await load(()=>doc().querySelector('.dw-mail-filter button[type=submit]').click(),'filter');
-  check(doc().querySelectorAll('tbody tr').length===1&&doc().querySelector('tbody tr').textContent.includes('Ausfall')&&!overflow(),'Filtered to the urgent message');
+  // The quick filter applies the ticked filter without loading the page.
+  step='filter';urgent.click();
+  const wait=async(test,ms)=>{for(let i=0;i<ms/100;i++){if(test())return true;await new Promise(r=>setTimeout(r,100))}return false};
+  check(await wait(()=>doc().querySelectorAll('tbody tr').length===1&&frame.contentWindow.location.search.includes('aiurgent=1'),8000)&&doc().querySelector('tbody tr').textContent.includes('Ausfall')&&!overflow(),'Filtered to the urgent message');
   await load(()=>doc().querySelector('tbody tr a').click(),'message');
   const area=doc().querySelector('#mail-ai');
   check(area&&area.textContent.includes(T.check)&&area.textContent.includes('Kühlanlage')&&area.getBoundingClientRect().width<=frame.clientWidth&&!overflow(),'Hint area with the check notice');

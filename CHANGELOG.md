@@ -33,6 +33,10 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
   Fehlschläge werden nach Ursache gruppiert und lassen sich gezielt wiederholen. Zeilen ohne Häkchen nennen den
   Grund, das Häkchen im Spaltenkopf wählt alle auswählbaren Zeilen der Seite. Siehe
   [docs/mail-inbox.md](docs/mail-inbox.md#ticked-messages-and-checking-again).
+- E-Mail: Schnellfilter: Die Nachrichtenliste folgt Suche und Filtern ohne Neuladen der Seite; Adresse,
+  Eingabe, Fokus und Häkchen bleiben, eine leere Liste bietet „Filter zurücksetzen“. Ohne Parameter öffnet die
+  Liste den zuletzt gezeigten Posteingang der Sitzung, sonst das eigene persönliche Postfach – nur solange der
+  Benutzer dort Mitglied ist. Siehe [docs/mail-inbox.md](docs/mail-inbox.md#read-state-search-and-filters).
 
 ### Verbesserungen
 

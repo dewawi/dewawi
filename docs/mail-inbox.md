@@ -2501,6 +2501,25 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   URL and carried into the message and back – also for *Alle Posteingänge* and across
   marking read or unread, processing actions, assignments and conflicts; an opened message
   without list context leads back to its folder.
+- Quick filter: with scripts, the list follows the search 400 ms after the last keystroke, and
+  a changed filter or the form's button applies at once, without loading the page again
+  (`js/mail.js`). The page asks for the same list URL as the form and takes only the list part
+  of the answer, so the server applies the same membership, rights and filter checks as for a
+  page load; nothing new is exposed and nothing is changed. Only the answer to the newest
+  request is shown: an older one is cancelled or ignored. The address follows the list (without
+  a new history entry), so reloading, bookmarks and the way back from a message show the same
+  list. The search field keeps its text and the focus, ticks of rows that are listed again stay
+  and moves under way keep their outcome. While a list is on its way it fades after a short
+  moment; screen readers hear the number of matches or the empty-list note. An empty filtered
+  list offers „Filter zurücksetzen“ in place. When no list arrives (lost session, network) the
+  page is loaded as without scripts. Pages, views and folders still load as pages.
+- Start view: the list without any parameter (the menu entry, „Posteingang“ buttons) opens the inbox
+  shown last in this session – one mailbox or *Alle Posteingänge* – else the user's own personal
+  mailbox, else all inboxes (users without a personal mailbox). Folders other than the INBOX are not
+  remembered. The remembered place is kept per user and tenant in the session only (no schema change)
+  and is checked again on each use: a mailbox whose membership was withdrawn is skipped, so nothing
+  carries over to places the user may no longer open or to another user of the same browser. Every
+  link with parameters shows exactly its place; *Alle Posteingänge* has its own link (`all=1`).
 - Measured with 20,000 synthetic messages (isolated MariaDB 10.11, 32 MB buffer
   pool): list pages 20–50 ms, full-text searches 9–21 ms, short-word search 57 ms,
   unread counters 21 ms, marking ~4,000 search results read 171 ms.

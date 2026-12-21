@@ -101,6 +101,8 @@
 /* Folder navigation: mailboxes with their folder tree beside the list; a collapsible panel on small screens. */
 .dw-mail-layout { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: var(--dw-space-4); align-items: start; }
 .dw-mail-main { min-width: 0; }
+/* While the quick filter fetches a list, the list fades a little after a short moment; the form stays as it is. */
+.dw-mail-main.is-loading > :not(.dw-mail-filter) { opacity: .55; transition: opacity .15s .2s; }
 .dw-mail-nav { border-right: 1px solid var(--dw-color-border); padding-right: var(--dw-space-3); }
 .dw-mail-nav__summary { list-style: none; font-weight: 600; margin-bottom: var(--dw-space-2); cursor: default; }
 .dw-mail-nav__summary::-webkit-details-marker { display: none; }

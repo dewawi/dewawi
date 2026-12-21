@@ -33,10 +33,10 @@ class Mail_IndexController extends Zend_Controller_Action
 	public function indexAction()
 	{
 		try {
-			[$mailboxId, $folder] = $this->place();
+			$mailboxes = $this->inbox()->mailboxes();
+			[$mailboxId, $folder] = $this->entry($mailboxes);
 			$page = filter_var($this->_getParam('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
 			$filter = Mail_Model_Inbox::filter($this->getRequest()->getParams());
-			$mailboxes = $this->inbox()->mailboxes();
 			$list = $this->inbox()->messages($mailboxId, $page, $filter, $this->zone(), $folder);
 			$folders = $this->inbox()->folders($mailboxes);
 			// An INBOX list (one or all) counts what is open per rank and what can be tidied up, for every view; its start
@@ -57,7 +57,29 @@ class Mail_IndexController extends Zend_Controller_Action
 				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
 				'uncheckable' => $this->inbox()->uncheckable($rows), 'checked' => $this->checked(), 'replyable' => $this->replyable($rows), 'previews' => $this->inbox()->previews(array_column($rows, 'id')), 'rowMoves' => $this->inbox()->rowMoves($rows)]
 				+ $this->status($mailboxes));
+			if ($folder === null) $this->recent()->inbox = $mailboxId ?? 'all';
 		} catch (Exception $exception) { $this->failure($exception); }
+	}
+
+	/**
+	 * Place of the list. The list without any parameter (the menu entry) opens the inbox shown last in this session (one
+	 * mailbox or all inboxes), else the user's own personal mailbox, else all inboxes; a remembered mailbox counts only
+	 * while the user is still its member. A link with parameters shows exactly its place; "Alle Posteingänge" is all=1.
+	 */
+	private function entry(array $mailboxes): array
+	{
+		if (array_diff_key($this->getRequest()->getParams(), ['module' => 1, 'controller' => 1, 'action' => 1]) !== []) return $this->place();
+		$last = $this->recent()->inbox ?? null;
+		if ($last === 'all' || in_array($last, array_map('intval', array_column($mailboxes, 'id')), true)) return [$last === 'all' ? null : $last, null];
+		foreach ($mailboxes as $mailbox) if ($mailbox['type'] === 'personal' && (int)$mailbox['owneruserid'] === $this->view->self) return [(int)$mailbox['id'], null];
+		return [null, null];
+	}
+
+	// Inbox last shown to this user in this tenant, for this session only.
+	private function recent(): Zend_Session_Namespace
+	{
+		[$clientId, $userId] = DEEC_Mail_Access::context() ?? [0, 0];
+		return new Zend_Session_Namespace('Mail_' . $userId . '_' . $clientId);
 	}
 
 	// Mailboxes of listed messages from which this user can answer now (a usable sender), so a row offers "Antworten" only

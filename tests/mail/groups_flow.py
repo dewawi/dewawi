@@ -192,7 +192,7 @@ status, changed = owner.script('/mail/index/move', dict(cards[messe]['fields'], 
 check(status == 200 and changed['ok'] is False and changed['state'] == 'changed' and 'nichts verschoben' in changed['message'] and located() == {'INBOX': 8},
       f'"Doch wichtig" for one of the group meanwhile: nothing moved: {changed}')
 php(f"$db->update('mailmessage', ['mark' => null], ['id = ?' => {ids[3]}]); echo 'null';")
-cards = groups(owner.get('/mail/index')[1])
+cards = groups(owner.get('/mail/index?all=1')[1])
 check(cards[technik]['fields'].get('all') == '1' and 'mailbox' not in cards[technik]['fields'], 'All inboxes: the group in its mailbox')
 answer = owner.post('/mail/index/move', dict(cards[technik]['fields'], target='junk'))
 target = location(answer)
