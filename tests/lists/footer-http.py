@@ -106,10 +106,6 @@ $_SESSION[DEEC_Session::REMEMBER_KEY] = false;
 session_write_close();
 echo json_encode([
     'session_id' => $sessionId,
-    'inventory_table' => (bool)$db->fetchOne(
-        "SELECT COUNT(*) FROM information_schema.TABLES "
-        . "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'inventory'"
-    ),
 ]);
 '''.replace("ROOT_PATH", "'" + str(root).replace("'", "\\'") + "'")
 
@@ -151,7 +147,7 @@ server = subprocess.Popen(
 csrf_token = ""
 
 
-def request(path, data=None, ajax=False):
+def request(path, data=None, ajax=False, expected=200):
     global csrf_token
     headers = {"Cookie": "PHPSESSID=" + session_id}
     body = None
@@ -170,7 +166,7 @@ def request(path, data=None, ajax=False):
     status = response.status
     connection.close()
     error = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", content)).strip()
-    verify(status == 200, f"{path} returned HTTP {status}: {error[:2000]}")
+    verify(status == expected, f"{path} returned HTTP {status}: {error[:2000]}")
     if token := re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', content):
         csrf_token = token.group(1)
     return content
@@ -251,14 +247,13 @@ try:
         "/sales/reminder",
         "/tasks/task",
     ]
-    if session_data.get("inventory_table"):
-        regular_routes.append("/items/inventory")
-    else:
-        print("SKIP: /items/inventory (the database has no inventory table)")
-
     for route in regular_routes:
         verify_footer(request(route), route, route in monetary_routes)
         checks += 1
+
+    # Stock taking moved to the ledger in 1.1.3 and its table is gone; the old list page stays closed.
+    request("/items/inventory", expected=404)
+    checks += 1
 
     for route in [
         "/items/stock",
