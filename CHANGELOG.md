@@ -56,6 +56,8 @@ Migrationsübergang 1.2.1 → 1.2.2.
   eigenen Mandanten. Siehe [Website-Prüfung](docs/website-platform-review.md#improved-122).
 - Produktseite: Bildunterschriften erscheinen nur noch, wenn sie mehr sagen als der Produktname daneben; ein
   Bildtitel, der nur den Produktnamen wiederholt, wird nicht mehr unter dem Bild angezeigt.
+- Website-Suche: Produkttreffer zeigen das erste Produktbild und den Preis wie die Kategorieliste (Listen- oder
+  Sonderpreis, Preis mit Steuer, „Preis auf Anfrage“); Seiten, Kategorien und Schlagwörter bleiben reine Texttreffer.
 - Kälteauslegung auf der Website: Kann keine Maschine empfohlen werden, nennt der Hinweis jetzt den Grund –
   Kältebedarf größer als die online auslegbaren Maschinen oder Wasseraustritts- und Umgebungstemperatur
   außerhalb der Einsatzgrenzen – statt eines allgemeinen Texts. Frost- und Glykolhinweise haben Vorrang;

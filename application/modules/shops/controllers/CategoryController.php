@@ -42,24 +42,7 @@ class Shops_CategoryController extends Shops_Controller_Action
 		if ($path) $this->setCanonicalPath($path . ($page > 1 ? '?page=' . $page : ''));
 
 		$prices = [];
-		foreach ($items as $item) {
-			$currency = $this->_helper->Currency->getCurrency($item['currency'], 'USE_SYMBOL');
-			$taxRate = $taxrates[$item['taxid']] ?? 0;
-			$priceWithTax = $item['price'] * ((100 + $taxRate) / 100);
-			$specialPriceWithTax = $item['specialprice'] * ((100 + $taxRate) / 100);
-
-			$prices[$item->id] = [
-				'raw' => $item['price'],
-				'rawtax' => $priceWithTax,
-				'rawspecialprice' => $item['specialprice'],
-				'formatted' => $currency->toCurrency($item['price']),
-				'formattedtax' => $currency->toCurrency($priceWithTax),
-				'formattedspecialprice' => $currency->toCurrency($item['specialprice']),
-				'formattedspecialpricetax' => $currency->toCurrency($specialPriceWithTax),
-				'taxrate' => (float)$taxRate,
-				'onRequest' => Shops_Model_ShoppingCart::onRequest($item->toArray()),
-			];
-		}
+		foreach ($items as $item) $prices[$item->id] = $this->getListPrice($item, $taxrates);
 
 		$imageDb = new Shops_Model_DbTable_Media();
 		$images = [

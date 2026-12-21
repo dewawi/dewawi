@@ -10,6 +10,9 @@ $typeLabels = [
 	'item' => $this->translate('SHOPS_SEARCH_TYPE_ITEM'),
 ];
 
+$products = is_array($this->products ?? null) ? $this->products : [];
+$inquiryEnabled = $this->siteContext->hasFeature('inquiry');
+$shippingPage = $products ? $this->PageByType('shipping') : null;
 $searchPath = $this->url([], 'search', true);
 $url = static function(int $page, string $filter = '') use ($query, $searchPath): string {
 	$params = ['q' => $query];
@@ -59,14 +62,33 @@ $url = static function(int $page, string $filter = '') use ($query, $searchPath)
 			<?php if (!empty($search['results'])): ?>
 				<div class="dw-search-results">
 					<?php foreach ($search['results'] as $result): ?>
-						<article class="dw-search-result">
-							<div class="dw-search-result__type"><?php echo $this->escape($typeLabels[$result['type']] ?? $result['type']); ?></div>
-							<h2><a href="<?php echo $this->escape($this->baseUrl($result['url'])); ?>"><?php echo $this->escape($result['title']); ?></a></h2>
-							<?php if (!empty($result['sku'])): ?>
-								<div class="dw-search-result__sku"><?php echo $this->translate('SHOPS_SKU'); ?>: <?php echo $this->escape($result['sku']); ?></div>
+						<?php
+						$product = $result['type'] === 'item' ? ($products[(int)$result['id']] ?? null) : null;
+						$resultUrl = $this->baseUrl($result['url']);
+						$image = $product && $product['image'] ? $this->SiteImage('/media/images/' . (string)$product['image']['url'], (string)$result['title'], [
+							'class' => 'dw-search-result__image',
+							'sizes' => '96px',
+						]) : '';
+						?>
+						<article class="dw-search-result<?php echo $product ? ' dw-search-result--product' : ''; ?>">
+							<?php if ($image !== ''): ?>
+								<?php // The picture leads to the product like its name; the name link is the one announced to screen readers. ?>
+								<a class="dw-search-result__media" href="<?php echo $this->escape($resultUrl); ?>" tabindex="-1" aria-hidden="true"><?php echo $image; ?></a>
 							<?php endif; ?>
-							<?php if ($result['excerpt'] !== ''): ?>
-								<p><?php echo $this->escape($result['excerpt']); ?></p>
+							<div class="dw-search-result__body">
+								<div class="dw-search-result__type"><?php echo $this->escape($typeLabels[$result['type']] ?? $result['type']); ?></div>
+								<h2><a href="<?php echo $this->escape($resultUrl); ?>"><?php echo $this->escape($result['title']); ?></a></h2>
+								<?php if (!empty($result['sku'])): ?>
+									<div class="dw-search-result__sku"><?php echo $this->translate('SHOPS_SKU'); ?>: <?php echo $this->escape($result['sku']); ?></div>
+								<?php endif; ?>
+								<?php if ($result['excerpt'] !== ''): ?>
+									<p><?php echo $this->escape($result['excerpt']); ?></p>
+								<?php endif; ?>
+							</div>
+							<?php if ($product): ?>
+								<div class="dw-search-result__price">
+									<?php echo $this->partial('category/_price.phtml', ['price' => $product['price'], 'inquiry' => $inquiryEnabled, 'shippingPage' => $shippingPage]); ?>
+								</div>
 							<?php endif; ?>
 						</article>
 					<?php endforeach; ?>

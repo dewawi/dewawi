@@ -261,47 +261,8 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 									</div>
 								</div>
 
-								<?php
-								$hasSpecial = (float)($itemPrice['rawspecialprice'] ?? 0) > 0;
-								$base = (float)$itemPrice['raw'];
-								$special = (float)$itemPrice['rawspecialprice'];
-
-								$discountPct = null;
-								if ($hasSpecial && $base > 0 && $special > 0 && $special < $base) {
-									// e.g. base 1000, special 800 → 20%
-									$discountPct = round((1 - ($special / $base)) * 100);
-								}
-								?>
 								<div class="col-md-5">
-									<p style="margin-bottom: 0;">
-										<?php if($hasSpecial) : ?>
-											<strong class="dw-special-price"><?php echo $this->translate('SHOPS_SPECIAL_PRICE'); ?> <?php echo $itemPrice['formattedspecialprice']; ?>
-												<?php if ($discountPct !== null): ?>
-													<span class="badge text-bg-danger ms-2">-<?= $discountPct; ?>%</span>
-												<?php endif; ?>
-											</strong> *<br>
-											<?php if ($base > $special) : ?><span style="text-decoration: line-through;"><?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?php echo $itemPrice['formatted']; ?></span><br><?php endif; ?>
-										<?php elseif($itemPrice['onRequest']) : ?>
-											<span><strong><?php echo $this->translate('SHOPS_PRICE_ON_REQUEST'); ?></strong></span>
-										<?php else : ?>
-											<strong><?php echo $this->translate('SHOPS_LIST_PRICE'); ?> <?php echo $itemPrice['formatted']; ?></strong> *<br>
-											<?php if($inquiryEnabled) : ?>
-												<span style="font-size: 0.8rem;"><strong><?php echo $this->translate('SHOPS_DISCOUNT_INQUIRY'); ?></strong></span>
-											<?php endif; ?>
-										<?php endif; ?>
-									</p>
-									<?php if($itemPrice['rawtax'] > $itemPrice['raw']) : ?>
-										<?php if($hasSpecial) : ?>
-											<p style="margin-bottom: 0; font-size: 0.8rem;"><?php echo $itemPrice['formattedspecialpricetax'] . ' ' . $this->escape($this->translate('SHOPS_PRICE_INCL_TAX', [Zend_Locale_Format::toNumber($itemPrice['taxrate'], ['locale' => Zend_Registry::get('Zend_Locale')])])); ?></p>
-										<?php else : ?>
-											<p style="margin-bottom: 0; font-size: 0.8rem;"><?php echo $itemPrice['formattedtax'] . ' ' . $this->escape($this->translate('SHOPS_PRICE_INCL_TAX', [Zend_Locale_Format::toNumber($itemPrice['taxrate'], ['locale' => Zend_Registry::get('Zend_Locale')])])); ?></p>
-										<?php endif; ?>
-									<?php endif; ?>
-									<?php if ($shippingPage) : ?>
-										<a href="<?php echo $this->SlugUrl('page', $shippingPage['id']); ?>" target="_blank">
-											<?php echo $this->translate('SHOPS_SHIPPING_COSTS'); ?>
-										</a>
-									<?php endif; ?>
+									<?php echo $this->partial('category/_price.phtml', ['price' => $itemPrice, 'inquiry' => $inquiryEnabled, 'shippingPage' => $shippingPage]); ?>
 								</div>
 								<?php if($inquiryEnabled) : ?>
 									<?php $itemSelection = empty($categorySelection['available']) ? ($this->selection['items'][$itemId] ?? null) : null; ?>

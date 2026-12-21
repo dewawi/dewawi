@@ -16,6 +16,28 @@ class Shops_SearchController extends Shops_Controller_Action
 		$type = (string)$this->_getParam('type', '');
 
 		$search = new Shops_Model_Search($this->_siteContext);
-		$this->view->search = $search->search($query, (int)$page, $type);
+		$result = $search->search($query, (int)$page, $type);
+		$this->view->search = $result;
+		$this->view->products = $this->getResultProducts($result['results'] ?? []);
+	}
+
+	// Picture and price of the products on this result page, loaded through the public item rule like the product list.
+	private function getResultProducts(array $results): array
+	{
+		$ids = [];
+		foreach ($results as $result) if (($result['type'] ?? '') === 'item') $ids[] = (int)$result['id'];
+		if (!$ids) return [];
+
+		$itemDb = new Shops_Model_DbTable_Item();
+		$mediaDb = new Shops_Model_DbTable_Media();
+		$taxrates = (new Shops_Model_DbTable_Taxrate())->getTaxRates();
+		$products = [];
+		foreach ($ids as $id) {
+			$item = $itemDb->getItem($id);
+			if (!$item) continue;
+			$images = array_values(array_filter($mediaDb->getMedia($id, 'items', 'item'), static fn(array $media): bool => ($media['type'] ?? '') === 'image'));
+			$products[$id] = ['price' => $this->getListPrice($item, $taxrates), 'image' => $images[0] ?? null];
+		}
+		return $products;
 	}
 }

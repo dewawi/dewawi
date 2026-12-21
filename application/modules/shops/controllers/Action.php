@@ -298,6 +298,27 @@ abstract class Shops_Controller_Action extends DEEC_Controller_SiteAction
 		}
 	}
 
+	// The prices a product list shows for an item (category list, search): net, with its tax rate, special price, on request.
+	protected function getListPrice($item, array $taxrates): array
+	{
+		$currency = $this->_helper->Currency->getCurrency($item['currency'], 'USE_SYMBOL');
+		$taxRate = $taxrates[$item['taxid']] ?? 0;
+		$priceWithTax = $item['price'] * ((100 + $taxRate) / 100);
+		$specialPriceWithTax = $item['specialprice'] * ((100 + $taxRate) / 100);
+
+		return [
+			'raw' => $item['price'],
+			'rawtax' => $priceWithTax,
+			'rawspecialprice' => $item['specialprice'],
+			'formatted' => $currency->toCurrency($item['price']),
+			'formattedtax' => $currency->toCurrency($priceWithTax),
+			'formattedspecialprice' => $currency->toCurrency($item['specialprice']),
+			'formattedspecialpricetax' => $currency->toCurrency($specialPriceWithTax),
+			'taxrate' => (float)$taxRate,
+			'onRequest' => Shops_Model_ShoppingCart::onRequest(is_array($item) ? $item : $item->toArray()),
+		];
+	}
+
 	private function getSiteConversionSession(): Zend_Session_Namespace
 	{
 		$session = new Zend_Session_Namespace('SiteConversion');

@@ -1,0 +1,72 @@
+"""Product results of the website search through the real front controller.
+
+Run with: python3 -B tests/site/search-results-http.py (temporary MariaDB, loopback PHP server, synthetic data only).
+A product result shows its picture and the price of the product list (list price with tax, special price, on request);
+pages and categories stay plain. Products that are not public appear neither as result nor with a picture or price."""
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'shops'))
+from site_fixture import Site, public  # noqa: E402
+
+PNG = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000'
+                    '1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082')
+checks = 0
+
+
+def check(condition, message):
+    global checks
+    checks += 1
+    if not condition:
+        raise AssertionError(message)
+
+
+def results(body):
+    return {re.search(r'<h2><a [^>]*>([^<]*)</a></h2>', article).group(1): article
+            for article in re.findall(r'<article class="dw-search-result[^"]*">.*?</article>', body, re.S)}
+
+
+site = Site()
+try:
+    image = site.work / 'm' / 'media' / '1' / '0' / '1' / 'images' / 'chiller.png'
+    image.parent.mkdir(parents=True, exist_ok=True)
+    image.write_bytes(PNG)
+    site.sql(f"""
+INSERT INTO shop (id, title, url, language, timezone, theme, analytics, contactenabled, catalogenabled, inquiryenabled, clientid, activated, indexable) VALUES
+  (1, 'Fixture site', 'http://localhost:{site.port}', 'de_DE', 'Europe/Berlin', 'default', '', 1, 1, 0, 1, 1, 1);
+INSERT INTO page (id, shopid, parentid, type, title, content, ordering, clientid, activated) VALUES
+  (1, 1, 0, 'home', 'Start', '<p>Start</p>', 1, 1, 1), (2, 1, 0, '', 'Chiller service', '<p>Maintenance of every chiller.</p>', 2, 1, 1);
+INSERT INTO slug (shopid, parentid, module, controller, entityid, slug, clientid, deleted) VALUES
+  (1, 0, 'shops', 'page', 2, 'service', 1, 0), (1, 0, 'shops', 'category', 11, 'chillers', 1, 0),
+  (1, 11, 'shops', 'item', 21, 'chiller-5', 1, 0), (1, 11, 'shops', 'item', 22, 'chiller-9', 1, 0), (1, 11, 'shops', 'item', 23, 'chiller-12', 1, 0),
+  (1, 11, 'shops', 'item', 24, 'chiller-hidden', 1, 0);
+INSERT INTO category (id, parentid, shopid, title, type, clientid, activated) VALUES (11, 0, 1, 'Chillers', 'shop', 1, 1);
+INSERT INTO item (id, catid, shopid, shopcatid, title, sku, price, specialprice, currency, taxid, shopenabled, clientid) VALUES
+  (21, 0, 1, 11, 'Chiller 5 kW', 'CH-5', 1000, 0, 'EUR', 1, 1, 1), (22, 0, 1, 11, 'Chiller 9 kW', 'CH-9', 0, 0, 'EUR', 1, 1, 1),
+  (23, 0, 1, 11, 'Chiller 12 kW', 'CH-12', 2000, 1500, 'EUR', 1, 1, 1), (24, 0, 1, 11, 'Chiller hidden', 'CH-X', 999, 0, 'EUR', 1, 0, 1);
+INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES
+  (21, 'items', 'item', 'image', '', 'chiller.png', 1, 1), (24, 'items', 'item', 'image', '', 'chiller.png', 1, 1);
+""")
+
+    status, body = public(site, '/search?q=chiller')
+    found = results(body)
+    check(status == 200 and {'Chiller 5 kW', 'Chiller 9 kW', 'Chiller 12 kW', 'Chillers', 'Chiller service'} <= set(found), 'Results missing: %s %s' % (status, list(found)))
+    check('Chiller hidden' not in body and 'CH-X' not in body and '999' not in body, 'A product that is not public is shown')
+
+    product = found['Chiller 5 kW']
+    check('dw-search-result--product' in product and re.search(r'<img[^>]*src="[^"]*chiller\.png"', product), 'Product picture missing: %s' % product)
+    check('Listenpreis: 1.000,00' in product and '1.190,00' in product and '19 % MwSt.' in product, 'List price missing: %s' % product)
+    check('Auf Anfrage' in found['Chiller 9 kW'] and '<img' not in found['Chiller 9 kW'], 'Price on request or picture wrong: %s' % found['Chiller 9 kW'])
+    check('1.500,00' in found['Chiller 12 kW'] and '-25%' in found['Chiller 12 kW'], 'Special price missing: %s' % found['Chiller 12 kW'])
+    for title in ['Chillers', 'Chiller service']:
+        check('dw-search-result--product' not in found[title] and 'Listenpreis' not in found[title] and '<img' not in found[title], 'Plain result shows product data: %s' % title)
+
+    # The picture repeats the link of the name for pointing devices only; screen readers hear each product once.
+    link = re.search(r'<a class="dw-search-result__media" href="([^"]*)" tabindex="-1" aria-hidden="true">', product)
+    check(link and link.group(1) == '/chillers/chiller-5', 'Picture link: %s' % (link.group(0) if link else product))
+
+    check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
+    print('PASS: %d search result checks' % checks)
+finally:
+    site.close()
