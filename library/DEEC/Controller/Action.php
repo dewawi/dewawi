@@ -48,7 +48,7 @@ abstract class DEEC_Controller_Action extends Zend_Controller_Action
 			$this->disableLayout();
 		}
 
-		$this->buildIndexView();
+		method_exists($this, 'buildIndexView') ? $this->buildIndexView() : throw new Zend_Controller_Action_Exception('Page not found', 404);
 	}
 
 	public function searchAction()

@@ -104,10 +104,4 @@ class Admin_PermissionController extends DEEC_Controller_AdminAction
 			'statistics',
 		];
 	}
-
-	// Permissions are edited with each user; there is no list of their own.
-	public function indexAction()
-	{
-		throw new Zend_Controller_Action_Exception('Page not found', 404);
-	}
 }
