@@ -535,6 +535,7 @@
 	'ADMIN_ADD_SUBMENUITEM' => 'Subitem',
 	'ADMIN_SHOP' => 'Shop',
 	'ADMIN_SHOPS' => 'Shops',
+	'ADMIN_NO_SHOP' => 'No website',
 	'ADMIN_PAGES' => 'Pages',
 	'ADMIN_TAGS' => 'Tags',
 	'ADMIN_NEW_CLIENT' => 'New tenant',

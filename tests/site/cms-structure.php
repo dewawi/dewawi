@@ -90,6 +90,18 @@ foreach (['de_DE', 'en_US'] as $language) {
 	}
 }
 
+// Every text of the website administration forms and lists is translated (an untranslated key shows as ADMIN_...).
+foreach (['de_DE', 'en_US'] as $language) {
+	$translations = [];
+	foreach (glob($root . '/languages/' . $language . '/{admin,default}/*.php', GLOB_BRACE) as $file) $translations += require $file;
+	foreach (['forms/Category', 'forms/Menu', 'forms/Menuitem', 'forms/Page', 'forms/Pageblock', 'forms/Shop', 'controllers/CategoryController', 'controllers/MenuController',
+		'controllers/MenuitemController', 'controllers/PageController', 'controllers/PageblockController', 'controllers/ShopController', 'models/List/Shops', 'models/List/Pages',
+		'models/List/Menus', 'models/List/Menuitems', 'models/List/Pageblocks', 'views/helpers/Pageblocks'] as $file) {
+		preg_match_all("/'((?:ADMIN|TABS)_[A-Z0-9_]*[A-Z0-9])'/", file_get_contents($root . '/application/modules/admin/' . $file . '.php'), $keys);
+		foreach (array_unique($keys[1]) as $key) checkCms(isset($translations[$key]), 'Missing ' . $language . ' translation in ' . $file . ': ' . $key);
+	}
+}
+
 $view = new Zend_View();
 $view->setScriptPath($root . '/application/modules/shops/views/scripts');
 $cta = $view->partial('page/blocks/cta.phtml', [

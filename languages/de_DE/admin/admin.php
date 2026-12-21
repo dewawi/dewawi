@@ -360,6 +360,7 @@
 	'ADMIN_ADD_SUBMENUITEM' => 'Unterpunkt',
 	'ADMIN_SHOP' => 'Shop',
 	'ADMIN_SHOPS' => 'Shops',
+	'ADMIN_NO_SHOP' => 'Keine Website',
 	'ADMIN_PAGES' => 'Seiten',
 	'ADMIN_TAGS' => 'Tags',
 	'ADMIN_LEGACY_REDIRECTS' => 'Historische URLs',

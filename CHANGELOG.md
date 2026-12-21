@@ -6,6 +6,12 @@ Entwicklung für **1.2.2** auf der gemeinsamen Linie: Fehlerbehebungen, Optimier
 neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentlicht, noch kein
 Migrationsübergang 1.2.1 → 1.2.2.
 
+### Fehlerbehebungen
+
+- Website-Verwaltung: Menüpunkte und Kategorien zeigen „Keine Kategorie“, „Keine Website“ und die
+  Darstellungsvarianten eines Menüpunkts (Standard, Als Aktion, Hervorgehoben) übersetzt statt als interne
+  Textschlüssel.
+
 ## 1.2.1 – 21.12.2026
 
 Erstes Release der gemeinsamen Entwicklungslinie (Tag `1.2.1` auf Commit `11fb0f36`): Fehlerbehebungen,
