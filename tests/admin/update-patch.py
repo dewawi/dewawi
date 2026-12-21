@@ -70,7 +70,8 @@ def run(c, h):
         body = get()
         check(head(body) == 'pending' and str(len(expected)) + ' Datenbank-Updates ausstehend' in body and shows(body, first, previous), 'Patch code over ' + previous + ' does not show the open transition')
         check('Unveröffentlicht (' not in body and 'Entwicklungsstand im installierten Code' not in body, 'Released transition marked as development state under a patch label')
-        check('id="updates-operator-notice"' in body and request('/ordinary-write')[0] == 200, 'Operator step not announced, or the open update paused the application before its start')
+        # The open update leaves the application running until its start (the notice before 038 is a 1.3.0 improvement).
+        check(request('/ordinary-write')[0] == 200, 'The open update paused the application before its start')
         post('prepare'); data = evidence()
         check('<code>' + first + '</code>' in get(), 'Plan not bound to the installed code label')
         result = technical(data, operator=False)
