@@ -46,6 +46,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Detailseiten ohne Aktionen (z. B. Aufgaben, Vorgänge, Artikel, Preisregeln, Kampagnen, Benutzer und
   Einstellungen) zeigen keine leere Aktionsspalte mehr; das Formular nutzt die volle Breite. Seiten mit Aktionen
   behalten die Spalte wie bisher.
+- Listen: Eine Aktion, die eine Auswahl braucht (z. B. Kopieren, Löschen, Bearbeiten), meldet ohne markierten
+  Eintrag „Bitte markieren Sie zuerst einen Eintrag in der Liste.“ bzw. bei mehreren markierten Einträgen für eine
+  Einzelaktion „Bitte markieren Sie für diese Aktion genau einen Eintrag.“ statt wirkungslos zu bleiben.
 
 ### Fehlerbehebungen
 

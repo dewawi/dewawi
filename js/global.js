@@ -3415,6 +3415,8 @@ function markFieldSaved($field) {
 			selection = this.resolveSelection($button);
 
 			if (!this.validateSelection(config.selection, selection)) {
+				// Say why the click does nothing instead of ignoring it.
+				pushMessages(Dewawi.message(config.selection === 'single' && selection.ids.length > 1 ? 'MESSAGES_SELECT_ONE' : 'MESSAGES_SELECT_RECORD'), 'warning', '#messages');
 				return;
 			}
 

@@ -6,6 +6,8 @@
 	'MESSAGES_CAMPAIGN_ERRORS_FAILED' => 'The error overview could not be refreshed. Please try again.',
 	'MESSAGES_UPLOAD_RUNNING' => 'Uploading files …',
 	'MESSAGES_UPLOAD_SELECT' => 'Please select a file.',
+	'MESSAGES_SELECT_RECORD' => 'Please select an entry in the list first.',
+	'MESSAGES_SELECT_ONE' => 'Please select exactly one entry for this action.',
 	'MESSAGES_UPLOAD_TYPE' => 'This file type or content is not supported.',
 	'MESSAGES_UPLOAD_SIZE' => 'The file exceeds the permitted size.',
 	'MESSAGES_UPLOAD_LIMIT' => 'Please select no more than ten files.',

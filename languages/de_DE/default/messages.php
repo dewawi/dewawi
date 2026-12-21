@@ -6,6 +6,8 @@
 	'MESSAGES_CAMPAIGN_ERRORS_FAILED' => 'Die Fehlerübersicht konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut.',
 	'MESSAGES_UPLOAD_RUNNING' => 'Dateien werden hochgeladen …',
 	'MESSAGES_UPLOAD_SELECT' => 'Bitte wählen Sie eine Datei aus.',
+	'MESSAGES_SELECT_RECORD' => 'Bitte markieren Sie zuerst einen Eintrag in der Liste.',
+	'MESSAGES_SELECT_ONE' => 'Bitte markieren Sie für diese Aktion genau einen Eintrag.',
 	'MESSAGES_UPLOAD_TYPE' => 'Dieser Dateityp oder Dateiinhalt wird nicht unterstützt.',
 	'MESSAGES_UPLOAD_SIZE' => 'Die Datei überschreitet die zulässige Größe.',
 	'MESSAGES_UPLOAD_LIMIT' => 'Bitte wählen Sie höchstens zehn Dateien aus.',
