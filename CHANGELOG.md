@@ -21,6 +21,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Website-Verwaltung: Menüpunkte und Kategorien zeigen „Keine Kategorie“, „Keine Website“ und die
   Darstellungsvarianten eines Menüpunkts (Standard, Als Aktion, Hervorgehoben) übersetzt statt als interne
   Textschlüssel.
+- Websites: Produkt-Feed (`/products-de.xml`) und Produktdaten für Suchmaschinen enthalten nur noch Werte, die
+  der Artikel wirklich hat. Die festen Angaben „auf Lager“, Menge 10, Zustand „neu“ und Versandkosten 29 EUR
+  entfallen, ebenso der Websitename und der Hersteller als Marke. Ein Preis erscheint nur mit Betrag und
+  Währung, mit zwei Nachkommastellen.
 - Artikelimport (CSV und Excel): Ein erneuter Import unveränderter Artikel und Optionen schreibt nichts mehr.
   Änderungsdatum und -benutzer bleiben erhalten, das Ergebnis zählt diese Einträge als unverändert. Options-IDs
   und -Reihenfolge bleiben wie bisher erhalten.

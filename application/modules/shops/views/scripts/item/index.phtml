@@ -54,15 +54,6 @@ if ($metaDescription !== '') $productSchema['description'] = $metaDescription;
 if ($sku !== '') $productSchema['sku'] = $sku;
 if ($itemImageUrls) $productSchema['image'] = $itemImageUrls;
 
-$manufacturer = trim((string)($this->manufacturers[(int)($item['manufacturerid'] ?? 0)] ?? ''));
-
-if ($manufacturer !== '') {
-	$productSchema['brand'] = [
-		'@type' => 'Brand',
-		'name' => $manufacturer,
-	];
-}
-
 $productUrl = is_string($itemUrl) ? $seo->absoluteUrl($itemUrl) : null;
 $price = $hasSpecial && (float)($this->prices['rawspecialprice'] ?? 0) > 0
 	? (float)($this->prices['rawspecialpricetax'] ?? 0)

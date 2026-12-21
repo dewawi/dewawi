@@ -59,9 +59,6 @@ class Shops_ItemController extends Shops_Controller_Action
 		$categoryImages = $mediaDb->getCategoryMediaById((int)$category['id']);
 		$parentCategoryImages = $mediaDb->getCategoryMediaById((int)$category['parentid']);
 
-		$manufacturersDb = new Shops_Model_DbTable_Manufacturer();
-		$manufacturers = $manufacturersDb->getManufacturers();
-
 		$clientid = (string)$shop['clientid'];
 		$dir1 = substr($clientid, 0, 1);
 		$dir2 = strlen($clientid) > 1 ? substr($clientid, 1, 1) : '0';
@@ -73,7 +70,6 @@ class Shops_ItemController extends Shops_Controller_Action
 		$this->view->categoryImages = $categoryImages;
 		$this->view->parentCategoryImages = $parentCategoryImages;
 		$this->view->prices = $prices;
-		$this->view->manufacturers = $manufacturers;
 		$this->view->category = $category;
 		$this->view->imagePath = $dir1 . '/' . $dir2 . '/' . $clientid;
 		$this->view->attributeSets = $this->_helper->Attributes->getAttributes((int)$item['id']);
@@ -179,15 +175,9 @@ class Shops_ItemController extends Shops_Controller_Action
 
 					$i++;
 				}
-				echo '<g:availability>in_stock</g:availability>';
-				echo '<g:quantity>10</g:quantity>';
-				echo '<g:price>' . $xml($priceWithTax . ' ' . $item['currency']) . '</g:price>';
-				echo '<g:brand>' . $xml($shop['title']) . '</g:brand>';
-				echo '<g:condition>new</g:condition>';
-				echo '<g:shipping>';
-				echo '<g:country>DE</g:country>';
-				echo '<g:price>29.00 EUR</g:price>';
-				echo '</g:shipping>';
+				// Only values the item really has: no assumed stock, brand, condition or shipping costs, no price without amount and currency.
+				$currency = strtoupper(trim((string)$item['currency']));
+				if ($priceWithTax > 0 && preg_match('/^[A-Z]{3}$/', $currency)) echo '<g:price>' . $xml(number_format((float)$priceWithTax, 2, '.', '') . ' ' . $currency) . '</g:price>';
 				echo '</item>';
 			}
 		}
