@@ -62,12 +62,15 @@ class HttpAttachmentAdapter extends Zend_Db_Adapter_Pdo_Mysql {
     }
     public function lastInsertId($tableName = null, $primaryKey = null) { return $this->lastId; }
     public function query($sql, $bind = []) {
-        if (!$sql instanceof Zend_Db_Table_Select || $bind) throw new RuntimeException('Unexpected database access');
+        // Table selects, and the website resolver's select of websites joined to their tenants (all fixture tenants are active).
+        if (!$sql instanceof Zend_Db_Select || $bind) throw new RuntimeException('Unexpected database access');
         $sql->assemble();
         $from = $sql->getPart(Zend_Db_Select::FROM);
         $table = reset($from)['tableName'];
+        $aliases = array_map(static fn(array $part): string => $part['tableName'], $from);
+        if (array_diff(array_slice($aliases, 1), ['client'])) throw new RuntimeException('Unexpected fixture join');
         if (in_array($table, ['media', 'item'], true)) throw new RuntimeException('Media publication queried metadata');
-        $rows = array_values(array_filter($this->rows[$table] ?? [], static function ($row) use ($sql): bool {
+        $rows = array_values(array_filter($this->rows[$table] ?? [], static function ($row) use ($sql, $table, $aliases): bool {
             foreach ($sql->getPart(Zend_Db_Select::WHERE) as $where) {
                 $where = trim(preg_replace('/^AND /', '', $where), '() ');
                 if (str_starts_with($where, 'SUBSTRING_INDEX(')) {
@@ -75,15 +78,20 @@ class HttpAttachmentAdapter extends Zend_Db_Adapter_Pdo_Mysql {
                     if (substr(strrchr('|' . ($row['downloads'] ?? ''), '|'), 1) !== $match[1]) return false;
                     continue;
                 }
-                if (!preg_match('/^(\w+) = (.*)$/', $where, $match)) throw new RuntimeException('Unexpected fixture predicate');
-                if ((string)($row[$match[1]] ?? '') !== trim($match[2], " '\"")) return false;
+                if (!preg_match('/^(?:(\w+)\.)?(\w+) = (.*)$/', $where, $match)) throw new RuntimeException('Unexpected fixture predicate');
+                $source = $match[1] === '' ? $table : ($aliases[$match[1]] ?? '');
+                if ($source === 'client' && $match[2] === 'deleted') $value = '0';
+                elseif ($source === $table) $value = (string)($row[$match[2]] ?? '');
+                else throw new RuntimeException('Unexpected fixture predicate');
+                if ($value !== trim($match[3], " '\"")) return false;
             }
             return true;
         }));
         if ($limit = $sql->getPart(Zend_Db_Select::LIMIT_COUNT)) $rows = array_slice($rows, 0, $limit);
         return new class($rows) {
             public function __construct(private array $rows) {}
-            public function fetchAll($mode) { return $this->rows; }
+            public function setFetchMode($mode) { return true; }
+            public function fetchAll($mode = null) { return $this->rows; }
         };
     }
 }
