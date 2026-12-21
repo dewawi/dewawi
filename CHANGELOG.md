@@ -6,6 +6,16 @@ Entwicklung für **1.2.2** auf der gemeinsamen Linie: Fehlerbehebungen, Optimier
 neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentlicht, noch kein
 Migrationsübergang 1.2.1 → 1.2.2.
 
+### Neue Funktionen
+
+- Vorgänge: Der Reiter *Übersicht* zeigt oben den **Zusammenhang** des Vorgangs: die Belege des
+  Geschäftsvorgangs (Anfragen, Angebote, Aufträge, Bestellungen, Lieferscheine, Rechnungen, Gutschriften,
+  Mahnungen) mit ihrem eigenen Status, offene Aufgaben zu diesen Belegen mit Fälligkeit und Verantwortlichem
+  sowie die letzten Nachrichten. Er wird aus den tatsächlich eingetragenen Belegnummern abgeleitet, mit
+  Leserecht und Mandant je Belegart; Teillieferungen und Mehrfachbelege erscheinen einzeln, nicht vorhandene
+  oder mehrfach vergebene Nummern werden benannt statt geraten. Nichts wird verändert, ein Vorgang ohne Belege
+  bleibt unverändert nutzbar. Siehe [Vorgänge](docs/processes.md).
+
 ### Fehlerbehebungen
 
 - Website-Verwaltung: Menüpunkte und Kategorien zeigen „Keine Kategorie“, „Keine Website“ und die

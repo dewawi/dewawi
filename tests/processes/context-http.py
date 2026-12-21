@@ -1,0 +1,447 @@
+#!/usr/bin/env python3
+"""What belongs to a process (Processes_Service_ProcessContext with DEEC_Document_Chain) through the regular application:
+isolated Apache, PHP and MariaDB with the real index.php, Bootstrap and plugin chain (ACL, CSRF, tenant), then Chromium
+(chromedriver) in German and English at 1280 and 390 px. Checks the document chain of a case by its numbers (partial
+deliveries, cancelled document, draft, credit note, reminder, purchase order, quote request), deleted documents, the
+foreign and the child tenant with the same numbers, ambiguous and missing numbers, open tasks referring to the case,
+messages of the process with mailbox membership and a personal mailbox, roles without the view permission of a document
+type, a process without anything related, unchanged records and page times. Synthetic data only; nothing leaves the
+loopback. Screenshots are kept with DEWAWI_PROCESS_CONTEXT_SCREENSHOTS=<directory>."""
+import base64
+import grp
+import http.client
+import importlib.util
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import signal
+import socket
+import statistics
+import subprocess
+import tempfile
+import time
+from urllib.parse import urlencode
+
+# A timeout or kill sends SIGTERM: run the cleanup below as on an interrupt.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
+
+root = Path(__file__).resolve().parents[2]
+apache = shutil.which('apache2')
+if not apache or not shutil.which('chromedriver'):
+    raise SystemExit('Apache and chromedriver are required for this test')
+PASSWORD = 'isolated-process-context-test-only'
+DATABASE = 'dewawi_process_context_test'
+checks = 0
+
+
+def check(condition, message):
+    global checks
+    if not condition:
+        raise AssertionError(message)
+    checks += 1
+
+
+work = Path(tempfile.mkdtemp(prefix='dewawi-process-context-'))
+database = server = driver = None
+try:
+    init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--tmpdir=' + str(work), '--auth-root-authentication-method=normal', '--skip-test-db'],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if init.returncode:
+        raise SystemExit(init.stdout)
+    sock = str(work / 'mysql.sock')
+    (work / 'dbtmp').mkdir()
+    database = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir=' + str(work / 'data'), '--socket=' + sock, '--skip-networking', '--tmpdir=' + str(work / 'dbtmp'),
+                                 '--pid-file=' + str(work / 'server.pid'), '--log-error=' + str(work / 'server.log'), '--innodb-buffer-pool-size=64M', '--innodb-log-file-size=16M'],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if database.poll() is not None:
+            raise SystemExit((work / 'server.log').read_text())
+        if Path(sock).exists() and subprocess.run(['mariadb-admin', '--no-defaults', '--socket=' + sock, '--user=root', 'ping'], capture_output=True).returncode == 0:
+            break
+        time.sleep(0.1)
+    client = ['mariadb', '--no-defaults', '--socket=' + sock, '--user=root', '--batch', '--skip-column-names', '--default-character-set=utf8mb4']
+    subprocess.run(client + ['-e', f'CREATE DATABASE {DATABASE} CHARACTER SET utf8mb4'], check=True)
+    for name in ['structure.sql', 'data.sql']:
+        with open(root / 'install/config' / name, 'rb') as sql_file:
+            subprocess.run(client + [DATABASE], stdin=sql_file, check=True)
+
+    def sql(statement):
+        return subprocess.run(client + [DATABASE, '-e', statement], check=True, capture_output=True, text=True).stdout.rstrip('\n')
+
+    def php(code):
+        script = ('<?php error_reporting(E_ALL & ~E_DEPRECATED); set_include_path(' + json.dumps(str(root / 'library')) + ');'
+                  ' spl_autoload_register(static function ($class) { if ($path = stream_resolve_include_path(str_replace("_", "/", $class) . ".php")) require_once $path; });'
+                  f" $db = Zend_Db::factory('Pdo_Mysql', ['host' => 'localhost', 'unix_socket' => {json.dumps(sock)}, 'username' => 'root', 'password' => '', 'dbname' => '{DATABASE}', 'charset' => 'utf8mb4']);"
+                  ' $row = static function (string $table, array $values) use ($db): int {'
+                  "  foreach ($db->fetchAll(\"SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%auto_increment%'\", [$table]) as $column) {"
+                  "   $values += [$column['COLUMN_NAME'] => match (true) { str_contains($column['DATA_TYPE'], 'int') || in_array($column['DATA_TYPE'], ['decimal', 'float', 'double'], true) => 0,"
+                  "    in_array($column['DATA_TYPE'], ['date', 'datetime', 'timestamp'], true) => '2026-01-01 00:00:00', default => '' }]; }"
+                  '  $db->insert($table, $values); return (int)$db->lastInsertId(); };' + code)
+        result = subprocess.run(['php'], input=script, capture_output=True, text=True, timeout=300)
+        if result.returncode:
+            raise RuntimeError(result.stdout + result.stderr)
+        return json.loads(result.stdout or 'null')
+
+    # Tenant 1 with child tenant 3 (shares contacts, keeps its own documents and processes) and the foreign tenant 2,
+    # both with the same document numbers as tenant 1. Anna (2001) has all rights and is a member of the shared mailbox
+    # "Info"; Berta (2006) has a personal mailbox with a message assigned to the process; Otto (2003) views processes,
+    # contacts and quotes only; Nora (2010) views processes only; Paul (2012) has sales but no purchases; Kim (2008) works
+    # in the child tenant, Fritz (2005) in tenant 2.
+    hashed = subprocess.run(['php', '-r', 'echo password_hash($argv[1], PASSWORD_DEFAULT);', '--', PASSWORD], check=True, capture_output=True, text=True).stdout
+    seed = php(r'''
+date_default_timezone_set('Europe/Berlin');
+$db->query("SET SESSION sql_mode = ''");
+$now = gmdate('Y-m-d H:i:s');
+$day = static fn(int $days) => date('Y-m-d', strtotime($days . ' days'));
+foreach (['permission', 'user'] as $table) $db->query('DELETE FROM ' . $table);
+$db->query("INSERT INTO client (id, parentid, company, deleted) VALUES (2, 0, 'Fremder Mandant', 0), (3, 1, 'Kindmandant', 0)");
+$db->query("INSERT INTO config (id, timezone, language, clientid) VALUES (2, 'Europe/Berlin', 'de_DE', 2), (3, 'Europe/Berlin', 'de_DE', 3)");
+$all = ['view', 'add', 'edit', 'delete'];
+$sales = array_fill_keys(['quote', 'salesorder', 'invoice', 'deliveryorder', 'creditnote', 'reminder'], $all);
+$full = ['default' => ['index' => ['view']], 'contacts' => ['contact' => $all], 'sales' => $sales, 'purchases' => array_fill_keys(['quoterequest', 'purchaseorder'], $all), 'processes' => ['process' => $all]];
+$otto = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']], 'processes' => ['process' => ['view']]];
+$nora = ['default' => ['index' => ['view']], 'processes' => ['process' => ['view']]];
+$paul = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => $sales, 'processes' => ['process' => $all]];
+foreach ([2001 => ['anna', 1, $full], 2006 => ['berta', 1, $full], 2003 => ['otto', 1, $otto], 2010 => ['nora', 1, $nora], 2012 => ['paul', 1, $paul], 2008 => ['kim', 3, $otto], 2005 => ['fritz', 2, $full]] as $id => [$name, $client, $rights]) {
+	$row('user', ['id' => $id, 'username' => 'pc-' . $name, 'password' => HASH, 'name' => ucfirst($name) . ' Test', 'email' => $name . '@firma.test', 'admin' => 0, 'clientid' => $client, 'activated' => 1, 'deleted' => 0]);
+	$row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
+}
+foreach ([3001 => [31001, 'Kälte & Söhne GmbH', 1], 3901 => [31001, 'Fremde GmbH', 2]] as $id => [$number, $name, $client])
+	$row('contact', ['id' => $id, 'contactid' => $number, 'catid' => 0, 'name1' => $name, 'clientid' => $client, 'deleted' => 0]);
+$doc = static fn(string $type, ?int $number, array $values = []) => $row($type, $values + [$type . 'id' => $number, 'contactid' => 31001, 'title' => '', $type . 'date' => $day(-20),
+	'state' => $number ? 105 : 100, 'total' => 1190, 'currency' => 'EUR', 'clientid' => 1, 'deleted' => 0]);
+// The case of process 1: quote, order, two partial deliveries and a cancelled one, invoice and a draft invoice, credit
+// note, reminder, purchase order and quote request. A deleted invoice, an unrelated order and foreign/child documents
+// with the same numbers do not belong to it.
+$doc('quote', 41001, ['title' => 'Kühlzelle', 'quotedate' => $day(-40)]);
+$doc('salesorder', 51001, ['quoteid' => 41001, 'title' => 'Auftrag Kühlzelle', 'salesorderdate' => $day(-30)]);
+$doc('deliveryorder', 61001, ['salesorderid' => 51001, 'quoteid' => 41001, 'title' => 'Erste Teillieferung', 'deliveryorderdate' => $day(-20)]);
+$doc('deliveryorder', 61002, ['salesorderid' => 51001, 'title' => 'Zweite Teillieferung', 'deliveryorderdate' => $day(-10)]);
+$doc('deliveryorder', 61003, ['salesorderid' => 51001, 'title' => 'Stornierte Lieferung', 'state' => 106, 'cancelled' => 1]);
+$doc('invoice', 71001, ['salesorderid' => 51001, 'deliveryorderid' => 61001, 'title' => 'Rechnung Teil 1', 'invoicedate' => $day(-19)]);
+$doc('invoice', null, ['salesorderid' => 51001, 'title' => 'Rechnungsentwurf Rest', 'invoicedate' => null]);
+$doc('invoice', 71002, ['salesorderid' => 51001, 'title' => 'Gelöschte Rechnung', 'deleted' => 1]);
+$doc('creditnote', 81001, ['invoiceid' => 71001, 'title' => 'Gutschrift Kulanz']);
+$doc('reminder', 91001, ['invoiceid' => 71001, 'title' => 'Erste Mahnung']);
+$doc('purchaseorder', 95001, ['salesorderid' => 51001, 'title' => 'Bestellung Verdampfer']);
+$doc('quoterequest', 96001, ['quoteid' => 41001, 'title' => 'Anfrage Verdampfer']);
+$doc('salesorder', 51999, ['title' => 'Fremdes Projekt']);
+$doc('invoice', 71003, ['salesorderid' => 51001, 'title' => 'Rechnung Fremdmandant', 'clientid' => 2]);
+$doc('salesorder', 51001, ['title' => 'Auftrag Fremdmandant', 'clientid' => 2]);
+$doc('quote', 41001, ['title' => 'Angebot Kindmandant', 'clientid' => 3]);
+// Process 2: an order number two orders carry (and a delivery note of it); process 3: nothing related.
+$doc('salesorder', 52000, ['title' => 'Doppelte Nummer A']);
+$doc('salesorder', 52000, ['title' => 'Doppelte Nummer B']);
+$doc('deliveryorder', 62000, ['salesorderid' => 52000, 'title' => 'Lieferung zur doppelten Nummer']);
+$process = static fn(array $values) => $row('process', $values + ['contactid' => 31001, 'state' => 101, 'responsibleid' => 2001, 'clientid' => 1, 'deleted' => 0]);
+$p1 = $process(['title' => 'Projekt Kühlzelle', 'quoteid' => 41001, 'salesorderid' => 51001, 'invoiceid' => 71001, 'prepaymentinvoiceid' => 79999, 'notes' => "Zeile 1\nZeile 2"]);
+$p2 = $process(['title' => 'Projekt doppelte Nummer', 'salesorderid' => 52000]);
+$p3 = $process(['title' => 'Eigenständiger Vorgang']);
+$p4 = $process(['title' => 'Kindvorgang', 'quoteid' => 41001, 'clientid' => 3]);
+$p5 = $process(['title' => 'Fremdvorgang', 'salesorderid' => 51001, 'clientid' => 2]);
+// Tasks referring to numbers of the case: overdue, today; completed, deleted, foreign and unrelated ones are not shown.
+$task = static fn(string $title, array $values) => $row('task', $values + ['contactid' => 31001, 'title' => $title, 'responsible' => 2001, 'state' => 100, 'clientid' => 1, 'deleted' => 0]);
+$task('Kunde zur Lieferung anrufen', ['quoteid' => 41001, 'duedate' => $day(-2)]);
+$task('Zahlungseingang prüfen', ['invoiceid' => 71001, 'duedate' => $day(0)]);
+$task('Montage planen', ['salesorderid' => 51001, 'duedate' => $day(7)]);
+$task('Erledigte Aufgabe', ['salesorderid' => 51001, 'completed' => 1, 'state' => 105]);
+$task('Gelöschte Aufgabe', ['salesorderid' => 51001, 'deleted' => 1]);
+$task('Fremdaufgabe', ['salesorderid' => 51001, 'clientid' => 2]);
+$task('Andere Aufgabe', ['salesorderid' => 51999]);
+$task('Aufgabe zur doppelten Nummer', ['salesorderid' => 52000]);
+// Messages of process 1: a sending from DEWAWI, one of the shared mailbox "Info", one of Berta's personal mailbox.
+$row('emailmessage', ['contactid' => 31001, 'documentid' => $p1, 'module' => 'processes', 'controller' => 'process', 'sender' => 'info@firma.test', 'recipient' => 'max@kaelte.test',
+	'subject' => 'Ihr Projekt Kühlzelle', 'body' => 'Anbei', 'clientid' => 1, 'messagesent' => $day(-5) . ' 09:00:00', 'messagesentby' => 2001, 'response' => 'sent', 'deliverystatus' => 'accepted', 'deleted' => 0]);
+$box = static function (array $values) use ($db, $now): int { $db->insert('mailbox', $values + ['created' => $now]); return (int)$db->lastInsertId(); };
+$info = $box(['clientid' => 1, 'name' => 'Info', 'address' => 'info@firma.test', 'type' => 'shared']);
+$own = $box(['clientid' => 1, 'name' => 'Berta privat', 'address' => 'berta@firma.test', 'type' => 'personal', 'owneruserid' => 2006]);
+foreach ([[$info, 2001], [$own, 2006]] as [$mailbox, $user]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $mailbox, 'userid' => $user, 'canwork' => 1, 'created' => $now]);
+$messages = [];
+foreach ([[$info, 'Liefertermin Kühlzelle', 1], [$own, 'Privat Berta', 0]] as $i => [$mailbox, $subject, $hours]) {
+	$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $mailbox, 'sourcekey' => hash('sha256', 'process' . $i), 'source' => 'import', 'folder' => 'INBOX', 'subject' => $subject,
+		'fromname' => 'Max Mustermann', 'fromaddress' => 'max@kaelte.test', 'recipients' => json_encode([['name' => '', 'address' => 'info@firma.test']]), 'bodytext' => $subject, 'searchtext' => $subject,
+		'receivedutc' => gmdate('Y-m-d H:i:s', time() - $hours * 3600), 'seenatimport' => 0, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/process/' . $i, 'rawsize' => 1, 'rawsha256' => str_repeat('a', 64), 'created' => $now]);
+	$messages[$subject] = (int)$db->lastInsertId();
+	$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $messages[$subject], 'targettype' => 'process', 'targetclientid' => 1, 'targetid' => $p1, 'created' => $now, 'createdby' => 2001]);
+}
+// 2,000 historical documents of the contact that belong to other cases.
+$db->beginTransaction();
+for ($i = 0; $i < 1000; $i++) {
+	$db->insert('salesorder', ['salesorderid' => 20000 + $i, 'quoteid' => 10000 + $i, 'contactid' => 31001, 'title' => 'Historischer Auftrag ' . $i, 'state' => 105, 'clientid' => 1, 'deleted' => 0]);
+	$db->insert('invoice', ['invoiceid' => 30000 + $i, 'salesorderid' => 20000 + $i, 'contactid' => 31001, 'title' => 'Historische Rechnung ' . $i, 'state' => 105, 'clientid' => 1, 'deleted' => 0]);
+}
+$db->commit();
+echo json_encode(['p1' => $p1, 'p2' => $p2, 'p3' => $p3, 'p4' => $p4, 'p5' => $p5, 'messages' => $messages]);
+'''.replace('HASH', "'" + hashed + "'"))
+
+    site = work / 'site'
+    for folder in ['cache', 'session', 'logs', 'files', 'media', 'configs']:
+        (site / folder).mkdir(parents=True)
+    for name in ['application', 'library', 'languages', 'templates', 'js', 'css', 'images']:
+        (site / name).symlink_to(root / name, target_is_directory=True)
+    for name in ['application.ini', 'version.php']:
+        (site / 'configs' / name).symlink_to(root / 'configs' / name)
+    shutil.copy(root / 'index.php', site / 'index.php')
+    shutil.copy(root / '.htaccess', site / '.htaccess')
+    (site / 'configs/database.ini').write_text('[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.username = root\n'
+                                               f'resources.db.params.password = ""\nresources.db.params.dbname = {DATABASE}\nresources.db.params.charset = utf8mb4\n')
+    with socket.socket() as port_socket:
+        port_socket.bind(('127.0.0.1', 0))
+        port = port_socket.getsockname()[1]
+    modules = Path('/usr/lib/apache2/modules')
+    php_log = work / 'php.log'
+    (work / 'apache.conf').write_text(f'''
+ServerRoot "{work}"
+DefaultRuntimeDir "{work}"
+PidFile "{work}/apache.pid"
+Listen 127.0.0.1:{port}
+ServerName localhost
+User {pwd.getpwuid(os.getuid()).pw_name}
+Group {grp.getgrgid(os.getgid()).gr_name}
+ErrorLog "{work}/error.log"
+LogLevel warn
+LoadModule mpm_prefork_module "{modules}/mod_mpm_prefork.so"
+LoadModule authz_core_module "{modules}/mod_authz_core.so"
+LoadModule rewrite_module "{modules}/mod_rewrite.so"
+LoadModule mime_module "{modules}/mod_mime.so"
+LoadModule php_module "{modules}/libphp8.3.so"
+TypesConfig /etc/mime.types
+StartServers 2
+MinSpareServers 2
+DocumentRoot "{site}"
+php_admin_value pdo_mysql.default_socket "{sock}"
+php_admin_value mysqli.default_socket "{sock}"
+php_admin_value error_log "{php_log}"
+php_admin_flag log_errors on
+<Directory "{site}">
+    AllowOverride All
+    Options FollowSymLinks
+    Require all granted
+</Directory>
+<FilesMatch "\\.php$">
+    SetHandler application/x-httpd-php
+</FilesMatch>
+''')
+    server = subprocess.Popen([apache, '-f', str(work / 'apache.conf'), '-DFOREGROUND'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+    for _ in range(100):
+        if server.poll() is not None:
+            raise SystemExit(server.communicate()[1].decode())
+        try:
+            with socket.create_connection(('127.0.0.1', port), timeout=0.1):
+                break
+        except OSError:
+            time.sleep(0.05)
+    base = f'http://localhost:{port}'
+
+    class Session:
+        def __init__(self):
+            self.cookies = {}
+
+        def request(self, method, path, fields=None, headers=None):
+            sent = {'Host': 'localhost', **(headers or {})}
+            if self.cookies:
+                sent['Cookie'] = '; '.join(f'{name}={value}' for name, value in self.cookies.items())
+            body = None
+            if fields is not None:
+                body = urlencode(fields, doseq=True)
+                sent['Content-Type'] = 'application/x-www-form-urlencoded'
+            connection = http.client.HTTPConnection('127.0.0.1', port, timeout=120)
+            connection.request(method, path, body, sent)
+            response = connection.getresponse()
+            payload = response.read().decode('utf-8', 'replace')
+            connection.close()
+            for name, value in response.getheaders():
+                if name.lower() == 'set-cookie':
+                    key, _, content = value.partition(';')[0].partition('=')
+                    if content in ('', 'deleted'):
+                        self.cookies.pop(key, None)
+                    else:
+                        self.cookies[key] = content
+            return response.status, response.getheader('Location') or '', payload
+
+    def login(username):
+        session = Session()
+        _, _, page = session.request('GET', '/users/user/login')
+        token = re.search(r'name="_csrf" value="([a-f0-9]{64})"', page)
+        status, location, _ = session.request('POST', '/users/user/login', {'username': username, 'password': PASSWORD, 'stayLoggedIn': '0', '_csrf': token.group(1) if token else ''})
+        check(status == 302 and '/users/user/login' not in location, f'Login failed for {username}: {status} {location}')
+        return session
+
+    # The block as the page shows it: per section its count and the texts of its entries, the notices and the summary line.
+    def context(page):
+        block = re.search(r'<details class="dw-process-context".*?</details>', page, re.S)
+        if not block:
+            return None
+        text = lambda html: re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', html)).strip()
+        found = {'_block': block.group(0), '_notices': [text(n) for n in re.findall(r'<p class="dw-process-context__notice">(.*?)</p>', block.group(0), re.S)]}
+        for key, body in re.findall(r'data-process-context-section="([a-z]+)".*?>(.*?)</section>', block.group(0), re.S):
+            total = int(re.search(r'dw-process-context__count">(\d+)<', body).group(1))
+            found[key] = (total, [text(item) for item in re.findall(r'<li class="dw-process-context__item[^"]*"[^>]*>(.*?)</li>', body, re.S)])
+        return found
+
+    def page(session, path):
+        status, location, body = session.request('GET', path)
+        check(status == 200, f'{path}: {status} {location}')
+        return body
+
+    def refused(session, path):
+        status, location, body = session.request('GET', path)
+        return status in (302, 403, 404) or 'Projekt Kühlzelle' not in body
+
+    p1, p2, p3, p4, p5 = (seed[key] for key in ['p1', 'p2', 'p3', 'p4', 'p5'])
+    ORDER = 'Auftragsbestätigung/ Proformarechnung'
+
+    # Rows the pages must never change (opening an edit page only locks the process).
+    def records():
+        return sql(' '.join(f'SELECT COUNT(*), MAX(modified), SUM(state), SUM(deleted) FROM {table};' for table in
+                            ['quote', 'salesorder', 'deliveryorder', 'invoice', 'creditnote', 'reminder', 'purchaseorder', 'quoterequest', 'task'])
+                   + ' SELECT COUNT(*), MAX(modified), SUM(state) FROM process; SELECT COUNT(*) FROM emailmessage; SELECT COUNT(*) FROM mailmessagelink; SELECT COUNT(*) FROM mailmessageuser')
+    unchanged = records()
+
+    # Anna: the whole case of tenant 1 in business order, each document with its own state; never deleted, foreign,
+    # child or unrelated documents; the missing prepayment invoice named; tasks of the case; messages she may read.
+    anna = login('pc-anna')
+    body = page(anna, f'/processes/process/edit/id/{p1}')
+    seen = context(body)
+    check(seen is not None and [key for key in seen if not key.startswith('_')] == ['documents', 'tasks', 'messages'], f'Anna: sections {seen and list(seen)}')
+    total, items = seen['documents']
+    check(total == 11 and len(items) == 11, f'Anna: documents {seen["documents"]}')
+    order = [next((label for label in ['Anfrage', 'Angebot', ORDER, 'Bestellung', 'Lieferschein', 'Rechnung', 'Gutschrift', 'Mahnung'] if item.startswith(label)), item) for item in items]
+    check(order == ['Anfrage', 'Angebot', ORDER, 'Bestellung', 'Lieferschein', 'Lieferschein', 'Lieferschein', 'Rechnung', 'Rechnung', 'Gutschrift', 'Mahnung'], f'Anna: order {order}')
+    for expected in ['Anfrage 96001', 'Angebot 41001 fertiggestellt', ORDER + ' 51001', 'Bestellung 95001', 'Lieferschein 61001', 'Lieferschein 61002', 'Lieferschein 61003 storniert',
+                     'Rechnung 71001', 'Rechnung (Entwurf) erstellt', 'Gutschrift 81001', 'Mahnung 91001']:
+        check(any(item.startswith(expected) for item in items), f'Anna: {expected} missing in {items}')
+    check(re.search(r'class="dw-process-context__item is-cancelled" data-document-type="deliveryorder"', seen['_block']), 'Anna: cancelled delivery note not marked')
+    check(re.search(r'1\.190,00\s*€', seen['_block']) and 'Erste Teillieferung' in seen['_block'], 'Anna: totals and titles of the documents')
+    quote = int(sql('SELECT id FROM quote WHERE clientid = 1 AND quoteid = 41001'))
+    draft = int(sql("SELECT id FROM invoice WHERE clientid = 1 AND invoiceid IS NULL AND title = 'Rechnungsentwurf Rest'"))
+    check(f'href="/sales/quote/view/id/{quote}"' in seen['_block'] and f'href="/sales/invoice/edit/id/{draft}"' in seen['_block'], 'Anna: issued documents open read only, drafts for editing')
+    check(seen['_notices'] == ['Im Vorgang eingetragen, aber kein Beleg vorhanden: Rechnung 79999'], f'Anna: notices {seen["_notices"]}')
+    for word in ['Gelöschte Rechnung', 'Fremdmandant', 'Fremdes Projekt', 'Kindmandant', 'Historisch', '51999', 'Erledigte Aufgabe', 'Gelöschte Aufgabe', 'Fremdaufgabe', 'Andere Aufgabe', 'Privat Berta']:
+        check(word not in seen['_block'], f'Anna: {word} shown')
+    check(seen['tasks'][0] == 3 and [item.split(' ')[0] for item in seen['tasks'][1]] == ['Kunde', 'Zahlungseingang', 'Montage'], f'Anna: tasks {seen["tasks"]}')
+    check('überfällig' in seen['tasks'][1][0] and 'heute fällig' in seen['tasks'][1][1] and 'Verantwortlich: Anna Test' in seen['tasks'][1][0], f'Anna: task states {seen["tasks"][1]}')
+    check(seen['messages'][0] == 2 and seen['messages'][1][0].startswith('Liefertermin Kühlzelle') and seen['messages'][1][1].startswith('Ihr Projekt Kühlzelle'), f'Anna: messages {seen["messages"]}')
+    check(f"/mail/index/message/id/{seed['messages']['Liefertermin Kühlzelle']}?origin=process%3A{p1}" in seen['_block'], 'Anna: the message opens in the mailbox with the way back')
+    check('href="#tabmessages" data-contact-overview-tab' in seen['_block'], 'Anna: a sending leads to the messages tab')
+    check(re.search(r'<textarea[^>]*name="notes"[^>]*>Zeile 1\s*\nZeile 2</textarea>', body) or re.search(r'<textarea[^>]*name="notes"[^>]*>\s*Zeile 1\r?\nZeile 2', body), 'Anna: the notes field keeps its text')
+    view = context(page(anna, f'/processes/process/view/id/{p1}'))
+    check(view and view['documents'][0] == 11 and view['tasks'][0] == 3 and view['messages'][0] == 2 and 'data-contact-overview-tab' not in view['_block'], 'Anna: view page shows the same case without tab links')
+    # An ambiguous number resolves to nothing and extends nothing; a process without anything related shows no block.
+    seen = context(page(anna, f'/processes/process/edit/id/{p2}'))
+    check(seen and seen['_notices'] == [f'Belegnummer mehrfach vergeben, daher nicht zugeordnet: {ORDER} 52000'] and 'documents' not in seen and 'tasks' not in seen, f'Anna: ambiguous number {seen}')
+    check(all(word not in seen['_block'] for word in ['Doppelte Nummer', 'Lieferung zur doppelten', 'Aufgabe zur doppelten']), 'Anna: documents of an ambiguous number shown')
+    check(context(page(anna, f'/processes/process/edit/id/{p3}')) is None, 'Anna: independent process shows a block')
+    print('PASS: Anna sees the whole case of tenant 1 in business order with partial deliveries, drafts, cancelled documents, tasks and messages; ambiguous and missing numbers named')
+
+    # Berta: her personal mailbox message, not the shared mailbox she is no member of.
+    seen = context(page(login('pc-berta'), f'/processes/process/edit/id/{p1}'))
+    check(seen['messages'][0] == 2 and any(item.startswith('Privat Berta') for item in seen['messages'][1]) and 'Liefertermin' not in seen['_block'], f'Berta: messages {seen["messages"]}')
+    # Otto views quotes only: the quote, its task and the sending; no other document type, no hint of one.
+    otto = login('pc-otto')
+    check(refused(otto, f'/processes/process/edit/id/{p1}') or 'dw-process-context' not in otto.request('GET', f'/processes/process/edit/id/{p1}')[2], 'Otto: edit page')
+    seen = context(page(otto, f'/processes/process/view/id/{p1}'))
+    check(seen and seen['documents'] == (1, ['Angebot 41001 fertiggestellt ' + seen['documents'][1][0].split('fertiggestellt ', 1)[1]]) and seen['_notices'] == [], f'Otto: documents {seen}')
+    check(seen['tasks'][0] == 1 and seen['tasks'][1][0].startswith('Kunde zur Lieferung anrufen') and 'Liefertermin' not in seen['_block'] and 'Privat' not in seen['_block'], f'Otto: tasks and messages {seen}')
+    for word in ['51001', '61001', '71001', '79999', '81001', '91001', '95001', '96001', 'Lieferschein', 'Gutschrift', 'Mahnung', 'Zahlungseingang', 'Montage']:
+        check(word not in seen['_block'], f'Otto: {word} in the block')
+    # Nora views processes only: no block at all, so nothing tells of documents, tasks or messages.
+    source = page(login('pc-nora'), f'/processes/process/view/id/{p1}')
+    check('dw-process-context' not in source and 'Kunde zur Lieferung' not in source and 'Liefertermin' not in source, 'Nora: the block appears without document rights')
+    # Paul has sales but no purchases: the case without purchase order and quote request.
+    seen = context(page(login('pc-paul'), f'/processes/process/edit/id/{p1}'))
+    check(seen['documents'][0] == 9 and 'Bestellung' not in seen['_block'] and 'Anfrage 96001' not in seen['_block'] and '95001' not in seen['_block'], f'Paul: {seen["documents"]}')
+    print('PASS: view rights per document type: Otto quotes only, Nora nothing, Paul without purchases; personal mailbox for its owner only')
+
+    # Kim in the child tenant: her process with the child's own quote of the same number; not process 1.
+    kim = login('pc-kim')
+    seen = context(page(kim, f'/processes/process/view/id/{p4}'))
+    check(seen and seen['documents'][0] == 1 and 'Angebot Kindmandant' in seen['_block'] and 'Kühlzelle' not in seen['_block'], f'Kim: {seen and seen["documents"]}')
+    check(refused(kim, f'/processes/process/view/id/{p1}'), 'Kim opened a process of the parent tenant')
+    # Fritz in tenant 2: his order and invoice with the same numbers and his task; never tenant 1.
+    fritz = login('pc-fritz')
+    seen = context(page(fritz, f'/processes/process/edit/id/{p5}'))
+    check(seen and seen['documents'][0] == 2 and 'Auftrag Fremdmandant' in seen['_block'] and 'Rechnung Fremdmandant' in seen['_block'] and seen['tasks'][0] == 1 and 'Fremdaufgabe' in seen['_block'], f'Fritz: {seen}')
+    check(all(word not in seen['_block'] for word in ['Kühlzelle', 'Teillieferung', '61001', 'Kunde zur Lieferung']), 'Fritz: tenant 1 in his block')
+    check(refused(fritz, f'/processes/process/edit/id/{p1}') and refused(fritz, f'/processes/process/view/id/{p1}'), 'Fritz opened a process of tenant 1')
+    print('PASS: child and foreign tenant with the same numbers see their own documents and tasks only')
+
+    check(records() == unchanged, 'Opening the pages changed records')
+
+    def timed(path):
+        values = []
+        for _ in range(5):
+            start = time.perf_counter()
+            page(anna, path)
+            values.append(time.perf_counter() - start)
+        return statistics.median(values)
+    times = {'edit case': timed(f'/processes/process/edit/id/{p1}'), 'edit independent': timed(f'/processes/process/edit/id/{p3}'), 'view case': timed(f'/processes/process/view/id/{p1}')}
+    print('Times: ' + ', '.join(f'{name} {value * 1000:.0f} ms' for name, value in times.items()))
+    log = php_log.read_text() if php_log.exists() else ''
+    check('Fatal error' not in log and 'Uncaught' not in log and 'Process context' not in log, 'PHP errors: ' + log[-2000:])
+
+    # Chromium: Anna's edit page in German and English at 1280 and 390 px; the way to the messages tab.
+    spec = importlib.util.spec_from_file_location('context_browser', root / 'tests/site/accessibility-http.py')
+    browser_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(browser_module)
+    driver = browser_module.WebDriver()
+    shots = work / 'shots'
+    shots.mkdir()
+
+    def js(script, *args):
+        return driver.execute(script, list(args))
+
+    def shot(name):
+        size = js('return [document.documentElement.scrollWidth, Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)]')
+        image = driver.command('POST', '/goog/cdp/execute', {'cmd': 'Page.captureScreenshot', 'params': {'format': 'png', 'captureBeyondViewport': True,
+                                                                                                         'clip': {'x': 0, 'y': 0, 'width': size[0], 'height': min(size[1], 5000), 'scale': 1}}})
+        (shots / f'{name}.png').write_bytes(base64.b64decode(image['data']))
+
+    def sign_in(username, locale):
+        driver.command('DELETE', '/cookie')
+        driver.navigate(base + '/users/user/login')
+        js("document.querySelector('[name=username]').value = arguments[0]; document.querySelector('[name=password]').value = arguments[1]; document.querySelector('#user button[type=submit]').click();", username, PASSWORD)
+        driver.wait("return document.readyState === 'complete' && !document.querySelector('[name=password]')", 15)
+        status = js("var token = document.querySelector('meta[name=dewawi-csrf-token]').content;"
+                    "return fetch('/users/user/language', {method: 'POST', headers: {'X-DEWAWI-CSRF': token, 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded'}, body: 'language=' + arguments[0]}).then(function (r) { return r.status; });", locale)
+        check(status == 200, f'Language change for {username} refused: {status}')
+
+    words = {'de_DE': ['Zusammenhang', 'Belege', 'Offene Aufgaben', 'Lieferschein 61002', 'storniert'], 'en_US': ['Related', 'Documents', 'Open tasks', '61002', 'cancelled']}
+    for locale in ['de_DE', 'en_US']:
+        for width in [1280, 390]:
+            label = f'{locale} {width}'
+            sign_in('pc-anna', locale)
+            driver.emulate_viewport(width)
+            driver.navigate(base + f'/processes/process/edit/id/{p1}')
+            driver.wait('return !!window.jQuery && jQuery.active === 0', 15)
+            js("window.__errors = []; window.addEventListener('error', function (e) { window.__errors.push(String(e.message)); });")
+            state = js("var d = document.querySelector('[data-process-context]'); return d ? {open: d.open, text: d.innerText, overflow: document.documentElement.scrollWidth - window.innerWidth,"
+                       " notes: document.querySelector('#tabOverview [name=notes], #taboverview [name=notes]') ? 1 : 0, first: document.querySelector('#taboverview .dw-process-context') ? 1 : 0} : null")
+            check(state and state['open'] and state['notes'] == 1 and state['first'] == 1, f'{label}: block or notes field missing: {state}')
+            check(state['overflow'] <= 0, f'{label}: horizontal overflow {state["overflow"]}')
+            check(all(word.lower() in state['text'].lower() for word in words[locale]), f'{label}: texts {state["text"][:400]}')
+            shot(f'context-{locale}-{width}')
+            # The sending leads to the messages tab, which loads the history of the process.
+            js("document.querySelector('[data-process-context-section=messages] a[data-contact-overview-tab]').click()")
+            driver.wait("var p = document.getElementById('tabmessages'); return !!p && p.classList.contains('is-active') && document.getElementById('emailmessages').innerText.indexOf('Ihr Projekt Kühlzelle') >= 0", 15)
+            check(js('return window.__errors') == [], f'{label}: window errors {js("return window.__errors")}')
+            if width == 1280:
+                shot(f'messages-{locale}-{width}')
+    if os.environ.get('DEWAWI_PROCESS_CONTEXT_SCREENSHOTS'):
+        shutil.copytree(shots, os.environ['DEWAWI_PROCESS_CONTEXT_SCREENSHOTS'], dirs_exist_ok=True)
+    log = php_log.read_text() if php_log.exists() else ''
+    check('Fatal error' not in log and 'Uncaught' not in log and 'Process context' not in log, 'PHP errors: ' + log[-2000:])
+    print(f'PASS: {checks} checks of the process context through the real application (chain, permissions, tenants, DE/EN, 1280/390 px)')
+finally:
+    if driver:
+        driver.close()
+    if server and server.poll() is None:
+        os.killpg(server.pid, 15)
+        server.wait(timeout=10)
+    if database and database.poll() is None:
+        database.terminate()
+        database.wait(timeout=30)
+    shutil.rmtree(work, ignore_errors=True)

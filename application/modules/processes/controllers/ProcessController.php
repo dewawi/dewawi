@@ -21,6 +21,7 @@ class Processes_ProcessController extends DEEC_Controller_Action
 		return [
 			'positions' => $positionsDb->getPositions((int)$row['id'])->toArray(),
 			'contact' => $contact,
+			'context' => (new Processes_Service_ProcessContext())->build($row),
 			'activeTab' => in_array($activeTab, ['#tabOverview', '#tabFiles', '#tabMessages'], true) ? $activeTab : '#tabOverview',
 		];
 	}

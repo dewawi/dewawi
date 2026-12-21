@@ -34,6 +34,7 @@ class Processes_Service_ProcessEditViewModel
 
 		return [
 			'contact' => $contact,
+			'context' => (new Processes_Service_ProcessContext())->build($processRow),
 		];
 	}
 

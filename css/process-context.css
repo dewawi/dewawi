@@ -1,0 +1,92 @@
+/* What belongs to a process, above the fields of its overview tab (process/context.phtml): a light section, no card. */
+.dw-process-context {
+  margin: 0 0 var(--dw-space-5);
+  padding-bottom: var(--dw-space-4);
+  border-bottom: 1px solid var(--dw-color-border);
+}
+
+.dw-process-context__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dw-space-1) var(--dw-space-3);
+  cursor: pointer;
+}
+
+.dw-process-context__title {
+  display: inline;
+  margin: 0;
+  font-size: var(--dw-font-size-lg);
+}
+
+.dw-process-context__line,
+.dw-process-context__meta {
+  color: var(--dw-color-text-muted);
+  font-size: var(--dw-font-size-sm);
+}
+
+.dw-process-context[open] .dw-process-context__line {
+  display: none;
+}
+
+.dw-process-context__notice {
+  margin: var(--dw-space-2) 0 0;
+  color: var(--dw-color-warning-text);
+}
+
+.dw-process-context__sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--dw-space-3) var(--dw-space-6);
+  margin-top: var(--dw-space-3);
+}
+
+/* The documents of a case are the main content: they take two columns where there is room. */
+@media (min-width: 1024px) {
+  .dw-process-context__section--documents {
+    grid-column: span 2;
+  }
+}
+
+.dw-process-context__section {
+  min-width: 0;
+}
+
+.dw-process-context__heading {
+  margin: 0 0 var(--dw-space-2);
+  font-size: var(--dw-font-size-md);
+}
+
+.dw-process-context__count {
+  color: var(--dw-color-text-muted);
+  font-weight: normal;
+}
+
+.dw-process-context__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dw-process-context__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--dw-space-2);
+  padding: var(--dw-space-1) 0;
+  overflow-wrap: anywhere;
+}
+
+.dw-process-context__item .dw-process-context__meta {
+  flex-basis: 100%;
+}
+
+/* Cancelled documents stay visible as part of the case, but recede. */
+.dw-process-context__item.is-cancelled > a {
+  color: var(--dw-color-text-muted);
+}
+
+.dw-process-context__more {
+  margin: var(--dw-space-1) 0 0;
+  font-size: var(--dw-font-size-sm);
+}

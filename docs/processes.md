@@ -1,0 +1,100 @@
+# Processes ("Vorgänge")
+
+A process tracks a business case: a customer order, a purchase, a delivery, a payment or any other
+piece of work. It is usable on its own and never requires a particular document. Its notes, its
+fields and their auto-save stay as they are.
+
+This document describes the process workspace of the 1.2.2 development line. It is extended block by
+block.
+
+## Related information ("Zusammenhang", block A)
+
+The overview tab of a process (edit page and read-only view) starts with what belongs to the
+process. The block is derived from relations that exist, stores nothing and changes no record.
+A process without related documents, tasks or messages shows no block.
+
+Implementation: `DEEC_Document_Chain` (document chain, shared with the contact overview),
+`Processes_Service_ProcessContext` (sections), `processes/process/context.phtml`,
+`css/process-context.css`.
+
+### Documents of the case
+
+Documents refer to each other by document number: a sales order carries the number of its quote,
+a delivery note those of its order and invoice, a credit note and a reminder that of the invoice,
+a purchase order those of the sales documents it was generated from. A process carries the numbers
+of the documents it was generated from, or numbers entered by hand (quote, sales order, delivery
+note, invoice, prepayment invoice, credit note, purchase order).
+
+`DEEC_Document_Chain::resolve()` starts from the numbers of the process. Every document that has one
+of the known numbers, or names one, belongs to the case; its own numbers and the numbers it names
+extend the case (at most four rounds). So several delivery notes (partial deliveries), several
+invoices, credit notes, reminders, purchase orders and quote requests appear as they exist, without a
+fixed process structure.
+
+| Type | Numbers it names |
+| --- | --- |
+| Quote request | quote, sales order, invoice |
+| Quote | – |
+| Sales order | quote |
+| Purchase order | quote, sales order, invoice, quote request |
+| Delivery note | quote, sales order, invoice |
+| Invoice | quote, sales order, delivery note |
+| Credit note | quote, sales order, invoice |
+| Reminder | invoice |
+
+The quote monitoring uses the same columns for the follow-up documents of a quote (`quoteid` of
+sales orders, invoices and delivery notes).
+
+Every document shows its own number (or "draft"), state, date, total and title, in the order of a
+business case and by date. Cancelled documents stay visible and are marked. Issued documents open
+read-only, drafts open for editing when the user may edit them. At most ten documents per type are
+listed; more are counted.
+
+Rules:
+
+- Each document type is read only with its view permission and in the tenant that owns its module's
+  data (`client['modules']`, as `DEEC_Permission::getObjectContext()`), without deleted documents.
+  A type the user may not see neither appears nor extends the case, and is not counted.
+- Numbers are unique per document type and tenant. A number that several documents of one type carry
+  is ambiguous: it is not resolved and not followed. The block names it, so it can be corrected.
+- A number entered on the process for which no document of a visible type exists is named as well.
+- No delivery, payment or processing state is inferred. The process fields for delivery and payment
+  status stay manual.
+
+### Open tasks
+
+Open tasks (not completed, cancelled or finished) that refer to a document of the case by its
+number. They are sorted by due date; overdue tasks and tasks due today are marked. Tasks have no
+permission column of their own and keep the module default, as in the contact overview. Only
+numbers of documents the case found are followed.
+
+### Messages
+
+The three newest messages of the process as its messages tab lists them
+(`Contacts_Model_Get::communication()`): sendings from DEWAWI and mailbox messages assigned to the
+process, with the access rules of `Mail_Service_Links`; personal mailboxes stay with their owner.
+A mailbox message opens in the mailbox with the way back to the process, a sending opens the
+messages tab.
+
+## Tests
+
+`tests/processes/context-http.py` runs the real application (Apache, PHP, MariaDB, `index.php`) and
+Chromium. It checks:
+
+- the chain with partial deliveries, a cancelled delivery note, a draft invoice, a credit note,
+  a reminder, a purchase order and a quote request;
+- deleted, unrelated, foreign-tenant and child-tenant documents with the same numbers;
+- ambiguous and missing numbers;
+- tasks and messages, including mailbox membership and a personal mailbox;
+- roles without the view permission of document types or contacts;
+- unchanged records and page times;
+- German and English at 1280 and 390 px, including the way to the messages tab.
+
+## Next blocks
+
+- B: the process list shows the derived documents and the next step.
+- C: tasks and follow-ups created on a process. This needs a database relation and is planned with
+  the update session.
+- D: item and stock information on process positions, read-only through
+  `Items_Service_StockPlanning`.
+- E: derived delivery progress next to the manual delivery status, without overwriting it.

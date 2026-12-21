@@ -16,6 +16,7 @@ $fileManager->writable = false;
 
 <div class="tab_container">
 	<div id="tabOverview" class="tab_content<?php if($this->activeTab === '#tabOverview') : ?> active<?php endif; ?>">
+		<?php echo $this->render('process/context.phtml'); ?>
 		<div class="row">
 			<div class="col-sm-12 col-lg-6">
 				<dl class="view">

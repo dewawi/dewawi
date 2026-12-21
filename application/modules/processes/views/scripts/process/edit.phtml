@@ -3,13 +3,15 @@ $this->title = $this->form->getValue('title') ? $this->form->getValue('title') :
 $this->headTitle($this->title);
 echo $this->TinyMCE();
 echo $this->FileManager();
+$this->contextMessagesTab = '#tabmessages';
 ?>
 
 <?php echo $this->form->renderForm([
 	'id' => 'process',
 	'activeTab' => $this->activeTab,
 	'tabs' => [
-		'overview' => ['title' => 'TABS_OVERVIEW'],
+		// What belongs to the process (documents, open tasks, messages) above its fields.
+		'overview' => ['title' => 'TABS_OVERVIEW', 'before' => $this->render('process/context.phtml')],
 		'billing' => ['title' => 'TABS_BILLING'],
 		'supplier' => ['title' => 'TABS_SUPPLIER'],
 		'positions' => [
