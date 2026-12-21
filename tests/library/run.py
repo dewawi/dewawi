@@ -1,6 +1,7 @@
 """Documents of records in their masks on a disposable MariaDB and a disposable installation folder: over loopback HTTP
 with the real ACL and CSRF plugins and in headless Chromium (flow.py). Synthetic data only; nothing reaches a network.
-DEWAWI_LIBRARY_KEEP=1 keeps the folder (screenshots, logs)."""
+DEWAWI_LIBRARY_KEEP=1 keeps the folder (screenshots, logs). --performance [documents folders records own-files] times the choice
+of documents on a large synthetic stock instead (performance.php)."""
 from pathlib import Path
 import os
 import shutil
@@ -43,7 +44,29 @@ try:
             if sock.connect_ex(('127.0.0.1', port)) == 0:
                 break
         time.sleep(.05)
-    subprocess.run([sys.executable, str(root/'tests/library/flow.py'), str(work), f'http://127.0.0.1:{port}'] + sys.argv[1:], check=True, env=env)
+    if '--performance' in sys.argv:
+        # A large synthetic stock: the services, then the choice of a record over HTTP (median of five).
+        subprocess.run(['php', str(root/'tests/library/performance.php')] + [a for a in sys.argv[1:] if a != '--performance'], check=True, env=env)
+        import http.cookiejar
+        import statistics
+        import urllib.request
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        base = f'http://127.0.0.1:{port}'
+        opener.open(base + '/record?actor=4101&record=contacts/contact&id=4111').read()
+        for name, query in [('record block', None), ('choice, top', ''), ('choice, a folder', '&folder=%d' % int(subprocess.check_output(client + ['-N', 'library_test', '-e', "SELECT MIN(id) FROM libraryfolder WHERE name = 'Bereich 7'"], text=True))),
+                            ('choice, search', '&q=Pumpe'), ('choice, rare text', '&q=Sonderpr%C3%BCfung'), ('choice, fitting', '&related=1')]:
+            url = base + ('/record?actor=4101&record=contacts/contact&id=4111' if query is None else '/documents/pick?record=contacts/contact&recordid=4111' + query)
+            times, size = [], 0
+            for _ in range(5):
+                started = time.perf_counter()
+                request = urllib.request.Request(url, headers={'X-Requested-With': 'XMLHttpRequest'})
+                with opener.open(request) as response:
+                    size = len(response.read())
+                    status = response.status
+                times.append((time.perf_counter() - started) * 1000)
+            print(f'HTTP {name}: {statistics.median(times):.0f} ms, {size // 1024} KiB, status {status}', flush=True)
+    else:
+        subprocess.run([sys.executable, str(root/'tests/library/flow.py'), str(work), f'http://127.0.0.1:{port}'] + sys.argv[1:], check=True, env=env)
     log = work/'php.log'
     if log.exists() and log.read_text().strip():
         print(log.read_text())
