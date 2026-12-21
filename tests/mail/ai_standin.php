@@ -3,7 +3,7 @@
 /**
  * Stand-in for the AI provider of the test web server (router.php) and the service checks: no request leaves the process.
  * It answers each call with the next scripted answer of <dir>/ai-standin.json (answers: a list; default: the answer once
- * the list is used up) and records each call (tenant, kind, time; never content) in <dir>/ai-calls.log. An answer may be
+ * the list is used up) and records each call (tenant, kind, time; never content) in <dir>/ai-calls.log and its end in <dir>/ai-ends.log. An answer may be
  * {"status": "ok"} (a valid result for a check or a suggestion, or "data" as given), any failure status of
  * DEEC_Ai_Provider, and may wait first: "delay" seconds, or "hold" until <dir>/ai-release exists (at most 60 s), and run
  * "sql" (synthetic test data only) before it answers, so a test can change rights or data during the call.
@@ -34,6 +34,7 @@ final class MailAiStandIn implements DEEC_Ai_Provider
 		if (!empty($answer['hold'])) for ($wait = 0; $wait < 600 && !is_file($this->dir . '/ai-release'); $wait++) usleep(100000);
 		if (!empty($answer['delay'])) usleep((int)($answer['delay'] * 1000000));
 		if (!empty($answer['sql'])) Mail_Model_Database::adapter()->query($answer['sql']);
+		file_put_contents($this->dir . '/ai-ends.log', json_encode(['client' => $this->client, 'kind' => $kind, 'at' => microtime(true)]) . "\n", FILE_APPEND | LOCK_EX);
 		$status = $answer['status'] ?? 'ok';
 		if ($status !== 'ok') return ['status' => $status, 'usage' => null] + ($status === 'invalid' ? ['reason' => 'schema'] : []);
 		$data = $answer['data'] ?? ($kind === 'suggest' ? ['reply' => "Guten Tag,\n\nvielen Dank für Ihre Nachricht. Wir melden uns mit dem Termin [Datum].\n\nMit freundlichen Grüßen", 'missing' => 'Termin eintragen']

@@ -29,6 +29,8 @@ final class Mail_Service_AiWorker
 	// per user, per tenant and in the whole installation; beyond them the item stays for the cron. Time a request may take.
 	public const SLOTS = ['user' => 1, 'tenant' => 3, 'installation' => 6];
 	public const INTERACTIVE_TIME = 120;
+	// Seconds a request of a waiting user waits for a free slot before it is left to the cron (a call takes a few seconds).
+	public const SLOT_WAIT = 10;
 
 	public function __construct(private Zend_Db_Adapter_Abstract $db) {}
 
@@ -121,9 +123,10 @@ final class Mail_Service_AiWorker
 	/**
 	 * Runs $work for a user who waits for it (now(), Mail_Service_Suggest::now()) in a free slot (SLOTS: named locks of the
 	 * database server, per installation, released at the end and when the connection ends), so a crowd of requests never
-	 * holds more web processes than that; the request goes on when the user leaves the page and may take up to
+	 * holds more calls than that; while all are taken it waits up to SLOT_WAIT seconds for one (a call of another user
+	 * usually ends by then; no slot is held while waiting). The request goes on when the user leaves the page and may take up to
 	 * INTERACTIVE_TIME seconds (the provider's time limit and the reading before and after it).
-	 * @return string what $work returns, busy when no slot is free
+	 * @return string what $work returns, busy when no slot became free
 	 */
 	public static function interactive(Zend_Db_Adapter_Abstract $db, int $clientId, int $userId, callable $work): string
 	{
@@ -142,7 +145,12 @@ final class Mail_Service_AiWorker
 		// Also after a fatal error (the time limit), where finally does not run and a persistent connection would keep the locks.
 		register_shutdown_function(static function () use ($release): void { try { $release(); } catch (Throwable) {} });
 		try {
-			if (!$take("$base-u$userId-", self::SLOTS['user']) || !$take("$base-c$clientId-", self::SLOTS['tenant']) || !$take("$base-i-", self::SLOTS['installation'])) return 'busy';
+			$until = microtime(true) + self::SLOT_WAIT;
+			while (!$take("$base-u$userId-", self::SLOTS['user']) || !$take("$base-c$clientId-", self::SLOTS['tenant']) || !$take("$base-i-", self::SLOTS['installation'])) {
+				$release();
+				if (microtime(true) >= $until) return 'busy';
+				usleep(200000);
+			}
 			ignore_user_abort(true);
 			set_time_limit(self::INTERACTIVE_TIME);
 			return $work();

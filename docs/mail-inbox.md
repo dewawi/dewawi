@@ -1464,7 +1464,9 @@ each request: a second click, a second window, a reload or the worker at the sam
 item reserved and start nothing; the worker takes only what was not processed at once. Interactive
 calls are limited by named database locks (`GET_LOCK`, the name contains a hash of the database
 name): at most 1 per user, 3 per tenant and 6 per installation at the same time, each held only for
-the call and released at its end; with all slots in use the request stays queued for the worker
+the call and released at its end; with all slots in use the request waits up to 10 seconds for a free one
+(`SLOT_WAIT`; a call of another user usually ends by then, so a few colleagues asking at the same moment
+are all answered within seconds) and then stays queued for the worker
 (*Gerade laufen viele KI-Anfragen. Der Vorschlag wird in wenigen Minuten im Hintergrund geschrieben
 …*). The request may run up to
 120 seconds (`set_time_limit` only for it; provider timeout 60 seconds). A provider error, timeout or
@@ -1779,7 +1781,8 @@ of inboxes the user may check there (moving stays limited to the list of one mai
    update never calls the API; the web interface calls it for mail content only for a request a
    person made for one message (immediate processing, see above) and for the explicit connection
    test of the setup page. **Updates from the browser:** every web request holds the shared update
-   gate, also during an immediate AI call (at most 75 seconds); an update started from the browser
+   gate, also during an immediate AI call (at most 75 seconds, plus up to 10 seconds waiting for a free
+   slot); an update started from the browser
    waits only 8 seconds for running requests and may therefore end with *busy* while such a call
    runs (start again a moment later), while an update from the terminal waits up to 300 seconds.
 2. **Schedule, once per installation.** One cron entry as the user that runs the mail retrieval
@@ -1792,6 +1795,25 @@ of inboxes the user may check there (moving stays limited to the list of one mai
    The entry needs no key and no variable for it. Never add a second AI entry: a run that starts while
    another one runs ends with `busy` (database lock), so overlapping starts send nothing twice.
    Check it with `--mode=status` (no network) after the first runs.
+
+   **Capacity and schedule (measured with the stand-in provider, `tests/mail/ai_load.py`).** What a
+   person asks for (a suggestion, a check of one message) never waits for this entry: it
+   starts within about 35 ms of the click and is shown about 25 ms after the provider answered; eight
+   users of one company asking at the same moment are all answered within about three provider times
+   (3 calls of a company at a time, the others wait up to 10 seconds for a slot; with 2 seconds per
+   call the last answer came after 6.5 seconds, none was left to the cron; with about 5 seconds per call
+   a third wave reaches the 10 seconds, so more than 6 requests of one company at the same moment may
+   partly be left to the worker), and a run busy with
+   the queue does not delay them. The entry only paces the background: with the default 5 calls per run
+   every 5 minutes (at most 60 calls an hour) new arrivals are checked in the next run, but 110 ticked
+   messages together with 3 arrivals per run took 34 runs (about 2.8 hours); with 10 calls per run, 14
+   runs. **Recommendation:** where checks of existing or ticked messages are used, run the entry every
+   minute (`* * * * *`, same command): overlapping starts end with `busy`, nothing is sent twice, each
+   call still counts against the company's daily limit (so the costs per day do not change, the limit is
+   only reached earlier on a busy day) and new arrivals are checked within about a minute. Raise
+   `calls_per_run` only where a backlog remains, moderately (e.g. 10) and so that the calls of one run
+   (about 5 seconds each, one after the other) end within the interval. Neither is needed for the
+   immediate requests of a person.
 3. **Own access of a company (recommended).** An administrator of the company opens *Einstellungen
    → Unternehmen und Benutzer → Künstliche Intelligenz*, enters the key created in the company's own
    Claude Console (workspace limited key), switches on, sets the daily limit, saves and uses
