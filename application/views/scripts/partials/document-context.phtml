@@ -7,6 +7,7 @@ $context = (array)$this->context;
 $documents = (array)($context['documents'] ?? []);
 $unresolved = (array)($context['unresolved'] ?? []);
 $tasks = $context['tasks'] ?? null;
+$stock = $context['stock'] ?? null;
 $messages = $context['messages'] ?? null;
 $contact = $context['contact'] ?? null;
 if (!empty($context['empty']) && !$contact) return;
@@ -34,8 +35,11 @@ $documentCount = array_sum(array_map(fn($section) => (int)$section['total'], $do
 $line = array_filter([
 	$documentCount ? $t('DOCUMENT_CONTEXT_DOCUMENTS') . ': ' . $documentCount : '',
 	$tasks ? $t('DOCUMENT_CONTEXT_TASKS') . ': ' . (int)$tasks['total'] . ($tasks['due'] ? ' (' . $t('DOCUMENT_CONTEXT_DUE_COUNT', (int)$tasks['due']) . ')' : '') : '',
+	$stock ? $t('DOCUMENT_CONTEXT_STOCK') . ': ' . (int)$stock['total'] : '',
 	$messages ? $t('DOCUMENT_CONTEXT_MESSAGES') . ': ' . (int)$messages['total'] : '',
 ]);
+$locale = Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_Locale') : null;
+$quantity = static fn($value) => Zend_Locale_Format::toNumber(round((float)$value, 4), ['locale' => $locale]);
 $versioned = fn(string $file) => $this->baseUrl($file) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/..' . $file), 0, 12);
 $this->headLink()->appendStylesheet($versioned('/css/document-context.css'));
 if ($messagesTab && $messages) $this->headScript()->appendFile($versioned('/js/contact-overview.js'));
@@ -99,6 +103,33 @@ if (!empty($context['empty'])) : ?>
 			<?php endforeach; ?>
 			</ul>
 			<?php if ($tasks['total'] > count($tasks['rows'])) : ?><p class="dw-document-context__more dw-document-context__meta"><?php echo $e($t('DOCUMENT_CONTEXT_MORE_TASKS', $tasks['total'] - count($tasks['rows']))); ?></p><?php endif; ?>
+		</section>
+	<?php endif; ?>
+	<?php if ($stock) : ?>
+		<section class="dw-document-context__section" data-document-context-section="stock" aria-labelledby="dw-document-context-stock">
+			<h3 id="dw-document-context-stock" class="dw-document-context__heading"><?php echo $e($t('DOCUMENT_CONTEXT_STOCK')); ?> <span class="dw-document-context__count"><?php echo (int)$stock['total']; ?></span></h3>
+			<ul class="dw-document-context__list">
+			<?php foreach ($stock['rows'] as $row) :
+				$shortage = $row['availability']['shortage'] ?? 0;
+				$planned = $day($row['planningdate']);
+				$document = $t($labels[$row['referencetype']]) . ' ' . ($row['number'] > 0 ? $row['number'] : '(' . $t('DOCUMENT_CONTEXT_DRAFT') . ')'); ?>
+				<li class="dw-document-context__item" data-stock-type="<?php echo $e($row['type']); ?>">
+					<a href="<?php echo $e($link($row)); ?>"><?php echo $e(trim($row['sku'] . ' ' . $row['itemtitle'])); ?></a>
+					<span class="dw-badge dw-badge--<?php echo $e(['draft' => 'created', 'planned' => 'in-process', 'completed' => 'completed'][$row['status']]); ?>"><?php echo $e($t('DOCUMENT_CONTEXT_STOCK_' . strtoupper($row['status']))); ?></span>
+					<?php if ($shortage > 0) : ?><span class="dw-badge dw-badge--warning"><?php echo $e($t('DOCUMENT_CONTEXT_STOCK_SHORTAGE', $quantity($shortage))); ?></span><?php endif; ?>
+					<span class="dw-document-context__meta"><?php echo $e(implode(' · ', array_filter([
+						$t($row['type'] === 'incoming' ? 'DOCUMENT_CONTEXT_STOCK_INCOMING' : 'DOCUMENT_CONTEXT_STOCK_RESERVATION', $quantity($row['quantity'])),
+						(float)$row['fulfilled'] > 0 ? $t('DOCUMENT_CONTEXT_STOCK_FULFILLED', $quantity($row['fulfilled'])) : '',
+						$document,
+						$row['warehouse'],
+						$planned !== '' ? $t('DOCUMENT_CONTEXT_STOCK_DATE', $planned) . ($row['type'] === 'incoming' && empty($row['dateconfirmed']) ? ' (' . $t('DOCUMENT_CONTEXT_STOCK_UNCONFIRMED') . ')' : '') : '',
+						$row['availability'] === null ? '' : ($shortage <= 0 ? $t('DOCUMENT_CONTEXT_STOCK_COVERED')
+							: (!empty($row['availability']['earliestDate']) ? $t('DOCUMENT_CONTEXT_STOCK_AVAILABLE_FROM', $day($row['availability']['earliestDate'])) : $t('DOCUMENT_CONTEXT_STOCK_NO_DATE'))),
+					]))); ?></span>
+				</li>
+			<?php endforeach; ?>
+			</ul>
+			<?php if ($stock['total'] > count($stock['rows'])) : ?><p class="dw-document-context__more dw-document-context__meta"><?php echo $e($t('DOCUMENT_CONTEXT_MORE_STOCK', $stock['total'] - count($stock['rows']))); ?></p><?php endif; ?>
 		</section>
 	<?php endif; ?>
 	<?php if ($messages) : ?>

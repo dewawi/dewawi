@@ -8,6 +8,7 @@ messages of the process with mailbox membership and a personal mailbox, roles wi
 type, a process without anything related, unchanged records and page times. Synthetic data only; nothing leaves the
 loopback. Screenshots are kept with DEWAWI_PROCESS_CONTEXT_SCREENSHOTS=<directory>."""
 import base64
+import datetime
 import grp
 import http.client
 import importlib.util
@@ -101,11 +102,14 @@ $db->query("INSERT INTO client (id, parentid, company, deleted) VALUES (2, 0, 'F
 $db->query("INSERT INTO config (id, timezone, language, clientid) VALUES (2, 'Europe/Berlin', 'de_DE', 2), (3, 'Europe/Berlin', 'de_DE', 3)");
 $all = ['view', 'add', 'edit', 'delete'];
 $sales = array_fill_keys(['quote', 'salesorder', 'invoice', 'deliveryorder', 'creditnote', 'reminder'], $all);
-$full = ['default' => ['index' => ['view']], 'contacts' => ['contact' => $all], 'sales' => $sales, 'purchases' => array_fill_keys(['quoterequest', 'purchaseorder'], $all), 'processes' => ['process' => $all]];
+$full = ['default' => ['index' => ['view']], 'contacts' => ['contact' => $all], 'sales' => $sales, 'purchases' => array_fill_keys(['quoterequest', 'purchaseorder'], $all), 'processes' => ['process' => $all],
+	'items' => ['item' => ['view'], 'stockplanning' => $all]];
+$child = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view'], 'salesorder' => ['view']], 'processes' => ['process' => ['view']],
+	'items' => ['item' => ['view'], 'stockplanning' => ['view']]];
 $otto = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']], 'processes' => ['process' => ['view']]];
 $nora = ['default' => ['index' => ['view']], 'processes' => ['process' => ['view']]];
-$paul = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => $sales, 'processes' => ['process' => $all]];
-foreach ([2001 => ['anna', 1, $full], 2006 => ['berta', 1, $full], 2003 => ['otto', 1, $otto], 2010 => ['nora', 1, $nora], 2012 => ['paul', 1, $paul], 2008 => ['kim', 3, $otto], 2005 => ['fritz', 2, $full]] as $id => [$name, $client, $rights]) {
+$paul = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => $sales, 'processes' => ['process' => $all], 'items' => ['item' => ['view'], 'stockplanning' => ['view']]];
+foreach ([2001 => ['anna', 1, $full], 2006 => ['berta', 1, $full], 2003 => ['otto', 1, $otto], 2010 => ['nora', 1, $nora], 2012 => ['paul', 1, $paul], 2008 => ['kim', 3, $child], 2005 => ['fritz', 2, $full]] as $id => [$name, $client, $rights]) {
 	$row('user', ['id' => $id, 'username' => 'pc-' . $name, 'password' => HASH, 'name' => ucfirst($name) . ' Test', 'email' => $name . '@firma.test', 'admin' => 0, 'clientid' => $client, 'activated' => 1, 'deleted' => 0]);
 	$row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
 }
@@ -155,6 +159,25 @@ $task('Gelöschte Aufgabe', ['salesorderid' => 51001, 'deleted' => 1]);
 $task('Fremdaufgabe', ['salesorderid' => 51001, 'clientid' => 2]);
 $task('Andere Aufgabe', ['salesorderid' => 51999]);
 $task('Aufgabe zur doppelten Nummer', ['salesorderid' => 52000]);
+// Stock planning of the case in the tenant that owns items (1, also for the child tenant 3): a reservation for order
+// 51001 that the stock does not cover until the confirmed receipt of purchase order 95001, a draft; cancelled and
+// deleted entries are not shown. A reservation of the child's order 57000 lives in tenant 1 as well. Tenant 1 entries
+// for the foreign order and a tenant 2 entry with a tenant 1 item show nowhere.
+$id = static fn(string $type, int $number, int $client) => (int)$db->fetchOne('SELECT id FROM ' . $type . ' WHERE ' . $type . 'id = ? AND clientid = ? AND deleted = 0', [$number, $client]);
+$doc('salesorder', 57000, ['title' => 'Kindauftrag', 'clientid' => 3]);
+$row('item', ['id' => 5001, 'sku' => 'KV-100', 'title' => 'Verdampfer', 'clientid' => 1, 'deleted' => 0]);
+$row('warehouse', ['id' => 7001, 'code' => 'HL', 'title' => 'Hauptlager', 'clientid' => 1]);
+$row('itemstock', ['itemid' => 5001, 'warehouseid' => 7001, 'quantity' => 4, 'reserved' => 0, 'incoming' => 6, 'clientid' => 1, 'deleted' => 0]);
+$plan = static fn(string $type, string $module, string $controller, int $reference, array $values) => $row('stockplanning', $values + ['type' => $type, 'itemid' => 5001, 'warehouseid' => 7001,
+	'referencemodule' => $module, 'referencetype' => $controller, 'referenceid' => $reference, 'status' => 'planned', 'clientid' => 1, 'deleted' => 0]);
+$plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 1), ['quantity' => 10, 'fulfilled' => 2, 'planningdate' => $day(5)]);
+$plan('incoming', 'purchases', 'purchaseorder', $id('purchaseorder', 95001, 1), ['quantity' => 6, 'fulfilled' => 0, 'planningdate' => $day(10), 'dateconfirmed' => 1]);
+$plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 1), ['quantity' => 1, 'status' => 'draft']);
+$plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 1), ['quantity' => 3, 'status' => 'cancelled', 'planningdate' => $day(3)]);
+$plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 1), ['quantity' => 3, 'deleted' => 1, 'planningdate' => $day(3)]);
+$plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 2), ['quantity' => 99, 'status' => 'draft', 'comment' => 'Fremdreservierung']);
+$plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 2), ['quantity' => 98, 'planningdate' => $day(3), 'clientid' => 2]);
+$plan('reservation', 'sales', 'salesorder', $id('salesorder', 57000, 3), ['quantity' => 2, 'planningdate' => $day(2)]);
 // Messages of process 1: a sending from DEWAWI, one of the shared mailbox "Info", one of Berta's personal mailbox.
 $row('emailmessage', ['contactid' => 31001, 'documentid' => $p1, 'module' => 'processes', 'controller' => 'process', 'sender' => 'info@firma.test', 'recipient' => 'max@kaelte.test',
 	'subject' => 'Ihr Projekt Kühlzelle', 'body' => 'Anbei', 'clientid' => 1, 'messagesent' => $day(-5) . ' 09:00:00', 'messagesentby' => 2001, 'response' => 'sent', 'deliverystatus' => 'accepted', 'deleted' => 0]);
@@ -301,6 +324,8 @@ php_admin_flag log_errors on
     def records():
         return sql(' '.join(f'SELECT COUNT(*), MAX(modified), SUM(state), SUM(deleted) FROM {table};' for table in
                             ['quote', 'salesorder', 'deliveryorder', 'invoice', 'creditnote', 'reminder', 'purchaseorder', 'quoterequest', 'task'])
+                   + ' SELECT COUNT(*), MAX(modified), SUM(quantity), SUM(fulfilled), GROUP_CONCAT(status ORDER BY id), SUM(deleted) FROM stockplanning;'
+                   + ' SELECT COUNT(*), MAX(modified), SUM(quantity), SUM(reserved), SUM(incoming), SUM(deleted) FROM itemstock;'
                    + ' SELECT COUNT(*), MAX(modified), SUM(state) FROM process; SELECT COUNT(*) FROM emailmessage; SELECT COUNT(*) FROM mailmessagelink; SELECT COUNT(*) FROM mailmessageuser')
     unchanged = records()
 
@@ -309,7 +334,7 @@ php_admin_flag log_errors on
     anna = login('pc-anna')
     body = page(anna, f'/processes/process/edit/id/{p1}')
     seen = context(body)
-    check(seen is not None and [key for key in seen if not key.startswith('_')] == ['documents', 'tasks', 'messages'], f'Anna: sections {seen and list(seen)}')
+    check(seen is not None and [key for key in seen if not key.startswith('_')] == ['documents', 'tasks', 'stock', 'messages'], f'Anna: sections {seen and list(seen)}')
     total, items = seen['documents']
     check(total == 11 and len(items) == 11, f'Anna: documents {seen["documents"]}')
     order = [next((label for label in ['Anfrage', 'Angebot', ORDER, 'Bestellung', 'Lieferschein', 'Rechnung', 'Gutschrift', 'Mahnung'] if item.startswith(label)), item) for item in items]
@@ -327,6 +352,18 @@ php_admin_flag log_errors on
         check(word not in seen['_block'], f'Anna: {word} shown')
     check(seen['tasks'][0] == 3 and [item.split(' ')[0] for item in seen['tasks'][1]] == ['Kunde', 'Zahlungseingang', 'Montage'], f'Anna: tasks {seen["tasks"]}')
     check('überfällig' in seen['tasks'][1][0] and 'heute fällig' in seen['tasks'][1][1] and 'Verantwortlich: Anna Test' in seen['tasks'][1][0], f'Anna: task states {seen["tasks"][1]}')
+    # Stock: the reservation for the order, short until the confirmed receipt of the purchase order, then that receipt and
+    # the draft; never cancelled, deleted or foreign entries.
+    day = lambda days: (datetime.date.today() + datetime.timedelta(days=days)).strftime('%d.%m.%Y')
+    check(seen['stock'][0] == 3 and len(seen['stock'][1]) == 3, f'Anna: stock {seen["stock"]}')
+    reservation, receipt, draft_plan = seen['stock'][1]
+    for expected in ['KV-100 Verdampfer', 'geplant', 'Fehlmenge 6', 'Reservierung 10', 'davon 2 erledigt', f'{ORDER} 51001', 'Hauptlager', f'am {day(5)}', f'ausreichend ab {day(10)}']:
+        check(expected in reservation, f'Anna: reservation without {expected!r}: {reservation}')
+    check(receipt.startswith('KV-100 Verdampfer geplant') and 'Zulauf 6' in receipt and 'Bestellung 95001' in receipt and f'am {day(10)}' in receipt and 'unbestätigt' not in receipt
+          and 'Fehlmenge' not in receipt, f'Anna: receipt {receipt}')
+    check('Entwurf' in draft_plan and 'Reservierung 1' in draft_plan and 'Fehlmenge' not in draft_plan and 'ausreichend' not in draft_plan, f'Anna: draft planning {draft_plan}')
+    check(all(word not in ' '.join(seen['stock'][1]) for word in ['Reservierung 99', 'Reservierung 98', 'Reservierung 3', 'Reservierung 2', 'Kindauftrag']), 'Anna: foreign, cancelled, deleted or child stock planning shown')
+    check(re.search(r'href="/items/stockplanning/edit/id/\d+"', seen['_block']), 'Anna: planning entries open for editing')
     check(seen['messages'][0] == 2 and seen['messages'][1][0].startswith('Liefertermin Kühlzelle') and seen['messages'][1][1].startswith('Ihr Projekt Kühlzelle'), f'Anna: messages {seen["messages"]}')
     check(f"/mail/index/message/id/{seed['messages']['Liefertermin Kühlzelle']}?origin=process%3A{p1}" in seen['_block'], 'Anna: the message opens in the mailbox with the way back')
     check('href="#tabmessages" data-contact-overview-tab' in seen['_block'], 'Anna: a sending leads to the messages tab')
@@ -383,7 +420,8 @@ php_admin_flag log_errors on
 date_default_timezone_set('Europe/Berlin');
 $base = BASE;
 spl_autoload_register(static function ($class) use ($base) {
-	foreach (['Application_Model_DbTable_' => '/application/models/DbTable/', 'Application_Service_' => '/application/services/'] as $prefix => $folder)
+	foreach (['Application_Model_DbTable_' => '/application/models/DbTable/', 'Application_Service_' => '/application/services/', 'Items_Model_DbTable_' => '/application/modules/items/models/DbTable/',
+		'Items_Service_' => '/application/modules/items/services/'] as $prefix => $folder)
 		if (str_starts_with($class, $prefix) && is_file($file = $base . $folder . substr($class, strlen($prefix)) . '.php')) require_once $file;
 });
 Zend_Db_Table::setDefaultAdapter($db);
@@ -395,6 +433,7 @@ $record = static fn(string $type, string $title) => $db->fetchRow('SELECT * FROM
 $build = static fn(string $title, array $options = [], string $type = 'salesorder') => (new Application_Service_DocumentContext($db))->build(DEEC_Document_Chain::seeds($type, $record($type, $title)),
 	$options + ['current' => ['type' => $type, 'id' => (int)$record($type, $title)['id']], 'contact' => (int)$record($type, $title)['contactid']]);
 $summary = static fn(array $context) => ['empty' => $context['empty'], 'contact' => $context['contact'], 'unresolved' => $context['unresolved'],
+	'stock' => $context['stock'] ? array_map(fn($row) => [$row['type'], (float)$row['quantity'], $row['status'], $row['number'], $row['availability']], $context['stock']['rows']) : null,
 	'tasks' => $context['tasks'] ? array_column($context['tasks']['rows'], 'title') : null,
 	'documents' => array_map(fn($section) => ['total' => $section['total'], 'rows' => array_map(fn($row) => [$row['number'], $row['current']], $section['rows'])], $context['documents'])];
 """
@@ -433,7 +472,24 @@ echo json_encode([
           and 'Kühlzelle' not in json.dumps(result, ensure_ascii=False), f'Document context: Fritz {result}')
     result = document_context('pc-kim', r"""echo json_encode($summary($build('Angebot Kindmandant', [], 'quote')));""")
     check(result['contact'] and result['contact']['id'] == 3001 and result['empty'] is True and list(result['documents']) == ['quote'] and result['tasks'] is None, f'Document context: Kim {result}')
-    print('PASS: shared document context: current document marked and not counted, current task left out, contact only with view right and of the owner tenant, nothing for standalone records, own ambiguous number named, invisible types neither named nor followed')
+    # Stock: Kim's order is reserved in the parent tenant that owns items, covered by its stock; the foreign tenant sees
+    # neither the tenant 1 entry for its order nor its own entry for an item of tenant 1; without stock rights nothing.
+    result = document_context('pc-kim', r"""echo json_encode($summary($build('Kindauftrag')));""")
+    check(result['stock'] == [['reservation', 2.0, 'planned', 57000, {'shortage': 0.0, 'earliestDate': result['stock'][0][4]['earliestDate']}]] and result['empty'] is False, f'Document context: Kim stock {result}')
+    result = document_context('pc-fritz', r"""echo json_encode($summary($build('Auftrag Fremdmandant')));""")
+    check(result['stock'] is None, f'Document context: Fritz stock {result["stock"]}')
+    # Paul may plan stock and view sales but no purchases: the receipt of purchase order 95001, whose id equals that of the
+    # visible sales order 51001, stays hidden (type and id are matched in pairs).
+    check(sql("SELECT id FROM purchaseorder WHERE purchaseorderid = 95001 AND clientid = 1") == sql("SELECT id FROM salesorder WHERE salesorderid = 51001 AND clientid = 1"),
+          'Fixture: purchase order 95001 and sales order 51001 must share their id')
+    result = document_context('pc-paul', r"""echo json_encode($summary($build('Auftrag Kühlzelle')));""")
+    check(result['stock'] and [row[0] for row in result['stock']] == ['reservation', 'reservation'] and [row[2] for row in result['stock']] == ['planned', 'draft'], f'Document context: Paul stock {result["stock"]}')
+    for username in ['pc-otto', 'pc-nora']:
+        result = document_context(username, r"""echo json_encode($summary($build('Auftrag Kühlzelle')));""")
+        check(result['stock'] is None, f'Document context: {username} without stock rights sees {result["stock"]}')
+    result = document_context('pc-anna', r"""echo json_encode($summary($build('Auftrag Kühlzelle', ['stock' => false])) + ['ok' => true]);""")
+    check(result['stock'] is None, 'Document context: stock left out on request')
+    print('PASS: shared document context: current document marked and not counted, current task left out, contact only with view right and of the owner tenant, stock planning of the items owner with rights, nothing for standalone records, own ambiguous number named, invisible types neither named nor followed')
 
     check(records() == unchanged, 'Opening the pages changed records')
 

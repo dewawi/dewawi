@@ -12,6 +12,10 @@ final class Application_Service_DocumentContext
 	public const LIMIT = 3;
 	// Documents shown per type; a case with more names how many more there are.
 	public const DOCUMENT_LIMIT = 10;
+	// Stock planning entries shown; a case with more names how many more there are.
+	public const STOCK_LIMIT = 10;
+	// Stock planning entries refer to the sales order they reserve for and the purchase order they expect (type => reference).
+	private const STOCK_REFERENCES = ['salesorder' => ['sales', 'salesorder', 'reservation'], 'purchaseorder' => ['purchases', 'purchaseorder', 'incoming']];
 	// Document numbers a task carries (column => type).
 	public const TASK_NUMBERS = [
 		'quoteid' => 'quote', 'salesorderid' => 'salesorder', 'purchaseorderid' => 'purchaseorder', 'deliveryorderid' => 'deliveryorder',
@@ -41,22 +45,24 @@ final class Application_Service_DocumentContext
 	 * - contact: the contact number the record carries (its contactid column); shown as link when the user may view
 	 *   contacts and exactly one contact of the owner tenant has it.
 	 * - messages: ['documentid', 'module', 'controller', 'contactid'] to list the latest messages of the record.
-	 * - tasks: false to leave tasks out; rounds: chain rounds (DEEC_Document_Chain::ROUNDS by default).
+	 * - tasks, stock: false to leave them out; rounds: chain rounds (DEEC_Document_Chain::ROUNDS by default).
 	 * 'documents' holds the visible types with total and active (not cancelled) other documents and rows; 'unresolved'
 	 * the seed numbers of a visible type that no document has ('missing') or several have ('ambiguous'); 'failed' is set
 	 * when a part could not be read. 'empty' tells that nothing but the record itself and its contact was found.
-	 * @return array{documents: array, unresolved: array, tasks: ?array, messages: ?array, contact: ?array, failed: bool, empty: bool, today: string}
+	 * 'stock' holds the stock planning entries of the sales and purchase orders of the case.
+	 * @return array{documents: array, unresolved: array, tasks: ?array, stock: ?array, messages: ?array, contact: ?array, failed: bool, empty: bool, today: string}
 	 */
 	public function build(array $seeds, array $options = []): array
 	{
 		$current = (array)($options['current'] ?? []);
 		$currentType = (string)($current['type'] ?? '');
 		$currentId = (int)($current['id'] ?? 0);
-		$result = ['documents' => [], 'unresolved' => [], 'tasks' => null, 'messages' => null, 'contact' => null, 'failed' => false, 'empty' => true, 'today' => $this->today];
-		$numbers = [];
+		$result = ['documents' => [], 'unresolved' => [], 'tasks' => null, 'stock' => null, 'messages' => null, 'contact' => null, 'failed' => false, 'empty' => true, 'today' => $this->today];
+		$numbers = $found = [];
 		try {
 			$chain = (new DEEC_Document_Chain($this->db))->resolve($seeds, (int)($options['rounds'] ?? DEEC_Document_Chain::ROUNDS));
 			$numbers = $chain['numbers'];
+			foreach ($chain['documents'] as $type => $rows) $found[$type] = array_column($rows, 'number', 'id');
 			foreach ($chain['documents'] as $type => $rows) {
 				$shown = [];
 				$total = $active = 0;
@@ -83,6 +89,7 @@ final class Application_Service_DocumentContext
 		$readers = [];
 		if ((int)($options['contact'] ?? 0) > 0) $readers['contact'] = fn() => $this->contact((int)$options['contact']);
 		if (($options['tasks'] ?? true) !== false) $readers['tasks'] = fn() => $this->tasks($numbers, $currentType === 'task' ? $currentId : 0);
+		if (($options['stock'] ?? true) !== false) $readers['stock'] = fn() => $this->stock($found);
 		if (!empty($options['messages'])) $readers['messages'] = fn() => $this->messages((array)$options['messages']);
 		foreach ($readers as $key => $reader) {
 			try {
@@ -92,7 +99,7 @@ final class Application_Service_DocumentContext
 				$result['failed'] = true;
 			}
 		}
-		$result['empty'] = !array_filter($result['documents'], fn($section) => $section['total'] > 0) && !$result['unresolved'] && !$result['tasks'] && !$result['messages'] && !$result['failed'];
+		$result['empty'] = !array_filter($result['documents'], fn($section) => $section['total'] > 0) && !$result['unresolved'] && !$result['tasks'] && !$result['stock'] && !$result['messages'] && !$result['failed'];
 		return $result;
 	}
 
@@ -147,6 +154,46 @@ final class Application_Service_DocumentContext
 		}
 		unset($row);
 		return ['total' => $total, 'due' => $due, 'rows' => $rows];
+	}
+
+	/**
+	 * Stock planning entries of the case: reservations for its sales orders and expected receipts of its purchase
+	 * orders (by the ids of documents the chain found, so with their view permission), in the tenant that owns items.
+	 * Drafts, planned and completed entries; for a planned one with a remaining quantity the availability on its date
+	 * as Items_Service_StockPlanning calculates it, without the entry itself.
+	 */
+	private function stock(array $found): ?array
+	{
+		if (!$this->permission->hasActionPermission('items', 'stockplanning', 'view')) return null;
+		$conditions = [];
+		foreach (self::STOCK_REFERENCES as $type => [$module, $controller]) {
+			if (!empty($found[$type])) $conditions[] = $this->db->quoteInto('(s.referencemodule = ' . $this->db->quote($module) . ' AND s.referencetype = ' . $this->db->quote($controller) . ' AND s.referenceid IN (?))', array_keys($found[$type]));
+		}
+		if (!$conditions) return null;
+		$owner = (int)($this->client['modules']['items'] ?? $this->user['clientid']);
+		// Only entries of an item of the owner tenant; the warehouse of the same tenant, if any.
+		$select = $this->db->select()->from(['s' => 'stockplanning'], ['id', 'type', 'itemid', 'warehouseid', 'quantity', 'fulfilled', 'planningdate', 'dateconfirmed', 'status', 'referencetype', 'referenceid'])
+			->join(['i' => 'item'], 'i.id = s.itemid AND i.clientid = s.clientid AND i.deleted = 0', ['sku', 'itemtitle' => 'title'])
+			->joinLeft(['w' => 'warehouse'], 'w.id = s.warehouseid AND w.clientid = s.clientid', ['warehouse' => 'title'])
+			->where('s.clientid = ?', $owner)->where('s.deleted = 0')->where('s.status IN (?)', ['draft', 'planned', 'completed'])->where('(' . implode(' OR ', $conditions) . ')');
+		$total = (int)$this->db->fetchOne((clone $select)->reset(Zend_Db_Select::COLUMNS)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
+		if (!$total) return null;
+		$rows = $this->db->fetchAll($select->order(new Zend_Db_Expr("s.status = 'completed'"))->order(new Zend_Db_Expr('s.planningdate IS NULL'))->order('s.planningdate ASC')->order('s.id ASC')->limit(self::STOCK_LIMIT));
+		$planning = new Items_Service_StockPlanning($owner);
+		$action = $this->permission->hasActionPermission('items', 'stockplanning', 'edit') ? 'edit' : 'view';
+		foreach ($rows as &$row) {
+			$remaining = max(0, round((float)$row['quantity'] - (float)$row['fulfilled'], 4));
+			$row['warehouse'] = (string)$row['warehouse'];
+			$row += ['module' => 'items', 'controller' => 'stockplanning', 'action' => $action, 'number' => (int)($found[$row['referencetype']][$row['referenceid']] ?? 0),
+				'remaining' => $remaining, 'availability' => null];
+			if ($row['status'] === 'planned' && $remaining > 0 && $row['type'] === 'reservation' && $row['warehouse'] !== '') {
+				$date = (string)($row['planningdate'] ?? '');
+				$availability = $planning->getAvailability((int)$row['itemid'], (int)$row['warehouseid'], $date !== '' && $date > $this->today ? $date : $this->today, $remaining, (int)$row['id']);
+				$row['availability'] = ['shortage' => (float)$availability['shortage'], 'earliestDate' => $availability['earliestDate']];
+			}
+		}
+		unset($row);
+		return ['total' => $total, 'rows' => $rows];
 	}
 
 	/** The latest messages of the record as its messages tab lists them (Contacts_Model_Get, Mail_Service_Links), with the same permissions. */

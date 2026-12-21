@@ -69,6 +69,19 @@ number. They are sorted by due date; overdue tasks and tasks due today are marke
 permission column of their own and keep the module default, as in the contact overview. Only
 numbers of documents the case found are followed.
 
+### Stock (block D)
+
+The stock planning entries of the case: reservations for its sales orders and expected receipts of
+its purchase orders, matched by the ids of the documents the case found (so only documents the user
+may view). They are read in the tenant that owns items (the parent of a child tenant), only for
+items of that tenant, and only with the view permission for stock planning. Drafts, planned and
+completed entries are listed, cancelled and released ones are not. For a planned reservation with a
+remaining quantity the block shows whether the stock covers it on its date, the shortage and the
+first date with sufficient stock, exactly as `Items_Service_StockPlanning::getAvailability()`
+calculates them (read-only instance for the owner of items, without the entry itself). Nothing is
+derived from stock columns and nothing is written. Positions without a planning entry show nothing:
+without a warehouse there is no reliable availability.
+
 ### Messages
 
 The three newest messages of the process as its messages tab lists them
@@ -94,7 +107,7 @@ partial works on every module page.
   parent tenant for a child tenant); the link opens for editing only with the edit permission.
 - `messages` (`['documentid', 'module', 'controller', 'contactid']`): the latest messages of the
   record. Document pages leave it out, they have their own messages tab.
-- `tasks` (default on) and `rounds` (default four).
+- `tasks`, `stock` (default on) and `rounds` (default four).
 
 A record with nothing but itself renders nothing; with a contact only the contact link. A seed
 number of a visible type that is ambiguous or missing is named, the record's own number included.
@@ -110,6 +123,8 @@ Chromium. It checks:
 - deleted, unrelated, foreign-tenant and child-tenant documents with the same numbers;
 - ambiguous and missing numbers;
 - tasks and messages, including mailbox membership and a personal mailbox;
+- stock planning with shortage and receipt, drafts, cancelled, deleted and foreign entries, the child
+  tenant with the parent's stock, and roles without stock permission;
 - roles without the view permission of document types or contacts;
 - unchanged records and page times;
 - the shared entry: current document and task, contact link, standalone documents and drafts,
@@ -121,6 +136,4 @@ Chromium. It checks:
 - B: the process list shows the derived documents and the next step.
 - C: tasks and follow-ups created on a process. This needs a database relation and is planned with
   the update session.
-- D: item and stock information on process positions, read-only through
-  `Items_Service_StockPlanning`.
 - E: derived delivery progress next to the manual delivery status, without overwriting it.

@@ -15,6 +15,12 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Leserecht und Mandant je Belegart; Teillieferungen und Mehrfachbelege erscheinen einzeln, nicht vorhandene
   oder mehrfach vergebene Nummern werden benannt statt geraten. Nichts wird verändert, ein Vorgang ohne Belege
   bleibt unverändert nutzbar. Siehe [Vorgänge](docs/processes.md).
+- Vorgänge: Der Zusammenhang zeigt auch die **Lagerplanung** des Geschäftsvorgangs: Reservierungen für dessen
+  Aufträge und Zuläufe aus dessen Bestellungen mit Artikel, Lager, Menge, Termin und Status. Bei offenen
+  Reservierungen steht, ob der Bestand zum Termin reicht, sonst Fehlmenge und erster Termin mit ausreichendem
+  Bestand, so wie die Lagerplanung sie berechnet. Nur mit Leserecht für die Lagerplanung, bei Kindmandanten aus
+  dem Lager des übergeordneten Mandanten; nichts wird verändert. Siehe
+  [Vorgänge](docs/processes.md#stock-block-d).
 - Produktauslegung: **technischer Vergleich mit einem Referenzartikel** als Grundlage für Nachfolger,
   Alternativen und ähnliche Produkte der Artikelverwaltung. Bis zu 25 eigene Maschinen werden mit denselben
   Regeln wie die interne Auslegung (Kennlinien, Einsatzgrenzen, Frostschutz, Glykol) als *geeignet*, *zu klein*,
