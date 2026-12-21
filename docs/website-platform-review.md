@@ -44,8 +44,8 @@ Each point below needs a business decision, a data model or theme change, or wor
 
 ### Needs a business decision
 
-- **Shop e-mail templates** (order confirmation, contact form, inquiry confirmation) can only be created by the operator; the go-live check blocks without them. The e-mail module has no management for them and none is planned. Decide whether the website administration gets a small template editor or whether sensible defaults ship with new websites.
-- **Language versions**: one language per website. Language versions are separate websites below their own path, without `hreflang` links between them. A link between corresponding pages would need a mapping table.
+- **Shop e-mail templates** (order confirmation, contact form, inquiry confirmation) can only be created by the operator; the go-live check blocks without them. The e-mail module has no management for them and none is planned. Decide whether the website administration gets a small template editor or whether sensible defaults ship with new websites. Proposal: [website e-mail templates](site-email-templates.md).
+- **Language versions**: one language per website. Language versions are separate websites below their own path, without `hreflang` links between them. A link between corresponding pages needs a small data model. Proposal: [language versions](site-languages.md).
 
 ### Usability and presentation (no data model)
 
