@@ -434,9 +434,13 @@ final class Mail_Service_Suggest
 		// The sources as shown: the worker stops when they differ when it starts.
 		$sources = self::stored($current);
 		$now = gmdate('Y-m-d H:i:s');
+		$key = [$this->clientId, (int)$message['id'], $this->userId];
 		$this->db->beginTransaction();
 		try {
-			$row = $this->db->fetchRow('SELECT id, state, generation FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ? FOR UPDATE', [$this->clientId, (int)$message['id'], $this->userId]);
+			// An existing request is locked by its row; a first one is inserted without a locking read before it (that locks the
+			// gap of the index, and first requests of several users at the same moment deadlocked on their inserts).
+			$row = $this->db->fetchOne('SELECT 1 FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ?', $key) !== false
+				? $this->db->fetchRow('SELECT id, state, generation FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ? FOR UPDATE', $key) : false;
 			if ($row && in_array($row['state'], ['queued', 'running'], true)) { $this->db->commit(); return 'suggest_pending'; }
 			if ((int)($row['generation'] ?? 0) !== $generation) { $this->db->commit(); return 'suggest_changed'; }
 			$values = ['mailboxid' => (int)$message['mailboxid'], 'rawsha256' => (string)$message['rawsha256'], 'tone' => $tone, 'instruction' => $instruction !== '' ? $instruction : null, 'guideline' => $guideline, 'basis' => self::digest($conversation, $current), 'sources' => $sources,
@@ -447,6 +451,8 @@ final class Mail_Service_Suggest
 			$this->db->commit();
 		} catch (Throwable $exception) {
 			if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
+			// The same first request at the same moment (a second window) was stored first: this one waits for it.
+			if (empty($row) && $exception->getPrevious() instanceof PDOException && (int)($exception->getPrevious()->errorInfo[1] ?? 0) === 1062) return 'suggest_pending';
 			throw $exception;
 		}
 		return 'suggest_requested';

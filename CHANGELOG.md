@@ -95,6 +95,10 @@ Migrationsübergang wird erst mit der ersten tatsächlich benötigten SQL-Migrat
 
 ### Fehlerbehebungen
 
+- E-Mail: Forderten mehrere Benutzer im selben Moment erstmals einen Antwortvorschlag an (je zu einer
+  anderen Nachricht), endeten einzelne Anfragen mit einer Fehlerseite und wurden nicht gespeichert
+  (Datenbank-Deadlock). Erstanforderungen warten nicht mehr aufeinander; eine doppelte Anforderung derselben
+  Nachricht in zwei Fenstern speichert eine und meldet die andere als bereits angefordert (seit 1.2.0).
 - E-Mail: *Mit KI prüfen (n)* in der Startansicht des Posteingangs öffnete bei mehr als 50 angehakten
   Nachrichten eine leere Seite („nicht vorhanden oder nicht freigegeben“) und reihte nichts ein, obwohl die
   Seite mit den ersten offenen Anliegen bis zu 55 Nachrichten zur Auswahl anbietet. Der Server nimmt jetzt

@@ -226,6 +226,8 @@ try:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/trip_flow.py'), str(work), address])
         if not result.returncode:
             result = subprocess.run(['python3', '-B', str(root/'tests/mail/ai_now_flow.py'), str(work), address])
+        if not result.returncode:
+            result = subprocess.run(['python3', '-B', str(root/'tests/mail/suggest_parallel.py'), str(work), address])
         if result.returncode:
             print('\n'.join(line for line in (work/'http.log').read_text().splitlines() if not any(noise in line for noise in ['Accepted', 'Closing'])))
             raise SystemExit(result.returncode)
