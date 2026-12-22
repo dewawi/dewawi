@@ -195,6 +195,18 @@ a:hover {
 	}
 }
 
+/* Catalogue pages (categories, tags, search, products) use more of a wide screen; text pages keep their line length.
+   Header and footer take the same width, so the page keeps one edge. Category cards get more columns, not larger ones. */
+@media (min-width: 1700px) {
+	.dw-site--catalog {
+		--dw-site-container-width: 1560px;
+	}
+
+	.dw-site--catalog .row > .col-md-3:has(> .dw-category-card) {
+		width: 20%;
+	}
+}
+
 .dw-skip-link {
 	position: fixed;
 	top: .5rem;
@@ -1254,6 +1266,19 @@ footer .btn-link {
 .dw-product-list__thumbnail-column {
 	padding-right: 7.5px;
 	padding-left: 7.5px;
+}
+
+/* Prices of a product list line up on the right edge, digit under digit; on phones they follow the name. */
+.dw-product-list__price,
+.dw-search-result__price {
+	font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 768px) {
+	.dw-product-list__price,
+	.dw-search-result__price {
+		text-align: right;
+	}
 }
 
 .dw-product-list__thumbnail {

@@ -1,5 +1,7 @@
 <?php
 
+// A catalogue page: the site layout lets it use more of a wide screen (css/shop.css, .dw-site--catalog).
+$this->catalogPage = true;
 $item = $this->item;
 // Stored rich text is sanitized again on output, so content saved before the current sanitizer stays inert.
 $item['shopdescription'] = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($item['shopdescription'] ?? '')));

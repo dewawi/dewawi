@@ -1,5 +1,7 @@
 <?php
 
+// A catalogue page: the site layout lets it use more of a wide screen (css/shop.css, .dw-site--catalog).
+$this->catalogPage = true;
 $category = $this->category;
 // Stored rich text is sanitized again on output, so content saved before the current sanitizer stays inert.
 $category['header'] = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($category['header'] ?? '')));
@@ -228,7 +230,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 					<?php if($item->title) : ?>
 						<div class="list-group-item">
 							<div class="row d-flex align-items-center"> <!-- Flexbox and vertical alignment -->
-								<div class="col-md-1 d-flex align-items-center dw-product-list__thumbnail-column">
+								<div class="col-md-auto d-flex align-items-center dw-product-list__thumbnail-column">
 									<!-- Image -->
 									<?php if($previewImage) : ?>
 										<div class="image-grid dw-product-list__thumbnail">
@@ -247,7 +249,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 										</div>
 									<?php endif; ?>
 								</div>
-								<div class="col-md-4 d-flex align-items-center">
+								<div class="col-md d-flex align-items-center">
 									<button class="btn btn-info me-2" type="button" data-bs-toggle="collapse" data-bs-target="#details_<?php echo $item->id; ?>" aria-expanded="false" aria-controls="details_<?php echo $item->id; ?>">
 										<span aria-hidden="true">+</span><span class="visually-hidden"><?php echo $this->escape($this->translate('SHOPS_ITEM_DETAILS_TOGGLE', [(string)$item->title])); ?></span>
 									</button>
@@ -264,12 +266,12 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 									</div>
 								</div>
 
-								<div class="col-md-5">
+								<div class="col-md-3 dw-product-list__price">
 									<?php echo $this->partial('category/_price.phtml', ['price' => $itemPrice, 'inquiry' => $inquiryEnabled, 'shippingPage' => $shippingPage]); ?>
 								</div>
 								<?php if($inquiryEnabled) : ?>
 									<?php $itemSelection = empty($categorySelection['available']) ? ($this->selection['items'][$itemId] ?? null) : null; ?>
-									<div class="col-md-2 d-flex flex-column align-items-start dw-item-actions">
+									<div class="col-md-auto d-flex flex-column align-items-start dw-item-actions">
 										<button class="btn btn-info" type="button" data-show-tab="inquiry" data-item-id="<?php echo $itemId; ?>"><?php echo $this->translate('SHOPS_SEND_INQUIRY'); ?></button>
 										<?php if (!empty($itemSelection['available'])) : ?>
 											<a class="btn btn-outline-primary mt-2" href="<?php echo $this->escape($this->baseUrl('/' . $itemSelection['path'])); ?>"><?php echo $this->translate('SHOPS_SELECTION_ITEM_ACTION'); ?></a>

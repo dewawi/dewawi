@@ -28,6 +28,10 @@ Status 2026-12-21. Review of the editorial workflows, the public presentation, S
 - **New blocks start active**: a block is only ever added to an unpublished page or to the draft of a published page, so it shows in the preview at once and goes public only with the page or its draft. Before, it had to be activated first and the preview showed nothing.
 - **Empty pages**: a page without active blocks and without content (typically a parent page of the menu) shows its published subpages as tiles instead of only its title. The block editor says so when a page has no blocks.
 - **Page picture**: now "Vorschaubild", chosen with the public media picker and checked like block pictures (own tenant, a picture, published). The public page offers it to link previews (`og:image`). Older values that are no published picture of the tenant are left out.
+- **Search results**: product hits show their first picture and the price block of the category list (list or special price, price with tax, on request). Products, prices and pictures go through the public item rule, the list price of the website and the published media check.
+- **Wide screens**: from 1700px, category, tag, search and product pages use 1560px instead of 1320px, with header and footer on the same edge; text pages keep their line length. Category cards get a fifth column instead of growing. The product list puts prices on the right edge in aligned digits, shows the inquiry column only with inquiries and stays stacked on phones.
+- **Category headers** without a picture stay in the content width; their title no longer covers the navigation.
+- **Picture captions** appear only when they say more than the product name.
 
 ## Remaining findings and follow-up phase
 
@@ -50,7 +54,7 @@ Each point below needs a business decision, a data model or theme change, or wor
 ### Usability and presentation (no data model)
 
 - An empty side card appears on all administration edit pages (global layout, design session).
-- Search results show neither picture nor price. Category and product pages leave large empty areas on wide screens. Image captions repeat the product title. The start page can show "Leere Kategorie".
+- The start page and the navigation can show categories without public products ("Leere Kategorie"); the go-live check warns about them. Hiding them would change the navigation of existing websites whose categories exist before their products, so it needs a decision: proposed is to leave out only categories without public products in their branch and without own text, while their page stays reachable.
 - **Reusable content**: copying a page already serves as a page template (it copies its blocks and starts unpublished). Copying a single block to another page would reuse the existing copy action with a target page and needs no new table. Shared blocks that change everywhere at once would need a data model and are not proposed.
 
 ### Other areas

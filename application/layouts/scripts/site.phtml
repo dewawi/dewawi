@@ -58,7 +58,7 @@ echo $this->doctype();
 		<link rel="stylesheet" href="<?php echo $this->baseUrl(); ?>/css/themes/<?php echo $this->escape($activeTheme); ?>.css<?php echo $assetVersion('/css/themes/' . $activeTheme . '.css'); ?>">
 	<?php endif; ?>
 </head>
-<body class="dw-theme-<?php echo $this->escape($activeTheme); ?>" data-theme="<?php echo $this->escape($activeTheme); ?>">
+<body class="dw-theme-<?php echo $this->escape($activeTheme); ?><?php echo !empty($this->catalogPage) ? ' dw-site--catalog' : ''; ?>" data-theme="<?php echo $this->escape($activeTheme); ?>">
 	<a class="dw-skip-link" href="#main-content"><?php echo $this->translate('SHOPS_SKIP_TO_CONTENT'); ?></a>
 	<?php if($preview) : ?>
 		<div class="dw-preview-bar" role="status">

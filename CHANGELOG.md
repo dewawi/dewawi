@@ -68,6 +68,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Bildtitel, der nur den Produktnamen wiederholt, wird nicht mehr unter dem Bild angezeigt.
 - Website-Suche: Produkttreffer zeigen das erste Produktbild und den Preis wie die Kategorieliste (Listen- oder
   Sonderpreis, Preis mit Steuer, „Preis auf Anfrage“); Seiten, Kategorien und Schlagwörter bleiben reine Texttreffer.
+- Websites auf breiten Bildschirmen: Kategorie-, Schlagwort-, Such- und Produktseiten nutzen ab 1700 px Bildschirmbreite
+  1560 statt 1320 px, Kopf- und Fußzeile auf derselben Kante; Textseiten bleiben schmaler. Kategoriekacheln bekommen
+  eine fünfte Spalte, die Produktliste zeigt Preise rechtsbündig und die Anfragespalte nur bei aktiven Anfragen.
+  Siehe [Website-Prüfung](docs/website-platform-review.md#improved-122).
 - Kälteauslegung auf der Website: Kann keine Maschine empfohlen werden, nennt der Hinweis jetzt den Grund –
   Kältebedarf größer als die online auslegbaren Maschinen oder Wasseraustritts- und Umgebungstemperatur
   außerhalb der Einsatzgrenzen – statt eines allgemeinen Texts. Frost- und Glykolhinweise haben Vorrang;

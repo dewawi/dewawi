@@ -1,5 +1,7 @@
 <?php
 
+// A catalogue page: the site layout lets it use more of a wide screen (css/shop.css, .dw-site--catalog).
+$this->catalogPage = true;
 $search = is_array($this->search ?? null) ? $this->search : [];
 $query = (string)($search['query'] ?? '');
 $type = (string)($search['type'] ?? '');
