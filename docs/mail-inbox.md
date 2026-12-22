@@ -2043,8 +2043,8 @@ filtering and paging request no AI check and change nothing on the mail server.
      a series (the mailing list, else the sender, in its mailbox) is listed once, by its latest unread
      message without attachments; the earlier ones wait in its group, and once it is read the one
      before it stands for the series. A series is routine and stays out when the user read at least
-     three of its messages of the last 30 days (any folder) and none of the series' messages of
-     those days led to something: no mark *Wichtig*, no request a person took, no matter or
+     three of its messages of the last 30 days (in any folder the user sees) and none of the series'
+     messages of those days led to something: no mark *Wichtig*, no request a person took, no matter or
      reminder, no ERP assignment, no AI result naming urgency, a reply or business. One message of
      the series that mattered puts it back under *Zu prüfen*. Suspected spam without attachments
      stays out; with attachments, every message is listed. Routine and earlier messages stay in the

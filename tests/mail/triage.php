@@ -420,6 +420,15 @@ $junk = $next('gewinn', ['X-Spam-Flag: YES']);
 $plain = $next('kunde');
 // Stored before mass mail features were read (bulkkind NULL, Sync::bulkBackfill()): an ordinary message to check.
 $db->update('mailmessage', ['bulkkind' => null], ['id = ?' => $plain]);
+// A shared mailbox: what the member reads in a folder not released to members (visible()) never makes a series routine,
+// what they read in a released folder does.
+$desk = $box('Leitstelle', 'shared', null, [2107 => 0]);
+$deskNext = [];
+foreach (['Intern' => ['pumpe', 0], 'Freigabe' => ['tor', 1]] as $folder => [$name, $released]) {
+	$db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $desk, 'name' => $folder, 'pathdelimiter' => '/', 'syncenabled' => $released, 'created' => $now]);
+	for ($i = 1; $i <= 3; $i++) $import($desk, $raw(ucfirst($name) . " <$name@leitstelle.test>", "$name früher $i", $date(48 + $i), $auto), true, $folder);
+	$deskNext[$folder] = $import($desk, $raw(ucfirst($name) . " <$name@leitstelle.test>", "$name neu", $date(2), $auto));
+}
 $openRows = array_column($open(2107)['rows'], null, 'id');
 $openRank = static fn(int $id) => isset($openRows[$id]) ? (int)$openRows[$id]['openrank'] : 0;
 check(!isset($openRows[$routine]) && !isset($openRows[$issue]), 'A routine notification and a routine newsletter are not open');
@@ -433,7 +442,8 @@ check($openRank($burst[0]) === 6 && !isset($openRows[$burst[1]]) && !isset($open
 $burstGroup = $openRows[$burst[0]]['seriesgroup'];
 check($burstGroup === $plant . '.auto.' . hash('sha256', 'from:melder@anlage.test') && $members($burstGroup, 2107) === $burst && $openRows[$plain]['seriesgroup'] === null,
 	'Its tidy group holds the whole series');
-check(!isset($openRows[$junk]) && $open(2107)['total'] === 8, 'Suspected spam stays out; eight messages to check: ' . json_encode(array_keys($openRows)));
+check($openRank($deskNext['Intern']) === 6 && !isset($openRows[$deskNext['Freigabe']]), 'Read messages in a folder the member does not see make no routine, in a released one they do');
+check(!isset($openRows[$junk]) && $open(2107)['total'] === 9, 'Suspected spam stays out; nine messages to check: ' . json_encode(array_keys($openRows)));
 // Read, the newest no longer stands for the series: the one before it does.
 $inbox(2107)->mark($burst[0], true);
 $openRows = array_column($open(2107)['rows'], null, 'id');
@@ -452,7 +462,7 @@ check(CountingProvider::$calls === $callsBefore && (int)$db->fetchOne('SELECT CO
 // hints off, so later checks of the tenant's setup see no released mailbox.
 foreach (['mailai', 'mailaibulk', 'mailaiusage', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");
 foreach ($access as $row) $db->insert('mailaiaccess', $row);
-$db->update('mailbox', ['aimode' => 'off'], ['clientid = 1 AND id IN (?)' => [$trip, $team, $other, $plant]]);
+$db->update('mailbox', ['aimode' => 'off'], ['clientid = 1 AND id IN (?)' => [$trip, $team, $other, $plant, $desk]]);
 file_put_contents($ini, $original);
 Mail_Service_Ai::reset();
 echo json_encode($measure, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";

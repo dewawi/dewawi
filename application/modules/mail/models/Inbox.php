@@ -464,7 +464,7 @@ class Mail_Model_Inbox
 			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
 			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), [])
-			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where("m.bulkkind IN ('auto', 'list')")
+			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where($this->visible())->where("m.bulkkind IN ('auto', 'list')")
 			->where("m.receivedutc >= $since OR $candidate")
 			->group(['m.mailboxid', 'm.bulkkind', new Zend_Db_Expr("COALESCE(m.bulkkey, CONCAT('from:', LOWER(COALESCE(m.fromaddress, ''))))")])
 			->having('rep IS NOT NULL')->having("NOT (SUM(m.receivedutc >= $since AND COALESCE(r.seen, m.seenatimport) = 1) >= " . self::ROUTINE_SEEN
