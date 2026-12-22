@@ -1309,6 +1309,28 @@ select[aria-busy="true"] {
   gap: 4px;
 }
 
+/* Dashboard tables size their columns by content like the lists: numbers and headings keep whole words, actions shrink
+   to their buttons, and a table wider than its card scrolls inside it (on phones the seven task columns). */
+.dw-table.dw-table--dashboard {
+  table-layout: auto;
+}
+
+.dw-table.dw-table--dashboard :is(th, td) {
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: auto;
+}
+
+.dw-table.dw-table--dashboard .dw-col-actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+/* In the narrow cards titles and names may shrink to their longest word instead of widening the table. */
+.dw-table.dw-table--dashboard :is(.dw-col-title, .dw-col-contact) {
+  min-width: 0;
+}
+
 /* Notes: up to three lines in the row; the editor (click, Enter or Space) shows and edits the full text. */
 .dw-table-wrap[data-list-id] .dw-editable-note {
   display: -webkit-box;
@@ -2421,6 +2443,7 @@ select[aria-busy="true"] {
   color: #fff;
 }
 
+.dw-badge--danger,
 .dw-badge--delete,
 .dw-badge--cancelled {
   background: var(--dw-color-danger-text);
