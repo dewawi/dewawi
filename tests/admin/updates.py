@@ -141,14 +141,14 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-') as directory:
 
         version_file = source/'configs/version.php'
         version = version_file.read_bytes()
-        check(fixture('version') == {'version': '1.2.0', 'installer': '1.2.0'}, 'Shared released version and installer')
-        for content in [None, b'<?php return ["wrong"];', b'<?php syntax error', b'PRIVATE_secret', b'<?php echo "PRIVATE_secret"; return "1.2.0";']:
+        check(fixture('version') == {'version': '1.2.1', 'installer': '1.2.1'}, 'Shared released version and installer')
+        for content in [None, b'<?php return ["wrong"];', b'<?php syntax error', b'PRIVATE_secret', b'<?php echo "PRIVATE_secret"; return "1.2.1";']:
             if content is None:
                 version_file.unlink()
             else:
                 version_file.write_bytes(content)
             result = fixture('version')
-            check(result['version'] is None and '1.2.0' not in result['installer'] and 'PRIVATE_' not in json.dumps(result), 'Invalid version accepted or leaked')
+            check(result['version'] is None and '1.2.1' not in result['installer'] and 'PRIVATE_' not in json.dumps(result), 'Invalid version accepted or leaked')
         version_file.write_bytes(version)
 
         with socket.socket() as sock:
@@ -170,7 +170,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-') as directory:
                 break
             except urllib.error.URLError:
                 time.sleep(.05)
-        check(status == 200 and 'dw-app-shell' in body and 'Version 1.2.0' in body, 'ERP overview or central footer failed: '+body[:500])
+        check(status == 200 and 'dw-app-shell' in body and 'Version 1.2.1' in body, 'ERP overview or central footer failed: '+body[:500])
         check('no-store' in headers.get('Cache-Control', ''), 'Overview may be cached')
         for state in states:
             for locale in ['de_DE', 'en_US']:
@@ -205,7 +205,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-updates-') as directory:
             if content is None: version_file.unlink()
             else: version_file.write_bytes(content)
             status, body, _ = request()
-            check(status == 200 and 'Version 1.2.0' not in body and 'zentrale Anwendungsversion fehlt' in body, 'Missing/invalid version not safely shown in ERP: '+str(status)+' '+body)
+            check(status == 200 and 'Version 1.2.1' not in body and 'zentrale Anwendungsversion fehlt' in body, 'Missing/invalid version not safely shown in ERP: '+str(status)+' '+body)
         version_file.write_bytes(version)
         for content in [b'broken', b'{"transitions":[{"from":"1.1.8","to":"1.1.9","migrations":[{"file":"001-shop-shipping.sql","depends":[["PRIVATE_"]]}]}]}']:
             registry.write_bytes(content)
