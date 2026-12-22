@@ -159,7 +159,7 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 				'status' => empty($row['activated']) ? 'offline' : ($host === 'ready' ? 'online' : 'unreachable'),
 				'url' => $canonical ? $canonical['url'] . '/' : '',
 				'pages' => $db->fetchRow('SELECT COUNT(*) AS total, COALESCE(SUM(activated = 1), 0) AS active FROM page WHERE shopid = ? AND clientid = ? AND deleted = 0', [$id, $owner]),
-				'items' => (int)$db->fetchOne('SELECT COUNT(*) FROM item WHERE shopid = ? AND clientid = ? AND shopenabled = 1 AND deleted = 0', [$id, $owner]),
+				'items' => (int)$db->fetchOne('SELECT COUNT(*) FROM item WHERE shopid = ? AND clientid = ? AND ' . implode(' AND ', Items_Service_Publication::where()), [$id, $owner]),
 				'categories' => (int)$db->fetchOne("SELECT COUNT(*) FROM category WHERE shopid = ? AND clientid = ? AND type = 'shop' AND activated = 1 AND deleted = 0", [$id, $owner]),
 			],
 			'selectionUrl' => $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'selection', 'id' => $id], null, true),

@@ -79,7 +79,7 @@ class Application_Controller_Action_Helper_Options extends Zend_Controller_Actio
 		$model = new $class();
 		if($this->normalizeAlias($alias) === 'category' && method_exists($model, 'setClientId') && Zend_Registry::isRegistered('Client')) {
 			$type = strtolower((string)($args[0] ?? 'item'));
-			$module = $type === 'contact' ? 'contacts' : ($type === 'item' ? 'items' : '');
+			$module = $type === 'contact' ? 'contacts' : (in_array($type, ['item', 'series'], true) ? 'items' : '');
 			$client = Zend_Registry::get('Client');
 			if($module !== '' && !empty($client['parentid']) && !empty($client['modules'][$module])) {
 				$model->setClientId((int)$client['modules'][$module]);

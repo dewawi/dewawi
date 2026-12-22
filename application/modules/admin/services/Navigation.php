@@ -32,6 +32,8 @@ class Admin_Service_Navigation
 		// Own AI access of the tenant; only in the home tenant of the administrator's account.
 		'ai' => ['group' => 'company', 'label' => 'ADMIN_AI', 'controller' => 'ai', 'description' => 'ADMIN_AI_NAV_DESCRIPTION', 'requires' => 'homeAdmin'],
 		'item-category' => ['group' => 'masterdata', 'label' => 'ADMIN_ITEM_CATEGORIES', 'controller' => 'category', 'params' => ['type' => 'item']],
+		'item-series' => ['group' => 'masterdata', 'label' => 'ADMIN_ITEM_SERIES', 'controller' => 'category', 'params' => ['type' => 'series']],
+		'brand' => ['group' => 'masterdata', 'label' => 'ADMIN_BRANDS', 'controller' => 'brand'],
 		'item-tag' => ['group' => 'masterdata', 'label' => 'ADMIN_ITEM_TAGS', 'controller' => 'internaltag', 'params' => ['catalog' => 'items'], 'requires' => 'tags:items'],
 		'contact-category' => ['group' => 'masterdata', 'label' => 'ADMIN_CONTACT_CATEGORIES', 'controller' => 'category', 'params' => ['type' => 'contact']],
 		'contact-tag' => ['group' => 'masterdata', 'label' => 'ADMIN_CONTACT_TAGS', 'controller' => 'internaltag', 'params' => ['catalog' => 'contacts'], 'requires' => 'tags:contacts'],

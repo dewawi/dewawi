@@ -300,6 +300,7 @@ finally { $adapter->query('ALTER TABLE media ENGINE=InnoDB'); }
 require __DIR__.'/import-validation-db.php';
 
 // At least 12,000 rows; record reads separately to expose accidental sibling normalization/N+1.
+require __DIR__.'/item-master-data-db.php';
 $large = "parentsku;set;sku;title;price;quantity\n";
 for($i = 1; $i <= 12000; $i++) $large .= 'PRODUCT;Group '.(int)(($i - 1) / 1000).';OPT'.$i.';Option '.$i.";12.50;1\n";
 foreach(['initial', 'repeat'] as $phase) {

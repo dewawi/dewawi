@@ -8,6 +8,11 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	// Import columns besides the item table columns: the ID as a check, references by name, price discount and eBay listing data.
 	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
 
+	// Product status codes in their usual order; the status never changes on its own and no variant or category inherits it.
+	const LIFECYCLES = ['in_development', 'active', 'phasing_out', 'discontinued', 'archived'];
+
+	const LIFECYCLE_SOURCES = ['ui', 'import'];
+
 	protected $_date = null;
 
 	protected $_user = null;
@@ -24,6 +29,23 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		// Variant parents are assigned by the variant service when the item is created.
 		unset($data['parentid']);
 		return parent::prepareUpdateData($data);
+	}
+
+	public static function lifecycles(): array
+	{
+		return array_combine(self::LIFECYCLES, array_map(static fn($code) => 'ITEMS_LIFECYCLE_'.strtoupper($code), self::LIFECYCLES));
+	}
+
+	// Records status changes [itemid, previous, lifecycle] of the tenant inside the caller's transaction.
+	public function logLifecycle(array $changes, string $source): void
+	{
+		if(!in_array($source, self::LIFECYCLE_SOURCES, true)) throw new InvalidArgumentException('Invalid lifecycle source');
+		$adapter = $this->getAdapter();
+		foreach($changes as [$itemId, $previous, $lifecycle]) {
+			if($previous === $lifecycle) continue;
+			$adapter->insert('itemlifecyclelog', ['clientid' => $this->getClientId(), 'itemid' => (int)$itemId, 'previous' => (string)$previous, 'lifecycle' => (string)$lifecycle,
+				'source' => $source, 'created' => date('Y-m-d H:i:s'), 'createdby' => $this->getUserId()]);
+		}
 	}
 
 	public function init()
@@ -80,7 +102,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if(!isset($references[$table])) $references[$table] = Items_Service_CsvImport::references($adapter, $clientId, $table);
 			return $references[$table];
 		};
-		$referencesByField = ['catid' => ['category', 'id'], 'shopcatid' => ['category', 'id'], 'shopid' => ['shop', 'id'], 'taxid' => ['taxrate', 'id'], 'uomid' => ['uom', 'id'], 'manufacturerid' => ['manufacturer', 'id'], 'warehouseid' => ['warehouse', 'id'], 'deliverytime' => ['deliverytime', 'title'], 'deliverytimeoos' => ['deliverytime', 'title']];
+		$referencesByField = ['catid' => ['category', 'id'], 'shopcatid' => ['category', 'id'], 'shopid' => ['shop', 'id'], 'taxid' => ['taxrate', 'id'], 'uomid' => ['uom', 'id'], 'manufacturerid' => ['manufacturer', 'id'], 'brandid' => ['brand', 'id'], 'seriesid' => ['category', 'id'], 'warehouseid' => ['warehouse', 'id'], 'deliverytime' => ['deliverytime', 'title'], 'deliverytimeoos' => ['deliverytime', 'title']];
 		$aliases = ['manufacturer' => ['manufacturerid', 'name'], 'tax' => ['taxid', 'rate'], 'uom' => ['uomid', 'title']];
 		$prepared = [];
 		$validation->duplicateSkus($rows, $skuKeys, $items);
@@ -154,10 +176,16 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				if($field === 'shopid' || !isset($data[$field]) || $data[$field] === 0 || ($field === 'shopcatid' && (!$hasShopContext || $validation->failed($row, 'shopid')))) continue;
 				$matches = array_column($load($table), null, 'id');
 				$reference = $matches[$data[$field]] ?? null;
-				if(!$reference || ($field === 'catid' && $reference['type'] !== 'item') || ($field === 'shopcatid' && ($reference['type'] !== 'shop' || (int)$reference['shopid'] !== (int)($data['shopid'] ?? $item['shopid'] ?? 0)))) $validation->add($row, $field, 'reference_invalid', [], 'CSV row '.$line.': invalid reference '.$field);
+				if(!$reference || ($field === 'catid' && $reference['type'] !== 'item') || ($field === 'seriesid' && $reference['type'] !== 'series') || ($field === 'shopcatid' && ($reference['type'] !== 'shop' || (int)$reference['shopid'] !== (int)($data['shopid'] ?? $item['shopid'] ?? 0)))) $validation->add($row, $field, 'reference_invalid', [], 'CSV row '.$line.': invalid reference '.$field);
 			}
 			if(isset($data['currency'])) $data['currency'] = $validation->capture($row, 'currency', fn() => Items_Service_CsvImport::currency($data['currency'], $load('currency'), $line));
 			if(isset($data['type']) && !in_array($data['type'], ['', 'stockItem', 'deliveryItem', 'service'], true)) $validation->add($row, 'type', 'item_type', [], 'CSV row '.$line.': invalid item type');
+			// An empty status cell gives a new item the default status; an existing item keeps no empty status.
+			if(!$item && ($data['lifecycle'] ?? null) === '') unset($data['lifecycle']);
+			if(array_key_exists('lifecycle', $data) && !in_array($data['lifecycle'], self::LIFECYCLES, true)) $validation->add($row, 'lifecycle', 'lifecycle_invalid', [], 'CSV row '.$line.': invalid lifecycle');
+			foreach(['brandid', 'seriesid'] as $field) if(array_key_exists($field, $data) && !$data[$field]) $data[$field] = null;
+			if(($data['discontinuedate'] ?? null) === '') $data['discontinuedate'] = null;
+			if(isset($data['discontinuedate']) && (!($date = DateTime::createFromFormat('!Y-m-d', $data['discontinuedate'])) || $date->format('Y-m-d') !== $data['discontinuedate'])) $validation->add($row, 'discontinuedate', 'date', [], 'CSV row '.$line.': invalid date');
 			if(!$item && !$validation->failed($row, 'sku')) {
 				$data += ['catid' => 0, 'shopid' => 0, 'currency' => 'EUR', 'inventory' => 1];
 				if(!array_key_exists('taxid', $data)) {
@@ -381,6 +409,13 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		return $row->toArray();
 	}
 
+	// Whether an item of the tenant still uses the brand or series.
+	public function isAssigned(string $field, int $id, int $clientId): bool
+	{
+		if(!in_array($field, ['brandid', 'seriesid'], true)) throw new InvalidArgumentException('Invalid item assignment');
+		return (bool)$this->getAdapter()->fetchOne('SELECT 1 FROM item WHERE clientid = ? AND '.$field.' = ? AND deleted = 0 LIMIT 1', [$clientId, $id]);
+	}
+
 	public function getLatestItems()
 	{
 		$where = array();
@@ -463,6 +498,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 					'title',
 					'manufacturersku',
 					'price',
+					'lifecycle',
 					'quantity' => new Zend_Db_Expr(
 						'(
 							SELECT COALESCE(SUM(s.quantity), 0)
@@ -475,7 +511,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			)
 			->where('i.clientid = ?', $clientId)
 			->where('i.deleted = ?', 0)
-			->order('i.title ASC')
+			// Items not regularly available stay findable but come after the current range.
+			->order([new Zend_Db_Expr("i.lifecycle IN ('active', 'phasing_out') DESC"), 'i.title ASC'])
 			->limit($limit);
 
 		$words = preg_split('/\s+/', trim($keyword));

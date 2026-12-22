@@ -48,7 +48,7 @@ class Admin_Service_ShopReadiness
 		$categories = $this->rows('category', $owner, $shopId, "activated = 1 AND type = 'shop'");
 		$categoryIds = array_fill_keys(array_column($categories, 'id'), true);
 		$assignedCount = count($items);
-		$items = array_values(array_filter($items, static fn(array $item): bool => (int)$item['shopenabled'] === 1));
+		$items = array_values(array_filter($items, [Items_Service_Publication::class, 'isPublic']));
 		$buyable = array_values(array_filter($items, static fn(array $item): bool => Shops_Model_ShoppingCart::itemPrice($item) !== null));
 		if ($catalog || $checkout) {
 			$this->add('catalog', $catalog && $items ? 'ready' : 'blocked', (string)count($items));

@@ -292,6 +292,8 @@ class Items_ItemController extends DEEC_Controller_Action
 	): array {
 		$values = (new Items_Service_ShopAssignment())->normalize($values, $row);
 		$this->validateReferenceValues($values, $row);
+		// No brand or series is stored as NULL.
+		foreach(['brandid', 'seriesid'] as $field) if(($values[$field] ?? null) === 0) $values[$field] = null;
 
 		if(empty($row['parentid'])) {
 			return $values;
@@ -313,6 +315,8 @@ class Items_ItemController extends DEEC_Controller_Action
 			'warehouseid' => [Application_Model_DbTable_Warehouse::class, false],
 			'uomid' => [Application_Model_DbTable_Uom::class, true],
 			'manufacturerid' => [Application_Model_DbTable_Manufacturer::class, true],
+			'brandid' => [Application_Model_DbTable_Brand::class, true],
+			'seriesid' => [Application_Model_DbTable_Category::class, true],
 			'deliverytime' => [Application_Model_DbTable_Deliverytime::class, true],
 			'deliverytimeoos' => [Application_Model_DbTable_Deliverytime::class, true],
 		];
@@ -326,7 +330,7 @@ class Items_ItemController extends DEEC_Controller_Action
 			if($id <= 0) throw new InvalidArgumentException('Invalid item reference');
 
 			$reference = (new $class())->getById($id);
-			if(!$reference || ($field === 'catid' && ($reference['type'] ?? '') !== 'item')) {
+			if(!$reference || ($field === 'catid' && ($reference['type'] ?? '') !== 'item') || ($field === 'seriesid' && ($reference['type'] ?? '') !== 'series')) {
 				throw new InvalidArgumentException('Invalid item reference');
 			}
 		}
@@ -341,6 +345,11 @@ class Items_ItemController extends DEEC_Controller_Action
 		if(array_key_exists('type', $values) && (string)$values['type'] !== (string)($row['type'] ?? '')
 			&& !in_array($values['type'], ['stockItem', 'deliveryItem', 'service'], true)) {
 			throw new InvalidArgumentException('Invalid item type');
+		}
+
+		if(array_key_exists('lifecycle', $values) && (string)$values['lifecycle'] !== (string)($row['lifecycle'] ?? '')
+			&& !in_array($values['lifecycle'], Items_Model_DbTable_Item::LIFECYCLES, true)) {
+			throw new InvalidArgumentException('Invalid item lifecycle');
 		}
 	}
 
@@ -365,6 +374,10 @@ class Items_ItemController extends DEEC_Controller_Action
 		array $values,
 		array $oldRow
 	): void {
+		if(array_key_exists('lifecycle', $values) && $values['lifecycle'] !== $oldRow['lifecycle']) {
+			(new Items_Model_DbTable_Item())->setClientId((int)$oldRow['clientid'])->logLifecycle([[$id, $oldRow['lifecycle'], $values['lifecycle']]], 'ui');
+		}
+
 		if(!empty($oldRow['parentid'])) {
 			return;
 		}

@@ -41,6 +41,10 @@ function shopVisibilityMatches(array $where, array $row): bool
 	foreach ($where as $condition) {
 		$condition = trim((string)preg_replace('/^AND /', '', $condition));
 		if ($condition[0] === '(' && substr($condition, -1) === ')') $condition = substr($condition, 1, -1);
+		if (preg_match('/^([a-z]+) IN \\((.*)\\)$/', $condition, $match)) {
+			if (!in_array((string)($row[$match[1]] ?? ''), array_map(static fn($value) => trim($value, " '"), explode(',', $match[2])), true)) return false;
+			continue;
+		}
 		if (!preg_match('/^([a-z]+) = (.*)$/', $condition, $match)) throw new RuntimeException('Unsupported shop visibility predicate: ' . $condition);
 		$value = trim($match[2], " '");
 		if ((string)($row[$match[1]] ?? '') !== $value) return false;
@@ -357,7 +361,7 @@ foreach (['i.clientid = ?', 'i.shopid = ?', 'c.clientid = ?', 'c.shopid = ?', 'c
 	checkSearch(str_contains($searchSource, $tenantFilter), 'Missing item tenant/public filter: ' . $tenantFilter);
 }
 checkSearch(str_contains($searchSource, 'Items_Service_Publication::apply(') && str_contains($searchSource, "->where(\$matchWhere), 'i')"), 'Website search lacks mandatory shop visibility');
-checkSearch(Items_Service_Publication::where('i') === ['i.deleted = 0', 'i.shopenabled = 1'], 'Public item rule changed');
+checkSearch(Items_Service_Publication::where('i') === ['i.deleted = 0', 'i.shopenabled = 1', "i.lifecycle IN ('active', 'phasing_out')"], 'Public item rule changed');
 $pageblockSource = file_get_contents($root . '/application/models/DbTable/Pageblock.php');
 checkSearch(str_contains($pageblockSource, "where('clientid = ?', \$this->getClientId())") && str_contains($pageblockSource, "where('activated = ?', 1)") && str_contains($pageblockSource, "where('deleted = ?', 0)"), 'Page block public/tenant filters are incomplete');
 checkSearch(str_contains(file_get_contents($root . '/application/modules/shops/models/DbTable/Item.php'), 'Items_Service_Publication::apply(parent::getPublicSelect())'), 'Public item model does not enforce shop visibility');
@@ -365,9 +369,9 @@ checkSearch(str_contains(file_get_contents($root . '/application/modules/shops/m
 $adapter = new ShopVisibilityTestAdapter(['host' => 'unused', 'username' => 'unused', 'password' => 'unused', 'dbname' => 'unused']);
 $adapter->rows = [
 	'item' => [
-		['id' => 100, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 1, 'title' => 'Existing item', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 0],
-		['id' => 101, 'clientid' => 4, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 0, 'title' => 'Other tenant', 'modified' => '2026-01-02', 'created' => '2026-01-02', 'deleted' => 0],
-		['id' => 102, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 0, 'title' => 'Deleted item', 'modified' => '2026-01-03', 'created' => '2026-01-03', 'deleted' => 1],
+		['id' => 100, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 1, 'lifecycle' => 'active', 'title' => 'Existing item', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 0],
+		['id' => 101, 'clientid' => 4, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 0, 'lifecycle' => 'active', 'title' => 'Other tenant', 'modified' => '2026-01-02', 'created' => '2026-01-02', 'deleted' => 0],
+		['id' => 102, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 0, 'lifecycle' => 'active', 'title' => 'Deleted item', 'modified' => '2026-01-03', 'created' => '2026-01-03', 'deleted' => 1],
 	],
 	'category' => [
 		['id' => 10, 'clientid' => 3, 'shopid' => 7, 'type' => 'shop', 'activated' => 1, 'deleted' => 0],
@@ -472,6 +476,16 @@ checkSearch($redirectDb->resolvePath('old-products/old-item') === null, 'Histori
 checkSearch($hiddenDb->getById(100) !== null, 'Historical item read was restricted by public visibility');
 $adapter->rows['item'][0]['shopenabled'] = 1;
 checkSearch($cachedSlugDb->getPublicPath('item', 100) === 'products/existing-item', 'Re-enabled item lost its unchanged path');
+// An enabled item outside the current range is gone from every public read, its history stays.
+foreach (['discontinued', 'archived', 'in_development', ''] as $lifecycle) {
+	$adapter->rows['item'][0]['lifecycle'] = $lifecycle;
+	checkSearch($hiddenDb->getItem(100) === null && $hiddenDb->getItemsByCategory(10)->count() === 0 && $hiddenDb->countItemsByCategory(10) === 0 && $hiddenDb->getItems()->count() === 0, 'Item outside the current range remains public: ' . $lifecycle);
+	checkSearch($cachedSlugDb->getPublicPath('item', 100) === null && $cachedSlugDb->resolvePath('products/existing-item') === null && $redirectDb->resolvePath('old-products/old-item') === null, 'Path or redirect exposes an item outside the current range: ' . $lifecycle);
+	checkSearch($hiddenDb->getById(100) !== null, 'Historical item read was restricted by the product status');
+}
+$adapter->rows['item'][0]['lifecycle'] = 'phasing_out';
+checkSearch($hiddenDb->getItem(100) !== null && $cachedSlugDb->getPublicPath('item', 100) === 'products/existing-item', 'Phasing out item left the current range');
+$adapter->rows['item'][0]['lifecycle'] = 'active';
 
 $adapter->rows['category'][0]['activated'] = 0;
 checkSearch($redirectDb->resolvePath('old-products') === null, 'Redirect to a disabled entity remains active');
@@ -609,11 +623,11 @@ foreach ([0, 1, 25, 26, 60] as $total) {
 	$adapter->rows['item'] = [];
 	for ($itemId = 1; $itemId <= $total; $itemId++) {
 		$adapter->rows['item'][] = [
-			'id' => $itemId, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 1,
+			'id' => $itemId, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 1, 'lifecycle' => 'active',
 			'title' => 'Product', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 0,
 		];
 	}
-	$adapter->rows['item'][] = ['id' => 1003, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 0, 'title' => 'Hidden', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 0];
+	$adapter->rows['item'][] = ['id' => 1003, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'shopenabled' => 0, 'lifecycle' => 'active', 'title' => 'Hidden', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 0];
 	$adapter->rows['item'][] = ['id' => 1001, 'clientid' => 4, 'shopid' => 7, 'shopcatid' => 10, 'title' => 'Foreign', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 0];
 	$adapter->rows['item'][] = ['id' => 1002, 'clientid' => 3, 'shopid' => 7, 'shopcatid' => 10, 'title' => 'Deleted', 'modified' => '2026-01-01', 'created' => '2026-01-01', 'deleted' => 1];
 

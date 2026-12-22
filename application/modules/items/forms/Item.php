@@ -75,6 +75,49 @@ class Items_Form_Item extends DEEC_Form
 		]);
 
 		$this->addElement([
+			'type' => 'select',
+			'name' => 'lifecycle',
+			'label' => 'ITEMS_LIFECYCLE',
+			'options' => Items_Model_DbTable_Item::lifecycles(),
+			'default' => 'active',
+			'format' => ['type' => 'string'],
+			'tab' => 'overview',
+			'col' => 3,
+		]);
+
+		$this->addElement([
+			'type' => 'text',
+			'name' => 'discontinuedate',
+			'label' => 'ITEMS_DISCONTINUE_DATE',
+			'format' => ['type' => 'date', 'pattern' => 'Y-m-d', 'displayPattern' => 'd.m.Y'],
+			'attribs' => ['class' => 'datePicker'],
+			'tab' => 'overview',
+			'col' => 3,
+		]);
+
+		$this->addElement([
+			'type' => 'select',
+			'name' => 'brandid',
+			'label' => 'ITEMS_BRAND',
+			'options' => ['0' => 'ITEMS_NONE'],
+			'source' => 'brand',
+			'format' => ['type' => 'int'],
+			'tab' => 'overview',
+			'col' => 3,
+		]);
+
+		$this->addElement([
+			'type' => 'select',
+			'name' => 'seriesid',
+			'label' => 'ITEMS_SERIES',
+			'options' => ['0' => 'ITEMS_NONE'],
+			'source' => 'category:series',
+			'format' => ['type' => 'int'],
+			'tab' => 'overview',
+			'col' => 3,
+		]);
+
+		$this->addElement([
 			'name' => 'cost',
 			'type' => 'text',
 			'label' => 'ITEMS_COST',

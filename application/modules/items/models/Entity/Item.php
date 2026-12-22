@@ -12,6 +12,8 @@ class Items_Model_Entity_Item
 		'currency',
 		'uomid',
 		'manufacturerid',
+		'brandid',
+		'seriesid',
 		'ctn',
 		'origincountry',
 		'originregion',
@@ -79,6 +81,19 @@ class Items_Model_Entity_Item
 		);
 	}
 
+	// The current range leaves archived items out; a search for a term still finds them.
+	public static function filterLifecycle(Zend_Db_Select $select, $value, array $filter, array $config, array $params): void
+	{
+		$column = $config['alias'].'.lifecycle';
+		if($value === 'current') {
+			if(trim((string)($params['keyword'] ?? '')) === '') $select->where($column.' <> ?', 'archived');
+		} elseif(in_array($value, Items_Model_DbTable_Item::LIFECYCLES, true)) {
+			$select->where($column.' = ?', $value);
+		} else {
+			$select->where('1 = 0');
+		}
+	}
+
 	public static function listConfig(): array
 	{
 		return [
@@ -103,6 +118,20 @@ class Items_Model_Entity_Item
 				'quantity' => [
 					'type' => 'quantity',
 					'column' => 'quantity',
+				],
+				'lifecycle' => [
+					'type' => 'callback',
+					'callback' => [self::class, 'filterLifecycle'],
+				],
+				'brandid' => [
+					'type' => 'equals',
+					'column' => 'brandid',
+				],
+				'seriesid' => [
+					'type' => 'category',
+					'categoryType' => 'series',
+					'column' => 'seriesid',
+					'clientModule' => 'items',
 				],
 			],
 

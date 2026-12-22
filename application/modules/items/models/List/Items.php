@@ -30,6 +30,12 @@ class Items_Model_List_Items extends DEEC_List
 				'callback' => [$this, 'renderCategory'],
 			],
 			[
+				'name' => 'lifecycle',
+				'label' => 'ITEMS_LIFECYCLE',
+				'type' => 'callback',
+				'callback' => [$this, 'renderLifecycle'],
+			],
+			[
 				'name' => 'price',
 				'label' => 'ITEMS_PRICE',
 				'type' => 'currency',
@@ -106,6 +112,16 @@ class Items_Model_List_Items extends DEEC_List
 		return $this->escape(
 			$categories[$categoryId]['breadcrumb'] ?? ''
 		);
+	}
+
+	// Only a status other than active is shown, so that the usual range stays easy to read.
+	public function renderLifecycle($item): string
+	{
+		$lifecycle = (string)$this->getFieldValue($item, 'lifecycle');
+		$labels = Items_Model_DbTable_Item::lifecycles();
+		if ($lifecycle === 'active' || !isset($labels[$lifecycle])) return '';
+		$variant = in_array($lifecycle, ['discontinued', 'archived'], true) ? 'default' : 'warning';
+		return '<span class="dw-badge dw-badge--' . $variant . '">' . $this->escape($this->translate($labels[$lifecycle])) . '</span>';
 	}
 
 	public function renderTags($item): string

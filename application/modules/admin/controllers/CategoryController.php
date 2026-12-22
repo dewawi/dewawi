@@ -109,7 +109,7 @@ class Admin_CategoryController extends DEEC_Controller_AdminAction
 			$module = 'shops';
 		}
 
-		if (($row['type'] ?? '') === 'item') {
+		if (in_array($row['type'] ?? '', ['item', 'series'], true)) {
 			$module = 'items';
 		}
 
@@ -191,6 +191,10 @@ class Admin_CategoryController extends DEEC_Controller_AdminAction
 		if (($row['type'] ?? '') === 'item' || ($row['type'] ?? '') === 'shop') {
 			$db = new Items_Model_DbTable_Item();
 			return empty($db->getItemsByCategory((int)$row['id']));
+		}
+
+		if (($row['type'] ?? '') === 'series') {
+			return !(new Items_Model_DbTable_Item())->isAssigned('seriesid', (int)$row['id'], (int)$row['clientid']);
 		}
 
 		return true;

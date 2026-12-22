@@ -49,7 +49,7 @@ class AlbisTestView extends Zend_View {
 	public function translate($messageId) { return $this->texts[$messageId] ?? $messageId; }
 }
 $site = ['id' => 41, 'clientid' => 7, 'activated' => 1, 'albisenabled' => 1, 'albisenvironment' => 'test', 'albisfeenet' => '75.00'];
-$item = ['id' => 12, 'clientid' => 7, 'shopid' => 41, 'shopcatid' => 51, 'deleted' => 0, 'shopenabled' => 1, 'albiseligible' => 1, 'currency' => 'EUR', 'price' => '7000.0000', 'specialprice' => null, 'sku' => 'OVEN-12'];
+$item = ['id' => 12, 'clientid' => 7, 'shopid' => 41, 'shopcatid' => 51, 'deleted' => 0, 'shopenabled' => 1, 'lifecycle' => 'active', 'albiseligible' => 1, 'currency' => 'EUR', 'price' => '7000.0000', 'specialprice' => null, 'sku' => 'OVEN-12'];
 $context = static fn(array $changes = [], array $features = ['catalog', 'inquiry']): DEEC_Site_Context => new DEEC_Site_Context(array_replace($site, $changes), [], $features);
 $credentials = ['client_id' => 'fixture-client', 'client_secret' => 'fixture-secret', 'cache_key' => base64_encode(str_repeat('x', 32))];
 $rates = [['laufzeit' => 36, 'rate' => 80, 'versicherung' => 30, 'schlusszahlung' => 250], ['laufzeit' => 60, 'rate' => 90, 'versicherung' => 5]];
@@ -67,7 +67,7 @@ $setup = static function(?array $offered = null, ?array $groups = null, ?array $
 foreach ([['4999.99', null], ['5000.00', null], ['5000.004', null], ['5000.01', 5000.01], ['7000', 7000.0]] as [$price, $expected]) {
 	check(DEEC_Albis::eligiblePrice($context(), array_replace($item, ['price' => $price])) === $expected, 'Wrong strict net boundary: ' . $price);
 }
-foreach ([['specialprice' => '5000'], ['specialprice' => '-10'], ['specialprice' => 'invalid'], ['price' => 0], ['price' => null], ['currency' => 'USD'], ['albiseligible' => 0], ['shopenabled' => 0], ['deleted' => 1], ['shopid' => 42], ['shopcatid' => 0]] as $changes) {
+foreach ([['specialprice' => '5000'], ['specialprice' => '-10'], ['specialprice' => 'invalid'], ['price' => 0], ['price' => null], ['currency' => 'USD'], ['albiseligible' => 0], ['shopenabled' => 0], ['lifecycle' => 'archived'], ['lifecycle' => 'discontinued'], ['deleted' => 1], ['shopid' => 42], ['shopcatid' => 0]] as $changes) {
 	check(DEEC_Albis::eligiblePrice($context(), array_replace($item, $changes)) === null, 'Ineligible product accepted: ' . json_encode($changes));
 }
 check(DEEC_Albis::eligiblePrice($context(), array_replace($item, ['specialprice' => '6000'])) === 6000.0, 'Special price not used');
@@ -202,6 +202,10 @@ class AlbisTestDb extends Zend_Db_Adapter_Pdo_Mysql {
 		} else throw new RuntimeException('Unexpected database access');
 		$rows = array_filter($this->rows[$table], static function(array $row) use ($wheres): bool {
 			foreach ($wheres as $where) {
+				if (preg_match('/`?([a-z]+)`? IN \\(([^)]+)\\)/', $where, $match)) {
+					if (!in_array((string)($row[$match[1]] ?? ''), array_map(static fn($value) => trim($value, " '"), explode(',', $match[2])), true)) return false;
+					continue;
+				}
 				if (!preg_match('/(?:`?([a-z]+)`?) = (.+)/', trim($where, '()'), $match)) throw new RuntimeException('Unknown fixture predicate');
 				if ((string)($row[$match[1]] ?? '') !== trim($match[2], " '")) return false;
 			}

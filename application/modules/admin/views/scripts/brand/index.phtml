@@ -1,0 +1,11 @@
+<?php
+$this->title = $this->translate('ADMIN_BRANDS');
+$this->headTitle($this->title);
+echo $this->Messages();
+echo $this->Pagination();
+?>
+
+<div class="dw-list-page">
+	<?php echo $this->brands->render(); ?>
+
+</div>

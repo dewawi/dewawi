@@ -19,7 +19,7 @@ $groups = [
 	'admin/shop' => ['Admin_Form_Toolbar', 'Admin_Form_ToolbarInline'],
 	'shops/order' => ['Shops_Form_OrderToolbar', 'Shops_Form_OrderToolbarInline'],
 ];
-foreach (['country', 'uom', 'deliverytime', 'manufacturer', 'warehouse', 'shippingmethod'] as $controller) $groups['admin/' . $controller] = ['Admin_Form_Toolbar', 'Admin_Form_ToolbarInline'];
+foreach (['country', 'uom', 'deliverytime', 'manufacturer', 'brand', 'warehouse', 'shippingmethod'] as $controller) $groups['admin/' . $controller] = ['Admin_Form_Toolbar', 'Admin_Form_ToolbarInline'];
 foreach (['customer', 'quote', 'turnover'] as $controller) $groups['statistics/' . $controller] = ['Statistics_Form_Toolbar'];
 $fields = [];
 $byController = [];
@@ -45,7 +45,7 @@ foreach ($groups as $route => $classes) {
 }
 ksort($fields);
 $visible = [];
-foreach (['contacts', 'items', 'tasks', 'admin/country', 'admin/uom', 'admin/deliverytime', 'admin/manufacturer', 'admin/warehouse', 'admin/shippingmethod', 'processes/process', 'items/pricerule', 'admin/shop'] as $route) {
+foreach (['contacts', 'items', 'tasks', 'admin/country', 'admin/uom', 'admin/deliverytime', 'admin/manufacturer', 'admin/brand', 'admin/warehouse', 'admin/shippingmethod', 'processes/process', 'items/pricerule', 'admin/shop'] as $route) {
 	$page = toolbarPage('de_DE', $route, 'index', 'layout', ['view', 'add', 'edit', 'delete'], false, 'index', false, false, true);
 	$visible[$route] = substr_count($page['html'], 'dw-btn--control');
 }

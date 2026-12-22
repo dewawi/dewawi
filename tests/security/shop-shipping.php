@@ -33,7 +33,7 @@ foreach ([
     ['classid' => 80, 'model' => 'fixed', 'amount' => '0'],
 ] as $index => $tariff) $config['tariffs'][] = scoped($tariff + ['id' => $index + 1, 'zoneid' => 1]);
 $items = [];
-foreach ($config['assignments'] as $assignment) $items[] = scoped(['id' => $assignment['itemid'], 'price' => '100', 'specialprice' => '0', 'currency' => 'EUR', 'shopenabled' => 1, 'deleted' => 0,
+foreach ($config['assignments'] as $assignment) $items[] = scoped(['id' => $assignment['itemid'], 'price' => '100', 'specialprice' => '0', 'currency' => 'EUR', 'shopenabled' => 1, 'lifecycle' => 'active', 'deleted' => 0,
     'weight' => '1', 'length' => '10', 'width' => '10', 'height' => '10', 'packweight' => '5', 'packlength' => '50', 'packwidth' => '20', 'packheight' => '20']);
 $items[1]['packweight'] = '100'; $items[2]['packweight'] = '500';
 $calculate = static function(array $lines, ?array $settings = null, ?array $catalog = null, array $destination = ['country' => 'DE'], array $context = ['clientid' => 7, 'shopid' => 41]) use ($config, $items): array {
@@ -214,7 +214,7 @@ foreach (['clientid' => 8, 'shopid' => 42] as $field => $foreign) {
     outcome($calculate([line(101)], null, null, ['country' => 'DE'], ['clientid' => $field === 'clientid' ? 8 : 7, 'shopid' => $field === 'shopid' ? 42 : 41]), 'unavailable', null, 'Foreign caller context');
 }
 outcome($calculate([line(999)]), 'unavailable', null, 'Unknown item');
-foreach (['deleted' => 1, 'shopenabled' => 0] as $field => $value) {
+foreach (['deleted' => 1, 'shopenabled' => 0, 'lifecycle' => 'archived'] as $field => $value) {
     $badItems = $items; $badItems[0][$field] = $value;
     outcome($calculate([line(101)], null, $badItems), 'unavailable', null, 'Unavailable item');
 }

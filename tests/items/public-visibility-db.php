@@ -111,7 +111,7 @@ $paths = static function(int $id) use ($publicDb, $search, $publicOptionDb, $ada
 };
 $visible = $paths($matrixId);
 checkImport(!in_array(false, $visible, true), 'Enabled product missing from a public path: '.json_encode($visible));
-foreach([['clientid' => 8], ['shopid' => 3], ['deleted' => 1], ['shopenabled' => 0]] as $restriction) {
+foreach([['clientid' => 8], ['shopid' => 3], ['deleted' => 1], ['shopenabled' => 0], ['lifecycle' => 'archived'], ['lifecycle' => 'discontinued'], ['lifecycle' => 'in_development'], ['lifecycle' => 'unknown']] as $restriction) {
 	$before = $itemDb->getById($matrixId);
 	$adapter->update('item', $restriction, ['id = ?' => $matrixId]);
 	$hidden = $paths($matrixId);
@@ -123,6 +123,18 @@ $hidden = $paths($matrixId);
 checkImport(!$hidden['search'] && !$hidden['candidates'] && !$hidden['published'] && !$hidden['accessory'], 'Inactive category exposed a product on a category-scoped path: '.json_encode($hidden));
 $adapter->update('category', ['activated' => 1], 'id = 108');
 checkImport($paths($matrixId) === $visible, 'Restoring the product did not restore every public path');
+$adapter->update('item', ['lifecycle' => 'phasing_out'], ['id = ?' => $matrixId]);
+checkImport($paths($matrixId) === $visible, 'Phasing out product left a public path of the current range');
+$adapter->update('item', ['lifecycle' => 'active'], ['id = ?' => $matrixId]);
+// An archived parent looks nonexistent although its variant stays released; the product status is not inherited.
+$adapter->update('item', ['shopenabled' => 1, 'lifecycle' => 'archived'], ['id = ?' => $parent]);
+$adapter->update('item', ['shopenabled' => 1], ['id = ?' => $child]);
+checkImport($publicDb->getItem($parent) === null && $publicDb->getInquiryBases([$parent]) === [] && $publicDb->getItem($child) !== null, 'Archived parent is public or its status was inherited by the variant');
+checkImport((new Shops_Model_DbTable_Slug())->getPublicPath('item', $parent) === null && $redirects->resolvePath('old-exposure') === null && !$publicDb->hasPublicDownload('EXPOSURE-1-0.pdf'), 'Path, redirect or download exposes an archived product');
+checkImport(!str_contains((new VisibilitySitemap($request, $response))->xml(), 'exposure-1-0<'), 'Sitemap exposes an archived product');
+checkImport($itemDb->getById($parent)['lifecycle'] === 'archived' && $itemDb->getById($child)['lifecycle'] === 'active', 'Product status changed on its own');
+$adapter->update('item', ['shopenabled' => 0, 'lifecycle' => 'active'], ['id = ?' => $parent]);
+$adapter->update('item', ['shopenabled' => 0], ['id = ?' => $child]);
 
 $internalSnapshot = $adapter->fetchAll('SELECT * FROM salesorderpos');
 checkImport($history === $internalSnapshot, 'Public visibility changed historical ERP positions');

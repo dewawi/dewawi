@@ -19,7 +19,7 @@ $groups = [
 	'items/item' => ['Items', ['edit', 'copy', 'delete']],
 	'tasks/task' => ['Tasks', ['view', 'edit', 'copy', 'delete']],
 ];
-foreach (['country', 'uom', 'deliverytime', 'manufacturer', 'warehouse', 'shippingmethod'] as $controller) $groups['admin/' . $controller] = ['Admin', ['copy']];
+foreach (['country', 'uom', 'deliverytime', 'manufacturer', 'brand', 'warehouse', 'shippingmethod'] as $controller) $groups['admin/' . $controller] = ['Admin', ['copy']];
 
 function listNativeAttributes(DOMElement $button): array
 {

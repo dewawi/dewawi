@@ -10,7 +10,7 @@ $standardActionBaseline = ob_get_clean();
 $checks = 0;
 
 function standardActionRoutes(): array {
-	return ['contacts/contact', 'items/item', 'tasks/task', 'admin/country', 'admin/uom', 'admin/deliverytime', 'admin/manufacturer', 'admin/warehouse', 'admin/shippingmethod'];
+	return ['contacts/contact', 'items/item', 'tasks/task', 'admin/country', 'admin/uom', 'admin/deliverytime', 'admin/manufacturer', 'admin/brand', 'admin/warehouse', 'admin/shippingmethod'];
 }
 
 function standardActionPages(string $locale): array {

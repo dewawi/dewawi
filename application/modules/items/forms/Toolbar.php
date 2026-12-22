@@ -165,6 +165,47 @@ class Items_Form_Toolbar extends DEEC_Form
 		]);
 
 		$request = class_exists('Zend_Controller_Front') ? Zend_Controller_Front::getInstance()->getRequest() : null;
+		// Product filters belong to the item list and its selection, not to price rules or other lists of this toolbar.
+		if (get_class($this) === self::class && (!$request || ($request->getModuleName() === 'items' && $request->getControllerName() === 'item'))) {
+			$this->addElement([
+				'name' => 'lifecycle',
+				'type' => 'select',
+				'label' => 'ITEMS_LIFECYCLE',
+				'default' => 'current',
+				'options' => ['current' => 'ITEMS_LIFECYCLE_CURRENT', 'all' => 'ITEMS_LIFECYCLE_ALL'] + Items_Model_DbTable_Item::lifecycles(),
+				'filter' => true,
+				'toolbar' => 'filters',
+				'wrap' => false,
+				'format' => ['type' => 'string'],
+			]);
+
+			$this->addElement([
+				'name' => 'brandid',
+				'type' => 'select',
+				'label' => 'ITEMS_BRAND',
+				'default' => '0',
+				'options' => ['0' => 'ITEMS_BRANDS_ALL'],
+				'source' => 'brand',
+				'filter' => true,
+				'toolbar' => 'filters',
+				'wrap' => false,
+				'format' => ['type' => 'int'],
+			]);
+
+			$this->addElement([
+				'name' => 'seriesid',
+				'type' => 'select',
+				'label' => 'ITEMS_SERIES',
+				'default' => 'all',
+				'options' => ['all' => 'ITEMS_SERIES_ALL'],
+				'source' => 'category:series',
+				'filter' => true,
+				'toolbar' => 'filters',
+				'wrap' => false,
+				'format' => ['type' => 'string'],
+			]);
+		}
+
 		if ($request && $request->getModuleName() === 'items' && in_array($request->getControllerName(), ['item', 'pricerule'], true) && get_class($this) === self::class && in_array($request->getActionName(), ['index', 'search', 'select', 'edit', 'view'], true)) {
 			foreach (['add' => 'add', 'edit' => 'edit', 'copy' => 'copy', 'delete' => 'delete', 'filter' => 'filter', 'reset' => 'reset'] as $name => $icon) {
 				$this->setElementData($name, ['icon' => $icon, 'iconFormat' => 'svg']);

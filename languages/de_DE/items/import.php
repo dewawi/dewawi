@@ -103,6 +103,8 @@
 	'ITEMS_IMPORT_REASON_discount' => 'Verwenden Sie einen Rabatt von 0 bis 100 und bei Bedarf einen gültigen Preis.',
 	'ITEMS_IMPORT_REASON_pricerule' => 'Verwenden Sie eine bestehende Preisregel: bypercent, byfixed, topercent, tofixed, leer oder 0.',
 	'ITEMS_IMPORT_REASON_item_type' => 'Verwenden Sie stockItem, deliveryItem, service oder einen leeren Artikeltyp.',
+	'ITEMS_IMPORT_REASON_lifecycle_invalid' => 'Verwenden Sie active, in_development, phasing_out, discontinued oder archived. Bei neuen Artikeln bedeutet eine leere Zelle active.',
+	'ITEMS_IMPORT_REASON_date' => 'Verwenden Sie ein Datum im Format JJJJ-MM-TT, z. B. 2027-06-30, oder lassen Sie die Zelle leer.',
 	'ITEMS_IMPORT_REASON_visibility' => 'shopenabled muss zur ausdrücklich angegebenen Shop-/Kategoriezuordnung passen oder ohne Zuordnungsspalten dem gespeicherten Zustand entsprechen. Bestätigen Sie eine gültige Zuordnung für die Shop-Freigabe.',
 	'ITEMS_IMPORT_REASON_media_metadata' => 'Geben Sie die passende URL-Spalte mit Dateinamen an oder leeren Sie Titel und Sortierangabe.',
 	'ITEMS_IMPORT_REASON_media_path' => 'Verwenden Sie einen sicheren relativen Dateinamen innerhalb des Medienverzeichnisses des Mandanten.',

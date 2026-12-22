@@ -60,7 +60,7 @@ class Admin_Form_ToolbarInline extends DEEC_Form
 		]);
 
 		$request = $this->getCurrentRequest();
-		if ($request && get_class($this) === self::class && $request->getModuleName() === 'admin' && in_array($request->getControllerName(), ['country', 'uom', 'deliverytime', 'manufacturer', 'warehouse', 'shippingmethod'], true)
+		if ($request && get_class($this) === self::class && $request->getModuleName() === 'admin' && in_array($request->getControllerName(), ['country', 'uom', 'deliverytime', 'manufacturer', 'brand', 'warehouse', 'shippingmethod'], true)
 			&& in_array($request->getActionName(), ['index', 'search'], true) && $request->getParam('context_action', 'index') === 'index') {
 			foreach (['copy' => 'TOOLBAR_COPY'] as $name => $label) {
 				$attribs = $this->getElement($name)['attribs'];

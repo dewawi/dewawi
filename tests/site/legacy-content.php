@@ -20,6 +20,7 @@ require_once $root . '/application/modules/admin/forms/Page.php';
 require_once $root . '/application/modules/admin/forms/Category.php';
 require_once $root . '/application/modules/admin/forms/Shop.php';
 require_once $root . '/application/modules/admin/forms/Tag.php';
+require_once $root . '/application/modules/items/models/DbTable/Item.php';
 require_once $root . '/application/modules/items/forms/Item.php';
 
 $checks = 0;

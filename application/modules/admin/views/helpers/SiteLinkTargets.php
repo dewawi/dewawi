@@ -26,7 +26,7 @@ class Zend_View_Helper_SiteLinkTargets extends Zend_View_Helper_Abstract
 		$rows = [
 			'page' => $titles('SELECT id, title, activated AS published FROM page WHERE clientid = ? AND shopid = ? AND deleted = 0', $ids['page'] ?? []),
 			'category' => $titles("SELECT id, title, activated AS published FROM category WHERE clientid = ? AND shopid = ? AND type = 'shop' AND deleted = 0", $ids['category'] ?? []),
-			'item' => $titles('SELECT id, title, sku, shopenabled AS published FROM item WHERE clientid = ? AND shopid = ? AND deleted = 0', array_slice($ids['item'] ?? [], 0, self::ITEM_LIMIT)),
+			'item' => $titles('SELECT id, title, sku, (' . implode(' AND ', Items_Service_Publication::where()) . ') AS published FROM item WHERE clientid = ? AND shopid = ? AND deleted = 0', array_slice($ids['item'] ?? [], 0, self::ITEM_LIMIT)),
 			'tag' => $titles('SELECT id, title, 1 AS published FROM tag WHERE clientid = ? AND shopid = ? AND deleted = 0', $ids['tag'] ?? []),
 			'inquiry' => $titles('SELECT id, title, 1 AS published FROM shopinquiryform WHERE clientid = ? AND shopid = ? AND deleted = 0', $ids['inquiry'] ?? []),
 		];

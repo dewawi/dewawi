@@ -37,6 +37,10 @@ function inquiryCalculationMatches(array $where, array $row): bool
 	foreach ($where as $condition) {
 		$condition = trim((string)preg_replace('/^AND /', '', $condition));
 		if ($condition[0] === '(' && substr($condition, -1) === ')') $condition = substr($condition, 1, -1);
+		if (preg_match('/^([a-z]+) IN \\((.*)\\)$/', $condition, $match)) {
+			if (!in_array((string)($row[$match[1]] ?? ''), array_map(static fn($value) => trim($value, " '"), explode(',', $match[2])), true)) return false;
+			continue;
+		}
 		if (!preg_match('/^([a-z]+) = (.*)$/', $condition, $match)) throw new RuntimeException('Unsupported calculation predicate: ' . $condition);
 		$value = trim($match[2], " '");
 		if ((string)($row[$match[1]] ?? '') !== $value) return false;
@@ -166,7 +170,7 @@ $adapter->rows = [
 	],
 	'item' => [[
 		'id' => 10, 'shopid' => 120, 'shopcatid' => 20, 'sku' => 'ZCE110', 'title' => 'ZCE 110', 'description' => 'Chiller',
-		'price' => '1000.00', 'specialprice' => '900.00', 'taxid' => 1, 'clientid' => 100, 'deleted' => 0, 'shopenabled' => 1,
+		'price' => '1000.00', 'specialprice' => '900.00', 'taxid' => 1, 'clientid' => 100, 'deleted' => 0, 'shopenabled' => 1, 'lifecycle' => 'active',
 	]],
 	'category' => [[
 		'id' => 20, 'shopid' => 120, 'type' => 'shop', 'activated' => 1, 'clientid' => 100, 'deleted' => 0,

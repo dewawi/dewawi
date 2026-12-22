@@ -1,14 +1,14 @@
 {
     "counts": {
-        "routes": 95,
-        "methods": 215,
+        "routes": 96,
+        "methods": 217,
         "mutation_candidates": 221,
-        "button_candidates": 405
+        "button_candidates": 406
     },
     "families": {
         "blocked": 11,
         "group": 4,
-        "pipeline": 50,
+        "pipeline": 51,
         "position": 6,
         "price": 1,
         "special": 3,
@@ -27,6 +27,19 @@
                 "afterDelete": "DEEC_Controller_Action"
             },
             "family": "unregistered"
+        },
+        {
+            "route": "admin/brand/delete",
+            "class": "Admin_BrandController",
+            "file": "application/modules/admin/controllers/BrandController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 854,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            },
+            "family": "pipeline"
         },
         {
             "route": "admin/category/delete",

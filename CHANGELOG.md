@@ -102,6 +102,20 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
   Link zur Nachricht; ohne Postfachrecht steht dort nur „Aus einer E-Mail übernommen“, ohne Betreff, Absender oder
   Inhalt. Wird die Nachricht später entfernt, bleibt das Dokument erhalten; Dateien ohne Herkunft bleiben
   unverändert. Siehe [Unterlagen](docs/documents.md#documents-of-a-record).
+- Artikel: **Produktstatus** (in Entwicklung, aktiv, auslaufend, ausgelaufen, archiviert) mit optionalem
+  Auslaufdatum; jede Statusänderung wird mit Zeitpunkt, Benutzer und Herkunft (Bearbeitung oder Import)
+  protokolliert. Dazu **Marke** (eigene Markenliste je Mandant unter Administration →
+  Stammdaten, unabhängig vom Hersteller) und **Baureihe** (Kategorie-Typ „Baureihe“). Die Artikelliste filtert
+  nach Status, Marke und Baureihe und blendet archivierte Artikel aus, eine Suche findet sie weiterhin; in der
+  Artikelauswahl der Belege steht das aktuelle Sortiment vorn. Der Status wird nicht vererbt und ändert sich nie
+  von selbst; Marke und Baureihe folgen bei Varianten dem Hauptartikel. Der CSV-Import nimmt `lifecycle`,
+  `discontinuedate`, `brandid` und `seriesid` mit Prüfung auf Mandant und Typ an. Bestehende Artikel starten
+  als „aktiv“ (Migration `1.2.1-1.2.2/002`); das ist ein technischer Startwert, keine Bestätigung der
+  Lieferbarkeit: Auslaufende und archivierte Produkte bitte nach dem Update einstufen.
+- Websites und Shops zeigen nur Artikel mit dem Status aktiv oder auslaufend, weiterhin nur mit Shop-Freigabe;
+  ausgelaufene, archivierte und in Entwicklung befindliche Artikel sind auf Produktseiten, in Suche, Sitemap,
+  Warenkorb, Anfragen und Leasing nicht öffentlich. Technische Berechnungsdaten (Verdichter, Kennlinien,
+  Maschinen) bleiben vom Produktstatus unabhängig.
 
 ### Verbesserungen
 
@@ -352,6 +366,8 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
 - E-Mails an Kontakte (Belege, Kampagnen): Die Anrede `[SALUTATION]` zeigt Titel und Nachnamen mit Sonderzeichen
   wie `&` oder `<` jetzt richtig; bisher wurden sie als HTML gelesen und konnten die Darstellung der E-Mail
   zerstören. Die Textfassung der E-Mail bleibt unverändert.
+- Administration: Wird eine noch verwendete Kategorie nicht gelöscht, erscheint eine verständliche Meldung statt
+  eines internen Textschlüssels.
 
 ### Sicherheit
 

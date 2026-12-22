@@ -21,6 +21,7 @@ function check(bool $condition, string $message): void
 
 // The schemas of every editor field with the 'html' format, read from the real forms and site blocks.
 $schemas = [];
+require_once $root . '/application/modules/items/models/DbTable/Item.php';
 foreach (['items/forms/Item.php' => 'Items_Form_Item', 'admin/forms/Category.php' => 'Admin_Form_Category', 'admin/forms/Page.php' => 'Admin_Form_Page', 'admin/forms/Tag.php' => 'Admin_Form_Tag',
 	'admin/forms/Shop.php' => 'Admin_Form_Shop', 'tasks/forms/Task.php' => 'Tasks_Form_Task'] as $file => $class) {
 	require_once $root . '/application/modules/' . $file;

@@ -115,7 +115,7 @@ function toolbarPage(string $locale, string $module, string $action = 'index', s
 		Zend_Controller_Action_HelperBroker::addPath($root . '/application/controllers/helpers', 'Application_Controller_Action_Helper');
 		Zend_Registry::set('Zend_Currency', new Zend_Currency('EUR', $locale));
 		$models = ['contacts' => 'Contacts_Model_List_Contacts', 'items' => 'Items_Model_List_Items', 'tasks' => 'Tasks_Model_List_Tasks', 'processes' => 'Processes_Model_List_Processes'];
-		$adminModels = ['country' => 'Countries', 'uom' => 'Uoms', 'deliverytime' => 'Deliverytimes', 'manufacturer' => 'Manufacturers', 'warehouse' => 'Warehouses', 'shippingmethod' => 'Shippingmethods', 'shop' => 'Shops'];
+		$adminModels = ['country' => 'Countries', 'uom' => 'Uoms', 'deliverytime' => 'Deliverytimes', 'manufacturer' => 'Manufacturers', 'brand' => 'Brands', 'warehouse' => 'Warehouses', 'shippingmethod' => 'Shippingmethods', 'shop' => 'Shops'];
 		$model = $module === 'items' && $controller === 'pricerule' ? 'Items_Model_List_Pricerules' : ($models[$module] ?? 'Admin_Model_List_' . $adminModels[$controller]);
 		unset($listConfig['columns']);
 		foreach ($listConfig['items'] as &$row) $row += ['name1' => $row['title'], 'name' => $row['title'], 'sku' => 'SKU-' . $row['id'], 'code' => 'FX', 'price' => '12.50', 'currency' => 'EUR'];
@@ -139,7 +139,7 @@ function toolbarPage(string $locale, string $module, string $action = 'index', s
 	if ($module === 'admin' && in_array($action, ['edit', 'view'], true)) {
 		$formClass = 'Admin_Form_' . ucfirst($controller);
 		$form = new $formClass();
-		$field = in_array($controller, ['country', 'manufacturer'], true) ? 'name' : 'title';
+		$field = in_array($controller, ['country', 'manufacturer', 'brand'], true) ? 'name' : 'title';
 		$form->setValue($field, 'Fixture record');
 		if ($readonly || $action === 'view') $form->setMode('readonly');
 		$content .= '<form id="admin-fields">' . $form->renderElement($field) . '</form>';

@@ -36,6 +36,14 @@ $adapter->rows += [
 		['id' => 10, 'type' => 'item', 'clientid' => 1, 'deleted' => 0],
 		['id' => 11, 'type' => 'contact', 'clientid' => 1, 'deleted' => 0],
 		['id' => 12, 'type' => 'item', 'clientid' => 9, 'deleted' => 0],
+		['id' => 13, 'type' => 'series', 'clientid' => 1, 'deleted' => 0],
+		['id' => 14, 'type' => 'series', 'clientid' => 9, 'deleted' => 0],
+		['id' => 15, 'type' => 'series', 'clientid' => 1, 'deleted' => 1],
+	],
+	'brand' => [
+		['id' => 80, 'clientid' => 1, 'deleted' => 0],
+		['id' => 81, 'clientid' => 9, 'deleted' => 0],
+		['id' => 82, 'clientid' => 1, 'deleted' => 1],
 	],
 	'taxrate' => [
 		['id' => 20, 'clientid' => 1, 'deleted' => 0],
@@ -76,6 +84,9 @@ $row = [
 	'deliverytimeoos' => 0,
 	'currency' => 'EUR',
 	'type' => 'stockItem',
+	'brandid' => null,
+	'seriesid' => null,
+	'lifecycle' => 'active',
 ];
 $valid = [
 	'catid' => 10,
@@ -87,6 +98,9 @@ $valid = [
 	'deliverytimeoos' => 60,
 	'currency' => 'EUR',
 	'type' => 'service',
+	'brandid' => 80,
+	'seriesid' => 13,
+	'lifecycle' => 'phasing_out',
 ];
 checkItemReference($controller->validateReferences($valid, $row) === $valid, 'Valid item references were rejected');
 
@@ -103,6 +117,15 @@ foreach([
 	['currency' => 'USD'],
 	['type' => 'foreign'],
 	['taxid' => null],
+	['brandid' => 81],
+	['brandid' => 82],
+	['brandid' => '80'],
+	['seriesid' => 10],
+	['seriesid' => 14],
+	['seriesid' => 15],
+	['lifecycle' => 'foreign'],
+	['lifecycle' => ''],
+	['lifecycle' => 'ARCHIVED'],
 ] as $invalid) {
 	try {
 		$controller->validateReferences($invalid, $row);
@@ -112,10 +135,17 @@ foreach([
 	}
 }
 
+checkItemReference($controller->validateReferences(['brandid' => 0, 'seriesid' => 0], $row) === ['brandid' => 0, 'seriesid' => 0], 'Removing brand or series was rejected');
+foreach(Items_Model_DbTable_Item::LIFECYCLES as $lifecycle) checkItemReference($controller->validateReferences(['lifecycle' => $lifecycle], $row) === ['lifecycle' => $lifecycle], 'Product status was rejected: '.$lifecycle);
+
 $legacy = array_replace($row, ['catid' => 999, 'currency' => 'LEGACY']);
 checkItemReference($controller->validateReferences(['catid' => 999, 'currency' => 'LEGACY', 'title' => 'Saved'], $legacy)['title'] === 'Saved', 'Unchanged legacy references blocked an unrelated edit');
 
 $form = new Items_Form_Item();
 checkItemReference($form->getElement('warehouseid')['source'] === 'warehouse', 'Warehouse options are not loaded into the item form');
+checkItemReference($form->getElement('brandid')['source'] === 'brand' && $form->getElement('seriesid')['source'] === 'category:series', 'Brand or series options are not loaded into the item form');
+checkItemReference(array_keys($form->getElement('lifecycle')['options']) === Items_Model_DbTable_Item::LIFECYCLES && $form->getDefault('lifecycle') === 'active', 'Product status options or default changed');
+// Brand and series follow the main item like the manufacturer; the product status is kept per variant.
+checkItemReference(Items_Model_Entity_Item::isInheritedField('brandid') && Items_Model_Entity_Item::isInheritedField('seriesid') && !Items_Model_Entity_Item::isInheritedField('lifecycle') && !Items_Model_Entity_Item::isInheritedField('discontinuedate'), 'Brand, series or product status inheritance changed');
 
 echo 'PASS: ' . $checks . " item reference, tenant and warehouse option cases\n";

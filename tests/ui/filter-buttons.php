@@ -23,7 +23,7 @@ class FilterInquirySubclassFixture extends Contacts_Form_InquiryToolbar {}
 function filterGroups(): array
 {
 	$groups = ['contacts/inquiry', 'contacts/contact', 'items/item', 'tasks/task'];
-	foreach (['country', 'uom', 'deliverytime', 'manufacturer', 'warehouse', 'shippingmethod'] as $c) $groups[] = 'admin/' . $c;
+	foreach (['country', 'uom', 'deliverytime', 'manufacturer', 'brand', 'warehouse', 'shippingmethod'] as $c) $groups[] = 'admin/' . $c;
 	foreach (['customer', 'quote', 'turnover'] as $c) $groups[] = 'statistics/' . $c;
 	return $groups;
 }

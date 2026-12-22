@@ -19,6 +19,18 @@
             }
         },
         {
+            "route": "admin/brand/delete",
+            "class": "Admin_BrandController",
+            "file": "application/modules/admin/controllers/BrandController.php",
+            "implementation": "DEEC_Controller_Action",
+            "line": 854,
+            "hooks": {
+                "canDeleteRow": "DEEC_Controller_Action",
+                "beforeDelete": "DEEC_Controller_Action",
+                "afterDelete": "DEEC_Controller_Action"
+            }
+        },
+        {
             "route": "admin/category/delete",
             "class": "Admin_CategoryController",
             "file": "application/modules/admin/controllers/CategoryController.php",
