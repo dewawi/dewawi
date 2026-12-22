@@ -296,6 +296,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Kontakte, Downloads: Dateien lassen sich wieder hinzufügen und ersetzen. Seit der Absicherung der Datei-Uploads
   wurde jede Datei abgelehnt, weil ihre Anzahl doppelt gezählt wurde; Inhalt, Name und Größe werden unverändert
   geprüft. Eine abgelehnte Datei führt zurück zum Formular mit einem Hinweis statt auf eine Fehlerseite.
+- Kontakte, Downloads: Das Feld *Dateigruppe* bietet wieder die Dateigruppen des Mandanten an (gelöschte nicht), und
+  die gespeicherte Gruppe ist ausgewählt; bisher stand dort nur *nicht kategorisiert*. Eine Gruppe eines anderen
+  Mandanten wird beim Hinzufügen, beim Speichern des Feldes und beim Ersetzen der Datei abgelehnt.
 
 ### Sicherheit
 

@@ -72,7 +72,7 @@ class Contacts_DownloadController extends Zend_Controller_Action
 	{
 		$request = $this->getRequest();
 
-		$form = new Contacts_Form_Download();
+		$form = $this->form();
 		$toolbar = new Contacts_Form_Toolbar();
 		$options = $this->_helper->Options->getOptions($form);
 
@@ -130,12 +130,17 @@ class Contacts_DownloadController extends Zend_Controller_Action
 			$lock = $this->_helper->Access->lock($id, $this->_user['id'], $download['locked'], $download['lockedtime']);
 			if (is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
 
-			$form = new Contacts_Form_Download();
+			$form = $this->form();
 			$options = $this->_helper->Options->getOptions($form);
 
 			if($request->isPost()) {
 				$data = $request->getPost();
 				if(isset($data['MAX_FILE_SIZE'])) {
+					// A set of another tenant (or none) is refused before the file is taken.
+					if(!$form->isValidPartial(['title' => $data['title'] ?? '', 'setid' => $data['setid'] ?? ''])) {
+						$this->_flashMessenger->addMessage('MESSAGES_FORM_IS_INVALID');
+						return $this->_helper->redirector->gotoSimple('edit', 'download', null, array('id' => $id));
+					}
 					$clientid = $this->view->client['id'];
 					$dir1 = substr($clientid, 0, 1);
 					if(strlen($clientid) > 1) $dir2 = substr($clientid, 1, 1);
@@ -233,5 +238,13 @@ class Contacts_DownloadController extends Zend_Controller_Action
 			$this->_flashMessenger->addMessage('MESSAGES_FORM_IS_INVALID');
 			return null;
 		}
+	}
+
+	// The download form with the download sets of the selected tenant to choose from; a set of another tenant is refused.
+	protected function form(): Contacts_Form_Download
+	{
+		$form = new Contacts_Form_Download();
+		$form->getElement('setid')->addMultiOptions((new Contacts_Model_DbTable_Downloadset())->getDownloadsets());
+		return $form;
 	}
 }
