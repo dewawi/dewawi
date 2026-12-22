@@ -69,6 +69,7 @@
 	'MESSAGES_SITE_URL_ADMINISTRATION_UNKNOWN' => 'In this installation, website addresses can currently only be activated or changed by the operator. Please contact the operator of your DEWAWI installation.',
 	'MESSAGES_SITE_URL_ADMINISTRATION_INVALID' => 'The administration addresses in configs/site.ini are invalid or cannot be read. Until they are corrected, no website address can be activated or changed.',
 	'MESSAGES_SITE_URL_BUSY' => 'Another website address is being saved. Please try again in a few seconds.',
+	'MESSAGES_SITE_FAVICON_FORMAT' => 'Please choose a PNG, GIF, WebP or JPEG picture as website icon. SVG files are not used for it.',
 	'MESSAGES_SITE_URL_INVALID' => 'Enter a complete website address, e.g. https://www.example.com or https://www.example.com/en.',
 	'MESSAGES_REDIRECT_CONFLICT' => 'The previous or new URL conflicts with an existing redirect.',
 	'MESSAGES_REDIRECT_TARGET_INVALID' => 'The redirect target is no longer available as a public URL.',

@@ -79,6 +79,18 @@ class Admin_Form_Shop extends DEEC_Form
 		]);
 
 		$this->addElement([
+			'name' => 'favicon',
+			'type' => 'text',
+			'label' => 'ADMIN_SITE_FAVICON',
+			'format' => ['type' => 'string'],
+			'attribs' => ['maxlength' => 255, 'data-media-picker' => 'image'],
+			'section' => 'ADMIN_SITE_APPEARANCE',
+			'description' => 'ADMIN_SITE_FAVICON_INFO',
+			'tab' => 'design',
+			'col' => 6,
+		]);
+
+		$this->addElement([
 			'name' => 'contact',
 			'type' => 'textarea',
 			'label' => 'ADMIN_CONTACT',

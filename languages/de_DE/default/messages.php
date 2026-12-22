@@ -59,6 +59,7 @@
 	'MESSAGES_SITE_URL_ADMINISTRATION_UNKNOWN' => 'Website-Adressen kann in dieser Installation derzeit nur der Betreiber aktivieren oder ändern. Bitte wenden Sie sich an den Betreiber Ihrer DEWAWI-Installation.',
 	'MESSAGES_SITE_URL_ADMINISTRATION_INVALID' => 'Die Adressen der Verwaltung in configs/site.ini sind ungültig oder nicht lesbar. Bis sie korrigiert sind, können keine Website-Adressen aktiviert oder geändert werden.',
 	'MESSAGES_SITE_URL_BUSY' => 'Eine andere Website-Adresse wird gerade gespeichert. Bitte in einigen Sekunden erneut versuchen.',
+	'MESSAGES_SITE_FAVICON_FORMAT' => 'Als Website-Symbol bitte ein PNG-, GIF-, WebP- oder JPEG-Bild wählen. SVG-Dateien werden dafür nicht verwendet.',
 	'MESSAGES_SITE_URL_INVALID' => 'Bitte eine vollständige Website-Adresse eintragen, z. B. https://www.example.com oder https://www.example.com/de.',
 	'MESSAGES_REDIRECT_CONFLICT' => 'Die bisherige oder neue URL steht im Konflikt mit einer vorhandenen Weiterleitung.',
 	'MESSAGES_REDIRECT_TARGET_INVALID' => 'Das Ziel der Weiterleitung ist nicht mehr als öffentliche URL verfügbar.',

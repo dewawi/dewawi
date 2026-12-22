@@ -25,6 +25,9 @@ $assetVersion = static function(string $path): string {
 	return is_file($file) ? '?v=' . substr(hash_file('sha256', $file), 0, 12) : '';
 };
 
+// The website's own icon, only while it is a published raster picture of the tenant; otherwise the browser's default.
+$faviconSource = trim((string)($shop['favicon'] ?? ''));
+$favicon = $faviconSource !== '' && preg_match('~\.(?:png|gif|webp|jpe?g)$~i', $faviconSource) ? $this->getHelper('SiteImage')->url($faviconSource) : null;
 $logo = trim((string)($shop['logo'] ?? '')) !== '' ? $this->SiteImage('/media/header/' . (string)$shop['logo'], (string)($shop['title'] ?? ''), ['loading' => false, 'sizes' => '280px']) : '';
 $headerNavigation = '';
 $headerActions = '';
@@ -51,6 +54,9 @@ echo $this->doctype();
 	<?php echo $this->headMeta(); ?>
 	<?php echo $this->headTitle(); ?>
 	<?php echo $this->headLink(); ?>
+	<?php if ($favicon !== null) : ?>
+		<link rel="icon" href="<?php echo $this->escape($favicon); ?>">
+	<?php endif; ?>
 	<?php echo $siteMetadata->renderOrganization(); ?>
 	<link rel="stylesheet" href="<?php echo $this->baseUrl(); ?>/library/Bootstrap/bootstrap-5.3.9.min.css<?php echo $assetVersion('/library/Bootstrap/bootstrap-5.3.9.min.css'); ?>">
 	<link rel="stylesheet" href="<?php echo $this->baseUrl(); ?>/css/shop.css<?php echo $assetVersion('/css/shop.css'); ?>">

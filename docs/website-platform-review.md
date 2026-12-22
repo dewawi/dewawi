@@ -35,6 +35,7 @@ Status 2026-12-21. Review of the editorial workflows, the public presentation, S
 - **Copy a block to another page**: the block editor copies a top-level block with its sub-blocks to another page of the same website and opens the copy for editing. On a published page the copy goes into its draft and becomes public only with "Änderungen veröffentlichen"; an unpublished page gets it directly. Pages of other websites or tenants are not offered and are refused.
 - **Categories without public products**: the automatic category menu and the category tiles leave out a category whose branch holds no public product and that has no own text or picture. A parent stays while one of its subcategories is shown. The category page, its address, the breadcrumbs, the sitemap, tag pages and menu items set by hand stay unchanged; the go-live check still names these categories.
 - **Website e-mails**: order, contact and inquiry confirmations ship with German and English default texts in the website language, so the go-live check no longer blocks on missing templates. The tab "E-Mails" edits the own texts of the tenant (for all its websites), with a preview with sample data and "Standardtext verwenden" with undo. An invalid own text is not replaced by the default: it is not sent and shown in the tab and the go-live check. See [website e-mail templates](site-email-templates.md).
+- **Favicon per website**: "Website-Symbol (Favicon)" in the design settings of a website, chosen with the public media picker from the published pictures of the tenant (PNG, GIF, WebP or JPEG; no SVG). The public pages link it as `<link rel="icon">`; without one nothing changes and the browser keeps `/favicon.ico`. The column `shop.favicon` comes with migration `1.2.1-1.2.2/001-shop-favicon`; see [themes](site-themes.md#website-favicon).
 
 ## Remaining findings and follow-up phase
 
@@ -42,11 +43,6 @@ Each point below needs a business decision, a data model or theme change, or wor
 
 ### Needs a migration (transition to be agreed with the update session and version planning)
 
-- **Favicon per website**: the public layout has no icon link, so every website shows the DEWAWI icon from `/favicon.ico`.
-  - Proposal: one nullable column `shop.favicon varchar(255) DEFAULT NULL` holding a public media path of the tenant, chosen with the existing public media picker and checked like other block pictures.
-  - `site.phtml` writes `<link rel="icon">` only when it is set; otherwise nothing changes.
-  - Planned DDL: `ALTER TABLE shop ADD COLUMN favicon varchar(255) DEFAULT NULL;`, and the same column at the end of the `shop` columns in `structure.sql`, so new and upgraded installations have the same column order. Without `AFTER`, the update session confirms it can run in the browser (M2G) on all supported MariaDB versions. Its transition and number are fixed only when it is created.
-  - Not implemented: deferred until after 1.2.1; it is not part of 1.2.1 or its open transition `1.2.0-1.2.1`.
 - **Domain verification** for future SaaS self-service domains: see [website addresses](site-domain-verification.md).
 
 ### Needs a business decision
@@ -60,7 +56,6 @@ Each point below needs a business decision, a data model or theme change, or wor
 
 ### Other areas
 
-- **Shop orders**: the "new contact" link in the order view is a plain link to `contacts/contact/add` and gets the same 405 as the add buttons above. It is to be fixed with the owners of the contacts and shop order views.
 - **Sales quotes**: `sales/models/List/Quotes.php` builds add links in the same way; not checked here.
 - The website resolver still serves websites of deleted tenants (`client.deleted = 1`); reported by the security session for a separate change.
 

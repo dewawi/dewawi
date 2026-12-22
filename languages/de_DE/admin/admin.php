@@ -546,6 +546,8 @@
 	'ADMIN_SITE_ACTIVATED_INFO' => 'Nur eingeschaltet ist die Website unter ihrer Adresse öffentlich erreichbar.',
 	'ADMIN_SITE_APPEARANCE' => 'Erscheinungsbild',
 	'ADMIN_LOGO_INFO' => 'Dateiname des Logos im Medienordner „header“, z. B. logo.svg.',
+	'ADMIN_SITE_FAVICON' => 'Website-Symbol (Favicon)',
+	'ADMIN_SITE_FAVICON_INFO' => 'Kleines Bild im Browser-Tab und in Lesezeichen, am besten quadratisch als PNG mit mindestens 48 × 48 Pixeln. Ohne Auswahl zeigt der Browser sein Standardsymbol.',
 	'ADMIN_SITE_TEXTS' => 'Texte im Kopf- und Fußbereich',
 	'ADMIN_SITE_CONTACT_INFO' => 'Kontaktangaben neben Kontakt- und Anfrageformularen.',
 	'ADMIN_CATALOG_ENABLED_INFO' => 'Zeigt Produkte und Kategorien, die dieser Website zugeordnet und für den Shop freigegeben sind.',

@@ -83,6 +83,17 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 				throw new DomainException('MESSAGES_MEDIA_UNAVAILABLE', 0, $e);
 			}
 		}
+		// The icon is a public raster picture of this tenant: browsers show it in tabs and bookmarks; no SVG, which may carry script.
+		if (array_key_exists('favicon', $values)) {
+			$media = Application_Service_PublicMedia::admin();
+			try {
+				if (!$media) throw new DomainException('MEDIA_UNAVAILABLE');
+				$values['favicon'] = $media->reference((string)$values['favicon'], 'image');
+			} catch (DomainException $e) {
+				throw new DomainException('MESSAGES_MEDIA_UNAVAILABLE', 0, $e);
+			}
+			if ($values['favicon'] !== '' && !preg_match('~\.(?:png|gif|webp|jpe?g)$~i', $values['favicon'])) throw new DomainException('MESSAGES_SITE_FAVICON_FORMAT');
+		}
 		return DEEC_Mail_Smtp::values(Zend_Db_Table::getDefaultAdapter(), 'shop', $row, $values);
 	}
 

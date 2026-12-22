@@ -93,12 +93,16 @@ Scripts: the Bootstrap 5 bundle opens dialogs, menus and carousels from the `dat
 `JSON.parse`, `typeof` and `Date.now`. The shared templates, `js/shops.js` and the CMS blocks are already converted;
 `tests/site/frontend-assets-http.py` and `tests/site/accessibility-http.py` check them.
 
+## Website favicon
+
+Each website can have its own icon ("Website-Symbol (Favicon)" in the design settings): a published PNG, GIF, WebP or
+JPEG picture of the tenant from the public media picker; SVG is refused. Public pages link it with `<link rel="icon">`.
+Without one, the browser keeps the installation's `favicon.ico`. It is never derived from the logo.
+
 ## Open points
 
 - Company themes for DEEC, BERGCOLD and RENOCOLD: the repository holds no approved brand colors, fonts or logos for them.
   Create these themes only from values the companies have approved.
-- Website favicon: public pages use the installation's `favicon.ico`; a favicon per website needs a new website field
-  and is not available yet. Do not derive it from the logo.
 
 Rules for themes:
 

@@ -1,4 +1,4 @@
-"""Website media fields (hero, picture with text, card, logo, preview picture of a page) through the real administration and the public website.
+"""Website media fields (hero, picture with text, card, logo, icon, preview picture of a page) through the real administration and the public website.
 
 Run with: python3 -B tests/site/media-fields-http.py (temporary MariaDB, loopback PHP server, synthetic data only).
 The fields use the media selection; the server accepts only public pictures of the own tenant, stores the short reference,
@@ -37,7 +37,7 @@ def block(block_id):
 site = Site()
 try:
     media = site.work / 'm' / 'media'
-    for path, data in {'1/0/1/website/hero.png': PNG, '1/0/1/website/manual.pdf': b'%PDF-1.4\n%fixture\n', '1/0/1/header/logo.png': PNG,
+    for path, data in {'1/0/1/website/hero.png': PNG, '1/0/1/website/manual.pdf': b'%PDF-1.4\n%fixture\n', '1/0/1/header/logo.png': PNG, '1/0/1/website/icon.svg': b'<svg xmlns="http://www.w3.org/2000/svg"/>',
                        '2/0/2/website/foreign.png': PNG}.items():
         (media / path).parent.mkdir(parents=True, exist_ok=True)
         (media / path).write_bytes(data)
@@ -124,6 +124,25 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
         fixture("UPDATE page SET image = '%s' WHERE id = 3" % value)
         status, body = public(site, '/prepared')
         check(status == 200 and 'og:image' not in body, 'Unchecked page picture offered for %s' % value)
+
+    # Website icon: without one the page names no icon (browser default); a public raster picture of the own tenant only.
+    status, body = public(site, '/prepared')
+    check('rel="icon"' not in body, 'Icon link without a chosen icon')
+    status, result = admin.save('shop', 1, {'favicon': '/media/1/0/1/website/hero.png'})
+    check(result.get('ok') is True and site.value('SELECT favicon FROM shop WHERE id = 1') == '/media/website/hero.png', 'Icon refused: %s' % result)
+    for value, message in [('/media/website/icon.svg', 'MESSAGES_SITE_FAVICON_FORMAT'), ('/media/website/missing.png', 'MESSAGES_MEDIA_UNAVAILABLE'),
+                           ('/media/2/0/2/website/foreign.png', 'MESSAGES_MEDIA_UNAVAILABLE'), ('https://example.invalid/icon.png', 'MESSAGES_MEDIA_UNAVAILABLE')]:
+        status, result = admin.save('shop', 1, {'favicon': value})
+        check(result.get('ok') is False and result.get('message') == message and site.value('SELECT favicon FROM shop WHERE id = 1') == '/media/website/hero.png',
+              'Icon accepted or lost for %s: %s' % (value, result))
+    status, body = public(site, '/prepared')
+    icon = re.search(r'<link rel="icon" href="([^"]*)">', body)
+    check(icon and icon.group(1).endswith('/media/website/hero.png'), 'Icon link missing: %s' % (icon.group(0) if icon else ''))
+    for value in ['/media/website/icon.svg', '/media/2/0/2/website/foreign.png', 'https://example.invalid/icon.png']:
+        fixture("UPDATE shop SET favicon = '%s' WHERE id = 1" % value)
+        check('rel="icon"' not in public(site, '/prepared')[1], 'Unchecked icon linked for %s' % value)
+    status, result = admin.save('shop', 1, {'favicon': ''})
+    check(result.get('ok') is True and site.value('SELECT favicon FROM shop WHERE id = 1') == '' and 'rel="icon"' not in public(site, '/prepared')[1], 'Icon not removed: %s' % result)
 
     check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
     print('PASS: %d media field checks' % checks)

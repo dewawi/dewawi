@@ -327,6 +327,8 @@
 	'ADMIN_SITE_ACTIVATED_INFO' => 'The website is publicly reachable at its address only when switched on.',
 	'ADMIN_SITE_APPEARANCE' => 'Appearance',
 	'ADMIN_LOGO_INFO' => 'File name of the logo in the media folder "header", e.g. logo.svg.',
+	'ADMIN_SITE_FAVICON' => 'Website icon (favicon)',
+	'ADMIN_SITE_FAVICON_INFO' => 'Small picture in the browser tab and in bookmarks, ideally square as PNG with at least 48 × 48 pixels. Without a choice the browser shows its default icon.',
 	'ADMIN_SITE_TEXTS' => 'Header and footer texts',
 	'ADMIN_SITE_CONTACT_INFO' => 'Contact details shown beside contact and inquiry forms.',
 	'ADMIN_CATALOG_ENABLED_INFO' => 'Shows products and categories assigned to this website and released for the shop.',

@@ -76,6 +76,10 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
   vollständige Tabelle ersetzt; ältere Vorlagen mit `#ORDER_ITEMS#` in der eigenen Tabelle erhalten wie bisher nur die
   Zeilen. Als gelöscht markierte Vorlagen werden nicht mehr verwendet. Keine Migration. Siehe
   [Website-E-Mails](docs/site-email-templates.md).
+- Websites: eigenes **Website-Symbol (Favicon)** je Website, im Reiter *Design* aus der Medienverwaltung gewählt
+  (PNG, GIF, WebP oder JPEG; kein SVG). Es erscheint im Browser-Tab, solange das Bild veröffentlicht ist; ohne Angabe
+  bleibt es wie bisher beim Standard des Browsers. Migration `1.2.1-1.2.2/001-shop-favicon`. Siehe
+  [Themes](docs/site-themes.md#website-favicon).
 
 ### Verbesserungen
 
