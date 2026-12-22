@@ -1,6 +1,6 @@
 <?php
 // What belongs together with a process, document or task (Application_Service_DocumentContext): the documents of its
-// business case with their own state, open tasks that refer to them and the latest messages. Only parts with entries;
+// business case with their own state, open tasks that refer to them, open mail matters of the record and the latest messages. Only parts with entries;
 // nothing at all when there is nothing but the record itself, or only its contact link when the page passes a contact.
 // Parameters: context (the result of build()), messagesTab (the page's messages tab, when it can open it from here).
 $context = (array)$this->context;
@@ -8,6 +8,7 @@ $documents = (array)($context['documents'] ?? []);
 $unresolved = (array)($context['unresolved'] ?? []);
 $tasks = $context['tasks'] ?? null;
 $stock = $context['stock'] ?? null;
+$matters = $context['matters'] ?? null;
 $messages = $context['messages'] ?? null;
 $contact = $context['contact'] ?? null;
 if (($context['empty'] ?? true) && !$contact) return;
@@ -35,6 +36,7 @@ $documentCount = array_sum(array_map(fn($section) => (int)$section['total'], $do
 $line = array_filter([
 	$documentCount ? $t('DOCUMENT_CONTEXT_DOCUMENTS') . ': ' . $documentCount : '',
 	$tasks ? $t('DOCUMENT_CONTEXT_TASKS') . ': ' . (int)$tasks['total'] . ($tasks['due'] ? ' (' . $t('DOCUMENT_CONTEXT_DUE_COUNT', (int)$tasks['due']) . ')' : '') : '',
+	$matters ? $t('DOCUMENT_CONTEXT_OPEN_MAIL') . ': ' . (int)$matters['total'] : '',
 	$stock ? $t('DOCUMENT_CONTEXT_STOCK') . ': ' . (int)$stock['total'] : '',
 	$messages ? $t('DOCUMENT_CONTEXT_MESSAGES') . ': ' . (int)$messages['total'] : '',
 ]);
@@ -103,6 +105,14 @@ if (!empty($context['empty'])) : ?>
 			<?php endforeach; ?>
 			</ul>
 			<?php if ($tasks['total'] > count($tasks['rows'])) : ?><p class="dw-document-context__more dw-document-context__meta"><?php echo $e($t('DOCUMENT_CONTEXT_MORE_TASKS', $tasks['total'] - count($tasks['rows']))); ?></p><?php endif; ?>
+		</section>
+	<?php endif; ?>
+	<?php if ($matters) : ?>
+		<section class="dw-document-context__section" data-document-context-section="matters" aria-labelledby="dw-document-context-matters">
+			<h3 id="dw-document-context-matters" class="dw-document-context__heading"><?php echo $e($t('DOCUMENT_CONTEXT_OPEN_MAIL')); ?> <span class="dw-document-context__count"><?php echo (int)$matters['total']; ?></span></h3>
+			<?php echo $this->partial('partials/mail-matters.phtml', ['rows' => $matters['rows'], 'origin' => $matters['origin'],
+				'classes' => ['list' => 'dw-document-context__list', 'item' => 'dw-document-context__item', 'meta' => 'dw-document-context__meta']]); ?>
+			<?php if ($matters['total'] > count($matters['rows'])) : ?><p class="dw-document-context__more dw-document-context__meta"><?php echo $e($t('DOCUMENT_CONTEXT_MORE_MAIL', $matters['total'] - count($matters['rows']))); ?></p><?php endif; ?>
 		</section>
 	<?php endif; ?>
 	<?php if ($stock) : ?>

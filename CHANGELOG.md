@@ -21,6 +21,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Bestand, so wie die Lagerplanung sie berechnet. Nur mit Leserecht für die Lagerplanung, bei Kindmandanten aus
   dem Lager des übergeordneten Mandanten; nichts wird verändert. Siehe
   [Vorgänge](docs/processes.md#stock-block-d).
+- Vorgänge: Der Zusammenhang zeigt die **offenen E-Mails** des Vorgangs so, wie der offene Posteingang sie
+  einordnet (fällig, dringend, Antwort nötig, Bearbeiten, Wir warten, Zu prüfen), mit Frist oder Wiedervorlage,
+  Wartegrund, Bearbeiter, Absender und Postfach. Nur Nachrichten aus Postfächern, in denen man Mitglied ist;
+  nichts wird verändert. Siehe [Vorgänge](docs/processes.md#open-emails).
 - Produktauslegung: **technischer Vergleich mit einem Referenzartikel** als Grundlage für Nachfolger,
   Alternativen und ähnliche Produkte der Artikelverwaltung. Bis zu 25 eigene Maschinen werden mit denselben
   Regeln wie die interne Auslegung (Kennlinien, Einsatzgrenzen, Frostschutz, Glykol) als *geeignet*, *zu klein*,

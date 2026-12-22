@@ -178,7 +178,8 @@ $plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 1), ['quant
 $plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 2), ['quantity' => 99, 'status' => 'draft', 'comment' => 'Fremdreservierung']);
 $plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 2), ['quantity' => 98, 'planningdate' => $day(3), 'clientid' => 2]);
 $plan('reservation', 'sales', 'salesorder', $id('salesorder', 57000, 3), ['quantity' => 2, 'planningdate' => $day(2)]);
-// Messages of process 1: a sending from DEWAWI, one of the shared mailbox "Info", one of Berta's personal mailbox.
+// Messages of process 1: a sending from DEWAWI, one of the shared mailbox "Info", one of Berta's personal mailbox; one of
+// "Info" assigned to the same process ID of tenant 2, which is no message of process 1.
 $row('emailmessage', ['contactid' => 31001, 'documentid' => $p1, 'module' => 'processes', 'controller' => 'process', 'sender' => 'info@firma.test', 'recipient' => 'max@kaelte.test',
 	'subject' => 'Ihr Projekt Kühlzelle', 'body' => 'Anbei', 'clientid' => 1, 'messagesent' => $day(-5) . ' 09:00:00', 'messagesentby' => 2001, 'response' => 'sent', 'deliverystatus' => 'accepted', 'deleted' => 0]);
 $box = static function (array $values) use ($db, $now): int { $db->insert('mailbox', $values + ['created' => $now]); return (int)$db->lastInsertId(); };
@@ -186,13 +187,18 @@ $info = $box(['clientid' => 1, 'name' => 'Info', 'address' => 'info@firma.test',
 $own = $box(['clientid' => 1, 'name' => 'Berta privat', 'address' => 'berta@firma.test', 'type' => 'personal', 'owneruserid' => 2006]);
 foreach ([[$info, 2001], [$own, 2006]] as [$mailbox, $user]) $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $mailbox, 'userid' => $user, 'canwork' => 1, 'created' => $now]);
 $messages = [];
-foreach ([[$info, 'Liefertermin Kühlzelle', 1], [$own, 'Privat Berta', 0]] as $i => [$mailbox, $subject, $hours]) {
+foreach ([[$info, 'Liefertermin Kühlzelle', 1], [$own, 'Privat Berta', 0], [$info, 'Anderer Mandant', 2]] as $i => [$mailbox, $subject, $hours]) {
 	$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $mailbox, 'sourcekey' => hash('sha256', 'process' . $i), 'source' => 'import', 'folder' => 'INBOX', 'subject' => $subject,
 		'fromname' => 'Max Mustermann', 'fromaddress' => 'max@kaelte.test', 'recipients' => json_encode([['name' => '', 'address' => 'info@firma.test']]), 'bodytext' => $subject, 'searchtext' => $subject,
 		'receivedutc' => gmdate('Y-m-d H:i:s', time() - $hours * 3600), 'seenatimport' => 0, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/process/' . $i, 'rawsize' => 1, 'rawsha256' => str_repeat('a', 64), 'created' => $now]);
 	$messages[$subject] = (int)$db->lastInsertId();
-	$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $messages[$subject], 'targettype' => 'process', 'targetclientid' => 1, 'targetid' => $p1, 'created' => $now, 'createdby' => 2001]);
+	$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $messages[$subject], 'targettype' => 'process', 'targetclientid' => $subject === 'Anderer Mandant' ? 2 : 1, 'targetid' => $p1, 'created' => $now, 'createdby' => 2001]);
 }
+// An open matter: Anna works on the delivery date in the shared mailbox, the team waits for the customer since yesterday's
+// follow-up. Berta's unread personal message is one to check.
+$db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 2001], ['id = ?' => $messages['Liefertermin Kühlzelle']]);
+$db->insert('mailfollow', ['clientid' => 1, 'mailboxid' => $info, 'mailmessageid' => $messages['Liefertermin Kühlzelle'], 'userid' => 0, 'need' => 'waiting', 'waitingon' => 'customer',
+	'followup' => $day(-1), 'revision' => 1, 'changedby' => 2001, 'changed' => $now]);
 // 2,000 historical documents of the contact that belong to other cases.
 $db->beginTransaction();
 for ($i = 0; $i < 1000; $i++) {
@@ -326,7 +332,9 @@ php_admin_flag log_errors on
                             ['quote', 'salesorder', 'deliveryorder', 'invoice', 'creditnote', 'reminder', 'purchaseorder', 'quoterequest', 'task'])
                    + ' SELECT COUNT(*), MAX(modified), SUM(quantity), SUM(fulfilled), GROUP_CONCAT(status ORDER BY id), SUM(deleted) FROM stockplanning;'
                    + ' SELECT COUNT(*), MAX(modified), SUM(quantity), SUM(reserved), SUM(incoming), SUM(deleted) FROM itemstock;'
-                   + ' SELECT COUNT(*), MAX(modified), SUM(state) FROM process; SELECT COUNT(*) FROM emailmessage; SELECT COUNT(*) FROM mailmessagelink; SELECT COUNT(*) FROM mailmessageuser')
+                   + ' SELECT COUNT(*), MAX(modified), SUM(state) FROM process; SELECT COUNT(*) FROM emailmessage; SELECT COUNT(*) FROM mailmessagelink; SELECT COUNT(*) FROM mailmessageuser;'
+                   + ' SELECT COUNT(*), SUM(seenatimport), GROUP_CONCAT(CONCAT_WS(\':\', workstate, workuserid, mark) ORDER BY id) FROM mailmessage;'
+                   + ' SELECT COUNT(*), GROUP_CONCAT(CONCAT_WS(\':\', need, waitingon, followup, revision) ORDER BY id) FROM mailfollow')
     unchanged = records()
 
     # Anna: the whole case of tenant 1 in business order, each document with its own state; never deleted, foreign,
@@ -334,7 +342,7 @@ php_admin_flag log_errors on
     anna = login('pc-anna')
     body = page(anna, f'/processes/process/edit/id/{p1}')
     seen = context(body)
-    check(seen is not None and [key for key in seen if not key.startswith('_')] == ['documents', 'tasks', 'stock', 'messages'], f'Anna: sections {seen and list(seen)}')
+    check(seen is not None and [key for key in seen if not key.startswith('_')] == ['documents', 'tasks', 'matters', 'stock', 'messages'], f'Anna: sections {seen and list(seen)}')
     total, items = seen['documents']
     check(total == 11 and len(items) == 11, f'Anna: documents {seen["documents"]}')
     order = [next((label for label in ['Anfrage', 'Angebot', ORDER, 'Bestellung', 'Lieferschein', 'Rechnung', 'Gutschrift', 'Mahnung'] if item.startswith(label)), item) for item in items]
@@ -367,12 +375,21 @@ php_admin_flag log_errors on
     check(seen['messages'][0] == 2 and seen['messages'][1][0].startswith('Liefertermin Kühlzelle') and seen['messages'][1][1].startswith('Ihr Projekt Kühlzelle'), f'Anna: messages {seen["messages"]}')
     check(f"/mail/index/message/id/{seed['messages']['Liefertermin Kühlzelle']}?origin=process%3A{p1}" in seen['_block'], 'Anna: the message opens in the mailbox with the way back')
     check('href="#tabmessages" data-contact-overview-tab' in seen['_block'], 'Anna: a sending leads to the messages tab')
+    # Open emails: the matter of the shared mailbox she may read, due by its follow-up, with what the team waits for and who
+    # works on it; never Berta's personal message.
+    matter = seen['matters'][1][0] if seen['matters'][1] else ''
+    check(seen['matters'][0] == 1 and len(seen['matters'][1]) == 1 and 'Anderer Mandant' not in seen['_block'], f'Anna: open emails {seen["matters"]}')
+    for expected in ['Liefertermin Kühlzelle', 'Fällig', f'Wiedervorlage: {day(-1)}', 'Wir warten auf den Kunden', 'in Bearbeitung bei Anna Test', 'Max Mustermann', 'Info']:
+        check(expected in matter, f'Anna: open email without {expected!r}: {matter}')
+    check(re.search(r'data-mail-rank="due">\s*<a href="/mail/index/message/id/' + str(seed['messages']['Liefertermin Kühlzelle']) + r'\?origin=process%3A' + str(p1) + '"', seen['_block'])
+          and 'dw-badge dw-badge--cancelled' in seen['_block'], 'Anna: the open email opens in the mailbox with the way back and a due badge')
+    check(re.search(r'Offene E-Mails: 1', seen['_block']), 'Anna: the summary line counts the open emails')
     for asset in ['document-context.css', 'contact-overview.js']:
         href = re.search(r'(?:href|src)="([^"]*/' + re.escape(asset) + r'\?v=[0-9a-f]+)"', body)
         check(href and anna.request('GET', href.group(1))[0] == 200, f'Anna: {asset} is not loaded by the page')
     check(re.search(r'<textarea[^>]*name="notes"[^>]*>Zeile 1\s*\nZeile 2</textarea>', body) or re.search(r'<textarea[^>]*name="notes"[^>]*>\s*Zeile 1\r?\nZeile 2', body), 'Anna: the notes field keeps its text')
     view = context(page(anna, f'/processes/process/view/id/{p1}'))
-    check(view and view['documents'][0] == 11 and view['tasks'][0] == 3 and view['messages'][0] == 2 and 'data-contact-overview-tab' not in view['_block'], 'Anna: view page shows the same case without tab links')
+    check(view and view['documents'][0] == 11 and view['tasks'][0] == 3 and view['messages'][0] == 2 and view['matters'][0] == 1 and 'data-contact-overview-tab' not in view['_block'], 'Anna: view page shows the same case without tab links')
     # An ambiguous number resolves to nothing and extends nothing; a process without anything related shows no block.
     seen = context(page(anna, f'/processes/process/edit/id/{p2}'))
     check(seen and seen['_notices'] == [f'Belegnummer mehrfach vergeben, daher nicht zugeordnet: {ORDER} 52000'] and 'documents' not in seen and 'tasks' not in seen, f'Anna: ambiguous number {seen}')
@@ -383,12 +400,14 @@ php_admin_flag log_errors on
     # Berta: her personal mailbox message, not the shared mailbox she is no member of.
     seen = context(page(login('pc-berta'), f'/processes/process/edit/id/{p1}'))
     check(seen['messages'][0] == 2 and any(item.startswith('Privat Berta') for item in seen['messages'][1]) and 'Liefertermin' not in seen['_block'], f'Berta: messages {seen["messages"]}')
+    check(seen['matters'][0] == 1 and seen['matters'][1][0].startswith('Privat Berta Zu prüfen') and 'Berta privat' in seen['matters'][1][0], f'Berta: open emails {seen.get("matters")}')
     # Otto views quotes only: the quote, its task and the sending; no other document type, no hint of one.
     otto = login('pc-otto')
     check(refused(otto, f'/processes/process/edit/id/{p1}') or 'dw-document-context' not in otto.request('GET', f'/processes/process/edit/id/{p1}')[2], 'Otto: edit page')
     seen = context(page(otto, f'/processes/process/view/id/{p1}'))
     check(seen and seen['documents'] == (1, ['Angebot 41001 fertiggestellt ' + seen['documents'][1][0].split('fertiggestellt ', 1)[1]]) and seen['_notices'] == [], f'Otto: documents {seen}')
     check(seen['tasks'][0] == 1 and seen['tasks'][1][0].startswith('Kunde zur Lieferung anrufen') and 'Liefertermin' not in seen['_block'] and 'Privat' not in seen['_block'], f'Otto: tasks and messages {seen}')
+    check('matters' not in seen and 'Offene E-Mails' not in seen['_block'], 'Otto: open emails without a mailbox')
     for word in ['51001', '61001', '71001', '79999', '81001', '91001', '95001', '96001', 'Lieferschein', 'Gutschrift', 'Mahnung', 'Zahlungseingang', 'Montage']:
         check(word not in seen['_block'], f'Otto: {word} in the block')
     # Nora views processes only: no block at all, so nothing tells of documents, tasks or messages.
@@ -397,7 +416,8 @@ php_admin_flag log_errors on
     # Paul has sales but no purchases: the case without purchase order and quote request.
     seen = context(page(login('pc-paul'), f'/processes/process/edit/id/{p1}'))
     check(seen['documents'][0] == 9 and 'Bestellung' not in seen['_block'] and 'Anfrage 96001' not in seen['_block'] and '95001' not in seen['_block'], f'Paul: {seen["documents"]}')
-    print('PASS: view rights per document type: Otto quotes only, Nora nothing, Paul without purchases; personal mailbox for its owner only')
+    check('matters' not in seen and 'Liefertermin' not in seen['_block'], 'Paul: open emails without a mailbox')
+    print('PASS: view rights per document type: Otto quotes only, Nora nothing, Paul without purchases; personal mailbox for its owner only; open emails only with membership')
 
     # Kim in the child tenant: her process with the child's own quote of the same number; not process 1.
     kim = login('pc-kim')
@@ -408,7 +428,7 @@ php_admin_flag log_errors on
     fritz = login('pc-fritz')
     seen = context(page(fritz, f'/processes/process/edit/id/{p5}'))
     check(seen and seen['documents'][0] == 2 and 'Auftrag Fremdmandant' in seen['_block'] and 'Rechnung Fremdmandant' in seen['_block'] and seen['tasks'][0] == 1 and 'Fremdaufgabe' in seen['_block'], f'Fritz: {seen}')
-    check(all(word not in seen['_block'] for word in ['Kühlzelle', 'Teillieferung', '61001', 'Kunde zur Lieferung']), 'Fritz: tenant 1 in his block')
+    check(all(word not in seen['_block'] for word in ['Kühlzelle', 'Teillieferung', '61001', 'Kunde zur Lieferung', 'Liefertermin', 'Anderer Mandant']) and 'matters' not in seen, 'Fritz: tenant 1 in his block')
     check(refused(fritz, f'/processes/process/edit/id/{p1}') and refused(fritz, f'/processes/process/view/id/{p1}'), 'Fritz opened a process of tenant 1')
     print('PASS: child and foreign tenant with the same numbers see their own documents and tasks only')
 

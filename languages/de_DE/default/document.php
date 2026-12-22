@@ -283,4 +283,7 @@
 	'DOCUMENT_CONTEXT_STOCK_AVAILABLE_FROM' => 'ausreichend ab %s',
 	'DOCUMENT_CONTEXT_STOCK_NO_DATE' => 'kein Termin für ausreichenden Bestand absehbar',
 	'DOCUMENT_CONTEXT_MORE_STOCK' => '%d weitere Planungen',
+	'DOCUMENT_CONTEXT_OPEN_MAIL' => 'Offene E-Mails',
+	'DOCUMENT_CONTEXT_MORE_MAIL' => '%d weitere offene E-Mails',
+	'DOCUMENT_CONTEXT_WORKER' => 'in Bearbeitung bei %s',
 );

@@ -11,7 +11,7 @@ block.
 
 The overview tab of a process (edit page and read-only view) starts with what belongs to the
 process. The block is derived from relations that exist, stores nothing and changes no record.
-A process without related documents, tasks or messages shows no block.
+A process without related documents, tasks, open emails or messages shows no block.
 
 Implementation: `DEEC_Document_Chain` (document chain), `Application_Service_DocumentContext`
 (sections), `partials/document-context.phtml`, `css/document-context.css`;
@@ -90,6 +90,21 @@ process, with the access rules of `Mail_Service_Links`; personal mailboxes stay 
 A mailbox message opens in the mailbox with the way back to the process, a sending opens the
 messages tab.
 
+### Open emails
+
+The mailbox messages assigned to the process that are still open for the user, as the open view of
+the inbox ranks them (`Mail_Service_Links::matters()`): due, urgent, to answer, to do, waiting, to
+check; done ones never. The section counts them and lists the three most pressing with their rank,
+deadline or follow-up, what the team waits for, who works on it in a shared mailbox, receipt, sender
+and mailbox. Only messages of mailboxes the user is a member of, with the view permission of the
+process and its tenant; a private reminder counts only for its owner. Nothing is changed: opening the
+page marks nothing as read. A message opens in the mailbox with the way back to the process.
+
+`partials/mail-matters.phtml` renders the entries and is shared with the contact overview. Parameters:
+`rows` (the rows of `matters()`), `origin` (`type:id` of the record, for the way back) and `classes`
+(`list`, `item`, `meta` of the surrounding section). Heading, count and "more" belong to the caller.
+Only ranks of `Mail_Model_Inbox::OPEN_RANKS` are shown.
+
 ## Shared entry for documents and tasks
 
 `Application_Service_DocumentContext::build($seeds, $options)` gives the same sections for any record
@@ -107,6 +122,7 @@ partial works on every module page.
   parent tenant for a child tenant); the link opens for editing only with the edit permission.
 - `messages` (`['documentid', 'module', 'controller', 'contactid']`): the latest messages of the
   record. Document pages leave it out, they have their own messages tab.
+- `matters` (`['type', 'id']`, a target of `Mail_Service_Links`): the open emails of the record.
 - `tasks`, `stock` (default on) and `rounds` (default four).
 
 A record with nothing but itself renders nothing; with a contact only the contact link. A seed
@@ -123,6 +139,9 @@ Chromium. It checks:
 - deleted, unrelated, foreign-tenant and child-tenant documents with the same numbers;
 - ambiguous and missing numbers;
 - tasks and messages, including mailbox membership and a personal mailbox;
+- open emails: a due matter of a shared mailbox with follow-up, waiting reason and worker, a personal
+  one for its owner only, nothing without a mailbox, a link to the same process id of another tenant,
+  and mail states unchanged;
 - stock planning with shortage and receipt, drafts, cancelled, deleted and foreign entries, the child
   tenant with the parent's stock, and roles without stock permission;
 - roles without the view permission of document types or contacts;

@@ -45,19 +45,21 @@ final class Application_Service_DocumentContext
 	 * - contact: the contact number the record carries (its contactid column); shown as link when the user may view
 	 *   contacts and exactly one contact of the owner tenant has it.
 	 * - messages: ['documentid', 'module', 'controller', 'contactid'] to list the latest messages of the record.
+	 * - matters: ['type', 'id'] of the record (Mail_Service_Links target) to list its open mail matters.
 	 * - tasks, stock: false to leave them out; rounds: chain rounds (DEEC_Document_Chain::ROUNDS by default).
 	 * 'documents' holds the visible types with total and active (not cancelled) other documents and rows; 'unresolved'
 	 * the seed numbers of a visible type that no document has ('missing') or several have ('ambiguous'); 'failed' is set
 	 * when a part could not be read. 'empty' tells that nothing but the record itself and its contact was found.
 	 * 'stock' holds the stock planning entries of the sales and purchase orders of the case.
-	 * @return array{documents: array, unresolved: array, tasks: ?array, stock: ?array, messages: ?array, contact: ?array, failed: bool, empty: bool, today: string}
+	 * 'matters' holds the open mail matters of the record as the open view of the inbox ranks them.
+	 * @return array{documents: array, unresolved: array, tasks: ?array, stock: ?array, matters: ?array, messages: ?array, contact: ?array, failed: bool, empty: bool, today: string}
 	 */
 	public function build(array $seeds, array $options = []): array
 	{
 		$current = (array)($options['current'] ?? []);
 		$currentType = (string)($current['type'] ?? '');
 		$currentId = (int)($current['id'] ?? 0);
-		$result = ['documents' => [], 'unresolved' => [], 'tasks' => null, 'stock' => null, 'messages' => null, 'contact' => null, 'failed' => false, 'empty' => true, 'today' => $this->today];
+		$result = ['documents' => [], 'unresolved' => [], 'tasks' => null, 'stock' => null, 'matters' => null, 'messages' => null, 'contact' => null, 'failed' => false, 'empty' => true, 'today' => $this->today];
 		$numbers = $found = [];
 		try {
 			$chain = (new DEEC_Document_Chain($this->db))->resolve($seeds, (int)($options['rounds'] ?? DEEC_Document_Chain::ROUNDS));
@@ -90,6 +92,7 @@ final class Application_Service_DocumentContext
 		if ((int)($options['contact'] ?? 0) > 0) $readers['contact'] = fn() => $this->contact((int)$options['contact']);
 		if (($options['tasks'] ?? true) !== false) $readers['tasks'] = fn() => $this->tasks($numbers, $currentType === 'task' ? $currentId : 0);
 		if (($options['stock'] ?? true) !== false) $readers['stock'] = fn() => $this->stock($found);
+		if (!empty($options['matters'])) $readers['matters'] = fn() => $this->matters((array)$options['matters']);
 		if (!empty($options['messages'])) $readers['messages'] = fn() => $this->messages((array)$options['messages']);
 		foreach ($readers as $key => $reader) {
 			try {
@@ -99,7 +102,7 @@ final class Application_Service_DocumentContext
 				$result['failed'] = true;
 			}
 		}
-		$result['empty'] = !array_filter($result['documents'], fn($section) => $section['total'] > 0) && !$result['unresolved'] && !$result['tasks'] && !$result['stock'] && !$result['messages'] && !$result['failed'];
+		$result['empty'] = !array_filter($result['documents'], fn($section) => $section['total'] > 0) && !$result['unresolved'] && !$result['tasks'] && !$result['stock'] && !$result['matters'] && !$result['messages'] && !$result['failed'];
 		return $result;
 	}
 
@@ -194,6 +197,18 @@ final class Application_Service_DocumentContext
 		}
 		unset($row);
 		return ['total' => $total, 'rows' => $rows];
+	}
+
+	/**
+	 * Open mail matters of the record (Mail_Service_Links::matters()): messages assigned to it that the open view of the
+	 * inbox lists for the user, with its rank; the service applies mailbox access, view permission and tenant.
+	 */
+	private function matters(array $object): ?array
+	{
+		if (!DEEC_Mail_Access::context()) return null;
+		$object = ['type' => (string)($object['type'] ?? ''), 'id' => (int)($object['id'] ?? 0)];
+		$open = (new Mail_Service_Links())->matters($object, self::LIMIT);
+		return $open['total'] ? ['total' => (int)$open['total'], 'rows' => $open['rows'], 'origin' => $object['type'] . ':' . $object['id']] : null;
 	}
 
 	/** The latest messages of the record as its messages tab lists them (Contacts_Model_Get, Mail_Service_Links), with the same permissions. */

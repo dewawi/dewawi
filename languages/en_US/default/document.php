@@ -283,4 +283,7 @@
 	'DOCUMENT_CONTEXT_STOCK_AVAILABLE_FROM' => 'sufficient from %s',
 	'DOCUMENT_CONTEXT_STOCK_NO_DATE' => 'no date with sufficient stock in sight',
 	'DOCUMENT_CONTEXT_MORE_STOCK' => '%d more planning entries',
+	'DOCUMENT_CONTEXT_OPEN_MAIL' => 'Open emails',
+	'DOCUMENT_CONTEXT_MORE_MAIL' => '%d more open emails',
+	'DOCUMENT_CONTEXT_WORKER' => 'being handled by %s',
 );

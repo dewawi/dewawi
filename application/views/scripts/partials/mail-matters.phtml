@@ -1,0 +1,41 @@
+<?php
+// Open mail matters of a record (Mail_Service_Links::matters()), one entry per message as the open view of the inbox
+// ranks it: subject with the way to the message and back to the record, rank, deadline or follow-up, what we wait for,
+// who works on it, receipt, sender and mailbox. Shared by the related information of records and the contact overview;
+// the caller renders heading, count and "more" in its own section.
+// Parameters: rows (matters()['rows']), origin ('type:id' of the record), classes (['list', 'item', 'meta'] of the section).
+$rows = (array)$this->rows;
+if (!$rows) return;
+$classes = (array)$this->classes + ['list' => '', 'item' => '', 'meta' => ''];
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key, ...$args) => $args ? vsprintf((string)$this->translate($key), $args) : (string)$this->translate($key);
+$day = static function ($value): string {
+	$date = is_string($value) ? DateTimeImmutable::createFromFormat('!Y-m-d', substr($value, 0, 10)) : false;
+	return $date && $date->format('Y') > '1000' ? $date->format('d.m.Y') : '';
+};
+$zone = new DateTimeZone(date_default_timezone_get());
+$tones = ['due' => 'cancelled', 'urgent' => 'warning', 'reply' => 'warning', 'work' => 'info', 'waiting' => 'default', 'check' => 'check'];
+$origin = is_string($this->origin) ? $this->origin : '';
+?>
+<ul class="<?php echo $e($classes['list']); ?>" data-mail-matters>
+<?php foreach ($rows as $row) :
+	$rank = in_array($row['rank'] ?? null, Mail_Model_Inbox::OPEN_RANKS, true) ? (string)$row['rank'] : '';
+	$subject = trim((string)($row['subject'] ?? '')) !== '' ? (string)$row['subject'] : $t('MAIL_NO_SUBJECT');
+	$waiting = ($row['need'] ?? '') === 'waiting' && in_array($row['waitingon'] ?? '', ['customer', 'supplier', 'internal'], true) ? 'MAIL_FOLLOW_NEED_WAITING_' . strtoupper($row['waitingon']) : '';
+	$received = !empty($row['receivedutc']) ? (new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC')))->setTimezone($zone)->format('d.m.Y H:i') : ''; ?>
+	<li class="<?php echo $e($classes['item']); ?>" data-mail-rank="<?php echo $e($rank); ?>">
+		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true)
+			. ($origin !== '' ? '?' . http_build_query(['origin' => $origin]) : '')); ?>"><?php echo $e($subject); ?></a>
+		<?php if ($rank !== '') : ?><span class="dw-badge dw-badge--<?php echo $e($tones[$rank]); ?>"><?php echo $e($t('MAIL_OPEN_CHIP_' . strtoupper($rank))); ?></span><?php endif; ?>
+		<span class="<?php echo $e($classes['meta']); ?>"><?php echo $e(implode(' · ', array_filter([
+			$day($row['deadline'] ?? null) !== '' ? $t('MAIL_OPEN_DEADLINE_DAY', $day($row['deadline'])) : '',
+			$day($row['followup'] ?? null) !== '' ? $t('MAIL_OPEN_FOLLOWUP', $day($row['followup'])) : '',
+			$waiting !== '' ? $t($waiting) : '',
+			!empty($row['worker']) ? $t('DOCUMENT_CONTEXT_WORKER', (string)$row['worker']) : '',
+			$received,
+			(string)(($row['fromname'] ?? '') ?: ($row['fromaddress'] ?? '')),
+			(string)($row['mailbox'] ?? ''),
+		]))); ?></span>
+	</li>
+<?php endforeach; ?>
+</ul>

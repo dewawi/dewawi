@@ -19,6 +19,7 @@ spl_autoload_register(static function(string $class): void {
 });
 require_once $root . '/library/DEEC/Site/Context.php';
 require_once $root . '/application/modules/shops/views/helpers/SiteMetadata.php';
+require_once $root . '/application/modules/mail/models/Inbox.php';
 
 $checks = 0;
 $failures = [];
@@ -167,6 +168,10 @@ $context = ['failed' => false, 'empty' => false, 'today' => '2026-12-13', 'unres
 	'stock' => ['total' => 1, 'rows' => [['id' => 1, 'type' => 'reservation', 'quantity' => 2, 'fulfilled' => 0, 'planningdate' => '2026-12-30', 'dateconfirmed' => 0, 'status' => 'planned',
 		'referencetype' => 'salesorder', 'number' => 51001, 'sku' => $mark('sku'), 'itemtitle' => $mark('item'), 'warehouse' => $mark('warehouse'), 'module' => 'items',
 		'controller' => 'stockplanning', 'action' => 'view', 'remaining' => 2, 'availability' => ['shortage' => 1, 'earliestDate' => null]]]],
+	'matters' => ['total' => 2, 'origin' => 'process:1', 'rows' => [['id' => 2, 'subject' => $mark('mattersubject'), 'fromname' => $mark('mattersender'), 'fromaddress' => 'a@example.test',
+		'receivedutc' => '2026-12-13 08:00:00', 'mailbox' => $mark('mailbox'), 'rank' => 'due', 'deadline' => '2026-12-14', 'followup' => null, 'need' => 'waiting', 'waitingon' => 'customer', 'worker' => $mark('worker')],
+		['id' => 3, 'subject' => '', 'fromname' => '', 'fromaddress' => $mark('matteraddress'), 'receivedutc' => '2026-12-13 07:00:00', 'mailbox' => 'Info', 'rank' => "x\"><svg onload=alert('xss-ctx-rank')>",
+		'deadline' => null, 'followup' => null, 'need' => null, 'waitingon' => null, 'worker' => null]]],
 	'messages' => ['total' => 2, 'origin' => 'process:1', 'rows' => [['source' => 'sent', 'subject' => $mark('subject'), 'messagesent' => '2026-12-13 10:00:00', 'recipient' => $mark('recipient')],
 		['source' => 'mailbox', 'id' => 1, 'subject' => $mark('mailsubject'), 'receivedutc' => '2026-12-13 09:00:00', 'direction' => 'in', 'fromname' => $mark('sender'), 'fromaddress' => 'a@example.test']]]];
 $positions = [['id' => 1, 'sku' => '<b>S</b>', 'title' => "Titel <img src=x onerror=alert('xss-pos')>", 'description' => $storedText, 'price' => '1,00', 'quantity' => '2', 'uom' => 'Stk']];
@@ -183,8 +188,9 @@ foreach (['tasks' => ['task', 'task/view.phtml'], 'processes' => ['process', 'pr
 	$html = $render($module . ' view', $view->render($template), 'css/ui.css');
 	check(substr_count($html, $richExpected) === 2, ucfirst($module) . ' header and footer lost their formatting');
 	if ($module === 'processes') {
-		foreach (['doc', 'task', 'responsible', 'sku', 'item', 'warehouse', 'subject', 'recipient', 'mailsubject', 'sender', 'contact'] as $name)
+		foreach (['doc', 'task', 'responsible', 'sku', 'item', 'warehouse', 'subject', 'recipient', 'mailsubject', 'sender', 'contact', 'mattersubject', 'mattersender', 'matteraddress', 'mailbox', 'worker'] as $name)
 			check(str_contains($html, 'xss-ctx-' . $name) && !str_contains($html, "<svg onload=alert('xss-ctx-" . $name), "Process context does not escape its $name");
+		check(!str_contains($html, 'xss-ctx-rank') && substr_count($html, 'data-mail-rank="due"') === 1, 'Process context shows an open email rank it does not know');
 	}
 	check(str_contains($html, $textExpected) && str_contains($html, 'Kunde &lt;img') && str_contains($html, 'Titel &lt;img') && str_contains($html, $descriptionExpected)
 		&& substr_count($html, ' &lt;img src=x onerror=alert(') === 21, ucfirst($module) . ' plain fields are not escaped');
