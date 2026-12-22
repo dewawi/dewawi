@@ -219,7 +219,7 @@ def main():
     parser.add_argument('--shared', type=Path, default=Path(__file__).resolve().parents[1], help='shared checkout with the locks')
     parser.add_argument('--timeout', type=float, default=3600, help='seconds the suite may run after it got the lock')
     parser.add_argument('--grace', type=float, default=120, help='seconds between SIGINT, SIGTERM and SIGKILL')
-    parser.add_argument('--pilot', action='store_true', help='pilot of two parallel runs (separately agreed measurements only)')
+    parser.add_argument('--pilot', action='store_true', help='run in one of two parallel test slots (not for the serial suites of tests/README.md)')
     parser.add_argument('--report', type=Path, help='append the measurement as one JSON line to this file')
     parser.add_argument('--log', type=Path, help='also write the output of the suite to this file, each line with its time')
     parser.add_argument('--keep', action='store_true', help='keep the run directory and new directories of the run')

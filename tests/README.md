@@ -43,7 +43,7 @@ Put a time limit inside the lock, so waiting for the lock does not count against
 flock "$(git -C "$shared" rev-parse --absolute-git-dir)/dewawi-tests.lock" timeout -s INT -k 120 1800 python3 -B tests/install/migrations.py
 ```
 
-Running independent suites at the same time is technically possible once every harness follows the isolation rules above, but it is not enabled yet; that requires a separate decision by the user. A pilot with two slots is prepared, see [Pilot: two parallel runs](#pilot-two-parallel-runs) and the [measurements](#measurements-december-2026). `tests/mail/run.py` takes about 19 minutes, one core and up to 3.8 GB.
+Two independent suites may run at the same time through the two test slots of `tests/run.py --pilot` (released by the user in December 2026 as a controlled pilot), see [Pilot: two parallel runs](#pilot-two-parallel-runs) and the [measurements](#measurements-december-2026). Every other run, including the `flock` line above, keeps the lock exclusively, and the suites listed there stay serial. `tests/mail/run.py` takes about 19 minutes, one core and up to 3.8 GB.
 
 ## Runner
 
@@ -75,14 +75,12 @@ The runner starts one suite. Steps of a chain (see [Suite chains and sub-steps](
 
 ## Pilot: two parallel runs
 
-Only for measurements agreed with the release session, until the user decides about parallel runs. `tests/run.py --pilot` holds `dewawi-tests.lock` **shared** and one of `dewawi-tests-slot1.lock` and `dewawi-tests-slot2.lock` exclusively and exports `DEWAWI_TEST_SLOT=1|2`. So:
+Released for all sessions as a controlled pilot with two slots. `tests/run.py --pilot` holds `dewawi-tests.lock` **shared** and one of `dewawi-tests-slot1.lock` and `dewawi-tests-slot2.lock` exclusively and exports `DEWAWI_TEST_SLOT=1|2`. So:
 
 - a pilot run and an ordinary run (exclusive lock, also the `flock` line) never overlap;
 - at most two pilot runs overlap; a third waits for a free slot.
 
-Suites that measure times or concurrency stay serial (ordinary lock), also during a pilot, so no tolerance has to be widened: the security suites `auth-http.py`, `tenant-access-http.py`, `csrf-http.py`, `session-http.py` and `route-canonical-http.py`, and tests with wall-clock limits such as `tests/items/envelope-public-db.php` and `tests/items/selection-public-concurrency-db.php` (through their parents).
-
-Before parallel runs are enabled for everybody: every harness of the affected suites follows [Test runs](#test-runs), the pilot pairs below pass unchanged, and the user agrees. Until then the lock rules above stay binding.
+Suites that measure times or concurrency run without `--pilot` (ordinary, exclusive lock), so no tolerance has to be widened: the security suites `auth-http.py`, `tenant-access-http.py`, `csrf-http.py`, `session-http.py` and `route-canonical-http.py`, and `tests/items/technical-data.py`, whose steps `envelope-public-db.php` and `selection-public-concurrency-db.php` have wall-clock limits. Run a suite with `--pilot` only if its harness follows [Test runs](#test-runs); a suite that fails only beside another run goes back to the ordinary lock and is reported to the test infrastructure session. Each suite's own `--timeout` and the lock and commit rules above stay as they are.
 
 ## Measurements (December 2026)
 
