@@ -63,9 +63,12 @@ def request(path, data=None, ajax=False):
 def check_erp_layout(text, detail=False):
     check('dw-app-shell' in text and 'dw-topbar__nav' in text, 'Production ERP layout/navigation missing')
     check(re.search(r'<a class="dw-nav-dropdown__link is-active" href="/shops/order">', text), 'Shop order navigation entry missing or inactive')
-    breadcrumbs = re.search(r'<div class="dw-breadcrumbs" id="breadcrumbs">(.*?)</div>', text, re.S)
+    breadcrumbs = re.search(r'<nav class="dw-breadcrumbs" id="breadcrumbs"[^>]*>(.*?)</nav>', text, re.S)
     check(breadcrumbs is not None, 'ERP breadcrumbs missing')
-    check('href="/"' in breadcrumbs[1] and 'href="/shops"' in breadcrumbs[1] and 'href="/shops/order"' in breadcrumbs[1], 'ERP breadcrumb hierarchy/links incorrect')
+    # The group is named as in the main menu; /shops is the public shop and is not linked from the ERP trail. The current
+    # page ends the trail unlinked, so the order list is linked from a detail page only.
+    check('href="/"' in breadcrumbs[1] and 'href="/shops"' not in breadcrumbs[1].replace('href="/shops/order"', '') and 'aria-current="page"' in breadcrumbs[1]
+          and ('href="/shops/order"' in breadcrumbs[1]) == detail, 'ERP breadcrumb hierarchy/links incorrect')
     check('breadcrumb-item' not in breadcrumbs[1] and 'BreadcrumbList' not in text, 'Public SEO breadcrumbs leaked into ERP')
     check(('dw-page-layout--detail' in text) == detail, 'Wrong ERP list/detail layout')
 
