@@ -169,6 +169,9 @@ $document('salesorder', ['salesorderid' => 61010, 'title' => 'Kindauftrag', 'sal
 $document('salesorder', ['salesorderid' => 51010, 'title' => 'Fremdauftrag', 'salesorderdate' => $day(-3), 'clientid' => 2]);
 // A task of contact 31003 about order 51010: the order's page lists it, the task's page shows the order.
 $task('Lieferung abstimmen', $day(20), ['contactid' => 31003, 'salesorderid' => 51010]);
+// Campaigns for their view page: a completed one opens there only, a running one.
+$row('campaign', ['id' => 801, 'title' => 'Abgeschlossene Aktion', 'state' => 105, 'completed' => 1, 'clientid' => 1, 'deleted' => 0]);
+$row('campaign', ['id' => 802, 'title' => 'Laufende Aktion', 'state' => 101, 'clientid' => 1, 'deleted' => 0]);
 // 3,000 historical documents of the contact: cancelled quotes and issued invoices.
 $db->beginTransaction();
 for ($i = 0; $i < 1500; $i++) {
@@ -600,6 +603,26 @@ php_admin_flag log_errors on
     driver.navigate(base + '/contacts/contact/view/id/3001')
     check(js("return !!document.querySelector('[data-contact-overview]') && !document.querySelector('[data-contact-overview-section-key=processes]')"), 'Otto: read view')
     shot('overview-view-otto')
+    # The view pages show the files tab: the documents block and, for a contact, its issued documents a page at a time under
+    # the user's rights (Otto views quotes only), never the legacy file manager (it changes files).
+    for who, path, issued in [('ov-otto', '/contacts/contact/view/id/3001', True), ('ov-anna', '/campaigns/campaign/view/id/801', False), ('ov-anna', '/campaigns/campaign/view/id/802', False)]:
+        for width in [1280, 390]:
+            label = f'{path} {width}'
+            sign_in(who, 'de_DE')
+            driver.emulate_viewport(width)
+            driver.navigate(base + path)
+            driver.wait("return document.readyState === 'complete'", 10)
+            check(js("return location.pathname") == path, f'{label}: left the view for ' + js("return location.pathname"))
+            check(js("return !!document.querySelector('.dw-tabs__link[href=\"#tabfiles\"]')"), f'{label}: no files tab')
+            js("document.querySelector('.dw-tabs__link[href=\"#tabfiles\"]').click()")
+            driver.wait("var s = document.querySelector('#tabfiles .dw-record-documents'); return !!s && s.getAttribute('aria-busy') !== 'true'", 15)
+            if issued:
+                driver.wait("var b = document.querySelector('#tabfiles [data-contact-document-files]'); return !!b && b.getAttribute('data-loaded') === '1'", 15)
+                check(js("return document.querySelectorAll('#tabfiles .dw-contact-document-files tbody tr').length") == 25, f'{label}: not 25 issued documents')
+                check(js("return document.querySelector('#tabfiles .dw-contact-document-files').innerText.indexOf('Rechnung') < 0"), f'{label}: invoices without the right')
+            check(js("return !document.querySelector('iframe[src*=\"dialog.php\"]')"), f'{label}: legacy file manager in the view')
+            check(js("return document.documentElement.scrollWidth <= window.innerWidth + 1"), f'{label}: overflow')
+            shot('view-files-' + path.strip('/').replace('/', '-') + f'-{width}')
     if os.environ.get('DEWAWI_OVERVIEW_SCREENSHOTS'):
         shutil.copytree(shots, os.environ['DEWAWI_OVERVIEW_SCREENSHOTS'], dirs_exist_ok=True)
     log = php_log.read_text() if php_log.exists() else ''
