@@ -802,13 +802,22 @@ class DEEC_List
 			. ' class="dw-select-id check-id"'
 			. ' name="ids[]"'
 			. ' value="' . $this->escapeAttr($id) . '"'
-			. ' data-select-id="' . $this->escapeAttr($id) . '">';
+			. ' data-select-id="' . $this->escapeAttr($id) . '"'
+			. ' aria-label="' . $this->escapeAttr($this->selectLabel($item)) . '">';
 	}
 
 	public function renderSelectAllCheckbox(): string
 	{
 		return '<input type="checkbox"'
-			. ' class="checkall">';
+			. ' class="checkall"'
+			. ' aria-label="' . $this->escapeAttr($this->translate('TOOLBAR_SELECT_ALL')) . '">';
+	}
+
+	// Screen readers name the row a check box selects by its title, or its name for contacts.
+	protected function selectLabel($item): string
+	{
+		$name = trim((string)$this->getFieldValue($item, 'title', '')) ?: trim((string)$this->getFieldValue($item, 'name1', ''));
+		return $this->translate('TOOLBAR_SELECT') . ($name !== '' ? ': ' . $name : '');
 	}
 
 	protected function renderTextCell($item, array $column)
