@@ -1,0 +1,17 @@
+<?php
+$this->title = $this->form->getValue('title');
+$this->headTitle($this->title);
+echo $this->Messages();
+// Readers see the item's fields read-only and its documents. Stock bookings, variants, options, attributes, images and
+// the shop assignment are edited on the edit page and stay there.
+echo $this->form->renderForm([
+	'id' => 'item',
+	'activeTab' => $this->activeTab,
+	'tabs' => [
+		'overview' => ['title' => 'TABS_OVERVIEW'],
+		'prices' => ['title' => 'TABS_PRICES'],
+		'details' => ['title' => 'TABS_DETAILS'],
+		'shop' => ['title' => 'TABS_SHOP'],
+		'files' => ['title' => 'TABS_FILES', 'html' => $this->RecordDocuments('items', 'item', $this->id)],
+	],
+]);
