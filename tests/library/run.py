@@ -11,6 +11,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.request
 
 # Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
 signal.signal(signal.SIGTERM, signal.default_int_handler)
@@ -42,12 +44,23 @@ try:
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
-    web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/library/router.php')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(100):
-        with socket.socket() as sock:
-            if sock.connect_ex(('127.0.0.1', port)) == 0:
-                break
-        time.sleep(.05)
+    # Several workers: a page loads its styles and scripts while the import sends its parts. Ready once the server on the
+    # port answers with this run's folder: a neighbouring run that took the port in between does not.
+    web = subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', str(root/'tests/library/router.php')], env=dict(env, PHP_CLI_SERVER_WORKERS='4'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(200):
+        if web.poll() is not None:
+            raise RuntimeError(f'The test server did not start on port {port}')
+        try:
+            with urllib.request.urlopen(f'http://127.0.0.1:{port}/ping', timeout=2) as answer:
+                if answer.read().decode() == work.name:
+                    break
+            raise RuntimeError(f'Port {port} is served by another run')
+        except urllib.error.HTTPError:
+            raise RuntimeError(f'Port {port} is served by another run')
+        except (urllib.error.URLError, ConnectionError):
+            time.sleep(.05)
+    else:
+        raise RuntimeError(f'The test server on port {port} does not answer')
     if '--performance' in sys.argv:
         # A large synthetic stock: the services, then the choice of a record over HTTP (median of five).
         subprocess.run(['php', str(root/'tests/library/performance.php')] + [a for a in sys.argv[1:] if a != '--performance'], check=True, env=env)
