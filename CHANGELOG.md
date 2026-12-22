@@ -94,6 +94,12 @@ Migrationsübergang 1.2.1 → 1.2.2.
   die Kontaktmaske wartet so auch bei umfangreichen Kundenhistorien nicht mehr darauf (3.000 Belege: Verlauf in
   rund 0,3 s beim Öffnen). Während des Ladens und bei einem Fehler zeigt der Reiter einen Hinweis; „Alle anzeigen“
   der Übersicht „Aktuell“ führt direkt in den passenden Abschnitt.
+- Updates: Den Betreiber der Installation nach Migration 038 bestimmt der Serverbetreiber jetzt mit einem Befehl statt
+  mit einer Datenbankanweisung: `php tools/designate-operator.php` zeigt Betreiber und mögliche Konten,
+  `--user=<Nummer>` bestimmt nach Bestätigung genau dieses aktive Administratorkonto eines bestehenden Mandanten. Andere
+  Konten, ein laufendes oder unklares Update und Aufrufe über das Web werden ohne Änderung abgewiesen; die
+  Datenbankanweisung bleibt für Installationen ohne Terminal. Siehe
+  [Betreiber der Installation](docs/operators.md#assignment).
 
 ### Fehlerbehebungen
 

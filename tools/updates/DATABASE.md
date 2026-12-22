@@ -534,8 +534,10 @@ technical tools (`tools/migrate.php` included, not `tools/update-hosting.php`) a
 refused as maintenance. The check reads the migration history: a database without
 it, or whose schema was imported by hand without recording 038, is not held in
 maintenance, but its administrators still get no operator rights until one is
-designated. The server operator then designates at least one active administrator with the
-database statement in [operators](../../docs/operators.md). The next request finds
+designated. The server operator then designates at least one active administrator with
+`php tools/designate-operator.php --user=<id>` in the installation directory, or without a terminal with the
+database statement in [operators](../../docs/operators.md). The command passes the maintenance gate like an ordinary
+request but runs during this one maintenance (any other refuses it) and does not end it. The next request finds
 the designated operator and ends this maintenance by itself; no login is needed,
 which maintenance would refuse anyway. If stored SMTP passwords still need an
 explicit release, maintenance is not marked: designate the account of the

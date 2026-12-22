@@ -1,5 +1,23 @@
 # M2G verification and operating boundaries
 
+## Operator designation command (1.2.2): 2026-12-21
+
+`update-operator-tool.py` (`update-worker.py --operator-tool-only`) installs 1.1.9 with
+its own installer, updates it with the code under test and runs
+`tools/designate-operator.php` in the operator wait of 038: before 038 it refuses; the
+listing shows only active administrators of existing tenants; malformed, repeated or
+unknown arguments, inactive, deleted and non-administrator accounts, administrators of
+a deleted or missing tenant and unknown numbers are refused alike without a change;
+without a terminal only `--confirm` confirms, in a terminal (pty) only `yes`. Another
+maintenance and a held update gate (bounded lock wait) refuse it with `Maintenance
+unavailable`; a wrong database password gives the fixed message without account,
+password or path. Over Apache the command answers 403 with the shipped `.htaccess` and
+404 without any body when `.htaccess` is ignored (`register_argc_argv` on), without a
+change. The designation changes only `systemoperator` and `modified` (tenant time zone)
+of the named account, logs it, keeps the maintenance until the next request ends it,
+answers a repetition with exit 4 and later designates a second operator in normal
+operation.
+
 ## Patch releases without SQL (U6): 2026-12-21
 
 `update-patch.py` (also `update-worker.py --patch-only`) labels the code one and

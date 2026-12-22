@@ -277,7 +277,12 @@ class DEEC_UpdateMaintenance
         $this->sync();
     }
 
-    public static function enter(array $options, bool $updateRoute = false, ?string $root = null, array $database = []): void
+    /**
+     * Admits a request (or a terminal command) or refuses it. $designation is tools/designate-operator.php: it enters as an
+     * ordinary request with its lease, but is what operator_required waits for and runs during the maintenance that waits
+     * only for an operator (any other maintenance still refuses it).
+     */
+    public static function enter(array $options, bool $updateRoute = false, ?string $root = null, array $database = [], bool $designation = false): void
     {
         try {
             $db = null;
@@ -286,14 +291,14 @@ class DEEC_UpdateMaintenance
                 $params = $database['params']; $params['persistent'] = false; $params['driver_options'][PDO::ATTR_PERSISTENT] = false;
                 $db = Zend_Db::factory($database['adapter'], $params);
                 // Normal operation after migration 038 waits for an explicitly designated operator, whichever path ran it.
-                if (!$updateRoute && !DEEC_UpdateDatabase::operatorReady($db)) throw new RuntimeException('operator_required');
+                if (!$updateRoute && !$designation && !DEEC_UpdateDatabase::operatorReady($db)) throw new RuntimeException('operator_required');
                 if ((new DEEC_UpdateDatabase($db))->exists()) throw new RuntimeException('configuration');
             }
             if (self::mode($options) === 'database') {
                 $base = getenv('DEWAWI_GOBD_REPORT_DIR');
                 if ($base && self::present($base . '/dewawi-updates-' . substr(hash('sha256', $root ?? dirname(__DIR__, 2)), 0, 32))) throw new RuntimeException('storage_conflict');
                 require_once __DIR__ . '/UpdateDatabase.php';
-                DEEC_UpdateDatabase::enter($database, $updateRoute);
+                DEEC_UpdateDatabase::enter($database, $updateRoute, $designation);
                 return;
             }
             $selection = self::storage($options, $root ?? dirname(__DIR__, 2));
@@ -310,7 +315,8 @@ class DEEC_UpdateMaintenance
                 // An execution holds the gate exclusively, so none runs now; a parallel request may have ended it already.
                 if (DEEC_SystemOperator::count($db) > 0) try { $gate->end(); } catch (Throwable $e) {}
             }
-            if ($gate->maintenance() && !$updateRoute) { self::release(); throw new RuntimeException('maintenance'); }
+            $maintenance = $gate->maintenance();
+            if ($maintenance && !$updateRoute && !($designation && ($maintenance['awaiting'] ?? null) === 'operator')) { self::release(); throw new RuntimeException('maintenance'); }
         } catch (Throwable $e) {
             if (!$updateRoute) throw $e;
             self::$blocked = true;
@@ -323,7 +329,7 @@ class DEEC_UpdateMaintenance
             && in_array($request->getActionName(), ['index', 'initialize', 'maintenance', 'prepare', 'approve', 'execute', 'finish', 'check', 'run', 'cancel'], true));
     }
 
-    public static function protectInstallation(string $root): void
+    public static function protectInstallation(string $root, bool $designation = false): void
     {
         if (self::$lease) return;
         if (!is_file($root . '/configs/database.ini')) return;
@@ -342,7 +348,7 @@ class DEEC_UpdateMaintenance
             $environment = getenv('APPLICATION_ENV') ?: 'production';
             $config = $all->get($environment) ?? ($environment === 'development' ? $all->get('production') : null);
             if (!$config) throw new RuntimeException('configuration');
-            self::enter($config->get('systemUpdates') ? $config->systemUpdates->toArray() : [], false, $root, $config->resources->db->toArray());
+            self::enter($config->get('systemUpdates') ? $config->systemUpdates->toArray() : [], false, $root, $config->resources->db->toArray(), $designation);
         } catch (Throwable $e) { self::refuse($e); }
         finally { restore_error_handler(); set_include_path($includePath); }
     }
@@ -351,7 +357,7 @@ class DEEC_UpdateMaintenance
     const REASONS = [
         'maintenance' => 'A system update is running or awaiting completion; try again later.',
         'busy' => 'A system update is running or awaiting completion; try again later.',
-        'operator_required' => 'No operator of the installation is designated yet; see docs/operators.md.',
+        'operator_required' => 'No operator of the installation is designated yet; designate one with php tools/designate-operator.php, see docs/operators.md.',
         'configuration' => 'The update configuration or the database connection is not usable; check configs/database.ini.',
         'storage_conflict' => 'The update state storage is unavailable or inconsistent; see tools/updates/HOSTING.md.',
         'storage_incomplete' => 'The update state storage is unavailable or inconsistent; see tools/updates/HOSTING.md.',

@@ -100,6 +100,9 @@ def run(c):
     if '--patch-only' in sys.argv:
         runpy.run_path(str(c['ROOT']/'tests/admin/update-patch.py'))['run'](c, locals())
         return
+    if '--operator-tool-only' in sys.argv:
+        runpy.run_path(str(c['ROOT']/'tests/admin/update-operator-tool.py'))['run'](c, locals())
+        return
     mode=subprocess.check_output(['php','-r','require $argv[1]."/library/DEEC/UpdateMaintenance.php"; echo DEEC_UpdateMaintenance::mode([]);',str(source)],text=True)
     check(mode=='database','Unconfigured installation does not select database storage')
     orphan_base=work/'orphan-reports'; orphan_base.mkdir()

@@ -44,7 +44,7 @@ class DewawiDatabaseUpdates
     }
 
     // Terminal instruction while a completed update waits for the explicit designation of an operator.
-    public const OPERATOR_REQUIRED = 'no operator of the installation is designated yet. Maintenance stays active until the server operator designates at least one active administrator as operator with the database statement in docs/operators.md; the next request then ends maintenance by itself.';
+    public const OPERATOR_REQUIRED = 'no operator of the installation is designated yet. Maintenance stays active until the server operator designates at least one active administrator as operator: in the installation directory with php tools/designate-operator.php, or with the database statement in docs/operators.md; the next request then ends maintenance by itself.';
 
     // Stable, user-facing error categories; anything unknown stays a generic verification failure.
     public const CODES = ['busy', 'authentication', 'rights', 'confirmation', 'evidence', 'expired', 'alternative', 'legacy', 'plan_changed', 'ambiguous', 'integrity', 'manual_review', 'verification',

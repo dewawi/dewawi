@@ -1,8 +1,10 @@
 # Designating the operator after 1.2.0/038 – concept for a simpler path
 
-Status 2026-12-21: concept only, **not implemented**. Changing how operators are designated needs an explicit business
-decision; until then the rule of [operators.md](operators.md) applies unchanged: after migration 038 the server
-operator designates at least one active administrator with a database statement, and normal operation waits for it.
+Status 2026-12-21: option 1 is implemented for 1.2.2 as `tools/designate-operator.php` ([operators](operators.md));
+the database statement stays for installations without a terminal. Options 2 and 4 are not implemented. Differences
+from the sketch below: without arguments the command lists (no `--list`), it reads `configs/database.ini` like the
+application and `tools/migrate.php`'s gate, and it passes the maintenance gate like an ordinary request (it runs
+during the maintenance that waits for an operator, any other maintenance or an update start refuses it).
 
 ## Why the explicit step exists
 
@@ -58,8 +60,8 @@ controls the server or its database, not from a role inside the application.
 | Steps for the server operator | open a database client | one command | none extra | copy a code |
 
 Binding for every variant (Security review): only explicitly named accounts become operators, nothing designates
-automatically, and administrator rights stay as they are. `tools/designate-operator.php` does not exist yet; options 1
-and 2 are implemented only after a separate approval, and 1.2.1 does not depend on them. Installations that already
+automatically, and administrator rights stay as they are. Option 1 was approved for 1.2.2 (see the status above);
+option 2 needs a separate approval, and 1.2.1 does not depend on either. Installations that already
 designated their operator (such as the production installation updated to 1.2.0) need none of this.
 
 ## Conditions for options 1 and 2 (Security review)

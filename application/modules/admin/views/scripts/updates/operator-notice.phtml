@@ -1,12 +1,18 @@
 <?php
 // Before migration 038: normal operation waits for an explicitly designated operator afterwards (docs/operators.md).
 $label = function(string $key, array $args = []): string { return $this->escape($this->translate($key, $args)); };
+$command = '# ' . $this->translate('UPDATES_OPERATOR_CANDIDATES') . "\nphp tools/designate-operator.php\n"
+    . '# ' . $this->translate('UPDATES_OPERATOR_DESIGNATE_ONE') . "\nphp tools/designate-operator.php --user=<" . $this->translate('UPDATES_OPERATOR_ACCOUNT') . '>';
 $statement = '-- ' . $this->translate('UPDATES_OPERATOR_CANDIDATES') . "\nSELECT id, username, name, clientid FROM user WHERE admin = 1 AND activated = 1 AND deleted = 0;\n"
     . '-- ' . $this->translate('UPDATES_OPERATOR_DESIGNATE') . "\nUPDATE user SET systemoperator = 1 WHERE id IN (...) AND admin = 1 AND activated = 1 AND deleted = 0;";
 ?>
 <div id="updates-operator-notice">
     <p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_OPERATOR_NOTICE', [(int)Zend_Registry::get('User')['id']]); ?></p>
     <details class="dw-system-updates__sql"><summary><?php echo $label('UPDATES_OPERATOR_STATEMENT'); ?></summary>
-        <textarea class="dw-update-command" rows="4" readonly spellcheck="false" aria-label="<?php echo $label('UPDATES_OPERATOR_STATEMENT'); ?>"><?php echo $this->escape($statement); ?></textarea>
+        <p><?php echo $label('UPDATES_OPERATOR_COMMAND_HINT'); ?></p>
+        <textarea class="dw-update-command" rows="4" readonly spellcheck="false" aria-label="<?php echo $label('UPDATES_OPERATOR_STATEMENT'); ?>"><?php echo $this->escape($command); ?></textarea>
+    </details>
+    <details class="dw-system-updates__sql"><summary><?php echo $label('UPDATES_OPERATOR_SQL'); ?></summary>
+        <textarea class="dw-update-command" rows="4" readonly spellcheck="false" aria-label="<?php echo $label('UPDATES_OPERATOR_SQL'); ?>"><?php echo $this->escape($statement); ?></textarea>
     </details>
 </div>

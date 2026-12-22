@@ -104,13 +104,13 @@ class DEEC_UpdateDatabase
         } finally { self::$exclusive = false; $gate->rollBack(); $gate->closeConnection(); }
     }
 
-    public static function enter(array $settings, bool $updateRoute): void
+    public static function enter(array $settings, bool $updateRoute, bool $designation = false): void
     {
         if (strtolower($settings['adapter'] ?? '') !== 'pdo_mysql') throw new RuntimeException('configuration');
         $params = $settings['params']; $params['persistent'] = false; $params['driver_options'][PDO::ATTR_PERSISTENT] = false;
         $db = Zend_Db::factory('Pdo_Mysql', $params); $store = new self($db);
         // Normal operation after migration 038 waits for an explicitly designated operator, whichever path ran it.
-        if (!$updateRoute && !self::operatorReady($db)) throw new RuntimeException('operator_required');
+        if (!$updateRoute && !$designation && !self::operatorReady($db)) throw new RuntimeException('operator_required');
         if (!$store->exists()) return;
         $control = $store->read('control');
         if (!$control || array_keys($control) !== ['format', 'installation', 'database'] || $control['format'] !== 1
@@ -131,7 +131,8 @@ class DEEC_UpdateDatabase
             if (DEEC_SystemOperator::count($db) > 0) { $store->finish($active); $active = $store->active(); }
         }
         self::$maintenance = $active !== null;
-        if (self::$maintenance && !$updateRoute) { self::release(); throw new RuntimeException('maintenance'); }
+        // The designation of an operator (DEEC_UpdateMaintenance::enter()) runs during the maintenance that waits for it.
+        if (self::$maintenance && !$updateRoute && !($designation && ($active['awaiting'] ?? null) === 'operator')) { self::release(); throw new RuntimeException('maintenance'); }
     }
 
     // Ends maintenance; with $row only while that exact row is still the maintenance (an own or stale start marker).

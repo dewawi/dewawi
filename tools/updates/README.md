@@ -188,8 +188,8 @@ the captured approving user's actual database row for `admin = 1`,
 and `deleted = 0`, independently of the web session. A job accepted before 038
 keeps running after it for the approving administrator only while no operator is
 designated yet. After 038 the worker reports `operator_required` until at least one
-active administrator is designated with the statement in
-[operators](../../docs/operators.md); designate before ending the maintenance window
+active administrator is designated with `php tools/designate-operator.php` or the
+statement in [operators](../../docs/operators.md); designate before ending the maintenance window
 (`read_only = 0`), otherwise every page still answers with maintenance. Revocation after approval
 blocks both not-yet-captured and already-captured queued requests, and the existing
 per-statement checks also detect revocation during execution. The root release

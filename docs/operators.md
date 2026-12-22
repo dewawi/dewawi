@@ -1,7 +1,7 @@
 # Operator of the installation and tenant administrators
 
-Status 2026-12-20 (development for 1.2.0, migrations `1.1.9-1.2.0/036-user-operator.sql` and
-`1.1.9-1.2.0/038-user-system-operator.sql`).
+Status 2026-12-21 (migrations `1.1.9-1.2.0/036-user-operator.sql` and `1.1.9-1.2.0/038-user-system-operator.sql` of
+release 1.2.0; the terminal command `tools/designate-operator.php` is development for 1.2.2).
 
 ## Roles
 
@@ -36,8 +36,25 @@ administrator, belongs to the first tenant or has the lowest ID, and the adminis
   - After 038 the approved update finishes, but normal operation waits for at least one active operator, whichever
     path ran 038 (browser, terminal, worker or `tools/migrate.php`): every page, cron and the protected technical tools
     answer with maintenance, the update page opens for designated operators only, and the terminal command and the
-    state of the update worker name the cause. The server operator then designates the operators once, after a
-    database backup:
+    state of the update worker name the cause. The server operator then designates the operators once, in a terminal
+    in the installation directory, as the account that owns the installation files:
+
+    ```sh
+    php tools/designate-operator.php              # lists the operators and the candidates
+    php tools/designate-operator.php --user=42    # shows account 42 and asks for confirmation
+    ```
+
+    The command (`tools/designate-operator.php`) accepts exactly one account number and changes only that account,
+    and only if it is an active, undeleted administrator of an existing tenant; every other account, a repeated or
+    unknown argument and a missing confirmation are refused alike and change nothing. It reads the database
+    connection of `configs/database.ini` (section `APPLICATION_ENV`, default `production`), asks in a terminal for
+    `yes` (in scripts `--confirm`) and writes a log line with the account number and time. Like an ordinary request
+    it waits for no update: it runs during the maintenance that waits for the designation, refuses during any other
+    maintenance or update start (`Maintenance unavailable`) and never ends a maintenance itself. Exit codes: 0
+    designated (or listed), 1 refused by maintenance, 2 refused, 3 database not usable, 4 already operator. Over the
+    web it does not run (the web server denies `tools/`, and the script ends outside the terminal).
+
+    Without a terminal (for example with only a database client of the hosting panel), after a database backup:
 
     ```sql
     -- Candidates: active administrators with their home tenant.
@@ -49,8 +66,9 @@ administrator, belongs to the first tenant or has the lowest ID, and the adminis
     The next request ends that maintenance by itself (see
     [database updates](../tools/updates/DATABASE.md#operator-of-the-installation-after-038)); no further release is
     needed.
-- **Further operators** are designated deliberately the same way, by whoever administers the database. There is no
-  field in the user form, as for the administrator flag itself; new and copied accounts are never operators.
+- **Further operators** are designated deliberately the same way, by whoever runs the server or administers the
+  database. There is no field in the user form, as for the administrator flag itself; new and copied accounts are
+  never operators.
 - **Withdrawing the role:** `UPDATE user SET systemoperator = 0 WHERE id IN (...);` keeping at least one active
   operator (otherwise the installation goes into maintenance, see below). Every change takes effect with the next
   request of the account.
@@ -63,7 +81,7 @@ administrator, belongs to the first tenant or has the lowest ID, and the adminis
 - The last active operator cannot be deactivated (`MESSAGES_USER_LAST_OPERATOR`; locking read against a parallel
   change); the own account cannot be deleted. An administrator moves accounts only into tenants it administers.
 - If all operators are lost anyway (e.g. by a direct database change), the whole installation, websites and shops
-  included, answers with maintenance until whoever administers the database designates one with the statement above;
+  included, answers with maintenance until the server operator designates one with the command or the statement above;
   the next request then ends it. This holds where the migration history records 038; a database without that record
   (no history, or a schema imported by hand) stays in operation, and its administrators get no operator rights until
   one is designated (`DEEC_UpdateDatabase::operatorReady()`, [database updates](../tools/updates/DATABASE.md#operator-of-the-installation-after-038)).
