@@ -2,7 +2,8 @@
 
 class Zend_View_Helper_TinyMCE extends Zend_View_Helper_Abstract
 {
-	public function TinyMCE($locale = null)
+	// $options replaces single editor options of the page, e.g. the elements an e-mail text may hold.
+	public function TinyMCE($locale = null, array $options = [])
 	{
 		$root = dirname(__DIR__, 3);
 		$base = $this->view->baseUrl() . '/library/TinyMCE';
@@ -32,6 +33,7 @@ class Zend_View_Helper_TinyMCE extends Zend_View_Helper_Abstract
 				'contextmenu' => '',
 			],
 		];
+		$config['options'] = array_replace($config['options'], $options);
 		if ($language === 'de') $config['options']['language_url'] = $base . '/langs/de.js?v=' . substr(hash_file('sha256', $root . '/library/TinyMCE/langs/de.js'), 0, 12);
 		$this->view->headScript()->appendFile($this->view->baseUrl() . '/js/editor.js?v=' . substr(hash_file('sha256', $root . '/js/editor.js'), 0, 12));
 		$this->view->headScript()->appendScript('DewawiEditor.configure(' . json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ');');

@@ -1,0 +1,11 @@
+<?php
+$row = $this->row;
+$problems = $row['problems'];
+if ($row['state'] === 'default') { echo '<span class="dw-badge dw-badge--default">' . $this->escape($this->translate('ADMIN_SITE_EMAIL_STATE_DEFAULT')) . '</span>'; return; }
+if ($row['state'] === 'invalid') {
+	echo '<span class="dw-badge dw-badge--warning dw-badge--wrap">' . $this->escape(sprintf($this->translate('ADMIN_SITE_EMAIL_STATE_INVALID'), $this->translate('ADMIN_SITE_EMAIL_SHORT_' . strtoupper($problems['errors'][0])))) . '</span>';
+	return;
+}
+$notice = Shops_Service_EmailTemplates::reported($problems);
+echo $notice ? '<span class="dw-badge dw-badge--warning dw-badge--wrap">' . $this->escape($this->translate('ADMIN_SITE_EMAIL_STATE_NOTICE')) . '</span>'
+	: '<span class="dw-badge dw-badge--info">' . $this->escape($this->translate('ADMIN_SITE_EMAIL_STATE_OWN')) . '</span>';

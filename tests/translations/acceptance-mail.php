@@ -14,6 +14,7 @@ class Shops_Model_DbTable_Emailtemplate
     }
 }
 require_once $root . '/application/controllers/helpers/Email.php';
+require_once $root . '/application/modules/shops/services/EmailTemplates.php';
 $method = new ReflectionMethod(Application_Controller_Action_Helper_Email::class, 'getEmailBody');
 $results = [];
 foreach (['de_DE', 'en_US'] as $locale) {

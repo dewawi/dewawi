@@ -218,13 +218,16 @@ class Admin_Service_ShopReadiness
 		$valid = DEEC_Filter::isValidEmail(DEEC_Filter::email((string)$shop['emailsender'])) && $host !== '' && strlen($host) <= 255
 			&& !preg_match('/[\x00-\x20\x7f]/', $host) && trim((string)$shop['smtpuser']) !== '' && $shop['smtpstate'] === 'ready';
 		$this->add('notifications', $valid ? 'ready' : 'blocked');
-		$controllers = [];
-		if (!empty($shop['checkoutenabled'])) $controllers[] = 'checkout';
-		if (!empty($shop['contactenabled']) || !empty($shop['checkoutenabled']) && !empty($shop['inquiryenabled'])) $controllers[] = 'contact';
-		if (!empty($shop['inquiryenabled'])) $controllers[] = 'inquiry';
-		$templates = $this->db->fetchAll($this->db->select()->from('emailtemplate', ['controller', 'subject', 'body'])->where('clientid = ?', $owner)->where('module = ?', 'shops')->where('controller IN (?)', $controllers));
-		foreach ($templates as $template) if (trim((string)$template['subject']) !== '' && trim((string)$template['body']) !== '') $controllers = array_diff($controllers, [$template['controller']]);
-		$this->add('templates', $controllers ? 'blocked' : 'ready', implode(', ', $controllers));
+		$controllers = Shops_Service_EmailTemplates::forSite($shop);
+		// Without an own template the shipped default text is sent; an own template is checked as it would be sent.
+		$invalid = $notices = [];
+		foreach ($controllers as $controller) {
+			$template = Shops_Service_EmailTemplates::stored($owner, $controller);
+			$problems = $template ? Shops_Service_EmailTemplates::problems($template, $controller) : null;
+			if ($problems && $problems['errors']) $invalid[] = $controller;
+			elseif ($problems && Shops_Service_EmailTemplates::reported($problems)) $notices[] = $controller;
+		}
+		$this->add('templates', $invalid ? 'blocked' : ($notices ? 'warning' : 'ready'), implode(', ', $invalid ?: $notices));
 	}
 
 	private function checkShipping(Shops_Service_ShippingConfiguration $shipping, array $shop, array $client, array $items): void

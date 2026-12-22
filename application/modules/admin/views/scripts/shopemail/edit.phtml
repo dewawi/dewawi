@@ -1,0 +1,76 @@
+<?php
+// One e-mail of the website: the text in use, its problems, the placeholders, saving and a preview with sample data.
+$t = fn(string $key): string => $this->escape($this->translate($key));
+$notification = $this->notification;
+$name = $this->translate('ADMIN_GOLIVE_TEMPLATE_' . strtoupper($notification));
+$this->title = $name;
+$this->headTitle($name);
+$email = DEEC_HtmlSanitizer::EMAIL;
+$elements = implode(',', array_map(static fn(string $tag): string => $tag . '[' . implode('|', $email['allowAttribs']) . ']', $email['allowTags']));
+echo $this->TinyMCE(null, ['valid_elements' => $elements, 'valid_styles' => ['*' => implode(',', $email['allowStyles'])], 'iframe_aria_text' => $name . ': ' . $this->translate('ADMIN_SITE_EMAIL_BODY')]);
+echo $this->Messages();
+$row = $this->notifications[$notification];
+$stored = $row['problems'];
+$errors = array_flip($this->errors);
+$message = function (string $code) use ($stored): string {
+	$text = $this->translate('ADMIN_SITE_EMAIL_ERROR_' . strtoupper($code));
+	if ($code === 'placeholders') return sprintf($text, '#' . implode('#, #', $this->unknown ?: ($stored['placeholders'] ?? [])) . '#');
+	if ($code === 'removed') return sprintf($text, implode(', ', $stored['removed']));
+	return $text;
+};
+$subject = new Zend_Form_Element_Text('subject', ['label' => $this->translate('ADMIN_SITE_EMAIL_SUBJECT'), 'id' => 'email-subject', 'maxlength' => 255,
+	'value' => $this->input['subject'] ?? $this->subject]);
+$body = new Zend_Form_Element_Textarea('body', ['label' => $this->translate('ADMIN_SITE_EMAIL_BODY'), 'id' => 'email-body', 'class' => 'editor', 'rows' => 16,
+	'value' => $this->input['body'] ?? $this->body]);
+foreach (['subject', 'subject_html', 'subject_length', 'subject_characters'] as $code) if (isset($errors[$code])) $subject->addError($message($code));
+foreach (['body', 'placeholders'] as $code) if (isset($errors[$code])) $body->addError($message($code));
+$back = $this->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'edit', 'id' => (int)$this->site['id']], null, true) . '#tabemails';
+$placeholders = function (string $placeholder): string {
+	if (preg_match('/^(BILLING|SHIPPING)_(.+)$/', $placeholder, $match)) return sprintf($this->translate('ADMIN_SITE_EMAIL_PH_' . $match[1]), $this->translate('ADMIN_SITE_EMAIL_FIELD_' . $match[2]));
+	return $this->translate('ADMIN_SITE_EMAIL_PH_' . $placeholder);
+};
+?>
+<div class="dw-site-email">
+	<h2><?php echo $this->escape($name); ?> · <?php echo $this->escape($this->site['title']); ?></h2>
+	<p><a href="<?php echo $this->escape($back); ?>"><?php echo $t('ADMIN_SITE_EMAIL_BACK'); ?></a></p>
+	<?php echo $this->partial('shopemail/_shared.phtml', ['emails' => $this->getVars()]); ?>
+	<?php if ($this->errors): ?>
+		<div class="dw-alert dw-alert--danger" role="alert"><div><p><?php echo $t('ADMIN_SITE_EMAIL_INVALID'); ?></p><ul><?php foreach ($this->errors as $code): ?><li><?php echo $this->escape($message($code)); ?></li><?php endforeach; ?></ul></div></div>
+	<?php elseif ($stored && $stored['errors']): ?>
+		<div class="dw-alert dw-alert--danger" role="alert"><div><p><?php echo $t('ADMIN_SITE_EMAIL_STORED_INVALID'); ?></p><ul><?php foreach ($stored['errors'] as $code): ?><li><?php echo $this->escape($message($code)); ?></li><?php endforeach; ?></ul></div></div>
+	<?php endif; ?>
+	<?php if (!$this->errors && $stored && $stored['notices']): ?>
+		<div class="dw-alert dw-alert--warning"><div><p><?php echo $t('ADMIN_SITE_EMAIL_STORED_NOTICE'); ?></p><ul><?php foreach ($stored['notices'] as $code): ?><li><?php echo $this->escape($message($code)); ?></li><?php endforeach; ?></ul></div></div>
+	<?php endif; ?>
+	<?php if ($this->undo): ?>
+		<form method="post" data-autosave="false" class="dw-site-email__undo"><p><?php echo $t('ADMIN_SITE_EMAIL_RESET_DONE'); ?>
+			<button type="submit" name="operation" value="restore" class="dw-btn dw-btn--sm"><?php echo $t('ADMIN_SITE_EMAIL_RESTORE'); ?></button></p></form>
+	<?php endif; ?>
+	<p class="dw-site-tab__info"><?php echo $t($this->own ? 'ADMIN_SITE_EMAIL_OWN_INFO' : 'ADMIN_SITE_EMAIL_DEFAULT_INFO'); ?></p>
+	<form method="post" data-autosave="false" class="dw-site-email__form" id="site-email-form">
+		<?php echo $this->FormField($subject); ?>
+		<?php echo $this->FormField($body); ?>
+		<details class="dw-site-email__placeholders">
+			<summary><?php echo $t('ADMIN_SITE_EMAIL_PLACEHOLDERS'); ?></summary>
+			<p><?php echo $t('ADMIN_SITE_EMAIL_PLACEHOLDERS_INFO'); ?></p>
+			<div class="dw-table-wrap"><table class="dw-table">
+				<tbody><?php foreach ($this->placeholders as $placeholder): ?><tr><td><code>#<?php echo $this->escape($placeholder); ?>#</code></td><td><?php echo $this->escape($placeholders($placeholder)); ?></td></tr><?php endforeach; ?></tbody>
+			</table></div>
+		</details>
+		<div class="dw-site-email__actions">
+			<button type="submit" name="operation" value="save" class="dw-btn dw-btn--primary"><?php echo $t('ADMIN_SITE_EMAIL_SAVE'); ?></button>
+			<button type="submit" formaction="<?php echo $this->escape($this->previewUrl); ?>" formtarget="site-email-preview" class="dw-btn"><?php echo $t('ADMIN_SITE_EMAIL_PREVIEW_UPDATE'); ?></button>
+		</div>
+	</form>
+	<?php if ($this->own): ?>
+		<form method="post" data-autosave="false" class="dw-site-email__reset">
+			<button type="submit" name="operation" value="reset" class="dw-btn"><?php echo $t('ADMIN_SITE_EMAIL_RESET'); ?></button>
+			<span class="dw-field__description"><?php echo $t('ADMIN_SITE_EMAIL_RESET_INFO'); ?></span>
+		</form>
+	<?php endif; ?>
+	<section class="dw-site-email__preview" aria-labelledby="site-email-preview-title">
+		<h3 id="site-email-preview-title"><?php echo $t('ADMIN_SITE_EMAIL_PREVIEW'); ?></h3>
+		<p class="dw-field__description"><?php echo $t('ADMIN_SITE_EMAIL_PREVIEW_INFO'); ?></p>
+		<iframe name="site-email-preview" title="<?php echo $t('ADMIN_SITE_EMAIL_PREVIEW'); ?>" sandbox src="<?php echo $this->escape($this->previewUrl); ?>"></iframe>
+	</section>
+</div>

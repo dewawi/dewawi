@@ -155,6 +155,7 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 			'inquiryFormsUrl' => $this->view->url(['module' => 'admin', 'controller' => 'shop', 'action' => 'inquiryform', 'id' => $id], null, true),
 			'inquiryForms' => Zend_Db_Table::getDefaultAdapter()->fetchAll('SELECT id, title, language FROM shopinquiryform WHERE shopid = ? AND clientid = ? AND deleted = 0 ORDER BY id', [$id, (int)$row['clientid']]),
 			'shopReadiness' => $readiness,
+			'siteEmails' => (new Admin_Service_ShopEmails())->overview($id),
 			'legacyRedirects' => $redirectDb->getManagementRows($id),
 			'legacyRedirectTargets' => $redirectDb->getTargetsByShop($id),
 			'legacyRedirectCsrf' => $this->getRedirectCsrfToken($session),

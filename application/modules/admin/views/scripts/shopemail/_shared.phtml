@@ -1,0 +1,7 @@
+<?php
+// Own texts belong to the tenant: the notice names how many websites share them and those in another language.
+$data = $this->emails;
+$others = implode(', ', array_map(fn(array $site): string => $site['title'] . ' (' . strtoupper(substr((string)$site['language'], 0, 2)) . ')', $data['otherLanguages']));
+?>
+<p class="dw-alert dw-alert--info"><?php echo $this->escape(sprintf($this->translate('ADMIN_SITE_EMAILS_SHARED'), $data['sites'])); ?>
+<?php if ($others !== ''): ?> <?php echo $this->escape(sprintf($this->translate('ADMIN_SITE_EMAILS_LANGUAGES'), $others)); ?><?php endif; ?></p>

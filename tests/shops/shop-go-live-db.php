@@ -27,6 +27,8 @@ function deniedLive(callable $fn, int $code): void {
 }
 function statusesLive(array $report): array { return array_column($report['checks'], 'status', 'key'); }
 $db->insert('client', ['id' => 7, 'country' => 'DE', 'activated' => 1]);
+// The administrator of the HTTP fixture exists as an active account, as the website e-mails check it.
+$db->insert('user', ['id' => 42, 'username' => 'fixture-admin', 'password' => '', 'name' => 'Fixture operator', 'admin' => 1, 'clientid' => 7, 'activated' => 1, 'deleted' => 0]);
 $db->insert('language', ['code' => 'de_DE', 'name' => 'Deutsch', 'clientid' => 7]);
 $db->insert('taxrate', ['id' => 71, 'name' => 'Fixture tax', 'rate' => '19', 'clientid' => 7]);
 $shop = ['id' => 51, 'clientid' => 7, 'title' => 'Synthetic go-live shop', 'url' => 'https://readiness.example.invalid/shop', 'activated' => 1, 'indexable' => 1,

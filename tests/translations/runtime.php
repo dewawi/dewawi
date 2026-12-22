@@ -42,6 +42,7 @@ require BASE_PATH . '/application/views/helpers/Translate.php';
 require BASE_PATH . '/application/views/helpers/Messages.php';
 require BASE_PATH . '/application/modules/users/controllers/UserController.php';
 require BASE_PATH . '/application/controllers/helpers/Email.php';
+require BASE_PATH . '/application/modules/shops/services/EmailTemplates.php';
 
 class TranslationAuditUserController extends Users_UserController { public function init() {} }
 class Shops_Model_DbTable_Emailtemplate

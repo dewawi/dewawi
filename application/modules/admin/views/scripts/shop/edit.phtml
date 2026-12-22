@@ -12,7 +12,7 @@ $shop = $this->form->getValues();
 $link = fn(string $label, array $route): string => $this->getHelper('Button')->renderButton(['tag' => 'a', 'text' => $this->translate($label)], ['class' => 'dw-btn', 'href' => $this->url($route, null, true)]);
 $checkout = !empty($shop['checkoutenabled']);
 
-// Tabs follow the daily work on a website: state, content, navigation, products, design, inquiries, settings and go-live.
+// Tabs follow the daily work on a website: state, content, navigation, products, design, inquiries, e-mails, settings and go-live.
 echo $this->form->renderForm([
 	'id' => 'shop',
 	'activeTab' => $this->activeTab,
@@ -51,6 +51,10 @@ echo $this->form->renderForm([
 				. $this->partial('shop/_inquiryforms.phtml', ['forms' => $this->inquiryForms, 'url' => $this->inquiryFormsUrl]) . '</section>'
 				. '<section class="dw-site-tab__section" aria-labelledby="site-selection"><h4 id="site-selection">' . $this->escape($this->translate('SELECTION_TITLE')) . '</h4>'
 				. '<p><a class="dw-btn" href="' . $this->escape($this->selectionUrl) . '">' . $this->escape($this->translate('SELECTION_MANAGE')) . '</a></p></section>',
+		],
+		'emails' => [
+			'title' => 'ADMIN_SITE_EMAILS',
+			'html' => $this->partial('shop/_emails.phtml', ['emails' => $this->siteEmails]),
 		],
 		'settings' => [
 			'title' => 'TABS_SETTINGS',

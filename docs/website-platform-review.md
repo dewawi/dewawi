@@ -34,6 +34,7 @@ Status 2026-12-21. Review of the editorial workflows, the public presentation, S
 - **Picture captions** appear only when they say more than the product name.
 - **Copy a block to another page**: the block editor copies a top-level block with its sub-blocks to another page of the same website and opens the copy for editing. On a published page the copy goes into its draft and becomes public only with "Änderungen veröffentlichen"; an unpublished page gets it directly. Pages of other websites or tenants are not offered and are refused.
 - **Categories without public products**: the automatic category menu and the category tiles leave out a category whose branch holds no public product and that has no own text or picture. A parent stays while one of its subcategories is shown. The category page, its address, the breadcrumbs, the sitemap, tag pages and menu items set by hand stay unchanged; the go-live check still names these categories.
+- **Website e-mails**: order, contact and inquiry confirmations ship with German and English default texts in the website language, so the go-live check no longer blocks on missing templates. The tab "E-Mails" edits the own texts of the tenant (for all its websites), with a preview with sample data and "Standardtext verwenden" with undo. An invalid own text is not replaced by the default: it is not sent and shown in the tab and the go-live check. See [website e-mail templates](site-email-templates.md).
 
 ## Remaining findings and follow-up phase
 
@@ -50,7 +51,6 @@ Each point below needs a business decision, a data model or theme change, or wor
 
 ### Needs a business decision
 
-- **Shop e-mail templates** (order confirmation, contact form, inquiry confirmation) can only be created by the operator; the go-live check blocks without them. The e-mail module has no management for them and none is planned. Decide whether the website administration gets a small template editor or whether sensible defaults ship with new websites. Proposal: [website e-mail templates](site-email-templates.md).
 - **Language versions**: one language per website. Language versions are separate websites below their own path, without `hreflang` links between them. A link between corresponding pages needs a small data model. Proposal: [language versions](site-languages.md).
 
 ### Usability and presentation (no data model)

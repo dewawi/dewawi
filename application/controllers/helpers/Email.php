@@ -545,8 +545,7 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 	private function getEmailBody($module, $controller, $formData, $data, $items, ?array $inquiry = null)
 	{
 		if ($module == 'shops') {
-			$templateDb = new Shops_Model_DbTable_Emailtemplate();
-			$template = $templateDb->getEmailtemplate($module, $controller);
+			$template = Shops_Service_EmailTemplates::forSending($controller);
 
 			$body = $template['body'];
 			$shop = Zend_Registry::get('Shop');
@@ -673,7 +672,8 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 			$userDetailsHtml .= '</table>';
 
 			$dynamicPlaceholders['#USER_DETAILS#'] = $inquirySummary !== null ? Shops_Service_InquirySummary::html($inquirySummary) : $userDetailsHtml;
-			if ($controller == 'checkout') $dynamicPlaceholders['#ORDER_ITEMS#'] = $orderItemsHtml;
+			[$body, $orderItems] = Shops_Service_EmailTemplates::blocks((string)$body, $controller == 'checkout' ? $orderItemsHtml : '', $translate);
+			if ($controller == 'checkout') $dynamicPlaceholders['#ORDER_ITEMS#'] = $orderItems;
 
 			// The template text is translated first and its placeholders are filled in one pass, so entered values are never read as markers.
 			$body = preg_replace_callback('/t#t(.*?)t#t/', static fn($matches) => $translate($matches[1]), (string)$body);

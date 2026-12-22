@@ -66,6 +66,16 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
 - Websites: Ein Inhaltsblock lässt sich samt seinen Unterblöcken auf eine andere Seite derselben Website kopieren
   und öffnet sich dort zum Bearbeiten. Auf einer veröffentlichten Seite landet die Kopie im Entwurf und wird erst mit
   „Änderungen veröffentlichen“ sichtbar. Siehe [Website-Prüfung](docs/website-platform-review.md#improved-122).
+- Websites: **Standardtexte und Reiter *E-Mails*** für Bestellbestätigung, Kontaktformular und Anfragebestätigung
+  (Deutsch und Englisch, in der Sprache der Website). Ohne eigenen Text sendet die Website den Standardtext; die
+  Go-live-Prüfung verlangt keine Vorlagen mehr. Im Reiter lassen sich eigene Texte mandantenweit bearbeiten (mit
+  Hinweis, dass sie für alle Websites gelten), mit Beispieldaten in der Vorschau ansehen und mit Rückgängig zum
+  Standardtext zurücksetzen. Ein ungültiger eigener Text (leerer Betreff oder Text) wird nie still ersetzt: Die
+  E-Mail wird nicht gesendet, der Grund steht im Reiter, in der Go-live-Prüfung und im Fehlerprotokoll.
+  Steht `#ORDER_ITEMS#` oder `#USER_DETAILS#` als eigener Absatz (so speichert der Editor), wird der Absatz durch die
+  vollständige Tabelle ersetzt; ältere Vorlagen mit `#ORDER_ITEMS#` in der eigenen Tabelle erhalten wie bisher nur die
+  Zeilen. Als gelöscht markierte Vorlagen werden nicht mehr verwendet. Keine Migration. Siehe
+  [Website-E-Mails](docs/site-email-templates.md).
 
 ### Verbesserungen
 

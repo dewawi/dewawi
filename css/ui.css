@@ -2843,6 +2843,34 @@ span.editable {
   width: auto;
 }
 
+/* Website e-mails: actions in a row, the preview as a framed sample of the sent mail. */
+.dw-site-email__actions,
+.dw-site-email__reset,
+.dw-site-email__undo p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dw-space-3);
+  margin-top: var(--dw-space-4);
+}
+
+.dw-site-email__placeholders {
+  margin-top: var(--dw-space-4);
+}
+
+.dw-site-email__preview {
+  margin-top: var(--dw-space-6);
+}
+
+.dw-site-email__preview iframe {
+  display: block;
+  width: 100%;
+  min-height: 32rem;
+  border: 1px solid var(--dw-color-border);
+  border-radius: var(--dw-radius-md);
+  background: #fff;
+}
+
 .dw-alert--success {
   background: var(--dw-color-success);
   border-left-color: var(--dw-color-success-text);
