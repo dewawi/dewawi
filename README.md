@@ -16,7 +16,7 @@ It is free software; you can redistribute it and/or modify it under the terms of
   * Release packages contain all runtime libraries in `vendor/`; installation needs neither Composer nor SSH. A new installation requires an empty database. Source checkouts install the locked dependencies with `composer install --no-dev --prefer-dist --no-scripts` (check the target PHP SAPI with `composer check-platform-reqs`).
   * DEWAWI is OS / server independent
 
-Building a release package, fresh installation and upgrades from 1.1.9 are described in [docs/release-1.2.0.md](docs/release-1.2.0.md) and [docs/upgrade-1.2.0.md](docs/upgrade-1.2.0.md); older upgrades from 1.1.8 in [docs/release-1.1.9.md](docs/release-1.1.9.md). See the [architecture and dependency audit](docs/architecture-audit-2026-12.md) for verified versions, remaining compatibility gaps and the modernization plan.
+Building a release package, fresh installation and upgrades are described in [docs/release-1.2.1.md](docs/release-1.2.1.md) and [docs/upgrade-1.2.1.md](docs/upgrade-1.2.1.md) (from 1.2.0), [docs/release-1.2.0.md](docs/release-1.2.0.md) and [docs/upgrade-1.2.0.md](docs/upgrade-1.2.0.md) (from 1.1.9); older upgrades from 1.1.8 in [docs/release-1.1.9.md](docs/release-1.1.9.md). See the [architecture and dependency audit](docs/architecture-audit-2026-12.md) for verified versions, remaining compatibility gaps and the modernization plan.
 
 ## Excel-Gesamtimport
 

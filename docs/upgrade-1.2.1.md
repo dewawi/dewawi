@@ -4,9 +4,12 @@ Diese Anleitung führt eine bestehende Installation von **1.2.0** auf **1.2.1**.
 gehen in einem Durchgang direkt auf 1.2.1 (Abschnitt 6); ältere Installationen folgen zuerst den
 veröffentlichten Upgrades bis 1.1.9. Änderungen im Einzelnen: [CHANGELOG](../CHANGELOG.md).
 
-Die Quellen des Tags `1.2.1` zeigen noch die Versionsangabe **1.2.0**, und die Update-Seite markiert den
-Übergang 1.2.0 → 1.2.1 als „Unveröffentlicht“. Das ändert nichts am Ablauf: Maßgeblich ist allein die
-Migrationshistorie der Datenbank.
+Für das Upgrade das Installationspaket `dewawi-1.2.1.zip` verwenden (nachträglich gebaut am 22.12.2026, siehe
+[release-1.2.1.md](release-1.2.1.md)). Es enthält genau die Quellen des Tags `1.2.1`, dazu die
+Snapshot-Referenz 1.2.1 und die Versionsangabe **1.2.1**. Wer stattdessen die Quellen des Tags direkt
+eingespielt hat, sieht noch die Versionsangabe **1.2.0**, und die Update-Seite markiert den Übergang 1.2.0 →
+1.2.1 als „Unveröffentlicht“. Das ändert nichts am Ablauf: Maßgeblich ist allein die Migrationshistorie der
+Datenbank.
 
 1.2.1 enthält Fehlerbehebungen, Sicherheitskorrekturen, Verbesserungen und neue Funktionen und genau einen
 Datenbankschritt: `1.2.0-1.2.1/001` ergänzt die Tabelle `mailsuggest` um die leeren Spalten `notes` und
@@ -43,8 +46,9 @@ Datenbankschritt: `1.2.0-1.2.1/001` ergänzt die Tabelle `mailsuggest` um die le
 
 ### Installationen mit neueren `master`-Ständen als 1.2.0
 
-Wer nach dem 20.12.2026 Code aus `master` eingespielt hat, sieht weiterhin die Versionsangabe **1.2.0**. Das
-Versionslabel steht nicht in der Datenbank und entscheidet über keinen Schritt; maßgeblich ist allein
+Wer nach dem 20.12.2026 Code aus `master` eingespielt hat, sieht die Versionsangabe **1.2.0** (Stände bis
+22.12.2026) oder **1.2.1** (spätere Stände). Das Versionslabel steht nicht in der Datenbank und
+entscheidet über keinen Schritt; maßgeblich ist allein
 `dewawi_schema_migration`. Liefert die Abfrage oben kein Ergebnis und fehlen die Spalten `mailsuggest.notes`
 und `mailsuggest.previous`, läuft das Update wie bei einer unveränderten 1.2.0-Installation: Paket einspielen,
 `1.2.0-1.2.1/001` ausführen.
@@ -69,8 +73,11 @@ arbeiten weiter.
    Benutzer des Webservers ausführen.
 
 **Alternativ im Terminal**: `php tools/migrate.php --config=… --environment=… --command=plan` und danach
-`--command=apply`. Für 1.2.1 gibt es keine konsolidierte SQL-Datei; Migrationen nie direkt in die Datenbank
-importieren.
+`--command=apply`. Optional mit der konsolidierten Datei `update-1.2.0-1.2.1.sql` aus den Release-Dateien
+(SHA-256 prüfen): `--command=plan --bundle=update-1.2.0-1.2.1.sql`, dann `--command=apply
+--bundle=update-1.2.0-1.2.1.sql`. Sie schreibt dieselbe Historie wie der einzelne Schritt; eine Datei, die
+um ein Byte vom Katalog abweicht, wird vor jeder Ausführung abgewiesen. Migrationen und diese Datei nie direkt
+in die Datenbank importieren.
 
 Fehlerfall und Sperren wie bei 1.2.0 ([upgrade-1.2.0.md](upgrade-1.2.0.md#4-datenbank-update)): ein
 angenommener, aber fehlgeschlagener Lauf bleibt in Wartung und wird nicht automatisch wiederholt.

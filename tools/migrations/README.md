@@ -55,7 +55,7 @@ This is not a migration or a history-repair command; no 006 is added.
 
 `Administration → System → Updates` (`/admin/updates/index`) displays the
 released version from the Git-versioned `configs/version.php`, shared with the
-ERP footer and installer (currently **1.2.0**), independently of development
+ERP footer and installer (currently **1.2.1**), independently of development
 transitions and registered database migrations. No reliable build
 identifier is currently shipped, so none is inferred from Git, timestamps or dates.
 Missing, malformed or output-producing version files display an unknown version;
@@ -370,8 +370,11 @@ followed by plan/apply. Real catalog tests compare the M1-upgraded schema of the
 published 1.1.7 → 1.1.8 path plus 001–007 with a fresh install (excluding the history
 table); the snapshot reference equals that fresh schema exactly.
 
-The published `snapshots/1.1.9.json` and `snapshots/1.2.0.json` are immutable. The transition
-`1.2.0` → `1.2.1` was released with 1.2.1 (migration 001 only, without a snapshot reference). There
+The published `snapshots/1.1.9.json`, `snapshots/1.2.0.json` and `snapshots/1.2.1.json` are
+immutable. The transition `1.2.0` → `1.2.1` was released with 1.2.1 (migration 001 only); its
+snapshot reference was added after the tag, generated from the tag's unchanged sources, and the
+release package is built from the tag plus that reference and the label ([release
+notes](../../docs/release-1.2.1.md)). There
 is currently no open transition: `1.2.1` → `1.2.2` is added by the update session only together
 with its first real migration; never as an empty or placeholder transition. The
 release snapshot of a transition is generated in the approved release task; installations
