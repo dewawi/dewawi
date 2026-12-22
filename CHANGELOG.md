@@ -227,6 +227,11 @@ Migrationsübergang 1.2.1 → 1.2.2.
   gleichzeitig, konnten einzelne mit einem Datenbankfehler (Deadlock) statt mit Ergebnis enden, wenn eine andere
   Anfrage den Zähler des neuen Tages angelegt und danach ohne Aufruf beendet hatte. Der Tageszähler wird jetzt
   vorab eigenständig angelegt; es wurde dabei nie etwas gesendet oder gezählt.
+- Kontakte, Nachrichten: Tragen mehrere Kontakte eines Mandanten dieselbe Kundennummer, zeigt der Nachrichten-Tab
+  eines dieser Kontakte keine E-Mails mehr, die nur Belegen dieser Nummer zugeordnet sind. Bisher konnten dort
+  E-Mails zu Belegen eines anderen Kontakts erscheinen. Wie in der Kundenübersicht und der Belegliste nennt eine
+  mehrfach vergebene Nummer keinen Kontakt; direkt dem Kontakt oder seinen Ansprechpartnern zugeordnete E-Mails
+  bleiben.
 
 ### Sicherheit
 

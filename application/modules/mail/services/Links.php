@@ -334,7 +334,10 @@ class Mail_Service_Links
 			return isset(self::TYPES[$object['type']]) && $this->allowed($object['type']) && $this->targets([[$object['type'], $this->owner($object['type']), (int)$object['id']]]) ? [$link($object['type'], '= ' . (int)$object['id'])] : [];
 		}
 		$owner = $this->owner('contact');
-		$number = $this->allowed('contact') ? $this->db->fetchOne('SELECT contactid FROM contact WHERE id = ? AND clientid = ? AND deleted = 0', [(int)$object['id'], $owner]) : false;
+		// A contact number that more than one contact of the tenant carries names no contact: the documents of that number
+		// are left out, the contact's own links and those of its contact persons stay (as the contact overview and history).
+		$number = $this->allowed('contact') ? $this->db->fetchOne('SELECT IF((SELECT COUNT(*) FROM contact d WHERE d.clientid = c.clientid AND d.contactid = c.contactid AND d.deleted = 0) = 1, c.contactid, 0)'
+			. ' FROM contact c WHERE c.id = ? AND c.clientid = ? AND c.deleted = 0', [(int)$object['id'], $owner]) : false;
 		if ($number === false) return [];
 		$id = (int)$object['id'];
 		$conditions = [$link('contact', '= ' . $id), $link('contactperson', 'IN (SELECT p.id FROM contactperson p WHERE ' . $this->db->quoteInto('p.parentid = ?', $id)

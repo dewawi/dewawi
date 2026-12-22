@@ -1006,7 +1006,8 @@ form, which has no tabs) shows one merged list,
 newest first: messages sent from DEWAWI (`emailmessage`, with their real sending status and
 resend) and assigned mailbox messages the user may read now. A contact also shows messages
 assigned to its contact persons and to its records, naming the object in between (*über
-Angebot 47123*). Each row shows direction, counterpart, subject, mailbox, attachments and the
+Angebot 47123*); records count only while the contact number belongs to this one contact of the
+tenant (a number several contacts carry names none of them, as in the contact overview). Each row shows direction, counterpart, subject, mailbox, attachments and the
 time in the tenant zone; mailbox messages open in the inbox with the way back to the record.
 That way back returns to the same tab with the same search, date range and page: the link
 carries only a random return key (`back`, 16 hexadecimal characters) that refers to the filter

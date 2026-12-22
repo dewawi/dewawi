@@ -460,4 +460,18 @@ check($mailQueries->getTotalNumQueries() + $db->getProfiler()->getTotalNumQuerie
 $db->getProfiler()->setEnabled(false);
 $mailQueries->setEnabled(false);
 check($snapshot() === $before, 'Reading the matters changes nothing');
+// A contact number that a second contact of the tenant carries names neither: the documents of that number leave the
+// contact's matters and history, its own links and those of its contact persons stay; unique again, they return.
+$historyIds = static fn() => array_map(fn($row) => (int)$row['id'], array_filter((new Contacts_Model_Get())->communication(['contactid' => 5001])['rows'], fn($row) => $row['source'] === 'mail'));
+mailActor(1101, 1);
+$historyBefore = $historyIds();
+$db->insert('contact', ['id' => 5007, 'contactid' => 47001, 'name1' => 'Gleiche Nummer KG'] + $db->fetchRow('SELECT * FROM contact WHERE id = 5002'));
+$shared = $as(1101)->matters(['type' => 'contact', 'id' => 5001], 10);
+mailActor(1101, 1);
+$historyShared = $historyIds();
+check($ids($shared['rows']) === [$request] && $as(1101)->matters($quote, 10)['total'] === 5, 'With a shared number only the links of the contact and its persons: ' . json_encode($ids($shared['rows'])));
+check(in_array($request, $historyShared, true) && !in_array($matter['due'], $historyShared, true) && in_array($matter['due'], $historyBefore, true) && !array_diff($historyShared, $historyBefore),
+	'The history of the contact leaves out the documents of the shared number too: ' . json_encode([$historyBefore, $historyShared]));
+$db->update('contact', ['deleted' => 1], ['id = ?' => 5007]);
+check($ids($as(1101)->matters(['type' => 'contact', 'id' => 5001], 10)['rows']) === $ids($all['rows']), 'Unique again, the documents count again');
 echo "PASS: $checks assignment, suggestion, capture, rights, history and conversation checks\n";
