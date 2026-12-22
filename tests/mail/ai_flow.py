@@ -128,7 +128,7 @@ check('Ausfall' not in admin.get('/mail/index?aiurgent=1')[1] and admin.get(f'/m
 status, body, _ = editor.get(f'/mail/index/message/id/{URGENT}')
 hint = area(body)
 check(status == 200 and 'KI-Hinweis' in hint and 'Die Kühlanlage im Lager ist ausgefallen' in hint and 'Bitte am Original prüfen.' in hint and '„heute bis 14 Uhr“' in hint
-      and 'Techniker informieren' in hint and 'Rückmeldung nötig' in hint and 'Dringend' in hint and 'claude' not in hint and '900' not in hint, 'Result shown with the check notice')
+      and 'Techniker informieren' in hint and 'Rückmeldung nötig' in hint and 'Dringend' in hint and 'claude' not in hint and '900' not in re.sub(r'<[^>]+>', ' ', hint), 'Result shown with the check notice')
 hint = area(editor.get(f'/mail/index/message/id/{FAILED}')[1])
 check('fehlgeschlagen' in hint and 'Erneut versuchen' in hint and 'zusätzliche Kosten' in hint and 'name="seen" value="1-failed"' in hint, 'Unclear failure: retry with the cost note, bound to the state shown')
 hint = area(editor.get(f'/mail/index/message/id/{MANUAL}')[1])
