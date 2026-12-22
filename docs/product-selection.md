@@ -659,6 +659,13 @@ reference only) apply to every machine and are not repeated there; the notice of
 approaches and the missing release. The comparison uses the same classification. Only the display
 changes: reasons, evidence and stored results remain unchanged.
 
+Calculated machines carry review notes (`Items_Service_BergcoldSelection::notes()`): technical data not yet
+reviewed and approved (a revision without approval), and incomplete curve conditions or single quantities
+outside the data range (for example refrigerant mass flow or COP). A note shared by all shown machines is
+stated once above them, otherwise on the machine; the evidence lists the specific reasons without the
+method's assumptions. `tests/items/bergcold-sizing-http.py` checks both through the real application (Apache,
+`index.php`, German and English at 390 and 1280 px, a user without technical data rights).
+
 ## Website availability
 
 `Shops_Service_SelectionPublication::availability(array $itemIds, array $categoryIds = []): array`

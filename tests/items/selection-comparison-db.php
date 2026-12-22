@@ -69,6 +69,18 @@
 		if(str_contains($html,'<summary>Prüfgründe</summary>')) $shown['details'] = true;
 	}
 	$check(isset($shown['frost'],$shown['operating_limits'],$shown['details']),'Frost, operating limits or check reasons never shown: '.json_encode(array_keys($shown)));
+	// Calculated candidates: a review note shared by all is stated once, the others on their candidate; the evidence keeps the specific reasons.
+	$check(Items_Service_BergcoldSelection::notes(['fixed_temperature_approaches_are_assumptions','compressor2:revision_not_approved']) === ['unapproved'] && Items_Service_BergcoldSelection::notes(['refrigerant_mass_flow:incomplete_or_out_of_range','compressor_cop:out_of_range']) === ['incomplete']
+		&& Items_Service_BergcoldSelection::notes(['incomplete_curve_basis_mathematical_reference_only','revision_not_approved']) === ['unapproved','incomplete'] && Items_Service_BergcoldSelection::notes(['auxiliary_power_unknown','mathematical_reference_only']) === [],'Review notes of candidates');
+	technicalContext(50,500); $mixed = (new Items_Service_BergcoldAttributes())->compare(['water_outlet_degC' => '10','ambient_degC' => '35','required_cooling_kW' => '1']); $n = count($mixed['candidates']);
+	$render = fn($comparison) => $view->partial('item/bergcold.phtml',['comparison' => $comparison,'url' => '/items/item/technical/id/1','csrf' => 'fixture','inputs' => []]);
+	foreach($mixed['candidates'] as $i => &$c) $c['technical']['reasons'] = ['fixed_temperature_approaches_are_assumptions',$i === 0 ? 'compressor1:revision_not_approved' : 'refrigerant_mass_flow:incomplete_or_out_of_range']; unset($c);
+	$html = $render($mixed);
+	$check($n >= 2 && substr_count($html,'Technische Daten noch nicht geprüft und freigegeben.') === 1 && substr_count($html,'Kennlinienbedingungen oder einzelne Kenngrößen') === $n - 1 && !str_contains($html,'dw-alert')
+		&& !str_contains($html,'fixed_temperature_approaches_are_assumptions') && str_contains($html,'<li>compressor1:revision_not_approved</li>') && !str_contains($html,'SELECTION_NOTE_'),'Review notes per candidate');
+	foreach($mixed['candidates'] as &$c) $c['technical']['reasons'][] = 'compressor2:revision_not_approved'; unset($c);
+	$html = $render($mixed);
+	$check(substr_count($html,'Technische Daten noch nicht geprüft und freigegeben.') === 1 && str_contains($html,'<p class="dw-alert dw-alert--warning">Technische Daten noch nicht geprüft und freigegeben.</p>') && substr_count($html,'Kennlinienbedingungen oder einzelne Kenngrößen') === $n - 1,'Shared review note not stated once');
 	if($previous) Zend_Registry::set('Zend_Translate',$previous); else Zend_Registry::getInstance()->offsetUnset('Zend_Translate');
 
 	// Foreign, deleted and unknown articles give one neutral entry; own articles without the method name their own reason.

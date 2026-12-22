@@ -18,8 +18,12 @@ $prices = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Tra
 	<?php else: ?>
 		<p><?= $label('RANKING'); ?></p>
 	<?php endif; ?>
+	<?php // Review notes shared by all candidates are stated once, the others on the candidate.
+	$list = $view['saved'] ? [$view['saved']['evidence']] : $view['comparison']['candidates'];
+	$notes = array_map(fn($candidate) => Items_Service_BergcoldSelection::notes($candidate['technical']['reasons']), $list); $common = $notes ? array_values(array_intersect(...$notes)) : [];
+	foreach($common as $note): ?><p class="dw-alert dw-alert--warning"><?= $this->escape($this->translate('SELECTION_NOTE_'.strtoupper($note))); ?></p><?php endforeach; ?>
 	<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem">
-	<?php foreach($view['saved'] ? [$view['saved']['evidence']] : $view['comparison']['candidates'] as $candidate): ?>
+	<?php foreach($list as $index => $candidate): ?>
 		<article class="dw-card" style="min-width:0;overflow-wrap:anywhere">
 			<h3><?= $this->escape($candidate['machine']['sku']); ?> – <?= $this->escape($candidate['machine']['title']); ?></h3>
 			<p><?= $label('STAGE'); ?> <?= $this->escape($candidate['stage_key']); ?> (<?= $label('STAGE_REVIEW'); ?>)</p>
@@ -50,8 +54,9 @@ $prices = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Tra
 			<?php foreach($candidate['compressors'] as $compressor): if(!isset($compressor['curve']['refrigerant_assignment'])) continue; ?>
 				<p><?= $label('REFRIGERANT_ASSIGNMENT'); ?></p>
 			<?php break; endforeach; ?>
+			<?php foreach(array_diff($notes[$index], $common) as $note): ?><p><?= $this->escape($this->translate('SELECTION_NOTE_'.strtoupper($note))); ?></p><?php endforeach; ?>
 			<details><summary><?= $label('EVIDENCE'); ?></summary>
-				<ul><?php foreach($candidate['technical']['reasons'] as $reason): ?><li><?= $this->escape($reason); ?></li><?php endforeach; ?></ul>
+				<ul><?php foreach(Items_Service_BergcoldSelection::causes($candidate['technical']['reasons']) as $reason): ?><li><?= $this->escape($reason); ?></li><?php endforeach; ?></ul>
 				<?php foreach($candidate['compressors'] as $key => $compressor): ?><p><?= $this->escape($key.' · '.$compressor['package']['dataset_key'].' @'.$compressor['package']['revision'].' · '.$compressor['curve']['condition_set'].' · '.$compressor['package']['payload_sha256']); ?></p><?php endforeach; ?>
 				<?php if(isset($candidate['fluid_correction'])): $profile = $candidate['fluid_correction']['profile']; $series = (array)$profile['reference_series']; $source = (array)$profile['source']; ?>
 				<p><?= $this->escape($label('FLUID_PROFILE').': '.$profile['dataset_key'].' @'.$profile['revision'].' · '.$profile['title'].' · '.$profile['payload_sha256']); ?></p>

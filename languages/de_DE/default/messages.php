@@ -253,6 +253,8 @@
 	'SELECTION_LIMIT_FLUID' => 'Keine verwendbare Wasser-Glykol-Korrektur für diese Maschine und dieses Medium.',
 	'SELECTION_LIMIT_DATA' => 'Technische Daten der Maschine unvollständig, widersprüchlich oder nicht freigegeben.',
 	'SELECTION_LIMIT_DETAILS' => 'Prüfgründe',
+	'SELECTION_NOTE_UNAPPROVED' => 'Technische Daten noch nicht geprüft und freigegeben.',
+	'SELECTION_NOTE_INCOMPLETE' => 'Kennlinienbedingungen oder einzelne Kenngrößen (zum Beispiel Kältemittelmassenstrom oder Leistungszahl) sind unvollständig oder liegen außerhalb des Datenbereichs.',
 	'INQUIRY_SUMMARY_METHOD' => 'Berechnungsverfahren',
 	'INQUIRY_SUMMARY_METHOD_COOLING' => 'Verdichterkennlinien mit 5 K Wasser- und 15 K Luftannäherung (vorläufig)',
 	'INQUIRY_SUMMARY_POINT' => 'Verdampfung / Verflüssigung',

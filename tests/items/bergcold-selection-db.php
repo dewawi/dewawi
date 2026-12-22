@@ -109,6 +109,9 @@
 	$limits = strstr($view->partial('inquiry/bergcold.phtml', ['bergcold' => $limited, 'technicalToken' => 'fixture']), 'ARN-LIMIT');
 	$check(str_contains($limits, 'ARN-LIMIT / full: Frostgefahr') && str_contains($limits, 'TGS-LIMIT / full: Betriebspunkt außerhalb der Einsatzgrenzen') && substr_count($limits, '<summary>Prüfgründe</summary>') === 2
 		&& !str_contains($limits, 'fixed_temperature_approaches_are_assumptions') && !str_contains($limits, 'machine_performance_not_released') && !str_contains($limits, 'SELECTION_LIMIT_'), 'Rejected inquiry machines without readable main limit');
+	$noted = $copy($opened); foreach($noted['comparison']['candidates'] as &$c) $c['technical']['reasons'] = ['fixed_temperature_approaches_are_assumptions', 'compressor1:revision_not_approved']; unset($c);
+	$notes = $view->partial('inquiry/bergcold.phtml', ['bergcold' => $noted, 'technicalToken' => 'fixture']);
+	$check(count($noted['comparison']['candidates']) >= 2 && substr_count($notes, 'Technische Daten noch nicht geprüft und freigegeben.') === 1 && str_contains($notes, 'dw-alert--warning') && !str_contains($notes, 'fixed_temperature_approaches_are_assumptions') && str_contains($notes, '<li>compressor1:revision_not_approved</li>'), 'Shared review note of inquiry candidates');
 	$check(str_contains($html, 'ARN-DEMO-8') && str_contains($html, 'unter Bedarf') && str_contains($html, 'nicht verfügbar') && !str_contains($html, 'coefficients_C0_to_C9'), 'Candidate rendering or private payload minimization');
 	$escaped = $copy($opened); $escaped['comparison']['candidates'][0]['machine']['title'] = '<script>window.bergcoldInjected=true</script>';
 	$check(!str_contains($view->partial('inquiry/bergcold.phtml', ['bergcold' => $escaped]), '<script>'), 'Candidate XSS');

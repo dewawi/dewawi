@@ -24,16 +24,20 @@ $comparison = $this->comparison;
 	</details>
 	<?php if(!$comparison) { echo '</section>'; return; } ?>
 	<p><?= $label('RANKING'); ?></p>
+	<?php // Review notes shared by all candidates are stated once, the others on the candidate.
+	$notes = array_map(fn($candidate) => Items_Service_BergcoldSelection::notes($candidate['technical']['reasons']), $comparison['candidates']); $common = $notes ? array_values(array_intersect(...$notes)) : [];
+	foreach($common as $note): ?><p class="dw-alert dw-alert--warning"><?= $this->escape($this->translate('SELECTION_NOTE_'.strtoupper($note))); ?></p><?php endforeach; ?>
 	<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:1rem">
-	<?php foreach($comparison['candidates'] as $candidate): ?>
+	<?php foreach($comparison['candidates'] as $index => $candidate): ?>
 		<article class="dw-card" style="min-width:0">
 			<h4><?= $this->escape($candidate['machine']['sku'].' – '.$candidate['machine']['title']); ?></h4>
 			<p><?= $label('COOLING'); ?>: <?= $number($candidate['cooling_capacity_kW']); ?> kW · <?= $number($candidate['deviation_percent']); ?> %</p>
 			<p><?= $label('POWER_COP'); ?>: <?= $candidate['power_input_kW'] === null ? '–' : $number($candidate['power_input_kW']).' kW'; ?> / <?= $candidate['compressor_cop'] === null ? '–' : $number($candidate['compressor_cop']); ?></p>
 			<p><?= $label('COUNTS'); ?>: <?= (int)$candidate['compressor_count']; ?> / <?= (int)$candidate['circuit_count']; ?> · <?= $this->escape($candidate['stage_key']); ?></p>
 			<p>Te / Tc: <?= $this->escape($candidate['point']['Te_degC'].' / '.$candidate['point']['Tc_degC']); ?> °C</p>
+			<?php foreach(array_diff($notes[$index], $common) as $note): ?><p><?= $this->escape($this->translate('SELECTION_NOTE_'.strtoupper($note))); ?></p><?php endforeach; ?>
 			<details><summary><?= $label('EVIDENCE'); ?></summary>
-				<ul><?php foreach($candidate['technical']['reasons'] as $reason): ?><li><?= $this->escape($reason); ?></li><?php endforeach; ?></ul>
+				<ul><?php foreach(Items_Service_BergcoldSelection::causes($candidate['technical']['reasons']) as $reason): ?><li><?= $this->escape($reason); ?></li><?php endforeach; ?></ul>
 				<p>SHA-256 <?= $this->escape($candidate['attribute_snapshot']['sha256']); ?></p>
 				<?php foreach($candidate['compressors'] as $compressor): ?><p><?= $this->escape($compressor['article']['sku'].' · '.$compressor['package']['dataset_key'].' @'.$compressor['package']['revision'].' · '.$compressor['curve']['condition_set'].' · '.$compressor['package']['payload_sha256']); ?></p><?php endforeach; ?>
 				<ul><?php foreach($candidate['attribute_snapshot']['attributes'] as $attribute): ?><li><?= $this->escape(($candidate['attribute_snapshot']['groups'][$attribute['atrsetid']]['title'] ?? '').' / '.$attribute['title'].' : '.$attribute['description'].' '.$attribute['uom']); ?></li><?php endforeach; ?></ul>

@@ -86,10 +86,16 @@ class Items_Service_BergcoldSelection
 		return preg_grep('/^fluid_correction_/', $reasons) ? 'fluid' : 'data';
 	}
 
-	// The specific causes among the reasons of a rejected machine, without the method's standing assumptions.
+	// The specific reasons of a machine, without the method's standing assumptions that apply to every machine.
 	public static function causes(array $reasons): array
 	{
 		return array_values(array_filter($reasons, fn($reason) => !in_array(preg_replace('/^[a-z0-9_]+:/', '', $reason), self::ASSUMPTIONS, true)));
+	}
+
+	// Review notes of a calculated candidate for readers: technical data not yet approved, single quantities not calculable.
+	public static function notes(array $reasons): array
+	{
+		return array_keys(array_filter(['unapproved' => '/(^|:)revision_not_approved$/', 'incomplete' => '/(incomplete|out_of_range|basis_differs)/'], fn($pattern) => (bool)preg_grep($pattern, $reasons)));
 	}
 
 	// Reserve classes of a candidate. A tight reserve needs the operator's design target of the machine's design profile; without

@@ -253,6 +253,8 @@
 	'SELECTION_LIMIT_FLUID' => 'No usable water-glycol correction for this machine and medium.',
 	'SELECTION_LIMIT_DATA' => 'Technical data of the machine incomplete, contradictory or not released.',
 	'SELECTION_LIMIT_DETAILS' => 'Check reasons',
+	'SELECTION_NOTE_UNAPPROVED' => 'Technical data not yet reviewed and approved.',
+	'SELECTION_NOTE_INCOMPLETE' => 'Curve conditions or single quantities (for example refrigerant mass flow or COP) are incomplete or outside the data range.',
 	'INQUIRY_SUMMARY_METHOD' => 'Calculation method',
 	'INQUIRY_SUMMARY_METHOD_COOLING' => 'Compressor curves with 5 K water and 15 K air approach (preliminary)',
 	'INQUIRY_SUMMARY_POINT' => 'Evaporating / condensing',
