@@ -259,10 +259,13 @@ class DewawiMigrationInspector
         }
     }
 
-    public function databaseIdentity(string $installation): string
+    public function databaseIdentity(string $installation): string { return self::identity($this->db, $installation); }
+
+    // The same identity without reading the catalog, for checks repeated before every statement of an update.
+    public static function identity(Zend_Db_Adapter_Abstract $db, string $installation): string
     {
         if (!preg_match('/^[a-f0-9]{32}$/D', $installation)) throw new DewawiMigrationException('invalid_installation');
-        $identity = $this->db->fetchRow('SELECT DATABASE() AS database_name, @@hostname AS server_host, @@port AS server_port, @@server_id AS server_id');
+        $identity = $db->fetchRow('SELECT DATABASE() AS database_name, @@hostname AS server_host, @@port AS server_port, @@server_id AS server_id');
         return self::digest([$installation, $identity]);
     }
 

@@ -31,7 +31,7 @@ class DewawiHostingUpdates
     {
         if (!DEEC_UpdateMaintenance::validControl($this->control)) throw new RuntimeException('configuration');
         if ($this->selection && $this->selection['record'] && $this->selection['record']['control'] !== $this->control) throw new RuntimeException('storage_conflict');
-        if ((new DewawiMigrationInspector($this->db, $this->catalog))->databaseIdentity($this->control['installation']) !== $this->control['database']) throw new RuntimeException('plan_changed');
+        if (DewawiMigrationInspector::identity($this->db, $this->control['installation']) !== $this->control['database']) throw new RuntimeException('plan_changed');
     }
 
     public static function session(): Zend_Session_Namespace { return new Zend_Session_Namespace('HostingUpdates'); }
@@ -368,7 +368,7 @@ class DewawiHostingUpdates
                     $e = $this->files->read('evidence.json');
                     if ($e['expires_at'] <= time() || $e['external_writers_stopped'] !== true || $this->files->maintenance()['id'] !== $p['maintenance']
                         || !hash_equals($p['evidence_sha256'], hash('sha256', $this->files->bytes('evidence.json')))
-                        || (new DewawiMigrationInspector($this->db, $this->catalog))->databaseIdentity($this->control['installation']) !== $this->control['database']) throw new RuntimeException('evidence');
+                        || DewawiMigrationInspector::identity($this->db, $this->control['installation']) !== $this->control['database']) throw new RuntimeException('evidence');
                     $this->operator($r['operator']);
                 };
                 $guard();

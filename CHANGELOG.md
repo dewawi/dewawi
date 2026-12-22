@@ -272,6 +272,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
   mit einer Fehlermeldung. Das Formular zeigt nur noch, was die Schlagwortseite verwendet (Titel, Adresse, Website,
   Beschreibung, Kopf- und Fußtext), und ein neues Schlagwort erhält die Website, wenn der Mandant nur eine hat. Die
   Formulare für Hersteller und Vorlagen verlieren unbeschriftete Felder ohne Wirkung.
+- Datenbank-Updates: Vor jeder Anweisung prüft das Update die Bindung an die Datenbank, ohne dafür jedes Mal den
+  gesamten Migrationskatalog und alle Release-Snapshots neu einzulesen. Ein Update über den vollständigen Katalog
+  dauerte dadurch mit jedem Release länger; die Prüfung selbst ist unverändert.
 
 ### Sicherheit
 

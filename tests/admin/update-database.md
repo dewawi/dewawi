@@ -139,7 +139,8 @@ The expanded M2G suite covers the actual catalog with one approval/CLI command,
 baseline plus already-completed 001, no pending work, old-CLI refusal and legacy
 single-step completion, changed scope/order/catalog/checksums, unrecorded target
 objects, multi-step HTTP, DDL/DML failure, forged completion, clean interruption,
-expired/unapproved remainder, concurrency and the existing mid-DDL termination,
+expired/unapproved remainder, concurrency, a database binding changed while a statement
+waits (the run stops before the next statement) and the existing mid-DDL termination,
 rights, CSRF, tenant/session, approval, maintenance and history regressions. Native
 Chromium checks DE/EN at 1280, 390 and 320 pixels. An additional browser runs during
 a paused CLI and waits for the actual automatic refresh; byte-identical M2G state

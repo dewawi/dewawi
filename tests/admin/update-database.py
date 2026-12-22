@@ -508,6 +508,25 @@ def run(c):
     assert_state('completed')
     check(sql("SELECT CONCAT(status, ':', error_code IS NULL) FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database']) == 'completed:1', 'Waited terminal run not completed')
     check(sql('SELECT MIN(cli_wait) FROM tenant_fixture',c['database']) == '1', 'Waited terminal run incomplete')
+    # The binding of the database is checked again before every statement: a binding changed while a statement waits
+    # stops the run after that statement, before the next one, and keeps maintenance for review.
+    # The data step keeps this plan on the terminal.
+    fresh('ALTER TABLE tenant_fixture ADD COLUMN cli_bound int; UPDATE tenant_fixture SET cli_bound = 1;'); post('prepare'); data=evidence(); post('run',data)
+    holder = hold(20)
+    try:
+        run = subprocess.Popen(cli_args(data),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        # Only once the first statement is running and waits for the foreign transaction.
+        waited = time.monotonic()
+        while sql("SELECT CONCAT(status, ':', statement_number) FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database']) != 'started:1' and time.monotonic()-waited < 15 and run.poll() is None: time.sleep(.05)
+        started = sql("SELECT CONCAT(status, ':', statement_number) FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database'])
+        sql("UPDATE dewawi_system_update SET payload=JSON_SET(payload,'$.database','bad') WHERE id='control'",c['database'])
+        out, err = run.communicate(timeout=60)
+    finally: holder.wait(timeout=30)
+    check(started == 'started:1', 'First statement not waiting for the foreign transaction: '+started+' '+out+err)
+    check(run.returncode != 0 and sql("SHOW COLUMNS FROM tenant_fixture LIKE 'cli_bound'",c['database']) and sql('SELECT COUNT(*) FROM tenant_fixture WHERE cli_bound IS NOT NULL',c['database']) == '0',
+          'Changed database binding did not stop the run between its statements: '+out+err)
+    check(sql("SELECT CONCAT(status, ':', statement_number) FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database']) in ('failed:2', 'started:2'), 'Stop after a changed binding not recorded for review')
+    check(request('/ordinary-write')[0] == 503, 'Changed binding released maintenance')
     default_wait = sql('SELECT @@global.lock_wait_timeout')
     fresh(lock_change); post('prepare'); data=evidence(); post('run',data)
     sql('SET GLOBAL lock_wait_timeout = 2')

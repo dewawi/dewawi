@@ -123,7 +123,7 @@ class DewawiDatabaseUpdates
     {
         $c = $this->store->read('control');
         if (!is_array($c) || array_keys($c) !== ['format', 'installation', 'database'] || $c['format'] !== 1 || !is_string($c['installation']) || !preg_match('/^[a-f0-9]{32}$/D', $c['installation'])
-            || (new DewawiMigrationInspector($this->db, $this->catalog))->databaseIdentity($c['installation']) !== $c['database']) throw new RuntimeException('plan_changed');
+            || DewawiMigrationInspector::identity($this->db, $c['installation']) !== $c['database']) throw new RuntimeException('plan_changed');
         return $c;
     }
 
