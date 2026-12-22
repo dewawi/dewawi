@@ -550,7 +550,7 @@
             "class": "Contacts_AttachmentController",
             "file": "application/modules/contacts/controllers/AttachmentController.php",
             "implementation": "Contacts_AttachmentController",
-            "line": 248,
+            "line": 249,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",

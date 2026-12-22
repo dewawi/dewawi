@@ -339,6 +339,9 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
   führt zurück zum Formular mit einem Hinweis statt auf eine Fehlerseite.
 - Kontakte, Downloads: Die Seite *Neue Datei* hat jetzt die Schaltfläche *Hochladen*. Seit Einführung der Downloads
   (1.0.2) fehlte sie, sodass sich ein neuer Download nur mit der Eingabetaste im Titelfeld absenden ließ.
+- Anhänge: Sechs bis zehn Dateien lassen sich wieder auf einmal hochladen, etwa bei Kontakten und Belegen. Seit
+  1.1.8 wurde jede Datei doppelt gezählt; ab sechs Dateien wurde nur ein Teil übernommen und der Upload endete mit
+  einem Fehler. Inhalt, Name, Größe und die Höchstzahl von zehn Dateien werden unverändert geprüft.
 - Kontakte, Downloads: Das Feld *Dateigruppe* bietet wieder die Dateigruppen des Mandanten an (gelöschte nicht), und
   die gespeicherte Gruppe ist ausgewählt; bisher stand dort nur *nicht kategorisiert*. Eine Gruppe eines anderen
   Mandanten wird beim Hinzufügen, beim Speichern des Feldes und beim Ersetzen der Datei abgelehnt.

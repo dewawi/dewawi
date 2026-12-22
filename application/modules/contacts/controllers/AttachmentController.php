@@ -62,7 +62,8 @@ class Contacts_AttachmentController extends DEEC_Controller_Action
 				if(in_array($error, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true) || (int)($info['size'] ?? 0) > 10240000) return $this->uploadError('MESSAGES_UPLOAD_SIZE');
 				if($error !== UPLOAD_ERR_OK || !$upload->isUploaded($file)) return $this->uploadError('MESSAGES_UPLOAD_FAILED');
 				if(!in_array(strtolower(pathinfo((string)$info['name'], PATHINFO_EXTENSION)), ['pdf', 'jpg', 'jpeg', 'png', 'gif', 'csv', 'zip'], true)) return $this->uploadError('MESSAGES_UPLOAD_TYPE');
-				if(!$upload->isValid($file) || !DEEC_Emailattachment::validUpload((string)$info['name'], (string)$info['tmp_name'])) return $this->uploadError('MESSAGES_UPLOAD_TYPE');
+				// receive() checks count, size and type; checking them here as well counts each file twice, so six or more were refused.
+				if(!DEEC_Emailattachment::validUpload((string)$info['name'], (string)$info['tmp_name'])) return $this->uploadError('MESSAGES_UPLOAD_TYPE');
 				$db->assertUploadFilename($context, (string)$module, (string)$controller, (string)$info['name']);
 				$path = $destination . '/' . $info['name'];
 				DEEC_Emailattachment::checkPath($path);
