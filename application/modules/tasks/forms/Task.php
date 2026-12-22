@@ -139,7 +139,7 @@ class Tasks_Form_Task extends DEEC_Form
 		foreach([
 			'contactid' => ['TASKS_CUSTOMER_ID', 'int', ['size' => 5, 'readonly' => 'readonly']],
 			'billingname1' => ['CONTACTS_NAME', 'string', ['size' => 30]],
-			'billingname2' => ['', 'string', ['size' => 30]],
+			'billingname2' => ['TASKS_CUSTOMER_NAME2', 'string', ['size' => 30]],
 			'billingdepartment' => ['CONTACTS_DEPARTMENT', 'string', ['size' => 30]],
 			'billingpostcode' => ['CONTACTS_POSTCODE', 'string', ['size' => 30]],
 			'billingcity' => ['CONTACTS_CITY', 'string', ['size' => 30]],
@@ -205,7 +205,7 @@ class Tasks_Form_Task extends DEEC_Form
 	{
 		foreach([
 			'shippingname1' => 'TASKS_SHIPPING_NAME',
-			'shippingname2' => '',
+			'shippingname2' => 'TASKS_SHIPPING_NAME2',
 			'shippingdepartment' => 'TASKS_SHIPPING_DEPARTMENT',
 			'shippingpostcode' => 'TASKS_SHIPPING_POSTCODE',
 			'shippingcity' => 'TASKS_SHIPPING_CITY',

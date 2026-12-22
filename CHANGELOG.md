@@ -207,6 +207,8 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
 
 ### Fehlerbehebungen
 
+- Aufgaben: Die zweite Namenszeile von Kunde und Lieferanschrift hat eine Beschriftung („Name 2“), in der
+  Bearbeitung und der Ansicht, auch für Bildschirmleser.
 - Aufgaben: Die Nur-Lese-Ansicht einer Aufgabe brach mit einem Serverfehler ab. Sie zeigt jetzt dieselben Felder
   wie die Bearbeitung, nur lesend, mit Zusammenhang, Unterlagen und Nachrichten; die frühere Positionstabelle, die
   in der Bearbeitung nicht vorkommt, entfällt.

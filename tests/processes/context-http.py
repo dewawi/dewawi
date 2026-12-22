@@ -521,6 +521,7 @@ echo json_encode([
     check(form and len(fields) > 20 and writable == [], f'Task view: writable fields {writable[:3]}')
     check(re.search(r'<input[^>]*name="title"[^>]*value="Montage planen"', body) and re.search(r'<textarea[^>]*name="notes"[^>]*>\s*Notiz\nzweite Zeile</textarea>', body),
           'Task view: title and notes of the task')
+    check(all(re.search(r'<label class="dw-label" for="[^"]*' + name + r'">Name 2</label>', body) for name in ['billingname2', 'shippingname2']), 'Task view: the second name lines have no label')
     check('xss-task-info' in body and "<img src=x onerror=alert('xss-task-info')>" not in body and 'id="positions"' not in body, 'Task view: stored markup or the old positions table')
     seen = context(body)
     check(seen and 'Auftrag Kühlzelle' in seen['_block'] and 'id="emailmessages"' in body and 'data-record-documents=' in body, f'Task view: related information, documents, messages {seen and list(seen)}')
