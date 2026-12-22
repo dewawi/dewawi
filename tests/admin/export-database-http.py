@@ -2,7 +2,8 @@
 """CSV/SQL export through the real front controller: isolated Apache with mod_php (memory_limit=128M, max_execution_time=3,
 so a step lasts one second), MariaDB with structure.sql and data.sql, synthetic messages, Chromium at desktop and phone
 width. Start, running status, continuation by the page and after leaving it, download, export of one table, failure and
-abandoned messages, access protection, CSRF and invalid tables. DEWAWI_EXPORT_SHOTS=<directory> stores screenshots.
+abandoned messages, access protection, CSRF and invalid tables, and job files that are no downloads (also without the
+dot rule of .htaccess, as under nginx). DEWAWI_EXPORT_SHOTS=<directory> stores screenshots.
 
 python3 -B tests/admin/export-database-http.py
 """
@@ -394,8 +395,37 @@ php_admin_value max_execution_time 3
         driver.navigate(base + '/admin/export/index')
         until(lambda s: s['running'] == 0 and any(kind == 'success' for kind, _ in s['alerts']))
         check(not jobs() and 'Fatal' not in php_errors() and 'Allowed memory' not in php_errors(), 'PHP errors: ' + php_errors()[-2000:])
+
+        # Files of a running export are no downloads, for no one, also where the web server lets dot paths through to the
+        # front controller (nginx has no .htaccess); a published archive only for administrators of its tenant.
+        driver.navigate(base + '/admin/export/index')
+        click_export('csv')
+        until(lambda s: s['running'] == 1)
+        driver.navigate('about:blank')
+        time.sleep(1.5)
+        job = jobs()[0]
+        (job / 'lock').touch()
+        published = archives()[0]
+        rules = (site / '.htaccess').read_text()
+        dot_rule = 'RewriteRule (^|/)\\.(?!well-known(?:/|$)) - [F,NC]\n'
+        check(dot_rule in rules, 'Dot rule of .htaccess not found')
+        for variant in [rules, rules.replace(dot_rule, '')]:
+            (site / '.htaccess').write_text(variant)
+            try:
+                for session, own in [(admin, True), (foreign, False), (clerk, False)]:
+                    for name in ['state.json', 'export.zip', 'lock']:
+                        status, _, body = session.request('GET', '/' + str((job / name).relative_to(site)))
+                        check(status != 200 and b'clientid' not in body and not body.startswith(b'PK'), f'Job file {name} served ({status}, own={own}, dot rule={variant == rules})')
+                    status, _, body = session.request('GET', '/' + str(published.relative_to(site)))
+                    check((status == 200 and body.startswith(b'PK')) if own else (status != 200 and not body.startswith(b'PK')), f'Published archive access wrong ({status}, own={own})')
+            finally:
+                (site / '.htaccess').write_text(rules)
+        driver.navigate(base + '/admin/export/index')
+        until(lambda s: s['running'] == 0 and any(kind == 'success' for kind, _ in s['alerts']))
+
         print(f'PASS: {checks} checks: real front controller (Apache, mod_php, 128M, 3 s), Chromium 1280/390 px, start, status, '
-              f'continuation, leaving and returning, download, table export, invalid tables, storage failure, abandoned export, access, CSRF and tenants')
+              f'continuation, leaving and returning, download, table export, invalid tables, storage failure, abandoned export, access, CSRF, tenants '
+              f'and job files with and without the dot rule')
     finally:
         if driver is not None:
             driver.close()

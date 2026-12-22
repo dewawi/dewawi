@@ -174,6 +174,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - CSV-Export (*Einstellungen › Export*): Texte, die eine Tabellenkalkulation als Formel ausführen würde (Beginn
   mit `=`, `+`, `-` oder `@`, keine Zahl), erhalten wie in den Listenexporten ein vorangestelltes Apostroph, etwa
   `'+49 30 1234`. Zahlen bleiben unverändert; wer die Werte unverändert braucht, nutzt den SQL-Export.
+- Export: Dateien laufender CSV-, SQL- und GoBD-Exporte (Statusdatei, Teilarchiv) werden über `index.php` nie
+  ausgeliefert, auch wenn der Webserver Punktpfade nicht wie die `.htaccess` sperrt (z. B. nginx); bisher konnte ein
+  Administrator der Firma sie dort abrufen.
 
 ## 1.2.1 – 21.12.2026
 

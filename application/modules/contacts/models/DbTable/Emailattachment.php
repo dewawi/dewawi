@@ -102,7 +102,8 @@ class Contacts_Model_DbTable_Emailattachment extends DEEC_Model_DbTable_Entity
 			$owner = (int)$parts[2];
 			if (!str_starts_with($relative, 'files/' . $parts[1] . '/' . (new DEEC_Directory())->getShortUrl($owner) . '/')) return false;
 			if ($parts[1] === 'export') {
-				if (empty($user['admin']) || $owner !== (int)$user['clientid']) return false;
+				// Running exports (.export-*, .gobd-*) are no downloads, also where the web server does not refuse dot paths.
+				if (empty($user['admin']) || $owner !== (int)$user['clientid'] || preg_match('~(?:^|/)\.~', $parts[3])) return false;
 				try { DEEC_Export_Gobd::assertPackageAccess(DEEC_Directory::storedPath($relative), $owner); } catch (RuntimeException | JsonException | InvalidArgumentException $exception) { return false; }
 				return true;
 			}

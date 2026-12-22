@@ -93,6 +93,9 @@ archive.
   cleaned up after 24 hours without touching the published file. As a second guard the archive writer refuses a work
   file that has another link or is shorter than the stored state, instead of cutting or zero-filling it; the job then
   fails.
+- **No downloads of job files.** The front controller serves nothing below a dot directory of `files/export`
+  (`Contacts_Model_DbTable_Emailattachment::canReadStoredFile()`), also where the web server does not apply the dot rule
+  of `.htaccess` (nginx); published archives only to administrators of their tenant, as before.
 - **Failures.** Write errors (disk full, permissions), a failed check or publication and database errors end the job: the
   archive is deleted at once, the state keeps the reason until the export page has shown it once. A step that ended
   without storing its result (killed request, exhausted memory) is repeated; after three such attempts in a row the job
