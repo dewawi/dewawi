@@ -56,7 +56,9 @@ def run(c):
     def post(action, data=None, expected=302, query='', agent=None):
         if data is None: data = token(query, agent) if action == 'check' else fields(action, query, agent)
         status, body, _ = request('/admin/updates/'+action+query, data, agent)
-        check(status == expected, action+' returned '+str(status)+' instead of '+str(expected)+': '+body[-1800:]+'\nServer log: '+(work/'http.log').read_text()[-3000:])
+        # The refusal the page names comes first: the end of the body is only the step list of a long plan.
+        refusal = ' | '.join(html.unescape(re.sub(r'<[^>]+>', '', m)).strip() for m in re.findall(r'role="alert"[^>]*>(.*?)</(?:p|div)>', body, re.S))
+        check(status == expected, action+' returned '+str(status)+' instead of '+str(expected)+' ('+(refusal or 'no refusal shown')+'): '+body[-1800:]+'\nServer log: '+(work/'http.log').read_text()[-3000:])
         return data
 
     def evidence():
