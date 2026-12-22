@@ -205,7 +205,7 @@ php_admin_flag log_errors on
             kind = re.search(r'\btype="([^"]*)"', attributes)
             if tag == 'input' and kind and kind.group(1) in ('hidden', 'submit', 'button', 'reset'):
                 continue
-            if re.search(r'\b(readonly|disabled)\b', attributes):
+            if re.search(r'(?:^|\s)(readonly|disabled)(?=[\s=/]|$)', attributes):
                 continue
             name = re.search(r'\bname="([^"]*)"', attributes)
             found.append(tag + ':' + (name.group(1) if name else '?'))
