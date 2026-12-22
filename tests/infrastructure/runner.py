@@ -83,6 +83,19 @@ try:
     (git_dir / 'dewawi-tests-single-slot').unlink()
     check(all(code == 0 and 'slot 1' in out for code, out, _ in results) and time.monotonic() - begun >= 4, f'The single slot switch did not serialize the slot runs: {results}')
 
+    # An exclusive run that waits for a slot run keeps later slot runs out: it starts before them, not after.
+    def start(name, pilot):
+        return subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), *(['--pilot'] if pilot else []), '--', 'python3', 'tests/stub.py', 'slot', '4' if name == 'first' else '0', name],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    first = start('first', True)
+    time.sleep(1)
+    exclusive = start('exclusive', False)
+    time.sleep(1)
+    later = start('later', True)
+    results = [(process.wait(timeout=120), *process.communicate()) for process in (first, exclusive, later)]
+    began = {entry['command'][-1]: entry['began_at'] for entry in map(json.loads, (shared / '.git' / 'dewawi-test-runs.jsonl').read_text().splitlines()) if entry['command'][-1] in ('first', 'exclusive', 'later')}
+    check(all(code == 0 for code, _, _ in results) and began['first'] < began['exclusive'] < began['later'], f'A waiting exclusive run was overtaken by a later slot run: {began} {results}')
+
     # Every run that held a lock is in the shared run log, and --summary evaluates it.
     log = [json.loads(line) for line in (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()]
     check(len(log) >= 10 and all({'status', 'began_at', 'ended_at', 'suite_s', 'low_memory_mb', 'low_tmp_free_mb'} <= set(entry) for entry in log if entry['status'] != 'INTERRUPTED'), f'Incomplete run log: {log[-1]}')
@@ -105,4 +118,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, start check, two slots, single slot switch, run log and summary, serial suites refused in a slot, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, start check, two slots, exclusive runs not overtaken, single slot switch, run log and summary, serial suites refused in a slot, cleanup')

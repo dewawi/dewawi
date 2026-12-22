@@ -212,25 +212,33 @@ def rating(result, marks):
 def take_lock(git_dir, pilot, interrupted):
     """Hold the test lock exclusively, or in a test slot shared with at most one other slot run.
 
-    While dewawi-tests-single-slot exists in the Git directory, the slot runs use slot 1 only, one after the other."""
+    While dewawi-tests-single-slot exists in the Git directory, the slot runs use slot 1 only, one after the other.
+    flock does not favour a waiting exclusive lock over new shared ones, so every run passes dewawi-tests-gate.lock:
+    an exclusive run holds the gate while it waits, which keeps new slot runs out, and a slot run takes its slot
+    before the gate, so slot runs waiting for a slot hold nothing an exclusive run waits for."""
     handles = []
-    main = open(git_dir / 'dewawi-tests.lock', 'a')
-    handles.append(main)
-    fcntl.flock(main, fcntl.LOCK_SH if pilot else fcntl.LOCK_EX)
-    if not pilot:
-        return handles, None
-    while not interrupted.is_set():
-        for slot in (1,) if (git_dir / 'dewawi-tests-single-slot').exists() else (1, 2):
-            handle = open(git_dir / f'dewawi-tests-slot{slot}.lock', 'a')
+    slot = None
+    while pilot and slot is None:
+        if interrupted.is_set():
+            raise KeyboardInterrupt
+        for number in (1,) if (git_dir / 'dewawi-tests-single-slot').exists() else (1, 2):
+            handle = open(git_dir / f'dewawi-tests-slot{number}.lock', 'a')
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 handle.close()
                 continue
             handles.append(handle)
-            return handles, slot
-        time.sleep(1)
-    raise KeyboardInterrupt
+            slot = number
+            break
+        else:
+            time.sleep(1)
+    with open(git_dir / 'dewawi-tests-gate.lock', 'a') as gate:
+        fcntl.flock(gate, fcntl.LOCK_EX)
+        main = open(git_dir / 'dewawi-tests.lock', 'a')
+        handles.append(main)
+        fcntl.flock(main, fcntl.LOCK_SH if pilot else fcntl.LOCK_EX)
+    return handles, slot
 
 
 def shims(run_dir):

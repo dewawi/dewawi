@@ -79,6 +79,7 @@ Released by the user on 22 December 2026 for all sessions as a controlled pilot 
 
 - a pilot run and an ordinary run (exclusive lock, also the `flock` line) never overlap;
 - at most two pilot runs overlap; a third waits for a free slot.
+- an ordinary run of `tests/run.py` is not overtaken: it holds `dewawi-tests-gate.lock` while it waits, so no new pilot run takes the shared lock, and it starts once the pilot runs already holding it end. A pilot run takes its slot before the gate, so pilot runs waiting for a slot do not hold the shared lock. The bare `flock` line does not pass the gate and can wait for a long time while pilot runs keep coming; start exclusive runs with `tests/run.py` (without `--pilot`) during the pilot.
 
 Suites that measure times or concurrency run without `--pilot` (ordinary, exclusive lock), so no tolerance has to be widened: the security suites `auth-http.py`, `tenant-access-http.py`, `csrf-http.py`, `session-http.py` and `route-canonical-http.py`, `tests/items/technical-data.py`, whose steps `envelope-public-db.php` and `selection-public-concurrency-db.php` have wall-clock limits, and `tests/translations/acceptance-suites.py`, which runs `session-http.py` and `tenant-access-http.py`. `tests/run.py --pilot` refuses them with exit code 2 before it clones or waits. Run a suite with `--pilot` only if its harness follows [Test runs](#test-runs); a suite that fails only beside another run goes back to the ordinary lock and is reported to the test infrastructure session. Each suite's own `--timeout` and the lock and commit rules above stay as they are; the commit lock stays exclusive.
 
@@ -108,6 +109,7 @@ Report it to the release and test infrastructure sessions with the suite and the
 |---|---|---|
 | 21 Dec 2026, measurements before the release | 2× `install/migrations.py` side by side; `contacts/overview-http.py` beside `install/migrations.py`; `media/run.py` waiting for a slot | all PASS with the same checks as alone (601 for migrations), no leftovers; identical database suites about 50 % slower each, together 25 % faster than one after the other; a browser and a database suite as fast as alone |
 | 22 Dec 2026, first runs after the release | `media/run.py` and `contacts/overview-http.py`, both in slot 1 | PASS, 53 s and 41 s, peak 0.5 and 1.0 GB, no leftovers |
+| 22 Dec 2026, shared use by all sessions | 197 runs in the run log, never more than two at a time; lowest available memory 24 GB, lowest free `/tmp` 206 GB | no interference between the slots found. Failures that `--summary` flagged as "failed beside, passed alone" were changing code between runs (`library/run.py`), a fixed 15 s browser wait (`library/run.py`) and a sign-in race in the suite that also occurs alone (`contacts/overview-http.py`); the hint is only a lead. Exclusive runs waited for an hour behind the stream of pilot runs, fixed by the gate lock above |
 
 ## Measurements (December 2026)
 
