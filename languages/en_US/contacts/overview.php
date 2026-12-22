@@ -22,6 +22,7 @@
 	'CONTACTS_OVERVIEW_PAYMENT_COMPLETED' => 'Payment completed',
 	'CONTACTS_OVERVIEW_DRAFTS' => 'Documents in progress',
 	'CONTACTS_OVERVIEW_INQUIRIES' => 'Open shop inquiries',
+	'CONTACTS_OVERVIEW_MAIL' => 'Open emails',
 	'CONTACTS_OVERVIEW_MESSAGES' => 'Latest messages',
 	'CONTACTS_OVERVIEW_DOCUMENTS' => 'Latest documents',
 	'CONTACTS_OVERVIEW_DOCUMENTS_ALL' => 'All documents in the Files tab',

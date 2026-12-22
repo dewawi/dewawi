@@ -15,6 +15,7 @@ tab. A section without entries is not shown; a contact without current matters s
 | Section | Source | "Current" means | Permission |
 | --- | --- | --- | --- |
 | Tasks | `task` by contact number | not completed, cancelled or finished; sorted by due date, overdue/today marked | tasks module default (no own permission column) |
+| Open emails | `Mail_Service_Links::matters()`, rendered by `partials/mail-matters.phtml` | the assigned messages (also of the contact's persons and documents) the open view of the inbox lists for the user, in its rank and order: due, urgent, to answer, to do, waiting, to check; with deadline, follow-up, whom we wait for and who works on it. Stored states only, no AI request | mail access rules of `Mail_Service_Links`: only readable mailboxes, private reminders only for their creator, done messages never |
 | Quotes | `Sales_Service_QuoteMonitoring` filter `action_required` | issued, not cancelled, not continued by a final order, invoice or delivery note; step and date from the quote monitoring | sales `quote` view |
 | Sales orders | `salesorder` by contact number, follow-ups via `DEEC_Document_Chain` | issued, not cancelled and not continued by an issued invoice naming its number; without the invoice view the orders of the last 90 days instead. Each order shows its issued delivery note or one in progress (delivery note view) and an invoice in progress (invoice view) | sales `salesorder` view, follow-ups per type |
 | Deliveries and invoices | `deliveryorder`, `invoice` by contact number | issued, not cancelled, dated within the last 90 days; an invoice shows the date of its latest issued reminder | view per type; reminders need the reminder view |
@@ -53,7 +54,7 @@ relation.
 
 ## Performance
 
-All counts and rows are bounded queries (`COUNT(*)` plus `LIMIT 3`), nine sections per page (documents: one
+All counts and rows are bounded queries (`COUNT(*)` plus `LIMIT 3`), ten sections per page (documents: one
 query for their uses, then only as many as are shown plus one); the
 follow-ups of the three orders and invoices shown are read in one bounded chain step each. The
 document tables have no `contactid` index; on large tenants an index `(clientid, contactid, deleted)`

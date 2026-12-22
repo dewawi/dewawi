@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What is current for a contact (Contacts_Service_ContactOverview) through the regular application: isolated Apache,
 PHP and MariaDB with the real index.php, Bootstrap and plugin chain (ACL, CSRF, tenant), then Chromium (chromedriver) in
-German and English at 1280 and 390 px. Checks open tasks, quotes, processes, drafts, shop inquiries and messages per
+German and English at 1280 and 390 px. Checks open tasks, open mail matters, quotes, processes, drafts, shop inquiries and messages per
 permission, mailbox membership and tenant (parent, child, foreign), open sales orders with their delivery notes and draft
 invoices, recent delivery notes and invoices with reminders, the stored statuses of processes, the same output without the
 rights for invoices, delivery notes or reminders whatever exists of them, foreign and duplicate numbers, deleted documents,
@@ -201,6 +201,11 @@ foreach ([[$info, 'Rückfrage Kühlzelle', 2], [$info, 'Liefertermin Kühlregal'
 	$messages[$subject] = (int)$db->lastInsertId();
 	$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $messages[$subject], 'targettype' => 'contact', 'targetclientid' => 1, 'targetid' => 3001, 'created' => $now, 'createdby' => 2001]);
 }
+// Open mail matters as people stored them: the question about the cold room awaits our answer since yesterday's deadline,
+// for the delivery date we wait for the customer until a follow-up day.
+$follow = static fn(string $subject, array $values) => $db->insert('mailfollow', $values + ['clientid' => 1, 'mailboxid' => $info, 'mailmessageid' => $messages[$subject], 'userid' => 0, 'changedby' => 2001, 'changed' => $now]);
+$follow('Rückfrage Kühlzelle', ['need' => 'reply', 'deadlineset' => 1, 'deadline' => $day(-1)]);
+$follow('Liefertermin Kühlregal', ['need' => 'waiting', 'waitingon' => 'customer', 'followup' => $day(3)]);
 echo json_encode(['messages' => $messages, 'inquiry' => $inquiries[0]]);
 '''.replace('HASH', "'" + hashed + "'"))
 
@@ -309,7 +314,7 @@ php_admin_flag log_errors on
         for key, body in re.findall(r'data-contact-overview-section-key="([a-z]+)".*?>(.*?)</section>', block.group(0), re.S):
             total = re.search(r'dw-contact-overview__count">(\d+\+?)<', body).group(1)
             total = total if total.endswith('+') else int(total)
-            items = [re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', item)).strip() for item in re.findall(r'<li class="dw-contact-overview__item">(.*?)</li>', body, re.S)]
+            items = [re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', item)).strip() for item in re.findall(r'<li class="dw-contact-overview__item"[^>]*>(.*?)</li>', body, re.S)]
             found[key] = (total, items)
         return found
 
@@ -318,17 +323,18 @@ php_admin_flag log_errors on
         check(status == 200, f'{path}: {status} {location}')
         return body
 
-    # Rows the pages must never change (opening an edit page only locks the contact).
+    # Rows the pages must never change (opening an edit page only locks the contact); no AI request for open mail matters.
     def records():
         return sql('SELECT COUNT(*), MAX(modified) FROM task; SELECT COUNT(*), MAX(modified) FROM process; SELECT COUNT(*), MAX(modified) FROM quote; SELECT COUNT(*) FROM salesorder; '
-                   'SELECT COUNT(*) FROM emailmessage; SELECT COUNT(*) FROM mailmessagelink; SELECT COUNT(*), MAX(modified) FROM shopinquirydata; SELECT COUNT(*) FROM mailmessageuser')
+                   'SELECT COUNT(*) FROM emailmessage; SELECT COUNT(*) FROM mailmessagelink; SELECT COUNT(*), MAX(modified) FROM shopinquirydata; SELECT COUNT(*) FROM mailmessageuser; '
+                   'SELECT COUNT(*), MAX(changed) FROM mailfollow; SELECT COUNT(*) FROM mailai; SELECT COUNT(*) FROM mailaiusage')
     unchanged = records()
 
     # Anna: everything of tenant 1 she may see, never foreign, child, finished or someone else's personal mail.
     anna = login('ov-anna')
     body = page(anna, '/contacts/contact/edit/id/3001')
     seen = overview(body)
-    check(seen is not None and list(seen) == ['tasks', 'quotes', 'orders', 'billing', 'processes', 'drafts', 'inquiries', 'messages'], f'Anna: categories {seen and list(seen)}')
+    check(seen is not None and list(seen) == ['tasks', 'mail', 'quotes', 'orders', 'billing', 'processes', 'drafts', 'inquiries', 'messages'], f'Anna: categories {seen and list(seen)}')
     check(seen['tasks'][0] == 4 and [item.split(' ')[0] for item in seen['tasks'][1]] == ['Rückruf', 'Angebot', 'Wartung'], f'Anna: tasks {seen["tasks"]}')
     check('überfällig' in seen['tasks'][1][0] and 'heute fällig' in seen['tasks'][1][1] and 'zuständig: Anna Test' in seen['tasks'][1][0], f'Anna: task due states {seen["tasks"][1]}')
     check(seen['quotes'][0] == 2 and seen['quotes'][1][0].startswith('Angebot 41002 Versand prüfen') and seen['quotes'][1][1].startswith('Angebot 41001 Nachfassen'), f'Anna: quotes {seen["quotes"]}')
@@ -346,6 +352,10 @@ php_admin_flag log_errors on
     check(seen['inquiries'][0] == 1, f'Anna: inquiries {seen["inquiries"]}')
     check(seen['messages'][0] == 4 and seen['messages'][1][0].startswith('Liefertermin Kühlregal') and not any('Privat' in item for item in seen['messages'][1]), f'Anna: messages {seen["messages"]}')
     check(f"/mail/index/message/id/{seed['messages']['Liefertermin Kühlregal']}?origin=contact%3A3001" in body, 'Anna: the message opens in the mailbox with the way back')
+    # Open mail matters (Mail_Service_Links::matters()): ranked as in the inbox, the due one first, stored states only.
+    check(seen['mail'][0] == 2 and seen['mail'][1][0].startswith('Rückfrage Kühlzelle Fällig Frist: ') and seen['mail'][1][1].startswith('Liefertermin Kühlregal Wir warten Wiedervorlage: ')
+          and 'Wir warten auf den Kunden' in seen['mail'][1][1] and all('Info' in item and 'Max Mustermann' in item for item in seen['mail'][1]), f'Anna: open mail matters {seen["mail"]}')
+    check(re.search(r'<h3 id="dw-contact-overview-mail"[^>]*>Offene E-Mails ', body) and body.count(f"/mail/index/message/id/{seed['messages']['Rückfrage Kühlzelle']}?origin=contact%3A3001") == 2, 'Anna: open mail matters link to the message')
     for word in ['Fremdaufgabe', 'Kindaufgabe', 'Erledigte Aufgabe', 'Stornierte Aufgabe', 'Gelöschte Aufgabe', 'Kindangebot', 'Weitergeführt', 'Storniertes Angebot', 'Altes Projekt', 'Abgebrochenes Projekt', 'Privat Berta', 'Fremde Rechnung',
                  'Auftrag fakturiert', 'Stornierter Auftrag', 'Gelöschter Auftrag', 'Kindauftrag', 'Fremdauftrag', 'Fremdlieferung', 'Gelöschte Lieferung', 'Gelöschte Rechnung', 'Alte Rechnung', 'Doppel', '81011']:
         check(word not in re.search(r'<details class="dw-contact-overview".*?</details>', body, re.S).group(0), f'Anna: {word} shown')
@@ -505,6 +515,43 @@ php_admin_flag log_errors on
     status, _, form = paul.request('POST', target, {'_csrf': token.group(1) if token else ''})
     check(status == 403 and 'create_followup' not in form, f'Paul: posted task add from a quote {status}')
     print('PASS: follow-up task from the quote list is posted with the CSRF token and opens the prefilled form; without quote rights 403')
+
+    # Berta reads her personal mailbox only, not the shared one; a matter done in the shared mailbox is open no more.
+    seen = overview(page(login('ov-berta'), '/contacts/contact/edit/id/3001'))
+    check(seen['mail'][0] == 1 and seen['mail'][1][0].startswith('Privat Berta Zu prüfen') and 'Berta privat' in seen['mail'][1][0], f'Berta: open mail matters {seen.get("mail")}')
+    sql(f"UPDATE mailmessage SET workstate = 'done' WHERE id = {seed['messages']['Liefertermin Kühlregal']}")
+    try:
+        seen = overview(page(anna, '/contacts/contact/edit/id/3001'))
+    finally:
+        sql(f"UPDATE mailmessage SET workstate = NULL WHERE id = {seed['messages']['Liefertermin Kühlregal']}")
+    check(seen['mail'][0] == 1 and seen['mail'][1][0].startswith('Rückfrage Kühlzelle') and seen['messages'][0] == 4, f'Done matter still open: {seen["mail"]}')
+    # A message about one of the contact's documents counts for the contact, but only while its number names this contact
+    # alone: with a second contact of number 31001 the documents no longer belong to either, the direct ones stay.
+    quote = php(r'''
+$now = gmdate('Y-m-d H:i:s');
+$info = (int)$db->fetchOne("SELECT id FROM mailbox WHERE clientid = 1 AND name = 'Info'");
+$quote = (int)$db->fetchOne('SELECT id FROM quote WHERE clientid = 1 AND quoteid = 41001');
+$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $info, 'sourcekey' => hash('sha256', 'overview-quote'), 'source' => 'import', 'folder' => 'INBOX', 'subject' => 'Frage zu Angebot 41001',
+	'fromname' => 'Max Mustermann', 'fromaddress' => 'max@kaelte.test', 'recipients' => json_encode([['name' => '', 'address' => 'info@firma.test']]), 'bodytext' => 'Frage', 'searchtext' => 'Frage',
+	'receivedutc' => $now, 'seenatimport' => 0, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/overview/quote', 'rawsize' => 1, 'rawsha256' => str_repeat('a', 64), 'created' => $now]);
+$message = (int)$db->lastInsertId();
+$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $message, 'targettype' => 'quote', 'targetclientid' => 1, 'targetid' => $quote, 'created' => $now, 'createdby' => 2001]);
+$db->insert('mailfollow', ['clientid' => 1, 'mailboxid' => $info, 'mailmessageid' => $message, 'userid' => 0, 'need' => 'reply', 'changedby' => 2001, 'changed' => $now]);
+echo json_encode($message);
+''')
+    try:
+        seen = overview(page(anna, '/contacts/contact/edit/id/3001'))
+        check(seen['mail'][0] == 3 and any(item.startswith('Frage zu Angebot 41001 Antwort nötig') for item in seen['mail'][1]), f'Message of a document of the contact: {seen["mail"]}')
+        sql("INSERT INTO contact (id, contactid, catid, name1, clientid, deleted) VALUES (3004, 31001, 0, 'Gleiche Nummer GmbH', 1, 0)")
+        try:
+            body = page(anna, '/contacts/contact/edit/id/3001')
+        finally:
+            sql('DELETE FROM contact WHERE id = 3004')
+        block = re.search(r'<details class="dw-contact-overview".*?</details>', body, re.S).group(0)
+        check(overview(body)['mail'][0] == 2 and 'Frage zu Angebot' not in block, f'Shared number: message of a document counted {overview(body)["mail"]}')
+    finally:
+        sql(f'DELETE FROM mailfollow WHERE mailmessageid = {quote}; DELETE FROM mailmessagelink WHERE mailmessageid = {quote}; DELETE FROM mailmessage WHERE id = {quote}')
+    print('PASS: open mail matters per mailbox membership as the inbox ranks them, done ones not, documents only by a unique number')
 
     # Documents of the contact (Application_Service_RecordDocuments::latest()): the newest the user reads, a withdrawn one
     # neither shown nor counted, + and the way to the files tab only when it holds more.

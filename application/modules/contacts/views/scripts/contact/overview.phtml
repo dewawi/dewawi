@@ -20,7 +20,7 @@ $all = function (string $tab, ?string $section, int $total) use ($e, $t, $tabs):
 	if (empty($tabs[$tab])) return '<span class="dw-contact-overview__meta">' . $e($t('CONTACTS_OVERVIEW_MORE', $total - Contacts_Service_ContactOverview::LIMIT)) . '</span>';
 	return '<a href="#tab' . $e($tab) . '" data-contact-overview-tab' . ($section ? ' data-contact-overview-section="' . $e($section) . '"' : '') . '>' . $e($t('CONTACTS_OVERVIEW_SHOW_ALL', $total)) . '</a>';
 };
-$titles = ['tasks' => 'CONTACTS_OVERVIEW_TASKS', 'quotes' => 'CONTACTS_OVERVIEW_QUOTES',
+$titles = ['tasks' => 'CONTACTS_OVERVIEW_TASKS', 'mail' => 'CONTACTS_OVERVIEW_MAIL', 'quotes' => 'CONTACTS_OVERVIEW_QUOTES',
 	'orders' => empty($sections['orders']['open']) ? 'CONTACTS_OVERVIEW_ORDERS_RECENT' : 'CONTACTS_OVERVIEW_ORDERS',
 	'billing' => 'CONTACTS_OVERVIEW_BILLING', 'processes' => 'CONTACTS_OVERVIEW_PROCESSES',
 	'drafts' => 'CONTACTS_OVERVIEW_DRAFTS', 'inquiries' => 'CONTACTS_OVERVIEW_INQUIRIES', 'messages' => 'CONTACTS_OVERVIEW_MESSAGES', 'documents' => 'CONTACTS_OVERVIEW_DOCUMENTS'];
@@ -55,6 +55,10 @@ $this->headScript()->appendFile($versioned('/js/contact-overview.js'));
 	<?php foreach ($sections as $key => $section) : ?>
 		<section class="dw-contact-overview__section" data-contact-overview-section-key="<?php echo $e($key); ?>" aria-labelledby="dw-contact-overview-<?php echo $e($key); ?>">
 			<h3 id="dw-contact-overview-<?php echo $e($key); ?>" class="dw-contact-overview__heading"><?php echo $e($t($titles[$key])); ?> <span class="dw-contact-overview__count"><?php echo $e($count($section)); ?></span></h3>
+			<?php if ($key === 'mail') : ?>
+			<?php echo $this->partial('partials/mail-matters.phtml', ['rows' => $section['rows'], 'origin' => $section['origin'],
+				'classes' => ['list' => 'dw-contact-overview__list', 'item' => 'dw-contact-overview__item', 'meta' => 'dw-contact-overview__meta']]); ?>
+			<?php else : ?>
 			<ul class="dw-contact-overview__list">
 			<?php foreach ($section['rows'] as $row) : ?>
 				<li class="dw-contact-overview__item">
@@ -121,9 +125,10 @@ $this->headScript()->appendFile($versioned('/js/contact-overview.js'));
 				</li>
 			<?php endforeach; ?>
 			</ul>
+			<?php endif; ?>
 			<?php
 			if ($key === 'documents') $more = !empty($section['more']) && !empty($tabs['files']) ? '<a href="#tabfiles" data-contact-overview-tab>' . $e($t('CONTACTS_OVERVIEW_DOCUMENTS_ALL')) . '</a>' : '';
-			else $more = $all(['inquiries' => '', 'messages' => 'messages'][$key] ?? 'history', ['tasks' => 'tasks', 'quotes' => 'quotes', 'orders' => 'salesorders', 'processes' => 'processes'][$key] ?? null, (int)$section['total']);
+			else $more = $all(['inquiries' => '', 'mail' => '', 'messages' => 'messages'][$key] ?? 'history', ['tasks' => 'tasks', 'quotes' => 'quotes', 'orders' => 'salesorders', 'processes' => 'processes'][$key] ?? null, (int)$section['total']);
 			?>
 			<?php if ($more !== '') : ?><p class="dw-contact-overview__more"><?php echo $more; ?></p><?php endif; ?>
 		</section>

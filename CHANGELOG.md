@@ -58,6 +58,11 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Datum) öffnen sich direkt; gibt es mehr, führt ein Link in den Reiter *Dateien*. Angezeigt werden nur
   Unterlagen, die der Benutzer lesen darf; nicht lesbare und zurückgezogene erscheinen weder in der Liste noch in
   der Anzahl. Siehe [Kundenübersicht](docs/customer-overview.md).
+- Kontakte, Übersicht „Aktuell“: **offene E-Mails** des Kontakts (auch zu seinen Ansprechpartnern und Belegen)
+  direkt nach den Aufgaben, so gereiht wie in der Ansicht *Offen* des Posteingangs: fällig, dringend, Antwort
+  nötig, zu bearbeiten, wir warten, zu prüfen; mit Frist, Wiedervorlage, worauf gewartet wird und wer bearbeitet.
+  Nur gespeicherte Ergebnisse, keine neue KI-Anfrage; nur Nachrichten aus Postfächern, die der Benutzer lesen
+  darf, private Erinnerungen nur für ihren Ersteller, erledigte nie. Siehe [Kundenübersicht](docs/customer-overview.md).
 
 ### Verbesserungen
 

@@ -22,6 +22,7 @@
 	'CONTACTS_OVERVIEW_PAYMENT_COMPLETED' => 'Zahlung abgeschlossen',
 	'CONTACTS_OVERVIEW_DRAFTS' => 'Belege in Bearbeitung',
 	'CONTACTS_OVERVIEW_INQUIRIES' => 'Offene Shop-Anfragen',
+	'CONTACTS_OVERVIEW_MAIL' => 'Offene E-Mails',
 	'CONTACTS_OVERVIEW_MESSAGES' => 'Letzte Nachrichten',
 	'CONTACTS_OVERVIEW_DOCUMENTS' => 'Neueste Unterlagen',
 	'CONTACTS_OVERVIEW_DOCUMENTS_ALL' => 'Alle Unterlagen im Reiter Dateien',
