@@ -3,7 +3,7 @@
 Run with: python3 -B tests/site/block-copy-http.py (temporary MariaDB, loopback PHP server, synthetic data only).
 A block of the top level is copied with its child blocks to the end of another page of the same website: to an unpublished
 page directly, to a published page into its draft, so the copy is edited first and public only after publishing. Other
-websites, other tenants, child blocks, GET and requests without CSRF token are refused; copying in place is unchanged."""
+websites, other tenants, the own page, child blocks, GET and requests without CSRF token are refused; copying in place is unchanged."""
 import re
 import subprocess
 import sys
@@ -104,9 +104,9 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
     status, body = public(site, '/ziel')
     check('Zieltext' in body and 'Quellkacheln' in body and 'Kachel A' in body and 'Kachel B' not in body, 'Published copy is not on the website as edited')
 
-    # Refused: another website of the tenant, another tenant, a child block, a page that does not exist; nothing is written.
+    # Refused: another website of the tenant, another tenant, a child block, a page that does not exist, its own page; nothing is written.
     before = site.value('SELECT (SELECT COUNT(*) FROM pageblock) + (SELECT COUNT(*) FROM pagedraftblock)')
-    for block, page, case in ((cards, 5, 'another website'), (cards, 7, 'another tenant'), (card, 3, 'a child block'), (cards, 999, 'a missing page')):
+    for block, page, case in ((cards, 5, 'another website'), (cards, 7, 'another tenant'), (card, 3, 'a child block'), (cards, 999, 'a missing page'), (cards, 2, 'its own page')):
         status, result = admin.ajax('/admin/pagedraftblock/copy/id/%d' % block, {'pageid': page})
         check(result.get('ok') is False and result.get('message') == 'MESSAGES_PAGEBLOCK_COPY_TARGET', f'Copy to {case} not refused: {result}')
     status, result = admin.ajax('/admin/pageblock/copy/id/71', {'pageid': 3})

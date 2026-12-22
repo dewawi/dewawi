@@ -94,8 +94,14 @@ INSERT INTO slug (shopid, parentid, module, controller, entityid, slug, clientid
     check(single > new and site.value('SELECT shopid FROM tag WHERE id = %d' % single) == '1', 'Tag added from the list has no website')
     check(re.search(r'<select[^>]* name="shopid"[^>]*>.*?<option value="1" selected', body, re.S), 'Tag editor does not show the website')
     foreign = site.rows('SELECT * FROM tag WHERE clientid = 2 OR shopid = 2 ORDER BY id'), site.rows('SELECT * FROM slug WHERE shopid = 2 ORDER BY id')
-    admin.get('/admin/tag/index/type/shop')
-    post(admin, '/admin/tag/add/type/shop/shopid/2')
+    # A foreign or invalid website is not taken over: the tag goes to the only own website.
+    for shop in ('2', '-1'):
+        admin.get('/admin/tag/index/type/shop')
+        status, body = post(admin, '/admin/tag/add/type/shop/shopid/' + shop)
+        added = int(site.value('SELECT MAX(id) FROM tag'))
+        check(status == 200 and added > single and site.rows('SELECT shopid, clientid FROM tag WHERE id = %d' % added) == [['1', '1']] and re.search(r'name="title"[^>]* value="Neuer Tag"', body), 'Tag for website %s not added to the own website: %d' % (shop, status))
+        check(site.value("SELECT COUNT(*) FROM slug WHERE controller = 'tag' AND entityid = %d AND shopid = 1 AND deleted = 0" % added) == '1', 'Tag for website %s has no own address' % shop)
+        single = added
     check((site.rows('SELECT * FROM tag WHERE clientid = 2 OR shopid = 2 ORDER BY id'), site.rows('SELECT * FROM slug WHERE shopid = 2 ORDER BY id')) == foreign, 'A tag was added to a foreign website')
 
     # Copying keeps the website and gives the copy its own address; a tag in use is not deleted, an unused one is.

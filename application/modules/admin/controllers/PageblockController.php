@@ -63,7 +63,7 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 		$pages = new Admin_Model_DbTable_Page();
 		$source = $block ? $pages->getById((int)$block['pageid']) : null;
 		$target = $pages->getById($targetId);
-		if (!$block || !$source || !$target || (int)$target['shopid'] !== (int)$source['shopid'] || (int)$block['parentid'] !== 0
+		if (!$block || !$source || !$target || $targetId === (int)$source['id'] || (int)$target['shopid'] !== (int)$source['shopid'] || (int)$block['parentid'] !== 0
 			|| !isset(DEEC_Site_Block::getTypeOptions(null)[(string)$block['type']])) {
 			if ($block && !$this->getRequest()->isXmlHttpRequest()) {
 				return $this->_helper->redirector->gotoSimple('edit', null, null, ['id' => (int)$block['id'], 'copy' => 'failed']);

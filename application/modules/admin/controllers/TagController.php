@@ -70,13 +70,14 @@ class Admin_TagController extends DEEC_Controller_AdminAction
 
 	protected function getCreateData(): array
 	{
-		// Without a chosen website, a tenant's only website is the obvious one.
+		// Only an own website is taken; without one, a tenant's only website is the obvious one.
 		$shopId = (int)$this->_getParam('shopid', 0);
-		$shops = $shopId ? [] : array_keys((new Admin_Model_DbTable_Shop())->getSelectOptions());
+		$shops = array_map('intval', array_keys((new Admin_Model_DbTable_Shop())->getSelectOptions()));
+		if (!in_array($shopId, $shops, true)) $shopId = count($shops) === 1 ? $shops[0] : 0;
 
 		return [
 			'title' => $this->view->translate('ADMIN_NEW_TAG'),
-			'shopid' => count($shops) === 1 ? (int)$shops[0] : $shopId,
+			'shopid' => $shopId,
 			'module' => 'shops',
 			'controller' => 'category',
 		];
