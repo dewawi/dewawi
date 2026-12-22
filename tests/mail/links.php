@@ -474,4 +474,15 @@ check(in_array($request, $historyShared, true) && !in_array($matter['due'], $his
 	'The history of the contact leaves out the documents of the shared number too: ' . json_encode([$historyBefore, $historyShared]));
 $db->update('contact', ['deleted' => 1], ['id = ?' => 5007]);
 check($ids($as(1101)->matters(['type' => 'contact', 'id' => 5001], 10)['rows']) === $ids($all['rows']), 'Unique again, the documents count again');
+
+// A16: the source note of a filed attachment: only the receipt time of messages the user may read, nothing of others.
+$sources = $as(1101)->sources([$request, $sent, $hidden, $foreignMessage, $childMessage, $request, 0, -5, 999999]);
+check($sources === [$request => $mail->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$request]), $sent => $mail->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$sent])],
+	'Only the times of readable messages, once each: ' . json_encode($sources));
+check(array_keys($as(1102)->sources([$request, $sent, $hidden])) === [$request], 'A colleague gets neither the personal message nor one of an unreleased folder');
+check($as(1104, 1, 1)->sources([$request]) === [] && $as(1301, 3)->sources([$request]) === [] && $as(1201, 2)->sources([$request, $childMessage]) === [$childMessage => $mail->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$childMessage])],
+	'An administrator without membership and a foreign tenant get nothing; the child tenant only its own message');
+$gone = $message($info, ['subject' => 'Wird entfernt']);
+$mail->delete('mailmessage', ['id = ?' => $gone]);
+check($as(1101)->sources([$gone]) === [] && $as(1101)->sources([]) === [], 'A deleted message is missing like an unreadable one');
 echo "PASS: $checks assignment, suggestion, capture, rights, history and conversation checks\n";

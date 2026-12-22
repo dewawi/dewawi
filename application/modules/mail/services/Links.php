@@ -409,6 +409,25 @@ class Mail_Service_Links
 	}
 
 	/**
+	 * Receipt times (UTC, Y-m-d H:i:s) of the messages $ids this user may read now (membership, released folders, personal
+	 * mailboxes for their owner), keyed by ID; any other message (unreadable, foreign, deleted) is missing, without telling
+	 * which. Nothing else of a message is given: the source note of an attachment filed to a record, linked to
+	 * mail/index/message/id/{id}, which checks the access again.
+	 * @param list<int> $ids
+	 * @return array<int, string>
+	 */
+	public function sources(array $ids): array
+	{
+		$ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id) => $id > 0)));
+		if (!$ids) return [];
+		$db = Mail_Model_Database::adapter();
+		return $db->fetchPairs($db->select()->from(['m' => 'mailmessage'], ['id', 'receivedutc'])
+			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
+			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
+			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where(self::visible())->where('m.id IN (?)', $ids));
+	}
+
+	/**
 	 * Mailbox messages the user may assign to an object from the object's page: readable and changeable now, matching
 	 * the search, not yet assigned to it; newest first, at most SEARCH_LIMIT, each with the version of its assignments.
 	 */
