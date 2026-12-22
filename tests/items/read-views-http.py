@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read-only pages of items, stock ledger entries and price rules through the regular application: isolated Apache, PHP
 and MariaDB with the real index.php, Bootstrap and plugin chain (ACL, CSRF, tenant). A user who may only view them opens
-the view page of each with no writable field, lands on that view page when he opens the edit page, gets "not found"
+the view page of each with no writable field, lands on that view page when opening the edit page, gets "not found"
 for a record of a foreign tenant without seeing its title, and an editor opens the edit page as before. Synthetic data
 only; nothing leaves the loopback."""
 import grp
