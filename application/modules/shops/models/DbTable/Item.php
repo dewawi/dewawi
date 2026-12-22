@@ -109,6 +109,13 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 		return $this->fetchAll($select);
 	}
 
+	// Categories that hold at least one public item of the website.
+	public function getCategoryIds(): array
+	{
+		$select = $this->getPublicSelect()->from($this->_name, ['shopcatid'])->distinct();
+		return array_map('intval', $this->getAdapter()->fetchCol($select));
+	}
+
 	public function countItemsByCategory(int $categoryId): int
 	{
 		$select = $this->getPublicSelect()

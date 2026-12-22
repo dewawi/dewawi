@@ -6,8 +6,9 @@ class Zend_View_Helper_RenderCategoryNavigation extends Zend_View_Helper_Abstrac
 	{
 		if (!$categories) return '';
 
+		// Only categories that lead somewhere (Shops_Model_DbTable_Category::getCategories); menu items keep their links.
 		$mainCategories = array_values(array_filter($categories, static function($category) {
-			return (int)$category['parentid'] === 0;
+			return (int)$category['parentid'] === 0 && ($category['listed'] ?? true) !== false;
 		}));
 
 		$firstCategories = array_slice($mainCategories, 0, $limit);

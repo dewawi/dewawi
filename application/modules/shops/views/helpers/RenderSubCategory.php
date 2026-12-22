@@ -7,7 +7,7 @@ class Zend_View_Helper_RenderSubCategory extends Zend_View_Helper_Abstract
 		$html = '';
 
 		foreach ($categories as $subcategory) {
-			if ((int)$subcategory['parentid'] !== $parentId) {
+			if ((int)$subcategory['parentid'] !== $parentId || ($subcategory['listed'] ?? true) === false) {
 				continue;
 			}
 

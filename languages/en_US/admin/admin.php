@@ -96,7 +96,7 @@
 	'ADMIN_GOLIVE_CHECK_PRICES' => 'Entered prices must be positive and in EUR; special prices follow the cart rules. Items without price are shown as “price on request”.',
 	'ADMIN_GOLIVE_CHECK_PRICE_REQUEST' => 'These products have no price and can only be inquired. Without product inquiries customers have no next step there: enter a price or switch on product inquiries.',
 	'ADMIN_GOLIVE_CHECK_CATEGORIES' => 'Assign items to an active category of this website. The listed items are not assigned to such a category.',
-	'ADMIN_GOLIVE_CHECK_EMPTY_CATEGORIES' => 'The listed categories are active but contain neither items nor subcategories. Assign items or hide the category.',
+	'ADMIN_GOLIVE_CHECK_EMPTY_CATEGORIES' => 'The listed categories are active but contain neither items nor subcategories. Without public items and without own text they do not appear in the automatic category menu and the category tiles; their page stays reachable. Assign items or hide the category.',
 	'ADMIN_GOLIVE_CHECK_AVAILABILITY' => 'Enabled / assigned items. Assigned but disabled inventory variants are valid. Review lead times and actual availability separately.',
 	'ADMIN_GOLIVE_CHECK_IMAGES' => 'The listed items have no main picture the website can show. Assign a picture and check the file and file type; check the delivery in the browser separately.',
 	'ADMIN_GOLIVE_CHECK_CHECKOUT' => 'Cart and checkout require the explicit checkout switch; enable the catalog for product navigation. With checkout disabled, approve website/inquiry operation separately.',

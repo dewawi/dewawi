@@ -161,6 +161,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - CSV-Export (*Einstellungen › Export*): Die Dateien beginnen mit einer UTF-8-Kennung (BOM), damit Excel Umlaute
   und Spalten direkt richtig öffnet. Programme, die die Datei selbst lesen, sehen diese Kennung vor dem ersten
   Spaltennamen; siehe [CSV-Format](docs/export-database.md).
+- Websites: Kategorien ohne öffentliches Produkt in ihrem Zweig und ohne eigenen Text oder eigenes Bild erscheinen
+  nicht mehr im automatischen Kategorienmenü und in den Kategoriekacheln. Übergeordnete Kategorien mit sichtbaren
+  Unterkategorien bleiben; Kategorieseiten, ihre Adressen, die Sitemap und von Hand gepflegte Menüpunkte bleiben
+  unverändert. Siehe [Website-Prüfung](docs/website-platform-review.md#improved-122).
 
 ### Fehlerbehebungen
 

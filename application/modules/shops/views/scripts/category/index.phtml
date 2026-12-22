@@ -156,7 +156,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 	<?php endif; ?>
 <?php endif; ?>
 
-<?php $hasSubcategories = !empty($this->categories[$categoryId]['childs']); ?>
+<?php $hasSubcategories = (bool)array_filter($this->categories[$categoryId]['childs'] ?? [], fn($childId): bool => ($this->categories[$childId]['listed'] ?? true) !== false); ?>
 
 <!-- Display subcategories for parent category -->
 <?php if ($hasSubcategories) : ?>

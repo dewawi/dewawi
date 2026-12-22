@@ -96,7 +96,7 @@
 	'ADMIN_GOLIVE_CHECK_PRICES' => 'Angegebene Preise müssen in EUR und positiv sein; Sonderpreise werden wie im Warenkorb berücksichtigt. Artikel ohne Preis erscheinen mit „Preis auf Anfrage“.',
 	'ADMIN_GOLIVE_CHECK_PRICE_REQUEST' => 'Diese Produkte haben keinen Preis und können nur angefragt werden. Ohne eingeschaltete Produktanfragen haben Kunden dort keine nächste Aktion: Preis pflegen oder Produktanfragen einschalten.',
 	'ADMIN_GOLIVE_CHECK_CATEGORIES' => 'Artikel einer aktiven Kategorie dieser Website zuordnen. Die aufgeführten Artikel sind keiner solchen Kategorie zugeordnet.',
-	'ADMIN_GOLIVE_CHECK_EMPTY_CATEGORIES' => 'Die aufgeführten Kategorien sind aktiv, enthalten aber weder Artikel noch Unterkategorien. Artikel zuordnen oder die Kategorie ausblenden.',
+	'ADMIN_GOLIVE_CHECK_EMPTY_CATEGORIES' => 'Die aufgeführten Kategorien sind aktiv, enthalten aber weder Artikel noch Unterkategorien. Ohne öffentliche Artikel und ohne eigenen Text erscheinen sie nicht im automatischen Kategoriemenü und in den Kategoriekacheln; ihre Seite bleibt erreichbar. Artikel zuordnen oder die Kategorie ausblenden.',
 	'ADMIN_GOLIVE_CHECK_AVAILABILITY' => 'Freigegebene / zugeordnete Artikel. Zugeordnete, gesperrte Bestandsvarianten sind zulässig. Lieferzeit und tatsächliche Verfügbarkeit separat prüfen.',
 	'ADMIN_GOLIVE_CHECK_IMAGES' => 'Die aufgeführten Artikel haben kein Hauptbild, das die Website anzeigen kann. Bild zuordnen sowie Datei und Dateityp prüfen; die Auslieferung im Browser gesondert prüfen.',
 	'ADMIN_GOLIVE_CHECK_CHECKOUT' => 'Warenkorb und Checkout benötigen den ausdrücklichen Checkout-Schalter; für Produktnavigation zusätzlich den Katalog aktivieren. Bei deaktiviertem Checkout nur Website-/Anfragebetrieb fachlich abnehmen.',

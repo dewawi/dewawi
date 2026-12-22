@@ -33,6 +33,7 @@ Status 2026-12-21. Review of the editorial workflows, the public presentation, S
 - **Category headers** without a picture stay in the content width; their title no longer covers the navigation.
 - **Picture captions** appear only when they say more than the product name.
 - **Copy a block to another page**: the block editor copies a top-level block with its sub-blocks to another page of the same website and opens the copy for editing. On a published page the copy goes into its draft and becomes public only with "Änderungen veröffentlichen"; an unpublished page gets it directly. Pages of other websites or tenants are not offered and are refused.
+- **Categories without public products**: the automatic category menu and the category tiles leave out a category whose branch holds no public product and that has no own text or picture. A parent stays while one of its subcategories is shown. The category page, its address, the breadcrumbs, the sitemap, tag pages and menu items set by hand stay unchanged; the go-live check still names these categories.
 
 ## Remaining findings and follow-up phase
 
@@ -55,7 +56,6 @@ Each point below needs a business decision, a data model or theme change, or wor
 ### Usability and presentation (no data model)
 
 - An empty side card appears on all administration edit pages (global layout, design session).
-- The start page and the navigation can show categories without public products ("Leere Kategorie"); the go-live check warns about them. Hiding them would change the navigation of existing websites whose categories exist before their products, so it needs a decision: proposed is to leave out only categories without public products in their branch and without own text, while their page stays reachable.
 - **Shared blocks** that change on every page at once would need a data model and are not proposed. Copying a page serves as a page template, copying a block reuses single content.
 
 ### Other areas

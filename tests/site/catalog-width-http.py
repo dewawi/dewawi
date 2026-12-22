@@ -58,10 +58,10 @@ INSERT INTO shop (id, title, url, language, timezone, theme, analytics, contacte
   (1, 'Fixture site', 'http://localhost:{site.port}', 'de_DE', 'Europe/Berlin', 'default', '', 1, 1, 0, 1, 1, 1);
 INSERT INTO page (id, shopid, parentid, type, title, content, ordering, clientid, activated) VALUES
   (1, 1, 0, 'home', 'Start', '<p>Start</p>', 1, 1, 1), (2, 1, 0, '', 'Über uns', '<p>{'Wir planen Kälteanlagen. ' * 60}</p>', 2, 1, 1);
-INSERT INTO category (id, parentid, shopid, title, type, ordering, clientid, activated) VALUES
-  (11, 0, 1, 'Kältemaschinen', 'shop', 1, 1, 1), (12, 11, 1, 'Kompakt', 'shop', 1, 1, 1), (13, 11, 1, 'Industrie', 'shop', 2, 1, 1),
-  (14, 11, 1, 'Wärmepumpen', 'shop', 3, 1, 1), (15, 11, 1, 'Verflüssiger', 'shop', 4, 1, 1), (16, 11, 1, 'Rückkühler', 'shop', 5, 1, 1),
-  (17, 11, 1, 'Zubehör', 'shop', 6, 1, 1);
+INSERT INTO category (id, parentid, shopid, title, type, description, ordering, clientid, activated) VALUES
+  (11, 0, 1, 'Kältemaschinen', 'shop', '', 1, 1, 1), (12, 11, 1, 'Kompakt', 'shop', '<p>Beratung zu Kompakt.</p>', 1, 1, 1), (13, 11, 1, 'Industrie', 'shop', '<p>Beratung zu Industrie.</p>', 2, 1, 1),
+  (14, 11, 1, 'Wärmepumpen', 'shop', '<p>Beratung zu Wärmepumpen.</p>', 3, 1, 1), (15, 11, 1, 'Verflüssiger', 'shop', '<p>Beratung zu Verflüssiger.</p>', 4, 1, 1), (16, 11, 1, 'Rückkühler', 'shop', '<p>Beratung zu Rückkühler.</p>', 5, 1, 1),
+  (17, 11, 1, 'Zubehör', 'shop', '<p>Beratung zu Zubehör.</p>', 6, 1, 1);
 INSERT INTO slug (shopid, parentid, module, controller, entityid, slug, clientid, deleted) VALUES
   (1, 0, 'shops', 'page', 2, 'ueber-uns', 1, 0), (1, 0, 'shops', 'category', 11, 'kaelte', 1, 0),
   (1, 11, 'shops', 'category', 12, 'kompakt', 1, 0), (1, 11, 'shops', 'category', 13, 'industrie', 1, 0),
