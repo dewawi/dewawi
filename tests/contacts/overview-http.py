@@ -628,10 +628,7 @@ echo json_encode($message);
         (shots / f'{name}.png').write_bytes(base64.b64decode(image['data']))
 
     def sign_in(username, locale):
-        # Leave the page first: requests it still runs (history, geocoding status) would answer 401 once the cookies are
-        # gone and send the page to the login itself, a navigation chromedriver then waits for in vain.
-        driver.navigate('about:blank')
-        driver.command('POST', '/goog/cdp/execute', {'cmd': 'Network.clearBrowserCookies', 'params': {}})
+        driver.clear_cookies()
         driver.navigate(base + '/users/user/login')
         js("document.querySelector('[name=username]').value = arguments[0]; document.querySelector('[name=password]').value = arguments[1]; document.querySelector('#user button[type=submit]').click();", username, PASSWORD)
         driver.wait("return document.readyState === 'complete' && !document.querySelector('[name=password]')", 15)
