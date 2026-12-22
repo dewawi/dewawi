@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.2.2 – 23.12.2026
 
-Entwicklung für **1.2.2** auf der gemeinsamen Linie: Fehlerbehebungen, Optimierungen, Verbesserungen und
-neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentlicht; der Migrationsübergang
-1.2.1 → 1.2.2 ist in Entwicklung (siehe *Datenbank und Migrationen*).
+Release der gemeinsamen Entwicklungslinie (Tag `1.2.2`): Fehlerbehebungen, Sicherheitskorrekturen,
+Verbesserungen und neue Funktionen seit 1.2.1, mit vier SQL-Migrationen `1.2.1-1.2.2/001`–`004`, die nur neue
+Tabellen und leere Spalten anlegen. Veröffentlicht als Quellcodearchiv des Tags; seine Quellen tragen die
+Versionsangabe 1.2.2 und die Snapshot-Referenz. Upgrade Schritt für Schritt:
+[docs/upgrade-1.2.2.md](docs/upgrade-1.2.2.md); Release-Notizen: [docs/release-1.2.2.md](docs/release-1.2.2.md).
 
 ### Neue Funktionen
 
@@ -398,6 +400,43 @@ Vier Migrationen im Übergang `1.2.1-1.2.2` (Katalog: [install/config/migrations
 Alle Schritte legen nur neue Tabellen oder Spalten ohne Position und Index an; der gesamte Übergang ist auf
 MariaDB ab 10.5.29 bzw. 10.11.14 browserfähig, auf anderen unterstützten Versionen zeigt die Update-Seite den
 Terminalbefehl.
+
+Neuinstallationen registrieren die Referenz `snapshot/1.2.2`
+([tools/migrations/snapshots/1.2.2.json](tools/migrations/snapshots/1.2.2.json)): alle Migrationen bis
+`1.2.1-1.2.2/004` gelten als in der Installation enthalten, nicht als ausgeführt. Es gibt kein konsolidiertes
+Gesamtupdate; das Update führt die Einzelmigrationen aus.
+
+### Upgrade-Hinweise
+
+Vollständige Anleitung: [docs/upgrade-1.2.2.md](docs/upgrade-1.2.2.md). Das Wichtigste:
+
+- Vorher Datenbank und Dateien sichern (Umfang wie bei 1.2.0).
+- Quellcodearchiv des Tags einspielen, danach im Programmverzeichnis `composer install --no-dev` ausführen
+  (installiert die Bibliotheken aus dem mitgelieferten `composer.lock`) und das Datenbank-Update direkt
+  anschließen.
+- Von **1.2.1** (und **1.2.0**): ein Plan über die offenen Schritte, im Browser ab MariaDB 10.5.29 bzw.
+  10.11.14, sonst im Terminal. Betreiber und Rechte bleiben; keine erneute Betreiberbestimmung.
+- Datenbankkonto: SELECT, INSERT, UPDATE, DELETE, CREATE und ALTER.
+- Von **1.1.9**: ein Durchgang über `1.1.9-1.2.0/001`–`038`, `1.2.0-1.2.1/001` und `1.2.1-1.2.2/001`–`004` im
+  Terminal, danach Betreiberbestimmung wie in [docs/upgrade-1.2.0.md](docs/upgrade-1.2.0.md).
+- Installationen aus dem Quellcodearchiv des Tags `1.2.1` ohne Migrationshistorie werden nicht automatisch
+  aktualisiert; die Update-Seite verlangt einen Abgleich
+  ([docs/sql-migration-reconciliation.md](docs/sql-migration-reconciliation.md)).
+- E-Mail-KI: Cron-Takt von `mail-ai.php` auf eine Minute; PHP-FPM `request_terminate_timeout` 0 oder mindestens
+  150 Sekunden (siehe Upgrade-Anleitung).
+
+### Bekannte Einschränkungen
+
+- Es gelten die Einschränkungen von 1.2.1 und 1.2.0 (siehe unten), soweit oben nicht behoben.
+- Datenbank-Update im Browser: Ist der Server beim Start stark ausgelastet, kann der Start abgewiesen werden;
+  die Freigabe bleibt, der Start kann wiederholt oder mit dem angezeigten Befehl im Terminal ausgeführt werden.
+- Eigene Texte der Website-E-Mails (Reiter *E-Mails*) gelten für alle Websites und Sprachen eines Unternehmens;
+  Texte je Website oder Sprache sind für eine spätere Version vorgesehen.
+- E-Mail-Posteingang: Im Bereich *Aufräumen* unter „Alle Posteingänge“ gibt es keine postfachübergreifende
+  Sammelaktion; Nachrichten werden dort einzeln oder je Postfach bearbeitet.
+- E-Mail-Posteingang: Die Auswahl, welche Nachricht eine Serie automatischer Benachrichtigungen oder Listen unter
+  „Zu prüfen“ vertritt, nutzt noch keinen eigenen Datenbankindex; bei vielen Nachrichten öffnet sich der
+  Posteingang dadurch etwas langsamer (rund 20 ms in der Messung).
 
 ## 1.2.1 – 21.12.2026
 

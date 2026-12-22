@@ -21,8 +21,10 @@ def run(c, h):
     major, minor, patch = map(int, released.split('.'))
     first, second = '%d.%d.%d' % (major, minor, patch + 1), '%d.%d.%d' % (major, minor, patch + 2)
     label = source/'configs/version.php'; original = label.read_bytes()
-    # The installation sources belong to every release package; the fixture copies only the migration catalog.
-    release_sources = {name: subprocess.run(['git', 'show', released + ':install/config/' + name], cwd=c['ROOT'], check=True, capture_output=True).stdout for name in ['structure.sql', 'data.sql']}
+    # The installation sources belong to every release package; the fixture copies only the migration catalog. Until its
+    # tag exists, the release under test is the tree itself.
+    tagged = subprocess.run(['git', 'rev-parse', '--verify', '-q', released + '^{commit}'], cwd=c['ROOT'], capture_output=True).returncode == 0
+    release_sources = {name: subprocess.run(['git', 'show', (released if tagged else 'HEAD') + ':install/config/' + name], cwd=c['ROOT'], check=True, capture_output=True).stdout for name in ['structure.sql', 'data.sql']}
     for name, content in release_sources.items(): (source/'install/config'/name).write_bytes(content)
     # Without development transitions the sources of the tree under test are those of the release.
     if not development:
@@ -78,6 +80,9 @@ def run(c, h):
         older = work/'patch-older'; older.mkdir()
         archive = subprocess.run(['git', 'archive', previous, 'install', 'tools', 'library'], cwd=c['ROOT'], check=True, capture_output=True).stdout
         subprocess.run(['tar', '-x', '-C', str(older)], input=archive, check=True)
+        # 1.2.1 was tagged without its snapshot reference; its verified package carries the (immutable) reference.
+        reference = older/'tools/migrations/snapshots'/(previous + '.json')
+        if not reference.exists(): reference.write_bytes((c['ROOT']/'tools/migrations/snapshots'/(previous + '.json')).read_bytes())
         code(first)
         expected = [previous + '-' + released + '/' + m['file'] for m in published[-1]['migrations']]
         designation = any(m.endswith('-user-system-operator.sql') for m in expected)

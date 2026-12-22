@@ -176,8 +176,9 @@ version planning have agreed on its target (see `AGENTS.md`). It contains:
   until then the completed update keeps maintenance active. Tenant administrator rights stay
   unchanged.
 
-The 1.2.0 → 1.2.1 transition of release 1.2.1 contains (snapshot reference and consolidated
-`update-1.2.0-1.2.1.sql` added after the tag, see [release notes](../../../docs/release-1.2.1.md)):
+The 1.2.0 → 1.2.1 transition of release 1.2.1 contains (snapshot reference added after the tag; the
+consolidated `update-1.2.0-1.2.1.sql` was built but not published, see
+[release notes](../../../docs/release-1.2.1.md)):
 
 - `001` adds `mailsuggest.notes` (the user's earlier instructions for a reply suggestion, a JSON list
   of at most 8 entries) and `mailsuggest.previous` (the version before the current suggestion), so a
@@ -185,7 +186,8 @@ The 1.2.0 → 1.2.1 transition of release 1.2.1 contains (snapshot reference and
   [revising a suggestion](../../../docs/mail-inbox.md#antwort-vorschlagen)); both start empty and it
   changes no data.
 
-The 1.2.1 → 1.2.2 transition is in development (no snapshot or bundle before its release). Each step
+The 1.2.1 → 1.2.2 transition of release 1.2.2 (snapshot reference in the tag, no consolidated update, see
+[release notes](../../../docs/release-1.2.2.md)). Each step
 adds only new tables or columns without position or index, so the whole transition can run in the
 browser where the update page allows it. It contains:
 
