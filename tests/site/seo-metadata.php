@@ -332,6 +332,9 @@ checkMetadata(substr_count(strtolower($tagPage), '<h1') === 1, 'A tag page does 
 $renderView->tag['description'] = '<h1>Stored tag heading</h1>';
 $legacyTag = $renderView->render('tag/index.phtml');
 checkMetadata(substr_count(strtolower($legacyTag), '<h1') === 1, 'A legacy tag H1 receives a duplicate template H1');
+checkMetadata(!str_contains($tagPage, 'SHOPS_TAG_RELATED') && !str_contains($tagPage, 'Relevante Produkte'), 'A tag page without tagged categories announces related products');
+$tagSource = file_get_contents($root . '/application/modules/shops/views/scripts/tag/index.phtml');
+checkMetadata(str_contains($tagSource, "\$this->translate('SHOPS_TAG_RELATED')") && !str_contains($tagSource, 'Relevante Produkte'), 'The related products heading of a tag page is not translated');
 
 $heroH1 = $renderView->partial('page/blocks/hero.phtml', ['data' => ['title' => 'Hero'], 'headingLevel' => 1]);
 $heroH2 = $renderView->partial('page/blocks/hero.phtml', ['data' => ['title' => 'Second hero'], 'headingLevel' => 2]);

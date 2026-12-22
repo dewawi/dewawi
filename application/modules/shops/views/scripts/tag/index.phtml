@@ -45,22 +45,22 @@ $contentHasH1 = preg_match('/<h1\b/i', implode(' ', [
 					<?php echo $this->tag['description']; ?>
 				</div>
 			</div>
-			<div class="row">
-				<div class="text-center col-md-12 mb-4">
-					<h3 class="text-center mb-4">Relevante Produkte und Lösungen (<?php echo $this->escape($this->tag['title']); ?>)</h3>
+			<?php
+			$taggedIds = array_column($this->tagEntities ?: [], 'entityid');
+			$taggedCategories = array_filter($this->categories ?: [], fn($category): bool => in_array($category['id'], $taggedIds));
+			?>
+			<?php if($taggedCategories) : ?>
+				<div class="row">
+					<div class="text-center col-md-12 mb-4">
+						<h3 class="text-center mb-4"><?php echo $this->escape(sprintf($this->translate('SHOPS_TAG_RELATED'), $this->tag['title'])); ?></h3>
+					</div>
 				</div>
-			</div>
-			<div class="row">
-				<?php if($this->categories) : ?>
-					<?php foreach($this->categories as $category) : ?>
-						<?php foreach($this->tagEntities as $tagentity) : ?>
-							<?php if($tagentity['entityid'] == $category['id']) : ?>
-								<?php echo $this->RenderCategory($category); ?>
-							<?php endif; ?>
-						<?php endforeach; ?>
+				<div class="row">
+					<?php foreach($taggedCategories as $category) : ?>
+						<?php echo $this->RenderCategory($category); ?>
 					<?php endforeach; ?>
-				<?php endif; ?>
-			</div>
+				</div>
+			<?php endif; ?>
 		</div>
 	</section>
 

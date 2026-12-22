@@ -292,6 +292,7 @@ return array(
 	'SHOPS_PRICE_INCL_TAX' => 'incl. %s %% VAT',
 	'SHOPS_SHIPPING_COSTS' => 'shipping costs',
 	'SHOPS_APPLICATION_AREAS' => 'Applications and areas of use:',
+	'SHOPS_TAG_RELATED' => 'Related products and solutions (%s)',
 	'SHOPS_PRICE_ON_REQUEST' => 'Price on request',
 	'SHOPS_DISCOUNT_INQUIRY' => 'Send us an inquiry for your individual discount!',
 	'SHOPS_ALREADY_INCLUDED' => 'already included',

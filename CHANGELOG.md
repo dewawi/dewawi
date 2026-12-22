@@ -242,6 +242,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
   E-Mails zu Belegen eines anderen Kontakts erscheinen. Wie in der Kundenübersicht und der Belegliste nennt eine
   mehrfach vergebene Nummer keinen Kontakt; direkt dem Kontakt oder seinen Ansprechpartnern zugeordnete E-Mails
   bleiben.
+- Websites: Schlagwortseiten zeigen die Überschrift „Relevante Produkte und Lösungen“ in der Sprache der Website
+  und nur noch, wenn dem Schlagwort Kategorien zugeordnet sind. Bisher stand sie auch auf englischen Websites
+  auf Deutsch da.
 
 ### Sicherheit
 

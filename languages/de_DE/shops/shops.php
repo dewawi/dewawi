@@ -291,6 +291,7 @@
 	'SHOPS_PRICE_INCL_TAX' => 'inkl. %s %% MwSt.',
 	'SHOPS_SHIPPING_COSTS' => 'Versandkosten',
 	'SHOPS_APPLICATION_AREAS' => 'Anwendungs- und Einsatzgebiete:',
+	'SHOPS_TAG_RELATED' => 'Relevante Produkte und Lösungen (%s)',
 	'SHOPS_PRICE_ON_REQUEST' => 'Auf Anfrage',
 	'SHOPS_DISCOUNT_INQUIRY' => 'Für Ihren individuellen Rabatt senden Sie uns einfach eine Anfrage!',
 	'SHOPS_ALREADY_INCLUDED' => 'bereits enthalten',
