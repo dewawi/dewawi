@@ -405,6 +405,9 @@ final class Mail_Service_AiWorker
 	private function reserve(array $job, string $day, array $access): string
 	{
 		$client = (int)$job['clientid'];
+		// The day's row exists before the reservation starts, created by a statement of its own: a reservation that ends
+		// without a start (gone, limit) never rolls back a new row, as two reservations waiting for that row could then deadlock.
+		$this->db->query('INSERT INTO mailaiusage (clientid, day) VALUES (?, ?) ON DUPLICATE KEY UPDATE calls = calls', [$client, $day]);
 		$this->db->beginTransaction();
 		try {
 			$row = $this->db->fetchRow('SELECT enabled, dailylimit, SHA2(credential, 256) AS keyid FROM mailaiaccess WHERE clientid = ? LOCK IN SHARE MODE', [$client]);

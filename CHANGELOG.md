@@ -212,6 +212,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Zeitlimit werden sofort als unklar beendet, die Verarbeitungsplätze freigegeben; nichts wird automatisch
   wiederholt, ein vorhandenes Ergebnis und eine überarbeitete Fassung bleiben. Siehe
   [Sofortverarbeitung](docs/mail-inbox.md).
+- E-Mail, KI-Prüfung und Antwortvorschlag: Kamen um den Tageswechsel (UTC) mehrere Anfragen eines Unternehmens
+  gleichzeitig, konnten einzelne mit einem Datenbankfehler (Deadlock) statt mit Ergebnis enden, wenn eine andere
+  Anfrage den Zähler des neuen Tages angelegt und danach ohne Aufruf beendet hatte. Der Tageszähler wird jetzt
+  vorab eigenständig angelegt; es wurde dabei nie etwas gesendet oder gezählt.
 
 ### Sicherheit
 
