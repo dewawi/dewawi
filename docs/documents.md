@@ -288,7 +288,14 @@ page checked once more on its own, so a contact with thousands of documents open
 them all.
 Tasks show the block below the form of their edit page and in the tab *Dateien* of their view; they
 never had a folder of the legacy manager. Tasks have no rights of their own: every user of the tenant
-adds documents there, and nobody removes or withdraws them, as nobody deletes a task. Contact persons
+adds documents there. Taking a document off a task is separate from deleting the task, which nobody
+may: whoever added the document and the administrators of the task's tenant take it off (*Entfernen*
+or *Zurückziehen*, per document; `RecordDocuments::remove()`), as a document added by mistake.
+Campaigns, which have no rights of their own either, follow the same rule; a completed or cancelled
+campaign still takes documents (subsequent documentation) and is corrected the same way, and neither
+changes its state. Nothing is deleted: a library document stays in the library, an own file is
+withdrawn and stays stored with its record and its log. On every other record the record's delete
+right decides, as before. Contact persons
 and item lists have no mask of their own for it (see the matrix).
 
 ## File storage (`files/library`)

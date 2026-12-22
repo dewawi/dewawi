@@ -13,6 +13,8 @@ final class Application_Service_RecordDocuments
 	public const RECORDS = ['contacts/contact', 'contacts/contactperson', 'items/item', 'items/itemlist', 'processes/process', 'tasks/task', 'campaigns/campaign',
 		'sales/quote', 'sales/salesorder', 'sales/invoice', 'sales/deliveryorder', 'sales/creditnote', 'sales/reminder', 'purchases/quoterequest', 'purchases/purchaseorder'];
 	public const FILES = 20;
+	// Records without rights of their own, which nobody deletes: who takes a document off them is decided per document.
+	private const REMOVED_PER_DOCUMENT = ['tasks/task', 'campaigns/campaign'];
 
 	private ?array $may = [];
 
@@ -44,6 +46,19 @@ final class Application_Service_RecordDocuments
 	}
 
 	public function record(): string { return $this->module . '/' . $this->controller; }
+
+	/**
+	 * Whether the user may take a document off the record (remove(): nothing is deleted). Elsewhere the record's delete
+	 * right decides. Tasks and campaigns have no rights of their own and nobody deletes them: whoever added the document
+	 * while they may still add, and the administrators of the record's own tenant (not of a tenant it is shared with),
+	 * take a document added by mistake off it, also off a completed one.
+	 */
+	private function removable(array $use): bool
+	{
+		if (!in_array($this->record(), self::REMOVED_PER_DOCUMENT, true)) return $this->may('delete');
+		$user = Zend_Registry::isRegistered('User') ? (array)Zend_Registry::get('User') : [];
+		return ((int)$use['createdby'] === $this->userId && $this->may('upload')) || (!empty($user['admin']) && (int)($user['clientid'] ?? 0) === $this->owner());
+	}
 
 	// The tenant of the record (own files) and the tenants whose files the record shows.
 	private function owner(): int { return (int)$this->context['clientid']; }
@@ -85,7 +100,7 @@ final class Application_Service_RecordDocuments
 
 	private function uses(?int $id = null): array
 	{
-		return $this->db->fetchAll('SELECT u.id, u.clientid, u.documentid, u.versionid, u.created, d.title, d.record AS own FROM libraryuse u'
+		return $this->db->fetchAll('SELECT u.id, u.clientid, u.documentid, u.versionid, u.created, u.createdby, d.title, d.record AS own FROM libraryuse u'
 			. ' JOIN librarydocument d ON d.clientid = u.clientid AND d.id = u.documentid WHERE u.recordclientid = ? AND u.record = ? AND u.recordid = ?' . ($id ? ' AND u.id = ' . $id : '') . ' ORDER BY u.id',
 			[$this->owner(), $this->record(), $this->recordId]);
 	}
@@ -110,7 +125,8 @@ final class Application_Service_RecordDocuments
 		if ($shown === null || !$shown['rights']['read']) return null;
 		return ['id' => (int)$use['id'], 'document' => $document, 'title' => $use['title'], 'own' => $use['own'] !== null, 'fixed' => $fixed !== null, 'version' => (int)$shown['id'],
 			'filename' => $shown['filename'], 'contenttype' => $shown['contenttype'], 'size' => (int)$shown['size'], 'withdrawn' => $shown['withdrawn'] !== null, 'send' => (bool)($shown['rights']['send'] ?? false),
-			'newer' => $fixed !== null && $live && (int)$live[0]['id'] !== $fixed ? (int)$live[0]['id'] : null, 'versions' => count($versions), 'added' => $use['created']];
+			'newer' => $fixed !== null && $live && (int)$live[0]['id'] !== $fixed ? (int)$live[0]['id'] : null, 'versions' => count($versions), 'added' => $use['created'],
+			'removable' => $this->removable($use)];
 	}
 
 	/**
@@ -303,9 +319,10 @@ final class Application_Service_RecordDocuments
 	 */
 	public function remove(int $useId): string
 	{
-		if (!$this->may('delete')) throw new RuntimeException('DOCSTORE_DENIED', 403);
+		if (!in_array($this->record(), self::REMOVED_PER_DOCUMENT, true) && !$this->may('delete')) throw new RuntimeException('DOCSTORE_DENIED', 403);
 		$use = $this->uses($useId)[0] ?? null;
 		if (!$use || $this->item($use) === null) throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
+		if (!$this->removable($use)) throw new RuntimeException('DOCSTORE_DENIED', 403);
 		$client = (int)$use['clientid'];
 		$now = gmdate('Y-m-d H:i:s');
 		$this->db->beginTransaction();
@@ -314,6 +331,9 @@ final class Application_Service_RecordDocuments
 				$this->db->query('UPDATE libraryversion SET withdrawn = ?, revision = revision + 1, modified = ?, modifiedby = ? WHERE clientid = ? AND knowledgeid = ? AND withdrawn IS NULL',
 					[$now, $now, $this->userId, $client, (int)$use['documentid']]);
 				$this->db->insert('librarylog', ['clientid' => $client, 'knowledgeid' => (int)$use['documentid'], 'action' => 'withdrawn', 'actor' => $this->userId, 'created' => $now]);
+			} else {
+				// The library document stays as it is; its log says that it was taken off a record and by whom.
+				$this->db->insert('librarylog', ['clientid' => $client, 'knowledgeid' => (int)$use['documentid'], 'action' => 'unlinked', 'actor' => $this->userId, 'created' => $now]);
 			}
 			$this->db->delete('libraryuse', ['id = ?' => $useId, 'clientid = ?' => $client]);
 			$this->db->commit();

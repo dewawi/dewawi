@@ -479,7 +479,8 @@ class DocumentsController extends Zend_Controller_Action
 		try {
 			$this->post();
 			$this->partial();
-			$record = $this->record($op === 'remove' ? 'delete' : 'upload');
+			// Removing is decided per document (RecordDocuments::remove()).
+			$record = $this->record($op === 'remove' ? 'view' : 'upload');
 			$counts = [];
 			switch ($op) {
 				case 'attach': $counts = self::available($record->attach($this->ids(), $this->_getParam('fixed') === '1')); break;
@@ -536,7 +537,7 @@ class DocumentsController extends Zend_Controller_Action
 
 	private function showRecord(Application_Service_RecordDocuments $record, ?array $notice): void
 	{
-		$this->view->assign(['recordKey' => $record->record(), 'recordId' => (int)$this->_getParam('recordid'), 'list' => $record->all(), 'canAdd' => $record->may('upload'), 'canRemove' => $record->may('delete'),
+		$this->view->assign(['recordKey' => $record->record(), 'recordId' => (int)$this->_getParam('recordid'), 'list' => $record->all(), 'canAdd' => $record->may('upload'),
 			'library' => $record->library() !== null, 'related' => $record->may('upload') && $record->library() !== null && $record->related()['documents'] !== [], 'notice' => $notice, 'limits' => self::importLimits()]);
 		$this->_helper->viewRenderer->setRender('record');
 	}

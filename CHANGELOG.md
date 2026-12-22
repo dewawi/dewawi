@@ -165,6 +165,13 @@ Migrationsübergang 1.2.1 → 1.2.2.
   nicht mehr im automatischen Kategorienmenü und in den Kategoriekacheln. Übergeordnete Kategorien mit sichtbaren
   Unterkategorien bleiben; Kategorieseiten, ihre Adressen, die Sitemap und von Hand gepflegte Menüpunkte bleiben
   unverändert. Siehe [Website-Prüfung](docs/website-platform-review.md#improved-122).
+- Aufgaben und Kampagnen, Reiter *Dateien*: **Irrtümlich hinzugefügte Unterlagen** lassen sich wieder entfernen,
+  von dem Benutzer, der sie hinzugefügt hat, und von Administratoren des Mandanten, dem der Datensatz gehört;
+  die Schaltfläche erscheint nur bei diesen Unterlagen. Eigene Dateien werden zurückgezogen und bleiben
+  gespeichert, Unterlagen aus der Dokumentenverwaltung bleiben dort unverändert, das Entfernen wird protokolliert;
+  nichts wird physisch gelöscht. Aufgaben selbst bleiben unlöschbar. Abgeschlossene oder stornierte Kampagnen
+  nehmen weiterhin Unterlagen auf, ihr Status bleibt unverändert. Siehe
+  [Unterlagen](docs/documents.md#documents-of-a-record).
 
 ### Fehlerbehebungen
 

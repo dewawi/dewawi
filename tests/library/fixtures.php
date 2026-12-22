@@ -21,6 +21,9 @@ foreach ([4101 => [41, 1, $all, null], 4102 => [41, 0, ['view', 'add', 'edit'], 
 	$db->insert('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0, 'contacts' => json_encode(['contact' => $rights]), 'items' => json_encode(['item' => $rights]), 'processes' => json_encode(['process' => $rights]),
 		'sales' => $id === 4103 ? null : json_encode(['invoice' => $rights, 'quote' => $rights]), 'default' => $default ? json_encode($default) : null]);
 }
+// The child tenant 43 of tenant 41, administrated by 4301 (tests/library/removal.php: it works on the tasks of 41).
+$db->insert('client', ['id' => 43, 'parentid' => 41, 'company' => 'Mandant 43', 'activated' => 1]);
+$db->insert('user', ['id' => 4301, 'name' => 'Konto 4301', 'password' => 'fixture', 'clientid' => 43, 'admin' => 1, 'activated' => 1, 'deleted' => 0]);
 if ($db->fetchOne("SHOW COLUMNS FROM user LIKE 'systemoperator'")) $db->update('user', ['systemoperator' => 1], 'id = 4101');
 foreach ([4111 => 41, 4211 => 42] as $id => $client) $db->insert('contact', ['id' => $id, 'contactid' => $id, 'catid' => 0, 'name1' => 'Synthetischer Kunde ' . $id, 'clientid' => $client, 'deleted' => 0] + $required('contact'));
 $db->insert('item', ['id' => 4121, 'sku' => 'SYN-4121', 'title' => 'Synthetischer Artikel', 'clientid' => 41, 'deleted' => 0] + $required('item'));
@@ -30,6 +33,8 @@ $db->insert('process', ['id' => 4141, 'contactid' => 0, 'title' => 'Synthetische
 for ($i = 1; $i <= 63; $i++) $db->insert('invoice', ['id' => 5000 + $i, 'invoiceid' => 70000 + $i, 'contactid' => 4111, 'title' => 'Rechnung ' . $i, 'invoicedate' => date('Y-m-d', strtotime('2026-01-01 +' . $i . ' days')),
 	'state' => 105, 'filename' => 'invoice-' . (70000 + $i) . '.pdf', 'clientid' => $i === 63 ? 42 : 41, 'deleted' => $i === 62 ? 1 : 0] + $required('invoice'));
 $db->insert('quote', ['id' => 5101, 'quoteid' => null, 'contactid' => 4111, 'title' => 'Entwurf', 'state' => 100, 'clientid' => 41, 'deleted' => 0] + $required('quote'));
+// A completed campaign of tenant 41: documents are still added to it and taken off, its state stays.
+$db->insert('campaign', ['id' => 4151, 'title' => 'Abgeschlossene Aktion', 'state' => 105, 'completed' => 1, 'clientid' => 41, 'deleted' => 0] + $required('campaign'));
 foreach ([4131 => 41, 4231 => 42] as $id => $client) $db->insert('task', ['id' => $id, 'contactid' => 0, 'title' => 'Synthetische Aufgabe ' . $id, 'clientid' => $client, 'deleted' => 0] + $required('task'));
 
 libraryActor(4101);

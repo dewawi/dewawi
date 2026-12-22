@@ -188,6 +188,7 @@ return [
 	'DOCSTORE_LOG_VALIDITY' => 'validity changed',
 	'DOCSTORE_LOG_EDITED' => 'details changed',
 	'DOCSTORE_LOG_WITHDRAWN' => 'withdrawn',
+	'DOCSTORE_LOG_UNLINKED' => 'removed from a record',
 	'DOCSTORE_LOG_REREAD' => 'read again',
 	'DOCSTORE_LOG_PUBLISHED' => 'published on the website',
 	'DOCSTORE_LOG_UNPUBLISHED' => 'publication on the website withdrawn',

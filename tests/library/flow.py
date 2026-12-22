@@ -115,6 +115,36 @@ status, body, _ = Session(4102).post(task, {'op': 'upload'}, [('files[]', 'Notiz
 check(status == 200 and '1 hinzugefügt' in text(body), 'Any user of the tenant adds to a task: ' + text(body)[:200])
 check(Session(4201).get('/record?actor=4201&record=tasks/task&id=4131')[1].count('data-record-documents-body') == 0, 'Another tenant sees no documents block of the task')
 check([row['filename'] for row in own('tasks/task', 4131)] == ['Aufmaß.txt', 'Notiz.txt'] and own('tasks/task', 4231) == [], 'Only the allowed uploads stored, on their task')
+# Taking a document off a task is no deleting of the task (nobody deletes tasks): whoever added it and the administrators
+# of the task's tenant may; an own file is withdrawn and stays stored.
+status, body, _ = Session(4102).post(task, {'op': 'upload'}, [('files[]', 'Irrtum.txt', b'falsch', 'text/plain'), ('files[]', 'Zweiter Irrtum.txt', b'auch falsch', 'text/plain')])
+check(status == 200 and '2 hinzugefügt' in text(body), 'Two more files of the task: ' + text(body)[:200])
+task_uses = lambda: {title: int(use) for title, use in php("echo json_encode($db->fetchPairs(\"SELECT d.title, u.id FROM libraryuse u JOIN librarydocument d ON d.clientid = u.clientid AND d.id = u.documentid WHERE u.record = 'tasks/task' AND u.recordid = 4131 ORDER BY u.id\"));").items()}
+removing = lambda body: [int(use) for use in re.findall(r'name="op" value="remove"><input type="hidden" name="use" value="([0-9]+)"', body)]
+ids = task_uses()
+block = '/documents/record?record=tasks/task&recordid=4131'
+check(sorted(removing(Session(4102).get(block)[1])) == sorted([ids['Notiz'], ids['Irrtum'], ids['Zweiter Irrtum']]), 'The one who added them may take off exactly their documents')
+check(removing(Session(4103).get(block)[1]) == [] and len(removing(admin.get(block)[1])) == 4, 'Another user takes off nothing, the administrator everything')
+check(Session(4102).post(task, {'op': 'remove', 'use': str(ids['Aufmaß'])})[0] == 403 and Session(4103).post(task, {'op': 'remove', 'use': str(ids['Irrtum'])})[0] == 403
+      and Session(4201).post(task, {'op': 'remove', 'use': str(ids['Irrtum'])})[0] == 404 and task_uses() == ids, 'Taking off a document someone else added is refused, from another tenant not found')
+status, body, _ = Session(4102).post(task, {'op': 'remove', 'use': str(ids['Irrtum'])})
+check(status == 200 and 'Datei zurückgezogen.' in text(body), 'The one who added it takes it off: ' + text(body)[:200])
+status, body, _ = admin.post(task, {'op': 'remove', 'use': str(ids['Zweiter Irrtum'])})
+check(status == 200 and 'Datei zurückgezogen.' in text(body) and list(task_uses()) == ['Aufmaß', 'Notiz'], 'The administrator takes off a document another user added')
+check(php("echo json_encode($db->fetchCol(\"SELECT v.filename FROM libraryversion v JOIN librarydocument d ON d.clientid = v.clientid AND d.id = v.knowledgeid WHERE d.record = 'tasks/task' AND d.recordid = 4131 AND v.withdrawn IS NOT NULL ORDER BY v.id\"));")
+      == ['Irrtum.txt', 'Zweiter Irrtum.txt'] and php("echo json_encode((int)$db->fetchOne(\"SELECT COUNT(*) FROM task WHERE id = 4131 AND deleted = 0\"));") == 1, 'Withdrawn files stay stored, the task stays')
+# A completed campaign takes documents afterwards (subsequent documentation) and is corrected the same way; its state,
+# completion and every other value stay as they are.
+campaign = '/documents/use?record=campaigns/campaign&recordid=4151'
+state = lambda: php("echo json_encode($db->fetchRow('SELECT * FROM campaign WHERE id = 4151'));")
+before = state()
+status, body, _ = Session(4102).post(campaign, {'op': 'upload'}, [('files[]', 'Nachweis.txt', b'Versandnachweis', 'text/plain'), ('files[]', 'Falsch.txt', b'falsch', 'text/plain')])
+check(status == 200 and '2 hinzugefügt' in text(body), 'A completed campaign takes documents: ' + text(body)[:200])
+ids = {title: int(use) for title, use in php("echo json_encode($db->fetchPairs(\"SELECT d.title, u.id FROM libraryuse u JOIN librarydocument d ON d.clientid = u.clientid AND d.id = u.documentid WHERE u.record = 'campaigns/campaign' AND u.recordid = 4151\"));").items()}
+check(Session(4103).post(campaign, {'op': 'remove', 'use': str(ids['Falsch'])})[0] == 403 and Session(4201).post(campaign, {'op': 'remove', 'use': str(ids['Falsch'])})[0] == 404, 'Only who added it or an administrator takes a campaign document off')
+status, body, _ = Session(4102).post(campaign, {'op': 'remove', 'use': str(ids['Falsch'])})
+check(status == 200 and 'Datei zurückgezogen.' in text(body) and 'Nachweis' in text(body), 'A document added by mistake is taken off the completed campaign: ' + text(body)[:200])
+check(state() == before and str(before['completed']) == '1' and str(before['state']) == '105', f'The campaign is unchanged: {before} {state()}')
 
 # --- HTTP: files or a whole folder, checked first and sent in parts ---------------------------------------------------------------
 import hashlib

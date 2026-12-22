@@ -48,7 +48,7 @@ $accept = implode(',', array_map(static fn(string $extension) => '.' . $extensio
 					<td data-label="<?php echo $e($t('RECORDDOCS_FILE')); ?>"><span class="dw-documents__type"><?php echo $e(strtoupper(pathinfo($item['filename'], PATHINFO_EXTENSION) ?: '–')); ?></span> <?php echo $e($size($item['size'])); ?><span class="dw-documents-muted"><?php echo $e($item['filename']); ?></span></td>
 					<td><div class="dw-record-documents__actions">
 						<a class="dw-btn" href="<?php echo $e($url('usefile', ['use' => $item['id']])); ?>"><?php echo $e($t('RECORDDOCS_DOWNLOAD')); ?></a>
-						<?php if ($this->canRemove): ?>
+						<?php if ($item['removable']): ?>
 						<form method="post" action="<?php echo $e($url('use')); ?>" data-record-documents-form<?php if ($item['own']): ?> data-confirm="<?php echo $e($t('RECORDDOCS_WITHDRAW_CONFIRM')); ?>"<?php endif; ?>>
 							<input type="hidden" name="op" value="remove"><input type="hidden" name="use" value="<?php echo (int)$item['id']; ?>">
 							<button type="submit" class="dw-btn" aria-label="<?php echo $e(sprintf($t($item['own'] ? 'RECORDDOCS_WITHDRAW_LABEL' : 'RECORDDOCS_REMOVE_LABEL'), $item['title'])); ?>"><?php echo $e($t($item['own'] ? 'RECORDDOCS_WITHDRAW' : 'RECORDDOCS_REMOVE')); ?></button>
