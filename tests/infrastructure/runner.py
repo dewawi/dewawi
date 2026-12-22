@@ -3,12 +3,15 @@
 
     python3 -B tests/infrastructure/runner.py
 """
+import json
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 # Stopping the run (SIGTERM) runs the cleanup below like Ctrl+C.
@@ -20,7 +23,7 @@ mode = sys.argv[1]
 if mode == 'pass': print('PASS: fine')
 elif mode == 'skip': print('PASS: part'); print('SKIP: other part')
 elif mode == 'fail': print('PASS: part'); sys.exit(3)
-elif mode == 'slot': print('slot', os.environ.get('DEWAWI_TEST_SLOT')); print('PASS: slot')
+elif mode == 'slot': print('slot', os.environ.get('DEWAWI_TEST_SLOT')); time.sleep(float(sys.argv[2]) if len(sys.argv) > 2 else 0); print('PASS: slot')
 elif mode == 'leave':
     directory = tempfile.mkdtemp(prefix='dewawi-runner-check-')
     subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)', directory], start_new_session=True)
@@ -40,7 +43,7 @@ def check(condition, message):
 work = Path(tempfile.mkdtemp(prefix='dewawi-runner-'))
 try:
     shared = work / 'shared'
-    for name in ['tests/stub.py', 'tests/security/auth-http.py', 'tests/items/technical-data.py']:
+    for name in ['tests/stub.py', 'tests/security/auth-http.py', 'tests/items/technical-data.py', 'tests/translations/acceptance-suites.py']:
         (shared / name).parent.mkdir(parents=True, exist_ok=True)
         (shared / name).write_text(STUB)
     git = ['git', '-C', str(shared), '-c', 'user.name=runner check', '-c', 'user.email=runner@check.invalid']
@@ -63,8 +66,32 @@ try:
     returned, output, errors = run('python3', 'tests/stub.py', 'slot', options=['--pilot'])
     check(returned == 0 and 'slot 1' in output, f'A pilot run does not get slot 1: {output} {errors[-500:]}')
 
+    # Two slot runs overlap; a third waits. With dewawi-tests-single-slot they use slot 1 one after the other.
+    def slots(count, pause):
+        started = [subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--pilot', '--', 'python3', 'tests/stub.py', 'slot', str(pause)],
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(count)]
+        return [(process.wait(timeout=120), *process.communicate()) for process in started]
+    begun = time.monotonic()
+    results = slots(3, 3)
+    waited = [float(re.search(r'lock_wait_s ([0-9.]+)', errors).group(1)) for _, _, errors in results]
+    check(all(code == 0 for code, _, _ in results) and {out.split()[1] for _, out, _ in results} == {'1', '2'} and sorted(waited)[:2] == [0, 0] and sorted(waited)[2] >= 2,
+          f'Three slot runs did not run two at a time: {results}')
+    git_dir = shared / '.git'
+    (git_dir / 'dewawi-tests-single-slot').touch()
+    begun = time.monotonic()
+    results = slots(2, 2)
+    (git_dir / 'dewawi-tests-single-slot').unlink()
+    check(all(code == 0 and 'slot 1' in out for code, out, _ in results) and time.monotonic() - begun >= 4, f'The single slot switch did not serialize the slot runs: {results}')
+
+    # Every run that held a lock is in the shared run log, and --summary evaluates it.
+    log = [json.loads(line) for line in (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()]
+    check(len(log) >= 10 and all({'status', 'began_at', 'ended_at', 'suite_s', 'low_memory_mb', 'low_tmp_free_mb'} <= set(entry) for entry in log if entry['status'] != 'INTERRUPTED'), f'Incomplete run log: {log[-1]}')
+    summary = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--summary'], capture_output=True, text=True, timeout=60)
+    check(summary.returncode == 0 and f'{len(log)} runs' in summary.stdout and 'at most 2 at the same time' in summary.stdout and 'tests/stub.py' in summary.stdout,
+          f'Summary of the run log: {summary.stdout} {summary.stderr}')
+
     # The serial suites are refused in a slot before anything is cloned or locked, also when named by an absolute path.
-    for suite in ['tests/security/auth-http.py', './tests/items/technical-data.py', str(shared / 'tests/security/auth-http.py')]:
+    for suite in ['tests/security/auth-http.py', './tests/items/technical-data.py', 'tests/translations/acceptance-suites.py', str(shared / 'tests/security/auth-http.py')]:
         returned, output, errors = run('python3', '-B', suite, 'pass', options=['--pilot'])
         check(returned == 2 and 'start it without --pilot' in errors and len(errors.splitlines()) == 1 and not output, f'--pilot accepted the serial suite {suite}: {returned} {errors[-500:]}')
         returned, _, errors = run('python3', '-B', suite, 'pass')
@@ -78,4 +105,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, start check, pilot slot, serial suites refused in a slot, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, start check, two slots, single slot switch, run log and summary, serial suites refused in a slot, cleanup')

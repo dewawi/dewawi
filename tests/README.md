@@ -75,12 +75,39 @@ python3 -B tests/run.py [--commit <rev> | --in <copy>] [--timeout 1800] [--log r
 
 ## Pilot: two parallel runs
 
-Released for all sessions as a controlled pilot with two slots. `tests/run.py --pilot` holds `dewawi-tests.lock` **shared** and one of `dewawi-tests-slot1.lock` and `dewawi-tests-slot2.lock` exclusively and exports `DEWAWI_TEST_SLOT=1|2`. So:
+Released by the user on 22 December 2026 for all sessions as a controlled pilot with two slots, on condition that every run keeps its databases, temporary directories, sockets, ports and browser profiles to itself and cleans them up. Parallelism stays limited to two larger runs. `tests/run.py --pilot` holds `dewawi-tests.lock` **shared** and one of `dewawi-tests-slot1.lock` and `dewawi-tests-slot2.lock` exclusively and exports `DEWAWI_TEST_SLOT=1|2`. So:
 
 - a pilot run and an ordinary run (exclusive lock, also the `flock` line) never overlap;
 - at most two pilot runs overlap; a third waits for a free slot.
 
-Suites that measure times or concurrency run without `--pilot` (ordinary, exclusive lock), so no tolerance has to be widened: the security suites `auth-http.py`, `tenant-access-http.py`, `csrf-http.py`, `session-http.py` and `route-canonical-http.py`, and `tests/items/technical-data.py`, whose steps `envelope-public-db.php` and `selection-public-concurrency-db.php` have wall-clock limits. `tests/run.py --pilot` refuses them with exit code 2 before it clones or waits. Run a suite with `--pilot` only if its harness follows [Test runs](#test-runs); a suite that fails only beside another run goes back to the ordinary lock and is reported to the test infrastructure session. Each suite's own `--timeout` and the lock and commit rules above stay as they are.
+Suites that measure times or concurrency run without `--pilot` (ordinary, exclusive lock), so no tolerance has to be widened: the security suites `auth-http.py`, `tenant-access-http.py`, `csrf-http.py`, `session-http.py` and `route-canonical-http.py`, `tests/items/technical-data.py`, whose steps `envelope-public-db.php` and `selection-public-concurrency-db.php` have wall-clock limits, and `tests/translations/acceptance-suites.py`, which runs `session-http.py` and `tenant-access-http.py`. `tests/run.py --pilot` refuses them with exit code 2 before it clones or waits. Run a suite with `--pilot` only if its harness follows [Test runs](#test-runs); a suite that fails only beside another run goes back to the ordinary lock and is reported to the test infrastructure session. Each suite's own `--timeout` and the lock and commit rules above stay as they are; the commit lock stays exclusive.
+
+### Observing the pilot
+
+Every run of `tests/run.py` that held a lock, with or without `--pilot`, appends one JSON line to `dewawi-test-runs.jsonl` in the Git directory of the shared checkout: suite, commit, slot, start and end, status, time, CPU, peak PSS, bytes written, peak disk use, leftovers, and the lowest available memory and free `/tmp` space of the machine during the run. Runs with the `flock` line are not recorded; use the runner when the numbers matter.
+
+```sh
+python3 -B tests/run.py --summary [YYYY-MM-DD]
+```
+
+lists per suite the runs alone and beside another run, their median times, peak memory and disk, and their results, and names every suite that failed beside another run but passed alone. The test infrastructure session checks it regularly.
+
+### Back to one slot
+
+On instability (a suite that fails only beside another run, available memory or free `/tmp` space running short, or runs taking clearly longer than alone), create the switch file; waiting and new pilot runs then use slot 1 only, one after the other, without any change to code or commands:
+
+```sh
+touch "$(git rev-parse --absolute-git-dir)/dewawi-tests-single-slot"   # remove it to return to two slots
+```
+
+Report it to the release and test infrastructure sessions with the suite and the `--summary` lines.
+
+### Pilot results
+
+| Date | Runs | Result |
+|---|---|---|
+| 21 Dec 2026, measurements before the release | 2× `install/migrations.py` side by side; `contacts/overview-http.py` beside `install/migrations.py`; `media/run.py` waiting for a slot | all PASS with the same checks as alone (601 for migrations), no leftovers; identical database suites about 50 % slower each, together 25 % faster than one after the other; a browser and a database suite as fast as alone |
+| 22 Dec 2026, first runs after the release | `media/run.py` and `contacts/overview-http.py`, both in slot 1 | PASS, 53 s and 41 s, peak 0.5 and 1.0 GB, no leftovers |
 
 ## Measurements (December 2026)
 

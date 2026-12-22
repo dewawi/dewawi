@@ -12,7 +12,9 @@ The runner (see tests/README.md):
   expect /tmp/dewawi-*;
 - afterwards stops every process the run started that is still alive and removes the run directory and the /tmp/dewawi-*
   directories that did not exist before the run and that its own processes named on their command line;
-- reports wall time, lock wait, peak memory (PSS) and process count of the run, bytes written and peak disk use;
+- reports wall time, lock wait, peak memory (PSS) and process count of the run, bytes written and peak disk use, and the
+  lowest available memory and free /tmp space of the machine during the run; every run that held the lock is also
+  appended to dewawi-test-runs.jsonl in the Git directory, which --summary evaluates;
 - rates the run: PASS only with exit 0, at least one PASS line and no SKIP line. FAIL keeps the suite's exit code;
   SKIP (77), NO-PASS (78), TIMEOUT (124) and INTERRUPTED (130) are never a pass; a command that cannot start is a FAIL
   (126), found before the lock is taken. --pilot refuses the serial suites of tests/README.md with exit code 2.
@@ -34,9 +36,11 @@ import time
 from pathlib import Path
 
 TMP = Path('/tmp')
+RUN_LOG = 'dewawi-test-runs.jsonl'
 # Suites that measure times or concurrency; they run only under the ordinary, exclusive lock (tests/README.md).
 SERIAL = ('tests/security/auth-http.py', 'tests/security/tenant-access-http.py', 'tests/security/csrf-http.py',
-          'tests/security/session-http.py', 'tests/security/route-canonical-http.py', 'tests/items/technical-data.py')
+          'tests/security/session-http.py', 'tests/security/route-canonical-http.py', 'tests/items/technical-data.py',
+          'tests/translations/acceptance-suites.py')  # the last one runs session-http.py and tenant-access-http.py
 OWN_DIR = re.compile(r'/tmp/(dewawi-[A-Za-z0-9._-]+)')
 
 
@@ -74,6 +78,13 @@ def disk_bytes(path):
     return total
 
 
+def machine():
+    """Available memory and free space in /tmp of the machine, in bytes."""
+    memory = next(int(line.split()[1]) * 1024 for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith('MemAvailable:'))
+    tmp = os.statvfs(TMP)
+    return memory, tmp.f_bavail * tmp.f_frsize
+
+
 class Run:
     """The processes of the run: its session, plus every descendant, also those that start a session of their own.
 
@@ -87,6 +98,7 @@ class Run:
         self.known = {}       # pid -> start time, for every process seen as part of the run
         self.dirs = set()     # /tmp/dewawi-* directories new since the start and named by own processes
         self.peak_pss = self.peak_procs = self.peak_disk = 0
+        self.low_memory = self.low_tmp = None  # lowest MemAvailable and free /tmp space of the machine, in bytes
         self.stop = threading.Event()
         self.lock = threading.Lock()
 
@@ -120,6 +132,9 @@ class Run:
             alive = self.scan()
             self.peak_procs = max(self.peak_procs, len(alive))
             self.peak_pss = max(self.peak_pss, sum(pss_kb(pid) for pid in alive))
+            memory, tmp = machine()
+            self.low_memory = memory if self.low_memory is None else min(self.low_memory, memory)
+            self.low_tmp = tmp if self.low_tmp is None else min(self.low_tmp, tmp)
             if tick % 5 == 0:
                 with self.lock:
                     paths = [run_dir] + sorted(self.dirs)
@@ -195,7 +210,9 @@ def rating(result, marks):
 
 
 def take_lock(git_dir, pilot, interrupted):
-    """Hold the test lock as today (exclusive), or in the pilot shared with at most one other pilot run."""
+    """Hold the test lock exclusively, or in a test slot shared with at most one other slot run.
+
+    While dewawi-tests-single-slot exists in the Git directory, the slot runs use slot 1 only, one after the other."""
     handles = []
     main = open(git_dir / 'dewawi-tests.lock', 'a')
     handles.append(main)
@@ -203,7 +220,7 @@ def take_lock(git_dir, pilot, interrupted):
     if not pilot:
         return handles, None
     while not interrupted.is_set():
-        for slot in (1, 2):
+        for slot in (1,) if (git_dir / 'dewawi-tests-single-slot').exists() else (1, 2):
             handle = open(git_dir / f'dewawi-tests-slot{slot}.lock', 'a')
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -231,6 +248,39 @@ def shims(run_dir):
     return bin_dir
 
 
+def evaluate(path, since):
+    """Per suite: runs alone and beside another run, their times, memory, disk and results; machine lows; returns 0."""
+    start = time.mktime(time.strptime(since, '%Y-%m-%d')) if since else 0
+    runs = [entry for entry in map(json.loads, path.read_text().splitlines() if path.exists() else []) if entry.get('began_at', 0) >= start]
+    for entry in runs:
+        entry['beside'] = any(other is not entry and other['began_at'] < entry['ended_at'] and entry['began_at'] < other['ended_at'] for other in runs)
+        entry['suite'] = next((word for word in entry['command'] if word.endswith(('.py', '.php'))), ' '.join(entry['command']))
+    edges = sorted([(entry['began_at'], 1) for entry in runs] + [(entry['ended_at'], -1) for entry in runs], key=lambda edge: (edge[0], edge[1]))
+    level = most = 0
+    for _, step in edges:
+        level += step
+        most = max(most, level)
+    median = lambda values: sorted(values)[len(values) // 2] if values else None
+    print(f'{len(runs)} runs in {path}' + (f' since {since}' if since else '') + f'; at most {most} at the same time')
+    if runs:
+        lows = [entry for entry in runs if 'low_memory_mb' in entry]
+        if lows:
+            print(f"lowest available memory {min(entry['low_memory_mb'] for entry in lows)} MB, lowest free /tmp {min(entry['low_tmp_free_mb'] for entry in lows)} MB")
+    print(f"{'suite':52} {'alone':>5} {'beside':>6} {'s alone':>8} {'s beside':>8} {'PSS MB':>7} {'disk MB':>7}  results")
+    for suite in sorted({entry['suite'] for entry in runs}):
+        own = [entry for entry in runs if entry['suite'] == suite]
+        alone, beside = [entry for entry in own if not entry['beside']], [entry for entry in own if entry['beside']]
+        results = ', '.join(f"{status} {'beside' if flag else 'alone'} {sum(1 for entry in own if entry['status'] == status and entry['beside'] == flag)}"
+                            for status in sorted({entry['status'] for entry in own}) for flag in (False, True)
+                            if any(entry['status'] == status and entry['beside'] == flag for entry in own))
+        fmt = lambda value: '-' if value is None else f'{value:.0f}'
+        print(f"{suite[-52:]:52} {len(alone):>5} {len(beside):>6} {fmt(median([e['suite_s'] for e in alone if 'suite_s' in e])):>8} {fmt(median([e['suite_s'] for e in beside if 'suite_s' in e])):>8}"
+              f" {fmt(max((e.get('peak_pss_mb', 0) for e in own), default=None)):>7} {fmt(max((e.get('peak_disk_mb', 0) for e in own), default=None)):>7}  {results}")
+        if any(entry['status'] != 'PASS' for entry in beside) and any(entry['status'] == 'PASS' for entry in alone):
+            print(f'  check: {suite} failed beside another run but passed alone')
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--commit', help='commit to test in a fresh clone (default HEAD of the shared checkout)')
@@ -242,8 +292,11 @@ def main():
     parser.add_argument('--report', type=Path, help='append the measurement as one JSON line to this file')
     parser.add_argument('--log', type=Path, help='also write the output of the suite to this file, each line with its time')
     parser.add_argument('--keep', action='store_true', help='keep the run directory and new directories of the run')
+    parser.add_argument('--summary', metavar='SINCE', nargs='?', const='', help='evaluate the shared run log (optionally from date YYYY-MM-DD) and exit')
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if args.summary is not None:
+        return evaluate(Path(git('rev-parse', '--path-format=absolute', '--git-common-dir', cwd=args.shared.resolve())) / RUN_LOG, args.summary)
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
     if not command:
         parser.error('no suite given')
@@ -306,6 +359,7 @@ def main():
         ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0)  # PR_SET_CHILD_SUBREAPER, see Run
         usage = resource.getrusage(resource.RUSAGE_CHILDREN)
         began = time.monotonic()
+        result['began_at'] = round(time.time(), 1)
         try:
             suite = subprocess.Popen(command, cwd=copy, env=environment, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         except OSError as error:
@@ -331,6 +385,7 @@ def main():
         result['exit'] = suite.returncode
         result['stopped'] = stopped or None
         result['suite_s'] = round(time.monotonic() - began, 1)
+        result['ended_at'] = round(time.time(), 1)
         after = resource.getrusage(resource.RUSAGE_CHILDREN)
         result['cpu_s'] = round(after.ru_utime + after.ru_stime - usage.ru_utime - usage.ru_stime, 1)
         result['written_mb'] = round((after.ru_oublock - usage.ru_oublock) * 512 / 2**20)
@@ -342,6 +397,9 @@ def main():
         result['peak_processes'] = run.peak_procs
         result['processes_seen'] = len(run.known)
         result['peak_disk_mb'] = round(run.peak_disk / 2**20)
+        if run.low_memory is not None:
+            result['low_memory_mb'] = round(run.low_memory / 2**20)
+            result['low_tmp_free_mb'] = round(run.low_tmp / 2**20)
     except KeyboardInterrupt:
         result['stopped'] = 'interrupted'
         if run:
@@ -361,6 +419,11 @@ def main():
         if args.report:
             with args.report.open('a') as report:
                 report.write(json.dumps(result) + '\n')
+        if 'began_at' in result:
+            result.setdefault('ended_at', round(time.time(), 1))
+            with (git_dir / RUN_LOG).open('a') as log:
+                fcntl.flock(log, fcntl.LOCK_EX)
+                log.write(json.dumps({key: value for key, value in result.items() if key not in ('run_dir', 'kept', 'marks')}) + '\n')
         summary = result['status'] + ': ' + ', '.join(f'{key} {result[key]}' for key in ('exit', 'stopped', 'lock_wait_s', 'suite_s', 'cpu_s', 'peak_pss_mb', 'peak_processes', 'processes_seen', 'written_mb', 'peak_disk_mb', 'leftover_processes', 'browser_tmp_left') if result.get(key) is not None)
         print(f'run: {summary}; leftover directories {len(left)}' + (' (removed)' if left and not keep else ''), file=sys.stderr, flush=True)
     return code
