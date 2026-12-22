@@ -115,6 +115,12 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Konten, ein laufendes oder unklares Update und Aufrufe über das Web werden ohne Änderung abgewiesen; die
   Datenbankanweisung bleibt für Installationen ohne Terminal. Siehe
   [Betreiber der Installation](docs/operators.md#assignment).
+- Update-Seite übersichtlicher: Lange Pläne (etwa die 46 Schritte beim ersten Update einer älteren Installation)
+  zeigen ihre Schritte eingeklappt mit Anzahl; Hinweise, Freigabe und Schaltfläche bleiben im Blick. Ein einzelnes
+  Update heißt „Update vorbereiten“. Nach einem fehlgeschlagenen oder unterbrochenen Schritt nennt die Seite die
+  nächsten Schritte des technischen Betreibers (Wartung beibehalten, tatsächlichen Stand prüfen, Sicherung
+  wiederherstellen oder geprüften Wiederherstellungsplan umsetzen, neu laden) und listet nur die betroffenen Schritte
+  statt aller als Folge blockierten. Prüfungen, Freigaben und Sicherungshinweise bleiben unverändert.
 - CSV- und SQL-Export (*Einstellungen › Export*): Mit der optionalen **Hintergrundverarbeitung**
   (`application/cli/database-export.php`, einmal je Installation minütlich per Cron als Benutzer des Webservers)
   laufen größere Exporte auch bei geschlossener Exportseite weiter; die Seite weist dann darauf hin. Ein Export

@@ -29,6 +29,12 @@ $sql = function(string $id) use ($sources, $label): string {
         . '<button type="button" class="dw-btn" data-update-copy="' . $field . '" data-copied="' . $label('UPDATES_DB_SQL_COPIED') . '" data-copy-failed="' . $label('UPDATES_DB_SQL_COPY_MANUAL') . '">' . $label('UPDATES_DB_SQL_COPY') . '</button>'
         . ' <span data-update-copy-status role="status"></span></details>';
 };
+// Long plans (the first update of an older installation has dozens of steps) keep their list one click away.
+$steps = function(array $ids, string $intro, callable $item, string $tag = 'ul') use ($label): void {
+    $list = '<' . $tag . ' class="dw-system-updates__steps">' . implode('', array_map($item, $ids)) . '</' . $tag . '>';
+    if (count($ids) > 5) echo '<details class="dw-system-updates__plan"><summary>' . $label('UPDATES_DB_STEPS_SHOW', [count($ids)]) . '</summary>' . $list . '</details>';
+    else echo ($intro !== '' ? '<p>' . $label($intro) . '</p>' : '') . $list;
+};
 $blocking = array_values(array_intersect($report['issues'], ['history_unavailable', 'unresolved', 'checksum', 'invalid_history', 'catalog_invalid', 'version_invalid']));
 $open = array_values(array_filter($report['migrations'], static fn(array $m): bool => !in_array($m['status'], ['completed', 'unknown'], true)));
 $done = array_values(array_filter($report['migrations'], static fn(array $m): bool => $m['status'] === 'completed'));
@@ -77,7 +83,11 @@ $checkForm = function() use ($url, $label) { ?>
     <div class="dw-alert dw-alert--danger" role="alert"><ul><?php foreach ($blocking as $issue) : ?><li><?php echo $label('UPDATES_ISSUE_' . strtoupper($issue)); ?></li><?php endforeach; ?></ul></div>
 <?php endif; ?>
 <?php if ($showLast) : $lastBlock(); endif; ?>
-<?php if (!empty($s['blocked']) && $lastState !== 'running') : ?><p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_ERROR_MANUAL_REVIEW'); ?></p><?php endif; ?>
+<?php if (!empty($s['blocked']) && $lastState !== 'running') : ?>
+    <div class="dw-alert dw-alert--warning"><div><p><?php echo $label('UPDATES_DB_ERROR_MANUAL_REVIEW'); ?></p>
+        <ol><?php foreach (['KEEP', 'CHECK', 'RESTORE', 'RELOAD'] as $step) : ?><li><?php echo $label('UPDATES_DB_RECOVERY_' . $step); ?></li><?php endforeach; ?></ol>
+    </div></div>
+<?php endif; ?>
 <?php if (!empty($s['maintenance'])) : ?><p class="dw-alert dw-alert--info" role="status"><?php echo $label('UPDATES_DB_MAINTENANCE'); ?></p><?php endif; ?>
 <?php if ($baselineProminent && $report['baseline'] !== 'unknown') echo $baselineNotice; ?>
 
@@ -104,8 +114,8 @@ $checkForm = function() use ($url, $label) { ?>
         <p><?php echo $label($fresh && empty($job['approved']) ? 'UPDATES_DB_VALID_UNTIL' : 'UPDATES_DB_START_UNTIL'); ?> <?php echo $time((int)$job['until']); ?>
             <?php echo $label('UPDATES_DB_REMAINING', [max(1, (int)ceil(((int)$job['until'] - time()) / 60))]); ?></p>
         <?php if ($fresh && empty($job['approved'])) : ?><p class="dw-alert dw-alert--info"><?php echo $label('UPDATES_DB_PAUSE_NOTICE'); ?></p><?php endif; ?>
-        <p><?php echo $label($baseline ? 'UPDATES_DB_REGISTER_NOTICE' : 'UPDATES_DB_NEXT'); ?></p>
-        <ol class="dw-system-updates__steps"><?php foreach ($job['targets'] as $target) : ?><li><strong><?php echo $name($target); ?></strong><?php echo $badge($target) . $sql($target); ?></li><?php endforeach; ?></ol>
+        <?php if ($baseline) : ?><p><?php echo $label('UPDATES_DB_REGISTER_NOTICE'); ?></p><?php endif; ?>
+        <?php $steps($job['targets'], $baseline ? '' : 'UPDATES_DB_NEXT', fn(string $target): string => '<li><strong>' . $name($target) . '</strong>' . $badge($target) . $sql($target) . '</li>', 'ol'); ?>
         <?php if (in_array(DEEC_UpdateDatabase::OPERATOR_MIGRATION, $job['targets'], true)) echo $this->render('updates/operator-notice.phtml'); ?>
         <p class="dw-alert dw-alert--warning"><?php echo $label('UPDATES_DB_BACKUP_NOTICE'); ?></p>
         <details><summary><?php echo $label('UPDATES_DB_BACKUP_SCOPE'); ?></summary>
@@ -136,16 +146,17 @@ $checkForm = function() use ($url, $label) { ?>
         <?php if ($this->databaseRoute) : ?><p><?php echo $route($this->databaseRoute); ?></p><?php endif; ?>
         <form method="post" action="<?php echo $url('prepare'); ?>" data-autosave="false">
             <input type="hidden" name="csrf" value="<?php echo $this->escape($this->databaseCsrf); ?>">
-            <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label($report['baseline'] === 'not_registered' ? 'UPDATES_DB_PREPARE_BASELINE' : 'UPDATES_DB_PREPARE'); ?></button>
+            <button type="submit" class="dw-btn dw-btn--primary"><?php echo $label($report['baseline'] === 'not_registered' ? 'UPDATES_DB_PREPARE_BASELINE' : (count($open) === 1 ? 'UPDATES_DB_PREPARE_ONE' : 'UPDATES_DB_PREPARE')); ?></button>
         </form>
         <p><?php echo $label('UPDATES_DB_PREPARE_NOTICE'); ?></p>
         <?php if ($this->operatorStep) echo $this->render('updates/operator-notice.phtml'); ?>
-    <?php endif; ?>
-    <ul class="dw-system-updates__steps">
-    <?php foreach ($open as $migration) : ?>
-        <li><strong><?php echo $name($migration['id']); ?></strong><?php echo $badge($migration['id']); ?><?php if ($migration['status'] !== 'pending') : ?> — <?php echo $label('UPDATES_STATUS_' . strtoupper($migration['status'])); ?><?php endif; ?><?php echo $sql($migration['id']); ?></li>
-    <?php endforeach; ?>
-    </ul>
+    <?php endif;
+    // A blocked history lists the steps that need the review; steps blocked only as its consequence stay in the details.
+    $listed = $blocked ? (array_values(array_filter($open, static fn(array $m): bool => $m['status'] !== 'unverified')) ?: $open) : $open;
+    $steps(array_column($listed, 'id'), '', function(string $id) use ($listed, $name, $badge, $label, $sql): string {
+        $status = array_column($listed, 'status', 'id')[$id];
+        return '<li><strong>' . $name($id) . '</strong>' . $badge($id) . ($status !== 'pending' ? ' — ' . $label('UPDATES_STATUS_' . strtoupper($status)) : '') . $sql($id) . '</li>';
+    }); ?>
 <?php endif; ?>
 <?php echo $this->render('updates/smtp.phtml'); $smtp = $this->smtpReadiness; ?>
 <?php if ($s && empty($s['maintenance']) && !empty($smtp['blocking']) && !$job && !$blocked && !($open && $preparable)) : // e.g. plaintext restored from an older backup ?>

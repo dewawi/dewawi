@@ -90,6 +90,7 @@ def run(c, h):
     check("<script>alert('sql')" not in body and '&lt;/textarea&gt;&lt;script&gt;alert(\'sql\')&lt;/script&gt; &amp; ok' in body, 'SQL preview not escaped')
     check('dw-badge' not in body and 'Entwicklungsstand im installierten Code' not in body, 'Released step marked as development state')
     check(re.search(r'<p><strong>Ausführung im Browser</strong></p>', body) is not None, 'Browser route for short plan missing')
+    check('>Update vorbereiten</button>' in body, 'Single pending update not prepared in the singular')
     check(hashlib.sha256(hostile.encode()).hexdigest() in body, 'Checksum of displayed SQL missing')
     # Preparation leaves the application running, keeps the SQL preview and states the draft validity in the application
     # time zone, announces the later write pause and shows no maintenance message.
@@ -117,6 +118,11 @@ def run(c, h):
     body = get()
     check(head(body) == 'review' and not prepare_form.search(body) and 'impossible_type' in body and 'id="update-sql-' in body, 'Failed step not reviewable')
     check('Fehlgeschlagen – manuelle Prüfung erforderlich' in body and 'Wartung aktiv' in body, 'Failure or maintenance state unclear')
+    # The failure says what to do next; steps blocked only as its consequence stay in the technical details.
+    main = body.split('dw-system-updates__details')[0]
+    check(all(text in main for text in ['So geht der technische Betreiber vor:', 'nicht erneut starten', 'Sicherung von vor dem Lauf', 'Historieneinträge nie löschen', 'Danach diese Seite neu laden'])
+          and 'Historie insgesamt blockiert' not in main and 'Historie insgesamt blockiert' in body, 'Failure without next steps, or consequences listed as failures')
+    check('What the technical operator does:' in get('?locale=en_US'), 'English failure steps missing')
 
     # A running request or worker never blocks preparation or approval; the browser start reports a busy gate as temporary.
     statements = ''.join('CREATE TABLE ui_extent_'+str(n)+' (id int);' for n in range(11))

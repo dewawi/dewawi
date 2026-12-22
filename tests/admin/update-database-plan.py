@@ -55,6 +55,9 @@ def run(c, h):
     fresh(full=True); post('prepare'); data=evidence()
     body=get()
     check(len(shipped)>=7 and all('/'+name in body for name in shipped), 'Complete actual plan not shown')
+    # A long plan keeps its steps one click away; the notices and the approval stay in view.
+    check(re.search(r'<details class="dw-system-updates__plan"><summary>\d+ Updates in Ausführungsreihenfolge anzeigen</summary>', body) is not None
+          and body.index('dw-system-updates__plan') < body.index('updates-operator-notice') < re.search(r'action="[^"]*/run"', body).start(), 'Long plan not collapsed before its notices and approval')
     # Before 038 runs, the page says that normal operation then waits for the designation of an operator.
     for locale,text in [('de_DE','Ihr Konto hat die Nummer 42.'),('en_US','Your account number is 42.')]:
         page=get('?locale='+locale); check('id="updates-operator-notice"' in page and text in page and 'docs/operators.md' in page,'Operator designation not announced: '+locale)
