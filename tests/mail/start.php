@@ -135,12 +135,13 @@ $rows = array_column($open['rows'], null, 'id');
 $rank = static fn(int $id) => (int)($rows[$id]['openrank'] ?? 0);
 check($rank($overdue) === 1 && $rank($dueToday) === 1 && $rank($reminded) === 1 && $rank($urgent) === 2 && $rank($replyToday) === 3 && $rank($waited) === 3 && $rank($later) === 4 && $rank($laterSoon) === 4
 	&& $rank($internal) === 4 && $rank($answer) === 4 && $rank($waiting) === 5 && $rank($decided) === 5 && $rank($unclear) === 6 && $rank($single) === 6 && $rank($failed) === 6 && !isset($rows[$done])
-	&& !array_intersect(array_keys($rows), $ids['ads']) && !array_intersect(array_keys($rows), $ids['routine']),
-	'Ranks: overdue, due today and a private reminder due; urgent; replies (also the matter whose customer answered while we waited); later deadlines, internal work and the team\'s open answer; waiting; to check; done, ads and routine not open: '
+	&& array_values(array_intersect(array_keys($rows), $ids['ads'])) === [$ids['ads'][269], $ids['ads'][149]] && $rank($ids['ads'][149]) === 6 && $rank($ids['ads'][269]) === 6 && !array_intersect(array_keys($rows), $ids['routine']),
+	'Ranks: overdue, due today and a private reminder due; urgent; replies (also the matter whose customer answered while we waited); later deadlines, internal work and the team\'s open answer; waiting; to check'
+	. ' (each of the two new lists once, by its newest issue); done, routine and the earlier issues not open: '
 	. json_encode(array_map('intval', array_column($open['rows'], 'openrank', 'id'))));
 $order = array_map('intval', array_column($open['rows'], 'id'));
 check(array_search($laterSoon, $order) < array_search($later, $order) && array_search($later, $order) < array_search($internal, $order), 'Within "Bearbeiten" the earliest deadline first, then the rest');
-check($open['total'] === 15 + $unchecked, 'Open: 15 matters and the unread unchecked ones: ' . $open['total']);
+check($open['total'] === 17 + $unchecked, 'Open: 15 matters, the newest issues of two lists and the unread unchecked ones: ' . $open['total']);
 $first = $inbox(4401)->first(null, null, [], $berlin);
 check(array_map('intval', array_column($first, 'id')) === array_slice($order, 0, 5) && count($first) === Mail_Model_Inbox::FIRST && (int)$first[0]['openrank'] === 1
 	&& max(array_map('intval', array_column($first, 'openrank'))) <= 3, 'The first matters: the top of the open view, due before urgent before a reply, at most five');
@@ -149,7 +150,7 @@ check($hint[$unclear]['duedate'] === null && (string)$hint[$unclear]['deadline']
 
 // --- Numbers per rank are exactly the messages behind them -------------------------------------------------------------
 $triage = $inbox(4401)->triage(null, null, [], $berlin);
-check($triage['ranks'] === [1 => 3, 2 => 1, 3 => 2, 4 => 4, 5 => 2, 6 => 3 + $unchecked], 'Counted per rank: ' . json_encode($triage['ranks']));
+check($triage['ranks'] === [1 => 3, 2 => 1, 3 => 2, 4 => 4, 5 => 2, 6 => 5 + $unchecked], 'Counted per rank: ' . json_encode($triage['ranks']));
 $all = [];
 foreach (Mail_Model_Inbox::OPEN_RANKS as $number => $name) {
 	$set = $inbox(4401)->messages(null, 1, Mail_Model_Inbox::filter(['view' => 'open', 'rank' => $name]), $berlin);

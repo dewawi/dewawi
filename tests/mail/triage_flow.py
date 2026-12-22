@@ -142,16 +142,19 @@ order = [body.find(name) for name in ['Geänderte Lieferbestätigung', 'Störung
 check(status == 200 and -1 not in order and order == sorted(order), f'Open view ranked: overdue, urgent, reply/work, to check, newest first within a rank ({order})')
 check('(„morgen“, Mail vom' in body and 'Antwort erbeten – keine gesendete Antwort bekannt' in body and 'Nächster Schritt: Techniker schicken' in body and 'KI-Ergebnis unklar' in body
       and 'Noch nicht mit KI geprüft' in body, 'Reasons: deadline in its own words with the date of its message, uncertain reply, next step, to check')
-check('Kälte-News' not in body and 'Backup erfolgreich' not in body and 'Gewinnspiel' not in body and 'Verbandsnews' not in body, 'Mass mail is not open')
+# Series never read before: each once, by its newest message, to check; the rest in its tidy group; suspected spam not.
+check(set(re.findall(r'(?:Kälte-News KW|Backup erfolgreich|Verbandsnews) \d+', body)) == {'Kälte-News KW 22', 'Backup erfolgreich 12', 'Verbandsnews 6'} and 'Gewinnspiel' not in body
+      and body.count('Automatisch versandt – kurz prüfen, ob etwas zu tun ist') == 3 and f'href="/mail?view=tidy&amp;group={GROUP}">Ganze Reihe anzeigen</a>' in body,
+      'Mass mail: each new series once, with its whole series one click away')
 chip = lambda name, label, count: re.search(r'data-mail-view="%s">%s <strong class="dw-mail-views__count">%d</strong>' % (name, re.escape(label), count), body) is not None
-check(body.count('<tr class="dw-mail-list__section ') == 4 and chip('due', 'Fällig', 1) and chip('urgent', 'Dringend', 1) and chip('check', 'Zu prüfen', 2) and chip('tidy', 'Aufräumen', 44)
+check(body.count('<tr class="dw-mail-list__section ') == 4 and chip('due', 'Fällig', 1) and chip('urgent', 'Dringend', 1) and chip('check', 'Zu prüfen', 5) and chip('tidy', 'Aufräumen', 44)
       and 'aria-current="page" data-mail-view="open">Was ist offen?' in body, 'Sections, counts per rank and for tidying up, the active view')
 check('>· Kundendienst<' in body and '>· Unterwegs<' in body and 'Seit meiner letzten Durchsicht' in body and 'Durchsicht abschließen' in body, 'Combined view names the mailbox of each row; review controls')
-check('Ungelesen und noch nicht mit KI geprüft in Unterwegs: 1' in body and f'mailbox={own}&amp;aistate=unchecked' in body, 'Unchecked messages point to the existing check')
+check('Ungelesen und noch nicht mit KI geprüft in Unterwegs: 3' in body and f'mailbox={own}&amp;aistate=unchecked' in body, 'Unchecked messages point to the existing check')
 since = owner.get('/mail/index?view=open&since=1')[1]
 check('Anfrage Kühlzelle' not in since and 'Ältere offene Vorgänge ausgeblendet: 1.' in since and 'Störung Kühlraum' in since, 'Since the last review: the request read before is counted apart')
 one = owner.get(f'/mail/index?mailbox={own}&view=open')[1]
-check('Reklamation Verdampfer' not in one and 'Störung Kühlraum' in one and 'Nachrichten: 5' in one, 'One mailbox only')
+check('Reklamation Verdampfer' not in one and 'Störung Kühlraum' in one and 'Nachrichten: 7' in one, 'One mailbox only')
 check(reader.get('/mail/index?view=open')[0] == 200 and 'Reklamation Verdampfer' in reader.get('/mail/index?view=open')[1] and 'Störung Kühlraum' not in reader.get('/mail/index?view=open')[1]
       and 'name="mark"' not in reader.get('/mail/index?view=open')[1], 'A reader sees the shared open requests without actions')
 check('Störung' not in foreign.get('/mail/index?view=open')[1] and switched.get('/mail/index?view=open')[0] == 403, 'Other tenant and tenant switch see nothing')
@@ -215,7 +218,7 @@ script = r'''
   check(tab&&tall(tab)&&!overflow(),'Tabs');
   await load(()=>tab.click(),'open view');
   const rows=[...doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)')];
-  check(rows.length===6&&rows[0].textContent.includes('Lieferbestätigung')&&doc().querySelector('.dw-mail-list__section th').textContent===T.due&&!overflow(),'Ranked rows');
+  check(rows.length===9&&rows[0].textContent.includes('Lieferbestätigung')&&doc().querySelector('.dw-mail-list__section th').textContent===T.due&&!overflow(),'Ranked rows');
   check(doc().body.textContent.includes(T.deadline),'Deadline in its own words');
   const link=rows[0].querySelector('a');
   await load(()=>link.click(),'message');
@@ -225,7 +228,7 @@ script = r'''
   const done=[...doc().querySelectorAll('.dw-mail-row-action button')].find(b=>b.textContent===T.done);
   check(done&&tall(done),'Done button');
   await load(()=>done.click(),'done');
-  check(doc().querySelector('.dw-alert--success')&&doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)').length===5,'Done, one fewer, still the combined list');
+  check(doc().querySelector('.dw-alert--success')&&doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)').length===8,'Done, one fewer, still the combined list');
   const tidy=[...doc().querySelectorAll('.dw-mail-views__item')].find(a=>a.textContent.startsWith(T.tidy));
   await load(()=>tidy.click(),'tidy');
   check(doc().querySelectorAll('[data-mail-group]').length===4&&!overflow(),'Tidy groups');

@@ -130,7 +130,11 @@ user = Session(3701)
 # 1. "Was ist offen?" of the mailbox: the urgent read request is the first row, with its source.
 status, body, _ = user.click('Was ist offen?', f'/mail/index?mailbox={box}&view=open')
 rows = [int(v) for v in re.findall(r'<a href="/mail/index/message/id/(\d+)\?', body)]
-check(status == 200 and rows and rows[0] == urgent and 'Dringend' in body and 'Angebot der Woche' not in body, f'Open view: the urgent request first, no advertising: {rows[:5]}')
+check(status == 200 and rows and rows[0] == urgent and 'Dringend' in body and 'Angebot der Woche' not in body, f'Open view: the urgent request first, no advertising on its first page: {rows[:5]}')
+# The advertising list was never read before: its newest mail alone is to check, with the whole series one click away.
+checked = user.open(f'/mail/index?mailbox={box}&view=open&rank=check&q=Angebot')[1]
+check(set(re.findall(r'Angebot der Woche \d+', checked)) == {'Angebot der Woche 250'} and 'Automatisch versandt – kurz prüfen, ob etwas zu tun ist' in checked
+      and re.search(r'href="/mail\?mailbox=%d&amp;view=tidy&amp;group=%d\.news\.[0-9a-f]{64}">Ganze Reihe anzeigen</a>' % (box, box), checked), 'Of 250 unknown advertising mails only the newest is to check')
 check(re.search(r'href="/mail/compose/edit\?kind=reply&amp;source=%d"[^>]*data-mail-act="reply"' % urgent, body), 'The row of the open view answers with one click')
 # 2. The message: the conversation at a glance with links to its sources, the price we sent, nothing called.
 status, body, _ = user.click('Nachricht öffnen', f'/mail/index/message/id/{urgent}?mailbox={box}&view=open')

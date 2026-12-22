@@ -70,7 +70,7 @@ $today = (new DateTimeImmutable('now', $this->zone))->format('Y-m-d');
 $dayWeek = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName(), null, 'EEE, ' . $dayFormat->getPattern());
 $day = fn(string $value) => $dayWeek->format(new DateTimeImmutable($value, $this->zone));
 $due = fn(string $value) => $value < $today ? ' <strong class="dw-mail-reason__due">' . $e($this->translate('MAIL_FOLLOW_OVERDUE')) . '</strong>' : ($value === $today ? ' <strong class="dw-mail-reason__due">' . $e($this->translate('MAIL_FOLLOW_TODAY')) . '</strong>' : '');
-$reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due): string {
+$reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $url, $placeParam): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
 	$parts = [];
 	$words = $hint && $hint['deadline'] !== null && $hint['deadline'] !== '' && !(int)$row['deadlineset'] ? $hint['deadline'] : null;
@@ -89,13 +89,17 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due): st
 	if ($hint && $hint['reply'] === 'ja' && in_array($row['need'], [null, 'reply'], true)) $parts[] = $e((string)$row['replied'] !== '' ? sprintf($this->translate('MAIL_OPEN_REPLIED'), $formatter->format(new DateTimeImmutable($row['replied'], new DateTimeZone('UTC'))))
 		: $this->translate('MAIL_OPEN_REPLY_UNKNOWN'));
 	if ($row['mark'] === 'important') $parts[] = $e($this->translate('MAIL_OPEN_IMPORTANT'));
-	if ((int)$row['openrank'] === 6) $parts[] = $e($this->translate('MAIL_OPEN_CHECK_' . strtoupper(match (true) {
+	if ((int)$row['openrank'] === 6) $parts[] = $e($this->translate('MAIL_OPEN_CHECK_' . strtoupper($check = match (true) {
 		in_array($row['aistate'], ['failed', 'manual'], true) => $row['aistate'],
 		// A deadline without a certain day, or one left out, that nobody confirmed (Mail_Model_Inbox::unclarified()).
 		$hint !== null && !(int)$row['deadlineset'] && $hint['duedate'] === null && ((string)$hint['deadline'] !== '' || in_array('deadline', explode(',', (string)$hint['omitted']), true)) => 'deadline',
 		$hint !== null => 'unclear',
+		// Sent automatically or to a list: whether something is to be done is open until someone looks. The row stands for
+		// its series; the earlier ones are in its tidy group (Mail_Model_Inbox::representatives()).
+		$row['seriesgroup'] !== null => 'automatic',
 		(bool)(int)$row['aiexpected'] => 'unchecked',
 		default => 'unread' })));
+	if ((int)$row['openrank'] === 6 && $check === 'automatic') $parts[] = '<a href="' . $e($url($placeParam + ['view' => 'tidy', 'group' => $row['seriesgroup']])) . '">' . $e($this->translate('MAIL_OPEN_SERIES')) . '</a>';
 	if ($hint && $hint['nextstep'] !== null && $hint['nextstep'] !== '') $parts[] = $e(sprintf($this->translate('MAIL_OPEN_NEXT'), $hint['nextstep']));
 	return $parts ? '<span class="dw-mail-reason">' . implode(' · ', $parts) . '</span>' : '';
 };

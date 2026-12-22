@@ -953,6 +953,8 @@ return [
 	'MAIL_OPEN_CHECK_DEADLINE' => 'Check date – check the deadline at the original and confirm it',
 	'MAIL_OPEN_CHECK_UNCHECKED' => 'Not checked with AI yet',
 	'MAIL_OPEN_CHECK_UNREAD' => 'Unread',
+	'MAIL_OPEN_CHECK_AUTOMATIC' => 'Sent automatically – check briefly whether anything is to be done',
+	'MAIL_OPEN_SERIES' => 'Show the whole series',
 	'MAIL_OPEN_NEXT' => 'Next step: %s',
 	'MAIL_OPEN_UNCHECKED' => 'Unread and not checked with AI yet in %2$s: %1$d',
 	'MAIL_OPEN_UNCHECKED_LINK' => 'Offer a check',

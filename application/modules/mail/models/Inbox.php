@@ -45,6 +45,9 @@ class Mail_Model_Inbox
 	// AI categories that ask for work, and those that keep a message out of the tidy-up suggestions.
 	private const ACTION_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation'];
 	private const KEEP_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Unklar'];
+	// A routine series (representatives()): read messages of the series within these days, none of which led to something.
+	private const ROUTINE_SEEN = 3;
+	private const ROUTINE_DAYS = 30;
 	private const WORDS = 8;
 	public const THREAD_LIMIT = 50;
 	private const THREAD_ROUNDS = 5;
@@ -56,6 +59,8 @@ class Mail_Model_Inbox
 	private int $clientId;
 	private int $userId;
 	private ?array $requests = null;
+	/** @var ?list<int> */
+	private ?array $representatives = null;
 
 	public function __construct(?Zend_Db_Adapter_Abstract $db = null)
 	{
@@ -405,8 +410,9 @@ class Mail_Model_Inbox
 	 * or a deadline whose day is certain and later (no reason to hurry before its day; the list sorts it by that day within
 	 * its rank), 5 waiting: answered (a sent reply alone closes nothing) or a follow-up later, 6
 	 * to check: a check that failed or needs a person (attachment only, unreadable) without an earlier result, an unclear
-	 * result, an unread message without a result (not declared mass mail, unless it has attachments). Mass mail is never
-	 * ranked lower only because no check exists.
+	 * result, an unread message without a result: also an automatic notification or a mailing list without attachments
+	 * (headers never prove that nothing is to be done), except suspected spam, a routine series and earlier unread ones of a
+	 * series (representatives()). Mass mail is never ranked lower only because no check exists.
 	 */
 	private function rank(DateTimeZone $zone): string
 	{
@@ -414,6 +420,7 @@ class Mail_Model_Inbox
 		$today = $this->db->quote((new DateTimeImmutable('now', $zone))->format('Y-m-d'));
 		$action = $this->db->quoteInto('ait.category IN (?)', self::ACTION_CATEGORIES);
 		$unread = 'COALESCE(r.seen, m.seenatimport) = 0';
+		$standing = ($reps = $this->representatives()) ? $this->db->quoteInto('m.id IN (?)', $reps) : '0 = 1';
 		$declared = "(COALESCE(m.bulkkind, '') IN ('list', 'auto', 'spam') AND m.attachmentcount = 0)";
 		// Mass mail is no request of a shared mailbox merely because it arrived there (open without anybody's action).
 		$mass = "($declared OR $ai AND ait.category = 'Werbung' AND ait.priority = 'normal' AND ait.reply = 'nein')";
@@ -427,7 +434,42 @@ class Mail_Model_Inbox
 			. " WHEN $ai AND ait.reply = 'ja' OR " . self::followup() . ' IS NOT NULL THEN 5'
 			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') AND ait.checked IS NULL THEN 6"
 			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority = 'unklar' OR ait.reply = 'unklar') THEN 6"
-			. " WHEN $unread AND NOT $ai AND NOT $declared THEN 6 ELSE 0 END)";
+			. " WHEN $unread AND NOT $ai AND NOT (m.bulkkind <=> 'spam' AND m.attachmentcount = 0)"
+			. " AND NOT (COALESCE(m.bulkkind, '') IN ('auto', 'list') AND m.attachmentcount = 0 AND NOT $standing) THEN 6 ELSE 0 END)";
+	}
+
+	/**
+	 * Unread automatic notifications and list messages without attachments (Auto-Submitted, auto-reply headers, a mailing
+	 * list) that stand for their series under "to check": per series (its list, else its sender, in its mailbox) the newest
+	 * such message in the INBOX, unless the series is routine for this user: they read at least ROUTINE_SEEN of its messages
+	 * of the last ROUTINE_DAYS (any folder) and none of those led to something (no matter or reminder, no mark, no request a
+	 * person took, no assignment, no AI result asking for work). So a series fills the open view with one message, not all
+	 * of them, and one that never mattered stays out; what people did with it decides, never its headers alone. Every
+	 * message stays in the list, among the unread and in the tidy group of its series. One grouped read of the user's
+	 * mailboxes for all views of this model (one request), not one per message. @return list<int>
+	 */
+	private function representatives(): array
+	{
+		if ($this->representatives !== null) return $this->representatives;
+		$since = $this->db->quote(gmdate('Y-m-d H:i:s', time() - self::ROUTINE_DAYS * 86400));
+		$action = $this->db->quoteInto('a.category IN (?)', self::ACTION_CATEGORIES);
+		$led = "(m.mark <=> 'important' OR m.workby IS NOT NULL OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid IN (0, " . $this->userId . '))'
+			. ' OR EXISTS (SELECT 1 FROM mailmessagelink l WHERE l.clientid = m.clientid AND l.mailmessageid = m.id)'
+			. " OR EXISTS (SELECT 1 FROM mailai a WHERE a.clientid = m.clientid AND a.mailmessageid = m.id AND a.checked IS NOT NULL AND (a.priority = 'dringend' OR a.reply = 'ja' OR $action)))";
+		$candidate = "(COALESCE(r.seen, m.seenatimport) = 0 AND m.attachmentcount = 0 AND (m.folder = 'INBOX' OR m.folder IS NULL) AND m.serverremoved IS NULL"
+			. " AND NOT (m.mark <=> 'done') AND NOT (m.workstate <=> 'done'))";
+		// The latest by receipt as the list orders it (a retrieval may store the newest first), the ID only between equal times.
+		$latest = "SUBSTRING_INDEX(MAX(IF($candidate, CONCAT(COALESCE(m.receivedutc, ''), '#', LPAD(m.id, 20, '0')), NULL)), '#', -1)";
+		$series = $this->db->select()->from(['m' => 'mailmessage'], ['rep' => new Zend_Db_Expr($latest)])
+			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
+			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
+			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), [])
+			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where("m.bulkkind IN ('auto', 'list')")
+			->where("m.receivedutc >= $since OR $candidate")
+			->group(['m.mailboxid', 'm.bulkkind', new Zend_Db_Expr("COALESCE(m.bulkkey, CONCAT('from:', LOWER(COALESCE(m.fromaddress, ''))))")])
+			->having('rep IS NOT NULL')->having("NOT (SUM(m.receivedutc >= $since AND COALESCE(r.seen, m.seenatimport) = 1) >= " . self::ROUTINE_SEEN
+				. " AND SUM(m.receivedutc >= $since AND $led) = 0)");
+		return $this->representatives = array_map('intval', $this->db->fetchCol($series));
 	}
 
 	// The AI named a deadline of message m without a certain day, or left one out as unsafe, and nobody confirmed or removed it.
@@ -525,6 +567,8 @@ class Mail_Model_Inbox
 			'deadlineset' => 'mf.deadlineset', 'followup' => new Zend_Db_Expr(self::followup()), 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
 			'answered' => new Zend_Db_Expr("IF(mf.need = 'waiting', " . $this->answered() . ', 0)'),
 			'answerid' => new Zend_Db_Expr("IF(mf.need = 'waiting' AND m.messageid IS NOT NULL AND m.messageid <> '', " . $this->answer(true) . ', NULL)'),
+			// The tidy group of an automatic notification or list, where the rest of its series is (tidy()).
+			'seriesgroup' => new Zend_Db_Expr("IF(m.bulkkind IN ('auto', 'list') AND m.attachmentcount = 0, CONCAT(m.mailboxid, '.', IF(m.bulkkind = 'auto', 'auto', 'news'), '.', " . $this->tidyKey() . '), NULL)'),
 			'opendue' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline() . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline() . '))')]);
 		$rows = $this->db->fetchAll($this->worker($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'm.attachmentcount', 'm.parsestatus',
 			'm.serverremoved', 'm.folder', 'm.uid', 'm.uidvalidity', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',

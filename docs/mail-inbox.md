@@ -2035,8 +2035,21 @@ filtering and paging request no AI check and change nothing on the mail server.
   5. *Wir warten* – people decided that we wait for the customer, the supplier or an internal answer,
      an answered request, or a follow-up that is not due yet.
   6. *Zu prüfen* – a deadline without a certain day (rank 2), a failed check, one that needs a person
-     (attachment only, unreadable), an unclear AI result, and unread messages without a result. Mass mail declared by its headers is not
-     listed here only because a check is missing; with attachments it is.
+     (attachment only, unreadable), an unclear AI result, and unread messages without a result. That
+     a message was sent automatically or to a list, or has no attachment, never proves that nothing
+     is to be done: an unread automatic notification (`Auto-Submitted`, auto-reply headers) or list
+     message without a result is listed *Automatisch versandt – kurz prüfen, ob etwas zu tun ist*
+     with *Ganze Reihe anzeigen* (its tidy group). To keep recurring messages from filling the view,
+     a series (the mailing list, else the sender, in its mailbox) is listed once, by its latest unread
+     message without attachments; the earlier ones wait in its group, and once it is read the one
+     before it stands for the series. A series is routine and stays out when the user read at least
+     three of its messages of the last 30 days (any folder) and none of the series' messages of
+     those days led to something: no mark *Wichtig*, no request a person took, no matter or
+     reminder, no ERP assignment, no AI result naming urgency, a reply or business. One message of
+     the series that mattered puts it back under *Zu prüfen*. Suspected spam without attachments
+     stays out; with attachments, every message is listed. Routine and earlier messages stay in the
+     list, among the unread and in the tidy group of their series; nothing is checked by the AI, moved or deleted for this.
+     The series are read once per view, grouped (Mail_Model_Inbox::representatives()).
   What people decided at the message (*Vorgang*, below) wins over the AI hint: a later AI check never
   changes it, and the AI's reply note gives way to it.
   Done requests (shared: the processing state; personal: *Erledigt*) leave the view. Each row shows

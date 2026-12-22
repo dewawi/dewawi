@@ -69,6 +69,14 @@ Migrationsübergang 1.2.1 → 1.2.2.
 
 ### Verbesserungen
 
+- E-Mail: *Was ist offen?* schließt automatisch versandte Nachrichten und Listennachrichten ohne KI-Prüfung nicht
+  mehr pauschal aus; Absender, Kopfzeilen oder ein fehlender Anhang beweisen nicht, dass nichts zu tun ist. Eine
+  ungelesene Benachrichtigung oder Listennachricht ohne Ergebnis steht unter *Zu prüfen* („Automatisch versandt –
+  kurz prüfen, ob etwas zu tun ist“, mit *Ganze Reihe anzeigen*), je Serie nur die neueste. Eine Serie, von der man
+  in den letzten 30 Tagen mindestens drei Nachrichten gelesen hat, ohne dass daraus etwas folgte, gilt als Routine
+  und bleibt draußen; wurde eine Nachricht der Serie wichtig, zugeordnet oder bearbeitet, ist sie wieder zu prüfen.
+  Keine zusätzlichen KI-Aufrufe, nichts wird verschoben oder gelöscht. Siehe
+  [E-Mail-Posteingang](docs/mail-inbox.md).
 - E-Mail, KI-Prüfung: Verworfene Prüfungen nennen ihren Grund. Entfällt eine Prüfung, weil sie nicht mehr zulässig
   oder nötig ist (etwa Nachricht inzwischen auf dem Server gelöscht, verschoben oder erledigt, Postfach, Recht oder
   KI-Zugang geändert, Prüfung vorhandener Nachrichten gestoppt), zeigt die Nachricht den Grund und den möglichen

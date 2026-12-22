@@ -953,6 +953,8 @@ return [
 	'MAIL_OPEN_CHECK_DEADLINE' => 'Datum prüfen – die Frist am Original prüfen und bestätigen',
 	'MAIL_OPEN_CHECK_UNCHECKED' => 'Noch nicht mit KI geprüft',
 	'MAIL_OPEN_CHECK_UNREAD' => 'Ungelesen',
+	'MAIL_OPEN_CHECK_AUTOMATIC' => 'Automatisch versandt – kurz prüfen, ob etwas zu tun ist',
+	'MAIL_OPEN_SERIES' => 'Ganze Reihe anzeigen',
 	'MAIL_OPEN_NEXT' => 'Nächster Schritt: %s',
 	'MAIL_OPEN_UNCHECKED' => 'Ungelesen und noch nicht mit KI geprüft in %2$s: %1$d',
 	'MAIL_OPEN_UNCHECKED_LINK' => 'Prüfung anbieten',

@@ -159,7 +159,7 @@ check(status == 200 and first == [ids['overdue'], ids['urgent'], ids['request'],
       f'The first matters on top: overdue, urgent, then the replies ({first})')
 check(not set(first) & set(listed) and len(first) + len(listed) >= 50, 'The list below does not repeat them')
 check(counts.get('') == (None, True) and counts.get('due') == (1, False) and counts.get('urgent') == (1, False) and counts.get('reply') == (2, False) and counts.get('work') == (1, False)
-      and counts.get('waiting') == (1, False) and counts.get('check') == (1, False) and counts.get('open') == (7, False) and counts.get('tidy') == (4, False), f'Numbers per rank and for tidying up: {counts}')
+      and counts.get('waiting') == (1, False) and counts.get('check') == (3, False) and counts.get('open') == (9, False) and counts.get('tidy') == (4, False), f'Numbers per rank and for tidying up: {counts}')
 check('Heute fällig' in section(body, 'first') or 'Überfällig' in section(body, 'first'), 'The first matter says why')
 check('Datum prüfen' not in section(body, 'first'), 'An unclear deadline is no first matter')
 
@@ -171,7 +171,8 @@ check(status == 200 and 'rank=reply' in link and sorted(rowids(replies)) == sort
 back = re.search(r'href="([^"]+)"[^>]*data-mail-view=""', replies).group(1).replace('&amp;', '&')
 check(owner.get(back)[1].count('data-mail-first') == 1 and 'view=' not in back, '"Alle" goes back to the start view')
 deadline = owner.get('/mail/index?view=open&rank=check')[1]
-check(rowids(deadline) == [ids['unclear']] and 'Datum prüfen' in deadline, 'An unclear deadline: "Datum prüfen"')
+check(sorted(rowids(deadline)) == sorted([ids['unclear'], ids['news'][1], ids['news'][3]]) and 'Datum prüfen' in deadline and deadline.count('Automatisch versandt – kurz prüfen') == 2,
+      'An unclear deadline: "Datum prüfen"; of each new newsletter only the latest issue, to check')
 later = owner.get('/mail/index?view=open&rank=work')[1]
 check(rowids(later) == [ids['later']] and 'Frist: ' in later and 'Überfällig' not in later, 'A later deadline is work with its day, not due')
 
@@ -185,7 +186,7 @@ folder = owner.get(f'/mail/index?folder={archive}')[1]
 check('data-mail-first' not in folder and 'data-mail-views' not in folder, 'Another folder: neither numbers nor first matters')
 one = owner.get(f'/mail/index?mailbox={team}')[1]
 check(rowids(section(one, 'first')) == [ids['urgent'], ids['reply']] and chips(one).get('due') is None, 'One mailbox: only its matters and numbers')
-check(owner.get('/mail/index?view=open&rank=x')[0] == 200 and chips(owner.get('/mail/index?view=open&rank=x')[1]).get('open') == (7, True), 'An unknown rank is ignored')
+check(owner.get('/mail/index?view=open&rank=x')[0] == 200 and chips(owner.get('/mail/index?view=open&rank=x')[1]).get('open') == (9, True), 'An unknown rank is ignored')
 
 # A preview line from the stored own text under the subject, a longer limited preview, "Inhalt im Anhang" for a scan;
 # showing the list changes no read state. Each row offers its moves, each from the location shown.
