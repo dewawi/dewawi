@@ -46,6 +46,7 @@ try:
     for name in ['tests/stub.py', 'tests/security/auth-http.py', 'tests/items/technical-data.py', 'tests/translations/acceptance-suites.py']:
         (shared / name).parent.mkdir(parents=True, exist_ok=True)
         (shared / name).write_text(STUB)
+    (shared / 'tests/run.py').write_bytes(RUNNER.read_bytes())
     git = ['git', '-C', str(shared), '-c', 'user.name=runner check', '-c', 'user.email=runner@check.invalid']
     subprocess.run(['git', 'init', '-q', str(shared)], check=True)
     subprocess.run(git + ['add', '-A'], check=True)
@@ -110,6 +111,14 @@ try:
         returned, _, errors = run('python3', '-B', suite, 'pass')
         check(returned == 0 and 'run: PASS:' in errors, f'The serial suite {suite} does not run under the ordinary lock: {errors[-500:]}')
 
+    # The runner of a test copy cloned from the shared checkout waits for the locks of the shared checkout and logs there.
+    clone = work / 'clone'
+    subprocess.run(['git', 'clone', '-q', str(shared), str(clone)], check=True)
+    logged = len((git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines())
+    result = subprocess.run([sys.executable, '-B', str(clone / 'tests/run.py'), '--in', str(clone), '--timeout', '5', '--', 'python3', 'tests/stub.py', 'pass'], capture_output=True, text=True, timeout=120)
+    check(result.returncode == 0 and len((git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()) == logged + 1 and not (clone / '.git' / 'dewawi-tests.lock').exists(),
+          f'The runner of a clone used locks of its own: {result.stderr[-500:]}')
+
     # What the suite leaves behind in its own process session or a session of its own, and its new directory, is removed.
     returned, output, errors = run('python3', 'tests/stub.py', 'leave')
     left = Path(output.split('PASS: left ', 1)[1].strip()) if 'PASS: left ' in output else None
@@ -118,4 +127,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, start check, two slots, exclusive runs not overtaken, single slot switch, run log and summary, serial suites refused in a slot, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, start check, two slots, exclusive runs not overtaken, single slot switch, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, cleanup')

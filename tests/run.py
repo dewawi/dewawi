@@ -48,6 +48,20 @@ def git(*args, cwd):
     return subprocess.run(['git', *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
+def shared_checkout(path):
+    """The checkout whose locks every session shares: a clone of a local checkout follows its origin back to it, so that
+    tests/run.py started in a test copy still waits for the shared locks and writes the shared run log."""
+    seen = set()
+    while path not in seen:
+        seen.add(path)
+        url = subprocess.run(['git', '-C', str(path), 'remote', 'get-url', 'origin'], capture_output=True, text=True).stdout.strip()
+        origin = Path(url).resolve() if url and Path(url).is_dir() else None
+        if not origin or not (origin / 'tests/run.py').is_file():
+            return path
+        path = origin
+    return path
+
+
 def stat(pid):
     """(ppid, session, start time) of a process, or None when it has ended (also when it waits to be reaped)."""
     try:
@@ -293,7 +307,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--commit', help='commit to test in a fresh clone (default HEAD of the shared checkout)')
     parser.add_argument('--in', dest='copy', type=Path, help='existing test copy to run in instead of a fresh clone')
-    parser.add_argument('--shared', type=Path, default=Path(__file__).resolve().parents[1], help='shared checkout with the locks')
+    parser.add_argument('--shared', type=Path, help='shared checkout with the locks (default: this checkout, or the local checkout it was cloned from)')
     parser.add_argument('--timeout', type=float, default=3600, help='seconds the suite may run after it got the lock')
     parser.add_argument('--grace', type=float, default=120, help='seconds between SIGINT, SIGTERM and SIGKILL')
     parser.add_argument('--pilot', action='store_true', help='run in one of two parallel test slots (not for the serial suites of tests/README.md)')
@@ -303,6 +317,7 @@ def main():
     parser.add_argument('--summary', metavar='SINCE', nargs='?', const='', help='evaluate the shared run log (optionally from date YYYY-MM-DD) and exit')
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    args.shared = args.shared or shared_checkout(Path(__file__).resolve().parents[1])
     if args.summary is not None:
         return evaluate(Path(git('rev-parse', '--path-format=absolute', '--git-common-dir', cwd=args.shared.resolve())) / RUN_LOG, args.summary)
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
