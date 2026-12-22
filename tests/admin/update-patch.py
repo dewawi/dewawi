@@ -73,26 +73,36 @@ def run(c, h):
 
     try:
         # 1. The previous release, installed by its own installer, updated directly by the code of a later patch release:
-        # the registered transition runs once, in order, with the operator designation of its first run.
+        # the registered transition runs once, in order. A transition with 038 waits for the operator designation of its
+        # first run; a later one keeps the operator of the installation, who approves it, in the browser where eligible.
         older = work/'patch-older'; older.mkdir()
         archive = subprocess.run(['git', 'archive', previous, 'install', 'tools', 'library'], cwd=c['ROOT'], check=True, capture_output=True).stdout
         subprocess.run(['tar', '-x', '-C', str(older)], input=archive, check=True)
         code(first)
-        snapshot, _ = install('patch_older', (older/'install/config/structure.sql').read_text(), (older/'install/config/data.sql').read_text(), older, False)
-        check(snapshot == 'snapshot/' + previous, 'Release installer of ' + previous + ' did not register its snapshot: ' + snapshot)
         expected = [previous + '-' + released + '/' + m['file'] for m in published[-1]['migrations']]
+        designation = any(m.endswith('-user-system-operator.sql') for m in expected)
+        snapshot, operators = install('patch_older', (older/'install/config/structure.sql').read_text(), (older/'install/config/data.sql').read_text(), older, not designation)
+        check(snapshot == 'snapshot/' + previous, 'Release installer of ' + previous + ' did not register its snapshot: ' + snapshot)
         body = get()
-        check(head(body) == 'pending' and str(len(expected)) + ' Datenbank-Updates ausstehend' in body and shows(body, first, previous), 'Patch code over ' + previous + ' does not show the open transition')
+        pending = ('pending', str(len(expected)) + ' Datenbank-Updates ausstehend') if len(expected) > 1 else ('pending_one', '1 Datenbank-Update ausstehend')
+        check(head(body) == pending[0] and pending[1] in body and shows(body, first, previous), 'Patch code over ' + previous + ' does not show the open transition')
         check('Unveröffentlicht (' not in body and 'Entwicklungsstand im installierten Code' not in body, 'Released transition marked as development state under a patch label')
         # The open update leaves the application running until its start (the notice before 038 came after 1.2.0).
         check(request('/ordinary-write')[0] == 200, 'The open update paused the application before its start')
         post('prepare'); data = evidence()
         check('<code>' + first + '</code>' in get(), 'Plan not bound to the installed code label')
-        result = technical(data, operator=False)
-        check('no operator of the installation is designated yet' in result.stdout, 'First run of 038 did not name the operator designation: ' + result.stdout)
-        check(request('/ordinary-write')[0] == 503 and sql("SELECT JSON_VALUE(payload,'$.awaiting') FROM dewawi_system_update WHERE id='maintenance'", c['database']) == 'operator', 'Maintenance released without an operator')
-        designate()
-        check(request('/ordinary-write')[0] == 200 and sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id='maintenance'", c['database']) == '0', 'Designation did not release the operator maintenance')
+        if designation:
+            result = technical(data, operator=False)
+            check('no operator of the installation is designated yet' in result.stdout, 'First run of 038 did not name the operator designation: ' + result.stdout)
+            check(request('/ordinary-write')[0] == 503 and sql("SELECT JSON_VALUE(payload,'$.awaiting') FROM dewawi_system_update WHERE id='maintenance'", c['database']) == 'operator', 'Maintenance released without an operator')
+            designate()
+        elif json.loads(sql("SELECT payload FROM dewawi_system_update WHERE id='job:" + data['job'] + "'", c['database']))['http']:
+            post('run', data); h['assert_state']('completed')
+        else:
+            technical(data, operator=False)
+        check(request('/ordinary-write')[0] == 200 and sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id='maintenance'", c['database']) == '0', 'Update did not end its maintenance')
+        if not designation:
+            check(sql("SELECT GROUP_CONCAT(id ORDER BY id) FROM user WHERE systemoperator = 1", c['database']) == operators + ',42', 'Operators of the installation changed by the update')
         history = sql("SELECT migration_id, status FROM dewawi_schema_migration ORDER BY migration_id", c['database']).splitlines()
         check([line.split('\t')[0] for line in history if line.startswith(previous + '-')] == expected and all(line.endswith('\tcompleted') for line in history)
               and any(line.startswith('snapshot/' + previous + '\t') for line in history), 'Direct upgrade history incomplete or out of order: ' + str(history))

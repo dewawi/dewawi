@@ -25,11 +25,11 @@ those characters shown as `?` and the account number named alone in the prompt.
 `update-patch.py` (also `update-worker.py --patch-only`) labels the code one and
 two patch versions above the newest release snapshot. Like a patch package it uses
 only the published catalog up to that release and the release tag's installation
-sources; transitions already added for the next version are left out (the open
-`1.2.0-1.2.1` transition, which therefore does not collide with the simulated label
-1.2.1). Once a release adds its snapshot, its transition becomes the published one and
-the case of the previous release must then expect the operator designation only if
-that transition contains 038 (still to be adapted with that release). A 1.1.9 database installed by
+sources; transitions already added for the next version are left out. Once a release
+adds its snapshot, its transition becomes the published one; the case of the previous
+release expects the operator designation only if that transition contains 038, otherwise
+the installation's operator approves the update (in the browser where eligible) and the
+set of operators stays unchanged (adapted with release 1.2.1). A 1.1.9 database installed by
 the 1.1.9 installer runs the complete 1.2.0 transition once through approval and
 terminal, waits for the operator designation of 038 and is then current; the
 repeated command runs nothing. The next patch label then shows the database as

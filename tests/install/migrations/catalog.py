@@ -1,4 +1,5 @@
 """Exercise the real development catalog on the existing isolated M1 harness."""
+import hashlib
 import re
 import json
 import subprocess
@@ -11,7 +12,7 @@ def run(c):
     entries = registry['transitions'][0]['migrations']
     later = registry['transitions'][1]['migrations']
     ids = [t['from']+'-'+t['to']+'/'+entry['file'] for t in registry['transitions'] for entry in t['migrations']]
-    check([(t['from'], t['to']) for t in registry['transitions']] == [('1.1.8', '1.1.9'), ('1.1.9', '1.2.0'), ('1.2.0', '1.2.1')], 'Development transition 1.2.0-1.2.1 follows the published chain')
+    check([(t['from'], t['to']) for t in registry['transitions']] == [('1.1.8', '1.1.9'), ('1.1.9', '1.2.0'), ('1.2.0', '1.2.1')], 'Transition 1.2.0-1.2.1 follows the published chain')
     check(len(ids) == 46 and ids[45] == '1.2.0-1.2.1/001-mail-suggest-revision.sql' and registry['transitions'][2]['migrations'][0]['depends'] == [ids[44]] and ids[5].endswith('006-product-selection.sql') and ids[6].endswith('007-mail-inbox.sql') and ids[7] == '1.1.9-1.2.0/001-mail-imap-sync.sql' and ids[8] == '1.1.9-1.2.0/002-mail-search-index.sql' and ids[9] == '1.1.9-1.2.0/003-smtp-credential-binding.sql' and ids[10] == '1.1.9-1.2.0/004-smtp-credential-encryption.sql' and ids[11] == '1.1.9-1.2.0/005-mail-sync-state.sql' and ids[12] == '1.1.9-1.2.0/006-mail-read-state.sql' and ids[13] == '1.1.9-1.2.0/007-mail-folders.sql' and ids[14] == '1.1.9-1.2.0/008-ebay-credentials.sql' and ids[15] == '1.1.9-1.2.0/009-mail-content-index.sql' and ids[16] == '1.1.9-1.2.0/010-item-option-rules.sql' and ids[17] == '1.1.9-1.2.0/011-mail-shared-work.sql' and ids[18] == '1.1.9-1.2.0/012-mail-search-pending.sql' and ids[19] == '1.1.9-1.2.0/013-mail-message-links.sql' and ids[20] == '1.1.9-1.2.0/014-mail-compose.sql' and ids[21] == '1.1.9-1.2.0/015-email-message-text.sql' and ids[22] == '1.1.9-1.2.0/016-mail-draft-token.sql' and ids[23] == '1.1.9-1.2.0/017-mail-sent-copy-binding.sql' and ids[24] == '1.1.9-1.2.0/018-mail-ai-hints.sql' and ids[25] == '1.1.9-1.2.0/019-mail-ai-access.sql' and ids[26] == '1.1.9-1.2.0/020-mail-ai-bulk.sql' and ids[27] == '1.1.9-1.2.0/021-mail-triage.sql' and ids[28] == '1.1.9-1.2.0/022-mail-move.sql' and ids[29] == '1.1.9-1.2.0/023-mail-ai-failures.sql' and ids[30] == '1.1.9-1.2.0/024-mail-ai-repeat.sql' and ids[31] == '1.1.9-1.2.0/025-mail-ai-bulk-state.sql' and ids[32] == '1.1.9-1.2.0/026-mail-ai-omitted.sql' and ids[33] == '1.1.9-1.2.0/027-mail-follow-up.sql' and ids[34] == '1.1.9-1.2.0/028-mail-reply-suggestion.sql' and ids[35] == '1.1.9-1.2.0/029-mail-suggest-instruction.sql' and ids[36] == '1.1.9-1.2.0/030-mail-suggest-basis.sql' and ids[37] == '1.1.9-1.2.0/031-mail-knowledge.sql' and ids[38] == '1.1.9-1.2.0/032-mail-documents.sql' and ids[39] == '1.1.9-1.2.0/033-mail-document-packages.sql' and ids[40] == '1.1.9-1.2.0/034-mail-draft-documents.sql' and ids[41] == '1.1.9-1.2.0/035-document-library.sql' and ids[42] == '1.1.9-1.2.0/036-user-operator.sql' and ids[43] == '1.1.9-1.2.0/037-page-drafts.sql' and ids[44] == '1.1.9-1.2.0/038-user-system-operator.sql', 'Actual catalog sequence')
     published_registry = json.loads(subprocess.check_output(['git', 'show', '1.2.0:install/config/migrations/registry.json'], cwd=root))
     check(registry['transitions'][:2] == published_registry['transitions'], 'Published 1.1.8-1.1.9 and 1.1.9-1.2.0 registry transitions unchanged')
@@ -20,6 +21,14 @@ def run(c):
         check(subprocess.check_output(['git', 'show', '1.2.0:'+path], cwd=root) == (root/path).read_bytes(), 'Published migration bytes preserved: '+path)
     path = 'tools/migrations/snapshots/1.2.0.json'
     check(subprocess.check_output(['git', 'show', '1.2.0:'+path], cwd=root) == (root/path).read_bytes(), 'Published reference unchanged: '+path)
+    # Release 1.2.1: its transition as tagged, and its snapshot (added after the tag) for exactly the tag's sources and catalog.
+    check(registry['transitions'][:3] == json.loads(subprocess.check_output(['git', 'show', '1.2.1:install/config/migrations/registry.json'], cwd=root))['transitions'], 'Published 1.2.0-1.2.1 registry transition unchanged')
+    for entry in registry['transitions'][2]['migrations']:
+        path = 'install/config/migrations/1.2.0-1.2.1/'+entry['file']
+        check(subprocess.check_output(['git', 'show', '1.2.1:'+path], cwd=root) == (root/path).read_bytes(), 'Published migration bytes preserved: '+path)
+    snapshot = json.loads((root/'tools/migrations/snapshots/1.2.1.json').read_text())
+    tagged = {name: hashlib.sha256(subprocess.check_output(['git', 'show', '1.2.1:install/config/'+name], cwd=root)).hexdigest() for name in ['structure.sql', 'data.sql']}
+    check(snapshot['id'] == 'snapshot/1.2.1' and [m['id'] for m in snapshot['migrations']] == ids[:46] and snapshot['sources'] == tagged, 'Snapshot 1.2.1 does not describe the tagged 1.2.1 sources and catalog')
     released_registry = json.loads(subprocess.check_output(['git', 'show', '1.1.9:install/config/migrations/registry.json'], cwd=root))
     check(registry['transitions'][0] == released_registry['transitions'][0] and len(released_registry['transitions']) == 1, 'Published 1.1.8-1.1.9 registry transition unchanged')
     for entry in entries:
