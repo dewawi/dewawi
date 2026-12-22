@@ -15,9 +15,10 @@ The runner (see tests/README.md):
 - reports wall time, lock wait, peak memory (PSS) and process count of the run, bytes written and peak disk use;
 - rates the run: PASS only with exit 0, at least one PASS line and no SKIP line. FAIL keeps the suite's exit code;
   SKIP (77), NO-PASS (78), TIMEOUT (124) and INTERRUPTED (130) are never a pass; a command that cannot start is a FAIL
-  (126), found before the lock is taken.
+  (126), found before the lock is taken. --pilot refuses the serial suites of tests/README.md with exit code 2.
 """
 import argparse
+import ctypes
 import fcntl
 import json
 import os
@@ -33,6 +34,9 @@ import time
 from pathlib import Path
 
 TMP = Path('/tmp')
+# Suites that measure times or concurrency; they run only under the ordinary, exclusive lock (tests/README.md).
+SERIAL = ('tests/security/auth-http.py', 'tests/security/tenant-access-http.py', 'tests/security/csrf-http.py',
+          'tests/security/session-http.py', 'tests/security/route-canonical-http.py', 'tests/items/technical-data.py')
 OWN_DIR = re.compile(r'/tmp/(dewawi-[A-Za-z0-9._-]+)')
 
 
@@ -41,12 +45,12 @@ def git(*args, cwd):
 
 
 def stat(pid):
-    """(ppid, session, start time) of a process, or None when it is gone."""
+    """(ppid, session, start time) of a process, or None when it has ended (also when it waits to be reaped)."""
     try:
         fields = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()
     except (OSError, IndexError):
         return None
-    return int(fields[1]), int(fields[3]), int(fields[19])
+    return None if fields[0] == 'Z' else (int(fields[1]), int(fields[3]), int(fields[19]))
 
 
 def pss_kb(pid):
@@ -71,10 +75,13 @@ def disk_bytes(path):
 
 
 class Run:
-    """The processes of the run: its session, plus every descendant, also those that start a session of their own."""
+    """The processes of the run: its session, plus every descendant, also those that start a session of their own.
+
+    The runner is the subreaper of the run, so a descendant whose parent ended becomes its child instead of init's."""
 
     def __init__(self, root_pid, before):
         self.root = root_pid
+        self.runner = os.getpid()
         self.sid = root_pid
         self.before = before
         self.known = {}       # pid -> start time, for every process seen as part of the run
@@ -90,7 +97,7 @@ class Run:
                 table[int(entry)] = info
         alive = set()
         for pid, (ppid, sid, start) in sorted(table.items(), key=lambda item: item[1][2]):
-            if pid == self.root or sid == self.sid or ppid in alive or self.known.get(pid) == start:
+            if pid == self.root or sid == self.sid or ppid == self.runner or ppid in alive or self.known.get(pid) == start:
                 alive.add(pid)
                 with self.lock:
                     if pid not in self.known:
@@ -123,7 +130,16 @@ class Run:
 
     def remaining(self):
         alive = self.scan()
-        return [pid for pid in alive if pid != os.getpid() and stat(pid) and stat(pid)[2] == self.known.get(pid)]
+        return [pid for pid in alive if pid != self.runner and stat(pid) and stat(pid)[2] == self.known.get(pid)]
+
+    @staticmethod
+    def reap():
+        """Collect the ended descendants the runner adopted as their subreaper."""
+        try:
+            while os.waitpid(-1, os.WNOHANG)[0]:
+                pass
+        except ChildProcessError:
+            pass
 
     def stop_all(self):
         """Stop what is left of the run: SIGTERM, then SIGKILL; returns the number of processes found."""
@@ -135,7 +151,10 @@ class Run:
                 except ProcessLookupError:
                     pass
             deadline = time.monotonic() + 10
-            while self.remaining() and time.monotonic() < deadline:
+            while True:
+                self.reap()
+                if not self.remaining() or time.monotonic() >= deadline:
+                    break
                 time.sleep(0.2)
             if not self.remaining():
                 break
@@ -230,6 +249,10 @@ def main():
         parser.error('no suite given')
     if args.commit and args.copy:
         parser.error('--commit and --in exclude each other')
+    serial = next((word for word in command if (path := os.path.normpath(word)) in SERIAL or path.endswith(tuple('/' + name for name in SERIAL))), None)
+    if args.pilot and serial:
+        print(f'run: {serial} measures times or concurrency and runs only under the ordinary lock; start it without --pilot', file=sys.stderr)
+        return 2
     keep = args.keep or any('KEEP' in name for name in os.environ if name.startswith('DEWAWI_'))
 
     interrupted = threading.Event()
@@ -280,6 +303,7 @@ def main():
             environment['DEWAWI_TEST_SLOT'] = str(slot)
         print(f'run: {" ".join(command)} at {result["commit"][:8]} in {copy}' + (f' (pilot slot {slot})' if slot else ''), file=sys.stderr, flush=True)
 
+        ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0)  # PR_SET_CHILD_SUBREAPER, see Run
         usage = resource.getrusage(resource.RUSAGE_CHILDREN)
         began = time.monotonic()
         try:

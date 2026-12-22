@@ -55,7 +55,7 @@ python3 -B tests/run.py [--commit <rev> | --in <copy>] [--timeout 1800] [--log r
 
 - It clones `<rev>` (default `HEAD` of the shared checkout) into its own `/tmp/dewawi-run-*` directory with the `vendor` link, or runs in an existing copy given with `--in`. The clone is made before the lock is taken.
 - It holds `dewawi-tests.lock` exclusively for the run only; the time limit (default 3600 s) starts when the lock is held. At the limit, or when the runner gets SIGINT/SIGTERM, the suite gets SIGINT, after `--grace` seconds (default 120) SIGTERM, then SIGKILL; a second signal to the runner stops at once.
-- It starts the suite in its own process session and follows every descendant, also those with a session of their own (Apache) and browsers left without parent. Whatever of them still runs after the suite ended is stopped. Then it removes its run directory and the `/tmp/dewawi-*` directories that did not exist before the run and that one of its processes named on its command line. Nothing else is touched. `--keep`, or any `DEWAWI_*KEEP*` variable such as `DEWAWI_LIBRARY_KEEP=1`, keeps them for diagnosis.
+- It starts the suite in its own process session and follows every descendant, also those with a session of their own (Apache) and browsers left without parent: as subreaper of the run it becomes the parent of every descendant whose parent ended. Whatever of them still runs after the suite ended is stopped. Then it removes its run directory and the `/tmp/dewawi-*` directories that did not exist before the run and that one of its processes named on its command line. Nothing else is touched. `--keep`, or any `DEWAWI_*KEEP*` variable such as `DEWAWI_LIBRARY_KEEP=1`, keeps them for diagnosis.
 - `chromium`, `chromium-browser` and `chromedriver` run with `TMPDIR` inside the run directory (a small wrapper first in `PATH`), unless the suite gave them a directory of their own. The suite itself keeps the system `TMPDIR`, because many harnesses accept only `/tmp/dewawi-*` sockets and directories.
 - The status is printed last and is the exit code. A run passes only with exit 0, at least one line starting with `PASS` and no line starting with `SKIP`:
 
@@ -71,7 +71,7 @@ python3 -B tests/run.py [--commit <rev> | --in <copy>] [--timeout 1800] [--log r
 
 - It measures the lock wait, the run time, the CPU time of all processes, the peak memory (sum of PSS) and the number of processes, the bytes the run wrote, the peak disk use of its directories, and the processes, directories and browser temporary entries (`browser_tmp_left`) that the suite left behind. `--report` appends them as one JSON line; `--log` keeps the output with the seconds since the start on every line, which shows slow steps.
 
-The runner starts one suite. Steps of a chain (see [Suite chains and sub-steps](#suite-chains-and-sub-steps)) are run through their parent, not on their own.
+`python3 -B tests/infrastructure/runner.py` checks the runner itself on stub suites in a scratch repository with locks of its own (about 10 s, no test lock needed). The runner starts one suite. Steps of a chain (see [Suite chains and sub-steps](#suite-chains-and-sub-steps)) are run through their parent, not on their own.
 
 ## Pilot: two parallel runs
 
@@ -80,7 +80,7 @@ Released for all sessions as a controlled pilot with two slots. `tests/run.py --
 - a pilot run and an ordinary run (exclusive lock, also the `flock` line) never overlap;
 - at most two pilot runs overlap; a third waits for a free slot.
 
-Suites that measure times or concurrency run without `--pilot` (ordinary, exclusive lock), so no tolerance has to be widened: the security suites `auth-http.py`, `tenant-access-http.py`, `csrf-http.py`, `session-http.py` and `route-canonical-http.py`, and `tests/items/technical-data.py`, whose steps `envelope-public-db.php` and `selection-public-concurrency-db.php` have wall-clock limits. Run a suite with `--pilot` only if its harness follows [Test runs](#test-runs); a suite that fails only beside another run goes back to the ordinary lock and is reported to the test infrastructure session. Each suite's own `--timeout` and the lock and commit rules above stay as they are.
+Suites that measure times or concurrency run without `--pilot` (ordinary, exclusive lock), so no tolerance has to be widened: the security suites `auth-http.py`, `tenant-access-http.py`, `csrf-http.py`, `session-http.py` and `route-canonical-http.py`, and `tests/items/technical-data.py`, whose steps `envelope-public-db.php` and `selection-public-concurrency-db.php` have wall-clock limits. `tests/run.py --pilot` refuses them with exit code 2 before it clones or waits. Run a suite with `--pilot` only if its harness follows [Test runs](#test-runs); a suite that fails only beside another run goes back to the ordinary lock and is reported to the test infrastructure session. Each suite's own `--timeout` and the lock and commit rules above stay as they are.
 
 ## Measurements (December 2026)
 
