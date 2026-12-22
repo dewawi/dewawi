@@ -5,7 +5,7 @@ German and English at 1280 and 390 px. Checks open tasks, quotes, processes, dra
 permission, mailbox membership and tenant (parent, child, foreign), open sales orders with their delivery notes and draft
 invoices, recent delivery notes and invoices with reminders, the stored statuses of processes, the same output without the
 rights for invoices, delivery notes or reminders whatever exists of them, foreign and duplicate numbers, deleted documents,
-a contact without anything current, the way to all entries in the tabs, the history loaded when its tab opens with its
+a contact without anything current, the newest documents of the contact the user reads, the way to all entries in the tabs, the history loaded when its tab opens with its
 remembered section, bounded output and page times with 3,000 historical documents. Synthetic data
 only; nothing leaves the loopback. Screenshots are kept with DEWAWI_OVERVIEW_SCREENSHOTS=<directory>."""
 import base64
@@ -272,7 +272,9 @@ php_admin_flag log_errors on
             if self.cookies:
                 sent['Cookie'] = '; '.join(f'{name}={value}' for name, value in self.cookies.items())
             body = None
-            if fields is not None:
+            if isinstance(fields, bytes):
+                body = fields
+            elif fields is not None:
                 body = urlencode(fields, doseq=True)
                 sent['Content-Type'] = 'application/x-www-form-urlencoded'
             connection = http.client.HTTPConnection('127.0.0.1', port, timeout=120)
@@ -297,14 +299,16 @@ php_admin_flag log_errors on
         check(status == 302 and '/users/user/login' not in location, f'Login failed for {username}: {status} {location}')
         return session
 
-    # The overview as the page shows it: per category its total and the texts of its entries.
+    # The overview as the page shows it: per category its total and the texts of its entries; documents count only the
+    # entries shown, + when the files tab holds more.
     def overview(page):
         block = re.search(r'<details class="dw-contact-overview".*?</details>', page, re.S)
         if not block:
             return None
         found = {}
         for key, body in re.findall(r'data-contact-overview-section-key="([a-z]+)".*?>(.*?)</section>', block.group(0), re.S):
-            total = int(re.search(r'dw-contact-overview__count">(\d+)<', body).group(1))
+            total = re.search(r'dw-contact-overview__count">(\d+\+?)<', body).group(1)
+            total = total if total.endswith('+') else int(total)
             items = [re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', item)).strip() for item in re.findall(r'<li class="dw-contact-overview__item">(.*?)</li>', body, re.S)]
             found[key] = (total, items)
         return found
@@ -502,6 +506,44 @@ php_admin_flag log_errors on
     check(status == 403 and 'create_followup' not in form, f'Paul: posted task add from a quote {status}')
     print('PASS: follow-up task from the quote list is posted with the CSRF token and opens the prefilled form; without quote rights 403')
 
+    # Documents of the contact (Application_Service_RecordDocuments::latest()): the newest the user reads, a withdrawn one
+    # neither shown nor counted, + and the way to the files tab only when it holds more.
+    def upload(session, contact, name, content):
+        token = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', page(session, f'/contacts/contact/edit/id/{contact}')).group(1)
+        boundary = 'overview' + os.urandom(8).hex()
+        payload = ''.join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n' for key, value in [('op', 'upload'), ('_csrf', token)]).encode()
+        payload += f'--{boundary}\r\nContent-Disposition: form-data; name="files[]"; filename="{name}"\r\nContent-Type: text/plain\r\n\r\n'.encode() + content.encode() + f'\r\n--{boundary}--\r\n'.encode()
+        status, _, answer = session.request('POST', f'/documents/use?record=contacts%2Fcontact&recordid={contact}', payload, {'Content-Type': f'multipart/form-data; boundary={boundary}', 'X-Requested-With': 'XMLHttpRequest'})
+        check(status == 200 and name.rsplit('.', 1)[0] in answer, f'Upload {name}: {status} {answer[-500:]}')
+        return max(int(use) for use in re.findall(r'data-record-documents-use="(\d+)"', answer))
+
+    def documents(session, path):
+        return overview(page(session, path)).get('documents')
+
+    def all_documents(body):
+        return '<a href="#tabfiles" data-contact-overview-tab>' in body
+
+    uses = {name: upload(anna, 3001, name + '.txt', 'Inhalt ' + name) for name in ['Aufmaß Halle', 'Wartungsplan', 'Kältebedarf']}
+    body = page(anna, '/contacts/contact/edit/id/3001')
+    seen = overview(body)['documents']
+    check(seen[0] == 3 and [re.sub(r' TXT · \d\d\.\d\d\.\d{4}$', '', item) for item in seen[1]] == ['Kältebedarf', 'Wartungsplan', 'Aufmaß Halle'] and not all_documents(body), f'Documents: three, no more: {seen}')
+    check(f'/documents/usefile?record=contacts%2Fcontact&amp;recordid=3001&amp;use={uses["Kältebedarf"]}&amp;inline=1" target="_blank" rel="noopener"' in body, 'Documents: the file opens in a new window')
+    status, _, content = anna.request('GET', f'/documents/usefile?record=contacts%2Fcontact&recordid=3001&use={uses["Kältebedarf"]}&inline=1')
+    check(status == 200 and content == 'Inhalt Kältebedarf', f'Documents: the linked file {status}')
+    uses.update({name: upload(anna, 3001, name + '.txt', 'Inhalt ' + name) for name in ['Lageplan', 'Altes Angebot']})
+    check([item.split(' TXT')[0] for item in documents(anna, '/contacts/contact/edit/id/3001')[1]] == ['Altes Angebot', 'Lageplan', 'Kältebedarf'], 'Documents: the newest first')
+    token = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', body).group(1)
+    status, _, _ = anna.request('POST', '/documents/use?record=contacts%2Fcontact&recordid=3001', {'op': 'remove', 'use': uses['Altes Angebot'], '_csrf': token}, {'X-Requested-With': 'XMLHttpRequest'})
+    check(status == 200, f'Withdrawing a document: {status}')
+    body = page(anna, '/contacts/contact/edit/id/3001')
+    seen = overview(body)['documents']
+    check(seen[0] == '3+' and [item.split(' TXT')[0] for item in seen[1]] == ['Lageplan', 'Kältebedarf', 'Wartungsplan'] and 'Altes Angebot' not in body.split('id="tabfiles"')[0], f'Documents: withdrawn one shown {seen}')
+    check(re.search(r'<a href="#tabfiles" data-contact-overview-tab>Alle Unterlagen im Reiter Dateien</a>', body) and 'Neueste Unterlagen: 3+' in body, 'Documents: the way to the files tab')
+    # Otto reads the contact and so its own files; Fritz's contact of the same number has none; the quiet contact none.
+    check(documents(otto, '/contacts/contact/view/id/3001')[0] == '3+' and all_documents(page(otto, '/contacts/contact/view/id/3001')), 'Otto: documents of the contact he reads')
+    check('documents' not in overview(page(fritz, '/contacts/contact/edit/id/3901')) and overview(page(anna, '/contacts/contact/edit/id/3002')) is None, 'Documents of another contact shown')
+    print('PASS: the newest documents of the contact, a withdrawn one neither shown nor counted, the way to the files tab when it holds more')
+
     check(records() == unchanged, 'Opening the pages changed records')
     # Page times (median of five) with 3,000 historical documents, against the quiet contact.
     def timed(path):
@@ -581,6 +623,13 @@ php_admin_flag log_errors on
     driver.navigate(base + '/contacts/contact/edit/id/3001')
     driver.wait("var p = document.getElementById('tab-history-salesorders'); return !!p && p.classList.contains('is-active') && document.getElementById('tabhistory').classList.contains('is-active')", 15)
     shot('history-salesorders-reload')
+    # The way to all documents: the files tab, the focus in it.
+    js("document.cookie = 'tab=; path=/contacts/contact/edit; expires=Thu, 01 Jan 1970 00:00:00 GMT'")
+    driver.navigate(base + '/contacts/contact/edit/id/3001')
+    driver.wait('return !!window.jQuery && jQuery.active === 0', 15)
+    js("document.querySelector('[data-contact-overview-section-key=documents] a[href=\"#tabfiles\"]').click()")
+    driver.wait("var p = document.getElementById('tabfiles'); return !!p && p.classList.contains('is-active') && document.activeElement === p", 10)
+    driver.wait("return document.getElementById('tabfiles').innerText.indexOf('Aufmaß Halle') >= 0", 15)
     # A history that cannot be loaded says so in its tab instead of loading forever (the overview tab opens first).
     js("document.cookie = 'tab=; path=/contacts/contact/edit; expires=Thu, 01 Jan 1970 00:00:00 GMT'")
     driver.navigate(base + '/contacts/contact/edit/id/3002')

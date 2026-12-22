@@ -23,6 +23,8 @@
 	'CONTACTS_OVERVIEW_DRAFTS' => 'Belege in Bearbeitung',
 	'CONTACTS_OVERVIEW_INQUIRIES' => 'Offene Shop-Anfragen',
 	'CONTACTS_OVERVIEW_MESSAGES' => 'Letzte Nachrichten',
+	'CONTACTS_OVERVIEW_DOCUMENTS' => 'Neueste Unterlagen',
+	'CONTACTS_OVERVIEW_DOCUMENTS_ALL' => 'Alle Unterlagen im Reiter Dateien',
 	'CONTACTS_OVERVIEW_DUE_COUNT' => '%d fällig',
 	'CONTACTS_OVERVIEW_OVERDUE' => 'überfällig',
 	'CONTACTS_OVERVIEW_DUE_TODAY' => 'heute fällig',

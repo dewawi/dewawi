@@ -2,11 +2,11 @@
 
 /**
  * What is current for a contact, shown above its overview tab: open tasks, open processes, issued quotes that are still
- * open (Sales_Service_QuoteMonitoring decides their next step), documents in progress (drafts), open shop inquiries and
- * the latest messages (Contacts_Model_Get::communication()). Read only and bounded: each category is read with the view
- * permission of its module in the tenant that owns that module's data, as the history does, and returns at most LIMIT
- * entries with their total; a category the user may not see is left out entirely, also from the counts. No payment,
- * delivery or other state is inferred from incomplete data.
+ * open (Sales_Service_QuoteMonitoring decides their next step), documents in progress (drafts), open shop inquiries, the
+ * latest messages (Contacts_Model_Get::communication()) and the newest documents (Application_Service_RecordDocuments).
+ * Read only and bounded: each category is read with the view permission of its module in the tenant that owns that
+ * module's data, as the history does, and returns at most LIMIT entries with their total; a category the user may not
+ * see is left out entirely, also from the counts. No payment, delivery or other state is inferred from incomplete data.
  */
 class Contacts_Service_ContactOverview
 {
@@ -44,7 +44,7 @@ class Contacts_Service_ContactOverview
 		$number = $this->uniqueNumber($contact);
 		$readers = ['tasks' => fn() => $this->tasks($number), 'quotes' => fn() => $this->quotes($number), 'orders' => fn() => $this->orders($number),
 			'billing' => fn() => $this->billing($number), 'processes' => fn() => $this->processes($number), 'drafts' => fn() => $this->drafts($number),
-			'inquiries' => fn() => $this->inquiries($id), 'messages' => fn() => $this->messages($id)];
+			'inquiries' => fn() => $this->inquiries($id), 'messages' => fn() => $this->messages($id), 'documents' => fn() => $this->documents($id)];
 		$sections = [];
 		$failed = false;
 		foreach ($readers as $key => $reader) {
@@ -312,5 +312,17 @@ class Contacts_Service_ContactOverview
 		$params = ['contactid' => $id];
 		$history = $get->communication($params + ['limit' => self::LIMIT]);
 		return ['total' => $history['total'], 'rows' => $history['rows'], 'origin' => $history['total'] ? $get->historyOrigin($params) : null];
+	}
+
+	/**
+	 * The newest documents of the contact the user reads, as its files tab lists them; documents the user does not read
+	 * are neither shown nor counted, so there is no total: more tells whether the tab holds further ones.
+	 */
+	private function documents(int $id): ?array
+	{
+		$record = Application_Service_RecordDocuments::open('contacts', 'contact', $id);
+		if (!$record) return null;
+		$latest = $record->latest(self::LIMIT);
+		return ['total' => count($latest['items']), 'rows' => $latest['items'], 'more' => $latest['more'], 'recordid' => $id];
 	}
 }

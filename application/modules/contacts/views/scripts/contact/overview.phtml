@@ -23,7 +23,9 @@ $all = function (string $tab, ?string $section, int $total) use ($e, $t, $tabs):
 $titles = ['tasks' => 'CONTACTS_OVERVIEW_TASKS', 'quotes' => 'CONTACTS_OVERVIEW_QUOTES',
 	'orders' => empty($sections['orders']['open']) ? 'CONTACTS_OVERVIEW_ORDERS_RECENT' : 'CONTACTS_OVERVIEW_ORDERS',
 	'billing' => 'CONTACTS_OVERVIEW_BILLING', 'processes' => 'CONTACTS_OVERVIEW_PROCESSES',
-	'drafts' => 'CONTACTS_OVERVIEW_DRAFTS', 'inquiries' => 'CONTACTS_OVERVIEW_INQUIRIES', 'messages' => 'CONTACTS_OVERVIEW_MESSAGES'];
+	'drafts' => 'CONTACTS_OVERVIEW_DRAFTS', 'inquiries' => 'CONTACTS_OVERVIEW_INQUIRIES', 'messages' => 'CONTACTS_OVERVIEW_MESSAGES', 'documents' => 'CONTACTS_OVERVIEW_DOCUMENTS'];
+// Documents have no total (those the user does not read are not counted): the newest ones, + where the tab holds more.
+$count = fn(array $section) => (int)$section['total'] . (!empty($section['more']) ? '+' : '');
 // Stored delivery and payment status of a process, as its form names them.
 $statuses = ['deliveryIsWaiting' => 'CONTACTS_OVERVIEW_DELIVERY_WAITING', 'partialDelivered' => 'CONTACTS_OVERVIEW_DELIVERY_PARTIAL',
 	'deliveryCompleted' => 'CONTACTS_OVERVIEW_DELIVERY_COMPLETED', 'waitingForPayment' => 'CONTACTS_OVERVIEW_PAYMENT_WAITING',
@@ -37,7 +39,7 @@ $amount = function ($value, $code) use ($currency): string {
 };
 $line = [];
 foreach ($sections as $key => $section) {
-	$line[] = $t($titles[$key]) . ': ' . (int)$section['total'] . ($key === 'tasks' && $section['due'] ? ' (' . $t('CONTACTS_OVERVIEW_DUE_COUNT', (int)$section['due']) . ')' : '');
+	$line[] = $t($titles[$key]) . ': ' . $count($section) . ($key === 'tasks' && $section['due'] ? ' (' . $t('CONTACTS_OVERVIEW_DUE_COUNT', (int)$section['due']) . ')' : '');
 }
 $versioned = fn(string $file) => $this->baseUrl($file) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/..' . $file), 0, 12);
 $this->headLink()->appendStylesheet($versioned('/css/contact-overview.css'));
@@ -52,7 +54,7 @@ $this->headScript()->appendFile($versioned('/js/contact-overview.js'));
 	<div class="dw-contact-overview__sections">
 	<?php foreach ($sections as $key => $section) : ?>
 		<section class="dw-contact-overview__section" data-contact-overview-section-key="<?php echo $e($key); ?>" aria-labelledby="dw-contact-overview-<?php echo $e($key); ?>">
-			<h3 id="dw-contact-overview-<?php echo $e($key); ?>" class="dw-contact-overview__heading"><?php echo $e($t($titles[$key])); ?> <span class="dw-contact-overview__count"><?php echo (int)$section['total']; ?></span></h3>
+			<h3 id="dw-contact-overview-<?php echo $e($key); ?>" class="dw-contact-overview__heading"><?php echo $e($t($titles[$key])); ?> <span class="dw-contact-overview__count"><?php echo $e($count($section)); ?></span></h3>
 			<ul class="dw-contact-overview__list">
 			<?php foreach ($section['rows'] as $row) : ?>
 				<li class="dw-contact-overview__item">
@@ -95,6 +97,9 @@ $this->headScript()->appendFile($versioned('/js/contact-overview.js'));
 					<a href="<?php echo $e($link($row)); ?>"><?php echo $e($t('CONTACTS_HISTORY_TYPE_INQUIRY') . ' ' . (int)$row['id']); ?></a>
 					<span class="dw-badge dw-badge--<?php echo $row['status'] === 'new' ? 'warning' : 'info'; ?>"><?php echo $e($t(Contacts_Model_DbTable_Inquiry::STATUSES[$row['status']])); ?></span>
 					<span class="dw-contact-overview__meta"><?php echo $e($day($row['created'])); ?></span>
+				<?php elseif ($key === 'documents') : ?>
+					<a href="<?php echo $e($this->url(['controller' => 'documents', 'action' => 'usefile'], 'default', true) . '?' . http_build_query(['record' => 'contacts/contact', 'recordid' => (int)$section['recordid'], 'use' => (int)$row['id'], 'inline' => '1'])); ?>" target="_blank" rel="noopener"><?php echo $e($row['title']); ?></a>
+					<span class="dw-contact-overview__meta"><?php echo $e(implode(' · ', array_filter([strtoupper(pathinfo((string)$row['filename'], PATHINFO_EXTENSION)), (new DateTimeImmutable($row['added'], new DateTimeZone('UTC')))->setTimezone($zone)->format('d.m.Y')]))); ?></span>
 				<?php else : ?>
 					<?php
 					$source = $row['source'] ?? 'sent';
@@ -117,7 +122,8 @@ $this->headScript()->appendFile($versioned('/js/contact-overview.js'));
 			<?php endforeach; ?>
 			</ul>
 			<?php
-			$more = $all(['inquiries' => '', 'messages' => 'messages'][$key] ?? 'history', ['tasks' => 'tasks', 'quotes' => 'quotes', 'orders' => 'salesorders', 'processes' => 'processes'][$key] ?? null, (int)$section['total']);
+			if ($key === 'documents') $more = !empty($section['more']) && !empty($tabs['files']) ? '<a href="#tabfiles" data-contact-overview-tab>' . $e($t('CONTACTS_OVERVIEW_DOCUMENTS_ALL')) . '</a>' : '';
+			else $more = $all(['inquiries' => '', 'messages' => 'messages'][$key] ?? 'history', ['tasks' => 'tasks', 'quotes' => 'quotes', 'orders' => 'salesorders', 'processes' => 'processes'][$key] ?? null, (int)$section['total']);
 			?>
 			<?php if ($more !== '') : ?><p class="dw-contact-overview__more"><?php echo $more; ?></p><?php endif; ?>
 		</section>

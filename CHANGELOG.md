@@ -50,6 +50,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Geschäftsvorgangs mit eigenem Status, offene Aufgaben dazu und die Lagerplanung, je mit Leserecht und Mandant
   des Bereichs. Der Beleg selbst ist markiert statt verlinkt, mehrfach vergebene Nummern werden benannt statt
   zugeordnet; nichts wird verändert. Siehe [Kundenübersicht](docs/customer-overview.md).
+- Kontakte, Übersicht „Aktuell“: die **neuesten Unterlagen** des Kontakts (höchstens drei, mit Dateityp und
+  Datum) öffnen sich direkt; gibt es mehr, führt ein Link in den Reiter *Dateien*. Angezeigt werden nur
+  Unterlagen, die der Benutzer lesen darf; nicht lesbare und zurückgezogene erscheinen weder in der Liste noch in
+  der Anzahl. Siehe [Kundenübersicht](docs/customer-overview.md).
 
 ### Verbesserungen
 

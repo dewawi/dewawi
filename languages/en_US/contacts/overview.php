@@ -23,6 +23,8 @@
 	'CONTACTS_OVERVIEW_DRAFTS' => 'Documents in progress',
 	'CONTACTS_OVERVIEW_INQUIRIES' => 'Open shop inquiries',
 	'CONTACTS_OVERVIEW_MESSAGES' => 'Latest messages',
+	'CONTACTS_OVERVIEW_DOCUMENTS' => 'Latest documents',
+	'CONTACTS_OVERVIEW_DOCUMENTS_ALL' => 'All documents in the Files tab',
 	'CONTACTS_OVERVIEW_DUE_COUNT' => '%d due',
 	'CONTACTS_OVERVIEW_OVERDUE' => 'overdue',
 	'CONTACTS_OVERVIEW_DUE_TODAY' => 'due today',

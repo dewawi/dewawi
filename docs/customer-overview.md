@@ -22,6 +22,7 @@ tab. A section without entries is not shown; a contact without current matters s
 | Drafts | sales and purchase documents without a number | not cancelled | view permission per document type |
 | Shop inquiries | `shopinquirydata` | status new or in progress, shop tenant only | contacts view |
 | Messages | `Contacts_Model_Get::communication()` | the three newest messages the user may read | mail access rules of `Mail_Service_Links` |
+| Documents | `Application_Service_RecordDocuments::latest()` | the three newest documents of the contact the user reads, as the files tab lists them; no total, "+" and the link to the files tab when there are more | the record's view right; library documents only for their readers, withdrawn and unread ones are neither shown nor counted |
 
 Rows of the owning tenant of each module are read (`client['modules']`), so a child tenant sees its
 own quotes, processes and tasks for the shared parent contact, and never those of another tenant.
@@ -52,7 +53,8 @@ relation.
 
 ## Performance
 
-All counts and rows are bounded queries (`COUNT(*)` plus `LIMIT 3`), eight sections per page; the
+All counts and rows are bounded queries (`COUNT(*)` plus `LIMIT 3`), nine sections per page (documents: one
+query for their uses, then only as many as are shown plus one); the
 follow-ups of the three orders and invoices shown are read in one bounded chain step each. The
 document tables have no `contactid` index; on large tenants an index `(clientid, contactid, deleted)`
 needs an agreed migration in a future transition.

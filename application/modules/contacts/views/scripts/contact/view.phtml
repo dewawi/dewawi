@@ -6,7 +6,7 @@ echo $this->form->renderForm([
 	'id' => 'contact',
 	'activeTab' => $this->activeTab,
 	'tabs' => [
-		'overview' => ['title' => 'TABS_OVERVIEW', 'before' => $this->partial('contact/overview.phtml', ['overview' => $this->overview, 'tabs' => ['messages' => true]])],
+		'overview' => ['title' => 'TABS_OVERVIEW', 'before' => $this->partial('contact/overview.phtml', ['overview' => $this->overview, 'tabs' => ['messages' => true, 'files' => true]])],
 		'contactperson' => ['title' => 'TABS_CONTACT_PERSONS'],
 		'payment' => ['title' => 'TABS_PAYMENT'],
 		'messages' => [
