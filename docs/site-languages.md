@@ -37,6 +37,12 @@ Dependencies:
 - The archive logic of the lifecycle: `discontinued`/`archived` items leave only through a later explicit product archive.
 - M1 migrations through the update session, plus `structure.sql`.
 
+Security for the later steps:
+
+- The save path, not only the selection field, creates item ↔ website assignments only for websites of the same tenant (or an explicitly released parent-child sharing). The same check applies to Excel import and export with language or website columns, so manipulated `shopid`, `itemid` or slug values never reach foreign rows.
+- Text rows carry a `clientid` and go through the entity scoping. The resolution only knows rows of the item's tenant; a missing or foreign text is never delivered as the text of another website.
+- The publication rule with website context also governs slug resolution, search, feed, sitemap, JSON-LD, cart and checkout: an item released only for its home website never resolves under another website's address. Prices and price rules stay calculated on the server, independent of the text.
+
 Order:
 
 1. Link websites and pages as language versions with `hreflang` (proposal above), without item changes.

@@ -25,4 +25,11 @@ Proposal, kept deliberately small:
 4. **Effect**: an unverified self-service domain can be saved and prepared but not activated; it never blocks another website's activation. Once verified, the existing conflict rules apply unchanged. Losing the TXT record later does not switch a running website off; the go-live check shows it.
 5. **Data**: two nullable columns on `shop` (verification token, verified host and time) through an M1 migration of a transition to be agreed with the update session and version planning, plus structure.sql. No new table.
 
+Points to settle in the implementation:
+
+- The token is random (at least 128 bits) and bound to tenant, website and the normalised host: IDN as punycode, lower case, without a trailing dot. The existing overlap check uses the same normalisation.
+- `dns_get_record` has no timeout parameter; the resolver settings apply (by default up to 5 s per attempt and name server). How the short timeout is reached is decided before implementation; "Prüfen" is also rate-limited per website.
+- Change of owner: website A verified a domain and is active, its TXT record is gone, and tenant B, the new owner, verifies the same domain. B is not activated automatically; the go-live check and the operator see "proof lost at the existing website" and decide through an operator path, so A does not block for ever.
+- Conflict messages name neither foreign tenants, websites nor tokens; as today they only say that the address is already used.
+
 Open decisions before implementation: the SaaS self-service right and who may grant it (no verification is required before that right exists); the form of the operator-controlled release for platform-owned and operator-managed hosts (e.g. a shared platform domain with tenant subpaths, test domains), for example an allow-list in `configs/site.ini`. Reverse proxies change nothing: the verified host is the public one, and the protection above already covers the address DEWAWI receives. No DNS changes, external domain takeovers or productive verification runs were made.
