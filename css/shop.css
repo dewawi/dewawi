@@ -38,6 +38,8 @@
 	--dw-site-card-radius: var(--dw-site-radius);
 	--dw-site-logo-max-height: 75px;
 	--dw-site-container-width: 1320px;
+	/* Catalogue pages from 1700px window width: wider than the theme's content width, so a theme that narrows it stays narrow. */
+	--dw-site-catalog-width: calc(var(--dw-site-container-width) + 240px);
 }
 
 /* Bootstrap 5.3 components read these properties; the website theme drives them in light and dark mode. */
@@ -199,7 +201,7 @@ a:hover {
    Header and footer take the same width, so the page keeps one edge. Category cards get more columns, not larger ones. */
 @media (min-width: 1700px) {
 	.dw-site--catalog {
-		--dw-site-container-width: 1560px;
+		--dw-site-container-width: var(--dw-site-catalog-width);
 	}
 
 	.dw-site--catalog .row > .col-md-3:has(> .dw-category-card) {

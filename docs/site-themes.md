@@ -47,6 +47,7 @@ Create `css/themes/<name>.css` (lowercase letters, digits, `-` and `_`). Set onl
 | `--dw-site-card-radius` | Cards | `--dw-site-radius` |
 | `--dw-site-logo-max-height` | Height limit of the logo in the header | `75px` |
 | `--dw-site-container-width` | Content width from 1400px window width | `1320px` |
+| `--dw-site-catalog-width` | Content width of category, tag, search and product pages from 1700px window width, header and footer included; `var(--dw-site-container-width)` keeps them at the content width | `--dw-site-container-width` + `240px` (`1560px`) |
 
 The standard colors reach 4.5:1 on the surface, the alternate surface and the information background. In 1.2.0 the standard
 primary, error and success colors became slightly darker (`#0d6efd`, `#dc3545`, `#1e7b34` before), because links in the

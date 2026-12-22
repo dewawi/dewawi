@@ -3,7 +3,8 @@
 Run with: python3 -B tests/site/catalog-width-http.py (temporary MariaDB, loopback PHP server, chromedriver, synthetic data only).
 Categories, tags, search and products use 1560px from 1700px screen width, with header and footer on the same edge;
 text pages keep 1320px. Category cards get a fifth column instead of growing. The product list puts its prices on the right
-edge, shows the action column only with inquiries and stacks on phones. No page scrolls sideways, in German and English."""
+edge, shows the action column only with inquiries and stacks on phones. No page scrolls sideways, in German and English.
+A theme that narrows the content width narrows catalogue pages too."""
 import importlib.util
 import sys
 from pathlib import Path
@@ -113,6 +114,13 @@ INSERT INTO item (id, catid, shopid, shopcatid, title, sku, price, specialprice,
                     else:
                         check(row['price']['top'] >= row['title']['bottom'] - 0.5 and row['price']['width'] >= row['row']['right'] - row['row']['left'] - 32,
                               f'{where} price does not stack below the name on a phone')
+
+        # A theme that narrows the content width keeps catalogue pages proportionally narrow, or at its width when it says so.
+        for theme, expected in (("--dw-site-container-width: 1140px", 1380), ("--dw-site-container-width: 1140px; --dw-site-catalog-width: var(--dw-site-container-width)", 1140)):
+            measure('/kaelte', 1920)
+            width = driver.execute("const s = document.createElement('style'); s.textContent = ':root { %s }'; document.head.append(s);"
+                                   "return document.querySelector('main .container').getBoundingClientRect().width" % theme)
+            check(abs(width - expected) < 1, f'Theme "{theme}" gives catalogue width {width}, expected {expected}')
 
         # Text pages keep their line length.
         page = measure('/ueber-uns', 1920)
