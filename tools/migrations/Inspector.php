@@ -120,7 +120,8 @@ class DewawiMigrationInspector
             if (preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?\s*\(/i', $plain, $table)
                 && $this->db->fetchOne('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$table[1]])) throw new DewawiMigrationException('ambiguous');
             if (preg_match('/^ALTER\s+TABLE\s+`?(\w+)`?\s+/i', $plain, $table)) {
-                preg_match_all('/\bADD\s+COLUMN\s+`?(\w+)`?/i', $plain, $columns);
+                // ADD with or without COLUMN; index, key and constraint clauses are not columns.
+                preg_match_all('/\bADD\s+(?:COLUMN\s+)?(?!(?:KEY|INDEX|UNIQUE|PRIMARY|FULLTEXT|SPATIAL|CONSTRAINT|FOREIGN|CHECK|PERIOD|SYSTEM|PARTITION|IF)\b)`?(\w+)`?/i', $plain, $columns);
                 foreach ($columns[1] as $column) if ($this->db->fetchOne('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [$table[1], $column])) throw new DewawiMigrationException('ambiguous');
                 preg_match_all('/\bADD\s+(?:UNIQUE\s+)?(?:KEY|INDEX)\s+`?(\w+)`?/i', $plain, $indexes);
                 foreach ($indexes[1] as $index) if ($this->db->fetchOne('SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?', [$table[1], $index])) throw new DewawiMigrationException('ambiguous');

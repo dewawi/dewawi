@@ -192,7 +192,8 @@ def run(c):
     drafts_first = re.search(r'CREATE TABLE `pagedraft`.*?;', drafts, re.S)[0]
     for name, existing, count in [('selection_partial', selection_first, 5), ('selection_conflict', 'CREATE TABLE selectionrevision (id int PRIMARY KEY);', 5), ('mail_partial', mail_first, 6), ('mail_conflict', 'CREATE TABLE mailattachment (id int PRIMARY KEY);', 6),
                                   ('imap_partial', imap_first, 7), ('imap_column', 'ALTER TABLE mailmessage ADD COLUMN searchtext text;', 7), ('imap_index', 'ALTER TABLE mailbox ADD KEY sync_due (clientid);', 7), ('imap_conflict', 'CREATE TABLE mailworker (id int PRIMARY KEY);', 7),
-                                  ('drafts_partial', drafts_first, 43), ('drafts_complete', drafts, 43), ('drafts_conflict', 'CREATE TABLE pagedraftblock (id int PRIMARY KEY);', 43)]:
+                                  ('drafts_partial', drafts_first, 43), ('drafts_complete', drafts, 43), ('drafts_conflict', 'CREATE TABLE pagedraftblock (id int PRIMARY KEY);', 43),
+                                  ('suggest_column', 'ALTER TABLE mailsuggest ADD COLUMN notes text;', 45)]:
         prepared(name, count=count)
         before = history(name)
         sql(existing, name)

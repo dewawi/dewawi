@@ -275,6 +275,11 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Datenbank-Updates: Vor jeder Anweisung prüft das Update die Bindung an die Datenbank, ohne dafür jedes Mal den
   gesamten Migrationskatalog und alle Release-Snapshots neu einzulesen. Ein Update über den vollständigen Katalog
   dauerte dadurch mit jedem Release länger; die Prüfung selbst ist unverändert.
+- Datenbank-Updates: Eine Spalte, die eine noch nicht ausgeführte Migration mit `ADD` ohne das Wort `COLUMN` anlegt
+  und die ohne passenden Eintrag in der Migrationshistorie schon existiert, hält das Update jetzt vor der ersten
+  Änderung als unklaren Zustand an. Bisher scheiterte die Migration erst an der doppelten Spalte, nachdem frühere
+  Anweisungen bereits ausgeführt sein konnten. Das schützt auch Installationen, die `1.2.0-1.2.1/001` mit bereits
+  vorhandenem `mailsuggest.notes` mit dem Code von 1.2.2 aktualisieren.
 
 ### Sicherheit
 
