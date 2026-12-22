@@ -3,10 +3,9 @@
 require __DIR__.'/map-bootstrap.php';
 $pdo = $db->getConnection();
 $schema = file_get_contents($root.'/install/config/structure.sql');
-foreach (['contact', 'address', 'category', 'contactrole', 'tag', 'tagentity', 'phone', 'email', 'internet', 'permission', 'country', 'bankaccount', 'contactperson', 'comment'] as $table) {
-	preg_match('/CREATE TABLE IF NOT EXISTS `'.$table.'` .*?;/s', $schema, $match);
-	$pdo->exec($match[0]);
-}
+// Every table of a fresh installation, empty: the contact page reads more than the map (documents, files, users).
+preg_match_all('/CREATE TABLE (IF NOT EXISTS )?`\w+` .*?;/s', $schema, $tables);
+foreach ($tables[0] as $table) $pdo->exec($table);
 foreach ([1, 3] as $owner) foreach (['DE', 'AT', 'US'] as $code) $db->insert('country', ['clientid' => $owner, 'code' => $code, 'name' => $code, 'language' => 'de']);
 foreach ([1, 2, 3, 4] as $id) $db->insert('permission', ['userid' => $id, 'clientid' => $id, 'contacts' => json_encode(['contact' => $id === 4 ? [] : ['view']])]);
 foreach ([10 => 0, 11 => 10, 12 => 10, 20 => 0] as $id => $parent) $db->insert('category', ['id' => $id, 'parentid' => $parent, 'shopid' => 0, 'clientid' => 1, 'type' => 'contact', 'title' => 'Category '.$id, 'activated' => 1]);

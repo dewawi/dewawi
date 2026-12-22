@@ -32,7 +32,7 @@ if ($response->isRedirect() || $request->getModuleName() !== 'contacts') {
 }
 $view = new Zend_View(['scriptPath' => $root.'/application/views/scripts']);
 $view->addScriptPath($root.'/application/modules/contacts/views/scripts');
-$view->addHelperPath($root.'/application/views/helpers', 'Zend_View_Helper');
+$view->addHelperPath($root.'/application/views/helpers', 'Zend_View_Helper')->addHelperPath($root.'/application/modules/contacts/views/helpers', 'Zend_View_Helper');
 $view->language = 'de_DE';
 $renderer = Zend_Controller_Action_HelperBroker::getStaticHelper('viewRenderer');
 $renderer->setView($view);
