@@ -195,6 +195,13 @@ foreach (['Ada Example', 'Example GmbH', 'ada@example.invalid', '+49 30 123456',
     check(str_contains($body, $customerValue), 'Customer email content is missing: ' . $customerValue);
 }
 
+// Entered values are escaped and never read as placeholders or text markers of the template.
+[$body] = $bodyMethod->invoke(new Application_Controller_Action_Helper_Email(), 'shops', 'contact',
+    ['name' => '<b>Ada</b> #ORDER_ITEMS# t#tSHOPS_FORM_EXPIREDt#t', 'firma' => '#MESSAGES_MESSAGE#'],
+    ['name' => 'Ada', 'subject' => 'Question', 'message' => 'Hi #USER_DETAILS# t#tSHOPS_RATE_LIMITt#t &lt;i&gt;'], null);
+check(str_contains($body, '&lt;b&gt;Ada&lt;/b&gt; #ORDER_ITEMS# t#tSHOPS_FORM_EXPIREDt#t') && str_contains($body, 'Hi #USER_DETAILS# t#tSHOPS_RATE_LIMITt#t &amp;lt;i&amp;gt;'), 'Entered values were expanded or translated: ' . $body);
+check(substr_count($body, '<table') === 1 && !str_contains($body, '<b>Ada'), 'An entered placeholder was filled or a value was not escaped');
+
 $helperSource = file_get_contents($root . '/application/controllers/helpers/Email.php');
 check(substr_count($helperSource, "if(\$module !== 'shops' && !\$this->getRequest()->isXmlHttpRequest()) {") === 2 && substr_count($helperSource, "addMessage('MESSAGES_EMAIL_SENT_") === 2, 'Shop or AJAX flash messages are not suppressed for both send outcomes');
 foreach (['ContactController.php', 'InquiryController.php', 'CheckoutController.php'] as $controller) {

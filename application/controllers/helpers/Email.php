@@ -602,7 +602,6 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 						</tr>';
 					}
 				}
-				$body = str_replace('#ORDER_ITEMS#', $orderItemsHtml, $body);
 
 				// Replace dynamic placeholders with values
 				$dynamicPlaceholders = [
@@ -674,20 +673,11 @@ class Application_Controller_Action_Helper_Email extends Zend_Controller_Action_
 			$userDetailsHtml .= '</table>';
 
 			$dynamicPlaceholders['#USER_DETAILS#'] = $inquirySummary !== null ? Shops_Service_InquirySummary::html($inquirySummary) : $userDetailsHtml;
-		
-			// Replace placeholders in the template
-			foreach ($dynamicPlaceholders as $key => $value) {
-				$body = str_replace($key, $value, $body);
-			}
+			if ($controller == 'checkout') $dynamicPlaceholders['#ORDER_ITEMS#'] = $orderItemsHtml;
 
-			// Translate email template
-			$body = preg_replace_callback(
-				'/t#t(.*?)t#t/', // Regex to match text between t#t and t#t
-				function ($matches) use ($translate) {
-					return $translate($matches[1]);
-				},
-				$body
-			);
+			// The template text is translated first and its placeholders are filled in one pass, so entered values are never read as markers.
+			$body = preg_replace_callback('/t#t(.*?)t#t/', static fn($matches) => $translate($matches[1]), (string)$body);
+			$body = strtr($body, $dynamicPlaceholders);
 
 			$subject = preg_replace_callback('/t#t(.*?)t#t/', static fn($matches) => $translate($matches[1]), (string)$template['subject']);
 			// A selection summary names product, model and demand; templates may place it with #MESSAGES_SUBJECT#.

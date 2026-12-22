@@ -301,6 +301,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Export: Dateien laufender CSV-, SQL- und GoBD-Exporte (Statusdatei, Teilarchiv) werden über `index.php` nie
   ausgeliefert, auch wenn der Webserver Punktpfade nicht wie die `.htaccess` sperrt (z. B. nginx); bisher konnte ein
   Administrator der Firma sie dort abrufen.
+- Website-E-Mails (Bestellung, Kontakt, Anfrage): Eingaben der Besucher wie Name, Firma oder Nachricht werden
+  nie mehr als Platzhalter (`#ORDER_ITEMS#`, `#USER_DETAILS#` …) oder Textmarken der Vorlage gelesen. Bisher
+  konnte ein Besucher damit Bestellpositionen, Kundendaten oder übersetzte Texte in die E-Mail einfügen lassen.
+  Die Vorlage wird zuerst übersetzt, dann werden alle Platzhalter in einem Schritt ersetzt.
 
 ## 1.2.1 – 21.12.2026
 
