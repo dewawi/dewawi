@@ -251,7 +251,8 @@ is set. The start repeats three-second lock waits until its drain deadline
 retrieval of up to 270 seconds); then it lifts its pause and reports `busy`.
 Requests that wait for an external service keep their place in the gate, for
 example the immediate AI check or reply suggestion of a message (up to about two
-minutes): a browser start during one reports `busy`, the terminal start waits
+and a half minutes: up to 30 seconds waiting for a free slot, then at most 120
+seconds): a browser start during one reports `busy`, the terminal start waits
 for it. Retry the browser start a little later or use the terminal command.
 Nothing is killed and nothing bypasses the gate. This cooperative fence cannot
 stop direct SQL clients or old code/requests that started before the table
