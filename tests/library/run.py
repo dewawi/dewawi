@@ -72,6 +72,7 @@ try:
             print(f'HTTP {name}: {statistics.median(times):.0f} ms, {size // 1024} KiB, status {status}', flush=True)
     else:
         subprocess.run([sys.executable, str(root/'tests/library/flow.py'), str(work), f'http://127.0.0.1:{port}'] + sys.argv[1:], check=True, env=env)
+        subprocess.run(['php', str(root/'tests/library/latest.php')], check=True, env=env)
     log = work/'php.log'
     if log.exists() and log.read_text().strip():
         print(log.read_text())

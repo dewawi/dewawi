@@ -266,8 +266,9 @@ several records open in tabs never mix (the legacy managers kept one folder per 
 - A child tenant sharing the contacts of its parent sees the record's own files; library documents
   are always those of the user's own tenant.
 - **For other views** (for example the overview of a contact): `latest($limit)` gives the newest uses
-  as `all()` shows them (`items`, newest added or linked first), with `total` and `hidden`, under the
-  same rights; a summary shows `items` and `total` only.
+  as `all()` shows them (`items`, newest added or linked first) under the same rights, and `more` when
+  the user sees further ones. It checks uses only until it knows, so it stays cheap on every page of a
+  record with many documents, and it counts nothing the user may not see.
 
 The tab *Dateien* of contacts (edit and view), items, sales and purchase documents, processes (edit and
 view) and campaigns (edit and view) shows the block first; the legacy file manager stays below as *Ältere Dateien* for

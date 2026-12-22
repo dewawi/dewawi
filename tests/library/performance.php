@@ -97,6 +97,7 @@ $result['search two words'] = $timed(static fn() => count($library()->search('Ve
 $result['search rare text'] = $timed(static fn() => count($library()->search('Sonderprüfung')));
 $result['search nothing'] = $timed(static fn() => count($library()->search('Quergrätsche')));
 $result['record list'] = $timed(static fn() => count($record()->all()['items']));
+$result['record newest three'] = $timed(static fn() => count($record()->latest(3)['items']));
 $attachments = static fn() => new Contacts_Model_DbTable_Emailattachment();
 $result['issued documents'] = (int)$db->fetchOne('SELECT COUNT(*) FROM invoice WHERE contactid = 4111') + (int)$db->fetchOne('SELECT COUNT(*) FROM quote WHERE contactid = 4111');
 $result['issued documents, all (as the contact page loaded them before)'] = $timed(static fn() => count($attachments()->getContactDocumentFiles(4111)));

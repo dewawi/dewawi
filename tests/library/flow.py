@@ -98,6 +98,12 @@ status, body, _ = admin.post(contact, {'op': 'upload'})
 check(status == 200 and 'dw-alert--danger' in body, 'Nothing chosen is said in the block')
 check(Session(4201).post(contact, {'op': 'upload'}, [('files[]', 'fremd.txt', b'fremd', 'text/plain')])[0] == 404, 'Another tenant cannot upload to the record')
 check(Session(4103).post(contact, {'op': 'upload'}, [('files[]', 'lesen.txt', b'lesen', 'text/plain')])[0] == 403, 'Viewing the record does not allow adding')
+# Who only views the record sees its documents without the controls to add or remove them, and removing is refused too.
+status, body, _ = Session(4103).get('/documents/record?record=contacts/contact&recordid=4111')
+check(status == 200 and 'Angebot A' in body and not re.search(r'data-record-documents-open|value="(?:upload|remove)"', body), 'Viewing the record: documents without adding or removing: ' + text(body)[:300])
+uses = lambda: php("echo json_encode(array_map('intval', $db->fetchCol(\"SELECT id FROM libraryuse WHERE record = 'contacts/contact' AND recordid = 4111 ORDER BY id\")));")
+before = uses()
+check(before and Session(4103).post(contact, {'op': 'remove', 'use': str(before[0])})[0] == 403 and uses() == before, 'Viewing the record does not allow removing')
 check(len(own('contacts/contact', 4111)) == 3, 'Refused uploads stored nothing')
 # Tasks take documents the same way, never from another tenant. Tasks have no rights of their own (no permission
 # module): every user of the tenant who may work on tasks adds documents there, as before.
