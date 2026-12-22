@@ -28,6 +28,12 @@ class ToolbarCatalogAdapterFixture extends ClientSwitchFixtureAdapter
 					public function fetchAll($mode) { return [['id' => 1, 'title' => 'Fixture tag', 'module' => $this->module, 'controller' => Application_Model_DbTable_Tag::internalController($this->module)]]; }
 				};
 			}
+		} elseif ($sql instanceof Zend_Db_Select && ($from = $sql->getPart(Zend_Db_Select::FROM)) && reset($from)['tableName'] === 'task') {
+			// The next step column of the process list reads the open tasks of the listed processes; the fixture has none.
+			check(!$bind, 'Unexpected task binds');
+			$where = implode(' ', $sql->getPart(Zend_Db_Select::WHERE));
+			foreach (['clientid', 'deleted', 'completed', 'processid'] as $field) check(str_contains($where, $field), 'Task scope missing: ' . $field);
+			return new class { public function fetchAll($mode) { return []; } };
 		}
 		return parent::query($sql, $bind);
 	}
