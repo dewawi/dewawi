@@ -21,13 +21,19 @@ are separate functions and unchanged.
 5. If an export fails, the page says so in plain words and nothing is published: either *Die Exportdatei konnte nicht
    gespeichert werden ...* (storage space or permissions of the installation) or a general message to start again.
 
-The archive contains one file per table as before: `export_<table>.csv` (semicolon, PHP `fputcsv`, header row from the
-column names, `NULL` as empty value, values trimmed) or `export_<table>.sql` (one `INSERT` per row, `NULL` and quoted
-values of the database adapter). Tables, columns, order, encoding and file names are unchanged; empty tables still give
-an empty file. The ZIP file is named `export-<yyyymmdd>-<hhmmss>-csv|sql.zip`; if that name exists already (two exports
-finished in the same second), `-2`, `-3` ... is added before the type. The export of one table contains only that
-table's file, byte for byte the same as in the full export, and names the table before the type, for example
+The archive contains one file per table as before: `export_<table>.csv` or `export_<table>.sql` (one `INSERT` per row,
+`NULL` and quoted values of the database adapter). Tables, columns, order and file names are unchanged; empty tables
+still give an empty file. The ZIP file is named `export-<yyyymmdd>-<hhmmss>-csv|sql.zip`; if that name exists already
+(two exports finished in the same second), `-2`, `-3` ... is added before the type. The export of one table contains
+only that table's file, byte for byte the same as in the full export, and names the table before the type, for example
 `export-20261220-090000-emailmessage-csv.zip`.
+
+**CSV format.** UTF-8, semicolon, header row from the column names, `NULL` as empty value, values trimmed, strictly
+RFC 4180 since 1.2.2: a value with a semicolon, quote, line break or space is enclosed in quotes and a quote inside is
+doubled; a backslash is an ordinary character. Standard CSV readers (Python `csv`, PHP `fgetcsv` with an empty escape
+character, Excel, LibreOffice) read the same values. Earlier versions wrote a value that contains `\"` or ends with `\`
+with PHP's escape character, so that strict CSV readers read it differently; all other values are written byte for byte
+as before.
 
 ## Cause of the previous failure
 
@@ -123,9 +129,6 @@ Do not delete `export-*.zip` files: they are complete exports.
 
 ### Known limitations
 
-- The CSV format keeps PHP's escape character `\` (unchanged since earlier versions): a value that contains `\"` or ends
-  with `\` is not written as strict RFC 4180 CSV, so some programs read such a value differently. The SQL export is not
-  affected.
 - The SQL export is no restore format (secret columns are left out, see CHANGELOG); use a database backup.
 
 ## Tests

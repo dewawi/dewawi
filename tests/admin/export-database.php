@@ -154,6 +154,22 @@ foreach (['csv', 'sql'] as $type) {
 	(new LegacyFixture($request(), new Zend_Controller_Response_Http()))->database($legacyDirectory, $type);
 	$reference[$type] = entries(published($legacyDirectory, $type)[0]);
 }
+// The CSV format since 1.2.2 (docs/export-database.md): RFC 4180 quoting (a backslash is an ordinary character); the
+// trimmed values as before.
+function csv(array $rows): string
+{
+	if (!$rows) return '';
+	$stream = fopen('php://memory', 'w+');
+	fputcsv($stream, array_keys($rows[0]), ';', '"', '');
+	foreach ($rows as $row) fputcsv($stream, array_map(fn($value) => $value === null ? '' : trim((string)$value), array_values($row)), ';', '"', '');
+	rewind($stream);
+	return stream_get_contents($stream);
+}
+$legacyCsv = $reference['csv'];
+foreach ($tables as $table) $reference['csv']["export_$table.csv"] = csv($db->fetchAll($controller->select($table)));
+check(array_keys($reference['csv']) === array_keys($legacyCsv), 'CSV reference entries differ from the previous export');
+// Values without a backslash are written as before.
+foreach ($legacyCsv as $name => $content) if ($name !== 'export_emailmessage.csv') check($reference['csv'][$name] === $content, "CSV of $name changed beyond the format change");
 
 // 1. Several steps and query blocks with interruptions: a step that wrote to the archive but never stored its state
 //    (killed request) and bytes after the stored state are repeated or cut off without loss or duplicates.
@@ -193,12 +209,19 @@ $pdo->exec($schema['emailmessage']);
 $pdo->exec($reference['sql']['export_emailmessage.sql']);
 check($pdo->query('SELECT * FROM emailmessage ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) === $source, 'SQL export does not recreate the rows exactly');
 $pdo->exec('USE dewawi_export_test');
-// The CSV keeps PHP's escape character (unchanged format): a backslash before a quote is not doubled (docs/export-database.md).
+// The CSV is strict RFC 4180: PHP's reader without escape character and Python's csv module read back the trimmed values.
+$expected = array_map(fn($row) => array_map(fn($value) => $value === null ? '' : trim((string)$value), array_values($row)), $source);
+$content = $reference['csv']['export_emailmessage.csv'];
 $stream = fopen('php://memory', 'w+');
-fputcsv($stream, $columns, ';');
-foreach ($source as $row) fputcsv($stream, array_map(fn($value) => $value === null ? '' : trim((string)$value), array_values($row)), ';');
+fwrite($stream, $content);
 rewind($stream);
-check(stream_get_contents($stream) === $reference['csv']['export_emailmessage.csv'], 'CSV does not hold the trimmed values of the rows');
+$read = [];
+while (($cells = fgetcsv($stream, 0, ';', '"', '')) !== false) $read[] = $cells;
+check($read === array_merge([$columns], $expected), 'CSV does not hold the trimmed values of the rows');
+file_put_contents($work . '/messages.csv', $content);
+$python = shell_exec('python3 -I -c ' . escapeshellarg('import csv, json, sys; csv.field_size_limit(2**31 - 1); print(json.dumps(list(csv.reader(open(sys.argv[1], encoding="utf-8", newline=""), delimiter=";"))))') . ' ' . escapeshellarg($work . '/messages.csv'));
+check(json_decode((string)$python, true) === array_merge([$columns], $expected), 'Python csv reads other values');
+check(str_contains($content, '"Backslash \\ und \\\' und \\"" #') && !str_contains($content, '\\" #'), 'A backslash before a quote is not written as RFC 4180');
 
 // The first step of a job was cut off before it stored anything: the archive it began is started again.
 $id = $export->start('sql', $tables);

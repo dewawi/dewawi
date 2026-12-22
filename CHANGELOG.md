@@ -103,6 +103,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
 
 ### Fehlerbehebungen
 
+- CSV-Export (*Einstellungen › Export*): Werte mit `\"` oder einem `\` am Ende werden nach RFC 4180 geschrieben,
+  so dass Excel, LibreOffice und übliche CSV-Leser dieselben Werte lesen; bisher lasen manche Programme solche Werte
+  anders. Alle anderen Werte bleiben byteweise gleich. Siehe
+  [CSV-Format](docs/export-database.md).
 - Website-Verwaltung: Menüpunkte und Kategorien zeigen „Keine Kategorie“, „Keine Website“ und die
   Darstellungsvarianten eines Menüpunkts (Standard, Als Aktion, Hervorgehoben) übersetzt statt als interne
   Textschlüssel.

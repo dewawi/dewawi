@@ -186,10 +186,11 @@ class DEEC_Export_Database
 
 	private function append($buffer, array $row, array &$state): void
 	{
+		// RFC 4180: a quote is doubled, a backslash is an ordinary character.
 		if ($state['type'] === 'csv') {
-			if (!$state['header']) fputcsv($buffer, array_keys($row), ';');
+			if (!$state['header']) fputcsv($buffer, array_keys($row), ';', '"', '');
 			$state['header'] = true;
-			fputcsv($buffer, array_map([self::class, 'value'], array_values($row)), ';');
+			fputcsv($buffer, array_map([self::class, 'value'], array_values($row)), ';', '"', '');
 			return;
 		}
 		$columns = $values = [];
