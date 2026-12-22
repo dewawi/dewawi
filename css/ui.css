@@ -2871,6 +2871,23 @@ span.editable {
   background: #fff;
 }
 
+/* The e-mails of a website: readable columns that scroll inside the table card on narrow screens instead of breaking words. */
+.dw-site-emails {
+  table-layout: auto;
+  min-width: 34rem;
+}
+
+.dw-site-emails :is(th, td) {
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: auto;
+}
+
+.dw-site-emails .dw-col-actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
 .dw-alert--success {
   background: var(--dw-color-success);
   border-left-color: var(--dw-color-success-text);

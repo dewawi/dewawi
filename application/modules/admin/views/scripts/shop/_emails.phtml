@@ -7,14 +7,14 @@ $shopId = (int)$data['site']['id'];
 <?php echo $this->partial('shopemail/_shared.phtml', ['emails' => $data]); ?>
 <p class="dw-site-tab__info"><?php echo $t('ADMIN_SITE_EMAILS_INFO'); ?></p>
 <div class="dw-table-wrap"><table class="dw-table dw-site-emails">
-	<thead><tr><th scope="col"><?php echo $t('ADMIN_SITE_EMAIL_NOTIFICATION'); ?></th><th scope="col"><?php echo $t('ADMIN_SITE_EMAIL_USED'); ?></th><th scope="col"><?php echo $t('ADMIN_SITE_EMAIL_STATE'); ?></th><th scope="col"><?php echo $t('ADMIN_SITE_EMAIL_ACTION'); ?></th></tr></thead>
+	<thead><tr><th scope="col"><?php echo $t('ADMIN_SITE_EMAIL_NOTIFICATION'); ?></th><th scope="col"><?php echo $t('ADMIN_SITE_EMAIL_USED'); ?></th><th scope="col"><?php echo $t('ADMIN_SITE_EMAIL_STATE'); ?></th><th scope="col" class="dw-col-actions"><?php echo $t('ADMIN_SITE_EMAIL_ACTION'); ?></th></tr></thead>
 	<tbody>
 	<?php foreach ($data['notifications'] as $notification => $row): $name = $t('ADMIN_GOLIVE_TEMPLATE_' . strtoupper($notification)); ?>
 		<tr>
 			<td><?php echo $name; ?></td>
 			<td><?php echo $row['used'] ? $t('ADMIN_SITE_EMAIL_USED_YES') : $t('ADMIN_SITE_EMAIL_UNUSED_' . strtoupper($notification)); ?></td>
 			<td><?php echo $this->partial('shopemail/_state.phtml', ['row' => $row]); ?></td>
-			<td class="dw-row-actions"><a class="dw-btn dw-btn--control dw-btn--sm" href="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'shopemail', 'action' => 'edit', 'shopid' => $shopId, 'notification' => $notification], null, true)); ?>" aria-label="<?php echo $this->escape(sprintf($this->translate('ADMIN_SITE_EMAIL_EDIT_NAMED'), $this->translate('ADMIN_GOLIVE_TEMPLATE_' . strtoupper($notification)))); ?>"><?php echo $t('ADMIN_SITE_EMAIL_EDIT'); ?></a></td>
+			<td class="dw-col-actions"><div class="dw-row-actions"><a class="dw-btn dw-btn--control dw-btn--sm" href="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => 'shopemail', 'action' => 'edit', 'shopid' => $shopId, 'notification' => $notification], null, true)); ?>" aria-label="<?php echo $this->escape(sprintf($this->translate('ADMIN_SITE_EMAIL_EDIT_NAMED'), $this->translate('ADMIN_GOLIVE_TEMPLATE_' . strtoupper($notification)))); ?>"><?php echo $t('ADMIN_SITE_EMAIL_EDIT'); ?></a></div></td>
 		</tr>
 	<?php endforeach; ?>
 	</tbody>
