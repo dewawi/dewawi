@@ -543,7 +543,7 @@ echo json_encode([
         (shots / f'{name}.png').write_bytes(base64.b64decode(image['data']))
 
     def sign_in(username, locale):
-        driver.command('DELETE', '/cookie')
+        driver.clear_cookies()
         driver.navigate(base + '/users/user/login')
         js("document.querySelector('[name=username]').value = arguments[0]; document.querySelector('[name=password]').value = arguments[1]; document.querySelector('#user button[type=submit]').click();", username, PASSWORD)
         driver.wait("return document.readyState === 'complete' && !document.querySelector('[name=password]')", 15)
