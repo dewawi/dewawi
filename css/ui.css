@@ -2461,6 +2461,14 @@ select[aria-busy="true"] {
   color: #fff;
 }
 
+/* A badge with a sentence, for example a delivery state in a narrow table column, wraps within its column. */
+.dw-badge--wrap {
+  padding: 2px 8px;
+  border-radius: var(--dw-radius-md);
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 /* Row marker */
 
 .dw-table tbody tr.dw-row--created td:first-child {

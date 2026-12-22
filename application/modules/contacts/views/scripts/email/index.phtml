@@ -84,7 +84,8 @@ echo $this->Messages();
 							<td class="dw-col-sent" data-label="<?php echo $this->translate('CONTACTS_EMAIL_SENT'); ?>"><?php echo $this->escape($received->format('Y-m-d H:i:s')); ?></td>
 							<td class="dw-col-sent-by"></td>
 							<td class="dw-col-access-time"></td>
-							<td class="dw-col-status" data-label="Status"><div class="dw-status-message"><?php echo $this->translate($compose ? ($emailmessage['state'] === 'unclear' ? 'CONTACTS_HISTORY_COMPOSE_UNCLEAR' : 'CONTACTS_HISTORY_MAILBOX_SENT') : ($emailmessage['direction'] === 'in' ? 'CONTACTS_HISTORY_INCOMING' : 'CONTACTS_HISTORY_MAILBOX_SENT')); ?></div></td>
+							<?php $state = $compose ? ($emailmessage['state'] === 'unclear' ? 'CONTACTS_HISTORY_COMPOSE_UNCLEAR' : 'CONTACTS_HISTORY_MAILBOX_SENT') : ($emailmessage['direction'] === 'in' ? 'CONTACTS_HISTORY_INCOMING' : 'CONTACTS_HISTORY_MAILBOX_SENT'); ?>
+							<td class="dw-col-status" data-label="Status"><span class="dw-badge dw-badge--wrap dw-badge--<?php echo ['CONTACTS_HISTORY_COMPOSE_UNCLEAR' => 'warning', 'CONTACTS_HISTORY_MAILBOX_SENT' => 'completed', 'CONTACTS_HISTORY_INCOMING' => 'default'][$state]; ?>"><?php echo $this->translate($state); ?></span></td>
 							<td class="dw-col-actions"></td>
 						</tr>
 						<?php continue; endif; ?>
@@ -167,19 +168,13 @@ echo $this->Messages();
 								<?php $deliveryStatus = trim((string)($emailmessage['deliverystatus'] ?? '')); ?>
 
 								<?php if($deliveryStatus === 'blocked') : ?>
-									<div class="dw-status-message"><?php echo $this->translate(DEEC_Emailsuppression::blockedMessageKey((string)($emailmessage['deliveryresponse'] ?? ''))); ?></div>
+									<span class="dw-badge dw-badge--danger dw-badge--wrap"><?php echo $this->translate(DEEC_Emailsuppression::blockedMessageKey((string)($emailmessage['deliveryresponse'] ?? ''))); ?></span>
 								<?php elseif($response === 'sent' || in_array($deliveryStatus, ['accepted', 'delivered'], true)) : ?>
-									<div class="dw-status-message dw-status-message--success">
-										<?php echo $this->translate('MESSAGES_EMAIL_SENT_SUCCESS'); ?>
-									</div>
+									<span class="dw-badge dw-badge--completed dw-badge--wrap"><?php echo $this->translate('MESSAGES_EMAIL_SENT_SUCCESS'); ?></span>
 								<?php elseif($response === '' || $response === 'pending' || $deliveryStatus === 'pending') : ?>
-									<div class="dw-status-message">
-										<?php echo $this->translate('MESSAGES_PENDING'); ?>
-									</div>
+									<span class="dw-badge dw-badge--warning"><?php echo $this->translate('MESSAGES_PENDING'); ?></span>
 								<?php else : ?>
-									<div class="dw-status-message dw-status-message--error">
-										<?php echo $this->translate('MESSAGES_EMAIL_SENT_ERROR'); ?>
-									</div>
+									<span class="dw-badge dw-badge--danger dw-badge--wrap"><?php echo $this->translate('MESSAGES_EMAIL_SENT_ERROR'); ?></span>
 								<?php endif; ?>
 
 								<?php if ($deliveryStatus !== 'blocked') : ?>
