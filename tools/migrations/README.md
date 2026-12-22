@@ -374,9 +374,9 @@ The published `snapshots/1.1.9.json`, `snapshots/1.2.0.json` and `snapshots/1.2.
 immutable. The transition `1.2.0` → `1.2.1` was released with 1.2.1 (migration 001 only); its
 snapshot reference was added after the tag, generated from the tag's unchanged sources, and the
 release package is built from the tag plus that reference and the label ([release
-notes](../../docs/release-1.2.1.md)). There
-is currently no open transition: `1.2.1` → `1.2.2` is added by the update session only together
-with its first real migration; never as an empty or placeholder transition. The
+notes](../../docs/release-1.2.1.md)). The
+open development transition is `1.2.1` → `1.2.2`, added by the update session together with its
+first real migrations; never as an empty or placeholder transition. The
 release snapshot of a transition is generated in the approved release task; installations
 of the previous release then plan only the new migrations.
 

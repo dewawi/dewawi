@@ -104,7 +104,7 @@ The transitions below are published and immutable, including file identities, co
 
 ### Migration system after 1.2.0 (M1/M2G)
 
-- There is currently no open transition. The next one, `1.2.1-1.2.2`, is added by the update/migration session only together with its first real migration; it assigns the numbers and the order of further migrations of the development line.
+- The open development transition is `1.2.1-1.2.2`, opened by the update/migration session together with its first real migrations; that session assigns the numbers and the order of further migrations of the development line.
 - Never create a transition in advance, empty migrations or placeholder catalog entries. Transitions form one consecutive chain.
 - Use the existing M1 runner and `registry.json`. No parallel updater or new migration framework.
 - Append consecutively numbered SQL files under the version-specific directory. Read current migrations and dependencies from `registry.json`; maintain catalog descriptions at the [existing catalog documentation](install/config/migrations/README.md). A catalog transition is not an application release.

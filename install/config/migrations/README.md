@@ -185,6 +185,27 @@ The 1.2.0 → 1.2.1 transition of release 1.2.1 contains (snapshot reference and
   [revising a suggestion](../../../docs/mail-inbox.md#antwort-vorschlagen)); both start empty and it
   changes no data.
 
+The 1.2.1 → 1.2.2 transition is in development (no snapshot or bundle before its release). Each step
+adds only new tables or columns without position or index, so the whole transition can run in the
+browser where the update page allows it. It contains:
+
+- `001` adds the optional website icon `shop.favicon`: a published picture of the tenant's media that
+  the site layout links as the browser tab and bookmark icon. The column starts empty for every
+  existing website, which keeps the browser's default icon; no data changes.
+- `002` adds product master data independent of manufacturers and suppliers: the table `brand` (public
+  brands of a tenant) and `item.brandid`, `item.seriesid` (a product series kept as a `category` of type
+  `series`), `item.lifecycle` (product status `active`, `in_development`, `phasing_out`, `discontinued`,
+  `archived`) and `item.discontinuedate`, plus the status history `itemlifecyclelog`. Existing items
+  start as `active` without brand, series or date, so public visibility, documents and stock stay
+  unchanged; `active` is a technical default, not a confirmation that a product is still made. It
+  changes no data and adds no index on `item`.
+- `003` adds `task.processid` (the process a task belongs to, of the same tenant; optional); existing
+  tasks get none and it changes no data.
+- `004` records the email message a version of a record's own file was filed from
+  (`libraryversion.mailmessageid`, NULL for all other and existing versions). Without foreign key or
+  index: the file stays when the message is deleted; only users who may read the message see where it
+  came from. It changes no data.
+
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).
 Fresh installations from release sources register these migrations as contained through the verified

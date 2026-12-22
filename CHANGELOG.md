@@ -3,8 +3,8 @@
 ## Unreleased
 
 Entwicklung für **1.2.2** auf der gemeinsamen Linie: Fehlerbehebungen, Optimierungen, Verbesserungen und
-neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentlicht, noch kein
-Migrationsübergang 1.2.1 → 1.2.2.
+neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentlicht; der Migrationsübergang
+1.2.1 → 1.2.2 ist in Entwicklung (siehe *Datenbank und Migrationen*).
 
 ### Neue Funktionen
 
@@ -313,6 +313,22 @@ Migrationsübergang 1.2.1 → 1.2.2.
   nie mehr als Platzhalter (`#ORDER_ITEMS#`, `#USER_DETAILS#` …) oder Textmarken der Vorlage gelesen. Bisher
   konnte ein Besucher damit Bestellpositionen, Kundendaten oder übersetzte Texte in die E-Mail einfügen lassen.
   Die Vorlage wird zuerst übersetzt, dann werden alle Platzhalter in einem Schritt ersetzt.
+
+### Datenbank und Migrationen
+
+Vier Migrationen im Übergang `1.2.1-1.2.2` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+`structure.sql` enthält für Neuinstallationen denselben Endstand.
+
+| Migration | Inhalt | Datenänderung |
+| --- | --- | --- |
+| 001 | `shop.favicon` (Symbol einer Website für Browser-Tabs und Lesezeichen) | keine; neue Spalte leer |
+| 002 | Tabelle `brand`, `item.brandid`, `item.seriesid`, `item.lifecycle`, `item.discontinuedate` und der Statusverlauf `itemlifecyclelog` | keine; bestehende Artikel `active` ohne Marke, Baureihe und Datum |
+| 003 | `task.processid` (optionale Zuordnung einer Aufgabe zu einem Vorgang) | keine; neue Spalte leer |
+| 004 | `libraryversion.mailmessageid` (Herkunft einer aus einer E-Mail übernommenen Datei) | keine; neue Spalte leer |
+
+Alle Schritte legen nur neue Tabellen oder Spalten ohne Position und Index an; der gesamte Übergang ist auf
+MariaDB ab 10.5.29 bzw. 10.11.14 browserfähig, auf anderen unterstützten Versionen zeigt die Update-Seite den
+Terminalbefehl.
 
 ## 1.2.1 – 21.12.2026
 

@@ -1473,6 +1473,10 @@ CREATE TABLE IF NOT EXISTS `item` (
   `locked` int(11) NOT NULL DEFAULT 0,
   `lockedtime` datetime DEFAULT NULL,
   `deleted` tinyint(1) NOT NULL DEFAULT 0,
+  `lifecycle` varchar(20) NOT NULL DEFAULT 'active',
+  `discontinuedate` date DEFAULT NULL,
+  `brandid` int(11) DEFAULT NULL,
+  `seriesid` int(11) DEFAULT NULL,
   UNIQUE KEY `shipping_clientid_id` (`clientid`,`id`),
   PRIMARY KEY (id),
   KEY (parentid),
@@ -2910,6 +2914,7 @@ CREATE TABLE IF NOT EXISTS `shop` (
   `shippingtaxpolicy` varchar(32) DEFAULT NULL,
   `paymentconfigured` tinyint(1) NOT NULL DEFAULT 0,
   `pickupenabled` tinyint(1) NOT NULL DEFAULT 0,
+  `favicon` varchar(255) DEFAULT NULL,
   UNIQUE KEY `shipping_clientid_id` (`clientid`,`id`),
   PRIMARY KEY (id),
   KEY (url),
@@ -3235,6 +3240,7 @@ CREATE TABLE IF NOT EXISTS `task` (
   `locked` int(11) NOT NULL DEFAULT 0,
   `lockedtime` datetime DEFAULT NULL,
   `deleted` tinyint(1) NOT NULL DEFAULT 0,
+  `processid` int(11) DEFAULT NULL,
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
@@ -4434,6 +4440,7 @@ CREATE TABLE `libraryversion` (
   `createdby` int(11) NOT NULL,
   `modified` datetime NOT NULL,
   `modifiedby` int(11) NOT NULL,
+  `mailmessageid` int(11) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `client_id` (`clientid`, `id`),
   KEY `knowledge` (`knowledgeid`),
@@ -4643,4 +4650,32 @@ CREATE TABLE `mailmoveitem` (
   KEY `client_message` (`clientid`, `mailmessageid`),
   CONSTRAINT `mailmoveitem_move` FOREIGN KEY (`moveid`) REFERENCES `mailmove` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `mailmoveitem_message` FOREIGN KEY (`clientid`, `mailmessageid`) REFERENCES `mailmessage` (`clientid`, `id`) ON DELETE CASCADE ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `brand` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) NOT NULL,
+  `clientid` int(11) NOT NULL,
+  `created` datetime DEFAULT NULL,
+  `createdby` int(11) NOT NULL DEFAULT 0,
+  `modified` datetime DEFAULT NULL,
+  `modifiedby` int(11) NOT NULL DEFAULT 0,
+  `locked` int(11) NOT NULL DEFAULT 0,
+  `lockedtime` datetime DEFAULT NULL,
+  `deleted` tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `client_name` (`clientid`, `name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `itemlifecyclelog` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `itemid` int(11) NOT NULL,
+  `previous` varchar(20) NOT NULL,
+  `lifecycle` varchar(20) NOT NULL,
+  `source` varchar(10) NOT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `client_item` (`clientid`, `itemid`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
