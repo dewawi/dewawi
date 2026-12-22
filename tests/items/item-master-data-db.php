@@ -39,6 +39,7 @@ checkImport($adapter->fetchRow('SELECT brandid, seriesid FROM item WHERE id = 50
 try { $itemDb->isAssigned('catid', 1, 7); checkImport(false, 'Assignment check accepted another column'); } catch(InvalidArgumentException $e) { checkImport(true, ''); }
 
 // The status history keeps each change of the tenant; an unchanged status writes nothing.
+$adapter->query('DELETE FROM itemlifecyclelog');
 $logDb = (new Items_Model_DbTable_Item())->setClientId(7);
 $logDb->logLifecycle([[50, 'active', 'phasing_out'], [50, 'phasing_out', 'phasing_out'], [51, 'active', 'archived']], 'import');
 $log = $adapter->fetchAll('SELECT clientid, itemid, previous, lifecycle, source, createdby FROM itemlifecyclelog ORDER BY id');

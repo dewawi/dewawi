@@ -504,6 +504,30 @@ checkImport($keys === ['description', 'manufacturerid', 'title'] && $preview['ch
 	'Other changes preview: '.json_encode($preview['changes']['other']));
 checkImport($stored('NEW-NUM')['title'] === 'Neuer Titel' && $stored('NEW-NUM')['description'] === $long, 'Previewed changes were not saved completely');
 
+// Status, brand and series changes are previewed by name without writing; the confirmed import logs the status change
+// and a status, brand or history change after the preview rejects the confirmation.
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'lifecycle', 'brandid', 'seriesid'], ['NEW-NUM', 'phasing_out', '1', '301']]]);
+$before = productSnapshot(); $writes = $adapter->writes; $history = $adapter->fetchAll('SELECT * FROM itemlifecyclelog');
+$preview = $import->process($book, $map);
+$other = array_column($preview['changes']['other'], null, 'field');
+checkImport(productSnapshot() === $before && $adapter->writes === $writes && $adapter->fetchAll('SELECT * FROM itemlifecyclelog') === $history, 'Status preview wrote data or history');
+checkImport(array_map(static fn($entry) => [$entry['old'], $entry['new']], $other) == ['lifecycle' => ['active', 'phasing_out'], 'brandid' => ['', 'Own brand (1)'], 'seriesid' => ['', 'Series A (301)']], 'Status preview: '.json_encode($preview['changes']['other']));
+$statusId = (int)$stored('NEW-NUM')['id'];
+foreach(['brand' => ['brand', ['name' => 'Renamed brand'], 1, ['name' => 'Own brand']], 'status' => ['item', ['lifecycle' => 'discontinued'], $statusId, ['lifecycle' => 'active']]] as $case => [$table, $change, $row, $restore]) {
+	$adapter->update($table, $change, ['id = ?' => $row]);
+	$before = productSnapshot(); $writes = $adapter->writes;
+	try { $import->process($book, $map, $preview['fingerprint']); throw new RuntimeException('Confirmed a preview after a '.$case.' change'); }
+	catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before && $adapter->writes === $writes && $adapter->fetchAll('SELECT * FROM itemlifecyclelog') === $history, 'Stale status preview after a '.$case.' change wrote data'); }
+	$adapter->update($table, $restore, ['id = ?' => $row]);
+}
+$import->process($book, $map, $preview['fingerprint']);
+$log = $adapter->fetchAll('SELECT clientid, itemid, previous, lifecycle, source FROM itemlifecyclelog WHERE itemid = ?', [$statusId]);
+checkImport($adapter->fetchRow('SELECT lifecycle, brandid, seriesid FROM item WHERE id = ?', [$statusId]) === ['lifecycle' => 'phasing_out', 'brandid' => '1', 'seriesid' => '301'] && $log === [['clientid' => '7', 'itemid' => (string)$statusId, 'previous' => 'active', 'lifecycle' => 'phasing_out', 'source' => 'import']], 'Confirmed status workbook: '.json_encode($log));
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'lifecycle'], ['NEW-NUM', 'retired'], ['KEEP-Xls', '']]]);
+checkImport($reasonsOf($book, $map) === ['NEW-NUM:lifecycle:lifecycle_invalid', 'KEEP-Xls:lifecycle:lifecycle_invalid'], 'Workbook status check: '.json_encode($reasonsOf($book, $map)));
+$adapter->update('item', ['lifecycle' => 'active', 'brandid' => null, 'seriesid' => null], ['id = ?' => $statusId]);
+$adapter->query('DELETE FROM itemlifecyclelog');
+
 // Column names are recognized regardless of case; unknown columns are reported, placeholder helper columns are not.
 [$book, $map] = sheetWorkbook(['Artikel' => [['SKU', 'Title', 'PRICE', 'Preis', 'leistung'], ['CASE-HEADER', 'Gerät #leistung# #Fehlt#', 4.5, 'x', '5 kW']]], 'Xlsx', true);
 $unknown = array_column(array_filter($book['warnings'], static fn($warning) => $warning['message'] === 'ITEMS_EXCEL_UNKNOWN_COLUMN'), 'cells', 'column');

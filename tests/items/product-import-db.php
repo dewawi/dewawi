@@ -301,6 +301,35 @@ require __DIR__.'/import-validation-db.php';
 
 // At least 12,000 rows; record reads separately to expose accidental sibling normalization/N+1.
 require __DIR__.'/item-master-data-db.php';
+// An imported status change of an existing item is logged in the import transaction; nothing else writes the history.
+$statusLog = static fn(): array => $adapter->fetchAll('SELECT clientid, itemid, previous, lifecycle, source, createdby FROM itemlifecyclelog ORDER BY id');
+checkImport(in_array('itemlifecyclelog', $itemDb->importTables([['sku' => 'PRODUCT', 'lifecycle' => 'archived', '_line' => 2]]), true) && !in_array('itemlifecyclelog', $itemDb->importTables([['sku' => 'PRODUCT', 'title' => 'x', '_line' => 2]]), true), 'Status history is not part of status imports only');
+productCsv($itemDb, "sku;lifecycle\nPRODUCT;phasing_out\nUNTOUCHED;active\n");
+checkImport($statusLog() === [['clientid' => '7', 'itemid' => '50', 'previous' => 'active', 'lifecycle' => 'phasing_out', 'source' => 'import', 'createdby' => '11']], 'Imported status change was not logged once: '.json_encode($statusLog()));
+$writes = $adapter->writes;
+checkImport(productCsv($itemDb, "sku;lifecycle\nPRODUCT;phasing_out\n")['unchanged'] === 1 && $adapter->writes === $writes && count($statusLog()) === 1, 'Unchanged imported status wrote the item or its history');
+productCsv($itemDb, "sku;title;lifecycle\nNEW-LIFECYCLE;New;in_development\n");
+checkImport($adapter->fetchOne("SELECT lifecycle FROM item WHERE sku = 'NEW-LIFECYCLE' AND clientid = 7") === 'in_development' && count($statusLog()) === 1, 'A new item logged a status change or lost its status');
+// A rejected row or a failure later in the file leaves status and history untouched.
+invalidProduct($itemDb, "sku;lifecycle\nPRODUCT;discontinued\nUNTOUCHED;retired\n", 'status file with an invalid row', 'lifecycle_invalid');
+$adapter->query("CREATE TRIGGER product_import_failure BEFORE UPDATE ON item FOR EACH ROW BEGIN IF NEW.sku = 'UNTOUCHED' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'status failure'; END IF; END");
+try { productCsv($itemDb, "sku;lifecycle\nPRODUCT;discontinued\nUNTOUCHED;archived\n"); throw new RuntimeException('Injected status failure did not run'); }
+catch(Zend_Db_Exception $e) { checkImport($adapter->fetchOne('SELECT lifecycle FROM item WHERE id = 50') === 'phasing_out' && count($statusLog()) === 1 && !$adapter->getConnection()->inTransaction(), 'Failed status import kept its history or status'); }
+finally { $adapter->query('DROP TRIGGER product_import_failure'); }
+$adapter->query("CREATE TRIGGER product_import_failure BEFORE INSERT ON itemlifecyclelog FOR EACH ROW BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'history failure'; END");
+try { productCsv($itemDb, "sku;lifecycle\nPRODUCT;discontinued\n"); throw new RuntimeException('Injected history failure did not run'); }
+catch(Zend_Db_Exception $e) { checkImport($adapter->fetchOne('SELECT lifecycle FROM item WHERE id = 50') === 'phasing_out' && count($statusLog()) === 1, 'Status changed without its history'); }
+finally { $adapter->query('DROP TRIGGER product_import_failure'); }
+// Foreign, child-tenant and deleted items are never changed or logged; each tenant logs only its own items.
+foreach([[8, 'PRODUCT'], [9, 'PRODUCT'], [7, 'DELETED-ID']] as [$tenant, $sku]) invalidProduct((new Items_Model_DbTable_Item())->setClientId($tenant), "sku;lifecycle\n$sku;archived\n", "status of $sku in tenant $tenant", 'item_missing', true);
+invalidProduct($itemDb, "sku;id;lifecycle\nPRODUCT;52;archived\n", 'status with a foreign item id', 'id_mismatch');
+productCsv((new Items_Model_DbTable_Item())->setClientId(8), "sku;lifecycle\nFOREIGN-ID;discontinued\n");
+checkImport($statusLog()[1] === ['clientid' => '8', 'itemid' => '52', 'previous' => 'active', 'lifecycle' => 'discontinued', 'source' => 'import', 'createdby' => '11'] && count($statusLog()) === 2
+	&& $adapter->fetchOne('SELECT lifecycle FROM item WHERE id = 53') === 'active' && $adapter->fetchOne('SELECT lifecycle FROM item WHERE id = 50') === 'phasing_out', 'Status history crossed tenants: '.json_encode($statusLog()));
+$adapter->query("DELETE FROM item WHERE sku = 'NEW-LIFECYCLE'");
+$adapter->update('item', ['lifecycle' => 'active'], ['id IN (?)' => [50, 52]]);
+$adapter->query('DELETE FROM itemlifecyclelog');
+
 $large = "parentsku;set;sku;title;price;quantity\n";
 for($i = 1; $i <= 12000; $i++) $large .= 'PRODUCT;Group '.(int)(($i - 1) / 1000).';OPT'.$i.';Option '.$i.";12.50;1\n";
 foreach(['initial', 'repeat'] as $phase) {

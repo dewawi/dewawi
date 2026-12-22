@@ -11,7 +11,7 @@ class Items_Service_WorkbookImport
 	const FINANCIAL = ['price', 'cost', 'specialprice', 'taxid'];
 	const DETAILS = 500;
 	// References shown by their name in the preview: field => [table, label column].
-	const REFERENCES = ['catid' => ['category', 'title'], 'shopcatid' => ['category', 'title'], 'shopid' => ['shop', 'title'], 'manufacturerid' => ['manufacturer', 'name'], 'uomid' => ['uom', 'title'], 'warehouseid' => ['warehouse', 'title']];
+	const REFERENCES = ['catid' => ['category', 'title'], 'shopcatid' => ['category', 'title'], 'shopid' => ['shop', 'title'], 'manufacturerid' => ['manufacturer', 'name'], 'brandid' => ['brand', 'name'], 'seriesid' => ['category', 'title'], 'uomid' => ['uom', 'title'], 'warehouseid' => ['warehouse', 'title']];
 	const TEXT = 80;
 	private static array $columns = [];
 	private $adapter;
@@ -35,7 +35,7 @@ class Items_Service_WorkbookImport
 	{
 		$clear = array_values(array_filter(self::CLEARABLE, static fn($field) => in_array($field, $clear, true)));
 		$rows = (new Items_Service_ExcelImport())->rows($workbook, $mapping);
-		$tables = array_values(array_unique(array_merge($this->items->importTables($rows['item']), ['itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'category', 'shop', 'taxrate', 'currency', 'manufacturer', 'deliverytime', 'uom', 'warehouse'])));
+		$tables = array_values(array_unique(array_merge($this->items->importTables($rows['item']), ['itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'category', 'shop', 'taxrate', 'currency', 'manufacturer', 'brand', 'deliverytime', 'uom', 'warehouse'])));
 		if(in_array('ebaylisting', $tables, true)) $tables[] = 'ebayaccount';
 		return Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $tables, function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear, $existing) {
 			$state = $this->state($tables);

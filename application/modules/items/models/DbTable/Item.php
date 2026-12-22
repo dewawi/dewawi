@@ -71,6 +71,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		if(preg_grep('/^(?:image|media)\d*url$/D', $columns)) $tables[] = 'media';
 		if(array_intersect(['shopid', 'shopcatid', 'shopcategory'], $columns)) $tables = array_merge($tables, ['slug', 'slugredirect']);
 		if(in_array('ebayuserid', $columns, true)) $tables[] = 'ebaylisting';
+		if(in_array('lifecycle', $columns, true)) $tables[] = 'itemlifecyclelog';
 		return $tables;
 	}
 
@@ -232,6 +233,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if($item) {
 				$id = (int)$item['id'];
 				$this->updateItem($id, $data);
+				if(isset($plan['changes']['lifecycle'])) $this->logLifecycle([[$id, ...$plan['changes']['lifecycle']]], 'import');
 				$result['updated']++;
 			} else {
 				$id = (int)$this->addItem($data);

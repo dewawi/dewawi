@@ -2,7 +2,10 @@
 // Workbook preview: cleared and kept values, financial and other changes and non-blocking notices of the planned import.
 $changes = $this->changes;
 $label = fn(string $field): string => in_array($field, Items_Service_WorkbookImport::FINANCIAL, true) ? $this->translate('ITEMS_EXCEL_FIELD_'.$field).' ('.$field.')' : $field;
-$table = function(string $title, array $rows, int $count, bool $new, bool $open, string $id = '') use ($label): void { ?>
+// Product status codes show their name with the code used in the file.
+$lifecycles = Items_Model_DbTable_Item::lifecycles();
+$value = fn(array $row, string $key): string => $row['field'] === 'lifecycle' && isset($lifecycles[$row[$key]]) ? $this->translate($lifecycles[$row[$key]]).' ('.$row[$key].')' : $row[$key];
+$table = function(string $title, array $rows, int $count, bool $new, bool $open, string $id = '') use ($label, $value): void { ?>
 	<details<?php if($id !== '') echo ' id="'.$id.'"'; if($open) echo ' open'; ?>>
 		<summary><?php echo $this->escape($title); ?></summary>
 		<?php if($count > count($rows)): ?><p><?php echo $this->translate('ITEMS_EXCEL_DETAILS_BOUNDED', [count($rows), $count]); ?></p><?php endif; ?>
@@ -13,7 +16,7 @@ $table = function(string $title, array $rows, int $count, bool $new, bool $open,
 			</tr></thead>
 			<tbody>
 			<?php foreach($rows as $row): ?>
-			<tr><td><?php echo $this->escape($row['sheet']); ?></td><td><?php echo (int)$row['line']; ?></td><td><?php echo $this->escape($row['sku']); ?></td><td><?php echo $this->escape($label($row['field'])); ?></td><td><?php echo $this->escape($row['old']); ?></td><?php if($new): ?><td><?php echo $this->escape($row['new']); ?></td><?php endif; ?></tr>
+			<tr><td><?php echo $this->escape($row['sheet']); ?></td><td><?php echo (int)$row['line']; ?></td><td><?php echo $this->escape($row['sku']); ?></td><td><?php echo $this->escape($label($row['field'])); ?></td><td><?php echo $this->escape($value($row, 'old')); ?></td><?php if($new): ?><td><?php echo $this->escape($value($row, 'new')); ?></td><?php endif; ?></tr>
 			<?php endforeach; ?>
 			</tbody>
 		</table></div>
