@@ -167,6 +167,8 @@ $document('salesorder', ['salesorderid' => 51013, 'title' => 'Stornierter Auftra
 $document('salesorder', ['salesorderid' => 51014, 'title' => 'Gelöschter Auftrag', 'salesorderdate' => $day(-2), 'deleted' => 1]);
 $document('salesorder', ['salesorderid' => 61010, 'title' => 'Kindauftrag', 'salesorderdate' => $day(-2), 'clientid' => 3]);
 $document('salesorder', ['salesorderid' => 51010, 'title' => 'Fremdauftrag', 'salesorderdate' => $day(-3), 'clientid' => 2]);
+// A task of contact 31003 about order 51010: the order's page lists it, the task's page shows the order.
+$task('Lieferung abstimmen', $day(20), ['contactid' => 31003, 'salesorderid' => 51010]);
 // 3,000 historical documents of the contact: cancelled quotes and issued invoices.
 $db->beginTransaction();
 for ($i = 0; $i < 1500; $i++) {
@@ -366,7 +368,7 @@ php_admin_flag log_errors on
     status, location, _ = otto.request('GET', '/contacts/contact/edit/id/3001')
     check(status in (302, 403) or 'dw-contact-overview' not in _, f'Otto opened the edit page: {status}')
     seen = overview(page(otto, '/contacts/contact/view/id/3001'))
-    check(set(seen) == {'tasks', 'quotes', 'drafts', 'inquiries', 'messages'} and overview(page(otto, '/contacts/contact/view/id/3003')) is None and seen['drafts'][0] == 1 and seen['messages'][0] == 2, f'Otto: {seen}')
+    check(set(seen) == {'tasks', 'quotes', 'drafts', 'inquiries', 'messages'} and list(overview(page(otto, '/contacts/contact/view/id/3003'))) == ['tasks'] and seen['drafts'][0] == 1 and seen['messages'][0] == 2, f'Otto: {seen}')
     check(not any('Kühlregal' in item and 'Liefertermin' in item for item in seen['messages'][1]), 'Otto: mailbox messages without membership')
     source = page(otto, '/contacts/contact/view/id/3001')
     for word in ['Vorgang erstellen', 'Offene Vorgänge', 'Projekt Kühlhaus', 'Auftrag in Arbeit', 'Bestellung in Arbeit', 'Rückfrage Kühlzelle', 'Liefertermin', 'Privat Berta', 'Auftrag Kühlzelle', 'Lieferung Kühlzelle', 'Rechnung fakturiert', '79012', '81010', '51010']:
@@ -429,6 +431,51 @@ php_admin_flag log_errors on
     check(seen[3001]['billing'][0] == 1 and seen[3001]['billing'][1][0].startswith('Lieferschein 81010') and seen[3003]['billing'][0] == 1, f'Dora: billing {seen}')
     print('PASS: orders, deliveries and invoices per view right without telling of the documents the user may not see; duplicate numbers')
 
+    # Documents and tasks show what belongs with them (Application_Service_DocumentContext, partials/document-context.phtml):
+    # the contact and the documents of the case, each with its own view right and tenant; the page itself is not linked.
+    def related(session, path):
+        found = re.search(r'<(details|div) class="dw-document-context[^"]*" data-document-context.*?</\1>', page(session, path), re.S)
+        return re.sub(r'\s+', ' ', found.group(0)) if found else ''
+
+    def number(table, value, client=1, contact=None):
+        return int(sql(f"SELECT id FROM {table} WHERE clientid = {client} AND {table}id = {value} AND deleted = 0" + (f" AND contactid = {contact}" if contact else '') + ' ORDER BY id LIMIT 1'))
+    order = number('salesorder', 51010)
+    block = related(anna, f'/sales/salesorder/view/id/{order}')
+    check('href="/contacts/contact/edit/id/3001"' in block and 'Kälte' in block, 'Order page: contact link ' + block[:400])
+    check('aria-current="page"' in block and f'/sales/salesorder/view/id/{order}"' not in block and f'/sales/salesorder/edit/id/{order}"' not in block, 'Order page links itself')
+    check('Lieferschein 81010' in block and '(Entwurf)' in block and 'Lieferung abstimmen' in block, 'Order page: delivery note, invoice draft and task ' + block)
+    for word in ['Fremdlieferung', 'Fremdauftrag', '81011', 'Gelöschte', 'Kindauftrag']:
+        check(word not in block, f'Order page shows {word}')
+    draft = int(sql("SELECT id FROM invoice WHERE clientid = 1 AND salesorderid = 51010 AND invoiceid IS NULL"))
+    block = related(anna, f'/sales/invoice/edit/id/{draft}')
+    check(f'/sales/salesorder/view/id/{order}"' in block and 'Lieferschein 81010' in block and 'aria-current="page"' in block, 'Invoice draft page: its order ' + block[:600])
+    block = related(anna, f"/sales/salesorder/view/id/{number('salesorder', 51020)}")
+    check('mehrfach vergeben' in block and '79020' not in block and '81020' not in block and 'href="/contacts/contact/edit/id/3003"' in block, 'Duplicate order page ' + block)
+    work_task = int(sql("SELECT id FROM task WHERE title = 'Lieferung abstimmen'"))
+    block = related(anna, f'/tasks/task/edit/id/{work_task}')
+    check(f'/sales/salesorder/view/id/{order}"' in block and 'Lieferschein 81010' in block and 'href="/contacts/contact/edit/id/3003"' in block and 'Lieferung abstimmen' not in block, 'Task page ' + block)
+    # Olga sees the order and its contact, nothing of delivery notes, invoices or reminders, whether they exist or not.
+    olga = login('ov-olga')
+    before = related(olga, f'/sales/salesorder/view/id/{order}')
+    hide = '; '.join(f'UPDATE {table} SET deleted = deleted + 2 WHERE clientid = 1 AND contactid IN (31001, 31003)' for table in ['invoice', 'deliveryorder', 'reminder'])
+    sql(hide)
+    try:
+        after = related(olga, f'/sales/salesorder/view/id/{order}')
+    finally:
+        sql(hide.replace('+ 2', '- 2'))
+    check(before == after and 'href="/contacts/contact/view/id/3001"' in before and 'Lieferschein' not in before and 'Rechnung' not in before, 'Olga: order page ' + before)
+    # Fritz's order with the same number is his own case; Kim reaches the shared contact from her child tenant's order.
+    block = related(fritz, f"/sales/salesorder/view/id/{number('salesorder', 51010, 2)}")
+    check('href="/contacts/contact/edit/id/3901"' in block and '81010' not in block and 'Kühlzelle' not in block, 'Fritz: order page ' + block)
+    block = related(kim, f"/sales/salesorder/view/id/{number('salesorder', 61010, 3)}")
+    check('href="/contacts/contact/view/id/3001"' in block, 'Kim: order page ' + block)
+    # Without the right for sales orders the page is closed; another tenant's order is not found.
+    status, _, source = login('ov-paul').request('GET', f'/sales/salesorder/view/id/{order}')
+    check(status != 200 or 'dw-document-context' not in source, f'Paul: order page {status}')
+    status, _, source = fritz.request('GET', f'/sales/salesorder/view/id/{order}')
+    check(status != 200 or ('Kühlzelle' not in source and '3001' not in source), f'Fritz: foreign order page {status}')
+    print('PASS: documents and tasks show their contact and the documents of their case per right and tenant, the page itself unlinked')
+
     # The quote list offers the follow-up task as a posted link: the CSRF plugin rejects a GET add, the POST opens the
     # prefilled task form without creating anything yet.
     quote = int(sql("SELECT id FROM quote WHERE clientid = 1 AND quoteid = 41001"))
@@ -461,7 +508,8 @@ php_admin_flag log_errors on
             page(anna, path)
             values.append(time.perf_counter() - start)
         return statistics.median(values)
-    times = {'edit 3001': timed('/contacts/contact/edit/id/3001'), 'edit 3002': timed('/contacts/contact/edit/id/3002'), 'history 3001': timed('/contacts/contact/history/id/3001')}
+    times = {'edit 3001': timed('/contacts/contact/edit/id/3001'), 'edit 3002': timed('/contacts/contact/edit/id/3002'), 'history 3001': timed('/contacts/contact/history/id/3001'),
+             'order 51010 view': timed(f'/sales/salesorder/view/id/{order}'), 'task edit': timed(f'/tasks/task/edit/id/{work_task}')}
     print('Times: ' + ', '.join(f'{name} {value * 1000:.0f} ms' for name, value in times.items()))
     log = php_log.read_text() if php_log.exists() else ''
     check('Fatal error' not in log and 'Uncaught' not in log and 'Contact overview' not in log, 'PHP errors: ' + log[-2000:])
@@ -537,6 +585,16 @@ php_admin_flag log_errors on
     js("var ajax = jQuery.ajax; jQuery.ajax = function (options) { if (String(options && options.url).indexOf('/contacts/contact/history/') >= 0) { options.error(); return; } return ajax.apply(this, arguments); };"
        "document.querySelector('.dw-tabs__link[href=\"#tabhistory\"]').click();")
     check(js("return document.getElementById('tabhistory').innerText") == 'Die Historie konnte nicht aktualisiert werden.', 'History failure: ' + str(js("return document.getElementById('tabhistory').innerText")))
+    # The order page with what belongs to it, in both languages on desktop and phone.
+    for locale, title in [('de_DE', 'Zusammenhang'), ('en_US', 'Related')]:
+        sign_in('ov-anna', locale)
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(base + f'/sales/salesorder/view/id/{order}')
+            driver.wait('return !!window.jQuery && jQuery.active === 0', 15)
+            state = js("var d = document.querySelector('[data-document-context]'); return d ? {text: d.innerText, overflow: document.documentElement.scrollWidth - window.innerWidth} : null")
+            check(state and title in state['text'] and '81010' in state['text'] and state['overflow'] <= 0, f'Order page {locale} {width}: {state}')
+            shot(f'order-context-{locale}-{width}')
     sign_in('ov-otto', 'de_DE')
     driver.emulate_viewport(1280)
     driver.navigate(base + '/contacts/contact/view/id/3001')

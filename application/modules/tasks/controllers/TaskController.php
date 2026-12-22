@@ -198,4 +198,22 @@ class Tasks_TaskController extends DEEC_Controller_Action
 		(new Tasks_Model_DbTable_Taskpos())->setClientId((int)$row['clientid'])->deletePositionsByParentId($id, false);
 	}
 
+	protected function buildEditViewModel(int $id, array $row): array
+	{
+		return parent::buildEditViewModel($id, $row) + ['documentContext' => $this->getDocumentContext($row)];
+	}
+
+	protected function getViewAssigns(array $row, $form): array
+	{
+		return parent::getViewAssigns($row, $form) + ['documentContext' => $this->getDocumentContext($row)];
+	}
+
+	// The documents the task names, their open tasks and the contact (partials/document-context.phtml).
+	private function getDocumentContext(array $row): array
+	{
+		$seeds = [];
+		foreach (Application_Service_DocumentContext::TASK_NUMBERS as $column => $type) if ((int)($row[$column] ?? 0) > 0) $seeds[$type][] = (int)$row[$column];
+		return (new Application_Service_DocumentContext())->build($seeds, ['current' => ['type' => 'task', 'id' => (int)$row['id']], 'contact' => (int)($row['contactid'] ?? 0)]);
+	}
+
 }

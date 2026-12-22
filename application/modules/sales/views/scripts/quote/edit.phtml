@@ -10,7 +10,7 @@ echo $this->DocumentChanges('quote', ['id' => (int)$this->id]);
 	'id' => 'quote',
 	'activeTab' => $this->activeTab,
 	'tabs' => [
-		'overview' => ['title' => 'TABS_OVERVIEW'],
+		'overview' => ['title' => 'TABS_OVERVIEW', 'before' => ($this->documentContext ? $this->partial('partials/document-context.phtml', ['context' => $this->documentContext]) : '')],
 		'positions' => [
 			'title' => 'TABS_POSITIONS',
 			'html' => $this->Positions('quote'),

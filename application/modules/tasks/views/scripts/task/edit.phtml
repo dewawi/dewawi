@@ -10,6 +10,7 @@ echo $this->Messages();
 	<button type="submit" name="create_followup" value="1"><?php echo $this->translate('TOOLBAR_SAVE'); ?></button>
 </form>
 <?php else: ?>
+<?php echo $this->documentContext ? $this->partial('partials/document-context.phtml', ['context' => $this->documentContext]) : ''; ?>
 <?php echo $this->form->renderForm(); ?>
 <?php // The documents of the task (RecordDocuments), and its sent and assigned mailbox messages, also without a customer (global.js). ?>
 <div class="row">

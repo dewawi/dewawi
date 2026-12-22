@@ -6,7 +6,16 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 	{
 		$viewModel = parent::buildEditViewModel($id, $row);
 		$viewModel['documentValidation'] = $this->getDocumentValidation($row);
+		$viewModel['documentContext'] = $this->getDocumentContext($row);
 		return $viewModel;
+	}
+
+	// The documents, open tasks and contact that belong together with the document (partials/document-context.phtml).
+	protected function getDocumentContext(array $row): array
+	{
+		$type = $this->getRequest()->getControllerName();
+		return (new Application_Service_DocumentContext())->build(DEEC_Document_Chain::seeds($type, $row),
+			['current' => ['type' => $type, 'id' => (int)$row['id']], 'contact' => (int)($row['contactid'] ?? 0)]);
 	}
 
 	protected function beforeView(array $row): void
@@ -89,6 +98,7 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 
 		$assign = [
 			'contact' => $contact,
+			'documentContext' => $this->getDocumentContext($row),
 		];
 		// A draft has no number to send yet: its read view shows only the message history, and no PDF attachment is prepared.
 		if (!$this->isReadonlyState($row)) return $assign;

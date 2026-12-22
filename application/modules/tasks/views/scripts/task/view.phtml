@@ -12,6 +12,7 @@ echo $this->TinyMCE();
 
 <div class="tab_container">
 	<div id="tabOverview" class="tab_content active">
+		<?php echo $this->documentContext ? $this->partial('partials/document-context.phtml', ['context' => $this->documentContext]) : ''; ?>
 		<div class="row">
 			<div class="col-sm-12 col-lg-6">
 				<dl class="view">

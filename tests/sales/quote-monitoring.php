@@ -541,6 +541,8 @@ class QuoteFollowupTestQuoteController extends Sales_QuoteController
 {
     public function init() { $this->_user = Zend_Registry::get('User'); }
     public function contact(array $quote): array { return $this->getViewContact($quote); }
+    // Related documents have their own HTTP test (tests/contacts/overview-http.py); this fixture serves no such queries.
+    protected function getDocumentContext(array $row): array { return []; }
 }
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 7, 'name' => 'Alice']);
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 70, 'modules' => ['contacts' => 70]]);

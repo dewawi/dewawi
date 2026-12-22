@@ -17,7 +17,7 @@ if (!empty($this->xRechnungAvailable) && $this->xRechnungForm) {
 	'id' => 'invoice',
 	'activeTab' => $this->activeTab,
 	'tabs' => [
-		'overview' => ['title' => 'TABS_OVERVIEW'],
+		'overview' => ['title' => 'TABS_OVERVIEW', 'before' => ($this->documentContext ? $this->partial('partials/document-context.phtml', ['context' => $this->documentContext]) : '')],
 		'positions' => [
 			'title' => 'TABS_POSITIONS',
 			'html' => $this->Positions('invoice'),

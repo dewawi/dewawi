@@ -45,6 +45,11 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Benutzer mit reinem Leserecht und abgeschlossene oder stornierte Kampagnen, die sich nur dort öffnen, ihre
   Unterlagen; der bisherige Dateimanager erscheint dort nicht. Siehe
   [Unterlagen](docs/documents.md#documents-of-a-record).
+- Belege und Aufgaben: Angebote, Aufträge, Lieferscheine, Rechnungen, Gutschriften, Mahnungen, Anfragen,
+  Bestellungen und Aufgaben zeigen oben den **Zusammenhang** wie Vorgänge: Link zum Kontakt, die Belege des
+  Geschäftsvorgangs mit eigenem Status, offene Aufgaben dazu und die Lagerplanung, je mit Leserecht und Mandant
+  des Bereichs. Der Beleg selbst ist markiert statt verlinkt, mehrfach vergebene Nummern werden benannt statt
+  zugeordnet; nichts wird verändert. Siehe [Kundenübersicht](docs/customer-overview.md).
 
 ### Verbesserungen
 

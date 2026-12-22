@@ -38,6 +38,12 @@ relation.
 
 ## Related changes
 
+- Sales and purchase documents and tasks start their overview with the block "Related" of the processes
+  (`Application_Service_DocumentContext`, `partials/document-context.phtml`, see [processes](processes.md)):
+  the link to the contact, the documents of the business case with their own state, open tasks and stock
+  planning, each with its own permission and tenant. The document itself is marked, not linked; the seeds come
+  from the row the controller loaded (`DEEC_Controller_DocumentAction::getDocumentContext()`, task numbers in
+  `Tasks_TaskController`). Nothing is written, finalized documents stay unchanged.
 - The history tab of a contact is loaded when it is opened, not with the page, and opens with the
   section chosen last; "Show all" of a section jumps to its section of the history.
 
