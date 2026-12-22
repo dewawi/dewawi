@@ -1334,7 +1334,7 @@ echo json_encode(['stale' => $stale, 'kept' => $kept, 'fresh' => $fresh, 'by' =>
             return driver.execute('return document.body.innerText')
 
         def submit_login(username, password):
-            driver.command('DELETE', '/cookie')
+            driver.clear_cookies()
             driver.navigate(base + '/users/user/login')
             check(driver.execute("return ['username', 'current-password'].join() === [...document.querySelectorAll('#user input[autocomplete]')].map(e => e.autocomplete).join()"),
                   'Login form lost its password manager hints')

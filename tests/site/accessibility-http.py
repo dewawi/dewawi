@@ -110,6 +110,12 @@ class WebDriver:
         self.command("POST", "/url", {"url": url})
         self.wait("return document.readyState === 'complete'")
 
+    def clear_cookies(self) -> None:
+        # Deleting the cookies under an open page lets its pending requests fail with 401 and reload it, which races
+        # the next navigation; about:blank ends those requests, and only CDP still reaches the site's cookies there.
+        self.navigate("about:blank")
+        self.command("POST", "/goog/cdp/execute", {"cmd": "Network.clearBrowserCookies", "params": {}})
+
     def execute(self, script: str, args: list | None = None):
         return self.command("POST", "/execute/sync", {"script": script, "args": args or []})
 
