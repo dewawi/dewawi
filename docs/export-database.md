@@ -1,6 +1,6 @@
 # CSV and SQL export of a tenant
 
-Status 2026-12-20 (development for 1.2.0, no SQL migration). Applies to *Administration › Export › CSV-Export / SQL-Export*
+Status 2026-12-21 (development for 1.2.2, no SQL migration). Applies to *Administration › Export › CSV-Export / SQL-Export*
 (`admin/export/export/type/csv|sql`). GoBD, document review, list exports (contacts, items, stock), imports and backups
 are separate functions and unchanged.
 
@@ -13,8 +13,12 @@ are separate functions and unchanged.
    18 von 78 Tabellen abgeschlossen, 52.300 Datensätze exportiert.* The page continues the export by itself, one step
    (about ten seconds) after the other, and shows the success message and the file when it is finished. *Fortsetzen* does
    the same by hand.
-4. The export continues only while the export page is open. When the page is closed, it stops after the current step and
-   continues the next time an administrator of the tenant opens the export page. Clicking the same export button again
+4. Without background processing (see *Operation*), the export continues only while the export page is open. When the
+   page is closed, it stops after the current step and continues the next time an administrator of the tenant opens the
+   export page. With background processing it continues by itself, and the page says *Der Export läuft auch im
+   Hintergrund weiter, diese Seite kann geschlossen werden.* The background processing continues an export only while
+   the administrator who started it still administers the tenant; otherwise it stops the export and the page reports
+   this once. Clicking the same export button again
    with the same table choice continues the running export instead of starting a second one; a different type or table
    is a separate export that can run at the same time. An export that is not continued for 24 hours is
    discarded with a message, and has to be started again.
@@ -70,7 +74,7 @@ archive.
   table, checked again when the state is read); the tenant filter, `SECRET_COLUMNS`, the mail exclusion and permissions
   are those of `selectTable()`, unchanged.
 - **Steps.** `exportAction()` starts the job (or continues the running one of the same type and table choice) and works on
-  it for one step;
+  it for one step; the job stores the administrator who started it.
   `processAction()` (POST, CSRF token, administrator of the tenant) does the next step. A step lasts a third of
   `max_execution_time`, at most 10 seconds, and holds an exclusive `flock` on the job: a second request for the same job
   waits that long and then leaves it alone. The page posts the next step itself (`js/admin-export.js`, the same pattern as
@@ -93,6 +97,27 @@ archive.
   cleaned up after 24 hours without touching the published file. As a second guard the archive writer refuses a work
   file that has another link or is shorter than the stored state, instead of cutting or zero-filling it; the job then
   fails.
+- **Background processing.** `application/cli/database-export.php --mode=run` (optional, cron every minute) continues the
+  jobs of all tenants that are not deleted, one step (at most 10 seconds) of each in turn, for at most 50 seconds
+  (`--seconds=N`). It takes the tenant and its export directory from the `client` table and `DEEC_Directory`, never from
+  a job; a job's state with another tenant is not used. Before each step it checks that the job's administrator still
+  administers the tenant (`DEEC_SystemOperator::administers()`: active account, administrator, tenant not deleted) and
+  otherwise stops the job (error `revoked`, archive removed). Jobs started before 1.2.2 name no administrator and are
+  left to the export page. Page and background use the same `flock` of the job, so a step never runs twice at once;
+  `GET_LOCK('dewawi-database-export')` keeps one run at a time. Each run touches `files/export/.background`; while it is
+  younger than three minutes the export page shows the background hint. The output is JSON with counters only.
+  Exports of deleted tenants are not continued, only cleared up.
+- **Clearing up.** The export page and every background run clear up the job directories of a tenant
+  (`DEEC_Export_Database::clean()`/`jobs()`): a running job without a step for 24 hours loses its archive at once and keeps
+  its state for the message on the export page; a failed job whose message was not shown within 30 days and a job
+  directory without state (cut off while it was removed) are removed. Only directories named exactly `.export-<32 hex>`
+  directly in the tenant's export directory are touched, never a link (also not one to a directory), and only the job's
+  own files in them; jobs another request works on are left alone. Published `export-*.zip` files, the table files of
+  earlier versions and anything else are never removed.
+- **State checks.** A job's state is read from the file system and checked before use: tenant, type, status, only
+  tables of `TABLES` (each once), counters as non-negative numbers, the archive writer's state with numeric offsets and
+  sizes, the administrator as a number. Columns are taken from the schema and `SECRET_COLUMNS` at every step, paths from
+  the tenant and the job id. A state that fails a check is treated as missing and cleared up after 24 hours.
 - **No downloads of job files.** The front controller serves nothing below a dot directory of `files/export`
   (`Contacts_Model_DbTable_Emailattachment::canReadStoredFile()`), also where the web server does not apply the dot rule
   of `.htaccess` (nginx); published archives only to administrators of their tenant, as before.
@@ -113,14 +138,26 @@ export, which read each table in a separate query). For a consistent point-in-ti
 
 ## Operation
 
-- No cron job, background service, SQL migration or configuration is needed; `memory_limit` and `max_execution_time` can
-  stay at 128 MB and 30 s. A step needs about 12 MB of PHP memory regardless of the size of the export (measured, see below). A single
-  field value must fit into memory a few times over (roughly up to a quarter of `memory_limit`).
+- No SQL migration or configuration is needed; `memory_limit` and `max_execution_time` can stay at 128 MB and 30 s. A step
+  needs about 12 MB of PHP memory regardless of the size of the export (measured, see below). A single field value must
+  fit into memory a few times over (roughly up to a quarter of `memory_limit`).
+- Background processing is optional. To continue exports without an open export page, schedule once per installation,
+  every minute, as the user of the web server (the exports are files of the installation and must stay readable and
+  removable for it):
+
+  ```sh
+  * * * * * APPLICATION_ENV=production php /path/to/dewawi/application/cli/database-export.php --mode=run
+  ```
+
+  `--mode=status` (default) changes nothing and reports whether the background processing ran within the last three
+  minutes and how many exports are waiting. A run ends without work during update maintenance (`Maintenance unavailable`
+  on stderr, exit 1, as the other workers), while another run is active (`"status": "busy"`) or while the database update
+  of the installed code is pending (`"status": "schema_pending"`); it never runs migrations. Errors name only a category.
 - Disk space: about the size of the compressed archive (text messages typically compress to a quarter or less); there is
   no uncompressed copy anymore.
 - The file system of `files/export` must support hard links, as for the GoBD export.
-- Large exports are not background processing: an administrator has to keep the export page open (or reopen it) until the
-  export is finished.
+- Without background processing, an administrator has to keep the export page open (or reopen it) until a large export
+  is finished.
 
 ### Files of earlier failed exports
 
@@ -153,19 +190,30 @@ Do not delete `export-*.zip` files: they are complete exports.
   simultaneous jobs, a held job, failures (repeated interruptions, changed archive, unwritable archive, publication and
   start failures, abandoned jobs), cut-offs before, after and during the publication, a linked or shortened work file,
   single-table exports (large, empty, with secret columns) and invalid or changed table choices, full and table exports
-  side by side, tenants, the allowlist and the export list; every archive is read with Python `zipfile` and `unzip`.
+  side by side, tenants, the allowlist and the export list; CSV values with quotes, backslashes, line breaks, NUL and
+  formula starts read back with PHP `fgetcsv` and Python `csv`; clearing up (abandoned, old failed, orphaned, held and
+  linked job directories) and states changed on disk; the background processing in a copy of the installation with
+  three tenants (one deleted): status, one run at a time, exports equal to those of the page, a job begun in another
+  time zone, jobs without administrator, a revoked administrator and invalid arguments. Every archive is read with
+  Python `zipfile` and `unzip`.
 - `python3 -B tests/admin/export-database.py --large=135000`: load test with synthetic messages (full CSV and SQL export
   and the CSV export of the table `emailmessage`), every step in its own PHP process with `memory_limit=128M` and
-  `max_execution_time=30`, ZIP64 entry, complete read-back. Measured on a
-  development machine (2026-12-20) with 108,000 exported messages (4.8 GB message text):
+  `max_execution_time=30`, ZIP64 entry, complete read-back; then the full CSV export by the background processing, one
+  run killed after 15 s (as by a restart) and further runs of at most 50 s. Measured on a development machine
+  (2026-12-22) with 108,000 exported messages (4.8 GB message text):
 
   | Export | Entry in ZIP | Archive | Steps | Processing time | Longest step | Peak PHP memory |
   |--------|--------------|---------|-------|-----------------|--------------|-----------------|
-  | CSV    | 4,907 MiB    | 1,123 MiB | 6   | 55 s            | 10.2 s       | 12.0 MiB        |
-  | SQL    | 5,028 MiB    | 1,166 MiB | 7   | 69 s            | 10.2 s       | 12.0 MiB        |
-  | CSV, table `emailmessage` only | 4,907 MiB | 1,123 MiB | 6 | 56 s | 10.2 s | 12.0 MiB |
+  | CSV    | 4,907 MiB    | 1,123 MiB | 6   | 50 s            | 10.1 s       | 12.0 MiB        |
+  | SQL    | 5,028 MiB    | 1,166 MiB | 7   | 63 s            | 10.1 s       | 12.0 MiB        |
+  | CSV, table `emailmessage` only | 4,907 MiB | 1,123 MiB | 5 | 49 s | 10.2 s | 12.0 MiB |
+  | CSV, background processing | 4,907 MiB | 1,123 MiB | 4 | 52 s, 3 runs | 37 s (run) | 36.1 MiB resident |
 
-  The previous code stops with exhausted memory within the first second on the same data.
+  The previous code stops with exhausted memory within the first second on the same data. The killed run leaves its
+  step unfinished; the next run repeats it and the archive is complete and correct. Reading back takes 19–34 s per
+  archive.
 - `python3 -B tests/admin/export-database-http.py`: Apache with mod_php and `index.php`, Chromium at 1280 and 390 px:
   table choice, start, status, *Fortsetzen* shown whole, automatic continuation, leaving and returning, download, export
-  of one table, invalid tables, storage failure, abandoned export, access and CSRF.
+  of one table, invalid tables, storage failure, abandoned export, access and CSRF; files of a running export never
+  served, with and without the dot rule of `.htaccess`; an export started on the page and finished by the background
+  processing with the page closed, the background hint at both widths and a revoked administrator reported once.

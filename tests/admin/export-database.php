@@ -420,20 +420,13 @@ foreach (['csv', 'sql'] as $type) {
 	}
 }
 // Only a table of the export, given alone, can be selected; a changed state with another table publishes nothing.
-foreach ([['csv', $tables, 'contact'], ['csv', ['contact', 'item'], 'contact'], ['csv', ['../x'], '../x'], ['xls', ['contact'], 'contact']] as [$type, $list, $table]) {
+foreach ([['csv', $tables, 'contact'], ['csv', ['contact', 'item'], 'contact'], ['csv', ['../x'], '../x'], ['xls', ['contact'], 'contact'], ['csv', ['user'], 'user'], ['sql', ['user'], null], ['csv', ['contact', 'user'], null], ['csv', [], null]] as [$type, $list, $table]) {
 	$rejected = false;
 	try { $export->start($type, $list, $table); } catch (InvalidArgumentException $exception) { $rejected = true; }
 	check($rejected, 'Invalid table selection accepted: ' . json_encode([$type, $table]));
 }
 $files = $snapshot();
-$id = $export->start('csv', ['user'], 'user');
-check($export->run($id, 1)['error'] === 'failed', 'Table outside the allowlist was exported');
-$report($id, 'failed');
-$id = $export->start('csv', ['contact'], 'contact');
-store($directory, $id, ['tables' => ['user'], 'selection' => 'user'] + state($directory, $id));
-check($export->run($id, 1)['error'] === 'failed', 'Changed table of a job was exported');
-$report($id, 'failed');
-foreach ([['selection' => '../user', 'tables' => ['../user']], ['selection' => 'contact', 'tables' => ['contact', 'item']], ['selection' => ['contact']]] as $changed) {
+foreach ([['selection' => 'user', 'tables' => ['user']], ['selection' => '../user', 'tables' => ['../user']], ['selection' => 'contact', 'tables' => ['contact', 'item']], ['selection' => ['contact']]] as $changed) {
 	$id = $export->start('csv', ['contact'], 'contact');
 	store($directory, $id, $changed + state($directory, $id));
 	check($export->run($id, 1) === ['status' => 'missing'] && $snapshot() === $files, 'Job with a changed table selection was continued: ' . json_encode($changed));
@@ -459,5 +452,177 @@ check($result['status'] === 'done' && preg_match('/^export-\d{8}-\d{6}(?:-\d+)?-
 check(count(array_diff(glob($directory . 'export-*.zip'), $before)) === 4 && $export->jobs() === [], 'Side by side exports left jobs or files');
 $names = array_column($controller->listing($directory), 'name');
 check(count($names) === count(glob($directory . 'export-*.zip')) && count(preg_grep('/-emailmessage-(csv|sql)\.zip$/', $names)) >= 4, 'Export list does not show table exports');
+
+// 10. Clearing up without the export page; job directories and states read from the file system are checked.
+$files = $snapshot();
+$age = fn(string $id, int $seconds) => store($directory, $id, ['updated' => time() - $seconds] + state($directory, $id));
+// A running job without a step for a day loses its archive at once; the page reports it once, published files stay.
+$stale = $export->start('csv', $tables, null, 42);
+$export->run($stale, 0.0);
+$age($stale, DEEC_Export_Database::STALE + 1);
+$fresh = $export->start('sql', $tables, null, 42);
+$export->run($fresh, 0.0);
+[$ready] = $complete('sql');
+$age($ready, DEEC_Export_Database::STALE * 40);
+$fail = function () use ($export, $directory): string {
+	$id = $export->start('csv', ['contact'], 'contact');
+	store($directory, $id, ['attempts' => 3] + state($directory, $id));
+	check($export->run($id, 1)['error'] === 'failed', 'Job was not given up');
+	return $id;
+};
+$failed = $fail();
+$age($failed, 2592000 + 1);
+$recent = $fail();
+$orphan = bin2hex(random_bytes(16));
+mkdir(stage($directory, $orphan), 0700);
+file_put_contents(stage($directory, $orphan) . 'export.zip', 'cut off');
+touch(stage($directory, $orphan), time() - DEEC_Export_Database::STALE - 1);
+$young = bin2hex(random_bytes(16));
+mkdir(stage($directory, $young), 0700);
+$pending = array_column($export->pending(), 'id');
+check($pending === [$ready, $stale, $fresh], 'Pending jobs wrong or not least recently continued first: ' . json_encode($pending));
+$cleaned = $export->clean();
+check($cleaned === 3, 'Wrong number of jobs cleared up: ' . $cleaned);
+clearstatcache();
+check(state($directory, $stale)['status'] === 'failed' && state($directory, $stale)['error'] === 'abandoned' && !is_file(stage($directory, $stale) . 'export.zip'), 'Abandoned job kept its archive');
+check(!is_dir(stage($directory, $failed)) && !is_dir(stage($directory, $orphan)) && is_dir(stage($directory, $young)) && state($directory, $recent)['status'] === 'failed', 'Old failed job or orphan not removed, or a recent one removed');
+check(state($directory, $fresh)['status'] === 'running' && state($directory, $ready)['status'] === 'publish' && is_file(stage($directory, $ready) . 'export.zip'), 'Clearing up touched a running or complete job');
+check($snapshot() === $files, 'Clearing up changed published exports');
+// A job held by another request is left alone.
+$age($fresh, DEEC_Export_Database::STALE + 1);
+$holder = proc_open(['php', '-r', '$h = fopen($argv[1], "c"); flock($h, LOCK_EX); echo "locked\n"; fflush(STDOUT); sleep(2);', stage($directory, $fresh) . 'lock'], [1 => ['pipe', 'w']], $pipes);
+check(trim(fgets($pipes[1])) === 'locked', 'Lock holder did not start');
+check($export->clean() === 0 && state($directory, $fresh)['status'] === 'running', 'A held job was cleared up');
+proc_close($holder);
+$reported = array_column($export->jobs(), 'error', 'id');
+check(($reported[$stale] ?? null) === 'abandoned' && ($reported[$recent] ?? null) === 'failed' && ($reported[$fresh] ?? null) === 'abandoned' && !is_dir(stage($directory, $stale)), 'Cleared up jobs not reported once: ' . json_encode($reported));
+check($export->run($ready, 0.0)['status'] === 'done' && $export->jobs() === [], 'Complete job was not published after clearing up');
+unlink(stage($directory, $young) . 'lock');
+rmdir(stage($directory, $young));
+// A stopped job (its administrator lost the right) keeps only its state and is reported with its reason.
+$id = $export->start('csv', $tables, null, 42);
+$export->run($id, 0.0);
+$export->stop($id, 'revoked');
+check(state($directory, $id)['error'] === 'revoked' && !is_file(stage($directory, $id) . 'export.zip') && $export->jobs()[0]['error'] === 'revoked' && $export->jobs() === [], 'Stopped job not reported');
+// A job directory that is a link to elsewhere is never read, continued, cleared up or removed.
+$outside = $work . '/outside/';
+mkdir($outside, 0700);
+$id = $export->start('csv', $tables, null, 42);
+rename(rtrim(stage($directory, $id), '/'), $outside . 'job');
+file_put_contents($outside . 'job/export.zip', 'outside');
+file_put_contents($outside . 'job/lock', '');
+symlink($outside . 'job', rtrim(stage($directory, $id), '/'));
+touch($outside . 'job', time() - 40 * 86400);
+$before = array_map(fn($file) => [$file, filemtime($file)], glob($outside . 'job/*'));
+check($export->run($id, 1) === ['status' => 'missing'] && $export->pending() === [] && $export->jobs() === [] && $export->clean() === 0, 'A linked job directory was used');
+$export->stop($id, 'revoked');
+clearstatcache();
+check(array_map(fn($file) => [$file, filemtime($file)], glob($outside . 'job/*')) === $before && count($before) === 3 && is_link(rtrim(stage($directory, $id), '/')), 'A linked job directory was changed');
+unlink(rtrim(stage($directory, $id), '/'));
+// States with foreign tables, out-of-range counters or a malformed archive state are not used (and cleared up later).
+$changes = [['tables' => ['contact', 'user']], ['tables' => []], ['tables' => ['contact', 'contact']], ['tables' => [['contact']]], ['table' => -1], ['table' => 99], ['rows' => '7'], ['last' => -3],
+	['attempts' => 1.5], ['user' => 'admin'], ['user' => 0], ['entry' => 1], ['error' => ['x']], ['zip' => 'x'], ['zip' => ['offset' => '0', 'entries' => [], 'entry' => null]],
+	['zip' => ['offset' => 0, 'entries' => [['name' => 'x', 'offset' => 0, 'time' => 1, 'size' => 1, 'compressed' => 1, 'crc' => 'x']], 'entry' => null]], ['zip' => ['offset' => 0, 'entries' => []]]];
+foreach ($changes as $change) {
+	$id = $export->start('csv', ['contact'], null, 42);
+	store($directory, $id, $change + state($directory, $id));
+	check($export->run($id, 1) === ['status' => 'missing'] && $export->pending() === [], 'Changed state was used: ' . json_encode($change));
+	touch(stage($directory, $id), time() - DEEC_Export_Database::STALE - 1);
+	clearstatcache();
+	check($export->clean() === 1 && !is_dir(stage($directory, $id)), 'Changed state was not cleared up: ' . json_encode($change));
+}
+// The mark of the background processing: recent, a regular file in the export directory.
+$exports = BASE_PATH . '/files/export/';
+check(!DEEC_Export_Database::background($exports) && DEEC_Export_Database::beat($exports) && DEEC_Export_Database::background($exports), 'Background mark not recognized');
+touch($exports . '.background', time() - 181);
+check(!DEEC_Export_Database::background($exports), 'An old background mark counts');
+unlink($exports . '.background');
+symlink($outside . 'job/lock', $exports . '.background');
+touch($outside . 'job/lock');
+check(!DEEC_Export_Database::background($exports), 'A linked background mark counts');
+unlink($exports . '.background');
+
+// 11. The background processing (application/cli/database-export.php) in a mirror of the installation with its own
+//     configuration and export directory: exports go on without the page, in the tenant of the job, only while the
+//     administrator who started them administers the tenant; one run at a time; counters only in its output.
+$mirror = $work . '/mirror/';
+foreach (['application/cli', 'configs', 'files/export'] as $folder) mkdir($mirror . $folder, 0755, true);
+foreach (['library', 'install'] as $folder) symlink($root . '/' . $folder, $mirror . $folder);
+copy($root . '/application/cli/database-export.php', $mirror . 'application/cli/database-export.php');
+file_put_contents($mirror . 'configs/database.ini', "[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.unix_socket = \"$socket\"\n"
+	. "resources.db.params.username = root\nresources.db.params.password = \"\"\nresources.db.params.dbname = dewawi_export_test\nresources.db.params.charset = utf8mb4\n");
+$pdo->exec($schema['client']);
+foreach ([7 => 0, 9 => 0, 11 => 1] as $tenant => $deleted) insert($pdo, 'client', ['id' => $tenant, 'company' => "Tenant $tenant", 'activated' => 1, 'deleted' => $deleted]);
+foreach ([[42, 7, 1], [43, 9, 1], [44, 7, 0], [45, 11, 1], [46, 7, 1]] as [$user, $tenant, $admin]) insert($pdo, 'user', ['id' => $user, 'clientid' => $tenant, 'username' => "admin$user", 'password' => 'x', 'admin' => $admin, 'activated' => 1, 'deleted' => 0]);
+$worker = function (string ...$arguments) use ($mirror): array {
+	$process = proc_open(['php', '-d', 'memory_limit=128M', $mirror . 'application/cli/database-export.php', ...$arguments], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+	$output = stream_get_contents($pipes[1]);
+	$errors = stream_get_contents($pipes[2]);
+	return [proc_close($process), json_decode($output, true), $output, $errors];
+};
+$tenantExport = fn(int $tenant) => new DEEC_Export_Database($db, $mirror . 'files/export/' . (new DEEC_Directory())->getShortUrl($tenant) . '/', $tenant);
+foreach ([7, 9, 11] as $tenant) mkdir($mirror . 'files/export/' . (new DEEC_Directory())->getShortUrl($tenant), 0755, true);
+$own = $tenantExport(7);
+$full = $own->start('csv', $tables, null, 42);
+// Begun by a request in another time zone (the tenant's setting), finished by the worker in UTC: one consistent archive.
+$zone = date_default_timezone_get();
+date_default_timezone_set('Pacific/Kiritimati');
+$own->run($full, 0.0);
+date_default_timezone_set($zone);
+check(is_file($mirror . 'files/export/7/0/7/.export-' . $full . '/export.zip'), 'Full export was not begun');
+$table = $own->start('sql', ['emailmessage'], 'emailmessage', 46);
+$legacy = $own->start('csv', ['contact'], 'contact');
+$revoked = $own->start('sql', ['contact'], 'contact', 44);
+$foreignJob = $tenantExport(9)->start('sql', ['shop', 'contact'], null, 43);
+$deletedJob = $tenantExport(11)->start('csv', ['contact'], 'contact', 45);
+$abandonedJob = $tenantExport(11)->start('csv', ['contact', 'shop'], null, 45);
+$tenantExport(11)->run($abandonedJob, 0.0);
+$abandonedPath = $mirror . 'files/export/1/1/11/.export-' . $abandonedJob . '/';
+store(dirname($abandonedPath) . '/', $abandonedJob, ['updated' => time() - DEEC_Export_Database::STALE - 1] + json_decode(file_get_contents($abandonedPath . 'state.json'), true));
+// A linked job directory in the tenant's export directory is left alone.
+mkdir($outside . 'mirror', 0700);
+file_put_contents($outside . 'mirror/state.json', '{}');
+symlink($outside . 'mirror', $mirror . 'files/export/7/0/7/.export-' . str_repeat('a', 32));
+[$code, $status, $output, $errors] = $worker('--mode=status');
+check($code === 0 && $status === ['mode' => 'status', 'background' => false, 'pending' => 7] && $errors === '', 'Status of the background processing wrong: ' . $output . $errors);
+check(count(glob($mirror . 'files/export/*/*/*/export-*.zip')) === 0, 'Status changed something');
+// One run at a time: a held run lock ends the next start without work.
+$db->fetchOne('SELECT GET_LOCK(?, 0)', ['dewawi-database-export']);
+[$code, $status] = $worker('--mode=run');
+check($code === 0 && $status === ['mode' => 'run', 'status' => 'busy'] && !is_file($mirror . 'files/export/.background'), 'Overlapping run was not refused');
+$db->fetchOne('SELECT RELEASE_LOCK(?)', ['dewawi-database-export']);
+// Several cron runs of at most ten seconds until nothing is left.
+$runs = $steps = 0;
+do {
+	[$code, $status, $output, $errors] = $worker('--mode=run', '--seconds=10');
+	check($code === 0 && ($status['status'] ?? null) === 'ok' && $errors === '' && !preg_match('~/|marker|Own|Foreign|@~', $output), 'Background run failed or printed details: ' . $output . $errors);
+	check(array_keys($status) === ['mode', 'status', 'cleaned', 'steps', 'done', 'failed', 'revoked', 'waiting', 'errors'] && $status['errors'] === 0 && $status['failed'] === 0, 'Background run counters wrong: ' . $output);
+	$runs++;
+	$steps += $status['steps'];
+	if ($runs === 1) check($status['cleaned'] === 1 && $status['revoked'] === 1 && $status['waiting'] === 1, 'First background run did not clear up, stop or leave jobs: ' . $output);
+} while ($status['steps'] > 0 && $runs < 20);
+check(DEEC_Export_Database::background($mirror . 'files/export/'), 'Background run left no mark');
+$published = fn(int $tenant, string $suffix) => glob($mirror . 'files/export/' . (new DEEC_Directory())->getShortUrl($tenant) . '/export-*-' . $suffix . '.zip');
+check(count($published(7, 'csv')) === 1 && entries($published(7, 'csv')[0]) === $reference['csv'], 'Full export of the background processing differs');
+check(count($published(7, 'emailmessage-sql')) === 1 && entries($published(7, 'emailmessage-sql')[0]) === ['export_emailmessage.sql' => $reference['sql']['export_emailmessage.sql']], 'Table export of the background processing differs');
+$foreignEntries = entries($published(9, 'sql')[0] ?? '');
+check(count($published(9, 'sql')) === 1 && str_contains($foreignEntries['export_shop.sql'], 'Foreign shop') && !str_contains(implode('', $foreignEntries), 'Own') && !str_contains(implode('', $foreignEntries), 'marker-'), 'Foreign tenant exported with other data or secrets');
+$ownJobs = array_column($own->jobs(), 'error', 'id');
+check(array_keys($ownJobs) === [$legacy, $revoked] || array_keys($ownJobs) === [$revoked, $legacy], 'Jobs left by the background processing wrong: ' . json_encode($ownJobs));
+check(($ownJobs[$revoked] ?? '') === 'revoked' && array_key_exists($legacy, $ownJobs) && $ownJobs[$legacy] === null && count($published(7, 'contact-csv')) === 0, 'Revoked or earlier job was continued');
+check(is_dir($mirror . 'files/export/1/1/11/.export-' . $deletedJob) && json_decode(file_get_contents($mirror . 'files/export/1/1/11/.export-' . $deletedJob . '/state.json'), true)['table'] === 0, 'Export of a deleted tenant went on');
+check(json_decode(file_get_contents($abandonedPath . 'state.json'), true)['error'] === 'abandoned' && !is_file($abandonedPath . 'export.zip'), 'Abandoned export of a deleted tenant kept its archive');
+check(file_get_contents($outside . 'mirror/state.json') === '{}' && count(scandir($outside . 'mirror')) === 3, 'Linked job directory was touched');
+// The administrator of a running export loses the right while it runs: the next run stops it.
+$id = $own->start('csv', $tables, null, 46);
+$own->run($id, 0.0);
+$pdo->exec('UPDATE user SET admin = 0 WHERE id = 46');
+[$code, $status, $output] = $worker('--mode=run', '--seconds=10');
+check($status['revoked'] === 1 && $status['steps'] === 0 && state($mirror . 'files/export/7/0/7/', $id)['error'] === 'revoked', 'Export of a former administrator went on: ' . $output);
+// Invalid arguments and a call over the web server end without work.
+foreach (['--mode=delete', '--seconds=5', '--seconds=99999', '--mode=run --seconds=10'] as $argument) {
+	[$code, , $output, $errors] = $worker($argument);
+	check($code === 1 && $output === '' && $errors === "Database export worker failed (arguments). Run with --help. No internal details emitted.\n", 'Invalid argument accepted: ' . $argument);
+}
 
 echo 'PASS: ' . $checks . ' checks; peak memory ' . round(memory_get_peak_usage(true) / 1048576, 1) . " MiB\n";

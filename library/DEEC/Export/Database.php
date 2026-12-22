@@ -12,8 +12,24 @@
  */
 class DEEC_Export_Database
 {
+	// Tables of the CSV and SQL export; only rows of the own client are exported.
+	public const TABLES = ['address', 'bankaccount', 'campaign', 'category', 'comment', 'contact', 'contactperson', 'country', 'creditnote', 'creditnotepos', 'creditnoteposset', 'currency', 'deliveryorder', 'deliveryorderpos', 'deliveryorderposset', 'deliverytime', 'email', 'emailmessage', 'emailtemplate', 'feedback', 'footer', 'increment', 'internet', 'inventory', 'invoice', 'invoicepos', 'invoiceposset', 'item', 'itematr', 'itematrset', 'itemlist', 'itemopt', 'itemoptset', 'manufacturer', 'media', 'menu', 'menuitem', 'page', 'paymentmethod', 'permission', 'phone', 'pricerule', 'pricerulepos', 'process', 'processpos', 'processposset', 'purchaseorder', 'purchaseorderpos', 'purchaseorderposset', 'quote', 'quotepos', 'quoteposset', 'quoterequest', 'quoterequestpos', 'quoterequestposset', 'reminder', 'reminderpos', 'reminderposset', 'salesorder', 'salesorderpos', 'salesorderposset', 'shippingmethod', 'shop', 'shoporder', 'shoporderpos', 'slide', 'slug', 'state', 'tag', 'tagentity', 'task', 'taskpos', 'taskposset', 'taxrate', 'template', 'textblock', 'uom', 'usertracking', 'warehouse'];
+
+	// Columns that grant access and therefore never leave the server with an export: SMTP passwords, the secret that
+	// signs the unsubscribe links of an address and the tokens of public feedback and checkout pages.
+	public const SECRET_COLUMNS = [
+		'shop' => DEEC_Mail_Smtp::SECRETS,
+		'email' => ['password'],
+		'feedback' => ['token'],
+		'shoporder' => ['token'],
+	];
+
 	// A job that has not gone on for this long counts as abandoned and is removed.
 	public const STALE = 86400;
+	// A failed job keeps its state (without archive) this long for the export page to report it.
+	private const KEEP = 2592000;
+	// The background processing counts as set up while its last run started within this time (every minute by cron).
+	private const BACKGROUND = 180;
 	private const ROWS = 1000;
 	private const BUFFER = 1048576;
 	// Steps that ended without storing their result (killed request, exhausted memory) before the job is given up.
@@ -27,36 +43,115 @@ class DEEC_Export_Database
 	private Closure $select;
 	private array $keysets = [];
 
-	// $select returns the query of a table, limited to the tenant and to the columns that may be exported.
-	public function __construct($db, string $directory, int $clientId, callable $select)
+	// $select returns the query of a table, limited to the tenant and to the columns that may be exported (default select()).
+	public function __construct($db, string $directory, int $clientId, ?callable $select = null)
 	{
 		$this->db = $db;
 		$this->directory = rtrim($directory, '/') . '/';
 		$this->clientId = $clientId;
-		$this->select = Closure::fromCallable($select);
+		$this->select = $select ? Closure::fromCallable($select) : fn(string $table) => self::select($db, $clientId, $table);
 	}
 
-	// $selection names the single table of a table export (it becomes part of the file name); null exports all $tables.
-	public function start(string $type, array $tables, ?string $selection = null): string
+	// The exported tables that exist in the database with a tenant column.
+	public static function tables($db): array
+	{
+		return array_values(array_filter($db->listTables(), fn($table) => in_array($table, self::TABLES, true) && array_key_exists('clientid', $db->describeTable($table))));
+	}
+
+	// The tenant's rows of an exported table without its secret columns.
+	public static function select($db, int $clientId, string $table): Zend_Db_Select
+	{
+		if (!in_array($table, self::TABLES, true)) throw new InvalidArgumentException('Table is not exported');
+		$columns = $db->describeTable($table);
+		$select = $db->select()->from($table, array_values(array_diff(array_keys($columns), self::SECRET_COLUMNS[$table] ?? [])))->where('clientid = ?', $clientId);
+		// Messages written in the mail module are private to their author (and Bcc never leaves DEWAWI): not exported.
+		if ($table === 'emailmessage') $select->where("COALESCE(module, '') <> 'mail'");
+		if (array_key_exists('id', $columns)) $select->order('id ASC');
+		return $select;
+	}
+
+	// Marks a run of the background processing (application/cli/database-export.php) in the export directory $exports.
+	public static function beat(string $exports): bool
+	{
+		return @touch(rtrim($exports, '/') . '/.background');
+	}
+
+	// Whether the background processing continues exports without an open export page.
+	public static function background(string $exports): bool
+	{
+		$file = rtrim($exports, '/') . '/.background';
+		clearstatcache(true, $file);
+		$time = is_file($file) && !is_link($file) ? filemtime($file) : false;
+		return $time !== false && $time >= time() - self::BACKGROUND;
+	}
+
+	/**
+	 * $selection names the single table of a table export (it becomes part of the file name); null exports all $tables.
+	 * $user is the administrator who starts the export: the background processing continues it only while they
+	 * administer the tenant.
+	 */
+	public function start(string $type, array $tables, ?string $selection = null, ?int $user = null): string
 	{
 		if (!in_array($type, ['csv', 'sql'], true)) throw new InvalidArgumentException('Invalid export type');
-		if (!$this->validSelection($selection, $tables)) throw new InvalidArgumentException('Invalid export table');
+		if (!$tables || array_filter($tables, fn($table) => !in_array($table, self::TABLES, true)) || !$this->validSelection($selection, $tables)) throw new InvalidArgumentException('Invalid export table');
 		$id = bin2hex(random_bytes(16));
 		$path = $this->path($id);
 		if (!@mkdir($path, 0700)) throw new RuntimeException('Export staging is unavailable', DEEC_Export_Zip::WRITE_FAILED);
-		$this->save($path, ['type' => $type, 'selection' => $selection, 'clientid' => $this->clientId, 'started' => time(), 'updated' => time(), 'status' => 'running', 'error' => null,
-			'tables' => array_values($tables), 'table' => 0, 'entry' => false, 'last' => null, 'header' => false, 'rows' => 0, 'attempts' => 0, 'zip' => null]);
+		$this->save($path, ['type' => $type, 'selection' => $selection, 'user' => $user, 'clientid' => $this->clientId, 'started' => time(), 'updated' => time(), 'status' => 'running',
+			'error' => null, 'tables' => array_values($tables), 'table' => 0, 'entry' => false, 'last' => null, 'header' => false, 'rows' => 0, 'attempts' => 0, 'zip' => null]);
 		return $id;
+	}
+
+	// The jobs that go on (running, or complete and waiting to be published), least recently continued first.
+	public function pending(): array
+	{
+		$jobs = [];
+		foreach ($this->directories() as $id => $path) if (($state = $this->load($path)) && $state['status'] !== 'failed') $jobs[] = ['id' => $id] + $state;
+		usort($jobs, fn($a, $b) => $a['updated'] <=> $b['updated']);
+		return $jobs;
+	}
+
+	/**
+	 * Clears up without the export page: a running job without a step for STALE loses its archive at once and keeps its
+	 * state, so that the export page still reports it; a failed job that was not reported within KEEP and a job directory
+	 * without state (cut off while it was removed) are removed. Jobs another request works on are left alone. Returns
+	 * the number of jobs ended or removed.
+	 */
+	public function clean(): int
+	{
+		$count = 0;
+		foreach ($this->directories() as $path) {
+			// Read before the lock, which may create the lock file and so renew the directory.
+			$modified = (int)@filemtime($path);
+			$lock = $this->lock($path);
+			if (!$lock) continue;
+			try {
+				$state = $this->load($path);
+				$age = time() - ($state['updated'] ?? $modified);
+				if (!$state && $age > self::STALE || $state && $state['status'] === 'failed' && $age > self::KEEP) $this->remove($path);
+				elseif ($state && $state['status'] === 'running' && $age > self::STALE) $this->fail($path, $state, 'abandoned');
+				else continue;
+				$count++;
+			} finally { $this->unlock($lock); }
+		}
+		return $count;
+	}
+
+	// Ends a running job with $error, unless another request works on it; its archive is removed at once.
+	public function stop(string $id, string $error): void
+	{
+		if (!preg_match('/^[a-f0-9]{32}$/D', $id) || !($path = $this->directories()[$id] ?? null) || !($lock = $this->lock($path))) return;
+		try {
+			$state = $this->load($path);
+			if ($state && $state['status'] === 'running') $this->fail($path, $state, $error);
+		} finally { $this->unlock($lock); }
 	}
 
 	// The jobs of the tenant, oldest first. Failed and abandoned jobs are returned once and removed with their files.
 	public function jobs(): array
 	{
 		$jobs = [];
-		foreach (glob($this->directory . '.export-*', GLOB_ONLYDIR) ?: [] as $directory) {
-			$id = substr(basename($directory), 8);
-			if (!preg_match('/^[a-f0-9]{32}$/D', $id)) continue;
-			$path = $this->path($id);
+		foreach ($this->directories() as $id => $path) {
 			$lock = $this->lock($path);
 			$state = $this->load($path);
 			if (!$lock) {
@@ -85,7 +180,7 @@ class DEEC_Export_Database
 	public function run(string $id, float $seconds): array
 	{
 		$deadline = microtime(true) + $seconds;
-		if (!preg_match('/^[a-f0-9]{32}$/D', $id) || !is_dir($path = $this->path($id))) return ['status' => 'missing'];
+		if (!preg_match('/^[a-f0-9]{32}$/D', $id) || !($path = $this->directories()[$id] ?? null)) return ['status' => 'missing'];
 		$lock = $this->lock($path, $deadline);
 		if (!$lock) return ['status' => 'busy'];
 		try {
@@ -270,14 +365,44 @@ class DEEC_Export_Database
 		return $this->directory . '.export-' . $id . '/';
 	}
 
+	// The job directories of the tenant by id: directories in the export directory itself, never a link to elsewhere.
+	private function directories(): array
+	{
+		$base = realpath($this->directory);
+		$jobs = [];
+		foreach ($base === false ? [] : (glob($base . '/.export-*', GLOB_ONLYDIR) ?: []) as $directory) {
+			if (preg_match('/^\.export-([a-f0-9]{32})$/D', basename($directory), $match) && !is_link($directory) && realpath($directory) === $directory) $jobs[$match[1]] = $this->path($match[1]);
+		}
+		return $jobs;
+	}
+
 	private function load(string $path): ?array
 	{
 		$content = @file_get_contents($path . 'state.json');
 		$state = $content === false ? null : json_decode($content, true);
-		if (!is_array($state) || ($state['clientid'] ?? null) !== $this->clientId || !in_array($state['type'] ?? null, ['csv', 'sql'], true)
-			|| !in_array($state['status'] ?? null, ['running', 'publish', 'failed'], true) || !is_array($state['tables'] ?? null) || !is_int($state['table'] ?? null)
-			|| !$this->validSelection($state['selection'] ?? null, $state['tables'])) return null;
-		return $state + ['selection' => null];
+		if (!is_array($state)) return null;
+		// The state is read from the file system: only exported tables, counters in range and the archive's own fields.
+		$state += ['selection' => null, 'user' => null];
+		$tables = $state['tables'] ?? null;
+		$count = fn($value) => is_int($value) && $value >= 0;
+		if (($state['clientid'] ?? null) !== $this->clientId || !in_array($state['type'] ?? null, ['csv', 'sql'], true) || !in_array($state['status'] ?? null, ['running', 'publish', 'failed'], true)
+			|| !is_array($tables) || !$tables || !array_is_list($tables) || array_filter($tables, fn($table) => !in_array($table, self::TABLES, true)) || count(array_unique($tables)) !== count($tables)
+			|| !$count($state['table'] ?? null) || $state['table'] > count($tables) || !is_bool($state['entry'] ?? null) || !is_bool($state['header'] ?? null)
+			|| !(($state['last'] ?? null) === null || $count($state['last'])) || !$count($state['rows'] ?? null) || !$count($state['attempts'] ?? null)
+			|| !$count($state['started'] ?? null) || !$count($state['updated'] ?? null) || !($state['user'] === null || is_int($state['user']) && $state['user'] > 0)
+			|| !(($state['error'] ?? null) === null || is_string($state['error'])) || !(($state['zip'] ?? null) === null || $this->validZip($state['zip']))
+			|| !$this->validSelection($state['selection'], $tables)) return null;
+		return $state;
+	}
+
+	// The stored state of the archive writer (DEEC_Export_Zip): offsets, sizes and times as numbers, names as text.
+	private function validZip($zip): bool
+	{
+		$entry = fn($entry, bool $open) => is_array($entry) && is_string($entry['name'] ?? null) && is_int($entry['offset'] ?? null) && $entry['offset'] >= 0 && is_int($entry['time'] ?? null)
+			&& is_int($entry['size'] ?? null) && $entry['size'] >= 0 && is_int($entry['compressed'] ?? null) && $entry['compressed'] >= 0
+			&& ($open ? ($entry['crc'] ?? null) === null || is_string($entry['crc']) : is_int($entry['crc'] ?? null));
+		return is_array($zip) && is_int($zip['offset'] ?? null) && $zip['offset'] >= 0 && is_array($zip['entries'] ?? null) && array_is_list($zip['entries']) && array_key_exists('entry', $zip)
+			&& !array_filter($zip['entries'], fn($item) => !$entry($item, false)) && ($zip['entry'] === null || $entry($zip['entry'], true));
 	}
 
 	// A table export names its only table with a plain identifier, so the name is safe in the file name.

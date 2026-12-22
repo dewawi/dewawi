@@ -2,17 +2,9 @@
 
 class Admin_ExportController extends DEEC_Controller_AdminAction
 {
-	// Tables of the CSV and SQL export; only rows of the own client are exported.
-	public const TABLES = ['address', 'bankaccount', 'campaign', 'category', 'comment', 'contact', 'contactperson', 'country', 'creditnote', 'creditnotepos', 'creditnoteposset', 'currency', 'deliveryorder', 'deliveryorderpos', 'deliveryorderposset', 'deliverytime', 'email', 'emailmessage', 'emailtemplate', 'feedback', 'footer', 'increment', 'internet', 'inventory', 'invoice', 'invoicepos', 'invoiceposset', 'item', 'itematr', 'itematrset', 'itemlist', 'itemopt', 'itemoptset', 'manufacturer', 'media', 'menu', 'menuitem', 'page', 'paymentmethod', 'permission', 'phone', 'pricerule', 'pricerulepos', 'process', 'processpos', 'processposset', 'purchaseorder', 'purchaseorderpos', 'purchaseorderposset', 'quote', 'quotepos', 'quoteposset', 'quoterequest', 'quoterequestpos', 'quoterequestposset', 'reminder', 'reminderpos', 'reminderposset', 'salesorder', 'salesorderpos', 'salesorderposset', 'shippingmethod', 'shop', 'shoporder', 'shoporderpos', 'slide', 'slug', 'state', 'tag', 'tagentity', 'task', 'taskpos', 'taskposset', 'taxrate', 'template', 'textblock', 'uom', 'usertracking', 'warehouse'];
-
-	// Columns that grant access and therefore never leave the server with an export: SMTP passwords, the secret that
-	// signs the unsubscribe links of an address and the tokens of public feedback and checkout pages.
-	public const SECRET_COLUMNS = [
-		'shop' => DEEC_Mail_Smtp::SECRETS,
-		'email' => ['password'],
-		'feedback' => ['token'],
-		'shoporder' => ['token'],
-	];
+	// Tables and secret columns of the CSV and SQL export (DEEC_Export_Database).
+	public const TABLES = DEEC_Export_Database::TABLES;
+	public const SECRET_COLUMNS = DEEC_Export_Database::SECRET_COLUMNS;
 
 	// Readable names of the exported tables for the table selection (translation keys).
 	private const TABLE_LABELS = [
@@ -45,7 +37,7 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 	];
 
 	// Messages for CSV/SQL export jobs that ended without a file.
-	private const JOB_ERRORS = ['storage' => 'ADMIN_EXPORT_STORAGE_FAILED', 'abandoned' => 'ADMIN_EXPORT_ABANDONED', 'failed' => 'ADMIN_EXPORT_DATABASE_FAILED'];
+	private const JOB_ERRORS = ['storage' => 'ADMIN_EXPORT_STORAGE_FAILED', 'abandoned' => 'ADMIN_EXPORT_ABANDONED', 'revoked' => 'ADMIN_EXPORT_REVOKED', 'failed' => 'ADMIN_EXPORT_DATABASE_FAILED'];
 
 	public function indexAction()
 	{
@@ -67,6 +59,7 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 	protected function assignExportPage(): void
 	{
 		$this->view->exportJobs = $this->databaseJobs($this->databaseExport($this->getExportPath()));
+		$this->view->exportBackground = DEEC_Export_Database::background(BASE_PATH . '/files/export/');
 		$this->view->exportTables = $this->getTableLabels($this->getAllTableNames('csv'));
 		$this->assignExportList($this->getExportedFilesForCurrentClient());
 		$this->assignMessages();
@@ -236,7 +229,7 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		$export = $this->databaseExport($filePath);
 		$running = array_values(array_filter($this->databaseJobs($export), fn($job) => $job['type'] === $type && $job['selection'] === $table));
 
-		try { $id = $running ? $running[0]['id'] : ($table === null ? $export->start($type, $this->getAllTableNames($type)) : $export->start($type, [$table], $table)); }
+		try { $id = $running ? $running[0]['id'] : $export->start($type, $table === null ? $this->getAllTableNames($type) : [$table], $table, (int)$this->_user['id']); }
 		catch (RuntimeException $exception) {
 			error_log('Database export could not start: type=' . $type . ' code=' . $exception->getCode());
 			return ['status' => 'failed', 'error' => 'storage'];
@@ -334,49 +327,16 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		return $labels;
 	}
 
-	// Fetch all table names from the database
+	// The exported tables that exist in the database.
 	protected function getAllTableNames($type)
 	{
-		$db = Zend_Db_Table::getDefaultAdapter();
-		$tables = $db->listTables();
-		$clientidTables = [];
-
-		// Check each table for the presence of the 'clientid' column
-		foreach ($tables as $table) {
-			$columns = $db->describeTable($table);
-			// Check if the 'clientid' column exists in the table
-			if (array_key_exists('clientid', $columns)) {
-				if (in_array($table, self::TABLES, true)) {
-					$clientidTables[] = $table;
-				}
-			}
-		}
-
-		return $clientidTables;
+		return DEEC_Export_Database::tables(Zend_Db_Table::getDefaultAdapter());
 	}
 
 	// The tenant's rows of an exported table without its secret columns.
 	protected function selectTable(string $tableName): Zend_Db_Select
 	{
-		if (!in_array($tableName, self::TABLES, true)) {
-			throw new InvalidArgumentException('Table is not exported');
-		}
-
-		$db = Zend_Db_Table::getDefaultAdapter();
-
-		$columns = $db->describeTable($tableName);
-
-		$select = $db->select()
-			->from($tableName, array_values(array_diff(array_keys($columns), self::SECRET_COLUMNS[$tableName] ?? [])))
-			->where('clientid = ?', $this->_user['clientid']);
-		// Messages written in the mail module are private to their author (and Bcc never leaves DEWAWI): not exported.
-		if ($tableName === 'emailmessage') $select->where("COALESCE(module, '') <> 'mail'");
-
-		if (array_key_exists('id', $columns)) {
-			$select->order('id ASC');
-		}
-
-		return $select;
+		return DEEC_Export_Database::select(Zend_Db_Table::getDefaultAdapter(), (int)$this->_user['clientid'], $tableName);
 	}
 
 	protected function getExportedFiles($fileUrl, $exportDir)

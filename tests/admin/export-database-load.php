@@ -7,6 +7,8 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 //   step <type> [table]  one step of the export (of all tables or of one) in this process, as one request would do it
 //                  (prints its measurements)
 //   legacy <type>  the export before the stepwise jobs (commit ff2fd139), for comparison
+//   queue <type>   starts an export of all tables for the background processing of the mirror installation in <work>/mirror
+//                  (tenant 100, administrator 1)
 $work = realpath($argv[1] ?? '');
 if ($work === false || !str_starts_with(basename($work), 'dewawi-export-db-') || @filetype($work . '/mysql.sock') !== 'socket') {
 	fwrite(STDERR, "Run with: python3 tests/admin/export-database.py --large=<rows>\n");
@@ -61,6 +63,17 @@ if ($argv[2] === 'legacy') {
 		public function database(string $path, string $type): void { $this->exportDatabase($path, $type); }
 	};
 	$controller->database($legacyDirectory, $argv[3]);
+	exit;
+}
+
+if ($argv[2] === 'queue') {
+	preg_match_all('/CREATE TABLE IF NOT EXISTS `(\w+)` \((.*?)\n\) ENGINE=[^;]+;/s', file_get_contents($root . '/install/config/structure.sql'), $matches, PREG_SET_ORDER);
+	foreach ($matches as $match) if (in_array($match[1], ['client', 'user'], true)) $db->query($match[0]);
+	$db->query('INSERT IGNORE INTO client (id, company, activated) VALUES (100, ?, 1)', ['Load']);
+	$db->query("INSERT IGNORE INTO user (id, clientid, username, password, admin, activated) VALUES (1, 100, 'load', 'x', 1, 1)");
+	$mirror = $work . '/mirror/files/export/1/0/100/';
+	if (!is_dir($mirror)) mkdir($mirror, 0755, true);
+	echo json_encode(['id' => (new DEEC_Export_Database($db, $mirror, 100))->start($argv[3], DEEC_Export_Database::tables($db), null, 1)]), "\n";
 	exit;
 }
 

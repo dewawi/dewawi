@@ -108,6 +108,59 @@ def load(work, rows):
         print(f'PASS {kind}{" of table " + table if table else ""}: {seeded["rows"]} messages, entry {entry.file_size / 2**20:.0f} MiB ({"ZIP64" if entry.file_size >= 2**32 else "ZIP"}), '
               f'archive {archive.stat().st_size / 2**20:.0f} MiB; {steps} steps in {duration:.0f} s, longest step {longest:.1f} s, '
               f'peak memory {peak / 2**20:.1f} MiB of 128 MiB; archive read and checked in {time.time() - started:.0f} s')
+    background(work, script, seeded)
+
+
+def check_archive(archive, rows):
+    with zipfile.ZipFile(archive) as package:
+        if package.testzip() is not None:
+            raise SystemExit(f'{archive.name}: CRC error')
+        with package.open('export_emailmessage.csv') as stream:
+            reader = csv.reader(io.TextIOWrapper(stream, encoding='utf-8-sig', newline=''), delimiter=';')
+            header = next(reader)
+            ids = [int(row[header.index('id')]) for row in reader]
+    if ids != sorted(set(ids)) or len(ids) != rows:
+        raise SystemExit(f'{archive.name}: {len(ids)} rows, expected {rows} in ascending id order without duplicates')
+
+
+def background(work, script, seeded):
+    """The CSV export of all tables by the background processing (application/cli/database-export.php, as cron would run it
+    every minute with memory_limit=128M), in a mirror of the installation; one run is killed in the middle of a step."""
+    mirror = work / 'mirror'
+    (mirror / 'application/cli').mkdir(parents=True)
+    (mirror / 'configs').mkdir()
+    for name in ['library', 'install']:
+        (mirror / name).symlink_to(ROOT / name, target_is_directory=True)
+    shutil.copy(ROOT / 'application/cli/database-export.php', mirror / 'application/cli/database-export.php')
+    (mirror / 'configs/database.ini').write_text(f'[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.unix_socket = "{work}/mysql.sock"\n'
+                                                 'resources.db.params.username = root\nresources.db.params.password = ""\nresources.db.params.dbname = dewawi_export_load\nresources.db.params.charset = utf8mb4\n')
+    subprocess.run(['php', script, str(work), 'queue', 'csv'], check=True, capture_output=True, text=True)
+    worker = ['/usr/bin/time', '-f', '%M %e', 'php', '-d', 'memory_limit=128M', str(mirror / 'application/cli/database-export.php'), '--mode=run', '--seconds=50']
+    runs, peak, longest, started = [], 0, 0, time.time()
+    # A run killed in the middle of a step (as by an operating system restart): the next run repeats that step.
+    killed = subprocess.Popen(worker[3:], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(15)
+    killed.kill()
+    killed.wait()
+    while True:
+        run = subprocess.run(worker, capture_output=True, text=True)
+        memory, seconds = run.stderr.strip().splitlines()[-1].split()
+        if run.returncode or run.stderr.strip().count('\n'):
+            raise SystemExit(f'Background run failed: {run.stdout}{run.stderr}')
+        result = json.loads(run.stdout)
+        runs.append(result)
+        peak, longest = max(peak, int(memory)), max(longest, float(seconds))
+        if result['errors'] or result['failed'] or result['steps'] == 0 or len(runs) > 40:
+            break
+    duration = time.time() - started
+    archives = sorted((mirror / 'files/export/1/0/100').glob('export-*-csv.zip'))
+    if sum(r['done'] for r in runs) != 1 or len(archives) != 1 or list((mirror / 'files/export/1/0/100').glob('.export-*')):
+        raise SystemExit(f'Background processing did not finish the export once: {runs} {archives}')
+    check_started = time.time()
+    check_archive(archives[0], seeded['rows'])
+    print(f'PASS csv by the background processing: {seeded["rows"]} messages, archive {archives[0].stat().st_size / 2**20:.0f} MiB; one run killed after 15 s, then '
+          f'{len(runs)} runs of at most 50 s with {sum(r["steps"] for r in runs)} steps, {duration:.0f} s in all, longest run {longest:.0f} s, '
+          f'peak resident memory {peak / 1024:.1f} MiB (PHP memory_limit 128M); archive read and checked in {time.time() - check_started:.0f} s')
 
 
 def main():

@@ -100,6 +100,13 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Konten, ein laufendes oder unklares Update und Aufrufe über das Web werden ohne Änderung abgewiesen; die
   Datenbankanweisung bleibt für Installationen ohne Terminal. Siehe
   [Betreiber der Installation](docs/operators.md#assignment).
+- CSV- und SQL-Export (*Einstellungen › Export*): Mit der optionalen **Hintergrundverarbeitung**
+  (`application/cli/database-export.php`, einmal je Installation minütlich per Cron als Benutzer des Webservers)
+  laufen größere Exporte auch bei geschlossener Exportseite weiter; die Seite weist dann darauf hin. Ein Export
+  läuft nur weiter, solange die Person, die ihn gestartet hat, die Firma noch verwaltet; sonst wird er beendet und
+  auf der Exportseite gemeldet. Abgebrochene Exporte geben ihren Speicherplatz frei, auch ohne dass jemand die
+  Exportseite öffnet; veröffentlichte Archive und laufende Exporte bleiben unberührt. Ohne Cron-Eintrag bleibt
+  alles wie bisher. Einrichtung: [docs/export-database.md](docs/export-database.md).
 - CSV-Export (*Einstellungen › Export*): Die Dateien beginnen mit einer UTF-8-Kennung (BOM), damit Excel Umlaute
   und Spalten direkt richtig öffnet. Programme, die die Datei selbst lesen, sehen diese Kennung vor dem ersten
   Spaltennamen; siehe [CSV-Format](docs/export-database.md).

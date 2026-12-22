@@ -2,8 +2,10 @@
 """CSV/SQL export through the real front controller: isolated Apache with mod_php (memory_limit=128M, max_execution_time=3,
 so a step lasts one second), MariaDB with structure.sql and data.sql, synthetic messages, Chromium at desktop and phone
 width. Start, running status, continuation by the page and after leaving it, download, export of one table, failure and
-abandoned messages, access protection, CSRF and invalid tables, and job files that are no downloads (also without the
-dot rule of .htaccess, as under nginx). DEWAWI_EXPORT_SHOTS=<directory> stores screenshots.
+abandoned messages, access protection, CSRF and invalid tables, job files that are no downloads (also without the dot rule
+of .htaccess, as under nginx), and the background processing (application/cli/database-export.php): continuation with the
+page closed, its hint on the page and an export whose administrator lost the right. DEWAWI_EXPORT_SHOTS=<directory>
+stores screenshots.
 
 python3 -B tests/admin/export-database-http.py
 """
@@ -76,7 +78,7 @@ def main():
 
         hashed = subprocess.run(['php', '-r', 'echo password_hash($argv[1], PASSWORD_DEFAULT);', '--', PASSWORD], check=True, capture_output=True, text=True).stdout
         sql("INSERT INTO client (id, company, country) VALUES (2, 'Fremd', 'DE'); DELETE FROM user;")
-        for uid, name, admin, tenant in [(1, 'export-admin', 1, 1), (2, 'export-clerk', 0, 1), (3, 'export-foreign', 1, 2)]:
+        for uid, name, admin, tenant in [(1, 'export-admin', 1, 1), (2, 'export-clerk', 0, 1), (3, 'export-foreign', 1, 2), (4, 'export-second', 1, 1)]:
             sql(f"INSERT INTO user (id, username, password, name, email, admin, systemoperator, clientid, activated, deleted) VALUES ({uid}, '{name}', '{hashed}', '{name}', '{name}@example.invalid', {admin}, 0, {tenant}, 1, 0)")
         sql("""INSERT INTO permission (userid, clientid, `default`, contacts, deleted) VALUES (2, 1, '{"index":["view"]}', '{"contact":["view"]}', 0)""")
         # About 150 MB of messages of tenant 1, so that the export needs several steps of one second; mail module rows are private.
@@ -88,8 +90,14 @@ def main():
         site = work / 'site'
         for folder in ['cache', 'session', 'logs', 'files', 'media', 'configs']:
             (site / folder).mkdir(parents=True)
-        for name in ['application', 'library', 'languages', 'templates', 'js', 'css', 'images']:
+        for name in ['library', 'languages', 'templates', 'js', 'css', 'images']:
             (site / name).symlink_to(ROOT / name, target_is_directory=True)
+        # The background processing locates its installation from its own path, so it runs from a copy inside the site.
+        (site / 'application/cli').mkdir(parents=True)
+        for entry in (ROOT / 'application').iterdir():
+            if entry.name != 'cli':
+                (site / 'application' / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+        shutil.copy(ROOT / 'application/cli/database-export.php', site / 'application/cli/database-export.php')
         for name in ['application.ini', 'version.php']:
             (site / 'configs' / name).symlink_to(ROOT / 'configs' / name)
         shutil.copy(ROOT / 'index.php', site / 'index.php')
@@ -423,9 +431,58 @@ php_admin_value max_execution_time 3
         driver.navigate(base + '/admin/export/index')
         until(lambda s: s['running'] == 0 and any(kind == 'success' for kind, _ in s['alerts']))
 
+        # Background processing: with the page closed, cron runs finish the export; the page then says that it may be closed.
+        worker = ['php', '-d', 'pdo_mysql.default_socket=' + sock, str(site / 'application/cli/database-export.php'), '--mode=run', '--seconds=10']
+
+        def background():
+            runs = []
+            while True:
+                run = subprocess.run(worker, capture_output=True, text=True, timeout=60)
+                check(run.returncode == 0 and not run.stderr and json.loads(run.stdout)['status'] == 'ok', f'Background run failed: {run.stdout}{run.stderr}')
+                runs.append(json.loads(run.stdout))
+                if runs[-1]['steps'] == 0 or len(runs) > 20:
+                    return runs
+
+        driver.navigate(base + '/admin/export/index')
+        before = archives()
+        click_export('sql')
+        until(lambda s: s['running'] == 1)
+        driver.navigate('about:blank')
+        runs = background()
+        check(sum(r['done'] for r in runs) == 1 and len(set(archives()) - set(before)) == 1 and not jobs(), f'Background processing did not finish the export: {runs}')
+        status, _, content = admin.request('GET', '/' + str(sorted(set(archives()) - set(before))[0].relative_to(site)))
+        with zipfile.ZipFile(io.BytesIO(content)) as package:
+            check(status == 200 and package.testzip() is None and 'export_emailmessage.sql' in package.namelist(), 'Export of the background processing not downloadable')
+        for width in [1280, 390]:
+            driver.emulate_viewport(width, 900)
+            driver.navigate(base + '/admin/export/index')
+            click_export('csv', 'emailmessage')
+            running, _ = until(lambda s: s['running'] == 1)
+            text = ' '.join(t for kind, t in running['alerts'] if kind == 'info')
+            button = continue_button()
+            check('Der Export läuft auch im Hintergrund weiter, diese Seite kann geschlossen werden.' in text and 'Seite geöffnet lassen' not in text and running['fits']
+                  and button and button['whole'] and button['oneLine'], f'Background hint not shown at {width}px: {running} {button}')
+            shot(f'export-background-{width}')
+            until(lambda s: s['running'] == 0 and any(kind == 'success' for kind, _ in s['alerts']))
+        # The administrator who started an export loses the right: the next run stops it, the page reports it once.
+        second = Session().login('export-second')
+        status, _, _ = second.request('POST', '/admin/export/export/type/csv')
+        check(status == 302 and len(jobs()) == 1, 'Second administrator could not start an export')
+        sql('UPDATE user SET admin = 0 WHERE id = 4')
+        runs = background()
+        check(runs[0]['revoked'] == 1 and runs[0]['steps'] == 0 and len(jobs()) == 1, f'Export of a former administrator went on: {runs}')
+        driver.emulate_viewport(1280, 900)
+        driver.navigate(base + '/admin/export/index')
+        revoked = page_state()
+        check(['danger', 'Ein Export wurde abgebrochen, weil die Person, die ihn gestartet hat, diese Firma nicht mehr verwaltet. Bitte den Export bei Bedarf erneut starten.'] in revoked['alerts']
+              and not jobs() and revoked['running'] == 0, f'Revoked export not reported: {revoked}')
+        shot('export-revoked-1280')
+        driver.navigate(base + '/admin/export/index')
+        check(not any(kind == 'danger' for kind, _ in page_state()['alerts']), 'Revoked export reported twice')
+        check('Fatal' not in php_errors() and 'Allowed memory' not in php_errors(), 'PHP errors: ' + php_errors()[-2000:])
         print(f'PASS: {checks} checks: real front controller (Apache, mod_php, 128M, 3 s), Chromium 1280/390 px, start, status, '
-              f'continuation, leaving and returning, download, table export, invalid tables, storage failure, abandoned export, access, CSRF, tenants '
-              f'and job files with and without the dot rule')
+              f'continuation, leaving and returning, download, table export, invalid tables, storage failure, abandoned export, access, CSRF, tenants, '
+              f'job files with and without the dot rule, background processing and a revoked administrator')
     finally:
         if driver is not None:
             driver.close()

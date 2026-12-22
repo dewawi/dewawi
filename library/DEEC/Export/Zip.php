@@ -24,7 +24,7 @@ class DEEC_Export_Zip
 	public function __construct(string $path, ?array $state = null)
 	{
 		$this->state = $state ?? ['offset' => 0, 'entries' => [], 'entry' => null];
-		$this->handle = @fopen($path, $state === null ? 'cb' : 'r+b');
+		$this->handle = @fopen($path, $state === null ? 'c+b' : 'r+b');
 		if (!$this->handle) $this->fail('Export archive is unavailable');
 		// Never cut a file that is linked elsewhere (a published archive) and never fill a missing part with zeros.
 		$stat = fstat($this->handle);
@@ -90,10 +90,12 @@ class DEEC_Export_Zip
 		$start = $this->state['offset'];
 		$entries = $this->state['entries'];
 		foreach ($entries as $entry) {
+			// The time of the local header, which an earlier request may have written in another time zone.
+			if (fseek($this->handle, $entry['offset'] + 10) !== 0 || strlen($time = (string)fread($this->handle, 4)) !== 4 || fseek($this->handle, $this->state['offset']) !== 0) $this->fail('Export archive could not be read');
 			$extra = ($entry['size'] >= self::LIMIT ? pack('P', $entry['size']) : '') . ($entry['compressed'] >= self::LIMIT ? pack('P', $entry['compressed']) : '')
 				. ($entry['offset'] >= self::LIMIT ? pack('P', $entry['offset']) : '');
 			if ($extra !== '') $extra = pack('vv', 1, strlen($extra)) . $extra;
-			$this->put(pack('VvvvvVVVVvvvvvVV', 0x02014b50, 3 << 8 | self::VERSION, self::VERSION, 0x0800, 8, $this->dosTime($entry['time']), $entry['crc'],
+			$this->put(pack('Vvvvv', 0x02014b50, 3 << 8 | self::VERSION, self::VERSION, 0x0800, 8) . $time . pack('VVVvvvvvVV', $entry['crc'],
 				min($entry['compressed'], self::LIMIT), min($entry['size'], self::LIMIT), strlen($entry['name']), strlen($extra), 0, 0, 0, 0100644 << 16, min($entry['offset'], self::LIMIT)) . $entry['name'] . $extra);
 		}
 		$size = $this->state['offset'] - $start;

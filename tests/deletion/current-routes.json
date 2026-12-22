@@ -111,7 +111,7 @@
             "class": "Admin_ExportController",
             "file": "application/modules/admin/controllers/ExportController.php",
             "implementation": "Admin_ExportController",
-            "line": 320,
+            "line": 313,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
