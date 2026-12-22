@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Read-only pages of items, stock ledger entries, price rules, item lists and variants through the regular application: isolated Apache, PHP
 and MariaDB with the real index.php, Bootstrap and plugin chain (ACL, CSRF, tenant). A user who may only view them opens
-the view page of each with no writable field, lands on that view page when opening the edit page, gets "not found"
+the view page of each with no writable field, lands on that view page with a read-only hint instead of a refusal when
+opening the edit page, is still refused when saving, adding or calling it by script, gets "not found"
 for a record of a foreign tenant without seeing its title, and an editor opens the edit page as before. Synthetic data
 only; nothing leaves the loopback."""
 import grp
@@ -80,7 +81,7 @@ try:
         return json.loads(result.stdout or 'null')
 
     # Tenant 1 and the foreign tenant 2, each with an item, a stock ledger entry, a price rule and an item list. Rita (2001) may only
-    # view items, ledger entries, price rules and item lists; Emil (2002) may edit them.
+    # view items, ledger entries, price rules and item lists; Emil (2002) may edit them; Nina (2003) has no item rights.
     hashed = subprocess.run(['php', '-r', 'echo password_hash($argv[1], PASSWORD_DEFAULT);', '--', PASSWORD], check=True, capture_output=True, text=True).stdout
     seed = php(r'''
 $db->query("SET SESSION sql_mode = ''");
@@ -88,7 +89,7 @@ foreach (['permission', 'user'] as $table) $db->query('DELETE FROM ' . $table);
 $db->query("INSERT INTO client (id, parentid, company, deleted) VALUES (2, 0, 'Fremder Mandant', 0)");
 $db->query("INSERT INTO config (id, timezone, language, clientid) VALUES (2, 'Europe/Berlin', 'de_DE', 2)");
 $all = ['view', 'add', 'edit', 'delete'];
-foreach ([2001 => ['rita', ['view']], 2002 => ['emil', $all]] as $id => [$name, $rights]) {
+foreach ([2001 => ['rita', ['view']], 2002 => ['emil', $all], 2003 => ['nina', []]] as $id => [$name, $rights]) {
 	$row('user', ['id' => $id, 'username' => 'rv-' . $name, 'password' => HASH, 'name' => ucfirst($name) . ' Test', 'email' => $name . '@firma.test', 'admin' => 0, 'clientid' => 1, 'activated' => 1, 'deleted' => 0]);
 	$row('permission', ['userid' => $id, 'clientid' => 1, 'deleted' => 0, 'default' => json_encode(['index' => ['view']]),
 		'items' => json_encode(['item' => $rights, 'ledger' => $rights, 'pricerule' => $rights])]);
@@ -230,7 +231,8 @@ php_admin_flag log_errors on
     own, foreign = seed['1'], seed['2']
     titles = {'item': ('Eigener Verdichter', 'Fremder Verdichter'), 'ledger': ('Eigener Lagerzugang', 'Fremder Lagerzugang'), 'pricerule': ('Eigener Rabatt', 'Fremder Rabatt'), 'itemlist': ('Eigener Preisliste', 'Fremder Preisliste')}
     before = records()
-    rita, emil = login('rv-rita'), login('rv-emil')
+    rita, emil, nina = login('rv-rita'), login('rv-emil'), login('rv-nina')
+    READ_ONLY, DENIED = 'Sie haben hier nur Lesezugriff.', 'Zugriff verweigert'
     for controller in ['item', 'ledger', 'pricerule', 'itemlist']:
         mine, theirs = titles[controller]
         # (a) The reader sees the record on its view page, and nothing on it can be changed.
@@ -244,10 +246,27 @@ php_admin_flag log_errors on
         status, hops, body = follow(rita, f'/items/{controller}/edit/id/{own[controller]}')
         check(status == 200 and hops and hops[0].endswith(path), f'{controller} edit for a reader: {status} {hops}')
         check(mine in body and writable(body) == [] and 'Ein Fehler ist aufgetreten' not in body, f'{controller} edit for a reader: not the view page')
+        # Reading is allowed there: a neutral hint, not a refusal, also right after a refusal of the item before.
+        check('dw-alert--info' in body and READ_ONLY in text(body) and DENIED not in text(body), f'{controller} edit for a reader: no read-only hint or a refusal')
+        # Saving, adding and script calls stay refused, with the refusal (POST and XHR keep their 403).
+        edit = f'/items/{controller}/edit/id/{own[controller]}'
+        token = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', body).group(1)
+        status, _, _ = rita.request('POST', edit, {'_csrf': token, 'title': 'Geändert', 'comment': 'Geändert'})
+        check(status == 403, f'{controller} save by form for a reader: {status}')
+        for method in ['GET', 'POST']:
+            status, _, _ = rita.request(method, edit, {'title': 'Geändert'} if method == 'POST' else None, {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': token})
+            check(status == 403, f'{controller} {method} by script for a reader: {status}')
+        status, hops, body = follow(rita, f'/items/{controller}/add')
+        check(status == 200 and hops and hops[-1].endswith(f'/items/{controller}') and DENIED in text(body) and READ_ONLY not in text(body), f'{controller} add for a reader: {status} {hops}')
+        # Without the right to view, the page is refused and says so.
+        for action in ['view', 'edit']:
+            status, _, body = nina.request('GET', f'/items/{controller}/{action}/id/{own[controller]}', None, {'Accept': 'text/html'})
+            check(status == 403 and 'fehlt Ihnen die Berechtigung' in body and mine not in body, f'{controller} {action} without rights: {status}')
         # (c) A record of the foreign tenant is not found, on its view and its edit page, for the reader and the editor.
+        # A record that does not exist answers like a foreign one: the plugin decides without looking it up.
         for user, session in [('reader', rita), ('editor', emil)]:
-            for action in ['view', 'edit']:
-                foreign_path = f'/items/{controller}/{action}/id/{foreign[controller]}'
+            for action, record in [('view', foreign[controller]), ('edit', foreign[controller]), ('edit', 999999)]:
+                foreign_path = f'/items/{controller}/{action}/id/{record}'
                 status, hops, body = follow(session, foreign_path)
                 check(theirs not in body, f'{foreign_path} ({user}): the foreign record is shown')
                 check(status in (200, 403, 404) and 'nicht gefunden' in text(body), f'{foreign_path} ({user}): {status} {hops}, no "not found" message')
@@ -267,11 +286,18 @@ php_admin_flag log_errors on
         check(writable(body) == [], f'variant {source} ({user}): writable fields {writable(body)}')
         status, hops, body = follow(session, f'/items/variant/{source}/id/{foreign["variant"]}')
         check('Fremder Variante' not in body and 'nicht gefunden' in text(body), f'foreign variant {source} ({user}): {status} {hops}')
+    # The hint in English, and the redirected edit page is still logged as refused.
+    token = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', rita.request('GET', f'/items/item/view/id/{own["item"]}')[2]).group(1)
+    check(rita.request('POST', '/users/user/language', {'language': 'en_US'}, {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': token})[0] == 200, 'language change refused')
+    status, hops, body = follow(rita, f'/items/item/edit/id/{own["item"]}')
+    check(status == 200 and 'You have read-only access here.' in text(body) and 'Access denied' not in text(body), f'English read-only hint: {status} {hops}')
+    log = php_log.read_text() if php_log.exists() else ''
+    check(all(f'NO_PERMIT/items/{controller}/edit' in log for controller in ['item', 'ledger', 'pricerule', 'itemlist']), 'redirected edit pages not logged as refused')
     # Viewing changes no record (the edit page of the editor only locks it).
     check(records() == before, f'records changed: {before} -> {records()}')
     log = php_log.read_text() if php_log.exists() else ''
     check('Fatal error' not in log and 'Uncaught' not in log, 'PHP errors: ' + log[-2000:])
-    print(f'PASS: {checks} checks of the read-only item, ledger, price rule, item list and variant pages through the real application (reader, editor, foreign tenant)')
+    print(f'PASS: {checks} checks of the read-only item, ledger, price rule, item list and variant pages through the real application (reader, editor, refusals, foreign tenant)')
 finally:
     if server and server.poll() is None:
         os.killpg(server.pid, 15)

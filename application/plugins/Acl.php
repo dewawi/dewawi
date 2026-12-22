@@ -356,10 +356,6 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 				'FlashMessenger'
 			);
 
-		$flashMessenger->addMessage(
-			'MESSAGES_ACCESS_DENIED'
-		);
-
 		$redirector =
 			Zend_Controller_Action_HelperBroker::getStaticHelper(
 				'redirector'
@@ -370,6 +366,9 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 				$request->getActionName() === 'edit'
 				&& (int)$request->getParam('id', 0) > 0
 			) {
+				// Reading the record is allowed: the reader sees it with a neutral hint, not a refusal.
+				$flashMessenger->addMessage(['type' => 'info', 'message' => 'MESSAGES_READ_ONLY']);
+
 				$redirector->gotoSimple(
 					'view',
 					$request->getControllerName(),
@@ -382,6 +381,8 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 				return;
 			}
 
+			$flashMessenger->addMessage('MESSAGES_ACCESS_DENIED');
+
 			$redirector->gotoSimple(
 				'index',
 				$request->getControllerName(),
@@ -390,6 +391,8 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 
 			return;
 		}
+
+		$flashMessenger->addMessage('MESSAGES_ACCESS_DENIED');
 
 		// Route to a response-only action so the denied controller cannot run.
 		$this->getResponse()->setHttpResponseCode(403);

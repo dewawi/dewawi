@@ -103,6 +103,7 @@
 	'MESSAGES_SUCCESFULLY_CANCELLED' => 'Operation has been cancelled.',
 	'MESSAGES_CONTACT_NOT_FOUND' => 'The contact could not be found.',
 	'MESSAGES_RECORD_NOT_FOUND' => 'The record was not found. It has been deleted or you have no access to it.',
+	'MESSAGES_READ_ONLY' => 'You have read-only access here.',
 	'MESSAGES_INVALID_CONTACT_ROLES' => 'The selected contact roles are invalid.',
 	'MESSAGES_EMAIL_CONTACTPERSON_ASSIGNMENT_INVALID' => 'The email address cannot be assigned to the selected contact person.',
 	'MESSAGES_EMAIL_CONTACTPERSON_ASSIGNMENT_FAILED' => 'The email assignment could not be saved.',
