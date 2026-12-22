@@ -9,6 +9,7 @@ a contact without anything current, the newest documents of the contact the user
 remembered section, bounded output and page times with 3,000 historical documents. Synthetic data
 only; nothing leaves the loopback. Screenshots are kept with DEWAWI_OVERVIEW_SCREENSHOTS=<directory>."""
 import base64
+import difflib
 import grp
 import http.client
 import importlib.util
@@ -235,6 +236,8 @@ User {pwd.getpwuid(os.getuid()).pw_name}
 Group {grp.getgrgid(os.getgid()).gr_name}
 ErrorLog "{work}/error.log"
 LogLevel warn
+LogFormat "%{{%H:%M:%S}}t %D %>s %r" timed
+CustomLog "{work}/access.log" timed
 LoadModule mpm_prefork_module "{modules}/mod_mpm_prefork.so"
 LoadModule authz_core_module "{modules}/mod_authz_core.so"
 LoadModule rewrite_module "{modules}/mod_rewrite.so"
@@ -434,7 +437,8 @@ php_admin_flag log_errors on
             after = {contact: block(session, contact) for contact in (3001, 3003)}
         finally:
             sql(hide.replace('+ 2', '- 2'))
-        check(before == after, f'{username}: the overview tells of {tables}')
+        lines = lambda blocks: [line for contact, text in blocks.items() for line in [f'## {contact}'] + text.splitlines()]
+        check(before == after, f'{username}: the overview tells of {tables}:\n' + '\n'.join(difflib.unified_diff(lines(before), lines(after), lineterm='', n=1)))
         return session, {contact: overview(text) for contact, text in before.items()}
 
     _, seen = blind('ov-olga', ['invoice', 'deliveryorder', 'reminder'])
@@ -624,7 +628,10 @@ echo json_encode($message);
         (shots / f'{name}.png').write_bytes(base64.b64decode(image['data']))
 
     def sign_in(username, locale):
-        driver.command('DELETE', '/cookie')
+        # Leave the page first: requests it still runs (history, geocoding status) would answer 401 once the cookies are
+        # gone and send the page to the login itself, a navigation chromedriver then waits for in vain.
+        driver.navigate('about:blank')
+        driver.command('POST', '/goog/cdp/execute', {'cmd': 'Network.clearBrowserCookies', 'params': {}})
         driver.navigate(base + '/users/user/login')
         js("document.querySelector('[name=username]').value = arguments[0]; document.querySelector('[name=password]').value = arguments[1]; document.querySelector('#user button[type=submit]').click();", username, PASSWORD)
         driver.wait("return document.readyState === 'complete' && !document.querySelector('[name=password]')", 15)
@@ -724,6 +731,17 @@ echo json_encode($message);
     log = php_log.read_text() if php_log.exists() else ''
     check('Fatal error' not in log and 'Uncaught' not in log and 'Contact overview' not in log, 'PHP errors: ' + log[-2000:])
     print(f'PASS: {checks} checks of the contact overview through the real application (permissions, tenants, DE/EN, 1280/390 px)')
+except BaseException:
+    # What the server and the browser were doing when it failed (the working directory is removed below).
+    if driver:
+        try:
+            print('Browser: ' + json.dumps(driver.execute('return [location.href, document.readyState, document.title]')))
+        except Exception as error:
+            print(f'Browser: no answer ({error})')
+    for name in ['access.log', 'error.log', 'php.log']:
+        if (work / name).exists():
+            print(f'--- {name} (last lines)\n' + '\n'.join((work / name).read_text(errors='replace').splitlines()[-40:]))
+    raise
 finally:
     if driver:
         driver.close()
