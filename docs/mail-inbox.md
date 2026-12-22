@@ -44,7 +44,7 @@ when switched on, one copy of a sent message in the Sent folder.
 | `application/modules/mail/controllers/MailboxController.php` | Mailbox overview, setup, status, retrieval actions, members, audit trail. |
 | `application/cli/mail-sync.php` | The installation-wide worker (cron, every minute). |
 | `application/modules/mail/services/{Ai,AiWorker}.php`, `library/DEEC/Ai/{Provider,Anthropic}.php` | AI hints (E4.1): settings, the data sent, the result contract, the job queue and the HTTPS client for the Claude API. |
-| `application/cli/mail-ai.php` | The AI worker (cron, every 5 minutes; sends only for companies with an active own access or the operator's release). |
+| `application/cli/mail-ai.php` | The AI worker (cron, every minute; sends only for companies with an active own access or the operator's release). |
 
 Outgoing mail (`emailmessage`, `emailmessageattachment`, `emailattachment`,
 suppressions, calendar dispatch) is neither read nor changed by this module.
@@ -1434,7 +1434,7 @@ waiting work; switching on again sends nothing again; stored hints reappear unch
 server or account on the mailbox switches its AI hints off (logged); the previous approval does not
 cover the new source.
 
-**Processing.** `mail-ai.php --mode=run` (cron, every 5 minutes) takes at most `calls_per_run`
+**Processing.** `mail-ai.php --mode=run` (cron, every minute) takes at most `calls_per_run`
 messages (default 5) and stops a company at its daily limit per UTC day (set on the setup page,
 default 50; failed calls count); tenants take turns. Every check is reserved atomically with its generation, holds no
 database lock during the HTTP call and is checked again before sending and before its result is
@@ -1464,13 +1464,23 @@ each request: a second click, a second window, a reload or the worker at the sam
 item reserved and start nothing; the worker takes only what was not processed at once. Interactive
 calls are limited by named database locks (`GET_LOCK`, the name contains a hash of the database
 name): at most 1 per user, 3 per tenant and 6 per installation at the same time, each held only for
-the call and released at its end; with all slots in use the request waits up to 10 seconds for a free one
-(`SLOT_WAIT`; a call of another user usually ends by then, so a few colleagues asking at the same moment
+the call and released at its end; with all slots in use the request waits up to 30 seconds for a free one
+(`SLOT_WAIT`, about three calls of other users; a call usually ends by then, so a few colleagues asking at the same moment
 are all answered within seconds; only one request of a user waits, a further one of the same user at that
 moment is queued at once) and then stays queued for the worker
 (*Gerade laufen viele KI-Anfragen. Der Vorschlag wird in wenigen Minuten im Hintergrund geschrieben
 …*). The request may run up to
-120 seconds (`set_time_limit` only for it; provider timeout 60 seconds). A provider error, timeout or
+120 seconds (`set_time_limit` only for it; provider timeout 60 seconds). While a request waits for a slot it
+holds no slot, no transaction and no row or table lock (the session is already written; only a named
+lock marking the one waiting request of the user), and PHP's `max_execution_time` counts CPU time on
+Linux, which waiting hardly uses. **Web server limits:** the whole request takes up to 30 seconds of
+waiting plus the call (at most 60 seconds) plus the reading before and after it. PHP-FPM's
+`request_terminate_timeout` must be 0 (the default) or at least 150 seconds, as it ends the process
+without clean-up (the call then stays *unclear* until the worker's clean-up). A shorter wall-clock limit
+of the web server or proxy in front of PHP (e.g. nginx `fastcgi_read_timeout`, Apache `ProxyTimeout`,
+often 60 seconds) ends only the browser's wait: the request goes on, and the page reads the state again
+by itself (a suggestion says that the answer did not arrive, a check reloads the page) and shows the
+result as soon as it is there. A provider error, timeout or
 refusal of one immediate call is treated exactly like one of the worker (pause, retry after 2 and 10
 minutes for checks, *unclear* never repeated, failed suggestions with *Neuen Vorschlag schreiben*);
 the reason is shown in plain words. An unexpected fault of DEWAWI in an immediate request ends that
@@ -1820,15 +1830,18 @@ of inboxes the user may check there (moving stays limited to the list of one mai
    person made for one message (immediate processing, see above) and for the explicit connection
    test of the setup page. **Updates from the browser:** every web request holds the shared update
    gate, also during an immediate AI call (the provider call at most 60 seconds, the whole request at most
-   120 seconds, plus up to 10 seconds waiting for a free slot); an update started from the browser
+   120 seconds, plus up to 30 seconds waiting for a free slot); an update started from the browser
    waits only 8 seconds for running requests and may therefore end with *busy* while such a call
    runs (start again a moment later), while an update from the terminal waits up to 300 seconds.
 2. **Schedule, once per installation.** One cron entry as the user that runs the mail retrieval
    (e.g. the web server user), next to the unchanged entry of `mail-sync.php`:
 
    ```cron
-   */5 * * * * APPLICATION_ENV=production /usr/bin/php8.2 /path/to/dewawi/application/cli/mail-ai.php --mode=run
+   * * * * * APPLICATION_ENV=production /usr/bin/php8.2 /path/to/dewawi/application/cli/mail-ai.php --mode=run
    ```
+
+   An existing 5-minute entry (`*/5 * * * *`) keeps working; replace it with the line above (see the
+   recommendation below). Do not keep both entries.
 
    The entry needs no key and no variable for it. Never add a second AI entry: a run that starts while
    another one runs ends with `busy` (database lock), so overlapping starts send nothing twice.
@@ -1836,22 +1849,27 @@ of inboxes the user may check there (moving stays limited to the list of one mai
 
    **Capacity and schedule (measured with the stand-in provider, `tests/mail/ai_load.py`).** What a
    person asks for (a suggestion, its revision, a check of one message) never waits for this entry: it
-   starts within about 35 ms of the click and is shown about 25 ms after the provider answered; eight
-   users of one company asking at the same moment are all answered within about three provider times
-   (3 calls of a company at a time, the others wait up to 10 seconds for a slot; with 2 seconds per
-   call the last answer came after 6.5 seconds, none was left to the cron; with about 5 seconds per call
-   a third wave reaches the 10 seconds, so more than 6 requests of one company at the same moment may
-   partly be left to the worker), and a run busy with
-   the queue does not delay them. The entry only paces the background: with the default 5 calls per run
-   every 5 minutes (at most 60 calls an hour) new arrivals are checked in the next run, but 110 ticked
-   messages together with 3 arrivals per run took 34 runs (about 2.8 hours); with 10 calls per run, 14
-   runs. **Recommendation:** where checks of existing or ticked messages are used, run the entry every
-   minute (`* * * * *`, same command): overlapping starts end with `busy`, nothing is sent twice, each
-   call still counts against the company's daily limit (so the costs per day do not change, the limit is
-   only reached earlier on a busy day) and new arrivals are checked within about a minute. Raise
-   `calls_per_run` only where a backlog remains, moderately (e.g. 10) and so that the calls of one run
-   (about 5 seconds each, one after the other) end within the interval. Neither is needed for the
-   immediate requests of a person.
+   starts within about 35 ms of the click and is shown about 25 ms after the provider answered (the rest
+   is the provider's answer time).
+   Eight users of one company asking at the same moment are all answered in the page within about three
+   provider times: 3 calls of a company run at a time, the others wait up to 30 seconds for a slot.
+   Measured (DEWAWI's own work before and after each call about 20 ms): 8 users with 2 seconds per call,
+   last answer after 6.5 seconds; with 6 seconds after 18.4 seconds; with 10 seconds after 30.4 seconds;
+   10 users with 6 seconds after 24.6 seconds, none of these left to the worker (with the former 10
+   seconds of waiting, 2 of 8 were left to it at 6 seconds and 3 of 8 at 10 seconds). Of 10 users with
+   10 seconds per call, 9 were answered in the page and one was left to the worker after 30 seconds. So
+   about 3 × 30 / provider seconds requests of one company at the same moment are answered in the page
+   (about 15 at 6 seconds, 9 at 10 seconds); further ones, and a third request of the same user
+   while the second waits, are left to the worker. A run busy with the queue does not delay them.
+   The entry paces the background and picks up what was left to it: with 5 calls per run every 5
+   minutes (at most 60 calls an hour) 110 ticked messages together with 3 arrivals per run took 34 runs
+   (about 2.8 hours); with 10 calls per run, 14 runs. **Schedule:** run the entry every minute
+   (`* * * * *`, the line above): overlapping starts end with `busy`, nothing is sent twice, each call
+   still counts against the company's daily limit (so the costs per day do not change, the limit is
+   only reached earlier on a busy day), new arrivals are checked and requests left to the worker are
+   answered within about a minute, and 110 ticked messages take about half an hour instead of hours.
+   Raise `calls_per_run` only where a backlog remains, moderately (e.g. 10) and so that the calls of
+   one run (about 5 seconds each, one after the other) end within the interval.
 3. **Own access of a company (recommended).** An administrator of the company opens *Einstellungen
    → Unternehmen und Benutzer → Künstliche Intelligenz*, enters the key created in the company's own
    Claude Console (workspace limited key), switches on, sets the daily limit, saves and uses
@@ -1913,8 +1931,8 @@ of inboxes the user may check there (moving stays limited to the list of one mai
 #### Operator checklist
 
 - **Two schedules, nothing else.** Mail retrieval every minute
-  (`* * * * * php …/application/cli/mail-sync.php --mode=run`) and one AI run every 5 minutes
-  (`*/5 * * * * php …/application/cli/mail-ai.php --mode=run`), both as the user that owns
+  (`* * * * * php …/application/cli/mail-sync.php --mode=run`) and one AI run every minute
+  (`* * * * * php …/application/cli/mail-ai.php --mode=run`), both as the user that owns
   `files/mail/`. Personal and shared mailboxes need no further entry, key or variable.
 - **What proves what.** A stored key on the setup page proves only that it is stored encrypted.
   *Verbindung testen* proves that the key and the model answer (metadata only, no mail, not

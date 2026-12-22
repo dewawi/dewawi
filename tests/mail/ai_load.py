@@ -30,6 +30,8 @@ root = Path(__file__).resolve().parents[2]
 checks = 0
 # The provider time of the stand-in: about what a short suggestion took in production (5 s), shortened so the check stays quick.
 PROVIDER = 2.0
+# A longer provider time (suggestions and revisions took 5 to 10 seconds) for the rounds of eight users of one tenant.
+SLOW = 6.0
 USERS = list(range(3601, 3609))
 
 
@@ -218,40 +220,42 @@ echo json_encode(['boxes' => $boxes, 'answer' => $answer, 'older' => $older, 'ac
                            'end_to_display': round(seen['shown'] - end[0]['at'], 3), 'click_to_display': round(seen['shown'] - seen['click'], 3)}
     check(measured['browser']['click_to_feedback'] < 1 and measured['browser']['end_to_display'] < 2, f'Feedback at once, the result shown at once: {measured["browser"]}')
 
-    # --- Eight users of one tenant at the same moment ------------------------------------------------------------------------
-    php(f"$db->query('DELETE FROM mailsuggest WHERE mailboxid = {boxes['1']}'); echo 'null';")
-    forms = {user: sessions[user].ask(message) for user, message in zip(USERS, answer)}
-    standin(default={'status': 'ok', 'delay': PROVIDER})
-    outcome, barrier = {}, threading.Barrier(len(USERS))
+    # --- Eight users of one tenant at the same moment, at the stand-in's time and at a longer one as in production: with three
+    # slots of the tenant they take three rounds, and each waits in the page for a free slot (AiWorker::SLOT_WAIT) -----------
+    for provider in (PROVIDER, SLOW):
+        php(f"$db->query('DELETE FROM mailsuggest WHERE mailboxid = {boxes['1']}'); echo 'null';")
+        forms = {user: sessions[user].ask(message) for user, message in zip(USERS, answer)}
+        standin(default={'status': 'ok', 'delay': provider})
+        outcome, barrier = {}, threading.Barrier(len(USERS))
 
-    def one(user):
-        barrier.wait()
-        begin = time.time()
-        status, body, _ = sessions[user].suggest(forms[user], lanes[USERS.index(user)][0])
-        outcome[user] = {'begin': begin, 'end': time.time(), 'status': status, 'written': 'data-mail-reply-suggest>' in body,
-                         'queued': 'data-mail-reply-suggest-poll' in body}
-    threads = [threading.Thread(target=one, args=(user,)) for user in USERS]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    t0 = min(item['begin'] for item in outcome.values())
-    starts = sorted(item['at'] - t0 for item in lines(calls_log))
-    written = [user for user, item in outcome.items() if item['written']]
-    queued = [user for user, item in outcome.items() if item['queued']]
-    states = php(f"echo json_encode($db->fetchPairs('SELECT userid, state FROM mailsuggest WHERE mailboxid = {boxes['1']}'));")
-    check(all(item['status'] == 200 for item in outcome.values()) and len(written) + len(queued) == len(USERS) and len(starts) == len(written), f'Each answered, written or queued: {outcome} {starts}')
-    # A request that finds the tenant's slots taken waits briefly for one (AiWorker::SLOT_WAIT) instead of the next cron run;
-    # never more calls at the same time than the tenant's slots.
-    events = sorted([(item['at'], 1) for item in lines(calls_log)] + [(item['at'], -1) for item in lines(ends_log)])
-    running = [sum(step for _, step in events[:index + 1]) for index in range(len(events))]
-    check(len(written) == len(USERS) and max(running) <= 3 and max(item['end'] - t0 for item in outcome.values()) < 3 * PROVIDER + 2,
-          f'All written within seconds, at most 3 calls of the tenant at a time: {len(written)} {max(running)}')
-    left = cron()
-    check(left['suggested']['calls'] == len(queued) and len(lines(calls_log)) == len(USERS) and set(php(f"echo json_encode($db->fetchCol('SELECT DISTINCT state FROM mailsuggest WHERE mailboxid = {boxes['1']}'));")) == {'done'},
-          f'The cron writes the rest, each exactly once: {left["suggested"]} {states}')
-    measured['parallel'] = {'users': len(USERS), 'written_at_once': len(written), 'queued_for_cron': len(queued), 'call_starts': [round(value, 2) for value in starts],
-                            'answers': sorted(round(item['end'] - t0, 2) for item in outcome.values())}
+        def one(user):
+            barrier.wait()
+            begin = time.time()
+            status, body, _ = sessions[user].suggest(forms[user], lanes[USERS.index(user)][0])
+            outcome[user] = {'begin': begin, 'end': time.time(), 'status': status, 'written': 'data-mail-reply-suggest>' in body,
+                             'queued': 'data-mail-reply-suggest-poll' in body}
+        threads = [threading.Thread(target=one, args=(user,)) for user in USERS]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        t0 = min(item['begin'] for item in outcome.values())
+        starts = sorted(item['at'] - t0 for item in lines(calls_log))
+        written = [user for user, item in outcome.items() if item['written']]
+        queued = [user for user, item in outcome.items() if item['queued']]
+        states = php(f"echo json_encode($db->fetchPairs('SELECT userid, state FROM mailsuggest WHERE mailboxid = {boxes['1']}'));")
+        check(all(item['status'] == 200 for item in outcome.values()) and len(written) + len(queued) == len(USERS) and len(starts) == len(written), f'Each answered, written or queued: {outcome} {starts}')
+        # A request that finds the tenant's slots taken waits briefly for one (AiWorker::SLOT_WAIT) instead of the next cron run;
+        # never more calls at the same time than the tenant's slots.
+        events = sorted([(item['at'], 1) for item in lines(calls_log)] + [(item['at'], -1) for item in lines(ends_log)])
+        running = [sum(step for _, step in events[:index + 1]) for index in range(len(events))]
+        check(len(written) == len(USERS) and max(running) <= 3 and max(item['end'] - t0 for item in outcome.values()) < 3 * provider + 2,
+              f'All written within seconds, at most 3 calls of the tenant at a time: {len(written)} {max(running)}')
+        left = cron()
+        check(left['suggested']['calls'] == len(queued) and len(lines(calls_log)) == len(USERS) and set(php(f"echo json_encode($db->fetchCol('SELECT DISTINCT state FROM mailsuggest WHERE mailboxid = {boxes['1']}'));")) == {'done'},
+              f'The cron writes the rest, each exactly once: {left["suggested"]} {states}')
+        measured['parallel' if provider == PROVIDER else 'parallel_%d_s' % provider] = {'users': len(USERS), 'written_at_once': len(written), 'queued_for_cron': len(queued), 'call_starts': [round(value, 2) for value in starts],
+                                'answers': sorted(round(item['end'] - t0, 2) for item in outcome.values())}
 
     # --- One user, three messages at the same moment (three windows): one call, one request waits for it, the third goes to
     #     the cron at once instead of keeping a web process waiting --------------------------------------------------------------

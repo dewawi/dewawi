@@ -35,8 +35,9 @@ final class Mail_Service_AiWorker
 	// per user, per tenant and in the whole installation; beyond them the item stays for the cron. Time a request may take.
 	public const SLOTS = ['user' => 1, 'tenant' => 3, 'installation' => 6];
 	public const INTERACTIVE_TIME = 120;
-	// Seconds a request of a waiting user waits for a free slot before it is left to the cron (a call takes a few seconds).
-	public const SLOT_WAIT = 10;
+	// Seconds a request of a waiting user waits for a free slot before it is left to the cron: long enough for about three
+	// calls of other users (5 to 10 seconds each), so a tenant's colleagues asking together are answered in the page.
+	public const SLOT_WAIT = 30;
 
 	public function __construct(private Zend_Db_Adapter_Abstract $db) {}
 

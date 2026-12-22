@@ -63,6 +63,13 @@ Migrationsübergang 1.2.1 → 1.2.2.
   nächsten Schritt; die Seite *Künstliche Intelligenz* listet die verworfenen Prüfungen der letzten 30 Tage nach
   Grund, getrennt von technischen Fehlern. Nichts wird automatisch wiederholt; vor 1.2.2 verworfene Prüfungen
   bleiben ohne Grund. Siehe [Verworfene Prüfungen](docs/mail-inbox.md#dropped-checks).
+- E-Mail, KI-Antwortvorschlag und KI-Prüfung sofort: Fragen mehrere Mitarbeitende eines Unternehmens gleichzeitig,
+  wartet eine Anfrage bis zu 30 statt 10 Sekunden auf einen freien Platz (3 gleichzeitige Aufrufe je Unternehmen).
+  Bei realistischen 6 Sekunden Antwortzeit des KI-Anbieters erscheinen so alle Vorschläge von 8 gleichzeitig
+  fragenden Benutzern direkt auf der Seite, statt teilweise erst nach dem nächsten Hintergrundlauf. Empfohlen ist
+  jetzt, `mail-ai.php` jede Minute statt alle 5 Minuten auszuführen: Neue Nachrichten und an den Hintergrund
+  übergebene Anfragen werden binnen etwa einer Minute bearbeitet, Sammelprüfungen in einem Bruchteil der Zeit;
+  Tageslimit und Kosten ändern sich nicht. Siehe [Betrieb der KI-Hinweise](docs/mail-inbox.md#operation-of-the-ai-hints).
 - Website-Verwaltung verständlicher: Der Bereich heißt durchgehend „Websites“, die Liste zeigt Name, Adresse,
   Betriebsart und Online-Status statt Logo, Fußzeile, Absender, Zeitzone und Sprachcode. Blocktypen tragen
   verständliche Namen („Titelbereich“, „Hinweis mit Schaltfläche“, „Bild mit Text“, „Kacheln“ …) mit kurzer
