@@ -226,6 +226,7 @@ Migrationsübergang 1.2.1 → 1.2.2.
   vorhanden“ statt interner Schlüssel. Die Diagramme der Statistikseiten passen sich schmalen Bildschirmen an,
   statt die Seite auf dem Smartphone seitlich zu verbreitern, und haben eine Textalternative.
 - Schaltflächen, die als Link umgesetzt sind, erscheinen wie die übrigen Schaltflächen ohne Unterstreichung.
+- Bearbeitungssperre: Wird ein Datensatz gerade von jemand anderem bearbeitet, nennt die Meldung den Namen jetzt als normalen Text statt mit sichtbaren HTML-Zeichen („<b>…</b>“).
 - Listen: Die Auswahlkästchen sind für Screenreader beschriftet („Alle auswählen“, „Auswählen: <Titel>“).
 - E-Mail: Der Versandstatus im E-Mail-Verlauf ist farblich gekennzeichnet (übergeben, in Bearbeitung, fehlgeschlagen, blockiert, eingegangen), lange Hinweise brechen in der Spalte um. Die Knöpfe an Anhängen im E-Mail-Editor haben die übliche kleine Größe.
 - Übersicht: Die Karten Kontakte, Artikel und Lagerbewegungen bieten Benutzern mit reinem Leserecht „Anzeigen“ statt „Bearbeiten“ an.

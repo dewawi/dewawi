@@ -81,7 +81,8 @@ try:
         return json.loads(result.stdout or 'null')
 
     # Tenant 1 and the foreign tenant 2, each with an item, a stock ledger entry, a price rule and an item list. Rita (2001) may only
-    # view items, ledger entries, price rules and item lists; Emil (2002) may edit them; Nina (2003) has no item rights.
+    # view items, ledger entries, price rules and item lists; Emil (2002) and Erik (2004) may edit them; Nina (2003) has no
+    # item rights.
     hashed = subprocess.run(['php', '-r', 'echo password_hash($argv[1], PASSWORD_DEFAULT);', '--', PASSWORD], check=True, capture_output=True, text=True).stdout
     seed = php(r'''
 $db->query("SET SESSION sql_mode = ''");
@@ -89,7 +90,7 @@ foreach (['permission', 'user'] as $table) $db->query('DELETE FROM ' . $table);
 $db->query("INSERT INTO client (id, parentid, company, deleted) VALUES (2, 0, 'Fremder Mandant', 0)");
 $db->query("INSERT INTO config (id, timezone, language, clientid) VALUES (2, 'Europe/Berlin', 'de_DE', 2)");
 $all = ['view', 'add', 'edit', 'delete'];
-foreach ([2001 => ['rita', ['view']], 2002 => ['emil', $all], 2003 => ['nina', []]] as $id => [$name, $rights]) {
+foreach ([2001 => ['rita', ['view']], 2002 => ['emil', $all], 2003 => ['nina', []], 2004 => ['erik', $all]] as $id => [$name, $rights]) {
 	$row('user', ['id' => $id, 'username' => 'rv-' . $name, 'password' => HASH, 'name' => ucfirst($name) . ' Test', 'email' => $name . '@firma.test', 'admin' => 0, 'clientid' => 1, 'activated' => 1, 'deleted' => 0]);
 	$row('permission', ['userid' => $id, 'clientid' => 1, 'deleted' => 0, 'default' => json_encode(['index' => ['view']]),
 		'items' => json_encode(['item' => $rights, 'ledger' => $rights, 'pricerule' => $rights])]);
@@ -231,7 +232,7 @@ php_admin_flag log_errors on
     own, foreign = seed['1'], seed['2']
     titles = {'item': ('Eigener Verdichter', 'Fremder Verdichter'), 'ledger': ('Eigener Lagerzugang', 'Fremder Lagerzugang'), 'pricerule': ('Eigener Rabatt', 'Fremder Rabatt'), 'itemlist': ('Eigener Preisliste', 'Fremder Preisliste')}
     before = records()
-    rita, emil, nina = login('rv-rita'), login('rv-emil'), login('rv-nina')
+    rita, emil, nina, erik = login('rv-rita'), login('rv-emil'), login('rv-nina'), login('rv-erik')
     READ_ONLY, DENIED = 'Sie haben hier nur Lesezugriff.', 'Zugriff verweigert'
     for controller in ['item', 'ledger', 'pricerule', 'itemlist']:
         mine, theirs = titles[controller]
@@ -275,6 +276,12 @@ php_admin_flag log_errors on
         status, location, body = emil.request('GET', path)
         check(status == 200 and mine in body, f'{path} (editor): {status} {location}')
         check(len(writable(body)) > 0, f'{path} (editor): no writable fields')
+        # The open edit page locks the record (as its script does); another editor is told who works on it, as plain text.
+        if controller == 'item':
+            token = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', body).group(1)
+            check(emil.request('POST', f'/items/item/lock/id/{own["item"]}', {}, {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': token})[0] == 200, 'item lock refused')
+            status, hops, body = follow(erik, path)
+            check(hops and 'Der Eintrag wird von Emil Test bearbeitet.' in text(body) and '&lt;b&gt;' not in body and '<b>' not in text(body), f'{path} locked by another editor: {status} {hops} {text(body)[-300:]}')
         sql(f'UPDATE {controller} SET locked = 0, lockedtime = NULL')
     # A variant is an item: its view page is the item view page, also for a reader who opens the variant edit endpoint,
     # and a variant of the foreign tenant is not found.

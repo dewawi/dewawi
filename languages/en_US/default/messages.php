@@ -140,7 +140,7 @@
 	'MESSAGES_CLIENT_PARENT_INVALID' => 'The client cannot be placed there: please choose an existing main client. A client with child clients of its own stays a main client. Nothing was changed.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPDATED' => 'Records successfully updated.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPLOADED' => 'Records successfully uploaded.',
-	'MESSAGES_ACCESS_DENIED_%s' => 'Access denied! The entry is being edited by <b>%s</b>.',
+	'MESSAGES_ACCESS_DENIED_%s' => 'Access denied! The entry is being edited by %s.',
 	'MESSAGES_NO_ITEM_FOUND' => 'Item <b>%s</b> could not be found.',
 	'MESSAGES_ITEM_NOT_FOUND' => 'Item could not be found.',
 	'MESSAGES_PROCESS_SUCCESFULLY_GENERATED' => 'Process successfully generated.',
