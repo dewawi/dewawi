@@ -48,7 +48,11 @@ administrator, belongs to the first tenant or has the lowest ID, and the adminis
     and only if it is an active, undeleted administrator of an existing tenant; every other account, a repeated or
     unknown argument and a missing confirmation are refused alike and change nothing. It reads the database
     connection of `configs/database.ini` (section `APPLICATION_ENV`, default `production`), asks in a terminal for
-    `yes` (in scripts `--confirm`) and writes a log line with the account number and time. Like an ordinary request
+    `yes` (in scripts `--confirm`) and writes a line with the account number, the system user and the time to the PHP
+    error log (in a terminal without a configured `error_log`: to stderr only); the lasting traces are `user.modified`
+    and the list of operators. User names, names and tenant names are printed with control and format characters
+    replaced by `?`, so a name cannot make a line show another account. Look-alike letters remain possible in names;
+    the account number, which the confirmation names on its own, is what counts. Like an ordinary request
     it waits for no update: it runs during the maintenance that waits for the designation, refuses during any other
     maintenance or update start (`Maintenance unavailable`) and never ends a maintenance itself. Exit codes: 0
     designated (or listed), 1 refused by maintenance, 2 refused, 3 database not usable, 4 already operator. Over the

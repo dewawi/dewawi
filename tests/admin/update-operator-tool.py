@@ -100,7 +100,7 @@ def run(c, h):
             os.write(controller, (answer + '\n').encode())
             out, err = process.communicate(timeout=30)
         finally: os.close(controller); os.close(terminal)
-        check(process.returncode == 2 and 'Type yes to designate it' in out and 'Not confirmed; nothing changed.' in err and users() == before, 'Interactive answer ' + repr(answer) + ' designated: ' + out + err)
+        check(process.returncode == 2 and 'Type yes to designate account number 42: ' in out and 'Not confirmed; nothing changed.' in err and users() == before, 'Interactive answer ' + repr(answer) + ' designated: ' + out + err)
 
     # 6. Another maintenance (a running or unfinished update) refuses the designation; so does an update start holding the gate.
     stored = sql("SELECT payload FROM dewawi_system_update WHERE id = 'maintenance'", name)
@@ -202,4 +202,26 @@ DocumentRoot "{source}"
     result = designate('--user=1', '--confirm')
     check(result.returncode == 0 and sql('SELECT GROUP_CONCAT(id ORDER BY id) FROM user WHERE systemoperator = 1', name) == '1,42' and writable(),
           'Second designation in normal operation failed: ' + result.stdout + result.stderr)
-    print('PASS: ' + str(c['checks'] - start) + ' checks of the operator designation command (1.1.9 -> 038 operator wait, refusals, gate, HTTP)', flush=True)
+    # 11. Names come from tenant administrators: a carriage return, escape sequences or bidirectional controls in them must
+    # not let a line or the confirmation show another account (it would make the server operator designate the wrong one).
+    def hostile(text):
+        return "CONVERT(UNHEX('" + text.encode().hex() + "') USING utf8mb4)"
+    forged = '\r\x1b[1A\x1b[2K  42  fixture-admin  Fixture admin  (tenant 7 Fixture tenant)\x1b[8m'
+    sql("INSERT INTO client (id, company, deleted) VALUES (9, " + hostile('Other\u202eLtd\u2066\x1b[8m') + ", 0);"
+        "INSERT INTO user (id,username,name,password,clientid,admin,activated,deleted) VALUES (48, " + hostile('mallory\x1b[1A') + ", " + hostile('Mallory' + forged) + ", 'x', 9, 1, 1, 0)", name)
+    controls = ['\x1b', '\r', '\u202e', '\u2066']
+    listed = designate()
+    line = [l for l in listed.stdout.split('\n') if l.startswith('  48  ')]
+    check(listed.returncode == 0 and len(line) == 1 and not any(x in listed.stdout + listed.stderr for x in controls)
+          and line[0] == '  48  mallory?[1A  Mallory??[1A?[2K  42  fixture-admin  Fixture admin  (tenant 7 Fixture tenant)?[8m  (tenant 9 Other?Ltd??[8m)', 'Listing passes control characters: ' + repr(listed.stdout))
+    controller, terminal = pty.openpty()
+    try:
+        process = subprocess.Popen(['php', str(tool), '--user=48'], stdin=terminal, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        os.write(controller, b'no\n'); out, err = process.communicate(timeout=30)
+    finally: os.close(controller); os.close(terminal)
+    check(process.returncode == 2 and 'Type yes to designate account number 48: ' in out and out.startswith('Account 48 (mallory?[1A, Mallory?') and not any(x in out + err for x in controls),
+          'Confirmation passes control characters or hides the account number: ' + repr(out + err))
+    result = designate('--user=48', '--confirm')
+    check(result.returncode == 0 and result.stdout.startswith('Account 48 (mallory?[1A,') and not any(x in result.stdout + result.stderr for x in controls)
+          and sql('SELECT GROUP_CONCAT(id ORDER BY id) FROM user WHERE systemoperator = 1', name) == '1,42,48', 'Designation with a hostile name failed or passed control characters: ' + repr(result.stdout + result.stderr))
+    print('PASS: ' + str(c['checks'] - start) + ' checks of the operator designation command (1.1.9 -> 038 operator wait, refusals, gate, HTTP, control characters)', flush=True)

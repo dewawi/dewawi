@@ -16,7 +16,9 @@ password or path. Over Apache the command answers 403 with the shipped `.htacces
 change. The designation changes only `systemoperator` and `modified` (tenant time zone)
 of the named account, logs it, keeps the maintenance until the next request ends it,
 answers a repetition with exit 4 and later designates a second operator in normal
-operation.
+operation. An administrator whose user name, name and tenant name carry a carriage return,
+escape sequences and bidirectional controls is listed, asked for and designated with
+those characters shown as `?` and the account number named alone in the prompt.
 
 ## Patch releases without SQL (U6): 2026-12-21
 

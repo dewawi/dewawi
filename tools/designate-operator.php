@@ -57,9 +57,13 @@ try {
     // Candidates: active administrators of an existing tenant; only what identifies them.
     $eligible = 'u.admin = 1 AND u.activated = 1 AND u.deleted = 0 AND c.deleted = 0';
     $columns = 'u.id, u.username, u.name, u.clientid, c.company';
+    // Tenant administrators write these texts; control and format characters (carriage return, escape sequences,
+    // bidirectional overrides) could make a line show another account, so they are printed as '?'.
+    $text = static fn($value): string => $value === null || $value === '' ? '-'
+        : (preg_match('//u', (string)$value) ? preg_replace('/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u', '?', (string)$value) : '?');
     if ($user === null) {
         $rows = $db->fetchAll("SELECT $columns, u.systemoperator FROM user u JOIN client c ON c.id = u.clientid WHERE $eligible ORDER BY u.id");
-        $line = static fn(array $r): string => sprintf('  %d  %s  %s  (tenant %d %s)', $r['id'], $r['username'] ?? '-', $r['name'] ?? '-', $r['clientid'], $r['company'] ?? '-');
+        $line = static fn(array $r): string => sprintf('  %d  %s  %s  (tenant %d %s)', $r['id'], $text($r['username']), $text($r['name']), $r['clientid'], $text($r['company']));
         $operators = array_filter($rows, static fn(array $r): bool => (int)$r['systemoperator'] === 1);
         echo "Operators of the installation:\n" . ($operators ? implode("\n", array_map($line, $operators)) : '  none') . "\n";
         echo "Active administrators that can be designated:\n" . (($candidates = array_diff_key($rows, $operators)) ? implode("\n", array_map($line, $candidates)) : '  none') . "\n\n" . $usage . "\n";
@@ -69,11 +73,11 @@ try {
     $refused = "Account $user is no active administrator of an existing tenant; nothing changed. Run the command without --user to list the candidates.";
     $account = $db->fetchRow("SELECT $columns, u.systemoperator FROM user u JOIN client c ON c.id = u.clientid WHERE u.id = ? AND $eligible", [$user]);
     if (!$account) $out($refused, REFUSED);
-    $who = sprintf('Account %d (%s, %s, tenant %d %s)', $account['id'], $account['username'] ?? '-', $account['name'] ?? '-', $account['clientid'], $account['company'] ?? '-');
+    $who = sprintf('Account %d (%s, %s, tenant %d %s)', $account['id'], $text($account['username']), $text($account['name']), $account['clientid'], $text($account['company']));
     if ((int)$account['systemoperator'] === 1) $out("$who is already an operator of the installation; nothing changed.", ALREADY);
     if (!$confirm) {
         if (!stream_isatty(STDIN)) $out("Without a terminal the designation needs --confirm; nothing changed.", REFUSED);
-        echo "$who becomes operator of the installation: it runs updates and installation settings for all tenants.\nType yes to designate it: ";
+        echo "$who becomes operator of the installation: it runs updates and installation settings for all tenants.\nType yes to designate account number $user: ";
         if (trim((string)fgets(STDIN)) !== 'yes') $out('Not confirmed; nothing changed.', REFUSED);
     }
     // From here on the command holds the lease of an ordinary request: an update cannot start before it ends.
