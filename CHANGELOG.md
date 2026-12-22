@@ -312,6 +312,9 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
 - Kontakte, Downloads: Das Feld *Dateigruppe* bietet wieder die Dateigruppen des Mandanten an (gelöschte nicht), und
   die gespeicherte Gruppe ist ausgewählt; bisher stand dort nur *nicht kategorisiert*. Eine Gruppe eines anderen
   Mandanten wird beim Hinzufügen, beim Speichern des Feldes und beim Ersetzen der Datei abgelehnt.
+- E-Mails an Kontakte (Belege, Kampagnen): Die Anrede `[SALUTATION]` zeigt Titel und Nachnamen mit Sonderzeichen
+  wie `&` oder `<` jetzt richtig; bisher wurden sie als HTML gelesen und konnten die Darstellung der E-Mail
+  zerstören. Die Textfassung der E-Mail bleibt unverändert.
 
 ### Sicherheit
 

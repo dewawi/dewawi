@@ -121,6 +121,12 @@ $personalizeBody = new ReflectionMethod(DEEC_Email::class, 'personalizeBody');
 $personalizeBody->setAccessible(true);
 check($personalizeBody->invoke($campaignEmail, '[SALUTATION] Willkommen', $person) === 'Sehr geehrter Herr Dr. Mustermann, Willkommen', 'Campaign email personalization is inconsistent');
 check($personalizeBody->invoke($campaignEmail, '[SALUTATION] Willkommen', ['salutation' => '0']) === 'Guten Tag, Willkommen', 'Campaign email neutral greeting is inconsistent');
+$special = array_replace($person, ['title' => '', 'lastname' => 'Müller & <Söhne>']);
+check($personalizeBody->invoke($campaignEmail, '<p>[SALUTATION]</p>', $special) === '<p>Sehr geehrter Herr Müller &amp; &lt;Söhne&gt;,</p>', 'Campaign email salutation is not escaped in the HTML body');
+require_once $root . '/application/controllers/helpers/Email.php';
+$helperBody = new ReflectionMethod(Application_Controller_Action_Helper_Email::class, 'personalizeBody');
+$html = $helperBody->invoke((new ReflectionClass(Application_Controller_Action_Helper_Email::class))->newInstanceWithoutConstructor(), '<p>[SALUTATION]</p>', $special);
+check($html === '<p>Sehr geehrter Herr Müller &amp; &lt;Söhne&gt;,</p>' && Application_Controller_Action_Helper_Email::plainText($html) === 'Sehr geehrter Herr Müller & <Söhne>,', 'Document email salutation is not escaped in HTML or double-escaped in the text part');
 
 $contactpersonDb = new Contacts_Model_DbTable_Contactperson();
 $selectOptions = $contactpersonDb->getSelectOptionsForContact(1);

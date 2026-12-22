@@ -532,7 +532,8 @@ class DEEC_Email {
 	private function personalizeBody(string $body, array $recipient): string {
 		if (strpos($body, '[SALUTATION]') !== false) {
 			$salutation = DEEC_ContactpersonFormatter::formalSalutation($recipient);
-			$body = str_replace('[SALUTATION]', $salutation, $body);
+			// The body is HTML: the name of the recipient is text.
+			$body = str_replace('[SALUTATION]', htmlspecialchars($salutation, ENT_QUOTES, 'UTF-8'), $body);
 		}
 
 		return $body;
