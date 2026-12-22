@@ -158,10 +158,14 @@ for locale in ['de_DE', 'en_US']:
         pages[key] = php('inquiry-buttons.php', 'render', locale, 'edit', layout)['html'].encode()
 
 setup = r'''
-window.auditCalls=[];window.auditErrors=[];window.auditSubmit=[];window.auditNavigations=[];
+window.auditCalls=[];window.auditHistory=[];window.auditErrors=[];window.auditSubmit=[];window.auditNavigations=[];
 window.setLocation=function(url){auditNavigations.push(url)};
 addEventListener('error',function(e){auditErrors.push(e.message||'resource error')},true);
 $.ajax=function(o){
+    // A document page loads the messages assigned to it, also before it has a contact; the history stays empty here.
+    if(o.url===baseUrl+'/contacts/email/index/contactid/0'&&o.data&&Number(o.data.documentid)>0&&o.data.documentid==id&&o.data.module===module&&o.data.controller===controller){
+        auditHistory.push(o.data.documentid);if(o.success)o.success('');return $.Deferred().resolve('').promise();
+    }
     if(o.url!==baseUrl+'/'+module+'/'+controller+'/search')throw Error('Unexpected business request: '+o.url);
     auditCalls.push({url:o.url,data:o.data});
     var d=$.Deferred();window.auditReply=function(r){if(o.success)o.success(r);d.resolve(r);if(o.complete)o.complete()};
