@@ -162,6 +162,7 @@ return {rows: [...document.querySelectorAll('table#positions tbody tr')].map(row
         errors = re.findall(r'^.*(?:PHP (?:Warning|Fatal|Parse|Notice)|Uncaught|Database writes are forbidden|Only synthetic SELECTs).*$', log_path.read_text(), re.M)
         check(not errors, '\n'.join(errors))
         print(json.dumps({'checks': checks, 'browserProfiles': len(profiles), 'result': 'PASS', 'backend': 'original MVC, synthetic read-only adapter; no production access'}, indent=2))
+        print(f'PASS: {checks} process view checks in {len(profiles)} browser profiles (original MVC, read-only adapter)')
     except Exception:
         log.flush()
         print('\n'.join(line for line in log_path.read_text().splitlines() if 'PHP ' in line or 'Uncaught' in line)[-6000:], file=sys.stderr)
