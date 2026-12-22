@@ -57,7 +57,9 @@ function insert(PDO $pdo, string $table, array $row): int
 }
 
 // Tenant 7 exports, tenant 9 is foreign. Messages of the mail module are private and never exported.
-$special = ["Semikolon; \"Anführung\" und 'Apostroph'", "Zeile 1\nZeile 2\r\nZeile 3", "Backslash \\ und \\' und \\\"", "Null\0Byte und \x1a Ctrl-Z", '  Leerzeichen am Rand  ', '', 'NULL', "Umlaute äöüß € 😀 中文", "Tab\tTab", '"', '\\'];
+$special = ["Semikolon; \"Anführung\" und 'Apostroph'", "Zeile 1\nZeile 2\r\nZeile 3", "Backslash \\ und \\' und \\\"", "Null\0Byte und \x1a Ctrl-Z", '  Leerzeichen am Rand  ', '', 'NULL', "Umlaute äöüß € 😀 中文", "Tab\tTab", '"', '\\',
+	// Texts that a spreadsheet would run as formulas, and numbers that stay as they are.
+	'=HYPERLINK("https://example.invalid","x")', '+49 30 1234567', '-5', '-1,5', '@SUM(A1:A2)', " \t=1+1", "\x01-cmd", '-', "'=bereits"];
 $pdo->beginTransaction();
 for ($i = 1; $i <= 2600; $i++) {
 	$tenant = $i % 7 === 0 ? 9 : 7;
@@ -154,22 +156,23 @@ foreach (['csv', 'sql'] as $type) {
 	(new LegacyFixture($request(), new Zend_Controller_Response_Http()))->database($legacyDirectory, $type);
 	$reference[$type] = entries(published($legacyDirectory, $type)[0]);
 }
-// The CSV format since 1.2.2 (docs/export-database.md): RFC 4180 quoting (a backslash is an ordinary character); the
-// trimmed values as before.
+// The CSV format since 1.2.2 (docs/export-database.md): a byte order mark, RFC 4180 quoting (a backslash is an ordinary
+// character), texts that a spreadsheet would run as formulas behind an apostrophe; the trimmed values as before.
 function csv(array $rows): string
 {
 	if (!$rows) return '';
 	$stream = fopen('php://memory', 'w+');
+	fwrite($stream, "\xEF\xBB\xBF");
 	fputcsv($stream, array_keys($rows[0]), ';', '"', '');
-	foreach ($rows as $row) fputcsv($stream, array_map(fn($value) => $value === null ? '' : trim((string)$value), array_values($row)), ';', '"', '');
+	foreach ($rows as $row) fputcsv($stream, array_map(fn($value) => DEEC_List::neutralizeFormula($value === null ? '' : trim((string)$value)), array_values($row)), ';', '"', '');
 	rewind($stream);
 	return stream_get_contents($stream);
 }
 $legacyCsv = $reference['csv'];
 foreach ($tables as $table) $reference['csv']["export_$table.csv"] = csv($db->fetchAll($controller->select($table)));
 check(array_keys($reference['csv']) === array_keys($legacyCsv), 'CSV reference entries differ from the previous export');
-// Values without a backslash are written as before.
-foreach ($legacyCsv as $name => $content) if ($name !== 'export_emailmessage.csv') check($reference['csv'][$name] === $content, "CSV of $name changed beyond the format change");
+// Values without a backslash or a formula are written as before, behind the byte order mark.
+foreach ($legacyCsv as $name => $content) if ($name !== 'export_emailmessage.csv') check($reference['csv'][$name] === ($content === '' ? '' : "\xEF\xBB\xBF" . $content), "CSV of $name changed beyond the format change");
 
 // 1. Several steps and query blocks with interruptions: a step that wrote to the archive but never stored its state
 //    (killed request) and bytes after the stored state are repeated or cut off without loss or duplicates.
@@ -209,18 +212,25 @@ $pdo->exec($schema['emailmessage']);
 $pdo->exec($reference['sql']['export_emailmessage.sql']);
 check($pdo->query('SELECT * FROM emailmessage ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) === $source, 'SQL export does not recreate the rows exactly');
 $pdo->exec('USE dewawi_export_test');
-// The CSV is strict RFC 4180: PHP's reader without escape character and Python's csv module read back the trimmed values.
-$expected = array_map(fn($row) => array_map(fn($value) => $value === null ? '' : trim((string)$value), array_values($row)), $source);
+// The CSV is strict RFC 4180: PHP's reader without escape character and Python's csv module read back the trimmed values,
+// formulas behind an apostrophe, numbers unchanged.
+$expected = array_map(fn($row) => array_map(fn($value) => DEEC_List::neutralizeFormula($value === null ? '' : trim((string)$value)), array_values($row)), $source);
 $content = $reference['csv']['export_emailmessage.csv'];
+check(str_starts_with($content, "\xEF\xBB\xBF"), 'CSV has no byte order mark');
 $stream = fopen('php://memory', 'w+');
-fwrite($stream, $content);
+fwrite($stream, substr($content, 3));
 rewind($stream);
 $read = [];
 while (($cells = fgetcsv($stream, 0, ';', '"', '')) !== false) $read[] = $cells;
 check($read === array_merge([$columns], $expected), 'CSV does not hold the trimmed values of the rows');
 file_put_contents($work . '/messages.csv', $content);
-$python = shell_exec('python3 -I -c ' . escapeshellarg('import csv, json, sys; csv.field_size_limit(2**31 - 1); print(json.dumps(list(csv.reader(open(sys.argv[1], encoding="utf-8", newline=""), delimiter=";"))))') . ' ' . escapeshellarg($work . '/messages.csv'));
+$python = shell_exec('python3 -I -c ' . escapeshellarg('import csv, json, sys; csv.field_size_limit(2**31 - 1); print(json.dumps(list(csv.reader(open(sys.argv[1], encoding="utf-8-sig", newline=""), delimiter=";"))))') . ' ' . escapeshellarg($work . '/messages.csv'));
 check(json_decode((string)$python, true) === array_merge([$columns], $expected), 'Python csv reads other values');
+foreach (['=HYPERLINK("https://example.invalid","x")' => '\'=HYPERLINK("https://example.invalid","x")', '+49 30 1234567' => "'+49 30 1234567", '-5' => '-5', '-1,5' => '-1,5', ' -2.5 ' => '-2.5',
+	'@SUM(A1:A2)' => "'@SUM(A1:A2)", " \t=1+1" => "'=1+1", "\x01-cmd" => "'\x01-cmd", '-' => "'-", "'=bereits" => "'=bereits", 'a=b' => 'a=b', null => '', 7 => '7'] as $value => $written) {
+	check(DEEC_Export_Database::value($value === '' ? null : $value) === $written, 'CSV value written wrong: ' . json_encode([$value, $written]));
+}
+check(str_contains($content, ";\"'=HYPERLINK(\"\"https://example.invalid\"\",\"\"x\"\")\";") && str_contains($content, ";\"'+49 30 1234567\";"), 'Neutralized formulas missing in the CSV');
 check(str_contains($content, '"Backslash \\ und \\\' und \\"" #') && !str_contains($content, '\\" #'), 'A backslash before a quote is not written as RFC 4180');
 
 // The first step of a job was cut off before it stored anything: the archive it began is started again.

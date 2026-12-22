@@ -100,6 +100,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Konten, ein laufendes oder unklares Update und Aufrufe über das Web werden ohne Änderung abgewiesen; die
   Datenbankanweisung bleibt für Installationen ohne Terminal. Siehe
   [Betreiber der Installation](docs/operators.md#assignment).
+- CSV-Export (*Einstellungen › Export*): Die Dateien beginnen mit einer UTF-8-Kennung (BOM), damit Excel Umlaute
+  und Spalten direkt richtig öffnet. Programme, die die Datei selbst lesen, sehen diese Kennung vor dem ersten
+  Spaltennamen; siehe [CSV-Format](docs/export-database.md).
 
 ### Fehlerbehebungen
 
@@ -165,6 +168,12 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Zeitlimit werden sofort als unklar beendet, die Verarbeitungsplätze freigegeben; nichts wird automatisch
   wiederholt, ein vorhandenes Ergebnis und eine überarbeitete Fassung bleiben. Siehe
   [Sofortverarbeitung](docs/mail-inbox.md).
+
+### Sicherheit
+
+- CSV-Export (*Einstellungen › Export*): Texte, die eine Tabellenkalkulation als Formel ausführen würde (Beginn
+  mit `=`, `+`, `-` oder `@`, keine Zahl), erhalten wie in den Listenexporten ein vorangestelltes Apostroph, etwa
+  `'+49 30 1234`. Zahlen bleiben unverändert; wer die Werte unverändert braucht, nutzt den SQL-Export.
 
 ## 1.2.1 – 21.12.2026
 

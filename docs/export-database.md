@@ -28,12 +28,20 @@ still give an empty file. The ZIP file is named `export-<yyyymmdd>-<hhmmss>-csv|
 only that table's file, byte for byte the same as in the full export, and names the table before the type, for example
 `export-20261220-090000-emailmessage-csv.zip`.
 
-**CSV format.** UTF-8, semicolon, header row from the column names, `NULL` as empty value, values trimmed, strictly
-RFC 4180 since 1.2.2: a value with a semicolon, quote, line break or space is enclosed in quotes and a quote inside is
-doubled; a backslash is an ordinary character. Standard CSV readers (Python `csv`, PHP `fgetcsv` with an empty escape
-character, Excel, LibreOffice) read the same values. Earlier versions wrote a value that contains `\"` or ends with `\`
-with PHP's escape character, so that strict CSV readers read it differently; all other values are written byte for byte
-as before.
+**CSV format (since 1.2.2).** UTF-8 with a byte order mark, semicolon, header row from the column names, `NULL` as empty
+value, values trimmed, strictly RFC 4180: a value with a semicolon, quote, line break or space is enclosed in quotes and
+a quote inside is doubled; a backslash is an ordinary character. Excel opens the file with correct umlauts and columns,
+and standard CSV readers (Python `csv`, PHP `fgetcsv` with an empty escape character, LibreOffice) read the same values.
+A text that a spreadsheet would run as a formula (first character `=`, `+`, `-` or `@`, also after spaces or control
+characters, and not a number) is written with a leading apostrophe, as in the list exports: `+49 30 1234` becomes
+`'+49 30 1234`, `-5` and `-1,5` stay. What changed for users of earlier versions:
+
+- Programs that read the file themselves see the byte order mark before the first column name (most CSV readers skip it
+  with the encoding `utf-8-sig` or a BOM option) and an apostrophe before such texts. The DEWAWI item import skips the
+  byte order mark; the database export is no supported import source.
+- A value that contains `\"` or ends with `\` was written so that strict CSV readers read it differently (PHP's earlier
+  escape character); it is now correct RFC 4180. All other values are written byte for byte as before.
+- Unchanged values without the apostrophe: use the SQL export, which writes every value exactly as stored.
 
 ## Cause of the previous failure
 
@@ -129,7 +137,11 @@ Do not delete `export-*.zip` files: they are complete exports.
 
 ### Known limitations
 
-- The SQL export is no restore format (secret columns are left out, see CHANGELOG); use a database backup.
+- The CSV export marks formulas with an apostrophe (see *CSV format*); it is a format for spreadsheets and analyses, not
+  for an exact copy of the values. `NULL` and an empty text are both empty.
+- The SQL export is no restore format: secret columns are left out, private messages of the mail module and tables
+  outside `TABLES` are missing, there are no `CREATE TABLE` statements, and the tables are not read at one moment (see
+  *Consistency*). Use a database backup to restore.
 
 ## Tests
 

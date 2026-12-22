@@ -95,7 +95,7 @@ def load(work, rows):
             if package.testzip() is not None:
                 raise SystemExit(f'{kind}: CRC error')
             with package.open(entry) as stream:
-                text = io.TextIOWrapper(stream, encoding='utf-8', newline='')
+                text = io.TextIOWrapper(stream, encoding='utf-8-sig' if kind == 'csv' else 'utf-8', newline='')
                 if kind == 'csv':
                     csv.field_size_limit(2**31 - 1)
                     reader = csv.reader(text, delimiter=';')

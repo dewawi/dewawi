@@ -186,10 +186,13 @@ class DEEC_Export_Database
 
 	private function append($buffer, array $row, array &$state): void
 	{
-		// RFC 4180: a quote is doubled, a backslash is an ordinary character.
+		// RFC 4180 (a quote is doubled, a backslash is an ordinary character) and a byte order mark for spreadsheets.
 		if ($state['type'] === 'csv') {
-			if (!$state['header']) fputcsv($buffer, array_keys($row), ';', '"', '');
-			$state['header'] = true;
+			if (!$state['header']) {
+				fwrite($buffer, "\xEF\xBB\xBF");
+				fputcsv($buffer, array_keys($row), ';', '"', '');
+				$state['header'] = true;
+			}
 			fputcsv($buffer, array_map([self::class, 'value'], array_values($row)), ';', '"', '');
 			return;
 		}
@@ -201,12 +204,13 @@ class DEEC_Export_Database
 		fwrite($buffer, 'INSERT INTO ' . $this->db->quoteIdentifier($state['tables'][$state['table']]) . ' (' . implode(', ', $columns) . ') VALUES (' . implode(', ', $values) . ");\n");
 	}
 
+	// A CSV value; a text that a spreadsheet would run as a formula keeps it from doing so (DEEC_List::neutralizeFormula()).
 	public static function value($value): string
 	{
 		if ($value === null) return '';
 		if ($value instanceof DateTime) return $value->format('Y-m-d H:i:s');
 		if (is_bool($value)) return $value ? '1' : '0';
-		return trim((string)$value);
+		return DEEC_List::neutralizeFormula(trim((string)$value));
 	}
 
 	private function drain(DEEC_Export_Zip $zip, $buffer): void

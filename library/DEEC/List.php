@@ -618,8 +618,12 @@ class DEEC_List
 	{
 		if(is_array($value)) $value = implode(', ', array_map('strval', $value));
 
-		$value = (string)($value ?? '');
+		return self::neutralizeFormula((string)($value ?? ''));
+	}
 
+	// A text that a spreadsheet would run as a formula starts with an apostrophe; numbers stay as they are.
+	public static function neutralizeFormula(string $value): string
+	{
 		if(preg_match('/^[\x00-\x20]*[=+\-@]/', $value) && !is_numeric(trim($value)) && !preg_match('/^-?\d+(?:,\d+)?$/D', trim($value))) {
 			return "'".$value;
 		}
