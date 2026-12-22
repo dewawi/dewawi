@@ -216,7 +216,10 @@ echo $this->Messages();
 												</td>
 												<td class="dw-col-actions">
 													<div class="dw-row-actions">
-														<?php echo $this->toolbar->renderElement('edit'); ?>
+														<?php echo $this->getHelper('Button')->renderButton(
+															['text' => $this->translate('TOOLBAR_EDIT'), 'icon' => 'edit', 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm'],
+															['type' => 'button', 'class' => 'dw-btn dw-btn--icon edit', 'data-action' => 'edit', 'data-id' => (int)$task->id, 'data-module' => 'tasks', 'data-controller' => 'task', 'aria-label' => $this->translate('TOOLBAR_EDIT')]
+														); ?>
 													</div>
 												</td>
 											</tr>
@@ -227,17 +230,18 @@ echo $this->Messages();
 						</section>
 					<?php endif; ?>
 
-					<?php if (isset($this->quotes) && count($this->quotes)) : ?>
+					<?php foreach ($this->documents as $document) : ?>
+						<?php [$module, $controller] = [$document['module'], $document['controller']]; ?>
 						<section class="dw-dashboard-card">
 							<div class="dw-dashboard-card__header">
-								<h3><?php echo $this->translate('QUOTES'); ?></h3>
-								<a class="dw-dashboard-card__link" href="<?php echo $this->url(array('module'=>'sales', 'controller'=>'quote', 'action'=>'index'), null, true); ?>">
+								<h3><?php echo $this->translate($document['title']); ?></h3>
+								<a class="dw-dashboard-card__link" href="<?php echo $this->url(['module' => $module, 'controller' => $controller, 'action' => 'index'], null, true); ?>">
 									<?php echo $this->translate('SHOW_ALL'); ?>
 								</a>
 							</div>
 
 							<div class="dw-table-wrap">
-								<table class="dw-table dw-table--dashboard dw-table--dashboard-quotes">
+								<table class="dw-table dw-table--dashboard dw-table--dashboard-<?php echo $controller; ?>s">
 									<thead>
 										<tr>
 											<th class="dw-col-id"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_ID'); ?></th>
@@ -250,111 +254,42 @@ echo $this->Messages();
 										</tr>
 									</thead>
 									<tbody>
-										<?php foreach ($this->quotes as $quote) : ?>
-											<tr class="dw-row state<?php echo (int)$quote['state']; ?>">
-												<td class="dw-col-id">
-													<a href="<?php echo $this->url(array('module'=>'sales', 'controller'=>'quote', 'action'=>'edit', 'id'=>$quote['id'])); ?>">
-														<?php echo $this->escape($quote['id']); ?>
-													</a>
-												</td>
-												<td class="dw-col-title">
-													<a href="<?php echo $this->url(array('module'=>'sales', 'controller'=>'quote', 'action'=>'edit', 'id'=>$quote['id'])); ?>">
-														<?php echo $quote['title'] ? $this->escape($quote['title']) : $this->escape($quote['id']); ?>
-													</a>
-												</td>
-												<td class="dw-col-contact-id">
-													<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$quote['contactid'])); ?>">
-														<?php echo $this->escape($quote['contactid']); ?>
-													</a>
-												</td>
-												<td class="dw-col-contact">
-													<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$quote['contactid'])); ?>">
-														<div><?php echo $this->escape($quote['billingname1']); ?></div>
-														<?php if ($quote['billingname2']) : ?>
-															<div><?php echo $this->escape($quote['billingname2']); ?></div>
-														<?php endif; ?>
-													</a>
-												</td>
-												<td class="dw-col-date">
-													<?php echo $this->escape(date('d.m.Y', strtotime($quote['modified']))); ?>
-												</td>
-												<td class="dw-col-state">
-													<?php echo $this->translate($this->escape($this->states[$quote['state']])); ?>
-												</td>
-												<td class="dw-col-actions">
-													<div class="dw-row-actions">
-														<?php echo $this->toolbar->renderElement('edit'); ?>
-														<?php echo $this->toolbar->renderElement('copy'); ?>
-														<?php echo $this->toolbar->renderElement('pdf'); ?>
-													</div>
-												</td>
-											</tr>
-										<?php endforeach; ?>
-									</tbody>
-								</table>
-							</div>
-						</section>
-					<?php endif; ?>
-
-					<?php if (isset($this->salesorders) && count($this->salesorders)) : ?>
-						<section class="dw-dashboard-card">
-							<div class="dw-dashboard-card__header">
-								<h3><?php echo $this->translate('SALES_ORDERS'); ?></h3>
-								<a class="dw-dashboard-card__link" href="<?php echo $this->url(array('module'=>'sales', 'controller'=>'salesorder', 'action'=>'index'), null, true); ?>">
-									<?php echo $this->translate('SHOW_ALL'); ?>
-								</a>
-							</div>
-
-							<div class="dw-table-wrap">
-								<table class="dw-table dw-table--dashboard dw-table--dashboard-salesorders">
-									<thead>
-										<tr>
-											<th class="dw-col-id"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_ID'); ?></th>
-											<th class="dw-col-title"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_TITLE'); ?></th>
-											<th class="dw-col-contact-id"><?php echo $this->translate('CONTROL_PANEL_CONTACT_ID'); ?></th>
-											<th class="dw-col-contact"><?php echo $this->translate('CONTROL_PANEL_CONTACT'); ?></th>
-											<th class="dw-col-date"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_MODIFIED'); ?></th>
-											<th class="dw-col-state"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_STATE'); ?></th>
-											<th class="dw-col-actions"></th>
-										</tr>
-									</thead>
-									<tbody>
-										<?php foreach ($this->salesorders as $salesorder) : ?>
+										<?php foreach ($document['rows'] as $row) : ?>
+											<?php $url = $this->url(['module' => $module, 'controller' => $controller, 'action' => $document['open'], 'id' => $row['id']]); ?>
+											<?php $contactUrl = $row['cid'] ? $this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => $this->contactAction, 'id' => $row['cid']]) : ''; ?>
 											<tr class="dw-row">
 												<td class="dw-col-id">
-													<a href="<?php echo $this->url(array('module'=>'sales', 'controller'=>'salesorder', 'action'=>'edit', 'id'=>$salesorder['id'])); ?>">
-														<?php echo $this->escape($salesorder['id']); ?>
-													</a>
+													<a href="<?php echo $url; ?>"><?php echo $this->escape($row['id']); ?></a>
 												</td>
 												<td class="dw-col-title">
-													<a href="<?php echo $this->url(array('module'=>'sales', 'controller'=>'salesorder', 'action'=>'edit', 'id'=>$salesorder['id'])); ?>">
-														<?php echo $salesorder['title'] ? $this->escape($salesorder['title']) : $this->escape($salesorder['id']); ?>
-													</a>
+													<a href="<?php echo $url; ?>"><?php echo $this->escape($row['title'] ?: $row['id']); ?></a>
 												</td>
 												<td class="dw-col-contact-id">
-													<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$salesorder['contactid'])); ?>">
-														<?php echo $this->escape($salesorder['contactid']); ?>
-													</a>
+													<?php if ($contactUrl) : ?><a href="<?php echo $contactUrl; ?>"><?php echo $this->escape($row['contactid']); ?></a><?php else : echo $this->escape($row['contactid'] ?: ''); endif; ?>
 												</td>
 												<td class="dw-col-contact">
-													<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$salesorder['contactid'])); ?>">
-														<div><?php echo $this->escape($salesorder['billingname1']); ?></div>
-														<?php if ($salesorder['billingname2']) : ?>
-															<div><?php echo $this->escape($salesorder['billingname2']); ?></div>
+													<?php if ($contactUrl) : ?><a href="<?php echo $contactUrl; ?>"><?php endif; ?>
+														<div><?php echo $this->escape($row['billingname1']); ?></div>
+														<?php if ($row['billingname2']) : ?>
+															<div><?php echo $this->escape($row['billingname2']); ?></div>
 														<?php endif; ?>
-													</a>
+													<?php if ($contactUrl) : ?></a><?php endif; ?>
 												</td>
 												<td class="dw-col-date">
-													<?php echo $this->escape(date('d.m.Y', strtotime($salesorder['modified']))); ?>
+													<?php echo $this->escape(date('d.m.Y', strtotime($row['modified']))); ?>
 												</td>
 												<td class="dw-col-state">
-													<?php echo $this->translate($this->escape($this->states[$salesorder['state']])); ?>
+													<?php echo $this->translate($this->escape($this->states[$row['state']])); ?>
 												</td>
 												<td class="dw-col-actions">
 													<div class="dw-row-actions">
-														<?php echo $this->toolbar->renderElement('edit'); ?>
-														<?php echo $this->toolbar->renderElement('copy'); ?>
-														<?php echo $this->toolbar->renderElement('pdf'); ?>
+														<?php foreach ($document['actions'] as $action) : ?>
+															<?php [$icon, $label] = ['edit' => ['edit', 'TOOLBAR_EDIT'], 'view' => ['view', 'TOOLBAR_VIEW'], 'copy' => ['copy', 'TOOLBAR_COPY'], 'pdf' => ['pdf', 'TOOLBAR_DOWNLOAD_PDF']][$action]; ?>
+															<?php echo $this->getHelper('Button')->renderButton(
+																['text' => $this->translate($label), 'icon' => $icon, 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm'],
+																['type' => 'button', 'class' => 'dw-btn dw-btn--icon ' . $action, 'data-action' => $action, 'data-id' => (int)$row['id'], 'data-module' => $module, 'data-controller' => $controller, 'aria-label' => $this->translate($label)]
+															); ?>
+														<?php endforeach; ?>
 													</div>
 												</td>
 											</tr>
@@ -363,214 +298,7 @@ echo $this->Messages();
 								</table>
 							</div>
 						</section>
-					<?php endif; ?>
-
-					<?php if (isset($this->invoices) && count($this->invoices)) : ?>
-						<section class="dw-dashboard-card">
-							<div class="dw-dashboard-card__header">
-								<h3><?php echo $this->translate('INVOICES'); ?></h3>
-								<a class="dw-dashboard-card__link" href="<?php echo $this->url(array('module'=>'sales', 'controller'=>'invoice', 'action'=>'index'), null, true); ?>">
-									<?php echo $this->translate('SHOW_ALL'); ?>
-								</a>
-							</div>
-
-							<div class="dw-table-wrap">
-								<table class="dw-table dw-table--dashboard dw-table--dashboard-invoices">
-									<thead>
-										<tr>
-											<th class="dw-col-id"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_ID'); ?></th>
-											<th class="dw-col-title"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_TITLE'); ?></th>
-											<th class="dw-col-contact-id"><?php echo $this->translate('CONTROL_PANEL_CONTACT_ID'); ?></th>
-											<th class="dw-col-contact"><?php echo $this->translate('CONTROL_PANEL_CONTACT'); ?></th>
-											<th class="dw-col-date"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_MODIFIED'); ?></th>
-											<th class="dw-col-state"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_STATE'); ?></th>
-											<th class="dw-col-actions"></th>
-										</tr>
-									</thead>
-									<tbody>
-										<?php foreach ($this->invoices as $invoice) : ?>
-											<tr class="dw-row">
-												<td class="dw-col-id">
-													<a href="<?php echo $this->url(array('module'=>'sales', 'controller'=>'invoice', 'action'=>'edit', 'id'=>$invoice['id'])); ?>">
-														<?php echo $this->escape($invoice['id']); ?>
-													</a>
-												</td>
-												<td class="dw-col-title">
-													<a href="<?php echo $this->url(array('module'=>'sales', 'controller'=>'invoice', 'action'=>'edit', 'id'=>$invoice['id'])); ?>">
-														<?php echo $invoice['title'] ? $this->escape($invoice['title']) : $this->translate('INVOICE') . ' ' . $this->escape($invoice->invoiceid); ?>
-													</a>
-												</td>
-												<td class="dw-col-contact-id">
-													<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$invoice['contactid'])); ?>">
-														<?php echo $this->escape($invoice['contactid']); ?>
-													</a>
-												</td>
-												<td class="dw-col-contact">
-													<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$invoice['contactid'])); ?>">
-														<div><?php echo $this->escape($invoice['billingname1']); ?></div>
-														<?php if ($invoice['billingname2']) : ?>
-															<div><?php echo $this->escape($invoice['billingname2']); ?></div>
-														<?php endif; ?>
-													</a>
-												</td>
-												<td class="dw-col-date">
-													<?php echo $this->escape(date('d.m.Y', strtotime($invoice['modified']))); ?>
-												</td>
-												<td class="dw-col-state">
-													<?php echo $this->translate($this->escape($this->states[$invoice['state']])); ?>
-												</td>
-												<td class="dw-col-actions">
-													<div class="dw-row-actions">
-														<?php echo $this->toolbar->renderElement('edit'); ?>
-														<?php echo $this->toolbar->renderElement('copy'); ?>
-														<?php echo $this->toolbar->renderElement('pdf'); ?>
-													</div>
-												</td>
-											</tr>
-										<?php endforeach; ?>
-									</tbody>
-								</table>
-							</div>
-						</section>
-					<?php endif; ?>
-
-					<?php if (isset($this->quoterequests) && count($this->quoterequests)) : ?>
-						<section class="dw-dashboard-card">
-							<div class="dw-dashboard-card__header">
-								<h3><?php echo $this->translate('QUOTE_REQUESTS'); ?></h3>
-								<a class="dw-dashboard-card__link" href="<?php echo $this->url(array('module'=>'purchases', 'controller'=>'quoterequest', 'action'=>'index'), null, true); ?>">
-									<?php echo $this->translate('SHOW_ALL'); ?>
-								</a>
-							</div>
-
-							<div class="dw-table-wrap">
-								<table class="dw-table dw-table--dashboard dw-table--dashboard-quoterequests">
-									<thead>
-										<tr>
-											<th class="dw-col-id"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_ID'); ?></th>
-											<th class="dw-col-title"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_TITLE'); ?></th>
-											<th class="dw-col-contact-id"><?php echo $this->translate('CONTROL_PANEL_CONTACT_ID'); ?></th>
-											<th class="dw-col-contact"><?php echo $this->translate('CONTROL_PANEL_CONTACT'); ?></th>
-											<th class="dw-col-date"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_MODIFIED'); ?></th>
-											<th class="dw-col-state"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_STATE'); ?></th>
-											<th class="dw-col-actions"></th>
-										</tr>
-									</thead>
-									<tbody>
-										<?php foreach ($this->quoterequests as $quoterequest) : ?>
-											<tr class="dw-row">
-												<td class="dw-col-id">
-													<a href="<?php echo $this->url(array('module'=>'purchases', 'controller'=>'quoterequest', 'action'=>'edit', 'id'=>$quoterequest['id'])); ?>">
-														<?php echo $this->escape($quoterequest['id']); ?>
-													</a>
-												</td>
-												<td class="dw-col-title">
-													<a href="<?php echo $this->url(array('module'=>'purchases', 'controller'=>'quoterequest', 'action'=>'edit', 'id'=>$quoterequest['id'])); ?>">
-														<?php echo $quoterequest['title'] ? $this->escape($quoterequest['title']) : $this->escape($quoterequest['id']); ?>
-													</a>
-												</td>
-												<td class="dw-col-contact-id">
-													<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$quoterequest['contactid'])); ?>">
-														<?php echo $this->escape($quoterequest['contactid']); ?>
-													</a>
-												</td>
-												<td class="dw-col-contact">
-													<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$quoterequest['contactid'])); ?>">
-														<div><?php echo $this->escape($quoterequest['billingname1']); ?></div>
-														<?php if ($quoterequest['billingname2']) : ?>
-															<div><?php echo $this->escape($quoterequest['billingname2']); ?></div>
-														<?php endif; ?>
-													</a>
-												</td>
-												<td class="dw-col-date">
-													<?php echo $this->escape(date('d.m.Y', strtotime($quoterequest['modified']))); ?>
-												</td>
-												<td class="dw-col-state">
-													<?php echo $this->translate($this->escape($this->states[$quoterequest['state']])); ?>
-												</td>
-												<td class="dw-col-actions">
-													<div class="dw-row-actions">
-														<?php echo $this->toolbar->renderElement('edit'); ?>
-														<?php echo $this->toolbar->renderElement('copy'); ?>
-														<?php echo $this->toolbar->renderElement('pdf'); ?>
-													</div>
-												</td>
-											</tr>
-										<?php endforeach; ?>
-									</tbody>
-								</table>
-							</div>
-						</section>
-					<?php endif; ?>
-
-					<?php if (isset($this->purchaseorders) && count($this->purchaseorders)) : ?>
-						<section class="dw-dashboard-card">
-							<div class="dw-dashboard-card__header">
-								<h3><?php echo $this->translate('PURCHASE_ORDERS'); ?></h3>
-								<a class="dw-dashboard-card__link" href="<?php echo $this->url(array('module'=>'purchases', 'controller'=>'purchaseorder', 'action'=>'index'), null, true); ?>">
-									<?php echo $this->translate('SHOW_ALL'); ?>
-								</a>
-							</div>
-
-							<div class="dw-table-wrap">
-								<table class="dw-table dw-table--dashboard dw-table--dashboard-purchaseorders">
-									<thead>
-										<tr>
-											<th class="dw-col-id"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_ID'); ?></th>
-											<th class="dw-col-title"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_TITLE'); ?></th>
-											<th class="dw-col-contact-id"><?php echo $this->translate('CONTROL_PANEL_CONTACT_ID'); ?></th>
-											<th class="dw-col-contact"><?php echo $this->translate('CONTROL_PANEL_CONTACT'); ?></th>
-											<th class="dw-col-date"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_MODIFIED'); ?></th>
-											<th class="dw-col-state"><?php echo $this->translate('CONTROL_PANEL_DOCUMENT_STATE'); ?></th>
-											<th class="dw-col-actions"></th>
-										</tr>
-									</thead>
-									<tbody>
-										<?php foreach ($this->purchaseorders as $purchaseorder) : ?>
-											<tr class="dw-row">
-												<td class="dw-col-id">
-													<a href="<?php echo $this->url(array('module'=>'purchases', 'controller'=>'purchaseorder', 'action'=>'edit', 'id'=>$purchaseorder['id'])); ?>">
-														<?php echo $this->escape($purchaseorder['id']); ?>
-													</a>
-												</td>
-												<td class="dw-col-title">
-													<a href="<?php echo $this->url(array('module'=>'purchases', 'controller'=>'purchaseorder', 'action'=>'edit', 'id'=>$purchaseorder['id'])); ?>">
-														<?php echo $purchaseorder['title'] ? $this->escape($purchaseorder['title']) : $this->escape($purchaseorder['id']); ?>
-													</a>
-												</td>
-												<td class="dw-col-contact-id">
-													<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$purchaseorder['contactid'])); ?>">
-														<?php echo $this->escape($purchaseorder['contactid']); ?>
-													</a>
-												</td>
-												<td class="dw-col-contact">
-													<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$purchaseorder['contactid'])); ?>">
-														<div><?php echo $this->escape($purchaseorder['billingname1']); ?></div>
-														<?php if ($purchaseorder['billingname2']) : ?>
-															<div><?php echo $this->escape($purchaseorder['billingname2']); ?></div>
-														<?php endif; ?>
-													</a>
-												</td>
-												<td class="dw-col-date">
-													<?php echo $this->escape(date('d.m.Y', strtotime($purchaseorder['modified']))); ?>
-												</td>
-												<td class="dw-col-state">
-													<?php echo $this->translate($this->escape($this->states[$purchaseorder['state']])); ?>
-												</td>
-												<td class="dw-col-actions">
-													<div class="dw-row-actions">
-														<?php echo $this->toolbar->renderElement('edit'); ?>
-														<?php echo $this->toolbar->renderElement('copy'); ?>
-														<?php echo $this->toolbar->renderElement('pdf'); ?>
-													</div>
-												</td>
-											</tr>
-										<?php endforeach; ?>
-									</tbody>
-								</table>
-							</div>
-						</section>
-					<?php endif; ?>
+					<?php endforeach; ?>
 				</div>
 			</div>
 		</div>

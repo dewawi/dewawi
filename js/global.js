@@ -4061,7 +4061,8 @@ function markFieldSaved($field) {
 			var self = this;
 			selection = $.extend({}, selection, {ids: selection.ids.map(String).filter(function (id, index, values) { return values.indexOf(id) === index; })});
 			if (!selection.ids.length || selection.ids.some(function (id) { return !/^[1-9][0-9]*$/.test(id); })) return;
-			var context = {history: self.isHistoryContext(selection), action: action};
+			// The dashboard has no list to refresh; like a detail page it opens the copy.
+			var context = {history: self.isHistoryContext(selection), action: module === 'default' && controller === 'index' ? 'dashboard' : action};
 			var complete = beginActionRequest('copy', selection.module, selection.controller, selection.ids, $(button));
 			if (!complete) return;
 			pushMessages(Dewawi.message('MESSAGES_COPY_RUNNING'), 'info', '#messages');
@@ -4108,7 +4109,7 @@ function markFieldSaved($field) {
 			context = context || {history: this.isHistoryContext(selection), action: action};
 			var newId = this.getCopiedId(responses);
 			if (selection.ids.length === 1 && context.history && newId > 0) { this.afterHistoryCopy(selection, newId); return; }
-			if ((context.action === 'edit' || context.action === 'view') && selection.ids.length === 1 && newId > 0) {
+			if (['edit', 'view', 'dashboard'].indexOf(context.action) !== -1 && selection.ids.length === 1 && newId > 0) {
 				setLocation(Dewawi.url(selection.module, selection.controller, 'edit', newId));
 				return;
 			}

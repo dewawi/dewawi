@@ -224,6 +224,8 @@ if ($route === '/' && in_array($_GET['fixture_dashboard'] ?? '', ['all', 'no-con
 	if ($role === 'view-only') foreach (['contacts' => 'contact', 'items' => 'item'] as $module => $controller) $adapter->rows['permission'][0][$module] = json_encode([$controller => ['view']]);
 	$adapter->rows['ledger'] = [['id' => 41, 'clientid' => 70, 'deleted' => 0, 'itemid' => 31, 'ledgerdate' => '2026-11-19', 'comment' => 'Synthetic Movement']];
 	$adapter->rows['task'] = [['id' => 61, 'clientid' => 70, 'deleted' => 0, 'title' => 'Synthetic Task', 'startdate' => null, 'duedate' => null, 'priority' => 0, 'responsible' => 0]];
+	// Documents name their contact by number (10003 belongs to synthetic contact 3).
+	$adapter->rows['quote'][0]['contactid'] = 10003;
 	foreach (['salesorder', 'invoice', 'quoterequest', 'purchaseorder'] as $index => $table) $adapter->rows[$table] = [array_replace($adapter->rows['quote'][0], ['id' => 71 + $index, 'title' => 'Synthetic Document'])];
 }
 if ($stockArea) {

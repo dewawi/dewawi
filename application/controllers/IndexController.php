@@ -56,19 +56,45 @@ class IndexController extends Zend_Controller_Action
 			$this->view->chartImages = $charts->getChartImages();
 		}
 
-		foreach (['sales' => ['quote', 'salesorder', 'invoice'], 'purchases' => ['quoterequest', 'purchaseorder']] as $module => $controllers) {
-			foreach ($controllers as $controller) {
-				$class = ucfirst($module) . '_Model_DbTable_' . ucfirst($controller);
-				$key = $controller . 's';
-				$this->view->$key = $permission->hasActionPermission($module, $controller, 'view') ? (new $class())->getLatestDrafts() : [];
-			}
-		}
-
 		$contactsDb = new Contacts_Model_DbTable_Contact();
 		$client = Zend_Registry::get('Client');
 		$contactsDb->setClientId((int)($client['modules']['contacts'] ?? $client['id']));
-		$contacts = $permission->hasActionPermission('contacts', 'contact', 'view') ? $contactsDb->getLatestContacts() : [];
+		$canViewContacts = $permission->hasActionPermission('contacts', 'contact', 'view');
+		$contacts = $canViewContacts ? $contactsDb->getLatestContacts() : [];
 		$this->view->contacts = $contacts;
+
+		// Latest drafts with the row actions the user may run: open for editing or reading, copy, PDF.
+		$documents = [];
+		$titles = ['quote' => 'QUOTES', 'salesorder' => 'SALES_ORDERS', 'invoice' => 'INVOICES', 'quoterequest' => 'QUOTE_REQUESTS', 'purchaseorder' => 'PURCHASE_ORDERS'];
+		foreach (['sales' => ['quote', 'salesorder', 'invoice'], 'purchases' => ['quoterequest', 'purchaseorder']] as $module => $controllers) {
+			foreach ($controllers as $controller) {
+				if (!$permission->hasActionPermission($module, $controller, 'view')) continue;
+				$class = ucfirst($module) . '_Model_DbTable_' . ucfirst($controller);
+				$rows = (new $class())->getLatestDrafts();
+				$open = $permission->hasActionPermission($module, $controller, 'edit') ? 'edit' : 'view';
+				$actions = $permission->hasActionPermission($module, $controller, 'copy') ? [$open, 'copy', 'pdf'] : [$open, 'pdf'];
+				if ($rows) $documents[] = ['module' => $module, 'controller' => $controller, 'title' => $titles[$controller], 'rows' => $rows, 'open' => $open, 'actions' => $actions];
+			}
+		}
+
+		// Documents name their contact by number. Link it as the document context does: the contact owner's record,
+		// only with the contacts view right and when exactly one contact carries the number.
+		$numbers = [];
+		foreach ($documents as $document) foreach ($document['rows'] as $row) if ((int)$row['contactid'] > 0) $numbers[(int)$row['contactid']] = true;
+		$contactIds = [];
+		if ($numbers && $canViewContacts) {
+			$db = Zend_Db_Table::getDefaultAdapter();
+			$select = $db->select()->from('contact', ['contactid', 'id' => 'MIN(id)'])->where('clientid = ?', $permission->owner('contacts'))
+				->where('contactid IN (?)', array_keys($numbers))->where('deleted = 0')->group('contactid')->having('COUNT(*) = 1');
+			foreach ($db->fetchAll($select) as $contact) $contactIds[(int)$contact['contactid']] = (int)$contact['id'];
+		}
+		foreach ($documents as &$document) {
+			foreach ($document['rows'] as &$row) $row['cid'] = $contactIds[(int)$row['contactid']] ?? 0;
+			unset($row);
+		}
+		unset($document);
+		$this->view->documents = $documents;
+		$this->view->contactAction = $permission->hasActionPermission('contacts', 'contact', 'edit') ? 'edit' : 'view';
 
 		$itemsDb = new Items_Model_DbTable_Item();
 		$itemsDb->setClientId((int)($client['modules']['items'] ?? $client['id']));
