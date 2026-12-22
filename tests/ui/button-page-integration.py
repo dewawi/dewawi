@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-button-pages-') as directory:
                         var icons=[...document.querySelectorAll('.dw-btn--control svg')];return {buttons:document.querySelectorAll('button').length,svgButtons:document.querySelectorAll('button svg').length,symbols:document.querySelectorAll('symbol').length,blocks:document.querySelectorAll('.dw-icon-symbols').length,
                         icons:icons.length,empty:icons.filter(i=>i.querySelector('use').getBBox().width===0).length,
                         invalid:icons.filter(i=>{var r=i.getBoundingClientRect(),s=getComputedStyle(i),b=i.closest('.dw-btn--control'),c=getComputedStyle(b);return !r.width||!r.height||s.display==='none'||s.visibility==='hidden'||s.stroke!==c.color||(s.fill!=='none'&&b.getAttribute('aria-pressed')!=='true')||c.backgroundImage!=='none'}).length,
-                        legacy:[...document.querySelectorAll('button:not(.dw-btn--control)')].filter(b=>!b.querySelector('svg')).map(b=>({action:b.dataset.action||b.name||'other',background:getComputedStyle(b).backgroundImage}))};
+                        legacy:[...document.querySelectorAll('button:not(.dw-btn--control):not(.dw-nav-link)')].filter(b=>!b.querySelector('svg')).map(b=>({action:b.dataset.action||b.name||'other',background:getComputedStyle(b).backgroundImage}))};
                     ''')
                     painted = paint(driver, '.dw-btn--control svg', name) if metrics['icons'] else None
                     results.append({'locale': locale, 'path': path, 'width': width, 'html': inventory, 'browser': metrics, 'painted_pixels': painted})
@@ -177,8 +177,9 @@ with tempfile.TemporaryDirectory(prefix='dewawi-button-pages-') as directory:
                     if metrics['icons']:
                         check(painted >= 3, f'{name}: no actual currentColor icon pixels: {painted}')
                     if path == '/':
-                        check(inventory['modern_buttons'] == 26 and inventory['svg_buttons'] == 27, f'{name}: dashboard edit scope changed')
-                        check(any(v['action'] == 'pdf' and '/images/pdf.png' in v['background'] for v in metrics['legacy']), f'{name}: dashboard PDF PNG missing')
+                        check(inventory['modern_buttons'] == 29 and inventory['svg_buttons'] == 30, f'{name}: dashboard edit scope changed')
+                        # The document rows offer their PDF through the standard SVG action, as the document lists do; no PNG action remains.
+                        check(not any(v['action'] == 'pdf' for v in metrics['legacy']) and driver.execute('return [...document.querySelectorAll("button[data-action=pdf]")].some(b=>b.querySelector("svg use"))'), f'{name}: dashboard PDF action missing or still a PNG button')
                     if path == '/sales/quote':
                         # UI3 presents the document actions through the standard icons; no PNG action remains.
                         check(inventory['modern_buttons'] > 0 and not metrics['legacy'], f'{name}: document actions not migrated: {metrics["legacy"]}')
