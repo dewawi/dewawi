@@ -17,6 +17,8 @@ $db = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $so
 Zend_Db_Table::setDefaultAdapter($db);
 Zend_Registry::set('Client', ['id' => 70, 'parentid' => 0]);
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 70]);
+// Bootstrap registers the catalogue; controllers read it for their not-found messages.
+Zend_Registry::set('DEEC_Translate', new DEEC_Translate('en_US'));
 class InquirySqlController extends Contacts_InquiryController
 {
 	public function init() { $this->_user = Zend_Registry::get('User'); $this->_flashMessenger = $this->_helper->FlashMessenger; }

@@ -20,6 +20,8 @@ $db = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $so
 Zend_Db_Table::setDefaultAdapter($db);
 Zend_Registry::set('Client', ['id' => 7]);
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
+// Bootstrap registers the catalogue; controllers read it for their not-found messages.
+Zend_Registry::set('DEEC_Translate', new DEEC_Translate('en_US'));
 class DeletionDatabaseModel extends DEEC_Model_DbTable_Entity
 {
 	protected $_name = 'deletionfixture';

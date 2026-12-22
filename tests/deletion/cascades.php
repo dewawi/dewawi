@@ -35,6 +35,8 @@ $db->query('SET sql_mode = "NO_AUTO_VALUE_ON_ZERO"');
 Zend_Db_Table::setDefaultAdapter($db);
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 70, 'admin' => 1]);
 Zend_Registry::set('Client', ['id' => 70, 'parentid' => 0]);
+// Bootstrap registers the catalogue; controllers read it for their not-found messages.
+Zend_Registry::set('DEEC_Translate', new DEEC_Translate('en_US'));
 $checks = 0;
 function cascadeCheck(bool $ok, string $message): void { global $checks; if (!$ok) throw new RuntimeException($message); $checks++; }
 function fixtureRow(string $table, int $id, array $data = []): void { global $db; $db->insert($table, $data + ['id' => $id] + ($table === 'client' ? [] : ['clientid' => 70])); }

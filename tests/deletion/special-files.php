@@ -18,6 +18,8 @@ Zend_Auth::getInstance()->setStorage(new Zend_Auth_Storage_NonPersistent());
 Zend_Auth::getInstance()->getStorage()->write(['id' => 42]);
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 70, 'admin' => 0]);
 Zend_Registry::set('Client', ['id' => 70, 'parentid' => 0]);
+// Bootstrap registers the catalogue; controllers read it for their not-found messages.
+Zend_Registry::set('DEEC_Translate', new DEEC_Translate('en_US'));
 Zend_Controller_Action_HelperBroker::addHelper(new TenantAccessFlash());
 Zend_Controller_Action_HelperBroker::getStaticHelper('json')->suppressExit = true;
 Zend_Layout::startMvc();
