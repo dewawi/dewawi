@@ -175,7 +175,8 @@ $context = ['failed' => false, 'empty' => false, 'today' => '2026-12-13', 'unres
 	'messages' => ['total' => 2, 'origin' => 'process:1', 'rows' => [['source' => 'sent', 'subject' => $mark('subject'), 'messagesent' => '2026-12-13 10:00:00', 'recipient' => $mark('recipient')],
 		['source' => 'mailbox', 'id' => 1, 'subject' => $mark('mailsubject'), 'receivedutc' => '2026-12-13 09:00:00', 'direction' => 'in', 'fromname' => $mark('sender'), 'fromaddress' => 'a@example.test']]]];
 $positions = [['id' => 1, 'sku' => '<b>S</b>', 'title' => "Titel <img src=x onerror=alert('xss-pos')>", 'description' => $storedText, 'price' => '1,00', 'quantity' => '2', 'uom' => 'Stk']];
-foreach (['tasks' => ['task', 'task/view.phtml'], 'processes' => ['process', 'process/view.phtml']] as $module => [$key, $template]) {
+// The task view renders the read-only task form (DEEC_Form escapes its values; tests/processes/context-http.py).
+foreach (['processes' => ['process', 'process/view.phtml']] as $module => [$key, $template]) {
 	$view = new StoredOutputView($root, $module);
 	$record = ['title' => 'Vorgang', $key . 'id' => 1, 'contactid' => '1000', 'billingcountry' => 'DE', 'shippingcountry' => 'DE', 'vatin' => "DE<script>alert('xss-vatin')</script>", $key . 'date' => '2026-12-13', 'deliverydate' => '', 'paymentmethod' => 'Rechnung',
 		'shippingmethod' => '', 'header' => $storedHtml, 'footer' => $storedHtml, 'info' => $storedText, 'billingname1' => "Kunde <img src=x onerror=alert('xss-name')>", 'billingname2' => 'R&D', 'billingdepartment' => '',

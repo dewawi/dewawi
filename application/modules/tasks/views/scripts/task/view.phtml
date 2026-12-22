@@ -1,154 +1,16 @@
-<?php 
-$this->title = $this->task['title'] ? $this->task['title'] : $this->translate('TASK')." ".$this->task['taskid'];
+<?php
+// The read-only view of a task: the form of the edit page with nothing to write, its related information, documents
+// and messages (DEEC_Controller_Action::viewAction()).
+$this->title = $this->form->getValue('title');
 $this->headTitle($this->title);
-echo $this->TinyMCE();
+echo $this->Messages();
+echo $this->documentContext ? $this->partial('partials/document-context.phtml', ['context' => $this->documentContext]) : '';
+echo $this->form->renderForm();
 ?>
-
-<ul class="tabs">
-	<li class="active"><a href="#tabOverview"><?php echo $this->translate('TABS_OVERVIEW') ?></a></li>
-	<li><a href="#tabFiles"><?php echo $this->translate('TABS_FILES') ?></a></li>
-	<li><a href="#tabMessages" onclick="getEmailmessages()"><?php echo $this->translate('TABS_MESSAGES') ?></a></li>
-</ul>
-
-<div class="tab_container">
-	<div id="tabOverview" class="tab_content active">
-		<?php echo $this->documentContext ? $this->partial('partials/document-context.phtml', ['context' => $this->documentContext]) : ''; ?>
-		<div class="row">
-			<div class="col-sm-12 col-lg-6">
-				<dl class="view">
-					<?php if($this->task['vatin']) { ?>
-						<dt><label><?php echo $this->translate('TASKS_VATIN') ?></label></dt>
-						<dd><?php echo $this->escape($this->task['vatin']); ?></dd>
-					<?php } ?>
-					<?php if($this->task['taskdate']) { ?>
-						<dt><label><?php echo $this->translate('TASKS_TASK_DATE') ?></label></dt>
-						<dd><?php echo $this->escape($this->task['taskdate']); ?></dd>
-					<?php } ?>
-					<?php if($this->task['deliverydate']) { ?>
-						<dt><label><?php echo $this->translate('TASKS_DELIVERY_DATE') ?></label></dt>
-						<dd><?php echo $this->escape($this->task['deliverydate']); ?></dd>
-					<?php } ?>
-					<?php if($this->task['paymentmethod']) { ?>
-						<dt><label><?php echo $this->translate('TASKS_PAYMENT_METHOD') ?></label></dt>
-						<dd><?php echo $this->escape($this->task['paymentmethod']); ?></dd>
-					<?php } ?>
-					<?php if($this->task['shippingmethod']) { ?>
-						<dt><label><?php echo $this->translate('TASKS_SHIPPING_METHOD') ?></label></dt>
-						<dd><?php echo $this->escape($this->task['shippingmethod']); ?></dd>
-					<?php } ?>
-					<?php if($this->task['header']) { ?>
-						<dt><label><?php echo $this->translate('TASKS_HEADER') ?></label></dt>
-						<dd><?php echo DEEC_HtmlSanitizer::sanitize((string)$this->task['header']); ?></dd>
-					<?php } ?>
-					<?php if($this->task['footer']) { ?>
-						<dt><label><?php echo $this->translate('TASKS_FOOTER') ?></label></dt>
-						<dd><?php echo DEEC_HtmlSanitizer::sanitize((string)$this->task['footer']); ?></dd>
-					<?php } ?>
-					<?php if($this->task['info']) { ?>
-						<dt><label><?php echo $this->translate('TASKS_INFO') ?></label></dt>
-						<dd><?php echo nl2br($this->escape($this->task['info'])); ?></dd>
-					<?php } ?>
-				</dl>
-			</div>
-			<div class="col-sm-12 col-lg-6">
-				<dl class="view">
-					<dt><label><?php echo $this->translate('TASKS_CUSTOMER_ID') ?></label></dt>
-					<dd>
-						<a href="<?php echo $this->url(array('module'=>'contacts', 'controller'=>'contact', 'action'=>'edit', 'id'=>$this->contact['id']));?>"><?php echo $this->escape($this->task['contactid']); ?></a>
-						<input id="contactid" type="hidden" value="<?php echo $this->escape($this->task['contactid']); ?>" size="5" readonly="readonly" name="contactid"/>
-					</dd>
-					<dt><label><?php echo $this->translate('TASKS_BILLING_ADDRESS') ?></label></dt>
-					<dd>
-						<?php echo $this->escape($this->task['billingname1']); ?>
-						<?php if($this->task['billingname2']) echo "</br>".$this->escape($this->task['billingname2']); ?>
-						<?php if($this->task['billingdepartment']) echo "</br>".$this->escape($this->task['billingdepartment']); ?>
-						<?php if($this->task['billingstreet']) echo "</br>".$this->escape($this->task['billingstreet']); ?>
-						<?php if($this->task['billingpostcode'] || $this->task['billingcity']) { ?>
-							</br>
-							<?php if($this->task['billingpostcode']) echo $this->escape($this->task['billingpostcode']); ?>
-							<?php if($this->task['billingcity']) echo $this->escape($this->task['billingcity']); ?>
-						<?php } ?>
-						<?php if($this->task['billingcountry']) echo "</br>".$this->translate($this->task['billingcountry']); ?>
-					</dd>
-					<?php if($this->task['shippingname1'] || $this->task['shippingname2']) { ?>
-						<dt><label><?php echo $this->translate('TASKS_SHIPPING_ADDRESS') ?></label></dt>
-						<dd>
-							<?php echo $this->escape($this->task['shippingname1']); ?>
-							<?php if($this->task['shippingname2']) echo "</br>".$this->escape($this->task['shippingname2']); ?>
-							<?php if($this->task['shippingdepartment']) echo "</br>".$this->escape($this->task['shippingdepartment']); ?>
-							<?php if($this->task['shippingstreet']) echo "</br>".$this->escape($this->task['shippingstreet']); ?>
-							<?php if($this->task['shippingpostcode'] || $this->task['shippingcity']) { ?>
-								</br>
-								<?php if($this->task['shippingpostcode']) echo $this->escape($this->task['shippingpostcode']); ?>
-								<?php if($this->task['shippingcity']) echo $this->escape($this->task['shippingcity']); ?>
-							<?php } ?>
-							<?php if($this->task['shippingcountry']) echo "</br>".$this->translate($this->task['shippingcountry']); ?>
-							<?php if($this->task['shippingphone']) echo "</br>".$this->escape($this->task['shippingphone']); ?>
-						</dd>
-					<?php } ?>
-				</dl>
-			</div>
-		</div>
-		<div class="row">
-			<div class="col-sm-12 col-lg-12">
-				<h3><?php echo $this->translate('TASKS_POSITIONS') ?></h3>
-				<div id="positions">
-					<?php
-						$i = 1;
-						$length = count($this->positions);
-					?>
-					<table id="positions">
-					<thead>
-					<tr>
-					<th id="id">ID</th>
-					<th style="width:8%"><?php echo $this->translate('POSITIONS_SKU'); ?></th>
-					<th style="width:22%"><?php echo $this->translate('POSITIONS_TITLE'); ?></th>
-					<th style="width:55%"><?php echo $this->translate('POSITIONS_DESCRIPTION'); ?></th>
-					<th style="width:8%"><?php echo $this->translate('POSITIONS_PRICE'); ?></th>
-					<th style="width:2%"><?php echo $this->translate('POSITIONS_QUANTITY'); ?></th>
-					<th style="width:2%"><?php echo $this->translate('POSITIONS_UOM'); ?></th>
-					</tr>
-					</thead>
-					<tbody>
-					<?php foreach ($this->positions as $position) { ?>
-						<tr id="position<?php echo $this->escape($position['id']); ?>">
-						<td id="id"><span><?php echo $this->escape($position['id']); ?></span></td>
-						<td id="sku"><span><?php echo $this->escape($position['sku']); ?></span></td>
-						<td id="title"><span><?php echo $this->escape($position['title']); ?></span></td>
-						<td id="description"><span><?php echo DEEC_HtmlSanitizer::sanitize(nl2br((string)$position['description'])); ?></span></td>
-						<td id="price"><span><?php echo $this->escape($position['price']); ?></span></td>
-						<td id="quantity"><span><?php echo $this->escape($position['quantity']); ?></span></td>
-						<td id="uom"><span><?php echo $this->escape($position['uom']); ?></span></td>
-						</tr>
-						<?php ++$i; ?>
-					<?php } ?>
-					</tbody>
-					</table>
-
-					<table id="total" align="right">
-						<tbody>
-							<tr>
-								<td><?php echo $this->translate('POSITIONS_SUBTOTAL'); ?></td>
-								<td align="right"><?php echo $this->escape($this->task['subtotal']); ?></td>
-							</tr>
-							<tr>
-								<td><?php echo $this->translate('POSITIONS_TAXES'); ?></td>
-								<td align="right"><?php echo $this->escape($this->task['taxes']); ?></td>
-							</tr>
-							<tr>
-								<td><?php echo $this->translate('POSITIONS_TOTAL'); ?></td>
-								<td align="right"><?php echo $this->escape($this->task['total']); ?></td>
-							</tr>
-						</tbody>
-					</table>
-				</div>
-			</div>
-		</div>
-	</div>
-	<div id="tabFiles" class="tab_content<?php if($this->activeTab == '#tabFiles') : ?> active<?php endif; ?>">
-		<?php echo $this->RecordDocuments('tasks', 'task', $this->id); ?>
-	</div>
-	<div id="tabMessages" class="tab_content<?php if($this->activeTab == '#tabMessages') : ?> active<?php endif; ?>">
-		<?php echo $this->EmailMessages(); ?>
+<div class="row">
+	<div class="col-sm-12">
+		<?php echo $this->RecordDocuments('tasks', 'task', $this->task['id']); ?>
+		<h3><?php echo $this->escape($this->translate('TABS_MESSAGES')); ?></h3>
+		<div id="emailmessages" class="dw-email-history" data-history-autoload></div>
 	</div>
 </div>

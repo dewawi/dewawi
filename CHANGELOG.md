@@ -183,6 +183,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
 
 ### Fehlerbehebungen
 
+- Aufgaben: Die Nur-Lese-Ansicht einer Aufgabe brach mit einem Serverfehler ab. Sie zeigt jetzt dieselben Felder
+  wie die Bearbeitung, nur lesend, mit Zusammenhang, Unterlagen und Nachrichten; die frühere Positionstabelle, die
+  in der Bearbeitung nicht vorkommt, entfällt.
 - Interne Kälteauslegung (Artikel und Kundenanfrage): Verdampfungs- und Verflüssigungstemperatur erscheinen als
   gewohnte Zahl („5,0 / 50,0 °C“) statt in der internen Schreibweise „5 / 5e1 °C“, wie bereits in Zusammenfassung
   und PDF. Gespeicherte Werte und Nachweise bleiben unverändert.

@@ -153,7 +153,7 @@ $p5 = $process(['title' => 'Fremdvorgang', 'salesorderid' => 51001, 'clientid' =
 $task = static fn(string $title, array $values) => $row('task', $values + ['contactid' => 31001, 'title' => $title, 'responsible' => 2001, 'state' => 100, 'clientid' => 1, 'deleted' => 0]);
 $task('Kunde zur Lieferung anrufen', ['quoteid' => 41001, 'duedate' => $day(-2)]);
 $task('Zahlungseingang prüfen', ['invoiceid' => 71001, 'duedate' => $day(0)]);
-$task('Montage planen', ['salesorderid' => 51001, 'duedate' => $day(7)]);
+$task('Montage planen', ['salesorderid' => 51001, 'duedate' => $day(7), 'info' => "Info <img src=x onerror=alert('xss-task-info')>", 'notes' => "Notiz\nzweite Zeile"]);
 $task('Erledigte Aufgabe', ['salesorderid' => 51001, 'completed' => 1, 'state' => 105]);
 $task('Gelöschte Aufgabe', ['salesorderid' => 51001, 'deleted' => 1]);
 $task('Fremdaufgabe', ['salesorderid' => 51001, 'clientid' => 2]);
@@ -511,6 +511,27 @@ echo json_encode([
     check(result['stock'] is None, 'Document context: stock left out on request')
     print('PASS: shared document context: current document marked and not counted, current task left out, contact only with view right and of the owner tenant, stock planning of the items owner with rights, nothing for standalone records, own ambiguous number named, invisible types neither named nor followed')
 
+    # The read-only view of a task: the fields of its edit page with nothing to write, its related information, documents
+    # and messages; stored markup stays text. Tasks of another, a child tenant and deleted ones stay closed.
+    viewed = int(sql("SELECT id FROM task WHERE title = 'Montage planen' AND clientid = 1"))
+    body = page(anna, f'/tasks/task/view/id/{viewed}')
+    form = re.search(r'<form id="[^"]*".*?</form>', body, re.S)
+    fields = re.findall(r'<(?:input|textarea|select)\b[^>]*>', form.group(0)) if form else []
+    writable = [field for field in fields if not re.search(r'type="hidden"|\sreadonly\b|\sdisabled\b', field)]
+    check(form and len(fields) > 20 and writable == [], f'Task view: writable fields {writable[:3]}')
+    check(re.search(r'<input[^>]*name="title"[^>]*value="Montage planen"', body) and re.search(r'<textarea[^>]*name="notes"[^>]*>\s*Notiz\nzweite Zeile</textarea>', body),
+          'Task view: title and notes of the task')
+    check('xss-task-info' in body and "<img src=x onerror=alert('xss-task-info')>" not in body and 'id="positions"' not in body, 'Task view: stored markup or the old positions table')
+    seen = context(body)
+    check(seen and 'Auftrag Kühlzelle' in seen['_block'] and 'id="emailmessages"' in body and 'data-record-documents=' in body, f'Task view: related information, documents, messages {seen and list(seen)}')
+    seen = context(page(login('pc-nora'), f'/tasks/task/view/id/{viewed}'))
+    check(not seen or ('Auftrag Kühlzelle' not in seen['_block'] and '/contacts/contact/' not in seen['_block']), f'Task view: Nora sees documents or the contact {seen}')
+    deleted = int(sql("SELECT id FROM task WHERE title = 'Gelöschte Aufgabe'"))
+    for session, task_id, name in [(fritz, viewed, 'Fritz'), (kim, viewed, 'Kim'), (anna, deleted, 'Anna, deleted task'), (Session(), viewed, 'signed out')]:
+        status, location, body = session.request('GET', f'/tasks/task/view/id/{task_id}')
+        check(status in (302, 403, 404) and 'Montage planen' not in body and 'Gelöschte Aufgabe' not in body, f'Task view: {name} {status} {location}')
+    print('PASS: task view: the fields of the edit page read-only with related information, documents and messages; tenants, rights and deleted tasks')
+
     check(records() == unchanged, 'Opening the pages changed records')
 
     def timed(path):
@@ -572,6 +593,20 @@ echo json_encode([
             check(js('return window.__errors') == [], f'{label}: window errors {js("return window.__errors")}')
             if width == 1280:
                 shot(f'messages-{locale}-{width}')
+    # The read-only task view on desktop and phone: no error, no overflow, the messages loaded, nothing written or locked.
+    before = sql('SELECT COUNT(*), MAX(modified), SUM(locked) FROM task')
+    for width in [1280, 390]:
+        sign_in('pc-anna', 'de_DE')
+        driver.emulate_viewport(width)
+        driver.navigate(base + f'/tasks/task/view/id/{viewed}')
+        driver.wait('return !!window.jQuery && jQuery.active === 0', 15)
+        js("window.__errors = []; window.addEventListener('error', function (e) { window.__errors.push(String(e.message)); });")
+        driver.wait("return document.getElementById('emailmessages').getAttribute('aria-busy') !== 'true' && jQuery.active === 0", 15)
+        state = js("var t = document.querySelector('[name=title]'); return {title: t ? t.value : null, readonly: t ? t.readOnly : null, context: !!document.querySelector('[data-document-context]'),"
+                   " overflow: document.documentElement.scrollWidth - window.innerWidth}")
+        check(state['title'] == 'Montage planen' and state['readonly'] and state['context'] and state['overflow'] <= 0 and js('return window.__errors') == [], f'Task view {width}: {state}')
+        shot(f'task-view-de_DE-{width}')
+    check(sql('SELECT COUNT(*), MAX(modified), SUM(locked) FROM task') == before, 'Task view: viewing changed or locked tasks')
     if os.environ.get('DEWAWI_PROCESS_CONTEXT_SCREENSHOTS'):
         shutil.copytree(shots, os.environ['DEWAWI_PROCESS_CONTEXT_SCREENSHOTS'], dirs_exist_ok=True)
     log = php_log.read_text() if php_log.exists() else ''
