@@ -9,7 +9,12 @@ class Zend_View_Helper_FormField extends Zend_View_Helper_Abstract
 	public function FormField(Zend_Form_Element $element, string $class = ''): string
 	{
 		$view = $this->view;
-		if ($element instanceof Zend_Form_Element_Hidden) return $element->setDecorators(['ViewHelper'])->render($view);
+		// A hidden field has no place of its own; a refused value (an expired form token) is still said, as an alert.
+		if ($element instanceof Zend_Form_Element_Hidden) {
+			$messages = $element->getMessages();
+			return $element->setDecorators(['ViewHelper'])->render($view)
+				. ($messages ? '<div class="dw-field__error" role="alert">' . implode('<br>', array_map([$view, 'escape'], $messages)) . '</div>' : '');
+		}
 		if ($element instanceof Zend_Form_Element_Submit) {
 			$element->setAttrib('class', trim('dw-btn dw-btn--primary ' . $element->getAttrib('class')));
 			return $element->setDecorators(['ViewHelper'])->render($view);
