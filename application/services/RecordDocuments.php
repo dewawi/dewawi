@@ -66,7 +66,7 @@ final class Application_Service_RecordDocuments
 	/**
 	 * The documents of the record the user may see, in the order they were added: per use its id, the document, the
 	 * version shown (the fixed one, else the newest one not withdrawn the user reads), whether it is an own file, and
-	 * whether a newer version exists (fixed ones); hidden: uses the user may not see.
+	 * whether a newer version exists (fixed ones), and the email it was taken from (mail); hidden: uses the user may not see.
 	 * @return array{items: array<int, array>, hidden: int}
 	 */
 	public function all(): array
@@ -78,7 +78,24 @@ final class Application_Service_RecordDocuments
 			if ($item === null) $hidden++;
 			else $items[] = $item;
 		}
-		return ['items' => $items, 'hidden' => $hidden];
+		return ['items' => $this->mails($items), 'hidden' => $hidden];
+	}
+
+	/**
+	 * The email each shown version was taken from, as mail: null without one; its ID and receipt time (UTC) only for a
+	 * message this user may read now, else nothing of it (removed, unreadable or not readable here: the same, an empty
+	 * array). One question to the mail module for all of them.
+	 */
+	private function mails(array $items): array
+	{
+		$ids = array_filter(array_column($items, 'message'));
+		$readable = $ids && DEEC_Mail_Access::context() ? (new Mail_Service_Links())->sources($ids) : [];
+		foreach ($items as &$item) {
+			$id = $item['message'];
+			$item['mail'] = $id === null ? null : (isset($readable[$id]) ? ['id' => $id, 'received' => $readable[$id]] : []);
+			unset($item['message']);
+		}
+		return $items;
 	}
 
 	/**
@@ -92,10 +109,10 @@ final class Application_Service_RecordDocuments
 		$items = [];
 		foreach (array_reverse($this->uses()) as $use) {
 			if (($item = $this->item($use)) === null) continue;
-			if (count($items) >= $limit) return ['items' => $items, 'more' => true];
+			if (count($items) >= $limit) return ['items' => $this->mails($items), 'more' => true];
 			$items[] = $item;
 		}
-		return ['items' => $items, 'more' => false];
+		return ['items' => $this->mails($items), 'more' => false];
 	}
 
 	private function uses(?int $id = null): array
@@ -112,7 +129,7 @@ final class Application_Service_RecordDocuments
 		$fixed = $use['versionid'] === null ? null : (int)$use['versionid'];
 		if ($use['own'] !== null) {
 			if (!in_array((int)$use['clientid'], $this->context['storageClients'], true)) return null;
-			$versions = $this->db->fetchAll('SELECT id, filename, contenttype, size, sha256, label, language, validfrom, validuntil, withdrawn, created FROM libraryversion WHERE clientid = ? AND knowledgeid = ? ORDER BY id DESC', [(int)$use['clientid'], $document]);
+			$versions = $this->db->fetchAll('SELECT id, filename, contenttype, size, sha256, label, language, validfrom, validuntil, withdrawn, created, mailmessageid FROM libraryversion WHERE clientid = ? AND knowledgeid = ? ORDER BY id DESC', [(int)$use['clientid'], $document]);
 			$versions = array_map(static fn(array $row) => $row + ['rights' => ['read' => true, 'send' => $row['withdrawn'] === null]], $versions);
 		} else {
 			$library = $this->library();
@@ -126,7 +143,7 @@ final class Application_Service_RecordDocuments
 		return ['id' => (int)$use['id'], 'document' => $document, 'title' => $use['title'], 'own' => $use['own'] !== null, 'fixed' => $fixed !== null, 'version' => (int)$shown['id'],
 			'filename' => $shown['filename'], 'contenttype' => $shown['contenttype'], 'size' => (int)$shown['size'], 'withdrawn' => $shown['withdrawn'] !== null, 'send' => (bool)($shown['rights']['send'] ?? false),
 			'newer' => $fixed !== null && $live && (int)$live[0]['id'] !== $fixed ? (int)$live[0]['id'] : null, 'versions' => count($versions), 'added' => $use['created'],
-			'removable' => $this->removable($use)];
+			'removable' => $this->removable($use), 'message' => empty($shown['mailmessageid']) ? null : (int)$shown['mailmessageid']];
 	}
 
 	/**
@@ -260,10 +277,12 @@ final class Application_Service_RecordDocuments
 	 * Keeps a file as an own file of the record ($path: its name, or its path in a chosen folder, see named()): as the
 	 * next version of the own file with the same title and name, else as a new one; the same content as that file's
 	 * newest version changes nothing. Content is stored once per tenant. The library and its rights stay untouched.
+	 * $message: the email the file was taken from, kept with a new version only when it is one of the record's tenant this
+	 * user may read now; only its ID, nothing else of it. The file stays when the message is removed later.
 	 * @return array{result: string, use: int, version: int, status: string}|array{result: string, reason: string}
 	 * @throws RuntimeException DOCSTORE_DENIED (403), DOCSTORE_STORAGE, DOCSTORE_DATABASE
 	 */
-	public function upload(string $path, string $contenttype, string $bytes): array
+	public function upload(string $path, string $contenttype, string $bytes, ?int $message = null): array
 	{
 		if (!$this->may('upload')) throw new RuntimeException('DOCSTORE_DENIED', 403);
 		$named = self::named($path);
@@ -273,6 +292,7 @@ final class Application_Service_RecordDocuments
 		$format = Mail_Service_Text::format($filename, $contenttype, $bytes);
 		if (isset($format['reason'])) return ['result' => 'skipped', 'reason' => $format['reason']];
 		$client = $this->owner();
+		if ($message !== null && ((DEEC_Mail_Access::context()[0] ?? null) !== $client || !(new Mail_Service_Links())->sources([$message]))) $message = null;
 		$sha = hash('sha256', $bytes);
 		$text = Mail_Service_Text::extract($format['kind'], $bytes);
 		try { DEEC_Storage::write(Application_Service_DocumentStorage::place($client, $sha), $bytes, $sha); }
@@ -299,7 +319,7 @@ final class Application_Service_RecordDocuments
 			Application_Service_DocumentStorage::content($this->db, $client, $sha, strlen($bytes), $contenttype, $now);
 			$this->db->insert('libraryversion', ['clientid' => $client, 'knowledgeid' => $document, 'filename' => $filename, 'contenttype' => Mail_Service_Text::FORMATS[$format['kind']][0], 'size' => strlen($bytes), 'sha256' => $sha,
 				'status' => $text['status'], 'pages' => count($text['pages']), 'missing' => $text['missing'] ? implode(',', $text['missing']) : null, 'more' => (int)$text['more'],
-				'created' => $now, 'createdby' => $this->userId, 'modified' => $now, 'modifiedby' => $this->userId]);
+				'created' => $now, 'createdby' => $this->userId, 'modified' => $now, 'modifiedby' => $this->userId, 'mailmessageid' => $message]);
 			$version = (int)$this->db->lastInsertId();
 			Mail_Service_Knowledge::storePassages($this->db, $client, $version, $text);
 			$this->db->insert('librarylog', ['clientid' => $client, 'fileid' => $version, 'knowledgeid' => $document, 'action' => 'uploaded', 'actor' => $this->userId, 'created' => $now]);

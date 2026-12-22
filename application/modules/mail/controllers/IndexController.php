@@ -879,7 +879,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			if (!$target) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 			$record = Application_Service_RecordDocuments::open(Mail_Service_Links::TYPES[$type][0], Mail_Service_Links::TYPES[$type][1], $id);
 			if (!$record) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-			$result = $record->upload($file['filename'], $file['contenttype'], $file['content'])['result'];
+			$result = $record->upload($file['filename'], $file['contenttype'], $file['content'], $file['message'])['result'];
 		} catch (Exception $exception) { return $this->failure($exception); }
 		$this->back(['action' => 'message', 'id' => $file['message']] + $context + ['notice' => 'file_' . $result]);
 	}

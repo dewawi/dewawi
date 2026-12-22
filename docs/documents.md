@@ -256,13 +256,21 @@ several records open in tabs never mix (the legacy managers kept one folder per 
   `Application_Service_RecordDocuments::open($module, $controller, $id)` (null: the record is
   unknown or not visible, 404), `may('upload')` (else 403; the same right as the record's *Dateien*
   tab, so a record that only takes files, such as a finished document, still takes them) and
-  `upload($name, $contenttype, $bytes)`
+  `upload($name, $contenttype, $bytes, $message)`
   with the same results (*added*, *version*, *unchanged* or *skipped* with its reason) and errors
   (`DOCSTORE_DENIED`, `DOCSTORE_STORAGE`, `DOCSTORE_DATABASE`). Into the library only
   `Application_Service_Documents::add()`, for library managers. Taking a file makes nothing public and
   grants no right in either direction: it becomes an own file of the record, seen by those who see the
-  record. No source reference is stored (that needs a schema change, left for an agreed version
-  transition); the same file taken again is *unchanged*.
+  record; the same file taken again is *unchanged*.
+- **Source of a filed email attachment**: a new version keeps the ID of the message it was taken from
+  (`libraryversion.mailmessageid`, migration `1.2.1-1.2.2/004`), only when the message belongs to the
+  record's tenant and the user may read it now (`Mail_Service_Links::sources()`), never its subject,
+  sender or other content. `all()` and `latest()` give it as `mail`: `null` without a source; its ID and
+  receipt time only to a user who may read the message now (one question per page), shown as
+  *Aus E-Mail vom …* linked to the message, which checks the access again; else an empty array, shown as
+  *Aus einer E-Mail übernommen*, the same for a message the user may not read, one removed later or one
+  without mail access. The file stays when the message is removed; there is no foreign key. Files and
+  versions without a source (uploads, earlier filings) stay as they were.
 - A child tenant sharing the contacts of its parent sees the record's own files; library documents
   are always those of the user's own tenant.
 - **For other views** (for example the overview of a contact): `latest($limit)` gives the newest uses

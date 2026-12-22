@@ -2511,8 +2511,11 @@ original bytes are filed, among the record's own files: a file of the same name 
 stays as it is (*liegt bereits unverändert*), other content becomes its new version, and a file name
 or type the documents do not accept is named and not filed. The record's rights then decide who sees
 the file; the message, its assignments and the mailbox stay unchanged, and an assignment gives no one
-access to the mailbox. Records not assigned to the message, records the user may only read and
-unverified attachments are refused (404, 403 or 409). Filing makes no AI call and sends nothing.
+access to the mailbox. A new version keeps only the ID of the message as its source; the record's files show
+*Aus E-Mail vom …* linked to the message only to users who may read it now, everyone else only that it came from
+an email, and the file stays when the message is removed (see
+[Documents of a record](documents.md#documents-of-a-record)). Records not assigned to the message, records the
+user may only read and unverified attachments are refused (404, 403 or 409). Filing makes no AI call and sends nothing.
 
 **Firmenwissen (store).** *Einstellungen > Künstliche Intelligenz > Firmenwissen verwalten* (tenant
 administrators only):

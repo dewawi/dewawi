@@ -307,6 +307,8 @@ return [
 	'RECORDDOCS_ACTIONS' => 'Actions',
 	'RECORDDOCS_OWN' => 'Only here',
 	'RECORDDOCS_LIBRARY' => 'From documents',
+	'RECORDDOCS_MAIL' => 'Taken from an email',
+	'RECORDDOCS_MAIL_ON' => 'From the email of %s',
 	'RECORDDOCS_VERSIONS' => '%d versions',
 	'RECORDDOCS_FIXED' => 'Fixed version',
 	'RECORDDOCS_FIXED_NEWER' => 'Fixed version – a newer one exists',

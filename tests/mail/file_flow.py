@@ -178,6 +178,9 @@ check(status == 302 and 'notice=file_unchanged' in headers['Location'] and len(f
 check('bereits unverändert' in text(user.get(headers['Location'])[1]), 'The page says it was already there')
 status, _, headers = user.post('/mail/index/file', {'attachment': CORRECTED, 'target': 'contact:4911'})
 check(status == 302 and f'/id/{SECOND}' in headers['Location'] and 'notice=file_version' in headers['Location'] and [f['sha256'] for f in files()] == [sha(NOTE1), sha(NOTE2)], 'The corrected note becomes the new version')
+sources = php("echo json_encode($db->fetchCol(\"SELECT v.mailmessageid FROM librarydocument d JOIN libraryversion v ON v.clientid = d.clientid AND v.knowledgeid = d.id"
+               " WHERE d.clientid = 1 AND d.record = 'contacts/contact' AND d.recordid = 4911 ORDER BY v.id\"));")
+check([str(source) for source in sources] == [str(FIRST), str(SECOND)], f'Each version keeps only the ID of the message it was taken from: {sources}')
 status, _, headers = user.post('/mail/index/file', {'attachment': PHOTO, 'target': 'contact:4912'})
 check(status == 302 and 'notice=file_added' in headers['Location'] and [f['recordid'] for f in files()] == ['4911', '4911', '4912'], 'The photo lies with the other customer')
 

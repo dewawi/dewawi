@@ -97,6 +97,11 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
   (PNG, GIF, WebP oder JPEG; kein SVG). Es erscheint im Browser-Tab, solange das Bild veröffentlicht ist; ohne Angabe
   bleibt es wie bisher beim Standard des Browsers. Migration `1.2.1-1.2.2/001-shop-favicon`. Siehe
   [Themes](docs/site-themes.md#website-favicon).
+- Unterlagen: Aus einer E-Mail übernommene Anhänge behalten den Bezug zur Nachricht (Migration
+  `1.2.1-1.2.2/004`). Wer die Nachricht lesen darf, sieht in den Unterlagen des Datensatzes „Aus E-Mail vom …“ mit
+  Link zur Nachricht; ohne Postfachrecht steht dort nur „Aus einer E-Mail übernommen“, ohne Betreff, Absender oder
+  Inhalt. Wird die Nachricht später entfernt, bleibt das Dokument erhalten; Dateien ohne Herkunft bleiben
+  unverändert. Siehe [Unterlagen](docs/documents.md#documents-of-a-record).
 
 ### Verbesserungen
 

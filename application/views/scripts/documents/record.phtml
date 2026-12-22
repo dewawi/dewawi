@@ -10,6 +10,8 @@ $items = $this->list['items'];
 $hidden = (int)$this->list['hidden'];
 $notice = $this->notice;
 $size = static fn(int $bytes) => $bytes >= 1048576 ? number_format($bytes / 1048576, 1, ',', '.') . ' MB' : max(1, (int)ceil($bytes / 1024)) . ' KB';
+$locale = (string)Zend_Registry::get('Zend_Locale');
+$day = fn(string $utc) => (new IntlDateFormatter($locale, IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, date_default_timezone_get()))->format(new DateTimeImmutable($utc, new DateTimeZone('UTC')));
 $accept = implode(',', array_map(static fn(string $extension) => '.' . $extension, array_merge(...array_column(Mail_Service_Text::FORMATS, 1))));
 ?>
 <div class="dw-record-documents__body" data-record-documents-body>
@@ -44,7 +46,8 @@ $accept = implode(',', array_map(static fn(string $extension) => '.' . $extensio
 						<a href="<?php echo $e($url('usefile', ['use' => $item['id'], 'inline' => '1'])); ?>" target="_blank" rel="noopener"><?php echo $e($item['title']); ?></a>
 						<?php if ($item['fixed']): ?><span class="dw-documents-muted"><?php echo $e($item['newer'] ? $t('RECORDDOCS_FIXED_NEWER') : $t('RECORDDOCS_FIXED')); ?></span><?php endif; ?>
 					</td>
-					<td data-label="<?php echo $e($t('RECORDDOCS_SOURCE')); ?>"><?php echo $e($t($item['own'] ? 'RECORDDOCS_OWN' : 'RECORDDOCS_LIBRARY')); ?><?php if ($item['versions'] > 1): ?><span class="dw-documents-muted"><?php echo $e(sprintf($t('RECORDDOCS_VERSIONS'), $item['versions'])); ?></span><?php endif; ?></td>
+					<td data-label="<?php echo $e($t('RECORDDOCS_SOURCE')); ?>"><?php echo $e($t($item['own'] ? 'RECORDDOCS_OWN' : 'RECORDDOCS_LIBRARY')); ?><?php if ($item['versions'] > 1): ?><span class="dw-documents-muted"><?php echo $e(sprintf($t('RECORDDOCS_VERSIONS'), $item['versions'])); ?></span><?php endif; ?>
+						<?php if ($item['mail'] !== null): ?><span class="dw-documents-muted" data-record-documents-mail><?php if ($item['mail']): ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => $item['mail']['id']], 'default', true)); ?>"><?php echo $e(sprintf($t('RECORDDOCS_MAIL_ON'), $day($item['mail']['received']))); ?></a><?php else: echo $e($t('RECORDDOCS_MAIL')); endif; ?></span><?php endif; ?></td>
 					<td data-label="<?php echo $e($t('RECORDDOCS_FILE')); ?>"><span class="dw-documents__type"><?php echo $e(strtoupper(pathinfo($item['filename'], PATHINFO_EXTENSION) ?: '–')); ?></span> <?php echo $e($size($item['size'])); ?><span class="dw-documents-muted"><?php echo $e($item['filename']); ?></span></td>
 					<td><div class="dw-record-documents__actions">
 						<a class="dw-btn" href="<?php echo $e($url('usefile', ['use' => $item['id']])); ?>"><?php echo $e($t('RECORDDOCS_DOWNLOAD')); ?></a>
