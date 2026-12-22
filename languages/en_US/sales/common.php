@@ -9,7 +9,7 @@
 	'DELIVERY_ORDER' => 'Delivery order',
 	'DELIVERY_ORDERS' => 'Delivery orders',
 	'INVOICE' => 'Invoice',
-	'INVOICES' => 'Inovices',
+	'INVOICES' => 'Invoices',
 	'REMINDER' => 'Reminder',
 	'REMINDERS' => 'Reminders',
 	'SALESORDER' => 'Sales order',

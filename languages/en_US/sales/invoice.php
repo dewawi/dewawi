@@ -6,7 +6,7 @@
 	'ACTIONS_GENERATE_INVOICE' => 'Generate invoice',
 	//Invoices
 	'INVOICE' => 'Invoice',
-	'INVOICES' => 'Inovices',
+	'INVOICES' => 'Invoices',
 	'INVOICES_ID' => 'ID',
 	'INVOICES_INVOICE_ID' => 'Invoice ID',
 	'INVOICES_NEW_INVOICE' => 'New invoice',
