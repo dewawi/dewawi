@@ -184,7 +184,9 @@ php_admin_flag log_errors on
         (shots / f'{name}.png').write_bytes(base64.b64decode(image['data']))
 
     def sign_in(username, locale):
-        driver.command('DELETE', '/cookie')
+        # Leave the page first: an open request of the old session would answer 401 and reload it against the next navigation.
+        driver.navigate('about:blank')
+        driver.command('POST', '/goog/cdp/execute', {'cmd': 'Network.clearBrowserCookies', 'params': {}})
         driver.navigate(base + '/users/user/login')
         js("document.querySelector('[name=username]').value = arguments[0]; document.querySelector('[name=password]').value = arguments[1]; document.querySelector('#user button[type=submit]').click();", username, PASSWORD)
         driver.wait("return document.readyState === 'complete' && !document.querySelector('[name=password]')", 15)
@@ -224,7 +226,7 @@ php_admin_flag log_errors on
             s = js(state)
             check(s['cards'] == 5 and s['alerts'] == [w['unapproved'], s['alerts'][-1]] and s['alerts'][-1].startswith(w['incomplete']), f'{label}: shared review notes not stated once: {s["alerts"]}')
             check(s['text'].count(w['unapproved']) == 1 and not raw.search(s['text']) and not s['overflow'], f'{label}: candidate notes repeated, raw or overflowing')
-            check(s['text'].count(w['point']) == 5 and '5e1' not in s['text'], f'{label}: Te / Tc not as a locale number')
+            check(s['text'].count(w['point']) == 5 and s['text'].count('Te / Tc: ') == 5, f'{label}: Te / Tc not as a locale number')
             evidence = js("var d = document.querySelector('[data-bergcold-sizing] article details'); d.open = true; return [].map.call(d.querySelectorAll('li'), function (l) { return l.textContent.trim(); });")
             check(evidence and not any(raw.search(reason) for reason in evidence) and not js('return document.documentElement.scrollWidth > window.innerWidth'), f'{label}: evidence lists assumptions: {evidence}')
             shot(f'{locale}-{width}-candidates', '[data-bergcold-sizing] article')

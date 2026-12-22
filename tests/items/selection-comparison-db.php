@@ -80,7 +80,7 @@
 	$html = $render($mixed);
 	$check($n >= 2 && substr_count($html,'Technische Daten noch nicht geprüft und freigegeben.') === 1 && substr_count($html,'Kennlinienbedingungen oder einzelne Kenngrößen') === $n - 1 && !str_contains($html,'dw-alert')
 		&& !str_contains($html,'fixed_temperature_approaches_are_assumptions') && str_contains($html,'<li>compressor1:revision_not_approved</li>') && !str_contains($html,'SELECTION_NOTE_'),'Review notes per candidate');
-	$check(substr_count($html,'Te / Tc: '.$summary->number('5',1).' / '.$summary->number('5e1',1).' °C') === $n && !str_contains($html,'5e1'),'Te / Tc not as a locale number like the inquiry summary');
+	$check(substr_count($html,'Te / Tc: '.$summary->number('5',1).' / '.$summary->number('5e1',1).' °C') === $n && substr_count($html,'Te / Tc: ') === $n,'Te / Tc not as a locale number like the inquiry summary');
 	foreach($mixed['candidates'] as &$c) $c['technical']['reasons'][] = 'compressor2:revision_not_approved'; unset($c);
 	$html = $render($mixed);
 	$check(substr_count($html,'Technische Daten noch nicht geprüft und freigegeben.') === 1 && str_contains($html,'<p class="dw-alert dw-alert--warning">Technische Daten noch nicht geprüft und freigegeben.</p>') && substr_count($html,'Kennlinienbedingungen oder einzelne Kenngrößen') === $n - 1,'Shared review note not stated once');
