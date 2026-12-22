@@ -351,6 +351,30 @@ class Mail_Service_Links
 	}
 
 	/**
+	 * Open mail matters of an object for its record (the contact, process or document overview): the assigned messages
+	 * (for a contact also those of its contact persons and documents, as history()) that the open view of the inbox lists
+	 * for this user, in its order: due, urgent, to answer, to do, waiting, to check; done ones never. Only messages the user
+	 * may read, with the object's view permission; a private reminder counts only for the member who set it. Reads stored
+	 * states only (no AI call, nothing changed). The number and at most $limit rows (1 to 10). Per row, rank:
+	 * Mail_Model_Inbox::OPEN_RANKS; deadline: the day people confirmed or the AI named (Y-m-d); followup: the earliest
+	 * follow-up day of the team or the user's own reminder; need, waitingon: as people set them (Mail_Service_Follow);
+	 * worker: who works on it in a shared mailbox. A row opens as mail/index/message/id/{id} (with origin "type:id" for the way back).
+	 * @param array{type: string, id: int} $object
+	 * @return array{total: int, rows: list<array{id: int, subject: ?string, fromname: ?string, fromaddress: ?string, receivedutc: string, mailbox: string, rank: string, deadline: ?string, followup: ?string, need: ?string, waitingon: ?string, worker: ?string}>}
+	 */
+	public function matters(array $object, int $limit = 3): array
+	{
+		$conditions = $this->objectLinks($object);
+		if (!$conditions) return ['total' => 0, 'rows' => []];
+		$assigned = 'm.id IN (SELECT l.mailmessageid FROM mailmessagelink l WHERE ' . $this->db->quoteInto('l.clientid = ?', $this->clientId) . ' AND (' . implode(' OR ', $conditions) . '))';
+		$open = (new Mail_Model_Inbox())->assigned($assigned, new DateTimeZone(date_default_timezone_get()), max(1, min(10, $limit)));
+		$rows = array_map(fn(array $row) => ['id' => (int)$row['id'], 'subject' => $row['subject'], 'fromname' => $row['fromname'], 'fromaddress' => $row['fromaddress'],
+			'receivedutc' => $row['receivedutc'], 'mailbox' => $row['mailbox'], 'rank' => Mail_Model_Inbox::OPEN_RANKS[(int)$row['openrank']], 'deadline' => $row['duedate'], 'followup' => $row['followup'],
+			'need' => $row['need'], 'waitingon' => $row['waitingon'], 'worker' => $row['mailboxtype'] === 'shared' && $row['workstate'] === 'progress' ? $row['workname'] : null], $open['rows']);
+		return ['total' => $open['total'], 'rows' => $rows];
+	}
+
+	/**
 	 * Details of mailbox messages of a history page, keyed by ID: still only those the user may read; "via" names the
 	 * assigned objects in between (for a contact: the contact person or document the message is assigned to).
 	 */

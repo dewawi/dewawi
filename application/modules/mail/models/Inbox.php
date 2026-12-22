@@ -502,6 +502,20 @@ class Mail_Model_Inbox
 		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone)->having('openrank <= 3'), $zone, $filter, self::FIRST, 0);
 	}
 
+	/**
+	 * Open matters among the messages $assigned names (Mail_Service_Links::matters()): the open view of the INBOX of the
+	 * user's mailboxes narrowed to them, with its ranks and order, as the list shows them; the number and the first $limit.
+	 * @param string $assigned SQL condition on m (built from fixed parts and IDs only)
+	 * @return array{total: int, rows: array}
+	 */
+	public function assigned(string $assigned, DateTimeZone $zone, int $limit): array
+	{
+		$filter = ['view' => 'open'] + self::filter([]);
+		$select = $this->scoped(null, null, $filter, $zone)->where($assigned);
+		$total = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
+		return ['total' => $total, 'rows' => $total ? $this->rows($select, $zone, $filter, $limit, 0) : []];
+	}
+
 	// Rows of a list (messages(), first()); $zone set: with the rank, reason and order of the open view.
 	private function rows(Zend_Db_Select $select, ?DateTimeZone $zone, array $filter, int $limit, int $offset): array
 	{

@@ -1033,6 +1033,18 @@ message without an access notice. The general list *Kontakte → Nachrichten* is
 message in an IMAP Sent folder is listed as a mailbox message of its own: DEWAWI stores no
 reliable identity linking it to the sending record, so it is not merged.
 
+**Open matters of a record.** `Mail_Service_Links::matters($object, $limit = 3)` gives the record pages
+(contact overview, processes, documents) the open mail matters of a record: the assigned messages,
+for a contact also those of its contact persons and records as in the history, that the open view of
+the inbox ([Was ist offen?](#was-ist-offen-und-aufräumen-e42)) lists for the user, with its rank
+(due, urgent, to answer, to do, waiting, to check) and order, and their number; at most 10 rows. It uses
+the same rules as the history: only messages the user may read now (membership, INBOX and released
+folders, personal mailboxes for their owner), only with the record's view permission and tenant; a
+private reminder counts only for the member who set it, done messages never. It reads stored states
+only: no AI request, nothing is marked, moved or changed, and a fixed number of bounded queries
+(a count and one page). A user without a mailbox gets none; without a signed-in user and tenant
+(`DEEC_Mail_Access::context()`) the service refuses, as for the history.
+
 **Conversations.** *Unterhaltung (n Nachrichten)* on the message page lists the messages
 connected through `messageid`, `inreplyto` and `threadreferences` in the user's visible
 mailboxes and folders, ordered by receipt (replies retrieved before the original included).

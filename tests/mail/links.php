@@ -408,4 +408,56 @@ $after = $protected();
 $after[0] = array_filter($after[0], fn($row) => !in_array((int)$row['id'], [$task, $supplier, $first, $second, $person, $stranger, $copy], true));
 $expected = array_filter($before[0], fn($row) => !in_array((int)$row['id'], [$task, $supplier], true));
 check(array_values($after[0]) === array_values($expected) && $after[1] === $before[1] && $after[2] === $before[2] && $after[3] === $before[3], 'Work state, read states and documents unchanged');
+
+// A15: open mail matters of a record (matters()): the open view of the inbox narrowed to the assigned messages. Starts
+// from messages without any open state, then sets each kind of matter as people do.
+$mail->query("UPDATE mailmessage SET seenatimport = 1, workstate = NULL, workuserid = NULL, mark = NULL WHERE clientid = 1");
+$mail->query('UPDATE mailmessageuser SET seen = 1 WHERE clientid = 1');
+$mail->query('DELETE FROM mailfollow WHERE clientid = 1');
+$quote = ['type' => 'quote', 'id' => 6001];
+check($as(1101)->matters($quote) === ['total' => 0, 'rows' => []] && $as(1101)->matters(['type' => 'contact', 'id' => 5001])['total'] === 0, 'Read and handled assigned messages are no open matter');
+$follow = static function (int $mailbox, int $id, int $user, array $values) use ($mail, $now): void {
+	$mail->insert('mailfollow', $values + ['clientid' => 1, 'mailboxid' => $mailbox, 'mailmessageid' => $id, 'userid' => $user, 'revision' => 1, 'changedby' => 1101, 'changed' => $now]);
+};
+$assign = static function (int $id) use ($as, $state, $quote): void { $as(1101)->change($id, $state(1101, $id), [[$quote['type'], $quote['id']]], []); };
+$mail->update('mailmessage', ['workstate' => 'open'], ['id = ?' => $request]);
+$follow($info, $reply, 0, ['need' => 'reply']);
+$matter = [];
+foreach (['due' => [$info, []], 'mine' => [$info, []], 'done' => [$info, ['workstate' => 'done']], 'other' => [$buy, []], 'personal' => [$own, ['mark' => 'important']]] as $name => [$mailbox, $values]) {
+	$matter[$name] = $message($mailbox, $values + ['subject' => 'Matter ' . $name, 'seenatimport' => 1]);
+	$assign($matter[$name]);
+}
+$follow($info, $matter['due'], 0, ['followup' => '2026-01-05']);
+$follow($info, $matter['mine'], 1102, ['followup' => '2099-01-04']);
+$follow($info, $matter['done'], 0, ['need' => 'reply']);
+$follow($buy, $matter['other'], 0, ['need' => 'waiting', 'waitingon' => 'customer']);
+$snapshot = static fn() => [$mail->fetchAll('SELECT * FROM mailmessage WHERE clientid = 1 ORDER BY id'), $mail->fetchAll('SELECT * FROM mailfollow ORDER BY id'), $mail->fetchAll('SELECT * FROM mailmessageuser ORDER BY clientid, mailmessageid, userid'),
+	$mail->fetchAll('SELECT * FROM mailmessagelink ORDER BY id'), $mail->fetchAll('SELECT * FROM mailai ORDER BY id')];
+$before = $snapshot();
+$open = $as(1101)->matters($quote);
+check($open['total'] === 5 && $ids($open['rows']) === [$matter['due'], $reply, $matter['personal']] && array_column($open['rows'], 'rank') === ['due', 'reply', 'work'],
+	'Most pressing first, at most three, with the number of all: ' . json_encode([$open['total'], $ids($open['rows']), array_column($open['rows'], 'rank')]));
+check($open['rows'][0]['followup'] === '2026-01-05' && $open['rows'][1]['need'] === 'reply' && $open['rows'][0]['mailbox'] === 'Info' && $open['rows'][0]['subject'] === 'Matter due', 'A row names its day, the need and the mailbox');
+$all = $as(1101)->matters($quote, 50);
+check($ids($all['rows']) === [$matter['due'], $reply, $matter['personal'], $request, $matter['other']] && $all['rows'][4]['rank'] === 'waiting' && $all['rows'][4]['waitingon'] === 'customer'
+	&& count($as(1101)->matters($quote, 0)['rows']) === 1, 'The order of the open view; the limit stays between 1 and 10: ' . json_encode($ids($all['rows'])));
+check(!in_array($matter['done'], $ids($all['rows']), true) && !in_array($matter['mine'], $ids($all['rows']), true), 'Done ones never; a colleague\'s private reminder is no matter of this user');
+$colleague = $as(1102)->matters($quote, 10);
+check($ids($colleague['rows']) === [$matter['due'], $reply, $request, $matter['mine']] && $colleague['rows'][3]['rank'] === 'waiting' && $colleague['rows'][3]['followup'] === '2099-01-04',
+	'The colleague sees the shared matters and their own reminder, not the personal mailbox or the mailbox they are no member of: ' . json_encode($ids($colleague['rows'])));
+check($ids($as(1101)->matters(['type' => 'contact', 'id' => 5001], 10)['rows']) === $ids($all['rows']), 'The contact lists the matters of its documents once each');
+check($as(1105)->matters($quote)['total'] === 0 && $as(1104, 1, 1)->matters($quote)['total'] === 0, 'Without the view of the quote, or without membership (administrator), nothing');
+check($as(1201, 2)->matters($quote)['total'] === 0 && $as(1301, 3)->matters($quote)['total'] === 0, 'Nothing for the child or a foreign tenant');
+check($as(1106)->matters($quote) === ['total' => 0, 'rows' => []], 'With the view of the quote but no mailbox, nothing');
+$links = $as(1101);
+$db->getProfiler()->setEnabled(true);
+$db->getProfiler()->clear();
+$mailQueries = $mail->getProfiler();
+$mailQueries->setEnabled(true);
+$mailQueries->clear();
+$links->matters(['type' => 'contact', 'id' => 5001]);
+check($mailQueries->getTotalNumQueries() + $db->getProfiler()->getTotalNumQueries() <= 12, 'A bounded number of queries: ' . ($mailQueries->getTotalNumQueries() + $db->getProfiler()->getTotalNumQueries()));
+$db->getProfiler()->setEnabled(false);
+$mailQueries->setEnabled(false);
+check($snapshot() === $before, 'Reading the matters changes nothing');
 echo "PASS: $checks assignment, suggestion, capture, rights, history and conversation checks\n";
