@@ -202,7 +202,7 @@ check(fails(fn() => $admin()->ai($info, 'auto', true)) === 'none' && $db->fetchO
 $first = $import($info, 'Erste neue Anfrage nach dem Einschalten');
 check(($job($first)['state'] ?? null) === 'waiting' && $job($first)['origin'] === 'auto' && $job($first)['rawsha256'] === $db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$first]), 'Switching from off to automatic: the next arrival gets a work item bound to its source');
 check($job($import($info, 'Bestand', 'x', false)) === null && $job($import($info, 'Eigene Antwort', 'x', true, 1, 'Info <INFO@ai.test>')) === null, 'No work item for stock (no open decision) or own messages');
-check(fails(fn() => $admin()->ai($info, 'manual', false)) === 'none' && $job($first)['state'] === 'discarded', 'On request only: automatic waiting work is dropped');
+check(fails(fn() => $admin()->ai($info, 'manual', false)) === 'none' && $job($first)['state'] === 'discarded' && $job($first)['error'] === 'mode', 'On request only: automatic waiting work is dropped (reason mode)');
 check(fails(fn() => $admin()->ai($info, 'manual', false)) === 'none' && (int)$db->fetchOne("SELECT COUNT(*) FROM mailboxlog WHERE mailboxid = ? AND action = 'ai_manual'", [$info]) === 1, 'A repeated mode change is not logged again');
 $log = $db->fetchAll("SELECT action, actor FROM mailboxlog WHERE mailboxid = ? AND action LIKE 'ai\\_%' ORDER BY id", [$info]);
 check($log === [['action' => 'ai_auto', 'actor' => '1555'], ['action' => 'ai_manual', 'actor' => '1555']], 'Mode changes logged with the administrator: ' . json_encode($log));
@@ -268,6 +268,7 @@ $db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $info, 'userid 
 $fake->sent = [];
 $result = $worker()->run(fn() => $fake);
 check($fake->sent === [] && $job($doneRequest)['state'] === 'discarded' && $job($left)['state'] === 'discarded' && $job($gone)['state'] === 'discarded' && $job($revoked)['state'] === 'discarded', 'Dropped before transfer: done, moved, removed, requester without permission');
+check(array_map(fn(int $m) => $job($m)['error'], [$doneRequest, $left, $gone, $revoked]) === ['handled', 'moved', 'removed', 'rights'], 'Each drop keeps its reason: ' . json_encode(array_map(fn(int $m) => $job($m)['error'], [$doneRequest, $left, $gone, $revoked])));
 $db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $info, 'userid = ?' => 1553]);
 // Re-checks before the takeover: changes during the call
 foreach (['off' => fn(int $m) => $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => $info]), 'moved' => fn(int $m) => $db->update('mailmessage', ['folder' => 'Archiv'], ['id = ?' => $m]),
@@ -284,6 +285,7 @@ foreach (['off' => fn(int $m) => $db->update('mailbox', ['aimode' => 'off'], ['i
 	$fake->during = null;
 	check(in_array($job($m)['state'], ['discarded', 'waiting', 'done'], true) && ($job($m)['state'] !== 'done' || $case === 'requested again') && ($case === 'requested again' ? (int)$job($m)['generation'] === 2 : $result['calls'] === 1 && $job($m)['summary'] === null),
 		"Late result ignored ($case): " . json_encode([$result, $job($m)]));
+	if ($job($m)['state'] === 'discarded') check($job($m)['error'] === ['off' => 'mode', 'moved' => 'moved', 'tenant' => 'access', 'member' => 'rights'][$case], "Late result dropped with its reason ($case): {$job($m)['error']}");
 	if ($case === 'member') $db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $info, 'userid' => 1552, 'canwork' => 1, 'created' => $now]);
 }
 $release();
@@ -382,7 +384,7 @@ $result = $worker()->run(fn() => $fake);
 $release();
 $fake->sent = [];
 $worker()->run(fn() => $fake);
-check($result['stopped'] === 'disabled' && $job($waiting)['state'] === 'discarded' && $fake->sent === [], 'Disabled service: waiting work dropped, never sent after enabling again');
+check($result['stopped'] === 'disabled' && $job($waiting)['state'] === 'discarded' && $job($waiting)['error'] === 'access' && $fake->sent === [], 'Disabled service: waiting work dropped (reason access), never sent after enabling again');
 $hidden = $import($info, 'Ergebnis vor dem Abschalten');
 $worker()->run(fn() => $fake);
 $admin()->ai($info, 'off', false);
@@ -452,7 +454,7 @@ $history = static fn() => $db->fetchCol("SELECT action FROM mailboxlog WHERE mai
 $db->query('UPDATE mailmessage SET uidvalidity = NULL, uid = NULL WHERE mailboxid = ?', [$team]);
 $service->save($team, 'shared', ['name' => 'KI Team', 'address' => 'ai@mail.test', 'imaphost' => 'mail.test', 'imapport' => $ports['main'], 'imapsecurity' => 'tls', 'imapuser' => $accounts['aiother']['user'],
 	'password' => $accounts['aiother']['password']], '127.0.0.1');
-check($db->fetchOne('SELECT aimode FROM mailbox WHERE id = ?', [$team]) === 'off' && $job($arrival)['state'] === 'discarded' && $history() === ['ai_auto', 'ai_account'], 'Account change: AI hints off, waiting work dropped, logged: ' . json_encode($history()));
+check($db->fetchOne('SELECT aimode FROM mailbox WHERE id = ?', [$team]) === 'off' && $job($arrival)['state'] === 'discarded' && $job($arrival)['error'] === 'mode' && $history() === ['ai_auto', 'ai_account'], 'Account change: AI hints off, waiting work dropped, logged: ' . json_encode($history()));
 
 // --- E4.1a: own access per tenant (Admin > Künstliche Intelligenz) ---
 // Synthetic keys only; the real provider is built and opened here but never sent (stand-ins answer instead).
@@ -530,7 +532,7 @@ $settings("[ai]\nenabled = 0\n");
 $state = $setup()->state();
 check(array_column($state['released'], 'name') === ['Info'] && $state['waiting'] === 2 && $state['stop'] === 'operator', 'The page names the released mailbox and the 2 open checks beforehand');
 check(fails(fn() => $setup()->save(0, $keyA, true, '50')) === 'none' && $access(1)['source'] === 'own' && $db->fetchOne('SELECT aimode FROM mailbox WHERE id = ?', [$info]) === 'off'
-	&& $job($oldWaiting)['state'] === 'discarded' && $job($oldQueued)['state'] === 'discarded' && $db->fetchOne('SELECT state FROM mailaibulk WHERE id = ?', [$oldBulk]) === 'stopped'
+	&& $job($oldWaiting)['state'] === 'discarded' && $job($oldQueued)['state'] === 'discarded' && $job($oldWaiting)['error'] === 'access' && $job($oldQueued)['error'] === 'access' && $db->fetchOne('SELECT state FROM mailaibulk WHERE id = ?', [$oldBulk]) === 'stopped'
 	&& $logged(1) === ['created', 'key_stored', 'enabled'] && $db->fetchOne("SELECT actor FROM mailboxlog WHERE mailboxid = ? ORDER BY id DESC LIMIT 1", [$info]) === '1555',
 	'First own entry during a stop: mailbox off and logged, open work and the check of existing messages dropped');
 $settings("[ai]\nenabled = 1\nclients[] = 1\ncalls_per_run = 5\ncalls_per_day = 50\n");
@@ -551,7 +553,7 @@ check($opened === [[1, 'own', $keyA], [2, 'own', $keyB]] && $result['blocked'] =
 	&& count($fakes[1]->sent) === 1 && count($fakes[2]->sent) === 2, 'Each tenant with its own key; a rejected key pauses only its tenant: ' . json_encode([$result, $opened]));
 check(array_keys(Mail_Service_AiWorker::pauses($db)) === [1] && Mail_Service_AiWorker::delay($db, 1) === 'paused' && Mail_Service_AiWorker::delay($db, 2) === null, 'Pause per access');
 // A new key ends the pause of its tenant and drops what waited for the old one.
-check(fails(fn() => $setup()->save(1, $keyC, true, '50')) === 'none' && $job($m1)['state'] === 'discarded' && Mail_Service_AiWorker::pauses($db) === [] && $logged(1) === ['created', 'key_stored', 'enabled', 'key_replaced'], 'Key replaced: pause ended, old work dropped');
+check(fails(fn() => $setup()->save(1, $keyC, true, '50')) === 'none' && $job($m1)['state'] === 'discarded' && $job($m1)['error'] === 'access' && Mail_Service_AiWorker::pauses($db) === [] && $logged(1) === ['created', 'key_stored', 'enabled', 'key_replaced'], 'Key replaced: pause ended, old work dropped');
 check(fails(fn() => $setup()->save($revision(1), '', false, '50')) === 'none' && fails(fn() => $setup()->save($revision(1), '', true, '40')) === 'none'
 	&& $db->fetchOne('SELECT aimode FROM mailbox WHERE id = ?', [$info]) === 'manual' && array_slice($logged(1), -3) === ['disabled', 'enabled', 'limit'], 'A new key, a pause and a new limit keep the mailbox modes');
 // Daily limit of the own access: reached, lowered below the usage, attempts counted, earlier usage kept.
@@ -585,14 +587,14 @@ foreach (['key' => fn() => $setup(1558, 2)->save($revision(2), $keyA, true, '5')
 	$fakes[2]->during = static function () use ($change, &$fakes): void { $fakes[2]->during = null; $change(); };
 	$result = $worker()->run($factory);
 	$expected = $case === 'limit' ? 'done' : 'discarded';
-	check($job($m)['state'] === $expected && ($expected === 'done' || $job($m)['summary'] === null) && $usage(2) === $calls + 1 && $result['calls'] === 1, "Change during the call ($case): " . json_encode([$result, $job($m)['state']]));
+	check($job($m)['state'] === $expected && ($expected === 'done' ? $job($m)['error'] === null : $job($m)['summary'] === null && $job($m)['error'] === 'access') && $usage(2) === $calls + 1 && $result['calls'] === 1, "Change during the call ($case): " . json_encode([$result, $job($m)['state']]));
 }
 check($access(2)['keyid'] !== null && $secret(Mail_Service_Ai::provider($db, 2, $access(2)['keyid'])) === $keyA && !$worker()->run($factory)['calls'], 'The next run uses the new key; dropped work is not revived');
 // Removal: no fallback to the operator's release, even when the operator lists the tenant.
 $release();
 $m = $import($child, 'Vor dem Entfernen', 'Bitte um Rückruf.', false, 2); $inbox(1556, 2)->analyse($m, false);
 check(fails(fn() => $setup(1558, 2)->remove($revision(2), false)) === 'ADMIN_AI_REMOVE_CONFIRM' && $row(2)['credential'] !== null, 'Removal needs the confirmation');
-check(fails(fn() => $setup(1558, 2)->remove($revision(2), true)) === 'none' && $row(2)['credential'] === null && (int)$row(2)['enabled'] === 0 && $job($m)['state'] === 'discarded'
+check(fails(fn() => $setup(1558, 2)->remove($revision(2), true)) === 'none' && $row(2)['credential'] === null && (int)$row(2)['enabled'] === 0 && $job($m)['state'] === 'discarded' && $job($m)['error'] === 'access'
 	&& $access(2)['source'] === 'own' && !$access(2)['active'] && array_slice($logged(2), -2) === ['key_removed', 'disabled'], 'Removed: off, no fallback, waiting work dropped');
 check(fails(fn() => $setup(1558, 2)->save($revision(2), '', true, '5')) === 'ADMIN_AI_KEY_REQUIRED' && fails(fn() => $setup(1558, 2)->remove($revision(2), true)) === 'ADMIN_AI_KEY_NONE'
 	&& fails(fn() => $setup(1558, 2)->test($revision(2))) === 'ADMIN_AI_KEY_NONE', 'Without a key: no activation, no removal, no test');
@@ -612,7 +614,7 @@ $opened = [];
 putenv('DEWAWI_MAIL_AI_KEY_FILE=' . BASE_PATH . '/configs/mail-ai.key');
 $result = $worker()->run($factory);
 putenv('DEWAWI_MAIL_AI_KEY_FILE');
-check($result['blocked'] === [] && $result['discarded'] === 1 && $job($m8)['state'] === 'discarded' && $job($m9)['state'] === 'done' && array_unique(array_column($opened, 0)) === [2],
+check($result['blocked'] === [] && $result['discarded'] === 1 && $job($m8)['state'] === 'discarded' && $job($m8)['error'] === 'access' && $job($m9)['state'] === 'done' && array_unique(array_column($opened, 0)) === [2],
 	'No access without an own entry, whatever mail.ini or the environment name: ' . json_encode($result));
 // The operator stops every analysis: no call, no test, the reason is shown; a missing section or comments are no stop.
 $settings("[ai]\nenabled = 0\nclients[] = 1\n");
@@ -781,7 +783,7 @@ check($inbox(1552)->bulkStop($stockBox) === 10 && $jobs("state = 'queued'") === 
 $state = $progress();
 check($state['state'] === 'stopped' && $state['finished'] !== null && $state['skipped'] === 10 && $state['remaining'] === 1, 'Progress of the stopped check: ' . json_encode($state));
 $result = $worker()->run(fn() => $fake);
-check($result['calls'] === 2 && $job($keep)['state'] === 'done' && $job($requested)['state'] === 'done' && $jobs("state = 'discarded' AND origin = 'bulk'") === 10, 'After the stop only the new arrival and the requested check are sent');
+check($result['calls'] === 2 && $job($keep)['state'] === 'done' && $job($requested)['state'] === 'done' && $jobs("state = 'discarded' AND origin = 'bulk' AND error = 'stopped'") === 10, 'After the stop only the new arrival and the requested check are sent');
 // The dropped ones are unchecked again and may be started anew, in a new generation.
 $offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
 check($offer['count'] === 11 && $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest']) === 11 && $jobs("state = 'queued' AND generation = 2") === 10 && $bulks("state = 'active'") === 1, 'Dropped messages start anew');
@@ -801,14 +803,15 @@ $db->update('mailmessage', ['folder' => 'Archiv'], ['id = ?' => $moved]);
 $db->update('mailmessage', ['serverremoved' => $now], ['id = ?' => $gone]);
 $sent = count($fake->sent);
 $result = $worker()->run(fn() => $fake);
-check($job($moved)['state'] === 'discarded' && $job($gone)['state'] === 'discarded' && $result['calls'] === 2 && count($fake->sent) === $sent + 2 && $result['discarded'] === 2, 'Moved and removed messages are skipped without a call');
+check($job($moved)['state'] === 'discarded' && $job($gone)['state'] === 'discarded' && $job($moved)['error'] === 'moved' && $job($gone)['error'] === 'removed' && $result['calls'] === 2 && count($fake->sent) === $sent + 2 && $result['discarded'] === 2, 'Moved and removed messages are skipped without a call');
 $db->update('mailmessage', ['folder' => 'INBOX', 'serverremoved' => null], ['id IN (?)' => [$moved, $gone]]);
 // Rights revoked: the check of that editor stops before the next transfer; a result of a call under way is dropped.
 $release(50, 10);
 $db->query('DELETE FROM mailaiusage');
 $db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $stockBox, 'userid = ?' => 1551]);
 $result = $worker()->run(fn() => $fake);
-check($result['calls'] === 0 && $jobs("state = 'queued'") === 0 && $bulks("state = 'active'") === 0, 'Rights of the starting editor revoked: stopped before any transfer');
+check($result['calls'] === 0 && $jobs("state = 'queued'") === 0 && $bulks("state = 'active'") === 0 && $result['discarded'] > 0
+	&& $jobs("state = 'discarded' AND origin = 'bulk' AND error = 'rights'") === $result['discarded'], 'Rights of the starting editor revoked: stopped before any transfer (reason rights)');
 $db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $stockBox, 'userid = ?' => 1551]);
 $offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
 $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest']);

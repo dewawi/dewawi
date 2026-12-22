@@ -53,6 +53,12 @@ Migrationsübergang 1.2.1 → 1.2.2.
 
 ### Verbesserungen
 
+- E-Mail, KI-Prüfung: Verworfene Prüfungen nennen ihren Grund. Entfällt eine Prüfung, weil sie nicht mehr zulässig
+  oder nötig ist (etwa Nachricht inzwischen auf dem Server gelöscht, verschoben oder erledigt, Postfach, Recht oder
+  KI-Zugang geändert, Prüfung vorhandener Nachrichten gestoppt), zeigt die Nachricht den Grund und den möglichen
+  nächsten Schritt; die Seite *Künstliche Intelligenz* listet die verworfenen Prüfungen der letzten 30 Tage nach
+  Grund, getrennt von technischen Fehlern. Nichts wird automatisch wiederholt; vor 1.2.2 verworfene Prüfungen
+  bleiben ohne Grund. Siehe [Verworfene Prüfungen](docs/mail-inbox.md#dropped-checks).
 - Website-Verwaltung verständlicher: Der Bereich heißt durchgehend „Websites“, die Liste zeigt Name, Adresse,
   Betriebsart und Online-Status statt Logo, Fußzeile, Absender, Zeitzone und Sprachcode. Blocktypen tragen
   verständliche Namen („Titelbereich“, „Hinweis mit Schaltfläche“, „Bild mit Text“, „Kacheln“ …) mit kurzer

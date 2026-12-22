@@ -800,7 +800,7 @@ class Mail_Service_Mailbox
 			$this->db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND mailboxid = ? AND state = 'active'", [$now, $this->userId, $this->clientId, $id]);
 			Mail_Service_Ai::suggestions($this->db, $this->clientId, [$id], null);
 		}
-		$this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid = ? AND state IN ('queued', 'waiting', 'running')" . ($mode === 'manual' ? " AND origin = 'auto'" : ''),
+		$this->db->query("UPDATE mailai SET state = 'discarded', error = 'mode', detail = NULL, finished = ? WHERE clientid = ? AND mailboxid = ? AND state IN ('queued', 'waiting', 'running')" . ($mode === 'manual' ? " AND origin = 'auto'" : ''),
 			[$now, $this->clientId, $id]);
 	}
 

@@ -1143,7 +1143,7 @@ class Mail_Model_Inbox
 			if ($ids !== '') {
 				$now = gmdate('Y-m-d H:i:s');
 				$this->db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE id IN ($ids)", [$now, $this->userId]);
-				$dropped = $this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND bulkid IN ($ids) AND origin = 'bulk' AND state IN ('queued', 'waiting')",
+				$dropped = $this->db->query("UPDATE mailai SET state = 'discarded', error = 'stopped', detail = NULL, finished = ? WHERE clientid = ? AND bulkid IN ($ids) AND origin = 'bulk' AND state IN ('queued', 'waiting')",
 					[$now, $this->clientId])->rowCount();
 			}
 			$this->db->commit();

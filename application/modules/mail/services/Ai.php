@@ -105,7 +105,7 @@ final class Mail_Service_Ai
 		$db->fetchCol("SELECT id FROM mailbox WHERE clientid = ? AND id IN ($in) ORDER BY id FOR UPDATE", [$clientId]);
 		$now = gmdate('Y-m-d H:i:s');
 		$db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND mailboxid IN ($in) AND requestedby = ? AND state = 'active'", [$now, $actor, $clientId, $userId]);
-		$dropped = $db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid IN ($in) AND requestedby = ? AND origin IN ('manual', 'bulk', 'select') AND state IN ('queued', 'waiting', 'running')",
+		$dropped = $db->query("UPDATE mailai SET state = 'discarded', error = 'rights', detail = NULL, finished = ? WHERE clientid = ? AND mailboxid IN ($in) AND requestedby = ? AND origin IN ('manual', 'bulk', 'select') AND state IN ('queued', 'waiting', 'running')",
 			[$now, $clientId, $userId])->rowCount();
 		self::suggestions($db, $clientId, $mailboxes, $userId);
 		if ($mailboxId !== null) return $dropped;
@@ -113,7 +113,7 @@ final class Mail_Service_Ai
 		if (!$own) return $dropped;
 		$in = implode(',', $own);
 		$db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND mailboxid IN ($in) AND state = 'active'", [$now, $actor, $clientId]);
-		$dropped += $db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND mailboxid IN ($in) AND state IN ('queued', 'waiting', 'running')", [$now, $clientId])->rowCount();
+		$dropped += $db->query("UPDATE mailai SET state = 'discarded', error = 'rights', detail = NULL, finished = ? WHERE clientid = ? AND mailboxid IN ($in) AND state IN ('queued', 'waiting', 'running')", [$now, $clientId])->rowCount();
 		self::suggestions($db, $clientId, $own, null);
 		foreach ($db->fetchCol("SELECT id FROM mailbox WHERE clientid = ? AND id IN ($in) AND aimode <> 'off'", [$clientId]) as $id) {
 			$db->update('mailbox', ['aimode' => 'off'], ['clientid = ?' => $clientId, 'id = ?' => (int)$id]);

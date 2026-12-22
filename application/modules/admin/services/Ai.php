@@ -66,9 +66,12 @@ final class Admin_Service_Ai
 		// Messages without a result by their current state, apart from the calls per day: one message may have had several attempts.
 		$open = array_map('intval', $this->db->fetchPairs("SELECT state, COUNT(*) FROM mailai WHERE clientid = ? AND state IN ('failed', 'manual') AND checked IS NULL GROUP BY state", [$this->clientId]));
 		// The same messages by cause and the day of their last attempt: an unusable answer apart from a message that was never
-		// sent (manual: credentials, only an attachment, no text), most frequent first.
-		$causes = $this->db->fetchAll("SELECT state, IF(COALESCE(detail, '') = '', error, CONCAT(error, '.', detail)) AS reason, COUNT(*) AS total, MAX(COALESCE(finished, requested)) AS last FROM mailai"
-			. " WHERE clientid = ? AND state IN ('failed', 'manual') AND checked IS NULL GROUP BY state, reason ORDER BY state, total DESC, reason", [$this->clientId]);
+		// sent (manual: credentials, only an attachment, no text), most frequent first. Checks dropped in the last 30 days
+		// (discarded: no longer allowed or needed, Mail_Service_AiWorker::SKIPPED) by their reason, unrecorded before 1.2.2.
+		$causes = $this->db->fetchAll("SELECT state, IF(state = 'discarded', " . Mail_Service_AiWorker::skipped() . ", IF(COALESCE(detail, '') = '', error, CONCAT(error, '.', detail))) AS reason,"
+			. ' COUNT(*) AS total, MAX(COALESCE(finished, requested)) AS last FROM mailai a'
+			. " WHERE clientid = ? AND checked IS NULL AND (state IN ('failed', 'manual') OR state = 'discarded' AND COALESCE(finished, requested) >= ?) GROUP BY state, reason ORDER BY state, total DESC, reason",
+			[$this->clientId, gmdate('Y-m-d H:i:s', time() - 30 * 86400)]);
 		$pause = Mail_Service_AiWorker::pauses($this->db)[$this->clientId] ?? null;
 		return ['client' => (string)$this->db->fetchOne('SELECT company FROM client WHERE id = ?', [$this->clientId]), 'stop' => $settings['stop'], 'access' => $access,
 			'test' => $access['source'] === 'own' && $access['stored'] ? $row : ['testresult' => null, 'tested' => null],
@@ -229,7 +232,7 @@ final class Admin_Service_Ai
 	{
 		$now = gmdate('Y-m-d H:i:s');
 		$this->db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND state = 'active'", [$now, $this->userId, $this->clientId]);
-		$this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE clientid = ? AND state IN ('queued', 'waiting', 'running')", [$now, $this->clientId]);
+		$this->db->query("UPDATE mailai SET state = 'discarded', error = 'access', detail = NULL, finished = ? WHERE clientid = ? AND state IN ('queued', 'waiting', 'running')", [$now, $this->clientId]);
 		$this->db->query("UPDATE mailsuggest SET state = 'discarded', finished = ? WHERE clientid = ? AND state IN ('queued', 'running')", [$now, $this->clientId]);
 	}
 

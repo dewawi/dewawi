@@ -1533,6 +1533,29 @@ without a hint (can be checked again) and to be checked manually only; numbers t
 (`Mail_Service_Ai::MAX_TOKENS`, thinking included): frequent `invalid.max_tokens` are the evidence
 for raising it, other reasons point elsewhere. Counts before migration 023 have no reasons.
 
+#### Dropped checks
+
+A check that is no longer allowed or needed is dropped (`discarded`) and keeps why in `mailai.error`
+(`Mail_Service_AiWorker::SKIPPED`): `access` (the tenant's AI access changed or was switched off,
+also by an installation stop), `mailbox` (mailbox removed), `mode` (the mailbox's AI check switched
+off, set to requests only for an automatic check, or a personal mailbox no longer released),
+`rights` (the requester, or the starter of a check of existing messages, may no longer edit the
+mailbox), `stopped` (the check of existing messages was stopped), `deleted` (message deleted),
+`changed` (message retrieved anew with other content), `moved` (no longer in the inbox), `removed`
+(an automatic check or one of existing messages whose message was deleted on the server) and
+`handled` (an automatic check in a shared mailbox whose message is already done). These are not
+technical failures: most are dropped before any call; one dropped after a call (its result came too
+late) was counted as a call. Checks dropped before 1.2.2 have no reason, and none is inferred.
+
+Nothing dropped is repeated on its own. The message page names the reason; editors can request a
+check there (it counts as a call), readers learn who can, and a message outside the inbox is not
+checked. The list finds such messages with the quick filter *Nicht geprüft*; messages deleted on
+the server only together with *Auf dem Server gelöschte Nachrichten einbeziehen*. The setup page
+*Künstliche Intelligenz* lists the checks dropped in the last 30 days by reason, apart from failed
+ones, and `--mode=status` adds `skipped` (all dropped checks by reason, `unrecorded` before 1.2.2).
+For example, automatic checks of new arrivals that were deleted on the mail server before the cron
+reached them show as `removed`: there was nothing to decide any more.
+
 Below these numbers, *Nachrichten ohne Hinweis nach Ursache* lists the messages without a result by
 cause with the day of their last attempt, in two groups that are never mixed: *Fehlgeschlagen* (sent
 to the AI, the answer unusable or refused: `mailai.error` with `detail`) and *Nur manuell prüfbar*

@@ -255,7 +255,8 @@ try:
 
     # Status: no network, no content, no key.
     code, status = cli('status', extra={'DEWAWI_MAIL_AI_KEY_FILE': str(keyfile)})
-    check(code == 0 and set(status) == {'mode', 'stopped', 'model', 'calls_per_run', 'items', 'errors', 'reasons', 'suggestions', 'tenants'} and status['items'].get('discarded') == 1 and len(requests()) == before
+    check(code == 0 and set(status) == {'mode', 'stopped', 'model', 'calls_per_run', 'items', 'errors', 'reasons', 'skipped', 'suggestions', 'tenants'} and status['items'].get('discarded') == 1
+          and status['skipped'] == {'access': 1} and len(requests()) == before
           and '1' not in (status['tenants'] or {}), f'status: {status}')
 
     # E4.1a: own keys of two tenants in one run. Tenant 1 sets up its access again; its key is rejected and only it pauses,

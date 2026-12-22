@@ -23,6 +23,12 @@ final class Mail_Service_AiWorker
 	private const PAUSE = ['auth' => 900, 'tls' => 900, 'server' => 300, 'network' => 300, 'timeout' => 300];
 	// Errors of one message; any other error pauses the access of the item.
 	public const MESSAGE_ERRORS = ['invalid', 'refused', 'request'];
+	// Why a check was dropped (discarded, in error): access changed or off, mailbox removed, its mode or release ended, the
+	// requester's edit permission ended, the check of existing messages stopped, the message deleted, retrieved anew (other
+	// content), moved out of the inbox, deleted on the server or handled. Before 1.2.2 no reason was recorded.
+	public const SKIPPED = ['access', 'mailbox', 'mode', 'rights', 'stopped', 'deleted', 'changed', 'moved', 'removed', 'handled'];
+	// The reason of a dropped item in SQL, unrecorded before 1.2.2 (it then kept the error of an earlier attempt, if any).
+	public static function skipped(string $alias = 'a'): string { return "IF($alias.error IN ('" . implode("', '", self::SKIPPED) . "'), $alias.error, 'unrecorded')"; }
 	// Access changes seen while reserving one tenant's items in a run before it is left out.
 	private const CHANGES = 3;
 	// Immediate processing of what a user waits for on the message page (now()): at most this many calls at the same time
@@ -197,7 +203,8 @@ final class Mail_Service_AiWorker
 		$client = (int)$job['clientid'];
 		$message = $this->db->fetchRow('SELECT id, clientid, mailboxid, subject, bodytext, bodyhtml, attachmentcount, rawsha256, rawpath, rawsize, receivedutc FROM mailmessage WHERE clientid = ? AND id = ?',
 			[$client, (int)$job['mailmessageid']]);
-		if (!$message || !$this->allowed($job, $job['state'])) return $this->finish($job, $job['state'], ['state' => 'discarded']) ? 'discarded' : 'kept';
+		$skipped = $message ? $this->refused($job, $job['state']) : 'deleted';
+		if ($skipped !== null) return $this->finish($job, $job['state'], ['state' => 'discarded', 'error' => $skipped]) ? 'discarded' : 'kept';
 		$input = Mail_Service_Ai::input(Mail_Model_Inbox::readable($message));
 		if ($input['status'] === 'manual') return $this->finish($job, $job['state'], ['state' => 'manual', 'error' => $input['reason']]) ? 'manual' : 'kept';
 		$day = gmdate('Y-m-d');
@@ -218,7 +225,8 @@ final class Mail_Service_AiWorker
 		$job['attempts'] = (int)$job['attempts'] + 1;
 		if ($status === 'ok') {
 			// The result replaces an earlier one only now; a repeated check that fails or is dropped leaves it as it was.
-			$kept = $this->allowed($job, 'running', $access) && $this->finish($job, 'running', ['state' => 'done', 'error' => null, 'nextattempt' => null, 'checked' => gmdate('Y-m-d H:i:s'),
+			$skipped = $this->refused($job, 'running', $access);
+			$kept = $skipped === null && $this->finish($job, 'running', ['state' => 'done', 'error' => null, 'nextattempt' => null, 'checked' => gmdate('Y-m-d H:i:s'),
 				'category' => $hint['category'], 'priority' => $hint['priority'],
 				'reply' => $hint['reply'], 'summary' => $hint['summary'], 'nextstep' => $hint['nextstep'], 'deadline' => $hint['deadline'] !== '' ? $hint['deadline'] : null,
 				'omitted' => $hint['omitted'] ? implode(',', $hint['omitted']) : null,
@@ -226,7 +234,7 @@ final class Mail_Service_AiWorker
 				'truncated' => $input['truncated'] ? 1 : 0, 'model' => $provider->model(), 'version' => Mail_Service_Ai::VERSION,
 				'inputtokens' => $usage['input'] ?? null, 'outputtokens' => $usage['output'] ?? null]);
 			if ($kept) return 'done';
-			return $this->finish($job, 'running', ['state' => 'discarded']) ? 'discarded' : 'kept';
+			return $this->finish($job, 'running', ['state' => 'discarded', 'error' => $skipped]) ? 'discarded' : 'kept';
 		}
 		if (!in_array($status, self::MESSAGE_ERRORS, true)) $error = $status;
 		if (in_array($status, DEEC_Ai_Provider::RETRYABLE, true) && $job['attempts'] < self::ATTEMPTS) {
@@ -276,7 +284,8 @@ final class Mail_Service_AiWorker
 	 * longer covers it. A check of existing messages stops for the same reasons and when the user who started it may no
 	 * longer edit the mailbox; its remaining messages are dropped, and one without open messages is done. Queued messages
 	 * never expire: they are reserved only when there is room. The release is read without locks and the items are then
-	 * ended by id, state and generation, so a request made meanwhile stays. @return int discarded items
+	 * ended by id, state and generation, so a request made meanwhile stays. Each keeps its reason (SKIPPED) in error; a
+	 * message of a check of existing messages whose starter may no longer edit the mailbox as rights. @return int discarded items
 	 */
 	private function clean(): int
 	{
@@ -287,16 +296,19 @@ final class Mail_Service_AiWorker
 			fn(int $client) => !Mail_Service_Ai::access($this->db, $client)['active']));
 		$tenant = static fn(string $alias) => $inactive ? "$alias.clientid IN (" . implode(',', $inactive) . ')' : '0 = 1';
 		$gone = "b.deleted = 1 OR b.aimode NOT IN ('manual', 'auto') OR NOT " . Mail_Service_Ai::released('b');
-		$stopped = array_map('intval', $this->db->fetchCol("SELECT k.id FROM mailaibulk k JOIN mailbox b ON b.clientid = k.clientid AND b.id = k.mailboxid WHERE k.state = 'active' AND ({$tenant('k')} OR $gone"
-			. ' OR NOT EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid AND eu.activated = 1 AND eu.deleted = 0'
-			. " WHERE e.clientid = k.clientid AND e.mailboxid = k.mailboxid AND e.userid = k.requestedby AND (b.type = 'shared' AND e.canwork = 1 OR b.type = 'personal' AND b.owneruserid = k.requestedby)))"));
+		$editor = 'EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid AND eu.activated = 1 AND eu.deleted = 0'
+			. " WHERE e.clientid = k.clientid AND e.mailboxid = k.mailboxid AND e.userid = k.requestedby AND (b.type = 'shared' AND e.canwork = 1 OR b.type = 'personal' AND b.owneruserid = k.requestedby))";
+		$stopped = array_map('intval', $this->db->fetchCol("SELECT k.id FROM mailaibulk k JOIN mailbox b ON b.clientid = k.clientid AND b.id = k.mailboxid WHERE k.state = 'active' AND ({$tenant('k')} OR $gone OR NOT $editor)"));
 		if ($stopped) $this->db->query("UPDATE mailaibulk SET state = 'stopped', finished = ? WHERE state = 'active' AND id IN (" . implode(',', $stopped) . ')', [$now]);
 		$discarded = 0;
-		$items = $this->db->fetchAll("SELECT a.id, a.state, a.generation FROM mailai a JOIN mailbox b ON b.clientid = a.clientid AND b.id = a.mailboxid LEFT JOIN mailaibulk k ON k.id = a.bulkid"
+		$items = $this->db->fetchAll("SELECT a.id, a.state, a.generation, CASE WHEN {$tenant('a')} THEN 'access' WHEN b.deleted = 1 THEN 'mailbox' WHEN $gone OR a.origin = 'auto' AND b.aimode <> 'auto' THEN 'mode' WHEN k.id IS NOT NULL AND NOT $editor THEN 'rights' ELSE 'stopped' END AS reason"
+			. ' FROM mailai a JOIN mailbox b ON b.clientid = a.clientid AND b.id = a.mailboxid LEFT JOIN mailaibulk k ON k.id = a.bulkid'
 			. " WHERE a.state IN ('waiting', 'queued') AND ({$tenant('a')} OR $gone OR (a.origin = 'auto' AND b.aimode <> 'auto') OR (a.origin = 'bulk' AND (k.id IS NULL OR k.state <> 'active')))");
-		foreach (array_chunk($items, 500) as $chunk) {
+		$reasons = [];
+		foreach ($items as $item) $reasons[$item['reason']][] = $item;
+		foreach ($reasons as $reason => $list) foreach (array_chunk($list, 500) as $chunk) {
 			$keys = implode(' OR ', array_map(static fn(array $item) => '(id = ' . (int)$item['id'] . ' AND generation = ' . (int)$item['generation'] . ' AND state = \'' . ($item['state'] === 'queued' ? 'queued' : 'waiting') . '\')', $chunk));
-			$discarded += $this->db->query("UPDATE mailai SET state = 'discarded', finished = ? WHERE $keys", [$now])->rowCount();
+			$discarded += $this->db->query("UPDATE mailai SET state = 'discarded', error = ?, detail = NULL, finished = ? WHERE $keys", [$reason, $now])->rowCount();
 		}
 		$this->db->query("UPDATE mailaibulk k SET k.state = 'done', k.finished = ? WHERE k.state = 'active' AND NOT EXISTS (SELECT 1 FROM mailai a WHERE a.bulkid = k.id AND a.bulkstate IS NULL AND a.state IN ('queued', 'waiting', 'running'))", [$now]);
 		return $discarded;
@@ -343,25 +355,43 @@ final class Mail_Service_AiWorker
 	}
 
 	/**
-	 * Whether the item in this state and generation may still be processed: with $access, the tenant's access still
-	 * active and unchanged (before sending, reserve() checks it); mailbox shared, or personal and released by its owner
-	 * (Mail_Service_Ai::released()), in a mode that covers it, the unchanged message in its INBOX (in a personal mailbox
-	 * only the INBOX on the server); an automatic item only while it is on the server and, in a shared mailbox, while the
-	 * request is open or in progress; a requested one only while the requesting user is an active editor of the shared
-	 * mailbox or the owner of the personal one; a message of a check of existing messages also only while it is on the
-	 * server and, before sending, while that check is active (a result of a call already made when it was stopped is kept).
+	 * Why the item in this state and generation may no longer be processed, null while it may (SKIPPED: a fixed reason,
+	 * stored with the dropped item): with $access, the tenant's access still active and unchanged (before sending,
+	 * reserve() checks it); the unchanged message in its mailbox, shared, or personal and released by its owner
+	 * (Mail_Service_Ai::released()), in a mode that covers it; in its INBOX (in a personal mailbox only the INBOX on the
+	 * server); an automatic item only while it is on the server and, in a shared mailbox, while the request is open or in
+	 * progress; a requested one only while the requesting user is an active editor of the shared mailbox or the owner of
+	 * the personal one; a message of a check of existing messages also only while it is on the server and, before sending,
+	 * while that check is active (a result of a call already made when it was stopped is kept). gone: the item itself
+	 * changed meanwhile (another generation or state), so it is not ended here.
 	 */
-	private function allowed(array $job, string $state, ?array $access = null): bool
+	private function refused(array $job, string $state, ?array $access = null): ?string
 	{
 		$now = $access ? Mail_Service_Ai::access($this->db, (int)$job['clientid']) : null;
-		if ($now && (!$now['active'] || $now['keyid'] !== $access['keyid'])) return false;
-		$origin = $job['origin'] === 'auto' ? "b.aimode = 'auto' AND m.serverremoved IS NULL AND (b.type = 'personal' OR m.workstate IN ('open', 'progress'))"
-			: "b.aimode IN ('manual', 'auto') AND EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid AND eu.activated = 1 AND eu.deleted = 0"
-				. " WHERE e.clientid = m.clientid AND e.mailboxid = m.mailboxid AND e.userid = a.requestedby AND (b.type = 'shared' AND e.canwork = 1 OR b.type = 'personal' AND b.owneruserid = a.requestedby))";
-		if ($job['origin'] === 'bulk') $origin .= ' AND m.serverremoved IS NULL' . ($state === 'running' ? '' : " AND EXISTS (SELECT 1 FROM mailaibulk k WHERE k.id = a.bulkid AND k.state = 'active')");
-		return (bool)$this->db->fetchOne('SELECT 1 FROM mailai a JOIN mailmessage m ON m.clientid = a.clientid AND m.id = a.mailmessageid AND m.mailboxid = a.mailboxid AND m.rawsha256 = a.rawsha256'
-			. ' JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid WHERE a.id = ? AND a.state = ? AND a.generation = ? AND b.deleted = 0 AND ' . Mail_Service_Ai::released('b')
-			. " AND (m.folder = 'INBOX' OR m.folder IS NULL AND b.type = 'shared') AND $origin", [(int)$job['id'], $state, (int)$job['generation']]);
+		if ($now && (!$now['active'] || $now['keyid'] !== $access['keyid'])) return 'access';
+		$auto = $job['origin'] === 'auto';
+		$row = $this->db->fetchRow('SELECT m.id AS message, m.mailboxid = a.mailboxid AND m.rawsha256 = a.rawsha256 AS same, b.deleted = 0 AS mailbox, '
+			. ($auto ? "b.aimode = 'auto'" : "b.aimode IN ('manual', 'auto')") . ' AND ' . Mail_Service_Ai::released('b') . " AS covered,"
+			. " m.folder = 'INBOX' OR m.folder IS NULL AND b.type = 'shared' AS inbox, m.serverremoved IS NULL AS present, b.type = 'personal' OR m.workstate IN ('open', 'progress') AS unhandled,"
+			. ' EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid AND eu.activated = 1 AND eu.deleted = 0'
+			. " WHERE e.clientid = m.clientid AND e.mailboxid = m.mailboxid AND e.userid = a.requestedby AND (b.type = 'shared' AND e.canwork = 1 OR b.type = 'personal' AND b.owneruserid = a.requestedby)) AS editor,"
+			. " EXISTS (SELECT 1 FROM mailaibulk k WHERE k.id = a.bulkid AND k.state = 'active') AS bulk"
+			. ' FROM mailai a LEFT JOIN mailmessage m ON m.clientid = a.clientid AND m.id = a.mailmessageid LEFT JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid'
+			. ' WHERE a.id = ? AND a.state = ? AND a.generation = ?', [(int)$job['id'], $state, (int)$job['generation']]);
+		if (!$row) return 'gone';
+		$on = static fn(string $name): bool => (int)$row[$name] === 1;
+		return match (true) {
+			$row['message'] === null => 'deleted',
+			!$on('same') => 'changed',
+			!$on('mailbox') => 'mailbox',
+			!$on('covered') => 'mode',
+			!$on('inbox') => 'moved',
+			($auto || $job['origin'] === 'bulk') && !$on('present') => 'removed',
+			$auto && !$on('unhandled') => 'handled',
+			!$auto && !$on('editor') => 'rights',
+			$job['origin'] === 'bulk' && $state !== 'running' && !$on('bulk') => 'stopped',
+			default => null,
+		};
 	}
 
 	/**
@@ -494,6 +524,7 @@ final class Mail_Service_AiWorker
 			'items' => array_map('intval', $this->db->fetchPairs('SELECT state, COUNT(*) FROM mailai GROUP BY state ORDER BY state')),
 			'errors' => array_map('intval', $this->db->fetchPairs("SELECT error, COUNT(*) FROM mailai WHERE state IN ('failed', 'manual', 'waiting') AND error IS NOT NULL GROUP BY error ORDER BY error")),
 			'reasons' => array_map('intval', $this->db->fetchPairs("SELECT CONCAT(error, '.', detail), COUNT(*) FROM mailai WHERE state = 'failed' AND detail IS NOT NULL GROUP BY error, detail ORDER BY error, detail")),
+			'skipped' => array_map('intval', $this->db->fetchPairs('SELECT ' . self::skipped() . " AS reason, COUNT(*) FROM mailai a WHERE state = 'discarded' GROUP BY reason ORDER BY reason")),
 			'suggestions' => array_map('intval', $this->db->fetchPairs('SELECT state, COUNT(*) FROM mailsuggest GROUP BY state ORDER BY state')),
 			'tenants' => $tenants];
 	}

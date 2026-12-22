@@ -10,7 +10,9 @@ $e = fn($value) => $this->escape((string)$value);
 $ai = $this->ai;
 $message = $this->message;
 $job = $ai['job'] && ($ai['job']['state'] !== 'discarded' || $ai['job']['checked'] !== null) ? $ai['job'] : null;
-if (!$job && !$ai['canrequest']) return;
+// A check dropped without a result names its reason (Mail_Service_AiWorker::SKIPPED), also where no check can be requested.
+$dropped = !$job && $ai['job'] ? (in_array($ai['job']['error'], Mail_Service_AiWorker::SKIPPED, true) ? $ai['job']['error'] : '') : null;
+if (!$job && !$ai['canrequest'] && $dropped === null) return;
 $state = $job['state'] ?? null;
 $formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
 $date = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, new DateTimeZone('UTC'))) : '';
@@ -69,7 +71,14 @@ $queuedNote = fn() => '<p role="status">' . $e($this->translate($job['origin'] =
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_READER')); ?></p>
 	<?php endif; ?>
 	<?php else: ?>
+	<?php if ($dropped !== null): ?><p role="status" data-mail-ai-skipped="<?php echo $e($dropped); ?>"><?php echo $e($this->translate('MAIL_AI_SKIPPED')); ?><?php if ($dropped !== ''): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_SKIPPED_' . strtoupper($dropped))); ?></span><?php endif; ?></p><?php endif; ?>
+	<?php if ($ai['canrequest']): ?>
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_REQUEST_NOTE')); ?></p>
 	<?php echo $form('MAIL_AI_REQUEST'); ?>
+	<?php elseif ($ai['reader']): ?>
+	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_READER')); ?></p>
+	<?php else: ?>
+	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_INBOX_ONLY')); ?></p>
+	<?php endif; ?>
 	<?php endif; ?>
 </section>
