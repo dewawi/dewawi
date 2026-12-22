@@ -294,9 +294,9 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
   Änderung als unklaren Zustand an. Bisher scheiterte die Migration erst an der doppelten Spalte, nachdem frühere
   Anweisungen bereits ausgeführt sein konnten. Das schützt auch Installationen, die `1.2.0-1.2.1/001` mit bereits
   vorhandenem `mailsuggest.notes` mit dem Code von 1.2.2 aktualisieren.
-- Kontakte, Downloads: Dateien lassen sich wieder hinzufügen und ersetzen. Seit der Absicherung der Datei-Uploads
-  wurde jede Datei abgelehnt, weil ihre Anzahl doppelt gezählt wurde; Inhalt, Name und Größe werden unverändert
-  geprüft. Eine abgelehnte Datei führt zurück zum Formular mit einem Hinweis statt auf eine Fehlerseite.
+- Kontakte, Downloads: Dateien lassen sich wieder hinzufügen und ersetzen. Seit 1.1.8 wurde jede Datei abgelehnt,
+  weil ihre Anzahl doppelt gezählt wurde; Inhalt, Name und Größe werden unverändert geprüft. Eine abgelehnte Datei
+  führt zurück zum Formular mit einem Hinweis statt auf eine Fehlerseite.
 - Kontakte, Downloads: Das Feld *Dateigruppe* bietet wieder die Dateigruppen des Mandanten an (gelöschte nicht), und
   die gespeicherte Gruppe ist ausgewählt; bisher stand dort nur *nicht kategorisiert*. Eine Gruppe eines anderen
   Mandanten wird beim Hinzufügen, beim Speichern des Feldes und beim Ersetzen der Datei abgelehnt.
