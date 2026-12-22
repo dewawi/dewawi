@@ -203,9 +203,9 @@ php_admin_flag log_errors on
              " limits: [].map.call(s.querySelectorAll('li details'), function (d) { return d.open; }), overflow: document.documentElement.scrollWidth > window.innerWidth};")
     words = {
         'de_DE': {'unapproved': 'Technische Daten noch nicht geprüft und freigegeben.', 'incomplete': 'Kennlinienbedingungen oder einzelne Kenngrößen', 'frost': 'Frostgefahr',
-                  'details': 'Prüfgründe', 'limits': 'Einsatzgrenzen des Verdichters'},
+                  'details': 'Prüfgründe', 'limits': 'Einsatzgrenzen des Verdichters', 'point': 'Te / Tc: 5,0 / 50,0 °C'},
         'en_US': {'unapproved': 'Technical data not yet reviewed and approved.', 'incomplete': 'Curve conditions or single quantities', 'frost': 'Frost risk',
-                  'details': 'Check reasons', 'limits': 'compressor operating limits'},
+                  'details': 'Check reasons', 'limits': 'compressor operating limits', 'point': 'Te / Tc: 5.0 / 50.0 °C'},
     }
     raw = re.compile(r'SELECTION_(NOTE|LIMIT)_|(?<![a-z_])(fixed_temperature_approaches_are_assumptions|machine_performance_not_released|auxiliary_power_unknown|mathematical_reference_only)(?![a-z_])')
 
@@ -224,6 +224,7 @@ php_admin_flag log_errors on
             s = js(state)
             check(s['cards'] == 5 and s['alerts'] == [w['unapproved'], s['alerts'][-1]] and s['alerts'][-1].startswith(w['incomplete']), f'{label}: shared review notes not stated once: {s["alerts"]}')
             check(s['text'].count(w['unapproved']) == 1 and not raw.search(s['text']) and not s['overflow'], f'{label}: candidate notes repeated, raw or overflowing')
+            check(s['text'].count(w['point']) == 5 and '5e1' not in s['text'], f'{label}: Te / Tc not as a locale number')
             evidence = js("var d = document.querySelector('[data-bergcold-sizing] article details'); d.open = true; return [].map.call(d.querySelectorAll('li'), function (l) { return l.textContent.trim(); });")
             check(evidence and not any(raw.search(reason) for reason in evidence) and not js('return document.documentElement.scrollWidth > window.innerWidth'), f'{label}: evidence lists assumptions: {evidence}')
             shot(f'{locale}-{width}-candidates', '[data-bergcold-sizing] article')
@@ -253,7 +254,7 @@ php_admin_flag log_errors on
     check(not re.search('PHP (Fatal|Warning|Parse)|Uncaught', log), 'PHP errors: ' + log[-2000:])
     if os.environ.get('DEWAWI_BERGCOLD_SCREENSHOTS'):
         shutil.copytree(shots, os.environ['DEWAWI_BERGCOLD_SCREENSHOTS'], dirs_exist_ok=True)
-    print(f'PASS: {checks} checks of the internal BERGCOLD sizing through index.php (review notes once, main limits, check reasons, operating limits, de/en, 390/1280 px, rights)')
+    print(f'PASS: {checks} checks of the internal BERGCOLD sizing through index.php (review notes once, Te/Tc in the locale, main limits, check reasons, operating limits, de/en, 390/1280 px, rights)')
 finally:
     if driver is not None:
         driver.close()

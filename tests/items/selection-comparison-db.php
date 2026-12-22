@@ -73,11 +73,14 @@
 	$check(Items_Service_BergcoldSelection::notes(['fixed_temperature_approaches_are_assumptions','compressor2:revision_not_approved']) === ['unapproved'] && Items_Service_BergcoldSelection::notes(['refrigerant_mass_flow:incomplete_or_out_of_range','compressor_cop:out_of_range']) === ['incomplete']
 		&& Items_Service_BergcoldSelection::notes(['incomplete_curve_basis_mathematical_reference_only','revision_not_approved']) === ['unapproved','incomplete'] && Items_Service_BergcoldSelection::notes(['auxiliary_power_unknown','mathematical_reference_only']) === [],'Review notes of candidates');
 	technicalContext(50,500); $mixed = (new Items_Service_BergcoldAttributes())->compare(['water_outlet_degC' => '10','ambient_degC' => '35','required_cooling_kW' => '1']); $n = count($mixed['candidates']);
+	$summary = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->getLocale() : 'de_DE');
+	$check((new Shops_Service_InquirySummary('de_DE'))->number('5e1',1) === '50,0' && (new Shops_Service_InquirySummary('en_US'))->number('-2.5e0',1) === '-2.5' && (new Shops_Service_InquirySummary('de_DE'))->number('3.5e1') === '35','Normalized decimals not formatted');
 	$render = fn($comparison) => $view->partial('item/bergcold.phtml',['comparison' => $comparison,'url' => '/items/item/technical/id/1','csrf' => 'fixture','inputs' => []]);
 	foreach($mixed['candidates'] as $i => &$c) $c['technical']['reasons'] = ['fixed_temperature_approaches_are_assumptions',$i === 0 ? 'compressor1:revision_not_approved' : 'refrigerant_mass_flow:incomplete_or_out_of_range']; unset($c);
 	$html = $render($mixed);
 	$check($n >= 2 && substr_count($html,'Technische Daten noch nicht geprüft und freigegeben.') === 1 && substr_count($html,'Kennlinienbedingungen oder einzelne Kenngrößen') === $n - 1 && !str_contains($html,'dw-alert')
 		&& !str_contains($html,'fixed_temperature_approaches_are_assumptions') && str_contains($html,'<li>compressor1:revision_not_approved</li>') && !str_contains($html,'SELECTION_NOTE_'),'Review notes per candidate');
+	$check(substr_count($html,'Te / Tc: '.$summary->number('5',1).' / '.$summary->number('5e1',1).' °C') === $n && !str_contains($html,'5e1'),'Te / Tc not as a locale number like the inquiry summary');
 	foreach($mixed['candidates'] as &$c) $c['technical']['reasons'][] = 'compressor2:revision_not_approved'; unset($c);
 	$html = $render($mixed);
 	$check(substr_count($html,'Technische Daten noch nicht geprüft und freigegeben.') === 1 && str_contains($html,'<p class="dw-alert dw-alert--warning">Technische Daten noch nicht geprüft und freigegeben.</p>') && substr_count($html,'Kennlinienbedingungen oder einzelne Kenngrößen') === $n - 1,'Shared review note not stated once');

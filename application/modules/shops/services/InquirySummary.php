@@ -377,7 +377,8 @@ class Shops_Service_InquirySummary
 		return $label === 'INQUIRY_SUMMARY_STAGE_'.strtoupper($key) ? $key : $label;
 	}
 
-	private function number($value, ?int $precision = null): string
+	// Locale number of a stored value, also of a normalized decimal such as 5e1; without precision as many decimals as it has.
+	public function number($value, ?int $precision = null): string
 	{
 		$value = (float)$value;
 		if($precision === null) { $text = rtrim(rtrim(number_format($value, 6, '.', ''), '0'), '.'); $precision = ($dot = strpos($text, '.')) === false ? 0 : strlen($text) - $dot - 1; }

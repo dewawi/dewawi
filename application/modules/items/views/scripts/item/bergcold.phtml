@@ -2,6 +2,7 @@
 $label = fn($key): string => $this->escape($this->translate('ITEMS_BERGCOLD_'.$key));
 $number = static fn($v): string => number_format((float)$v, 3, ',', '.');
 $comparison = $this->comparison;
+$summary = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->getLocale() : 'de_DE');
 ?>
 <section data-bergcold-sizing style="overflow-wrap:anywhere">
 	<h3><?= $label('TITLE'); ?></h3>
@@ -34,7 +35,7 @@ $comparison = $this->comparison;
 			<p><?= $label('COOLING'); ?>: <?= $number($candidate['cooling_capacity_kW']); ?> kW · <?= $number($candidate['deviation_percent']); ?> %</p>
 			<p><?= $label('POWER_COP'); ?>: <?= $candidate['power_input_kW'] === null ? '–' : $number($candidate['power_input_kW']).' kW'; ?> / <?= $candidate['compressor_cop'] === null ? '–' : $number($candidate['compressor_cop']); ?></p>
 			<p><?= $label('COUNTS'); ?>: <?= (int)$candidate['compressor_count']; ?> / <?= (int)$candidate['circuit_count']; ?> · <?= $this->escape($candidate['stage_key']); ?></p>
-			<p>Te / Tc: <?= $this->escape($candidate['point']['Te_degC'].' / '.$candidate['point']['Tc_degC']); ?> °C</p>
+			<p>Te / Tc: <?= $this->escape($summary->number($candidate['point']['Te_degC'], 1).' / '.$summary->number($candidate['point']['Tc_degC'], 1)); ?> °C</p>
 			<?php foreach(array_diff($notes[$index], $common) as $note): ?><p><?= $this->escape($this->translate('SELECTION_NOTE_'.strtoupper($note))); ?></p><?php endforeach; ?>
 			<details><summary><?= $label('EVIDENCE'); ?></summary>
 				<ul><?php foreach(Items_Service_BergcoldSelection::causes($candidate['technical']['reasons']) as $reason): ?><li><?= $this->escape($reason); ?></li><?php endforeach; ?></ul>

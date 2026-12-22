@@ -123,6 +123,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
 
 ### Fehlerbehebungen
 
+- Interne Kälteauslegung (Artikel und Kundenanfrage): Verdampfungs- und Verflüssigungstemperatur erscheinen als
+  gewohnte Zahl („5,0 / 50,0 °C“) statt in der internen Schreibweise „5 / 5e1 °C“, wie bereits in Zusammenfassung
+  und PDF. Gespeicherte Werte und Nachweise bleiben unverändert.
 - CSV-Export (*Einstellungen › Export*): Werte mit `\"` oder einem `\` am Ende werden nach RFC 4180 geschrieben,
   so dass Excel, LibreOffice und übliche CSV-Leser dieselben Werte lesen; bisher lasen manche Programme solche Werte
   anders. Alle anderen Werte bleiben byteweise gleich. Siehe

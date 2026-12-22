@@ -48,7 +48,7 @@ $prices = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Tra
 				<dt><?= $label('HYDRAULICS'); ?></dt><dd><?= $label('HYDRAULIC_UNAVAILABLE'); ?>: <?= $this->escape(implode(', ', $h['reasons'])); ?></dd>
 				<?php endif; ?>
 				<dt><?= $label('POWER_COP'); ?></dt><dd><?= $candidate['power_input_kW'] === null ? '–' : $number($candidate['power_input_kW']).' kW'; ?> / <?= $candidate['compressor_cop'] === null ? '–' : $number($candidate['compressor_cop']); ?></dd>
-				<dt>Te / Tc</dt><dd><?= $this->escape($candidate['point']->Te_degC ?? $candidate['point']['Te_degC']); ?> °C / <?= $this->escape($candidate['point']->Tc_degC ?? $candidate['point']['Tc_degC']); ?> °C</dd>
+				<dt>Te / Tc</dt><dd><?= $this->escape($prices->number($candidate['point']->Te_degC ?? $candidate['point']['Te_degC'], 1)); ?> °C / <?= $this->escape($prices->number($candidate['point']->Tc_degC ?? $candidate['point']['Tc_degC'], 1)); ?> °C</dd>
 				<dt><?= $label('PRICE'); ?><?= $view['saved'] ? ' ('.$label('HISTORICAL').')' : ''; ?></dt><dd><?php if(array_key_exists('public_price', $candidate['commercial'])): ?><?= $this->escape($prices->price($candidate['commercial']['public_price'])).' – '.$label('COMMERCIAL_REVIEW'); ?><?php else: ?><?= $candidate['commercial']['base_price'] === null ? $label('PRICE_MISSING') : $this->escape($candidate['commercial']['base_price'].' '.$candidate['commercial']['currency']).' – '.$label('COMMERCIAL_REVIEW'); ?><?php endif; ?></dd>
 			</dl>
 			<?php foreach($candidate['compressors'] as $compressor): if(!isset($compressor['curve']['refrigerant_assignment'])) continue; ?>
