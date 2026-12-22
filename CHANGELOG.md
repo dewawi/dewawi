@@ -293,6 +293,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Änderung als unklaren Zustand an. Bisher scheiterte die Migration erst an der doppelten Spalte, nachdem frühere
   Anweisungen bereits ausgeführt sein konnten. Das schützt auch Installationen, die `1.2.0-1.2.1/001` mit bereits
   vorhandenem `mailsuggest.notes` mit dem Code von 1.2.2 aktualisieren.
+- Kontakte, Downloads: Dateien lassen sich wieder hinzufügen und ersetzen. Seit der Absicherung der Datei-Uploads
+  wurde jede Datei abgelehnt, weil ihre Anzahl doppelt gezählt wurde; Inhalt, Name und Größe werden unverändert
+  geprüft. Eine abgelehnte Datei führt zurück zum Formular mit einem Hinweis statt auf eine Fehlerseite.
 
 ### Sicherheit
 

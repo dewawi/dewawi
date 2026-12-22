@@ -87,7 +87,7 @@ class Contacts_DownloadController extends Zend_Controller_Action
 				else $dir2 = '0';
 
 				$info = $this->receiveFile(BASE_PATH.'/files/downloads/'.$dir1.'/'.$dir2.'/'.$clientid);
-				if (!$info) return;
+				if (!$info) return $this->_helper->redirector('add');
 
 				$data = array();
 				$data['setid'] = $formData['setid'];
@@ -106,6 +106,7 @@ class Contacts_DownloadController extends Zend_Controller_Action
 		}
 		$this->view->form = $form;
 		$this->view->toolbar = $toolbar;
+		$this->view->messages = $this->_flashMessenger->getMessages();
 	}
 
 	public function editAction()
@@ -141,7 +142,7 @@ class Contacts_DownloadController extends Zend_Controller_Action
 					else $dir2 = '0';
 
 					$info = $this->receiveFile(BASE_PATH.'/files/downloads/'.$dir1.'/'.$dir2.'/'.$clientid);
-					if (!$info) return;
+					if (!$info) return $this->_helper->redirector->gotoSimple('edit', 'download', null, array('id' => $id));
 
 					$updateData = array();
 					$updateData['setid'] = $data['setid'];
@@ -217,7 +218,8 @@ class Contacts_DownloadController extends Zend_Controller_Action
 			if (count($files) !== 1) throw new InvalidArgumentException('One download file is required');
 			$field = array_key_first($files);
 			$info = $files[$field];
-			if (!$upload->isUploaded($field) || !$upload->isValid($field) || !DEEC_Emailattachment::validUpload($info['name'], $info['tmp_name'])) throw new InvalidArgumentException('Invalid download file');
+			// receive() checks count and size; checking them before as well counts the file twice and refuses it.
+			if (!$upload->isUploaded($field) || !DEEC_Emailattachment::validUpload($info['name'], $info['tmp_name'])) throw new InvalidArgumentException('Invalid download file');
 			$target = $directory . '/' . $info['name'];
 			DEEC_Emailattachment::checkPath($target);
 			if (file_exists($target)) throw new RuntimeException('Download file already exists');
