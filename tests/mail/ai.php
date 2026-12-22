@@ -416,8 +416,7 @@ check($ids(Mail_Model_Inbox::filter(['aiurgent' => '1'])) === [] && !$inbox(1551
 $db->update('mailbox', ['aimode' => 'manual'], ['id = ?' => $info]);
 
 // --- Storage: no export, removed with the message ---
-preg_match('/public const TABLES = \[(.*?)\];/s', file_get_contents(dirname(__DIR__, 2) . '/application/modules/admin/controllers/ExportController.php'), $tables);
-check($tables && !preg_match('/\'mail/', $tables[1]), 'No mail or AI table in the data export');
+check(DEEC_Export_Database::TABLES && !preg_grep('/^mail/', DEEC_Export_Database::TABLES), 'No mail or AI table in the data export (DEEC_Export_Database, also behind admin/export)');
 $removed = $import($info, 'Wird gelöscht', 'x', false);
 $inbox(1551)->analyse($removed, false);
 $db->query('DELETE FROM mailmessage WHERE id = ?', [$removed]);
