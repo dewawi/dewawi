@@ -32,9 +32,13 @@ class Processes_Service_ProcessEditViewModel
 			$form->contactinfo->setAttrib('readonly', null);
 		}*/
 
+		// Tasks have no permission column of their own: the module default applies, as in the related information.
+		$permission = new DEEC_Permission($user);
+
 		return [
 			'contact' => $contact,
 			'context' => (new Processes_Service_ProcessContext())->build($processRow),
+			'taskAdd' => !$permission->hasModule('tasks') || $permission->hasActionPermission('tasks', 'task', 'add'),
 		];
 	}
 

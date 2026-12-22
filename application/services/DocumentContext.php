@@ -4,8 +4,8 @@
  * What belongs together with a process, document or task: the documents of its business case, the open tasks that refer
  * to them and, when asked, the latest messages of the record. Read only and derived from relations that exist: the case
  * starts from document numbers (seeds) and follows the numbers documents carry (DEEC_Document_Chain, with the view
- * permission and tenant of each document type). No delivery, payment or other state is inferred: every document shows
- * its own state. Rendered by partials/document-context.phtml.
+ * permission and tenant of each document type). No payment or other state is inferred: every document shows its own
+ * state; the delivery progress of sales orders is derived from their delivery notes only where it is unique. Rendered by partials/document-context.phtml.
  */
 final class Application_Service_DocumentContext
 {
@@ -44,23 +44,26 @@ final class Application_Service_DocumentContext
 	 *   current and is not counted, a task is left out of the tasks.
 	 * - contact: the contact number the record carries (its contactid column); shown as link when the user may view
 	 *   contacts and exactly one contact of the owner tenant has it.
+	 * - process: the process a task names (task.processid); shown as link when the user may see it (Processes_Service_TaskLink).
+	 * - processtasks: the id of the process whose linked tasks (task.processid) belong to the open tasks as well.
 	 * - messages: ['documentid', 'module', 'controller', 'contactid'] to list the latest messages of the record.
 	 * - matters: ['type', 'id'] of the record (Mail_Service_Links target) to list its open mail matters.
-	 * - tasks, stock: false to leave them out; rounds: chain rounds (DEEC_Document_Chain::ROUNDS by default).
+	 * - tasks, delivery, stock: false to leave them out; rounds: chain rounds (DEEC_Document_Chain::ROUNDS by default).
 	 * 'documents' holds the visible types with total and active (not cancelled) other documents and rows; 'unresolved'
 	 * the seed numbers of a visible type that no document has ('missing') or several have ('ambiguous'); 'failed' is set
 	 * when a part could not be read. 'empty' tells that nothing but the record itself and its contact was found.
+	 * 'delivery' holds the delivery progress of the sales orders of the case (Application_Service_DeliveryProgress).
 	 * 'stock' holds the stock planning entries of the sales and purchase orders of the case.
 	 * 'matters' holds the open mail matters of the record as the open view of the inbox ranks them.
-	 * @return array{documents: array, unresolved: array, tasks: ?array, stock: ?array, matters: ?array, messages: ?array, contact: ?array, failed: bool, empty: bool, today: string}
+	 * @return array{documents: array, unresolved: array, tasks: ?array, delivery: ?array, stock: ?array, matters: ?array, messages: ?array, contact: ?array, process: ?array, failed: bool, empty: bool, today: string}
 	 */
 	public function build(array $seeds, array $options = []): array
 	{
 		$current = (array)($options['current'] ?? []);
 		$currentType = (string)($current['type'] ?? '');
 		$currentId = (int)($current['id'] ?? 0);
-		$result = ['documents' => [], 'unresolved' => [], 'tasks' => null, 'stock' => null, 'matters' => null, 'messages' => null, 'contact' => null, 'failed' => false, 'empty' => true, 'today' => $this->today];
-		$numbers = $found = [];
+		$result = ['documents' => [], 'unresolved' => [], 'tasks' => null, 'delivery' => null, 'stock' => null, 'matters' => null, 'messages' => null, 'contact' => null, 'process' => null, 'failed' => false, 'empty' => true, 'today' => $this->today];
+		$numbers = $found = $chain = [];
 		try {
 			$chain = (new DEEC_Document_Chain($this->db))->resolve($seeds, (int)($options['rounds'] ?? DEEC_Document_Chain::ROUNDS));
 			$numbers = $chain['numbers'];
@@ -90,7 +93,10 @@ final class Application_Service_DocumentContext
 		}
 		$readers = [];
 		if ((int)($options['contact'] ?? 0) > 0) $readers['contact'] = fn() => $this->contact((int)$options['contact']);
-		if (($options['tasks'] ?? true) !== false) $readers['tasks'] = fn() => $this->tasks($numbers, $currentType === 'task' ? $currentId : 0);
+		if ((int)($options['process'] ?? 0) > 0) $readers['process'] = fn() => (new Processes_Service_TaskLink($this->db))->process((int)$options['process']);
+		if (($options['tasks'] ?? true) !== false) $readers['tasks'] = fn() => $this->tasks($numbers, $currentType === 'task' ? $currentId : 0, (int)($options['processtasks'] ?? 0));
+		if (($options['delivery'] ?? true) !== false && !empty($chain['documents']['salesorder']))
+			$readers['delivery'] = fn() => (new Application_Service_DeliveryProgress($this->db))->orders(array_map(fn($row) => ['current' => $currentType === 'salesorder' && $row['id'] === $currentId] + $row, $chain['documents']['salesorder']), $chain['documents']['deliveryorder'] ?? []);
 		if (($options['stock'] ?? true) !== false) $readers['stock'] = fn() => $this->stock($found);
 		if (!empty($options['matters'])) $readers['matters'] = fn() => $this->matters((array)$options['matters']);
 		if (!empty($options['messages'])) $readers['messages'] = fn() => $this->messages((array)$options['messages']);
@@ -102,7 +108,7 @@ final class Application_Service_DocumentContext
 				$result['failed'] = true;
 			}
 		}
-		$result['empty'] = !array_filter($result['documents'], fn($section) => $section['total'] > 0) && !$result['unresolved'] && !$result['tasks'] && !$result['stock'] && !$result['matters'] && !$result['messages'] && !$result['failed'];
+		$result['empty'] = !array_filter($result['documents'], fn($section) => $section['total'] > 0) && !$result['unresolved'] && !$result['tasks'] && !$result['delivery'] && !$result['stock'] && !$result['matters'] && !$result['messages'] && !$result['failed'];
 		return $result;
 	}
 
@@ -125,13 +131,13 @@ final class Application_Service_DocumentContext
 	}
 
 	/**
-	 * Open tasks that refer to a document of the case by its number, the due ones first; due counts those due today or
-	 * earlier. Only numbers of documents the case found (visible, unambiguous) are followed.
+	 * Open tasks that refer to a document of the case by its number or are linked to the process, the due ones first; due
+	 * counts those due today or earlier. Only numbers of documents the case found (visible, unambiguous) are followed.
 	 */
-	private function tasks(array $numbers, int $exclude): ?array
+	private function tasks(array $numbers, int $exclude, int $process): ?array
 	{
 		if (!$this->allowed('tasks', 'task')) return null;
-		$conditions = [];
+		$conditions = $process > 0 ? [$this->db->quoteInto('processid = ?', $process)] : [];
 		foreach (self::TASK_NUMBERS as $column => $type) {
 			$found = array_keys(array_filter($numbers[$type] ?? [], fn($state) => $state === 'found'));
 			if ($found) $conditions[] = $this->db->quoteInto($column . ' IN (?)', $found);

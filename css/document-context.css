@@ -99,3 +99,21 @@
 .dw-document-context--compact .dw-document-context__summary {
   cursor: default;
 }
+
+/* Delivery progress of an order: its items below the order, the reasons when quantities are not certain. */
+.dw-document-context__sublist {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0 0 0 var(--dw-space-3);
+  font-size: var(--dw-font-size-sm);
+  list-style: none;
+}
+
+.dw-document-context__detail {
+  flex-basis: 100%;
+  font-size: var(--dw-font-size-sm);
+}
+
+.dw-document-context__actions {
+  margin: 0 0 var(--dw-space-4);
+}

@@ -7,6 +7,8 @@
 	'TASKS_ID' => 'ID',
 	'TASKS_NEW_TASK' => 'Neue Aufgabe',
 	'TASKS_TITLE' => 'Titel',
+	'TASKS_PROCESS' => 'Vorgang',
+	'TASKS_NO_PROCESS' => 'Kein Vorgang',
 	'TASKS_PRIORITY' => 'Priorität',
 	'TASKS_PRIORITY_LOWEST' => 'Niedrigster',
 	'TASKS_PRIORITY_LOW' => 'Niedrig',

@@ -14,6 +14,7 @@
 	'PROCESSES_SUPPLIER_DATA' => 'Lieferantendaten',
 	'PROCESSES_RESPONSIBLE' => 'Sachbearbeiter',
 	'PROCESSES_DELIVERY' => 'Lieferung',
+	'PROCESSES_NEXT_STEP' => 'Nächster Schritt',
 	'PROCESSES_SALES_ORDER_ID' => 'AB Nr.',
 	'PROCESSES_SALES_ORDER_DATE' => 'AB Datum',
 	'PROCESSES_INVOICE_ID' => 'Rechnungsnr.',

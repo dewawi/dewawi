@@ -200,7 +200,7 @@ browser where the update page allows it. It contains:
   unchanged; `active` is a technical default, not a confirmation that a product is still made. It
   changes no data and adds no index on `item`.
 - `003` adds `task.processid` (the process a task belongs to, of the same tenant; optional); existing
-  tasks get none and it changes no data.
+  tasks get none and it changes no data (see [tasks of a process](../../../docs/processes.md#tasks-of-a-process-block-c)).
 - `004` records the email message a version of a record's own file was filed from
   (`libraryversion.mailmessageid`, NULL for all other and existing versions). Without foreign key or
   index: the file stays when the message is deleted; only users who may read the message see where it

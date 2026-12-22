@@ -17,6 +17,7 @@
 	'PROCESSES_SUPPLIER_NAME' => 'Supplier name',
 	'PROCESSES_SUPPLIER_DATA' => 'Supplier data',
 	'PROCESSES_DELIVERY' => 'Delivery',
+	'PROCESSES_NEXT_STEP' => 'Next step',
 	'PROCESSES_INVOICE_ID' => 'Invoice ID',
 	'PROCESSES_INVOICE_DATE' => 'Invoice date',
 	'PROCESSES_PREPAYMENT_INVOICE_ID' => 'Prepayment invoice ID',

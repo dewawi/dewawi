@@ -25,6 +25,23 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
   einordnet (fällig, dringend, Antwort nötig, Bearbeiten, Wir warten, Zu prüfen), mit Frist oder Wiedervorlage,
   Wartegrund, Bearbeiter, Absender und Postfach. Nur Nachrichten aus Postfächern, in denen man Mitglied ist;
   nichts wird verändert. Siehe [Vorgänge](docs/processes.md#open-emails).
+- Vorgänge und Belege: **Lieferfortschritt** der Aufträge neben dem manuellen Lieferstatus, im Zusammenhang
+  und im Reiter *Lieferanschrift* des Vorgangs: je Artikel bestellte, gelieferte, offene, zurückgelieferte und
+  mehrgelieferte Mengen aus den ausgestellten Lieferscheinen, auch bei Teil- und Mehrfachlieferungen. Ist eine
+  Zuordnung nicht eindeutig (Position ohne Artikel, abweichende Einheit, fremder Artikel, Lieferschein ohne
+  Auftragsbezug), steht nur „nicht eindeutig“ mit Grund statt Zahlen. Der manuelle Lieferstatus und die Belege
+  bleiben unverändert. Siehe [Vorgänge](docs/processes.md#delivery-progress-block-e).
+- Aufgaben: optional einem **Vorgang zugeordnet** (neues Feld *Vorgang*, Migration `1.2.1-1.2.2/003`). Der
+  Vorgang bietet „Aufgabe zum Vorgang erstellen“ mit übernommenem Kunden und Belegnummern; die Aufgabe verlinkt
+  ihren Vorgang, der Vorgang zeigt seine zugeordneten Aufgaben. Nur Vorgänge des eigenen Mandanten mit
+  Leserecht; bestehende Aufgaben bleiben ohne Zuordnung unverändert. Siehe
+  [Vorgänge](docs/processes.md#tasks-of-a-process-block-c).
+- Vorgangsliste: neue Spalte **Nächster Schritt** mit der zuerst fälligen offenen Aufgabe des Vorgangs
+  (überfällig und heute fällig markiert) und der Zahl weiterer offener Aufgaben. Siehe
+  [Vorgänge](docs/processes.md#process-list-next-step-block-b).
+- Belege und Aufgaben: Der Zusammenhang zeigt die **offenen E-Mails**, die dem Beleg oder der Aufgabe
+  zugeordnet sind, wie bei Vorgängen (nur aus Postfächern, in denen man Mitglied ist; keine zusätzlichen
+  KI-Aufrufe). Siehe [Vorgänge](docs/processes.md#open-emails).
 - Produktauslegung: **technischer Vergleich mit einem Referenzartikel** als Grundlage für Nachfolger,
   Alternativen und ähnliche Produkte der Artikelverwaltung. Bis zu 25 eigene Maschinen werden mit denselben
   Regeln wie die interne Auslegung (Kennlinien, Einsatzgrenzen, Frostschutz, Glykol) als *geeignet*, *zu klein*,

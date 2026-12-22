@@ -55,6 +55,17 @@ class Tasks_Form_Task extends DEEC_Form
 			'col' => 6,
 		]);
 
+		// Optional: the process the task belongs to (Processes_Service_TaskLink sets the processes the user may choose).
+		$this->addElement([
+			'type' => 'select',
+			'name' => 'processid',
+			'label' => 'TASKS_PROCESS',
+			'options' => ['0' => 'TASKS_NO_PROCESS'],
+			'format' => ['type' => 'int'],
+			'tab' => 'overview',
+			'col' => 12,
+		]);
+
 		foreach([
 			'startdate' => 'TASKS_START_DATE',
 			'duedate' => 'TASKS_DUE_DATE',

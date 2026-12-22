@@ -109,7 +109,9 @@ $child = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view
 $otto = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => ['quote' => ['view']], 'processes' => ['process' => ['view']]];
 $nora = ['default' => ['index' => ['view']], 'processes' => ['process' => ['view']]];
 $paul = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']], 'sales' => $sales, 'processes' => ['process' => $all], 'items' => ['item' => ['view'], 'stockplanning' => ['view']]];
-foreach ([2001 => ['anna', 1, $full], 2006 => ['berta', 1, $full], 2003 => ['otto', 1, $otto], 2010 => ['nora', 1, $nora], 2012 => ['paul', 1, $paul], 2008 => ['kim', 3, $child], 2005 => ['fritz', 2, $full]] as $id => [$name, $client, $rights]) {
+$lena = ['default' => ['index' => ['view']], 'contacts' => ['contact' => ['view']]];
+foreach ([2001 => ['anna', 1, $full], 2006 => ['berta', 1, $full], 2003 => ['otto', 1, $otto], 2010 => ['nora', 1, $nora], 2012 => ['paul', 1, $paul], 2008 => ['kim', 3, $child], 2005 => ['fritz', 2, $full],
+	2014 => ['lena', 1, $lena]] as $id => [$name, $client, $rights]) {
 	$row('user', ['id' => $id, 'username' => 'pc-' . $name, 'password' => HASH, 'name' => ucfirst($name) . ' Test', 'email' => $name . '@firma.test', 'admin' => 0, 'clientid' => $client, 'activated' => 1, 'deleted' => 0]);
 	$row('permission', ['userid' => $id, 'clientid' => $client, 'deleted' => 0] + array_map('json_encode', $rights));
 }
@@ -144,7 +146,7 @@ $doc('deliveryorder', 62000, ['salesorderid' => 52000, 'title' => 'Lieferung zur
 $doc('salesorder', 53000, ['title' => 'Einzelauftrag']);
 $doc('salesorder', null, ['title' => 'Einzelentwurf']);
 $process = static fn(array $values) => $row('process', $values + ['contactid' => 31001, 'state' => 101, 'responsibleid' => 2001, 'clientid' => 1, 'deleted' => 0]);
-$p1 = $process(['title' => 'Projekt Kühlzelle', 'quoteid' => 41001, 'salesorderid' => 51001, 'invoiceid' => 71001, 'prepaymentinvoiceid' => 79999, 'notes' => "Zeile 1\nZeile 2"]);
+$p1 = $process(['title' => 'Projekt Kühlzelle', 'deliverystatus' => 'deliveryIsWaiting', 'quoteid' => 41001, 'salesorderid' => 51001, 'invoiceid' => 71001, 'prepaymentinvoiceid' => 79999, 'notes' => "Zeile 1\nZeile 2"]);
 $p2 = $process(['title' => 'Projekt doppelte Nummer', 'salesorderid' => 52000]);
 $p3 = $process(['title' => 'Eigenständiger Vorgang']);
 $p4 = $process(['title' => 'Kindvorgang', 'quoteid' => 41001, 'clientid' => 3]);
@@ -159,6 +161,12 @@ $task('Gelöschte Aufgabe', ['salesorderid' => 51001, 'deleted' => 1]);
 $task('Fremdaufgabe', ['salesorderid' => 51001, 'clientid' => 2]);
 $task('Andere Aufgabe', ['salesorderid' => 51999]);
 $task('Aufgabe zur doppelten Nummer', ['salesorderid' => 52000]);
+// Tasks linked to a process (task.processid): an open and a completed one of the independent process 3; a tenant 2 task
+// naming the same process ID and a tenant 1 task naming the tenant 2 process 5 are linked to nothing visible.
+$task('Vorgangsaufgabe', ['processid' => $p3, 'duedate' => $day(3)]);
+$task('Erledigte Vorgangsaufgabe', ['processid' => $p3, 'completed' => 1, 'state' => 105]);
+$task('Fremde Verknüpfung', ['processid' => $p3, 'clientid' => 2]);
+$task('Falsche Verknüpfung', ['processid' => $p5]);
 // Stock planning of the case in the tenant that owns items (1, also for the child tenant 3): a reservation for order
 // 51001 that the stock does not cover until the confirmed receipt of purchase order 95001, a draft; cancelled and
 // deleted entries are not shown. A reservation of the child's order 57000 lives in tenant 1 as well. Tenant 1 entries
@@ -178,6 +186,31 @@ $plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 1), ['quant
 $plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 2), ['quantity' => 99, 'status' => 'draft', 'comment' => 'Fremdreservierung']);
 $plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 2), ['quantity' => 98, 'planningdate' => $day(3), 'clientid' => 2]);
 $plan('reservation', 'sales', 'salesorder', $id('salesorder', 57000, 3), ['quantity' => 2, 'planningdate' => $day(2)]);
+// Delivery progress. Order 51001: 8 + 2 KV-100 and 5 kg refrigerant; delivered 4 and 5 kg, then 3 with 1 returned; the
+// cancelled delivery note does not count. Standalone orders: a position without item, a different unit, an item the
+// order does not contain, an excess delivery with a draft note, a delivery note naming only the quote, nothing delivered.
+$pos = static fn(string $table, int $parent, ?int $item, float $quantity, string $uom = 'Stk', int $client = 1) => $row($table, ['parentid' => $parent, 'itemid' => $item, 'possetid' => 0,
+	'sku' => $item === 5001 ? 'KV-100' : ($item ? 'KM-1' : ''), 'title' => $item === 5001 ? 'Verdampfer' : ($item ? 'Kältemittel' : 'Montage'), 'quantity' => $quantity, 'uom' => $uom, 'clientid' => $client, 'deleted' => 0]);
+$pos('salesorderpos', $id('salesorder', 51001, 1), 5001, 8);
+$pos('salesorderpos', $id('salesorder', 51001, 1), 5001, 2);
+$pos('salesorderpos', $id('salesorder', 51001, 1), 5002, 5, 'kg');
+$pos('deliveryorderpos', $id('deliveryorder', 61001, 1), 5001, 4);
+$pos('deliveryorderpos', $id('deliveryorder', 61001, 1), 5002, 5, 'kg');
+$pos('deliveryorderpos', $id('deliveryorder', 61002, 1), 5001, 3);
+$pos('deliveryorderpos', $id('deliveryorder', 61002, 1), 5001, -1);
+$pos('deliveryorderpos', (int)$db->fetchOne("SELECT id FROM deliveryorder WHERE title = 'Stornierte Lieferung'"), 5001, 10);
+$pos('salesorderpos', $id('salesorder', 51001, 2), 5001, 99, 'Stk', 2);
+foreach ([58001 => ['Lieferung ohne Artikel', [[null, 1], [5001, 1]], [[5001, 1]]], 58002 => ['Abweichende Einheit', [[5001, 10]], [[5001, 10, 'm']]],
+	58003 => ['Fremder Artikel', [[5001, 1]], [[5002, 1]]], 58004 => ['Mehrlieferung', [[5001, 2]], [[5001, 3]]], 58006 => ['Noch nicht geliefert', [[5001, 3]], null]] as $number => [$title, $ordered, $delivered]) {
+	$order = $doc('salesorder', $number, ['title' => $title]);
+	foreach ($ordered as $position) $pos('salesorderpos', $order, $position[0], $position[1]);
+	if ($delivered === null) continue;
+	$note = $doc('deliveryorder', $number + 10000, ['salesorderid' => $number, 'title' => 'Lieferung ' . $title]);
+	foreach ($delivered as $position) $pos('deliveryorderpos', $note, $position[0], $position[1], $position[2] ?? 'Stk');
+}
+$pos('deliveryorderpos', $doc('deliveryorder', null, ['salesorderid' => 58004, 'title' => 'Lieferentwurf Mehrlieferung']), 5001, 1);
+$pos('salesorderpos', $doc('salesorder', 58005, ['quoteid' => 48005, 'title' => 'Ohne Auftragsbezug']), 5001, 1);
+$pos('deliveryorderpos', $doc('deliveryorder', 68005, ['quoteid' => 48005, 'title' => 'Lieferung nur zum Angebot']), 5001, 1);
 // Messages of process 1: a sending from DEWAWI, one of the shared mailbox "Info", one of Berta's personal mailbox; one of
 // "Info" assigned to the same process ID of tenant 2, which is no message of process 1.
 $row('emailmessage', ['contactid' => 31001, 'documentid' => $p1, 'module' => 'processes', 'controller' => 'process', 'sender' => 'info@firma.test', 'recipient' => 'max@kaelte.test',
@@ -199,6 +232,16 @@ foreach ([[$info, 'Liefertermin Kühlzelle', 1], [$own, 'Privat Berta', 0], [$in
 $db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 2001], ['id = ?' => $messages['Liefertermin Kühlzelle']]);
 $db->insert('mailfollow', ['clientid' => 1, 'mailboxid' => $info, 'mailmessageid' => $messages['Liefertermin Kühlzelle'], 'userid' => 0, 'need' => 'waiting', 'waitingon' => 'customer',
 	'followup' => $day(-1), 'revision' => 1, 'changedby' => 2001, 'changed' => $now]);
+// Open emails of a document and a task page: a question on quote 41001 to answer, a date for the assembly task to work on.
+foreach (['Rückfrage Angebot' => ['quote', (int)$db->fetchOne('SELECT id FROM quote WHERE quoteid = 41001 AND clientid = 1'), 'reply'],
+	'Termin Montage' => ['task', (int)$db->fetchOne("SELECT id FROM task WHERE title = 'Montage planen' AND clientid = 1"), 'internal']] as $subject => [$type, $target, $need]) {
+	$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $info, 'sourcekey' => hash('sha256', 'record' . $subject), 'source' => 'import', 'folder' => 'INBOX', 'subject' => $subject,
+		'fromname' => 'Max Mustermann', 'fromaddress' => 'max@kaelte.test', 'recipients' => json_encode([['name' => '', 'address' => 'info@firma.test']]), 'bodytext' => $subject, 'searchtext' => $subject,
+		'receivedutc' => gmdate('Y-m-d H:i:s', time() - 3 * 3600), 'seenatimport' => 1, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/record/' . $type, 'rawsize' => 1, 'rawsha256' => str_repeat('a', 64), 'created' => $now]);
+	$messages[$subject] = (int)$db->lastInsertId();
+	$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $messages[$subject], 'targettype' => $type, 'targetclientid' => 1, 'targetid' => $target, 'created' => $now, 'createdby' => 2001]);
+	$db->insert('mailfollow', ['clientid' => 1, 'mailboxid' => $info, 'mailmessageid' => $messages[$subject], 'userid' => 0, 'need' => $need, 'revision' => 1, 'changedby' => 2001, 'changed' => $now]);
+}
 // 2,000 historical documents of the contact that belong to other cases.
 $db->beginTransaction();
 for ($i = 0; $i < 1000; $i++) {
@@ -330,9 +373,10 @@ php_admin_flag log_errors on
     def records():
         return sql(' '.join(f'SELECT COUNT(*), MAX(modified), SUM(state), SUM(deleted) FROM {table};' for table in
                             ['quote', 'salesorder', 'deliveryorder', 'invoice', 'creditnote', 'reminder', 'purchaseorder', 'quoterequest', 'task'])
+                   + ' SELECT COUNT(*), MAX(modified), SUM(quantity), SUM(deleted) FROM salesorderpos; SELECT COUNT(*), MAX(modified), SUM(quantity), SUM(deleted) FROM deliveryorderpos;'
                    + ' SELECT COUNT(*), MAX(modified), SUM(quantity), SUM(fulfilled), GROUP_CONCAT(status ORDER BY id), SUM(deleted) FROM stockplanning;'
                    + ' SELECT COUNT(*), MAX(modified), SUM(quantity), SUM(reserved), SUM(incoming), SUM(deleted) FROM itemstock;'
-                   + ' SELECT COUNT(*), MAX(modified), SUM(state) FROM process; SELECT COUNT(*) FROM emailmessage; SELECT COUNT(*) FROM mailmessagelink; SELECT COUNT(*) FROM mailmessageuser;'
+                   + ' SELECT COUNT(*), MAX(modified), SUM(state), GROUP_CONCAT(deliverystatus ORDER BY id) FROM process; SELECT COUNT(*) FROM emailmessage; SELECT COUNT(*) FROM mailmessagelink; SELECT COUNT(*) FROM mailmessageuser;'
                    + ' SELECT COUNT(*), SUM(seenatimport), GROUP_CONCAT(CONCAT_WS(\':\', workstate, workuserid, mark) ORDER BY id) FROM mailmessage;'
                    + ' SELECT COUNT(*), GROUP_CONCAT(CONCAT_WS(\':\', need, waitingon, followup, revision) ORDER BY id) FROM mailfollow')
     unchanged = records()
@@ -342,7 +386,7 @@ php_admin_flag log_errors on
     anna = login('pc-anna')
     body = page(anna, f'/processes/process/edit/id/{p1}')
     seen = context(body)
-    check(seen is not None and [key for key in seen if not key.startswith('_')] == ['documents', 'tasks', 'matters', 'stock', 'messages'], f'Anna: sections {seen and list(seen)}')
+    check(seen is not None and [key for key in seen if not key.startswith('_')] == ['documents', 'delivery', 'tasks', 'matters', 'stock', 'messages'], f'Anna: sections {seen and list(seen)}')
     total, items = seen['documents']
     check(total == 11 and len(items) == 11, f'Anna: documents {seen["documents"]}')
     order = [next((label for label in ['Anfrage', 'Angebot', ORDER, 'Bestellung', 'Lieferschein', 'Rechnung', 'Gutschrift', 'Mahnung'] if item.startswith(label)), item) for item in items]
@@ -372,6 +416,17 @@ php_admin_flag log_errors on
     check('Entwurf' in draft_plan and 'Reservierung 1' in draft_plan and 'Fehlmenge' not in draft_plan and 'ausreichend' not in draft_plan, f'Anna: draft planning {draft_plan}')
     check(all(word not in ' '.join(seen['stock'][1]) for word in ['Reservierung 99', 'Reservierung 98', 'Reservierung 3', 'Reservierung 2', 'Kindauftrag']), 'Anna: foreign, cancelled, deleted or child stock planning shown')
     check(re.search(r'href="/items/stockplanning/edit/id/\d+"', seen['_block']), 'Anna: planning entries open for editing')
+    # Delivery progress of order 51001: partial, per item delivered of ordered, open and returned; in the shipping tab above
+    # the manual delivery status, which stays as it is.
+    check(seen['delivery'][0] == 1 and re.search(r'data-delivery-status="partial"', seen['_block']), f'Anna: delivery {seen["delivery"]}')
+    progress = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', re.search(r'data-delivery-progress>(.*?)</ul>\s*</li>', seen['_block'], re.S).group(1)))
+    for expected in [f'{ORDER} 51001', 'teilweise geliefert', 'Lieferscheine: 2', 'KV-100 Verdampfer: 6 von 10 Stk geliefert · offen 4 Stk · zurückgeliefert 1 Stk', 'KM-1 Kältemittel: 5 von 5 kg geliefert']:
+        check(expected in progress, f'Anna: delivery progress without {expected!r}: {progress}')
+    check('Mehrlieferung' not in progress and 'Kältemittel: 5 von 5 kg geliefert ·' not in progress, f'Anna: delivery progress {progress}')
+    shipping = re.search(r'<section class="dw-document-context dw-document-context--delivery" data-delivery-progress-shipping>(.*?)</section>', body, re.S)
+    check(shipping and 'teilweise geliefert' in shipping.group(1) and '6 von 10 Stk geliefert' in shipping.group(1), 'Anna: the shipping tab shows the delivery progress')
+    status = re.search(r'<select[^>]*name="deliverystatus"[^>]*>.*?</select>', body, re.S)
+    check(status and re.search(r'<option value="deliveryIsWaiting"[^>]*selected', status.group(0)), 'Anna: the manual delivery status keeps its value')
     check(seen['messages'][0] == 2 and seen['messages'][1][0].startswith('Liefertermin Kühlzelle') and seen['messages'][1][1].startswith('Ihr Projekt Kühlzelle'), f'Anna: messages {seen["messages"]}')
     check(f"/mail/index/message/id/{seed['messages']['Liefertermin Kühlzelle']}?origin=process%3A{p1}" in seen['_block'], 'Anna: the message opens in the mailbox with the way back')
     check('href="#tabmessages" data-contact-overview-tab' in seen['_block'], 'Anna: a sending leads to the messages tab')
@@ -394,7 +449,9 @@ php_admin_flag log_errors on
     seen = context(page(anna, f'/processes/process/edit/id/{p2}'))
     check(seen and seen['_notices'] == [f'Belegnummer mehrfach vergeben, daher nicht zugeordnet: {ORDER} 52000'] and 'documents' not in seen and 'tasks' not in seen, f'Anna: ambiguous number {seen}')
     check(all(word not in seen['_block'] for word in ['Doppelte Nummer', 'Lieferung zur doppelten', 'Aufgabe zur doppelten']), 'Anna: documents of an ambiguous number shown')
-    check(context(page(anna, f'/processes/process/edit/id/{p3}')) is None, 'Anna: independent process shows a block')
+    seen = context(page(anna, f'/processes/process/edit/id/{p3}'))
+    check(seen and [key for key in seen if not key.startswith('_')] == ['tasks'] and seen['tasks'][0] == 1 and seen['tasks'][1][0].startswith('Vorgangsaufgabe'),
+          f'Anna: the independent process shows only its linked task {seen}')
     print('PASS: Anna sees the whole case of tenant 1 in business order with partial deliveries, drafts, cancelled documents, tasks and messages; ambiguous and missing numbers named')
 
     # Berta: her personal mailbox message, not the shared mailbox she is no member of.
@@ -432,6 +489,26 @@ php_admin_flag log_errors on
     check(refused(fritz, f'/processes/process/edit/id/{p1}') and refused(fritz, f'/processes/process/view/id/{p1}'), 'Fritz opened a process of tenant 1')
     print('PASS: child and foreign tenant with the same numbers see their own documents and tasks only')
 
+    # Open emails on document and task pages: only those assigned to the record itself, with membership; never those of
+    # another record of the case.
+    task = int(sql("SELECT id FROM task WHERE title = 'Montage planen' AND clientid = 1"))
+    seen = context(page(anna, f'/sales/quote/view/id/{quote}'))
+    check(seen and seen.get('matters', (0, []))[0] == 1 and seen['matters'][1][0].startswith('Rückfrage Angebot Antwort nötig')
+          and f"/mail/index/message/id/{seed['messages']['Rückfrage Angebot']}?origin=quote%3A{quote}" in seen['_block'], f'Anna: open emails of the quote {seen and seen.get("matters")}')
+    check('Termin Montage' not in seen['_block'] and 'Liefertermin Kühlzelle' not in seen['_block'], 'Anna: the quote shows open emails of other records')
+    seen = context(page(anna, f'/tasks/task/edit/id/{task}'))
+    check(seen and seen.get('matters', (0, []))[0] == 1 and seen['matters'][1][0].startswith('Termin Montage Bearbeiten')
+          and f"origin=task%3A{task}" in seen['_block'] and 'Rückfrage Angebot' not in seen['_block'], f'Anna: open emails of the task {seen and seen.get("matters")}')
+    check('Termin Montage' in (context(page(anna, f'/tasks/task/edit/id/{task}')) or {'_block': ''})['_block'], 'Anna: the task page shows its open email')
+    seen = context(page(anna, f'/sales/salesorder/view/id/{int(sql("SELECT id FROM salesorder WHERE salesorderid = 51001 AND clientid = 1"))}'))
+    check(seen and 'matters' not in seen, f'Anna: the order shows open emails it has none of {seen and seen.get("matters")}')
+    seen = context(page(otto, f'/sales/quote/view/id/{quote}'))
+    check(seen and 'matters' not in seen and 'Rückfrage Angebot' not in seen['_block'], 'Otto: open emails of the quote without a mailbox')
+    source = page(login('pc-berta'), f'/sales/quote/view/id/{quote}')
+    check('Rückfrage Angebot' not in source, 'Berta: open emails of a mailbox she is no member of')
+    check(refused(fritz, f'/sales/quote/view/id/{quote}') or 'Rückfrage Angebot' not in fritz.request('GET', f'/sales/quote/view/id/{quote}')[2], 'Fritz: open emails of a quote of tenant 1')
+    print('PASS: open emails on document and task pages: assigned to the record, with mailbox membership, nothing for others')
+
     # The shared entry for document and task pages (Application_Service_DocumentContext), as the sales, purchases and
     # task pages call it: the current record marked and not counted, the contact passed through, nothing for a record
     # without relations, an ambiguous own number named, invisible types neither named nor followed to tasks.
@@ -455,6 +532,8 @@ $build = static fn(string $title, array $options = [], string $type = 'salesorde
 $summary = static fn(array $context) => ['empty' => $context['empty'], 'contact' => $context['contact'], 'unresolved' => $context['unresolved'],
 	'stock' => $context['stock'] ? array_map(fn($row) => [$row['type'], (float)$row['quantity'], $row['status'], $row['number'], $row['availability']], $context['stock']['rows']) : null,
 	'tasks' => $context['tasks'] ? array_column($context['tasks']['rows'], 'title') : null,
+	'delivery' => $context['delivery'] ? array_map(fn($order) => [$order['number'], $order['status'], $order['reasons'], $order['notes'], $order['drafts'],
+		array_map(fn($item) => [$item['itemid'], $item['uom'], $item['ordered'], $item['delivered'], $item['returned'], $item['open'], $item['over']], $order['items'])], $context['delivery']['orders']) : null,
 	'documents' => array_map(fn($section) => ['total' => $section['total'], 'rows' => array_map(fn($row) => [$row['number'], $row['current']], $section['rows'])], $context['documents'])];
 """
         return php(prelude.replace('BASE', json.dumps(str(root))).replace('USERNAME', json.dumps(username)) + code)
@@ -509,7 +588,42 @@ echo json_encode([
         check(result['stock'] is None, f'Document context: {username} without stock rights sees {result["stock"]}')
     result = document_context('pc-anna', r"""echo json_encode($summary($build('Auftrag Kühlzelle', ['stock' => false])) + ['ok' => true]);""")
     check(result['stock'] is None, 'Document context: stock left out on request')
+    # Delivery progress: certain only with unique relations; reasons instead of numbers otherwise; nothing without the
+    # view permission of delivery notes; never documents of another tenant.
+    result = document_context('pc-anna', r"""echo json_encode(array_map(fn($title) => $summary($build($title))['delivery'], ['case' => 'Auftrag Kühlzelle', 'noitem' => 'Lieferung ohne Artikel',
+	'uom' => 'Abweichende Einheit', 'extra' => 'Fremder Artikel', 'over' => 'Mehrlieferung', 'unassigned' => 'Ohne Auftragsbezug', 'open' => 'Noch nicht geliefert', 'single' => 'Einzelauftrag']));""")
+    check(result['case'] == [[51001, 'partial', [], 2, 0, [[5001, 'Stk', 10, 6, 1, 4, 0], [5002, 'kg', 5, 5, 0, 0, 0]]]], f'Delivery: order 51001 {result["case"]}')
+    for name, reasons in [('noitem', ['noitem']), ('uom', ['uom']), ('extra', ['extra']), ('unassigned', ['unassigned'])]:
+        check(result[name] and result[name][0][1] == 'unclear' and result[name][0][2] == reasons and result[name][0][5] == [], f'Delivery: {name} {result[name]}')
+    check(result['over'] == [[58004, 'complete', [], 1, 1, [[5001, 'Stk', 2, 3, 0, 0, 1]]]], f'Delivery: excess delivery with a draft {result["over"]}')
+    check(result['open'] == [[58006, 'open', [], 0, 0, [[5001, 'Stk', 3, 0, 0, 3, 0]]]] and result['single'] is None, f'Delivery: nothing delivered, standalone order {result["open"]} {result["single"]}')
+    for username, title in [('pc-kim', 'Kindauftrag'), ('pc-otto', 'Auftrag Kühlzelle')]:
+        result = document_context(username, f"echo json_encode($summary($build('{title}'))['delivery']);")
+        check(result is None, f'Delivery: {username} sees {result}')
+    result = document_context('pc-fritz', r"""echo json_encode($summary($build('Auftrag Fremdmandant'))['delivery']);""")
+    check(result == [[51001, 'open', [], 0, 0, [[5001, 'Stk', 99, 0, 0, 99, 0]]]], f'Delivery: Fritz counts delivery notes of tenant 1 {result}')
+    result = document_context('pc-paul', r"""echo json_encode($summary($build('Auftrag Kühlzelle'))['delivery']);""")
+    check(result and result[0][1] == 'partial', f'Delivery: Paul {result}')
     print('PASS: shared document context: current document marked and not counted, current task left out, contact only with view right and of the owner tenant, stock planning of the items owner with rights, nothing for standalone records, own ambiguous number named, invisible types neither named nor followed')
+
+    # The process list names the next step of each process: its open task due first, linked or naming a unique document
+    # number of the process itself of a type the user may view, with the number of more; nothing for an ambiguous number.
+    def next_steps(session):
+        body = page(session, '/processes/process')
+        steps = {}
+        for row in re.findall(r'<tr[^>]*>.*?</tr>', body, re.S):
+            process = re.search(r'/processes/process/(?:edit|view)/id/(\d+)"', row)
+            cell = re.search(r'<td[^>]*dw-col-next-step[^>]*>(.*?)</td>', row, re.S)
+            if process and cell: steps[int(process.group(1))] = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', cell.group(1))).strip()
+        return steps
+    steps = next_steps(anna)
+    check(steps.get(p1, '').startswith('Kunde zur Lieferung anrufen überfällig') and steps[p1].endswith('2 weitere Aufgaben') and steps.get(p2) == ''
+          and steps.get(p3, '').startswith('Vorgangsaufgabe') and 'weitere' not in steps[p3] and p5 not in steps, f'Anna: next steps {steps}')
+    steps = next_steps(otto)
+    check(steps.get(p1) and steps[p1].startswith('Kunde zur Lieferung anrufen') and 'weitere' not in steps[p1], f'Otto: next steps of quotes only {steps}')
+    steps = next_steps(fritz)
+    check(steps.get(p5, '').startswith('Fremdaufgabe') and 'Vorgangsaufgabe' not in ' '.join(steps.values()), f'Fritz: next steps {steps}')
+    print('PASS: process list: the next step of each process from its linked tasks and its own unique document numbers, per right and tenant')
 
     # The read-only view of a task: the fields of its edit page with nothing to write, its related information, documents
     # and messages; stored markup stays text. Tasks of another, a child tenant and deleted ones stay closed.
@@ -534,6 +648,55 @@ echo json_encode([
     print('PASS: task view: the fields of the edit page read-only with related information, documents and messages; tenants, rights and deleted tasks')
 
     check(records() == unchanged, 'Opening the pages changed records')
+
+    # Tasks of a process (task.processid): the task shows its process, the form offers the open processes of its customer
+    # in the tenant; a process of another tenant is neither offered, stored nor shown; without the process view no field.
+    linked = int(sql("SELECT id FROM task WHERE title = 'Vorgangsaufgabe' AND clientid = 1"))
+    wrong = int(sql("SELECT id FROM task WHERE title = 'Falsche Verknüpfung'"))
+    body = page(anna, f'/tasks/task/edit/id/{linked}')
+    check(re.search(r'data-document-context-process>[^<]*<a href="/processes/process/edit/id/' + str(p3) + '">Eigenständiger Vorgang</a>', body), 'Anna: the task links its process')
+    select = re.search(r'<select[^>]*name="processid"[^>]*>(.*?)</select>', body, re.S)
+    offered = [int(value) for value in re.findall(r'<option value="(\d+)"', select.group(1))] if select else []
+    check(select and re.search(r'<option value="' + str(p3) + '" selected', select.group(1)) and offered[0] == 0 and sorted(offered[1:]) == sorted([p1, p2, p3]),
+          f'Anna: processes offered {offered}')
+    token = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', body).group(1)
+    save = lambda session, task, value, token: json.loads(session.request('POST', f'/tasks/task/edit/id/{task}', {'processid': str(value)}, {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': token})[2])
+    linkof = lambda task: sql(f'SELECT IFNULL(processid, 0) FROM task WHERE id = {task}')
+    check(save(anna, linked, p5, token).get('ok') is False and linkof(linked) == str(p3), 'Anna: a process of another tenant was stored')
+    check(save(anna, linked, p1, token).get('ok') is True and linkof(linked) == str(p1), 'Anna: linking the task with process 1')
+    check(save(anna, linked, 0, token).get('ok') is True and linkof(linked) == '0', 'Anna: removing the link')
+    check(save(anna, linked, p3, token).get('ok') is True and linkof(linked) == str(p3), 'Anna: linking the task again')
+    body = page(anna, f'/tasks/task/edit/id/{wrong}')
+    check('data-document-context-process' not in body and f'<option value="{p5}"' not in body and 'Fremdvorgang' not in body, 'Anna: a link to a process of another tenant is shown')
+    seen = context(page(fritz, f'/processes/process/edit/id/{p5}'))
+    check('Falsche Verknüpfung' not in seen['_block'] and 'Fremde Verknüpfung' not in seen['_block'], 'Fritz: tasks of tenant 1 linked to his process')
+    lena = login('pc-lena')
+    task = int(sql("SELECT id FROM task WHERE title = 'Zahlungseingang prüfen' AND clientid = 1"))
+    body = page(lena, f'/tasks/task/edit/id/{task}')
+    check('name="processid"' not in body and 'data-document-context-process' not in body, 'Lena: the process field without the process view')
+    lena_token = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', body).group(1)
+    save(lena, task, p1, lena_token)
+    check(linkof(task) == '0', 'Lena: linked a task without the process view')
+    # A task created from process 1 takes over its customer and documents and is linked to it; not for another tenant.
+    body = page(anna, f'/processes/process/edit/id/{p1}')
+    check(f'data-method="post" href="/tasks/task/add/processid/{p1}" data-process-task-add' in body, 'Anna: the process offers to create a task')
+    count = lambda: int(sql('SELECT COUNT(*) FROM task'))
+    before = count()
+    status, location, _ = anna.request('GET', f'/tasks/task/add/processid/{p1}')
+    check(status == 405 and count() == before, f'Anna: a task created by GET {status}')
+    token = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', body).group(1)
+    status, location, _ = anna.request('POST', f'/tasks/task/add/processid/{p1}', {'_csrf': token})
+    created = sql('SELECT CONCAT_WS(",", processid, contactid, quoteid, salesorderid, invoiceid, prepaymentinvoiceid, clientid, state) FROM task ORDER BY id DESC LIMIT 1')
+    check(status == 302 and '/tasks/task/edit/id/' in location and count() == before + 1 and created == f'{p1},31001,41001,51001,71001,79999,1,100', f'Anna: task of process 1 {status} {location} {created}')
+    seen = context(page(anna, f'/processes/process/edit/id/{p1}'))
+    check(seen['tasks'][0] == 4, f'Anna: the new task of process 1 {seen["tasks"]}')
+    for session, name in [(fritz, 'Fritz'), (login('pc-kim'), 'Kim'), (lena, 'Lena')]:
+        source = page(session, '/tasks/task/index')
+        token = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', source).group(1)
+        before = count()
+        status, location, _ = session.request('POST', f'/tasks/task/add/processid/{p1}', {'_csrf': token})
+        check(count() == before and '/tasks/task/edit/' not in (location or ''), f'{name}: created a task of process 1 {status} {location}')
+    print('PASS: tasks of a process: linked optionally, offered and stored only within the tenant and with the process view, created from the process')
 
     def timed(path):
         values = []
@@ -594,6 +757,24 @@ echo json_encode([
             check(js('return window.__errors') == [], f'{label}: window errors {js("return window.__errors")}')
             if width == 1280:
                 shot(f'messages-{locale}-{width}')
+            # The shipping tab shows the derived delivery progress above the shipping address.
+            js("document.querySelector('a[href=\"#tabshipping\"]').click()")
+            driver.wait("var p = document.getElementById('tabshipping'); return !!p && p.classList.contains('is-active')", 10)
+            state = js("var s = document.querySelector('#tabshipping [data-delivery-progress-shipping]'); return s ? {text: s.innerText, shown: s.offsetHeight > 0, overflow: document.documentElement.scrollWidth - window.innerWidth} : null")
+            check(state and state['shown'] and '51001' in state['text'] and state['overflow'] <= 0, f'{label}: delivery progress in the shipping tab {state}')
+            shot(f'shipping-{locale}-{width}')
+            # The process list with its next step, and a task of a process with its process.
+            driver.navigate(base + '/processes/process')
+            driver.wait('return !!window.jQuery && jQuery.active === 0 && !!document.querySelector(".dw-col-next-step")', 15)
+            state = js("return {text: Array.from(document.querySelectorAll('td.dw-col-next-step')).map(function (c) { return c.innerText; }).join('|'), overflow: document.documentElement.scrollWidth - window.innerWidth}")
+            check('Kunde zur Lieferung anrufen' in state['text'] and 'Vorgangsaufgabe' in state['text'] and state['overflow'] <= 0, f'{label}: process list {state}')
+            shot(f'list-{locale}-{width}')
+            driver.navigate(base + f'/tasks/task/edit/id/{linked}')
+            driver.wait('return !!window.jQuery && jQuery.active === 0', 15)
+            js("window.__errors = []; window.addEventListener('error', function (e) { window.__errors.push(String(e.message)); });")
+            state = js("var s = document.querySelector('[name=processid]'); return {value: s ? s.value : null, link: !!document.querySelector('[data-document-context-process] a'), overflow: document.documentElement.scrollWidth - window.innerWidth}")
+            check(state['value'] == str(p3) and state['link'] and state['overflow'] <= 0 and js('return window.__errors') == [], f'{label}: task of a process {state}')
+            shot(f'task-{locale}-{width}')
     # The read-only task view on desktop and phone: no error, no overflow, the messages loaded, nothing written or locked.
     before = sql('SELECT COUNT(*), MAX(modified), SUM(locked) FROM task')
     for width in [1280, 390]:

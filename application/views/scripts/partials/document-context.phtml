@@ -1,7 +1,7 @@
 <?php
 // What belongs together with a process, document or task (Application_Service_DocumentContext): the documents of its
-// business case with their own state, open tasks that refer to them, open mail matters of the record and the latest messages. Only parts with entries;
-// nothing at all when there is nothing but the record itself, or only its contact link when the page passes a contact.
+// business case with their own state, the delivery progress of its sales orders, open tasks that refer to them, open mail
+// matters of the record and the latest messages. Only parts with entries; nothing at all when there is nothing but the record itself, or only its contact and process links when the page passes them.
 // Parameters: context (the result of build()), messagesTab (the page's messages tab, when it can open it from here).
 $context = (array)$this->context;
 $documents = (array)($context['documents'] ?? []);
@@ -9,9 +9,11 @@ $unresolved = (array)($context['unresolved'] ?? []);
 $tasks = $context['tasks'] ?? null;
 $stock = $context['stock'] ?? null;
 $matters = $context['matters'] ?? null;
+$delivery = $context['delivery'] ?? null;
 $messages = $context['messages'] ?? null;
 $contact = $context['contact'] ?? null;
-if (($context['empty'] ?? true) && !$contact) return;
+$process = $context['process'] ?? null;
+if (($context['empty'] ?? true) && !$contact && !$process) return;
 $e = fn($value) => $this->escape((string)$value);
 $t = fn(string $key, ...$args) => $args ? vsprintf((string)$this->translate($key), $args) : (string)$this->translate($key);
 $zone = new DateTimeZone(date_default_timezone_get());
@@ -48,15 +50,18 @@ if ($messagesTab && $messages) $this->headScript()->appendFile($versioned('/js/c
 $contactLink = $contact ? '<span class="dw-document-context__contact">' . $e($t('DOCUMENT_CONTEXT_CONTACT')) . ': <a href="'
 	. $e($this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => $contact['action'], 'id' => (int)$contact['id']], 'default', true)) . '">'
 	. $e($contact['name'] !== '' ? $contact['name'] : (string)$contact['number']) . '</a></span>' : '';
+$processLink = $process ? '<span class="dw-document-context__contact" data-document-context-process>' . $e($t('DOCUMENT_CONTEXT_PROCESS')) . ': <a href="'
+	. $e($this->url(['module' => 'processes', 'controller' => 'process', 'action' => $process['action'], 'id' => (int)$process['id']], 'default', true)) . '">'
+	. $e(trim((string)$process['title']) !== '' ? $process['title'] : '#' . (int)$process['id']) . '</a></span>' : '';
 $title = '<h2 class="dw-document-context__title">' . $e($t('DOCUMENT_CONTEXT_TITLE')) . '</h2>';
 if (!empty($context['empty'])) : ?>
 <div class="dw-document-context dw-document-context--compact" data-document-context>
-	<div class="dw-document-context__summary"><?php echo $title . $contactLink; ?></div>
+	<div class="dw-document-context__summary"><?php echo $title . $contactLink . $processLink; ?></div>
 </div>
 <?php return; endif; ?>
 <details class="dw-document-context" data-document-context open>
 	<summary class="dw-document-context__summary">
-		<?php echo $title . $contactLink; ?>
+		<?php echo $title . $contactLink . $processLink; ?>
 		<?php if ($line) : ?><span class="dw-document-context__line"><?php echo $e(implode(' · ', $line)); ?></span><?php endif; ?>
 	</summary>
 	<?php if (!empty($context['failed'])) : ?><p class="dw-alert dw-alert--warning" role="status"><?php echo $e($t('DOCUMENT_CONTEXT_FAILED')); ?></p><?php endif; ?>
@@ -87,6 +92,12 @@ if (!empty($context['empty'])) : ?>
 				<?php endif; ?>
 			<?php endforeach; ?>
 			</ul>
+		</section>
+	<?php endif; ?>
+	<?php if ($delivery) : ?>
+		<section class="dw-document-context__section" data-document-context-section="delivery" aria-labelledby="dw-document-context-delivery">
+			<h3 id="dw-document-context-delivery" class="dw-document-context__heading"><?php echo $e($t('DOCUMENT_CONTEXT_DELIVERY')); ?> <span class="dw-document-context__count"><?php echo (int)$delivery['total']; ?></span></h3>
+			<?php echo $this->partial('partials/delivery-progress.phtml', ['delivery' => $delivery]); ?>
 		</section>
 	<?php endif; ?>
 	<?php if ($tasks) : ?>

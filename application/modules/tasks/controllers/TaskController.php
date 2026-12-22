@@ -5,8 +5,12 @@ class Tasks_TaskController extends DEEC_Controller_Action
 	public function addAction()
 	{
 		if($this->_getParam('sourcequote') === null) {
-			// Tasks have no permission column yet; copying contact data still requires the contact read permission.
+			// Tasks have no permission column yet; copying contact data still requires the contact read permission, and a
+			// task of a process requires a process the user may see.
 			if((int)$this->_getParam('contactid', 0) > 0 && !(new DEEC_Permission((array)$this->_user))->hasActionPermission('contacts', 'contact', 'view')) {
+				return $this->_forward('forbidden', 'error', 'default');
+			}
+			if($this->_getParam('processid') !== null && !(new Processes_Service_TaskLink())->process((int)$this->_getParam('processid'))) {
 				return $this->_forward('forbidden', 'error', 'default');
 			}
 			return parent::addAction();
@@ -102,6 +106,12 @@ class Tasks_TaskController extends DEEC_Controller_Action
 
 		if($quoteId > 0) $data['quoteid'] = $quoteId;
 
+		// A task of a process: its customer and the documents it names, linked to it (checked in addAction()).
+		$process = (new Processes_Service_TaskLink())->process((int)$this->_getParam('processid', 0));
+		if($process) {
+			return ['processid' => $process['id']] + array_filter(array_intersect_key($process, array_flip(Processes_Service_TaskLink::COPY)), fn($value) => $value !== null && $value !== '') + $data;
+		}
+
 		if($contactId > 0) {
 			$contactDataFactory = new Contacts_Service_ContactDataFactory();
 			$data = array_merge($data, $contactDataFactory->getContactData($contactId));
@@ -193,6 +203,37 @@ class Tasks_TaskController extends DEEC_Controller_Action
 
 		return $positions;
 	}
+	// The processes the user may link the task with; without the view permission of processes the field is left out.
+	protected function getEditForm(): array
+	{
+		$formData = parent::getEditForm();
+		$link = new Processes_Service_TaskLink();
+		if(!$link->allowed()) {
+			$formData['form']->removeElement('processid');
+			return $formData;
+		}
+		$id = (int)$this->_getParam('id', 0);
+		$row = $id > 0 ? $this->getDb()->getById($id) : null;
+		$formData['form']->addOptions('processid', $link->options((int)($row['contactid'] ?? 0), (int)($row['processid'] ?? 0)));
+		return $formData;
+	}
+
+	// No link (0) is stored as none; a process the user may not see is never stored.
+	protected function beforeCreate(array $data): array
+	{
+		if(array_key_exists('processid', $data) && !(new Processes_Service_TaskLink())->process((int)$data['processid'])) unset($data['processid']);
+		return $data;
+	}
+
+	protected function beforeEditSave(array $values, array $row): array
+	{
+		if(array_key_exists('processid', $values)) {
+			if((int)$values['processid'] <= 0) $values['processid'] = null;
+			elseif(!(new Processes_Service_TaskLink())->process((int)$values['processid'])) throw new DomainException('Process not available');
+		}
+		return $values;
+	}
+
 	protected function afterDelete(int $id, array $row): void
 	{
 		(new Tasks_Model_DbTable_Taskpos())->setClientId((int)$row['clientid'])->deletePositionsByParentId($id, false);
@@ -208,12 +249,13 @@ class Tasks_TaskController extends DEEC_Controller_Action
 		return parent::getViewAssigns($row, $form) + ['documentContext' => $this->getDocumentContext($row)];
 	}
 
-	// The documents the task names, their open tasks and the contact (partials/document-context.phtml).
+	// The documents the task names, their open tasks, the open emails of the task, its contact and process (partials/document-context.phtml).
 	private function getDocumentContext(array $row): array
 	{
 		$seeds = [];
 		foreach (Application_Service_DocumentContext::TASK_NUMBERS as $column => $type) if ((int)($row[$column] ?? 0) > 0) $seeds[$type][] = (int)$row[$column];
-		return (new Application_Service_DocumentContext())->build($seeds, ['current' => ['type' => 'task', 'id' => (int)$row['id']], 'contact' => (int)($row['contactid'] ?? 0)]);
+		return (new Application_Service_DocumentContext())->build($seeds, ['current' => ['type' => 'task', 'id' => (int)$row['id']], 'contact' => (int)($row['contactid'] ?? 0),
+			'process' => (int)($row['processid'] ?? 0), 'matters' => ['type' => 'task', 'id' => (int)$row['id']]]);
 	}
 
 }

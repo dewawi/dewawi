@@ -5,6 +5,8 @@
 	'TASKS_ID' => 'ID',
 	'TASKS_NEW_TASK' => 'New task',
 	'TASKS_TITLE' => 'Title',
+	'TASKS_PROCESS' => 'Process',
+	'TASKS_NO_PROCESS' => 'No process',
 	'TASKS_PRIORITY' => 'Priority',
 	'TASKS_PRIORITY_LOWEST' => 'Lowest',
 	'TASKS_PRIORITY_LOW' => 'Low',

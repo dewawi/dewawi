@@ -1,0 +1,46 @@
+<?php
+// Delivery progress of the sales orders of a case (Application_Service_DeliveryProgress): per order its state derived
+// from the delivery notes and per item ordered, delivered, returned and open quantities; for an order whose quantities
+// cannot be assigned uniquely only the reasons, never numbers. Shared by the related information and the shipping tab of
+// a process. Parameters: delivery (orders() result).
+$delivery = (array)$this->delivery;
+if (empty($delivery['orders'])) return;
+$e = fn($value) => $this->escape((string)$value);
+$t = fn(string $key, ...$args) => $args ? vsprintf((string)$this->translate($key), $args) : (string)$this->translate($key);
+$locale = Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_Locale') : null;
+$amount = static fn($value, string $uom) => trim(Zend_Locale_Format::toNumber(round((float)$value, 4), ['locale' => $locale]) . ' ' . $uom);
+$states = ['open' => 'created', 'partial' => 'in-process', 'complete' => 'completed', 'unclear' => 'default'];
+$reasons = ['noitem', 'uom', 'extra', 'unassigned', 'negative', 'empty'];
+?>
+<ul class="dw-document-context__list" data-delivery-progress>
+<?php foreach ($delivery['orders'] as $order) : ?>
+	<li class="dw-document-context__item" data-delivery-status="<?php echo $e($order['status']); ?>">
+		<?php if ($order['current']) : ?><strong><?php echo $e($t('SALES_ORDER') . ' ' . (int)$order['number']); ?></strong>
+		<?php else : ?><a href="<?php echo $e($this->url(['module' => $order['module'], 'controller' => $order['controller'], 'action' => $order['action'], 'id' => (int)$order['id']], 'default', true)); ?>"><?php echo $e($t('SALES_ORDER') . ' ' . (int)$order['number']); ?></a><?php endif; ?>
+		<span class="dw-badge dw-badge--<?php echo $e($states[$order['status']] ?? 'default'); ?>"><?php echo $e($t('DOCUMENT_CONTEXT_DELIVERY_STATE_' . strtoupper($order['status']))); ?></span>
+		<span class="dw-document-context__meta"><?php echo $e(implode(' · ', array_filter([
+			$t('DOCUMENT_CONTEXT_DELIVERY_NOTES', (int)$order['notes']),
+			$order['drafts'] ? $t('DOCUMENT_CONTEXT_DELIVERY_DRAFTS', (int)$order['drafts']) : '',
+		]))); ?></span>
+		<?php if ($order['status'] === 'unclear') : ?>
+		<span class="dw-document-context__detail"><?php echo $e($t('DOCUMENT_CONTEXT_DELIVERY_REASONS', implode(', ', array_map(fn($reason) => $t('DOCUMENT_CONTEXT_DELIVERY_REASON_' . strtoupper($reason)),
+			array_intersect($reasons, (array)$order['reasons']))))); ?></span>
+		<?php else : ?>
+		<ul class="dw-document-context__sublist">
+			<?php foreach ($order['items'] as $item) : ?>
+			<li><span><?php echo $e(trim($item['sku'] . ' ' . $item['title'])); ?>:</span>
+				<?php echo $e(implode(' · ', array_filter([
+					$t('DOCUMENT_CONTEXT_DELIVERY_DELIVERED', $amount(max(0, $item['delivered']), ''), $amount($item['ordered'], $item['uom'])),
+					$item['open'] > 0 ? $t('DOCUMENT_CONTEXT_DELIVERY_OPEN', $amount($item['open'], $item['uom'])) : '',
+					$item['returned'] > 0 ? $t('DOCUMENT_CONTEXT_DELIVERY_RETURNED', $amount($item['returned'], $item['uom'])) : '',
+					$item['over'] > 0 ? $t('DOCUMENT_CONTEXT_DELIVERY_OVER', $amount($item['over'], $item['uom'])) : '',
+				]))); ?></li>
+			<?php endforeach; ?>
+			<?php if ($order['more'] > 0) : ?><li class="dw-document-context__meta"><?php echo $e($t('DOCUMENT_CONTEXT_DELIVERY_MORE_ITEMS', (int)$order['more'])); ?></li><?php endif; ?>
+		</ul>
+		<?php endif; ?>
+	</li>
+<?php endforeach; ?>
+</ul>
+<?php if ($delivery['total'] > count($delivery['orders'])) : ?><p class="dw-document-context__more dw-document-context__meta"><?php echo $e($t('DOCUMENT_CONTEXT_DELIVERY_MORE_ORDERS', $delivery['total'] - count($delivery['orders']))); ?></p><?php endif; ?>
+<p class="dw-document-context__meta"><?php echo $e($t('DOCUMENT_CONTEXT_DELIVERY_NOTE')); ?></p>

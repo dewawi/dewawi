@@ -10,7 +10,10 @@ echo $this->FileManager();
 	'activeTab' => $this->activeTab,
 	'tabs' => [
 		// What belongs to the process (documents, open tasks, messages) above its fields.
-		'overview' => ['title' => 'TABS_OVERVIEW', 'before' => $this->partial('partials/document-context.phtml', ['context' => $this->context, 'messagesTab' => '#tabmessages'])],
+		'overview' => ['title' => 'TABS_OVERVIEW', 'before' => $this->partial('partials/document-context.phtml', ['context' => $this->context, 'messagesTab' => '#tabmessages'])
+			// A new task of the process takes over its customer and documents and is linked to it.
+			. ($this->taskAdd ? '<p class="dw-document-context__actions"><a class="dw-btn" data-method="post" href="' . $this->escape($this->url(['module' => 'tasks', 'controller' => 'task', 'action' => 'add',
+				'processid' => (int)$this->id], 'default', true)) . '" data-process-task-add>' . $this->escape($this->translate('DOCUMENT_CONTEXT_CREATE_TASK')) . '</a></p>' : '')],
 		'billing' => ['title' => 'TABS_BILLING'],
 		'supplier' => ['title' => 'TABS_SUPPLIER'],
 		'positions' => [
@@ -23,7 +26,10 @@ echo $this->FileManager();
 			],
 		],
 		'customer' => ['title' => 'TABS_CUSTOMER'],
-		'shipping' => ['title' => 'TABS_SHIPPING_ADDRESS'],
+		// The delivery progress derived from the delivery notes, above the manual delivery status it leaves unchanged.
+		'shipping' => ['title' => 'TABS_SHIPPING_ADDRESS', 'before' => !empty($this->context['delivery']) ? '<section class="dw-document-context dw-document-context--delivery" data-delivery-progress-shipping>'
+			. '<h3 class="dw-document-context__heading">' . $this->escape($this->translate('DOCUMENT_CONTEXT_DELIVERY')) . '</h3>'
+			. $this->partial('partials/delivery-progress.phtml', ['delivery' => $this->context['delivery']]) . '</section>' : ''],
 		'files' => ['title' => 'TABS_FILES', 'html' => $this->Files()],
 		'finish' => ['title' => 'TABS_FINISH'],
 		// Sent and assigned mailbox messages of the process (contacts/email/index), loaded when the tab opens.
