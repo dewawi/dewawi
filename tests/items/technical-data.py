@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import signal
 import subprocess
@@ -11,6 +12,10 @@ signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 root = Path(__file__).resolve().parents[2]
 work = Path(tempfile.mkdtemp(prefix='dewawi-technical-test-'))
+# Temporary files of all steps, browsers included, stay in a directory of this run. It is not inside work: a browser socket
+# below the nested directory of a WebDriver step would exceed the 107 characters of a socket path.
+tmp = tempfile.mkdtemp(prefix='dewawi-tmp-')
+os.environ['TMPDIR'] = tmp
 server = None
 try:
     # The upgrade starts from the repository's real tagged 1.1.7 schema.
@@ -90,4 +95,5 @@ finally:
     if server is not None:
         server.terminate()
         server.wait(timeout=20)
+    shutil.rmtree(tmp, ignore_errors=True)
     shutil.rmtree(work)
