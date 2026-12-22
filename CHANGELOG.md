@@ -207,6 +207,8 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
   auf der Exportseite gemeldet. Abgebrochene Exporte geben ihren Speicherplatz frei, auch ohne dass jemand die
   Exportseite öffnet; veröffentlichte Archive und laufende Exporte bleiben unberührt. Ohne Cron-Eintrag bleibt
   alles wie bisher. Einrichtung: [docs/export-database.md](docs/export-database.md).
+- CSV- und SQL-Export (*Einstellungen › Export*): Die mit 1.2.2 eingeführten Marken (`brand`) und der Verlauf des
+  Artikelstatus (`itemlifecyclelog`) werden mitexportiert, auch einzeln wählbar, nur aus der eigenen Firma.
 - CSV-Export (*Einstellungen › Export*): Die Dateien beginnen mit einer UTF-8-Kennung (BOM), damit Excel Umlaute
   und Spalten direkt richtig öffnet. Programme, die die Datei selbst lesen, sehen diese Kennung vor dem ersten
   Spaltennamen; siehe [CSV-Format](docs/export-database.md).

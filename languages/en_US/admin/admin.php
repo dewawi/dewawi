@@ -436,6 +436,8 @@
 	'ADMIN_EXPORT_INVALID_TABLE' => 'This table cannot be exported. Please choose a table from the list.',
 	'ADMIN_EXPORT_TABLE_ADDRESS' => 'Addresses',
 	'ADMIN_EXPORT_TABLE_BANKACCOUNT' => 'Bank accounts',
+	'ADMIN_EXPORT_TABLE_BRAND' => 'Brands',
+	'ADMIN_EXPORT_TABLE_ITEMLIFECYCLELOG' => 'Item status history',
 	'ADMIN_EXPORT_TABLE_CONTACT' => 'Contacts',
 	'ADMIN_EXPORT_TABLE_CONTACTPERSON' => 'Contact persons',
 	'ADMIN_EXPORT_TABLE_CREDITNOTE' => 'Credit notes',

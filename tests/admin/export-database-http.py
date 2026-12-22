@@ -275,6 +275,7 @@ php_admin_value max_execution_time 3
             values = [value for value, _ in choice['options']]
             check(choice['label'] == 'Tabelle' and choice['value'] == '' and choice['options'][0] == ['', 'Alle Tabellen'] and choice['before'] and choice['inside']
                   and ['emailmessage', 'E-Mail-Nachrichten (emailmessage)'] in choice['options'] and ['item', 'Artikel (item)'] in choice['options']
+                  and ['brand', 'Marken (brand)'] in choice['options'] and ['itemlifecyclelog', 'Verlauf des Artikelstatus (itemlifecyclelog)'] in choice['options']
                   and 'Datenbanktabelle' in choice['hint'] and set(values[1:]) <= set(exported) and not {'user', 'dewawi_schema_migration', 'client', ''} & set(values[1:])
                   and len(values) > 60 and [text for _, text in choice['options'][1:]] == sorted((text for _, text in choice['options'][1:]), key=lambda t: t.casefold().replace('ü', 'u').replace('ä', 'a').replace('ö', 'o')),
                   f'Table choice wrong at {width}px: {choice}')

@@ -8,7 +8,7 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 
 	// Readable names of the exported tables for the table selection (translation keys).
 	private const TABLE_LABELS = [
-		'address' => 'ADMIN_EXPORT_TABLE_ADDRESS', 'bankaccount' => 'ADMIN_EXPORT_TABLE_BANKACCOUNT', 'campaign' => 'MENU_CAMPAIGNS',
+		'address' => 'ADMIN_EXPORT_TABLE_ADDRESS', 'bankaccount' => 'ADMIN_EXPORT_TABLE_BANKACCOUNT', 'brand' => 'ADMIN_EXPORT_TABLE_BRAND', 'campaign' => 'MENU_CAMPAIGNS',
 		'category' => 'CATEGORIES', 'comment' => 'COMMENTS', 'contact' => 'ADMIN_EXPORT_TABLE_CONTACT', 'contactperson' => 'ADMIN_EXPORT_TABLE_CONTACTPERSON',
 		'country' => 'ADMIN_COUNTRIES', 'creditnote' => 'ADMIN_EXPORT_TABLE_CREDITNOTE', 'creditnotepos' => 'ADMIN_EXPORT_TABLE_CREDITNOTEPOS',
 		'creditnoteposset' => 'ADMIN_EXPORT_TABLE_CREDITNOTEPOSSET', 'currency' => 'ADMIN_CURRENCIES', 'deliveryorder' => 'ADMIN_EXPORT_TABLE_DELIVERYORDER',
@@ -17,7 +17,7 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		'emailtemplate' => 'ADMIN_EXPORT_TABLE_EMAILTEMPLATE', 'feedback' => 'ADMIN_EXPORT_TABLE_FEEDBACK', 'footer' => 'FOOTERS',
 		'increment' => 'ADMIN_EXPORT_TABLE_INCREMENT', 'internet' => 'ADMIN_EXPORT_TABLE_INTERNET', 'inventory' => 'ADMIN_EXPORT_TABLE_INVENTORY',
 		'invoice' => 'ADMIN_EXPORT_TABLE_INVOICE', 'invoicepos' => 'ADMIN_EXPORT_TABLE_INVOICEPOS', 'invoiceposset' => 'ADMIN_EXPORT_TABLE_INVOICEPOSSET',
-		'item' => 'ADMIN_EXPORT_TABLE_ITEM', 'itematr' => 'ADMIN_EXPORT_TABLE_ITEMATR', 'itematrset' => 'ADMIN_EXPORT_TABLE_ITEMATRSET',
+		'item' => 'ADMIN_EXPORT_TABLE_ITEM', 'itematr' => 'ADMIN_EXPORT_TABLE_ITEMATR', 'itematrset' => 'ADMIN_EXPORT_TABLE_ITEMATRSET', 'itemlifecyclelog' => 'ADMIN_EXPORT_TABLE_ITEMLIFECYCLELOG',
 		'itemlist' => 'MENU_ITEM_LISTS', 'itemopt' => 'ADMIN_EXPORT_TABLE_ITEMOPT', 'itemoptset' => 'ADMIN_EXPORT_TABLE_ITEMOPTSET',
 		'manufacturer' => 'ADMIN_MANUFACTURERS', 'media' => 'ADMIN_MEDIA', 'menu' => 'ADMIN_MENUS', 'menuitem' => 'ADMIN_EXPORT_TABLE_MENUITEM',
 		'page' => 'ADMIN_PAGES', 'paymentmethod' => 'ADMIN_PAYMENT_METHODS', 'permission' => 'ADMIN_EXPORT_TABLE_PERMISSION',

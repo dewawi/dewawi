@@ -289,6 +289,8 @@
 	'ADMIN_EXPORT_INVALID_TABLE' => 'Diese Tabelle kann nicht exportiert werden. Bitte eine Tabelle aus der Liste wählen.',
 	'ADMIN_EXPORT_TABLE_ADDRESS' => 'Adressen',
 	'ADMIN_EXPORT_TABLE_BANKACCOUNT' => 'Bankverbindungen',
+	'ADMIN_EXPORT_TABLE_BRAND' => 'Marken',
+	'ADMIN_EXPORT_TABLE_ITEMLIFECYCLELOG' => 'Verlauf des Artikelstatus',
 	'ADMIN_EXPORT_TABLE_CONTACT' => 'Kontakte',
 	'ADMIN_EXPORT_TABLE_CONTACTPERSON' => 'Ansprechpartner',
 	'ADMIN_EXPORT_TABLE_CREDITNOTE' => 'Gutschriften',
