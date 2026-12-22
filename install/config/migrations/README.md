@@ -251,7 +251,9 @@ migration to correct an earlier one after its state has been resolved.
 Use ordinary semicolon-separated CREATE TABLE/INDEX, ALTER TABLE, DROP TABLE/INDEX,
 RENAME TABLE, INSERT INTO, UPDATE and DELETE FROM statements. The installer SQL
 splitter is reused. Session changes, transaction control, stored programs,
-DELIMITER, executable comments and writes to the history table are unsupported.
+DELIMITER, executable comments and writes to the history table are unsupported, and
+so are `IF [NOT] EXISTS` and grouped `ADD (...)` in ALTER TABLE: they would skip an
+existing object without notice or hide its columns from the check before the start.
 SQL files are reviewed repository code, not untrusted user input; this prefix
 validation is not a general SQL sandbox. Keep statements scoped to the selected
 installation and preserve tenant/data/document invariants.

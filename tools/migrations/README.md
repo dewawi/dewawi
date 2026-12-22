@@ -26,8 +26,9 @@ commands, start/runtime windows and durable request status are documented in the
 [M2G operating guide](../updates/DATABASE.md).
 
 M1 and M2G share a read-only additive-object preflight before the first DDL of each
-pending migration. Existing target tables, explicitly added columns or named
-indexes block with `ambiguous`. This is a conflict check for the catalog forms,
+pending migration. Existing target tables, added columns (with or without
+`COLUMN`), named indexes (also full-text, spatial and `CREATE INDEX`) or added
+constraint names block with `ambiguous`. This is a conflict check for the catalog forms,
 not a proof of schema integrity or execution, and never registers success. Started
 or failed history remains blocked without retry or repair.
 

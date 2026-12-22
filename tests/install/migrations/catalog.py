@@ -203,7 +203,9 @@ def run(c):
     for name, existing, count in [('selection_partial', selection_first, 5), ('selection_conflict', 'CREATE TABLE selectionrevision (id int PRIMARY KEY);', 5), ('mail_partial', mail_first, 6), ('mail_conflict', 'CREATE TABLE mailattachment (id int PRIMARY KEY);', 6),
                                   ('imap_partial', imap_first, 7), ('imap_column', 'ALTER TABLE mailmessage ADD COLUMN searchtext text;', 7), ('imap_index', 'ALTER TABLE mailbox ADD KEY sync_due (clientid);', 7), ('imap_conflict', 'CREATE TABLE mailworker (id int PRIMARY KEY);', 7),
                                   ('drafts_partial', drafts_first, 43), ('drafts_complete', drafts, 43), ('drafts_conflict', 'CREATE TABLE pagedraftblock (id int PRIMARY KEY);', 43),
-                                  ('brand_conflict', 'CREATE TABLE brand (id int PRIMARY KEY);', 47), ('suggest_column', 'ALTER TABLE mailsuggest ADD COLUMN notes text;', 45), ('task_column', 'ALTER TABLE task ADD COLUMN processid int;', 48)]:
+                                  ('brand_conflict', 'CREATE TABLE brand (id int PRIMARY KEY);', 47), ('suggest_column', 'ALTER TABLE mailsuggest ADD COLUMN notes text;', 45), ('task_column', 'ALTER TABLE task ADD COLUMN processid int;', 48),
+                                  ('search_fulltext', 'ALTER TABLE mailmessage ADD FULLTEXT KEY message_search (subject);', 8),
+                                  ('bulk_constraint', 'CREATE TABLE fk_target (id int PRIMARY KEY); CREATE TABLE fk_probe (id int, CONSTRAINT mailai_bulk FOREIGN KEY (id) REFERENCES fk_target (id));', 26)]:
         prepared(name, count=count)
         before = history(name)
         sql(existing, name)

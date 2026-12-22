@@ -334,6 +334,10 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
   Änderung als unklaren Zustand an. Bisher scheiterte die Migration erst an der doppelten Spalte, nachdem frühere
   Anweisungen bereits ausgeführt sein konnten. Das schützt auch Installationen, die `1.2.0-1.2.1/001` mit bereits
   vorhandenem `mailsuggest.notes` mit dem Code von 1.2.2 aktualisieren.
+- Datenbank-Updates: Dasselbe gilt jetzt für schon vorhandene Volltext- und räumliche Indizes, mit `CREATE INDEX`
+  angelegte Indizes und Fremdschlüsselnamen. `IF [NOT] EXISTS` und gruppiertes `ADD (...)` in `ALTER TABLE` lehnt der
+  Migrationskatalog ab, weil sie ein vorhandenes Objekt stillschweigend überspringen bzw. der Prüfung entziehen würden;
+  keine veröffentlichte Migration nutzt diese Formen.
 - Kontakte, Downloads: Dateien lassen sich wieder hinzufügen und ersetzen. Seit 1.1.8 wurde jede Datei abgelehnt,
   weil ihre Anzahl doppelt gezählt wurde; Inhalt, Name und Größe werden unverändert geprüft. Eine abgelehnte Datei
   führt zurück zum Formular mit einem Hinweis statt auf eine Fehlerseite.

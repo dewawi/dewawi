@@ -99,6 +99,8 @@ class DewawiMigrationInspector
             // No session/transaction/lock manipulation or stored programs in versioned files.
             // Comments are retained for execution; the prefix check uses the stripped copy only.
             if (!preg_match('/^(?:CREATE\s+(?:TABLE|(?:UNIQUE\s+)?INDEX)|ALTER\s+TABLE|DROP\s+(?:TABLE|INDEX)|INSERT\s+INTO|UPDATE|DELETE\s+FROM|RENAME\s+TABLE)\b/i', $statement) || stripos($sql, self::HISTORY) !== false || stripos($sql, 'dewawi_system_update') !== false) throw new DewawiMigrationException('unsupported_migration_statement');
+            // IF [NOT] EXISTS would silently skip an existing object, and ADD (...) hides its columns from the check before the start.
+            if (preg_match('/^ALTER\s+TABLE\b/i', $statement) && preg_match('/\bIF\s+(?:NOT\s+)?EXISTS\b|\bADD\s+(?:COLUMN\s+)?\(/i', $statement)) throw new DewawiMigrationException('unsupported_migration_statement');
             $result[] = $query['query'];
         }
         return $result;
@@ -123,10 +125,19 @@ class DewawiMigrationInspector
                 // ADD with or without COLUMN; index, key and constraint clauses are not columns.
                 preg_match_all('/\bADD\s+(?:COLUMN\s+)?(?!(?:KEY|INDEX|UNIQUE|PRIMARY|FULLTEXT|SPATIAL|CONSTRAINT|FOREIGN|CHECK|PERIOD|SYSTEM|PARTITION|IF)\b)`?(\w+)`?/i', $plain, $columns);
                 foreach ($columns[1] as $column) if ($this->db->fetchOne('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?', [$table[1], $column])) throw new DewawiMigrationException('ambiguous');
-                preg_match_all('/\bADD\s+(?:UNIQUE\s+)?(?:KEY|INDEX)\s+`?(\w+)`?/i', $plain, $indexes);
-                foreach ($indexes[1] as $index) if ($this->db->fetchOne('SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?', [$table[1], $index])) throw new DewawiMigrationException('ambiguous');
+                preg_match_all('/\bADD\s+(?:(?:UNIQUE|FULLTEXT|SPATIAL)\s+(?:KEY\s+|INDEX\s+)?+|KEY\s+|INDEX\s+)(?!(?:KEY|INDEX|USING)\b)`?(\w+)`?/i', $plain, $indexes);
+                foreach ($indexes[1] as $index) $this->unappliedIndex($table[1], $index);
+                // Foreign key names are unique in the whole database, other constraint names per table.
+                preg_match_all('/\bADD\s+CONSTRAINT\s+`?(\w+)`?/i', $plain, $constraints);
+                foreach ($constraints[1] as $constraint) if ($this->db->fetchOne("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = ? AND (TABLE_NAME = ? OR CONSTRAINT_TYPE = 'FOREIGN KEY')", [$constraint, $table[1]])) throw new DewawiMigrationException('ambiguous');
             }
+            if (preg_match('/^CREATE\s+(?:UNIQUE\s+)?INDEX\s+`?(\w+)`?\s+ON\s+`?(\w+)`?/i', $plain, $index)) $this->unappliedIndex($index[2], $index[1]);
         }
+    }
+
+    private function unappliedIndex(string $table, string $index): void
+    {
+        if ($this->db->fetchOne('SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?', [$table, $index])) throw new DewawiMigrationException('ambiguous');
     }
 
     /**
