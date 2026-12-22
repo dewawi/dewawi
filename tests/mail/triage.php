@@ -258,7 +258,8 @@ check(fails(fn() => $inbox(2103)->flag($complaint, 'important')) === 'MAIL_DENIE
 	&& fails(fn() => $inbox(2106)->flag($request, 'done')) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(2104, 2)->flag($request, 'done')) === 'MAIL_NOT_FOUND/404'
 	&& fails(fn() => $inbox(2101, 2)) === 'MAIL_DENIED/403' && fails(fn() => $inbox(2101)->flag($request, 'later')) === 'MAIL_NOT_FOUND/404'
 	&& fails(fn() => $inbox(2101)->flag(2147483647, 'done')) === 'MAIL_NOT_FOUND/404', 'Reader, done in a shared mailbox, non-members, administrator, other owner, other tenant, tenant switch, invalid mark and id refused');
-check($db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mark IS NOT NULL') == 0, 'Refused marks change nothing');
+// Only the mailboxes of this test: earlier suites of the run may leave marks of their own.
+check($db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE mailboxid IN (?, ?, ?) AND mark IS NOT NULL', [$trip, $team, $other]) == 0, 'Refused marks change nothing');
 $inbox(2102)->flag($complaint, 'important');
 $inbox(2101)->flag($request, 'done');
 check(!in_array($request, array_column($open(2101)['rows'], 'id')) && $db->fetchRow('SELECT mark, markby FROM mailmessage WHERE id = ?', [$complaint]) == ['mark' => 'important', 'markby' => 2102],
