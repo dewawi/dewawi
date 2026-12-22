@@ -95,7 +95,7 @@ Thread(target=server.serve_forever, daemon=True).start()
 driver = None
 
 def navigate_fixture(locale, route, mode='fixture'):
-    driver.command('DELETE', '/cookie')
+    driver.clear_cookies()
     action = 'select' if mode in ['select', 'legacy-select'] else 'index'
     params = '&parent=processes%7Cprocess%7C501&setid=7' if mode == 'select' else ''
     driver.navigate(f'http://127.0.0.1:{server.server_port}/fixture/{route}/{action}?fixture_locale={locale}&fixture_mode={mode}' + params)
