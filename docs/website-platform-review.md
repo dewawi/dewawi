@@ -32,6 +32,7 @@ Status 2026-12-21. Review of the editorial workflows, the public presentation, S
 - **Wide screens**: from 1700px, category, tag, search and product pages use 1560px instead of 1320px, with header and footer on the same edge; text pages keep their line length. Category cards get a fifth column instead of growing. The product list puts prices on the right edge in aligned digits, shows the inquiry column only with inquiries and stays stacked on phones.
 - **Category headers** without a picture stay in the content width; their title no longer covers the navigation.
 - **Picture captions** appear only when they say more than the product name.
+- **Copy a block to another page**: the block editor copies a top-level block with its sub-blocks to another page of the same website and opens the copy for editing. On a published page the copy goes into its draft and becomes public only with "Änderungen veröffentlichen"; an unpublished page gets it directly. Pages of other websites or tenants are not offered and are refused.
 
 ## Remaining findings and follow-up phase
 
@@ -55,7 +56,7 @@ Each point below needs a business decision, a data model or theme change, or wor
 
 - An empty side card appears on all administration edit pages (global layout, design session).
 - The start page and the navigation can show categories without public products ("Leere Kategorie"); the go-live check warns about them. Hiding them would change the navigation of existing websites whose categories exist before their products, so it needs a decision: proposed is to leave out only categories without public products in their branch and without own text, while their page stays reachable.
-- **Reusable content**: copying a page already serves as a page template (it copies its blocks and starts unpublished). Copying a single block to another page would reuse the existing copy action with a target page and needs no new table. Shared blocks that change everywhere at once would need a data model and are not proposed.
+- **Shared blocks** that change on every page at once would need a data model and are not proposed. Copying a page serves as a page template, copying a block reuses single content.
 
 ### Other areas
 

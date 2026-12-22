@@ -43,3 +43,24 @@ echo $this->form->renderForm([
 	'activeTab' => $this->activeTab,
 	'tabs' => $tabs,
 ]);
+
+// Copy to another page of the website: a form of its own beside the auto-saved block form.
+if ($this->copyTargets) : ?>
+	<form class="dw-pageblock-copy" method="post" action="<?php echo $this->escape($this->url(['module' => 'admin', 'controller' => $this->controller, 'action' => 'copy', 'id' => (int)$this->id], null, true)); ?>">
+		<?php if ($this->copyFailed) : ?>
+			<div class="dw-alert dw-alert--danger" role="alert"><?php echo $this->translate('MESSAGES_PAGEBLOCK_COPY_TARGET'); ?></div>
+		<?php endif; ?>
+		<div class="dw-field dw-field--col-12">
+			<label class="dw-label" for="pageblock-copy-target"><?php echo $this->translate('ADMIN_PAGEBLOCK_COPY_TO'); ?></label>
+			<div class="dw-toolbar__main">
+				<select id="pageblock-copy-target" class="dw-select" name="pageid" aria-describedby="pageblock-copy-info">
+					<?php foreach ($this->copyTargets as $targetId => $target) : ?>
+						<option value="<?php echo (int)$targetId; ?>"><?php echo $this->escape($target['title'] . ($target['published'] ? '' : ' (' . $this->translate('ADMIN_PAGEBLOCK_COPY_UNPUBLISHED') . ')')); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<button class="dw-btn" type="submit"><?php echo $this->translate('ADMIN_PAGEBLOCK_COPY'); ?></button>
+			</div>
+			<div id="pageblock-copy-info" class="dw-field__description"><?php echo $this->translate('ADMIN_PAGEBLOCK_COPY_TO_INFO'); ?></div>
+		</div>
+	</form>
+<?php endif;

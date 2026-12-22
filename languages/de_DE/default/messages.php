@@ -391,5 +391,6 @@
 	'MESSAGES_PAGE_DRAFT_MISSING' => 'Für diese Seite gibt es keine unveröffentlichten Änderungen.',
 	'MESSAGES_PAGE_DRAFT_FAILED' => 'Die Änderungen konnten nicht übernommen werden. Die veröffentlichte Seite und der Entwurf sind unverändert; bitte versuchen Sie es erneut.',
 	'MESSAGES_PAGE_DRAFT_REQUIRED' => 'Diese Seite wird inzwischen im Entwurf bearbeitet. Bitte die Seite neu laden; es wurde nichts gespeichert.',
+	'MESSAGES_PAGEBLOCK_COPY_TARGET' => 'Der Block wurde nicht kopiert: Die gewählte Seite gibt es auf dieser Website nicht mehr. Bitte die Seite neu laden und eine andere Seite wählen.',
 	'MESSAGES_PREVIEW_UNAVAILABLE' => 'Die Vorschau kann nicht geöffnet werden. Bitte laden Sie die Seite neu; die Website braucht eine Adresse und Sie müssen die Seite bearbeiten dürfen.',
 );

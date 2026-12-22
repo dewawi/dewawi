@@ -391,5 +391,6 @@
 	'MESSAGES_PAGE_DRAFT_MISSING' => 'This page has no unpublished changes.',
 	'MESSAGES_PAGE_DRAFT_FAILED' => 'The changes could not be applied. The published page and the draft are unchanged; please try again.',
 	'MESSAGES_PAGE_DRAFT_REQUIRED' => 'This page is now edited in a draft. Please reload the page; nothing was saved.',
+	'MESSAGES_PAGEBLOCK_COPY_TARGET' => 'The block was not copied: the chosen page no longer exists on this website. Please reload the page and choose another page.',
 	'MESSAGES_PREVIEW_UNAVAILABLE' => 'The preview cannot be opened. Please reload the page; the website needs an address and you must be allowed to edit the page.',
 );

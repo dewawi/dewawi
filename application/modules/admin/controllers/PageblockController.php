@@ -32,12 +32,72 @@ class Admin_PageblockController extends DEEC_Controller_AdminAction
 		}
 		$trail[] = ['label' => $this->view->translate(DEEC_Site_Block::getDefinition((string)$row['type'])['label'])];
 
+		// A block of the top level can be copied to the other pages of the website (copyAction with pageid).
+		$copyTargets = [];
+		if ($shop && (int)($row['parentid'] ?? 0) === 0 && isset(DEEC_Site_Block::getTypeOptions(null)[(string)$row['type']])) {
+			foreach ((new Admin_Model_DbTable_Page())->getPagesByShopId((int)$shop['id']) as $target) {
+				if ((int)$target['id'] !== $pageId) $copyTargets[(int)$target['id']] = ['title' => (string)$target['title'], 'published' => !empty($target['activated'])];
+			}
+		}
+
 		return [
 			'pageid' => $pageId,
 			'draftid' => (int)($row['draftid'] ?? 0),
 			'shopid' => $shop ? (int)$shop['id'] : 0,
 			'breadcrumbTrail' => $trail,
+			'copyTargets' => $copyTargets,
+			'copyFailed' => $this->_getParam('copy') === 'failed',
 		];
+	}
+
+	// With pageid, a block of the top level and its child blocks are copied to the end of another page of the same website:
+	// to the page itself while it is unpublished, otherwise to its draft. The copy is edited first and never public at once.
+	public function copyAction()
+	{
+		$targetId = (int)$this->_getParam('pageid', 0);
+		if ($targetId <= 0) return parent::copyAction();
+
+		$this->disableView();
+		$db = $this->getDb();
+		$block = $db->getById((int)$this->_getParam('id', 0));
+		$pages = new Admin_Model_DbTable_Page();
+		$source = $block ? $pages->getById((int)$block['pageid']) : null;
+		$target = $pages->getById($targetId);
+		if (!$block || !$source || !$target || (int)$target['shopid'] !== (int)$source['shopid'] || (int)$block['parentid'] !== 0
+			|| !isset(DEEC_Site_Block::getTypeOptions(null)[(string)$block['type']])) {
+			if ($block && !$this->getRequest()->isXmlHttpRequest()) {
+				return $this->_helper->redirector->gotoSimple('edit', null, null, ['id' => (int)$block['id'], 'copy' => 'failed']);
+			}
+			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_PAGEBLOCK_COPY_TARGET']);
+		}
+
+		$adapter = $db->getAdapter();
+		$adapter->beginTransaction();
+		try {
+			$draft = (new Admin_Service_PageDraft())->draftFor($targetId);
+			$targetDb = $draft ? new Application_Model_DbTable_Pagedraftblock() : new Application_Model_DbTable_Pageblock();
+			$context = $draft ? ['draftid' => (int)$draft['id']] : [];
+			$ordering = $targetDb->getNextOrdering(['pageid' => $targetId, 'parentid' => 0] + $context);
+			$newId = $this->copyBlockTree($db, $targetDb, $block, $targetId, 0, $ordering, $context);
+			$adapter->commit();
+		} catch (Throwable $e) {
+			$adapter->rollBack();
+			throw $e;
+		}
+
+		$url = $this->view->url(['module' => 'admin', 'controller' => $draft ? 'pagedraftblock' : 'pageblock', 'action' => 'edit', 'id' => $newId], null, true);
+		if (!$this->getRequest()->isXmlHttpRequest()) return $this->_helper->redirector->gotoUrl($url, ['prependBase' => false]);
+		return $this->_helper->json(['ok' => true, 'id' => $newId, 'url' => $url, 'message' => 'MESSAGES_SUCCESFULLY_COPIED']);
+	}
+
+	private function copyBlockTree(Application_Model_DbTable_Pageblock $from, Application_Model_DbTable_Pageblock $to, array $block, int $pageId, int $parentId, int $ordering, array $context): int
+	{
+		$newId = $to->create(['pageid' => $pageId, 'parentid' => $parentId, 'ordering' => $ordering]
+			+ array_intersect_key($block, array_flip(['type', 'data', 'activated'])) + $context);
+		foreach ($from->getBlocksByPageId((int)$block['pageid'], false, (int)$block['id']) as $child) {
+			$this->copyBlockTree($from, $to, $child, $pageId, $newId, (int)$child['ordering'], $context);
+		}
+		return $newId;
 	}
 
 	protected function getDbTableClass(): string

@@ -63,6 +63,9 @@ Migrationsübergang 1.2.1 → 1.2.2.
   nötig, zu bearbeiten, wir warten, zu prüfen; mit Frist, Wiedervorlage, worauf gewartet wird und wer bearbeitet.
   Nur gespeicherte Ergebnisse, keine neue KI-Anfrage; nur Nachrichten aus Postfächern, die der Benutzer lesen
   darf, private Erinnerungen nur für ihren Ersteller, erledigte nie. Siehe [Kundenübersicht](docs/customer-overview.md).
+- Websites: Ein Inhaltsblock lässt sich samt seinen Unterblöcken auf eine andere Seite derselben Website kopieren
+  und öffnet sich dort zum Bearbeiten. Auf einer veröffentlichten Seite landet die Kopie im Entwurf und wird erst mit
+  „Änderungen veröffentlichen“ sichtbar. Siehe [Website-Prüfung](docs/website-platform-review.md#improved-122).
 
 ### Verbesserungen
 

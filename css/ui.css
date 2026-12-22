@@ -2832,6 +2832,17 @@ span.editable {
   margin: 0;
 }
 
+/* Copying a block to another page: page choice and button side by side, below each other on narrow screens. */
+.dw-pageblock-copy {
+  margin-top: var(--dw-space-6);
+}
+
+.dw-pageblock-copy .dw-select {
+  flex: 1 1 16rem;
+  min-width: 0;
+  width: auto;
+}
+
 .dw-alert--success {
   background: var(--dw-color-success);
   border-left-color: var(--dw-color-success-text);
