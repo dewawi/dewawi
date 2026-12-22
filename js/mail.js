@@ -53,12 +53,13 @@ $(function () {
 	// only be checked are no part of a move and not counted for it (without scripts the server refuses such a mixed move).
 	// A request is sent once (the server also ignores a repetition). The bar appears once a row is ticked. The tick of the
 	// column head (on narrow screens the one above the list) ticks every row of this page that offers a tick, never other
-	// pages; it is partly ticked while only some are. It runs again for a list shown by the quick filter.
+	// pages; it is partly ticked while only some are. Each list of the page ticks into its own form (the start view's
+	// messages to tidy up apart from the rest). It runs again for a list shown by the quick filter.
 	var pickForms = function () { $('form[data-mail-pick]').each(function () {
 		var $form = $(this), total = parseInt($form.data('mail-move-total'), 10) || 0, busy = false, moving = false;
 		var $all = $form.find('[data-mail-move-all]'), $count = $form.find('[data-mail-move-count]'), $buttons = $form.find('button[name=target]'), $check = $form.find('[data-mail-ai-check]');
 		var $rows = $('input[name="pick[]"]').filter(function () { return this.getAttribute('form') === $form.attr('id'); });
-		var $movable = $rows.filter('[data-mail-move]'), $page = $('[data-mail-pick-all]');
+		var $movable = $rows.filter('[data-mail-move]'), $page = $('[data-mail-pick-all="' + $form.attr('id') + '"]');
 		var update = function () {
 			var $ticked = $rows.filter(':checked'), moving = $ticked.filter('[data-mail-move]').length, all = $all.prop('checked');
 			$page.prop({ checked: $ticked.length > 0 && $ticked.length === $rows.length, indeterminate: $ticked.length > 0 && $ticked.length < $rows.length });
@@ -150,6 +151,7 @@ $(function () {
 			var number = name === 'open' ? counts.open : (name === 'tidy' ? counts.tidy : (name !== '' ? counts.ranks[name] || 0 : null));
 			if (number !== null) $(this).find('.dw-mail-views__count').text(number);
 		});
+		$('[data-mail-tidy-count]').text(counts.tidy);
 	};
 	// An item is a list row or a tidy group; a group takes its rows shown on the page along.
 	var items = 'tr[data-mail-row], [data-mail-act-item]';
@@ -169,9 +171,9 @@ $(function () {
 		if (!$next.length) $next = $item.prevAll(items).not('[hidden]').first();
 		withRows($item).find('input[name="pick[]"]').prop('checked', false).trigger('change');
 		withRows($item).prop('hidden', true);
-		// A card of tidy groups without groups left goes too.
+		// The start view's messages to tidy up go once none is left.
 		var $groups = $item.closest('[data-mail-groups]');
-		if ($groups.length && !$groups.find('[data-mail-act-item]').not('[hidden]').length) $groups.prop('hidden', true);
+		if ($groups.length && !$groups.find(items).not('[hidden]').length) $groups.prop('hidden', true);
 		if ($next.length) focusIn($next);
 	};
 	// Waits for a move that waits for a retrieval (a limited number of times); reading the outcome changes nothing.

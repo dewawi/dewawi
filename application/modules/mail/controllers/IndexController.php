@@ -37,24 +37,27 @@ class Mail_IndexController extends Zend_Controller_Action
 			[$mailboxId, $folder] = $this->entry($mailboxes);
 			$page = filter_var($this->_getParam('page', 1), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
 			$filter = Mail_Model_Inbox::filter($this->getRequest()->getParams());
-			$list = $this->inbox()->messages($mailboxId, $page, $filter, $this->zone(), $folder);
+			// Without a view, search or filter the INBOX list leaves out the messages to tidy up, on every page (rest()).
+			$listFilter = Mail_Model_Inbox::rest($filter, $folder);
+			$list = $this->inbox()->messages($mailboxId, $page, $listFilter, $this->zone(), $folder);
 			$folders = $this->inbox()->folders($mailboxes);
 			// An INBOX list (one or all) counts what is open per rank and what can be tidied up, for every view; its start
-			// view (all messages, first page, no search or filter) shows the first open matters above the list. The tidy view
-			// lists groups until one is opened. None of it requests an AI check.
+			// view (all messages, first page, no search or filter) shows the first open matters and the latest messages to
+			// tidy up above the rest. The tidy view lists every message to tidy up, with their groups. None of it requests an
+			// AI check.
 			$inbox = $folder === null || $folder['folder'] === Mail_Service_Folders::INBOX;
 			$start = $inbox && $filter['view'] === '' && $list['page'] === 1 && !Mail_Model_Inbox::narrowed($filter);
 			$first = $start ? $this->inbox()->first($mailboxId, $folder, $filter, $this->zone()) : [];
-			$rows = array_merge($first, $list['rows']);
-			// Tidy-up groups: the largest ones in the tidy view, the first ones in the start view, each with one click.
-			$tidy = $inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS
-				: ($start ? Mail_Model_Inbox::FIRST_GROUPS : 0)) : null;
-			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'first' => $first, 'zone' => $this->zone(),
+			$tidyFirst = $start ? $this->inbox()->tidyFirst($mailboxId, $folder, $filter, $this->zone()) : [];
+			$rows = array_merge($first, $tidyFirst, $list['rows']);
+			$tidy = $inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null;
+			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'first' => $first,
+				'listRest' => $listFilter['rest'], 'tidyFirst' => $tidyFirst, 'tidyMove' => $tidyFirst ? $this->inbox()->moveOffer($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter, $this->zone()) : null, 'zone' => $this->zone(),
 				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($rows), 'checks' => $this->inbox()->checks($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
 				'triage' => $inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
-				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $filter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
+				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $listFilter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
 				'uncheckable' => $this->inbox()->uncheckable($rows), 'checked' => $this->checked(), 'replyable' => $this->replyable($rows), 'previews' => $this->inbox()->previews(array_column($rows, 'id')), 'rowMoves' => $this->inbox()->rowMoves($rows)]
 				+ $this->status($mailboxes));
 			if ($folder === null) $this->recent()->inbox = $mailboxId ?? 'all';
@@ -245,8 +248,8 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	/**
-	 * Marks a message as important (also „Doch wichtig“ in the tidy view), as done (personal mailbox) or removes the mark;
-	 * one click, back to the list at the same place, view, filter and page.
+	 * Marks a message as important, as kept („Behalten“ of a message to tidy up: no longer suggested, without urgency), as
+	 * done (personal mailbox) or removes the mark; one click, back to the list at the same place, view, filter and page.
 	 */
 	public function markAction()
 	{
@@ -518,7 +521,7 @@ class Mail_IndexController extends Zend_Controller_Action
 					$shown = self::picks(explode(',', $text('shown')));
 					$picked = self::picks($post['pick'] ?? []);
 					if ($picked === null || count($picked) > Mail_Service_Move::MAX) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-					$job = $this->inbox()->moveStart($mailboxId, $folder, Mail_Model_Inbox::filter($post), $this->zone(), ['target' => $text('target'), 'token' => $text('token'),
+					$job = $this->inbox()->moveStart($mailboxId, $folder, Mail_Model_Inbox::rest(Mail_Model_Inbox::filter($post), $folder), $this->zone(), ['target' => $text('target'), 'token' => $text('token'),
 						'all' => $text('everything') === '1', 'upto' => (int)filter_var($text('upto'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647, 'default' => 0]]),
 						'digest' => $text('digest'), 'shown' => array_slice($shown, 0, 200), 'picked' => $picked]);
 				}
@@ -776,7 +779,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
 	}
 
 	public function messageAction()

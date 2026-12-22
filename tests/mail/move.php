@@ -341,6 +341,13 @@ imapControl(['op' => 'reset']);
 $inbox(2301)->moveNow($own);
 check($items($expired['job']) == [$ownIds[10] => 'remaining/expired'] && $items($important['job']) == [$ownIds[11] => 'remaining/changed'] && $moves() === [], 'Expired and since marked important: nothing moved');
 $db->update('mailmessage', ['mark' => null, 'markby' => null, 'marked' => null], ['id = ?' => $ownIds[11]]);
+// "Behalten" since the request ("Zum Aufräumen", Inbox::flag()): the message stays too.
+$kept = $inbox(2301)->moveMessage($ownIds[11], 'archive', $token());
+$db->update('mailmessage', ['mark' => 'keep', 'markby' => 2301, 'marked' => gmdate('Y-m-d H:i:s', time() + 1)], ['id = ?' => $ownIds[11]]);
+imapControl(['op' => 'reset']);
+$inbox(2301)->moveNow($own);
+check($items($kept['job']) == [$ownIds[11] => 'remaining/changed'] && $moves() === [], 'Kept since the request: nothing moved');
+$db->update('mailmessage', ['mark' => null, 'markby' => null, 'marked' => null], ['id = ?' => $ownIds[11]]);
 check((int)$db->fetchOne("SELECT COUNT(*) FROM mailmove WHERE state = 'queued'") === 0, 'No request left waiting');
 
 // --- Cost: no AI call, no message opened -------------------------------------------------------------------------------------

@@ -2044,7 +2044,7 @@ filtering and paging request no AI check and change nothing on the mail server.
      message without attachments; the earlier ones wait in its group, and once it is read the one
      before it stands for the series. A series is routine and stays out when the user read at least
      three of its messages of the last 30 days (in any folder the user sees) and none of the series'
-     messages of those days led to something: no mark *Wichtig*, no request a person took, no matter or
+     messages of those days led to something: no mark *Wichtig* or *Behalten*, no request a person took, no matter or
      reminder, no ERP assignment, no AI result naming urgency, a reply or business. One message of
      the series that mattered puts it back under *Zu prüfen*. Suspected spam without attachments
      stays out; with attachments, every message is listed. Routine and earlier messages stay in the
@@ -2067,14 +2067,17 @@ filtering and paging request no AI check and change nothing on the mail server.
   ist offen?* to one rank; mailbox and filters stay), and *Alle* returns. Below, *Zuerst bearbeiten*
   lists up to five matters of ranks 1 to 3 in the order of *Was ist offen?* with a badge
   (*Überfällig*, *Heute fällig*, *Dringend*, *Antwort nötig*), the reason and the next step, and a
-  link to the whole view; then *Weitere Nachrichten* lists the page in time order without the
-  messages already shown above. The section appears only on the first page without a search,
-  filter or other folder, so a message is never listed twice in one view. Nothing new is stored:
-  the ranks, rights and marks are those of *Was ist offen?*. The search line and the common
-  filters stay visible; the AI filters moved under *Weitere Filter*, and the bar for ticked
-  messages appears only once a row is ticked. Built from three bounded queries for the numbers and
-  one for the first matters, independent of the number of rows; no AI call and no mail file is
-  read.
+  link to the whole view; then *Zum Aufräumen* lists the ten latest messages to tidy up one by one
+  (below) with their number and *Alle n anzeigen*; then *Weitere Nachrichten* lists the rest in time
+  order. The sections appear only on the first page without a search, filter or other folder.
+  A message is listed once: *Weitere Nachrichten* leaves out the messages to tidy up on all of its
+  pages and when all of it is moved (`Mail_Model_Inbox::rest()`, also applied by the server to a
+  move), and the first matters on the page that shows them. A search or any filter lists every
+  message again, also those to tidy up. Nothing new is stored: the ranks, rights and marks are
+  those of *Was ist offen?*. The search line and the common filters stay visible; the AI filters
+  moved under *Weitere Filter*, and the bar for ticked messages appears only once a row is ticked.
+  Built from bounded queries for the numbers, the first matters and the first messages to tidy up,
+  independent of the number of rows; no AI call and no mail file is read.
 - **Seit meiner letzten Durchsicht** narrows the view to messages that arrived after the user's
   last finished review (per user and mailbox, `mailreview`). Only *Durchsicht abschließen* moves it,
   up to the newest message the page showed: opening, reading, retrieving, colleagues' work and their
@@ -2083,38 +2086,59 @@ filtering and paging request no AI check and change nothing on the mail server.
   unfiltered view instead (*Durchsicht nur ohne Filter abschließbar*) and a forged request stores
   nothing. Older open matters stay counted
   (*Ältere offene Vorgänge ausgeblendet: n*) and one click away.
-- **Aufräumen** suggests groups of at least two messages of the INBOX, largest first (at most 50):
+- **Aufräumen** suggests messages of the INBOX one by one, also a single advertisement of a sender:
   *Newsletter und Werbung* (a mailing list by `List-Id` or `Precedence: bulk/list/junk`, or the AI
   category Werbung), *Automatische Benachrichtigung* (`Auto-Submitted`, auto-reply headers) and
   *Spam-Verdacht* (the receiving server's `X-Spam-Flag`/`X-Spam-Status`). A mailing list forms one
   group; otherwise the sender keys the group, but never alone: a declared feature or the stored AI
   result is required, so an unsubscribe link alone is not enough. Never suggested: messages with
-  attachments or ERP assignments, marked important, taken or reopened by a person, and messages
+  attachments or ERP assignments, marked important or kept, taken or reopened by a person, and messages
   whose AI result names business (Angebotsanfrage, Bestellung, Service, Reklamation, Lieferung,
   Buchhaltung), urgency, a reply, a deadline or an unclear case or that left a part out, messages with a matter or a
   follow-up set by a person, and messages whose requested check has no result yet. A delivery delay
-  with a deadline sent in the layout of a newsletter therefore stays among the open matters. Each group shows its kind, sender,
-  mailbox, number, unread ones, period and three subjects; *Alle n anzeigen* lists all of them.
-  *Doch wichtig* takes a misplaced message out and lists it among the open matters. Nothing is moved
-  or deleted automatically.
-- **A group with one click.** The start view shows the first two groups in a card *Zum Aufräumen*
-  (sender, number and kind, mailbox and two subjects, *Beide anzeigen*/*Alle n anzeigen*) with
-  *n in Spam* and *n in den Papierkorb*, and *Alle Gruppen anzeigen* opens the tidy view, where every
-  group offers *n archivieren*, *n in Spam* and *n in den Papierkorb*. Each button exists only where
+  with a deadline sent in the layout of a newsletter therefore stays among the open matters. The
+  tidy view lists every such message, newest first and in pages, with sender, subject, date,
+  mailbox (in *Alle Posteingänge*), its kind, a tick, the subject as the way to open it and two
+  actions: *Behalten* and its usual way out (suspected spam to *Spam*, newsletters and advertising
+  to the trash, notifications to the archive; one icon, as long as the folder exists). Ticked rows,
+  or all of them over all pages, go to the archive, spam or trash together (the move of the list
+  below; one mailbox at a time). Nothing is moved or deleted automatically.
+- **Behalten** (mark `keep`, `Mail_Model_Inbox::flag()`) takes a misplaced message out of the
+  suggestions with one click without making it urgent: it moves to *Weitere Nachrichten* and keeps
+  its rank in *Was ist offen?*. A later AI check, retrieval or new result does not change it; the AI
+  never sets or removes marks. *Behalten aufheben* lets the message be suggested again when it still
+  qualifies. In a shared mailbox the mark applies for every member; the mailbox history records who
+  set it. A message kept after a page was shown is not moved by a move of that page: the selection
+  of a move of all no longer matches (*changed*), a ticked one is refused, and the move itself
+  leaves messages kept or marked important since the request where they are. *Doch wichtig* is no
+  longer offered there: it lists a message as work (rank 4), which a kept advertisement is not; a
+  matter, reply or reminder is set on the message page. Earlier important marks stay and can be
+  removed.
+- **Groups.** The tidy view also groups the messages by mailbox, kind and sender or list (a single
+  message is a group of its own), largest first, at most 50, folded under *Nach Absender und Liste
+  gruppiert* (sender, kind, mailbox, number, unread ones, period, three subjects), each with *n
+  archivieren*, *n in Spam* and *n in den Papierkorb*, also in *Alle Posteingänge*. Opening a group
+  is never needed to see or handle its messages. Each button exists only where
   the user may move in that mailbox and the target folder exists; a shared mailbox says that the
   move applies for every member. A click is the move of the group's own list (`everything`): one
   mailbox, the group and the filter of the page, its newest message (`upto`) and the digest of the
   ordered ids the page counted (Mail_Model_Inbox::groupMoves(), checked again under the lock of the
   mailbox row). A message of the group arriving later stays; a group that changed otherwise (a
-  message marked *Doch wichtig*, moved or read elsewhere out of it) moves nothing and says so. Ticked
+  message kept, moved or read elsewhere out of it) moves nothing and says so. Ticked
   rows of the list are never part of it, and a request of the same sender without a declared feature
-  is no part of the group. With scripts the card (or row of the tidy view) and the group's rows on
-  the page leave at once and come back with *Rückgängig machen*; the note names the folder and the
+  is no part of the group. With scripts the group and its rows on the page (a row moved on its own
+  likewise) leave at once and come back with *Rückgängig machen*; the note names the folder and the
   number. Without scripts the move returns to the view it came from. Nothing is deleted for good.
+- **Start view.** *Zum Aufräumen* shows the ten latest messages to tidy up as rows of the tidy view
+  (kind, *Behalten*, the usual way out) with their own ticks and their own bar: in one mailbox,
+  ticked rows or, with *Alle n Nachrichten zum Aufräumen in diesem Postfach auswählen*, all messages
+  to tidy up of that mailbox over all pages are moved together (`listview=start` returns to the
+  start view); in *Alle Posteingänge* each row is moved on its own and the tidy view offers the groups.
+  The section goes once none of its rows is left.
 - **Rights.** Members see the views of their mailboxes as they see the list. *Erledigt* in a
-  personal mailbox and its marks belong to its owner; *Doch wichtig* in a shared mailbox needs
-  *Bearbeiten erlauben*, checked again on every request. Marks change nothing on the server and
-  grant nothing.
+  personal mailbox and its marks belong to its owner; *Behalten* in a shared mailbox needs
+  *Bearbeiten erlauben*, checked again on every request with the membership read under a lock in the
+  same transaction as the change. Marks change nothing on the server and grant nothing.
 - **Existing messages.** Header features are recorded at import (`mailmessage.bulkkind`,
   `bulkkey`). Messages stored before migration `021` get them from the minute worker, at most 500
   per start from the head of the stored original (index `bulk_pending`); until then they are no
@@ -2670,7 +2694,7 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
 - **Outcome.** The list shows *Nach „Archiv“ verschoben: n*, messages that wait for the next
   retrieval, messages not moved with the reason (permission withdrawn, request older than an hour,
   no MOVE on the server, target or source folder missing, folder read-only, message changed since:
-  another location, a renumbered folder or marked important, refused by the server) and unclear
+  another location, a renumbered folder or marked important or kept, refused by the server) and unclear
   messages separately, and *Rückgängig machen* while moved messages are still where the move put
   them. The undo moves them back to the folder they came from.
 - **Rights.** Owners of personal mailboxes move their messages. In shared mailboxes only members with
@@ -2685,7 +2709,7 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   command the job is checked again: the permission, MOVE on the server, the target folder still
   listed, the source opened again for writing (read-only or missing stops the job), and per message
   the stored location: the folder of the job, the UIDVALIDITY the server reports on this opening,
-  the UID the job holds, still on the server and not marked important since the request. A message
+  the UID the job holds, still on the server and not marked important or kept since the request. A message
   that fails stays with *changed*; when the permission, the server or a folder fails, all messages
   not sent yet stay with that reason and nothing more is sent. The request
   runs at once when no retrieval holds the mailbox, otherwise with the next retrieval, under the same

@@ -77,6 +77,15 @@ Migrationsübergang 1.2.1 → 1.2.2.
   und bleibt draußen; wurde eine Nachricht der Serie wichtig, zugeordnet oder bearbeitet, ist sie wieder zu prüfen.
   Keine zusätzlichen KI-Aufrufe, nichts wird verschoben oder gelöscht. Siehe
   [E-Mail-Posteingang](docs/mail-inbox.md).
+- E-Mail, *Zum Aufräumen*: Werbung, Newsletter, automatische Benachrichtigungen und Spam-Verdacht stehen einzeln
+  zum Aufräumen bereit, auch eine einzelne Werbe-E-Mail eines Absenders (bisher erst ab zwei Nachrichten). Die
+  Startansicht zeigt die zehn neuesten direkt als Zeilen mit Grund, Auswahl, Öffnen und einer Aufräumaktion; jede
+  Nachricht erscheint dort nur einmal, *Weitere Nachrichten* lässt sie auf allen Seiten weg. Suche und Filter
+  finden weiterhin alle Nachrichten. Neu ist *Behalten*: ein Klick nimmt eine falsch eingeordnete Nachricht aus
+  dem Aufräumen, ohne sie dringlich zu machen; das gilt auch nach einer erneuten KI-Prüfung und lässt sich mit
+  *Behalten aufheben* zurücknehmen (statt *Doch wichtig*). Gruppen nach Absender oder Liste bleiben in der
+  Aufräumansicht für große Mengen. Nichts wird automatisch verschoben; eine zwischenzeitlich behaltene Nachricht
+  verschiebt eine ältere Auswahl nicht. Siehe [E-Mail-Posteingang](docs/mail-inbox.md).
 - E-Mail, KI-Prüfung: Verworfene Prüfungen nennen ihren Grund. Entfällt eine Prüfung, weil sie nicht mehr zulässig
   oder nötig ist (etwa Nachricht inzwischen auf dem Server gelöscht, verschoben oder erledigt, Postfach, Recht oder
   KI-Zugang geändert, Prüfung vorhandener Nachrichten gestoppt), zeigt die Nachricht den Grund und den möglichen

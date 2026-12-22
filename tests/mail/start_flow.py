@@ -158,6 +158,9 @@ counts = chips(body)
 check(status == 200 and first == [ids['overdue'], ids['urgent'], ids['request'], ids['reply']] and 'Zuerst bearbeiten' in body and 'Weitere Nachrichten' in body,
       f'The first matters on top: overdue, urgent, then the replies ({first})')
 check(not set(first) & set(listed) and len(first) + len(listed) >= 50, 'The list below does not repeat them')
+tidied = rowids(re.search(r'<section class="dw-mail-groups"[^>]*data-mail-groups>(.*?)</section>', body, re.S).group(1))
+check(sorted(tidied) == sorted(ids['news']) and len(rowids(body)) == len(set(rowids(body))) and ids['request'] not in tidied,
+      f'The newsletters one by one to tidy up, every message once on the page, the request of the same sender among the first: {tidied}')
 check(counts.get('') == (None, True) and counts.get('due') == (1, False) and counts.get('urgent') == (1, False) and counts.get('reply') == (2, False) and counts.get('work') == (1, False)
       and counts.get('waiting') == (1, False) and counts.get('check') == (3, False) and counts.get('open') == (9, False) and counts.get('tidy') == (4, False), f'Numbers per rank and for tidying up: {counts}')
 check('Heute fällig' in section(body, 'first') or 'Überfällig' in section(body, 'first'), 'The first matter says why')
@@ -225,11 +228,11 @@ script = r'''
   const chips=[...doc().querySelectorAll('.dw-mail-views__item')];
   check(chips.length>=6&&chips.every(tall)&&!overflow(),'Numbers as buttons');
   check(doc().querySelector('[data-mail-first] h3').textContent===T.first&&doc().querySelectorAll('[data-mail-first] [data-mail-row]').length===2,'First matters');
-  const bar=doc().querySelector('form[data-mail-pick]');
+  const bar=doc().getElementById('mail-pick');
   check(bar&&!visible(bar),'No bar before a tick');
   const pick=doc().querySelector('[data-mail-first] input[name="pick[]"]');
   pick.click();
-  check(visible(bar)&&doc().querySelector('[data-mail-move-count]').textContent==='1'&&[...bar.querySelectorAll('button[name=target]')].every(tall)&&!overflow(),'The bar appears with the tick');
+  check(visible(bar)&&bar.querySelector('[data-mail-move-count]').textContent==='1'&&[...bar.querySelectorAll('button[name=target]')].every(tall)&&!overflow(),'The bar appears with the tick');
   pick.click();
   check(!visible(bar),'And goes with the last one');
   chips[0].focus();

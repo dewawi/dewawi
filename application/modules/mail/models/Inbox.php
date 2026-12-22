@@ -32,16 +32,17 @@ class Mail_Model_Inbox
 	public const OPEN_RANKS = [1 => 'due', 2 => 'urgent', 3 => 'reply', 4 => 'work', 5 => 'waiting', 6 => 'check'];
 	public const TIDY_KINDS = ['news', 'auto', 'spam'];
 	public const TIDY_GROUPS = 50;
-	// Start view of the list: the first open matters (ranks due, urgent, reply) and the first tidy-up groups.
+	// Start view of the list: the first open matters (ranks due, urgent, reply) and the latest messages to tidy up.
 	public const FIRST = 5;
-	public const FIRST_GROUPS = 2;
+	public const TIDY_FIRST = 10;
 	// The most messages one page lets a user tick: the start view adds its first open matters to a full page of the list.
 	public const PICKABLE = self::PAGE_SIZE + self::FIRST;
 	// Preview of a listed message from its stored text: a line under the subject and a longer text on hover or focus.
 	public const PREVIEW_LINE = 160;
 	public const PREVIEW = 600;
-	// Marks of a message: important (never suggested for tidying, listed as open) and done (personal mailboxes; shared ones use their processing state).
-	public const MARKS = ['important', 'done', 'clear'];
+	// Marks of a message: important (never suggested for tidying, listed as open), keep (never suggested for tidying, no
+	// urgency: a person decided it is no mass mail) and done (personal mailboxes; shared ones use their processing state).
+	public const MARKS = ['important', 'keep', 'done', 'clear'];
 	// AI categories that ask for work, and those that keep a message out of the tidy-up suggestions.
 	private const ACTION_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation'];
 	private const KEEP_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Unklar'];
@@ -227,7 +228,18 @@ class Mail_Model_Inbox
 			'aicategory' => in_array($input['aicategory'] ?? '', Mail_Service_Ai::CATEGORIES, true) ? $input['aicategory'] : '',
 			'aistate' => in_array($input['aistate'] ?? '', self::AI_STATES, true) ? $input['aistate'] : '', 'view' => $view = in_array($input['view'] ?? '', self::VIEWS, true) ? $input['view'] : '',
 			'since' => ($input['since'] ?? '') === '1', 'rank' => $view === 'open' && in_array($input['rank'] ?? '', self::OPEN_RANKS, true) ? $input['rank'] : '',
-			'group' => $view === 'tidy' && is_string($input['group'] ?? null) && preg_match('/^[1-9]\d{0,9}\.(?:news|auto|spam)\.[0-9a-f]{64}$/D', $input['group']) ? $input['group'] : ''];
+			'group' => $view === 'tidy' && is_string($input['group'] ?? null) && preg_match('/^[1-9]\d{0,9}\.(?:news|auto|spam)\.[0-9a-f]{64}$/D', $input['group']) ? $input['group'] : '', 'rest' => false];
+	}
+
+	/**
+	 * The filter of the list of messages below the start view of an INBOX (no view, search or other filter): every message
+	 * except those to tidy up, which the start view and the tidy view list (rest). On all of its pages and for moving all of
+	 * it, so no message is listed twice; a search or filter finds every message again.
+	 */
+	public static function rest(array $filter, ?array $folder): array
+	{
+		$filter += self::filter([]);
+		return ['rest' => ($folder === null || $folder['folder'] === Mail_Service_Folders::INBOX) && $filter['view'] === '' && !self::narrowed($filter)] + $filter;
 	}
 
 	/** Whether request values name an AI filter that filter() would ignore; such a list must not be marked as read whole. */
@@ -315,13 +327,20 @@ class Mail_Model_Inbox
 		// Since the last review this user finished: opening, retrieving and colleagues' work do not move it.
 		if ($filter['since']) $select->joinLeft(['rv' => 'mailreview'], $this->db->quoteInto('rv.clientid = m.clientid AND rv.mailboxid = m.mailboxid AND rv.userid = ?', $this->userId), [])
 			->where('m.id > COALESCE(rv.lastid, 0)');
-		if ($filter['view'] !== '') {
-			// The views belong to the INBOX; own messages (copies sent from the mailbox's address) are neither open nor mass mail.
+		$rest = $filter['rest'] && $filter['view'] === '';
+		if ($filter['view'] !== '' || $rest) {
+			// The views and the rest of the start view belong to the INBOX.
 			if ($name !== Mail_Service_Folders::INBOX) $select->where('0 = 1');
-			$select->joinLeft(['ait' => 'mailai'], 'ait.clientid = m.clientid AND ait.mailmessageid = m.id', [])->where('NOT (m.fromaddress <=> b.address)')
+			$select->joinLeft(['ait' => 'mailai'], 'ait.clientid = m.clientid AND ait.mailmessageid = m.id', [])
 				// The matter as people decided it, and this user's private reminder (Mail_Service_Follow).
 				->joinLeft(['mf' => 'mailfollow'], 'mf.clientid = m.clientid AND mf.mailmessageid = m.id AND mf.userid = 0', [])
 				->joinLeft(['mp' => 'mailfollow'], $this->db->quoteInto('mp.clientid = m.clientid AND mp.mailmessageid = m.id AND mp.userid = ?', $this->userId), []);
+		}
+		// Exactly the messages the tidy view leaves out.
+		if ($rest) $select->where('m.fromaddress <=> b.address OR ' . $this->tidyKind() . ' IS NULL');
+		if ($filter['view'] !== '') {
+			// Own messages (copies sent from the mailbox's address) are neither open nor mass mail.
+			$select->where('NOT (m.fromaddress <=> b.address)');
 			// Done matters rank 0 (rank()); excluding them first keeps a large mailbox's done messages out of the ranking.
 			if ($filter['view'] === 'open') {
 				// Only a decision, a reminder, a check, an unread message, a mark or a team request can be open (rank()):
@@ -453,7 +472,8 @@ class Mail_Model_Inbox
 		if ($this->representatives !== null) return $this->representatives;
 		$since = $this->db->quote(gmdate('Y-m-d H:i:s', time() - self::ROUTINE_DAYS * 86400));
 		$action = $this->db->quoteInto('a.category IN (?)', self::ACTION_CATEGORIES);
-		$led = "(m.mark <=> 'important' OR m.workby IS NOT NULL OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid IN (0, " . $this->userId . '))'
+		// Kept ("Behalten"): a person decided a message of the series is no mass mail.
+		$led = "(COALESCE(m.mark, '') IN ('important', 'keep') OR m.workby IS NOT NULL OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid IN (0, " . $this->userId . '))'
 			. ' OR EXISTS (SELECT 1 FROM mailmessagelink l WHERE l.clientid = m.clientid AND l.mailmessageid = m.id)'
 			. " OR EXISTS (SELECT 1 FROM mailai a WHERE a.clientid = m.clientid AND a.mailmessageid = m.id AND a.checked IS NOT NULL AND (a.priority = 'dringend' OR a.reply = 'ja' OR $action)))";
 		$candidate = "(COALESCE(r.seen, m.seenatimport) = 0 AND m.attachmentcount = 0 AND (m.folder = 'INBOX' OR m.folder IS NULL) AND m.serverremoved IS NULL"
@@ -481,14 +501,14 @@ class Mail_Model_Inbox
 	/**
 	 * Tidy-up kind of message m, NULL when it is no candidate. Only declared features of the message and its stored AI result
 	 * count, never the sender alone: suspected spam (the receiving server's spam flag), automatic notifications
-	 * (Auto-Submitted), newsletters (a mailing list) and advertising (AI category). Never: messages marked important,
+	 * (Auto-Submitted), newsletters (a mailing list) and advertising (AI category). Never: messages marked important or kept,
 	 * requests in progress or reopened by a person, messages with attachments or ERP assignments, and those whose AI result
 	 * names business, urgency, a reply, a deadline or an unclear case or left a part out (an omitted deadline above all).
 	 */
 	private function tidyKind(): string
 	{
 		$ai = $this->aiResult();
-		return "(CASE WHEN m.mark <=> 'important' OR m.attachmentcount > 0 OR b.type = 'shared' AND (m.workstate = 'progress' OR m.workstate = 'open' AND m.workby IS NOT NULL)"
+		return "(CASE WHEN COALESCE(m.mark, '') IN ('important', 'keep') OR m.attachmentcount > 0 OR b.type = 'shared' AND (m.workstate = 'progress' OR m.workstate = 'open' AND m.workby IS NOT NULL)"
 			. ' OR EXISTS (SELECT 1 FROM mailmessagelink tl WHERE tl.clientid = m.clientid AND tl.mailmessageid = m.id)'
 			// A matter people decided, a follow-up, and a check still on its way are never tidied before their result.
 			. ' OR mf.id IS NOT NULL OR mp.id IS NOT NULL OR ait.checked IS NULL AND ait.state IN (\'queued\', \'waiting\', \'running\')'
@@ -545,6 +565,16 @@ class Mail_Model_Inbox
 	}
 
 	/**
+	 * The latest messages to tidy up of the list's place and filter (the tidy view without a group), for the start view of
+	 * the list; at most TIDY_FIRST, without counting the rest (tidy() counts them).
+	 */
+	public function tidyFirst(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
+	{
+		$filter = ['view' => 'tidy', 'rank' => '', 'group' => ''] + $filter + self::filter([]);
+		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone), null, $filter, self::TIDY_FIRST, 0);
+	}
+
+	/**
 	 * Open matters among the messages $assigned names (Mail_Service_Links::matters()): the open view of the INBOX of the
 	 * user's mailboxes narrowed to them, with its ranks and order, as the list shows them; the number and the first $limit.
 	 * @param string $assigned SQL condition on m (built from fixed parts and IDs only)
@@ -562,6 +592,8 @@ class Mail_Model_Inbox
 	private function rows(Zend_Db_Select $select, ?DateTimeZone $zone, array $filter, int $limit, int $offset): array
 	{
 		$open = $zone !== null;
+		// Why a message of the tidy view is suggested (tidyKind()).
+		if (($filter['view'] ?? '') === 'tidy') $select->columns(['tidykind' => new Zend_Db_Expr($this->tidyKind())]);
 		if ($open) $select->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'replied' => new Zend_Db_Expr($this->replied()), 'aistate' => 'ait.state',
 			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline()),
 			'deadlineset' => 'mf.deadlineset', 'followup' => new Zend_Db_Expr(self::followup()), 'teamfollowup' => 'mf.followup', 'privatefollowup' => 'mp.followup',
@@ -1320,9 +1352,9 @@ class Mail_Model_Inbox
 
 	/**
 	 * Tidy-up groups of the list (place and filter over all pages), largest first, at most TIDY_GROUPS: mailbox, kind, key,
-	 * number of messages, unread ones, the period, the latest sender and the subjects of the three latest messages. A group
-	 * needs at least two messages; a single one stays in the list. The start view takes only the first $limit groups, the
-	 * overview of another page none (only the numbers).
+	 * number of messages, unread ones, the period, the latest sender and the subjects of the three latest messages. A single
+	 * message is a group of its own: every candidate counts, the groups only help with many of one sender. $limit 0 gives
+	 * only the numbers.
 	 * @return array{groups: list<array>, count: int, total: int, more: int}
 	 */
 	public function tidy(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, int $limit = self::TIDY_GROUPS): array
@@ -1331,7 +1363,7 @@ class Mail_Model_Inbox
 		$grouped = (clone $select)->columns(['m.mailboxid', 'kind' => new Zend_Db_Expr($this->tidyKind()), 'gkey' => new Zend_Db_Expr($this->tidyKey()), 'total' => new Zend_Db_Expr('COUNT(*)'),
 				'unread' => new Zend_Db_Expr('SUM(COALESCE(r.seen, m.seenatimport) = 0)'), 'first' => new Zend_Db_Expr('MIN(m.receivedutc)'), 'last' => new Zend_Db_Expr('MAX(m.receivedutc)'),
 				'latest' => new Zend_Db_Expr('MAX(m.id)'), 'mailbox' => new Zend_Db_Expr('MIN(b.name)')])
-			->group(['m.mailboxid', 'kind', 'gkey'])->having('COUNT(*) >= 2');
+			->group(['m.mailboxid', 'kind', 'gkey']);
 		[$count, $sum] = array_map('intval', array_values($this->db->fetchRow('SELECT COUNT(*), COALESCE(SUM(total), 0) FROM (' . $grouped->assemble() . ') g', [], Zend_Db::FETCH_NUM)));
 		$groups = $count && $limit > 0 ? $this->db->fetchAll($grouped->order(['total DESC', 'latest DESC'])->limit($limit)) : [];
 		foreach ($groups as &$group) {
@@ -1356,10 +1388,12 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Marks a message (MARKS): important keeps it out of the tidy-up suggestions and lists it as open, done ends it in the
-	 * open view of a personal mailbox, clear removes the mark. Personal mailboxes: their owner; shared ones: active members
-	 * with the edit permission, and only important or clear (their requests are done through the processing state). The
-	 * mark changes nothing on the mail server.
+	 * Marks a message (MARKS): important keeps it out of the tidy-up suggestions and lists it as open, keep only keeps it out
+	 * of them (a person decided it is no mass mail; a later AI check does not change that), done ends it in the open view of
+	 * a personal mailbox, clear removes the mark (the message may be suggested again). Personal mailboxes: their owner;
+	 * shared ones: active members with the edit permission, for every member, and not done (their requests are done through
+	 * the processing state). The change is logged with who made it; the membership is read again with a lock in the same
+	 * transaction, so one withdrawn meanwhile changes nothing. The mark changes nothing on the mail server.
 	 * @throws RuntimeException 404 (not visible, invalid mark), 403 (no permission)
 	 */
 	public function flag(int $id, string $mark): void
@@ -1372,6 +1406,9 @@ class Mail_Model_Inbox
 		if ($mark === 'done' && !$personal) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$this->db->beginTransaction();
 		try {
+			$member = $this->db->fetchOne('SELECT canwork FROM mailboxuser WHERE clientid = ? AND mailboxid = ? AND userid = ? LOCK IN SHARE MODE', [$this->clientId, (int)$message['mailboxid'], $this->userId]);
+			if ($member === false) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			if (!$personal && !(int)$member) throw new RuntimeException('MAIL_DENIED', 403);
 			$this->db->update('mailmessage', $mark === 'clear' ? ['mark' => null, 'markby' => $this->userId, 'marked' => gmdate('Y-m-d H:i:s')]
 				: ['mark' => $mark, 'markby' => $this->userId, 'marked' => gmdate('Y-m-d H:i:s')], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
 			$this->logChange($id, 'mark', $mark);

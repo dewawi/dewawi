@@ -177,14 +177,14 @@ final class Mail_Service_Move
 
 	/**
 	 * Messages of the batch still at the location the user saw: the folder of the job with the UIDVALIDITY of the folder
-	 * just opened and the UID the item holds, on the server and not marked important since the request; the others stay
+	 * just opened and the UID the item holds, on the server and not marked important or kept since the request; the others stay
 	 * with the reason changed.
 	 */
 	private function unchanged(array $job, array $batch, int $validity): array
 	{
 		$current = array_flip(array_map('intval', $this->db->fetchCol('SELECT m.id FROM mailmessage m JOIN mailmoveitem i ON i.moveid = ? AND i.mailmessageid = m.id'
 			. ' WHERE m.clientid = ? AND m.id IN (' . implode(',', array_map('intval', array_keys($batch))) . ') AND m.folder = ? AND m.uidvalidity = ? AND i.uidvalidity = m.uidvalidity AND i.uid = m.uid'
-			. " AND m.serverremoved IS NULL AND NOT (m.mark <=> 'important' AND m.marked >= ?)", [(int)$job['id'], (int)$job['clientid'], $job['folder'], $validity, $job['created']])));
+			. " AND m.serverremoved IS NULL AND NOT (COALESCE(m.mark, '') IN ('important', 'keep') AND m.marked >= ?)", [(int)$job['id'], (int)$job['clientid'], $job['folder'], $validity, $job['created']])));
 		$changed = array_diff_key($batch, $current);
 		if ($changed) $this->settle($changed, 'remaining', 'changed');
 		return array_diff_key($batch, $changed);
