@@ -147,7 +147,7 @@ A passing suite proves only what it covers. Name the suites you ran; a few suite
 - **After integrating several sessions' commits:** rerun the suites of all touched modules on the combined commit; order- or date-dependent failures show up only there.
 - **Release acceptance:** every suite of the release scope on the release commit, including migrations, package build and its runtime tests, each passed in one run. There is no single runner for this; keep the list of suites and results with the release task.
 - **Choosing the suites of a change:** start from the changed files and find the tests that load them, for example `git grep -l -e 'Mail_Service_Folders' -e 'mail/folders' -- tests`; run each hit that is a step through its parent (below). Shared code such as `DEEC_*`, `global.js`, layouts or the bootstrap affects the suites of every module that uses it.
-- **MariaDB versions:** `tests/install/migrations.py` and `tests/admin/update-worker.py` use another server installation with `DEWAWI_MARIADB_TEST_BASEDIR=/path/to/mariadb`.
+- **MariaDB versions:** `tests/install/migrations.py`, `tests/install/import-db.py` and `tests/admin/update-worker.py` use another server installation with `DEWAWI_MARIADB_TEST_BASEDIR=/path/to/mariadb`.
 
 ## Suite chains and sub-steps
 
