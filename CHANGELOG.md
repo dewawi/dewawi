@@ -359,12 +359,12 @@ Tags zeigen noch die Versionsangabe 1.2.0 und enthalten weder Snapshot-Referenz 
 
 ### Nachtrag 22.12.2026: Release-Dateien
 
-Installationspaket `dewawi-1.2.1.zip` und Gesamtupdate `update-1.2.0-1.2.1.sql` wurden nachträglich gebaut.
-Das Paket enthält genau die Quellen des Tags `1.2.1` (`11fb0f36`, unverändert), dazu nur die Snapshot-Referenz
-`tools/migrations/snapshots/1.2.1.json` und die Versionsangabe **1.2.1**. Neuinstallationen aus dem Paket
-registrieren `snapshot/1.2.1`; Installationen mit dem Paket zeigen 1.2.1 und keinen Schritt als
-„Unveröffentlicht“. Schema, Migrationen und Funktionen sind dieselben wie im Tag. Paketgrundlage, Prüfsummen
-und Tests: [docs/release-1.2.1.md](docs/release-1.2.1.md).
+Installationspaket `dewawi-1.2.1.zip` und Gesamtupdate `update-1.2.0-1.2.1.sql` wurden nachträglich aus den
+Quellen des Tags `1.2.1` (`11fb0f36`, unverändert) mit der Snapshot-Referenz `tools/migrations/snapshots/1.2.1.json`
+und der Versionsangabe **1.2.1** gebaut und geprüft, werden aber nicht veröffentlicht. 1.2.1 erscheint nur als
+Quellcodearchiv des Tags; nach dem Einspielen der Quellen `composer install --no-dev` ausführen. Neuinstallationen
+besser mit 1.2.0 und anschließendem Update auf den 1.2.1-Code oder mit 1.2.2. Einzelheiten:
+[docs/release-1.2.1.md](docs/release-1.2.1.md).
 
 ### Neue Funktionen
 
@@ -591,8 +591,9 @@ Vollständige Anleitung: [docs/upgrade-1.2.1.md](docs/upgrade-1.2.1.md). Das Wic
 - Veröffentlichung: Die Quellen des Tags `1.2.1` tragen noch die Versionsangabe 1.2.0; die Update-Seite
   zeigt den Übergang 1.2.0 → 1.2.1 deshalb als unveröffentlicht an, führt ihn aber normal aus. Es gibt
   keine Snapshot-Referenz 1.2.1, kein Installationspaket und kein Gesamtupdate `update-1.2.0-1.2.1.sql`;
-  Neuinstallationen aus diesen Quellen erhalten keine Migrationshistorie. Behoben durch die nachgereichten
-  Release-Dateien (siehe *Nachtrag 22.12.2026*); für die bloßen Tag-Quellen gilt es weiterhin.
+  Neuinstallationen aus diesen Quellen erhalten keine Migrationshistorie; spätere Datenbank-Updates sind
+  dann blockiert. Das gilt weiterhin, weil 1.2.1 nur als Quellcodearchiv des Tags erscheint (siehe
+  *Nachtrag 22.12.2026*).
 - Sofort-KI: Bricht eine sofort ausgeführte KI-Prüfung oder ein Antwortvorschlag durch einen unerwarteten
   Programmfehler ab, erhält der Benutzer eine Fehlerseite; der Eintrag bleibt bis zu 10 Minuten als „läuft“
   stehen und wird dann als fehlgeschlagen beendet, ohne automatische Wiederholung und ohne zweiten
