@@ -1,8 +1,7 @@
 <?php
-$this->title = $this->translate('ADMIN_MODULES');
+$this->title = $this->translate('ADMIN_EXPORT');
 $this->headTitle($this->title);
 echo $this->Messages();
-echo $this->Pagination();
 $exportFilterKey = 'dewawi.exportFilters:' . $this->baseUrl() . ':' . (int)$this->user['clientid'] . ':' . (int)$this->user['id'];
 // A running CSV/SQL export goes on step by step while this page is open (js/admin-export.js), and in the background if
 // the installation runs application/cli/database-export.php.
@@ -13,28 +12,30 @@ $locale = Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_
 <div class="dw-toolbar">
 	<div class="dw-toolbar__left">
 		<h3 class="dw-toolbar__title">
-			<?php echo $this->translate('ADMIN_CREATE_EXPORT_FILE'); ?>
+			<?php echo $this->escape($this->translate('ADMIN_CREATE_EXPORT_FILE')); ?>
 		</h3>
 	</div>
 </div>
 
-<div class="dw-card">
-	<div class="dw-card__content">
-
-		<div class="dw-field">
-			<label class="dw-label" for="export-table"><?php echo $this->escape($this->translate('ADMIN_EXPORT_TABLE')); ?></label>
-			<select class="dw-select" id="export-table" name="table" data-export-table aria-describedby="export-table-hint">
-				<option value=""><?php echo $this->escape($this->translate('ADMIN_EXPORT_TABLE_ALL')); ?></option>
-				<?php foreach ((array)$this->exportTables as $table => $label): ?>
-				<option value="<?php echo $this->escape($table); ?>"><?php echo $this->escape($label . ' (' . $table . ')'); ?></option>
-				<?php endforeach; ?>
-			</select>
-			<p class="dw-field__description" id="export-table-hint"><?php echo $this->escape($this->translate('ADMIN_EXPORT_TABLE_HINT')); ?></p>
+<div class="dw-form-layout">
+<section class="dw-filter-card" aria-labelledby="export-database-title">
+	<h4 class="dw-filter-card__title" id="export-database-title"><?php echo $this->escape($this->translate('ADMIN_EXPORT_SECTION_DATABASE')); ?></h4>
+	<div class="dw-filter-card__body">
+		<div class="dw-form-row">
+			<div class="dw-field dw-field--col-6">
+				<label class="dw-label" for="export-table"><?php echo $this->escape($this->translate('ADMIN_EXPORT_TABLE')); ?></label>
+				<select class="dw-select" id="export-table" name="table" data-export-table aria-describedby="export-table-hint">
+					<option value=""><?php echo $this->escape($this->translate('ADMIN_EXPORT_TABLE_ALL')); ?></option>
+					<?php foreach ((array)$this->exportTables as $table => $label): ?>
+					<option value="<?php echo $this->escape($table); ?>"><?php echo $this->escape($label . ' (' . $table . ')'); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<p class="dw-field__description" id="export-table-hint"><?php echo $this->escape($this->translate('ADMIN_EXPORT_TABLE_HINT')); ?></p>
+			</div>
 		</div>
 
-		<div class="dw-export-list">
-			<div class="dw-export-list__item">
-				<a class="dw-button dw-button--primary" data-method="post" data-export-database
+		<div class="dw-export-list dw-toolbar__main">
+			<a class="dw-btn" data-method="post" data-export-database
 					href="<?php echo $this->url([
 						'module' => 'admin',
 						'controller' => 'export',
@@ -42,16 +43,10 @@ $locale = Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_
 						'type' => 'csv',
 						'id' => null,
 					]); ?>">
-					<?php echo $this->translate('ADMIN_EXPORT_CSV'); ?>
+					<?php echo $this->escape($this->translate('ADMIN_EXPORT_CSV')); ?>
 				</a>
 
-				<div class="dw-export-list__description">
-					<?php echo $this->translate('ADMIN_EXPORT_CSV_DESCRIPTION'); ?>
-				</div>
-			</div>
-
-			<div class="dw-export-list__item">
-				<a class="dw-button dw-button--primary" data-method="post" data-export-database
+			<a class="dw-btn" data-method="post" data-export-database
 					href="<?php echo $this->url([
 						'module' => 'admin',
 						'controller' => 'export',
@@ -59,13 +54,8 @@ $locale = Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_
 						'type' => 'sql',
 						'id' => null,
 					]); ?>">
-					<?php echo $this->translate('ADMIN_EXPORT_SQL'); ?>
+					<?php echo $this->escape($this->translate('ADMIN_EXPORT_SQL')); ?>
 				</a>
-
-				<div class="dw-export-list__description">
-					<?php echo $this->translate('ADMIN_EXPORT_SQL_DESCRIPTION'); ?>
-				</div>
-			</div>
 		</div>
 
 		<?php foreach ((array)$this->exportJobs as $index => $job):
@@ -81,81 +71,12 @@ $locale = Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_
 			</form>
 		</div></div>
 		<?php endforeach; ?>
+	</div>
+</section>
 
-		<hr class="dw-divider"/>
-
-		<form class="dw-form" data-export-filter-key="<?php echo $this->escape($exportFilterKey . ':gobd'); ?>"
-				method="post" data-autosave="false"
-				action="<?php echo $this->url([
-					'module' => 'admin',
-					'controller' => 'export',
-					'action' => 'export',
-					'id' => null,
-				]); ?>">
-
-			<input type="hidden" name="type" value="gobd"/>
-
-			<div class="dw-form__row">
-
-				<div class="dw-form__col">
-					<label class="dw-label">
-						<?php echo $this->translate('ADMIN_FROM'); ?>
-					</label>
-
-					<input class="dw-input"
-							type="date"
-							name="from"
-							data-export-filter
-							value="<?php echo date('Y-01-01'); ?>"
-							required />
-				</div>
-
-				<div class="dw-form__col">
-					<label class="dw-label">
-						<?php echo $this->translate('ADMIN_TO'); ?>
-					</label>
-
-					<input class="dw-input"
-							type="date"
-							name="to"
-							data-export-filter
-							value="<?php echo date('Y-12-31'); ?>"
-							required />
-				</div>
-
-			</div>
-
-			<div class="dw-form__row">
-				<div class="dw-form__col">
-					<label class="dw-label">
-						<input type="checkbox" name="include_documents" value="1" data-export-filter />
-						<?php echo $this->translate('ADMIN_EXPORT_DOCUMENTS'); ?>
-					</label>
-					<div class="dw-form__hint"><?php echo $this->translate('ADMIN_EXPORT_DOCUMENTS_HINT'); ?></div>
-				</div>
-			</div>
-
-			<div class="dw-form__actions">
-				<button type="submit" class="dw-button dw-button--success">
-					<?php echo $this->translate('ADMIN_EXPORT_GOBD'); ?>
-				</button>
-				<button type="submit" name="review_export" value="1" class="dw-button">
-					<?php echo $this->translate('ADMIN_EXPORT_REVIEW'); ?>
-				</button>
-				<button type="reset" class="dw-btn">
-					<?php echo $this->translate('ADMIN_EXPORT_RESET_FILTERS'); ?>
-				</button>
-			</div>
-
-			<div class="dw-form__hint">
-				<?php echo $this->translate('ADMIN_EXPORT_GOBD_DESCRIPTION'); ?>
-				<?php echo $this->translate('ADMIN_EXPORT_REVIEW_HINT'); ?>
-			</div>
-		</form>
-
-		<hr class="dw-divider"/>
-
-		<form class="dw-form" data-export-filter-key="<?php echo $this->escape($exportFilterKey . ':list'); ?>"
+<section class="dw-filter-card" aria-labelledby="export-gobd-title">
+	<h4 class="dw-filter-card__title" id="export-gobd-title"><?php echo $this->escape($this->translate('ADMIN_EXPORT_SECTION_GOBD')); ?></h4>
+	<form class="dw-form dw-filter-card__body" data-export-filter-key="<?php echo $this->escape($exportFilterKey . ':gobd'); ?>"
 			method="post" data-autosave="false"
 			action="<?php echo $this->url([
 				'module' => 'admin',
@@ -164,46 +85,98 @@ $locale = Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_
 				'id' => null,
 			]); ?>">
 
-			<input type="hidden" name="type" value="list"/>
+		<input type="hidden" name="type" value="gobd"/>
+		<div class="dw-field__description"><?php echo $this->escape($this->translate('ADMIN_EXPORT_GOBD_DESCRIPTION')); ?></div>
 
-			<div class="dw-form__row">
-				<div class="dw-form__col">
-					<label class="dw-label">
-						<?php echo $this->translate('ADMIN_EXPORT_LIST_TYPE'); ?>
-					</label>
-
-					<select class="dw-select" name="target" data-export-filter required>
-						<option value="contacts">
-							<?php echo $this->translate('CONTACTS'); ?>
-						</option>
-						<option value="items">
-							<?php echo $this->translate('ITEMS'); ?>
-						</option>
-						<option value="stocks">
-							<?php echo $this->translate('STOCKS'); ?>
-						</option>
-					</select>
-				</div>
+		<div class="dw-form-row">
+			<div class="dw-field dw-field--col-3">
+				<label class="dw-label" for="export-gobd-from"><?php echo $this->escape($this->translate('ADMIN_FROM')); ?></label>
+				<input class="dw-input"
+						type="date"
+						id="export-gobd-from"
+						name="from"
+						data-export-filter
+						value="<?php echo date('Y-01-01'); ?>"
+						required />
 			</div>
-
-			<div class="dw-form__actions">
-				<button type="submit" class="dw-button dw-button--primary">
-					<?php echo $this->translate('ADMIN_EXPORT_LIST'); ?>
-				</button>
-				<button type="reset" class="dw-btn">
-					<?php echo $this->translate('ADMIN_EXPORT_RESET_FILTERS'); ?>
-				</button>
+			<div class="dw-field dw-field--col-3">
+				<label class="dw-label" for="export-gobd-to"><?php echo $this->escape($this->translate('ADMIN_TO')); ?></label>
+				<input class="dw-input"
+						type="date"
+						id="export-gobd-to"
+						name="to"
+						data-export-filter
+						value="<?php echo date('Y-12-31'); ?>"
+						required />
 			</div>
+		</div>
 
-			<div class="dw-form__hint">
-				<?php echo $this->translate('ADMIN_EXPORT_LIST_DESCRIPTION'); ?>
+		<div class="dw-field">
+			<label class="dw-checkbox">
+				<input type="checkbox" name="include_documents" value="1" data-export-filter aria-describedby="export-documents-hint" />
+				<span class="dw-checkbox__label"><?php echo $this->escape($this->translate('ADMIN_EXPORT_DOCUMENTS')); ?></span>
+			</label>
+			<p class="dw-field__description" id="export-documents-hint"><?php echo $this->escape($this->translate('ADMIN_EXPORT_DOCUMENTS_HINT')); ?></p>
+		</div>
+
+		<div class="dw-toolbar__main">
+			<button type="submit" class="dw-btn dw-btn--primary">
+				<?php echo $this->escape($this->translate('ADMIN_EXPORT_GOBD')); ?>
+			</button>
+			<button type="submit" name="review_export" value="1" class="dw-btn" aria-describedby="export-review-hint">
+				<?php echo $this->escape($this->translate('ADMIN_EXPORT_REVIEW')); ?>
+			</button>
+			<button type="reset" class="dw-btn">
+				<?php echo $this->translate('ADMIN_EXPORT_RESET_FILTERS'); ?>
+			</button>
+		</div>
+		<div class="dw-field__description" id="export-review-hint"><?php echo $this->escape($this->translate('ADMIN_EXPORT_REVIEW_HINT')); ?></div>
+	</form>
+</section>
+
+<section class="dw-filter-card" aria-labelledby="export-list-title">
+	<h4 class="dw-filter-card__title" id="export-list-title"><?php echo $this->escape($this->translate('ADMIN_EXPORT_SECTION_LIST')); ?></h4>
+	<form class="dw-form dw-filter-card__body" data-export-filter-key="<?php echo $this->escape($exportFilterKey . ':list'); ?>"
+		method="post" data-autosave="false"
+		action="<?php echo $this->url([
+			'module' => 'admin',
+			'controller' => 'export',
+			'action' => 'export',
+			'id' => null,
+		]); ?>">
+
+		<input type="hidden" name="type" value="list"/>
+		<div class="dw-field__description"><?php echo $this->escape($this->translate('ADMIN_EXPORT_LIST_DESCRIPTION')); ?></div>
+
+		<div class="dw-form-row">
+			<div class="dw-field dw-field--col-4">
+				<label class="dw-label" for="export-list-target"><?php echo $this->escape($this->translate('ADMIN_EXPORT_LIST_TYPE')); ?></label>
+				<select class="dw-select" id="export-list-target" name="target" data-export-filter required>
+					<option value="contacts">
+						<?php echo $this->translate('CONTACTS'); ?>
+					</option>
+					<option value="items">
+						<?php echo $this->translate('ITEMS'); ?>
+					</option>
+					<option value="stocks">
+						<?php echo $this->translate('STOCKS'); ?>
+					</option>
+				</select>
 			</div>
-		</form>
-	</div>
+		</div>
+
+		<div class="dw-toolbar__main">
+			<button type="submit" class="dw-btn dw-btn--primary">
+				<?php echo $this->escape($this->translate('ADMIN_EXPORT_LIST')); ?>
+			</button>
+			<button type="reset" class="dw-btn">
+				<?php echo $this->translate('ADMIN_EXPORT_RESET_FILTERS'); ?>
+			</button>
+		</div>
+	</form>
+</section>
 </div>
 
-<div class="row">
-	<div class="col-sm-8 col-lg-10">
-		<?php echo $this->exports->render(); ?>
-	</div>
-</div>
+<h3><?php echo $this->escape($this->translate('ADMIN_EXPORT_FILES')); ?></h3>
+<?php echo $this->Pagination(); ?>
+<?php echo $this->exports->render(); ?>
