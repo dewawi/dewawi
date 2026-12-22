@@ -297,6 +297,8 @@ neue Funktionen; 1.3.0 bleibt ein späterer Meilenstein. Noch nicht veröffentli
 - Kontakte, Downloads: Dateien lassen sich wieder hinzufügen und ersetzen. Seit 1.1.8 wurde jede Datei abgelehnt,
   weil ihre Anzahl doppelt gezählt wurde; Inhalt, Name und Größe werden unverändert geprüft. Eine abgelehnte Datei
   führt zurück zum Formular mit einem Hinweis statt auf eine Fehlerseite.
+- Kontakte, Downloads: Die Seite *Neue Datei* hat jetzt die Schaltfläche *Hochladen*. Seit Einführung der Downloads
+  (1.0.2) fehlte sie, sodass sich ein neuer Download nur mit der Eingabetaste im Titelfeld absenden ließ.
 - Kontakte, Downloads: Das Feld *Dateigruppe* bietet wieder die Dateigruppen des Mandanten an (gelöschte nicht), und
   die gespeicherte Gruppe ist ausgewählt; bisher stand dort nur *nicht kategorisiert*. Eine Gruppe eines anderen
   Mandanten wird beim Hinzufügen, beim Speichern des Feldes und beim Ersetzen der Datei abgelehnt.

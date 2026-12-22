@@ -3,8 +3,10 @@
 Apache, PHP and MariaDB with the real index.php, Bootstrap and plugin chain (ACL, CSRF, tenant). The set field offers the
 download sets of the selected tenant (not deleted ones, none of another tenant), the edit page shows the stored set, a
 change is saved, and a set of another tenant is refused when adding, when saving the field and when replacing the file;
-a user of the other tenant sees only its own set. Synthetic data only; nothing leaves the loopback."""
+a user of the other tenant sees only its own set. In Chromium, a new download is added with the save button of the add
+page at desktop and phone width. Synthetic data only; nothing leaves the loopback."""
 import grp
+import importlib.util
 import http.client
 import json
 import os
@@ -285,6 +287,34 @@ php_admin_flag log_errors on
     check(status == 200 and [(v, l) for v, l, _ in options(body)] == [('0', 'nicht kategorisiert'), (str(ids['foreign']), 'Fremdes Set')], f'tenant 2 add page offers {options(body)}')
     status, location, body = follow(fritz, path)
     check('Preisliste 2027' not in body and 'Prospekte' not in body, f'tenant 2 sees the download of tenant 1: {status} {location}')
+
+    # (d) In the browser a new download is added with the save button of the add page, at desktop and phone width.
+    spec = importlib.util.spec_from_file_location('download_sets_browser', root / 'tests/site/accessibility-http.py')
+    browser = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(browser)
+    driver = browser.WebDriver()
+    try:
+        base = f'http://localhost:{port}'
+        driver.navigate(base + '/users/user/login')
+        for name, value in dora.cookies.items():
+            driver.add_cookie(name, value)
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(base + '/contacts/download/add')
+            state = driver.execute('var b=document.querySelector("form#download [type=submit]"); if(!b) return null; b.scrollIntoView({block:"center"}); var r=b.getBoundingClientRect(); return {left:r.left, right:r.right, height:r.height, width:innerWidth, overflow:document.documentElement.scrollWidth>innerWidth+1, hit:document.elementFromPoint(r.left+r.width/2, r.top+r.height/2)===b};')
+            check(state is not None, f'The add page has no save button at {width} px')
+            check(state['left'] >= 0 and state['right'] <= state['width'] + 1 and state['height'] > 0 and state['hit'] and not state['overflow'], f'The save button is not usable at {width} px: {state}')
+            upload = work / f'prospekt-{width}.pdf'
+            upload.write_bytes(PDF)
+            driver.command('POST', f"/element/{driver.element('form#download [name=title]')}/value", {'text': f'Prospekt {width}'})
+            driver.execute('var s=document.querySelector("form#download [name=setid]"); s.value=arguments[0]; s.dispatchEvent(new Event("change", {bubbles:true}));', [str(ids['prices'])])
+            driver.command('POST', f"/element/{driver.element('form#download input[type=file]')}/value", {'text': str(upload)})
+            driver.click('form#download [type=submit]')
+            driver.wait('return !/\\/download\\/add/.test(location.pathname) && document.readyState === "complete"', 15)
+            added = sql(f"SELECT setid, clientid, filename FROM download WHERE title = 'Prospekt {width}'")
+            check(added == f"{ids['prices']}\t1\tprospekt-{width}.pdf" and (site / f'files/downloads/1/0/1/prospekt-{width}.pdf').read_bytes() == PDF, f'Adding with the save button at {width} px: {added}')
+    finally:
+        driver.close()
 
     log = php_log.read_text() if php_log.exists() else ''
     check('Fatal error' not in log and 'Uncaught' not in log, 'PHP errors: ' + log[-2000:])
