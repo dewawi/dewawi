@@ -120,14 +120,12 @@ echo $this->escape($error);
 </form>
 <?php endif; ?>
 <?php endif; ?>
-<form id="upload" enctype="multipart/form-data" action="" method="post">
+<?php $limit = 'XLS / XLSX · '.$this->translate('ITEMS_EXCEL_MAX').' 10 MB (PHP: '.ini_get('upload_max_filesize').')'; ?>
+<form id="upload" class="dw-filter-card dw-filter-card__body" enctype="multipart/form-data" action="" method="post">
 	<input type="hidden" name="step" value="upload">
-	<dl class="form">
-		<?php echo $this->form->import_csrf; ?>
-		<?php if($this->form->getElement('file')): echo $this->form->file; else: ?>
-		<dt><label for="file"><?php echo $this->translate('FILE'); ?></label></dt><dd><input id="file" name="file" type="file" accept=".xls,.xlsx" required></dd>
-		<?php endif; ?>
-		<?php echo $this->form->submit; ?>
-	</dl>
-	<p>XLS / XLSX · <?php echo $this->translate('ITEMS_EXCEL_MAX'); ?> 10 MB (PHP: <?php echo $this->escape(ini_get('upload_max_filesize')); ?>)</p>
+	<?php echo $this->FormField($this->form->getElement('import_csrf')); ?>
+	<?php if($this->form->getElement('file')): echo $this->FormField($this->form->getElement('file')->setDescription($limit)); else: ?>
+	<div class="dw-field"><label class="dw-label" for="file"><?php echo $this->translate('FILE'); ?></label><input id="file" name="file" type="file" accept=".xls,.xlsx" required aria-describedby="file-description"><div class="dw-field__description" id="file-description"><?php echo $this->escape($limit); ?></div></div>
+	<?php endif; ?>
+	<div class="dw-toolbar__main"><?php echo $this->FormField($this->form->getElement('submit')); ?></div>
 </form>

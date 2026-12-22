@@ -122,7 +122,7 @@ Migrationsübergang 1.2.1 → 1.2.2.
   Einzelaktion „Bitte markieren Sie für diese Aktion genau einen Eintrag.“ statt wirkungslos zu bleiben.
 - Statistiken: Die Seiten heißen wie im Menü „Umsatz“, „Kunden“ und „Angebote“ statt einheitlich „Statistiken“.
 - Formulare: Pflichtfelder sind mit einem Stern hinter der Beschriftung gekennzeichnet.
-- Formulare: Download-Vorlagen und -Sets, der Kontaktimport, die CSV-Importe für Artikel, Merkmale und Optionen sowie Artikellisten verwenden die gemeinsame Feldgestaltung. Sie passen auf Mobilgeräte, und Fehlermeldungen stehen direkt am Feld.
+- Formulare: Download-Vorlagen und -Sets, der Kontaktimport, die CSV-Importe für Artikel, Merkmale und Optionen, das Hochladen beim Excel-Import sowie Artikellisten verwenden die gemeinsame Feldgestaltung. Sie passen auf Mobilgeräte, und Fehlermeldungen stehen direkt am Feld.
 - Datenexport: Die Exportseite heißt „Export“ statt „Module“ und gliedert sich in die Karten Datenbank, Steuerdaten (GoBD) und Listen mit einheitlichen Schaltflächen und beschrifteten Feldern; Seitenumschaltung und Dateiliste stehen gemeinsam unter „Erstellte Exportdateien“.
 - Kontaktimport: Fehler, Erfolg und ignorierte Spalten erscheinen als farbige Hinweise; Fehler werden von
   Screenreadern sofort angesagt.
