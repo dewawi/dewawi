@@ -222,6 +222,7 @@
 	'ITEMS_IMPORT_COUNT_changedOptions' => 'Geänderte Optionen',
 	'ITEMS_EXCEL_OTHER' => '%d weitere Änderung(en)',
 	'ITEMS_IMPORT_EXISTING' => 'Nur bestehende Artikel aktualisieren, keine neuen anlegen',
+	'ITEMS_IMPORT_MAX_FILE_SIZE' => 'Maximale Dateigröße: %s',
 	'ITEMS_EXCEL_EXISTING' => 'Nur bestehende Artikel aktualisieren, keine neuen anlegen',
 	'ITEMS_EXCEL_EXISTING_HINT' => 'Zeilen mit unbekannter Artikelnummer werden dann als Fehler gemeldet, und es wird nichts gespeichert. Nach einer Änderung die Vorschau erneut prüfen.',
 	'ITEMS_IMPORT_REASON_id_mismatch' => 'Die ID gehört nicht zum Artikel mit dieser Artikelnummer in diesem Mandanten. Die ID dient nur zur Kontrolle: ID leeren oder die passende Artikelnummer verwenden.',

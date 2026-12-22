@@ -4,28 +4,14 @@ $this->headTitle($this->title);
 echo $this->Messages();
 ?>
 
-<ul class="tabs">
-	<li<?php if($this->activeTab == "#tabOverview") : ?> class="active"<?php endif; ?>>
-		<a href="#tabOverview"><?php echo $this->translate('TABS_OVERVIEW'); ?></a></li>
-</ul>
-
-<div class="tab_container">
-	<div id="tabOverview" class="tab_content<?php if($this->activeTab == '#tabOverview' || !$this->activeTab) : ?> active<?php endif; ?>">
-		<form id="download" enctype="multipart/form-data" action="" method="post">
-			<div class="row">
-				<div class="col-sm-12 col-lg-6">
-					<dl class="form">
-						<?php echo $this->form->getElement('id'); ?>
-						<?php echo $this->form->getElement('title'); ?>
-						<?php echo $this->form->getElement('setid'); ?>
-						<?php echo $this->form->getElement('file') ?>
-						<?php echo $this->form->getElement('submit') ?>
-					</dl>
-				</div>
-				<div class="col-sm-12 col-lg-6">
-					<iframe src="<?php echo $this->escape($this->baseUrl().'/files/downloads/'.$this->downloadsurl.rawurlencode((string)$this->form->getValue('filename'))); ?>" width="100%" height="700px"></iframe>
-				</div>
-			</div>
-		</form>
+<form id="download" class="dw-form-row" enctype="multipart/form-data" action="" method="post">
+	<div class="dw-field--col-6 dw-filter-card dw-filter-card__body">
+		<?php echo $this->FormField($this->form->getElement('title')); ?>
+		<?php echo $this->FormField($this->form->getElement('setid')); ?>
+		<?php echo $this->FormField($this->form->getElement('file')); ?>
+		<div class="dw-toolbar__main"><?php echo $this->FormField($this->form->getElement('submit')); ?></div>
 	</div>
-</div>
+	<div class="dw-field--col-6">
+		<iframe title="<?php echo $this->escape($this->form->getValue('title')); ?>" src="<?php echo $this->escape($this->baseUrl().'/files/downloads/'.$this->downloadsurl.rawurlencode((string)$this->form->getValue('filename'))); ?>" width="100%" height="700"></iframe>
+	</div>
+</form>

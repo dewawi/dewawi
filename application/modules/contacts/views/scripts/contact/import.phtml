@@ -26,15 +26,15 @@ $result = $this->importResult ?? null;
 	</div>
 <?php endif; ?>
 
-<form id="upload" enctype="multipart/form-data" action="" method="post">
+<form id="upload" class="dw-filter-card dw-filter-card__body" enctype="multipart/form-data" action="" method="post">
 	<input type="hidden" name="import_action" value="preview">
-	<dl class="form">
-		<?php echo $this->form->getElement('file'); ?>
-		<?php echo $this->form->getElement('separator'); ?>
-		<?php echo $this->form->getElement('tagid'); ?>
-		<?php echo $this->form->getElement('submit'); ?>
-	</dl>
-	<p><?php echo $this->escape(sprintf($this->translate('CONTACTS_IMPORT_MAX_FILE_SIZE'), ini_get('upload_max_filesize'))); ?></p>
+	<?php $this->form->getElement('file')->setDescription(sprintf($this->translate('CONTACTS_IMPORT_MAX_FILE_SIZE'), ini_get('upload_max_filesize'))); ?>
+	<?php echo $this->FormField($this->form->getElement('file')); ?>
+	<div class="dw-form-row">
+		<?php echo $this->FormField($this->form->getElement('separator'), 'dw-field--col-4'); ?>
+		<?php echo $this->FormField($this->form->getElement('tagid'), 'dw-field--col-4'); ?>
+	</div>
+	<div class="dw-toolbar__main"><?php echo $this->FormField($this->form->getElement('submit')); ?></div>
 </form>
 
 <?php if ($preview) : ?>

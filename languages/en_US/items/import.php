@@ -221,6 +221,7 @@
 	'ITEMS_IMPORT_COUNT_changedOptions' => 'Changed options',
 	'ITEMS_EXCEL_OTHER' => '%d other change(s)',
 	'ITEMS_IMPORT_EXISTING' => 'Only update existing items, do not create new ones',
+	'ITEMS_IMPORT_MAX_FILE_SIZE' => 'Maximum file size: %s',
 	'ITEMS_EXCEL_EXISTING' => 'Only update existing items, do not create new ones',
 	'ITEMS_EXCEL_EXISTING_HINT' => 'Rows with an unknown item number are then reported as errors, and nothing is saved. Review the preview again after changing this.',
 	'ITEMS_IMPORT_REASON_id_mismatch' => 'The ID does not belong to the item with this item number in this tenant. The ID is only a check: clear the ID or use the matching item number.',

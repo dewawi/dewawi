@@ -1,0 +1,15 @@
+<?php
+// The CSV upload of the item, attribute and option imports; the item import adds the choice to update existing items only.
+$form = $this->form;
+$form->getElement('file')->setDescription(sprintf($this->translate('ITEMS_IMPORT_MAX_FILE_SIZE'), ini_get('upload_max_filesize')));
+?>
+<form id="upload" class="dw-filter-card dw-filter-card__body" enctype="multipart/form-data" action="" method="post">
+	<?php echo $this->FormField($form->getElement('import_csrf')); ?>
+	<?php echo $this->FormField($form->getElement('file')); ?>
+	<div class="dw-form-row">
+		<?php echo $this->FormField($form->getElement('separator'), 'dw-field--col-4'); ?>
+		<?php echo $this->FormField($form->getElement('delimiter'), 'dw-field--col-4'); ?>
+	</div>
+	<?php if ($form->getElement('existing')) echo $this->FormField($form->getElement('existing')); ?>
+	<div class="dw-toolbar__main"><?php echo $this->FormField($form->getElement('submit')); ?></div>
+</form>
