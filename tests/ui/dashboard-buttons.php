@@ -12,14 +12,14 @@ function dashboardCheck(bool $condition, string $message): void {
 }
 $labels = ['de_DE' => ['edit' => 'Bearbeiten', 'view' => 'Anzeigen', 'copy' => 'Kopieren', 'pdf' => 'PDF herunterladen'],
 	'en_US' => ['edit' => 'Edit', 'view' => 'View', 'copy' => 'Copy', 'pdf' => 'Download PDF']];
-// Row actions per scenario: contacts, items, movements and tasks open for editing; documents open for editing only with
-// the edit right (else for reading), offer a copy only with the add right and always their PDF.
+// Row actions per scenario: contacts, items, movements and documents open for editing only with the edit right (else for
+// reading), tasks open for editing; documents offer a copy only with the add right and always their PDF.
 $expected = [
 	'standard' => ['edit' => 27, 'view' => 0, 'copy' => 1, 'pdf' => 1],
 	'all' => ['edit' => 28, 'view' => 5, 'copy' => 0, 'pdf' => 5],
 	'no-contacts' => ['edit' => 3, 'view' => 5, 'copy' => 0, 'pdf' => 5],
 	'no-items' => ['edit' => 26, 'view' => 5, 'copy' => 0, 'pdf' => 5],
-	'view-only' => ['edit' => 28, 'view' => 5, 'copy' => 0, 'pdf' => 5],
+	'view-only' => ['edit' => 1, 'view' => 32, 'copy' => 0, 'pdf' => 5],
 ];
 $targets = [['contacts', 'contact'], ['items', 'item'], ['items', 'ledger'], ['tasks', 'task'], ['sales', 'quote'], ['sales', 'salesorder'], ['sales', 'invoice'], ['purchases', 'quoterequest'], ['purchases', 'purchaseorder']];
 foreach ($labels as $locale => $label) {

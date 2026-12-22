@@ -94,7 +94,9 @@ class IndexController extends Zend_Controller_Action
 		}
 		unset($document);
 		$this->view->documents = $documents;
+		// Contacts, items and their movements open for editing only with the edit right, else for reading.
 		$this->view->contactAction = $permission->hasActionPermission('contacts', 'contact', 'edit') ? 'edit' : 'view';
+		$this->view->itemAction = $permission->hasActionPermission('items', 'item', 'edit') ? 'edit' : 'view';
 
 		$itemsDb = new Items_Model_DbTable_Item();
 		$itemsDb->setClientId((int)($client['modules']['items'] ?? $client['id']));

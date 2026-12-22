@@ -190,6 +190,7 @@ Migrationsübergang 1.2.1 → 1.2.2.
   vorhanden“ statt interner Schlüssel. Die Diagramme der Statistikseiten passen sich schmalen Bildschirmen an,
   statt die Seite auf dem Smartphone seitlich zu verbreitern, und haben eine Textalternative.
 - Schaltflächen, die als Link umgesetzt sind, erscheinen wie die übrigen Schaltflächen ohne Unterstreichung.
+- Übersicht: Die Karten Kontakte, Artikel und Lagerbewegungen bieten Benutzern mit reinem Leserecht „Anzeigen“ statt „Bearbeiten“ an.
 - Artikel: Benutzer mit reinem Leserecht öffnen Artikel, Lagerbewegungen und Preisregeln wieder in einer schreibgeschützten Ansicht statt auf einer Fehlerseite.
 - Startseite: Die Schaltflächen „Bearbeiten“, „Kopieren“ und „PDF“ in den Belegkarten funktionieren wieder; eine Kopie öffnet sich direkt. Benutzer mit reinem Leserecht sehen „Anzeigen“ statt einer Zugriffsfehlermeldung, und der Kontaktlink öffnet den richtigen Kontakt.
 - Startseite: Die Tabellen der Übersichtskarten überlappen keine Spaltenüberschriften mehr und trennen Wörter nicht mitten im Wort; zu breite Tabellen lassen sich in ihrer Karte verschieben. Der Hinweis „Überfällig“ ist wieder sichtbar.

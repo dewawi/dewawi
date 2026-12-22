@@ -1,6 +1,8 @@
 <?php
 $this->title = $this->translate('CONTROL_PANEL');
 $this->headTitle($this->title);
+// Contacts, items and movements open for editing or, without the edit right, for reading.
+$openLabels = ['edit' => 'TOOLBAR_EDIT', 'view' => 'TOOLBAR_VIEW'];
 
 echo $this->Messages();
 ?>
@@ -32,20 +34,20 @@ echo $this->Messages();
 										<?php foreach ($this->contacts as $contact) : ?>
 											<tr class="dw-row">
 												<td class="dw-col-id">
-													<a href="<?php echo $this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => 'edit', 'id' => $contact->id]); ?>">
+													<a href="<?php echo $this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => $this->contactAction, 'id' => $contact->id]); ?>">
 														<?php echo $this->escape($contact->contactid); ?>
 													</a>
 												</td>
 												<td class="dw-col-title">
-													<a href="<?php echo $this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => 'edit', 'id' => $contact->id]); ?>">
+													<a href="<?php echo $this->url(['module' => 'contacts', 'controller' => 'contact', 'action' => $this->contactAction, 'id' => $contact->id]); ?>">
 														<?php echo $this->escape($contact->name1); ?>
 													</a>
 												</td>
 												<td class="dw-col-actions">
 													<div class="dw-row-actions">
 														<?php echo $this->getHelper('Button')->renderButton(
-															['text' => $this->translate('TOOLBAR_EDIT'), 'icon' => 'edit', 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm'],
-															['type' => 'button', 'class' => 'dw-btn dw-btn--icon edit', 'data-action' => 'edit', 'data-id' => (int)$contact->id, 'data-module' => 'contacts', 'data-controller' => 'contact', 'aria-label' => $this->translate('TOOLBAR_EDIT')]
+															['text' => $this->translate($openLabels[$this->contactAction]), 'icon' => $this->contactAction, 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm'],
+															['type' => 'button', 'class' => 'dw-btn dw-btn--icon ' . $this->contactAction, 'data-action' => $this->contactAction, 'data-id' => (int)$contact->id, 'data-module' => 'contacts', 'data-controller' => 'contact', 'aria-label' => $this->translate($openLabels[$this->contactAction])]
 														); ?>
 													</div>
 												</td>
@@ -81,20 +83,20 @@ echo $this->Messages();
 										<?php foreach ($this->items as $item) : ?>
 											<tr class="dw-row">
 												<td class="dw-col-id">
-													<a href="<?php echo $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item->id]); ?>">
+													<a href="<?php echo $this->url(['module' => 'items', 'controller' => 'item', 'action' => $this->itemAction, 'id' => $item->id]); ?>">
 														<?php echo $this->escape($item->sku); ?>
 													</a>
 												</td>
 												<td class="dw-col-title">
-													<a href="<?php echo $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item->id]); ?>">
+													<a href="<?php echo $this->url(['module' => 'items', 'controller' => 'item', 'action' => $this->itemAction, 'id' => $item->id]); ?>">
 														<?php echo $this->escape($item->title); ?>
 													</a>
 												</td>
 												<td class="dw-col-actions">
 													<div class="dw-row-actions">
 														<?php echo $this->getHelper('Button')->renderButton(
-															['text' => $this->translate('TOOLBAR_EDIT'), 'icon' => 'edit', 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm'],
-															['type' => 'button', 'class' => 'dw-btn dw-btn--icon edit', 'data-action' => 'edit', 'data-id' => (int)$item->id, 'data-module' => 'items', 'data-controller' => 'item', 'aria-label' => $this->translate('TOOLBAR_EDIT')]
+															['text' => $this->translate($openLabels[$this->itemAction]), 'icon' => $this->itemAction, 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm'],
+															['type' => 'button', 'class' => 'dw-btn dw-btn--icon ' . $this->itemAction, 'data-action' => $this->itemAction, 'data-id' => (int)$item->id, 'data-module' => 'items', 'data-controller' => 'item', 'aria-label' => $this->translate($openLabels[$this->itemAction])]
 														); ?>
 													</div>
 												</td>
@@ -130,20 +132,20 @@ echo $this->Messages();
 										<?php foreach ($this->ledgers as $ledger) : ?>
 											<tr class="dw-row">
 												<td class="dw-col-id">
-													<a href="<?php echo $this->url(['module' => 'items', 'controller' => 'ledger', 'action' => 'edit', 'id' => $ledger['id']]); ?>">
+													<a href="<?php echo $this->url(['module' => 'items', 'controller' => 'ledger', 'action' => $this->itemAction, 'id' => $ledger['id']]); ?>">
 														<?php echo $this->escape($ledger['sku']); ?>
 													</a>
 												</td>
 												<td class="dw-col-title">
-													<a href="<?php echo $this->url(['module' => 'items', 'controller' => 'ledger', 'action' => 'edit', 'id' => $ledger['id']]); ?>">
+													<a href="<?php echo $this->url(['module' => 'items', 'controller' => 'ledger', 'action' => $this->itemAction, 'id' => $ledger['id']]); ?>">
 														<?php echo $this->escape($ledger['comment']); ?>
 													</a>
 												</td>
 												<td class="dw-col-actions">
 													<div class="dw-row-actions">
 														<?php echo $this->getHelper('Button')->renderButton(
-															['text' => $this->translate('TOOLBAR_EDIT'), 'icon' => 'edit', 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm'],
-															['type' => 'button', 'class' => 'dw-btn dw-btn--icon edit', 'data-action' => 'edit', 'data-id' => (int)$ledger['id'], 'data-module' => 'items', 'data-controller' => 'ledger', 'aria-label' => $this->translate('TOOLBAR_EDIT')]
+															['text' => $this->translate($openLabels[$this->itemAction]), 'icon' => $this->itemAction, 'iconFormat' => 'svg', 'iconOnly' => true, 'size' => 'sm'],
+															['type' => 'button', 'class' => 'dw-btn dw-btn--icon ' . $this->itemAction, 'data-action' => $this->itemAction, 'data-id' => (int)$ledger['id'], 'data-module' => 'items', 'data-controller' => 'ledger', 'aria-label' => $this->translate($openLabels[$this->itemAction])]
 														); ?>
 													</div>
 												</td>
