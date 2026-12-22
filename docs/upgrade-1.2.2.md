@@ -6,6 +6,15 @@ Freigabe; maßgeblich für den Inhalt von 1.2.2 ist der Abschnitt *Unreleased* i
 Für ältere Installationen gelten zuerst die veröffentlichten Upgrades bis 1.2.1
 ([upgrade-1.2.1.md](upgrade-1.2.1.md)).
 
+## Installationen aus dem Tag-Archiv 1.2.1
+
+Eine Neuinstallation aus dem Quellcodearchiv des Tags `1.2.1` zeigt die Version **1.2.0** und hat keine
+Migrationshistorie. Solche Datenbanken werden durch das Update nicht automatisch aktualisiert; die
+Update-Seite verlangt stattdessen einen Abgleich nach
+[sql-migration-reconciliation.md](sql-migration-reconciliation.md). Upgrades bestehender 1.2.0- und
+1.2.1-Installationen mit Migrationshistorie sind nicht betroffen. Nach dem Einspielen der Quellen
+`composer install --no-dev` ausführen; die Archive enthalten kein `vendor/`.
+
 ## E-Mail-KI: Cron und Webserver
 
 Betrifft nur Installationen, die KI-Hinweise oder Antwortvorschläge im E-Mail-Posteingang nutzen. Kosten,

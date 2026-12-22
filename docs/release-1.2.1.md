@@ -1,8 +1,10 @@
 # DEWAWI 1.2.1 – release notes
 
-Status: published on 2026-12-21 (tag `1.2.1` on commit `11fb0f36`, unchanged). The release files were built
-afterwards, on 2026-12-22, from the tag plus the snapshot reference and the version label; see
-[Package basis](#package-basis) and [Release files](#release-files). Changes:
+Status: published on 2026-12-21 as the source code archives of the tag `1.2.1` (commit `11fb0f36`,
+unchanged); no installation package or consolidated update is published. Both were built and verified
+afterwards, on 2026-12-22, from the tag plus the snapshot reference and the version label, but are kept
+locally (decision of the release owner, 2026-12-22); see [Package basis](#package-basis) and
+[Release files](#release-files). Changes:
 [CHANGELOG](../CHANGELOG.md). Upgrade guide: [upgrade-1.2.1.md](upgrade-1.2.1.md).
 
 ## System requirements
@@ -55,13 +57,17 @@ references 1.1.9 and 1.2.0 are byte-identical to the tag.
 
 ## New installation
 
-As for 1.2.0, with snapshot `snapshot/1.2.1`: every migration up to `1.2.0-1.2.1/001` is recorded as included
-in the installation, none as executed. The update overview shows version 1.2.1 and no step as unreleased.
+The source archive of the tag is not meant for new installations: it shows version 1.2.0 and records no
+migration history, so later database updates are blocked and reported for the reconciliation in
+[sql-migration-reconciliation.md](sql-migration-reconciliation.md). For a new installation, install 1.2.0 and
+update it to the 1.2.1 code, or wait for 1.2.2. (The locally kept package registers `snapshot/1.2.1`: every
+migration up to `1.2.0-1.2.1/001` is recorded as included, none as executed.)
 
 ## Upgrade from 1.2.0 and 1.1.9
 
-See [upgrade-1.2.1.md](upgrade-1.2.1.md). The optional consolidated `update-1.2.0-1.2.1.sql` (migration 001) is
-used only through `php tools/migrate.php --config=… --environment=… --command=plan|apply
+See [upgrade-1.2.1.md](upgrade-1.2.1.md). The consolidated `update-1.2.0-1.2.1.sql` (migration 001) is not
+published; if wanted, `php tools/migrate.php --command=bundle --transition=1.2.0-1.2.1 --output=…` generates it
+from the catalog. It is used only through `php tools/migrate.php --config=… --environment=… --command=plan|apply
 --bundle=update-1.2.0-1.2.1.sql`, never imported directly. It writes the same history as the single migration;
 a file that differs from the catalog by a single byte is refused before any execution. From 1.1.9 the update
 runs `1.1.9-1.2.0/001`–`038` and `1.2.0-1.2.1/001` in one pass in the terminal, followed by the operator
@@ -100,4 +106,5 @@ Built from the package basis `9bb2ce30` (tag `1.2.1` plus the two files above):
 | `dewawi-1.2.1.zip` (39,416,120 bytes, 8,202 files) | `41155423a7740efe359f270c6d29f8d6e21669aa1894371b3c951e7a39d09e75` |
 | `update-1.2.0-1.2.1.sql` (998 bytes, migration 001) | `99feadb890b1d6e55f00803ec66afdc8f84cf9f17516770d3cd0a29ef03350d9` |
 
-Not yet attached to the GitHub release; attaching them needs the separate approval of the release owner.
+Not published: release 1.2.1 is distributed as the source code archives of its tag only (decision of the
+release owner, 2026-12-22); the files are kept locally.

@@ -4,12 +4,13 @@ Diese Anleitung führt eine bestehende Installation von **1.2.0** auf **1.2.1**.
 gehen in einem Durchgang direkt auf 1.2.1 (Abschnitt 6); ältere Installationen folgen zuerst den
 veröffentlichten Upgrades bis 1.1.9. Änderungen im Einzelnen: [CHANGELOG](../CHANGELOG.md).
 
-Für das Upgrade das Installationspaket `dewawi-1.2.1.zip` verwenden (nachträglich gebaut am 22.12.2026, siehe
-[release-1.2.1.md](release-1.2.1.md)). Es enthält genau die Quellen des Tags `1.2.1`, dazu die
-Snapshot-Referenz 1.2.1 und die Versionsangabe **1.2.1**. Wer stattdessen die Quellen des Tags direkt
-eingespielt hat, sieht noch die Versionsangabe **1.2.0**, und die Update-Seite markiert den Übergang 1.2.0 →
-1.2.1 als „Unveröffentlicht“. Das ändert nichts am Ablauf: Maßgeblich ist allein die Migrationshistorie der
-Datenbank.
+1.2.1 wird als Quellcodearchiv des Tags `1.2.1` veröffentlicht, ohne eigenes Installationspaket (siehe
+[release-1.2.1.md](release-1.2.1.md)); nach dem Einspielen der Quellen `composer install --no-dev` ausführen.
+Die Quellen des Tags zeigen noch die Versionsangabe **1.2.0**, und die Update-Seite markiert den Übergang
+1.2.0 → 1.2.1 als „Unveröffentlicht“. Das ändert nichts am Ablauf: Maßgeblich ist allein die
+Migrationshistorie der Datenbank. Für Neuinstallationen ist das Tag-Archiv nicht gedacht; dafür 1.2.0
+installieren und auf den 1.2.1-Code aktualisieren oder 1.2.2 abwarten (siehe
+[release-1.2.1.md](release-1.2.1.md#new-installation)).
 
 1.2.1 enthält Fehlerbehebungen, Sicherheitskorrekturen, Verbesserungen und neue Funktionen und genau einen
 Datenbankschritt: `1.2.0-1.2.1/001` ergänzt die Tabelle `mailsuggest` um die leeren Spalten `notes` und
@@ -73,11 +74,7 @@ arbeiten weiter.
    Benutzer des Webservers ausführen.
 
 **Alternativ im Terminal**: `php tools/migrate.php --config=… --environment=… --command=plan` und danach
-`--command=apply`. Optional mit der konsolidierten Datei `update-1.2.0-1.2.1.sql` aus den Release-Dateien
-(SHA-256 prüfen): `--command=plan --bundle=update-1.2.0-1.2.1.sql`, dann `--command=apply
---bundle=update-1.2.0-1.2.1.sql`. Sie schreibt dieselbe Historie wie der einzelne Schritt; eine Datei, die
-um ein Byte vom Katalog abweicht, wird vor jeder Ausführung abgewiesen. Migrationen und diese Datei nie direkt
-in die Datenbank importieren.
+`--command=apply`. Migrationen nie direkt in die Datenbank importieren.
 
 Fehlerfall und Sperren wie bei 1.2.0 ([upgrade-1.2.0.md](upgrade-1.2.0.md#4-datenbank-update)): ein
 angenommener, aber fehlgeschlagener Lauf bleibt in Wartung und wird nicht automatisch wiederholt.
