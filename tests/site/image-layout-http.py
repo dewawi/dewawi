@@ -35,6 +35,9 @@ class FixtureHandler(BaseHTTPRequestHandler):
         if parsed.path == "/css/shop.css":
             self.send_body((ROOT / "css/shop.css").read_bytes(), "text/css")
             return
+        if parsed.path == "/css/bootstrap.css":
+            self.send_body((ROOT / "library/Bootstrap/bootstrap-5.3.9.min.css").read_bytes(), "text/css")
+            return
         if parsed.path == "/thumbnail-frame":
             self.send_body(self.thumbnail_frame().encode(), "text/html; charset=utf-8")
             return
@@ -141,17 +144,18 @@ frame.addEventListener('load',async function(){
 
     @staticmethod
     def header_frame() -> str:
-        # Category and tag headers as the views write them: a picture, a short picture and a line of text.
+        # Category and tag headers as the views write them: a picture, a short picture and a line of text, which stays in
+        # the content width like the breadcrumb container above it.
         headers = {
             "picture": '<img src="/image-1200x400.svg" width="1200" height="400" alt="" style="width:100%;height:auto;display:block">',
             "short": '<img src="/image-1200x40.svg" width="1200" height="40" alt="" style="width:100%;height:40px;display:block">',
             "text": "<p>Our coolers for trade and industry.</p>",
         }
-        sections = "".join(f"""<nav class="fixture-nav">Navigation</nav><section id="header" data-header="{name}">
+        sections = "".join(f"""<nav class="fixture-nav"><div class="container"><div>Navigation</div></div></nav><section id="header" data-header="{name}"{' class="container"' if name == 'text' else ''}>
 <div class="dw-page-header__content">{content}</div><div class="header-text"><h1 class="text-center text-white">Coolers and condensers</h1></div></section>"""
                            for name, content in headers.items())
         return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="/css/shop.css"><style>*{{box-sizing:border-box}}body{{margin:0}}.fixture-nav{{height:60px}}</style></head><body>{sections}</body></html>"""
+<link rel="stylesheet" href="/css/bootstrap.css"><link rel="stylesheet" href="/css/shop.css"><style>body{{margin:0}}.fixture-nav{{height:60px}}</style></head><body>{sections}</body></html>"""
 
     @staticmethod
     def header_runner(width: int) -> str:
@@ -165,9 +169,16 @@ frame.addEventListener('load',async function(){
   const name=header.dataset.header;const nav=header.previousElementSibling.getBoundingClientRect();const box=header.querySelector('.header-text').getBoundingClientRect();
   const section=header.getBoundingClientRect();const content=header.querySelector('.dw-page-header__content').getBoundingClientRect();
   check(box.top>=nav.bottom-0.01&&box.top>=section.top-0.01,name+' title box covers the navigation');
-  check(box.bottom<=section.bottom+0.01&&Math.abs(box.width-section.width)<0.01,name+' title box leaves its header');
-  if(name==='text') check(box.top>=content.bottom-0.01,'title box covers a header without picture');
-  else check(Math.abs(box.bottom-content.bottom)<0.01&&(name==='short'||box.top<content.bottom-0.01),name+' title box is not over the bottom of the picture');
+  const style=frame.contentWindow.getComputedStyle(header);const inner=section.width-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+  check(box.bottom<=section.bottom+0.01&&Math.abs(box.width-inner)<0.01,name+' title box leaves its header');
+  const navText=header.previousElementSibling.querySelector('.container > div').getBoundingClientRect();
+  if(name==='text') {
+   check(box.top>=content.bottom-0.01,'title box covers a header without picture');
+   check(Math.abs(content.left-navText.left)<0.5&&Math.abs(content.right-navText.right)<0.5,'text header leaves the content width: '+content.left+'-'+content.right+' / '+navText.left+'-'+navText.right);
+  } else {
+   check(Math.abs(section.left)<0.5&&Math.abs(section.width-frame.contentWindow.innerWidth)<0.5,name+' picture header no longer spans the screen');
+   check(Math.abs(box.bottom-content.bottom)<0.01&&(name==='short'||box.top<content.bottom-0.01),name+' title box is not over the bottom of the picture');
+  }
  });
  document.getElementById('metrics').textContent=JSON.stringify({checks,failures,viewport:frame.contentWindow.innerWidth});
 });

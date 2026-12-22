@@ -11,6 +11,8 @@ $this->SiteMetadata([
 	'description' => $metaDescription,
 ]);
 $hasHeader = !empty($this->tag['header']);
+// A header without a picture is text: it stays in the content width instead of running to the screen edges.
+$headerIsText = !preg_match('/<(?:img|picture|video)\b/i', (string)$this->tag['header']);
 $contentHasH1 = preg_match('/<h1\b/i', implode(' ', [
 	(string)($this->tag['header'] ?? ''),
 	(string)($this->tag['description'] ?? ''),
@@ -19,7 +21,7 @@ $contentHasH1 = preg_match('/<h1\b/i', implode(' ', [
 ?>
 
 <?php if($hasHeader) : ?>
-	<section id="header">
+	<section id="header"<?php echo $headerIsText ? ' class="container"' : ''; ?>>
 		<div class="dw-page-header__content"><?php echo $this->tag['header']; ?></div>
 		<?php if(!$contentHasH1) : ?>
 			<div class="header-text">

@@ -29,6 +29,9 @@ $contentHasH1 = preg_match('/<h1\b/i', implode(' ', [
 	(string)($category['footer'] ?? ''),
 ])) === 1;
 
+// A header without a picture is text: it stays in the content width instead of running to the screen edges.
+$headerIsText = !preg_match('/<(?:img|picture|video)\b/i', (string)($category['header'] ?? ''));
+
 $categoryMedia = $this->images['categories'][$categoryId] ?? [];
 $parentCategoryMedia = $parentCategoryId > 0 ? ($this->images['categories'][$parentCategoryId] ?? []) : [];
 
@@ -58,7 +61,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 
 <!-- Display category header if it exists -->
 <?php if($this->category['header']) : ?>
-	<section id="header">
+	<section id="header"<?php echo $headerIsText ? ' class="container"' : ''; ?>>
 		<div class="dw-page-header__content"><?php echo $this->category['header']; ?></div>
 		<?php if(!$contentHasH1) : ?>
 			<div class="header-text">

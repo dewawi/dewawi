@@ -153,7 +153,8 @@ Migrationsübergang 1.2.1 → 1.2.2.
   entfallen, ebenso der Websitename und der Hersteller als Marke. Ein Preis erscheint nur mit Betrag und
   Währung, mit zwei Nachkommastellen.
 - Websites: Die Titelleiste einer Kategorie- oder Tag-Kopfzeile verdeckt nicht mehr Navigation und Brotkrumen,
-  wenn die Kopfzeile nur Text oder ein kleines Bild enthält; ohne Bild steht der Titel unter dem Text.
+  wenn die Kopfzeile nur Text oder ein kleines Bild enthält; ohne Bild steht der Titel unter dem Text, und beide
+  bleiben in der Inhaltsbreite, statt bis an den Bildschirmrand zu reichen.
 - Websites: Die Produktliste einer Kategorie zeigt nicht mehr bei jedem Produkt „Lieferzeit: Auf Lager“, ohne
   dass Bestand oder Lieferzeit bekannt sind.
 - Artikelimport (CSV und Excel): Ein erneuter Import unveränderter Artikel und Optionen schreibt nichts mehr.
