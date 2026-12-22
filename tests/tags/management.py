@@ -72,8 +72,8 @@ for module in ['contacts','items']:
     # Legacy inherited delete/copy and edit cannot change internal definitions.
     before=sql(f'SELECT title,deleted FROM tag WHERE id={tag_id}')
     for action in ['delete','copy','edit','sort']:
-        expected=500 if action=='edit' else 200
-        request('/admin/tag/'+action+'/id/'+str(tag_id),{'ids[]':tag_id,'title':'Legacy forbidden','_csrf':csrf},expected)
+        text=request('/admin/tag/'+action+'/id/'+str(tag_id),{'ids[]':tag_id,'title':'Legacy forbidden','_csrf':csrf},200)
+        assert action!='edit' or '"not_found"' in text,'Website tag editor opened an internal tag'
     assert sql(f'SELECT title,deleted FROM tag WHERE id={tag_id}')==before,'Legacy admin changed internal tag'
     for controller,status in [('tag',200),('internaltag',404)]:
         result=json.loads(request('/default/trash/add',json.dumps({'module':'admin','controller':controller,'id':[tag_id]}).encode(),status,headers={'Content-Type':'application/json','X-DEWAWI-CSRF':csrf}))

@@ -1,7 +1,15 @@
 <?php
 
+// A tag page of a website: the fields its public page shows, nothing else.
 class Admin_Form_Tag extends DEEC_Form
 {
+	private const HTML = [
+		'type' => 'html',
+		'managedMediaOnly' => true,
+		'allowTags' => ['a', 'p', 'span', 'img', 'div', 'br', 'strong', 'b', 'em', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
+		'allowAttribs' => ['href', 'src', 'title', 'alt', 'class', 'id', 'style', 'width', 'height'],
+	];
+
 	public function __construct()
 	{
 		$this->addElement([
@@ -16,145 +24,81 @@ class Admin_Form_Tag extends DEEC_Form
 			'type' => 'text',
 			'label' => 'ADMIN_TITLE',
 			'format' => ['type' => 'string'],
-			'col' => 12,
+			'attribs' => [
+				'size' => 12,
+				'maxlength' => 255,
+			],
+			'tab' => 'overview',
+			'col' => 6,
 		]);
 
 		$this->addElement([
-			'name' => 'image',
+			'name' => 'slug',
 			'type' => 'text',
-			'label' => 'ADMIN_TAG_IMAGE',
+			'label' => 'ADMIN_SLUG',
 			'format' => ['type' => 'string'],
-			'col' => 12,
+			'attribs' => [
+				'size' => 12,
+				'maxlength' => 255,
+			],
+			'tab' => 'overview',
+			'col' => 6,
 		]);
+		$this->addElement([
+			'name' => 'shopid',
+			'type' => 'select',
+			'label' => 'ADMIN_SITE',
+			'options' => [
+				'0' => 'ADMIN_PAGE_NO_SITE',
+			],
+			'source' => 'shop',
+			'format' => ['type' => 'int'],
+			'default' => '0',
+			'tab' => 'overview',
+			'col' => 6,
+		]);
+
 
 		$this->addElement([
 			'name' => 'description',
 			'type' => 'textarea',
 			'label' => 'ADMIN_TAG_DESCRIPTION',
-			'format' => [
-				'type' => 'html',
-				'managedMediaOnly' => true,
-				'allowTags' => ['a', 'p', 'span', 'img', 'div', 'br', 'strong', 'b', 'em', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
-				'allowAttribs' => ['href', 'src', 'title', 'alt', 'class', 'id', 'style', 'width', 'height'],
-			],
+			'format' => self::HTML,
 			'attribs' => [
 				'cols' => 75,
 				'rows' => 18,
 				'class' => 'editor',
 			],
-			'col' => 12,
-		]);
-
-		$this->addElement([
-			'name' => 'shortdescription',
-			'type' => 'textarea',
-			'label' => 'ADMIN_TAG_SHORT_DESCRIPTION',
-			'format' => [
-				'type' => 'html',
-				'managedMediaOnly' => true,
-				'allowTags' => ['a', 'p', 'span', 'img', 'div', 'br', 'strong', 'b', 'em', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
-				'allowAttribs' => ['href', 'src', 'title', 'alt', 'class', 'id', 'style', 'width', 'height'],
-			],
-			'attribs' => [
-				'cols' => 75,
-				'rows' => 18,
-				'class' => 'editor',
-			],
-			'col' => 12,
-		]);
-
-		$this->addElement([
-			'name' => 'minidescription',
-			'type' => 'textarea',
-			'label' => 'ADMIN_TAG_MINI_DESCRIPTION',
-			'format' => [
-				'type' => 'html',
-				'managedMediaOnly' => true,
-				'allowTags' => ['a', 'p', 'span', 'img', 'div', 'br', 'strong', 'b', 'em', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
-				'allowAttribs' => ['href', 'src', 'title', 'alt', 'class', 'id', 'style', 'width', 'height'],
-			],
-			'attribs' => [
-				'cols' => 75,
-				'rows' => 18,
-				'class' => 'editor',
-			],
+			'tab' => 'overview',
 			'col' => 12,
 		]);
 
 		$this->addElement([
 			'name' => 'header',
 			'type' => 'textarea',
-			'label' => 'CREDIT_NOTES_HEADER',
-			'format' => [
-				'type' => 'html',
-				'managedMediaOnly' => true,
-				'allowTags' => ['a', 'p', 'span', 'img', 'div', 'br', 'strong', 'b', 'em', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
-				'allowAttribs' => ['href', 'src', 'title', 'alt', 'class', 'id', 'style', 'width', 'height'],
-			],
+			'label' => 'ADMIN_HEADER',
+			'format' => self::HTML,
 			'attribs' => [
 				'cols' => 75,
 				'rows' => 18,
 				'class' => 'editor',
 			],
+			'tab' => 'overview',
 			'col' => 12,
 		]);
 
 		$this->addElement([
 			'name' => 'footer',
 			'type' => 'textarea',
-			'label' => 'CREDIT_NOTES_FOOTER',
-			'format' => [
-				'type' => 'html',
-				'managedMediaOnly' => true,
-				'allowTags' => ['a', 'p', 'span', 'img', 'div', 'br', 'strong', 'b', 'em', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
-				'allowAttribs' => ['href', 'src', 'title', 'alt', 'class', 'id', 'style', 'width', 'height'],
-			],
+			'label' => 'ADMIN_CATEGORY_FOOTER',
+			'format' => self::HTML,
 			'attribs' => [
 				'cols' => 75,
 				'rows' => 18,
 				'class' => 'editor',
 			],
+			'tab' => 'overview',
 			'col' => 12,
-		]);
-
-		$this->addElement([
-			'name' => 'parentid',
-			'type' => 'select',
-			'label' => 'ADMIN_MAIN_TAG',
-			'format' => ['type' => 'int'],
-			'options' => [
-				0 => 'ADMIN_MAIN_TAG',
-			],
-			'default' => 0,
-			'col' => 6,
-		]);
-
-		$this->addElement([
-			'name' => 'type',
-			'type' => 'select',
-			'format' => ['type' => 'string'],
-			'options' => [
-				'contact' => 'CONTACT',
-				'item' => 'ITEM',
-			],
-			'default' => 'contact',
-			'col' => 6,
-		]);
-
-		$this->addElement([
-			'name' => 'language',
-			'type' => 'select',
-			'options' => [],
-			'col' => 6,
-		]);
-
-		$this->addElement([
-			'name' => 'clientid',
-			'type' => 'select',
-			'format' => ['type' => 'int'],
-			'options' => [],
-			'default' => 0,
-			'col' => 6,
 		]);
 	}
 }

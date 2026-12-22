@@ -252,6 +252,10 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - Websites: Schlagwortseiten zeigen die Überschrift „Relevante Produkte und Lösungen“ in der Sprache der Website
   und nur noch, wenn dem Schlagwort Kategorien zugeordnet sind. Bisher stand sie auch auf englischen Websites
   auf Deutsch da.
+- Website-Verwaltung: Schlagwörter lassen sich wieder bearbeiten, anlegen und kopieren; bisher endete das Öffnen
+  mit einer Fehlermeldung. Das Formular zeigt nur noch, was die Schlagwortseite verwendet (Titel, Adresse, Website,
+  Beschreibung, Kopf- und Fußtext), und ein neues Schlagwort erhält die Website, wenn der Mandant nur eine hat. Die
+  Formulare für Hersteller und Vorlagen verlieren unbeschriftete Felder ohne Wirkung.
 
 ### Sicherheit
 

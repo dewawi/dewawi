@@ -31,6 +31,22 @@ class Admin_Model_DbTable_Tag extends DEEC_Model_DbTable_Entity
 		parent::updateById($id, $data);
 	}
 
+	// The tag table has no edit lock columns; a tag is saved field by field like before.
+	public function lock(int $id): void
+	{
+	}
+
+	public function unlock(int $id): void
+	{
+	}
+
+	protected function prepareCopyData(array $data): array
+	{
+		$data = parent::prepareCopyData($data);
+		unset($data['locked'], $data['lockedtime']);
+		return $data;
+	}
+
 	public function init()
 	{
 		$this->_date = date('Y-m-d H:i:s');

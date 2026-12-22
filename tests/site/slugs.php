@@ -360,10 +360,9 @@ checkSlug(substr_count($actionSource, '$this->isPublicUrlError($e->getMessage())
 	&& str_contains($actionSource, "str_starts_with(\$message, 'MESSAGES_REDIRECT_')")
 	&& str_contains($actionSource, '$this->_flashMessenger->addMessage($e->getMessage())'), 'Public URL errors are not safely reported in both form save modes');
 
+// Website tags use the shared transactional, form-filtered actions above; their address follows in the save hook.
 $tagSource = file_get_contents($root . '/application/modules/admin/controllers/TagController.php');
-checkSlug(substr_count($tagSource, 'beginTransaction()') >= 3 && substr_count($tagSource, 'rollBack()') >= 3, 'Independent tag slug writes are not transactional');
-checkSlug(substr_count($tagSource, "'ok' => true") >= 4, 'Independent tag saves do not return the autosave success contract');
-checkSlug(substr_count($tagSource, 'getFilteredValuesPartial(') >= 2 && !str_contains($tagSource, 'if(true)'), 'Independent tag writes bypass the declared form filters');
+checkSlug(!preg_match('/function (?:add|edit|copy|delete)Action\b/', $tagSource) && str_contains($tagSource, "saveSlug('shops', 'tag'"), 'Tag writes leave the shared transactional actions');
 
 $tagForm = new Admin_Form_Tag();
 $tagInput = ['description' => '<script src="https://tracker.example.invalid/x.js"></script><iframe src="https://tracker.example.invalid"></iframe><p><a href="javascript:alert(1)">Text</a></p>'];

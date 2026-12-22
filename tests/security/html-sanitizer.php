@@ -29,7 +29,7 @@ foreach (['items/forms/Item.php' => 'Items_Form_Item', 'admin/forms/Category.php
 foreach (array_keys(DEEC_Site_Block::getDefinitions()) as $type) {
 	foreach (DEEC_Site_Block::getFormatSchema($type) as $name => $format) if (($format['type'] ?? '') === 'html') $schemas["block:$type::$name"] = $format;
 }
-check(count($schemas) >= 25, 'Editor HTML schemas were not found: ' . count($schemas));
+check(count($schemas) >= 23, 'Editor HTML schemas were not found: ' . count($schemas));
 // The documented defaults of the 'html' format (images from any web address) and the rendering of stored rich text.
 $schemas['default'] = ['type' => 'html'];
 $schemas['rich text'] = ['type' => 'html'] + DEEC_HtmlSanitizer::RICH_TEXT;

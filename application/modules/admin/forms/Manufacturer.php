@@ -18,20 +18,5 @@ class Admin_Form_Manufacturer extends DEEC_Form
 			'format' => ['type' => 'string'],
 			'col' => 12,
 		]);
-
-		$this->addElement([
-			'name' => 'language',
-			'type' => 'select',
-			'options' => [],
-			'col' => 6,
-		]);
-
-		$this->addElement([
-			'name' => 'clientid',
-			'type' => 'select',
-			'options' => [],
-			'default' => 0,
-			'col' => 6,
-		]);
 	}
 }

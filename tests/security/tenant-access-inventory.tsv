@@ -29,7 +29,7 @@ application/modules/admin/controllers/ShippingmethodController.php	Admin_Shippin
 application/modules/admin/controllers/ShopController.php	Admin_ShopController	DEEC_Controller_AdminAction	inherited	Admin_Model_DbTable_Config,Admin_Model_DbTable_Menu,Admin_Model_DbTable_Page	ACL + module context + DEEC entity scope
 application/modules/admin/controllers/SlideController.php	Admin_SlideController	DEEC_Controller_AdminAction	inherited	Application_Model_DbTable_Media	ACL + module context + DEEC entity scope
 application/modules/admin/controllers/SlugController.php	Admin_SlugController	DEEC_Controller_AdminAction	index,search	Admin_Model_DbTable_Page	ACL + module context + DEEC entity scope
-application/modules/admin/controllers/TagController.php	Admin_TagController	DEEC_Controller_AdminAction	add,edit	Admin_Model_DbTable_Slug,Admin_Model_DbTable_Tag,Admin_Model_DbTable_Tagentity,Admin_Model_Get,Admin_Model_List_Tags	ACL + module context + DEEC entity scope
+application/modules/admin/controllers/TagController.php	Admin_TagController	DEEC_Controller_AdminAction	inherited	Admin_Model_DbTable_Shop,Admin_Model_DbTable_Slug,Admin_Model_DbTable_Tag,Admin_Model_DbTable_Tagentity,Admin_Model_List_Tags	ACL + module context + DEEC entity scope
 application/modules/admin/controllers/TaxrateController.php	Admin_TaxrateController	DEEC_Controller_AdminAction	inherited	Admin_Model_DbTable_Taxrate	ACL + module context + DEEC entity scope
 application/modules/admin/controllers/TemplateController.php	Admin_TemplateController	DEEC_Controller_AdminAction	inherited		ACL + module context + DEEC entity scope
 application/modules/admin/controllers/UomController.php	Admin_UomController	DEEC_Controller_AdminAction	inherited		ACL + module context + DEEC entity scope

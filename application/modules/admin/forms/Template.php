@@ -36,23 +36,9 @@ class Admin_Form_Template extends DEEC_Form
 		]);
 
 		$this->addElement([
-			'name' => 'language',
-			'type' => 'select',
-			'options' => [],
-			'col' => 6,
-		]);
-
-		$this->addElement([
-			'name' => 'clientid',
-			'type' => 'select',
-			'options' => [],
-			'default' => 0,
-			'col' => 6,
-		]);
-
-		$this->addElement([
 			'name' => 'activated',
 			'type' => 'checkbox',
+			'label' => 'ADMIN_ACTIVATED',
 			'format' => ['type' => 'int'],
 			'col' => 12,
 		]);

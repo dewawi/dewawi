@@ -95,11 +95,21 @@ foreach (['de_DE', 'en_US'] as $language) {
 	$translations = [];
 	foreach (glob($root . '/languages/' . $language . '/{admin,default}/*.php', GLOB_BRACE) as $file) $translations += require $file;
 	foreach (DEEC_Site_Block::getDefinitions() as $type => $definition) checkCms(isset($translations[$definition['label'] . '_INFO']), 'Missing ' . $language . ' block description: ' . $type);
-	foreach (['forms/Category', 'forms/Menu', 'forms/Menuitem', 'forms/Page', 'forms/Pageblock', 'forms/Shop', 'controllers/CategoryController', 'controllers/MenuController',
-		'controllers/MenuitemController', 'controllers/PageController', 'controllers/PageblockController', 'controllers/ShopController', 'models/List/Shops', 'models/List/Pages',
-		'models/List/Menus', 'models/List/Menuitems', 'models/List/Pageblocks', 'views/helpers/Pageblocks'] as $file) {
+	foreach (['forms/Category', 'forms/Menu', 'forms/Menuitem', 'forms/Page', 'forms/Pageblock', 'forms/Shop', 'forms/Tag', 'controllers/CategoryController', 'controllers/MenuController',
+		'controllers/MenuitemController', 'controllers/PageController', 'controllers/PageblockController', 'controllers/ShopController', 'controllers/TagController', 'models/List/Shops', 'models/List/Pages',
+		'models/List/Menus', 'models/List/Menuitems', 'models/List/Pageblocks', 'models/List/Tags', 'views/helpers/Pageblocks'] as $file) {
 		preg_match_all("/'((?:ADMIN|TABS)_[A-Z0-9_]*[A-Z0-9])'/", file_get_contents($root . '/application/modules/admin/' . $file . '.php'), $keys);
 		foreach (array_unique($keys[1]) as $key) checkCms(isset($translations[$key]), 'Missing ' . $language . ' translation in ' . $file . ': ' . $key);
+	}
+}
+
+// The website administration forms label every field they show; a select without label and choices told nothing.
+foreach (['Category', 'Manufacturer', 'Menu', 'Menuitem', 'Page', 'Shop', 'Tag', 'Template'] as $name) {
+	require_once $root . '/application/modules/admin/forms/' . $name . '.php';
+	$class = 'Admin_Form_' . $name;
+	foreach ((new $class())->getElements() as $field => $element) {
+		if (in_array($element['type'] ?? '', ['hidden', 'button', 'submit'], true)) continue;
+		checkCms(($element['label'] ?? '') !== '', 'Field without label in the ' . $name . ' form: ' . $field);
 	}
 }
 

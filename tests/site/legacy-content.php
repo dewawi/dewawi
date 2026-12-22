@@ -96,7 +96,7 @@ checkLegacyContent(!preg_match('/onmouseover|onmouseout|srcdoc|formaction/i', $t
 checkLegacyContent(str_contains($tinyMce, 'img[class|src|alt|title|width|height]') && str_contains($tinyMce, 'valid_styles'), 'TinyMCE and the server-side media/style rules are not aligned');
 
 $tagController = file_get_contents($root . '/application/modules/admin/controllers/TagController.php');
-checkLegacyContent(substr_count($tagController, 'getFilteredValuesPartial(') >= 2, 'Independent tag auto-save paths bypass the form filter');
+checkLegacyContent(!preg_match('/function (?:add|edit)Action\b/', $tagController), 'Tag auto-save bypasses the shared form-filtered save');
 $action = file_get_contents($root . '/library/DEEC/Controller/Action.php');
 checkLegacyContent(substr_count($action, 'getFilteredValuesPartial(') >= 1 && substr_count($action, 'getFilteredValues()') >= 1, 'Generic normal and auto-save paths do not both use form filtering');
 

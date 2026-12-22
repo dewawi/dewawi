@@ -35,20 +35,6 @@ class Admin_Model_List_Tags extends DEEC_List
 		];
 
 		$columns[] = [
-			'name' => 'image',
-			'label' => 'ADMIN_CATEGORY_IMAGE',
-			'type' => 'text',
-			'class' => 'dw-col-image',
-		];
-
-		$columns[] = [
-			'name' => 'parentid',
-			'label' => 'ADMIN_PARENT_CATEGORY',
-			'type' => 'text',
-			'class' => 'dw-col-parentid',
-		];
-
-		$columns[] = [
 			'name' => 'ordering',
 			'label' => 'ADMIN_ORDERING',
 			'type' => 'text',
