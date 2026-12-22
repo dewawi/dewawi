@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only pages of items, stock ledger entries and price rules through the regular application: isolated Apache, PHP
+"""Read-only pages of items, stock ledger entries, price rules, item lists and variants through the regular application: isolated Apache, PHP
 and MariaDB with the real index.php, Bootstrap and plugin chain (ACL, CSRF, tenant). A user who may only view them opens
 the view page of each with no writable field, lands on that view page when opening the edit page, gets "not found"
 for a record of a foreign tenant without seeing its title, and an editor opens the edit page as before. Synthetic data
@@ -79,8 +79,8 @@ try:
             raise RuntimeError(result.stdout + result.stderr)
         return json.loads(result.stdout or 'null')
 
-    # Tenant 1 and the foreign tenant 2, each with an item, a stock ledger entry and a price rule. Rita (2001) may only
-    # view items, ledger entries and price rules; Emil (2002) may edit them.
+    # Tenant 1 and the foreign tenant 2, each with an item, a stock ledger entry, a price rule and an item list. Rita (2001) may only
+    # view items, ledger entries, price rules and item lists; Emil (2002) may edit them.
     hashed = subprocess.run(['php', '-r', 'echo password_hash($argv[1], PASSWORD_DEFAULT);', '--', PASSWORD], check=True, capture_output=True, text=True).stdout
     seed = php(r'''
 $db->query("SET SESSION sql_mode = ''");
@@ -99,7 +99,9 @@ foreach ([1 => 'Eigener', 2 => 'Fremder'] as $client => $label) {
 	$ids[$client] = ['item' => $item,
 		'ledger' => $row('ledger', ['itemid' => $item, 'warehouseid' => 0, 'type' => 'in', 'reason' => 'correction', 'quantity' => 3, 'ledgerdate' => '2026-12-01 10:00:00',
 			'comment' => $label . ' Lagerzugang', 'clientid' => $client, 'deleted' => 0]),
-		'pricerule' => $row('pricerule', ['title' => $label . ' Rabatt', 'amount' => 5, 'action' => 'bypercent', 'clientid' => $client, 'activated' => 1, 'deleted' => 0])];
+		'pricerule' => $row('pricerule', ['title' => $label . ' Rabatt', 'amount' => 5, 'action' => 'bypercent', 'clientid' => $client, 'activated' => 1, 'deleted' => 0]),
+		'variant' => $row('item', ['sku' => 'RV-' . $client . '-V', 'title' => $label . ' Variante', 'parentid' => $item, 'clientid' => $client, 'deleted' => 0]),
+		'itemlist' => $row('itemlist', ['title' => $label . ' Preisliste', 'templateid' => 0, 'language' => 'de_DE', 'clientid' => $client, 'deleted' => 0])];
 }
 echo json_encode($ids);
 '''.replace('HASH', "'" + hashed + "'"))
@@ -223,13 +225,13 @@ php_admin_flag log_errors on
         return status, hops, body
 
     def records():
-        return sql('SELECT COUNT(*), MAX(modified), SUM(deleted) FROM item; SELECT COUNT(*), MAX(modified), SUM(deleted) FROM ledger; SELECT COUNT(*), MAX(modified), SUM(deleted) FROM pricerule;')
+        return sql('SELECT COUNT(*), MAX(modified), SUM(deleted) FROM item; SELECT COUNT(*), MAX(modified), SUM(deleted) FROM ledger; SELECT COUNT(*), MAX(modified), SUM(deleted) FROM pricerule; SELECT COUNT(*), MAX(modified), SUM(deleted) FROM itemlist;')
 
     own, foreign = seed['1'], seed['2']
-    titles = {'item': ('Eigener Verdichter', 'Fremder Verdichter'), 'ledger': ('Eigener Lagerzugang', 'Fremder Lagerzugang'), 'pricerule': ('Eigener Rabatt', 'Fremder Rabatt')}
+    titles = {'item': ('Eigener Verdichter', 'Fremder Verdichter'), 'ledger': ('Eigener Lagerzugang', 'Fremder Lagerzugang'), 'pricerule': ('Eigener Rabatt', 'Fremder Rabatt'), 'itemlist': ('Eigener Preisliste', 'Fremder Preisliste')}
     before = records()
     rita, emil = login('rv-rita'), login('rv-emil')
-    for controller in ['item', 'ledger', 'pricerule']:
+    for controller in ['item', 'ledger', 'pricerule', 'itemlist']:
         mine, theirs = titles[controller]
         # (a) The reader sees the record on its view page, and nothing on it can be changed.
         path = f'/items/{controller}/view/id/{own[controller]}'
@@ -255,11 +257,21 @@ php_admin_flag log_errors on
         check(status == 200 and mine in body, f'{path} (editor): {status} {location}')
         check(len(writable(body)) > 0, f'{path} (editor): no writable fields')
         sql(f'UPDATE {controller} SET locked = 0, lockedtime = NULL')
+    # A variant is an item: its view page is the item view page, also for a reader who opens the variant edit endpoint,
+    # and a variant of the foreign tenant is not found.
+    for user, session, source in [('reader', rita, 'view'), ('reader', rita, 'edit'), ('editor', emil, 'view')]:
+        path = f'/items/item/view/id/{own["variant"]}'
+        status, hops, body = follow(session, f'/items/variant/{source}/id/{own["variant"]}')
+        check(status == 200 and hops and hops[-1].endswith(path), f'variant {source} ({user}): {status} {hops}')
+        check('Eigener Variante' in body and 'MESSAGES_' not in text(body) and 'Ein Fehler ist aufgetreten' not in body, f'variant {source} ({user}): not the item page')
+        check(writable(body) == [], f'variant {source} ({user}): writable fields {writable(body)}')
+        status, hops, body = follow(session, f'/items/variant/{source}/id/{foreign["variant"]}')
+        check('Fremder Variante' not in body and 'nicht gefunden' in text(body), f'foreign variant {source} ({user}): {status} {hops}')
     # Viewing changes no record (the edit page of the editor only locks it).
     check(records() == before, f'records changed: {before} -> {records()}')
     log = php_log.read_text() if php_log.exists() else ''
     check('Fatal error' not in log and 'Uncaught' not in log, 'PHP errors: ' + log[-2000:])
-    print(f'PASS: {checks} checks of the read-only item, ledger and price rule pages through the real application (reader, editor, foreign tenant)')
+    print(f'PASS: {checks} checks of the read-only item, ledger, price rule, item list and variant pages through the real application (reader, editor, foreign tenant)')
 finally:
     if server and server.poll() is None:
         os.killpg(server.pid, 15)

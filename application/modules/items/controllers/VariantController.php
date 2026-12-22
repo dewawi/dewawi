@@ -36,6 +36,13 @@ class Items_VariantController extends DEEC_Controller_Action
 		}
 	}
 
+	// A variant is an item: its page is the item page, which checks access and tenant itself. Edit stays an AJAX
+	// endpoint; a reader who opens it is led here by the ACL.
+	public function viewAction()
+	{
+		$this->_helper->redirector->gotoSimple('view', 'item', 'items', ['id' => (int)$this->_getParam('id', 0)]);
+	}
+
 	public function editAction()
 	{
 		if(!$this->getRequest()->isPost()) {

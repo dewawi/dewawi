@@ -12,6 +12,21 @@ class Items_ItemlistController extends DEEC_Controller_Action
 		]);
 	}
 
+	// Item lists still use a Zend_Form: the reader sees the edit layout with every field disabled.
+	protected function buildViewForm(array $row)
+	{
+		$form = new Items_Form_Itemlist();
+		$this->_helper->Options->getOptions($form);
+		$form->populate($row);
+		foreach ($form->getElements() as $element) $element->setAttrib('disabled', 'disabled');
+		return $form;
+	}
+
+	protected function afterView(array $row, $form): void
+	{
+		$this->_helper->viewRenderer->setRender('edit');
+	}
+
 	public function editAction()
 	{
 		$request = $this->getRequest();
@@ -19,7 +34,7 @@ class Items_ItemlistController extends DEEC_Controller_Action
 		$activeTab = $request->getCookie('tab', null);
 
 		$itemlistDb = new Items_Model_DbTable_Itemlist();
-		$itemlist = $itemlistDb->getItemlist($id);
+		$itemlist = $this->requireRow((int)$id);
 
 		if(false) {
 			$this->_helper->redirector->gotoSimple('view', 'itemlist', null, array('id' => $id));

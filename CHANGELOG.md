@@ -217,6 +217,7 @@ Migrationsübergang 1.2.1 → 1.2.2.
 - E-Mail: Der Versandstatus im E-Mail-Verlauf ist farblich gekennzeichnet (übergeben, in Bearbeitung, fehlgeschlagen, blockiert, eingegangen), lange Hinweise brechen in der Spalte um. Die Knöpfe an Anhängen im E-Mail-Editor haben die übliche kleine Größe.
 - Übersicht: Die Karten Kontakte, Artikel und Lagerbewegungen bieten Benutzern mit reinem Leserecht „Anzeigen“ statt „Bearbeiten“ an.
 - Artikel: Benutzer mit reinem Leserecht öffnen Artikel, Lagerbewegungen und Preisregeln wieder in einer schreibgeschützten Ansicht statt auf einer Fehlerseite.
+- Artikellisten und Varianten: Benutzer mit reinem Leserecht öffnen Artikellisten in einer schreibgeschützten Ansicht und Varianten auf der Ansichtsseite des Artikels statt auf einer Fehlerseite; eine Artikelliste eines fremden Mandanten meldet „nicht gefunden“.
 - Startseite: Die Schaltflächen „Bearbeiten“, „Kopieren“ und „PDF“ in den Belegkarten funktionieren wieder; eine Kopie öffnet sich direkt. Benutzer mit reinem Leserecht sehen „Anzeigen“ statt einer Zugriffsfehlermeldung, und der Kontaktlink öffnet den richtigen Kontakt.
 - Startseite: Die Tabellen der Übersichtskarten überlappen keine Spaltenüberschriften mehr und trennen Wörter nicht mitten im Wort; zu breite Tabellen lassen sich in ihrer Karte verschieben. Der Hinweis „Überfällig“ ist wieder sichtbar.
 - Englische Oberfläche: Rechnungen heißen in Menü- und Kartenüberschriften „Invoices“ statt „Inovices“.
