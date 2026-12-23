@@ -60,6 +60,8 @@ class Shops_ItemController extends Shops_Controller_Action
 		$downloads = $mediaDb->getPublicDownloads($images, $mediaDb->getCategoryMediaById((int)$category['id']), $mediaDb->getCategoryMediaById((int)$category['parentid']));
 
 		$this->view->item = $item;
+		$this->view->labels = $itemDb->getLabels([$item])[$id];
+		$this->view->phaseOutUntil = $this->phaseOutUntil($item);
 		// A released product selection of this site that leads from this product (link only, no model preselection).
 		$this->view->selection = Shops_Service_SelectionPublication::availability([$id])['items'][$id] ?? null;
 		$this->view->images = $images;
@@ -130,6 +132,7 @@ class Shops_ItemController extends Shops_Controller_Action
 		$images = array();
 		$mediaDb = new Shops_Model_DbTable_Media();
 		$images['items'] = $mediaDb->getItemMedia($items);
+		$labels = $itemTable->getLabels($items->toArray());
 
 		//Get tax rates
 		$taxratesDb = new Shops_Model_DbTable_Taxrate();
@@ -171,7 +174,9 @@ class Shops_ItemController extends Shops_Controller_Action
 
 					$i++;
 				}
-				// Only values the item really has: no assumed stock, brand, condition or shipping costs, no price without amount and currency.
+				// Only values the item really has: the brand it is sold under, never its manufacturer; no assumed stock, condition or
+				// shipping costs, no price without amount and currency.
+				if ($labels[(int)$item->id]['brand'] !== '') echo '<g:brand>' . $xml($labels[(int)$item->id]['brand']) . '</g:brand>';
 				$currency = strtoupper(trim((string)$item['currency']));
 				if ($priceWithTax > 0 && preg_match('/^[A-Z]{3}$/', $currency)) echo '<g:price>' . $xml(number_format((float)$priceWithTax, 2, '.', '') . ' ' . $currency) . '</g:price>';
 				echo '</item>';
@@ -181,5 +186,17 @@ class Shops_ItemController extends Shops_Controller_Action
 		// Close the XML tags
 		echo '</channel>';
 		echo '</rss>';
+	}
+
+	// The planned end of sale of a phasing out item while it lies ahead, in the website's time zone; never for other states.
+	private function phaseOutUntil(array $item): ?string
+	{
+		if (($item['lifecycle'] ?? '') !== 'phasing_out') return null;
+		// An empty or misspelled website time zone must not break the page; the server's zone applies then.
+		$zone = (string)$this->_siteContext->getTimezone();
+		$zone = new DateTimeZone(in_array($zone, DateTimeZone::listIdentifiers(), true) ? $zone : date_default_timezone_get());
+		$date = DateTimeImmutable::createFromFormat('!Y-m-d', (string)($item['discontinuedate'] ?? ''), $zone);
+		if (!$date || $date < new DateTimeImmutable('today', $zone)) return null;
+		return (new Zend_Date($date->format('Y-m-d'), 'yyyy-MM-dd', Zend_Registry::get('Zend_Locale')))->get(Zend_Date::DATE_MEDIUM);
 	}
 }

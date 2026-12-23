@@ -13,6 +13,10 @@ ersten Migration.
   CSV- und Excel-Vorlagen mit synthetischen Beispielen, Vorlagen nur für den Produktstatus und eine Lückenliste mit
   Vorschlägen. Referenz und Vorlagen werden aus den Felddefinitionen des Codes erzeugt
   ([docs/product-data/README.md](docs/product-data/README.md)).
+- Shop-Artikelseite: Neben der Artikelnummer stehen jetzt Marke und Baureihe des Artikels. Auslaufende Artikel
+  sind sachlich als *Auslaufmodell* gekennzeichnet, mit dem geplanten Verkaufsende, solange es gepflegt ist und noch
+  bevorsteht. Strukturierte Produktdaten und Produkt-Feed nennen die Marke; der Hersteller gilt dort nie als Marke.
+  Angezeigt werden nur Marken des eigenen Mandanten und aktive Baureihen.
 
 ### Verbesserungen
 

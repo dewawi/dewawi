@@ -3,7 +3,8 @@
 Run with: python3 -B tests/site/product-feed-http.py (temporary MariaDB, loopback PHP server, synthetic data only).
 Both carry only values the item really has: no assumed stock, quantity, condition or shipping costs, the website name is
 no brand and the manufacturer no brand of its own; a price only with amount and currency, formatted with two decimals.
-The product list states no delivery time either."""
+The product list states no delivery time either. The brand comes only from the tenant's own brands and the series only
+from its active series; a phasing out product says so, with its planned end of sale while that lies ahead."""
 import json
 import re
 import sys
@@ -65,17 +66,26 @@ INSERT INTO media (parentid, module, controller, type, title, url, ordering, cli
   (25, 'items', 'item', 'download', 'Archiviert', 'hidden.pdf', 1, 1), (26, 'items', 'item', 'download', 'Offline', 'hidden.pdf', 1, 1),
   (11, 'shops', 'category', 'download', 'Kategorie-Kopie', 'shared.pdf', 1, 1), (11, 'shops', 'category', 'download', 'Kategorie-Leitfaden', 'category-guide.pdf', 2, 1),
   (23, 'items', 'item', 'download', 'Handbuch', 'datasheet.pdf', 1, 1), (24, 'items', 'item', 'image', '', 'chiller.png', 1, 1);
+INSERT INTO brand (id, name, clientid, deleted) VALUES (7, 'Fixture Brand', 1, 0), (8, 'Foreign Brand', 2, 0), (9, 'Deleted Brand', 1, 1), (10, 'Pump <Brand> & Co', 1, 0);
+INSERT INTO category (id, parentid, shopid, title, type, clientid, activated) VALUES
+  (31, 0, 0, 'Serie Polar', 'series', 1, 1), (32, 0, 0, 'Serie Inaktiv', 'series', 1, 0), (33, 0, 0, 'Serie Fremd', 'series', 2, 1);
+UPDATE item SET brandid = 7, seriesid = 31, discontinuedate = '2099-12-31' WHERE id = 21;
+UPDATE item SET brandid = 8, seriesid = 32, lifecycle = 'phasing_out', discontinuedate = '2000-01-01' WHERE id = 22;
+UPDATE item SET brandid = 10 WHERE id = 23;
+UPDATE item SET brandid = 9, seriesid = 33, lifecycle = 'phasing_out', discontinuedate = '2099-12-31' WHERE id = 24;
 """)
 
     status, feed = public(site, '/products-de.xml')
     items = re.findall(r'<item>.*?</item>', feed)
     check(status == 200 and sorted(re.findall(r'<g:id>(.*?)</g:id>', feed)) == ['CH-5', 'CH-9', 'PU-1'], 'Feed without exactly the pictured products: %s %s' % (status, feed[:500]))
-    for tag in ['g:availability', 'g:quantity', 'g:brand', 'g:condition', 'g:shipping', 'Fixture Maker']:
+    for tag in ['g:availability', 'g:quantity', 'g:condition', 'g:shipping', 'Fixture Maker', 'Foreign Brand', 'Deleted Brand']:
         check(tag not in feed, 'Feed invents or adds %s: %s' % (tag, feed[:800]))
     priced = next(entry for entry in items if 'CH-5' in entry)
     unpriced = next(entry for entry in items if 'CH-9' in entry)
     check('<g:price>1234.50 EUR</g:price>' in priced, 'Price missing or unformatted: %s' % priced)
     check('<g:price>' not in unpriced, 'Price offered for an item without price: %s' % unpriced)
+    # Only the tenant's own, undeleted brand; the manufacturer never stands in for it.
+    check(re.findall(r'<g:brand>(.*?)</g:brand>', feed) == ['Fixture Brand'] and '<g:brand>Fixture Brand</g:brand>' in priced, 'Feed brand wrong: %s' % feed[:1500])
     check('<g:image_link>' in priced and '/media/images/chiller.png' in priced, 'Product picture missing: %s' % priced)
     # Downloads are no pictures: no image link for them, and an item with only a download is no feed product.
     check('.pdf' not in feed and 'additional_image_link' not in priced and 'CH-M' not in feed, 'Downloads listed as feed pictures: %s' % feed[:1500])
@@ -86,7 +96,9 @@ INSERT INTO media (parentid, module, controller, type, title, url, ordering, cli
     blocks = [json.loads(match) for match in re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)]
     product = next((data for data in blocks if data.get('@type') == 'Product'), None)
     check(status == 200 and product and product.get('sku') == 'CH-5', 'Product data missing: %s %s' % (status, blocks))
-    check('brand' not in product, 'Manufacturer given as brand: %s' % product)
+    check(product.get('brand') == {'@type': 'Brand', 'name': 'Fixture Brand'}, 'Brand missing or taken from the manufacturer: %s' % product)
+    check('Marke: Fixture Brand' in body and 'Baureihe: Serie Polar' in body, 'Brand or series missing on the product page')
+    check('Auslaufmodell' not in body and '31.12.2099' not in body, 'Active product marked as phasing out or its internal end date shown')
     # The item's own downloads first, then the category's; each file once, only files that are really served.
     section = re.search(r'<section id="downloads".*?</section>', body, re.S)
     links = re.findall(r'<a href="([^"]+)" target="_blank" rel="noopener">\s*([^<]*?)</a>', section.group(0)) if section else []
@@ -106,6 +118,32 @@ INSERT INTO media (parentid, module, controller, type, title, url, ordering, cli
     if status == 404:
         status, body = public(site, '/pump-1')
     check(status == 200 and 'Pump 1' in body and 'id="downloads"' not in body, 'Download section shown without downloads: %s' % status)
+    # Phasing out with a planned end of sale ahead; a deleted brand and another tenant's series stay hidden.
+    check('Auslaufmodell, lieferbar bis 31.12.2099' in body, 'Phasing out product without its end of sale')
+    check('Marke:' not in body and 'Baureihe:' not in body and 'Deleted Brand' not in body and 'Serie Fremd' not in body, 'Deleted brand or foreign series shown')
+    # An empty or misspelled website time zone does not break the product page.
+    for zone in ['', 'Europe/Berln']:
+        site.sql("UPDATE shop SET timezone = '%s' WHERE id = 1" % zone)
+        status, body = public(site, '/pumps/pump-1')
+        if status == 404:
+            status, body = public(site, '/pump-1')
+        check(status == 200 and 'Auslaufmodell, lieferbar bis 31.12.2099' in body, 'Product page fails with website time zone %r: %s' % (zone, status))
+    site.sql("UPDATE shop SET timezone = 'Europe/Berlin' WHERE id = 1")
+    status, body = public(site, '/chillers/chiller-9')
+    if status == 404:
+        status, body = public(site, '/chiller-9')
+    product = next((data for data in (json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)) if data.get('@type') == 'Product'), {})
+    check(status == 200 and re.search(r'>\s*Auslaufmodell\s*<', body) and 'lieferbar bis' not in body, 'Past end of sale shown or phasing out notice missing: %s' % status)
+    check('Marke:' not in body and 'Baureihe:' not in body and 'Foreign Brand' not in body and 'Serie Inaktiv' not in body and 'brand' not in product,
+          'Foreign brand or inactive series shown')
+    # Names are text: escaped on the page, plain in the structured data.
+    status, body = public(site, '/chillers/chiller-manual')
+    if status == 404:
+        status, body = public(site, '/chiller-manual')
+    product = next((data for data in (json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)) if data.get('@type') == 'Product'), {})
+    visible = re.sub(r'<script\b.*?</script>', '', body, flags=re.S)
+    check(status == 200 and 'Marke: Pump &lt;Brand&gt; &amp; Co' in visible and '<Brand>' not in visible and product.get('brand', {}).get('name') == 'Pump <Brand> & Co',
+          'Brand name not escaped or altered: %s %s' % (status, product))
 
     # The product list claims no delivery time or stock either.
     status, body = public(site, '/chillers')

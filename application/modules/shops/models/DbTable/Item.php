@@ -12,6 +12,22 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 		return Items_Service_Publication::apply(parent::getPublicSelect());
 	}
 
+	// Brand and series names of public items: only the tenant's own brands and its active series, never the manufacturer.
+	public function getLabels(array $items): array
+	{
+		$db = $this->getAdapter();
+		$ids = static fn(string $field): array => array_values(array_unique(array_filter(array_map(static fn($item): int => (int)($item[$field] ?? 0), $items))));
+		$brands = $ids('brandid') ? $db->fetchPairs($db->select()->from('brand', ['id', 'name'])->where('clientid = ?', $this->getClientId())
+			->where('deleted = ?', 0)->where('id IN (?)', $ids('brandid'))) : [];
+		$series = $ids('seriesid') ? $db->fetchPairs($db->select()->from('category', ['id', 'title'])->where('clientid = ?', $this->getClientId())
+			->where('type = ?', 'series')->where('activated = ?', 1)->where('deleted = ?', 0)->where('id IN (?)', $ids('seriesid'))) : [];
+		$labels = [];
+		foreach ($items as $item) {
+			$labels[(int)$item['id']] = ['brand' => trim((string)($brands[(int)($item['brandid'] ?? 0)] ?? '')), 'series' => trim((string)($series[(int)($item['seriesid'] ?? 0)] ?? ''))];
+		}
+		return $labels;
+	}
+
 	public function getInquiryBases(array $ids): array
 	{
 		if(!$ids) return [];

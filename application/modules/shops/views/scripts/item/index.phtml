@@ -58,6 +58,8 @@ $productSchema = [
 $sku = trim((string)($item['sku'] ?? ''));
 if ($metaDescription !== '') $productSchema['description'] = $metaDescription;
 if ($sku !== '') $productSchema['sku'] = $sku;
+// The brand the product is sold under; the manufacturer is no brand.
+if ($this->labels['brand'] !== '') $productSchema['brand'] = ['@type' => 'Brand', 'name' => $this->labels['brand']];
 if ($itemImageUrls) $productSchema['image'] = $itemImageUrls;
 
 $productUrl = is_string($itemUrl) ? $seo->absoluteUrl($itemUrl) : null;
@@ -165,9 +167,18 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 				<?php endif; ?>
 				<p><?php //echo $this->item['shopdescriptionshort']; ?></p>
 
-				<div style="margin-bottom: 10px;">
+				<div class="d-flex flex-wrap column-gap-3 row-gap-1 mb-2">
 					<span><?php echo $this->translate('SHOPS_SKU'); ?>: <?php echo $this->escape($this->item['sku']); ?></span>
+					<?php if ($this->labels['brand'] !== '') : ?>
+						<span><?php echo $this->translate('SHOPS_BRAND'); ?>: <?php echo $this->escape($this->labels['brand']); ?></span>
+					<?php endif; ?>
+					<?php if ($this->labels['series'] !== '') : ?>
+						<span><?php echo $this->translate('SHOPS_SERIES'); ?>: <?php echo $this->escape($this->labels['series']); ?></span>
+					<?php endif; ?>
 				</div>
+				<?php if (($this->item['lifecycle'] ?? '') === 'phasing_out') : ?>
+					<p class="fw-semibold mb-2"><?php echo $this->phaseOutUntil !== null ? $this->escape(sprintf($this->translate('SHOPS_PHASING_OUT_UNTIL'), $this->phaseOutUntil)) : $this->translate('SHOPS_PHASING_OUT'); ?></p>
+				<?php endif; ?>
 
 				<div style="margin-bottom: 10px;">
 					<p style="margin-bottom: 0;">
