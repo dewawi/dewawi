@@ -8,6 +8,9 @@ class Items_Service_CsvImport
 	const MAX_COLUMNS = 128;
 	const MAX_CELLS = 400000;
 
+	// Price rule actions of attribute and option rows; an empty value or 0 means no rule.
+	const PRICE_RULE_ACTIONS = ['bypercent', 'byfixed', 'topercent', 'tofixed'];
+
 	public static function read($stream, string $separator, string $enclosure, array $required, ?Items_Service_ImportValidation $validation = null): array
 	{
 		$ownReport = $validation === null;
@@ -177,7 +180,7 @@ class Items_Service_CsvImport
 
 	public static function priceRule(array $row, int $line): void
 	{
-		if(isset($row['priceruleaction']) && !in_array($row['priceruleaction'], ['', '0', 'bypercent', 'byfixed', 'topercent', 'tofixed'], true)) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid price rule action', 'pricerule', 'priceruleaction');
+		if(isset($row['priceruleaction']) && !in_array($row['priceruleaction'], array_merge(['', '0'], self::PRICE_RULE_ACTIONS), true)) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid price rule action', 'pricerule', 'priceruleaction');
 		if(($row['priceruleaction'] ?? '') === 'bypercent' && isset($row['priceruleamount']) && ($row['priceruleamount'] < 0 || $row['priceruleamount'] > 100)) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid price rule discount', 'discount', 'priceruleamount');
 	}
 

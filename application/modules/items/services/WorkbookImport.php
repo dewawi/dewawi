@@ -289,7 +289,7 @@ class Items_Service_WorkbookImport
 			return false;
 		}
 		if($type === 'item') {
-			self::$columns['item'] ??= array_keys(array_diff_key(Items_Service_CsvImport::columns(Zend_Db_Table::getDefaultAdapter(), 'item'), array_flip(['id', 'clientid', 'parentid', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime', 'deleted'])));
+			self::$columns['item'] ??= array_keys(array_diff_key(Items_Service_CsvImport::columns(Zend_Db_Table::getDefaultAdapter(), 'item'), array_flip(Items_Model_DbTable_Item::IMPORT_EXCLUDED)));
 			return in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES), true) || (bool)preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column);
 		}
 		if($type === 'attribute') return in_array($column, array_merge(Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['set', 'dewawidiscount']), true);

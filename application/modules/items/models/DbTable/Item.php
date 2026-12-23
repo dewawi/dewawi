@@ -8,6 +8,18 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	// Import columns besides the item table columns: the ID as a check, references by name, price discount and eBay listing data.
 	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
 
+	// Item columns an import never writes, references checked within the tenant (field => [table, column]), name aliases
+	// resolved to such a reference (alias => [field, column]), category path aliases and the item types.
+	const IMPORT_EXCLUDED = ['id', 'clientid', 'parentid', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime', 'deleted'];
+
+	const IMPORT_REFERENCES = ['catid' => ['category', 'id'], 'shopcatid' => ['category', 'id'], 'shopid' => ['shop', 'id'], 'taxid' => ['taxrate', 'id'], 'uomid' => ['uom', 'id'], 'manufacturerid' => ['manufacturer', 'id'], 'brandid' => ['brand', 'id'], 'seriesid' => ['category', 'id'], 'warehouseid' => ['warehouse', 'id'], 'deliverytime' => ['deliverytime', 'title'], 'deliverytimeoos' => ['deliverytime', 'title']];
+
+	const IMPORT_NAME_REFERENCES = ['manufacturer' => ['manufacturerid', 'name'], 'tax' => ['taxid', 'rate'], 'uom' => ['uomid', 'title']];
+
+	const IMPORT_CATEGORY_PATHS = ['category' => 'catid', 'shopcategory' => 'shopcatid'];
+
+	const TYPES = ['stockItem', 'deliveryItem', 'service'];
+
 	// Product status codes in their usual order; the status never changes on its own and no variant or category inherits it.
 	const LIFECYCLES = ['in_development', 'active', 'phasing_out', 'discontinued', 'archived'];
 
@@ -96,15 +108,13 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$skuKeys = Items_Service_CsvImport::skuKeys($adapter, array_column($rows, 'sku'));
 		$columns = Items_Service_CsvImport::columns($adapter, 'item');
 		$mediaColumns = Items_Service_CsvImport::columns($adapter, 'media');
-		$allowed = array_diff_key($columns, array_flip(['id', 'clientid', 'parentid', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime', 'deleted']));
+		$allowed = array_diff_key($columns, array_flip(self::IMPORT_EXCLUDED));
 		$attributeDb = (new Items_Model_DbTable_Itematr(['db' => $adapter]))->setClientId($clientId);
 		$references = [];
 		$load = function(string $table) use (&$references, $adapter, $clientId): array {
 			if(!isset($references[$table])) $references[$table] = Items_Service_CsvImport::references($adapter, $clientId, $table);
 			return $references[$table];
 		};
-		$referencesByField = ['catid' => ['category', 'id'], 'shopcatid' => ['category', 'id'], 'shopid' => ['shop', 'id'], 'taxid' => ['taxrate', 'id'], 'uomid' => ['uom', 'id'], 'manufacturerid' => ['manufacturer', 'id'], 'brandid' => ['brand', 'id'], 'seriesid' => ['category', 'id'], 'warehouseid' => ['warehouse', 'id'], 'deliverytime' => ['deliverytime', 'title'], 'deliverytimeoos' => ['deliverytime', 'title']];
-		$aliases = ['manufacturer' => ['manufacturerid', 'name'], 'tax' => ['taxid', 'rate'], 'uom' => ['uomid', 'title']];
 		$prepared = [];
 		$validation->duplicateSkus($rows, $skuKeys, $items);
 		foreach($rows as $row) {
@@ -149,14 +159,14 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				$shops = array_column($load('shop'), null, 'id');
 				if(!isset($shops[$shopId])) $validation->add($row + ['shopid' => $shopId], 'shopid', 'reference_invalid');
 			}
-			foreach($aliases as $alias => [$field, $label]) {
+			foreach(self::IMPORT_NAME_REFERENCES as $alias => [$field, $label]) {
 				if(!array_key_exists($alias, $row)) continue;
 				if(array_key_exists($field, $row)) { $validation->add($row, $field, 'duplicate_reference'); continue; }
-				$table = $referencesByField[$field][0];
+				$table = self::IMPORT_REFERENCES[$field][0];
 				$resolved = $validation->capture($row, $alias, fn() => $this->importReference($load($table), $label, $row[$alias], $line, $alias));
 				if($resolved !== null) $row[$field] = $resolved;
 			}
-			foreach(['category' => 'catid', 'shopcategory' => 'shopcatid'] as $alias => $field) {
+			foreach(self::IMPORT_CATEGORY_PATHS as $alias => $field) {
 				if(!array_key_exists($alias, $row)) continue;
 				if(array_key_exists($field, $row)) { $validation->add($row, $field, 'duplicate_reference'); continue; }
 				if($field === 'shopcatid' && (!$hasShopContext || $validation->failed($row, 'shopid'))) continue;
@@ -173,14 +183,14 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			}
 			$data = $validation->fields(array_diff_key(array_intersect_key($row, $allowed), array_filter(['shopid' => $validation->failed($row, 'shopid'), 'sku' => $validation->failed($row, 'sku')])), $columns, $row);
 			$data = $validation->capture($row, 'dewawidiscount', fn() => Items_Service_CsvImport::discount($data, $row['dewawidiscount'] ?? '', $line, !$validation->failed($row, 'price'))) ?? $data;
-			foreach($referencesByField as $field => [$table]) {
+			foreach(self::IMPORT_REFERENCES as $field => [$table]) {
 				if($field === 'shopid' || !isset($data[$field]) || $data[$field] === 0 || ($field === 'shopcatid' && (!$hasShopContext || $validation->failed($row, 'shopid')))) continue;
 				$matches = array_column($load($table), null, 'id');
 				$reference = $matches[$data[$field]] ?? null;
 				if(!$reference || ($field === 'catid' && $reference['type'] !== 'item') || ($field === 'seriesid' && $reference['type'] !== 'series') || ($field === 'shopcatid' && ($reference['type'] !== 'shop' || (int)$reference['shopid'] !== (int)($data['shopid'] ?? $item['shopid'] ?? 0)))) $validation->add($row, $field, 'reference_invalid', [], 'CSV row '.$line.': invalid reference '.$field);
 			}
 			if(isset($data['currency'])) $data['currency'] = $validation->capture($row, 'currency', fn() => Items_Service_CsvImport::currency($data['currency'], $load('currency'), $line));
-			if(isset($data['type']) && !in_array($data['type'], ['', 'stockItem', 'deliveryItem', 'service'], true)) $validation->add($row, 'type', 'item_type', [], 'CSV row '.$line.': invalid item type');
+			if(isset($data['type']) && $data['type'] !== '' && !in_array($data['type'], self::TYPES, true)) $validation->add($row, 'type', 'item_type', [], 'CSV row '.$line.': invalid item type');
 			// An empty status cell gives a new item the default status; an existing item keeps no empty status.
 			if(!$item && ($data['lifecycle'] ?? null) === '') unset($data['lifecycle']);
 			if(array_key_exists('lifecycle', $data) && !in_array($data['lifecycle'], self::LIFECYCLES, true)) $validation->add($row, 'lifecycle', 'lifecycle_invalid', [], 'CSV row '.$line.': invalid lifecycle');
