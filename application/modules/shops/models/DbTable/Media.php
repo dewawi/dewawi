@@ -32,6 +32,21 @@ class Shops_Model_DbTable_Media extends DEEC_Model_DbTable_SiteEntity
 		return $this->getMedia($id, 'shops', 'category');
 	}
 
+	// Downloads of the given media lists in their order, each file once and only when the public media route serves it.
+	public function getPublicDownloads(array ...$lists): array
+	{
+		$downloads = [];
+		foreach ($lists as $list) {
+			foreach ($list as $media) {
+				$url = (string)($media['url'] ?? '');
+				if (($media['type'] ?? '') !== 'download' || isset($downloads[$url])) continue;
+				if (Contacts_Model_DbTable_Emailattachment::publishedPath($this->getClientId(), 'media/downloads/' . $url) === null) continue;
+				$downloads[$url] = ['url' => $url, 'title' => trim((string)($media['title'] ?? '')) ?: basename($url)];
+			}
+		}
+		return array_values($downloads);
+	}
+
 	public function getMedia(int $parentId, string $module, string $controller): array
 	{
 		$rows = $this->getByParentId($parentId, $module, $controller);

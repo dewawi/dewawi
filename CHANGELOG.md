@@ -28,6 +28,10 @@ ersten Migration.
   Lagerbestand des Artikels als Summe über alle Lager seines Mandanten; Varianten zeigen ihren eigenen Bestand,
   ohne Bestand steht `0`. Bestand und Tags dieser Datei übernimmt der Artikelimport nicht; Bestände ändern sich
   nur über Lagerbewegungen.
+- Shop-Artikelseite: Die eigenen Downloads eines Artikels, etwa Datenblätter aus dem Artikelimport, erscheinen jetzt
+  im Abschnitt *Downloads* vor denen seiner Kategorie; bisher wurden sie nicht angezeigt. Jede Datei erscheint einmal
+  und nur, wenn sie tatsächlich abrufbar ist; ohne Titel steht der Dateiname. Der Produkt-Feed gibt Downloads nicht
+  mehr als Bildlinks aus, und Artikel ganz ohne Bild fehlen dort wie vorgesehen.
 
 ### Sicherheit
 

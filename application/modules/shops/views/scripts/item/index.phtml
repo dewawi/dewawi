@@ -23,7 +23,6 @@ $itemImages = array_values(array_filter($itemMedia, static function($media) {
 	return ($media['type'] ?? '') === 'image';
 }));
 $previewImage = $itemImages[0] ?? null;
-$downloads = false;
 $contentHasH1 = preg_match('/<h1\b/i', (string)($item['shopdescription'] ?: $item['description'])) === 1;
 
 $this->title = $itemTitle;
@@ -296,68 +295,19 @@ if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency))
 </section>
 <?php endif; ?>
 
-<?php $categoryImages = $this->categoryImages; ?>
-<?php //if(count($categoryImages)) : ?>
-	<?php foreach ($categoryImages as $image) : ?>
-		<?php if ($image['type'] == 'download') : ?>
-			<?php $downloads = true; ?>
-		<?php endif; ?>
-	<?php endforeach; ?>
-<?php //endif; ?>
-<?php $parentCategoryImages = $this->parentCategoryImages; ?>
-<?php //if(count($parentCategoryImages)) : ?>
-	<?php foreach ($parentCategoryImages as $image) : ?>
-		<?php if ($image['type'] == 'download') : ?>
-			<?php $downloads = true; ?>
-		<?php endif; ?>
-	<?php endforeach; ?>
-<?php //endif; ?>
-
 <!-- Downloads: only shown when there is something to download -->
-<?php if (!empty($this->item['downloads']) || $downloads) : ?>
+<?php if ($this->downloads) : ?>
 	<section id="downloads" class="py-5">
 		<div class="container">
 			<h2 class="text-center mb-4"><?php echo $this->translate('SHOPS_DOWNLOADS'); ?></h2>
 				<div class="card card-body">
 					<ul>
-						<?php foreach ($categoryImages as $file) : ?>
-							<?php if (($file['type'] ?? null) === 'download') : ?>
-								<li>
-									<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank">
-										<?php echo $this->escape($file['title']); ?></a>
-								</li>
-							<?php endif; ?>
+						<?php foreach ($this->downloads as $file) : ?>
+							<li>
+								<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank" rel="noopener">
+									<?php echo $this->escape($file['title']); ?></a>
+							</li>
 						<?php endforeach; ?>
-						<?php foreach ($parentCategoryImages as $file) : ?>
-							<?php if (($file['type'] ?? null) === 'download') : ?>
-								<li>
-									<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank">
-										<?php echo $this->escape($file['title']); ?></a>
-								</li>
-							<?php endif; ?>
-						<?php endforeach; ?>
-						<?php
-						if (!empty($this->item['downloads'])) {
-							// Split the download string into language and file name
-							list($lang, $filePath) = explode('|', $this->item['downloads']);
-							// Extract just the filename from the file path
-							$fileName = basename($filePath);
-
-							// Full server path to the file
-							$serverFilePath = BASE_PATH . '/media/' . $this->escape($this->imagePath) . '/downloads/' . $filePath;
-
-							// Check if the file exists
-							if (file_exists($serverFilePath)) {
-								// Extract just the filename from the file path
-								$fileName = basename($filePath);
-							?>
-								<li>
-									<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($filePath); ?>" target="_blank">
-										<?php echo $this->escape($fileName); ?></a>
-									(<?php echo $this->escape(strtoupper($lang)); ?>)
-								</li>
-							<?php } ?>
-						<?php } ?>
 					</ul>
 				</div>
 		</div>

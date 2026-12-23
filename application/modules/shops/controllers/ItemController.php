@@ -56,22 +56,16 @@ class Shops_ItemController extends Shops_Controller_Action
 
 		$mediaDb = new Shops_Model_DbTable_Media();
 		$images = $mediaDb->getMedia($id, 'items', 'item');
-		$categoryImages = $mediaDb->getCategoryMediaById((int)$category['id']);
-		$parentCategoryImages = $mediaDb->getCategoryMediaById((int)$category['parentid']);
-
-		$clientid = (string)$shop['clientid'];
-		$dir1 = substr($clientid, 0, 1);
-		$dir2 = strlen($clientid) > 1 ? substr($clientid, 1, 1) : '0';
+		// The item's own downloads come before those of its category and parent category.
+		$downloads = $mediaDb->getPublicDownloads($images, $mediaDb->getCategoryMediaById((int)$category['id']), $mediaDb->getCategoryMediaById((int)$category['parentid']));
 
 		$this->view->item = $item;
 		// A released product selection of this site that leads from this product (link only, no model preselection).
 		$this->view->selection = Shops_Service_SelectionPublication::availability([$id])['items'][$id] ?? null;
 		$this->view->images = $images;
-		$this->view->categoryImages = $categoryImages;
-		$this->view->parentCategoryImages = $parentCategoryImages;
+		$this->view->downloads = $downloads;
 		$this->view->prices = $prices;
 		$this->view->category = $category;
-		$this->view->imagePath = $dir1 . '/' . $dir2 . '/' . $clientid;
 		$this->view->attributeSets = $this->_helper->Attributes->getAttributes((int)$item['id']);
 		$this->view->optionSets = $this->_helper->ItemOptions->getOptions((int)$item['id']);
 		$this->view->albisPrice = DEEC_Albis::eligiblePrice($this->_siteContext, $item);
@@ -145,7 +139,9 @@ class Shops_ItemController extends Shops_Controller_Action
 		foreach ($items as $item) {
 			$publicPath = $slugTable->getPublicPath('item', (int)$item->id);
 			if (!$publicPath) continue;
-			$totalImages = count($images['items'][$item->id]);
+			// Only pictures belong in the feed; downloads of the item are no image links.
+			$itemImages = array_values(array_filter($images['items'][$item->id], static fn(array $media): bool => ($media['type'] ?? '') === 'image'));
+			$totalImages = count($itemImages);
 			//echo 'cat:'.$item->shopcatid."\n";
 			if($totalImages && $item->shopcatid) {
 				$slugUrl = $shop['url'] . '/' . $publicPath;
@@ -166,7 +162,7 @@ class Shops_ItemController extends Shops_Controller_Action
 				echo '<g:description>' . $xml($item['description']) . '</g:description>';
 				echo '<g:link>' . $xml($slugUrl) . '</g:link>';
 				$i = 0;
-				foreach ($images['items'][$item->id] as $image) {
+				foreach ($itemImages as $image) {
 					if ($i == 0) {
 						echo '<g:image_link>' . $xml($shop['url'] . '/media/images/' . $image['url']) . '</g:image_link>';
 					} else {

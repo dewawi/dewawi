@@ -17,6 +17,8 @@ foreach([1, 0] as $enabled) for($index = 0; $index < 26; $index++) {
 	$adapter->insert('item', ['sku' => $sku, 'title' => 'Exposurefixture '.$index, 'clientid' => 7, 'catid' => 0, 'shopid' => 1, 'shopcatid' => 108,
 		'shopenabled' => $enabled, 'price' => 10, 'currency' => 'EUR']);
 	$id = (int)$adapter->lastInsertId();
+	// A picture makes the product a feed entry; the download serves the public download reference checks.
+	$adapter->insert('media', ['parentid' => $id, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => $sku.'.png', 'clientid' => 7]);
 	$adapter->insert('media', ['parentid' => $id, 'module' => 'items', 'controller' => 'item', 'type' => 'download', 'url' => $sku.'.pdf', 'clientid' => 7]);
 	if($enabled) $enabledIds[] = $id; else $hiddenIds[] = $id;
 	$slugDb->saveSlug('shops', 'item', 1, 108, $id, strtolower($sku));
