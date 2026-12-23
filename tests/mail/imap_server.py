@@ -14,6 +14,8 @@ A folder item may be `hidden` (selectable but missing from LIST) or `refuse` (li
 APPEND stores into the named folder and answers APPENDUID; the flags append_no (refused), append_nouid (stored without
 APPENDUID) and append_drop (connection closed after the literal was stored, no answer) disturb it. UID SEARCH HEADER
 searches one header field (no_header_search refuses it); `add` takes the message as `data`, `data64` (exact bytes) or `path`.
+UID SEARCH DELETED lists the UIDs flagged \\Deleted; deleted_no refuses it, deleted_bad answers BAD and deleted_drop closes the
+connection without an answer; every search is recorded with the mode (EXAMINE or SELECT) of the open folder in `searches`.
 UID MOVE (announced with the flag `move`) moves listed UIDs into another folder with new UIDs and answers COPYUID; the flags
 move_no (refused, nothing moved), move_partial (only the first UID moved, then NO), move_nouid (moved without COPYUID),
 move_drop (moved, then the connection closes without an answer) and move_drop_before (closed before anything moved)
@@ -59,7 +61,7 @@ def make_pki(directory):
 class Server:
     def __init__(self, config):
         self.config = config
-        self.log, self.violations, self.stores, self.moves = [], [], [], []
+        self.log, self.violations, self.stores, self.moves, self.searches = [], [], [], [], []
         self.bytes = {'sent': 0, 'received': 0}
         self.marker = {name: 0 for name in config['listeners']}
         self.logins = {name: 0 for name in config['listeners']}
@@ -150,13 +152,13 @@ class Server:
             elif op == 'configure':
                 self.flags[request['listener']] = dict(request.get('flags', {}))
             elif op == 'state':
-                result.update(log=self.log, violations=self.violations, stores=self.stores, moves=self.moves, marker=self.marker, logins=self.logins, bytes=self.bytes,
+                result.update(log=self.log, violations=self.violations, stores=self.stores, moves=self.moves, searches=self.searches, marker=self.marker, logins=self.logins, bytes=self.bytes,
                               modseq={name: box['modseq'] for name, box in self.mailboxes.items()})
                 if not request.get('brief'):
                     result.update(flags={name: {str(m['uid']): sorted(m['flags']) for m in box['messages']} for name, box in self.mailboxes.items()},
                                   uids={name: [m['uid'] for m in box['messages']] for name, box in self.mailboxes.items()})
             elif op == 'reset':
-                self.log, self.violations, self.stores, self.moves = [], [], [], []
+                self.log, self.violations, self.stores, self.moves, self.searches = [], [], [], [], []
                 self.bytes = {'sent': 0, 'received': 0}
                 self.marker = {name: 0 for name in self.config['listeners']}
                 self.logins = {name: 0 for name in self.config['listeners']}
@@ -400,6 +402,15 @@ class Session:
             uids = [m['uid'] for m in self.box['messages']]
         elif args.upper() == 'UNSEEN':
             uids = [m['uid'] for m in self.box['messages'] if '\\Seen' not in m['flags']]
+        elif args.upper() == 'DELETED':
+            self.server.searches.append({'listener': self.name, 'mailbox': self.user['mailbox'], 'folder': self.selected, 'criteria': 'DELETED', 'readonly': self.readonly})
+            if self.flags.get('deleted_no'):
+                return await self.send(f'{tag} NO search not possible')
+            if self.flags.get('deleted_bad'):
+                return await self.send(f'{tag} BAD search not understood')
+            if self.flags.get('deleted_drop'):
+                return 'close'
+            uids = [m['uid'] for m in self.box['messages'] if '\\Deleted' in m['flags']]
         elif (header := re.match(r'HEADER (\S+) "((?:[^"\\]|\\.)*)"$', args, re.I)):
             # Substring search in one header field (RFC 9051 6.4.4), case-insensitive, over the unfolded fields.
             if self.flags.get('no_header_search'):

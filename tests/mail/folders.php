@@ -37,7 +37,7 @@ $run = static function (int $id, int $client = 1, array $limits = []) use ($db, 
 	$state = $protocol();
 	$log = array_values(array_map(static fn($entry) => $entry['command'], array_filter($state['log'], static fn($entry) => $entry['listener'] === 'main')));
 	foreach ($log as $command) {
-		if (!preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|(EXAMINE|SELECT) "(?:[^"\\\\]|\\\\["\\\\])+"( \(CONDSTORE\))?|(LIST|LSUB) "" "\*"|UID SEARCH (ALL|UNSEEN|UID [0-9]+:\*)'
+		if (!preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|(EXAMINE|SELECT) "(?:[^"\\\\]|\\\\["\\\\])+"( \(CONDSTORE\))?|(LIST|LSUB) "" "\*"|UID SEARCH (ALL|UNSEEN|DELETED|UID [0-9]+:\*)'
 			. '|UID FETCH [0-9,]+ \((UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\])( (UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\]))*\)|UID STORE [0-9]+(,[0-9]+)* [+-]FLAGS\.SILENT \(\\\\Seen\)|LOGOUT|NOOP)$/D', $command)) $unsafe[] = $command;
 	}
 	array_push($unsafe, ...array_column($state['violations'], 'command'));

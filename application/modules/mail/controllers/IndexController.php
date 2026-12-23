@@ -531,7 +531,7 @@ class Mail_IndexController extends Zend_Controller_Action
 						'digest' => $text('digest'), 'shown' => array_slice($shown, 0, 200), 'picked' => $picked]);
 				}
 			} catch (DomainException $exception) {
-				if (!in_array($exception->getMessage(), ['MAIL_MOVE_NONE', 'MAIL_MOVE_CHANGED', 'MAIL_MOVE_MAX', 'MAIL_MOVE_MIXED'], true)) throw $exception;
+				if (!in_array($exception->getMessage(), ['MAIL_MOVE_NONE', 'MAIL_MOVE_DELETED', 'MAIL_MOVE_CHANGED', 'MAIL_MOVE_MAX', 'MAIL_MOVE_MIXED'], true)) throw $exception;
 				$notice = strtolower(substr($exception->getMessage(), 5));
 				if ($script) return $this->json(['ok' => false, 'state' => 'changed', 'message' => $this->view->translate($one ? 'MAIL_ROW_MOVE_' . strtoupper(substr($notice, 5)) : 'MAIL_NOTICE_' . strtoupper($notice))]);
 				return $this->back(['action' => 'index'] + $context + ['notice' => $notice]);
@@ -790,7 +790,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'move_none', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
 	}
 
 	public function messageAction()

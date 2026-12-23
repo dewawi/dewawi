@@ -576,6 +576,31 @@ search text of messages stored before E1B.
 - Messages removed or moved on the server are kept and marked `serverremoved`;
   the list hides them unless „Auf dem Server gelöschte Nachrichten einbeziehen“ is
   selected. Messages over 20 MiB or unreadable are skipped and counted.
+- Messages another program marked for deletion (`\Deleted`) without removing
+  them yet, as Thunderbird does when it moves a message to another account or
+  deletes it with the IMAP model "mark as deleted", count as removed too
+  (`mailmessage.serverdeleted`, migration `1.2.2-1.3.0/002`): hidden from lists,
+  counters, searches, open matters (contact overview, process context) and
+  automatic AI checks, never moved, and shown with removed messages. The direct
+  view stays for members of the mailbox, with a note; assignments, history,
+  marks and work state are kept, and the message returns as soon as the mark is
+  removed on the server. After each folder the worker asks for the marked UIDs
+  with a plain `UID SEARCH DELETED` in a folder opened with `EXAMINE` (a folder
+  opened with `SELECT` for read state changes is examined again first) and
+  records them per tenant, mailbox, folder and UIDVALIDITY; DEWAWI never sets or
+  removes the flag and never expunges, closes or unselects a folder
+  (`DEEC_Mail_Imap` refuses `STORE … \Deleted`, `EXPUNGE`, `CLOSE` and
+  `UNSELECT`). Marks are set, cleared (only for UIDs below the server's UIDNEXT;
+  without UIDNEXT nothing is cleared) and the time of the check
+  (`mailfolder.deletedsync`) is recorded in one transaction, so a failure
+  changes nothing. A refused or malformed search changes nothing either; a
+  changed UIDVALIDITY empties `deletedsync` and writes no mark in that run, and
+  a folder not checked yet has none, until the next run checks it. A message
+  removed on the server later stays marked `serverremoved`, which takes
+  precedence. Moving a marked message is refused with „Die Nachricht wurde nicht
+  verschoben: Sie ist in einem anderen E-Mail-Programm zum Löschen markiert.“; a
+  move requested before the mark arrived leaves it in place with the reason
+  "changed".
 - The initial read state is the server's `\Seen` flag at import.
 
 ### Read state synchronization (E1C.1)

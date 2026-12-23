@@ -2,9 +2,9 @@
 
 // Minimal IMAP4rev1 client. Every command passes allowed(): the client lists the folders, examines or selects one folder,
 // fetches with BODY.PEEK, can only set or remove \Seen on explicitly listed UIDs and move explicitly listed UIDs into
-// another folder of the account with UID MOVE (move()); it never changes other flags, deletes, expunges or copies
-// messages or creates, renames, deletes or subscribes folders. TLS is mandatory and always verified; the socket connects to the address
-// checked by the network policy.
+// another folder of the account with UID MOVE (move()); it reads \Deleted (deleted()), but never changes other flags,
+// deletes, expunges or copies messages or creates, renames, deletes or subscribes folders. TLS is mandatory and always
+// verified; the socket connects to the address checked by the network policy.
 final class DEEC_Mail_Imap
 {
 	public const CONNECT_TIMEOUT = 10;
@@ -22,17 +22,20 @@ final class DEEC_Mail_Imap
 	public const MAX_FOLDER = 255;
 	// Continuations (literals) written so far; tells whether a message of append() left this side.
 	private int $continued = 0;
+	// How the open folder was opened ('EXAMINE' or 'SELECT'), null when none is open.
+	private ?string $opened = null;
 
 	// Reading commands, FETCH only of metadata and BODY.PEEK sections; the only changes are \Seen on listed UIDs, UID MOVE
 	// of listed UIDs into a named folder (see move()) and APPEND of one message (a sent message to a Sent folder, see append()). Folders are listed with fixed arguments and
-	// opened by a quoted name of printable ASCII (IMAP modified UTF-7), never by a literal.
+	// opened by a quoted name of printable ASCII (IMAP modified UTF-7), never by a literal. The pattern is close to PCRE's
+	// limit of the compiled size: keep one alternation per command family, since a larger pattern refuses every command.
 	public static function allowed(string $command): bool
 	{
 		$item = '(?:UID|FLAGS|RFC822\.SIZE|INTERNALDATE|BODY\.PEEK\[\])';
 		$uids = '[0-9]+(?:,[0-9]+)*';
 		$folder = '"(?:[\x20\x21\x23-\x5b\x5d-\x7e]|\\\\[\\\\"]){1,' . self::MAX_FOLDER . '}"';
 		return (bool)preg_match('/^(?:CAPABILITY|STARTTLS|NOOP|LOGOUT|LOGIN \{[0-9]+\}|AUTHENTICATE PLAIN(?: [A-Za-z0-9+\/]+={0,2})?|(?:LIST|LSUB) "" "\*"|(?:EXAMINE|SELECT) ' . $folder . '(?: \(CONDSTORE\))?'
-			. '|UID SEARCH ALL|UID SEARCH UNSEEN|UID SEARCH UID [0-9]+:\*|UID SEARCH HEADER Message-ID "' . self::MESSAGE_ID . '"|UID FETCH ' . $uids . ' \(' . $item . '(?: ' . $item . ')*\)|UID STORE ' . $uids . ' [+-]FLAGS\.SILENT \(\\\\Seen\)|UID MOVE ' . $uids . ' ' . $folder
+			. '|UID SEARCH (?:ALL|UNSEEN|DELETED|UID [0-9]+:\*)|UID SEARCH HEADER Message-ID "' . self::MESSAGE_ID . '"|UID FETCH ' . $uids . ' \(' . $item . '(?: ' . $item . ')*\)|UID STORE ' . $uids . ' [+-]FLAGS\.SILENT \(\\\\Seen\)|UID MOVE ' . $uids . ' ' . $folder
 			. '|APPEND ' . $folder . ' \(\\\\Seen\) \{[1-9][0-9]{0,8}\})$/D', $command);
 	}
 
@@ -167,6 +170,7 @@ final class DEEC_Mail_Imap
 	private function mailbox(string $verb, string $folder): array
 	{
 		if (!self::folderName($folder)) throw new LogicException('IMAP folder name not allowed');
+		$this->opened = null;
 		$state = ['exists' => 0, 'uidvalidity' => 0, 'uidnext' => null, 'highestmodseq' => null, 'writable' => null];
 		$condstore = in_array('CONDSTORE', $this->capabilities, true);
 		$done = $this->command($verb . ' "' . addcslashes($folder, '"\\') . '"' . ($condstore ? ' (CONDSTORE)' : ''), [], static function (string $line) use (&$state): void {
@@ -179,6 +183,7 @@ final class DEEC_Mail_Imap
 		if (preg_match('/^\[READ-(ONLY|WRITE)\]/i', $done, $match)) $state['writable'] = strtoupper($match[1]) === 'WRITE';
 		if ($state['uidvalidity'] < 1 || $state['uidvalidity'] > 4294967295) throw new DEEC_Mail_ImapException('protocol');
 		if (!$condstore) $state['highestmodseq'] = null;
+		$this->opened = $verb;
 		return $state;
 	}
 
@@ -190,6 +195,18 @@ final class DEEC_Mail_Imap
 
 	/** @return list<int> UIDs of all messages without \Seen, ascending */
 	public function unseen(): array { return $this->searchCommand('UID SEARCH UNSEEN'); }
+
+	/**
+	 * UIDs of the messages another client marked \Deleted and did not expunge yet, ascending; null when the server refuses
+	 * the search. Only in a folder opened with EXAMINE, so the search can never be followed by an implicit expunge of a
+	 * writable folder.
+	 * @return ?list<int>
+	 */
+	public function deleted(): ?array
+	{
+		if ($this->opened !== 'EXAMINE') throw new LogicException('IMAP deleted search only in an examined folder');
+		return $this->searchCommand('UID SEARCH DELETED', true);
+	}
 
 	// A Message-ID searched for (without angle brackets): printable ASCII without quotes, backslashes and spaces.
 	public const MESSAGE_ID = '[\x21\x23-\x5b\x5d-\x7e]{1,500}';

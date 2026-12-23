@@ -184,7 +184,7 @@ final class Mail_Service_Move
 	{
 		$current = array_flip(array_map('intval', $this->db->fetchCol('SELECT m.id FROM mailmessage m JOIN mailmoveitem i ON i.moveid = ? AND i.mailmessageid = m.id'
 			. ' WHERE m.clientid = ? AND m.id IN (' . implode(',', array_map('intval', array_keys($batch))) . ') AND m.folder = ? AND m.uidvalidity = ? AND i.uidvalidity = m.uidvalidity AND i.uid = m.uid'
-			. " AND m.serverremoved IS NULL AND NOT (COALESCE(m.mark, '') IN ('important', 'keep') AND m.marked >= ?)", [(int)$job['id'], (int)$job['clientid'], $job['folder'], $validity, $job['created']])));
+			. " AND m.serverremoved IS NULL AND m.serverdeleted IS NULL AND NOT (COALESCE(m.mark, '') IN ('important', 'keep') AND m.marked >= ?)", [(int)$job['id'], (int)$job['clientid'], $job['folder'], $validity, $job['created']])));
 		$changed = array_diff_key($batch, $current);
 		if ($changed) $this->settle($changed, 'remaining', 'changed');
 		return array_diff_key($batch, $changed);
@@ -301,7 +301,7 @@ final class Mail_Service_Move
 			$other = $this->db->fetchOne('SELECT id FROM mailmessage WHERE clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND uid = ? AND id <> ? LIMIT 1', [$clientId, $mailboxId, $job['target'], $validity, $uid, $messageId]);
 			if (($holder !== false && (int)$holder !== $messageId) || $other !== false) { $this->db->rollBack(); return false; }
 			if ($holder === false) $this->db->insert('mailmessagesource', ['clientid' => $clientId, 'mailboxid' => $mailboxId, 'sourcekey' => $key, 'mailmessageid' => $messageId, 'created' => gmdate('Y-m-d H:i:s')]);
-			$this->db->update('mailmessage', ['folder' => $job['target'], 'uidvalidity' => $validity, 'uid' => $uid, 'serverremoved' => null], ['clientid = ?' => $clientId, 'id = ?' => $messageId, 'mailboxid = ?' => $mailboxId]);
+			$this->db->update('mailmessage', ['folder' => $job['target'], 'uidvalidity' => $validity, 'uid' => $uid, 'serverremoved' => null, 'serverdeleted' => null], ['clientid = ?' => $clientId, 'id = ?' => $messageId, 'mailboxid = ?' => $mailboxId]);
 			$this->db->query('UPDATE mailmessageuser SET serverstate = NULL, serverattempts = 0 WHERE clientid = ? AND mailmessageid = ? AND serverstate IS NOT NULL', [$clientId, $messageId]);
 			$this->db->update('mailmoveitem', ['state' => 'moved', 'reason' => null, 'targetvalidity' => $validity, 'targetuid' => $uid], ['moveid = ?' => (int)$item['moveid'], 'mailmessageid = ?' => $messageId]);
 			$this->db->commit();

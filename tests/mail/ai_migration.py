@@ -185,6 +185,12 @@ try:
     for _ in range(2):
         unchanged = checksums(source)
         check(migrate('status')['pending'] == [] and checksums(source) == unchanged, 'Status after the update pending or not read-only')
+    # The application of this checkout needs every migration of the current catalog (also a transition in
+    # development), as an installation takes the later updates before it runs the new code.
+    shutil.rmtree(catalog)
+    shutil.copytree(ROOT/'install/config/migrations', catalog)
+    migrate('apply')
+    check(migrate('status')['pending'] == [], 'Pending after taking the installation on to the current catalog')
 
     check(source.sql('SELECT mailmessageid, state, checked FROM mailai ORDER BY mailmessageid').splitlines() == [f"{ids['shared']}\twaiting\tNULL", f"{ids['foreign']}\tdone\t2026-12-01 10:00:00"],
           '024 takes over the time of existing results only')
@@ -238,8 +244,8 @@ try:
     check(migrate('status', restored_config)['pending'] == [] and checksums(restored) == sums, 'Restored migration status pending or not read-only')
     check(restored.php('state', json.dumps(ids)) == state, 'Releases, pending checks or what each user gets differ after the restore')
 
-    # 10. Schema: updated and restored installation, both taken on to the current catalog (also a transition in
-    #     development), and a fresh installation agree.
+    # 10. Schema: updated and restored installation, both already at the current catalog (applying it again changes
+    #     nothing), and a fresh installation agree.
     shutil.rmtree(catalog)
     shutil.copytree(ROOT/'install/config/migrations', catalog)
     for server_config in [config, restored_config]:

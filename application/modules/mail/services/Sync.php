@@ -220,6 +220,7 @@ class Mail_Service_Sync
 		// While a folder is still importing, its new copies bring the server's read state along; the comparison of the
 		// stored ones follows once the folder is complete, so an import does not compare the growing folder in every run.
 		if ($mailbox['type'] === 'personal' && $counts['pending'] === 0 && microtime(true) < $deadline - 10) $counts['adopted'] = $this->adopt($imap, $mailbox, $folder, $state);
+		if (microtime(true) < $deadline - 10) $this->deleted($imap, $mailbox, $folder, $state, (bool)$changes);
 		$where = ['clientid = ?' => (int)$mailbox['clientid'], 'id = ?' => (int)$folder['id']];
 		$importing = $counts['pending'] > 0;
 		$this->db->update('mailfolder', ['syncstatus' => $importing ? 'importing' : 'ok', 'failures' => 0,
@@ -422,7 +423,7 @@ class Mail_Service_Sync
 			$this->db->beginTransaction();
 			try {
 				$this->db->insert('mailmessagesource', ['clientid' => $clientId, 'mailboxid' => $mailboxId, 'sourcekey' => $key, 'mailmessageid' => $id, 'created' => gmdate('Y-m-d H:i:s')]);
-				$this->db->update('mailmessage', ['folder' => $name, 'uidvalidity' => $validity, 'uid' => $uid, 'serverremoved' => null], ['clientid = ?' => $clientId, 'id = ?' => $id]);
+				$this->db->update('mailmessage', ['folder' => $name, 'uidvalidity' => $validity, 'uid' => $uid, 'serverremoved' => null, 'serverdeleted' => null], ['clientid = ?' => $clientId, 'id = ?' => $id]);
 				// A change made for the earlier location (also in another folder) is never written to the new one.
 				$this->cancel($clientId, [$id]);
 				$this->db->commit();
@@ -612,6 +613,58 @@ class Mail_Service_Sync
 		$this->db->update('mailfolder', ['flagmodseq' => $state['highestmodseq'], 'flagsync' => $now], ['clientid = ?' => $clientId, 'id = ?' => (int)$folder['id']]);
 		return $changed;
 	}
+
+	/**
+	 * Records which stored messages of one folder another client marked \Deleted without expunging them (serverdeleted),
+	 * from one complete read-only search in the folder opened with EXAMINE (again after a SELECT for read state changes):
+	 * marks the listed UIDs, clears the mark of stored UIDs below UIDNEXT that are no longer listed (also undeleted
+	 * elsewhere) and records the time of the check (deletedsync), all in one transaction; a refused search or any failure
+	 * writes nothing and keeps the earlier time. A changed UIDVALIDITY only makes the state unknown (deletedsync NULL)
+	 * until the next run; without UIDNEXT nothing is cleared and the time stays. Only the location of this tenant,
+	 * mailbox, folder and UIDVALIDITY is touched, never the server.
+	 */
+	private function deleted(DEEC_Mail_Imap $imap, array $mailbox, array $folder, array $state, bool $selected): void
+	{
+		$clientId = (int)$mailbox['clientid'];
+		$mailboxId = (int)$mailbox['id'];
+		$where = ['clientid = ?' => $clientId, 'mailboxid = ?' => $mailboxId, 'id = ?' => (int)$folder['id']];
+		$validity = $state['uidvalidity'];
+		if ($selected) $state = $imap->examine($folder['name']);
+		if ($state['uidvalidity'] !== $validity || ($folder['uidvalidity'] !== null && (int)$folder['uidvalidity'] !== $validity)) {
+			$this->db->update('mailfolder', ['deletedsync' => null], $where);
+			return;
+		}
+		$checked = gmdate('Y-m-d H:i:s');
+		$server = $imap->deleted();
+		if ($server === null) return;
+		$listed = array_flip($server);
+		$location = 'clientid = ? AND mailboxid = ? AND folder = ? AND uidvalidity = ? AND serverremoved IS NULL';
+		$bind = [$clientId, $mailboxId, $folder['name'], $validity];
+		$this->db->beginTransaction();
+		try {
+			foreach (array_chunk($server, self::CHUNK) as $batch) {
+				$this->db->query('UPDATE mailmessage SET serverdeleted = ? WHERE ' . $location . ' AND serverdeleted IS NULL AND uid IN (' . implode(',', $batch) . ')', array_merge([$checked], $bind));
+			}
+			if ($state['uidnext'] !== null) {
+				$cleared = [];
+				foreach ($this->db->fetchAll('SELECT id, uid FROM mailmessage WHERE ' . $location . ' AND serverdeleted IS NOT NULL AND uid < ?', array_merge($bind, [$state['uidnext']])) as $row) {
+					if (!isset($listed[(int)$row['uid']])) $cleared[] = (int)$row['id'];
+				}
+				foreach (array_chunk($cleared, self::CHUNK) as $batch) {
+					$this->db->query('UPDATE mailmessage SET serverdeleted = NULL WHERE clientid = ? AND mailboxid = ? AND id IN (' . implode(',', $batch) . ')', [$clientId, $mailboxId]);
+				}
+			}
+			$this->checking();
+			if ($state['uidnext'] !== null) $this->db->update('mailfolder', ['deletedsync' => $checked], $where);
+			$this->db->commit();
+		} catch (Throwable $exception) {
+			$this->db->rollBack();
+			throw $exception;
+		}
+	}
+
+	// Called inside the transaction of deleted() before it commits; tests override it to prove that a failure writes nothing.
+	protected function checking(): void {}
 
 	// Messages still without search text (NULL), found through the index search_pending (migration 012): a complete index
 	// costs one index lookup per start, not a scan of the message table. No order is needed, every message is reached.

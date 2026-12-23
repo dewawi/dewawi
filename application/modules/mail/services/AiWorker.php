@@ -373,7 +373,7 @@ final class Mail_Service_AiWorker
 		$auto = $job['origin'] === 'auto';
 		$row = $this->db->fetchRow('SELECT m.id AS message, m.mailboxid = a.mailboxid AND m.rawsha256 = a.rawsha256 AS same, b.deleted = 0 AS mailbox, '
 			. ($auto ? "b.aimode = 'auto'" : "b.aimode IN ('manual', 'auto')") . ' AND ' . Mail_Service_Ai::released('b') . " AS covered,"
-			. " m.folder = 'INBOX' OR m.folder IS NULL AND b.type = 'shared' AS inbox, m.serverremoved IS NULL AS present, b.type = 'personal' OR m.workstate IN ('open', 'progress') AS unhandled,"
+			. " m.folder = 'INBOX' OR m.folder IS NULL AND b.type = 'shared' AS inbox, m.serverremoved IS NULL AND m.serverdeleted IS NULL AS present, b.type = 'personal' OR m.workstate IN ('open', 'progress') AS unhandled,"
 			. ' EXISTS (SELECT 1 FROM mailboxuser e JOIN user eu ON eu.id = e.userid AND eu.clientid = e.clientid AND eu.activated = 1 AND eu.deleted = 0'
 			. " WHERE e.clientid = m.clientid AND e.mailboxid = m.mailboxid AND e.userid = a.requestedby AND (b.type = 'shared' AND e.canwork = 1 OR b.type = 'personal' AND b.owneruserid = a.requestedby)) AS editor,"
 			. " EXISTS (SELECT 1 FROM mailaibulk k WHERE k.id = a.bulkid AND k.state = 'active') AS bulk"

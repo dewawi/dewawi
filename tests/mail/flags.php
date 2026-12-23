@@ -34,7 +34,7 @@ $run = static function (int $id, int $client = 1, array $limits = []) use ($db, 
 	$result = (new Mail_Service_Sync($db, $limits))->run($client, $id, microtime(true) + 60);
 	$state = $protocol();
 	foreach ($state['log'] as $entry) {
-		if ($entry['listener'] === 'main' && !preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|(EXAMINE|SELECT) "INBOX"( \(CONDSTORE\))?|(LIST|LSUB) "" "\*"|UID SEARCH (ALL|UNSEEN|UID [0-9]+:\*)'
+		if ($entry['listener'] === 'main' && !preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|(EXAMINE|SELECT) "INBOX"( \(CONDSTORE\))?|(LIST|LSUB) "" "\*"|UID SEARCH (ALL|UNSEEN|DELETED|UID [0-9]+:\*)'
 			. '|UID FETCH [0-9,]+ \((UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\])( (UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\]))*\)|UID STORE [0-9]+(,[0-9]+)* [+-]FLAGS\.SILENT \(\\\\Seen\)|LOGOUT|NOOP)$/D', $entry['command'])) $unsafe[] = $entry['command'];
 	}
 	array_push($unsafe, ...array_column($state['violations'], 'command'));
@@ -114,7 +114,7 @@ $client('personal', [['seen', 5], ['unseen', 1]]);
 $uidnext = $db->fetchOne('SELECT uidnext FROM mailfolder WHERE mailboxid = ?', [$personal]);
 $result = $run($personal);
 check($result['adopted'] === 2 && $stores() === [] && $localSeen($personal, 51) === [4, 5, 6], 'Read and unread in another client: adopted: ' . json_encode($result));
-check(array_values(preg_grep('/^UID SEARCH /', $commands())) === ['UID SEARCH UID 7:*', 'UID SEARCH UNSEEN'], 'Flag changes found without new messages: ' . json_encode($commands()));
+check(array_values(preg_grep('/^UID SEARCH /', $commands())) === ['UID SEARCH UID 7:*', 'UID SEARCH UNSEEN', 'UID SEARCH DELETED'], 'Flag changes found without new messages: ' . json_encode($commands()));
 check(!preg_grep('/BODY\.PEEK|^UID FETCH/', $commands()) && $db->fetchOne('SELECT uidnext FROM mailfolder WHERE mailboxid = ?', [$personal]) === $uidnext, 'Nothing downloaded; UIDNEXT and count unchanged');
 $client('personal', [['read', 3]]);
 check($run($personal)['adopted'] === 1 && $localSeen($personal, 51) === [3, 4, 5, 6] && $flags('personal')['3'] === ['\\Flagged', '\\Seen'], 'Opened in another client: adopted, older message included');

@@ -69,7 +69,7 @@ try:
     make_pki(work/'pki')
     listeners = {'main': ('tls', 'valid'), 'starttls': ('starttls', 'valid'), 'plain': ('plain', 'valid'), 'wrongname': ('tls', 'wrongname'), 'expired': ('tls', 'expired'), 'attacker': ('tls', 'valid'), 'thunderbird': ('tls', 'valid')}
     ports = {name: free_port() for name in [*listeners, 'closed']}
-    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile', 'incremental', 'tenant', 'bulk', 'huge', 'many', 'imapflags', 'personal', 'teamflags', 'tenantflags', 'largeflags', 'folders', 'teamfolders', 'proof', 'proofother', 'bigfolders', 'work', 'workbig', 'workpersonal', 'compose', 'composecopy', 'composeother', 'ai', 'aiother', 'aipersonal', 'aipersonalother', 'move', 'moveshared', 'moveother', 'moveflow', 'moveflowshared', 'groupflow', 'groupflowshared', 'trip'] + (['large', 'perffolders'] + [f'perf{i}' for i in range(50)] if performance else [])}
+    accounts = {name: {'user': f'{name}@mail.test', 'password': 'Pä ss"{w}\\ ' + secrets.token_hex(8) + ' 🔑'} for name in ['client', 'owner', 'shared', 'reconcile', 'incremental', 'tenant', 'bulk', 'huge', 'many', 'imapflags', 'personal', 'teamflags', 'tenantflags', 'largeflags', 'folders', 'teamfolders', 'proof', 'proofother', 'bigfolders', 'work', 'workbig', 'workpersonal', 'compose', 'composecopy', 'composeother', 'ai', 'aiother', 'aipersonal', 'aipersonalother', 'move', 'moveshared', 'moveother', 'moveflow', 'moveflowshared', 'groupflow', 'groupflowshared', 'trip', 'delown', 'delteam', 'delforeign'] + (['large', 'perffolders'] + [f'perf{i}' for i in range(50)] if performance else [])}
     # The longest storable mailbox password (DEEC_Mail_Credentials::MAX_PASSWORD bytes), multibyte.
     pad = 725 - len(accounts['reconcile']['password'].encode())
     accounts['reconcile']['password'] += 'ü' * (pad // 2) + 'x' * (pad % 2)
@@ -136,6 +136,8 @@ try:
     subprocess.run(['php', str(root/'tests/mail/triage.php')], check=True, env=env)
     # Moving messages on the mail server: rights, lists, server effect, move back and failures (E4.3).
     subprocess.run(['php', str(root/'tests/mail/move.php')], check=True, env=env)
+    # Messages another program marked for deletion on the server: read-only detection, hiding, undelete, no move (M-02d-3a).
+    subprocess.run(['php', str(root/'tests/mail/deleted.php')], check=True, env=env)
     # Open matters decided by people, deadlines and follow-ups.
     subprocess.run(['php', str(root/'tests/mail/follow.php')], check=True, env=env)
     # The start view: first matters and counts per rank for 400 new mails on 20,000 existing ones.

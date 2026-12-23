@@ -26,7 +26,7 @@ $readOnly = static function () use ($protocol): bool {
 	$state = $protocol();
 	foreach ($state['log'] as $entry) {
 		if ($entry['listener'] === 'thunderbird') continue;
-		if (!preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|EXAMINE "INBOX"|LIST "" "\*"|LSUB "" "\*"|UID SEARCH ALL|UID SEARCH UID [0-9]+:\*|UID FETCH [0-9,]+ \((UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\])( (UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\]))*\)|LOGOUT|NOOP)$/D', $entry['command'])) return false;
+		if (!preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|EXAMINE "INBOX"|LIST "" "\*"|LSUB "" "\*"|UID SEARCH ALL|UID SEARCH DELETED|UID SEARCH UID [0-9]+:\*|UID FETCH [0-9,]+ \((UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\])( (UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\]))*\)|LOGOUT|NOOP)$/D', $entry['command'])) return false;
 	}
 	return $state['violations'] === [];
 };
@@ -177,7 +177,7 @@ $inc = $mailbox(['name' => 'Incremental', 'imapuser' => $accounts['incremental']
 $own($inc, $accounts['incremental']['password']);
 $folderOf = static fn(int $id) => $db->fetchRow('SELECT * FROM mailfolder WHERE mailboxid = ?', [$id]);
 $commands = static fn() => array_values(array_map(static fn($entry) => $entry['command'], array_filter($protocol()['log'], static fn($entry) => $entry['listener'] === 'main')));
-$searches = static fn() => array_values(preg_grep('/^UID SEARCH /', $commands()));
+$searches = static fn() => array_values(preg_grep('/^UID SEARCH (?!DELETED$)/', $commands()));
 $fetches = static fn() => array_values(preg_grep('/^UID FETCH /', $commands()));
 $run = static function (int $id, array $limits = []) use ($sync): array { imapControl(['op' => 'reset']); return $sync($id, $limits); };
 // Local copies of the current server UIDs: stored messages and skipped server copies.
@@ -445,6 +445,16 @@ $pending = $cli('run');
 check($pending['code'] === 0 && $pending['json'] === ['mode' => 'run', 'status' => 'schema_pending'] && $pending['error'] === '' && $db->fetchRow('SELECT * FROM mailworker') === $beat,
 	'Pending database update: no run, no heartbeat, no error: ' . $pending['output'] . $pending['error']);
 $db->query('ALTER TABLE mailworker ADD COLUMN filecursor int(11) DEFAULT NULL');
+// The same before 1.2.2-1.3.0/002: without either column for marks of another mail program the worker retrieves and
+// marks nothing, so no mark is half done.
+foreach (['mailmessage' => 'serverdeleted', 'mailfolder' => 'deletedsync'] as $table => $column) {
+	$db->query("ALTER TABLE $table DROP COLUMN $column");
+	$tables = $db->fetchAll('CHECKSUM TABLE mailmessage, mailfolder, mailworker');
+	$pending = $cli('run');
+	check($pending['code'] === 0 && $pending['json'] === ['mode' => 'run', 'status' => 'schema_pending'] && $pending['error'] === '' && $db->fetchAll('CHECKSUM TABLE mailmessage, mailfolder, mailworker') === $tables,
+		"Pending database update without $table.$column: no run, nothing written, no error: " . $pending['output'] . $pending['error']);
+	$db->query("ALTER TABLE $table ADD COLUMN $column datetime DEFAULT NULL");
+}
 
 // --- Worker scheduling: requests first, regular retrievals before imports, imports in slices within one start ---
 $bulk = $mailbox(['name' => 'Bulk', 'imaphost' => '127.0.0.1', 'imapuser' => $accounts['bulk']['user'], 'credentialsource' => 'imap']);

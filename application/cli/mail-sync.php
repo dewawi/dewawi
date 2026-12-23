@@ -53,7 +53,7 @@ try {
 		exit(0);
 	}
 	// While the database update of the installed code is pending, the worker retrieves and counts nothing (see the catch).
-	$db->fetchOne('SELECT m.filecount, w.filecursor FROM mailmessage m, mailworker w LIMIT 0');
+	$db->fetchOne('SELECT m.filecount, m.serverdeleted, w.filecursor, f.deletedsync FROM mailmessage m, mailworker w, mailfolder f LIMIT 0');
 	// One run at a time; an overlapping cron start ends without work.
 	if ((int)$db->fetchOne('SELECT GET_LOCK(?, 0)', ['dewawi-mail-worker']) !== 1) { echo json_encode(['mode' => 'run', 'status' => 'busy']) . "\n"; exit(0); }
 	$started = microtime(true);

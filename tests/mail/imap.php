@@ -20,7 +20,7 @@ $control(['op' => 'uidvalidity', 'mailbox' => 'client', 'value' => 7]);
 
 // --- Command allowlist ---
 foreach (['CAPABILITY', 'STARTTLS', 'NOOP', 'LOGOUT', 'LOGIN {5}', 'AUTHENTICATE PLAIN', 'AUTHENTICATE PLAIN AGFiAGM=', 'EXAMINE "INBOX"', 'UID SEARCH ALL', 'UID SEARCH UID 5:*', 'UID FETCH 1,2,3 (UID RFC822.SIZE FLAGS INTERNALDATE)', 'UID FETCH 7 (UID BODY.PEEK[])',
-	'EXAMINE "INBOX" (CONDSTORE)', 'UID SEARCH UNSEEN', 'UID FETCH 1,2 (UID FLAGS)'] as $command) check(DEEC_Mail_Imap::allowed($command), 'Read-only command rejected: ' . $command);
+	'EXAMINE "INBOX" (CONDSTORE)', 'UID SEARCH UNSEEN', 'UID SEARCH DELETED', 'UID FETCH 1,2 (UID FLAGS)'] as $command) check(DEEC_Mail_Imap::allowed($command), 'Read-only command rejected: ' . $command);
 // The only changes: opening the INBOX for writing and \Seen on explicitly listed UIDs.
 foreach (['SELECT "INBOX"', 'SELECT "INBOX" (CONDSTORE)', 'UID STORE 1,2 +FLAGS.SILENT (\\Seen)', 'UID STORE 3 -FLAGS.SILENT (\\Seen)'] as $command) check(DEEC_Mail_Imap::allowed($command), 'Read state command rejected: ' . $command);
 foreach (['UID STORE 1 +FLAGS.SILENT (\\Deleted)', 'UID STORE 1 -FLAGS.SILENT (\\Flagged)', 'UID STORE 1 +FLAGS.SILENT (\\Answered)', 'UID STORE 1 FLAGS.SILENT (\\Seen)', 'UID STORE 1:* +FLAGS.SILENT (\\Seen)',

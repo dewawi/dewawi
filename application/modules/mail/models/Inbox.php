@@ -123,7 +123,7 @@ class Mail_Model_Inbox
 			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
 			->joinLeft(['r' => 'mailmessageuser'], $this->db->quoteInto('r.clientid = m.clientid AND r.mailmessageid = m.id AND r.userid = ?', $this->userId), [])
-			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where('m.serverremoved IS NULL')
+			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where('m.serverremoved IS NULL AND m.serverdeleted IS NULL')
 			->where('COALESCE(r.seen, m.seenatimport) = 0')->where($this->visible())->group(['m.mailboxid', 'm.folder']));
 		$counts = [];
 		foreach ($rows as $row) {
@@ -304,10 +304,11 @@ class Mail_Model_Inbox
 		$name = $folder['folder'] ?? Mail_Service_Folders::INBOX;
 		// Imported files have no folder and belong to the INBOX list.
 		$select->where($name === Mail_Service_Folders::INBOX ? '(m.folder = ? OR m.folder IS NULL)' : 'm.folder = ?', $name);
-		// A folder no longer on the server only holds messages marked as removed. Open requests and own ones in progress are
-		// listed also when they left the server, so they can still be done.
+		// A folder no longer on the server only holds messages marked as removed. Messages another program marked for deletion
+		// on the server count as removed. Open requests and own ones in progress are listed also when they left the server, so
+		// they can still be done.
 		$pending = in_array($filter['work'], ['open', 'mine'], true);
-		if (!$filter['removed'] && !$pending && ($folder['serverremoved'] ?? null) === null) $select->where('m.serverremoved IS NULL');
+		if (!$filter['removed'] && !$pending && ($folder['serverremoved'] ?? null) === null) $select->where('m.serverremoved IS NULL AND m.serverdeleted IS NULL');
 		if ($filter['work'] === 'none') $select->where("b.type = 'shared'")->where('m.workstate IS NULL');
 		elseif ($filter['work'] !== '') $select->where("b.type = 'shared'")->where('m.workstate = ?', $filter['work'] === 'mine' ? 'progress' : $filter['work']);
 		if ($filter['work'] === 'mine') $select->where('m.workuserid = ?', $this->userId);
@@ -601,7 +602,7 @@ class Mail_Model_Inbox
 		$led = "(COALESCE(m.mark, '') IN ('important', 'keep') OR m.workby IS NOT NULL OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid IN (0, " . $this->userId . '))'
 			. ' OR EXISTS (SELECT 1 FROM mailmessagelink l WHERE l.clientid = m.clientid AND l.mailmessageid = m.id)'
 			. " OR EXISTS (SELECT 1 FROM mailai a WHERE a.clientid = m.clientid AND a.mailmessageid = m.id AND a.checked IS NOT NULL AND (a.priority = 'dringend' OR a.reply = 'ja' OR $action)))";
-		$candidate = "(COALESCE(r.seen, m.seenatimport) = 0 AND " . self::files() . " = 0 AND (m.folder = 'INBOX' OR m.folder IS NULL) AND m.serverremoved IS NULL"
+		$candidate = "(COALESCE(r.seen, m.seenatimport) = 0 AND " . self::files() . " = 0 AND (m.folder = 'INBOX' OR m.folder IS NULL) AND m.serverremoved IS NULL AND m.serverdeleted IS NULL"
 			. " AND NOT (m.mark <=> 'done') AND NOT (m.workstate <=> 'done'))";
 		// The latest by receipt as the list orders it (a retrieval may store the newest first), the ID only between equal times.
 		$latest = "SUBSTRING_INDEX(MAX(IF($candidate, CONCAT(COALESCE(m.receivedutc, ''), '#', LPAD(m.id, 20, '0')), NULL)), '#', -1)";
@@ -867,7 +868,7 @@ class Mail_Model_Inbox
 		if (!$open) $select->columns(['sortreceived' => 'm.receivedutc']);
 		if ($anchor !== null) $open ? $select->having($this->beyond($anchor, $filter, true)) : $select->where($this->beyond($anchor, $filter, false));
 		$rows = $this->db->fetchAll($this->worker($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'attachmentcount' => new Zend_Db_Expr(self::files()), 'm.parsestatus',
-			'm.serverremoved', 'm.folder', 'm.uid', 'm.uidvalidity', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
+			'm.serverremoved', 'm.serverdeleted', 'm.folder', 'm.uid', 'm.uidvalidity', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
 			'aireleased' => $this->aiReleased(), 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
 			// Messages without a state: the latest stored in DEWAWI first, so one retrieved late with an old server date is found.
 			->order($this->ordered($open, $filter, ($anchor[0] ?? '') === 'before'))->limit($limit, $offset));
@@ -1425,7 +1426,7 @@ class Mail_Model_Inbox
 		if ($kind === null || !$mailboxes) return null;
 		// One mailbox keeps the query of its own list (m.mailboxid = ?), so its plan stays the same.
 		$single = count($mailboxes) === 1 ? (int)array_key_first($mailboxes) : null;
-		$select = $this->scoped($single, null, ['aistate' => $kind] + $filter, $zone)->where('m.serverremoved IS NULL')->where("b.type = 'shared' OR m.folder = ?", Mail_Service_Folders::INBOX);
+		$select = $this->scoped($single, null, ['aistate' => $kind] + $filter, $zone)->where('m.serverremoved IS NULL AND m.serverdeleted IS NULL')->where("b.type = 'shared' OR m.folder = ?", Mail_Service_Folders::INBOX);
 		if ($single === null) $select->where('m.mailboxid IN (?)', array_keys($mailboxes));
 		if ($kind === 'failed') $select->where($kept ? 'ais.error IN (?)' : "COALESCE(ais.error, '') NOT IN (?)", self::BULK_KEPT);
 		return $select;
@@ -1622,7 +1623,7 @@ class Mail_Model_Inbox
 		$reviewed = $boxes ? $this->db->fetchOne('SELECT MAX(reviewed) FROM mailreview WHERE clientid = ? AND userid = ? AND mailboxid IN (' . implode(',', $boxes) . ')', [$this->clientId, $this->userId]) : null;
 		$older = $filter['since'] ? (int)$this->db->fetchOne($this->scoped($mailboxId, $folder, ['since' => false] + $filter, $zone)->columns(['total' => new Zend_Db_Expr('COUNT(*)')])) - array_sum($ranks) : 0;
 		$unchecked = Mail_Service_Ai::enabled($this->clientId) ? array_map('intval', $this->db->fetchPairs((clone $select)->columns(['m.mailboxid', 'total' => new Zend_Db_Expr('COUNT(*)')])
-			->where($this->aiExpected())->where("ait.id IS NULL OR ait.state = 'discarded' AND ait.checked IS NULL")->where('m.serverremoved IS NULL')->group('m.mailboxid'))) : [];
+			->where($this->aiExpected())->where("ait.id IS NULL OR ait.state = 'discarded' AND ait.checked IS NULL")->where('m.serverremoved IS NULL AND m.serverdeleted IS NULL')->group('m.mailboxid'))) : [];
 		$upto = (int)$this->db->fetchOne($this->scoped($mailboxId, $folder, ['view' => '', 'since' => false] + $filter, $zone)->columns(['upto' => new Zend_Db_Expr('COALESCE(MAX(m.id), 0)')]));
 		return ['ranks' => $ranks, 'upto' => $upto, 'older' => $older, 'reviewed' => $reviewed ?: null, 'unchecked' => $unchecked];
 	}
@@ -1875,7 +1876,7 @@ class Mail_Model_Inbox
 	private function moveScope(array $place, array $filter, DateTimeZone $zone): Zend_Db_Select
 	{
 		return $this->scoped($place['folder'] === null ? $place['id'] : null, $place['folder'], $filter, $zone)
-			->where('m.mailboxid = ?', $place['id'])->where('m.folder = ?', $place['source'])->where('m.serverremoved IS NULL')->where('m.uid IS NOT NULL AND m.uidvalidity IS NOT NULL');
+			->where('m.mailboxid = ?', $place['id'])->where('m.folder = ?', $place['source'])->where('m.serverremoved IS NULL AND m.serverdeleted IS NULL')->where('m.uid IS NOT NULL AND m.uidvalidity IS NOT NULL');
 	}
 
 	/**
@@ -1975,8 +1976,10 @@ class Mail_Model_Inbox
 		$mailboxId = (int)$message['mailboxid'];
 		return $this->moveLocked($mailboxId, $token, function () use ($id, $role, $token, $mailboxId, $at): int {
 			if (!Mail_Service_Move::allowed($this->db, $this->clientId, $mailboxId, $this->userId)) throw new RuntimeException('MAIL_DENIED', 403);
-			$message = $this->db->fetchRow('SELECT folder, uid, uidvalidity, serverremoved FROM mailmessage WHERE clientid = ? AND id = ?', [$this->clientId, $id]);
+			$message = $this->db->fetchRow('SELECT folder, uid, uidvalidity, serverremoved, serverdeleted FROM mailmessage WHERE clientid = ? AND id = ?', [$this->clientId, $id]);
 			if ($message['folder'] === null || $message['uid'] === null || $message['uidvalidity'] === null || $message['serverremoved'] !== null) throw new DomainException('MAIL_MOVE_NONE');
+			// Marked for deletion by another program: a move would carry the mark along, so the message stays where it is.
+			if ($message['serverdeleted'] !== null) throw new DomainException('MAIL_MOVE_DELETED');
 			if ($at !== null && !hash_equals(self::at($message), $at)) throw new DomainException('MAIL_MOVE_CHANGED');
 			$target = Mail_Service_Move::targets($this->db, $this->clientId, $mailboxId)[$role] ?? null;
 			if (!$target || $target['name'] === $message['folder']) throw new RuntimeException('MAIL_NOT_FOUND', 404);
@@ -2010,7 +2013,7 @@ class Mail_Model_Inbox
 	private function moveLeftSelect(): string
 	{
 		return "SELECT i.mailmessageid FROM mailmoveitem i JOIN mailmessage m ON m.clientid = i.clientid AND m.id = i.mailmessageid WHERE i.moveid = ? AND i.state = 'moved'"
-			. ' AND m.folder = ? AND m.uidvalidity = i.targetvalidity AND m.uid = i.targetuid AND m.serverremoved IS NULL';
+			. ' AND m.folder = ? AND m.uidvalidity = i.targetvalidity AND m.uid = i.targetuid AND m.serverremoved IS NULL AND m.serverdeleted IS NULL';
 	}
 
 	private function moveLeft(array $job): bool
@@ -2046,7 +2049,7 @@ class Mail_Model_Inbox
 		$total = 0;
 		foreach (array_chunk($ids, 1000) as $batch) {
 			$total += $this->db->query("INSERT INTO mailmoveitem (moveid, clientid, mailmessageid, uidvalidity, uid, state) SELECT ?, clientid, id, uidvalidity, uid, 'pending' FROM mailmessage"
-				. ' WHERE clientid = ? AND mailboxid = ? AND folder = ? AND serverremoved IS NULL AND uid IS NOT NULL AND uidvalidity IS NOT NULL AND id IN (' . implode(',', array_map('intval', $batch)) . ')',
+				. ' WHERE clientid = ? AND mailboxid = ? AND folder = ? AND serverremoved IS NULL AND serverdeleted IS NULL AND uid IS NOT NULL AND uidvalidity IS NOT NULL AND id IN (' . implode(',', array_map('intval', $batch)) . ')',
 				[$job, $this->clientId, $mailboxId, $source])->rowCount();
 		}
 		if (!$total) throw new DomainException('MAIL_MOVE_NONE');
@@ -2094,7 +2097,7 @@ class Mail_Model_Inbox
 	public function moveTargets(array $message): array
 	{
 		$mailboxId = (int)$message['mailboxid'];
-		$movable = $message['folder'] !== null && $message['uid'] !== null && $message['serverremoved'] === null && Mail_Service_Move::allowed($this->db, $this->clientId, $mailboxId, $this->userId);
+		$movable = $message['folder'] !== null && $message['uid'] !== null && $message['serverremoved'] === null && $message['serverdeleted'] === null && Mail_Service_Move::allowed($this->db, $this->clientId, $mailboxId, $this->userId);
 		$targets = $movable ? array_keys(array_filter(Mail_Service_Move::targets($this->db, $this->clientId, $mailboxId), static fn(array $target) => $target['name'] !== $message['folder'])) : [];
 		return ['targets' => $targets, 'token' => bin2hex(random_bytes(16))];
 	}

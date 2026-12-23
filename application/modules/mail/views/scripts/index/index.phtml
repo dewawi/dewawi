@@ -222,7 +222,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	</div>
 	<?php endif; ?>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_gone' => 'info', 'move_mixed' => 'warning', 'review_narrowed' => 'warning', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning'][$this->notice] ?? 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_deleted' => 'warning', 'move_gone' => 'info', 'move_mixed' => 'warning', 'review_narrowed' => 'warning', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning'][$this->notice] ?? 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 <?php
 // Outcome of the user's Mit KI prüfen: requested new and again, already queued, not requested.
 $checked = $this->checked;
@@ -454,7 +454,7 @@ $listed = array_merge($first, $rows);
 // filter and page stay. The bar appears once a row is ticked (always without scripts).
 $move = $this->move;
 $moving = $move && $move['count'] > 0 && $listed;
-$shown = $moving ? array_map(static fn(array $row) => (int)$row['id'], array_filter($listed, static fn(array $row) => (int)$row['mailboxid'] === $move['mailbox'] && $row['folder'] === $move['source'] && !$row['serverremoved'])) : [];
+$shown = $moving ? array_map(static fn(array $row) => (int)$row['id'], array_filter($listed, static fn(array $row) => (int)$row['mailboxid'] === $move['mailbox'] && $row['folder'] === $move['source'] && !$row['serverremoved'] && !$row['serverdeleted'])) : [];
 $checkable = $listed ? array_filter($this->checkable, static fn(array $check) => in_array($check['kind'], ['new', 'repeat'], true)) : [];
 $asking = (bool)$checkable;
 $picking = $moving || $asking;
@@ -506,7 +506,7 @@ $acts = function (array $row) use ($e, $placeParam, $state, $pageState, $outgoin
 	$icon = static fn(string $name) => '<svg class="dw-btn__icon" aria-hidden="true" focusable="false"><use href="#mail-icon-' . $name . '"></use></svg>';
 	$html = '';
 	$tidying = isset($row['tidykind']);
-	if (!$tidying && !$outgoing && !$row['serverremoved'] && ($this->replyable[(int)$row['mailboxid']] ?? false)) {
+	if (!$tidying && !$outgoing && !$row['serverremoved'] && !$row['serverdeleted'] && ($this->replyable[(int)$row['mailboxid']] ?? false)) {
 		$rank = (int)($row['openrank'] ?? 0);
 		$hint = $this->hints[$id] ?? null;
 		// A matter that waits for our reply, also when it is due or urgent; after an answer while we waited, that answer.
@@ -516,7 +516,7 @@ $acts = function (array $row) use ($e, $placeParam, $state, $pageState, $outgoin
 			. '?' . http_build_query(['kind' => 'reply', 'source' => (int)($row['answerid'] ?? $id)])) . '" title="' . $e($label) . '" aria-label="' . $e($label . ': ' . $subject) . '" data-mail-act="reply">' . $icon('reply') . '<span class="dw-mail-sr">' . $e($label) . '</span></a>';
 	}
 	$move = $this->rowMoves[(int)$row['mailboxid']] ?? null;
-	$targets = $move && $row['folder'] !== null && $row['uid'] !== null && $row['uidvalidity'] !== null && !$row['serverremoved']
+	$targets = $move && $row['folder'] !== null && $row['uid'] !== null && $row['uidvalidity'] !== null && !$row['serverremoved'] && !$row['serverdeleted']
 		? array_keys(array_filter($move['targets'], static fn(string $name) => $name !== $row['folder'])) : [];
 	$targets = array_values(array_intersect(['inbox', 'archive', 'junk', 'trash'], $targets));
 	// A message to tidy up offers its usual way out (more for ticked rows): suspected spam to spam, newsletters and
@@ -560,7 +560,7 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 	$top = $filter['view'] === '' && in_array((int)$row['id'], $firstIds, true);
 	$unpicked = $picking ? $why($row) : null;
 ?>
-				<tr class="<?php echo $isUnread ? 'is-unread' : ''; ?><?php echo $row['serverremoved'] ? ' is-removed' : ''; ?><?php echo $request; ?>" data-mail-row="<?php echo (int)$row['id']; ?>">
+				<tr class="<?php echo $isUnread ? 'is-unread' : ''; ?><?php echo $row['serverremoved'] || $row['serverdeleted'] ? ' is-removed' : ''; ?><?php echo $request; ?>" data-mail-row="<?php echo (int)$row['id']; ?>">
 					<?php if ($picking): ?><td class="dw-mail-list__pick"><?php if ($pickable($row)): ?><input type="checkbox" form="<?php echo $e($pickForm); ?>" name="pick[]" value="<?php echo (int)$row['id']; ?>"<?php echo in_array((int)$row['id'], $shown, true) ? ' data-mail-move' : ''; ?><?php echo isset($checkable[(int)$row['id']]) ? ' data-mail-ai-kind="' . $e($checkable[(int)$row['id']]['kind']) . '"' : ''; ?> aria-label="<?php echo $e(sprintf($this->translate('MAIL_MOVE_PICK'), trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT'))); ?>"><?php if (isset($checkable[(int)$row['id']])): ?><input type="hidden" form="<?php echo $e($pickForm); ?>" name="seen[<?php echo (int)$row['id']; ?>]" value="<?php echo $e($checkable[(int)$row['id']]['seen']); ?>"><?php endif; ?><?php elseif ($unpicked !== null): ?><input type="checkbox" disabled aria-label="<?php echo $e(sprintf($this->translate('MAIL_MOVE_PICK'), trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT'))); ?>" aria-describedby="mail-why-<?php echo (int)$row['id']; ?>"><?php endif; ?></td><?php endif; ?>
 					<?php if ($outgoing): ?>
 					<td class="dw-mail-list__from" data-label="<?php echo $e($this->translate('MAIL_TO')); ?>"><?php echo $e($first ? (($first['name'] ?? '') !== '' ? $first['name'] : ($first['address'] ?? '')) : $this->translate('MAIL_NO_RECIPIENT')); ?>
@@ -575,7 +575,7 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 						<a href="<?php echo $e($view); ?>"><?php echo $e(trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></a>
 						<?php if ($top) echo $badge($row); ?>
 						<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-badge" title="<?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?>">📎 <?php echo (int)$row['attachmentcount']; ?></span><?php endif; ?>
-						<?php if ($row['serverremoved']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_REMOVED')); ?></span><?php endif; ?>
+						<?php if ($row['serverremoved']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_REMOVED')); ?></span><?php elseif ($row['serverdeleted']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_DELETED')); ?></span><?php endif; ?>
 						<?php if ($multiple && $this->mailboxId === null): ?><span class="dw-mail-muted dw-mail-inline-text">· <?php echo $e($row['mailbox']); ?></span><?php endif; ?>
 						<?php // The other visible messages of its conversation (Mail_Model_Inbox::conversations()), listed on the message page. ?>
 						<?php if (($others = (int)($this->conversations[(int)$row['id']] ?? 0)) > 0): ?><a class="dw-mail-inline-text dw-mail-thread-more" href="<?php echo $e($view . '#mail-thread'); ?>" data-mail-thread-more><?php echo $e(sprintf($this->translate($others === 1 ? 'MAIL_THREAD_MORE_ONE' : 'MAIL_THREAD_MORE'), $others)); ?></a><?php endif; ?>
@@ -692,7 +692,7 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 // filter: a message kept meanwhile is not moved). The list below leaves them out (Mail_Model_Inbox::rest()).
 $tidyFirst = $this->tidyFirst;
 $tidyMove = $this->tidyMove && $this->tidyMove['count'] > 0 ? $this->tidyMove : null;
-$tidyIds = $tidyMove ? array_map(static fn(array $row) => (int)$row['id'], array_filter($tidyFirst, static fn(array $row) => (int)$row['mailboxid'] === $tidyMove['mailbox'] && $row['folder'] === $tidyMove['source'] && !$row['serverremoved'])) : [];
+$tidyIds = $tidyMove ? array_map(static fn(array $row) => (int)$row['id'], array_filter($tidyFirst, static fn(array $row) => (int)$row['mailboxid'] === $tidyMove['mailbox'] && $row['folder'] === $tidyMove['source'] && !$row['serverremoved'] && !$row['serverdeleted'])) : [];
 if ($tidyFirst): ?>
 <section class="dw-mail-groups" aria-labelledby="mail-groups-title" data-mail-groups>
 	<div class="dw-mail-section-head">

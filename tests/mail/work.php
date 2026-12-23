@@ -49,7 +49,7 @@ $run = static function (int $id, array $limits = []) use ($db, $protocol, &$writ
 	$result = (new Mail_Service_Sync($db, $limits))->run(1, $id, microtime(true) + 60);
 	$state = $protocol();
 	foreach ($state['log'] as $entry) {
-		if ($entry['listener'] === 'main' && !preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|EXAMINE "(?:[^"\\\\]|\\\\["\\\\])+"( \(CONDSTORE\))?|(LIST|LSUB) "" "\*"|UID SEARCH (ALL|UNSEEN|UID [0-9]+:\*)'
+		if ($entry['listener'] === 'main' && !preg_match('/^(CAPABILITY|AUTHENTICATE \[redacted\]|LOGIN \[redacted\]|EXAMINE "(?:[^"\\\\]|\\\\["\\\\])+"( \(CONDSTORE\))?|(LIST|LSUB) "" "\*"|UID SEARCH (ALL|UNSEEN|DELETED|UID [0-9]+:\*)'
 			. '|UID FETCH [0-9,]+ \((UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\])( (UID|RFC822\.SIZE|FLAGS|INTERNALDATE|BODY\.PEEK\[\]))*\)|LOGOUT|NOOP)$/D', $entry['command'])) $writes[] = $entry['command'];
 	}
 	array_push($writes, ...array_column($state['violations'], 'command'), ...array_column(array_filter($state['stores'], static fn($store) => $store['listener'] === 'main'), 'folder'));

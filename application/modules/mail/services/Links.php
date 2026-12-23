@@ -286,7 +286,7 @@ class Mail_Service_Links
 			->where('s.mailboxid IS NULL OR EXISTS (SELECT 1 FROM mailboxuser su WHERE su.clientid = s.clientid AND su.mailboxid = s.mailboxid AND su.userid = s.userid)')
 			->where('s.id IN (SELECT l.mailsendid FROM mailsendlink l WHERE ' . $db->quoteInto('l.clientid = ?', $this->clientId) . ' AND (' . implode(' OR ', $conditions) . '))')
 			->where('NOT EXISTS (SELECT 1 FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid AND b.deleted = 0 JOIN mailboxuser mu ON mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid'
-				. ' WHERE m.clientid = s.clientid AND m.id = s.mailmessageid AND mu.userid = s.userid AND m.serverremoved IS NULL AND ' . self::visible()
+				. ' WHERE m.clientid = s.clientid AND m.id = s.mailmessageid AND mu.userid = s.userid AND m.serverremoved IS NULL AND m.serverdeleted IS NULL AND ' . self::visible()
 				. ' AND EXISTS (SELECT 1 FROM mailmessagelink l WHERE l.clientid = m.clientid AND l.mailmessageid = m.id AND (' . implode(' OR ', $conditions) . ')))');
 		$utc = static fn(string $day, int $days = 0) => (new DateTimeImmutable($day . ' 00:00:00', $zone))->modify('+' . $days . ' day')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
 		if ($from !== null) $select->where($time . ' >= ?', $utc($from));

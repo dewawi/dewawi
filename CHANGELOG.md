@@ -72,6 +72,13 @@ ersten Migration eröffnet.
 
 ### Fehlerbehebungen
 
+- E-Mail-Posteingang: Nachrichten, die ein anderes E-Mail-Programm wie Thunderbird beim Verschieben in ein anderes
+  Postfach oder beim Löschen nur zum Löschen markiert und noch nicht endgültig entfernt hat, erscheinen nicht mehr in
+  Listen, Zählern, Suche, offenen Vorgängen und automatischen KI-Prüfungen; bisher tauchten sie dort weiter auf. Sie
+  bleiben mit dem Hinweis *Zum Löschen markiert* direkt erreichbar und unter „Auf dem Server gelöschte Nachrichten
+  einbeziehen“ sichtbar, werden nicht verschoben und kehren mit Zuordnungen und Bearbeitungsstand zurück, sobald die
+  Markierung entfernt wird. DEWAWI liest die Markierung nur
+  ([E-Mail-Posteingang](docs/mail-inbox.md#synchronization-rules)).
 - Tastaturbedienung: In Listen, deren Tabelle seitlich scrollt, bleibt die mit der Tabulatortaste erreichte
   Schaltfläche samt Fokusrahmen ganz sichtbar statt am Kartenrand abgeschnitten. Der Link *Lizenz und Quellcode* im
   Editor zeigt beim Fokussieren einen Fokusrahmen.
