@@ -4,7 +4,7 @@
 
 The K4 viewing stream assigned `controller-<internal id>-reconstructed-copy.pdf` independently of the document filename. The view helper returned before its normal iframe, `previewAction` had no K4 fallback, and contact issued files exposed a document link only for a verified original. These separate paths caused the reported inconsistencies.
 
-Copies now use the safe stored document filename. A missing/unsafe stored filename falls back to the controller and visible document number (or just the controller when unnumbered). No file, snapshot, archive metadata or existing immutable PDF is renamed or rewritten. `Rechnung-112326.pdf` for internal ID 59505 is covered solely by generated synthetic invoice data.
+Copies now use the safe stored document filename. A missing/unsafe stored filename falls back to the controller and visible document number (or just the controller when unnumbered). No file, snapshot, archive metadata or existing immutable PDF is renamed or rewritten. `Rechnung-990326.pdf` for internal ID 69505 is covered solely by generated synthetic invoice data.
 
 Normal finalized preview falls back through `DEEC_DocumentReview::openViewingCopy`, just like Download. Preview is inline; Download is an attachment. Both reuse the same permanent protected bytes for the current stored snapshot and locale. AJAX preview returns a normal authenticated `/module/controller/preview/id/<internal id>` URL and normal filename, never a private file path or a protected copy cache URL. Draft preview behavior and MUSTER/SAMPLE remain unchanged.
 

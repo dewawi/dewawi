@@ -69,8 +69,8 @@ try:
                     assert not panel['overflow'] and panel['status'] == 'historical_viewing_copy' and panel['links'] >= 1 and panel['frames'] == 1 and 'action=preview' in panel['preview'] and 'DOCUMENTS_' not in panel['text'], panel
                     print('PASS: historical viewing panel ' + locale + '/' + str(width) + '; normal download and embedded protected preview')
                     browser.navigate((work / ('contact-pdf-panel-' + locale + '.html')).as_uri())
-                    panel = browser.execute("let opened=''; window.open=function(url){opened=url;return {};}; DewawiToolbar.actions.pdf.call(DewawiToolbar,{ids:['59505'],module:'sales',controller:'invoice'},$('<button>')); return {overflow:document.documentElement.scrollWidth>innerWidth,link:document.querySelector('a[href*=download]').getAttribute('href'),history:opened,errors:fixtureErrors,filename:document.querySelector('a[href*=download]').textContent,text:document.body.textContent}")
-                    assert not panel['overflow'] and panel['link'].endswith('/sales/invoice/download/id/59505') and panel['filename']=='Rechnung-112326.pdf' and panel['history']==panel['link'] and not panel['errors'] and 'CONTACTS_' not in panel['text'], panel
+                    panel = browser.execute("let opened=''; window.open=function(url){opened=url;return {};}; DewawiToolbar.actions.pdf.call(DewawiToolbar,{ids:['69505'],module:'sales',controller:'invoice'},$('<button>')); return {overflow:document.documentElement.scrollWidth>innerWidth,link:document.querySelector('a[href*=download]').getAttribute('href'),history:opened,errors:fixtureErrors,filename:document.querySelector('a[href*=download]').textContent,text:document.body.textContent}")
+                    assert not panel['overflow'] and panel['link'].endswith('/sales/invoice/download/id/69505') and panel['filename']=='Rechnung-990326.pdf' and panel['history']==panel['link'] and not panel['errors'] and 'CONTACTS_' not in panel['text'], panel
                     print('PASS: contact PDF link ' + locale + '/' + str(width) + '; stored filename, authorized route and responsive table')
 
         finally:

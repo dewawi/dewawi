@@ -111,9 +111,9 @@ class GobdFilenameFixture extends DEEC_Export_Gobd
 	public function name($number, int $id): string { return $this->documentZipPath('documents', 'sales', 'invoice', ['id' => $id, 'invoiceid' => $number]); }
 }
 $filenames = new GobdFilenameFixture($db, 7, 42);
-exportCheck($filenames->name('110395', 55893) === 'documents/sales/invoice/110395.pdf', 'Visible invoice number was replaced with its internal ID');
-exportCheck($filenames->name('110395', 55894) === 'documents/sales/invoice/110395--id-55894.pdf', 'Duplicate visible number overwrote an entry');
-foreach ([null, '', '../110395', 'a/b', 'a\\b', "x\n.pdf", 'CON', '..', str_repeat('a', 200), 'Ä/23'] as $i => $number) {
+exportCheck($filenames->name('990395', 65893) === 'documents/sales/invoice/990395.pdf', 'Visible invoice number was replaced with its internal ID');
+exportCheck($filenames->name('990395', 65894) === 'documents/sales/invoice/990395--id-65894.pdf', 'Duplicate visible number overwrote an entry');
+foreach ([null, '', '../990395', 'a/b', 'a\\b', "x\n.pdf", 'CON', '..', str_repeat('a', 200), 'Ä/23'] as $i => $number) {
 	$path = $filenames->name($number, 100 + $i);
 	exportCheck(dirname($path) === 'documents/sales/invoice' && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*\.pdf$/D', basename($path)) && str_contains($path, '--id-' . (100 + $i)), 'Unsafe or missing number did not receive a safe ID suffix');
 }
@@ -499,13 +499,13 @@ function exportReviewCandidate(string $module, string $controller, int $id, stri
 	return $candidate;
 }
 foreach (DEEC_DocumentArchive::documents() as $module => $controllers) foreach ($controllers as $controller) {
-	exportDocument($module, $controller, 31, [$controller . 'id' => 110395, 'subtotal' => 100, 'taxes' => 19, 'total' => 119], false);
+	exportDocument($module, $controller, 31, [$controller . 'id' => 990395, 'subtotal' => 100, 'taxes' => 19, 'total' => 119], false);
 	exportSeed($controller . 'pos', ['id' => 31, 'parentid' => 31, 'clientid' => 7, 'price' => 100, 'quantity' => 1, 'taxrate' => 19, 'total' => 119]);
 	exportReviewCandidate($module, $controller, 31, 'first');
 }
 exportReviewCandidate('sales', 'invoice', 31, 'second');
 foreach ([32, 33, 34, 35, 36, 37] as $id) {
-	exportDocument('sales', 'invoice', $id, ['invoiceid' => $id === 32 ? 110395 : 110000 + $id, 'subtotal' => 100, 'taxes' => 19, 'total' => 119], false);
+	exportDocument('sales', 'invoice', $id, ['invoiceid' => $id === 32 ? 990395 : 110000 + $id, 'subtotal' => 100, 'taxes' => 19, 'total' => 119], false);
 	exportSeed('invoicepos', ['id' => $id, 'parentid' => $id, 'clientid' => 7, 'price' => 100, 'quantity' => 1, 'taxrate' => 19, 'total' => 119]);
 	if ($id !== 36) $candidates[$id] = exportReviewCandidate('sales', 'invoice', $id, 'first', $id !== 33);
 }
@@ -548,7 +548,7 @@ foreach ($reviewRows as $row) {
 foreach ([33 => 'missing', 34 => 'invalid', 35 => 'invalid', 36 => 'missing', 37 => 'excluded'] as $id => $status) exportCheck(count(array_filter($reviewRows, static fn(array $row): bool => $row['controller'] === 'invoice' && $row['documentid'] === (string)$id && $row['status'] === $status && $row['zip_path'] === '')) === 1, 'Unpublished, stale, corrupt, missing or deleted PDF was included');
 foreach (['originals/sales/invoice/10011.pdf', 'originals/sales/invoice/10011--id-38.pdf', 'originals/sales/invoice/document--id-39.pdf'] as $path) exportCheck($reviewZip->locateName($path) !== false, 'Duplicate or missing number strategy lost an original');
 $pendingPaths = array_column($pending, 'zip_path');
-exportCheck(count($pendingPaths) === count(array_unique($pendingPaths)) && count(array_filter($pendingPaths, static fn(string $path): bool => str_contains($path, '110395--'))) === 10, 'Review version names do not prefer visible numbers or collide');
+exportCheck(count($pendingPaths) === count(array_unique($pendingPaths)) && count(array_filter($pendingPaths, static fn(string $path): bool => str_contains($path, '990395--'))) === 10, 'Review version names do not prefer visible numbers or collide');
 $afterGobd = $export->export($destination, '2019-01-01', '2021-12-31', true);
 $afterZip = new ZipArchive(); $afterZip->open($destination . $afterGobd);
 foreach (exportCsv($afterZip, 'document_files.csv') as $row) exportCheck($row['pdf_supplied'] === '0' || !in_array($row['documentid'], ['31', '32', '33', '34', '35', '36', '37'], true), 'Pending reviews entered the GoBD original population');

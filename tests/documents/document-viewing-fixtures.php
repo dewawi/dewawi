@@ -50,8 +50,8 @@ recoveryTestInsert('quote', array_replace($pdo->query('SELECT * FROM quote WHERE
 recoveryTestInsert('quotepos', array_replace($pdo->query('SELECT * FROM quotepos WHERE parentid = 601')->fetch(PDO::FETCH_ASSOC), ['id' => 691, 'parentid' => 691]));
 
 // Synthetic equivalent of the reported invoice; no production data is used.
-recoveryTestInsert('invoice', array_replace($pdo->query('SELECT * FROM invoice WHERE id = 603')->fetch(PDO::FETCH_ASSOC), ['id' => 59505, 'invoiceid' => 112326, 'filename' => 'Rechnung-112326.pdf']));
-recoveryTestInsert('invoicepos', array_replace($pdo->query('SELECT * FROM invoicepos WHERE parentid = 603')->fetch(PDO::FETCH_ASSOC), ['id' => 59505, 'parentid' => 59505]));
+recoveryTestInsert('invoice', array_replace($pdo->query('SELECT * FROM invoice WHERE id = 603')->fetch(PDO::FETCH_ASSOC), ['id' => 69505, 'invoiceid' => 990326, 'filename' => 'Rechnung-990326.pdf']));
+recoveryTestInsert('invoicepos', array_replace($pdo->query('SELECT * FROM invoicepos WHERE parentid = 603')->fetch(PDO::FETCH_ASSOC), ['id' => 69505, 'parentid' => 69505]));
 
 $viewingTables = ['documentarchive', 'emailattachment', 'emailmessage', 'emailmessageattachment', 'pricerulepos'];
 foreach (DEEC_DocumentArchive::documents() as $controllers) foreach ($controllers as $controller) $viewingTables = array_merge($viewingTables, [$controller, $controller . 'pos', $controller . 'posset']);
@@ -178,17 +178,17 @@ try {
 		recoveryTestCheck($failure === 'missing' ? !file_exists($originalPath) : file_get_contents($originalPath) === '%PDF-corrupt', 'Viewing repaired or overwrote a registered original');
 	}
 	file_put_contents($originalPath, $originalBytes); touch($originalPath, $viewingFilesBefore[$originalPath][1]);
-	$reportedQuery = ['module' => 'sales', 'controller' => 'invoice', 'id' => 59505];
+	$reportedQuery = ['module' => 'sales', 'controller' => 'invoice', 'id' => 69505];
 	$reportedDownload = recoveryTestDownload($reportedQuery + ['action' => 'download']); viewingCheckMarks($reportedDownload, 'KOPIE');
-	recoveryTestCheck(str_contains($reportedDownload['headers'], 'attachment; filename="Rechnung-112326.pdf"') && !str_contains($reportedDownload['headers'], 'reconstructed-copy') && !str_contains($reportedDownload['headers'], '59505.pdf'), 'Synthetic invoice download lost its stored normal filename');
-	$reportedRecords = glob($base . '/files/documents/.viewing-copies/7/sales/invoice/59505/*/de_DE/v2/copy.json');
+	recoveryTestCheck(str_contains($reportedDownload['headers'], 'attachment; filename="Rechnung-990326.pdf"') && !str_contains($reportedDownload['headers'], 'reconstructed-copy') && !str_contains($reportedDownload['headers'], '69505.pdf'), 'Synthetic invoice download lost its stored normal filename');
+	$reportedRecords = glob($base . '/files/documents/.viewing-copies/7/sales/invoice/69505/*/de_DE/v2/copy.json');
 	$reportedReceipt = file_get_contents($reportedRecords[0]); $reportedCopy = recoveryJsonFile($reportedRecords[0]); $reportedCopyPath = dirname($reportedRecords[0]) . '/' . $reportedCopy['sha256'] . '.pdf'; $reportedCopyState = [hash_file('sha256', $reportedCopyPath), filemtime($reportedCopyPath)];
 	$reportedPreview = recoveryTestDownload($reportedQuery + ['action' => 'preview']);
-	recoveryTestCheck($reportedPreview['code'] === 200 && $reportedPreview['bytes'] === $reportedDownload['bytes'] && str_contains($reportedPreview['headers'], 'inline; filename="Rechnung-112326.pdf"') && str_contains($reportedPreview['headers'], 'nosniff') && str_contains($reportedPreview['headers'], 'sandbox;'), 'Normal inline preview differs from the protected Download copy');
+	recoveryTestCheck($reportedPreview['code'] === 200 && $reportedPreview['bytes'] === $reportedDownload['bytes'] && str_contains($reportedPreview['headers'], 'inline; filename="Rechnung-990326.pdf"') && str_contains($reportedPreview['headers'], 'nosniff') && str_contains($reportedPreview['headers'], 'sandbox;'), 'Normal inline preview differs from the protected Download copy');
 	$ajax = recoveryTestDownload($reportedQuery + ['action' => 'preview'], 42, 'POST', ['X-Requested-With: XMLHttpRequest']);
 	if ($ajax['code'] !== 200 || !str_starts_with($ajax['bytes'], '{')) throw new RuntimeException('AJAX preview failed: ' . $ajax['headers'] . ' ' . $ajax['bytes'] . substr(file_get_contents($work . '/viewing-http.log'), -4000));
 	$previewJson = json_decode($ajax['bytes'], true, 512, JSON_THROW_ON_ERROR);
-	recoveryTestCheck($ajax['code'] === 200 && $previewJson['ok'] === true && $previewJson['filename'] === 'Rechnung-112326.pdf' && str_contains($previewJson['url'], 'action=preview') && !str_contains($ajax['bytes'], $base) && !str_contains($ajax['bytes'], 'files/documents') && str_contains($ajax['headers'], 'private, no-store'), 'AJAX preview leaked a private path or failed its ordinary protected route');
+	recoveryTestCheck($ajax['code'] === 200 && $previewJson['ok'] === true && $previewJson['filename'] === 'Rechnung-990326.pdf' && str_contains($previewJson['url'], 'action=preview') && !str_contains($ajax['bytes'], $base) && !str_contains($ajax['bytes'], 'files/documents') && str_contains($ajax['headers'], 'private, no-store'), 'AJAX preview leaked a private path or failed its ordinary protected route');
 	recoveryTestCheck(file_get_contents($reportedRecords[0]) === $reportedReceipt && [hash_file('sha256', $reportedCopyPath), filemtime($reportedCopyPath)] === $reportedCopyState, 'Filename/preview access rewrote immutable copy bytes or its receipt');
 	foreach (['preview', 'download'] as $action) {
 		recoveryTestCheck(recoveryTestDownload($reportedQuery + ['action' => $action], null)['code'] === 401 && recoveryTestDownload($reportedQuery + ['action' => $action], 43)['code'] !== 200, 'Normal document PDF access leaked across tenant/auth boundaries');
@@ -196,15 +196,15 @@ try {
 	}
 	$copyGuardDb = recoveryBoot(migrationConfig($work . '/database.ini', 'production') + ['unix_socket' => $socket], $base, 7, 42);
 	$contactFiles = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFiles(500);
-	$reportedFiles = array_values(array_filter($contactFiles, static fn(array $file): bool => $file['module'] === 'sales' && $file['controller'] === 'invoice' && $file['id'] === 59505));
-	recoveryTestCheck(count($reportedFiles) === 1 && $reportedFiles[0]['filename'] === 'Rechnung-112326.pdf' && $reportedFiles[0]['status'] === 'copy_available' && $reportedFiles[0]['documentUrl'] === '/sales/invoice/download/id/59505' && $reportedFiles[0]['relative'] === '', 'Contact issued-document files did not use the normal authorized Download identity');
+	$reportedFiles = array_values(array_filter($contactFiles, static fn(array $file): bool => $file['module'] === 'sales' && $file['controller'] === 'invoice' && $file['id'] === 69505));
+	recoveryTestCheck(count($reportedFiles) === 1 && $reportedFiles[0]['filename'] === 'Rechnung-990326.pdf' && $reportedFiles[0]['status'] === 'copy_available' && $reportedFiles[0]['documentUrl'] === '/sales/invoice/download/id/69505' && $reportedFiles[0]['relative'] === '', 'Contact issued-document files did not use the normal authorized Download identity');
 	Zend_Controller_Front::getInstance()->setControllerDirectory(['default' => $root . '/application/controllers', 'sales' => $root . '/application/modules/sales/controllers', 'contacts' => $root . '/application/modules/contacts/controllers']);
 	Zend_Controller_Front::getInstance()->getRouter()->addRoute('default', new Zend_Controller_Router_Route_Module(['module' => 'default', 'controller' => 'index', 'action' => 'index']));
 	foreach (['de_DE', 'en_US'] as $locale) {
 		$translator = new DEEC_Translate($locale); $translator->loadDir('default', $root . '/languages/' . $locale . '/default'); $translator->loadDir('contacts', $root . '/languages/' . $locale . '/contacts'); Zend_Registry::set('DEEC_Translate', $translator);
 		$view = new Zend_View(['scriptPath' => $root . '/application/modules/contacts/views/scripts']); $view->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper'); $view->documentFiles = $reportedFiles;
 		$html = $view->render('contact/document-files.phtml');
-		recoveryTestCheck(str_contains($html, '/sales/invoice/download/id/59505') && str_contains($html, '>Rechnung-112326.pdf</a>') && !str_contains($html, 'CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE'), 'Contact filename was not a localized document-route link');
+		recoveryTestCheck(str_contains($html, '/sales/invoice/download/id/69505') && str_contains($html, '>Rechnung-990326.pdf</a>') && !str_contains($html, 'CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE'), 'Contact filename was not a localized document-route link');
 		file_put_contents($work . '/contact-pdf-panel-' . $locale . '.html', '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="file://' . $root . '/css/ui.css"><body>' . $html . '<script src="file://' . $root . '/library/jQuery/jquery-4.1.0.min.js"></script><script>var language="en",module="contacts",controller="contact",action="fixture",id=500,baseUrl="",cookiePath="/fixture"; var fixtureErrors=[]; window.addEventListener("error",function(e){fixtureErrors.push(e.message);}); $.fn.datepicker=function(){return this;}; function autosize(){}</script><script src="file://' . $root . '/js/global.js"></script></body></html>');
 	}
 	$copyGuardDb->closeConnection();

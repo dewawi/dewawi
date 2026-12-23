@@ -91,11 +91,11 @@ recovery=(sudo -u www-data php /var/www/dewawi/tests/documents/document-recovery
   --client=100 --operator-user=100)
 ```
 
-1. **Rechnung 110395 prüfen und in einem Aufruf übernehmen.** Dieser Aufruf bestätigt ausdrücklich die bereits zuvor vom Betreiber festgestellte vollständige Übereinstimmung genau dieser PDF mit Papierrechnung 110395:
+1. **Eine einzelne Rechnung prüfen und in einem Aufruf übernehmen.** Dieser Aufruf bestätigt ausdrücklich die bereits zuvor vom Betreiber festgestellte vollständige Übereinstimmung genau dieser PDF mit der Papierrechnung derselben Nummer. Interne Beleg-ID und SHA-256 der geprüften PDF setzt der Betreiber ein:
 
 ```bash
-"${recovery[@]}" --action=release --only=sales/invoice/55893 \
-  --attest-previous-paper-match=fd4e3af8fcf0fd560d7fc7519ec3990a5c8092ea6cba3ac5923f0b157450b394 \
+"${recovery[@]}" --action=release --only=sales/invoice/<interne Beleg-ID> \
+  --attest-previous-paper-match=<SHA-256 der geprüften PDF> \
   --confirm-client=100 --backup-verified
 ```
 

@@ -236,7 +236,7 @@ with tempfile.TemporaryDirectory(prefix="dewawi-attachment-http-") as temp:
     (export_dir / 'renamed-fixture.zip').write_bytes(private_export_bytes)
     with zipfile.ZipFile(export_dir / 'document-review-fixture.zip', 'w') as package:
         package.writestr('metadata.json', '{"clientId":7,"export_kind":"internal_document_review","documents":{"enabled":true}}')
-        package.writestr('review/7/sales/invoice/110395--5fc58b2c1dbc.pdf', contents)
+        package.writestr('review/7/sales/invoice/990395--5fc58b2c1dbc.pdf', contents)
     private_review_bytes = (export_dir / 'document-review-fixture.zip').read_bytes()
     with zipfile.ZipFile(export_dir / 'gobd-documents-large-fixture.zip', 'w', compression=zipfile.ZIP_STORED) as package:
         package.writestr('metadata.json', '{"clientId":7,"documents":{"enabled":true}}')

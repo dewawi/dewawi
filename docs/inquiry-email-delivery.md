@@ -44,26 +44,27 @@ via the existing SES/SNS feedback endpoint); bounces arriving later go to the se
 - Inquiry and offer emails contain only the revalidated values of all steps passed by the controller. Unfiltered
   step data from the session is no longer merged in (see `docs/inquiry-form-recovery.md`).
 
-## Finding for inquiries 5211/5212 (12.12.2026)
+## Finding for two reported inquiries (12.12.2026)
 
 The code path sends the customer confirmation first and independently of the internal
 notification; no program path suppresses only the customer copy through a marketing objection.
 Without production data the cause cannot be proven. The following read-only checks decide it
-(tenant 100; replace `<customer>` with the address from query 1):
+(tenant 100; replace `<inquiry ids>`, `<internal message id>` and `<shop id>` with the reported values
+and `<customer>` with the address from query 1):
 
 ```sql
 -- 1. Inquiries and the address the confirmation was sent to
 SELECT id, shopid, formid, status, created, quoteid,
        JSON_UNQUOTE(JSON_EXTRACT(data, '$.email')) AS email,
        JSON_CONTAINS_PATH(data, 'one', '$._selection.bergcold_public') AS has_selection
-FROM shopinquirydata WHERE clientid = 100 AND id IN (5211, 5212);
+FROM shopinquirydata WHERE clientid = 100 AND id IN (<inquiry ids>);
 
--- 2. Recipient attempts around the internal message 110084 (customer copy precedes it)
+-- 2. Recipient attempts around the internal notification (customer copy precedes it)
 SELECT id, module, controller, purpose, documentid, campaignid, sender, recipient, subject,
        messagesent, response, providermessageid, deliverystatus, deliverydate,
        LEFT(deliveryresponse, 300) AS deliveryresponse
 FROM emailmessage
-WHERE clientid = 100 AND id BETWEEN 110079 AND 110090
+WHERE clientid = 100 AND id BETWEEN <internal message id> - 5 AND <internal message id> + 6
 ORDER BY id;
 
 -- 3. Rule out an address block (transactional mail ignores marketing suppressions)
@@ -71,7 +72,7 @@ SELECT email, active, reason, suppressedat, releasedat
 FROM email_suppression WHERE clientid = 100 AND email = LOWER(TRIM('<customer>'));
 
 -- 4. Shop sender configuration (no password)
-SELECT id, clientid, emailsender, smtphost, smtpuser FROM shop WHERE id = 120;
+SELECT id, clientid, emailsender, smtphost, smtpuser FROM shop WHERE id = <shop id>;
 ```
 
 PHP error log around the submission time: `Email transport did not confirm SMTP acceptance

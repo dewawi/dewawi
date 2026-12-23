@@ -67,7 +67,7 @@ function completeCli(array $changes = [], int $exit = 1): array
 		$error .= stream_get_contents($debug[1]) . stream_get_contents($debug[2]); fclose($debug[1]); fclose($debug[2]); proc_close($diagnostic);
 	}
 	completeCheck($actualExit === $exit, 'CLI exit differs: ' . $out . $error);
-	completeCheck($out === '' && !preg_match('/fixture-only|990143|59505|source|SELECT |password|audit_reader/', $error), 'Console exposed private details');
+	completeCheck($out === '' && !preg_match('/fixture-only|990143|69505|source|SELECT |password|audit_reader/', $error), 'Console exposed private details');
 	if ($exit === 2 && !is_file($options['output'] . '/summary.json')) return [];
 	$result = ['summary' => json_decode(file_get_contents($options['output'] . '/summary.json'), true, 512, JSON_THROW_ON_ERROR), 'output' => $options['output']];
 	completeCheck((fileperms($options['output']) & 0777) === 0700, 'Report directory is not private');
@@ -101,10 +101,10 @@ foreach (DEEC_DocumentArchive::documents() as $module => $controllers) $permissi
 completeSeed('permission', $permissions);
 $db = recoveryBoot(migrationConfig($work . '/reader.ini', 'production') + ['unix_socket' => $socket], $base, 100, 42);
 $archive = new DEEC_DocumentArchive($base);
-completeCheck($archive->relativePath(100, 'sales', 'invoice', 59505) === 'files/documents/1/0/100/sales/invoice/59/59505.pdf', 'Internal ID shard differs');
+completeCheck($archive->relativePath(100, 'sales', 'invoice', 69505) === 'files/documents/1/0/100/sales/invoice/69/69505.pdf', 'Internal ID shard differs');
 foreach (completenessTypes(null) as [$module, $type]) {
-	completeDocument($type, 59505, [$type . 'id' => 990143]);
-	completePdf($archive->path(100, $module, $type, 59505), $type); completeRegistration($module, $type, 59505);
+	completeDocument($type, 69505, [$type . 'id' => 990143]);
+	completePdf($archive->path(100, $module, $type, 69505), $type); completeRegistration($module, $type, 69505);
 	completeDocument($type, 1, [$type . 'id' => null, 'completed' => 0, 'state' => 100]);
 	completeDocument($type, 2, ['deleted' => 1]);
 	completeDocument($type, 3, ['clientid' => 200]);
@@ -130,7 +130,7 @@ $pdo->exec('UPDATE quote SET quoteid = NULL, state = 100 WHERE id = 24');
 completePdf($archive->path(100, 'sales', 'quote', 25)); file_put_contents($archive->path(100, 'sales', 'quote', 25), '');
 symlink($archive->path(100, 'sales', 'quote', 11), $archive->path(100, 'sales', 'quote', 26));
 foreach ([1, 2, 3, 99999] as $id) completePdf($archive->path(100, 'sales', 'quote', $id));
-completePdf(dirname($archive->path(100, 'sales', 'quote', 59505)) . '/99998.pdf');
+completePdf(dirname($archive->path(100, 'sales', 'quote', 69505)) . '/99998.pdf');
 
 // Synthetic K4 receipts use exactly the snapshot and protected layout used by the viewing service.
 $copyPaths = [];
@@ -164,7 +164,7 @@ completeCli(['output' => $result['output']], 2);
 mkdir($base . '/reports', 0700); completeCli(['output' => $base . '/reports/private'], 2);
 symlink($work . '/reports', $work . '/linked'); completeCli(['output' => $work . '/linked/private'], 2);
 // A filesystem blocker keeps the report explicitly incomplete.
-$shard = dirname($archive->path(100, 'sales', 'quote', 59505)); chmod($shard, 0000);
+$shard = dirname($archive->path(100, 'sales', 'quote', 69505)); chmod($shard, 0000);
 $incomplete = completeCli([], 2); chmod($shard, 0700);
 completeCheck(!$incomplete['summary']['complete'] && $incomplete['summary']['filesystem']['blockers'] > 0, 'Inaccessible directory reported complete');
 // Receipt/snapshot changes and orphaned copies never become originals.
@@ -193,8 +193,8 @@ $large = $work . '/large.pdf'; $stream = fopen($large, 'xb'); fwrite($stream, "%
 $largeSha = hash_file('sha256', $large); $largeSize = filesize($large);
 $largeCopy = dirname($copyPaths[10]) . '/' . $largeSha . '.pdf'; copy($large, $largeCopy);
 file_put_contents($receiptPath, DEEC_DocumentReview::json(array_replace($copyRecord, ['sha256' => $largeSha, 'size' => $largeSize])));
-copy($large, $archive->path(100, 'sales', 'invoice', 59505));
-$pdo->prepare("UPDATE documentarchive SET sha256 = ?, filesize = ? WHERE module = 'sales' AND controller = 'invoice' AND documentid = 59505")->execute([$largeSha, $largeSize]);
+copy($large, $archive->path(100, 'sales', 'invoice', 69505));
+$pdo->prepare("UPDATE documentarchive SET sha256 = ?, filesize = ? WHERE module = 'sales' AND controller = 'invoice' AND documentid = 69505")->execute([$largeSha, $largeSize]);
 // Large tenant list: batches and reports must not accumulate document rows in memory.
 $pdo->beginTransaction();
 for ($id = 100000; $id < 112000; $id++) completeDocument('quote', $id, ['quoteid' => null, 'completed' => 0, 'state' => 100]);
