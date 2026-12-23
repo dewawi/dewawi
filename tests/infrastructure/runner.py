@@ -3,6 +3,7 @@
 
     python3 -B tests/infrastructure/runner.py
 """
+import fcntl
 import json
 import os
 import re
@@ -166,6 +167,37 @@ try:
           f'--queue did not show the running run and the waiting ones in order: {shown}')
     check(json.loads((git_dir / 'dewawi-tests-queue.json').read_text()) == [], 'Tickets left in the queue')
 
+    # A normal run that has waited 30 minutes is ordered with the focus runs by arrival, so it is not starved by later focus
+    # runs, never above them; acceptance and fix still go first. Its ticket is backdated here instead of waiting half an hour.
+    (git_dir / 'dewawi-tests-single-slot').touch()
+    processes = [queued('blocker-4', False, 'normal', '5')]
+    time.sleep(0.6)
+    processes.append(queued('aged', True, 'normal'))
+    for _ in range(50):
+        if any(ticket['command'].endswith(' aged') for ticket in json.loads((git_dir / 'dewawi-tests-queue.json').read_text())):
+            break
+        time.sleep(0.1)
+    with open(git_dir / 'dewawi-tests-queue.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        tickets = json.loads((git_dir / 'dewawi-tests-queue.json').read_text())
+        for ticket in tickets:
+            if ticket['command'].endswith(' aged'):
+                ticket['enqueued'] -= 31 * 60
+        (git_dir / 'dewawi-tests-queue.json').write_text(json.dumps(tickets))
+    for name, priority in [('focus-later', 'focus'), ('normal-later', 'normal'), ('fix-later', 'fix'), ('acceptance-later', 'acceptance')]:
+        time.sleep(0.6)
+        processes.append(queued(name, True, priority))
+    time.sleep(1)
+    shown = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--queue'], capture_output=True, text=True, timeout=60).stdout
+    results = [(process.wait(timeout=120), *process.communicate()) for process in processes]
+    (git_dir / 'dewawi-tests-single-slot').unlink()
+    entries = {entry['command'][-1]: entry for entry in map(json.loads, (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines())
+               if entry['command'][-1] in ('blocker-4', 'aged', 'focus-later', 'normal-later', 'fix-later', 'acceptance-later')}
+    order = sorted(entries, key=lambda name: entries[name]['began_at'])
+    check(all(code == 0 for code, _, _ in results) and order == ['blocker-4', 'acceptance-later', 'fix-later', 'aged', 'focus-later', 'normal-later'], f'Aged queue order {order} {results}')
+    check(entries.get('aged', {}).get('aged_after_s') == 1800 and 'aged_after_s' not in entries.get('normal-later', {}) and 'normal+' in shown,
+          f'The aged run is not marked in the run log or --queue: {entries.get("aged")} {shown}')
+
     # A waiting run whose ticket went missing puts it back and starts; entries that are no ticket are dropped, not fatal.
     blocker = queued('blocker-3', False, 'normal', '3')
     time.sleep(1)
@@ -228,4 +260,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, queue by priority and arrival, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, ended descendants collected during the run, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, queue by priority and arrival, aging of normal runs, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, ended descendants collected during the run, cleanup')

@@ -292,6 +292,14 @@ def rating(result, marks):
 
 PRIORITIES = ('acceptance', 'fix', 'focus', 'normal')
 QUEUE = 'dewawi-tests-queue.json'
+AGING_S = 30 * 60  # a normal run that has waited this long is ordered with the focus runs, by arrival; never above focus
+
+
+def rank(ticket, now):
+    """The priority a waiting ticket is ordered by: its own, or focus once a normal ticket has waited AGING_S."""
+    if ticket['priority'] == 'normal' and now - ticket['enqueued'] >= AGING_S:
+        return 'focus'
+    return ticket['priority']
 
 
 def process_start(pid):
@@ -317,6 +325,7 @@ class Queue:
         self.path = git_dir / QUEUE
         self.lock = git_dir / 'dewawi-tests-queue.lock'
         self.ticket = None
+        self.aged = False     # the run waited long enough to be ordered with the focus runs
 
     def same(self, ticket):
         return (ticket['pid'], ticket['start']) == (self.ticket['pid'], self.ticket['start'])
@@ -334,7 +343,8 @@ class Queue:
                 tickets.append(dict(self.ticket))
             if edit:
                 edit(tickets)
-            tickets.sort(key=lambda ticket: (ticket['state'] != 'running', PRIORITIES.index(ticket['priority']), ticket['enqueued']))
+            now = time.time()
+            tickets.sort(key=lambda ticket: (ticket['state'] != 'running', PRIORITIES.index(rank(ticket, now)), ticket['enqueued']))
             text = json.dumps(tickets, indent=1) + '\n'
             if text != read:
                 temporary = self.path.with_name(self.path.name + f'.{os.getpid()}')
@@ -350,6 +360,8 @@ class Queue:
     def place(self):
         """Position of this run among the waiting runs, 0 when it is its turn."""
         waiting = [ticket for ticket in self.change() if ticket['state'] == 'waiting']
+        now = time.time()
+        self.aged = any(self.same(ticket) and rank(ticket, now) != ticket['priority'] for ticket in waiting)
         return next((number for number, ticket in enumerate(waiting) if self.same(ticket)), len(waiting))
 
     def mark(self, **values):
@@ -369,7 +381,8 @@ def show_queue(git_dir):
     print(f'{sum(t["state"] == "running" for t in tickets)} running, {sum(t["state"] == "waiting" for t in tickets)} waiting')
     for position, ticket in enumerate(tickets):
         where = f"slot {ticket['slot']}" if ticket.get('slot') else 'slot' if ticket.get('pilot') else 'exclusive'
-        print(f"{'running' if ticket['state'] == 'running' else position - sum(t['state'] == 'running' for t in tickets) + 1:>7}  {ticket['priority']:10} {where:9} {(now - ticket['enqueued']) / 60:6.1f} min  {str(ticket.get('commit', '')):8}  {str(ticket.get('command', ''))[:90]}")
+        shown = ticket['priority'] if rank(ticket, now) == ticket['priority'] or ticket['state'] == 'running' else 'normal+'
+        print(f"{'running' if ticket['state'] == 'running' else position - sum(t['state'] == 'running' for t in tickets) + 1:>7}  {shown:10} {where:9} {(now - ticket['enqueued']) / 60:6.1f} min  {str(ticket.get('commit', '')):8}  {str(ticket.get('command', ''))[:90]}")
     return 0
 
 
@@ -570,6 +583,8 @@ def main():
         handles, slot = take_lock(git_dir, args.pilot, interrupted, queue.place)
         queue.mark(state='running', slot=slot)
         result['lock_wait_s'] = round(time.monotonic() - waited, 1)
+        if queue.aged:
+            result['aged_after_s'] = AGING_S
         result['slot'] = slot
         if slot:
             environment['DEWAWI_TEST_SLOT'] = str(slot)
