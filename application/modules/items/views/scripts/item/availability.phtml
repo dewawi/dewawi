@@ -13,7 +13,7 @@
 	<?php if(empty($this->availability)): ?>
 		<p><?php echo $this->translate('ITEMS_PLANNING_NO_STOCK'); ?></p>
 	<?php else: ?>
-		<div class="dw-table-wrap"><table class="dw-table dw-table--dashboard">
+		<div class="dw-table-wrap"><table class="dw-table dw-table--content">
 			<thead>
 				<tr>
 					<th><?php echo $this->translate('ITEMS_WAREHOUSE'); ?></th>
@@ -44,7 +44,7 @@
 	<?php if(!$open): ?>
 		<p><?php echo $this->translate('ITEMS_PLANNING_NONE'); ?></p>
 	<?php else: ?>
-		<div class="dw-table-wrap"><table class="dw-table dw-table--dashboard">
+		<div class="dw-table-wrap"><table class="dw-table dw-table--content">
 			<thead>
 				<tr>
 					<th><?php echo $this->translate('ITEMS_PLANNING_DATE'); ?></th>
@@ -86,7 +86,7 @@
 
 	<?php foreach($this->availability as $warehouseId => $values): ?>
 		<h3><?php echo $this->translate('ITEMS_PLANNING_TIMELINE'); ?> · <?php echo $this->escape($values['warehouse']); ?></h3>
-		<div class="dw-table-wrap"><table class="dw-table dw-table--dashboard">
+		<div class="dw-table-wrap"><table class="dw-table dw-table--content">
 			<thead><tr><th><?php echo $this->translate('ITEMS_PLANNING_DATE'); ?></th><th><?php echo $this->translate('ITEMS_PLANNING_EVENT'); ?></th><th><?php echo $this->translate('ITEMS_PLANNING_QUANTITY'); ?></th><th><?php echo $this->translate('ITEMS_PLANNING_FORECAST'); ?></th></tr></thead>
 			<tbody>
 				<?php foreach($values['timeline'] as $event): ?>
