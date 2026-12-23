@@ -281,6 +281,35 @@ undo = re.search(r'name="move" value="(\d+)"><input type="hidden" name="token" v
 owner.post('/mail/index/moveback', {'move': undo.group(1), 'token': undo.group(2), 'mailbox': own})
 check(located() == {'INBOX': 60} and len(server('INBOX', 'moveflowshared')) == 4, 'Everything back after the row actions')
 
+# --- Anchored pages: "Weiter" continues after the last row shown, whatever left or arrived meanwhile ----------------------
+listing = owner.get(f'/mail/index?mailbox={own}')[1]
+first_rows = list(acts(listing))
+following = list(acts(owner.get(f'/mail/index?mailbox={own}&page=2')[1]))
+next_link = re.search(r'<a class="dw-btn" href="([^"]+)" rel="next">', listing).group(1).replace('&amp;', '&')
+check(len(first_rows) == 50 and len(following) == 10 and re.search(r'[?&]page=2&after=\d{14}\.\d+$', next_link), f'Page 1 links to page 2 with the key of its last row: {next_link}')
+# Three rows of page 1 archived by the script (no reload) and a new message: page 2 is still exactly the rest.
+gone = [owner.script('/mail/index/move', dict(acts(listing)[rid]['fields'], target='archive'))[1] for rid in first_rows[:3]]
+fresh = php(f"$db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => {own}, 'sourcekey' => hash('sha256', 'anchor-new'), 'source' => 'import', 'folder' => 'INBOX', 'subject' => 'Neu dazwischen',"
+            f" 'fromaddress' => 'neu@kunde.test', 'receivedutc' => gmdate('Y-m-d H:i:s'), 'attachmentcount' => 0, 'seenatimport' => 0, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/anchor', 'rawsize' => 1,"
+            f" 'rawsha256' => str_repeat('c', 64), 'created' => gmdate('Y-m-d H:i:s')]); echo json_encode((int)$db->lastInsertId());")
+anchored = owner.get(next_link.replace(address, ''))[1]
+counted = list(acts(owner.get(f'/mail/index?mailbox={own}&page=2')[1]))
+check(all(g['state'] == 'done' for g in gone) and list(acts(anchored)) == following and fresh not in acts(anchored) and counted != following,
+      f'After three moves and a new message page 2 continues at the same row; by its number alone it would skip rows: {list(acts(anchored))[:3]} {counted[:3]}')
+check('Seite 2 von 2' in anchored and 'rel="next"' not in anchored and re.search(r'href="[^"]*mailbox=' + str(own) + r'&amp;page=1" rel="prev"', anchored), 'Page 2: its label, no next page, back to page 1 by its number')
+# The way back from a message of page 2 and a row's form keep the anchor; an invalid anchor counts the page number.
+message = owner.get(f'/mail/index/message/id/{following[0]}?mailbox={own}&page=2&after=' + urllib.parse.quote(query(next_link)['after'][0]))[1]
+check('after=' + query(next_link)['after'][0] in message.replace('&amp;', '&') and acts(anchored)[following[0]]['fields'].get('after') == query(next_link)['after'][0], 'The way back and the row forms keep the anchor')
+for bad in ['abc', '2026.1', "20261201100000.1' OR 1=1", '20261301100000.' + '9' * 11]:
+    status, body, _ = owner.get(f'/mail/index?mailbox={own}&page=2&after=' + urllib.parse.quote(bad))
+    check(status == 200 and list(acts(body)) == counted and 'after=' + urllib.parse.quote(bad) not in body, f'An invalid anchor is ignored: {bad}')
+check(owner.get(f'/mail/index?mailbox={own}&page=2&after=' + query(next_link)['after'][0])[1].count('data-mail-row=') >= 10 and reader.get(f'/mail/index?mailbox={own}&page=2&after=' + query(next_link)['after'][0])[0] == 404,
+      'An anchor opens no other mailbox')
+for g in gone:
+    owner.script('/mail/index/moveback', dict(g['back'], mailbox=own))
+php(f"$db->query('DELETE FROM mailmessage WHERE id = {fresh}');")
+check(located() == {'INBOX': 60}, 'Everything back after the anchored pages')
+
 english = Session(2401, locale='en_US').get(f'/mail/index?mailbox={own}')[1]
 check('Move in mailbox “Unterwegs”' in english and 'Select all 60 messages of this list (all pages)' in english and '>Move to trash<' in english, 'English')
 

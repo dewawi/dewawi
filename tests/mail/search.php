@@ -119,6 +119,39 @@ $inbox = new Mail_Model_Inbox();
 $list = $time('list all mailboxes', fn() => $inbox->messages(null, 1, [], $zone));
 check($list['total'] === 20000 - 207 + 5 && count($list['rows']) === 50, 'Large list total and page size: ' . $list['total']);
 $time('list page 200', fn() => $inbox->messages($a, 200, [], $zone));
+// Anchored pages (Mail_Model_Inbox::messages()): the next page continues after the last row shown and the previous one before
+// the first, so messages that arrived or left meanwhile neither repeat nor skip a row; the open view compares its own order.
+$anchorOf = static fn(string $side, ?string $key, array $filter = []) => $inbox->anchor([$side => (string)$key], $filter);
+foreach (['' => [], 'open' => ['view' => 'open']] as $name => $input) {
+	$filter = Mail_Model_Inbox::filter($input);
+	[$one, $two, $three] = [$inbox->messages($a, 1, $filter, $zone), $inbox->messages($a, 2, $filter, $zone), $inbox->messages($a, 3, $filter, $zone)];
+	check($one['previous'] === null && preg_match($name === 'open' ? '/^\d\.[01]\.(\d{8}|-)\.\d{14}\.\d+$/D' : '/^\d{14}\.\d+$/D', (string)$one['next']) === 1 && $two['previous'] === null && $three['previous'] !== null,
+		"Anchors of the pages ($name): " . $one['next']);
+	check($ids($inbox->messages($a, 2, $filter, $zone, null, $anchorOf('after', $one['next'], $filter))) === $ids($two)
+		&& $ids($inbox->messages($a, 2, $filter, $zone, null, $anchorOf('before', $three['previous'], $filter))) === $ids($two), "After and before an anchor: the same rows as counted ($name)");
+	$arrived = [$message($a, ['subject' => 'Neu A', 'receivedutc' => '2026-12-20 08:00:00']), $message($a, ['subject' => 'Neu B', 'receivedutc' => '2026-12-20 08:00:00'])];
+	$left = array_slice($ids($one), 0, 3);
+	$db->update('mailmessage', ['serverremoved' => $now], ['id IN (?)' => $left]);
+	$after = $inbox->messages($a, 2, $filter, $zone, null, $anchorOf('after', $one['next'], $filter));
+	$before = $inbox->messages($a, 2, $filter, $zone, null, $anchorOf('before', $three['previous'], $filter));
+	// Nothing repeats or is skipped: in the list by receipt the arrivals come first and leave page 2 alone; the open view ranks
+	// by state, which the arrivals may change for others (a newer message of a series stands for it), so its anchored pages are
+	// exactly the rows its own order now places after the last row of page 1 and before the first row of page 3.
+	$order = array_merge(...array_map(fn(int $page) => $ids($inbox->messages($a, $page, $filter, $zone)), [1, 2, 3, 4]));
+	$at = static fn(array $page, int $index) => array_search((int)$page['rows'][$index]['id'], $order, true);
+	$expected = $name === '' ? [$ids($two), $ids($two)] : [array_slice($order, $at($one, -1 + count($one['rows'])) + 1, 50), array_slice($order, max(0, $at($three, 0) - 50), min(50, $at($three, 0)))];
+	check($at($one, count($one['rows']) - 1) !== false && $at($three, 0) !== false && $ids($after) === $expected[0] && $ids($before) === $expected[1]
+		&& !array_intersect($ids($after), $ids($one)) && !array_intersect($ids($before), $ids($three)), "Two arrivals and three departures meanwhile: page 2 after page 1 and before page 3 repeats and skips nothing ($name)");
+	check($after['page'] === 2 && $ids($inbox->messages($a, 2, $filter, $zone)) !== $ids($two), "The counted page 2 moved meanwhile, the anchored one kept its number ($name)");
+	$db->update('mailmessage', ['serverremoved' => null], ['id IN (?)' => $left]);
+	$db->delete('mailmessage', ['id IN (?)' => $arrived]);
+}
+$open = Mail_Model_Inbox::filter(['view' => 'open']);
+check($anchorOf('after', 'abc') === null && $anchorOf('after', '20261201100000') === null && $anchorOf('after', "20261201100000.1' OR 1=1") === null && $anchorOf('after', '20261201100000.12345678901') === null
+	&& $anchorOf('after', '6.1.-.20261201100000.5', $open) === ['after', ['6', '1', null, '2026-12-01 10:00:00', '5']] && $anchorOf('after', '6.1.x.20261201100000.5', $open) === null
+	&& $anchorOf('before', '20261201100000.7') === ['before', ['2026-12-01 10:00:00', '7']] && $anchorOf('after', '20261201100000.7', $open) === null, 'Only anchors in the form of the list order');
+check($ids($inbox->messages($a, 3, [], $zone, null, ['after', ['2000-01-01 00:00:00', '1']])) === $ids($inbox->messages($a, 3, [], $zone)), 'Nothing after the anchor any more: the page number counts');
+$time('list page 200 by anchor', fn() => $inbox->messages($a, 200, [], $zone, null, $anchorOf('after', $inbox->messages($a, 199, [], $zone)['next'])));
 $time('unread filter', fn() => $inbox->messages($a, 1, Mail_Model_Inbox::filter(['unread' => '1']), $zone));
 $common = $time('search common word', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['q' => 'Angebot']), $zone));
 $rare = $time('search rare words', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['q' => 'Vorgang 12345']), $zone));

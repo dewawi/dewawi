@@ -39,7 +39,8 @@ class Mail_IndexController extends Zend_Controller_Action
 			$filter = Mail_Model_Inbox::filter($this->getRequest()->getParams());
 			// Without a view, search or filter the INBOX list leaves out the messages to tidy up, on every page (rest()).
 			$listFilter = Mail_Model_Inbox::rest($filter, $folder);
-			$list = $this->inbox()->messages($mailboxId, $page, $listFilter, $this->zone(), $folder);
+			$anchor = $this->inbox()->anchor($this->getRequest()->getParams(), $listFilter);
+			$list = $this->inbox()->messages($mailboxId, $page, $listFilter, $this->zone(), $folder, $anchor);
 			$folders = $this->inbox()->folders($mailboxes);
 			// An INBOX list (one or all) counts what is open per rank and what can be tidied up, for every view; its start
 			// view (all messages, first page, no search or filter) shows the first open matters and the latest messages to
@@ -58,6 +59,7 @@ class Mail_IndexController extends Zend_Controller_Action
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
 				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $listFilter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
+				'anchor' => $anchor !== null && $list['page'] > 1 ? [$anchor[0] => (string)$this->_getParam($anchor[0])] : [],
 				'uncheckable' => $this->inbox()->uncheckable($rows), 'checked' => $this->checked(), 'replyable' => $this->replyable($rows), 'previews' => $this->inbox()->previews(array_column($rows, 'id')), 'rowMoves' => $this->inbox()->rowMoves($rows)]
 				+ $this->status($mailboxes));
 			if ($folder === null) $this->recent()->inbox = $mailboxId ?? 'all';
@@ -123,13 +125,16 @@ class Mail_IndexController extends Zend_Controller_Action
 		if ($folder === null && $mailboxId !== null && !$this->inbox()->member($mailboxId)) $mailboxId = null;
 		$filter = Mail_Model_Inbox::filter($values);
 		$page = filter_var($values['page'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2, 'max_range' => 100000]]) ?: null;
+		// The anchor of a later page (Mail_Model_Inbox::anchor()), only in the form the list's order accepts.
+		$anchor = $page !== null ? $this->inbox()->anchor($values, Mail_Model_Inbox::rest($filter, $folder)) : null;
 		$all = ($values['all'] ?? '') === '1' && $folder === null && $mailboxId === null && ($values['folder'] ?? '') === '' && ($values['mailbox'] ?? '') === '';
 		// The ERP object a message was opened from, shown as way back only when the user may see it, and its history page.
 		['origin' => $origin, 'back' => $back] = Mail_Service_Links::way($values);
 		return array_filter(['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId, 'all' => $all ? '1' : null, 'q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null,
 			'attachments' => $filter['attachments'] ? '1' : null, 'removed' => $filter['removed'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'work' => $filter['work'],
 			'aiurgent' => $filter['aiurgent'] ? '1' : null, 'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'view' => $filter['view'],
-			'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'origin' => $origin, 'back' => $back],
+			'since' => $filter['since'] ? '1' : null, 'rank' => $filter['rank'], 'group' => $filter['group'], 'page' => $page, 'origin' => $origin, 'back' => $back]
+			+ ($anchor !== null ? [$anchor[0] => (string)$values[$anchor[0]]] : []),
 			static fn($value) => $value !== null && $value !== '');
 	}
 
@@ -198,7 +203,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->inbox()->markAll($mailboxId, $filter, $this->zone(), $folder);
 			$context = $this->context($this->getRequest()->getPost());
 		} catch (Exception $exception) { return $this->failure($exception); }
-		unset($context['page']);
+		unset($context['page'], $context['after'], $context['before']);
 		$this->back(['action' => 'index'] + $context + ['notice' => 'readall']);
 	}
 
@@ -222,7 +227,7 @@ class Mail_IndexController extends Zend_Controller_Action
 				$notice = 'ai_bulk';
 			} catch (DomainException $exception) { $notice = ['MAIL_AI_BULK_NONE' => 'ai_bulk_none', 'MAIL_AI_BULK_SHARE' => 'ai_bulk_share'][$exception->getMessage()] ?? 'ai_bulk_changed'; }
 		} catch (Exception $exception) { return $this->failure($exception); }
-		unset($context['page']);
+		unset($context['page'], $context['after'], $context['before']);
 		$this->back(['action' => 'index'] + $context + ['notice' => $notice]);
 	}
 
@@ -243,7 +248,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$narrowed = Mail_Model_Inbox::narrowed(Mail_Model_Inbox::filter($post)) || Mail_Model_Inbox::invalidFilter($post);
 			if (!$narrowed) $this->inbox()->review($mailboxId, $folder, $upto);
 		} catch (Exception $exception) { return $this->failure($exception); }
-		unset($context['page']);
+		unset($context['page'], $context['after'], $context['before']);
 		$this->back(['action' => 'index'] + $context + ['notice' => $narrowed ? 'review_narrowed' : 'reviewed']);
 	}
 
@@ -537,7 +542,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// One message leaves the page it was on; moving many can empty later pages. A tidy group moved from the start view or
 		// the tidy overview returns there, not to its own list.
 		if (!$one && in_array($text('listview'), ['start', 'tidy'], true)) $context = ['view' => $text('listview') === 'tidy' ? 'tidy' : null] + array_diff_key($context, ['view' => 1, 'group' => 1]);
-		$this->back(['action' => 'index'] + ($one ? $context : array_diff_key($context, ['page' => 1])) + ['moved' => $job['job']]);
+		$this->back(['action' => 'index'] + ($one ? $context : array_diff_key($context, ['page' => 1, 'after' => 1, 'before' => 1])) + ['moved' => $job['job']]);
 	}
 
 	// Moves the messages of an executed move back to the folder they came from; back to the list with its outcome.
@@ -556,7 +561,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			return $this->back(['action' => 'index'] + $this->context($this->getRequest()->getPost()) + ['notice' => 'move_gone']);
 		} catch (Exception $exception) { return $script ? $this->jsonFailure($exception) : $this->failure($exception); }
 		if ($script) return $this->moveJson($job['job'], $this->getRequest()->getPost());
-		$this->back(['action' => 'index'] + array_diff_key($context, ['page' => 1]) + ['moved' => $job['job']]);
+		$this->back(['action' => 'index'] + array_diff_key($context, ['page' => 1, 'after' => 1, 'before' => 1]) + ['moved' => $job['job']]);
 	}
 
 	// Outcome of a move of this user for a script of the list that waits for it (GET move=id).

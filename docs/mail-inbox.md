@@ -2826,6 +2826,14 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   and is checked again on each use: a mailbox whose membership was withdrawn is skipped, so nothing
   carries over to places the user may no longer open or to another user of the same browser. Every
   link with parameters shows exactly its place; *Alle Posteingänge* has its own link (`all=1`).
+- Pages of 50: *Weiter* and *Zurück* continue after the last (before the first) message shown, not at
+  a counted position, so messages that arrive, are moved or tidied up meanwhile neither repeat nor
+  skip a row. The link carries the sort key of that message (`after`/`before`: digits only, receipt
+  time and ID, in the *Offen* view also rank and day); the message page, its actions and the way back
+  keep it. A key that does not match the list's order is ignored and the page number counts, as it
+  does for a direct page number, when nothing follows the key any more and for readers' lists alike;
+  the key grants nothing (scope, rights and filters are applied as on every page). The page number
+  shown stays an estimate after such changes.
 - Measured with 20,000 synthetic messages (isolated MariaDB 10.11, 32 MB buffer
   pool): list pages 20–50 ms, full-text searches 9–21 ms, short-word search 57 ms,
   unread counters 21 ms, marking ~4,000 search results read 171 ms.

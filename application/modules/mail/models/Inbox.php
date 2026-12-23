@@ -11,6 +11,8 @@
 class Mail_Model_Inbox
 {
 	public const PAGE_SIZE = 50;
+	// What orders a list (sortKey()): computed values of the open view by their alias (compared in HAVING), stored columns.
+	private const SORT_COLUMNS = ['openrank' => 'openrank', 'opennone' => 'opennone', 'opendue' => 'opendue', 'sortreceived' => 'm.receivedutc', 'id' => 'm.id'];
 	// Ids a move over all pages is bound to: the largest move plus the rows a page may leave out (more never fit a move).
 	private const MOVE_IDS = Mail_Service_Move::MAX + 200;
 	public const QUERY_LENGTH = 200;
@@ -630,13 +632,103 @@ class Mail_Model_Inbox
 		$select->where('(m.subject LIKE ? OR m.fromname LIKE ? OR m.fromaddress LIKE ?)', $like);
 	}
 
-	public function messages(?int $mailboxId, int $page, array $filter = [], ?DateTimeZone $zone = null, ?array $folder = null): array
+	/**
+	 * One page of the list. With an anchor (anchor(): the sort key of the last row shown for the next page, of the first one
+	 * for the page before) the page continues exactly there, so messages that arrived or left meanwhile (a move of single rows
+	 * without reload) neither repeat nor skip a row; the page number is then only its label. Without one, or when nothing
+	 * follows the anchor any more, the page number counts. next and previous are the anchors of the neighbouring pages.
+	 * @param ?array{0: string, 1: list<?string>} $anchor ['after'|'before', key values]
+	 * @return array{rows: list<array>, total: int, page: int, pages: int, next: ?string, previous: ?string}
+	 */
+	public function messages(?int $mailboxId, int $page, array $filter = [], ?DateTimeZone $zone = null, ?array $folder = null, ?array $anchor = null): array
 	{
 		$select = $this->scoped($mailboxId, $folder, $filter, $zone ??= new DateTimeZone('UTC'));
 		$total = $this->count($select);
 		$pages = max(1, (int)ceil($total / self::PAGE_SIZE));
 		$page = min(max(1, $page), $pages);
-		return ['rows' => $this->rows($select, ($filter['view'] ?? '') === 'open' ? $zone : null, $filter, self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE), 'total' => $total, 'page' => $page, 'pages' => $pages];
+		$open = ($filter['view'] ?? '') === 'open' ? $zone : null;
+		$rows = $anchor !== null && $page > 1 ? $this->rows(clone $select, $open, $filter, self::PAGE_SIZE + 1, 0, $anchor) : [];
+		if ($rows) {
+			$more = count($rows) > self::PAGE_SIZE;
+			$rows = array_slice($rows, 0, self::PAGE_SIZE);
+			if ($anchor[0] === 'before') $rows = array_reverse($rows);
+			[$hasNext, $hasPrevious] = $anchor[0] === 'after' ? [$more, true] : [true, $more];
+		} else {
+			$rows = $this->rows($select, $open, $filter, self::PAGE_SIZE, ($page - 1) * self::PAGE_SIZE);
+			[$hasNext, $hasPrevious] = [$page < $pages, $page > 1];
+		}
+		$key = fn(?array $row) => $row ? implode('.', array_map(static fn($alias) => $row[$alias] === null ? '-' : preg_replace('/\D/', '', (string)$row[$alias]), array_keys($this->sortKey($open !== null, $filter)))) : null;
+		return ['rows' => $rows, 'total' => $total, 'page' => $page, 'pages' => $pages, 'next' => $hasNext ? $key(end($rows) ?: null) : null, 'previous' => $hasPrevious && $page > 2 ? $key($rows[0] ?? null) : null];
+	}
+
+	/**
+	 * An anchor of a list request (after or before: the key of messages() next or previous), checked against the list's order:
+	 * digits per sort column, '-' for an empty day. Anything else is no anchor, and the page number counts.
+	 * @return ?array{0: string, 1: list<?string>}
+	 */
+	public function anchor(array $values, array $filter): ?array
+	{
+		$open = ($filter['view'] ?? '') === 'open';
+		foreach (['after', 'before'] as $side) {
+			$value = $values[$side] ?? null;
+			if (!is_string($value) || $value === '') continue;
+			$parts = explode('.', $value);
+			$columns = $this->sortKey($open, $filter);
+			if (count($parts) !== count($columns)) return null;
+			$key = [];
+			foreach (array_values($columns) as $index => $type) {
+				$part = $parts[$index];
+				$type = ltrim($type, '-');
+				$key[] = match (true) {
+					$part === '-' && $type === 'day' => null,
+					$type === 'time' && preg_match('/^\d{14}$/D', $part) === 1 => vsprintf('%s%s%s%s-%s%s-%s%s %s%s:%s%s:%s%s', str_split($part)),
+					$type === 'day' && preg_match('/^\d{8}$/D', $part) === 1 => vsprintf('%s%s%s%s-%s%s-%s%s', str_split($part)),
+					$type === 'int' && preg_match('/^\d{1,10}$/D', $part) === 1 => $part,
+					default => false,
+				};
+				if (end($key) === false) return null;
+			}
+			return [$side, $key];
+		}
+		return null;
+	}
+
+	/**
+	 * The columns that order a list, as rows() orders it, with their kind (time, day, int) and direction: the open view by rank,
+	 * open day (none last) and receipt, other lists by receipt, messages without a processing state by their ID; the ID last,
+	 * so the key is unique. @return array<string, string> alias => kind (a leading '-' means descending)
+	 */
+	private function sortKey(bool $open, array $filter): array
+	{
+		if ($open) return ['openrank' => 'int', 'opennone' => 'int', 'opendue' => 'day', 'sortreceived' => '-time', 'id' => '-int'];
+		return ($filter['work'] ?? '') === 'none' ? ['id' => '-int'] : ['sortreceived' => '-time', 'id' => '-int'];
+	}
+
+	// The condition of the rows after (or before) the anchor in the order of sortKey(): one column greater (smaller when
+	// descending, the other way round before the anchor), all before it equal. An empty day only equals an empty day.
+	private function beyond(array $anchor, array $filter, bool $open): string
+	{
+		$columns = $this->sortKey($open, $filter);
+		$expression = self::SORT_COLUMNS;
+		$branches = [];
+		$equal = [];
+		foreach (array_keys($columns) as $index => $alias) {
+			$value = $anchor[1][$index];
+			$descending = str_starts_with($columns[$alias], '-') !== ($anchor[0] === 'before');
+			if ($value !== null) $branches[] = '(' . implode(' AND ', [...$equal, $this->db->quoteInto($expression[$alias] . ($descending ? ' < ?' : ' > ?'), $value)]) . ')';
+			// quoteInto() turns NULL into '', which no empty day equals.
+			$equal[] = $value === null ? $expression[$alias] . ' IS NULL' : $this->db->quoteInto($expression[$alias] . ' = ?', $value);
+		}
+		return '(' . implode(' OR ', $branches ?: ['0 = 1']) . ')';
+	}
+
+	// ORDER BY of a list in the order of sortKey(), reversed for the page before an anchor.
+	private function ordered(bool $open, array $filter, bool $reversed): array
+	{
+		$expression = self::SORT_COLUMNS;
+		$order = [];
+		foreach ($this->sortKey($open, $filter) as $alias => $kind) $order[] = $expression[$alias] . ((str_starts_with($kind, '-') !== $reversed) ? ' DESC' : ' ASC');
+		return $order;
 	}
 
 	/** The number of messages of the list's place and filter, as messages() counts them. */
@@ -686,7 +778,7 @@ class Mail_Model_Inbox
 	}
 
 	// Rows of a list (messages(), first()); $zone set: with the rank, reason and order of the open view.
-	private function rows(Zend_Db_Select $select, ?DateTimeZone $zone, array $filter, int $limit, int $offset): array
+	private function rows(Zend_Db_Select $select, ?DateTimeZone $zone, array $filter, int $limit, int $offset, ?array $anchor = null): array
 	{
 		$open = $zone !== null;
 		// Why a message of the tidy view is suggested (tidyKind()), and why one of the rest of the start view is not.
@@ -699,12 +791,16 @@ class Mail_Model_Inbox
 			'answerid' => new Zend_Db_Expr("IF(mf.need = 'waiting' AND m.messageid IS NOT NULL AND m.messageid <> '', " . $this->answer(true) . ', NULL)'),
 			// The tidy group of an automatic notification or list, where the rest of its series is (tidy()).
 			'seriesgroup' => new Zend_Db_Expr("IF(m.bulkkind IN ('auto', 'list') AND " . self::files() . " = 0 AND NOT " . $this->known() . ", CONCAT(m.mailboxid, '.', IF(m.bulkkind = 'auto', 'auto', 'news'), '.', " . $this->tidyKey() . '), NULL)'),
-			'opendue' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline() . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline() . '))')]);
+			'opendue' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline() . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline() . '))'),
+			'opennone' => new Zend_Db_Expr('LEAST(COALESCE(' . $this->deadline() . ', ' . self::followup() . '), COALESCE(' . self::followup() . ', ' . $this->deadline() . ')) IS NULL'), 'sortreceived' => 'm.receivedutc']);
+		// The page after (before) an anchor: the open view compares its computed order, other lists their stored columns.
+		if (!$open) $select->columns(['sortreceived' => 'm.receivedutc']);
+		if ($anchor !== null) $open ? $select->having($this->beyond($anchor, $filter, true)) : $select->where($this->beyond($anchor, $filter, false));
 		$rows = $this->db->fetchAll($this->worker($select->columns(['m.id', 'm.mailboxid', 'm.fromname', 'm.fromaddress', 'm.recipients', 'm.subject', 'm.receivedutc', 'attachmentcount' => new Zend_Db_Expr(self::files()), 'm.parsestatus',
 			'm.serverremoved', 'm.folder', 'm.uid', 'm.uidvalidity', 'm.workstate', 'm.workuserid', 'm.workrevision', 'm.mark', 'mailbox' => 'b.name', 'mailboxtype' => 'b.type', 'owneruserid' => 'b.owneruserid', 'canwork' => 'mu.canwork', 'aimode' => 'b.aimode',
 			'aireleased' => $this->aiReleased(), 'seen' => new Zend_Db_Expr('COALESCE(r.seen, m.seenatimport)')]))
 			// Messages without a state: the latest stored in DEWAWI first, so one retrieved late with an old server date is found.
-			->order($open ? ['openrank', new Zend_Db_Expr('opendue IS NULL'), 'opendue', 'm.receivedutc DESC', 'm.id DESC'] : (($filter['work'] ?? '') === 'none' ? ['m.id DESC'] : ['m.receivedutc DESC', 'm.id DESC']))->limit($limit, $offset));
+			->order($this->ordered($open, $filter, ($anchor[0] ?? '') === 'before'))->limit($limit, $offset));
 		foreach ($rows as &$row) {
 			$row['recipients'] = $row['recipients'] !== null ? (array)json_decode($row['recipients'], true) : [];
 			// That the sender is a contact is named only to users who may see contacts.

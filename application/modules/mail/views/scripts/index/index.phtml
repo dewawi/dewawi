@@ -14,6 +14,8 @@ $folder = $this->folder;
 // The place of the list: one folder, otherwise the INBOX of one or all mailboxes.
 $placeParam = $folder ? ['folder' => (int)$folder['folderid']] : ($this->mailboxId !== null ? ['mailbox' => $this->mailboxId] : []);
 $list = $this->list;
+// A later page keeps its number and the anchor it was opened with, so the way back and every action return to the same rows.
+$pageState = $list['page'] > 1 ? ['page' => $list['page']] + $this->anchor : [];
 $multiple = count($this->mailboxes) > 1;
 // The view (all, open with one of its ranks, tidy with one of its groups) is no filter: switching it keeps the place and
 // the filters, resetting filters keeps it.
@@ -110,10 +112,10 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 // One-click forms of a row: done (owner of a personal mailbox; editors of a shared one through its processing state),
 // keep ("Behalten" of a message to tidy up: no longer suggested, without urgency), to tidy up ("Zum Aufräumen" of a message
 // that looks like mass mail and is not suggested, unless people work on it) and removing a mark. They return to this list.
-$rowForm = function (string $action, array $fields, string $label) use ($e, $placeParam, $state, $list): string {
+$rowForm = function (string $action, array $fields, string $label) use ($e, $placeParam, $state, $pageState): string {
 	$html = '<form class="dw-mail-inline dw-mail-row-action" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => $action], 'default', true)) . '">';
 	// The combined list keeps its place (all=1), so the way back does not end in the folder of the message.
-	foreach ($fields + ($placeParam ?: ['all' => '1']) + $state + ($list['page'] > 1 ? ['page' => $list['page']] : []) as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+	foreach ($fields + ($placeParam ?: ['all' => '1']) + $state + $pageState as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
 	return $html . '<button class="dw-btn dw-btn--ghost" type="submit">' . $e($this->translate($label)) . '</button></form>';
 };
 $actions = function (array $row) use ($rowForm, $filter, $e): string {
@@ -475,7 +477,7 @@ $preview = function (array $row) use ($e): string {
 // customer's current message (the existing draft of the editor; only with a usable sender), and moving it on the mail
 // server to the archive, spam or trash (only with the move permission and an existing target, from the location shown).
 // The rank's main action (a reply) is emphasized. Each is its own form, so no ticked neighbour goes along.
-$acts = function (array $row) use ($e, $placeParam, $state, $list, $outgoing): string {
+$acts = function (array $row) use ($e, $placeParam, $state, $pageState, $outgoing): string {
 	$id = (int)$row['id'];
 	$subject = trim((string)$row['subject']) !== '' ? (string)$row['subject'] : $this->translate('MAIL_NO_SUBJECT');
 	$icon = static fn(string $name) => '<svg class="dw-btn__icon" aria-hidden="true" focusable="false"><use href="#mail-icon-' . $name . '"></use></svg>';
@@ -499,7 +501,7 @@ $acts = function (array $row) use ($e, $placeParam, $state, $list, $outgoing): s
 	if ($tidying) $targets = array_slice(array_values(array_intersect(match ($row['tidykind']) { 'spam' => ['junk', 'trash'], 'news' => ['trash'], default => ['archive', 'trash'] }, $targets)), 0, 1);
 	if ($targets) {
 		$html .= '<form class="dw-mail-acts__form" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'move'], 'default', true)) . '" data-mail-act-form data-autosave="false">';
-		foreach (['id' => $id, 'at' => Mail_Model_Inbox::at($row), 'token' => bin2hex(random_bytes(16))] + ($placeParam ?: ['all' => '1']) + $state + ($list['page'] > 1 ? ['page' => $list['page']] : []) as $name => $value)
+		foreach (['id' => $id, 'at' => Mail_Model_Inbox::at($row), 'token' => bin2hex(random_bytes(16))] + ($placeParam ?: ['all' => '1']) + $state + $pageState as $name => $value)
 			$html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
 		foreach ($targets as $role) {
 			$label = $this->translate('MAIL_ROW_MOVE_' . strtoupper($role));
@@ -515,7 +517,7 @@ $acts = function (array $row) use ($e, $placeParam, $state, $list, $outgoing): s
 // One row of a list: sender (recipients in sent and draft folders), subject with its marks and a preview line, the reason
 // and next step of a ranked row, the team's state, the time and the direct actions.
 // A row of the start view's messages to tidy up ticks into the form of that section ($tidyPick: form and ids it may move).
-$line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list, $url, $placeParam, $state, $base, $outgoing, $picking, $pickable, $why, $shown, $checkable, $multiple, $hint, $reason, $actions, $badge, $shared, $work, $formatter, $filter, $firstIds, $preview, $acts): void {
+$line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list, $url, $placeParam, $state, $pageState, $base, $outgoing, $picking, $pickable, $why, $shown, $checkable, $multiple, $hint, $reason, $actions, $badge, $shared, $work, $formatter, $filter, $firstIds, $preview, $acts): void {
 	if ($tidyPick !== null) {
 		$picking = $tidyPick['ids'] !== [];
 		$shown = $tidyPick['ids'];
@@ -525,7 +527,7 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 	}
 	$pickForm = $tidyPick['form'] ?? 'mail-pick';
 	// The combined list of all inboxes is marked, so the way back does not end in the folder of the message.
-	$view = $url(['page' => $list['page'] > 1 ? $list['page'] : null] + ($placeParam ?: ['all' => '1']) + $state);
+	$view = $url($pageState + ($placeParam ?: ['all' => '1']) + $state);
 	$view = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true) . substr($view, strlen($base));
 	$first = $row['recipients'][0] ?? null;
 	$received = new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC'));
@@ -718,15 +720,16 @@ if ($tidyFirst): ?>
 	<?php endif; ?>
 	<?php if ($list['pages'] > 1): ?>
 	<nav class="dw-mail-pages" aria-label="<?php echo $e($this->translate('MAIL_PAGES')); ?>">
-		<?php if ($list['page'] > 1): ?><a class="dw-btn" href="<?php echo $e($url($placeParam + $state + ['page' => $list['page'] - 1])); ?>"><?php echo $e($this->translate('MAIL_PREVIOUS')); ?></a><?php endif; ?>
+		<?php // Each neighbouring page continues at the row next to this page's first or last one (Mail_Model_Inbox::messages()). ?>
+		<?php if ($list['page'] > 1): ?><a class="dw-btn" href="<?php echo $e($url($placeParam + $state + ['page' => $list['page'] - 1, 'before' => $list['previous']])); ?>" rel="prev"><?php echo $e($this->translate('MAIL_PREVIOUS')); ?></a><?php endif; ?>
 		<span><?php echo $e(sprintf($this->translate('MAIL_PAGE_OF'), $list['page'], $list['pages'])); ?></span>
-		<?php if ($list['page'] < $list['pages']): ?><a class="dw-btn" href="<?php echo $e($url($placeParam + $state + ['page' => $list['page'] + 1])); ?>"><?php echo $e($this->translate('MAIL_NEXT')); ?></a><?php endif; ?>
+		<?php if ($list['next'] !== null): ?><a class="dw-btn" href="<?php echo $e($url($placeParam + $state + ['page' => $list['page'] + 1, 'after' => $list['next']])); ?>" rel="next"><?php echo $e($this->translate('MAIL_NEXT')); ?></a><?php endif; ?>
 	</nav>
 	<?php endif; ?>
 <?php endif; ?>
 <?php if ($picking): ?>
 <form class="dw-mail-move" id="mail-pick" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => $moving ? 'move' : 'check'], 'default', true)); ?>" data-mail-pick data-mail-move-total="<?php echo $moving ? (int)$move['count'] : 0; ?>" data-autosave="false">
-	<?php foreach ($placeParam + $state + ($list['page'] > 1 ? ['page' => $list['page']] : []) + ($moving ? ['upto' => $move['upto'], 'digest' => $move['digest'], 'token' => $move['token'], 'shown' => implode(',', $shown)] : []) as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+	<?php foreach ($placeParam + $state + $pageState + ($moving ? ['upto' => $move['upto'], 'digest' => $move['digest'], 'token' => $move['token'], 'shown' => implode(',', $shown)] : []) as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
 	<p class="dw-mail-move__scope"><?php if ($moving): ?><strong><?php echo $e(sprintf($this->translate('MAIL_MOVE_SCOPE'), $move['name'])); ?></strong><?php endif; ?>
 		<span data-mail-move-count-wrap hidden><?php if ($moving): ?>· <?php endif; ?><?php echo sprintf($e($this->translate('MAIL_MOVE_SELECTED')), '<span data-mail-move-count>0</span>'); ?></span>
 		<?php if (!$moving): ?><span><?php echo sprintf($e($this->translate('MAIL_PICK_SELECTED')), '<span data-mail-pick-count>0</span>', $pickCount); ?><?php if ($excluded): ?> · <?php echo $e(sprintf($this->translate('MAIL_PICK_EXCLUDED_SHORT'), array_sum($excluded))); ?><?php endif; ?></span><?php endif; ?></p>

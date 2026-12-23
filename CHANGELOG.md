@@ -73,6 +73,9 @@ ersten Migration eröffnet.
   Rückmeldung, Frist oder Wiedervorlage wieder entfernt wurde, werden wieder zum Aufräumen vorgeschlagen; bisher blieben
   sie dauerhaft unter *Weitere Nachrichten*. Ein Bedarf, eine bestätigte Frist, eine Wiedervorlage und eine von der KI
   ausgelassene Frist halten eine Nachricht weiter fest; der Verlauf bleibt erhalten.
+- E-Mail-Posteingang: *Weiter* und *Zurück* setzen die Liste an der zuletzt gezeigten Nachricht fort. Treffen
+  währenddessen neue Nachrichten ein oder werden Nachrichten verschoben oder aufgeräumt, erscheint keine Zeile doppelt und
+  keine wird übersprungen. Siehe [E-Mail-Posteingang](docs/mail-inbox.md).
 - Artikel: Das Feld *Bestand* im Reiter *Details* zeigt wieder den physischen Lagerbestand des Artikels als
   Summe über alle Lager seines Mandanten, in der Bearbeitung und in der Leseansicht; seit 1.1.6 blieb es leer. Das
   Feld ist nur lesbar, der Bestand ändert sich weiter nur über Lagerbewegungen.
