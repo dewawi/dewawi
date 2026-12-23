@@ -195,3 +195,12 @@ flock "$(git rev-parse --absolute-git-dir)/dewawi-commit.lock" sh -ec '
 ```
 
 If a file also contains changes of another session, stage only your hunks (`git add -p`, or `git apply --cached` with your reviewed patch) and compare the staged diff the same way. If the index already contains changes you did not stage, do not touch them: stop and coordinate with the session that owns them.
+
+Outside this locked step, nothing in the shared checkout writes the index, not even with `--work-tree` (AGENTS.md, Shared Working Copy). Read other revisions without the index:
+
+```sh
+git show <rev>:<path> > /tmp/<own-dir>/<file>                        # one file
+git archive <rev> -- <path> | tar -x -C /tmp/<own-dir>               # a folder
+GIT_INDEX_FILE=/tmp/<own-dir>/index git read-tree <rev>              # a tree comparison with an own index
+GIT_INDEX_FILE=/tmp/<own-dir>/index git diff --cached --stat <other-rev>
+```

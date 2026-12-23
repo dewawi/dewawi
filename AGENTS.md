@@ -60,6 +60,7 @@ Several agent sessions may work in the same checkout. Use the existing cross-ses
   - infrastructure: `composer.json`, `composer.lock`, `.github/**`.
 - Before changing a file another session is working on, inform that session.
 - Never reset, discard, stage or commit another session's uncommitted or staged changes. If they block your work, ask the owning session.
+- Never run a command that changes staged content in the shared index, except staging your own commit (`git add`, `git apply --cached`) under the commit lock: no `checkout <rev> -- <path>`, `restore`, `read-tree`, `reset`, `stash`, `rm --cached` or `update-index`, also not with `--work-tree`, which does not protect the shared index. Get the content of a revision with `git show <rev>:<path>`, `git archive` or from your own clone; compare trees with your own `GIT_INDEX_FILE`. A staged change was lost once this way (2026-12-23).
 - Reserve new migration numbers through the update/migration session (see Migration system).
 
 ## Functional Compatibility and Regression Risks
