@@ -1,0 +1,159 @@
+# Builds the release files of a pushed version tag and prepares a GitHub release draft.
+# It never publishes, pushes, tags or changes the repository; publishing stays with the
+# maintainer. Building and the smoke test run with read access only; the draft job, which
+# attests the files and creates the draft, runs only after approval in the protected
+# environment "release" (see tools/release/README.md). No secrets beyond the job's own token.
+name: release draft
+
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tagged commit
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse "refs/tags/$TAG^{commit}")
+          test "$(git rev-parse HEAD)" = "$commit"
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/master || { echo "::error::$commit is not on master"; exit 1; }
+          label=$(php -r 'echo require "configs/version.php";')
+          test "$label" = "$TAG" || { echo "::error::configs/version.php is $label, not $TAG"; exit 1; }
+          test -f "tools/migrations/snapshots/$TAG.json" || { echo "::error::snapshot reference $TAG.json is missing"; exit 1; }
+          test -f "docs/release-$TAG.md" || { echo "::error::docs/release-$TAG.md is missing"; exit 1; }
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          echo "Tagged commit \`$commit\` (version $label). Compare it with the release commit the release session confirmed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check that published transitions and snapshots are unchanged
+        run: |
+          set -euo pipefail
+          previous=$(git tag --list '[0-9]*.[0-9]*.[0-9]*' | sort -V | awk -v tag="$TAG" '$0 == tag { exit } { last = $0 } END { print last }')
+          test -n "$previous"
+          changed=$(git diff --name-only --diff-filter=DMRT "refs/tags/$previous" HEAD -- install/config/migrations ':!install/config/migrations/registry.json' ':!install/config/migrations/README.md' tools/migrations/snapshots tools/migrations/baseline-1.1.8.json 'install/config/update-*.sql')
+          test -z "$changed" || { echo "::error::published files changed since $previous: $changed"; exit 1; }
+          git show "refs/tags/$previous:install/config/migrations/registry.json" > "$RUNNER_TEMP/registry-previous.json"
+          python3 -I -c 'import json, sys; old, new = (json.load(open(p))["transitions"] for p in sys.argv[1:]); sys.exit(0 if new[:len(old)] == old else "published registry transitions changed")' "$RUNNER_TEMP/registry-previous.json" install/config/migrations/registry.json
+          python3 -B tests/release/build-bundle.py
+          python3 -B tests/release/github-notes.py
+
+      - name: Check Composer
+        run: |
+          set -euo pipefail
+          # Strict, except the warning about deliberately exact version constraints.
+          composer validate --strict --no-check-all --no-check-publish
+          # Any advisory for a locked runtime library fails; abandoned packages are only reported.
+          composer audit --locked --no-dev --format=json > "$RUNNER_TEMP/audit.json" || true
+          python3 -I -c 'import json, sys; report = json.load(open(sys.argv[1])); advisories = sorted(a["advisoryId"] + " " + a["packageName"] + ": " + a["title"] for found in (report["advisories"] or {}).values() for a in (found.values() if isinstance(found, dict) else found)); print("\n".join(advisories) or "no advisories"); print("abandoned:", report.get("abandoned") or "none"); sys.exit(1 if advisories else 0)' "$RUNNER_TEMP/audit.json"
+
+      - name: Build the consolidated update
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/files"
+          last=$(python3 -I -c 'import json; t = json.load(open("install/config/migrations/registry.json"))["transitions"][-1]; print(t["from"] + "-" + t["to"])')
+          if [ "${last#*-}" = "$TAG" ]; then
+            python3 tools/release/build-bundle.py "$COMMIT" "$last" "$RUNNER_TEMP/files"
+            digest=$(cut -d' ' -f1 "$RUNNER_TEMP/files/update-$last.sql.sha256")
+            grep -q "$digest" "docs/release-$TAG.md" || { echo "::error::the bundle SHA-256 $digest is not documented in docs/release-$TAG.md"; exit 1; }
+            rm "$RUNNER_TEMP/files/update-$last.sql.sha256"
+          else
+            echo "No transition ends at $TAG; no consolidated update." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build the installation package twice
+        run: |
+          set -euo pipefail
+          python3 tools/release/build-package.py "$COMMIT" "$RUNNER_TEMP/first"
+          python3 tools/release/build-package.py "$COMMIT" "$RUNNER_TEMP/second"
+          (cd "$RUNNER_TEMP/first" && sha256sum *.zip) > "$RUNNER_TEMP/first.sums"
+          (cd "$RUNNER_TEMP/second" && sha256sum *.zip) > "$RUNNER_TEMP/second.sums"
+          cmp "$RUNNER_TEMP/first.sums" "$RUNNER_TEMP/second.sums" || { echo "::error::two package builds differ"; exit 1; }
+          mv "$RUNNER_TEMP"/first/*.zip "$RUNNER_TEMP/files/"
+          (cd "$RUNNER_TEMP/files" && sha256sum -- * > SHA256SUMS)
+          cat "$RUNNER_TEMP/files/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write the release text
+        run: python3 tools/release/github-notes.py "--version=$TAG" > "$RUNNER_TEMP/notes.md"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.ref_name }}
+          path: |
+            ${{ runner.temp }}/files
+            ${{ runner.temp }}/notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  # Runs the installer and the migration suite against a disposable MariaDB server, apart from
+  # the built files.
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Smoke test installer and upgrade
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q mariadb-server mariadb-client
+          composer install --no-dev --prefer-dist --no-scripts --no-plugins --no-progress
+          git diff --exit-code composer.lock
+          python3 -B tests/install/import-db.py
+          python3 -B tests/install/migrations.py
+
+  draft:
+    needs: [build, smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ github.ref_name }}
+          path: release
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/files/*
+
+      # Creates a draft only; it fails rather than change an existing release.
+      - name: Create the release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::a release for $TAG already exists; nothing is changed"
+            exit 1
+          fi
+          gh release create "$TAG" release/files/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "DEWAWI $TAG" --notes-file release/notes.md
