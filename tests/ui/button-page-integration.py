@@ -30,7 +30,7 @@ parser.add_argument('--layouts', type=Path, help='Optional old layout snapshots 
 parser.add_argument('--compare-layouts', type=Path, help='Compare every button byte-for-byte with these prior layouts')
 parser.add_argument('--output', type=Path, default=Path('/tmp/dewawi-b14'))
 parser.add_argument('--inspect-html', type=Path, help='Inspect an explicitly supplied HTML file without HTTP or database access')
-parser.add_argument('--dashboard', action='store_true', help='Exercise all dashboard groups, role boundaries and actual edit handlers')
+parser.add_argument('--dashboard', action='store_true', help='Exercise all dashboard groups, role boundaries and actual edit and view handlers')
 parser.add_argument('--compare-dashboard', type=Path, help='Compare dashboard action attributes and legacy markup against prior view snapshots')
 args = parser.parse_args()
 png_keys = set(re.findall(r'\.dw-btn\.([a-z-]+),\s*\.dw-btn__icon--', (root / 'css/ui.css').read_text()))
@@ -245,33 +245,43 @@ with tempfile.TemporaryDirectory(prefix='dewawi-button-pages-') as directory:
                             driver.keys('escape')
                             check(driver.execute('return document.getElementById(' + json.dumps(dialog_id) + ').getAttribute("aria-hidden")==="true"&&document.activeElement===dialogOpener'), f'{name}: dialog close/opener focus')
                     if args.dashboard:
-                        expected = 2 if 'no-contacts' in path else 25 if 'no-items' in path else 27
-                        label = 'Bearbeiten' if locale == 'de_DE' else 'Edit'
-                        check(inventory['modern_buttons'] == expected and inventory['references'] == expected, f'{name}: dashboard role/group visibility')
-                        check(driver.execute('return [...document.querySelectorAll(".dw-dashboard .dw-btn--control")].every(b=>{var r=b.getBoundingClientRect(),c=b.closest("td").getBoundingClientRect();return b.getAttribute("aria-label")===' + json.dumps(label) + '&&r.width>=' + str(44 if width < 768 else 32) + '&&r.height>=' + str(44 if width < 768 else 32) + '&&r.left>=c.left&&r.right<=c.right&&b.querySelector("svg").getAttribute("aria-hidden")==="true"})'), f'{name}: names/touch geometry/cell clipping')
+                        role = path.split('fixture_dashboard=')[1]
+                        labels = {'edit': 'Bearbeiten', 'view': 'Anzeigen', 'pdf': 'PDF herunterladen'} if locale == 'de_DE' else {'edit': 'Edit', 'view': 'View', 'pdf': 'Download PDF'}
+                        # Contact, item and movement rows open for editing, for readers to view, and are absent without the read
+                        # right; tasks open for editing; documents of a user with only the view right offer view and PDF.
+                        opens = {'contacts': None if role == 'no-contacts' else 'view' if role == 'view-only' else 'edit'}
+                        opens['items'] = opens['ledger'] = None if role == 'no-items' else 'view' if role == 'view-only' else 'edit'
+                        expected = {f'{group}:{opens[group]}': rows for group, rows in [('contacts', 25), ('items', 1), ('ledger', 1)] if opens[group]}
+                        expected['tasks:edit'] = 1
+                        for group in ['quotes', 'salesorders', 'invoices', 'quoterequests', 'purchaseorders']:
+                            expected[f'{group}:view'] = expected[f'{group}:pdf'] = 1
+                        actual = driver.execute('var c={};document.querySelectorAll(".dw-dashboard .dw-btn--control").forEach(b=>{var t=b.closest("table"),g=t&&[...t.classList].map(n=>n.match(/^dw-table--dashboard-(.+)$/)).find(Boolean),k=(g?g[1]:"none")+":"+b.dataset.action;c[k]=(c[k]||0)+1});return c')
+                        total = sum(expected.values())
+                        check(actual == expected and inventory['modern_buttons'] == total and inventory['references'] == total, f'{name}: dashboard role/group visibility: {actual}')
+                        check(driver.execute('var labels=' + json.dumps(labels) + ';return [...document.querySelectorAll(".dw-dashboard .dw-btn--control")].every(b=>{var r=b.getBoundingClientRect(),c=b.closest("td").getBoundingClientRect();return b.getAttribute("aria-label")===labels[b.dataset.action]&&r.width>=' + str(44 if width < 768 else 32) + '&&r.height>=' + str(44 if width < 768 else 32) + '&&r.left>=c.left&&r.right<=c.right&&b.querySelector("svg").getAttribute("aria-hidden")==="true"})'), f'{name}: names/touch geometry/cell clipping')
                         ax = driver.command('POST', '/goog/cdp/execute', {'cmd': 'Accessibility.getFullAXTree', 'params': {}})
-                        labelled = driver.execute('return [...document.querySelectorAll("button")].filter(b=>b.getAttribute("aria-label")===' + json.dumps(label) + ').length')
-                        check(labelled >= expected and sum(n.get('role', {}).get('value') == 'button' and n.get('name', {}).get('value') == label and not n.get('ignored') for n in ax['nodes']) == labelled, f'{name}: actual AX names, including unchanged legacy Edit controls')
+                        for action, label in labels.items():
+                            labelled = driver.execute('return [...document.querySelectorAll("button")].filter(b=>b.getAttribute("aria-label")===' + json.dumps(label) + ').length')
+                            check(labelled >= sum(count for key, count in expected.items() if key.endswith(':' + action)) and sum(n.get('role', {}).get('value') == 'button' and n.get('name', {}).get('value') == label and not n.get('ignored') for n in ax['nodes']) == labelled, f'{name}: actual AX names of {action}, including unchanged legacy controls')
                         driver.command('POST', '/goog/cdp/execute', {'cmd': 'Input.dispatchMouseEvent', 'params': {'type': 'mouseMoved', 'x': 0, 'y': 0}})
                         hover = driver.execute('var b=document.querySelector(".dw-dashboard .dw-btn--control");b.scrollIntoView({block:"center"});var r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,color:getComputedStyle(b).backgroundColor}')
                         driver.command('POST', '/goog/cdp/execute', {'cmd': 'Input.dispatchMouseEvent', 'params': {'type': 'mouseMoved', 'x': hover['x'], 'y': hover['y']}})
                         driver.wait('return getComputedStyle(document.querySelector(".dw-dashboard .dw-btn--control")).backgroundColor!==' + json.dumps(hover['color']))
                         check(driver.execute('var b=document.querySelector(".dw-dashboard .dw-btn--control");return b.matches(":hover")&&getComputedStyle(b).backgroundColor!==' + json.dumps(hover['color'])), f'{name}: hover presentation')
                         driver.execute('window.dashboardNavigations=[];window.dashboardRequests=[];window.setLocation=function(u){dashboardNavigations.push(u)};$(document).ajaxSend(function(e,x,o){dashboardRequests.push(o.url)});window.dashboardForeign=$("<input type=checkbox data-select-id=999 checked>").appendTo("body")[0];return true')
-                        selectors = ['.dw-table--dashboard-contacts button[data-action=edit]', '.dw-table--dashboard-items button[data-action=edit]', '.dw-table--dashboard-ledger button[data-action=edit]']
+                        # The open action of each card (edit, or view for readers) routes natively; cards without the right are absent (checked above).
+                        selectors = [f'.dw-table--dashboard-{group} button[data-action={opens[group]}]' for group in ['contacts', 'items', 'ledger'] if opens[group]]
                         for selector in selectors:
-                            if not driver.execute('return !!document.querySelector(' + json.dumps(selector) + ')'):
-                                continue
-                            driver.execute('window.dashboardButton=document.querySelector(' + json.dumps(selector) + ');window.dashboardIcon=dashboardButton.querySelector("svg");window.dashboardBefore=dashboardButton.outerHTML;window.expectedEdit=baseUrl+"/"+dashboardButton.dataset.module+"/"+dashboardButton.dataset.controller+"/edit/id/"+dashboardButton.dataset.id;dashboardNavigations=[];dashboardButton.focus();return true')
+                            driver.execute('window.dashboardButton=document.querySelector(' + json.dumps(selector) + ');window.dashboardIcon=dashboardButton.querySelector("svg");window.dashboardBefore=dashboardButton.outerHTML;window.expectedOpen=baseUrl+"/"+dashboardButton.dataset.module+"/"+dashboardButton.dataset.controller+"/"+dashboardButton.dataset.action+"/id/"+dashboardButton.dataset.id;dashboardNavigations=[];dashboardButton.focus();return true')
                             driver.keys('enter')
                             driver.keys('space')
                             driver.click(selector + ' svg')
-                            check(driver.execute('return dashboardNavigations.length===3&&dashboardNavigations.every(u=>u===expectedEdit)&&dashboardRequests.length===0'), f'{name}/{selector}: native edit routing, SVG child click or foreign selection')
+                            check(driver.execute('return dashboardNavigations.length===3&&dashboardNavigations.every(u=>u===expectedOpen)&&dashboardRequests.length===0'), f'{name}/{selector}: native open routing, SVG child click or foreign selection')
                             driver.execute('dashboardButton.disabled=true;dashboardIcon.querySelector("use").dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));dashboardButton.click();dashboardButton.disabled=false;setButtonLoading($(dashboardButton),true,"Working");dashboardIcon.querySelector("use").dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));return true')
                             check(driver.execute('return dashboardNavigations.length===3&&dashboardButton.disabled&&dashboardButton.getAttribute("aria-busy")==="true"&&(!dashboardIcon.isConnected||getComputedStyle(dashboardIcon).display==="none")'), f'{name}/{selector}: disabled/loading action protection')
                             driver.execute('setButtonLoading($(dashboardButton),false);dashboardButton.focus();return true')
                             driver.keys('enter')
-                            check(driver.execute('return dashboardNavigations.length===4&&dashboardNavigations[3]===expectedEdit&&dashboardButton.outerHTML===dashboardBefore&&dashboardButton.querySelector("svg")===dashboardIcon&&dashboardForeign.checked'), f'{name}/{selector}: loading restoration/selection/continued action')
+                            check(driver.execute('return dashboardNavigations.length===4&&dashboardNavigations[3]===expectedOpen&&dashboardButton.outerHTML===dashboardBefore&&dashboardButton.querySelector("svg")===dashboardIcon&&dashboardForeign.checked'), f'{name}/{selector}: loading restoration/selection/continued action')
                             check(paint(driver, selector + ' svg', name + '-' + ('contact' if 'contacts' in selector else 'ledger' if 'ledger' in selector else 'item')) >= 3, f'{name}/{selector}: specific dashboard icon did not paint')
                         if 'fixture_dashboard=all' in path and width in [320, 1280]:
                             (args.output / (name + '-page.png')).write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
