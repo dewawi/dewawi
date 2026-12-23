@@ -131,11 +131,11 @@ productCsv($items, roundtripFile('items.csv'));
 checkImport(roundtripBusiness($csvTenant)['DEMO-1000']['brand'] === '0' && roundtripBusiness($csvTenant)['DEMO-1000']['series'] === '0', 'Empty brand and series cells did not remove the assignment');
 // The import pages (CSV like Excel) keep both on empty cells unless clearing them is chosen in the preview.
 productCsv($items, "sku;brandid;seriesid\nDEMO-1000;$brand;$series\n");
-$page = static function(array $clear) use ($csvTenant): array {
+$page = static function(array $clear, string $csv = "sku;brandid;seriesid\nDEMO-1000;;\n") use ($csvTenant): array {
 	$client = Zend_Registry::get('Client');
 	Zend_Registry::set('Client', ['id' => $csvTenant]);
 	try {
-		$book = Items_Service_CsvImport::workbook("sku;brandid;seriesid\nDEMO-1000;;\n", 'brand.csv', ';', '"', 'item', [Items_Service_WorkbookImport::class, 'known']);
+		$book = Items_Service_CsvImport::workbook($csv, 'brand.csv', ';', '"', 'item', [Items_Service_WorkbookImport::class, 'known']);
 		$mapping = (new Items_Service_ExcelImport())->mapping($book);
 		$preview = (new Items_Service_WorkbookImport())->process($book, $mapping, null, $clear);
 		(new Items_Service_WorkbookImport())->process($book, $mapping, $preview['fingerprint'], $clear);
@@ -149,6 +149,51 @@ $foreignBrand = (int)$adapter->fetchOne('SELECT id FROM brand WHERE clientid = 7
 invalidProduct($items, "sku;brandid\nDEMO-1000;$foreignBrand\n", 'foreign brand', 'reference_invalid');
 invalidProduct($items, "sku;category\nDEMO-1000;Items\n", 'foreign category path', 'category_missing');
 invalidProduct($items, "sku;manufacturer\nDEMO-1000;Maker\n", 'foreign manufacturer name', 'reference_missing');
+// Brand and series by name: a series only among the tenant's active series, a brand never from the manufacturer. Name
+// and ID may stand together when both name the same record; otherwise the row is rejected with both values.
+$assigned = static fn(): array => array_map('intval', $adapter->fetchRow("SELECT brandid, seriesid FROM item WHERE sku = 'DEMO-1000' AND clientid = ?", [$csvTenant]));
+$adapter->update('category', ['activated' => 1], ['id = ?' => $series]);
+$adapter->insert('category', ['parentid' => 0, 'shopid' => 0, 'type' => 'series', 'title' => 'Baureihe ALT', 'clientid' => $csvTenant]);
+$adapter->insert('category', ['parentid' => 0, 'shopid' => 0, 'type' => 'item', 'title' => 'Kategorie DEMO', 'activated' => 1, 'clientid' => $csvTenant]);
+$adapter->insert('brand', ['name' => 'Marke ZWEI', 'clientid' => $csvTenant]);
+$otherBrand = (int)$adapter->lastInsertId();
+foreach([1, 2] as $copy) $adapter->insert('brand', ['name' => 'Marke DOPPELT', 'clientid' => $csvTenant]);
+productCsv($items, "sku;brandid;seriesid\nDEMO-1000;0;0\n");
+productCsv($items, "sku;manufacturer\nDEMO-1000;Musterhersteller GmbH\n");
+checkImport($assigned() === ['brandid' => 0, 'seriesid' => 0], 'The manufacturer set a brand: '.json_encode($assigned()));
+productCsv($items, "sku;brand;series\nDEMO-1000;Marke DEMO;Baureihe DEMO\n");
+checkImport($assigned() === ['brandid' => $brand, 'seriesid' => $series], 'Brand or series by name: '.json_encode($assigned()));
+productCsv($items, "sku;brandid\nDEMO-1000;$otherBrand\n");
+checkImport($assigned()['brandid'] === $otherBrand, 'Brand by ID');
+$both = "sku;brand;brandid;series;seriesid\nDEMO-1000;Marke DEMO;$brand;Baureihe DEMO;$series\n";
+productCsv($items, $both);
+checkImport($assigned() === ['brandid' => $brand, 'seriesid' => $series], 'Matching name and ID: '.json_encode($assigned()));
+$writes = $adapter->writes;
+$result = productCsv($items, $both);
+$page([], $both);
+checkImport($adapter->writes === $writes && $result['unchanged'] === 1, 'A file with name and ID wrote again');
+try { $page([], "sku;brand;brandid\nDEMO-1000;Marke DEMO;$otherBrand\n"); throw new RuntimeException('Import page accepted a conflicting brand'); }
+catch(Items_Service_ImportValidation $e) { checkImport(array_column($e->report()['errors'], 'reason') === ['reference_conflict'] && $e->report()['errors'][0]['identifier'] === 'DEMO-1000', 'Import page conflict: '.json_encode($e->report()['errors'])); }
+$conflict = static function(string $csv) use ($items, $adapter): array {
+	$before = productSnapshot(); $writes = $adapter->writes;
+	try { productCsv($items, $csv); throw new RuntimeException('Accepted a conflicting reference'); }
+	catch(Items_Service_ImportValidation $e) { checkImport(productSnapshot() === $before && $adapter->writes === $writes, 'Rejected reference wrote data'); return $e->report()['errors']; }
+};
+$errors = $conflict("sku;brand;brandid\nDEMO-1000;Marke DEMO;$otherBrand\n");
+checkImport(count($errors) === 1 && $errors[0]['reason'] === 'reference_conflict' && $errors[0]['field'] === 'brand' && $errors[0]['value'] === 'Marke DEMO' && $errors[0]['context'] === ['id' => (string)$otherBrand] && $errors[0]['identifier'] === 'DEMO-1000' && $errors[0]['record'] > 0, 'Conflicting brand name and ID: '.json_encode($errors));
+$message = Items_Service_ImportReport::message($errors[0], static fn(string $key): string => $key);
+checkImport($message === 'ITEMS_IMPORT_REASON_reference_conflict ITEMS_IMPORT_CONTEXT_id: '.$otherBrand, 'Conflict message: '.$message);
+$errors = $conflict("sku;series;seriesid\nDEMO-1000;Baureihe DEMO;0\n");
+checkImport(array_column($errors, 'reason') === ['reference_conflict'], 'Conflicting series name and ID: '.json_encode($errors));
+$errors = $conflict("sku;brand;brandid\nDEMO-1000;Marke DEMO;0\n");
+checkImport(array_column($errors, 'reason') === ['reference_conflict'] && $errors[0]['context'] === ['id' => '0'], 'Brand name beside ID 0: '.json_encode($errors));
+foreach(['Baureihe ALT' => 'inactive', 'Kategorie DEMO' => 'item category'] as $name => $case) invalidProduct($items, "sku;series\nDEMO-1000;$name\n", $case.' series name', 'reference_missing');
+invalidProduct($items, "sku;brand\nDEMO-1000;Marke DOPPELT\n", 'ambiguous brand name', 'reference_ambiguous');
+$foreignName = (string)$adapter->fetchOne('SELECT name FROM brand WHERE id = ?', [$foreignBrand]);
+invalidProduct($items, "sku;brand\nDEMO-1000;$foreignName\n", 'foreign brand name', 'reference_missing');
+$errors = $conflict("sku;brand;brandid\nDEMO-1000;Marke DEMO;$foreignBrand\n");
+checkImport(array_column($errors, 'reason') === ['reference_invalid'] && $errors[0]['field'] === 'brandid' && !str_contains(json_encode($errors, JSON_UNESCAPED_UNICODE), $foreignName), 'Foreign brand ID beside a name: '.json_encode($errors));
+checkImport($assigned() === ['brandid' => $brand, 'seriesid' => $series], 'Rejected files changed brand or series');
 
 // Excel: the example workbook in one step gives the same business values as the CSV files; again it writes nothing.
 $excelTenant = 22;

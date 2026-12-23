@@ -1837,6 +1837,60 @@
                     "notes": null
                 },
                 {
+                    "name": "brand",
+                    "label": {
+                        "de": "Marke (Name)",
+                        "en": "Brand (name)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "brand.name",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Name einer Marke des Mandanten; nie aus dem Hersteller abgeleitet. Darf neben brandid stehen, wenn beide dieselbe Marke bezeichnen."
+                },
+                {
+                    "name": "series",
+                    "label": {
+                        "de": "Baureihe (Name)",
+                        "en": "Series (name)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "category.title",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Name einer aktiven Baureihe des Mandanten. Darf neben seriesid stehen, wenn beide dieselbe Baureihe bezeichnen."
+                },
+                {
                     "name": "category",
                     "label": {
                         "de": "Kategorie (Pfad)",

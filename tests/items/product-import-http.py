@@ -110,7 +110,10 @@ def run(socket_path):
         checks += 1
         result = post('item', token, [('file', 'bad.csv', b'sku;title;<script>; <script>\nPRODUCT;a;b;c\n')])
         assert not result['preview'] and '&lt;script&gt;' in result['html'] and '<script>' not in result['html'], result
-        checks += 1
+        # A brand name from the file appears in the report only as text.
+        result = post('item', token, [('file', 'brand.csv', b'sku;brand\nPRODUCT;<svg onload=alert(1)>\n')])
+        assert not result['preview'] and '&lt;svg onload=alert(1)&gt;' in result['html'] and '<svg onload' not in result['html'], result
+        checks += 2
         import importlib.util
         spec = importlib.util.spec_from_file_location('import_validation_http', Path(__file__).with_name('import-validation-http.py'))
         import_validation_http = importlib.util.module_from_spec(spec)

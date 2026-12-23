@@ -82,7 +82,7 @@ try {
 	// beside its ID, no import-only discount or eBay listing columns); the AI profile also leaves out purchase data, internal notes, account data and
 	// price conditions on every sheet; general equals the templates; text and status export only their item columns.
 	$profiles = $reference['profiles'];
-	$aliases = ['manufacturer' => 'manufacturerid', 'tax' => 'taxid', 'uom' => 'uomid', 'category' => 'catid', 'shopcategory' => 'shopcatid'];
+	$aliases = ['manufacturer' => 'manufacturerid', 'tax' => 'taxid', 'uom' => 'uomid', 'brand' => 'brandid', 'series' => 'seriesid', 'category' => 'catid', 'shopcategory' => 'shopcatid'];
 	$listing = ['ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
 	// Exact lists: a column reaches the full or AI profile only by a reviewed change; supplier conditions, customer group
 	// and tier prices are no import columns and never appear.

@@ -81,6 +81,8 @@ Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angeleg
 | `manufacturer` | Hersteller (Name) | text |  | → manufacturer.name | behält, außer Leeren gewählt (neu: Standard) | – | Musterhersteller GmbH | Name eines Herstellers des Mandanten; nicht zusammen mit manufacturerid. |
 | `tax` | Steuersatz (Prozent) | decimal |  | → taxrate.rate | behält (neu: Standard) | – | 19 | Im Import geschützt. |
 | `uom` | Einheit (Bezeichnung) | text |  | → uom.title | behält, außer Leeren gewählt (neu: Standard) | – | Stk. |  |
+| `brand` | Marke (Name) | text |  | → brand.name | behält, außer Leeren gewählt (neu: Standard) | – |  | Name einer Marke des Mandanten; nie aus dem Hersteller abgeleitet. Darf neben brandid stehen, wenn beide dieselbe Marke bezeichnen. |
+| `series` | Baureihe (Name) | text |  | → category.title | behält, außer Leeren gewählt (neu: Standard) | – |  | Name einer aktiven Baureihe des Mandanten. Darf neben seriesid stehen, wenn beide dieselbe Baureihe bezeichnen. |
 | `category` | Kategorie (Pfad) | text |  | → category.title (Pfad) | behält, außer Leeren gewählt (neu: Standard) | – | Kältetechnik > Kaltwassersätze | Pfad interner Kategorien mit „ > “ als Trenner; nicht zusammen mit catid. |
 | `shopcategory` | Shopkategorie (Pfad) | text |  | → category.title (Pfad) | behält, außer Leeren gewählt (neu: Standard) | – |  | Pfad der Shopkategorien der Website; nicht zusammen mit shopcatid. |
 | `dewawidiscount` | Rabatt auf den Preis in Prozent (nur beim Import) | decimal |  |  | ohne Wirkung | – |  | Wird beim Import auf price angewendet und nicht gespeichert; nur zusammen mit price. |

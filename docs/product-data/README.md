@@ -69,18 +69,12 @@ installierte Version. Nur Stufe 1 ist veröffentlicht.
 | Feldreferenz, Vorlagen und synthetische Beispiele (dieses Verzeichnis) | `efec0433`, `e1170571` |
 | PD-01 Paket A: CSV läuft wie Excel über Hochladen, Vorschau und Bestätigung, mit den Excel-Regeln für Preis, Einkaufspreis, Steuer und neue Artikel; unbekannte Spalten als Hinweis; Zählung nach angelegt, geändert und unverändert | Paket A (CHANGELOG) |
 | PD-01 Paket B: leere Zellen und fehlende Spalten ändern nichts, Leeren je Feld in der Vorschau; Attribute, Optionen, Bilder und Downloads werden ergänzt, Ersetzen je Liste in der Vorschau | Paket B (CHANGELOG) |
+| PD-01 Paket C: Marke und Baureihe auch per Name (`brand`, `series`, Baureihen nur aktive); Name und ID dürfen zusammen stehen, wenn sie denselben Eintrag bezeichnen | Paket C (CHANGELOG) |
 
 Feldreferenz und Vorlagen führen keine neuen Felder ein und passen auch zu 1.2.2; wo sich master im Verhalten
 unterscheidet, steht es in dieser Tabelle.
 
-### 3. In Entwicklung (PD-01, Paket C)
-
-Freigegeben, aber noch nicht fertig. Sie ändern das Verhalten, nicht die Feldnamen.
-
-- **C, Namen statt IDs:** `brand` (Name der Marke) und `series` (Baureihe, nur aktive) als Alternative zu `brandid`
-  und `seriesid`. Je Datei gilt eine der beiden Spalten. Die Marke wird nie aus dem Hersteller abgeleitet.
-
-### 4. Später geplant, nicht zugesagt
+### 3. Später geplant, nicht zugesagt
 
 Reihenfolge, Umfang und Termin sind offen:
 - Export im Format der Vorlagen für Wiederimport und externe KI, mit einem Profil ohne Einkaufsdaten (Paket D);
@@ -97,11 +91,9 @@ Reihenfolge, Umfang und Termin sind offen:
 - **Leere Zellen:** lassen gespeicherte Werte stehen; nicht gepflegte Spalten dürfen leer bleiben oder fehlen.
 - **Listen:** Attribute, Optionen, Bilder und Downloads ergänzt der Import. Wer eine Liste bereinigen will, liefert sie
   vollständig und wählt in der Vorschau *Ersetzen*.
-- **Marke und Baureihe:**
-  - Bis C nur mit IDs aus DEWAWI (`brandid`, `seriesid`).
-  - Namen können schon jetzt in Spalten `brand` und `series` mitgeführt werden. Bis C übernimmt der Import sie nicht
-    und meldet sie als unbekannte Spalten (Excel als Hinweis).
-  - Ab C je Datei entweder Name oder ID, nicht beides.
+- **Marke und Baureihe:** per Name (`brand`, `series`) oder per ID aus DEWAWI (`brandid`, `seriesid`). Baureihen
+  findet der Name nur unter den aktiven; die Marke wird nie aus dem Hersteller abgeleitet. Stehen Name und ID in einer
+  Datei, müssen sie denselben Eintrag bezeichnen, sonst wird die Zeile mit beiden Werten abgelehnt.
 - **Stammdaten vorher anlegen:** Hersteller, Marken, Baureihen, Kategorien, Einheiten und Steuersätze legt der Import
   nie an.
 - **Bilder:** Dateien vorher in den Bildordner hochladen. `image{n}url` gibt den Pfad relativ zum Bildordner an, die
@@ -149,8 +141,8 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Herstellernummer | `item.manufacturersku` | ja | DB-Export, Liste | vollständig | |
 | GTIN, Hersteller-GTIN | `item.gtin`, `item.manufacturergtin` | ja (Text, keine Prüfziffer) | DB-Export, Liste | vollständig | Prüfziffer nicht validiert |
 | Hersteller | `item.manufacturerid` | `manufacturerid` oder Alias `manufacturer` (Name) | DB-Export (ID) | teilweise | Export nur als ID |
-| Marke | `item.brandid` (Tabelle `brand`, getrennt vom Hersteller) | `brandid` (ID, Mandant geprüft); `0` entfernt die Zuordnung, eine leere Zelle nur mit Auswahl in der Vorschau | DB-Export (ID) | teilweise | Alias per Name fehlt (Z-03); Marke nie aus dem Hersteller ableiten |
-| Baureihe | `item.seriesid` → `category` Typ `series` | `seriesid` (ID, Typ `series` geprüft); `0` entfernt die Zuordnung, eine leere Zelle nur mit Auswahl in der Vorschau | DB-Export (ID) | teilweise | Alias per Name/Pfad fehlt (Z-03) |
+| Marke | `item.brandid` (Tabelle `brand`, getrennt vom Hersteller) | `brandid` (ID, Mandant geprüft); `0` entfernt die Zuordnung, eine leere Zelle nur mit Auswahl in der Vorschau | DB-Export (ID) | ja | `brand` per Name, auch neben `brandid`; Marke nie aus dem Hersteller abgeleitet |
+| Baureihe | `item.seriesid` → `category` Typ `series` | `seriesid` (ID, Typ `series` geprüft); `0` entfernt die Zuordnung, eine leere Zelle nur mit Auswahl in der Vorschau | DB-Export (ID) | ja | `series` per Name, nur aktive Baureihen, auch neben `seriesid` |
 | Modell | – | – | – | nicht implementiert | kein eigenes Feld; heute meist in `title`/`subtitle` oder Attributen |
 | Bezeichnung, Untertitel | `item.title`, `item.subtitle` | ja; Platzhalter `#Attribut#` werden aufgelöst | DB-Export; Liste nur `title` | vollständig | Platzhalter-Auflösung ist einseitig (Export liefert aufgelösten Text) |
 | Art | `item.type` | ja (`stockItem`, `deliveryItem`, `service`, leer) | DB-Export | vollständig | |
@@ -343,11 +335,10 @@ gegen Feldreferenz und Vorlagen; berichtet werden nur zusammengefasste Ergebniss
 
 ## 5. Lückenliste
 
-Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in Stufe 1 umgesetzt. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte), L16 (Medienmetadaten beim Ersetzen der Liste), L17 (Artikel-Downloads im Shop) sowie mit PD-01 Paket A L7 (CSV ohne Vorschau), L11 (Zählung des Attributimports) und L18 (unbekannte CSV-Spalten) sind inzwischen behoben und entfallen.
+Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in Stufe 1 umgesetzt. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte), L16 (Medienmetadaten beim Ersetzen der Liste), L17 (Artikel-Downloads im Shop) sowie mit PD-01 Paket A L7 (CSV ohne Vorschau), L11 (Zählung des Attributimports) und L18 (unbekannte CSV-Spalten) sowie mit Paket C L1 (Marke und Baureihe per Name) sind inzwischen behoben und entfallen.
 
 | Nr | Lücke | Wirkung | Aufwand | Priorität | Abhängigkeit | Vorschlag |
 |---|---|---|---|---|---|---|
-| L1 | Marke und Baureihe nur per ID (Z-03) | externe Daten nennen Namen; IDs sind mandantenspezifisch | 1 PT | hoch | D4 (laut Z-03) | Aliase `brand` (Name) und `series` (Titel) wie `manufacturer`; nicht zusammen mit der ID-Spalte |
 | L2 | Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil) | ausgelaufene Artikel ohne Verweis auf Nachfolger | 3–5 PT | hoch | D4 (Datenmodell), Schema | Blatt `relations` ([Vorschlag](templates/proposal/relations.csv)), Liste je `sku` und Art ersetzen; Ersatz nur nach Freigabe durch eine Person, „ähnlich“ nie importieren |
 | L3 | Kein Export im Vorlagenformat | kein verlustfreier Rundlauf für Attribute und Optionen; IDs statt Namen | 3 PT | hoch | EXP | Export „Produktdaten“ mit genau den Spalten der Vorlagen (Namen, Pfade, `set`, `parentsku`), CSV und Excel |
 | L4 | Medien nur als nummerierte Spalten; eine leere `imageurl`-Zelle leert die Bildliste | Datenverlust bei unvollständigen Dateien | 2 PT | mittel | DAT, Entscheidung (Koordination) | eigene Liste `media` ([Vorschlag](templates/proposal/media.csv)); leere Zelle ohne Wirkung, Leeren nur ausdrücklich |

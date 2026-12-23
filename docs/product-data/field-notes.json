@@ -63,6 +63,14 @@
 			"de": "Einheit (Bezeichnung)",
 			"en": "Unit (title)"
 		},
+		"items.brand": {
+			"de": "Marke (Name)",
+			"en": "Brand (name)"
+		},
+		"items.series": {
+			"de": "Baureihe (Name)",
+			"en": "Series (name)"
+		},
 		"items.category": {
 			"de": "Kategorie (Pfad)",
 			"en": "Category (path)"
@@ -254,6 +262,8 @@
 		"items.deliverytimeoos": "Lieferzeit bei fehlendem Bestand: ID oder Bezeichnung.",
 		"items.inventory": "1 = Bestand wird geführt.",
 		"items.manufacturer": "Name eines Herstellers des Mandanten; nicht zusammen mit manufacturerid.",
+		"items.brand": "Name einer Marke des Mandanten; nie aus dem Hersteller abgeleitet. Darf neben brandid stehen, wenn beide dieselbe Marke bezeichnen.",
+		"items.series": "Name einer aktiven Baureihe des Mandanten. Darf neben seriesid stehen, wenn beide dieselbe Baureihe bezeichnen.",
 		"items.category": "Pfad interner Kategorien mit „ > “ als Trenner; nicht zusammen mit catid.",
 		"items.shopcategory": "Pfad der Shopkategorien der Website; nicht zusammen mit shopcatid.",
 		"items.dewawidiscount": "Wird beim Import auf price angewendet und nicht gespeichert; nur zusammen mit price.",

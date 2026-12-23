@@ -12,7 +12,7 @@ class Items_Service_ProductProfiles
 	const MEDIA = ['image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'];
 
 	// Names and paths that the import resolves to a stored reference; a profile never holds one together with its target.
-	const ALIASES = ['manufacturer' => 'manufacturerid', 'tax' => 'taxid', 'uom' => 'uomid', 'category' => 'catid', 'shopcategory' => 'shopcatid'];
+	const ALIASES = ['manufacturer' => 'manufacturerid', 'tax' => 'taxid', 'uom' => 'uomid', 'brand' => 'brandid', 'series' => 'seriesid', 'category' => 'catid', 'shopcategory' => 'shopcatid'];
 
 	// Columns no profile exports: the discount the import applies to a price, which nothing stores, and the eBay listing
 	// columns, whose import recreates the listing without its policies and publication state.

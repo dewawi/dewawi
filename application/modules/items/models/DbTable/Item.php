@@ -6,7 +6,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	protected $_name = 'item';
 
 	// Import columns besides the item table columns: the ID as a check, references by name, price discount and eBay listing data.
-	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
+	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
 
 	// Item columns an import never writes, references checked within the tenant (field => [table, column]), name aliases
 	// resolved to such a reference (alias => [field, column]), category path aliases and the item types.
@@ -14,7 +14,10 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 
 	const IMPORT_REFERENCES = ['catid' => ['category', 'id'], 'shopcatid' => ['category', 'id'], 'shopid' => ['shop', 'id'], 'taxid' => ['taxrate', 'id'], 'uomid' => ['uom', 'id'], 'manufacturerid' => ['manufacturer', 'id'], 'brandid' => ['brand', 'id'], 'seriesid' => ['category', 'id'], 'warehouseid' => ['warehouse', 'id'], 'deliverytime' => ['deliverytime', 'title'], 'deliverytimeoos' => ['deliverytime', 'title']];
 
-	const IMPORT_NAME_REFERENCES = ['manufacturer' => ['manufacturerid', 'name'], 'tax' => ['taxid', 'rate'], 'uom' => ['uomid', 'title']];
+	const IMPORT_NAME_REFERENCES = ['manufacturer' => ['manufacturerid', 'name'], 'tax' => ['taxid', 'rate'], 'uom' => ['uomid', 'title'], 'brand' => ['brandid', 'name'], 'series' => ['seriesid', 'title']];
+
+	// Name aliases that may stand beside their ID column, as an export with both writes them; both must name one record.
+	const IMPORT_NAMES_WITH_ID = ['brand', 'series'];
 
 	const IMPORT_CATEGORY_PATHS = ['category' => 'catid', 'shopcategory' => 'shopcatid'];
 
@@ -177,10 +180,20 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			}
 			foreach(self::IMPORT_NAME_REFERENCES as $alias => [$field, $label]) {
 				if(!array_key_exists($alias, $row)) continue;
-				if(array_key_exists($field, $row)) { $validation->add($row, $field, 'duplicate_reference'); continue; }
+				$withId = array_key_exists($field, $row);
+				if($withId && !in_array($alias, self::IMPORT_NAMES_WITH_ID, true)) { $validation->add($row, $field, 'duplicate_reference'); continue; }
 				$table = self::IMPORT_REFERENCES[$field][0];
-				$resolved = $validation->capture($row, $alias, fn() => $this->importReference($load($table), $label, $row[$alias], $line, $alias));
-				if($resolved !== null) $row[$field] = $resolved;
+				// A series is found by its name only among the active series; a brand never follows the manufacturer.
+				$references = $alias === 'series' ? array_filter($load($table), static fn(array $category): bool => $category['type'] === 'series' && (int)$category['activated'] === 1) : $load($table);
+				$resolved = $validation->capture($row, $alias, fn() => $this->importReference($references, $label, $row[$alias], $line, $alias));
+				if($resolved === null || ($withId && $row[$alias] === '')) continue;
+				if($withId && trim((string)$row[$field]) !== '') {
+					// ID 0 (none) beside a name conflicts too; an ID outside the tenant is left to the reference check, which names no record.
+					$id = trim((string)$row[$field]);
+					if($id !== (string)$resolved && ($id === '0' || in_array($id, array_map('strval', array_column($load($table), 'id')), true))) $validation->add($row, $alias, 'reference_conflict', ['id' => $id]);
+					continue;
+				}
+				$row[$field] = $resolved;
 			}
 			foreach(self::IMPORT_CATEGORY_PATHS as $alias => $field) {
 				if(!array_key_exists($alias, $row)) continue;

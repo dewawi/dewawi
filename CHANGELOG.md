@@ -44,6 +44,10 @@ ersten Migration eröffnet.
   Vorschau nennt je Artikel die erhaltenen Einträge und die erhaltenen Berechnungsformeln mit Namen und bietet je
   Liste *Ersetzen* an. Nach einer geänderten Auswahl lässt sich erst die neue Vorschau bestätigen
   ([docs/product-data/README.md](docs/product-data/README.md)).
+- Artikelimport (CSV und Excel): Marke und Baureihe lassen sich auch über ihren Namen zuordnen (Spalten `brand` und
+  `series`); Baureihen werden dabei nur unter den aktiven gefunden, die Marke nie aus dem Hersteller abgeleitet.
+  Name und ID dürfen gemeinsam in einer Datei stehen, etwa in einem Export; bezeichnen sie verschiedene Einträge,
+  lehnt die Vorschau die Zeile mit beiden Werten ab ([docs/product-data/README.md](docs/product-data/README.md)).
 - Zusammenhang auf Vorgangs-, Beleg- und Aufgabenseiten, Abschnitt *Lager*: Je Artikel und Lager stehen jetzt
   Bestand, reservierte und freie Menge, der Bedarf des Vorgangs, bestätigte und geplante Zuläufe sowie bereits
   erhaltene Teilmengen, mit denselben Werten wie im Reiter *Bestand & Verfügbarkeit* des Artikels. Fehlmenge und
