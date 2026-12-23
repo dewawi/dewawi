@@ -519,8 +519,36 @@ class Items_ItemController extends DEEC_Controller_Action
 	public function importAction()
 	{
 		if((new Items_Service_ImportReport($this))->download()) return;
-		(new Items_Service_ImportPage($this, $this->getRequest()->getQuery('format') === 'excel' ? null : 'item'))->run();
+		$excel = $this->getRequest()->getQuery('format') === 'excel';
+		(new Items_Service_ImportPage($this, $excel ? null : 'item'))->run();
+		// The Excel page also offers the export in the same format to anyone who may view items.
+		$this->view->exportCategories = $excel && (new DEEC_Permission($this->_user))->hasPermission('items', 'item', 'view') ? (new Application_Model_DbTable_Category())->getSelectOptions('item') : null;
 		$this->view->messages = $this->_flashMessenger->getMessages();
+	}
+
+	// The product data export of the Excel import page as a private download; a refusal returns to that page with its reason.
+	public function productexportAction()
+	{
+		$this->disableView();
+		$request = $this->getRequest();
+		if(!$request->isPost()) { $this->getResponse()->setHttpResponseCode(405)->setHeader('Allow', 'POST', true); return; }
+		$items = new Items_Model_DbTable_Item();
+		$export = new Items_Service_ProductExport($items->getAdapter(), $items->getClientId());
+		$stream = fopen('php://temp/maxmemory:16777216', 'w+');
+		try {
+			$plan = $export->plan((string)$request->getPost('profile', ''), (string)$request->getPost('format', ''), (string)$request->getPost('category', ''));
+			$export->write($plan, $stream);
+			$bytes = stream_get_contents($stream, -1, 0);
+		} catch(InvalidArgumentException $e) {
+			$this->_flashMessenger->addMessage($export->refused ? sprintf($this->view->translate($e->getMessage()), $export->refused['sku'], $export->refused['column']) : $e->getMessage());
+			return $this->_helper->redirector->gotoUrl('/items/item/import?format=excel');
+		} finally { fclose($stream); }
+		// Purchase data and internal notes leave a trace without content.
+		if(array_intersect(Items_Service_ProductProfiles::AI_EXCLUDED, array_merge(...array_values($plan['sheets'])))) error_log(sprintf('Product data export: user %d, tenant %d, profile %s, %d items', (int)$this->_user['id'], $items->getClientId(), $plan['profile'], count($plan['ids'])));
+		$name = 'produktdaten-'.$plan['profile'].'-'.date('Y-m-d').($plan['format'] === 'xlsx' ? '.xlsx' : '.zip');
+		$this->getResponse()->setHeader('Content-Type', $plan['format'] === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/zip', true)
+			->setHeader('Content-Disposition', 'attachment; filename="'.$name.'"', true)->setHeader('Cache-Control', 'private, no-store', true)
+			->setHeader('X-Content-Type-Options', 'nosniff', true)->setHeader('Content-Length', (string)strlen($bytes), true)->setBody($bytes);
 	}
 
 	public function getProductCategoryIndex($type) {

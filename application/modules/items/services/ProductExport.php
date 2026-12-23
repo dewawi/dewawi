@@ -1,0 +1,229 @@
+<?php
+
+// The product data export in the import format (PD-01 D): the items of the tenant or of a category with their attributes,
+// options and media as an xlsx workbook or as CSV files with a manifest. Columns come only from
+// Items_Service_ProductProfiles; every file stays within the limits under which the import reads it again.
+class Items_Service_ProductExport
+{
+	const FORMATS = ['xlsx', 'csv'];
+
+	// Excel keeps at most this many characters (UTF-16 code units) in a cell and cuts or "repairs" longer values.
+	const XLSX_CELL_CHARACTERS = 32767;
+
+	private const CHUNK = 500;
+
+	// The import reads a worksheet of at most this many bytes before compression (Items_Service_ExcelImport::checkZip()).
+	private const XLSX_SHEET_BYTES = 25165824;
+
+	private $adapter;
+	private int $clientId;
+
+	// The item and column of a value too long for an Excel cell, after ITEMS_EXPORT_CELL_LIMIT.
+	public ?array $refused = null;
+
+	// The rights are those of the item page, which shows every exported value: the route requires the item view right.
+	public function __construct($adapter, int $clientId)
+	{
+		$this->adapter = $adapter;
+		$this->clientId = $clientId;
+	}
+
+	// Checks the choice and returns what write() exports; a refusal is an InvalidArgumentException with a text key.
+	public function plan(string $profile, string $format, string $category): array
+	{
+		if(!in_array($profile, Items_Service_ProductProfiles::PROFILES, true)) throw new InvalidArgumentException('ITEMS_EXPORT_PROFILE_INVALID');
+		if(!in_array($format, self::FORMATS, true)) throw new InvalidArgumentException('ITEMS_EXPORT_FORMAT_INVALID');
+		$categories = $category === '' ? null : $this->categories($category);
+		// Variants follow their item as rows of their own, also when they keep no category of their own; the import finds
+		// them by SKU and never changes their assignment. Variants of a deleted item stay out with it.
+		$parents = 'SELECT p.id FROM item p WHERE p.clientid = '.$this->clientId.' AND p.deleted = 0 AND IFNULL(p.parentid, 0) = 0'.($categories === null ? '' : ' AND p.catid IN ('.implode(',', $categories).')');
+		$filter = 'i.clientid = '.$this->clientId.' AND i.deleted = 0 AND ('.($categories === null ? 'IFNULL(i.parentid, 0) = 0' : '(IFNULL(i.parentid, 0) = 0 AND i.catid IN ('.implode(',', $categories).'))').' OR i.parentid IN ('.$parents.'))';
+		$ids = array_map('intval', $this->adapter->fetchCol('SELECT i.id FROM item i WHERE '.$filter.' ORDER BY IF(IFNULL(i.parentid, 0) = 0, i.id, i.parentid), IFNULL(i.parentid, 0) <> 0, i.id'));
+		if(!$ids) throw new InvalidArgumentException('ITEMS_EXPORT_EMPTY');
+		$itemColumns = array_keys($this->adapter->describeTable('item'));
+		$sheets = [];
+		$references = [];
+		foreach(Items_Service_ProductProfiles::sheets($profile) as $sheet) {
+			$columns = Items_Service_ProductProfiles::profile($profile, $sheet, Items_Service_ProductProfiles::columns($sheet, $itemColumns));
+			if($sheet === 'items') {
+				$columns = $this->mediaColumns($columns, $filter);
+				foreach(Items_Service_ProductProfiles::ALIASES as $alias => $field) {
+					if(!in_array($alias, $columns, true)) continue;
+					$names = $this->names($alias, $filter);
+					// An ambiguous or unknown name of one item puts the stored ID of every item into the file.
+					if($names === null) { $columns[array_search($alias, $columns, true)] = $field; $references[$alias] = $field; }
+					else $references[$alias] = $names;
+				}
+			}
+			$sheets[$sheet] = $columns;
+		}
+		return ['profile' => $profile, 'format' => $format, 'category' => $categories ? $categories[0] : null, 'ids' => $ids, 'sheets' => $sheets, 'references' => $references];
+	}
+
+	// Writes the archive of $plan to $stream; a file over the import limits is refused before anything is returned.
+	public function write(array $plan, $stream): void
+	{
+		$workbook = new Items_Service_ProductWorkbook($stream, $plan['format']);
+		$limits = $this->limits($plan['format']);
+		$start = ftell($stream);
+		$cells = 0;
+		$counts = [];
+		$internal = array_map('mb_strtolower', Items_Service_BergcoldAttributes::INTERNAL_TITLES);
+		foreach($plan['sheets'] as $sheet => $columns) {
+			if(count($columns) > $limits['columns']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
+			if(!$limits['workbook']) $cells = 0;
+			$workbook->sheet($sheet, $columns);
+			$key = array_search($sheet === 'options' ? 'parentsku' : 'sku', $columns, true);
+			$cells += $plan['format'] === 'xlsx' ? count($columns) : 0;
+			$line = 1;
+			foreach(array_chunk($plan['ids'], self::CHUNK) as $ids) {
+				foreach($this->rows($sheet, $ids, $columns, $plan, $internal) as $row) {
+					$cells += $plan['format'] === 'xlsx' ? count(array_filter($row, static fn($value) => $value !== null && $value !== '')) : count($row);
+					if(++$line - 1 > $limits['rows'] || $cells > $limits['cells']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
+					// Never cut silently: a value Excel would shorten refuses the workbook and names its item and column.
+					if($plan['format'] === 'xlsx') foreach($row as $index => $value) {
+						$value = (string)($value ?? '');
+						if(strlen($value) <= self::XLSX_CELL_CHARACTERS || strlen(mb_convert_encoding($value, 'UTF-16LE', 'UTF-8')) / 2 <= self::XLSX_CELL_CHARACTERS) continue;
+						$this->refused = ['sku' => $key === false ? '' : (string)$row[$key], 'column' => $columns[$index]];
+						throw new InvalidArgumentException('ITEMS_EXPORT_CELL_LIMIT');
+					}
+					$workbook->row($row, $line);
+					if($workbook->bytes() > $limits['bytes']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
+				}
+			}
+			$counts[$sheet] = $line - 1;
+		}
+		$workbook->finish($this->manifest($plan, $counts));
+		if($plan['format'] === 'xlsx' && ftell($stream) - $start > $limits['file']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
+	}
+
+	// What the import reads of one file: data rows and cells per sheet (CSV) or workbook, columns and uncompressed bytes per
+	// sheet, and for a workbook its file size.
+	protected function limits(string $format): array
+	{
+		return $format === 'xlsx'
+			? ['rows' => Items_Service_ExcelImport::MAX_ROWS - 1, 'cells' => Items_Service_ExcelImport::MAX_CELLS, 'columns' => Items_Service_ExcelImport::MAX_COLUMNS, 'bytes' => self::XLSX_SHEET_BYTES, 'file' => Items_Service_ExcelImport::MAX_BYTES, 'workbook' => true]
+			: ['rows' => Items_Service_CsvImport::MAX_ROWS, 'cells' => Items_Service_CsvImport::MAX_CELLS, 'columns' => Items_Service_CsvImport::MAX_COLUMNS, 'bytes' => Items_Service_CsvImport::MAX_BYTES, 'file' => PHP_INT_MAX, 'workbook' => false];
+	}
+
+	// The marker of the file: it only describes the format and grants nothing on import.
+	public function manifest(array $plan, array $counts): array
+	{
+		$ids = array_filter($plan['references'], 'is_string');
+		return [
+			'format' => Items_Service_ProductWorkbook::PROPERTY,
+			'version' => 1,
+			'profile' => $plan['profile'],
+			// Profiles other than the full export leave internal attributes out (from PD-02 P1 through their visibility).
+			'attributes' => $plan['profile'] === 'full' ? 'all' : 'public',
+			// Lists of attributes and options other than the full export leave out columns or rows: their import adds, never replaces.
+			'lists' => $plan['profile'] === 'full' ? 'complete' : 'partial',
+			'csv' => $plan['format'] === 'csv' ? ['separator' => ';', 'enclosure' => '"', 'bom' => true, 'apostrophe' => 'reversible'] : null,
+			'references' => $ids ? array_values($ids) : [],
+			'sheets' => array_map(static fn($columns) => ['columns' => $columns], $plan['sheets']),
+			'rows' => $counts,
+			'created' => date('Y-m-d'),
+		];
+	}
+
+	// The category with its subcategories; a category of another tenant or type is refused.
+	private function categories(string $category): array
+	{
+		$all = (new Application_Model_DbTable_Category(['db' => $this->adapter]))->setClientId($this->clientId)->getCategories('item');
+		if(!preg_match('/^[1-9]\d*$/D', $category) || !isset($all[(int)$category])) throw new InvalidArgumentException('ITEMS_EXPORT_CATEGORY_INVALID');
+		$ids = [(int)$category];
+		for($index = 0; $index < count($ids); $index++) foreach($all as $id => $row) if((int)$row['parentid'] === $ids[$index] && !in_array((int)$id, $ids, true)) $ids[] = (int)$id;
+		return $ids;
+	}
+
+	// Media patterns become numbered columns, as many as the item with the most files of the kind needs.
+	private function mediaColumns(array $columns, string $filter): array
+	{
+		$counts = $this->adapter->fetchPairs('SELECT m.type, MAX(m.files) FROM (SELECT m.type, COUNT(*) AS files FROM media m JOIN item i ON i.id = m.parentid AND i.clientid = m.clientid WHERE '.$filter.' AND m.module = ? AND m.controller = ? AND m.deleted = 0 AND m.type IN (?, ?) GROUP BY m.type, m.parentid) m GROUP BY m.type', ['items', 'item', 'image', 'download']);
+		$result = [];
+		foreach($columns as $column) {
+			if(!preg_match('/^(image|media)\{n\}url$/D', $column, $match)) { if(!str_contains($column, '{n}')) $result[] = $column; continue; }
+			for($n = 1; $n <= (int)($counts[$match[1] === 'image' ? 'image' : 'download'] ?? 0); $n++) array_push($result, $match[1].$n.'url', $match[1].$n.'title', $match[1].$n.'ordering');
+		}
+		return $result;
+	}
+
+	// The names the import resolves for the stored references of the exported items, or null if one is ambiguous or unknown.
+	private function names(string $alias, string $filter): ?array
+	{
+		$field = Items_Service_ProductProfiles::ALIASES[$alias];
+		$used = array_map('intval', $this->adapter->fetchCol('SELECT DISTINCT i.'.$field.' FROM item i WHERE '.$filter.' AND i.'.$field.' <> 0'));
+		if(!$used) return [];
+		$table = Items_Model_DbTable_Item::IMPORT_REFERENCES[$field][0];
+		$rows = array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, $table), null, 'id');
+		$names = [];
+		foreach($used as $id) {
+			if(!isset($rows[$id])) return null;
+			if($table === 'category') {
+				$name = $this->path($rows, $id, $alias === 'category' ? 'item' : 'shop');
+				if($name === null) return null;
+			} else {
+				$label = Items_Model_DbTable_Item::IMPORT_NAME_REFERENCES[$alias][1];
+				$name = (string)$rows[$id][$label];
+				$same = array_filter($rows, static fn($row) => $label === 'rate' ? (float)$row[$label] === (float)$name : (string)$row[$label] === $name);
+				if(count($same) !== 1 || trim($name) !== $name || $name === '') return null;
+			}
+			$names[$id] = $name;
+		}
+		return $names;
+	}
+
+	// The path "A > B" that the import resolves to exactly this category, or null.
+	private function path(array $rows, int $id, string $type): ?string
+	{
+		$titles = [];
+		for($current = $id, $depth = 0; $current !== 0; $current = (int)$rows[$current]['parentid']) {
+			$row = $rows[$current] ?? null;
+			if(!$row || $row['type'] !== $type || ++$depth > 32 || str_contains((string)$row['title'], ' > ') || (string)$row['title'] === '') return null;
+			$siblings = array_filter($rows, static fn($other) => (int)$other['parentid'] === (int)$row['parentid'] && $other['title'] === $row['title'] && $other['type'] === $type && ($type !== 'shop' || (int)$other['shopid'] === (int)$row['shopid']));
+			if(count($siblings) !== 1) return null;
+			array_unshift($titles, (string)$row['title']);
+		}
+		return implode(' > ', $titles);
+	}
+
+	// The rows of one sheet for a chunk of items, in the order the import gives back unchanged.
+	private function rows(string $sheet, array $ids, array $columns, array $plan, array $internal): Generator
+	{
+		$in = implode(',', $ids);
+		$items = $this->adapter->fetchAssoc('SELECT * FROM item WHERE clientid = ? AND deleted = 0 AND id IN ('.$in.')', [$this->clientId]);
+		if($sheet === 'items') {
+			$media = [];
+			foreach($this->adapter->fetchAll('SELECT parentid, type, url, title, ordering FROM media WHERE clientid = ? AND module = ? AND controller = ? AND deleted = 0 AND type IN (?, ?) AND parentid IN ('.$in.') ORDER BY parentid, ordering, id', [$this->clientId, 'items', 'item', 'image', 'download']) as $file) {
+				$media[$file['parentid']][$file['type'] === 'image' ? 'image' : 'media'][] = $file;
+			}
+			foreach($ids as $id) {
+				if(!isset($items[$id])) continue;
+				$item = $items[$id];
+				$row = [];
+				foreach($columns as $column) {
+					if(preg_match('/^(image|media)(\d+)(url|title|ordering)$/D', $column, $match)) $row[] = $media[$id][$match[1]][$match[2] - 1][$match[3]] ?? '';
+					elseif(is_array($plan['references'][$column] ?? null)) $row[] = $plan['references'][$column][(int)$item[Items_Service_ProductProfiles::ALIASES[$column]]] ?? '';
+					else $row[] = $item[$column] ?? '';
+				}
+				yield $row;
+			}
+			return;
+		}
+		[$table, $sets, $setField, $key] = $sheet === 'attributes' ? ['itematr', 'itematrset', 'atrsetid', 'sku'] : ['itemopt', 'itemoptset', 'optsetid', 'parentsku'];
+		// Groups in their order, the entries of each group in theirs; the import numbers both again in file order.
+		$entries = [];
+		foreach($this->adapter->fetchAll('SELECT e.*, s.title AS _set FROM '.$table.' e LEFT JOIN '.$sets.' s ON s.id = e.'.$setField.' AND s.clientid = e.clientid AND s.deleted = 0 WHERE e.clientid = ? AND e.deleted = 0 AND e.parentid IN ('.$in.') ORDER BY s.ordering, s.id, e.ordering, e.id', [$this->clientId]) as $entry) $entries[$entry['parentid']][] = $entry;
+		foreach($ids as $id) foreach(isset($items[$id]) ? $entries[$id] ?? [] : [] as $entry) {
+			// The one place where attributes are read: only the full export contains attributes marked as internal.
+			if($sheet === 'attributes' && $plan['profile'] !== 'full' && in_array(mb_strtolower(trim((string)$entry['title'])), $internal, true)) continue;
+			$row = [];
+			foreach($columns as $column) {
+				if($column === $key) $row[] = $items[$entry['parentid']]['sku'];
+				elseif($column === 'set') $row[] = $entry['_set'] ?? '';
+				else $row[] = $entry[$column] ?? '';
+			}
+			yield $row;
+		}
+	}
+}

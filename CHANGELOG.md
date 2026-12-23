@@ -17,6 +17,13 @@ ersten Migration eröffnet.
   sind sachlich als *Auslaufmodell* gekennzeichnet, mit dem geplanten Verkaufsende, solange es gepflegt ist und noch
   bevorsteht. Strukturierte Produktdaten und Produkt-Feed nennen die Marke; der Hersteller gilt dort nie als Marke.
   Angezeigt werden nur Marken des eigenen Mandanten und aktive Baureihen.
+- Produktdaten-Export: Die Excel-Importseite exportiert alle Artikel oder eine Kategorie samt Unterkategorien als
+  Excel-Datei mit den Blättern der Vorlage oder als CSV-Dateien im ZIP. Zur Wahl stehen die Inhalte Vollständig, KI
+  (ohne Einkaufspreise, Margen, Notizen, Preisregeln und interne Merkmale), Allgemein, Technik, Preise, Texte und
+  Status. Varianten folgen ihrem Artikel als eigene Zeile. Eine exportierte Excel-Datei lässt sich unverändert wieder
+  einlesen; Hersteller, Steuersatz, Einheit und Kategorie stehen als Namen darin. Eine Auswahl über den Importgrenzen
+  oder ein Wert, den Excel kürzen würde, wird mit Hinweis abgelehnt. Die CSV-Dateien liest der Import noch nicht wieder
+  ein ([docs/product-data/README.md](docs/product-data/README.md#export)).
 
 ### Verbesserungen
 

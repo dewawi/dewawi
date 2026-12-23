@@ -351,3 +351,24 @@ Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in
 | L14 | Neue Felder: Listenpreis, Preisgültigkeit, Staffeln, Meta-Titel/-Beschreibung, Modell, historische Nummern, Varianten, typisierte Attribute | nicht abbildbar | je 1–5 PT | offen | Schema (nicht freigegeben) | einzeln entscheiden |
 | L15 | GTIN-Prüfziffer nicht geprüft | Tippfehler unbemerkt | 0,5 PT | niedrig | – | Prüfziffer als Hinweis, nicht als Fehler |
 | L19 | Bestand und Tags nicht über den Stammdatenimport | – | – | Regel | ART (Z-01) | bleibt so: Bestand ändert sich nur über Lagerbuchungen, nie über den Artikelimport; Tags über die Artikelpflege |
+
+## Export
+
+Die Excel-Importseite exportiert alle Artikel oder eine Kategorie samt Unterkategorien, Varianten als eigene Zeilen
+nach ihrem Artikel, in einem der Profile von `Items_Service_ProductProfiles`:
+
+- als Excel-Arbeitsmappe mit den Blättern der Vorlage (`Artikel`, `Attribute`, `Optionen`), reinen Textzellen und der
+  Kennung in der Dokumenteigenschaft `dewawi-product-data`, oder
+- als CSV-Dateien mit `manifest.json`, deren führender Apostroph umkehrbar ist (`DEEC_List::restoreFormula()`).
+
+Exportieren darf, wer Artikel ansehen darf; die Datei enthält nur, was die Artikelseite zeigt. Interne Merkmale stehen
+nur im vollständigen Export. Eine Datei, die der Import nicht wieder einlesen könnte (Zeilen, Zellen, Spalten, Größe),
+wird nicht erstellt; ein Wert über 32.767 Zeichen, den Excel kürzen würde, verhindert die Arbeitsmappe mit Artikel und
+Spalte in der Meldung (CSV hat diese Grenze nicht).
+
+Die Arbeitsmappe schreibt `Items_Service_ProductWorkbook` zeilenweise statt PhpSpreadsheet, das für die 400.000 Zellen
+des Imports rund 330 MB statt der üblichen 128 MB bräuchte (AGENTS.md: keine parallele Implementierung ohne
+nachgewiesenen Bedarf); gelesen wird sie weiter mit PhpSpreadsheet.
+
+Grenzen: Die Variantenzuordnung ist keine Importspalte, in einem anderen Mandanten wird eine Variante ein eigener
+Artikel. eBay-Angebote werden nicht exportiert. `#Platzhalter#` in Texten ersetzt der Import derzeit.

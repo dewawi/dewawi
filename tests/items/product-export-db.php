@@ -1,0 +1,263 @@
+<?php
+
+// The product data export (PD-01 D) on the tenants of the round-trip suite: exact columns of every profile and format,
+// an unchanged re-import of the own export, names into another tenant, tenant and category scope, choices, internal
+// attributes, the fixed archive entries and the re-import and Excel cell limits. Run with: python3 tests/items/attribute-import-db.py product-export-db.php
+require __DIR__.'/product-roundtrip-db.php';
+$roundtripChecks = $checks;
+$checks = 0;
+
+// Small limits stand in for the import limits, which need hundreds of thousands of cells.
+class ProductExportLimited extends Items_Service_ProductExport
+{
+	public array $limits = [];
+	protected function limits(string $format): array { return array_replace(parent::limits($format), $this->limits); }
+}
+$work = dirname($socket).'/export';
+mkdir($work, 0700);
+function exportFile(int $tenant, string $profile, string $format, string $category = '', ?Items_Service_ProductExport $export = null): array
+{
+	global $adapter, $work;
+	$export ??= new Items_Service_ProductExport($adapter, $tenant);
+	$plan = $export->plan($profile, $format, $category);
+	$path = $work.'/'.$tenant.'-'.$profile.'.'.($format === 'xlsx' ? 'xlsx' : 'zip');
+	$stream = fopen($path, 'w+');
+	try { $export->write($plan, $stream); } finally { fclose($stream); }
+	return [$plan, $path];
+}
+function exportRefused(string $key, int $tenant, string $profile, string $format, string $category = '', ?Items_Service_ProductExport $export = null): void
+{
+	global $adapter;
+	$writes = $adapter->writes;
+	try { exportFile($tenant, $profile, $format, $category, $export); checkImport(false, 'Export accepted: '.$key); }
+	catch(InvalidArgumentException $e) { checkImport($e->getMessage() === $key && $adapter->writes === $writes, 'Export refused with '.$e->getMessage().' instead of '.$key); }
+}
+// The sheets of a workbook as the Excel import reads them: columns and rows by column name.
+function exportWorkbook(string $path): array
+{
+	$book = (new Items_Service_ExcelImport())->read($path, 'xlsx');
+	$result = [];
+	foreach($book['sheets'] as $name => $sheet) {
+		foreach($sheet['rows'] ?? [] as $row) checkImport(!isset($row['_invalid']), $name.' row '.$row['_line'].' is unreadable: '.json_encode($sheet['errors']));
+		$result[array_search($name, Items_Service_ProductWorkbook::TITLES, true) ?: $name] = ['columns' => $sheet['columns'], 'rows' => array_map(static fn($row) => array_filter(array_diff_key($row, ['_line' => true]), static fn($value) => $value !== ''), $sheet['rows'] ?? [])];
+	}
+	return $result;
+}
+// The CSV files of an archive, read like the import with the reversible apostrophe undone, and its manifest.
+function exportArchive(string $path): array
+{
+	$zip = new ZipArchive();
+	checkImport($zip->open($path, ZipArchive::RDONLY) === true, 'CSV archive does not open');
+	$result = [];
+	for($i = 0; $i < $zip->numFiles; $i++) $result[$zip->getNameIndex($i)] = $zip->getFromIndex($i);
+	$zip->close();
+	$sheets = [];
+	foreach($result as $name => $content) {
+		if($name === 'manifest.json') continue;
+		checkImport(str_starts_with($content, "\xEF\xBB\xBF"), $name.' has no byte order mark');
+		$stream = fopen('php://temp', 'w+'); fwrite($stream, substr($content, 3)); rewind($stream);
+		$columns = fgetcsv($stream, null, ';', '"', '');
+		$rows = [];
+		while(($record = fgetcsv($stream, null, ';', '"', '')) !== false) $rows[] = array_filter(array_combine($columns, array_map([DEEC_List::class, 'restoreFormula'], $record)), static fn($value) => $value !== '');
+		fclose($stream);
+		$sheets[basename($name, '.csv')] = ['columns' => $columns, 'rows' => $rows];
+	}
+	return [$sheets, json_decode($result['manifest.json'] ?? 'null', true), array_keys($result)];
+}
+function exportBlank(array $row): array
+{
+	return array_map(static fn($value) => is_array($value) ? exportBlank($value) : $value ?? '', $row);
+}
+function exportImport(int $tenant, string $path, bool $save = true): array
+{
+	Zend_Registry::set('Client', ['id' => $tenant]);
+	try {
+		$parser = new Items_Service_ExcelImport();
+		$book = $parser->read($path, 'xlsx', [], [Items_Service_WorkbookImport::class, 'known']);
+		$mapping = $parser->mapping($book);
+		$workbook = new Items_Service_WorkbookImport();
+		$preview = $workbook->process($book, $mapping);
+		if($save) $workbook->process($book, $mapping, $preview['fingerprint']);
+		return $preview['summary'];
+	} finally { Zend_Registry::set('Client', ['id' => 7]); }
+}
+
+$tenant = $csvTenant;
+$adapter->update('category', ['activated' => 1], ['clientid IN (?)' => [$csvTenant, $excelTenant]]);
+// The image of the round trip exists on disk, so that the media columns can be imported again.
+mkdir(BASE_PATH.'/media/2/1/21/images', 0700, true);
+file_put_contents(BASE_PATH.'/media/2/1/21/images/demo.png', $png);
+// Values a spreadsheet or CSV reader would change: formulas, also behind a BOM or no-break space, apostrophes, line
+// breaks, HTML, spaces and leading zeros.
+$tricky = ['=HYPERLINK("http://example.test")', "'quoted", "Zeile 1\r\nZeile 2\nZeile 3", '<p>HTML &amp; "Zitat"</p>', ' Leerzeichen ', '-x', '@Summe', "\tTab", '_x0041_', '_x00e4_', "Nicht\u{FFFE}zeichen", "\u{FEFF}=BOM", "\u{00A0}=NBSP"];
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => '000123', 'title' => '+49 Titel', 'description' => implode(' | ', $tricky), 'info' => $tricky[2], 'notes' => $tricky[0], 'cost' => '1.2345', 'price' => '-0.5000', 'currency' => 'EUR', 'taxid' => (int)$adapter->fetchOne('SELECT id FROM taxrate WHERE clientid = ?', [$tenant]), 'clientid' => $tenant]);
+$trickyId = (int)$adapter->lastInsertId();
+foreach($tricky as $index => $value) $adapter->insert('itematr', ['parentid' => $trickyId, 'itemid' => $trickyId, 'atrsetid' => 0, 'sku' => '000123', 'title' => 'Merkmal '.$index, 'value' => $value, 'description' => $value, 'ordering' => $index + 1, 'clientid' => $tenant]);
+// An internal attribute stays out of the default export, another tenant's and deleted items out of every export.
+$adapter->insert('itematr', ['parentid' => $trickyId, 'itemid' => $trickyId, 'atrsetid' => 0, 'sku' => '000123', 'title' => ' AUSLEGUNGSVERFAHREN ', 'value' => 'intern', 'ordering' => count($tricky) + 1, 'clientid' => $tenant]);
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'FOREIGN-EXPORT', 'title' => 'Fremd', 'clientid' => $excelTenant + 100]);
+// Rows of another tenant that point at an own item never join it.
+$adapter->insert('itematr', ['parentid' => $trickyId, 'itemid' => $trickyId, 'atrsetid' => 0, 'sku' => '000123', 'title' => 'Fremdmerkmal', 'value' => 'fremd', 'ordering' => 99, 'clientid' => $excelTenant + 100]);
+$adapter->insert('itemopt', ['parentid' => $trickyId, 'itemid' => $trickyId, 'optsetid' => 0, 'sku' => 'FOREIGN-OPT', 'title' => 'Fremdoption', 'ordering' => 99, 'clientid' => $excelTenant + 100]);
+$adapter->insert('media', ['parentid' => $trickyId, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => 'fremd.png', 'title' => 'Fremdbild', 'ordering' => 1, 'clientid' => $excelTenant + 100]);
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'DELETED-EXPORT', 'title' => 'Gelöscht', 'clientid' => $tenant, 'deleted' => 1]);
+// A variant follows its item as a row of its own; its assignment and variant options are no columns of the import.
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'parentid' => $trickyId, 'sku' => '000123-V', 'title' => 'Variante', 'price' => '2.0000', 'taxid' => (int)$adapter->fetchOne('SELECT id FROM taxrate WHERE clientid = ?', [$tenant]), 'clientid' => $tenant]);
+$variantId = (int)$adapter->lastInsertId();
+$adapter->insert('itemopt', ['parentid' => $trickyId, 'itemid' => $trickyId, 'optsetid' => 0, 'sku' => 'VAR-OPT', 'title' => 'Ausführung', 'ordering' => 1, 'clientid' => $tenant]);
+$adapter->insert('itemvariantopt', ['itemid' => $variantId, 'itemoptid' => (int)$adapter->lastInsertId(), 'clientid' => $tenant]);
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'parentid' => (int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'DELETED-EXPORT'"), 'sku' => 'DELETED-PARENT-V', 'title' => 'Variante ohne Artikel', 'clientid' => $tenant]);
+$expectedSkus = array_merge($skus, ['000123', '000123-V']);
+
+// Every profile and format holds exactly the columns of its profile, in the order of the profile, on the same rows.
+$itemColumns = array_keys($adapter->describeTable('item'));
+foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
+	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
+	$workbook = exportWorkbook($path);
+	[$archive, $manifest, $entries] = exportArchive(exportFile($tenant, $profile, 'csv')[1]);
+	$sheets = Items_Service_ProductProfiles::sheets($profile);
+	checkImport(array_keys($workbook) === $sheets && array_keys($archive) === $sheets && $entries === array_merge(array_map(static fn($sheet) => $sheet.'.csv', $sheets), ['manifest.json']), $profile.' sheets or archive entries wrong: '.json_encode($entries));
+	foreach($sheets as $sheet) {
+		$expected = Items_Service_ProductProfiles::profile($profile, $sheet, Items_Service_ProductProfiles::columns($sheet, $itemColumns));
+		if($sheet === 'items') $expected = array_merge(...array_map(static fn($column) => $column === 'image{n}url' ? ['image1url', 'image1title', 'image1ordering'] : (str_contains($column, '{n}') ? [] : [$column]), $expected));
+		checkImport($workbook[$sheet]['columns'] === $expected && $archive[$sheet]['columns'] === $expected && $plan['sheets'][$sheet] === $expected, $profile.'/'.$sheet.' columns differ: '.json_encode([$workbook[$sheet]['columns'], $expected]));
+		checkImport($workbook[$sheet]['rows'] === $archive[$sheet]['rows'], $profile.'/'.$sheet.' workbook and CSV rows differ: '.json_encode([$workbook[$sheet]['rows'][0] ?? null, $archive[$sheet]['rows'][0] ?? null]));
+	}
+	checkImport(array_column($workbook['items']['rows'], 'sku') === $expectedSkus, $profile.' exports other items: '.json_encode(array_column($workbook['items']['rows'], 'sku')));
+	checkImport($manifest['format'] === 'dewawi-product-data' && $manifest['version'] === 1 && $manifest['profile'] === $profile && $manifest['csv']['apostrophe'] === 'reversible' && $manifest['lists'] === ($profile === 'full' ? 'complete' : 'partial') && $manifest['rows']['items'] === 6, $profile.' manifest wrong: '.json_encode($manifest));
+	checkImport(!preg_match('/fremd|foreign/i', json_encode([$workbook, $archive], JSON_UNESCAPED_UNICODE)), $profile.' contains rows of another tenant');
+	$internal = array_filter($workbook['attributes']['rows'] ?? [], static fn($row) => trim($row['title']) === 'AUSLEGUNGSVERFAHREN');
+	if(in_array('attributes', $sheets, true)) checkImport(count($internal) === ($profile === 'full' ? 1 : 0), $profile.' handles the internal attribute wrongly');
+}
+// The AI export holds exactly these columns, written out here so that a column added to the profile shows: no purchase
+// data, notes or price rules (the items of this test have one image and no downloads).
+$aiColumns = [
+	'items' => ['id', 'catid', 'shopcatid', 'ebaycatid', 'amazoncatid', 'shopid', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'inventory', 'quantityreminder', 'warehouseid', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'taxid', 'uomid', 'manufacturerid', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'pinned', 'lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'image1url', 'image1title', 'image1ordering'],
+	'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'],
+	'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
+];
+$aiBook = exportWorkbook(exportFile($tenant, 'ai', 'xlsx')[1]);
+[$aiArchive] = exportArchive(exportFile($tenant, 'ai', 'csv')[1]);
+checkImport(array_map(static fn($sheet) => $sheet['columns'], $aiBook) === $aiColumns && array_map(static fn($sheet) => $sheet['columns'], $aiArchive) === $aiColumns, 'AI export columns differ from the reviewed list: '.json_encode(array_map(static fn($sheet) => $sheet['columns'], $aiBook)));
+
+// Only inline text cells; formula-like texts carry the quote prefix, the document property marks the export.
+[, $path] = exportFile($tenant, 'full', 'xlsx');
+$book = (new PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($path);
+$types = [];
+foreach($book->getAllSheets() as $sheet) foreach($sheet->getCellCollection()->getCoordinates() as $address) $types[$sheet->getCell($address)->getDataType()] = true;
+checkImport($book->getSheetNames() === array_values(Items_Service_ProductWorkbook::TITLES), 'Worksheet names differ from the template: '.json_encode($book->getSheetNames()));
+$items = $book->getSheetByName('Artikel');
+$header = $items->rangeToArray('A1:'.$items->getHighestColumn().'1')[0];
+$prefixed = [];
+$line = array_search('000123', array_column($items->rangeToArray('A1:'.$items->getHighestColumn().$items->getHighestRow()), array_search('sku', $header, true)), true) + 1;
+foreach(['title', 'notes', 'sku'] as $column) $prefixed[$column] = $items->getStyle(Items_Service_ProductWorkbook::column(array_search($column, $header, true) + 1).$line)->getQuotePrefix();
+$property = json_decode((string)$book->getProperties()->getCustomPropertyValue('dewawi-product-data'), true);
+checkImport(array_keys($types) === ['inlineStr'] && $property['profile'] === 'full' && $property['csv'] === null, 'Workbook cells are not all text or the document property is missing: '.json_encode([array_keys($types), $property]));
+checkImport($prefixed === ['title' => true, 'notes' => true, 'sku' => false], 'Quote prefix missing or set on plain text: '.json_encode($prefixed));
+$book->disconnectWorksheets();
+// The workbook holds exactly its fixed entries: no macros, external relations or hyperlinks.
+$zip = new ZipArchive(); $zip->open($path, ZipArchive::RDONLY);
+$parts = [];
+for($i = 0; $i < $zip->numFiles; $i++) $parts[$zip->getNameIndex($i)] = $zip->getFromIndex($i);
+$zip->close();
+checkImport(array_keys($parts) === ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', '[Content_Types].xml', '_rels/.rels', 'docProps/custom.xml', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/styles.xml'], 'Workbook entries differ: '.json_encode(array_keys($parts)));
+checkImport(!preg_grep('/TargetMode|<hyperlinks?[ >]|macroEnabled|vbaProject|<f[ >]/i', $parts) && str_contains($parts['[Content_Types].xml'], 'spreadsheetml.sheet.main+xml'), 'Workbook contains links, formulas or macros');
+$read = exportWorkbook($path);
+$row = $read['items']['rows'][4];
+checkImport($row['sku'] === '000123' && $row['title'] === '+49 Titel' && $row['description'] === implode(' | ', $tricky) && $row['info'] === $tricky[2] && $row['notes'] === $tricky[0] && $row['cost'] === '1.2345' && $row['price'] === '-0.5000', 'Workbook changed values: '.json_encode($row));
+checkImport(array_column(array_slice(array_values(array_filter($read['attributes']['rows'], static fn($attribute) => $attribute['sku'] === '000123')), 0, count($tricky)), 'value') === $tricky, 'Workbook changed attribute values');
+[$archive] = exportArchive(exportFile($tenant, 'full', 'csv')[1]);
+checkImport($archive['items']['rows'][4] === $row && $archive['attributes']['rows'] === $read['attributes']['rows'], 'CSV values differ from the workbook after undoing the apostrophe');
+
+// The own full export imports unchanged: nothing written, also not the media, groups, option rules and variants.
+$state = roundtripState($tenant) + ['itemvariantopt' => $adapter->fetchAll('SELECT * FROM itemvariantopt ORDER BY id')]; $writes = $adapter->writes;
+$summary = exportImport($tenant, $path);
+checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $summary['unchangedItems'] === 6 && $adapter->writes === $writes && roundtripState($tenant) + ['itemvariantopt' => $adapter->fetchAll('SELECT * FROM itemvariantopt ORDER BY id')] === $state, 'Own full export did not import unchanged: '.json_encode($summary).' writes '.($adapter->writes - $writes));
+// A changed variant price changes only that price; the variant keeps its item and its variant options.
+$changed = $work.'/changed.xlsx';
+$zip = new ZipArchive(); copy($path, $changed); $zip->open($changed);
+$sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+$zip->addFromString('xl/worksheets/sheet1.xml', preg_replace('~(<row r="7">.*?<t>)2\.0000(</t>)~', '${1}3.5000$2', $sheet, 1, $replaced)); $zip->close();
+$summary = exportImport($tenant, $changed);
+checkImport($replaced === 1 && $summary['changedItems'] === 1 && $adapter->fetchRow('SELECT parentid, price FROM item WHERE id = ?', [$variantId]) === ['parentid' => (string)$trickyId, 'price' => '3.5000'] && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itemvariantopt WHERE itemid = ? AND deleted = 0', [$variantId]) === 1, 'Variant re-import changed its assignment: '.json_encode($summary));
+$adapter->update('item', ['price' => '2.0000'], ['id = ?' => $variantId]);
+// Names instead of IDs carry the general export into another tenant with the same master data.
+$target = 24;
+roundtripTenant($target);
+$adapter->update('item', ['brandid' => null, 'seriesid' => null], ['clientid = ?' => $tenant]);
+[$plan, $path] = exportFile($tenant, 'general', 'xlsx');
+checkImport(array_intersect(['manufacturer', 'tax', 'uom', 'category'], $plan['sheets']['items']) === ['manufacturer', 'tax', 'uom', 'category'] && !array_intersect(['manufacturerid', 'taxid', 'uomid', 'catid'], $plan['sheets']['items']), 'General export does not use names');
+$summary = exportImport($target, $path);
+// In another tenant the variant arrives as an item of its own: the import format has no variant assignment.
+checkImport((int)$adapter->fetchOne("SELECT parentid FROM item WHERE sku = '000123-V' AND clientid = ?", [$target]) === 0, 'Variant assignment crossed tenants');
+// A file has no NULL, so an empty value arrives as an empty text; the stock is no column of the general profile, so
+// new items get the stock of the import.
+$general = static fn(int $tenant) => array_map(static fn($item) => array_diff_key(exportBlank($item), ['inventory' => 0]), roundtripBusiness($tenant));
+$copied = $general($target);
+$expected = array_intersect_key($general($tenant), $copied);
+// Only the full export carries the internal attribute.
+$expected['000123']['attributes'] = array_values(array_filter($expected['000123']['attributes'], static fn($attribute) => trim($attribute['title']) !== 'AUSLEGUNGSVERFAHREN'));
+$sorted = $expectedSkus;
+sort($sorted, SORT_STRING);
+checkImport($summary['newItems'] === 6 && array_keys($copied) === $sorted && roundtripDiff($copied, $expected) === [], 'General export did not carry the items into another tenant: '.json_encode([$summary['newItems'], array_keys($copied), roundtripDiff($copied, $expected)]));
+// An ambiguous name puts the stored ID of every item into the file and says so in the marker.
+$adapter->insert('manufacturer', ['name' => 'Musterhersteller GmbH', 'clientid' => $tenant]);
+$duplicate = (int)$adapter->lastInsertId();
+[$plan, $path] = exportFile($tenant, 'general', 'csv');
+[$archive, $manifest] = exportArchive($path);
+checkImport(in_array('manufacturerid', $archive['items']['columns'], true) && !in_array('manufacturer', $archive['items']['columns'], true) && $manifest['references'] === ['manufacturerid'] && in_array('tax', $archive['items']['columns'], true), 'Ambiguous manufacturer name exported: '.json_encode($manifest['references']));
+$adapter->delete('manufacturer', ['id = ?' => $duplicate]);
+
+// Scope: a category with its subcategories; another tenant's, another type's or an unknown category is refused.
+$parent = (int)$adapter->fetchOne("SELECT id FROM category WHERE clientid = ? AND title = 'Kältetechnik'", [$tenant]);
+$inCategory = $adapter->fetchCol('SELECT i.sku FROM item i JOIN category c ON c.id = i.catid WHERE i.clientid = ? AND i.deleted = 0 AND IFNULL(i.parentid, 0) = 0 AND (c.id = ? OR c.parentid = ?) ORDER BY i.id', [$tenant, $parent, $parent]);
+$adapter->insert('item', ['catid' => $parent, 'shopid' => 0, 'sku' => 'IN-CATEGORY', 'title' => 'Direkt', 'clientid' => $tenant]);
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'parentid' => (int)$adapter->lastInsertId(), 'sku' => 'IN-CATEGORY-V', 'title' => 'Variante ohne Kategorie', 'clientid' => $tenant]);
+array_push($inCategory, 'IN-CATEGORY', 'IN-CATEGORY-V');
+[$plan, $path] = exportFile($tenant, 'status', 'xlsx', (string)$parent);
+checkImport(in_array('DEMO-1000', $inCategory, true) && array_column(exportWorkbook($path)['items']['rows'], 'sku') === $inCategory, 'Category export does not contain exactly the items of the category and its subcategories');
+$adapter->delete('item', ['sku IN (?)' => ['IN-CATEGORY', 'IN-CATEGORY-V']]);
+$foreign = (int)$adapter->fetchOne("SELECT id FROM category WHERE clientid = ? AND title = 'Kältetechnik'", [$excelTenant]);
+$series = (int)$adapter->fetchOne("SELECT id FROM category WHERE clientid = ? AND type = 'series'", [$tenant]);
+foreach([(string)$foreign, (string)$series, '999999', '0', '-1', '1 OR 1=1', 'all'] as $category) exportRefused('ITEMS_EXPORT_CATEGORY_INVALID', $tenant, 'general', 'xlsx', $category);
+$adapter->insert('category', ['parentid' => 0, 'shopid' => 0, 'type' => 'item', 'title' => 'Leer', 'activated' => 1, 'clientid' => $tenant]);
+exportRefused('ITEMS_EXPORT_EMPTY', $tenant, 'general', 'xlsx', (string)$adapter->lastInsertId());
+exportRefused('ITEMS_EXPORT_EMPTY', 999, 'general', 'xlsx');
+// A child tenant reads the items of its parent through the items module; the export gets the owner like every item read.
+$owner = (int)Application_Model_DbTable_Client::modules(['id' => 30, 'parentid' => $tenant])['modules']['items'];
+checkImport($owner === $tenant && array_column(exportWorkbook(exportFile($owner, 'status', 'xlsx')[1])['items']['rows'], 'sku') === $expectedSkus, 'Child tenant export is not the shared items of its parent');
+exportRefused('ITEMS_EXPORT_EMPTY', 30, 'status', 'xlsx');
+
+// Unknown profiles and formats are refused.
+foreach(['', 'FULL', 'all', 'admin'] as $profile) exportRefused('ITEMS_EXPORT_PROFILE_INVALID', $tenant, $profile, 'xlsx');
+foreach(['', 'xls', 'json', 'XLSX'] as $format) exportRefused('ITEMS_EXPORT_FORMAT_INVALID', $tenant, 'general', $format);
+
+// A file the import could not read again is never written: rows, cells, columns and bytes per sheet or workbook.
+foreach([['rows' => 4], ['cells' => 50], ['columns' => 10], ['bytes' => 200]] as $limits) foreach(Items_Service_ProductExport::FORMATS as $format) {
+	$export = new ProductExportLimited($adapter, $tenant);
+	$export->limits = $limits;
+	exportRefused('ITEMS_EXPORT_LIMIT', $tenant, 'full', $format, '', $export);
+}
+$export = new ProductExportLimited($adapter, $tenant);
+$export->limits = ['rows' => 6, 'columns' => 3];
+checkImport(count(exportFile($tenant, 'status', 'xlsx', '', $export)[0]['ids']) === 6, 'Export at the limits was refused');
+// Excel holds 32,767 characters (UTF-16 code units) in a cell: one more refuses the workbook with item and column, never
+// a shortened value; CSV has no such limit.
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'LONG-TEXT', 'title' => 'Lang', 'clientid' => $tenant]);
+$longId = (int)$adapter->lastInsertId();
+// Characters count, not bytes (the test database stores no characters outside the BMP).
+foreach([[str_repeat('a', 32767), true], [str_repeat('ä', 32767), true], [str_repeat('a', 32768), false], [str_repeat('ä', 32767).'a', false]] as [$text, $fits]) {
+	$adapter->update('item', ['description' => $text], ['id = ?' => $longId]);
+	$export = new Items_Service_ProductExport($adapter, $tenant);
+	if($fits) checkImport(array_column(exportWorkbook(exportFile($tenant, 'text', 'xlsx', '', $export)[1])['items']['rows'], 'description', 'sku')['LONG-TEXT'] === $text && $export->refused === null, 'A cell of '.mb_strlen($text).' characters did not export whole');
+	else {
+		exportRefused('ITEMS_EXPORT_CELL_LIMIT', $tenant, 'text', 'xlsx', '', $export);
+		checkImport($export->refused === ['sku' => 'LONG-TEXT', 'column' => 'description'], 'Cell limit names another item or column: '.json_encode($export->refused));
+		checkImport(array_column(exportArchive(exportFile($tenant, 'text', 'csv')[1])[0]['items']['rows'], 'description', 'sku')['LONG-TEXT'] === $text, 'CSV refused a long value');
+	}
+}
+$adapter->delete('item', ['id = ?' => $longId]);
+
+foreach(glob($work.'/*') as $file) unlink($file);
+rmdir($work);
+echo "PASS: $checks product export checks (+ $roundtripChecks round-trip, $productChecks product and $attributeChecks attribute checks)\n";

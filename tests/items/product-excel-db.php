@@ -748,6 +748,10 @@ checkImport($modeImages() === [['url' => '1.png', 'title' => '']], 'Replaced ima
 // 15A: complete generated catalog of 45 machines, field comparison and replacements (without the load test values).
 unset($values, $previousValues, $book);
 require __DIR__.'/option-catalog-db.php';
+// The Excel page offers the product export to users who may view items: the HTTP fixture user 11 may, user 12 may not.
+if(!preg_match('/CREATE TABLE IF NOT EXISTS `permission` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8;/s', $schema, $match)) throw new RuntimeException('Missing schema for permission');
+$adapter->query($match[0]);
+$adapter->insert('permission', ['userid' => 11, 'items' => json_encode(['item' => ['view']]), 'clientid' => 7]);
 // Leave a small real upload fixture for the isolated HTTP/browser tests.
 excelFixture(dirname($socket).'/http-workbook.xlsx');
 // Optional-area, multi-sheet error and rounding uploads for the HTTP/browser tests (synthetic data only).

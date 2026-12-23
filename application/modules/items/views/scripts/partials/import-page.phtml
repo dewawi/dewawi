@@ -201,3 +201,26 @@ jQuery(function($) {
 	<?php endif; ?>
 	<div class="dw-toolbar__main"><?php echo $this->FormField($this->form->getElement('submit')); ?></div>
 </form>
+<?php if($area === null && $this->exportCategories !== null): ?>
+<section class="dw-filter-card dw-filter-card__body" aria-labelledby="product-export">
+	<h2 id="product-export"><?php echo $this->translate('ITEMS_EXPORT_TITLE'); ?></h2>
+	<p id="product-export-hint"><?php echo $this->translate('ITEMS_EXPORT_HINT'); ?></p>
+	<form method="post" action="<?php echo $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'productexport'], null, true); ?>" aria-describedby="product-export-hint">
+		<div class="dw-form-row">
+			<div class="dw-field dw-field--col-4"><label class="dw-label" for="export-profile"><?php echo $this->translate('ITEMS_EXPORT_PROFILE'); ?></label>
+				<select class="dw-select" id="export-profile" name="profile"><?php foreach(Items_Service_ProductProfiles::PROFILES as $profile): ?>
+					<option value="<?php echo $profile; ?>"<?php if($profile === 'general') echo ' selected'; ?>><?php echo $this->translate('ITEMS_EXPORT_PROFILE_'.$profile); ?></option>
+				<?php endforeach; ?></select></div>
+			<div class="dw-field dw-field--col-4"><label class="dw-label" for="export-category"><?php echo $this->translate('ITEMS_EXPORT_SCOPE'); ?></label>
+				<select class="dw-select" id="export-category" name="category"><option value=""><?php echo $this->translate('ITEMS_EXPORT_ALL'); ?></option><?php foreach($this->exportCategories as $id => $title): ?>
+					<option value="<?php echo (int)$id; ?>"><?php echo $this->escape($title); ?></option>
+				<?php endforeach; ?></select></div>
+			<div class="dw-field dw-field--col-4"><label class="dw-label" for="export-format"><?php echo $this->translate('ITEMS_EXPORT_FORMAT'); ?></label>
+				<select class="dw-select" id="export-format" name="format"><?php foreach(Items_Service_ProductExport::FORMATS as $format): ?>
+					<option value="<?php echo $format; ?>"><?php echo $this->translate('ITEMS_EXPORT_FORMAT_'.$format); ?></option>
+				<?php endforeach; ?></select></div>
+		</div>
+		<div class="dw-toolbar__main"><button class="dw-btn" type="submit"><?php echo $this->translate('ITEMS_EXPORT_SUBMIT'); ?></button></div>
+	</form>
+</section>
+<?php endif; ?>

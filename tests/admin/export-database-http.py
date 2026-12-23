@@ -6,7 +6,10 @@ abandoned messages, access protection, CSRF and invalid tables, job files that a
 of .htaccess, as under nginx), and the background processing (application/cli/database-export.php): continuation with the
 page closed, its hint on the page and an export whose administrator lost the right. The item and stock list exports: CSV
 with BOM, semicolons and RFC 4180 quoting, no formula run from a cell, unchanged columns, only the own tenant's rows, the
-item quantity as the stock of the own warehouses, and no file after a failed export.
+item quantity as the stock of the own warehouses, and no file after a failed export. The product data export of the Excel
+import page: POST with CSRF only, download headers and marker, items and variants of the own (or for a child tenant the
+parent's) tenant, the AI profile without purchase data, every profile under the item view right, refusals explained on
+the import page, a log line without content and the form at desktop and phone width.
 DEWAWI_EXPORT_SHOTS=<directory> stores screenshots.
 
 python3 -B tests/admin/export-database-http.py
@@ -181,6 +184,7 @@ php_admin_value max_execution_time 3
                 token = re.search(rb'name="dewawi-csrf-token" content="([a-f0-9]{64})"', payload)
                 if token:
                     self.csrf = token.group(1).decode()
+                self.headers = {name.lower(): value for name, value in response.getheaders()}
                 return response.status, response.getheader('Location') or '', payload
 
             def login(self, username):
@@ -524,10 +528,81 @@ php_admin_value max_execution_time 3
             folder.chmod(0o755)
         check(status == 500 and not any(word in body for word in [b'Unable', b'SQL', b'itemstock', b'files/export']) and len(list(exports.rglob('items-*.csv'))) == 1,
               f'Failed item list export: {status} {body[:300]}')
+
+        # The product data export of the Excel import page (PD-01 D): POST with CSRF only, a private download in the import
+        # format with the items and variants of the tenant whose items the user reads, every profile under the item view right.
+        sql("INSERT INTO client (id, parentid, company, country) VALUES (3, 1, 'Kind', 'DE');"
+            f"INSERT INTO user (id, username, password, name, email, admin, systemoperator, clientid, activated, deleted) VALUES (5, 'export-items', '{hashed}', 'export-items', "
+            f"'export-items@example.invalid', 0, 0, 1, 1, 0), (6, 'export-child', '{hashed}', 'export-child', 'export-child@example.invalid', 1, 0, 3, 1, 0);"
+            """INSERT INTO permission (userid, clientid, `default`, items, deleted) VALUES (5, 1, '{"index":["view"]}', '{"item":["view","edit"]}', 0), """
+            """(6, 3, '{"index":["view"]}', '{"item":["view","edit"],"pricerule":["view"]}', 0), (3, 2, '{"index":["view"]}', '{"item":["view","edit"],"pricerule":["view"]}', 0)""")
+
+        def items_session(username):
+            session = Session().login(username)
+            session.request('GET', '/items/item/import?format=excel')
+            return session
+
+        def product_items(session, profile='ai'):
+            status, _, content = session.request('POST', '/items/item/productexport', {'profile': profile, 'format': 'csv', 'category': ''})
+            check(status == 200 and session.headers.get('content-type') == 'application/zip', f'Product export {profile} not delivered: {status} {content[:300]} {php_errors()[-1500:]}')
+            with zipfile.ZipFile(io.BytesIO(content)) as package:
+                names = package.namelist()
+                text = package.read('items.csv').decode('utf-8')
+            check(text.startswith('﻿') and names[-1] == 'manifest.json', f'Product export archive wrong: {names}')
+            rows = list(csv.reader(io.StringIO(text[1:], newline=''), delimiter=';', quotechar='"', doublequote=True, strict=True))
+            return rows[0], [dict(zip(rows[0], [value[1:] if value.startswith("'") else value for value in row])) for row in rows[1:]]
+
+        status, _, _ = admin.request('GET', '/items/item/productexport')
+        check(status == 405, f'Product export answered GET: {status}')
+        for fields, csrf in [({'profile': 'full', 'format': 'xlsx', '_csrf': 'invalid'}, True), ({'profile': 'full', 'format': 'xlsx'}, False)]:
+            status, _, body = admin.request('POST', '/items/item/productexport', fields, csrf)
+            check(status == 403 and not body.startswith(b'PK'), f'Product export accepted an invalid or missing CSRF token: {status}')
+        status, _, body = admin.request('POST', '/items/item/productexport', {'profile': 'full', 'format': 'xlsx', 'category': ''})
+        headers = admin.headers
+        check(status == 200 and headers.get('content-type') == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+              and re.fullmatch(r'attachment; filename="produktdaten-full-\d{4}-\d{2}-\d{2}\.xlsx"', headers.get('content-disposition', ''))
+              and 'no-store' in headers.get('cache-control', '') and headers.get('x-content-type-options') == 'nosniff' and headers.get('content-length') == str(len(body)),
+              f'Product workbook headers wrong: {status} {headers}')
+        with zipfile.ZipFile(io.BytesIO(body)) as book:
+            sheet = book.read('xl/worksheets/sheet1.xml').decode()
+            marker = book.read('docProps/custom.xml').decode()
+        check('EXP-1-V' in sheet and 'FREMD' not in sheet and 'name="dewawi-product-data"' in marker and '&quot;profile&quot;:&quot;full&quot;' in marker, 'Product workbook content or marker wrong')
+        check(re.search(r'Product data export: user 1, tenant 1, profile full, \d+ items', php_errors()) and 'HYPERLINK' not in php_errors(), 'Full product export not logged without content')
+        columns, rows = product_items(admin)
+        skus = [row['sku'] for row in rows]
+        check(not {'cost', 'margin', 'notes', 'info', 'priceruleamount'} & set(columns) and 'FREMD-1' not in skus and skus.index('EXP-1-V') == skus.index('EXP-1') + 1 and 'EXP-0' in skus,
+              f'AI product export columns or items wrong: {columns} {skus}')
+        check(next(row for row in rows if row['sku'] == 'EXP-1')['title'] == title[1:], 'Product export changed a title')
+        check([row['sku'] for row in product_items(items_session('export-child'))[1]] == skus, 'Child tenant does not export the shared items of its parent')
+        check([row['sku'] for row in product_items(foreign)[1]] == ['FREMD-1'], 'Foreign tenant export wrong')
+        items_user = items_session('export-items')
+        check([row['sku'] for row in product_items(items_user, 'full')[1]] == skus, 'Item user cannot export the full profile')
+        for session, fields, text in [(items_user, {'profile': 'admin', 'format': 'xlsx'}, 'Bitte einen Inhalt für den Export wählen.'), (admin, {'profile': 'full', 'format': 'json'}, 'Bitte ein Format für den Export wählen.')]:
+            status, location, body = session.request('POST', '/items/item/productexport', fields)
+            check(status == 302 and location.endswith('/items/item/import?format=excel') and not body.startswith(b'PK'), f'Refused product export not returned to the import page: {status} {location}')
+            check(text.encode() in session.request('GET', '/items/item/import?format=excel')[2], f'Refusal not explained: {text}')
+        # A value longer than an Excel cell refuses the workbook and names the item and the column.
+        sql("UPDATE item SET description = REPEAT('a', 32768) WHERE id = 9003")
+        status, location, _ = admin.request('POST', '/items/item/productexport', {'profile': 'text', 'format': 'xlsx'})
+        page = admin.request('GET', '/items/item/import?format=excel')[2]
+        check(status == 302 and 'Artikel EXP-0 hat in der Spalte description mehr als 32.767 Zeichen'.encode() in page, f'Excel cell limit not explained: {status} {location}')
+        sql("UPDATE item SET description = NULL WHERE id = 9003")
+        status, _, body = clerk.request('POST', '/items/item/productexport', {'profile': 'ai', 'format': 'csv'})
+        check(status == 403 and not body.startswith(b'PK'), f'Product export without item right: {status}')
+        for width in [1280, 390]:
+            driver.emulate_viewport(width, 900)
+            driver.navigate(base + '/items/item/import?format=excel')
+            form = driver.execute("""const form = document.querySelector('#product-export + p + form, section[aria-labelledby=product-export] form');
+                if (!form) return null;
+                const box = form.getBoundingClientRect();
+                return {csrf: !!form.querySelector('input[name=_csrf]'), profiles: form.querySelectorAll('select[name=profile] option').length, labels: [...form.querySelectorAll('label')].map(l => l.innerText.trim()),
+                    fits: document.documentElement.scrollWidth <= innerWidth && box.right <= innerWidth, untranslated: /ITEMS_EXPORT/.test(document.body.innerText)}""")
+            check(form and form['csrf'] and form['profiles'] == 7 and form['labels'] == ['Inhalt', 'Artikel', 'Format'] and form['fits'] and not form['untranslated'], f'Product export form wrong at {width}px: {form}')
+            shot(f'product-export-{width}')
         check('Fatal' not in php_errors() and 'Allowed memory' not in php_errors(), 'PHP errors: ' + php_errors()[-2000:])
         print(f'PASS: {checks} checks: real front controller (Apache, mod_php, 128M, 3 s), Chromium 1280/390 px, start, status, '
               f'continuation, leaving and returning, download, table export, invalid tables, storage failure, abandoned export, access, CSRF, tenants, '
-              f'job files with and without the dot rule, background processing, a revoked administrator and the item and stock list exports')
+              f'job files with and without the dot rule, background processing, a revoked administrator, the item and stock list exports and the product data export')
     finally:
         if driver is not None:
             driver.close()

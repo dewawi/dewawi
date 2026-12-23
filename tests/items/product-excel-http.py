@@ -89,6 +89,10 @@ def run(socket_path):
         files = [('file', 'workbook.xlsx', data)]
         assert 'Excel-Gesamtimport' in first['html'] and not first['preview'], first
         checks += 1
+        # The export form needs the right to view items; without it the page offers only the import.
+        other = json.load(urllib.request.urlopen(urllib.request.Request(base + api, headers={'X-Import-Test-User': '12'}), timeout=20))
+        assert 'id="product-export"' in first['html'] and 'name="profile"' in first['html'] and 'Excel-Gesamtimport' in other['html'] and 'product-export' not in other['html'], other['html']
+        checks += 1
         result = post({'import_csrf': 'bad', 'step': 'upload'}, files)
         assert result['validation'].get('import_csrf') and not result['preview'], result
         checks += 1

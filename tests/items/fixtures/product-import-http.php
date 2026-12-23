@@ -17,6 +17,7 @@ trait ImportHttpView
 	public function init()
 	{
 		$this->_flashMessenger = Zend_Controller_Action_HelperBroker::getStaticHelper('FlashMessenger');
+		$this->_user = Zend_Registry::get('User');
 		$this->view = new Zend_View();
 		$this->view->client = ['id' => 7];
 		$this->view->addHelperPath($GLOBALS['root'].'/application/views/helpers', 'Zend_View_Helper');

@@ -102,6 +102,7 @@ class DEEC_Permission
 			'documentfiles',
 			'suggest',
 			'export',
+			'productexport',
 			'preview',
 			'download',
 			'reviewdownload',
