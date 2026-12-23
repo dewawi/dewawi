@@ -6,6 +6,17 @@ class Shops_Model_DbTable_Itematr extends DEEC_Model_DbTable_SiteEntity
 	protected ?string $siteField = null;
 	public const INQUIRY_SCAN_LIMIT = 5000;
 
+	// Titles of attributes that only the technical selection reads, in the trimmed lower case form both PHP and SQL compare.
+	public static function internalTitles(): array
+	{
+		return array_map(static fn(string $title): string => mb_strtolower(trim($title), 'UTF-8'), Items_Service_BergcoldAttributes::INTERNAL_TITLES);
+	}
+
+	public static function isInternal($title): bool
+	{
+		return in_array(mb_strtolower(trim((string)$title), 'UTF-8'), self::internalTitles(), true);
+	}
+
 	public function getInquiryAttributes(array $itemIds, array $titles): array
 	{
 		if(!$itemIds || !$titles) return [];

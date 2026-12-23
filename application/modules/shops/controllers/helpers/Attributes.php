@@ -26,7 +26,7 @@ class Shops_Controller_Action_Helper_Attributes extends Zend_Controller_Action_H
 
 					// Loop through item attributes and add them to the attributes array if they belong to the current item attribute set
 					foreach ($itemAttributes as $itemAttribute) {
-						if ($itemAttributeSet['id'] == $itemAttribute['atrsetid']) {
+						if ($itemAttributeSet['id'] == $itemAttribute['atrsetid'] && !Shops_Model_DbTable_Itematr::isInternal($itemAttribute['title'])) {
 							$attributes[$itemAttribute->id] = $itemAttribute->toArray();
 						}
 					}

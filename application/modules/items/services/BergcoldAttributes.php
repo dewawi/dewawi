@@ -5,6 +5,8 @@ class Items_Service_BergcoldAttributes
 	public const DISCOVERY_LIMIT = 'BERGCOLD_DISCOVERY_LIMIT';
 	private const OPT_IN_TITLE = 'Auslegungsverfahren';
 	private const OPT_IN_GROUP = 'Maschinenaufbau';
+	// Attribute titles that only drive the technical selection; the website never shows them (trimmed, case-insensitive).
+	public const INTERNAL_TITLES = [self::OPT_IN_TITLE];
 	private const FIELDS = ['Verdichtermodell', 'Verdichteranzahl', 'Kältekreisläufe', 'Kältemittel'];
 	private const STAGE = 'full';
 

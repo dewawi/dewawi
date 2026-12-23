@@ -96,6 +96,10 @@ ersten Migration.
   Text hatte. Meta-Beschreibungen der Website enden ebenfalls nach einem ganzen Wort statt mitten darin, und Absätze
   oder Zeilenumbrüche trennen die Wörter.
 - Kategorieseiten der Website liefern keinen auskommentierten, fest eingebauten Video-Rahmen mehr im Quelltext aus. <!-- intern -->
+- Website: Das interne Merkmal *Auslegungsverfahren*, mit dem ein Artikel für die technische Auslegung freigeschaltet
+  wird, erscheint nicht mehr auf Produkt- und Kategorieseiten und wird von der Suche weder gefunden noch im Auszug
+  gezeigt. Die Auslegung, Belege und die Artikelbearbeitung bleiben unverändert. Übergangslösung, bis Merkmale eine
+  eigene öffentliche Sichtbarkeit erhalten.
 
 ### Sicherheit
 
