@@ -2,7 +2,8 @@
 
 Run with: python3 -B tests/site/search-results-http.py (temporary MariaDB, loopback PHP server, synthetic data only).
 A product result shows its picture and the price of the product list (list price with tax, special price, on request);
-pages and categories stay plain. Products that are not public appear neither as result nor with a picture or price."""
+pages and categories stay plain. Products that are not public appear neither as result nor with a picture or price.
+Attributes and options count as product text only in titled groups, as on the product page."""
 import re
 import sys
 from pathlib import Path
@@ -47,6 +48,11 @@ INSERT INTO item (id, catid, shopid, shopcatid, title, sku, price, specialprice,
   (23, 0, 1, 11, 'Chiller 12 kW', 'CH-12', 2000, 1500, 'EUR', 1, 1, 1), (24, 0, 1, 11, 'Chiller hidden', 'CH-X', 999, 0, 'EUR', 1, 0, 1);
 INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES
   (21, 'items', 'item', 'image', '', 'chiller.png', 1, 1), (24, 'items', 'item', 'image', '', 'chiller.png', 1, 1);
+INSERT INTO itematrset (id, parentid, title, ordering, clientid) VALUES (41, 21, 'Leistung', 1, 1), (42, 21, '', 2, 1);
+INSERT INTO itematr (parentid, atrsetid, title, description, ordering, clientid) VALUES
+  (21, 41, 'Kältemittel', 'R290 Propan', 1, 1), (21, 42, 'Lagerplatz', 'Regal Zebra', 1, 1);
+INSERT INTO itemoptset (id, parentid, title, ordering, clientid) VALUES (43, 21, '', 1, 1);
+INSERT INTO itemopt (parentid, optsetid, title, description, ordering, clientid) VALUES (21, 43, 'Kalibrierung', 'Werkskalibrierung Quokka', 1, 1);
 """)
 
     status, body = public(site, '/search?q=chiller')
@@ -65,6 +71,15 @@ INSERT INTO media (parentid, module, controller, type, title, url, ordering, cli
     # The picture repeats the link of the name for pointing devices only; screen readers hear each product once.
     link = re.search(r'<a class="dw-search-result__media" href="([^"]*)" tabindex="-1" aria-hidden="true">', product)
     check(link and link.group(1) == '/chillers/chiller-5', 'Picture link: %s' % (link.group(0) if link else product))
+
+    # Text of untitled groups is hidden on the product page, so it neither finds the product nor shows in the excerpt.
+    found = results(public(site, '/search?q=propan')[1])
+    check('R290 Propan' in found.get('Chiller 5 kW', ''), 'Attribute of a titled group not searchable: %s' % list(found))
+    for term in ['zebra', 'quokka', 'lagerplatz', 'kalibrierung']:
+        body = public(site, '/search?q=' + term)[1]
+        check('Chiller 5 kW' not in body and 'Zebra' not in body and 'Quokka' not in body, 'Untitled group text public in the search for %s' % term)
+    page = public(site, '/chillers/chiller-5')[1]
+    check('R290 Propan' in page and 'Regal Zebra' not in page and 'Quokka' not in page, 'Product page shows other attribute groups than the search')
 
     check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
     print('PASS: %d search result checks' % checks)

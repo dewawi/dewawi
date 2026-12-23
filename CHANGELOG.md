@@ -88,6 +88,8 @@ ersten Migration.
   30 Sekunden (`max_execution_time`) oder unbegrenzt laufen lässt. Mit 25 bis 29 Sekunden bot sie ihn bisher an,
   obwohl der Start 25 Sekunden Restlaufzeit braucht und deshalb scheitern konnte (mit 25 Sekunden immer); jetzt
   zeigt sie gleich den Terminalbefehl und nennt den Grund. <!-- betrieb -->
+- Website-Suche: Merkmale und Optionen aus Gruppen ohne Titel finden den Artikel nicht mehr und erscheinen nicht
+  mehr im Trefferauszug. Die Produktseite blendet sie schon immer aus; Suche und Seite zeigen jetzt dieselben Angaben.
 
 ### Sicherheit
 

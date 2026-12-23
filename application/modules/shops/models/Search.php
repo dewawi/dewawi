@@ -287,12 +287,14 @@ class Shops_Model_Search
 			if ($this->isDescriptiveMediaTitle($row)) $text[(int)$row['parentid']]['content'][] = (string)$row['title'];
 		}
 
+		// Like the product page, only attributes and options of titled groups are public text.
 		foreach ([['itematrset', 'itematr', 'atrsetid'], ['itemoptset', 'itemopt', 'optsetid']] as [$setTable, $positionTable, $setField]) {
 			$sets = $db->select()
 				->from(['s' => $setTable], ['parentid', 'title'])
 				->where('s.parentid IN (?)', $itemIds)
 				->where('s.clientid = ?', $clientId)
-				->where('s.deleted = ?', 0);
+				->where('s.deleted = ?', 0)
+				->where("s.title <> ''");
 
 			foreach ($db->fetchAll($sets) as $row) {
 				$text[(int)$row['parentid']]['headings'][] = (string)$row['title'];
@@ -305,7 +307,8 @@ class Shops_Model_Search
 				->where('p.clientid = ?', $clientId)
 				->where('p.deleted = ?', 0)
 				->where('s.clientid = ?', $clientId)
-				->where('s.deleted = ?', 0);
+				->where('s.deleted = ?', 0)
+				->where("s.title <> ''");
 
 			foreach ($db->fetchAll($positions) as $row) {
 				$text[(int)$row['parentid']]['content'][] = (string)$row['title'];
@@ -404,6 +407,7 @@ class Shops_Model_Search
 				->where('p.deleted = ?', 0)
 				->where('s.clientid = ?', $clientId)
 				->where('s.deleted = ?', 0)
+				->where("s.title <> ''")
 				->where(implode(' OR ', $positionWhere));
 
 			foreach ($db->fetchCol($positions) as $id) $ids[(int)$id] = true;
