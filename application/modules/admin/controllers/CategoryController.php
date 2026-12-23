@@ -21,6 +21,33 @@ class Admin_CategoryController extends DEEC_Controller_AdminAction
 		}
 	}
 
+	// A new category or a copy is placed below a valid parent only (Admin_Model_DbTable_Category).
+	public function addAction()
+	{
+		try {
+			return parent::addAction();
+		} catch (DomainException $error) {
+			if ($error->getMessage() !== 'MESSAGES_CATEGORY_PARENT_INVALID') throw $error;
+			$this->_flashMessenger->addMessage($error->getMessage());
+			return $this->_helper->redirector->gotoSimple('index', $this->getRequest()->getControllerName());
+		}
+	}
+
+	public function copyAction()
+	{
+		try {
+			return parent::copyAction();
+		} catch (DomainException $error) {
+			if ($error->getMessage() !== 'MESSAGES_CATEGORY_PARENT_INVALID') throw $error;
+			return $this->_helper->json(['ok' => false, 'message' => $error->getMessage()]);
+		}
+	}
+
+	protected function isPublicUrlError(string $message): bool
+	{
+		return $message === 'MESSAGES_CATEGORY_PARENT_INVALID' || parent::isPublicUrlError($message);
+	}
+
 	protected function getCreateData(): array
 	{
 		return [

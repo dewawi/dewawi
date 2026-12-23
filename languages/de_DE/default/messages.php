@@ -139,6 +139,7 @@
 	'MESSAGES_USER_LAST_OPERATOR' => 'Das letzte aktive Betreiberkonto kann nicht deaktiviert oder gelöscht werden, sonst könnte niemand mehr Updates, Speicher und Mandanten verwalten.',
 	'MESSAGES_USER_USERNAME_TAKEN' => 'Dieser Benutzername ist bereits vergeben. Bitte wählen Sie einen anderen; es wurde nichts geändert.',
 	'MESSAGES_CLIENT_PARENT_INVALID' => 'Der Mandant kann dort nicht eingeordnet werden: Bitte einen bestehenden Hauptmandanten wählen. Ein Mandant mit eigenen Untermandanten bleibt Hauptmandant. Es wurde nichts geändert.',
+	'MESSAGES_CATEGORY_PARENT_INVALID' => 'Die Kategorie kann dort nicht eingeordnet werden: Eine Kategorie kann nicht unter sich selbst oder einer ihrer Unterkategorien liegen. Bitte eine bestehende Kategorie derselben Art wählen. Es wurde nichts geändert.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPDATED' => 'Datensätze wurden erfolgreich aktualisiert.',
 	'MESSAGES_RECORDS_SUCCESFULLY_UPLOADED' => 'Datensätze wurden erfolgreich hochgeladen.',
 	'MESSAGES_EMAIL_SENT_ERROR' => 'E-Mail konnte nicht gesendet werden.',

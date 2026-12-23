@@ -139,6 +139,10 @@ ersten Migration eröffnet.
   allen Zweigen und Ebenen; eine inaktive Kategorie beendet den Weg nach unten, eine im Kreis gespeicherte
   Kategoriestruktur wird sicher abgefangen. Die angezeigten Preise dieser Listen können sich dadurch ändern.
   Bestehende Belege und gespeicherte Positionspreise werden nicht neu berechnet.
+- Kategorien (Artikel, Kontakte, Baureihen, Shop): Eine Kategorie lässt sich nicht mehr unter sich selbst oder einer
+  ihrer Unterkategorien speichern, auch nicht unter einer Kategorie eines anderen Mandanten, einer anderen Art oder
+  eines anderen Shops; das Speichern wird mit einem Hinweis abgelehnt und nichts geändert. Eine schon im Kreis
+  gespeicherte Kategorie lässt sich wieder öffnen und neu einordnen.
 
 ### Sicherheit
 
