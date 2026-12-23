@@ -234,6 +234,44 @@ try:
           and noted[0]['scripts'] == [f'/tmp/claude-1001/project/{session}/tests/x/holder.py', 'tests/x/other.py']
           and f'session {session}  in {work}' in summary, f'Lock holder without ticket not logged as expected: {noted} {summary[-500:]} {errors[-300:]}')
 
+    # Runners of an older version stay in memory while they wait. The aging is written into the queue file, so a runner that
+    # knows no aging (the queue of 8b884a7d) and a current one see the same order: an aged normal run of the old runner
+    # ahead of a later focus run of the current one does not leave both waiting for each other.
+    old_runner = work / 'old-runner' / 'tests' / 'run.py'
+    old_runner.parent.mkdir(parents=True)
+    old_runner.write_text(subprocess.run(['git', '-C', str(RUNNER.parents[1]), 'show', '8b884a7d:tests/run.py'], capture_output=True, text=True, check=True).stdout)
+    (git_dir / 'dewawi-tests-single-slot').touch()
+    blocker = queued('blocker-5', False, 'normal', '4')
+    time.sleep(0.6)
+    old = subprocess.Popen([sys.executable, '-B', str(old_runner), '--shared', str(shared), '--pilot', '--', 'python3', 'tests/stub.py', 'slot', '0', 'old-aged'],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    for _ in range(50):
+        if any(ticket['command'].endswith(' old-aged') for ticket in json.loads((git_dir / 'dewawi-tests-queue.json').read_text())):
+            break
+        time.sleep(0.1)
+    with open(git_dir / 'dewawi-tests-queue.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        tickets = json.loads((git_dir / 'dewawi-tests-queue.json').read_text())
+        for ticket in tickets:
+            if ticket['command'].endswith(' old-aged'):
+                ticket['enqueued'] -= 31 * 60
+        (git_dir / 'dewawi-tests-queue.json').write_text(json.dumps(tickets))
+    time.sleep(0.6)
+    current = queued('focus-current', True, 'focus')
+    try:
+        ended = [process.wait(timeout=60) for process in (blocker, old, current)]
+    except subprocess.TimeoutExpired:
+        ended = None
+        for process in (blocker, old, current):
+            process.send_signal(signal.SIGINT)  # own runners: they remove their tickets and stop their suites
+        for process in (blocker, old, current):
+            process.wait(timeout=60)
+    (git_dir / 'dewawi-tests-single-slot').unlink()
+    entries = {entry['command'][-1]: entry for entry in map(json.loads, (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines())
+               if entry['command'][-1] in ('old-aged', 'focus-current')}
+    check(ended == [0, 0, 0] and set(entries) == {'old-aged', 'focus-current'} and entries['old-aged']['began_at'] < entries['focus-current']['began_at'],
+          f'An old and a current runner waited for each other: {ended} {sorted(entries)}')
+
     # A waiting run whose ticket went missing puts it back and starts; entries that are no ticket are dropped, not fatal.
     blocker = queued('blocker-3', False, 'normal', '3')
     time.sleep(1)
@@ -296,4 +334,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, slot count file, queue by priority and arrival, aging of normal runs, lock holders without ticket logged, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, ended descendants collected during the run, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, slot count file, queue by priority and arrival, aging of normal runs also beside runners without aging, lock holders without ticket logged, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, ended descendants collected during the run, cleanup')

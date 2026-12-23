@@ -407,7 +407,11 @@ class Queue:
             if edit:
                 edit(tickets)
             now = time.time()
-            tickets.sort(key=lambda ticket: (ticket['state'] != 'running', PRIORITIES.index(rank(ticket, now)), ticket['enqueued']))
+            # The aging is written into the ticket, so runners of every version, also those that know no aging, see one order.
+            for ticket in tickets:
+                if ticket['state'] == 'waiting' and rank(ticket, now) != ticket['priority']:
+                    ticket.update(priority=rank(ticket, now), aged=True)
+            tickets.sort(key=lambda ticket: (ticket['state'] != 'running', PRIORITIES.index(ticket['priority']), ticket['enqueued']))
             self.tickets = tickets
             text = json.dumps(tickets, indent=1) + '\n'
             if text != read:
@@ -424,8 +428,7 @@ class Queue:
     def place(self):
         """Position of this run among the waiting runs, 0 when it is its turn."""
         waiting = [ticket for ticket in self.change() if ticket['state'] == 'waiting']
-        now = time.time()
-        self.aged = any(self.same(ticket) and rank(ticket, now) != ticket['priority'] for ticket in waiting)
+        self.aged = any(self.same(ticket) and ticket.get('aged') is True for ticket in waiting)
         return next((number for number, ticket in enumerate(waiting) if self.same(ticket)), len(waiting))
 
     def observe(self, git_dir):
@@ -456,7 +459,7 @@ def show_queue(git_dir):
     print(f'{sum(t["state"] == "running" for t in tickets)} running, {sum(t["state"] == "waiting" for t in tickets)} waiting')
     for position, ticket in enumerate(tickets):
         where = f"slot {ticket['slot']}" if ticket.get('slot') else 'slot' if ticket.get('pilot') else 'exclusive'
-        shown = ticket['priority'] if rank(ticket, now) == ticket['priority'] or ticket['state'] == 'running' else 'normal+'
+        shown = 'normal+' if ticket.get('aged') is True else ticket['priority']
         print(f"{'running' if ticket['state'] == 'running' else position - sum(t['state'] == 'running' for t in tickets) + 1:>7}  {shown:10} {where:9} {(now - ticket['enqueued']) / 60:6.1f} min  {str(ticket.get('commit', '')):8}  {str(ticket.get('command', ''))[:90]}")
     return 0
 
