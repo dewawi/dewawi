@@ -43,6 +43,11 @@ ersten Migration.
   unverändert. Die Dateien beginnen mit einer UTF-8-Kennung (BOM) und folgen RFC 4180, so dass Excel und übliche
   CSV-Leser dieselben Werte lesen. Spalten und Reihenfolge bleiben gleich. Version 1.2.2 deckte diese beiden Listen
   noch nicht ab. Wird eine solche Datei wieder importiert, bleibt das Apostroph Teil des Werts.
+- Laufzeitbibliothek phpseclib: Aktualisierung von 3.0.59 auf 3.0.60. Sie behebt am 21.12.2026 veröffentlichte
+  Schwachstellen, darunter Fehler im SSH-Verbindungsaufbau, die ein bösartiger Server oder ein Angreifer im
+  Netzwerkpfad noch vor der Prüfung des Serverschlüssels ausnutzen könnte. DEWAWI verwendet phpseclib nur für den
+  SFTP-Upload an eBay. Installationen aus dem Quellarchiv führen nach dem Update `composer install --no-dev` erneut
+  aus. <!-- betrieb -->
 
 ## 1.2.2 – 23.12.2026
 

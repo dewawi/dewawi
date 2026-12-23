@@ -38,7 +38,7 @@ http://www.dewawi.com
 - [Leaflet (1.9.4)](https://leafletjs.com)
 - [Bootstrap (5.3.9 public site, locally hosted)](https://getbootstrap.com/docs/5.3/)
 - [PhpSpreadsheet (5.12.0; see composer.lock for transitive dependencies)](https://github.com/PHPOffice/PhpSpreadsheet)
-- [phpseclib (3.0.59; SFTP upload of the eBay module, see composer.lock)](https://github.com/phpseclib/phpseclib)
+- [phpseclib (SFTP upload of the eBay module; version in composer.lock)](https://github.com/phpseclib/phpseclib)
 
 These are local version markers and configured CDN versions, not a statement of security support. The audit also inventories legacy plugins, manager dependencies and unused bundled components.
 
