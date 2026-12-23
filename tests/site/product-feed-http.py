@@ -47,7 +47,8 @@ INSERT INTO page (id, shopid, parentid, type, title, content, ordering, clientid
 INSERT INTO slug (shopid, parentid, module, controller, entityid, slug, clientid, deleted) VALUES
   (1, 0, 'shops', 'category', 11, 'chillers', 1, 0), (1, 0, 'shops', 'item', 21, 'chiller-5', 1, 0), (1, 0, 'shops', 'item', 22, 'chiller-9', 1, 0),
   (1, 0, 'shops', 'item', 23, 'chiller-manual', 1, 0), (1, 0, 'shops', 'category', 12, 'pumps', 1, 0), (1, 0, 'shops', 'item', 24, 'pump-1', 1, 0),
-  (1, 0, 'shops', 'item', 25, 'chiller-archived', 1, 0), (1, 0, 'shops', 'item', 26, 'chiller-offline', 1, 0);
+  (1, 0, 'shops', 'item', 25, 'chiller-archived', 1, 0), (1, 0, 'shops', 'item', 26, 'chiller-offline', 1, 0),
+  (1, 0, 'shops', 'item', 27, 'chiller-untaxed', 1, 0), (1, 0, 'shops', 'item', 28, 'chiller-foreign-tax', 1, 0);
 INSERT INTO category (id, parentid, shopid, title, type, clientid, activated) VALUES (11, 0, 1, 'Chillers', 'shop', 1, 1), (12, 0, 1, 'Pumps', 'shop', 1, 1);
 INSERT INTO manufacturer (id, name, clientid) VALUES (5, 'Fixture Maker', 1);
 INSERT INTO item (id, catid, shopid, shopcatid, title, sku, price, currency, manufacturerid, shopenabled, clientid) VALUES
@@ -56,6 +57,13 @@ INSERT INTO item (id, catid, shopid, shopcatid, title, sku, price, currency, man
   (26, 0, 1, 11, 'Chiller offline', 'CH-OFF', 10, 'EUR', 5, 0, 1);
 INSERT INTO item (id, catid, shopid, shopcatid, title, sku, price, currency, manufacturerid, shopenabled, lifecycle, clientid) VALUES
   (25, 0, 1, 11, 'Chiller archived', 'CH-ARC', 10, 'EUR', 5, 1, 'archived', 1);
+-- An explicit 0 % is a valid rate; without a rate of the tenant the item has no gross price and is offered on request.
+-- The installation data holds rate 1 (19 %) of the tenant.
+INSERT INTO taxrate (id, name, rate, clientid) VALUES (31, 'Ohne', 0, 1), (33, 'Fremd', 19, 2);
+UPDATE item SET taxid = 31 WHERE id = 21;
+UPDATE item SET taxid = 1 WHERE id IN (22, 23, 24, 25, 26);
+INSERT INTO item (id, catid, shopid, shopcatid, title, sku, price, specialprice, currency, manufacturerid, shopenabled, taxid, clientid) VALUES
+  (27, 0, 1, 11, 'Chiller untaxed', 'CH-NT', 500, 450, 'EUR', 5, 1, NULL, 1), (28, 0, 1, 11, 'Chiller foreign tax', 'CH-FT', 600, NULL, 'EUR', 5, 1, 33, 1);
 INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES
   (21, 'items', 'item', 'image', '', 'chiller.png', 1, 1), (22, 'items', 'item', 'image', '', 'chiller.png', 1, 1),
   (21, 'items', 'item', 'download', 'Datenblatt', 'datasheet.pdf', 1, 1), (21, 'items', 'item', 'download', '  ', 'untitled.pdf', 2, 1), (21, 'items', 'item', 'file', 'Alt', 'legacy-file.pdf', 2, 1),
@@ -65,7 +73,8 @@ INSERT INTO media (parentid, module, controller, type, title, url, ordering, cli
   (21, 'items', 'item', 'download', '<script>alert(1)</script>', 'script.pdf', 9, 1),
   (25, 'items', 'item', 'download', 'Archiviert', 'hidden.pdf', 1, 1), (26, 'items', 'item', 'download', 'Offline', 'hidden.pdf', 1, 1),
   (11, 'shops', 'category', 'download', 'Kategorie-Kopie', 'shared.pdf', 1, 1), (11, 'shops', 'category', 'download', 'Kategorie-Leitfaden', 'category-guide.pdf', 2, 1),
-  (23, 'items', 'item', 'download', 'Handbuch', 'datasheet.pdf', 1, 1), (24, 'items', 'item', 'image', '', 'chiller.png', 1, 1);
+  (23, 'items', 'item', 'download', 'Handbuch', 'datasheet.pdf', 1, 1), (24, 'items', 'item', 'image', '', 'chiller.png', 1, 1),
+  (27, 'items', 'item', 'image', '', 'chiller.png', 1, 1), (28, 'items', 'item', 'image', '', 'chiller.png', 1, 1);
 INSERT INTO brand (id, name, clientid, deleted) VALUES (7, 'Fixture Brand', 1, 0), (8, 'Foreign Brand', 2, 0), (9, 'Deleted Brand', 1, 1), (10, 'Pump <Brand> & Co', 1, 0);
 INSERT INTO category (id, parentid, shopid, title, type, clientid, activated) VALUES
   (31, 0, 0, 'Serie Polar', 'series', 1, 1), (32, 0, 0, 'Serie Inaktiv', 'series', 1, 0), (33, 0, 0, 'Serie Fremd', 'series', 2, 1);
@@ -81,6 +90,7 @@ UPDATE item SET shopdescriptionshort = REPEAT('Pumpe ', 1200) WHERE id = 24;
     status, feed = public(site, '/products-de.xml')
     items = re.findall(r'<item>.*?</item>', feed)
     check(status == 200 and sorted(re.findall(r'<g:id>(.*?)</g:id>', feed)) == ['CH-5', 'CH-9', 'PU-1'], 'Feed without exactly the pictured products: %s %s' % (status, feed[:500]))
+    check('CH-NT' not in feed and 'CH-FT' not in feed, 'Feed lists an item without a valid tax rate of the tenant')
     for tag in ['g:availability', 'g:quantity', 'g:condition', 'g:shipping', 'Fixture Maker', 'Foreign Brand', 'Deleted Brand']:
         check(tag not in feed, 'Feed invents or adds %s: %s' % (tag, feed[:800]))
     priced = next(entry for entry in items if 'CH-5' in entry)
@@ -163,6 +173,20 @@ UPDATE item SET shopdescriptionshort = REPEAT('Pumpe ', 1200) WHERE id = 24;
     # The product list claims no delivery time or stock either.
     status, body = public(site, '/chillers')
     check(status == 200 and 'Chiller 5 kW' in body and 'Lieferzeit' not in body and 'Auf Lager' not in body, 'Category list invents availability: %s' % status)
+    # Without a valid tax rate: no net price passed off as gross, no special price, no offer for search engines, only on request.
+    cards = {title: re.search(re.escape('<strong>%s</strong>' % title) + r'.*?dw-product-list__price">(.*?)</div>', body, re.S).group(1) for title in ['Chiller untaxed', 'Chiller foreign tax', 'Chiller 5 kW']}
+    for title in ['Chiller untaxed', 'Chiller foreign tax']:
+        check('Auf Anfrage' in cards[title] and 'inkl.' not in cards[title] and '500,00' not in cards[title] and '450,00' not in cards[title] and '600,00' not in cards[title],
+              'List shows a price without tax rate: %s' % cards[title][:600])
+    check('1.234,50' in cards['Chiller 5 kW'] and 'Auf Anfrage' not in cards['Chiller 5 kW'], 'Explicit 0 %% rate lost its price in the list: %s' % cards['Chiller 5 kW'][:600])
+    for slug, sku in [('chiller-untaxed', 'CH-NT'), ('chiller-foreign-tax', 'CH-FT')]:
+        status, body = public(site, '/chillers/' + slug)
+        if status == 404:
+            status, body = public(site, '/' + slug)
+        product = next((data for data in (json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)) if data.get('@type') == 'Product'), {})
+        visible = re.sub(r'<script\b.*?</script>', '', body, flags=re.S)
+        check(status == 200 and product.get('sku') == sku and 'offers' not in product, 'Product without tax rate has a structured offer: %s %s' % (status, product))
+        check('Auf Anfrage' in visible and 'inkl.' not in visible and 'Sonderpreis' not in visible and 'add-to-cart' not in visible, 'Product page without tax rate shows a price or cart button: %s' % slug)
 
     check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
     print('PASS: %d product feed checks' % checks)

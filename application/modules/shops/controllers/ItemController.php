@@ -22,15 +22,10 @@ class Shops_ItemController extends Shops_Controller_Action
 
 		$currency = $this->_helper->Currency->getCurrency($item['currency'], 'USE_SYMBOL');
 
-		if ($item['taxid']) {
-			$taxrateDb = new Shops_Model_DbTable_Taxrate();
-			$taxrate = $taxrateDb->getTaxRate($item['taxid']);
-			$priceWithTax = $item['price'] * ((100 + $taxrate['rate']) / 100);
-			$specialPriceWithTax = $item['specialprice'] * ((100 + $taxrate['rate']) / 100);
-		} else {
-			$priceWithTax = $item['price'];
-			$specialPriceWithTax = $item['specialprice'];
-		}
+		// Without a valid tax rate no gross price is known: the item is offered on request.
+		$taxRate = Shops_Model_ShoppingCart::taxRate($item);
+		$priceWithTax = $item['price'] * ((100 + ($taxRate ?? 0)) / 100);
+		$specialPriceWithTax = $item['specialprice'] * ((100 + ($taxRate ?? 0)) / 100);
 
 		$prices = [
 			'raw' => $item['price'],
@@ -41,9 +36,9 @@ class Shops_ItemController extends Shops_Controller_Action
 			'formattedtax' => $currency->toCurrency($priceWithTax),
 			'formattedspecialprice' => $currency->toCurrency($item['specialprice']),
 			'formattedspecialpricetax' => $currency->toCurrency($specialPriceWithTax),
-			'taxrate' => $item['taxid'] ? (float)($taxrate['rate'] ?? 0) : 0,
-			'onRequest' => Shops_Model_ShoppingCart::onRequest($item),
-			'orderable' => Shops_Model_ShoppingCart::itemPrice($item) !== null,
+			'taxrate' => $taxRate ?? 0.0,
+			'onRequest' => $taxRate === null || Shops_Model_ShoppingCart::onRequest($item),
+			'orderable' => $taxRate !== null && Shops_Model_ShoppingCart::itemPrice($item) !== null,
 		];
 
 		$categoryDb = new Shops_Model_DbTable_Category();
@@ -150,8 +145,9 @@ class Shops_ItemController extends Shops_Controller_Action
 			if($totalImages && $item->shopcatid) {
 				$slugUrl = $shop['url'] . '/' . $publicPath;
 
-				// Ensure tax ID exists
-				$taxRate = isset($taxrates[$item['taxid']]) ? $taxrates[$item['taxid']] : 0;
+				// Without a valid tax rate there is no gross price, and the item is not listed.
+				$taxRate = $taxrates[(int)$item['taxid']] ?? null;
+				if ($taxRate === null) continue;
 
 				// Calculate tax-inclusive price
 				if($item['specialprice']) {

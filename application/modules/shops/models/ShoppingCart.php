@@ -40,6 +40,17 @@ class Shops_Model_ShoppingCart
 		return (float)$price;
 	}
 
+	// An item can be ordered only with a valid price and tax rate; without a tax rate it is offered on request.
+	public static function orderPrice(array $item): ?float
+	{
+		return self::taxRate($item) === null ? null : self::itemPrice($item);
+	}
+
+	public static function taxRate(array $item): ?float
+	{
+		return (new Shops_Model_DbTable_Taxrate())->getPublicRate((int)($item['taxid'] ?? 0));
+	}
+
 	// Neither price nor special price is set: the website shows the price on request instead of an amount.
 	public static function onRequest(array $item): bool
 	{
@@ -76,7 +87,7 @@ class Shops_Model_ShoppingCart
 		$total = 0;
 		foreach ($this->session->items as $id => $row) {
 			$item = $itemDb->getCartItem((int)$id);
-			$price = $item ? self::itemPrice($item) : null;
+			$price = $item ? self::orderPrice($item) : null;
 			if (!is_array($row) || !self::validQuantity($row['quantity'] ?? null) || $price === null
 				|| $total + round($price * (float)$row['quantity'], 2) > self::MAX_TOTAL) {
 				$this->notice('SHOPS_CART_REMOVED');

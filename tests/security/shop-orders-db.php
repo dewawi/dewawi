@@ -148,6 +148,15 @@ if ($integration) {
 		$checkoutPost['checkout_stage'] = 'preview';
 		$request->setPost($checkoutPost); $response->clearBody(); $controller->sendAction();
 		$preview = json_decode($response->getBody(), true);
+		if ($unknown === 'tax') {
+			// An item without a valid tax rate is not orderable at all: the checkout refuses it before any review.
+			check($response->getHttpResponseCode() === 409 && empty($preview['success']) && $preview['code'] === 'SHOPS_CART_CHANGED' && empty($preview['reviewHtml'])
+				&& (int)$db->fetchOne('SELECT COUNT(*) FROM shoporder') === 0 && $mail->calls === 0, 'Item without tax rate reached the checkout review');
+			$checkoutPost['csrf_token'] = $preview['csrfToken'];
+			$db->update('item', ['taxid' => 11], 'id = 103');
+			$response->setHttpResponseCode(200);
+			continue;
+		}
 		check(!empty($preview['success']) && !str_contains($preview['reviewHtml'], 'data-checkout-confirm') && str_contains($preview['reviewHtml'], 'SHOPS_SHIPPING_QUOTE_CONTACT'), 'Unknown ' . $unknown . ' permits binding checkout or lacks contact hint');
 		$checkoutPost['csrf_token'] = $preview['csrfToken'];
 		$checkoutPost['checkout_stage'] = 'confirm';

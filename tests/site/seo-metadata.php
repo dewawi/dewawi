@@ -368,7 +368,7 @@ checkMetadata(substr_count(strtolower($heroH2), '<h2') === 1 && !str_contains(st
 $categorySource = file_get_contents($root . '/application/modules/shops/views/scripts/category/index.phtml');
 $itemSource = file_get_contents($root . '/application/modules/shops/views/scripts/item/index.phtml');
 checkMetadata(!str_contains($categorySource, "'@type' => 'Product'"), 'Category lists still emit Product structured data for every result');
-checkMetadata(str_contains($itemSource, "if (\$productUrl !== null && \$price > 0") && str_contains($itemSource, "preg_match('/^[A-Z]{3}$/', \$currency)"), 'Product offers are not guarded by complete price, currency and URL data');
+checkMetadata(str_contains($itemSource, "if (!\$onRequest && \$productUrl !== null && \$price > 0") && str_contains($itemSource, "preg_match('/^[A-Z]{3}$/', \$currency)"), 'Product offers are not guarded by a known gross price, currency and URL data');
 checkMetadata(str_contains($itemSource, "if (\$itemTitle !== '')"), 'Incomplete Product structured data can be emitted without a name');
 
 $structure = file_get_contents($root . '/install/config/structure.sql');

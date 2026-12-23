@@ -302,9 +302,10 @@ abstract class Shops_Controller_Action extends DEEC_Controller_SiteAction
 	protected function getListPrice($item, array $taxrates): array
 	{
 		$currency = $this->_helper->Currency->getCurrency($item['currency'], 'USE_SYMBOL');
-		$taxRate = $taxrates[$item['taxid']] ?? 0;
-		$priceWithTax = $item['price'] * ((100 + $taxRate) / 100);
-		$specialPriceWithTax = $item['specialprice'] * ((100 + $taxRate) / 100);
+		// Without a valid tax rate no gross price is known: the item is offered on request.
+		$taxRate = $taxrates[(int)$item['taxid']] ?? null;
+		$priceWithTax = $item['price'] * ((100 + ($taxRate ?? 0)) / 100);
+		$specialPriceWithTax = $item['specialprice'] * ((100 + ($taxRate ?? 0)) / 100);
 
 		return [
 			'raw' => $item['price'],
@@ -314,8 +315,8 @@ abstract class Shops_Controller_Action extends DEEC_Controller_SiteAction
 			'formattedtax' => $currency->toCurrency($priceWithTax),
 			'formattedspecialprice' => $currency->toCurrency($item['specialprice']),
 			'formattedspecialpricetax' => $currency->toCurrency($specialPriceWithTax),
-			'taxrate' => (float)$taxRate,
-			'onRequest' => Shops_Model_ShoppingCart::onRequest(is_array($item) ? $item : $item->toArray()),
+			'taxrate' => $taxRate ?? 0.0,
+			'onRequest' => $taxRate === null || Shops_Model_ShoppingCart::onRequest(is_array($item) ? $item : $item->toArray()),
 		];
 	}
 

@@ -35,9 +35,9 @@ $seo = $this->SiteMetadata([
 	'image' => $previewImage['url'] ?? null,
 ]);
 
-$hasSpecial = (float)($this->prices['rawspecialprice'] ?? 0) > 0;
-// A product without price is offered on request; the cart button follows the same server rule as the cart itself.
+// A product without price or tax rate is offered on request; the cart button follows the same server rule as the cart itself.
 $onRequest = $this->prices['onRequest'];
+$hasSpecial = !$onRequest && (float)($this->prices['rawspecialprice'] ?? 0) > 0;
 $orderable = $this->siteContext->hasFeature('cart') && $this->prices['orderable'];
 $base = (float)($this->prices['raw'] ?? 0);
 $special = (float)($this->prices['rawspecialprice'] ?? 0);
@@ -68,7 +68,7 @@ $price = $hasSpecial && (float)($this->prices['rawspecialprice'] ?? 0) > 0
 	: (float)($this->prices['rawtax'] ?? 0);
 $currency = strtoupper(trim((string)($item['currency'] ?? '')));
 
-if ($productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency)) {
+if (!$onRequest && $productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$/', $currency)) {
 	$productSchema['offers'] = [
 		'@type' => 'Offer',
 		'url' => $productUrl,

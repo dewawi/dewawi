@@ -290,7 +290,6 @@ class Shops_CheckoutController extends Shops_Controller_Action
 	{
 		$shop = $this->_site;
 		$itemDb = new Shops_Model_DbTable_Item();
-		$taxDb = new Shops_Model_DbTable_Taxrate();
 		$positions = [];
 		$total = 0.0;
 		foreach($cart as $cartId => $row) {
@@ -302,7 +301,8 @@ class Shops_CheckoutController extends Shops_Controller_Action
 			$quantity = (float)$row['quantity'];
 			$price = (float)$row['price'];
 			$item = $itemDb->getCartItem((int)$cartId);
-			$currentPrice = $item ? Shops_Model_ShoppingCart::itemPrice($item) : null;
+			$taxRate = $item ? Shops_Model_ShoppingCart::taxRate($item) : null;
+			$currentPrice = $taxRate !== null ? Shops_Model_ShoppingCart::itemPrice($item) : null;
 			if (!$item || $currentPrice === null || !Shops_Model_ShoppingCart::validQuantity($row['quantity'])
 				|| (int)$item['id'] !== (int)$cartId || (string)$item['sku'] !== (string)$row['sku'] || !is_finite($quantity) || !is_finite($price)
 				|| $quantity <= 0 || $quantity > 100000 || $price < 0 || $price > 99999999 || $currentPrice !== $price
@@ -313,7 +313,6 @@ class Shops_CheckoutController extends Shops_Controller_Action
 			$lineTotal = round($quantity * $price, 2);
 			if ($lineTotal > 99999999 || $total + $lineTotal > 99999999) return null;
 			$total += $lineTotal;
-			$tax = !empty($item['taxid']) ? $taxDb->getTaxRate((int)$item['taxid']) : null;
 			$uom = !empty($item['uomid']) ? Zend_Db_Table::getDefaultAdapter()->fetchOne(Zend_Db_Table::getDefaultAdapter()->select()
 				->from('uom', ['title'])->where('id = ?', (int)$item['uomid'])->where('clientid = ?', (int)$shop['clientid'])->where('deleted = ?', 0)) : null;
 			$cart[$cartId]['title'] = (string)$item['title'];
@@ -325,7 +324,7 @@ class Shops_CheckoutController extends Shops_Controller_Action
 				'snapshot' => json_encode([
 					'version' => 1, 'sku' => (string)$item['sku'], 'title' => (string)$item['title'],
 					'description' => (string)($item['description'] ?? ''), 'currency' => 'EUR', 'uom' => $uom ?: null,
-					'taxrate' => $tax && is_numeric($tax['rate']) && (float)$tax['rate'] >= 0 && (float)$tax['rate'] <= 100 ? (float)$tax['rate'] : null,
+					'taxrate' => $taxRate,
 					'price_source' => (float)($item['specialprice'] ?? 0) > 0 ? 'specialprice' : 'price',
 				], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
 			];

@@ -63,13 +63,16 @@ $cart->addItem(11, 'Rounding', 'R', 10.075);
 check($cart->getTotalPrice() === 22.58, 'Cart total does not sum rounded line totals');
 $cart->clearCart();
 $db->insert('uom', ['id' => 1, 'clientid' => 7, 'title' => 'Meter']);
+// Rates: 19 %, an explicit 0 %, one of another tenant, a deleted one and one outside 0 to 100 %.
+foreach ([[1, 7, 19, 0], [2, 7, 0, 0], [3, 8, 19, 0], [4, 7, 19, 1], [5, 7, 150, 0]] as [$id, $client, $rate, $deleted]) $db->insert('taxrate', ['id' => $id, 'clientid' => $client, 'name' => 'Rate ' . $id, 'rate' => $rate, 'deleted' => $deleted]);
 foreach ([
 	['id' => 1, 'title' => 'Public item', 'specialprice' => 5, 'uomid' => 1],
 	['id' => 2, 'shopid' => 42], ['id' => 3, 'clientid' => 8], ['id' => 4, 'shopenabled' => 0], ['id' => 5, 'deleted' => 1],
 	['id' => 6, 'currency' => 'USD'], ['id' => 7, 'price' => null], ['id' => 8, 'price' => -10],
 	['id' => 9, 'specialprice' => 0], ['id' => 10, 'specialprice' => -1],
 	['id' => 12, 'price' => 0], ['id' => 13, 'price' => 0, 'specialprice' => 0], ['id' => 14, 'price' => null, 'specialprice' => 8],
-] as $item) $db->insert('item', array_replace(['clientid' => 7, 'shopid' => 41, 'catid' => 0, 'title' => 'Item', 'sku' => 'SKU-' . $item['id'], 'price' => 10, 'currency' => 'EUR', 'shopenabled' => 1], $item));
+	['id' => 15, 'taxid' => null], ['id' => 16, 'taxid' => 3], ['id' => 17, 'taxid' => 2], ['id' => 18, 'taxid' => 4], ['id' => 19, 'taxid' => 5], ['id' => 20, 'taxid' => 99],
+] as $item) $db->insert('item', array_replace(['clientid' => 7, 'shopid' => 41, 'catid' => 0, 'title' => 'Item', 'sku' => 'SKU-' . $item['id'], 'price' => 10, 'currency' => 'EUR', 'taxid' => 1, 'shopenabled' => 1], $item));
 $db->insert('uom', ['id' => 2, 'clientid' => 8, 'title' => 'Foreign unit']);
 $db->update('item', ['uomid' => 2], 'id = 9');
 $itemDb = new Shops_Model_DbTable_Item();
@@ -85,6 +88,13 @@ foreach ([7, 12, 13] as $id) {
 foreach ([1, 6, 8, 10] as $id) check(!Shops_Model_ShoppingCart::onRequest($itemDb->getCartItem($id)), 'Priced or invalid item shown on request: ' . $id);
 check(Shops_Model_ShoppingCart::itemPrice($itemDb->getCartItem(14)) === 8.0 && !Shops_Model_ShoppingCart::onRequest($itemDb->getCartItem(14)), 'Special price without list price not orderable');
 check(!$cart->addItem(12, 'Zero', 'SKU-12', 0) && !$cart->addItem(12, 'Zero', 'SKU-12', '0.00') && !$cart->getItems(), 'Cart line at 0 accepted');
+// Without a valid tax rate of the tenant an item is not orderable; an explicit 0 % is a valid rate, not a missing one.
+foreach ([15, 16, 18, 19, 20] as $id) {
+	$item = $itemDb->getCartItem($id);
+	check(Shops_Model_ShoppingCart::taxRate($item) === null && Shops_Model_ShoppingCart::orderPrice($item) === null && Shops_Model_ShoppingCart::itemPrice($item) === 10.0, 'Item without valid tax rate orderable: ' . $id);
+}
+check(Shops_Model_ShoppingCart::taxRate($itemDb->getCartItem(17)) === 0.0 && Shops_Model_ShoppingCart::orderPrice($itemDb->getCartItem(17)) === 10.0, 'Explicit 0 % tax rate not orderable');
+check(Shops_Model_ShoppingCart::taxRate($itemDb->getCartItem(9)) === 19.0 && (new Shops_Model_DbTable_Taxrate())->getTaxRates() === [1 => 19.0, 2 => 0.0], 'Public tax rates not limited to valid rates of the tenant');
 $front = Zend_Controller_Front::getInstance();
 $front->addControllerDirectory($root . '/application/modules/shops/controllers', 'shops');
 Zend_Layout::startMvc();
@@ -110,8 +120,8 @@ foreach (['add', 'update', 'remove', 'clear'] as $action) {
 	[, $status] = cartCall($action, ['csrf_token' => $other->getCsrfToken(), 'id' => 1, 'quantity' => 1]);
 	check($status === 403, 'Other shop CSRF token accepted');
 }
-foreach ([2, 3, 4, 5, 6, 7, 8, 10, 12, 13] as $id) {
-	[$result, $status] = cartCall('add', ['id' => $id, 'price' => 1]);
+foreach ([2, 3, 4, 5, 6, 7, 8, 10, 12, 13, 15, 16, 18, 19, 20] as $id) {
+	[$result, $status] = cartCall('add', ['id' => $id, 'price' => 1, 'taxid' => 1]);
 	check($status === 400 && !$result['success'] && !$cart->getItems(), 'Unavailable item added');
 }
 foreach ([['id' => [1]], ['id' => '1abc'], ['id' => 1, 'quantity' => []], ['id' => 1, 'quantity' => '1e309'], ['id' => 1, 'quantity' => '-1'], ['id' => 1, 'quantity' => '100001']] as $post) {
@@ -155,6 +165,15 @@ $stored = new Zend_Session_Namespace('shopping_cart_7_41');
 $stored->items = [12 => ['title' => 'Item', 'sku' => 'SKU-12', 'price' => 0.0, 'quantity' => 1.0, 'uom' => null], 9 => ['title' => 'Item', 'sku' => 'SKU-9', 'price' => 10.0, 'quantity' => 1.0, 'uom' => null]];
 [$result] = cartCall('count', [], 'GET');
 check(array_keys($result['cart']) === [9] && $result['total'] === 10 && in_array('SHOPS_CART_REMOVED', $result['notices'], true), 'Stored cart kept a line without price: ' . json_encode($result));
+cartCall('clear');
+// A stored line whose tax rate went missing is removed visibly; an explicit 0 % can be added.
+cartCall('add', ['id' => 9]);
+$db->update('item', ['taxid' => null], 'id = 9');
+[$result] = cartCall('count', [], 'GET');
+check(!$result['cart'] && in_array('SHOPS_CART_REMOVED', $result['notices'], true), 'Line without tax rate stayed in the cart');
+$db->update('item', ['taxid' => 1], 'id = 9');
+[$result, $status] = cartCall('add', ['id' => 17]);
+check($status === 200 && $result['success'] && array_keys($result['cart']) === [17], 'Item with explicit 0 % tax rate not added');
 cartCall('clear');
 context(7, 41, ['cart']);
 [$result] = cartCall('add', ['id' => 9]);

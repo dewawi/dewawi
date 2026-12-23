@@ -41,7 +41,7 @@ class Shops_CartController extends Shops_Controller_Action
 		if (!$id || !Shops_Model_ShoppingCart::validQuantity($quantity)) return $this->cartResponse(false, 'SHOPS_CART_INVALID', 400);
 
 		$item = (new Shops_Model_DbTable_Item())->getCartItem($id);
-		$price = $item ? Shops_Model_ShoppingCart::itemPrice($item) : null;
+		$price = $item ? Shops_Model_ShoppingCart::orderPrice($item) : null;
 		if ($price === null) return $this->cartResponse(false, 'SHOPS_CART_UNAVAILABLE', 400);
 		if (!$this->cart->addItem($id, $item['title'], $item['sku'], $price, $quantity, $item['uom'])) return $this->cartResponse(false, 'SHOPS_CART_INVALID', 400);
 		$this->_flashMessenger->addMessage(['type' => 'success', 'message' => 'SHOPS_CART_ADDED']);

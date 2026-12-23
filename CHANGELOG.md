@@ -157,6 +157,10 @@ ersten Migration eröffnet.
   ihrer Unterkategorien speichern, auch nicht unter einer Kategorie eines anderen Mandanten, einer anderen Art oder
   eines anderen Shops; das Speichern wird mit einem Hinweis abgelehnt und nichts geändert. Eine schon im Kreis
   gespeicherte Kategorie lässt sich wieder öffnen und neu einordnen.
+- Shop: Artikel ohne gültigen Steuersatz zeigen keinen Nettopreis mehr als Preis inklusive MwSt. Sie bleiben sichtbar
+  und werden auf Anfrage angeboten: Produktseite, Kategorieliste und Suche zeigen „Auf Anfrage“, Suchmaschinen erhalten
+  kein Preisangebot, der Produktfeed lässt sie aus, Warenkorb und Bestellung nehmen sie nicht an. Ein ausdrücklich
+  gepflegter Steuersatz von 0 % bleibt gültig. Die PHP-Warnung auf der Produktseite entfällt.
 
 ### Sicherheit
 

@@ -4,7 +4,7 @@
 $itemPrice = (array)$this->price;
 $inquiry = !empty($this->inquiry);
 $shippingPage = $this->shippingPage ?: null;
-$hasSpecial = (float)($itemPrice['rawspecialprice'] ?? 0) > 0;
+$hasSpecial = empty($itemPrice['onRequest']) && (float)($itemPrice['rawspecialprice'] ?? 0) > 0;
 $base = (float)$itemPrice['raw'];
 $special = (float)$itemPrice['rawspecialprice'];
 

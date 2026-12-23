@@ -180,8 +180,15 @@ with log_path.open('w') as log:
             check(status == 404 and 'Testweg 1' not in foreign, 'Shop or tenant switch exposed receipt')
         status, body, _ = client.request('/a/checkout/send', dict(values, status_only='1'), True)
         check(status == 403 and not json.loads(body)['success'], 'Old checkout token survived a context switch')
-        # Missing tax and a numerical zero without exemption evidence cannot bind a new order.
-        for item in [105, 106]:
+        # An item without tax rate cannot be put into the cart.
+        missing = Client(origin)
+        status, content, _ = missing.request('/a/cart')
+        config = json.loads(re.search(r'data-config="([^"]+)"', content)[1].replace('&quot;', '"').replace('&amp;', '&'))
+        before = cli()
+        status, body, _ = missing.request('/a/cart/add', {'id': 105, 'quantity': '1', 'csrf_token': config['token'], 'revision': config['revision']}, True)
+        check(status == 400 and not json.loads(body)['success'] and not json.loads(body)['cart'] and cli() == before, 'Item without tax rate was added to the cart')
+        # A numerical zero without exemption evidence cannot bind a new order.
+        for item in [106]:
             tax_client = Client(origin)
             tax_values, tax_page = tax_client.checkout(item)
             tax_values, tax_review = tax_client.preview(tax_values)
