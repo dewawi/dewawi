@@ -1079,7 +1079,7 @@ return [
 	'MAIL_TIDY_HOLD_URGENT' => 'KI-Prüfung: dringend',
 	'MAIL_TIDY_HOLD_REPLY' => 'KI-Prüfung: Antwort erbeten',
 	'MAIL_TIDY_HOLD_DEADLINE' => 'KI-Prüfung: Frist genannt',
-	'MAIL_TIDY_HOLD_OMITTED' => 'KI-Ergebnis unvollständig, bitte selbst prüfen',
+	'MAIL_TIDY_HOLD_OMITTED' => 'KI-Prüfung: Frist unklar, bitte selbst prüfen',
 	'MAIL_TIDY_HOLD_UNCLEAR' => 'KI-Ergebnis unklar',
 	'MAIL_TIDY_HOLD_UNSUB' => 'nur ein Abmeldelink, nicht als Liste gekennzeichnet',
 	'MAIL_TIDY_SHOW_ONE' => 'Anzeigen',

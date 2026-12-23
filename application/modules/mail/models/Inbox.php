@@ -399,7 +399,9 @@ class Mail_Model_Inbox
 	private function bound(): array
 	{
 		return ['work' => "b.type = 'shared' AND (m.workstate = 'progress' OR m.workstate = 'open' AND m.workby IS NOT NULL)",
-			'link' => 'EXISTS (SELECT 1 FROM mailmessagelink tl WHERE tl.clientid = m.clientid AND tl.mailmessageid = m.id)', 'matter' => 'mf.id IS NOT NULL OR mp.id IS NOT NULL'];
+			'link' => 'EXISTS (SELECT 1 FROM mailmessagelink tl WHERE tl.clientid = m.clientid AND tl.mailmessageid = m.id)',
+			// An active matter only: a need, a day a person confirmed, a follow-up; a matter emptied again (its row stays) binds nothing.
+			'matter' => 'mf.need IS NOT NULL OR mf.deadlineset <=> 1 AND mf.deadline IS NOT NULL OR ' . self::followup() . ' IS NOT NULL'];
 	}
 
 	// A person marked m to tidy up (MARKS) and nothing bound() keeps it.
@@ -554,8 +556,9 @@ class Mail_Model_Inbox
 	 * alone: suspected spam (the receiving server's spam flag), automatic notifications (Auto-Submitted), newsletters (a
 	 * mailing list) and advertising (AI category). Never: messages marked important or kept, those with files, bound ones,
 	 * a check still on its way, notifications and lists of a known contact before a check (known()), and those whose AI
-	 * result names business, urgency, a reply, a deadline or an unclear case or left a part out (an omitted deadline above
-	 * all). tidyHold() names the reason in the same order.
+	 * result names business, urgency, a reply or an unclear case, or a deadline it named or left out that no person confirmed
+	 * or removed. A long summary or next step left out, or a matter emptied again, keeps nothing. tidyHold() names the reason
+	 * in the same order.
 	 */
 	private function tidyKind(): string
 	{
@@ -575,7 +578,8 @@ class Mail_Model_Inbox
 			"(ait.checked IS NULL AND ait.state IN ('queued', 'waiting', 'running'))" => 'pending', $this->known() => 'contact',
 			"($ai AND ait.category = 'Unklar')" => 'unclear', "($ai AND " . $this->db->quoteInto('ait.category IN (?))', self::KEEP_CATEGORIES) => 'business',
 			"($ai AND ait.priority = 'dringend')" => 'urgent', "($ai AND ait.reply = 'ja')" => 'reply', "($ai AND (ait.priority <> 'normal' OR ait.reply <> 'nein'))" => 'unclear',
-			"($ai AND ait.deadline <> '')" => 'deadline', "($ai AND ait.omitted IS NOT NULL)" => 'omitted'];
+			// The AI's deadline counts until a person confirmed or removed it; of the parts it left out only the deadline matters.
+			"($ai AND ait.deadline <> '' AND NOT (mf.deadlineset <=> 1))" => 'deadline', "($ai AND FIND_IN_SET('deadline', ait.omitted) > 0 AND NOT (mf.deadlineset <=> 1))" => 'omitted'];
 	}
 
 	// What made message m a tidy-up suggestion (tidyKind() not NULL): a person's mark, the spam flag, the notification or
@@ -1515,7 +1519,7 @@ class Mail_Model_Inbox
 	 * shared ones: active members with the edit permission, for every member, and not done (their requests are done through
 	 * the processing state). The change is logged with who made it; the membership is read again with a lock in the same
 	 * transaction, so one withdrawn meanwhile changes nothing. The mark changes nothing on the mail server.
-	 * @throws RuntimeException 404 (not visible, invalid mark), 403 (no permission)
+	 * @throws RuntimeException 404 (not visible, invalid mark, tidy for an own message or outside the INBOX), 403 (no permission)
 	 */
 	public function flag(int $id, string $mark): void
 	{
@@ -1525,6 +1529,9 @@ class Mail_Model_Inbox
 		if ($personal ? !$this->db->fetchOne("SELECT 1 FROM mailbox WHERE clientid = ? AND id = ? AND owneruserid = ? AND type = 'personal'", [$this->clientId, (int)$message['mailboxid'], $this->userId])
 			: !$this->db->fetchOne('SELECT 1 FROM mailmessage m WHERE m.clientid = ? AND m.id = ? AND ' . $this->editor((string)$this->userId), [$this->clientId, $id])) throw new RuntimeException('MAIL_DENIED', 403);
 		if ($mark === 'done' && !$personal) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		// Tidying up is a decision on a received message of the INBOX, as tidyState() offers it; never on an own one.
+		if ($mark === 'tidy' && (!in_array($message['folder'], [null, Mail_Service_Folders::INBOX], true) || $this->db->fetchOne('SELECT 1 FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid'
+			. ' WHERE m.clientid = ? AND m.id = ? AND m.fromaddress <=> b.address', [$this->clientId, $id]))) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$this->db->beginTransaction();
 		try {
 			$member = $this->db->fetchOne('SELECT canwork FROM mailboxuser WHERE clientid = ? AND mailboxid = ? AND userid = ? LOCK IN SHARE MODE', [$this->clientId, (int)$message['mailboxid'], $this->userId]);

@@ -268,10 +268,10 @@ $longSummary = $import($own, 'Newsletter April', ['List-Id: <versand.lieferant.t
 $result($longSummary, 'Werbung', 'normal', 'nein', '', null, 'done', 'summary');
 $listed = $tidy();
 check(in_array($plainNews, $listed, true) && !in_array($delay, $listed, true) && !in_array($pending, $listed, true) && !in_array($decided, $listed, true) && $rank(2901, $delay) === 4
-	&& !in_array($omitted, $listed, true) && !in_array($longSummary, $listed, true) && $rank(2901, $omitted) === 6,
-	'A delivery delay with a deadline in newsletter layout, a message whose check is on its way, one with a follow-up and hints with a part left out are never tidied: ' . json_encode($listed));
+	&& !in_array($omitted, $listed, true) && in_array($longSummary, $listed, true) && $rank(2901, $omitted) === 6,
+	'A delivery delay with a deadline in newsletter layout, a message whose check is on its way, one with a follow-up and a hint whose deadline was left out are never tidied; a long summary left out keeps nothing: ' . json_encode($listed));
 $change(2901, $omitted, 'deadline', 'none', 0);
-check($rank(2901, $omitted) === 0 && in_array($omitted, $tidy(), false) === false, 'Clarified by a person (no deadline): no longer to check; a decided matter is still not tidied');
+check($rank(2901, $omitted) === 0 && in_array($omitted, $tidy(), true), 'Clarified by a person (no deadline): no longer to check, suggested again; a removed deadline keeps nothing');
 
 // --- A review only on an unfiltered list -------------------------------------------------------------------------------
 check(!Mail_Model_Inbox::narrowed([]) && !Mail_Model_Inbox::narrowed(['view' => 'open', 'since' => true]) && Mail_Model_Inbox::narrowed(['q' => 'Pumpe']) && Mail_Model_Inbox::narrowed(['unread' => true])

@@ -1079,7 +1079,7 @@ return [
 	'MAIL_TIDY_HOLD_URGENT' => 'AI check: urgent',
 	'MAIL_TIDY_HOLD_REPLY' => 'AI check: reply requested',
 	'MAIL_TIDY_HOLD_DEADLINE' => 'AI check: deadline named',
-	'MAIL_TIDY_HOLD_OMITTED' => 'AI result incomplete, please check yourself',
+	'MAIL_TIDY_HOLD_OMITTED' => 'AI check: deadline unclear, please check yourself',
 	'MAIL_TIDY_HOLD_UNCLEAR' => 'AI result unclear',
 	'MAIL_TIDY_HOLD_UNSUB' => 'only an unsubscribe link, not marked as a list',
 	'MAIL_TIDY_SHOW_ONE' => 'Show',

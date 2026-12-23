@@ -39,6 +39,10 @@ ersten Migration.
 
 ### Fehlerbehebungen
 
+- E-Mail-Posteingang: Werbung, deren KI-Zusammenfassung oder nächster Schritt zu lang war, und Nachrichten, deren
+  Rückmeldung, Frist oder Wiedervorlage wieder entfernt wurde, werden wieder zum Aufräumen vorgeschlagen; bisher blieben
+  sie dauerhaft unter *Weitere Nachrichten*. Ein Bedarf, eine bestätigte Frist, eine Wiedervorlage und eine von der KI
+  ausgelassene Frist halten eine Nachricht weiter fest; der Verlauf bleibt erhalten.
 - Artikel: Das Feld *Bestand* im Reiter *Details* zeigt wieder den physischen Lagerbestand des Artikels als
   Summe über alle Lager seines Mandanten, in der Bearbeitung und in der Leseansicht; seit 1.1.6 blieb es leer. Das
   Feld ist nur lesbar, der Bestand ändert sich weiter nur über Lagerbewegungen.

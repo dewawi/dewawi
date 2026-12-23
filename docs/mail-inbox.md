@@ -1431,8 +1431,9 @@ characters, a next step over 160 characters, or a deadline over 160 characters o
 word in the text, is not shown, the rest of the hint (category, urgency, reply) is kept, and the
 hint names the missing part (`mailai.omitted`, migration 026: `summary`, `nextstep`, `deadline`)
 with a link to the text of the message; the conversation overview shows the subject with *Zusammenfassung
-zu lang – bitte Original lesen*. A hint with a part left out is never suggested for tidying up, and
-one whose deadline was left out is listed *Zu prüfen* until a person confirms or removes it. Nothing is ever shortened. A message for a manual check links to its attachments (when the
+zu lang – bitte Original lesen*. A hint whose deadline was left out is never suggested for tidying up
+and is listed *Zu prüfen* until a person confirms or removes it; a long summary or next step left out
+keeps nothing from tidying up. Nothing is ever shortened. A message for a manual check links to its attachments (when the
 content is only there) or to its text. Results since this change carry version 3.
 
 **What is stored.** `mailai` holds one row per message: state, the result fields, the time of
@@ -2098,8 +2099,9 @@ filtering and paging request no AI check and change nothing on the mail server.
   result is required, so an unsubscribe link alone is not enough. Never suggested: messages with
   attachments or ERP assignments, marked important or kept, taken or reopened by a person, and messages
   whose AI result names business (Angebotsanfrage, Bestellung, Service, Reklamation, Lieferung,
-  Buchhaltung), urgency, a reply, a deadline or an unclear case or that left a part out, messages with a matter or a
-  follow-up set by a person, messages whose requested check has no result yet, and notifications
+  Buchhaltung), urgency, a reply or an unclear case, or a deadline it named or left out that no person
+  confirmed or removed, messages with an active matter (a need, a day a person confirmed, a follow-up
+  of the team or the user's own reminder; a matter emptied again keeps nothing, its history stays), messages whose requested check has no result yet, and notifications
   and list messages from the address of a known contact (as above) before an AI check found nothing
   to do; suspected spam stays spam, since spam forges its senders. A delivery delay
   with a deadline sent in the layout of a newsletter therefore stays among the open matters. The
@@ -2116,14 +2118,15 @@ filtering and paging request no AI check and change nothing on the mail server.
   name the first reason in the order of the rules: *Nicht zum Aufräumen:* marked „Behalten“ or
   important, with an attachment, in progress, assigned to a record, a matter or follow-up set, the
   AI check still running, a known contact not checked yet (*noch nicht mit KI geprüft* without the
-  contact permission), business content, urgent, a reply asked for, a deadline named, an
-  incomplete or unclear AI result, or only an unsubscribe link (`Mail_Model_Inbox::tidyHold()`).
+  contact permission), business content, urgent, a reply asked for, a deadline named, a deadline
+  left out (*Frist unklar*), an unclear AI result, or only an unsubscribe link (`Mail_Model_Inbox::tidyHold()`).
 - **Zum Aufräumen** (mark `tidy`) is the opposite decision of a person for one message: offered on
   the message page and on a row of *Weitere Nachrichten* that gives a reason, it suggests the
   message for tidying up (kind by its spam or notification headers, otherwise *Newsletter und
   Werbung*) whatever its headers, attachments and AI result say, and takes it out of *Was ist
-  offen?*. Work on it, an ERP assignment and a matter or follow-up still keep it, and no tidy mark
-  is offered then. *Aufräumen aufheben* removes the decision; the mark is recorded in the history of
+  offen?*. Work on it, an ERP assignment and an active matter or follow-up still keep it, and no tidy mark
+  is offered then; an own message and one outside the INBOX cannot be marked (the server refuses it
+  too). *Aufräumen aufheben* removes the decision; the mark is recorded in the history of
   the message like the others, with the same rights as *Behalten*. Nothing is moved by marking.
 - **Behalten** (mark `keep`, `Mail_Model_Inbox::flag()`) takes a misplaced message out of the
   suggestions with one click without making it urgent: it moves to *Weitere Nachrichten* and keeps

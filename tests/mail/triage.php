@@ -644,6 +644,54 @@ check(fails(fn() => $inbox(2109)->flag($teamOnes[0], 'tidy')) === 'MAIL_DENIED/4
 $db->delete('mailmessagelink', ['mailmessageid = ?' => $letters[2]]);
 $db->update('mailmessage', ['workstate' => null, 'workuserid' => null, 'workby' => null, 'mark' => null, 'markby' => null, 'marked' => null], ['id IN (?)' => [$teamOnes[1], $letters[2], $conflicts[0], $filed]]);
 $db->delete('permission', ['userid = ?' => 2108]);
+// Only active protection (M-02a-1b): a long summary or next step the AI left out keeps nothing, a deadline it left out does
+// until a person confirms or removes it. A matter emptied again (its row and history stay) keeps nothing; a need, a day a
+// person confirmed, a follow-up of the team and an own reminder keep the message.
+$follow = static function (int $message, array $values, int $user = 0) use ($db, $tray, $now): void {
+	$db->insert('mailfollow', $values + ['clientid' => 1, 'mailboxid' => $tray, 'mailmessageid' => $message, 'userid' => $user, 'deadlineset' => 0, 'revision' => 2, 'changedby' => 2108, 'changed' => $now]);
+};
+$messe = [];
+foreach (['long', 'lost', 'emptied', 'removed', 'need', 'day', 'followup', 'own', 'answer'] as $i => $name) {
+	$messe[$name] = $in('Messeforum <info@messeforum-reisen.test>', "Delegationsreise $i", 4);
+	$result($messe[$name], 'Werbung', 'normal', $name === 'answer' ? 'ja' : 'nein', $name === 'removed' ? 'Anmeldung bis Freitag' : '');
+}
+$db->update('mailai', ['summary' => '', 'nextstep' => null, 'omitted' => 'summary,nextstep'], ['mailmessageid = ?' => $messe['long']]);
+$db->update('mailai', ['omitted' => 'summary,deadline'], ['mailmessageid = ?' => $messe['lost']]);
+$follow($messe['emptied'], ['need' => null, 'followup' => null]);
+$follow($messe['removed'], ['deadlineset' => 1, 'deadline' => null]);
+$follow($messe['need'], ['need' => 'reply']);
+$follow($messe['day'], ['deadlineset' => 1, 'deadline' => '2027-01-15']);
+$follow($messe['followup'], ['followup' => '2027-01-08']);
+$follow($messe['own'], ['followup' => '2027-01-09'], 2108);
+$follow($messe['answer'], ['need' => null]);
+$tidyBasis = $basis(2108, $tray);
+$restHolds = $holds(2108, $tray);
+check(($tidyBasis[$messe['long']] ?? null) === 'ai' && ($tidyBasis[$messe['emptied']] ?? null) === 'ai' && ($tidyBasis[$messe['removed']] ?? null) === 'ai',
+	'A long part left out, an emptied matter and a deadline a person removed keep nothing: ' . json_encode(array_intersect_key($restHolds, array_flip($messe))));
+check($restHolds[$messe['lost']] === 'omitted' && $restHolds[$messe['need']] === 'matter' && $restHolds[$messe['day']] === 'matter' && $restHolds[$messe['followup']] === 'matter'
+	&& $restHolds[$messe['own']] === 'matter' && $restHolds[$messe['answer']] === 'reply', 'A deadline left out and active matters still keep the message: ' . json_encode(array_intersect_key($restHolds, array_flip($messe))));
+$openRows = $rowsOf(2108, $tray, ['view' => 'open']);
+check((int)$openRows[$messe['lost']]['openrank'] === 6 && !isset($openRows[$messe['long']]), 'The deadline left out stays to check');
+// The person decides on the deadline: removed, the message is suggested; confirmed, it is a matter.
+$follow($messe['lost'], ['deadlineset' => 1, 'deadline' => null]);
+check(($basis(2108, $tray)[$messe['lost']] ?? null) === 'ai', 'Deadline left out and removed by a person: suggested');
+$db->update('mailfollow', ['deadline' => '2027-01-20'], ['mailmessageid = ?' => $messe['lost']]);
+check($holds(2108, $tray)[$messe['lost']] === 'matter', 'Deadline left out and confirmed by a person: kept as a matter');
+// An emptied matter binds no mark: the message asking for a reply can be marked to tidy up by hand.
+check($inbox(2108)->tidyState($inbox(2108)->message($messe['answer'])) == ['kind' => null, 'basis' => null, 'hold' => 'reply', 'markable' => true], 'Emptied matter: the reason is the reply');
+$inbox(2108)->flag($messe['answer'], 'tidy');
+check(($basis(2108, $tray)[$messe['answer']] ?? null) === 'manual', 'Emptied matter: marked to tidy up by hand');
+check((int)$db->fetchOne('SELECT COUNT(*) FROM mailfollow WHERE mailmessageid IN (' . implode(',', array_map('intval', $messe)) . ')') === 8, 'The rows and their history stay (no row for the long summary)');
+// The server refuses the tidy mark where the page offers none: an own message and one outside the INBOX.
+$ownNote = $in('Postkorb <postkorb@triage.test>', 'Eigene Notiz', 1);
+$filedAway = $in('Messeforum <info@messeforum-reisen.test>', 'Delegationsreise abgelegt', 4);
+$db->update('mailmessage', ['folder' => 'Archiv'], ['id = ?' => $filedAway]);
+check(fails(fn() => $inbox(2108)->flag($ownNote, 'tidy')) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(2108)->flag($filedAway, 'tidy')) === 'MAIL_NOT_FOUND/404'
+	&& $db->fetchCol('SELECT mark FROM mailmessage WHERE id IN (' . $ownNote . ', ' . $filedAway . ')') === [null, null] && $inbox(2108)->tidyState($inbox(2108)->message($ownNote))['markable'] === false,
+	'Tidy mark refused for an own message and outside the INBOX');
+$db->update('mailmessage', ['folder' => 'INBOX'], ['id = ?' => $filedAway]);
+$db->delete('mailfollow', ['mailmessageid IN (?)' => array_values($messe)]);
+$db->update('mailmessage', ['mark' => null, 'markby' => null, 'marked' => null], ['id = ?' => $messe['answer']]);
 check(CountingProvider::$calls === $callsBefore && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder <> 'INBOX'", [$tray]) === 0, 'No AI request, nothing moved by reasons or marks');
 
 // Clean up: work items, usage, the access and the settings as found; messages and mailboxes stay as fixtures, their AI
