@@ -64,8 +64,8 @@ veröffentlicht hat. Sie braucht einen Klon mit den Release-Tags; eine Dateikopi
   Release-Kandidat, deckt den ganzen Katalog und die aktuellen Quellen ab; höchstens einer ist erlaubt.
 - `structure.sql` oder `data.sql` weichen nur mit einem Entwicklungsübergang vom neuesten Release ab.
 - Jedes Bündel eines veröffentlichten Übergangs wird mit dem Code seines Release-Tags und mit dem aktuellen
-  Code erzeugt; beide sind byte-gleich. Die veröffentlichten SHA-256 von `1.1.9-1.2.0` und `1.2.0-1.2.1` sind
-  feste Anker.
+  Code erzeugt; beide sind byte-gleich. Die in AGENTS.md dokumentierten SHA-256 aller vier Übergänge von
+  `1.1.8-1.1.9` bis `1.2.1-1.2.2` sind feste Anker.
 
 Die Prüfungen sind generisch: Ein neues Release braucht keine Teständerung. Sie ersetzen die früher je Release
 in `tests/install/migrations/catalog.py` geschriebenen Vergleiche; dort bleiben die Läufe mit Datenbank.
