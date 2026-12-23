@@ -6,6 +6,14 @@ Entwicklung für **1.3.0** auf der gemeinsamen Linie: Fehlerbehebungen, Optimier
 neue Funktionen seit 1.2.2. Noch nicht veröffentlicht; ein neuer Migrationsübergang entsteht erst mit der
 ersten Migration.
 
+### Neue Funktionen
+
+- Produktdaten (Artikelimport): Eine Feldreferenz für Menschen und Programme beschreibt jedes importierbare Feld
+  mit Bezeichnung, Typ, Pflicht, zulässigen Werten und dem Verhalten leerer Zellen in CSV und Excel. Dazu kommen
+  CSV- und Excel-Vorlagen mit synthetischen Beispielen, Vorlagen nur für den Produktstatus und eine Lückenliste mit
+  Vorschlägen. Referenz und Vorlagen werden aus den Felddefinitionen des Codes erzeugt
+  ([docs/product-data/README.md](docs/product-data/README.md)).
+
 ### Fehlerbehebungen
 
 - Artikel: Das Feld *Bestand* im Reiter *Details* zeigt wieder den physischen Lagerbestand des Artikels als

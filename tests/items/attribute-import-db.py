@@ -10,7 +10,7 @@ import time
 signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 suite = sys.argv[1] if len(sys.argv) > 1 else 'attribute-import-db.php'
-if suite not in ('attribute-import-db.php', 'product-import-db.php', 'product-excel-db.php'):
+if suite not in ('attribute-import-db.php', 'product-import-db.php', 'product-excel-db.php', 'product-roundtrip-db.php'):
     raise SystemExit('Unknown isolated import suite')
 
 work = Path(tempfile.mkdtemp(prefix='dewawi-attribute-import-db-'))

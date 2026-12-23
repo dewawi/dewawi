@@ -1,0 +1,4 @@
+sku;type;file;title;ordering
+DEMO-1000;image;demo/demo-1000-front.jpg;Ansicht vorne;1
+DEMO-1000;image;demo/demo-1000-side.jpg;Ansicht seitlich;2
+DEMO-1000;download;demo/demo-1000-manual.pdf;Montageanleitung;1

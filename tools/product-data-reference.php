@@ -1,0 +1,250 @@
+<?php
+if(PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
+// Generates docs/product-data/field-reference.{json,md} and the import templates from the existing field definitions:
+// install/config/structure.sql, the import constants of the item models and services, the item forms and the language
+// catalogues. Hand-written additions come from docs/product-data/field-notes.json and examples.json. Read only: no
+// database connection and no application data are touched. With --check nothing is written; the exit code is 1 when a
+// generated file differs from the checked-in one. --out=DIR writes the generated files below DIR instead (the inputs stay
+// docs/product-data); the file names are fixed, no path comes from data.
+error_reporting(E_ALL & ~E_DEPRECATED);
+$root = dirname(__DIR__);
+set_include_path($root.'/library'.PATH_SEPARATOR.get_include_path());
+spl_autoload_register(static function(string $class) use ($root): void {
+	if($file = stream_resolve_include_path(str_replace('_', '/', $class).'.php')) { require_once $file; return; }
+	$parts = explode('_', $class);
+	if(count($parts) < 3) return;
+	$module = array_shift($parts);
+	$file = $root.'/application/modules/'.strtolower($module).'/'.strtolower(array_shift($parts)).'s/'.implode('/', $parts).'.php';
+	if(is_file($file)) require_once $file;
+});
+require_once $root.'/vendor/autoload.php';
+
+const FORMAT = 'dewawi-product-data';
+const FORMAT_VERSION = 1;
+$options = getopt('', ['check', 'out:']);
+$check = isset($options['check']);
+$source = $root.'/docs/product-data';
+$target = isset($options['out']) ? rtrim((string)$options['out'], '/') : $source;
+if($target === '' || !is_dir($target)) { fwrite(STDERR, "Output directory not found\n"); exit(2); }
+$notes = json_decode(file_get_contents($source.'/field-notes.json'), true, 512, JSON_THROW_ON_ERROR);
+$examples = json_decode(file_get_contents($source.'/examples.json'), true, 512, JSON_THROW_ON_ERROR);
+
+// Columns of the fresh-installation schema.
+$tables = [];
+preg_match_all('/CREATE TABLE (?:IF NOT EXISTS )?`(\w+)` \((.*?)\n\)/s', file_get_contents($root.'/install/config/structure.sql'), $matches, PREG_SET_ORDER);
+foreach($matches as [, $table, $body]) foreach(explode("\n", $body) as $line) {
+	if(!preg_match('/^\s*`(\w+)` (\w+)(?:\((\d+)(?:,(\d+))?\))?(.*?),?$/', $line, $column)) continue;
+	$default = preg_match("/DEFAULT ('(?:[^']|'')*'|\S+)/", $column[5], $value) ? trim($value[1], "'") : null;
+	$tables[$table][$column[1]] = ['sql' => $column[2], 'length' => isset($column[3]) && $column[3] !== '' ? (int)$column[3] : null, 'scale' => isset($column[4]) ? (int)$column[4] : null,
+		'nullable' => !str_contains($column[5], 'NOT NULL'), 'default' => $default === 'NULL' ? null : $default];
+}
+
+// Labels: the form field labels of the item pages, translated like on those pages, else the hand-written label.
+$translators = [];
+foreach(DEEC_Translate::LOCALES as $locale) { $translators[$locale] = new DEEC_Translate($locale); $translators[$locale]->loadModule('items'); }
+$formLabels = [];
+foreach(['items' => new Items_Form_Item(), 'attributes' => new Items_Form_Itematr(), 'options' => new Items_Form_Itemopt()] as $sheet => $form) foreach($form->getElements() as $name => $element) {
+	$label = is_array($element) ? ($element['label'] ?? '') : $element->getLabel();
+	if($label) $formLabels[$sheet.'.'.(is_array($element) ? $element['name'] : $name)] = $label;
+}
+$label = static function(string $key) use ($formLabels, $notes, $translators): array {
+	$source = $notes['labels'][$key] ?? $formLabels[$key] ?? null;
+	if(is_array($source)) return ['de' => $source['de'], 'en' => $source['en']];
+	return ['de' => $source ? $translators['de_DE']->t($source) : '', 'en' => $source ? $translators['en_US']->t($source) : ''];
+};
+
+$sheets = [
+	'items' => ['table' => 'item', 'title' => ['de' => 'Artikel', 'en' => 'Items'], 'key' => 'sku', 'operation' => 'upsert',
+		'columns' => array_merge(['id'], array_keys(array_diff_key($tables['item'], array_flip(Items_Model_DbTable_Item::IMPORT_EXCLUDED))), array_diff(Items_Model_DbTable_Item::IMPORT_ALIASES, ['id']), ['image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'])],
+	'attributes' => ['table' => 'itematr', 'title' => ['de' => 'Attribute', 'en' => 'Attributes'], 'key' => 'sku', 'operation' => 'replace_list',
+		'columns' => array_values(array_unique(array_merge(['sku', 'set'], Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['dewawidiscount'])))],
+	'options' => ['table' => 'itemopt', 'title' => ['de' => 'Optionen', 'en' => 'Options'], 'key' => 'parentsku', 'operation' => 'replace_list',
+		'columns' => array_values(array_unique(array_merge(['parentsku', 'sku', 'set'], Items_Model_DbTable_Itemopt::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS, ['dewawidiscount'])))],
+];
+$sheetKeys = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option'];
+
+$field = static function(string $sheet, string $name) use ($tables, $sheets, $sheetKeys, $notes, $label, $examples): array {
+	$table = $sheets[$sheet]['table'];
+	$pattern = str_contains($name, '{n}');
+	$column = $tables[$table][$name] ?? ($pattern ? $tables['media'][preg_replace('/^(?:image|media)\{n\}/', '', $name)] : null);
+	$key = $sheet.'.'.$name;
+	$entry = ['name' => $name, 'label' => $label($key)];
+	// Data type and the values the import accepts.
+	$type = 'text'; $values = null; $reference = null;
+	if($column) {
+		$type = match(true) {
+			$column['sql'] === 'decimal' => 'decimal',
+			$column['sql'] === 'tinyint' && $column['length'] === 1 => 'boolean',
+			in_array($column['sql'], ['int', 'tinyint'], true) => 'integer',
+			$column['sql'] === 'date' => 'date',
+			default => 'text',
+		};
+		if($type === 'boolean') $values = ['0', '1'];
+	}
+	if($sheet === 'items' && isset(Items_Model_DbTable_Item::IMPORT_REFERENCES[$name])) { [$refTable, $refColumn] = Items_Model_DbTable_Item::IMPORT_REFERENCES[$name]; $reference = $refTable.'.'.$refColumn; }
+	if($sheet === 'items' && isset(Items_Model_DbTable_Item::IMPORT_NAME_REFERENCES[$name])) { [$target, $refColumn] = Items_Model_DbTable_Item::IMPORT_NAME_REFERENCES[$name]; $reference = Items_Model_DbTable_Item::IMPORT_REFERENCES[$target][0].'.'.$refColumn; $type = $refColumn === 'rate' ? 'decimal' : 'text'; }
+	if($sheet === 'items' && isset(Items_Model_DbTable_Item::IMPORT_CATEGORY_PATHS[$name])) { $reference = 'category.title (Pfad)'; $type = 'text'; }
+	if($name === 'currency') $reference = 'currency.code';
+	if($name === 'id') $type = 'integer';
+	if($sheet === 'items' && $name === 'type') $values = Items_Model_DbTable_Item::TYPES;
+	if($sheet === 'items' && $name === 'lifecycle') $values = Items_Model_DbTable_Item::LIFECYCLES;
+	if($name === 'priceruleaction') $values = Items_Service_CsvImport::PRICE_RULE_ACTIONS;
+	if($name === 'deliverymode') $values = Items_Service_OptionRules::DELIVERY;
+	if($name === 'dewawidiscount') $type = 'decimal';
+	$entry += ['type' => $type, 'length' => $type === 'text' && $column ? $column['length'] : null, 'scale' => $column['scale'] ?? null, 'values' => $values, 'reference' => $reference];
+	// Required columns of a sheet; a new item also needs a title.
+	$required = in_array($name, Items_Service_ExcelImport::REQUIRED[$sheetKeys[$sheet]], true);
+	$entry['required'] = $required ? 'always' : ($key === 'items.title' ? 'new' : 'no');
+	$entry['import'] = ['csv' => true, 'excel' => true];
+	$entry['export'] = $column && !$pattern && in_array($table, DEEC_Export_Database::TABLES, true) && $name !== 'set' ? 'database' : ($pattern ? 'database (media)' : 'none');
+	// Behaviour of an empty cell for an existing record.
+	$protected = $sheet === 'items' && in_array($name === 'tax' ? 'taxid' : $name, Items_Service_WorkbookImport::PROTECTED, true);
+	$empty = match(true) {
+		$required => 'error',
+		$key === 'items.id' => 'no_check',
+		$key === 'items.lifecycle' => 'error_existing_default_new',
+		$pattern && str_ends_with($name, 'url') => 'clears_list',
+		$pattern && str_ends_with($name, 'ordering') => 'default',
+		$sheet === 'items' && $reference !== null && ($column['nullable'] ?? true) => 'clears_reference',
+		$name === 'dewawidiscount' || $name === 'ebayuserid' => 'ignored',
+		in_array($type, ['decimal', 'date'], true) || (in_array($type, ['integer', 'boolean'], true) && ($column['nullable'] ?? false)) => 'clears_null',
+		$type === 'integer' || $type === 'boolean' => 'error',
+		default => 'clears_text',
+	};
+	$entry['empty'] = ['csv' => $empty, 'excel' => $protected ? (in_array($name, Items_Service_WorkbookImport::CLEARABLE, true) ? 'keeps_unless_chosen' : 'keeps') : $empty];
+	$entry['protected'] = $protected;
+	$entry['supported'] = !in_array($key, $notes['unused'], true);
+	$entry['template'] = in_array($name, $notes['templates'][$sheet], true);
+	foreach($examples[$sheet] ?? [] as $row) if(($row[$name] ?? '') !== '') { $entry['example'] = (string)$row[$name]; break; }
+	$entry['example'] ??= null;
+	$entry['notes'] = $notes['notes'][$key] ?? null;
+	return $entry;
+};
+
+$reference = ['format' => FORMAT, 'version' => FORMAT_VERSION,
+	'conventions' => [
+		'encoding' => 'UTF-8, byte order mark allowed',
+		'csv' => ['separator' => [';', ','], 'enclosure' => ['"', "'"], 'header' => 'first row, column names as listed', 'limits' => ['bytes' => Items_Service_CsvImport::MAX_BYTES, 'rows' => Items_Service_CsvImport::MAX_ROWS, 'columns' => Items_Service_CsvImport::MAX_COLUMNS, 'cells' => Items_Service_CsvImport::MAX_CELLS]],
+		'excel' => ['formats' => ['xlsx', 'xls'], 'sheet_names' => Items_Service_ExcelImport::ALIASES, 'required_columns' => Items_Service_ExcelImport::REQUIRED, 'limits' => ['bytes' => Items_Service_ExcelImport::MAX_BYTES, 'rows' => Items_Service_ExcelImport::MAX_ROWS, 'columns' => Items_Service_ExcelImport::MAX_COLUMNS, 'cells' => Items_Service_ExcelImport::MAX_CELLS]],
+		'decimal' => 'point or comma, at most 4 decimal places, no thousands separator and no currency sign',
+		'date' => 'YYYY-MM-DD',
+		'boolean' => '0 or 1',
+		'empty' => ['clears_text' => 'stores an empty text', 'clears_null' => 'removes the value', 'clears_reference' => 'removes the assignment', 'clears_list' => 'adds no entry; the list becomes the filled entries, so a row with every such cell empty clears the list (files stay)', 'default' => 'uses the default (position in the file)', 'error' => 'rejected', 'error_existing_default_new' => 'rejected for an existing item, default for a new item', 'keeps' => 'keeps the stored value', 'keeps_unless_chosen' => 'keeps the stored value unless clearing is chosen in the preview', 'no_check' => 'no check', 'ignored' => 'no effect'],
+		'operations' => ['upsert' => 'an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted', 'replace_list' => 'every key named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list'],
+		'repeat' => 'importing an unchanged file again writes nothing',
+	],
+	'excluded' => ['fields' => Items_Model_DbTable_Item::IMPORT_EXCLUDED, 'rule' => 'item columns that an import never writes; a file column of this name is rejected or ignored, the id column only checks the item (see items.id)'],
+	'sheets' => []];
+foreach($sheets as $sheet => $definition) {
+	$reference['sheets'][$sheet] = ['title' => $definition['title'], 'table' => $definition['table'], 'key' => $definition['key'], 'operation' => $definition['operation'], 'fields' => array_map(static fn($name) => $field($sheet, $name), $definition['columns'])];
+}
+
+// Template columns: the hand-picked common columns, in the order of the reference. Each must be a supported import field.
+$templateColumns = static function(string $sheet) use ($reference, $notes): array {
+	$columns = array_column(array_filter($reference['sheets'][$sheet]['fields'], static fn($entry) => $entry['template']), 'name');
+	if($unknown = array_diff($notes['templates'][$sheet], $columns)) throw new RuntimeException('Unknown template columns: '.implode(', ', $unknown));
+	foreach($reference['sheets'][$sheet]['fields'] as $entry) if($entry['template'] && !$entry['supported']) throw new RuntimeException('Unsupported template column: '.$entry['name']);
+	return $columns;
+};
+
+$files = [];
+$files['field-reference.json'] = json_encode($reference, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n";
+
+// Human-readable reference.
+$text = static fn($value): string => str_replace(['|', "\n"], ['\\|', ' '], (string)$value);
+$emptyText = ['clears_text' => 'leert', 'clears_null' => 'leert', 'clears_reference' => 'entfernt die Zuordnung', 'clears_list' => 'kein Eintrag (alle leer: Liste leer)', 'default' => 'Standard (Position)', 'error' => 'Fehler', 'error_existing_default_new' => 'Fehler (neu: active)', 'keeps' => 'behält', 'keeps_unless_chosen' => 'behält, außer Leeren gewählt', 'no_check' => 'keine Prüfung', 'ignored' => 'ohne Wirkung'];
+$md = "# Feldreferenz Produktdaten\n\nErzeugt aus den Felddefinitionen des Codes (`php tools/product-data-reference.php`); nicht von Hand bearbeiten.\n"
+	."Format `".FORMAT."`, Version ".FORMAT_VERSION.". Maschinenlesbar: [field-reference.json](field-reference.json).\n\n"
+	."Vorlagen: [templates/](templates/) (leer) und [templates/examples/](templates/examples/) (synthetische Beispiele).\n\n"
+	."Regeln: UTF-8; CSV mit `;` oder `,`; Dezimalzahlen mit Punkt oder Komma, höchstens 4 Nachkommastellen, ohne Tausendertrennzeichen;"
+	." Datum `JJJJ-MM-TT`; Ja/Nein als `1`/`0`. Nur die Spalten der Datei werden geändert. Ein unveränderter Wiederimport schreibt nichts.\n"
+	."Eine vorhandene leere Zelle ist ein Wert (siehe Spalte „Leere Zelle“): nicht gepflegte Spalten aus der Datei löschen.\n\n"
+	."Nie importiert: ".implode(', ', array_map(static fn($name) => '`'.$name.'`', Items_Model_DbTable_Item::IMPORT_EXCLUDED))." (Spalte `id` nur als Prüfspalte).\n";
+foreach($reference['sheets'] as $sheet => $definition) {
+	$md .= "\n## ".$definition['title']['de']." (`".$sheet."`)\n\nSchlüssel `".$definition['key']."`; "
+		.($definition['operation'] === 'upsert' ? 'vorhandene Datensätze werden aktualisiert, unbekannte angelegt, fehlende nie gelöscht.' : 'jeder genannte Artikel erhält genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.')."\n\n"
+		."| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle (CSV / Excel) | Export | Beispiel | Hinweis |\n|---|---|---|---|---|---|---|---|---|\n";
+	foreach($definition['fields'] as $entry) {
+		$typeText = $entry['type'].($entry['length'] ? ' ('.$entry['length'].')' : '').($entry['scale'] ? ' ('.$entry['scale'].' Stellen)' : '');
+		$valuesText = $entry['values'] ? implode(', ', array_map(static fn($value) => '`'.$value.'`', $entry['values'])) : ($entry['reference'] ? '→ '.$entry['reference'] : '');
+		$emptyCell = $emptyText[$entry['empty']['csv']].($entry['empty']['excel'] !== $entry['empty']['csv'] ? ' / '.$emptyText[$entry['empty']['excel']] : '');
+		$hint = trim(($entry['supported'] ? '' : 'Ohne Nutzung in DEWAWI. ').($entry['protected'] ? 'Im Excel-Import geschützt. ' : '').($entry['notes'] ?? ''));
+		$md .= '| `'.$entry['name'].'` | '.$text($entry['label']['de']).' | '.$typeText.' | '.['always' => 'ja', 'new' => 'neue Artikel', 'no' => ''][$entry['required']]
+			.' | '.$text($valuesText).' | '.$emptyCell.' | '.['database' => 'DB-Export', 'database (media)' => 'DB-Export (media)', 'none' => '–'][$entry['export']].' | '.$text($entry['example'] ?? '').' | '.$text($hint)." |\n";
+	}
+}
+$files['field-reference.md'] = $md;
+
+// Templates: header-only CSV files, the synthetic examples as CSV and one workbook with all sheets and a help sheet.
+$csv = static function(array $header, array $rows): string {
+	$stream = fopen('php://temp', 'w+');
+	fputcsv($stream, $header, ';', '"', '');
+	foreach($rows as $row) fputcsv($stream, array_map(static fn($name) => $row[$name] ?? '', $header), ';', '"', '');
+	rewind($stream); $content = stream_get_contents($stream); fclose($stream);
+	return $content;
+};
+$status = ['sku', 'lifecycle'];
+$statusDate = ['sku', 'lifecycle', 'discontinuedate'];
+$templates = ['items' => $templateColumns('items'), 'attributes' => $templateColumns('attributes'), 'options' => $templateColumns('options')];
+foreach($templates as $sheet => $columns) {
+	$files['templates/'.$sheet.'.csv'] = $csv($columns, []);
+	$files['templates/examples/'.$sheet.'.csv'] = $csv($columns, $examples[$sheet]);
+}
+$files['templates/status.csv'] = $csv($status, []);
+$files['templates/status-date.csv'] = $csv($statusDate, []);
+$files['templates/examples/status.csv'] = $csv($status, $examples['items']);
+$files['templates/examples/status-date.csv'] = $csv($statusDate, $examples['items']);
+
+$workbook = static function(bool $withExamples) use ($templates, $examples, $reference, $emptyText): string {
+	$book = new PhpOffice\PhpSpreadsheet\Spreadsheet();
+	$book->getProperties()->setCreator('DEWAWI')->setLastModifiedBy('DEWAWI')->setCreated(0)->setModified(0)->setTitle('DEWAWI Produktdaten');
+	$index = 0;
+	foreach($templates as $sheet => $columns) {
+		$worksheet = $index++ ? $book->createSheet() : $book->getActiveSheet();
+		$worksheet->setTitle($reference['sheets'][$sheet]['title']['de']);
+		$worksheet->fromArray($columns, null, 'A1');
+		// Every cell is text so that numbers such as article numbers with leading zeros stay unchanged.
+		if($withExamples) foreach($examples[$sheet] as $row => $values) foreach($columns as $column => $name) {
+			$worksheet->setCellValueExplicit([$column + 1, $row + 2], (string)($values[$name] ?? ''), PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+		}
+	}
+	$help = $book->createSheet()->setTitle('Hilfe');
+	$help->fromArray(['Nur die Spalten der Datei werden geändert; eine leere Zelle ist ein Wert. Nicht gepflegte Spalten löschen. Feldreferenz: docs/product-data/field-reference.md'], null, 'A1');
+	$help->fromArray(['Blatt', 'Feld', 'Bezeichnung', 'Typ', 'Pflicht', 'Werte / Referenz', 'Leere Zelle', 'Hinweis'], null, 'A3');
+	$line = 4;
+	foreach($reference['sheets'] as $sheet => $definition) foreach($definition['fields'] as $entry) {
+		if(!$entry['supported']) continue;
+		$help->fromArray([$definition['title']['de'], $entry['name'], $entry['label']['de'], $entry['type'], ['always' => 'ja', 'new' => 'neue Artikel', 'no' => ''][$entry['required']], $entry['values'] ? implode(', ', $entry['values']) : (string)$entry['reference'], $emptyText[$entry['empty']['excel']], (string)$entry['notes']], null, 'A'.$line++, true);
+	}
+	$book->setActiveSheetIndex(0);
+	$stream = fopen('php://memory', 'w+');
+	(new PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($stream);
+	rewind($stream); $content = stream_get_contents($stream); fclose($stream);
+	return $content;
+};
+$files['templates/product-data.xlsx'] = $workbook(false);
+$files['templates/examples/product-data.xlsx'] = $workbook(true);
+
+// Workbooks are compared by their cell contents, all other files byte by byte.
+$cells = static function(string $content): array {
+	$path = tempnam(sys_get_temp_dir(), 'dewawi-product-data-');
+	file_put_contents($path, $content);
+	try { $book = PhpOffice\PhpSpreadsheet\IOFactory::createReader('Xlsx')->setReadDataOnly(true)->load($path); }
+	finally { unlink($path); }
+	$result = [];
+	foreach($book->getAllSheets() as $sheet) $result[$sheet->getTitle()] = $sheet->toArray(null, false, false, false);
+	return $result;
+};
+$different = [];
+foreach($files as $name => $content) {
+	$path = $target.'/'.$name;
+	$same = is_file($path) && (str_ends_with($name, '.xlsx') ? $cells(file_get_contents($path)) === $cells($content) : file_get_contents($path) === $content);
+	if($same) continue;
+	$different[] = $name;
+	if($check) continue;
+	if(!is_dir(dirname($path))) mkdir(dirname($path), 0775, true);
+	file_put_contents($path, $content);
+}
+if($check && $different) { fwrite(STDERR, 'Outdated product data reference: '.implode(', ', $different)."\nRun php tools/product-data-reference.php\n"); exit(1); }
+echo $check ? "Product data reference is current\n" : ($different ? 'Written: '.implode(', ', $different)."\n" : "Product data reference is current\n");

@@ -1,0 +1,8 @@
+sku;set;title;value;description;uom
+DEMO-1000;Leistung;Kälteleistung;10,2;"10,2 kW";kW
+DEMO-1000;Leistung;Leistungsaufnahme;3,4;"3,4 kW";kW
+DEMO-1000;Kältekreis;Kältemittel;R290;R290;
+DEMO-1000;Kältekreis;Kältekreisläufe;1;1;
+DEMO-1000;Schall;"Schalldruckpegel (10 m)";42;"42 dB(A)";dB(A)
+DEMO-1001;Leistung;Kälteleistung;8,1;"8,1 kW";kW
+DEMO-2000;Leistung;"Heizleistung (A7/W35)";12;"12 kW";kW

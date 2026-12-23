@@ -1,0 +1,5 @@
+sku;lifecycle;discontinuedate
+DEMO-1000;active;
+DEMO-1001;discontinued;2026-06-30
+DEMO-2000;in_development;
+DEMO-3000;phasing_out;2027-12-31

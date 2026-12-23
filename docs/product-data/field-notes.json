@@ -1,0 +1,334 @@
+{
+	"_comment": "Hand-maintained additions to the generated field reference: only what the code does not state. Regenerate with php tools/product-data-reference.php.",
+	"labels": {
+		"items.subtitle": "ITEMS_SUBTITLE",
+		"items.notes": "ITEMS_NOTES",
+		"items.shoptitle": {
+			"de": "Shoptitel",
+			"en": "Shop title"
+		},
+		"items.shopenabled": {
+			"de": "Im Shop freigegeben",
+			"en": "Enabled in the shop"
+		},
+		"items.pinned": {
+			"de": "Angeheftet",
+			"en": "Pinned"
+		},
+		"items.ebaytitle": {
+			"de": "eBay-Titel",
+			"en": "eBay title"
+		},
+		"items.ebaydescription": {
+			"de": "eBay-Beschreibung",
+			"en": "eBay description"
+		},
+		"items.amazontitle": {
+			"de": "Amazon-Titel",
+			"en": "Amazon title"
+		},
+		"items.amazondescription": {
+			"de": "Amazon-Beschreibung",
+			"en": "Amazon description"
+		},
+		"items.ebayenabled": {
+			"de": "eBay aktiviert",
+			"en": "eBay enabled"
+		},
+		"items.amazonenabled": {
+			"de": "Amazon aktiviert",
+			"en": "Amazon enabled"
+		},
+		"items.ebaycatid": {
+			"de": "eBay-Kategorie (ID)",
+			"en": "eBay category (ID)"
+		},
+		"items.amazoncatid": {
+			"de": "Amazon-Kategorie (ID)",
+			"en": "Amazon category (ID)"
+		},
+		"items.id": {
+			"de": "Artikel-ID (nur Prüfung)",
+			"en": "Item ID (check only)"
+		},
+		"items.manufacturer": {
+			"de": "Hersteller (Name)",
+			"en": "Manufacturer (name)"
+		},
+		"items.tax": {
+			"de": "Steuersatz (Prozent)",
+			"en": "Tax rate (percent)"
+		},
+		"items.uom": {
+			"de": "Einheit (Bezeichnung)",
+			"en": "Unit (title)"
+		},
+		"items.category": {
+			"de": "Kategorie (Pfad)",
+			"en": "Category (path)"
+		},
+		"items.shopcategory": {
+			"de": "Shopkategorie (Pfad)",
+			"en": "Shop category (path)"
+		},
+		"items.dewawidiscount": {
+			"de": "Rabatt auf den Preis in Prozent (nur beim Import)",
+			"en": "Discount on the price in percent (import only)"
+		},
+		"items.ebayuserid": {
+			"de": "eBay-Konto (Benutzername)",
+			"en": "eBay account (user ID)"
+		},
+		"items.ebaycategory1": {
+			"de": "eBay-Kategorie 1",
+			"en": "eBay category 1"
+		},
+		"items.ebaycategory2": {
+			"de": "eBay-Kategorie 2",
+			"en": "eBay category 2"
+		},
+		"items.ebaystorecategory1": {
+			"de": "eBay-Shopkategorie 1",
+			"en": "eBay store category 1"
+		},
+		"items.ebaystorecategory2": {
+			"de": "eBay-Shopkategorie 2",
+			"en": "eBay store category 2"
+		},
+		"items.video": "ITEMS_VIDEO",
+		"attributes.sku": {
+			"de": "Artikelnummer des Artikels",
+			"en": "SKU of the item"
+		},
+		"attributes.set": {
+			"de": "Attributgruppe",
+			"en": "Attribute group"
+		},
+		"attributes.value": {
+			"de": "Wert (Rohwert)",
+			"en": "Value (raw)"
+		},
+		"attributes.description": {
+			"de": "Angezeigter Wert",
+			"en": "Displayed value"
+		},
+		"attributes.manufacturerid": "ITEMS_MANUFACTURER",
+		"attributes.manufacturersku": "ITEMS_MANUFACTURER_SKU",
+		"attributes.total": {
+			"de": "Gesamt",
+			"en": "Total"
+		},
+		"attributes.currency": "ITEMS_CURRENCY",
+		"attributes.dewawidiscount": {
+			"de": "Rabatt auf den Preis in Prozent (nur beim Import)",
+			"en": "Discount on the price in percent (import only)"
+		},
+		"options.parentsku": {
+			"de": "Artikelnummer des Artikels",
+			"en": "SKU of the item"
+		},
+		"options.sku": {
+			"de": "Optionsnummer",
+			"en": "Option number"
+		},
+		"options.set": {
+			"de": "Optionsgruppe",
+			"en": "Option group"
+		},
+		"options.manufacturerid": "ITEMS_MANUFACTURER",
+		"options.manufacturersku": "ITEMS_MANUFACTURER_SKU",
+		"options.total": {
+			"de": "Gesamt",
+			"en": "Total"
+		},
+		"options.currency": "ITEMS_CURRENCY",
+		"options.deliverymode": {
+			"de": "Lieferart",
+			"en": "Delivery mode"
+		},
+		"options.configgroup": {
+			"de": "Auswahlgruppe (nur eine Option je Gruppe)",
+			"en": "Choice group (one option per group)"
+		},
+		"options.recommended": {
+			"de": "Empfohlen",
+			"en": "Recommended"
+		},
+		"options.technicalref": {
+			"de": "Technische Referenz",
+			"en": "Technical reference"
+		},
+		"options.includes": {
+			"de": "Enthält (Optionsnummern)",
+			"en": "Includes (option numbers)"
+		},
+		"options.excludes": {
+			"de": "Schließt aus (Optionsnummern)",
+			"en": "Excludes (option numbers)"
+		},
+		"options.requires": {
+			"de": "Erfordert (Optionsnummern)",
+			"en": "Requires (option numbers)"
+		},
+		"options.dewawidiscount": {
+			"de": "Rabatt auf den Preis in Prozent (nur beim Import)",
+			"en": "Discount on the price in percent (import only)"
+		},
+		"items.packlength": {
+			"de": "Verpackung Länge/cm",
+			"en": "Package length/cm"
+		},
+		"items.packwidth": {
+			"de": "Verpackung Breite/cm",
+			"en": "Package width/cm"
+		},
+		"items.packheight": {
+			"de": "Verpackung Höhe/cm",
+			"en": "Package height/cm"
+		},
+		"items.packweight": {
+			"de": "Verpackung Gewicht/kg",
+			"en": "Package weight/kg"
+		},
+		"items.image{n}url": {
+			"de": "Bild n: Datei",
+			"en": "Image n: file"
+		},
+		"items.image{n}title": {
+			"de": "Bild n: Titel (Alt-Text)",
+			"en": "Image n: title (alt text)"
+		},
+		"items.image{n}ordering": {
+			"de": "Bild n: Reihenfolge",
+			"en": "Image n: order"
+		},
+		"items.media{n}url": {
+			"de": "Download n: Datei",
+			"en": "Download n: file"
+		},
+		"items.media{n}title": {
+			"de": "Download n: Titel",
+			"en": "Download n: title"
+		},
+		"items.media{n}ordering": {
+			"de": "Download n: Reihenfolge",
+			"en": "Download n: order"
+		},
+		"attributes.title": {
+			"de": "Attributname",
+			"en": "Attribute name"
+		},
+		"options.title": {
+			"de": "Optionsbezeichnung",
+			"en": "Option title"
+		}
+	},
+	"unused": [
+		"items.shoptitle",
+		"items.ebaytitle",
+		"items.ebaydescription",
+		"items.amazontitle",
+		"items.amazondescription",
+		"items.amazoncatid",
+		"items.amazonenabled",
+		"items.ebaycatid",
+		"items.ebayenabled",
+		"items.video"
+	],
+	"notes": {
+		"items.id": "Prüfspalte: muss zur Artikelnummer desselben Mandanten gehören (sonst id_mismatch); wählt nie den Datensatz und wird nie geschrieben.",
+		"items.sku": "Schlüssel. Kein Leerzeichen am Rand, eindeutig im Mandanten. Eine andere Nummer ist ein anderer Artikel; Nummern werden nicht umbenannt.",
+		"items.title": "Pflicht für neue Artikel. Platzhalter #Attributtitel# und #sku# werden beim Import aufgelöst; der Export liefert den aufgelösten Text.",
+		"items.type": "Leer, stockItem, deliveryItem oder service.",
+		"items.catid": "Interne Kategorie (Typ item) des Mandanten; 0 = keine. Alternativ Spalte category mit Pfad „Ober > Unter“.",
+		"items.shopid": "Website des Mandanten; 0 = keine. Ohne Website werden Shopkategorie-Spalten ignoriert.",
+		"items.shopcatid": "Shopkategorie derselben Website. Ein Wechsel ändert die Shop-Adresse; die alte wird weitergeleitet.",
+		"items.shopenabled": "Nur zusammen mit einer gültigen Shopzuordnung. Öffentlich sind nur aktive und auslaufende Artikel.",
+		"items.lifecycle": "Produktstatus. Leer bei neuem Artikel = active; leer bei bestehendem Artikel = Fehler. Jede Änderung wird im Statusprotokoll vermerkt (Quelle Import).",
+		"items.discontinuedate": "Geplantes oder tatsächliches Auslaufdatum; unabhängig vom Status.",
+		"items.brandid": "Marke des Mandanten (Administration › Stammdaten › Marken), getrennt vom Hersteller. Leer oder 0 entfernt die Zuordnung.",
+		"items.seriesid": "Kategorie vom Typ Baureihe des Mandanten. Leer oder 0 entfernt die Zuordnung.",
+		"items.taxid": "Steuersatz des Mandanten. Neue Artikel ohne Angabe erhalten den ersten Steuersatz. Alternativ Spalte tax mit dem Prozentsatz.",
+		"items.currency": "Währungscode des Mandanten, z. B. EUR.",
+		"items.deliverytime": "ID oder Bezeichnung einer Lieferzeit des Mandanten.",
+		"items.deliverytimeoos": "Lieferzeit bei fehlendem Bestand: ID oder Bezeichnung.",
+		"items.inventory": "1 = Bestand wird geführt.",
+		"items.manufacturer": "Name eines Herstellers des Mandanten; nicht zusammen mit manufacturerid.",
+		"items.category": "Pfad interner Kategorien mit „ > “ als Trenner; nicht zusammen mit catid.",
+		"items.shopcategory": "Pfad der Shopkategorien der Website; nicht zusammen mit shopcatid.",
+		"items.dewawidiscount": "Wird beim Import auf price angewendet und nicht gespeichert; nur zusammen mit price.",
+		"items.image{n}url": "Bilddatei relativ zum Bildordner des Mandanten; muss vorhanden sein. Mit der Spalte gilt genau die gelieferte Bildliste: weiter aufgeführte Dateien behalten ihren Eintrag samt Beschreibung und Ziel, nicht mehr aufgeführte werden ausgeblendet. Leere Zellen tragen nichts bei; sind alle leer, wird die Bildliste geleert (Lückenliste L4). Dateien werden nie gelöscht.",
+		"items.media{n}url": "Download-Datei relativ zum Download-Ordner des Mandanten; ersetzt die Download-Liste wie bei Bildern. Artikel-Downloads zeigt der Shop derzeit nicht.",
+		"attributes.sku": "Artikelnummer eines bestehenden oder in derselben Datei neu angelegten Artikels. Die Datei ersetzt die vollständige Attributliste jedes genannten Artikels; nicht gelieferte Attribute werden historisiert.",
+		"attributes.title": "Name des Attributs. Die Auslegung liest die Titel Verdichtermodell, Verdichteranzahl, Kältekreisläufe und Kältemittel wörtlich.",
+		"attributes.set": "Gruppenname; gleiche Namen bilden eine Gruppe.",
+		"attributes.priceruleaction": "Leer, 0 oder eine der zulässigen Preisregeln.",
+		"options.parentsku": "Artikelnummer des Artikels. Die Datei ersetzt die vollständige Optionsliste jedes genannten Artikels; eindeutig wiedererkannte Optionen behalten ihre ID.",
+		"options.price": "Leer = im Preis enthalten, -1 = auf Anfrage, -2 = nicht verfügbar, sonst Aufpreis.",
+		"options.deliverymode": "factory, accessory, service oder leer.",
+		"options.includes": "Optionsnummern derselben Optionsliste, getrennt durch „;“. Ein Paket enthält keine Pakete.",
+		"options.excludes": "Optionsnummern derselben Optionsliste, getrennt durch „;“.",
+		"options.requires": "Optionsnummern derselben Optionsliste, getrennt durch „;“; Alternativen innerhalb eines Eintrags mit „|“, z. B. „A|B; C“.",
+		"options.technicalref": "Technische Wirkung, getrennt durch „;“, z. B. hydraulic_pump, winter, refrigerant:R290; nur bekannte Arten.",
+		"items.ebaycategory1": "Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels.",
+		"items.ebaycategory2": "Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels.",
+		"items.ebaystorecategory1": "Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels.",
+		"items.ebaystorecategory2": "Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels.",
+		"items.ebayuserid": "Benutzername eines eBay-Kontos des Mandanten; 0 = ohne Konto. Leer = keine Änderung am eBay-Angebot.",
+		"items.image{n}title": "Nur zusammen mit der Datei-Spalte desselben n.",
+		"items.media{n}title": "Nur zusammen mit der Datei-Spalte desselben n.",
+		"items.image{n}ordering": "Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n.",
+		"items.media{n}ordering": "Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n."
+	},
+	"templates": {
+		"items": [
+			"sku",
+			"gtin",
+			"title",
+			"subtitle",
+			"type",
+			"description",
+			"cost",
+			"price",
+			"currency",
+			"manufacturersku",
+			"ctn",
+			"origincountry",
+			"length",
+			"width",
+			"height",
+			"weight",
+			"lifecycle",
+			"discontinuedate",
+			"brandid",
+			"seriesid",
+			"manufacturer",
+			"tax",
+			"uom",
+			"category"
+		],
+		"attributes": [
+			"sku",
+			"set",
+			"title",
+			"value",
+			"description",
+			"uom"
+		],
+		"options": [
+			"parentsku",
+			"sku",
+			"set",
+			"title",
+			"description",
+			"price",
+			"deliverymode",
+			"configgroup",
+			"recommended",
+			"technicalref",
+			"includes",
+			"excludes",
+			"requires"
+		]
+	}
+}

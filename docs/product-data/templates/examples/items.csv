@@ -1,0 +1,5 @@
+sku;gtin;title;subtitle;type;description;cost;price;currency;manufacturersku;ctn;origincountry;length;width;height;weight;lifecycle;discontinuedate;brandid;seriesid;manufacturer;tax;uom;category
+DEMO-1000;2000000000015;"Kaltwassersatz DEMO #Kälteleistung#";"Luftgekühlt, Außenaufstellung";stockItem;"Kompakter Kaltwassersatz für Prozess- und Klimakälte.";8400,00;12500,00;EUR;MH-CW-10;84186900;DE;1800;900;1500;420;active;;;;"Musterhersteller GmbH";19;Stk.;"Kältetechnik > Kaltwassersätze"
+DEMO-1001;;"Kaltwassersatz DEMO 8 kW (Vorgänger)";;stockItem;"Ausgelaufen; Nachfolger siehe DEMO-1000.";6800,00;9900,00;EUR;MH-CW-08;84186900;DE;1600;900;1400;380;discontinued;2026-06-30;;;"Musterhersteller GmbH";19;Stk.;"Kältetechnik > Kaltwassersätze"
+DEMO-2000;;"Wärmepumpe DEMO 12 kW";Prototyp;stockItem;"Noch nicht freigegeben.";;;EUR;MH-HP-12;84186100;DE;;;;;in_development;;;;"Musterhersteller GmbH";19;Stk.;Wärmepumpen
+DEMO-3000;;"Wandkonsole für Außengeräte";;stockItem;"Verzinkt, Traglast 250 kg; ""Restbestand"".";92,50;189,90;EUR;MH-ACC-WK;73269098;PL;600;450;80;7,5;phasing_out;2027-12-31;;;"Musterhersteller GmbH";19;Stk.;Zubehör

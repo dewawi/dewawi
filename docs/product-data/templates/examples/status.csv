@@ -1,0 +1,5 @@
+sku;lifecycle
+DEMO-1000;active
+DEMO-1001;discontinued
+DEMO-2000;in_development
+DEMO-3000;phasing_out

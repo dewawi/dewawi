@@ -1,0 +1,150 @@
+# Feldreferenz Produktdaten
+
+Erzeugt aus den Felddefinitionen des Codes (`php tools/product-data-reference.php`); nicht von Hand bearbeiten.
+Format `dewawi-product-data`, Version 1. Maschinenlesbar: [field-reference.json](field-reference.json).
+
+Vorlagen: [templates/](templates/) (leer) und [templates/examples/](templates/examples/) (synthetische Beispiele).
+
+Regeln: UTF-8; CSV mit `;` oder `,`; Dezimalzahlen mit Punkt oder Komma, höchstens 4 Nachkommastellen, ohne Tausendertrennzeichen; Datum `JJJJ-MM-TT`; Ja/Nein als `1`/`0`. Nur die Spalten der Datei werden geändert. Ein unveränderter Wiederimport schreibt nichts.
+Eine vorhandene leere Zelle ist ein Wert (siehe Spalte „Leere Zelle“): nicht gepflegte Spalten aus der Datei löschen.
+
+Nie importiert: `id`, `clientid`, `parentid`, `created`, `createdby`, `modified`, `modifiedby`, `locked`, `lockedtime`, `deleted` (Spalte `id` nur als Prüfspalte).
+
+## Artikel (`items`)
+
+Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angelegt, fehlende nie gelöscht.
+
+| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle (CSV / Excel) | Export | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|---|---|
+| `id` | Artikel-ID (nur Prüfung) | integer |  |  | keine Prüfung | DB-Export |  | Prüfspalte: muss zur Artikelnummer desselben Mandanten gehören (sonst id_mismatch); wählt nie den Datensatz und wird nie geschrieben. |
+| `catid` | Kategorie | integer |  | → category.id | Fehler | DB-Export |  | Interne Kategorie (Typ item) des Mandanten; 0 = keine. Alternativ Spalte category mit Pfad „Ober > Unter“. |
+| `shopcatid` | Shop-Kategorie | integer |  | → category.id | entfernt die Zuordnung | DB-Export |  | Shopkategorie derselben Website. Ein Wechsel ändert die Shop-Adresse; die alte wird weitergeleitet. |
+| `ebaycatid` | eBay-Kategorie (ID) | integer |  |  | leert | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `amazoncatid` | Amazon-Kategorie (ID) | integer |  |  | leert | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `shopid` | Shop | integer |  | → shop.id | Fehler | DB-Export |  | Website des Mandanten; 0 = keine. Ohne Website werden Shopkategorie-Spalten ignoriert. |
+| `sku` | Art.-Nr. | text (255) | ja |  | Fehler | DB-Export | DEMO-1000 | Schlüssel. Kein Leerzeichen am Rand, eindeutig im Mandanten. Eine andere Nummer ist ein anderer Artikel; Nummern werden nicht umbenannt. |
+| `gtin` | GTIN/EAN | text (255) |  |  | leert | DB-Export | 2000000000015 |  |
+| `title` | Artikelbezeichnung | text (255) | neue Artikel |  | leert | DB-Export | Kaltwassersatz DEMO #Kälteleistung# | Pflicht für neue Artikel. Platzhalter #Attributtitel# und #sku# werden beim Import aufgelöst; der Export liefert den aufgelösten Text. |
+| `subtitle` | Untertitel | text (255) |  |  | leert | DB-Export | Luftgekühlt, Außenaufstellung |  |
+| `shoptitle` | Shoptitel | text (255) |  |  | leert | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `ebaytitle` | eBay-Titel | text (255) |  |  | leert | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `amazontitle` | Amazon-Titel | text (255) |  |  | leert | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `shopenabled` | Im Shop freigegeben | boolean |  | `0`, `1` | Fehler | DB-Export | 0 | Nur zusammen mit einer gültigen Shopzuordnung. Öffentlich sind nur aktive und auslaufende Artikel. |
+| `albiseligible` | Für ALBIS Leasing geeignet | boolean |  | `0`, `1` | Fehler | DB-Export | 0 |  |
+| `ebayenabled` | eBay aktiviert | boolean |  | `0`, `1` | Fehler | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `amazonenabled` | Amazon aktiviert | boolean |  | `0`, `1` | Fehler | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `type` | Artikeltyp | text (255) |  | `stockItem`, `deliveryItem`, `service` | leert | DB-Export | stockItem | Leer, stockItem, deliveryItem oder service. |
+| `video` | Video | text (255) |  |  | leert | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `description` | Beschreibung | text |  |  | leert | DB-Export | Kompakter Kaltwassersatz für Prozess- und Klimakälte. |  |
+| `shopdescription` | Shop-Beschreibung | text |  |  | leert | DB-Export |  |  |
+| `shopdescriptionshort` | Kurze Shop-Beschreibung | text |  |  | leert | DB-Export |  |  |
+| `shopdescriptionmini` | Mini Shop-Beschreibung | text |  |  | leert | DB-Export |  |  |
+| `ebaydescription` | eBay-Beschreibung | text |  |  | leert | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `amazondescription` | Amazon-Beschreibung | text |  |  | leert | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `info` | Interne Informationen | text |  |  | leert | DB-Export | Interne Erprobung |  |
+| `notes` | Notizen | text |  |  | leert | DB-Export |  |  |
+| `minquantity` | Min. Bestand | decimal (4 Stellen) |  |  | leert | DB-Export | 1 |  |
+| `orderquantity` | Min. Bestellmenge | decimal (4 Stellen) |  |  | leert | DB-Export | 1 |  |
+| `inventory` | Bestandsführung aktivieren | integer |  |  | Fehler | DB-Export | 1 | 1 = Bestand wird geführt. |
+| `quantityreminder` | Bestand melden | integer |  |  | Fehler | DB-Export | 0 |  |
+| `warehouseid` | Lager | integer |  | → warehouse.id | entfernt die Zuordnung | DB-Export |  |  |
+| `deliverytime` | Lieferzeit | integer |  | → deliverytime.title | Fehler | DB-Export |  | ID oder Bezeichnung einer Lieferzeit des Mandanten. |
+| `deliverytimeoos` | Lieferzeit nicht auf Lager | integer |  | → deliverytime.title | Fehler | DB-Export |  | Lieferzeit bei fehlendem Bestand: ID oder Bezeichnung. |
+| `cost` | Einkaufspreis | decimal (4 Stellen) |  |  | leert / behält, außer Leeren gewählt | DB-Export | 8400,00 | Im Excel-Import geschützt. |
+| `price` | Verkaufspreis | decimal (4 Stellen) |  |  | leert / behält, außer Leeren gewählt | DB-Export | 12500,00 | Im Excel-Import geschützt. |
+| `specialprice` | Sonderpreis | decimal (4 Stellen) |  |  | leert | DB-Export | 169,90 |  |
+| `margin` | Marge | decimal (4 Stellen) |  |  | leert | DB-Export |  |  |
+| `currency` | Währung | text (255) |  | → currency.code | entfernt die Zuordnung | DB-Export | EUR | Währungscode des Mandanten, z. B. EUR. |
+| `taxid` | Umsatzsteuer | integer |  | → taxrate.id | entfernt die Zuordnung / behält | DB-Export |  | Im Excel-Import geschützt. Steuersatz des Mandanten. Neue Artikel ohne Angabe erhalten den ersten Steuersatz. Alternativ Spalte tax mit dem Prozentsatz. |
+| `uomid` | Mengeneinheit | integer |  | → uom.id | entfernt die Zuordnung | DB-Export |  |  |
+| `manufacturerid` | Hersteller | integer |  | → manufacturer.id | entfernt die Zuordnung | DB-Export |  |  |
+| `manufacturersku` | Herst.-Artnum | text (255) |  |  | leert | DB-Export | MH-CW-10 |  |
+| `manufacturergtin` | Hersteller GTIN | text (255) |  |  | leert | DB-Export |  |  |
+| `ctn` | Zolltarifnummer | text (255) |  |  | leert | DB-Export | 84186900 |  |
+| `origincountry` | Ursprungsland | text (255) |  |  | leert | DB-Export | DE |  |
+| `originregion` | Ursprungsregion | text (255) |  |  | leert | DB-Export |  |  |
+| `length` | Länge/cm | decimal (4 Stellen) |  |  | leert | DB-Export | 1800 |  |
+| `width` | Breite/cm | decimal (4 Stellen) |  |  | leert | DB-Export | 900 |  |
+| `height` | Höhe/cm | decimal (4 Stellen) |  |  | leert | DB-Export | 1500 |  |
+| `weight` | Gewicht/Kg | decimal (4 Stellen) |  |  | leert | DB-Export | 420 |  |
+| `packlength` | Verpackung Länge/cm | decimal (4 Stellen) |  |  | leert | DB-Export | 1900 |  |
+| `packwidth` | Verpackung Breite/cm | decimal (4 Stellen) |  |  | leert | DB-Export | 1000 |  |
+| `packheight` | Verpackung Höhe/cm | decimal (4 Stellen) |  |  | leert | DB-Export | 1650 |  |
+| `packweight` | Verpackung Gewicht/kg | decimal (4 Stellen) |  |  | leert | DB-Export | 460 |  |
+| `pinned` | Angeheftet | boolean |  | `0`, `1` | Fehler | DB-Export | 0 |  |
+| `lifecycle` | Produktstatus | text (20) |  | `in_development`, `active`, `phasing_out`, `discontinued`, `archived` | Fehler (neu: active) | DB-Export | active | Produktstatus. Leer bei neuem Artikel = active; leer bei bestehendem Artikel = Fehler. Jede Änderung wird im Statusprotokoll vermerkt (Quelle Import). |
+| `discontinuedate` | Auslaufdatum | date |  |  | leert | DB-Export | 2026-06-30 | Geplantes oder tatsächliches Auslaufdatum; unabhängig vom Status. |
+| `brandid` | Marke | integer |  | → brand.id | entfernt die Zuordnung | DB-Export |  | Marke des Mandanten (Administration › Stammdaten › Marken), getrennt vom Hersteller. Leer oder 0 entfernt die Zuordnung. |
+| `seriesid` | Baureihe | integer |  | → category.id | entfernt die Zuordnung | DB-Export |  | Kategorie vom Typ Baureihe des Mandanten. Leer oder 0 entfernt die Zuordnung. |
+| `manufacturer` | Hersteller (Name) | text |  | → manufacturer.name | entfernt die Zuordnung | – | Musterhersteller GmbH | Name eines Herstellers des Mandanten; nicht zusammen mit manufacturerid. |
+| `tax` | Steuersatz (Prozent) | decimal |  | → taxrate.rate | entfernt die Zuordnung / behält | – | 19 | Im Excel-Import geschützt. |
+| `uom` | Einheit (Bezeichnung) | text |  | → uom.title | entfernt die Zuordnung | – | Stk. |  |
+| `category` | Kategorie (Pfad) | text |  | → category.title (Pfad) | entfernt die Zuordnung | – | Kältetechnik > Kaltwassersätze | Pfad interner Kategorien mit „ > “ als Trenner; nicht zusammen mit catid. |
+| `shopcategory` | Shopkategorie (Pfad) | text |  | → category.title (Pfad) | entfernt die Zuordnung | – |  | Pfad der Shopkategorien der Website; nicht zusammen mit shopcatid. |
+| `dewawidiscount` | Rabatt auf den Preis in Prozent (nur beim Import) | decimal |  |  | ohne Wirkung | – |  | Wird beim Import auf price angewendet und nicht gespeichert; nur zusammen mit price. |
+| `ebayuserid` | eBay-Konto (Benutzername) | text |  |  | ohne Wirkung | – |  | Benutzername eines eBay-Kontos des Mandanten; 0 = ohne Konto. Leer = keine Änderung am eBay-Angebot. |
+| `ebaycategory1` | eBay-Kategorie 1 | text |  |  | leert | – |  | Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels. |
+| `ebaycategory2` | eBay-Kategorie 2 | text |  |  | leert | – |  | Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels. |
+| `ebaystorecategory1` | eBay-Shopkategorie 1 | text |  |  | leert | – |  | Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels. |
+| `ebaystorecategory2` | eBay-Shopkategorie 2 | text |  |  | leert | – |  | Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels. |
+| `image{n}url` | Bild n: Datei | text (255) |  |  | kein Eintrag (alle leer: Liste leer) | DB-Export (media) |  | Bilddatei relativ zum Bildordner des Mandanten; muss vorhanden sein. Mit der Spalte gilt genau die gelieferte Bildliste: weiter aufgeführte Dateien behalten ihren Eintrag samt Beschreibung und Ziel, nicht mehr aufgeführte werden ausgeblendet. Leere Zellen tragen nichts bei; sind alle leer, wird die Bildliste geleert (Lückenliste L4). Dateien werden nie gelöscht. |
+| `image{n}title` | Bild n: Titel (Alt-Text) | text (255) |  |  | leert | DB-Export (media) |  | Nur zusammen mit der Datei-Spalte desselben n. |
+| `image{n}ordering` | Bild n: Reihenfolge | integer |  |  | Standard (Position) | DB-Export (media) |  | Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n. |
+| `media{n}url` | Download n: Datei | text (255) |  |  | kein Eintrag (alle leer: Liste leer) | DB-Export (media) |  | Download-Datei relativ zum Download-Ordner des Mandanten; ersetzt die Download-Liste wie bei Bildern. Artikel-Downloads zeigt der Shop derzeit nicht. |
+| `media{n}title` | Download n: Titel | text (255) |  |  | leert | DB-Export (media) |  | Nur zusammen mit der Datei-Spalte desselben n. |
+| `media{n}ordering` | Download n: Reihenfolge | integer |  |  | Standard (Position) | DB-Export (media) |  | Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n. |
+
+## Attribute (`attributes`)
+
+Schlüssel `sku`; jeder genannte Artikel erhält genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.
+
+| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle (CSV / Excel) | Export | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|---|---|
+| `sku` | Artikelnummer des Artikels | text (255) | ja |  | Fehler | DB-Export | DEMO-1000 | Artikelnummer eines bestehenden oder in derselben Datei neu angelegten Artikels. Die Datei ersetzt die vollständige Attributliste jedes genannten Artikels; nicht gelieferte Attribute werden historisiert. |
+| `set` | Attributgruppe | text |  |  | leert | – | Leistung | Gruppenname; gleiche Namen bilden eine Gruppe. |
+| `title` | Attributname | text (255) | ja |  | Fehler | DB-Export | Kälteleistung | Name des Attributs. Die Auslegung liest die Titel Verdichtermodell, Verdichteranzahl, Kältekreisläufe und Kältemittel wörtlich. |
+| `value` | Wert (Rohwert) | text (255) |  |  | leert | DB-Export | 10,2 |  |
+| `image` | Bild | text (255) |  |  | leert | DB-Export |  |  |
+| `description` | Angezeigter Wert | text |  |  | leert | DB-Export | 10,2 kW |  |
+| `price` | Preis | decimal (4 Stellen) |  |  | leert | DB-Export |  |  |
+| `taxrate` | Steuersatz | decimal (4 Stellen) |  |  | leert | DB-Export |  |  |
+| `priceruleamount` | Betrag | decimal (4 Stellen) |  |  | leert | DB-Export |  |  |
+| `priceruleaction` | Preisregeln anwenden | text (255) |  | `bypercent`, `byfixed`, `topercent`, `tofixed` | leert | DB-Export |  | Leer, 0 oder eine der zulässigen Preisregeln. |
+| `quantity` | Menge | decimal (4 Stellen) |  |  | leert | DB-Export |  |  |
+| `total` | Gesamt | decimal (4 Stellen) |  |  | leert | DB-Export |  |  |
+| `currency` | Währung | text (255) |  | → currency.code | leert | DB-Export |  |  |
+| `uom` | ME | text (255) |  |  | leert | DB-Export | kW |  |
+| `manufacturerid` | Hersteller | integer |  |  | leert | DB-Export |  |  |
+| `manufacturersku` | Herst.-Artnum | text (255) |  |  | leert | DB-Export |  |  |
+| `dewawidiscount` | Rabatt auf den Preis in Prozent (nur beim Import) | decimal |  |  | ohne Wirkung | – |  |  |
+
+## Optionen (`options`)
+
+Schlüssel `parentsku`; jeder genannte Artikel erhält genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.
+
+| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle (CSV / Excel) | Export | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|---|---|
+| `parentsku` | Artikelnummer des Artikels | text | ja |  | Fehler | – | DEMO-1000 | Artikelnummer des Artikels. Die Datei ersetzt die vollständige Optionsliste jedes genannten Artikels; eindeutig wiedererkannte Optionen behalten ihre ID. |
+| `sku` | Optionsnummer | text (255) |  |  | leert | DB-Export | DEMO-OPT-P1 |  |
+| `set` | Optionsgruppe | text |  |  | leert | – | Hydraulik |  |
+| `title` | Optionsbezeichnung | text (255) | ja |  | Fehler | DB-Export | Pumpe integriert |  |
+| `image` | Bild | text (255) |  |  | leert | DB-Export |  |  |
+| `description` | Beschreibung | text |  |  | leert | DB-Export |  |  |
+| `price` | Preis | decimal (4 Stellen) |  |  | leert | DB-Export | 850,00 | Leer = im Preis enthalten, -1 = auf Anfrage, -2 = nicht verfügbar, sonst Aufpreis. |
+| `taxrate` | Steuersatz | decimal (4 Stellen) |  |  | leert | DB-Export |  |  |
+| `priceruleamount` | Betrag | decimal (4 Stellen) |  |  | leert | DB-Export |  |  |
+| `priceruleaction` | Preisregeln anwenden | text (255) |  | `bypercent`, `byfixed`, `topercent`, `tofixed` | leert | DB-Export |  |  |
+| `quantity` | Menge | decimal (4 Stellen) |  |  | leert | DB-Export |  |  |
+| `total` | Gesamt | decimal (4 Stellen) |  |  | leert | DB-Export |  |  |
+| `currency` | Währung | text (255) |  | → currency.code | leert | DB-Export |  |  |
+| `uom` | ME | text (255) |  |  | leert | DB-Export |  |  |
+| `manufacturerid` | Hersteller | integer |  |  | leert | DB-Export |  |  |
+| `manufacturersku` | Herst.-Artnum | text (255) |  |  | leert | DB-Export |  |  |
+| `deliverymode` | Lieferart | text (16) |  | `factory`, `accessory`, `service` | leert | DB-Export | factory | factory, accessory, service oder leer. |
+| `configgroup` | Auswahlgruppe (nur eine Option je Gruppe) | text (255) |  |  | leert | DB-Export | Pumpe |  |
+| `recommended` | Empfohlen | boolean |  | `0`, `1` | leert | DB-Export | 1 |  |
+| `technicalref` | Technische Referenz | text (255) |  |  | leert | DB-Export | hydraulic_pump | Technische Wirkung, getrennt durch „;“, z. B. hydraulic_pump, winter, refrigerant:R290; nur bekannte Arten. |
+| `includes` | Enthält (Optionsnummern) | text (1000) |  |  | leert | DB-Export |  | Optionsnummern derselben Optionsliste, getrennt durch „;“. Ein Paket enthält keine Pakete. |
+| `excludes` | Schließt aus (Optionsnummern) | text (1000) |  |  | leert | DB-Export |  | Optionsnummern derselben Optionsliste, getrennt durch „;“. |
+| `requires` | Erfordert (Optionsnummern) | text (1000) |  |  | leert | DB-Export | DEMO-OPT-P1\|DEMO-OPT-P2 | Optionsnummern derselben Optionsliste, getrennt durch „;“; Alternativen innerhalb eines Eintrags mit „\|“, z. B. „A\|B; C“. |
+| `dewawidiscount` | Rabatt auf den Preis in Prozent (nur beim Import) | decimal |  |  | ohne Wirkung | – |  |  |

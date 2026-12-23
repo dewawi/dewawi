@@ -1,0 +1,7 @@
+parentsku;sku;set;title;description;price;deliverymode;configgroup;recommended;technicalref;includes;excludes;requires
+DEMO-1000;DEMO-OPT-P1;Hydraulik;"Pumpe integriert";;850,00;factory;Pumpe;1;hydraulic_pump;;;
+DEMO-1000;DEMO-OPT-P2;Hydraulik;"Pumpe mit hoher Förderhöhe";;1150,00;factory;Pumpe;0;hydraulic_pump;;;
+DEMO-1000;DEMO-OPT-T1;Hydraulik;"Pufferspeicher 100 l";;;factory;;0;;;;DEMO-OPT-P1|DEMO-OPT-P2
+DEMO-1000;DEMO-OPT-W1;Zubehör;"Winterbetrieb bis -20 °C";;-1;factory;;0;winter;;;
+DEMO-1000;DEMO-3000;Zubehör;Wandkonsole;;189,90;accessory;;0;;;;
+DEMO-1000;DEMO-OPT-S1;Service;Inbetriebnahme;;450,00;service;;0;;;;

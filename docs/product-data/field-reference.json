@@ -1,0 +1,3365 @@
+{
+    "format": "dewawi-product-data",
+    "version": 1,
+    "conventions": {
+        "encoding": "UTF-8, byte order mark allowed",
+        "csv": {
+            "separator": [
+                ";",
+                ","
+            ],
+            "enclosure": [
+                "\"",
+                "'"
+            ],
+            "header": "first row, column names as listed",
+            "limits": {
+                "bytes": 10240000,
+                "rows": 50000,
+                "columns": 128,
+                "cells": 400000
+            }
+        },
+        "excel": {
+            "formats": [
+                "xlsx",
+                "xls"
+            ],
+            "sheet_names": {
+                "item": [
+                    "artikel",
+                    "items",
+                    "products",
+                    "produkte"
+                ],
+                "attribute": [
+                    "attribute",
+                    "attributes",
+                    "eigenschaften"
+                ],
+                "option": [
+                    "optionen",
+                    "options"
+                ]
+            },
+            "required_columns": {
+                "item": [
+                    "sku"
+                ],
+                "attribute": [
+                    "sku",
+                    "title"
+                ],
+                "option": [
+                    "parentsku",
+                    "title"
+                ]
+            },
+            "limits": {
+                "bytes": 10240000,
+                "rows": 50000,
+                "columns": 128,
+                "cells": 400000
+            }
+        },
+        "decimal": "point or comma, at most 4 decimal places, no thousands separator and no currency sign",
+        "date": "YYYY-MM-DD",
+        "boolean": "0 or 1",
+        "empty": {
+            "clears_text": "stores an empty text",
+            "clears_null": "removes the value",
+            "clears_reference": "removes the assignment",
+            "clears_list": "adds no entry; the list becomes the filled entries, so a row with every such cell empty clears the list (files stay)",
+            "default": "uses the default (position in the file)",
+            "error": "rejected",
+            "error_existing_default_new": "rejected for an existing item, default for a new item",
+            "keeps": "keeps the stored value",
+            "keeps_unless_chosen": "keeps the stored value unless clearing is chosen in the preview",
+            "no_check": "no check",
+            "ignored": "no effect"
+        },
+        "operations": {
+            "upsert": "an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted",
+            "replace_list": "every key named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list"
+        },
+        "repeat": "importing an unchanged file again writes nothing"
+    },
+    "excluded": {
+        "fields": [
+            "id",
+            "clientid",
+            "parentid",
+            "created",
+            "createdby",
+            "modified",
+            "modifiedby",
+            "locked",
+            "lockedtime",
+            "deleted"
+        ],
+        "rule": "item columns that an import never writes; a file column of this name is rejected or ignored, the id column only checks the item (see items.id)"
+    },
+    "sheets": {
+        "items": {
+            "title": {
+                "de": "Artikel",
+                "en": "Items"
+            },
+            "table": "item",
+            "key": "sku",
+            "operation": "upsert",
+            "fields": [
+                {
+                    "name": "id",
+                    "label": {
+                        "de": "Artikel-ID (nur Prüfung)",
+                        "en": "Item ID (check only)"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "no_check",
+                        "excel": "no_check"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Prüfspalte: muss zur Artikelnummer desselben Mandanten gehören (sonst id_mismatch); wählt nie den Datensatz und wird nie geschrieben."
+                },
+                {
+                    "name": "catid",
+                    "label": {
+                        "de": "Kategorie",
+                        "en": "Category"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "category.id",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Interne Kategorie (Typ item) des Mandanten; 0 = keine. Alternativ Spalte category mit Pfad „Ober > Unter“."
+                },
+                {
+                    "name": "shopcatid",
+                    "label": {
+                        "de": "Shop-Kategorie",
+                        "en": "Shop category"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "category.id",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "clears_reference"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Shopkategorie derselben Website. Ein Wechsel ändert die Shop-Adresse; die alte wird weitergeleitet."
+                },
+                {
+                    "name": "ebaycatid",
+                    "label": {
+                        "de": "eBay-Kategorie (ID)",
+                        "en": "eBay category (ID)"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": false,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "amazoncatid",
+                    "label": {
+                        "de": "Amazon-Kategorie (ID)",
+                        "en": "Amazon category (ID)"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": false,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "shopid",
+                    "label": {
+                        "de": "Shop",
+                        "en": "Shop"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "shop.id",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Website des Mandanten; 0 = keine. Ohne Website werden Shopkategorie-Spalten ignoriert."
+                },
+                {
+                    "name": "sku",
+                    "label": {
+                        "de": "Art.-Nr.",
+                        "en": "SKU"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "DEMO-1000",
+                    "notes": "Schlüssel. Kein Leerzeichen am Rand, eindeutig im Mandanten. Eine andere Nummer ist ein anderer Artikel; Nummern werden nicht umbenannt."
+                },
+                {
+                    "name": "gtin",
+                    "label": {
+                        "de": "GTIN/EAN",
+                        "en": "GTIN/EAN"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "2000000000015",
+                    "notes": null
+                },
+                {
+                    "name": "title",
+                    "label": {
+                        "de": "Artikelbezeichnung",
+                        "en": "Title"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "new",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Kaltwassersatz DEMO #Kälteleistung#",
+                    "notes": "Pflicht für neue Artikel. Platzhalter #Attributtitel# und #sku# werden beim Import aufgelöst; der Export liefert den aufgelösten Text."
+                },
+                {
+                    "name": "subtitle",
+                    "label": {
+                        "de": "Untertitel",
+                        "en": "Subtitle"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Luftgekühlt, Außenaufstellung",
+                    "notes": null
+                },
+                {
+                    "name": "shoptitle",
+                    "label": {
+                        "de": "Shoptitel",
+                        "en": "Shop title"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": false,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "ebaytitle",
+                    "label": {
+                        "de": "eBay-Titel",
+                        "en": "eBay title"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": false,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "amazontitle",
+                    "label": {
+                        "de": "Amazon-Titel",
+                        "en": "Amazon title"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": false,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "shopenabled",
+                    "label": {
+                        "de": "Im Shop freigegeben",
+                        "en": "Enabled in the shop"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "0",
+                    "notes": "Nur zusammen mit einer gültigen Shopzuordnung. Öffentlich sind nur aktive und auslaufende Artikel."
+                },
+                {
+                    "name": "albiseligible",
+                    "label": {
+                        "de": "Für ALBIS Leasing geeignet",
+                        "en": "Eligible for ALBIS leasing"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "0",
+                    "notes": null
+                },
+                {
+                    "name": "ebayenabled",
+                    "label": {
+                        "de": "eBay aktiviert",
+                        "en": "eBay enabled"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": false,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "amazonenabled",
+                    "label": {
+                        "de": "Amazon aktiviert",
+                        "en": "Amazon enabled"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": false,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "type",
+                    "label": {
+                        "de": "Artikeltyp",
+                        "en": "Type"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": [
+                        "stockItem",
+                        "deliveryItem",
+                        "service"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "stockItem",
+                    "notes": "Leer, stockItem, deliveryItem oder service."
+                },
+                {
+                    "name": "video",
+                    "label": {
+                        "de": "Video",
+                        "en": "Video"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": false,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "description",
+                    "label": {
+                        "de": "Beschreibung",
+                        "en": "Description"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Kompakter Kaltwassersatz für Prozess- und Klimakälte.",
+                    "notes": null
+                },
+                {
+                    "name": "shopdescription",
+                    "label": {
+                        "de": "Shop-Beschreibung",
+                        "en": "Shop description"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "shopdescriptionshort",
+                    "label": {
+                        "de": "Kurze Shop-Beschreibung",
+                        "en": "Short shop description"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "shopdescriptionmini",
+                    "label": {
+                        "de": "Mini Shop-Beschreibung",
+                        "en": "Mini shop description"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "ebaydescription",
+                    "label": {
+                        "de": "eBay-Beschreibung",
+                        "en": "eBay description"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": false,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "amazondescription",
+                    "label": {
+                        "de": "Amazon-Beschreibung",
+                        "en": "Amazon description"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": false,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "info",
+                    "label": {
+                        "de": "Interne Informationen",
+                        "en": "Internal informations"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "Interne Erprobung",
+                    "notes": null
+                },
+                {
+                    "name": "notes",
+                    "label": {
+                        "de": "Notizen",
+                        "en": "Notes"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "minquantity",
+                    "label": {
+                        "de": "Min. Bestand",
+                        "en": "Min. Quantity"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "1",
+                    "notes": null
+                },
+                {
+                    "name": "orderquantity",
+                    "label": {
+                        "de": "Min. Bestellmenge",
+                        "en": "Order quantity"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "1",
+                    "notes": null
+                },
+                {
+                    "name": "inventory",
+                    "label": {
+                        "de": "Bestandsführung aktivieren",
+                        "en": "Activate inventory management"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "1",
+                    "notes": "1 = Bestand wird geführt."
+                },
+                {
+                    "name": "quantityreminder",
+                    "label": {
+                        "de": "Bestand melden",
+                        "en": "Quantity reminder"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "0",
+                    "notes": null
+                },
+                {
+                    "name": "warehouseid",
+                    "label": {
+                        "de": "Lager",
+                        "en": "Warehouse"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "warehouse.id",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "clears_reference"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "deliverytime",
+                    "label": {
+                        "de": "Lieferzeit",
+                        "en": "Delivery time"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "deliverytime.title",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "ID oder Bezeichnung einer Lieferzeit des Mandanten."
+                },
+                {
+                    "name": "deliverytimeoos",
+                    "label": {
+                        "de": "Lieferzeit nicht auf Lager",
+                        "en": "Delivery time out of stock"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "deliverytime.title",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Lieferzeit bei fehlendem Bestand: ID oder Bezeichnung."
+                },
+                {
+                    "name": "cost",
+                    "label": {
+                        "de": "Einkaufspreis",
+                        "en": "Cost"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": true,
+                    "supported": true,
+                    "template": true,
+                    "example": "8400,00",
+                    "notes": null
+                },
+                {
+                    "name": "price",
+                    "label": {
+                        "de": "Verkaufspreis",
+                        "en": "Price"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": true,
+                    "supported": true,
+                    "template": true,
+                    "example": "12500,00",
+                    "notes": null
+                },
+                {
+                    "name": "specialprice",
+                    "label": {
+                        "de": "Sonderpreis",
+                        "en": "Special price"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "169,90",
+                    "notes": null
+                },
+                {
+                    "name": "margin",
+                    "label": {
+                        "de": "Marge",
+                        "en": "Margin"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "currency",
+                    "label": {
+                        "de": "Währung",
+                        "en": "Currency"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "currency.code",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "clears_reference"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "EUR",
+                    "notes": "Währungscode des Mandanten, z. B. EUR."
+                },
+                {
+                    "name": "taxid",
+                    "label": {
+                        "de": "Umsatzsteuer",
+                        "en": "VAT"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "taxrate.id",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "keeps"
+                    },
+                    "protected": true,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Steuersatz des Mandanten. Neue Artikel ohne Angabe erhalten den ersten Steuersatz. Alternativ Spalte tax mit dem Prozentsatz."
+                },
+                {
+                    "name": "uomid",
+                    "label": {
+                        "de": "Mengeneinheit",
+                        "en": "UOM"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "uom.id",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "clears_reference"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "manufacturerid",
+                    "label": {
+                        "de": "Hersteller",
+                        "en": "Manufacturer"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "manufacturer.id",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "clears_reference"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "manufacturersku",
+                    "label": {
+                        "de": "Herst.-Artnum",
+                        "en": "Manufacturer SKU"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "MH-CW-10",
+                    "notes": null
+                },
+                {
+                    "name": "manufacturergtin",
+                    "label": {
+                        "de": "Hersteller GTIN",
+                        "en": "Manufacturer GTIN"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "ctn",
+                    "label": {
+                        "de": "Zolltarifnummer",
+                        "en": "CTN"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "84186900",
+                    "notes": null
+                },
+                {
+                    "name": "origincountry",
+                    "label": {
+                        "de": "Ursprungsland",
+                        "en": "Origin country"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "DE",
+                    "notes": null
+                },
+                {
+                    "name": "originregion",
+                    "label": {
+                        "de": "Ursprungsregion",
+                        "en": "Origin region"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "length",
+                    "label": {
+                        "de": "Länge/cm",
+                        "en": "Length/cm"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "1800",
+                    "notes": null
+                },
+                {
+                    "name": "width",
+                    "label": {
+                        "de": "Breite/cm",
+                        "en": "Width/cm"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "900",
+                    "notes": null
+                },
+                {
+                    "name": "height",
+                    "label": {
+                        "de": "Höhe/cm",
+                        "en": "Height/cm"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "1500",
+                    "notes": null
+                },
+                {
+                    "name": "weight",
+                    "label": {
+                        "de": "Gewicht/Kg",
+                        "en": "Weight/Kg"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "420",
+                    "notes": null
+                },
+                {
+                    "name": "packlength",
+                    "label": {
+                        "de": "Verpackung Länge/cm",
+                        "en": "Package length/cm"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "1900",
+                    "notes": null
+                },
+                {
+                    "name": "packwidth",
+                    "label": {
+                        "de": "Verpackung Breite/cm",
+                        "en": "Package width/cm"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "1000",
+                    "notes": null
+                },
+                {
+                    "name": "packheight",
+                    "label": {
+                        "de": "Verpackung Höhe/cm",
+                        "en": "Package height/cm"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "1650",
+                    "notes": null
+                },
+                {
+                    "name": "packweight",
+                    "label": {
+                        "de": "Verpackung Gewicht/kg",
+                        "en": "Package weight/kg"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "460",
+                    "notes": null
+                },
+                {
+                    "name": "pinned",
+                    "label": {
+                        "de": "Angeheftet",
+                        "en": "Pinned"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "0",
+                    "notes": null
+                },
+                {
+                    "name": "lifecycle",
+                    "label": {
+                        "de": "Produktstatus",
+                        "en": "Product status"
+                    },
+                    "type": "text",
+                    "length": 20,
+                    "scale": 0,
+                    "values": [
+                        "in_development",
+                        "active",
+                        "phasing_out",
+                        "discontinued",
+                        "archived"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error_existing_default_new",
+                        "excel": "error_existing_default_new"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "active",
+                    "notes": "Produktstatus. Leer bei neuem Artikel = active; leer bei bestehendem Artikel = Fehler. Jede Änderung wird im Statusprotokoll vermerkt (Quelle Import)."
+                },
+                {
+                    "name": "discontinuedate",
+                    "label": {
+                        "de": "Auslaufdatum",
+                        "en": "End date"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "2026-06-30",
+                    "notes": "Geplantes oder tatsächliches Auslaufdatum; unabhängig vom Status."
+                },
+                {
+                    "name": "brandid",
+                    "label": {
+                        "de": "Marke",
+                        "en": "Brand"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "brand.id",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "clears_reference"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": "Marke des Mandanten (Administration › Stammdaten › Marken), getrennt vom Hersteller. Leer oder 0 entfernt die Zuordnung."
+                },
+                {
+                    "name": "seriesid",
+                    "label": {
+                        "de": "Baureihe",
+                        "en": "Product series"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "category.id",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "clears_reference"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": "Kategorie vom Typ Baureihe des Mandanten. Leer oder 0 entfernt die Zuordnung."
+                },
+                {
+                    "name": "manufacturer",
+                    "label": {
+                        "de": "Hersteller (Name)",
+                        "en": "Manufacturer (name)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "manufacturer.name",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "clears_reference"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Musterhersteller GmbH",
+                    "notes": "Name eines Herstellers des Mandanten; nicht zusammen mit manufacturerid."
+                },
+                {
+                    "name": "tax",
+                    "label": {
+                        "de": "Steuersatz (Prozent)",
+                        "en": "Tax rate (percent)"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "taxrate.rate",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "keeps"
+                    },
+                    "protected": true,
+                    "supported": true,
+                    "template": true,
+                    "example": "19",
+                    "notes": null
+                },
+                {
+                    "name": "uom",
+                    "label": {
+                        "de": "Einheit (Bezeichnung)",
+                        "en": "Unit (title)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "uom.title",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "clears_reference"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Stk.",
+                    "notes": null
+                },
+                {
+                    "name": "category",
+                    "label": {
+                        "de": "Kategorie (Pfad)",
+                        "en": "Category (path)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "category.title (Pfad)",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "clears_reference"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Kältetechnik > Kaltwassersätze",
+                    "notes": "Pfad interner Kategorien mit „ > “ als Trenner; nicht zusammen mit catid."
+                },
+                {
+                    "name": "shopcategory",
+                    "label": {
+                        "de": "Shopkategorie (Pfad)",
+                        "en": "Shop category (path)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "category.title (Pfad)",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_reference",
+                        "excel": "clears_reference"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Pfad der Shopkategorien der Website; nicht zusammen mit shopcatid."
+                },
+                {
+                    "name": "dewawidiscount",
+                    "label": {
+                        "de": "Rabatt auf den Preis in Prozent (nur beim Import)",
+                        "en": "Discount on the price in percent (import only)"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Wird beim Import auf price angewendet und nicht gespeichert; nur zusammen mit price."
+                },
+                {
+                    "name": "ebayuserid",
+                    "label": {
+                        "de": "eBay-Konto (Benutzername)",
+                        "en": "eBay account (user ID)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Benutzername eines eBay-Kontos des Mandanten; 0 = ohne Konto. Leer = keine Änderung am eBay-Angebot."
+                },
+                {
+                    "name": "ebaycategory1",
+                    "label": {
+                        "de": "eBay-Kategorie 1",
+                        "en": "eBay category 1"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels."
+                },
+                {
+                    "name": "ebaycategory2",
+                    "label": {
+                        "de": "eBay-Kategorie 2",
+                        "en": "eBay category 2"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels."
+                },
+                {
+                    "name": "ebaystorecategory1",
+                    "label": {
+                        "de": "eBay-Shopkategorie 1",
+                        "en": "eBay store category 1"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels."
+                },
+                {
+                    "name": "ebaystorecategory2",
+                    "label": {
+                        "de": "eBay-Shopkategorie 2",
+                        "en": "eBay store category 2"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels."
+                },
+                {
+                    "name": "image{n}url",
+                    "label": {
+                        "de": "Bild n: Datei",
+                        "en": "Image n: file"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database (media)",
+                    "empty": {
+                        "csv": "clears_list",
+                        "excel": "clears_list"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Bilddatei relativ zum Bildordner des Mandanten; muss vorhanden sein. Mit der Spalte gilt genau die gelieferte Bildliste: weiter aufgeführte Dateien behalten ihren Eintrag samt Beschreibung und Ziel, nicht mehr aufgeführte werden ausgeblendet. Leere Zellen tragen nichts bei; sind alle leer, wird die Bildliste geleert (Lückenliste L4). Dateien werden nie gelöscht."
+                },
+                {
+                    "name": "image{n}title",
+                    "label": {
+                        "de": "Bild n: Titel (Alt-Text)",
+                        "en": "Image n: title (alt text)"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database (media)",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur zusammen mit der Datei-Spalte desselben n."
+                },
+                {
+                    "name": "image{n}ordering",
+                    "label": {
+                        "de": "Bild n: Reihenfolge",
+                        "en": "Image n: order"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database (media)",
+                    "empty": {
+                        "csv": "default",
+                        "excel": "default"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n."
+                },
+                {
+                    "name": "media{n}url",
+                    "label": {
+                        "de": "Download n: Datei",
+                        "en": "Download n: file"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database (media)",
+                    "empty": {
+                        "csv": "clears_list",
+                        "excel": "clears_list"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Download-Datei relativ zum Download-Ordner des Mandanten; ersetzt die Download-Liste wie bei Bildern. Artikel-Downloads zeigt der Shop derzeit nicht."
+                },
+                {
+                    "name": "media{n}title",
+                    "label": {
+                        "de": "Download n: Titel",
+                        "en": "Download n: title"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database (media)",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur zusammen mit der Datei-Spalte desselben n."
+                },
+                {
+                    "name": "media{n}ordering",
+                    "label": {
+                        "de": "Download n: Reihenfolge",
+                        "en": "Download n: order"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database (media)",
+                    "empty": {
+                        "csv": "default",
+                        "excel": "default"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n."
+                }
+            ]
+        },
+        "attributes": {
+            "title": {
+                "de": "Attribute",
+                "en": "Attributes"
+            },
+            "table": "itematr",
+            "key": "sku",
+            "operation": "replace_list",
+            "fields": [
+                {
+                    "name": "sku",
+                    "label": {
+                        "de": "Artikelnummer des Artikels",
+                        "en": "SKU of the item"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "DEMO-1000",
+                    "notes": "Artikelnummer eines bestehenden oder in derselben Datei neu angelegten Artikels. Die Datei ersetzt die vollständige Attributliste jedes genannten Artikels; nicht gelieferte Attribute werden historisiert."
+                },
+                {
+                    "name": "set",
+                    "label": {
+                        "de": "Attributgruppe",
+                        "en": "Attribute group"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Leistung",
+                    "notes": "Gruppenname; gleiche Namen bilden eine Gruppe."
+                },
+                {
+                    "name": "title",
+                    "label": {
+                        "de": "Attributname",
+                        "en": "Attribute name"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Kälteleistung",
+                    "notes": "Name des Attributs. Die Auslegung liest die Titel Verdichtermodell, Verdichteranzahl, Kältekreisläufe und Kältemittel wörtlich."
+                },
+                {
+                    "name": "value",
+                    "label": {
+                        "de": "Wert (Rohwert)",
+                        "en": "Value (raw)"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "10,2",
+                    "notes": null
+                },
+                {
+                    "name": "image",
+                    "label": {
+                        "de": "Bild",
+                        "en": "Image"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "description",
+                    "label": {
+                        "de": "Angezeigter Wert",
+                        "en": "Displayed value"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "10,2 kW",
+                    "notes": null
+                },
+                {
+                    "name": "price",
+                    "label": {
+                        "de": "Preis",
+                        "en": "Price"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "taxrate",
+                    "label": {
+                        "de": "Steuersatz",
+                        "en": "Tax rate"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "priceruleamount",
+                    "label": {
+                        "de": "Betrag",
+                        "en": "Amount"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "priceruleaction",
+                    "label": {
+                        "de": "Preisregeln anwenden",
+                        "en": "Apply price rules"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": [
+                        "bypercent",
+                        "byfixed",
+                        "topercent",
+                        "tofixed"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Leer, 0 oder eine der zulässigen Preisregeln."
+                },
+                {
+                    "name": "quantity",
+                    "label": {
+                        "de": "Menge",
+                        "en": "Quantity"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "total",
+                    "label": {
+                        "de": "Gesamt",
+                        "en": "Total"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "currency",
+                    "label": {
+                        "de": "Währung",
+                        "en": "Currency"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "currency.code",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "uom",
+                    "label": {
+                        "de": "ME",
+                        "en": "UOM"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "kW",
+                    "notes": null
+                },
+                {
+                    "name": "manufacturerid",
+                    "label": {
+                        "de": "Hersteller",
+                        "en": "Manufacturer"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "manufacturersku",
+                    "label": {
+                        "de": "Herst.-Artnum",
+                        "en": "Manufacturer SKU"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "dewawidiscount",
+                    "label": {
+                        "de": "Rabatt auf den Preis in Prozent (nur beim Import)",
+                        "en": "Discount on the price in percent (import only)"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                }
+            ]
+        },
+        "options": {
+            "title": {
+                "de": "Optionen",
+                "en": "Options"
+            },
+            "table": "itemopt",
+            "key": "parentsku",
+            "operation": "replace_list",
+            "fields": [
+                {
+                    "name": "parentsku",
+                    "label": {
+                        "de": "Artikelnummer des Artikels",
+                        "en": "SKU of the item"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "DEMO-1000",
+                    "notes": "Artikelnummer des Artikels. Die Datei ersetzt die vollständige Optionsliste jedes genannten Artikels; eindeutig wiedererkannte Optionen behalten ihre ID."
+                },
+                {
+                    "name": "sku",
+                    "label": {
+                        "de": "Optionsnummer",
+                        "en": "Option number"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "DEMO-OPT-P1",
+                    "notes": null
+                },
+                {
+                    "name": "set",
+                    "label": {
+                        "de": "Optionsgruppe",
+                        "en": "Option group"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Hydraulik",
+                    "notes": null
+                },
+                {
+                    "name": "title",
+                    "label": {
+                        "de": "Optionsbezeichnung",
+                        "en": "Option title"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Pumpe integriert",
+                    "notes": null
+                },
+                {
+                    "name": "image",
+                    "label": {
+                        "de": "Bild",
+                        "en": "Image"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "description",
+                    "label": {
+                        "de": "Beschreibung",
+                        "en": "Description"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "price",
+                    "label": {
+                        "de": "Preis",
+                        "en": "Price"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "850,00",
+                    "notes": "Leer = im Preis enthalten, -1 = auf Anfrage, -2 = nicht verfügbar, sonst Aufpreis."
+                },
+                {
+                    "name": "taxrate",
+                    "label": {
+                        "de": "Steuersatz",
+                        "en": "Tax rate"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "priceruleamount",
+                    "label": {
+                        "de": "Betrag",
+                        "en": "Amount"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "priceruleaction",
+                    "label": {
+                        "de": "Preisregeln anwenden",
+                        "en": "Apply price rules"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": [
+                        "bypercent",
+                        "byfixed",
+                        "topercent",
+                        "tofixed"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "quantity",
+                    "label": {
+                        "de": "Menge",
+                        "en": "Quantity"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "total",
+                    "label": {
+                        "de": "Gesamt",
+                        "en": "Total"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "currency",
+                    "label": {
+                        "de": "Währung",
+                        "en": "Currency"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "currency.code",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "uom",
+                    "label": {
+                        "de": "ME",
+                        "en": "UOM"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "manufacturerid",
+                    "label": {
+                        "de": "Hersteller",
+                        "en": "Manufacturer"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "manufacturersku",
+                    "label": {
+                        "de": "Herst.-Artnum",
+                        "en": "Manufacturer SKU"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "deliverymode",
+                    "label": {
+                        "de": "Lieferart",
+                        "en": "Delivery mode"
+                    },
+                    "type": "text",
+                    "length": 16,
+                    "scale": 0,
+                    "values": [
+                        "factory",
+                        "accessory",
+                        "service"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "factory",
+                    "notes": "factory, accessory, service oder leer."
+                },
+                {
+                    "name": "configgroup",
+                    "label": {
+                        "de": "Auswahlgruppe (nur eine Option je Gruppe)",
+                        "en": "Choice group (one option per group)"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Pumpe",
+                    "notes": null
+                },
+                {
+                    "name": "recommended",
+                    "label": {
+                        "de": "Empfohlen",
+                        "en": "Recommended"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "1",
+                    "notes": null
+                },
+                {
+                    "name": "technicalref",
+                    "label": {
+                        "de": "Technische Referenz",
+                        "en": "Technical reference"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "hydraulic_pump",
+                    "notes": "Technische Wirkung, getrennt durch „;“, z. B. hydraulic_pump, winter, refrigerant:R290; nur bekannte Arten."
+                },
+                {
+                    "name": "includes",
+                    "label": {
+                        "de": "Enthält (Optionsnummern)",
+                        "en": "Includes (option numbers)"
+                    },
+                    "type": "text",
+                    "length": 1000,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": "Optionsnummern derselben Optionsliste, getrennt durch „;“. Ein Paket enthält keine Pakete."
+                },
+                {
+                    "name": "excludes",
+                    "label": {
+                        "de": "Schließt aus (Optionsnummern)",
+                        "en": "Excludes (option numbers)"
+                    },
+                    "type": "text",
+                    "length": 1000,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": "Optionsnummern derselben Optionsliste, getrennt durch „;“."
+                },
+                {
+                    "name": "requires",
+                    "label": {
+                        "de": "Erfordert (Optionsnummern)",
+                        "en": "Requires (option numbers)"
+                    },
+                    "type": "text",
+                    "length": 1000,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_text",
+                        "excel": "clears_text"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "DEMO-OPT-P1|DEMO-OPT-P2",
+                    "notes": "Optionsnummern derselben Optionsliste, getrennt durch „;“; Alternativen innerhalb eines Eintrags mit „|“, z. B. „A|B; C“."
+                },
+                {
+                    "name": "dewawidiscount",
+                    "label": {
+                        "de": "Rabatt auf den Preis in Prozent (nur beim Import)",
+                        "en": "Discount on the price in percent (import only)"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                }
+            ]
+        }
+    }
+}

@@ -1,0 +1,4 @@
+sku;relation;targetsku;ordering
+DEMO-1001;successor;DEMO-1000;1
+DEMO-1000;accessory;DEMO-3000;1
+DEMO-1000;alternative;DEMO-2000;1

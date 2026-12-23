@@ -1,0 +1,266 @@
+# Produktdaten: Import und Export (PD-01, Stufe 1)
+
+Stand 23.12.2026, Entwicklungslinie nach 1.2.2. Beschreibt die vorhandenen Wege; keine Schemaänderung, keine neuen
+Felder, keine produktiven Importe. Alle Beispielwerte sind synthetisch.
+
+| Datei | Inhalt |
+|---|---|
+| [field-reference.md](field-reference.md), [field-reference.json](field-reference.json) | Feldreferenz für Menschen und Programme (erzeugt) |
+| [templates/](templates/) | leere CSV-Vorlagen und Excel-Vorlage (erzeugt) |
+| [templates/examples/](templates/examples/) | dieselben Vorlagen mit synthetischen Beispielen (erzeugt) |
+| [templates/proposal/](templates/proposal/) | **nicht unterstützte** Vorschläge zur Lückenliste |
+| `field-notes.json`, `examples.json` | Eingaben des Generators: Hinweise, Vorlagenspalten, Beispiele (von Hand gepflegt) |
+
+Erzeugt werden Referenz und Vorlagen mit `php tools/product-data-reference.php` aus `install/config/structure.sql`, den
+Importkonstanten der Artikelmodelle und -dienste, den Artikelformularen und den Sprachkatalogen; der Generator braucht
+keine Datenbank. `tests/items/product-data-reference.php` prüft, dass die eingecheckten Dateien einer neuen Erzeugung
+entsprechen.
+
+## 1. Bestandsaufnahme (E2)
+
+### 1.1 Vorhandene Wege
+
+| Weg | Ort in der Oberfläche | Umfang | Format |
+|---|---|---|---|
+| CSV-Import Artikel | Artikel › Import | Spalten der Tabelle `item` (außer Technik- und Auditfeldern) plus Aliase `id` (nur Prüfung), `manufacturer`, `tax`, `uom`, `category`, `shopcategory`, `dewawidiscount`, eBay-Spalten, `image…`/`media…`-Spalten | UTF-8 (BOM erlaubt), Trennzeichen `,` oder `;`, Feldbegrenzer `"` oder `'`, Kopfzeile Pflicht `sku` |
+| CSV-Import Attribute | Artikel › Import › Attribute | `Itematr::IMPORT_FIELDS` + `set` (Gruppe) + `dewawidiscount`; Schlüssel `sku` = Artikelnummer | wie oben; ersetzt die Attributliste jedes genannten Artikels |
+| CSV-Import Optionen | Artikel › Import › Optionen | `Itemopt::IMPORT_FIELDS` + `OptionRules::FIELDS` + `parentsku`, `set`, `dewawidiscount` | wie oben; ersetzt die Optionsliste jedes genannten Artikels |
+| Excel-Gesamtimport | Artikel › Import › Excel | dieselben drei Bereiche als Blätter einer XLS/XLSX-Datei, eine Transaktion, Vorschau mit Bestätigung | Blätter frei benennbar, Spalten unabhängig von Groß-/Kleinschreibung |
+| Datenbankexport | Einstellungen › Export (CSV/SQL) | alle Spalten der freigegebenen Tabellen (u. a. `item`, `itematr`, `itematrset`, `itemopt`, `itemoptset`, `media`, `brand`, `itemlifecyclelog`, `category`, `manufacturer`, `slug`, `tag`, `tagentity`, `pricerule`) | CSV UTF-8 mit BOM, `;`, RFC 4180, Formelschutz; SQL als INSERT-Zeilen |
+| Exportlisten „Artikel“ und „Lager“ | Einstellungen › Export (Listen) | feste Spalten (Artikel: `id … weight`, Lagerbestand, Kategorietitel, Tags) | CSV UTF-8 mit BOM, `;`, RFC 4180, Formelschutz |
+| Technische Datensätze | Produktauslegung | JSON je Datensatz (`TechnicalDataset::importJson`), eigener Vertrag | JSON; nicht Teil des Artikelimports und nicht im Datenbankexport |
+
+### 1.2 Einstufung je Information
+
+Einstufung: **vollständig** = Import und Export vorhanden, verlustfreier Rundlauf grundsätzlich möglich;
+**teilweise** = beides vorhanden, aber mit Lücken oder nur über Umwege (z. B. Rohexport mit IDs, die der Import
+anders erwartet); **nur Export**; **nur Import**; **nicht implementiert**; **ungeeignet** = vorhanden, aber für einen
+maschinenlesbaren Rundlauf nicht verwendbar.
+
+„DB-Export“ meint den Datenbankexport (Rohzeilen, IDs); „Liste“ die Exportliste „Artikel“.
+
+#### Stammdaten
+
+| Information | Speicherort | Import | Export | Einstufung | Bemerkung |
+|---|---|---|---|---|---|
+| ID | `item.id` | nur Prüfspalte `id` (muss zur SKU gehören, wählt nie den Datensatz) | DB-Export, Liste | teilweise | Zuordnung immer über `sku` |
+| Artikelnummer | `item.sku` | Schlüssel; Änderung einer SKU nicht möglich (neue SKU = neuer Artikel) | DB-Export, Liste | vollständig | Leerzeichen am Rand abgelehnt (`sku_space`), mehrdeutige SKUs abgelehnt |
+| Herstellernummer | `item.manufacturersku` | ja | DB-Export, Liste | vollständig | |
+| GTIN, Hersteller-GTIN | `item.gtin`, `item.manufacturergtin` | ja (Text, keine Prüfziffer) | DB-Export, Liste | vollständig | Prüfziffer nicht validiert |
+| Hersteller | `item.manufacturerid` | `manufacturerid` oder Alias `manufacturer` (Name) | DB-Export (ID) | teilweise | Export nur als ID |
+| Marke | `item.brandid` (Tabelle `brand`, getrennt vom Hersteller) | `brandid` (ID, Mandant geprüft); leere Zelle oder `0` entfernt die Zuordnung | DB-Export (ID) | teilweise | Alias per Name fehlt (Z-03); Marke nie aus dem Hersteller ableiten |
+| Baureihe | `item.seriesid` → `category` Typ `series` | `seriesid` (ID, Typ `series` geprüft); leere Zelle entfernt die Zuordnung | DB-Export (ID) | teilweise | Alias per Name/Pfad fehlt (Z-03) |
+| Modell | – | – | – | nicht implementiert | kein eigenes Feld; heute meist in `title`/`subtitle` oder Attributen |
+| Bezeichnung, Untertitel | `item.title`, `item.subtitle` | ja; Platzhalter `#Attribut#` werden aufgelöst | DB-Export; Liste nur `title` | vollständig | Platzhalter-Auflösung ist einseitig (Export liefert aufgelösten Text) |
+| Art | `item.type` | ja (`stockItem`, `deliveryItem`, `service`, leer) | DB-Export | vollständig | |
+| Einheit | `item.uomid` | `uomid` oder Alias `uom` (Titel) | DB-Export (ID) | teilweise | |
+| Herkunft | `item.origincountry`, `item.originregion` | ja (Freitext) | DB-Export | vollständig | kein Länderkatalog |
+| Zolltarif | `item.ctn` | ja | DB-Export | vollständig | |
+| Gewicht, Maße, Verpackung | `length … weight`, `pack…` | ja (Dezimal, 4 Stellen) | DB-Export; Liste ohne Verpackung | vollständig | Einheit nicht gespeichert (Konvention) |
+| Lieferzeit | `item.deliverytime`, `deliverytimeoos` | ID oder Titel | DB-Export (ID) | teilweise | |
+| Mindest-/Bestellmenge | `minquantity`, `orderquantity` | ja | DB-Export | vollständig | |
+
+#### Lebenszyklus
+
+| Information | Speicherort | Import | Export | Einstufung | Bemerkung |
+|---|---|---|---|---|---|
+| Status | `item.lifecycle` | ja, nur die fünf Codes; leer = Fehler bei Bestand, `active` bei Neuanlage | DB-Export (Liste „Artikel“ nicht) | vollständig | ändert nie Preise, technische Daten oder Shopfreigabe; öffentlich nur zusammen mit `shopenabled` |
+| Auslaufdatum | `item.discontinuedate` | ja, `YYYY-MM-DD` (real gültig), leer = löschen | DB-Export | vollständig | keine Kopplung an den Status (auch bei `active` zulässig) |
+| Statushistorie | `itemlifecyclelog` | wird geschrieben (Quelle `import`), nur bei echter Änderung; nicht importierbar | DB-Export | nur Export | bewusst nicht importierbar |
+| Nachfolger, Ersatz, Alternative | – (geplant in D4, Felder offen) | – | – | nicht implementiert | Beziehungsblatt in Lückenliste; Ersatz braucht eine Freigabe durch eine Person, „ähnlich“ wird abgeleitet und nie importiert |
+| Historische Nummern | – | – | – | nicht implementiert | ein SKU-Wechsel ergibt heute einen neuen Artikel; kein Plan beschlossen |
+
+#### Preise
+
+| Information | Speicherort | Import | Export | Einstufung | Bemerkung |
+|---|---|---|---|---|---|
+| Verkaufspreis | `item.price` | ja; Excel: leere Zelle behält, Leeren nur mit Auswahl | DB-Export, Liste | vollständig | |
+| Einkaufspreis | `item.cost` | ja; Excel wie Preis | DB-Export | vollständig | |
+| Sonderpreis | `item.specialprice` | ja | DB-Export | vollständig | keine Gültigkeit |
+| Marge | `item.margin` | ja | DB-Export | vollständig | |
+| Listenpreis (Hersteller) | – | – | – | nicht implementiert | heute nicht von `price` getrennt |
+| Kalkulierter Preis | – | `dewawidiscount` rechnet beim Import auf `price` um | – | nur Import (Umrechnung) | nicht gespeichert; Rundlauf verliert die Herkunft |
+| Währung | `item.currency` | ja (Mandantenkatalog) | DB-Export, Liste | vollständig | |
+| Steuer | `item.taxid` | `taxid` oder Alias `tax` (Satz); Excel: leer behält | DB-Export, Liste (ID) | vollständig | |
+| Rabattgruppen, Kundengruppen-, Staffelpreise | `pricerule` (regelbasiert) | – | DB-Export | nur Export | keine artikelbezogenen Staffeln |
+| Gültigkeit | – (nur `pricerule.datefrom/dateto`) | – | – | nicht implementiert | |
+| Lieferantenkonditionen | – | – | – | nicht implementiert | |
+
+#### Kategorien und Shop
+
+| Information | Speicherort | Import | Export | Einstufung | Bemerkung |
+|---|---|---|---|---|---|
+| Interne Kategorie | `item.catid` | ID oder Pfad `category` („A > B“) | DB-Export (ID), Liste (Titel) | vollständig | genau eine Kategorie |
+| Shop, Shopkategorie | `item.shopid`, `item.shopcatid` | ID/Titel bzw. Pfad `shopcategory`; prüft Shopzugehörigkeit | DB-Export | vollständig | |
+| Mehrfachzuordnung | – (nur Tags) | – | – | nicht implementiert | |
+| Tags | `tag`, `tagentity` | – | DB-Export, Liste (Titel) | nur Export | |
+| Shopfreigabe | `item.shopenabled` | ja, nur mit gültiger Zuordnung | DB-Export | vollständig | öffentliche Sichtbarkeit zusätzlich nur aktiv/auslaufend |
+| Slug | `slug` (je Website, Elternteil = Shopkategorie) | beim ersten Shopbezug aus der SKU angelegt, vorhandener bleibt; nicht setzbar | DB-Export (roh) | teilweise | Weiterleitungen (`slugredirect`) nicht exportiert |
+| Marktplätze (eBay) | `ebaylisting` | eBay-Spalten (`ebayuserid`, `ebaycategory1/2`, `ebaystorecategory1/2`) | DB-Export | teilweise | |
+| Feed | abgeleitet: `sku`, `title`, `description`, Link, erstes Bild, `price` | – | Feed `/products-<lang>.xml` (nur mit Bild und Shopkategorie) | nur Export | kein Datenaustauschformat |
+
+#### Texte und SEO
+
+| Information | Speicherort | Import | Export | Einstufung | Bemerkung |
+|---|---|---|---|---|---|
+| Beschreibung, Info, Notizen | `description`, `info`, `notes` | ja | DB-Export; Liste nur `description` | vollständig | |
+| Shoptexte (lang/kurz/mini) | `shopdescription`, `shopdescriptionshort`, `shopdescriptionmini` | ja | DB-Export | vollständig | |
+| Shoptitel | `shoptitle` | ja | DB-Export | vollständig, aber ohne Nutzung | öffentlich nicht verwendet (H1, Titel, JSON-LD nutzen `title`) |
+| Marktplatztexte | `ebaytitle`, `ebaydescription`, `amazontitle`, `amazondescription` | ja | DB-Export | vollständig, aber ohne Nutzung | werden nicht genutzt; in der Feldreferenz als „nicht unterstützt“ geführt, bis entschieden |
+| Meta-Titel, Meta-Beschreibung (Artikel) | – (nur `category`/`page`); abgeleitet: Titel = `title`, Beschreibung = `shopdescriptionshort` › `shopdescription` › `description` | über die Quelltexte | – | nicht implementiert | eigene Felder bräuchten eine Migration (Entscheidung offen) |
+| Strukturierte Daten (JSON-LD Product) | abgeleitet: name, description, sku, image, offers | – | Artikelseite | nur Export | ohne Marke und GTIN |
+| Seitenspezifische Texte | – | – | – | nicht implementiert | |
+| Mehrsprachigkeit | – (Sprache hängt an der Website, ein Artikel gehört zu genau einer Website) | – | – | nicht implementiert | heute nur über getrennte Artikel je Website; Richtung in `docs/site-languages.md` (W-02) |
+
+#### Technik, Attribute, Optionen
+
+| Information | Speicherort | Import | Export | Einstufung | Bemerkung |
+|---|---|---|---|---|---|
+| Attribute (Bezeichnung, Wert, Einheit, Beschreibung, Sortierung) | `itematr` | CSV/Excel, Gruppe über `set`; ersetzt die Liste je Artikel, IDs bleiben bei Übereinstimmung | DB-Export (mit `itemid`, `atrsetid`) | teilweise | Export liefert IDs statt `sku`/`set`; Wert und Einheit sind Text. Die Auslegung liest die Titel `Verdichtermodell`, `Verdichteranzahl`, `Kältekreisläufe`, `Kältemittel` exakt: nicht umbenennen oder übersetzen |
+| Attributgruppen | `itematrset` | über `set` (Titel) | DB-Export | teilweise | |
+| Numerisch/Text, Mehrfachwerte, Sichtbarkeit, Filter, Vergleich | – | – | – | nicht implementiert | |
+| Technische Datensätze (Verdichter-Polynome, Referenzpunkte, Komponenten, Maschinenkonfiguration, Fluid- und Hydraulikdaten) | `technicaldataset`, `itemtechnicalprofile` | JSON-Archiv und CSV-Vorlagen 01–08 (`configs/technical-import-columns.json`); immer als Entwurf mit Quelle und sha256, Freigabe getrennt | – | nur Import (eigener Vertrag) | revisioniert, feste Einheitenlisten; nicht im DB-Export (Beitrag PRO) |
+| Prüf- und Betriebsbedingungen generischer Attribute, Kennwerte nach Norm (COP/SCOP, Schall) | – | – | – | nicht implementiert | |
+| Optionen, Zubehör, Optionsgruppen | `itemopt`, `itemoptset` | CSV/Excel mit `parentsku`, `set`; Regeln `deliverymode … requires` | DB-Export | teilweise | wie Attribute |
+| Optionspreise | `itemopt.price` | ja; Preiszustände inklusive/auf Anfrage/nicht verfügbar | DB-Export | teilweise | |
+| Varianten | `item.parentid`, `itemvariantopt` | – | `parentid` im DB-Export, `itemvariantopt` nicht | nicht implementiert | |
+| Kompatibilität, Ersatzteile, Empfehlungen | nur `itemopt.recommended`/Regeln | Regeln ja | DB-Export | teilweise | keine Artikelbeziehungen |
+
+#### Medien
+
+Beitrag DAT 23.12. (aus dem Code, nicht getestet).
+
+| Information | Speicherort | Import | Export | Einstufung | Bemerkung |
+|---|---|---|---|---|---|
+| Bilder mit Reihenfolge und Titel | `media` Typ `image` (`url` relativ zum Bildordner des Mandanten) | `image{n}url/title/ordering`; Datei muss schon vorhanden sein; danach gilt genau die gelieferte Liste: weiter aufgeführte Dateien behalten ihren Eintrag samt Beschreibung und Ziel (nur Titel und Reihenfolge werden übernommen), nicht mehr aufgeführte werden ausgeblendet (`deleted=1`), Dateien bleiben | nur Rohtabelle `media` im DB-Export | teilweise | Beschreibung und Ziel nicht importierbar; sind alle `imageurl`-Zellen einer Zeile leer, wird die Bildliste geleert |
+| Alt-Text | – (Shop nutzt `media.title`, ersatzweise Artikeltitel) | über Bildtitel | wie oben | teilweise | kein eigenes Feld, nicht mehrsprachig |
+| Downloads | `media` Typ `download` | `media{n}url/title/ordering` | wie oben | nur Import, nicht sichtbar | entstehen über den Import; Medien vom Typ `file` nimmt nur die Medienschnittstelle an (direkter Aufruf), eine Oberfläche dafür in der Artikelpflege ist nicht bekannt; der Shop zeigt Artikel-Downloads nicht (Korrektur durch DAT angekündigt) |
+| Unterlagen (Datenblatt, Anleitung, Zertifikat, Zeichnung, Ersatzteilliste, Preisliste) | `libraryuse` → `librarydocument` (`doctype`) → `libraryversion` | – | – | nicht implementiert | gepflegter Weg für Dokumente; versioniert, mit Gültigkeit und Sprache |
+| Energielabel | – (nur `doctype` `other`) | – | – | nicht implementiert | |
+| Öffentlich/privat | Medienordner `media/…/<Mandant>/images|downloads` ist öffentlich; Unterlagen (`files/library/…`) sind privat | – | – | Regel | ein Import oder Export darf eine Unterlage nie als öffentliche URL führen oder in den Medienordner bringen; Mandant kommt immer aus der Sitzung (`docs/public-media.md`) |
+| Dateien selbst | Dateisystem bzw. Unterlagen-Inhalt | nur Prüfung von Pfad, Typ, Dubletten | – | nicht implementiert | Grundsatz: Import legt nie Dateien an oder löscht sie |
+
+### 1.3 Verhalten des Imports (Stand 1.2.2, E4)
+
+| E4 | Stand |
+|---|---|
+| 1 Bestand eindeutig erkennen | über `sku` im Mandanten; mehrdeutige SKUs, Leerzeichen am Rand und doppelte SKUs in der Datei werden abgelehnt |
+| 2 Nummern/IDs nicht ändern | `id` wird nie geschrieben, `sku` nicht umbenannt |
+| 3 Nicht gelieferte Felder | bleiben unverändert (nur Spalten der Datei werden geschrieben) |
+| 4 Leer vs. bewusst löschen | CSV: leere Zelle leert das Feld. Excel: leere Preis-, Einkaufspreis- und Steuerzellen behalten den Wert, Leeren je Feld wählbar; andere leere Zellen leeren. Status leer = Fehler. Kein Lösch-Marker |
+| 5 Fehlende Artikel | werden nie gelöscht oder archiviert |
+| 6 Dubletten, falsche Referenzen | erkannt, mit Grund gemeldet |
+| 7 Statusänderungen | protokolliert (`itemlifecyclelog`, Quelle `import`) |
+| 8 Referenzen im Mandanten | ja (Kategorien, Shop, Hersteller, Marke, Baureihe, Steuer, Einheit, Lager, Lieferzeit, Währung, Medienpfad) |
+| 9 Vorschau | nur Excel: neue und geänderte Artikel, Feldänderungen mit Namen, geleerte/behaltene Werte, Optionen und Attribute. CSV hat keine Vorschau |
+| 10 Fehler mit Grund | ja, je Zeile/Zelle, übersetzt |
+| 11 Vorschau ändert nichts | ja, auch keine Probe-Schreibvorgänge |
+| 12 Abbruch ohne Teiländerungen | eine Transaktion je Import |
+| 13 Änderungen zwischen Vorschau und Durchführung | Prüfsumme über Datei, Auswahl und gesperrten Zustand; abweichend = Ablehnung |
+| 14 Parallele Importe/Bearbeitung | Mandantensperre für Importe, Zeilensperren im Zustand; manuelle Bearbeitung ändert den Zustand und erzwingt neue Vorschau |
+| 15 Geschützte Felder | Excel: Preis, Einkaufspreis, Steuer; Status nur gültige Codes |
+
+Bekannte Grenzen: Attribute und Optionen werden je genanntem Artikel vollständig ersetzt (alte Zeilen historisiert, IDs
+bleiben bei Übereinstimmung). Ein bewusstes Leeren einer ganzen Liste ist nicht vorgesehen (Vorschlag
+`import_action=clear` offen). Der Import nimmt den Formelschutz der Exporte (vorangestelltes `'`) nicht zurück (L5). Der Attribut-CSV-Import meldet alle Zeilen der Datei als „angelegt“, auch
+wenn sich nichts geändert hat und nichts geschrieben wird (L11).
+
+### 1.4 Zuarbeit der Fachsitzungen
+
+| Sitzung | Bereich | Stand |
+|---|---|---|
+| EXP | Exportwege, Format, Formelschutz, Lücken für verlustfreien Rundlauf | eingegangen 23.12., eingearbeitet |
+| ART | Status, Historie, Marke, Baureihe, Hersteller; Beziehungen und historische Nummern (geplant) | eingegangen 23.12., eingearbeitet |
+| DAT | Medien, Alt-Texte, Dokumentarten, Dateigrundsätze | eingegangen 23.12., eingearbeitet |
+| PRO | Technik: Attribute, technische Datensätze, Grenzen | eingegangen 23.12., eingearbeitet |
+| SHOP | Shopzuordnung, Slugs, SEO-Felder, mehrsprachige Texte, Feed, Marktplätze | eingegangen 23.12., eingearbeitet |
+
+## 2. Vorlagen und Feldreferenz (E5, E6)
+
+Die Feldreferenz führt je Blatt jedes importierbare Feld mit Bezeichnung (de/en), Typ, Pflicht, zulässigen Werten oder
+Referenz, Verhalten einer leeren Zelle (CSV und Excel getrennt), Export, Beispiel und Hinweis. Nie importiert werden die
+Felder unter `excluded` (Mandant, Audit, Sperre, Löschung); `id` ist nur Prüfspalte. Felder ohne Nutzung in DEWAWI
+(eBay-/Amazon-Texte, `shoptitle`, `video`) stehen als `supported: false` in der Referenz, aber in keiner Vorlage.
+
+Vorlagen (CSV mit `;`, UTF-8; Excel mit den Blättern Artikel, Attribute, Optionen und Hilfe):
+
+| Vorlage | Spalten | Zweck |
+|---|---|---|
+| `items.csv` | häufige Stammdaten, Status, Marke/Baureihe (ID), Hersteller, Steuer, Einheit und Kategorie als Name bzw. Pfad | Artikel anlegen und pflegen |
+| `attributes.csv` | `sku`, `set`, `title`, `value`, `description`, `uom` | Attributliste je Artikel |
+| `options.csv` | `parentsku`, `sku`, `set`, `title`, `description`, `price`, Regeln | Optionsliste je Artikel |
+| `status.csv`, `status-date.csv` | `sku`, `lifecycle` (und `discontinuedate`) | nur Statuspflege, ändert nichts anderes |
+| `product-data.xlsx` | Artikel, Attribute, Optionen wie oben; Blatt Hilfe mit allen Feldern | Gesamtimport in einem Schritt mit Vorschau |
+
+Weitere Felder der Referenz dürfen ergänzt werden. Eine vorhandene leere Zelle ist ein Wert: nicht gepflegte Spalten aus
+der Datei löschen. Ausnahme Excel: leere Preis-, Einkaufspreis- und Steuerzellen behalten den gespeicherten Wert.
+
+Ablauf:
+
+1. Stammdaten vorher anlegen: Hersteller, Kategorien, Einheiten, Steuersätze, Marken, Baureihen. Der Import löst Namen
+   und Pfade nur auf und legt nie Stammdaten an.
+2. Excel: eine Datei mit allen Blättern hochladen, Vorschau prüfen, bestätigen. Platzhalter wie `#Kälteleistung#` im
+   Titel werden aus dem Attributblatt derselben Datei aufgelöst.
+3. CSV: Artikel, dann Attribute, dann Optionen. Titel mit Platzhaltern werden erst aufgelöst, wenn die Attribute
+   gespeichert sind; dafür die Artikeldatei danach noch einmal importieren.
+4. Statuswechsel mit `status.csv` oder `status-date.csv`: jede echte Änderung wird einmal protokolliert.
+5. Eine unveränderte Datei erneut zu importieren schreibt nichts.
+
+## 3. Rundlaufergebnisse (E7)
+
+Gelaufen am 23.12.2026 auf der Entwicklungslinie nach 1.2.2, isoliert über den gemeinsamen Testläufer:
+`python3 tests/items/attribute-import-db.py product-roundtrip-db.php` (eigene MariaDB, eigene Mandanten 21 und 22).
+Der Rundlauf importiert die Beispieldateien unverändert. Fälle, die schon bestehende Suiten abdecken, sind dort
+nachgewiesen und hier nur verwiesen.
+
+| Fall | Ergebnis | Nachweis |
+|---|---|---|
+| Neuanlage aus den Beispielen (CSV) | 4 Artikel, 7 Attribute, 6 Optionen; Hersteller, Kategoriepfade, Einheit, Steuer per Name aufgelöst | `product-roundtrip-db.php` |
+| Excel-Vorlage in einem Schritt | Vorschau ändert nichts; nach Bestätigung dieselben Werte wie der CSV-Weg | `product-roundtrip-db.php` |
+| Unveränderter Wiederimport (alle Beispieldateien, Excel) | 0 Schreibvorgänge, Tabellen unverändert, keine neue Statushistorie | `product-roundtrip-db.php` |
+| Leere Vorlagen (nur Kopfzeile) | abgelehnt als leere Datei, nichts geschrieben | `product-roundtrip-db.php` |
+| Feldänderung, Optionspreis | nur die geänderten Werte; Options-IDs bleiben | `product-roundtrip-db.php` |
+| Statuswechsel mit Auslaufdatum | genau ein Historieneintrag (Quelle `import`); Wiederholung schreibt nichts | `product-roundtrip-db.php`, `product-import-db.php` |
+| Marke/Baureihe | Statusvorlage lässt sie unverändert; leere `brandid`/`seriesid`-Zelle entfernt die Zuordnung | `product-roundtrip-db.php` |
+| Medien und Beziehungen erhalten | Medien ohne Medienspalten unverändert; Zubehör als Option bleibt; Artikelbeziehungen gibt es noch nicht (L2) | `product-roundtrip-db.php`, `product-import-db.php` |
+| Datenbankexport `item` → Import | die CSV des Datenbankexports (BOM, Formelschutz, alle Spalten) importiert als unverändert | `product-roundtrip-db.php` |
+| Export eines fremden Mandanten | Prüfspalte `id` lehnt die ganze Datei ab | `product-roundtrip-db.php` |
+| Mandantenfremde Referenzen | fremde Marke, Kategorie, Hersteller abgelehnt; nichts gespeichert | `product-roundtrip-db.php`, `product-import-db.php`, `item-master-data-db.php` |
+| Fehler und Dubletten | je Zeile/Zelle mit Grund; doppelte und mehrdeutige SKUs abgelehnt | `import-validation-db.php`, `product-import-db.php` |
+| Große Dateien | 12 000 Optionen: Erstimport 1,2 s, Wiederimport 0,7 s ohne Schreibvorgang, < 20 Lesezugriffe | `product-import-db.php` |
+| Dezimalwerte, Sonderzeichen | Komma/Punkt, 4 Stellen; Umlaute, `°`, Anführungszeichen und `;` im Text bleiben erhalten | `product-roundtrip-db.php`, `attribute-import-db.php` |
+| Abbruch und Wiederholung | eingespeiste Datenbankfehler rollen alles zurück; danach gelingt die Wiederholung | `product-import-db.php`, `product-excel-db.php` |
+| Mehrsprachigkeit | nicht prüfbar, nicht implementiert (L13) | – |
+
+Nicht verlustfrei: Der Datenbankexport von Attributen und Optionen liefert `parentid`/`atrsetid` statt Artikelnummer und
+Gruppe und ist so nicht wieder importierbar (L3). Texte, die mit `=`, `+`, `-` oder `@` beginnen, kommen aus dem
+Datenbankexport mit vorangestelltem `'` zurück (L5).
+
+## 4. Herstellerpaket (E8)
+
+Offen: Das zu prüfende Herstellerpaket liegt noch nicht vor. Die Prüfung erfolgt nur in einer isolierten Arbeitskopie
+gegen Feldreferenz und Vorlagen; berichtet werden nur zusammengefasste Ergebnisse ohne Preise oder vertrauliche Inhalte.
+
+## 5. Lückenliste
+
+Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in Stufe 1 umgesetzt. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte) und L16 (Medienmetadaten beim Ersetzen der Liste) sind inzwischen behoben und entfallen.
+
+| Nr | Lücke | Wirkung | Aufwand | Priorität | Abhängigkeit | Vorschlag |
+|---|---|---|---|---|---|---|
+| L1 | Marke und Baureihe nur per ID (Z-03) | externe Daten nennen Namen; IDs sind mandantenspezifisch | 1 PT | hoch | D4 (laut Z-03) | Aliase `brand` (Name) und `series` (Titel) wie `manufacturer`; nicht zusammen mit der ID-Spalte |
+| L2 | Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil) | ausgelaufene Artikel ohne Verweis auf Nachfolger | 3–5 PT | hoch | D4 (Datenmodell), Schema | Blatt `relations` ([Vorschlag](templates/proposal/relations.csv)), Liste je `sku` und Art ersetzen; Ersatz nur nach Freigabe durch eine Person, „ähnlich“ nie importieren |
+| L3 | Kein Export im Vorlagenformat | kein verlustfreier Rundlauf für Attribute und Optionen; IDs statt Namen | 3 PT | hoch | EXP | Export „Produktdaten“ mit genau den Spalten der Vorlagen (Namen, Pfade, `set`, `parentsku`), CSV und Excel |
+| L4 | Medien nur als nummerierte Spalten; eine leere `imageurl`-Zelle leert die Bildliste | Datenverlust bei unvollständigen Dateien | 2 PT | mittel | DAT, Entscheidung (Koordination) | eigene Liste `media` ([Vorschlag](templates/proposal/media.csv)); leere Zelle ohne Wirkung, Leeren nur ausdrücklich |
+| L5 | Formelschutz-Umkehr fehlt; der CSV-Leser erwartet `\` als Escape-Zeichen, die Exporte schreiben RFC 4180 ohne | Texte mit `=+-@` am Anfang erhalten beim Rundlauf ein `'`; ein Wert mit `\"` aus einem Export wird als fehlerhafte CSV abgelehnt (nichts verschoben) | 1–2 PT | mittel | EXP, SEC | Formatkennung im Export; nur mit Kennung entfernt der Import das `'` (symmetrisch, Kennung ändert nur die Dekodierung); Leser ohne Escape-Zeichen, mit Test für ältere Dateien |
+| L6 | Unterlagen (Datenblatt, Anleitung …) nicht zuordenbar | Dokumente nur von Hand je Artikel | 2–3 PT | mittel | DAT | Liste `documents` ([Vorschlag](templates/proposal/documents.csv)) ordnet vorhandene Unterlagen zu; nie öffentliche URLs, Dateien nie aus dem Import |
+| L7 | CSV ohne Vorschau | Änderungen erst nach dem Import sichtbar | 2 PT | mittel | – | CSV über dieselbe Vorschau und Bestätigung wie Excel führen |
+| L8 | Kein bewusstes Leeren | CSV: leer = leeren, auch Preise; ganze Attribut-/Optionsliste nicht leerbar | 1–2 PT | mittel | Entscheidung (Nutzer) | Excel-Schutz für CSV übernehmen; `import_action=clear` je Liste |
+| L9 | Vorschau zeigt Slug- und Weiterleitungsänderungen nicht | Shop-Adresse ändert sich unerwartet | 1 PT | niedrig | SHOP | Änderung der Shopkategorie in der Vorschau mit alter und neuer Adresse |
+| L11 | Attribut-CSV meldet alle Zeilen als angelegt | irreführende Rückmeldung | 0,5 PT | niedrig | – | angelegt, geändert, unverändert wie beim Artikelimport melden |
+| L12 | Platzhalter im CSV-Ablauf erst nach dem Attributimport | zweiter Artikelimport nötig | 0,5 PT | niedrig | – | dokumentiert (Abschnitt 2); optional Hinweis im Ergebnis |
+| L13 | Mehrsprachigkeit | Texte nur je Website/Artikel | offen | mittel | W-02, Schema | nach `docs/site-languages.md` |
+| L14 | Neue Felder: Listenpreis, Preisgültigkeit, Staffeln, Meta-Titel/-Beschreibung, Modell, historische Nummern, Varianten, typisierte Attribute | nicht abbildbar | je 1–5 PT | offen | Schema (nicht freigegeben) | einzeln entscheiden |
+| L15 | GTIN-Prüfziffer nicht geprüft | Tippfehler unbemerkt | 0,5 PT | niedrig | – | Prüfziffer als Hinweis, nicht als Fehler |
+| L17 | Artikel-Downloads im Shop nicht sichtbar | importierte Downloads ohne Wirkung | – | mittel | DAT | angekündigt (DAT) |
+| L18 | CSV überspringt unbekannte oder nicht importierbare Spalten still (z. B. `quantity`, `tags` der Exportliste); Excel meldet sie | Tippfehler in Spaltennamen bleiben unbemerkt | 0,5–1 PT | mittel | – | unbekannte Spalten als Hinweis melden wie Excel, ohne den Import abzulehnen |
+| L19 | Bestand und Tags nicht über den Stammdatenimport | – | – | Regel | ART (Z-01) | bleibt so: Bestand ändert sich nur über Lagerbuchungen, nie über den Artikelimport; Tags über die Artikelpflege |
