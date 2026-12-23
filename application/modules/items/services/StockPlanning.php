@@ -309,6 +309,111 @@ class Items_Service_StockPlanning
 		if(!$contact) throw new InvalidArgumentException('ITEMS_PLANNING_INVALID_CONTACT');
 	}
 
+	public const REFERENCE_LIMIT = 20;
+
+	/**
+	 * Stock planning of documents for other pages (one source with the item's availability tab). $refs: "module:type" =>
+	 * [document id => number] for 'sales:salesorder' and 'purchases:purchaseorder', ids the caller already resolved with
+	 * view permission. Reads in the tenant this service was built for (the owner of items); null without the permission
+	 * to view stock planning or without a reference. Returns:
+	 * - entries: draft, planned and completed entries of the references, open before completed, by date, at most
+	 *   REFERENCE_LIMIT; total counts all. A planned reservation with a remaining quantity carries its availability.
+	 * - stock: per item and warehouse of the entries the stock as on the item page (physical, reserved, free), the open
+	 *   receipts split into planned (date not confirmed) and confirmed, the quantity already received of partly received
+	 *   ones, and for the remaining quantity of the documents' planned reservations the shortage and earliest date.
+	 *   Only receipts with a confirmed date count towards the earliest date. Quantities in the item's unit.
+	 * - unplanned: the references without any entry ("module:type" => [id => number]).
+	 */
+	public function forReferences(array $refs, string $today): ?array
+	{
+		$permission = new DEEC_Permission((array)Zend_Registry::get('User'));
+		if(!$permission->hasActionPermission('items', 'stockplanning', 'view')) return null;
+		$this->validateDate($today);
+		$refs = array_map(static fn($numbers) => array_filter((array)$numbers, static fn($id) => (int)$id > 0, ARRAY_FILTER_USE_KEY),
+			array_intersect_key($refs, ['sales:salesorder' => true, 'purchases:purchaseorder' => true]));
+		// Documents the user may not view stay out even if a caller passes them.
+		$refs = array_filter($refs, static function($numbers, $key) use ($permission) {
+			[$module, $type] = explode(':', $key);
+			return $numbers && $permission->hasActionPermission($module, $type, 'view');
+		}, ARRAY_FILTER_USE_BOTH);
+		if(!$refs) return null;
+
+		$db = $this->_planningDb->getAdapter();
+		$conditions = [];
+		foreach($refs as $key => $numbers) {
+			[$module, $type] = explode(':', $key);
+			$conditions[] = $db->quoteInto('(s.referencemodule = ' . $db->quote($module) . ' AND s.referencetype = ' . $db->quote($type) . ' AND s.referenceid IN (?))', array_map('intval', array_keys($numbers)));
+		}
+		$owner = $this->_planningDb->getClientId();
+		// Only entries of an item of the owner tenant; the warehouse of the same tenant, if any.
+		$select = $db->select()->from(['s' => 'stockplanning'], ['id', 'type', 'status', 'itemid', 'warehouseid', 'quantity', 'fulfilled', 'planningdate', 'dateconfirmed',
+				'referencemodule', 'referencetype', 'referenceid', 'referencepositionid'])
+			->join(['i' => 'item'], 'i.id = s.itemid AND i.clientid = s.clientid AND i.deleted = 0', ['sku', 'itemtitle' => 'title'])
+			->joinLeft(['w' => 'warehouse'], 'w.id = s.warehouseid AND w.clientid = s.clientid', ['warehouse' => 'title'])
+			->where('s.clientid = ?', $owner)->where('s.deleted = 0')->where('s.status IN (?)', ['draft', 'planned', 'completed'])->where('(' . implode(' OR ', $conditions) . ')');
+
+		$planned = [];
+		foreach($db->fetchAll((clone $select)->reset(Zend_Db_Select::COLUMNS)->reset(Zend_Db_Select::ORDER)->columns(['s.referencemodule', 's.referencetype', 's.referenceid'])->distinct()) as $row) {
+			$planned[$row['referencemodule'] . ':' . $row['referencetype']][(int)$row['referenceid']] = true;
+		}
+		$unplanned = [];
+		foreach($refs as $key => $numbers) if($missing = array_diff_key($numbers, $planned[$key] ?? [])) $unplanned[$key] = $missing;
+		$total = (int)$db->fetchOne((clone $select)->reset(Zend_Db_Select::COLUMNS)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
+		if(!$total) return ['total' => 0, 'entries' => [], 'stock' => [], 'unplanned' => $unplanned];
+
+		$rows = $db->fetchAll($select->order(new Zend_Db_Expr("s.status = 'completed'"))->order(new Zend_Db_Expr('s.planningdate IS NULL'))->order('s.planningdate ASC')->order('s.id ASC')->limit(self::REFERENCE_LIMIT));
+		$entries = $stock = [];
+		foreach($rows as $row) {
+			$key = $row['referencemodule'] . ':' . $row['referencetype'];
+			foreach(['id', 'itemid', 'warehouseid', 'referenceid', 'referencepositionid'] as $field) $row[$field] = (int)$row[$field];
+			foreach(['quantity', 'fulfilled'] as $field) $row[$field] = (float)$row[$field];
+			$row['warehouse'] = (string)$row['warehouse'];
+			$remaining = max(0.0, round($row['quantity'] - $row['fulfilled'], 4));
+			$row += ['number' => (int)($refs[$key][$row['referenceid']] ?? 0), 'remaining' => $remaining,
+				'partial' => $row['fulfilled'] > 0 && $remaining > 0, 'availability' => null];
+			$date = (string)($row['planningdate'] ?? '');
+			$date = $date !== '' && $date > $today ? $date : $today;
+			if($row['status'] === 'planned' && $remaining > 0 && $row['type'] === 'reservation' && $row['warehouse'] !== '') {
+				$availability = $this->getAvailability($row['itemid'], $row['warehouseid'], $date, $remaining, $row['id']);
+				$row['availability'] = ['shortage' => (float)$availability['shortage'], 'earliestDate' => $availability['earliestDate']];
+			}
+			if($row['warehouse'] !== '') {
+				$pair = $row['itemid'] . ':' . $row['warehouseid'];
+				$stock[$pair] ??= ['itemid' => $row['itemid'], 'warehouseid' => $row['warehouseid'], 'sku' => $row['sku'], 'itemtitle' => $row['itemtitle'],
+					'warehouse' => $row['warehouse'], 'reservations' => [], 'requested' => 0.0, 'date' => $today];
+				if($row['availability'] !== null) {
+					$stock[$pair]['reservations'][$row['id']] = true;
+					$stock[$pair]['requested'] += $remaining;
+					$stock[$pair]['date'] = max($stock[$pair]['date'], $date);
+				}
+			}
+			$entries[] = $row;
+		}
+
+		foreach($stock as &$values) {
+			$current = $this->_stockDb->getByItemWarehouse($values['itemid'], $values['warehouseid']);
+			$events = $this->_planningDb->getOpenEvents($values['itemid'], $values['warehouseid']);
+			$values += ['physical' => (float)$current['quantity'], 'reserved' => (float)$current['reserved'], 'free' => (float)$current['quantity'] - (float)$current['reserved'],
+				'incoming_planned' => 0.0, 'incoming_confirmed' => 0.0, 'incoming_partial' => 0.0, 'shortage' => 0.0, 'earliestDate' => null];
+			foreach($events as $event) {
+				if($event['type'] !== 'incoming') continue;
+				$values[empty($event['dateconfirmed']) ? 'incoming_planned' : 'incoming_confirmed'] += (float)$event['remaining'];
+				$values['incoming_partial'] += (float)$event['fulfilled'];
+			}
+			// The documents' own reservations are what is asked for, so they do not count against it.
+			if($values['requested'] > 0) {
+				$others = array_filter($events, static fn(array $event) => !isset($values['reservations'][(int)$event['id']]));
+				$availability = $this->calculateAvailability($values['physical'], $others, $values['date'], $values['requested']);
+				$values['shortage'] = (float)$availability['shortage'];
+				$values['earliestDate'] = $availability['earliestDate'];
+			}
+			unset($values['reservations']);
+		}
+		unset($values);
+
+		return ['total' => $total, 'entries' => $entries, 'stock' => array_values($stock), 'unplanned' => $unplanned];
+	}
+
 	// Numbers of the referenced orders the user may view: "module:type:id" => number (0 for an order without number yet).
 	public function referenceNumbers(array $rows): array
 	{
