@@ -15,7 +15,7 @@ $enabledIds = $hiddenIds = [];
 foreach([1, 0] as $enabled) for($index = 0; $index < 26; $index++) {
 	$sku = 'EXPOSURE-'.$enabled.'-'.$index;
 	$adapter->insert('item', ['sku' => $sku, 'title' => 'Exposurefixture '.$index, 'clientid' => 7, 'catid' => 0, 'shopid' => 1, 'shopcatid' => 108,
-		'shopenabled' => $enabled, 'price' => 10, 'currency' => 'EUR']);
+		'shopenabled' => $enabled, 'price' => 10, 'currency' => 'EUR', 'taxid' => 1]);
 	$id = (int)$adapter->lastInsertId();
 	// A picture makes the product a feed entry; the download serves the public download reference checks.
 	$adapter->insert('media', ['parentid' => $id, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => $sku.'.png', 'clientid' => 7]);
@@ -23,6 +23,15 @@ foreach([1, 0] as $enabled) for($index = 0; $index < 26; $index++) {
 	if($enabled) $enabledIds[] = $id; else $hiddenIds[] = $id;
 	$slugDb->saveSlug('shops', 'item', 1, 108, $id, strtolower($sku));
 }
+// A public product without a valid tax rate (VAT 1 of product-import-db.php is the tenant's only rate): it stays
+// reachable but has no gross price, so the product feed leaves it out.
+$adapter->insert('category', ['id' => 109, 'parentid' => 0, 'shopid' => 1, 'type' => 'shop', 'title' => 'Untaxed fixtures', 'activated' => 1, 'clientid' => 7]);
+$slugDb->saveSlug('shops', 'category', 1, 0, 109, 'untaxed-fixtures');
+$adapter->insert('item', ['sku' => 'UNTAXED-1', 'title' => 'Untaxed product', 'clientid' => 7, 'catid' => 0, 'shopid' => 1, 'shopcatid' => 109,
+	'shopenabled' => 1, 'price' => 10, 'currency' => 'EUR', 'taxid' => null]);
+$untaxedId = (int)$adapter->lastInsertId();
+$adapter->insert('media', ['parentid' => $untaxedId, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => 'UNTAXED-1.png', 'clientid' => 7]);
+$slugDb->saveSlug('shops', 'item', 1, 109, $untaxedId, 'untaxed-1');
 checkImport($publicDb->countItemsByCategory(108) === 26, 'Public category counts include disabled products');
 $first = $publicDb->getItemsByCategory(108, ['order' => 'title', 'sort' => 'ASC', 'limit' => 25])->toArray();
 $last = $publicDb->getItemsByCategory(108, ['order' => 'title', 'sort' => 'ASC', 'limit' => 25, 'offset' => 25])->toArray();

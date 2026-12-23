@@ -61,6 +61,9 @@ with (work/'public-visibility-http.log').open('w+') as log:
         check(status == 200 and 'exposure-1-1<' in body and 'exposure-0-' not in body, 'HTTP sitemap visibility failed')
         status, body, _ = request('products.xml')
         check(status == 200 and 'EXPOSURE-1-1' in body and 'EXPOSURE-0-' not in body and 'EXPOSURE-1-0<' not in body, 'HTTP feed visibility failed: '+body[:300])
+        # A public product without a valid tax rate has no gross price: reachable, but not in the feed.
+        untaxed = request('sku/UNTAXED-1')
+        check(untaxed[0] == 200 and json.loads(untaxed[1])['sku'] == 'UNTAXED-1' and 'UNTAXED-1' not in body, 'Product without tax rate hidden or listed in the feed')
         sql("UPDATE item SET shopenabled=0 WHERE sku='EXPOSURE-1-1'")
         check(request('product/'+enabled_id)[0] == 404, 'Previously fetched product remained public')
         check(json.loads(request('search?q=exposurefixture&type=item')[1])['total'] == 24, 'HTTP search reused stale results')
