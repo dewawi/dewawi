@@ -149,6 +149,43 @@ checkImport(count($mediaDb->getMediaByContext('items', 'item', 50, 'image')) ===
 productCsv($itemDb, "sku;media1url\nPRODUCT;\n");
 checkImport(count($mediaDb->getMediaByContext('items', 'item', 50)) === 0, 'Explicit empty download list failed');
 
+// Image and download lists by mode, as the preview passes them: add keeps unlisted entries, replace makes the list exact.
+function productModes(string $csv, array $modes, array $clear = []): array
+{
+	global $adapter, $itemDb;
+	$stream = fopen('php://temp', 'w+');
+	fwrite($stream, $csv);
+	rewind($stream);
+	$rows = Items_Service_CsvImport::read($stream, ';', '"', ['sku']);
+	fclose($stream);
+	return Items_Service_CsvImport::transaction($adapter, 7, $itemDb->importTables($rows), static function() use ($adapter, $itemDb, $rows, $modes, $clear) {
+		$prepared = $itemDb->prepareImport($rows, [], null, null, false, $modes, $clear);
+		$identities = [];
+		return [$prepared[0][4]['media'], $itemDb->saveImport($prepared, $rows, $identities, $modes)];
+	});
+}
+$activeMedia = static fn(string $type): array => array_map(static fn(array $row): array => [$row['url'], $row['title'], (int)$row['ordering']], $adapter->fetchAll("SELECT url, title, ordering FROM media WHERE parentid = 50 AND clientid = 7 AND type = ? AND deleted = 0 ORDER BY ordering, id", [$type]));
+$counts = static fn(int $added, int $updated, int $unchanged, int $kept, int $removed): array => ['added' => $added, 'updated' => $updated, 'unchanged' => $unchanged, 'kept' => $kept, 'removed' => $removed];
+productCsv($itemDb, "sku;image1url;image1title;image2url;image3url;media1url;media1title\nPRODUCT;1.png;One;2.png;3.png;manual.pdf;Manual\n");
+[$plan] = productModes("sku;image1url;image2url\nPRODUCT;2.png;4.png\n", ['images' => 'add']);
+checkImport($plan === ['images' => $counts(1, 0, 1, 2, 0)] && $activeMedia('image') === [['1.png', 'One', 1], ['2.png', '', 2], ['3.png', '', 3], ['4.png', '', 4]] && $activeMedia('download') === [['manual.pdf', 'Manual', 1]], 'Adding images replaced the list, moved a kept image or did not append at the end: '.json_encode([$plan, $activeMedia('image')]));
+$writes = $adapter->writes;
+[$plan, $result] = productModes("sku;image1url;image1title;image2url\nPRODUCT;1.png;;4.png\n", ['images' => 'add']);
+checkImport($plan === ['images' => $counts(0, 0, 2, 2, 0)] && $result['unchanged'] === 1 && $adapter->writes === $writes && $activeMedia('image')[0] === ['1.png', 'One', 1], 'An empty title cell or an identical added list changed data: '.json_encode($plan));
+[$plan] = productModes("sku;image1url;image1title\nPRODUCT;1.png;\n", ['images' => 'add'], ['image1title']);
+checkImport($plan === ['images' => $counts(0, 1, 0, 3, 0)] && $activeMedia('image')[0] === ['1.png', '', 1], 'A cleared title column did not clear the stored title');
+[$plan] = productModes("sku;image1url;image1ordering;media1url;media1title\nPRODUCT;4.png;0;manual.pdf;Handbook\n", ['images' => 'add', 'downloads' => 'add']);
+checkImport($plan === ['images' => $counts(0, 1, 0, 3, 0), 'downloads' => $counts(0, 1, 0, 0, 0)] && $activeMedia('image')[0] === ['4.png', '', 0] && $activeMedia('download') === [['manual.pdf', 'Handbook', 1]], 'An explicit order or a download title in mode add was ignored');
+[$plan, $result] = productModes("sku;image1url\nPRODUCT;\n", []);
+checkImport($plan === ['images' => $counts(0, 0, 0, 4, 0)] && $result['unchanged'] === 1 && count($activeMedia('image')) === 4, 'An empty image column without a mode removed images');
+$adapter->insert('media', ['parentid' => 50, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => '3.png', 'ordering' => 9, 'clientid' => 7]);
+$mediaBefore = count($adapter->fetchAll('SELECT id FROM media'));
+[$plan] = productModes("sku;image1url;image2url\nPRODUCT;3.png;2.png\n", ['images' => 'replace']);
+checkImport($plan === ['images' => $counts(0, 1, 1, 0, 3)] && $activeMedia('image') === [['3.png', '', 1], ['2.png', '', 2]] && $activeMedia('download') === [['manual.pdf', 'Handbook', 1]] && count($adapter->fetchAll('SELECT id FROM media')) === $mediaBefore && is_file($images.'/1.png') && is_file($images.'/4.png'), 'Replacing images did not hide unlisted entries and duplicates, touched downloads or deleted rows or files: '.json_encode([$plan, $activeMedia('image')]));
+[$plan] = productModes("sku;media1url\nPRODUCT;\n", ['images' => 'add', 'downloads' => 'replace']);
+checkImport($plan === ['downloads' => $counts(0, 0, 0, 0, 1)] && $activeMedia('download') === [] && count($activeMedia('image')) === 2, 'An empty download list in mode replace did not remove only the downloads');
+productCsv($itemDb, "sku;image1url\nPRODUCT;\n");
+
 $new = "\xEF\xBB\xBFtitle;sku;Typ;price;dewawidiscount;quantityreminder;currency;manufacturer;deliverytime;image1url;image1title;media1url\n#Typ# #sku#;NEW;Device;12,50;10;0;EUR (€);Maker;In stock;1.png;#sku# image;manual.pdf\n;;;;;;;;;;;\n";
 productCsv($itemDb, $new);
 $newItem = $itemDb->getItemBySKU('NEW');

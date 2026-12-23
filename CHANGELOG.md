@@ -25,6 +25,10 @@ ersten Migration.
   Transaktion. Die Vorschau zählt neue, geänderte und unveränderte Artikel, Attribute und Optionen und meldet
   Spalten, die der Import nicht kennt; Spaltennamen gelten unabhängig von Groß-/Kleinschreibung. Der Attributimport
   meldet unveränderte Zeilen nicht mehr als angelegt ([docs/product-data/README.md](docs/product-data/README.md)).
+- Artikelimport: Bild- und Download-Listen lassen sich intern je Liste ergänzen oder ersetzen. Beim Ergänzen bleiben
+  nicht aufgeführte Einträge stehen, neue kommen ans Ende und leere Titel lassen den gespeicherten Titel stehen; der
+  Plan zählt hinzugefügte, geänderte, unveränderte, behaltene und entfernte Einträge für die Vorschau. CSV- und
+  Excel-Import ersetzen die Listen weiterhin vollständig, bis die Vorschau die Wahl anbietet. <!-- intern -->
 - Zusammenhang auf Vorgangs-, Beleg- und Aufgabenseiten, Abschnitt *Lager*: Je Artikel und Lager stehen jetzt
   Bestand, reservierte und freie Menge, der Bedarf des Vorgangs, bestätigte und geplante Zuläufe sowie bereits
   erhaltene Teilmengen, mit denselben Werten wie im Reiter *Bestand & Verfügbarkeit* des Artikels. Fehlmenge und

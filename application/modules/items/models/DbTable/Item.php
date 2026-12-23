@@ -24,6 +24,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	const LIFECYCLES = ['in_development', 'active', 'phasing_out', 'discontinued', 'archived'];
 
 	const LIFECYCLE_SOURCES = ['ui', 'import'];
+	// The import lists of the media types, as the modes of the preview name them.
+	private const MEDIA_LISTS = ['image' => 'images', 'download' => 'downloads'];
 
 	protected $_date = null;
 
@@ -72,7 +74,10 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$validation = $validation ?? new Items_Service_ImportValidation();
 		$rows = Items_Service_CsvImport::read($stream, $separator, $enclosure, ['sku'], $validation);
 		return Items_Service_CsvImport::transaction($this->getAdapter(), $this->getClientId(), $this->importTables($rows), function() use ($rows, $validation, $existing) {
-			return $this->saveImport($this->prepareImport($rows, [], $validation, null, $existing), $rows);
+			$identities = [];
+			// The CSV contract before the preview: delivered lists replace the stored ones and empty cells clear.
+			$modes = ['images' => 'replace', 'downloads' => 'replace'];
+			return $this->saveImport($this->prepareImport($rows, [], $validation, null, $existing, $modes), $rows, $identities, $modes);
 		});
 	}
 
@@ -98,7 +103,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	// cells of new items use the default tax rate and new items need a title. Without $keep the CSV contract stays unchanged.
 	// Each existing item gets a change plan so that the preview can show it and unchanged items are not written.
 	// With $existing rows of unknown SKUs are errors instead of new items. An id column only confirms the item of the SKU.
-	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, ?array $keep = null, bool $existing = false): array
+	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, ?array $keep = null, bool $existing = false, array $modes = [], ?array $clear = null): array
 	{
 		$adapter = $this->getAdapter();
 		$clientId = $this->getClientId();
@@ -209,7 +214,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if(!$validation->failed($row, 'shopid') && !$validation->failed($row, 'shopcatid') && !$validation->failed($row, 'shopcategory') && !$validation->failed($row, 'shopenabled') && !$validation->failed($row, 'sku')) {
 				$data = $validation->capture($row, 'shopid', fn() => (new Items_Service_ShopAssignment($clientId, $adapter))->normalize($data, $item ?: [])) ?? $data;
 			}
-			$media = $this->importMedia($row, $mediaColumns, $clientId, $line, $validation);
+			$media = $this->importMedia($row, $mediaColumns, $clientId, $line, $validation, $clear);
 			$listing = null;
 			if(array_key_exists('ebayuserid', $row) && $row['ebayuserid'] !== '') {
 				$listing = [];
@@ -217,7 +222,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				foreach(['ebaycategory1' => 'category1', 'ebaycategory2' => 'category2', 'ebaystorecategory1' => 'ebaystorecategory1', 'ebaystorecategory2' => 'ebaystorecategory2'] as $source => $target) if(isset($row[$source])) $listing[$target] = $row[$source];
 				$listing = $validation->fields($listing, Items_Service_CsvImport::columns($adapter, 'ebaylisting'), $row);
 			}
-			$plan = $item ? $this->importChanges($item, $data, $columns, $media, $listing, $row) + ['kept' => $kept, 'line' => $line] : null;
+			$plan = $item ? $this->importChanges($item, $data, $columns, $media, $listing, $row, $modes) + ['kept' => $kept, 'line' => $line] : null;
 			$prepared[] = [$item, $data, $media, $listing, $plan];
 			$validation->checked($row);
 		}
@@ -226,7 +231,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		return $prepared;
 	}
 
-	public function saveImport(array $prepared, array $rows, array &$identities = []): array
+	public function saveImport(array $prepared, array $rows, array &$identities = [], array $modes = []): array
 	{
 		Items_Service_CsvImport::requireTransaction($this->getAdapter());
 		$adapter = $this->getAdapter();
@@ -257,21 +262,11 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				$shopId = !empty($shop['shopcatid']) ? (int)$shop['shopid'] : 0;
 				$slugDb->saveSlug('shops', 'item', $shopId, (int)($shop['shopcatid'] ?? 0), $id, !$slug || empty($slug['slug']) ? $data['sku'] : null);
 			}
-			// A file that stays listed keeps its row with id, description and target; unlisted rows are only soft-deleted.
-			foreach($media as $type => $entries) {
-				$stored = $obsolete = [];
-				foreach($mediaDb->getMediaByContext('items', 'item', $id, $type) as $row) {
-					if(isset($stored[$row['url']])) $obsolete[] = $row;
-					else $stored[$row['url']] = $row;
-				}
-				foreach($entries as $entry) {
-					$row = $stored[$entry['url']] ?? null;
-					unset($stored[$entry['url']]);
-					if(!$row) $mediaDb->create($entry + ['parentid' => $id, 'module' => 'items', 'controller' => 'item', 'type' => $type]);
-					elseif((string)$row['title'] !== (string)$entry['title'] || (int)$row['ordering'] !== (int)$entry['ordering']) $mediaDb->updateById((int)$row['id'], ['title' => $entry['title'], 'ordering' => $entry['ordering']]);
-				}
-				foreach(array_merge(array_values($stored), $obsolete) as $row) $mediaDb->updateById((int)$row['id'], ['deleted' => 1]);
-				$result['replaced']++;
+			foreach($this->mediaPlan($id, $media, $modes) as $type => $plan) {
+				foreach($plan['create'] as $entry) $mediaDb->create($entry + ['parentid' => $id, 'module' => 'items', 'controller' => 'item', 'type' => $type]);
+				foreach($plan['update'] as $mediaId => $fields) $mediaDb->updateById($mediaId, $fields);
+				foreach($plan['delete'] as $mediaId) $mediaDb->updateById($mediaId, ['deleted' => 1]);
+				if($plan['create'] || $plan['update'] || $plan['delete']) $result['replaced']++;
 			}
 			if($listing !== null) {
 				$listingDb = (new Ebay_Model_DbTable_Listing(['db' => $adapter]))->setClientId($clientId);
@@ -283,7 +278,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	}
 
 	// Changed stored values of an existing item; NULL and '' are the same empty text, decimals compare as numbers.
-	protected function importChanges(array $item, array $data, array $columns, array $media, ?array $listing, array $row): array
+	protected function importChanges(array $item, array $data, array $columns, array $media, ?array $listing, array $row, array $modes = []): array
 	{
 		$changes = [];
 		foreach(array_intersect_key($data, $columns) as $field => $value) {
@@ -295,12 +290,10 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if(!$same) $changes[$field] = [$old, $value];
 		}
 		$unchanged = !$changes && $listing === null;
-		foreach($media as $type => $entries) {
-			$stored = $this->getAdapter()->fetchAll('SELECT url, title, ordering FROM media WHERE parentid = ? AND clientid = ? AND module = ? AND controller = ? AND type = ? AND deleted = 0 ORDER BY ordering, id', [$item['id'], $this->getClientId(), 'items', 'item', $type]);
-			$normalize = static fn(array $list): array => array_map(static fn($entry) => [(string)$entry['url'], (string)$entry['title'], (int)$entry['ordering']], $list);
-			$incoming = $normalize($entries);
-			usort($incoming, static fn($a, $b) => $a[2] <=> $b[2]);
-			if($incoming !== $normalize($stored)) $unchanged = false;
+		$mediaCounts = [];
+		foreach($this->mediaPlan((int)$item['id'], $media, $modes) as $type => $plan) {
+			$mediaCounts[self::MEDIA_LISTS[$type]] = array_intersect_key($plan, array_flip(['added', 'updated', 'unchanged', 'kept', 'removed']));
+			if($plan['added'] || $plan['updated'] || $plan['removed']) $unchanged = false;
 		}
 		// Shop columns also repair a missing or outdated slug of an otherwise unchanged item.
 		if($unchanged && array_intersect(['shopid', 'shopcatid', 'shopcategory'], array_keys($row))) {
@@ -308,7 +301,48 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			$shopId = !empty($item['shopcatid']) ? (int)$item['shopid'] : 0;
 			if($shopId ? !$slug || empty($slug['slug']) || (int)$slug['shopid'] !== $shopId || (int)$slug['parentid'] !== (int)$item['shopcatid'] : (bool)$slug) $unchanged = false;
 		}
-		return ['changes' => $changes, 'unchanged' => $unchanged];
+		return ['changes' => $changes, 'unchanged' => $unchanged, 'media' => $mediaCounts];
+	}
+
+	/**
+	 * What an import does to the image and download lists of an item, for the preview and for saving alike. In mode add
+	 * (the default) the listed files are added or updated and every other entry stays; in mode replace the list becomes
+	 * exactly the delivered one, so an empty list removes all entries. A listed file keeps its row with description and
+	 * target. An empty title leaves the stored one; an empty order keeps the position in mode add, where a new entry goes
+	 * to the end, and follows the column in mode replace. Removed entries are only hidden, files are never deleted.
+	 */
+	private function mediaPlan(int $id, array $media, array $modes): array
+	{
+		$plans = [];
+		foreach($media as $type => $entries) {
+			$replace = ($modes[self::MEDIA_LISTS[$type]] ?? 'add') === 'replace';
+			$stored = $duplicates = [];
+			$rows = $this->getAdapter()->fetchAll('SELECT id, url, title, ordering FROM media WHERE parentid = ? AND clientid = ? AND module = ? AND controller = ? AND type = ? AND deleted = 0 ORDER BY ordering, id', [$id, $this->getClientId(), 'items', 'item', $type]);
+			foreach($rows as $row) {
+				if(isset($stored[$row['url']])) $duplicates[] = $row;
+				else $stored[$row['url']] = $row;
+			}
+			$next = max([0, ...array_map('intval', array_column($rows, 'ordering'))]) + 1;
+			$plan = ['create' => [], 'update' => [], 'delete' => [], 'added' => 0, 'updated' => 0, 'unchanged' => 0, 'kept' => 0, 'removed' => 0];
+			foreach($entries as $entry) {
+				$row = $stored[$entry['url']] ?? null;
+				unset($stored[$entry['url']]);
+				$title = $entry['title'] ?? ($row ? (string)$row['title'] : '');
+				$ordering = $replace || $entry['explicit'] ? (int)$entry['ordering'] : ($row ? (int)$row['ordering'] : $next++);
+				if(!$row) {
+					$plan['create'][] = ['url' => $entry['url'], 'title' => $title, 'ordering' => $ordering];
+					$plan['added']++;
+				} elseif((string)$row['title'] !== $title || (int)$row['ordering'] !== $ordering) {
+					$plan['update'][(int)$row['id']] = ['title' => $title, 'ordering' => $ordering];
+					$plan['updated']++;
+				} else $plan['unchanged']++;
+			}
+			$rest = [...array_values($stored), ...$duplicates];
+			if($replace) $plan['delete'] = array_map(static fn($row) => (int)$row['id'], $rest);
+			$plan[$replace ? 'removed' : 'kept'] = count($rest);
+			$plans[$type] = $plan;
+		}
+		return $plans;
 	}
 
 	protected function importReference(array $references, string $label, string $value, int $line, string $field): int
@@ -332,7 +366,9 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		return $parent;
 	}
 
-	protected function importMedia(array $row, array $columns, int $clientId, int $line, ?Items_Service_ImportValidation $validation = null): array
+	// The delivered image and download entries. An empty title is null (keep the stored one) unless its column is in
+	// $clear; without $clear (the CSV contract before the preview) empty titles clear.
+	protected function importMedia(array $row, array $columns, int $clientId, int $line, ?Items_Service_ImportValidation $validation = null, ?array $clear = null): array
 	{
 		$media = [];
 		foreach(['image' => ['image', 'images'], 'media' => ['download', 'downloads']] as $prefix => [$type, $directory]) {
@@ -356,8 +392,10 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 					if($type === 'image' && !str_starts_with((string)(new finfo(FILEINFO_MIME_TYPE))->file($file), 'image/')) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid image file ('.$field.')', 'media_type', $field);
 					if(isset($seen[$file])) throw new Items_Service_ImportValueError('CSV row '.$line.': duplicate '.$type.' reference ('.$field.')', 'media_duplicate', $field);
 					$seen[$file] = true;
-					$entry = ['url' => $url, 'title' => $row[$prefix.$index.'title'] ?? '', 'ordering' => isset($row[$prefix.$index.'ordering']) && $row[$prefix.$index.'ordering'] !== '' ? $row[$prefix.$index.'ordering'] : ($index === '' ? count($media[$type]) + 1 : $index)];
-					$entry = Items_Service_CsvImport::values($entry, $columns, $line);
+					$title = $row[$prefix.$index.'title'] ?? '';
+					$explicit = ($row[$prefix.$index.'ordering'] ?? '') !== '';
+					$entry = ['url' => $url, 'title' => $title !== '' || $clear === null || in_array($prefix.$index.'title', $clear, true) ? $title : null, 'ordering' => $explicit ? $row[$prefix.$index.'ordering'] : ($index === '' ? count($media[$type]) + 1 : $index)];
+					$entry = Items_Service_CsvImport::values($entry, $columns, $line) + ['explicit' => $explicit];
 					if($entry['ordering'] < 0) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid media ordering', 'media_order', $prefix.$index.'ordering');
 					$media[$type][] = $entry;
 				} catch(Items_Service_ImportValueError $e) {

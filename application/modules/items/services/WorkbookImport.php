@@ -8,6 +8,8 @@ class Items_Service_WorkbookImport
 	const PROTECTED = ['price', 'cost', 'taxid'];
 	// Protected fields whose empty cells clear stored values when chosen for the preview; the tax rate is never cleared.
 	const CLEARABLE = ['price', 'cost'];
+	// Workbook image and download lists replace the stored ones until the preview offers a choice.
+	const MEDIA_MODES = ['images' => 'replace', 'downloads' => 'replace'];
 	const FINANCIAL = ['price', 'cost', 'specialprice', 'taxid'];
 	const DETAILS = 500;
 	// References shown by their name in the preview: field => [table, label column].
@@ -76,7 +78,7 @@ class Items_Service_WorkbookImport
 						} elseif(empty($row['_invalid']) && $this->dependent($row, array_keys($row), $attributeState === 'unknown' || isset($unreliable[$identities[$row['sku']]['id'] ?? 0]))) $checks['item']['skipped']++;
 						else $check[] = $row;
 					}
-					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], array_values(array_diff(self::PROTECTED, $clear)), $existing);
+					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], array_values(array_diff(self::PROTECTED, $clear)), $existing, self::MEDIA_MODES);
 				}
 				// New parents without incoming attributes have an explicitly empty placeholder set.
 				foreach($identities as $item) if($item['id'] < 0 && !isset($attributeValues[$item['id']]) && !isset($unreliable[$item['id']])) $attributeValues[$item['id']] = [];
@@ -105,7 +107,7 @@ class Items_Service_WorkbookImport
 			if($confirmation !== null) {
 				if(!hash_equals($fingerprint, $confirmation)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 				$created = [];
-				$this->items->saveImport($items, $rows['item'], $created);
+				$this->items->saveImport($items, $rows['item'], $created, self::MEDIA_MODES);
 				$resolved = [];
 				foreach($identities as $item) if($item['id'] < 0) $resolved[$item['id']] = $created[$item['sku']];
 				$this->attributes->saveImport($attributes, $resolved);
