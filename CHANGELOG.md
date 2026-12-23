@@ -58,6 +58,11 @@ ersten Migration eröffnet.
   ihrer Karte.
 - Administration *Baureihen*: Die Liste trägt die Überschrift „Baureihen“ und zeigt die für Baureihen
   bedeutungslosen Spalten Adresse, Hauptkategorie und Shop nicht mehr.
+- Bedienung auf dem Smartphone: Kopf und Hauptmenü sind auf schmalen Bildschirmen (bis 767 px) kompakt. Logo,
+  Benutzername, *Einstellungen* und *Ausloggen* stehen in einer Zeile, das Datum entfällt dort. Das Hauptmenü
+  öffnet sich über die Schaltfläche *Menü* mit dem aktuellen Bereich als Liste großer Einträge; Gruppen klappen in
+  der Liste auf, Escape oder ein Tippen daneben schließt es. Der Seiteninhalt beginnt dadurch rund 200 px weiter
+  oben. Tablet- und Desktopansicht bleiben unverändert.
 
 ### Fehlerbehebungen
 

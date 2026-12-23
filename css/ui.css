@@ -184,17 +184,6 @@ a {
   justify-content: flex-end;
 }
 
-/* Narrow screens: user links move below the logo instead of overflowing the page. */
-@media (max-width: 600px) {
-  .dw-app-header {
-    flex-wrap: wrap;
-  }
-
-  .dw-app-header__meta {
-    min-width: 0;
-  }
-}
-
 .dw-userbar {
   display: flex;
   flex-direction: column;
@@ -3050,16 +3039,9 @@ button.dw-nav-link {
   right: 0;
 }
 
-@media (max-width: 767px) {
-  .dw-nav-item {
-    position: static;
-  }
-
-  .dw-nav-item > .dw-nav-dropdown {
-    left: var(--dw-space-2);
-    right: var(--dw-space-2);
-    min-width: 0;
-  }
+/* The menu toggle exists for small screens only. */
+.dw-topbar__toggle {
+  display: none;
 }
 
 .dw-nav-dropdown::before {
@@ -3084,6 +3066,137 @@ button.dw-nav-link {
 .dw-nav-dropdown__link.is-active {
   background: #f4f7fa;
   color: var(--dw-color-primary);
+}
+
+/* Small screens: the header is one row, the main menu folds behind its toggle (global.js) and opens as a list
+   of touch-sized entries; a group's submenu opens inside the list. */
+@media (max-width: 767px) {
+  .dw-app-header {
+    flex-wrap: nowrap;
+    gap: var(--dw-space-3);
+    margin-bottom: var(--dw-space-2);
+    padding: var(--dw-space-2) var(--dw-space-3);
+  }
+
+  .dw-app-logo img {
+    width: auto;
+    height: 24px;
+  }
+
+  .dw-app-header__meta {
+    min-width: 0;
+  }
+
+  /* Links and switchers share the rows, so a switcher fills the space beside the last link. */
+  .dw-userbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0 10px;
+  }
+
+  .dw-userbar__main,
+  .dw-userbar__switchers {
+    display: contents;
+  }
+
+  .dw-userbar dd {
+    margin: 0;
+  }
+
+  .dw-userbar dd:has(> input[type="hidden"]) {
+    display: none;
+  }
+
+  .dw-userbar select {
+    min-height: 32px;
+  }
+
+  /* The date leaves the header; name, settings and logout stay and wrap without separators. */
+  .dw-userbar__main > span {
+    display: none;
+  }
+
+  .dw-userbar a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
+
+  .dw-topbar-wrap {
+    margin-bottom: var(--dw-space-2);
+  }
+
+  .dw-topbar {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px 6px;
+  }
+
+  .dw-topbar__toggle {
+    display: inline-flex;
+    gap: 6px;
+    min-height: 44px;
+  }
+
+  .dw-topbar__toggle::after {
+    content: "\25BE" / "";
+  }
+
+  .dw-topbar__toggle[aria-expanded="true"]::after {
+    content: "\25B4" / "";
+  }
+
+  .dw-topbar__toggle[aria-expanded="false"] ~ .dw-topbar__nav {
+    display: none;
+  }
+
+  .dw-topbar .dw-reminders {
+    margin-left: auto;
+    align-self: center;
+  }
+
+  .dw-topbar__nav {
+    order: 1;
+    flex-direction: column;
+    gap: 2px;
+    padding-bottom: 4px;
+  }
+
+  .dw-nav-item {
+    position: static;
+    flex-direction: column;
+  }
+
+  .dw-nav-link,
+  .dw-nav-dropdown__link {
+    min-height: 44px;
+  }
+
+  .dw-nav-item > .dw-nav-dropdown {
+    position: static;
+    min-width: 0;
+    padding: 0 0 4px var(--dw-space-4);
+    border: 0;
+    box-shadow: none;
+  }
+
+  .dw-nav-dropdown__link {
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    white-space: normal;
+  }
+
+  .dw-page-meta {
+    margin-bottom: var(--dw-space-3);
+  }
+
+  .dw-breadcrumbs {
+    padding: 6px 12px;
+    font-size: var(--dw-font-size-sm);
+  }
 }
 
 /* Permissions */

@@ -343,12 +343,27 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 		return false;
 	}
 
+	// Title of the entry or group that holds the current page, empty when none does.
+	protected function currentTitle(array $menu): string
+	{
+		foreach ($menu as $item) {
+			if ($this->isItemActive($item)) return $this->getItemTitle($item);
+			foreach (($item['children'] ?? []) as $child) if ($this->isActive((string)$child['module'], (string)$child['controller'])) return $this->getItemTitle($item);
+		}
+		return '';
+	}
+
 	protected function renderDesktopTopbar(array $menu, string $reminders = ''): string
 	{
 		$html = '';
 		$html .= '<div class="dw-topbar-wrap">';
 		$html .= '<header class="dw-topbar" aria-label="'.$this->view->escape($this->view->translate('NAV_MAIN')).'">';
-		$html .= '<nav class="dw-topbar__nav">';
+		// Small screens show only this toggle, named after the current module; it opens the same navigation (global.js).
+		$current = $this->currentTitle($menu);
+		$html .= '<button type="button" class="dw-nav-link dw-topbar__toggle" aria-expanded="false" aria-controls="dw-main-nav">';
+		$html .= $this->view->escape($this->view->translate('NAV_MENU').($current !== '' ? ' · '.$current : ''));
+		$html .= '</button>';
+		$html .= '<nav class="dw-topbar__nav" id="dw-main-nav">';
 
 		foreach ($menu as $item) {
 			if (($item['type'] ?? '') === 'link') {

@@ -1452,6 +1452,17 @@ $(document).on('mouseenter focusin', '.dw-nav-item', function () {
 	if (menu && menu.getBoundingClientRect().right > document.documentElement.clientWidth) $(menu).addClass('dw-nav-dropdown--end');
 });
 
+// Main menu on small screens: the toggle opens and closes the navigation; Escape or a click elsewhere (the reminders
+// bell included) closes it, and Escape returns the focus from the menu to the toggle.
+$(document).on('click', '.dw-topbar__toggle', function () {
+	this.setAttribute('aria-expanded', String(this.getAttribute('aria-expanded') !== 'true'));
+}).on('keydown click', function (event) {
+	var toggle = document.querySelector('.dw-topbar__toggle[aria-expanded="true"]'), nav = toggle && document.getElementById(toggle.getAttribute('aria-controls'));
+	if (!toggle || (event.type === 'keydown' ? event.key !== 'Escape' : toggle.contains(event.target) || nav.contains(event.target))) return;
+	toggle.setAttribute('aria-expanded', 'false');
+	if (event.type === 'keydown' && nav.contains(document.activeElement)) toggle.focus();
+});
+
 function collectToolbarData() {
 	var data = {};
 

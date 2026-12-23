@@ -73,7 +73,7 @@ foreach (['de_DE', 'en_US'] as $locale) {
     $html = $media->Media();
     verifyCleanup(includesCleanup($html, $translator, ['TOOLBAR_TITLE', 'MEDIA_DESCRIPTION', 'MEDIA_TARGET_URL', 'TOOLBAR_ORDERING']), $locale, 'shared media placeholders');
     verifyCleanup(!str_contains($html, '<script>') && str_contains($html, '&lt;script&gt;'), $locale, 'shared media values remain escaped');
-    foreach (['renderDesktopTopbar' => ['NAV_MAIN']] as $method => $keys) {
+    foreach (['renderDesktopTopbar' => ['NAV_MAIN', 'NAV_MENU']] as $method => $keys) {
         $helper = (new Zend_View_Helper_MainMenu())->setView($view);
         $html = (new ReflectionMethod($helper, $method))->invoke($helper, []);
         verifyCleanup(includesCleanup($html, $translator, $keys), $locale, $method . ' accessible labels');
