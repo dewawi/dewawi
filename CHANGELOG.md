@@ -15,6 +15,11 @@ ersten Migration.
   behalten ihren Eintrag samt Beschreibung und Ziel; aktualisiert werden nur Titel und Reihenfolge. Nicht mehr
   aufgeführte Einträge werden wie bisher ausgeblendet, die Dateien bleiben erhalten. Die Excel-Vorschau zählt nur
   noch die tatsächlich entfallenden Zuordnungen.
+- Listenexport „Artikel“ (*Einstellungen › Export*): Der Export brach seit 1.1.6 mit einem Anwendungsfehler ab,
+  sobald Artikel vorhanden waren. Die Spalte `quantity` enthält jetzt wie das Feld *Bestand* den physischen
+  Lagerbestand des Artikels als Summe über alle Lager seines Mandanten; Varianten zeigen ihren eigenen Bestand,
+  ohne Bestand steht `0`. Bestand und Tags dieser Datei übernimmt der Artikelimport nicht; Bestände ändern sich
+  nur über Lagerbewegungen.
 
 ### Sicherheit
 

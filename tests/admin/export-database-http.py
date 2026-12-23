@@ -4,8 +4,9 @@ so a step lasts one second), MariaDB with structure.sql and data.sql, synthetic 
 width. Start, running status, continuation by the page and after leaving it, download, export of one table, failure and
 abandoned messages, access protection, CSRF and invalid tables, job files that are no downloads (also without the dot rule
 of .htaccess, as under nginx), and the background processing (application/cli/database-export.php): continuation with the
-page closed, its hint on the page and an export whose administrator lost the right. The stock list export: CSV with BOM,
-semicolons and RFC 4180 quoting, no formula run from a cell, unchanged columns and only the own tenant's rows.
+page closed, its hint on the page and an export whose administrator lost the right. The item and stock list exports: CSV
+with BOM, semicolons and RFC 4180 quoting, no formula run from a cell, unchanged columns, only the own tenant's rows, the
+item quantity as the stock of the own warehouses, and no file after a failed export.
 DEWAWI_EXPORT_SHOTS=<directory> stores screenshots.
 
 python3 -B tests/admin/export-database-http.py
@@ -483,28 +484,50 @@ php_admin_value max_execution_time 3
         driver.navigate(base + '/admin/export/index')
         check(not any(kind == 'danger' for kind, _ in page_state()['alerts']), 'Revoked export reported twice')
 
-        # The stock list export: CSV for Excel and RFC 4180 readers without formulas run from a cell, its columns unchanged,
-        # downloadable by the administrator, and only with the rows of the own tenant (the item export: tests/admin/list-export-csv.php).
-        sql("INSERT INTO warehouse (id, code, title, clientid) VALUES (2, 'FW', 'Fremdlager', 2); UPDATE warehouse SET code = '@L1' WHERE id = 1;"
-            "INSERT INTO item (id, catid, shopid, sku, title, clientid, deleted) VALUES "
-            "(9001, 0, 0, 'EXP-1', CONCAT(' =HYPERLINK(\"http://example.invalid\";\"x\")', CHAR(10), 'Maß ', CHAR(92), '\"x\"; Ende'), 1, 0), (9002, 0, 0, 'FREMD-1', 'Fremdartikel', 2, 0);"
-            "INSERT INTO itemstock (itemid, warehouseid, quantity, reserved, clientid) VALUES (9001, 1, -3, 1, 1), (9002, 2, 5, 0, 2)")
-        before = set(exports.rglob('stock-*.csv'))
-        status, location, _ = admin.request('POST', '/admin/export/export', {'type': 'list', 'target': 'stocks'})
-        new = sorted(set(exports.rglob('stock-*.csv')) - before)
-        check(status == 302 and re.search(r'/admin/export(/index)?$', location) and len(new) == 1, f'Stock list export not created: {status} {location} {new} {php_errors()[-2000:]}')
-        status, _, content = admin.request('GET', '/' + str(new[0].relative_to(site)))
-        check(status == 200 and content == new[0].read_bytes() and content.startswith(b'\xef\xbb\xbf') and content.count(b'\xef\xbb\xbf') == 1, 'Stock list export not downloadable as UTF-8 with BOM')
-        check(b'FREMD' not in content and b'Fremdlager' not in content, 'Stock list export contains another tenant')
-        stock = list(csv.reader(io.StringIO(content[3:].decode('utf-8'), newline=''), delimiter=';', quotechar='"', doublequote=True, strict=True))
+        # The item and stock list exports: CSV for Excel and RFC 4180 readers without formulas run from a cell, their columns
+        # unchanged, downloadable by the administrator, and only with the rows of the own tenant. The item quantity is the
+        # physical stock of the item over the own tenant's warehouses: no deleted or foreign stock rows, a variant its own.
+        sql("INSERT INTO warehouse (id, code, title, clientid) VALUES (2, 'FW', 'Fremdlager', 2), (3, 'L2', 'Außenlager', 1); UPDATE warehouse SET code = '@L1' WHERE id = 1;"
+            "INSERT INTO item (id, parentid, catid, shopid, sku, title, price, clientid, deleted) VALUES "
+            "(9001, 0, 0, 0, 'EXP-1', CONCAT(' =HYPERLINK(\"http://example.invalid\";\"x\")', CHAR(10), 'Maß ', CHAR(92), '\"x\"; Ende'), -1.5, 1, 0), "
+            "(9002, 0, 0, 0, 'FREMD-1', 'Fremdartikel', 1, 2, 0), (9003, 0, 0, 0, 'EXP-0', 'Ohne Bestand', 2, 1, 0), (9004, 9001, 0, 0, 'EXP-1-V', 'Variante', 3, 1, 0);"
+            "INSERT INTO itemstock (itemid, warehouseid, quantity, reserved, incoming, clientid, deleted) VALUES (9001, 1, -3, 1, NULL, 1, 0), (9001, 3, 5.25, 2, 4, 1, 0), "
+            "(9004, 3, 100, 0, 0, 1, 1), (9004, 1, 7, 0, 0, 1, 0), (9001, 2, 1000, 0, 0, 2, 0), (9002, 2, 5, 0, 0, 2, 0)")
+        listed = {}
+        for target, prefix in [('items', 'items'), ('stocks', 'stock')]:
+            before = set(exports.rglob(prefix + '-*.csv'))
+            status, location, _ = admin.request('POST', '/admin/export/export', {'type': 'list', 'target': target})
+            new = sorted(set(exports.rglob(prefix + '-*.csv')) - before)
+            check(status == 302 and re.search(r'/admin/export(/index)?$', location) and len(new) == 1, f'List export {target} not created: {status} {location} {new} {php_errors()[-2000:]}')
+            status, _, content = admin.request('GET', '/' + str(new[0].relative_to(site)))
+            check(status == 200 and content == new[0].read_bytes() and content.startswith(b'\xef\xbb\xbf') and content.count(b'\xef\xbb\xbf') == 1, f'List export {target} not downloadable as UTF-8 with BOM')
+            check(b'FREMD' not in content and b'Fremd' not in content and b'1000' not in content, f'List export {target} contains another tenant')
+            listed[target] = list(csv.reader(io.StringIO(content[3:].decode('utf-8'), newline=''), delimiter=';', quotechar='"', doublequote=True, strict=True))
+        items, stock = listed['items'], listed['stocks']
+        title = '\' =HYPERLINK("http://example.invalid";"x")\nMaß \\"x"; Ende'
+        check(items[0] == ['id', 'sku', 'gtin', 'title', 'description', 'quantity', 'price', 'currency', 'taxid', 'manufacturersku', 'manufacturergtin',
+                           'length', 'width', 'height', 'weight', 'category', 'tags'] and all(len(row) == 17 for row in items), f'Item list export columns changed: {items[:1]}')
+        rows = {row[1]: row for row in items[1:]}
+        check(rows['EXP-1'][3] == title and rows['EXP-1'][6] == '-1.5000', f'Item list export not protected or changed: {rows.get("EXP-1")}')
+        check([rows[sku][5] for sku in ['EXP-1', 'EXP-1-V', 'EXP-0']] == ['2.2500', '7.0000', '0.0000'], f'Item stock quantity wrong: {[rows[sku][5] for sku in ["EXP-1", "EXP-1-V", "EXP-0"]]}')
         check(stock[0] == ['SKU', 'Title', 'Warehouse code', 'Warehouse', 'Quantity', 'Reserved', 'Available', 'Incoming', 'Cost', 'Stock value']
-              and len(stock) == 2 and len(stock[1]) == 10, f'Stock list export columns or rows changed: {stock}')
-        check(stock[1][:8] == ['EXP-1', '\' =HYPERLINK("http://example.invalid";"x")\nMaß \\"x"; Ende', "'@L1", 'Hauptlager', '-3.0000', '1.0000', '-4.0000', ''],
-              f'Stock list export not protected or changed: {stock[1]}')
+              and all(len(row) == 10 for row in stock), f'Stock list export columns changed: {stock[:1]}')
+        row = next(row for row in stock if row[3] == 'Hauptlager' and row[0] == 'EXP-1')
+        check(row[:8] == ['EXP-1', title, "'@L1", 'Hauptlager', '-3.0000', '1.0000', '-4.0000', ''], f'Stock list export not protected or changed: {row}')
+        # An export that cannot be written leaves no file and shows no technical details (a second later: a new file name).
+        folder = new[0].parent
+        time.sleep(1.1)
+        folder.chmod(0o555)
+        try:
+            status, _, body = admin.request('POST', '/admin/export/export', {'type': 'list', 'target': 'items'})
+        finally:
+            folder.chmod(0o755)
+        check(status == 500 and not any(word in body for word in [b'Unable', b'SQL', b'itemstock', b'files/export']) and len(list(exports.rglob('items-*.csv'))) == 1,
+              f'Failed item list export: {status} {body[:300]}')
         check('Fatal' not in php_errors() and 'Allowed memory' not in php_errors(), 'PHP errors: ' + php_errors()[-2000:])
         print(f'PASS: {checks} checks: real front controller (Apache, mod_php, 128M, 3 s), Chromium 1280/390 px, start, status, '
               f'continuation, leaving and returning, download, table export, invalid tables, storage failure, abandoned export, access, CSRF, tenants, '
-              f'job files with and without the dot rule, background processing, a revoked administrator and the stock list export')
+              f'job files with and without the dot rule, background processing, a revoked administrator and the item and stock list exports')
     finally:
         if driver is not None:
             driver.close()

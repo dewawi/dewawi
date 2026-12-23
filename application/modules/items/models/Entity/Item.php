@@ -100,6 +100,9 @@ class Items_Model_Entity_Item
 			'alias' => 'i',
 			'tagShopId' => 0,
 
+			// The physical stock over all warehouses of the item's own tenant; variants keep their own stock.
+			'columns' => ['*', 'quantity' => new Zend_Db_Expr('(SELECT COALESCE(SUM(s.quantity), 0) FROM itemstock AS s WHERE s.itemid = i.id AND s.clientid = i.clientid AND s.deleted = 0)')],
+
 			'pinned' => true,
 
 			'search' => [

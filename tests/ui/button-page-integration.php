@@ -52,8 +52,9 @@ class ButtonPageReadAdapter extends Zend_Db_Adapter_Pdo_Mysql
 			if ($this->processView && $table === 'processpos') usort($rows, static fn($a, $b) => [(int)$a['ordering'], (int)$a['id']] <=> [(int)$b['ordering'], (int)$b['id']]);
 		}
 		if (preg_match('/^\s*SELECT\s+COUNT\s*\(/i', $text)) $rows = [['records' => $this->records]];
-		// Dense stock rows carry their own synthetic sums; other SUM queries stay neutral.
-		if (preg_match('/\bSUM\s*\(/i', $text) && !($this->dense && $table === 'itemstock')) $rows = [['total' => 0]];
+		// Dense stock rows carry their own synthetic sums; other SUM queries stay neutral. A sum in a subquery column, such as
+		// the stock of each item in the item list, does not make the query a sum.
+		if (preg_match('/\bSUM\s*\(/i', preg_replace('/\(\s*SELECT\b.*?\)\s+AS\b/is', '', $text)) && !($this->dense && $table === 'itemstock')) $rows = [['total' => 0]];
 		return new class($rows) {
 			public function __construct(private array $rows) {}
 			public function fetchAll($mode = null) { return $this->rows; }
