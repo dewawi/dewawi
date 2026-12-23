@@ -1359,7 +1359,8 @@ select[aria-busy="true"] {
 
 /* Wide notes (dw-col-notes-wide, e.g. processes): where the notes carry the working record of a row, the column shows
    up to eight lines and the editor about 22 lines (still resizable). On wide screens the column takes the room the other
-   columns leave, up to 30rem; titles and contacts keep about 6.5rem from 1280px on. Narrower screens scroll the table. */
+   columns leave, at least 14rem and up to 30rem; titles and contacts keep about 6.5rem from 1280px on. Narrower screens
+   scroll the table. */
 .dw-table-wrap[data-list-id] > .dw-table .dw-col-notes-wide {
   width: 13rem;
   min-width: 11rem;
@@ -1367,7 +1368,7 @@ select[aria-busy="true"] {
 
 @media (min-width: 1024px) {
   .dw-table-wrap[data-list-id] > .dw-table .dw-col-notes-wide {
-    width: clamp(13rem, 100vw - 69rem, 30rem);
+    width: clamp(14rem, 100vw - 69rem, 30rem);
   }
 }
 
@@ -1392,6 +1393,11 @@ select[aria-busy="true"] {
     width: 14%;
     min-width: 0;
   }
+
+  /* The next step of a process is a short pointer beside the notes, which carry the working record. */
+  .dw-table-wrap[data-list-id] > .dw-table :is(th, td).dw-col-next-step {
+    width: 9rem;
+  }
 }
 
 .dw-monitoring {
@@ -1414,7 +1420,10 @@ select[aria-busy="true"] {
   row-gap: 2px;
 }
 
-.dw-monitoring__status .dw-badge {
+/* Status badges beside a date or amount (monitoring, delivery and payment cells) wrap between their words. */
+.dw-monitoring__status .dw-badge,
+.dw-delivery-cell .dw-badge,
+.dw-payment-cell .dw-badge {
   min-height: 22px;
   padding-block: 2px;
   border-radius: 11px;
