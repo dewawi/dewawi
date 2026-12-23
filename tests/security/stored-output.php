@@ -168,9 +168,16 @@ $context = ['failed' => false, 'empty' => false, 'today' => '2026-12-13', 'unres
 		'cancelled' => false, 'total' => '1.19', 'currency' => 'EUR', 'type' => 'quote', 'module' => 'sales', 'controller' => 'quote', 'draft' => false, 'action' => 'view', 'current' => false]]]],
 	'tasks' => ['total' => 1, 'due' => 0, 'rows' => [['id' => 1, 'title' => $mark('task'), 'duedate' => '2026-12-30', 'module' => 'tasks', 'controller' => 'task', 'action' => 'view',
 		'responsiblename' => $mark('responsible'), 'due' => 'future']]],
-	'stock' => ['total' => 1, 'rows' => [['id' => 1, 'type' => 'reservation', 'quantity' => 2, 'fulfilled' => 0, 'planningdate' => '2026-12-30', 'dateconfirmed' => 0, 'status' => 'planned',
-		'referencetype' => 'salesorder', 'number' => 51001, 'sku' => $mark('sku'), 'itemtitle' => $mark('item'), 'warehouse' => $mark('warehouse'), 'module' => 'items',
-		'controller' => 'stockplanning', 'action' => 'view', 'remaining' => 2, 'availability' => ['shortage' => 1, 'earliestDate' => null]]]],
+	// Two items, so the entries name theirs; per item the stock, and orders without planning (one still a draft).
+	'stock' => ['total' => 2, 'rows' => [['id' => 1, 'type' => 'reservation', 'itemid' => 1, 'warehouseid' => 1, 'quantity' => 2, 'fulfilled' => 0, 'planningdate' => '2026-12-30', 'dateconfirmed' => 0,
+		'status' => 'planned', 'referencemodule' => 'sales', 'referencetype' => 'salesorder', 'referenceid' => 1, 'referencepositionid' => 0, 'number' => 51001, 'sku' => $mark('sku'), 'itemtitle' => $mark('item'),
+		'warehouse' => $mark('warehouse'), 'module' => 'items', 'controller' => 'stockplanning', 'action' => 'view', 'remaining' => 2, 'partial' => false, 'availability' => ['shortage' => 1, 'earliestDate' => null]],
+		['id' => 2, 'type' => 'incoming', 'itemid' => 2, 'warehouseid' => 1, 'quantity' => 3, 'fulfilled' => 1, 'planningdate' => '2026-12-28', 'dateconfirmed' => 1, 'status' => 'planned',
+		'referencemodule' => 'purchases', 'referencetype' => 'purchaseorder', 'referenceid' => 2, 'referencepositionid' => 0, 'number' => 95001, 'sku' => $mark('receiptsku'), 'itemtitle' => $mark('receiptitem'),
+		'warehouse' => $mark('warehouse'), 'module' => 'items', 'controller' => 'stockplanning', 'action' => 'view', 'remaining' => 2, 'partial' => true, 'availability' => null]],
+		'items' => [['itemid' => 1, 'warehouseid' => 1, 'sku' => $mark('stocksku'), 'itemtitle' => $mark('stockitem'), 'warehouse' => $mark('stockwarehouse'), 'requested' => 2.0, 'date' => '2026-12-30',
+		'physical' => 1.0, 'reserved' => 2.0, 'free' => -1.0, 'incoming_planned' => 1.0, 'incoming_confirmed' => 2.0, 'incoming_partial' => 1.0, 'shortage' => 1.0, 'earliestDate' => '2027-01-04']],
+		'unplanned' => ['sales:salesorder' => [3 => 51009], 'purchases:purchaseorder' => [4 => 0]]],
 	'delivery' => ['total' => 2, 'unassigned' => 0, 'orders' => [['id' => 1, 'number' => 51001, 'action' => 'view', 'module' => 'sales', 'controller' => 'salesorder', 'current' => false, 'notes' => 1, 'drafts' => 0, 'reasons' => [],
 		'status' => 'partial', 'more' => 0, 'items' => [['itemid' => 1, 'sku' => $mark('deliverysku'), 'title' => $mark('deliverytitle'), 'uom' => $mark('deliveryuom'), 'ordered' => 2.0, 'delivered' => 1.0,
 		'returned' => 1.0, 'open' => 1.0, 'over' => 0.0]]], ['id' => 2, 'number' => 51002, 'action' => 'view', 'module' => 'sales', 'controller' => 'salesorder', 'current' => true, 'notes' => 0, 'drafts' => 1,
@@ -196,9 +203,10 @@ foreach (['processes' => ['process', 'process/view.phtml']] as $module => [$key,
 	$html = $render($module . ' view', $view->render($template), 'css/ui.css');
 	check(substr_count($html, $richExpected) === 2, ucfirst($module) . ' header and footer lost their formatting');
 	if ($module === 'processes') {
-		foreach (['doc', 'task', 'responsible', 'sku', 'item', 'warehouse', 'subject', 'recipient', 'mailsubject', 'sender', 'contact', 'mattersubject', 'mattersender', 'matteraddress', 'mailbox', 'worker', 'deliverysku', 'deliverytitle', 'deliveryuom', 'process'] as $name)
+		foreach (['doc', 'task', 'responsible', 'sku', 'item', 'warehouse', 'subject', 'recipient', 'mailsubject', 'sender', 'contact', 'mattersubject', 'mattersender', 'matteraddress', 'mailbox', 'worker', 'deliverysku', 'deliverytitle', 'deliveryuom', 'process', 'receiptsku', 'receiptitem', 'stocksku', 'stockitem', 'stockwarehouse'] as $name)
 			check(str_contains($html, 'xss-ctx-' . $name) && !str_contains($html, "<svg onload=alert('xss-ctx-" . $name), "Process context does not escape its $name");
 		check(!str_contains($html, 'xss-ctx-rank') && substr_count($html, 'data-mail-rank="due"') === 1, 'Process context shows an open email rank it does not know');
+		check(substr_count($html, 'data-stock-item="1:1"') === 1 && preg_match('~data-document-context-stock="unplanned">[^<]*\b51009\b[^<]*</p>~', $html), 'Process context lost its stock per item or the orders without planning');
 		check(!str_contains($html, 'xss-ctx-reason') && substr_count($html, 'data-delivery-status=') === 2, 'Process context shows a delivery reason it does not know');
 	}
 	check(str_contains($html, $textExpected) && str_contains($html, 'Kunde &lt;img') && str_contains($html, 'Titel &lt;img') && str_contains($html, $descriptionExpected)
