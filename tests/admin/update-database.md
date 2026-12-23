@@ -145,9 +145,10 @@ rights, CSRF, tenant/session, approval, maintenance and history regressions. Nat
 Chromium checks DE/EN at 1280, 390 and 320 pixels. An additional browser runs during
 a paused CLI and waits for the actual automatic refresh; byte-identical M2G state
 and unchanged M1 rows prove that refreshing does not write or start the next step.
-The step-by-step walk of the actual catalog also prepares the open development transition
-(1.2.1-1.2.2) as one plan over the released 1.2.1 state: each of its steps and the whole
-transition run in the browser and give the schema of the walk.
+The step-by-step walk of the actual catalog also prepares the migrations after the newest
+release snapshot as one plan over that release: the plan takes the route the page names (the
+browser only if every step is eligible and the plan is not too large) and gives the schema of
+the walk. Without development migrations this part is skipped and the output says so.
 
 Validation uses disposable MariaDB 10.5.29 and 10.11.14, PHP 8.3.6 and Chromium 158,
 with synthetic data only.

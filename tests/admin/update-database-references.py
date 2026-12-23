@@ -151,19 +151,28 @@ def run(c, h):
     for step in ['1.1.8-1.1.9/007-mail-inbox.sql', '1.1.9-1.2.0/018-mail-ai-hints.sql', '1.1.9-1.2.0/019-mail-ai-access.sql', '1.1.9-1.2.0/022-mail-move.sql', '1.1.9-1.2.0/023-mail-ai-failures.sql', '1.1.9-1.2.0/027-mail-follow-up.sql', '1.1.9-1.2.0/028-mail-reply-suggestion.sql', '1.1.9-1.2.0/031-mail-knowledge.sql', '1.1.9-1.2.0/037-page-drafts.sql']:
         check(step in browser, 'Catalog step with new tables and foreign keys not run in the browser: '+step+' '+str(routes.get(step)))
     print('U3B catalog routes: '+', '.join(s+'='+r for s, r in routes.items()))
-    # The development transition 1.2.1-1.2.2 adds only new tables and columns without position or index: each step and
-    # the whole transition, prepared as one plan over the released 1.2.1 state, run in the browser.
-    development = [s for s in routes if s.startswith('1.2.1-1.2.2/')]
-    check(len(development) == 4 and all(routes[s] == 'http' for s in development), 'A 1.2.1-1.2.2 step needs the terminal: '+str({s: routes[s] for s in development}))
-    released = len(steps) - len(development)
-    # A fresh case restores the whole catalog; only then is the released part published.
-    fresh(full=True); publish(released); post('prepare'); data = evidence(); post('run', data); state('approved')
-    check(subprocess.run(cli_args(data), capture_output=True, timeout=300).returncode == 0, 'Technical run of the released catalog failed')
-    sql('UPDATE user SET systemoperator=1 WHERE id=42', c['database'])
-    check(writable() and not paused(), 'Maintenance of the released catalog run stayed after the designation')
-    publish(len(steps)); body = get()
-    check(route(body) == 'http' and '4 Datenbank-Updates ausstehend' in body, 'The 1.2.1-1.2.2 transition is not one browser plan over 1.2.1')
-    post('prepare'); data = evidence(); post('run', data); state('completed')
-    check(writable() and not paused() and schema() == walked, '1.2.1-1.2.2 in the browser produced another schema than the step-by-step walk')
+    # Migrations after the newest release snapshot, prepared as one plan over that release, take the route the page names
+    # (the browser only if every step is eligible, unless the plan is too large) and give the schema of the walk.
+    newest = max((json.loads(f.read_text()) for f in (source/'tools/migrations/snapshots').glob('*.json')), key=lambda s: tuple(map(int, s['version'].split('.'))))
+    released = len(newest['migrations'])
+    check([m['id'] for m in newest['migrations']] == [d+'/'+m['file'] for d, m in steps[:released]], 'Snapshot '+newest['version']+' does not cover the catalog prefix')
+    development = [d+'/'+m['file'] for d, m in steps[released:]]
+    print('U3B development after '+newest['version']+': '+(', '.join(s+'='+routes[s] for s in development) or 'none'))
+    if development:
+        # A fresh case restores the whole catalog; only then is the released part published.
+        fresh(full=True); publish(released); post('prepare'); data = evidence(); post('run', data); state('approved')
+        check(subprocess.run(cli_args(data), capture_output=True, timeout=300).returncode == 0, 'Technical run of the released catalog failed')
+        sql('UPDATE user SET systemoperator=1 WHERE id=42', c['database'])
+        check(writable() and not paused(), 'Maintenance of the released catalog run stayed after the designation')
+        publish(len(steps)); body = get(); plan = route(body)
+        pending = '1 Datenbank-Update ausstehend' if len(development) == 1 else str(len(development))+' Datenbank-Updates ausstehend'
+        eligible = all(routes[s] == 'http' for s in development)
+        check(pending in body and ((plan == 'http') == eligible or eligible and plan == 'extent'), 'Development plan over '+newest['version']+' shows '+plan+' for '+str({s: routes[s] for s in development}))
+        post('prepare'); data = evidence(); post('run', data)
+        if plan == 'http': state('completed')
+        else:
+            state('approved')
+            check(subprocess.run(cli_args(data), capture_output=True, timeout=300).returncode == 0, 'Terminal run of the development plan failed')
+        check(writable() and not paused() and schema() == walked, 'The development plan over '+newest['version']+' produced another schema than the step-by-step walk')
     publish(len(steps)); fresh(full=True); post('prepare'); data = evidence(); post('run', data); state('approved')
     check(subprocess.run(cli_args(data), capture_output=True, timeout=300).returncode == 0 and schema() == walked, 'Browser steps produced a schema other than the technical run')
