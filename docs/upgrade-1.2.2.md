@@ -29,8 +29,11 @@ Daten werden nicht geändert:
   Update-Seite nennt fehlende Rechte mit Namen.
 - **Browser oder Terminal**: Die Schritte laufen im Browser, wenn der Server MariaDB **10.5.29** oder neuer
   bzw. **10.11.14** oder neuer ist, kein Galera-Cluster läuft, `innodb_instant_alter_column_allowed` nicht
-  `never` ist und PHP `max_execution_time` 0 oder mindestens 25 Sekunden erlaubt. Sonst zeigt die
-  Update-Seite den Terminalbefehl (Abschnitt 4).
+  `never` ist und PHP `max_execution_time` 0 oder mindestens 30 Sekunden erlaubt. Sonst den Terminalbefehl
+  verwenden (Abschnitt 4). Mit 25 bis 29 Sekunden bietet 1.2.2 den Browser zwar an, der Start kann aber an der
+  Laufzeit scheitern, mit 25 Sekunden immer: Die Seite meldet dann, der Schritt benötige einen betreuten
+  Terminallauf, und zeigt den Terminalbefehl; es wurde nichts ausgeführt, und die Freigabe bleibt bis zu ihrem
+  Ablauf für den Terminalbefehl gültig.
 
 ## 2. Vor dem Upgrade
 

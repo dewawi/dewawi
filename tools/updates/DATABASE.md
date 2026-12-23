@@ -304,7 +304,7 @@ required and no setup is performed against production by this implementation.
 
 HTTP execution is deliberately limited to MariaDB 10.5.29+ in the 10.5 branch
 and 10.11.14+ in the 10.11 branch, without Galera. It requires InnoDB as the default
-engine, inspectable session limit/algorithm variables, at least 25 seconds of PHP
+engine, inspectable session limit/algorithm variables, at least 30 seconds of PHP
 execution time (or no PHP limit), at most ten statements/128 KiB and at least 25
 seconds remaining at execution (a start with less is refused with its own
 message, code `time`; nothing is executed and the approval stays valid). The suitability check never queries a global

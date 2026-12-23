@@ -361,7 +361,8 @@ class DewawiDatabaseUpdates
     {
         $no = static fn(string $reason, ?string $migration = null): array => ['http' => false, 'reason' => $reason] + ($migration ? ['migration' => $migration] : []);
         $limit = (int)ini_get('max_execution_time');
-        if ($limit > 0 && $limit < 25) return $no('time');
+        // The start needs 25 s left (perform()); below 30 s less than 5 s remain for the checks before it, which a busy server can exceed.
+        if ($limit > 0 && $limit < 30) return $no('time');
         $version = $this->db->fetchOne('SELECT VERSION()');
         if (!preg_match('/^(10\.(?:5|11))\.([0-9]+).*MariaDB/i', $version, $v)
             || (int)$v[2] < ($v[1] === '10.5' ? 29 : 14)) return $no('server');

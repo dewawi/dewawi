@@ -106,7 +106,7 @@
     'UPDATES_DB_OUTSTANDING' => 'Pending feature updates',
     'UPDATES_DB_ROUTE_HTTP' => 'Execute in browser',
     'UPDATES_DB_ROUTE_CLI' => 'Execute in terminal by the operator',
-    'UPDATES_DB_REASON_TIME' => 'Available PHP execution time is insufficient for controlled browser execution.',
+    'UPDATES_DB_REASON_TIME' => 'PHP limits a request to less than 30 seconds; the browser run needs at least 30 seconds or no limit (max_execution_time).',
     'UPDATES_DB_REASON_SERVER' => 'The server version has not been verified for this browser path.',
     'UPDATES_DB_REASON_PREREQUISITES' => 'Required table, storage or server properties cannot be reliably verified.',
     'UPDATES_DB_REASON_EXTENT' => 'The scope is too large for a short browser run.',

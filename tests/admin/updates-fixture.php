@@ -31,7 +31,8 @@ if (!is_string($state) || !isset($states[$state])) { http_response_code(404); ex
 $options = (new Zend_Config_Ini($root . '/configs/operator.ini', 'production'))->toArray();
 $databaseTest = ($options['systemUpdates']['mode'] ?? '') === 'database';
 if ($databaseTest && ($_GET['elapsed'] ?? '') === '6') $_SERVER['REQUEST_TIME_FLOAT'] = microtime(true) - 6;
-if ($databaseTest && isset($_GET['limit']) && in_array($_GET['limit'], ['10', '30'], true)) ini_set('max_execution_time', $_GET['limit']);
+if ($databaseTest && isset($_GET['limit']) && in_array($_GET['limit'], ['0', '10', '29', '30'], true)) ini_set('max_execution_time', $_GET['limit']);
+if ($databaseTest && isset($_GET['timer']) && in_array($_GET['timer'], ['29', '30'], true)) set_time_limit((int)$_GET['timer']);
 $hostingTest = ($options['systemUpdates']['mode'] ?? 'shared') === 'shared'
     && (!empty($options['systemUpdates']['statePath']) || is_file($root . '/configs/update-storage.json') || getenv('DEWAWI_GOBD_REPORT_DIR'));
 $fixturePath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);

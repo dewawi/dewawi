@@ -106,7 +106,7 @@
     'UPDATES_DB_OUTSTANDING' => 'Ausstehende fachliche Updates',
     'UPDATES_DB_ROUTE_HTTP' => 'Ausführung im Browser',
     'UPDATES_DB_ROUTE_CLI' => 'Ausführung im Terminal durch den Betreiber',
-    'UPDATES_DB_REASON_TIME' => 'Die verfügbare PHP-Laufzeit reicht für einen kontrollierten Browserlauf nicht aus.',
+    'UPDATES_DB_REASON_TIME' => 'PHP begrenzt die Laufzeit einer Anfrage auf weniger als 30 Sekunden; der Browserlauf braucht mindestens 30 Sekunden oder keine Begrenzung (max_execution_time).',
     'UPDATES_DB_REASON_SERVER' => 'Die Serverversion ist für diesen Browserpfad nicht geprüft.',
     'UPDATES_DB_REASON_PREREQUISITES' => 'Erforderliche Tabellen-, Speicher- oder Servereigenschaften sind nicht sicher nachweisbar.',
     'UPDATES_DB_REASON_EXTENT' => 'Der Umfang ist für einen kurzen Browserlauf zu groß.',

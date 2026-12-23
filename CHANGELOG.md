@@ -75,6 +75,10 @@ ersten Migration.
   vollständig, lesen den Katalog aber nur noch einmal je Anfrage. Reicht die Laufzeit trotzdem nicht, nennt die Seite
   diesen Grund; es wurde nichts ausgeführt, und die Freigabe bleibt für einen neuen Start oder den Terminalbefehl
   gültig. <!-- betrieb -->
+- Datenbank-Updates im Browser: Die Update-Seite bietet den Browserweg nur noch an, wenn PHP eine Anfrage mindestens
+  30 Sekunden (`max_execution_time`) oder unbegrenzt laufen lässt. Mit 25 bis 29 Sekunden bot sie ihn bisher an,
+  obwohl der Start 25 Sekunden Restlaufzeit braucht und deshalb scheitern konnte (mit 25 Sekunden immer); jetzt
+  zeigt sie gleich den Terminalbefehl und nennt den Grund. <!-- betrieb -->
 
 ### Sicherheit
 

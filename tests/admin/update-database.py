@@ -468,6 +468,16 @@ def run(c):
     post('cancel')
     fresh(); post('prepare', query='?limit=30'); data=evidence(); post('run',data); assert_state('completed')
 
+    # The browser route needs a PHP limit of 30 s (25 s left at the start) or none; ini_set() and set_time_limit() are read alike.
+    reason = re.search(r"'UPDATES_DB_REASON_TIME' => '([^']*)'", (source/'languages/de_DE/admin/updates.php').read_text())[1]
+    for query, http in [('?limit=0', True), ('?limit=30', True), ('', True), ('?timer=30', True), ('?limit=29', False), ('?timer=29', False)]:
+        fresh(); body = html.unescape(get(query))
+        check(('<p><strong>Ausführung im Browser</strong></p>' in body) == http and (reason in body) != http, 'Route for PHP limit '+(query or 'default')+' not '+('browser' if http else 'terminal'))
+    fresh(); post('prepare', query='?limit=29'); data=evidence(); post('run', data); assert_state('approved')
+    check(not sql("SHOW TABLES LIKE 'db_marker'", c['database']) and sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'accepted:%'", c['database']) == '0', 'PHP limit below 30 s allowed HTTP execution')
+    post('cancel')
+    fresh(); post('prepare', query='?limit=0'); data=evidence(); post('run', data, query='?limit=0'); assert_state('completed')
+
     # Insufficient remaining time after approval is named as such and still exposes the CLI alternative.
     fresh(); post('prepare'); data=evidence()
     status, body, _ = request('/admin/updates/run?limit=30&elapsed=6', data)
