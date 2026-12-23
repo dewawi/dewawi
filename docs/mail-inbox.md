@@ -2039,7 +2039,11 @@ filtering and paging request no AI check and change nothing on the mail server.
      a message was sent automatically or to a list, or has no attachment, never proves that nothing
      is to be done: an unread automatic notification (`Auto-Submitted`, auto-reply headers) or list
      message without a result is listed *Automatisch versandt – kurz prüfen, ob etwas zu tun ist*
-     with *Ganze Reihe anzeigen* (its tidy group). To keep recurring messages from filling the view,
+     with *Ganze Reihe anzeigen* (its tidy group). From the address of a contact or contact person
+     of the tenant (an active entry, exact address) it is listed on its own, never left out as part
+     of a series or routine, with *Von einem bekannten Kontakt, automatisch oder über eine Liste
+     versandt – kurz prüfen, ob etwas zu tun ist*; users without the permission to see contacts read
+     *Noch nicht mit KI geprüft* or *Ungelesen* instead. To keep recurring messages from filling the view,
      a series (the mailing list, else the sender, in its mailbox) is listed once, by its latest unread
      message without attachments; the earlier ones wait in its group, and once it is read the one
      before it stands for the series. A series is routine and stays out when the user read at least
@@ -2095,14 +2099,32 @@ filtering and paging request no AI check and change nothing on the mail server.
   attachments or ERP assignments, marked important or kept, taken or reopened by a person, and messages
   whose AI result names business (Angebotsanfrage, Bestellung, Service, Reklamation, Lieferung,
   Buchhaltung), urgency, a reply, a deadline or an unclear case or that left a part out, messages with a matter or a
-  follow-up set by a person, and messages whose requested check has no result yet. A delivery delay
+  follow-up set by a person, messages whose requested check has no result yet, and notifications
+  and list messages from the address of a known contact (as above) before an AI check found nothing
+  to do; suspected spam stays spam, since spam forges its senders. A delivery delay
   with a deadline sent in the layout of a newsletter therefore stays among the open matters. The
   tidy view lists every such message, newest first and in pages, with sender, subject, date,
-  mailbox (in *Alle Posteingänge*), its kind, a tick, the subject as the way to open it and two
+  mailbox (in *Alle Posteingänge*), its kind and why it is suggested (*Von Hand zum Aufräumen
+  markiert*, *Vom Mailserver als Spam gekennzeichnet*, *Als automatisch versandt gekennzeichnet*,
+  *Über eine Mailingliste versandt*, *KI-Prüfung: Werbung*), a tick, the subject as the way to open it and two
   actions: *Behalten* and its usual way out (suspected spam to *Spam*, newsletters and advertising
   to the trash, notifications to the archive; one icon, as long as the folder exists). Ticked rows,
   or all of them over all pages, go to the archive, spam or trash together (the move of the list
   below; one mailbox at a time). Nothing is moved or deleted automatically.
+- **Why not.** A message of *Weitere Nachrichten* and a message page that look like mass mail
+  (declared features, the AI category Werbung or only an unsubscribe link) but are not suggested
+  name the first reason in the order of the rules: *Nicht zum Aufräumen:* marked „Behalten“ or
+  important, with an attachment, in progress, assigned to a record, a matter or follow-up set, the
+  AI check still running, a known contact not checked yet (*noch nicht mit KI geprüft* without the
+  contact permission), business content, urgent, a reply asked for, a deadline named, an
+  incomplete or unclear AI result, or only an unsubscribe link (`Mail_Model_Inbox::tidyHold()`).
+- **Zum Aufräumen** (mark `tidy`) is the opposite decision of a person for one message: offered on
+  the message page and on a row of *Weitere Nachrichten* that gives a reason, it suggests the
+  message for tidying up (kind by its spam or notification headers, otherwise *Newsletter und
+  Werbung*) whatever its headers, attachments and AI result say, and takes it out of *Was ist
+  offen?*. Work on it, an ERP assignment and a matter or follow-up still keep it, and no tidy mark
+  is offered then. *Aufräumen aufheben* removes the decision; the mark is recorded in the history of
+  the message like the others, with the same rights as *Behalten*. Nothing is moved by marking.
 - **Behalten** (mark `keep`, `Mail_Model_Inbox::flag()`) takes a misplaced message out of the
   suggestions with one click without making it urgent: it moves to *Weitere Nachrichten* and keeps
   its rank in *Was ist offen?*. A later AI check, retrieval or new result does not change it; the AI
@@ -2672,7 +2694,8 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   then *Archiviert.* (with *Gilt für alle Mitglieder* in a shared mailbox), *Wird verschoben, sobald
   der laufende Abruf fertig ist* (asked again every 3 s, at most 20 times), an unclear outcome or the
   reason it failed (the row comes back), and *Rückgängig machen* for exactly that move while it is
-  possible. The numbers per rank and of *Aufräumen* come with the answer from the server. Without
+  possible. The numbers per rank, of *Aufräumen*, of the list and of unread messages per folder in
+  the navigation come with the answer from the server. Without
   scripts the form returns to the same list and page with the outcome. Answers to scripts are JSON
   (`move`, `moveback`, and `moveresult`, a read-only GET for the user's own moves only).
 - **Preview.** Under the subject a line of the sender's own words (at most 160 characters) from the
@@ -2965,7 +2988,10 @@ tenant); the old messages stay in the existing mailbox.
   opening, reading, retrieval, colleagues and new arrivals; never backwards), marks and rights
   (owner, editor, reader, non-member, administrator, other tenant, tenant switch, revoked edit
   permission, invalid values), no AI call by any view, the daily limits 500 (350 used: 50 calls of
-  the check, 150 in all) and 50 (40 and 50), and 20,000 further messages. `tests/mail/triage_flow.py`
+  the check, 150 in all) and 50 (40 and 50), and 20,000 further messages; the basis of each
+  suggestion and the reasons against one, notifications and lists of known contacts and contact
+  persons (deleted, foreign and spam addresses, with and without the contact permission) and the
+  mark *Zum Aufräumen* against attachments, AI results, work and assignments, with its rights. `tests/mail/triage_flow.py`
   adds HTTP, CSRF and method checks and Chromium in German and English at 1280/390 px (tabs, ranked
   view, message and back, *Erledigt*, groups, *Doch wichtig*, review) with screenshots.
   `tests/mail/start.php` also covers the preview line (greeting, closing, signature, quotes, forwarded

@@ -17,6 +17,17 @@ $folderLabel = $message['folder'] !== null ? Mail_Service_Folders::label(['name'
 // Shared processing: state and employee responsible for every member, the actions only for members who may edit and only
 // those the current state allows (the server checks the same with the revision shown here).
 $work = $message['workstate'];
+// A person decides whether the message is mass mail (Mail_Model_Inbox::flag(), tidyState()): to tidy up when it is not
+// suggested and nobody works on it, keep when it is suggested, or that decision removed.
+$tidy = $this->tidy;
+$tidyMark = !$tidy['markable'] ? null : match (true) {
+	$message['mark'] === 'tidy' => ['clear', 'MAIL_MARK_UNTIDY'],
+	$message['mark'] === 'keep' => ['clear', 'MAIL_MARK_UNKEEP'],
+	$message['mark'] !== null => null,
+	$tidy['kind'] !== null => ['keep', 'MAIL_MARK_KEEP'],
+	!in_array($tidy['hold'], Mail_Model_Inbox::TIDY_BOUND, true) => ['tidy', 'MAIL_MARK_TIDY'],
+	default => null,
+};
 $mine = $work === 'progress' && (int)$message['workuserid'] === $this->self;
 $available = (bool)(int)$message['workavailable'];
 $free = $work === null || $work === 'open' || $mine || ($work === 'progress' && !$available);
@@ -103,6 +114,12 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 			<?php if ($message['mailboxtype'] === 'shared'): ?><span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate('MAIL_MOVE_SHARED_SHORT')); ?></span><?php endif; ?>
 		</form>
 		<?php endif; ?>
+		<?php if ($tidyMark): ?>
+		<form class="dw-mail-mark-one" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'mark'], 'default', true)); ?>">
+			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><input type="hidden" name="mark" value="<?php echo $e($tidyMark[0]); ?>"><?php echo $context; ?>
+			<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate($tidyMark[1])); ?></button>
+		</form>
+		<?php endif; ?>
 		<?php // Opening the message stores nothing; scripts submit the read form in the background, without scripts it is a button. ?>
 		<form class="dw-mail-read" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'read'], 'default', true)); ?>"<?php echo (int)$message['seen'] ? ' hidden' : ' data-mail-autoread'; ?>>
 			<input type="hidden" name="id" value="<?php echo (int)$message['id']; ?>"><?php echo $context; ?>
@@ -119,6 +136,9 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 		<p class="dw-mail-byline"><span><?php echo $message['fromaddress'] || $message['fromname'] ? $addresses([['name' => (string)$message['fromname'], 'address' => (string)$message['fromaddress']]]) : $e($this->translate('MAIL_UNKNOWN_SENDER')); ?></span>
 			<span class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_TO_MAILBOX'), $message['mailbox'] . ($folderLabel !== null && $message['folder'] !== Mail_Service_Folders::INBOX ? ' · ' . $folderLabel : ''))); ?> · <?php echo $e($date($message['receivedutc'])); ?></span>
 			<?php if ($message['attachments']): ?><a class="dw-mail-byline__attachments" href="#mail-attachments">📎 <?php echo $e(sprintf($this->translate('MAIL_ATTACHMENTS_COUNT'), count($message['attachments']))); ?></a><?php endif; ?></p>
+		<?php if ($tidy['kind'] !== null): ?><p class="dw-mail-reason dw-mail-reason--tidy"><span class="dw-badge dw-badge--default dw-badge--wrap"><?php echo $e($this->translate('MAIL_TIDY_KIND_' . strtoupper($tidy['kind']))); ?></span>
+			<span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_TIDY_BASIS_' . strtoupper($tidy['basis']))); ?></span></p>
+		<?php elseif ($tidy['hold'] !== null): ?><p class="dw-mail-reason dw-mail-reason--hold"><?php echo $e(sprintf($this->translate('MAIL_TIDY_HOLD'), $this->translate('MAIL_TIDY_HOLD_' . strtoupper($tidy['hold'])))); ?></p><?php endif; ?>
 		<details class="dw-mail-details dw-mail-recipients">
 			<summary><?php echo $e($this->translate('MAIL_DETAILS')); ?></summary>
 			<dl class="dw-mail-meta">

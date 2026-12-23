@@ -248,8 +248,8 @@ class Mail_IndexController extends Zend_Controller_Action
 	}
 
 	/**
-	 * Marks a message as important, as kept („Behalten“ of a message to tidy up: no longer suggested, without urgency), as
-	 * done (personal mailbox) or removes the mark; one click, back to the list at the same place, view, filter and page.
+	 * Marks a message as important, as kept („Behalten“ of a message to tidy up: no longer suggested, without urgency), to
+	 * tidy up („Zum Aufräumen“: suggested, nothing open), as done (personal mailbox) or removes the mark; one click, back to the list at the same place, view, filter and page.
 	 */
 	public function markAction()
 	{
@@ -570,8 +570,9 @@ class Mail_IndexController extends Zend_Controller_Action
 
 	/**
 	 * Outcome of a move of this user as JSON for a script of the list: state done, waiting (for a retrieval or a comparison),
-	 * unclear or failed (with the reason), a short text, the move back while it is possible and, for an INBOX list (place
-	 * and filter of the request), the new numbers per rank and of the tidy-up groups. Other moves are not found.
+	 * unclear or failed (with the reason), a short text, the move back while it is possible, the new numbers of the list
+	 * (place and filter of the request) and of unread messages per folder and, for an INBOX list, per rank and of the
+	 * tidy-up groups. Other moves are not found.
 	 */
 	private function moveJson(int $jobId, array $values): void
 	{
@@ -590,11 +591,16 @@ class Mail_IndexController extends Zend_Controller_Action
 		$counts = null;
 		try {
 			[$mailboxId, $folder] = $this->place($values);
+			$filter = Mail_Model_Inbox::filter($values);
+			// The list's number as the summary shows it: a list without the messages to tidy up counts them too.
+			$listFilter = Mail_Model_Inbox::rest($filter, $folder);
+			$counts = ['total' => $this->inbox()->total($mailboxId, $folder, $listFilter, $this->zone()), 'unread' => (object)array_map(static fn(array $folders) => (object)$folders, $this->inbox()->unread())];
 			if ($folder === null || $folder['folder'] === Mail_Service_Folders::INBOX) {
-				$filter = Mail_Model_Inbox::filter($values);
 				$ranks = [];
 				foreach ($this->inbox()->ranks($mailboxId, $folder, $filter, $this->zone()) as $rank => $number) if (isset(Mail_Model_Inbox::OPEN_RANKS[$rank])) $ranks[Mail_Model_Inbox::OPEN_RANKS[$rank]] = $number;
-				$counts = ['open' => array_sum($ranks), 'ranks' => (object)$ranks, 'tidy' => $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), 0)['total']];
+				$tidy = $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), 0)['total'];
+				$counts += ['open' => array_sum($ranks), 'ranks' => (object)$ranks, 'tidy' => $tidy];
+				if ($listFilter['rest']) $counts['total'] += $tidy;
 			}
 		} catch (RuntimeException $exception) { $counts = null; }
 		$this->json(['ok' => $state !== 'failed', 'job' => $result['id'], 'state' => $state, 'moved' => $result['moved'], 'message' => $message,
@@ -779,7 +785,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'move_none', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
 	}
 
 	public function messageAction()
@@ -799,7 +805,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$this->view->assign(['checks' => array_column($checks, null, 'id'), 'pointer' => $checks && Mail_Service_AttachmentText::pointsToAttachment($message),
 				'knowledge' => $knowledge ? ['query' => $query, 'hits' => $query !== '' ? $knowledge->search($query) : null] : null]);
 			$this->view->assign(['message' => $message, 'html' => $html, 'format' => $format, 'zone' => $this->zone(), 'id' => (int)$message['id'], 'unverified' => $unverified,
-				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message), 'moves' => $this->inbox()->moveTargets($message),
+				'context' => $context, 'editors' => $this->inbox()->editors($message), 'ai' => $this->inbox()->hint($message), 'moves' => $this->inbox()->moveTargets($message), 'tidy' => $this->inbox()->tidyState($message),
 				'follow' => (new Mail_Service_Follow($this->zone()))->state($message), 'suggest' => (new Mail_Service_Suggest())->state($message),
 				'notice' => in_array($notice, ['work_take', 'work_reopen', 'work_release', 'work_assign', 'conflict', 'attachment_checked', ...self::FILE_NOTICES, ...self::FOLLOW_NOTICES, ...self::SUGGEST_NOTICES, ...self::LINK_NOTICES], true) ? $notice : null] + $this->assignments($message, $context) + $this->answers($message));
 			if ($format === 'html') $this->view->srcdoc = DEEC_Mail_Html::document($html['html'], str_replace('_', '-', (string)Zend_Registry::get('Zend_Locale')));

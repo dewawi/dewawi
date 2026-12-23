@@ -560,6 +560,92 @@ check($routineBefore && in_array($nextIssue, $openIds(), true), 'Kept one of a r
 $inbox(2108)->flag($stack[0], 'clear');
 check(CountingProvider::$calls === $callsBefore && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder <> 'INBOX'", [$tray]) === 0, 'No AI request, nothing moved by keeping or listing');
 
+// --- Reasons, known contacts and "Zum Aufräumen" (M-02a) ---------------------------------------------------------------
+// Each suggestion names its basis, each message that looks like mass mail and is not suggested names why, in the order of
+// the rules. Notifications and lists of a known contact stay to check until a check or a person decides; that the sender
+// is a contact is named only to users who may see contacts. A person marks a single message to tidy up: that overrides
+// headers, files and the AI result, never work on it, an assignment or a matter, and only for those who may mark.
+$rowsOf = static function (int $user, int $mailbox, array $filter) use ($inbox, $utc): array {
+	$rows = [];
+	for ($page = 1, $last = 1; $page <= $last; $page++) { $chunk = $inbox($user)->messages($mailbox, $page, $filter, $utc); $last = $chunk['pages']; foreach ($chunk['rows'] as $row) $rows[(int)$row['id']] = $row; }
+	return $rows;
+};
+$holds = static fn(int $user, int $mailbox) => array_column($rowsOf($user, $mailbox, Mail_Model_Inbox::rest([], null)), 'tidyhold', 'id');
+$basis = static fn(int $user, int $mailbox) => array_column($rowsOf($user, $mailbox, ['view' => 'tidy']), 'tidybasis', 'id');
+$callsBefore = CountingProvider::$calls;
+$note = (int)$db->fetchOne("SELECT id FROM mailmessage WHERE mailboxid = ? AND subject = 'Notiz 1'", [$tray]);
+$notice = $in('Shop System <system@shop.test>', 'Versand bestätigt', 8, ['Auto-Submitted: auto-generated']);
+$unsub = $in('Portal <info@portal.test>', 'Neuigkeiten', 9, ['List-Unsubscribe: <https://portal.test/u>']);
+$filed = $import($tray, $raw('Blatt <news@blatt.test>', 'Blatt mit Beilage', $date(9), ['List-Id: <blatt.test>'], 'Text', true));
+$queued = $in('Blatt <news@blatt.test>', 'Blatt Sonderheft', 9, ['List-Id: <blatt.test>']);
+$result($queued, '', 'normal', 'nein', '', '', 'queued');
+$tidyBasis = $basis(2108, $tray);
+$restHolds = $holds(2108, $tray);
+check($tidyBasis[$ad] === 'ai' && $tidyBasis[$junkOne] === 'spam' && $tidyBasis[$letters[0]] === 'list' && $tidyBasis[$notice] === 'auto', 'Each suggestion names its basis: ' . json_encode([$tidyBasis[$ad], $tidyBasis[$notice]]));
+check($restHolds[$conflicts[0]] === 'reply' && $restHolds[$conflicts[1]] === 'unclear' && $restHolds[$conflicts[2]] === 'deadline' && $restHolds[$unsub] === 'unsub' && $restHolds[$filed] === 'files'
+	&& $restHolds[$queued] === 'pending' && $restHolds[$asking] === null && $restHolds[$note] === null && !isset($restHolds[$ad]), 'Why mass mail is not suggested: ' . json_encode(array_intersect_key($restHolds, array_flip([...$conflicts, $unsub, $filed, $queued]))));
+$inbox(2108)->flag($letters[1], 'keep');
+check($holds(2108, $tray)[$letters[1]] === 'keep', 'Kept: named as the reason');
+$inbox(2108)->flag($letters[1], 'clear');
+// Known contacts of the tenant, also through a contact person and in another case; a deleted address and one of another
+// tenant are none; suspected spam stays spam.
+$db->insert('contact', ['catid' => 0, 'clientid' => 1, 'contactid' => 92001, 'name1' => 'Kälte Partner GmbH', 'deleted' => 0]);
+$partner = (int)$db->lastInsertId();
+$db->insert('contactperson', ['parentid' => $partner, 'module' => 'contacts', 'controller' => 'contact', 'firstname' => 'Paula', 'lastname' => 'Partner', 'clientid' => 1, 'deleted' => 0]);
+$person = (int)$db->lastInsertId();
+$db->insert('contact', ['catid' => 0, 'clientid' => 2, 'contactid' => 92002, 'name1' => 'Fremd GmbH', 'deleted' => 0]);
+$foreignContact = (int)$db->lastInsertId();
+foreach ([['contact', $partner, 'news@partner.test', 1, 0], ['contactperson', $person, 'paula@partner.test', 1, 0], ['contact', $partner, 'alt@partner.test', 1, 1], ['contact', $foreignContact, 'fremd@partner.test', 2, 0]] as [$controller, $parent, $address, $client, $deleted])
+	$db->insert('email', ['module' => 'contacts', 'controller' => $controller, 'parentid' => $parent, 'email' => $address, 'password' => 'fixture', 'clientid' => $client, 'deleted' => $deleted]);
+$partnerNews = $in('Kälte Partner <news@partner.test>', 'Partner News', 2, ['List-Id: <partner.test>']);
+$partnerAuto = $in('Paula Partner <Paula@Partner.test>', 'Abwesend', 2, ['Auto-Submitted: auto-replied']);
+$oldAddress = $in('Alt <alt@partner.test>', 'Alte Liste', 2, ['List-Id: <alt.partner.test>']);
+$foreignList = $in('Fremd <fremd@partner.test>', 'Fremde Liste', 2, ['List-Id: <fremd.partner.test>']);
+$partnerSpam = $in('Kälte Partner <news@partner.test>', 'Gewinn', 2, ['X-Spam-Flag: YES']);
+$tidyBasis = $basis(2108, $tray);
+$restHolds = $holds(2108, $tray);
+$openRows = $rowsOf(2108, $tray, ['view' => 'open']);
+check(!isset($tidyBasis[$partnerNews]) && !isset($tidyBasis[$partnerAuto]) && $tidyBasis[$oldAddress] === 'list' && $tidyBasis[$foreignList] === 'list' && $tidyBasis[$partnerSpam] === 'spam',
+	'A known contact\'s list and notification are not suggested before a check; deleted, foreign addresses and spam are');
+check($restHolds[$partnerNews] === 'unchecked' && $restHolds[$partnerAuto] === 'unchecked' && (int)$openRows[$partnerNews]['openrank'] === 6 && $openRows[$partnerNews]['knowncontact'] === 'hidden'
+	&& $openRows[$partnerNews]['seriesgroup'] === null && (int)$openRows[$partnerAuto]['openrank'] === 6, 'To check; without the contact permission the contact is not named');
+$db->insert('permission', ['userid' => 2108, 'clientid' => 1, 'deleted' => 0, 'contacts' => json_encode(['contact' => ['view']])]);
+$openRows = $rowsOf(2108, $tray, ['view' => 'open']);
+check($holds(2108, $tray)[$partnerNews] === 'contact' && $openRows[$partnerNews]['knowncontact'] === 'contact' && $openRows[$partnerAuto]['knowncontact'] === 'contact', 'With the contact permission the reason names the known contact');
+$result($partnerNews, 'Werbung');
+$result($partnerAuto, 'Sonstiges');
+$tidyBasis = $basis(2108, $tray);
+check($tidyBasis[$partnerNews] === 'list' && $tidyBasis[$partnerAuto] === 'auto' && !isset($rowsOf(2108, $tray, ['view' => 'open'])[$partnerNews]), 'Checked without anything to do: suggested like any other');
+// "Zum Aufräumen": a reply asked for, an attachment, a plain note; the open view no longer lists them; removing the mark
+// restores the rule.
+foreach ([$conflicts[0], $filed, $asking] as $id) $inbox(2108)->flag($id, 'tidy');
+$tidyRows = $rowsOf(2108, $tray, ['view' => 'tidy']);
+$openIds = array_keys($rowsOf(2108, $tray, ['view' => 'open']));
+check($tidyRows[$conflicts[0]]['tidybasis'] === 'manual' && $tidyRows[$conflicts[0]]['tidykind'] === 'news' && $tidyRows[$filed]['tidybasis'] === 'manual' && $tidyRows[$asking]['tidykind'] === 'news'
+	&& !array_intersect([$conflicts[0], $asking], $openIds) && $db->fetchRow('SELECT mark, markby FROM mailmessage WHERE id = ?', [$asking]) == ['mark' => 'tidy', 'markby' => 2108]
+	&& $db->fetchOne("SELECT value FROM mailfollowlog WHERE mailmessageid = ? AND action = 'mark' ORDER BY id DESC LIMIT 1", [$asking]) === 'tidy', 'Marked to tidy up: suggested by hand, nothing open, logged');
+$state = $inbox(2108)->tidyState($inbox(2108)->message($asking));
+check($state == ['kind' => 'news', 'basis' => 'manual', 'hold' => null, 'markable' => true] && $inbox(2108)->tidyState($inbox(2108)->message($conflicts[1]))['hold'] === 'unclear'
+	&& $inbox(2108)->tidyState($inbox(2108)->message($note)) == ['kind' => null, 'basis' => null, 'hold' => null, 'markable' => true], 'The message page knows kind, basis and reason: ' . json_encode($state));
+$inbox(2108)->flag($asking, 'clear');
+check(!isset($rowsOf(2108, $tray, ['view' => 'tidy'])[$asking]) && in_array($asking, array_keys($rowsOf(2108, $tray, ['view' => 'open'])), true), 'Mark removed: open again, not suggested');
+// Work on a message, an assignment and a matter keep it, whatever the mark; the reasons say so.
+$db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 2108, 'workby' => 2108], ['id = ?' => $teamOnes[1]]);
+$inbox(2108)->flag($teamOnes[1], 'tidy');
+$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $letters[2], 'targettype' => 'contact', 'targetclientid' => 1, 'targetid' => $partner, 'created' => $now, 'createdby' => 2108]);
+$inbox(2108)->flag($letters[2], 'tidy');
+check(!isset($rowsOf(2108, $hub, ['view' => 'tidy'])[$teamOnes[1]]) && $holds(2108, $hub)[$teamOnes[1]] === 'work' && $inbox(2108)->tidyState($inbox(2108)->message($teamOnes[1]))['hold'] === 'work'
+	&& !isset($rowsOf(2108, $tray, ['view' => 'tidy'])[$letters[2]]) && $holds(2108, $tray)[$letters[2]] === 'link', 'Work and an assignment outweigh the tidy mark');
+check(in_array('work', Mail_Model_Inbox::TIDY_BOUND, true) && in_array('link', Mail_Model_Inbox::TIDY_BOUND, true) && in_array('matter', Mail_Model_Inbox::TIDY_BOUND, true), 'Bound reasons offer no tidy mark');
+// Rights: the reader of the shared mailbox and other tenants cannot mark; the reader's page offers nothing.
+check(fails(fn() => $inbox(2109)->flag($teamOnes[0], 'tidy')) === 'MAIL_DENIED/403' && fails(fn() => $inbox(2104, 2)->flag($note, 'tidy')) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2106)->flag($note, 'tidy')) === 'MAIL_NOT_FOUND/404' && $db->fetchOne('SELECT mark FROM mailmessage WHERE id = ?', [$note]) === null
+	&& $inbox(2109)->tidyState($inbox(2109)->message($teamOnes[0]))['markable'] === false, 'Tidy mark refused: reader, other tenant, foreign mailbox');
+$db->delete('mailmessagelink', ['mailmessageid = ?' => $letters[2]]);
+$db->update('mailmessage', ['workstate' => null, 'workuserid' => null, 'workby' => null, 'mark' => null, 'markby' => null, 'marked' => null], ['id IN (?)' => [$teamOnes[1], $letters[2], $conflicts[0], $filed]]);
+$db->delete('permission', ['userid = ?' => 2108]);
+check(CountingProvider::$calls === $callsBefore && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder <> 'INBOX'", [$tray]) === 0, 'No AI request, nothing moved by reasons or marks');
+
 // Clean up: work items, usage, the access and the settings as found; messages and mailboxes stay as fixtures, their AI
 // hints off, so later checks of the tenant's setup see no released mailbox.
 foreach (['mailai', 'mailaibulk', 'mailaiusage', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");

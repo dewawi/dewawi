@@ -152,6 +152,20 @@ $(function () {
 			if (number !== null) $(this).find('.dw-mail-views__count').text(number);
 		});
 		$('[data-mail-tidy-count]').text(counts.tidy);
+		$('[data-mail-total]').text(function () { return this.getAttribute('data-mail-total').replace('%d', counts.total); });
+		// Unread per folder and of all inboxes, as the navigation shows them (none: no number).
+		var unread = counts.unread || {}, inboxes = 0;
+		$.each(unread, function (mailbox, folders) { inboxes += folders.INBOX || 0; });
+		$('[data-mail-unread]').each(function () {
+			var key = this.getAttribute('data-mail-unread'), split = key.indexOf('|');
+			var number = key === 'all' ? inboxes : ((unread[key.slice(0, split)] || {})[key.slice(split + 1)] || 0);
+			var $count = $(this).children('.dw-mail-count');
+			if (number <= 0) $count.remove();
+			else {
+				if (!$count.length) $count = $('<span class="dw-mail-count">').appendTo($(this).append(' '));
+				$count.attr('aria-label', $toasts.data('label-unread').replace('%d', number)).text(number);
+			}
+		});
 	};
 	// An item is a list row or a tidy group; a group takes its rows shown on the page along.
 	var items = 'tr[data-mail-row], [data-mail-act-item]';

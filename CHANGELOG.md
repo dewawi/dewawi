@@ -20,6 +20,15 @@ ersten Migration.
 
 ### Verbesserungen
 
+- E-Mail-Posteingang: *Aufräumen* nennt zu jedem Vorschlag den Grund, und Nachrichten, die nach Massenmail aussehen,
+  aber nicht vorgeschlagen werden, sagen warum (etwa Anhang, Zuordnung oder eine Frist laut KI). Einzelne Nachrichten
+  lassen sich mit *Zum Aufräumen* selbst einordnen und mit *Aufräumen aufheben* zurücknehmen; Bearbeitung,
+  Zuordnungen und Vorgänge gehen vor, verschoben wird nichts automatisch. Benachrichtigungen und Listenmails bekannter
+  Kontakte erscheinen vor einer KI-Prüfung unter *Zu prüfen* statt beim Aufräumen
+  ([docs/mail-inbox.md](docs/mail-inbox.md)).
+- E-Mail-Posteingang: Nach dem Verschieben einzelner Zeilen stimmen auch die Gesamtzahl der Liste und die
+  Ungelesen-Zähler der Ordner. Auf schmalen Bildschirmen sind Aufräumzeilen kompakter und die Seitenauswahl steht
+  direkt über ihrer Liste; Absenderadressen brechen nicht mehr mitten im Wort um.
 - Artikel, Reiter *Buchungsverlauf* und *Bestand & Verfügbarkeit*: Die Reiter zeigen Lagernamen statt Nummern,
   übersetzte Zugangs- und Abgangsarten und Buchungsgründe, Daten als TT.MM.JJJJ und Mengen ohne überflüssige
   Nachkommastellen. Reservierungen und Zuläufe nennen die Nummer ihres Kundenauftrags bzw. ihrer Bestellung, sofern

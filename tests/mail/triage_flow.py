@@ -192,6 +192,23 @@ start = owner.get('/mail/index')[1]
 check(owner.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1].count('value="keep"') == 21 and 'Kälte-News KW 4' not in owner.get('/mail/index?view=open')[1]
       and start.count(f'data-mail-row="{NEWS[3]}"') == 1 and start.index('Weitere Nachrichten') < start.index(f'data-mail-row="{NEWS[3]}"') and chip('tidy', 'Aufräumen', 43, start),
       'Out of tidying up, not urgent: once among the further messages of the start view, one fewer to tidy up')
+# Why not and "Zum Aufräumen" (M-02a): a kept newsletter says why it stays; a plain request is marked to tidy up from its page
+# and back again; a reader of the shared mailbox gets no such form.
+row = lambda body, id: re.search(r'<tr class="[^"]*" data-mail-row="%d">(.*?)</tr>' % id, body, re.S).group(1)
+kept = row(start, NEWS[3])
+check('Nicht zum Aufräumen: als „Behalten“ markiert' in kept and 'Behalten aufheben' in kept and 'value="tidy"' not in kept, 'A kept newsletter names why it is not suggested')
+plain = owner.get(f'/mail/index/message/id/{PLAIN}?mailbox={own}')[1]
+check('class="dw-mail-mark-one"' in plain and 'name="mark" value="tidy"' in plain and '>Zum Aufräumen</button>' in plain and 'Nicht zum Aufräumen' not in plain
+      and 'class="dw-mail-mark-one"' not in reader.get(f'/mail/index/message/id/{COMPLAINT}?mailbox={team}')[1], 'The message page offers "Zum Aufräumen" to who may mark, not to a reader')
+answer = owner.post('/mail/index/mark', {'id': PLAIN, 'mark': 'tidy', 'mailbox': own})
+tidyview = owner.get('/mail/index?view=tidy')[1]
+plain = owner.get(f'/mail/index/message/id/{PLAIN}?mailbox={own}')[1]
+check(answer[0] == 302 and query(location(answer)).get('notice') == ['mark_tidy'] and marks() == {str(NEWS[3]): 'keep', str(PLAIN): 'tidy'} and 'Von Hand zum Aufräumen markiert' in row(tidyview, PLAIN)
+      and 'Aufräumen aufheben' in row(tidyview, PLAIN) and 'value="keep"' not in row(tidyview, PLAIN) and 'Rückfrage Wartungsvertrag' not in owner.get('/mail/index?view=open')[1]
+      and 'name="mark" value="clear"' in plain and '>Aufräumen aufheben</button>' in plain and 'Von Hand zum Aufräumen markiert' in plain, 'Marked to tidy up: suggested by hand, not open, undo offered')
+check('Zum Aufräumen markiert.' in owner.get(location(answer).replace(address, ''))[1], 'The notice after marking')
+answer = owner.post('/mail/index/mark', {'id': PLAIN, 'mark': 'clear', 'mailbox': own})
+check(answer[0] == 302 and marks() == {str(NEWS[3]): 'keep'} and 'Rückfrage Wartungsvertrag' in owner.get('/mail/index?view=open')[1], 'Undone: open again')
 answer = owner.post('/mail/index/mark', {'id': PLAIN, 'mark': 'done', 'view': 'open', 'all': '1'})
 check(answer[0] == 302 and query(location(answer)).get('view') == ['open'] and query(location(answer)).get('all') == ['1'] and 'folder' not in query(location(answer)) and 'Rückfrage Wartungsvertrag' not in owner.get('/mail/index?view=open')[1], 'Done: gone from the open view')
 answer = editor.post('/mail/index/work', {'id': COMPLAINT, 'op': 'done', 'revision': php(f"echo json_encode((int)$db->fetchOne('SELECT workrevision FROM mailmessage WHERE id = {COMPLAINT}'));"), 'view': 'open'})

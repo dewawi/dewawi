@@ -4,6 +4,7 @@
 .dw-mail-muted { display: block; color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-list td { vertical-align: top; }
 .dw-mail-list__from { width: 16%; overflow-wrap: anywhere; }
+.dw-mail-list__from .dw-mail-address { overflow-wrap: break-word; }
 .dw-mail-list__subject a { font-weight: 600; overflow-wrap: anywhere; }
 .dw-mail-list__date { width: 9.5rem; white-space: nowrap; }
 .dw-mail-badge { margin-left: var(--dw-space-2); color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); white-space: nowrap; }
@@ -486,6 +487,12 @@
 /* Messages to tidy up: their kind and "Behalten" on one line; groups of the tidy view, one click each. */
 .dw-mail-groups { margin-bottom: var(--dw-space-4); }
 .dw-mail-reason--tidy { display: inline-block; margin-right: var(--dw-space-2); vertical-align: middle; }
+.dw-mail-reason__basis { margin-top: var(--dw-space-1); }
+@media (max-width: 767px) {
+	/* A row to tidy up stays compact: its date as meta text on one line with its way out. */
+	.dw-mail-list tr:has(.dw-mail-reason--tidy) .dw-mail-list__date { display: flex; align-items: center; justify-content: space-between; gap: var(--dw-space-2); }
+	.dw-mail-list tr:has(.dw-mail-reason--tidy) .dw-mail-acts { margin: 0; }
+}
 .dw-mail-acts--group { flex-wrap: wrap; gap: var(--dw-space-2); margin: 0; }
 .dw-mail-tidy__groups .dw-mail-acts--group { margin-top: var(--dw-space-2); }
 @media (max-width: 767px) {
@@ -497,7 +504,7 @@
 .dw-mail-detail > .dw-mail-header { margin-bottom: 0; align-items: flex-start; }
 .dw-mail-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--dw-space-2); }
 .dw-mail-toolbar .dw-mail-answer { margin: 0; }
-.dw-mail-toolbar .dw-mail-move-one, .dw-mail-toolbar .dw-mail-read { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1); margin: 0; }
+.dw-mail-toolbar .dw-mail-move-one, .dw-mail-toolbar .dw-mail-mark-one, .dw-mail-toolbar .dw-mail-read { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1); margin: 0; }
 .dw-mail-toolbar .dw-mail-read[hidden] { display: none; }
 .dw-mail-head { display: flex; flex-direction: column; gap: var(--dw-space-1); }
 .dw-mail-head .dw-mail-detail__subject .dw-mail-first__badge { vertical-align: middle; font-size: var(--dw-font-size-sm); }

@@ -348,6 +348,12 @@ texts = {'de_DE': {'trash': '2 in den Papierkorb', 'moved': 'Nach „Papierkorb�
                    'movedone': 'Nach „Papierkorb“ verschoben: 1.', 'keep': 'Behalten', 'unkeep': 'Behalten aufheben'},
          'en_US': {'trash': '2 to the trash', 'moved': 'Moved to “Trash”: 2.', 'junk': 'Moved to “Junk”: 2.', 'undo': 'Undo', 'back': 'Moved back to “Inbox”: 2.',
                    'movedone': 'Moved to “Trash”: 1.', 'keep': 'Keep', 'unkeep': 'Undo keep'}}
+# Medium width: the sender's address breaks after its @ or before a dot, never within a word (Z-16).
+check('news@<wbr>technik-aktuell<wbr>.test</span>' in start, 'The sender address offers its breaks')
+target = shots/'groups-start-de-1024.png'
+subprocess.run(chromium + ['--hide-scrollbars', '--virtual-time-budget=8000', '--window-size=1024,900', '--screenshot='+str(target), '--user-data-dir='+str(work/'chromium-groups-shot-1024'),
+                           address + f'/mail/index?mailbox={own}&actor=2501&tenant=1&locale=de_DE'], capture_output=True, timeout=60)
+check(target.stat().st_size > 5000, 'Screenshot ' + target.name)
 for locale, text in texts.items():
     for width in [1280, 390]:
         lang = locale[:2]

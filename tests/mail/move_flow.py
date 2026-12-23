@@ -369,6 +369,8 @@ rowscript = r"""
  const rows=()=>[...doc().querySelectorAll('.dw-mail-list tr[data-mail-row]')].filter(r=>!r.hidden);const act=(row,name)=>row.querySelector('[data-mail-act="'+name+'"]');
  const toasts=()=>[...doc().querySelectorAll('[data-mail-toasts] .dw-mail-toast')];const toast=(text,state)=>toasts().find(t=>t.textContent.includes(text)&&(!state||t.classList.contains('dw-mail-toast--'+state)));
  const link=(row)=>row.querySelector('.dw-mail-list__subject > a');
+ const total=()=>parseInt(doc().querySelector('[data-mail-total]').textContent.replace(/\D+/g,''),10);
+ const unread=(key)=>{const count=doc().querySelector('[data-mail-unread="'+key+'"] .dw-mail-count');return count?parseInt(count.textContent,10):0};
  try {
   await load(()=>frame.src='/mail/index?mailbox=OWN&actor=2401&tenant=1&locale=LOCALE','list');
   win().kept='yes';
@@ -377,15 +379,17 @@ rowscript = r"""
   check(buttons.length===3&&buttons.every(b=>b.getClientRects().length>0&&b.getBoundingClientRect().height>=(small?44:36)&&b.getAttribute('aria-label').length>5)&&!overflow(),'Three labelled actions visible without hover');
   third.querySelector('input[name="pick[]"]').click();
   win().scrollTo(0,small?400:150);const y=win().scrollY;
+  const counted=[total(),unread('OWN|INBOX'),unread('all')],gone=first.classList.contains('is-unread')?1:0;
   act(first,'archive').click();
   check(first.hidden&&doc().activeElement===link(second)&&toast(T.pending),'The row goes at once, focus on the next row, a pending note');
   await wait(()=>toast(T.archived,'done'),'archived');
+  check(total()===counted[0]-1&&unread('OWN|INBOX')===counted[1]-gone&&unread('all')===counted[2]-(counted[2]?gone:0),'The numbers of the list and the unread ones follow the move: '+[total(),unread('OWN|INBOX')]+' of '+counted);
   check(win().kept==='yes'&&third.querySelector('input[name="pick[]"]').checked&&!doc().querySelector('form[data-mail-pick]').hidden&&Math.abs(win().scrollY-y)<2&&!overflow(),'Same page, scroll position and tick');
   const undo=[...toast(T.archived).querySelectorAll('button')].find(b=>b.textContent===T.undo);
   check(undo&&undo.getBoundingClientRect().height>=(small?44:30),'Undo for this move');
   undo.click();
   await wait(()=>!first.hidden&&toast(T.back,'done'),'undo');
-  check(doc().activeElement===link(first),'The row is back with the focus');
+  check(doc().activeElement===link(first)&&total()===counted[0]&&unread('OWN|INBOX')===counted[1]&&unread('all')===counted[2],'The row is back with the focus, the numbers too');
   const form=second.querySelector('form[data-mail-act-form]'),trash=act(second,'trash');
   trash.click();trash.click();form.requestSubmit(trash);
   await wait(()=>second.hidden&&toast(T.trashed,'done'),'trash');
