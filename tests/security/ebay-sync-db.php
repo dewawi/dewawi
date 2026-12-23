@@ -113,7 +113,7 @@ $pdo->exec('USE dewawi_ebay_sync_test');
 $structure = file_get_contents($root . '/install/config/structure.sql');
 // The credential tables are those the stored-credential check of the installation key reads.
 $pdo->exec('SET foreign_key_checks = 0');
-foreach (['ebayaccount', 'ebaylisting', 'ebaytemplate', 'item', 'itematr', 'media', 'taxrate', 'manufacturer', 'pricerule', 'category', 'mailbox', 'user', 'config', 'shop'] as $table) {
+foreach (['ebayaccount', 'ebaylisting', 'ebaytemplate', 'item', 'itematr', 'itematrset', 'media', 'taxrate', 'manufacturer', 'pricerule', 'category', 'mailbox', 'user', 'config', 'shop'] as $table) {
 	check(preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`' . $table . '` \(.*?\n\) ENGINE=[^;]+;/s', $structure, $match) === 1, 'Schema missing: ' . $table);
 	$pdo->exec($match[0]);
 }

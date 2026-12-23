@@ -449,16 +449,25 @@ class eBay {
 		}
 	}
 
+	// Attributes of the item's own tenant, also those without a group; deleted groups and the internal attributes of the
+	// technical selection (Items_Service_BergcoldAttributes::INTERNAL_TITLES, trimmed and case-insensitive) stay out.
 	function getAttributes($connection, $itemid) {
+		$internal = array_map(static fn(string $title): string => mb_strtolower(trim($title), 'UTF-8'), Items_Service_BergcoldAttributes::INTERNAL_TITLES);
 		$query = '
 				SELECT
-					* FROM itematr
+					a.* FROM itematr a
+				JOIN
+					item i ON i.id = a.itemid AND i.clientid = a.clientid
+				LEFT JOIN
+					itematrset s ON s.id = a.atrsetid AND s.parentid = a.parentid AND s.clientid = a.clientid
 				WHERE
-					itemid = ?
-					AND deleted = 0
+					a.itemid = ?
+					AND a.deleted = 0
+					AND (s.id IS NULL OR s.deleted = 0)
+					AND LOWER(TRIM(COALESCE(a.title, \'\'))) NOT IN ('.implode(', ', array_fill(0, count($internal), '?')).')
 				ORDER
-					BY ordering;';
-		$result = mysqli_execute_query($connection, $query, [$itemid]);
+					BY a.ordering;';
+		$result = mysqli_execute_query($connection, $query, array_merge([$itemid], $internal));
 		if($result && (mysqli_num_rows($result) > 0)) {
 			return mysqli_fetch_all($result, MYSQLI_ASSOC);
 		} else {

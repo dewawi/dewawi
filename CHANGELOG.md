@@ -100,6 +100,9 @@ ersten Migration.
   wird, erscheint nicht mehr auf Produkt- und Kategorieseiten und wird von der Suche weder gefunden noch im Auszug
   gezeigt. Die Auslegung, Belege und die Artikelbearbeitung bleiben unverändert. Übergangslösung, bis Merkmale eine
   eigene öffentliche Sichtbarkeit erhalten.
+- eBay-Export: Das interne Merkmal *Auslegungsverfahren* der technischen Auslegung erscheint nicht mehr in
+  eBay-Angeboten, ebenso wenig Merkmale aus gelöschten Gruppen oder eines anderen Mandanten. Merkmale ohne Gruppe
+  werden weiter übertragen.
 
 ### Sicherheit
 
