@@ -4,12 +4,14 @@ so a step lasts one second), MariaDB with structure.sql and data.sql, synthetic 
 width. Start, running status, continuation by the page and after leaving it, download, export of one table, failure and
 abandoned messages, access protection, CSRF and invalid tables, job files that are no downloads (also without the dot rule
 of .htaccess, as under nginx), and the background processing (application/cli/database-export.php): continuation with the
-page closed, its hint on the page and an export whose administrator lost the right. DEWAWI_EXPORT_SHOTS=<directory>
-stores screenshots.
+page closed, its hint on the page and an export whose administrator lost the right. The stock list export: CSV with BOM,
+semicolons and RFC 4180 quoting, no formula run from a cell, unchanged columns and only the own tenant's rows.
+DEWAWI_EXPORT_SHOTS=<directory> stores screenshots.
 
 python3 -B tests/admin/export-database-http.py
 """
 import base64
+import csv
 import grp
 import http.client
 import importlib.util
@@ -480,10 +482,29 @@ php_admin_value max_execution_time 3
         shot('export-revoked-1280')
         driver.navigate(base + '/admin/export/index')
         check(not any(kind == 'danger' for kind, _ in page_state()['alerts']), 'Revoked export reported twice')
+
+        # The stock list export: CSV for Excel and RFC 4180 readers without formulas run from a cell, its columns unchanged,
+        # downloadable by the administrator, and only with the rows of the own tenant (the item export: tests/admin/list-export-csv.php).
+        sql("INSERT INTO warehouse (id, code, title, clientid) VALUES (2, 'FW', 'Fremdlager', 2); UPDATE warehouse SET code = '@L1' WHERE id = 1;"
+            "INSERT INTO item (id, catid, shopid, sku, title, clientid, deleted) VALUES "
+            "(9001, 0, 0, 'EXP-1', CONCAT(' =HYPERLINK(\"http://example.invalid\";\"x\")', CHAR(10), 'Maß ', CHAR(92), '\"x\"; Ende'), 1, 0), (9002, 0, 0, 'FREMD-1', 'Fremdartikel', 2, 0);"
+            "INSERT INTO itemstock (itemid, warehouseid, quantity, reserved, clientid) VALUES (9001, 1, -3, 1, 1), (9002, 2, 5, 0, 2)")
+        before = set(exports.rglob('stock-*.csv'))
+        status, location, _ = admin.request('POST', '/admin/export/export', {'type': 'list', 'target': 'stocks'})
+        new = sorted(set(exports.rglob('stock-*.csv')) - before)
+        check(status == 302 and re.search(r'/admin/export(/index)?$', location) and len(new) == 1, f'Stock list export not created: {status} {location} {new} {php_errors()[-2000:]}')
+        status, _, content = admin.request('GET', '/' + str(new[0].relative_to(site)))
+        check(status == 200 and content == new[0].read_bytes() and content.startswith(b'\xef\xbb\xbf') and content.count(b'\xef\xbb\xbf') == 1, 'Stock list export not downloadable as UTF-8 with BOM')
+        check(b'FREMD' not in content and b'Fremdlager' not in content, 'Stock list export contains another tenant')
+        stock = list(csv.reader(io.StringIO(content[3:].decode('utf-8'), newline=''), delimiter=';', quotechar='"', doublequote=True, strict=True))
+        check(stock[0] == ['SKU', 'Title', 'Warehouse code', 'Warehouse', 'Quantity', 'Reserved', 'Available', 'Incoming', 'Cost', 'Stock value']
+              and len(stock) == 2 and len(stock[1]) == 10, f'Stock list export columns or rows changed: {stock}')
+        check(stock[1][:8] == ['EXP-1', '\' =HYPERLINK("http://example.invalid";"x")\nMaß \\"x"; Ende', "'@L1", 'Hauptlager', '-3.0000', '1.0000', '-4.0000', ''],
+              f'Stock list export not protected or changed: {stock[1]}')
         check('Fatal' not in php_errors() and 'Allowed memory' not in php_errors(), 'PHP errors: ' + php_errors()[-2000:])
         print(f'PASS: {checks} checks: real front controller (Apache, mod_php, 128M, 3 s), Chromium 1280/390 px, start, status, '
               f'continuation, leaving and returning, download, table export, invalid tables, storage failure, abandoned export, access, CSRF, tenants, '
-              f'job files with and without the dot rule, background processing and a revoked administrator')
+              f'job files with and without the dot rule, background processing, a revoked administrator and the stock list export')
     finally:
         if driver is not None:
             driver.close()

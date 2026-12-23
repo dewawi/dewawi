@@ -54,7 +54,7 @@ class Items_Service_StockExportService
 		string $file,
 		array $rows
 	): void {
-		$handle = fopen($file, 'w');
+		$handle = fopen($file, 'wb');
 
 		if (!$handle) {
 			throw new RuntimeException(
@@ -62,14 +62,10 @@ class Items_Service_StockExportService
 			);
 		}
 
-		foreach ($rows as $row) {
-			fputcsv(
-				$handle,
-				$row,
-				';'
-			);
+		try {
+			DEEC_List::writeCsvRows($handle, array_shift($rows), $rows);
+		} finally {
+			fclose($handle);
 		}
-
-		fclose($handle);
 	}
 }

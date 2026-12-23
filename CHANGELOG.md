@@ -6,6 +6,14 @@ Entwicklung für **1.3.0** auf der gemeinsamen Linie: Fehlerbehebungen, Optimier
 neue Funktionen seit 1.2.2. Noch nicht veröffentlicht; ein neuer Migrationsübergang entsteht erst mit der
 ersten Migration.
 
+### Sicherheit
+
+- Listenexporte „Artikel“ und „Lager“ (*Einstellungen › Export*): Texte, die eine Tabellenkalkulation als Formel
+  ausführen würde, erhalten wie im Kontaktexport und im CSV-Export ein vorangestelltes Apostroph; Zahlen bleiben
+  unverändert. Die Dateien beginnen mit einer UTF-8-Kennung (BOM) und folgen RFC 4180, so dass Excel und übliche
+  CSV-Leser dieselben Werte lesen. Spalten und Reihenfolge bleiben gleich. Version 1.2.2 deckte diese beiden Listen
+  noch nicht ab. Wird eine solche Datei wieder importiert, bleibt das Apostroph Teil des Werts.
+
 ## 1.2.2 – 23.12.2026
 
 Release der gemeinsamen Entwicklungslinie (Tag `1.2.2`): Fehlerbehebungen, Sicherheitskorrekturen,

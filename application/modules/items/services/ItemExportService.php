@@ -88,12 +88,16 @@ class Items_Service_ItemExportService
 
 	protected function writeCsv(string $file, array $rows): void
 	{
-		$handle = fopen($file, 'w');
+		$handle = fopen($file, 'wb');
 
-		foreach ($rows as $row) {
-			fputcsv($handle, $row, ';');
+		if ($handle === false) {
+			throw new RuntimeException('Unable to create item export file.');
 		}
 
-		fclose($handle);
+		try {
+			DEEC_List::writeCsvRows($handle, array_shift($rows), $rows);
+		} finally {
+			fclose($handle);
+		}
 	}
 }

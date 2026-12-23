@@ -566,17 +566,21 @@ class DEEC_List
 			return ($column['export'] ?? true) && !in_array($type, ['actions', 'pin'], true) && ($type !== 'callback' || is_callable($column['export_callback'] ?? null));
 		}));
 
+		$rows = (function() use ($columns) {
+			foreach($this->getItems() as $item) yield array_map(fn($column) => $this->escapeCsvValue($this->getExportValue($item, $column)), $columns);
+		})();
+
+		self::writeCsvRows($stream, array_map(fn($column) => $this->getColumnLabel($column), $columns), $rows);
+	}
+
+	// CSV for Excel and RFC 4180 readers alike: UTF-8 with BOM, semicolons, no backslash escape and no formulas run from $rows.
+	public static function writeCsvRows($stream, array $header, iterable $rows): void
+	{
 		fwrite($stream, "\xEF\xBB\xBF");
-		fputcsv($stream, array_map(fn($column) => $this->getColumnLabel($column), $columns), ';', '"', '');
+		fputcsv($stream, $header, ';', '"', '');
 
-		foreach($this->getItems() as $item) {
-			$row = [];
-
-			foreach($columns as $column) {
-				$row[] = $this->escapeCsvValue($this->getExportValue($item, $column));
-			}
-
-			fputcsv($stream, $row, ';', '"', '');
+		foreach($rows as $row) {
+			fputcsv($stream, array_map(fn($value) => self::neutralizeFormula((string)($value ?? '')), $row), ';', '"', '');
 		}
 	}
 
