@@ -29,6 +29,18 @@ elif mode == 'leave':
     subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)', directory], start_new_session=True)
     print('PASS: left', directory)
 elif mode == 'hang': time.sleep(600)
+elif mode == 'checks': print('step'); print('OK (3 checks)')
+elif mode == 'checks-fail': print('OK (3 checks)'); sys.exit(1)
+elif mode == 'ok-early': print('OK (3 checks)'); print('more output')
+elif mode == 'unittest': print('.' * 2); print('-' * 70); print('Ran 2 tests in 0.001s'); print(); print('OK')
+elif mode == 'unittest-skip': print('Ran 2 tests in 0.001s'); print(); print('OK (skipped=1)')
+elif mode == 'bare-ok': print('OK')
+elif mode == 'zero-checks': print('OK (0 checks)')
+elif mode == 'unittest-zero': print('Ran 0 tests in 0.000s'); print(); print('OK')
+elif mode in ('json', 'json-failed', 'json-nested', 'json-zero', 'json-text-count'):
+    import json
+    document = {'status': 'passed', 'checks': 2} if mode == 'json' else {'status': 'passed', 'checks': 0} if mode == 'json-zero' else {'status': 'passed', 'checks': '3'} if mode == 'json-text-count' else {'status': 'failed'} if mode == 'json-failed' else {'results': [{'status': 'passed'}]}
+    print('{"note": "earlier object"}'); print(json.dumps(document, indent=2))
 '''
 checks = 0
 
@@ -60,6 +72,16 @@ try:
     for mode, code, status in [('pass', 0, 'PASS'), ('skip', 77, 'SKIP'), ('silent', 78, 'NO-PASS'), ('fail', 3, 'FAIL'), ('hang', 124, 'TIMEOUT')]:
         returned, _, errors = run('python3', 'tests/stub.py', mode)
         check(returned == code and f'run: {status}:' in errors, f'{mode}: expected {status} ({code}), got {returned}: {errors[-500:]}')
+
+    # Closing formats count only as the end of the output and only as a complete pass; the exit code still decides first.
+    for mode, code, status, closing in [('checks', 0, 'PASS', 'checks'), ('unittest', 0, 'PASS', 'unittest'), ('json', 0, 'PASS', 'json'),
+                                        ('unittest-skip', 77, 'SKIP', 'unittest-skip'), ('checks-fail', 1, 'FAIL', 'checks'), ('ok-early', 78, 'NO-PASS', None),
+                                        ('bare-ok', 78, 'NO-PASS', None), ('json-failed', 78, 'NO-PASS', None), ('json-nested', 78, 'NO-PASS', None),
+                                        ('zero-checks', 78, 'NO-PASS', None), ('unittest-zero', 78, 'NO-PASS', None), ('json-zero', 78, 'NO-PASS', None), ('json-text-count', 78, 'NO-PASS', None)]:
+        returned, _, errors = run('python3', 'tests/stub.py', mode)
+        logged = json.loads((shared / '.git/dewawi-test-runs.jsonl').read_text().splitlines()[-1])
+        check(returned == code and f'run: {status}:' in errors and logged['status'] == status and logged.get('closing') == closing,
+              f'{mode}: expected {status} ({code}) with closing {closing}, got {returned}, {logged.get("closing")}: {errors[-500:]}')
 
     returned, _, errors = run('tests/stub.py', 'pass')
     check(returned == 126 and 'cannot start tests/stub.py' in errors and 'run: FAIL: exit 126' in errors, f'A script without interpreter is not refused before the lock: {errors[-500:]}')
@@ -127,4 +149,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, start check, two slots, exclusive runs not overtaken, single slot switch, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, closing formats, start check, two slots, exclusive runs not overtaken, single slot switch, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, cleanup')

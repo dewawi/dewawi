@@ -58,18 +58,24 @@ python3 -B tests/run.py [--commit <rev> | --in <copy>] [--timeout 1800] [--log r
 - It holds `dewawi-tests.lock` exclusively for the run only; the time limit (default 3600 s) starts when the lock is held. At the limit, or when the runner gets SIGINT/SIGTERM, the suite gets SIGINT, after `--grace` seconds (default 120) SIGTERM, then SIGKILL; a second signal to the runner stops at once.
 - It starts the suite in its own process session and follows every descendant, also those with a session of their own (Apache) and browsers left without parent: as subreaper of the run it becomes the parent of every descendant whose parent ended. Whatever of them still runs after the suite ended is stopped. Then it removes its run directory and the `/tmp/dewawi-*` directories that did not exist before the run and that one of its processes named on its command line. Nothing else is touched. `--keep`, or any `DEWAWI_*KEEP*` variable such as `DEWAWI_LIBRARY_KEEP=1`, keeps them for diagnosis.
 - `chromium`, `chromium-browser` and `chromedriver` run with `TMPDIR` inside the run directory (a small wrapper first in `PATH`), unless the suite gave them a directory of their own. The suite itself keeps the system `TMPDIR`, because many harnesses accept only `/tmp/dewawi-*` sockets and directories.
-- The status is printed last and is the exit code. A run passes only with exit 0, at least one line starting with `PASS` and no line starting with `SKIP`:
+- The status is printed last and is the exit code. A run passes only with exit 0, at least one line starting with `PASS` or one of the closing formats below, and no line starting with `SKIP`:
 
   | Status | Exit code | Meaning |
   |---|---|---|
-  | `PASS` | 0 | exit 0, a `PASS` line, no `SKIP` line |
+  | `PASS` | 0 | exit 0, a `PASS` line or a closing format, no `SKIP` line |
   | `FAIL` | the suite's | the suite failed |
   | `FAIL` | 126 | the command cannot start; checked before the lock is taken (start scripts with their interpreter: `-- python3 -B tests/…`) |
   | `SKIP` | 77 | exit 0, but at least one part was skipped |
-  | `NO-PASS` | 78 | exit 0 without any `PASS` line |
+  | `NO-PASS` | 78 | exit 0 without any `PASS` line or closing format |
   | `TIMEOUT` | 124 | stopped at the time limit |
   | `INTERRUPTED` | 130 | stopped by a signal |
 
+- Closing formats count for suites that print no `PASS` line, and only as the very end of the output (the last non-empty line); the run log notes the format as `closing`:
+  - `OK (N checks)` (`checks`);
+  - the summary of Python's `unittest`, a `Ran N tests in` line and `OK` as the last line (`unittest`); `OK (skipped=N)` there is a `SKIP`;
+  - a closing JSON object, from its last line starting with `{` to the end, whose top level has `"status": "passed"` (`json`).
+
+  Zero checks or tests (`OK (0 checks)`, `Ran 0 tests`, `"checks": 0`) are no pass, and a `checks` key in the JSON object must be a positive whole number. Anything else stays `NO-PASS`, for example an `OK` earlier in the output, a bare `OK` without `Ran N tests`, a JSON report without a top-level status (inventories, audits) or with another one. A suite of that kind prints a `PASS` line when it has checked something.
 - It measures the lock wait, the run time, the CPU time of all processes, the peak memory (sum of PSS) and the number of processes, the bytes the run wrote, the peak disk use of its directories, and the processes, directories and browser temporary entries (`browser_tmp_left`) that the suite left behind. `--report` appends them as one JSON line; `--log` keeps the output with the seconds since the start on every line, which shows slow steps.
 
 `python3 -B tests/infrastructure/runner.py` checks the runner itself on stub suites in a scratch repository with locks of its own (about 10 s, no test lock needed). The runner starts one suite. Steps of a chain (see [Suite chains and sub-steps](#suite-chains-and-sub-steps)) are run through their parent, not on their own.

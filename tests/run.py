@@ -15,7 +15,9 @@ The runner (see tests/README.md):
 - reports wall time, lock wait, peak memory (PSS) and process count of the run, bytes written and peak disk use, and the
   lowest available memory and free /tmp space of the machine during the run; every run that held the lock is also
   appended to dewawi-test-runs.jsonl in the Git directory, which --summary evaluates;
-- rates the run: PASS only with exit 0, at least one PASS line and no SKIP line. FAIL keeps the suite's exit code;
+- rates the run: PASS only with exit 0, at least one PASS line or a closing format of tests/README.md that reports a
+  complete pass (`OK (N checks)`, unittest's `OK`, a closing JSON object with "status": "passed"), and no SKIP line
+  or skipped unittest test. FAIL keeps the suite's exit code;
   SKIP (77), NO-PASS (78), TIMEOUT (124) and INTERRUPTED (130) are never a pass; a command that cannot start is a FAIL
   (126), found before the lock is taken. --pilot refuses the serial suites of tests/README.md with exit code 2.
 """
@@ -191,12 +193,39 @@ class Run:
 
 
 MARK = re.compile(rb'^\W*(PASS|SKIP)\b')
+# The closing formats of suites without PASS lines that also report a complete pass, each only as the end of the output
+# (tests/README.md): the counted OK line, the summary of Python's unittest and a closing JSON object with status passed.
+# Zero checks or tests are no pass.
+CHECKS_OK = re.compile(rb'OK \([1-9]\d* checks?\)')
+UNITTEST_RAN = re.compile(rb'Ran [1-9]\d* tests? in ')
+UNITTEST_SKIPPED = re.compile(rb'OK \((?:skipped|expected failures)=\d+(?:, (?:skipped|expected failures)=\d+)*\)')
+JSON_LIMIT = 16 << 20
+
+
+def closing(last, ran, document):
+    """The closing format the output ends with: 'checks', 'unittest', 'json' or 'unittest-skip', otherwise None."""
+    if CHECKS_OK.fullmatch(last):
+        return 'checks'
+    if ran and last == b'OK':
+        return 'unittest'
+    if ran and UNITTEST_SKIPPED.fullmatch(last):
+        return 'unittest-skip'
+    if document and last.endswith(b'}'):
+        try:
+            parsed = json.loads(document)
+        except ValueError:
+            return None
+        counted = 'checks' not in parsed or type(parsed['checks']) is int and parsed['checks'] > 0 if isinstance(parsed, dict) else False
+        return 'json' if isinstance(parsed, dict) and parsed.get('status') == 'passed' and counted else None
+    return None
 
 
 def relay(stream, log, marks):
-    """Pass the output through, count the lines that start with PASS or SKIP and log them with the seconds since start."""
+    """Pass the output through, count the lines that start with PASS or SKIP, note a closing format the output ends with
+    and log the lines with the seconds since start."""
     target = log.open('ab') if log else None
     began = time.monotonic()
+    last, ran, document = b'', False, None
     for line in iter(stream.readline, b''):
         sys.stdout.buffer.write(line)
         sys.stdout.buffer.flush()
@@ -204,6 +233,16 @@ def relay(stream, log, marks):
             target.write(b'[%7.1f] ' % (time.monotonic() - began) + line)
         if match := MARK.match(line):
             marks[match.group(1).decode()] += 1
+        if line.startswith(b'{'):
+            document = bytearray()
+        if document is not None:
+            document += line
+            if len(document) > JSON_LIMIT:
+                document = None
+        if stripped := line.strip():
+            last = stripped
+            ran = ran or bool(UNITTEST_RAN.match(stripped))
+    marks['format'] = closing(last, ran, document)
     if target:
         target.close()
 
@@ -216,9 +255,9 @@ def rating(result, marks):
         return 'INTERRUPTED', 130
     if result['exit']:
         return 'FAIL', result['exit']
-    if marks['SKIP']:
+    if marks['SKIP'] or marks.get('format') == 'unittest-skip':
         return 'SKIP', 77
-    if not marks['PASS']:
+    if not marks['PASS'] and marks.get('format') not in ('checks', 'unittest', 'json'):
         return 'NO-PASS', 78
     return 'PASS', 0
 
@@ -349,7 +388,7 @@ def main():
     result = {'command': command, 'run_dir': str(run_dir), 'pilot': args.pilot}
     handles = []
     run = None
-    marks = {'PASS': 0, 'SKIP': 0}
+    marks = {'PASS': 0, 'SKIP': 0, 'format': None}
     try:
         started = time.monotonic()
         if args.copy:
@@ -438,6 +477,8 @@ def main():
                 shutil.rmtree(path, ignore_errors=True)
         result['kept'] = keep
         result['marks'] = marks
+        if marks['format']:
+            result['closing'] = marks['format']
         result['status'], code = rating(result, marks)
         if args.report:
             with args.report.open('a') as report:
@@ -447,7 +488,7 @@ def main():
             with (git_dir / RUN_LOG).open('a') as log:
                 fcntl.flock(log, fcntl.LOCK_EX)
                 log.write(json.dumps({key: value for key, value in result.items() if key not in ('run_dir', 'kept', 'marks')}) + '\n')
-        summary = result['status'] + ': ' + ', '.join(f'{key} {result[key]}' for key in ('exit', 'stopped', 'lock_wait_s', 'suite_s', 'cpu_s', 'peak_pss_mb', 'peak_processes', 'processes_seen', 'written_mb', 'peak_disk_mb', 'leftover_processes', 'browser_tmp_left') if result.get(key) is not None)
+        summary = result['status'] + ': ' + ', '.join(f'{key} {result[key]}' for key in ('exit', 'stopped', 'lock_wait_s', 'suite_s', 'cpu_s', 'peak_pss_mb', 'peak_processes', 'processes_seen', 'written_mb', 'peak_disk_mb', 'leftover_processes', 'browser_tmp_left', 'closing') if result.get(key) is not None)
         print(f'run: {summary}; leftover directories {len(left)}' + (' (removed)' if left and not keep else ''), file=sys.stderr, flush=True)
     return code
 
