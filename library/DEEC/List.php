@@ -574,13 +574,14 @@ class DEEC_List
 	}
 
 	// CSV for Excel and RFC 4180 readers alike: UTF-8 with BOM, semicolons, no backslash escape and no formulas run from $rows.
-	public static function writeCsvRows($stream, array $header, iterable $rows): void
+	// $reversible marks every value that restoreFormula() reverts, for files that declare this format.
+	public static function writeCsvRows($stream, array $header, iterable $rows, bool $reversible = false): void
 	{
 		fwrite($stream, "\xEF\xBB\xBF");
 		fputcsv($stream, $header, ';', '"', '');
 
 		foreach($rows as $row) {
-			fputcsv($stream, array_map(fn($value) => self::neutralizeFormula((string)($value ?? '')), $row), ';', '"', '');
+			fputcsv($stream, array_map(fn($value) => self::neutralizeFormula((string)($value ?? ''), $reversible), $row), ';', '"', '');
 		}
 	}
 
@@ -625,14 +626,21 @@ class DEEC_List
 		return self::neutralizeFormula((string)($value ?? ''));
 	}
 
-	// A text that a spreadsheet would run as a formula starts with an apostrophe; numbers stay as they are.
-	public static function neutralizeFormula(string $value): string
+	// A text that a spreadsheet would run as a formula starts with an apostrophe; numbers stay as they are. With $reversible a
+	// text that starts with an apostrophe gets one more, so that restoreFormula() gives back every value exactly.
+	public static function neutralizeFormula(string $value, bool $reversible = false): string
 	{
-		if(preg_match('/^[\x00-\x20]*[=+\-@]/', $value) && !is_numeric(trim($value)) && !preg_match('/^-?\d+(?:,\d+)?$/D', trim($value))) {
+		if(($reversible && str_starts_with($value, "'")) || (preg_match('/^[\x00-\x20]*[=+\-@]/', $value) && !is_numeric(trim($value)) && !preg_match('/^-?\d+(?:,\d+)?$/D', trim($value)))) {
 			return "'".$value;
 		}
 
 		return $value;
+	}
+
+	// The value of neutralizeFormula($value, true); only for files that declare that they were written so.
+	public static function restoreFormula(string $value): string
+	{
+		return str_starts_with($value, "'") ? substr($value, 1) : $value;
 	}
 
 	public function render()

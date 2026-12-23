@@ -159,6 +159,50 @@ try {
 	fclose($stream);
 	$expected = "\xEF\xBB\xBF" . "\"Name; \"\"x\"\"\";Tags;Note;Price;Text\n" . "'=1+1;\"'@a, b\";;-2.5000;\"a\\\"\"b\nc; d\"\n" . "Normal;;\"' -x\";3,5;\n";
 	check($content === $expected, 'DEEC_List CSV output changed: ' . json_encode($content));
+
+	// The reversible mode gives back every value exactly and still neutralizes every formula start, also after an apostrophe.
+	$values = ['', 'text', "'", "''", "'x", "''=x", "'=1+1", '=1+1', '+4', '-5', '-1,5', '-2.5000', '@a', '@', '=', '-', '+',
+		"\t=x", "\r=x", "\n-x", " =x", "\t-2+3", "\x00@a", '0042', '1e5', "a\nb", '<b>x</b>', 'ä=ö', "\u{FEFF}=x"];
+	mt_srand(4207);
+	$alphabet = ["'", '=', '+', '-', '@', "\t", "\r", "\n", ' ', '0', '1', ',', '.', 'a', '"', ';', 'ä'];
+	for ($i = 0; $i < 3000; $i++) {
+		$value = '';
+		for ($length = mt_rand(0, 6); $length > 0; $length--) $value .= $alphabet[mt_rand(0, count($alphabet) - 1)];
+		$values[] = $value;
+	}
+	foreach ($values as $value) {
+		$written = DEEC_List::neutralizeFormula($value, true);
+		check(DEEC_List::restoreFormula($written) === $value, 'Reversible CSV value not restored: ' . json_encode($value));
+		$plain = DEEC_List::neutralizeFormula($value);
+		check($written === ($plain === $value && !str_starts_with($value, "'") ? $value : "'" . $value), 'Reversible CSV value differs from the formula rule: ' . json_encode($value));
+		// A spreadsheet runs no formula from the written cell: it starts with an apostrophe or with no formula character.
+		check(str_starts_with($written, "'") || !preg_match('/^[\x00-\x20]*[=+\-@]/', $written) || is_numeric(trim($written)) || preg_match('/^-?\d+(?:,\d+)?$/D', trim($written)), 'Reversible CSV value runs a formula: ' . json_encode($value));
+	}
+	foreach (["'x" => "''x", "'=1+1" => "''=1+1", '=1+1' => "'=1+1", "\t@a" => "'\t@a", "\r+1x" => "'\r+1x", '-5' => '-5', 'x' => 'x', '' => ''] as $value => $expected) {
+		check(DEEC_List::neutralizeFormula((string)$value, true) === $expected, 'Reversible CSV mutant not prefixed: ' . json_encode($value));
+	}
+
+	// writeCsvRows() keeps its bytes without the flag and round-trips through an RFC 4180 reader with it.
+	$rows = [["'x", '=1+1', "a\r\nb", null, '-5', 'x"y;z']];
+	$write = static function (?bool $reversible = null) use ($rows): string {
+		$stream = fopen('php://temp', 'w+');
+		$reversible === null ? DEEC_List::writeCsvRows($stream, ['a', 'b', 'c', 'd', 'e', 'f'], $rows) : DEEC_List::writeCsvRows($stream, ['a', 'b', 'c', 'd', 'e', 'f'], $rows, $reversible);
+		rewind($stream);
+		$content = stream_get_contents($stream);
+		fclose($stream);
+		return $content;
+	};
+	check($write() === $write(false), 'writeCsvRows() default changed');
+	check($write() === "\xEF\xBB\xBFa;b;c;d;e;f\n'x;'=1+1;\"a\r\nb\";;-5;\"x\"\"y;z\"\n", 'writeCsvRows() output changed: ' . json_encode($write()));
+	$content = $write(true);
+	check($content === "\xEF\xBB\xBFa;b;c;d;e;f\n''x;'=1+1;\"a\r\nb\";;-5;\"x\"\"y;z\"\n", 'Reversible writeCsvRows() output wrong: ' . json_encode($content));
+	$stream = fopen('php://temp', 'w+');
+	fwrite($stream, substr($content, 3));
+	rewind($stream);
+	fgetcsv($stream, null, ';', '"', '');
+	$read = array_map([DEEC_List::class, 'restoreFormula'], fgetcsv($stream, null, ';', '"', ''));
+	fclose($stream);
+	check($read === ["'x", '=1+1', "a\r\nb", '', '-5', 'x"y;z'], 'Reversible CSV not read back: ' . json_encode($read));
 } finally {
 	foreach (glob($directory . '*') as $file) unlink($file);
 	rmdir($directory);
