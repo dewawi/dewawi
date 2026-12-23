@@ -346,21 +346,34 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-') as directory:
         catalog([('1.1.8', '1.1.9', [('001-unsafe.sql', '/*M!100100 CREATE TABLE m1_unsafe(id int) */;', [])])])
         check('unsupported_sql_directive' in cli('partial', 'apply', success=False).stderr, 'MariaDB executable comments rejected')
         # IF [NOT] EXISTS in DDL would skip an existing or missing object silently, ADD (...) hides its columns from the check before
-        # the start, and a foreign key added without its constraint name cannot be checked there.
+        # the start, and a foreign key added without its constraint name cannot be checked there. The same holds for every form that
+        # check cannot read: qualified names, CREATE TABLE without its column list, CREATE INDEX with options before ON, a keyword
+        # written against a quoted name, a name in DDL with other than word characters (the check reads it only up to the first),
+        # a comment between the words of DDL (also `--` before a line break, a control character or the end), control characters and a carriage
+        # return without line feed, which ends no comment on the server.
         for unsafe in ('ALTER TABLE shop ADD COLUMN IF NOT EXISTS m1_unsafe int;', 'ALTER TABLE shop DROP COLUMN IF EXISTS albisfeenet;', 'ALTER TABLE shop ADD (m1_unsafe int, m1_other int);',
                        'CREATE INDEX IF NOT EXISTS m1_unsafe ON shop (id);', 'CREATE UNIQUE INDEX IF NOT EXISTS m1_unsafe ON shop (id);', 'DROP INDEX IF EXISTS m1_unsafe ON shop;', 'DROP TABLE IF EXISTS m1_unsafe;',
+                       'CREATE TABLE IF NOT EXISTS m1_unsafe LIKE shop;', 'CREATE TABLE IF NOT EXISTS other.m1_unsafe (id int);', 'CREATE TABLE `other`.`m1_unsafe` (id int);', 'CREATE TABLE m1_unsafe SELECT 1 AS id;',
+                       'ALTER TABLE other.shop ADD COLUMN m1_unsafe int;', 'ALTER TABLE `shop`ADD COLUMN m1_unsafe int;', 'ALTER TABLE shop ADD COLUMN`m1_unsafe` int;', 'ALTER TABLE shop ADD UNIQUE KEY`m1_unsafe` (id);',
+                       'CREATE INDEX m1_unsafe USING BTREE ON shop (id);', 'CREATE INDEX m1_unsafe ON other.shop (id);', 'ALTER TABLE shop ADD COLUMN/* x */albisfeenet int;',
+                       'ALTER TABLE shop ADD COLUMN m1_unsafe int, -- note\n ADD COLUMN m1_other int;', 'CREATE TABLE m1_unsafe (id int # note\n);',
+                       'ALTER TABLE shop ADD COLUMN--\nalbisfeenet int;', 'ALTER TABLE shop ADD COLUMN--\ralbisfeenet int;', 'ALTER TABLE shop ADD COLUMN--\x01\nalbisfeenet int;', 'ALTER TABLE shop ADD COLUMN--\x7f\nalbisfeenet int;',
+                       'ALTER TABLE shop ADD COLUMN m1_unsafe int--', 'ALTER TABLE shop ADD COLUMN--\valbisfeenet int;', 'ALTER TABLE shop ADD COLUMN--\falbisfeenet int;',
+                       'ALTER TABLE shop ADD COLUMN `albisfeenetä` int;', 'ALTER TABLE shop ADD COLUMN `albisfeenet-x` int;', 'ALTER TABLE shop ADD COLUMN albisfeenet$x int;', 'ALTER TABLE shop ADD INDEX `m1_ä` (id);', 'ALTER TABLE shop ADD COLUMN `albisfeenet``x` int;',
+                       '-- header\rALTER TABLE shop ADD COLUMN m1_unsafe int;',
                        'ALTER TABLE shop ADD FOREIGN KEY (id) REFERENCES shop (id);', 'ALTER TABLE shop ADD FOREIGN KEY m1_unsafe (id) REFERENCES shop (id);', 'ALTER TABLE shop ADD CONSTRAINT FOREIGN KEY (id) REFERENCES shop (id);'):
             catalog([('1.1.8', '1.1.9', [('001-unsafe.sql', unsafe, [])])])
-            check('unsupported_migration_statement' in cli('partial', 'apply', success=False).stderr, 'Skipping, grouped or unnamed DDL rejected before execution: '+unsafe)
-        # An existing index of CREATE INDEX blocks before the first statement; CREATE TABLE IF NOT EXISTS stays readable.
+            check('unsupported_migration_statement' in cli('partial', 'apply', success=False).stderr, 'Skipping, grouped, unnamed or unreadable DDL rejected before execution: '+unsafe)
+        # An existing index of CREATE INDEX blocks before the first statement; CREATE TABLE IF NOT EXISTS stays readable, also after
+        # comments the way MariaDB reads them (`--` before a line break, CRLF) and with any text in its strings.
         catalog(); create('index_exists'); cli('index_exists', 'baseline')
         sql('CREATE INDEX m1_probe ON shop (id)', 'index_exists'); before = sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id', 'index_exists').stdout
-        catalog([('1.1.8', '1.1.9', [('001-index.sql', 'CREATE TABLE IF NOT EXISTS m1_index_first (id int);\nCREATE INDEX m1_probe ON shop (id);\n', [])])])
+        catalog([('1.1.8', '1.1.9', [('001-index.sql', "--\n-- Header\r\nCREATE TABLE IF NOT EXISTS m1_index_first (id int, label varchar(9) DEFAULT 'größe `$');\nCREATE INDEX m1_probe ON shop (id);\n", [])])])
         check('ambiguous' in cli('index_exists', 'apply', success=False).stderr, 'Existing index of CREATE INDEX is ambiguous')
         check(sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='m1_index_first'", 'index_exists').stdout.strip() == '0'
               and sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id', 'index_exists').stdout == before, 'Existing index blocks before the first statement and records nothing')
         sql('DROP INDEX m1_probe ON shop', 'index_exists'); cli('index_exists', 'apply')
-        check(sql("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='shop' AND INDEX_NAME='m1_probe'", 'index_exists').stdout.strip() == '1', 'CREATE TABLE IF NOT EXISTS and CREATE INDEX still run')
+        check(sql("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='shop' AND INDEX_NAME='m1_probe'", 'index_exists').stdout.strip() == '1', 'CREATE TABLE IF NOT EXISTS and CREATE INDEX still run after comments and with any text in strings')
         catalog()
         secret = 'm1_secret_password_never_print'
         bad_config = work/'bad.ini'

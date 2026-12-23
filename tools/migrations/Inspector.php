@@ -16,6 +16,8 @@ class DewawiPrivilegeException extends RuntimeException
 class DewawiMigrationInspector
 {
     const HISTORY = 'dewawi_schema_migration';
+    // A comment as MariaDB reads it: `--` starts one before white space, a control character or the end.
+    const COMMENT = '\/\*.*?\*\/|--(?=[\x00-\x20\x7f]|$)[^\r\n]*|#[^\r\n]*';
     const BASELINE = 'baseline/1.1.8';
     const SNAPSHOT_PREFIX = 'snapshot/';
     // Table and database privileges the update paths check.
@@ -90,11 +92,14 @@ class DewawiMigrationInspector
     {
         // Reuse the installer splitter; executable comments and client directives are excluded.
         if (preg_match('/\/\*(?:[!+]|M!)|\bDELIMITER\b/i', $sql)) throw new DewawiMigrationException('unsupported_sql_directive');
+        // Control characters other than tab and line breaks, and a carriage return without line feed (it ends no comment on the
+        // server), are read differently by the server and by these checks.
+        if (preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|\r(?!\n)/', $sql)) throw new DewawiMigrationException('unsupported_migration_statement');
         $queries = [];
         PMA_splitSqlFile($queries, $sql);
         $result = [];
         foreach ($queries as $query) {
-            $statement = trim(preg_replace('/\/\*.*?\*\/|--[^\S\r\n][^\r\n]*|#[^\r\n]*/s', '', $query['query']));
+            $statement = trim(preg_replace('/' . self::COMMENT . '/s', '', $query['query']));
             if ($statement === '') continue;
             // No session/transaction/lock manipulation or stored programs in versioned files.
             // Comments are retained for execution; the prefix check uses the stripped copy only.
@@ -103,6 +108,15 @@ class DewawiMigrationInspector
             // ADD (...) hides its columns from that check, and a foreign key added without its constraint name could not be checked.
             if (preg_match('/^(?:CREATE|ALTER|DROP)\b/i', $statement) && preg_match('/\bIF\s+(?:NOT\s+)?EXISTS\b/i', preg_replace('/^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\b/i', '', $statement))
                 || preg_match('/^ALTER\s+TABLE\b/i', $statement) && preg_match('/\bADD\s+(?:COLUMN\s+)?\(|\bADD\s+(?:CONSTRAINT\s+)?FOREIGN\s+KEY\b/i', $statement)) throw new DewawiMigrationException('unsupported_migration_statement');
+            // Only the forms verifyUnapplied() reads are accepted: an unqualified table name, CREATE TABLE with its column list,
+            // CREATE INDEX name ON table (...), no keyword written directly against a quoted name, in DDL only names of word
+            // characters (that check reads a name up to its first other character) and no comment between its words (the server
+            // reads it as a space, the stripped copy that check reads joins the words around it).
+            if (preg_match('/^(?:CREATE|ALTER|DROP|RENAME)\b/i', $statement) && (preg_match('/\/\*|--|#/', preg_replace('/^(?:\s+|' . self::COMMENT . ')+/s', '', $query['query']))
+                    || preg_match('/[`$\x80-\xff]/', preg_replace(['/\'(?:[^\'\\\\]|\\\\.)*+\'|"(?:[^"\\\\]|\\\\.)*+"/s', '/(?<!`)`\w+`(?!`)/'], '', $statement)))
+                || preg_match('/^CREATE\s+TABLE\b/i', $statement) && !preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?\w+`?\s*\(/i', $statement)
+                || preg_match('/^ALTER\s+TABLE\b/i', $statement) && (!preg_match('/^ALTER\s+TABLE\s+`?\w+`?\s/i', $statement) || preg_match('/(?<![`\w])(?:ADD|COLUMN|KEY|INDEX|CONSTRAINT|UNIQUE|FULLTEXT|SPATIAL|PRIMARY|FOREIGN)`/i', $statement))
+                || preg_match('/^CREATE\s+(?:UNIQUE\s+)?INDEX\b/i', $statement) && !preg_match('/^CREATE\s+(?:UNIQUE\s+)?INDEX\s+`?\w+`?\s+ON\s+`?\w+`?\s*\(/i', $statement)) throw new DewawiMigrationException('unsupported_migration_statement');
             $result[] = $query['query'];
         }
         return $result;
@@ -120,7 +134,7 @@ class DewawiMigrationInspector
         if (!isset($this->catalog[$id])) throw new DewawiMigrationException('unknown_migration');
         // Check all additive objects before the first DDL; existence never proves execution.
         foreach ($this->catalog[$id]['statements'] as $statement) {
-            $plain = trim(preg_replace('/\/\*.*?\*\/|--[^\S\r\n][^\r\n]*|#[^\r\n]*/s', '', $statement));
+            $plain = trim(preg_replace('/' . self::COMMENT . '/s', '', $statement));
             if (preg_match('/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?\s*\(/i', $plain, $table)
                 && $this->db->fetchOne('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$table[1]])) throw new DewawiMigrationException('ambiguous');
             if (preg_match('/^ALTER\s+TABLE\s+`?(\w+)`?\s+/i', $plain, $table)) {
@@ -154,7 +168,7 @@ class DewawiMigrationInspector
         else foreach ($plan['pending'] as $id) {
             if (!isset($this->catalog[$id])) throw new DewawiMigrationException('unknown_migration');
             foreach ($this->catalog[$id]['statements'] as $statement) {
-                $plain = trim(preg_replace('/\/\*.*?\*\/|--[^\S\r\n][^\r\n]*|#[^\r\n]*/s', '', $statement));
+                $plain = trim(preg_replace('/' . self::COMMENT . '/s', '', $statement));
                 if (preg_match('/^RENAME\s+TABLE\b|^ALTER\s+TABLE\b.*\bRENAME\s+(?!(?:COLUMN|INDEX|KEY)\b)/is', $plain)) array_push($rights, 'ALTER', 'CREATE', 'DROP');
                 elseif (preg_match('/^ALTER\s+TABLE\b/i', $plain)) $rights[] = 'ALTER';
                 elseif (preg_match('/^CREATE\s+TABLE\b/i', $plain)) $rights[] = 'CREATE';

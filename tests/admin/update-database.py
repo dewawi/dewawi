@@ -455,7 +455,7 @@ def run(c):
                     'ALTER TABLE tenant_fixture MODIFY COLUMN balance bigint;',
                     'UPDATE tenant_fixture SET balance=balance+1;',
                     'CREATE TABLE db_marker (id int, FOREIGN KEY (id) REFERENCES tenant_fixture(id));',
-                    'CREATE TABLE db_marker AS SELECT * FROM tenant_fixture;',
+                    'CREATE TABLE db_marker (id int) AS SELECT * FROM tenant_fixture;',
                     'ALTER TABLE tenant_fixture ADD COLUMN extra_field int DEFAULT (SLEEP(2));']:
         fresh(content); post('prepare'); data=evidence(); post('run', data); assert_state('approved')
         check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'accepted:%'", c['database']) == '0', 'Unsafe statement executed in browser')

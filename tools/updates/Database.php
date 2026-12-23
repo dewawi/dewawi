@@ -391,7 +391,7 @@ class DewawiDatabaseUpdates
      */
     private function statementRoute(string $statement, array &$columns, array &$created, string $instant): ?string
     {
-        $plain = trim(preg_replace('/\/\*.*?\*\/|--[^\S\r\n][^\r\n]*|#[^\r\n]*/s', '', $statement));
+        $plain = trim(preg_replace('/' . DewawiMigrationInspector::COMMENT . '/s', '', $statement));
         if (preg_match('/^(?:INSERT|UPDATE|DELETE|REPLACE)\b/i', $plain)) return 'data';
         if (preg_match('/^CREATE\s+TABLE\s+`?(\w+)`?\s*\((.+)\)\s*(?:ENGINE\s*=\s*InnoDB\s*)?(?:DEFAULT\s+CHARSET\s*=\s*\w+\s*)?(?:COLLATE\s*=\s*\w+\s*)?$/isD', $plain, $m)) {
             $definition = self::createdTable($m[2]);

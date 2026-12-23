@@ -270,7 +270,13 @@ DELIMITER, executable comments and writes to the history table are unsupported, 
 so are `IF [NOT] EXISTS` in DDL (except `CREATE TABLE IF NOT EXISTS`, whose table is
 checked before the start), grouped `ADD (...)` in ALTER TABLE and foreign keys that
 ALTER TABLE adds without a constraint name: they would skip an existing or missing
-object without notice or hide it from the check before the start.
+object without notice or hide it from the check before the start. For the same reason
+table names are unqualified, CREATE TABLE carries its column list (no `LIKE` or bare
+`SELECT`), CREATE INDEX is written as `name ON table (...)`, and in ALTER TABLE no
+keyword touches a quoted name (`` ADD COLUMN `x` ``, not `` ADD COLUMN`x` ``). Names in DDL
+consist of ASCII letters, digits and underscores, comments in DDL stand only before the
+statement (so DDL carries no `#` or `--`, also not in strings), and files contain no
+control characters other than tab and line breaks, and no carriage return without line feed.
 SQL files are reviewed repository code, not untrusted user input; this prefix
 validation is not a general SQL sandbox. Keep statements scoped to the selected
 installation and preserve tenant/data/document invariants.

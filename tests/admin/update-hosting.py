@@ -322,7 +322,7 @@ if($argv[2]==='seal')$db->update('user',['smtpcredential'=>DEEC_Mail_Smtp::seal(
     check('manual_review' in next(state_dir.glob('*.result.json')).read_text() and not sql("SHOW TABLES LIKE 'after_timeout'",c['database']),'Statement timeout continued migration')
     check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database'])=='failed','Timeout did not persist M1 failure')
 
-    fresh('CREATE TABLE hosting_abort AS SELECT SLEEP(1) AS waited;')
+    fresh('CREATE TABLE hosting_abort (waited int) AS SELECT SLEEP(1) AS waited;')
     execution,_=approved(); data=dict(execution,password=password)
     jar=next(h.cookiejar for h in c['browser'].handlers if hasattr(h,'cookiejar'))
     payload=urllib.parse.urlencode(data).encode(); cookies='; '.join(x.name+'='+x.value for x in jar)
@@ -331,7 +331,7 @@ if($argv[2]==='seal')$db->update('user',['smtpcredential'=>DEEC_Mail_Smtp::seal(
     check('completed' in next(state_dir.glob('*.result.json')).read_text(),'Browser abort lost completion')
     post('execute',execution,expected=409)
 
-    fresh('CREATE TABLE hosting_killed AS SELECT SLEEP(12) AS waited;')
+    fresh('CREATE TABLE hosting_killed (waited int) AS SELECT SLEEP(12) AS waited;')
     execution,_=approved(); data=dict(execution,password=password)
     with concurrent.futures.ThreadPoolExecutor() as pool:
         running=pool.submit(request,'/admin/updates/execute',data)

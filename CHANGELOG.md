@@ -100,6 +100,12 @@ ersten Migration eröffnet.
   Fremdschlüssel ab, die `ALTER TABLE` ohne Constraint-Namen hinzufügt; solche Formen könnten ein vorhandenes Objekt
   unbemerkt überspringen; ein mit `CONSTRAINT` benannter Fremdschlüssel wird vor dem Start wie bisher auf seinen
   Namen geprüft. Keine veröffentlichte Migration nutzt diese Formen. <!-- intern -->
+- Datenbank-Updates: Der Migrationskatalog nimmt nur noch die Schreibweisen an, die die Prüfung vor dem Start lesen
+  kann: unqualifizierte Tabellennamen, `CREATE TABLE` mit Spaltenliste, `CREATE INDEX name ON tabelle (...)`, in
+  `ALTER TABLE` kein Schlüsselwort direkt an einem Namen in Backticks, in DDL nur Namen aus ASCII-Buchstaben, Ziffern
+  und Unterstrich, Kommentare dort nur vor der Anweisung und keine Steuerzeichen außer Tab und Zeilenumbruch (CR nur
+  vor LF). Andere Formen hätten Spalten, Tabellen oder Indizes an dieser Prüfung vorbeigeführt. Alle veröffentlichten
+  Migrationen erfüllen die Regel. <!-- intern -->
 - Datenbank-Updates im Browser: Der Start prüfte jeden früheren Update-Auftrag mit einem neu eingelesenen
   Migrationskatalog. Nach vielen Aufträgen konnte er auf einem ausgelasteten Server deshalb an der PHP-Laufzeit
   scheitern, und die Update-Seite verlangte dann irreführend einen betreuten Terminallauf. Die Prüfungen bleiben
