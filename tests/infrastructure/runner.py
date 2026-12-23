@@ -133,6 +133,26 @@ try:
     (git_dir / 'dewawi-tests-single-slot').unlink()
     check(all(code == 0 and 'slot 1' in out for code, out, _ in results) and time.monotonic() - begun >= 4, f'The single slot switch did not serialize the slot runs: {results}')
 
+    # dewawi-tests-slots sets the number of slots for the approved measurement (at most four); the single slot switch
+    # still wins, and anything else in the file means two.
+    for content, count in [('3', 3), ('4\n', 4)]:
+        (git_dir / 'dewawi-tests-slots').write_text(content)
+        results = slots(count + 1, 5)  # the runs behind the next one in line look once a second, so the last slots fill within ~1 s
+        waited = sorted(float(re.search(r'lock_wait_s ([0-9.]+)', errors).group(1)) for _, _, errors in results)
+        logged = [json.loads(line) for line in (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()[-(count + 1):]]
+        check(all(code == 0 for code, _, _ in results) and {out.split()[1] for _, out, _ in results} == {str(n) for n in range(1, count + 1)}
+              and waited[count - 1] < 2 and waited[count] >= 3 and all(entry.get('slots') == count for entry in logged),
+              f'{count} slots from dewawi-tests-slots did not run {count} at a time: {waited} {results}')
+    (git_dir / 'dewawi-tests-single-slot').touch()
+    results = slots(2, 1)
+    (git_dir / 'dewawi-tests-single-slot').unlink()
+    check(all(code == 0 and 'slot 1' in out for code, out, _ in results), f'The single slot switch did not win over dewawi-tests-slots: {results}')
+    for content in ('5', 'three', '0'):
+        (git_dir / 'dewawi-tests-slots').write_text(content)
+        results = slots(3, 3)
+        check({out.split()[1] for _, out, _ in results} == {'1', '2'}, f'dewawi-tests-slots {content!r} did not mean two slots: {results}')
+    (git_dir / 'dewawi-tests-slots').unlink()
+
     # An exclusive run that waits for a slot run keeps later slot runs out: it starts before them, not after.
     def start(name, pilot):
         return subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), *(['--pilot'] if pilot else []), '--', 'python3', 'tests/stub.py', 'slot', '4' if name == 'first' else '0', name],
@@ -246,7 +266,7 @@ try:
     log = [json.loads(line) for line in (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()]
     check(len(log) >= 10 and all({'status', 'began_at', 'ended_at', 'suite_s', 'low_memory_mb', 'low_tmp_free_mb'} <= set(entry) for entry in log if entry['status'] != 'INTERRUPTED'), f'Incomplete run log: {log[-1]}')
     summary = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--summary'], capture_output=True, text=True, timeout=60)
-    check(summary.returncode == 0 and f'{len(log)} runs' in summary.stdout and 'at most 2 at the same time' in summary.stdout and 'tests/stub.py' in summary.stdout
+    check(summary.returncode == 0 and f'{len(log)} runs' in summary.stdout and 'at most 4 at the same time' in summary.stdout and 'tests/stub.py' in summary.stdout
           and 'lock wait median' in summary.stdout and re.search(r'tests/stub.py .* 7  ', summary.stdout),
           f'Summary of the run log: {summary.stdout} {summary.stderr}')
 
@@ -276,4 +296,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, queue by priority and arrival, aging of normal runs, lock holders without ticket logged, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, ended descendants collected during the run, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, slot count file, queue by priority and arrival, aging of normal runs, lock holders without ticket logged, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, ended descendants collected during the run, cleanup')

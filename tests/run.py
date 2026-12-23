@@ -315,7 +315,20 @@ def valid_ticket(ticket):
             and type(ticket.get('enqueued')) in (int, float) and ticket.get('state') in ('waiting', 'running'))
 
 
-LOCKS = ('dewawi-tests.lock', 'dewawi-tests-gate.lock', 'dewawi-tests-slot1.lock', 'dewawi-tests-slot2.lock')
+MAX_SLOTS = 4
+LOCKS = ('dewawi-tests.lock', 'dewawi-tests-gate.lock', *(f'dewawi-tests-slot{number}.lock' for number in range(1, MAX_SLOTS + 1)))
+
+
+def slot_count(git_dir):
+    """Number of test slots: 1 while dewawi-tests-single-slot exists, else the number in dewawi-tests-slots (1 to
+    MAX_SLOTS, for the approved measurement), else 2. Anything else in that file counts as 2."""
+    if (git_dir / 'dewawi-tests-single-slot').exists():
+        return 1
+    try:
+        count = int((git_dir / 'dewawi-tests-slots').read_text().strip())
+    except (OSError, ValueError):
+        return 2
+    return count if 1 <= count <= MAX_SLOTS else 2
 SESSION = re.compile(r'/tmp/claude-\d+/[^/]+/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)')
 SCRIPT = re.compile(r'(?<![\w./-])/?(?:[\w.-]+/)*tests/[\w./-]+\.(?:py|php|sh)$')  # only the path, not what precedes it in the word
 
@@ -449,7 +462,8 @@ def show_queue(git_dir):
 
 
 def take_lock(git_dir, pilot, interrupted, place=lambda: 0, observe=lambda: None):
-    """Hold the test lock exclusively, or in a test slot shared with at most one other slot run, once it is the run's turn.
+    """Hold the test lock exclusively, or in one of the test slots (slot_count) shared with the other slot runs, once it
+    is the run's turn.
 
     While dewawi-tests-single-slot exists in the Git directory, the slot runs use slot 1 only, one after the other.
     flock does not favour a waiting exclusive lock over new shared ones, so every run passes dewawi-tests-gate.lock:
@@ -476,7 +490,7 @@ def take_lock(git_dir, pilot, interrupted, place=lambda: 0, observe=lambda: None
                     handle.close()
             slot = gate = None
         elif pilot and not slot:
-            for number in (1,) if (git_dir / 'dewawi-tests-single-slot').exists() else (1, 2):
+            for number in range(1, slot_count(git_dir) + 1):
                 if handle := attempt(f'dewawi-tests-slot{number}.lock', fcntl.LOCK_EX):
                     slot = (handle, number)
                     break
@@ -581,7 +595,7 @@ def main():
     parser.add_argument('--shared', type=Path, help='shared checkout with the locks (default: this checkout, or the local checkout it was cloned from)')
     parser.add_argument('--timeout', type=float, default=3600, help='seconds the suite may run after it got the lock')
     parser.add_argument('--grace', type=float, default=120, help='seconds between SIGINT, SIGTERM and SIGKILL')
-    parser.add_argument('--pilot', action='store_true', help='run in one of two parallel test slots (not for the serial suites of tests/README.md)')
+    parser.add_argument('--pilot', action='store_true', help='run in one of the parallel test slots, two unless dewawi-tests-slots says otherwise (not for the serial suites of tests/README.md)')
     parser.add_argument('--report', type=Path, help='append the measurement as one JSON line to this file')
     parser.add_argument('--log', type=Path, help='also write the output of the suite to this file, each line with its time')
     parser.add_argument('--keep', action='store_true', help='keep the run directory and new directories of the run')
@@ -660,6 +674,8 @@ def main():
         if queue.untracked:
             result['untracked_holders'] = list(queue.untracked.values())
         result['slot'] = slot
+        if slot:
+            result['slots'] = slot_count(git_dir)
         if slot:
             environment['DEWAWI_TEST_SLOT'] = str(slot)
         print(f'run: {" ".join(command)} at {result["commit"][:8]} in {copy}' + (f' (pilot slot {slot})' if slot else ''), file=sys.stderr, flush=True)

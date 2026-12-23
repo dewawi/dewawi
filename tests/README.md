@@ -127,6 +127,10 @@ touch "$(git rev-parse --absolute-git-dir)/dewawi-tests-single-slot"   # remove 
 
 Report it to the release and test infrastructure sessions with the suite and the `--summary` lines.
 
+### More slots for a measurement
+
+`dewawi-tests-slots` in the Git directory sets the number of slots to a number from 1 to 4; without it, or with anything else in it, there are two. Only the test infrastructure session writes it, for the measurement with three and four slots approved by the user (A11), and removes it afterwards; a permanent change needs a new decision of the user. `dewawi-tests-single-slot` still wins. Each slot run logs the slot count it ran with (`slots`). The measurement stops and returns to two slots as soon as a suite fails beside other runs but passes alone, available memory falls below 8 GB, free `/tmp` space below 50 GB, the `some` I/O pressure of `/proc/pressure/io` stays above 20 % over 60 seconds, or a session reports a disturbance.
+
 ### Pilot results
 
 | Date | Runs | Result |
