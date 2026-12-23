@@ -7,7 +7,7 @@
 The runner (see tests/README.md):
 - clones REV (default HEAD) of the shared checkout into its own run directory /tmp/dewawi-run-*, or uses COPY;
 - waits in the queue dewawi-tests-queue.json by --priority (acceptance, fix, focus, normal) and arrival, then takes
-  dewawi-tests.lock exclusively, as `flock` does, or with --pilot shared together with one of two slot locks;
+  dewawi-tests.lock exclusively, as `flock` does, or with --pilot shared together with one of the slot locks;
   --queue shows the queue;
 - starts the suite in its own process session and stops it at the time limit with SIGINT, then SIGTERM, then SIGKILL;
 - starts chromium and chromedriver with TMPDIR inside the run directory, unless the suite set one for them, so their

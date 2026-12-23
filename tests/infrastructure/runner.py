@@ -239,7 +239,9 @@ try:
     # ahead of a later focus run of the current one does not leave both waiting for each other.
     old_runner = work / 'old-runner' / 'tests' / 'run.py'
     old_runner.parent.mkdir(parents=True)
-    old_runner.write_text(subprocess.run(['git', '-C', str(RUNNER.parents[1]), 'show', '8b884a7d:tests/run.py'], capture_output=True, text=True, check=True).stdout)
+    shown = subprocess.run(['git', '-C', str(RUNNER.parents[1]), 'show', '8b884a7d:tests/run.py'], capture_output=True, text=True)
+    check(shown.returncode == 0, 'The runner of 8b884a7d is needed for the mixed version check; run it in a full clone: ' + shown.stderr.strip())
+    old_runner.write_text(shown.stdout)
     (git_dir / 'dewawi-tests-single-slot').touch()
     blocker = queued('blocker-5', False, 'normal', '4')
     time.sleep(0.6)
