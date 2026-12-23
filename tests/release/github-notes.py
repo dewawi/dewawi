@@ -3,7 +3,7 @@
 Usage: python3 -B tests/release/github-notes.py
 """
 from pathlib import Path
-import subprocess, sys, tempfile
+import re, subprocess, sys, tempfile
 
 root = Path(__file__).resolve().parents[2]
 tool = root/'tools/release/github-notes.py'
@@ -84,9 +84,11 @@ with tempfile.TemporaryDirectory() as tmp:
     result = run('--changelog=' + str(path), '--check')
     check(result.returncode == 0 and result.stdout.startswith('PASS: 6 entries'), 'check passes on a valid section')
 
-# The real changelog: Unreleased must always be valid, and the published 1.2.2 section renders.
-result = run('--check')
-check(result.returncode == 0, 'CHANGELOG.md Unreleased: ' + result.stderr)
+# The real changelog: its newest section (Unreleased, or the version section of a release commit) is
+# always valid, and the published 1.2.2 section renders.
+newest = re.search(r'^## (\S+)', (root/'CHANGELOG.md').read_text(encoding='utf-8'), re.M)[1]
+result = run('--check', *([] if newest == 'Unreleased' else ['--version=' + newest]))
+check(result.returncode == 0, 'CHANGELOG.md ' + newest + ': ' + result.stderr)
 result = run('--version=1.2.2')
 check(result.returncode == 0 and '### Upgrade' in result.stdout and '### Known limitations' in result.stdout, '1.2.2 section renders')
 
