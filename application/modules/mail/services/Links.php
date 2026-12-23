@@ -385,7 +385,7 @@ class Mail_Service_Links
 	{
 		if (!$ids) return [];
 		$db = Mail_Model_Database::adapter();
-		$rows = $db->fetchAll($db->select()->from(['m' => 'mailmessage'], ['id', 'mailboxid', 'folder', 'fromname', 'fromaddress', 'recipients', 'subject', 'receivedutc', 'attachmentcount', 'parsestatus'])
+		$rows = $db->fetchAll($db->select()->from(['m' => 'mailmessage'], ['id', 'mailboxid', 'folder', 'fromname', 'fromaddress', 'recipients', 'subject', 'receivedutc', 'attachmentcount' => new Zend_Db_Expr(Mail_Model_Inbox::files()), 'parsestatus'])
 			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name'])
 			->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
 			->where('m.clientid = ?', $this->clientId)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where(self::visible())->where('m.id IN (?)', array_map('intval', $ids)));

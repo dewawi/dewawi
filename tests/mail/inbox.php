@@ -192,6 +192,51 @@ check(count(array_unique(array_column($results, 'id'))) === 1 && count(array_fil
 check((int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE messageid = 'parallel@example.invalid'") === 1, 'Concurrent duplicate row');
 check($outgoing() === $before, 'Existing outgoing email history, attachments and suppressions unchanged');
 
+// --- Files without the images the text embeds (Mail_Service_Import::fileCount(), migration 1.2.2-1.3.0/001) ---
+$logo = ['contenttype' => 'image/png', 'contentid' => 'logo@x'];
+check(Mail_Service_Import::fileCount(1, [$logo], '<img src="cid:logo@x">') === 0 && Mail_Service_Import::fileCount(1, [$logo], "<img src='CID:logo@x' alt=x>") === 0
+	&& Mail_Service_Import::fileCount(1, [$logo], '<img src="cid:logo@x2">') === 1 && Mail_Service_Import::fileCount(1, [$logo], null) === 1 && Mail_Service_Import::fileCount(1, [$logo], 'cid:logo') === 1
+	&& Mail_Service_Import::fileCount(1, [['contenttype' => 'application/pdf', 'contentid' => 'logo@x']], '<a href="cid:logo@x">') === 1 && Mail_Service_Import::fileCount(1, [['contentid' => null] + $logo], '<img src="cid:">') === 1
+	&& Mail_Service_Import::fileCount(3, [$logo], '<img src="cid:logo@x">') === 2, 'Only an image the HTML names by its Content-ID is no file; a part not found or not stored stays one');
+$pdf = "--m1\r\nContent-Type: application/pdf; name=\"a.pdf\"\r\nContent-Disposition: attachment; filename=\"a.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\n" . base64_encode("%PDF-1.4\n%%EOF\n") . "\r\n--m1--\r\n";
+$embedded = [];
+foreach (['logo' => "Subject: Nur Logo\r\nMessage-ID: <logo-only@example.invalid>\r\n" . $related('multipart/related; boundary="b2=_demo"; type="text/html"'),
+	'both' => "Subject: Logo und PDF\r\nMessage-ID: <logo-pdf@example.invalid>\r\nContent-Type: multipart/mixed; boundary=\"m1\"\r\n\r\n--m1\r\n" . $related('multipart/related; boundary="b2=_demo"; type="text/html"') . $pdf,
+	'unnamed' => "Subject: Bild ohne Verweis\r\nMessage-ID: <logo-unnamed@example.invalid>\r\n" . str_replace(base64_encode('<p>Testantwort</p><img src="cid:test-logo" alt="Logo">'), base64_encode('<p>Testantwort</p>'), $related('multipart/related; boundary="b2=_demo"; type="text/html"'))] as $name => $raw) {
+	$raw = "From: Newsletter <news@example.invalid>\r\n" . $raw;
+	$embedded[$name] = $service->import(1, $support, $raw)['id'];
+}
+$files = static fn() => $db->fetchPairs('SELECT id, CONCAT(attachmentcount, "/", COALESCE(filecount, "-")) FROM mailmessage WHERE id IN (' . implode(',', $embedded) . ') ORDER BY id');
+check($files() === [$embedded['logo'] => '1/0', $embedded['both'] => '2/1', $embedded['unnamed'] => '1/1'], 'Import counts the files without the embedded logo: ' . json_encode($files()));
+mailActor(1, 1);
+$inbox = new Mail_Model_Inbox();
+$withFiles = array_map('intval', array_column($inbox->messages($support, 1, Mail_Model_Inbox::filter(['attachments' => '1']))['rows'], 'id'));
+$shown = $inbox->message($embedded['logo']);
+check(!in_array($embedded['logo'], $withFiles, true) && in_array($embedded['both'], $withFiles, true) && in_array($embedded['unnamed'], $withFiles, true)
+	&& $shown['files'] === 0 && count($shown['attachments']) === 1 && $shown['attachments'][0]['embedded'] && $inbox->message($embedded['both'])['files'] === 1, 'Filter, list and message page count only real files');
+// Messages stored before the count: the worker fills it in after its cursor, from stored parts and text only, a range at a time.
+$heartbeat = $db->fetchAll('SELECT * FROM mailworker');
+(new Mail_Model_Worker($db))->beat();
+$db->query('UPDATE mailmessage SET filecount = NULL');
+$db->update('mailmessage', ['filecount' => 9], ['id = ?' => $embedded['unnamed']]);
+$db->update('mailworker', ['filecursor' => null], ['id = ?' => 1]);
+$sync = new Mail_Service_Sync($db);
+$last = (int)$db->fetchOne('SELECT MAX(id) FROM mailmessage');
+$steps = 0;
+while ((int)$db->fetchOne('SELECT COALESCE(filecursor, 0) FROM mailworker WHERE id = 1') < $last && $steps < 100) { $sync->fileBackfill(2); $steps++; }
+check($files() === [$embedded['logo'] => '1/0', $embedded['both'] => '2/1', $embedded['unnamed'] => '1/9'] && !$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE filecount IS NULL')
+	&& $steps === (int)ceil($db->fetchOne('SELECT COUNT(*) FROM mailmessage') / 2), 'The worker counts every message once, two IDs per start, and keeps a count already set: ' . json_encode([$files(), $steps]));
+check($sync->fileBackfill() === 0 && (int)$db->fetchOne('SELECT filecursor FROM mailworker WHERE id = 1') === $last && $files()[$embedded['both']] === '2/1', 'Once all are counted a start reads only new IDs and changes nothing');
+foreach ($embedded as $id) {
+	$path = $db->fetchOne('SELECT rawpath FROM mailmessage WHERE id = ?', [$id]);
+	$db->query('DELETE FROM mailattachment WHERE mailmessageid = ?', [$id]);
+	$db->query('DELETE FROM mailmessage WHERE id = ?', [$id]);
+	if (!$db->fetchOne('SELECT 1 FROM mailmessage WHERE rawpath = ?', [$path])) unlink(BASE_PATH . '/' . $path);
+}
+// The worker's heartbeat as before: later checks read whether it ran.
+$db->query('DELETE FROM mailworker');
+foreach ($heartbeat as $row) $db->insert('mailworker', $row);
+
 // --- Read authorization ---
 mailActor(1, 1);
 $inbox = new Mail_Model_Inbox();

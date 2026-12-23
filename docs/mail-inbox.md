@@ -2196,6 +2196,21 @@ the message opened before has the focus and its longer preview stays closed. The
 for the browser tab only (`sessionStorage`) and only for exactly that list; nothing is stored on the
 server.
 
+#### Attachments and embedded images
+
+Logos, signature pictures and other images the HTML text of a message embeds itself (an image part
+whose Content-ID the text names as `cid:`) are no attachments: the paperclip of the list, the filter
+*Mit Anhängen*, the count on the message page and the rules for tidying up and for what is open count
+only the other parts (`mailmessage.filecount`). On the message page these images stay available, folded
+after the files under *Bilder im Text (n)*; a message with only such images shows no paperclip. Each
+image the text does not name, every part of another type and every part of a shortened text still
+counts as a file, so a real attachment is not hidden unless its sender declares it as an image the text
+embeds; even then it stays listed with its name and type under *Bilder im Text*. New messages are counted
+at import; messages
+stored before migration `1.2.2-1.3.0/001` are counted by the mail worker, 500 message IDs per start
+after its cursor (`mailworker.filecursor`), from the stored parts and text only (no access to the mail
+server, no change of the original); until then the count of all parts applies, as before.
+
 ### Vorgang und Wiedervorlage
 
 The message page shows the matter of a message, folded below one line (*Vorgang: Wir warten auf den

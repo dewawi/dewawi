@@ -34,6 +34,11 @@ ersten Migration eröffnet.
   erhaltene Teilmengen, mit denselben Werten wie im Reiter *Bestand & Verfügbarkeit* des Artikels. Fehlmenge und
   Termin für ausreichenden Bestand rechnen nur mit bestätigten Zugängen und sind so gekennzeichnet. Aufträge und
   Bestellungen des Vorgangs ohne Lagerplanung werden genannt. Gebucht oder reserviert wird dabei nichts.
+- E-Mail-Posteingang: Logos, Signaturbilder und andere Bilder, die der Text einer Nachricht selbst einbindet, zählen
+  nicht mehr als Anhang. Büroklammer, Filter *Mit Anhängen*, Aufräumvorschläge und die Anhangszahl der Nachricht
+  berücksichtigen nur echte Dateien; die Bilder bleiben auf der Nachrichtenseite unter *Bilder im Text* abrufbar.
+  Bestehende Nachrichten zählt der E-Mail-Abruf nach dem Update schrittweise nach. Siehe
+  [E-Mail-Posteingang](docs/mail-inbox.md#attachments-and-embedded-images).
 - E-Mail-Posteingang: *Aufräumen* nennt zu jedem Vorschlag den Grund, und Nachrichten, die nach Massenmail aussehen,
   aber nicht vorgeschlagen werden, sagen warum (etwa Anhang, Zuordnung oder eine Frist laut KI). Einzelne Nachrichten
   lassen sich mit *Zum Aufräumen* selbst einordnen und mit *Aufräumen aufheben* zurücknehmen; Bearbeitung,

@@ -365,10 +365,11 @@ class Mail_Model_Inbox
 		return $select;
 	}
 
-	// Files attached to message m: attachments people see as such (Mail_Service_Import).
-	private static function files(): string
+	// Files attached to message m: its parts without the images its text embeds (Mail_Service_Import::fileCount()); all
+	// stored parts until the mail worker counted a message stored before (Mail_Service_Sync::fileBackfill()).
+	public static function files(string $alias = 'm'): string
 	{
-		return 'm.attachmentcount';
+		return "COALESCE($alias.filecount, $alias.attachmentcount)";
 	}
 
 	// Contacts of the tenant that owns the contact data (Mail_Service_Links::owner()), for the rules on known senders.
@@ -756,7 +757,11 @@ class Mail_Model_Inbox
 		if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$row['canwork'] = $row['mailboxtype'] === 'shared' && (int)$row['canwork'];
 		foreach (['replyto', 'recipients', 'cc'] as $field) $row[$field] = $row[$field] !== null ? (array)json_decode($row[$field], true) : [];
-		$row['attachments'] = $this->db->fetchAll('SELECT id, ordering, filename, contenttype, disposition, size, sha256 FROM mailattachment WHERE clientid = ? AND mailmessageid = ? ORDER BY ordering', [$this->clientId, $id]);
+		// Images the text embeds (logos, signature pictures) stay available but do not count as files.
+		$row['attachments'] = $this->db->fetchAll('SELECT id, ordering, filename, contenttype, disposition, contentid, size, sha256 FROM mailattachment WHERE clientid = ? AND mailmessageid = ? ORDER BY ordering', [$this->clientId, $id]);
+		foreach ($row['attachments'] as &$attachment) $attachment['embedded'] = Mail_Service_Import::embedded($attachment, $row['bodyhtml']);
+		unset($attachment);
+		$row['files'] = count(array_filter($row['attachments'], static fn(array $attachment) => !$attachment['embedded']));
 		return $this->readable($row);
 	}
 
@@ -796,7 +801,7 @@ class Mail_Model_Inbox
 			if ($references) $conditions[] = $this->db->quoteInto('m.messageid IN (?)', array_values(array_slice($references, 0, 100)));
 			if ($replies) $conditions[] = $this->db->quoteInto('m.inreplyto IN (?)', array_values(array_slice($replies, 0, 100)));
 			if (!$conditions || !$mailboxes) break;
-			$queue = $this->db->fetchAll($this->db->select()->from(['m' => 'mailmessage'], ['id', 'mailboxid', 'messageid', 'inreplyto', 'threadreferences', 'fromname', 'fromaddress', 'subject', 'receivedutc', 'attachmentcount'])
+			$queue = $this->db->fetchAll($this->db->select()->from(['m' => 'mailmessage'], ['id', 'mailboxid', 'messageid', 'inreplyto', 'threadreferences', 'fromname', 'fromaddress', 'subject', 'receivedutc', 'attachmentcount' => new Zend_Db_Expr(self::files())])
 				->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', ['mailbox' => 'name'])
 				->join(['mu' => 'mailboxuser'], 'mu.clientid = m.clientid AND mu.mailboxid = m.mailboxid', [])
 				->where('m.clientid = ?', $this->clientId)->where('m.mailboxid IN (?)', $mailboxes)->where('mu.userid = ?', $this->userId)->where('b.deleted = 0')->where($this->visible())
@@ -1429,8 +1434,8 @@ class Mail_Model_Inbox
 	{
 		$ids = array_values(array_unique(array_map('intval', $ids)));
 		if (!$ids) return [];
-		$rows = $this->db->fetchAll("SELECT id, attachmentcount, LEFT(COALESCE(bodytext, ''), 8000) AS text, IF(COALESCE(bodytext, '') = '', LEFT(COALESCE(bodyhtml, ''), 30000), '') AS html"
-			. ' FROM mailmessage WHERE clientid = ? AND id IN (' . implode(',', $ids) . ')', [$this->clientId]);
+		$rows = $this->db->fetchAll("SELECT m.id, " . self::files() . " AS attachmentcount, LEFT(COALESCE(m.bodytext, ''), 8000) AS text, IF(COALESCE(m.bodytext, '') = '', LEFT(COALESCE(m.bodyhtml, ''), 30000), '') AS html"
+			. ' FROM mailmessage m WHERE clientid = ? AND id IN (' . implode(',', $ids) . ')', [$this->clientId]);
 		$previews = [];
 		foreach ($rows as $row) $previews[(int)$row['id']] = self::preview((string)$row['text'], (string)$row['html'], (int)$row['attachmentcount']);
 		return $previews;

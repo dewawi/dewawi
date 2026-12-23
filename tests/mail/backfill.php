@@ -83,6 +83,11 @@ if ($enabled) $db->update('mailbox', ['syncenabled' => 0], ['id IN (?)' => $enab
 // The worker heartbeat is restored afterwards: later tests describe an installation without a running worker.
 $heartbeat = $db->fetchRow('SELECT * FROM mailworker WHERE id = 1');
 try {
+	// The messages of this test were stored without a file count, as before migration 1.2.2-1.3.0/001: earlier starts count
+	// them (at most 500 each, see search.php), so this run describes a worker with nothing left to count.
+	(new Mail_Model_Worker($db))->beat();
+	$files = new Mail_Service_Sync($db);
+	for ($i = 0; $i < 100 && (int)$db->fetchOne('SELECT COALESCE(filecursor, 0) FROM mailworker WHERE id = 1') < (int)$db->fetchOne('SELECT MAX(id) FROM mailmessage'); $i++) $files->fileBackfill();
 	[$q, $r] = [$questions(), $reads()];
 	$run = $worker();
 	$results['worker_idle'] = ['code' => $run['code'], 'ms' => $run['ms'], 'statements' => $questions() - $q - 1, 'rows_read' => $reads() - $r];

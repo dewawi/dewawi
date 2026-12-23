@@ -1093,6 +1093,8 @@ return [
 	'MAIL_GROUP_MOVE_INBOX' => '%d to the inbox',
 	'MAIL_TO_MAILBOX' => 'to %s',
 	'MAIL_ATTACHMENTS_COUNT' => 'Attachments: %d',
+	'MAIL_ATTACHMENTS_EMBEDDED' => 'Images in the text (%d)',
+	'MAIL_ATTACHMENTS_EMBEDDED_HINT' => 'Logos and pictures the text of the message embeds itself. They do not count as attachments.',
 	'MAIL_DETAILS' => 'Recipients and details',
 	'MAIL_LINKS_COUNT' => '%d assigned',
 	'MAIL_LINKS_NONE_SHORT' => 'not assigned',

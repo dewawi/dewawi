@@ -1093,6 +1093,8 @@ return [
 	'MAIL_GROUP_MOVE_INBOX' => '%d in den Posteingang',
 	'MAIL_TO_MAILBOX' => 'an %s',
 	'MAIL_ATTACHMENTS_COUNT' => 'Anhänge: %d',
+	'MAIL_ATTACHMENTS_EMBEDDED' => 'Bilder im Text (%d)',
+	'MAIL_ATTACHMENTS_EMBEDDED_HINT' => 'Logos und Bilder, die der Text der Nachricht selbst einbindet. Sie zählen nicht als Anhang.',
 	'MAIL_DETAILS' => 'Empfänger und Details',
 	'MAIL_LINKS_COUNT' => '%d zugeordnet',
 	'MAIL_LINKS_NONE_SHORT' => 'keine Zuordnung',

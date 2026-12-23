@@ -646,6 +646,31 @@ class Mail_Service_Sync
 		return count($rows);
 	}
 
+	/**
+	 * Counts the files of messages stored before their file count existed (Mail_Service_Import::fileCount()), from their
+	 * stored parts and HTML text only, never from the mail server: the next $limit message IDs after the cursor of the
+	 * worker per start, so a start reads a short range of the primary key and, once all are counted, only the few new IDs
+	 * (new messages are counted at import). Each message is written only while its count is still empty, so a repeated
+	 * range changes nothing. Returns the number of messages counted.
+	 */
+	public function fileBackfill(int $limit = 500): int
+	{
+		$from = (int)$this->db->fetchOne('SELECT filecursor FROM mailworker WHERE id = 1');
+		$to = (int)$this->db->fetchOne('SELECT MAX(id) FROM (SELECT id FROM mailmessage WHERE id > ? ORDER BY id LIMIT ' . max(1, $limit) . ') ids', [$from]);
+		if ($to === 0) return 0;
+		$range = 'id > ' . $from . ' AND id <= ' . $to . ' AND filecount IS NULL';
+		$counted = $this->db->query('UPDATE mailmessage SET filecount = 0 WHERE ' . $range . ' AND attachmentcount = 0')->rowCount();
+		// One message at a time: an HTML text can be large.
+		foreach ($this->db->fetchAll('SELECT id, clientid, attachmentcount FROM mailmessage WHERE ' . $range) as $row) {
+			$key = ['clientid = ?' => (int)$row['clientid'], 'id = ?' => (int)$row['id']];
+			$html = $this->db->fetchOne('SELECT bodyhtml FROM mailmessage WHERE clientid = ? AND id = ?', array_values($key));
+			$parts = $this->db->fetchAll('SELECT contenttype, contentid FROM mailattachment WHERE clientid = ? AND mailmessageid = ?', array_values($key));
+			$counted += $this->db->update('mailmessage', ['filecount' => Mail_Service_Import::fileCount((int)$row['attachmentcount'], $parts, $html === false ? null : $html)], $key + ['filecount IS NULL']);
+		}
+		$this->db->update('mailworker', ['filecursor' => $to], ['id = ?' => 1]);
+		return $counted;
+	}
+
 	// The header part of a stored original at its expected private path, '' if it cannot be read.
 	private static function head(array $message): string
 	{

@@ -135,7 +135,7 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 		<h2 class="dw-mail-detail__subject"><?php echo $e($subject); ?><?php if ($due): ?> <span class="dw-mail-first__badge dw-mail-first__badge--<?php echo $e(strtolower($due)); ?>"><?php echo $e($this->translate('MAIL_FIRST_' . $due)); ?></span><?php endif; ?></h2>
 		<p class="dw-mail-byline"><span><?php echo $message['fromaddress'] || $message['fromname'] ? $addresses([['name' => (string)$message['fromname'], 'address' => (string)$message['fromaddress']]]) : $e($this->translate('MAIL_UNKNOWN_SENDER')); ?></span>
 			<span class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_TO_MAILBOX'), $message['mailbox'] . ($folderLabel !== null && $message['folder'] !== Mail_Service_Folders::INBOX ? ' · ' . $folderLabel : ''))); ?> · <?php echo $e($date($message['receivedutc'])); ?></span>
-			<?php if ($message['attachments']): ?><a class="dw-mail-byline__attachments" href="#mail-attachments">📎 <?php echo $e(sprintf($this->translate('MAIL_ATTACHMENTS_COUNT'), count($message['attachments']))); ?></a><?php endif; ?></p>
+			<?php if ($message['files']): ?><a class="dw-mail-byline__attachments" href="#mail-attachments">📎 <?php echo $e(sprintf($this->translate('MAIL_ATTACHMENTS_COUNT'), $message['files'])); ?></a><?php endif; ?></p>
 		<?php if ($tidy['kind'] !== null): ?><p class="dw-mail-reason dw-mail-reason--tidy"><span class="dw-badge dw-badge--default dw-badge--wrap"><?php echo $e($this->translate('MAIL_TIDY_KIND_' . strtoupper($tidy['kind']))); ?></span>
 			<span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_TIDY_BASIS_' . strtoupper($tidy['basis']))); ?></span></p>
 		<?php elseif ($tidy['hold'] !== null): ?><p class="dw-mail-reason dw-mail-reason--hold"><?php echo $e(sprintf($this->translate('MAIL_TIDY_HOLD'), $this->translate('MAIL_TIDY_HOLD_' . strtoupper($tidy['hold'])))); ?></p><?php endif; ?>
@@ -237,8 +237,13 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 			<?php if (count($open) === 1) echo $checkForm($open[0], sprintf($this->translate('MAIL_ATTACHMENT_CHECK_ONE'), $open[0]['filename']), 'dw-btn dw-btn--primary'); ?>
 		</div>
 		<?php endif; ?>
+		<?php
+		// Images the text embeds (logos, signature pictures) are no files of their own: folded after the files.
+		$images = array_values(array_filter($message['attachments'], fn(array $attachment) => $attachment['embedded']));
+		?>
+		<?php if ($message['files']): ?>
 		<ul>
-		<?php foreach ($message['attachments'] as $attachment): ?>
+		<?php foreach (array_filter($message['attachments'], fn(array $attachment) => !$attachment['embedded']) as $attachment): ?>
 			<?php $unverified = in_array((int)$attachment['ordering'], $this->unverified, true); $checkable = $checks[(int)$attachment['id']] ?? null; $check = $checkable['check'] ?? null; ?>
 			<li id="mail-attachment-<?php echo (int)$attachment['id']; ?>"><?php if ($unverified): ?><?php echo $e($attachment['filename']); ?><?php else: ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachment', 'id' => (int)$attachment['id']], 'default', true)); ?>" download><?php echo $e($attachment['filename']); ?></a><?php endif; ?>
 				<span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$attachment['size'], 1)); ?> · <?php echo $e($attachment['contenttype']); ?></span>
@@ -270,6 +275,18 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 				<?php endif; ?></li>
 		<?php endforeach; ?>
 		</ul>
+		<?php endif; ?>
+		<?php if ($images): ?>
+		<details class="dw-mail-attachments__embedded" data-mail-embedded="<?php echo count($images); ?>"><summary><?php echo $e(sprintf($this->translate('MAIL_ATTACHMENTS_EMBEDDED'), count($images))); ?></summary>
+			<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENTS_EMBEDDED_HINT')); ?></p>
+			<ul>
+			<?php foreach ($images as $attachment): ?>
+				<li id="mail-attachment-<?php echo (int)$attachment['id']; ?>"><?php if (in_array((int)$attachment['ordering'], $this->unverified, true)): ?><?php echo $e($attachment['filename']); ?><?php else: ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachment', 'id' => (int)$attachment['id']], 'default', true)); ?>" download><?php echo $e($attachment['filename']); ?></a><?php endif; ?>
+					<span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$attachment['size'], 1)); ?> · <?php echo $e($attachment['contenttype']); ?></span></li>
+			<?php endforeach; ?>
+			</ul>
+		</details>
+		<?php endif; ?>
 		<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_ATTACHMENT_NOTICE')); ?></p>
 	</section>
 	<?php endif; ?>

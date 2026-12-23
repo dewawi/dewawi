@@ -52,6 +52,8 @@ try {
 		echo json_encode(['mode' => 'status'] + $worker->summary(), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
 		exit(0);
 	}
+	// While the database update of the installed code is pending, the worker retrieves and counts nothing (see the catch).
+	$db->fetchOne('SELECT m.filecount, w.filecursor FROM mailmessage m, mailworker w LIMIT 0');
 	// One run at a time; an overlapping cron start ends without work.
 	if ((int)$db->fetchOne('SELECT GET_LOCK(?, 0)', ['dewawi-mail-worker']) !== 1) { echo json_encode(['mode' => 'run', 'status' => 'busy']) . "\n"; exit(0); }
 	$started = microtime(true);
@@ -69,9 +71,15 @@ try {
 	}
 	$sync->backfill();
 	$sync->bulkBackfill();
+	$sync->fileBackfill();
 	$worker->beat(true);
 	echo json_encode(['mode' => 'run', 'status' => 'ok', 'mailboxes' => $results], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
 } catch (Throwable $error) {
+	// A missing table or column while the database update of the installed code is pending: nothing to do until then.
+	if (defined('BASE_PATH') && class_exists('Zend_Db_Table', false) && Zend_Db_Table::getDefaultAdapter() && DEEC_UpdateDatabase::schemaPending($error)) {
+		echo json_encode(['mode' => $mode ?? 'status', 'status' => 'schema_pending']) . "\n";
+		exit(0);
+	}
 	fwrite(STDERR, "Mail worker failed. Check configs/database.ini, the schema migration state and private file access. No internal details emitted.\n");
 	exit(1);
 }

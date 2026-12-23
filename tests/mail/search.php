@@ -126,6 +126,22 @@ check($common['total'] > 1500 && $rare['total'] === 1, 'Search results on large 
 $time('search address', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['q' => 'kunde17@perf.test']), $zone));
 $time('short query (LIKE)', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['q' => 'Nr']), $zone));
 $time('date range and attachments', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['from' => '2026-12-10', 'to' => '2026-12-20', 'attachments' => '1']), $zone));
+$time('attachments, not yet counted', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['attachments' => '1']), $zone));
+// The worker's file count (Mail_Service_Sync::fileBackfill()) over the 20,000 messages stored without one, then the same filter.
+$heartbeat = $db->fetchAll('SELECT * FROM mailworker');
+(new Mail_Model_Worker($db))->beat();
+$db->update('mailworker', ['filecursor' => null], ['id = ?' => 1]);
+$sync = new Mail_Service_Sync($db);
+$start = microtime(true);
+$sync->fileBackfill();
+$timings['file count, one start'] = microtime(true) - $start;
+$last = (int)$db->fetchOne('SELECT MAX(id) FROM mailmessage');
+for ($i = 0; $i < 100 && (int)$db->fetchOne('SELECT filecursor FROM mailworker WHERE id = 1') < $last; $i++) $sync->fileBackfill();
+check(!$db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE filecount IS NULL') && (int)$db->fetchOne('SELECT COUNT(*) FROM mailmessage m WHERE m.filecount <> m.attachmentcount AND NOT EXISTS (SELECT 1 FROM mailattachment a WHERE a.mailmessageid = m.id)') === 0,
+	'Every message counted; without stored parts the files equal the parts');
+$time('attachments, counted', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['attachments' => '1']), $zone));
+$db->query('DELETE FROM mailworker');
+foreach ($heartbeat as $row) $db->insert('mailworker', $row);
 $counts = $time('unread counters', fn() => (new Mail_Model_Inbox())->mailboxes());
 check(array_column($counts, 'unread', 'id')[$a] > 10000, 'Unread counter on large data');
 $start = microtime(true);

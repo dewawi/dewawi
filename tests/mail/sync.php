@@ -438,6 +438,13 @@ $other->fetchOne('SELECT GET_LOCK(?, 0)', ['dewawi-mail-worker']);
 check($cli('run')['json']['status'] === 'busy', 'Overlapping worker start ends without work');
 $other->fetchOne('SELECT RELEASE_LOCK(?)', ['dewawi-mail-worker']);
 check($cli('bogus')['code'] === 1 && str_contains($cli('bogus')['error'], 'No internal details'), 'Invalid arguments rejected');
+// Installed code before its database update (1.2.2-1.3.0/001 pending): the worker ends quietly and retrieves nothing.
+$db->query('ALTER TABLE mailworker DROP COLUMN filecursor');
+$beat = $db->fetchRow('SELECT * FROM mailworker');
+$pending = $cli('run');
+check($pending['code'] === 0 && $pending['json'] === ['mode' => 'run', 'status' => 'schema_pending'] && $pending['error'] === '' && $db->fetchRow('SELECT * FROM mailworker') === $beat,
+	'Pending database update: no run, no heartbeat, no error: ' . $pending['output'] . $pending['error']);
+$db->query('ALTER TABLE mailworker ADD COLUMN filecursor int(11) DEFAULT NULL');
 
 // --- Worker scheduling: requests first, regular retrievals before imports, imports in slices within one start ---
 $bulk = $mailbox(['name' => 'Bulk', 'imaphost' => '127.0.0.1', 'imapuser' => $accounts['bulk']['user'], 'credentialsource' => 'imap']);

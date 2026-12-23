@@ -27,6 +27,25 @@ class Mail_Service_Import
 	}
 
 	/**
+	 * Files of a message as people count them: its $total stored parts without the images its HTML text embeds itself (an
+	 * image part whose Content-ID the HTML names as cid:), such as logos and signature pictures. A part whose reference is
+	 * not found, for instance in a shortened text, stays a file.
+	 * @param list<array{contenttype: string, contentid: ?string}> $parts
+	 */
+	public static function fileCount(int $total, array $parts, ?string $html): int
+	{
+		return max(0, $total - count(array_filter($parts, static fn(array $part) => self::embedded($part, $html))));
+	}
+
+	/** An image part the HTML text embeds by its Content-ID (cid:), not a file of its own. */
+	public static function embedded(array $part, ?string $html): bool
+	{
+		$id = (string)($part['contentid'] ?? '');
+		return $id !== '' && $html !== null && str_starts_with(strtolower((string)$part['contenttype']), 'image/')
+			&& preg_match('/cid:' . preg_quote($id, '/') . '(?=["\'\s>);&]|$)/i', $html) === 1;
+	}
+
+	/**
 	 * Bounded plain text for the full-text index: recipient and CC names and addresses (stored JSON lists),
 	 * then the text part, otherwise the visible text of the HTML part.
 	 */
@@ -79,7 +98,8 @@ class Mail_Service_Import
 				'replyto' => $json($parsed['replyto']), 'recipients' => $json($parsed['to']), 'cc' => $json($parsed['cc']),
 				'subject' => $parsed['subject'], 'sentutc' => $parsed['date'] ? $parsed['date']->format('Y-m-d H:i:s') : null,
 				'receivedutc' => $received->format('Y-m-d H:i:s'), 'bodytext' => $parsed['text'], 'bodyhtml' => $parsed['html'],
-				'attachmentcount' => count($parsed['attachments']), 'parsestatus' => $parsed['status'],
+				'attachmentcount' => count($parsed['attachments']), 'filecount' => self::fileCount(count($parsed['attachments']), $parsed['attachments'], $parsed['html']),
+				'parsestatus' => $parsed['status'],
 				'parseissues' => $parsed['issues'] ? substr(implode(',', $parsed['issues']), 0, 255) : null,
 				'rawpath' => $relative, 'rawsize' => strlen($raw), 'rawsha256' => $sha256,
 				'seenatimport' => empty($source['seen']) ? 0 : 1,
