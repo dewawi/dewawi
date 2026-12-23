@@ -1,0 +1,109 @@
+{
+	"entries": [
+		{
+			"file": "docs/architecture-audit-evidence.json",
+			"category": "email",
+			"sha256": "cf5172972c6db904ed3354560b6345bbb83acf9d66b2e2ed543d0c4b0adc5fc0",
+			"reason": "public package maintainer or mailing list address from distribution package metadata"
+		},
+		{
+			"file": "docs/architecture-audit-evidence.json",
+			"category": "email",
+			"sha256": "e6ecd6d5faddf7185e4a417e7e02ad0228537452372e260acaa7c509025c7dfa",
+			"reason": "public package maintainer or mailing list address from distribution package metadata"
+		},
+		{
+			"file": "docs/architecture-audit-evidence.json",
+			"category": "email",
+			"sha256": "f8ee10615840cb28715139809c13ec322d1ccd902506b090469702e5b9d7b88e",
+			"reason": "public package maintainer or mailing list address from distribution package metadata"
+		},
+		{
+			"file": "docs/release-1.2.1.md",
+			"category": "email",
+			"sha256": "f6cb6d6d907570f46e5afcb834ddf3b3d06327da6715c91f0f47fe84eb3e456f",
+			"reason": "public project address of the release commit"
+		},
+		{
+			"file": "tests/security/sftp_server.py",
+			"category": "email",
+			"sha256": "d689292e28b92b6d14531a266b5ee3f40190e419df60ba57d7c5f2504492e47d",
+			"reason": "SSH key exchange algorithm name, not an address"
+		},
+		{
+			"category": "iban",
+			"sha256": "faf7e1c0107370ff6f5d03205da7d8ae41ba8e22b31e94b986a65210075d9a1d",
+			"reason": "public standard test IBAN of the German banking examples"
+		},
+		{
+			"category": "phone",
+			"sha256": "2341398c81bdfdb50a03222ec600087e943c0633c9e4ce31a15a47376aa4db38",
+			"reason": "synthetic GTIN with a formula prefix, not a telephone number"
+		},
+		{
+			"category": "phone",
+			"sha256": "2f9fbc550b12cbc0e6242384cc472bd1e4f058a8b773f189f7acb86d202655ce",
+			"reason": "synthetic test number, also the example in the default shop e-mail texts"
+		},
+		{
+			"category": "phone",
+			"sha256": "57cd22a4ac12d9ebb5b1f98207134ba4be5e09b8d1a20534c9ebdcabe52d8cd9",
+			"reason": "synthetic test number"
+		},
+		{
+			"category": "phone",
+			"sha256": "5da6018f4be24b36d1903eb6367ae0ee6359676f0953475434b9511838c90efe",
+			"reason": "synthetic test number"
+		},
+		{
+			"category": "phone",
+			"sha256": "63ae9c9b0429d202fea2a07003018cda29bc29a29f44456d4f4cacca7650f2dc",
+			"reason": "synthetic test number"
+		},
+		{
+			"category": "phone",
+			"sha256": "6ee6cc9f24fb4e6613b51bc00e1e487af24887ee116be8722068a521256262a5",
+			"reason": "synthetic test number"
+		},
+		{
+			"category": "phone",
+			"sha256": "ac75546db905289f50bd750fd5648fec0719074ce391521b2372abeae9110668",
+			"reason": "synthetic test number"
+		},
+		{
+			"category": "phone",
+			"sha256": "ce37c8ff7be84a15fcaf853f9bb08a794e4a8943c6101196e6baf4138eb44de2",
+			"reason": "synthetic test number"
+		},
+		{
+			"file": "configs/database.sample.ini",
+			"category": "secret",
+			"sha256": "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+			"reason": "placeholder password of the sample configuration"
+		},
+		{
+			"file": "tests/mail/ai.php",
+			"category": "secret",
+			"sha256": "8bcac7908eb950419537b91e19adc83ce2c9cbfdacf4f81157fdadfec11f7017",
+			"reason": "synthetic credential sample that the AI mail filter must withhold"
+		},
+		{
+			"file": "tests/mail/ai.php",
+			"category": "secret",
+			"sha256": "922000e9bdfb3a96f37a9b20e358b805ae2b0696e86147058e0ed3586feeea4d",
+			"reason": "synthetic credential sample that the AI mail filter must withhold"
+		},
+		{
+			"file": "tests/security/url-download.php",
+			"category": "secret",
+			"sha256": "f5b76efe4f874e267f56ebceeb2311c9622212549eae309aedfd25f0b1b6c39f",
+			"reason": "synthetic credentials in a URL on a reserved test host"
+		},
+		{
+			"file": "tests/site/robots-sitemap.php",
+			"category": "secret",
+			"sha256": "266fb3ba81648e04b29a6a5eb2bb2289697f9e74df8c4f92d1004f802f0c3e0f",
+			"reason": "synthetic credentials in a URL on a reserved test host"
+		}
+	]
+}

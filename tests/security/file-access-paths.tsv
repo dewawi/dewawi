@@ -107,15 +107,9 @@ application/modules/contacts/controllers/DownloadController.php	89	$info = $this
 application/modules/contacts/controllers/DownloadController.php	142	$info = $this->receiveFile(BASE_PATH.'/files/downloads/'.$dir1.'/'.$dir2.'/'.$clientid);
 application/modules/admin/services/EditViewModel.php	111	BASE_PATH . '/media/' . $mediaPath . '/' . $path . '/'
 application/modules/admin/models/List/Exports.php	25	return '<a href="/files/export/'
-application/modules/shops/views/scripts/item/index.phtml	23	$itemImageUrls[] = $this->baseUrl() . '/media/images/' . (string)$image['url'];
-application/modules/shops/views/scripts/item/index.phtml	65	<img src="<?php echo $this->baseUrl(); ?>/media/images/<?php echo $this->escape($previewImage['url']); ?>" id="mainImage" class="img-fluid" alt="<?php echo $this->escape($previewImage['title'] ?? $itemTitle); ?>" onclick="openModal()">
-application/modules/shops/views/scripts/item/index.phtml	73	<img src="<?php echo $this->baseUrl(); ?>/media/images/<?php echo $this->escape($previewImage['url']); ?>" id="mainImage" class="img-fluid" alt="<?php echo $this->escape($previewImage['title'] ?? $itemTitle); ?>" onclick="openModal()">
-application/modules/shops/views/scripts/item/index.phtml	86	<img src="<?php echo $this->baseUrl(); ?>/media/images/<?php echo $this->escape($image['url']); ?>" class="d-block w-100" alt="<?php echo $this->escape($image['title'] ?? $itemTitle); ?>">
-application/modules/shops/views/scripts/item/index.phtml	258	<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank">
-application/modules/shops/views/scripts/item/index.phtml	266	<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank">
-application/modules/shops/views/scripts/item/index.phtml	279	$serverFilePath = BASE_PATH . '/media/' . $this->escape($this->imagePath) . '/downloads/' . $filePath;
-application/modules/shops/views/scripts/item/index.phtml	287	<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($filePath); ?>" target="_blank">
-application/modules/shops/views/scripts/item/index.phtml	322	<img src="<?php echo $this->baseUrl(); ?>/media/images/<?php echo $image['url']; ?>" class="d-block w-100" alt="Product Image">
+application/modules/shops/views/scripts/item/index.phtml	96	echo $this->SiteImage('/media/images/' . (string)$previewImage['url'], $imageAlt, [
+application/modules/shops/views/scripts/item/index.phtml	127	echo $this->SiteImage('/media/images/' . (string)$image['url'], $imageAlt, [
+application/modules/shops/views/scripts/item/index.phtml	307	<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank" rel="noopener">
 application/modules/contacts/controllers/ContactController.php	914	$directory = BASE_PATH . '/files/import/' . $digits[0] . '/' . $digits[1] . '/' . $clientId . '/';
 application/modules/contacts/services/ContactEditViewModel.php	160	$path = BASE_PATH . '/files/contacts/' . $contactId;
 application/modules/contacts/models/DbTable/Emailattachment.php	11	$thumb = str_starts_with($relative, 'cache/thumbs/media/');

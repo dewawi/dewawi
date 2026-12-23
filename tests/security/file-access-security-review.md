@@ -4,7 +4,7 @@ Basis: Repository einschließlich der abgeschlossenen Security-Phasen 1–3. Kei
 
 ## Bestandsaufnahme und Grenzen
 
-Untersucht wurden direkte Dateilinks in Anwendung, Views und JavaScript, die tatsächlichen Erzeuger/Leser dieser Pfade, die Dateimodelle, DEEC-/ZF1-Rechte und Mandantenfreigaben sowie die Manager-Einstiegspunkte mit ihren Includes, UploadHandler und URL-Funktionen. Der ergänzende [Pfadindex](file-access-paths.tsv) enthält 143 Quelltextreferenzen auf `files/`, `media/` und `cache/` in `application/`, `library/DEEC/` und `js/`. Dynamisch zusammengesetzte Operationen sind zusätzlich in der folgenden Tabelle erfasst. Der Index ist eine Suchhilfe, keine Datenbank- oder Bestandsdateiliste.
+Untersucht wurden direkte Dateilinks in Anwendung, Views und JavaScript, die tatsächlichen Erzeuger/Leser dieser Pfade, die Dateimodelle, DEEC-/ZF1-Rechte und Mandantenfreigaben sowie die Manager-Einstiegspunkte mit ihren Includes, UploadHandler und URL-Funktionen. Der ergänzende [Pfadindex](file-access-paths.tsv) enthält 137 Quelltextreferenzen auf `files/`, `media/` und `cache/` in `application/`, `library/DEEC/` und `js/`. Dynamisch zusammengesetzte Operationen sind zusätzlich in der folgenden Tabelle erfasst. Der Index ist eine Suchhilfe, keine Datenbank- oder Bestandsdateiliste.
 
 Die lokalen Speicherverzeichnisse enthalten keine zu migrierenden Geschäftsdateien und keine Symlinks. Aussagen zur Datenzuordnung beruhen auf dem vorhandenen Code und isolierten Datensätzen, nicht auf einer Untersuchung produktiver Kundendaten. Nicht jeder mögliche Inhalt hochgeladener Dokumente oder jede Drittanbieterfunktion wurde vollständig auditiert.
 
