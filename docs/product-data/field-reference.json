@@ -2131,7 +2131,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "Bilddatei relativ zum Bildordner des Mandanten; muss vorhanden sein. Mit der Spalte gilt genau die gelieferte Bildliste: weiter aufgeführte Dateien behalten ihren Eintrag samt Beschreibung und Ziel, nicht mehr aufgeführte werden ausgeblendet. Leere Zellen tragen nichts bei; sind alle leer, wird die Bildliste geleert (Lückenliste L4). Dateien werden nie gelöscht."
+                    "notes": "Bilddatei relativ zum Bildordner des Mandanten; muss vorhanden sein. Die Bildliste wird ergänzt: aufgeführte Dateien werden hinzugefügt oder behalten ihren Eintrag samt Beschreibung und Ziel, nicht aufgeführte bleiben; leere Zellen löschen nichts. Mit *Ersetzen* in der Vorschau gilt genau die gelieferte Liste, nicht aufgeführte Bilder werden ausgeblendet. Dateien werden nie gelöscht."
                 },
                 {
                     "name": "image{n}title",
@@ -2212,7 +2212,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "Download-Datei relativ zum Download-Ordner des Mandanten; ersetzt die Download-Liste wie bei Bildern. Die Shop-Artikelseite öffentlicher Artikel zeigt die Downloads mit ihrem Titel; Dateien im Medienordner sind öffentlich abrufbar."
+                    "notes": "Download-Datei relativ zum Download-Ordner des Mandanten; ergänzt die Download-Liste wie bei Bildern, *Ersetzen* in der Vorschau. Die Shop-Artikelseite öffentlicher Artikel zeigt die Downloads mit ihrem Titel; Dateien im Medienordner sind öffentlich abrufbar."
                 },
                 {
                     "name": "media{n}title",
@@ -2304,7 +2304,7 @@
                     "supported": true,
                     "template": true,
                     "example": "DEMO-1000",
-                    "notes": "Artikelnummer eines bestehenden oder in derselben Datei neu angelegten Artikels. Die Datei ersetzt die vollständige Attributliste jedes genannten Artikels; nicht gelieferte Attribute werden historisiert."
+                    "notes": "Artikelnummer eines bestehenden oder in derselben Datei neu angelegten Artikels. Die Datei ergänzt die Attributliste jedes genannten Artikels; nicht gelieferte Attribute bleiben. Mit *Ersetzen* in der Vorschau gilt genau die gelieferte Liste, nicht gelieferte Attribute werden historisiert."
                 },
                 {
                     "name": "set",
@@ -2779,7 +2779,7 @@
                     "supported": true,
                     "template": true,
                     "example": "DEMO-1000",
-                    "notes": "Artikelnummer des Artikels. Die Datei ersetzt die vollständige Optionsliste jedes genannten Artikels; eindeutig wiedererkannte Optionen behalten ihre ID."
+                    "notes": "Artikelnummer des Artikels. Die Datei ergänzt die Optionsliste jedes genannten Artikels; nicht gelieferte Optionen bleiben, eindeutig wiedererkannte behalten ihre ID. Mit *Ersetzen* in der Vorschau gilt genau die gelieferte Liste."
                 },
                 {
                     "name": "sku",

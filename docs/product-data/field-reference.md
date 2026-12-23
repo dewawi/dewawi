@@ -91,10 +91,10 @@ Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angeleg
 | `ebaycategory2` | eBay-Kategorie 2 | text |  |  | leert | – |  | Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels. |
 | `ebaystorecategory1` | eBay-Shopkategorie 1 | text |  |  | leert | – |  | Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels. |
 | `ebaystorecategory2` | eBay-Shopkategorie 2 | text |  |  | leert | – |  | Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels. |
-| `image{n}url` | Bild n: Datei | text (255) |  |  | kein Eintrag (bei Ersetzen und alle leer: Liste leer) | DB-Export (media) |  | Bilddatei relativ zum Bildordner des Mandanten; muss vorhanden sein. Mit der Spalte gilt genau die gelieferte Bildliste: weiter aufgeführte Dateien behalten ihren Eintrag samt Beschreibung und Ziel, nicht mehr aufgeführte werden ausgeblendet. Leere Zellen tragen nichts bei; sind alle leer, wird die Bildliste geleert (Lückenliste L4). Dateien werden nie gelöscht. |
+| `image{n}url` | Bild n: Datei | text (255) |  |  | kein Eintrag (bei Ersetzen und alle leer: Liste leer) | DB-Export (media) |  | Bilddatei relativ zum Bildordner des Mandanten; muss vorhanden sein. Die Bildliste wird ergänzt: aufgeführte Dateien werden hinzugefügt oder behalten ihren Eintrag samt Beschreibung und Ziel, nicht aufgeführte bleiben; leere Zellen löschen nichts. Mit *Ersetzen* in der Vorschau gilt genau die gelieferte Liste, nicht aufgeführte Bilder werden ausgeblendet. Dateien werden nie gelöscht. |
 | `image{n}title` | Bild n: Titel (Alt-Text) | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export (media) |  | Nur zusammen mit der Datei-Spalte desselben n. |
 | `image{n}ordering` | Bild n: Reihenfolge | integer |  |  | Standard (Position) | DB-Export (media) |  | Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n. |
-| `media{n}url` | Download n: Datei | text (255) |  |  | kein Eintrag (bei Ersetzen und alle leer: Liste leer) | DB-Export (media) |  | Download-Datei relativ zum Download-Ordner des Mandanten; ersetzt die Download-Liste wie bei Bildern. Die Shop-Artikelseite öffentlicher Artikel zeigt die Downloads mit ihrem Titel; Dateien im Medienordner sind öffentlich abrufbar. |
+| `media{n}url` | Download n: Datei | text (255) |  |  | kein Eintrag (bei Ersetzen und alle leer: Liste leer) | DB-Export (media) |  | Download-Datei relativ zum Download-Ordner des Mandanten; ergänzt die Download-Liste wie bei Bildern, *Ersetzen* in der Vorschau. Die Shop-Artikelseite öffentlicher Artikel zeigt die Downloads mit ihrem Titel; Dateien im Medienordner sind öffentlich abrufbar. |
 | `media{n}title` | Download n: Titel | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export (media) |  | Nur zusammen mit der Datei-Spalte desselben n. |
 | `media{n}ordering` | Download n: Reihenfolge | integer |  |  | Standard (Position) | DB-Export (media) |  | Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n. |
 
@@ -104,7 +104,7 @@ Schlüssel `sku`; jeder genannte Artikel erhält die aufgeführten Einträge, er
 
 | Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|---|---|
-| `sku` | Artikelnummer des Artikels | text (255) | ja |  | Fehler | DB-Export | DEMO-1000 | Artikelnummer eines bestehenden oder in derselben Datei neu angelegten Artikels. Die Datei ersetzt die vollständige Attributliste jedes genannten Artikels; nicht gelieferte Attribute werden historisiert. |
+| `sku` | Artikelnummer des Artikels | text (255) | ja |  | Fehler | DB-Export | DEMO-1000 | Artikelnummer eines bestehenden oder in derselben Datei neu angelegten Artikels. Die Datei ergänzt die Attributliste jedes genannten Artikels; nicht gelieferte Attribute bleiben. Mit *Ersetzen* in der Vorschau gilt genau die gelieferte Liste, nicht gelieferte Attribute werden historisiert. |
 | `set` | Attributgruppe | text |  |  | leert | – | Leistung | Gruppenname; gleiche Namen bilden eine Gruppe. |
 | `title` | Attributname | text (255) | ja |  | Fehler | DB-Export | Kälteleistung | Name des Attributs. Die Auslegung liest die Titel Verdichtermodell, Verdichteranzahl, Kältekreisläufe und Kältemittel wörtlich. |
 | `value` | Wert (Rohwert) | text (255) |  |  | leert | DB-Export | 10,2 |  |
@@ -128,7 +128,7 @@ Schlüssel `parentsku`; jeder genannte Artikel erhält die aufgeführten Einträ
 
 | Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|---|---|
-| `parentsku` | Artikelnummer des Artikels | text | ja |  | Fehler | – | DEMO-1000 | Artikelnummer des Artikels. Die Datei ersetzt die vollständige Optionsliste jedes genannten Artikels; eindeutig wiedererkannte Optionen behalten ihre ID. |
+| `parentsku` | Artikelnummer des Artikels | text | ja |  | Fehler | – | DEMO-1000 | Artikelnummer des Artikels. Die Datei ergänzt die Optionsliste jedes genannten Artikels; nicht gelieferte Optionen bleiben, eindeutig wiedererkannte behalten ihre ID. Mit *Ersetzen* in der Vorschau gilt genau die gelieferte Liste. |
 | `sku` | Optionsnummer | text (255) |  |  | leert | DB-Export | DEMO-OPT-P1 |  |
 | `set` | Optionsgruppe | text |  |  | leert | – | Hydraulik |  |
 | `title` | Optionsbezeichnung | text (255) | ja |  | Fehler | DB-Export | Pumpe integriert |  |
