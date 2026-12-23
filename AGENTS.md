@@ -127,7 +127,7 @@ The transitions below are published and immutable, including file identities, co
 
 ### Migration system after 1.2.0 (M1/M2G)
 
-- There is currently no open transition. The next one, `1.2.2-1.3.0`, is added only together with its first real migration, after the update/migration session has completed task Z-20.
+- The open transition is `1.2.2-1.3.0`, opened by its first migration `001-mail-message-files.sql`. Further migrations are appended to it in the order of the reservation list until it is published with release 1.3.0; then it is immutable like every published transition.
 - Never create a transition in advance, empty migrations or placeholder catalog entries. Transitions form one consecutive chain.
 - Reserve the next free migration number in the reservation list of the update/migration session. Commit in number order; whoever commits later renumbers the unpublished file in their own copy first. A reservation without commit lapses after about five working days. The update/migration session keeps the list and assigns numbers and order.
 - Before a migration is committed, the update/migration session has approved its content and the security session has reviewed it (R1). The migration commit is one unit in a write window: the migration, `registry.json`, `structure.sql` (and `data.sql`), the `UPDATES_MIGRATION_*` texts in every language, the catalog README entry and the `CHANGELOG.md` database entry. The first migration of a transition also opens it: its `registry.json` transition and the notes on the open transition in this file and in `tools/migrations/README.md` belong to the same commit.

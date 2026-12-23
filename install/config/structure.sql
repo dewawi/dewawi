@@ -3950,6 +3950,7 @@ CREATE TABLE `mailmessage` (
   `mark` varchar(16) CHARACTER SET ascii DEFAULT NULL,
   `markby` int(11) DEFAULT NULL,
   `marked` datetime DEFAULT NULL,
+  `filecount` smallint(5) unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `client_id` (`clientid`, `id`),
   UNIQUE KEY `mailbox_source` (`clientid`, `mailboxid`, `sourcekey`),
@@ -4203,6 +4204,7 @@ CREATE TABLE `mailworker` (
   `id` tinyint(3) unsigned NOT NULL,
   `started` datetime NOT NULL,
   `finished` datetime DEFAULT NULL,
+  `filecursor` int(11) DEFAULT NULL,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

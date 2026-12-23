@@ -3,8 +3,8 @@
 ## Unreleased
 
 Entwicklung für **1.3.0** auf der gemeinsamen Linie: Fehlerbehebungen, Optimierungen, Verbesserungen und
-neue Funktionen seit 1.2.2. Noch nicht veröffentlicht; ein neuer Migrationsübergang entsteht erst mit der
-ersten Migration.
+neue Funktionen seit 1.2.2. Noch nicht veröffentlicht; der Migrationsübergang `1.2.2-1.3.0` ist mit seiner
+ersten Migration eröffnet.
 
 ### Neue Funktionen
 
@@ -148,6 +148,20 @@ ersten Migration.
   Formulare, Ereignis-Attribute und `javascript:`-Links werden entfernt. Beschreibung und Shop-Texte folgen dabei den
   Regeln der Website; eBay- und Herstellerbeschreibung behalten zusätzlich Tabellen und Bilder mit `https`-Adresse.
   Bilder über `http`, `data:` oder relative Pfade außerhalb der Medienverwaltung entfallen.
+
+### Datenbank und Migrationen
+
+Eine Migration im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+`structure.sql` enthält für Neuinstallationen denselben Endstand.
+
+| Migration | Inhalt | Datenänderung |
+| --- | --- | --- |
+| 001 | `mailmessage.filecount` (Zahl der Anhänge ohne eingebettete Bilder) und `mailworker.filecursor` (Fortschritt der Nachzählung) | keine; beide Spalten leer, der E-Mail-Abruf zählt bestehende Nachrichten nach |
+
+- Upgrade 001: Der Schritt legt nur Spalten ohne Position und Index an. Wegen des Volltextindex der Nachrichten
+  baut MariaDB die Tabelle `mailmessage` dabei um; die Update-Seite zeigt dafür den Terminalbefehl, und die Dauer
+  wächst mit der Zahl gespeicherter Nachrichten (etwa 0,2 s je 1 000 Nachrichten auf einem Testserver, abhängig
+  von Platte und Last).
 
 ### Upgrade-Hinweise
 

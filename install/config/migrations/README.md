@@ -208,6 +208,19 @@ browser where the update page allows it. It contains:
   index: the file stays when the message is deleted; only users who may read the message see where it
   came from. It changes no data.
 
+The 1.2.2 → 1.3.0 transition is in development (no snapshot or bundle before its release). It
+contains:
+
+- `001` counts the files of an email apart from the images its text embeds (logos, signature pictures):
+  `mailmessage.filecount`, NULL until determined, and the mail worker's cursor `mailworker.filecursor`.
+  New messages are counted at import; the worker counts existing ones in steps of 500 from their stored
+  parts and HTML text only, never from the mail server (see the [message
+  page](../../../docs/mail-inbox.md#message-page)). Until then the count of all parts applies, as
+  before. It changes no data. It adds a column to `mailmessage`, whose full-text index makes MariaDB
+  rebuild the table: the update page offers the supervised terminal command, and the step takes
+  longer the more messages are stored (about 0.2 s per 1,000 messages on a test server, depending on
+  disk and load).
+
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).
 Fresh installations from release sources register these migrations as contained through the verified

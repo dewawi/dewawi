@@ -376,9 +376,9 @@ The published `snapshots/1.1.9.json`, `snapshots/1.2.0.json`, `snapshots/1.2.1.j
 (migration 001 only); its snapshot reference was added after the tag, generated from the tag's
 unchanged sources ([release notes](../../docs/release-1.2.1.md)). The transition `1.2.1` → `1.2.2`
 was released with 1.2.2 (migrations 001–004), whose tag carries its snapshot reference and label
-([release notes](../../docs/release-1.2.2.md)). The next development transition starts from `1.2.2`
-and is added by the update session together with its first real migrations; never as an empty or
-placeholder transition. The
+([release notes](../../docs/release-1.2.2.md)). The open development transition `1.2.2` →
+`1.3.0` starts with migration 001 (`001-mail-message-files.sql`); further migrations are appended
+in the order of the reservation list, never as empty or placeholder steps. The
 release snapshot of a transition is generated in the approved release task; installations
 of the previous release then plan only the new migrations.
 

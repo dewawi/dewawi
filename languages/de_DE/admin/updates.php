@@ -50,6 +50,7 @@
     'UPDATES_MIGRATION_ITEM_MASTER_DATA' => 'Artikel: Marke, Baureihe, Produktstatus und Auslaufdatum mit Statusverlauf',
     'UPDATES_MIGRATION_TASK_PROCESS' => 'Aufgaben: optionale Zuordnung zu einem Vorgang',
     'UPDATES_MIGRATION_LIBRARY_MAIL_ORIGIN' => 'Dateien: Herkunft übernommener E-Mail-Anhänge',
+    'UPDATES_MIGRATION_MAIL_MESSAGE_FILES' => 'E-Mail: eingebettete Logos und Bilder zählen nicht als Anhang',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',
