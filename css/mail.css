@@ -50,6 +50,7 @@
 .dw-mail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); }
 .dw-mail-inline { display: inline; margin: 0; }
 .dw-mail-inline-text { display: inline; }
+.dw-mail-thread-more { margin-left: var(--dw-space-1); font-size: var(--dw-font-size-sm); white-space: nowrap; }
 .dw-mail-section { margin-bottom: var(--dw-space-4); }
 .dw-mail-section h3 { margin: 0 0 var(--dw-space-2); font-size: var(--dw-font-size-md); }
 .dw-mail-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--dw-space-1) var(--dw-space-3); margin: 0 0 var(--dw-space-3); }

@@ -2035,7 +2035,19 @@ filtering and paging request no AI check and change nothing on the mail server.
      important, or a certain deadline after today. Read messages stay: reading is not finishing.
   5. *Wir warten* – people decided that we wait for the customer, the supplier or an internal answer,
      an answered request, or a follow-up that is not due yet.
-  6. *Zu prüfen* – a deadline without a certain day (rank 2), a failed check, one that needs a person
+  6. *Rückmeldung prüfen* – a message from a contact or contact person of the tenant (an active
+     entry, exact address) without an AI result that nobody answered (no answer sent through
+     DEWAWI or from the mailbox's own address that refers to it) after one working day: 8 hours
+     Monday to Friday between 8 and 16 o'clock in the user's time zone, evenings and weekends apart
+     (a fixed rule, no setting; `Mail_Model_Inbox::responseSince()`), however old: the INBOX is a
+     working list, and a message leaves it when it is done, answered or moved to another folder, never
+     because of its age. Automatic notifications,
+     mailing lists, suspected spam, done messages and our own are no such message. The row says
+     *Seit mehr als einem Arbeitstag ohne Antwort*. Only users who may see contacts get this rank,
+     since it tells that the sender is a contact; for others such a message keeps its other rank.
+     Nothing is sent, notified or required for this; *Antwort nötig* (rank 3) stays for a reply people
+     or the AI found to be needed, and rank 1 for a deadline that passed.
+  7. *Zu prüfen* – a deadline without a certain day (rank 2), a failed check, one that needs a person
      (attachment only, unreadable), an unclear AI result, and unread messages without a result. That
      a message was sent automatically or to a list, or has no attachment, never proves that nothing
      is to be done: an unread automatic notification (`Auto-Submitted`, auto-reply headers) or list
@@ -2067,7 +2079,8 @@ filtering and paging request no AI check and change nothing on the mail server.
   from this view).
 - **Start view.** The unfiltered first page of an INBOX (one mailbox or *Alle Posteingänge*) shows
   a row of numbers above the list: *Alle*, *Was ist offen?* and, for each rank with messages,
-  *Fällig*, *Dringend*, *Antwort nötig*, *Bearbeiten*, *Wir warten*, *Zu prüfen*, then *Aufräumen*.
+  *Fällig*, *Dringend*, *Antwort nötig*, *Bearbeiten*, *Wir warten*, *Rückmeldung prüfen*, *Zu prüfen*,
+  then *Aufräumen*.
   Each number is the count of exactly the messages its link shows (`view=open&rank=…` narrows *Was
   ist offen?* to one rank; mailbox and filters stay), and *Alle* returns. Below, *Zuerst bearbeiten*
   lists up to five matters of ranks 1 to 3 in the order of *Was ist offen?* with a badge
@@ -2791,11 +2804,23 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   stored before the search text existed receive it from the worker, at most 500 per
   start; they are found through the index `search_pending` (migration `012`), so a
   complete index costs one index lookup per start instead of a table scan.
-- Filters: mailbox or folder, unread only, with attachments, received date range
+- Filters: mailbox or folder, unread only, *Unbeantwortet* (messages of others without a known
+  answer, the same rule as *Rückmeldung prüfen* without its contact, AI and time conditions:
+  no automatic notification, mailing list, suspected spam or done message), *Ohne Zuordnung*
+  (no link to a contact, process or document), with attachments, received date range
   (days in the tenant time zone), server-removed messages. All list state is in the
   URL and carried into the message and back – also for *Alle Posteingänge* and across
   marking read or unread, processing actions, assignments and conflicts; an opened message
   without list context leads back to its folder.
+- Lists in order of receipt (every list except *Was ist offen?*, which has its ranks, and the
+  unprocessed requests of a shared mailbox, ordered by arrival) have sections by the day of receipt
+  in the user's time zone: *Heute*, *Gestern*, *Diese Woche*, *Letzte Woche*, *Diesen Monat*, then
+  one per month. The list stays one row per message.
+- A row whose conversation holds other visible messages says *n weitere in dieser Unterhaltung*;
+  the link opens the message with its conversation unfolded. The conversations of a page are
+  followed together like on the message page (Message-ID, In-Reply-To, References; only messages
+  the user may see; copies in several folders count), in a few queries per page
+  (`Mail_Model_Inbox::conversations()`).
 - Quick filter: with scripts, the list follows the search 400 ms after the last keystroke, and
   a changed filter or the form's button applies at once, without loading the page again
   (`js/mail.js`). The page asks for the same list URL as the form and takes only the list part

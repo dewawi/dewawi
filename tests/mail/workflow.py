@@ -127,7 +127,7 @@ script = r'''
  const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;
  try {
   await load(()=>frame.src='/mail/index?actor=1&tenant=1&locale=de_DE','list');
-  check(doc().querySelectorAll('.dw-mail-list tbody tr').length===9,'List rows');
+  check(doc().querySelectorAll('.dw-mail-list tbody tr[data-mail-row]').length===9,'List rows');
   check(!overflow(),'List overflows horizontally');
   const thead=getComputedStyle(doc().querySelector('.dw-mail-list thead')).display;
   check(WIDTH<768?thead==='none':thead!=='none','Responsive list layout');

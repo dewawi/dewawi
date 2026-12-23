@@ -428,13 +428,13 @@ echo json_encode(['box' => $box, 'messages' => $ids, 'access' => $access, 'today
  try {
   await new Promise(resolve=>{one.onload=()=>setTimeout(resolve,300);one.src=PATH});
   const win=one.contentWindow,doc=()=>one.contentDocument;win.kept=1;win.addEventListener('error',e=>errors.push(e.message));
-  const subjects=()=>[...doc().querySelectorAll('tbody tr')].map(r=>r.textContent).join('|');
+  const subjects=()=>[...doc().querySelectorAll('tbody tr[data-mail-row]')].map(r=>r.textContent).join('|');
   check(subjects().includes('Termin Wartung 12'),'The whole list first');
   doc().querySelector('[data-mail-quick=failed]').click();
   await until(()=>win.location.search.includes('aistate=failed')&&!subjects().includes('Termin Wartung 12'),'the failed checks');
   const chip=doc().querySelector('[data-mail-quick=failed]');
   check(win.kept===1&&subjects().includes('Termin Wartung 11')&&chip.getAttribute('aria-pressed')==='true'&&doc().activeElement===chip,'Filtered without a reload, the filter keeps the focus');
-  const tick=[...doc().querySelectorAll('tbody tr')].find(r=>r.textContent.includes('Termin Wartung 11')).querySelector('input[name="pick[]"]');
+  const tick=[...doc().querySelectorAll('tbody tr[data-mail-row]')].find(r=>r.textContent.includes('Termin Wartung 11')).querySelector('input[name="pick[]"]');
   check(tick&&!tick.disabled,'The row can be ticked for a further step');
   check(doc().documentElement.scrollWidth<=one.clientWidth+1,'Fits the width');
   chip.click();

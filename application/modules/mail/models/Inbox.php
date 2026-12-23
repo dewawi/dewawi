@@ -31,7 +31,11 @@ class Mail_Model_Inbox
 	// internal work, waiting for an answer, to check), and groups of mass mail to tidy up (newsletters and advertising,
 	// automatic notifications, suspected spam).
 	public const VIEWS = ['open', 'tidy'];
-	public const OPEN_RANKS = [1 => 'due', 2 => 'urgent', 3 => 'reply', 4 => 'work', 5 => 'waiting', 6 => 'check'];
+	public const OPEN_RANKS = [1 => 'due', 2 => 'urgent', 3 => 'reply', 4 => 'work', 5 => 'waiting', 6 => 'response', 7 => 'check'];
+	// Working time of the rank "response" (responseSince()): RESPONSE_HOURS of working time, Monday to Friday between the
+	// hours of WORKDAY in the user's time zone, so a message waits about one working day; a fixed rule, no setting.
+	public const RESPONSE_HOURS = 8;
+	public const WORKDAY = [8, 16];
 	public const TIDY_KINDS = ['news', 'auto', 'spam'];
 	public const TIDY_GROUPS = 50;
 	// Start view of the list: the first open matters (ranks due, urgent, reply) and the latest messages to tidy up.
@@ -231,6 +235,7 @@ class Mail_Model_Inbox
 		};
 		$query = is_string($input['q'] ?? null) ? trim(preg_replace('/\s+/u', ' ', $input['q']) ?? '') : '';
 		return ['q' => mb_substr($query, 0, self::QUERY_LENGTH, 'UTF-8'), 'unread' => ($input['unread'] ?? '') === '1', 'attachments' => ($input['attachments'] ?? '') === '1',
+			'unanswered' => ($input['unanswered'] ?? '') === '1', 'unlinked' => ($input['unlinked'] ?? '') === '1',
 			'removed' => ($input['removed'] ?? '') === '1', 'from' => $date($input['from'] ?? null), 'to' => $date($input['to'] ?? null),
 			'work' => in_array($input['work'] ?? '', self::WORK_FILTERS, true) ? $input['work'] : '', 'aiurgent' => ($input['aiurgent'] ?? '') === '1', 'aireply' => ($input['aireply'] ?? '') === '1',
 			'aicategory' => in_array($input['aicategory'] ?? '', Mail_Service_Ai::CATEGORIES, true) ? $input['aicategory'] : '',
@@ -267,7 +272,7 @@ class Mail_Model_Inbox
 		$filter = self::filter($input);
 		$query = $input['q'] ?? '';
 		if (!is_string($query) || mb_strlen(trim(preg_replace('/\s+/u', ' ', $query) ?? ''), 'UTF-8') > self::QUERY_LENGTH) return true;
-		foreach (['unread', 'attachments', 'removed', 'aiurgent', 'aireply', 'since'] as $name) if (!in_array($input[$name] ?? '', ['', '1'], true)) return true;
+		foreach (['unread', 'attachments', 'unanswered', 'unlinked', 'removed', 'aiurgent', 'aireply', 'since'] as $name) if (!in_array($input[$name] ?? '', ['', '1'], true)) return true;
 		foreach (['from', 'to', 'work', 'aicategory', 'aistate', 'view', 'rank', 'group'] as $name) if (($input[$name] ?? '') !== '' && $filter[$name] !== $input[$name]) return true;
 		return false;
 	}
@@ -279,7 +284,7 @@ class Mail_Model_Inbox
 	public static function narrowed(array $filter): bool
 	{
 		$filter += self::filter([]);
-		return $filter['q'] !== '' || $filter['unread'] || $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null || $filter['work'] !== ''
+		return $filter['q'] !== '' || $filter['unread'] || $filter['attachments'] || $filter['unanswered'] || $filter['unlinked'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null || $filter['work'] !== ''
 			|| $filter['aiurgent'] || $filter['aireply'] || $filter['aicategory'] !== '' || $filter['aistate'] !== '' || $filter['rank'] !== '';
 	}
 
@@ -308,6 +313,8 @@ class Mail_Model_Inbox
 		if ($filter['work'] === 'mine') $select->where('m.workuserid = ?', $this->userId);
 		if ($filter['unread']) $select->where('COALESCE(r.seen, m.seenatimport) = 0');
 		if ($filter['attachments']) $select->where(self::files() . ' > 0');
+		if ($filter['unanswered']) $select->where($this->missingReply());
+		if ($filter['unlinked']) $select->where('NOT EXISTS (SELECT 1 FROM mailmessagelink ul WHERE ul.clientid = m.clientid AND ul.mailmessageid = m.id)');
 		// Dates are days in the tenant time zone; stored times are UTC.
 		$utc = static fn(string $day, int $days = 0) => (new DateTimeImmutable($day . ' 00:00:00', $zone))->modify('+' . $days . ' day')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
 		if ($filter['from'] !== null) $select->where('m.receivedutc >= ?', $utc($filter['from']));
@@ -351,10 +358,12 @@ class Mail_Model_Inbox
 			$select->where('NOT (m.fromaddress <=> b.address)');
 			// Done matters rank 0 (rank()); excluding them first keeps a large mailbox's done messages out of the ranking.
 			if ($filter['view'] === 'open') {
-				// Only a decision, a reminder, a check, an unread message, a mark or a team request can be open (rank()):
-				// read old mail of a large mailbox never reaches the costly ranking.
+				// Only a decision, a reminder, a check, an unread message, a mark, a team request or a response to check can be
+				// open (rank()): other read mail of a large mailbox never reaches the costly ranking. A message leaves the open
+				// view only when it is done, answered or moved, never because of its age.
 				$select->where("(m.workstate IS NULL OR m.workstate <> 'done' OR b.type <> 'shared') AND (m.mark IS NULL OR m.mark <> 'done' OR b.type <> 'personal')")
-					->where("mf.id IS NOT NULL OR mp.id IS NOT NULL OR ait.id IS NOT NULL OR COALESCE(r.seen, m.seenatimport) = 0 OR m.mark = 'important' OR b.type = 'shared' AND m.workstate IN ('open', 'progress')")
+					->where("mf.id IS NOT NULL OR mp.id IS NOT NULL OR ait.id IS NOT NULL OR COALESCE(r.seen, m.seenatimport) = 0 OR m.mark = 'important' OR b.type = 'shared' AND m.workstate IN ('open', 'progress')"
+						. ' OR ' . $this->response($zone))
 					->where($this->rank($zone) . ' > 0');
 				// One rank of the overview.
 				if ($filter['rank'] !== '') $select->where($this->rank($zone) . ' = ?', array_search($filter['rank'], self::OPEN_RANKS, true));
@@ -388,13 +397,71 @@ class Mail_Model_Inbox
 	 */
 	private function known(): string
 	{
+		return "(COALESCE(m.bulkkind, '') IN ('auto', 'list') AND NOT " . $this->aiResult() . ' AND ' . $this->knownSender() . ')';
+	}
+
+	// The sender of m is a contact or contact person (active entries of the contact tenant, exact address).
+	private function knownSender(): string
+	{
 		$owner = $this->links()->owner('contact');
 		if ($owner <= 0) return '0';
-		return "(COALESCE(m.bulkkind, '') IN ('auto', 'list') AND NOT " . $this->aiResult() . ' AND EXISTS (SELECT 1 FROM email ke'
+		return '(EXISTS (SELECT 1 FROM email ke'
 			. " LEFT JOIN contactperson kp ON ke.controller = 'contactperson' AND kp.clientid = ke.clientid AND kp.id = ke.parentid AND kp.deleted = 0 AND kp.module = 'contacts' AND kp.controller = 'contact'"
 			. " JOIN contact kc ON kc.clientid = ke.clientid AND kc.id = IF(ke.controller = 'contact', ke.parentid, kp.parentid) AND kc.deleted = 0"
 			. $this->db->quoteInto(" WHERE ke.clientid = ? AND ke.deleted = 0 AND ke.module = 'contacts' AND ke.controller IN ('contact', 'contactperson')", $owner)
 			. ' AND ke.email = CONVERT(m.fromaddress USING utf8)))';
+	}
+
+	/**
+	 * A message of the other side that may want an answer and has none (replied()): not from the mailbox's own address, no
+	 * automatic notification, mailing list or suspected spam (information, not a request), and not done. The filter
+	 * "unanswered" and the rank "response" share it.
+	 */
+	private function missingReply(): string
+	{
+		return '(' . $this->answerable() . ' AND ' . $this->replied() . " = '')";
+	}
+
+	// The conditions of missingReply() on m's own columns, checked before the lookups of an answer.
+	private function answerable(): string
+	{
+		return "NOT (m.fromaddress <=> b.address) AND COALESCE(m.bulkkind, '') NOT IN ('auto', 'list', 'spam')"
+			. " AND NOT (m.workstate <=> 'done' AND b.type = 'shared' OR m.mark <=> 'done' AND b.type = 'personal')";
+	}
+
+	// A response to check (rank 6): a message of a known contact without a shown AI result and without an answer
+	// (missingReply()) that waited one working day (responseSince()), however old. Its own columns first, then one index
+	// lookup of the sender, then those of an answer. Only for users who may see contacts: the rank would name the sender
+	// a contact, which the list tells no one else.
+	private function response(DateTimeZone $zone): string
+	{
+		if (!$this->links()->allowed('contact')) return '0';
+		return '(NOT ' . $this->aiResult() . ' AND m.receivedutc <= ' . $this->db->quote(self::responseSince(new DateTimeImmutable('now'), $zone))
+			. ' AND ' . $this->answerable() . ' AND ' . $this->knownSender() . ' AND ' . $this->replied() . " = '')";
+	}
+
+	/**
+	 * The latest receipt (UTC) of a message that has waited RESPONSE_HOURS of working time by $now: Monday to Friday between
+	 * the hours of WORKDAY in $zone; evenings, nights and weekends do not count. A message of Friday 15:00 has waited one hour
+	 * by 16:00 and seven more by Monday 15:00.
+	 */
+	public static function responseSince(DateTimeImmutable $now, DateTimeZone $zone): string
+	{
+		[$start, $end] = self::WORKDAY;
+		$time = $now->setTimezone($zone);
+		$left = self::RESPONSE_HOURS * 3600;
+		for ($day = 0; $day < 14; $day++) {
+			$open = $time->setTime($start, 0);
+			$close = $time->setTime($end, 0);
+			if ((int)$time->format('N') <= 5 && $time > $open) {
+				$until = min($time, $close);
+				$worked = $until->getTimestamp() - $open->getTimestamp();
+				if ($worked >= $left) { $time = $until->setTimestamp($until->getTimestamp() - $left); break; }
+				$left -= $worked;
+			}
+			$time = $time->modify('-1 day')->setTime($end, 0);
+		}
+		return $time->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
 	}
 
 	// What people do with message m, which neither a mark nor its features override: a request a person took or reopened
@@ -477,11 +544,13 @@ class Mail_Model_Inbox
 	 * Open rank of message m (OPEN_RANKS), 0 when nothing is open: done ones (the shared processing state, the owner's mark
 	 * in a personal mailbox) never are. 1 due: its deadline or a follow-up is today (tenant time zone) or past. What people
 	 * decided comes next and is never replaced by an AI result: waiting (3 once an answer arrived, else 5), a reply (3) or
-	 * internal work (4). Otherwise 2 urgent, 6 to check: a deadline the AI named without a certain day (vague, two days,
+	 * internal work (4). Otherwise 2 urgent, 7 to check: a deadline the AI named without a certain day (vague, two days,
 	 * impossible) or had to leave out (unclarified(): until a person confirms or removes it), 3 a reply asked for and not
 	 * known to be sent, 4 work by the AI category, a request of a shared mailbox open or in progress, marked as important,
 	 * or a deadline whose day is certain and later (no reason to hurry before its day; the list sorts it by that day within
-	 * its rank), 5 waiting: answered (a sent reply alone closes nothing) or a follow-up later, 6
+	 * its rank), 5 waiting: answered (a sent reply alone closes nothing) or a follow-up later, 6 a response to check: a
+	 * message of a known contact without an AI result and without an answer (missingReply()) that waited one working day
+	 * (responseSince()); "reply overdue" stays for a reply people or the AI found to be needed, or a deadline passed. 7
 	 * to check: a check that failed or needs a person (attachment only, unreadable) without an earlier result, an unclear
 	 * result, an unread message without a result: also an automatic notification or a mailing list without attachments
 	 * (headers never prove that nothing is to be done), except suspected spam, a routine series and earlier unread ones of a
@@ -502,14 +571,15 @@ class Mail_Model_Inbox
 			. ' WHEN ' . $this->deadline() . " <= $today OR " . self::followup() . " <= $today THEN 1"
 			. " WHEN mf.need = 'waiting' THEN IF(" . $this->answered() . ', 3, 5)'
 			. " WHEN mf.need = 'reply' THEN 3 WHEN mf.need = 'internal' THEN 4"
-			. " WHEN $ai AND ait.priority = 'dringend' THEN 2 WHEN " . $this->unclarified() . ' THEN 6'
+			. " WHEN $ai AND ait.priority = 'dringend' THEN 2 WHEN " . $this->unclarified() . ' THEN 7'
 			. " WHEN $ai AND ait.reply = 'ja' AND " . $this->replied() . " = '' THEN 3"
 			. " WHEN $ai AND $action OR b.type = 'shared' AND m.workstate IN ('open', 'progress') AND NOT ($mass AND m.workby IS NULL) OR m.mark = 'important' OR " . $this->deadline() . ' IS NOT NULL THEN 4'
 			. " WHEN $ai AND ait.reply = 'ja' OR " . self::followup() . ' IS NOT NULL THEN 5'
-			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') AND ait.checked IS NULL THEN 6"
-			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority = 'unklar' OR ait.reply = 'unklar') THEN 6"
+			. ' WHEN ' . $this->response($zone) . ' THEN 6'
+			. ' WHEN ' . $this->aiExpected() . " AND ait.state IN ('failed', 'manual') AND ait.checked IS NULL THEN 7"
+			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority = 'unklar' OR ait.reply = 'unklar') THEN 7"
 			. " WHEN $unread AND NOT $ai AND NOT (m.bulkkind <=> 'spam' AND $files = 0)"
-			. " AND NOT (COALESCE(m.bulkkind, '') IN ('auto', 'list') AND $files = 0 AND NOT $standing AND NOT " . $this->known() . ') THEN 6 ELSE 0 END)';
+			. " AND NOT (COALESCE(m.bulkkind, '') IN ('auto', 'list') AND $files = 0 AND NOT $standing AND NOT " . $this->known() . ') THEN 7 ELSE 0 END)';
 	}
 
 	/**
@@ -907,6 +977,57 @@ class Mail_Model_Inbox
 		if (count($found) === 1) return [];
 		uasort($found, fn(array $a, array $b) => [$a['receivedutc'], (int)$a['id']] <=> [$b['receivedutc'], (int)$b['id']]);
 		return array_values($found);
+	}
+
+	/**
+	 * How many other visible messages the conversation of each listed message holds (thread()), for the hint of its row: the
+	 * conversations of a page are followed together, in at most THREAD_ROUNDS reads of Message-ID and In-Reply-To over the
+	 * user's mailboxes, so a page costs a few queries, never one per row. Messages are joined where one refers to another
+	 * (In-Reply-To, References); copies in several folders count like on the message page. Only messages with others, at
+	 * most THREAD_LIMIT - 1 each. @param list<int> $ids messages the user may see (rows of a list) @return array<int, int>
+	 */
+	public function conversations(array $ids): array
+	{
+		$ids = array_values(array_unique(array_map('intval', $ids)));
+		$mailboxes = $ids ? array_map('intval', $this->db->fetchCol($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id'))) : [];
+		if (!$mailboxes) return [];
+		$select = fn() => $this->db->select()->from(['m' => 'mailmessage'], ['id', 'messageid', 'inreplyto', 'threadreferences'])
+			->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
+			->where('m.clientid = ?', $this->clientId)->where('m.mailboxid IN (?)', $mailboxes)->where('b.deleted = 0')->where($this->visible());
+		$found = [];
+		foreach ($this->db->fetchAll($select()->where('m.id IN (?)', $ids)) as $row) $found[(int)$row['id']] = $row;
+		$queue = $found;
+		$cap = count($ids) * self::THREAD_LIMIT;
+		for ($round = 0; $round < self::THREAD_ROUNDS && $queue && count($found) < $cap; $round++) {
+			$references = $replies = [];
+			foreach ($queue as $row) {
+				foreach (self::references($row) as $reference) $references[$reference] = $reference;
+				if ((string)$row['messageid'] !== '') $replies[$row['messageid']] = $row['messageid'];
+			}
+			$conditions = [];
+			if ($references) $conditions[] = $this->db->quoteInto('m.messageid IN (?)', array_values($references));
+			if ($replies) $conditions[] = $this->db->quoteInto('m.inreplyto IN (?)', array_values($replies));
+			if (!$conditions) break;
+			$queue = [];
+			foreach ($this->db->fetchAll($select()->where('(' . implode(' OR ', $conditions) . ')')->where('m.id NOT IN (?)', array_keys($found))->limit($cap - count($found))) as $row)
+				$queue[(int)$row['id']] = $found[(int)$row['id']] = $row;
+		}
+		$parent = array_combine(array_keys($found), array_keys($found));
+		$root = function (int $id) use (&$parent, &$root): int { return $parent[$id] === $id ? $id : $parent[$id] = $root($parent[$id]); };
+		$byMessageId = [];
+		foreach ($found as $id => $row) if ((string)$row['messageid'] !== '') $byMessageId[$row['messageid']][] = $id;
+		foreach ($found as $id => $row) foreach (self::references($row) as $reference) foreach ($byMessageId[$reference] ?? [] as $other) $parent[$root($id)] = $root($other);
+		$sizes = [];
+		foreach (array_keys($found) as $id) $sizes[$root($id)] = ($sizes[$root($id)] ?? 0) + 1;
+		$counts = [];
+		foreach ($ids as $id) if (isset($found[$id]) && $sizes[$root($id)] > 1) $counts[$id] = min($sizes[$root($id)], self::THREAD_LIMIT) - 1;
+		return $counts;
+	}
+
+	// The Message-IDs message $row refers to: its In-Reply-To and References.
+	private static function references(array $row): array
+	{
+		return array_values(array_filter(array_unique(array_merge([(string)$row['inreplyto']], explode(' ', (string)$row['threadreferences']))), static fn(string $id) => $id !== ''));
 	}
 
 	/**

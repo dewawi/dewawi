@@ -134,8 +134,8 @@ $open = $inbox(4401)->messages(null, 1, ['view' => 'open'], $berlin);
 $rows = array_column($open['rows'], null, 'id');
 $rank = static fn(int $id) => (int)($rows[$id]['openrank'] ?? 0);
 check($rank($overdue) === 1 && $rank($dueToday) === 1 && $rank($reminded) === 1 && $rank($urgent) === 2 && $rank($replyToday) === 3 && $rank($waited) === 3 && $rank($later) === 4 && $rank($laterSoon) === 4
-	&& $rank($internal) === 4 && $rank($answer) === 4 && $rank($waiting) === 5 && $rank($decided) === 5 && $rank($unclear) === 6 && $rank($single) === 6 && $rank($failed) === 6 && !isset($rows[$done])
-	&& array_values(array_intersect(array_keys($rows), $ids['ads'])) === [$ids['ads'][269], $ids['ads'][149]] && $rank($ids['ads'][149]) === 6 && $rank($ids['ads'][269]) === 6 && !array_intersect(array_keys($rows), $ids['routine']),
+	&& $rank($internal) === 4 && $rank($answer) === 4 && $rank($waiting) === 5 && $rank($decided) === 5 && $rank($unclear) === 7 && $rank($single) === 7 && $rank($failed) === 7 && !isset($rows[$done])
+	&& array_values(array_intersect(array_keys($rows), $ids['ads'])) === [$ids['ads'][269], $ids['ads'][149]] && $rank($ids['ads'][149]) === 7 && $rank($ids['ads'][269]) === 7 && !array_intersect(array_keys($rows), $ids['routine']),
 	'Ranks: overdue, due today and a private reminder due; urgent; replies (also the matter whose customer answered while we waited); later deadlines, internal work and the team\'s open answer; waiting; to check'
 	. ' (each of the two new lists once, by its newest issue); done, routine and the earlier issues not open: '
 	. json_encode(array_map('intval', array_column($open['rows'], 'openrank', 'id'))));
@@ -150,11 +150,13 @@ check($hint[$unclear]['duedate'] === null && (string)$hint[$unclear]['deadline']
 
 // --- Numbers per rank are exactly the messages behind them -------------------------------------------------------------
 $triage = $inbox(4401)->triage(null, null, [], $berlin);
-check($triage['ranks'] === [1 => 3, 2 => 1, 3 => 2, 4 => 4, 5 => 2, 6 => 5 + $unchecked], 'Counted per rank: ' . json_encode($triage['ranks']));
+check($triage['ranks'] === [1 => 3, 2 => 1, 3 => 2, 4 => 4, 5 => 2, 7 => 5 + $unchecked], 'Counted per rank: ' . json_encode($triage['ranks']));
 $all = [];
 foreach (Mail_Model_Inbox::OPEN_RANKS as $number => $name) {
 	$set = $inbox(4401)->messages(null, 1, Mail_Model_Inbox::filter(['view' => 'open', 'rank' => $name]), $berlin);
-	check($set['total'] === ($triage['ranks'][$number] ?? 0) && array_unique(array_map('intval', array_column($set['rows'], 'openrank'))) == [$number], "The number of $name shows exactly its messages");
+	// A rank without messages here (response) lists none.
+	check($set['total'] === ($triage['ranks'][$number] ?? 0) && ($set['total'] === 0 ? $set['rows'] === [] : array_unique(array_map('intval', array_column($set['rows'], 'openrank'))) == [$number]),
+		"The number of $name shows exactly its messages");
 	$all = array_merge($all, array_map('intval', array_column($set['rows'], 'id')));
 }
 sort($all);
@@ -239,6 +241,92 @@ $profile = static function (callable $run) use ($db): array {
 	$profiler->setEnabled(false);
 	return ['ms' => $time, 'queries' => $queries];
 };
+// --- "Rückmeldung prüfen", "unbeantwortet", "ohne Zuordnung" and the conversation of a row (M-02d-1) ---
+// One working day: 8 hours Monday to Friday between 8 and 16 o'clock in the user's time zone, evenings and weekends apart.
+$since = static fn(string $now) => Mail_Model_Inbox::responseSince(new DateTimeImmutable($now, $berlin), $berlin);
+check($since('2026-12-22 10:00') === '2026-12-21 09:00:00' && $since('2026-12-28 12:00') === '2026-12-25 11:00:00' && $since('2026-12-28 07:00') === '2026-12-25 07:00:00'
+	&& $since('2026-12-26 10:00') === '2026-12-25 07:00:00' && $since('2026-12-25 20:00') === '2026-12-25 07:00:00' && $since('2026-12-22 08:30') === '2026-12-21 07:30:00'
+	&& $since('2026-03-30 10:00') === '2026-03-27 09:00:00', 'One working day back: Tuesday 10:00 from Monday 10:00, Monday from Friday, weekend and evening from Friday 8:00, Tuesday 8:30 from Monday 8:30, across the change to summer time');
+$db->insert('contact', ['catid' => 0, 'clientid' => 1, 'contactid' => 94001, 'name1' => 'Rückmeldung Kunde GmbH', 'deleted' => 0]);
+$respContact = (int)$db->lastInsertId();
+$db->insert('email', ['module' => 'contacts', 'controller' => 'contact', 'parentid' => $respContact, 'email' => 'kunde@resp.test', 'password' => 'fixture', 'clientid' => 1, 'deleted' => 0]);
+$respIds = [];
+$old = 14400;
+foreach (['waits' => ['Kunde <kunde@resp.test>', $old], 'young' => ['Kunde <kunde@resp.test>', 5], 'answered' => ['Kunde <kunde@resp.test>', $old], 'stranger' => ['Fremd <fremd@resp.test>', $old],
+	'checked' => ['Kunde <kunde@resp.test>', $old], 'done' => ['Kunde <kunde@resp.test>', $old], 'auto' => ['Kunde <kunde@resp.test>', $old, ['Auto-Submitted: auto-generated']],
+	'month' => ['Kunde <kunde@resp.test>', 31 * 1440], 'year' => ['Kunde <kunde@resp.test>', 366 * 1440], 'moved' => ['Kunde <kunde@resp.test>', $old]] as $name => $spec)
+	$respIds[$name] = $import($sales, $spec[0], 'Rückmeldung ' . $name, $spec[1], $spec[2] ?? [], 'Text', true);
+$messageId = static fn(int $id) => '<' . $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$id]) . '>';
+$respIds['reply'] = $import($sales, 'Vertrieb <vertrieb@start.test>', 'Re: Rückmeldung answered', $old - 60, ['In-Reply-To: ' . $messageId($respIds['answered'])], 'Antwort', true);
+$result($respIds['checked'], 'Information');
+$db->update('mailmessage', ['mark' => 'done'], ['id = ?' => $respIds['done']]);
+// Moved out of the INBOX on the server (retrieved there again under the new folder).
+$db->update('mailmessage', ['folder' => 'Archiv'], ['id = ?' => $respIds['moved']]);
+// The rank tells that the sender is a contact: without the view of contacts (no permission row yet) no message has it.
+$withoutView = array_column($inbox(4401)->messages($sales, 1, ['view' => 'open'], $berlin)['rows'], 'openrank', 'id');
+check(!in_array(6, array_map('intval', array_intersect_key($withoutView, array_flip($respIds))), true) && !isset($inbox(4401)->triage($sales, null, [], $berlin)['ranks'][6])
+	&& (int)$inbox(4401)->messages($sales, 1, Mail_Model_Inbox::filter(['view' => 'open', 'rank' => 'response']), $berlin)['total'] === 0, 'Without the view of contacts no "Rückmeldung prüfen" and no count');
+$db->insert('permission', ['userid' => 4401, 'clientid' => 1, 'deleted' => 0, 'contacts' => json_encode(['contact' => ['view']])]);
+$respRows = array_column($inbox(4401)->messages($sales, 1, ['view' => 'open'], $berlin)['rows'], 'openrank', 'id');
+$respRank = static fn(string $name) => (int)($respRows[$respIds[$name]] ?? 0);
+check($respRank('waits') === 6 && $respRank('month') === 6 && $respRank('year') === 6 && !$respRank('moved') && Mail_Model_Inbox::OPEN_RANKS[6] === 'response' && !$respRank('young') && !$respRank('answered') && !$respRank('stranger') && !$respRank('checked') && !$respRank('done')
+	&& !$respRank('auto') && !$respRank('reply'), 'Rückmeldung prüfen: a known contact without an AI result and without an answer after one working day, however old; not moved, done or excluded: ' . json_encode(array_map($respRank, array_combine(array_keys($respIds), array_keys($respIds)))));
+check(($inbox(4401)->triage($sales, null, [], $berlin)['ranks'][6] ?? 0) >= 1 && array_column($inbox(4401)->messages($sales, 1, Mail_Model_Inbox::filter(['view' => 'open', 'rank' => 'response']), $berlin)['rows'], 'id') == [$respIds['waits'], $respIds['month'], $respIds['year']],
+	'The rank has its own count and chip');
+$listed = static fn(array $input) => array_values(array_intersect(array_map('intval', array_column($inbox(4401)->messages($sales, 1, Mail_Model_Inbox::filter($input + ['q' => 'Rückmeldung']), $berlin)['rows'], 'id')), $respIds));
+$sorted = static function (array $ids): array { sort($ids); return $ids; };
+check($sorted($listed(['unanswered' => '1'])) === $sorted([$respIds['young'], $respIds['stranger'], $respIds['checked'], $respIds['waits'], $respIds['month'], $respIds['year']]),
+	'Unbeantwortet: from others, no notification, not done and no answer known: ' . json_encode($listed(['unanswered' => '1'])));
+$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $respIds['waits'], 'targettype' => 'contact', 'targetclientid' => 1, 'targetid' => $respContact, 'created' => $now, 'createdby' => 4401]);
+check(!in_array($respIds['waits'], $listed(['unlinked' => '1']), true) && in_array($respIds['stranger'], $listed(['unlinked' => '1']), true) && in_array($respIds['waits'], $listed([]), true)
+	&& !in_array($respIds['waits'], $listed(['unlinked' => '1', 'unanswered' => '1']), true), 'Ohne Zuordnung: no link to a contact, process or document');
+check(Mail_Model_Inbox::narrowed(Mail_Model_Inbox::filter(['unanswered' => '1'])) && Mail_Model_Inbox::narrowed(Mail_Model_Inbox::filter(['unlinked' => '1'])) && Mail_Model_Inbox::invalidFilter(['unanswered' => 'x'])
+	&& !Mail_Model_Inbox::invalidFilter(['unlinked' => '1']) && Mail_Model_Inbox::filter(['unanswered' => ['1']])['unanswered'] === false && Mail_Model_Inbox::invalidFilter(['unanswered' => '2'])
+	&& Mail_Model_Inbox::invalidFilter(['unanswered' => ['1']]) && Mail_Model_Inbox::invalidFilter(['unlinked' => ['1']]) && Mail_Model_Inbox::invalidFilter(['unlinked' => '0']), 'The filters narrow the list and accept only 1');
+// The conversation of a row: the other visible messages of its thread, as the message page lists them, in a few queries per page.
+$respIds['answer'] = $import($sales, 'Kunde <kunde@resp.test>', 'Re: Re: Rückmeldung answered', $old - 120, ['In-Reply-To: ' . $messageId($respIds['reply']), 'References: ' . $messageId($respIds['answered']) . ' ' . $messageId($respIds['reply'])], 'Danke', true);
+$conversations = $inbox(4401)->conversations([$respIds['answer'], $respIds['answered'], $respIds['waits']]);
+check($conversations === [$respIds['answer'] => 2, $respIds['answered'] => 2] && count($inbox(4401)->thread($inbox(4401)->message($respIds['answered']))) === 3, 'n more in this conversation: ' . json_encode($conversations));
+check($inbox(4403)->conversations([$respIds['answer']]) === [] && $inbox(4404, 2)->conversations([$respIds['answer']]) === [] && $inbox(4401)->conversations([]) === [], 'Only visible messages: another member, another tenant, no rows');
+// Neither answers nor links nor messages of a conversation count across mailboxes or tenants: a mailbox of the same tenant
+// without membership, one of another tenant and a folder of the shared mailbox that is not retrieved hold an answer from
+// the address of "Vertrieb" and a message of the conversation; another tenant's sent answer names the message. (A link of
+// another tenant cannot name it: mailmessagelink references the message by tenant and id.)
+$db->insert('mailbox', ['clientid' => 1, 'name' => 'Andere', 'address' => 'andere@start.test', 'type' => 'personal', 'owneruserid' => 4402, 'aimode' => 'off', 'created' => $now]);
+$elsewhere = (int)$db->lastInsertId();
+$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $elsewhere, 'userid' => 4402, 'canwork' => 0, 'created' => $now]);
+$db->insert('mailbox', ['clientid' => 2, 'name' => 'Fremd', 'address' => 'vertrieb@start.test', 'type' => 'personal', 'owneruserid' => 4404, 'aimode' => 'off', 'created' => $now]);
+$foreignBox = (int)$db->lastInsertId();
+$db->insert('mailboxuser', ['clientid' => 2, 'mailboxid' => $foreignBox, 'userid' => 4404, 'canwork' => 0, 'created' => $now]);
+$plain = static function (int $client, int $mailbox, string $folder, string $inReplyTo, string $messageId) use ($db, $now): int {
+	$db->insert('mailmessage', ['clientid' => $client, 'mailboxid' => $mailbox, 'sourcekey' => hash('sha256', 'start-elsewhere-' . $messageId), 'source' => 'imap', 'folder' => $folder, 'fromname' => 'Vertrieb',
+		'fromaddress' => 'vertrieb@start.test', 'subject' => 'Re: Rückmeldung', 'receivedutc' => $now, 'parsestatus' => 'complete', 'rawpath' => 'files/mail/x', 'rawsize' => 1, 'rawsha256' => str_repeat('c', 64),
+		'seenatimport' => 1, 'created' => $now, 'messageid' => $messageId, 'inreplyto' => $inReplyTo]);
+	return (int)$db->lastInsertId();
+};
+$bare = static fn(int $id) => trim($messageId($id), '<>');
+$others = [];
+foreach ([[1, $elsewhere, 'INBOX'], [2, $foreignBox, 'INBOX'], [1, $team, 'Intern']] as $n => [$client, $mailbox, $folder]) {
+	$others[] = $plain($client, $mailbox, $folder, $bare($respIds['waits']), 'elsewhere-waits-' . $n . '@start.test');
+	$others[] = $plain($client, $mailbox, $folder, $bare($respIds['answered']), 'elsewhere-answered-' . $n . '@start.test');
+}
+$db->insert('maildraft', ['clientid' => 2, 'userid' => 4404, 'mailboxid' => $foreignBox, 'kind' => 'reply', 'state' => 'sent', 'created' => $now, 'modified' => $now]);
+$foreignDraft = (int)$db->lastInsertId();
+$db->insert('mailsend', ['clientid' => 2, 'userid' => 4404, 'draftid' => $foreignDraft, 'revision' => 1, 'fingerprint' => str_repeat('d', 64), 'mailboxid' => $foreignBox, 'kind' => 'reply', 'sourceid' => $respIds['waits'],
+	'state' => 'accepted', 'messageid' => 'foreign-send@start.test', 'created' => $now, 'finished' => $now]);
+check((int)(array_column($inbox(4401)->messages($sales, 1, ['view' => 'open'], $berlin)['rows'], 'openrank', 'id')[$respIds['waits']] ?? 0) === 6
+	&& in_array($respIds['waits'], $listed(['unanswered' => '1']), true) && in_array($respIds['stranger'], $listed(['unlinked' => '1']), true)
+	&& $inbox(4401)->conversations([$respIds['answer'], $respIds['answered'], $respIds['waits']]) === $conversations, 'Answers, sent answers and conversations of other mailboxes and tenants count for nothing');
+$db->query("DELETE FROM mailsend WHERE messageid = 'foreign-send@start.test'");
+$db->query('DELETE FROM maildraft WHERE id = ?', [$foreignDraft]);
+$db->query('DELETE FROM mailmessage WHERE id IN (' . implode(',', $others) . ')');
+$db->query('DELETE FROM mailboxuser WHERE mailboxid IN (?, ?)', [$elsewhere, $foreignBox]);
+$db->query('DELETE FROM mailbox WHERE id IN (?, ?)', [$elsewhere, $foreignBox]);
+foreach (['mailmessagelinklog', 'mailmessagelink', 'mailmessageuser', 'mailmessagesource', 'mailattachment'] as $table) $db->query("DELETE FROM $table WHERE mailmessageid IN (" . implode(',', $respIds) . ')');
+$db->query('DELETE FROM mailmessage WHERE id IN (' . implode(',', $respIds) . ')');
+$db->query('DELETE FROM email WHERE parentid = ? AND module = ?', [$respContact, 'contacts']);
+$db->query('DELETE FROM contact WHERE id = ?', [$respContact]);
+
 $start = static function () use ($inbox, $berlin): void {
 	$model = $inbox(4401);
 	// As the controller builds it: the rest below the start view, the first matters, the latest messages to tidy up.
@@ -248,6 +336,7 @@ $start = static function () use ($inbox, $berlin): void {
 	$rows = array_merge($first, $tidyFirst, $list['rows']);
 	$model->hints($rows);
 	$model->previews(array_column($rows, 'id'));
+	$model->conversations(array_column($rows, 'id'));
 	$model->rowMoves($rows);
 	$model->triage(null, null, [], $berlin);
 	$model->tidy(null, null, [], $berlin, 0);
@@ -260,4 +349,38 @@ $measure = ['stock' => 20000, 'new' => 400, 'stock_seconds' => $stocked, 'start_
 check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 25 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
 check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
 echo json_encode($measure) . "\n";
+
+// --- "Rückmeldung prüfen" without an age limit on the large stock -------------------------------------------------------
+// The worst case: all 20,000 old read mails come from known contacts, a quarter of those in "Vertrieb" answered from the
+// mailbox's own address. The rank holds every unanswered one however old, its count is exact, and the list stays paged.
+$before = $inbox(4401)->ranks(null, null, [], $berlin)[6] ?? 0;
+$db->insert('contact', ['catid' => 0, 'clientid' => 1, 'contactid' => 94002, 'name1' => 'Bestand Kunde GmbH', 'deleted' => 0]);
+$stockContact = (int)$db->lastInsertId();
+$db->query("INSERT INTO email (module, controller, parentid, email, password, clientid, deleted) SELECT 'contacts', 'contact', ?, CONCAT('kunde', seq, '@stock.test'), 'fixture', 1, 0 FROM seq_0_to_399", [$stockContact]);
+$db->query("UPDATE mailmessage SET messageid = CONCAT('stock-', id, '@stock.test') WHERE mailboxid IN (?, ?) AND fromaddress LIKE '%@stock.test'", [$sales, $team]);
+$db->query("INSERT INTO mailmessage (clientid, mailboxid, sourcekey, source, folder, fromname, fromaddress, subject, receivedutc, parsestatus, rawpath, rawsize, rawsha256, bulkkind, seenatimport, created, inreplyto)"
+	. " SELECT 1, mailboxid, SHA2(CONCAT('start-stock-reply-', id), 256), 'imap', 'Gesendet', 'Vertrieb', 'vertrieb@start.test', CONCAT('Re: ', subject), receivedutc + INTERVAL 1 HOUR, 'complete', 'files/mail/x', 1,"
+	. " REPEAT('b', 64), '', 1, UTC_TIMESTAMP(), messageid FROM mailmessage WHERE mailboxid = ? AND fromaddress LIKE '%@stock.test' AND id MOD 4 = 0", [$sales]);
+$answered = (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder = 'Gesendet' AND inreplyto LIKE 'stock-%'", [$sales]);
+$profiler->setEnabled(true);
+$profiler->clear();
+$counted = microtime(true);
+$ranks = $inbox(4401)->ranks(null, null, [], $berlin);
+$counted = (int)round((microtime(true) - $counted) * 1000);
+$profiles = $profiler->getQueryProfiles();
+$countQuery = end($profiles)->getQuery();
+$profiler->setEnabled(false);
+$plan = array_map(static fn(array $row) => array_intersect_key($row, array_flip(['select_type', 'table', 'type', 'key', 'rows'])), $db->fetchAll('EXPLAIN ' . $countQuery));
+$response = ['answered' => $answered, 'count' => ($ranks[6] ?? 0) - $before, 'count_ms' => $counted,
+	'rank_page_1' => $profile(static fn() => $inbox(4401)->messages(null, 1, Mail_Model_Inbox::filter(['view' => 'open', 'rank' => 'response']), $berlin)),
+	'rank_page_200' => $profile(static fn() => $inbox(4401)->messages(null, 200, Mail_Model_Inbox::filter(['view' => 'open', 'rank' => 'response']), $berlin)),
+	'open_view' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['view' => 'open'], $berlin)), 'start_view' => $profile($start), 'plan' => $plan];
+$page = $inbox(4401)->messages(null, 1, Mail_Model_Inbox::filter(['view' => 'open', 'rank' => 'response']), $berlin);
+check($answered >= 3000 && $response['count'] === 20000 - $answered && (int)$page['total'] === ($ranks[6] ?? 0) && count($page['rows']) === 50, 'Every unanswered old mail of a known contact is a response to check, counted exactly and paged: ' . json_encode($response));
+check($response['count_ms'] < 5000 && $response['rank_page_1']['ms'] < 5000 && $response['rank_page_200']['ms'] < 5000 && $response['start_view']['ms'] < 8000 && $response['rank_page_1']['queries'] <= 3,
+	'In time on 20,000 old mails of known contacts: ' . json_encode($response));
+echo json_encode($response) . "\n";
+$db->query("DELETE FROM mailmessage WHERE mailboxid = ? AND folder = 'Gesendet' AND inreplyto LIKE 'stock-%'", [$sales]);
+$db->query('DELETE FROM email WHERE parentid = ? AND module = ?', [$stockContact, 'contacts']);
+$db->query('DELETE FROM contact WHERE id = ?', [$stockContact]);
 echo "PASS: $checks start view checks\n";

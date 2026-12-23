@@ -6,7 +6,7 @@ $base = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'in
 $filter = $this->filter;
 // List state lives in the URL: mailbox, search, filters and page.
 $state = array_filter(['q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null, 'attachments' => $filter['attachments'] ? '1' : null,
-	'from' => $filter['from'], 'to' => $filter['to'], 'removed' => $filter['removed'] ? '1' : null, 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null,
+	'unanswered' => $filter['unanswered'] ? '1' : null, 'unlinked' => $filter['unlinked'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'removed' => $filter['removed'] ? '1' : null, 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null,
 	'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'view' => $filter['view'], 'since' => $filter['since'] ? '1' : null,
 	'rank' => $filter['rank'], 'group' => $filter['group']], static fn($value) => $value !== null && $value !== '');
 $url = fn(array $params) => $base . (($query = http_build_query(array_filter($params, static fn($value) => $value !== null))) !== '' ? '?' . $query : '');
@@ -16,6 +16,24 @@ $placeParam = $folder ? ['folder' => (int)$folder['folderid']] : ($this->mailbox
 $list = $this->list;
 // A later page keeps its number and the anchor it was opened with, so the way back and every action return to the same rows.
 $pageState = $list['page'] > 1 ? ['page' => $list['page']] + $this->anchor : [];
+// A list in order of receipt has sections by day of receipt (user time zone): today, yesterday, earlier this week, last week,
+// earlier this month, then one per month.
+$byDay = $filter['view'] !== 'open' && $filter['work'] !== 'none';
+$todayStart = new DateTimeImmutable('today', $this->zone);
+$monthFormat = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::NONE, IntlDateFormatter::NONE, $this->zone->getName(), null, 'LLLL y');
+$dayOf = function ($received) use ($todayStart, $monthFormat): string {
+	if (!$received) return $this->translate('MAIL_DAY_NONE');
+	$day = (new DateTimeImmutable($received, new DateTimeZone('UTC')))->setTimezone($todayStart->getTimezone())->setTime(0, 0);
+	$week = $todayStart->modify('-' . ((int)$todayStart->format('N') - 1) . ' days');
+	return match (true) {
+		$day >= $todayStart => $this->translate('MAIL_DAY_TODAY'),
+		$day >= $todayStart->modify('-1 day') => $this->translate('MAIL_DAY_YESTERDAY'),
+		$day >= $week => $this->translate('MAIL_DAY_WEEK'),
+		$day >= $week->modify('-7 days') => $this->translate('MAIL_DAY_LAST_WEEK'),
+		$day >= $todayStart->modify('first day of this month') => $this->translate('MAIL_DAY_MONTH'),
+		default => (string)$monthFormat->format($day),
+	};
+};
 $multiple = count($this->mailboxes) > 1;
 // The view (all, open with one of its ranks, tidy with one of its groups) is no filter: switching it keeps the place and
 // the filters, resetting filters keeps it.
@@ -91,7 +109,10 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 	if ($hint && $hint['reply'] === 'ja' && in_array($row['need'], [null, 'reply'], true)) $parts[] = $e((string)$row['replied'] !== '' ? sprintf($this->translate('MAIL_OPEN_REPLIED'), $formatter->format(new DateTimeImmutable($row['replied'], new DateTimeZone('UTC'))))
 		: $this->translate('MAIL_OPEN_REPLY_UNKNOWN'));
 	if ($row['mark'] === 'important') $parts[] = $e($this->translate('MAIL_OPEN_IMPORTANT'));
-	if ((int)$row['openrank'] === 6) $parts[] = $e($this->translate('MAIL_OPEN_CHECK_' . strtoupper($check = match (true) {
+	$rankName = Mail_Model_Inbox::OPEN_RANKS[(int)$row['openrank']] ?? '';
+	// A known contact waited one working day without an answer and without an AI result (Mail_Model_Inbox::responseSince()).
+	if ($rankName === 'response') $parts[] = $e($this->translate('MAIL_OPEN_RESPONSE'));
+	if ($rankName === 'check') $parts[] = $e($this->translate('MAIL_OPEN_CHECK_' . strtoupper($check = match (true) {
 		in_array($row['aistate'], ['failed', 'manual'], true) => $row['aistate'],
 		// A deadline without a certain day, or one left out, that nobody confirmed (Mail_Model_Inbox::unclarified()).
 		$hint !== null && !(int)$row['deadlineset'] && $hint['duedate'] === null && ((string)$hint['deadline'] !== '' || in_array('deadline', explode(',', (string)$hint['omitted']), true)) => 'deadline',
@@ -105,7 +126,7 @@ $reason = function (array $row) use ($e, $formatter, $dayFormat, $day, $due, $ur
 		$row['seriesgroup'] !== null => 'automatic',
 		(bool)(int)$row['aiexpected'] => 'unchecked',
 		default => 'unread' })));
-	if ((int)$row['openrank'] === 6 && $check === 'automatic') $parts[] = '<a href="' . $e($url($placeParam + ['view' => 'tidy', 'group' => $row['seriesgroup']])) . '">' . $e($this->translate('MAIL_OPEN_SERIES')) . '</a>';
+	if ($rankName === 'check' && $check === 'automatic') $parts[] = '<a href="' . $e($url($placeParam + ['view' => 'tidy', 'group' => $row['seriesgroup']])) . '">' . $e($this->translate('MAIL_OPEN_SERIES')) . '</a>';
 	if ($hint && $hint['nextstep'] !== null && $hint['nextstep'] !== '') $parts[] = $e(sprintf($this->translate('MAIL_OPEN_NEXT'), $hint['nextstep']));
 	return $parts ? '<span class="dw-mail-reason">' . implode(' · ', $parts) . '</span>' : '';
 };
@@ -311,6 +332,8 @@ if ($moved):
 		<label class="dw-mail-sr" for="mail-search"><?php echo $e($this->translate('MAIL_SEARCH')); ?></label>
 		<input class="dw-input" id="mail-search" name="q" type="search" maxlength="<?php echo Mail_Model_Inbox::QUERY_LENGTH; ?>" value="<?php echo $e($filter['q']); ?>" placeholder="<?php echo $e($this->translate('MAIL_SEARCH_PLACEHOLDER')); ?>">
 		<label class="dw-mail-check"><input type="checkbox" name="unread" value="1"<?php echo $filter['unread'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_UNREAD')); ?></label>
+		<label class="dw-mail-check"><input type="checkbox" name="unanswered" value="1"<?php echo $filter['unanswered'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_UNANSWERED')); ?></label>
+		<label class="dw-mail-check"><input type="checkbox" name="unlinked" value="1"<?php echo $filter['unlinked'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_UNLINKED')); ?></label>
 		<button class="dw-btn dw-btn--primary" type="submit"><?php echo $e($this->translate('MAIL_SEARCH')); ?></button>
 		<span class="dw-mail-sr" role="status" data-mail-filter-status></span>
 		<?php if ($filtered): ?><a class="dw-btn dw-btn--ghost" href="<?php echo $e($url($placeParam + $views)); ?>" data-mail-filter-reset><?php echo $e($this->translate('MAIL_FILTER_RESET')); ?></a><?php endif; ?>
@@ -554,6 +577,8 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 						<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-badge" title="<?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?>">📎 <?php echo (int)$row['attachmentcount']; ?></span><?php endif; ?>
 						<?php if ($row['serverremoved']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_REMOVED')); ?></span><?php endif; ?>
 						<?php if ($multiple && $this->mailboxId === null): ?><span class="dw-mail-muted dw-mail-inline-text">· <?php echo $e($row['mailbox']); ?></span><?php endif; ?>
+						<?php // The other visible messages of its conversation (Mail_Model_Inbox::conversations()), listed on the message page. ?>
+						<?php if (($others = (int)($this->conversations[(int)$row['id']] ?? 0)) > 0): ?><a class="dw-mail-inline-text dw-mail-thread-more" href="<?php echo $e($view . '#mail-thread'); ?>" data-mail-thread-more><?php echo $e(sprintf($this->translate($others === 1 ? 'MAIL_THREAD_MORE_ONE' : 'MAIL_THREAD_MORE'), $others)); ?></a><?php endif; ?>
 						<?php if ($unpicked !== null): ?><span class="dw-mail-why" id="mail-why-<?php echo (int)$row['id']; ?>"><?php echo $e($this->translate('MAIL_PICK_WHY_' . strtoupper($unpicked))); ?></span><?php endif; ?>
 						<?php echo $preview($row); ?>
 						<?php echo $hint($row); ?>
@@ -711,6 +736,8 @@ if ($tidyFirst): ?>
 			<?php $section = null; foreach ($rows as $row): $rank = isset($row['openrank']) ? (int)$row['openrank'] : null; ?>
 				<?php if ($rank !== null && $rank !== $section): $section = $rank; ?>
 				<tr class="dw-mail-list__section dw-mail-list__section--<?php echo $e(Mail_Model_Inbox::OPEN_RANKS[$rank]); ?>"><th scope="colgroup" colspan="<?php echo $columns; ?>"><?php echo $e($this->translate('MAIL_OPEN_RANK_' . strtoupper(Mail_Model_Inbox::OPEN_RANKS[$rank]))); ?></th></tr>
+				<?php elseif ($rank === null && $byDay && ($label = $dayOf($row['receivedutc'])) !== $section): $section = $label; ?>
+				<tr class="dw-mail-list__section dw-mail-list__section--day"><th scope="colgroup" colspan="<?php echo $columns; ?>"><?php echo $e($label); ?></th></tr>
 				<?php endif; ?>
 <?php $line($row); ?>
 			<?php endforeach; ?>

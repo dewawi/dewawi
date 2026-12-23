@@ -20,6 +20,12 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- E-Mail-Posteingang: *Was ist offen?* hat die Gruppe *Rückmeldung prüfen*. Sie zeigt Nachrichten bekannter
+  Kontakte ohne KI-Ergebnis, auf die nach einem Arbeitstag (8 Stunden, Mo–Fr 8–16 Uhr) noch keine Antwort bekannt
+  ist, unabhängig vom Alter, bis sie beantwortet, erledigt oder verschoben sind; gesendet, benachrichtigt oder
+  verlangt wird dabei nichts. Neue Filter *Unbeantwortet* und *Ohne Zuordnung*,
+  Abschnitte nach Eingangstag (*Heute*, *Gestern*, …) und je Zeile der Hinweis *n weitere in dieser Unterhaltung*
+  mit dem Weg zur Unterhaltung ([E-Mail-Posteingang](docs/mail-inbox.md#read-state-search-and-filters)).
 - Artikelliste: Ein neuer Filter *Hersteller* schränkt die Liste wie Marke, Baureihe und Status ein. Die Auswahl
   „ausgewählte Artikel“ bzw. „alle Treffer des Filters“ wird für Sammelbearbeitung und Produktdatenexport auf dem
   Server mit derselben Filterlogik neu ermittelt, einschließlich Unterkategorien, nur im eigenen Mandanten.

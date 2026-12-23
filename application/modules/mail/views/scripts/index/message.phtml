@@ -294,7 +294,7 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 	<div class="dw-mail-detail__more">
 	<?php if (!$sided) echo $followHtml; ?>
 	<?php if ($this->thread): ?>
-	<details class="dw-mail-thread">
+	<details class="dw-mail-thread" id="mail-thread">
 		<summary><?php echo $e(sprintf($this->translate('MAIL_THREAD'), count($this->thread))); ?></summary>
 		<ol>
 			<?php foreach ($this->thread as $row): ?>

@@ -108,7 +108,7 @@ $db->insert('mailmessage', ['clientid' => 1, 'mailboxid' => $own, 'sourcekey' =>
 	'inreplyto' => $db->fetchOne('SELECT messageid FROM mailmessage WHERE id = ?', [$answered]), 'messageid' => '<follow-sent@follow.test>', 'receivedutc' => gmdate('Y-m-d H:i:s', time() - 600), 'parsestatus' => 'complete',
 	'rawpath' => 'files/mail/x', 'rawsize' => 1, 'rawsha256' => str_repeat('b', 64), 'bulkkind' => '', 'created' => $now]);
 $rows = $open(2901, $own);
-check((int)$rows[$overdue]['openrank'] === 1 && (int)$rows[$dueToday]['openrank'] === 1 && (int)$rows[$vague]['openrank'] === 6 && (int)$rows[$question]['openrank'] === 3 && !isset($rows[$advert])
+check((int)$rows[$overdue]['openrank'] === 1 && (int)$rows[$dueToday]['openrank'] === 1 && (int)$rows[$vague]['openrank'] === 7 && (int)$rows[$question]['openrank'] === 3 && !isset($rows[$advert])
 	&& (int)$rows[$answered]['openrank'] === 5, 'Overdue and due today first, a vague deadline to check until confirmed, a reply needed, advertising not open, answered: waiting: ' . json_encode(array_map(fn($r) => (int)$r['openrank'], $rows)));
 check(array_keys($rows)[0] === $overdue && array_keys($rows)[1] === $dueToday && $rows[$overdue]['duedate'] === $day(-1) && $rows[$vague]['duedate'] === null, 'Within a rank the earliest day first; no day for vague words');
 // Critical cases stand out among read messages as well.
@@ -189,7 +189,7 @@ check($change(2901, $advert, 'need', 'auto', $revision($advert)) === 'follow_nee
 check($change(2901, $vague, 'deadline', $day(3), 0) === 'follow_deadline' && $open(2901, $own)[$vague]['duedate'] === $day(3) && $rank(2901, $vague) === 4, 'A confirmed later day is work by its day, not urgent');
 check($change(2901, $vague, 'deadline', $day(-2), $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 1, 'A confirmed day in the past is overdue');
 check($change(2901, $vague, 'deadline', 'none', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 0, 'Removed: the AI words count no more');
-check($change(2901, $vague, 'deadline', 'auto', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 6, 'Back to the AI words: to check again');
+check($change(2901, $vague, 'deadline', 'auto', $revision($vague)) === 'follow_deadline' && $rank(2901, $vague) === 7, 'Back to the AI words: to check again');
 // The AI deadline only while the mailbox's hints are shown; a confirmed one stays when they are off.
 $aiDeadline = static fn() => $follow(2901)->state($inbox(2901)->message($vague))['ai'];
 $shownBefore = $aiDeadline() !== null;
@@ -268,7 +268,7 @@ $longSummary = $import($own, 'Newsletter April', ['List-Id: <versand.lieferant.t
 $result($longSummary, 'Werbung', 'normal', 'nein', '', null, 'done', 'summary');
 $listed = $tidy();
 check(in_array($plainNews, $listed, true) && !in_array($delay, $listed, true) && !in_array($pending, $listed, true) && !in_array($decided, $listed, true) && $rank(2901, $delay) === 4
-	&& !in_array($omitted, $listed, true) && in_array($longSummary, $listed, true) && $rank(2901, $omitted) === 6,
+	&& !in_array($omitted, $listed, true) && in_array($longSummary, $listed, true) && $rank(2901, $omitted) === 7,
 	'A delivery delay with a deadline in newsletter layout, a message whose check is on its way, one with a follow-up and a hint whose deadline was left out are never tidied; a long summary left out keeps nothing: ' . json_encode($listed));
 $change(2901, $omitted, 'deadline', 'none', 0);
 check($rank(2901, $omitted) === 0 && in_array($omitted, $tidy(), true), 'Clarified by a person (no deadline): no longer to check, suggested again; a removed deadline keeps nothing');

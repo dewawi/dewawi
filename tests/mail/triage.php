@@ -191,8 +191,8 @@ $listed = $open(2101);
 $rows = array_column($listed['rows'], null, 'id');
 $ranks = array_map('intval', array_column($listed['rows'], 'openrank', 'id'));
 // The answered order still needs its order entered (internal work); a sent answer alone closes nothing.
-$expected = [$fault => 2, $delivery => 1, $request => 3, $ids['order'][0] => 4, $ids['order'][1] => 3, $complaint => 3, $taken => 4, $teamNews[0] => 4, end($teamNews) => 6, $unclear => 6, $listscan => 6]
-	+ array_fill_keys($ids['plain'], 6);
+$expected = [$fault => 2, $delivery => 1, $request => 3, $ids['order'][0] => 4, $ids['order'][1] => 3, $complaint => 3, $taken => 4, $teamNews[0] => 4, end($teamNews) => 7, $unclear => 7, $listscan => 7]
+	+ array_fill_keys($ids['plain'], 7);
 ksort($expected);
 ksort($ranks);
 // A person reopened one issue of the team's newsletter: the series mattered, so its newest issue is to check (Inbox::representatives()).
@@ -214,7 +214,7 @@ check($rows[$answered]['replied'] !== '' && $rows[$ids['order'][1]]['replied'] =
 	'A known answer is shown, a missing one stays uncertain; to check: unclear result, not checked yet');
 check($inbox(2101)->messages($trip, 1, ['view' => 'open'], $utc)['total'] === 12 && $inbox(2101)->messages($team, 1, ['view' => 'open'], $utc)['total'] === 4, 'One mailbox at a time: 12 personal, 4 shared');
 $triage = $inbox(2101)->triage(null, null, [], $utc);
-check($triage['ranks'] === [1 => 1, 2 => 1, 3 => 3, 4 => 3, 6 => 8] && $triage['older'] === 0 && $triage['unchecked'] == [$trip => 6, $team => 3] && $triage['upto'] === end($teamNews),
+check($triage['ranks'] === [1 => 1, 2 => 1, 3 => 3, 4 => 3, 7 => 8] && $triage['older'] === 0 && $triage['unchecked'] == [$trip => 6, $team => 3] && $triage['upto'] === end($teamNews),
 	'Overview: counts per rank, unchecked messages per mailbox, newest message: ' . json_encode($triage));
 
 // Since the last review: the request read before the trip is older, but still counted and listed without the selection.
@@ -433,23 +433,23 @@ foreach (['Intern' => ['pumpe', 0], 'Freigabe' => ['tor', 1]] as $folder => [$na
 $openRows = array_column($open(2107)['rows'], null, 'id');
 $openRank = static fn(int $id) => isset($openRows[$id]) ? (int)$openRows[$id]['openrank'] : 0;
 check(!isset($openRows[$routine]) && !isset($openRows[$issue]), 'A routine notification and a routine newsletter are not open');
-check($openRank($young) === 6 && $openRows[$young]['seriesgroup'] === $plant . '.auto.' . hash('sha256', 'from:alarm@anlage.test') && $openRank($otherList) === 6
+check($openRank($young) === 7 && $openRows[$young]['seriesgroup'] === $plant . '.auto.' . hash('sha256', 'from:alarm@anlage.test') && $openRank($otherList) === 7
 	&& $openRows[$otherList]['seriesgroup'] === $plant . '.news.' . hash('sha256', 'list:technik.anlage.test'),
 	'A notification or list read fewer than three times before: to check, known as sent automatically');
-check($openRank($marked) === 6 && $openRank($service) === 6, 'A series of which a message was marked important or asked for work stays to check');
-check($openRank($stale) === 6, 'Messages read more than 30 days ago make no routine');
-check($openRank($withFile) === 6 && $openRank($plain) === 6, 'With an attachment, or not automatic: to check');
-check($openRank($burst[0]) === 6 && !isset($openRows[$burst[1]]) && !isset($openRows[$burst[2]]), 'A series of unread messages is to check once, by its newest');
+check($openRank($marked) === 7 && $openRank($service) === 7, 'A series of which a message was marked important or asked for work stays to check');
+check($openRank($stale) === 7, 'Messages read more than 30 days ago make no routine');
+check($openRank($withFile) === 7 && $openRank($plain) === 7, 'With an attachment, or not automatic: to check');
+check($openRank($burst[0]) === 7 && !isset($openRows[$burst[1]]) && !isset($openRows[$burst[2]]), 'A series of unread messages is to check once, by its newest');
 $burstGroup = $openRows[$burst[0]]['seriesgroup'];
 check($burstGroup === $plant . '.auto.' . hash('sha256', 'from:melder@anlage.test') && $members($burstGroup, 2107) === $burst && $openRows[$plain]['seriesgroup'] === null,
 	'Its tidy group holds the whole series');
-check($openRank($deskNext['Intern']) === 6 && !isset($openRows[$deskNext['Freigabe']]), 'Read messages in a folder the member does not see make no routine, in a released one they do');
+check($openRank($deskNext['Intern']) === 7 && !isset($openRows[$deskNext['Freigabe']]), 'Read messages in a folder the member does not see make no routine, in a released one they do');
 check(!isset($openRows[$junk]) && $open(2107)['total'] === 9, 'Suspected spam stays out; nine messages to check: ' . json_encode(array_keys($openRows)));
 // Read, the newest no longer stands for the series: the one before it does.
 $inbox(2107)->mark($burst[0], true);
 $openRows = array_column($open(2107)['rows'], null, 'id');
 $openRank = static fn(int $id) => isset($openRows[$id]) ? (int)$openRows[$id]['openrank'] : 0;
-check(!isset($openRows[$burst[0]]) && $openRank($burst[1]) === 6 && !isset($openRows[$burst[2]]), 'Once the newest is read, the one before it stands for the series');
+check(!isset($openRows[$burst[0]]) && $openRank($burst[1]) === 7 && !isset($openRows[$burst[2]]), 'Once the newest is read, the one before it stands for the series');
 // Routine messages stay findable: in the list of the mailbox, among the unread, and in Aufräumen.
 $listed = array_map('intval', array_column($inbox(2107)->messages($plant, 1, [], $utc)['rows'], 'id'));
 $unread = array_map('intval', array_column($inbox(2107)->messages($plant, 1, ['unread' => true], $utc)['rows'], 'id'));
@@ -607,8 +607,8 @@ $restHolds = $holds(2108, $tray);
 $openRows = $rowsOf(2108, $tray, ['view' => 'open']);
 check(!isset($tidyBasis[$partnerNews]) && !isset($tidyBasis[$partnerAuto]) && $tidyBasis[$oldAddress] === 'list' && $tidyBasis[$foreignList] === 'list' && $tidyBasis[$partnerSpam] === 'spam',
 	'A known contact\'s list and notification are not suggested before a check; deleted, foreign addresses and spam are');
-check($restHolds[$partnerNews] === 'unchecked' && $restHolds[$partnerAuto] === 'unchecked' && (int)$openRows[$partnerNews]['openrank'] === 6 && $openRows[$partnerNews]['knowncontact'] === 'hidden'
-	&& $openRows[$partnerNews]['seriesgroup'] === null && (int)$openRows[$partnerAuto]['openrank'] === 6, 'To check; without the contact permission the contact is not named');
+check($restHolds[$partnerNews] === 'unchecked' && $restHolds[$partnerAuto] === 'unchecked' && (int)$openRows[$partnerNews]['openrank'] === 7 && $openRows[$partnerNews]['knowncontact'] === 'hidden'
+	&& $openRows[$partnerNews]['seriesgroup'] === null && (int)$openRows[$partnerAuto]['openrank'] === 7, 'To check; without the contact permission the contact is not named');
 $db->insert('permission', ['userid' => 2108, 'clientid' => 1, 'deleted' => 0, 'contacts' => json_encode(['contact' => ['view']])]);
 $openRows = $rowsOf(2108, $tray, ['view' => 'open']);
 check($holds(2108, $tray)[$partnerNews] === 'contact' && $openRows[$partnerNews]['knowncontact'] === 'contact' && $openRows[$partnerAuto]['knowncontact'] === 'contact', 'With the contact permission the reason names the known contact');
@@ -671,7 +671,7 @@ check(($tidyBasis[$messe['long']] ?? null) === 'ai' && ($tidyBasis[$messe['empti
 check($restHolds[$messe['lost']] === 'omitted' && $restHolds[$messe['need']] === 'matter' && $restHolds[$messe['day']] === 'matter' && $restHolds[$messe['followup']] === 'matter'
 	&& $restHolds[$messe['own']] === 'matter' && $restHolds[$messe['answer']] === 'reply', 'A deadline left out and active matters still keep the message: ' . json_encode(array_intersect_key($restHolds, array_flip($messe))));
 $openRows = $rowsOf(2108, $tray, ['view' => 'open']);
-check((int)$openRows[$messe['lost']]['openrank'] === 6 && !isset($openRows[$messe['long']]), 'The deadline left out stays to check');
+check((int)$openRows[$messe['lost']]['openrank'] === 7 && !isset($openRows[$messe['long']]), 'The deadline left out stays to check');
 // The person decides on the deadline: removed, the message is suggested; confirmed, it is a matter.
 $follow($messe['lost'], ['deadlineset' => 1, 'deadline' => null]);
 check(($basis(2108, $tray)[$messe['lost']] ?? null) === 'ai', 'Deadline left out and removed by a person: suggested');

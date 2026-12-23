@@ -46,6 +46,8 @@ seed = php(r'''
 $now = gmdate('Y-m-d H:i:s');
 $berlin = new DateTimeZone('Europe/Berlin');
 foreach ([4501 => 1, 4502 => 1, 4503 => 2] as $user => $client) $db->insert('user', ['id' => $user, 'name' => 'Start ' . $user, 'password' => 'fixture', 'clientid' => $client, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+// The members may see contacts ("Rückmeldung prüfen" names the sender a contact).
+foreach ([4501, 4502] as $user) $db->insert('permission', ['userid' => $user, 'clientid' => 1, 'deleted' => 0, 'contacts' => json_encode(['contact' => ['view']])]);
 $db->query('INSERT INTO mailaiaccess (clientid, enabled, dailylimit, credential, created, modified, modifiedby) VALUES (1, 1, 50, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP(), 0) ON DUPLICATE KEY UPDATE enabled = 1, credential = COALESCE(credential, VALUES(credential))',
 	[DEEC_Mail_Credentials::seal($db, Mail_Service_Ai::PURPOSE, Mail_Service_Ai::context(1), 'start-flow-' . bin2hex(random_bytes(12)))]);
 $box = function (string $name, string $type, ?int $owner, array $members) use ($db, $now): int {
@@ -107,6 +109,11 @@ $raw = "From: Scanner <scan@kunde-west.test>\r\nTo: <x@startflow.test>\r\nSubjec
 	. "Content-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode("%PDF-1.4\n% scan\n")) . "--scan--\r\n";
 $ids['scan'] = (new Mail_Service_Import($db))->import(1, $sales, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 1, 'uid' => 69999, 'arrival' => true, 'seen' => true])['id'];
 $result($ids['scan'], 'Sonstiges');
+// A known contact waited two weeks without an answer and wrote again (Rückmeldung prüfen, a conversation of two).
+$db->insert('contact', ['catid' => 0, 'clientid' => 1, 'contactid' => 94501, 'name1' => 'Kunde Süd GmbH', 'deleted' => 0]);
+$db->insert('email', ['module' => 'contacts', 'controller' => 'contact', 'parentid' => (int)$db->lastInsertId(), 'email' => 'warten@kunde-sued.test', 'password' => 'fixture', 'clientid' => 1, 'deleted' => 0]);
+$ids['response'] = $import($sales, 'Kunde Süd <warten@kunde-sued.test>', 'Frage zum Wartungsvertrag', 20000, 'Wie verlängern wir den Vertrag?', [], true);
+$ids['again'] = $import($sales, 'Kunde Süd <warten@kunde-sued.test>', 'Re: Frage zum Wartungsvertrag', 19000, 'Noch eine Ergänzung.', ["In-Reply-To: <startflow-$n@example.test>"], true);
 echo json_encode(['sales' => $sales, 'team' => $team, 'ids' => $ids]);
 ''')
 ids, sales, team = seed['ids'], seed['sales'], seed['team']
@@ -162,9 +169,30 @@ tidied = rowids(re.search(r'<section class="dw-mail-groups"[^>]*data-mail-groups
 check(sorted(tidied) == sorted(ids['news']) and len(rowids(body)) == len(set(rowids(body))) and ids['request'] not in tidied,
       f'The newsletters one by one to tidy up, every message once on the page, the request of the same sender among the first: {tidied}')
 check(counts.get('') == (None, True) and counts.get('due') == (1, False) and counts.get('urgent') == (1, False) and counts.get('reply') == (2, False) and counts.get('work') == (1, False)
-      and counts.get('waiting') == (1, False) and counts.get('check') == (3, False) and counts.get('open') == (9, False) and counts.get('tidy') == (4, False), f'Numbers per rank and for tidying up: {counts}')
+      and counts.get('waiting') == (1, False) and counts.get('response') == (2, False) and counts.get('check') == (3, False) and counts.get('open') == (11, False) and counts.get('tidy') == (4, False), f'Numbers per rank and for tidying up: {counts}')
 check('Heute fällig' in section(body, 'first') or 'Überfällig' in section(body, 'first'), 'The first matter says why')
 check('Datum prüfen' not in section(body, 'first'), 'An unclear deadline is no first matter')
+
+# "Rückmeldung prüfen": the customer waited a working day without an answer; no AI result, nothing sent, nothing changed.
+status, waiting, _ = owner.get('/mail/index?view=open&rank=response')
+check(status == 200 and sorted(rowids(waiting)) == sorted([ids['response'], ids['again']]) and 'Rückmeldung prüfen' in waiting and 'Seit mehr als einem Arbeitstag ohne Antwort' in waiting,
+      'Rückmeldung prüfen lists the two messages of the waiting customer and names the rule')
+# Unbeantwortet and Ohne Zuordnung narrow every list; the list by receipt has its day sections; a row names its conversation.
+status, unanswered, _ = owner.get(f'/mail/index?mailbox={sales}&unanswered=1&q=Wartungsvertrag')
+check(status == 200 and sorted(rowids(unanswered)) == sorted([ids['response'], ids['again']]) and 'name="unanswered" value="1" checked' in unanswered, 'Unbeantwortet, kept in the form')
+status, unlinked, _ = owner.get(f'/mail/index?mailbox={sales}&unlinked=1&q=Wartungsvertrag')
+check(status == 200 and sorted(rowids(unlinked)) == sorted([ids['response'], ids['again']]) and 'name="unlinked" value="1" checked' in unlinked, 'Ohne Zuordnung')
+# A list action takes only 1 for both, as for the other filters (here the AI check of a list; the digest never matches).
+bulk = {'mailbox': str(sales), 'upto': '1', 'digest': '0' * 64}
+refused = [owner.post('/mail/index/bulk', dict(bulk, **extra))[0] for extra in [{'unanswered': '2'}, {'unanswered[]': '1'}, {'unlinked': 'x'}, {'unlinked[]': '1'}]]
+check(refused == [404] * 4 and owner.post('/mail/index/bulk', dict(bulk, unanswered='1', unlinked='1'))[0] != 404, f'Invalid values of Unbeantwortet and Ohne Zuordnung refused: {refused}')
+status, listing, _ = owner.get(f'/mail/index?mailbox={sales}&q=Wartungsvertrag')
+days = re.findall(r'<tr class="dw-mail-list__section dw-mail-list__section--day"><th[^>]*>([^<]+)</th>', listing)
+more = re.findall(r'<a class="dw-mail-inline-text dw-mail-thread-more" href="([^"]+)" data-mail-thread-more>([^<]+)</a>', listing)
+check(status == 200 and len(days) == len(set(days)) >= 1 and len(more) == 2 and all(text == '1 weitere in dieser Unterhaltung' and href.endswith('#mail-thread') for href, text in more),
+      f'Day sections and the conversation of each row: {days} {more}')
+check('id="mail-thread"' in owner.get(f'/mail/index/message/id/{ids["again"]}')[1], 'The link leads to the conversation of the message page')
+check('dw-mail-list__section--day' not in owner.get('/mail/index?view=open')[1], 'The open view keeps its sections by rank')
 
 # A number shows exactly its messages; "Alle" undoes it.
 link = re.search(r'href="([^"]+)"[^>]*data-mail-view="reply"', body).group(1).replace('&amp;', '&')
@@ -189,7 +217,8 @@ folder = owner.get(f'/mail/index?folder={archive}')[1]
 check('data-mail-first' not in folder and 'data-mail-views' not in folder, 'Another folder: neither numbers nor first matters')
 one = owner.get(f'/mail/index?mailbox={team}')[1]
 check(rowids(section(one, 'first')) == [ids['urgent'], ids['reply']] and chips(one).get('due') is None, 'One mailbox: only its matters and numbers')
-check(owner.get('/mail/index?view=open&rank=x')[0] == 200 and chips(owner.get('/mail/index?view=open&rank=x')[1]).get('open') == (9, True), 'An unknown rank is ignored')
+unknown = owner.get('/mail/index?view=open&rank=x')
+check(unknown[0] == 200 and chips(unknown[1]).get('open') == (11, True), 'An unknown rank is ignored: ' + repr(chips(unknown[1])))
 
 # A preview line from the stored own text under the subject, a longer limited preview, "Inhalt im Anhang" for a scan;
 # showing the list changes no read state. Each row offers its moves, each from the location shown.
@@ -275,7 +304,8 @@ def shoot(name, path, width, height=None):
 
 
 english = Session(4501, locale='en_US').get('/mail/index')[1]
-check('Do first' in english and 'More messages' in english and 'data-mail-view="reply">Reply needed' in english, 'English')
+check('Do first' in english and 'More messages' in english and 'data-mail-view="reply">Reply needed' in english and 'data-mail-view="response">Check for a response' in english and ' Unanswered</label>' in english and ' Not assigned</label>' in english, 'English')
+check('1 more in this conversation' in Session(4501, locale='en_US').get(f'/mail/index?mailbox={sales}&q=Wartungsvertrag')[1], 'English conversation hint')
 for locale, text in texts.items():
     for width in [1280, 390]:
         lang = locale[:2]
@@ -283,6 +313,8 @@ for locale, text in texts.items():
         shoot(f'start-all-{lang}', f'/mail/index?{q}', width)
         shoot(f'start-mailbox-{lang}', f'/mail/index?mailbox={sales}&{q}', width)
         shoot(f'start-reply-{lang}', f'/mail/index?view=open&rank=reply&{q}', width)
+        shoot(f'start-response-{lang}', f'/mail/index?view=open&rank=response&{q}', width)
+        shoot(f'start-days-{lang}', f'/mail/index?mailbox={sales}&unanswered=1&{q}', width)
         (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
                                          % (width, script.replace('LOCALE', locale).replace('SALES', str(sales)).replace('LONG', str(ids['long'])).replace('TEXT', json.dumps(text, ensure_ascii=False))))
         browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-start-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)

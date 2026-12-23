@@ -200,7 +200,7 @@ check('href="/mail?all=1&amp;q=R%C3%BCckfrage">Zurück zur Liste' in page, 'Way 
 check(anna.post(action, fields)[2]['Location'].endswith('notice=link_unchanged'), 'Repeating the same click on the old page links nothing twice')
 check(php(f'echo $db->fetchOne("SELECT COUNT(*) FROM mailmessagelink WHERE mailmessageid = {REQUEST}");') == 2, 'Each target linked once')
 status, page, _ = anna.get(f'/mail/index/message/id/{REPLY}')
-check('<details class="dw-mail-thread">' in page and 'Unterhaltung (2 Nachrichten)' in page, 'Reply received before the original shows the conversation')
+check('<details class="dw-mail-thread" id="mail-thread">' in page and 'Unterhaltung (2 Nachrichten)' in page, 'Reply received before the original shows the conversation')
 action2, fields2 = form(page, 'Zuordnen')
 check(('add[]', 'quote:6801') in fields2 or ('add[]', 'contactperson:5511') in fields2, 'Earlier assignments of the conversation offered')
 

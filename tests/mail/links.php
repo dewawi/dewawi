@@ -410,8 +410,10 @@ $expected = array_filter($before[0], fn($row) => !in_array((int)$row['id'], [$ta
 check(array_values($after[0]) === array_values($expected) && $after[1] === $before[1] && $after[2] === $before[2] && $after[3] === $before[3], 'Work state, read states and documents unchanged');
 
 // A15: open mail matters of a record (matters()): the open view of the inbox narrowed to the assigned messages. Starts
-// from messages without any open state, then sets each kind of matter as people do.
-$mail->query("UPDATE mailmessage SET seenatimport = 1, workstate = NULL, workuserid = NULL, mark = NULL WHERE clientid = 1");
+// from messages without any open state (read and done, so also no unanswered message of a known contact waits for
+// "Rückmeldung prüfen"), then sets each kind of matter as people do.
+$mail->query("UPDATE mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid SET m.seenatimport = 1, m.workuserid = NULL,"
+	. " m.workstate = IF(b.type = 'shared', 'done', NULL), m.mark = IF(b.type = 'personal', 'done', NULL) WHERE m.clientid = 1");
 $mail->query('UPDATE mailmessageuser SET seen = 1 WHERE clientid = 1');
 $mail->query('DELETE FROM mailfollow WHERE clientid = 1');
 $quote = ['type' => 'quote', 'id' => 6001];
@@ -421,6 +423,7 @@ $follow = static function (int $mailbox, int $id, int $user, array $values) use 
 };
 $assign = static function (int $id) use ($as, $state, $quote): void { $as(1101)->change($id, $state(1101, $id), [[$quote['type'], $quote['id']]], []); };
 $mail->update('mailmessage', ['workstate' => 'open'], ['id = ?' => $request]);
+$mail->update('mailmessage', ['workstate' => null], ['id = ?' => $reply]);
 $follow($info, $reply, 0, ['need' => 'reply']);
 $matter = [];
 foreach (['due' => [$info, []], 'mine' => [$info, []], 'done' => [$info, ['workstate' => 'done']], 'other' => [$buy, []], 'personal' => [$own, ['mark' => 'important']]] as $name => [$mailbox, $values]) {

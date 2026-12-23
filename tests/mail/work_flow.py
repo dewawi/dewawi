@@ -271,8 +271,8 @@ script = r'''
   check(filters.length===5&&filters[0].classList.contains('is-active')&&filters[1].textContent.includes(T.open)&&filters[1].querySelector('.dw-mail-open-count').textContent==='3','Quick filters');
   check(filters.every(tap),'Quick filters easy to tap');
   await load(()=>filters[1].click(),'open filter');
-  check(doc().querySelectorAll('tbody tr').length===3&&doc().querySelectorAll('tbody tr.is-open').length===3&&!overflow(),'Open requests listed');
-  const link=[...doc().querySelectorAll('tbody tr a')].find(a=>a.textContent.includes('Anfrage Ventil'));
+  check(doc().querySelectorAll('tbody tr[data-mail-row]').length===3&&doc().querySelectorAll('tbody tr[data-mail-row].is-open').length===3&&!overflow(),'Open requests listed');
+  const link=[...doc().querySelectorAll('tbody tr[data-mail-row] a')].find(a=>a.textContent.includes('Anfrage Ventil'));
   await load(()=>link.click(),'message');
   const take=[...doc().querySelectorAll('.dw-mail-work button')].find(b=>b.textContent===T.take);
   check(take&&take.classList.contains('dw-btn--primary')&&tap(take)&&!overflow(),'Take offered');
@@ -284,7 +284,7 @@ script = r'''
   check(done&&done.classList.contains('dw-btn--primary'),'Finish offered');
   await load(()=>done.click(),'done');
   check(frame.contentWindow.location.pathname.startsWith('/mail')&&!frame.contentWindow.location.pathname.includes('message')&&doc().body.textContent.includes(T.finished),'Back to the list');
-  check(doc().querySelector('.dw-mail-work-filter__item.is-active').textContent.startsWith(T.open)&&doc().querySelectorAll('tbody tr').length===2&&!overflow(),'Same filter, one request less');
+  check(doc().querySelector('.dw-mail-work-filter__item.is-active').textContent.startsWith(T.open)&&doc().querySelectorAll('tbody tr[data-mail-row]').length===2&&!overflow(),'Same filter, one request less');
   result.textContent='PASS: quick filter, take over and finish without a dialog, back to the filtered list';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
@@ -295,7 +295,7 @@ script_none = r'''
  const check=(ok,message)=>{if(!ok)throw new Error(message)};
  let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
  const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
- const subjects=()=>[...doc().querySelectorAll('tbody tr')].map(r=>r.textContent.includes('Spät abgerufen')?'late':r.textContent.includes('Newsletter alt')?'old':'other');
+ const subjects=()=>[...doc().querySelectorAll('tbody tr[data-mail-row]')].map(r=>r.textContent.includes('Spät abgerufen')?'late':r.textContent.includes('Newsletter alt')?'old':'other');
  try {
   await load(()=>frame.src='/mail/index?actor=91&tenant=1&locale=LOCALE','list');
   const none=[...doc().querySelectorAll('.dw-mail-work-filter__item')].find(a=>a.textContent.trim()===T.none);
@@ -304,7 +304,7 @@ script_none = r'''
   const order=doc().querySelector('.dw-mail-summary__order');
   check(doc().querySelector('.dw-mail-work-filter__item.is-active').textContent.trim()===T.none&&order&&order.textContent.includes(T.order)&&order.getBoundingClientRect().width>0,'Order explained');
   check(subjects().join()==='late,old'&&!overflow(),'Late retrieval first: '+subjects().join());
-  const link=[...doc().querySelectorAll('tbody tr a')].find(a=>a.textContent.includes('Spät abgerufen'));
+  const link=[...doc().querySelectorAll('tbody tr[data-mail-row] a')].find(a=>a.textContent.includes('Spät abgerufen'));
   await load(()=>link.click(),'message');
   const take=[...doc().querySelectorAll('.dw-mail-work button')].find(b=>b.textContent===T.take);
   check(take&&!overflow(),'Take offered');

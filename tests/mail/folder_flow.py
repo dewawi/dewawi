@@ -236,8 +236,8 @@ script = r'''
   check(nav.ownerDocument!==doc()&&doc().querySelector('details[data-mail-nav]').open===!small,'Panel state after navigation');
   doc().querySelector('#mail-search').value='Pumpe';
   await load(()=>doc().querySelector('form.dw-mail-filter').submit(),'search');
-  check(frame.contentWindow.location.search.includes('folder=')&&doc().querySelectorAll('tbody tr').length===1,'Search keeps the folder');
-  await load(()=>doc().querySelector('tbody tr a').click(),'message');
+  check(frame.contentWindow.location.search.includes('folder=')&&doc().querySelectorAll('tbody tr[data-mail-row]').length===1,'Search keeps the folder');
+  await load(()=>doc().querySelector('tbody tr[data-mail-row] a').click(),'message');
   check(!overflow()&&doc().body.textContent.includes('Gesendet'),'Message in its folder');
   await load(()=>[...doc().querySelectorAll('a')].find(a=>a.textContent.trim()==='Zurück zur Liste').click(),'back');
   check(frame.contentWindow.location.search.includes('folder=')&&frame.contentWindow.location.search.includes('q=Pumpe')&&doc().querySelector('#mail-search').value==='Pumpe','Back to the same list');
@@ -245,7 +245,7 @@ script = r'''
   check(kunde,'Escaped folder name shown as text');
   await load(()=>kunde.click(),'subfolder');
   const branch=[...doc().querySelectorAll('.dw-mail-tree__toggle')].find(b=>b.textContent.includes('Projekte'));
-  check(branch.getAttribute('aria-expanded')==='true'&&doc().querySelectorAll('tbody tr').length===1&&!overflow(),'Branch of the selected folder open');
+  check(branch.getAttribute('aria-expanded')==='true'&&doc().querySelectorAll('tbody tr[data-mail-row]').length===1&&!overflow(),'Branch of the selected folder open');
   await load(()=>frame.src='/mail/mailbox/edit/id/OWN','settings');
   const name=doc().querySelector('input[name=name]');name.value='Mein Postfach neu';name.dispatchEvent(new Event('input',{bubbles:true}));name.dispatchEvent(new Event('change',{bubbles:true}));
   check(frame.contentWindow.Dewawi.isDirty===true&&typeof frame.contentWindow.onbeforeunload({})==='string','Unsaved changes still protected');

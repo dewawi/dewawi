@@ -141,7 +141,10 @@ foreach (['' => [], 'open' => ['view' => 'open']] as $name => $input) {
 	$at = static fn(array $page, int $index) => array_search((int)$page['rows'][$index]['id'], $order, true);
 	$expected = $name === '' ? [$ids($two), $ids($two)] : [array_slice($order, $at($one, -1 + count($one['rows'])) + 1, 50), array_slice($order, max(0, $at($three, 0) - 50), min(50, $at($three, 0)))];
 	check($at($one, count($one['rows']) - 1) !== false && $at($three, 0) !== false && $ids($after) === $expected[0] && $ids($before) === $expected[1]
-		&& !array_intersect($ids($after), $ids($one)) && !array_intersect($ids($before), $ids($three)), "Two arrivals and three departures meanwhile: page 2 after page 1 and before page 3 repeats and skips nothing ($name)");
+		&& !array_intersect($ids($after), $ids($one)) && !array_intersect($ids($before), $ids($three)), "Two arrivals and three departures meanwhile: page 2 after page 1 and before page 3 repeats and skips nothing ($name): "
+		. json_encode(['after' => [array_slice($ids($after), 0, 4), array_slice($expected[0], 0, 4), array_slice($ids($after), -2), array_slice($expected[1] ? $expected[0] : [], -2)], 'before' => [array_slice($ids($before), 0, 3), array_slice($expected[1], 0, 3), array_slice($ids($before), -3), array_slice($expected[1], -3)],
+		'counts' => [count($ids($after)), count($ids($before)), count($order)], 'arrived' => $arrived, 'left' => $left, 'anchor' => [$one['next'], $three['previous']],
+		'rows' => array_map(static fn($row) => array_intersect_key($row, array_flip(['id', 'openrank', 'opennone', 'opendue', 'sortreceived'])), array_merge(array_slice($after['rows'], 0, 2), array_slice($before['rows'], -2)))]));
 	check($after['page'] === 2 && $ids($inbox->messages($a, 2, $filter, $zone)) !== $ids($two), "The counted page 2 moved meanwhile, the anchored one kept its number ($name)");
 	$db->update('mailmessage', ['serverremoved' => null], ['id IN (?)' => $left]);
 	$db->delete('mailmessage', ['id IN (?)' => $arrived]);
@@ -151,6 +154,9 @@ check($anchorOf('after', 'abc') === null && $anchorOf('after', '20261201100000')
 	&& $anchorOf('after', '6.1.-.20261201100000.5', $open) === ['after', ['6', '1', null, '2026-12-01 10:00:00', '5']] && $anchorOf('after', '6.1.x.20261201100000.5', $open) === null
 	&& $anchorOf('before', '20261201100000.7') === ['before', ['2026-12-01 10:00:00', '7']] && $anchorOf('after', '20261201100000.7', $open) === null, 'Only anchors in the form of the list order');
 check($ids($inbox->messages($a, 3, [], $zone, null, ['after', ['2000-01-01 00:00:00', '1']])) === $ids($inbox->messages($a, 3, [], $zone)), 'Nothing after the anchor any more: the page number counts');
+$time('unanswered, not assigned', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['unanswered' => '1', 'unlinked' => '1']), $zone));
+$time('open view with responses', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['view' => 'open']), $zone));
+$time('conversations of a page', fn() => $inbox->conversations(array_column($list['rows'], 'id')));
 $time('list page 200 by anchor', fn() => $inbox->messages($a, 200, [], $zone, null, $anchorOf('after', $inbox->messages($a, 199, [], $zone)['next'])));
 $time('unread filter', fn() => $inbox->messages($a, 1, Mail_Model_Inbox::filter(['unread' => '1']), $zone));
 $common = $time('search common word', fn() => $inbox->messages(null, 1, Mail_Model_Inbox::filter(['q' => 'Angebot']), $zone));

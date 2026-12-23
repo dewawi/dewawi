@@ -449,6 +449,8 @@ $(function () {
 		}, wait);
 	};
 	pollSuggest(3000);
+	// "n more in this conversation" of a list row opens the conversation of the message page it leads to.
+	if (window.location.hash === '#mail-thread') $('#mail-thread').prop('open', true);
 	// Vorschlag überarbeiten goes the same way; the shown version stays visible, only its forms give way to the status. A
 	// quick change is the button pressed (its name and value are not part of a serialized form).
 	$(document).on('submit', 'form.dw-mail-reply-suggest__request, form.dw-mail-reply-suggest__revise', function (event) {

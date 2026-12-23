@@ -14,7 +14,7 @@ $day = static function ($value): string {
 	return $date && $date->format('Y') > '1000' ? $date->format('d.m.Y') : '';
 };
 $zone = new DateTimeZone(date_default_timezone_get());
-$tones = ['due' => 'cancelled', 'urgent' => 'warning', 'reply' => 'warning', 'work' => 'info', 'waiting' => 'default', 'check' => 'check'];
+$tones = ['due' => 'cancelled', 'urgent' => 'warning', 'reply' => 'warning', 'work' => 'info', 'waiting' => 'default', 'response' => 'warning', 'check' => 'check'];
 $origin = is_string($this->origin) ? $this->origin : '';
 ?>
 <ul class="<?php echo $e($classes['list']); ?>" data-mail-matters>
