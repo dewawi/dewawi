@@ -10,6 +10,7 @@
 	'ITEMS_PLANNING_REMAINING' => 'Open remainder',
 	'ITEMS_PLANNING_DATE' => 'Delivery/requirement date',
 	'ITEMS_PLANNING_DATE_CONFIRMED' => 'Date confirmed',
+	'ITEMS_PLANNING_NO_DATE' => 'no date',
 	'ITEMS_PLANNING_STATUS' => 'Status',
 	'ITEMS_PLANNING_STATUS_DRAFT' => 'Draft',
 	'ITEMS_PLANNING_STATUS_PLANNED' => 'Planned',

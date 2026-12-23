@@ -8,6 +8,7 @@ class Zend_View_Helper_Ledger extends Zend_View_Helper_Abstract
 			'item/ledger.phtml',
 			[
 				'ledgers' => $this->view->itemLedgers,
+				'warehouses' => (array)$this->view->itemWarehouses,
 			]
 		);
 	}

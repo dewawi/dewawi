@@ -61,6 +61,7 @@
 	'ITEMS_BRAND' => 'Brand',
 	'ITEMS_BRANDS_ALL' => 'All brands',
 	'ITEMS_SERIES' => 'Product series',
+	'ITEMS_CATEGORY_INACTIVE' => 'inactive',
 	'ITEMS_SERIES_ALL' => 'All product series',
 	'ITEMS_MANUFACTURER_SKU' => 'Manufacturer SKU',
 	'ITEMS_MANUFACTURER_GTIN' => 'Manufacturer GTIN',

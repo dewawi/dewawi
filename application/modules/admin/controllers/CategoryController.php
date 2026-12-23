@@ -7,11 +7,18 @@ class Admin_CategoryController extends DEEC_Controller_AdminAction
 
 	protected function buildIndexView(): void
 	{
-		$this->buildListView([
+		$list = $this->buildListView([
 			'viewKey' => 'categories',
 			'list' => 'Admin_Model_List_Categories',
 			'entity' => Admin_Model_Entity_Category::listConfig(),
 		]);
+		$this->view->title = 'ADMIN_CATEGORIES';
+
+		// Product series have no shop address, main category or shop.
+		if((string)$this->view->toolbar->getValue('type') === 'series') {
+			$list->setColumns(array_filter($list->getColumns(), static fn(array $column) => !in_array($column['name'] ?? '', ['slug', 'parentid', 'shop'], true)));
+			$this->view->title = 'ADMIN_ITEM_SERIES';
+		}
 	}
 
 	protected function getCreateData(): array

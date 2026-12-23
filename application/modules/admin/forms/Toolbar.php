@@ -132,6 +132,7 @@ class Admin_Form_Toolbar extends DEEC_Form
 				'contact' => 'CONTACTS',
 				'item' => 'ITEMS',
 				'shop' => 'ADMIN_SHOPS',
+				'series' => 'ADMIN_ITEM_SERIES',
 			],
 			'filter' => true,
 			'wrap' => false,

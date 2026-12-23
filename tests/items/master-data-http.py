@@ -279,6 +279,64 @@ try:
     verify(f'/items/item/edit/id/{item}"' in request("/items/item/index?lifecycle=all&quantity=1"), "A stock parameter changes the item list")
     checks += 1
 
+    # Stock tabs: warehouse names, translated booking types and reasons, local dates and quantities, and order numbers
+    # only from the tenant that owns sales.
+    sql(f"INSERT INTO warehouse (code, title, clientid, activated) VALUES ('HN', 'Hauptlager Nord', {client_id}, 1)")
+    warehouse = int(sql("SELECT MAX(id) FROM warehouse"))
+    sql(f"INSERT INTO ledger (itemid, warehouseid, type, reason, quantity, ledgerdate, clientid) VALUES ({item}, {warehouse}, 'inflow', 'receipt', 10, '2026-12-19 21:29:46', {client_id}), ({item}, {warehouse}, 'outflow', 'delivery', 2.5, '2026-12-20 08:00:00', {client_id})")
+    sql(f"INSERT INTO salesorder (salesorderid, state, templateid, language, clientid) VALUES (4711, 105, 0, 'de_DE', {client_id}), (9999, 105, 0, 'de_DE', {client_id + 100})")
+    own_order, foreign_order = map(int, sql("SELECT id FROM salesorder WHERE salesorderid IN (4711, 9999) ORDER BY salesorderid").split())
+    sql(f"""INSERT INTO stockplanning (type, itemid, warehouseid, quantity, fulfilled, planningdate, status, referencemodule, referencetype, referenceid, externalnumber, clientid) VALUES
+        ('reservation', {item}, {warehouse}, 3, 1, '2027-01-15', 'planned', 'sales', 'salesorder', {own_order}, '', {client_id}),
+        ('reservation', {item}, {warehouse}, 1, 0, '2027-01-16', 'planned', 'sales', 'salesorder', {foreign_order}, '', {client_id}),
+        ('incoming', {item}, {warehouse}, 4, 0, NULL, 'planned', '', '', 0, 'EXT-1', {client_id})""")
+    edit = request(f"/items/item/edit/id/{item}")
+    for text in ["Hauptlager Nord", "Zugang", "Abgang", "Wareneingang", "Warenausgang", "19.12.2026", ">2,5<", ">10<", "15.01.2027", "ohne Termin", "EXT-1", "Kundenauftrag 4711"]:
+        verify(text in edit, f"The stock tabs lack {text}")
+    for text in ["2026-12-19", "10.0000", "salesorder #", ">inflow<", ">receipt<", "9999", f"/sales/salesorder/view/id/{foreign_order}"]:
+        verify(text not in edit, f"The stock tabs show {text}")
+    verify(f'href="/sales/salesorder/view/id/{own_order}"' in edit, "The order of the reservation is not linked")
+    # A deleted order and a reference of another kind show no number or link.
+    sql(f"INSERT INTO salesorder (salesorderid, state, templateid, language, clientid, deleted) VALUES (4712, 105, 0, 'de_DE', {client_id}, 1)")
+    deleted_order = int(sql("SELECT id FROM salesorder WHERE salesorderid = 4712"))
+    contact = int(sql(f"SELECT COALESCE(MAX(id), 1) FROM contact WHERE clientid = {client_id}"))
+    sql(f"""INSERT INTO stockplanning (type, itemid, warehouseid, quantity, fulfilled, planningdate, status, referencemodule, referencetype, referenceid, externalnumber, clientid) VALUES
+        ('reservation', {item}, {warehouse}, 1, 0, '2027-01-17', 'planned', 'sales', 'salesorder', {deleted_order}, '', {client_id}),
+        ('reservation', {item}, {warehouse}, 1, 0, '2027-01-18', 'planned', 'contacts', 'contact', {contact}, '', {client_id})""")
+    edit = request(f"/items/item/edit/id/{item}")
+    verify("4712" not in edit and f"/sales/salesorder/view/id/{deleted_order}" not in edit and f"/contacts/contact/view/id/{contact}" not in edit, "A deleted order or another kind of reference is shown")
+    # A user who may not view sales orders sees the kind of document, but neither its number nor a link.
+    sql("CREATE TABLE permission_backup AS SELECT id, sales FROM permission")
+    sql("UPDATE permission SET sales = '{}'")
+    try:
+        edit = request(f"/items/item/edit/id/{item}")
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.sales = b.sales")
+        sql("DROP TABLE permission_backup")
+    verify("Kundenauftrag" in edit and "4711" not in edit and f"/sales/salesorder/view/id/{own_order}" not in edit, "An order is shown to a user who may not view orders")
+    checks += 1
+
+    # An assigned but deactivated series or category stays visible in the item form instead of "none".
+    sql(f"UPDATE category SET activated = 0 WHERE id = {series}")
+    verify(re.search(r'<option value="' + str(series) + r'"[^>]*selected[^>]*>Serie K \(inaktiv\)</option>', request(f"/items/item/edit/id/{item}")), "A deactivated series is not shown as inactive")
+    verify("Serie K" not in request(f"/items/item/edit/id/{created('/items/item/add')}"), "A deactivated series is offered for new assignments")
+    sql(f"UPDATE category SET activated = 1 WHERE id = {series}")
+    checks += 1
+
+    # The series list has its own heading and no shop columns; the item categories keep them.
+    series_list = request("/admin/category/index/type/series")
+    headers = lambda page: re.findall(r"<th[^>]*>\s*([^<]*?)\s*</th>", page)
+    verify("<title>Baureihen" in series_list and not {"Hauptkategorie", "Adresse", "Shop"} & set(headers(series_list)), "The series list shows category headings or columns: " + str(headers(series_list)))
+    category_list = request("/admin/category/index/type/item")
+    verify("<title>Kategorien" in category_list and "Hauptkategorie" in headers(category_list), "The item category list lost its heading or columns")
+    checks += 1
+
+    # A variant opened in the browser leads to its item page; scripts keep the JSON answer.
+    request(f"/items/variant/edit/id/{item}", expected=302)
+    verify(location.endswith(f"/items/item/edit/id/{item}"), "Opening a variant does not lead to its item page: " + location)
+    verify(json.loads(request(f"/items/variant/edit/id/{item}", ajax=True))["message"] == "MESSAGES_INVALID_REQUEST", "Scripts lost the JSON answer of the variant endpoint")
+    checks += 1
+
     # A brand or series still used by an item stays; an unused brand can be deleted.
     request("/admin/brand")
     blocked = json.loads(request("/admin/brand/delete", {"ids": str(brand), "_delete_json": "1"}, ajax=True, expected=None))
@@ -310,6 +368,20 @@ try:
                         labelled: fields.filter(f => f).every(f => f.labels && f.labels.length > 0 || f.getAttribute('aria-label')),
                         raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText)};""")
                 verify(state["overflow"] <= 1 and not state["raw"] and state["labelled"] and not state["errors"], f"{path} at {width}px: {state}")
+                if path.startswith("/items/item/edit/"):
+                    # The stock tabs keep numbers and words whole; a wide table scrolls inside its card.
+                    for tab in ["Buchungsverlauf", "Bestand & Verfügbarkeit"]:
+                        verify(driver.execute("var tab = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === arguments[0]); if (tab) tab.click(); return !!tab;", [tab]), f"Stock tab {tab} is missing")
+                        driver.wait("return [...document.querySelectorAll('[data-section=ledger] td, [data-section=availability] td')].some(c => c.offsetParent)", 5)
+                        stock = driver.execute("""var tab = true;
+                            var cells = [...document.querySelectorAll('[data-section=ledger] td, [data-section=availability] td')].filter(c => c.offsetParent);
+                            var broken = cells.filter(c => /^[-+]?[0-9.,]+$/.test(c.innerText.trim()) && new Set([...(r => (r.selectNodeContents(c), r))(document.createRange()).getClientRects()].map(x => Math.round(x.top))).size > 1);
+                            return {tab: !!tab, cells: cells.length, broken: broken.map(c => c.innerText), overflow: document.documentElement.scrollWidth - innerWidth};""", [tab])
+                        driver.execute("var cell = [...document.querySelectorAll('[data-section=ledger] table, [data-section=availability] table')].find(c => c.offsetParent); if (cell) cell.scrollIntoView({block: 'start'});")
+                        if shots:
+                            shots.mkdir(parents=True, exist_ok=True)
+                            (shots / (re.sub(r"\W+", "-", tab).strip("-") + f"-{width}.png")).write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+                        verify(stock["tab"] and stock["cells"] and not stock["broken"] and stock["overflow"] <= 1, f"Stock tab {tab} at {width}px: {stock}")
                 driver.execute("var field = document.querySelector('[name=lifecycle]'); if (field) field.scrollIntoView({block: 'center'});")
                 if shots:
                     shots.mkdir(parents=True, exist_ok=True)

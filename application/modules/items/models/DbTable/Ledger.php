@@ -4,6 +4,20 @@ class Items_Model_DbTable_Ledger extends DEEC_Model_DbTable_Entity
 {
 	protected $_name = 'ledger';
 
+	const REASONS = [
+		'receipt' => 'ITEMS_LEDGER_REASON_RECEIPT',
+		'delivery' => 'ITEMS_LEDGER_REASON_DELIVERY',
+		'returncustomer' => 'ITEMS_LEDGER_REASON_RETURN_CUSTOMER',
+		'returnsupplier' => 'ITEMS_LEDGER_REASON_RETURN_SUPPLIER',
+		'transfer' => 'ITEMS_LEDGER_REASON_TRANSFER',
+		'inventory' => 'ITEMS_LEDGER_REASON_INVENTORY',
+		'damage' => 'ITEMS_LEDGER_REASON_DAMAGE',
+		'loss' => 'ITEMS_LEDGER_REASON_LOSS',
+		'scrap' => 'ITEMS_LEDGER_REASON_SCRAP',
+		'correction' => 'ITEMS_LEDGER_REASON_CORRECTION',
+		'initial' => 'ITEMS_LEDGER_REASON_INITIAL',
+	];
+
 	public function getByItemId(int $itemId)
 	{
 		$select = $this->select()

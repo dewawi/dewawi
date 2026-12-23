@@ -102,20 +102,23 @@ class Items_ItemController extends DEEC_Controller_Action
 		$this->view->headScript()->appendFile($this->view->baseUrl() . '/js/shipping.js?v=' . substr(hash_file('sha256', dirname(__DIR__, 4) . '/js/shipping.js'), 0, 12));
 		$availability = [];
 		$planningService = new Items_Service_StockPlanning();
-		$warehouseDb = new Application_Model_DbTable_Warehouse();
-		foreach($stockDb->getByItemId($id) as $stock) {
+		$stocks = $stockDb->getByItemId($id);
+		$ledgers = $ledgerDb->getByItemId($id);
+		$warehouses = $this->warehouseTitles(array_merge(array_column($stocks, 'warehouseid'), array_column($planning, 'warehouseid'), array_column($ledgers->toArray(), 'warehouseid')));
+		foreach($stocks as $stock) {
 			$warehouseId = (int)$stock['warehouseid'];
 			$availability[$warehouseId] = $planningService->getAvailability($id, $warehouseId, date('Y-m-d'));
-			$warehouse = $warehouseDb->getById($warehouseId);
-			$availability[$warehouseId]['warehouse'] = $warehouse['title'] ?? (string)$warehouseId;
+			$availability[$warehouseId]['warehouse'] = $warehouses[$warehouseId];
 		}
 
 		return [
 			'item' => $row,
 			'itemAttributes' => $attributeDb->getPositions($id),
 			'itemOptions' => $optionDb->getPositions($id),
-			'itemLedgers' => $ledgerDb->getByItemId($id),
+			'itemLedgers' => $ledgers,
 			'itemStockPlanning' => $planning,
+			'itemPlanningReferences' => $planningService->referenceNumbers($planning),
+			'itemWarehouses' => $warehouses,
 			'itemAvailability' => $availability,
 			'itemVariants' => $variants,
 			'itemVariantOptionSets' => $variantOptionSets,
@@ -257,6 +260,15 @@ class Items_ItemController extends DEEC_Controller_Action
 		];
 	}
 
+	// Warehouse names by id; a warehouse that is gone keeps its number.
+	private function warehouseTitles(array $ids): array
+	{
+		$warehouseDb = new Application_Model_DbTable_Warehouse();
+		$titles = [];
+		foreach(array_unique(array_map('intval', $ids)) as $warehouseId) $titles[$warehouseId] = $warehouseDb->getById($warehouseId)['title'] ?? (string)$warehouseId;
+		return $titles;
+	}
+
 	protected function getEditForm(): array
 	{
 		$formData = parent::getEditForm();
@@ -287,6 +299,17 @@ class Items_ItemController extends DEEC_Controller_Action
 		);
 		$formData['options']['shopid'] = $shopOptions;
 		$formData['options']['shopcatid'] = $categoryOptions;
+
+		// An assigned category or series that is no longer offered stays visible as inactive instead of "none".
+		foreach(['catid' => 'item', 'seriesid' => 'series'] as $field => $type) {
+			$categoryId = (int)($item[$field] ?? 0);
+			if($categoryId <= 0 || isset($formData['options'][$field][(string)$categoryId])) continue;
+			$category = (new Application_Model_DbTable_Category())->setClientId((int)$item['clientid'])->getById($categoryId);
+			if(!$category || $category['type'] !== $type || !empty($category['deleted'])) continue;
+			$label = $category['title'] . ' (' . $this->view->translate('ITEMS_CATEGORY_INACTIVE') . ')';
+			$formData['form']->addOptions($field, [$categoryId => $label]);
+			$formData['options'][$field][(string)$categoryId] = $label;
+		}
 
 		if(
 			$item

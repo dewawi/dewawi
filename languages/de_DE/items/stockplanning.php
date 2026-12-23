@@ -10,6 +10,7 @@
 	'ITEMS_PLANNING_REMAINING' => 'Offene Restmenge',
 	'ITEMS_PLANNING_DATE' => 'Liefer-/Bedarfstermin',
 	'ITEMS_PLANNING_DATE_CONFIRMED' => 'Termin bestätigt',
+	'ITEMS_PLANNING_NO_DATE' => 'ohne Termin',
 	'ITEMS_PLANNING_STATUS' => 'Status',
 	'ITEMS_PLANNING_STATUS_DRAFT' => 'Entwurf',
 	'ITEMS_PLANNING_STATUS_PLANNED' => 'Geplant',

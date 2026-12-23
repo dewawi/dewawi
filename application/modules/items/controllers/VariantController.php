@@ -46,6 +46,9 @@ class Items_VariantController extends DEEC_Controller_Action
 	public function editAction()
 	{
 		if(!$this->getRequest()->isPost()) {
+			// A variant opened in the browser is edited on its item page; scripts keep the JSON answer.
+			$id = (int)$this->_getParam('id', 0);
+			if($id > 0 && !$this->getRequest()->isXmlHttpRequest()) return $this->_helper->redirector->gotoSimple('edit', 'item', 'items', ['id' => $id]);
 			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_INVALID_REQUEST']);
 		}
 

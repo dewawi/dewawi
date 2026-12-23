@@ -14,11 +14,25 @@ ersten Migration.
   Vorschlägen. Referenz und Vorlagen werden aus den Felddefinitionen des Codes erzeugt
   ([docs/product-data/README.md](docs/product-data/README.md)).
 
+### Verbesserungen
+
+- Artikel, Reiter *Buchungsverlauf* und *Bestand & Verfügbarkeit*: Die Reiter zeigen Lagernamen statt Nummern,
+  übersetzte Zugangs- und Abgangsarten und Buchungsgründe, Daten als TT.MM.JJJJ und Mengen ohne überflüssige
+  Nachkommastellen. Reservierungen und Zuläufe nennen die Nummer ihres Kundenauftrags bzw. ihrer Bestellung, sofern
+  der Benutzer diese Belege sehen darf. Auf dem Telefon bleiben Zahlen und Wörter ganz; breite Tabellen scrollen in
+  ihrer Karte.
+- Administration *Baureihen*: Die Liste trägt die Überschrift „Baureihen“ und zeigt die für Baureihen
+  bedeutungslosen Spalten Adresse, Hauptkategorie und Shop nicht mehr.
+
 ### Fehlerbehebungen
 
 - Artikel: Das Feld *Bestand* im Reiter *Details* zeigt wieder den physischen Lagerbestand des Artikels als
   Summe über alle Lager seines Mandanten, in der Bearbeitung und in der Leseansicht; seit 1.1.6 blieb es leer. Das
   Feld ist nur lesbar, der Bestand ändert sich weiter nur über Lagerbewegungen.
+- Artikelformular: Eine zugeordnete, inzwischen deaktivierte Kategorie oder Baureihe erscheint mit dem Zusatz
+  „inaktiv“ statt als „- keine -“. Für neue Zuordnungen wird sie weiter nicht angeboten.
+- Varianten: Ein im Browser geöffneter Bearbeitungslink einer Variante führt zur Artikelseite, statt eine technische
+  Antwort anzuzeigen.
 - Artikelimport (CSV und Excel): Bilder und Downloads, die beim Ersetzen der Liste weiter aufgeführt sind,
   behalten ihren Eintrag samt Beschreibung und Ziel; aktualisiert werden nur Titel und Reihenfolge. Nicht mehr
   aufgeführte Einträge werden wie bisher ausgeblendet, die Dateien bleiben erhalten. Die Excel-Vorschau zählt nur

@@ -9,7 +9,8 @@
 		</p>
 	<?php else: ?>
 
-		<table class="dw-table">
+		<div class="dw-table-wrap">
+		<table class="dw-table dw-table--dashboard">
 			<thead>
 				<tr>
 					<th><?php echo $this->translate('ITEMS_LEDGER_DATE'); ?></th>
@@ -23,17 +24,19 @@
 
 			<tbody>
 				<?php foreach($this->ledgers as $ledger): ?>
+					<?php $reason = Items_Model_DbTable_Ledger::REASONS[$ledger->reason] ?? null; ?>
 					<tr>
-						<td><?php echo $this->escape($ledger->ledgerdate); ?></td>
-						<td><?php echo (int)$ledger->warehouseid; ?></td>
-						<td><?php echo $this->escape($ledger->type); ?></td>
-						<td><?php echo $this->escape($ledger->reason); ?></td>
-						<td><?php echo $this->escape($ledger->quantity); ?></td>
+						<td><?php echo $this->escape(date('d.m.Y', strtotime((string)$ledger->ledgerdate))); ?></td>
+						<td><?php echo $this->escape($this->warehouses[(int)$ledger->warehouseid] ?? (string)(int)$ledger->warehouseid); ?></td>
+						<td><?php echo $this->translate($ledger->type === 'outflow' ? 'ITEMS_LEDGER_OUTFLOW' : 'ITEMS_LEDGER_INFLOW'); ?></td>
+						<td><?php echo $reason ? $this->translate($reason) : $this->escape($ledger->reason); ?></td>
+						<td><?php echo $this->escape($this->StockQuantity($ledger->quantity)); ?></td>
 						<td><?php echo $this->escape($ledger->comment); ?></td>
 					</tr>
 				<?php endforeach; ?>
 			</tbody>
 		</table>
+		</div>
 
 	<?php endif; ?>
 </div>
