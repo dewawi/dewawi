@@ -77,6 +77,35 @@ def run(c, h):
     check('UPDATES_DB_STATE_PREPARED' not in body and 'name="job" value="'+stale+'"' not in body and 'data-update-state="prepared"' not in body, 'Obsolete request still offered')
     check(cli({'job': stale}).returncode == 1 and row('accepted:'+stale) is None and balance() == '101', 'Obsolete request started')
 
+    # A start checks the earlier executions before its marker and again inside the drained gate. Another connection that
+    # changes the history or the result of an accepted execution in between is seen by the second check: the start stops
+    # for review before any SQL (the checks share the parsed catalog, never the history or the request states).
+    root = source/'install/config/migrations'
+    for change in [None, "UPDATE dewawi_schema_migration SET checksum=REPEAT('0',64) WHERE migration_id='1.1.8-1.1.9/001-test.sql'",
+                   "UPDATE dewawi_system_update SET payload=JSON_SET(payload,'$.status','failed') WHERE id='result:{first}'"]:
+        fresh('UPDATE tenant_fixture SET balance=balance+1;'); post('prepare'); first = evidence(); post('run', first)
+        check(cli(first).returncode == 0 and balance() == '101', 'First execution not completed')
+        (root/'1.1.8-1.1.9/002-second.sql').write_text('UPDATE tenant_fixture SET balance=balance+10;')
+        registry = json.loads((root/'registry.json').read_text()); registry['transitions'][0]['migrations'].append({'file': '002-second.sql', 'depends': []})
+        (root/'registry.json').write_text(json.dumps(registry))
+        post('prepare'); data = evidence(); post('run', data); state('approved')
+        holder = hold_gate(8); seen = []
+        def between():
+            # The marker exists only after the first check; the held gate keeps the second one waiting.
+            for _ in range(200):
+                if row('maintenance'): break
+                time.sleep(.025)
+            seen.append(bool(row('maintenance')) and row('accepted:'+data['job']) is None)
+            if change: sql(change.format(first=first['job']), c['database'])
+        thread = threading.Thread(target=between); thread.start()
+        try: result = cli(data, 120)
+        finally: thread.join(); holder.wait(timeout=15)
+        check(seen == [True], 'Change not made between the two checks of the start')
+        second = sql("SELECT COUNT(*) FROM dewawi_schema_migration WHERE migration_id='1.1.8-1.1.9/002-second.sql'", c['database'])
+        if change is None: check(result.returncode == 0 and balance() == '111' and second == '1', 'Start without a concurrent change failed: '+result.stderr)
+        else: check(result.returncode == 1 and '[manual_review]' in result.stderr and balance() == '101' and second == '0' and row('accepted:'+data['job']) is None
+                    and not paused() and writable(), 'Concurrent change between the checks not seen: '+(change or '')+' '+result.stdout+result.stderr)
+
     # Start markers: an active foreign start makes this start busy; a stale, never accepted marker stops blocking.
     fresh(); post('prepare'); data = evidence()
     marker = {'id': 'd'*32, 'since': int(time.time()), 'job': 'b'*32, 'until': int(time.time()) + 60}

@@ -468,9 +468,12 @@ def run(c):
     post('cancel')
     fresh(); post('prepare', query='?limit=30'); data=evidence(); post('run',data); assert_state('completed')
 
-    # Insufficient remaining time after approval still exposes the CLI alternative.
+    # Insufficient remaining time after approval is named as such and still exposes the CLI alternative.
     fresh(); post('prepare'); data=evidence()
-    post('run',data,409,query='?limit=30&elapsed=6'); assert_state('approved')
+    status, body, _ = request('/admin/updates/run?limit=30&elapsed=6', data)
+    texts = {key: re.search(r"'UPDATES_DB_ERROR_"+key+"' => '([^']*)'", (source/'languages/de_DE/admin/updates.php').read_text())[1] for key in ['TIME', 'ALTERNATIVE']}
+    check(status == 409 and texts['TIME'] in html.unescape(body) and texts['ALTERNATIVE'] not in html.unescape(body), 'Time refusal not named as such')
+    assert_state('approved')
     check('id="update-command"' in get(), 'Approved but unstarted HTTP request has no terminal alternative')
     result=subprocess.run(cli_args(data),capture_output=True,text=True)
     check(result.returncode == 0, 'Unstarted HTTP approval could not use CLI')

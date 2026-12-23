@@ -161,6 +161,7 @@
     'UPDATES_DB_ERROR_CONFIRMATION' => 'The request is invalid, already settled or belongs to another session. Reload the page and review the current state.',
     'UPDATES_DB_ERROR_EVIDENCE' => 'Explicit approval or confirmation of the write pause is missing or invalid. If optional references are supplied, also check their format.',
     'UPDATES_DB_ERROR_ALTERNATIVE' => 'This step requires supervised terminal execution. After explicit approval the command or missing installation parameters will be shown.',
+    'UPDATES_DB_ERROR_TIME' => 'Not enough PHP execution time was left in this request to start in the browser. Nothing was executed and the application is available as usual. The approval stays valid until the time shown: start again or use the terminal command on this page.',
     'UPDATES_DB_ERROR_LEGACY' => 'Existing file-based or external update management requires review. No automatic transition is performed.',
     'UPDATES_DB_ERROR_MANUAL_REVIEW' => 'A failed or interrupted operation requires operator review. Maintenance remains active; no automatic retry or repair. What the technical operator does:',
     'UPDATES_DB_RECOVERY_KEEP' => 'Keep maintenance and do not start the update again; keep the error message of the run (terminal or server log).',

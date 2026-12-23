@@ -161,6 +161,7 @@
     'UPDATES_DB_ERROR_CONFIRMATION' => 'Die Anfrage ist ungültig, bereits erledigt oder gehört zu einer anderen Sitzung. Seite neu laden und den aktuellen Stand prüfen.',
     'UPDATES_DB_ERROR_EVIDENCE' => 'Die ausdrückliche Freigabe oder die bestätigte Schreibpause fehlen oder sind ungültig. Falls optionale Referenzen angegeben sind, auch deren Format prüfen.',
     'UPDATES_DB_ERROR_ALTERNATIVE' => 'Dieser Schritt benötigt einen betreuten Terminallauf. Nach ausdrücklicher Freigabe erscheinen Befehl oder fehlende Installationsparameter.',
+    'UPDATES_DB_ERROR_TIME' => 'Für den Start im Browser blieb in dieser Anfrage nicht genug PHP-Laufzeit. Es wurde nichts ausgeführt und die Anwendung ist normal nutzbar. Die Freigabe bleibt bis zum angezeigten Zeitpunkt gültig: erneut starten oder den Terminalbefehl auf dieser Seite verwenden.',
     'UPDATES_DB_ERROR_LEGACY' => 'Eine vorhandene dateibasierte oder externe Updateverwaltung muss zunächst geprüft werden. Es erfolgt keine automatische Umstellung.',
     'UPDATES_DB_ERROR_MANUAL_REVIEW' => 'Ein fehlgeschlagener oder unterbrochener Vorgang erfordert Betreiberprüfung. Wartung bleibt aktiv; keine automatische Wiederholung oder Reparatur. So geht der technische Betreiber vor:',
     'UPDATES_DB_RECOVERY_KEEP' => 'Wartung beibehalten und das Update nicht erneut starten; die Fehlermeldung des Laufs (Terminal oder Serverprotokoll) aufbewahren.',

@@ -69,6 +69,12 @@ ersten Migration.
   Fremdschlüssel ab, die `ALTER TABLE` ohne Constraint-Namen hinzufügt; solche Formen könnten ein vorhandenes Objekt
   unbemerkt überspringen; ein mit `CONSTRAINT` benannter Fremdschlüssel wird vor dem Start wie bisher auf seinen
   Namen geprüft. Keine veröffentlichte Migration nutzt diese Formen. <!-- intern -->
+- Datenbank-Updates im Browser: Der Start prüfte jeden früheren Update-Auftrag mit einem neu eingelesenen
+  Migrationskatalog. Nach vielen Aufträgen konnte er auf einem ausgelasteten Server deshalb an der PHP-Laufzeit
+  scheitern, und die Update-Seite verlangte dann irreführend einen betreuten Terminallauf. Die Prüfungen bleiben
+  vollständig, lesen den Katalog aber nur noch einmal je Anfrage. Reicht die Laufzeit trotzdem nicht, nennt die Seite
+  diesen Grund; es wurde nichts ausgeführt, und die Freigabe bleibt für einen neuen Start oder den Terminalbefehl
+  gültig. <!-- betrieb -->
 
 ### Sicherheit
 

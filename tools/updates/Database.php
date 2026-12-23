@@ -11,6 +11,7 @@ class DewawiDatabaseUpdates
     private string $catalog;
     private array $options;
     private string $root;
+    private ?DewawiMigrationInspector $inspector = null;
 
     public function __construct(Zend_Db_Adapter_Abstract $db, string $root, array $options = [])
     {
@@ -47,7 +48,7 @@ class DewawiDatabaseUpdates
     public const OPERATOR_REQUIRED = 'no operator of the installation is designated yet. Maintenance stays active until the server operator designates at least one active administrator as operator: in the installation directory with php tools/designate-operator.php, or with the database statement in docs/operators.md; the next request then ends maintenance by itself.';
 
     // Stable, user-facing error categories; anything unknown stays a generic verification failure.
-    public const CODES = ['busy', 'authentication', 'rights', 'confirmation', 'evidence', 'expired', 'alternative', 'legacy', 'plan_changed', 'ambiguous', 'integrity', 'manual_review', 'verification',
+    public const CODES = ['busy', 'authentication', 'rights', 'confirmation', 'evidence', 'expired', 'alternative', 'time', 'legacy', 'plan_changed', 'ambiguous', 'integrity', 'manual_review', 'verification',
         'smtp_blocked', 'smtp_acceptance', 'maintenance_required', 'maintenance_mismatch', 'selection_changed', 'selection_invalid', 'key_unavailable', 'schema_missing', 'operator_required'];
 
     public static function code(Throwable $error): string
@@ -210,7 +211,7 @@ class DewawiDatabaseUpdates
         if (!$this->store->exists()) return ['initialized' => false, 'maintenance' => false, 'maintenance_id' => null, 'job' => null, 'last' => null, 'blocked' => false, 'remainder' => false, 'smtp' => $this->smtp()];
         $this->control();
         $last = null; $blocked = false; $remainder = false;
-        try { $history = (new DewawiMigrationInspector($this->db, $this->catalog))->historyDigest(); } catch (Throwable $e) { $history = null; }
+        try { $history = $this->inspector()->historyDigest(); } catch (Throwable $e) { $history = null; }
         foreach ($this->store->jobs() as $item) {
             $item['state'] = $this->jobState($item, $history);
             $item['targets'] = self::targets($item);
@@ -258,7 +259,7 @@ class DewawiDatabaseUpdates
         foreach ([$approval, $accepted] as $record) {
             if ((isset($record['plan']) || ($job['scope'] ?? 'single') === 'all') && ($record['plan'] ?? null) !== DewawiMigrationInspector::digest($job['plan'])) throw new RuntimeException('plan_changed');
         }
-        return (new DewawiMigrationInspector($this->db, $this->catalog))->executionProgress($job['plan'], $targets ?? self::targets($job), $accepted['at'], $finished);
+        return $this->inspector()->executionProgress($job['plan'], $targets ?? self::targets($job), $accepted['at'], $finished);
     }
 
     // $history: current history digest; an unstarted execution-start request whose plan it no longer matches is obsolete.
@@ -276,7 +277,7 @@ class DewawiDatabaseUpdates
                         || !hash_equals($continued['plan'], DewawiMigrationInspector::digest($next['plan'])) || !hash_equals($continued['history'], $next['plan']['history'])) return 'manual_review';
                     return 'continued';
                 }
-                $owner = $this->db->fetchOne('SELECT IS_USED_LOCK(?)', [(new DewawiMigrationInspector($this->db, $this->catalog))->lockName()]);
+                $owner = $this->db->fetchOne('SELECT IS_USED_LOCK(?)', [$this->inspector()->lockName()]);
                 if (!$result && isset($accepted['connection']) && (string)$owner === (string)$accepted['connection']) return isset($accepted['deadline']) && $accepted['deadline'] <= time() ? 'manual_review' : 'running';
                 $progress = $this->progress($job, $result['at'] ?? null);
                 if (($result['status'] ?? '') === 'completed') return is_int($result['at'] ?? null) && $result['at'] >= $accepted['at'] && $progress['valid'] && $progress['complete'] ? 'completed' : 'manual_review';
@@ -313,6 +314,9 @@ class DewawiDatabaseUpdates
         return $partial;
     }
 
+    // One inspector per request: parsing the catalog is the costly part, history and schema are read on every call.
+    private function inspector(): DewawiMigrationInspector { return $this->inspector ??= new DewawiMigrationInspector($this->db, $this->catalog); }
+
     private function migrator(): DewawiSqlMigrator
     {
         require_once dirname(__DIR__) . '/migrations/Migrator.php';
@@ -322,7 +326,7 @@ class DewawiDatabaseUpdates
     // Planning and approval hold only the M1 named lock; the execution class is loaded inside the drained gate.
     private function planned(callable $action)
     {
-        $inspector = new DewawiMigrationInspector($this->db, $this->catalog);
+        $inspector = $this->inspector();
         $lock = $inspector->lockName();
         if ((int)$this->db->fetchOne('SELECT GET_LOCK(?, 0)', [$lock]) !== 1) throw new RuntimeException('busy');
         try { return $action($inspector); }
@@ -341,7 +345,7 @@ class DewawiDatabaseUpdates
     // Privileges the update needs: its state rows (reading, adding, removing; CREATE while the state table is missing) and the plan.
     private function rights(?array $plan): void
     {
-        $inspector = new DewawiMigrationInspector($this->db, $this->catalog);
+        $inspector = $this->inspector();
         $required = array_merge(['SELECT', 'INSERT', 'DELETE'], $this->store->exists() ? [] : ['CREATE'], $plan ? $inspector->requiredPrivileges($plan) : []);
         if ($missing = $inspector->missingPrivileges($required)) throw new DewawiPrivilegeException($missing);
     }
@@ -572,14 +576,14 @@ class DewawiDatabaseUpdates
     private function preflight(array $plan, ?array $targets = null): void
     {
         if (($plan['operation'] ?? '') === 'baseline' || !$plan['pending']) return;
-        $inspector = new DewawiMigrationInspector($this->db, $this->catalog);
+        $inspector = $this->inspector();
         foreach ($targets ?? $plan['pending'] as $id) $inspector->verifyUnapplied($id);
     }
 
     public function check(): array
     {
         $this->legacy();
-        return (new DewawiMigrationInspector($this->db, $this->catalog))->inspect();
+        return $this->inspector()->inspect();
     }
 
     // Drafts a request for the complete pending plan without maintenance; the M1 lock serializes it with executions.
@@ -588,7 +592,7 @@ class DewawiDatabaseUpdates
         $this->legacy();
         $this->rights(null);
         $installation = bin2hex(random_bytes(16));
-        $this->store->initialize(['format' => 1, 'installation' => $installation, 'database' => (new DewawiMigrationInspector($this->db, $this->catalog))->databaseIdentity($installation)]);
+        $this->store->initialize(['format' => 1, 'installation' => $installation, 'database' => $this->inspector()->databaseIdentity($installation)]);
         $c = $this->control();
         $prepared = $this->planned(function(DewawiMigrationInspector $m) use ($c): bool {
             $partial = $this->settled(true);
@@ -664,7 +668,7 @@ class DewawiDatabaseUpdates
             // The browser request keeps short lock waits; terminal runs use the bounded M1 wait.
             $this->db->query('SET SESSION lock_wait_timeout = LEAST(@@session.lock_wait_timeout, 3), innodb_lock_wait_timeout = LEAST(@@session.innodb_lock_wait_timeout, 3)');
             $remaining = (int)ini_get('max_execution_time');
-            if ($remaining > 0 && $remaining - (microtime(true) - ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true))) < 25) throw new RuntimeException('alternative');
+            if ($remaining > 0 && $remaining - (microtime(true) - ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true))) < 25) throw new RuntimeException('time');
             // The engine then refuses any ALTER that would copy or rebuild a table; verified before the acceptance.
             $this->db->query("SET SESSION alter_algorithm = 'INSTANT'");
             if ($this->db->fetchOne('SELECT @@session.alter_algorithm') !== 'INSTANT') throw new RuntimeException('alternative');
@@ -687,7 +691,7 @@ class DewawiDatabaseUpdates
         $verify = function(?string $next = null) use ($job, $targets, $c): void {
             $proof = $this->progress($job);
             if (!$proof['valid'] || ($next !== null && ($targets[$proof['completed']] ?? null) !== $next)) throw new RuntimeException('plan_changed');
-            $current = (new DewawiMigrationInspector($this->db, $this->catalog))->executionPlan($c['installation']);
+            $current = $this->inspector()->executionPlan($c['installation']);
             $expected = array_replace(array_diff_key($job['plan'], ['m2g_scope' => true]), ['history' => $proof['history'], 'pending' => array_slice($job['plan']['pending'], $proof['completed'])]);
             if (DewawiMigrationInspector::digest($current) !== DewawiMigrationInspector::digest($expected)) throw new RuntimeException('plan_changed');
         };
@@ -797,7 +801,7 @@ class DewawiDatabaseUpdates
         if (!$cli && (!$job['http'] || !$this->suitability(array_replace($job['plan'], ['pending' => $targets]))['http'])) return false;
         $until = min(time() + self::DRAIN[$cli ? 'cli' : 'http'], $approval['until']);
         if (!$cli && ($limit = (int)ini_get('max_execution_time')) > 0) $until = min($until, (int)(($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true)) + $limit - 25));
-        if ($until <= time()) throw new RuntimeException($approval['until'] <= time() ? 'expired' : 'alternative');
+        if ($until <= time()) throw new RuntimeException($approval['until'] <= time() ? 'expired' : 'time');
         $current = $this->store->read('maintenance');
         if ($current && !$this->store->active()) { $this->store->finish($current); $current = null; }
         // Another start is still draining; an accepted or older maintenance is joined instead (e.g. a clean partial stop).
@@ -871,7 +875,7 @@ class DewawiDatabaseUpdates
         }
         $this->store->exclusive(function() use ($accept, $cancel): void {
             $this->control(); $this->settled();
-            $report = (new DewawiMigrationInspector($this->db, $this->catalog))->inspect();
+            $report = $this->inspector()->inspect();
             if (array_diff($report['issues'], ['history_missing', 'baseline_missing'])) throw new RuntimeException('manual_review');
             $this->secureCredentials();
             if (!DEEC_UpdateDatabase::operatorReady($this->db)) throw new RuntimeException('operator_required');
