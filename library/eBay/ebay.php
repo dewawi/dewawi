@@ -90,8 +90,9 @@ class eBay {
 			$imageUrl = $url.'media/'.$dir1.'/'.$dir2.'/'.$clientid.'/images/';
 			$imagePath = BASE_PATH.'/media/'.$dir1.'/'.$dir2.'/'.$clientid.'/images/';
 			$template = $this->getTemplate($connection, $accountid, $clientid);
-			$taxRates = $this->getTaxRates($connection, $clientid);
-			$manufacturers = $this->getManufacturers($connection, $clientid);
+			// Tax rate and manufacturer of an item belong to the tenant that owns the item, also for items a parent shares.
+			$taxRates = $this->getTaxRates($connection, $itemClientId);
+			$manufacturers = $this->getManufacturers($connection, $itemClientId);
 			$productCount = 0;
 			foreach($items as $item) {
 				$images = $this->getImages($connection, $item['itemid'], 'items', 'item');
@@ -145,12 +146,9 @@ class eBay {
 						}
 						$condition = 'NEW';
 						$applyTax = 1;
-						if($item['taxid'] && isset($taxRates[$item['taxid']])) {
-							$taxRate = $taxRates[$item['taxid']];
-						}
-						if($item['manufacturerid'] && isset($manufacturers[$item['manufacturerid']]['name'])) {
-							$brand = $manufacturers[$item['manufacturerid']]['name'];
-						}
+						// Brand and tax rate belong to this item alone; an unknown tax rate is never guessed, the item is not listed.
+						$taxRate = $item['taxid'] && isset($taxRates[$item['taxid']]) ? $taxRates[$item['taxid']] : null;
+						$brand = $item['manufacturerid'] ? ($manufacturers[$item['manufacturerid']]['name'] ?? null) : null;
 						//if($item['inventory']) {
 						//	$quantity = $item['quantity'];
 						//} else {
@@ -159,7 +157,7 @@ class eBay {
 
 						//Check if ean is 13 digits long
 						//if(preg_match("/^[0-9]{13}$/", $ean)) {
-							if($title && $price && ($price > 0)) {
+							if($title && $price && ($price > 0) && $taxRate !== null) {
 								//Set options for price rules
 								$options = array();
 								if($item['type']) $options['itemtype'] = $item['type'];
@@ -350,7 +348,7 @@ class eBay {
 								++$productCount;
 							} else {
 								$this->updateItem($connection, $accountid, $clientid, $item['id'], 0);
-								$this->log('Error: price or title not set for: '.$item['sku']);
+								$this->log($taxRate === null ? 'Error: no tax rate set for: '.$item['sku'] : 'Error: price or title not set for: '.$item['sku']);
 							}
 						//} else {
 						//	$this->updateItem($connection, $accountid, $clientid, $item['id'], 0);

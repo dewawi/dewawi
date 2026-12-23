@@ -1,7 +1,8 @@
 """Offer lines of the eBay export from a temporary database, through getProductLines.
 
 Run with: python3 -B tests/ebay/product-lines-db.py (temporary MariaDB, synthetic data only).
-Each item gets only its own texts: an item without manufacturer shows no manufacturer description of the item before it,
+Each item gets only its own texts, brand and tax rate: an item without manufacturer shows no manufacturer description or
+brand of the item before it, an item without valid tax rate is not listed instead of taking the tax of the item before it (0 % is a valid rate),
 and title, SKU and attribute values reach the offer description as text."""
 import json
 import subprocess
@@ -33,38 +34,48 @@ spl_autoload_register(static function(string $class): void {
 $_SERVER += ['SERVER_NAME' => 'shop.test', 'REQUEST_URI' => '/ebay/index/list'];
 $images = BASE_PATH . '/media/1/0/1/images';
 if (!is_dir($images)) mkdir($images, 0777, true);
+if (!is_dir(BASE_PATH . '/logs')) mkdir(BASE_PATH . '/logs');
 imagepng(imagecreatetruecolor(600, 600), $images . '/big.png');
 require BASE_PATH . '/library/eBay/ebay.php';
 $connection = mysqli_connect(null, 'root', '', 'site', 0, $argv[2]);
 mysqli_set_charset($connection, 'utf8mb4'); // as DEEC_eBay connects
 $account = ['id' => 3, 'clientid' => 1, 'userid' => 'fixture', 'locale' => 'de_DE', 'shippingpolicy' => 'Versand', 'paymentpolicy' => 'Zahlung', 'returnpolicy' => 'Rückgabe', 'measurementsystem' => 'Metric'];
 $lines = [];
-foreach ((new eBay())->getProductLines($connection, $account, 1) ?: [] as $line) $lines[$line[0]] = $line[3];
-echo json_encode($lines);
+foreach ((new eBay())->getProductLines($connection, $account, 1) ?: [] as $line) $lines[$line[0]] = ['text' => $line[3], 'price' => $line[46], 'vat' => $line[48], 'brand' => $line[51] ?? null];
+$listed = mysqli_fetch_all(mysqli_query($connection, 'SELECT i.sku, e.listedby FROM ebaylisting e JOIN item i ON i.id = e.itemid ORDER BY e.id'), MYSQLI_ASSOC);
+echo json_encode(['lines' => $lines, 'listed' => array_column($listed, 'listedby', 'sku'), 'log' => (string)@file_get_contents(BASE_PATH . '/logs/ebay.log')]);
 '''
 
 site = Site()
 try:
     site.sql("""
 INSERT INTO manufacturer (id, name, description, clientid) VALUES (5, 'Fixture Maker', '<p>Herstellertext Luchs</p>', 1);
-INSERT INTO item (id, catid, shopid, title, sku, price, currency, manufacturerid, clientid) VALUES
-  (21, 0, 0, 'Chiller 5 kW', 'CH-5', 100, 'EUR', 5, 1), (22, 0, 0, 'Chiller 9 kW', 'CH-9', 100, 'EUR', NULL, 1),
-  (25, 0, 0, 'Kühler <b>fett</b> & leise', 'K<b>&1', 100, 'EUR', NULL, 1);
-INSERT INTO ebaylisting (accountid, itemid, clientid) VALUES (3, 21, 1), (3, 22, 1), (3, 25, 1);
+INSERT INTO taxrate (id, name, rate, clientid) VALUES (31, 'Normal', 19, 1), (32, 'Ermäßigt', 7, 1), (33, 'Fremd', 25, 2), (34, 'Steuerfrei', 0, 1);
+INSERT INTO item (id, catid, shopid, title, sku, price, currency, manufacturerid, taxid, clientid) VALUES
+  (21, 0, 0, 'Chiller 5 kW', 'CH-5', 100, 'EUR', 5, 31, 1), (22, 0, 0, 'Chiller 9 kW', 'CH-9', 100, 'EUR', NULL, 32, 1),
+  (23, 0, 0, 'Chiller 12 kW', 'CH-12', 100, 'EUR', 5, NULL, 1), (24, 0, 0, 'Chiller 15 kW', 'CH-15', 100, 'EUR', 5, 33, 1),
+  (25, 0, 0, 'Kühler <b>fett</b> & leise', 'K<b>&1', 100, 'EUR', NULL, 31, 1), (26, 0, 0, 'Chiller 0 kW', 'CH-0', 100, 'EUR', NULL, 34, 1);
+INSERT INTO ebaylisting (id, accountid, itemid, clientid, listedby) VALUES (1, 3, 21, 1, 0), (2, 3, 22, 1, 0), (3, 3, 23, 1, 1), (4, 3, 24, 1, 1), (5, 3, 25, 1, 0), (6, 3, 26, 1, 0);
 INSERT INTO ebaytemplate (accountid, clientid, html, logo) VALUES (3, 1, '<div>%TITLE%</div><div>%SKU%</div><div>%MANUFACTURERDESCRIPTION%</div><div>%ADDITIONALDATA%</div>', '');
 INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES
   (21, 'items', 'item', 'image', '', 'big.png', 1, 1), (22, 'items', 'item', 'image', '', 'big.png', 1, 1),
-  (25, 'items', 'item', 'image', '', 'big.png', 1, 1);
+  (23, 'items', 'item', 'image', '', 'big.png', 1, 1), (24, 'items', 'item', 'image', '', 'big.png', 1, 1),
+  (25, 'items', 'item', 'image', '', 'big.png', 1, 1), (26, 'items', 'item', 'image', '', 'big.png', 1, 1);
 INSERT INTO itematrset (id, parentid, title, ordering, clientid) VALUES (51, 21, 'Technik', 1, 1);
 INSERT INTO itematr (parentid, itemid, atrsetid, title, description, ordering, clientid) VALUES (21, 21, 51, 'Bauform', '<b>Kompakt</b>', 1, 1);
 """)
     run = subprocess.run(['php', '-r', PROBE, str(site.work / 'm'), site.socket], capture_output=True, text=True)
     check(run.returncode == 0, 'Export failed: %s' % run.stderr[-800:])
-    lines = json.loads(run.stdout)
-    check(sorted(lines) == ['CH-5', 'CH-9', 'K<b>&1'], 'Offers missing: %s' % list(lines))
-    check('<div>Kühler &lt;b&gt;fett&lt;/b&gt; &amp; leise</div><div>K&lt;b&gt;&amp;1</div>' in lines['K<b>&1'] and '<b>' not in lines['K<b>&1'], 'Title or SKU as markup in the offer: %s' % lines['K<b>&1'])
-    check('Herstellertext Luchs' in lines['CH-5'] and 'Fixture Maker' not in lines['CH-9'] and 'Luchs' not in lines['CH-9'], 'Manufacturer text of another item in the offer: %s' % lines['CH-9'])
-    check('<td>Bauform</td><td>&lt;b&gt;Kompakt&lt;/b&gt;</td>' in lines['CH-5'] and 'Bauform' not in lines['CH-9'], 'Attributes not as text in their own offer: %s' % lines['CH-5'])
+    result = json.loads(run.stdout)
+    lines = result['lines']
+    check(sorted(lines) == ['CH-0', 'CH-5', 'CH-9', 'K<b>&1'], 'Offers missing or listed without tax rate: %s' % list(lines))
+    check('<div>Kühler &lt;b&gt;fett&lt;/b&gt; &amp; leise</div><div>K&lt;b&gt;&amp;1</div>' in lines['K<b>&1']['text'] and '<b>' not in lines['K<b>&1']['text'], 'Title or SKU as markup in the offer: %s' % lines['K<b>&1'])
+    check('Herstellertext Luchs' in lines['CH-5']['text'] and 'Fixture Maker' not in lines['CH-9']['text'] and 'Luchs' not in lines['CH-9']['text'], 'Manufacturer text of another item in the offer: %s' % lines['CH-9'])
+    check(lines['CH-5']['brand'] == 'Fixture Maker' and lines['CH-9']['brand'] is None, 'Brand of another item in the offer: %s' % lines)
+    check((lines['CH-5']['price'], float(lines['CH-5']['vat'])) == (119, 19) and (lines['CH-9']['price'], float(lines['CH-9']['vat'])) == (107, 7) and (lines['CH-0']['price'], float(lines['CH-0']['vat'])) == (100, 0), 'Offer price not taxed with its own rate: %s' % lines)
+    check(result['listed'] == {'CH-5': '1', 'CH-9': '1', 'CH-12': '0', 'CH-15': '0', 'K<b>&1': '1', 'CH-0': '1'}, 'Listing state of items without tax rate: %s' % result['listed'])
+    check('Error: no tax rate set for: CH-12' in result['log'] and 'Error: no tax rate set for: CH-15' in result['log'], 'Item without tax rate not named in the eBay log: %s' % result['log'])
+    check('<td>Bauform</td><td>&lt;b&gt;Kompakt&lt;/b&gt;</td>' in lines['CH-5']['text'] and 'Bauform' not in lines['CH-9']['text'], 'Attributes not as text in their own offer: %s' % lines['CH-5'])
     print('PASS: %d eBay offer line checks' % checks)
 finally:
     site.close()

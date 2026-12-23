@@ -133,7 +133,8 @@ foreach ([[101, 7, 'Own colour grün'], [201, 9, 'Foreign attribute']] as [$item
 	insert($pdo, 'itematr', ['parentid' => 0, 'itemid' => $itemId, 'atrsetid' => 0, 'title' => 'Detail', 'description' => $value, 'clientid' => $clientId]);
 	insert($pdo, 'media', ['parentid' => $itemId, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => 'product.png', 'clientid' => $clientId]);
 }
-foreach ([[1, 7, 19, 'Own brand'], [2, 9, 7, 'Foreign brand']] as [$id, $clientId, $rate, $brand]) {
+// The child tenant has a tax rate and manufacturer of its own; shared items keep those of the tenant that owns them.
+foreach ([[1, 7, 19, 'Own brand'], [2, 9, 7, 'Foreign brand'], [3, 12, 7, 'Child brand']] as [$id, $clientId, $rate, $brand]) {
 	insert($pdo, 'taxrate', ['id' => $id, 'clientid' => $clientId, 'name' => 'VAT', 'rate' => $rate]);
 	insert($pdo, 'manufacturer', ['id' => $id, 'clientid' => $clientId, 'name' => $brand, 'description' => $brand]);
 }
@@ -288,6 +289,8 @@ dispatchEbay('sync', ['accountid' => '6']);
 $after = $listings();
 $csv = file_get_contents($app . '/files/ebay/1/2/12/product-child-seller.csv');
 check(str_contains($csv, 'OWN-101') && !preg_match('/FOREIGN|Foreign/', $csv), 'Child export lost shared items or exposed foreign items');
+$line = array_values(array_filter(array_map('str_getcsv', array_filter(explode("\n", $csv))), static fn(array $row): bool => in_array('OWN-101', $row, true)))[0] ?? [];
+check(in_array('11.9', $line, true) && in_array('Own brand', $line, true) && !in_array('10.7', $line, true) && !str_contains($csv, 'Child brand'), 'Shared item took the tax rate or brand of the child tenant instead of the tenant that owns it');
 check((int)$after[6]['listedby'] === 1 && $after[7] === $previous[0][7] && $after[1] === $previous[0][1], 'Child sync changed another listing');
 
 // Account settings: responses carry only the visible settings, other columns cannot be set through the browser.

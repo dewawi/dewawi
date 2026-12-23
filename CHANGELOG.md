@@ -107,6 +107,11 @@ ersten Migration.
   Datenbankserver einen anderen Standard-Zeichensatz als UTF-8 verwendet. <!-- betrieb -->
 - eBay-Export: Ein Angebot für einen Artikel ohne Hersteller zeigt nicht mehr die Herstellerbeschreibung des zuvor
   exportierten Artikels.
+- eBay-Export: Marke und Steuersatz eines Angebots stammen nur noch vom eigenen Artikel. Bisher übernahm ein Artikel
+  ohne Hersteller die Marke und ein Artikel ohne gültigen Steuersatz die Steuer des zuvor exportierten Artikels, was den
+  Angebotspreis verfälschen konnte. Artikel ohne gültigen Steuersatz werden nicht mehr übertragen und im eBay-Protokoll
+  genannt; Steuersatz am Artikel hinterlegen, dann folgen sie beim nächsten Export. Für Artikel, die ein
+  übergeordneter Mandant teilt, gelten dessen Steuersätze und Hersteller.
 
 ### Sicherheit
 
