@@ -329,6 +329,9 @@ $renderView->prices = [
 	'orderable' => false,
 ];
 $renderView->manufacturers = [];
+// The product controller always provides brand and series labels and the end of sale.
+$renderView->labels = ['brand' => '', 'series' => ''];
+$renderView->phaseOutUntil = null;
 $renderView->categoryImages = [];
 $renderView->parentCategoryImages = [];
 $renderView->attributeSets = [];
