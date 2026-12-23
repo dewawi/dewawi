@@ -117,6 +117,9 @@ ersten Migration.
   Angebotspreis verfälschen konnte. Artikel ohne gültigen Steuersatz werden nicht mehr übertragen und im eBay-Protokoll
   genannt; Steuersatz am Artikel hinterlegen, dann folgen sie beim nächsten Export. Für Artikel, die ein
   übergeordneter Mandant teilt, gelten dessen Steuersätze und Hersteller.
+- eBay-Export: Der Export bricht für Mandanten mit aktiver Preisregel nicht mehr ab. Preisregeln für eine Kategorie
+  mit Unterkategorien gelten für alle Kategorien darunter, auch in tieferen Ebenen; eine versehentlich im Kreis
+  gespeicherte Kategoriestruktur hält den Export nicht an.
 
 ### Sicherheit
 

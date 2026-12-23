@@ -153,70 +153,26 @@ class DEEC_PriceRuleShop {
 	}
 
 	public function getCategories($connection, $type, $clientid) {
-		$where = '';
-		$where .= 'type = '.$type.' ';
-		$where .= 'clientid = '.$clientid.' ';
-		$where .= 'deleted = 0';
-		$query = '
-				SELECT
-					* FROM category
-				WHERE
-					'.$where.'
-				ORDER
-					BY ordering;';
-		$result = mysqli_query($connection, $query);
-		if($result && (mysqli_num_rows($result) > 0)) {
-			$data = mysqli_fetch_object($result);
-			$categories = array();
-			foreach($data as $category) {
-				if(!$category->parentid) {
-					$categories[$category->id]['id'] = $category->id;
-					$categories[$category->id]['title'] = $category->title;
-					$categories[$category->id]['parentid'] = $category->parentid;
-					$categories[$category->id]['ordering'] = $category->ordering;
-					if($category->parentid) {
-						if(!isset($categories[$category->parentid])) $categories[$category->parentid] = array();
-						if(!isset($categories[$category->parentid]['childs'])) $categories[$category->parentid]['childs'] = array();
-						array_push($categories[$category->parentid]['childs'], $category->id);
-					}
-				}
-			}
-			foreach($data as $category) {
-				if($category->parentid) {
-					$categories[$category->id]['id'] = $category->id;
-					$categories[$category->id]['title'] = $category->title;
-					$categories[$category->id]['parentid'] = $category->parentid;
-					$categories[$category->id]['ordering'] = $category->ordering;
-					if($category->parentid) {
-						if(!isset($categories[$category->parentid])) $categories[$category->parentid] = array();
-						if(!isset($categories[$category->parentid]['childs'])) $categories[$category->parentid]['childs'] = array();
-						array_push($categories[$category->parentid]['childs'], $category->id);
-					}
-				}
-			}
-			return $categories;
-		} else {
-			return false;
+		$query = 'SELECT id, title, parentid, ordering FROM category WHERE type = ? AND clientid = ? AND deleted = 0 ORDER BY ordering';
+		$categories = array();
+		foreach(mysqli_fetch_all(mysqli_execute_query($connection, $query, array($type, $clientid)), MYSQLI_ASSOC) as $category) {
+			$categories[$category['id']] = $category + ($categories[$category['id']] ?? array());
+			if($category['parentid']) $categories[$category['parentid']]['childs'][] = $category['id'];
 		}
-	}
-	public function isParent($id, $parentid, $categories) {
-		if(isset($categories[$parentid]['childs'])) {
-			return $this->checkChilds($id, $parentid, $categories);
-		}
-		return false;
+		return $categories;
 	}
 
-	public function checkChilds($id, $parentid, $categories) {
-		if(isset($categories[$parentid]['childs'])) {
-			if(array_search($id, $categories[$parentid]['childs']) !== false) {
-				return true;
-			} else {
-				foreach($categories[$parentid]['childs'] as $child) {
-					return $this->checkChilds($id, $child, $categories);
-				}
-			}
-		} else {
-			return false;
+	// Whether $id lies below $parentid; a category tree saved with a loop visits each category once.
+	public function isParent($id, $parentid, $categories) {
+		$open = $categories[$parentid]['childs'] ?? array();
+		$seen = array();
+		while($open) {
+			$child = array_shift($open);
+			if($child == $id) return true;
+			if(isset($seen[$child])) continue;
+			$seen[$child] = true;
+			foreach($categories[$child]['childs'] ?? array() as $grandchild) $open[] = $grandchild;
 		}
+		return false;
 	}
 }
