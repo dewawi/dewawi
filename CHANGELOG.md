@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Entwicklung für **1.3.0** auf der gemeinsamen Linie: Fehlerbehebungen, Optimierungen, Verbesserungen und
+neue Funktionen seit 1.2.2. Noch nicht veröffentlicht; ein neuer Migrationsübergang entsteht erst mit der
+ersten Migration.
+
 ## 1.2.2 – 23.12.2026
 
 Release der gemeinsamen Entwicklungslinie (Tag `1.2.2`): Fehlerbehebungen, Sicherheitskorrekturen,
