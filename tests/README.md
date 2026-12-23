@@ -140,12 +140,13 @@ Python entry points translate SIGTERM into `KeyboardInterrupt`, so `finally` blo
 
 ## Test levels
 
-A passing suite proves only what it covers. Name the suites you ran; a few suites are not a full acceptance.
+A passing suite proves only what it covers. Name the suites you ran, with their check counts and the commit; a few suites are not a full acceptance. The four stages are binding (AGENTS.md, Testing and Verification):
 
-- **While developing:** `php -l` on changed PHP files and the no-database tests of the affected module (`php tests/<module>/<name>.php`); no lock needed.
-- **Before a local commit:** additionally the isolated database, HTTP and browser suites of the affected flows from a test copy of the commit, under the test lock. Schema changes always include `tests/install/migrations.py`.
-- **After integrating several sessions' commits:** rerun the suites of all touched modules on the combined commit; order- or date-dependent failures show up only there.
-- **Release acceptance:** every suite of the release scope on the release commit, including migrations, package build and its runtime tests, each passed in one run. There is no single runner for this; keep the list of suites and results with the release task.
+- **Stage 1, before every commit:** `php -l` on changed PHP files, the own suite, the suites of the affected consumers (see choosing below) and the database-free static checks, and `python3 tools/release/github-notes.py --check` when `CHANGELOG.md` changes. Run database, HTTP and browser suites from a test copy of the commit through `tests/run.py`.
+- **Stage 2, before commits to shared files and of R1 changes:** additionally the suites of all consumers and the CLI sweep: run every `tests/*/*.php` on the base and on the change and compare the exit codes. A new migration adds `tests/install/import-db.py` and `tests/install/migrations.py`; a migration eligible for the browser and changes to `tools/migrations/**` or `tools/updates/**` add `tests/admin/update-worker.py --database-only` and `--patch-only`.
+- **Stage 3, nightly on the latest `master` commit and on the release candidate R:** all runnable suites of the suite list, the security block and the upgrade matrix over the supported MariaDB versions, on the existing test slots. Order- and date-dependent failures and harness drift show up here instead of in the acceptance.
+- **Stage 4, additionally on R:** the release checks of AGENTS.md (label, snapshot reference, published transitions and bundles, fresh installation from `git archive`, `tests/admin/updates.py`, `tests/install/migrations.py` with its catalog step `tests/install/migrations/catalog.py`, which does not run on its own, the static release checks of the update/migration session, a real upgrade, the security review of all commits since the last clearance with a mechanical check that none is missing) and every suite whose fingerprint changed since the last valid evidence. Run a chain or the suites it repeats, not both (see below).
+- **Reusing a result:** a run counts as evidence for another commit only if its fingerprint is identical: the tree of its input paths and the tags, `composer.lock` and the installed vendor packages, the versions of PHP, MariaDB, Apache, Python, Chromium and chromedriver, `tests/run.py` and the recorded environment variables. A result is valid for at most seven days and never across a change of year, because date-dependent tests are not part of the fingerprint. The evidence names the reused run. Security suites are never reused on reduced input paths. Until the test infrastructure session provides the result file with fingerprints, run the suites again.
 - **Choosing the suites of a change:** start from the changed files and find the tests that load them, for example `git grep -l -e 'Mail_Service_Folders' -e 'mail/folders' -- tests`; run each hit that is a step through its parent (below). Shared code such as `DEEC_*`, `global.js`, layouts or the bootstrap affects the suites of every module that uses it.
 - **MariaDB versions:** `tests/install/migrations.py`, `tests/install/import-db.py` and `tests/admin/update-worker.py` use another server installation with `DEWAWI_MARIADB_TEST_BASEDIR=/path/to/mariadb`.
 
@@ -162,7 +163,7 @@ A step is recognisable by a guard at its start that demands a disposable socket,
 
 ## Commit lock
 
-Commits in the shared checkout are made under an exclusive lock that is held from the index check to the finished commit, so no other session stages or commits in between. Review your own diff first (`git diff -- <own paths> > /tmp/own.patch`; new files do not appear there, so prepare the patch in your isolated copy with `git diff --cached` when you add or remove files), then run staging, comparison and commit as one locked step:
+Commits of files of your own module need no write window; shared files (listed in AGENTS.md, Shared Working Copy) need one. Either way, commits in the shared checkout are made under an exclusive lock that is held from the index check to the finished commit, so no other session stages or commits in between. Review your own diff first (`git diff -- <own paths> > /tmp/own.patch`; new files do not appear there, so prepare the patch in your isolated copy with `git diff --cached` when you add or remove files), then run staging, comparison and commit as one locked step:
 
 ```sh
 flock "$(git rev-parse --absolute-git-dir)/dewawi-commit.lock" sh -ec '
