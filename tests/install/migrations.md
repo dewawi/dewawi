@@ -50,6 +50,26 @@ für denselben Constraint-Namen. Diese Befunde wurden vor dem abschließenden
 erfolgreichen Gesamtlauf behoben. Die bestehende UOM-Suite protokolliert ihren
 absichtlich ausgelösten Fehler und besteht einschließlich Rollback-Prüfung.
 
+## Statische Katalogprüfung (Stufe 1)
+
+`python3 -B tests/install/catalog-static.py` prüft ohne Datenbank in etwa einer Sekunde, was jedes Release
+veröffentlicht hat. Sie braucht einen Klon mit den Release-Tags; eine Dateikopie ohne Tags wird abgelehnt.
+
+- Jede Datei, die ein Release-Tag ab 1.1.8 unter `install/config/migrations`, `tools/migrations/snapshots`,
+  `tools/migrations/baseline-1.1.8.json` oder `install/config/update-1.1.7-1.1.8.sql` enthält, ist byte-gleich
+  vorhanden. Die Übergänge jedes Tags sind ein unverändertes Präfix von `registry.json`.
+- Der Katalog wird so gelesen wie von M1 (`DewawiMigrationInspector` ohne Verbindung): Kette, Nummern,
+  Abhängigkeiten, nicht registrierte Dateien, leere Migrationen und abgelehnte SQL-Formen.
+- Jeder Snapshot deckt genau die Migrationen und Quellen seines Releases ab. Ein Snapshot ohne Tag, also ein
+  Release-Kandidat, deckt den ganzen Katalog und die aktuellen Quellen ab; höchstens einer ist erlaubt.
+- `structure.sql` oder `data.sql` weichen nur mit einem Entwicklungsübergang vom neuesten Release ab.
+- Jedes Bündel eines veröffentlichten Übergangs wird mit dem Code seines Release-Tags und mit dem aktuellen
+  Code erzeugt; beide sind byte-gleich. Die veröffentlichten SHA-256 von `1.1.9-1.2.0` und `1.2.0-1.2.1` sind
+  feste Anker.
+
+Die Prüfungen sind generisch: Ein neues Release braucht keine Teständerung. Sie ersetzen die früher je Release
+in `tests/install/migrations/catalog.py` geschriebenen Vergleiche; dort bleiben die Läufe mit Datenbank.
+
 ## Grenzen und Nacharbeit
 
 Alle Datenbanken liefen in eigenen temporären Verzeichnissen mit ausdrücklich

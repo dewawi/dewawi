@@ -409,11 +409,16 @@ safely instead of registering history.
 ## Regression tests
 
 ```sh
+python3 -B tests/install/catalog-static.py
 python3 -B tests/install/migrations.py
 python3 -B tests/install/import-db.py
 python3 -B tests/admin/updates.py
 python3 -B tests/admin/update-worker.py
 ```
+
+`catalog-static.py` needs no database and takes about a second: published migrations, registry transitions,
+snapshot references, the 1.1.8 baseline and the bundles of released transitions stay as their release tags published
+them, and the catalog parses as M1 reads it ([details](../../tests/install/migrations.md)).
 
 M2A coverage and concrete results are recorded in
 [tests/admin/updates.md](../../tests/admin/updates.md).

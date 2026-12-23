@@ -1,5 +1,4 @@
 """Exercise the real development catalog on the existing isolated M1 harness."""
-import hashlib
 import re
 import json
 import subprocess
@@ -10,51 +9,8 @@ def run(c):
     check, sql, cli, create, catalog = [c[k] for k in ['check', 'sql', 'cli', 'create', 'catalog']]
     registry = json.loads((root/'install/config/migrations/registry.json').read_text())
     entries = registry['transitions'][0]['migrations']
-    later = registry['transitions'][1]['migrations']
     ids = [t['from']+'-'+t['to']+'/'+entry['file'] for t in registry['transitions'] for entry in t['migrations']]
-    check([(t['from'], t['to']) for t in registry['transitions']] == [('1.1.8', '1.1.9'), ('1.1.9', '1.2.0'), ('1.2.0', '1.2.1'), ('1.2.1', '1.2.2')], 'Transition 1.2.1-1.2.2 follows the published chain')
-    check(ids[46:] == ['1.2.1-1.2.2/001-shop-favicon.sql', '1.2.1-1.2.2/002-item-master-data.sql', '1.2.1-1.2.2/003-task-process.sql', '1.2.1-1.2.2/004-library-mail-origin.sql']
-          and [m['depends'] for m in registry['transitions'][3]['migrations']] == [[ids[i]] for i in range(45, 49)], 'Transition 1.2.1-1.2.2 sequence and dependencies')
-    check(len(ids) == 50 and ids[45] == '1.2.0-1.2.1/001-mail-suggest-revision.sql' and registry['transitions'][2]['migrations'][0]['depends'] == [ids[44]] and ids[5].endswith('006-product-selection.sql') and ids[6].endswith('007-mail-inbox.sql') and ids[7] == '1.1.9-1.2.0/001-mail-imap-sync.sql' and ids[8] == '1.1.9-1.2.0/002-mail-search-index.sql' and ids[9] == '1.1.9-1.2.0/003-smtp-credential-binding.sql' and ids[10] == '1.1.9-1.2.0/004-smtp-credential-encryption.sql' and ids[11] == '1.1.9-1.2.0/005-mail-sync-state.sql' and ids[12] == '1.1.9-1.2.0/006-mail-read-state.sql' and ids[13] == '1.1.9-1.2.0/007-mail-folders.sql' and ids[14] == '1.1.9-1.2.0/008-ebay-credentials.sql' and ids[15] == '1.1.9-1.2.0/009-mail-content-index.sql' and ids[16] == '1.1.9-1.2.0/010-item-option-rules.sql' and ids[17] == '1.1.9-1.2.0/011-mail-shared-work.sql' and ids[18] == '1.1.9-1.2.0/012-mail-search-pending.sql' and ids[19] == '1.1.9-1.2.0/013-mail-message-links.sql' and ids[20] == '1.1.9-1.2.0/014-mail-compose.sql' and ids[21] == '1.1.9-1.2.0/015-email-message-text.sql' and ids[22] == '1.1.9-1.2.0/016-mail-draft-token.sql' and ids[23] == '1.1.9-1.2.0/017-mail-sent-copy-binding.sql' and ids[24] == '1.1.9-1.2.0/018-mail-ai-hints.sql' and ids[25] == '1.1.9-1.2.0/019-mail-ai-access.sql' and ids[26] == '1.1.9-1.2.0/020-mail-ai-bulk.sql' and ids[27] == '1.1.9-1.2.0/021-mail-triage.sql' and ids[28] == '1.1.9-1.2.0/022-mail-move.sql' and ids[29] == '1.1.9-1.2.0/023-mail-ai-failures.sql' and ids[30] == '1.1.9-1.2.0/024-mail-ai-repeat.sql' and ids[31] == '1.1.9-1.2.0/025-mail-ai-bulk-state.sql' and ids[32] == '1.1.9-1.2.0/026-mail-ai-omitted.sql' and ids[33] == '1.1.9-1.2.0/027-mail-follow-up.sql' and ids[34] == '1.1.9-1.2.0/028-mail-reply-suggestion.sql' and ids[35] == '1.1.9-1.2.0/029-mail-suggest-instruction.sql' and ids[36] == '1.1.9-1.2.0/030-mail-suggest-basis.sql' and ids[37] == '1.1.9-1.2.0/031-mail-knowledge.sql' and ids[38] == '1.1.9-1.2.0/032-mail-documents.sql' and ids[39] == '1.1.9-1.2.0/033-mail-document-packages.sql' and ids[40] == '1.1.9-1.2.0/034-mail-draft-documents.sql' and ids[41] == '1.1.9-1.2.0/035-document-library.sql' and ids[42] == '1.1.9-1.2.0/036-user-operator.sql' and ids[43] == '1.1.9-1.2.0/037-page-drafts.sql' and ids[44] == '1.1.9-1.2.0/038-user-system-operator.sql', 'Actual catalog sequence')
-    published_registry = json.loads(subprocess.check_output(['git', 'show', '1.2.0:install/config/migrations/registry.json'], cwd=root))
-    check(registry['transitions'][:2] == published_registry['transitions'], 'Published 1.1.8-1.1.9 and 1.1.9-1.2.0 registry transitions unchanged')
-    for entry in later:
-        path = 'install/config/migrations/1.1.9-1.2.0/'+entry['file']
-        check(subprocess.check_output(['git', 'show', '1.2.0:'+path], cwd=root) == (root/path).read_bytes(), 'Published migration bytes preserved: '+path)
-    path = 'tools/migrations/snapshots/1.2.0.json'
-    check(subprocess.check_output(['git', 'show', '1.2.0:'+path], cwd=root) == (root/path).read_bytes(), 'Published reference unchanged: '+path)
-    # Release 1.2.1: its transition as tagged, and its snapshot (added after the tag) for exactly the tag's sources and catalog.
-    check(registry['transitions'][:3] == json.loads(subprocess.check_output(['git', 'show', '1.2.1:install/config/migrations/registry.json'], cwd=root))['transitions'], 'Published 1.2.0-1.2.1 registry transition unchanged')
-    for entry in registry['transitions'][2]['migrations']:
-        path = 'install/config/migrations/1.2.0-1.2.1/'+entry['file']
-        check(subprocess.check_output(['git', 'show', '1.2.1:'+path], cwd=root) == (root/path).read_bytes(), 'Published migration bytes preserved: '+path)
-    snapshot = json.loads((root/'tools/migrations/snapshots/1.2.1.json').read_text())
-    tagged = {name: hashlib.sha256(subprocess.check_output(['git', 'show', '1.2.1:install/config/'+name], cwd=root)).hexdigest() for name in ['structure.sql', 'data.sql']}
-    check(snapshot['id'] == 'snapshot/1.2.1' and [m['id'] for m in snapshot['migrations']] == ids[:46] and snapshot['sources'] == tagged, 'Snapshot 1.2.1 does not describe the tagged 1.2.1 sources and catalog')
-    # Release 1.2.2: its snapshot for exactly the release sources and catalog (those of the tree under test until the tag exists).
-    release = '1.2.2' if subprocess.run(['git', 'rev-parse', '--verify', '-q', '1.2.2^{commit}'], cwd=root, capture_output=True).returncode == 0 else 'HEAD'
-    snapshot = json.loads(subprocess.check_output(['git', 'show', release+':tools/migrations/snapshots/1.2.2.json'], cwd=root))
-    tagged = {name: hashlib.sha256(subprocess.check_output(['git', 'show', release+':install/config/'+name], cwd=root)).hexdigest() for name in ['structure.sql', 'data.sql']}
-    check(snapshot['id'] == 'snapshot/1.2.2' and [m['id'] for m in snapshot['migrations']] == ids[:50] and snapshot['sources'] == tagged, 'Snapshot 1.2.2 does not describe the 1.2.2 sources and catalog')
-    check(json.loads(subprocess.check_output(['git', 'show', release+':install/config/migrations/registry.json'], cwd=root))['transitions'][:4] == registry['transitions'][:4], 'Published 1.2.1-1.2.2 registry transition unchanged')
-    released_registry = json.loads(subprocess.check_output(['git', 'show', '1.1.9:install/config/migrations/registry.json'], cwd=root))
-    check(registry['transitions'][0] == released_registry['transitions'][0] and len(released_registry['transitions']) == 1, 'Published 1.1.8-1.1.9 registry transition unchanged')
-    for entry in entries:
-        path = 'install/config/migrations/1.1.8-1.1.9/'+entry['file']
-        check(subprocess.check_output(['git', 'show', '1.1.9:'+path], cwd=root) == (root/path).read_bytes(), 'Published migration bytes preserved: '+path)
-    for path in ['tools/migrations/snapshots/1.1.9.json', 'tools/migrations/baseline-1.1.8.json']:
-        check(subprocess.check_output(['git', 'show', '1.1.9:'+path], cwd=root) == (root/path).read_bytes(), 'Published reference unchanged: '+path)
-    for entry in entries[:5]:
-        path = 'install/config/migrations/1.1.8-1.1.9/'+entry['file']
-        original = subprocess.check_output(['git', 'show', '9a4be649:'+path], cwd=root)
-        check(original == (root/path).read_bytes(), 'Existing migration bytes preserved: '+path)
-    released_update = subprocess.check_output(['git', 'show', '1.1.8:install/config/update-1.1.7-1.1.8.sql'], cwd=root)
-    check((root/'install/config/update-1.1.7-1.1.8.sql').read_bytes() == released_update, 'Historical upgrade exactly matches published release bytes')
-    original_registry = json.loads(subprocess.check_output(['git', 'show', '9a4be649:install/config/migrations/registry.json'], cwd=root))
-    check(entries[:5] == original_registry['transitions'][0]['migrations'], 'Existing registry entries unchanged')
-    selection_path = 'install/config/migrations/1.1.8-1.1.9/006-product-selection.sql'
-    check(subprocess.check_output(['git', 'show', '97390383:'+selection_path], cwd=root) == (root/selection_path).read_bytes(), 'Migration 006 bytes preserved')
-    check(entries[:6] == json.loads(subprocess.check_output(['git', 'show', '97390383:install/config/migrations/registry.json'], cwd=root))['transitions'][0]['migrations'], 'Registry entries 001-006 unchanged')
+    # Published bytes, registry prefixes, snapshot references and bundles: tests/install/catalog-static.py (stage 1).
 
     def actual(count=len(ids)):
         transitions = []
