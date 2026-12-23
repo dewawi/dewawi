@@ -106,7 +106,7 @@ $adapter->insert('media', ['parentid' => $id, 'module' => 'items', 'controller' 
 	}
 }, 1);
 $preview = $import->process($imagesBook, $map);
-checkImport($preview['summary']['oldImages'] === 10 && $preview['summary']['imageLists'] === 1 && $preview['summary']['removedOptions'] === 1 && $preview['summary']['removedAttributes'] === 1, 'Replacement/deletion preview incorrect');
+checkImport($preview['summary']['oldImages'] === 2 && $preview['summary']['imageLists'] === 1 && $preview['summary']['removedOptions'] === 1 && $preview['summary']['removedAttributes'] === 1, 'Replacement/deletion preview incorrect');
 $import->process($imagesBook, $map, $preview['fingerprint']);
 checkImport(count($mediaDb->getMediaByContext('items', 'item', $id, 'image')) === 8 && count($mediaDb->getMediaByContext('items', 'item', $id, 'download')) === 1 && is_file($images.'/10.png'), 'Workbook image replacement or downloads incorrect');
 checkImport(count($optionDb->getPositions($id)) === 1 && count($attributeDb->getPositions($id)) === 1 && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE parentid = ? AND deleted = 1', [$id]) > 0, 'Lists were not replaced or history lost');

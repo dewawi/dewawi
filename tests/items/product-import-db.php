@@ -82,7 +82,8 @@ for($i = 1; $i <= 10; $i++) {
 }
 file_put_contents($downloads.'/manual.pdf', '%PDF-test');
 $adapter->insert('media', ['parentid' => 50, 'module' => 'items', 'controller' => 'item', 'type' => 'download', 'url' => 'old.pdf', 'clientid' => 7]);
-$adapter->insert('media', ['parentid' => 50, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => 'foreign.png', 'clientid' => 8]);
+// Another tenant's row with the same parent and a URL the import keeps and reorders.
+$adapter->insert('media', ['parentid' => 50, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => '2.png', 'title' => 'Fremd', 'ordering' => 9, 'clientid' => 8]);
 $mediaBefore = $adapter->fetchAll('SELECT * FROM media ORDER BY id');
 productCsv($itemDb, "sku;title;extra\nPRODUCT;Changed;technical\n");
 checkImport($mediaBefore === $adapter->fetchAll('SELECT * FROM media ORDER BY id') && $itemDb->getItem(50)['price'] === '20.0000', 'Omitted fields/media changed');
@@ -116,13 +117,33 @@ $mediaDb = new Application_Model_DbTable_Media();
 checkImport(count($mediaDb->getMediaByContext('items', 'item', 50, 'image')) === 8 && count($mediaDb->getMediaByContext('items', 'item', 50, 'download')) === 1, 'Ten images did not become eight independently of downloads');
 productCsv($itemDb, $eight);
 checkImport(count($mediaDb->getMediaByContext('items', 'item', 50, 'image')) === 8, 'Repeated image replacement duplicated active rows');
+// A file that stays listed keeps its row with description and target; only title and order change, unlisted rows are soft-deleted.
+$adapter->update('media', ['description' => 'Kept description', 'target' => 'https://example.invalid/kept'], ["parentid = 50", "clientid = 7", "type = 'image'", "url = '2.png'", 'deleted = 0']);
+$imageRows = static fn(): array => array_column($adapter->fetchAll("SELECT * FROM media WHERE parentid = 50 AND clientid = 7 AND type = 'image' ORDER BY id"), null, 'id');
+$imagesBefore = $imageRows();
+$activeBefore = array_column(array_filter($imagesBefore, static fn(array $row): bool => !(int)$row['deleted']), 'id', 'url');
+$kept = "sku;image1url;image1title;image2url\nPRODUCT;2.png;Front;1.png\n";
+productCsv($itemDb, $kept);
+$imagesAfter = $imageRows();
+$active = array_values(array_filter($imagesAfter, static fn(array $row): bool => !(int)$row['deleted']));
+checkImport(array_keys($imagesAfter) === array_keys($imagesBefore) && array_column($active, 'id', 'url') === ['1.png' => $activeBefore['1.png'], '2.png' => $activeBefore['2.png']], 'Media replacement recreated rows that stayed listed');
+$front = $imagesAfter[$activeBefore['2.png']];
+checkImport($front['description'] === 'Kept description' && $front['target'] === 'https://example.invalid/kept' && $front['title'] === 'Front' && (int)$front['ordering'] === 1 && (int)$imagesAfter[$activeBefore['1.png']]['ordering'] === 2, 'Media replacement lost description, target, title or order');
+checkImport(count(array_filter($imagesAfter, static fn(array $row): bool => (int)$row['deleted'] && !(int)$imagesBefore[$row['id']]['deleted'])) === 6 && is_file($images.'/8.png'), 'Unlisted media were not soft-deleted or their files were removed');
+$mediaRows = $adapter->fetchAll('SELECT * FROM media ORDER BY id');
+productCsv($itemDb, "sku;title;image1url;image1title;image2url\nPRODUCT;Media kept;2.png;Front;1.png\n");
+checkImport($itemDb->getItem(50)['title'] === 'Media kept' && $adapter->fetchAll('SELECT * FROM media ORDER BY id') === $mediaRows, 'Updating an item rewrote its unchanged media');
+$writes = $adapter->writes;
+checkImport(productCsv($itemDb, $kept)['unchanged'] === 1 && $adapter->writes === $writes, 'Identical media re-import wrote data');
+productCsv($itemDb, "sku;title\nPRODUCT;Changed\n");
+productCsv($itemDb, $eight);
 productCsv($itemDb, "sku;media1url;media1title\nPRODUCT;manual.pdf;#sku# manual\n");
 checkImport(count($mediaDb->getMediaByContext('items', 'item', 50, 'image')) === 8 && $mediaDb->getMediaByContext('items', 'item', 50, 'download')[0]['title'] === 'PRODUCT manual', 'Downloads changed images or placeholders');
 foreach(["sku;image1url\nPRODUCT;missing.png\n", "sku;image1url\nPRODUCT;../downloads/manual.pdf\n", "sku;image1title\nPRODUCT;orphan\n", "sku;image1url;image2url\nPRODUCT;1.png;1.png\n"] as $csv) invalidProduct($itemDb, $csv, 'invalid image list');
 symlink($downloads.'/manual.pdf', $images.'/escape.png');
 invalidProduct($itemDb, "sku;image1url\nPRODUCT;escape.png\n", 'media symlink escape');
-// The failing list differs from the stored one, so the import has to replace it.
-productFailure($itemDb, str_replace(';1.png;2.png;', ';2.png;1.png;', $eight), "CREATE TRIGGER product_import_failure BEFORE INSERT ON media FOR EACH ROW BEGIN IF NEW.url = '3.png' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'media failure'; END IF; END");
+// The failing list reorders the stored rows; the failure hits the second update after the first one was written.
+productFailure($itemDb, str_replace(';1.png;2.png;', ';2.png;1.png;', $eight), "CREATE TRIGGER product_import_failure BEFORE UPDATE ON media FOR EACH ROW BEGIN IF NEW.url = '1.png' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'media failure'; END IF; END");
 productCsv($itemDb, "sku;image1url\nPRODUCT;\n");
 checkImport(count($mediaDb->getMediaByContext('items', 'item', 50, 'image')) === 0 && count($mediaDb->getMediaByContext('items', 'item', 50, 'download')) === 1 && is_file($images.'/10.png'), 'Explicit empty image list or physical file preservation failed');
 productCsv($itemDb, "sku;media1url\nPRODUCT;\n");
@@ -233,7 +254,8 @@ invalidProduct($itemDb, "sku;ebayuserid\nPRODUCT;foreign-ebay\n", 'foreign eBay 
 $ebayBefore = $adapter->fetchAll('SELECT * FROM ebaylisting ORDER BY id');
 productCsv($itemDb, "sku;ebayuserid\nPRODUCT;\n");
 checkImport($adapter->fetchAll('SELECT * FROM ebaylisting ORDER BY id') === $ebayBefore, 'Blank optional eBay account changed an existing listing');
-productFailure($itemDb, "sku;shopid;shopcatid;image1url;ebayuserid\nPRODUCT;1;100;1.png;0\n", "CREATE TRIGGER product_import_failure BEFORE INSERT ON media FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'combined media failure'");
+// The stored list holds only 1.png, so 2.png has to be inserted after the shop and eBay changes.
+productFailure($itemDb, "sku;shopid;shopcatid;image1url;ebayuserid\nPRODUCT;1;100;2.png;0\n", "CREATE TRIGGER product_import_failure BEFORE INSERT ON media FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'combined media failure'");
 checkImport((int)$adapter->fetchOne('SELECT COUNT(*) FROM ebaylisting WHERE itemid = 50 AND deleted = 0') === 0, 'Explicit eBay removal failed');
 productFailure($itemDb, "sku;shopid;shopcatid\nFAIL-SLUG;1;101\n", "CREATE TRIGGER product_import_failure BEFORE INSERT ON slug FOR EACH ROW BEGIN IF NEW.controller = 'item' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'slug failure'; END IF; END");
 
@@ -343,5 +365,5 @@ foreach(['initial', 'repeat'] as $phase) {
 	printf("LOAD %s: 12000 options, %.3fs, peak %.1f MiB, %d reads, %d writes\n", $phase, $elapsed, memory_get_peak_usage(true) / 1048576, $readCount, $adapter->writes - $writes);
 }
 checkImport($adapter->fetchAll('SELECT * FROM salesorderpos') === $history && $adapter->fetchRow('SELECT * FROM item WHERE id = 51') === $untouched, 'Document history or absent item changed');
-checkImport((int)$adapter->fetchOne('SELECT COUNT(*) FROM media WHERE clientid = 8 AND deleted = 0') === 1, 'Foreign media changed');
+checkImport($adapter->fetchAll('SELECT url, title, ordering, deleted FROM media WHERE clientid = 8') === [['url' => '2.png', 'title' => 'Fremd', 'ordering' => '9', 'deleted' => '0']], 'Foreign media changed');
 echo "PASS: $checks product CSV validation, replacement, rollback, identity and load checks (+ $attributeChecks attribute checks)\n";

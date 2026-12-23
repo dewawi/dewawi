@@ -11,6 +11,10 @@ ersten Migration.
 - Artikel: Das Feld *Bestand* im Reiter *Details* zeigt wieder den physischen Lagerbestand des Artikels als
   Summe über alle Lager seines Mandanten, in der Bearbeitung und in der Leseansicht; seit 1.1.6 blieb es leer. Das
   Feld ist nur lesbar, der Bestand ändert sich weiter nur über Lagerbewegungen.
+- Artikelimport (CSV und Excel): Bilder und Downloads, die beim Ersetzen der Liste weiter aufgeführt sind,
+  behalten ihren Eintrag samt Beschreibung und Ziel; aktualisiert werden nur Titel und Reihenfolge. Nicht mehr
+  aufgeführte Einträge werden wie bisher ausgeblendet, die Dateien bleiben erhalten. Die Excel-Vorschau zählt nur
+  noch die tatsächlich entfallenden Zuordnungen.
 
 ### Sicherheit
 

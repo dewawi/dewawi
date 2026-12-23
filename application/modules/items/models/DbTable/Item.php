@@ -247,10 +247,20 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				$shopId = !empty($shop['shopcatid']) ? (int)$shop['shopid'] : 0;
 				$slugDb->saveSlug('shops', 'item', $shopId, (int)($shop['shopcatid'] ?? 0), $id, !$slug || empty($slug['slug']) ? $data['sku'] : null);
 			}
+			// A file that stays listed keeps its row with id, description and target; unlisted rows are only soft-deleted.
 			foreach($media as $type => $entries) {
-				$where = ['parentid = ?' => $id, 'module = ?' => 'items', 'controller = ?' => 'item', 'type = ?' => $type, 'clientid = ?' => $clientId, 'deleted = ?' => 0];
-				$mediaDb->update(['deleted' => 1], $where);
-				foreach($entries as $entry) $mediaDb->create($entry + ['parentid' => $id, 'module' => 'items', 'controller' => 'item', 'type' => $type]);
+				$stored = $obsolete = [];
+				foreach($mediaDb->getMediaByContext('items', 'item', $id, $type) as $row) {
+					if(isset($stored[$row['url']])) $obsolete[] = $row;
+					else $stored[$row['url']] = $row;
+				}
+				foreach($entries as $entry) {
+					$row = $stored[$entry['url']] ?? null;
+					unset($stored[$entry['url']]);
+					if(!$row) $mediaDb->create($entry + ['parentid' => $id, 'module' => 'items', 'controller' => 'item', 'type' => $type]);
+					elseif((string)$row['title'] !== (string)$entry['title'] || (int)$row['ordering'] !== (int)$entry['ordering']) $mediaDb->updateById((int)$row['id'], ['title' => $entry['title'], 'ordering' => $entry['ordering']]);
+				}
+				foreach(array_merge(array_values($stored), $obsolete) as $row) $mediaDb->updateById((int)$row['id'], ['deleted' => 1]);
 				$result['replaced']++;
 			}
 			if($listing !== null) {

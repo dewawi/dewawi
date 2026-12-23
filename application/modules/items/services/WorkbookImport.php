@@ -223,7 +223,8 @@ class Items_Service_WorkbookImport
 			if($plan && $plan['unchanged']) continue;
 			foreach($media as $type => $entries) {
 				$result[$type === 'image' ? 'imageLists' : 'downloadLists']++;
-				if($item) $result[$type === 'image' ? 'oldImages' : 'oldDownloads'] += (int)$this->adapter->fetchOne('SELECT COUNT(*) FROM media WHERE parentid = ? AND clientid = ? AND module = ? AND controller = ? AND type = ? AND deleted = 0', [$item['id'], $this->clientId, 'items', 'item', $type]);
+				// Files that stay listed keep their rows; only the dropped assignments are counted.
+				if($item) $result[$type === 'image' ? 'oldImages' : 'oldDownloads'] += count(array_diff($this->adapter->fetchCol('SELECT url FROM media WHERE parentid = ? AND clientid = ? AND module = ? AND controller = ? AND type = ? AND deleted = 0', [$item['id'], $this->clientId, 'items', 'item', $type]), array_column($entries, 'url')));
 			}
 		}
 		$plan = $this->attributes->previewImport($attributes);
