@@ -60,8 +60,37 @@ the update page requires the reconciliation in [sql-migration-reconciliation.md]
 
 ## Verification
 
-All tests run on disposable local servers with synthetic data; no test is skipped or weakened. The results of
-the release acceptance on the final commit are recorded here before the tag.
+All tests ran on disposable local servers with synthetic data. No test was weakened to pass.
+
+Acceptance commits, all on `master`:
+
+| Commit | Content | Kind |
+|---|---|---|
+| `1705acf6` | acceptance base A | — |
+| `165392b2` | calendar and contact map test fixtures load services and helpers | test only |
+| `959932e0` | version 1.2.2, snapshot reference, release documentation | release |
+| `d49bb4c8` | export description texts kept in both catalogues | product (translations) |
+| `28090c5c` | dashboard button expectations match view and PDF actions | test only |
+| `1ca4ca48` | process notes stay wide beside the next step column | product (CSS) |
+| `8ee18f9b` | item status beside the title, plain title in the export | product (item list) |
+| this commit | verification results | documentation |
+
+Results:
+
+| Check | Commit | Result |
+|---|---|---|
+| Full acceptance, 331 suite runs | `1705acf6` | every failure classified: real regressions fixed by the commits above; the rest exist unchanged at 1.2.1 or are suites that need a driver |
+| Security block: stored output, HTML sanitizer, shop checkout, authentication, tenant access, CSRF, session, canonical routes | `165392b2` | PASS (55, 13102, 1355, 1779, 168, 138, 38, 4509 + 451 checks) |
+| Snapshot `1.2.2` generated twice from separate clones | `959932e0` | identical, SHA-256 `5df797af91851aa2e48f9a2d738471c913c856a7ead4a97f67575fc847146d6f`, 182 tables, 50 migrations |
+| Migrations, import, M2G database update | `8ee18f9b` | PASS on MariaDB 10.5.29, 10.6.21, 10.11.14 and 11.4.5 (652 migration checks, 66 import checks; 3290–3309 update checks) |
+| Browser update, storage, hosting, configuration, shop integration, version display | `8ee18f9b` | PASS (100, 100, 100, 176, 178, 342) |
+| Release-dependent UI, translations, export, items, processes, lists, configuration security | `8ee18f9b` | PASS, 31 of 37 runs; the other six are format-only results, a suite run by its driver, and the pre-existing translation harness residues |
+| Fresh installation from the source archive with the real installer | `8ee18f9b` | PASS (45 checks) |
+| Terminal upgrade from the 1.1.9 and 1.2.0 packages and from 1.2.0 via 1.2.1 code on four MariaDB versions, and from the local 1.2.1 package | `8ee18f9b` | 13 of 13 PASS; schema equal to a fresh installation in every run |
+
+Pre-existing at 1.2.1 and unchanged: the translation acceptance fixture (`tests/translations/acceptance.py`), the
+T2B browser stage and a direct error-handling call inside `tests/translations/acceptance-suites.py`, and the
+hard-coded text classification (`tests/translations/classify-hardcodes.py`).
 
 ## Known limitations
 
