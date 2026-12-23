@@ -415,6 +415,8 @@
 	'ADMIN_CREATE_EXPORT_FILE' => 'Create Export File',
 	'ADMIN_EXPORT_CSV' => 'CSV-Export',
 	'ADMIN_EXPORT_SQL' => 'SQL-Export',
+	'ADMIN_EXPORT_CSV_DESCRIPTION' => 'Export data as CSV files',
+	'ADMIN_EXPORT_SQL_DESCRIPTION' => 'Export data as SQL files',
 	'ADMIN_EXPORT_GOBD' => 'GoBD export',
 	'ADMIN_FROM' => 'From',
 	'ADMIN_TO' => 'To',

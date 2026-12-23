@@ -602,6 +602,8 @@
 	'ADMIN_CREATE_EXPORT_FILE' => 'Export-Datei erstellen',
 	'ADMIN_EXPORT_CSV' => 'CSV-Export',
 	'ADMIN_EXPORT_SQL' => 'SQL-Export',
+	'ADMIN_EXPORT_CSV_DESCRIPTION' => 'Daten als CSV-Datei exportieren',
+	'ADMIN_EXPORT_SQL_DESCRIPTION' => 'Daten als SQL-Datei exportieren',
 	'ADMIN_FILE_NAME' => 'Dateiname',
 	'ADMIN_FILE_CREATED' => 'Erstellungsdatum',
 	'ADMIN_FILE_SIZE' => 'Dateigröße',
