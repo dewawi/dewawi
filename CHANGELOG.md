@@ -132,6 +132,10 @@ ersten Migration eröffnet.
 - Kampagnen: Kampagnen über den automatischen Versand blieben auf Datenbankservern mit Standardeinstellung
   (Strict-Mode) ohne Hinweis stehen; seit 1.1.7. Ihre Nachrichten werden jetzt wieder gespeichert und verschickt;
   bereits gespeicherte Nachrichten bleiben unverändert.
+- Preisregeln mit Unterkategorien gelten in Artikel- und Preislisten wieder, und zwar für alle Unterkategorien in
+  allen Zweigen und Ebenen; eine inaktive Kategorie beendet den Weg nach unten, eine im Kreis gespeicherte
+  Kategoriestruktur wird sicher abgefangen. Die angezeigten Preise dieser Listen können sich dadurch ändern.
+  Bestehende Belege und gespeicherte Positionspreise werden nicht neu berechnet.
 
 ### Sicherheit
 

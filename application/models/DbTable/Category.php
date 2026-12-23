@@ -113,6 +113,8 @@ class Application_Model_DbTable_Category extends DEEC_Model_DbTable_Entity
 			return $cache[$id] = $title;
 		}
 
+		// A category tree saved with a loop ends the path at the category met again.
+		$cache[$id] = $title;
 		$parentPath = $this->buildBreadcrumb($pid, $byId, $cache, $sep);
 		return $cache[$id] = ($parentPath !== '' ? ($parentPath . $sep) : '') . $title;
 	}
