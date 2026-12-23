@@ -345,10 +345,13 @@ with tempfile.TemporaryDirectory(prefix='dewawi-migrations-') as directory:
         check('unsupported_sql_directive' in cli('partial', 'apply', success=False).stderr, 'Executable comments rejected')
         catalog([('1.1.8', '1.1.9', [('001-unsafe.sql', '/*M!100100 CREATE TABLE m1_unsafe(id int) */;', [])])])
         check('unsupported_sql_directive' in cli('partial', 'apply', success=False).stderr, 'MariaDB executable comments rejected')
-        # IF [NOT] EXISTS would skip an existing object silently and ADD (...) hides its columns from the check before the start.
-        for unsafe in ('ALTER TABLE shop ADD COLUMN IF NOT EXISTS m1_unsafe int;', 'ALTER TABLE shop DROP COLUMN IF EXISTS albisfeenet;', 'ALTER TABLE shop ADD (m1_unsafe int, m1_other int);'):
+        # IF [NOT] EXISTS in DDL would skip an existing or missing object silently, ADD (...) hides its columns from the check before
+        # the start, and a foreign key added without its constraint name cannot be checked there.
+        for unsafe in ('ALTER TABLE shop ADD COLUMN IF NOT EXISTS m1_unsafe int;', 'ALTER TABLE shop DROP COLUMN IF EXISTS albisfeenet;', 'ALTER TABLE shop ADD (m1_unsafe int, m1_other int);',
+                       'CREATE INDEX IF NOT EXISTS m1_unsafe ON shop (id);', 'CREATE UNIQUE INDEX IF NOT EXISTS m1_unsafe ON shop (id);', 'DROP INDEX IF EXISTS m1_unsafe ON shop;', 'DROP TABLE IF EXISTS m1_unsafe;',
+                       'ALTER TABLE shop ADD FOREIGN KEY (id) REFERENCES shop (id);', 'ALTER TABLE shop ADD FOREIGN KEY m1_unsafe (id) REFERENCES shop (id);', 'ALTER TABLE shop ADD CONSTRAINT FOREIGN KEY (id) REFERENCES shop (id);'):
             catalog([('1.1.8', '1.1.9', [('001-unsafe.sql', unsafe, [])])])
-            check('unsupported_migration_statement' in cli('partial', 'apply', success=False).stderr, 'Skipping or grouped ALTER clauses rejected before execution: '+unsafe)
+            check('unsupported_migration_statement' in cli('partial', 'apply', success=False).stderr, 'Skipping, grouped or unnamed DDL rejected before execution: '+unsafe)
         # An existing index of CREATE INDEX blocks before the first statement; CREATE TABLE IF NOT EXISTS stays readable.
         catalog(); create('index_exists'); cli('index_exists', 'baseline')
         sql('CREATE INDEX m1_probe ON shop (id)', 'index_exists'); before = sql('SELECT * FROM dewawi_schema_migration ORDER BY migration_id', 'index_exists').stdout

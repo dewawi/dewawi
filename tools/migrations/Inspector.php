@@ -99,8 +99,10 @@ class DewawiMigrationInspector
             // No session/transaction/lock manipulation or stored programs in versioned files.
             // Comments are retained for execution; the prefix check uses the stripped copy only.
             if (!preg_match('/^(?:CREATE\s+(?:TABLE|(?:UNIQUE\s+)?INDEX)|ALTER\s+TABLE|DROP\s+(?:TABLE|INDEX)|INSERT\s+INTO|UPDATE|DELETE\s+FROM|RENAME\s+TABLE)\b/i', $statement) || stripos($sql, self::HISTORY) !== false || stripos($sql, 'dewawi_system_update') !== false) throw new DewawiMigrationException('unsupported_migration_statement');
-            // IF [NOT] EXISTS would silently skip an existing object, and ADD (...) hides its columns from the check before the start.
-            if (preg_match('/^ALTER\s+TABLE\b/i', $statement) && preg_match('/\bIF\s+(?:NOT\s+)?EXISTS\b|\bADD\s+(?:COLUMN\s+)?\(/i', $statement)) throw new DewawiMigrationException('unsupported_migration_statement');
+            // In DDL, IF [NOT] EXISTS would silently skip an existing or missing object (CREATE TABLE is checked before the start),
+            // ADD (...) hides its columns from that check, and a foreign key added without its constraint name could not be checked.
+            if (preg_match('/^(?:CREATE|ALTER|DROP)\b/i', $statement) && preg_match('/\bIF\s+(?:NOT\s+)?EXISTS\b/i', preg_replace('/^CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\b/i', '', $statement))
+                || preg_match('/^ALTER\s+TABLE\b/i', $statement) && preg_match('/\bADD\s+(?:COLUMN\s+)?\(|\bADD\s+(?:CONSTRAINT\s+)?FOREIGN\s+KEY\b/i', $statement)) throw new DewawiMigrationException('unsupported_migration_statement');
             $result[] = $query['query'];
         }
         return $result;

@@ -65,6 +65,10 @@ ersten Migration.
 - Website: Strukturierte Daten für Suchmaschinen (Produkt, Breadcrumb, Organisation) bleiben auch bei Namen mit
   Zeichen wie `<!--`, `</script>` oder `&` gültig. Bisher konnte ein solcher Produktname den Rest der Seite für den
   Browser verschlucken. Ungültige Zeichenfolgen werden ersetzt, statt die Daten zu verwerfen.
+- Datenbank-Updates: Der Migrationskatalog lehnt jetzt auch `IF [NOT] EXISTS` in `CREATE INDEX` und `DROP` sowie
+  Fremdschlüssel ab, die `ALTER TABLE` ohne Constraint-Namen hinzufügt; solche Formen könnten ein vorhandenes Objekt
+  unbemerkt überspringen; ein mit `CONSTRAINT` benannter Fremdschlüssel wird vor dem Start wie bisher auf seinen
+  Namen geprüft. Keine veröffentlichte Migration nutzt diese Formen. <!-- intern -->
 
 ### Sicherheit
 

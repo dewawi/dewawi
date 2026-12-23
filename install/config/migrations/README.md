@@ -254,8 +254,10 @@ Use ordinary semicolon-separated CREATE TABLE/INDEX, ALTER TABLE, DROP TABLE/IND
 RENAME TABLE, INSERT INTO, UPDATE and DELETE FROM statements. The installer SQL
 splitter is reused. Session changes, transaction control, stored programs,
 DELIMITER, executable comments and writes to the history table are unsupported, and
-so are `IF [NOT] EXISTS` and grouped `ADD (...)` in ALTER TABLE: they would skip an
-existing object without notice or hide its columns from the check before the start.
+so are `IF [NOT] EXISTS` in DDL (except `CREATE TABLE IF NOT EXISTS`, whose table is
+checked before the start), grouped `ADD (...)` in ALTER TABLE and foreign keys that
+ALTER TABLE adds without a constraint name: they would skip an existing or missing
+object without notice or hide it from the check before the start.
 SQL files are reviewed repository code, not untrusted user input; this prefix
 validation is not a general SQL sandbox. Keep statements scoped to the selected
 installation and preserve tenant/data/document invariants.
