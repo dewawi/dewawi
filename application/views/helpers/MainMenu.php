@@ -17,7 +17,6 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 		}
 		unset($item);
 
-		//echo $this->renderMobileDrawer($menu);
 		$reminders = Zend_Auth::getInstance()->hasIdentity() && $permission->hasPermission('calendar', 'index', 'view')
 			? $this->view->partial('partials/calendar-reminders.phtml', ['reminderUser' => Zend_Registry::get('User')]) : '';
 		echo $this->renderDesktopTopbar($menu, $reminders);
@@ -342,50 +341,6 @@ class Zend_View_Helper_MainMenu extends Zend_View_Helper_Abstract
 		}
 
 		return false;
-	}
-
-	protected function renderMobileDrawer(array $menu): string
-	{
-		$html = '';
-		$html .= '<div class="dw-mobile-nav">';
-		$html .= '<input id="doc-drawer-checkbox" class="drawer" value="On" type="checkbox">';
-		$html .= '<label for="doc-drawer-checkbox" class="dw-mobile-nav__toggle dw-btn">'.$this->view->escape($this->view->translate('NAV_MENU')).'</label>';
-		$html .= '<div class="dw-drawer-backdrop"></div>';
-		$html .= '<nav id="nav-drawer" class="dw-drawer" aria-label="'.$this->view->escape($this->view->translate('NAV_MOBILE')).'">';
-		$html .= '<div class="dw-drawer__header">';
-		$html .= '<h3 class="dw-drawer__title">'.$this->view->escape($this->view->translate('NAV_MENU')).'</h3>';
-		$html .= '<label for="doc-drawer-checkbox" class="dw-drawer__close" aria-label="'.$this->view->escape($this->view->translate('NAV_CLOSE_MENU')).'">&times;</label>';
-		$html .= '</div>';
-		$html .= '<div class="dw-drawer__body">';
-
-		foreach ($menu as $item) {
-			if (($item['type'] ?? '') === 'link') {
-				$html .= '<a class="dw-drawer__link'.($this->isItemActive($item) ? ' is-active' : '').'" href="'.$this->url($item).'">';
-				$html .= htmlspecialchars($this->getItemTitle($item));
-				$html .= '</a>';
-				continue;
-			}
-
-			$html .= '<div class="dw-drawer__section">';
-			$html .= '<div class="dw-drawer__section-title'.($this->isItemActive($item) ? ' is-active' : '').'">';
-			$html .= htmlspecialchars($this->getItemTitle($item));
-			$html .= '</div>';
-
-			foreach (($item['children'] ?? []) as $child) {
-				$isActive = $this->isActive((string)$child['module'], (string)$child['controller']);
-				$html .= '<a class="dw-drawer__sublink'.($isActive ? ' is-active' : '').'" href="'.$this->url($child).'">';
-				$html .= htmlspecialchars($this->view->translate((string)$child['label']));
-				$html .= '</a>';
-			}
-
-			$html .= '</div>';
-		}
-
-		$html .= '</div>';
-		$html .= '</nav>';
-		$html .= '</div>';
-
-		return $html;
 	}
 
 	protected function renderDesktopTopbar(array $menu, string $reminders = ''): string

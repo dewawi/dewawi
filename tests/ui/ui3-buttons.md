@@ -80,7 +80,6 @@ einheitlicher Basisstil, keine Fehlbedeutung; Umstellung ohne Nutzen für die Au
 | eBay/Shop-Konten Zeilen-„Kopieren“ | `ebay/views/scripts/{account,listing,order}/index.phtml`, `shops/views/scripts/account/index.phtml` (`Button('copy')` ohne `data-action`) | funktionslos; eBay-Views rendern zudem keine Toolbarbereiche (`$this->toolbar->save` undefiniert) | Funktionsänderung | eBay-/Shop-Views fachlich überarbeiten |
 | Admin `settings/{countries,manufacturers,paymentmethods}.phtml` | kein SettingsController | unerreichbar | – | Entfernen nach Bestätigung |
 | Mail-Modul-Views | `application/modules/mail/views` | parallel aktiv in anderer Sitzung | Konflikt | Nach deren Abschluss Standardaktionen nachziehen |
-| Mobiler Menüschalter | `MainMenu.php` | App-Shell (UI7) | – | UI7 |
 | Öffentliche Shop-/CMS-Themes, Installer, File-/MediaManager, PDF/E-Mail-Layout | außerhalb UI3 | Scope | – | eigene Aufgaben |
 | `$this->toolbarPositions->addset` in items/tasks/campaigns-Positionsviews | undefinierte Eigenschaft, rendert nichts | bestehender toter Code | – | Bereinigen |
 

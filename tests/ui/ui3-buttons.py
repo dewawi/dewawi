@@ -36,8 +36,8 @@ PAGES = {
     'items-ledger': '/items/ledger', 'items-pricerule': '/items/pricerule', 'processes': '/processes/process', 'tasks': '/tasks/task', 'campaigns': '/campaigns/campaign',
     'campaigns-edit': '/campaigns/campaign/edit/id/17', 'ebay-account': '/ebay/account', 'admin-shop': '/admin/shop', 'dashboard': '/?fixture_dashboard=all',
 }
-# Documented exceptions (tests/ui/ui3-buttons.md): Index-Apply, dashboard row actions without a contract, the app shell menu toggle.
-ALLOWED_LEGACY = "b.matches('[name=apply]') && /\\/(contacts\\/contact|items\\/(item|pricerule))$/.test(location.pathname) || location.search.includes('fixture_dashboard') && b.matches('.dw-row-actions button[name=edit],.dw-row-actions button[name=copy],.dw-row-actions button[name=pdf]') || b.matches('.dw-mobile-nav__toggle') || /\\/admin\\//.test(location.pathname) && b.matches('.dw-row-actions button[name=delete]') || /\\/processes\\/process$/.test(location.pathname) && b.matches('.dw-row-actions button[name=pdf]')"
+# Documented exceptions (tests/ui/ui3-buttons.md): Index-Apply, dashboard row actions without a contract.
+ALLOWED_LEGACY = "b.matches('[name=apply]') && /\\/(contacts\\/contact|items\\/(item|pricerule))$/.test(location.pathname) || location.search.includes('fixture_dashboard') && b.matches('.dw-row-actions button[name=edit],.dw-row-actions button[name=copy],.dw-row-actions button[name=pdf]') || /\\/admin\\//.test(location.pathname) && b.matches('.dw-row-actions button[name=delete]') || /\\/processes\\/process$/.test(location.pathname) && b.matches('.dw-row-actions button[name=pdf]')"
 METRICS = r'''
 var visible = e => { var r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && !e.closest('[hidden]'); };
 var scrolls = e => { for (var p = e.parentElement; p; p = p.parentElement) { var o = getComputedStyle(p).overflowX; if (o === 'auto' || o === 'scroll') return true; } return false; };
