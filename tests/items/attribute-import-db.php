@@ -126,7 +126,7 @@ function invalidImport(string $csv, string $message): void
 	}
 }
 
-checkImport(importText($model, importFixture()) === ['created' => 2], 'First import failed');
+checkImport(importText($model, importFixture()) === ['created' => 2, 'updated' => 0, 'unchanged' => 0, 'removed' => 0], 'First import failed');
 checkImport(count($model->getPositionsBySku('FORM_CALC')) === 2, 'First import row count differs');
 checkImport($model->getPositionsBySku('FORM_CALC')[0]['parentid'] == 0, 'Historical parent ID changed');
 importText($model, importFixture());
@@ -186,7 +186,9 @@ try {
 // Verify ordinary attributes, groups, placeholders, optional values and discount compatibility.
 $adapter->insert('itematr', ['parentid' => 10, 'atrsetid' => 0, 'sku' => 'ZCE110', 'title' => 'old', 'description' => 'replacement', 'clientid' => 7]);
 $mixed = "sku;title;value;description;set;price;dewawidiscount;quantity\nZCE110;Color;blue;#old#;Technical;12,50;10;0\nZCE110;Size;large;Size description;Dimensions;1.25;;2,5\nZCE110;Ungrouped;;;;;;\nFORM_CALC;temperaturfaktor_20 / 30;1,41;;;;;\nFORM_CALC;referenzleistung;7;ZCE110;;;;\n";
-checkImport(importText($model, $mixed)['created'] === 5, 'Mixed import row count differs');
+$result = importText($model, $mixed);
+// The FORM_CALC rows equal the stored generation and count as unchanged; the three item rows are new.
+checkImport($result['created'] === 3 && $result['updated'] === 0 && $result['unchanged'] === 2, 'Mixed import row count differs: '.json_encode($result));
 $normal = $model->getPositions(10)->toArray();
 checkImport(count($normal) === 3 && $normal[0]['description'] === 'replacement', 'Ordinary attributes or placeholders changed');
 checkImport($normal[0]['price'] === '11.2500' && $normal[0]['quantity'] === '0.0000' && $normal[1]['quantity'] === '2.5000', 'Ordinary decimals or discount changed');
@@ -391,8 +393,10 @@ $presentation->view->importError = '<script>invalid CSV</script>';
 $html = $presentation->view->render('attribute/import.phtml');
 checkImport(str_contains($html, 'role="alert"') && str_contains($html, '&lt;script&gt;invalid CSV&lt;/script&gt;') && !str_contains($html, 'role="status"'), 'Import error is unsafe or accompanied by success');
 $presentation->view->importError = null;
-$presentation->view->importResult = ['created' => 2];
+$presentation->view->mapping = ['item' => '', 'attribute' => 'attributes.csv', 'option' => ''];
+$presentation->view->workbookResult = ['newItems' => 0, 'changedItems' => 0, 'unchangedItems' => 0, 'attributes' => 2, 'options' => 0, 'attributeLists' => 1];
 $html = $presentation->view->render('attribute/import.phtml');
-checkImport(str_contains($html, '<p role="status">ITEMS_IMPORT_SUCCESS</p>') && str_contains($html, '<dt>ITEMS_EXCEL_COUNT_attributes</dt><dd>2</dd>'), 'Committed import result is missing');
+checkImport(str_contains($html, '<p role="status">ITEMS_EXCEL_SUCCESS</p>') && str_contains($html, '<dt>ITEMS_EXCEL_COUNT_attributes</dt><dd>2</dd>') && !str_contains($html, 'ITEMS_EXCEL_COUNT_newItems') && !str_contains($html, 'ITEMS_EXCEL_COUNT_options'), 'Committed import result is missing or shows areas that were not imported');
+checkImport(str_contains($html, '<strong aria-current="page">ITEMS_IMPORT_ATTRIBUTE (CSV)</strong>') && str_contains($html, 'accept=".csv"') && str_contains($html, 'name="separator"'), 'CSV import page lost its area navigation or CSV settings');
 
 echo "PASS: $checks attribute import, rollback, tenant, decimal, public Inquiry and concurrency checks\n";

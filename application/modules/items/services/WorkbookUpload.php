@@ -1,14 +1,15 @@
 <?php
 
 // The source stays in the server-side session, never in a public or user-named path.
+// Each import page keeps its own upload: the Excel import ('') and the CSV import of one area.
 class Items_Service_WorkbookUpload
 {
 	private Zend_Session_Namespace $session;
 	private array $context;
 
-	public function __construct()
+	public function __construct(string $area = '')
 	{
-		$this->session = new Zend_Session_Namespace('ItemWorkbook');
+		$this->session = new Zend_Session_Namespace('ItemWorkbook'.($area === '' ? '' : '_'.$area));
 		$this->context = [(int)Zend_Registry::get('Client')['id'], (int)Zend_Registry::get('User')['id']];
 		if(isset($this->session->upload) && ($this->session->upload['expires'] < time() || $this->session->upload['context'] !== $this->context)) $this->clear();
 	}
@@ -25,6 +26,8 @@ class Items_Service_WorkbookUpload
 	{
 		$upload = $this->session->upload;
 		if(!$upload || !hash_equals($upload['sha256'], hash('sha256', $upload['bytes']))) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
+		// A CSV file is the area's only worksheet; the posted selection never applies to it.
+		if($upload['extension'] === 'csv') return Items_Service_CsvImport::workbook($upload['bytes'], $upload['name'], $upload['separator'], $upload['enclosure'], $upload['area'], $known);
 		$path = tempnam(sys_get_temp_dir(), 'dewawi-workbook-');
 		if($path === false) throw new RuntimeException('Could not create workbook temporary file');
 		try {

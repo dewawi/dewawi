@@ -93,15 +93,17 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$adapter = $this->getAdapter();
 		$clientId = $this->getClientId();
 		$setDb = (new Items_Model_DbTable_Itematrset(['db' => $adapter]))->setClientId($clientId);
+		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'removed' => 0];
 		// All rows and item references have been checked before the first write.
 		foreach($attributes as $itemId => $itemRows) {
 			$itemId = $identities[$itemId] ?? $itemId;
 			$plan = $this->importPlan($itemId, $itemRows);
 			// An identical list keeps its rows, groups and IDs without any write.
-			if($plan['unchanged']) continue;
+			if($plan['unchanged']) { $result['unchanged'] += count($itemRows); continue; }
 			if($itemId === 0) {
-				$this->delete([$adapter->quoteInto('clientid = ?', $clientId), 'parentid = 0', $adapter->quoteInto('sku = ?', 'FORM_CALC')]);
+				$result['removed'] += $this->delete([$adapter->quoteInto('clientid = ?', $clientId), 'parentid = 0', $adapter->quoteInto('sku = ?', 'FORM_CALC')]);
 				foreach($plan['rows'] as [$row]) $this->create($row);
+				$result['created'] += count($plan['rows']);
 				continue;
 			}
 			$sets = [];
@@ -112,14 +114,16 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			}
 			foreach($plan['rows'] as [$row, $id, $current, $title]) {
 				$row['atrsetid'] = $title === '' ? 0 : $sets[$title];
-				if(!$id) $this->create($this->preparePositionData($row));
-				elseif($current['_fill'] || (int)$current['ordering'] !== $row['ordering'] || (int)$current['atrsetid'] !== $row['atrsetid']) $this->updatePosition($id, $current['_fill'] + ['ordering' => $row['ordering'], 'atrsetid' => $row['atrsetid']]);
+				if(!$id) { $this->create($this->preparePositionData($row)); $result['created']++; }
+				elseif($current['_fill'] || (int)$current['ordering'] !== $row['ordering'] || (int)$current['atrsetid'] !== $row['atrsetid']) { $this->updatePosition($id, $current['_fill'] + ['ordering' => $row['ordering'], 'atrsetid' => $row['atrsetid']]); $result['updated']++; }
+				else $result['unchanged']++;
 			}
+			$result['removed'] += count($plan['removed']);
 			$where = [$adapter->quoteInto('clientid = ?', $clientId), $adapter->quoteInto('parentid = ?', $itemId)];
 			if($plan['removed']) $this->update(['deleted' => 1], array_merge($where, [$adapter->quoteInto('id IN (?)', $plan['removed'])]));
 			if($plan['removedSets']) $setDb->update(['deleted' => 1], array_merge($where, [$adapter->quoteInto('id IN (?)', $plan['removedSets'])]));
 		}
-		return ['created' => array_sum(array_map('count', $attributes))];
+		return $result;
 	}
 
 	// Counts for the import preview: replaced lists, unchanged lists and rows that keep their ID.

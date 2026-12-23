@@ -157,42 +157,8 @@ class Items_AttributeController extends DEEC_Controller_Action
 
 	public function importAction()
 	{
-		$request = $this->getRequest();
-		$reports = new Items_Service_ImportReport($this);
-		if($reports->download()) return;
-		$form = new Items_Form_Import();
-
-		if($request->isPost()) {
-			$formData = $request->getPost();
-			if($form->isValid($formData)) {
-				$data = false;
-				$validation = new Items_Service_ImportValidation();
-				$reports->clear();
-				try {
-					$data = $form->openCsv();
-
-					$itemAttribute = new Items_Model_DbTable_Itematr();
-					$this->view->importResult = $itemAttribute->importCsv(
-						$data,
-						$formData['separator'] === 'semicolon' ? ';' : ',',
-						$formData['delimiter'] === 'single' ? "'" : '"',
-						$validation
-					);
-				} catch(Items_Service_ImportValidation $e) {
-					$reports->show($e);
-				} catch(Throwable $e) {
-					error_log('Attribute import failed: '.$e->getMessage());
-					$validation->fatal('processing');
-					$reports->show($validation);
-				} finally {
-					if(is_resource($data)) fclose($data);
-				}
-			} else {
-				$form->populate($formData);
-			}
-		}
-
-		$this->view->form = $form;
+		if((new Items_Service_ImportReport($this))->download()) return;
+		(new Items_Service_ImportPage($this, 'attribute'))->run();
 		$this->view->messages = $this->_flashMessenger->getMessages();
 	}
 }

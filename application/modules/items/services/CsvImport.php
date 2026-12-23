@@ -1,6 +1,6 @@
 <?php
 
-// Shared validation for the three legacy product CSV import paths.
+// Shared CSV reading and validation of the product imports; the import pages read a CSV file as a one-sheet workbook.
 class Items_Service_CsvImport
 {
 	const MAX_BYTES = 10240000;
@@ -11,7 +11,8 @@ class Items_Service_CsvImport
 	// Price rule actions of attribute and option rows; an empty value or 0 means no rule.
 	const PRICE_RULE_ACTIONS = ['bypercent', 'byfixed', 'topercent', 'tofixed'];
 
-	public static function read($stream, string $separator, string $enclosure, array $required, ?Items_Service_ImportValidation $validation = null): array
+	// $known matches column names regardless of case like the workbook import; $columns receives the header names.
+	public static function read($stream, string $separator, string $enclosure, array $required, ?Items_Service_ImportValidation $validation = null, ?callable $known = null, ?array &$columns = null): array
 	{
 		$ownReport = $validation === null;
 		$validation = $validation ?? new Items_Service_ImportValidation();
@@ -28,10 +29,13 @@ class Items_Service_CsvImport
 			$column = trim($column);
 			if($column === '') continue;
 			if(!mb_check_encoding($column, 'UTF-8') || strpos($column, "\0") !== false) $validation->abort('header');
+			$lower = mb_strtolower($column);
+			if($known && $lower !== $column && (in_array($lower, Items_Service_ExcelImport::CORE, true) || $known($lower))) $column = $lower;
 			if(isset($map[$column])) { $validation->add(['_line' => 1], $column, 'duplicate_header'); $headerErrors = true; }
 			$map[$column] = $index;
 		}
 		foreach($required as $field) if(!isset($map[$field])) { $validation->add(['_line' => 1], $field, 'missing_column'); $headerErrors = true; }
+		$columns = array_map('strval', array_keys($map));
 		$rows = [];
 		$line = 1;
 		$headerEnd = ftell($stream);
@@ -72,6 +76,28 @@ class Items_Service_CsvImport
 		if(!$rows) $validation->abort('empty');
 		if($ownReport) $validation->finish();
 		return $rows;
+	}
+
+	// Rows with unreadable records stay in the sheet as invalid rows; their errors block the import like unreadable cells.
+	public static function workbook(string $bytes, string $name, string $separator, string $enclosure, string $area, callable $known): array
+	{
+		$stream = fopen('php://temp', 'w+');
+		if($stream === false) throw new RuntimeException('Could not create CSV stream');
+		$validation = new Items_Service_ImportValidation();
+		try {
+			fwrite($stream, $bytes);
+			rewind($stream);
+			$rows = self::read($stream, $separator, $enclosure, Items_Service_ExcelImport::REQUIRED[$area], $validation, $known, $columns);
+		} finally { fclose($stream); }
+		$errors = array_map(static fn($error) => ['line' => $error['record'], 'field' => $error['field'], 'reason' => $error['reason']], $validation->report()['errors']);
+		$fields = array_column($errors, 'field');
+		$sheet = ['columns' => $columns, 'rows' => $rows, 'header' => 1, 'content' => true, 'errors' => $errors, 'numeric' => [], 'readable' => true, 'identities' => !in_array('', $fields, true) && !in_array(Items_Service_ExcelImport::REQUIRED[$area][0], $fields, true), 'total' => count($rows)];
+		$warnings = [];
+		foreach(Items_Service_ExcelImport::unknownColumns($columns, $rows, $area, $known) as $column) $warnings[] = ['sheet' => $name, 'column' => $column, 'message' => 'ITEMS_EXCEL_UNKNOWN_COLUMN', 'count' => 1, 'cells' => []];
+		$workbook = ['sheets' => [$name => $sheet], 'warnings' => $warnings, 'sha256' => hash('sha256', $separator.$enclosure.$bytes)];
+		$selected = array_fill_keys(array_keys(Items_Service_ExcelImport::REQUIRED), Items_Service_ExcelImport::NONE);
+		$workbook['areas'] = (new Items_Service_ExcelImport())->areas($workbook, [$area => $name] + $selected);
+		return $workbook;
 	}
 
 	public static function record($stream, string $separator, string $enclosure, int $line)

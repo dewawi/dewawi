@@ -1,13 +1,17 @@
 <?php
-$this->title = $this->translate('ITEMS_EXCEL_IMPORT');
+// The Excel workbook import and the CSV imports of one area share upload, preview and confirmation.
+$area = $this->importArea;
+$pages = ['' => 'ITEMS_EXCEL_IMPORT', 'item' => 'ITEMS_IMPORT_ITEM', 'attribute' => 'ITEMS_IMPORT_ATTRIBUTE', 'option' => 'ITEMS_IMPORT_OPTION'];
+$this->title = $this->translate($pages[(string)$area]);
 $this->headTitle($this->title);
 echo $this->Messages();
 ?>
 <p>
-	<strong><?php echo $this->escape($this->title); ?></strong> |
-	<?php foreach(['item' => 'ITEMS_IMPORT_ITEM', 'attribute' => 'ITEMS_IMPORT_ATTRIBUTE', 'option' => 'ITEMS_IMPORT_OPTION'] as $controller => $label): ?>
-	<a href="<?php echo $this->url(['module' => 'items', 'controller' => $controller, 'action' => 'import'], null, true); ?>"><?php echo $this->translate($label); ?> (CSV)</a>
-	<?php endforeach; ?>
+	<?php $links = []; foreach($pages as $page => $label):
+	$text = $this->translate($label).($page === '' ? '' : ' (CSV)');
+	if($page === (string)$area) { $links[] = '<strong aria-current="page">'.$this->escape($text).'</strong>'; continue; }
+	$links[] = '<a href="'.$this->url(['module' => 'items', 'controller' => $page === '' ? 'item' : $page, 'action' => 'import'], null, true).($page === '' ? '?format=excel' : '').'">'.$this->escape($text).'</a>';
+	endforeach; echo implode(' | ', $links); ?>
 </p>
 <?php if($this->importValidation): echo $this->render('partials/import-validation.phtml'); ?>
 <?php elseif($this->importError): ?>
@@ -32,9 +36,11 @@ echo $this->escape($error);
 <?php if($this->workbookResult): ?>
 <p role="status"><?php echo $this->translate('ITEMS_EXCEL_SUCCESS'); ?></p>
 <?php endif; ?>
-<?php $summary = $this->workbookPreview ?: $this->workbookResult; if($summary): ?>
+<?php $summary = $this->workbookPreview ?: $this->workbookResult; if($summary): $mapping = (array)$this->mapping;
+// Zero counts are shown only for the main counts of the imported areas.
+$always = array_merge(($mapping['item'] ?? '') !== '' ? ['newItems', 'changedItems', 'unchangedItems'] : [], ($mapping['attribute'] ?? '') !== '' ? ['attributes'] : [], ($mapping['option'] ?? '') !== '' ? ['options'] : []); ?>
 <dl class="form">
-<?php foreach($summary as $key => $count): if(!$count && !in_array($key, ['newItems', 'changedItems', 'unchangedItems', 'attributes', 'options'], true)) continue; ?>
+<?php foreach($summary as $key => $count): if(!$count && !in_array($key, $always, true)) continue; ?>
 	<dt><?php echo $this->translate('ITEMS_EXCEL_COUNT_'.$key); ?></dt><dd><?php echo (int)$count; ?></dd>
 <?php endforeach; ?>
 </dl>
@@ -42,6 +48,9 @@ echo $this->escape($error);
 <?php if($this->workbook): $areas = $this->workbook['areas']; $resolved = Items_Service_ExcelImport::resolved($areas); ?>
 <form method="post" action="">
 	<?php echo $this->form->import_csrf; ?>
+	<?php if($area !== null): $sheet = $this->workbook['sheets'][$this->mapping[$area]]; ?>
+	<p><?php echo $this->escape($this->mapping[$area].' · '.$this->translate('ITEMS_EXCEL_ROWS', [$sheet['total']])); ?></p>
+	<?php else: ?>
 	<dl class="form">
 	<?php foreach(Items_Service_ExcelImport::REQUIRED as $type => $required): $area = $areas[$type]; $blocking = in_array($area['state'], ['ambiguous', 'invalid'], true); ?>
 		<dt><label for="sheet-<?php echo $type; ?>"><?php echo $this->translate('ITEMS_EXCEL_AREA_'.$type); ?></label></dt>
@@ -57,8 +66,9 @@ echo $this->escape($error);
 			if(!$blocking && $area['sheet'] !== '' && isset($this->workbook['sheets'][$area['sheet']]['total'])) $state .= ' · '.$this->translate('ITEMS_EXCEL_ROWS', [$this->workbook['sheets'][$area['sheet']]['total']]);
 			echo $this->escape($state);
 		?></span></dd>
-	<?php endforeach; ?>
+	<?php endforeach; $area = null; ?>
 	</dl>
+	<?php endif; ?>
 	<?php if($this->workbookExisting || ($this->workbookPreview['newItems'] ?? 0)): ?>
 	<p><label><input type="checkbox" name="existing" value="1"<?php if($this->workbookExisting) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_EXCEL_EXISTING'); ?></label>
 	<br><small><?php echo $this->translate('ITEMS_EXCEL_EXISTING_HINT'); ?></small></p>
@@ -120,12 +130,18 @@ echo $this->escape($error);
 </form>
 <?php endif; ?>
 <?php endif; ?>
-<?php $limit = 'XLS / XLSX · '.$this->translate('ITEMS_EXCEL_MAX').' 10 MB (PHP: '.ini_get('upload_max_filesize').')'; ?>
+<?php $accept = $area === null ? '.xls,.xlsx' : '.csv'; $limit = ($area === null ? 'XLS / XLSX' : 'CSV').' · '.$this->translate('ITEMS_EXCEL_MAX').' 10 MB (PHP: '.ini_get('upload_max_filesize').')'; ?>
 <form id="upload" class="dw-filter-card dw-filter-card__body" enctype="multipart/form-data" action="" method="post">
 	<input type="hidden" name="step" value="upload">
 	<?php echo $this->FormField($this->form->getElement('import_csrf')); ?>
-	<?php if($this->form->getElement('file')): echo $this->FormField($this->form->getElement('file')->setDescription($limit)); else: ?>
-	<div class="dw-field"><label class="dw-label" for="file"><?php echo $this->translate('FILE'); ?></label><input id="file" name="file" type="file" accept=".xls,.xlsx" required aria-describedby="file-description"><div class="dw-field__description" id="file-description"><?php echo $this->escape($limit); ?></div></div>
+	<?php if($this->form->getElement('file')): echo $this->FormField($this->form->getElement('file')->setAttrib('accept', $accept)->setDescription($limit)); else: ?>
+	<div class="dw-field"><label class="dw-label" for="file"><?php echo $this->translate('FILE'); ?></label><input id="file" name="file" type="file" accept="<?php echo $accept; ?>" required aria-describedby="file-description"><div class="dw-field__description" id="file-description"><?php echo $this->escape($limit); ?></div></div>
+	<?php endif; ?>
+	<?php if($area !== null): ?>
+	<div class="dw-form-row">
+		<?php echo $this->FormField($this->form->getElement('separator'), 'dw-field--col-4'); ?>
+		<?php echo $this->FormField($this->form->getElement('delimiter'), 'dw-field--col-4'); ?>
+	</div>
 	<?php endif; ?>
 	<div class="dw-toolbar__main"><?php echo $this->FormField($this->form->getElement('submit')); ?></div>
 </form>

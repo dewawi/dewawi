@@ -47,7 +47,7 @@ class Items_Service_WorkbookImport
 				$checks[$type] = ['validation' => (new Items_Service_ImportValidation())->defer(), 'skipped' => 0];
 				$checks[$type]['validation']->setRows($rows[$type], self::IDENTITY[$type]);
 				$byLine = array_column($rows[$type], null, '_line');
-				foreach($sheets[$type]['errors'] as $error) $checks[$type]['validation']->add(($byLine[$error['line']] ?? ['_line' => $error['line']]) + [$error['field'] => ''], $error['field'], $error['reason'], ['cell' => $error['cell']] + array_intersect_key($error, ['function' => true]));
+				foreach($sheets[$type]['errors'] as $error) $checks[$type]['validation']->add(($byLine[$error['line']] ?? ['_line' => $error['line']]) + [$error['field'] => ''], $error['field'], $error['reason'], array_intersect_key($error, ['cell' => true, 'function' => true]));
 				$rows[$type] = $this->round($type, $name, $rows[$type], $sheets[$type]['numeric'], $rounded);
 			}
 			[$identities, $ambiguous, $spaced] = $this->identities($rows);

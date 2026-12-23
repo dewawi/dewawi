@@ -20,6 +20,11 @@ ersten Migration.
 
 ### Verbesserungen
 
+- Artikelimport (CSV): Die CSV-Importe für Artikel, Attribute und Optionen laufen wie der Excel-Import über
+  Hochladen, Vorschau und Bestätigung; gespeichert wird erst die bestätigte, unveränderte Vorschau in einer
+  Transaktion. Die Vorschau zählt neue, geänderte und unveränderte Artikel, Attribute und Optionen und meldet
+  Spalten, die der Import nicht kennt; Spaltennamen gelten unabhängig von Groß-/Kleinschreibung. Der Attributimport
+  meldet unveränderte Zeilen nicht mehr als angelegt ([docs/product-data/README.md](docs/product-data/README.md)).
 - Zusammenhang auf Vorgangs-, Beleg- und Aufgabenseiten, Abschnitt *Lager*: Je Artikel und Lager stehen jetzt
   Bestand, reservierte und freie Menge, der Bedarf des Vorgangs, bestätigte und geplante Zuläufe sowie bereits
   erhaltene Teilmengen, mit denselben Werten wie im Reiter *Bestand & Verfügbarkeit* des Artikels. Fehlmenge und
@@ -133,6 +138,15 @@ ersten Migration.
   Formulare, Ereignis-Attribute und `javascript:`-Links werden entfernt. Beschreibung und Shop-Texte folgen dabei den
   Regeln der Website; eBay- und Herstellerbeschreibung behalten zusätzlich Tabellen und Bilder mit `https`-Adresse.
   Bilder über `http`, `data:` oder relative Pfade außerhalb der Medienverwaltung entfallen.
+
+### Upgrade-Hinweise
+
+- Artikelimport (CSV): Das Hochladen einer CSV-Datei speichert nicht mehr sofort, sondern zeigt die Vorschau; erst
+  *Import bestätigen* speichert. Wie im Excel-Import behalten leere Preis-, Einkaufspreis- und Steuerzellen den
+  gespeicherten Wert (Preis und Einkaufspreis lassen sich in der Vorschau ausdrücklich leeren), und eine neue
+  Artikelnummer braucht einen Titel. *Nur bestehende Artikel aktualisieren* steht jetzt in der Vorschau.
+- Skripte, die das CSV-Importformular mit Anmeldung nachbilden, sind keine unterstützte Schnittstelle: Ein solcher
+  Aufruf erzeugt nur noch eine Vorschau und speichert nichts. <!-- betrieb -->
 
 ## 1.2.2 – 23.12.2026
 

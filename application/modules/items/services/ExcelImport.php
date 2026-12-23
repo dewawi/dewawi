@@ -179,14 +179,22 @@ class Items_Service_ExcelImport
 		return $m[1].substr($digits, 0, $point).'.'.substr($digits, $point);
 	}
 
-	// Unknown columns are reported once with their header cell; item columns used as #placeholders# are known.
+	// Unknown columns are reported once with their header cell.
 	private function unknown(array &$warnings, array $sheet, string $type, string $name, array $header): void
 	{
-		foreach($header['columns'] as $index => $column) {
-			if(($this->known)($column, $type)) continue;
-			if($type === 'item') foreach($sheet['rows'] as $row) foreach($row as $value) if(is_string($value) && str_contains($value, '#'.$column.'#')) continue 3;
-			self::warn($warnings, $name, $column, Coordinate::stringFromColumnIndex($index).$header['line'], 'ITEMS_EXCEL_UNKNOWN_COLUMN');
+		foreach(self::unknownColumns($header['columns'], $sheet['rows'], $type, $this->known) as $index => $column) self::warn($warnings, $name, $column, Coordinate::stringFromColumnIndex($index).$header['line'], 'ITEMS_EXCEL_UNKNOWN_COLUMN');
+	}
+
+	// Columns that no import of the area reads; item columns used as #placeholders# are known.
+	public static function unknownColumns(array $columns, array $rows, string $type, callable $known): array
+	{
+		$result = [];
+		foreach($columns as $index => $column) {
+			if($known($column, $type)) continue;
+			if($type === 'item') foreach($rows as $row) foreach($row as $value) if(is_string($value) && str_contains($value, '#'.$column.'#')) continue 3;
+			$result[$index] = $column;
 		}
+		return $result;
 	}
 
 	private function checkZip(string $path): void

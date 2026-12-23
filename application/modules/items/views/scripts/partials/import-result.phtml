@@ -1,9 +1,0 @@
-<?php
-// Result of a committed CSV import: counts with the labels of the workbook import; empty optional counts are hidden.
-?>
-<p role="status"><?php echo $this->translate('ITEMS_IMPORT_SUCCESS'); ?></p>
-<dl class="form">
-<?php foreach($this->labels as $key => $label): if(!isset($this->result[$key]) || (!$this->result[$key] && !in_array($key, $this->always, true))) continue; ?>
-	<dt><?php echo $this->translate($label); ?></dt><dd><?php echo (int)$this->result[$key]; ?></dd>
-<?php endforeach; ?>
-</dl>

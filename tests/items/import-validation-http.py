@@ -22,9 +22,9 @@ def run(opener, base, get, post, socket_path):
     identifiers = ['=SUM(1,1)', '+SUM(1,1)', '-SUM(1,1)', '@SUM(1,1)', '\t=SUM(1,1)', '\r=SUM(1,1)', '\n=SUM(1,1)', '\ufeff=SUM(1,1)']
     stream = io.StringIO(newline='')
     writer = csv.writer(stream, delimiter=';', lineterminator='\n')
-    writer.writerow(['sku', 'price'])
+    writer.writerow(['sku', 'title', 'price'])
     for index in range(130):
-        writer.writerow([identifiers[index] if index < len(identifiers) else f'REPORT-HTTP-{index}', '=1+1' if index % 2 else '<img src=x onerror=alert(1)>'])
+        writer.writerow([identifiers[index] if index < len(identifiers) else f'REPORT-HTTP-{index}', 'Report item', '=1+1' if index % 2 else '<img src=x onerror=alert(1)>'])
     source = stream.getvalue().encode()
 
     def download(url, client=opener, headers=None):
@@ -34,11 +34,12 @@ def run(opener, base, get, post, socket_path):
         except urllib.error.HTTPError as error:
             return error.code, error.read(), error.headers
 
-    for locale, rejected, incomplete in [('en_US', 'No records were saved', 'incomplete'), ('de_DE', 'keine Datensätze gespeichert', 'unvollständig')]:
+    for locale, rejected, incomplete, failed in [('en_US', 'No records were saved', 'incomplete', 'Nothing was saved'), ('de_DE', 'keine Datensätze gespeichert', 'unvollständig', 'Es wurde nichts gespeichert')]:
         token = get('item')['token']
         result = post('item?locale=' + locale, token, [('file', 'errors.csv', source)])
         report = result['report']
-        assert report['complete'] and report['total'] == 130 and report['checked'] == 130 and report['affected'] == 130 and report['errorCount'] == 130 and report['saved'] == 0, report
+        # Each row has exactly one error: a malformed SKU, or else the dangerous price value.
+        assert report['complete'] and report['total'] == 130 and report['checked'] == 130 and report['affected'] == 130 and report['errorCount'] == 130 and report['saved'] == 0, {key: value for key, value in report.items() if key not in ('errors', 'groups')}
         assert len(report['errors']) == 100 and result['html'].count('<li>') == 100, 'HTML report is unbounded'
         report_html = result['html'].split('</section>', 1)[0]
         assert rejected in report_html and '&lt;img' in report_html and '<img' not in report_html and 'ITEMS_IMPORT_' not in report_html, (locale, result['error'])
@@ -47,8 +48,9 @@ def run(opener, base, get, post, socket_path):
         status, contents, headers = download(url)
         assert status == 200 and 'attachment' in headers['Content-Disposition'] and 'no-store' in headers['Cache-Control'] and headers['X-Content-Type-Options'] == 'nosniff', headers
         rows = list(csv.reader(io.StringIO(contents.decode('utf-8-sig')), delimiter=';'))
-        assert len(rows) == 137 and all(row[4].startswith("'=") for row in rows[7:] if '=1+1' in row[4]), rows[:12]
-        assert all(rows[index + 7][2].startswith("'") for index in range(len(identifiers))), rows[7:15]
+        # Summary, area table and column header precede one row per reported error.
+        assert len(rows) == 9 + 130 and rows[9][0] == 'errors.csv' and all(row[4].startswith("'=") for row in rows[9:] if '=1+1' in row[4]), rows[:12]
+        assert all(rows[index + 9][2].startswith("'") for index in range(len(identifiers))), rows[9:17]
         checks += 3
         assert download(base + 'option?report=' + report['token'])[0] == 403, 'Report escaped controller scope'
         assert download(base + 'item?report=wrong')[0] == 403, 'Forged download token accepted'
@@ -60,11 +62,12 @@ def run(opener, base, get, post, socket_path):
         fatal = post('item?locale=' + locale, token, [('file', 'fatal.csv', b'sku;title\nPRODUCT;ok\nNEW;"unfinished\n')])
         assert not fatal['report']['complete'] and fatal['report']['checked'] == 0 and incomplete in fatal['html'], fatal
         checks += 1
+        # A database failure reports that nothing was saved, without technical details.
         fatal_db = post('item?locale=' + locale + '&faildb=1', token, [('file', 'db.csv', b'sku;price\nPRODUCT;10\n')])
-        assert not fatal_db['report']['complete'] and fatal_db['report']['saved'] == 0 and fatal_db['report']['checked'] == 0 and 'missing.sock' not in fatal_db['html'] and 'SQLSTATE' not in fatal_db['html'], fatal_db
+        assert not fatal_db['report'] and not fatal_db['preview'] and fatal_db['error'] == 'ITEMS_EXCEL_FAILED' and failed in fatal_db['html'] and 'missing.sock' not in fatal_db['html'] and 'SQLSTATE' not in fatal_db['html'], fatal_db
         checks += 1
-        report_url = base + 'item?report=' + fatal_db['report']['token']
-        assert download(report_url, headers={'X-Import-Test-User': '12'})[0] == 403, 'Report escaped actor binding'
+        result = post('item?locale=' + locale, token, [('file', 'errors.csv', source)])
+        assert download(base + 'item?report=' + result['report']['token'], headers={'X-Import-Test-User': '12'})[0] == 403, 'Report escaped actor binding'
         checks += 1
         # A new report is also cleared by changing tenant context.
         result = post('item?locale=' + locale, token, [('file', 'errors.csv', source)])

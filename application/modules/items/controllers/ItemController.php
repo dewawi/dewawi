@@ -518,95 +518,9 @@ class Items_ItemController extends DEEC_Controller_Action
 
 	public function importAction()
 	{
-		$request = $this->getRequest();
-		$reports = new Items_Service_ImportReport($this);
-		if($reports->download()) return;
-		if($request->getQuery('format') === 'excel') {
-			$this->importWorkbook();
-			return;
-		}
-		$form = new Items_Form_Import();
-		$form->addElement('checkbox', 'existing', ['label' => 'ITEMS_IMPORT_EXISTING']);
-		if($request->isPost()) {
-			$formData = $request->getPost();
-			if($form->isValid($formData)) {
-				$data = false;
-				$validation = new Items_Service_ImportValidation();
-				$reports->clear();
-				try {
-					$data = $form->openCsv();
-					$this->view->importResult = (new Items_Model_DbTable_Item())->importCsv($data, $formData['separator'] === 'semicolon' ? ';' : ',', $formData['delimiter'] === 'single' ? "'" : '"', $validation, (bool)$form->getValue('existing'));
-				} catch(Items_Service_ImportValidation $e) {
-					$reports->show($e);
-				} catch(Throwable $e) {
-					error_log('Item import failed: '.$e->getMessage());
-					$validation->fatal('processing');
-					$reports->show($validation);
-				} finally {
-					if(is_resource($data)) fclose($data);
-				}
-			} else $form->populate($formData);
-		}
-		$this->view->form = $form;
+		if((new Items_Service_ImportReport($this))->download()) return;
+		(new Items_Service_ImportPage($this, $this->getRequest()->getQuery('format') === 'excel' ? null : 'item'))->run();
 		$this->view->messages = $this->_flashMessenger->getMessages();
-	}
-
-	protected function importWorkbook(): void
-	{
-		$this->view->excelImport = true;
-		$this->view->form = $form = new Items_Form_WorkbookImport();
-		$form->file->setLabel($this->view->translate('FILE'));
-		$form->submit->setLabel($this->view->translate('ITEMS_EXCEL_PREVIEW'));
-		$this->view->messages = $this->_flashMessenger->getMessages();
-		$upload = new Items_Service_WorkbookUpload();
-		$request = $this->getRequest();
-		if(!$request->isPost()) return;
-		$data = $request->getPost();
-		$step = $data['step'] ?? 'upload';
-		if($step !== 'upload') $form->removeElement('file');
-		if(!$form->isValid($data)) { $form->populate($data); return; }
-		(new Items_Service_ImportReport($this))->clear();
-		try {
-			if($step === 'cancel') { $upload->clear(); return; }
-			if(!in_array($step, ['upload', 'preview', 'confirm'], true)) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
-			if($step === 'upload') $upload->store($form->upload());
-			$confirmed = $step === 'confirm' ? $upload->confirmation(is_string($data['confirmation'] ?? null) ? $data['confirmation'] : '') : null;
-			// Confirmation re-reads exactly the reviewed areas; posted selections never widen or change them.
-			$selection = $confirmed ? Items_Service_ExcelImport::selection($confirmed['mapping']) : ($step === 'preview' && is_array($data['mapping'] ?? null) ? $data['mapping'] : []);
-			$workbook = $upload->read($selection, [Items_Service_WorkbookImport::class, 'known']);
-			$this->view->workbook = $workbook;
-			$this->view->mapping = $mapping = (new Items_Service_ExcelImport())->mapping($workbook);
-			if($step === 'confirm') {
-				if($mapping !== $confirmed['mapping']) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
-				$result = (new Items_Service_WorkbookImport())->process($workbook, $confirmed['mapping'], $confirmed['fingerprint'], (array)($confirmed['clear'] ?? []), !empty($confirmed['existing']));
-				$this->view->workbookResult = $result['summary'];
-				$this->view->workbook = null;
-				$upload->clear();
-			} else {
-				$upload->invalidate();
-				if(!Items_Service_ExcelImport::resolved($workbook['areas'])) return;
-				// Empty price and cost cells clear stored values and unknown SKUs are refused only when chosen for this preview.
-				$this->view->workbookExisting = $step === 'preview' && ($data['existing'] ?? '') === '1';
-				$result = (new Items_Service_WorkbookImport())->process($workbook, $mapping, null, $step === 'preview' ? (array)($data['clear'] ?? []) : [], $this->view->workbookExisting);
-				$upload->preview($mapping, $result);
-				$this->view->workbookPreview = $result['summary'];
-				$this->view->workbookRounded = $result['rounded'];
-				$this->view->workbookChanges = $result['changes'];
-				$this->view->workbookNotices = $result['notices'];
-				$this->view->workbookClear = $result['clear'];
-				$this->view->confirmation = $upload->nonce();
-			}
-		} catch(Items_Service_ImportValidation $e) {
-			$upload->invalidate();
-			(new Items_Service_ImportReport($this))->show($e);
-		} catch(InvalidArgumentException | DomainException $e) {
-			$upload->invalidate();
-			$this->view->importError = $e->getMessage();
-		} catch(Throwable $e) {
-			$upload->invalidate();
-			error_log('Workbook import failed: '.$e->getMessage());
-			$this->view->importError = 'ITEMS_EXCEL_FAILED';
-		}
 	}
 
 	public function getProductCategoryIndex($type) {

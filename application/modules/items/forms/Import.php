@@ -2,6 +2,8 @@
 
 class Items_Form_Import extends Zend_Form
 {
+	const FILE_ERROR = 'ITEMS_CSV_FILE';
+
 	public function init()
 	{
 		$this->setName('import');
@@ -49,15 +51,15 @@ class Items_Form_Import extends Zend_Form
 		return parent::populate($values);
 	}
 
-	public function openCsv()
+	// Read PHP's validated temporary upload directly; never retain user-named files.
+	public function upload(): array
 	{
-		// Read PHP's validated temporary upload directly; never retain user-named files.
 		$files = $this->file->getTransferAdapter()->getFileInfo();
-		if(count($files) !== 1) throw new InvalidArgumentException('Please upload one CSV file');
+		if(count($files) !== 1) throw new InvalidArgumentException(static::FILE_ERROR);
 		$file = reset($files);
-		if(($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) throw new InvalidArgumentException('CSV upload failed');
-		$stream = fopen($file['tmp_name'], 'r');
-		if($stream === false) throw new RuntimeException('CSV file could not be opened');
-		return $stream;
+		if(($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) throw new InvalidArgumentException(static::FILE_ERROR);
+		// The client's file name only labels the worksheet of a CSV file in previews and reports.
+		$name = mb_check_encoding((string)$file['name'], 'UTF-8') ? mb_substr(preg_replace('/[\x00-\x1f\x7f]/', '', basename(str_replace('\\', '/', (string)$file['name']))), 0, 120) : '';
+		return ['bytes' => file_get_contents($file['tmp_name']), 'extension' => strtolower(pathinfo($file['name'], PATHINFO_EXTENSION)), 'name' => $name !== '' ? $name : 'import.csv'];
 	}
 }

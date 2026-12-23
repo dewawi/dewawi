@@ -16,7 +16,7 @@ Nie importiert: `id`, `clientid`, `parentid`, `created`, `createdby`, `modified`
 
 Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angelegt, fehlende nie gelöscht.
 
-| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle (CSV / Excel) | Export | Beispiel | Hinweis |
+| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|---|---|
 | `id` | Artikel-ID (nur Prüfung) | integer |  |  | keine Prüfung | DB-Export |  | Prüfspalte: muss zur Artikelnummer desselben Mandanten gehören (sonst id_mismatch); wählt nie den Datensatz und wird nie geschrieben. |
 | `catid` | Kategorie | integer |  | → category.id | Fehler | DB-Export |  | Interne Kategorie (Typ item) des Mandanten; 0 = keine. Alternativ Spalte category mit Pfad „Ober > Unter“. |
@@ -52,12 +52,12 @@ Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angeleg
 | `warehouseid` | Lager | integer |  | → warehouse.id | entfernt die Zuordnung | DB-Export |  |  |
 | `deliverytime` | Lieferzeit | integer |  | → deliverytime.title | Fehler | DB-Export |  | ID oder Bezeichnung einer Lieferzeit des Mandanten. |
 | `deliverytimeoos` | Lieferzeit nicht auf Lager | integer |  | → deliverytime.title | Fehler | DB-Export |  | Lieferzeit bei fehlendem Bestand: ID oder Bezeichnung. |
-| `cost` | Einkaufspreis | decimal (4 Stellen) |  |  | leert / behält, außer Leeren gewählt | DB-Export | 8400,00 | Im Excel-Import geschützt. |
-| `price` | Verkaufspreis | decimal (4 Stellen) |  |  | leert / behält, außer Leeren gewählt | DB-Export | 12500,00 | Im Excel-Import geschützt. |
+| `cost` | Einkaufspreis | decimal (4 Stellen) |  |  | behält, außer Leeren gewählt | DB-Export | 8400,00 | Im Import geschützt. |
+| `price` | Verkaufspreis | decimal (4 Stellen) |  |  | behält, außer Leeren gewählt | DB-Export | 12500,00 | Im Import geschützt. |
 | `specialprice` | Sonderpreis | decimal (4 Stellen) |  |  | leert | DB-Export | 169,90 |  |
 | `margin` | Marge | decimal (4 Stellen) |  |  | leert | DB-Export |  |  |
 | `currency` | Währung | text (255) |  | → currency.code | entfernt die Zuordnung | DB-Export | EUR | Währungscode des Mandanten, z. B. EUR. |
-| `taxid` | Umsatzsteuer | integer |  | → taxrate.id | entfernt die Zuordnung / behält | DB-Export |  | Im Excel-Import geschützt. Steuersatz des Mandanten. Neue Artikel ohne Angabe erhalten den ersten Steuersatz. Alternativ Spalte tax mit dem Prozentsatz. |
+| `taxid` | Umsatzsteuer | integer |  | → taxrate.id | behält | DB-Export |  | Im Import geschützt. Steuersatz des Mandanten. Neue Artikel ohne Angabe erhalten den ersten Steuersatz. Alternativ Spalte tax mit dem Prozentsatz. |
 | `uomid` | Mengeneinheit | integer |  | → uom.id | entfernt die Zuordnung | DB-Export |  |  |
 | `manufacturerid` | Hersteller | integer |  | → manufacturer.id | entfernt die Zuordnung | DB-Export |  |  |
 | `manufacturersku` | Herst.-Artnum | text (255) |  |  | leert | DB-Export | MH-CW-10 |  |
@@ -79,7 +79,7 @@ Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angeleg
 | `brandid` | Marke | integer |  | → brand.id | entfernt die Zuordnung | DB-Export |  | Marke des Mandanten (Administration › Stammdaten › Marken), getrennt vom Hersteller. Leer oder 0 entfernt die Zuordnung. |
 | `seriesid` | Baureihe | integer |  | → category.id | entfernt die Zuordnung | DB-Export |  | Kategorie vom Typ Baureihe des Mandanten. Leer oder 0 entfernt die Zuordnung. |
 | `manufacturer` | Hersteller (Name) | text |  | → manufacturer.name | entfernt die Zuordnung | – | Musterhersteller GmbH | Name eines Herstellers des Mandanten; nicht zusammen mit manufacturerid. |
-| `tax` | Steuersatz (Prozent) | decimal |  | → taxrate.rate | entfernt die Zuordnung / behält | – | 19 | Im Excel-Import geschützt. |
+| `tax` | Steuersatz (Prozent) | decimal |  | → taxrate.rate | behält | – | 19 | Im Import geschützt. |
 | `uom` | Einheit (Bezeichnung) | text |  | → uom.title | entfernt die Zuordnung | – | Stk. |  |
 | `category` | Kategorie (Pfad) | text |  | → category.title (Pfad) | entfernt die Zuordnung | – | Kältetechnik > Kaltwassersätze | Pfad interner Kategorien mit „ > “ als Trenner; nicht zusammen mit catid. |
 | `shopcategory` | Shopkategorie (Pfad) | text |  | → category.title (Pfad) | entfernt die Zuordnung | – |  | Pfad der Shopkategorien der Website; nicht zusammen mit shopcatid. |
@@ -100,7 +100,7 @@ Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angeleg
 
 Schlüssel `sku`; jeder genannte Artikel erhält genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.
 
-| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle (CSV / Excel) | Export | Beispiel | Hinweis |
+| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|---|---|
 | `sku` | Artikelnummer des Artikels | text (255) | ja |  | Fehler | DB-Export | DEMO-1000 | Artikelnummer eines bestehenden oder in derselben Datei neu angelegten Artikels. Die Datei ersetzt die vollständige Attributliste jedes genannten Artikels; nicht gelieferte Attribute werden historisiert. |
 | `set` | Attributgruppe | text |  |  | leert | – | Leistung | Gruppenname; gleiche Namen bilden eine Gruppe. |
@@ -124,7 +124,7 @@ Schlüssel `sku`; jeder genannte Artikel erhält genau die aufgeführte Liste; n
 
 Schlüssel `parentsku`; jeder genannte Artikel erhält genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.
 
-| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle (CSV / Excel) | Export | Beispiel | Hinweis |
+| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|---|---|
 | `parentsku` | Artikelnummer des Artikels | text | ja |  | Fehler | – | DEMO-1000 | Artikelnummer des Artikels. Die Datei ersetzt die vollständige Optionsliste jedes genannten Artikels; eindeutig wiedererkannte Optionen behalten ihre ID. |
 | `sku` | Optionsnummer | text (255) |  |  | leert | DB-Export | DEMO-OPT-P1 |  |

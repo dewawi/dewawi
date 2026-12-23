@@ -112,7 +112,9 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 		$type === 'integer' || $type === 'boolean' => 'error',
 		default => 'clears_text',
 	};
-	$entry['empty'] = ['csv' => $empty, 'excel' => $protected ? (in_array($name, Items_Service_WorkbookImport::CLEARABLE, true) ? 'keeps_unless_chosen' : 'keeps') : $empty];
+	// CSV files run through the workbook import, so both formats treat empty cells alike.
+	$empty = $protected ? (in_array($name, Items_Service_WorkbookImport::CLEARABLE, true) ? 'keeps_unless_chosen' : 'keeps') : $empty;
+	$entry['empty'] = ['csv' => $empty, 'excel' => $empty];
 	$entry['protected'] = $protected;
 	$entry['supported'] = !in_array($key, $notes['unused'], true);
 	$entry['template'] = in_array($name, $notes['templates'][$sheet], true);
@@ -165,12 +167,12 @@ $md = "# Feldreferenz Produktdaten\n\nErzeugt aus den Felddefinitionen des Codes
 foreach($reference['sheets'] as $sheet => $definition) {
 	$md .= "\n## ".$definition['title']['de']." (`".$sheet."`)\n\nSchlüssel `".$definition['key']."`; "
 		.($definition['operation'] === 'upsert' ? 'vorhandene Datensätze werden aktualisiert, unbekannte angelegt, fehlende nie gelöscht.' : 'jeder genannte Artikel erhält genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.')."\n\n"
-		."| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle (CSV / Excel) | Export | Beispiel | Hinweis |\n|---|---|---|---|---|---|---|---|---|\n";
+		."| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |\n|---|---|---|---|---|---|---|---|---|\n";
 	foreach($definition['fields'] as $entry) {
 		$typeText = $entry['type'].($entry['length'] ? ' ('.$entry['length'].')' : '').($entry['scale'] ? ' ('.$entry['scale'].' Stellen)' : '');
 		$valuesText = $entry['values'] ? implode(', ', array_map(static fn($value) => '`'.$value.'`', $entry['values'])) : ($entry['reference'] ? '→ '.$entry['reference'] : '');
 		$emptyCell = $emptyText[$entry['empty']['csv']].($entry['empty']['excel'] !== $entry['empty']['csv'] ? ' / '.$emptyText[$entry['empty']['excel']] : '');
-		$hint = trim(($entry['supported'] ? '' : 'Ohne Nutzung in DEWAWI. ').($entry['protected'] ? 'Im Excel-Import geschützt. ' : '').($entry['notes'] ?? ''));
+		$hint = trim(($entry['supported'] ? '' : 'Ohne Nutzung in DEWAWI. ').($entry['protected'] ? 'Im Import geschützt. ' : '').($entry['notes'] ?? ''));
 		$md .= '| `'.$entry['name'].'` | '.$text($entry['label']['de']).' | '.$typeText.' | '.['always' => 'ja', 'new' => 'neue Artikel', 'no' => ''][$entry['required']]
 			.' | '.$text($valuesText).' | '.$emptyCell.' | '.['database' => 'DB-Export', 'database (media)' => 'DB-Export (media)', 'none' => '–'][$entry['export']].' | '.$text($entry['example'] ?? '').' | '.$text($hint)." |\n";
 	}

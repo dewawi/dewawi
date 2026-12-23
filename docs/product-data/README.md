@@ -62,20 +62,15 @@ installierte Version. Nur Stufe 1 ist veröffentlicht.
 | Die Exportliste „Artikel“ funktioniert wieder mit vorhandenen Artikeln und füllt die Bestandsspalte | `01278aaf` |
 | Artikel-Downloads auf der Shop-Artikelseite; der Produktfeed enthält nur Bilder, Artikel ganz ohne Bild fehlen darin | `d9e77e5d` |
 | Feldreferenz, Vorlagen und synthetische Beispiele (dieses Verzeichnis) | `efec0433`, `e1170571` |
+| PD-01 Paket A: CSV läuft wie Excel über Hochladen, Vorschau und Bestätigung, mit den Excel-Regeln für Preis, Einkaufspreis, Steuer und neue Artikel; unbekannte Spalten als Hinweis; Zählung nach angelegt, geändert und unverändert | Paket A (CHANGELOG) |
 
 Feldreferenz und Vorlagen führen keine neuen Felder ein und passen auch zu 1.2.2; wo sich master im Verhalten
 unterscheidet, steht es in dieser Tabelle.
 
-### 3. In Entwicklung (PD-01, Pakete A, B und C)
+### 3. In Entwicklung (PD-01, Pakete B und C)
 
 Freigegeben, aber noch nicht fertig. Sie ändern das Verhalten, nicht die Feldnamen.
 
-- **A, ein Ablauf:**
-  - CSV läuft wie Excel über Hochladen, Vorschau und Bestätigung.
-  - Unbekannte Spalten erscheinen als Hinweis.
-  - Gezählt wird nach angelegt, geändert und unverändert.
-  - CSV übernimmt dabei die Excel-Regeln: leere Preis-, Einkaufspreis- und Steuerzellen behalten den Wert, ein neuer
-    Artikel braucht einen Titel.
 - **B, nichts geht unbemerkt verloren:**
   - Leer oder nicht geliefert heißt in allen Spalten unverändert. Eine leere Bildspalte löscht nichts. Leeren nur
     ausdrücklich je Spalte in der Vorschau.
@@ -134,6 +129,8 @@ Reihenfolge, Umfang und Termin sind offen:
 | CSV-Import Attribute | Artikel › Import › Attribute | `Itematr::IMPORT_FIELDS` + `set` (Gruppe) + `dewawidiscount`; Schlüssel `sku` = Artikelnummer | wie oben; ersetzt die Attributliste jedes genannten Artikels |
 | CSV-Import Optionen | Artikel › Import › Optionen | `Itemopt::IMPORT_FIELDS` + `OptionRules::FIELDS` + `parentsku`, `set`, `dewawidiscount` | wie oben; ersetzt die Optionsliste jedes genannten Artikels |
 | Excel-Gesamtimport | Artikel › Import › Excel | dieselben drei Bereiche als Blätter einer XLS/XLSX-Datei, eine Transaktion, Vorschau mit Bestätigung | Blätter frei benennbar, Spalten unabhängig von Groß-/Kleinschreibung |
+
+Die drei CSV-Importe laufen wie der Excel-Import über Hochladen, Vorschau und Bestätigung; eine CSV-Datei ist das einzige Blatt ihres Bereichs. Spaltennamen gelten wie bei Excel unabhängig von Groß-/Kleinschreibung.
 | Datenbankexport | Einstellungen › Export (CSV/SQL) | alle Spalten der freigegebenen Tabellen (u. a. `item`, `itematr`, `itematrset`, `itemopt`, `itemoptset`, `media`, `brand`, `itemlifecyclelog`, `category`, `manufacturer`, `slug`, `tag`, `tagentity`, `pricerule`) | CSV UTF-8 mit BOM, `;`, RFC 4180, Formelschutz; SQL als INSERT-Zeilen |
 | Exportlisten „Artikel“ und „Lager“ | Einstellungen › Export (Listen) | feste Spalten (Artikel: `id … weight`, Lagerbestand, Kategorietitel, Tags) | CSV UTF-8 mit BOM, `;`, RFC 4180, Formelschutz |
 | Technische Datensätze | Produktauslegung | JSON je Datensatz (`TechnicalDataset::importJson`), eigener Vertrag | JSON; nicht Teil des Artikelimports und nicht im Datenbankexport |
@@ -182,14 +179,14 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 
 | Information | Speicherort | Import | Export | Einstufung | Bemerkung |
 |---|---|---|---|---|---|
-| Verkaufspreis | `item.price` | ja; Excel: leere Zelle behält, Leeren nur mit Auswahl | DB-Export, Liste | vollständig | |
-| Einkaufspreis | `item.cost` | ja; Excel wie Preis | DB-Export | vollständig | |
+| Verkaufspreis | `item.price` | ja; leere Zelle behält, Leeren nur mit Auswahl in der Vorschau | DB-Export, Liste | vollständig | |
+| Einkaufspreis | `item.cost` | ja; wie Preis | DB-Export | vollständig | |
 | Sonderpreis | `item.specialprice` | ja | DB-Export | vollständig | keine Gültigkeit |
 | Marge | `item.margin` | ja | DB-Export | vollständig | |
 | Listenpreis (Hersteller) | – | – | – | nicht implementiert | heute nicht von `price` getrennt |
 | Kalkulierter Preis | – | `dewawidiscount` rechnet beim Import auf `price` um | – | nur Import (Umrechnung) | nicht gespeichert; Rundlauf verliert die Herkunft |
 | Währung | `item.currency` | ja (Mandantenkatalog) | DB-Export, Liste | vollständig | |
-| Steuer | `item.taxid` | `taxid` oder Alias `tax` (Satz); Excel: leer behält | DB-Export, Liste (ID) | vollständig | |
+| Steuer | `item.taxid` | `taxid` oder Alias `tax` (Satz); leer behält | DB-Export, Liste (ID) | vollständig | |
 | Rabattgruppen, Kundengruppen-, Staffelpreise | `pricerule` (regelbasiert) | – | DB-Export | nur Export | keine artikelbezogenen Staffeln |
 | Gültigkeit | – (nur `pricerule.datefrom/dateto`) | – | – | nicht implementiert | |
 | Lieferantenkonditionen | – | – | – | nicht implementiert | |
@@ -248,30 +245,29 @@ Beitrag DAT 23.12. (aus dem Code, nicht getestet).
 | Öffentlich/privat | Medienordner `media/…/<Mandant>/images|downloads` ist öffentlich; Unterlagen (`files/library/…`) sind privat | – | – | Regel | ein Import oder Export darf eine Unterlage nie als öffentliche URL führen oder in den Medienordner bringen; Mandant kommt immer aus der Sitzung (`docs/public-media.md`) |
 | Dateien selbst | Dateisystem bzw. Unterlagen-Inhalt | nur Prüfung von Pfad, Typ, Dubletten | – | nicht implementiert | Grundsatz: Import legt nie Dateien an oder löscht sie |
 
-### 1.3 Verhalten des Imports (Stand 1.2.2, E4)
+### 1.3 Verhalten des Imports (Stand master, E4)
 
 | E4 | Stand |
 |---|---|
 | 1 Bestand eindeutig erkennen | über `sku` im Mandanten; mehrdeutige SKUs, Leerzeichen am Rand und doppelte SKUs in der Datei werden abgelehnt |
 | 2 Nummern/IDs nicht ändern | `id` wird nie geschrieben, `sku` nicht umbenannt |
 | 3 Nicht gelieferte Felder | bleiben unverändert (nur Spalten der Datei werden geschrieben) |
-| 4 Leer vs. bewusst löschen | CSV: leere Zelle leert das Feld. Excel: leere Preis-, Einkaufspreis- und Steuerzellen behalten den Wert, Leeren je Feld wählbar; andere leere Zellen leeren. Status leer = Fehler. Kein Lösch-Marker |
+| 4 Leer vs. bewusst löschen | leere Preis-, Einkaufspreis- und Steuerzellen behalten den Wert, Leeren von Preis und Einkaufspreis in der Vorschau wählbar; andere leere Zellen leeren (bis Paket B). Status leer = Fehler. Kein Lösch-Marker |
 | 5 Fehlende Artikel | werden nie gelöscht oder archiviert |
 | 6 Dubletten, falsche Referenzen | erkannt, mit Grund gemeldet |
 | 7 Statusänderungen | protokolliert (`itemlifecyclelog`, Quelle `import`) |
 | 8 Referenzen im Mandanten | ja (Kategorien, Shop, Hersteller, Marke, Baureihe, Steuer, Einheit, Lager, Lieferzeit, Währung, Medienpfad) |
-| 9 Vorschau | nur Excel: neue und geänderte Artikel, Feldänderungen mit Namen, geleerte/behaltene Werte, Optionen und Attribute. CSV hat keine Vorschau |
+| 9 Vorschau | CSV und Excel: neue und geänderte Artikel, Feldänderungen mit Namen, geleerte/behaltene Werte, Optionen und Attribute, unbekannte Spalten als Hinweis |
 | 10 Fehler mit Grund | ja, je Zeile/Zelle, übersetzt |
 | 11 Vorschau ändert nichts | ja, auch keine Probe-Schreibvorgänge |
 | 12 Abbruch ohne Teiländerungen | eine Transaktion je Import |
 | 13 Änderungen zwischen Vorschau und Durchführung | Prüfsumme über Datei, Auswahl und gesperrten Zustand; abweichend = Ablehnung |
 | 14 Parallele Importe/Bearbeitung | Mandantensperre für Importe, Zeilensperren im Zustand; manuelle Bearbeitung ändert den Zustand und erzwingt neue Vorschau |
-| 15 Geschützte Felder | Excel: Preis, Einkaufspreis, Steuer; Status nur gültige Codes |
+| 15 Geschützte Felder | Preis, Einkaufspreis, Steuer; Status nur gültige Codes |
 
 Bekannte Grenzen: Attribute und Optionen werden je genanntem Artikel vollständig ersetzt (alte Zeilen historisiert, IDs
 bleiben bei Übereinstimmung). Ein bewusstes Leeren einer ganzen Liste ist nicht vorgesehen (Vorschlag
-`import_action=clear` offen). Der Import nimmt den Formelschutz der Exporte (vorangestelltes `'`) nicht zurück (L5). Der Attribut-CSV-Import meldet alle Zeilen der Datei als „angelegt“, auch
-wenn sich nichts geändert hat und nichts geschrieben wird (L11).
+`import_action=clear` offen). Der Import nimmt den Formelschutz der Exporte (vorangestelltes `'`) nicht zurück (L5).
 
 ### 1.4 Zuarbeit der Fachsitzungen
 
@@ -301,7 +297,7 @@ Vorlagen (CSV mit `;`, UTF-8; Excel mit den Blättern Artikel, Attribute, Option
 | `product-data.xlsx` | Artikel, Attribute, Optionen wie oben; Blatt Hilfe mit allen Feldern | Gesamtimport in einem Schritt mit Vorschau |
 
 Weitere Felder der Referenz dürfen ergänzt werden. Eine vorhandene leere Zelle ist ein Wert: nicht gepflegte Spalten aus
-der Datei löschen. Ausnahme Excel: leere Preis-, Einkaufspreis- und Steuerzellen behalten den gespeicherten Wert.
+der Datei löschen. Ausnahme: leere Preis-, Einkaufspreis- und Steuerzellen behalten den gespeicherten Wert.
 
 Ablauf:
 
@@ -309,8 +305,9 @@ Ablauf:
    und Pfade nur auf und legt nie Stammdaten an.
 2. Excel: eine Datei mit allen Blättern hochladen, Vorschau prüfen, bestätigen. Platzhalter wie `#Kälteleistung#` im
    Titel werden aus dem Attributblatt derselben Datei aufgelöst.
-3. CSV: Artikel, dann Attribute, dann Optionen. Titel mit Platzhaltern werden erst aufgelöst, wenn die Attribute
-   gespeichert sind; dafür die Artikeldatei danach noch einmal importieren.
+3. CSV: Artikel, dann Attribute, dann Optionen, jede Datei mit eigener Vorschau und Bestätigung. Titel mit
+   Platzhaltern werden erst aufgelöst, wenn die Attribute gespeichert sind; dafür die Artikeldatei danach noch einmal
+   importieren (L12).
 4. Statuswechsel mit `status.csv` oder `status-date.csv`: jede echte Änderung wird einmal protokolliert.
 5. Eine unveränderte Datei erneut zu importieren schreibt nichts.
 
@@ -351,7 +348,7 @@ gegen Feldreferenz und Vorlagen; berichtet werden nur zusammengefasste Ergebniss
 
 ## 5. Lückenliste
 
-Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in Stufe 1 umgesetzt. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte), L16 (Medienmetadaten beim Ersetzen der Liste) und L17 (Artikel-Downloads im Shop) sind inzwischen behoben und entfallen.
+Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in Stufe 1 umgesetzt. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte), L16 (Medienmetadaten beim Ersetzen der Liste), L17 (Artikel-Downloads im Shop) sowie mit PD-01 Paket A L7 (CSV ohne Vorschau), L11 (Zählung des Attributimports) und L18 (unbekannte CSV-Spalten) sind inzwischen behoben und entfallen.
 
 | Nr | Lücke | Wirkung | Aufwand | Priorität | Abhängigkeit | Vorschlag |
 |---|---|---|---|---|---|---|
@@ -361,13 +358,10 @@ Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in
 | L4 | Medien nur als nummerierte Spalten; eine leere `imageurl`-Zelle leert die Bildliste | Datenverlust bei unvollständigen Dateien | 2 PT | mittel | DAT, Entscheidung (Koordination) | eigene Liste `media` ([Vorschlag](templates/proposal/media.csv)); leere Zelle ohne Wirkung, Leeren nur ausdrücklich |
 | L5 | Formelschutz-Umkehr fehlt; der CSV-Leser erwartet `\` als Escape-Zeichen, die Exporte schreiben RFC 4180 ohne | Texte mit `=+-@` am Anfang erhalten beim Rundlauf ein `'`; ein Wert mit `\"` aus einem Export wird als fehlerhafte CSV abgelehnt (nichts verschoben) | 1–2 PT | mittel | EXP, SEC | Formatkennung im Export; nur mit Kennung entfernt der Import das `'` (symmetrisch, Kennung ändert nur die Dekodierung); Leser ohne Escape-Zeichen, mit Test für ältere Dateien |
 | L6 | Unterlagen (Datenblatt, Anleitung …) nicht zuordenbar | Dokumente nur von Hand je Artikel | 2–3 PT | mittel | DAT | Liste `documents` ([Vorschlag](templates/proposal/documents.csv)) ordnet vorhandene Unterlagen zu; nie öffentliche URLs, Dateien nie aus dem Import |
-| L7 | CSV ohne Vorschau | Änderungen erst nach dem Import sichtbar | 2 PT | mittel | – | CSV über dieselbe Vorschau und Bestätigung wie Excel führen |
 | L8 | Kein bewusstes Leeren | CSV: leer = leeren, auch Preise; ganze Attribut-/Optionsliste nicht leerbar | 1–2 PT | mittel | Entscheidung (Nutzer) | Excel-Schutz für CSV übernehmen; `import_action=clear` je Liste |
 | L9 | Vorschau zeigt Slug- und Weiterleitungsänderungen nicht | Shop-Adresse ändert sich unerwartet | 1 PT | niedrig | SHOP | Änderung der Shopkategorie in der Vorschau mit alter und neuer Adresse |
-| L11 | Attribut-CSV meldet alle Zeilen als angelegt | irreführende Rückmeldung | 0,5 PT | niedrig | – | angelegt, geändert, unverändert wie beim Artikelimport melden |
 | L12 | Platzhalter im CSV-Ablauf erst nach dem Attributimport | zweiter Artikelimport nötig | 0,5 PT | niedrig | – | dokumentiert (Abschnitt 2); optional Hinweis im Ergebnis |
 | L13 | Mehrsprachigkeit | Texte nur je Website/Artikel | offen | mittel | W-02, Schema | nach `docs/site-languages.md` |
 | L14 | Neue Felder: Listenpreis, Preisgültigkeit, Staffeln, Meta-Titel/-Beschreibung, Modell, historische Nummern, Varianten, typisierte Attribute | nicht abbildbar | je 1–5 PT | offen | Schema (nicht freigegeben) | einzeln entscheiden |
 | L15 | GTIN-Prüfziffer nicht geprüft | Tippfehler unbemerkt | 0,5 PT | niedrig | – | Prüfziffer als Hinweis, nicht als Fehler |
-| L18 | CSV überspringt unbekannte oder nicht importierbare Spalten still (z. B. `quantity`, `tags` der Exportliste); Excel meldet sie | Tippfehler in Spaltennamen bleiben unbemerkt | 0,5–1 PT | mittel | – | unbekannte Spalten als Hinweis melden wie Excel, ohne den Import abzulehnen |
 | L19 | Bestand und Tags nicht über den Stammdatenimport | – | – | Regel | ART (Z-01) | bleibt so: Bestand ändert sich nur über Lagerbuchungen, nie über den Artikelimport; Tags über die Artikelpflege |

@@ -55,43 +55,68 @@ def run(socket_path):
         for kind, csv in [('item', b'sku;title\nPRODUCT;HTTP imported\n'), ('option', b'parentsku;title\nPRODUCT;HTTP option\n'), ('attribute', b'sku;title\nPRODUCT;HTTP attribute\n')]:
             token = get(kind)['token']
             assert 'name="import_csrf"' in get(kind)['html']
+            # A CSV upload only prepares the preview; the confirmation of exactly this preview saves it.
             result = post(kind, token, [('file', 'valid.csv', csv)])
-            assert result['result'] and not result['error'] and not result['validation'], result
+            assert result['preview'] and result['confirmation'] and not result['workbookResult'] and not result['error'] and not result['validation'], result
+            assert 'valid.csv' in result['html'] and 'value="confirm"' in result['html'], result['html']
+            confirmation = result['confirmation']
             checks += 1
+            result = post(kind, 'invalid', [], {'step': 'confirm', 'confirmation': confirmation})
+            assert not result['workbookResult'] and 'import_csrf' in result['validation'] and result['token'] == token, result
+            result = post(kind, token, [], {'step': 'confirm', 'confirmation': confirmation})
+            assert result['workbookResult'] and not result['error'] and 'role="status"' in result['html'], result
+            result = post(kind, token, [], {'step': 'confirm', 'confirmation': confirmation})
+            assert not result['workbookResult'] and result['error'] == 'ITEMS_EXCEL_EXPIRED', 'A confirmed CSV preview was saved twice'
+            # A wrong confirmation discards the preview, so the right one no longer saves it either.
+            confirmation = post(kind, token, [('file', 'valid.csv', csv)])['confirmation']
+            result = post(kind, token, [], {'step': 'confirm', 'confirmation': 'tampered'})
+            assert not result['workbookResult'] and result['error'] == 'ITEMS_EXCEL_EXPIRED', result
+            result = post(kind, token, [], {'step': 'confirm', 'confirmation': confirmation})
+            assert not result['workbookResult'] and result['error'] == 'ITEMS_EXCEL_EXPIRED', 'A preview survived a wrong confirmation'
+            checks += 4
             result = post(kind, 'invalid', [('file', 'valid.csv', csv)])
-            assert not result['result'] and 'import_csrf' in result['validation'] and result['token'] == token, result
+            assert not result['preview'] and 'import_csrf' in result['validation'] and result['token'] == token, result
             checks += 1
             for filename in ['bad.php', 'bad.xlsx', 'bad.zip']:
                 result = post(kind, token, [('file', filename, csv)])
-                assert not result['result'] and 'file' in result['validation'], result
+                assert not result['preview'] and 'file' in result['validation'], result
                 checks += 1
             result = post(kind, token, [('file[0]', 'one.csv', csv), ('file[1]', 'two.csv', csv)])
-            assert not result['result'] and 'file' in result['validation'], result
+            assert not result['preview'] and 'file' in result['validation'], result
             checks += 1
             result = post(kind, token, [('file', 'valid.csv', csv)], {'separator': 'invalid'})
-            assert not result['result'] and 'separator' in result['validation'], result
+            assert not result['preview'] and 'separator' in result['validation'], result
             checks += 1
             result = post(kind, token, [('file', 'error.csv', b'sku;title;title\nPRODUCT;a;b\n')])
-            assert not result['result'] and result['error'] and 'role="alert"' in result['html'], result
+            assert not result['preview'] and result['error'] and 'role="alert"' in result['html'], result
             checks += 1
             result = post(kind, token, [])
-            assert not result['result'] and result['validation'], result
+            assert not result['preview'] and result['validation'], result
             checks += 1
+        # The CSV page of one area never imports another area or the Excel upload of the same session.
+        token = get('attribute')['token']
+        result = post('attribute', token, [('file', 'items.csv', b'sku;price\nPRODUCT;1\n')])
+        assert not result['preview'] and result['report'] and 'missing_column' in {error['reason'] for error in result['report']['errors']}, result
+        result = post('option', token, [('file', 'unknown.csv', b'parentsku;title;colour\nPRODUCT;Option;red\n')])
+        assert result['preview'] and 'colour' in result['html'] and 'ITEMS_EXCEL_UNKNOWN_COLUMNS' not in result['html'], 'Unknown CSV columns were not reported'
+        result = post('attribute', token, [], {'step': 'confirm', 'confirmation': result['confirmation']})
+        assert not result['workbookResult'] and result['error'] == 'ITEMS_EXCEL_EXPIRED', 'A preview of another import page was confirmed'
+        checks += 3
         result = post('item', token, [('file', 'large.csv', b'x' * 10240001)])
-        assert not result['result'] and 'file' in result['validation'], result
+        assert not result['preview'] and 'file' in result['validation'], result
         checks += 1
         result = post('item', token, [('file', 'bad.csv', b'sku;title\nPRODUCT;bad\xff\n')])
-        assert not result['result'] and result['error'], result
+        assert not result['preview'] and result['error'], result
         checks += 1
         result = post('item', token, [('file', 'bad.csv', b'sku;title;<script>; <script>\nPRODUCT;a;b;c\n')])
-        assert not result['result'] and '&lt;script&gt;' in result['html'] and '<script>' not in result['html'], result
+        assert not result['preview'] and '&lt;script&gt;' in result['html'] and '<script>' not in result['html'], result
         checks += 1
         import importlib.util
         spec = importlib.util.spec_from_file_location('import_validation_http', Path(__file__).with_name('import-validation-http.py'))
         import_validation_http = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(import_validation_http)
         import_validation_http.run(opener, base, get, post, socket_path)
-        print(f'PASS: {checks} real multipart upload, CSRF, file type, count, validation and error rendering checks')
+        print(f'PASS: {checks} real multipart upload, preview and confirmation, CSRF, file type, count, area, validation and error rendering checks')
     except BaseException:
         log.flush()
         print(log_path.read_text(), file=sys.stderr)

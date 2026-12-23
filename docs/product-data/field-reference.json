@@ -1061,7 +1061,7 @@
                     },
                     "export": "database",
                     "empty": {
-                        "csv": "clears_null",
+                        "csv": "keeps_unless_chosen",
                         "excel": "keeps_unless_chosen"
                     },
                     "protected": true,
@@ -1088,7 +1088,7 @@
                     },
                     "export": "database",
                     "empty": {
-                        "csv": "clears_null",
+                        "csv": "keeps_unless_chosen",
                         "excel": "keeps_unless_chosen"
                     },
                     "protected": true,
@@ -1196,7 +1196,7 @@
                     },
                     "export": "database",
                     "empty": {
-                        "csv": "clears_reference",
+                        "csv": "keeps",
                         "excel": "keeps"
                     },
                     "protected": true,
@@ -1799,7 +1799,7 @@
                     },
                     "export": "none",
                     "empty": {
-                        "csv": "clears_reference",
+                        "csv": "keeps",
                         "excel": "keeps"
                     },
                     "protected": true,
