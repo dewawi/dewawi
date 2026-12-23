@@ -88,7 +88,7 @@ PHP error log around the submission time: `Email transport did not confirm SMTP 
 | `response = pending` | Process ended during sending | Error log / PHP timeouts |
 | `response = sent` | SMTP accepted; external delivery problem | Search SMTP server logs for header `X-DEWAWI-Emailmessage-ID: <id>` or the recipient; check bounces in the sender mailbox; check SPF/DKIM/DMARC of the sender domain and the customer's spam folder |
 
-The internal message reached `info@renocold.com`, which is the sender domain itself; such mail
+The internal message went to a role address at the sender domain itself; such mail
 often does not leave the provider. A customer address at another domain additionally depends on
 relay permission and on SPF/DKIM/DMARC alignment of the sender domain, so a `sent` result with
 missing receipt points to external delivery or spam filtering. A test message should be sent by

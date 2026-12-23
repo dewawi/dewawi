@@ -32,6 +32,9 @@ ersten Migration.
   im Abschnitt *Downloads* vor denen seiner Kategorie; bisher wurden sie nicht angezeigt. Jede Datei erscheint einmal
   und nur, wenn sie tatsächlich abrufbar ist; ohne Titel steht der Dateiname. Der Produkt-Feed gibt Downloads nicht
   mehr als Bildlinks aus, und Artikel ganz ohne Bild fehlen dort wie vorgesehen.
+- Demodaten (`install/config/demo.sql`): Die Beispielkontakte verwenden für E-Mail-Adressen und Webseiten jetzt
+  `example.com`. Bisher standen dort echte fremde Domains, so dass eine Demo-Installation Nachrichten an fremde
+  Postfächer hätte senden können. Bereits eingerichtete Installationen bleiben unverändert. <!-- betrieb -->
 
 ### Sicherheit
 

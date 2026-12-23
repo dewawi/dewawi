@@ -72,26 +72,26 @@ INSERT INTO `deliveryorderpos` (`id`, `deliveryorderid`, `itemid`, `sku`, `title
 
 TRUNCATE `email`;
 INSERT INTO `email` (`id`, `contactid`, `email`, `ordering`) VALUES
-(1, 1000, 'jonaskirsch@cuvox.de', 1),
-(2, 1001, 'dirkkunze@einrot.com', 1),
-(3, 1002, 'ulrikepapst@cuvox.de', 1),
-(4, 1003, 'barbara.fiedler@strokelawyer.de', 1),
-(5, 1004, 'frankthalberg@cuvox.de', 1),
-(6, 1005, 'felix.reinhardt@wirebrowser.de', 1),
-(7, 1007, 'jebersbacher@clearancemagazines.de', 1),
-(8, 1008, 'leonie.fried@asiansolutions.de', 1),
-(9, 1009, 'ursulakirsch@einrot.com', 1),
-(10, 1010, 'bbaumgartner@cuvox.de', 1),
-(11, 1011, 'swen.fisher@einrot.com', 1),
-(12, 1012, 'eric.luft@consumermenu.de', 1);
+(1, 1000, 'jonaskirsch@example.com', 1),
+(2, 1001, 'dirkkunze@example.com', 1),
+(3, 1002, 'ulrikepapst@example.com', 1),
+(4, 1003, 'barbara.fiedler@example.com', 1),
+(5, 1004, 'frankthalberg@example.com', 1),
+(6, 1005, 'felix.reinhardt@example.com', 1),
+(7, 1007, 'jebersbacher@example.com', 1),
+(8, 1008, 'leonie.fried@example.com', 1),
+(9, 1009, 'ursulakirsch@example.com', 1),
+(10, 1010, 'bbaumgartner@example.com', 1),
+(11, 1011, 'swen.fisher@example.com', 1),
+(12, 1012, 'eric.luft@example.com', 1);
 
 
 TRUNCATE `internet`;
 INSERT INTO `internet` (`id`, `contactid`, `internet`, `ordering`) VALUES
-(1, 1003, 'www.strokelawyer.de', 1),
-(2, 1005, 'www.wirebrowser.de', 1),
-(3, 1007, 'www.clearancemagazines.de', 1),
-(4, 1008, 'www.asiansolutions.de', 1);
+(1, 1003, 'www.example.com', 1),
+(2, 1005, 'www.example.com', 1),
+(3, 1007, 'www.example.com', 1),
+(4, 1008, 'www.example.com', 1);
 
 
 TRUNCATE `invoice`;
