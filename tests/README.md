@@ -98,8 +98,10 @@ Every run of `tests/run.py` that waits for a lock, exclusive or `--pilot`, takes
 |---|---|
 | `acceptance` | release acceptance runs, started by the release session |
 | `fix` | a necessary correction of a real defect, announced to coordination and release |
-| `focus` | runs of the sessions that coordination names as the current priority (since 23 Dec 2026: e-mail, import, product data, items) |
+| `focus` | the commit evidence of the tasks that coordination names as the current priority (since 23 Dec 2026: M-02, Z-01, PD-01 A–D and PIM, run by the mail, items and stock, processes, import, export, product sizing and product data sessions) |
 | `normal` (default) | everything else |
+
+Since 23 December 2026 each session has at most one waiting `focus` ticket, whose run bundles only the affected suites; diagnosis and probe runs, bundles of more than 20 minutes and repeats run as `normal` or at night. A suite that passed is not run again on the same commit, except to examine a flaky result, and then announced. A failure that appears within seconds is reproduced first without the lock where it needs no database, server or browser.
 
 A `normal` run that has waited 30 minutes (`AGING_S` in `tests/run.py`) is ordered with the `focus` runs by its arrival, so later `focus` runs do not starve it; it never moves above `focus`, and `acceptance` and `fix` still go first. `--queue` shows such a run as `normal+`, and its run log entry has `aged_after_s`.
 
