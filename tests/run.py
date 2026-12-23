@@ -44,6 +44,10 @@ SERIAL = ('tests/security/auth-http.py', 'tests/security/tenant-access-http.py',
           'tests/security/session-http.py', 'tests/security/route-canonical-http.py', 'tests/items/technical-data.py',
           'tests/translations/acceptance-suites.py')  # the last one runs session-http.py and tenant-access-http.py
 OWN_DIR = re.compile(r'/tmp/(dewawi-[A-Za-z0-9._-]+)')
+# Variables that change what a suite tests; the run log keeps their values. Of the other DEWAWI_* variables it keeps the
+# names only, because some of them carry passwords or key files.
+ENVIRONMENT = ('DEWAWI_MARIADB_TEST_BASEDIR', 'DEWAWI_TEST_OVERLAY', 'LD_LIBRARY_PATH', 'PHP_CLI_SERVER_WORKERS', 'LANG', 'LC_ALL', 'TZ')
+CHECK_COUNT = re.compile(rb'(\d+)')
 
 
 def git(*args, cwd):
@@ -203,21 +207,21 @@ JSON_LIMIT = 16 << 20
 
 
 def closing(last, ran, document):
-    """The closing format the output ends with: 'checks', 'unittest', 'json' or 'unittest-skip', otherwise None."""
+    """The closing format the output ends with ('checks', 'unittest', 'json', 'unittest-skip' or None) and its check count."""
     if CHECKS_OK.fullmatch(last):
-        return 'checks'
+        return 'checks', int(CHECK_COUNT.search(last).group(1))
     if ran and last == b'OK':
-        return 'unittest'
+        return 'unittest', int(CHECK_COUNT.search(ran).group(1))
     if ran and UNITTEST_SKIPPED.fullmatch(last):
-        return 'unittest-skip'
+        return 'unittest-skip', None
     if document and last.endswith(b'}'):
         try:
             parsed = json.loads(document)
         except ValueError:
-            return None
-        counted = 'checks' not in parsed or type(parsed['checks']) is int and parsed['checks'] > 0 if isinstance(parsed, dict) else False
-        return 'json' if isinstance(parsed, dict) and parsed.get('status') == 'passed' and counted else None
-    return None
+            return None, None
+        if isinstance(parsed, dict) and parsed.get('status') == 'passed' and ('checks' not in parsed or type(parsed['checks']) is int and parsed['checks'] > 0):
+            return 'json', parsed.get('checks')
+    return None, None
 
 
 def relay(stream, log, marks):
@@ -225,7 +229,7 @@ def relay(stream, log, marks):
     and log the lines with the seconds since start."""
     target = log.open('ab') if log else None
     began = time.monotonic()
-    last, ran, document = b'', False, None
+    last, ran, document = b'', None, None
     for line in iter(stream.readline, b''):
         sys.stdout.buffer.write(line)
         sys.stdout.buffer.flush()
@@ -233,6 +237,8 @@ def relay(stream, log, marks):
             target.write(b'[%7.1f] ' % (time.monotonic() - began) + line)
         if match := MARK.match(line):
             marks[match.group(1).decode()] += 1
+            if match.group(1) == b'PASS' and (count := CHECK_COUNT.search(line, match.end())):
+                marks['checks'] = int(count.group(1))
         if line.startswith(b'{'):
             document = bytearray()
         if document is not None:
@@ -241,8 +247,10 @@ def relay(stream, log, marks):
                 document = None
         if stripped := line.strip():
             last = stripped
-            ran = ran or bool(UNITTEST_RAN.match(stripped))
-    marks['format'] = closing(last, ran, document)
+            ran = stripped if UNITTEST_RAN.match(stripped) else ran
+    marks['format'], counted = closing(last, ran, document)
+    if not marks['PASS'] and counted is not None:
+        marks['checks'] = counted
     if target:
         target.close()
 
@@ -309,6 +317,17 @@ def shims(run_dir):
     return bin_dir
 
 
+def mariadb_version(environment):
+    """Version of the mariadbd a suite starts: that of DEWAWI_MARIADB_TEST_BASEDIR, else the one found through PATH."""
+    base = environment.get('DEWAWI_MARIADB_TEST_BASEDIR')
+    server = str(Path(base) / 'bin/mariadbd') if base else shutil.which('mariadbd', path=environment['PATH'])
+    try:
+        output = subprocess.run([server, '--version'], env=environment, capture_output=True, text=True, timeout=20).stdout if server else ''
+    except (OSError, subprocess.TimeoutExpired):
+        output = ''
+    return match.group(1) if (match := re.search(r'Ver (\S+)', output)) else None
+
+
 def evaluate(path, since):
     """Per suite: runs alone and beside another run, their times, memory, disk and results; machine lows; returns 0."""
     start = time.mktime(time.strptime(since, '%Y-%m-%d')) if since else 0
@@ -322,12 +341,16 @@ def evaluate(path, since):
         level += step
         most = max(most, level)
     median = lambda values: sorted(values)[len(values) // 2] if values else None
+    p90 = lambda values: sorted(values)[min(len(values) - 1, round(0.9 * (len(values) - 1)))] if values else None
     print(f'{len(runs)} runs in {path}' + (f' since {since}' if since else '') + f'; at most {most} at the same time')
     if runs:
         lows = [entry for entry in runs if 'low_memory_mb' in entry]
         if lows:
             print(f"lowest available memory {min(entry['low_memory_mb'] for entry in lows)} MB, lowest free /tmp {min(entry['low_tmp_free_mb'] for entry in lows)} MB")
-    print(f"{'suite':52} {'alone':>5} {'beside':>6} {'s alone':>8} {'s beside':>8} {'PSS MB':>7} {'disk MB':>7}  results")
+    waits = [entry['lock_wait_s'] for entry in runs if 'lock_wait_s' in entry]
+    if waits:
+        print(f'lock wait median {median(waits) / 60:.1f} min, p90 {p90(waits) / 60:.1f} min, longest {max(waits) / 60:.1f} min')
+    print(f"{'suite':52} {'alone':>5} {'beside':>6} {'s alone':>8} {'s beside':>8} {'s p90':>6} {'wait p90':>8} {'PSS MB':>7} {'disk MB':>7} {'checks':>6}  {'mariadb':16}  results")
     for suite in sorted({entry['suite'] for entry in runs}):
         own = [entry for entry in runs if entry['suite'] == suite]
         alone, beside = [entry for entry in own if not entry['beside']], [entry for entry in own if entry['beside']]
@@ -335,8 +358,12 @@ def evaluate(path, since):
                             for status in sorted({entry['status'] for entry in own}) for flag in (False, True)
                             if any(entry['status'] == status and entry['beside'] == flag for entry in own))
         fmt = lambda value: '-' if value is None else f'{value:.0f}'
+        wait = p90([e['lock_wait_s'] for e in own if 'lock_wait_s' in e])
+        counted = next((e['checks'] for e in reversed(own) if e['status'] == 'PASS' and 'checks' in e), None)
+        versions = ','.join(sorted({e['mariadb'] for e in own if e.get('mariadb')})) or '-'
         print(f"{suite[-52:]:52} {len(alone):>5} {len(beside):>6} {fmt(median([e['suite_s'] for e in alone if 'suite_s' in e])):>8} {fmt(median([e['suite_s'] for e in beside if 'suite_s' in e])):>8}"
-              f" {fmt(max((e.get('peak_pss_mb', 0) for e in own), default=None)):>7} {fmt(max((e.get('peak_disk_mb', 0) for e in own), default=None)):>7}  {results}")
+              f" {fmt(p90([e['suite_s'] for e in own if 'suite_s' in e])):>6} {'-' if wait is None else f'{wait / 60:.1f}m':>8}"
+              f" {fmt(max((e.get('peak_pss_mb', 0) for e in own), default=None)):>7} {fmt(max((e.get('peak_disk_mb', 0) for e in own), default=None)):>7} {fmt(counted):>6}  {versions[:16]:16}  {results}")
         if any(entry['status'] != 'PASS' for entry in beside) and any(entry['status'] == 'PASS' for entry in alone):
             print(f'  check: {suite} failed beside another run but passed alone')
     return 0
@@ -388,7 +415,7 @@ def main():
     result = {'command': command, 'run_dir': str(run_dir), 'pilot': args.pilot}
     handles = []
     run = None
-    marks = {'PASS': 0, 'SKIP': 0, 'format': None}
+    marks = {'PASS': 0, 'SKIP': 0, 'format': None, 'checks': None}
     try:
         started = time.monotonic()
         if args.copy:
@@ -403,6 +430,9 @@ def main():
         result['commit'] = git('rev-parse', 'HEAD', cwd=copy)
         result['prepare_s'] = round(time.monotonic() - started, 1)
         environment = dict(os.environ, PATH=f'{shims(run_dir)}:{os.environ["PATH"]}')
+        result['env'] = {name: os.environ[name] for name in ENVIRONMENT if name in os.environ}
+        result['env_names'] = sorted(name for name in os.environ if name.startswith('DEWAWI_') and name not in ENVIRONMENT)
+        result['mariadb'] = mariadb_version(environment)
         program = command[0]
         target = copy / program if '/' in program else shutil.which(program, path=environment['PATH'])
         if not target or not os.path.isfile(target) or not os.access(target, os.X_OK):
@@ -479,6 +509,8 @@ def main():
         result['marks'] = marks
         if marks['format']:
             result['closing'] = marks['format']
+        if marks['checks'] is not None:
+            result['checks'] = marks['checks']
         result['status'], code = rating(result, marks)
         if args.report:
             with args.report.open('a') as report:
@@ -488,7 +520,7 @@ def main():
             with (git_dir / RUN_LOG).open('a') as log:
                 fcntl.flock(log, fcntl.LOCK_EX)
                 log.write(json.dumps({key: value for key, value in result.items() if key not in ('run_dir', 'kept', 'marks')}) + '\n')
-        summary = result['status'] + ': ' + ', '.join(f'{key} {result[key]}' for key in ('exit', 'stopped', 'lock_wait_s', 'suite_s', 'cpu_s', 'peak_pss_mb', 'peak_processes', 'processes_seen', 'written_mb', 'peak_disk_mb', 'leftover_processes', 'browser_tmp_left', 'closing') if result.get(key) is not None)
+        summary = result['status'] + ': ' + ', '.join(f'{key} {result[key]}' for key in ('exit', 'stopped', 'lock_wait_s', 'suite_s', 'cpu_s', 'peak_pss_mb', 'peak_processes', 'processes_seen', 'written_mb', 'peak_disk_mb', 'leftover_processes', 'browser_tmp_left', 'closing', 'checks', 'mariadb') if result.get(key) is not None)
         print(f'run: {summary}; leftover directories {len(left)}' + (' (removed)' if left and not keep else ''), file=sys.stderr, flush=True)
     return code
 

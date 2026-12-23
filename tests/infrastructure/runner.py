@@ -29,6 +29,7 @@ elif mode == 'leave':
     subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)', directory], start_new_session=True)
     print('PASS: left', directory)
 elif mode == 'hang': time.sleep(600)
+elif mode == 'counted': print('PASS: 4 first checks'); print('PASS: 7 checks in all')
 elif mode == 'checks': print('step'); print('OK (3 checks)')
 elif mode == 'checks-fail': print('OK (3 checks)'); sys.exit(1)
 elif mode == 'ok-early': print('OK (3 checks)'); print('more output')
@@ -82,6 +83,17 @@ try:
         logged = json.loads((shared / '.git/dewawi-test-runs.jsonl').read_text().splitlines()[-1])
         check(returned == code and f'run: {status}:' in errors and logged['status'] == status and logged.get('closing') == closing,
               f'{mode}: expected {status} ({code}) with closing {closing}, got {returned}, {logged.get("closing")}: {errors[-500:]}')
+        check(logged.get('checks') == {'checks': 3, 'checks-fail': 3, 'unittest': 2, 'json': 2}.get(mode), f'{mode}: wrong check count in the run log: {logged.get("checks")}')
+
+    # The run log keeps the values of the listed variables, of other DEWAWI_* variables only their names, the check count
+    # of the last PASS line and the version of the mariadbd a suite would start.
+    result = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--timeout', '5', '--', 'python3', 'tests/stub.py', 'counted'],
+                            capture_output=True, text=True, timeout=120, env=dict(os.environ, TZ='Europe/Berlin', DEWAWI_RUNNER_CHECK_PASSWORD='not-in-the-log'))
+    raw = (shared / '.git/dewawi-test-runs.jsonl').read_text().splitlines()[-1]
+    logged = json.loads(raw)
+    version = subprocess.run(['mariadbd', '--version'], capture_output=True, text=True).stdout.split()[2] if shutil.which('mariadbd') else None
+    check(result.returncode == 0 and logged['env'].get('TZ') == 'Europe/Berlin' and 'DEWAWI_RUNNER_CHECK_PASSWORD' in logged['env_names'] and 'not-in-the-log' not in raw
+          and logged.get('checks') == 7 and logged.get('mariadb') == version, f'Run log without variables, check count or MariaDB version: {raw} {result.stderr[-500:]}')
 
     returned, _, errors = run('tests/stub.py', 'pass')
     check(returned == 126 and 'cannot start tests/stub.py' in errors and 'run: FAIL: exit 126' in errors, f'A script without interpreter is not refused before the lock: {errors[-500:]}')
@@ -123,7 +135,8 @@ try:
     log = [json.loads(line) for line in (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()]
     check(len(log) >= 10 and all({'status', 'began_at', 'ended_at', 'suite_s', 'low_memory_mb', 'low_tmp_free_mb'} <= set(entry) for entry in log if entry['status'] != 'INTERRUPTED'), f'Incomplete run log: {log[-1]}')
     summary = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--summary'], capture_output=True, text=True, timeout=60)
-    check(summary.returncode == 0 and f'{len(log)} runs' in summary.stdout and 'at most 2 at the same time' in summary.stdout and 'tests/stub.py' in summary.stdout,
+    check(summary.returncode == 0 and f'{len(log)} runs' in summary.stdout and 'at most 2 at the same time' in summary.stdout and 'tests/stub.py' in summary.stdout
+          and 'lock wait median' in summary.stdout and re.search(r'tests/stub.py .* 7  ', summary.stdout),
           f'Summary of the run log: {summary.stdout} {summary.stderr}')
 
     # The serial suites are refused in a slot before anything is cloned or locked, also when named by an absolute path.
@@ -149,4 +162,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, closing formats, start check, two slots, exclusive runs not overtaken, single slot switch, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, cleanup')

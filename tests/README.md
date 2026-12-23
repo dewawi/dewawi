@@ -92,13 +92,13 @@ Suites that measure times or concurrency run without `--pilot` (ordinary, exclus
 
 ### Observing the pilot
 
-Every run of `tests/run.py` that held a lock, with or without `--pilot`, appends one JSON line to `dewawi-test-runs.jsonl` in the Git directory of the shared checkout: suite, commit, slot, start and end, status, time, CPU, peak PSS, bytes written, peak disk use, leftovers, and the lowest available memory and free `/tmp` space of the machine during the run. Runs with the `flock` line are not recorded; use the runner when the numbers matter.
+Every run of `tests/run.py` that held a lock, with or without `--pilot`, appends one JSON line to `dewawi-test-runs.jsonl` in the Git directory of the shared checkout: suite, commit, slot, start and end, status, time, CPU, peak PSS, bytes written, peak disk use, leftovers, and the lowest available memory and free `/tmp` space of the machine during the run. It also keeps the closing format (`closing`), the check count (`checks`: the first number of the last `PASS` line, else of the closing format), the version of the `mariadbd` the suite would start (`mariadb`: that of `DEWAWI_MARIADB_TEST_BASEDIR`, else the one in `PATH`), the values of a fixed list of variables that change what a suite tests (`env`: `ENVIRONMENT` in `tests/run.py`) and only the names of all other `DEWAWI_*` variables (`env_names`), because some of them carry passwords or key files. Runs with the `flock` line are not recorded; use the runner when the numbers matter.
 
 ```sh
 python3 -B tests/run.py --summary [YYYY-MM-DD]
 ```
 
-lists per suite the runs alone and beside another run, their median times, peak memory and disk, and their results, and names every suite that failed beside another run but passed alone. The test infrastructure session checks it regularly.
+prints the median, p90 and longest lock wait of all runs and lists per suite the runs alone and beside another run, their median times, the p90 of time and lock wait, peak memory and disk, the check count of the last passing run, the MariaDB versions and the results, and names every suite that failed beside another run but passed alone. The test infrastructure session checks it regularly.
 
 ### Back to one slot
 
