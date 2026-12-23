@@ -99,11 +99,11 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		return [];
 	}
 
-	// $keep switches to the workbook contract: these fields keep stored values for empty cells of existing items, empty tax
-	// cells of new items use the default tax rate and new items need a title. Without $keep the CSV contract stays unchanged.
 	// Each existing item gets a change plan so that the preview can show it and unchanged items are not written.
 	// With $existing rows of unknown SKUs are errors instead of new items. An id column only confirms the item of the SKU.
-	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, ?array $keep = null, bool $existing = false, array $modes = [], ?array $clear = null): array
+	// $clear null is the CSV contract of importCsv(); an array is the workbook contract, where an empty cell keeps the stored
+	// value of an existing item unless its field is listed in $clear, and a new item gets its defaults.
+	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, ?array $clear = null, bool $existing = false, array $modes = []): array
 	{
 		$adapter = $this->getAdapter();
 		$clientId = $this->getClientId();
@@ -137,7 +137,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				elseif(!$item || (int)$item['id'] !== (int)$row['id']) $validation->add($row, 'id', 'id_mismatch');
 			}
 			// A new item needs the choice to create items and, in a workbook, a title column.
-			$missing = !$item && !$validation->failed($row, 'sku') && ($existing || ($keep !== null && !array_key_exists('title', $row)));
+			$missing = !$item && !$validation->failed($row, 'sku') && ($existing || ($clear !== null && !array_key_exists('title', $row)));
 			if($missing) $validation->add($row, 'sku', 'item_missing');
 			$placeholders = $item ? array_column($attributeDb->getPositions((int)$item['id'])->toArray(), 'description', 'title') : [];
 			if(array_key_exists($sku, $attributeValues)) $placeholders = $attributeValues[$sku];
@@ -145,12 +145,23 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			$row = Items_Service_CsvImport::placeholders($row, $placeholders);
 			$validation->placeholders($row);
 			$row['sku'] = $item ? $item['sku'] : $sku;
-			$kept = [];
-			if($keep !== null) {
-				foreach(['taxid' => 'tax'] + array_fill_keys($keep, null) as $field => $alias) foreach(array_filter([$field, $alias]) as $column) {
-					if(!array_key_exists($column, $row) || trim((string)$row[$column]) !== '' || ($item && !in_array($field, $keep, true))) continue;
+			$kept = $empty = [];
+			if($clear !== null) {
+				// Media and eBay listing columns follow their own rules; the SKU and the ID check are never empty values.
+				foreach($row as $column => $value) {
+					if(!is_string($value) || trim($value) !== '' || in_array($column, ['sku', 'id'], true) || str_starts_with($column, '_') || str_starts_with($column, 'ebay') || preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column)) continue;
+					$field = self::importField($column);
+					// The preview names the file column of each empty field.
+					if($item) $empty[$field] = $column;
+					if($item && in_array($field, $clear, true)) {
+						// A chosen reference is cleared by its ID column as well as by its name or path.
+						if($column === $field && isset(self::IMPORT_REFERENCES[$field])) $row[$column] = '0';
+						continue;
+					}
+					// A new item writes empty cells as the CSV import does; only the price, cost and tax rate get their defaults.
+					if(!$item && !in_array($field, ['price', 'cost', 'taxid'], true)) continue;
 					unset($row[$column]);
-					if($item && $item[$field] !== null && $item[$field] !== '') $kept[$field] = $item[$field];
+					if($item && ($item[$field] ?? null) !== null && $item[$field] !== '') $kept[$field] = $item[$field];
 				}
 				if(!$item && !$missing && trim((string)($row['title'] ?? '')) === '') $validation->add($row, 'title', 'required');
 			}
@@ -222,7 +233,9 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				foreach(['ebaycategory1' => 'category1', 'ebaycategory2' => 'category2', 'ebaystorecategory1' => 'ebaystorecategory1', 'ebaystorecategory2' => 'ebaystorecategory2'] as $source => $target) if(isset($row[$source])) $listing[$target] = $row[$source];
 				$listing = $validation->fields($listing, Items_Service_CsvImport::columns($adapter, 'ebaylisting'), $row);
 			}
-			$plan = $item ? $this->importChanges($item, $data, $columns, $media, $listing, $row, $modes) + ['kept' => $kept, 'line' => $line] : null;
+			$plan = $item ? $this->importChanges($item, $data, $columns, $media, $listing, $row, $modes) : null;
+			// Empty title cells of listed files keep the stored titles; the preview offers to clear them by their column.
+			if($plan) $plan += ['kept' => $kept + $plan['titles'], 'empty' => $empty + array_combine(array_keys($plan['titles']), array_keys($plan['titles'])), 'line' => $line];
 			$prepared[] = [$item, $data, $media, $listing, $plan];
 			$validation->checked($row);
 		}
@@ -290,9 +303,10 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if(!$same) $changes[$field] = [$old, $value];
 		}
 		$unchanged = !$changes && $listing === null;
-		$mediaCounts = [];
+		$mediaCounts = $titles = [];
 		foreach($this->mediaPlan((int)$item['id'], $media, $modes) as $type => $plan) {
 			$mediaCounts[self::MEDIA_LISTS[$type]] = array_intersect_key($plan, array_flip(['added', 'updated', 'unchanged', 'kept', 'removed']));
+			$titles += $plan['titles'];
 			if($plan['added'] || $plan['updated'] || $plan['removed']) $unchanged = false;
 		}
 		// Shop columns also repair a missing or outdated slug of an otherwise unchanged item.
@@ -301,7 +315,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			$shopId = !empty($item['shopcatid']) ? (int)$item['shopid'] : 0;
 			if($shopId ? !$slug || empty($slug['slug']) || (int)$slug['shopid'] !== $shopId || (int)$slug['parentid'] !== (int)$item['shopcatid'] : (bool)$slug) $unchanged = false;
 		}
-		return ['changes' => $changes, 'unchanged' => $unchanged, 'media' => $mediaCounts];
+		return ['changes' => $changes, 'unchanged' => $unchanged, 'media' => $mediaCounts, 'titles' => $titles];
 	}
 
 	/**
@@ -323,11 +337,12 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				else $stored[$row['url']] = $row;
 			}
 			$next = max([0, ...array_map('intval', array_column($rows, 'ordering'))]) + 1;
-			$plan = ['create' => [], 'update' => [], 'delete' => [], 'added' => 0, 'updated' => 0, 'unchanged' => 0, 'kept' => 0, 'removed' => 0];
+			$plan = ['create' => [], 'update' => [], 'delete' => [], 'added' => 0, 'updated' => 0, 'unchanged' => 0, 'kept' => 0, 'removed' => 0, 'titles' => []];
 			foreach($entries as $entry) {
 				$row = $stored[$entry['url']] ?? null;
 				unset($stored[$entry['url']]);
 				$title = $entry['title'] ?? ($row ? (string)$row['title'] : '');
+				if($entry['title'] === null && $title !== '') $plan['titles'][$entry['column']] = $title;
 				$ordering = $replace || $entry['explicit'] ? (int)$entry['ordering'] : ($row ? (int)$row['ordering'] : $next++);
 				if(!$row) {
 					$plan['create'][] = ['url' => $entry['url'], 'title' => $title, 'ordering' => $ordering];
@@ -343,6 +358,12 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			$plans[$type] = $plan;
 		}
 		return $plans;
+	}
+
+	// The stored item field of an import column: a name or category path alias stands for its reference field.
+	public static function importField(string $column): string
+	{
+		return self::IMPORT_NAME_REFERENCES[$column][0] ?? self::IMPORT_CATEGORY_PATHS[$column] ?? $column;
 	}
 
 	protected function importReference(array $references, string $label, string $value, int $line, string $field): int
@@ -395,7 +416,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 					$title = $row[$prefix.$index.'title'] ?? '';
 					$explicit = ($row[$prefix.$index.'ordering'] ?? '') !== '';
 					$entry = ['url' => $url, 'title' => $title !== '' || $clear === null || in_array($prefix.$index.'title', $clear, true) ? $title : null, 'ordering' => $explicit ? $row[$prefix.$index.'ordering'] : ($index === '' ? count($media[$type]) + 1 : $index)];
-					$entry = Items_Service_CsvImport::values($entry, $columns, $line) + ['explicit' => $explicit];
+					$entry = Items_Service_CsvImport::values($entry, $columns, $line) + ['explicit' => $explicit, 'column' => $prefix.$index.'title'];
 					if($entry['ordering'] < 0) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid media ordering', 'media_order', $prefix.$index.'ordering');
 					$media[$type][] = $entry;
 				} catch(Items_Service_ImportValueError $e) {

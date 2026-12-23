@@ -4,12 +4,10 @@ class Items_Service_WorkbookImport
 {
 	const TABLES = ['item' => 'item', 'attribute' => 'itematr', 'option' => 'itemopt'];
 	const IDENTITY = ['item' => 'sku', 'attribute' => 'sku', 'option' => 'parentsku'];
-	// Empty cells of these fields keep the stored values of existing items; $clear lets empty price and cost cells clear them.
-	const PROTECTED = ['price', 'cost', 'taxid'];
-	// Protected fields whose empty cells clear stored values when chosen for the preview; the tax rate is never cleared.
-	const CLEARABLE = ['price', 'cost'];
-	// Workbook image and download lists replace the stored ones until the preview offers a choice.
-	const MEDIA_MODES = ['images' => 'replace', 'downloads' => 'replace'];
+	// An empty cell keeps the stored value of an existing item; a field chosen in the preview clears it instead, except these.
+	const NEVER_CLEARED = ['sku', 'id', 'title', 'taxid', 'lifecycle', 'currency'];
+	// Lists an item import changes: 'add' adds and updates the listed entries and keeps the others, 'replace' replaces the list.
+	const MODES = ['attributes', 'options', 'images', 'downloads'];
 	const FINANCIAL = ['price', 'cost', 'specialprice', 'taxid'];
 	const DETAILS = 500;
 	// References shown by their name in the preview: field => [table, label column].
@@ -33,13 +31,14 @@ class Items_Service_WorkbookImport
 
 	// A preview only prepares plans and reads locked state; it never executes a write/rollback simulation.
 	// Every mapped area is checked even after errors elsewhere; checks needing unreliable data are skipped and reported.
-	public function process(array $workbook, array $mapping, ?string $confirmation = null, array $clear = [], bool $existing = false): array
+	public function process(array $workbook, array $mapping, ?string $confirmation = null, array $clear = [], bool $existing = false, array $modes = []): array
 	{
-		$clear = array_values(array_filter(self::CLEARABLE, static fn($field) => in_array($field, $clear, true)));
+		$clear = array_values(array_unique(array_filter($clear, static fn($field) => is_string($field) && self::clearable($field))));
+		$modes = self::modes($modes);
 		$rows = (new Items_Service_ExcelImport())->rows($workbook, $mapping);
 		$tables = array_values(array_unique(array_merge($this->items->importTables($rows['item']), ['itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'category', 'shop', 'taxrate', 'currency', 'manufacturer', 'brand', 'deliverytime', 'uom', 'warehouse'])));
 		if(in_array('ebaylisting', $tables, true)) $tables[] = 'ebayaccount';
-		return Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $tables, function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear, $existing) {
+		return Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $tables, function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear, $existing, $modes) {
 			$state = $this->state($tables);
 			$sheets = $checks = [];
 			$rounded = [];
@@ -78,7 +77,7 @@ class Items_Service_WorkbookImport
 						} elseif(empty($row['_invalid']) && $this->dependent($row, array_keys($row), $attributeState === 'unknown' || isset($unreliable[$identities[$row['sku']]['id'] ?? 0]))) $checks['item']['skipped']++;
 						else $check[] = $row;
 					}
-					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], array_values(array_diff(self::PROTECTED, $clear)), $existing, self::MEDIA_MODES);
+					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], $clear, $existing, $modes);
 				}
 				// New parents without incoming attributes have an explicitly empty placeholder set.
 				foreach($identities as $item) if($item['id'] < 0 && !isset($attributeValues[$item['id']]) && !isset($unreliable[$item['id']])) $attributeValues[$item['id']] = [];
@@ -88,7 +87,7 @@ class Items_Service_WorkbookImport
 						if(empty($row['_invalid']) && $this->dependent($row, ['sku'], $attributeState === 'unknown' || isset($unreliable[$identities[$row['parentsku']]['id'] ?? 0]))) $checks['option']['skipped']++;
 						else $check[] = $row;
 					}
-					$options = $this->options->prepareImport($check, $identities, $attributeValues, $checks['option']['validation']);
+					$options = $this->options->prepareImport($check, $identities, $attributeValues, $checks['option']['validation'], $modes['options']);
 				}
 			} catch(Items_Service_ImportValidation $e) {
 				// A resource limit stops all further checks; the remaining areas are reported as unchecked.
@@ -101,22 +100,23 @@ class Items_Service_WorkbookImport
 			}
 			$result = $report->report();
 			if($result['errorCount'] || !$result['complete']) throw $report;
-			$summary = $this->summary($items, $attributes, $options);
+			$formulas = $retained = $similar = [];
+			$summary = $this->summary($items, $attributes, $options, $modes, $formulas, $retained, $similar);
 			// Hash the normalized scope as well as the exact upload and the complete locked input state.
-			$fingerprint = hash('sha256', serialize([$this->clientId, $workbook['sha256'], $mapping, $clear, $existing, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary]));
+			$fingerprint = hash('sha256', serialize([$this->clientId, $workbook['sha256'], $mapping, $clear, $existing, $modes, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary]));
 			if($confirmation !== null) {
 				if(!hash_equals($fingerprint, $confirmation)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 				$created = [];
-				$this->items->saveImport($items, $rows['item'], $created, self::MEDIA_MODES);
+				$this->items->saveImport($items, $rows['item'], $created, $modes);
 				$resolved = [];
 				foreach($identities as $item) if($item['id'] < 0) $resolved[$item['id']] = $created[$item['sku']];
-				$this->attributes->saveImport($attributes, $resolved);
-				$this->options->saveImport($options, $resolved);
+				$this->attributes->saveImport($attributes, $resolved, $modes['attributes']);
+				$this->options->saveImport($options, $resolved, $modes['options']);
 			}
 			$notices = [];
 			foreach($checks as $type => $check) foreach($check['validation']->notices()['notices'] as $notice) $notices[] = ['sheet' => $mapping[$type]] + $notice;
 			$count = array_sum(array_map(static fn($check) => $check['validation']->notices()['count'], $checks));
-			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item']), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
+			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item']), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
 		});
 	}
 
@@ -217,26 +217,44 @@ class Items_Service_WorkbookImport
 		return $files;
 	}
 
-	private function summary(array $items, array $attributes, array $options): array
+	// $retained lists per item the stored attribute and option titles that 'add' keeps because the file does not list them,
+	// $similar the new attribute titles that differ from a stored one of their group only in case or spacing.
+	private function summary(array $items, array $attributes, array $options, array $modes, array &$formulas, array &$retained, array &$similar): array
 	{
-		$result = ['newItems' => 0, 'changedItems' => 0, 'unchangedItems' => 0, 'attributes' => array_sum(array_map('count', $attributes)), 'options' => array_sum(array_map('count', $options)), 'attributeLists' => count($attributes), 'unchangedAttributeLists' => 0, 'optionLists' => count($options), 'unchangedOptions' => 0, 'removedAttributes' => 0, 'removedAttributeGroups' => 0, 'removedOptions' => 0, 'removedOptionGroups' => 0, 'imageLists' => 0, 'oldImages' => 0, 'downloadLists' => 0, 'oldDownloads' => 0, 'optionsPriced' => 0, 'optionsIncluded' => 0, 'optionsOnRequest' => 0, 'optionsUnavailable' => 0];
+		$result = ['newItems' => 0, 'changedItems' => 0, 'unchangedItems' => 0, 'attributes' => array_sum(array_map('count', $attributes)), 'options' => array_sum(array_map('count', $options)), 'attributeLists' => count($attributes), 'unchangedAttributeLists' => 0, 'optionLists' => count($options), 'unchangedOptions' => 0, 'changedAttributes' => 0, 'removedAttributes' => 0, 'removedAttributeLists' => 0, 'removedAttributeGroups' => 0, 'retainedAttributes' => 0, 'retainedAttributeLists' => 0, 'removedOptions' => 0, 'removedOptionLists' => 0, 'removedOptionGroups' => 0, 'retainedOptions' => 0, 'retainedOptionLists' => 0, 'imageLists' => 0, 'retainedImages' => 0, 'retainedImageLists' => 0, 'removedImages' => 0, 'removedImageLists' => 0, 'downloadLists' => 0, 'retainedDownloads' => 0, 'retainedDownloadLists' => 0, 'removedDownloads' => 0, 'removedDownloadLists' => 0, 'optionsPriced' => 0, 'optionsIncluded' => 0, 'optionsOnRequest' => 0, 'optionsUnavailable' => 0];
 		foreach($items as [$item, $data, $media, $listing, $plan]) {
 			$result[!$item ? 'newItems' : ($plan['unchanged'] ? 'unchangedItems' : 'changedItems')]++;
-			if($plan && $plan['unchanged']) continue;
-			foreach($media as $type => $entries) {
-				$result[$type === 'image' ? 'imageLists' : 'downloadLists']++;
-				// Files that stay listed keep their rows; only the dropped assignments are counted.
-				if($item) $result[$type === 'image' ? 'oldImages' : 'oldDownloads'] += count(array_diff($this->adapter->fetchCol('SELECT url FROM media WHERE parentid = ? AND clientid = ? AND module = ? AND controller = ? AND type = ? AND deleted = 0', [$item['id'], $this->clientId, 'items', 'item', $type]), array_column($entries, 'url')));
+			foreach($media as $type => $entries) $result[$type === 'image' ? 'imageLists' : 'downloadLists']++;
+			// The media plan of an existing item counts the stored entries the chosen mode keeps or removes.
+			foreach($plan['media'] ?? [] as $list => $counts) foreach(['kept' => 'retained', 'removed' => 'removed'] as $count => $prefix) if($counts[$count]) {
+				$name = $prefix.($list === 'images' ? 'Image' : 'Download');
+				$result[$name.'s'] += $counts[$count];
+				$result[$name.'Lists']++;
 			}
 		}
-		$plan = $this->attributes->previewImport($attributes);
+		$plan = $this->attributes->previewImport($attributes, $modes['attributes']);
 		$result['unchangedAttributeLists'] = $plan['unchangedLists'];
+		$result['changedAttributes'] = $plan['changed'];
 		$result['removedAttributes'] = $plan['removed'];
+		$result['removedAttributeLists'] = $plan['removedLists'];
 		$result['removedAttributeGroups'] = $plan['removedGroups'];
-		$plan = $this->options->previewImport($options);
+		$result['retainedAttributes'] = $plan['retained'];
+		$result['retainedAttributeLists'] = $plan['retainedLists'];
+		$formulas = $plan['formulas'];
+		$details = ['attributes' => $plan['details']];
+		$spelling = $plan['spelling'];
+		$plan = $this->options->previewImport($options, $modes['options']);
 		$result['unchangedOptions'] = $plan['unchanged'];
 		$result['removedOptions'] = $plan['removed'];
+		$result['removedOptionLists'] = $plan['removedLists'];
 		$result['removedOptionGroups'] = $plan['removedGroups'];
+		$result['retainedOptions'] = $plan['retained'];
+		$result['retainedOptionLists'] = $plan['retainedLists'];
+		$details['options'] = $plan['details'];
+		$ids = array_slice(array_unique(array_merge(array_keys($details['attributes']), array_keys($details['options']), array_column($spelling, 0))), 0, self::DETAILS);
+		$skus = $ids ? $this->adapter->fetchPairs('SELECT id, sku FROM item WHERE clientid = ? AND id IN ('.implode(',', array_fill(0, count($ids), '?')).')', array_merge([$this->clientId], $ids)) : [];
+		foreach($details as $list => $entries) foreach($entries as $itemId => $titles) if(isset($skus[$itemId])) $retained[] = ['list' => $list, 'sku' => $skus[$itemId], 'titles' => $titles];
+		foreach($spelling as [$itemId, $group, $title, $stored]) if(isset($skus[$itemId])) $similar[] = ['sku' => $skus[$itemId], 'group' => $group, 'title' => $title, 'stored' => $stored];
 		$states = ['priced' => 'optionsPriced', 'included' => 'optionsIncluded', 'on_request' => 'optionsOnRequest', 'unavailable' => 'optionsUnavailable'];
 		foreach($options as $list) foreach($list as $option) $result[$states[Items_Model_DbTable_Itemopt::priceState($option['price'] ?? null)]]++;
 		return $result;
@@ -274,12 +292,36 @@ class Items_Service_WorkbookImport
 				if($cleared) $add('cleared', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => '']);
 				else $add(in_array($field, self::FINANCIAL, true) ? 'financial' : 'other', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => $show($field, $new)]);
 			}
+			foreach($plan['empty'] as $field => $column) $result['fields'][$field]['column'] ??= $column;
 			foreach($plan['kept'] as $field => $old) {
 				$result['fields'][$field]['kept'] = ($result['fields'][$field]['kept'] ?? 0) + 1;
 				$add('kept', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => $show($field, $old)]);
 			}
 		}
 		ksort($result['fields']);
+		return $result;
+	}
+
+	// Fields whose empty cells may clear stored values when chosen: media titles, texts, nullable columns and references.
+	// $column describes the stored column ('nullable', 'text'); without it the column of the current database is read.
+	public static function clearable(string $field, ?array $column = null): bool
+	{
+		if(preg_match('/^(?:image|media)\d*title$/D', $field)) return true;
+		if(in_array($field, self::NEVER_CLEARED, true) || in_array($field, Items_Model_DbTable_Item::IMPORT_EXCLUDED, true)) return false;
+		if($column === null) {
+			self::$columns['clearable'] ??= Items_Service_CsvImport::columns(Zend_Db_Table::getDefaultAdapter(), 'item');
+			$stored = self::$columns['clearable'][$field] ?? null;
+			if($stored === null) return false;
+			$column = ['nullable' => $stored['IS_NULLABLE'] === 'YES', 'text' => $stored['CHARACTER_SET_NAME'] !== null];
+		}
+		return $column['nullable'] || $column['text'] || isset(Items_Model_DbTable_Item::IMPORT_REFERENCES[$field]);
+	}
+
+	// The list modes of a preview: every list is 'add' unless 'replace' was chosen for it.
+	public static function modes(array $modes): array
+	{
+		$result = [];
+		foreach(self::MODES as $list) $result[$list] = ($modes[$list] ?? '') === 'replace' ? 'replace' : 'add';
 		return $result;
 	}
 

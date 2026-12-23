@@ -105,9 +105,10 @@ $adapter->insert('media', ['parentid' => $id, 'module' => 'items', 'controller' 
 		$book->getSheet(0)->setCellValue($column.'3', 'image'.$i.'url')->setCellValue($column.'4', $i.'.png');
 	}
 }, 1);
-$preview = $import->process($imagesBook, $map);
-checkImport($preview['summary']['oldImages'] === 2 && $preview['summary']['imageLists'] === 1 && $preview['summary']['removedOptions'] === 1 && $preview['summary']['removedAttributes'] === 1, 'Replacement/deletion preview incorrect');
-$import->process($imagesBook, $map, $preview['fingerprint']);
+$replace = array_fill_keys(Items_Service_WorkbookImport::MODES, 'replace');
+$preview = $import->process($imagesBook, $map, null, [], false, $replace);
+checkImport($preview['summary']['removedImages'] === 2 && $preview['summary']['removedImageLists'] === 1 && $preview['summary']['imageLists'] === 1 && $preview['summary']['removedOptions'] === 1 && $preview['summary']['removedAttributes'] === 1, 'Replacement/deletion preview incorrect');
+$import->process($imagesBook, $map, $preview['fingerprint'], [], false, $replace);
 checkImport(count($mediaDb->getMediaByContext('items', 'item', $id, 'image')) === 8 && count($mediaDb->getMediaByContext('items', 'item', $id, 'download')) === 1 && is_file($images.'/10.png'), 'Workbook image replacement or downloads incorrect');
 checkImport(count($optionDb->getPositions($id)) === 1 && count($attributeDb->getPositions($id)) === 1 && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE parentid = ? AND deleted = 1', [$id]) > 0, 'Lists were not replaced or history lost');
 $preview = $import->process($imagesBook, $map);
@@ -129,7 +130,7 @@ $preview = $import->process($empty, $map);
 $import->process($empty, $map, $preview['fingerprint']);
 checkImport(count($optionDb->getPositions($id)) === 2 && count($attributeDb->getPositions($id)) === 1, 'Empty worksheets unexpectedly cleared lists');
 
-// Complete follow-up workbooks with technical features: removed options leave the active list, renamed ones keep their ID and
+// Complete follow-up workbooks with technical features: replaced lists drop removed options, renamed ones keep their ID and
 // features, a missing column keeps them, an empty cell clears them, and invalid lists are rejected per sheet, row and field.
 $features = static fn(array $references, array $titles = []): callable => static function($book) use ($references, $titles) {
 	$sheet = $book->getSheet(2)->setCellValue('G1', 'technicalref');
@@ -150,9 +151,9 @@ checkImport(str_contains($text, ';"hydraulic_pump:P3 ;winter"'), 'Several techni
 productCsv($optionDb, $text);
 checkImport($technical() === ['OPT1' => 'hydraulic_pump:P3; winter', 'OPT2' => 'service', 'OPT3' => 'refrigerant:R513A'], 'Equivalent CSV changed features');
 [$book, $map] = workbookFixture($features(['hydraulic_pump:P3; winter', 'service'], [1 => 'Wartungsvertrag neu']), 2);
-$preview = $import->process($book, $map);
+$preview = $import->process($book, $map, null, [], false, ['options' => 'replace']);
 checkImport($preview['summary']['removedOptions'] === 1, 'Removed option not previewed: '.json_encode($preview['summary']));
-$import->process($book, $map, $preview['fingerprint']);
+$import->process($book, $map, $preview['fingerprint'], [], false, ['options' => 'replace']);
 $current = array_column($optionDb->getPositions($id)->toArray(), null, 'sku');
 checkImport($technical() === ['OPT1' => 'hydraulic_pump:P3; winter', 'OPT2' => 'service'] && $current['OPT2']['title'] === 'Wartungsvertrag neu' && (int)$current['OPT2']['id'] === (int)$ids['OPT2']
 	&& (int)$adapter->fetchOne('SELECT deleted FROM itemopt WHERE id = ?', [$ids['OPT3']]) === 1, 'Complete follow-up workbook: '.json_encode([$technical(), $current['OPT2']['title'] ?? null]));
@@ -399,19 +400,19 @@ foreach(['Xls', 'Xlsx'] as $format) {
 	// A missing column changes nothing.
 	[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title'], [$sku, 'Kälte']]], $format);
 	checkImport(sheetImport($book, $map)['summary']['unchangedItems'] === 1 && productSnapshot() === $before, $format.' missing columns changed data');
-	// Empty financial cells keep stored values, other empty cells clear; both are listed before confirmation.
+	// Empty cells keep the stored values and are listed before confirmation.
 	[$book, $map] = sheetWorkbook(['Artikel' => [$header, [$sku, 'Kälte', null, null, null, null]]], $format);
 	$before = productSnapshot(); $writes = $adapter->writes;
 	$preview = $import->process($book, $map);
 	checkImport(productSnapshot() === $before && $adapter->writes === $writes && !$preview['clear'], $format.' preview wrote data');
-	checkImport($fields($preview['changes']['kept']) === ['cost' => '7.25', 'price' => '12.50', 'taxid' => 'VAT (19 %)'] && $preview['changes']['fields']['price']['kept'] === 1 && $fields($preview['changes']['cleared']) === ['description' => 'Text']
-		&& $preview['changes']['kept'][0]['sku'] === $sku && $preview['changes']['kept'][0]['line'] === 2 && $preview['changes']['kept'][0]['sheet'] === 'Artikel' && $preview['summary']['changedItems'] === 1, $format.' kept/cleared preview: '.json_encode($preview['changes']));
+	checkImport($fields($preview['changes']['kept']) === ['cost' => '7.25', 'description' => 'Text', 'price' => '12.50', 'taxid' => 'VAT (19 %)'] && $preview['changes']['fields']['price']['kept'] === 1 && !$preview['changes']['cleared']
+		&& $preview['changes']['kept'][0]['sku'] === $sku && $preview['changes']['kept'][0]['line'] === 2 && $preview['changes']['kept'][0]['sheet'] === 'Artikel' && $preview['summary']['unchangedItems'] === 1, $format.' kept/cleared preview: '.json_encode([$preview['changes'], $preview['summary']]));
 	$import->process($book, $map, $preview['fingerprint']);
 	$item = $stored($sku);
-	checkImport($item['price'] === '12.5000' && $item['cost'] === '7.2500' && (int)$item['taxid'] === 1 && in_array($item['description'], [null, ''], true), $format.' empty cells: '.json_encode($item));
+	checkImport($item['price'] === '12.5000' && $item['cost'] === '7.2500' && (int)$item['taxid'] === 1 && $item['description'] === 'Text', $format.' empty cells: '.json_encode($item));
 	// Clearing is one explicit preview choice, bound to the confirmation; the tax rate stays.
 	$preview = $import->process($book, $map, null, ['price', 'cost']);
-	checkImport($preview['clear'] && $fields($preview['changes']['cleared']) === ['cost' => '7.25', 'price' => '12.50'] && $fields($preview['changes']['kept']) === ['taxid' => 'VAT (19 %)'], $format.' clear preview: '.json_encode($preview['changes']));
+	checkImport($preview['clear'] && $fields($preview['changes']['cleared']) === ['cost' => '7.25', 'price' => '12.50'] && $fields($preview['changes']['kept']) === ['description' => 'Text', 'taxid' => 'VAT (19 %)'], $format.' clear preview: '.json_encode($preview['changes']));
 	$before = productSnapshot(); $writes = $adapter->writes;
 	try { $import->process($book, $map, $preview['fingerprint']); throw new RuntimeException('Confirmed a clearing preview without the choice'); }
 	catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before && $adapter->writes === $writes, $format.' clearing choice not bound to the preview'); }
@@ -431,7 +432,7 @@ foreach(['Xls', 'Xlsx'] as $format) {
 // choice than the previewed one is refused.
 [$book, $map] = sheetWorkbook(['Artikel' => [$header, ['KEEP-Xls', 'Kälte', null, null, null, null]]]);
 $preview = $import->process($book, $map, null, ['cost', 'taxid', 'unknown']);
-checkImport($preview['clear'] === ['cost'] && $fields($preview['changes']['cleared']) === ['cost' => '3.00'] && $fields($preview['changes']['kept']) === ['price' => '9.99', 'taxid' => 'VAT (19 %)'], 'Cost-only clear preview: '.json_encode($preview['changes']));
+checkImport($preview['clear'] === ['cost'] && $fields($preview['changes']['cleared']) === ['cost' => '3.00'] && $fields($preview['changes']['kept']) === ['description' => 'Text', 'price' => '9.99', 'taxid' => 'VAT (19 %)'], 'Cost-only clear preview: '.json_encode($preview['changes']));
 $before = productSnapshot(); $writes = $adapter->writes;
 try { $import->process($book, $map, $preview['fingerprint'], ['price', 'cost']); throw new RuntimeException('Confirmed another clearing choice'); }
 catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before && $adapter->writes === $writes, 'Other clearing choice changed data'); }
@@ -523,8 +524,9 @@ foreach(['brand' => ['brand', ['name' => 'Renamed brand'], 1, ['name' => 'Own br
 $import->process($book, $map, $preview['fingerprint']);
 $log = $adapter->fetchAll('SELECT clientid, itemid, previous, lifecycle, source FROM itemlifecyclelog WHERE itemid = ?', [$statusId]);
 checkImport($adapter->fetchRow('SELECT lifecycle, brandid, seriesid FROM item WHERE id = ?', [$statusId]) === ['lifecycle' => 'phasing_out', 'brandid' => '1', 'seriesid' => '301'] && $log === [['clientid' => '7', 'itemid' => (string)$statusId, 'previous' => 'active', 'lifecycle' => 'phasing_out', 'source' => 'import']], 'Confirmed status workbook: '.json_encode($log));
+// An unknown status is rejected; an empty status cell keeps the stored status.
 [$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'lifecycle'], ['NEW-NUM', 'retired'], ['KEEP-Xls', '']]]);
-checkImport($reasonsOf($book, $map) === ['NEW-NUM:lifecycle:lifecycle_invalid', 'KEEP-Xls:lifecycle:lifecycle_invalid'], 'Workbook status check: '.json_encode($reasonsOf($book, $map)));
+checkImport($reasonsOf($book, $map) === ['NEW-NUM:lifecycle:lifecycle_invalid'], 'Workbook status check: '.json_encode($reasonsOf($book, $map)));
 $adapter->update('item', ['lifecycle' => 'active', 'brandid' => null, 'seriesid' => null], ['id = ?' => $statusId]);
 $adapter->query('DELETE FROM itemlifecyclelog');
 
@@ -566,7 +568,7 @@ $attributes[2][2] = '85 kg';
 $preview = sheetImport($book, $map);
 $active = array_column($adapter->fetchAll('SELECT id, title, description FROM itematr WHERE parentid = ? AND deleted = 0 ORDER BY ordering', [$keepId]), null, 'title');
 $old = array_column($rows, null, 'title');
-checkImport($preview['summary']['removedAttributes'] === 1 && (int)$active['Leistung']['id'] === (int)$old['Leistung']['id'] && (int)$active['Farbe']['id'] === (int)$old['Farbe']['id'] && (int)$active['Gewicht']['id'] > (int)$old['Farbe']['id']
+checkImport($preview['summary']['changedAttributes'] === 1 && $preview['summary']['removedAttributes'] === 0 && (int)$active['Leistung']['id'] === (int)$old['Leistung']['id'] && (int)$active['Farbe']['id'] === (int)$old['Farbe']['id'] && (int)$active['Gewicht']['id'] > (int)$old['Farbe']['id']
 	&& $active['Gewicht']['description'] === '85 kg' && $adapter->fetchRow('SELECT description, deleted FROM itematr WHERE id = ?', [$old['Gewicht']['id']]) === ['description' => '80 kg', 'deleted' => '1'], 'Changed attribute: '.json_encode([$preview['summary'], $active]));
 
 // Confirmation is bound to the reviewed areas: an explicitly skipped area cannot be added afterwards.
@@ -640,6 +642,109 @@ foreach(['Xls', 'Xlsx'] as $format) {
 		printf("EXCEL IMPORT %s %s: preview + confirmation %.3fs, peak %.1f MiB, %d reads, %d writes\n", $format, $phase, microtime(true) - $start, memory_get_peak_usage(true) / 1048576, $adapter->reads - $reads, $adapter->writes - $writes);
 	}
 }
+// Lists are added to by default: the file adds or updates its entries by their key and stored entries it does not list
+// stay; replacing is an explicit choice per list, bound to the confirmation. Empty item cells keep any stored value unless
+// clearing the field is chosen, references clear through their ID column too, and FORM_CALC formulas follow by title.
+$modeItem = static fn() => $adapter->fetchRow("SELECT id, description, catid, manufacturerid, manufacturersku FROM item WHERE sku = 'MODE-1' AND clientid = 7 AND deleted = 0");
+$modeAttributes = static fn() => $adapter->fetchAll('SELECT a.id, s.title AS groupTitle, a.title, a.value FROM itematr a LEFT JOIN itematrset s ON s.id = a.atrsetid WHERE a.parentid = ? AND a.clientid = 7 AND a.deleted = 0 ORDER BY a.id', [$modeItem()['id']]);
+$modeOptions = static fn() => $adapter->fetchAll('SELECT o.id, s.title AS groupTitle, o.sku, o.title, o.ordering FROM itemopt o LEFT JOIN itemoptset s ON s.id = o.optsetid WHERE o.parentid = ? AND o.clientid = 7 AND o.deleted = 0 ORDER BY o.ordering', [$modeItem()['id']]);
+$formulas = static fn() => $adapter->fetchPairs("SELECT title, value FROM itematr WHERE sku = 'FORM_CALC' AND parentid = 0 AND clientid = 7 AND deleted = 0 ORDER BY title");
+$attributeHeader = ['sku', 'set', 'title', 'value', 'description'];
+$optionHeader = ['parentsku', 'set', 'sku', 'title', 'price', 'requires'];
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title', 'description', 'catid', 'manufacturerid', 'manufacturersku'], ['MODE-1', 'Modus', 'Text', 102, 1, 'M-1']],
+	'Attribute' => [$attributeHeader, ['MODE-1', 'Technik', 'Leistung', '5', ''], ['MODE-1', 'Technik', 'Spannung', '230', ''], ['MODE-1', 'Maße', 'Breite', '40', ''], ['FORM_CALC', '', 'mode_a', '1', 'A'], ['FORM_CALC', '', 'mode_b', '2', 'B']],
+	'Optionen' => [$optionHeader, ['MODE-1', 'G1', 'A', 'Pumpe', 10, ''], ['MODE-1', 'G1', 'B', 'Tank', 20, 'A']]]);
+sheetImport($book, $map);
+$attributes = $modeAttributes(); $options = $modeOptions();
+checkImport(count($attributes) === 3 && count($options) === 2 && $formulas()['mode_b'] === '2', 'Mode fixture: '.json_encode([$attributes, $options]));
+// Formulas of earlier checks stay stored as well; they are kept like mode_b.
+$otherFormulas = array_values(array_diff(array_keys($formulas()), ['mode_a']));
+$formulasBefore = $formulas();
+// A partial file: one changed attribute, one new attribute and option, one changed formula and empty item cells.
+$partial = ['Artikel' => [['sku', 'title', 'description', 'catid', 'manufacturerid', 'manufacturersku'], ['MODE-1', 'Modus', null, null, null, 'M-2']],
+	'Attribute' => [$attributeHeader, ['MODE-1', 'Technik', 'Leistung', '6', ''], ['MODE-1', 'Technik', 'Gewicht', '12', ''], ['FORM_CALC', '', 'mode_a', '3', 'A']],
+	'Optionen' => [$optionHeader, ['MODE-1', 'G1', 'C', 'Filter', 5, 'A']]];
+[$book, $map] = sheetWorkbook($partial);
+$untouched = static fn() => $adapter->fetchAll("SELECT * FROM itematr WHERE id IN (?, ?) ORDER BY id", [$attributes[1]['id'], $attributes[2]['id']]);
+$keptRows = $untouched();
+$before = productSnapshot(); $writes = $adapter->writes;
+$preview = $import->process($book, $map);
+$summary = $preview['summary'];
+checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'add', 'options' => 'add', 'images' => 'add', 'downloads' => 'add'], 'Add preview wrote data or chose another mode: '.json_encode($preview['modes']));
+checkImport($summary['retainedAttributes'] === 2 + count($otherFormulas) && $summary['retainedAttributeLists'] === 2 && $summary['changedAttributes'] === 2 && $summary['removedAttributes'] === 0 && $summary['retainedOptions'] === 2 && $summary['retainedOptionLists'] === 1 && $summary['removedOptions'] === 0, 'Add preview counts: '.json_encode($summary));
+checkImport($preview['formulas'] === ['retained' => $otherFormulas, 'removed' => []] && $preview['retained'] === [['list' => 'attributes', 'sku' => 'MODE-1', 'titles' => ['Breite', 'Spannung']], ['list' => 'options', 'sku' => 'MODE-1', 'titles' => ['Pumpe', 'Tank']]], 'Add preview details: '.json_encode([$preview['formulas'], $preview['retained']]));
+checkImport($fields($preview['changes']['kept']) === ['catid' => 'Items (102)', 'description' => 'Text', 'manufacturerid' => 'Maker (1)'] && !$preview['changes']['count']['cleared'], 'Empty item cells not kept: '.json_encode($preview['changes']));
+$import->process($book, $map, $preview['fingerprint']);
+$item = $modeItem(); $after = $modeAttributes(); $optionsAfter = $modeOptions();
+checkImport($untouched() === $keptRows && !$preview['similar'], 'Kept attribute rows were written: '.json_encode($untouched()));
+checkImport($item['description'] === 'Text' && (int)$item['catid'] === 102 && (int)$item['manufacturerid'] === 1 && $item['manufacturersku'] === 'M-2', 'Add import changed kept item values: '.json_encode($item));
+$values = array_column($after, 'value', 'title'); ksort($values);
+checkImport($values === ['Breite' => '40', 'Gewicht' => '12', 'Leistung' => '6', 'Spannung' => '230'], 'Add import attributes: '.json_encode($after));
+// A changed value is a new row in the position of the stored one, which stays as history.
+$old = $adapter->fetchRow('SELECT deleted, value, ordering, atrsetid FROM itematr WHERE id = ?', [$attributes[0]['id']]);
+$new = $adapter->fetchRow("SELECT id, ordering, atrsetid FROM itematr WHERE parentid = ? AND title = 'Leistung' AND clientid = 7 AND deleted = 0", [$item['id']]);
+checkImport((int)$old['deleted'] === 1 && $old['value'] === '5' && $new['id'] !== $attributes[0]['id'] && $new['ordering'] === $old['ordering'] && $new['atrsetid'] === $old['atrsetid'], 'Changed value not historized in place: '.json_encode([$old, $new]));
+checkImport(array_column($optionsAfter, 'sku') === ['A', 'B', 'C'] && array_slice(array_column($optionsAfter, 'id'), 0, 2) === array_column($options, 'id') && array_slice(array_column($optionsAfter, 'ordering'), 0, 2) === array_column($options, 'ordering'), 'Add import options: '.json_encode($optionsAfter));
+checkImport($formulas() === ['mode_a' => '3'] + $formulasBefore, 'Add import formulas: '.json_encode($formulas()));
+// Repeating the partial file writes nothing.
+$before = productSnapshot(); $writes = $adapter->writes;
+$preview = sheetImport($book, $map);
+checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['summary']['unchangedItems'] === 1, 'Repeated add import wrote data');
+// Columns a list sheet does not contain keep the stored values of the listed attributes.
+[$narrow, $narrowMap] = sheetWorkbook(['Attribute' => [['sku', 'set', 'title'], ['MODE-1', 'Technik', 'Leistung'], ['MODE-1', 'Technik', 'Gewicht']]]);
+$before = productSnapshot(); $writes = $adapter->writes;
+$preview = sheetImport($narrow, $narrowMap);
+checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['summary']['unchangedAttributeLists'] === 1 && $preview['summary']['changedAttributes'] === 0, 'Absent attribute columns were not kept: '.json_encode($preview['summary']));
+[$narrow, $narrowMap] = sheetWorkbook(['Attribute' => [['sku', 'set', 'title', 'description'], ['MODE-1', 'Technik', 'Gewicht', 'kg']]]);
+sheetImport($narrow, $narrowMap);
+$weight = $adapter->fetchRow("SELECT value, description FROM itematr WHERE parentid = ? AND title = 'Gewicht' AND clientid = 7 AND deleted = 0", [$item['id']]);
+checkImport($weight === ['value' => '12', 'description' => 'kg'] && count($modeAttributes()) === 4, 'A changed attribute lost the value of an absent column: '.json_encode($weight));
+// A title that differs from a stored one of its group only in case or spacing is another attribute, named in the preview.
+[$similar, $similarMap] = sheetWorkbook(['Attribute' => [$attributeHeader, ['MODE-1', 'Technik', 'leistung', '6', '']]]);
+$preview = $import->process($similar, $similarMap);
+checkImport($preview['similar'] === [['sku' => 'MODE-1', 'group' => 'Technik', 'title' => 'leistung', 'stored' => 'Leistung']] && $preview['summary']['retainedAttributes'] === 4, 'Similar attribute title: '.json_encode([$preview['similar'], $preview['summary']]));
+// The rule check sees the stored options that stay: a new option may require a kept one, a missing code is reported, and
+// an option listed in another group is the stored option moved there, not a second option with its code.
+[$rules, $rulesMap] = sheetWorkbook(['Optionen' => [$optionHeader, ['MODE-1', 'G2', 'D', 'Kühler', 15, 'B']]]);
+checkImport(($reasons = sheetReasons($rules, $rulesMap)) === [], 'Kept option not seen by the rule check: '.json_encode($reasons));
+[$rules, $rulesMap] = sheetWorkbook(['Optionen' => [$optionHeader, ['MODE-1', 'G2', 'D', 'Kühler', 15, 'Z']]]);
+checkImport(($reasons = sheetReasons($rules, $rulesMap)) === ['requires:option_code_missing'], 'Missing option code: '.json_encode($reasons));
+[$rules, $rulesMap] = sheetWorkbook(['Optionen' => [$optionHeader, ['MODE-1', 'G2', 'A', 'Pumpe groß', 15, '']]]);
+checkImport(($reasons = sheetReasons($rules, $rulesMap)) === [], 'Moved option taken for a second one: '.json_encode($reasons));
+// Replacing is chosen per list and must be the previewed choice; a replaced formula list keeps only the listed formulas.
+// The replaced list also drops the Gewicht row: the partial file leaves the description 'kg' empty.
+$preview = $import->process($book, $map, null, [], false, ['attributes' => 'replace', 'options' => 'unknown']);
+checkImport($preview['modes']['attributes'] === 'replace' && $preview['modes']['options'] === 'add' && $preview['summary']['removedAttributes'] === 3 + count($otherFormulas) && $preview['summary']['removedAttributeLists'] === 2 && $preview['summary']['retainedAttributes'] === 0 && $preview['summary']['retainedOptions'] === 2 && $preview['formulas'] === ['retained' => [], 'removed' => $otherFormulas], 'Replace preview: '.json_encode([$preview['summary'], $preview['formulas']]));
+// Without formula rows the stored formulas stay untouched.
+$partial['Attribute'] = array_slice($partial['Attribute'], 0, 3);
+[$book, $map] = sheetWorkbook($partial);
+$preview = $import->process($book, $map, null, [], false, ['attributes' => 'replace']);
+$before = productSnapshot(); $writes = $adapter->writes;
+try { $import->process($book, $map, $preview['fingerprint']); throw new RuntimeException('Confirmed a replacing preview without the choice'); }
+catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before && $adapter->writes === $writes, 'Replace choice not bound to the preview'); }
+$import->process($book, $map, $preview['fingerprint'], [], false, ['attributes' => 'replace']);
+checkImport($preview['summary']['removedAttributes'] === 3 && array_column($modeAttributes(), 'title') === ['Leistung', 'Gewicht'] && count($modeOptions()) === 3 && $formulas() === ['mode_a' => '3'] + $formulasBefore, 'Replaced attributes: '.json_encode([$modeAttributes(), $formulas()]));
+[$book, $map] = sheetWorkbook(['Optionen' => [$optionHeader, ['MODE-1', 'G1', 'C', 'Filter', 5, '']]]);
+$preview = $import->process($book, $map, null, [], false, ['options' => 'replace']);
+$import->process($book, $map, $preview['fingerprint'], [], false, ['options' => 'replace']);
+checkImport($preview['summary']['removedOptions'] === 2 && array_column($modeOptions(), 'sku') === ['C'], 'Replaced options: '.json_encode($modeOptions()));
+// Clearing is chosen per field; a chosen reference is cleared through its ID column, and never-cleared fields are ignored.
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title', 'description', 'catid', 'manufacturerid', 'manufacturersku'], ['MODE-1', null, null, null, null, 'M-2']]]);
+$preview = $import->process($book, $map, null, ['description', 'catid', 'title', 'lifecycle']);
+checkImport($preview['clear'] === ['description', 'catid'] && $fields($preview['changes']['cleared']) === ['description' => 'Text'] && $fields($preview['changes']['kept']) === ['manufacturerid' => 'Maker (1)', 'title' => 'Modus'], 'Field clear preview: '.json_encode([$preview['clear'], $preview['changes']]));
+$import->process($book, $map, $preview['fingerprint'], ['description', 'catid']);
+$item = $modeItem();
+checkImport(in_array($item['description'], [null, ''], true) && (int)$item['catid'] === 0 && (int)$item['manufacturerid'] === 1, 'Chosen field clearing: '.json_encode($item));
+// Image lists are added to as well; an empty title cell keeps the stored title unless its column is cleared.
+$modeImages = static fn() => $adapter->fetchAll("SELECT url, title FROM media WHERE parentid = ? AND clientid = 7 AND module = 'items' AND controller = 'item' AND type = 'image' AND deleted = 0 ORDER BY ordering, id", [$item['id']]);
+sheetImport(...sheetWorkbook(['Artikel' => [['sku', 'image1url', 'image1title', 'image2url'], ['MODE-1', '1.png', 'Bild', '2.png']]]));
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'image1url', 'image1title'], ['MODE-1', '1.png', null]]]);
+$preview = $import->process($book, $map);
+checkImport($preview['summary']['imageLists'] === 1 && $preview['summary']['retainedImages'] === 1 && $preview['summary']['retainedImageLists'] === 1 && $preview['summary']['unchangedItems'] === 1 && $fields($preview['changes']['kept']) === ['image1title' => 'Bild'] && ($preview['changes']['fields']['image1title']['column'] ?? '') === 'image1title', 'Image add preview: '.json_encode([$preview['summary'], $preview['changes']]));
+$preview = $import->process($book, $map, null, ['image1title'], false, ['images' => 'replace']);
+checkImport($preview['clear'] === ['image1title'] && $preview['summary']['removedImages'] === 1 && $preview['summary']['changedItems'] === 1, 'Image replace preview: '.json_encode($preview['summary']));
+$import->process($book, $map, $preview['fingerprint'], ['image1title'], false, ['images' => 'replace']);
+checkImport($modeImages() === [['url' => '1.png', 'title' => '']], 'Replaced image list or cleared title: '.json_encode($modeImages()));
 // 15A: complete generated catalog of 45 machines, field comparison and replacements (without the load test values).
 unset($values, $previousValues, $book);
 require __DIR__.'/option-catalog-db.php';

@@ -37,10 +37,13 @@ ersten Migration eröffnet.
 - Produktdaten: Die Exportprofile (vollständig, KI, allgemein, Technik, Preise, Texte, Status) sind feste, geprüfte
   Spaltenlisten je Blatt; die Feldreferenz nennt sie. Kein Profil enthält den Importrabatt oder die eBay-Angebotsspalten,
   das KI-Profil keine Einkaufsdaten, internen Notizen oder Preisregeln. <!-- intern -->
-- Artikelimport: Bild- und Download-Listen lassen sich intern je Liste ergänzen oder ersetzen. Beim Ergänzen bleiben
-  nicht aufgeführte Einträge stehen, neue kommen ans Ende und leere Titel lassen den gespeicherten Titel stehen; der
-  Plan zählt hinzugefügte, geänderte, unveränderte, behaltene und entfernte Einträge für die Vorschau. CSV- und
-  Excel-Import ersetzen die Listen weiterhin vollständig, bis die Vorschau die Wahl anbietet. <!-- intern -->
+- Artikelimport (CSV und Excel): Leere Zellen ändern bestehende Artikel nicht mehr. Welche Felder sie leeren sollen,
+  wird in der Vorschau je Feld gewählt; Zuordnungen wie Shop oder Kategorie bleiben sonst bestehen. Attribute,
+  Optionen, Bilder und Downloads werden standardmäßig ergänzt: Einträge der Datei werden hinzugefügt oder
+  aktualisiert, nicht aufgeführte bleiben, und Spalten, die die Datei nicht enthält, bleiben unverändert. Die
+  Vorschau nennt je Artikel die erhaltenen Einträge und die erhaltenen Berechnungsformeln mit Namen und bietet je
+  Liste *Ersetzen* an. Nach einer geänderten Auswahl lässt sich erst die neue Vorschau bestätigen
+  ([docs/product-data/README.md](docs/product-data/README.md)).
 - Zusammenhang auf Vorgangs-, Beleg- und Aufgabenseiten, Abschnitt *Lager*: Je Artikel und Lager stehen jetzt
   Bestand, reservierte und freie Menge, der Bedarf des Vorgangs, bestätigte und geplante Zuläufe sowie bereits
   erhaltene Teilmengen, mit denselben Werten wie im Reiter *Bestand & Verfügbarkeit* des Artikels. Fehlmenge und
@@ -223,9 +226,12 @@ Zwei Migrationen im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations
 ### Upgrade-Hinweise
 
 - Artikelimport (CSV): Das Hochladen einer CSV-Datei speichert nicht mehr sofort, sondern zeigt die Vorschau; erst
-  *Import bestätigen* speichert. Wie im Excel-Import behalten leere Preis-, Einkaufspreis- und Steuerzellen den
-  gespeicherten Wert (Preis und Einkaufspreis lassen sich in der Vorschau ausdrücklich leeren), und eine neue
-  Artikelnummer braucht einen Titel. *Nur bestehende Artikel aktualisieren* steht jetzt in der Vorschau.
+  *Import bestätigen* speichert. Wie im Excel-Import ändern leere Zellen gespeicherte Werte nicht (einzelne Felder
+  lassen sich in der Vorschau ausdrücklich leeren), und eine neue Artikelnummer braucht einen Titel. *Nur bestehende Artikel aktualisieren* steht jetzt in der Vorschau.
+- Artikelimport (CSV und Excel): Dateien, die bisher Attribute, Optionen, Bilder, Downloads oder Berechnungsformeln
+  durch Weglassen entfernten oder Werte durch leere Zellen leerten, tun das nur noch nach ausdrücklicher Wahl in der
+  Vorschau (*Ersetzen* je Liste, *leeren* je Feld). Eine Attributdatei ohne die BERGCOLD-Markierungszeile hebt das
+  Opt-in einer Maschine deshalb nicht mehr auf ([docs/bergcold-attributes.md](docs/bergcold-attributes.md)).
 - Skripte, die das CSV-Importformular mit Anmeldung nachbilden, sind keine unterstützte Schnittstelle: Ein solcher
   Aufruf erzeugt nur noch eine Vorschau und speichert nichts. <!-- betrieb -->
 

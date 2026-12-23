@@ -45,22 +45,27 @@ class Items_Service_ImportPage
 			$view->mapping = $mapping = (new Items_Service_ExcelImport())->mapping($workbook);
 			if($step === 'confirm') {
 				if($mapping !== $confirmed['mapping']) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
-				$result = (new Items_Service_WorkbookImport())->process($workbook, $confirmed['mapping'], $confirmed['fingerprint'], (array)($confirmed['clear'] ?? []), !empty($confirmed['existing']));
+				$result = (new Items_Service_WorkbookImport())->process($workbook, $confirmed['mapping'], $confirmed['fingerprint'], (array)($confirmed['clear'] ?? []), !empty($confirmed['existing']), (array)($confirmed['modes'] ?? []));
 				$view->workbookResult = $result['summary'];
 				$view->workbook = null;
 				$upload->clear();
 			} else {
 				$upload->invalidate();
 				if(!Items_Service_ExcelImport::resolved($workbook['areas'])) return;
-				// Empty price and cost cells clear stored values and unknown SKUs are refused only when chosen for this preview.
+				// Empty cells keep stored values, lists are added to and unknown SKUs are allowed unless chosen otherwise for this preview.
 				$view->workbookExisting = $step === 'preview' && ($data['existing'] ?? '') === '1';
-				$result = (new Items_Service_WorkbookImport())->process($workbook, $mapping, null, $step === 'preview' ? (array)($data['clear'] ?? []) : [], $view->workbookExisting);
+				$chosen = static fn(string $name): array => $step === 'preview' && is_array($data[$name] ?? null) ? $data[$name] : [];
+				$result = (new Items_Service_WorkbookImport())->process($workbook, $mapping, null, $chosen('clear'), $view->workbookExisting, $chosen('modes'));
 				$upload->preview($mapping, $result);
 				$view->workbookPreview = $result['summary'];
 				$view->workbookRounded = $result['rounded'];
 				$view->workbookChanges = $result['changes'];
 				$view->workbookNotices = $result['notices'];
 				$view->workbookClear = $result['clear'];
+				$view->workbookModes = $result['modes'];
+				$view->workbookFormulas = $result['formulas'];
+				$view->workbookRetained = $result['retained'];
+				$view->workbookSimilar = $result['similar'];
 				$view->confirmation = $upload->nonce();
 			}
 		} catch(Items_Service_ImportValidation $e) {

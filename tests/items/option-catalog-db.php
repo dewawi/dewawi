@@ -6,12 +6,12 @@
 require_once __DIR__.'/fixtures/option-catalog-fixtures.php';
 $catalogChecks = $checks;
 $catalogPath = dirname($socket).'/option-catalog.xlsx';
-$catalogImport = static function(array $catalog, ?callable $before = null) use ($catalogPath, $parser, $import): array {
+$catalogImport = static function(array $catalog, ?callable $before = null, array $modes = []) use ($catalogPath, $parser, $import): array {
 	optionCatalogBook($catalogPath, $catalog);
 	$book = $parser->read($catalogPath, 'xlsx');
-	$preview = $import->process($book, $parser->mapping($book));
+	$preview = $import->process($book, $parser->mapping($book), null, [], false, $modes);
 	if($before) $before($preview);
-	$import->process($book, $parser->mapping($book), $preview['fingerprint']);
+	$import->process($book, $parser->mapping($book), $preview['fingerprint'], [], false, $modes);
 	return $preview;
 };
 $catalogIds = static fn(): array => $adapter->fetchPairs("SELECT CONCAT(i.sku, '|', s.title, '|', o.sku), o.id FROM itemopt o JOIN item i ON i.id = o.parentid JOIN itemoptset s ON s.id = o.optsetid
@@ -86,7 +86,7 @@ $sirisId = (int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'BC15A-SIRIS
 $adapter->insert('salesorderpos', ['parentid' => 21, 'itemid' => $sirisId, 'possetid' => 0, 'sku' => 'Z0204', 'title' => 'Verdichter Ausführung 4', 'price' => 245, 'clientid' => 7]);
 $evidence = $adapter->fetchAll('SELECT * FROM salesorderpos ORDER BY id');
 
-// Complete replacement: remove an unbound option (ARION-04), rename a group (SIRIS-07) and drop a content of a package
+// Complete replacement, chosen per list: remove an unbound option (ARION-04), rename a group (SIRIS-07) and drop a content of a package
 // (TIGRIS-03, MAG without KCF), all following the maintained rules; other machines and lists stay as they are.
 $next = $catalog;
 $removed = null;
@@ -103,7 +103,7 @@ $before = $catalogRows();
 $catalogImport($next, static function(array $preview) use ($before, $catalogRows) {
 	checkImport($preview['summary']['options'] === 4604 && $preview['summary']['removedOptions'] === 1 && $preview['summary']['removedOptionGroups'] === 1 && $preview['summary']['optionLists'] === 45, 'Replacement preview: '.json_encode($preview['summary']));
 	checkImport($catalogRows() === $before, 'Replacement preview changed data');
-});
+}, ['options' => 'replace']);
 $after = optionCatalogState($adapter, 7);
 $nextExpected = optionCatalogExpected($next, 7);
 checkImport(optionCatalogCompare($nextExpected, $after) === $noDifference, 'Replaced catalog differs: '.json_encode(array_map(static fn($list) => array_slice($list, 0, 5), optionCatalogCompare($nextExpected, $after))));
@@ -121,7 +121,7 @@ checkImport($adapter->fetchAll('SELECT * FROM salesorderpos ORDER BY id') === $e
 // hits the changed MAG package after the restored ARION and SIRIS lists were already written.
 $before = $catalogRows();
 $adapter->query("CREATE TRIGGER option_catalog_failure BEFORE UPDATE ON itemopt FOR EACH ROW BEGIN IF NEW.sku = 'MAG' AND NEW.parentid = ".(int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'BC15A-TIGRIS-03' AND clientid = 7")." THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'catalog failure'; END IF; END");
-try { $catalogImport($catalog); throw new RuntimeException('Catalog failure not injected'); }
+try { $catalogImport($catalog, null, ['options' => 'replace']); throw new RuntimeException('Catalog failure not injected'); }
 catch(Zend_Db_Exception $e) { checkImport($catalogRows() === $before && !$adapter->getConnection()->inTransaction(), 'Failed catalog replacement did not roll back'); }
 finally { $adapter->query('DROP TRIGGER option_catalog_failure'); }
 

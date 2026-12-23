@@ -159,7 +159,7 @@ function productModes(string $csv, array $modes, array $clear = []): array
 	$rows = Items_Service_CsvImport::read($stream, ';', '"', ['sku']);
 	fclose($stream);
 	return Items_Service_CsvImport::transaction($adapter, 7, $itemDb->importTables($rows), static function() use ($adapter, $itemDb, $rows, $modes, $clear) {
-		$prepared = $itemDb->prepareImport($rows, [], null, null, false, $modes, $clear);
+		$prepared = $itemDb->prepareImport($rows, [], null, $clear, false, $modes);
 		$identities = [];
 		return [$prepared[0][4]['media'], $itemDb->saveImport($prepared, $rows, $identities, $modes)];
 	});

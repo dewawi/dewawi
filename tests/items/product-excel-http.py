@@ -205,7 +205,7 @@ def run(socket_path):
             assert result['preview'] and rounded in markup and '10.123456' in markup and '10.1235' in markup and '<details>' in markup, result
             checks += 1
         # Empty financial cells of existing items are listed as kept; clearing is one explicit, preview-bound choice.
-        for locale, kept, cleared in [('de_DE', 'leere Zelle(n) ignoriert', 'auch die ausgewählten Preisfelder'), ('en_US', 'empty cell(s) ignored', 'including the selected price fields')]:
+        for locale, kept, cleared in [('de_DE', 'leere Zelle(n) ignoriert', 'wie oben ausgewählt'), ('en_US', 'empty cell(s) ignored', 'as chosen above')]:
             api = '/item?format=excel&locale=' + locale
             result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'keep.xlsx', (work / 'http-keep.xlsx').read_bytes())])
             markup = html.unescape(result['html'])
@@ -221,6 +221,19 @@ def run(socket_path):
                 result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'keep.xlsx', (work / 'http-keep.xlsx').read_bytes())])
                 assert result['preview']['unchangedItems'] == 1 and not result['changes']['count']['kept'] and not result['changes']['count']['cleared'], result
                 checks += 1
+        # Lists are added to by default and the confirmation imports only the reviewed choices: modes and clearing posted
+        # with the confirmation, as by a bypassed script, change nothing.
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'modes.xlsx', (work / 'http-workbook.xlsx').read_bytes())])
+        markup = html.unescape(result['html'])
+        assert result['preview'] and result['modes'] == {'attributes': 'add', 'options': 'add', 'images': 'add', 'downloads': 'add'}, result
+        assert 'name="modes[attributes]" value="add" checked' in markup and 'name="modes[options]" value="replace">' in markup and 'data-import-confirm' in markup and 'role="status" data-import-stale hidden' in markup and 'ITEMS_' not in markup, markup
+        reviewed = result['preview']
+        result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation'], 'modes[attributes]': 'replace', 'modes[options]': 'replace', 'clear[]': 'description'})
+        assert result['workbookResult'] == reviewed and not result['error'], result
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'modes.xlsx', (work / 'http-workbook.xlsx').read_bytes())])
+        assert result['preview']['unchangedItems'] == reviewed['newItems'] + reviewed['changedItems'] + reviewed['unchangedItems'] and not result['preview']['removedAttributes'] and not result['preview']['removedOptions'], result
+        result = post({'import_csrf': token, 'step': 'cancel'})
+        checks += 3
         print(f'PASS: {checks} real Excel multipart, preview, confirmation, mapping, cancellation, CSRF and replay checks')
         chromium = shutil.which('chromium')
         if not chromium:

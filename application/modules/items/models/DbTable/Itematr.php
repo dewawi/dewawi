@@ -87,7 +87,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		return $attributes;
 	}
 
-	public function saveImport(array $attributes, array $identities = []): array
+	public function saveImport(array $attributes, array $identities = [], string $mode = 'replace'): array
 	{
 		Items_Service_CsvImport::requireTransaction($this->getAdapter());
 		$adapter = $this->getAdapter();
@@ -97,11 +97,14 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		// All rows and item references have been checked before the first write.
 		foreach($attributes as $itemId => $itemRows) {
 			$itemId = $identities[$itemId] ?? $itemId;
-			$plan = $this->importPlan($itemId, $itemRows);
+			$plan = $this->importPlan($itemId, $itemRows, $mode);
 			// An identical list keeps its rows, groups and IDs without any write.
 			if($plan['unchanged']) { $result['unchanged'] += count($itemRows); continue; }
 			if($itemId === 0) {
-				$result['removed'] += $this->delete([$adapter->quoteInto('clientid = ?', $clientId), 'parentid = 0', $adapter->quoteInto('sku = ?', 'FORM_CALC')]);
+				// Shared formulas are written anew; 'add' only rewrites the formulas the file lists.
+				$where = [$adapter->quoteInto('clientid = ?', $clientId), 'parentid = 0', $adapter->quoteInto('sku = ?', 'FORM_CALC')];
+				if($mode === 'add') $where[] = $adapter->quoteInto('title IN (?)', array_values(array_unique(array_map('strval', array_column(array_column($plan['rows'], 0), 'title')))));
+				$result['removed'] += $this->delete($where);
 				foreach($plan['rows'] as [$row]) $this->create($row);
 				$result['created'] += count($plan['rows']);
 				continue;
@@ -126,25 +129,50 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		return $result;
 	}
 
-	// Counts for the import preview: replaced lists, unchanged lists and rows that keep their ID.
-	public function previewImport(array $attributes): array
+	// Counts for the import preview: unchanged lists, rows that keep their ID, removed rows and groups, stored rows the
+	// file does not list and that stay ('add'), and the names of the shared formulas that stay or are removed.
+	public function previewImport(array $attributes, string $mode = 'replace'): array
 	{
-		$result = ['unchangedLists' => 0, 'kept' => 0, 'removed' => 0, 'removedGroups' => 0];
+		$result = ['unchangedLists' => 0, 'kept' => 0, 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'changed' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => [], 'spelling' => [], 'formulas' => ['retained' => [], 'removed' => []]];
 		foreach($attributes as $itemId => $itemRows) {
-			$plan = $this->importPlan($itemId, $itemRows);
+			$plan = $this->importPlan($itemId, $itemRows, $mode);
 			if($plan['unchanged']) $result['unchangedLists']++;
 			$result['kept'] += count(array_filter(array_column($plan['rows'], 1)));
-			$result['removed'] += count($plan['removed']);
+			// Changed values of listed attributes replace their stored rows, which stay as history; the rest is removed.
+			$result['changed'] += $plan['changed'];
+			$result['removed'] += count($plan['removed']) - $plan['changed'];
+			if(count($plan['removed']) > $plan['changed']) $result['removedLists']++;
 			$result['removedGroups'] += count($plan['removedSets']);
+			$result['retained'] += count($plan['retained']);
+			if($plan['retained']) $result['retainedLists']++;
+			if($plan['retained'] && $itemId) $result['details'][$itemId] = array_column($plan['retained'], 'title');
+			// A new title that differs from a stored one of its group only in case or spacing is another attribute.
+			if($itemId) foreach($plan['rows'] as [$row, $id, $match, $title]) {
+				if($id) continue;
+				$similar = array_filter($plan['stored'], fn(array $stored): bool => $stored['title'] !== $row['title'] && $stored['group'] === $title && self::spelling($stored['title']) === self::spelling($row['title']));
+				if($similar) $result['spelling'][] = [$itemId, $title, $row['title'], reset($similar)['title']];
+			}
+			if($itemId === 0) {
+				$listed = array_column(array_column($plan['rows'], 0), 'title');
+				$stored = $this->getAdapter()->fetchCol('SELECT DISTINCT title FROM itematr WHERE clientid = ? AND parentid = 0 AND sku = ? AND deleted = 0 ORDER BY title', [$this->getClientId(), 'FORM_CALC']);
+				$result['formulas']['retained'] = array_values(array_diff($stored, $listed));
+				$result['formulas']['removed'] = $mode === 'add' ? [] : $result['formulas']['retained'];
+				if($mode !== 'add') $result['formulas']['retained'] = [];
+			}
 		}
 		return $result;
 	}
 
+	private static function spelling(string $title): string { return mb_strtolower(preg_replace('/\s+/u', ' ', trim($title)), 'UTF-8'); }
+
 	// Incoming rows keep the ID of an active row of the same item with exactly the values the import would store;
-	// groups keep their ID by title. Other rows and groups are replaced as before. Rows added outside the import lack the
-	// item SKU and item ID; these two derivable fields count as the item's own and are filled in place when such a row
-	// is kept. Each stored row is kept for at most one incoming row, exact matches first.
-	protected function importPlan(int $itemId, array $itemRows): array
+	// groups keep their ID by title. Rows added outside the import lack the item SKU and item ID; these two derivable
+	// fields count as the item's own and are filled in place when such a row is kept. Each stored row is kept for at most
+	// one incoming row, exact matches first. 'replace' replaces the item's list. 'add' only replaces the attributes the
+	// file lists (group and title; FORM_CALC by title): rows with exactly the listed values stay, changed values are new
+	// rows in the position of the stored ones, which stay as history, further rows are appended, and stored attributes
+	// the file does not list stay; columns the file does not contain keep the stored values of the listed attributes.
+	protected function importPlan(int $itemId, array $itemRows, string $mode = 'replace'): array
 	{
 		$adapter = $this->getAdapter();
 		$setDb = (new Items_Model_DbTable_Itematrset(['db' => $adapter]))->setClientId($this->getClientId());
@@ -153,20 +181,37 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$currentSets = $itemId > 0 ? $setDb->getPositionSets($itemId)->toArray() : [];
 		$titles = array_column($currentSets, 'title', 'id');
 		$itemSku = $itemId > 0 ? (string)($itemRows ? reset($itemRows)['sku'] : '') : '';
-		$available = [];
+		$setOf = static fn(array $row): ?string => (int)$row['atrsetid'] === 0 ? '' : ($titles[$row['atrsetid']] ?? null);
+		$listed = [];
+		foreach($itemRows as $row) $listed[json_encode([$itemId > 0 ? (string)($row['set'] ?? '') : '', (string)$row['title']])] = true;
+		$available = $retained = $previous = [];
 		foreach($current as $row) {
+			$group = json_encode([$setOf($row) ?? '', (string)$row['title']]);
+			if($mode === 'add' && !isset($listed[$group])) { $retained[] = $row; continue; }
+			$previous[$group][] = $row;
 			$row['_fill'] = [];
 			if($itemSku !== '' && ($row['sku'] === null || $row['sku'] === '')) $row['_fill']['sku'] = $itemSku;
 			if($itemId > 0 && (int)$row['itemid'] === 0) $row['_fill']['itemid'] = $itemId;
-			$available[$this->importIdentity($row['_fill'] + $row, (int)$row['atrsetid'] === 0 ? '' : ($titles[$row['atrsetid']] ?? null))][] = $row;
+			$available[$this->importIdentity($row['_fill'] + $row, $setOf($row))][] = $row;
 		}
 		foreach($available as &$list) usort($list, static fn($a, $b) => count($a['_fill']) <=> count($b['_fill']));
 		unset($list);
 		$sets = []; $byTitle = []; $orderings = []; $rows = [];
 		foreach($currentSets as $set) $byTitle[(string)$set['title']] ??= $set;
+		$lastSet = $currentSets ? max(array_map('intval', array_column($currentSets, 'ordering'))) : 0;
 		foreach($itemRows as $row) {
 			$title = $itemId > 0 ? (string)($row['set'] ?? '') : '';
-			if($title !== '' && !isset($sets[$title])) $sets[$title] = [isset($byTitle[$title]) ? (int)$byTitle[$title]['id'] : 0, count($sets) + 1, isset($byTitle[$title]) ? (int)$byTitle[$title]['ordering'] : null];
+			// In mode add columns the file does not contain keep the stored values; the n-th listed row of a group and
+			// title takes them from the n-th stored one.
+			$group = json_encode([$title, (string)$row['title']]);
+			$previousRow = $mode === 'add' && !empty($previous[$group]) ? array_shift($previous[$group]) : null;
+			if($previousRow) foreach(self::IMPORT_FIELDS as $field) if(!array_key_exists($field, $row)) $row[$field] = $previousRow[$field];
+			if($title !== '' && !isset($sets[$title])) {
+				$stored = $byTitle[$title] ?? null;
+				// Added groups follow the stored ones; 'replace' numbers the groups in file order.
+				$ordering = $mode === 'add' ? ($stored ? (int)$stored['ordering'] : ++$lastSet) : count($sets) + 1;
+				$sets[$title] = [$stored ? (int)$stored['id'] : 0, $ordering, $stored ? (int)$stored['ordering'] : null];
+			}
 			unset($row['set']);
 			$row['parentid'] = $row['itemid'] = $itemId;
 			$row['masterid'] = null;
@@ -176,13 +221,34 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			$match = empty($available[$key]) ? null : array_shift($available[$key]);
 			$rows[] = [$row, $match ? (int)$match['id'] : 0, $match, $title];
 		}
+		$changed = 0;
+		if($mode === 'add') {
+			// Remaining stored rows of a listed attribute stay as history; its changed values are new rows in their place.
+			$spare = $positions = [];
+			foreach($available as $list) foreach($list as $row) $spare[json_encode([$setOf($row) ?? '', (string)$row['title']])][] = $row;
+			foreach($spare as $group => $list) {
+				usort($list, static fn($a, $b) => [(int)$a['ordering'], (int)$a['id']] <=> [(int)$b['ordering'], (int)$b['id']]);
+				$positions[$group] = array_map('intval', array_column($list, 'ordering'));
+			}
+			$last = [];
+			foreach($current as $row) $last[$setOf($row) ?? ''] = max($last[$setOf($row) ?? ''] ?? 0, (int)$row['ordering']);
+			foreach($rows as $index => [$row, $id, $match, $title]) {
+				$group = json_encode([$title, (string)$row['title']]);
+				if($id) $row['ordering'] = (int)$match['ordering'];
+				elseif(!empty($positions[$group])) { $row['ordering'] = array_shift($positions[$group]); $changed++; }
+				else $row['ordering'] = $last[$title] = ($last[$title] ?? 0) + 1;
+				$rows[$index] = [$row, $id, $match, $title];
+			}
+			$available = $spare;
+		}
 		$removed = [];
 		foreach($available as $list) foreach($list as $row) $removed[] = (int)$row['id'];
-		$removedSets = array_values(array_diff(array_map('intval', array_column($currentSets, 'id')), array_filter(array_column($sets, 0))));
+		$removedSets = $mode === 'add' ? [] : array_values(array_diff(array_map('intval', array_column($currentSets, 'id')), array_filter(array_column($sets, 0))));
 		$unchanged = !$removed && !$removedSets;
 		foreach($sets as [$id, $ordering, $old]) if(!$id || $ordering !== $old) $unchanged = false;
 		foreach($rows as [$row, $id, $match, $title]) if(!$id || $match['_fill'] || (int)$match['ordering'] !== $row['ordering'] || (int)$match['atrsetid'] !== ($title === '' ? 0 : $sets[$title][0])) $unchanged = false;
-		return ['rows' => $rows, 'sets' => $sets, 'removed' => $removed, 'removedSets' => $removedSets, 'unchanged' => $unchanged];
+		$stored = array_map(static fn(array $row): array => ['title' => (string)$row['title'], 'group' => $setOf($row) ?? ''], $current);
+		return ['rows' => $rows, 'sets' => $sets, 'removed' => $removed, 'removedSets' => $removedSets, 'retained' => $retained, 'stored' => $stored, 'changed' => $changed, 'unchanged' => $unchanged];
 	}
 
 	// Stored values compared exactly; decimals by their stored number, absent import columns as the NULL a new row gets.
@@ -190,14 +256,16 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	protected function importIdentity(array $row, ?string $set): string
 	{
 		$values = [$set];
-		foreach(array_merge(self::IMPORT_FIELDS, ['itemid', 'masterid']) as $field) {
-			$value = $row[$field] ?? null;
-			// decimal(12,4) values have at most 12 significant digits and convert exactly; NULL stays distinct from 0.
-			if($value !== null && in_array($field, ['price', 'taxrate', 'priceruleamount', 'quantity', 'total'], true)) $value = number_format((float)$value, 4, '.', '');
-			elseif($value === '' && !in_array($field, ['manufacturerid', 'itemid', 'masterid'], true)) $value = null;
-			$values[] = $value === null ? null : (string)$value;
-		}
+		foreach(array_merge(self::IMPORT_FIELDS, ['itemid', 'masterid']) as $field) $values[] = $this->importValue($field, $row[$field] ?? null);
 		return json_encode($values);
+	}
+
+	protected function importValue(string $field, $value): ?string
+	{
+		// decimal(12,4) values have at most 12 significant digits and convert exactly; NULL stays distinct from 0.
+		if($value !== null && in_array($field, ['price', 'taxrate', 'priceruleamount', 'quantity', 'total'], true)) $value = number_format((float)$value, 4, '.', '');
+		elseif($value === '' && !in_array($field, ['manufacturerid', 'itemid', 'masterid'], true)) $value = null;
+		return $value === null ? null : (string)$value;
 	}
 
 	protected function validateImportAttribute(array $row, int $line, array $columns, Items_Service_ImportValidation $validation, array $source): array

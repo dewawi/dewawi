@@ -74,8 +74,10 @@ try {
 		referenceCheck(isset($reference['conventions']['empty'][$entry['empty']['csv']], $reference['conventions']['empty'][$entry['empty']['excel']]), $sheet.'.'.$entry['name'].' empty behaviour is described');
 	}
 	$items = array_column($reference['sheets']['items']['fields'], null, 'name');
-	referenceCheck($items['price']['protected'] && $items['price']['empty']['excel'] === 'keeps_unless_chosen' && $items['tax']['empty']['excel'] === 'keeps', 'protected prices and tax');
-	referenceCheck($items['catid']['empty']['csv'] === 'error' && $items['category']['empty']['csv'] === 'clears_reference' && $items['lifecycle']['empty']['csv'] === 'error_existing_default_new', 'empty references and status');
+	// Empty item cells keep stored values; only fields that may be cleared offer it, and lists are added to by default.
+	referenceCheck(!$items['price']['protected'] && $items['price']['empty']['excel'] === 'keeps_unless_chosen' && $items['tax']['protected'] && $items['tax']['empty']['excel'] === 'keeps', 'kept prices and tax');
+	referenceCheck($items['catid']['empty']['csv'] === 'keeps_unless_chosen' && $items['category']['empty']['csv'] === 'keeps_unless_chosen' && $items['shopid']['empty']['csv'] === 'keeps_unless_chosen' && $items['lifecycle']['empty']['csv'] === 'keeps' && $items['title']['empty']['csv'] === 'keeps_required_new' && $items['shopenabled']['empty']['csv'] === 'keeps' && $items['image{n}title']['empty']['csv'] === 'keeps_unless_chosen', 'empty references, status and title');
+	referenceCheck($reference['sheets']['attributes']['operation'] === 'add_list' && $reference['sheets']['options']['operation'] === 'add_list' && isset($reference['conventions']['operations']['replace_list']), 'lists are added to unless replacing is chosen');
 	// Export profiles: the reference lists exactly the profiles of the service. Full exports stored values (IDs, never a name
 	// beside its ID, no import-only discount or eBay listing columns); the AI profile also leaves out purchase data, internal notes, account data and
 	// price conditions on every sheet; general equals the templates; text and status export only their item columns.

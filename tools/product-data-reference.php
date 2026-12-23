@@ -57,9 +57,9 @@ $label = static function(string $key) use ($formLabels, $notes, $translators): a
 $sheets = [
 	'items' => ['table' => 'item', 'title' => ['de' => 'Artikel', 'en' => 'Items'], 'key' => 'sku', 'operation' => 'upsert',
 		'columns' => Items_Service_ProductProfiles::columns('items', array_keys($tables['item']))],
-	'attributes' => ['table' => 'itematr', 'title' => ['de' => 'Attribute', 'en' => 'Attributes'], 'key' => 'sku', 'operation' => 'replace_list',
+	'attributes' => ['table' => 'itematr', 'title' => ['de' => 'Attribute', 'en' => 'Attributes'], 'key' => 'sku', 'operation' => 'add_list',
 		'columns' => Items_Service_ProductProfiles::columns('attributes', array_keys($tables['item']))],
-	'options' => ['table' => 'itemopt', 'title' => ['de' => 'Optionen', 'en' => 'Options'], 'key' => 'parentsku', 'operation' => 'replace_list',
+	'options' => ['table' => 'itemopt', 'title' => ['de' => 'Optionen', 'en' => 'Options'], 'key' => 'parentsku', 'operation' => 'add_list',
 		'columns' => Items_Service_ProductProfiles::columns('options', array_keys($tables['item']))],
 ];
 $sheetKeys = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option'];
@@ -98,22 +98,24 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 	$entry['required'] = $required ? 'always' : ($key === 'items.title' ? 'new' : 'no');
 	$entry['import'] = ['csv' => true, 'excel' => true];
 	$entry['export'] = $column && !$pattern && in_array($table, DEEC_Export_Database::TABLES, true) && $name !== 'set' ? 'database' : ($pattern ? 'database (media)' : 'none');
-	// Behaviour of an empty cell for an existing record.
-	$protected = $sheet === 'items' && in_array($name === 'tax' ? 'taxid' : $name, Items_Service_WorkbookImport::PROTECTED, true);
+	// Behaviour of an empty cell for an existing record. On the item sheet it keeps the stored value, unless clearing
+	// the field is chosen in the preview, and a new item gets the default; eBay listing columns follow their own rules.
+	$field = $sheet === 'items' ? Items_Model_DbTable_Item::importField(str_replace('{n}', '1', $name)) : $name;
+	$protected = $sheet === 'items' && !in_array($field, ['sku', 'id'], true) && in_array($field, Items_Service_WorkbookImport::NEVER_CLEARED, true);
 	$empty = match(true) {
 		$required => 'error',
 		$key === 'items.id' => 'no_check',
-		$key === 'items.lifecycle' => 'error_existing_default_new',
 		$pattern && str_ends_with($name, 'url') => 'clears_list',
 		$pattern && str_ends_with($name, 'ordering') => 'default',
-		$sheet === 'items' && $reference !== null && ($column['nullable'] ?? true) => 'clears_reference',
 		$name === 'dewawidiscount' || $name === 'ebayuserid' => 'ignored',
+		$key === 'items.title' => 'keeps_required_new',
+		$sheet === 'items' && !str_starts_with($name, 'ebay') => Items_Service_WorkbookImport::clearable($field, ['nullable' => $tables['item'][$field]['nullable'] ?? false, 'text' => in_array($tables['item'][$field]['sql'] ?? '', ['char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext'], true)]) ? 'keeps_unless_chosen' : 'keeps',
+		$sheet === 'items' && $reference !== null && ($column['nullable'] ?? true) => 'clears_reference',
 		in_array($type, ['decimal', 'date'], true) || (in_array($type, ['integer', 'boolean'], true) && ($column['nullable'] ?? false)) => 'clears_null',
 		$type === 'integer' || $type === 'boolean' => 'error',
 		default => 'clears_text',
 	};
 	// CSV files run through the workbook import, so both formats treat empty cells alike.
-	$empty = $protected ? (in_array($name, Items_Service_WorkbookImport::CLEARABLE, true) ? 'keeps_unless_chosen' : 'keeps') : $empty;
 	$entry['empty'] = ['csv' => $empty, 'excel' => $empty];
 	$entry['protected'] = $protected;
 	$entry['supported'] = !in_array($key, $notes['unused'], true);
@@ -132,8 +134,8 @@ $reference = ['format' => FORMAT, 'version' => FORMAT_VERSION,
 		'decimal' => 'point or comma, at most 4 decimal places, no thousands separator and no currency sign',
 		'date' => 'YYYY-MM-DD',
 		'boolean' => '0 or 1',
-		'empty' => ['clears_text' => 'stores an empty text', 'clears_null' => 'removes the value', 'clears_reference' => 'removes the assignment', 'clears_list' => 'adds no entry; the list becomes the filled entries, so a row with every such cell empty clears the list (files stay)', 'default' => 'uses the default (position in the file)', 'error' => 'rejected', 'error_existing_default_new' => 'rejected for an existing item, default for a new item', 'keeps' => 'keeps the stored value', 'keeps_unless_chosen' => 'keeps the stored value unless clearing is chosen in the preview', 'no_check' => 'no check', 'ignored' => 'no effect'],
-		'operations' => ['upsert' => 'an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted', 'replace_list' => 'every key named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list'],
+		'empty' => ['clears_text' => 'stores an empty text', 'clears_null' => 'removes the value', 'clears_reference' => 'removes the assignment', 'clears_list' => 'adds no entry; when replacing the list is chosen, it becomes the filled entries, so a row with every such cell empty clears the list (files stay)', 'default' => 'uses the default (position in the file)', 'error' => 'rejected', 'keeps' => 'keeps the stored value; a new item gets the default', 'keeps_required_new' => 'keeps the stored value; rejected for a new item', 'keeps_unless_chosen' => 'keeps the stored value unless clearing the field is chosen in the preview; a new item gets the default', 'no_check' => 'no check', 'ignored' => 'no effect'],
+		'operations' => ['upsert' => 'an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted', 'add_list' => 'every item named in the file gets the listed entries, added or updated by their key (attributes: group and title, FORM_CALC: title; options: group and SKU, else group and title; images and downloads: the file); columns the sheet does not contain keep the stored values; a changed attribute value is a new row in the place of the stored one, which stays as history; stored entries the file does not list are kept', 'replace_list' => 'chosen per list in the preview: every item named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list'],
 		'repeat' => 'importing an unchanged file again writes nothing',
 	],
 	'excluded' => ['fields' => Items_Model_DbTable_Item::IMPORT_EXCLUDED, 'rule' => 'item columns that an import never writes; a file column of this name is rejected or ignored, the id column only checks the item (see items.id)'],
@@ -158,18 +160,18 @@ $files['field-reference.json'] = json_encode($reference, JSON_PRETTY_PRINT | JSO
 
 // Human-readable reference.
 $text = static fn($value): string => str_replace(['|', "\n"], ['\\|', ' '], (string)$value);
-$emptyText = ['clears_text' => 'leert', 'clears_null' => 'leert', 'clears_reference' => 'entfernt die Zuordnung', 'clears_list' => 'kein Eintrag (alle leer: Liste leer)', 'default' => 'Standard (Position)', 'error' => 'Fehler', 'error_existing_default_new' => 'Fehler (neu: active)', 'keeps' => 'behält', 'keeps_unless_chosen' => 'behält, außer Leeren gewählt', 'no_check' => 'keine Prüfung', 'ignored' => 'ohne Wirkung'];
+$emptyText = ['clears_text' => 'leert', 'clears_null' => 'leert', 'clears_reference' => 'entfernt die Zuordnung', 'clears_list' => 'kein Eintrag (bei Ersetzen und alle leer: Liste leer)', 'default' => 'Standard (Position)', 'error' => 'Fehler', 'keeps' => 'behält (neu: Standard)', 'keeps_required_new' => 'behält (neu: Fehler)', 'keeps_unless_chosen' => 'behält, außer Leeren gewählt (neu: Standard)', 'no_check' => 'keine Prüfung', 'ignored' => 'ohne Wirkung'];
 $md = "# Feldreferenz Produktdaten\n\nErzeugt aus den Felddefinitionen des Codes (`php tools/product-data-reference.php`); nicht von Hand bearbeiten.\n"
 	."Format `".FORMAT."`, Version ".FORMAT_VERSION.". Maschinenlesbar: [field-reference.json](field-reference.json).\n\n"
 	."Vorlagen: [templates/](templates/) (leer) und [templates/examples/](templates/examples/) (synthetische Beispiele).\n\n"
 	."Welche Version was unterstützt und was in Entwicklung ist: [Stand der Unterstützung](README.md#stand-der-unterstützung). Die Spalte „Leere Zelle“ beschreibt das heutige Verhalten.\n\n"
 	."Regeln: UTF-8; CSV mit `;` oder `,`; Dezimalzahlen mit Punkt oder Komma, höchstens 4 Nachkommastellen, ohne Tausendertrennzeichen;"
 	." Datum `JJJJ-MM-TT`; Ja/Nein als `1`/`0`. Nur die Spalten der Datei werden geändert. Ein unveränderter Wiederimport schreibt nichts.\n"
-	."Eine vorhandene leere Zelle ist ein Wert (siehe Spalte „Leere Zelle“): nicht gepflegte Spalten aus der Datei löschen.\n\n"
+	."Eine leere Zelle ändert einen bestehenden Artikel nicht, außer das Leeren des Felds ist in der Vorschau gewählt (siehe Spalte „Leere Zelle“); neue Artikel erhalten Standardwerte.\n\n"
 	."Nie importiert: ".implode(', ', array_map(static fn($name) => '`'.$name.'`', Items_Model_DbTable_Item::IMPORT_EXCLUDED))." (Spalte `id` nur als Prüfspalte).\n";
 foreach($reference['sheets'] as $sheet => $definition) {
 	$md .= "\n## ".$definition['title']['de']." (`".$sheet."`)\n\nSchlüssel `".$definition['key']."`; "
-		.($definition['operation'] === 'upsert' ? 'vorhandene Datensätze werden aktualisiert, unbekannte angelegt, fehlende nie gelöscht.' : 'jeder genannte Artikel erhält genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.')."\n\n"
+		.($definition['operation'] === 'upsert' ? 'vorhandene Datensätze werden aktualisiert, unbekannte angelegt, fehlende nie gelöscht.' : 'jeder genannte Artikel erhält die aufgeführten Einträge, ergänzt oder aktualisiert nach ihrem Schlüssel; nicht aufgeführte Einträge bleiben, Spalten, die das Blatt nicht enthält, behalten die gespeicherten Werte. Ist in der Vorschau „Ersetzen“ gewählt, erhält er genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.')."\n\n"
 		."| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |\n|---|---|---|---|---|---|---|---|---|\n";
 	foreach($definition['fields'] as $entry) {
 		$typeText = $entry['type'].($entry['length'] ? ' ('.$entry['length'].')' : '').($entry['scale'] ? ' ('.$entry['scale'].' Stellen)' : '');
@@ -181,7 +183,7 @@ foreach($reference['sheets'] as $sheet => $definition) {
 	}
 }
 $profileTitles = ['full' => 'Vollständig (verlustfreier Wiederimport, IDs statt Namen)', 'ai' => 'Externe Bearbeitung und KI (ohne Einkaufsdaten, interne Notizen und Preiskonditionen)', 'general' => 'Allgemein (Spalten der Vorlagen)', 'technical' => 'Technisch', 'prices' => 'Preise', 'text' => 'Texte', 'status' => 'Status'];
-$md .= "\n## Exportprofile\n\nSpalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Muster. Kein Profil enthält den Importrabatt `dewawidiscount` oder die eBay-Angebotsspalten (`ebayuserid`, `ebaycategory1`, `ebaycategory2`, `ebaystorecategory1`, `ebaystorecategory2`): Ihr Import legt das Angebot ohne Richtlinien und Veröffentlichungsstand neu an.\n\n| Profil | Blatt | Spalten |\n|---|---|---|\n";
+$md .= "\n## Exportprofile\n\nSpalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Muster. Kein Profil enthält den Importrabatt `dewawidiscount` oder die eBay-Angebotsspalten (`ebayuserid`, `ebaycategory1`, `ebaycategory2`, `ebaystorecategory1`, `ebaystorecategory2`): Ihr Import legt das Angebot ohne Richtlinien und Veröffentlichungsstand neu an. Attribute, Optionen, Bilder und Downloads ergänzt der Wiederimport standardmäßig; Spalten, die ein Profil nicht enthält, bleiben dabei unverändert.\n\n| Profil | Blatt | Spalten |\n|---|---|---|\n";
 foreach($reference['profiles'] as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) $md .= '| '.$profileTitles[$profile].' (`'.$profile.'`) | `'.$sheet.'` | '.$text(implode(', ', array_map(static fn($name) => '`'.$name.'`', $columns)))." |\n";
 $files['field-reference.md'] = $md;
 

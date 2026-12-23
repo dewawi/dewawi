@@ -27,7 +27,7 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		});
 	}
 
-	public function prepareImport(array $rows, ?array $items = null, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null): array
+	public function prepareImport(array $rows, ?array $items = null, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, string $mode = 'replace'): array
 	{
 		$validation = $validation ?? new Items_Service_ImportValidation();
 		$validation->setRows($rows, 'parentsku');
@@ -94,8 +94,12 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		}
 		// Rules name option codes of the same item and are checked on the resulting option list, with stored option data
 		// for columns the import does not contain.
-		foreach($options as $itemId => $itemOptions) foreach(Items_Service_OptionRules::check($this->effectiveOptions($itemId, $itemOptions)) as $index => [$field, $reason, $code]) {
-			if(!$validation->failed($sources[$itemId][$index], $field)) $validation->add($sources[$itemId][$index], $field, $reason, ['code' => $code]);
+		// With 'add' the stored options the file does not list stay part of the list; their broken rules are reported on the
+		// item's first imported row.
+		foreach($options as $itemId => $itemOptions) foreach(Items_Service_OptionRules::check($this->effectiveOptions($itemId, $itemOptions, $mode)) as $index => [$field, $reason, $code]) {
+			$source = $sources[$itemId][$index] ?? reset($sources[$itemId]);
+			if(!isset($sources[$itemId][$index])) $field = 'sku';
+			if(!$validation->failed($source, $field)) $validation->add($source, $field, $reason, ['code' => $code]);
 		}
 
 		$validation->finish();
@@ -103,25 +107,31 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		return $options;
 	}
 
-	public function previewImport(array $options): array
+	public function previewImport(array $options, string $mode = 'replace'): array
 	{
-		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => count($options), 'removed' => 0, 'removedGroups' => 0];
+		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => count($options), 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => []];
 		$columns = Items_Service_CsvImport::columns($this->getAdapter(), 'itemopt');
 		foreach($options as $itemId => $rows) {
-			$plan = $this->importPlan($itemId, $rows);
+			$plan = $this->importPlan($itemId, $rows, $mode);
 			$sets = array_column($plan['storedSets'], 'title', 'id');
-			foreach($plan['options'] as $index => [$data, $id]) {
+			foreach($plan['options'] as [$data, $id, $ordering]) {
 				$result[$id ? 'updated' : 'created']++;
 				$stored = $id ? $plan['stored'][$id] : null;
-				if($stored && (int)$stored['ordering'] === $index + 1 && (string)($sets[$stored['optsetid']] ?? '') === (string)$data['set'] && self::importSame($stored, $data, $columns)) $result['unchanged']++;
+				if($stored && (int)$stored['ordering'] === $ordering && (string)($sets[$stored['optsetid']] ?? '') === (string)$data['set'] && self::importSame($stored, $data, $columns)) $result['unchanged']++;
 			}
 			$result['removed'] += count($plan['removed']);
+			if($plan['removed']) $result['removedLists']++;
 			$result['removedGroups'] += count($plan['removedSets']);
+			$result['retained'] += count($plan['retained']);
+			if($plan['retained']) {
+				$result['retainedLists']++;
+				$result['details'][$itemId] = array_column($plan['retained'], 'title');
+			}
 		}
 		return $result;
 	}
 
-	public function saveImport(array $options, array $identities = []): array
+	public function saveImport(array $options, array $identities = [], string $mode = 'replace'): array
 	{
 		Items_Service_CsvImport::requireTransaction($this->getAdapter());
 		$setDb = (new Items_Model_DbTable_Itemoptset(['db' => $this->getAdapter()]))->setClientId($this->getClientId());
@@ -129,19 +139,18 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => count($options), 'removed' => 0];
 		foreach($options as $itemId => $itemRows) {
 			$itemId = $identities[$itemId] ?? $itemId;
-			$plan = $this->importPlan($itemId, $itemRows);
+			$plan = $this->importPlan($itemId, $itemRows, $mode);
 			$sets = [];
 			// Options and groups that already have exactly the imported values are not written again.
-			foreach($plan['sets'] as $title => $id) {
-				$data = ['title' => (string)$title, 'parentid' => $itemId, 'ordering' => count($sets) + 1];
+			foreach($plan['sets'] as $title => [$id, $ordering]) {
+				$data = ['title' => (string)$title, 'parentid' => $itemId, 'ordering' => $ordering];
 				if($id && (int)$plan['storedSets'][$id]['ordering'] !== $data['ordering']) $setDb->updatePositionSet($id, $data);
 				$sets[$title] = $id ?: (int)$setDb->addPositionSet($data);
 			}
-			$ordering = 0;
-			foreach($plan['options'] as [$data, $id]) {
+			foreach($plan['options'] as [$data, $id, $ordering]) {
 				$setId = $sets[$data['set']] ?? 0;
 				unset($data['set']);
-				$data += ['parentid' => $itemId, 'itemid' => $itemId, 'optsetid' => $setId, 'masterid' => null, 'ordering' => ++$ordering];
+				$data += ['parentid' => $itemId, 'itemid' => $itemId, 'optsetid' => $setId, 'masterid' => null, 'ordering' => $ordering];
 				if($id && self::importSame($plan['stored'][$id], $data, $columns)) {
 					$result['unchanged']++;
 				} elseif($id) {
@@ -160,7 +169,10 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		return $result;
 	}
 
-	protected function importPlan(int $itemId, array $itemRows): array
+	// Imported options keep the ID of the stored option with the same group and code (or title). 'replace' replaces the
+	// item's list in file order. 'add' keeps the stored options and groups the file does not list: listed options keep their
+	// position, new options and groups are appended.
+	protected function importPlan(int $itemId, array $itemRows, string $mode = 'replace'): array
 	{
 		$setDb = (new Items_Model_DbTable_Itemoptset(['db' => $this->getAdapter()]))->setClientId($this->getClientId());
 		$currentSets = $itemId > 0 ? $setDb->getPositionSets($itemId)->toArray() : [];
@@ -178,21 +190,28 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 			$existing[$this->importKey($option)][] = $option;
 			$byIdentity[$this->importKey(array_replace($option, ['set' => '']))][] = $option;
 		}
-		$sets = []; $used = []; $options = [];
+		$add = $mode === 'add';
+		$lastSet = $currentSets ? max(array_map('intval', array_column($currentSets, 'ordering'))) : 0;
+		$last = $current ? max(array_map('intval', array_column($current, 'ordering'))) : 0;
+		$sets = []; $used = []; $options = []; $ordering = 0;
 		foreach($itemRows as $data) {
 			$title = $data['set'];
 			if($title !== '' && !array_key_exists($title, $sets)) {
 				$matches = $setsByTitle[$title] ?? [];
-				$sets[$title] = count($matches) === 1 ? (int)$matches[0]['id'] : null;
+				$id = count($matches) === 1 ? (int)$matches[0]['id'] : null;
+				$sets[$title] = [$id, $add ? ($id ? (int)$matches[0]['ordering'] : ++$lastSet) : count($sets) + 1];
 			}
 			$matches = $existing[$this->importKey($data)] ?? [];
 			$key = $this->importKey(array_replace($data, ['set' => '']));
 			if(!$matches && $incomingCounts[$key] === 1 && count($byIdentity[$key] ?? []) === 1) $matches = $byIdentity[$key];
 			$id = count($matches) === 1 && !isset($used[(int)$matches[0]['id']]) ? (int)$matches[0]['id'] : null;
 			if($id) $used[$id] = $id;
-			$options[] = [$data, $id];
+			$options[] = [$data, $id, $add ? ($id ? (int)$matches[0]['ordering'] : ++$last) : ++$ordering];
 		}
-		return ['sets' => $sets, 'options' => $options, 'removed' => array_values(array_diff(array_column($current, 'id'), $used)), 'removedSets' => array_values(array_diff(array_column($currentSets, 'id'), array_values($sets))), 'stored' => array_column($current, null, 'id'), 'storedSets' => array_column($currentSets, null, 'id')];
+		$unused = array_values(array_diff(array_column($current, 'id'), $used));
+		$unusedSets = array_values(array_diff(array_column($currentSets, 'id'), array_column($sets, 0)));
+		$stored = array_column($current, null, 'id');
+		return ['sets' => $sets, 'options' => $options, 'removed' => $add ? [] : $unused, 'removedSets' => $add ? [] : $unusedSets, 'retained' => $add ? array_map(static fn($id) => $stored[$id], $unused) : [], 'stored' => $stored, 'storedSets' => array_column($currentSets, null, 'id')];
 	}
 
 	// Stored values compared as the import writes them: decimals as numbers, other values as text (NULL equals empty text).
@@ -205,14 +224,16 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		return true;
 	}
 
-	// Imported options with the stored option data of the matched existing options for fields the import does not contain.
-	protected function effectiveOptions(int $itemId, array $itemRows): array
+	// Imported options with the stored option data of the matched existing options for fields the import does not contain,
+	// followed by the stored options that stay ('add').
+	protected function effectiveOptions(int $itemId, array $itemRows, string $mode = 'replace'): array
 	{
 		$fields = array_flip(Items_Service_OptionRules::FIELDS);
-		if($itemId < 1 || !array_filter($itemRows, static fn(array $row): bool => (bool)array_diff_key($fields, $row))) return $itemRows;
-		$stored = array_column($this->getPositions($itemId)->toArray(), null, 'id');
-		foreach($this->importPlan($itemId, $itemRows)['options'] as $index => [$data, $id]) if($id) $itemRows[$index] += array_intersect_key($stored[$id], $fields);
-		return $itemRows;
+		if($itemId < 1) return $itemRows;
+		$plan = $this->importPlan($itemId, $itemRows, $mode);
+		if(!$plan['retained'] && !array_filter($itemRows, static fn(array $row): bool => (bool)array_diff_key($fields, $row))) return $itemRows;
+		foreach($plan['options'] as $index => [$data, $id]) if($id) $itemRows[$index] += array_intersect_key($plan['stored'][$id], $fields);
+		return array_merge(array_values($itemRows), $plan['retained']);
 	}
 
 	// Saves option data (see Items_Service_OptionRules) of one option; a change that makes a rule of the item invalid is

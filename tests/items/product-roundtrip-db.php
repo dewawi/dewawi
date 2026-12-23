@@ -129,6 +129,21 @@ productCsv($items, roundtripFile('status.csv'));
 checkImport(roundtripBusiness($csvTenant)['DEMO-1000']['brand'] === '1' && roundtripBusiness($csvTenant)['DEMO-1000']['series'] === '1' && roundtripBusiness($csvTenant)['DEMO-1000']['lifecycle'] === 'active', 'Status template changed brand or series');
 productCsv($items, roundtripFile('items.csv'));
 checkImport(roundtripBusiness($csvTenant)['DEMO-1000']['brand'] === '0' && roundtripBusiness($csvTenant)['DEMO-1000']['series'] === '0', 'Empty brand and series cells did not remove the assignment');
+// The import pages (CSV like Excel) keep both on empty cells unless clearing them is chosen in the preview.
+productCsv($items, "sku;brandid;seriesid\nDEMO-1000;$brand;$series\n");
+$page = static function(array $clear) use ($csvTenant): array {
+	$client = Zend_Registry::get('Client');
+	Zend_Registry::set('Client', ['id' => $csvTenant]);
+	try {
+		$book = Items_Service_CsvImport::workbook("sku;brandid;seriesid\nDEMO-1000;;\n", 'brand.csv', ';', '"', 'item', [Items_Service_WorkbookImport::class, 'known']);
+		$mapping = (new Items_Service_ExcelImport())->mapping($book);
+		$preview = (new Items_Service_WorkbookImport())->process($book, $mapping, null, $clear);
+		(new Items_Service_WorkbookImport())->process($book, $mapping, $preview['fingerprint'], $clear);
+	} finally { Zend_Registry::set('Client', $client); }
+	return roundtripBusiness($csvTenant)['DEMO-1000'];
+};
+checkImport($page([])['brand'] === '1' && $page([])['series'] === '1', 'Import page cleared brand or series on empty cells');
+checkImport($page(['brandid', 'seriesid'])['brand'] === '0' && roundtripBusiness($csvTenant)['DEMO-1000']['series'] === '0', 'Chosen clearing kept brand or series');
 // Brand, series and categories of another tenant are rejected; nothing of the file is saved.
 $foreignBrand = (int)$adapter->fetchOne('SELECT id FROM brand WHERE clientid = 7 AND deleted = 0');
 invalidProduct($items, "sku;brandid\nDEMO-1000;$foreignBrand\n", 'foreign brand', 'reference_invalid');

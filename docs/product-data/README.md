@@ -31,16 +31,21 @@ installierte Version. Nur Stufe 1 ist veröffentlicht.
   - Status (`lifecycle`: `in_development`, `active`, `phasing_out`, `discontinued`, `archived`) und Auslaufdatum
     (`discontinuedate`).
 - **Leere Zellen:**
-  - Im CSV-Import leert eine leere Zelle das Feld.
-  - Im Excel-Import behalten leere Zellen für Preis, Einkaufspreis und Steuer den gespeicherten Wert; Preis und
-    Einkaufspreis lassen sich in der Vorschau ausdrücklich leeren. Andere leere Zellen leeren das Feld.
-  - Ein leerer Status ergibt bei neuen Artikeln `active` und ist bei vorhandenen ein Fehler.
+  - Eine leere Zelle ändert einen vorhandenen Artikel nicht, in CSV und Excel. Welche Felder leere Zellen leeren
+    sollen, wird in der Vorschau je Feld gewählt; Artikelnummer, Titel, Steuer, Status und Währung werden nie geleert.
+  - Neue Artikel erhalten für leere Zellen ihre Standardwerte, etwa den Status `active`; sie brauchen einen Titel.
   - Nicht gelieferte Spalten bleiben immer unverändert.
-- **Listen:** Attribute und Optionen eines genannten Artikels werden durch die gelieferte Liste ersetzt. Ist eine
-  Spalte `image{n}url` bzw. `media{n}url` vorhanden, ersetzt die gelieferte Liste die Bild- bzw. Downloadliste; sind
-  diese Zellen eines Artikels alle leer, wird die Liste geleert; fehlen die Spalten, bleibt sie. Weiter gelistete
-  Bilder und Downloads werden dabei neu angelegt und verlieren Beschreibung und Ziel. Artikel, die in der Datei fehlen,
-  bleiben unverändert und werden nie gelöscht.
+- **Listen:** Attribute, Optionen, Bilder und Downloads eines genannten Artikels werden standardmäßig ergänzt: Einträge
+  der Datei werden hinzugefügt oder aktualisiert, nicht aufgeführte bleiben. Wiedererkannt werden Attribute an `set` und
+  `title`, Berechnungsformeln (`FORM_CALC`) an `title`, Optionen an `set` und `sku` (ohne `sku` an `set` und `title`),
+  Bilder und Downloads an der Datei (`image{n}url` bzw. `media{n}url`). Spalten, die das Blatt nicht enthält, behalten
+  die gespeicherten Werte des wiedererkannten Eintrags. Ein geänderter Attributwert wird als neue Zeile an der Stelle der
+  bisherigen angelegt, die historisch erhalten bleibt. Neue Bilder und Downloads ohne Reihenfolge kommen ans Ende; ein
+  leerer Titel lässt den gespeicherten stehen, außer *leeren* wurde für die Spalte gewählt; eine leere Bildspalte löscht
+  nichts. Die Vorschau nennt die erhaltenen Einträge und bietet je Liste *Ersetzen* an; dann erhält jeder genannte
+  Artikel genau die gelieferte Liste (ohne die Spalten, die das Blatt nicht enthält), und nicht aufgeführte Einträge
+  werden historisiert bzw. ausgeblendet; Dateien bleiben erhalten. Artikel, die in der Datei fehlen, bleiben
+  unverändert und werden nie gelöscht.
 - **Dateien:**
   - Bild- und Downloaddateien müssen vorher im Medienordner des Mandanten liegen. Der Import prüft sie und lädt nie
     selbst Dateien.
@@ -63,22 +68,15 @@ installierte Version. Nur Stufe 1 ist veröffentlicht.
 | Artikel-Downloads auf der Shop-Artikelseite; der Produktfeed enthält nur Bilder, Artikel ganz ohne Bild fehlen darin | `d9e77e5d` |
 | Feldreferenz, Vorlagen und synthetische Beispiele (dieses Verzeichnis) | `efec0433`, `e1170571` |
 | PD-01 Paket A: CSV läuft wie Excel über Hochladen, Vorschau und Bestätigung, mit den Excel-Regeln für Preis, Einkaufspreis, Steuer und neue Artikel; unbekannte Spalten als Hinweis; Zählung nach angelegt, geändert und unverändert | Paket A (CHANGELOG) |
+| PD-01 Paket B: leere Zellen und fehlende Spalten ändern nichts, Leeren je Feld in der Vorschau; Attribute, Optionen, Bilder und Downloads werden ergänzt, Ersetzen je Liste in der Vorschau | Paket B (CHANGELOG) |
 
 Feldreferenz und Vorlagen führen keine neuen Felder ein und passen auch zu 1.2.2; wo sich master im Verhalten
 unterscheidet, steht es in dieser Tabelle.
 
-### 3. In Entwicklung (PD-01, Pakete B und C)
+### 3. In Entwicklung (PD-01, Paket C)
 
 Freigegeben, aber noch nicht fertig. Sie ändern das Verhalten, nicht die Feldnamen.
 
-- **B, nichts geht unbemerkt verloren:**
-  - Leer oder nicht geliefert heißt in allen Spalten unverändert. Eine leere Bildspalte löscht nichts. Leeren nur
-    ausdrücklich je Spalte in der Vorschau.
-  - Attribute, Optionen, Bilder und Downloads werden standardmäßig ergänzt bzw. aktualisiert. Wiedererkannt werden
-    Attribute an `set` und `title`, Optionen an `sku` (sonst `set` und `title`), Medien an der Datei, je Liste
-    (Bilder bzw. Downloads). Neue Einträge ohne Reihenfolge kommen ans Ende.
-  - Ersetzen der ganzen Liste nur als ausdrückliche Wahl in der Vorschau. Die Vorschau zeigt, welche vorhandenen
-    Einträge bleiben.
 - **C, Namen statt IDs:** `brand` (Name der Marke) und `series` (Baureihe, nur aktive) als Alternative zu `brandid`
   und `seriesid`. Je Datei gilt eine der beiden Spalten. Die Marke wird nie aus dem Hersteller abgeleitet.
 
@@ -96,11 +94,9 @@ Reihenfolge, Umfang und Termin sind offen:
 - **Stabil:** die Spalten der Vorlagen `items.csv`, `attributes.csv`, `options.csv` und `product-data.xlsx` sowie
   alle unterstützten Felder der Feldreferenz. Name und Bedeutung bleiben gleich.
 - **Bevorzugt Excel:** eine Datei mit den drei Blättern; die Vorschau zeigt jede Änderung vor dem Speichern.
-- **Leere Zellen vermeiden:** nicht gepflegte Spalten weglassen statt leer lassen. Heute leert eine leere Zelle (CSV),
-  nach B lässt sie den Wert stehen; Weglassen ist in beiden Fällen richtig.
-- **Listen vollständig liefern:** Wer für einen Artikel Attribute, Optionen, Bilder oder Downloads liefert, liefert
-  alle. Heute
-  ersetzt die Liste, nach B ergänzt sie; eine vollständige Liste ist in beiden Fällen richtig.
+- **Leere Zellen:** lassen gespeicherte Werte stehen; nicht gepflegte Spalten dürfen leer bleiben oder fehlen.
+- **Listen:** Attribute, Optionen, Bilder und Downloads ergänzt der Import. Wer eine Liste bereinigen will, liefert sie
+  vollständig und wählt in der Vorschau *Ersetzen*.
 - **Marke und Baureihe:**
   - Bis C nur mit IDs aus DEWAWI (`brandid`, `seriesid`).
   - Namen können schon jetzt in Spalten `brand` und `series` mitgeführt werden. Bis C übernimmt der Import sie nicht
@@ -126,8 +122,8 @@ Reihenfolge, Umfang und Termin sind offen:
 | Weg | Ort in der Oberfläche | Umfang | Format |
 |---|---|---|---|
 | CSV-Import Artikel | Artikel › Import | Spalten der Tabelle `item` (außer Technik- und Auditfeldern) plus Aliase `id` (nur Prüfung), `manufacturer`, `tax`, `uom`, `category`, `shopcategory`, `dewawidiscount`, eBay-Spalten, `image…`/`media…`-Spalten | UTF-8 (BOM erlaubt), Trennzeichen `,` oder `;`, Feldbegrenzer `"` oder `'`, Kopfzeile Pflicht `sku` |
-| CSV-Import Attribute | Artikel › Import › Attribute | `Itematr::IMPORT_FIELDS` + `set` (Gruppe) + `dewawidiscount`; Schlüssel `sku` = Artikelnummer | wie oben; ersetzt die Attributliste jedes genannten Artikels |
-| CSV-Import Optionen | Artikel › Import › Optionen | `Itemopt::IMPORT_FIELDS` + `OptionRules::FIELDS` + `parentsku`, `set`, `dewawidiscount` | wie oben; ersetzt die Optionsliste jedes genannten Artikels |
+| CSV-Import Attribute | Artikel › Import › Attribute | `Itematr::IMPORT_FIELDS` + `set` (Gruppe) + `dewawidiscount`; Schlüssel `sku` = Artikelnummer | wie oben; ergänzt die Attributliste jedes genannten Artikels, *Ersetzen* in der Vorschau wählbar |
+| CSV-Import Optionen | Artikel › Import › Optionen | `Itemopt::IMPORT_FIELDS` + `OptionRules::FIELDS` + `parentsku`, `set`, `dewawidiscount` | wie oben; ergänzt die Optionsliste jedes genannten Artikels, *Ersetzen* in der Vorschau wählbar |
 | Excel-Gesamtimport | Artikel › Import › Excel | dieselben drei Bereiche als Blätter einer XLS/XLSX-Datei, eine Transaktion, Vorschau mit Bestätigung | Blätter frei benennbar, Spalten unabhängig von Groß-/Kleinschreibung |
 
 Die drei CSV-Importe laufen wie der Excel-Import über Hochladen, Vorschau und Bestätigung; eine CSV-Datei ist das einzige Blatt ihres Bereichs. Spaltennamen gelten wie bei Excel unabhängig von Groß-/Kleinschreibung.
@@ -153,8 +149,8 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Herstellernummer | `item.manufacturersku` | ja | DB-Export, Liste | vollständig | |
 | GTIN, Hersteller-GTIN | `item.gtin`, `item.manufacturergtin` | ja (Text, keine Prüfziffer) | DB-Export, Liste | vollständig | Prüfziffer nicht validiert |
 | Hersteller | `item.manufacturerid` | `manufacturerid` oder Alias `manufacturer` (Name) | DB-Export (ID) | teilweise | Export nur als ID |
-| Marke | `item.brandid` (Tabelle `brand`, getrennt vom Hersteller) | `brandid` (ID, Mandant geprüft); leere Zelle oder `0` entfernt die Zuordnung | DB-Export (ID) | teilweise | Alias per Name fehlt (Z-03); Marke nie aus dem Hersteller ableiten |
-| Baureihe | `item.seriesid` → `category` Typ `series` | `seriesid` (ID, Typ `series` geprüft); leere Zelle entfernt die Zuordnung | DB-Export (ID) | teilweise | Alias per Name/Pfad fehlt (Z-03) |
+| Marke | `item.brandid` (Tabelle `brand`, getrennt vom Hersteller) | `brandid` (ID, Mandant geprüft); `0` entfernt die Zuordnung, eine leere Zelle nur mit Auswahl in der Vorschau | DB-Export (ID) | teilweise | Alias per Name fehlt (Z-03); Marke nie aus dem Hersteller ableiten |
+| Baureihe | `item.seriesid` → `category` Typ `series` | `seriesid` (ID, Typ `series` geprüft); `0` entfernt die Zuordnung, eine leere Zelle nur mit Auswahl in der Vorschau | DB-Export (ID) | teilweise | Alias per Name/Pfad fehlt (Z-03) |
 | Modell | – | – | – | nicht implementiert | kein eigenes Feld; heute meist in `title`/`subtitle` oder Attributen |
 | Bezeichnung, Untertitel | `item.title`, `item.subtitle` | ja; Platzhalter `#Attribut#` werden aufgelöst | DB-Export; Liste nur `title` | vollständig | Platzhalter-Auflösung ist einseitig (Export liefert aufgelösten Text) |
 | Art | `item.type` | ja (`stockItem`, `deliveryItem`, `service`, leer) | DB-Export | vollständig | |
@@ -169,8 +165,8 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 
 | Information | Speicherort | Import | Export | Einstufung | Bemerkung |
 |---|---|---|---|---|---|
-| Status | `item.lifecycle` | ja, nur die fünf Codes; leer = Fehler bei Bestand, `active` bei Neuanlage | DB-Export (Liste „Artikel“ nicht) | vollständig | ändert nie Preise, technische Daten oder Shopfreigabe; öffentlich nur zusammen mit `shopenabled` |
-| Auslaufdatum | `item.discontinuedate` | ja, `YYYY-MM-DD` (real gültig), leer = löschen | DB-Export | vollständig | keine Kopplung an den Status (auch bei `active` zulässig) |
+| Status | `item.lifecycle` | ja, nur die fünf Codes; leer = unverändert bei Bestand, `active` bei Neuanlage | DB-Export (Liste „Artikel“ nicht) | vollständig | ändert nie Preise, technische Daten oder Shopfreigabe; öffentlich nur zusammen mit `shopenabled` |
+| Auslaufdatum | `item.discontinuedate` | ja, `YYYY-MM-DD` (real gültig); leer = unverändert, Leeren mit Auswahl in der Vorschau | DB-Export | vollständig | keine Kopplung an den Status (auch bei `active` zulässig) |
 | Statushistorie | `itemlifecyclelog` | wird geschrieben (Quelle `import`), nur bei echter Änderung; nicht importierbar | DB-Export | nur Export | bewusst nicht importierbar |
 | Nachfolger, Ersatz, Alternative | – (geplant in D4, Felder offen) | – | – | nicht implementiert | Beziehungsblatt in Lückenliste; Ersatz braucht eine Freigabe durch eine Person, „ähnlich“ wird abgeleitet und nie importiert |
 | Historische Nummern | – | – | – | nicht implementiert | ein SKU-Wechsel ergibt heute einen neuen Artikel; kein Plan beschlossen |
@@ -221,7 +217,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 
 | Information | Speicherort | Import | Export | Einstufung | Bemerkung |
 |---|---|---|---|---|---|
-| Attribute (Bezeichnung, Wert, Einheit, Beschreibung, Sortierung) | `itematr` | CSV/Excel, Gruppe über `set`; ersetzt die Liste je Artikel, IDs bleiben bei Übereinstimmung | DB-Export (mit `itemid`, `atrsetid`) | teilweise | Export liefert IDs statt `sku`/`set`; Wert und Einheit sind Text. Die Auslegung liest die Titel `Verdichtermodell`, `Verdichteranzahl`, `Kältekreisläufe`, `Kältemittel` exakt: nicht umbenennen oder übersetzen |
+| Attribute (Bezeichnung, Wert, Einheit, Beschreibung, Sortierung) | `itematr` | CSV/Excel, Gruppe über `set`; ergänzt die Liste je Artikel (*Ersetzen* wählbar), IDs bleiben bei Übereinstimmung | DB-Export (mit `itemid`, `atrsetid`) | teilweise | Export liefert IDs statt `sku`/`set`; Wert und Einheit sind Text. Die Auslegung liest die Titel `Verdichtermodell`, `Verdichteranzahl`, `Kältekreisläufe`, `Kältemittel` exakt: nicht umbenennen oder übersetzen |
 | Attributgruppen | `itematrset` | über `set` (Titel) | DB-Export | teilweise | |
 | Numerisch/Text, Mehrfachwerte, Sichtbarkeit, Filter, Vergleich | – | – | – | nicht implementiert | |
 | Technische Datensätze (Verdichter-Polynome, Referenzpunkte, Komponenten, Maschinenkonfiguration, Fluid- und Hydraulikdaten) | `technicaldataset`, `itemtechnicalprofile` | JSON-Archiv und CSV-Vorlagen 01–08 (`configs/technical-import-columns.json`); immer als Entwurf mit Quelle und sha256, Freigabe getrennt | – | nur Import (eigener Vertrag) | revisioniert, feste Einheitenlisten; nicht im DB-Export (Beitrag PRO) |
@@ -252,21 +248,20 @@ Beitrag DAT 23.12. (aus dem Code, nicht getestet).
 | 1 Bestand eindeutig erkennen | über `sku` im Mandanten; mehrdeutige SKUs, Leerzeichen am Rand und doppelte SKUs in der Datei werden abgelehnt |
 | 2 Nummern/IDs nicht ändern | `id` wird nie geschrieben, `sku` nicht umbenannt |
 | 3 Nicht gelieferte Felder | bleiben unverändert (nur Spalten der Datei werden geschrieben) |
-| 4 Leer vs. bewusst löschen | leere Preis-, Einkaufspreis- und Steuerzellen behalten den Wert, Leeren von Preis und Einkaufspreis in der Vorschau wählbar; andere leere Zellen leeren (bis Paket B). Status leer = Fehler. Kein Lösch-Marker |
+| 4 Leer vs. bewusst löschen | leere Zellen behalten den Wert; Leeren je Feld in der Vorschau wählbar, nie für Artikelnummer, Titel, Steuer, Status und Währung. Kein Lösch-Marker |
 | 5 Fehlende Artikel | werden nie gelöscht oder archiviert |
 | 6 Dubletten, falsche Referenzen | erkannt, mit Grund gemeldet |
 | 7 Statusänderungen | protokolliert (`itemlifecyclelog`, Quelle `import`) |
 | 8 Referenzen im Mandanten | ja (Kategorien, Shop, Hersteller, Marke, Baureihe, Steuer, Einheit, Lager, Lieferzeit, Währung, Medienpfad) |
-| 9 Vorschau | CSV und Excel: neue und geänderte Artikel, Feldänderungen mit Namen, geleerte/behaltene Werte, Optionen und Attribute, unbekannte Spalten als Hinweis |
+| 9 Vorschau | CSV und Excel: neue und geänderte Artikel, Feldänderungen mit Namen, geleerte/behaltene Werte, Optionen und Attribute, erhaltene Einträge je Artikel und Berechnungsformeln mit Namen, ähnliche Attributnamen und unbekannte Spalten als Hinweis |
 | 10 Fehler mit Grund | ja, je Zeile/Zelle, übersetzt |
 | 11 Vorschau ändert nichts | ja, auch keine Probe-Schreibvorgänge |
 | 12 Abbruch ohne Teiländerungen | eine Transaktion je Import |
 | 13 Änderungen zwischen Vorschau und Durchführung | Prüfsumme über Datei, Auswahl und gesperrten Zustand; abweichend = Ablehnung |
 | 14 Parallele Importe/Bearbeitung | Mandantensperre für Importe, Zeilensperren im Zustand; manuelle Bearbeitung ändert den Zustand und erzwingt neue Vorschau |
-| 15 Geschützte Felder | Preis, Einkaufspreis, Steuer; Status nur gültige Codes |
+| 15 Geschützte Felder | nie geleert: Artikelnummer, Titel, Steuer, Status, Währung; Status nur gültige Codes |
 
-Bekannte Grenzen: Attribute und Optionen werden je genanntem Artikel vollständig ersetzt (alte Zeilen historisiert, IDs
-bleiben bei Übereinstimmung). Ein bewusstes Leeren einer ganzen Liste ist nicht vorgesehen (Vorschlag
+Bekannte Grenzen: Ein bewusstes Leeren einer ganzen Liste ist nicht vorgesehen (Vorschlag
 `import_action=clear` offen). Der Import nimmt den Formelschutz der Exporte (vorangestelltes `'`) nicht zurück (L5).
 
 ### 1.4 Zuarbeit der Fachsitzungen
@@ -296,8 +291,8 @@ Vorlagen (CSV mit `;`, UTF-8; Excel mit den Blättern Artikel, Attribute, Option
 | `status.csv`, `status-date.csv` | `sku`, `lifecycle` (und `discontinuedate`) | nur Statuspflege, ändert nichts anderes |
 | `product-data.xlsx` | Artikel, Attribute, Optionen wie oben; Blatt Hilfe mit allen Feldern | Gesamtimport in einem Schritt mit Vorschau |
 
-Weitere Felder der Referenz dürfen ergänzt werden. Eine vorhandene leere Zelle ist ein Wert: nicht gepflegte Spalten aus
-der Datei löschen. Ausnahme: leere Preis-, Einkaufspreis- und Steuerzellen behalten den gespeicherten Wert.
+Weitere Felder der Referenz dürfen ergänzt werden. Eine leere Zelle lässt den gespeicherten Wert stehen, außer das
+Leeren des Felds ist in der Vorschau gewählt.
 
 Ablauf:
 
@@ -326,7 +321,7 @@ nachgewiesen und hier nur verwiesen.
 | Leere Vorlagen (nur Kopfzeile) | abgelehnt als leere Datei, nichts geschrieben | `product-roundtrip-db.php` |
 | Feldänderung, Optionspreis | nur die geänderten Werte; Options-IDs bleiben | `product-roundtrip-db.php` |
 | Statuswechsel mit Auslaufdatum | genau ein Historieneintrag (Quelle `import`); Wiederholung schreibt nichts | `product-roundtrip-db.php`, `product-import-db.php` |
-| Marke/Baureihe | Statusvorlage lässt sie unverändert; leere `brandid`/`seriesid`-Zelle entfernt die Zuordnung | `product-roundtrip-db.php` |
+| Marke/Baureihe | Statusvorlage und leere `brandid`/`seriesid`-Zellen lassen sie unverändert; Leeren mit Auswahl in der Vorschau entfernt die Zuordnung | `product-roundtrip-db.php` |
 | Medien und Beziehungen erhalten | Medien ohne Medienspalten unverändert; Zubehör als Option bleibt; Artikelbeziehungen gibt es noch nicht (L2) | `product-roundtrip-db.php`, `product-import-db.php` |
 | Datenbankexport `item` → Import | die CSV des Datenbankexports (BOM, Formelschutz, alle Spalten) importiert als unverändert | `product-roundtrip-db.php` |
 | Export eines fremden Mandanten | Prüfspalte `id` lehnt die ganze Datei ab | `product-roundtrip-db.php` |
@@ -358,7 +353,7 @@ Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in
 | L4 | Medien nur als nummerierte Spalten; eine leere `imageurl`-Zelle leert die Bildliste | Datenverlust bei unvollständigen Dateien | 2 PT | mittel | DAT, Entscheidung (Koordination) | eigene Liste `media` ([Vorschlag](templates/proposal/media.csv)); leere Zelle ohne Wirkung, Leeren nur ausdrücklich |
 | L5 | Formelschutz-Umkehr fehlt; der CSV-Leser erwartet `\` als Escape-Zeichen, die Exporte schreiben RFC 4180 ohne | Texte mit `=+-@` am Anfang erhalten beim Rundlauf ein `'`; ein Wert mit `\"` aus einem Export wird als fehlerhafte CSV abgelehnt (nichts verschoben) | 1–2 PT | mittel | EXP, SEC | Formatkennung im Export; nur mit Kennung entfernt der Import das `'` (symmetrisch, Kennung ändert nur die Dekodierung); Leser ohne Escape-Zeichen, mit Test für ältere Dateien |
 | L6 | Unterlagen (Datenblatt, Anleitung …) nicht zuordenbar | Dokumente nur von Hand je Artikel | 2–3 PT | mittel | DAT | Liste `documents` ([Vorschlag](templates/proposal/documents.csv)) ordnet vorhandene Unterlagen zu; nie öffentliche URLs, Dateien nie aus dem Import |
-| L8 | Kein bewusstes Leeren | CSV: leer = leeren, auch Preise; ganze Attribut-/Optionsliste nicht leerbar | 1–2 PT | mittel | Entscheidung (Nutzer) | Excel-Schutz für CSV übernehmen; `import_action=clear` je Liste |
+| L8 | Kein bewusstes Leeren einer ganzen Liste | Felder lassen sich in der Vorschau leeren (B); eine ganze Attribut-/Optionsliste nicht | 1 PT | mittel | Entscheidung (Nutzer) | `import_action=clear` je Liste |
 | L9 | Vorschau zeigt Slug- und Weiterleitungsänderungen nicht | Shop-Adresse ändert sich unerwartet | 1 PT | niedrig | SHOP | Änderung der Shopkategorie in der Vorschau mit alter und neuer Adresse |
 | L12 | Platzhalter im CSV-Ablauf erst nach dem Attributimport | zweiter Artikelimport nötig | 0,5 PT | niedrig | – | dokumentiert (Abschnitt 2); optional Hinweis im Ergebnis |
 | L13 | Mehrsprachigkeit | Texte nur je Website/Artikel | offen | mittel | W-02, Schema | nach `docs/site-languages.md` |
