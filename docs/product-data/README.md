@@ -134,7 +134,7 @@ Beitrag DAT 23.12. (aus dem Code, nicht getestet).
 |---|---|---|---|---|---|
 | Bilder mit Reihenfolge und Titel | `media` Typ `image` (`url` relativ zum Bildordner des Mandanten) | `image{n}url/title/ordering`; Datei muss schon vorhanden sein; danach gilt genau die gelieferte Liste: weiter aufgeführte Dateien behalten ihren Eintrag samt Beschreibung und Ziel (nur Titel und Reihenfolge werden übernommen), nicht mehr aufgeführte werden ausgeblendet (`deleted=1`), Dateien bleiben | nur Rohtabelle `media` im DB-Export | teilweise | Beschreibung und Ziel nicht importierbar; sind alle `imageurl`-Zellen einer Zeile leer, wird die Bildliste geleert |
 | Alt-Text | – (Shop nutzt `media.title`, ersatzweise Artikeltitel) | über Bildtitel | wie oben | teilweise | kein eigenes Feld, nicht mehrsprachig |
-| Downloads | `media` Typ `download` | `media{n}url/title/ordering` | wie oben | nur Import, nicht sichtbar | entstehen über den Import; Medien vom Typ `file` nimmt nur die Medienschnittstelle an (direkter Aufruf), eine Oberfläche dafür in der Artikelpflege ist nicht bekannt; der Shop zeigt Artikel-Downloads nicht (Korrektur durch DAT angekündigt) |
+| Downloads | `media` Typ `download` | `media{n}url/title/ordering` | wie oben | teilweise | entstehen über den Import. Die Shop-Artikelseite zeigt sie im Abschnitt Downloads vor denen der Kategorie, mit dem Titel als Linktext (ohne Titel der Dateiname), jede Datei einmal und nur, was die öffentliche Medienablage des Mandanten ausliefert; die Seite gibt es nur für öffentliche Artikel. Der Produkt-Feed führt nur Bilder. Ältere Medien vom Typ `file` werden nicht verlinkt; eine Oberfläche dafür in der Artikelpflege ist nicht bekannt |
 | Unterlagen (Datenblatt, Anleitung, Zertifikat, Zeichnung, Ersatzteilliste, Preisliste) | `libraryuse` → `librarydocument` (`doctype`) → `libraryversion` | – | – | nicht implementiert | gepflegter Weg für Dokumente; versioniert, mit Gültigkeit und Sprache |
 | Energielabel | – (nur `doctype` `other`) | – | – | nicht implementiert | |
 | Öffentlich/privat | Medienordner `media/…/<Mandant>/images|downloads` ist öffentlich; Unterlagen (`files/library/…`) sind privat | – | – | Regel | ein Import oder Export darf eine Unterlage nie als öffentliche URL führen oder in den Medienordner bringen; Mandant kommt immer aus der Sitzung (`docs/public-media.md`) |
@@ -243,7 +243,7 @@ gegen Feldreferenz und Vorlagen; berichtet werden nur zusammengefasste Ergebniss
 
 ## 5. Lückenliste
 
-Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in Stufe 1 umgesetzt. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte) und L16 (Medienmetadaten beim Ersetzen der Liste) sind inzwischen behoben und entfallen.
+Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in Stufe 1 umgesetzt. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte), L16 (Medienmetadaten beim Ersetzen der Liste) und L17 (Artikel-Downloads im Shop) sind inzwischen behoben und entfallen.
 
 | Nr | Lücke | Wirkung | Aufwand | Priorität | Abhängigkeit | Vorschlag |
 |---|---|---|---|---|---|---|
@@ -261,6 +261,5 @@ Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in
 | L13 | Mehrsprachigkeit | Texte nur je Website/Artikel | offen | mittel | W-02, Schema | nach `docs/site-languages.md` |
 | L14 | Neue Felder: Listenpreis, Preisgültigkeit, Staffeln, Meta-Titel/-Beschreibung, Modell, historische Nummern, Varianten, typisierte Attribute | nicht abbildbar | je 1–5 PT | offen | Schema (nicht freigegeben) | einzeln entscheiden |
 | L15 | GTIN-Prüfziffer nicht geprüft | Tippfehler unbemerkt | 0,5 PT | niedrig | – | Prüfziffer als Hinweis, nicht als Fehler |
-| L17 | Artikel-Downloads im Shop nicht sichtbar | importierte Downloads ohne Wirkung | – | mittel | DAT | angekündigt (DAT) |
 | L18 | CSV überspringt unbekannte oder nicht importierbare Spalten still (z. B. `quantity`, `tags` der Exportliste); Excel meldet sie | Tippfehler in Spaltennamen bleiben unbemerkt | 0,5–1 PT | mittel | – | unbekannte Spalten als Hinweis melden wie Excel, ohne den Import abzulehnen |
 | L19 | Bestand und Tags nicht über den Stammdatenimport | – | – | Regel | ART (Z-01) | bleibt so: Bestand ändert sich nur über Lagerbuchungen, nie über den Artikelimport; Tags über die Artikelpflege |

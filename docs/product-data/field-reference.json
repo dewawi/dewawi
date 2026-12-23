@@ -2157,7 +2157,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "Download-Datei relativ zum Download-Ordner des Mandanten; ersetzt die Download-Liste wie bei Bildern. Artikel-Downloads zeigt der Shop derzeit nicht."
+                    "notes": "Download-Datei relativ zum Download-Ordner des Mandanten; ersetzt die Download-Liste wie bei Bildern. Die Shop-Artikelseite öffentlicher Artikel zeigt die Downloads mit ihrem Titel; Dateien im Medienordner sind öffentlich abrufbar."
                 },
                 {
                     "name": "media{n}title",

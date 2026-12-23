@@ -258,7 +258,7 @@
 		"items.shopcategory": "Pfad der Shopkategorien der Website; nicht zusammen mit shopcatid.",
 		"items.dewawidiscount": "Wird beim Import auf price angewendet und nicht gespeichert; nur zusammen mit price.",
 		"items.image{n}url": "Bilddatei relativ zum Bildordner des Mandanten; muss vorhanden sein. Mit der Spalte gilt genau die gelieferte Bildliste: weiter aufgeführte Dateien behalten ihren Eintrag samt Beschreibung und Ziel, nicht mehr aufgeführte werden ausgeblendet. Leere Zellen tragen nichts bei; sind alle leer, wird die Bildliste geleert (Lückenliste L4). Dateien werden nie gelöscht.",
-		"items.media{n}url": "Download-Datei relativ zum Download-Ordner des Mandanten; ersetzt die Download-Liste wie bei Bildern. Artikel-Downloads zeigt der Shop derzeit nicht.",
+		"items.media{n}url": "Download-Datei relativ zum Download-Ordner des Mandanten; ersetzt die Download-Liste wie bei Bildern. Die Shop-Artikelseite öffentlicher Artikel zeigt die Downloads mit ihrem Titel; Dateien im Medienordner sind öffentlich abrufbar.",
 		"attributes.sku": "Artikelnummer eines bestehenden oder in derselben Datei neu angelegten Artikels. Die Datei ersetzt die vollständige Attributliste jedes genannten Artikels; nicht gelieferte Attribute werden historisiert.",
 		"attributes.title": "Name des Attributs. Die Auslegung liest die Titel Verdichtermodell, Verdichteranzahl, Kältekreisläufe und Kältemittel wörtlich.",
 		"attributes.set": "Gruppenname; gleiche Namen bilden eine Gruppe.",
