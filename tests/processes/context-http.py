@@ -518,7 +518,7 @@ date_default_timezone_set('Europe/Berlin');
 $base = BASE;
 spl_autoload_register(static function ($class) use ($base) {
 	foreach (['Application_Model_DbTable_' => '/application/models/DbTable/', 'Application_Service_' => '/application/services/', 'Items_Model_DbTable_' => '/application/modules/items/models/DbTable/',
-		'Items_Service_' => '/application/modules/items/services/'] as $prefix => $folder)
+		'Items_Service_' => '/application/modules/items/services/', 'Processes_Service_' => '/application/modules/processes/services/'] as $prefix => $folder)
 		if (str_starts_with($class, $prefix) && is_file($file = $base . $folder . substr($class, strlen($prefix)) . '.php')) require_once $file;
 });
 Zend_Db_Table::setDefaultAdapter($db);
@@ -588,6 +588,60 @@ echo json_encode([
         check(result['stock'] is None, f'Document context: {username} without stock rights sees {result["stock"]}')
     result = document_context('pc-anna', r"""echo json_encode($summary($build('Auftrag Kühlzelle', ['stock' => false])) + ['ok' => true]);""")
     check(result['stock'] is None, 'Document context: stock left out on request')
+    # Mail assignment (M-02f): a document names a process only when exactly one visible process carries its unique number;
+    # what belongs to a process are its visible case documents and linked tasks. Extra rows for the ambiguous, deleted and
+    # prepayment cases live in a transaction that is rolled back.
+    chain_code = r"""
+$chain = new Processes_Service_ProcessChain($db);
+$named = static function (array $titles) use ($chain, $record): array {
+	$documents = $names = $result = [];
+	foreach ($titles as $title => $type) {
+		$row = $record($type, $title);
+		$documents[$type][] = (int)$row['id'];
+		$names[$type . ':' . $row['id']] = $title;
+	}
+	foreach ($chain->processesFor($documents) as $key => $entry) $result[$names[$key]] = isset($entry['process']) ? [$entry['process']['title'], $entry['process']['owner'], $entry['process']['contactid']] : $entry;
+	return $result;
+};
+$process = static fn(string $title) => (int)$db->fetchOne('SELECT id FROM process WHERE title = ?', [$title]);
+$objects = static fn(string $title) => array_map(fn($object) => [$object['type'], $object['number'], $object['owner']], $chain->objects($process($title)));
+$documents = ['Kühlzelle' => 'quote', 'Auftrag Kühlzelle' => 'salesorder', 'Rechnung Teil 1' => 'invoice', 'Gutschrift Kulanz' => 'creditnote', 'Erste Teillieferung' => 'deliveryorder',
+	'Doppelte Nummer A' => 'salesorder', 'Einzelauftrag' => 'salesorder', 'Einzelentwurf' => 'salesorder', 'Auftrag Fremdmandant' => 'salesorder', 'Angebot Kindmandant' => 'quote'];
+"""
+    result = document_context('pc-anna', chain_code + r"""
+$result = ['for' => $named($documents), 'p1' => $objects('Projekt Kühlzelle'), 'p3' => $objects('Eigenständiger Vorgang'), 'p5' => $objects('Fremdvorgang')];
+$db->query("SET SESSION sql_mode = ''");
+$db->beginTransaction();
+$db->insert('process', ['title' => 'Zweiter Vorgang Kühlzelle', 'quoteid' => 41001, 'contactid' => 31001, 'state' => 101, 'clientid' => 1, 'deleted' => 0]);
+$db->insert('process', ['title' => 'Gelöschter Vorgang', 'salesorderid' => 53000, 'contactid' => 31001, 'state' => 101, 'clientid' => 1, 'deleted' => 1]);
+$db->insert('invoice', ['invoiceid' => 79999, 'title' => 'Anzahlungsrechnung', 'contactid' => 31001, 'state' => 105, 'clientid' => 1, 'deleted' => 0]);
+$result['extra'] = $named(['Kühlzelle' => 'quote', 'Einzelauftrag' => 'salesorder', 'Anzahlungsrechnung' => 'invoice']);
+$result['deleted'] = $objects('Gelöschter Vorgang');
+$db->rollBack();
+echo json_encode($result);""")
+    kuehlzelle = ['Projekt Kühlzelle', 1, 31001]
+    check(result['for'] == {'Kühlzelle': kuehlzelle, 'Auftrag Kühlzelle': kuehlzelle, 'Rechnung Teil 1': kuehlzelle}, f'Process chain: processes of documents {result["for"]}')
+    check(result['extra'] == {'Kühlzelle': {'ambiguous': 2}, 'Anzahlungsrechnung': kuehlzelle}, f'Process chain: ambiguous, deleted and prepayment {result["extra"]}')
+    check(result['deleted'] == [], f'Process chain: a deleted process has objects {result["deleted"]}')
+    chain_case = sorted(tuple(row) for row in result['p1'])
+    check(result['p1'][0] == ['process', int(sql("SELECT id FROM process WHERE title = 'Projekt Kühlzelle'")), 1] and chain_case == sorted([('process', result['p1'][0][1], 1),
+          ('quoterequest', 96001, 1), ('quote', 41001, 1), ('salesorder', 51001, 1), ('purchaseorder', 95001, 1), ('deliveryorder', 61001, 1), ('deliveryorder', 61002, 1),
+          ('deliveryorder', 61003, 1), ('invoice', 71001, 1), ('invoice', 0, 1), ('creditnote', 81001, 1), ('reminder', 91001, 1)]), f'Process chain: objects of process 1 {result["p1"]}')
+    check([row[0] for row in result['p3']] == ['process', 'task', 'task'] and all(row[2] == 1 for row in result['p3']), f'Process chain: linked tasks of process 3 {result["p3"]}')
+    check(result['p5'] == [], f'Process chain: Anna sees the process of tenant 2 {result["p5"]}')
+    # Rights and tenants: Otto sees quotes only, Nora no documents, Lena no processes; Kim and Fritz only their tenant.
+    chain_seen = {username: document_context(username, chain_code + r"""echo json_encode(['for' => $named($documents), 'p1' => $objects('Projekt Kühlzelle'), 'p4' => $objects('Kindvorgang'),
+	'p5' => $objects('Fremdvorgang')]);""") for username in ['pc-otto', 'pc-nora', 'pc-lena', 'pc-kim', 'pc-fritz']}
+    for username in chain_seen:
+        chain_seen[username]['for'] = chain_seen[username]['for'] or {}  # an empty PHP array comes as a JSON list
+    check(chain_seen['pc-otto']['for'] == {'Kühlzelle': kuehlzelle} and [row[0] for row in chain_seen['pc-otto']['p1']] == ['process', 'quote'], f'Process chain: Otto {chain_seen["pc-otto"]}')
+    check(chain_seen['pc-nora']['for'] == {} and [row[0] for row in chain_seen['pc-nora']['p1']] == ['process'], f'Process chain: Nora {chain_seen["pc-nora"]}')
+    check(chain_seen['pc-lena'] == {'for': {}, 'p1': [], 'p4': [], 'p5': []}, f'Process chain: Lena without the process view {chain_seen["pc-lena"]}')
+    check(chain_seen['pc-kim']['for'] == {'Angebot Kindmandant': ['Kindvorgang', 3, 31001]} and chain_seen['pc-kim']['p1'] == [] and chain_seen['pc-kim']['p5'] == []
+          and chain_seen['pc-kim']['p4'] == [['process', chain_seen['pc-kim']['p4'][0][1], 3], ['quote', 41001, 3]], f'Process chain: Kim {chain_seen["pc-kim"]}')
+    check(chain_seen['pc-fritz']['for'] == {'Auftrag Fremdmandant': ['Fremdvorgang', 2, 31001]} and chain_seen['pc-fritz']['p1'] == [] and chain_seen['pc-fritz']['p4'] == []
+          and sorted(tuple(row) for row in chain_seen['pc-fritz']['p5'][1:]) == [('invoice', 71003, 2), ('salesorder', 51001, 2)], f'Process chain: Fritz {chain_seen["pc-fritz"]}')
+    print('PASS: process chain for mail assignment: one visible process per unique document number, ambiguous named, the case and linked tasks of a process; rights and tenants')
     # Delivery progress: certain only with unique relations; reasons instead of numbers otherwise; nothing without the
     # view permission of delivery notes; never documents of another tenant.
     result = document_context('pc-anna', r"""echo json_encode(array_map(fn($title) => $summary($build($title))['delivery'], ['case' => 'Auftrag Kühlzelle', 'noitem' => 'Lieferung ohne Artikel',
