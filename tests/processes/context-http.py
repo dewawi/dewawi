@@ -175,7 +175,7 @@ $id = static fn(string $type, int $number, int $client) => (int)$db->fetchOne('S
 $doc('salesorder', 57000, ['title' => 'Kindauftrag', 'clientid' => 3]);
 $row('item', ['id' => 5001, 'sku' => 'KV-100', 'title' => 'Verdampfer', 'clientid' => 1, 'deleted' => 0]);
 $row('warehouse', ['id' => 7001, 'code' => 'HL', 'title' => 'Hauptlager', 'clientid' => 1]);
-$row('itemstock', ['itemid' => 5001, 'warehouseid' => 7001, 'quantity' => 4, 'reserved' => 0, 'incoming' => 6, 'clientid' => 1, 'deleted' => 0]);
+$row('itemstock', ['itemid' => 5001, 'warehouseid' => 7001, 'quantity' => 4, 'reserved' => 10, 'incoming' => 6, 'clientid' => 1, 'deleted' => 0]);
 $plan = static fn(string $type, string $module, string $controller, int $reference, array $values) => $row('stockplanning', $values + ['type' => $type, 'itemid' => 5001, 'warehouseid' => 7001,
 	'referencemodule' => $module, 'referencetype' => $controller, 'referenceid' => $reference, 'status' => 'planned', 'clientid' => 1, 'deleted' => 0]);
 $plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 1), ['quantity' => 10, 'fulfilled' => 2, 'planningdate' => $day(5)]);
@@ -186,6 +186,10 @@ $plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 1), ['quant
 $plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 2), ['quantity' => 99, 'status' => 'draft', 'comment' => 'Fremdreservierung']);
 $plan('reservation', 'sales', 'salesorder', $id('salesorder', 51001, 2), ['quantity' => 98, 'planningdate' => $day(3), 'clientid' => 2]);
 $plan('reservation', 'sales', 'salesorder', $id('salesorder', 57000, 3), ['quantity' => 2, 'planningdate' => $day(2)]);
+// A second item of the case that only has a receipt (nothing reserved), switched on for the browser check of several items.
+$row('item', ['id' => 5009, 'sku' => 'KV-200', 'title' => 'Kondensator', 'clientid' => 1, 'deleted' => 0]);
+$row('itemstock', ['itemid' => 5009, 'warehouseid' => 7001, 'quantity' => 20, 'reserved' => 0, 'incoming' => 4, 'clientid' => 1, 'deleted' => 0]);
+$plan('incoming', 'purchases', 'purchaseorder', $id('purchaseorder', 95001, 1), ['itemid' => 5009, 'quantity' => 4, 'fulfilled' => 0, 'planningdate' => $day(8), 'dateconfirmed' => 1, 'deleted' => 1, 'comment' => 'Zweiter Artikel']);
 // Delivery progress. Order 51001: 8 + 2 KV-100 and 5 kg refrigerant; delivered 4 and 5 kg, then 3 with 1 returned; the
 // cancelled delivery note does not count. Standalone orders: a position without item, a different unit, an item the
 // order does not contain, an excess delivery with a draft note, a delivery note naming only the quote, nothing delivered.
@@ -410,12 +414,13 @@ php_admin_flag log_errors on
     day = lambda days: (datetime.date.today() + datetime.timedelta(days=days)).strftime('%d.%m.%Y')
     check(seen['stock'][0] == 3 and len(seen['stock'][1]) == 4, f'Anna: stock {seen["stock"]}')
     item, reservation, receipt, draft_plan = seen['stock'][1]
-    check(item == f'KV-100 Verdampfer Fehlmenge 6 Hauptlager · Bestand 4 · reserviert 0 · frei 4 · Bedarf 8 · Zulauf bestätigt 6 · ausreichend ab {day(10)} (nur bestätigte Zugänge)'
+    check(item == f'KV-100 Verdampfer Fehlmenge 6 Hauptlager · Bestand 4 · reserviert 10 · Bedarf 8 · Zulauf bestätigt 6 · ausreichend ab {day(10)} (nur bestätigte Zugänge)'
           and re.search(r'data-stock-item="5001:7001"', seen['_block']), f'Anna: item stock {item}')
-    for expected in ['KV-100 Verdampfer', 'geplant', 'Reservierung 10', 'davon 2 erledigt', f'{ORDER} 51001', 'Hauptlager', f'am {day(5)}']:
+    check(reservation.startswith('Reservierung 10 geplant') and 'KV-100' not in reservation and 'frei' not in item, f'Anna: entry named by its kind, the item once above it, no negative free quantity: {reservation}')
+    for expected in ['davon 2 erledigt', f'{ORDER} 51001', 'Hauptlager', f'am {day(5)}']:
         check(expected in reservation, f'Anna: reservation without {expected!r}: {reservation}')
     check('Fehlmenge' not in reservation and 'ausreichend' not in reservation, f'Anna: availability belongs to the item, not the entry: {reservation}')
-    check(receipt.startswith('KV-100 Verdampfer geplant') and 'Zulauf 6' in receipt and 'Bestellung 95001' in receipt and f'am {day(10)}' in receipt and 'unbestätigt' not in receipt
+    check(receipt.startswith('Zulauf 6 geplant') and 'Bestellung 95001' in receipt and f'am {day(10)}' in receipt and 'unbestätigt' not in receipt
           and 'Fehlmenge' not in receipt, f'Anna: receipt {receipt}')
     check('Entwurf' in draft_plan and 'Reservierung 1' in draft_plan and 'Fehlmenge' not in draft_plan and 'ausreichend' not in draft_plan, f'Anna: draft planning {draft_plan}')
     check(all(word not in ' '.join(seen['stock'][1]) for word in ['Reservierung 99', 'Reservierung 98', 'Reservierung 3', 'Reservierung 2', 'Kindauftrag']), 'Anna: foreign, cancelled, deleted or child stock planning shown')
@@ -592,7 +597,7 @@ echo json_encode([
     # neither the tenant 1 entry for its order nor its own entry for an item of tenant 1; without stock rights nothing.
     result = document_context('pc-kim', r"""echo json_encode($summary($build('Kindauftrag')));""")
     check(result['stock'] == [['reservation', 2.0, 'planned', 57000, {'shortage': 0.0, 'earliestDate': result['stock'][0][4]['earliestDate']}]] and result['empty'] is False, f'Document context: Kim stock {result}')
-    check(result['stock_items'] == [[5001, 7001, 2.0, 4.0, 4.0, 6.0, 0.0]] and not result['unplanned'], f'Document context: Kim item stock {result["stock_items"]}')
+    check(result['stock_items'] == [[5001, 7001, 2.0, 4.0, -6.0, 6.0, 0.0]] and not result['unplanned'], f'Document context: Kim item stock {result["stock_items"]}')
     result = document_context('pc-fritz', r"""echo json_encode($summary($build('Auftrag Fremdmandant')));""")
     check(result['stock'] is None, f'Document context: Fritz stock {result["stock"]}')
     # Paul may plan stock and view sales but no purchases: the receipt of purchase order 95001, whose id equals that of the
@@ -876,6 +881,27 @@ echo json_encode($result);""")
         check(state['title'] == 'Montage planen' and state['readonly'] and state['context'] and state['overflow'] <= 0 and js('return window.__errors') == [], f'Task view {width}: {state}')
         shot(f'task-view-de_DE-{width}')
     check(sql('SELECT COUNT(*), MAX(modified), SUM(locked) FROM task') == before, 'Task view: viewing changed or locked tasks')
+    # The stock section with two items on desktop and phone: an item short of stock with its reservations (no negative free
+    # quantity) and one with only a receipt (nothing reserved); the entries name their item.
+    second = int(sql("SELECT id FROM stockplanning WHERE comment = 'Zweiter Artikel'"))
+    sql(f'UPDATE stockplanning SET deleted = 0 WHERE id = {second}')
+    try:
+        for width in [1280, 390]:
+            sign_in('pc-anna', 'de_DE')
+            driver.emulate_viewport(width)
+            driver.navigate(base + f'/processes/process/edit/id/{p1}')
+            driver.wait('return !!window.jQuery && jQuery.active === 0', 15)
+            js("window.__errors = []; window.addEventListener('error', function (e) { window.__errors.push(String(e.message)); });")
+            state = js("var s = document.querySelector('[data-document-context-section=stock]'); return s ? {items: Array.from(s.querySelectorAll('[data-stock-item]')).map(function (i) { return i.innerText.replace(/\\s+/g, ' ').trim(); }),"
+                       " entries: Array.from(s.querySelectorAll('[data-stock-type]')).map(function (i) { return i.innerText.replace(/\\s+/g, ' ').trim(); }), overflow: document.documentElement.scrollWidth - window.innerWidth} : null")
+            check(state and len(state['items']) == 2 and len(state['entries']) == 4 and state['overflow'] <= 0 and js('return window.__errors') == [], f'Stock with two items {width}: {state}')
+            short, receipt_only = sorted(state['items'])
+            check(short.startswith('KV-100 Verdampfer Fehlmenge 6') and 'reserviert 10' in short and 'frei' not in short, f'Stock {width}: item short of stock {short}')
+            check(receipt_only.startswith('KV-200 Kondensator') and 'Bestand 20 · frei 20 · Zulauf bestätigt 4' in receipt_only and 'reserviert' not in receipt_only and 'Fehlmenge' not in receipt_only, f'Stock {width}: item with a receipt only {receipt_only}')
+            check(all(entry.split(' ')[0] in ('Reservierung', 'Zulauf') and ('KV-100 Verdampfer' in entry or 'KV-200 Kondensator' in entry) for entry in state['entries']), f'Stock {width}: entries name their item {state["entries"]}')
+            shot(f'stock-items-de_DE-{width}')
+    finally:
+        sql(f'UPDATE stockplanning SET deleted = 1 WHERE id = {second}')
     if os.environ.get('DEWAWI_PROCESS_CONTEXT_SCREENSHOTS'):
         shutil.copytree(shots, os.environ['DEWAWI_PROCESS_CONTEXT_SCREENSHOTS'], dirs_exist_ok=True)
     log = php_log.read_text() if php_log.exists() else ''

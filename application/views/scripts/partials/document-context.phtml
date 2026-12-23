@@ -138,7 +138,10 @@ if (!empty($context['empty'])) : ?>
 					<?php if ($shortage > 0) : ?><span class="dw-badge dw-badge--warning"><?php echo $e($t('DOCUMENT_CONTEXT_STOCK_SHORTAGE', $quantity($shortage))); ?></span><?php endif; ?>
 					<span class="dw-document-context__meta"><?php echo $e(implode(' · ', array_filter([
 						$item['warehouse'],
-						isset($item['physical']) ? $t('DOCUMENT_CONTEXT_STOCK_LEVELS', $quantity($item['physical']), $quantity($item['reserved']), $quantity($item['free'])) : '',
+						isset($item['physical']) ? $t('DOCUMENT_CONTEXT_STOCK_PHYSICAL', $quantity($item['physical'])) : '',
+						isset($item['reserved']) && $item['reserved'] > 0 ? $t('DOCUMENT_CONTEXT_STOCK_RESERVED', $quantity($item['reserved'])) : '',
+						// A negative free quantity says what the shortage badge already says.
+						isset($item['free']) && $item['free'] >= 0 ? $t('DOCUMENT_CONTEXT_STOCK_FREE', $quantity($item['free'])) : '',
 						$item['requested'] > 0 ? $t('DOCUMENT_CONTEXT_STOCK_REQUESTED', $quantity($item['requested'])) : '',
 						$item['incoming_confirmed'] > 0 ? $t('DOCUMENT_CONTEXT_STOCK_RECEIPTS_CONFIRMED', $quantity($item['incoming_confirmed'])) : '',
 						$item['incoming_planned'] > 0 ? $t('DOCUMENT_CONTEXT_STOCK_RECEIPTS_PLANNED', $quantity($item['incoming_planned'])) : '',
@@ -151,14 +154,15 @@ if (!empty($context['empty'])) : ?>
 			</ul>
 			<?php endif; ?>
 			<ul class="dw-document-context__list" data-document-context-stock="entries">
-			<?php foreach ($stock['rows'] as $row) :
+			<?php $severalItems = count(array_unique(array_column($stock['rows'], 'itemid'))) > 1;
+			foreach ($stock['rows'] as $row) :
 				$planned = $day($row['planningdate']);
 				$document = $t($labels[$row['referencetype']]) . ' ' . ($row['number'] > 0 ? $row['number'] : '(' . $t('DOCUMENT_CONTEXT_DRAFT') . ')'); ?>
 				<li class="dw-document-context__item" data-stock-type="<?php echo $e($row['type']); ?>">
-					<a href="<?php echo $e($link($row)); ?>"><?php echo $e(trim($row['sku'] . ' ' . $row['itemtitle'])); ?></a>
+					<a href="<?php echo $e($link($row)); ?>"><?php echo $e($t($row['type'] === 'incoming' ? 'DOCUMENT_CONTEXT_STOCK_INCOMING' : 'DOCUMENT_CONTEXT_STOCK_RESERVATION', $quantity($row['quantity']))); ?></a>
 					<span class="dw-badge dw-badge--<?php echo $e(['draft' => 'created', 'planned' => 'in-process', 'completed' => 'completed'][$row['status']]); ?>"><?php echo $e($t('DOCUMENT_CONTEXT_STOCK_' . strtoupper($row['status']))); ?></span>
 					<span class="dw-document-context__meta"><?php echo $e(implode(' · ', array_filter([
-						$t($row['type'] === 'incoming' ? 'DOCUMENT_CONTEXT_STOCK_INCOMING' : 'DOCUMENT_CONTEXT_STOCK_RESERVATION', $quantity($row['quantity'])),
+						$severalItems ? trim($row['sku'] . ' ' . $row['itemtitle']) : '',
 						(float)$row['fulfilled'] > 0 ? $t('DOCUMENT_CONTEXT_STOCK_FULFILLED', $quantity($row['fulfilled'])) : '',
 						$document,
 						$row['warehouse'],
