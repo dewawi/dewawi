@@ -78,7 +78,7 @@ if(!function_exists('selectionAttributeCsv')) {
 	$previous = $submit($choices['ZZZ-SELECTION-00']); $before = $stored();
 	$check($previous['inserted'] && count($before[0]) > 45 * 5,'Submission before re-import failed');
 	technicalContext(50,500); $csv = selectionAttributeCsv($db,$ids); $imported = selectionAttributeImport($db,$csv);
-	$check($imported['created'] === count(array_filter($before[0], fn($row) => !$row['deleted'])) && $stored() === $before,'Identical re-import wrote attribute rows or groups');
+	$check($imported['unchanged'] === count(array_filter($before[0], fn($row) => !$row['deleted'])) && $imported['created'] === 0 && $stored() === $before,'Identical re-import wrote attribute rows or groups: '.json_encode($imported));
 	$reimported = $compare($choices['ZZZ-SELECTION-00']);
 	$scope(500,$adminSite); $next(); $check($top($reimported) === $expected && $reimported['selected']['machine']['sku'] === 'ZZZ-SELECTION-00' && $numeric($all($reference,$point)) === $digest,'Identical re-import changed results or invalidated the choice');
 	$after = $submit($choices['ZZZ-SELECTION-00']);
