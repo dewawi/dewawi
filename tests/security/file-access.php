@@ -174,7 +174,7 @@ $adapter->rows['permission'] = [[
     'sales' => '{"quote":["view"],"salesorder":["view"],"invoice":["view"],"deliveryorder":["view"],"creditnote":["view"],"reminder":["view"]}',
     'purchases' => '{"quoterequest":["view"],"purchaseorder":["view"]}',
 ]];
-$adapter->rows['contact'] = [['id' => 80560, 'contactid' => 58101, 'clientid' => 100, 'deleted' => 0]];
+$adapter->rows['contact'] = [['id' => 90770, 'contactid' => 67202, 'clientid' => 100, 'deleted' => 0]];
 $documentTypes = [
     'quote' => 'sales', 'salesorder' => 'sales', 'deliveryorder' => 'sales', 'creditnote' => 'sales',
     'reminder' => 'sales', 'quoterequest' => 'purchases', 'purchaseorder' => 'purchases',
@@ -183,10 +183,10 @@ $adapter->rows['invoice'] = [];
 $adapter->rows['emailattachment'] = [];
 $adapter->rows['documentarchive'] = [];
 $productionDocuments = [];
-foreach ([112153, 112279, 112468] as $index => $number) {
+foreach ([990153, 990279, 990468] as $index => $number) {
     $id = 900 + $index;
     $filename = 'invoice-' . $number . '.pdf';
-    $row = ['id' => $id, 'invoiceid' => $number, 'invoicedate' => '2026-0' . (4 + $index) . '-15', 'clientid' => 100, 'contactid' => 58101,
+    $row = ['id' => $id, 'invoiceid' => $number, 'invoicedate' => '2026-0' . (4 + $index) . '-15', 'clientid' => 100, 'contactid' => 67202,
         'filename' => $filename, 'state' => 105, 'completed' => 1, 'cancelled' => 0, 'deleted' => 0];
     $adapter->rows['invoice'][] = $row;
     $productionDocuments[$number] = $row;
@@ -194,18 +194,18 @@ foreach ([112153, 112279, 112468] as $index => $number) {
 $nextId = 910;
 foreach ($documentTypes as $controller => $module) {
     $row = ['id' => $nextId, $controller . 'id' => 200000 + $nextId, $controller . 'date' => '2026-08-01', 'clientid' => 100,
-        'contactid' => 58101, 'filename' => $controller . '-' . $nextId . '.pdf', 'state' => 105, 'completed' => 1, 'cancelled' => 0, 'deleted' => 0];
+        'contactid' => 67202, 'filename' => $controller . '-' . $nextId . '.pdf', 'state' => 105, 'completed' => 1, 'cancelled' => 0, 'deleted' => 0];
     $adapter->rows[$controller] = [$row];
     $nextId++;
 }
-$adapter->rows['invoice'][] = ['id' => 920, 'invoiceid' => 112500, 'invoicedate' => '2026-09-01', 'clientid' => 100, 'contactid' => 58101,
+$adapter->rows['invoice'][] = ['id' => 920, 'invoiceid' => 112500, 'invoicedate' => '2026-09-01', 'clientid' => 100, 'contactid' => 67202,
     'filename' => 'invoice-112500.pdf', 'state' => 105, 'completed' => 1, 'cancelled' => 0, 'deleted' => 0];
 $pdf = "%PDF-1.4\nContact document location fixture\n%%EOF\n";
-$legacyFolder = 'files/contacts/' . (new DEEC_Directory())->getUrl(80560, 100) . '/';
-$currentFolder = 'files/contacts/' . (new DEEC_Directory())->getUrl(58101, 100) . '/';
-storedFixture($legacyFolder . 'invoice-112153.pdf', $pdf);
-storedFixture($currentFolder . 'invoice-112279.pdf', $pdf);
-storedFixture($currentFolder . 'invoice-112468.pdf', $pdf);
+$legacyFolder = 'files/contacts/' . (new DEEC_Directory())->getUrl(90770, 100) . '/';
+$currentFolder = 'files/contacts/' . (new DEEC_Directory())->getUrl(67202, 100) . '/';
+storedFixture($legacyFolder . 'invoice-990153.pdf', $pdf);
+storedFixture($currentFolder . 'invoice-990279.pdf', $pdf);
+storedFixture($currentFolder . 'invoice-990468.pdf', $pdf);
 storedFixture($legacyFolder . 'manual-note.txt', 'Manual contact file');
 foreach (array_merge($productionDocuments, array_merge(...array_map(static fn(string $controller): array => $adapter->rows[$controller], array_keys($documentTypes)))) as $row) {
     $controller = isset($row['invoiceid']) ? 'invoice' : array_values(array_filter(array_keys($documentTypes), static fn(string $candidate): bool => isset($row[$candidate . 'id'])))[0];
@@ -229,18 +229,18 @@ foreach (array_merge($productionDocuments, array_merge(...array_map(static fn(st
 }
 
 $writesBeforeDocumentFiles = $adapter->writes;
-$documentFiles = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFiles(80560);
+$documentFiles = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFiles(90770);
 $byNumber = array_column($documentFiles, null, 'number');
 // A page of them (the files tab loads them so) holds the same documents in the same order, with the same total.
-$documentPage = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(80560, 2, 2);
+$documentPage = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(90770, 2, 2);
 check($documentPage['files'] === array_slice($documentFiles, 2, 2) && $documentPage['total'] === count($documentFiles) && $documentPage['page'] === 2,
     'A page of the issued documents differs from the whole list');
-$hiddenDocumentFiles = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFilenames(80560);
-check(in_array('invoice-112153.pdf', $hiddenDocumentFiles, true) && in_array('purchaseorder-916.pdf', $hiddenDocumentFiles, true),
+$hiddenDocumentFiles = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFilenames(90770);
+check(in_array('invoice-990153.pdf', $hiddenDocumentFiles, true) && in_array('purchaseorder-916.pdf', $hiddenDocumentFiles, true),
     'Issued documents were not separated from manual FileManager files');
 check($adapter->writes === $writesBeforeDocumentFiles, 'Contact document file discovery wrote database data');
-check($byNumber['112153']['source'] === 'archive' && $byNumber['112153']['status'] === 'available' && $byNumber['112153']['attachmentId'] === 0, 'Canonical archive did not take precedence over the legacy original');
-check($byNumber['112279']['source'] === 'archive' && $byNumber['112468']['source'] === 'archive', 'Canonical archives did not take precedence over customer-number originals');
+check($byNumber['990153']['source'] === 'archive' && $byNumber['990153']['status'] === 'available' && $byNumber['990153']['attachmentId'] === 0, 'Canonical archive did not take precedence over the legacy original');
+check($byNumber['990279']['source'] === 'archive' && $byNumber['990468']['source'] === 'archive', 'Canonical archives did not take precedence over customer-number originals');
 check($byNumber['112500']['status'] === 'copy_available' && $byNumber['112500']['relative'] === '' && $byNumber['112500']['attachmentId'] === 0, 'Missing original did not expose its protected copy route');
 
 class RecoveryDownloadTestController extends DEEC_Controller_DocumentAction
@@ -248,7 +248,7 @@ class RecoveryDownloadTestController extends DEEC_Controller_DocumentAction
 	public function init() { $this->_user = Zend_Registry::get('User'); }
 	public function archived(array $row): array { return $this->generatePdf($row, ['output' => 'download'], false); }
 }
-$missingNameIndex = array_search(112153, array_column($adapter->rows['invoice'], 'invoiceid'));
+$missingNameIndex = array_search(990153, array_column($adapter->rows['invoice'], 'invoiceid'));
 $savedFilename = $adapter->rows['invoice'][$missingNameIndex]['filename'];
 $adapter->rows['invoice'][$missingNameIndex]['filename'] = '';
 $missingNameRow = $adapter->rows['invoice'][$missingNameIndex];
@@ -259,8 +259,8 @@ $request->setModuleName('sales')->setControllerName('invoice');
 Zend_Controller_Front::getInstance()->addControllerDirectory($root . '/application/modules/sales/controllers', 'sales');
 $download = (new RecoveryDownloadTestController($request, new Zend_Controller_Response_Http()))->archived($missingNameRow);
 check($download['filename'] === $savedFilename && $download['output'] === 'download' && hash_file('sha256', $download['path']) === $archived['sha256'], 'Normal download did not serve the immutable registered bytes');
-$missingNameFiles = array_column((new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFiles(80560), null, 'number');
-check($missingNameFiles['112153']['filename'] === $savedFilename && $missingNameFiles['112153']['status'] === 'available', 'Contact files lost the registered filename');
+$missingNameFiles = array_column((new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFiles(90770), null, 'number');
+check($missingNameFiles['990153']['filename'] === $savedFilename && $missingNameFiles['990153']['status'] === 'available', 'Contact files lost the registered filename');
 $composer = (new Contacts_Model_DbTable_Emailattachment())->syncDocument($missingNameRow, 'sales', 'invoice');
 check($composer['attachments'][0]['filename'] === $savedFilename && str_starts_with($composer['attachments'][0]['id'], 'archive:'), 'Mail composer lost the registered original');
 check(count(array_filter($composer['attachments'], static fn(array $attachment): bool => $attachment['filename'] === $savedFilename)) === 1, 'Mail composer offered duplicate active originals');
@@ -276,7 +276,7 @@ $filesView = new ContactFilesPartialView(['scriptPath' => $root . '/application/
 $filesView->addHelperPath($root . '/application/views/helpers', 'Zend_View_Helper');
 // The tab loads the issued documents with their statuses (contact/documentfiles renders this partial, a page at a time).
 $listHtml = $filesView->partial('contact/document-files.phtml', ['documentFiles' => $documentFiles]);
-check(str_contains($listHtml, 'invoice-112153.pdf') && str_contains($listHtml, 'CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE'), 'Contact files tab lost document statuses');
+check(str_contains($listHtml, 'invoice-990153.pdf') && str_contains($listHtml, 'CONTACTS_DOCUMENT_FILE_COPY_AVAILABLE'), 'Contact files tab lost document statuses');
 $filesHelper = new Zend_View_Helper_Files();
 $filesHelper->setView($filesView);
 $filesHtml = $filesHelper->Files();
@@ -286,41 +286,41 @@ check(!str_contains($filesHtml, '/library/FileManager/dialog.php'), 'Contact fil
 $filesView->dirwritable = true;
 $filesHtml = $filesHelper->Files();
 check(!str_contains($filesHtml, '/library/FileManager/dialog.php'), 'Contact files tab offered the manual FileManager of another folder');
-[$filesView->module, $filesView->controller, $filesView->id] = ['contacts', 'contact', 80560];
+[$filesView->module, $filesView->controller, $filesView->id] = ['contacts', 'contact', 90770];
 $filesView->FileManager();
 check(str_contains($filesView->getHelper('FileManager')->older(), '/library/FileManager/dialog.php'), 'Contact files tab lost the manual FileManager of its older files');
 // Only the record FileManager() set the folder for: another contact or another page of the same id gets no frame.
-foreach ([['contacts', 'contact', 80561], ['contacts', 'contactperson', 80560]] as [$module, $controller, $id]) {
+foreach ([['contacts', 'contact', 90771], ['contacts', 'contactperson', 90770]] as [$module, $controller, $id]) {
     [$filesView->module, $filesView->controller, $filesView->id] = [$module, $controller, $id];
-    check($filesView->getHelper('FileManager')->older() === '', "Contact files tab offered the manual FileManager of contact 80560 on $module/$controller $id");
+    check($filesView->getHelper('FileManager')->older() === '', "Contact files tab offered the manual FileManager of contact 90770 on $module/$controller $id");
 }
-[$filesView->module, $filesView->controller, $filesView->id] = ['contacts', 'contact', 80560];
+[$filesView->module, $filesView->controller, $filesView->id] = ['contacts', 'contact', 90770];
 rename(BASE_PATH . '/' . $legacyFolder . 'manual-note.txt', BASE_PATH . '/manual-note.txt');
 try { $older = $filesView->getHelper('FileManager')->older(); }
 finally { rename(BASE_PATH . '/manual-note.txt', BASE_PATH . '/' . $legacyFolder . 'manual-note.txt'); }
 check($older === '', 'Contact files tab offered the manual FileManager for its issued originals only');
-check(storedResponse($legacyFolder . 'invoice-112153.pdf')[0] === 200, 'Authorized legacy original is unavailable');
-check(storedResponse($currentFolder . 'invoice-112279.pdf')[0] === 200, 'Authorized current original is unavailable');
+check(storedResponse($legacyFolder . 'invoice-990153.pdf')[0] === 200, 'Authorized legacy original is unavailable');
+check(storedResponse($currentFolder . 'invoice-990279.pdf')[0] === 200, 'Authorized current original is unavailable');
 $media = new StoredFileMediaController(new Zend_Controller_Request_Http(), new Zend_Controller_Response_Http());
-check(!$media->allowed(substr($legacyFolder, strlen('files/')), substr($legacyFolder . 'invoice-112153.pdf', strlen('files/')), 'edit'), 'Legacy original remained writable');
+check(!$media->allowed(substr($legacyFolder, strlen('files/')), substr($legacyFolder . 'invoice-990153.pdf', strlen('files/')), 'edit'), 'Legacy original remained writable');
 $adapter->rows['permission'][0]['sales'] = '{"quote":["view"],"salesorder":["view"],"deliveryorder":["view"],"creditnote":["view"],"reminder":["view"]}';
-check(storedResponse($legacyFolder . 'invoice-112153.pdf')[0] === 404, 'Contact permission exposed a legacy invoice without invoice permission');
-check(storedResponse($currentFolder . 'invoice-112279.pdf')[0] === 404, 'Contact permission exposed a current invoice without invoice permission');
+check(storedResponse($legacyFolder . 'invoice-990153.pdf')[0] === 404, 'Contact permission exposed a legacy invoice without invoice permission');
+check(storedResponse($currentFolder . 'invoice-990279.pdf')[0] === 404, 'Contact permission exposed a current invoice without invoice permission');
 check(storedResponse($legacyFolder . 'manual-note.txt')[0] === 200, 'Manual contact file was hidden with document permission');
-check(in_array('invoice-112153.pdf', (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFilenames(80560), true),
+check(in_array('invoice-990153.pdf', (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentFilenames(90770), true),
     'FileManager exposed an issued filename when its document permission was missing');
 // The issued documents of the files tab follow the document permission and the tenant of the contact, also in their total.
-$withoutInvoices = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(80560, 1, 100);
+$withoutInvoices = (new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(90770, 1, 100);
 check(!in_array('invoice', array_column($withoutInvoices['files'], 'controller'), true)
     && $withoutInvoices['total'] === count(array_filter($documentFiles, static fn(array $file): bool => $file['controller'] !== 'invoice')), 'Issued documents listed or counted invoices without invoice permission');
 [$savedSales, $savedPurchases] = [$adapter->rows['permission'][0]['sales'], $adapter->rows['permission'][0]['purchases']];
 [$adapter->rows['permission'][0]['sales'], $adapter->rows['permission'][0]['purchases']] = ['{}', '{}'];
-check((new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(80560) === ['files' => [], 'total' => 0, 'page' => 1, 'pages' => 1], 'Issued documents shown without any document permission');
+check((new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(90770) === ['files' => [], 'total' => 0, 'page' => 1, 'pages' => 1], 'Issued documents shown without any document permission');
 [$adapter->rows['permission'][0]['sales'], $adapter->rows['permission'][0]['purchases']] = [$savedSales, $savedPurchases];
 $adapter->rows['contact'][0]['clientid'] = 101;
-check((new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(80560) === ['files' => [], 'total' => 0, 'page' => 1, 'pages' => 1], 'Issued documents of a contact of another tenant');
+check((new Contacts_Model_DbTable_Emailattachment())->getContactDocumentPage(90770) === ['files' => [], 'total' => 0, 'page' => 1, 'pages' => 1], 'Issued documents of a contact of another tenant');
 $adapter->rows['contact'][0]['clientid'] = 100;
-$foreignLegacy = str_replace('/1/0/100/', '/1/0/101/', $legacyFolder) . 'invoice-112153.pdf';
+$foreignLegacy = str_replace('/1/0/100/', '/1/0/101/', $legacyFolder) . 'invoice-990153.pdf';
 storedFixture($foreignLegacy, $pdf);
 check(storedResponse($foreignLegacy)[0] === 404, 'Legacy original crossed tenants');
 
@@ -328,10 +328,10 @@ check(storedResponse($foreignLegacy)[0] === 404, 'Legacy original crossed tenant
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
 Zend_Registry::set('Client', ['id' => 70, 'parentid' => 70, 'modules' => ['contacts' => 70, 'sales' => 7, 'purchases' => 7]]);
 $adapter->rows['permission'] = [['id' => 1, 'userid' => 42, 'clientid' => 7, 'deleted' => 0, 'contacts' => '{}', 'sales' => '{"invoice":["view"]}']];
-$adapter->rows['contact'] = [['id' => 80560, 'contactid' => 58101, 'clientid' => 70, 'deleted' => 0]];
-$adapter->rows['invoice'] = [array_replace($productionDocuments[112153], ['clientid' => 7])];
+$adapter->rows['contact'] = [['id' => 90770, 'contactid' => 67202, 'clientid' => 70, 'deleted' => 0]];
+$adapter->rows['invoice'] = [array_replace($productionDocuments[990153], ['clientid' => 7])];
 foreach (array_keys($documentTypes) as $controller) $adapter->rows[$controller] = [];
-$sharedLegacy = 'files/contacts/' . (new DEEC_Directory())->getUrl(80560, 7) . '/invoice-112153.pdf';
+$sharedLegacy = 'files/contacts/' . (new DEEC_Directory())->getUrl(90770, 7) . '/invoice-990153.pdf';
 storedFixture($sharedLegacy, $pdf);
 check(storedResponse($sharedLegacy)[0] === 200, 'Parent-child document permission lost the legacy original');
 $adapter->rows['permission'][0]['sales'] = '{}';

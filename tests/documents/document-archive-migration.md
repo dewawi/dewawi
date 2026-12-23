@@ -8,7 +8,7 @@ Ausgestellte Originale werden unter
 
 `files/documents/<client-shard>/<module>/<controller>/<intdiv(document-id,1000)>/<document-id>.<format>`
 
-abgelegt. Beispiel: `files/documents/1/0/100/sales/invoice/59/59296.pdf`. Der physische Name verwendet ausschließlich interne, stabile IDs; sichtbare Belegnummer und Downloadname stehen in `documentarchive`. Direkte HTTP-Zugriffe auf diesen Root sind gesperrt, Downloads laufen durch die bestehende Dokumentaktion.
+abgelegt. Beispiel: `files/documents/1/0/100/sales/invoice/69/69296.pdf`. Der physische Name verwendet ausschließlich interne, stabile IDs; sichtbare Belegnummer und Downloadname stehen in `documentarchive`. Direkte HTTP-Zugriffe auf diesen Root sind gesperrt, Downloads laufen durch die bestehende Dokumentaktion.
 
 Die acht Belegarten sind `sales/quote`, `sales/salesorder`, `sales/invoice`, `sales/deliveryorder`, `sales/creditnote`, `sales/reminder`, `purchases/quoterequest` und `purchases/purchaseorder`. Die bisherigen Pfade unter `files/contacts` mit Kundennummer beziehungsweise interner Kontakt-ID und dokumentbezogene Kopien unter `files/attachments` bleiben unverändert als historische Quellen erhalten. Manuelle Kontaktdateien werden gemeldet, aber weder erfasst noch kopiert.
 
@@ -31,7 +31,7 @@ php tests/documents/document-archive-migration.php \
   > /secure/document-archive-plan.jsonl
 ```
 
-Für Kontakt 80560/Kundennummer 58101 und die fehlende Attachment-Kopie der Rechnung 112143:
+Für einen einzelnen Kontakt und eine einzelne Rechnung, zum Beispiel bei einer fehlenden Attachment-Kopie (Kundennummer und Rechnungsnummer setzt der Betreiber ein):
 
 ```sh
 php tests/documents/document-archive-migration.php \
@@ -39,12 +39,12 @@ php tests/documents/document-archive-migration.php \
   --base=/srv/dewawi \
   --client=100 \
   --contacts-client=100 \
-  --contact=58101 \
+  --contact=<Kundennummer> \
   --type=sales/invoice \
-  --document-number=112143
+  --document-number=<Rechnungsnummer>
 ```
 
-`--document-id` bezeichnet immer die interne Datenbank-ID (beispielsweise `59296`). Die sichtbare Rechnungsnummer wird mit `--document-number` gefiltert.
+`--document-id` bezeichnet immer die interne Datenbank-ID (beispielsweise `69296`). Die sichtbare Rechnungsnummer wird mit `--document-number` gefiltert.
 Der globale Scan nach nicht zugeordneten Dateien läuft nur ohne Beleg-, Kontakt- oder Typfilter; gefilterte Läufe prüfen ausschließlich die ausgewählten Belege und deren XML-Originale.
 
 ### Datenbankkonfiguration
@@ -105,12 +105,12 @@ START TRANSACTION READ ONLY;
 SELECT id, invoiceid, contactid, invoicedate, state, completed, cancelled, filename,
        completeddate, completedby, cancelleddate, cancelledby
 FROM invoice
-WHERE clientid = 100 AND deleted = 0 AND id IN (59296);
+WHERE clientid = 100 AND deleted = 0 AND id IN (69296);
 
 SELECT c.id, c.contactid, c.clientid
 FROM contact c
 WHERE c.clientid = 100 AND c.deleted = 0
-  AND c.contactid IN (SELECT contactid FROM invoice WHERE clientid = 100 AND deleted = 0 AND id IN (59296))
+  AND c.contactid IN (SELECT contactid FROM invoice WHERE clientid = 100 AND deleted = 0 AND id IN (69296))
 ORDER BY c.contactid, c.id;
 
 SELECT id, invoiceid, contactid, state, completed, cancelled, filename
@@ -120,7 +120,7 @@ WHERE clientid = 100 AND deleted = 0 AND (filename IS NULL OR filename = '')
 
 SELECT id, documentid, format, version, correctionarchiveid, filename, path, filesize, sha256, archived, archivedby
 FROM documentarchive
-WHERE clientid = 100 AND module = 'sales' AND controller = 'invoice' AND documentid IN (59296)
+WHERE clientid = 100 AND module = 'sales' AND controller = 'invoice' AND documentid IN (69296)
 ORDER BY documentid, format, version;
 
 SELECT m.id, m.documentid, m.messagesent, m.messagesentby, m.deliverystatus,
@@ -128,14 +128,14 @@ SELECT m.id, m.documentid, m.messagesent, m.messagesentby, m.deliverystatus,
 FROM emailmessage m LEFT JOIN emailmessageattachment a
   ON a.emailmessageid = m.id AND a.clientid = m.clientid
 WHERE m.clientid = 100 AND m.module = 'sales' AND m.controller = 'invoice'
-  AND m.documentid IN (59296)
+  AND m.documentid IN (69296)
 ORDER BY m.id, a.ordering;
 ROLLBACK;
 ```
 
 Gelöschte Versandhistorie wird in dieser Nachweisabfrage bewusst nicht ausgeblendet. Ein fehlender Versanddatensatz beweist dennoch nicht, dass der Beleg nie extern ausgegeben wurde. Die Ergebnisse sowie Snapshot-/Backup-Zeitpunkt, Codeversion, Basisverzeichnis, Mandantenfreigabe und Prozess-Exitcode dem geschützten Auditpaket beilegen. Im lokalen Workspace liegen keine produktiven JSONL-Berichte vor; aus den Fixturetests werden keine Bestandszahlen abgeleitet.
 
-Das Werkzeug akzeptiert nur gespeicherte, strukturell vollständige PDFs beziehungsweise XML-Dateien. Es meldet fehlende Dateien, leere oder beschädigte Originale, Symlinks, Verzeichniskollisionen, abweichende historische beziehungsweise kanonische Fassungen, falsche Mandanten-/Pfadmetadaten, mehrdeutige Metadatensätze und nicht zugeordnete Dateien getrennt. Rechnung 112143 wird nur dann als `copy_and_register` geplant, wenn genau eine inhaltlich eindeutige gültige historische Fassung vorhanden ist. Es wird niemals ein Dokument erzeugt.
+Das Werkzeug akzeptiert nur gespeicherte, strukturell vollständige PDFs beziehungsweise XML-Dateien. Es meldet fehlende Dateien, leere oder beschädigte Originale, Symlinks, Verzeichniskollisionen, abweichende historische beziehungsweise kanonische Fassungen, falsche Mandanten-/Pfadmetadaten, mehrdeutige Metadatensätze und nicht zugeordnete Dateien getrennt. Rechnung 990143 wird nur dann als `copy_and_register` geplant, wenn genau eine inhaltlich eindeutige gültige historische Fassung vorhanden ist. Es wird niemals ein Dokument erzeugt.
 
 ## Kontrollierte Ausführung
 

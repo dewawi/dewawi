@@ -44,17 +44,17 @@ unlink($linkedBase);
 
 $archive = new DEEC_DocumentArchive($work);
 $base = [
-	'module' => 'sales', 'controller' => 'invoice', 'id' => 112143, 'clientid' => 100,
-	'contactid' => 58101, 'contact_record_id' => 80560, 'document_number' => '112143', 'filename' => 'Rechnung-112143.pdf',
+	'module' => 'sales', 'controller' => 'invoice', 'id' => 990143, 'clientid' => 100,
+	'contactid' => 67202, 'contact_record_id' => 90770, 'document_number' => '990143', 'filename' => 'Rechnung-990143.pdf',
 ];
 $paths = $archive->paths($base);
-archiveCheck(str_ends_with($paths['canonical'], '/files/documents/1/0/100/sales/invoice/112/112143.pdf'), 'Canonical path is not document-ID based');
-archiveCheck(str_ends_with($paths['attachment'], '/files/attachments/sales/invoice/1/0/100/1/1/112143/Rechnung-112143.pdf'), 'Historical attachment candidate changed');
-archiveCheck(str_ends_with($paths['current'], '/files/contacts/1/0/100/5/8/58101/Rechnung-112143.pdf'), 'Customer-number path changed');
-archiveCheck(str_ends_with($paths['legacy'], '/files/contacts/1/0/100/8/0/80560/Rechnung-112143.pdf'), 'Contact-record path changed');
+archiveCheck(str_ends_with($paths['canonical'], '/files/documents/1/0/100/sales/invoice/990/990143.pdf'), 'Canonical path is not document-ID based');
+archiveCheck(str_ends_with($paths['attachment'], '/files/attachments/sales/invoice/1/0/100/9/9/990143/Rechnung-990143.pdf'), 'Historical attachment candidate changed');
+archiveCheck(str_ends_with($paths['current'], '/files/contacts/1/0/100/6/7/67202/Rechnung-990143.pdf'), 'Customer-number path changed');
+archiveCheck(str_ends_with($paths['legacy'], '/files/contacts/1/0/100/9/0/90770/Rechnung-990143.pdf'), 'Contact-record path changed');
 archiveCheck($archive->plan($base)['reason'] === 'original_missing', 'Missing original was not blocked');
 
-$bytes = archivePdf('invoice 112143 original');
+$bytes = archivePdf('invoice 990143 original');
 archiveWrite($paths['legacy'], $bytes);
 $plan = $archive->plan($base);
 archiveCheck($plan['status'] === 'ready' && $plan['action'] === 'copy_and_register' && $plan['source'] === 'legacy', 'Legacy original did not produce a migration plan');
@@ -64,7 +64,7 @@ archiveCheck(file_get_contents($paths['legacy']) === $bytes, 'Migration changed 
 $plan = $archive->plan($base);
 archiveCheck($plan['status'] === 'ready' && $plan['action'] === 'register_metadata', 'Restart did not retain the copied archive');
 $metadata = [[
-	'id' => 1, 'documentid' => 112143, 'module' => 'sales', 'controller' => 'invoice', 'clientid' => 100,
+	'id' => 1, 'documentid' => 990143, 'module' => 'sales', 'controller' => 'invoice', 'clientid' => 100,
 	'filename' => $base['filename'], 'format' => 'pdf', 'path' => substr($paths['canonical'], strlen($work) + 1),
 	'filesize' => strlen($bytes), 'sha256' => hash('sha256', $bytes), 'version' => 1,
 ]];
@@ -114,7 +114,7 @@ try {
 }
 archiveCheck(!is_file($paths['canonical']), 'Changed source left a canonical file');
 
-$sameId = array_replace($base, ['id' => 112144, 'contactid' => 58101, 'contact_record_id' => 58101, 'filename' => 'same-id.pdf']);
+$sameId = array_replace($base, ['id' => 990144, 'contactid' => 67202, 'contact_record_id' => 67202, 'filename' => 'same-id.pdf']);
 $samePaths = $archive->paths($sameId);
 archiveWrite($samePaths['current'], $bytes);
 archiveCheck($samePaths['current'] === $samePaths['legacy'] && $archive->plan($sameId)['status'] === 'ready', 'Equal contact ID and customer number produced a conflict');
@@ -129,7 +129,7 @@ symlink($outsideDirectory, $linkedDirectory);
 archiveCheck($archive->plan($linked)['reason'] === 'invalid_historical_source' || $archive->plan($linked)['reason'] === 'canonical_collision_or_invalid', 'Symlink archive directory was accepted');
 unlink($linkedDirectory);
 
-$manual = $work . '/files/contacts/1/0/100/8/0/80560/manual.txt';
+$manual = $work . '/files/contacts/1/0/100/9/0/90770/manual.txt';
 archiveWrite($manual, 'manual contact file');
 foreach (DEEC_DocumentArchive::documents() as $module => $controllers) {
 	foreach ($controllers as $controller) {
@@ -140,13 +140,13 @@ foreach (DEEC_DocumentArchive::documents() as $module => $controllers) {
 }
 archiveCheck(file_get_contents($manual) === 'manual contact file', 'Manual contact file was changed');
 
-$xmlDocument = array_replace($base, ['id' => 59296, 'format' => 'xml', 'filename' => 'XRechnung-112143.xml']);
-$xmlPath = $archive->path(100, 'sales', 'invoice', 59296, 'xml');
-$xml = '<?xml version="1.0" encoding="UTF-8"?><Invoice><ID>112143</ID></Invoice>';
-$storedXml = $archive->store($xml, 100, 'sales', 'invoice', 59296, 'xml');
-archiveCheck(str_ends_with($xmlPath, '/files/documents/1/0/100/sales/invoice/59/59296.xml'), 'XML archive path is not stable');
+$xmlDocument = array_replace($base, ['id' => 69296, 'format' => 'xml', 'filename' => 'XRechnung-990143.xml']);
+$xmlPath = $archive->path(100, 'sales', 'invoice', 69296, 'xml');
+$xml = '<?xml version="1.0" encoding="UTF-8"?><Invoice><ID>990143</ID></Invoice>';
+$storedXml = $archive->store($xml, 100, 'sales', 'invoice', 69296, 'xml');
+archiveCheck(str_ends_with($xmlPath, '/files/documents/1/0/100/sales/invoice/69/69296.xml'), 'XML archive path is not stable');
 archiveCheck($storedXml['status'] === 'ok' && file_get_contents($xmlPath) === $xml, 'Issued XML original was not stored unchanged');
-try { $archive->store(str_replace('112143', 'changed', $xml), 100, 'sales', 'invoice', 59296, 'xml'); throw new RuntimeException('XML original was overwritten'); }
+try { $archive->store(str_replace('990143', 'changed', $xml), 100, 'sales', 'invoice', 69296, 'xml'); throw new RuntimeException('XML original was overwritten'); }
 catch (RuntimeException $expected) { archiveCheck($expected->getMessage() === 'Archive target collision', 'Unexpected XML collision result'); }
 
 $uncommitted = $archive->store(archivePdf('owned publication'), 100, 'sales', 'quote', 990001, 'pdf');

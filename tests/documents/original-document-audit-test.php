@@ -41,7 +41,7 @@ try {
 		[5, '7305', '../invalid.pdf', null, 1],
 	] as [$id, $number, $filename, $attachmentId, $focus]) {
 		$attachmentLocation = $attachmentId ? $work . '/files/attachments/sales/invoice/7/0/7/' . (string)$id . '/0/' . (string)$id : 'NULL';
-		$rows[] = ['sales', 'invoice', $id, 7, 58101, 80560, 58101, $number, '2026-05-0' . $id, $filename, 105, 1, '2026-05-01 12:00:00', 0, $focus, $attachmentId ?? 'NULL', $attachmentId ? $filename : 'NULL', $attachmentId ? strlen($pdf) : 'NULL', $attachmentLocation, $attachmentId ? 0 : 'NULL'];
+		$rows[] = ['sales', 'invoice', $id, 7, 67202, 90770, 67202, $number, '2026-05-0' . $id, $filename, 105, 1, '2026-05-01 12:00:00', 0, $focus, $attachmentId ?? 'NULL', $attachmentId ? $filename : 'NULL', $attachmentId ? strlen($pdf) : 'NULL', $attachmentLocation, $attachmentId ? 0 : 'NULL'];
 	}
 	$tsv = $work . '/documents.tsv';
 	$stream = fopen($tsv, 'wb');
@@ -49,8 +49,8 @@ try {
 	foreach ($rows as $row) fputcsv($stream, $row, "\t");
 	fclose($stream);
 
-	$contact = 'files/contacts/7/0/7/8/0/80560/';
-	$current = 'files/contacts/7/0/7/5/8/58101/';
+	$contact = 'files/contacts/7/0/7/9/0/90770/';
+	$current = 'files/contacts/7/0/7/6/7/67202/';
 	$attachment = 'files/attachments/sales/invoice/7/0/7/';
 	$original1 = auditTestFile($work, $contact . 'invoice-1.pdf', $pdf);
 	auditTestFile($work, $attachment . '1/0/1/invoice-1.pdf', $pdf);

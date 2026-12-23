@@ -11,7 +11,7 @@ Die JSONL-Datei muss ein vollständiger Dry-Run des vorhandenen Migrationswerkze
 Die bestehende Audit-TSV aus `mysql -N -B` wird **ohne Kopfzeile** gelesen. Jede Zeile hat genau vier tabulatorgetrennte Spalten:
 
 ```text
-sales/invoice	59296	112143	2019-05-03
+sales/invoice	69296	990143	2019-05-03
 ```
 
 Die Spalten sind `type` (Modul/Controller), interne `id`, sichtbare `document_number` und `document_date` im Format YYYY-MM-DD. Keine zusätzliche Kopfzeile und keine Mandantenspalte hinzufügen. Der Belegmandant kommt ausschließlich aus `--client` und muss mit der JSONL übereinstimmen. Das Werkzeug lädt den ausgewählten Beleg anschließend erneut mit interner ID **und** Mandant aus der Datenbank. Die bisherige TSV aus 2019–2021 bleibt unverändert nutzbar; andere Zeiträume und alle acht Belegarten sind ebenfalls zulässig. Falsche Datumswerte oder widersprüchliche Nummern werden abgewiesen. Es werden keine beliebigen Kontaktdateien anhand von Dateinamen gesucht.
@@ -76,7 +76,7 @@ Beispielhafte Struktur:
 client-100/
   review.json
   .collector.lock
-  sales-invoice-59296-112143/
+  sales-invoice-69296-990143/
     candidates/<sha256>.pdf
     external/
     manifest.json
@@ -107,7 +107,7 @@ Alle Belegarten, auch Rechnungen, können eine unverbindliche `suggestion` nach 
 ```json
 {
   "schema_version": 1,
-  "document": {"module": "sales", "controller": "invoice", "id": 59296, "clientid": 100, "document_number": "112143"},
+  "document": {"module": "sales", "controller": "invoice", "id": 69296, "clientid": 100, "document_number": "990143"},
   "decision": "selected",
   "candidate_path": "external/datev-original.pdf",
   "sha256": "<64 hex characters of the selected bytes>",

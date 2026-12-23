@@ -29,7 +29,7 @@ function completeSeed(string $table, array $values): void
 }
 function completeDocument(string $type, int $id, array $changes = []): void
 {
-	completeSeed($type, array_replace(['id' => $id, 'clientid' => 100, $type . 'id' => 112143 + $id, 'completed' => 1, 'cancelled' => 0, 'state' => 105, 'filename' => $type . '-' . $id . '.pdf'], $changes));
+	completeSeed($type, array_replace(['id' => $id, 'clientid' => 100, $type . 'id' => 990143 + $id, 'completed' => 1, 'cancelled' => 0, 'state' => 105, 'filename' => $type . '-' . $id . '.pdf'], $changes));
 }
 function completePdf(string $path, string $label = 'fixture'): void
 {
@@ -67,7 +67,7 @@ function completeCli(array $changes = [], int $exit = 1): array
 		$error .= stream_get_contents($debug[1]) . stream_get_contents($debug[2]); fclose($debug[1]); fclose($debug[2]); proc_close($diagnostic);
 	}
 	completeCheck($actualExit === $exit, 'CLI exit differs: ' . $out . $error);
-	completeCheck($out === '' && !preg_match('/fixture-only|112143|59505|source|SELECT |password|audit_reader/', $error), 'Console exposed private details');
+	completeCheck($out === '' && !preg_match('/fixture-only|990143|59505|source|SELECT |password|audit_reader/', $error), 'Console exposed private details');
 	if ($exit === 2 && !is_file($options['output'] . '/summary.json')) return [];
 	$result = ['summary' => json_decode(file_get_contents($options['output'] . '/summary.json'), true, 512, JSON_THROW_ON_ERROR), 'output' => $options['output']];
 	completeCheck((fileperms($options['output']) & 0777) === 0700, 'Report directory is not private');
@@ -103,7 +103,7 @@ $db = recoveryBoot(migrationConfig($work . '/reader.ini', 'production') + ['unix
 $archive = new DEEC_DocumentArchive($base);
 completeCheck($archive->relativePath(100, 'sales', 'invoice', 59505) === 'files/documents/1/0/100/sales/invoice/59/59505.pdf', 'Internal ID shard differs');
 foreach (completenessTypes(null) as [$module, $type]) {
-	completeDocument($type, 59505, [$type . 'id' => 112143]);
+	completeDocument($type, 59505, [$type . 'id' => 990143]);
 	completePdf($archive->path(100, $module, $type, 59505), $type); completeRegistration($module, $type, 59505);
 	completeDocument($type, 1, [$type . 'id' => null, 'completed' => 0, 'state' => 100]);
 	completeDocument($type, 2, ['deleted' => 1]);

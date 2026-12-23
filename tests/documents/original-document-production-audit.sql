@@ -1,9 +1,11 @@
--- Read-only operator diagnostic for Atalay & Roos.
--- Confirmed mapping: tenant 100, contact.id 80560, contact.contactid 58101.
+-- Read-only operator diagnostic for the documents of one contact.
+-- Before running it, replace the three NULL values below with the tenant,
+-- the internal contact.id and the customer number (contact.contactid) of the
+-- contact to check; while any of them is NULL the query returns no rows.
 -- Recommended invocation is documented in original-document-audit.md.
-SET @clientid := 100;
-SET @contact_record_id := 80560;
-SET @contact_number := 58101;
+SET @clientid := NULL;
+SET @contact_record_id := NULL;
+SET @contact_number := NULL;
 SET @focus_date := '2026-05-01';
 
 START TRANSACTION READ ONLY;

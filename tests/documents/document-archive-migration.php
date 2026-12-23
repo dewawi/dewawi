@@ -23,7 +23,7 @@ $clientId = filter_var($options['client'] ?? null, FILTER_VALIDATE_INT, ['option
 $contactsClientId = filter_var($options['contacts-client'] ?? $clientId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $apply = array_key_exists('apply', $options);
 if (!$configPath || !is_file($configPath) || !$base || !is_dir($base) || !$clientId || !$contactsClientId) {
-	fwrite(STDERR, "Usage: php tests/documents/document-archive-migration.php --config=/secure/database.ini --base=/path/to/dewawi --client=100 [--contacts-client=100] [--contact=58101] [--type=sales/invoice] [--document-id=59296] [--document-number=112143] [--apply --confirm-client=100 --backup-verified --operator-user=1]\n--document-id is the internal database ID; --document-number is the visible document number. Dry-run JSONL is the default.\n");
+	fwrite(STDERR, "Usage: php tests/documents/document-archive-migration.php --config=/secure/database.ini --base=/path/to/dewawi --client=100 [--contacts-client=100] [--contact=67202] [--type=sales/invoice] [--document-id=69296] [--document-number=990143] [--apply --confirm-client=100 --backup-verified --operator-user=1]\n--document-id is the internal database ID; --document-number is the visible document number. Dry-run JSONL is the default.\n");
 	exit(2);
 }
 $contactFilter = isset($options['contact']) ? filter_var($options['contact'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : null;
