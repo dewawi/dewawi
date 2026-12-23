@@ -66,6 +66,9 @@ ersten Migration eröffnet.
 
 ### Fehlerbehebungen
 
+- Tastaturbedienung: In Listen, deren Tabelle seitlich scrollt, bleibt die mit der Tabulatortaste erreichte
+  Schaltfläche samt Fokusrahmen ganz sichtbar statt am Kartenrand abgeschnitten. Der Link *Lizenz und Quellcode* im
+  Editor zeigt beim Fokussieren einen Fokusrahmen.
 - E-Mail-Posteingang: Werbung, deren KI-Zusammenfassung oder nächster Schritt zu lang war, und Nachrichten, deren
   Rückmeldung, Frist oder Wiedervorlage wieder entfernt wurde, werden wieder zum Aufräumen vorgeschlagen; bisher blieben
   sie dauerhaft unter *Weitere Nachrichten*. Ein Bedarf, eine bestätigte Frist, eine Wiedervorlage und eine von der KI

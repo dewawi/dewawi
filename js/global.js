@@ -1452,6 +1452,11 @@ $(document).on('mouseenter focusin', '.dw-nav-item', function () {
 	if (menu && menu.getBoundingClientRect().right > document.documentElement.clientWidth) $(menu).addClass('dw-nav-dropdown--end');
 });
 
+// Chrome leaves a partly visible control of a table that scrolls inside its card cut off when the keyboard focuses it.
+$(document).on('focusin', '.dw-table-wrap', function (event) {
+	if (event.target.matches(':focus-visible')) event.target.scrollIntoView({block: 'nearest', inline: 'nearest'});
+});
+
 // Main menu on small screens: the toggle opens and closes the navigation; Escape or a click elsewhere (the reminders
 // bell included) closes it, and Escape returns the focus from the menu to the toggle.
 $(document).on('click', '.dw-topbar__toggle', function () {

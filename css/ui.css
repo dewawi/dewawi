@@ -122,6 +122,11 @@ a {
   outline-offset: var(--dw-focus-offset);
 }
 
+/* A focused control in a table that scrolls inside its card keeps room for its focus ring (global.js scrolls it into view). */
+.dw-table-wrap :focus-visible {
+  scroll-margin: 8px;
+}
+
 .dw-frame,
 .dw-file-manager-frame,
 .dw-email-upload-frame {
@@ -614,6 +619,12 @@ select[aria-busy="true"] {
 }
 
 /* TinyMCE */
+/* The editor's license and source link (editor.js) shows the focus ring inside the status bar, which clips. */
+.tox .tox-statusbar a.tox-statusbar__branding:focus-visible {
+  outline: var(--dw-focus-width) solid var(--dw-color-focus);
+  outline-offset: 1px;
+}
+
 .dw-tinymce-readonly .tox-editor-header {
 	display: none;
 }

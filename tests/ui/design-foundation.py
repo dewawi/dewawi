@@ -268,7 +268,7 @@ summary = {'contrastFailures': {}, 'focusProblems': {}, 'overflow': {}, 'clipped
 for key, data in results.items():
     if data['contrast']['failureCount']:
         summary['contrastFailures'][key] = data['contrast']['failureCount']
-    problems = [f for f in data.get('focus', []) if f['element'] != 'iframe' and (f['indicator'] in ('none', 'shadow') or f['contrast'] < 3 or f['clipped'])]
+    problems = [f for f in data.get('focus', []) if not f['element'].startswith('iframe.tox-edit-area__iframe') and (f['indicator'] in ('none', 'shadow') or f['contrast'] < 3 or f['clipped'])]
     if problems:
         summary['focusProblems'][key] = len(problems)
     if data['overflow'] > 0:
@@ -328,7 +328,7 @@ if args.check:
             failures.append(f'{key}: form control boundary contrast {data["boundaries"]["min"]} {data["boundaries"]["sample"]}')
         for state in data.get('focus', []):
             # Editor iframes draw focus inside their own document (TinyMCE); reported, not judged here.
-            if state['element'] == 'iframe':
+            if state['element'].startswith('iframe.tox-edit-area__iframe'):
                 continue
             if state['indicator'] in ('none', 'shadow') or state['contrast'] < 3 or state['clipped'] or (state['indicator'] == 'outline' and state['width'] < 2):
                 failures.append(f'{key}: focus indicator {state}')
