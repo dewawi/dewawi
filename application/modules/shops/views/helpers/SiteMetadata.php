@@ -144,8 +144,9 @@ class Zend_View_Helper_SiteMetadata extends Zend_View_Helper_Abstract
 
 	public function jsonLd(array $data): string
 	{
-		$json = Zend_Json::encode($data);
-		$json = str_ireplace('</script', '<\\/script', $json);
+		// Hex-encoded <, > and & keep any value from ending the script element or switching the parser into an escaped
+		// state ("<!--<script"); invalid UTF-8 is replaced instead of dropping the data.
+		$json = json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
 
 		return '<script type="application/ld+json">' . $json . '</script>';
 	}

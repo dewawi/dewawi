@@ -4,7 +4,9 @@ Run with: python3 -B tests/site/product-actions-http.py (temporary MariaDB, loop
 Without inquiries, a product page leads to the published page of the own website that carries an active contact form;
 unpublished pages, inactive blocks, block drafts and other tenants' pages are never offered. In the product list the
 picture leads to the product like its name, and the expander names the product for screen readers. A picture title that
-only repeats the product name is no caption. Unpublished draft titles stay out of the page, search and sitemap."""
+only repeats the product name is no caption. Unpublished draft titles stay out of the page, search and sitemap. A product
+name with markup or comment openers neither ends nor swallows the page through its structured data."""
+import json
 import re
 import sys
 from pathlib import Path
@@ -115,6 +117,17 @@ INSERT INTO pagedraftblock (draftid, liveid, parentid, pageid, type, data, order
         status, body = public(site, path)
         check(status == 200 and 'Geheimer Entwurfstitel' not in body, 'Draft title public on %s (%s)' % (path, status))
     check('/kontakt' in public(site, '/sitemap.xml')[1], 'Published page missing from the sitemap')
+
+    # Structured data is data: a hostile product name leaves the rest of the page intact and stays readable JSON.
+    hostile = 'Chiller </script><!--<script> ]]> & Co'
+    site.sql("UPDATE item SET title = '%s' WHERE id = 21" % hostile.replace("'", "''"))
+    body = product()
+    blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)
+    names = [data.get('name') for data in map(json.loads, blocks) if data.get('@type') == 'Product']
+    check(names == [hostile] and not any(re.search(r'[<>&]', block) for block in blocks), 'Structured data altered or unescaped: %s' % blocks)
+    check(body.rstrip().endswith('</html>') and '<footer' in body.split(blocks[-1], 1)[1], 'Product page content swallowed after the structured data')
+    check('<h1>Chiller &lt;/script&gt;&lt;!--&lt;script&gt; ]]&gt; &amp; Co</h1>' in body, 'Product name not escaped in the heading')
+    site.sql("UPDATE item SET title = 'Chiller 5 kW' WHERE id = 21")
 
     check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
     print('PASS: %d product action checks' % checks)

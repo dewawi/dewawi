@@ -35,6 +35,9 @@ ersten Migration.
 - Demodaten (`install/config/demo.sql`): Die Beispielkontakte verwenden für E-Mail-Adressen und Webseiten jetzt
   `example.com`. Bisher standen dort echte fremde Domains, so dass eine Demo-Installation Nachrichten an fremde
   Postfächer hätte senden können. Bereits eingerichtete Installationen bleiben unverändert. <!-- betrieb -->
+- Website: Strukturierte Daten für Suchmaschinen (Produkt, Breadcrumb, Organisation) bleiben auch bei Namen mit
+  Zeichen wie `<!--`, `</script>` oder `&` gültig. Bisher konnte ein solcher Produktname den Rest der Seite für den
+  Browser verschlucken. Ungültige Zeichenfolgen werden ersetzt, statt die Daten zu verwerfen.
 
 ### Sicherheit
 

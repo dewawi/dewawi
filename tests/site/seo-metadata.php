@@ -129,9 +129,15 @@ checkMetadata($metadata->mediaUrl('downloads', 'public.jpg') === null, 'A non-pu
 
 $organization = $metadata->renderOrganization();
 checkMetadata(str_contains($organization, '"@type":"Organization"'), 'Organization structured data is missing');
-checkMetadata(str_contains($organization, 'https:\/\/www.example.test\/site\/media\/header\/brand%20logo.png'), 'Organization logo does not use validated site media');
+checkMetadata(str_contains($organization, 'https://www.example.test/site/media/header/brand%20logo.png'), 'Organization logo does not use validated site media');
 checkMetadata(!str_contains($organization, 'email') && !str_contains($organization, 'address'), 'Organization markup invents unavailable company data');
-checkMetadata(str_contains($metadata->jsonLd(['value' => '</script><script>alert(1)</script>']), '<\/script>'), 'JSON-LD can terminate its script element');
+// No value can end the script element or put the parser into an escaped state; the data stays readable JSON.
+$hostile = ['value' => '</script><script>alert(1)</script>', 'comment' => '<!--<script>', 'cdata' => ']]>', 'amp' => 'A & B', 'name' => 'Kälte „Polar“'];
+$jsonLd = $metadata->jsonLd($hostile);
+$inner = substr($jsonLd, strlen('<script type="application/ld+json">'), -strlen('</script>'));
+checkMetadata(str_starts_with($jsonLd, '<script type="application/ld+json">') && str_ends_with($jsonLd, '</script>') && !preg_match('~[<>&]~', $inner), 'JSON-LD can end its script element or start an escaped state: ' . $jsonLd);
+checkMetadata(json_decode($inner, true, 512, JSON_THROW_ON_ERROR) === $hostile && str_contains($inner, 'Kälte „Polar“'), 'JSON-LD does not decode to its data or escapes readable text');
+checkMetadata(json_decode(substr($metadata->jsonLd(['name' => "Chiller \xC3"]), 35, -9), true)['name'] === "Chiller \u{FFFD}", 'Invalid UTF-8 in a title breaks the structured data');
 
 resetMetadataPlaceholders();
 $otherView = new SeoMetadataView(new DEEC_Site_Context([
@@ -163,7 +169,7 @@ checkMetadata(array_column($items, 'title') === ['Home', 'Products', 'Cooling', 
 $breadcrumbHtml = $otherView->ShopBreadcrumbs();
 checkMetadata(substr_count($breadcrumbHtml, 'class="breadcrumb-item') === 4, 'Visual breadcrumbs do not use the shared hierarchy');
 checkMetadata(substr_count($breadcrumbHtml, '"@type":"ListItem"') === 4, 'BreadcrumbList does not use the visual breadcrumb data');
-checkMetadata(str_contains($breadcrumbHtml, 'https:\/\/other.example.test\/products\/cooling\/r290-chiller'), 'BreadcrumbList contains a non-canonical product URL');
+checkMetadata(str_contains($breadcrumbHtml, '"item":"https://other.example.test/products/cooling/r290-chiller"'), 'BreadcrumbList contains a non-canonical product URL');
 $otherView->slugPaths['category:1'] = null;
 checkMetadata(!str_contains($otherView->ShopBreadcrumbs(), '"@type":"BreadcrumbList"'), 'An incomplete breadcrumb hierarchy emits partial structured data');
 $otherView->slugPaths['category:1'] = '/products';
