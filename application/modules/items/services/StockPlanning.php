@@ -309,6 +309,31 @@ class Items_Service_StockPlanning
 		if(!$contact) throw new InvalidArgumentException('ITEMS_PLANNING_INVALID_CONTACT');
 	}
 
+	// Numbers of the referenced orders the user may view: "module:type:id" => number (0 for an order without number yet).
+	public function referenceNumbers(array $rows): array
+	{
+		$fields = ['sales:salesorder' => 'salesorderid', 'purchases:purchaseorder' => 'purchaseorderid'];
+		$ids = [];
+		foreach($rows as $row) {
+			$key = $row['referencemodule'] . ':' . $row['referencetype'];
+			if(isset($fields[$key]) && (int)$row['referenceid'] > 0) $ids[$key][(int)$row['referenceid']] = true;
+		}
+
+		$numbers = [];
+		$permission = new DEEC_Permission((array)Zend_Registry::get('User'));
+		$client = Zend_Registry::get('Client');
+		$db = Zend_Db_Table::getDefaultAdapter();
+		foreach($ids as $key => $list) {
+			[$module, $type] = explode(':', $key);
+			if(!$permission->hasActionPermission($module, $type, 'view')) continue;
+			$select = $db->select()->from($type, ['id', $fields[$key]])->where('id IN (?)', array_keys($list))
+				->where('clientid = ?', (int)($client['modules'][$module] ?? $client['id']))->where('deleted = 0');
+			foreach($db->fetchPairs($select) as $id => $number) $numbers[$key . ':' . $id] = (int)$number;
+		}
+
+		return $numbers;
+	}
+
 	protected function validateReference(array $data, int $itemId): void
 	{
 		$module = trim((string)($data['referencemodule'] ?? ''));
