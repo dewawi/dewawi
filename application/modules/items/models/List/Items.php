@@ -20,7 +20,9 @@ class Items_Model_List_Items extends DEEC_List
 			[
 				'name' => 'title',
 				'label' => 'ITEMS_TITLE',
-				'type' => 'link',
+				'type' => 'callback',
+				'callback' => [$this, 'renderTitle'],
+				'export_callback' => static fn($item, array $column, DEEC_List $list) => $list->getDisplayValue($item, $column),
 				'class' => 'dw-col-title',
 			],
 			[
@@ -28,12 +30,6 @@ class Items_Model_List_Items extends DEEC_List
 				'label' => 'ITEMS_CATEGORY',
 				'type' => 'callback',
 				'callback' => [$this, 'renderCategory'],
-			],
-			[
-				'name' => 'lifecycle',
-				'label' => 'ITEMS_LIFECYCLE',
-				'type' => 'callback',
-				'callback' => [$this, 'renderLifecycle'],
 			],
 			[
 				'name' => 'price',
@@ -114,14 +110,16 @@ class Items_Model_List_Items extends DEEC_List
 		);
 	}
 
-	// Only a status other than active is shown, so that the usual range stays easy to read.
-	public function renderLifecycle($item): string
+	// The title links to the item; a status other than active follows as a badge instead of a mostly empty column,
+	// so that the usual range stays easy to read and rows stay compact.
+	public function renderTitle($item, array $column): string
 	{
 		$lifecycle = (string)$this->getFieldValue($item, 'lifecycle');
 		$labels = Items_Model_DbTable_Item::lifecycles();
-		if ($lifecycle === 'active' || !isset($labels[$lifecycle])) return '';
+		$link = $this->renderLinkCell($item, $column);
+		if ($lifecycle === 'active' || !isset($labels[$lifecycle])) return $link;
 		$variant = in_array($lifecycle, ['discontinued', 'archived'], true) ? 'default' : 'warning';
-		return '<span class="dw-badge dw-badge--' . $variant . '">' . $this->escape($this->translate($labels[$lifecycle])) . '</span>';
+		return $link . ' <span class="dw-badge dw-badge--' . $variant . '">' . $this->escape($this->translate($labels[$lifecycle])) . '</span>';
 	}
 
 	public function renderTags($item): string

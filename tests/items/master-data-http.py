@@ -264,7 +264,9 @@ try:
     verify(f'/items/item/edit/id/{item}"' in request(f"/items/item/index?lifecycle=archived&brandid={brand}&seriesid={series}"), "Status, brand and series filters do not find the item")
     verify(f'/items/item/edit/id/{item}"' not in request(f"/items/item/index?lifecycle=all&brandid={unused}"), "Brand filter shows another brand's item")
     archived_list = request("/items/item/index?lifecycle=all")
-    verify(">Archiviert<" in archived_list, "Status column does not mark the archived item")
+    verify(">Archiviert<" in archived_list, "The item list does not mark the archived item next to its title")
+    export = request("/items/item/export?lifecycle=all")
+    verify("Artikelbezeichnung" in export and "Unrelated" in export and "<" not in export, "The CSV export of the item list lost the plain title")
     checks += 1
 
     # A brand or series still used by an item stays; an unused brand can be deleted.
