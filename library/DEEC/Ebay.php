@@ -9,6 +9,8 @@ class DEEC_eBay {
 	public function __construct($basePath, $host, $username, $password, $dbname) {
 		$this->basePath = $basePath;
 		$this->connection = mysqli_connect($host, $username, $password, $dbname);
+		// Item data is UTF-8, whatever the database server's default character set is.
+		mysqli_set_charset($this->connection, 'utf8mb4');
 	}
 
 	// The caller passes an account row that is already authorized for the current tenant.

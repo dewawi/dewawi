@@ -103,6 +103,8 @@ ersten Migration.
 - eBay-Export: Das interne Merkmal *Auslegungsverfahren* der technischen Auslegung erscheint nicht mehr in
   eBay-Angeboten, ebenso wenig Merkmale aus gelöschten Gruppen oder eines anderen Mandanten. Merkmale ohne Gruppe
   werden weiter übertragen.
+- eBay-Export: Umlaute und andere Sonderzeichen aus den Artikeldaten erreichen eBay-Angebote unverändert, auch wenn der
+  Datenbankserver einen anderen Standard-Zeichensatz als UTF-8 verwendet. <!-- betrieb -->
 
 ### Sicherheit
 

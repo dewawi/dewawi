@@ -107,7 +107,7 @@ $_SERVER['REQUEST_URI'] = '/ebay/index/sync';
 $_GET = $_POST = [];
 
 // Synthetic tenants: 7 (own), 9 (foreign) and 12 (child of 7, sharing the items of 7).
-$pdo = new PDO('mysql:unix_socket=' . $socket, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$pdo = new PDO('mysql:unix_socket=' . $socket . ';charset=utf8mb4', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $pdo->exec('CREATE DATABASE dewawi_ebay_sync_test CHARACTER SET utf8mb4');
 $pdo->exec('USE dewawi_ebay_sync_test');
 $structure = file_get_contents($root . '/install/config/structure.sql');
@@ -127,9 +127,9 @@ foreach ([[1, 7, 'own-seller', 0], [2, 9, 'foreign-seller', 0], [3, 7, 'own-seco
 	insert($pdo, 'ebaytemplate', ['accountid' => $id, 'clientid' => $clientId, 'logo' => '', 'html' => '<h1>%TITLE%</h1>' . ($clientId === 9 ? 'Foreign template' : '')]);
 }
 // The own item type carries a second-order SQL payload that previously selected the foreign price rule.
-insert($pdo, 'item', ['id' => 101, 'clientid' => 7, 'catid' => 0, 'shopid' => 0, 'sku' => 'OWN-101', 'title' => 'Own item', 'description' => 'Own description', 'price' => 10, 'taxid' => 1, 'manufacturerid' => 1, 'type' => 'stockItem") OR clientid = 9 -- ']);
+insert($pdo, 'item', ['id' => 101, 'clientid' => 7, 'catid' => 0, 'shopid' => 0, 'sku' => 'OWN-101', 'title' => 'Own item Größe', 'description' => 'Own description', 'price' => 10, 'taxid' => 1, 'manufacturerid' => 1, 'type' => 'stockItem") OR clientid = 9 -- ']);
 insert($pdo, 'item', ['id' => 201, 'clientid' => 9, 'catid' => 0, 'shopid' => 0, 'sku' => 'FOREIGN-201', 'title' => 'Foreign secret item', 'description' => 'Foreign description', 'price' => 99, 'taxid' => 2, 'manufacturerid' => 2, 'type' => 'stockItem']);
-foreach ([[101, 7, 'Own colour'], [201, 9, 'Foreign attribute']] as [$itemId, $clientId, $value]) {
+foreach ([[101, 7, 'Own colour grün'], [201, 9, 'Foreign attribute']] as [$itemId, $clientId, $value]) {
 	insert($pdo, 'itematr', ['parentid' => 0, 'itemid' => $itemId, 'atrsetid' => 0, 'title' => 'Detail', 'description' => $value, 'clientid' => $clientId]);
 	insert($pdo, 'media', ['parentid' => $itemId, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => 'product.png', 'clientid' => $clientId]);
 }
@@ -232,7 +232,7 @@ $state = $accounts();
 check($state[1]['updated'] !== null && (int)$state[1]['updatedby'] === 42, 'Authorized sync was not recorded on the account');
 foreach ([2, 3, 4, 6] as $id) check($state[$id] === $before[1][$id], 'Sync changed another account: ' . $id);
 $csv = file_get_contents($app . '/files/ebay/7/0/7/product-own-seller.csv');
-check(str_contains($csv, 'OWN-101') && str_contains($csv, 'Own colour') && is_file($app . '/files/ebay/7/0/7/product-own-seller.zip'), 'Own item missing from the export');
+check(str_contains($csv, 'OWN-101') && str_contains($csv, 'Own colour grün') && str_contains($csv, 'Own item Größe') && is_file($app . '/files/ebay/7/0/7/product-own-seller.zip'), 'Own item missing from the export');
 check(!preg_match('/FOREIGN|Foreign/', $csv) && !str_contains(file_get_contents($app . '/logs/ebay.log'), 'FOREIGN'), 'Foreign item data entered the own export or log');
 $rows = array_map('str_getcsv', array_filter(explode("\n", $csv)));
 $line = array_values(array_filter($rows, static fn(array $row): bool => in_array('OWN-101', $row, true)))[0] ?? [];
