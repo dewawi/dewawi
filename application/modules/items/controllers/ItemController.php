@@ -23,9 +23,21 @@ class Items_ItemController extends DEEC_Controller_Action
 
 	protected function buildViewForm(array $row)
 	{
-		$form = parent::buildViewForm($row);
+		$form = parent::buildViewForm($this->withStock($row));
 		$this->_helper->MultiEntityLoader->populate($form, (int)$row['id'], 'items', 'item', (int)$row['clientid']);
 		return $form;
+	}
+
+	protected function prepareEditRow(array $row): array
+	{
+		return $this->withStock($row);
+	}
+
+	// The read-only stock field shows the physical stock of the item over all warehouses of its tenant.
+	private function withStock(array $row): array
+	{
+		$row['quantity'] = (new Items_Model_DbTable_Itemstock())->setClientId((int)$row['clientid'])->getTotalsByItemId((int)$row['id'])['quantity'];
+		return $row;
 	}
 
 	protected function buildEditViewModel(

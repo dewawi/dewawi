@@ -6,6 +6,12 @@ Entwicklung für **1.3.0** auf der gemeinsamen Linie: Fehlerbehebungen, Optimier
 neue Funktionen seit 1.2.2. Noch nicht veröffentlicht; ein neuer Migrationsübergang entsteht erst mit der
 ersten Migration.
 
+### Fehlerbehebungen
+
+- Artikel: Das Feld *Bestand* im Reiter *Details* zeigt wieder den physischen Lagerbestand des Artikels als
+  Summe über alle Lager seines Mandanten, in der Bearbeitung und in der Leseansicht; seit 1.1.6 blieb es leer. Das
+  Feld ist nur lesbar, der Bestand ändert sich weiter nur über Lagerbewegungen.
+
 ### Sicherheit
 
 - Listenexporte „Artikel“ und „Lager“ (*Einstellungen › Export*): Texte, die eine Tabellenkalkulation als Formel

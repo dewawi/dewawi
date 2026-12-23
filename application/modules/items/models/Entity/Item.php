@@ -37,7 +37,6 @@ class Items_Model_Entity_Item
 		'price',
 		'specialprice',
 		'margin',
-		'quantity',
 		'inventory',
 		'minquantity',
 		'orderquantity',
@@ -114,10 +113,6 @@ class Items_Model_Entity_Item
 				'catid' => [
 					'type' => 'category',
 					'categoryType' => 'item',
-				],
-				'quantity' => [
-					'type' => 'quantity',
-					'column' => 'quantity',
 				],
 				'lifecycle' => [
 					'type' => 'callback',

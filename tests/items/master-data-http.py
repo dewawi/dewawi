@@ -269,6 +269,16 @@ try:
     verify("Artikelbezeichnung" in export and "Unrelated" in export and "<" not in export, "The CSV export of the item list lost the plain title")
     checks += 1
 
+    # The read-only stock field shows the item's physical stock over the warehouses of its own tenant; it is never saved.
+    sql(f"INSERT INTO itemstock (itemid, warehouseid, quantity, clientid, deleted) VALUES ({item}, 1, 12.5, {client_id}, 0), ({item}, 2, 3, {client_id}, 0), ({item}, 3, 50, {client_id}, 1), ({item}, 1, 1000, {client_id + 100}, 0)")
+    stock_field = r'<input[^>]*name="quantity"[^>]*value="15,50"'
+    verify(re.search(stock_field, request(f"/items/item/edit/id/{item}")), "The item form does not show the stock of the item's own tenant")
+    verify(re.search(stock_field, request(f"/items/item/view/id/{item}")), "The item view does not show the stock of the item's own tenant")
+    verify(save(f"/items/item/edit/id/{item}", {"quantity": "5"})["ok"], "Saving an item with a stock value failed")
+    verify(sql(f"SELECT SUM(quantity) FROM itemstock WHERE itemid = {item} AND clientid = {client_id} AND deleted = 0") == "15.5000", "Saving the item changed its stock")
+    verify(f'/items/item/edit/id/{item}"' in request("/items/item/index?lifecycle=all&quantity=1"), "A stock parameter changes the item list")
+    checks += 1
+
     # A brand or series still used by an item stays; an unused brand can be deleted.
     request("/admin/brand")
     blocked = json.loads(request("/admin/brand/delete", {"ids": str(brand), "_delete_json": "1"}, ajax=True, expected=None))
