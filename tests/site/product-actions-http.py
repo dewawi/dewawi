@@ -69,6 +69,7 @@ INSERT INTO media (parentid, module, controller, type, title, url, ordering, cli
 
     # Product list: the picture leads to the product, the expander is named after it.
     status, body = public(site, '/chillers')
+    check('youtube' not in body.lower() and 'id="video"' not in body, 'Category page carries leftover video markup')
     check(status == 200, 'Category not reachable: %s' % status)
     thumbnail = re.search(r'<a href="([^"]*)" tabindex="-1" aria-hidden="true">', body)
     check(thumbnail and thumbnail.group(1) == '/chiller-5', 'Picture does not lead to the product: %s' % (thumbnail and thumbnail.group(1)))

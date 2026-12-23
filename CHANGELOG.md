@@ -95,6 +95,7 @@ ersten Migration.
   einem ganzen Wort gekürzt. Bisher stand dort immer die allgemeine Beschreibung, auch wenn der Shop einen eigenen
   Text hatte. Meta-Beschreibungen der Website enden ebenfalls nach einem ganzen Wort statt mitten darin, und Absätze
   oder Zeilenumbrüche trennen die Wörter.
+- Kategorieseiten der Website liefern keinen auskommentierten, fest eingebauten Video-Rahmen mehr im Quelltext aus. <!-- intern -->
 
 ### Sicherheit
 
