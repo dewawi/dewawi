@@ -5,6 +5,8 @@ Format `dewawi-product-data`, Version 1. Maschinenlesbar: [field-reference.json]
 
 Vorlagen: [templates/](templates/) (leer) und [templates/examples/](templates/examples/) (synthetische Beispiele).
 
+Welche Version was unterstützt und was in Entwicklung ist: [Stand der Unterstützung](README.md#stand-der-unterstützung). Die Spalte „Leere Zelle“ beschreibt das heutige Verhalten.
+
 Regeln: UTF-8; CSV mit `;` oder `,`; Dezimalzahlen mit Punkt oder Komma, höchstens 4 Nachkommastellen, ohne Tausendertrennzeichen; Datum `JJJJ-MM-TT`; Ja/Nein als `1`/`0`. Nur die Spalten der Datei werden geändert. Ein unveränderter Wiederimport schreibt nichts.
 Eine vorhandene leere Zelle ist ein Wert (siehe Spalte „Leere Zelle“): nicht gepflegte Spalten aus der Datei löschen.
 

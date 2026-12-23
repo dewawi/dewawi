@@ -16,6 +16,114 @@ Importkonstanten der Artikelmodelle und -dienste, den Artikelformularen und den 
 keine Datenbank. `tests/items/product-data-reference.php` prüft, dass die eingecheckten Dateien einer neuen Erzeugung
 entsprechen.
 
+## Stand der Unterstützung
+
+Stand 23.12.2026. Für die Arbeit an Produktdaten außerhalb von DEWAWI: Was davon heute gilt, entscheidet die
+installierte Version. Nur Stufe 1 ist veröffentlicht.
+
+### 1. Heute unterstützt (veröffentlichte Version 1.2.2)
+
+- **Importwege:** CSV für Artikel, Attribute und Optionen; sie schreiben sofort, ohne Vorschau. Excel-Gesamtimport
+  (Blätter Artikel, Attribute, Optionen) mit Vorschau und Bestätigung in einer Transaktion.
+- **Felder:** alle Felder der [Feldreferenz](field-reference.md), die als unterstützt geführt sind. Dazu gehören:
+  - Marke (`brandid`) und Baureihe (`seriesid`), beide nur als ID;
+  - Hersteller, Steuer, Einheit, Lieferzeit, interne Kategorie und Shopkategorie auch als Name bzw. Pfad;
+  - Status (`lifecycle`: `in_development`, `active`, `phasing_out`, `discontinued`, `archived`) und Auslaufdatum
+    (`discontinuedate`).
+- **Leere Zellen:**
+  - Im CSV-Import leert eine leere Zelle das Feld.
+  - Im Excel-Import behalten leere Zellen für Preis, Einkaufspreis und Steuer den gespeicherten Wert; Preis und
+    Einkaufspreis lassen sich in der Vorschau ausdrücklich leeren. Andere leere Zellen leeren das Feld.
+  - Ein leerer Status ergibt bei neuen Artikeln `active` und ist bei vorhandenen ein Fehler.
+  - Nicht gelieferte Spalten bleiben immer unverändert.
+- **Listen:** Attribute und Optionen eines genannten Artikels werden durch die gelieferte Liste ersetzt. Ist eine
+  Spalte `image{n}url` bzw. `media{n}url` vorhanden, ersetzt die gelieferte Liste die Bild- bzw. Downloadliste; sind
+  diese Zellen eines Artikels alle leer, wird die Liste geleert; fehlen die Spalten, bleibt sie. Weiter gelistete
+  Bilder und Downloads werden dabei neu angelegt und verlieren Beschreibung und Ziel. Artikel, die in der Datei fehlen,
+  bleiben unverändert und werden nie gelöscht.
+- **Dateien:**
+  - Bild- und Downloaddateien müssen vorher im Medienordner des Mandanten liegen. Der Import prüft sie und lädt nie
+    selbst Dateien.
+  - Bilder müssen nach ihrem Inhalt Bilddateien sein; Downloads dürfen jeden Dateityp haben.
+  - Dieselbe Datei darf je Artikel und Liste nur einmal vorkommen. Titel oder Reihenfolge ohne Datei sind ein Fehler.
+- **Shop und Feed:** Importierte Downloads erscheinen auf der Shop-Artikelseite nicht; der Produktfeed gibt sie als
+  Bildlinks aus.
+- **Export:** Datenbankexport (alle Spalten, mit IDs) und Exportlisten mit festen Spalten. Ein Export im Format der
+  Vorlagen fehlt. Die Exportliste „Artikel“ scheitert in 1.2.2, sobald Artikel vorhanden sind.
+- **Nicht über den Import:** Lagerbestand, Tags, Statushistorie, Unterlagen der Dokumentenverwaltung (Datenblätter als
+  Artikel-Downloads gehen über `media{n}url`), Kundengruppen- und Staffelpreise.
+
+### 2. Lokal implementiert (master nach 1.2.2, noch nicht veröffentlicht)
+
+| Änderung | Commit |
+|---|---|
+| Ersetzt ein Import eine Bild- oder Downloadliste, behalten weiter gelistete Dateien ihren Eintrag mit Beschreibung und Ziel und übernehmen nur Titel und Reihenfolge | `334a63d5` |
+| Exportlisten „Artikel“ und „Lager“ mit BOM, RFC 4180 und Formelschutz | `b07db643` |
+| Die Exportliste „Artikel“ funktioniert wieder mit vorhandenen Artikeln und füllt die Bestandsspalte | `01278aaf` |
+| Artikel-Downloads auf der Shop-Artikelseite; der Produktfeed enthält nur Bilder, Artikel ganz ohne Bild fehlen darin | `d9e77e5d` |
+| Feldreferenz, Vorlagen und synthetische Beispiele (dieses Verzeichnis) | `efec0433`, `e1170571` |
+
+Feldreferenz und Vorlagen führen keine neuen Felder ein und passen auch zu 1.2.2; wo sich master im Verhalten
+unterscheidet, steht es in dieser Tabelle.
+
+### 3. In Entwicklung (PD-01, Pakete A, B und C)
+
+Freigegeben, aber noch nicht fertig. Sie ändern das Verhalten, nicht die Feldnamen.
+
+- **A, ein Ablauf:**
+  - CSV läuft wie Excel über Hochladen, Vorschau und Bestätigung.
+  - Unbekannte Spalten erscheinen als Hinweis.
+  - Gezählt wird nach angelegt, geändert und unverändert.
+  - CSV übernimmt dabei die Excel-Regeln: leere Preis-, Einkaufspreis- und Steuerzellen behalten den Wert, ein neuer
+    Artikel braucht einen Titel.
+- **B, nichts geht unbemerkt verloren:**
+  - Leer oder nicht geliefert heißt in allen Spalten unverändert. Eine leere Bildspalte löscht nichts. Leeren nur
+    ausdrücklich je Spalte in der Vorschau.
+  - Attribute, Optionen, Bilder und Downloads werden standardmäßig ergänzt bzw. aktualisiert. Wiedererkannt werden
+    Attribute an `set` und `title`, Optionen an `sku` (sonst `set` und `title`), Medien an der Datei, je Liste
+    (Bilder bzw. Downloads). Neue Einträge ohne Reihenfolge kommen ans Ende.
+  - Ersetzen der ganzen Liste nur als ausdrückliche Wahl in der Vorschau. Die Vorschau zeigt, welche vorhandenen
+    Einträge bleiben.
+- **C, Namen statt IDs:** `brand` (Name der Marke) und `series` (Baureihe, nur aktive) als Alternative zu `brandid`
+  und `seriesid`. Je Datei gilt eine der beiden Spalten. Die Marke wird nie aus dem Hersteller abgeleitet.
+
+### 4. Später geplant, nicht zugesagt
+
+Reihenfolge, Umfang und Termin sind offen:
+- Export im Format der Vorlagen für Wiederimport und externe KI, mit einem Profil ohne Einkaufsdaten (Paket D);
+- Medien als eigene Liste und Zuordnung von Unterlagen (E);
+- Shop-Adressänderung in der Vorschau, GTIN-Prüfziffer (F);
+- Artikelbeziehungen wie Nachfolger, Ersatz oder Zubehör (G, frühestens nach dem neuen Datenmodell);
+- Mehrsprachigkeit (L13) und neue Felder (L14).
+
+### Empfehlung für die externe Katalogarbeit
+
+- **Stabil:** die Spalten der Vorlagen `items.csv`, `attributes.csv`, `options.csv` und `product-data.xlsx` sowie
+  alle unterstützten Felder der Feldreferenz. Name und Bedeutung bleiben gleich.
+- **Bevorzugt Excel:** eine Datei mit den drei Blättern; die Vorschau zeigt jede Änderung vor dem Speichern.
+- **Leere Zellen vermeiden:** nicht gepflegte Spalten weglassen statt leer lassen. Heute leert eine leere Zelle (CSV),
+  nach B lässt sie den Wert stehen; Weglassen ist in beiden Fällen richtig.
+- **Listen vollständig liefern:** Wer für einen Artikel Attribute, Optionen, Bilder oder Downloads liefert, liefert
+  alle. Heute
+  ersetzt die Liste, nach B ergänzt sie; eine vollständige Liste ist in beiden Fällen richtig.
+- **Marke und Baureihe:**
+  - Bis C nur mit IDs aus DEWAWI (`brandid`, `seriesid`).
+  - Namen können schon jetzt in Spalten `brand` und `series` mitgeführt werden. Bis C übernimmt der Import sie nicht
+    und meldet sie als unbekannte Spalten (Excel als Hinweis).
+  - Ab C je Datei entweder Name oder ID, nicht beides.
+- **Stammdaten vorher anlegen:** Hersteller, Marken, Baureihen, Kategorien, Einheiten und Steuersätze legt der Import
+  nie an.
+- **Bilder:** Dateien vorher in den Bildordner hochladen. `image{n}url` gibt den Pfad relativ zum Bildordner an, die
+  Reihenfolge `image{n}ordering`. `image{n}title` dient als Alt-Text, ohne Titel der Artikelname.
+- **Downloads:** Dateien vorher in den Downloadordner hochladen. `media{n}url` gibt den Pfad relativ dazu an,
+  `media{n}title` den Linktext (ohne Titel der Dateiname), `media{n}ordering` die Reihenfolge.
+- **Status:** nur die fünf Codes. Auslaufende Artikel bekommen `phasing_out` und ein `discontinuedate`. Jede echte
+  Statusänderung erscheint in der Statushistorie. Der Status allein macht nichts öffentlich: Shop und Website zeigen
+  nur `active` und `phasing_out`, und das nur zusammen mit der Shopfreigabe.
+- **Nie über den Import:** Bestände, Kundengruppenpreise und Unterlagen der Dokumentenverwaltung.
+- **Beispiele:** [templates/examples/](templates/examples/) zeigt synthetische Werte. Echte Herstellerdaten,
+  Einkaufspreise und Mengen gehören nicht in dieses Verzeichnis.
+
 ## 1. Bestandsaufnahme (E2)
 
 ### 1.1 Vorhandene Wege

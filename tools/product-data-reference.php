@@ -157,6 +157,7 @@ $emptyText = ['clears_text' => 'leert', 'clears_null' => 'leert', 'clears_refere
 $md = "# Feldreferenz Produktdaten\n\nErzeugt aus den Felddefinitionen des Codes (`php tools/product-data-reference.php`); nicht von Hand bearbeiten.\n"
 	."Format `".FORMAT."`, Version ".FORMAT_VERSION.". Maschinenlesbar: [field-reference.json](field-reference.json).\n\n"
 	."Vorlagen: [templates/](templates/) (leer) und [templates/examples/](templates/examples/) (synthetische Beispiele).\n\n"
+	."Welche Version was unterstützt und was in Entwicklung ist: [Stand der Unterstützung](README.md#stand-der-unterstützung). Die Spalte „Leere Zelle“ beschreibt das heutige Verhalten.\n\n"
 	."Regeln: UTF-8; CSV mit `;` oder `,`; Dezimalzahlen mit Punkt oder Komma, höchstens 4 Nachkommastellen, ohne Tausendertrennzeichen;"
 	." Datum `JJJJ-MM-TT`; Ja/Nein als `1`/`0`. Nur die Spalten der Datei werden geändert. Ein unveränderter Wiederimport schreibt nichts.\n"
 	."Eine vorhandene leere Zelle ist ein Wert (siehe Spalte „Leere Zelle“): nicht gepflegte Spalten aus der Datei löschen.\n\n"
