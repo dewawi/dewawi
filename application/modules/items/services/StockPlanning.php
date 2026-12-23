@@ -321,6 +321,7 @@ class Items_Service_StockPlanning
 	 * - stock: per item and warehouse of the entries the stock as on the item page (physical, reserved, free), the open
 	 *   receipts split into planned (date not confirmed) and confirmed, the quantity already received of partly received
 	 *   ones, and for the remaining quantity of the documents' planned reservations the shortage and earliest date.
+	 *   physical, reserved and free are left out without the permission to view items or stock.
 	 *   Only receipts with a confirmed date count towards the earliest date. Quantities in the item's unit.
 	 * - unplanned: the references without any entry ("module:type" => [id => number]).
 	 */
@@ -390,6 +391,7 @@ class Items_Service_StockPlanning
 			$entries[] = $row;
 		}
 
+		$showStock = $permission->hasActionPermission('items', 'item', 'view') || $permission->hasActionPermission('items', 'stock', 'view');
 		foreach($stock as &$values) {
 			$current = $this->_stockDb->getByItemWarehouse($values['itemid'], $values['warehouseid']);
 			$events = $this->_planningDb->getOpenEvents($values['itemid'], $values['warehouseid']);
@@ -408,6 +410,7 @@ class Items_Service_StockPlanning
 				$values['earliestDate'] = $availability['earliestDate'];
 			}
 			unset($values['reservations']);
+			if(!$showStock) unset($values['physical'], $values['reserved'], $values['free']);
 		}
 		unset($values);
 

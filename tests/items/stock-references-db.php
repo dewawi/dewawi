@@ -85,6 +85,11 @@ checkReferences((new Items_Service_StockPlanning(7))->forReferences(['purchases:
 $withoutPurchases = (new Items_Service_StockPlanning(7))->forReferences($refs, $today);
 checkReferences(!in_array(22, array_column($withoutPurchases['entries'], 'id'), true) && !isset($withoutPurchases['unplanned']['purchases:purchaseorder']), 'Purchase order entries without the view permission');
 $adapter->update('permission', ['purchases' => json_encode(['purchaseorder' => ['view']])], 'userid = 42');
+// The stock itself is shown only with the permission to view items or stock; shortage and receipts stay.
+$planningOnly = (new Items_Service_StockPlanning(7))->forReferences($refs, $today);
+checkReferences($planningOnly['stock'] && !array_filter($planningOnly['stock'], static fn(array $values) => array_intersect_key($values, ['physical' => 1, 'reserved' => 1, 'free' => 1]))
+	&& array_column($planningOnly['stock'], 'shortage', 'itemid') == [1 => 0.0, 2 => 2.0], 'Stock quantities without the permission to view items or stock');
+$adapter->update('permission', ['items' => json_encode(['stockplanning' => ['view'], 'stock' => ['view']])], 'userid = 42');
 
 $result = (new Items_Service_StockPlanning(7))->forReferences($refs, $today);
 $entries = array_column($result['entries'], null, 'id');
