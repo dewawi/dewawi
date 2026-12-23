@@ -1298,25 +1298,27 @@ select[aria-busy="true"] {
   gap: 4px;
 }
 
-/* Dashboard tables size their columns by content like the lists: numbers and headings keep whole words, actions shrink
-   to their buttons, and a table wider than its card scrolls inside it (on phones the seven task columns). */
-.dw-table.dw-table--dashboard {
+/* Dashboard tables (and content tables outside the lists, dw-table--content) size their columns by content like the
+   lists: numbers and headings keep whole words, actions shrink to their buttons, and a table wider than its card
+   scrolls inside it (on phones the seven task columns). */
+.dw-table.dw-table--dashboard,
+.dw-table.dw-table--content {
   table-layout: auto;
 }
 
-.dw-table.dw-table--dashboard :is(th, td) {
+.dw-table:is(.dw-table--dashboard, .dw-table--content) :is(th, td) {
   overflow-wrap: break-word;
   word-break: normal;
   hyphens: auto;
 }
 
-.dw-table.dw-table--dashboard .dw-col-actions {
+.dw-table:is(.dw-table--dashboard, .dw-table--content) .dw-col-actions {
   width: 1%;
   white-space: nowrap;
 }
 
 /* In the narrow cards titles and names may shrink to their longest word instead of widening the table. */
-.dw-table.dw-table--dashboard :is(.dw-col-title, .dw-col-contact) {
+.dw-table:is(.dw-table--dashboard, .dw-table--content) :is(.dw-col-title, .dw-col-contact) {
   min-width: 0;
 }
 
