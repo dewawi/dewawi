@@ -16,19 +16,17 @@ class DEEC_Emailmessage {
 		$this->query = new DEEC_Query();
 	}
 
+	// Columns a new message may set: those of DEEC_Email::prepareMessageData() plus the tenant and the delivery state.
+	private const INSERT_COLUMNS = ['contactid', 'documentid', 'purpose', 'senderclientid', 'campaignid', 'feedbackid', 'module', 'controller', 'sender', 'recipient',
+		'cc', 'bcc', 'replyto', 'subject', 'body', 'attachment', 'response', 'clientid', 'deliverystatus'];
+
 	public function addEmailmessage($data) {
-		$columns = implode(", ", array_keys($data));
-		$escaped_values = array_map(array($this->connection, 'real_escape_string'), array_values($data));
+		if(!$data || array_diff(array_keys($data), self::INSERT_COLUMNS)) throw new InvalidArgumentException('Email message columns are missing or unknown');
 
-		$values = implode("', '", $escaped_values);
-		$query = "INSERT INTO `emailmessage`($columns) VALUES ('$values')";
+		// Bound values keep null as NULL; an empty string instead fails in integer columns under strict mode (STRICT_TRANS_TABLES).
+		$query = 'INSERT INTO `emailmessage` (`'.implode('`, `', array_keys($data)).'`) VALUES ('.implode(', ', array_fill(0, count($data), '?')).')';
 
-		//echo $query;
-		if(mysqli_query($this->connection, $query)) {
-			return mysqli_insert_id($this->connection);
-		} else{
-			return false;
-		}
+		return mysqli_execute_query($this->connection, $query, array_values($data)) ? mysqli_insert_id($this->connection) : false;
 	}
 
 	public function updateEmailmessage($id, $data) {

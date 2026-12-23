@@ -124,6 +124,9 @@ ersten Migration.
 - eBay-Export: Der Export bricht für Mandanten mit aktiver Preisregel nicht mehr ab. Preisregeln für eine Kategorie
   mit Unterkategorien gelten für alle Kategorien darunter, auch in tieferen Ebenen; eine versehentlich im Kreis
   gespeicherte Kategoriestruktur hält den Export nicht an.
+- Kampagnen: Kampagnen über den automatischen Versand blieben auf Datenbankservern mit Standardeinstellung
+  (Strict-Mode) ohne Hinweis stehen; seit 1.1.7. Ihre Nachrichten werden jetzt wieder gespeichert und verschickt;
+  bereits gespeicherte Nachrichten bleiben unverändert.
 
 ### Sicherheit
 

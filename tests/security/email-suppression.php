@@ -61,7 +61,9 @@ $user+=$adapter->fetchRow('SELECT * FROM user WHERE id = 42');
 Zend_Registry::set('User',array_diff_key($user,array_flip(DEEC_Mail_Smtp::SECRETS)));
 $mysqli=mysqli_connect('localhost','root','','suppression_audit',0,$socket);
 mysqli_set_charset($mysqli, 'utf8mb4');
-mysqli_query($mysqli,"SET SESSION sql_mode = ''");
+// The message store keeps the server's default sql_mode, as cron.php does: an empty string bound to an integer column fails there.
+$storeMode=mysqli_query($mysqli,'SELECT @@SESSION.sql_mode')->fetch_row()[0];
+if(!str_contains($storeMode,'STRICT_TRANS_TABLES')) { echo 'HARNESS_ERROR | 00 message store runs in strict mode | sql_mode='.$storeMode."\n"; exit(2); }
 function inject($object,string $property,$value): void { if (property_exists($object,$property)) (new ReflectionProperty($object,$property))->setValue($object,$value); else $object->$property=$value; }
 function freshObject(string $class) { return (new ReflectionClass($class))->newInstanceWithoutConstructor(); }
 $selector=freshObject(DEEC_Emailaddress::class);
@@ -167,6 +169,15 @@ foreach(['cc','bcc'] as $field) testCase('24 manual campaign '.$field.' suppress
 testCase('25 moving suppressed contact outside campaign segment keeps block',function() { global $adapter; addAddress(suppressed:1); addAddress(parent:101); $adapter->update('contact',['deleted'=>1],['id = ?'=>100]); batch(); return [actualEnvelope()===0,'blocked envelopes='.actualEnvelope()]; });
 testCase('28 manual campaign unsuppressed control',function() { $id=addAddress(); $r=manual(['campaignid'=>501,'post'=>['recipient'=>$id,'module'=>'campaigns','controller'=>'campaign','subject'=>'Fixture','body'=>'Fixture']]); return [!empty($r['ok']) && actualEnvelope()===1,'envelopes='.actualEnvelope()]; });
 testCase('29 historical resend unsuppressed control',function() { addAddress(); $id=savedMessage(); $r=manual(['messageid'=>$id]); return [!empty($r['ok']) && actualEnvelope()===1,'envelopes='.actualEnvelope()]; });
+testCase('77 campaign batch through the cron path reaches several recipients with NULL columns',function() { global $adapter; addAddress('first@example.invalid'); addAddress('second@example.invalid',parent:101); $r=batch();
+ $rows=$adapter->fetchAll("SELECT campaignid,response,feedbackid IS NULL AS feedback,cc IS NULL AS cc,bcc IS NULL AS bcc,replyto IS NULL AS replyto FROM emailmessage ORDER BY id");
+ $stored=count($rows)===2 && !array_filter($rows,fn($row)=>(int)$row['campaignid']!==501 || $row['response']!=='sent' || !$row['feedback'] || !$row['cc'] || !$row['bcc'] || !$row['replyto']);
+ return [$r['sent']===2 && actualEnvelope('first@example.invalid')===1 && actualEnvelope('second@example.invalid')===1 && $stored,'sent='.$r['sent'].', stored='.json_encode($rows)]; });
+testCase('78 message store rejects unknown or missing columns before any SQL',function() { global $adapter,$store; $rejected=0;
+ $row=DEEC_Email::prepareMessageData(['senderclientid'=>7,'contactid'=>100,'campaignid'=>501,'module'=>'campaigns','controller'=>'campaign','recipient'=>'first@example.invalid'])+['clientid'=>7];
+ foreach([$row+['clientid` = 1, `x'=>1],$row+['messagesentby'=>42],[]] as $data) { try { $store->addEmailmessage($data); } catch(InvalidArgumentException $e) { $rejected++; } }
+ $rows=(int)$adapter->fetchOne('SELECT COUNT(*) FROM emailmessage');
+ return [$rejected===3 && $rows===0,'rejected='.$rejected.', rows='.$rows]; });
 function feedbackEvent(int $id,string $type,string $recipient): void {
  $event=['notificationType'=>$type,'mail'=>['messageId'=>'fixture-provider-id','headers'=>[['name'=>'X-DEWAWI-Emailmessage-ID','value'=>(string)$id]]]];
  if($type==='Complaint') $event['complaint']=['complainedRecipients'=>[['emailAddress'=>$recipient]],'complaintFeedbackType'=>'abuse'];
