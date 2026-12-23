@@ -618,11 +618,17 @@ $db->insert('invoice', ['invoiceid' => 79999, 'title' => 'Anzahlungsrechnung', '
 $result['extra'] = $named(['Kühlzelle' => 'quote', 'Einzelauftrag' => 'salesorder', 'Anzahlungsrechnung' => 'invoice']);
 $result['deleted'] = $objects('Gelöschter Vorgang');
 $db->rollBack();
+// Crafted input: unknown type keys are ignored, ids are read as integers only, invalid process ids give nothing.
+$invoice = (int)$record('invoice', 'Rechnung Teil 1')['id'];
+$result['crafted'] = [$chain->processesFor(["quote`; DROP TABLE process; --" => [$invoice], 'contact' => [$invoice], 'quoterequest' => [$invoice], 'invoice' => [$invoice . ' OR 1=1', -5, 0, 'x']]),
+	$chain->processesFor(['invoice' => [$invoice]]), $chain->objects(-1), $chain->objects(0)];
 echo json_encode($result);""")
     kuehlzelle = ['Projekt Kühlzelle', 1, 31001]
     check(result['for'] == {'Kühlzelle': kuehlzelle, 'Auftrag Kühlzelle': kuehlzelle, 'Rechnung Teil 1': kuehlzelle}, f'Process chain: processes of documents {result["for"]}')
     check(result['extra'] == {'Kühlzelle': {'ambiguous': 2}, 'Anzahlungsrechnung': kuehlzelle}, f'Process chain: ambiguous, deleted and prepayment {result["extra"]}')
     check(result['deleted'] == [], f'Process chain: a deleted process has objects {result["deleted"]}')
+    crafted, plain, none, zero = result['crafted']
+    check(plain and crafted == plain and none == [] and zero == [], f'Process chain: crafted input {result["crafted"]}')
     chain_case = sorted(tuple(row) for row in result['p1'])
     check(result['p1'][0] == ['process', int(sql("SELECT id FROM process WHERE title = 'Projekt Kühlzelle'")), 1] and chain_case == sorted([('process', result['p1'][0][1], 1),
           ('quoterequest', 96001, 1), ('quote', 41001, 1), ('salesorder', 51001, 1), ('purchaseorder', 95001, 1), ('deliveryorder', 61001, 1), ('deliveryorder', 61002, 1),
