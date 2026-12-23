@@ -404,18 +404,33 @@ php_admin_flag log_errors on
         check(word not in seen['_block'], f'Anna: {word} shown')
     check(seen['tasks'][0] == 3 and [item.split(' ')[0] for item in seen['tasks'][1]] == ['Kunde', 'Zahlungseingang', 'Montage'], f'Anna: tasks {seen["tasks"]}')
     check('überfällig' in seen['tasks'][1][0] and 'heute fällig' in seen['tasks'][1][1] and 'Verantwortlich: Anna Test' in seen['tasks'][1][0], f'Anna: task states {seen["tasks"][1]}')
-    # Stock: the reservation for the order, short until the confirmed receipt of the purchase order, then that receipt and
-    # the draft; never cancelled, deleted or foreign entries.
+    # Stock: per item and warehouse the stock, what the case still needs (8 of the reservation for the order, as 2 of the
+    # stock are reserved for the child's order before) and its shortage until the confirmed receipt of the purchase order;
+    # then the entries: the reservation, that receipt and the draft; never cancelled, deleted or foreign entries.
     day = lambda days: (datetime.date.today() + datetime.timedelta(days=days)).strftime('%d.%m.%Y')
-    check(seen['stock'][0] == 3 and len(seen['stock'][1]) == 3, f'Anna: stock {seen["stock"]}')
-    reservation, receipt, draft_plan = seen['stock'][1]
-    for expected in ['KV-100 Verdampfer', 'geplant', 'Fehlmenge 6', 'Reservierung 10', 'davon 2 erledigt', f'{ORDER} 51001', 'Hauptlager', f'am {day(5)}', f'ausreichend ab {day(10)}']:
+    check(seen['stock'][0] == 3 and len(seen['stock'][1]) == 4, f'Anna: stock {seen["stock"]}')
+    item, reservation, receipt, draft_plan = seen['stock'][1]
+    check(item == f'KV-100 Verdampfer Fehlmenge 6 Hauptlager · Bestand 4 · reserviert 0 · frei 4 · Bedarf 8 · Zulauf bestätigt 6 · ausreichend ab {day(10)} (nur bestätigte Zugänge)'
+          and re.search(r'data-stock-item="5001:7001"', seen['_block']), f'Anna: item stock {item}')
+    for expected in ['KV-100 Verdampfer', 'geplant', 'Reservierung 10', 'davon 2 erledigt', f'{ORDER} 51001', 'Hauptlager', f'am {day(5)}']:
         check(expected in reservation, f'Anna: reservation without {expected!r}: {reservation}')
+    check('Fehlmenge' not in reservation and 'ausreichend' not in reservation, f'Anna: availability belongs to the item, not the entry: {reservation}')
     check(receipt.startswith('KV-100 Verdampfer geplant') and 'Zulauf 6' in receipt and 'Bestellung 95001' in receipt and f'am {day(10)}' in receipt and 'unbestätigt' not in receipt
           and 'Fehlmenge' not in receipt, f'Anna: receipt {receipt}')
     check('Entwurf' in draft_plan and 'Reservierung 1' in draft_plan and 'Fehlmenge' not in draft_plan and 'ausreichend' not in draft_plan, f'Anna: draft planning {draft_plan}')
     check(all(word not in ' '.join(seen['stock'][1]) for word in ['Reservierung 99', 'Reservierung 98', 'Reservierung 3', 'Reservierung 2', 'Kindauftrag']), 'Anna: foreign, cancelled, deleted or child stock planning shown')
+    check('Ohne Lagerplanung' not in seen['_block'], 'Anna: every order of the case is planned')
     check(re.search(r'href="/items/stockplanning/edit/id/\d+"', seen['_block']), 'Anna: planning entries open for editing')
+    # Without the receipt the purchase order has no stock planning: it is named, the item has no receipt and no date.
+    receipt_filter = "type = 'incoming' AND referencetype = 'purchaseorder' AND clientid = 1 AND deleted = 0"
+    receipt_id = sql(f'SELECT id FROM stockplanning WHERE {receipt_filter}')
+    sql(f'UPDATE stockplanning SET deleted = 1 WHERE id = {int(receipt_id)}')
+    try:
+        unplanned = context(page(anna, f'/processes/process/edit/id/{p1}'))
+    finally:
+        sql(f'UPDATE stockplanning SET deleted = 0 WHERE id = {int(receipt_id)}')
+    check(unplanned['stock'][0] == 2 and unplanned['stock'][1][0].endswith('Bedarf 8 · mit bestätigten Zugängen kein Termin absehbar') and 'Zulauf' not in unplanned['stock'][1][0]
+          and re.search(r'data-document-context-stock="unplanned">Ohne Lagerplanung: Bestellung 95001</p>', unplanned['_block']), f'Anna: order without planning {unplanned["stock"]}')
     # Delivery progress of order 51001: partial, per item delivered of ordered, open and returned; in the shipping tab above
     # the manual delivery status, which stays as it is.
     check(seen['delivery'][0] == 1 and re.search(r'data-delivery-status="partial"', seen['_block']), f'Anna: delivery {seen["delivery"]}')
@@ -531,6 +546,8 @@ $build = static fn(string $title, array $options = [], string $type = 'salesorde
 	$options + ['current' => ['type' => $type, 'id' => (int)$record($type, $title)['id']], 'contact' => (int)$record($type, $title)['contactid']]);
 $summary = static fn(array $context) => ['empty' => $context['empty'], 'contact' => $context['contact'], 'unresolved' => $context['unresolved'],
 	'stock' => $context['stock'] ? array_map(fn($row) => [$row['type'], (float)$row['quantity'], $row['status'], $row['number'], $row['availability']], $context['stock']['rows']) : null,
+	'stock_items' => $context['stock'] ? array_map(fn($item) => [$item['itemid'], $item['warehouseid'], $item['requested'], $item['physical'] ?? null, $item['free'] ?? null, $item['incoming_confirmed'], $item['shortage']], $context['stock']['items']) : null,
+	'unplanned' => $context['stock']['unplanned'] ?? null,
 	'tasks' => $context['tasks'] ? array_column($context['tasks']['rows'], 'title') : null,
 	'delivery' => $context['delivery'] ? array_map(fn($order) => [$order['number'], $order['status'], $order['reasons'], $order['notes'], $order['drafts'],
 		array_map(fn($item) => [$item['itemid'], $item['uom'], $item['ordered'], $item['delivered'], $item['returned'], $item['open'], $item['over']], $order['items'])], $context['delivery']['orders']) : null,
@@ -575,6 +592,7 @@ echo json_encode([
     # neither the tenant 1 entry for its order nor its own entry for an item of tenant 1; without stock rights nothing.
     result = document_context('pc-kim', r"""echo json_encode($summary($build('Kindauftrag')));""")
     check(result['stock'] == [['reservation', 2.0, 'planned', 57000, {'shortage': 0.0, 'earliestDate': result['stock'][0][4]['earliestDate']}]] and result['empty'] is False, f'Document context: Kim stock {result}')
+    check(result['stock_items'] == [[5001, 7001, 2.0, 4.0, 4.0, 6.0, 0.0]] and not result['unplanned'], f'Document context: Kim item stock {result["stock_items"]}')
     result = document_context('pc-fritz', r"""echo json_encode($summary($build('Auftrag Fremdmandant')));""")
     check(result['stock'] is None, f'Document context: Fritz stock {result["stock"]}')
     # Paul may plan stock and view sales but no purchases: the receipt of purchase order 95001, whose id equals that of the
@@ -583,6 +601,15 @@ echo json_encode([
           'Fixture: purchase order 95001 and sales order 51001 must share their id')
     result = document_context('pc-paul', r"""echo json_encode($summary($build('Auftrag Kühlzelle')));""")
     check(result['stock'] and [row[0] for row in result['stock']] == ['reservation', 'reservation'] and [row[2] for row in result['stock']] == ['planned', 'draft'], f'Document context: Paul stock {result["stock"]}')
+    check(not result['unplanned'], f'Document context: Paul is not told about the purchase order he cannot see {result["unplanned"]}')
+    # Without the right to view items or the stock list Paul still sees need and shortage of the case, but not the stock.
+    result = document_context('pc-paul', r"""$db->beginTransaction();
+$db->query('UPDATE permission SET items = ? WHERE userid = 2012', [json_encode(['stockplanning' => ['view']])]);
+$context = $build('Auftrag Kühlzelle');
+$db->rollBack();
+echo json_encode($summary($context) + ['keys' => array_keys($context['stock']['items'][0])]);""")
+    check(result['stock_items'] == [[5001, 7001, 8.0, None, None, 6.0, 6.0]] and not {'physical', 'reserved', 'free'} & set(result['keys']) and len(result['stock']) == 2,
+          f'Document context: stock levels need the item or stock view right {result["stock_items"]} {result["keys"]}')
     for username in ['pc-otto', 'pc-nora']:
         result = document_context(username, r"""echo json_encode($summary($build('Auftrag Kühlzelle')));""")
         check(result['stock'] is None, f'Document context: {username} without stock rights sees {result["stock"]}')

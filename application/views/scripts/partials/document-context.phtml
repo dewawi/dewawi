@@ -129,28 +129,50 @@ if (!empty($context['empty'])) : ?>
 	<?php if ($stock) : ?>
 		<section class="dw-document-context__section" data-document-context-section="stock" aria-labelledby="dw-document-context-stock">
 			<h3 id="dw-document-context-stock" class="dw-document-context__heading"><?php echo $e($t('DOCUMENT_CONTEXT_STOCK')); ?> <span class="dw-document-context__count"><?php echo (int)$stock['total']; ?></span></h3>
-			<ul class="dw-document-context__list">
+			<?php if ($stock['items']) : ?>
+			<ul class="dw-document-context__list" data-document-context-stock="items">
+			<?php foreach ($stock['items'] as $item) :
+				$shortage = (float)$item['shortage']; ?>
+				<li class="dw-document-context__item" data-stock-item="<?php echo (int)$item['itemid'] . ':' . (int)$item['warehouseid']; ?>">
+					<strong><?php echo $e(trim($item['sku'] . ' ' . $item['itemtitle'])); ?></strong>
+					<?php if ($shortage > 0) : ?><span class="dw-badge dw-badge--warning"><?php echo $e($t('DOCUMENT_CONTEXT_STOCK_SHORTAGE', $quantity($shortage))); ?></span><?php endif; ?>
+					<span class="dw-document-context__meta"><?php echo $e(implode(' · ', array_filter([
+						$item['warehouse'],
+						isset($item['physical']) ? $t('DOCUMENT_CONTEXT_STOCK_LEVELS', $quantity($item['physical']), $quantity($item['reserved']), $quantity($item['free'])) : '',
+						$item['requested'] > 0 ? $t('DOCUMENT_CONTEXT_STOCK_REQUESTED', $quantity($item['requested'])) : '',
+						$item['incoming_confirmed'] > 0 ? $t('DOCUMENT_CONTEXT_STOCK_RECEIPTS_CONFIRMED', $quantity($item['incoming_confirmed'])) : '',
+						$item['incoming_planned'] > 0 ? $t('DOCUMENT_CONTEXT_STOCK_RECEIPTS_PLANNED', $quantity($item['incoming_planned'])) : '',
+						$item['incoming_partial'] > 0 ? $t('DOCUMENT_CONTEXT_STOCK_RECEIVED', $quantity($item['incoming_partial'])) : '',
+						$item['requested'] <= 0 ? '' : ($shortage <= 0 ? $t('DOCUMENT_CONTEXT_STOCK_COVERED')
+							: (!empty($item['earliestDate']) ? $t('DOCUMENT_CONTEXT_STOCK_AVAILABLE_FROM', $day($item['earliestDate'])) : $t('DOCUMENT_CONTEXT_STOCK_NO_DATE'))),
+					]))); ?></span>
+				</li>
+			<?php endforeach; ?>
+			</ul>
+			<?php endif; ?>
+			<ul class="dw-document-context__list" data-document-context-stock="entries">
 			<?php foreach ($stock['rows'] as $row) :
-				$shortage = $row['availability']['shortage'] ?? 0;
 				$planned = $day($row['planningdate']);
 				$document = $t($labels[$row['referencetype']]) . ' ' . ($row['number'] > 0 ? $row['number'] : '(' . $t('DOCUMENT_CONTEXT_DRAFT') . ')'); ?>
 				<li class="dw-document-context__item" data-stock-type="<?php echo $e($row['type']); ?>">
 					<a href="<?php echo $e($link($row)); ?>"><?php echo $e(trim($row['sku'] . ' ' . $row['itemtitle'])); ?></a>
 					<span class="dw-badge dw-badge--<?php echo $e(['draft' => 'created', 'planned' => 'in-process', 'completed' => 'completed'][$row['status']]); ?>"><?php echo $e($t('DOCUMENT_CONTEXT_STOCK_' . strtoupper($row['status']))); ?></span>
-					<?php if ($shortage > 0) : ?><span class="dw-badge dw-badge--warning"><?php echo $e($t('DOCUMENT_CONTEXT_STOCK_SHORTAGE', $quantity($shortage))); ?></span><?php endif; ?>
 					<span class="dw-document-context__meta"><?php echo $e(implode(' · ', array_filter([
 						$t($row['type'] === 'incoming' ? 'DOCUMENT_CONTEXT_STOCK_INCOMING' : 'DOCUMENT_CONTEXT_STOCK_RESERVATION', $quantity($row['quantity'])),
 						(float)$row['fulfilled'] > 0 ? $t('DOCUMENT_CONTEXT_STOCK_FULFILLED', $quantity($row['fulfilled'])) : '',
 						$document,
 						$row['warehouse'],
 						$planned !== '' ? $t('DOCUMENT_CONTEXT_STOCK_DATE', $planned) . ($row['type'] === 'incoming' && empty($row['dateconfirmed']) ? ' (' . $t('DOCUMENT_CONTEXT_STOCK_UNCONFIRMED') . ')' : '') : '',
-						$row['availability'] === null ? '' : ($shortage <= 0 ? $t('DOCUMENT_CONTEXT_STOCK_COVERED')
-							: (!empty($row['availability']['earliestDate']) ? $t('DOCUMENT_CONTEXT_STOCK_AVAILABLE_FROM', $day($row['availability']['earliestDate'])) : $t('DOCUMENT_CONTEXT_STOCK_NO_DATE'))),
 					]))); ?></span>
 				</li>
 			<?php endforeach; ?>
 			</ul>
 			<?php if ($stock['total'] > count($stock['rows'])) : ?><p class="dw-document-context__more dw-document-context__meta"><?php echo $e($t('DOCUMENT_CONTEXT_MORE_STOCK', $stock['total'] - count($stock['rows']))); ?></p><?php endif; ?>
+			<?php if ($stock['unplanned']) :
+				$orders = [];
+				foreach ($stock['unplanned'] as $key => $numbers) foreach ($numbers as $number) $orders[] = $t($labels[explode(':', $key)[1]]) . ' ' . ((int)$number > 0 ? (int)$number : '(' . $t('DOCUMENT_CONTEXT_DRAFT') . ')'); ?>
+				<p class="dw-document-context__meta" data-document-context-stock="unplanned"><?php echo $e($t('DOCUMENT_CONTEXT_STOCK_UNPLANNED', implode(', ', $orders))); ?></p>
+			<?php endif; ?>
 		</section>
 	<?php endif; ?>
 	<?php if ($messages) : ?>

@@ -20,6 +20,11 @@ ersten Migration.
 
 ### Verbesserungen
 
+- Zusammenhang auf Vorgangs-, Beleg- und Aufgabenseiten, Abschnitt *Lager*: Je Artikel und Lager stehen jetzt
+  Bestand, reservierte und freie Menge, der Bedarf des Vorgangs, bestätigte und geplante Zuläufe sowie bereits
+  erhaltene Teilmengen, mit denselben Werten wie im Reiter *Bestand & Verfügbarkeit* des Artikels. Fehlmenge und
+  Termin für ausreichenden Bestand rechnen nur mit bestätigten Zugängen und sind so gekennzeichnet. Aufträge und
+  Bestellungen des Vorgangs ohne Lagerplanung werden genannt. Gebucht oder reserviert wird dabei nichts.
 - E-Mail-Posteingang: *Aufräumen* nennt zu jedem Vorschlag den Grund, und Nachrichten, die nach Massenmail aussehen,
   aber nicht vorgeschlagen werden, sagen warum (etwa Anhang, Zuordnung oder eine Frist laut KI). Einzelne Nachrichten
   lassen sich mit *Zum Aufräumen* selbst einordnen und mit *Aufräumen aufheben* zurücknehmen; Bearbeitung,

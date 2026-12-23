@@ -15,7 +15,7 @@ final class Application_Service_DocumentContext
 	// Stock planning entries shown; a case with more names how many more there are.
 	public const STOCK_LIMIT = 10;
 	// Stock planning entries refer to the sales order they reserve for and the purchase order they expect (type => reference).
-	private const STOCK_REFERENCES = ['salesorder' => ['sales', 'salesorder', 'reservation'], 'purchaseorder' => ['purchases', 'purchaseorder', 'incoming']];
+	private const STOCK_REFERENCES = ['salesorder' => 'sales:salesorder', 'purchaseorder' => 'purchases:purchaseorder'];
 	// Document numbers a task carries (column => type).
 	public const TASK_NUMBERS = [
 		'quoteid' => 'quote', 'salesorderid' => 'salesorder', 'purchaseorderid' => 'purchaseorder', 'deliveryorderid' => 'deliveryorder',
@@ -166,43 +166,27 @@ final class Application_Service_DocumentContext
 	}
 
 	/**
-	 * Stock planning entries of the case: reservations for its sales orders and expected receipts of its purchase
-	 * orders (by the ids of documents the chain found, so with their view permission), in the tenant that owns items.
-	 * Drafts, planned and completed entries; for a planned one with a remaining quantity the availability on its date
-	 * as Items_Service_StockPlanning calculates it, without the entry itself.
+	 * Stock planning of the case from Items_Service_StockPlanning::forReferences(), the source of the item's availability
+	 * tab: reservations for its sales orders and receipts of its purchase orders (by the ids of documents the chain found,
+	 * so with their view permission), in the tenant that owns items. Entries open the planning; per item and warehouse the
+	 * stock (with the right to view items or stock), the open receipts and the shortage of the case's reservations; orders
+	 * without planning are named. Nothing when the case has no planning at all.
 	 */
 	private function stock(array $found): ?array
 	{
-		if (!$this->permission->hasActionPermission('items', 'stockplanning', 'view')) return null;
-		$conditions = [];
-		foreach (self::STOCK_REFERENCES as $type => [$module, $controller]) {
-			if (!empty($found[$type])) $conditions[] = $this->db->quoteInto('(s.referencemodule = ' . $this->db->quote($module) . ' AND s.referencetype = ' . $this->db->quote($controller) . ' AND s.referenceid IN (?))', array_keys($found[$type]));
-		}
-		if (!$conditions) return null;
+		$references = [];
+		foreach (self::STOCK_REFERENCES as $type => $key) if (!empty($found[$type])) $references[$key] = $found[$type];
+		if (!$references) return null;
 		$owner = (int)($this->client['modules']['items'] ?? $this->user['clientid']);
-		// Only entries of an item of the owner tenant; the warehouse of the same tenant, if any.
-		$select = $this->db->select()->from(['s' => 'stockplanning'], ['id', 'type', 'itemid', 'warehouseid', 'quantity', 'fulfilled', 'planningdate', 'dateconfirmed', 'status', 'referencetype', 'referenceid'])
-			->join(['i' => 'item'], 'i.id = s.itemid AND i.clientid = s.clientid AND i.deleted = 0', ['sku', 'itemtitle' => 'title'])
-			->joinLeft(['w' => 'warehouse'], 'w.id = s.warehouseid AND w.clientid = s.clientid', ['warehouse' => 'title'])
-			->where('s.clientid = ?', $owner)->where('s.deleted = 0')->where('s.status IN (?)', ['draft', 'planned', 'completed'])->where('(' . implode(' OR ', $conditions) . ')');
-		$total = (int)$this->db->fetchOne((clone $select)->reset(Zend_Db_Select::COLUMNS)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
-		if (!$total) return null;
-		$rows = $this->db->fetchAll($select->order(new Zend_Db_Expr("s.status = 'completed'"))->order(new Zend_Db_Expr('s.planningdate IS NULL'))->order('s.planningdate ASC')->order('s.id ASC')->limit(self::STOCK_LIMIT));
-		$planning = new Items_Service_StockPlanning($owner);
+		$planning = (new Items_Service_StockPlanning($owner))->forReferences($references, $this->today);
+		if (!$planning || !$planning['total']) return null;
 		$action = $this->permission->hasActionPermission('items', 'stockplanning', 'edit') ? 'edit' : 'view';
-		foreach ($rows as &$row) {
-			$remaining = max(0, round((float)$row['quantity'] - (float)$row['fulfilled'], 4));
-			$row['warehouse'] = (string)$row['warehouse'];
-			$row += ['module' => 'items', 'controller' => 'stockplanning', 'action' => $action, 'number' => (int)($found[$row['referencetype']][$row['referenceid']] ?? 0),
-				'remaining' => $remaining, 'availability' => null];
-			if ($row['status'] === 'planned' && $remaining > 0 && $row['type'] === 'reservation' && $row['warehouse'] !== '') {
-				$date = (string)($row['planningdate'] ?? '');
-				$availability = $planning->getAvailability((int)$row['itemid'], (int)$row['warehouseid'], $date !== '' && $date > $this->today ? $date : $this->today, $remaining, (int)$row['id']);
-				$row['availability'] = ['shortage' => (float)$availability['shortage'], 'earliestDate' => $availability['earliestDate']];
-			}
-		}
-		unset($row);
-		return ['total' => $total, 'rows' => $rows];
+		$rows = array_map(fn($row) => ['module' => 'items', 'controller' => 'stockplanning', 'action' => $action] + $row, array_slice($planning['entries'], 0, self::STOCK_LIMIT));
+		// The physical stock belongs to the item and the stock list; the planning alone shows only need, receipts and shortage.
+		$items = $planning['stock'];
+		if (!$this->permission->hasActionPermission('items', 'item', 'view') && !$this->permission->hasActionPermission('items', 'stock', 'view'))
+			$items = array_map(fn($item) => array_diff_key($item, ['physical' => true, 'reserved' => true, 'free' => true]), $items);
+		return ['total' => $planning['total'], 'rows' => $rows, 'items' => $items, 'unplanned' => $planning['unplanned']];
 	}
 
 	/**
