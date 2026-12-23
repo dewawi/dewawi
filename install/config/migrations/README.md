@@ -220,6 +220,15 @@ contains:
   rebuild the table: the update page offers the supervised terminal command, and the step takes
   longer the more messages are stored (about 0.2 s per 1,000 messages on a test server, depending on
   disk and load).
+- `002` records messages another mail program marked for deletion on the server (`\Deleted`) but did
+  not remove yet, such as the source of a move between accounts in Thunderbird:
+  `mailmessage.serverdeleted`, NULL when not marked or not known, and `mailfolder.deletedsync`, the
+  time of the last complete check of the folder, NULL meaning unknown. The mail worker checks with a
+  read-only search, never sets or removes the flag and never expunges; the first retrieval
+  after the update checks every folder in full (see [synchronization
+  rules](../../../docs/mail-inbox.md#synchronization-rules)). It changes no data. Like `001` it
+  adds a column to `mailmessage`, so the update page offers the supervised terminal command (about
+  0.2 s per 1,000 messages on a test server).
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

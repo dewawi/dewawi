@@ -51,6 +51,7 @@
     'UPDATES_MIGRATION_TASK_PROCESS' => 'Tasks: optional link to a process',
     'UPDATES_MIGRATION_LIBRARY_MAIL_ORIGIN' => 'Files: origin of filed email attachments',
     'UPDATES_MIGRATION_MAIL_MESSAGE_FILES' => 'Email: embedded logos and pictures do not count as attachments',
+    'UPDATES_MIGRATION_MAIL_SERVER_DELETED' => 'Email: recognize messages marked for deletion in other programs',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

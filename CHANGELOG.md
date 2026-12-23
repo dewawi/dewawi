@@ -194,17 +194,21 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Eine Migration im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Zwei Migrationen im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
 | --- | --- | --- |
 | 001 | `mailmessage.filecount` (Zahl der Anhänge ohne eingebettete Bilder) und `mailworker.filecursor` (Fortschritt der Nachzählung) | keine; beide Spalten leer, der E-Mail-Abruf zählt bestehende Nachrichten nach |
+| 002 | `mailmessage.serverdeleted` (von einem anderen Programm auf dem Server zum Löschen markiert) und `mailfolder.deletedsync` (letzte vollständige Prüfung des Ordners) | keine; beide Spalten leer, der erste Abruf nach dem Update prüft jeden Ordner vollständig |
 
 - Upgrade 001: Der Schritt legt nur Spalten ohne Position und Index an. Wegen des Volltextindex der Nachrichten
   baut MariaDB die Tabelle `mailmessage` dabei um; die Update-Seite zeigt dafür den Terminalbefehl, und die Dauer
   wächst mit der Zahl gespeicherter Nachrichten (etwa 0,2 s je 1 000 Nachrichten auf einem Testserver, abhängig
   von Platte und Last).
+- Upgrade 002: Wie 001 legt der Schritt nur Spalten ohne Position und Index an, baut `mailmessage` dabei um und
+  läuft über den Terminalbefehl der Update-Seite (Dauer ähnlich wie bei 001). Die Löschmarkierung auf dem
+  Mailserver liest DEWAWI nur; es setzt oder entfernt sie nie und löscht keine Nachricht endgültig.
 
 ### Upgrade-Hinweise
 
