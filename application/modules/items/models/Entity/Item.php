@@ -125,6 +125,10 @@ class Items_Model_Entity_Item
 					'type' => 'equals',
 					'column' => 'brandid',
 				],
+				'manufacturerid' => [
+					'type' => 'equals',
+					'column' => 'manufacturerid',
+				],
 				'seriesid' => [
 					'type' => 'category',
 					'categoryType' => 'series',

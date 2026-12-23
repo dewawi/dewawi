@@ -20,6 +20,9 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Artikelliste: Ein neuer Filter *Hersteller* schränkt die Liste wie Marke, Baureihe und Status ein. Die Auswahl
+  „ausgewählte Artikel“ bzw. „alle Treffer des Filters“ wird für Sammelbearbeitung und Produktdatenexport auf dem
+  Server mit derselben Filterlogik neu ermittelt, einschließlich Unterkategorien, nur im eigenen Mandanten.
 - Artikelimport (CSV): Die CSV-Importe für Artikel, Attribute und Optionen laufen wie der Excel-Import über
   Hochladen, Vorschau und Bestätigung; gespeichert wird erst die bestätigte, unveränderte Vorschau in einer
   Transaktion. Die Vorschau zählt neue, geänderte und unveränderte Artikel, Attribute und Optionen und meldet

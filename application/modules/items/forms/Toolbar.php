@@ -193,6 +193,19 @@ class Items_Form_Toolbar extends DEEC_Form
 			]);
 
 			$this->addElement([
+				'name' => 'manufacturerid',
+				'type' => 'select',
+				'label' => 'ITEMS_MANUFACTURER',
+				'default' => '0',
+				'options' => ['0' => 'ITEMS_MANUFACTURERS_ALL'],
+				'source' => 'manufacturer',
+				'filter' => true,
+				'toolbar' => 'filters',
+				'wrap' => false,
+				'format' => ['type' => 'int'],
+			]);
+
+			$this->addElement([
 				'name' => 'seriesid',
 				'type' => 'select',
 				'label' => 'ITEMS_SERIES',

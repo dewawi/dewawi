@@ -263,6 +263,13 @@ try:
     verify(f'/items/item/edit/id/{item}"' in request("/items/item/index?lifecycle=all"), "Archived item is missing with all statuses")
     verify(f'/items/item/edit/id/{item}"' in request(f"/items/item/index?lifecycle=archived&brandid={brand}&seriesid={series}"), "Status, brand and series filters do not find the item")
     verify(f'/items/item/edit/id/{item}"' not in request(f"/items/item/index?lifecycle=all&brandid={unused}"), "Brand filter shows another brand's item")
+    # The manufacturer filters the list like brand and series; the selection of other pages uses the same filter.
+    sql(f"INSERT INTO manufacturer (name, clientid) VALUES ('Hersteller Nord', {client_id}), ('Hersteller Süd', {client_id})")
+    maker, other_maker = [int(value) for value in sql(f"SELECT id FROM manufacturer WHERE clientid = {client_id} AND name LIKE 'Hersteller %' ORDER BY id").split()]
+    sql(f"UPDATE item SET manufacturerid = {maker} WHERE id = {item}")
+    verify('name="manufacturerid"' in current and ">Alle Hersteller<" in request("/items/item/index") and ">Hersteller Nord<" in request("/items/item/index"), "Item list lacks the manufacturer filter")
+    verify(f'/items/item/edit/id/{item}"' in request(f"/items/item/index?lifecycle=all&manufacturerid={maker}"), "Manufacturer filter does not find the item")
+    verify(f'/items/item/edit/id/{item}"' not in request(f"/items/item/index?lifecycle=all&manufacturerid={other_maker}"), "Manufacturer filter shows another manufacturer's item")
     archived_list = request("/items/item/index?lifecycle=all")
     verify(">Archiviert<" in archived_list, "The item list does not mark the archived item next to its title")
     export = request("/items/item/export?lifecycle=all")
