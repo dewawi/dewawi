@@ -90,6 +90,19 @@ Released by the user on 22 December 2026 for all sessions as a controlled pilot 
 
 Suites that measure times or concurrency run without `--pilot` (ordinary, exclusive lock), so no tolerance has to be widened: the security suites `auth-http.py`, `tenant-access-http.py`, `csrf-http.py`, `session-http.py` and `route-canonical-http.py`, `tests/items/technical-data.py`, whose steps `envelope-public-db.php` and `selection-public-concurrency-db.php` have wall-clock limits, and `tests/translations/acceptance-suites.py`, which runs `session-http.py` and `tenant-access-http.py`. `tests/run.py --pilot` refuses them with exit code 2 before it clones or waits. Run a suite with `--pilot` only if its harness follows [Test runs](#test-runs); a suite that fails only beside another run goes back to the ordinary lock and is reported to the test infrastructure session. Each suite's own `--timeout` and the lock and commit rules above stay as they are; the commit lock stays exclusive.
 
+### Queue and priority
+
+Every run of `tests/run.py` that waits for a lock, exclusive or `--pilot`, takes a ticket in `dewawi-tests-queue.json` in the Git directory (changed only under `dewawi-tests-queue.lock`). The runs start in the order of their priority and, within it, of their arrival; only the first waiting run tries the locks, the others wait behind it, and a run that has to give way lets go of a slot or the gate it already held.
+
+| `--priority` | For |
+|---|---|
+| `acceptance` | release acceptance runs, started by the release session |
+| `fix` | a necessary correction of a real defect, announced to coordination and release |
+| `focus` | runs of the sessions that coordination names as the current priority (since 23 Dec 2026: e-mail, import, product data, items) |
+| `normal` (default) | everything else |
+
+`python3 -B tests/run.py --queue` shows the running runs and the waiting ones in the order they start, with priority, slot, waiting time, commit and command. A ticket whose process is gone (also after `kill -9`), and anything in the file that is no ticket, is dropped by the next run that looks at the queue; a waiting run whose ticket went missing puts it back with its arrival time; an interrupted waiting run removes its ticket. The file is written only when it changes; the next run in line looks five times a second, the ones behind it once a second. The bare `flock` line and runners of commits before the queue do not take a ticket and are not ordered by it; start test runs through `tests/run.py` of the shared checkout.
+
 ### Observing the pilot
 
 Every run of `tests/run.py` that held a lock, with or without `--pilot`, appends one JSON line to `dewawi-test-runs.jsonl` in the Git directory of the shared checkout: suite, commit, slot, start and end, status, time, CPU, peak PSS, bytes written, peak disk use, leftovers, and the lowest available memory and free `/tmp` space of the machine during the run. It also keeps the closing format (`closing`), the check count (`checks`: the first number of the last `PASS` line, else of the closing format), the version of the `mariadbd` the suite would start (`mariadb`: that of `DEWAWI_MARIADB_TEST_BASEDIR`, else the one in `PATH`), the values of a fixed list of variables that change what a suite tests (`env`: `ENVIRONMENT` in `tests/run.py`) and only the names of all other `DEWAWI_*` variables (`env_names`), because some of them carry passwords or key files. Runs with the `flock` line are not recorded; use the runner when the numbers matter.

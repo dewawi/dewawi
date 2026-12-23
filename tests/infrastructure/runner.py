@@ -101,7 +101,7 @@ try:
     returned, output, errors = run('python3', 'tests/stub.py', 'slot', options=['--pilot'])
     check(returned == 0 and 'slot 1' in output, f'A pilot run does not get slot 1: {output} {errors[-500:]}')
 
-    # Two slot runs overlap; a third waits. With dewawi-tests-single-slot they use slot 1 one after the other.
+    # Two slot runs overlap (the queue lets the second one go within a poll); a third waits. With dewawi-tests-single-slot they use slot 1 one after the other.
     def slots(count, pause):
         started = [subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--pilot', '--', 'python3', 'tests/stub.py', 'slot', str(pause)],
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(count)]
@@ -109,7 +109,7 @@ try:
     begun = time.monotonic()
     results = slots(3, 3)
     waited = [float(re.search(r'lock_wait_s ([0-9.]+)', errors).group(1)) for _, _, errors in results]
-    check(all(code == 0 for code, _, _ in results) and {out.split()[1] for _, out, _ in results} == {'1', '2'} and sorted(waited)[:2] == [0, 0] and sorted(waited)[2] >= 2,
+    check(all(code == 0 for code, _, _ in results) and {out.split()[1] for _, out, _ in results} == {'1', '2'} and max(sorted(waited)[:2]) < 1 and sorted(waited)[2] >= 2,
           f'Three slot runs did not run two at a time: {results}')
     git_dir = shared / '.git'
     (git_dir / 'dewawi-tests-single-slot').touch()
@@ -130,6 +130,55 @@ try:
     results = [(process.wait(timeout=120), *process.communicate()) for process in (first, exclusive, later)]
     began = {entry['command'][-1]: entry['began_at'] for entry in map(json.loads, (shared / '.git' / 'dewawi-test-runs.jsonl').read_text().splitlines()) if entry['command'][-1] in ('first', 'exclusive', 'later')}
     check(all(code == 0 for code, _, _ in results) and began['first'] < began['exclusive'] < began['later'], f'A waiting exclusive run was overtaken by a later slot run: {began} {results}')
+
+    # The queue lets the waiting runs start by priority, then in the order they came; --queue shows it.
+    (git_dir / 'dewawi-tests-single-slot').touch()
+    def queued(name, pilot, priority, pause='0'):
+        return subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--priority', priority, *(['--pilot'] if pilot else []), '--', 'python3', 'tests/stub.py', 'slot', pause, name],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    processes = [queued('blocker', False, 'normal', '5')]
+    for name, pilot, priority in [('normal-1', True, 'normal'), ('normal-2', True, 'normal'), ('focus', True, 'focus'), ('fix', True, 'fix'), ('acceptance', False, 'acceptance')]:
+        time.sleep(0.6)
+        processes.append(queued(name, pilot, priority))
+    time.sleep(1)
+    shown = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--queue'], capture_output=True, text=True, timeout=60).stdout
+    results = [(process.wait(timeout=120), *process.communicate()) for process in processes]
+    (git_dir / 'dewawi-tests-single-slot').unlink()
+    began = {entry['command'][-1]: entry['began_at'] for entry in map(json.loads, (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()) if entry['command'][-1] in ('blocker', 'normal-1', 'normal-2', 'focus', 'fix', 'acceptance')}
+    order = sorted(began, key=began.get)
+    check(all(code == 0 for code, _, _ in results) and order == ['blocker', 'acceptance', 'fix', 'focus', 'normal-1', 'normal-2'], f'Queue order {order} {results}')
+    lines = shown.splitlines()
+    check(lines[:1] == ['1 running, 5 waiting'] and [line.split()[1] for line in lines[1:]] == ['normal', 'acceptance', 'fix', 'focus', 'normal', 'normal'] and lines[1].split()[0] == 'running',
+          f'--queue did not show the running run and the waiting ones in order: {shown}')
+    check(json.loads((git_dir / 'dewawi-tests-queue.json').read_text()) == [], 'Tickets left in the queue')
+
+    # A waiting run whose ticket went missing puts it back and starts; entries that are no ticket are dropped, not fatal.
+    blocker = queued('blocker-3', False, 'normal', '3')
+    time.sleep(1)
+    waiting = queued('lost-ticket', False, 'normal')
+    time.sleep(1)
+    (git_dir / 'dewawi-tests-queue.json').write_text('[]')
+    check(blocker.wait(timeout=60) == 0 and waiting.wait(timeout=30) == 0, 'A run whose ticket was removed did not start after the blocker')
+    for broken in ['[{"foo": 1}]', '{"pid": 1}', '[1, "x", {"pid": "1", "start": 1, "priority": "normal", "enqueued": 1, "state": "waiting"}, {"pid": 1, "start": 1, "priority": "urgent", "enqueued": 1, "state": "waiting"}]', 'not json']:
+        (git_dir / 'dewawi-tests-queue.json').write_text(broken)
+        returned, _, errors = run('python3', 'tests/stub.py', 'pass')
+        shown = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--queue'], capture_output=True, text=True, timeout=60)
+        check(returned == 0 and shown.returncode == 0 and json.loads((git_dir / 'dewawi-tests-queue.json').read_text()) == [], f'Broken queue {broken}: {returned} {errors[-300:]} {shown.stderr[-300:]}')
+
+    # A ticket of a process that is gone does not hold up the queue; an interrupted waiting run leaves the queue.
+    (git_dir / 'dewawi-tests-queue.json').write_text(json.dumps([{'pid': 2 ** 22 + 1, 'start': 1, 'priority': 'acceptance', 'pilot': False, 'command': 'gone',
+                                                                   'commit': '0', 'enqueued': 1.0, 'state': 'waiting'}]))
+    returned, _, errors = run('python3', 'tests/stub.py', 'pass')
+    check(returned == 0 and json.loads((git_dir / 'dewawi-tests-queue.json').read_text()) == [], f'A stale ticket held up the queue: {errors[-500:]}')
+    blocker = queued('blocker-2', False, 'normal', '4')
+    time.sleep(1)
+    waiting = queued('interrupted', False, 'normal')
+    time.sleep(1.5)
+    waiting.send_signal(signal.SIGINT)
+    waited = waiting.wait(timeout=60)
+    tickets = [ticket['command'] for ticket in json.loads((git_dir / 'dewawi-tests-queue.json').read_text())]
+    check(waited == 130 and not any('interrupted' in command for command in tickets) and any('blocker-2' in command for command in tickets), f'Interrupted waiting run: {waited} {tickets}')
+    check(blocker.wait(timeout=60) == 0, 'The blocker failed')
 
     # Every run that held a lock is in the shared run log, and --summary evaluates it.
     log = [json.loads(line) for line in (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()]
@@ -162,4 +211,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, queue by priority and arrival, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, cleanup')

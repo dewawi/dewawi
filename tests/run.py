@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Run one test suite in an isolated copy under the shared test lock, clean up what the run started and measure it.
 
-    python3 -B tests/run.py [--commit REV | --in COPY] [--timeout SEC] [--pilot] [--report FILE] [--keep] -- python3 -B tests/x/y.py ARGS
+    python3 -B tests/run.py [--commit REV | --in COPY] [--timeout SEC] [--pilot] [--priority P] [--report FILE] [--keep] -- python3 -B tests/x/y.py ARGS
+    python3 -B tests/run.py --queue | --summary [YYYY-MM-DD]
 
 The runner (see tests/README.md):
 - clones REV (default HEAD) of the shared checkout into its own run directory /tmp/dewawi-run-*, or uses COPY;
-- takes dewawi-tests.lock exclusively, as `flock` does, or with --pilot shared together with one of two slot locks;
+- waits in the queue dewawi-tests-queue.json by --priority (acceptance, fix, focus, normal) and arrival, then takes
+  dewawi-tests.lock exclusively, as `flock` does, or with --pilot shared together with one of two slot locks;
+  --queue shows the queue;
 - starts the suite in its own process session and stops it at the time limit with SIGINT, then SIGTERM, then SIGKILL;
 - starts chromium and chromedriver with TMPDIR inside the run directory, unless the suite set one for them, so their
   profile and scoped directories go away with it; the suite itself keeps the system TMPDIR, as its isolation checks
@@ -270,36 +273,136 @@ def rating(result, marks):
     return 'PASS', 0
 
 
-def take_lock(git_dir, pilot, interrupted):
-    """Hold the test lock exclusively, or in a test slot shared with at most one other slot run.
+PRIORITIES = ('acceptance', 'fix', 'focus', 'normal')
+QUEUE = 'dewawi-tests-queue.json'
+
+
+def process_start(pid):
+    """Start time of a process in clock ticks since boot, or None when it is gone; tells a reused PID apart."""
+    try:
+        return int(Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[19])
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def valid_ticket(ticket):
+    return (isinstance(ticket, dict) and type(ticket.get('pid')) is int and type(ticket.get('start')) is int and ticket.get('priority') in PRIORITIES
+            and type(ticket.get('enqueued')) in (int, float) and ticket.get('state') in ('waiting', 'running'))
+
+
+class Queue:
+    """The tickets of the runs in dewawi-tests-queue.json: waiting ones in the order of priority and arrival, and running ones.
+
+    Only the first waiting run takes the locks; the others wait behind it. A ticket whose process is gone, and anything in
+    the file that is no ticket, is dropped; a run whose own ticket went missing puts it back with its arrival time."""
+
+    def __init__(self, git_dir):
+        self.path = git_dir / QUEUE
+        self.lock = git_dir / 'dewawi-tests-queue.lock'
+        self.ticket = None
+
+    def same(self, ticket):
+        return (ticket['pid'], ticket['start']) == (self.ticket['pid'], self.ticket['start'])
+
+    def change(self, edit=None):
+        with open(self.lock, 'a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                read = self.path.read_text() if self.path.exists() else '[]'
+                tickets = json.loads(read)
+            except (OSError, ValueError):
+                read, tickets = None, []
+            tickets = [ticket for ticket in tickets if valid_ticket(ticket) and process_start(ticket['pid']) == ticket['start']] if isinstance(tickets, list) else []
+            if self.ticket and not any(self.same(ticket) for ticket in tickets):
+                tickets.append(dict(self.ticket))
+            if edit:
+                edit(tickets)
+            tickets.sort(key=lambda ticket: (ticket['state'] != 'running', PRIORITIES.index(ticket['priority']), ticket['enqueued']))
+            text = json.dumps(tickets, indent=1) + '\n'
+            if text != read:
+                temporary = self.path.with_name(self.path.name + f'.{os.getpid()}')
+                temporary.write_text(text)
+                temporary.replace(self.path)
+            return tickets
+
+    def enter(self, priority, pilot, command, commit):
+        self.ticket = {'pid': os.getpid(), 'start': process_start(os.getpid()), 'priority': priority, 'pilot': pilot, 'command': ' '.join(command)[:200],
+                       'commit': commit[:8], 'enqueued': round(time.time(), 3), 'state': 'waiting'}
+        self.change()
+
+    def place(self):
+        """Position of this run among the waiting runs, 0 when it is its turn."""
+        waiting = [ticket for ticket in self.change() if ticket['state'] == 'waiting']
+        return next((number for number, ticket in enumerate(waiting) if self.same(ticket)), len(waiting))
+
+    def mark(self, **values):
+        self.ticket.update(values)
+        self.change(lambda tickets: [ticket.update(values) for ticket in tickets if self.same(ticket)])
+
+    def leave(self):
+        if self.ticket:
+            ticket, self.ticket = self.ticket, None
+            self.change(lambda tickets: tickets.__setitem__(slice(None), [t for t in tickets if (t['pid'], t['start']) != (ticket['pid'], ticket['start'])]))
+
+
+def show_queue(git_dir):
+    """Print the running runs and the waiting ones in the order they start; returns 0."""
+    tickets = Queue(git_dir).change()
+    now = time.time()
+    print(f'{sum(t["state"] == "running" for t in tickets)} running, {sum(t["state"] == "waiting" for t in tickets)} waiting')
+    for position, ticket in enumerate(tickets):
+        where = f"slot {ticket['slot']}" if ticket.get('slot') else 'slot' if ticket.get('pilot') else 'exclusive'
+        print(f"{'running' if ticket['state'] == 'running' else position - sum(t['state'] == 'running' for t in tickets) + 1:>7}  {ticket['priority']:10} {where:9} {(now - ticket['enqueued']) / 60:6.1f} min  {str(ticket.get('commit', '')):8}  {str(ticket.get('command', ''))[:90]}")
+    return 0
+
+
+def take_lock(git_dir, pilot, interrupted, place=lambda: 0):
+    """Hold the test lock exclusively, or in a test slot shared with at most one other slot run, once it is the run's turn.
 
     While dewawi-tests-single-slot exists in the Git directory, the slot runs use slot 1 only, one after the other.
     flock does not favour a waiting exclusive lock over new shared ones, so every run passes dewawi-tests-gate.lock:
     an exclusive run holds the gate while it waits, which keeps new slot runs out, and a slot run takes its slot
-    before the gate, so slot runs waiting for a slot hold nothing an exclusive run waits for."""
-    handles = []
-    slot = None
-    while pilot and slot is None:
+    before the gate, so slot runs waiting for a slot hold nothing an exclusive run waits for. All locks are only tried;
+    whenever place() says that another run of the queue comes first, the run lets go of what it holds and waits again;
+    the next run in line asks five times a second, the ones behind it once a second."""
+    def attempt(path, mode):
+        handle = open(git_dir / path, 'a')
+        try:
+            fcntl.flock(handle, mode | fcntl.LOCK_NB)
+        except BlockingIOError:
+            handle.close()
+            return None
+        return handle
+    slot = gate = None
+    while True:
         if interrupted.is_set():
             raise KeyboardInterrupt
-        for number in (1,) if (git_dir / 'dewawi-tests-single-slot').exists() else (1, 2):
-            handle = open(git_dir / f'dewawi-tests-slot{number}.lock', 'a')
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                handle.close()
+        position = place()
+        if position:
+            for handle in (slot, gate):
+                if handle:
+                    handle.close()
+            slot = gate = None
+        elif pilot and not slot:
+            for number in (1,) if (git_dir / 'dewawi-tests-single-slot').exists() else (1, 2):
+                if handle := attempt(f'dewawi-tests-slot{number}.lock', fcntl.LOCK_EX):
+                    slot = (handle, number)
+                    break
+            else:
+                slot = None
+            if slot:
+                slot, number = slot
                 continue
-            handles.append(handle)
-            slot = number
-            break
         else:
-            time.sleep(1)
-    with open(git_dir / 'dewawi-tests-gate.lock', 'a') as gate:
-        fcntl.flock(gate, fcntl.LOCK_EX)
-        main = open(git_dir / 'dewawi-tests.lock', 'a')
-        handles.append(main)
-        fcntl.flock(main, fcntl.LOCK_SH if pilot else fcntl.LOCK_EX)
-    return handles, slot
+            gate = gate or attempt('dewawi-tests-gate.lock', fcntl.LOCK_EX)
+            main = gate and attempt('dewawi-tests.lock', fcntl.LOCK_SH if pilot else fcntl.LOCK_EX)
+            if main:
+                gate.close()
+                return ([slot, main] if pilot else [main]), (number if pilot else None)
+            if pilot and gate:
+                gate.close()
+                gate = None
+        time.sleep(0.2 if position <= 1 else 1)
 
 
 def shims(run_dir):
@@ -381,9 +484,13 @@ def main():
     parser.add_argument('--log', type=Path, help='also write the output of the suite to this file, each line with its time')
     parser.add_argument('--keep', action='store_true', help='keep the run directory and new directories of the run')
     parser.add_argument('--summary', metavar='SINCE', nargs='?', const='', help='evaluate the shared run log (optionally from date YYYY-MM-DD) and exit')
+    parser.add_argument('--priority', choices=PRIORITIES, default='normal', help='place in the queue: acceptance (release acceptance only), fix (a necessary correction), focus (the sessions coordination names as current priority) or normal')
+    parser.add_argument('--queue', action='store_true', help='show the running and waiting runs and exit')
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     args.shared = args.shared or shared_checkout(Path(__file__).resolve().parents[1])
+    if args.queue:
+        return show_queue(Path(git('rev-parse', '--path-format=absolute', '--git-common-dir', cwd=args.shared.resolve())))
     if args.summary is not None:
         return evaluate(Path(git('rev-parse', '--path-format=absolute', '--git-common-dir', cwd=args.shared.resolve())) / RUN_LOG, args.summary)
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
@@ -412,8 +519,9 @@ def main():
     git_dir = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir', cwd=shared))
     before = set(os.listdir(TMP))
     run_dir = Path(tempfile.mkdtemp(prefix='dewawi-run-', dir=TMP))
-    result = {'command': command, 'run_dir': str(run_dir), 'pilot': args.pilot}
+    result = {'command': command, 'run_dir': str(run_dir), 'pilot': args.pilot, 'priority': args.priority}
     handles = []
+    queue = Queue(git_dir)
     run = None
     marks = {'PASS': 0, 'SKIP': 0, 'format': None, 'checks': None}
     try:
@@ -441,7 +549,9 @@ def main():
             return 126
 
         waited = time.monotonic()
-        handles, slot = take_lock(git_dir, args.pilot, interrupted)
+        queue.enter(args.priority, args.pilot, command, result['commit'])
+        handles, slot = take_lock(git_dir, args.pilot, interrupted, queue.place)
+        queue.mark(state='running', slot=slot)
         result['lock_wait_s'] = round(time.monotonic() - waited, 1)
         result['slot'] = slot
         if slot:
@@ -497,6 +607,7 @@ def main():
         if run:
             result['leftover_processes'] = run.stop_all()
     finally:
+        queue.leave()
         for handle in handles:
             handle.close()
         left = sorted(path for path in (run.dirs if run else ()) if path.exists())
