@@ -279,56 +279,5 @@
 		"items.media{n}title": "Nur zusammen mit der Datei-Spalte desselben n.",
 		"items.image{n}ordering": "Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n.",
 		"items.media{n}ordering": "Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n."
-	},
-	"templates": {
-		"items": [
-			"sku",
-			"gtin",
-			"title",
-			"subtitle",
-			"type",
-			"description",
-			"cost",
-			"price",
-			"currency",
-			"manufacturersku",
-			"ctn",
-			"origincountry",
-			"length",
-			"width",
-			"height",
-			"weight",
-			"lifecycle",
-			"discontinuedate",
-			"brandid",
-			"seriesid",
-			"manufacturer",
-			"tax",
-			"uom",
-			"category"
-		],
-		"attributes": [
-			"sku",
-			"set",
-			"title",
-			"value",
-			"description",
-			"uom"
-		],
-		"options": [
-			"parentsku",
-			"sku",
-			"set",
-			"title",
-			"description",
-			"price",
-			"deliverymode",
-			"configgroup",
-			"recommended",
-			"technicalref",
-			"includes",
-			"excludes",
-			"requires"
-		]
 	}
 }

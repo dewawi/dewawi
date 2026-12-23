@@ -56,11 +56,11 @@ $label = static function(string $key) use ($formLabels, $notes, $translators): a
 
 $sheets = [
 	'items' => ['table' => 'item', 'title' => ['de' => 'Artikel', 'en' => 'Items'], 'key' => 'sku', 'operation' => 'upsert',
-		'columns' => array_merge(['id'], array_keys(array_diff_key($tables['item'], array_flip(Items_Model_DbTable_Item::IMPORT_EXCLUDED))), array_diff(Items_Model_DbTable_Item::IMPORT_ALIASES, ['id']), ['image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'])],
+		'columns' => Items_Service_ProductProfiles::columns('items', array_keys($tables['item']))],
 	'attributes' => ['table' => 'itematr', 'title' => ['de' => 'Attribute', 'en' => 'Attributes'], 'key' => 'sku', 'operation' => 'replace_list',
-		'columns' => array_values(array_unique(array_merge(['sku', 'set'], Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['dewawidiscount'])))],
+		'columns' => Items_Service_ProductProfiles::columns('attributes', array_keys($tables['item']))],
 	'options' => ['table' => 'itemopt', 'title' => ['de' => 'Optionen', 'en' => 'Options'], 'key' => 'parentsku', 'operation' => 'replace_list',
-		'columns' => array_values(array_unique(array_merge(['parentsku', 'sku', 'set'], Items_Model_DbTable_Itemopt::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS, ['dewawidiscount'])))],
+		'columns' => Items_Service_ProductProfiles::columns('options', array_keys($tables['item']))],
 ];
 $sheetKeys = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option'];
 
@@ -117,7 +117,7 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 	$entry['empty'] = ['csv' => $empty, 'excel' => $empty];
 	$entry['protected'] = $protected;
 	$entry['supported'] = !in_array($key, $notes['unused'], true);
-	$entry['template'] = in_array($name, $notes['templates'][$sheet], true);
+	$entry['template'] = in_array($name, Items_Service_ProductProfiles::GENERAL[$sheet], true);
 	foreach($examples[$sheet] ?? [] as $row) if(($row[$name] ?? '') !== '') { $entry['example'] = (string)$row[$name]; break; }
 	$entry['example'] ??= null;
 	$entry['notes'] = $notes['notes'][$key] ?? null;
@@ -137,15 +137,18 @@ $reference = ['format' => FORMAT, 'version' => FORMAT_VERSION,
 		'repeat' => 'importing an unchanged file again writes nothing',
 	],
 	'excluded' => ['fields' => Items_Model_DbTable_Item::IMPORT_EXCLUDED, 'rule' => 'item columns that an import never writes; a file column of this name is rejected or ignored, the id column only checks the item (see items.id)'],
-	'sheets' => []];
+	'sheets' => [], 'profiles' => []];
 foreach($sheets as $sheet => $definition) {
 	$reference['sheets'][$sheet] = ['title' => $definition['title'], 'table' => $definition['table'], 'key' => $definition['key'], 'operation' => $definition['operation'], 'fields' => array_map(static fn($name) => $field($sheet, $name), $definition['columns'])];
 }
 
+// Export profiles, as the product export reads them (output only; the source is Items_Service_ProductProfiles).
+foreach(Items_Service_ProductProfiles::PROFILES as $profile) foreach(Items_Service_ProductProfiles::sheets($profile) as $sheet) $reference['profiles'][$profile][$sheet] = Items_Service_ProductProfiles::profile($profile, $sheet, $sheets[$sheet]['columns']);
+
 // Template columns: the hand-picked common columns, in the order of the reference. Each must be a supported import field.
 $templateColumns = static function(string $sheet) use ($reference, $notes): array {
 	$columns = array_column(array_filter($reference['sheets'][$sheet]['fields'], static fn($entry) => $entry['template']), 'name');
-	if($unknown = array_diff($notes['templates'][$sheet], $columns)) throw new RuntimeException('Unknown template columns: '.implode(', ', $unknown));
+	if($unknown = array_diff(Items_Service_ProductProfiles::GENERAL[$sheet], $columns)) throw new RuntimeException('Unknown template columns: '.implode(', ', $unknown));
 	foreach($reference['sheets'][$sheet]['fields'] as $entry) if($entry['template'] && !$entry['supported']) throw new RuntimeException('Unsupported template column: '.$entry['name']);
 	return $columns;
 };
@@ -177,6 +180,9 @@ foreach($reference['sheets'] as $sheet => $definition) {
 			.' | '.$text($valuesText).' | '.$emptyCell.' | '.['database' => 'DB-Export', 'database (media)' => 'DB-Export (media)', 'none' => '–'][$entry['export']].' | '.$text($entry['example'] ?? '').' | '.$text($hint)." |\n";
 	}
 }
+$profileTitles = ['full' => 'Vollständig (verlustfreier Wiederimport, IDs statt Namen)', 'ai' => 'Externe Bearbeitung und KI (ohne Einkaufsdaten, interne Notizen und Preiskonditionen)', 'general' => 'Allgemein (Spalten der Vorlagen)', 'technical' => 'Technisch', 'prices' => 'Preise', 'text' => 'Texte', 'status' => 'Status'];
+$md .= "\n## Exportprofile\n\nSpalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Muster. Kein Profil enthält den Importrabatt `dewawidiscount` oder die eBay-Angebotsspalten (`ebayuserid`, `ebaycategory1`, `ebaycategory2`, `ebaystorecategory1`, `ebaystorecategory2`): Ihr Import legt das Angebot ohne Richtlinien und Veröffentlichungsstand neu an.\n\n| Profil | Blatt | Spalten |\n|---|---|---|\n";
+foreach($reference['profiles'] as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) $md .= '| '.$profileTitles[$profile].' (`'.$profile.'`) | `'.$sheet.'` | '.$text(implode(', ', array_map(static fn($name) => '`'.$name.'`', $columns)))." |\n";
 $files['field-reference.md'] = $md;
 
 // Templates: header-only CSV files, the synthetic examples as CSV and one workbook with all sheets and a help sheet.
@@ -188,7 +194,7 @@ $csv = static function(array $header, array $rows): string {
 	return $content;
 };
 $status = ['sku', 'lifecycle'];
-$statusDate = ['sku', 'lifecycle', 'discontinuedate'];
+$statusDate = $reference['profiles']['status']['items'];
 $templates = ['items' => $templateColumns('items'), 'attributes' => $templateColumns('attributes'), 'options' => $templateColumns('options')];
 foreach($templates as $sheet => $columns) {
 	$files['templates/'.$sheet.'.csv'] = $csv($columns, []);

@@ -1,0 +1,90 @@
+<?php
+
+// Product data profiles: the import columns of each sheet in template order and the columns each export profile
+// contains. The field reference generator, the templates and the product export read them only here. Profiles carry no
+// rights; the export checks those.
+class Items_Service_ProductProfiles
+{
+	const PROFILES = ['full', 'ai', 'general', 'technical', 'prices', 'text', 'status'];
+
+	const SHEETS = ['items' => 'item', 'attributes' => 'itematr', 'options' => 'itemopt'];
+
+	const MEDIA = ['image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'];
+
+	// Names and paths that the import resolves to a stored reference; a profile never holds one together with its target.
+	const ALIASES = ['manufacturer' => 'manufacturerid', 'tax' => 'taxid', 'uom' => 'uomid', 'category' => 'catid', 'shopcategory' => 'shopcatid'];
+
+	// Columns no profile exports: the discount the import applies to a price, which nothing stores, and the eBay listing
+	// columns, whose import recreates the listing without its policies and publication state.
+	const IMPORT_ONLY = ['dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
+
+	// Purchase data, internal notes and customer or supplier price conditions on every sheet.
+	const AI_EXCLUDED = ['cost', 'margin', 'notes', 'info', 'priceruleamount', 'priceruleaction'];
+
+	// The AI profile as a fixed allowlist: a new import column reaches it only by a reviewed change here, never by a new
+	// table column. It is the full profile without AI_EXCLUDED as of its last review.
+	const AI = [
+		'items' => ['id', 'catid', 'shopcatid', 'ebaycatid', 'amazoncatid', 'shopid', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'inventory', 'quantityreminder', 'warehouseid', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'taxid', 'uomid', 'manufacturerid', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'pinned', 'lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'],
+		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'],
+		'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
+	];
+
+	// The common columns of the templates, with names instead of IDs.
+	const GENERAL = [
+		'items' => ['sku', 'gtin', 'title', 'subtitle', 'type', 'description', 'cost', 'price', 'currency', 'manufacturersku', 'ctn', 'origincountry', 'length', 'width', 'height', 'weight', 'lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'manufacturer', 'tax', 'uom', 'category'],
+		'attributes' => ['sku', 'set', 'title', 'value', 'description', 'uom'],
+		'options' => ['parentsku', 'sku', 'set', 'title', 'description', 'price', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
+	];
+
+	const TECHNICAL = ['sku', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'ctn', 'origincountry', 'originregion', 'manufacturerid', 'manufacturersku', 'manufacturergtin'];
+
+	// Prices with the keys that identify their rows.
+	const PRICES = [
+		'items' => ['sku', 'cost', 'price', 'specialprice', 'margin', 'currency', 'taxid'],
+		'attributes' => ['sku', 'set', 'title', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'currency'],
+		'options' => ['parentsku', 'sku', 'set', 'title', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'currency'],
+	];
+
+	// The texts DEWAWI shows or searches; unused marketplace texts, the mini description and the video stay out.
+	const TEXT = ['sku', 'title', 'subtitle', 'shoptitle', 'description', 'shopdescription', 'shopdescriptionshort'];
+
+	const STATUS = ['sku', 'lifecycle', 'discontinuedate'];
+
+	// $itemColumns are the columns of the item table in their stored order.
+	public static function columns(string $sheet, array $itemColumns): array
+	{
+		return array_values(array_unique(match($sheet) {
+			'items' => array_merge(['id'], array_diff($itemColumns, Items_Model_DbTable_Item::IMPORT_EXCLUDED), array_diff(Items_Model_DbTable_Item::IMPORT_ALIASES, ['id']), self::MEDIA),
+			'attributes' => array_merge(['sku', 'set'], Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['dewawidiscount']),
+			'options' => array_merge(['parentsku', 'sku', 'set'], Items_Model_DbTable_Itemopt::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS, ['dewawidiscount']),
+			default => throw new InvalidArgumentException('Unknown product data sheet'),
+		}));
+	}
+
+	// The columns of a profile in the order of $columns (the columns() of the sheet); a sheet outside the profile is refused.
+	public static function profile(string $profile, string $sheet, array $columns): array
+	{
+		if(!in_array($sheet, self::sheets($profile), true)) throw new InvalidArgumentException('Sheet outside the product data profile');
+		// The full profile exports stored values: IDs instead of names, the whole lists of attributes and options.
+		$full = array_diff($columns, self::IMPORT_ONLY, $sheet === 'items' ? array_keys(self::ALIASES) : []);
+		return array_values(match($profile) {
+			'full' => $full,
+			'ai' => array_intersect($full, self::AI[$sheet]),
+			'general' => array_intersect($columns, self::GENERAL[$sheet]),
+			'technical' => $sheet === 'items' ? array_intersect($columns, self::TECHNICAL) : $full,
+			'prices' => array_intersect($columns, self::PRICES[$sheet]),
+			'text' => array_intersect($columns, self::TEXT),
+			'status' => array_intersect($columns, self::STATUS),
+		});
+	}
+
+	public static function sheets(string $profile): array
+	{
+		return match($profile) {
+			'full', 'ai', 'general', 'prices' => array_keys(self::SHEETS),
+			'technical' => ['items', 'attributes'],
+			'text', 'status' => ['items'],
+			default => throw new InvalidArgumentException('Unknown product data profile'),
+		};
+	}
+}

@@ -34,6 +34,9 @@ ersten Migration eröffnet.
   Transaktion. Die Vorschau zählt neue, geänderte und unveränderte Artikel, Attribute und Optionen und meldet
   Spalten, die der Import nicht kennt; Spaltennamen gelten unabhängig von Groß-/Kleinschreibung. Der Attributimport
   meldet unveränderte Zeilen nicht mehr als angelegt ([docs/product-data/README.md](docs/product-data/README.md)).
+- Produktdaten: Die Exportprofile (vollständig, KI, allgemein, Technik, Preise, Texte, Status) sind feste, geprüfte
+  Spaltenlisten je Blatt; die Feldreferenz nennt sie. Kein Profil enthält den Importrabatt oder die eBay-Angebotsspalten,
+  das KI-Profil keine Einkaufsdaten, internen Notizen oder Preisregeln. <!-- intern -->
 - Artikelimport: Bild- und Download-Listen lassen sich intern je Liste ergänzen oder ersetzen. Beim Ergänzen bleiben
   nicht aufgeführte Einträge stehen, neue kommen ans Ende und leere Titel lassen den gespeicherten Titel stehen; der
   Plan zählt hinzugefügte, geänderte, unveränderte, behaltene und entfernte Einträge für die Vorschau. CSV- und
