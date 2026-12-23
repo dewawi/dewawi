@@ -182,35 +182,7 @@ class eBay {
 								}
 
 								//Create attributes table
-								$attributesHtml = '';
-								if($attributes && count($attributes)) {
-									$attributesHtml = '<h2>Produkteigenschaften</h2>';
-									$attributesHtml .= '<table id="attributes">';
-									foreach($attributes as $attribute) {
-										if($attribute['title'] != 'Zeichnung') {
-
-											$value = trim((string)$attribute['description']);
-
-											if(strpos($value, '|') !== false) {
-												$listItems = array_filter(array_map('trim', explode('|', $value)));
-
-												$value = '<ul style="margin:0;padding-left:18px;">';
-
-												foreach($listItems as $listItem) {
-													$value .= '<li>'.$listItem.'</li>';
-												}
-
-												$value .= '</ul>';
-											}
-
-											$attributesHtml .= '<tr>';
-											$attributesHtml .= '<td>'.$attribute['title'].'</td>';
-											$attributesHtml .= '<td>'.$value.'</td>';
-											$attributesHtml .= '</tr>';
-										}
-									}
-									$attributesHtml .= '</table>';
-								}
+								$attributesHtml = $this->attributesHtml($attributes ?: []);
 
 								//Create dimensions table
 								$dimensionsHtml = '';
@@ -271,30 +243,20 @@ class eBay {
 								$additionalData = $attributesHtml.$dimensionsHtml;
 
 								//Replace data in template
-								$templateItem = str_replace('%LOGO%', $template['logo'], $template['html']);
-								$templateItem = str_replace('%TITLE%', $title, $templateItem);
-								$templateItem = str_replace('%SKU%', $sku, $templateItem);
-								if(isset($images[0]['url'])) {
-									$templateItem = str_replace('%IMAGE1%', '<img src="'.$imageUrl.$images[0]['url'].'"/>', $templateItem);
-								} else {
-									$templateItem = str_replace('%IMAGE1%', '', $templateItem);
-								}
-								if(isset($images[1]['url'])) {
-									$templateItem = str_replace('%IMAGE2%', '<img src="'.$imageUrl.$images[1]['url'].'"/>', $templateItem);
-								} else {
-									$templateItem = str_replace('%IMAGE2%', '', $templateItem);
-								}
-								$templateItem = str_replace('%DESCRIPTION%', $description, $templateItem);
-								$templateItem = str_replace('%EBAYDESCRIPTION%', $ebayDescription, $templateItem);
-								$templateItem = str_replace('%SHOPDESCRIPTION%', $shopDescription, $templateItem);
-								$templateItem = str_replace('%SHOPDESCRIPTIONSHORT%', $shopDescriptionShort, $templateItem);
-								$templateItem = str_replace('%SHOPDESCRIPTIONMINI%', $shopDescriptionMini, $templateItem);
-								$templateItem = str_replace('%MANUFACTURERDESCRIPTION%', $manufacturerDescription, $templateItem);
-								$templateItem = str_replace('%ADDITIONALDATA%', $additionalData, $templateItem);
-								$templateItem = str_replace('-tt-', '', $templateItem);
-								$templateItem = str_replace("\n", '', $templateItem);
-								//$description = trim(preg_replace('/>\s+</', '><', $templateItem));
-								$description = trim(preg_replace('/\s+/', ' ', $templateItem));
+								$description = $this->fillTemplate((string)$template['html'], [
+									'%LOGO%' => $template['logo'],
+									'%TITLE%' => $this->text($title),
+									'%SKU%' => $this->text($sku),
+									'%IMAGE1%' => isset($images[0]['url']) ? $this->imageHtml($imageUrl.$images[0]['url']) : '',
+									'%IMAGE2%' => isset($images[1]['url']) ? $this->imageHtml($imageUrl.$images[1]['url']) : '',
+									'%DESCRIPTION%' => $description,
+									'%EBAYDESCRIPTION%' => $ebayDescription,
+									'%SHOPDESCRIPTION%' => $shopDescription,
+									'%SHOPDESCRIPTIONSHORT%' => $shopDescriptionShort,
+									'%SHOPDESCRIPTIONMINI%' => $shopDescriptionMini,
+									'%MANUFACTURERDESCRIPTION%' => $manufacturerDescription,
+									'%ADDITIONALDATA%' => $additionalData,
+								]);
 
 								//Define lines for product feed
 								$productLines[$productCount][0] = $sku;
@@ -407,6 +369,40 @@ class eBay {
 		}
 
 		return $productLines;
+	}
+
+	// Attribute table of the offer description: titles, values and list entries are text; only the table and lists are markup.
+	public function attributesHtml(array $attributes): string {
+		if(!$attributes) return '';
+		$text = [$this, 'text'];
+		$html = '<h2>Produkteigenschaften</h2><table id="attributes">';
+		foreach($attributes as $attribute) {
+			if($attribute['title'] == 'Zeichnung') continue;
+			$value = trim((string)$attribute['description']);
+			if(strpos($value, '|') !== false) {
+				$listItems = array_filter(array_map('trim', explode('|', $value)));
+				$value = '<ul style="margin:0;padding-left:18px;">'.implode('', array_map(static fn($listItem): string => '<li>'.$text($listItem).'</li>', $listItems)).'</ul>';
+			} else {
+				$value = $text($value);
+			}
+			$html .= '<tr><td>'.$text($attribute['title']).'</td><td>'.$value.'</td></tr>';
+		}
+		return $html.'</table>';
+	}
+
+	public function imageHtml(string $url): string {
+		return '<img src="'.$this->text($url).'"/>';
+	}
+
+	// Text of the offer description, such as title, SKU and attributes, never becomes markup.
+	public function text($value): string {
+		return htmlspecialchars((string)$value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+	}
+
+	// Fills the listing template in one pass, so text of a value that looks like a placeholder is never replaced.
+	public function fillTemplate(string $html, array $values): string {
+		$html = str_replace(['-tt-', "\n"], '', strtr($html, array_map('strval', $values)));
+		return trim(preg_replace('/\s+/', ' ', $html));
 	}
 
 	public function getItems($connection, $accountid, $clientid, $itemClientId) {

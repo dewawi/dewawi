@@ -118,6 +118,10 @@ ersten Migration.
   Netzwerkpfad noch vor der Prüfung des Serverschlüssels ausnutzen könnte. DEWAWI verwendet phpseclib nur für den
   SFTP-Upload an eBay. Installationen aus dem Quellarchiv führen nach dem Update `composer install --no-dev` erneut
   aus. <!-- betrieb -->
+- eBay-Export: HTML in Artikelbezeichnung, Artikelnummer sowie in Bezeichnungen und Werten von Merkmalen erscheint in
+  eBay-Angeboten künftig als Text, wie schon auf der Website. Die Platzhalter der Angebotsvorlage werden in einem
+  Durchgang ersetzt, so dass ein Text, der einen Platzhalter nennt, unverändert bleibt; Bildadressen können das
+  Bild-Element nicht mehr verlassen.
 
 ## 1.2.2 – 23.12.2026
 
