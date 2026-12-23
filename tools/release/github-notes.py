@@ -10,10 +10,13 @@ of the entry, invisible in the rendered changelog:
     <!-- betrieb -->     operators   listed under "For operators"
     <!-- intern -->      internal    left out
 
+Security, database and migrations, upgrade notes and known limitations stay under their own heading
+for operators too; security entries are never internal.
+
 The entries stay German: the draft is translated and then checked by the user. Repository links become
 plain paths, because relative links do not work in a GitHub release text. With --check nothing is
-written; the exit code is 1 when an entry carries an unknown marker or stands outside a known heading.
-Nothing is published.
+written; the exit code is 1 when an entry carries an unknown marker, stands outside a known heading or
+marks a security entry internal. Nothing is published.
 """
 from pathlib import Path
 import re, sys
@@ -27,8 +30,8 @@ HEADINGS = {
     'Upgrade-Hinweise': 'Upgrade',
     'Bekannte Einschränkungen': 'Known limitations',
 }
-# Sections an operator always needs, whatever their markers say.
-ALWAYS = {'Datenbank und Migrationen', 'Upgrade-Hinweise', 'Bekannte Einschränkungen'}
+# Sections every reader needs under their own heading, whatever their markers say.
+ALWAYS = {'Sicherheit', 'Datenbank und Migrationen', 'Upgrade-Hinweise', 'Bekannte Einschränkungen'}
 MARKER = re.compile(r'\s*<!--\s*([^>]*?)\s*-->\s*$')
 VISIBILITY = {'': 'users', 'betrieb': 'operators', 'intern': 'internal'}
 
@@ -69,6 +72,8 @@ def parse(body):
         value = marker[1].lower() if marker else ''
         if value not in VISIBILITY:
             errors.append('unknown visibility "%s" in: %s' % (value, entry[1][0][:60]))
+        elif value == 'intern' and entry[0] == 'Sicherheit':
+            errors.append('security entries are never internal: ' + entry[1][0][:60])
         if marker:
             entry[1][-1] = entry[1][-1][:marker.start()]
         entry[2] = VISIBILITY.get(value, 'users')

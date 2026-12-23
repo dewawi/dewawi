@@ -38,6 +38,10 @@ Entwicklung für **9.9.9**.
 - Lager: richtige Summe.
 - Cron: neuer Takt für `mail-ai.php` <!-- betrieb -->
 
+### Sicherheit
+
+- Export: Formelschutz <!-- betrieb -->
+
 ### Upgrade-Hinweise
 
 - Datenbank sichern <!-- betrieb -->
@@ -61,22 +65,24 @@ with tempfile.TemporaryDirectory() as tmp:
     check('### Fixes\n\n- Lager: richtige Summe.\n' in out, 'user entry under its heading')
     check('### For operators\n\n- Cron: neuer Takt für `mail-ai.php`' in out and '<!--' not in out.split('\n', 1)[1], 'operator entry under For operators, marker removed')
     check('### Upgrade\n\n- Datenbank sichern' in out, 'upgrade notes always listed under their heading')
+    check('### Security\n\n- Export: Formelschutz\n' in out and out.count('Formelschutz') == 1, 'security entries for operators stay under Security')
     check(out.index('### Upgrade') < out.index('### For operators'), 'section order')
     check('Alt: behoben' not in out, 'only the requested section')
-    check('5 entries (users 2, operators 2, internal 1)' in result.stderr, 'counts: ' + result.stderr)
+    check('6 entries (users 2, operators 3, internal 1)' in result.stderr, 'counts: ' + result.stderr)
 
     result = run('--changelog=' + str(path), '--version=9.9.8')
     check(result.returncode == 0 and '## DEWAWI 9.9.8' in result.stdout and '- Alt: behoben.' in result.stdout and 'Lager' not in result.stdout, 'published section by version')
 
     check(run('--changelog=' + str(path), '--version=9.9.7').returncode != 0, 'missing section refused')
     for old, new, reason in [('- Lager: richtige Summe.', '- Lager: richtige Summe. <!-- extern -->', 'unknown visibility'),
-                             ('### Fehlerbehebungen', '### Fixes', 'unknown heading')]:
+                             ('### Fehlerbehebungen', '### Fixes', 'unknown heading'),
+                             ('- Export: Formelschutz <!-- betrieb -->', '- Export: Formelschutz <!-- intern -->', 'security entries are never internal')]:
         path.write_text(SAMPLE.replace(old, new, 1), encoding='utf-8')
         result = run('--changelog=' + str(path), '--check')
         check(result.returncode == 1 and reason in result.stderr, 'refused: ' + reason + ': ' + result.stderr)
     path.write_text(SAMPLE, encoding='utf-8')
     result = run('--changelog=' + str(path), '--check')
-    check(result.returncode == 0 and result.stdout.startswith('PASS: 5 entries'), 'check passes on a valid section')
+    check(result.returncode == 0 and result.stdout.startswith('PASS: 6 entries'), 'check passes on a valid section')
 
 # The real changelog: Unreleased must always be valid, and the published 1.2.2 section renders.
 result = run('--check')
