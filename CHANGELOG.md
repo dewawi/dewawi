@@ -105,6 +105,8 @@ ersten Migration.
   werden weiter übertragen.
 - eBay-Export: Umlaute und andere Sonderzeichen aus den Artikeldaten erreichen eBay-Angebote unverändert, auch wenn der
   Datenbankserver einen anderen Standard-Zeichensatz als UTF-8 verwendet. <!-- betrieb -->
+- eBay-Export: Ein Angebot für einen Artikel ohne Hersteller zeigt nicht mehr die Herstellerbeschreibung des zuvor
+  exportierten Artikels.
 
 ### Sicherheit
 

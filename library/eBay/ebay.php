@@ -128,7 +128,8 @@ class eBay {
 						$shopDescription = $item['shopdescription'];
 						$shopDescriptionShort = $item['shopdescriptionshort'];
 						$shopDescriptionMini = $item['shopdescriptionmini'];
-						if($item['manufacturerid']) $manufacturerDescription = $manufacturers[$item['manufacturerid']]['description'];
+						// Set for every item, so an item without manufacturer never shows the text of the previous one.
+						$manufacturerDescription = $item['manufacturerid'] ? ($manufacturers[$item['manufacturerid']]['description'] ?? '') : '';
 						$length = $item['length'];
 						$width = $item['width'];
 						$height = $item['height'];
