@@ -90,6 +90,11 @@ ersten Migration.
   zeigt sie gleich den Terminalbefehl und nennt den Grund. <!-- betrieb -->
 - Website-Suche: Merkmale und Optionen aus Gruppen ohne Titel finden den Artikel nicht mehr und erscheinen nicht
   mehr im Trefferauszug. Die Produktseite blendet sie schon immer aus; Suche und Seite zeigen jetzt dieselben Angaben.
+- Produkt-Feed: Die Beschreibung eines Artikels im Feed ist jetzt derselbe Text wie auf der Produktseite
+  (Kurzbeschreibung, sonst Shop-Beschreibung, sonst Beschreibung), ohne HTML und nach höchstens 5.000 Zeichen nach
+  einem ganzen Wort gekürzt. Bisher stand dort immer die allgemeine Beschreibung, auch wenn der Shop einen eigenen
+  Text hatte. Meta-Beschreibungen der Website enden ebenfalls nach einem ganzen Wort statt mitten darin, und Absätze
+  oder Zeilenumbrüche trennen die Wörter.
 
 ### Sicherheit
 

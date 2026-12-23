@@ -41,7 +41,7 @@ class Zend_View_Helper_SiteMetadata extends Zend_View_Helper_Abstract
 		}
 
 		if ($documentTitle !== '') $this->view->headTitle()->set($documentTitle);
-		if ($description !== '') $this->view->headMeta()->setName('description', mb_substr($description, 0, 160, 'UTF-8'));
+		if ($description !== '') $this->view->headMeta()->setName('description', $this->shorten($description, 160));
 
 		$path = $metadata['path'] ?? ($this->view->canonicalPath ?? null);
 		$url = is_string($path) ? $this->absoluteUrl($path) : null;
@@ -61,7 +61,7 @@ class Zend_View_Helper_SiteMetadata extends Zend_View_Helper_Abstract
 		$openGraph = [
 			'og:type' => $type,
 			'og:title' => $documentTitle,
-			'og:description' => $description !== '' ? mb_substr($description, 0, 160, 'UTF-8') : '',
+			'og:description' => $description !== '' ? $this->shorten($description, 160) : '',
 			'og:url' => $url,
 			'og:image' => $image,
 			'og:site_name' => $siteName,
@@ -181,8 +181,34 @@ class Zend_View_Helper_SiteMetadata extends Zend_View_Helper_Abstract
 		return preg_match('/^[a-z]{2}_[A-Z]{2}$/', $locale) ? $locale : '';
 	}
 
+	// Plain summary of a product for search engines and the product feed: the first of short description, shop description
+	// and description that still holds text once markup is removed.
+	public function productDescription(array $item): string
+	{
+		foreach (['shopdescriptionshort', 'shopdescription', 'description'] as $field) {
+			$text = $this->cleanText((string)($item[$field] ?? ''));
+			if ($text !== '') return $text;
+		}
+
+		return '';
+	}
+
+	// Cuts a plain text at the last word boundary within the limit and marks the cut, so no word is broken off.
+	public function shorten(string $text, int $limit): string
+	{
+		if (mb_strlen($text, 'UTF-8') <= $limit) return $text;
+
+		$cut = mb_substr($text, 0, $limit, 'UTF-8');
+		$words = preg_match('/^(.*\S)\s/us', $cut, $match) ? rtrim($match[1], ',;:–—-') : '';
+		if (mb_strlen($words, 'UTF-8') < $limit / 2) $words = mb_substr($text, 0, $limit - 1, 'UTF-8');
+
+		return rtrim($words) . '…';
+	}
+
 	protected function cleanText(string $value): string
 	{
+		// Paragraphs, headings, list items and line breaks separate words once the markup is gone.
+		$value = preg_replace('#<(?:/?(?:p|div|h[1-6]|li|ul|ol|tr|td|th|table|section|article|blockquote)\b[^>]*|br\b[^>]*)>#i', ' ', $value) ?? $value;
 		$value = html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
 		return trim((string)preg_replace('/\s+/u', ' ', $value));

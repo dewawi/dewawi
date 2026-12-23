@@ -73,6 +73,9 @@ UPDATE item SET brandid = 7, seriesid = 31, discontinuedate = '2099-12-31' WHERE
 UPDATE item SET brandid = 8, seriesid = 32, lifecycle = 'phasing_out', discontinuedate = '2000-01-01' WHERE id = 22;
 UPDATE item SET brandid = 10 WHERE id = 23;
 UPDATE item SET brandid = 9, seriesid = 33, lifecycle = 'phasing_out', discontinuedate = '2099-12-31' WHERE id = 24;
+UPDATE item SET shopdescriptionshort = '<p> </p>', shopdescription = '<h2>Kühlung</h2><p>Leise &amp; sparsam</p>', description = 'Interne Notiz Walross' WHERE id = 21;
+UPDATE item SET description = 'Nur die Beschreibung' WHERE id = 22;
+UPDATE item SET shopdescriptionshort = REPEAT('Pumpe ', 1200) WHERE id = 24;
 """)
 
     status, feed = public(site, '/products-de.xml')
@@ -87,6 +90,12 @@ UPDATE item SET brandid = 9, seriesid = 33, lifecycle = 'phasing_out', discontin
     # Only the tenant's own, undeleted brand; the manufacturer never stands in for it.
     check(re.findall(r'<g:brand>(.*?)</g:brand>', feed) == ['Fixture Brand'] and '<g:brand>Fixture Brand</g:brand>' in priced, 'Feed brand wrong: %s' % feed[:1500])
     check('<g:image_link>' in priced and '/media/images/chiller.png' in priced, 'Product picture missing: %s' % priced)
+    # The feed describes a product with the plain text of its page description, never the internal description behind it.
+    descriptions = dict(re.findall(r'<g:id>(.*?)</g:id>.*?<g:description>(.*?)</g:description>', feed, re.S))
+    check(descriptions.get('CH-5') == 'Kühlung Leise &amp; sparsam' and 'Walross' not in feed, 'Feed description not the page text: %s' % descriptions.get('CH-5'))
+    check(descriptions.get('CH-9') == 'Nur die Beschreibung', 'Feed description without the description fallback: %s' % descriptions.get('CH-9'))
+    long = descriptions.get('PU-1', '')
+    check(len(long) <= 5000 and long.endswith('Pumpe…') and long.startswith('Pumpe Pumpe'), 'Long feed description not cut at a word: %d %s' % (len(long), long[-20:]))
     # Downloads are no pictures: no image link for them, and an item with only a download is no feed product.
     check('.pdf' not in feed and 'additional_image_link' not in priced and 'CH-M' not in feed, 'Downloads listed as feed pictures: %s' % feed[:1500])
 
@@ -99,6 +108,8 @@ UPDATE item SET brandid = 9, seriesid = 33, lifecycle = 'phasing_out', discontin
     check(product.get('brand') == {'@type': 'Brand', 'name': 'Fixture Brand'}, 'Brand missing or taken from the manufacturer: %s' % product)
     check('Marke: Fixture Brand' in body and 'Baureihe: Serie Polar' in body, 'Brand or series missing on the product page')
     check('Auslaufmodell' not in body and '31.12.2099' not in body, 'Active product marked as phasing out or its internal end date shown')
+    meta = re.search(r'<meta name="description" content="([^"]*)"', body)
+    check(meta and meta.group(1) == 'Kühlung Leise &amp; sparsam' and product.get('description') == 'Kühlung Leise & sparsam' and 'Walross' not in body, 'Product description differs from the feed: %s' % (meta.group(0) if meta else None))
     # The item's own downloads first, then the category's; each file once, only files that are really served.
     section = re.search(r'<section id="downloads".*?</section>', body, re.S)
     links = re.findall(r'<a href="([^"]+)" target="_blank" rel="noopener">\s*([^<]*?)</a>', section.group(0)) if section else []
@@ -118,6 +129,10 @@ UPDATE item SET brandid = 9, seriesid = 33, lifecycle = 'phasing_out', discontin
     if status == 404:
         status, body = public(site, '/pump-1')
     check(status == 200 and 'Pump 1' in body and 'id="downloads"' not in body, 'Download section shown without downloads: %s' % status)
+    # Search engines get at most 160 characters, cut after a whole word.
+    for name in [r'name="description"', r'property="og:description"']:
+        meta = re.search(r'<meta ' + name + r' content="([^"]*)"', body)
+        check(meta and len(meta.group(1)) <= 160 and meta.group(1).endswith('Pumpe…') and 'Pumpe Pump…' not in meta.group(1), 'Long meta description not cut at a word: %s' % (meta.group(0) if meta else None))
     # Phasing out with a planned end of sale ahead; a deleted brand and another tenant's series stay hidden.
     check('Auslaufmodell, lieferbar bis 31.12.2099' in body, 'Phasing out product without its end of sale')
     check('Marke:' not in body and 'Baureihe:' not in body and 'Deleted Brand' not in body and 'Serie Fremd' not in body, 'Deleted brand or foreign series shown')

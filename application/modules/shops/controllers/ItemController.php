@@ -133,6 +133,7 @@ class Shops_ItemController extends Shops_Controller_Action
 		$mediaDb = new Shops_Model_DbTable_Media();
 		$images['items'] = $mediaDb->getItemMedia($items);
 		$labels = $itemTable->getLabels($items->toArray());
+		$metadata = $this->view->getHelper('SiteMetadata');
 
 		//Get tax rates
 		$taxratesDb = new Shops_Model_DbTable_Taxrate();
@@ -162,7 +163,8 @@ class Shops_ItemController extends Shops_Controller_Action
 				echo '<item>';
 				echo '<g:id>' . $xml($item['sku']) . '</g:id>';
 				echo '<g:title>' . $xml($item['title']) . '</g:title>';
-				echo '<g:description>' . $xml($item['description']) . '</g:description>';
+				// The same plain text as the description of the product page, within the length search engines accept.
+				echo '<g:description>' . $xml($metadata->shorten($metadata->productDescription($item->toArray()), 5000)) . '</g:description>';
 				echo '<g:link>' . $xml($slugUrl) . '</g:link>';
 				$i = 0;
 				foreach ($itemImages as $image) {

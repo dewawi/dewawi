@@ -26,7 +26,7 @@ $previewImage = $itemImages[0] ?? null;
 $contentHasH1 = preg_match('/<h1\b/i', (string)($item['shopdescription'] ?: $item['description'])) === 1;
 
 $this->title = $itemTitle;
-$metaDescription = trim(html_entity_decode(strip_tags((string)($item['shopdescriptionshort'] ?: ($item['shopdescription'] ?: $item['description']))), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+$metaDescription = $this->SiteMetadata()->productDescription($item);
 $seo = $this->SiteMetadata([
 	'title' => $itemTitle,
 	'description' => $metaDescription,

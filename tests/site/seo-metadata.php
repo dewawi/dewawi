@@ -124,6 +124,21 @@ foreach (['og:type', 'og:title', 'og:description', 'og:url', 'og:image', 'og:sit
 checkMetadata(str_contains($headMeta, 'https://www.example.test/site/produkte/waermepumpen'), 'Open Graph URL differs from the canonical site path');
 checkMetadata(str_contains($headMeta, 'https://www.example.test/site/media/category/w%C3%A4rmepumpe.webp'), 'Open Graph image is not an absolute tenant media URL');
 checkMetadata($metadata->absoluteUrl('https://foreign.example/image.jpg') === null, 'An external URL was accepted as a local canonical path');
+
+// Long descriptions end after a whole word within the limit; markup between blocks still separates the words.
+checkMetadata($metadata->shorten('Kurz und klar', 160) === 'Kurz und klar', 'A short description was changed');
+checkMetadata($metadata->shorten(str_repeat('a', 159) . ' b', 161) === str_repeat('a', 159) . ' b', 'A description of exactly the limit was cut');
+checkMetadata($metadata->shorten('Kälteanlage, effizienter Betrieb', 20) === 'Kälteanlage…', 'The cut breaks a word or keeps trailing punctuation');
+checkMetadata($metadata->shorten(str_repeat('x', 200), 20) === str_repeat('x', 19) . '…', 'A single long word is not cut to the limit');
+checkMetadata(mb_strlen($metadata->shorten(str_repeat('Wort ', 100), 160), 'UTF-8') <= 160, 'A shortened description exceeds the limit');
+checkMetadata($metadata->productDescription(['shopdescriptionshort' => '<p> </p>', 'shopdescription' => '<h2>Kühlung</h2><p>Leise &amp; sparsam</p>', 'description' => 'Intern']) === 'Kühlung Leise & sparsam', 'An empty short description hides the shop description, or block markup joins words');
+checkMetadata($metadata->productDescription(['shopdescriptionshort' => 'Kurz', 'shopdescription' => 'Lang', 'description' => 'Intern']) === 'Kurz', 'The short description is not the first choice');
+checkMetadata($metadata->productDescription(['description' => 'Zeile 1<br>Zeile 2']) === 'Zeile 1 Zeile 2' && $metadata->productDescription([]) === '', 'The description fallback or line breaks differ');
+checkMetadata($metadata->productDescription(['description' => '<strong>K</strong>älte']) === 'Kälte', 'Inline markup splits a word');
+$longView = new SeoMetadataView($context, $root);
+$longView->SiteMetadata(['title' => 'Lang', 'description' => str_repeat('Kältetechnik ', 30), 'path' => '/lang']);
+preg_match('/name="description" content="([^"]*)"/', $longView->headMeta()->toString(), $longMeta);
+checkMetadata(isset($longMeta[1]) && mb_strlen($longMeta[1], 'UTF-8') <= 160 && str_ends_with($longMeta[1], 'Kältetechnik…'), 'The meta description is not cut after a whole word');
 checkMetadata($metadata->mediaUrl('images', '../secret.pdf') === null, 'A protected or traversing media path was accepted');
 checkMetadata($metadata->mediaUrl('downloads', 'public.jpg') === null, 'A non-public media directory was accepted');
 
