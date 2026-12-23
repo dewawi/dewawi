@@ -111,11 +111,14 @@ Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
 $item = ['id' => 7, 'title' => 'Pumpe <X>', 'sku' => 'P-1', 'manufacturerid' => 0, 'downloads' => '', 'description' => $storedText, 'shopdescription' => $storedHtml, 'shopdescriptionshort' => $storedHtml, 'shopdescriptionmini' => $storedHtml];
 $attributeSets = [['title' => "Technik <img src=x onerror=alert('xss-set')>", 'attributes' => [['title' => 'Spannung <V>', 'description' => "230 V <script>alert('xss-attribute')</script> 2 m&sup2;"]]]];
 $optionSets = [['title' => "Optionen <svg onload=alert('xss-optionset')>", 'options' => [['title' => "Kabel \"5 m\"", 'description' => "<img src=x onerror=alert('xss-option')> inkl. Stecker"]]]];
-$shop->assign(['item' => $item, 'prices' => $prices, 'images' => [], 'attributeSets' => $attributeSets, 'optionSets' => $optionSets, 'albisPrice' => null, 'imagePath' => '7/0/7', 'manufacturers' => [], 'categoryImages' => [], 'parentCategoryImages' => []]);
+// Brand and series are stored names; the structured data carries them too, so they hold markup without the xss marker.
+$labels = ['brand' => 'Marke <img src=x onerror=alert(1)>', 'series' => 'Serie <svg onload=alert(2)>'];
+$shop->assign(['labels' => $labels, 'phaseOutUntil' => null, 'item' => $item, 'prices' => $prices, 'images' => [], 'attributeSets' => $attributeSets, 'optionSets' => $optionSets, 'albisPrice' => null, 'imagePath' => '7/0/7', 'manufacturers' => [], 'categoryImages' => [], 'parentCategoryImages' => []]);
 $html = $render('shop item', $shop->render('item/index.phtml'), 'css/shop.css');
 check(str_contains($html, $richExpected), 'Product description lost its formatting');
 check(str_contains($html, 'Spannung &lt;V&gt;') && str_contains($html, 'Kabel &quot;5 m&quot;') && str_contains($html, 'Technik &lt;img'), 'Product attributes and options are not shown as text');
 check(str_contains($html, '2 m&sup2;') && !str_contains($html, '&amp;sup2;'), 'Character references in product attributes became visible');
+check(str_contains($html, 'Marke &lt;img src=x onerror=alert(1)&gt;') && str_contains($html, 'Serie &lt;svg onload=alert(2)&gt;') && !str_contains($html, '<img src=x') && !str_contains($html, '<svg onload'), 'Brand and series are not shown as text');
 $shop->item = $item + ['shopdescription' => ''];
 $shop->item['shopdescription'] = '';
 $html = $render('shop item plain', $shop->render('item/index.phtml'), 'css/shop.css');
