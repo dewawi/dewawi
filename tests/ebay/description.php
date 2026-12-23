@@ -7,9 +7,12 @@ if (PHP_SAPI !== 'cli') {
 
 // Run with: php tests/ebay/description.php (no database required).
 // The offer description of the eBay export: title, SKU, attribute titles, values and list entries are text, the template is filled
-// in one pass, picture addresses stay inside their attribute; getProductLines builds the description only through these.
+// in one pass, picture addresses stay inside their attribute, stored texts pass the rich text rules of the website;
+// getProductLines builds the description only through these.
 
 $root = dirname(__DIR__, 2);
+define('BASE_PATH', $root);
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
 require $root . '/library/eBay/ebay.php';
 
 $checks = 0;
@@ -56,5 +59,24 @@ checkEbay($eBay->imageHtml('https://shop.test/media/a" onerror="alert(1).jpg') =
 checkEbay($eBay->text('Kühler <b>5</b> & "Co"') === 'Kühler &lt;b&gt;5&lt;/b&gt; &amp; &quot;Co&quot;', 'Title text is markup');
 checkEbay(str_contains($lines, '\'%TITLE%\' => $this->text($title)') && str_contains($lines, '\'%SKU%\' => $this->text($sku)'), 'Title or SKU enter the offer description as markup');
 checkEbay(str_contains($lines, '$this->attributesHtml(') && str_contains($lines, '$this->fillTemplate(') && substr_count($lines, '$this->imageHtml(') === 2 && !str_contains($lines, '<img') && !str_contains($lines, "'<td>'.\$attribute") && !str_contains($lines, "str_replace('%"), 'getProductLines still builds the description by concatenation');
+
+// Stored texts: unsafe markup disappears, ordinary rich text stays; plain text is sanitized before it becomes a paragraph.
+$unsafe = $eBay->richText('<p onclick="x()">Text</p><script>alert(1)</script><iframe src="https://x.invalid"></iframe><form action="https://x.invalid"><input name="q"></form><a href="javascript:alert(1)">j</a>');
+foreach (['<script', 'alert(1)', '<iframe', '<form', '<input', 'onclick', 'javascript:'] as $part) checkEbay(!str_contains($unsafe, $part), 'Unsafe markup kept in a description: ' . $part);
+$rich = '<p>Leise <strong>und</strong> sparsam</p><ul><li>R290</li></ul><p><a href="https://example.test/datenblatt">Datenblatt</a></p>';
+checkEbay($eBay->richText($rich) === $rich, 'Allowed rich text changed: ' . $eBay->richText($rich));
+checkEbay($eBay->descriptionHtml("a < b\nc") === '<p>a &lt; b<br>c</p>' && $eBay->descriptionHtml('<p>x</p>') === '<p>x</p>' && $eBay->richText(null) === '', 'Plain text description not sanitized before it is wrapped');
+$fields = ['$description = $this->descriptionHtml($item[\'description\'])', '$ebayDescription = $this->richText($item[\'ebaydescription\'], DEEC_HtmlSanitizer::MARKETPLACE)',
+	'$shopDescription = $this->richText($item[\'shopdescription\'])', '$shopDescriptionShort = $this->richText($item[\'shopdescriptionshort\'])', '$shopDescriptionMini = $this->richText($item[\'shopdescriptionmini\'])',
+	'$this->richText($manufacturers[$item[\'manufacturerid\']][\'description\'] ?? \'\', DEEC_HtmlSanitizer::MARKETPLACE)'];
+foreach ($fields as $field) checkEbay(str_contains($lines, $field), 'A stored text enters the offer without its rich text rules: ' . $field);
+checkEbay(!preg_match('/(?:escription\w*) = \$item\[\'\w*description/i', $lines), 'A stored text is taken over unsanitized');
+
+// Marketplace texts keep tables and https pictures; unsafe markup disappears there as well.
+$table = '<table><tr><th colspan="2">Technik</th></tr><tr><td>A</td><td>B</td></tr></table><p><img src="https://cdn.example.test/a.jpg" alt="Bild"></p>';
+checkEbay($eBay->richText($table, DEEC_HtmlSanitizer::MARKETPLACE) === $table, 'Marketplace text loses its table or https picture: ' . $eBay->richText($table, DEEC_HtmlSanitizer::MARKETPLACE));
+checkEbay(!str_contains($eBay->richText($table), '<table') && !str_contains($eBay->richText($table), '<img'), 'Shop texts follow other rules than the website');
+$marketUnsafe = $eBay->richText('<table onclick="x()"><tr><td><script>alert(1)</script>A</td></tr></table><img src="http://cdn.example.test/a.jpg"><img src="data:image/png;base64,AAAA"><img src="//cdn.example.test/a.jpg"><img src="pictures/a.jpg"><a href="javascript:alert(1)">j</a><iframe></iframe>', DEEC_HtmlSanitizer::MARKETPLACE);
+checkEbay($marketUnsafe === '<table><tr><td>A</td></tr></table>j', 'Marketplace text keeps unsafe markup or a picture without https: ' . $marketUnsafe);
 
 echo 'PASS: ' . $checks . ' eBay description checks' . PHP_EOL;

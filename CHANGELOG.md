@@ -129,6 +129,10 @@ ersten Migration.
   eBay-Angeboten künftig als Text, wie schon auf der Website. Die Platzhalter der Angebotsvorlage werden in einem
   Durchgang ersetzt, so dass ein Text, der einen Platzhalter nennt, unverändert bleibt; Bildadressen können das
   Bild-Element nicht mehr verlassen.
+- eBay-Export: Beschreibungstexte gelangen nur noch bereinigt in eBay-Angebote. Skripte, eingebettete Rahmen,
+  Formulare, Ereignis-Attribute und `javascript:`-Links werden entfernt. Beschreibung und Shop-Texte folgen dabei den
+  Regeln der Website; eBay- und Herstellerbeschreibung behalten zusätzlich Tabellen und Bilder mit `https`-Adresse.
+  Bilder über `http`, `data:` oder relative Pfade außerhalb der Medienverwaltung entfallen.
 
 ## 1.2.2 – 23.12.2026
 

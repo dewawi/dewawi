@@ -35,6 +35,7 @@ check(count($schemas) >= 23, 'Editor HTML schemas were not found: ' . count($sch
 $schemas['default'] = ['type' => 'html'];
 $schemas['rich text'] = ['type' => 'html'] + DEEC_HtmlSanitizer::RICH_TEXT;
 $schemas['email history'] = ['type' => 'html'] + DEEC_HtmlSanitizer::EMAIL;
+$schemas['marketplace'] = ['type' => 'html'] + DEEC_HtmlSanitizer::MARKETPLACE;
 $styles = ['text-align', 'color', 'background-color', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'line-height', 'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
 	'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'width', 'max-width', 'height'];
 $sanitize = static fn(string $html, array $schema): string => (string)(DEEC_Filter::applyAll(['value' => $html], ['value' => $schema])['value'] ?? '');
@@ -125,6 +126,10 @@ $unsafe += [
 	'managed media external' => '<img src="https://evil.invalid/media/a.png" alt="a">',
 	'managed media traversal' => '<img src="/media/../files/secret.png" alt="a">',
 	'managed media encoded traversal' => '<img src="/media/%2e%2e/files/secret.png" alt="a">',
+	'https image plain http' => '<img src="http://evil.invalid/a.png" alt="a">',
+	'https image without host' => '<img src="https:/evil.invalid/a.png" alt="a"><img src="https:///a.png" alt="b">',
+	'https image encoded scheme' => '<img src="https&#58;//evil.invalid/a.png" alt="a"><img src="%68ttps://evil.invalid/a.png" alt="b">',
+	'https image data' => '<img src="data:image/png;base64,AAAA" alt="a"><img src="https://evil.invalid/a.png&quot; onerror=&quot;alert(1)" alt="b">',
 	'stored file link' => '<a href="/files/attachments/contacts/1/secret.pdf">f</a><a href="../files/x">g</a><a href="/library/x">h</a>',
 	'invalid utf-8' => "<p>\xff\xfe<img src=x onerror=alert(1)></p>",
 	'deep nesting' => str_repeat('<div>', 400) . '<img src=x onerror=alert(1)>' . str_repeat('</div>', 400),
@@ -159,7 +164,7 @@ foreach ($schemas as $schemaName => $schema) {
 	$attributes = $schema['allowAttribs'] ?? DEEC_HtmlSanitizer::DEFAULT_ATTRIBUTES;
 	foreach ($unsafe as $caseName => $html) {
 		$output = $sanitize($html, $schema);
-		$corpus[] = ['id' => count($corpus), 'schema' => $schemaName, 'case' => $caseName, 'input' => $html, 'output' => $output, 'managed' => !empty($schema['managedMediaOnly']), 'tags' => array_values($tags), 'attributes' => array_values($attributes)];
+		$corpus[] = ['id' => count($corpus), 'schema' => $schemaName, 'case' => $caseName, 'input' => $html, 'output' => $output, 'managed' => !empty($schema['managedMediaOnly']), 'https' => !empty($schema['httpsImages']), 'tags' => array_values($tags), 'attributes' => array_values($attributes)];
 		// Canonical markup: escaped text, allowed elements, double-quoted escaped attribute values only.
 		check(preg_match('~^(?:[^<>]|<(?:[a-z0-9]+)(?: [a-z]+="[^"<>]*")*>|</[a-z0-9]+>)*$~D', $output) === 1, "Non-canonical output for $caseName in $schemaName: $output");
 		preg_match_all('~<([a-z0-9]+)((?: [a-z]+="[^"<>]*")*)>~', $output, $elements, PREG_SET_ORDER);
@@ -176,7 +181,9 @@ foreach ($schemas as $schemaName => $schema) {
 						$variant = trim(str_replace(["\t", "\n", "\r"], '', $variant), "\x00..\x20");
 						check(!preg_match('~^[a-z][a-z0-9+.-]*:~i', $variant) || preg_match('~^(?:https?|mailto|tel):~i', $variant), "Unsafe URL in $schemaName: $caseName => $variant");
 					}
-					if ($attribute === 'src' && !empty($schema['managedMediaOnly'])) check(preg_match('~^(?:/[^/\\\\]|media/)~', $browser) && str_contains($browser, 'media/') && !str_contains(rawurldecode($browser), '..'), "Unmanaged image in $schemaName: $caseName => $browser");
+					// Marketplace texts may also show pictures whose every reading is an absolute https address with a host.
+					$https = !empty($schema['httpsImages']) && !array_filter([$browser, $references($browser), rawurldecode($browser)], static fn(string $variant): bool => !preg_match('~^https://[^/\\\\?#]+~i', $variant));
+					if ($attribute === 'src' && !empty($schema['managedMediaOnly'])) check($https || (preg_match('~^(?:/[^/\\\\]|media/)~', $browser) && str_contains($browser, 'media/') && !str_contains(rawurldecode($browser), '..')), "Unmanaged image in $schemaName: $caseName => $browser");
 				}
 				if ($attribute === 'href') check(!preg_match('~(?:^|[/\\\\])(?:\.\.|files|cache|library)(?:[/\\\\]|$)~i', rawurldecode((string)parse_url(str_replace('\\', '/', $decoded), PHP_URL_PATH))), "Link to stored files in $schemaName: $caseName => $decoded");
 				if ($attribute === 'style') foreach (explode('; ', $decoded) as $declaration) check(in_array(explode(':', $declaration)[0], $schema['allowStyles'] ?? $styles, true), "Style property not allowed in $schemaName: $caseName => $declaration");
@@ -191,7 +198,7 @@ foreach ($schemas as $schemaName => $schema) {
 		if (!in_array('class', $attributes, true)) $expected = str_replace(' class="dw-anchor"', '', $expected);
 		foreach (['h2', 'h3', 'ul', 'ol', 'li', 'span', 'img', 'a'] as $element) if (!in_array($element, $tags, true)) $expected = preg_replace('~</?' . $element . '\b[^>]*>~', '', $expected);
 		$output = $sanitize($html, $schema);
-		$corpus[] = ['id' => count($corpus), 'schema' => $schemaName, 'case' => 'legit ' . $caseName, 'input' => $html, 'output' => $output, 'managed' => !empty($schema['managedMediaOnly']), 'expected' => $expected, 'tags' => array_values($tags), 'attributes' => array_values($attributes)];
+		$corpus[] = ['id' => count($corpus), 'schema' => $schemaName, 'case' => 'legit ' . $caseName, 'input' => $html, 'output' => $output, 'managed' => !empty($schema['managedMediaOnly']), 'https' => !empty($schema['httpsImages']), 'expected' => $expected, 'tags' => array_values($tags), 'attributes' => array_values($attributes)];
 		check($output === $expected, "Legitimate $caseName changed in $schemaName:\n  $output\n  $expected");
 		check($sanitize($output, $schema) === $output, "Sanitizing legitimate $caseName again changed it in $schemaName");
 	}
@@ -200,6 +207,11 @@ foreach ($schemas as $schemaName => $schema) {
 // Rendering stored rich text applies the editor rules to existing content as well, also with images from managed media.
 $stored = '<h2 style="color: red" onclick="alert(1)">Alt</h2><p><a href="&#106avascript:alert(1)">x</a><img src="/media/a.png" alt="a"><img src="https://evil.invalid/x.png" alt="b"></p><script>alert(1)</script>';
 check(DEEC_HtmlSanitizer::sanitize($stored) === '<h2 style="color: red">Alt</h2><p>x<img src="/media/a.png" alt="a"></p>', 'Stored rich text rendering changed: ' . DEEC_HtmlSanitizer::sanitize($stored));
+// Marketplace texts keep tables and https pictures; every other policy keeps its rules for pictures from web addresses.
+$offer = '<table><tr><th colspan="2">Technik</th></tr><tr><td>A</td><td rowspan="2">B</td></tr></table><p><img src="https://cdn.example.test/a.jpg" alt="Bild"><img src="/media/a.png" alt="a"></p>';
+check(DEEC_HtmlSanitizer::sanitize($offer, DEEC_HtmlSanitizer::MARKETPLACE) === $offer, 'Marketplace text lost its table or pictures: ' . DEEC_HtmlSanitizer::sanitize($offer, DEEC_HtmlSanitizer::MARKETPLACE));
+check(DEEC_HtmlSanitizer::sanitize($offer) === 'TechnikAB<p><img src="/media/a.png" alt="a"></p>', 'Rich text rules changed for tables or web pictures: ' . DEEC_HtmlSanitizer::sanitize($offer));
+check(DEEC_HtmlSanitizer::sanitize('<img src="http://cdn.example.test/a.jpg"><img src="//cdn.example.test/a.jpg"><img src="data:image/png;base64,AAAA"><img src="pictures/a.jpg">', DEEC_HtmlSanitizer::MARKETPLACE) === '', 'Marketplace text keeps a picture without https address or managed media');
 check(DEEC_HtmlSanitizer::sanitize('') === '' && DEEC_HtmlSanitizer::sanitize('  ') === '' && DEEC_Filter::applyAll(['v' => ' '], ['v' => ['type' => 'html']])['v'] === null, 'Empty rich text changed');
 
 if (isset($argv[1])) file_put_contents($argv[1] . '/corpus.json', json_encode($corpus, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));

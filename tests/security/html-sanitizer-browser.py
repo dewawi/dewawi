@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-html-sanitizer-') as work:
     if not (Path(work) / 'corpus.json').is_file():
         raise SystemExit('Sanitizer corpus was not written')
     corpus = json.loads((Path(work) / 'corpus.json').read_text())
-    sections = ''.join(f'<section data-case="{case["id"]}" data-managed="{int(case["managed"])}">{case["output"]}</section>' for case in corpus)
+    sections = ''.join(f'<section data-case="{case["id"]}" data-managed="{int(case["managed"])}" data-https="{int(case["https"])}">{case["output"]}</section>' for case in corpus)
     page = ('<!doctype html><html><head><meta charset="utf-8"><title>Sanitizer corpus</title><script>window.hits=[];'
             'window.alert=window.prompt=window.confirm=function(m){hits.push(String(m));};window.msgbox=window.alert;'
             'addEventListener("error",function(e){if(e.message)hits.push("error: "+e.message);},true);</script></head><body>'
@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-html-sanitizer-') as work:
         # Elements and attributes of each case's schema as listed by the PHP test.
         report = driver.execute('''var schemas = arguments[0], out = [];
             document.querySelectorAll('section').forEach(function(s){
-                var problems = [], managed = s.dataset.managed === '1', allowed = new Set(schemas[s.dataset.case][0]), attributes = new Set(schemas[s.dataset.case][1]);
+                var problems = [], managed = s.dataset.managed === '1', https = s.dataset.https === '1', allowed = new Set(schemas[s.dataset.case][0]), attributes = new Set(schemas[s.dataset.case][1]);
                 s.querySelectorAll('*').forEach(function(e){
                     var tag = e.localName;
                     if (!allowed.has(tag) || e.namespaceURI !== 'http://www.w3.org/1999/xhtml') problems.push('element ' + tag);
@@ -70,7 +70,8 @@ with tempfile.TemporaryDirectory(prefix='dewawi-html-sanitizer-') as work:
                     if (tag === 'img') {
                         var src = new URL(e.getAttribute('src'), location.href);
                         if (['http:', 'https:'].indexOf(src.protocol) < 0) problems.push('src ' + src.href);
-                        if (managed && (src.origin !== location.origin || !/\\/media\\//.test(src.pathname) || /(^|\\/)\\.\\.(\\/|$)/.test(src.pathname))) problems.push('unmanaged image ' + src.href);
+                        // Marketplace texts may also show pictures from an absolute https address with a host.
+                        if (managed && !(https && src.protocol === 'https:' && src.hostname !== '') && (src.origin !== location.origin || !/\\/media\\//.test(src.pathname) || /(^|\\/)\\.\\.(\\/|$)/.test(src.pathname))) problems.push('unmanaged image ' + src.href);
                     }
                 });
                 out.push({id: +s.dataset.case, problems: problems, browser: s.innerHTML});

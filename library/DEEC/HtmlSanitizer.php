@@ -18,6 +18,14 @@ final class DEEC_HtmlSanitizer
 		'managedMediaOnly' => true,
 	];
 
+	// Offer texts for external marketplaces: rich text with tables; pictures from managed media or absolute https addresses.
+	public const MARKETPLACE = [
+		'allowTags' => [...self::DEFAULT_TAGS, 'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'],
+		'allowAttribs' => ['href', 'src', 'title', 'alt', 'class', 'id', 'style', 'width', 'height', 'colspan', 'rowspan'],
+		'managedMediaOnly' => true,
+		'httpsImages' => true,
+	];
+
 	// Display of stored email bodies: formatting, tables, links and images of signatures and templates, without classes or ids.
 	public const EMAIL = [
 		'allowTags' => ['a', 'p', 'span', 'img', 'div', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'hr', 'pre', 'code',
@@ -37,7 +45,8 @@ final class DEEC_HtmlSanitizer
 	private const STYLES = ['text-align', 'color', 'background-color', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'line-height', 'margin', 'margin-top', 'margin-right',
 		'margin-bottom', 'margin-left', 'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'width', 'max-width', 'height'];
 
-	/** @param array $policy allowTags, allowAttribs and managedMediaOnly as in the 'html' format of DEEC_Filter; allowStyles narrows or widens the CSS properties */
+	/** @param array $policy allowTags, allowAttribs and managedMediaOnly as in the 'html' format of DEEC_Filter; allowStyles narrows or widens the CSS properties;
+	 * httpsImages also keeps pictures with an absolute https address beside managed media */
 	public static function sanitize(string $html, array $policy = self::RICH_TEXT): string
 	{
 		$html = str_replace("\0", '', mb_scrub($html, 'UTF-8'));
@@ -46,6 +55,7 @@ final class DEEC_HtmlSanitizer
 			'tags' => array_intersect(array_map('strtolower', $policy['allowTags'] ?? self::DEFAULT_TAGS), self::ELEMENTS),
 			'attributes' => array_intersect(array_map('strtolower', $policy['allowAttribs'] ?? self::DEFAULT_ATTRIBUTES), self::ATTRIBUTES),
 			'managed' => !empty($policy['managedMediaOnly']),
+			'https' => !empty($policy['httpsImages']),
 			'styles' => $policy['allowStyles'] ?? self::STYLES,
 		];
 
@@ -98,7 +108,7 @@ final class DEEC_HtmlSanitizer
 			if (isset($attributes[$key]) || !in_array($key, $rules['attributes'], true)) continue;
 			if (($key === 'href' && $name !== 'a') || ($key === 'src' && $name !== 'img')) continue;
 			$value = match ($key) {
-				'href', 'src' => self::url($attribute->value, $key, $rules['managed']),
+				'href', 'src' => self::url($attribute->value, $key, $rules['managed'], $rules['https']),
 				'style' => self::style($attribute->value, $rules['styles']),
 				default => $attribute->value,
 			};
@@ -109,7 +119,7 @@ final class DEEC_HtmlSanitizer
 
 	// Checks the URL as the browser reads it (without tabs and newlines, without C0 controls and spaces at both ends),
 	// and once more entity or percent decoded for consumers that decode stored values again.
-	private static function url(string $value, string $attribute, bool $managed): ?string
+	private static function url(string $value, string $attribute, bool $managed, bool $https = false): ?string
 	{
 		$url = self::browserUrl($value);
 		if ($url === '' || ($attribute === 'href' && $url === '#')) return null;
@@ -124,6 +134,8 @@ final class DEEC_HtmlSanitizer
 		$normalized = str_replace('\\', '/', $url);
 		$path = rawurldecode((string)parse_url($normalized, PHP_URL_PATH));
 		if ($attribute === 'src' && $managed) {
+			// Every reading of the address is https and names a host; anything else must be managed media.
+			if ($https && $schemes && !array_diff($schemes, ['https']) && (string)parse_url($normalized, PHP_URL_HOST) !== '') return $url;
 			if ($scheme !== null || str_starts_with($normalized, '//')) return null;
 			$path = preg_replace('~^(?:\./)+~', '', $path);
 			if (str_contains($path, '..') || !preg_match('~^(?:/[^/?#]+)*/media/(?:[^/]+/)*[^/]+$|^media/(?:[^/]+/)*[^/]+$~D', $path)) return null;

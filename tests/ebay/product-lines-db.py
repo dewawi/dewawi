@@ -2,8 +2,10 @@
 
 Run with: python3 -B tests/ebay/product-lines-db.py (temporary MariaDB, synthetic data only).
 Each item gets only its own texts, brand and tax rate: an item without manufacturer shows no manufacturer description or
-brand of the item before it, an item without valid tax rate is not listed instead of taking the tax of the item before it (0 % is a valid rate),
-and title, SKU and attribute values reach the offer description as text."""
+brand of the item before it, an item without valid tax rate is not listed instead of taking the tax of the item before it
+(0 % is a valid rate), and title, SKU and attribute values reach the offer description as text. Stored texts pass the rich
+text rules: shop texts those of the website, eBay and manufacturer texts also keep tables and https pictures; scripts and
+event handlers never reach eBay."""
 import json
 import subprocess
 import sys
@@ -56,7 +58,10 @@ INSERT INTO item (id, catid, shopid, title, sku, price, currency, manufacturerid
   (23, 0, 0, 'Chiller 12 kW', 'CH-12', 100, 'EUR', 5, NULL, 1), (24, 0, 0, 'Chiller 15 kW', 'CH-15', 100, 'EUR', 5, 33, 1),
   (25, 0, 0, 'Kühler <b>fett</b> & leise', 'K<b>&1', 100, 'EUR', NULL, 31, 1), (26, 0, 0, 'Chiller 0 kW', 'CH-0', 100, 'EUR', NULL, 34, 1);
 INSERT INTO ebaylisting (id, accountid, itemid, clientid, listedby) VALUES (1, 3, 21, 1, 0), (2, 3, 22, 1, 0), (3, 3, 23, 1, 1), (4, 3, 24, 1, 1), (5, 3, 25, 1, 0), (6, 3, 26, 1, 0);
-INSERT INTO ebaytemplate (accountid, clientid, html, logo) VALUES (3, 1, '<div>%TITLE%</div><div>%SKU%</div><div>%MANUFACTURERDESCRIPTION%</div><div>%ADDITIONALDATA%</div>', '');
+INSERT INTO ebaytemplate (accountid, clientid, html, logo) VALUES (3, 1, '<div>%TITLE%</div><div>%SKU%</div><div>%DESCRIPTION%</div><div>%EBAYDESCRIPTION%</div><div>%SHOPDESCRIPTION%</div><div>%MANUFACTURERDESCRIPTION%</div><div>%ADDITIONALDATA%</div>', '');
+UPDATE item SET description = 'Kalt < warm\nLeise', ebaydescription = '<table onclick="x()"><tr><td>Tabelle Ozelot</td></tr></table><img src="https://cdn.example.test/e.jpg"><script>alert(1)</script>',
+  shopdescription = '<p onmouseover="x()">Shop <strong>Text</strong></p><iframe src="https://x.invalid"></iframe>' WHERE id = 21;
+UPDATE manufacturer SET description = '<p>Herstellertext Luchs</p><table><tr><td>Hersteller Tabelle</td></tr></table>' WHERE id = 5;
 INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES
   (21, 'items', 'item', 'image', '', 'big.png', 1, 1), (22, 'items', 'item', 'image', '', 'big.png', 1, 1),
   (23, 'items', 'item', 'image', '', 'big.png', 1, 1), (24, 'items', 'item', 'image', '', 'big.png', 1, 1),
@@ -76,6 +81,12 @@ INSERT INTO itematr (parentid, itemid, atrsetid, title, description, ordering, c
     check(result['listed'] == {'CH-5': '1', 'CH-9': '1', 'CH-12': '0', 'CH-15': '0', 'K<b>&1': '1', 'CH-0': '1'}, 'Listing state of items without tax rate: %s' % result['listed'])
     check('Error: no tax rate set for: CH-12' in result['log'] and 'Error: no tax rate set for: CH-15' in result['log'], 'Item without tax rate not named in the eBay log: %s' % result['log'])
     check('<td>Bauform</td><td>&lt;b&gt;Kompakt&lt;/b&gt;</td>' in lines['CH-5']['text'] and 'Bauform' not in lines['CH-9']['text'], 'Attributes not as text in their own offer: %s' % lines['CH-5'])
+    offer = lines['CH-5']['text']
+    check('<p>Kalt &lt; warm<br>Leise</p>' in offer, 'Plain description not sanitized before it became a paragraph: %s' % offer)
+    check('<table><tr><td>Tabelle Ozelot</td></tr></table><img src="https://cdn.example.test/e.jpg">' in offer and '<table><tr><td>Hersteller Tabelle</td></tr></table>' in offer, 'eBay or manufacturer text lost its table or picture: %s' % offer)
+    check('<p>Shop <strong>Text</strong></p>' in offer, 'Shop text not kept as rich text: %s' % offer)
+    for part in ['<script', 'alert(1)', 'onclick', 'onmouseover', '<iframe']:
+        check(part not in offer, 'Unsafe markup in the offer: %s' % part)
     print('PASS: %d eBay offer line checks' % checks)
 finally:
     site.close()

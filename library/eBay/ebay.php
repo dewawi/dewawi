@@ -1,5 +1,7 @@
 <?php
 
+require_once(__DIR__.'/../DEEC/HtmlSanitizer.php');
+
 // Feed generation of the eBay export; the upload is DEEC_Ebay_Sftp.
 class eBay {
 
@@ -124,13 +126,15 @@ class eBay {
 						$eBayCategory2 = $item['category2'];
 						$eBayStoreCategory1 = $item['ebaystorecategory1'];
 						$eBayStoreCategory2 = $item['ebaystorecategory2'];
-						$description = $item['description'];
-						$ebayDescription = $item['ebaydescription'];
-						$shopDescription = $item['shopdescription'];
-						$shopDescriptionShort = $item['shopdescriptionshort'];
-						$shopDescriptionMini = $item['shopdescriptionmini'];
+						// Stored texts enter the offer as rich text: the shop texts by the rules of the website, the texts written
+						// for marketplaces and by manufacturers also with tables and https pictures.
+						$description = $this->descriptionHtml($item['description']);
+						$ebayDescription = $this->richText($item['ebaydescription'], DEEC_HtmlSanitizer::MARKETPLACE);
+						$shopDescription = $this->richText($item['shopdescription']);
+						$shopDescriptionShort = $this->richText($item['shopdescriptionshort']);
+						$shopDescriptionMini = $this->richText($item['shopdescriptionmini']);
 						// Set for every item, so an item without manufacturer never shows the text of the previous one.
-						$manufacturerDescription = $item['manufacturerid'] ? ($manufacturers[$item['manufacturerid']]['description'] ?? '') : '';
+						$manufacturerDescription = $item['manufacturerid'] ? $this->richText($manufacturers[$item['manufacturerid']]['description'] ?? '', DEEC_HtmlSanitizer::MARKETPLACE) : '';
 						$length = $item['length'];
 						$width = $item['width'];
 						$height = $item['height'];
@@ -173,12 +177,6 @@ class eBay {
 
 								//Max title length 80 characters
 								if(strlen($eBayTitle) > 82) $eBayTitle = substr($eBayTitle, 0, 82);
-
-								//Create description html
-								if(strpos($description, '<p>') === false) {
-									$description = '<p>'.$description.'</p>';
-									$description = str_replace("\n", '<br>', $description);
-								}
 
 								//Create attributes table
 								$attributesHtml = $this->attributesHtml($attributes ?: []);
@@ -387,6 +385,17 @@ class eBay {
 			$html .= '<tr><td>'.$text($attribute['title']).'</td><td>'.$value.'</td></tr>';
 		}
 		return $html.'</table>';
+	}
+
+	public function richText($html, array $policy = DEEC_HtmlSanitizer::RICH_TEXT): string {
+		return DEEC_HtmlSanitizer::sanitize((string)$html, $policy);
+	}
+
+	// A description without paragraphs is plain text: sanitized first, then its lines become a paragraph.
+	public function descriptionHtml($text): string {
+		$html = $this->richText($text);
+		if(strpos($html, '<p>') === false) $html = str_replace("\n", '<br>', '<p>'.$html.'</p>');
+		return $html;
 	}
 
 	public function imageHtml(string $url): string {
