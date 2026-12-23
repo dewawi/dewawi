@@ -29,6 +29,20 @@ elif mode == 'leave':
     subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)', directory], start_new_session=True)
     print('PASS: left', directory)
 elif mode == 'hang': time.sleep(600)
+elif mode == 'orphans':
+    # Five descendants end after their parent did; the runner adopts them as subreaper and has to collect them during the run.
+    for _ in range(5):
+        subprocess.run([sys.executable, '-c', 'import subprocess, sys; subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.2)"])'])
+    time.sleep(3)
+    runner = str(os.getppid())
+    zombies = 0
+    for entry in filter(str.isdigit, os.listdir('/proc')):
+        try:
+            state, parent = open(f'/proc/{entry}/stat').read().rsplit(')', 1)[1].split()[:2]
+        except OSError:
+            continue
+        zombies += state == 'Z' and parent == runner
+    print(f'PASS: {zombies} zombies')
 elif mode == 'counted': print('PASS: 4 first checks'); print('PASS: 7 checks in all')
 elif mode == 'checks': print('step'); print('OK (3 checks)')
 elif mode == 'checks-fail': print('OK (3 checks)'); sys.exit(1)
@@ -204,6 +218,9 @@ try:
           f'The runner of a clone used locks of its own: {result.stderr[-500:]}')
 
     # What the suite leaves behind in its own process session or a session of its own, and its new directory, is removed.
+    returned, output, errors = run('python3', 'tests/stub.py', 'orphans')
+    check(returned == 0 and 'PASS: 0 zombies' in output and 'leftover_processes 0' in errors, f'Ended adopted descendants are not collected during the run: {output} {errors[-500:]}')
+
     returned, output, errors = run('python3', 'tests/stub.py', 'leave')
     left = Path(output.split('PASS: left ', 1)[1].strip()) if 'PASS: left ' in output else None
     check(returned == 0 and left and not left.exists() and 'leftover_processes 1' in errors, f'Leftovers of the run remain: {output} {errors[-500:]}')
@@ -211,4 +228,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, queue by priority and arrival, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, queue by priority and arrival, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, ended descendants collected during the run, cleanup')

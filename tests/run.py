@@ -152,6 +152,7 @@ class Run:
     def watch(self, run_dir):
         tick = 0
         while True:
+            self.reap_adopted()
             alive = self.scan()
             self.peak_procs = max(self.peak_procs, len(alive))
             self.peak_pss = max(self.peak_pss, sum(pss_kb(pid) for pid in alive))
@@ -169,6 +170,22 @@ class Run:
     def remaining(self):
         alive = self.scan()
         return [pid for pid in alive if pid != self.runner and stat(pid) and stat(pid)[2] == self.known.get(pid)]
+
+    def reap_adopted(self):
+        """Collect the adopted descendants that have ended, so a long run does not gather zombies; never the suite itself,
+        whose exit status the main thread reads."""
+        for entry in os.listdir('/proc'):
+            if not entry.isdigit() or int(entry) == self.root:
+                continue
+            try:
+                fields = Path(f'/proc/{entry}/stat').read_text().rsplit(')', 1)[1].split()
+            except (OSError, IndexError):
+                continue
+            if fields[0] == 'Z' and int(fields[1]) == self.runner:
+                try:
+                    os.waitpid(int(entry), os.WNOHANG)
+                except ChildProcessError:
+                    pass
 
     @staticmethod
     def reap():
