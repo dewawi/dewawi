@@ -315,6 +315,53 @@ def valid_ticket(ticket):
             and type(ticket.get('enqueued')) in (int, float) and ticket.get('state') in ('waiting', 'running'))
 
 
+LOCKS = ('dewawi-tests.lock', 'dewawi-tests-gate.lock', 'dewawi-tests-slot1.lock', 'dewawi-tests-slot2.lock')
+SESSION = re.compile(r'/tmp/claude-\d+/[^/]+/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)')
+SCRIPT = re.compile(r'(?<![\w./-])/?(?:[\w.-]+/)*tests/[\w./-]+\.(?:py|php|sh)$')  # only the path, not what precedes it in the word
+
+
+def lock_holders(git_dir):
+    """PID -> names of the test locks it holds, from /proc/locks; read only."""
+    inodes = {}
+    for name in LOCKS:
+        try:
+            info = os.stat(git_dir / name)
+        except OSError:
+            continue
+        inodes[(os.major(info.st_dev), os.minor(info.st_dev), info.st_ino)] = name
+    holders = {}
+    try:
+        lines = Path('/proc/locks').read_text().splitlines()
+    except OSError:
+        return holders
+    for line in lines:
+        fields = line.split()
+        if '->' in fields or len(fields) < 6:
+            continue  # a blocked request, not a held lock
+        try:
+            major, minor, inode = fields[5].split(':')
+            key, pid = (int(major, 16), int(minor, 16), int(inode)), int(fields[4])
+        except ValueError:
+            continue
+        if key in inodes:
+            holders.setdefault(pid, set()).add(inodes[key])
+    return holders
+
+
+def describe(pid):
+    """What identifies the run of a process: working directory, program and test scripts of its command line and the
+    Claude session in their paths; no other words of the command line and nothing of its environment."""
+    try:
+        cwd = os.readlink(f'/proc/{pid}/cwd')
+        words = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
+    except OSError:
+        return None
+    words = [word.decode(errors='replace') for word in words if word]
+    scripts = [match.group(0) for word in words[1:] if (match := SCRIPT.search(word))][:4]
+    session = next((match.group(1) for text in [cwd, *scripts] if (match := SESSION.search(text))), None)
+    return {'pid': pid, 'start': process_start(pid), 'cwd': cwd, 'program': os.path.basename(words[0]) if words else None, 'scripts': scripts, 'session': session}
+
+
 class Queue:
     """The tickets of the runs in dewawi-tests-queue.json: waiting ones in the order of priority and arrival, and running ones.
 
@@ -326,6 +373,9 @@ class Queue:
         self.lock = git_dir / 'dewawi-tests-queue.lock'
         self.ticket = None
         self.aged = False     # the run waited long enough to be ordered with the focus runs
+        self.tickets = []
+        self.untracked = {}   # (pid, start) -> description of a lock holder without ticket the run waited behind
+        self.observed = 0.0
 
     def same(self, ticket):
         return (ticket['pid'], ticket['start']) == (self.ticket['pid'], self.ticket['start'])
@@ -345,6 +395,7 @@ class Queue:
                 edit(tickets)
             now = time.time()
             tickets.sort(key=lambda ticket: (ticket['state'] != 'running', PRIORITIES.index(rank(ticket, now)), ticket['enqueued']))
+            self.tickets = tickets
             text = json.dumps(tickets, indent=1) + '\n'
             if text != read:
                 temporary = self.path.with_name(self.path.name + f'.{os.getpid()}')
@@ -363,6 +414,17 @@ class Queue:
         now = time.time()
         self.aged = any(self.same(ticket) and rank(ticket, now) != ticket['priority'] for ticket in waiting)
         return next((number for number, ticket in enumerate(waiting) if self.same(ticket)), len(waiting))
+
+    def observe(self, git_dir):
+        """Note, every five seconds while it is this run's turn, the processes that hold a test lock without a ticket
+        (runners before the queue, the bare flock line); only read, nothing of theirs is touched."""
+        if time.monotonic() - self.observed < 5 or len(self.untracked) >= 20:
+            return
+        self.observed = time.monotonic()
+        ticketed = {ticket['pid'] for ticket in self.tickets} | {os.getpid()}
+        for pid, names in lock_holders(git_dir).items():
+            if pid not in ticketed and (info := describe(pid)) and (pid, info['start']) not in self.untracked:
+                self.untracked[(pid, info['start'])] = info | {'locks': sorted(names)}
 
     def mark(self, **values):
         self.ticket.update(values)
@@ -386,7 +448,7 @@ def show_queue(git_dir):
     return 0
 
 
-def take_lock(git_dir, pilot, interrupted, place=lambda: 0):
+def take_lock(git_dir, pilot, interrupted, place=lambda: 0, observe=lambda: None):
     """Hold the test lock exclusively, or in a test slot shared with at most one other slot run, once it is the run's turn.
 
     While dewawi-tests-single-slot exists in the Git directory, the slot runs use slot 1 only, one after the other.
@@ -432,6 +494,8 @@ def take_lock(git_dir, pilot, interrupted, place=lambda: 0):
             if pilot and gate:
                 gate.close()
                 gate = None
+        if not position:
+            observe()
         time.sleep(0.2 if position <= 1 else 1)
 
 
@@ -483,6 +547,14 @@ def evaluate(path, since):
     waits = [entry['lock_wait_s'] for entry in runs if 'lock_wait_s' in entry]
     if waits:
         print(f'lock wait median {median(waits) / 60:.1f} min, p90 {p90(waits) / 60:.1f} min, longest {max(waits) / 60:.1f} min')
+    behind = [holder for entry in runs for holder in entry.get('untracked_holders', [])]
+    if behind:
+        print(f"{sum(1 for entry in runs if entry.get('untracked_holders'))} runs waited behind lock holders without a ticket:")
+        groups = {}
+        for holder in behind:
+            groups.setdefault((holder.get('session') or '-', holder.get('cwd') or '-'), set()).add((holder['pid'], holder.get('start')))
+        for (session, cwd), pids in sorted(groups.items(), key=lambda item: -len(item[1])):
+            print(f'  {len(pids):>3} processes  session {session}  in {cwd}')
     print(f"{'suite':52} {'alone':>5} {'beside':>6} {'s alone':>8} {'s beside':>8} {'s p90':>6} {'wait p90':>8} {'PSS MB':>7} {'disk MB':>7} {'checks':>6}  {'mariadb':16}  results")
     for suite in sorted({entry['suite'] for entry in runs}):
         own = [entry for entry in runs if entry['suite'] == suite]
@@ -580,11 +652,13 @@ def main():
 
         waited = time.monotonic()
         queue.enter(args.priority, args.pilot, command, result['commit'])
-        handles, slot = take_lock(git_dir, args.pilot, interrupted, queue.place)
+        handles, slot = take_lock(git_dir, args.pilot, interrupted, queue.place, lambda: queue.observe(git_dir))
         queue.mark(state='running', slot=slot)
         result['lock_wait_s'] = round(time.monotonic() - waited, 1)
         if queue.aged:
             result['aged_after_s'] = AGING_S
+        if queue.untracked:
+            result['untracked_holders'] = list(queue.untracked.values())
         result['slot'] = slot
         if slot:
             environment['DEWAWI_TEST_SLOT'] = str(slot)

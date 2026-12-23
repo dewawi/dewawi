@@ -198,6 +198,22 @@ try:
     check(entries.get('aged', {}).get('aged_after_s') == 1800 and 'aged_after_s' not in entries.get('normal-later', {}) and 'normal+' in shown,
           f'The aged run is not marked in the run log or --queue: {entries.get("aged")} {shown}')
 
+    # A run that waits behind a lock holder without a ticket (the bare flock line, runners before the queue) logs who it is:
+    # PID, working directory, program, test scripts and Claude session of their paths; no other command line words.
+    session = '0123abcd-4567-89ab-cdef-0123456789ab'
+    holder = subprocess.Popen(['flock', str(git_dir / 'dewawi-tests.lock'), sys.executable, '-c', 'import time; time.sleep(8)  # not-in-the-log',
+                               f'/tmp/claude-1001/project/{session}/tests/x/holder.py', 'X=not-in-the-log tests/x/other.py'], cwd=str(work))
+    time.sleep(1)
+    returned, _, errors = run('python3', 'tests/stub.py', 'pass', options=['--timeout', '30'])
+    holder.wait(timeout=30)
+    raw = (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()[-1]
+    noted = json.loads(raw).get('untracked_holders', [])
+    summary = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--summary'], capture_output=True, text=True, timeout=60).stdout
+    check(returned == 0 and [(entry['pid'], entry['program'], entry['locks'], entry['session'], entry['cwd']) for entry in noted]
+          == [(holder.pid, 'flock', ['dewawi-tests.lock'], session, str(work))] and 'not-in-the-log' not in raw
+          and noted[0]['scripts'] == [f'/tmp/claude-1001/project/{session}/tests/x/holder.py', 'tests/x/other.py']
+          and f'session {session}  in {work}' in summary, f'Lock holder without ticket not logged as expected: {noted} {summary[-500:]} {errors[-300:]}')
+
     # A waiting run whose ticket went missing puts it back and starts; entries that are no ticket are dropped, not fatal.
     blocker = queued('blocker-3', False, 'normal', '3')
     time.sleep(1)
@@ -260,4 +276,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, queue by priority and arrival, aging of normal runs, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, ended descendants collected during the run, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, queue by priority and arrival, aging of normal runs, lock holders without ticket logged, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, ended descendants collected during the run, cleanup')
