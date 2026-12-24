@@ -24,6 +24,7 @@ mode = sys.argv[1]
 if mode == 'pass': print('PASS: fine')
 elif mode == 'skip': print('PASS: part'); print('SKIP: other part')
 elif mode == 'fail': print('PASS: part'); sys.exit(3)
+elif mode == 'flaky': print('PASS: part'); sys.exit(0 if os.environ.get('STUB_FLAKY') == 'pass' else 3)
 elif mode == 'slot': print('slot', os.environ.get('DEWAWI_TEST_SLOT')); time.sleep(float(sys.argv[2]) if len(sys.argv) > 2 else 0); print('PASS: slot')
 elif mode == 'leave':
     directory = tempfile.mkdtemp(prefix='dewawi-runner-check-')
@@ -79,7 +80,7 @@ def check(condition, message):
 work = Path(tempfile.mkdtemp(prefix='dewawi-runner-'))
 try:
     shared = work / 'shared'
-    for name in ['tests/stub.py', 'tests/security/auth-http.py', 'tests/items/technical-data.py', 'tests/translations/acceptance-suites.py']:
+    for name in ['tests/stub.py', 'tests/security/repo-data.py', 'tests/security/auth-http.py', 'tests/items/technical-data.py', 'tests/translations/acceptance-suites.py']:
         (shared / name).parent.mkdir(parents=True, exist_ok=True)
         (shared / name).write_text(STUB)
     for name in ['tests/mail/run.py', 'tests/mail/timing.py']:
@@ -92,7 +93,7 @@ try:
     subprocess.run(git + ['commit', '-q', '-m', 'stub suites'], check=True)
 
     def run(*arguments, options=()):
-        result = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--timeout', '5', '--grace', '2', *options, '--', *arguments],
+        result = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--fresh', '--timeout', '5', '--grace', '2', *options, '--', *arguments],
                                 capture_output=True, text=True, timeout=120)
         return result.returncode, result.stdout, result.stderr
 
@@ -113,7 +114,7 @@ try:
 
     # The run log keeps the values of the listed variables, of other DEWAWI_* variables only their names, the check count
     # of the last PASS line and the version of the mariadbd a suite would start.
-    result = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--timeout', '5', '--', 'python3', 'tests/stub.py', 'counted'],
+    result = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--fresh', '--timeout', '5', '--', 'python3', 'tests/stub.py', 'counted'],
                             capture_output=True, text=True, timeout=120, env=dict(os.environ, TZ='Europe/Berlin', DEWAWI_RUNNER_CHECK_PASSWORD='not-in-the-log'))
     raw = (shared / '.git/dewawi-test-runs.jsonl').read_text().splitlines()[-1]
     logged = json.loads(raw)
@@ -129,7 +130,7 @@ try:
 
     # Two slot runs overlap (the queue lets the second one go within a poll); a third waits. With dewawi-tests-single-slot they use slot 1 one after the other.
     def slots(count, pause):
-        started = [subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--pilot', '--', 'python3', 'tests/stub.py', 'slot', str(pause)],
+        started = [subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--fresh', '--pilot', '--', 'python3', 'tests/stub.py', 'slot', str(pause)],
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(count)]
         return [(process.wait(timeout=120), *process.communicate()) for process in started]
     begun = time.monotonic()
@@ -166,7 +167,7 @@ try:
 
     # An exclusive run that waits for a slot run keeps later slot runs out: it starts before them, not after.
     def start(name, pilot):
-        return subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), *(['--pilot'] if pilot else []), '--', 'python3', 'tests/stub.py', 'slot', '4' if name == 'first' else '0', name],
+        return subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--fresh', *(['--pilot'] if pilot else []), '--', 'python3', 'tests/stub.py', 'slot', '4' if name == 'first' else '0', name],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     first = start('first', True)
     time.sleep(1)
@@ -180,7 +181,7 @@ try:
     # The queue lets the waiting runs start by priority, then in the order they came; --queue shows it.
     (git_dir / 'dewawi-tests-single-slot').touch()
     def queued(name, pilot, priority, pause='0'):
-        return subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--priority', priority, *(['--pilot'] if pilot else []), '--', 'python3', 'tests/stub.py', 'slot', pause, name],
+        return subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--fresh', '--priority', priority, *(['--pilot'] if pilot else []), '--', 'python3', 'tests/stub.py', 'slot', pause, name],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     processes = [queued('blocker', False, 'normal', '5')]
     for name, pilot, priority in [('normal-1', True, 'normal'), ('normal-2', True, 'normal'), ('focus', True, 'focus'), ('fix', True, 'fix'), ('acceptance', False, 'acceptance')]:
@@ -331,7 +332,7 @@ try:
     # A slot run of the mail suite leaves its wall-clock limits to tests/mail/timing.py, which follows under the ordinary lock
     # in the same copy; the call passes only if both pass. Without --pilot the mail suite checks everything itself.
     def mail(options=('--pilot',), **variables):
-        result = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--timeout', '20', '--grace', '2', *options, '--', 'python3', '-B', 'tests/mail/run.py'],
+        result = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--fresh', '--timeout', '20', '--grace', '2', *options, '--', 'python3', '-B', 'tests/mail/run.py'],
                                 capture_output=True, text=True, timeout=120, env=dict(os.environ, **variables))
         logged = [json.loads(line) for line in (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()[-2:]]
         return result.returncode, result.stdout, result.stderr, logged
@@ -349,7 +350,7 @@ try:
     returned, output, errors, logged = mail(options=(), DEWAWI_MAIL_TIMING='separate')
     check(returned == 0 and 'mail timing=- slot=-' in output and 'timing timing' not in output and 'DEWAWI_MAIL_TIMING' not in logged[1]['env'],
           f'An ordinary run of the mail suite does not check everything itself: {returned} {output}')
-    interrupted = subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--timeout', '20', '--grace', '2', '--pilot', '--', 'python3', '-B', 'tests/mail/run.py'],
+    interrupted = subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--fresh', '--timeout', '20', '--grace', '2', '--pilot', '--', 'python3', '-B', 'tests/mail/run.py'],
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=dict(os.environ, STUB_TIMING_SLEEP='30'))
     for _ in range(100):
         if any(ticket['command'].endswith('tests/mail/timing.py') and ticket['state'] == 'running' for ticket in json.loads((git_dir / 'dewawi-tests-queue.json').read_text() or '[]')):
@@ -360,11 +361,114 @@ try:
     check(returned not in (0, 77) and not any(ticket['command'].endswith('tests/mail/timing.py') for ticket in json.loads((git_dir / 'dewawi-tests-queue.json').read_text() or '[]')),
           f'A call stopped during the timing suite passed or left its ticket: {returned} {interrupted.communicate()}')
 
+    # A passing run is taken over for the same fingerprint (tree with uncommitted files, command, variables, versions,
+    # runner) for a week; anything else runs. The taken over result is logged apart and names the run it relies on.
+    def plain(*arguments, options=(), copy=None, **variables):
+        command = [sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--timeout', '5', '--grace', '2', *(['--in', str(copy)] if copy else []), *options, '--', *arguments]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120, env=dict(os.environ, **variables))
+        return result.returncode, result.stderr, len((git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines())
+    reused_log = git_dir / 'dewawi-test-reused.jsonl'
+    copy = work / 'reuse-copy'
+    subprocess.run(['git', 'clone', '-q', str(shared), str(copy)], check=True)
+    # The same tree in another copy has the same fingerprint, so start from a run of its own.
+    _, _, ran = plain('python3', 'tests/stub.py', 'checks', options=['--fresh'], copy=copy)
+    first = json.loads((git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()[-1])
+    returned, errors, now = plain('python3', 'tests/stub.py', 'checks', copy=copy)
+    taken = json.loads(reused_log.read_text().splitlines()[-1]) if reused_log.exists() else {}
+    check(returned == 0 and now == ran and 'taken over from the run of' in errors and taken.get('reused_from') == first['began_at'] and taken.get('fingerprint') == first['fingerprint'] and taken.get('checks') == 3,
+          f'A passing run with the same fingerprint is not taken over: {returned} {errors[-500:]} {taken}')
+    returned, errors, now = plain('python3', 'tests/stub.py', 'checks', options=['--fresh'], copy=copy)
+    check(returned == 0 and now == ran + 1 and 'taken over' not in errors, f'--fresh did not run the suite: {errors[-300:]}')
+    # Each difference runs the suite once; a repeat of that state is taken over.
+    for label, arguments, variables, change, undo in [
+            ('another TZ', ('checks',), {'TZ': 'Asia/Tokyo'}, None, None),
+            ('another DEWAWI_ value', ('checks',), {'DEWAWI_RUNNER_CHECK_X': '1'}, None, None),
+            ('a changed file', ('checks',), {}, lambda: (copy / 'tests/stub.py').write_text(STUB + '\n# changed\n'), lambda: (copy / 'tests/stub.py').write_text(STUB)),
+            ('an untracked file', ('checks',), {}, lambda: (copy / 'tests/new.txt').write_text('new'), lambda: (copy / 'tests/new.txt').unlink()),
+            ('another command', ('counted',), {}, None, None)]:
+        if change:
+            change()
+        _, _, before = plain('python3', 'tests/stub.py', 'pass', options=['--fresh'], copy=copy)
+        returned, errors, after = plain('python3', 'tests/stub.py', *arguments, copy=copy, **variables)
+        check(returned == 0 and after == before + 1 and 'taken over' not in errors, f'{label}: an earlier run with another fingerprint was taken over: {errors[-300:]}')
+        returned, errors, again = plain('python3', 'tests/stub.py', *arguments, copy=copy, **variables)
+        check(returned == 0 and again == after and 'taken over' in errors, f'{label}: a repeat of the same state is not taken over: {errors[-300:]}')
+        if undo:
+            undo()
+    # Each difference by itself gives another fingerprint than the first run.
+    prints = {json.loads(line)['fingerprint'] for line in (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()[ran:]}
+    check(len(prints) >= 7, f'Differences in variables, files or command do not change the fingerprint: {len(prints)}')
+    returned, errors, before = plain('python3', 'tests/stub.py', 'fail', copy=copy)
+    returned, errors, after = plain('python3', 'tests/stub.py', 'fail', copy=copy)
+    check(returned == 3 and after == before + 1, f'A failed run was taken over: {errors[-300:]}')
+    plain('python3', 'tests/security/repo-data.py', 'pass', copy=copy)
+    returned, errors, before = plain('python3', 'tests/security/repo-data.py', 'pass', copy=copy)
+    returned, errors, after = plain('python3', 'tests/security/repo-data.py', 'pass', copy=copy)
+    check(after == before + 1 and 'taken over' not in errors, f'A suite with inputs outside the copy was taken over: {errors[-300:]}')
+    # A later failure with the same fingerprint is not hidden by an earlier pass.
+    _, _, before = plain('python3', 'tests/stub.py', 'flaky', options=['--fresh'], copy=copy, STUB_FLAKY='pass')
+    plain('python3', 'tests/stub.py', 'flaky', options=['--fresh'], copy=copy, STUB_FLAKY='fail')
+    returned, errors, after = plain('python3', 'tests/stub.py', 'flaky', copy=copy, STUB_FLAKY='pass')
+    check(after == before + 2 and 'taken over' not in errors, f'A pass was taken over across a later failure with the same fingerprint: {errors[-300:]}')
+    # An acceptance run always runs.
+    plain('python3', 'tests/stub.py', 'checks', copy=copy)
+    returned, errors, before = plain('python3', 'tests/stub.py', 'checks', copy=copy)
+    returned, errors, after = plain('python3', 'tests/stub.py', 'checks', options=['--priority', 'acceptance'], copy=copy)
+    check('taken over' in plain('python3', 'tests/stub.py', 'checks', copy=copy)[1] and after == before + 1 and 'taken over' not in errors, f'An acceptance run was taken over: {errors[-300:]}')
+    # Ignored files of the copy, such as its configuration, count with their content.
+    (copy / '.gitignore').write_text('configs/site.ini\n')
+    (copy / 'configs').mkdir(exist_ok=True)
+    (copy / 'configs/site.ini').write_text('a = 1\n')
+    plain('python3', 'tests/stub.py', 'checks', options=['--fresh'], copy=copy)
+    returned, errors, before = plain('python3', 'tests/stub.py', 'checks', copy=copy)
+    check('taken over' in errors, f'A repeat with the same ignored files is not taken over: {errors[-300:]}')
+    (copy / 'configs/site.ini').write_text('a = 2\n')
+    returned, errors, after = plain('python3', 'tests/stub.py', 'checks', copy=copy)
+    check(after == before + 1 and 'taken over' not in errors, f'A run with a changed ignored configuration was taken over: {errors[-300:]}')
+    # Only a script of the copy started by its interpreter is taken over: no wrapper, inline code or path outside the copy,
+    # because what such a command reads is not in the fingerprint.
+    wrapper = work / 'outside-wrapper.sh'
+    wrapper.write_text('#!/bin/sh\nexec python3 tests/stub.py checks\n')
+    for label, arguments in [('an outside script', ('sh', str(wrapper))), ('an interpreter by its path', ('/usr/bin/python3', 'tests/stub.py', 'checks')), ('a script by its absolute path', ('python3', str(work / 'reuse-copy/../reuse-copy/tests/stub.py'), 'checks')),
+                             ('inline code', ('python3', '-c', 'import runpy, sys; sys.argv = ["tests/stub.py", "checks"]; runpy.run_path("tests/stub.py")')),
+                             ('a shell string', ('sh', '-c', 'python3 tests/stub.py checks')),
+                             ('an argument outside', ('python3', 'tests/stub.py', 'checks', str(wrapper))),
+                             ('an option value outside', ('python3', 'tests/stub.py', 'checks', f'--input={wrapper}')),
+                             ('an outside directory', ('python3', 'tests/stub.py', 'checks', '..'))]:
+        plain(*arguments, copy=copy)
+        returned, errors, before = plain(*arguments, copy=copy)
+        returned, errors, after = plain(*arguments, copy=copy)
+        check(after == before + 1 and 'taken over' not in errors, f'{label}: the run was taken over: {returned} {errors[-300:]}')
+    # Nor is a run whose variables bring in inputs beside the copy: an overlay directory is read before the copy's own tree.
+    overlay = work / 'overlay'
+    (overlay / 'library').mkdir(parents=True)
+    (overlay / 'library/x.php').write_text('<?php // 1\n')
+    plain('python3', 'tests/stub.py', 'checks', copy=copy, DEWAWI_TEST_OVERLAY=str(overlay))
+    (overlay / 'library/x.php').write_text('<?php // 2\n')
+    for variables in ({'DEWAWI_TEST_OVERLAY': str(overlay)}, {'DEWAWI_RUNNER_CHECK_INPUT': f'{work}{os.pathsep}x'}, {'PYTHONPATH': 'tests'}):
+        returned, errors, before = plain('python3', 'tests/stub.py', 'checks', copy=copy, **variables)
+        returned, errors, after = plain('python3', 'tests/stub.py', 'checks', copy=copy, **variables)
+        check(after == before + 1 and 'taken over' not in errors, f'{sorted(variables)}: a run with inputs beside the copy through a variable was taken over: {errors[-300:]}')
+    # A pilot run is taken over like any other: the slot it got is not part of the fingerprint.
+    # A state of its own, so only the pilot run can be taken over.
+    (copy / 'tests/pilot.txt').write_text('pilot')
+    plain('python3', 'tests/stub.py', 'checks', options=['--fresh', '--pilot'], copy=copy)
+    returned, errors, after = plain('python3', 'tests/stub.py', 'checks', options=['--pilot'], copy=copy)
+    check('taken over' in errors, f'A repeat of a pilot run is not taken over: {errors[-300:]}')
+    (copy / 'tests/pilot.txt').unlink()
+    # Older than a week, the run is not taken over.
+    returned, errors, before = plain('python3', 'tests/stub.py', 'checks', options=['--fresh'], copy=copy)
+    lines = (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()
+    old = json.loads(lines[-1]); old['ended_at'] -= 8 * 24 * 3600
+    (git_dir / 'dewawi-test-runs.jsonl').write_text('\n'.join(lines[:-1] + [json.dumps(old)]) + '\n')
+    returned, errors, after = plain('python3', 'tests/stub.py', 'checks', copy=copy)
+    check(returned == 0 and after == before + 1 and 'taken over' not in errors, f'A run older than a week was taken over: {errors[-300:]}')
+
     # The runner of a test copy cloned from the shared checkout waits for the locks of the shared checkout and logs there.
     clone = work / 'clone'
     subprocess.run(['git', 'clone', '-q', str(shared), str(clone)], check=True)
     logged = len((git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines())
-    result = subprocess.run([sys.executable, '-B', str(clone / 'tests/run.py'), '--in', str(clone), '--timeout', '5', '--', 'python3', 'tests/stub.py', 'pass'], capture_output=True, text=True, timeout=120)
+    result = subprocess.run([sys.executable, '-B', str(clone / 'tests/run.py'), '--fresh', '--in', str(clone), '--timeout', '5', '--', 'python3', 'tests/stub.py', 'pass'], capture_output=True, text=True, timeout=120)
     check(result.returncode == 0 and len((git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()) == logged + 1 and not (clone / '.git' / 'dewawi-tests.lock').exists(),
           f'The runner of a clone used locks of its own: {result.stderr[-500:]}')
 
@@ -379,4 +483,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, slot count file, queue by priority and arrival, aging of normal runs also beside runners without aging, lock holders without ticket logged, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, the timing suite after a slot run of the mail suite, ended descendants collected during the run, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, slot count file, queue by priority and arrival, aging of normal runs also beside runners without aging, lock holders without ticket logged, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, the timing suite after a slot run of the mail suite, passing runs taken over by fingerprint, never past a later failure, for acceptance, with changed ignored files or with paths outside the copy, ended descendants collected during the run, cleanup')

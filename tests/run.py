@@ -27,6 +27,7 @@ The runner (see tests/README.md):
 import argparse
 import ctypes
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -42,6 +43,7 @@ from pathlib import Path
 
 TMP = Path('/tmp')
 RUN_LOG = 'dewawi-test-runs.jsonl'
+REUSE_LOG = 'dewawi-test-reused.jsonl'
 # Suites that measure times or concurrency; they run only under the ordinary, exclusive lock (tests/README.md).
 SERIAL = ('tests/security/auth-http.py', 'tests/security/tenant-access-http.py', 'tests/security/csrf-http.py',
           'tests/security/session-http.py', 'tests/security/route-canonical-http.py', 'tests/items/technical-data.py',
@@ -50,6 +52,13 @@ SERIAL = ('tests/security/auth-http.py', 'tests/security/tenant-access-http.py',
 # A slot run of the mail suite leaves its wall-clock limits to the serial timing suite, which the runner then starts
 # itself in the same copy (tests/README.md); the call fails unless both pass.
 MAIL_SUITE, MAIL_TIMING = 'tests/mail/run.py', ['python3', '-B', 'tests/mail/timing.py']
+# A passing result is taken over for an identical fingerprint for at most a week and never across a year (tests/README.md).
+REUSE_S = 7 * 24 * 3600
+# Suites that read inputs outside the copy are never taken over, and only a script of the copy started by its interpreter is.
+NO_REUSE = ('tests/security/repo-data.py',)
+INTERPRETERS, INTERPRETER_FLAGS = ('python3', 'php'), ('-B', '-I', '-u', '-n')
+# Further variables that change how PHP, Python and the browser run; the fingerprint keeps their values.
+TOOL_ENVIRONMENT = ('PHPRC', 'PHP_INI_SCAN_DIR', 'PYTHONPATH', 'PLAYWRIGHT_BROWSERS_PATH', 'TMPDIR')
 OWN_DIR = re.compile(r'/tmp/(dewawi-[A-Za-z0-9._-]+)')
 # Variables that change what a suite tests; the run log keeps their values. Of the other DEWAWI_* variables it keeps the
 # names only, because some of them carry passwords or key files.
@@ -595,6 +604,112 @@ def evaluate(path, since):
     return 0
 
 
+def output_of(command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=30).stdout.strip().splitlines()[0]
+    except (OSError, IndexError, subprocess.SubprocessError):
+        return None
+
+
+def plain_script(copy, command):
+    """Whether the command is a script of the copy started by its interpreter, with no inline code and no word, also not
+    the value of --option=value, naming an existing path outside the copy. Only such runs are taken over: what a wrapper
+    or inline code reads beside the copy is not in the fingerprint."""
+    words = list(command)
+    if not words or words[0] not in INTERPRETERS:
+        return False
+    rest = words[1:]
+    while rest and rest[0].startswith('-'):
+        if rest.pop(0) not in INTERPRETER_FLAGS:
+            return False
+    if not rest or os.path.isabs(rest[0]) or not (copy / rest[0]).is_file() or copy not in (copy / rest[0]).resolve().parents:
+        return False
+    for word in rest:
+        for candidate in {word, word.split('=', 1)[-1]}:
+            path = Path(candidate) if os.path.isabs(candidate) else copy / candidate
+            if candidate and os.path.lexists(path) and path.resolve() != copy and copy not in path.resolve().parents:
+                return False
+    return True
+
+
+def plain_environment(copy, environment):
+    """Whether no variable brings in inputs beside the copy: no overlay or other test root, no Python path or PHP ini, and
+    no other recorded or DEWAWI_* value naming an existing path outside the copy. The MariaDB installation is in the
+    fingerprint by its version, TMPDIR is a place to work, not an input."""
+    if any(environment.get(name) for name in ('DEWAWI_TEST_OVERLAY', 'DEWAWI_TEST_ROOT', 'PYTHONPATH', 'PHPRC', 'PHP_INI_SCAN_DIR')):
+        return False
+    for name, value in environment.items():
+        if name in ('DEWAWI_MARIADB_TEST_BASEDIR', 'TMPDIR') or not (name in ENVIRONMENT + TOOL_ENVIRONMENT or name.startswith('DEWAWI_')):
+            continue
+        for candidate in [part for item in value.split(os.pathsep) for part in {item, item.split('=', 1)[-1]}]:
+            if os.path.isabs(candidate) and os.path.lexists(candidate) and Path(candidate).resolve() != copy and copy not in Path(candidate).resolve().parents:
+                return False
+    return True
+
+
+def changed_files(copy):
+    """The uncommitted, untracked and ignored files of the copy except vendor and Python caches, with both names of a rename."""
+    fields = subprocess.run(['git', 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored=matching', '--', '.', ':!vendor'],
+                            cwd=copy, capture_output=True, check=True).stdout.split(b'\0')
+    names = set()
+    while fields:
+        field = fields.pop(0)
+        if len(field) > 3:
+            names.add(field[3:].decode(errors='surrogateescape'))
+            if field[0:1] in b'RC' or field[1:2] in b'RC':
+                names.add(fields.pop(0).decode(errors='surrogateescape'))
+    return sorted(name for name in names if '__pycache__' not in Path(name).parts and not name.endswith('.pyc'))
+
+
+def fingerprint(copy, command, environment):
+    """What decides the result of a run: the tree of the copy with its uncommitted and untracked files, its tags, the vendor
+    packages, the command, the variables, the versions of MariaDB, PHP, Apache, Python, Chromium and chromedriver and the
+    runner itself. Until tests/suites.json names the input paths of a suite, the whole tree counts."""
+    files = changed_files(copy)
+    present = [name for name in files if os.path.isfile(copy / name) and not os.path.islink(copy / name)]
+    hashes = subprocess.run(['git', 'hash-object', '--stdin-paths'], cwd=copy, input='\n'.join(present), capture_output=True, text=True, check=True).stdout.split() if present else []
+    work = dict(zip(present, hashes))
+    installed = copy / 'vendor/composer/installed.json'
+    parts = {
+        'tree': git('rev-parse', 'HEAD^{tree}', cwd=copy),
+        'changed': [[name, work.get(name, os.readlink(copy / name) if os.path.islink(copy / name) else 'deleted'), os.access(copy / name, os.X_OK)] for name in files],
+        'vendor': hashlib.sha256(installed.read_bytes()).hexdigest() if installed.is_file() else None,
+        'command': command,
+        'env': {name: environment[name] for name in ENVIRONMENT + TOOL_ENVIRONMENT if name in environment},
+        # The slot is given by the runner and says nothing about the tested state.
+        'other_env': {name: hashlib.sha256(environment[name].encode()).hexdigest() for name in sorted(environment) if name.startswith('DEWAWI_') and name not in ENVIRONMENT + ('DEWAWI_TEST_SLOT',)},
+        'mariadb': mariadb_version(environment),
+        'php': output_of(['php', '-v']),
+        'php_setup': hashlib.sha256(b''.join(subprocess.run(['php', *option], capture_output=True, timeout=30).stdout for option in (['-m'], ['-r', 'echo serialize(ini_get_all(null, false));']))).hexdigest() if shutil.which('php') else None,
+        'chromium': output_of(['chromium', '--version']),
+        'chromedriver': output_of(['chromedriver', '--version']),
+        'apache': output_of(['apache2', '-v']),
+        'python': output_of(['python3', '--version']),
+        'tags': hashlib.sha256(subprocess.run(['git', 'show-ref', '--tags'], cwd=copy, capture_output=True).stdout).hexdigest(),
+        'runner': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+    }
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
+
+
+def reusable(git_dir, print_, now):
+    """The last run with this fingerprint if it passed, in the last week and the same year; a later failure is never hidden."""
+    try:
+        lines = (git_dir / RUN_LOG).read_text().splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if entry.get('fingerprint') == print_ and not entry.get('reused_from'):
+            ended = entry.get('ended_at', 0)
+            if entry.get('status') == 'PASS' and now - ended <= REUSE_S and time.localtime(ended).tm_year == time.localtime(now).tm_year:
+                return entry
+            return None
+    return None
+
+
 def coupled(args, command):
     """The slot run of the mail suite without its wall-clock limits, then the timing suite under the ordinary lock in the same copy."""
     shared = args.shared.resolve()
@@ -610,7 +725,7 @@ def coupled(args, command):
         if (shared / 'vendor').is_dir():
             (copy / 'vendor').symlink_to(shared / 'vendor')
     options = ['--shared', str(shared), '--in', str(copy), '--timeout', str(args.timeout), '--grace', str(args.grace), '--priority', args.priority]
-    options += [flag for flag, value in (('--keep', args.keep),) if value]
+    options += [flag for flag, value in (('--keep', args.keep), ('--fresh', args.fresh)) if value]
     options += [item for option, value in (('--report', args.report), ('--log', args.log)) if value for item in (option, str(value))]
     runner = [sys.executable, '-B', str(Path(__file__).resolve())]
     child = None
@@ -647,6 +762,7 @@ def main():
     parser.add_argument('--summary', metavar='SINCE', nargs='?', const='', help='evaluate the shared run log (optionally from date YYYY-MM-DD) and exit')
     parser.add_argument('--priority', choices=PRIORITIES, default='normal', help='place in the queue: acceptance (release acceptance only), fix (a necessary correction), focus (the sessions coordination names as current priority) or normal')
     parser.add_argument('--queue', action='store_true', help='show the running and waiting runs and exit')
+    parser.add_argument('--fresh', action='store_true', help='run the suite even if a passing run with the same fingerprint can be taken over')
     parser.add_argument('--coupled', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -708,6 +824,7 @@ def main():
         result['env'] = {name: environment[name] for name in ENVIRONMENT if name in environment}
         result['env_names'] = sorted(name for name in os.environ if name.startswith('DEWAWI_') and name not in ENVIRONMENT)
         result['mariadb'] = mariadb_version(environment)
+        result['fingerprint'] = fingerprint(copy, command, environment)
         program = command[0]
         target = copy / program if '/' in program else shutil.which(program, path=environment['PATH'])
         if not target or not os.path.isfile(target) or not os.access(target, os.X_OK):
@@ -715,6 +832,13 @@ def main():
             print(f'run: cannot start {program} in {copy}; start a script with its interpreter, e.g. -- python3 -B tests/x/y.py', file=sys.stderr, flush=True)
             return 126
 
+        # An acceptance run always runs; so do commands other than a plain script of the copy and suites reading beside it.
+        fresh = args.fresh or args.priority == 'acceptance' or not plain_script(copy.resolve(), command) or not plain_environment(copy.resolve(), environment) or any(os.path.normpath(word).endswith(NO_REUSE) for word in command)
+        earlier = None if fresh else reusable(git_dir, result['fingerprint'], time.time())
+        if earlier:
+            result.update(exit=0, reused_from=earlier['began_at'], reused_commit=earlier['commit'], at=round(time.time(), 1), checks=earlier.get('checks'))
+            print(f'run: PASS taken over from the run of {time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(earlier["began_at"]))} at {earlier["commit"][:8]} with the same fingerprint {result["fingerprint"][:12]}; --fresh runs it again', file=sys.stderr, flush=True)
+            return 0
         waited = time.monotonic()
         queue.enter(args.priority, args.pilot, command, result['commit'])
         handles, slot = take_lock(git_dir, args.pilot, interrupted, queue.place, lambda: queue.observe(git_dir))
@@ -734,6 +858,8 @@ def main():
         ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0)  # PR_SET_CHILD_SUBREAPER, see Run
         usage = resource.getrusage(resource.RUSAGE_CHILDREN)
         began = time.monotonic()
+        # The copy may have changed while the run waited; the log names the state that is tested.
+        result['fingerprint'] = fingerprint(copy, command, environment)
         result['began_at'] = round(time.time(), 1)
         try:
             suite = subprocess.Popen(command, cwd=copy, env=environment, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -795,7 +921,12 @@ def main():
             result['closing'] = marks['format']
         if marks['checks'] is not None:
             result['checks'] = marks['checks']
-        result['status'], code = rating(result, marks)
+        result['status'], code = ('PASS', 0) if result.get('reused_from') else rating(result, marks)
+        if result.get('reused_from'):
+            # A taken over result is no run: it goes to its own log, which names the run it relies on.
+            with (git_dir / REUSE_LOG).open('a') as log:
+                fcntl.flock(log, fcntl.LOCK_EX)
+                log.write(json.dumps({key: result[key] for key in ('command', 'commit', 'fingerprint', 'reused_from', 'reused_commit', 'at', 'checks', 'priority', 'pilot')}) + '\n')
         if args.report:
             with args.report.open('a') as report:
                 report.write(json.dumps(result) + '\n')
