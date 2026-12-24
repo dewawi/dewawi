@@ -1,0 +1,52 @@
+{
+  "allowManagedPermissionRulesOnly": true,
+  "allowManagedHooksOnly": true,
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "allow": [
+      "Bash(/usr/local/lib/dewawi/commit-reviewed.sh *)"
+    ],
+    "ask": [
+      "Bash(git push)",
+      "Bash(git push *)",
+      "Bash(git * push)",
+      "Bash(git * push *)",
+      "Bash(git tag *)",
+      "Bash(git * tag *)",
+      "Bash(git merge *)",
+      "Bash(git * merge *)",
+      "Bash(git reset *)",
+      "Bash(git * reset *)",
+      "Bash(git clean *)",
+      "Bash(git * clean *)",
+      "Bash(git branch -D *)",
+      "Bash(git branch --delete *)",
+      "Bash(git * branch -D *)",
+      "Bash(git commit *--amend*)",
+      "Bash(git * commit *--amend*)",
+      "Bash(git update-ref *)",
+      "Bash(git * update-ref *)",
+      "Bash(git filter-branch *)",
+      "Bash(git filter-repo *)",
+      "Bash(git * filter-branch *)",
+      "Bash(git rebase *)",
+      "Bash(git * rebase *)",
+      "Bash(/usr/bin/git *)",
+      "Edit(//home/ai-dev/work/dewawi/configs/version.php)"
+    ],
+    "deny": [
+      "Edit(//usr/local/lib/dewawi/**)",
+      "Edit(//etc/claude-code/**)",
+      "Edit(//home/ai-dev/.claude/settings.json)",
+      "Edit(//home/ai-dev/work/dewawi/.claude/**)",
+      "Edit(//home/ai-dev/.bashrc)",
+      "Edit(//home/ai-dev/.profile)",
+      "Edit(//home/ai-dev/.bash_profile)",
+      "Edit(//home/ai-dev/.gitconfig)",
+      "Edit(//home/ai-dev/work/dewawi/.git/**)",
+      "Edit(//home/ai-dev/work/dewawi-coordination/.git/**)",
+      "Edit(//home/ai-dev/.claude/shell-snapshots/**)",
+      "Edit(//home/ai-dev/.bash_login)"
+    ]
+  }
+}

@@ -102,6 +102,10 @@ ersten Migration eröffnet.
   wird nicht mehr angezeigt und kann gelöscht werden. eBay-Export und DEWAWI-Shop sind nicht betroffen. <!-- betrieb -->
 - eBay > Protokoll: Die alten, nur über die Adresse erreichbaren Such-, Anlege-, Bearbeitungs- und Kopierfunktionen
   der Protokollseite sind entfernt; sie waren nicht nutzbar. Die Protokollanzeige bleibt unverändert. <!-- betrieb -->
+- Geprüfte Commits: `tools/dev/commit-reviewed.sh` führt den Commit-Lock mechanisch aus (Patch-SHA-256, leerer
+  Index, Baumvergleich, Schreibfenster aus `fenster.json`, Vergleich und Tausch auf `master`), damit eine
+  Berechtigungsregel genau diesen Aufruf statt `git commit` erlauben kann. Einrichtung durch den Benutzer und Grenzen
+  in [tools/dev/README.md](tools/dev/README.md). <!-- intern -->
 
 ### Fehlerbehebungen
 
