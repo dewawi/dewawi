@@ -67,7 +67,13 @@ def run(c):
     check(request('/ordinary-write')[0] == 200, 'Baseline preparation paused the application')
     sql('DELETE FROM tenant_fixture WHERE id=99', database)
     # Database mode asks for no historical attestation and stores none (tools/updates/DATABASE.md).
-    post('run', dict(evidence(), historical='0'))
+    baseline = dict(evidence(), historical='0'); post('run', baseline)
+    # Outside the verified browser branches (tools/updates/DATABASE.md) the baseline is registered through the approved command.
+    version = sql('SELECT VERSION()'); release = tuple(map(int, version.split('-')[0].split('.')))
+    if not (release[:2] == (10, 5) and release[2] >= 29 or release[:2] == (10, 11) and release[2] >= 14):
+        check(not sql("SHOW TABLES LIKE 'dewawi_schema_migration'", database) or sql('SELECT COUNT(*) FROM dewawi_schema_migration', database) == '0', 'Baseline ran over HTTP on '+version)
+        result = subprocess.run(['php', str(source/'tools/update-hosting.php'), '--config='+str(source/'configs/database.ini'), '--environment=production', '--command=execute', '--request='+baseline['job']], capture_output=True, text=True)
+        check(result.returncode == 0, 'Supervised baseline registration failed: '+result.stdout+result.stderr)
     check(sql("SELECT COUNT(*) FROM dewawi_system_update WHERE id LIKE 'approval:%' AND (JSON_EXISTS(payload,'$.historical') OR JSON_EXISTS(payload,'$.historical_reference'))", database) == '0', 'Database mode stored historical claims')
     check(sql('SELECT migration_id FROM dewawi_schema_migration', database) == 'baseline/1.1.8', 'Baseline ran feature SQL')
     check(request('/ordinary-write')[0] == 200, 'Baseline completion did not release writes')

@@ -141,6 +141,17 @@ def run(c):
     bad = dict(data); del bad['backup']; bad['backup[]'] = 'not a scalar'; post('run',bad,409)
     check(not sql("SHOW TABLES LIKE 'db_marker'", c['database']), 'Missing approval/write pause or invalid optional reference permits SQL')
     other = c['client'](); otherdata=fields('prepare',agent=other); post('run',dict(data,csrf=otherdata['csrf']),403,agent=other)
+    # Browser execution is limited to the verified 10.5.29+/10.11.14+ branches (tools/updates/DATABASE.md); other supported
+    # servers must route the same plan to the terminal, which completes it. The browser checks below need such a branch.
+    version = sql('SELECT VERSION()'); release = tuple(map(int, version.split('-')[0].split('.')))
+    if not (release[:2] == (10, 5) and release[2] >= 29 or release[:2] == (10, 11) and release[2] >= 14):
+        reason = re.search(r"'UPDATES_DB_REASON_SERVER' => '([^']*)'", (source/'languages/de_DE/admin/updates.php').read_text())[1]
+        body = html.unescape(get())
+        check('<p><strong>Ausführung im Browser</strong></p>' not in body and reason in body, 'Server '+version+' not routed to the terminal')
+        technical(data)
+        check(sql("SHOW TABLES LIKE 'db_marker'",c['database'])=='db_marker' and writable(), 'Terminal route on '+version+' incomplete')
+        print('SKIP: browser execution on MariaDB '+version+' (only 10.5.29+/10.11.14+); terminal route verified')
+        return
     saved = fields('cancel'); post('run',data)
     check(sql("SHOW TABLES LIKE 'db_marker'",c['database'])=='db_marker','Catalog SQL not executed')
     check(sql("SELECT status FROM dewawi_schema_migration WHERE migration_id LIKE '%001-test.sql'",c['database'])=='completed','M1 completion absent')
