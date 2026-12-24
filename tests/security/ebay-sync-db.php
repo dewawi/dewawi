@@ -128,8 +128,12 @@ foreach ([[1, 7, 'own-seller', 0], [2, 9, 'foreign-seller', 0], [3, 7, 'own-seco
 }
 // The own item type carries a second-order SQL payload that previously selected the foreign price rule.
 insert($pdo, 'item', ['id' => 101, 'clientid' => 7, 'catid' => 0, 'shopid' => 0, 'sku' => 'OWN-101', 'title' => 'Own item Größe', 'description' => 'Own description', 'price' => 10, 'taxid' => 1, 'manufacturerid' => 1, 'type' => 'stockItem") OR clientid = 9 -- ']);
+// Quotes after a backslash and plain quotes in item texts, as eBay reads the article file (RFC 4180).
+foreach ([[108, 'QUOTE-108', 'Kabel 3/4\\" "Profi"', 'Gewinde 1\\" und "Hinweis"'], [109, 'QUOTE-109', 'Ventil "Standard"', 'Ohne "Backslash"']] as [$id, $sku, $title, $description]) {
+	insert($pdo, 'item', ['id' => $id, 'clientid' => 7, 'catid' => 0, 'shopid' => 0, 'sku' => $sku, 'title' => $title, 'description' => $description, 'price' => 10, 'taxid' => 1, 'manufacturerid' => 1, 'type' => 'stockItem']);
+}
 insert($pdo, 'item', ['id' => 201, 'clientid' => 9, 'catid' => 0, 'shopid' => 0, 'sku' => 'FOREIGN-201', 'title' => 'Foreign secret item', 'description' => 'Foreign description', 'price' => 99, 'taxid' => 2, 'manufacturerid' => 2, 'type' => 'stockItem']);
-foreach ([[101, 7, 'Own colour grün'], [201, 9, 'Foreign attribute']] as [$itemId, $clientId, $value]) {
+foreach ([[101, 7, 'Own colour grün'], [201, 9, 'Foreign attribute'], [108, 7, 'Quote detail'], [109, 7, 'Quote detail']] as [$itemId, $clientId, $value]) {
 	insert($pdo, 'itematr', ['parentid' => 0, 'itemid' => $itemId, 'atrsetid' => 0, 'title' => 'Detail', 'description' => $value, 'clientid' => $clientId]);
 	insert($pdo, 'media', ['parentid' => $itemId, 'module' => 'items', 'controller' => 'item', 'type' => 'image', 'url' => 'product.png', 'clientid' => $clientId]);
 }
@@ -140,7 +144,7 @@ foreach ([[1, 7, 19, 'Own brand'], [2, 9, 7, 'Foreign brand'], [3, 12, 7, 'Child
 }
 insert($pdo, 'pricerule', ['clientid' => 9, 'itemtype' => 'stockItem', 'priority' => 1, 'activated' => 1]);
 // Listings: own, foreign, own row pointing to a foreign item, foreign row for the own item, second own account, child rows.
-foreach ([[1, 1, 101, 7], [2, 2, 201, 9], [3, 1, 201, 7], [4, 2, 101, 9], [5, 3, 101, 7], [6, 6, 101, 12], [7, 6, 201, 12]] as [$id, $accountId, $itemId, $clientId]) {
+foreach ([[1, 1, 101, 7], [2, 2, 201, 9], [3, 1, 201, 7], [4, 2, 101, 9], [5, 3, 101, 7], [6, 6, 101, 12], [7, 6, 201, 12], [8, 1, 108, 7], [9, 1, 109, 7]] as [$id, $accountId, $itemId, $clientId]) {
 	insert($pdo, 'ebaylisting', ['id' => $id, 'accountid' => $accountId, 'itemid' => $itemId, 'clientid' => $clientId]);
 }
 $listings = static fn(): array => $pdo->query('SELECT id, listedby, modified FROM ebaylisting ORDER BY id')->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
@@ -240,6 +244,21 @@ check(!preg_match('/FOREIGN|Foreign/', $csv) && !str_contains(file_get_contents(
 $rows = array_map('str_getcsv', array_filter(explode("\n", $csv)));
 $line = array_values(array_filter($rows, static fn(array $row): bool => in_array('OWN-101', $row, true)))[0] ?? [];
 check(in_array('11.9', $line, true) && in_array('Own brand', $line, true), 'Own listing price or brand changed (foreign price rule or tax rate applied)');
+// An RFC 4180 reader gets every field back unchanged: a quote after a backslash is doubled like any other quote.
+$handle = fopen($app . '/files/ebay/7/0/7/product-own-seller.csv', 'r');
+fgetcsv($handle, null, ',', '"', '');
+$read = [];
+while (($row = fgetcsv($handle, null, ',', '"', '')) !== false) $read[$row[0]] = $row;
+fclose($handle);
+// Article lines are shorter than the header; all of them have the same number of fields.
+$width = count($read['OWN-101'] ?? []);
+foreach ($read as $sku => $row) check($width > 0 && count($row) === $width, 'Article file line split into a different number of fields: ' . $sku . ' ' . count($row) . '/' . $width);
+$eBay = new eBay(7);
+// The title is written as entered; the listing template of the account (<h1>%TITLE%</h1>) escapes it as HTML.
+foreach (['QUOTE-108' => 'Kabel 3/4\\" "Profi"', 'QUOTE-109' => 'Ventil "Standard"'] as $sku => $title) {
+	check(($read[$sku][2] ?? null) === $title && ($read[$sku][3] ?? null) === '<h1>' . $eBay->text($title) . '</h1>', 'Title or listing text changed in the article file: ' . $sku . ' ' . json_encode(array_slice($read[$sku] ?? [], 0, 4)));
+}
+check(str_contains($csv, ',"Ventil ""Standard""",'), 'Plain quotes no longer written as before');
 check(!class_exists('phpseclib3\\Net\\SFTP', false) && !class_exists('phpseclib\\Net\\SFTP', false), 'Sync loaded an SFTP client');
 $log = file_get_contents($work . '/general.log');
 check(str_contains($log, 'ebaylisting') && str_contains($log, 'Execute') && !str_contains($log, 'ebay-probe'), 'Database query log unavailable or injected value executed');
