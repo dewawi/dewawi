@@ -1504,8 +1504,11 @@ Rückmeldung nötig*); the message shows the area *KI-Hinweis* with a summary, t
 (reply and urgency), a next step, a deadline quoted literally from the message and *Bitte am
 Original prüfen*. Unclear values are marked as such. The filters *KI · Dringend*, *KI · Rückmeldung
 nötig*, *KI-Kategorie* and *KI-Prüfung* (under *Weitere Filter*: *KI · Noch nicht geprüft*, *KI ·
-Prüfung ausstehend*, *KI · Prüfung fehlgeschlagen*) combine with all other filters and with *Alle als
-gelesen markieren*. The AI never answers, writes drafts, books appointments, promises anything or
+Prüfung ausstehend*, *KI · Prüfung fehlgeschlagen*, *KI · Manuell prüfen (nicht an die KI gesendet)*,
+*KI · Geprüft*) combine with all other filters and with *Alle als gelesen markieren*. *Manuell prüfen*
+lists the messages never sent to the AI and without a result (credentials, text only in an
+attachment, no text of their own, unreadable text): a person checks them; no check of existing
+messages takes them again. The AI never answers, writes drafts, books appointments, promises anything or
 changes messages, read state, processing state, assignments, folders, attachments or the IMAP
 server; summaries stay German in both languages, a language switch requests nothing.
 
@@ -1861,7 +1864,9 @@ progress only.
   *Jetzt prüfen* on a queued message or one waiting for a retry checks it next, as a requested
   check outside the share.
 - **Progress and stop.** The list shows *geprüft*, *ausstehend*, *übersprungen* (moved, removed or
-  stopped) and *fehlgeschlagen*, and why it waits (today's share used, pause, no share with this
+  stopped) and *fehlgeschlagen*; messages the check did not send to the AI are counted on their own
+  (*nicht an die KI gesendet … bitte selbst prüfen*, with a link to *KI · Manuell prüfen*), not as
+  checked. It also shows why it waits (today's share used, pause, no share with this
   daily limit). Failures are grouped by what happened, each with what helps: the AI service was
   unavailable or busy for a while (`timeout`, `network`, `tls`, `ratelimit`, `server`, `unclear`,
   `expired`: checking again usually succeeds), its access was refused (`auth`: inform the

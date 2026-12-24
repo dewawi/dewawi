@@ -293,6 +293,9 @@ allbody = editor.get('/mail/index?all=1')[1]
 check(offered(allbody) and offered(allbody)[2] >= 60 and 'Umfang: alle ungeprüften Nachrichten in den Posteingängen, die Sie bearbeiten dürfen, über alle Seiten.' in allbody,
       'All inboxes offer the start over the inboxes the user may edit')
 check('dw-mail-bulk' not in editor.get(f'/mail/index?mailbox={box}&aistate=failed')[1], 'Not for a selection without failed checks')
+body = editor.get(f'/mail/index?mailbox={box}&aistate=manual')[1]
+check('Treffer: 1' in body and f'/mail/index/message/id/{MANUAL}' in body and 'dw-mail-bulk' not in body and 'aistate=manual' in re.search(r'href="([^"]*/mail/index/message/id/\d+[^"]*)"', body).group(1),
+      'Not sent to the AI: only that message, with the filter kept in its link, and no check offered for it')
 status, body, _ = editor.get(f'/mail/index?mailbox={SBOX}&unread=1&page=2')
 check(status == 200 and offered(body)[2] == 55 and 'Seite 2 von 2' in body and 'Treffer: 55' in body and 'die ungeprüften Nachrichten der aktuellen Treffer im Posteingang „Bestand“' in body
       and 'name="unread" value="1"><input type="hidden" name="upto"' in body, 'Filter over two pages: the start covers all 55 hits, not the page')
@@ -385,9 +388,9 @@ bulk_script = r'''
 '''
 bulk_texts = {'de_DE': {'progress': '0 von 54 geprüft · 54 ausstehend', 'stop': 'Restliche Prüfung beenden', 'offer': 'Ungeprüfte Nachrichten mit KI prüfen', 'start': 'Prüfung starten (5)',
                         'scope': 'Umfang: alle ungeprüften Nachrichten im Posteingang „Bestand“', 'cost': 'API-Kosten',
-                        'states': 'Alle|KI · Noch nicht geprüft|KI · Prüfung ausstehend|KI · Prüfung fehlgeschlagen|KI · Geprüft'},
+                        'states': 'Alle|KI · Noch nicht geprüft|KI · Prüfung ausstehend|KI · Prüfung fehlgeschlagen|KI · Manuell prüfen (nicht an die KI gesendet)|KI · Geprüft'},
               'en_US': {'progress': '0 of 54 checked · 54 pending', 'stop': 'Stop the remaining check', 'offer': 'Check unchecked messages with AI', 'start': 'Start check (5)',
-                        'scope': 'Scope: all unchecked messages in the inbox “Bestand”', 'cost': 'API costs', 'states': 'All|AI · Not yet checked|AI · Check pending|AI · Check failed|AI · Checked'}}
+                        'scope': 'Scope: all unchecked messages in the inbox “Bestand”', 'cost': 'API costs', 'states': 'All|AI · Not yet checked|AI · Check pending|AI · Check failed|AI · Check manually (not sent to the AI)|AI · Checked'}}
 for locale, text in bulk_texts.items():
     for width in [1280, 390]:
         (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:1500px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'

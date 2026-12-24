@@ -701,6 +701,7 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 		</ul>
 		<?php if ($filter['aistate'] !== 'failed'): ?><p><a href="<?php echo $e($url($placeParam + ['aistate' => 'failed'])); ?>" data-mail-bulk-failed><?php echo $e($this->translate('MAIL_AI_BULK_FAILED_SHOW')); ?></a></p><?php endif; ?>
 		<?php endif; ?>
+		<?php if ($progress['manual']): ?><p data-mail-bulk-manual><?php echo $e(sprintf($this->translate('MAIL_AI_BULK_MANUAL'), $progress['manual'])); ?><?php if ($filter['aistate'] !== 'manual'): ?> <a href="<?php echo $e($url($placeParam + ['aistate' => 'manual'])); ?>"><?php echo $e($this->translate('MAIL_AI_BULK_MANUAL_SHOW')); ?></a><?php endif; ?></p><?php endif; ?>
 		<?php if ($progress['skipped']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_BULK_SKIPPED_NOTE')); ?></p><?php endif; ?>
 		<?php if ($bulk['canwork'] && $progress['state'] === 'active' && $progress['remaining'] > 0): ?>
 		<?php echo $bulkForm('bulkstop'); ?><button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_AI_BULK_STOP')); ?></button></form>

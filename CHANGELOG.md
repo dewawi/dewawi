@@ -116,6 +116,9 @@ ersten Migration eröffnet.
   erledigen*, *Senden und warten bis* (Wiedervorlage nach drei Werktagen, änderbar) oder *Nur senden*. Empfänger,
   Absender und Betreff sind die der normalen Antwort; neue Empfänger werden genannt. Würde die Folgeaktion
   abgelehnt, wird nichts gesendet ([E-Mail-Posteingang](docs/mail-inbox.md#answering-in-the-list)).
+- E-Mail-Posteingang: Nachrichten, die nie an die KI gesendet wurden (zum Beispiel wegen Zugangsdaten oder Text nur
+  im Anhang), haben im Filter *KI-Prüfung* einen eigenen Zustand *Manuell prüfen*. Die Prüfung vorhandener Nachrichten
+  zählt sie getrennt statt als geprüft und führt direkt zu ihnen ([E-Mail-Posteingang](docs/mail-inbox.md#ai-hints-e41)).
 - Artikelliste: Ein neuer Filter *Hersteller* schränkt die Liste wie Marke, Baureihe und Status ein. Die Auswahl
   „ausgewählte Artikel“ bzw. „alle Treffer des Filters“ wird für Sammelbearbeitung und Produktdatenexport auf dem
   Server mit derselben Filterlogik neu ermittelt, einschließlich Unterkategorien, nur im eigenen Mandanten.

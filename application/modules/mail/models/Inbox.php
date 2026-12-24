@@ -22,7 +22,7 @@ class Mail_Model_Inbox
 	public const WORK_ACTIONS = ['take', 'done', 'reopen', 'release', 'assign'];
 	// State of the AI check of a message: never checked (or its check was dropped), queued, waiting or running, failed, a
 	// result that is not being checked again.
-	public const AI_STATES = ['unchecked', 'pending', 'failed', 'checked'];
+	public const AI_STATES = ['unchecked', 'pending', 'failed', 'manual', 'checked'];
 	// Failures a check of existing messages leaves as they are: the service refused the message itself (requested again
 	// only one by one on its page).
 	public const BULK_KEPT = ['refused', 'request'];
@@ -226,7 +226,8 @@ class Mail_Model_Inbox
 	 * Normalized list filter from request values; invalid values are ignored. work: messages of shared mailboxes that are
 	 * open, in progress by this user (mine), done or without a processing state (none); empty for all messages.
 	 * aiurgent, aireply, aicategory: messages with an AI hint that is urgent, needs a reply or has this category.
-	 * aistate: messages of shared mailboxes with hints shown whose check is in this state (AI_STATES).
+	 * aistate: messages of shared mailboxes with hints shown whose check is in this state (AI_STATES; manual: never sent to
+	 * the AI, for example because of credentials or text only in an attachment, and so without a result: to check by a person).
 	 * view: open, tidy or single (VIEWS, INBOX lists only); since: messages that arrived after this user's last review; group: one
 	 * tidy group (mailbox.kind.key, as tidy() names it) of the tidy view.
 	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, work: string, aiurgent: bool, aireply: bool, aicategory: string, aistate: string, view: string, since: bool, group: string}
@@ -335,13 +336,15 @@ class Mail_Model_Inbox
 			if ($filter['aicategory'] !== '') $select->where('ai.category = ?', $filter['aicategory']);
 		}
 		// State of the check: never checked or dropped without a result (no work item to show), pending (also queued, also
-		// a repeated check of a result), failed, or a result not being checked again.
+		// a repeated check of a result), failed, not sent to the AI and without a result (manual), or a result not being
+		// checked again.
 		if ($filter['aistate'] !== '') {
 			if (!Mail_Service_Ai::enabled($this->clientId)) $select->where('0 = 1');
 			$select->where($this->aiReleased())->where("b.aimode <> 'off'");
 			$join = 'ais.clientid = m.clientid AND ais.mailmessageid = m.id';
 			if ($filter['aistate'] === 'unchecked') $select->joinLeft(['ais' => 'mailai'], $join, [])->where("ais.id IS NULL OR ais.state = 'discarded' AND ais.checked IS NULL");
 			elseif ($filter['aistate'] === 'checked') $select->join(['ais' => 'mailai'], $join, [])->where('ais.checked IS NOT NULL')->where("ais.state NOT IN ('queued', 'waiting', 'running')");
+			elseif ($filter['aistate'] === 'manual') $select->join(['ais' => 'mailai'], $join, [])->where("ais.state = 'manual' AND ais.checked IS NULL");
 			else $select->join(['ais' => 'mailai'], $join, [])->where('ais.state IN (?)', $filter['aistate'] === 'pending' ? ['queued', 'waiting', 'running'] : ['failed']);
 		}
 		// Since the last review this user finished: opening, retrieving and colleagues' work do not move it.
@@ -1656,10 +1659,11 @@ class Mail_Model_Inbox
 
 	/**
 	 * Progress of the active checks of existing messages of these mailboxes, otherwise of the last ones ended within seven
-	 * days: processed (result or manual check), remaining (queued, waiting, running), skipped (dropped: stopped, or no
+	 * days: processed (with a result), manual (not sent to the AI, to be checked by a person), remaining (queued, waiting,
+	 * running), skipped (dropped: stopped, or no
 	 * longer allowed when its turn came) and failed, the failures by group (FAILURE_GROUPS: what happened and what helps),
 	 * and why the remaining ones wait (none: no share with this daily limit, limit: the share of today's limit is used, paused).
-	 * @return array{state: string, total: int, processed: int, remaining: int, skipped: int, failed: int, failures: array<string, int>, finished: ?string, delay: ?string}|null
+	 * @return array{state: string, total: int, processed: int, manual: int, remaining: int, skipped: int, failed: int, failures: array<string, int>, finished: ?string, delay: ?string}|null
 	 */
 	private function bulkProgress(array $mailboxIds): ?array
 	{
@@ -1686,8 +1690,8 @@ class Mail_Model_Inbox
 		$remaining = ($counts['queued'] ?? 0) + ($counts['waiting'] ?? 0) + ($counts['running'] ?? 0);
 		$total = array_sum(array_map('intval', array_column($bulks, 'total')));
 		// Messages no longer linked to the check (deleted, or detached by a later check of existing messages) are shown as such.
-		return ['state' => $active ? 'active' : (in_array('stopped', array_column($bulks, 'state'), true) ? 'stopped' : 'done'), 'total' => $total, 'processed' => ($counts['done'] ?? 0) + ($counts['manual'] ?? 0),
-			'remaining' => $remaining, 'skipped' => $counts['discarded'] ?? 0, 'failed' => $counts['failed'] ?? 0, 'failures' => $failures, 'unknown' => max(0, $total - array_sum($counts)),
+		return ['state' => $active ? 'active' : (in_array('stopped', array_column($bulks, 'state'), true) ? 'stopped' : 'done'), 'total' => $total, 'processed' => $counts['done'] ?? 0,
+			'manual' => $counts['manual'] ?? 0, 'remaining' => $remaining, 'skipped' => $counts['discarded'] ?? 0, 'failed' => $counts['failed'] ?? 0, 'failures' => $failures, 'unknown' => max(0, $total - array_sum($counts)),
 			'finished' => $active ? null : $bulks[0]['finished'], 'delay' => $active && $remaining ? Mail_Service_AiWorker::delay($this->db, $this->clientId, true) : null];
 	}
 

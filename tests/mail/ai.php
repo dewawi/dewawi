@@ -254,6 +254,11 @@ $inbox(1551)->analyse($cred, false); $inbox(1551)->analyse($att, false);
 $fake->sent = [];
 $result = $worker()->run(fn() => $fake);
 check($fake->sent === [] && $job($cred)['state'] === 'manual' && $job($cred)['error'] === 'credentials' && $job($att)['state'] === 'manual' && $result['manual'] === 2 && $result['calls'] === 0, 'Manual check without any transfer');
+// Not sent to the AI: a state of its own, never unchecked, failed or checked, and nothing to check again in bulk.
+$inState = static fn(string $state) => array_map('intval', array_column($inbox(1551)->messages($info, 1, Mail_Model_Inbox::filter(['aistate' => $state]), new DateTimeZone('UTC'))['rows'], 'id'));
+check(array_intersect([$cred, $att], $inState('manual')) === [$cred, $att] && !array_intersect([$cred, $att], [...$inState('unchecked'), ...$inState('failed'), ...$inState('checked'), ...$inState('pending')])
+	&& !array_diff($inState('manual'), array_map('intval', $db->fetchCol("SELECT mailmessageid FROM mailai WHERE state = 'manual' AND checked IS NULL"))) && Mail_Model_Inbox::bulkKind(['aistate' => 'manual']) === null
+	&& !Mail_Model_Inbox::invalidFilter(['aistate' => 'manual']), 'Not sent to the AI: in the filter of its own only, no check of existing messages for it');
 // Re-checks before the transfer: request done, left the INBOX, mode off, requester without permission
 $db->update('mailbox', ['aimode' => 'auto'], ['id = ?' => $info]);
 $doneRequest = $import($info, 'Schon erledigt');
@@ -734,7 +739,7 @@ check($db->fetchRow("SELECT workstate, workuserid, folder FROM mailmessage WHERE
 check(fails(fn() => $inbox(1551)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_AI_BULK_NONE' && fails(fn() => $inbox(1552)->bulkStart($stockBox, null, [], $utc, $offer['upto'], $offer['digest'])) === 'MAIL_AI_BULK_NONE'
 	&& $jobs("state = 'queued'") === 26 && $bulks() === 1, 'A double click or a second editor queues nothing twice');
 $offer = $inbox(1551)->bulkOffer($stockBox, null, [], $utc);
-check($offer['count'] === 1 && $offer['progress'] === ['state' => 'active', 'total' => 26, 'processed' => 0, 'remaining' => 26, 'skipped' => 0, 'failed' => 0, 'failures' => [], 'unknown' => 0, 'finished' => null, 'delay' => null]
+check($offer['count'] === 1 && $offer['progress'] === ['state' => 'active', 'total' => 26, 'processed' => 0, 'manual' => 0, 'remaining' => 26, 'skipped' => 0, 'failed' => 0, 'failures' => [], 'unknown' => 0, 'finished' => null, 'delay' => null]
 	&& $inbox(1551)->messages($stockBox, 1, Mail_Model_Inbox::filter(['aistate' => 'pending']), $utc)['total'] === 26, 'Progress, the pending filter and the later arrival as the only unchecked one');
 check($inbox(1554)->bulkOffer($stockBox, null, [], $utc)['progress']['remaining'] === 26, 'Readers see the progress');
 $hint = $inbox(1552)->hint($inbox(1552)->message($existing[20]));
@@ -770,6 +775,11 @@ check($result['calls'] === 1 && $job($foreign)['state'] === 'done' && $job($stal
 $release(50, 10);
 $result = $worker()->run(fn() => $fake);
 check($result['calls'] === 8 && $jobs("state = 'queued'") === 11 && $jobs("origin = 'bulk' AND state = 'failed'") === 0 && $progress()['processed'] === 15, 'After the day change the queue continues, also after more than 24 hours');
+// A message of the check found unsuitable (here: set so) is not counted as checked but on its own, to be checked by a person.
+$doneOne = $db->fetchRow("SELECT id, state, error, checked FROM mailai WHERE bulkid IS NOT NULL AND mailboxid = ? AND state = 'done' AND bulkstate IS NULL ORDER BY id LIMIT 1", [$stockBox]);
+$db->update('mailai', ['state' => 'manual', 'error' => 'credentials', 'checked' => null], ['id = ?' => $doneOne['id']]);
+check($progress()['processed'] === 14 && $progress()['manual'] === 1 && $progress()['total'] === 26, 'Not sent to the AI: counted on its own, not as checked: ' . json_encode($progress()));
+$db->update('mailai', ['state' => $doneOne['state'], 'error' => $doneOne['error'], 'checked' => $doneOne['checked']], ['id = ?' => $doneOne['id']]);
 
 // Stop: the remaining queue is dropped; new arrivals, requested checks and results stay.
 $db->query('DELETE FROM mailaiusage');
