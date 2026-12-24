@@ -3,11 +3,13 @@ $this->title = $this->translate('CONTACTS_IMPORT_TITLE');
 $this->headTitle($this->title);
 echo $this->Messages();
 $preview = $this->importPreview ?? null;
+// A preview that can be confirmed keeps confirming as its one main action; uploading another file stays one click away.
+$confirmable = $preview && !$preview['errors'] && ($preview['counts']['new'] + $preview['counts']['update'] + $preview['counts']['duplicate']) > 0;
 $result = $this->importResult ?? null;
 ?>
 
 <p><?php echo $this->escape($this->translate('CONTACTS_IMPORT_DESCRIPTION')); ?></p>
-<p><strong><?php echo $this->escape($this->translate('CONTACTS_IMPORT_SUPPORTED_HEADERS')); ?></strong></p>
+<p><?php echo $this->escape($this->translate('CONTACTS_IMPORT_SUPPORTED_HEADERS')); ?></p>
 
 <?php if (!empty($this->importError)) : ?>
 	<div class="dw-alert dw-alert--danger" role="alert">
@@ -25,17 +27,6 @@ $result = $this->importResult ?? null;
 		)); ?>
 	</div>
 <?php endif; ?>
-
-<form id="upload" class="dw-filter-card dw-filter-card__body" enctype="multipart/form-data" action="" method="post">
-	<input type="hidden" name="import_action" value="preview">
-	<?php $this->form->getElement('file')->setDescription(sprintf($this->translate('CONTACTS_IMPORT_MAX_FILE_SIZE'), ini_get('upload_max_filesize'))); ?>
-	<?php echo $this->FormField($this->form->getElement('file')); ?>
-	<div class="dw-form-row">
-		<?php echo $this->FormField($this->form->getElement('separator'), 'dw-field--col-4'); ?>
-		<?php echo $this->FormField($this->form->getElement('tagid'), 'dw-field--col-4'); ?>
-	</div>
-	<div class="dw-toolbar__main"><?php echo $this->FormField($this->form->getElement('submit')); ?></div>
-</form>
 
 <?php if ($preview) : ?>
 	<h3><?php echo $this->escape($this->translate('CONTACTS_IMPORT_PREVIEW_TITLE')); ?></h3>
@@ -103,9 +94,24 @@ $result = $this->importResult ?? null;
 
 	<form action="" method="post" class="dw-contact-import-actions">
 		<input type="hidden" name="token" value="<?php echo $this->escape($this->importToken ?? ''); ?>">
-		<?php if (!$preview['errors'] && ($preview['counts']['new'] + $preview['counts']['update'] + $preview['counts']['duplicate']) > 0) : ?>
-			<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_IMPORT_CONFIRM'), 'icon' => false], ['type' => 'submit', 'name' => 'import_action', 'value' => 'confirm', 'class' => 'dw-btn']); ?>
+		<?php if ($confirmable) : ?>
+			<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_IMPORT_CONFIRM'), 'icon' => false], ['type' => 'submit', 'name' => 'import_action', 'value' => 'confirm', 'class' => 'dw-btn dw-btn--primary']); ?>
 		<?php endif; ?>
 		<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('CONTACTS_IMPORT_CANCEL'), 'icon' => false], ['type' => 'submit', 'name' => 'import_action', 'value' => 'cancel', 'class' => 'dw-btn']); ?>
 	</form>
 <?php endif; ?>
+
+<?php if ($preview) : ?><details class="dw-contact-import-upload"<?php if (!$confirmable) echo ' open'; ?>>
+	<summary><?php echo $this->escape($this->translate('CONTACTS_IMPORT_UPLOAD_OTHER')); ?></summary>
+<?php endif; ?>
+<form id="upload" class="dw-filter-card dw-filter-card__body" enctype="multipart/form-data" action="" method="post">
+	<input type="hidden" name="import_action" value="preview">
+	<?php $this->form->getElement('file')->setDescription(sprintf($this->translate('CONTACTS_IMPORT_MAX_FILE_SIZE'), ini_get('upload_max_filesize'))); ?>
+	<?php echo $this->FormField($this->form->getElement('file')); ?>
+	<div class="dw-form-row">
+		<?php echo $this->FormField($this->form->getElement('separator'), 'dw-field--col-4'); ?>
+		<?php echo $this->FormField($this->form->getElement('tagid'), 'dw-field--col-4'); ?>
+	</div>
+	<div class="dw-toolbar__main"><?php echo $this->FormField($this->form->getElement('submit')); ?></div>
+</form>
+<?php if ($preview) : ?></details><?php endif; ?>

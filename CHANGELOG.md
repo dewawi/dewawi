@@ -29,6 +29,8 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Kontaktimport: In der Vorschau ist *Import bestätigen* die eine hervorgehobene Aktion; eine andere Datei lässt sich
+  darunter über *Andere Datei hochladen* einlesen, das bei einer Vorschau mit Fehlern gleich geöffnet ist.
 - E-Mail-Posteingang: *Was ist offen?* hat die Gruppe *Rückmeldung prüfen*. Sie zeigt Nachrichten bekannter
   Kontakte ohne KI-Ergebnis, auf die nach einem Arbeitstag (8 Stunden, Mo–Fr 8–16 Uhr) noch keine Antwort bekannt
   ist, unabhängig vom Alter, bis sie beantwortet, erledigt oder verschoben sind; gesendet, benachrichtigt oder

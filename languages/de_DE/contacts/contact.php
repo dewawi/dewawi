@@ -62,6 +62,7 @@
 	'CONTACTS_IMPORT_PREVIEW_TITLE' => 'Importvorschau',
 	'CONTACTS_IMPORT_CONFIRM' => 'Import bestätigen',
 	'CONTACTS_IMPORT_CANCEL' => 'Vorschau verwerfen',
+	'CONTACTS_IMPORT_UPLOAD_OTHER' => 'Andere Datei hochladen',
 	'CONTACTS_IMPORT_MAX_FILE_SIZE' => 'Maximale Dateigröße: %s',
 	'CONTACTS_IMPORT_LINE' => 'Zeile',
 	'CONTACTS_IMPORT_STATUS' => 'Status',
