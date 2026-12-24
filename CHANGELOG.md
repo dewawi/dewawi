@@ -196,6 +196,8 @@ ersten Migration eröffnet.
 
 ### Fehlerbehebungen
 
+- Zusammenhang auf Vorgangs-, Beleg- und Aufgabenseiten: Auf dem Smartphone ragen die Abschnitte nicht mehr
+  rechts über den Rahmen des Blocks hinaus; jeder Abschnitt nutzt die verfügbare Breite.
 - Artikelimport (CSV): Ein Text mit einem Backslash direkt vor einem Anführungszeichen, etwa `C:\"Daten\"`, wird beim
   Einlesen einer von DEWAWI geschriebenen CSV-Datei nicht mehr verfälscht. CSV-Dateien anderer Programme, die
   Anführungszeichen mit einem Backslash statt durch Verdoppeln maskieren (nicht RFC 4180), lehnt die Vorschau an

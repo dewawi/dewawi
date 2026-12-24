@@ -856,8 +856,11 @@ echo json_encode($result);""")
             check(state and state['open'] and state['notes'] == 1 and state['first'] == 1, f'{label}: block or notes field missing: {state}')
             check(state['overflow'] <= 0, f'{label}: horizontal overflow {state["overflow"]}')
             check(all(word.lower() in state['text'].lower() for word in words[locale]), f'{label}: texts {state["text"][:400]}')
-            # Each entry of the open emails in the case stays on the page with its link, rank and count. (At 390 px every
-            # section of the block is wider than the block itself, minmax(280px) of the grid; reported, not part of this check.)
+            # Every section stays inside the block, also at 390 px where the block is narrower than 280 px.
+            sections = js("var b = document.querySelector('[data-document-context]').getBoundingClientRect(); return Array.from(document.querySelectorAll('.dw-document-context__section'))"
+                          ".filter(function (s) { return s.offsetWidth > 0; }).map(function (s) { var r = s.getBoundingClientRect(); return [s.getAttribute('data-document-context-section'), Math.round(r.left - b.left), Math.round(b.right - r.right)]; })")
+            check(sections and all(left >= 0 and right >= 0 for _, left, right in sections), f'{label}: sections leave the block {sections}')
+            # Each entry of the open emails in the case stays on the page with its link, rank and count.
             entries = js("return Array.from(document.querySelectorAll('[data-document-context-section=casematters] li')).map(function (li) { var r = li.getBoundingClientRect(), b = li.closest('[data-document-context]').getBoundingClientRect();"
                          " return {inside: r.left >= 0 && r.right <= window.innerWidth, badge: !!li.querySelector('.dw-badge'), link: !!li.querySelector('a[href]'), item: [Math.round(r.left), Math.round(r.right)], block: [Math.round(b.left), Math.round(b.right)]}; })")
             layout.append((label, entries))
