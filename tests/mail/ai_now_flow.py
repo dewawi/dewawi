@@ -392,6 +392,7 @@ echo json_encode(['box' => $box, 'messages' => $ids, 'access' => $access, 'today
   check(doc().querySelector('[data-mail-reply-suggest-sending]').textContent.includes(WRITING)&&formOne.hidden,'Status shown, no second request offered');
   load=loaded(two);two.src=PATH;await load;
   check(two.contentDocument.querySelector('#mail-reply-suggest[data-mail-reply-suggest-poll]'),'The second window shows it is being written');
+  await fetch('/ai-release');
   await until(()=>doc().querySelector('[data-mail-reply-suggest]'),'the suggestion in the first window');
   check(one.contentWindow.kept===1,'No reload of the first window');
   check(doc().querySelector('[data-mail-reply-suggest]').textContent.includes(TEXT),'The suggestion is shown');
@@ -409,7 +410,8 @@ echo json_encode(['box' => $box, 'messages' => $ids, 'access' => $access, 'today
     for locale, writing, text in [('de_DE', 'Vorschlag wird geschrieben', 'vielen Dank'), ('en_US', 'Writing the suggestion', 'vielen Dank')]:
         for width in [1280, 390]:
             message = M[12 + browsers.pop(0)]
-            standin({'status': 'ok', 'delay': 1.5})
+            # Held until the second window showed that it is being written, however long loading takes on a busy machine.
+            standin({'status': 'ok', 'hold': True})
             path = f'/mail/index/message/id/{message}?actor=3451&tenant=1&locale={locale}'
             (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><pre id="result">PENDING</pre><iframe id="one" style="width:%dpx;height:1300px;border:0"></iframe><iframe id="two" style="width:%dpx;height:400px;border:0"></iframe><script>%s</script>'
                                              % (width, width, flow_script.replace('PATH', json.dumps(path)).replace('WRITING', json.dumps(writing)).replace('TEXT', json.dumps(text))))

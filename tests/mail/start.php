@@ -6,12 +6,16 @@
 // case without a check, a failed check and a done mail. Checks the order of the open view, a later deadline apart from
 // the due ones, the first matters of the start view, the number per rank against exactly the messages behind it,
 // findability over all pages, private reminders, rights (reader, other tenant, administrator without membership) and the
-// cost of the start view (queries and time) on the large stock. Results: JSON on stdout, then PASS. Nothing reaches a network.
+// cost of the start view (queries and time) on the large stock; the time limits are
+// skipped when DEWAWI_MAIL_TIMING is exactly "separate" (tests/mail/timing.py checks them alone). Results: JSON on stdout, then PASS. Nothing reaches a network.
 require __DIR__ . '/bootstrap.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
 $checks = 0;
 function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
+// The wall-clock limits run in tests/mail/timing.py, alone on the machine, when tests/run.py says so (exactly "separate");
+// the query bounds always run here.
+$timed = getenv('DEWAWI_MAIL_TIMING') !== 'separate';
 
 $db = Mail_Model_Database::adapter();
 $now = gmdate('Y-m-d H:i:s');
@@ -347,7 +351,8 @@ $measure = ['stock' => 20000, 'new' => 400, 'stock_seconds' => $stocked, 'start_
 	'page_9' => $profile(static fn() => $inbox(4401)->messages(null, 9, Mail_Model_Inbox::rest([], null), $berlin)), 'search' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['q' => 'Vorgang 12345'], $berlin))];
 // Queries do not grow with the rows shown: no query per row.
 check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 25 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
-check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
+if ($timed) check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
+else echo "timing: runs in tests/mail/timing.py\n";
 echo json_encode($measure) . "\n";
 // Share of the rank "Rückmeldung prüfen" in the start view, measured only (no limit): the same view in the same run
 // without it, for the same user without the view of contacts, which leaves the rank out of every query and changes
@@ -401,7 +406,8 @@ $response = ['answered' => $answered, 'count' => ($ranks[6] ?? 0) - $before, 'co
 	'open_view' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['view' => 'open'], $berlin)), 'start_view' => $profile($start), 'plan' => $plan];
 $page = $inbox(4401)->messages(null, 1, Mail_Model_Inbox::filter(['view' => 'open', 'rank' => 'response']), $berlin);
 check($answered >= 3000 && $response['count'] === 20000 - $answered && (int)$page['total'] === ($ranks[6] ?? 0) && count($page['rows']) === 50, 'Every unanswered old mail of a known contact is a response to check, counted exactly and paged: ' . json_encode($response));
-check($response['count_ms'] < 5000 && $response['rank_page_1']['ms'] < 5000 && $response['rank_page_200']['ms'] < 5000 && $response['start_view']['ms'] < 8000 && $response['rank_page_1']['queries'] <= 3,
+check($response['rank_page_1']['queries'] <= 3, 'Bounded queries on 20,000 old mails of known contacts: ' . json_encode($response));
+if ($timed) check($response['count_ms'] < 5000 && $response['rank_page_1']['ms'] < 5000 && $response['rank_page_200']['ms'] < 5000 && $response['start_view']['ms'] < 8000,
 	'In time on 20,000 old mails of known contacts: ' . json_encode($response));
 echo json_encode($response) . "\n";
 echo json_encode(['response_share' => ['answers' => $answered], 'start_view' => $responseShare()]) . "\n";

@@ -6,6 +6,8 @@ require __DIR__ . '/ai_standin.php';
 // otherwise left to the worker the checks run themselves: no request ever reaches a provider.
 Zend_Registry::set(Mail_Service_Ai::PROVIDERS, is_file($work . '/ai-standin.json') ? MailAiStandIn::factory($work) : null);
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+// A browser check releases a held stand-in answer (ai_standin.php "hold") once it saw the state while it is written.
+if ($path === '/ai-release') { touch($work . '/ai-release'); http_response_code(204); exit; }
 // Any request for these paths proves that untrusted content reached the network or executed.
 if (preg_match('#^/(track|xss|remote)#', $path)) { file_put_contents($work . '/leaks.log', $path . "\n", FILE_APPEND); http_response_code(204); exit; }
 if (preg_match('#^/(?:css|js|library/jQuery|library/TinyMCE|images)/#', $path)) {

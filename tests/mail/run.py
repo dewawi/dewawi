@@ -1,6 +1,9 @@
 """Run inbox, IMAP and compose checks with a disposable MariaDB, synthetic loopback IMAP and SMTP servers (nothing is relayed), a loopback PHP fixture and headless Chromium only.
 
-With --performance, only the synthetic worker measurement (tests/mail/performance.php) runs on the same fixture."""
+With --performance, only the synthetic worker measurement (tests/mail/performance.php) runs on the same fixture. With
+--timing, only the start view with its time limits runs (tests/mail/start.php after the base fixture of inbox.php, which
+creates the tenant). With DEWAWI_MAIL_TIMING=separate, which only tests/run.py sets, the full run leaves those limits to
+tests/mail/timing.py, which tests/run.py then runs alone."""
 from pathlib import Path
 import hashlib
 import json
@@ -23,6 +26,7 @@ signal.signal(signal.SIGTERM, signal.default_int_handler)
 
 root = Path(__file__).resolve().parents[2]
 performance = '--performance' in sys.argv[1:]
+timing = '--timing' in sys.argv[1:]
 work = Path(tempfile.mkdtemp(prefix='dewawi-mail-'))
 server = web = imap = smtp = None
 try:
@@ -113,6 +117,10 @@ try:
     env = dict(os.environ, DEWAWI_MAIL_TEST=str(work), DEWAWI_MAIL_REMOTE=address)
     if performance:
         raise SystemExit(subprocess.run(['php', str(root/'tests/mail/performance.php')], env=env).returncode)
+    if timing:
+        env.pop('DEWAWI_MAIL_TIMING', None)
+        subprocess.run(['php', str(root/'tests/mail/inbox.php')], check=True, env=env)
+        raise SystemExit(subprocess.run(['php', str(root/'tests/mail/start.php')], env=env).returncode)
     subprocess.run(['php', str(root/'tests/mail/inbox.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/imap.php')], check=True, env=env)
     subprocess.run(['php', str(root/'tests/mail/sync.php')], check=True, env=env)
@@ -248,6 +256,9 @@ try:
     subprocess.run(['python3', '-B', str(root/'tests/mail/erp_app_http.py')], check=True)
     subprocess.run(['python3', '-B', str(root/'tests/mail/links_restore.py')], check=True)
     subprocess.run(['python3', '-B', str(root/'tests/mail/ai_migration.py')], check=True)
+    # Not a pass of its own: evidence naming only this run must not miss that the time limits run elsewhere.
+    if os.environ.get('DEWAWI_MAIL_TIMING') == 'separate':
+        print('timing not checked here: run tests/mail/timing.py')
 finally:
     for service in [web, smtp, imap, server]:
         if service:
