@@ -622,13 +622,32 @@ class Mail_IndexController extends Zend_Controller_Action
 				if ($script) return $this->json(['ok' => false, 'state' => 'changed', 'message' => $this->view->translate($one ? 'MAIL_ROW_MOVE_' . strtoupper(substr($notice, 5)) : 'MAIL_NOTICE_' . strtoupper($notice))]);
 				return $this->back(['action' => 'index'] + $context + ['notice' => $notice]);
 			}
-			$this->inbox()->moveNow($job['mailbox']);
+			$this->moveNow($job['mailboxes'] ?? [$job['mailbox']]);
 		} catch (Exception $exception) { return $script ? $this->jsonFailure($exception) : $this->failure($exception); }
-		if ($script) return $this->moveJson($job['job'], $post);
+		if ($script) return $this->moveJson($job['jobs'] ?? [$job['job']], $post);
 		// One message leaves the page it was on; moving many can empty later pages. A tidy group moved from the start view or
 		// the tidy overview returns there, not to its own list.
 		if (!$one && in_array($text('listview'), ['start', 'tidy'], true)) $context = ['view' => $text('listview') === 'tidy' ? 'tidy' : null] + array_diff_key($context, ['view' => 1, 'group' => 1]);
-		$this->back(['action' => 'index'] + ($one ? $context : array_diff_key($context, ['page' => 1, 'after' => 1, 'before' => 1])) + ['moved' => $job['job']]);
+		$this->back(['action' => 'index'] + ($one ? $context : array_diff_key($context, ['page' => 1, 'after' => 1, 'before' => 1])) + ['moved' => implode(',', $job['jobs'] ?? [$job['job']])]);
+	}
+
+	// Executes the moves now in the mailboxes of one request, one after the other while the time of one execution lasts;
+	// the others run with the next retrieval.
+	private function moveNow(array $mailboxes): void
+	{
+		$started = microtime(true);
+		foreach ($mailboxes as $mailbox) {
+			if (microtime(true) - $started >= Mail_Service_Move::NOW) break;
+			$this->inbox()->moveNow((int)$mailbox);
+		}
+	}
+
+	// Jobs named in a request (move=id or move=id,id,…, at most one per mailbox of a move of all inboxes); null otherwise.
+	private static function jobList($value): ?array
+	{
+		if (!is_string($value) || !preg_match('/^[1-9][0-9]{0,9}(,[1-9][0-9]{0,9}){0,' . (Mail_Model_Inbox::MOVE_PLACES - 1) . '}$/D', $value)) return null;
+		$ids = array_values(array_unique(array_map('intval', explode(',', $value))));
+		return max($ids) <= 2147483647 ? $ids : null;
 	}
 
 	// Moves the messages of an executed move back to the folder they came from; back to the list with its outcome.
@@ -638,16 +657,21 @@ class Mail_IndexController extends Zend_Controller_Action
 		try {
 			$this->post();
 			$token = $this->getRequest()->getPost('token');
-			$job = $this->inbox()->moveBack($this->id('move'), is_string($token) ? $token : '');
+			$ids = self::jobList($this->getRequest()->getPost('move'));
+			$tokens = is_string($token) ? explode(',', $token) : [];
+			if ($ids === null || count($tokens) !== count($ids)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$job = count($ids) === 1 ? $this->inbox()->moveBack($ids[0], $tokens[0]) : $this->inbox()->moveBackAll($ids, $tokens);
 			$context = $this->context($this->getRequest()->getPost());
-			$this->inbox()->moveNow($job['mailbox']);
+			$this->moveNow($job['mailboxes'] ?? [$job['mailbox']]);
 		} catch (DomainException $exception) {
 			if ($exception->getMessage() !== 'MAIL_MOVE_NONE') return $script ? $this->jsonFailure($exception) : $this->failure($exception);
 			if ($script) return $this->json(['ok' => false, 'state' => 'changed', 'message' => $this->view->translate('MAIL_NOTICE_MOVE_GONE')]);
 			return $this->back(['action' => 'index'] + $this->context($this->getRequest()->getPost()) + ['notice' => 'move_gone']);
 		} catch (Exception $exception) { return $script ? $this->jsonFailure($exception) : $this->failure($exception); }
-		if ($script) return $this->moveJson($job['job'], $this->getRequest()->getPost());
-		$this->back(['action' => 'index'] + array_diff_key($context, ['page' => 1, 'after' => 1, 'before' => 1]) + ['moved' => $job['job']]);
+		// Part of a move of all inboxes no longer where the move put it: the outcome names what came back and says so.
+		$part = ($job['skipped'] ?? 0) > 0;
+		if ($script) return $this->moveJson($job['jobs'] ?? [$job['job']], $this->getRequest()->getPost(), $part);
+		$this->back(['action' => 'index'] + array_diff_key($context, ['page' => 1, 'after' => 1, 'before' => 1]) + ['moved' => implode(',', $job['jobs'] ?? [$job['job']])] + ($part ? ['notice' => 'move_back_part'] : []));
 	}
 
 	/**
@@ -693,8 +717,9 @@ class Mail_IndexController extends Zend_Controller_Action
 	public function moveresultAction()
 	{
 		try {
-			$id = $this->id('move');
-			return $this->moveJson($id, $this->getRequest()->getQuery());
+			$ids = self::jobList($this->_getParam('move'));
+			if ($ids === null) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			return $this->moveJson($ids, $this->getRequest()->getQuery());
 		} catch (Exception $exception) { return $this->jsonFailure($exception); }
 	}
 
@@ -704,9 +729,9 @@ class Mail_IndexController extends Zend_Controller_Action
 	 * (place and filter of the request) and of unread messages per folder and, for an INBOX list, per rank and of the
 	 * tidy-up groups. Other moves are not found.
 	 */
-	private function moveJson(int $jobId, array $values): void
+	private function moveJson(array $jobIds, array $values, bool $part = false): void
 	{
-		$result = $this->inbox()->moveResult($jobId);
+		$result = $this->inbox()->moveResults($jobIds);
 		if (!$result) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		$state = $result['waiting'] ? 'waiting' : ($result['unclear'] ? 'unclear' : ($result['remaining'] ? 'failed' : 'done'));
 		$target = (string)($result['target']['role'] ?? '') === '' && $result['target']['name'] === Mail_Service_Folders::INBOX ? 'inbox' : (string)($result['target']['role'] ?? '');
@@ -733,8 +758,8 @@ class Mail_IndexController extends Zend_Controller_Action
 				if ($listFilter['rest']) $counts['total'] += $tidy['total'] + $tidy['single'];
 			}
 		} catch (RuntimeException $exception) { $counts = null; }
-		$this->json(['ok' => $state !== 'failed', 'job' => $result['id'], 'state' => $state, 'moved' => $result['moved'], 'message' => $message,
-			'back' => $result['back'] ? ['move' => $result['id'], 'token' => $result['token']] : null, 'counts' => $counts]);
+		$this->json(['ok' => $state !== 'failed', 'job' => $result['id'], 'state' => $state, 'moved' => $result['moved'], 'message' => $message . ($part ? ' ' . $this->view->translate('MAIL_NOTICE_MOVE_BACK_PART') : ''),
+			'back' => $result['back'] ? ['move' => $result['backid'] ?? $result['id'], 'token' => $result['token']] : null, 'counts' => $counts]);
 	}
 
 	private function json(array $data, int $code = 200): void
@@ -764,8 +789,8 @@ class Mail_IndexController extends Zend_Controller_Action
 	// Outcome of a move of this user named in the list address (moved=id); other moves show nothing.
 	private function moved(): ?array
 	{
-		$id = filter_var($this->_getParam('moved'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
-		return $id ? $this->inbox()->moveResult($id) : null;
+		$ids = self::jobList($this->_getParam('moved'));
+		return $ids ? $this->inbox()->moveResults($ids) : null;
 	}
 
 	// The owner of a personal mailbox retrieves a folder that is not retrieved automatically; back to that folder.
@@ -915,7 +940,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'move_none', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'move_none', 'move_back_part', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
 	}
 
 	public function messageAction()

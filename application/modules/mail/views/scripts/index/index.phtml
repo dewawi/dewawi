@@ -273,14 +273,14 @@ $moved = $this->moved;
 if ($moved):
 	$movedTo = Mail_Service_Folders::label($moved['target'], fn(string $key) => $this->translate($key));
 ?>
-<section class="dw-alert dw-alert--<?php echo $moved['remaining'] || $moved['unclear'] ? 'warning' : ($moved['waiting'] ? 'info' : 'success'); ?> dw-mail-moved" role="status" data-mail-moved="<?php echo (int)$moved['id']; ?>">
+<section class="dw-alert dw-alert--<?php echo $moved['remaining'] || $moved['unclear'] ? 'warning' : ($moved['waiting'] ? 'info' : 'success'); ?> dw-mail-moved" role="status" data-mail-moved="<?php echo $e($moved['id']); ?>">
 	<?php if ($moved['moved']): ?><p><strong><?php echo $e(sprintf($this->translate($moved['restore'] ? 'MAIL_MOVED_BACK' : 'MAIL_MOVED'), $movedTo, $moved['moved'])); ?></strong></p><?php endif; ?>
 	<?php if ($moved['waiting']): ?><p data-mail-moved-waiting><?php echo $e(sprintf($this->translate('MAIL_MOVE_WAITING'), $moved['waiting'])); ?></p><?php endif; ?>
 	<?php foreach ($moved['remaining'] as $left => $number): ?><p data-mail-moved-remaining="<?php echo $e($left); ?>"><?php echo $e(sprintf($this->translate('MAIL_MOVE_REMAINING'), $number) . ' ' . $this->translate('MAIL_MOVE_REASON_' . strtoupper($left))); ?></p><?php endforeach; ?>
 	<?php if ($moved['unclear']): ?><p data-mail-moved-unclear><?php echo $e(sprintf($this->translate('MAIL_MOVE_UNCLEAR'), $moved['unclear'])); ?></p><?php endif; ?>
 	<?php if ($moved['back']): ?>
 	<form class="dw-mail-inline" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'moveback'], 'default', true)); ?>" data-autosave="false">
-		<input type="hidden" name="move" value="<?php echo (int)$moved['id']; ?>"><input type="hidden" name="token" value="<?php echo $e($moved['token']); ?>">
+		<input type="hidden" name="move" value="<?php echo $e($moved['backid'] ?? $moved['id']); ?>"><input type="hidden" name="token" value="<?php echo $e($moved['token']); ?>">
 		<?php foreach (($placeParam ?: ['all' => '1']) + $state as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
 		<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_MOVE_BACK')); ?></button>
 	</form>
@@ -506,7 +506,7 @@ $listed = array_merge($first, $rows);
 // filter and page stay. The bar appears once a row is ticked (always without scripts).
 $move = $this->move;
 $moving = $move && $move['count'] > 0 && $listed;
-$shown = $moving ? array_map(static fn(array $row) => (int)$row['id'], array_filter($listed, static fn(array $row) => (int)$row['mailboxid'] === $move['mailbox'] && $row['folder'] === $move['source'] && !$row['serverremoved'] && !$row['serverdeleted'])) : [];
+$shown = $moving ? array_map(static fn(array $row) => (int)$row['id'], array_filter($listed, static fn(array $row) => in_array((int)$row['mailboxid'], $move['mailboxes'], true) && $row['folder'] === $move['source'] && !$row['serverremoved'] && !$row['serverdeleted'])) : [];
 $checkable = $listed ? array_filter($this->checkable, static fn(array $check) => in_array($check['kind'], ['new', 'repeat'], true)) : [];
 $asking = (bool)$checkable;
 $picking = $moving || $asking;
@@ -748,8 +748,12 @@ if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 // rows (or all of them over all pages) are moved together in one mailbox (Mail_Model_Inbox::moveStart() with the tidy
 // filter: a message kept meanwhile is not moved). The list below leaves them out (Mail_Model_Inbox::rest()).
 $tidyFirst = $this->tidyFirst;
+// The scope of a move bar: one mailbox, or the inboxes of all mailboxes the user may move in, with the messages left in others.
+$moveScope = fn(array $offer): string => '<strong>' . ($offer['name'] !== null ? $e(sprintf($this->translate('MAIL_MOVE_SCOPE'), $offer['name'])) : $e(sprintf($this->translate('MAIL_MOVE_SCOPE_ALL'), count($offer['mailboxes'])))) . '</strong>'
+	. ($offer['left'] ? ' <span data-mail-move-left>· ' . $e(sprintf($this->translate('MAIL_MOVE_LEFT'), $offer['left'])) . '</span>' : '');
+$moveShared = fn(array $offer): string => $offer['shared'] ? '<p class="dw-mail-muted">' . $e($this->translate($offer['name'] !== null ? 'MAIL_MOVE_SHARED' : 'MAIL_MOVE_SHARED_ALL')) . '</p>' : '';
 $tidyMove = $this->tidyMove && $this->tidyMove['count'] > 0 ? $this->tidyMove : null;
-$tidyIds = $tidyMove ? array_map(static fn(array $row) => (int)$row['id'], array_filter($tidyFirst, static fn(array $row) => (int)$row['mailboxid'] === $tidyMove['mailbox'] && $row['folder'] === $tidyMove['source'] && !$row['serverremoved'] && !$row['serverdeleted'])) : [];
+$tidyIds = $tidyMove ? array_map(static fn(array $row) => (int)$row['id'], array_filter($tidyFirst, static fn(array $row) => in_array((int)$row['mailboxid'], $tidyMove['mailboxes'], true) && $row['folder'] === $tidyMove['source'] && !$row['serverremoved'] && !$row['serverdeleted'])) : [];
 if ($tidyFirst): ?>
 <section class="dw-mail-groups" aria-labelledby="mail-groups-title" data-mail-groups>
 	<div class="dw-mail-section-head">
@@ -767,11 +771,11 @@ if ($tidyFirst): ?>
 	</div>
 	<?php if ($tidyIds): ?>
 	<form class="dw-mail-move" id="mail-pick-tidy" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'move'], 'default', true)); ?>" data-mail-pick data-mail-move-total="<?php echo (int)$tidyMove['count']; ?>" data-autosave="false">
-		<?php foreach ($placeParam + array_diff_key($state, ['view' => 1, 'rank' => 1, 'group' => 1]) + ['view' => 'tidy', 'listview' => 'start', 'upto' => $tidyMove['upto'], 'digest' => $tidyMove['digest'], 'token' => $tidyMove['token'], 'shown' => implode(',', $tidyIds)] as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
-		<p class="dw-mail-move__scope"><strong><?php echo $e(sprintf($this->translate('MAIL_MOVE_SCOPE'), $tidyMove['name'])); ?></strong>
+		<?php foreach (($placeParam ?: ['all' => '1']) + array_diff_key($state, ['view' => 1, 'rank' => 1, 'group' => 1]) + ['view' => 'tidy', 'listview' => 'start', 'upto' => $tidyMove['upto'], 'digest' => $tidyMove['digest'], 'token' => $tidyMove['token'], 'shown' => implode(',', $tidyIds)] as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+		<p class="dw-mail-move__scope"><?php echo $moveScope($tidyMove); ?>
 			<span data-mail-move-count-wrap hidden>· <?php echo sprintf($e($this->translate('MAIL_MOVE_SELECTED')), '<span data-mail-move-count>0</span>'); ?></span></p>
-		<label class="dw-mail-check"><input type="checkbox" name="everything" value="1" data-mail-move-all> <?php echo $e(sprintf($this->translate('MAIL_TIDY_MOVE_ALL'), (int)$tidyMove['count'])); ?></label>
-		<?php if ($tidyMove['shared']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_MOVE_SHARED')); ?></p><?php endif; ?>
+		<label class="dw-mail-check"><input type="checkbox" name="everything" value="1" data-mail-move-all> <?php echo $e(sprintf($this->translate($tidyMove['name'] !== null ? 'MAIL_TIDY_MOVE_ALL' : 'MAIL_TIDY_MOVE_ALL_INBOXES'), (int)$tidyMove['count'])); ?></label>
+		<?php echo $moveShared($tidyMove); ?>
 		<div class="dw-mail-move__targets">
 			<?php foreach ($tidyMove['targets'] as $role): ?><button class="dw-btn dw-btn--ghost" type="submit" name="target" value="<?php echo $e($role); ?>"><?php echo $e($this->translate('MAIL_MOVE_' . strtoupper($role))); ?></button><?php endforeach; ?>
 		</div>
@@ -813,13 +817,13 @@ if ($tidyFirst): ?>
 <?php endif; ?>
 <?php if ($picking): ?>
 <form class="dw-mail-move" id="mail-pick" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => $moving ? 'move' : 'check'], 'default', true)); ?>" data-mail-pick data-mail-move-total="<?php echo $moving ? (int)$move['count'] : 0; ?>" data-autosave="false">
-	<?php foreach ($placeParam + $state + $pageState + ($moving ? ['upto' => $move['upto'], 'digest' => $move['digest'], 'token' => $move['token'], 'shown' => implode(',', $shown)] : []) as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
-	<p class="dw-mail-move__scope"><?php if ($moving): ?><strong><?php echo $e(sprintf($this->translate('MAIL_MOVE_SCOPE'), $move['name'])); ?></strong><?php endif; ?>
+	<?php foreach (($moving ? ($placeParam ?: ['all' => '1']) : $placeParam) + $state + $pageState + ($moving ? ['upto' => $move['upto'], 'digest' => $move['digest'], 'token' => $move['token'], 'shown' => implode(',', $shown)] : []) as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+	<p class="dw-mail-move__scope"><?php if ($moving): ?><?php echo $moveScope($move); ?><?php endif; ?>
 		<span data-mail-move-count-wrap hidden><?php if ($moving): ?>· <?php endif; ?><?php echo sprintf($e($this->translate('MAIL_MOVE_SELECTED')), '<span data-mail-move-count>0</span>'); ?></span>
 		<?php if (!$moving): ?><span><?php echo sprintf($e($this->translate('MAIL_PICK_SELECTED')), '<span data-mail-pick-count>0</span>', $pickCount); ?><?php if ($excluded): ?> · <?php echo $e(sprintf($this->translate('MAIL_PICK_EXCLUDED_SHORT'), array_sum($excluded))); ?><?php endif; ?></span><?php endif; ?></p>
 	<?php if ($moving): ?>
 	<label class="dw-mail-check"><input type="checkbox" name="everything" value="1" data-mail-move-all> <?php echo $e(sprintf($this->translate('MAIL_MOVE_ALL'), (int)$move['count'])); ?></label>
-	<?php if ($move['shared']): ?><p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_MOVE_SHARED')); ?></p><?php endif; ?>
+	<?php echo $moveShared($move); ?>
 	<?php endif; ?>
 	<div class="dw-mail-move__targets">
 		<?php if ($moving): foreach ($move['targets'] as $role): ?><button class="dw-btn dw-btn--ghost" type="submit" name="target" value="<?php echo $e($role); ?>"><?php echo $e($this->translate('MAIL_MOVE_' . strtoupper($role))); ?></button><?php endforeach; endif; ?>

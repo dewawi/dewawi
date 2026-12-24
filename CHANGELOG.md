@@ -105,6 +105,10 @@ ersten Migration eröffnet.
 - E-Mail-Posteingang: *Alle n behalten* nimmt eine ganze Gruppe der Aufräumansicht mit einem Klick aus den
   Vorschlägen, genau mit den Nachrichten, die die Seite gezählt hat; *Rückgängig machen* hebt es wieder auf. Hat
   sich die Gruppe inzwischen geändert, wird nichts behalten ([E-Mail-Posteingang](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)).
+- E-Mail-Posteingang: In *Alle Posteingänge* lassen sich angehakte oder alle Nachrichten der Liste gemeinsam
+  archivieren, als Spam markieren oder in den Papierkorb verschieben, über alle Postfächer mit Berechtigung zum
+  Verschieben; Nachrichten anderer Postfächer bleiben und werden genannt. *Rückgängig machen* holt alle zurück
+  ([E-Mail-Posteingang](docs/mail-inbox.md#archivieren-spam-und-papierkorb-e43)).
 - Artikelliste: Ein neuer Filter *Hersteller* schränkt die Liste wie Marke, Baureihe und Status ein. Die Auswahl
   „ausgewählte Artikel“ bzw. „alle Treffer des Filters“ wird für Sammelbearbeitung und Produktdatenexport auf dem
   Server mit derselben Filterlogik neu ermittelt, einschließlich Unterkategorien, nur im eigenen Mandanten.

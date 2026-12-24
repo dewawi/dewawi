@@ -111,7 +111,8 @@ check(array_keys(Mail_Service_Move::targets($db, 1, $own)) === ['inbox', 'archiv
 $offerOwn = $offer(2301, $own);
 check($offerOwn !== null && $offerOwn['count'] === 450 && $offerOwn['source'] === 'INBOX' && $offerOwn['targets'] === ['archive', 'junk', 'trash'] && !$offerOwn['shared'] && $offerOwn['name'] === 'Move',
 	'Owner: move offered for the whole list of the named mailbox: ' . json_encode($offerOwn));
-check($offer(2301, null) === null && $offer(2303, $team) === null && $offer(2304, $team) === null && $offer(2306, $own) === null, 'No offer for all inboxes together, readers, editors or administrators');
+check($offer(2301, null)['mailboxes'] === [$own, $other] && $offer(2303, null) === null && $offer(2303, $team) === null && $offer(2304, $team) === null && $offer(2306, $own) === null && $offer(2306, null) === null,
+	'All inboxes together: the mailboxes the user may move in; none for readers, editors or administrators');
 check($offer(2307, $own) === null && $offer(2302, $own) === null, 'Non-members get no offer');
 $teamOffer = $offer(2302, $team);
 check($teamOffer['shared'] && $teamOffer['count'] === 12 && $teamOffer['targets'] === ['archive', 'trash'], 'Member with the permission: shared mailbox named, its move applies for everybody');
@@ -268,6 +269,88 @@ imapControl(['op' => 'generate', 'mailbox' => 'moveshared', 'prefix' => 'Neu', '
 $sync($team);
 check($aiRows() === $aiCount + 1 && $count($team) === 13, 'Positive control: a real arrival is checked');
 $teamUsage = $usage();
+
+// --- All inboxes together (b-2): one job per mailbox under the locks of all, the same rules as in one mailbox -------------
+// 2301 joins "Moveshared" first without, then with the move permission.
+$countsBefore = [$count($own), $count($team), $count($other)];
+$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $team, 'userid' => 2301, 'canwork' => 1, 'canmove' => 0, 'created' => $now]);
+$single = static fn(int $box) => $offer(2301, $box)['count'];
+$allOffer = $offer(2301, null);
+check($allOffer['mailboxes'] === [$own, $other] && $allOffer['count'] === $single($own) + $single($other) && $allOffer['left'] === $count($team) && !$allOffer['shared'] && $allOffer['mailbox'] === null
+	&& $allOffer['targets'] === ['archive', 'junk', 'trash'], 'Without the permission in the shared mailbox: its messages stay, named: ' . json_encode(array_diff_key($allOffer, ['digest' => 1, 'token' => 1])));
+$db->update('mailboxuser', ['canmove' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 2301]);
+$allOffer = $offer(2301, null);
+check($allOffer['mailboxes'] === [$own, $team, $other] && $allOffer['count'] === $single($own) + $single($team) + $single($other) && $allOffer['left'] === 0 && $allOffer['shared']
+	&& $allOffer['targets'] === ['archive', 'trash'] && $offer(2301, null)['digest'] === $allOffer['digest'], 'With it: three mailboxes, the targets all of them have, shared named');
+$startAll = static fn(int $user, array $request, array $filter = []) => $inbox($user)->moveStart(null, null, $filter, $utc, $request + ['token' => bin2hex(random_bytes(16)), 'all' => false, 'upto' => 0, 'digest' => '',
+	'shown' => $request['picked'] ?? [], 'picked' => []]);
+$jobsBefore = (int)$db->fetchOne('SELECT COUNT(*) FROM mailmove');
+$inboxOf = static fn(int $box) => array_map('intval', $db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? AND folder = 'INBOX' AND serverremoved IS NULL ORDER BY id", [$box]));
+[$pickOwn, $pickTeam, $pickOther] = [$inboxOf($own)[0], $inboxOf($team)[0], $inboxOf($other)[0]];
+$refused = ['role' => fails(fn() => $startAll(2301, ['target' => 'junk', 'picked' => [$pickOwn, $pickTeam]])),
+	'tick' => fails(fn() => $startAll(2301, ['target' => 'archive', 'picked' => [$pickOwn, $pickTeam], 'shown' => [$pickOwn]])),
+	'permission' => fails(fn() => $startAll(2302, ['target' => 'archive', 'picked' => [$pickTeam]])), 'unknown' => fails(fn() => $startAll(2301, ['target' => 'archive', 'picked' => [$pickOwn, 999999999]])),
+	'token' => fails(fn() => $startAll(2301, ['target' => 'archive', 'picked' => [$pickOwn], 'token' => 'x'])), 'target' => fails(fn() => $startAll(2301, ['target' => 'nowhere', 'picked' => [$pickOwn]])),
+	'tenant' => fails(fn() => $inbox(2305, 2)->moveStart(null, null, [], $utc, ['target' => 'archive', 'token' => bin2hex(random_bytes(16)), 'all' => false, 'upto' => 0, 'digest' => '', 'shown' => [$pickOwn], 'picked' => [$pickOwn]])),
+	'digest' => fails(fn() => $startAll(2301, ['target' => 'archive', 'all' => true, 'upto' => $allOffer['upto'], 'digest' => str_repeat('0', 64)]))];
+check($refused === ['role' => 'MAIL_MOVE_CHANGED/0', 'tick' => 'MAIL_MOVE_MIXED/0', 'permission' => 'MAIL_MOVE_CHANGED/0', 'unknown' => 'MAIL_MOVE_CHANGED/0', 'token' => 'MAIL_NOT_FOUND/404',
+	'target' => 'MAIL_NOT_FOUND/404', 'tenant' => 'MAIL_NOT_FOUND/404', 'digest' => 'MAIL_MOVE_CHANGED/0'] && (int)$db->fetchOne('SELECT COUNT(*) FROM mailmove') === $jobsBefore,
+	'Refused, no job: a role one of them lacks, a tick not offered, a mailbox without the permission, an unknown id, a bad token, target or tenant, another digest: ' . json_encode($refused));
+// Ticked rows of three mailboxes: one job each; a double click finds them; the outcome sums them; one undo for all.
+imapControl(['op' => 'reset']);
+$picks = ['target' => 'archive', 'picked' => [$pickOwn, $pickTeam, $pickOther], 'token' => $allToken = $token()];
+$three = $startAll(2301, $picks);
+check(count($three['jobs']) === 3 && $three['mailboxes'] === [$own, $team, $other] && $startAll(2301, $picks)['jobs'] === $three['jobs']
+	&& $db->fetchPairs('SELECT mailboxid, total FROM mailmove WHERE id IN (' . implode(',', $three['jobs']) . ') AND userid = 2301') == [$own => 1, $team => 1, $other => 1], 'Three ticked rows: one job per mailbox, a double click the same');
+foreach ($three['mailboxes'] as $box) $inbox(2301)->moveNow($box);
+$sum = $inbox(2301)->moveResults($three['jobs']);
+check($sum['moved'] === 3 && $sum['id'] === implode(',', $three['jobs']) && $sum['back'] && count(explode(',', $sum['token'])) === 3 && $sum['backid'] === $sum['id'] && count($moves()) === 3
+	&& $inbox(2302)->moveResults($three['jobs']) === null && $inbox(2301)->moveResults([...$three['jobs'], $second['job']])['moved'] === 3, 'Summed outcome only of own jobs, a foreign job passes over');
+check(fails(fn() => $inbox(2302)->moveBackAll($three['jobs'], array_fill(0, 3, $token()))) === 'MAIL_MOVE_NONE/0', 'Another user moves nothing back');
+$backAll = $inbox(2301)->moveBackAll([...$three['jobs'], $second['job']], [...explode(',', $sum['token']), $token()]);
+foreach ($backAll['mailboxes'] as $box) $inbox(2301)->moveNow($box);
+check(count($backAll['jobs']) === 3 && $backAll['skipped'] === 1 && $inbox(2301)->moveResults($backAll['jobs'])['moved'] === 3 && in_array($pickTeam, $inboxOf($team), true) && in_array($pickOther, $inboxOf($other), true),
+	'One undo for all three; the foreign job passed over');
+check(fails(fn() => $inbox(2301)->moveBackAll($three['jobs'], [$token(), $token(), $token()])) === 'MAIL_MOVE_NONE/0', 'Nothing left to move back');
+// Another user with the same token: own jobs, never the other user's.
+$otherToken = $token();
+$teamOnly = $startAll(2308, ['target' => 'archive', 'picked' => [$inboxOf($team)[1]], 'token' => $otherToken]);
+$mine = $startAll(2301, ['target' => 'archive', 'picked' => [$inboxOf($own)[1]], 'token' => $otherToken]);
+check($teamOnly['mailboxes'] === [$team] && $mine['mailboxes'] === [$own] && !array_intersect($mine['jobs'], $teamOnly['jobs'])
+	&& $db->fetchCol('SELECT DISTINCT userid FROM mailmove WHERE id IN (' . implode(',', $mine['jobs']) . ')') == [2301], 'The same token of another user finds no job of that user');
+$db->update('mailmove', ['state' => 'done', 'finished' => $now], ['id IN (?)' => [...$mine['jobs'], ...$teamOnly['jobs']]]);
+$db->update('mailmoveitem', ['state' => 'remaining', 'reason' => 'changed'], ['moveid IN (?)' => [...$mine['jobs'], ...$teamOnly['jobs']]]);
+// All over all pages of three mailboxes, without the unticked rows; the permission withdrawn or a mailbox with no result
+// joining or leaving between offer and start changes the list.
+$filterOther = Mail_Model_Inbox::filter(['q' => 'Other']);
+$fewOffer = $offer(2301, null, $filterOther);
+$db->update('mailboxuser', ['canmove' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 2301]);
+check($fewOffer['count'] === 8 && $fewOffer['mailboxes'] === [$own, $team, $other] && fails(fn() => $startAll(2301, ['target' => 'trash', 'all' => true, 'upto' => $fewOffer['upto'], 'digest' => $fewOffer['digest']], $filterOther)) === 'MAIL_MOVE_CHANGED/0'
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailmove WHERE userid = 2301 AND id > ?', [max($mine['jobs'])]) === 0, 'A mailbox without results leaving: changed, nothing requested');
+$db->update('mailboxuser', ['canmove' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 2301]);
+$allOffer = $offer(2301, null);
+$db->update('mailboxuser', ['canmove' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 2301]);
+check(fails(fn() => $startAll(2301, ['target' => 'trash', 'all' => true, 'upto' => $allOffer['upto'], 'digest' => $allOffer['digest']])) === 'MAIL_MOVE_CHANGED/0', 'The permission withdrawn: changed');
+$db->update('mailboxuser', ['canmove' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 2301]);
+$unticked = [$inboxOf($own)[2], $inboxOf($team)[2]];
+$everything = $startAll(2301, ['target' => 'trash', 'all' => true, 'upto' => $allOffer['upto'], 'digest' => $allOffer['digest'], 'shown' => $unticked, 'picked' => [], 'except' => [$inboxOf($other)[2], 2147483000]]);
+check($everything['mailboxes'] === [$own, $team, $other] && (int)$db->fetchOne('SELECT SUM(total) FROM mailmove WHERE id IN (' . implode(',', $everything['jobs']) . ')') === $allOffer['count'] - 3
+	&& !$db->fetchOne('SELECT 1 FROM mailmoveitem WHERE moveid IN (' . implode(',', $everything['jobs']) . ') AND mailmessageid IN (' . implode(',', array_map('intval', [...$unticked, $inboxOf($other)[2]])) . ')'), 'All of three mailboxes without the three unticked');
+$db->update('mailmove', ['state' => 'done', 'finished' => $now], ['id IN (?)' => $everything['jobs']]);
+$db->update('mailmoveitem', ['state' => 'remaining', 'reason' => 'changed'], ['moveid IN (?)' => $everything['jobs']]);
+// Two requests over overlapping mailboxes wait for each other: a session holding the shared mailbox row holds the move of all.
+$waitBefore = (int)$db->fetchOne('SELECT @@innodb_lock_wait_timeout');
+$db->query('SET SESSION innodb_lock_wait_timeout = 1');
+$holder->beginTransaction();
+$holder->fetchOne('SELECT id FROM mailbox WHERE clientid = 1 AND id = ? FOR UPDATE', [$team]);
+$held = fails(fn() => $startAll(2301, ['target' => 'archive', 'picked' => [$inboxOf($own)[3]]]));
+$holder->rollBack();
+$db->query('SET SESSION innodb_lock_wait_timeout = ' . $waitBefore);
+check(str_contains($held, 'Lock wait timeout') && (int)$db->fetchOne('SELECT COUNT(*) FROM mailmove WHERE userid = 2301 AND id > ?', [max($everything['jobs'])]) === 0, 'Held by another session: the move of all waits and requests nothing: ' . $held);
+$db->delete('mailboxuser', ['mailboxid = ?' => $team, 'userid = ?' => 2301]);
+check($offer(2301, null)['mailboxes'] === [$own, $other], 'Membership gone: two mailboxes again');
+foreach ([$own, $team, $other] as $box) $sync($box);
+check([$count($own), $count($team), $count($other)] === $countsBefore && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmove WHERE state = 'queued'") === 0, 'Moved and back without new arrivals, nothing waiting');
 
 // --- Failures: no MOVE, missing target, UIDVALIDITY, second client, partial, lost connections, no answer, expiry ---------
 $otherIds = array_map('intval', $db->fetchCol('SELECT id FROM mailmessage WHERE mailboxid = ? ORDER BY id', [$other]));
@@ -480,8 +563,11 @@ $sync($own);
 // Three folders of one role: none of them is a target.
 imapControl(['op' => 'folders', 'mailbox' => 'moveother', 'folders' => [['name' => 'INBOX'], ['name' => 'Archive', 'attributes' => ['\\Archive']], ['name' => 'Archive2', 'attributes' => ['\\Archive']], ['name' => 'Old', 'attributes' => ['\\Archive']], ['name' => 'Trash', 'attributes' => ['\\Trash']]]]);
 $sync($other);
-check(array_keys(Mail_Service_Move::targets($db, 1, $other)) === ['inbox', 'trash'] && !in_array('archive', $offer(2301, $other)['targets'], true)
-	&& fails(fn() => $inbox(2301)->moveMessage($otherIds[0], 'archive', $token())) === 'MAIL_NOT_FOUND/404', 'Three archive folders: no archive target: ' . json_encode(Mail_Service_Move::targets($db, 1, $other)));
+// A message the server still holds in the INBOX (the moves of all inboxes above moved some of $otherIds and back).
+$inInbox = (int)$db->fetchOne("SELECT id FROM mailmessage WHERE mailboxid = ? AND folder = 'INBOX' AND uid IS NOT NULL AND serverremoved IS NULL AND serverdeleted IS NULL ORDER BY id", [$other]);
+$archived = fails(fn() => $inbox(2301)->moveMessage($inInbox, 'archive', $token()));
+check(array_keys(Mail_Service_Move::targets($db, 1, $other)) === ['inbox', 'trash'] && !in_array('archive', $offer(2301, $other)['targets'], true) && $archived === 'MAIL_NOT_FOUND/404',
+	'Three archive folders: no archive target: ' . json_encode([Mail_Service_Move::targets($db, 1, $other), $offer(2301, $other)['targets'], $archived]));
 imapControl(['op' => 'folders', 'mailbox' => 'moveother', 'folders' => array_values(array_filter($standard, static fn($f) => $f['name'] !== 'Junk'))]);
 $sync($other);
 check(isset(Mail_Service_Move::targets($db, 1, $other)['archive']), 'One archive folder again: offered');

@@ -15,6 +15,8 @@ class Mail_Model_Inbox
 	private const SORT_COLUMNS = ['openrank' => 'openrank', 'opennone' => 'opennone', 'opendue' => 'opendue', 'sortreceived' => 'm.receivedutc', 'id' => 'm.id'];
 	// Ids a move over all pages is bound to: the largest move plus the rows a page may leave out (more never fit a move).
 	private const MOVE_IDS = Mail_Service_Move::MAX + 200;
+	// Mailboxes one move of the list of all inboxes covers at most.
+	public const MOVE_PLACES = 20;
 	public const QUERY_LENGTH = 200;
 	public const WORK_FILTERS = ['open', 'mine', 'done', 'none'];
 	public const WORK_ACTIONS = ['take', 'done', 'reopen', 'release', 'assign'];
@@ -1991,11 +1993,125 @@ class Mail_Model_Inbox
 	 */
 	public function moveOffer(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): ?array
 	{
+		$filter += self::filter([]);
+		if ($mailboxId === null && $folder === null && $filter['group'] === '') {
+			$all = $this->moveAll($filter, $zone, null);
+			return $all ? ['mailbox' => null, 'mailboxes' => array_column($all['places'], 'id'), 'name' => count($all['places']) === 1 ? $all['places'][0]['name'] : null, 'shared' => $all['shared'], 'source' => Mail_Service_Folders::INBOX, 'targets' => $all['targets'],
+				'count' => $all['count'], 'upto' => $all['upto'], 'digest' => $all['digest'], 'left' => $all['left'], 'token' => bin2hex(random_bytes(16))] : null;
+		}
 		$place = $this->movePlace($mailboxId, $folder, $filter);
 		if (!$place) return null;
 		$selection = $this->moveSelection($place, $filter, $zone, null);
-		return ['mailbox' => $place['id'], 'name' => $place['name'], 'shared' => $place['type'] === 'shared', 'source' => $place['source'], 'targets' => array_keys($place['targets']),
-			'count' => $selection['count'], 'upto' => $selection['upto'], 'digest' => $selection['digest'], 'token' => bin2hex(random_bytes(16))];
+		return ['mailbox' => $place['id'], 'mailboxes' => [$place['id']], 'name' => $place['name'], 'shared' => $place['type'] === 'shared', 'source' => $place['source'], 'targets' => array_keys($place['targets']),
+			'count' => $selection['count'], 'upto' => $selection['upto'], 'digest' => $selection['digest'], 'left' => 0, 'token' => bin2hex(random_bytes(16))];
+	}
+
+	/**
+	 * The INBOX of every member mailbox in which this user may move, for a move of the list of all inboxes, in the order of
+	 * their ids, and the number of messages of the list in the other member mailboxes, which a move leaves where they are.
+	 * @return array{places: list<array>, left: int, members: list<int>}
+	 */
+	private function movePlaces(array $filter, DateTimeZone $zone): array
+	{
+		$members = array_map('intval', $this->db->fetchCol($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id')->order('b.id')));
+		$places = [];
+		$left = 0;
+		foreach ($members as $id) {
+			$place = $this->movePlace($id, null, $filter);
+			if ($place) $places[] = $place;
+			else $left += (int)$this->db->fetchOne($this->scoped($id, null, $filter, $zone)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
+		}
+		return ['places' => $places, 'left' => $left, 'members' => $members];
+	}
+
+	/**
+	 * Move of the list of all inboxes: in each mailbox of movePlaces() its own selection like a move in that mailbox, all of
+	 * them up to the same newest message ($upto, null: now). The digest binds the ordered mailboxes with their selections,
+	 * so a mailbox joining or leaving (a permission given or withdrawn) changes it like a message; the targets are the roles
+	 * every one of them has. None for more than MOVE_PLACES mailboxes, removed messages and advertising to check one by one.
+	 * @return array{places: list<array>, selections: array<int, array>, count: int, upto: int, digest: string, targets: list<string>, left: int, shared: bool}|null
+	 */
+	private function moveAll(array $filter, DateTimeZone $zone, ?int $upto): ?array
+	{
+		$filter += self::filter([]);
+		if ($filter['removed'] || $filter['view'] === 'single') return null;
+		['places' => $places, 'left' => $left] = $this->movePlaces($filter, $zone);
+		if (!$places || count($places) > self::MOVE_PLACES) return null;
+		$selections = [];
+		foreach ($places as $place) $selections[$place['id']] = $this->moveSelection($place, $filter, $zone, $upto);
+		$upto ??= max(array_column($selections, 'upto'));
+		$targets = array_keys($places[0]['targets']);
+		foreach ($places as $place) $targets = array_values(array_intersect($targets, array_keys($place['targets'])));
+		ksort($filter);
+		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, 'all', $filter, $zone->getName(), $upto,
+			array_map(static fn(array $place) => [$place['id'], $place['source'], $selections[$place['id']]['count'], implode(',', $selections[$place['id']]['ids'])], $places)], JSON_THROW_ON_ERROR));
+		return ['places' => $places, 'selections' => $selections, 'count' => array_sum(array_column($selections, 'count')), 'upto' => $upto, 'digest' => $digest, 'targets' => $targets, 'left' => $left,
+			'shared' => in_array('shared', array_column($places, 'type'), true)];
+	}
+
+	// The token of the job one move of all inboxes requests in a mailbox: a double click finds the same jobs.
+	private static function placeToken(string $token, int $mailboxId): string
+	{
+		return substr(hash('sha256', $token . ':' . $mailboxId), 0, 32);
+	}
+
+	/**
+	 * Requests the move of the list of all inboxes (moveStart() without a place): one job per mailbox under the locks of
+	 * every member mailbox row, taken in the order of their ids. With all, exactly the messages moveAll() offered (the
+	 * same digest) without the rows unticked; otherwise the ticked rows, each in the list of a mailbox the user may move
+	 * in. The target is a role resolved per mailbox; a mailbox without it changes the list. A double click returns the
+	 * jobs it created. @return array{job: int, mailbox: int, jobs: list<int>, mailboxes: list<int>}
+	 */
+	private function moveStartAll(array $filter, DateTimeZone $zone, array $request): array
+	{
+		if (!preg_match('/^[0-9a-f]{32}$/D', $request['token']) || !in_array($request['target'], Mail_Service_Move::TARGETS, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		if (!$request['all']) {
+			if (!$request['picked']) throw new DomainException('MAIL_MOVE_NONE');
+			if (array_diff($request['picked'], $request['shown'])) throw new DomainException('MAIL_MOVE_MIXED');
+			if (count($request['picked']) > Mail_Service_Move::MAX) throw new DomainException('MAIL_MOVE_MAX');
+		}
+		$members = array_map('intval', $this->db->fetchCol($this->mailboxSelect()->reset(Zend_Db_Select::COLUMNS)->columns('b.id')->order('b.id')));
+		if (!$members) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		if (count($members) > self::MOVE_PLACES) throw new DomainException('MAIL_MOVE_MAX');
+		$this->db->beginTransaction();
+		try {
+			// Every member mailbox row in ascending order: two requests over overlapping mailboxes wait for each other.
+			foreach ($members as $id) $this->db->fetchOne('SELECT id FROM mailbox WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $id]);
+			$jobs = [];
+			foreach ($members as $id) {
+				$job = $this->db->fetchOne('SELECT id FROM mailmove WHERE clientid = ? AND userid = ? AND mailboxid = ? AND token = ?', [$this->clientId, $this->userId, $id, self::placeToken($request['token'], $id)]);
+				if ($job !== false) $jobs[$id] = (int)$job;
+			}
+			if (!$jobs) {
+				$ids = [];
+				if ($request['all']) {
+					$all = $this->moveAll($filter, $zone, $request['upto']);
+					if (!$all || !hash_equals($all['digest'], $request['digest']) || !in_array($request['target'], $all['targets'], true)) throw new DomainException('MAIL_MOVE_CHANGED');
+					if ($all['count'] > self::MOVE_IDS) throw new DomainException('MAIL_MOVE_MAX');
+					$places = $all['places'];
+					$drop = array_merge($request['except'] ?? [], array_diff($request['shown'], $request['picked']));
+					foreach ($places as $place) $ids[$place['id']] = array_values(array_diff($all['selections'][$place['id']]['ids'], $drop));
+				} else {
+					$places = $this->movePlaces($filter, $zone)['places'];
+					foreach ($places as $place) $ids[$place['id']] = array_map('intval', $this->db->fetchCol($this->moveScope($place, $filter, $zone)->columns('m.id')->where('m.id IN (?)', $request['picked'])));
+					if (array_sum(array_map('count', $ids)) !== count($request['picked'])) throw new DomainException('MAIL_MOVE_CHANGED');
+				}
+				$ids = array_filter($ids);
+				if (!$ids) throw new DomainException('MAIL_MOVE_NONE');
+				if (array_sum(array_map('count', $ids)) > Mail_Service_Move::MAX) throw new DomainException('MAIL_MOVE_MAX');
+				foreach ($places as $place) {
+					if (!isset($ids[$place['id']])) continue;
+					$target = $place['targets'][$request['target']] ?? null;
+					if (!$target) throw new DomainException('MAIL_MOVE_CHANGED');
+					$jobs[$place['id']] = $this->moveJob($place['id'], $place['source'], $target, $ids[$place['id']], self::placeToken($request['token'], $place['id']), null);
+				}
+			}
+			$this->db->commit();
+		} catch (Throwable $exception) {
+			$this->db->rollBack();
+			throw $exception;
+		}
+		return ['job' => reset($jobs), 'mailbox' => array_key_first($jobs), 'jobs' => array_values($jobs), 'mailboxes' => array_keys($jobs)];
 	}
 
 	/**
@@ -2078,6 +2194,7 @@ class Mail_Model_Inbox
 	public function moveStart(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, array $request): array
 	{
 		$filter += self::filter([]);
+		if ($mailboxId === null && $folder === null && $filter['group'] === '') return $this->moveStartAll($filter, $zone, $request);
 		$id = $folder !== null ? (int)$folder['id'] : ($mailboxId ?? ($filter['group'] !== '' ? (int)strtok($filter['group'], '.') : null));
 		if (!$id || !preg_match('/^[0-9a-f]{32}$/D', $request['token'])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		return $this->moveLocked($id, $request['token'], function () use ($id, $mailboxId, $folder, $filter, $zone, $request): int {
@@ -2252,6 +2369,44 @@ class Mail_Model_Inbox
 			'remaining' => $remaining, 'unclear' => $count(['unclear']), 'waiting' => $count(['pending', 'sent']),
 			'back' => $moved > 0 && $job['restoreof'] === null && $state === 'done' && $this->moveLeft($job) && Mail_Service_Move::allowed($this->db, $this->clientId, (int)$job['mailboxid'], $this->userId),
 			'token' => bin2hex(random_bytes(16))];
+	}
+
+	/**
+	 * Outcome of the jobs of one move of all inboxes (moveResult() each, only this user's): the numbers summed, the target
+	 * of the first, and the ids and tokens of all of them for their move back. null when none is this user's.
+	 */
+	public function moveResults(array $jobIds): ?array
+	{
+		$results = array_values(array_filter(array_map(fn(int $id) => $this->moveResult($id), $jobIds)));
+		if (count($results) < 2) return $results[0] ?? null;
+		$remaining = [];
+		foreach ($results as $result) foreach ($result['remaining'] as $reason => $number) $remaining[$reason] = ($remaining[$reason] ?? 0) + $number;
+		$sum = static fn(string $key) => array_sum(array_column($results, $key));
+		$back = array_values(array_filter($results, static fn(array $result) => $result['back']));
+		return ['id' => implode(',', array_column($results, 'id')), 'mailbox' => implode(', ', array_column($results, 'mailbox')), 'target' => $results[0]['target'], 'restore' => $results[0]['restore'],
+			'state' => array_diff(array_column($results, 'state'), ['done']) ? 'queued' : 'done', 'total' => $sum('total'), 'moved' => $sum('moved'), 'remaining' => $remaining, 'unclear' => $sum('unclear'),
+			'waiting' => $sum('waiting'), 'back' => (bool)$back, 'backid' => implode(',', array_column($back, 'id')), 'token' => implode(',', array_column($back, 'token'))];
+	}
+
+	/**
+	 * Moves the jobs of one move of all inboxes back (moveBack() each, with its own token): jobs that are not this user's
+	 * or have nothing left to move back are passed over. @return array{jobs: list<int>, mailboxes: list<int>, skipped: int}
+	 * @throws DomainException MAIL_MOVE_NONE when none could be moved back
+	 */
+	public function moveBackAll(array $jobIds, array $tokens): array
+	{
+		$jobs = $mailboxes = [];
+		foreach (array_combine($jobIds, $tokens) as $id => $token) {
+			try {
+				$job = $this->moveBack((int)$id, (string)$token);
+				$jobs[] = $job['job'];
+				$mailboxes[] = $job['mailbox'];
+			} catch (DomainException | RuntimeException $exception) {
+				if (!in_array($exception->getMessage(), ['MAIL_MOVE_NONE', 'MAIL_NOT_FOUND', 'MAIL_DENIED'], true)) throw $exception;
+			}
+		}
+		if (!$jobs) throw new DomainException('MAIL_MOVE_NONE');
+		return ['jobs' => $jobs, 'mailboxes' => $mailboxes, 'skipped' => count($jobIds) - count($jobs)];
 	}
 
 	/**

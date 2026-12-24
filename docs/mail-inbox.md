@@ -2311,7 +2311,8 @@ filtering and paging request no AI check and change nothing on the mail server.
   (kind, *Behalten*, the usual way out) with their own ticks and their own bar: in one mailbox,
   ticked rows or, with *Alle n Nachrichten zum Aufräumen in diesem Postfach auswählen*, all messages
   to tidy up of that mailbox over all pages are moved together (`listview=start` returns to the
-  start view); in *Alle Posteingänge* each row is moved on its own and the tidy view offers the groups.
+  start view); in *Alle Posteingänge* the same over the mailboxes the user may move in, and the tidy
+  view offers the groups.
   The section goes once none of its rows is left.
 - **Rights.** Members see the views of their mailboxes as they see the list. *Erledigt* in a
   personal mailbox and its marks belong to its owner; *Behalten* in a shared mailbox needs
@@ -2851,10 +2852,23 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   browser tab keeps the selection and its exceptions while the user turns pages (`sessionStorage`,
   bound to the list's digest, so a changed list starts anew), the bar names *n ausgenommen*, and
   *Auswahl aufheben* ends it. The page sends the exceptions along; the server only takes them away
-  from the set it determines itself. The
-  list of all inboxes together and lists with removed messages offer no move of many. A message page
+  from the set it determines itself. Lists with removed messages and advertising to check one by one
+  offer no move of many. A message page
   offers the same targets. No confirmation per message: the bar names the mailbox and the number, a shared
   mailbox adds *Das Verschieben gilt auf dem Mailserver für alle Mitglieder*.
+- **All inboxes together.** *Alle Posteingänge* offers the same bar over the INBOX of every member
+  mailbox in which the user may move (at most 20): *Verschieben in n Posteingängen*, the targets all
+  of them have, *Darunter gemeinsame Postfächer* when one is shared, and *n bleiben in Postfächern
+  ohne Berechtigung zum Verschieben* for the messages of the others, which get no tick. With one such
+  mailbox the bar names it. A click requests one job per mailbox (`Mail_Model_Inbox::moveStart()`
+  without a place) under the locks of all member mailbox rows, taken in the order of their ids; the
+  target is a role resolved per mailbox. *All* is bound to the digest over the ordered mailboxes and
+  their selections, so a permission given or withdrawn meanwhile, also in a mailbox without results,
+  moves nothing; ticked rows must each be in the list of such a mailbox. A double click finds the
+  same jobs (a token per mailbox derived from the request's). The outcome sums the jobs of the user
+  (`moved=id,id`), and *Rückgängig machen* moves all of them back, each with its own token; jobs no
+  longer to move back are passed over and named. The moves run at once one mailbox after the other
+  while one execution lasts, the others with the next retrieval.
 - **Direct actions of a row.** Every row offers under its time of receipt, without hover, *Antworten*,
   *Archivieren*, *Spam* and *Papierkorb* as labelled symbols (36 px, 44 px on touch screens), also in
   *Alle Posteingänge*: each is derived from the message and its mailbox. *Antworten* opens the editor
