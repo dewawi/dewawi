@@ -132,6 +132,16 @@ Document pages (the types `Mail_Service_Links` assigns: quote requests, purchase
 sales orders, invoices) and task pages show the open emails assigned to that record in the same way;
 messages of other records of the case are not shown there.
 
+### Open emails in the case
+
+Below the open emails of the record, *Open emails in this case* names the other documents of the case
+that have open emails for the user, each with its number of open emails and the rank of the most
+pressing one, the most pressing first (`Mail_Service_Links::mattersFor()`, counted as `matters()`
+counts, with the same rights). A document or task page also names its process: the process a task
+names, or the one process that carries the number of the document (`Processes_Service_ProcessChain`;
+none when several do). It shows counts and ranks only, never subjects or senders; the entry opens the
+record, whose own section lists the messages. The counts take one grouped read for the whole page.
+
 `partials/mail-matters.phtml` renders the entries and is shared with the contact overview. Parameters:
 `rows` (the rows of `matters()`), `origin` (`type:id` of the record, for the way back) and `classes`
 (`list`, `item`, `meta` of the surrounding section). Heading, count and "more" belong to the caller.
@@ -180,6 +190,8 @@ partial works on every module page.
 - `messages` (`['documentid', 'module', 'controller', 'contactid']`): the latest messages of the
   record. Document pages leave it out, they have their own messages tab.
 - `matters` (`['type', 'id']`, a target of `Mail_Service_Links`): the open emails of the record.
+- `casematters` (`true`): the open emails of the other documents of the case and of the record's
+  process, counted per record. Process, document and task pages pass it.
 - `process`: the process a task names; shown as link when the user may see it.
 - `processtasks`: the id of a process whose linked tasks join the open tasks.
 - `tasks`, `delivery`, `stock` (default on) and `rounds` (default four).

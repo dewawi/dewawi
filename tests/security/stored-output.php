@@ -186,6 +186,9 @@ $context = ['failed' => false, 'empty' => false, 'today' => '2026-12-13', 'unres
 		'receivedutc' => '2026-12-13 08:00:00', 'mailbox' => $mark('mailbox'), 'rank' => 'due', 'deadline' => '2026-12-14', 'followup' => null, 'need' => 'waiting', 'waitingon' => 'customer', 'worker' => $mark('worker')],
 		['id' => 3, 'subject' => '', 'fromname' => '', 'fromaddress' => $mark('matteraddress'), 'receivedutc' => '2026-12-13 07:00:00', 'mailbox' => 'Info', 'rank' => "x\"><svg onload=alert('xss-ctx-rank')>",
 		'deadline' => null, 'followup' => null, 'need' => null, 'waitingon' => null, 'worker' => null]]],
+	// Open emails of the other records of the case: counts and ranks only, the process by its stored title.
+	'casematters' => ['total' => 3, 'rows' => [['type' => 'process', 'id' => 1, 'title' => $mark('caseprocess'), 'module' => 'processes', 'controller' => 'process', 'action' => 'view', 'open' => 1, 'rank' => 'work'],
+		['type' => 'quote', 'id' => 1, 'number' => 41001, 'module' => 'sales', 'controller' => 'quote', 'action' => 'view', 'open' => 2, 'rank' => 'reply']]],
 	'messages' => ['total' => 2, 'origin' => 'process:1', 'rows' => [['source' => 'sent', 'subject' => $mark('subject'), 'messagesent' => '2026-12-13 10:00:00', 'recipient' => $mark('recipient')],
 		['source' => 'mailbox', 'id' => 1, 'subject' => $mark('mailsubject'), 'receivedutc' => '2026-12-13 09:00:00', 'direction' => 'in', 'fromname' => $mark('sender'), 'fromaddress' => 'a@example.test']]]];
 $positions = [['id' => 1, 'sku' => '<b>S</b>', 'title' => "Titel <img src=x onerror=alert('xss-pos')>", 'description' => $storedText, 'price' => '1,00', 'quantity' => '2', 'uom' => 'Stk']];
@@ -203,9 +206,10 @@ foreach (['processes' => ['process', 'process/view.phtml']] as $module => [$key,
 	$html = $render($module . ' view', $view->render($template), 'css/ui.css');
 	check(substr_count($html, $richExpected) === 2, ucfirst($module) . ' header and footer lost their formatting');
 	if ($module === 'processes') {
-		foreach (['doc', 'task', 'responsible', 'sku', 'item', 'warehouse', 'subject', 'recipient', 'mailsubject', 'sender', 'contact', 'mattersubject', 'mattersender', 'matteraddress', 'mailbox', 'worker', 'deliverysku', 'deliverytitle', 'deliveryuom', 'process', 'receiptsku', 'receiptitem', 'stocksku', 'stockitem', 'stockwarehouse'] as $name)
+		foreach (['doc', 'task', 'responsible', 'sku', 'item', 'warehouse', 'subject', 'recipient', 'mailsubject', 'sender', 'contact', 'mattersubject', 'mattersender', 'matteraddress', 'mailbox', 'worker', 'deliverysku', 'deliverytitle', 'deliveryuom', 'process', 'receiptsku', 'receiptitem', 'stocksku', 'stockitem', 'stockwarehouse', 'caseprocess'] as $name)
 			check(str_contains($html, 'xss-ctx-' . $name) && !str_contains($html, "<svg onload=alert('xss-ctx-" . $name), "Process context does not escape its $name");
 		check(!str_contains($html, 'xss-ctx-rank') && substr_count($html, 'data-mail-rank="due"') === 1, 'Process context shows an open email rank it does not know');
+		check(substr_count($html, 'data-document-context-section="casematters"') === 1 && substr_count($html, 'data-mail-rank="reply"') === 1 && substr_count($html, 'data-mail-rank="work"') === 1, 'Process context lost the open emails of the case');
 		check(substr_count($html, 'data-stock-item="1:1"') === 1 && preg_match('~data-document-context-stock="unplanned">[^<]*\b51009\b[^<]*</p>~', $html), 'Process context lost its stock per item or the orders without planning');
 		check(!str_contains($html, 'xss-ctx-reason') && substr_count($html, 'data-delivery-status=') === 2, 'Process context shows a delivery reason it does not know');
 	}

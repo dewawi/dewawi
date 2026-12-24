@@ -9,6 +9,7 @@ $unresolved = (array)($context['unresolved'] ?? []);
 $tasks = $context['tasks'] ?? null;
 $stock = $context['stock'] ?? null;
 $matters = $context['matters'] ?? null;
+$caseMatters = $context['casematters'] ?? null;
 $delivery = $context['delivery'] ?? null;
 $messages = $context['messages'] ?? null;
 $contact = $context['contact'] ?? null;
@@ -124,6 +125,21 @@ if (!empty($context['empty'])) : ?>
 			<?php echo $this->partial('partials/mail-matters.phtml', ['rows' => $matters['rows'], 'origin' => $matters['origin'],
 				'classes' => ['list' => 'dw-document-context__list', 'item' => 'dw-document-context__item', 'meta' => 'dw-document-context__meta']]); ?>
 			<?php if ($matters['total'] > count($matters['rows'])) : ?><p class="dw-document-context__more dw-document-context__meta"><?php echo $e($t('DOCUMENT_CONTEXT_MORE_MAIL', $matters['total'] - count($matters['rows']))); ?></p><?php endif; ?>
+		</section>
+	<?php endif; ?>
+	<?php if ($caseMatters) : ?>
+		<section class="dw-document-context__section" data-document-context-section="casematters" aria-labelledby="dw-document-context-casematters">
+			<h3 id="dw-document-context-casematters" class="dw-document-context__heading"><?php echo $e($t('DOCUMENT_CONTEXT_CASE_MAIL')); ?> <span class="dw-document-context__count"><?php echo (int)$caseMatters['total']; ?></span></h3>
+			<ul class="dw-document-context__list">
+			<?php foreach ($caseMatters['rows'] as $row) : ?>
+				<li class="dw-document-context__item" data-document-type="<?php echo $e($row['type']); ?>" data-mail-rank="<?php echo $e($row['rank']); ?>">
+					<a href="<?php echo $e($link($row)); ?>"><?php echo $e($row['type'] === 'process' ? $t('DOCUMENT_CONTEXT_PROCESS') . ' ' . (trim($row['title']) !== '' ? $row['title'] : '#' . $row['id'])
+						: $t($labels[$row['type']]) . ' ' . ($row['number'] > 0 ? $row['number'] : '(' . $t('DOCUMENT_CONTEXT_DRAFT') . ')')); ?></a>
+					<span class="dw-badge dw-badge--<?php echo $e(Mail_Model_Inbox::OPEN_TONES[$row['rank']]); ?>"><?php echo $e($t('MAIL_OPEN_CHIP_' . strtoupper($row['rank']))); ?></span>
+					<span class="dw-document-context__meta"><?php echo $e($t('DOCUMENT_CONTEXT_CASE_MAIL_COUNT', (int)$row['open'])); ?></span>
+				</li>
+			<?php endforeach; ?>
+			</ul>
 		</section>
 	<?php endif; ?>
 	<?php if ($stock) : ?>

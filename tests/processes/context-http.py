@@ -390,7 +390,11 @@ php_admin_flag log_errors on
     anna = login('pc-anna')
     body = page(anna, f'/processes/process/edit/id/{p1}')
     seen = context(body)
-    check(seen is not None and [key for key in seen if not key.startswith('_')] == ['documents', 'delivery', 'tasks', 'matters', 'stock', 'messages'], f'Anna: sections {seen and list(seen)}')
+    check(seen is not None and [key for key in seen if not key.startswith('_')] == ['documents', 'delivery', 'tasks', 'matters', 'casematters', 'stock', 'messages'], f'Anna: sections {seen and list(seen)}')
+    # Open emails of the other documents of the case: the question on quote 41001, as a count with its rank, never its
+    # subject; the task's own email belongs to no document of the case.
+    check(seen['casematters'] == (1, ['Angebot 41001 Antwort nötig offene E-Mails: 1']) and 'dw-badge dw-badge--warning' in seen['_block']
+          and 'Rückfrage Angebot' not in seen['_block'] and 'Termin Montage' not in seen['_block'], f'Anna: open emails in the case {seen.get("casematters")}')
     total, items = seen['documents']
     check(total == 11 and len(items) == 11, f'Anna: documents {seen["documents"]}')
     order = [next((label for label in ['Anfrage', 'Angebot', ORDER, 'Bestellung', 'Lieferschein', 'Rechnung', 'Gutschrift', 'Mahnung'] if item.startswith(label)), item) for item in items]
@@ -516,16 +520,24 @@ php_admin_flag log_errors on
     check(seen and seen.get('matters', (0, []))[0] == 1 and seen['matters'][1][0].startswith('Rückfrage Angebot Antwort nötig')
           and f"/mail/index/message/id/{seed['messages']['Rückfrage Angebot']}?origin=quote%3A{quote}" in seen['_block'], f'Anna: open emails of the quote {seen and seen.get("matters")}')
     check('Termin Montage' not in seen['_block'] and 'Liefertermin Kühlzelle' not in seen['_block'], 'Anna: the quote shows open emails of other records')
+    # The open emails of the case: the process that carries the quote's number, with its due matter; the quote itself not again.
+    check(seen.get('casematters') == (1, ['Vorgang Projekt Kühlzelle Fällig offene E-Mails: 1']) and f'/processes/process/edit/id/{p1}' in seen['_block'],
+          f'Anna: open emails in the case of the quote {seen.get("casematters")}')
     seen = context(page(anna, f'/tasks/task/edit/id/{task}'))
     check(seen and seen.get('matters', (0, []))[0] == 1 and seen['matters'][1][0].startswith('Termin Montage Bearbeiten')
           and f"origin=task%3A{task}" in seen['_block'] and 'Rückfrage Angebot' not in seen['_block'], f'Anna: open emails of the task {seen and seen.get("matters")}')
+    check(seen.get('casematters') == (1, ['Angebot 41001 Antwort nötig offene E-Mails: 1']), f'Anna: open emails in the case of the task {seen.get("casematters")}')
     check('Termin Montage' in (context(page(anna, f'/tasks/task/edit/id/{task}')) or {'_block': ''})['_block'], 'Anna: the task page shows its open email')
     seen = context(page(anna, f'/sales/salesorder/view/id/{int(sql("SELECT id FROM salesorder WHERE salesorderid = 51001 AND clientid = 1"))}'))
     check(seen and 'matters' not in seen, f'Anna: the order shows open emails it has none of {seen and seen.get("matters")}')
+    check(seen.get('casematters') == (2, ['Vorgang Projekt Kühlzelle Fällig offene E-Mails: 1', 'Angebot 41001 Antwort nötig offene E-Mails: 1']),
+          f'Anna: open emails in the case of the order, the most pressing first {seen.get("casematters")}')
     seen = context(page(otto, f'/sales/quote/view/id/{quote}'))
-    check(seen and 'matters' not in seen and 'Rückfrage Angebot' not in seen['_block'], 'Otto: open emails of the quote without a mailbox')
+    check(seen and 'matters' not in seen and 'casematters' not in seen and 'Rückfrage Angebot' not in seen['_block'], 'Otto: open emails of the quote without a mailbox')
     source = page(login('pc-berta'), f'/sales/quote/view/id/{quote}')
     check('Rückfrage Angebot' not in source, 'Berta: open emails of a mailbox she is no member of')
+    # Berta counts what she may read: the message of her personal mailbox at the process, not the team's.
+    check((context(source) or {}).get('casematters') == (1, ['Vorgang Projekt Kühlzelle Zu prüfen offene E-Mails: 1']), f'Berta: open emails in the case {(context(source) or {}).get("casematters")}')
     check(refused(fritz, f'/sales/quote/view/id/{quote}') or 'Rückfrage Angebot' not in fritz.request('GET', f'/sales/quote/view/id/{quote}')[2], 'Fritz: open emails of a quote of tenant 1')
     print('PASS: open emails on document and task pages: assigned to the record, with mailbox membership, nothing for others')
 
@@ -828,7 +840,9 @@ echo json_encode($result);""")
                     "return fetch('/users/user/language', {method: 'POST', headers: {'X-DEWAWI-CSRF': token, 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded'}, body: 'language=' + arguments[0]}).then(function (r) { return r.status; });", locale)
         check(status == 200, f'Language change for {username} refused: {status}')
 
-    words = {'de_DE': ['Zusammenhang', 'Belege', 'Offene Aufgaben', 'Lieferschein 61002', 'storniert'], 'en_US': ['Related', 'Documents', 'Open tasks', '61002', 'cancelled']}
+    layout = []
+    words = {'de_DE': ['Zusammenhang', 'Belege', 'Offene Aufgaben', 'Lieferschein 61002', 'storniert', 'Offene E-Mails im Vorgang', 'offene E-Mails: 1'],
+             'en_US': ['Related', 'Documents', 'Open tasks', '61002', 'cancelled', 'Open emails in this case', 'open emails: 1']}
     for locale in ['de_DE', 'en_US']:
         for width in [1280, 390]:
             label = f'{locale} {width}'
@@ -842,6 +856,11 @@ echo json_encode($result);""")
             check(state and state['open'] and state['notes'] == 1 and state['first'] == 1, f'{label}: block or notes field missing: {state}')
             check(state['overflow'] <= 0, f'{label}: horizontal overflow {state["overflow"]}')
             check(all(word.lower() in state['text'].lower() for word in words[locale]), f'{label}: texts {state["text"][:400]}')
+            # Each entry of the open emails in the case stays on the page with its link, rank and count. (At 390 px every
+            # section of the block is wider than the block itself, minmax(280px) of the grid; reported, not part of this check.)
+            entries = js("return Array.from(document.querySelectorAll('[data-document-context-section=casematters] li')).map(function (li) { var r = li.getBoundingClientRect(), b = li.closest('[data-document-context]').getBoundingClientRect();"
+                         " return {inside: r.left >= 0 && r.right <= window.innerWidth, badge: !!li.querySelector('.dw-badge'), link: !!li.querySelector('a[href]'), item: [Math.round(r.left), Math.round(r.right)], block: [Math.round(b.left), Math.round(b.right)]}; })")
+            layout.append((label, entries))
             shot(f'context-{locale}-{width}')
             # The sending leads to the messages tab, which loads the history of the process.
             js("document.querySelector('[data-document-context-section=messages] a[data-contact-overview-tab]').click()")
@@ -867,6 +886,15 @@ echo json_encode($result);""")
             state = js("var s = document.querySelector('[name=processid]'); return {value: s ? s.value : null, link: !!document.querySelector('[data-document-context-process] a'), overflow: document.documentElement.scrollWidth - window.innerWidth}")
             check(state['value'] == str(p3) and state['link'] and state['overflow'] <= 0 and js('return window.__errors') == [], f'{label}: task of a process {state}')
             shot(f'task-{locale}-{width}')
+            # Documents and tasks name the open emails of their case with the rank in the page's language.
+            chips = {'de_DE': ['Fällig', 'Antwort nötig'], 'en_US': ['Due', 'Reply needed']}[locale]
+            for path, expected in [(f'/sales/quote/view/id/{quote}', ['Projekt Kühlzelle', chips[0]]), (f'/tasks/task/edit/id/{viewed}', ['41001', chips[1]])]:
+                driver.navigate(base + path)
+                driver.wait('return !!window.jQuery && jQuery.active === 0', 15)
+                text = js("var s = document.querySelector('[data-document-context-section=casematters]'); return s ? s.textContent.replace(/\\s+/g, ' ') : ''")
+                check(all(word in text for word in expected) and js('return document.documentElement.scrollWidth - window.innerWidth') <= 0, f'{label}: open emails in the case on {path}: {text}')
+    print(f'Open emails in the case per language and width: {layout}')
+    check(all(entries and all(entry['inside'] and entry['badge'] and entry['link'] for entry in entries) for _, entries in layout), f'Open emails in the case leave the page: {layout}')
     # The read-only task view on desktop and phone: no error, no overflow, the messages loaded, nothing written or locked.
     before = sql('SELECT COUNT(*), MAX(modified), SUM(locked) FROM task')
     for width in [1280, 390]:
@@ -879,6 +907,7 @@ echo json_encode($result);""")
         state = js("var t = document.querySelector('[name=title]'); return {title: t ? t.value : null, readonly: t ? t.readOnly : null, context: !!document.querySelector('[data-document-context]'),"
                    " overflow: document.documentElement.scrollWidth - window.innerWidth}")
         check(state['title'] == 'Montage planen' and state['readonly'] and state['context'] and state['overflow'] <= 0 and js('return window.__errors') == [], f'Task view {width}: {state}')
+        check('Angebot 41001' in js("var s = document.querySelector('[data-document-context-section=casematters]'); return s ? s.textContent : ''"), f'Task view {width}: open emails in the case')
         shot(f'task-view-de_DE-{width}')
     check(sql('SELECT COUNT(*), MAX(modified), SUM(locked) FROM task') == before, 'Task view: viewing changed or locked tasks')
     # The stock section with two items on desktop and phone: an item short of stock with its reservations (no negative free

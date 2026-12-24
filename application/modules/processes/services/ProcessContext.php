@@ -23,6 +23,6 @@ class Processes_Service_ProcessContext
 		$seeds = [];
 		foreach (self::NUMBERS as $column => $type) if ((int)($process[$column] ?? 0) > 0) $seeds[$type][] = (int)$process[$column];
 		return $this->context->build($seeds, ['messages' => ['documentid' => (int)$process['id'], 'module' => 'processes', 'controller' => 'process',
-			'contactid' => (int)($process['contactid'] ?? 0)], 'matters' => ['type' => 'process', 'id' => (int)$process['id']], 'processtasks' => (int)$process['id']]);
+			'contactid' => (int)($process['contactid'] ?? 0)], 'matters' => ['type' => 'process', 'id' => (int)$process['id']], 'casematters' => true, 'processtasks' => (int)$process['id']]);
 	}
 }

@@ -32,6 +32,8 @@ class Mail_Model_Inbox
 	// automatic notifications, suspected spam).
 	public const VIEWS = ['open', 'tidy'];
 	public const OPEN_RANKS = [1 => 'due', 2 => 'urgent', 3 => 'reply', 4 => 'work', 5 => 'waiting', 6 => 'response', 7 => 'check'];
+	// Badge tone of each open rank wherever a rank is shown outside the inbox (partials/mail-matters.phtml, related information).
+	public const OPEN_TONES = ['due' => 'cancelled', 'urgent' => 'warning', 'reply' => 'warning', 'work' => 'info', 'waiting' => 'default', 'response' => 'warning', 'check' => 'check'];
 	// Working time of the rank "response" (responseSince()): RESPONSE_HOURS of working time, Monday to Friday between the
 	// hours of WORKDAY in the user's time zone, so a message waits about one working day; a fixed rule, no setting.
 	public const RESPONSE_HOURS = 8;
@@ -846,6 +848,30 @@ class Mail_Model_Inbox
 		$select = $this->scoped(null, null, $filter, $zone)->where($assigned);
 		$total = (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
 		return ['total' => $total, 'rows' => $total ? $this->rows($select, $zone, $filter, $limit, 0) : []];
+	}
+
+	/**
+	 * Open matters of several objects at once (Mail_Service_Links::mattersFor()): per key the number of the messages its
+	 * condition names among the open view of assigned(), and the highest of their ranks (the first of OPEN_RANKS). One
+	 * grouped read; a message assigned to several keys counts for each. Keys without open matters are left out.
+	 * @param array<string, string> $assigned key => SQL condition on m (built from fixed parts and IDs only)
+	 * @return array<string, array{total: int, rank: string}>
+	 */
+	public function assignedFor(array $assigned, DateTimeZone $zone): array
+	{
+		if (!$assigned) return [];
+		$keys = array_keys($assigned);
+		$select = $this->scoped(null, null, ['view' => 'open'] + self::filter([]), $zone)->where('(' . implode(' OR ', $assigned) . ')')
+			->columns(['openrank' => new Zend_Db_Expr($this->rank($zone))]);
+		$totals = [];
+		foreach (array_values($assigned) as $n => $condition) {
+			$select->columns(['k' . $n => new Zend_Db_Expr("IF($condition, 1, 0)")]);
+			array_push($totals, "SUM(x.k$n) AS t$n", "MIN(IF(x.k$n = 1, x.openrank, NULL)) AS r$n");
+		}
+		$row = $this->db->fetchRow('SELECT ' . implode(', ', $totals) . ' FROM (' . $select->assemble() . ') x');
+		$result = [];
+		foreach ($keys as $n => $key) if ((int)$row['t' . $n] > 0) $result[$key] = ['total' => (int)$row['t' . $n], 'rank' => self::OPEN_RANKS[(int)$row['r' . $n]]];
+		return $result;
 	}
 
 	// Rows of a list (messages(), first()); $zone set: with the rank, reason and order of the open view.

@@ -14,7 +14,6 @@ $day = static function ($value): string {
 	return $date && $date->format('Y') > '1000' ? $date->format('d.m.Y') : '';
 };
 $zone = new DateTimeZone(date_default_timezone_get());
-$tones = ['due' => 'cancelled', 'urgent' => 'warning', 'reply' => 'warning', 'work' => 'info', 'waiting' => 'default', 'response' => 'warning', 'check' => 'check'];
 $origin = is_string($this->origin) ? $this->origin : '';
 ?>
 <ul class="<?php echo $e($classes['list']); ?>" data-mail-matters>
@@ -26,7 +25,7 @@ $origin = is_string($this->origin) ? $this->origin : '';
 	<li class="<?php echo $e($classes['item']); ?>" data-mail-rank="<?php echo $e($rank); ?>">
 		<a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true)
 			. ($origin !== '' ? '?' . http_build_query(['origin' => $origin]) : '')); ?>"><?php echo $e($subject); ?></a>
-		<?php if ($rank !== '') : ?><span class="dw-badge dw-badge--<?php echo $e($tones[$rank]); ?>"><?php echo $e($t('MAIL_OPEN_CHIP_' . strtoupper($rank))); ?></span><?php endif; ?>
+		<?php if ($rank !== '') : ?><span class="dw-badge dw-badge--<?php echo $e(Mail_Model_Inbox::OPEN_TONES[$rank]); ?>"><?php echo $e($t('MAIL_OPEN_CHIP_' . strtoupper($rank))); ?></span><?php endif; ?>
 		<span class="<?php echo $e($classes['meta']); ?>"><?php echo $e(implode(' · ', array_filter([
 			$day($row['deadline'] ?? null) !== '' ? $t('MAIL_OPEN_DEADLINE_DAY', $day($row['deadline'])) : '',
 			$day($row['followup'] ?? null) !== '' ? $t('MAIL_OPEN_FOLLOWUP', $day($row['followup'])) : '',

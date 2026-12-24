@@ -1096,6 +1096,14 @@ only: no AI request, nothing is marked, moved or changed, and a fixed number of 
 (a count and one page). A user without a mailbox gets none; without a signed-in user and tenant
 (`DEEC_Mail_Access::context()`) the service refuses, as for the history.
 
+**Open matters of several records.** `Mail_Service_Links::mattersFor($objects)` counts the open matters
+of many records at once (the other documents of a case on a process, document or task page): per
+record `type:id` the number and the rank of the most pressing one, exactly as `matters()` counts them
+and with the same rights. Records without permission, without open matters or unknown are missing. It
+checks the records per type and counts them in one grouped read (`Mail_Model_Inbox::assignedFor()`),
+for up to `MATTERS_FOR` (50) records per read. `Mail_Model_Inbox::OPEN_TONES` names the badge tone of each
+rank for every page outside the inbox.
+
 **Conversations.** *Unterhaltung (n Nachrichten)* on the message page lists the messages
 connected through `messageid`, `inreplyto` and `threadreferences` in the user's visible
 mailboxes and folders, ordered by receipt (replies retrieved before the original included).

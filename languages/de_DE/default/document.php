@@ -292,6 +292,8 @@
 	'DOCUMENT_CONTEXT_STOCK_UNPLANNED' => 'Ohne Lagerplanung: %s',
 	'DOCUMENT_CONTEXT_MORE_STOCK' => '%d weitere Planungen',
 	'DOCUMENT_CONTEXT_OPEN_MAIL' => 'Offene E-Mails',
+	'DOCUMENT_CONTEXT_CASE_MAIL' => 'Offene E-Mails im Vorgang',
+	'DOCUMENT_CONTEXT_CASE_MAIL_COUNT' => 'offene E-Mails: %d',
 	'DOCUMENT_CONTEXT_MORE_MAIL' => '%d weitere offene E-Mails',
 	'DOCUMENT_CONTEXT_WORKER' => 'in Bearbeitung bei %s',
 	'DOCUMENT_CONTEXT_PROCESS' => 'Vorgang',

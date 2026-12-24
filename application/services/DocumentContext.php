@@ -48,6 +48,9 @@ final class Application_Service_DocumentContext
 	 * - processtasks: the id of the process whose linked tasks (task.processid) belong to the open tasks as well.
 	 * - messages: ['documentid', 'module', 'controller', 'contactid'] to list the latest messages of the record.
 	 * - matters: ['type', 'id'] of the record (Mail_Service_Links target) to list its open mail matters.
+	 * - casematters: true to count the open mail matters of the other documents of the case and of the process of the record
+	 *   (Mail_Service_Links::mattersFor()): the process a task names (option process), else the one process that carries
+	 *   the number of the current document (Processes_Service_ProcessChain); none on the page of a process.
 	 * - tasks, delivery, stock: false to leave them out; rounds: chain rounds (DEEC_Document_Chain::ROUNDS by default).
 	 * 'documents' holds the visible types with total and active (not cancelled) other documents and rows; 'unresolved'
 	 * the seed numbers of a visible type that no document has ('missing') or several have ('ambiguous'); 'failed' is set
@@ -55,14 +58,15 @@ final class Application_Service_DocumentContext
 	 * 'delivery' holds the delivery progress of the sales orders of the case (Application_Service_DeliveryProgress).
 	 * 'stock' holds the stock planning entries of the sales and purchase orders of the case.
 	 * 'matters' holds the open mail matters of the record as the open view of the inbox ranks them.
-	 * @return array{documents: array, unresolved: array, tasks: ?array, delivery: ?array, stock: ?array, matters: ?array, messages: ?array, contact: ?array, process: ?array, failed: bool, empty: bool, today: string}
+	 * 'casematters' holds per other document of the case (and its process) with open mail matters their number and highest rank.
+	 * @return array{documents: array, unresolved: array, tasks: ?array, delivery: ?array, stock: ?array, matters: ?array, casematters: ?array, messages: ?array, contact: ?array, process: ?array, failed: bool, empty: bool, today: string}
 	 */
 	public function build(array $seeds, array $options = []): array
 	{
 		$current = (array)($options['current'] ?? []);
 		$currentType = (string)($current['type'] ?? '');
 		$currentId = (int)($current['id'] ?? 0);
-		$result = ['documents' => [], 'unresolved' => [], 'tasks' => null, 'delivery' => null, 'stock' => null, 'matters' => null, 'messages' => null, 'contact' => null, 'process' => null, 'failed' => false, 'empty' => true, 'today' => $this->today];
+		$result = ['documents' => [], 'unresolved' => [], 'tasks' => null, 'delivery' => null, 'stock' => null, 'matters' => null, 'casematters' => null, 'messages' => null, 'contact' => null, 'process' => null, 'failed' => false, 'empty' => true, 'today' => $this->today];
 		$numbers = $found = $chain = [];
 		try {
 			$chain = (new DEEC_Document_Chain($this->db))->resolve($seeds, (int)($options['rounds'] ?? DEEC_Document_Chain::ROUNDS));
@@ -99,6 +103,10 @@ final class Application_Service_DocumentContext
 			$readers['delivery'] = fn() => (new Application_Service_DeliveryProgress($this->db))->orders(array_map(fn($row) => ['current' => $currentType === 'salesorder' && $row['id'] === $currentId] + $row, $chain['documents']['salesorder']), $chain['documents']['deliveryorder'] ?? []);
 		if (($options['stock'] ?? true) !== false) $readers['stock'] = fn() => $this->stock($found);
 		if (!empty($options['matters'])) $readers['matters'] = fn() => $this->matters((array)$options['matters']);
+		// After the process reader: the process of a task is the one it names and the user may see.
+		if (!empty($options['casematters'])) $readers['casematters'] = function () use (&$result, $chain, $currentType, $currentId, $options) {
+			return $this->caseMatters($chain['documents'] ?? [], $currentType, $currentId, (int)($options['process'] ?? 0) > 0 ? $result['process'] : $this->documentProcess($currentType, $currentId));
+		};
 		if (!empty($options['messages'])) $readers['messages'] = fn() => $this->messages((array)$options['messages']);
 		foreach ($readers as $key => $reader) {
 			try {
@@ -108,7 +116,7 @@ final class Application_Service_DocumentContext
 				$result['failed'] = true;
 			}
 		}
-		$result['empty'] = !array_filter($result['documents'], fn($section) => $section['total'] > 0) && !$result['unresolved'] && !$result['tasks'] && !$result['delivery'] && !$result['stock'] && !$result['matters'] && !$result['messages'] && !$result['failed'];
+		$result['empty'] = !array_filter($result['documents'], fn($section) => $section['total'] > 0) && !$result['unresolved'] && !$result['tasks'] && !$result['delivery'] && !$result['stock'] && !$result['matters'] && !$result['casematters'] && !$result['messages'] && !$result['failed'];
 		return $result;
 	}
 
@@ -199,6 +207,34 @@ final class Application_Service_DocumentContext
 		$object = ['type' => (string)($object['type'] ?? ''), 'id' => (int)($object['id'] ?? 0)];
 		$open = (new Mail_Service_Links())->matters($object, self::LIMIT);
 		return $open['total'] ? ['total' => (int)$open['total'], 'rows' => $open['rows'], 'origin' => $object['type'] . ':' . $object['id']] : null;
+	}
+
+	/**
+	 * Open mail matters of the other documents of the case and of the record's process (Mail_Service_Links::mattersFor(),
+	 * with the same access and rights as matters()): per one that has any, its number and the highest rank, the most pressing first.
+	 */
+	private function caseMatters(array $documents, string $currentType, int $currentId, ?array $process): ?array
+	{
+		if (!DEEC_Mail_Access::context()) return null;
+		$rows = [];
+		foreach (array_intersect_key($documents, Mail_Service_Links::TYPES) as $type => $list)
+			foreach ($list as $row) if (!($type === $currentType && $row['id'] === $currentId)) $rows[$type . ':' . $row['id']] = ['type' => $type] + $row;
+		if ($process && $currentType !== 'process') $rows['process:' . $process['id']] = ['type' => 'process', 'id' => (int)$process['id'], 'title' => (string)$process['title'],
+			'module' => 'processes', 'controller' => 'process', 'action' => $process['action']];
+		if (!$rows) return null;
+		$found = [];
+		foreach ((new Mail_Service_Links())->mattersFor(array_map(fn($row) => ['type' => $row['type'], 'id' => $row['id']], array_values($rows))) as $key => $open)
+			if (isset($rows[$key]) && in_array($open['rank'], Mail_Model_Inbox::OPEN_RANKS, true)) $found[] = $rows[$key] + ['open' => (int)$open['total'], 'rank' => $open['rank']];
+		usort($found, fn($a, $b) => array_search($a['rank'], Mail_Model_Inbox::OPEN_RANKS, true) <=> array_search($b['rank'], Mail_Model_Inbox::OPEN_RANKS, true));
+		return $found ? ['total' => array_sum(array_column($found, 'open')), 'rows' => $found] : null;
+	}
+
+	// The one process that carries the number of the current document, as the user may open it; none when several do.
+	private function documentProcess(string $type, int $id): ?array
+	{
+		if (!isset(DEEC_Document_Chain::TYPES[$type]) || $id <= 0) return null;
+		$found = (new Processes_Service_ProcessChain($this->db))->processesFor([$type => [$id]])[$type . ':' . $id]['process'] ?? null;
+		return $found ? (new Processes_Service_TaskLink($this->db))->process($found['id']) : null;
 	}
 
 	/** The latest messages of the record as its messages tab lists them (Contacts_Model_Get, Mail_Service_Links), with the same permissions. */

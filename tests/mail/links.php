@@ -463,6 +463,35 @@ check($mailQueries->getTotalNumQueries() + $db->getProfiler()->getTotalNumQuerie
 $db->getProfiler()->setEnabled(false);
 $mailQueries->setEnabled(false);
 check($snapshot() === $before, 'Reading the matters changes nothing');
+// A15b: open matters of several records at once (mattersFor()): per record the number and the first rank of matters(),
+// with its rights, in one grouped read; records without permission, without open matters or unknown are missing.
+$summary = static function (int $user, array $object, int $client = 1, int $admin = 0) use ($as): ?array {
+	$open = $as($user, $client, $admin)->matters($object, 1);
+	return $open['total'] ? ['total' => $open['total'], 'rank' => $open['rows'][0]['rank']] : null;
+};
+$objects = [$quote, ['type' => 'contact', 'id' => 5001], ['type' => 'quote', 'id' => '6001'], ['type' => 'process', 'id' => 6501], ['type' => 'task', 'id' => 6601], ['type' => 'quote', 'id' => 999999], ['type' => 'quote', 'id' => 6003],
+	['type' => 'unknown', 'id' => 6001], ['type' => 'contactperson', 'id' => 0]];
+$many = $as(1101)->mattersFor($objects);
+check($many === ['quote:6001' => $summary(1101, $quote), 'contact:5001' => $summary(1101, ['type' => 'contact', 'id' => 5001])] && $many['quote:6001'] === ['total' => 5, 'rank' => 'due'],
+	'Number and first rank as matters() counts them, once per record; a message counts for each record it belongs to: ' . json_encode($many));
+check($as(1102)->mattersFor([$quote]) === ['quote:6001' => $summary(1102, $quote)] && $as(1102)->mattersFor([$quote])['quote:6001']['total'] === 4, 'Per user: the colleague counts the matters they see');
+check($as(1105)->mattersFor([$quote]) === [] && $as(1104, 1, 1)->mattersFor([$quote]) === [] && $as(1106)->mattersFor([$quote]) === [] && $as(1201, 2)->mattersFor([$quote]) === []
+	&& $as(1301, 3)->mattersFor([$quote, ['type' => 'contact', 'id' => 5001]]) === [] && $as(1101)->mattersFor([]) === [], 'Without the view, membership, a mailbox or in another tenant nothing');
+$db->getProfiler()->setEnabled(true);
+$mailQueries->setEnabled(true);
+$counted = static function (array $objects) use ($links, $db, $mailQueries): int {
+	$db->getProfiler()->clear();
+	$mailQueries->clear();
+	$links->mattersFor($objects);
+	return $mailQueries->getTotalNumQueries() + $db->getProfiler()->getTotalNumQueries();
+};
+mailActor(1101, 1);
+$one = $counted([$quote]);
+$two = $counted([$quote, ['type' => 'quote', 'id' => 6002], ['type' => 'quote', 'id' => 999999]]);
+$db->getProfiler()->setEnabled(false);
+$mailQueries->setEnabled(false);
+check($two === $one && $one <= 8, 'One check per type and one grouped read, not one query per record: ' . json_encode([$one, $two]));
+check($snapshot() === $before, 'Counting the matters changes nothing');
 // A contact number that a second contact of the tenant carries names neither: the documents of that number leave the
 // contact's matters and history, its own links and those of its contact persons stay; unique again, they return.
 $historyIds = static fn() => array_map(fn($row) => (int)$row['id'], array_filter((new Contacts_Model_Get())->communication(['contactid' => 5001])['rows'], fn($row) => $row['source'] === 'mail'));

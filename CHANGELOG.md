@@ -39,6 +39,10 @@ ersten Migration eröffnet.
   neuem Wert, dazu die übersprungenen Artikel (gerade in Bearbeitung, Varianten bei Marke und Baureihe); gespeichert
   wird nur die gezeigte Vorschau. Hat sich ein Artikel seither geändert, wird nichts gespeichert. Varianten
   übernehmen Marke und Baureihe vom Hauptartikel; Statuswechsel erscheinen im Statusprotokoll.
+- Vorgänge, Belege und Aufgaben: Der Abschnitt *Offene E-Mails im Vorgang* nennt die anderen Belege des Vorgangs mit
+  offenen E-Mails, jeweils mit ihrer Anzahl und der Dringlichkeit der dringendsten. Belege und Aufgaben nennen dort auch
+  ihren Vorgang. Gezählt wird nur, was der Benutzer lesen darf; Betreff und Absender stehen nur beim jeweiligen
+  Datensatz ([Vorgänge](docs/processes.md#open-emails-in-the-case)).
 
 ### Verbesserungen
 

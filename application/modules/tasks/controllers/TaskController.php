@@ -255,7 +255,7 @@ class Tasks_TaskController extends DEEC_Controller_Action
 		$seeds = [];
 		foreach (Application_Service_DocumentContext::TASK_NUMBERS as $column => $type) if ((int)($row[$column] ?? 0) > 0) $seeds[$type][] = (int)$row[$column];
 		return (new Application_Service_DocumentContext())->build($seeds, ['current' => ['type' => 'task', 'id' => (int)$row['id']], 'contact' => (int)($row['contactid'] ?? 0),
-			'process' => (int)($row['processid'] ?? 0), 'matters' => ['type' => 'task', 'id' => (int)$row['id']]]);
+			'process' => (int)($row['processid'] ?? 0), 'matters' => ['type' => 'task', 'id' => (int)$row['id']], 'casematters' => true]);
 	}
 
 }

@@ -40,6 +40,8 @@ class Mail_Service_Links
 	];
 	public const ROLES = ['customer', 'supplier', 'prospect'];
 	public const MAX_CHANGES = 10;
+	// Objects counted by one grouped read of mattersFor().
+	public const MATTERS_FOR = 50;
 	private const SEARCH_LIMIT = 10;
 	private const HINT_LIMIT = 5;
 	// Sales documents a DEEC reference "document number/customer number" may name, and the text searched for it.
@@ -326,12 +328,13 @@ class Mail_Service_Links
 		return $result;
 	}
 
-	// Link conditions (on l) of a history object; targets of types without view permission are left out.
-	private function objectLinks(array $object): array
+	// Link conditions (on l) of a history object; targets of types without view permission are left out. $visible: the
+	// object is already known as a target the user may see (targets()).
+	private function objectLinks(array $object, bool $visible = false): array
 	{
 		$link = fn(string $type, string $ids) => $this->db->quoteInto('(l.targettype = ?', $type) . $this->db->quoteInto(' AND l.targetclientid = ?', $this->owner($type)) . ' AND l.targetid ' . $ids . ')';
 		if ($object['type'] !== 'contact') {
-			return isset(self::TYPES[$object['type']]) && $this->allowed($object['type']) && $this->targets([[$object['type'], $this->owner($object['type']), (int)$object['id']]]) ? [$link($object['type'], '= ' . (int)$object['id'])] : [];
+			return isset(self::TYPES[$object['type']]) && $this->allowed($object['type']) && ($visible || $this->targets([[$object['type'], $this->owner($object['type']), (int)$object['id']]])) ? [$link($object['type'], '= ' . (int)$object['id'])] : [];
 		}
 		$owner = $this->owner('contact');
 		// A contact number that more than one contact of the tenant carries names no contact: the documents of that number
@@ -375,6 +378,32 @@ class Mail_Service_Links
 			'receivedutc' => $row['receivedutc'], 'mailbox' => $row['mailbox'], 'rank' => Mail_Model_Inbox::OPEN_RANKS[(int)$row['openrank']], 'deadline' => $row['duedate'], 'followup' => $row['followup'],
 			'need' => $row['need'], 'waitingon' => $row['waitingon'], 'worker' => $row['mailboxtype'] === 'shared' && $row['workstate'] === 'progress' ? $row['workname'] : null], $open['rows']);
 		return ['total' => $open['total'], 'rows' => $rows];
+	}
+
+	/**
+	 * Open mail matters of several objects at once, for a record that names others (the documents of its case): per object
+	 * "type:id" the number of its open matters and the highest rank (Mail_Model_Inbox::OPEN_RANKS), counted as matters()
+	 * counts them, with the same access and permissions. Objects without permission or without open matters are missing.
+	 * One grouped read per MATTERS_FOR objects.
+	 * @param list<array{type: string, id: int}> $objects
+	 * @return array<string, array{total: int, rank: string}>
+	 */
+	public function mattersFor(array $objects): array
+	{
+		$objects = array_map(static fn(array $object) => ['type' => (string)$object['type'], 'id' => (int)$object['id']], $objects);
+		// The objects other than contacts checked together (one query per type), contacts one by one as matters() does.
+		$visible = $this->targets(array_map(fn(array $object) => [$object['type'], isset(self::TYPES[$object['type']]) ? $this->owner($object['type']) : 0, $object['id']],
+			array_filter($objects, static fn(array $object) => $object['type'] !== 'contact')));
+		$assigned = [];
+		foreach ($objects as $object) {
+			$key = $object['type'] . ':' . $object['id'];
+			if (isset($assigned[$key]) || ($object['type'] !== 'contact' && !isset($visible[$key])) || !($conditions = $this->objectLinks($object, $object['type'] !== 'contact'))) continue;
+			$assigned[$key] = 'm.id IN (SELECT l.mailmessageid FROM mailmessagelink l WHERE ' . $this->db->quoteInto('l.clientid = ?', $this->clientId) . ' AND (' . implode(' OR ', $conditions) . '))';
+		}
+		$result = [];
+		$inbox = new Mail_Model_Inbox();
+		foreach (array_chunk($assigned, self::MATTERS_FOR, true) as $chunk) $result += $inbox->assignedFor($chunk, new DateTimeZone(date_default_timezone_get()));
+		return $result;
 	}
 
 	/**

@@ -292,6 +292,8 @@
 	'DOCUMENT_CONTEXT_STOCK_UNPLANNED' => 'Without stock planning: %s',
 	'DOCUMENT_CONTEXT_MORE_STOCK' => '%d more planning entries',
 	'DOCUMENT_CONTEXT_OPEN_MAIL' => 'Open emails',
+	'DOCUMENT_CONTEXT_CASE_MAIL' => 'Open emails in this case',
+	'DOCUMENT_CONTEXT_CASE_MAIL_COUNT' => 'open emails: %d',
 	'DOCUMENT_CONTEXT_MORE_MAIL' => '%d more open emails',
 	'DOCUMENT_CONTEXT_WORKER' => 'being handled by %s',
 	'DOCUMENT_CONTEXT_PROCESS' => 'Process',

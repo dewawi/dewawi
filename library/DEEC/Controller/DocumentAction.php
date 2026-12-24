@@ -10,12 +10,12 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 		return $viewModel;
 	}
 
-	// The documents, open tasks, open emails and contact that belong together with the document (partials/document-context.phtml).
+	// The documents, open tasks, open emails (also of the other documents of the case) and contact that belong together with the document (partials/document-context.phtml).
 	protected function getDocumentContext(array $row): array
 	{
 		$type = $this->getRequest()->getControllerName();
 		return (new Application_Service_DocumentContext())->build(DEEC_Document_Chain::seeds($type, $row), ['current' => ['type' => $type, 'id' => (int)$row['id']],
-			'contact' => (int)($row['contactid'] ?? 0), 'matters' => ['type' => $type, 'id' => (int)$row['id']]]);
+			'contact' => (int)($row['contactid'] ?? 0), 'matters' => ['type' => $type, 'id' => (int)$row['id']], 'casematters' => true]);
 	}
 
 	protected function beforeView(array $row): void
