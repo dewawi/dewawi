@@ -10,7 +10,7 @@ Welche Version was unterstützt und was in Entwicklung ist: [Stand der Unterstü
 Regeln: UTF-8; CSV mit `;` oder `,`; Dezimalzahlen mit Punkt oder Komma, höchstens 4 Nachkommastellen, ohne Tausendertrennzeichen; Datum `JJJJ-MM-TT`; Ja/Nein als `1`/`0`. Nur die Spalten der Datei werden geändert. Ein unveränderter Wiederimport schreibt nichts.
 Eine leere Zelle ändert einen bestehenden Artikel nicht, außer das Leeren des Felds ist in der Vorschau gewählt (siehe Spalte „Leere Zelle“); neue Artikel erhalten Standardwerte.
 
-Nie importiert: `id`, `clientid`, `parentid`, `created`, `createdby`, `modified`, `modifiedby`, `locked`, `lockedtime`, `deleted` (Spalte `id` nur als Prüfspalte).
+Nie importiert: `id`, `clientid`, `parentid`, `created`, `createdby`, `modified`, `modifiedby`, `locked`, `lockedtime`, `deleted`, `archivepublic` (Spalte `id` nur als Prüfspalte).
 
 ## Artikel (`items`)
 

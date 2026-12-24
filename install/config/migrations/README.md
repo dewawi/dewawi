@@ -229,6 +229,11 @@ contains:
   rules](../../../docs/mail-inbox.md#synchronization-rules)). It changes no data. Like `001` it
   adds a column to `mailmessage`, so the update page offers the supervised terminal command (about
   0.2 s per 1,000 messages on a test server).
+- `003` adds `item.archivepublic`, the release of an archive page for a product no longer sold: a
+  discontinued or archived item that stays assigned to its website keeps its shop address as a page
+  without price or cart when the flag is 1. It is 0 for every existing item, so no archive page
+  appears through the update; the column alone never makes an item public. It changes no data and
+  usually runs on the update page without rebuilding the table.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

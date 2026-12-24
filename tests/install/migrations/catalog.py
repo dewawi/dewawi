@@ -50,7 +50,7 @@ def run(c):
     check(sql('SELECT GROUP_CONCAT(suppressed ORDER BY parentid) FROM email', 'catalog_full').stdout.strip() == '1,1,0,0,0', 'Backfill preserves released/unsuppressed addresses and isolates tenants')
     check(sql("SELECT COUNT(*) FROM email_suppression WHERE email IN ('released@example.invalid','free@example.invalid')", 'catalog_full').stdout.strip() == '0', 'Backfill does not invent suppression for unsuppressed source rows')
     sql('CREATE DATABASE catalog_fresh'); sql((root/'install/config/structure.sql').read_text(), 'catalog_fresh')
-    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004 and 1.3.0/001-002 upgrade equals entire fresh schema')
+    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004 and 1.3.0/001-003 upgrade equals entire fresh schema')
     check(sql("SELECT COUNT(*) FROM permission WHERE mail IS NOT NULL", 'catalog_full').stdout.strip() == '0', '1.2.0/001 grants no mail permission')
     # 038 replaces the column 036 filled from the administrator flag: nobody is an operator until one is designated.
     check('`operator`' not in sql('SHOW CREATE TABLE user', 'catalog_full').stdout and sql('SELECT GROUP_CONCAT(systemoperator ORDER BY id) FROM user', 'catalog_full').stdout.strip() == '0,0,0', '038 makes no administrator an operator')
@@ -72,7 +72,7 @@ def run(c):
     # knowledge of 031 keeps its versions, releases and log and the reach it had (everyone with access to email, kept as 'email'), without a guessed folder.
     # Draft files of 033 (uploaded copies and forwarded parts) stay as they are; none becomes a document reference.
     fresh = schema('catalog_fresh')
-    for name, done in [('mail_from_twentyfive', 25), ('mail_from_twentyeight', 28), ('mail_from_twentynine', 29), ('mail_from_thirty', 30), ('mail_from_thirtyone', 31), ('mail_from_thirtytwo', 32), ('mail_from_thirtythree', 33), ('mail_from_thirtyfour', 34), ('mail_from_release', 38), ('from_release_one_two_one', 39), ('from_release_one_two_two', 43), ('from_one_three_zero_one', 44)]:
+    for name, done in [('mail_from_twentyfive', 25), ('mail_from_twentyeight', 28), ('mail_from_twentynine', 29), ('mail_from_thirty', 30), ('mail_from_thirtyone', 31), ('mail_from_thirtytwo', 32), ('mail_from_thirtythree', 33), ('mail_from_thirtyfour', 34), ('mail_from_release', 38), ('from_release_one_two_one', 39), ('from_release_one_two_two', 43), ('from_one_three_zero_one', 44), ('from_one_three_zero_two', 45)]:
         actual(len(entries) + done); create(name); cli(name, 'baseline'); cli(name, 'apply'); actual()
         if done == 28:
             sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO mailsuggest (clientid,mailboxid,mailmessageid,userid,rawsha256,tone,state,requested) VALUES (7,1,1,1,REPEAT('a',64),'short','queued','2026-12-18 08:00:00')", name)
@@ -114,12 +114,13 @@ def run(c):
             # The released 1.2.1 catalog: existing websites, items, tasks and file versions keep their rows and get only empty or default values.
             sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO shop (id,clientid) VALUES (3,7); INSERT INTO item (id,catid,shopid,clientid) VALUES (4,1,3,7); INSERT INTO task (id,state,clientid) VALUES (5,1,7);"
                 " INSERT INTO libraryversion (id,clientid,knowledgeid,filename,contenttype,size,sha256,status,created,createdby,modified,modifiedby) VALUES (6,7,1,'k40.pdf','application/pdf',10,REPEAT('a',64),'ok','2026-12-01 08:00:00',1,'2026-12-01 08:00:00',1)", name)
-        if done in (43, 44):
-            # The released 1.2.2 catalog and the state after 001: a stored message, its folder with the read state compared
+        if done in (43, 44, 45):
+            # The released 1.2.2 catalog and the states after 001 and 002: a stored message, its folder with the read state compared
             # and the worker's heartbeat keep their rows; nothing is counted, marked or checked yet.
             sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO mailmessage (id,clientid,mailboxid,sourcekey,source,receivedutc,attachmentcount,parsestatus,rawpath,rawsize,rawsha256,created)"
                 " VALUES (7,7,1,REPEAT('c',64),'imap','2026-12-01 08:00:00',2,'complete','files/mail/x',1,REPEAT('d',64),'2026-12-01 08:00:00'); INSERT INTO mailworker (id,started,finished) VALUES (1,'2026-12-23 08:00:00',NULL);"
-                " INSERT INTO mailfolder (id,clientid,mailboxid,name,flagmodseq,flagsync,created) VALUES (8,7,1,'INBOX',42,'2026-12-23 07:00:00','2026-12-01 08:00:00')", name)
+                " INSERT INTO mailfolder (id,clientid,mailboxid,name,flagmodseq,flagsync,created) VALUES (8,7,1,'INBOX',42,'2026-12-23 07:00:00','2026-12-01 08:00:00');"
+                " INSERT INTO item (id,catid,shopid,shopcatid,shopenabled,clientid,lifecycle) VALUES (9,1,3,2,1,7,'discontinued')", name)
         check(json.loads(cli(name, 'plan').stdout)['pending'] == ids[len(entries) + done:], 'Upgrade from 1.2.0/%03d plans the rest in order: ' % done + name)
         cli(name, 'apply')
         check(schema(name) == fresh and json.loads(cli(name, 'plan').stdout)['pending'] == [], 'Upgrade from 1.2.0/%03d equals the fresh schema: ' % done + name)
@@ -127,7 +128,10 @@ def run(c):
             check(sql("SELECT CONCAT_WS('|', (SELECT COALESCE(favicon, 'n') FROM shop WHERE id = 3), (SELECT CONCAT_WS(',', lifecycle, COALESCE(discontinuedate, 'n'), COALESCE(brandid, 'n'), COALESCE(seriesid, 'n')) FROM item WHERE id = 4),"
                       " (SELECT COALESCE(processid, 'n') FROM task WHERE id = 5), (SELECT COALESCE(mailmessageid, 'n') FROM libraryversion WHERE id = 6), (SELECT COUNT(*) FROM brand) + (SELECT COUNT(*) FROM itemlifecyclelog))", name).stdout.strip()
                   == 'n|active,n,n,n|n|n|0', '1.2.1-1.2.2 keeps existing rows with empty or default values and invents no brand or status history')
-        if done in (43, 44):
+        if done in (43, 44, 45):
+            # 003 gives no existing item an archive page, not even a discontinued one still assigned to its website.
+            check(sql("SELECT CONCAT_WS('|', (SELECT CONCAT_WS(',', lifecycle, shopenabled, archivepublic) FROM item WHERE id = 9), (SELECT COUNT(*) FROM item))", name).stdout.strip()
+                  == 'discontinued,1,0|1', '1.2.2-1.3.0/003 keeps items unchanged, publishes no archive page and adds no row: ' + name)
             check(sql("SELECT CONCAT_WS('|', (SELECT CONCAT_WS(',', attachmentcount, COALESCE(filecount, 'n'), COALESCE(serverdeleted, 'n')) FROM mailmessage WHERE id = 7), (SELECT CONCAT_WS(',', started, COALESCE(filecursor, 'n')) FROM mailworker),"
                       " (SELECT CONCAT_WS(',', flagmodseq, flagsync, COALESCE(deletedsync, 'n')) FROM mailfolder WHERE id = 8), (SELECT COUNT(*) FROM mailmessage) + (SELECT COUNT(*) FROM mailworker) + (SELECT COUNT(*) FROM mailfolder))", name).stdout.strip()
                   == '2,n,n|2026-12-23 08:00:00,n|42,2026-12-23 07:00:00,n|3', '1.2.2-1.3.0/001-002 keep messages, folders and the worker state, count, mark and check nothing and add no row: ' + name)
@@ -304,4 +308,4 @@ def run(c):
     check(not sql('SELECT * FROM email_suppression_state', 'email_invalid').stdout.strip(), 'Failed backfill never enables dispatch')
     check('unresolved_migration' in cli('email_invalid', 'apply', success=False).stderr, 'Failed backfill never retried')
     catalog()
-    print('PASS: real 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004 and 1.3.0/001-002 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)
+    print('PASS: real 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004 and 1.3.0/001-003 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)

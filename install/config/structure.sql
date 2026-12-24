@@ -1477,6 +1477,7 @@ CREATE TABLE IF NOT EXISTS `item` (
   `discontinuedate` date DEFAULT NULL,
   `brandid` int(11) DEFAULT NULL,
   `seriesid` int(11) DEFAULT NULL,
+  `archivepublic` tinyint(1) NOT NULL DEFAULT 0,
   UNIQUE KEY `shipping_clientid_id` (`clientid`,`id`),
   PRIMARY KEY (id),
   KEY (parentid),
