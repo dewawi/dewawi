@@ -10,41 +10,6 @@ class Shops_Model_Get
 		$this->db = Zend_Db_Table::getDefaultAdapter();
 	}
 
-	public function accounts($params, $options)
-	{
-		$ordering = DEEC_List_Ordering::clause($params, [
-			'id',
-			'modified',
-			'created',
-			'title',
-			'catid',
-		]);
-
-		$client = Zend_Registry::get('Client');
-		if($client['parentid']) {
-			$client['id'] = $client['modules']['shops'];
-		}
-
-		$accountsDb = new Shops_Model_DbTable_Account();
-
-		$columns = array('title');
-
-		$query = '';
-		$queryHelper = Zend_Controller_Action_HelperBroker::getStaticHelper('Query');
-		if($params['keyword']) $query = $queryHelper->getQueryKeyword($query, $params['keyword'], $columns);
-		$query = $queryHelper->getQueryClient($query, $client['id']);
-		$query = $queryHelper->getQueryDeleted($query);
-
-		$accounts = $accountsDb->fetchAll(
-			$accountsDb->select()
-				->where($query ? $query : 0)
-				->order($ordering)
-				->limit($params['limit'])
-		);
-
-		return $accounts;
-	}
-
 	public function getImages($parentid, $module, $controller)
 	{
 		// Fetch images from the database associated with the given item ID

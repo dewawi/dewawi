@@ -159,7 +159,7 @@ class DEEC_Permission
 	{
 		if (empty($this->user['id'])) return false;
 		$module = $request->getModuleName();
-		if ($module === 'admin' || (in_array($module, ['ebay', 'shops'], true) && $request->getControllerName() === 'log')) return !empty($this->user['admin']);
+		if ($module === 'admin' || $module === 'ebay' && $request->getControllerName() === 'log') return !empty($this->user['admin']);
 		return $this->hasModule($module) && $this->hasRoutePermission($request);
 	}
 

@@ -154,7 +154,7 @@ foreach ([null, ['id' => 42, 'admin' => 0], ['id' => 1, 'admin' => 1]] as $user)
 
 // Identical spellings keep their previous decisions.
 login(['id' => 42, 'admin' => 0]);
-foreach (['/ebay/log/index', '/shops/log/index', '/admin/user/index', '/admin/updates/index', '/shops/order/state/id/1'] as $uri) {
+foreach (['/ebay/log/index', '/admin/user/index', '/admin/updates/index', '/shops/order/state/id/1'] as $uri) {
     $response = assertAccepted($uri, $forbidden, explode('/', trim(str_replace('/id/1', '', $uri), '/')), 'POST');
     check($response->getHttpResponseCode() === 403, 'Restricted canonical route lost its 403: ' . $uri);
 }
@@ -172,7 +172,7 @@ assertAccepted('/', ['default', 'index', 'index']);
 assertAccepted('/library/FileManager/dialog.php', ['default', 'media', 'manager']);
 // The operator of the installation (migration 1.2.0/038) also reaches the updates.
 login(['id' => 1, 'admin' => 1, 'systemoperator' => 1]);
-foreach (['/ebay/log/index', '/shops/log/index', '/admin/user/index', '/admin/updates/index', '/admin/updates/prepare'] as $uri) assertAccepted($uri, explode('/', trim($uri, '/')), null, 'POST');
+foreach (['/ebay/log/index', '/admin/user/index', '/admin/updates/index', '/admin/updates/prepare'] as $uri) assertAccepted($uri, explode('/', trim($uri, '/')), null, 'POST');
 assertAccepted('/admin/updates/prepare', $csrfError, ['admin', 'updates', 'prepare'], 'POST', false);
 assertAccepted('/users/user/logout', ['users', 'user', 'logout'], null, 'POST');
 

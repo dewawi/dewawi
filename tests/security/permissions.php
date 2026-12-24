@@ -291,8 +291,8 @@ foreach (['account', 'order', 'log'] as $controller) {
 Zend_Registry::getInstance()->offsetUnset('SiteContext');
 Zend_Auth::getInstance()->getStorage()->write((object)['id' => 42]);
 
-// Integration log files contain records of multiple tenants and use the existing admin role.
-foreach (['shops', 'ebay'] as $module) {
+// The eBay log file contains records of multiple tenants and uses the existing admin role.
+foreach (['ebay'] as $module) {
     Zend_Registry::set('User', ['id' => 42, 'clientid' => 70, 'admin' => 0]);
     [$request, $response] = permissionRoute($module, 'log', 'index');
     check($response->getHttpResponseCode() === 403, 'Non-admin can read global integration logs: ' . $module);

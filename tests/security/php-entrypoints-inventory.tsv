@@ -665,7 +665,6 @@ application/modules/sales/views/scripts/salesorder/edit.phtml	Internal ZF1 boots
 application/modules/sales/views/scripts/salesorder/index.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/sales/views/scripts/salesorder/view.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/Bootstrap.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/shops/controllers/AccountController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/controllers/Action.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/controllers/CartController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/controllers/CategoryController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
@@ -674,14 +673,12 @@ application/modules/shops/controllers/ContactController.php	Internal ZF1 bootstr
 application/modules/shops/controllers/IndexController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/controllers/InquiryController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/controllers/ItemController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/shops/controllers/LogController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/controllers/OrderController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/controllers/PageController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/controllers/SitemapController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/controllers/TagController.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/controllers/helpers/Attributes.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/controllers/helpers/Options.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/shops/forms/Account.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/forms/Category.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/forms/Checkout.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/forms/Contact.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
@@ -689,8 +686,6 @@ application/modules/shops/forms/DynamicForm.php	Internal ZF1 bootstrap/controlle
 application/modules/shops/forms/Item.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/forms/Order.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/forms/Tag.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/shops/forms/Toolbar.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/shops/models/DbTable/Account.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/models/DbTable/Address.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/models/DbTable/Category.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/models/DbTable/Contact.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
@@ -740,7 +735,6 @@ application/modules/shops/views/helpers/RenderPageBlocks.php	Internal ZF1 bootst
 application/modules/shops/views/helpers/RenderSubCategory.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/views/helpers/Slide.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/views/helpers/SlugUrl.php	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/shops/views/scripts/account/index.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/views/scripts/cart/index.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/views/scripts/category/index.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/views/scripts/checkout/error.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
@@ -752,7 +746,6 @@ application/modules/shops/views/scripts/index/index.phtml	Internal ZF1 bootstrap
 application/modules/shops/views/scripts/inquiry/index.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/views/scripts/inquiry/success.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/views/scripts/item/index.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-application/modules/shops/views/scripts/log/index.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/views/scripts/order/index.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/views/scripts/page/blocks/card.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 application/modules/shops/views/scripts/page/blocks/cards.phtml	Internal ZF1 bootstrap/controller/model/form/helper/view	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
@@ -1018,7 +1011,6 @@ library/DEEC/PriceRuleShop.php	Internal DEEC component	Blocked by existing Apach
 library/DEEC/Query.php	Internal DEEC component	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 library/DEEC/Service/FormSaveService.php	Internal DEEC component	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 library/DEEC/Session.php	Internal DEEC component	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
-library/DEEC/Shop.php	Internal DEEC component	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 library/DEEC/Site/Block.php	Internal DEEC component	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 library/DEEC/Site/Context.php	Internal DEEC component	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
 library/DEEC/Site/Resolver.php	Internal DEEC component	Blocked by existing Apache rules	HTTP 403; server-side include/CLI retained
@@ -1133,7 +1125,6 @@ library/MediaManager/lang/uk_UA.php	Manager internal include/configuration/langu
 library/MediaManager/lang/vi.php	Manager internal include/configuration/language	Directly reachable before Phase 3 (handler/configuration dependent)	HTTP 403; server-side include/CLI retained
 library/MediaManager/lang/zh_CN.php	Manager internal include/configuration/language	Directly reachable before Phase 3 (handler/configuration dependent)	HTTP 403; server-side include/CLI retained
 library/MediaManager/upload.php	Authenticated ZF1 manager route	Directly reachable before Phase 3 (handler/configuration dependent)	Rewrite to authenticated ZF1 manager action + tenant/permission/path/CSRF checks
-library/OpenCart/opencart.php	Server-side third-party library/include	Directly reachable before Phase 3 (handler/configuration dependent)	HTTP 403; server-side include/CLI retained
 library/PHPMailer/DSNConfigurator.php	Server-side third-party library/include	Directly reachable before Phase 3 (handler/configuration dependent)	HTTP 403; server-side include/CLI retained
 library/PHPMailer/Exception.php	Server-side third-party library/include	Directly reachable before Phase 3 (handler/configuration dependent)	HTTP 403; server-side include/CLI retained
 library/PHPMailer/OAuth.php	Server-side third-party library/include	Directly reachable before Phase 3 (handler/configuration dependent)	HTTP 403; server-side include/CLI retained

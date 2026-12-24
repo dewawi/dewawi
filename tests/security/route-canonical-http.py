@@ -72,10 +72,12 @@ try:
     def sql(statement):
         return subprocess.run(client + ['dewawi_route_test', '-e', statement], check=True, capture_output=True, text=True).stdout.strip()
 
-    # Synthetic tenant 1: active administrator, clerk with contact and quote permissions only, one contact, one website.
+    # Synthetic tenant 1: active administrator, operator of the installation, clerk with contact and quote permissions only, one contact, one website.
     sql(f"""UPDATE user SET username = 'route-admin', password = '{password}', email = 'admin@example.invalid' WHERE id = 1;
         INSERT INTO user (id, username, password, name, email, admin, clientid, activated, deleted) VALUES (2, 'route-clerk', '{password}', 'Route Clerk', 'clerk@example.invalid', 0, 1, 1, 0);
+        INSERT INTO user (id, username, password, name, email, admin, systemoperator, clientid, activated, deleted) VALUES (3, 'route-operator', '{password}', 'Route Operator', 'operator@example.invalid', 1, 1, 1, 1, 0);
         INSERT INTO permission (id, userid, clientid, `default`, contacts, sales, deleted) VALUES (2, 2, 1, '{{"index":["view"]}}', '{{"contact":["view","edit"]}}', '{{"quote":["view","edit"]}}', 0);
+        INSERT INTO permission (id, userid, clientid, `default`, contacts, deleted) VALUES (3, 3, 1, '{{"index":["view"]}}', '{{"contact":["view"]}}', 0);
         INSERT INTO contact (id, contactid, catid, name1, clientid, deleted) VALUES (1, 1001, 0, 'Route Contact', 1, 0);
         INSERT INTO shop (id, url, title, clientid, activated, deleted, catalogenabled, indexable) VALUES (5, 'http://shop.example.invalid', 'Route Shop', 1, 1, 0, 1, 1);""")
 
@@ -90,6 +92,7 @@ try:
     shutil.copy(root / '.htaccess', site / '.htaccess')
     (site / 'configs/database.ini').write_text('[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.username = root\n'
                                                'resources.db.params.password = ""\nresources.db.params.dbname = dewawi_route_test\nresources.db.params.charset = utf8mb4\n')
+    # opencart.log stays on older installations after the OpenCart connector was removed and must stay unreachable.
     for name in ['ebay.log', 'opencart.log']:
         (site / 'logs' / name).write_text(MARKER + '\n')
     with socket.socket() as port_socket:
@@ -260,9 +263,13 @@ php_admin_flag log_errors on
         for csrf in [True, False]:
             rejected(clerk, 'POST', path, ajax=True, csrf=csrf, fields={'name1': 'Variant spelling'})
     check(contact() == 'Auto-saved contact', 'Variant spelling changed the contact')
-    for path in ['/ebay/log/index', '/shops/log/index', '/admin/user/index', '/admin/updates/index']:
+    for path in ['/ebay/log/index', '/admin/user/index', '/admin/updates/index']:
         _, page = accepted(clerk, 'GET', path, 403)
         check(MARKER not in page, 'Restricted log content returned: ' + path)
+    # Shop log and shop accounts were removed with the OpenCart connector: nobody reaches them.
+    for path in ['/shops/log/index', '/shops/account/index', '/shops/account/edit/id/1']:
+        _, page = accepted(clerk, 'GET', path, 404)
+        check(MARKER not in page, 'Removed shop page answered: ' + path)
     accepted(clerk, 'POST', '/tasks/task/delete', 403, ajax=True, fields={'id': '1'})
     for path in variants + ['/ebay/Log/index/id/1', '/shops/Log/search', '/tasks/task/DELETE', '/tasks/task/de_lete', '/mail/mailbox/Index']:
         rejected(clerk, 'GET', path)
@@ -275,9 +282,20 @@ php_admin_flag log_errors on
 
     # Administrators keep the logs, administration and system updates under their exact names only.
     admin = login('route-admin')
-    # The shop log page needs a website context and fails on the ERP host independently of routing.
     _, page = accepted(admin, 'GET', '/ebay/log/index', 200)
     check(MARKER in page, 'Administrator lost eBay log access')
+    for path in ['/shops/log/index', '/shops/account/index', '/shops/account/add', '/shops/account/edit/id/1']:
+        for method in ['GET', 'POST']:
+            # Creating needs POST before any controller is looked up, so a GET of add stays 405.
+            expected = 405 if method == 'GET' and path.endswith('/add') else 404
+            _, page = accepted(admin, method, path, expected, ajax=method == 'POST', fields={'probe': '1'} if method == 'POST' else None)
+            check(MARKER not in page, 'Removed shop page answered the administrator: ' + path)
+    operator = login('route-operator')
+    _, page = accepted(operator, 'GET', '/ebay/log/index', 200)
+    check(MARKER in page, 'Operator lost eBay log access')
+    for path in ['/shops/log/index', '/shops/account/index']:
+        _, page = accepted(operator, 'GET', path, 404)
+        check(MARKER not in page, 'Removed shop page answered the operator: ' + path)
     accepted(admin, 'GET', '/admin/user/index', 200)
     accepted(admin, 'GET', '/admin/updates/index', 200)
     accepted(admin, 'GET', '/mail/index/index', 200)

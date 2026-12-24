@@ -62,7 +62,7 @@ Weitere geprüfte Pfade:
 - `DEEC_Sns` behält seine bestehende HTTPS-/AWS-Host-/Topic-/Zertifikatpfad-Prüfung und verwendet zusätzlich denselben Downloader mit 64-KiB-Grenze und Bereinigung. Damit folgen Zertifikats-/Bestätigungsabrufe keinen Redirects und verwenden die geprüfte IP. Keine echte SNS-Aktion wurde ausgeführt.
 - `include/utils.php::get_file_by_url()` hat keinen gefundenen Anwendungsaufrufer. Der alte cURL-Zweig in `upload.php` wird durch die vorgeschaltete Entfernung von POST-`url` nicht mehr erreicht.
 - Die Bild-/Datei-Helfer der Manager erhalten im aktuellen lokalen Modus geprüfte lokale Speicherpfade. FTP ist in der Repository-Standardkonfiguration deaktiviert; seine separaten Remote-Abläufe wurden nicht aktiviert oder live getestet.
-- OpenCart-/Magento-/eBay-/Mail-Anbindungen verwenden konfigurierte Integrationsziele. Sie sind keine freien URL-Uploads und wurden nicht aufgerufen oder in eine neue Transportarchitektur überführt. Browser-CDNs, Karten-, Google-Viewer- und CAD-Viewer-Links sind keine serverseitigen Upload-Downloads. Geschützte Geschäftsdateien werden für solche externen Viewer nicht anonym freigegeben.
+- OpenCart-/Magento-/eBay-/Mail-Anbindungen verwenden konfigurierte Integrationsziele (Nachtrag: Die OpenCart-Anbindung wurde nach 1.2.2 entfernt.) Sie sind keine freien URL-Uploads und wurden nicht aufgerufen oder in eine neue Transportarchitektur überführt. Browser-CDNs, Karten-, Google-Viewer- und CAD-Viewer-Links sind keine serverseitigen Upload-Downloads. Geschützte Geschäftsdateien werden für solche externen Viewer nicht anonym freigegeben.
 
 ## Rückwärtskompatibilität und Altbestände
 

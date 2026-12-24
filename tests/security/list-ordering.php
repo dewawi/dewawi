@@ -122,7 +122,6 @@ class LegacyTable {
 class Items_Model_DbTable_Ledger extends LegacyTable {}
 class Items_Model_DbTable_Itemlist extends LegacyTable {}
 class Tasks_Model_DbTable_Task extends LegacyTable {}
-class Shops_Model_DbTable_Account extends LegacyTable {}
 class Shops_Model_DbTable_Order extends LegacyTable {}
 class Ebay_Model_DbTable_Account extends LegacyTable {}
 class Ebay_Model_DbTable_Listing extends LegacyTable {}
@@ -143,7 +142,7 @@ class Zend_Controller_Action_HelperBroker {
 Zend_Db_Table::setDefaultAdapter($adapter);
 Zend_Registry::set('Client', ['id'=>1, 'parentid'=>0]);
 $params = ['keyword'=>'', 'catid'=>'all', 'states'=>[], 'country'=>'', 'paymentstatus'=>'', 'daterange'=>'all', 'limit'=>25, 'tagid'=>0];
-foreach (['Items'=>['ledger','itemlists'], 'Tasks'=>['tasks'], 'Shops'=>['accounts','orders'], 'Ebay'=>['accounts','listings','orders','items']] as $module => $methods) {
+foreach (['Items'=>['ledger','itemlists'], 'Tasks'=>['tasks'], 'Shops'=>['orders'], 'Ebay'=>['accounts','listings','orders','items']] as $module => $methods) {
     $class = $module . '_Model_Get';
     $model = new $class();
     foreach ($methods as $method) {

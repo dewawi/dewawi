@@ -140,7 +140,6 @@ $contexts = [
 	['Campaigns_Form_ToolbarPositions', 'campaigns', ['campaign'], 'edit', [], [], false],
 	['Ebay_Form_Toolbar', 'ebay', ['account', 'listing', 'order'], 'index', [], [], false],
 	['Ebay_Form_ToolbarInline', 'ebay', ['account'], 'index', [], [], false],
-	['Shops_Form_Toolbar', 'shops', ['account', 'log'], 'index', [], [], true],
 	['Processes_Form_Toolbar', 'processes', ['process'], 'index', [], [], false],
 	['Processes_Form_ToolbarInline', 'processes', ['process'], 'index', [], ['pdf'], false],
 	['Processes_Form_ToolbarPositions', 'processes', ['process'], 'edit', [], [], false],

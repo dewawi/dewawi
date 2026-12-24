@@ -84,7 +84,7 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 			return;
 		}
 
-		if ($module === 'admin' || (in_array($module, ['ebay', 'shops'], true) && $controller === 'log')) {
+		if ($module === 'admin' || $module === 'ebay' && $controller === 'log') {
 			if (!empty($user['admin'])) {
 				return;
 			}

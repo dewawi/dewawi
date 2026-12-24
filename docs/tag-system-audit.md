@@ -75,7 +75,7 @@ Diese Sperren serialisieren kooperierende Bulkzugriffe auf dieselbe Definition. 
 
 ## 3. Inventar der Zugriffe und Abhängigkeiten
 
-Die Inventarisierung erfolgte über Tabellenbezeichner, Modellklassen, `tagid`, `getTags`, `getTagEntities` und dynamische Formular-/Modellauflösung in `application`, `library/DEEC`, JavaScript und Installation. HTML-Elementnamen, kryptografische GCM-Tags und die separate OpenCart-Spalte `oc_product_description.tag` sind keine Zugriffe auf das DEWAWI-Tag-System.
+Die Inventarisierung erfolgte über Tabellenbezeichner, Modellklassen, `tagid`, `getTags`, `getTagEntities` und dynamische Formular-/Modellauflösung in `application`, `library/DEEC`, JavaScript und Installation. HTML-Elementnamen, kryptografische GCM-Tags und die separate OpenCart-Spalte `oc_product_description.tag` sind keine Zugriffe auf das DEWAWI-Tag-System. (Nachtrag: Die OpenCart-Anbindung wurde nach 1.2.2 entfernt.)
 
 | Datei/Klasse und relevante Methoden | Lesen / Schreiben / Bedeutung |
 | --- | --- |

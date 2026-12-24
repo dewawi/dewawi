@@ -52,7 +52,7 @@ foreach ($unsupported as $module => $names) {
 		deletionCheck($response->getHttpResponseCode() === 404 && !$result['ok'] && $result['deletedIds'] === [] && $db->rows === $before && !$db->transactions && !$db->businessReads, 'Trash retained a raw-model fallback for ' . $module . '/' . $name);
 	}
 }
-foreach (['ebay' => ['Account', 'Index', 'Listing', 'Log', 'Order'], 'shops' => ['Account', 'Log']] as $module => $names) foreach ($names as $name) {
+foreach (['ebay' => ['Account', 'Index', 'Listing', 'Log', 'Order']] as $module => $names) foreach ($names as $name) {
 	Zend_Controller_Front::getInstance()->addControllerDirectory($root . '/application/modules/' . $module . '/controllers', $module);
 	require_once $root . '/application/modules/' . $module . '/controllers/' . $name . 'Controller.php';
 	$class = 'Unsupported_' . ucfirst($module) . $name;

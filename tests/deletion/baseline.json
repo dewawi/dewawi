@@ -947,22 +947,6 @@
             }
         },
         {
-            "route": "shops/account/delete",
-            "class": "Shops_AccountController",
-            "file": "application/modules/shops/controllers/AccountController.php",
-            "implementation": "Shops_AccountController",
-            "line": 191,
-            "hooks": []
-        },
-        {
-            "route": "shops/log/delete",
-            "class": "Shops_LogController",
-            "file": "application/modules/shops/controllers/LogController.php",
-            "implementation": "Shops_LogController",
-            "line": 200,
-            "hooks": []
-        },
-        {
             "route": "shops/order/delete",
             "class": "Shops_OrderController",
             "file": "application/modules/shops/controllers/OrderController.php",

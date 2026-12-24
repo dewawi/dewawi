@@ -70,7 +70,7 @@ Zend_Db_Table::setDefaultAdapter(new Zend_Db_Adapter_Pdo_Mysql(['host' => 'local
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 7, 'admin' => 1]);
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0]);
 
-foreach (['admin/controllers/ExportController', 'shops/controllers/AccountController', 'shops/controllers/LogController'] as $file) require_once $root . '/application/modules/' . $file . '.php';
+require_once $root . '/application/modules/admin/controllers/ExportController.php';
 
 // Every column of an exported table that grants access is excluded centrally.
 $secretName = '/pass|token|secret|credential|binding|api_?key|^key$/i';
@@ -117,86 +117,4 @@ foreach (['csv', 'sql'] as $type) {
 check($pdo->query("SELECT COUNT(*) FROM shop WHERE smtppass = 'marker-smtp-legacy-7' AND smtpcredential = 'marker-smtp-cipher-7'")->fetchColumn() == 1
 	&& $pdo->query("SELECT COUNT(*) FROM email WHERE password = 'marker-unsubscribe-7'")->fetchColumn() == 1, 'Export changed stored secrets');
 
-// Legacy shop accounts (table of installations before 1.1.1): the access key and database password are never sent back.
-$pdo->exec('CREATE TABLE `shopaccount` (`id` int(11) NOT NULL AUTO_INCREMENT, `title` varchar(255) DEFAULT NULL, `type` varchar(255) NOT NULL DEFAULT \'\', `host` varchar(255) DEFAULT NULL,
-	`username` varchar(255) DEFAULT NULL, `password` varchar(255) DEFAULT NULL, `dbname` varchar(255) DEFAULT NULL, `key` varchar(255) DEFAULT NULL, `clientid` int(11) NOT NULL,
-	`created` datetime DEFAULT NULL, `createdby` int(11) NOT NULL DEFAULT 0, `modified` datetime DEFAULT NULL, `modifiedby` int(11) NOT NULL DEFAULT 0, `locked` int(11) NOT NULL DEFAULT 0,
-	`lockedtime` datetime DEFAULT NULL, `activated` tinyint(1) NOT NULL DEFAULT 0, `deleted` tinyint(1) NOT NULL DEFAULT 0, PRIMARY KEY (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
-foreach ([[1, 7], [2, 9]] as [$id, $client]) {
-	insert($pdo, 'shopaccount', ['id' => $id, 'clientid' => $client, 'title' => "Shop $client", 'type' => 'magento', 'host' => "db$client.example.invalid", 'username' => "dbuser$client",
-		'password' => "marker-db-password-$client", 'dbname' => "shopdb$client", 'key' => "marker-api-key-$client"]);
-}
-final class CredentialFlash extends Zend_Controller_Action_Helper_Abstract
-{
-	public function getName() { return 'FlashMessenger'; }
-	public function getMessages() { return []; }
-	public function getCurrentMessages() { return []; }
-	public function clearCurrentMessages() { return true; }
-}
-final class CredentialOptions extends Zend_Controller_Action_Helper_Abstract
-{
-	public function getName() { return 'Options'; }
-	public function getOptions($form) { return []; }
-}
-final class CredentialParams extends Zend_Controller_Action_Helper_Abstract
-{
-	public function getName() { return 'Params'; }
-	public function getParams($form, $options) { return []; }
-}
-require_once $root . '/application/controllers/helpers/Access.php';
-foreach ([new CredentialFlash(), new CredentialOptions(), new CredentialParams(), new Application_Controller_Action_Helper_Access()] as $helper) Zend_Controller_Action_HelperBroker::addHelper($helper);
-Zend_Controller_Action_HelperBroker::getStaticHelper('json')->suppressExit = true;
-Zend_Controller_Front::getInstance()->setParam('noViewRenderer', true);
-Zend_Layout::startMvc();
-final class CredentialShopAccountController extends Shops_AccountController
-{
-	public function init() { $this->_user = Zend_Registry::get('User'); $this->view = new Zend_View(); }
-}
-final class CredentialShopLogController extends Shops_LogController
-{
-	public function init() { $this->_user = Zend_Registry::get('User'); $this->view = new Zend_View(); }
-}
-function shopRequest(string $controller, string $action, array $post, int $id = 0): array
-{
-	$_POST = [];
-	$_SERVER['REQUEST_METHOD'] = 'POST';
-	$_SERVER['HTTP_X_REQUESTED_WITH'] = 'XMLHttpRequest';
-	$request = new Zend_Controller_Request_Http('https://erp.example.invalid/shops/' . $controller . '/' . $action . ($id ? '/id/' . $id : ''));
-	$request->setModuleName('shops')->setControllerName($controller)->setActionName($action)
-		->setParams(['module' => 'shops', 'controller' => $controller, 'action' => $action] + ($id ? ['id' => (string)$id] : []))->setPost($post);
-	$response = new Zend_Controller_Response_Http();
-	Zend_Controller_Front::getInstance()->setRequest($request)->setResponse($response);
-	$class = $controller === 'log' ? CredentialShopLogController::class : CredentialShopAccountController::class;
-	ob_start();
-	(new $class($request, $response))->{$action . 'Action'}();
-	$body = ob_get_clean() . $response->getBody();
-	unset($_SERVER['HTTP_X_REQUESTED_WITH']);
-	$_POST = [];
-	return [$response->getHttpResponseCode(), $body, json_decode($body, true)];
-}
-$accounts = static fn(): array => array_map(static fn(array $row): array => array_diff_key($row, array_flip(['modified', 'modifiedby', 'locked', 'lockedtime'])),
-	$pdo->query('SELECT * FROM shopaccount ORDER BY id')->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC));
-$public = ['id', 'created', 'modified', 'title', 'type', 'host', 'username'];
-[$status, $body, $json] = shopRequest('account', 'edit', ['title' => 'Renamed shop'], 1);
-check($status === 200 && ($json['title'] ?? null) === 'Renamed shop' && !array_diff(array_keys($json), $public) && !str_contains($body, 'marker-'), 'Shop account response exposes credentials: ' . $body);
-[$status, $body, $json] = shopRequest('account', 'edit', ['key' => 'marker-api-key-new'], 1);
-check($status === 200 && $accounts()[1]['key'] === 'marker-api-key-new' && !str_contains($body, 'marker-'), 'Shop account key not stored or sent back');
-$current = $accounts();
-foreach (['password', 'dbname', 'clientid', 'deleted', 'created', 'id'] as $column) {
-	[$status, $body, $json] = shopRequest('account', 'edit', [$column => $column === 'clientid' ? '9' : 'forged'], 1);
-	check(($json['message'] ?? null) === 'MESSAGES_FORM_IS_INVALID' && $accounts() == $current && !str_contains($body, 'marker-'), "Shop account column set through the browser: $column");
-}
-foreach ([['account', 2], ['account', 999], ['log', 2]] as [$controller, $id]) {
-	[$status, $body, $json] = shopRequest($controller, 'edit', ['title' => 'Taken over'], $id);
-	check($status === 404 && $json === ['ok' => false, 'message' => 'MESSAGES_RECORD_UNAVAILABLE'] && !str_contains($body, 'marker-'), "Foreign or unknown shop account answered: $controller $id");
-}
-check($accounts() == $current, 'Foreign or unknown shop account changed');
-foreach (['account', 'log'] as $controller) {
-	[$status, $body, $json] = shopRequest($controller, 'add', ['title' => "New $controller", 'type' => 'magento', 'key' => 'marker-api-key-added', 'password' => 'marker-forged', 'dbname' => 'forged', 'clientid' => '9', 'id' => '2']);
-	$added = $accounts()[$json['id'] ?? 0] ?? [];
-	check(($added['title'] ?? null) === "New $controller" && (int)$added['clientid'] === 7 && $added['key'] === 'marker-api-key-added' && $added['password'] === null && $added['dbname'] === null,
-		"New shop account took over credentials or tenant from the request: $controller");
-	check(!array_diff(array_keys($json), $public) && !str_contains($body, 'marker-'), "New shop account response exposes credentials: $controller");
-}
-
-echo 'PASS: ' . $checks . " credential exposure checks: export without access secrets, central secret column list, legacy shop accounts without keys in responses\n";
+echo 'PASS: ' . $checks . " credential exposure checks: export without access secrets, central secret column list\n";

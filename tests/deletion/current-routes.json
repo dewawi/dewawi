@@ -1,12 +1,12 @@
 {
     "counts": {
-        "routes": 96,
-        "methods": 219,
-        "mutation_candidates": 224,
-        "button_candidates": 408
+        "routes": 94,
+        "methods": 216,
+        "mutation_candidates": 223,
+        "button_candidates": 404
     },
     "families": {
-        "blocked": 11,
+        "blocked": 9,
         "group": 4,
         "pipeline": 51,
         "position": 6,
@@ -1126,24 +1126,6 @@
                 "afterDelete": "DEEC_Controller_DocumentAction"
             },
             "family": "pipeline"
-        },
-        {
-            "route": "shops/account/delete",
-            "class": "Shops_AccountController",
-            "file": "application/modules/shops/controllers/AccountController.php",
-            "implementation": "Shops_AccountController",
-            "line": 195,
-            "hooks": [],
-            "family": "blocked"
-        },
-        {
-            "route": "shops/log/delete",
-            "class": "Shops_LogController",
-            "file": "application/modules/shops/controllers/LogController.php",
-            "implementation": "Shops_LogController",
-            "line": 204,
-            "hooks": [],
-            "family": "blocked"
         },
         {
             "route": "shops/order/delete",

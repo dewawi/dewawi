@@ -223,7 +223,7 @@ $html = $render('email history', $view->render('email/index.phtml'), 'css/ui.css
 check(str_contains($html, $richExpected) && str_contains($html, '<td valign="top">Pumpe &amp; Zubehör</td>') && str_contains($html, 'src="https://www.example.test/media/header/logo.png"') && str_contains($html, 'style="font-family: Arial, sans-serif"'), 'Email history lost formatting, tables or signature images');
 check(!str_contains($html, 'display:none') && str_contains($html, 'Angebot &lt;1&gt;'), 'Email history leaks stored styles or unescaped subjects');
 
-foreach (['ebay', 'shops'] as $module) {
+foreach (['ebay'] as $module) {
 	$view = new StoredOutputView($root, $module);
 	$view->logs = "2026-12-13 Fehler <img src=x onerror=alert('xss-log')> & Ende\n";
 	$html = $render($module . ' log', $view->render('log/index.phtml'), 'css/ui.css');

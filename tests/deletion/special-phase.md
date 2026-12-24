@@ -98,8 +98,8 @@ Die Tabelle beschreibt den belegten UI-Ausgangszustand, nicht 26 behauptete funk
 | `ebay/listing` | Roher Deletebutton entfernt, generischer Delete verborgen. Kein geratenes lokales/Remote-Listingdelete |
 | `ebay/log` | Nur Loganzeige ohne belegten zulässigen Deletebutton. Kein globaler Logdatei-Unlink als Ersatz |
 | `ebay/order` | Roher Deletebutton entfernt, generischer Delete verborgen. Orderanzeige und sonstige Aktionen erhalten |
-| `shops/account` | Roher Deletebutton entfernt; generischer Delete verborgen. Kontoverwaltung erhalten |
-| `shops/log` | Nur Loganzeige ohne zulässigen Löschvertrag; keine Dateibereinigung erfunden |
+| `shops/account` | Roher Deletebutton entfernt; generischer Delete verborgen. Kontoverwaltung erhalten. Nachtrag: mit der OpenCart-Anbindung nach 1.2.2 entfernt |
+| `shops/log` | Nur Loganzeige ohne zulässigen Löschvertrag; keine Dateibereinigung erfunden. Nachtrag: mit der OpenCart-Anbindung nach 1.2.2 entfernt |
 
 Zusätzlich sind Delete für `admin/export`, `sales/deliveryorder` und `contacts/inquiry` im Renderer verborgen. Bei historischen Dokumentzeilen wird Inline-Delete unterdrückt, während Edit/Copy und bestehende Storno-/Original-/Archivfunktionen erhalten bleiben. Der Zeilenrenderer übergibt das tatsächliche Modul/Controllerziel vor der Rechteprüfung und erzeugt Attribute genau einmal. Buttons für Tasks/Campaigns ohne explizite Rechte verschwinden ebenso wie ihre serverseitige Löschmöglichkeit. Draft-Positionsbearbeitung bleibt im bisherigen eigenen Vertrag; daraus folgt keine Freigabe einer Lieferscheinlöschung.
 

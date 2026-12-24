@@ -251,7 +251,7 @@ check($adapter->rows['user'][0]['clientid'] === 7 && $adapter->rows['user'][0]['
 check($adapter->rows['user'][0]['clientid'] === 8, 'Authorized admin client assignment was lost');
 check($adapter->rows['user'][0]['locked'] === 0 && $adapter->rows['user'][0]['lockedtime'] === null, 'A moved account kept the edit lock of its previous client');
 
-foreach (['Ebay' => ['Account', 'Listing', 'Order'], 'Shops' => ['Account', 'Order']] as $module => $models) {
+foreach (['Ebay' => ['Account', 'Listing', 'Order'], 'Shops' => ['Order']] as $module => $models) {
     foreach ($models as $name) {
         $adapter = tenantAccessFixture();
         $table = strtolower($module === 'Shops' ? 'shop' : 'ebay') . strtolower($name);

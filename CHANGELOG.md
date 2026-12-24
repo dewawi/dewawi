@@ -86,6 +86,9 @@ ersten Migration eröffnet.
   öffnet sich über die Schaltfläche *Menü* mit dem aktuellen Bereich als Liste großer Einträge; Gruppen klappen in
   der Liste auf, Escape oder ein Tippen daneben schließt es. Der Seiteninhalt beginnt dadurch rund 200 px weiter
   oben. Tablet- und Desktopansicht bleiben unverändert.
+- Die nicht mehr nutzbare OpenCart-Anbindung ist entfernt, mit den nur über die Adresse erreichbaren Seiten Shops >
+  Protokoll und Shops > Konten. Gespeicherte Daten bleiben unverändert; eine vorhandene Datei `logs/opencart.log`
+  wird nicht mehr angezeigt und kann gelöscht werden. eBay-Export und DEWAWI-Shop sind nicht betroffen. <!-- betrieb -->
 
 ### Fehlerbehebungen
 
@@ -215,6 +218,10 @@ ersten Migration eröffnet.
   Formulare, Ereignis-Attribute und `javascript:`-Links werden entfernt. Beschreibung und Shop-Texte folgen dabei den
   Regeln der Website; eBay- und Herstellerbeschreibung behalten zusätzlich Tabellen und Bilder mit `https`-Adresse.
   Bilder über `http`, `data:` oder relative Pfade außerhalb der Medienverwaltung entfallen.
+- Alte OpenCart-Zugangsdaten: Installationen, die mit einer Version vor 1.1.1 eingerichtet wurden, können noch die
+  Tabelle `shopaccount` mit Zugangsdaten externer OpenCart-Shops (Host, Benutzer, Datenbankpasswort, Zugangsschlüssel)
+  enthalten; kein Update hat sie entfernt. DEWAWI liest sie nicht mehr, der Datenbankexport enthält sie nicht. Betreiber
+  löschen die Tabelle, wenn sie nicht mehr gebraucht wird, und ändern noch gültige Zugänge im Zielshop. <!-- betrieb -->
 
 ### Datenbank und Migrationen
 

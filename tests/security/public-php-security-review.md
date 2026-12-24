@@ -25,7 +25,7 @@ Nach den bisherigen Regeln waren **599 Pfade potentiell direkt erreichbar**. Jet
 | Regressionstests/Fixtures | 39 | CLI bzw. isolierte Testserver; unverändert nicht öffentlich. |
 | Manager-Includes/Konfiguration/Sprachen | 96 | Kein direkter HTTP-Zugriff; interne Includes der freigegebenen Manager bleiben erhalten. |
 | elFinder-Connector/Vorlagen | 3 | Ein aktiver Minimal-Connector und zwei Vorlagen; kein legitimer Aufrufer des Minimal-Connectors gefunden, HTTP gesperrt. |
-| Weitere Bibliotheken/Includes | 2.427 | Einschließlich Zend, TCPDF-Kern/Fonts, PHPMailer, OpenCart, eBay und pChart-Kern; nur server-seitig benötigt. |
+| Weitere Bibliotheken/Includes | 2.427 | Einschließlich Zend, TCPDF-Kern/Fonts, PHPMailer, OpenCart, eBay und pChart-Kern; nur server-seitig benötigt. (Nachtrag: Die OpenCart-Anbindung wurde nach 1.2.2 entfernt.) |
 | Drittanbieter-CLI-Werkzeug | 1 | TCPDF-Fontwerkzeug; bereits mit eigener Apache-/CLI-Sperre, zusätzlich vom Standardverbot erfasst. |
 | Drittanbieter-Beispiele/Demos | 333 | pChart-Beispiele/Bugs, TCPDF-Beispiele und CKEditor-Posted-Data-Samples; kein produktiver HTTP-Aufrufer gefunden. |
 
@@ -55,7 +55,7 @@ Bereits wirksame Maßnahmen blieben bestehen: sichere Production-Konfiguration u
 - **MediaManager:** Der tatsächliche Aufrufer ist die Admin-Medienseite. Der bisherige Mandantenordner `media/<Kurzpfad>/` bleibt erhalten; der Zugang benötigt weiterhin Admin-Rechte.
 - **Manager-Assets:** JavaScript, CSS, Icons und Vorschaubilder bleiben erreichbar. Das eigene `js/filemanager.js` ergänzt CSRF-Token, ohne Drittanbieter-JavaScript zu ändern. Die server-seitigen Bibliotheksaufrufe behalten Arbeitsverzeichnis, erforderliche PHP-Globals und `SCRIPT_FILENAME`/`SCRIPT_NAME`/`PHP_SELF`; der echte Multipart-Upload wurde darauf geprüft.
 - **elFinder:** `js/settings.js:166` verweist noch auf einen nicht vorhandenen `connector.php`. Dieser alte Verweis war bereits vorher unvollständig. Es wurde kein Aufrufer für den tatsächlich enthaltenen `connector.minimal.php` gefunden. Es wird kein neuer Connector angelegt und kein ungeschützter Ersatz aktiviert.
-- **Server-seitige Bibliotheken:** Statistikmodelle laden pChart-Klassen; PDF-Code lädt TCPDF; OpenCart/eBay/PHPMailer sind server-seitige Integrationsklassen. HTTP-Sperren beeinträchtigen `require`/`include` nicht. Öffentliche jQuery-/Leaflet-/Editor-Ressourcen sind keine PHP-Dateien und bleiben verfügbar.
+- **Server-seitige Bibliotheken:** Statistikmodelle laden pChart-Klassen; PDF-Code lädt TCPDF; OpenCart/eBay/PHPMailer sind server-seitige Integrationsklassen (Nachtrag: Die OpenCart-Anbindung wurde nach 1.2.2 entfernt.) HTTP-Sperren beeinträchtigen `require`/`include` nicht. Öffentliche jQuery-/Leaflet-/Editor-Ressourcen sind keine PHP-Dateien und bleiben verfügbar.
 
 ## Verbleibende Risiken und Kompatibilität
 
