@@ -371,6 +371,11 @@ Vier Migrationen im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations
 - Artikelimport (CSV): Das Hochladen einer CSV-Datei speichert nicht mehr sofort, sondern zeigt die Vorschau; erst
   *Import bestätigen* speichert. Wie im Excel-Import ändern leere Zellen gespeicherte Werte nicht (einzelne Felder
   lassen sich in der Vorschau ausdrücklich leeren), und eine neue Artikelnummer braucht einen Titel. *Nur bestehende Artikel aktualisieren* steht jetzt in der Vorschau.
+- Artikelimport (CSV): Spaltennamen gelten jetzt wie im Excel-Import unabhängig von Groß-/Kleinschreibung. Eine
+  Spalte wie `Price`, die bisher übergangen wurde, wird deshalb eingelesen; Spalten, die der Import nicht kennt,
+  nennt die Vorschau vor der Bestätigung.
+- Artikelimport (CSV): Dateien, die Anführungszeichen mit einem Backslash statt durch Verdoppeln maskieren (nicht
+  RFC 4180), lehnt die Vorschau an diesen Stellen ab; solche Dateien mit verdoppelten Anführungszeichen speichern.
 - Artikelimport (CSV und Excel): Dateien, die bisher Attribute, Optionen, Bilder, Downloads oder Berechnungsformeln
   durch Weglassen entfernten oder Werte durch leere Zellen leerten, tun das nur noch nach ausdrücklicher Wahl in der
   Vorschau (*Ersetzen* je Liste, *leeren* je Feld). Eine Attributdatei ohne die BERGCOLD-Markierungszeile hebt das
