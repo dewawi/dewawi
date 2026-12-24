@@ -21,7 +21,7 @@ Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angeleg
 | `id` | Artikel-ID (nur Prüfung) | integer |  |  | keine Prüfung | DB-Export |  | Prüfspalte: muss zur Artikelnummer desselben Mandanten gehören (sonst id_mismatch); wählt nie den Datensatz und wird nie geschrieben. |
 | `catid` | Kategorie | integer |  | → category.id | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Interne Kategorie (Typ item) des Mandanten; 0 = keine. Alternativ Spalte category mit Pfad „Ober > Unter“. |
 | `shopcatid` | Shop-Kategorie | integer |  | → category.id | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Shopkategorie derselben Website. Ein Wechsel ändert die Shop-Adresse; die alte wird weitergeleitet. |
-| `ebaycatid` | eBay-Kategorie (ID) | integer |  |  | leert | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `ebaycatid` | eBay-Kategorie (ID) | integer |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |
 | `amazoncatid` | Amazon-Kategorie (ID) | integer |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |
 | `shopid` | Shop | integer |  | → shop.id | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Website des Mandanten; 0 = keine. Ohne Website werden Shopkategorie-Spalten ignoriert. |
 | `sku` | Art.-Nr. | text (255) | ja |  | Fehler | DB-Export | DEMO-1000 | Schlüssel. Kein Leerzeichen am Rand, eindeutig im Mandanten. Eine andere Nummer ist ein anderer Artikel; Nummern werden nicht umbenannt. |
@@ -29,11 +29,11 @@ Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angeleg
 | `title` | Artikelbezeichnung | text (255) | neue Artikel |  | behält (neu: Fehler) | DB-Export | Kaltwassersatz DEMO #Kälteleistung# | Im Import geschützt. Pflicht für neue Artikel. Platzhalter #Attributtitel# und #sku# werden beim Import aufgelöst; der Export liefert den aufgelösten Text. |
 | `subtitle` | Untertitel | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export | Luftgekühlt, Außenaufstellung |  |
 | `shoptitle` | Shoptitel | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |
-| `ebaytitle` | eBay-Titel | text (255) |  |  | leert | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `ebaytitle` | eBay-Titel | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |
 | `amazontitle` | Amazon-Titel | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |
 | `shopenabled` | Im Shop freigegeben | boolean |  | `0`, `1` | behält (neu: Standard) | DB-Export | 0 | Nur zusammen mit einer gültigen Shopzuordnung. Öffentlich sind nur aktive und auslaufende Artikel. |
 | `albiseligible` | Für ALBIS Leasing geeignet | boolean |  | `0`, `1` | behält (neu: Standard) | DB-Export | 0 |  |
-| `ebayenabled` | eBay aktiviert | boolean |  | `0`, `1` | Fehler | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `ebayenabled` | eBay aktiviert | boolean |  | `0`, `1` | behält (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |
 | `amazonenabled` | Amazon aktiviert | boolean |  | `0`, `1` | behält (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |
 | `type` | Artikeltyp | text (255) |  | `stockItem`, `deliveryItem`, `service` | behält, außer Leeren gewählt (neu: Standard) | DB-Export | stockItem | Leer, stockItem, deliveryItem oder service. |
 | `video` | Video | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |
@@ -41,7 +41,7 @@ Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angeleg
 | `shopdescription` | Shop-Beschreibung | text |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  |  |
 | `shopdescriptionshort` | Kurze Shop-Beschreibung | text |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  |  |
 | `shopdescriptionmini` | Mini Shop-Beschreibung | text |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  |  |
-| `ebaydescription` | eBay-Beschreibung | text |  |  | leert | DB-Export |  | Ohne Nutzung in DEWAWI. |
+| `ebaydescription` | eBay-Beschreibung | text |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |
 | `amazondescription` | Amazon-Beschreibung | text |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |
 | `info` | Interne Informationen | text |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export | Interne Erprobung |  |
 | `notes` | Notizen | text |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  |  |

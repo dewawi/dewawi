@@ -109,7 +109,7 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 		$pattern && str_ends_with($name, 'ordering') => 'default',
 		$name === 'dewawidiscount' || $name === 'ebayuserid' => 'ignored',
 		$key === 'items.title' => 'keeps_required_new',
-		$sheet === 'items' && !str_starts_with($name, 'ebay') => Items_Service_WorkbookImport::clearable($field, ['nullable' => $tables['item'][$field]['nullable'] ?? false, 'text' => in_array($tables['item'][$field]['sql'] ?? '', ['char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext'], true)]) ? 'keeps_unless_chosen' : 'keeps',
+		$sheet === 'items' && !in_array($name, Items_Model_DbTable_Item::EBAY_LISTING, true) => Items_Service_WorkbookImport::clearable($field, ['nullable' => $tables['item'][$field]['nullable'] ?? false, 'text' => in_array($tables['item'][$field]['sql'] ?? '', ['char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext'], true)]) ? 'keeps_unless_chosen' : 'keeps',
 		$sheet === 'items' && $reference !== null && ($column['nullable'] ?? true) => 'clears_reference',
 		in_array($type, ['decimal', 'date'], true) || (in_array($type, ['integer', 'boolean'], true) && ($column['nullable'] ?? false)) => 'clears_null',
 		$type === 'integer' || $type === 'boolean' => 'error',

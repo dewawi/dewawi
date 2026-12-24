@@ -534,6 +534,17 @@ $adapter->update('item', ['lifecycle' => 'phasing_out'], ["sku = 'KEEP-Xls'", 'c
 sheetImport(...sheetWorkbook(['Artikel' => [['sku', 'lifecycle'], ['KEEP-Xls', '']]]));
 checkImport($keepStatus() === 'phasing_out', 'An empty status cell changed the stored status: '.$keepStatus());
 $adapter->update('item', ['lifecycle' => $storedStatus], ["sku = 'KEEP-Xls'", 'clientid = 7']);
+// Empty cells of the eBay item fields keep the stored values, NULL included, unless clearing is chosen; only the eBay
+// listing columns follow their own rules.
+$ebay = static fn() => $adapter->fetchRow("SELECT manufacturersku, ebaytitle, ebaydescription, ebaycatid, ebayenabled FROM item WHERE sku = 'KEEP-Xls' AND clientid = 7 AND deleted = 0");
+$storedEbay = $ebay();
+$adapter->update('item', ['ebaytitle' => 'eBay-Titel', 'ebaydescription' => null, 'ebaycatid' => 12, 'ebayenabled' => 1], ["sku = 'KEEP-Xls'", 'clientid = 7']);
+[$ebayBook, $ebayMap] = sheetWorkbook(['Artikel' => [['sku', 'manufacturersku', 'ebaytitle', 'ebaydescription', 'ebaycatid', 'ebayenabled'], ['KEEP-Xls', 'EBAY-KEEP', '', '', '', '']]]);
+sheetImport($ebayBook, $ebayMap);
+checkImport($ebay() === ['manufacturersku' => 'EBAY-KEEP', 'ebaytitle' => 'eBay-Titel', 'ebaydescription' => null, 'ebaycatid' => '12', 'ebayenabled' => '1'], 'Empty eBay item cells changed stored values: '.json_encode($ebay()));
+sheetImport($ebayBook, $ebayMap, ['ebaytitle']);
+checkImport((string)$ebay()['ebaytitle'] === '' && $ebay()['ebaydescription'] === null && $ebay()['ebaycatid'] === '12', 'Chosen clearing of the eBay title: '.json_encode($ebay()));
+$adapter->update('item', $storedEbay, ["sku = 'KEEP-Xls'", 'clientid = 7']);
 $adapter->update('item', ['lifecycle' => 'active', 'brandid' => null, 'seriesid' => null], ['id = ?' => $statusId]);
 $adapter->query('DELETE FROM itemlifecyclelog');
 

@@ -8,6 +8,9 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	// Import columns besides the item table columns: the ID as a check, references by name, price discount and eBay listing data.
 	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
 
+	// The eBay listing columns, written to the listing by their own rules; ebaytitle and the other eBay item columns are item fields.
+	const EBAY_LISTING = ['ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
+
 	// Item columns an import never writes, references checked within the tenant (field => [table, column]), name aliases
 	// resolved to such a reference (alias => [field, column]), category path aliases and the item types.
 	const IMPORT_EXCLUDED = ['id', 'clientid', 'parentid', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime', 'deleted'];
@@ -152,7 +155,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if($clear !== null) {
 				// Media and eBay listing columns follow their own rules; the SKU and the ID check are never empty values.
 				foreach($row as $column => $value) {
-					if(!is_string($value) || trim($value) !== '' || in_array($column, ['sku', 'id'], true) || str_starts_with($column, '_') || str_starts_with($column, 'ebay') || preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column)) continue;
+					if(!is_string($value) || trim($value) !== '' || in_array($column, ['sku', 'id'], true) || str_starts_with($column, '_') || in_array($column, self::EBAY_LISTING, true) || preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column)) continue;
 					$field = self::importField($column);
 					// The preview names the file column of each empty field.
 					if($item) $empty[$field] = $column;
