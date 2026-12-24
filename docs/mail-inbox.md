@@ -655,6 +655,37 @@ retried after twice the time, up to 15 minutes. Rights and place are checked on
 each request; only then does the session answer the same list again from its
 one remembered state within 20 seconds.
 
+### Unfolding a message in the list
+
+*Aufklappen* after the subject of a row opens the message below its row
+without leaving the list; the button folds it again (*Zuklappen*). The page
+loads the fragment `mail/index/expand/id/…` (GET, with the list's place and
+filter so its links lead back to the same list), which checks the rights like
+the message page and changes nothing. It shows sender, recipients and copies,
+the text and the files:
+
+- the plain text, escaped, up to 20,000 characters (longer texts end with
+  *Ganzen Text in der Nachricht lesen*); for a message with an HTML part the
+  link *Formatiert ansehen* leads to the message page, and a message with HTML
+  only shows the text of its HTML part, never its markup;
+- each attachment opens through the attachment download of the message page;
+  one whose bytes cannot be proven identical to the original links to the
+  message page instead (*in der Nachricht prüfen*);
+- *Vorgeschichte*: the last two earlier messages of the conversation the user
+  may see (date, sender, first line) and *Ganzen Verlauf ansehen*;
+- *Vorschlag vorhanden* when the user's own reply suggestion for this version
+  of the message has a text (`Mail_Service_Suggest::available()`); the text
+  stays on the message page, and unfolding never requests a suggestion or an
+  AI check.
+
+Unfolding an unread message marks it read through the usual read request
+(POST with the CSRF token) and lowers the unread counts of the page; the GET
+of the fragment itself never does. While a message is unfolded the list counts
+as in use, so a change of the list only shows the notice *Aktualisieren*
+([automatic update](#automatic-update-of-a-list)); the own read request is such
+a change. If the fragment cannot be loaded, the row shows a notice with a link
+to the message page.
+
 ### Read state synchronization (E1C.1)
 
 | | Personal mailbox (`type = personal`) | Shared mailbox |

@@ -153,8 +153,12 @@ $(function () {
 		});
 		$('[data-mail-tidy-count]').text(counts.tidy);
 		$('[data-mail-total]').text(function () { return this.getAttribute('data-mail-total').replace('%d', counts.total); });
-		// Unread per folder and of all inboxes, as the navigation shows them (none: no number).
-		var unread = counts.unread || {}, inboxes = 0;
+		unreadCounts(counts.unread);
+	};
+	// Unread per folder and of all inboxes, as the navigation shows them (none: no number).
+	var unreadCounts = function (unread) {
+		var inboxes = 0, label = $('.dw-mail-main').attr('data-label-unread') || '%d';
+		unread = unread || {};
 		$.each(unread, function (mailbox, folders) { inboxes += folders.INBOX || 0; });
 		$('[data-mail-unread]').each(function () {
 			var key = this.getAttribute('data-mail-unread'), split = key.indexOf('|');
@@ -163,10 +167,53 @@ $(function () {
 			if (number <= 0) $count.remove();
 			else {
 				if (!$count.length) $count = $('<span class="dw-mail-count">').appendTo($(this).append(' '));
-				$count.attr('aria-label', $toasts.data('label-unread').replace('%d', number)).text(number);
+				$count.attr('aria-label', label.replace('%d', number)).text(number);
 			}
 		});
 	};
+
+	// Unfolding a message in its list: its text, files and the latest of its conversation below the row (a GET that
+	// changes nothing); an unread one is then marked read through the POST of the message page, and the unread numbers
+	// follow. Without scripts, or when it cannot be loaded, the message page opens it.
+	var expandLabel = function ($button, open) {
+		$button.attr('aria-expanded', String(open)).find('[data-mail-expand-label]').text($('.dw-mail-main').attr(open ? 'data-label-collapse' : 'data-label-expand'));
+	};
+	var markRead = function ($row) {
+		$.ajax({ url: $('.dw-mail-main').attr('data-mail-read'), type: 'POST', data: { id: $row.attr('data-mail-row') }, dataType: 'json', timeout: 30000, dewawiBackground: true })
+			.done(function (result) {
+				if (!result || result.seen !== true) return;
+				$row.removeClass('is-unread').find('.dw-mail-dot').remove();
+				unreadCounts(result.unread);
+			});
+	};
+	$('[data-mail-expand]').prop('hidden', false);
+	$(document).on('click', '[data-mail-expand]', function () {
+		var $button = $(this), $row = $button.closest('tr'), $open = $('#' + $button.attr('aria-controls'));
+		if ($open.length) { $open.remove(); expandLabel($button, false); return; }
+		if ($button.attr('aria-busy')) return;
+		$button.attr('aria-busy', 'true');
+		var $cell = $('<td>').attr('colspan', $row.children().length);
+		var $holder = $('<tr class="dw-mail-list__expanded">').attr({ id: $button.attr('aria-controls'), 'data-mail-expanded-row': $row.attr('data-mail-row') }).append($cell);
+		var failed = function () {
+			$cell.append($('<p class="dw-alert dw-alert--warning" role="status">').text($('.dw-mail-main').attr('data-label-expand-failed') + ' ')
+				.append($('<a>').attr('href', $row.find('.dw-mail-list__subject > a').attr('href')).text($('.dw-mail-main').attr('data-label-expand-open'))));
+			$holder.insertAfter($row);
+			expandLabel($button, true);
+		};
+		$.ajax({ url: $button.attr('data-mail-expand'), type: 'GET', dataType: 'html', cache: false, timeout: 30000, dewawiBackground: true })
+			.done(function (html) {
+				var part = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-mail-expanded="' + $row.attr('data-mail-row') + '"]');
+				if (!part) return failed();
+				// The part comes from the server, built and escaped like the message page; it is moved over as it is (a parsed
+				// document's scripts never run), not through jQuery, which would run them.
+				$cell[0].appendChild(document.adoptNode(part));
+				$holder.insertAfter($row);
+				expandLabel($button, true);
+				if ($row.hasClass('is-unread')) markRead($row);
+			})
+			.fail(failed)
+			.always(function () { $button.removeAttr('aria-busy'); });
+	});
 	// An item is a list row or a tidy group; a group takes its rows shown on the page along.
 	var items = 'tr[data-mail-row], [data-mail-act-item]';
 	var withRows = function ($item) {
@@ -311,6 +358,7 @@ $(function () {
 				$main.find('input[name="pick[]"]').filter(function () { return !this.disabled && ticked.indexOf(this.value) >= 0; }).prop('checked', true);
 				pickForms();
 				previews($main);
+				$main.find('[data-mail-expand]').prop('hidden', false);
 				$main.removeClass('is-loading').removeAttr('aria-busy');
 				window.history.replaceState(window.history.state, '', url);
 				if (whole) $main.find(focus || '[name=q]').first().trigger('focus');
@@ -358,7 +406,7 @@ $(function () {
 			return url.href;
 		};
 		var inUse = function ($main) {
-			return $main.find('input[name="pick[]"]:checked').length > 0 || $.contains($main[0], document.activeElement) || $peek.length > 0
+			return $main.find('input[name="pick[]"]:checked').length > 0 || $main.find('[data-mail-expanded-row]').length > 0 || $.contains($main[0], document.activeElement) || $peek.length > 0
 				|| $main.find('[data-mail-toasts]').children().length > 0 || (filterRequest && filterRequest.state() === 'pending');
 		};
 		var liveCheck = function () {

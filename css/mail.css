@@ -493,6 +493,24 @@
 	.dw-mail-preview__more { margin-block: -12px; vertical-align: middle; }
 }
 .dw-mail-list tr[hidden] { display: none !important; }
+
+/* A message unfolded in its list (Mail_IndexController::expandAction()), below its row. */
+.dw-mail-expand-toggle { min-height: 24px; margin-left: var(--dw-space-1); padding: 0 var(--dw-space-1); border: 0; background: none; color: var(--dw-color-primary); font: inherit; font-size: var(--dw-font-size-sm); text-decoration: underline; cursor: pointer; }
+.dw-mail-expand-toggle[aria-busy] { cursor: progress; opacity: .6; }
+.dw-table.dw-mail-list tr.dw-mail-list__expanded > td { padding: var(--dw-space-3) var(--dw-space-4); background: var(--dw-color-surface-hover); }
+.dw-mail-expand { display: grid; gap: var(--dw-space-2); max-width: 75ch; font-size: var(--dw-font-size-sm); }
+.dw-mail-expand > * { margin: 0; }
+.dw-mail-expand__people { overflow-wrap: anywhere; }
+.dw-mail-expand .dw-mail-expand__text { max-height: 24rem; overflow: auto; border-top: 0; padding-top: 0; font-size: var(--dw-font-size-md); }
+.dw-mail-expand__files, .dw-mail-expand__history ol { margin: 0; padding-left: var(--dw-space-4); overflow-wrap: anywhere; }
+.dw-mail-expand__history { display: grid; gap: var(--dw-space-1); padding-top: var(--dw-space-2); border-top: 1px solid var(--dw-color-border); }
+.dw-mail-expand__title { margin: 0; font-size: var(--dw-font-size-sm); }
+
+@media (max-width: 767px) {
+	.dw-mail-expand-toggle { min-height: 44px; }
+	.dw-table.dw-mail-list tr.dw-mail-list__expanded { padding: 0; }
+	.dw-table.dw-mail-list tr.dw-mail-list__expanded > td { padding: var(--dw-space-3); }
+}
 .dw-mail-peek.is-above { top: auto; bottom: 100%; }
 
 /* Messages to tidy up: their kind and "Behalten" on one line; groups of the tidy view, one click each. */

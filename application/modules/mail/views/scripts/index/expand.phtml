@@ -1,0 +1,52 @@
+<?php
+// A message unfolded in its list (Mail_IndexController::expandAction()): text, files, the latest of its conversation.
+$e = fn($value) => $this->escape((string)$value);
+$message = $this->message;
+$formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $this->zone->getName());
+$date = fn($value) => $value ? $formatter->format(new DateTimeImmutable($value, new DateTimeZone('UTC'))) : '';
+$addresses = fn(array $list) => implode(', ', array_map(fn($item) => $e(($item['name'] ?? '') !== '' ? $item['name'] . (($item['address'] ?? '') !== '' ? ' <' . $item['address'] . '>' : '') : ($item['address'] ?? '')), $list));
+$query = $this->context ? '?' . http_build_query($this->context) : '';
+$page = fn(int $id, string $anchor = '') => $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => $id], 'default', true) . $query . $anchor;
+$files = array_filter($message['attachments'], fn(array $attachment) => !$attachment['embedded']);
+?>
+<div class="dw-mail-expand" data-mail-expanded="<?php echo (int)$message['id']; ?>">
+	<p class="dw-mail-expand__people dw-mail-muted">
+		<?php echo $e($this->translate('MAIL_FROM')); ?>: <?php echo $addresses([['name' => (string)$message['fromname'], 'address' => (string)$message['fromaddress']]]) ?: $e($this->translate('MAIL_UNKNOWN_SENDER')); ?>
+		<?php if ($message['recipients']): ?> · <?php echo $e($this->translate('MAIL_TO')); ?>: <?php echo $addresses($message['recipients']); ?><?php endif; ?>
+		<?php if ($message['cc']): ?> · <?php echo $e($this->translate('MAIL_CC')); ?>: <?php echo $addresses($message['cc']); ?><?php endif; ?>
+	</p>
+	<?php if ($this->text !== ''): ?>
+	<div class="dw-mail-text dw-mail-expand__text"><?php echo $e($this->text); ?><?php if ($this->cut): ?>…<?php endif; ?></div>
+	<?php else: ?>
+	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_NO_CONTENT')); ?></p>
+	<?php endif; ?>
+	<?php if ($this->cut || $message['bodyhtml'] !== null): ?>
+	<p class="dw-mail-expand__more"><a href="<?php echo $e($page((int)$message['id'])); ?>"><?php echo $e($this->translate($this->cut ? 'MAIL_EXPAND_FULL' : 'MAIL_EXPAND_FORMATTED')); ?></a></p>
+	<?php endif; ?>
+	<?php if ($files): ?>
+	<ul class="dw-mail-expand__files" aria-label="<?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?>">
+		<?php foreach ($files as $attachment): ?>
+		<?php // A file the import could not verify is offered only on the message page, with its explanation. ?>
+		<li><?php if (in_array((int)$attachment['ordering'], $this->unverified, true)): ?><a href="<?php echo $e($page((int)$message['id'], '#mail-attachment-' . (int)$attachment['id'])); ?>">📎 <?php echo $e($attachment['filename']); ?></a> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_EXPAND_UNVERIFIED')); ?></span>
+		<?php else: ?><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'attachment', 'id' => (int)$attachment['id']], 'default', true)); ?>" download>📎 <?php echo $e($attachment['filename']); ?></a>
+			<span class="dw-mail-muted"><?php echo $e($this->HumanFileSize((int)$attachment['size'], 1)); ?></span><?php endif; ?></li>
+		<?php endforeach; ?>
+	</ul>
+	<?php endif; ?>
+	<?php if ($this->suggested): ?>
+	<p class="dw-mail-expand__suggest"><span class="dw-badge dw-badge--info"><?php echo $e($this->translate('MAIL_EXPAND_SUGGESTED')); ?></span> <a href="<?php echo $e($page((int)$message['id'], '#mail-reply-suggest')); ?>"><?php echo $e($this->translate('MAIL_EXPAND_SUGGESTED_OPEN')); ?></a></p>
+	<?php endif; ?>
+	<?php if ($this->history): ?>
+	<section class="dw-mail-expand__history" aria-label="<?php echo $e($this->translate('MAIL_EXPAND_HISTORY')); ?>">
+		<h4 class="dw-mail-expand__title"><?php echo $e($this->translate('MAIL_EXPAND_HISTORY')); ?></h4>
+		<ol>
+			<?php foreach ($this->history as $row): $line = $this->lines[(int)$row['id']]['line'] ?? ''; ?>
+			<li><span class="dw-mail-muted"><?php echo $e($date($row['receivedutc'])); ?> · <?php echo $e($row['fromname'] ?: ($row['fromaddress'] ?: $this->translate('MAIL_UNKNOWN_SENDER'))); ?></span>
+				<a href="<?php echo $e($page((int)$row['id'])); ?>"><?php echo $e($line !== '' ? $line : (trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT'))); ?></a></li>
+			<?php endforeach; ?>
+		</ol>
+		<a href="<?php echo $e($page((int)$message['id'], '#mail-thread')); ?>"><?php echo $e(sprintf($this->translate('MAIL_EXPAND_THREAD'), $this->thread)); ?></a>
+	</section>
+	<?php endif; ?>
+	<p class="dw-mail-expand__open"><a class="dw-btn dw-btn--ghost" href="<?php echo $e($page((int)$message['id'])); ?>"><?php echo $e($this->translate('MAIL_EXPAND_OPEN')); ?></a></p>
+</div>

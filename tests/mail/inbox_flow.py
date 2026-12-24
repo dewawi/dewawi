@@ -138,7 +138,7 @@ check(seen(42, offer) is None and 'class="is-unread"' in colleague.get('/mail/in
 status, body, headers = reader.post('/mail/index/unread', {'id': offer})
 check(status == 302 and f'mailbox={sales}' in headers['Location'] and 'notice=unread' in headers['Location'] and seen(41, offer) == '0', 'Mark unread returns to the mailbox')
 status, body, headers = reader.post('/mail/index/read', {'id': offer}, token=False, headers={'X-DEWAWI-CSRF': reader.token, 'X-Requested-With': 'XMLHttpRequest'})
-check(status == 200 and json.loads(body) == {'seen': True} and seen(41, offer) == '1', 'Background read request')
+check(status == 200 and json.loads(body)['seen'] is True and isinstance(json.loads(body)['unread'], dict) and seen(41, offer) == '1', 'Background read request, with the unread numbers per folder')
 check(colleague.post('/mail/index/read', {'id': fault})[0] == 404 and outsider.post('/mail/index/read', {'id': offer})[0] == 404 and seen(42, fault) is None and seen(8, offer) is None, 'Foreign messages cannot be marked')
 check(reader.post('/mail/index/read', {'id': 'abc'})[0] == 404, 'Invalid id')
 status, body, headers = reader.post('/mail/index/readall', {'q': 'Störung', 'mailbox': service})

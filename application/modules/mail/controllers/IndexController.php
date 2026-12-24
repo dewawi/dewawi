@@ -184,7 +184,8 @@ class Mail_IndexController extends Zend_Controller_Action
 		if ($this->getRequest()->isXmlHttpRequest()) {
 			$this->_helper->viewRenderer->setNoRender(true);
 			$this->_helper->layout->disableLayout();
-			$this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody('{"seen":true}');
+			// With the unread numbers per folder, which the navigation of a list shows.
+			$this->getResponse()->setHeader('Content-Type', 'application/json', true)->setBody(json_encode(['seen' => true, 'unread' => (object)array_map(static fn(array $folders) => (object)$folders, $this->inbox()->unread())], JSON_THROW_ON_ERROR));
 			return;
 		}
 		$this->back(['action' => 'message', 'id' => $id] + $context);
@@ -510,6 +511,33 @@ class Mail_IndexController extends Zend_Controller_Action
 			if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 405);
 			$message = $this->inbox()->message($this->id('id'));
 			$this->section('ai', $message, $this->context($this->getRequest()->getQuery()));
+		} catch (Throwable $exception) { $this->failure($exception); }
+	}
+
+	// Longest text of a message unfolded in the list; the message page shows all of it.
+	private const EXPAND_TEXT = 20000;
+
+	/**
+	 * A message unfolded in its list (js/mail.js): its whole text as plain text (the text part, else the text of its HTML),
+	 * its files (opened through attachmentAction), the latest other entries of its conversation in the user's mailboxes
+	 * and whether the user has a reply suggestion of it; every way to the message page keeps the list context. Like the
+	 * message page the request changes nothing: the script marks an unread message read through readAction.
+	 */
+	public function expandAction()
+	{
+		try {
+			if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 405);
+			$message = $this->inbox()->message($this->id('id'));
+			$text = trim((string)$message['bodytext']) !== '' ? (string)$message['bodytext'] : trim(Mail_Service_Ai::visible((string)$message['bodyhtml']));
+			$thread = $this->inbox()->thread($message);
+			$history = array_slice(array_values(array_filter($thread, static fn(array $row) => (int)$row['id'] !== (int)$message['id'])), -2);
+			try { $suggested = (new Mail_Service_Suggest())->available($message); } catch (RuntimeException $exception) { $suggested = false; }
+			$this->view->assign(['message' => $message, 'text' => mb_substr($text, 0, self::EXPAND_TEXT, 'UTF-8'), 'cut' => mb_strlen($text, 'UTF-8') > self::EXPAND_TEXT, 'zone' => $this->zone(),
+				'context' => $this->home($message, $this->context($this->getRequest()->getQuery())), 'unverified' => $this->inbox()->unverifiedAttachments($message), 'history' => $history,
+				'lines' => $this->inbox()->previews(array_column($history, 'id')), 'thread' => count($thread), 'suggested' => $suggested]);
+			$this->_helper->viewRenderer->setNoRender(true);
+			$this->_helper->layout->disableLayout();
+			$this->getResponse()->setBody($this->view->render('index/expand.phtml'));
 		} catch (Throwable $exception) { $this->failure($exception); }
 	}
 

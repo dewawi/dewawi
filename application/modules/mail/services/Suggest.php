@@ -68,6 +68,13 @@ final class Mail_Service_Suggest
 		} catch (RuntimeException $exception) { return false; }
 	}
 
+	/** Whether this user has a reply suggestion of the message that state() would show, without preparing anything. */
+	public function available(array $message): bool
+	{
+		return $this->can($message) && (bool)$this->db->fetchOne("SELECT 1 FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ? AND rawsha256 = ? AND text IS NOT NULL AND state IN ('done', 'failed', 'queued', 'running')",
+			[$this->clientId, (int)$message['id'], $this->userId, (string)$message['rawsha256']]);
+	}
+
 	/**
 	 * What the message page shows, only while the user may request a suggestion (can()), null otherwise: this user's
 	 * suggestion (never another user's; one of an earlier version of the message is not shown), its generation (the forms

@@ -306,7 +306,8 @@ if ($moved):
 		<?php endforeach; ?>
 	</nav>
 </details>
-<div class="dw-mail-main">
+<div class="dw-mail-main" data-label-expand="<?php echo $e($this->translate('MAIL_EXPAND')); ?>" data-label-collapse="<?php echo $e($this->translate('MAIL_COLLAPSE')); ?>" data-label-expand-failed="<?php echo $e($this->translate('MAIL_EXPAND_FAILED')); ?>"
+	data-label-expand-open="<?php echo $e($this->translate('MAIL_EXPAND_OPEN')); ?>" data-label-unread="<?php echo $e($this->translate('MAIL_UNREAD_COUNT')); ?>" data-mail-read="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'read'], 'default', true)); ?>">
 <?php if ($selected && $selected['state'] !== 'ok'): $stateBox = $current ?? []; ?>
 <div class="dw-alert dw-alert--<?php echo $selected['state'] === 'error' ? 'warning' : 'info'; ?> dw-mail-folder-state" role="status">
 	<p><?php echo $e(sprintf($this->translate('MAIL_FOLDER_STATE_' . strtoupper($selected['state']) . ($selected['state'] === 'off' && ($stateBox['type'] ?? '') !== 'personal' ? '_SHARED' : '')),
@@ -578,8 +579,9 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 	}
 	$pickForm = $tidyPick['form'] ?? 'mail-pick';
 	// The combined list of all inboxes is marked, so the way back does not end in the folder of the message.
-	$view = $url($pageState + ($placeParam ?: ['all' => '1']) + $state);
-	$view = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true) . substr($view, strlen($base));
+	$tail = substr($url($pageState + ($placeParam ?: ['all' => '1']) + $state), strlen($base));
+	$view = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'message', 'id' => (int)$row['id']], 'default', true) . $tail;
+	$expand = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'expand', 'id' => (int)$row['id']], 'default', true) . $tail;
 	$first = $row['recipients'][0] ?? null;
 	$received = new DateTimeImmutable($row['receivedutc'], new DateTimeZone('UTC'));
 	$isUnread = !(int)$row['seen'];
@@ -601,6 +603,8 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 					<td class="dw-mail-list__subject" data-label="<?php echo $e($this->translate('MAIL_SUBJECT')); ?>">
 						<?php if ($isUnread): ?><span class="dw-mail-dot" title="<?php echo $e($this->translate('MAIL_UNREAD')); ?>"><span class="dw-mail-sr"><?php echo $e($this->translate('MAIL_UNREAD')); ?>:</span></span><?php endif; ?>
 						<a href="<?php echo $e($view); ?>"><?php echo $e(trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></a>
+						<?php // Unfolds the message below its row (js/mail.js, Mail_IndexController::expandAction()); without scripts the link above opens it. ?>
+						<button type="button" class="dw-mail-expand-toggle" aria-expanded="false" aria-controls="mail-expand-<?php echo (int)$row['id']; ?>" data-mail-expand="<?php echo $e($expand); ?>" hidden><span data-mail-expand-label><?php echo $e($this->translate('MAIL_EXPAND')); ?></span><span class="dw-mail-sr">: <?php echo $e(trim((string)$row['subject']) !== '' ? $row['subject'] : $this->translate('MAIL_NO_SUBJECT')); ?></span></button>
 						<?php if ($top) echo $badge($row); ?>
 						<?php if ((int)$row['attachmentcount'] > 0): ?><span class="dw-mail-badge" title="<?php echo $e($this->translate('MAIL_ATTACHMENTS')); ?>">📎 <?php echo (int)$row['attachmentcount']; ?></span><?php endif; ?>
 						<?php if ($row['serverremoved']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_REMOVED')); ?></span><?php elseif ($row['serverdeleted']): ?><span class="dw-mail-badge"><?php echo $e($this->translate('MAIL_SERVER_DELETED')); ?></span><?php endif; ?>

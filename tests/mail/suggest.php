@@ -222,6 +222,18 @@ check(str_contains($sent['instruction'], 'Lieferzeit ab Lager: 5 Arbeitstage.') 
 	&& $sent['max'] === Mail_Service_Ai::MAX_TOKENS && $sent['schema'] === Mail_Service_Suggest::schema(), 'Sent with the guideline version in effect, the tone, the message as data and the usual token limit');
 $state = $service(3201)->state($message(3201, $ask));
 check($state['row']['text'] === REPLY && $state['targets'] === [] && $state['draft'] === null && $service(3202)->state($message(3202, $ask)) === null, 'Only its user sees the text; no draft yet');
+// The hint in the list (available()): only for its user, only for this version of the message, only with a text.
+$hash = (string)$row($ask)['rawsha256'];
+check($service(3201)->available($message(3201, $ask)) && !$service(3202)->available($message(3202, $ask)) && !$service(3203)->available($message(3203, $ask)) && !$service(3201)->available($message(3201, $second)),
+	'Hint of a suggestion: for its user only, not for other members, not for another message');
+$db->update('mailsuggest', ['rawsha256' => str_repeat('0', 64)], ['mailmessageid = ?' => $ask]);
+$stale = $service(3201)->available($message(3201, $ask));
+$db->update('mailsuggest', ['rawsha256' => $hash, 'text' => null], ['mailmessageid = ?' => $ask]);
+$empty = $service(3201)->available($message(3201, $ask));
+$db->update('mailsuggest', ['text' => REPLY, 'state' => 'discarded'], ['mailmessageid = ?' => $ask]);
+$discarded = $service(3201)->available($message(3201, $ask));
+$db->update('mailsuggest', ['state' => 'done'], ['mailmessageid = ?' => $ask]);
+check(!$stale && !$empty && !$discarded && $service(3201)->available($message(3201, $ask)) && $calls() === $before + 1, 'No hint for another version, without a text or once discarded; no call');
 // An amount of the mail (the sender's budget) is shown apart as no released price.
 $db->update('mailsuggest', ['text' => "Ihr Budget von 1.240,00\u{00A0}EUR haben wir notiert."], ['mailmessageid = ?' => $ask]);
 $flagged = $service(3201)->state($message(3201, $ask))['amounts'];

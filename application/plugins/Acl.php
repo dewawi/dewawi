@@ -71,7 +71,7 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 
 		// Mailbox membership is checked for every read; the open default for unknown modules must not apply here.
 		if ($module === 'mail') {
-			$actions = ['index' => ['index', 'message', 'attachment', 'read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'hint', 'bulk', 'bulkstop', 'review', 'mark', 'follow', 'suggest', 'move', 'moveback', 'moveresult', 'state', 'check', 'attachmentcheck', 'file', 'knowledge'], 'mailbox' => ['index', 'view', 'edit', 'save', 'discover', 'sync', 'pause', 'resume', 'retry', 'confirm', 'remove', 'member', 'folder', 'sender', 'sentcopy', 'ai'],
+			$actions = ['index' => ['index', 'message', 'attachment', 'read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'hint', 'bulk', 'bulkstop', 'review', 'mark', 'follow', 'suggest', 'move', 'moveback', 'moveresult', 'state', 'expand', 'check', 'attachmentcheck', 'file', 'knowledge'], 'mailbox' => ['index', 'view', 'edit', 'save', 'discover', 'sync', 'pause', 'resume', 'retry', 'confirm', 'remove', 'member', 'folder', 'sender', 'sentcopy', 'ai'],
 				'compose' => ['index', 'edit', 'save', 'upload', 'documents', 'attach', 'renew', 'unfile', 'discard', 'adopt', 'send', 'view', 'file', 'again', 'copy', 'contacts', 'hints']];
 			if (!in_array($request->getActionName(), $actions[$controller] ?? [], true)) $this->denyAccess($request);
 			return;

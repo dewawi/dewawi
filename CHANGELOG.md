@@ -81,6 +81,10 @@ ersten Migration eröffnet.
   5 Minuten benutzt wurde: Sie fragt jede Minute nach, ob sich ihre Nachrichten geändert haben. Eine unbenutzte
   Liste zeigt die Änderung sofort, sonst bietet ein Hinweis *Aktualisieren* an; Häkchen und Eingaben bleiben, der
   Lesestatus ändert sich dabei nie ([E-Mail-Posteingang](docs/mail-inbox.md#automatic-update-of-a-list)).
+- E-Mail-Posteingang: *Aufklappen* zeigt eine Nachricht direkt in der Liste: Absender und Empfänger, den Text
+  (bei reinen HTML-Nachrichten den Textteil mit *Formatiert ansehen*), die Anhänge zum Öffnen, die letzten
+  Nachrichten der Unterhaltung und, falls vorhanden, den Hinweis *Vorschlag vorhanden*. Das Aufklappen markiert
+  die Nachricht als gelesen; die Liste bleibt dabei stehen ([E-Mail-Posteingang](docs/mail-inbox.md#unfolding-a-message-in-the-list)).
 - Artikelliste: Ein neuer Filter *Hersteller* schränkt die Liste wie Marke, Baureihe und Status ein. Die Auswahl
   „ausgewählte Artikel“ bzw. „alle Treffer des Filters“ wird für Sammelbearbeitung und Produktdatenexport auf dem
   Server mit derselben Filterlogik neu ermittelt, einschließlich Unterkategorien, nur im eigenen Mandanten.
