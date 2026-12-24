@@ -117,6 +117,10 @@ echo $this->FileManager();
 			'title' => 'TABS_OPTIONS',
 			'html' => $this->Options(),
 		],
+		'relations' => [
+			'title' => 'ITEMS_RELATIONS',
+			'html' => $this->partial('item/relations.phtml', ['relations' => $this->relations, 'id' => (int)$this->id, 'canEdit' => !empty($this->permissions['edit'])]),
+		],
 		'variants' => [
 			'title' => 'TABS_VARIANTS',
 			'html' => $this->Variants(),

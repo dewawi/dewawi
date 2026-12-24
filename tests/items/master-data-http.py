@@ -138,12 +138,13 @@ with socket.socket() as listener:
     listener.bind(("127.0.0.1", 0))
     port = listener.getsockname()[1]
 
+# The server log goes to a file: a pipe read only at the end fills after a few hundred requests and blocks the server.
+server_log = open(work / "php-server.log", "w")
 server = subprocess.Popen(
     [*php, "-d", "opcache.enable_cli=0", "-S", f"127.0.0.1:{port}", "router.php"],
     cwd=root,
-    # The request log goes to a file: an unread pipe fills up and stops the server after a few hundred requests.
     stdout=subprocess.DEVNULL,
-    stderr=open(work / "php-server.log", "w"),
+    stderr=server_log,
     start_new_session=True,
 )
 
@@ -435,6 +436,52 @@ try:
     verify('data-action="bulkedit"' not in listing and 'id="itemBulkEdit"' not in listing and '"ok":true' not in denied, "Bulk edit is offered or works without the edit permission")
     checks += 1
 
+    # Item relations on the edit page: only POST with the session token adds, confirms and removes; refused entries
+    # write nothing and say why; the successor names the item it follows on; the view permission changes nothing.
+    old_item, new_item, part_item = created("/items/item/add"), created("/items/item/add"), created("/items/item/add")
+    sql(f"UPDATE item SET sku = CONCAT('REL-', id), title = CONCAT('Relation ', id) WHERE id IN ({old_item}, {new_item}, {part_item})")
+    relation_state = lambda: sql(f"SELECT CONCAT_WS(',', itemid, relateditemid, type, approved, IF(approvedby IS NULL, '-', 'u'), deleted) FROM itemrelation WHERE clientid = (SELECT clientid FROM item WHERE id = {old_item}) ORDER BY id")
+    page = request(f"/items/item/edit/id/{old_item}")
+    verify('href="#tabrelations"' in page and "Noch keine Beziehungen." in page and 'data-autocomplete-source="/items/item/suggest"' in page and 'data-autosave="false"' in page, "The relations tab is missing")
+    relation_url = f"/items/item/relation/id/{old_item}"
+    request(relation_url, expected=405)
+    token, csrf_token = csrf_token, ""
+    request(relation_url, {"step": "add", "type": "successor", "relateditemid": str(new_item)}, expected=403)
+    csrf_token = token
+    verify(relation_state() == "", "A relation was written without POST and token: " + relation_state())
+    request(relation_url, {"step": "add", "type": "successor", "relateditemid": str(new_item), "note": "<b>gleich</b>"}, expected=302)
+    relation = sql(f"SELECT id FROM itemrelation WHERE itemid = {old_item} AND relateditemid = {new_item}")
+    verify(relation_state() == f"{old_item},{new_item},successor,0,-,0", "The added relation: " + relation_state())
+    page = request(f"/items/item/edit/id/{old_item}")
+    verify(f"REL-{new_item}" in page and "nicht bestätigt" in page and "&lt;b&gt;gleich&lt;/b&gt;" in page and "<b>gleich</b>" not in page, "The relations tab does not show the new relation escaped")
+    request(relation_url, {"step": "confirm", "relation": relation}, expected=302)
+    verify(relation_state() == f"{old_item},{new_item},successor,1,u,0", "The confirmed relation: " + relation_state())
+    successor_page = request(f"/items/item/edit/id/{new_item}")
+    verify("Nachfolger von:" in successor_page and f"REL-{old_item}" in successor_page, "The successor does not name the item it follows on")
+    # Refused entries: no item chosen, a circle, a relation of another item through this item's address.
+    for path, values, message in [
+        (relation_url, {"step": "add", "type": "successor", "relateditemid": ""}, "Bitte den Artikel aus den Vorschlägen auswählen."),
+        (f"/items/item/relation/id/{new_item}", {"step": "add", "type": "successor", "relateditemid": str(old_item)}, "das ergäbe einen Kreis"),
+        (f"/items/item/relation/id/{new_item}", {"step": "remove", "relation": relation}, "Die Beziehung gibt es nicht mehr."),
+        (relation_url, {"step": "bogus"}, "Die Beziehung konnte nicht gespeichert werden."),
+        (relation_url, {"step": "add", "type": "successor", "relateditemid[]": str(new_item)}, "Bitte den Artikel aus den Vorschlägen auswählen."),
+    ]:
+        request(path, values, expected=302)
+        verify(location.endswith(path.replace("/relation/", "/edit/")) and message in request(path.replace("/relation/", "/edit/")), f"Refused relation {values} lacks its message or returns elsewhere: {location}")
+        verify(relation_state() == f"{old_item},{new_item},successor,1,u,0", f"A refused relation changed data: {values}: " + relation_state())
+    request(relation_url, {"step": "remove", "relation": relation}, expected=302)
+    verify(relation_state() == f"{old_item},{new_item},successor,0,-,1", "The removed relation: " + relation_state())
+    sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
+    sql("""UPDATE permission SET items = '{"item":["view"]}'""")
+    try:
+        viewed = request(f"/items/item/edit/id/{old_item}", expected=None)
+        request(relation_url, {"step": "add", "type": "accessory", "relateditemid": str(part_item)}, expected=None)
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
+        sql("DROP TABLE permission_backup")
+    verify(relation_state() == f"{old_item},{new_item},successor,0,-,1" and "Beziehung hinzufügen" not in viewed, "Relations change or offer changes with the view permission only")
+    checks += 1
+
     # Real browser: layout of the item form, list filters and brand list on desktop and phone width.
     driver = browser.WebDriver()
     try:
@@ -539,16 +586,43 @@ try:
                    and sql(f"SELECT sku FROM quotepos WHERE parentid = {quote} AND deleted = 0 ORDER BY id DESC LIMIT 1") == "PK-2", f"The phasing out item was not taken over at {width}px")
             verify(not driver.execute("return window.dwTestErrors;"), f"Script errors after choosing at {width}px")
             checks += 1
+        # The relations tab on desktop and phone: the item search fills the item without saving the item itself, and
+        # adding returns to the open tab with the new row.
+        sku_before = sql(f"SELECT CONCAT_WS(',', sku, title) FROM item WHERE id = {new_item}")
+        for count, (width, kind) in enumerate([(1280, "accessory"), (390, "sparepart")], 1):
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/edit/id/{new_item}")
+            driver.wait("return document.readyState === 'complete'", 10)
+            verify(driver.execute("var tab = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === 'Beziehungen'); if (tab) tab.click(); return !!tab;"), "The relations tab link is missing")
+            driver.wait("return document.querySelector('[data-section=relations]').offsetParent !== null", 5)
+            driver.execute("var f = document.querySelector('[name=relatedsearch]'); f.value = 'REL-' + arguments[0]; f.dispatchEvent(new Event('input', {bubbles: true}));", [str(part_item)])
+            driver.wait("return !!document.querySelector('.autocomplete__item')", 10)
+            driver.execute("document.querySelector('.autocomplete__item').click();")
+            layout = driver.execute("""var s = document.querySelector('[data-section=relations]');
+                return {picked: s.querySelector('[name=relateditemid]').value, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
+                    labelled: [...s.querySelectorAll('select, input:not([type=hidden])')].every(f => f.labels && f.labels.length > 0),
+                    raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(s.innerText)};""")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                (shots / f"relations-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify(layout["picked"] == str(part_item) and layout["overflow"] <= 1 and not layout["errors"] and layout["labelled"] and not layout["raw"], f"Relations tab at {width}px: {layout}")
+            driver.execute("var form = document.querySelector('.dw-item-relations__add'); form.querySelector('[name=type]').value = arguments[0]; form.submit();", [kind])
+            driver.wait(f"return document.readyState === 'complete' && document.querySelectorAll('[data-section=relations] tbody tr').length === {count}", 10)
+            verify(driver.execute("return document.querySelector('#tabrelations').classList.contains('is-active')"), f"Adding a relation at {width}px does not return to the relations tab")
+            verify(sql(f"SELECT COUNT(*) FROM itemrelation WHERE itemid = {new_item} AND relateditemid = {part_item} AND type = '{kind}' AND deleted = 0") == "1", f"The {kind} relation was not stored")
+            checks += 1
+        verify(sql(f"SELECT CONCAT_WS(',', sku, title) FROM item WHERE id = {new_item}") == sku_before, "Picking the related item saved the item itself")
     finally:
         driver.close()
 finally:
     if server.poll() is None:
         os.killpg(server.pid, signal.SIGTERM)
     try:
-        server.communicate(timeout=10)
+        server.wait(timeout=10)
     except subprocess.TimeoutExpired:
         os.killpg(server.pid, signal.SIGKILL)
-        server.communicate()
+        server.wait()
+    server_log.close()
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 

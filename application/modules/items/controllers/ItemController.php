@@ -131,6 +131,7 @@ class Items_ItemController extends DEEC_Controller_Action
 			],
 			'shopAssignment' => $shopAssignment,
 			'shipping' => $shipping,
+			'relations' => $this->relationView($id),
 		];
 	}
 
@@ -258,6 +259,14 @@ class Items_ItemController extends DEEC_Controller_Action
 			'inventory' => 1,
 			'shopid' => 0,
 		];
+	}
+
+	// Relations of the item for its relations tab; the types offered for a new relation; the items it follows on.
+	private function relationView(int $id): array
+	{
+		$service = new Items_Service_ItemRelation();
+		return ['relations' => $service->forItem($id), 'predecessors' => $service->predecessors($id), 'types' => Items_Service_ItemRelation::types(),
+			'confirmed' => Items_Service_ItemRelation::CONFIRMED, 'lifecycles' => Items_Model_DbTable_Item::lifecycles()];
 	}
 
 	// Warehouse names by id; a warehouse that is gone keeps its number.
@@ -568,6 +577,44 @@ class Items_ItemController extends DEEC_Controller_Action
 	}
 
 	// Bulk change from the item list: step preview plans and returns the changes, step apply writes the confirmed plan.
+	// Adds, confirms, withdraws or removes a relation of the item from its edit page and returns there; the tab cookie the
+	// page set when the relations tab was opened keeps that tab open.
+	public function relationAction()
+	{
+		$request = $this->getRequest();
+		if(!$request->isPost()) throw new Zend_Controller_Action_Exception('Method not allowed', 405);
+		$id = filter_var($this->_getParam('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		if(!$id) throw new Zend_Controller_Action_Exception('Not found', 404);
+		$service = new Items_Service_ItemRelation();
+		$post = fn(string $name): string => is_string($value = $request->getPost($name, '')) ? $value : '';
+		$relationId = (int)$post('relation');
+		try {
+			if($relationId && $service->itemOf($relationId) !== $id) throw new DomainException('ITEMS_RELATION_NOT_FOUND');
+			switch($post('step')) {
+				case 'add':
+					if((int)$post('relateditemid') <= 0) throw new DomainException('ITEMS_RELATION_PICK');
+					$service->add($id, (int)$post('relateditemid'), $post('type'), $post('validfrom'), $post('validuntil'), $post('note'));
+					break;
+				case 'confirm':
+				case 'withdraw':
+					$service->confirm($relationId, $post('step') === 'confirm');
+					break;
+				case 'remove':
+					$service->remove($relationId);
+					break;
+				default:
+					throw new InvalidArgumentException('ITEMS_RELATION_INVALID');
+			}
+			$this->_flashMessenger->addMessage('MESSAGES_SAVED');
+		} catch(InvalidArgumentException $e) {
+			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
+			$this->_flashMessenger->addMessage('ITEMS_RELATION_INVALID');
+		} catch(DomainException $e) {
+			$this->_flashMessenger->addMessage(str_starts_with($e->getMessage(), 'ITEMS_RELATION_') ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
+		}
+		return $this->_helper->redirector->gotoSimple('edit', 'item', 'items', ['id' => $id]);
+	}
+
 	public function bulkeditAction()
 	{
 		$this->disableView();

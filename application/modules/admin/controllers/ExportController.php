@@ -18,7 +18,7 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		'increment' => 'ADMIN_EXPORT_TABLE_INCREMENT', 'internet' => 'ADMIN_EXPORT_TABLE_INTERNET', 'inventory' => 'ADMIN_EXPORT_TABLE_INVENTORY',
 		'invoice' => 'ADMIN_EXPORT_TABLE_INVOICE', 'invoicepos' => 'ADMIN_EXPORT_TABLE_INVOICEPOS', 'invoiceposset' => 'ADMIN_EXPORT_TABLE_INVOICEPOSSET',
 		'item' => 'ADMIN_EXPORT_TABLE_ITEM', 'itematr' => 'ADMIN_EXPORT_TABLE_ITEMATR', 'itematrset' => 'ADMIN_EXPORT_TABLE_ITEMATRSET', 'itemlifecyclelog' => 'ADMIN_EXPORT_TABLE_ITEMLIFECYCLELOG',
-		'itemlist' => 'MENU_ITEM_LISTS', 'itemopt' => 'ADMIN_EXPORT_TABLE_ITEMOPT', 'itemoptset' => 'ADMIN_EXPORT_TABLE_ITEMOPTSET',
+		'itemlist' => 'MENU_ITEM_LISTS', 'itemopt' => 'ADMIN_EXPORT_TABLE_ITEMOPT', 'itemoptset' => 'ADMIN_EXPORT_TABLE_ITEMOPTSET', 'itemrelation' => 'ADMIN_EXPORT_TABLE_ITEMRELATION',
 		'manufacturer' => 'ADMIN_MANUFACTURERS', 'media' => 'ADMIN_MEDIA', 'menu' => 'ADMIN_MENUS', 'menuitem' => 'ADMIN_EXPORT_TABLE_MENUITEM',
 		'page' => 'ADMIN_PAGES', 'paymentmethod' => 'ADMIN_PAYMENT_METHODS', 'permission' => 'ADMIN_EXPORT_TABLE_PERMISSION',
 		'phone' => 'ADMIN_EXPORT_TABLE_PHONE', 'pricerule' => 'MENU_PRICE_RULES', 'pricerulepos' => 'ADMIN_EXPORT_TABLE_PRICERULEPOS',

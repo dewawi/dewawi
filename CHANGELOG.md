@@ -44,6 +44,12 @@ ersten Migration eröffnet.
   offenen E-Mails, jeweils mit ihrer Anzahl und der Dringlichkeit der dringendsten. Belege und Aufgaben nennen dort auch
   ihren Vorgang. Gezählt wird nur, was der Benutzer lesen darf; Betreff und Absender stehen nur beim jeweiligen
   Datensatz ([Vorgänge](docs/processes.md#open-emails-in-the-case)).
+- Artikel › *Beziehungen*: Jeder Artikel nennt seine Nachfolger, seinen Ersatz, Alternativen, Zubehör und
+  Ersatzteile, ausgewählt über die Artikelsuche, wahlweise mit Gültigkeit und Hinweis. Nachfolger und Ersatz gelten
+  erst, wenn ein Benutzer mit Bearbeitungsrecht sie bestätigt hat; ein Kreis in der Nachfolgerkette, eine Beziehung
+  zu sich selbst oder zur eigenen Variante als Nachfolger wird mit Hinweis abgelehnt. Der Artikel des Nachfolgers
+  zeigt, auf welchen Artikel er folgt. Eine Beziehung sagt nichts über technische Kompatibilität aus. Der
+  Mandanten-Datenexport enthält die Beziehungen.
 
 ### Verbesserungen
 

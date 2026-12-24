@@ -78,6 +78,7 @@ class DEEC_Permission
 			'state',
 			'tags',
 			'bulkedit',
+			'relation',
 			'assigncontactperson',
 			'assigncontact',
 			'createquote',

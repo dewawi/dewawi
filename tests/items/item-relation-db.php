@@ -1,0 +1,165 @@
+<?php
+
+// Run with: python3 tests/items/item-relation-db.py (isolated MariaDB only).
+// Items_Service_ItemRelation: relations between items of one tenant, their confirmation, validity and checks.
+if(PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+if(!isset($argv[1]) || !str_starts_with($argv[1], '/tmp/dewawi-item-relation-db-')) {
+	echo "SKIP: start the isolated database with python3 tests/items/item-relation-db.py\n";
+	exit;
+}
+
+error_reporting(E_ALL & ~E_DEPRECATED);
+$root = dirname(__DIR__, 2);
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+
+spl_autoload_register(static function(string $class) use ($root): void {
+	if($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) {
+		require_once $path;
+		return;
+	}
+
+	$parts = explode('_', $class);
+	if(count($parts) < 3) return;
+	$module = array_shift($parts);
+	$base = $module === 'Application' ? '/application/' : '/application/modules/' . strtolower($module) . '/';
+	$path = $root . $base . strtolower(array_shift($parts)) . 's/' . implode('/', $parts) . '.php';
+	if(is_file($path)) require_once $path;
+});
+$checks = 0;
+function check(bool $condition, string $message): void
+{
+	global $checks;
+	if(!$condition) throw new RuntimeException($message);
+	$checks++;
+}
+function refused(callable $call, string $class, string $message): bool
+{
+	try {
+		$call();
+	} catch(Throwable $error) {
+		return $error instanceof $class && $error->getMessage() === $message;
+	}
+	return false;
+}
+
+$socket = $argv[1];
+$bootstrap = new PDO('mysql:unix_socket=' . $socket, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$bootstrap->exec('CREATE DATABASE dewawi_item_relation_test');
+$bootstrap = null;
+
+$adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '',
+	'dbname' => 'dewawi_item_relation_test', 'charset' => 'utf8mb4']);
+$schema = file_get_contents($root . '/install/config/structure.sql');
+foreach(['client', 'item', 'permission', 'itemrelation'] as $table) {
+	if(!preg_match('/CREATE TABLE IF NOT EXISTS `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)
+		&& !preg_match('/CREATE TABLE `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
+	$adapter->query($match[0]);
+}
+Zend_Db_Table::setDefaultAdapter($adapter);
+$adapter->insert('client', ['id' => 7]);
+$adapter->insert('client', ['id' => 8]);
+Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
+Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
+
+$item = static function(int $id, string $lifecycle = 'active', int $parent = 0, int $client = 7, int $deleted = 0) use ($adapter): void {
+	$adapter->insert('item', ['id' => $id, 'sku' => 'SKU-' . $id, 'title' => 'Item ' . $id, 'catid' => 0, 'lifecycle' => $lifecycle, 'parentid' => $parent, 'shopid' => 0, 'clientid' => $client, 'deleted' => $deleted]);
+};
+foreach([1 => 'discontinued', 2 => 'active', 3 => 'active', 4 => 'phasing_out'] as $id => $lifecycle) $item($id, $lifecycle);
+$item(5, 'active', 1);   // a variant of item 1
+$item(6, 'active', 0, 8); // foreign
+$item(7, 'active', 0, 7, 1); // deleted
+$rows = static fn(): array => $adapter->fetchAll('SELECT id, clientid, itemid, relateditemid, type, approved, approvedby, validfrom, validuntil, note, deleted FROM itemrelation ORDER BY id');
+$relations = new Items_Service_ItemRelation();
+$today = Items_Service_ItemRelation::today();
+$yesterday = date('Y-m-d', strtotime('-1 day'));
+$tomorrow = date('Y-m-d', strtotime('+1 day'));
+
+// Reading needs the view permission, changing and confirming the edit permission.
+check(refused(fn() => $relations->forItem(1), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'Relations read without permission');
+$adapter->insert('permission', ['userid' => 42, 'items' => json_encode(['item' => ['view']]), 'clientid' => 7]);
+check($relations->forItem(1) === [] && $relations->predecessors(2) === [], 'An item without relations has none');
+check(refused(fn() => $relations->add(1, 2, 'successor'), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'A relation added with the view permission only');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 42');
+
+// Invalid types, ids, periods and notes and items of other tenants are refused before anything is written.
+foreach([
+	[[1, 2, 'similar'], InvalidArgumentException::class, 'ITEMS_RELATION_INVALID'], [[1, 2, 'option'], InvalidArgumentException::class, 'ITEMS_RELATION_INVALID'],
+	[[0, 2, 'successor'], InvalidArgumentException::class, 'ITEMS_RELATION_INVALID'], [[1, -2, 'successor'], InvalidArgumentException::class, 'ITEMS_RELATION_INVALID'],
+	[[1, 1, 'successor'], DomainException::class, 'ITEMS_RELATION_SELF'],
+	[[1, 2, 'successor', '31.02.2027'], DomainException::class, 'ITEMS_RELATION_DATE_INVALID'], [[1, 2, 'successor', '', '2027-3-1'], DomainException::class, 'ITEMS_RELATION_DATE_INVALID'],
+	[[1, 2, 'successor', '02.03.2027', '01.03.2027'], DomainException::class, 'ITEMS_RELATION_PERIOD'],
+	[[1, 2, 'accessory', '', '', str_repeat('ä', 256)], DomainException::class, 'ITEMS_RELATION_NOTE_LONG'],
+	[[1, 6, 'successor'], DomainException::class, 'ITEMS_RELATION_ITEM_MISSING'], [[6, 1, 'successor'], DomainException::class, 'ITEMS_RELATION_ITEM_MISSING'],
+	[[1, 7, 'alternative'], DomainException::class, 'ITEMS_RELATION_ITEM_MISSING'], [[1, 99, 'alternative'], DomainException::class, 'ITEMS_RELATION_ITEM_MISSING'],
+	[[1, 5, 'successor'], DomainException::class, 'ITEMS_RELATION_VARIANT'], [[5, 1, 'successor'], DomainException::class, 'ITEMS_RELATION_VARIANT'],
+] as [$arguments, $class, $message]) {
+	check(refused(fn() => $relations->add(...$arguments), $class, $message), 'Refused relation ' . json_encode($arguments));
+}
+check($rows() === [], 'A refused relation wrote data');
+
+// A variant may be accessory or spare part of its item; a successor starts unconfirmed and does not apply yet.
+$variantPart = $relations->add(1, 5, 'sparepart');
+$successor = $relations->add(1, 2, 'successor', '', '', ' Same connection ');
+check($rows()[1] === ['id' => (string)$successor, 'clientid' => '7', 'itemid' => '1', 'relateditemid' => '2', 'type' => 'successor', 'approved' => '0', 'approvedby' => null, 'validfrom' => null, 'validuntil' => null, 'note' => 'Same connection', 'deleted' => '0'], 'Stored successor ' . json_encode($rows()));
+check($relations->confirmedSuccessors(1) === [] && $relations->predecessors(2) === [], 'An unconfirmed successor applies');
+check(refused(fn() => $relations->add(1, 2, 'successor'), DomainException::class, 'ITEMS_RELATION_EXISTS'), 'A duplicate relation');
+check(refused(fn() => $relations->confirm($variantPart, true), DomainException::class, 'ITEMS_RELATION_NO_CONFIRMATION'), 'A spare part was confirmed');
+$relations->confirm($successor, true);
+check($relations->confirmedSuccessors(1) === [2] && array_column($relations->predecessors(2), 'itemid') === ['1'], 'The confirmed successor does not apply');
+check($adapter->fetchOne('SELECT approvedby FROM itemrelation WHERE id = ?', $successor) === '42', 'The confirmation does not name the user');
+$forItem = $relations->forItem(1);
+check(array_keys($forItem) === ['successor', 'sparepart'] && $forItem['successor'][0]['sku'] === 'SKU-2' && $forItem['successor'][0]['current'] && $forItem['sparepart'][0]['current'], 'Relations of the item ' . json_encode($forItem));
+check(array_keys($relations->forItem(1, ['sparepart', 'bogus'])) === ['sparepart'] && $relations->forItem(1, ['bogus']) === [], 'Relations limited to types');
+
+// The successor chain never closes a circle, also through an unconfirmed link.
+$relations->add(2, 3, 'successor');
+check(refused(fn() => $relations->add(3, 1, 'successor'), DomainException::class, 'ITEMS_RELATION_CIRCLE'), 'A circle over three items');
+check(refused(fn() => $relations->add(2, 1, 'successor'), DomainException::class, 'ITEMS_RELATION_CIRCLE'), 'A circle over two items');
+$relations->add(3, 1, 'replacement');
+check(count($rows()) === 4, 'A replacement in the other direction was refused');
+
+// The period applies to today: a successor that ends yesterday or starts tomorrow is shown but does not apply.
+$second = $relations->add(1, 4, 'successor', '', $yesterday);
+$relations->confirm($second, true);
+$third = $relations->add(1, 3, 'successor', $tomorrow);
+$relations->confirm($third, true);
+check($relations->confirmedSuccessors(1) === [2], 'Successors outside their period apply: ' . json_encode($relations->confirmedSuccessors(1)));
+$states = array_column($relations->forItem(1)['successor'], 'current', 'relateditemid');
+check($states === ['2' => true, '3' => false, '4' => false], 'Current states ' . json_encode($states));
+$adapter->update('itemrelation', ['validuntil' => $today], ['id = ?' => $second]);
+check($relations->confirmedSuccessors(1) === [2, 4], 'A successor valid until today does not apply');
+
+// Withdrawing the confirmation stops it; a removed relation is gone and comes back unconfirmed with new values.
+$relations->confirm($second, false);
+check($relations->confirmedSuccessors(1) === [2] && $adapter->fetchOne('SELECT approvedby FROM itemrelation WHERE id = ?', $second) === null, 'A withdrawn confirmation applies');
+$relations->remove($successor);
+check($relations->confirmedSuccessors(1) === [] && !isset(array_column($relations->forItem(1)['successor'], null, 'relateditemid')[2]), 'A removed successor applies');
+check(refused(fn() => $relations->remove($successor), DomainException::class, 'ITEMS_RELATION_NOT_FOUND'), 'A removed relation removed again');
+check(refused(fn() => $relations->confirm($successor, true), DomainException::class, 'ITEMS_RELATION_NOT_FOUND'), 'A removed relation confirmed');
+$count = count($rows());
+check($relations->add(1, 2, 'successor', '01.01.2026') === $successor && count($rows()) === $count, 'A removed relation was not brought back');
+$back = array_column($rows(), null, 'id')[$successor];
+check($back['deleted'] === '0' && $back['approved'] === '0' && $back['validfrom'] === '2026-01-01' && $back['note'] === '', 'The relation came back with old values ' . json_encode($back));
+
+// A related item removed later no longer appears; relations of another tenant are neither read nor changed.
+$adapter->update('item', ['deleted' => 1], 'id = 4');
+check(!in_array('4', array_column($relations->forItem(1)['successor'], 'relateditemid'), true), 'A deleted related item appears');
+$adapter->update('itemrelation', ['approved' => 1], ['id = ?' => $second]);
+check(!in_array(4, $relations->confirmedSuccessors(1), true), 'A deleted successor applies');
+$adapter->update('item', ['deleted' => 0], 'id = 4');
+$item(16, 'active', 0, 8);
+$adapter->insert('itemrelation', ['clientid' => 8, 'itemid' => 6, 'relateditemid' => 16, 'type' => 'successor', 'approved' => 1, 'created' => date('Y-m-d H:i:s')]);
+$foreign = (int)$adapter->lastInsertId();
+$adapter->insert('itemrelation', ['clientid' => 8, 'itemid' => 1, 'relateditemid' => 2, 'type' => 'alternative', 'approved' => 1, 'created' => date('Y-m-d H:i:s')]);
+check($relations->confirmedSuccessors(6) === [] && !isset($relations->forItem(1)['alternative']), 'Relations of another tenant are read');
+check(refused(fn() => $relations->remove($foreign), DomainException::class, 'ITEMS_RELATION_NOT_FOUND') && refused(fn() => $relations->confirm($foreign, false), DomainException::class, 'ITEMS_RELATION_NOT_FOUND'), 'A foreign relation was changed');
+check($adapter->fetchOne('SELECT CONCAT(approved, deleted) FROM itemrelation WHERE id = ?', $foreign) === '10', 'The foreign relation changed');
+check($relations->itemOf($second) === 1 && refused(fn() => $relations->itemOf($foreign), DomainException::class, 'ITEMS_RELATION_NOT_FOUND'), 'The item of a relation');
+
+// A child tenant works on the relations of the tenant that owns the items.
+Zend_Registry::set('Client', ['id' => 7, 'parentid' => 3, 'modules' => ['items' => 7]]);
+$relations->add(4, 3, 'accessory');
+check($adapter->fetchOne("SELECT clientid FROM itemrelation WHERE itemid = 4 AND type = 'accessory'") === '7', 'A child tenant writes relations of another tenant');
+Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
+
+echo "PASS item-relation-db ({$checks} checks)\n";

@@ -320,6 +320,7 @@
 	'ADMIN_EXPORT_TABLE_ITEMATRSET' => 'Artikel – Attributgruppen',
 	'ADMIN_EXPORT_TABLE_ITEMOPT' => 'Artikel – Optionen',
 	'ADMIN_EXPORT_TABLE_ITEMOPTSET' => 'Artikel – Optionsgruppen',
+	'ADMIN_EXPORT_TABLE_ITEMRELATION' => 'Artikel – Beziehungen',
 	'ADMIN_EXPORT_TABLE_MENUITEM' => 'Menüeinträge',
 	'ADMIN_EXPORT_TABLE_PERMISSION' => 'Benutzerrechte',
 	'ADMIN_EXPORT_TABLE_PHONE' => 'Telefonnummern',

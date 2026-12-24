@@ -1,0 +1,209 @@
+<?php
+
+// Relations between items of one tenant, read from `itemid` to `relateditemid`: a successor follows on its item, a
+// replacement can take its place, an alternative, accessory or spare part is offered with it. Successor and replacement
+// apply only once a user with the edit permission has confirmed them; every relation applies only within its optional
+// period. Similarity is never stored here and a relation never claims technical compatibility. Readers check the status
+// and shop release of the related item themselves; removed or foreign items are never returned.
+class Items_Service_ItemRelation
+{
+	public const TYPES = ['successor', 'replacement', 'alternative', 'accessory', 'sparepart'];
+	public const CONFIRMED = ['successor', 'replacement'];
+	private const NOTE_LENGTH = 255;
+
+	private Items_Model_DbTable_Item $itemDb;
+	private Zend_Db_Adapter_Abstract $db;
+
+	public function __construct()
+	{
+		$this->itemDb = new Items_Model_DbTable_Item();
+		$this->db = $this->itemDb->getAdapter();
+	}
+
+	// The date relations are checked against, in the application's time zone.
+	public static function today(): string
+	{
+		return date('Y-m-d');
+	}
+
+	public static function types(): array
+	{
+		return array_combine(self::TYPES, array_map(static fn($type) => 'ITEMS_RELATION_TYPE_' . strtoupper($type), self::TYPES));
+	}
+
+	// Ids of the confirmed successors of an item that apply today, in their order.
+	public function confirmedSuccessors(int $itemId): array
+	{
+		$select = $this->select()->reset(Zend_Db_Select::COLUMNS)->columns(['r.relateditemid'])
+			->where('r.itemid = ?', $itemId)->where('r.type = ?', 'successor')->where('r.approved = 1');
+		return array_map('intval', $this->db->fetchCol($this->current($select)));
+	}
+
+	// The relations of an item with the related item's number, title and status, grouped by type in TYPES order;
+	// `current` tells whether a relation applies today. $types limits the result.
+	public function forItem(int $itemId, ?array $types = null): array
+	{
+		$this->requirePermission('view');
+		$select = $this->select()->where('r.itemid = ?', $itemId);
+		if($types !== null) $select->where('r.type IN (?)', array_values(array_intersect(self::TYPES, $types)) ?: ['']);
+		$today = self::today();
+		$relations = array_fill_keys(self::TYPES, []);
+		foreach($this->db->fetchAll($select) as $row) {
+			$row['current'] = (!in_array($row['type'], self::CONFIRMED, true) || $row['approved']) && ($row['validfrom'] === null || $row['validfrom'] <= $today) && ($row['validuntil'] === null || $row['validuntil'] >= $today);
+			$relations[$row['type']][] = $row;
+		}
+		return array_filter($relations);
+	}
+
+	// The items an item follows on, with number and title; confirmed only.
+	public function predecessors(int $itemId): array
+	{
+		$this->requirePermission('view');
+		$select = $this->db->select()->from(['r' => 'itemrelation'], ['id'])
+			->join(['i' => 'item'], 'i.id = r.itemid AND i.clientid = r.clientid AND i.deleted = 0', ['itemid' => 'i.id', 'sku' => 'i.sku', 'title' => 'i.title', 'lifecycle' => 'i.lifecycle'])
+			->join(['t' => 'item'], 't.id = r.relateditemid AND t.clientid = r.clientid AND t.deleted = 0', [])
+			->where('r.clientid = ?', $this->clientId())->where('r.deleted = 0')->where('r.relateditemid = ?', $itemId)
+			->where('r.type = ?', 'successor')->where('r.approved = 1')->order(['i.sku', 'i.id']);
+		return $this->db->fetchAll($select);
+	}
+
+	// Adds a relation, or brings back a removed one with the new values; it starts unconfirmed.
+	public function add(int $itemId, int $relatedId, string $type, string $validFrom = '', string $validUntil = '', string $note = ''): int
+	{
+		$this->requirePermission('edit');
+		if(!in_array($type, self::TYPES, true) || $itemId <= 0 || $relatedId <= 0) throw new InvalidArgumentException('ITEMS_RELATION_INVALID');
+		if($itemId === $relatedId) throw new DomainException('ITEMS_RELATION_SELF');
+		$from = self::date($validFrom);
+		$until = self::date($validUntil);
+		if($from !== null && $until !== null && $from > $until) throw new DomainException('ITEMS_RELATION_PERIOD');
+		$note = trim($note);
+		if(mb_strlen($note) > self::NOTE_LENGTH) throw new DomainException('ITEMS_RELATION_NOTE_LONG');
+		$this->db->beginTransaction();
+		try {
+			$items = $this->lockItems([$itemId, $relatedId]);
+			if($type === 'successor') {
+				// Locking the tenant's row serialises successor additions under any isolation level, so two at once cannot
+				// close a circle; the order is always items, then tenant.
+				$this->db->fetchOne($this->db->select()->from('client', ['id'])->where('id = ?', $this->clientId())->forUpdate());
+				$this->checkSuccessor($items[$itemId], $items[$relatedId]);
+			}
+			$key = ['clientid = ?' => $this->clientId(), 'itemid = ?' => $itemId, 'relateditemid = ?' => $relatedId, 'type = ?' => $type];
+			$select = $this->db->select()->from('itemrelation', ['id', 'deleted']);
+			foreach($key as $condition => $value) $select->where($condition, $value);
+			$existing = $this->db->fetchRow($select->forUpdate());
+			if($existing && !(int)$existing['deleted']) throw new DomainException('ITEMS_RELATION_EXISTS');
+			$values = ['approved' => 0, 'approvedby' => null, 'approvedtime' => null, 'validfrom' => $from, 'validuntil' => $until, 'note' => $note, 'deleted' => 0,
+				'modified' => date('Y-m-d H:i:s'), 'modifiedby' => $this->userId()];
+			if($existing) {
+				$this->db->update('itemrelation', $values, ['id = ?' => (int)$existing['id']]);
+				$id = (int)$existing['id'];
+			} else {
+				$this->db->insert('itemrelation', $values + ['clientid' => $this->clientId(), 'itemid' => $itemId, 'relateditemid' => $relatedId, 'type' => $type,
+					'ordering' => 0, 'created' => date('Y-m-d H:i:s'), 'createdby' => $this->userId(), 'modified' => null, 'modifiedby' => 0]);
+				$id = (int)$this->db->lastInsertId();
+			}
+			$this->db->commit();
+			return $id;
+		} catch(Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
+		}
+	}
+
+	// Confirms a successor or replacement, or withdraws the confirmation.
+	public function confirm(int $relationId, bool $approved): void
+	{
+		$this->requirePermission('edit');
+		$relation = $this->relation($relationId);
+		if(!in_array($relation['type'], self::CONFIRMED, true)) throw new DomainException('ITEMS_RELATION_NO_CONFIRMATION');
+		$this->db->update('itemrelation', ['approved' => (int)$approved, 'approvedby' => $approved ? $this->userId() : null, 'approvedtime' => $approved ? date('Y-m-d H:i:s') : null,
+			'modified' => date('Y-m-d H:i:s'), 'modifiedby' => $this->userId()], ['id = ?' => $relationId]);
+	}
+
+	public function remove(int $relationId): void
+	{
+		$this->requirePermission('edit');
+		$this->relation($relationId);
+		$this->db->update('itemrelation', ['deleted' => 1, 'approved' => 0, 'approvedby' => null, 'approvedtime' => null, 'modified' => date('Y-m-d H:i:s'), 'modifiedby' => $this->userId()], ['id = ?' => $relationId]);
+	}
+
+	// The relation's item, so callers can refresh its page.
+	public function itemOf(int $relationId): int
+	{
+		return (int)$this->relation($relationId)['itemid'];
+	}
+
+	// A relation of the tenant whose items both still exist.
+	private function relation(int $relationId): array
+	{
+		$row = $relationId > 0 ? $this->db->fetchRow($this->select()->where('r.id = ?', $relationId)) : false;
+		if(!$row) throw new DomainException('ITEMS_RELATION_NOT_FOUND');
+		return $row;
+	}
+
+	// Relations of the tenant whose two items exist; ordered by type, own order, number.
+	private function select(): Zend_Db_Select
+	{
+		return $this->db->select()->from(['r' => 'itemrelation'], ['id', 'itemid', 'relateditemid', 'type', 'approved', 'approvedby', 'approvedtime', 'validfrom', 'validuntil', 'note'])
+			->join(['i' => 'item'], 'i.id = r.itemid AND i.clientid = r.clientid AND i.deleted = 0', [])
+			->join(['t' => 'item'], 't.id = r.relateditemid AND t.clientid = r.clientid AND t.deleted = 0', ['sku' => 't.sku', 'title' => 't.title', 'lifecycle' => 't.lifecycle', 'parentid' => 't.parentid'])
+			->where('r.clientid = ?', $this->clientId())->where('r.deleted = 0')
+			->order(['r.type', 'r.ordering', 't.sku', 'r.id']);
+	}
+
+	private function current(Zend_Db_Select $select): Zend_Db_Select
+	{
+		$today = self::today();
+		return $select->where('r.validfrom IS NULL OR r.validfrom <= ?', $today)->where('r.validuntil IS NULL OR r.validuntil >= ?', $today);
+	}
+
+	// Locks both items of the tenant; a missing or removed item refuses the relation.
+	private function lockItems(array $ids): array
+	{
+		$rows = $this->db->fetchAssoc($this->db->select()->from('item', ['id', 'parentid'])->where('id IN (?)', $ids)
+			->where('clientid = ?', $this->clientId())->where('deleted = 0')->order('id')->forUpdate());
+		if(count($rows) !== count(array_unique($ids))) throw new DomainException('ITEMS_RELATION_ITEM_MISSING');
+		return $rows;
+	}
+
+	// A successor is never a variant of the item or the item it varies, and the successor chain never closes a circle.
+	private function checkSuccessor(array $item, array $successor): void
+	{
+		$itemId = (int)$item['id'];
+		$successorId = (int)$successor['id'];
+		if((int)$successor['parentid'] === $itemId || (int)$item['parentid'] === $successorId) throw new DomainException('ITEMS_RELATION_VARIANT');
+		$seen = [];
+		for($next = [$successorId]; $next; $next = array_diff($found, $seen)) {
+			if(in_array($itemId, $next, true)) throw new DomainException('ITEMS_RELATION_CIRCLE');
+			$seen = array_merge($seen, $next);
+			$found = array_map('intval', $this->db->fetchCol($this->db->select()->from('itemrelation', ['relateditemid'])->where('clientid = ?', $this->clientId())
+				->where('deleted = 0')->where('type = ?', 'successor')->where('itemid IN (?)', $next)));
+		}
+	}
+
+	private static function date(string $value): ?string
+	{
+		$value = trim($value);
+		if($value === '') return null;
+		foreach(['!Y-m-d', '!d.m.Y'] as $format) {
+			$date = DateTime::createFromFormat($format, $value);
+			if($date && $date->format(substr($format, 1)) === $value) return $date->format('Y-m-d');
+		}
+		throw new DomainException('ITEMS_RELATION_DATE_INVALID');
+	}
+
+	private function clientId(): int
+	{
+		return (int)$this->itemDb->getClientId();
+	}
+
+	private function userId(): int
+	{
+		return (int)(((array)Zend_Registry::get('User'))['id'] ?? 0);
+	}
+
+	private function requirePermission(string $action): void
+	{
+		if(!(new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'item', $action)) throw new InvalidArgumentException('MESSAGES_ACCESS_DENIED');
+	}
+}

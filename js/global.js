@@ -3290,7 +3290,7 @@ function markFieldSaved($field) {
 
 		$target.val(targetValue);
 
-		if (action !== 'edit') {
+		if (action !== 'edit' || $input.closest('form').is('[data-autosave="false"]')) {
 			return;
 		}
 

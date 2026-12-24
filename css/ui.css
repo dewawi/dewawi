@@ -3665,6 +3665,29 @@ cursor: default;
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Item relations tab: actions side by side, the add form in two columns, one column on phones. */
+.dw-item-relations__actions form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dw-item-relations__add {
+  margin-top: 16px;
+}
+.dw-item-relations__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.dw-item-relations__note {
+  grid-column: 1 / -1;
+}
+@media screen and (max-width: 767px) {
+  .dw-item-relations__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .dw-contact-dialog__actions {
   display: flex;
   gap: 10px;

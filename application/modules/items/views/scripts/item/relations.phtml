@@ -1,0 +1,90 @@
+<?php
+$view = (array)$this->relations;
+$url = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'relation', 'id' => (int)$this->id], null, true);
+$date = fn($value) => $value ? $this->escape(date('d.m.Y', strtotime($value))) : '';
+?>
+<div class="dw-section dw-item-relations" data-section="relations">
+	<p class="dw-field__description"><?php echo $this->translate('ITEMS_RELATION_INFO'); ?></p>
+
+	<?php if(!empty($view['predecessors'])): ?>
+		<p><?php echo $this->translate('ITEMS_RELATION_FOLLOWS_ON'); ?>
+			<?php foreach($view['predecessors'] as $index => $predecessor): ?><?php echo $index ? ', ' : ''; ?><a href="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => (int)$predecessor['itemid']], null, true)); ?>"><?php echo $this->escape($predecessor['sku'] . ' ' . $predecessor['title']); ?></a><?php endforeach; ?>
+		</p>
+	<?php endif; ?>
+
+	<?php if(empty($view['relations'])): ?>
+		<p><?php echo $this->translate('ITEMS_RELATION_NONE'); ?></p>
+	<?php else: ?>
+		<div class="dw-table-wrap"><table class="dw-table dw-table--content">
+			<thead>
+				<tr>
+					<th><?php echo $this->translate('ITEMS_RELATION_TYPE'); ?></th>
+					<th><?php echo $this->translate('ITEMS_RELATION_ITEM'); ?></th>
+					<th><?php echo $this->translate('ITEMS_LIFECYCLE'); ?></th>
+					<th><?php echo $this->translate('ITEMS_RELATION_PERIOD_LABEL'); ?></th>
+					<th><?php echo $this->translate('ITEMS_RELATION_STATE'); ?></th>
+					<?php if($this->canEdit): ?><th><?php echo $this->translate('ITEMS_RELATION_ACTIONS'); ?></th><?php endif; ?>
+				</tr>
+			</thead>
+			<tbody>
+				<?php foreach($view['relations'] as $type => $rows): ?>
+					<?php foreach($rows as $row): ?>
+						<?php $confirmable = in_array($type, $view['confirmed'], true); ?>
+						<tr>
+							<td><?php echo $this->translate($view['types'][$type]); ?></td>
+							<td><a href="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => (int)$row['relateditemid']], null, true)); ?>"><?php echo $this->escape($row['sku']); ?></a> <?php echo $this->escape($row['title']); ?><?php if($row['note'] !== ''): ?><br><small><?php echo $this->escape($row['note']); ?></small><?php endif; ?></td>
+							<td><?php echo $this->translate($view['lifecycles'][$row['lifecycle']] ?? 'ITEMS_NONE'); ?></td>
+							<td><?php echo $row['validfrom'] || $row['validuntil'] ? sprintf($this->translate('ITEMS_RELATION_PERIOD_VALUE'), $date($row['validfrom']) ?: '…', $date($row['validuntil']) ?: '…') : $this->translate('ITEMS_RELATION_ALWAYS'); ?></td>
+							<td><?php
+								if($confirmable && !$row['approved']) echo $this->translate('ITEMS_RELATION_UNCONFIRMED');
+								elseif(!$row['current']) echo $this->translate('ITEMS_RELATION_NOT_CURRENT');
+								else echo $this->translate($confirmable ? 'ITEMS_RELATION_CONFIRMED' : 'ITEMS_RELATION_CURRENT');
+							?></td>
+							<?php if($this->canEdit): ?>
+								<td class="dw-item-relations__actions">
+									<form method="post" action="<?php echo $this->escape($url); ?>" data-autosave="false">
+										<input type="hidden" name="relation" value="<?php echo (int)$row['id']; ?>">
+										<?php if($confirmable): ?>
+											<button type="submit" class="dw-btn" name="step" value="<?php echo $row['approved'] ? 'withdraw' : 'confirm'; ?>"><?php echo $this->translate($row['approved'] ? 'ITEMS_RELATION_WITHDRAW' : 'ITEMS_RELATION_CONFIRM'); ?></button>
+										<?php endif; ?>
+										<button type="submit" class="dw-btn" name="step" value="remove"><?php echo $this->translate('ITEMS_RELATION_REMOVE'); ?></button>
+									</form>
+								</td>
+							<?php endif; ?>
+						</tr>
+					<?php endforeach; ?>
+				<?php endforeach; ?>
+			</tbody>
+		</table></div>
+	<?php endif; ?>
+
+	<?php if($this->canEdit): ?>
+		<form method="post" action="<?php echo $this->escape($url); ?>" class="dw-item-relations__add" data-autosave="false">
+			<h3><?php echo $this->translate('ITEMS_RELATION_ADD'); ?></h3>
+			<input type="hidden" name="step" value="add">
+			<input type="hidden" name="relateditemid" value="">
+			<div class="dw-item-relations__fields">
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_TYPE'); ?></span>
+					<select name="type" class="dw-input" required>
+						<?php foreach($view['types'] as $type => $label): ?><option value="<?php echo $this->escape($type); ?>"><?php echo $this->translate($label); ?></option><?php endforeach; ?>
+					</select>
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_ITEM'); ?></span>
+					<input type="text" name="relatedsearch" class="autocomplete dw-input" autocomplete="off" required placeholder="<?php echo $this->escape($this->translate('ITEMS_RELATION_SEARCH')); ?>"
+						data-autocomplete-source="/items/item/suggest" data-autocomplete-value="sku" data-autocomplete-target="relateditemid" data-autocomplete-target-value="id" data-autocomplete-min-length="2">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_FROM'); ?></span>
+					<input type="text" name="validfrom" class="dw-input datePicker" autocomplete="off">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_UNTIL'); ?></span>
+					<input type="text" name="validuntil" class="dw-input datePicker" autocomplete="off">
+				</label>
+				<label class="dw-field dw-item-relations__note"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_NOTE'); ?></span>
+					<input type="text" name="note" class="dw-input" maxlength="255">
+				</label>
+			</div>
+			<p class="dw-field__description"><?php echo $this->translate('ITEMS_RELATION_CONFIRM_INFO'); ?></p>
+			<button type="submit" class="dw-btn dw-btn--primary"><?php echo $this->translate('ITEMS_RELATION_ADD'); ?></button>
+		</form>
+	<?php endif; ?>
+</div>
