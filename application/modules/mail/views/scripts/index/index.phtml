@@ -184,6 +184,12 @@ $work = function (array $row) use ($e): string {
 	return $html . ' <span class="dw-mail-work-user">' . $e($name) . ((int)$row['workavailable'] ? '' : ' <span class="dw-mail-muted">' . $e($this->translate('MAIL_WORK_UNAVAILABLE')) . '</span>') . '</span>';
 };
 $title = $selected ? Mail_Service_Folders::label($selected, $translate) : $this->translate($multiple ? 'MAIL_ALL_INBOXES' : 'MAIL_FOLDER_INBOX');
+// Retrieval state of the place: how current the list is, with the time as title; out of date (a fixed rule) also as a
+// notice naming the mailbox, unless another notice already explains it (worker not running, failing folder).
+$retrieval = $this->retrieval;
+$ago = $retrieval ? ($retrieval['age'] < 60 ? null : ($retrieval['age'] < 3600 ? sprintf($this->translate('MAIL_AGO_MINUTES'), intdiv($retrieval['age'], 60))
+	: ($retrieval['age'] < 86400 ? sprintf($this->translate('MAIL_AGO_HOURS'), intdiv($retrieval['age'], 3600)) : sprintf($this->translate('MAIL_AGO_DATE'), $formatter->format(new DateTimeImmutable($retrieval['at'], new DateTimeZone('UTC'))))))) : null;
+$staleNotice = $retrieval && $retrieval['stale'] && ($this->worker['state'] ?? 'active') === 'active' && $retrieval['folder']['state'] !== 'error';
 $collator = class_exists('Collator') ? new Collator((string)Zend_Registry::get('Zend_Locale')) : null;
 $link = fn(array $item) => $item['id'] !== null ? $url(['folder' => (int)$item['id']]) : $url(['mailbox' => (int)$item['mailboxid']]);
 $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e, $count, $open, $link, $translate, $selected): string {
@@ -213,6 +219,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	<div>
 		<h2 class="dw-mail-title"><?php echo $e($title); ?></h2>
 		<?php if ($current && $multiple): ?><span class="dw-mail-muted"><?php echo $e($current['name']); ?></span><?php endif; ?>
+		<?php if ($retrieval): ?><span class="dw-mail-muted dw-mail-retrieval" title="<?php echo $e($formatter->format(new DateTimeImmutable($retrieval['at'], new DateTimeZone('UTC')))); ?>" data-mail-retrieval="<?php echo $retrieval['stale'] ? 'stale' : 'current'; ?>"><?php echo $e($ago === null ? $this->translate('MAIL_RETRIEVAL_NOW') : sprintf($this->translate('MAIL_RETRIEVAL'), $ago)); ?></span><?php endif; ?>
 	</div>
 	<?php if ($this->manage || $this->write): ?>
 	<div class="dw-mail-actions">
@@ -259,6 +266,14 @@ if ($moved):
 	<p><a href="<?php echo $e($mailboxView($mailbox)); ?>"><?php echo $e($this->translate('MAIL_PROBLEM_DETAILS')); ?></a></p>
 </div></div>
 <?php endforeach; ?>
+<?php if ($staleNotice): ?>
+<div class="dw-alert dw-alert--warning" role="status" data-mail-retrieval-stale="<?php echo (int)$retrieval['mailbox']['id']; ?>"><div class="dw-mail-alert">
+	<p><strong><?php echo $e($retrieval['mailbox']['name'] . ($retrieval['folder']['name'] !== Mail_Service_Folders::INBOX ? ' · ' . Mail_Service_Folders::label($retrieval['folder'], $translate) : '')); ?>:</strong>
+		<?php echo $e(sprintf($this->translate('MAIL_RETRIEVAL_STALE'), $ago)); ?></p>
+	<p><?php echo $e(sprintf($this->translate('MAIL_RETRIEVAL_RULE'), intdiv($retrieval['limit'], 60))); ?>
+		<?php if ($retrieval['manage']): ?><a href="<?php echo $e($mailboxView($retrieval['mailbox'])); ?>"><?php echo $e($this->translate('MAIL_RETRIEVAL_DETAILS')); ?></a><?php else: echo $e($this->translate('MAIL_RETRIEVAL_ASK')); endif; ?></p>
+</div></div>
+<?php endif; ?>
 <?php foreach ($this->mailboxes as $mailbox): if ($mailbox['refused']): ?>
 <p class="dw-alert dw-alert--warning" role="status"><?php echo $e(sprintf($this->translate('MAIL_INBOX_REFUSED'), $mailbox['name'], $mailbox['refused'])); ?></p>
 <?php endif; endforeach; ?>

@@ -349,6 +349,30 @@ $measure = ['stock' => 20000, 'new' => 400, 'stock_seconds' => $stocked, 'start_
 check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries'] <= 25 && $measure['open_view']['queries'] <= 3 && $measure['page_9']['queries'] <= 3, 'Bounded queries: ' . json_encode($measure));
 check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
 echo json_encode($measure) . "\n";
+// Share of the rank "Rückmeldung prüfen" in the start view, measured only (no limit): the same view in the same run
+// without it, for the same user without the view of contacts, which leaves the rank out of every query and changes
+// nothing else of the view. Per query its time in ms, in the order the view runs them.
+$responseShare = static function () use ($db, $start, $inbox, $berlin): array {
+	$detail = static function () use ($db, $start): array {
+		$profiler = $db->getProfiler();
+		$profiler->setEnabled(true);
+		$profiler->clear();
+		$started = microtime(true);
+		$start();
+		$time = (int)round((microtime(true) - $started) * 1000);
+		$queries = array_map(static fn(Zend_Db_Profiler_Query $query) => (int)round($query->getElapsedSecs() * 1000), $profiler->getQueryProfiles() ?: []);
+		$profiler->setEnabled(false);
+		return ['ms' => $time, 'queries' => $queries];
+	};
+	$with = $detail();
+	$db->update('permission', ['contacts' => json_encode(['contact' => []])], ['userid = ?' => 4401, 'clientid = ?' => 1]);
+	try {
+		check(!isset($inbox(4401)->ranks(null, null, [], $berlin)[6]), 'Measured without the rank: no response to check without the view of contacts');
+		$without = $detail();
+	} finally { $db->update('permission', ['contacts' => json_encode(['contact' => ['view']])], ['userid = ?' => 4401, 'clientid = ?' => 1]); }
+	return ['with' => $with, 'without' => $without, 'rank_ms' => $with['ms'] - $without['ms'], 'rank_percent' => round(100 * ($with['ms'] - $without['ms']) / max(1, $with['ms']), 1)];
+};
+echo json_encode(['response_share' => ['answers' => 0], 'start_view' => $responseShare()]) . "\n";
 
 // --- "Rückmeldung prüfen" without an age limit on the large stock -------------------------------------------------------
 // The worst case: all 20,000 old read mails come from known contacts, a quarter of those in "Vertrieb" answered from the
@@ -380,6 +404,7 @@ check($answered >= 3000 && $response['count'] === 20000 - $answered && (int)$pag
 check($response['count_ms'] < 5000 && $response['rank_page_1']['ms'] < 5000 && $response['rank_page_200']['ms'] < 5000 && $response['start_view']['ms'] < 8000 && $response['rank_page_1']['queries'] <= 3,
 	'In time on 20,000 old mails of known contacts: ' . json_encode($response));
 echo json_encode($response) . "\n";
+echo json_encode(['response_share' => ['answers' => $answered], 'start_view' => $responseShare()]) . "\n";
 $db->query("DELETE FROM mailmessage WHERE mailboxid = ? AND folder = 'Gesendet' AND inreplyto LIKE 'stock-%'", [$sales]);
 $db->query('DELETE FROM email WHERE parentid = ? AND module = ?', [$stockContact, 'contacts']);
 $db->query('DELETE FROM contact WHERE id = ?', [$stockContact]);

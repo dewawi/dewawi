@@ -107,7 +107,7 @@ class Mail_Service_Mailbox
 	}
 
 	/** May the current user change the settings of this mailbox? */
-	private function manages(array $row): bool
+	public function manages(array $row): bool
 	{
 		return $row['type'] === 'personal' ? (int)$row['owneruserid'] === $this->userId && $this->canEditPersonal() : $this->admin;
 	}

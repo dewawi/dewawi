@@ -603,6 +603,29 @@ search text of messages stored before E1B.
   "changed".
 - The initial read state is the server's `\Seen` flag at import.
 
+### Retrieval state of a list
+
+Below the title, every list shows how current it is: „Gerade abgerufen“ or
+„Zuletzt abgerufen vor 3 Min.“ (the exact time as tooltip). It is the older of
+the folder's last retrieval (`mailfolder.lastsync`) and its last check for
+messages another mail program marked as deleted (`mailfolder.deletedsync`;
+before the first check only the retrieval counts). *Alle Posteingänge* shows the
+oldest INBOX among the mailboxes the user is a member of; a mailbox of which the
+user is no member is never named or counted. Only folders that are retrieved
+count: mailboxes with automatic retrieval switched on and not blocked (a blocked
+mailbox has its own notice), folders retrieved before, neither off nor removed.
+
+From a fixed limit on (`Mail_Service_Folders::STALE`: 15 minutes for the INBOX,
+which is retrieved every minute; three refresh intervals, but at least 15
+minutes, for further folders, so 15 minutes for sent and 30 for other folders)
+the state is out of date. A warning then names the mailbox (and folder), says
+that new messages and changes from other mail programs may be missing, names the
+limit, and offers „Abruf des Postfachs prüfen“ (the mailbox page) to those who
+manage the mailbox; others are asked to tell its manager. It is left out when
+another notice already explains the state: the worker is not running, or the
+selected folder failed. The state is read from the folders already loaded for
+the navigation; no query is added and nothing is retrieved or changed.
+
 ### Read state synchronization (E1C.1)
 
 | | Personal mailbox (`type = personal`) | Shared mailbox |

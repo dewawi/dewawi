@@ -184,7 +184,7 @@ class Mail_Model_Inbox
 		if (!$mailboxes) return [];
 		$byId = array_column($mailboxes, null, 'id');
 		$rows = $this->db->fetchAll('SELECT f.id, f.mailboxid, f.name, f.pathdelimiter, f.role, f.specialuse, f.selectable, f.subscribed, f.syncenabled, f.syncrequested, f.syncstatus, f.failures,'
-			. ' f.lastsync, f.fullsync, f.servercount, f.pendingcount, f.serverremoved FROM mailfolder f JOIN mailbox b ON b.clientid = f.clientid AND b.id = f.mailboxid'
+			. ' f.lastsync, f.deletedsync, f.fullsync, f.servercount, f.pendingcount, f.serverremoved FROM mailfolder f JOIN mailbox b ON b.clientid = f.clientid AND b.id = f.mailboxid'
 			. ' WHERE f.clientid = ? AND f.mailboxid IN (' . implode(',', array_map('intval', array_keys($byId))) . ')'
 			. " AND (f.name = 'INBOX' OR b.type = 'personal' OR f.syncenabled = 1)"
 			. ' AND (f.serverremoved IS NULL OR EXISTS (SELECT 1 FROM mailmessage m WHERE m.clientid = f.clientid AND m.mailboxid = f.mailboxid AND m.folder = f.name)) ORDER BY f.id', [$this->clientId]);

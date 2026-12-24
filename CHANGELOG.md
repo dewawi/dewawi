@@ -33,6 +33,10 @@ ersten Migration eröffnet.
   verlangt wird dabei nichts. Neue Filter *Unbeantwortet* und *Ohne Zuordnung*,
   Abschnitte nach Eingangstag (*Heute*, *Gestern*, …) und je Zeile der Hinweis *n weitere in dieser Unterhaltung*
   mit dem Weg zur Unterhaltung ([E-Mail-Posteingang](docs/mail-inbox.md#read-state-search-and-filters)).
+- E-Mail-Posteingang: Unter dem Titel der Liste steht, wie aktuell sie ist („Zuletzt abgerufen vor 3 Min.“), bei
+  *Alle Posteingänge* der älteste Stand der eigenen Postfächer. Liegt der letzte Abruf länger als
+  15 Minuten zurück (weitere Ordner: drei Abrufintervalle), nennt ein Hinweis das Postfach; wer es verwaltet,
+  findet dort den Weg zu den Details ([E-Mail-Posteingang](docs/mail-inbox.md#retrieval-state-of-a-list)).
 - Artikelliste: Ein neuer Filter *Hersteller* schränkt die Liste wie Marke, Baureihe und Status ein. Die Auswahl
   „ausgewählte Artikel“ bzw. „alle Treffer des Filters“ wird für Sammelbearbeitung und Produktdatenexport auf dem
   Server mit derselben Filterlogik neu ermittelt, einschließlich Unterkategorien, nur im eigenen Mandanten.

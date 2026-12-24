@@ -61,7 +61,7 @@ class Mail_IndexController extends Zend_Controller_Action
 				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $listFilter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
 				'anchor' => $anchor !== null && $list['page'] > 1 ? [$anchor[0] => (string)$this->_getParam($anchor[0])] : [],
 				'uncheckable' => $this->inbox()->uncheckable($rows), 'checked' => $this->checked(), 'replyable' => $this->replyable($rows), 'previews' => $this->inbox()->previews(array_column($rows, 'id')), 'conversations' => $this->inbox()->conversations(array_column($rows, 'id')), 'rowMoves' => $this->inbox()->rowMoves($rows)]
-				+ $this->status($mailboxes));
+				+ $this->status($mailboxes, $this->retrieval($mailboxes, $folders, $mailboxId, $folder)));
 			if ($folder === null) $this->recent()->inbox = $mailboxId ?? 'all';
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -138,8 +138,18 @@ class Mail_IndexController extends Zend_Controller_Action
 			static fn($value) => $value !== null && $value !== '');
 	}
 
-	// Sync problems of the member mailboxes and the worker state; administrators see the setup hints, nobody sees secrets.
-	private function status(array $mailboxes): array
+	// Retrieval state of the place: the selected folder, else the INBOX of the mailbox or of every listed one (all of them
+	// mailboxes this user is a member of).
+	private function retrieval(array $mailboxes, array $folders, ?int $mailboxId, ?array $folder): ?array
+	{
+		$items = $folder !== null ? array_filter($folders[(int)$folder['id']] ?? [], static fn(array $item) => (int)$item['id'] === (int)$folder['folderid'])
+			: array_filter(array_merge([], ...array_values($mailboxId !== null ? [$folders[$mailboxId] ?? []] : $folders)), static fn(array $item) => $item['name'] === Mail_Service_Folders::INBOX);
+		return Mail_Service_Folders::retrieval(array_column($mailboxes, null, 'id'), $items, time());
+	}
+
+	// Sync problems of the member mailboxes, the retrieval state of the place and the worker state; administrators see the
+	// setup hints, managers of a mailbox the way to its details, nobody sees secrets.
+	private function status(array $mailboxes, ?array $retrieval): array
 	{
 		$problems = $importing = [];
 		foreach ($mailboxes as $mailbox) {
@@ -150,7 +160,8 @@ class Mail_IndexController extends Zend_Controller_Action
 		$service = null;
 		try { $service = new Mail_Service_Mailbox(); } catch (RuntimeException $exception) {}
 		$syncing = (bool)array_filter($mailboxes, static fn($mailbox) => $mailbox['imaphost'] && (int)$mailbox['syncenabled']);
-		return ['problems' => $problems, 'importing' => $importing, 'manage' => $service && $service->available(),
+		if ($retrieval) $retrieval['manage'] = $service && $service->manages($retrieval['mailbox']);
+		return ['problems' => $problems, 'importing' => $importing, 'manage' => $service && $service->available(), 'retrieval' => $retrieval,
 			'worker' => $syncing ? (new Mail_Model_Worker(Mail_Model_Database::adapter()))->banner($service && $service->admin()) : null];
 	}
 

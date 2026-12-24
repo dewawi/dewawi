@@ -384,5 +384,28 @@ check($shrunk['status'] === 'ok' && $folderRow($big, 'Other')['serverremoved'] !
 printf("Folder structure: %d folders listed, %d recorded, run %.2f s with %d IMAP commands; %d missing folders checked and marked in %.2f s with %d commands\n",
 	count($structure), $recorded, $elapsed, $largeCommands, $recorded - 3, $shrinkTime, count($log));
 
+// Retrieval state of a list (Folders::retrieval()): the older of retrieval and deletion check, the oldest folder, a fixed
+// limit per folder kind, and only folders that are retrieved at all.
+$at = static fn(int $ago) => gmdate('Y-m-d H:i:s', 1_800_000_000 - $ago);
+$boxes = [1 => ['id' => 1, 'name' => 'Eins', 'imaphost' => 'mail.test', 'syncenabled' => 1, 'syncblocked' => 0], 2 => ['id' => 2, 'name' => 'Zwei', 'imaphost' => 'mail.test', 'syncenabled' => 1, 'syncblocked' => 0],
+	3 => ['id' => 3, 'name' => 'Pausiert', 'imaphost' => 'mail.test', 'syncenabled' => 0, 'syncblocked' => 0], 4 => ['id' => 4, 'name' => 'Gesperrt', 'imaphost' => 'mail.test', 'syncenabled' => 1, 'syncblocked' => 1],
+	5 => ['id' => 5, 'name' => 'Lokal', 'imaphost' => null, 'syncenabled' => 0, 'syncblocked' => 0]];
+$item = static fn(int $box, int $ago, ?int $checked = null, array $values = []) => $values + ['mailboxid' => $box, 'name' => 'INBOX', 'role' => 'inbox', 'state' => 'ok', 'lastsync' => $at($ago), 'deletedsync' => $checked === null ? null : $at($checked)];
+$state = Mail_Service_Folders::retrieval($boxes, [$item(1, 120, 60), $item(2, 300, 600)], 1_800_000_000);
+check($state['mailbox']['id'] === 2 && $state['at'] === $at(600) && $state['age'] === 600 && !$state['stale'] && $state['limit'] === 900 && Mail_Service_Folders::STALE === 900,
+	'Oldest INBOX by the older of retrieval and deletion check, not yet out of date: ' . json_encode($state));
+check(Mail_Service_Folders::retrieval($boxes, [$item(1, 899)], 1_800_000_000)['stale'] === false && Mail_Service_Folders::retrieval($boxes, [$item(1, 900)], 1_800_000_000)['stale'] === true, 'Out of date from 15 minutes on');
+check(Mail_Service_Folders::retrieval($boxes, [$item(1, 60, null)], 1_800_000_000)['at'] === $at(60), 'Without a deletion check yet (unknown) the retrieval time counts');
+$further = Mail_Service_Folders::retrieval($boxes, [$item(1, 1700, null, ['name' => 'Archiv', 'role' => 'archive'])], 1_800_000_000);
+$sent = Mail_Service_Folders::retrieval($boxes, [$item(1, 1700, null, ['name' => 'Sent', 'role' => 'sent'])], 1_800_000_000);
+check($further['limit'] === 1800 && !$further['stale'] && $sent['limit'] === 900 && $sent['stale'], 'Further folders: three refresh intervals, at least 15 minutes');
+$state = Mail_Service_Folders::retrieval($boxes, [$item(1, 1000), $item(1, 1700, null, ['name' => 'Archiv', 'role' => 'archive'])], 1_800_000_000);
+check($state['folder']['name'] === 'INBOX' && $state['stale'], 'The most overdue folder by its own limit, not the oldest time');
+check(Mail_Service_Folders::retrieval($boxes, [$item(3, 90000), $item(4, 90000), $item(5, 90000), $item(9, 90000), $item(1, 90000, null, ['state' => 'off']), $item(2, 90000, null, ['state' => 'removed']),
+	$item(1, 0, null, ['lastsync' => null])], 1_800_000_000) === null, 'Paused, blocked, local, unlisted, off, removed and never retrieved folders do not count');
+check(Mail_Service_Folders::retrieval($boxes, [$item(4, 90000), $item(1, 30)], 1_800_000_000)['mailbox']['id'] === 1, 'A blocked mailbox (own notice) never decides the state');
+check(Mail_Service_Folders::retrieval($boxes, [$item(1, 7200, null, ['state' => 'error'])], 1_800_000_000)['stale'] === true && Mail_Service_Folders::retrieval($boxes, [$item(1, -30)], 1_800_000_000)['age'] === 0,
+	'A failing folder keeps its last time; a time ahead of the clock counts as now');
+
 check($unsafe === [], 'Only allowlisted IMAP commands: ' . json_encode(array_values(array_unique($unsafe))));
 echo "Mail folder tests passed: $checks checks\n";

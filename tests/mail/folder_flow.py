@@ -207,6 +207,59 @@ status, _, headers = owner.post(f'/mail/mailbox/folder/id/{own}', {'folder': ARC
 check(status == 302 and folder_row(ARCHIVE)['syncenabled'] == '0' and 'Archivierte Bestellung' in owner.get(f'/mail/index?folder={ARCHIVE}')[1], 'Owner stops a folder, its messages stay readable')
 check(owner.post(f'/mail/mailbox/folder/id/{own}', {'folder': ARCHIVE, 'op': 'enable'})[0] == 302 and folder_row(ARCHIVE)['syncenabled'] == '1', 'And retrieves it again')
 
+# Retrieval state of the list: how current it is, out of date after a fixed limit with the mailbox named, only among the
+# mailboxes of the user, the way to the details only for those who manage the mailbox, no repeated notice.
+worker = php('echo json_encode($db->fetchRow("SELECT started, finished FROM mailworker WHERE id = 1") ?: null);')
+def retrieved(values):
+    """Sets retrieval times in seconds ago per folder ID: (lastsync, deletedsync or None); the worker runs."""
+    php('$now = time(); $db->query("INSERT INTO mailworker (id, started) VALUES (1, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE started = UTC_TIMESTAMP()");'
+        + ''.join(f'$db->update("mailfolder", ["lastsync" => gmdate("Y-m-d H:i:s", $now - {int(a)}), "deletedsync" => {"null" if d is None else f"gmdate(\"Y-m-d H:i:s\", $now - {int(d)})"}], ["id = ?" => {int(f)}]);' for f, (a, d) in values.items())
+        + 'echo "null";')
+def notice(body):
+    match = re.search(r'<div class="dw-alert dw-alert--warning" role="status" data-mail-retrieval-stale="(\d+)">(.*?)</div></div>', body, re.S)
+    return (int(match.group(1)), re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', match.group(2))).strip(), match.group(2)) if match else None
+OWN_INBOX, TEAM_INBOX = F(own, 'INBOX'), F(team, 'INBOX')
+# The owner's list without parameters opens the own personal mailbox; all inboxes are all=1.
+retrieved({OWN_INBOX: (30, 30), TEAM_INBOX: (200, 100)})
+status, body, _ = owner.get('/mail/index?all=1')
+check(status == 200 and re.search(r'<span class="dw-mail-muted dw-mail-retrieval" title="[^"]+" data-mail-retrieval="current">Zuletzt abgerufen vor 3 Min\.</span>', body) and notice(body) is None,
+      'All inboxes: the oldest current state, no notice')
+check(re.search(r'data-mail-retrieval="current">Gerade abgerufen</span>', owner.get(f'/mail/index?mailbox={own}')[1]), 'One mailbox: its own state')
+retrieved({OWN_INBOX: (30, 3600), TEAM_INBOX: (7300, 60)})
+status, body, _ = owner.get('/mail/index?all=1')
+stale = notice(body)
+check(stale and stale[0] == team and stale[1].startswith('Team Ordner: Zuletzt vor 2 Std. abgerufen.') and 'Ein Abrufstand gilt nach 15 Minuten als veraltet.' in stale[1]
+      and 'bitte die Verwaltung des Postfachs informieren' in stale[1] and '/mail/mailbox/view' not in stale[2] and 'data-mail-retrieval="stale">Zuletzt abgerufen vor 2 Std.</span>' in body,
+      'All inboxes: the most overdue mailbox named, without details for a member: ' + str(stale))
+stale = notice(owner.get(f'/mail/index?mailbox={own}')[1])
+check(stale and stale[0] == own and stale[1].startswith('Mein Postfach: Zuletzt vor 1 Std. abgerufen.') and f'/mail/mailbox/view/id/{own}"' in stale[2] and 'Abruf des Postfachs prüfen' in stale[1],
+      'An old deletion check counts; the owner who manages the mailbox gets the details: ' + str(stale))
+retrieved({OWN_INBOX: (18000, None), TEAM_INBOX: (7300, 60)})
+status, body, _ = member.get('/mail/index')
+stale = notice(body)
+check(status == 200 and stale and stale[0] == team and 'Team Ordner' in stale[1] and 'Mein Postfach' not in body and '5 Std.' not in body, 'A member only sees mailboxes of their own: ' + str(stale))
+check(notice(owner.get('/mail/index?all=1')[1])[0] == own, 'The owner sees the older personal mailbox named')
+php(f'$db->insert("mailboxuser", ["clientid" => 1, "mailboxid" => {int(team)}, "userid" => 4, "created" => gmdate("Y-m-d H:i:s")]); echo "null";')
+stale = notice(admin.get('/mail/index')[1])
+check(stale and stale[0] == team and f'/mail/mailbox/view/id/{team}"' in stale[2], 'The administrator managing the shared mailbox gets the details: ' + str(stale))
+php(f'$db->delete("mailboxuser", ["mailboxid = ?" => {int(team)}, "userid = 4"]); echo "null";')
+check('data-mail-retrieval' not in foreign.get('/mail/index')[1], 'Nothing for a user of another tenant')
+retrieved({OWN_INBOX: (30, 30), ARCHIVE: (1200, 1200), F(own, 'Fehler'): (7200, None)})
+body = owner.get(f'/mail/index?folder={ARCHIVE}')[1]
+check('data-mail-retrieval="current">Zuletzt abgerufen vor 20 Min.</span>' in body and notice(body) is None, 'Further folders: limit of three refresh intervals')
+body = owner.get(f'/mail/index?folder={F(own, "Fehler")}')[1]
+check('data-mail-retrieval="stale"' in body and 'Dieser Ordner konnte zuletzt nicht abgerufen werden.' in body and notice(body) is None, 'A failing folder keeps its own notice only')
+retrieved({TEAM_INBOX: (7300, 60)})
+php('$db->update("mailworker", ["started" => gmdate("Y-m-d H:i:s", time() - 7200)], ["id = ?" => 1]); echo "null";')
+body = member.get('/mail/index')[1]
+check('data-mail-retrieval="stale"' in body and notice(body) is None, 'Worker not running: its banner instead of a second notice')
+retrieved({TEAM_INBOX: (7300, 60)})
+english = Session(72, locale='en_US')
+stale = notice(english.get('/mail/index')[1])
+check(stale and stale[1].startswith('Team Ordner: Last retrieved 2 h ago.') and 'A retrieval state counts as out of date after 15 minutes.' in stale[1] and 'please tell whoever manages the mailbox' in stale[1], 'English notice: ' + str(stale))
+# The shared INBOX stays out of date for the browser checks and screenshots below, everything else current.
+retrieved({OWN_INBOX: (0, 0), TEAM_INBOX: (7300, 60), ARCHIVE: (0, 0), F(own, 'Fehler'): (0, None)})
+
 # English.
 english = Session(71, locale='en_US')
 status, body, _ = english.get(f'/mail/index?folder={SENT}')
@@ -222,7 +275,7 @@ script = r'''
  const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
  try {
   await load(()=>frame.src='/mail/index?actor=71&tenant=1&locale=de_DE','list');
-  check(!overflow(),'List layout');
+  check(!overflow()&&doc().querySelector('[data-mail-retrieval-stale]')&&doc().querySelector('[data-mail-retrieval=stale]'),'List layout with the retrieval notice');
   const nav=doc().querySelector('details[data-mail-nav]');
   check(nav.open===!small,'Folder panel open on desktop, closed on mobile');
   if(small){nav.querySelector('summary').click();check(nav.open,'Folder panel opens on tap');}
@@ -270,10 +323,13 @@ for width in [1280, 390]:
     for name, path in [('folders', f'/mail/index?actor=71&tenant=1&locale=de_DE&folder={KUNDE}'), ('folders-sent', f'/mail/index?actor=71&tenant=1&locale=de_DE&folder={SENT}'),
                        ('folders-off', f'/mail/index?actor=71&tenant=1&locale=de_DE&folder={F(own, "Fehler")}'), ('folders-en', f'/mail/index?actor=71&tenant=1&locale=en_US&folder={F(own, "Import")}'),
                        ('folders-member', f'/mail/index?actor=72&tenant=1&locale=de_DE&folder={TEAM_PROJECTS}'), ('folders-mailbox', f'/mail/mailbox/view/id/{own}?actor=71&tenant=1&locale=de_DE'),
-                       ('folders-shared', f'/mail/mailbox/view/id/{team}?actor=4&tenant=1&locale=de_DE')]:
+                       ('folders-shared', f'/mail/mailbox/view/id/{team}?actor=4&tenant=1&locale=de_DE'), ('folders-stale', '/mail/index?actor=71&tenant=1&locale=de_DE'),
+                       ('folders-stale-en', '/mail/index?actor=72&tenant=1&locale=en_US')]:
         subprocess.run(['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server', '--hide-scrollbars', '--virtual-time-budget=8000', f'--window-size={width},{1000 if width > 500 else 1600}', '--screenshot='+str(shots/f'{name}-{width}.png'), '--user-data-dir='+str(work/f'chromium-folders-shot-{width}'), address+path], capture_output=True, timeout=60)
         check((shots/f'{name}-{width}.png').stat().st_size > 5000, 'Screenshot ' + name)
 check(php(f'echo json_encode($db->fetchOne("SELECT name FROM mailbox WHERE id = {int(own)}"));') == 'Mein Postfach', 'Nothing saved by typing alone')
+retrieved({TEAM_INBOX: (0, 0)})
+php('$db->delete("mailworker", ["id = ?" => 1]);' + (f'$db->insert("mailworker", ["id" => 1, "started" => {json.dumps(worker["started"])}, "finished" => {json.dumps(worker["finished"])}]);' if worker else '') + 'echo "null";')
 export = os.environ.get('DEWAWI_MAIL_SCREENSHOTS')
 if export:
     shutil.copytree(shots, export, dirs_exist_ok=True)

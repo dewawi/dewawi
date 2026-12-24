@@ -13,6 +13,9 @@ final class Mail_Service_Folders
 	// Regular refresh of further folders: sent messages sooner, everything else less often than the INBOX.
 	public const SENT_INTERVAL = 300;
 	public const INTERVAL = 600;
+	// A retrieval state older than this counts as out of date: 15 minutes for the INBOX (retrieved every minute), three
+	// refresh intervals, but at least as long, for further folders. A fixed rule, named in the hint.
+	public const STALE = 900;
 	// Exact names (case-insensitive, decoded) that mark a standard folder when the server declares none of that role.
 	private const NAMES = [
 		'sent' => ['sent', 'sent items', 'sent messages', 'sent mail', 'gesendet', 'gesendete objekte', 'gesendete elemente', 'gesendete nachrichten'],
@@ -132,6 +135,35 @@ final class Mail_Service_Folders
 		if ((int)$folder['failures'] > 0) return 'error';
 		if ($folder['lastsync'] === null) return 'waiting';
 		return (int)$folder['pendingcount'] > 0 ? 'importing' : 'ok';
+	}
+
+	/** Age in seconds from which the retrieval state of the folder counts as out of date. */
+	public static function stale(array $folder): int { return $folder['name'] === self::INBOX ? self::STALE : max(self::STALE, 3 * self::interval($folder)); }
+
+	/**
+	 * Retrieval state of a list over its folders (the selected one, or the INBOX of every listed mailbox): the time up to
+	 * which the folder is retrieved, including the check for messages another mail program marked as deleted (the older
+	 * of both), the oldest among several, and whether it is out of date (stale()). Only folders retrieved at all count:
+	 * of a mailbox with automatic retrieval that is on and not blocked (a blocked one has its own notice), retrieved
+	 * before and neither off nor removed. mailbox: the mailbox of that folder, one the caller listed for this user.
+	 * Null when no folder counts.
+	 * @param array<int, array> $mailboxes listed mailboxes by ID
+	 * @return ?array{at: string, age: int, stale: bool, limit: int, folder: array, mailbox: array}
+	 */
+	public static function retrieval(array $mailboxes, array $folders, int $now): ?array
+	{
+		$oldest = null;
+		foreach ($folders as $folder) {
+			$mailbox = $mailboxes[(int)$folder['mailboxid']] ?? null;
+			if (!$mailbox || !$mailbox['imaphost'] || !(int)$mailbox['syncenabled'] || (int)$mailbox['syncblocked'] || ($folder['lastsync'] ?? null) === null
+				|| in_array($folder['state'], ['off', 'removed'], true)) continue;
+			$at = min(array_filter([$folder['lastsync'], $folder['deletedsync'] ?? null]));
+			$age = max(0, $now - strtotime($at . ' UTC'));
+			$overdue = $age - self::stale($folder);
+			if ($oldest === null || $overdue > $oldest['overdue']) $oldest = ['at' => $at, 'age' => $age, 'stale' => $overdue >= 0, 'limit' => self::stale($folder), 'folder' => $folder, 'mailbox' => $mailbox, 'overdue' => $overdue];
+		}
+		if ($oldest) unset($oldest['overdue']);
+		return $oldest;
 	}
 
 	/** Refresh interval of a complete folder in seconds. */
