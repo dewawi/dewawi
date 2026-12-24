@@ -887,8 +887,9 @@ class Items_ItemController extends DEEC_Controller_Action
 		$items = $itemDb->suggestItems($keyword, (int)$this->_user['clientid']);
 		$labels = Items_Model_DbTable_Item::lifecycles();
 
-		// A status other than active is only a hint while choosing; the item can still be taken over unchanged.
 		foreach ($items as &$item) {
+			$item['subtitle'] .= ' · ' . $this->view->translate('ITEMS_QUANTITY') . ': ' . $item['quantity'];
+			// A status other than active is only a hint while choosing; the item can still be taken over unchanged.
 			$variant = Items_Model_DbTable_Item::lifecycleVariant($item['lifecycle']);
 			if ($variant === null) continue;
 			$item['status'] = $this->view->translate($labels[$item['lifecycle']]);

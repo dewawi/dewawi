@@ -654,13 +654,13 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			}
 
 			$subtitle[] = (string)$row->price;
-			$subtitle[] = 'Bestand: ' . (string)$row->quantity;
 
 			$items[] = [
 				'id' => (int)$row->id,
 				'sku' => (string)$row->sku,
 				'title' => (string)$row->title,
 				'subtitle' => implode(' · ', $subtitle),
+				'quantity' => (string)$row->quantity,
 				'lifecycle' => (string)$row->lifecycle,
 				'discontinuedate' => (string)$row->discontinuedate,
 			];

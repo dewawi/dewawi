@@ -357,6 +357,15 @@ try:
     verify(len(archived_pick) == 1 and archived_pick[0]["status"] == "Archiviert" and archived_pick[0]["statusVariant"] == "default"
            and archived_pick[0]["subtitle"].startswith("Auslaufdatum 30.06.2027 · "), "Archived item with end date is not marked: " + str(archived_pick))
     verify(all({"id", "sku", "title", "subtitle"} <= set(entry) for entry in picked.values()), "The picker answer lost its fields")
+    verify(picked["PK-1"]["subtitle"] == "10.0000 · Bestand: 0.0000", "The German picker subtitle is wrong: " + picked["PK-1"]["subtitle"])
+    # The labels of the subtitle follow the user's language.
+    english = subprocess.run([*php, "-r", session_script.replace("'language' => 'de_DE'", "'language' => 'en_US'").removeprefix("<?php\n")], cwd=root, text=True, capture_output=True, timeout=60)
+    verify(english.returncode == 0, english.stderr or "Unable to create the English session")
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+    connection.request("GET", "/items/item/suggest?q=Picker", headers={"Cookie": "PHPSESSID=" + json.loads(english.stdout)["session_id"], "X-Requested-With": "XMLHttpRequest"})
+    english_pick = {entry["sku"]: entry for entry in json.loads(connection.getresponse().read().decode())["items"]}
+    connection.close()
+    verify(english_pick["PK-1"]["subtitle"] == "10.0000 · Quantity: 0.0000" and english_pick["PK-2"]["status"] == "Phasing out", "The English picker shows German labels: " + str(english_pick))
     sql(f"INSERT INTO contact (contactid, catid, name1, clientid, deleted) VALUES (9101, 0, 'Picker Kunde', {client_id}, 0)")
     customer = int(sql("SELECT MAX(id) FROM contact"))
     sql(f"INSERT INTO quote (quoteid, title, contactid, state, templateid, language, currency, clientid, deleted) VALUES (0, 'Picker Angebot', 9101, 100, 0, 'de_DE', 'EUR', {client_id}, 0)")
