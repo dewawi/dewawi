@@ -100,6 +100,8 @@ ersten Migration eröffnet.
 
 ### Fehlerbehebungen
 
+- Kontaktimport: Die Vorschautabelle bricht auf dem Smartphone Namen und Spaltenköpfe nicht mehr Buchstabe für
+  Buchstabe um; ganze Wörter bleiben stehen, und eine breite Tabelle lässt sich in ihrer Karte seitlich verschieben.
 - E-Mail-Posteingang: Auf dem Smartphone stand in der Vorschau einer Zeile vor der letzten Zeile mit *Mehr* eine
   Leerzeile; die Vorschau läuft jetzt ohne Lücke durch, *Mehr* bleibt gleich groß antippbar.
 - Kontaktansicht: Die Seitenspalte bietet nur noch Belege an, die der Benutzer anlegen darf; bisher endete der Klick auf
