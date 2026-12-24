@@ -98,6 +98,8 @@ ersten Migration eröffnet.
 
 ### Fehlerbehebungen
 
+- E-Mail-Posteingang: Auf dem Smartphone stand in der Vorschau einer Zeile vor der letzten Zeile mit *Mehr* eine
+  Leerzeile; die Vorschau läuft jetzt ohne Lücke durch, *Mehr* bleibt gleich groß antippbar.
 - Kontaktansicht: Die Seitenspalte bietet nur noch Belege an, die der Benutzer anlegen darf; bisher endete der Klick auf
   andere in einer Zugriffsverweigerung.
 - E-Mail-Posteingang: Nachrichten, die ein anderes E-Mail-Programm wie Thunderbird beim Verschieben in ein anderes

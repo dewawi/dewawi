@@ -482,6 +482,8 @@
 	.dw-mail-acts { gap: var(--dw-space-2); margin-left: calc(-1 * var(--dw-space-1)); }
 	.dw-mail-acts .dw-btn--control.dw-btn--icon { --dw-btn-height: 44px; --dw-btn-icon-size: 20px; }
 	.dw-mail-preview__more, .dw-mail-toast button { min-height: 44px; }
+	/* The larger touch target of "Mehr" must not make its line of the preview taller than the others. */
+	.dw-mail-preview__more { margin-block: -12px; vertical-align: middle; }
 }
 .dw-mail-list tr[hidden] { display: none !important; }
 .dw-mail-peek.is-above { top: auto; bottom: 100%; }
