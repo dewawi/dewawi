@@ -64,6 +64,21 @@ class Items_Form_ToolbarStock extends Items_Form_Toolbar
 		]);
 
 		$this->addElement([
+			'name' => 'stocktake',
+			'type' => 'button',
+			'label' => 'ITEMS_STOCKTAKE',
+			'toolbar' => 'actions',
+			'wrap' => false,
+			'attribs' => [
+				'class' => 'add',
+				'data-action' => 'add',
+				'data-route-module' => 'items',
+				'data-route-controller' => 'ledger',
+				'data-route-reason' => 'inventory',
+			],
+		]);
+
+		$this->addElement([
 			'name' => 'planning',
 			'type' => 'button',
 			'label' => 'ITEMS_MOVEMENTS',
@@ -202,7 +217,7 @@ class Items_Form_ToolbarStock extends Items_Form_Toolbar
 		$request = class_exists('Zend_Controller_Front') ? Zend_Controller_Front::getInstance()->getRequest() : null;
 		if ($request && get_class($this) === self::class && $request->getModuleName() === 'items' && $request->getControllerName() === 'stock'
 			&& ($request->getActionName() === 'index' || ($request->getActionName() === 'search' && $request->getParam('context_action', 'index') === 'index'))) {
-			foreach (['ledger' => 'add', 'incoming' => 'add', 'reservation' => 'add', 'planning' => 'view'] as $name => $icon) {
+			foreach (['ledger' => 'add', 'incoming' => 'add', 'reservation' => 'add', 'stocktake' => 'add', 'planning' => 'view'] as $name => $icon) {
 				$this->setElementData($name, ['icon' => $icon, 'iconFormat' => 'svg']);
 			}
 			$this->useStandardButtonIcons();

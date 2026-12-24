@@ -115,9 +115,10 @@ checkMovement((float)$adapter->fetchOne('SELECT SUM(quantity) FROM stockplanning
 
 $toolbar = new Items_Form_ToolbarMovements();
 $actions = $toolbar->getToolbarElements('actions');
-checkMovement(array_keys($actions) === ['receipt', 'delivery', 'correction', 'incoming', 'reservation', 'filter', 'reset'], 'Movement toolbar actions are incomplete or incorrectly ordered');
+checkMovement(array_keys($actions) === ['receipt', 'delivery', 'correction', 'stocktake', 'incoming', 'reservation', 'filter', 'reset'], 'Movement toolbar actions are incomplete or incorrectly ordered');
 checkMovement($actions['receipt']['attribs']['data-route-controller'] === 'ledger' && $actions['receipt']['attribs']['data-route-reason'] === 'receipt', 'Receipt action route is incorrect');
 checkMovement($actions['delivery']['attribs']['data-route-type'] === 'outflow', 'Delivery action does not preselect an outflow');
+checkMovement($actions['stocktake']['attribs']['data-route-controller'] === 'ledger' && $actions['stocktake']['attribs']['data-route-reason'] === 'inventory', 'Stocktake action route is incorrect');
 checkMovement($actions['incoming']['attribs']['data-route-controller'] === 'stockplanning', 'Incoming action does not reuse stock planning');
 checkMovement($toolbar->getElement('add') === null, 'Generic movement add action is visible');
 foreach(['movement', 'itemid', 'item', 'warehouseid', 'status', 'daterange', 'from', 'to', 'order', 'sort'] as $name) {

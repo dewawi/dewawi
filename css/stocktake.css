@@ -1,0 +1,25 @@
+/* Stocktake (items/ledger, reason inventory): count list and differences. */
+.dw-stocktake__heading { margin: var(--dw-space-4) 0 var(--dw-space-2); font-size: var(--dw-font-size-lg); }
+.dw-stocktake__show { align-self: flex-end; }
+.dw-stocktake__number { text-align: right; white-space: nowrap; }
+.dw-stocktake__count { width: 8rem; max-width: 100%; text-align: right; }
+.dw-stocktake__count[aria-invalid="true"] { border-color: var(--dw-color-danger-text); }
+.dw-stocktake__same { color: var(--dw-color-text-muted); }
+.dw-stocktake__comment { max-width: 40rem; margin-top: var(--dw-space-3); }
+.dw-stocktake__actions { display: flex; flex-wrap: wrap; gap: var(--dw-space-2); margin-top: var(--dw-space-3); }
+
+/* On a phone each item is a block with its labels; the count field stays at hand at the end of it. */
+@media (max-width: 600px) {
+  .dw-stocktake__table thead { display: none; }
+  .dw-stocktake__table :is(tbody, tr, td) { display: block; }
+  .dw-stocktake__table tr { padding: var(--dw-space-2) 0; border-top: 1px solid var(--dw-color-border); }
+  .dw-stocktake__table td { padding: var(--dw-space-1) 0; border: 0; text-align: left; }
+  .dw-stocktake__table td[data-label]::before { content: attr(data-label) ": "; font-weight: 600; }
+  .dw-stocktake__count { width: 100%; text-align: left; }
+}
+
+/* The printed count list: the list with an empty column to write in, without the controls. */
+@media print {
+  .dw-stocktake__scope, .dw-stocktake__actions, .dw-stocktake .dw-field__description { display: none; }
+  .dw-stocktake__count { border: 1px solid #000; background: none; }
+}

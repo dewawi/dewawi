@@ -63,10 +63,12 @@ with tempfile.TemporaryDirectory(prefix='dewawi-stock-button-sessions-') as sess
         buttons:[...document.querySelectorAll('.dw-toolbar button')].map(b=>({attrs:Object.fromEntries([...b.attributes].map(a=>[a.name,a.value])),text:b.textContent.trim()}))}'''
         actions = {
             'stock': {'ledger': '/ledger/add/catid/all/warehouseid/3', 'incoming': '/stockplanning/add/type/incoming/catid/all/warehouseid/3',
-                      'reservation': '/stockplanning/add/type/reservation/catid/all/warehouseid/3', 'planning': '/ledger/index'},
+                      'reservation': '/stockplanning/add/type/reservation/catid/all/warehouseid/3',
+                      'stocktake': '/ledger/add/reason/inventory/catid/all/warehouseid/3', 'planning': '/ledger/index'},
             'ledger': {'receipt': '/ledger/add/type/inflow/reason/receipt/itemid/31/warehouseid/3',
                        'delivery': '/ledger/add/type/outflow/reason/delivery/itemid/31/warehouseid/3',
                        'correction': '/ledger/add/type/inflow/reason/correction/itemid/31/warehouseid/3',
+                       'stocktake': '/ledger/add/type/inflow/reason/inventory/itemid/31/warehouseid/3',
                        'incoming': '/stockplanning/add/type/incoming/itemid/31/warehouseid/3',
                        'reservation': '/stockplanning/add/type/reservation/itemid/31/warehouseid/3'},
         }
@@ -86,6 +88,9 @@ with tempfile.TemporaryDirectory(prefix='dewawi-stock-button-sessions-') as sess
                         driver.execute(setup)
                         new = driver.execute(snapshot)
                         check(new['width'] <= old['width'] and new['selected'] == old['selected'], label+': layout or selection changed')
+                        # The stocktake action is new; every other button keeps its legacy contract.
+                        check(sum(b['attrs'].get('name') == 'stocktake' for b in new['buttons']) == 1, label+': stocktake action missing')
+                        new['buttons'] = [b for b in new['buttons'] if b['attrs'].get('name') != 'stocktake']
                         check(len(new['buttons']) == len(old['buttons']), label+': action visibility changed')
                         for a,b in zip(new['buttons'],old['buttons']):
                             aa,bb = dict(a['attrs']),dict(b['attrs']); ac,bc = set(aa.pop('class','').split()),set(bb.pop('class','').split())
@@ -95,7 +100,7 @@ with tempfile.TemporaryDirectory(prefix='dewawi-stock-button-sessions-') as sess
                         metric = driver.execute('''return {banks:document.querySelectorAll('.dw-icon-symbols').length,
                         controls:[...document.querySelectorAll('.dw-toolbar__main .dw-btn--control')].map(b=>{var s=b.querySelector('svg'),r=b.getBoundingClientRect();return {name:b.name,label:b.getAttribute('aria-label')||b.textContent.trim(),h:r.height,geometry:s.querySelector('use').getBBox().width,
                         stroke:getComputedStyle(s).stroke,color:getComputedStyle(b).color,decorative:s.getAttribute('aria-hidden')==='true'&&s.getAttribute('focusable')==='false'}})}''')
-                        check(metric['banks'] == 1 and [c['name'] for c in metric['controls']][-4:] == ['filter', 'reset', 'export', 'clear'] and len(metric['controls']) == (8 if controller == 'stock' else 9), label+': SVG scope/symbol bank')
+                        check(metric['banks'] == 1 and [c['name'] for c in metric['controls']][-4:] == ['filter', 'reset', 'export', 'clear'] and len(metric['controls']) == (9 if controller == 'stock' else 10), label+': SVG scope/symbol bank')
                         for item in metric['controls']:
                             check(item['geometry'] > 0 and item['h'] >= (44 if width < 768 else 32) and item['stroke'] == item['color'] and item['decorative'], label+': SVG geometry/size/color')
                             check(bool(item['label']) and not item['label'].startswith(('ITEMS_', 'TOOLBAR_', 'CLEAR')), label+': untranslated name')

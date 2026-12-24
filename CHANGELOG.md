@@ -58,6 +58,11 @@ ersten Migration eröffnet.
   Lager, Menge, Art und Grund bleiben danach fest; Datum und Kommentar lassen sich ändern, das Datum gilt für beide
   Buchungen. Eine Umlagerung wird immer als Ganzes gelöscht und lässt sich nicht kopieren. Fehlt das Ziellager oder
   gleicht es dem Lager, bleibt das Formular mit den Eingaben und einem Hinweis stehen.
+- Lager und Lagerbewegungen, *Inventur*: Für ein Lager und einen Stichtag zeigt die Zählliste je Artikel mit
+  Bestandsführung den Sollbestand, eingrenzbar nach Kategorie und Suchbegriff, zum Drucken, als CSV oder zum direkten
+  Eintragen der gezählten Mengen. Vor dem Buchen zeigt DEWAWI die Differenzen; gebucht werden sie mit dem Grund
+  *Inventur* zum Stichtag und dem Recht „Lagerbuch bearbeiten“. Hat sich der Sollbestand seit der Prüfung geändert,
+  bucht DEWAWI nichts und bittet um eine neue Prüfung; frühere Inventurbuchungen desselben Tages werden genannt.
 
 ### Verbesserungen
 

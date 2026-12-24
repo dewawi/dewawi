@@ -68,6 +68,7 @@ class Items_LedgerController extends DEEC_Controller_Action
 	public function addAction()
 	{
 		$request = $this->getRequest();
+		if((string)$this->_getParam('reason', '') === 'inventory' && ($request->isGet() || $request->getPost('stocktake'))) return $this->stocktake();
 		$data = $this->getCreateData();
 
 		$formData = $this->getEditForm();
@@ -398,6 +399,120 @@ class Items_LedgerController extends DEEC_Controller_Action
 	): void {
 		$this->getStockService()->revert($row);
 		(new Items_Service_StockPlanning())->revertFulfillment($row);
+	}
+
+	/**
+	 * Stocktake (reason inventory): the count list of a warehouse at a cut-off date with the expected stock, to print, as
+	 * CSV or to fill in; then the differences to check and to book. The list needs the rights to view and add stock ledger
+	 * entries, booking the differences the right to edit them.
+	 */
+	protected function stocktake()
+	{
+		$permission = new DEEC_Permission((array)$this->_user);
+		if(!$permission->hasActionPermission('items', 'ledger', 'view')) throw new Zend_Controller_Action_Exception('Forbidden', 403);
+		$request = $this->getRequest();
+		$service = new Items_Service_Stocktake();
+		$warehouseDb = new Application_Model_DbTable_Warehouse();
+		$warehouseId = (int)$this->_getParam('warehouseid', 0) ?: (int)($warehouseDb->getDefault()['id'] ?? 0);
+		$warehouse = $service->warehouse($warehouseId);
+		$messages = [];
+		$date = (string)$this->_getParam('date', date('Y-m-d'));
+		if(!($cutoff = $service->cutoff($date))) {
+			$messages[] = 'ITEMS_STOCKTAKE_DATE_INVALID';
+			$cutoff = $service->cutoff($date = date('Y-m-d'));
+		}
+		$catid = (int)$this->_getParam('catid', 0);
+		$keyword = trim((string)$this->_getParam('keyword', ''));
+		[$counts, $invalid] = $this->parseCounts((array)$request->getPost('counts', []));
+		$step = $request->isPost() ? (string)$request->getPost('step', '') : '';
+		$canBook = $permission->hasActionPermission('items', 'ledger', 'edit');
+		$comment = trim((string)$request->getPost('comment', ''));
+		$this->view->assign([
+			'warehouses' => $warehouseDb->getSelectOptions(), 'warehouseid' => $warehouse ? $warehouseId : 0, 'date' => $date, 'catid' => $catid, 'keyword' => $keyword,
+			'categories' => (new Application_Model_DbTable_Category())->getSelectOptions('item'), 'canBook' => $canBook, 'raw' => (array)$request->getPost('counts', []),
+			'invalid' => $invalid, 'comment' => $comment, 'rows' => [], 'more' => false,
+		]);
+		$this->_helper->viewRenderer->setScriptAction('stocktake');
+		if(!$warehouse) {
+			$this->view->messages = $warehouseId > 0 ? ['ITEMS_STOCKTAKE_WAREHOUSE_REQUIRED'] : $messages;
+			return;
+		}
+		$this->view->warehouse = $warehouse;
+
+		if($invalid) $messages[] = 'ITEMS_STOCKTAKE_COUNT_INVALID';
+		elseif(in_array($step, ['preview', 'book'], true) && !$counts) $messages[] = 'ITEMS_STOCKTAKE_NOTHING_COUNTED';
+		elseif(in_array($step, ['preview', 'book'], true)) {
+			if($step === 'book' && !$canBook) $messages[] = 'ITEMS_STOCKTAKE_EDIT_REQUIRED';
+			elseif($step === 'book') {
+				$adapter = $this->getDb()->getAdapter();
+				$adapter->beginTransaction();
+				try {
+					$booked = $service->book($warehouseId, $cutoff, $counts, array_map('floatval', (array)$request->getPost('seen', [])),
+						trim($this->view->translate('ITEMS_STOCKTAKE_COMMENT', [date('d.m.Y', strtotime($cutoff))]) . ' ' . $comment));
+					$adapter->commit();
+					$this->_flashMessenger->addMessage(['type' => 'success', 'message' => $this->view->translate('ITEMS_STOCKTAKE_BOOKED', [$booked])]);
+					return $this->_helper->redirector->gotoSimple('add', 'ledger', 'items', array_filter(['reason' => 'inventory', 'warehouseid' => $warehouseId, 'date' => $date, 'catid' => $catid, 'keyword' => $keyword]));
+				} catch(Items_Service_StockError $error) {
+					$adapter->rollBack();
+					$messages[] = $this->translateError($error);
+				} catch(Throwable $error) {
+					$adapter->rollBack();
+					throw $error;
+				}
+			}
+			// The differences as they stand now; booking checks that the expected stock did not change meanwhile.
+			$expected = $service->expected(array_keys($counts), $warehouseId, $cutoff);
+			$preview = [];
+			foreach($service->items(array_keys($counts)) as $itemId => $item) {
+				$preview[] = $item + ['itemid' => (int)$itemId, 'expected' => $expected[$itemId], 'counted' => $counts[$itemId], 'difference' => round($counts[$itemId] - $expected[$itemId], 4)];
+			}
+			$this->view->assign(['preview' => $preview, 'booked' => $service->booked($warehouseId, $cutoff), 'messages' => $messages]);
+			return;
+		}
+
+		$list = $service->rows($warehouseId, $cutoff, ['categoryids' => $service->categoryIds($catid), 'keyword' => $keyword]);
+		if($list['more']) $messages[] = $this->view->translate('ITEMS_STOCKTAKE_LIMIT', [Items_Service_Stocktake::LIMIT]);
+		if((string)$this->_getParam('format', '') === 'csv') return $this->sendStocktakeCsv($warehouse, $date, $list['rows']);
+		$this->view->assign(['rows' => $list['rows'], 'more' => $list['more'], 'messages' => array_merge($this->_flashMessenger->getMessages(), $messages)]);
+	}
+
+	// Counted quantities by item id from the form, in the user's number format: [counts, ids of invalid entries]. Empty is not counted.
+	protected function parseCounts(array $raw): array
+	{
+		$counts = $invalid = [];
+		$locale = Zend_Registry::get('Zend_Locale');
+		foreach(array_slice($raw, 0, Items_Service_Stocktake::LIMIT, true) as $itemId => $value) {
+			$value = is_string($value) ? trim($value) : '';
+			if((int)$itemId <= 0 || $value === '') continue;
+			if(!Zend_Locale_Format::isNumber($value, ['locale' => $locale])) {
+				$invalid[] = (int)$itemId;
+				continue;
+			}
+			$number = round((float)Zend_Locale_Format::getNumber($value, ['locale' => $locale, 'precision' => 4]), 4);
+			if($number < 0) $invalid[] = (int)$itemId;
+			else $counts[(int)$itemId] = $number;
+		}
+
+		return [$counts, $invalid];
+	}
+
+	// The count list as CSV (semicolons, UTF-8 with BOM), the column for the counted quantity empty.
+	protected function sendStocktakeCsv(array $warehouse, string $date, array $rows)
+	{
+		$this->disableView();
+		$out = fopen('php://temp', 'w+');
+		fwrite($out, "\xEF\xBB\xBF");
+		fputcsv($out, array_map(fn($key) => $this->view->translate($key), ['ITEMS_SKU', 'ITEMS_TITLE', 'ITEMS_STOCKTAKE_EXPECTED', 'ITEMS_STOCKTAKE_COUNTED']), ';', '"', '');
+		foreach($rows as $row) {
+			fputcsv($out, [DEEC_List::neutralizeFormula((string)$row['sku']), DEEC_List::neutralizeFormula((string)$row['title']), $this->view->StockQuantity($row['expected']), ''], ';', '"', '');
+		}
+		rewind($out);
+		$name = 'inventur-' . (preg_replace('/[^A-Za-z0-9_-]+/', '', (string)($warehouse['code'] ?? '')) ?: (int)$warehouse['id']) . '-' . $date . '.csv';
+		$this->getResponse()->setHeader('Content-Type', 'text/csv; charset=UTF-8', true)
+			->setHeader('Content-Disposition', 'attachment; filename="' . $name . '"', true)
+			->setHeader('Cache-Control', 'no-store', true)
+			->setBody(stream_get_contents($out));
+		fclose($out);
 	}
 
 	protected function getStockService(): Items_Service_Stock

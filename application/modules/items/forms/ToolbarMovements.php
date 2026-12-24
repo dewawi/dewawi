@@ -12,6 +12,7 @@ class Items_Form_ToolbarMovements extends Items_Form_Toolbar
 		$this->addMovementAction('receipt', 'ITEMS_MOVEMENT_BOOK_RECEIPT', 'ledger', 'inflow', 'receipt');
 		$this->addMovementAction('delivery', 'ITEMS_MOVEMENT_BOOK_DELIVERY', 'ledger', 'outflow', 'delivery');
 		$this->addMovementAction('correction', 'ITEMS_MOVEMENT_BOOK_CORRECTION', 'ledger', 'inflow', 'correction');
+		$this->addMovementAction('stocktake', 'ITEMS_STOCKTAKE', 'ledger', 'inflow', 'inventory');
 		$this->addMovementAction('incoming', 'ITEMS_MOVEMENT_PLAN_INCOMING', 'stockplanning', 'incoming');
 		$this->addMovementAction('reservation', 'ITEMS_MOVEMENT_RESERVE_ITEM', 'stockplanning', 'reservation');
 
@@ -144,7 +145,7 @@ class Items_Form_ToolbarMovements extends Items_Form_Toolbar
 		$request = class_exists('Zend_Controller_Front') ? Zend_Controller_Front::getInstance()->getRequest() : null;
 		if ($request && get_class($this) === self::class && $request->getModuleName() === 'items' && $request->getControllerName() === 'ledger'
 			&& ($request->getActionName() === 'index' || ($request->getActionName() === 'search' && $request->getParam('context_action', 'index') === 'index'))) {
-			foreach (['receipt', 'delivery', 'correction', 'incoming', 'reservation'] as $name) {
+			foreach (['receipt', 'delivery', 'correction', 'stocktake', 'incoming', 'reservation'] as $name) {
 				$this->setElementData($name, ['icon' => 'add', 'iconFormat' => 'svg']);
 			}
 			$this->setElementData('clear', ['label' => 'CLEAR', 'icon' => 'clear', 'iconFormat' => 'svg', 'iconOnly' => true]);

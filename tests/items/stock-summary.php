@@ -246,7 +246,7 @@ foreach(['add', 'edit', 'copy', 'delete'] as $name) {
 }
 
 $stockActions = $toolbar->getToolbarElements('actions');
-check(array_keys($stockActions) === ['ledger', 'incoming', 'reservation', 'planning', 'filter', 'reset'], 'Stock actions are incomplete or incorrectly ordered');
+check(array_keys($stockActions) === ['ledger', 'incoming', 'reservation', 'stocktake', 'planning', 'filter', 'reset'], 'Stock actions are incomplete or incorrectly ordered');
 foreach(['keyword', 'clear', 'filter', 'reset', 'order', 'sort'] as $name) {
 	check($toolbar->getElement($name) !== null, 'Stock search, filter or sorting element is missing: ' . $name);
 }
@@ -254,6 +254,7 @@ check($stockActions['ledger']['attribs']['data-action'] === 'add', 'Stock bookin
 check($stockActions['ledger']['attribs']['data-route-controller'] === 'ledger', 'Stock booking route is incorrect');
 check($stockActions['incoming']['attribs']['data-route-controller'] === 'stockplanning' && $stockActions['incoming']['attribs']['data-route-type'] === 'incoming', 'Incoming planning route is incorrect');
 check($stockActions['reservation']['attribs']['data-route-controller'] === 'stockplanning' && $stockActions['reservation']['attribs']['data-route-type'] === 'reservation', 'Reservation route is incorrect');
+check($stockActions['stocktake']['attribs']['data-route-controller'] === 'ledger' && $stockActions['stocktake']['attribs']['data-route-reason'] === 'inventory', 'Stocktake route is incorrect');
 check($stockActions['planning']['attribs']['data-action'] === 'index' && $stockActions['planning']['attribs']['data-route-controller'] === 'ledger', 'Stock movement overview route is incorrect');
 
 $historicalToolbar = new Items_Form_ToolbarStock();

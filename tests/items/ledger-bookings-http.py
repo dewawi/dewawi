@@ -7,6 +7,7 @@ a whole. Ordinary bookings work as before. No booking, change, copy, deletion, t
 takes the stock of a warehouse below zero and the refusal names item, warehouse, stock and shortage; only a correction
 with a comment by a user who may edit the stock ledger may. The stock of another tenant counts for nothing. Synthetic
 data only; nothing leaves the loopback."""
+from datetime import datetime
 import base64
 import importlib.util
 import grp
@@ -24,6 +25,7 @@ import sys
 import tempfile
 import time
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 # A timeout or kill sends SIGTERM: run the cleanup below as on an interrupt.
 signal.signal(signal.SIGTERM, signal.default_int_handler)
@@ -183,6 +185,7 @@ php_admin_flag log_errors on
             connection.request(method, path, body, sent)
             response = connection.getresponse()
             payload = response.read().decode('utf-8', 'replace')
+            self.headers = {name.lower(): value for name, value in response.getheaders()}
             connection.close()
             for name, value in response.getheaders():
                 if name.lower() == 'set-cookie':
@@ -386,6 +389,81 @@ php_admin_flag log_errors on
     refused(status, body, 'Not enough stock: LB-1 in warehouse Nord, available 0, short by 1.', 'English refusal')
     check(emil.request('POST', '/users/user/language', {'language': 'de_DE'}, xhr(csrf))[0] == 200, 'language change refused')
 
+    # Stocktake: the count list of a warehouse with the expected stock, as page and CSV; the counted quantities give the
+    # differences to check, which are booked with reason inventory by a user who may edit the stock ledger.
+    today = datetime.now(ZoneInfo('Europe/Berlin')).strftime('%Y-%m-%d')
+    german = lambda day: '.'.join(reversed(day.split('-')))
+    sql(f"UPDATE item SET inventory = 1 WHERE id = {other}")
+    sql(f"UPDATE item SET title = '=SUMME(A1)' WHERE id = {other}")
+    current = stock()
+    other_expected = ('%g' % current[(other, north)]).replace('.', ',')
+    page = f'/items/ledger/add/reason/inventory/warehouseid/{north}'
+    status, _, body = emil.request('GET', page)
+    rows_of = lambda body: {int(m.group(1)): text(m.group(2)).strip() for m in re.finditer(r'<tr data-stocktake-item="(\d+)"[^>]*>(.*?)</tr>', body, re.S)}
+    check(status == 200 and f'Zählliste Nord zum {german(today)}' in text(body), f'stocktake page: {status} {text(body)[-400:]}')
+    listed = rows_of(body)
+    check(set(listed) == {item, other} and listed[item].startswith('LB-1 Verdichter LB 0') and 'name="counts[' in body, f'stocktake rows: {listed}')
+    status, _, body = emil.request('GET', f'/items/ledger/add/reason/inventory/warehouseid/{north}/keyword/LB-2')
+    check(set(rows_of(body)) == {other}, f'stocktake keyword filter: {rows_of(body)}')
+    status, _, body = emil.request('GET', f'/items/ledger/add/reason/inventory?warehouseid={north}&date={today}&format=csv')
+    check(status == 200 and emil.headers.get('content-type', '').startswith('text/csv') and f'inventur-NORD-{today}.csv' in emil.headers.get('content-disposition', ''), f'stocktake CSV: {status} {emil.headers}')
+    lines = body.lstrip('﻿').splitlines()
+    check(body.startswith('﻿') and lines[0].endswith(';Sollbestand;Gezählt') and lines[0].count(';') == 3 and lines[1] == 'LB-1;"Verdichter LB";0;' and lines[2] == f"LB-2;'=SUMME(A1);{other_expected};", f'stocktake CSV content: {lines}')
+    # A past cut-off leaves out the bookings after it; a future or impossible date falls back to today.
+    status, _, body = emil.request('GET', f'{page}/date/2026-12-02')
+    later = float(sql(f"SELECT COALESCE(SUM(CASE WHEN type = 'outflow' THEN -quantity ELSE quantity END), 0) FROM ledger WHERE itemid = {item} AND warehouseid = {north} AND deleted = 0 AND clientid = 1 AND ledgerdate > '2026-12-02 23:59:59'"))
+    expected_then = ('%g' % round(current[(item, north)] - later, 4)).replace('.', ',')
+    check('Zählliste Nord zum 02.12.2026' in text(body) and rows_of(body)[item].endswith(' ' + expected_then), f'stocktake at a past date: {rows_of(body)} {expected_then}')
+    for day in ['2099-01-01', '2026-02-30']:
+        status, _, body = emil.request('GET', f'{page}/date/{day}')
+        check('Der Stichtag ist ungültig oder liegt in der Zukunft' in text(body) and f'Zählliste Nord zum {german(today)}' in text(body), f'stocktake at {day}: {text(body)[-300:]}')
+    status, _, body = emil.request('GET', f'/items/ledger/add/reason/inventory/warehouseid/{foreign}')
+    check(status == 200 and 'Bitte wählen Sie ein Lager.' in text(body) and not rows_of(body) and 'Fremdes Lager' not in body, f'stocktake of a foreign warehouse: {status} {text(body)[-300:]}')
+
+    def count(fields, counts, session=None, seen=None):
+        sent = {'_csrf': token(session) if session else csrf, 'stocktake': '1', 'warehouseid': str(north), 'date': today, **fields}
+        sent.update({f'counts[{key}]': value for key, value in counts.items()})
+        sent.update({f'seen[{key}]': value for key, value in (seen or {}).items()})
+        return (session or emil).request('POST', '/items/ledger/add/reason/inventory', sent)
+    count_before = len(ledger())
+    status, _, body = count({'step': 'preview'}, {item: '-1', other: 'viel'})
+    check(status == 200 and 'als Zahl ab 0' in text(body) and body.count('aria-invalid="true"') == 2 and 'value="viel"' in body, f'invalid counts: {status} {text(body)[-300:]}')
+    status, _, body = count({'step': 'preview'}, {item: '', other: ''})
+    check('mindestens eine gezählte Menge' in text(body), f'nothing counted: {text(body)[-300:]}')
+    status, _, body = count({'step': 'preview'}, {item: '2,5', other: other_expected})
+    preview = rows_of(body)
+    check(status == 200 and preview[item].endswith('0 2,5 +2,5') and preview[other].endswith(f'{other_expected} {other_expected} 0') and 'Differenzen buchen (1)' in text(body), f'stocktake preview: {preview} {text(body)[-300:]}')
+    seen = dict(re.findall(r'name="seen\[(\d+)\]" value="([^"]*)"', body))
+    check(seen == {str(item): '0', str(other): ('%g' % current[(other, north)])}, f'stocktake seen: {seen}')
+    # Karl may count and check but not book; a stale expected stock, a foreign item and a foreign warehouse book nothing.
+    karl = login('lb-karl')
+    status, _, body = count({'step': 'preview'}, {item: '2,5'}, karl)
+    check(status == 200 and 'Recht „Lagerbuch bearbeiten“' in text(body) and 'value="book"' not in body, f'stocktake preview without the right to edit: {text(body)[-300:]}')
+    status, _, body = count({'step': 'book'}, {item: '2,5'}, karl, {item: '0'})
+    check(status == 200 and 'Recht „Lagerbuch bearbeiten“' in text(body), f'stocktake booking without the right to edit: {status} {text(body)[-300:]}')
+    status, _, body = count({'step': 'book'}, {item: '2,5'}, seen={item: '1'})
+    check(status == 200 and 'Der Sollbestand hat sich seit der Prüfung geändert (LB-1).' in text(body), f'stocktake with a changed expected stock: {status} {text(body)[-300:]}')
+    status, _, body = count({'step': 'book'}, {item: '2,5', 999999: '1'}, seen={item: '0', 999999: '0'})
+    check(status == 200 and 'Artikel konnte nicht gefunden werden.' in text(body), f'stocktake with an unknown item: {status} {text(body)[-300:]}')
+    status, location, body = count({'step': 'book', 'warehouseid': str(foreign)}, {item: '2,5'}, seen={item: '0'})
+    check(status == 200 and 'Bitte wählen Sie ein Lager.' in text(body), f'stocktake booking in a foreign warehouse: {status} {location}')
+    check(len(ledger()) == count_before and stock() == current, 'a refused stocktake booked something')
+    # Booking: one entry for the difference, dated at the cut-off, then the list again with the result.
+    status, location, _ = count({'step': 'book', 'comment': 'Zählung A'}, {item: '2,5', other: other_expected}, seen={item: '0', other: '%g' % current[(other, north)]})
+    check(status == 302 and f'/items/ledger/add/reason/inventory/warehouseid/{north}/date/{today}' in location, f'stocktake booking: {status} {location}')
+    added = ledger()[count_before:]
+    check(len(added) == 1 and added[0][1:9] == [str(item), str(north), 'inflow', 'inventory', '2.5000', 'NULL', 'NULL', 'NULL'] and added[0][9].startswith(today), f'stocktake entries: {added}')
+    check(sql(f'SELECT comment FROM ledger WHERE id = {added[0][0]}') == f'Inventur {german(today)} Zählung A', 'stocktake comment')
+    check(stock()[(item, north)] == current[(item, north)] + 2.5 and stock()[(other, north)] == current[(other, north)], f'stock after the stocktake: {stock()}')
+    status, _, body = emil.request('GET', location.replace('http://localhost', ''))
+    check('Inventurdifferenzen gebucht: 1.' in text(body) and rows_of(body)[item].endswith(' 2,5'), f'stocktake result: {text(body)[-400:]}')
+    # A second count of the day books the difference to the new expected stock, also downwards, and names the earlier entries.
+    status, _, body = count({'step': 'preview'}, {item: '1'})
+    check('schon 1 Inventurbuchungen' in text(body) and rows_of(body)[item].endswith('2,5 1 -1,5'), f'second stocktake preview: {text(body)[-400:]}')
+    status, _, _ = count({'step': 'book'}, {item: '1'}, seen={item: '2.5'})
+    check(status == 302 and ledger()[-1][3:6] == ['outflow', 'inventory', '1.5000'] and stock()[(item, north)] == current[(item, north)] + 1.0, f'second stocktake: {ledger()[-1]} {stock()}')
+    sql(f"UPDATE item SET title = 'Ventil LB' WHERE id = {other}")
+
     # The form on a phone and on a desktop: a transfer asks for the target instead of the kind.
     spec = importlib.util.spec_from_file_location('ledger_browser', root / 'tests/site/accessibility-http.py')
     browser = importlib.util.module_from_spec(spec)
@@ -440,13 +518,24 @@ php_admin_flag log_errors on
             check(wide() <= width, f'{width} px: the form is wider than the screen')
             shot(f'ledger-transfer-{width}.png')
             errors += driver.execute('return window.dwErrors')
+            # The stocktake: count list, then the differences to book, within the screen.
+            open_page(f'/items/ledger/add/reason/inventory/warehouseid/{north}')
+            check(wide() <= width, f'{width} px: the count list is wider than the screen')
+            driver.execute('var e=document.querySelector(arguments[0]);e.value="4";e.dispatchEvent(new Event("input",{bubbles:true}))', [f'[name="counts[{item}]"]'])
+            shot(f'stocktake-list-{width}.png')
+            errors += driver.execute('return window.dwErrors')
+            click_text('button', 'Differenzen prüfen')
+            driver.wait('return document.readyState==="complete" && !!document.querySelector("button[value=book]")', 10)
+            check(visible('button[value="book"]') and 'Differenzen buchen (1)' in driver.execute('return document.querySelector("button[value=book]").textContent') and visible(f'tr[data-stocktake-item="{item}"]'), f'{width} px: no differences to book')
+            check(wide() <= width, f'{width} px: the differences are wider than the screen')
+            shot(f'stocktake-preview-{width}.png')
     finally:
         driver.close()
     check(not errors, f'script errors: {errors}')
 
     log = php_log.read_text() if php_log.exists() else ''
     check('Fatal error' not in log and 'Uncaught' not in log, 'PHP errors: ' + log[-2000:])
-    print(f'PASS: {checks} checks of stock ledger bookings and transfers through the real application')
+    print(f'PASS: {checks} checks of stock ledger bookings, transfers and stocktakes through the real application')
 finally:
     if sys.exc_info()[0] and php_log and php_log.exists():
         print('PHP log:\n' + php_log.read_text()[-6000:], file=sys.stderr)

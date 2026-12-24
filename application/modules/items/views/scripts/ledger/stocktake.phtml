@@ -1,0 +1,149 @@
+<?php
+$this->title = $this->translate('ITEMS_STOCKTAKE');
+$this->headTitle($this->title);
+$this->headLink()->appendStylesheet($this->baseUrl('/css/stocktake.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/stocktake.css'), 0, 12));
+$e = fn($value) => $this->escape((string)$value);
+$action = $this->url(['module' => 'items', 'controller' => 'ledger', 'action' => 'add', 'reason' => 'inventory'], null, true);
+$scope = ['warehouseid' => $this->warehouseid, 'date' => $this->date, 'catid' => $this->catid, 'keyword' => $this->keyword];
+$hidden = function (array $fields) use ($e): string {
+	$html = '';
+	foreach ($fields as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+	return $html;
+};
+echo $this->Messages();
+?>
+<div class="dw-stocktake">
+	<form class="dw-stocktake__scope" method="get" action="<?php echo $e($action); ?>">
+		<div class="dw-form-row">
+			<div class="dw-field dw-field--col-3">
+				<label class="dw-label" for="stocktake-warehouse"><?php echo $this->translate('ITEMS_WAREHOUSE'); ?></label>
+				<select class="dw-select" id="stocktake-warehouse" name="warehouseid" required>
+					<?php foreach ($this->warehouses as $id => $title) : ?>
+						<option value="<?php echo (int)$id; ?>"<?php if ((int)$id === (int)$this->warehouseid) echo ' selected'; ?>><?php echo $e($title); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</div>
+			<div class="dw-field dw-field--col-2">
+				<label class="dw-label" for="stocktake-date"><?php echo $this->translate('ITEMS_STOCKTAKE_DATE'); ?></label>
+				<input class="dw-input" type="date" id="stocktake-date" name="date" value="<?php echo $e($this->date); ?>" max="<?php echo date('Y-m-d'); ?>" required>
+			</div>
+			<div class="dw-field dw-field--col-3">
+				<label class="dw-label" for="stocktake-category"><?php echo $this->translate('ITEMS_CATEGORY'); ?></label>
+				<select class="dw-select" id="stocktake-category" name="catid">
+					<option value="0"><?php echo $this->translate('ITEMS_STOCKTAKE_ALL_CATEGORIES'); ?></option>
+					<?php foreach ($this->categories as $id => $title) : ?>
+						<option value="<?php echo (int)$id; ?>"<?php if ((int)$id === (int)$this->catid) echo ' selected'; ?>><?php echo $e($title); ?></option>
+					<?php endforeach; ?>
+				</select>
+			</div>
+			<div class="dw-field dw-field--col-2">
+				<label class="dw-label" for="stocktake-keyword"><?php echo $this->translate('ITEMS_STOCKTAKE_KEYWORD'); ?></label>
+				<input class="dw-input" type="search" id="stocktake-keyword" name="keyword" value="<?php echo $e($this->keyword); ?>">
+			</div>
+			<div class="dw-field dw-field--col-2 dw-stocktake__show">
+				<button type="submit" class="dw-btn"><?php echo $this->translate('ITEMS_STOCKTAKE_SHOW'); ?></button>
+			</div>
+		</div>
+	</form>
+
+	<?php if ($this->warehouseid && isset($this->preview)) : ?>
+		<?php $differences = array_filter($this->preview, fn($row) => $row['difference'] != 0); ?>
+		<h2 class="dw-stocktake__heading"><?php echo $e($this->translate('ITEMS_STOCKTAKE_PREVIEW', [$this->warehouse['title'], date('d.m.Y', strtotime($this->date))])); ?></h2>
+		<?php if ($this->booked > 0) : ?>
+			<p class="dw-alert dw-alert--info" role="status"><?php echo $e($this->translate('ITEMS_STOCKTAKE_ALREADY_BOOKED', [$this->booked])); ?></p>
+		<?php endif; ?>
+		<form method="post" action="<?php echo $e($action); ?>">
+			<?php echo $hidden(['stocktake' => 1] + $scope); ?>
+			<div class="dw-table-wrap">
+			<table class="dw-table dw-table--content dw-stocktake__table">
+				<thead>
+					<tr>
+						<th><?php echo $this->translate('ITEMS_SKU'); ?></th>
+						<th><?php echo $this->translate('ITEMS_TITLE'); ?></th>
+						<th class="dw-stocktake__number"><?php echo $this->translate('ITEMS_STOCKTAKE_EXPECTED'); ?></th>
+						<th class="dw-stocktake__number"><?php echo $this->translate('ITEMS_STOCKTAKE_COUNTED'); ?></th>
+						<th class="dw-stocktake__number"><?php echo $this->translate('ITEMS_STOCKTAKE_DIFFERENCE'); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ($this->preview as $row) : ?>
+						<tr data-stocktake-item="<?php echo (int)$row['itemid']; ?>"<?php if ($row['difference'] == 0) echo ' class="dw-stocktake__same"'; ?>>
+							<td data-label="<?php echo $e($this->translate('ITEMS_SKU')); ?>"><?php echo $e($row['sku']); ?></td>
+							<td data-label="<?php echo $e($this->translate('ITEMS_TITLE')); ?>"><?php echo $e($row['title']); ?></td>
+							<td class="dw-stocktake__number" data-label="<?php echo $e($this->translate('ITEMS_STOCKTAKE_EXPECTED')); ?>"><?php echo $e($this->StockQuantity($row['expected'])); ?></td>
+							<td class="dw-stocktake__number" data-label="<?php echo $e($this->translate('ITEMS_STOCKTAKE_COUNTED')); ?>"><?php echo $e($this->StockQuantity($row['counted'])); ?>
+								<input type="hidden" name="counts[<?php echo (int)$row['itemid']; ?>]" value="<?php echo $e($this->StockQuantity($row['counted'])); ?>">
+								<input type="hidden" name="seen[<?php echo (int)$row['itemid']; ?>]" value="<?php echo $e(rtrim(rtrim(number_format($row['expected'], 4, '.', ''), '0'), '.')); ?>">
+							</td>
+							<td class="dw-stocktake__number" data-label="<?php echo $e($this->translate('ITEMS_STOCKTAKE_DIFFERENCE')); ?>"><?php echo $e(($row['difference'] > 0 ? '+' : '') . $this->StockQuantity($row['difference'])); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+			</div>
+			<?php if (!$differences) : ?>
+				<p class="dw-alert dw-alert--info" role="status"><?php echo $this->translate('ITEMS_STOCKTAKE_NO_DIFFERENCES'); ?></p>
+			<?php elseif (!$this->canBook) : ?>
+				<p class="dw-alert dw-alert--info" role="status"><?php echo $this->translate('ITEMS_STOCKTAKE_EDIT_REQUIRED'); ?></p>
+			<?php else : ?>
+				<div class="dw-field dw-stocktake__comment">
+					<label class="dw-label" for="stocktake-comment"><?php echo $this->translate('ITEMS_LEDGER_COMMENT'); ?></label>
+					<input class="dw-input" type="text" id="stocktake-comment" name="comment" maxlength="200" value="<?php echo $e($this->comment); ?>">
+				</div>
+			<?php endif; ?>
+			<div class="dw-stocktake__actions">
+				<?php if ($differences && $this->canBook) : ?>
+					<button type="submit" class="dw-btn dw-btn--primary" name="step" value="book"><?php echo $e($this->translate('ITEMS_STOCKTAKE_BOOK', [count($differences)])); ?></button>
+				<?php endif; ?>
+				<button type="submit" class="dw-btn" name="step" value="back"><?php echo $this->translate('ITEMS_STOCKTAKE_BACK'); ?></button>
+			</div>
+		</form>
+	<?php elseif ($this->warehouseid) : ?>
+		<?php if (!$this->rows) : ?>
+			<p class="dw-alert dw-alert--info" role="status"><?php echo $this->translate('ITEMS_STOCKTAKE_EMPTY'); ?></p>
+		<?php else : ?>
+			<h2 class="dw-stocktake__heading"><?php echo $e($this->translate('ITEMS_STOCKTAKE_LIST', [$this->warehouse['title'], date('d.m.Y', strtotime($this->date))])); ?></h2>
+			<form method="post" action="<?php echo $e($action); ?>">
+				<?php echo $hidden(['stocktake' => 1, 'step' => 'preview'] + $scope); ?>
+				<div class="dw-table-wrap">
+				<table class="dw-table dw-table--content dw-stocktake__table">
+					<thead>
+						<tr>
+							<th><?php echo $this->translate('ITEMS_SKU'); ?></th>
+							<th><?php echo $this->translate('ITEMS_TITLE'); ?></th>
+							<th class="dw-stocktake__number"><?php echo $this->translate('ITEMS_STOCKTAKE_EXPECTED'); ?></th>
+							<th class="dw-stocktake__number"><?php echo $this->translate('ITEMS_STOCKTAKE_COUNTED'); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ($this->rows as $row) : ?>
+							<?php $id = (int)$row['itemid']; $invalid = in_array($id, $this->invalid, true); ?>
+							<tr data-stocktake-item="<?php echo $id; ?>">
+								<td data-label="<?php echo $e($this->translate('ITEMS_SKU')); ?>"><?php echo $e($row['sku']); ?></td>
+								<td data-label="<?php echo $e($this->translate('ITEMS_TITLE')); ?>"><?php echo $e($row['title']); ?></td>
+								<td class="dw-stocktake__number" data-label="<?php echo $e($this->translate('ITEMS_STOCKTAKE_EXPECTED')); ?>"><?php echo $e($this->StockQuantity($row['expected'])); ?></td>
+								<td class="dw-stocktake__number">
+									<input class="dw-input dw-stocktake__count" type="text" inputmode="decimal" autocomplete="off" name="counts[<?php echo $id; ?>]"
+										value="<?php echo $e(is_string($this->raw[$id] ?? null) ? $this->raw[$id] : ''); ?>"
+										aria-label="<?php echo $e($this->translate('ITEMS_STOCKTAKE_COUNTED_FOR', [$row['sku']])); ?>"<?php if ($invalid) echo ' aria-invalid="true"'; ?>>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+				</div>
+				<p class="dw-field__description"><?php echo $this->translate('ITEMS_STOCKTAKE_HINT'); ?></p>
+				<div class="dw-stocktake__actions">
+					<button type="submit" class="dw-btn dw-btn--primary"><?php echo $this->translate('ITEMS_STOCKTAKE_CHECK'); ?></button>
+					<a class="dw-btn" href="<?php echo $e($action . '?' . http_build_query($scope + ['format' => 'csv'])); ?>"><?php echo $this->translate('ITEMS_STOCKTAKE_CSV'); ?></a>
+					<button type="button" class="dw-btn" data-stocktake-print><?php echo $this->translate('ITEMS_STOCKTAKE_PRINT'); ?></button>
+				</div>
+			</form>
+		<?php endif; ?>
+	<?php endif; ?>
+</div>
+<script>
+$(function () {
+	$('[data-stocktake-print]').on('click', function () { window.print(); });
+});
+</script>

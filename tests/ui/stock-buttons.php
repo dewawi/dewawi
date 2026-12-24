@@ -9,8 +9,8 @@ $checks = 0;
 class StockButtonsLegacy extends Items_Form_ToolbarStock {}
 class MovementButtonsLegacy extends Items_Form_ToolbarMovements {}
 $areas = [
-	'stock' => ['Items_Form_ToolbarStock', 'StockButtonsLegacy', ['ledger' => 'add', 'incoming' => 'add', 'reservation' => 'add', 'planning' => 'view']],
-	'ledger' => ['Items_Form_ToolbarMovements', 'MovementButtonsLegacy', ['receipt' => 'add', 'delivery' => 'add', 'correction' => 'add', 'incoming' => 'add', 'reservation' => 'add', 'clear' => 'clear']],
+	'stock' => ['Items_Form_ToolbarStock', 'StockButtonsLegacy', ['ledger' => 'add', 'incoming' => 'add', 'reservation' => 'add', 'stocktake' => 'add', 'planning' => 'view']],
+	'ledger' => ['Items_Form_ToolbarMovements', 'MovementButtonsLegacy', ['receipt' => 'add', 'delivery' => 'add', 'correction' => 'add', 'stocktake' => 'add', 'incoming' => 'add', 'reservation' => 'add', 'clear' => 'clear']],
 ];
 
 if (($argv[1] ?? '') === 'render') {
