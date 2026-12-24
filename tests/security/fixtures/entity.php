@@ -4,7 +4,15 @@
 function contactpersonWhereMatches(string $where, array $row): bool
 {
     $where = trim(preg_replace('/^AND /', '', str_replace('`', '', $where)));
-    if ($where !== '' && $where[0] === '(' && substr($where, -1) === ')') $where = substr($where, 1, -1);
+    // Remove parentheses around the whole predicate, also nested ones such as ((a OR b)).
+    while ($where !== '' && $where[0] === '(' && substr($where, -1) === ')') {
+        $depth = 0;
+        foreach (str_split(substr($where, 0, -1)) as $char) {
+            $depth += $char === '(' ? 1 : ($char === ')' ? -1 : 0);
+            if ($depth === 0) break 2;
+        }
+        $where = trim(substr($where, 1, -1));
+    }
 
     if ($where === "NOT ((COALESCE(module,'')='contacts' AND COALESCE(controller,'')='contact') OR (COALESCE(module,'')='items' AND COALESCE(controller,'')='item'))") {
         return !(($row['module'] ?? '') === 'contacts' && ($row['controller'] ?? '') === 'contact')
@@ -15,6 +23,11 @@ function contactpersonWhereMatches(string $where, array $row): bool
         $internal = (($row['module'] ?? '') === 'contacts' && ($row['controller'] ?? '') === 'contact')
             || (($row['module'] ?? '') === 'items' && ($row['controller'] ?? '') === 'item');
         return !$internal || (isset($row['shopid']) && (int)$row['shopid'] !== 0);
+    }
+
+    if (strpos($where, '(') === false && preg_match('/ OR /i', $where)) {
+        foreach (preg_split('/ OR /i', $where) as $part) if (contactpersonWhereMatches($part, $row)) return true;
+        return false;
     }
 
     if (preg_match('/^([a-z0-9_]+) IN \(([^)]*)\)$/i', $where, $match)) {
