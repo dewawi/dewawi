@@ -225,6 +225,14 @@
       "occurrences": 1
     },
     {
+      "file": "js/document-import.js",
+      "kind": "html_text",
+      "text": "= 400 && xhr.status",
+      "classification": "technical_internal",
+      "reason": "HTTP status comparison of the refused upload response parsed as HTML text; scanner false positive.",
+      "occurrences": 1
+    },
+    {
       "file": "js/global.js",
       "kind": "html_text",
       "text": "' + escapeDocumentValidationText(issue.text || issue.message || '') + '",
