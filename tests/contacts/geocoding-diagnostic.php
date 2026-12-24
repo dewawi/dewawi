@@ -133,7 +133,9 @@ $config = $work.'/readonly.ini';
 file_put_contents($config, '[synthetic]'."\nresources.db.adapter = pdo_mysql\nresources.db.params.unix_socket = ". $work ."/mysql.sock\nresources.db.params.host = localhost\nresources.db.params.username = diagnostic\nresources.db.params.password = synthetic-only\nresources.db.params.dbname = contact_map_test\nresources.db.params.charset = utf8\n");
 $tables = $db->fetchCol('SHOW TABLES');
 $snapshot = [];
-foreach ($tables as $table) $snapshot[$table] = $db->fetchAll('SELECT * FROM '.$db->quoteIdentifier($table).' ORDER BY id');
+// Every table of a fresh installation, also those without an id column: compare the rows sorted.
+$rowsOf = static function (string $table) use ($db): array { $rows = array_map('json_encode', $db->fetchAll('SELECT * FROM '.$db->quoteIdentifier($table))); sort($rows); return $rows; };
+foreach ($tables as $table) $snapshot[$table] = $rowsOf($table);
 function diagnosticCli(array $arguments): array {
 	global $root;
 	$process = proc_open(array_merge(['php', '-d', 'allow_url_fopen=0', $root.'/application/cli/contact-geocoding-dry-run.php'], $arguments), [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
@@ -159,5 +161,5 @@ foreach ([[], ['--client=300'], array_merge($args, ['--client=100']), array_merg
 }
 [$exit, $output, $errors] = diagnosticCli(['--help']);
 diagnosticCheck($exit === 0 && str_contains($output, '--client=100') && $errors === '', 'CLI help unavailable');
-foreach ($snapshot as $table => $rows) diagnosticCheck($db->fetchAll('SELECT * FROM '.$db->quoteIdentifier($table).' ORDER BY id') === $rows, 'CLI changed table '.$table);
+foreach ($snapshot as $table => $rows) diagnosticCheck($rowsOf($table) === $rows, 'CLI changed table '.$table);
 echo 'PASS: '.$checks." geocoding diagnostic counts, map parity, deduplication, privacy, read-only CLI and authorization checks\n";

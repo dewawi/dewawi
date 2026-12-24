@@ -7,6 +7,7 @@ require_once $root.'/tools/migrations/Inspector.php';
 $freshColumns = $db->fetchAll('SHOW COLUMNS FROM address');
 $db->query('ALTER TABLE address DROP INDEX geocoding_due');
 foreach (['geoversion', 'geostatus', 'geoattempts', 'geonext', 'geoaccuracy'] as $column) $db->query('ALTER TABLE address DROP COLUMN '.$column);
+$db->query('DROP TABLE contact_geocoding_quota');
 $legacy = $db->fetchAll('SELECT id, latitude, longitude, geoupdated FROM address ORDER BY id');
 $geo = new Contacts_Model_AutomaticGeocoding($db);
 $contact = (int)$db->fetchOne("SELECT parentid FROM address WHERE module='contacts' AND controller='contact' AND type='billing' AND deleted=0 AND clientid=1 LIMIT 1");

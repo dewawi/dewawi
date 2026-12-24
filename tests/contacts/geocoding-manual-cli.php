@@ -60,7 +60,12 @@ $service = new ManualCliFixtureAddress($root, 'localhost', 'root', '', 'contact_
 $donorReview = $service->inspectGeocoding($donor);
 manualCheck($service->geocodeAddress($donor, $donorReview['fingerprint'], true)['status'] === 'updated', 'Mock cache fixture failed');
 $snapshot = [];
-foreach ($db->fetchCol('SHOW TABLES') as $table) $snapshot[$table] = $db->fetchAll('SELECT * FROM '.$db->quoteIdentifier($table).' ORDER BY id');
+// Every table of a fresh installation: order by id where there is one, otherwise compare the rows sorted.
+$rowsOf = static function (string $table) use ($db): array {
+	if ($db->fetchOne('SHOW COLUMNS FROM '.$db->quoteIdentifier($table)." LIKE 'id'")) return $db->fetchAll('SELECT * FROM '.$db->quoteIdentifier($table).' ORDER BY id');
+	$rows = $db->fetchAll('SELECT * FROM '.$db->quoteIdentifier($table)); usort($rows, fn($a, $b) => strcmp(json_encode($a), json_encode($b))); return $rows;
+};
+foreach ($db->fetchCol('SHOW TABLES') as $table) $snapshot[$table] = $rowsOf($table);
 $approvedArgs = array_merge($args, ['--confirm-public-address='.$review['fingerprint']]);
 $lock = fopen($stateDirectory.'/manual.lock', 'c');
 flock($lock, LOCK_EX);
@@ -74,7 +79,7 @@ manualCheck((float)$db->fetchOne('SELECT latitude FROM address WHERE id = ?', $i
 [$exit, $output, $errors] = manualCli($approvedArgs);
 manualCheck($exit === 0 && $errors === '' && json_decode($output, true)['status'] === 'unchanged', 'Repeated CLI queried unchanged address');
 foreach ($snapshot as $table => $rows) {
-	$after = $db->fetchAll('SELECT * FROM '.$db->quoteIdentifier($table).' ORDER BY id');
+	$after = $rowsOf($table);
 	if ($table === 'address') foreach ($after as &$row) if ((int)$row['id'] === $id) foreach (['latitude', 'longitude', 'geoupdated'] as $field) $row[$field] = array_values(array_filter($rows, fn($before) => (int)$before['id'] === $id))[0][$field];
 	unset($row);
 	manualCheck($after === $rows, 'Manual CLI modified unrelated fields/table '.$table);
