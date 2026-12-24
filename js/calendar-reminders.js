@@ -81,13 +81,16 @@ jQuery(function ($) {
 	}).on('pointerdown', function (event) {
 		if (!$widget[0].contains(event.target)) { $panel.prop('hidden', true); $toggle.attr('aria-expanded', 'false'); }
 	});
-	function wake() {
-		lastActivity = Date.now();
+	// Only direct input extends the idle limit; focus, visibility and network changes just check now.
+	function resume() {
 		if (!busy && !timer) schedule(Math.max(0, retryDelay - (Date.now() - lastRequest)));
 	}
-	$(document).on('pointerdown keydown scroll touchstart', wake).on('visibilitychange', function () {
-		if (document.hidden) { clearTimeout(timer); timer = null; } else wake();
+	function wake() {
+		lastActivity = Date.now(); resume();
+	}
+	$(document).on('pointerdown keydown wheel touchstart', wake).on('visibilitychange', function () {
+		if (document.hidden) { clearTimeout(timer); timer = null; } else resume();
 	});
-	$(window).on('focus online pageshow', wake).on('offline pagehide', function () { clearTimeout(timer); timer = null; });
+	$(window).on('focus online pageshow', resume).on('offline pagehide', function () { clearTimeout(timer); timer = null; });
 	schedule(0);
 });

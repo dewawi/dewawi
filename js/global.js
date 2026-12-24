@@ -158,8 +158,6 @@ $(document).ready(function(){
 		}
 	}, 60000); // 60 seconds
 
-	//pushMessages(['Datensatz nicht gefunden oder nicht mehr verfügbar.']);
-
 	//setInterval(function(){
 	//		console.log(isDirty);
 	//}, 1000); // 1 seconds

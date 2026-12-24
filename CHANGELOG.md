@@ -339,6 +339,9 @@ ersten Migration eröffnet.
   Fehlermeldungen und Upload-Ergebnisse anderer Mandanten lesen konnten. Neue Einträge stehen je Mandant in
   `logs/ebay-<Nummer>.log`; die bisherige gemeinsame Datei wird nicht mehr angezeigt. Betreiber löschen
   `logs/ebay.log`, wenn sie nicht mehr gebraucht wird.
+- Kalender-Erinnerungen: Die Abfrage neuer Erinnerungen hält eine unbenutzte Seite nicht mehr wach. Nur Klicken,
+  Tippen, Tastatur und Mausrad zählen als Aktivität; Scrollen, Fokuswechsel, Rückkehr ins Netz und das erneute
+  Anzeigen der Seite prüfen nur noch sofort, ohne die Leerlaufgrenze von fünf Minuten zu verlängern.
 
 ### Datenbank und Migrationen
 
