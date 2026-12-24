@@ -120,6 +120,7 @@ class Items_LedgerController extends DEEC_Controller_Action
 
 		try {
 			$adapter->beginTransaction();
+			if(trim((string)($post['ledgerdate'] ?? '')) !== '' && empty($common['ledgerdate'])) throw new Items_Service_StockError('ITEMS_LEDGER_DATE_INVALID');
 
 			$created = 0;
 

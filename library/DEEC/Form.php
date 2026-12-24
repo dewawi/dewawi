@@ -776,6 +776,7 @@ class DEEC_Form
 				return is_scalar($value) && filter_var((string)$value, FILTER_VALIDATE_INT) !== false;
 
 			case 'date':
+			case 'datetime':
 				if(!is_scalar($value)) return false;
 				$result = DEEC_Filter::applyAll(['value' => $value], ['value' => $format], $this->getLocale());
 				return $result['value'] !== null;

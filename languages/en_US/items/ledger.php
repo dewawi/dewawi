@@ -51,6 +51,7 @@
 	'ITEMS_LEDGER_BOOKING' => 'Booking',
 	'ITEMS_LEDGER_TARGET_WAREHOUSE' => 'Target warehouse',
 	'ITEMS_LEDGER_COUNTERPART' => 'Counter entry',
+	'ITEMS_LEDGER_DATE_INVALID' => 'Please enter the booking date as a date, for example 12/24/2026 or 12/24/2026 14:30.',
 	'ITEMS_LEDGER_TRANSFER_TARGET_REQUIRED' => 'Please choose the target warehouse of the transfer.',
 	'ITEMS_LEDGER_TRANSFER_SAME_WAREHOUSE' => 'The warehouse and the target warehouse of a transfer must differ.',
 	'ITEMS_LEDGER_TRANSFER_IMMUTABLE' => 'The item, warehouse, quantity, kind and reason of a transfer cannot be changed. Delete the transfer and book it again.',

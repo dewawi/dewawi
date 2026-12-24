@@ -44,6 +44,9 @@ class DEEC_Filter
 				$uiPat = $fmt['displayPattern'] ?? null;
 				return self::normalizeDate((string)$value, $dbPat, $uiPat);
 
+			case 'datetime':
+				return self::normalizeDateTime((string)$value);
+
 			default:
 				return is_string($value) ? trim($value) : $value;
 		}
@@ -155,6 +158,18 @@ class DEEC_Filter
 		if ($uiPat) {
 			$dt = \DateTime::createFromFormat($uiPat, $s);
 			if ($dt instanceof \DateTime && self::isDateParseValid()) return $dt->format($dbPat);
+		}
+
+		return null;
+	}
+
+	// Date and time as stored (Y-m-d H:i:s), from the stored value or the day of the date picker (d.m.Y, m/d/Y) with an
+	// optional time; a day without time is its start. Null when invalid.
+	protected static function normalizeDateTime(string $raw): ?string
+	{
+		foreach (['Y-m-d H:i:s', 'Y-m-d H:i', 'Y-m-d', 'd.m.Y H:i:s', 'd.m.Y H:i', 'd.m.Y', 'm/d/Y H:i:s', 'm/d/Y H:i', 'm/d/Y'] as $pattern) {
+			$dt = \DateTime::createFromFormat('!' . $pattern, trim($raw));
+			if ($dt instanceof \DateTime && self::isDateParseValid()) return $dt->format('Y-m-d H:i:s');
 		}
 
 		return null;

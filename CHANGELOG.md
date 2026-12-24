@@ -196,6 +196,9 @@ ersten Migration eröffnet.
 
 ### Fehlerbehebungen
 
+- Lagerbewegungen: Ein im Kalender gewähltes Buchungsdatum führt nicht mehr zu einem Serverfehler, sondern wird als
+  dieser Tag gebucht, auch beim Ändern einer Buchung. Ein unlesbares Datum lehnt das Formular mit einem Hinweis ab, statt
+  die Buchung mit dem aktuellen Zeitpunkt anzulegen.
 - Zusammenhang auf Vorgangs-, Beleg- und Aufgabenseiten: Auf dem Smartphone ragen die Abschnitte nicht mehr
   rechts über den Rahmen des Blocks hinaus; jeder Abschnitt nutzt die verfügbare Breite.
 - Artikelimport (CSV): Ein Text mit einem Backslash direkt vor einem Anführungszeichen, etwa `C:\"Daten\"`, wird beim

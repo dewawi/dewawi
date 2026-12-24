@@ -51,6 +51,7 @@
 	'ITEMS_LEDGER_BOOKING' => 'Buchung',
 	'ITEMS_LEDGER_TARGET_WAREHOUSE' => 'Ziellager',
 	'ITEMS_LEDGER_COUNTERPART' => 'Gegenbuchung',
+	'ITEMS_LEDGER_DATE_INVALID' => 'Bitte geben Sie das Buchungsdatum als Datum ein, zum Beispiel 24.12.2026 oder 24.12.2026 14:30.',
 	'ITEMS_LEDGER_TRANSFER_TARGET_REQUIRED' => 'Bitte wählen Sie das Ziellager der Umlagerung.',
 	'ITEMS_LEDGER_TRANSFER_SAME_WAREHOUSE' => 'Lager und Ziellager einer Umlagerung müssen verschieden sein.',
 	'ITEMS_LEDGER_TRANSFER_IMMUTABLE' => 'Artikel, Lager, Menge, Art und Grund einer Umlagerung lassen sich nicht ändern. Löschen Sie die Umlagerung und buchen Sie sie neu.',
