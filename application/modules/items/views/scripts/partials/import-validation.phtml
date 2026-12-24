@@ -2,6 +2,42 @@
 <section class="dw-section dw-import-report" aria-labelledby="import-validation-title">
 	<h2 id="import-validation-title"><?php echo $this->translate('ITEMS_IMPORT_REPORT_TITLE'); ?></h2>
 	<p role="alert"><?php echo $this->translate('ITEMS_IMPORT_REPORT_REJECTED'); ?></p>
+	<?php // The errors follow the rejection directly; counts and numbering notes come after them. ?>
+	<?php if($workbook): $translate = fn($key, $args = []) => $this->translate($key, $args); ?>
+	<?php if($report['groupCount'] > count($report['groups'])): ?><p><?php echo $this->translate('ITEMS_IMPORT_REPORT_GROUPS_BOUNDED', [count($report['groups']), $report['groupCount']]); ?></p><?php endif; ?>
+	<ol class="dw-import-report__errors">
+	<?php foreach($report['groups'] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
+		<li>
+			<p><strong><?php echo $this->escape($group['sheet']); ?><?php if($group['reference'] !== ''): ?> · <?php echo $this->escape($group['reference']); ?><?php endif; ?></strong>
+			· <?php echo $this->translate('ITEMS_IMPORT_REPORT_GROUP_ROWS', [count($group['rows'])]); ?></p>
+			<p><?php echo $this->escape(Items_Service_ImportReport::message($group, $translate)); ?></p>
+			<dl>
+				<?php $identifiers = array_diff(array_keys($group['identifiers']), [$group['reference'], '']); if($identifiers): ?><dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_IDENTIFIER'); ?></dt><dd><?php echo $this->escape(implode(', ', array_slice($identifiers, 0, 10)).(count($identifiers) > 10 ? ', …' : '')); ?></dd><?php endif; ?>
+				<?php if($group['field'] !== ''): ?><dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_FIELD'); ?></dt><dd><?php echo $this->escape($group['field']); ?></dd><?php endif; ?>
+				<?php if(count($group['values']) === 1 && key($group['values']) !== ''): ?><dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_VALUE'); ?></dt><dd><?php echo $this->escape((string)key($group['values'])); ?></dd><?php endif; ?>
+				<?php if($rows['text'] !== ''): ?><dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_ROW'); ?></dt><dd><?php echo $this->escape($rows['text']); ?><?php if($rows['more']): ?> … <?php echo $this->translate('ITEMS_IMPORT_REPORT_MORE_ROWS'); ?><?php endif; ?></dd><?php endif; ?>
+			</dl>
+		</li>
+	<?php endforeach; ?>
+	</ol>
+	<?php else: ?>
+	<?php if($report['errorCount'] > count($report['errors'])): ?><p><?php echo $this->translate('ITEMS_IMPORT_REPORT_BOUNDED', [count($report['errors']), $report['errorCount']]); ?></p><?php endif; ?>
+	<ol class="dw-import-report__errors">
+	<?php foreach($report['errors'] as $error): ?>
+		<li>
+			<p><strong><?php echo $this->translate('ITEMS_IMPORT_REPORT_RECORD'); ?>: <?php echo (int)$error['record']; ?></strong>
+			<?php if($error['physicalLine'] !== null): ?> · <?php echo $this->translate('ITEMS_IMPORT_REPORT_PHYSICAL'); ?>: <?php echo (int)$error['physicalLine']; ?><?php endif; ?></p>
+			<dl>
+				<?php foreach(['identifier' => 'IDENTIFIER', 'field' => 'FIELD', 'value' => 'VALUE'] as $key => $label): if((string)$error[$key] === '') continue; ?>
+				<dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_'.$label); ?></dt><dd><?php echo $this->escape($error[$key]); ?></dd>
+				<?php endforeach; ?>
+			</dl>
+			<p><?php echo $this->escape(Items_Service_ImportReport::message($error, fn($key, $args = []) => $this->translate($key, $args))); ?></p>
+		</li>
+	<?php endforeach; ?>
+	</ol>
+	<?php endif; ?>
+	<p><a class="dw-btn" href="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => Zend_Controller_Front::getInstance()->getRequest()->getControllerName(), 'action' => 'import'], null, true).'?report='.rawurlencode($report['token'])); ?>"><?php echo $this->translate('ITEMS_IMPORT_REPORT_DOWNLOAD'); ?></a></p>
 	<p><?php echo $this->translate($report['complete'] ? 'ITEMS_IMPORT_REPORT_COMPLETE' : 'ITEMS_IMPORT_REPORT_INCOMPLETE'); ?></p>
 	<dl class="dw-import-report__summary">
 		<?php foreach(['total', 'checked', 'affected', 'errorCount', 'saved'] as $key): ?>
@@ -27,43 +63,6 @@
 	</table>
 	</div>
 	<?php if($report['skipped']): ?><p><?php echo $this->translate('ITEMS_IMPORT_REPORT_SKIPPED_HINT'); ?></p><?php endif; ?>
-	<p><?php echo $this->translate('ITEMS_IMPORT_REPORT_SHEET_NUMBERING'); ?></p>
-	<?php else: ?>
-	<p><?php echo $this->translate('ITEMS_IMPORT_REPORT_NUMBERING'); ?></p>
 	<?php endif; ?>
-	<p><a class="dw-btn" href="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => Zend_Controller_Front::getInstance()->getRequest()->getControllerName(), 'action' => 'import'], null, true).'?report='.rawurlencode($report['token'])); ?>"><?php echo $this->translate('ITEMS_IMPORT_REPORT_DOWNLOAD'); ?></a></p>
-	<?php if($workbook): $translate = fn($key, $args = []) => $this->translate($key, $args); ?>
-	<?php if($report['groupCount'] > count($report['groups'])): ?><p><?php echo $this->translate('ITEMS_IMPORT_REPORT_GROUPS_BOUNDED', [count($report['groups']), $report['groupCount']]); ?></p><?php endif; ?>
-	<ol class="dw-import-report__errors">
-	<?php foreach($report['groups'] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
-		<li>
-			<p><strong><?php echo $this->escape($group['sheet']); ?><?php if($group['reference'] !== ''): ?> · <?php echo $this->escape($group['reference']); ?><?php endif; ?></strong>
-			· <?php echo $this->translate('ITEMS_IMPORT_REPORT_GROUP_ROWS', [count($group['rows'])]); ?></p>
-			<p><?php echo $this->escape(Items_Service_ImportReport::message($group, $translate)); ?></p>
-			<dl>
-				<?php $identifiers = array_diff(array_keys($group['identifiers']), [$group['reference'], '']); if($identifiers): ?><dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_IDENTIFIER'); ?></dt><dd><?php echo $this->escape(implode(', ', array_slice($identifiers, 0, 10)).(count($identifiers) > 10 ? ', …' : '')); ?></dd><?php endif; ?>
-				<dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_FIELD'); ?></dt><dd><?php echo $this->escape($group['field']); ?></dd>
-				<?php if(count($group['values']) === 1 && key($group['values']) !== ''): ?><dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_VALUE'); ?></dt><dd><?php echo $this->escape((string)key($group['values'])); ?></dd><?php endif; ?>
-				<?php if($rows['text'] !== ''): ?><dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_ROW'); ?></dt><dd><?php echo $this->escape($rows['text']); ?><?php if($rows['more']): ?> … <?php echo $this->translate('ITEMS_IMPORT_REPORT_MORE_ROWS'); ?><?php endif; ?></dd><?php endif; ?>
-			</dl>
-		</li>
-	<?php endforeach; ?>
-	</ol>
-	<?php else: ?>
-	<?php if($report['errorCount'] > count($report['errors'])): ?><p><?php echo $this->translate('ITEMS_IMPORT_REPORT_BOUNDED', [count($report['errors']), $report['errorCount']]); ?></p><?php endif; ?>
-	<ol class="dw-import-report__errors">
-	<?php foreach($report['errors'] as $error): ?>
-		<li>
-			<p><strong><?php echo $this->translate('ITEMS_IMPORT_REPORT_RECORD'); ?>: <?php echo (int)$error['record']; ?></strong>
-			<?php if($error['physicalLine'] !== null): ?> · <?php echo $this->translate('ITEMS_IMPORT_REPORT_PHYSICAL'); ?>: <?php echo (int)$error['physicalLine']; ?><?php endif; ?></p>
-			<dl>
-				<?php foreach(['identifier' => 'IDENTIFIER', 'field' => 'FIELD', 'value' => 'VALUE'] as $key => $label): ?>
-				<dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_'.$label); ?></dt><dd><?php echo $this->escape($error[$key]); ?></dd>
-				<?php endforeach; ?>
-			</dl>
-			<p><?php echo $this->escape(Items_Service_ImportReport::message($error, fn($key, $args = []) => $this->translate($key, $args))); ?></p>
-		</li>
-	<?php endforeach; ?>
-	</ol>
-	<?php endif; ?>
+	<details><summary><?php echo $this->translate('ITEMS_IMPORT_REPORT_NUMBERING_MORE'); ?></summary><p><?php echo $this->translate($workbook ? 'ITEMS_IMPORT_REPORT_SHEET_NUMBERING' : 'ITEMS_IMPORT_REPORT_NUMBERING'); ?></p></details>
 </section>

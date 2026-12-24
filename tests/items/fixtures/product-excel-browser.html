@@ -20,6 +20,7 @@
  let result=await (await fetch(api)).json();let doc=await display(result.html);
  check(doc.querySelector('input[type=file]').accept==='.xls,.xlsx,.zip','file chooser formats');
  check(doc.querySelectorAll('a').length===3,'CSV navigation');
+ check(!doc.querySelector('#upload').closest('details')&&!!doc.querySelector('#upload .dw-btn--primary'),'upload open and primary without a preview');
  const bytes=await (await fetch('/workbook')).arrayBuffer();
  result=await post({step:'upload',import_csrf:result.token},bytes);doc=await display(result.html);
  check(!!result.preview&&!result.error,'upload preview');
@@ -29,6 +30,11 @@
  check(doc.body.textContent.includes(locale==='de_DE'?'Import bestätigen':'Confirm import'),'translated confirmation');
  check(!doc.body.textContent.includes('ITEMS_EXCEL_'),'untranslated UI');
  check(doc.querySelector('button[value=confirm]').getBoundingClientRect().width>100,'confirmation button visible');
+ // Beside a preview the confirmation is the only primary action; another file is uploaded from a closed disclosure.
+ check(doc.querySelectorAll('.dw-btn--primary').length===1&&doc.querySelector('.dw-btn--primary').value==='confirm','confirmation is the only primary action');
+ check(!!doc.querySelector('#upload').closest('details')&&!doc.querySelector('#upload').closest('details').open,'other file upload closed beside a preview');
+ check(doc.querySelector('[data-import-options] button[value=preview]').textContent.includes(locale==='de_DE'?'Vorschau aktualisieren':'Update preview'),'options update the preview');
+ check(Array.from(doc.querySelectorAll('.dw-badge')).map(b=>b.textContent.replace(/^\d+ /,'')).join('|')===(locale==='de_DE'?'neu|geändert|unverändert':'new|changed|unchanged'),'item counts as one line of badges');
  const confirmForm=doc.querySelector('button[value=confirm]').form;
  const values=Object.fromEntries(new FormData(confirmForm));values.step='confirm';
  result=await post(values);doc=await display(result.html);
@@ -43,6 +49,7 @@
  result=await post({step:'upload',import_csrf:result.token},await fixture('http-errors.xlsx'));doc=await display(result.html);
  const report=doc.querySelector('.dw-import-report');
  check(!!report&&report.querySelectorAll('tbody tr').length===3&&report.querySelectorAll('.dw-import-report__errors > li').length===4,'grouped multi-sheet report');
+ check(report.querySelector('[role=alert]').nextElementSibling.matches('.dw-import-report__errors')&&!report.querySelector('details').open,'errors right after the rejection, numbering notes closed');
  check(!overflow(doc)&&report.getBoundingClientRect().right<=width+1,'report without page overflow at '+width);
  check(doc.querySelector('.dw-import-report__sheets').scrollWidth<=doc.querySelector('.dw-import-report__sheets').clientWidth+1||width<640,'sheet table fits at desktop width');
  check(!doc.body.textContent.includes('ITEMS_'),'untranslated report');

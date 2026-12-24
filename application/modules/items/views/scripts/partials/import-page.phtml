@@ -45,16 +45,19 @@ endif;
 <?php endif; ?>
 <?php $summary = $this->workbookPreview ?: $this->workbookResult; if($summary): $mapping = (array)$this->mapping;
 // Zero counts are shown only for the main counts of the imported areas.
-$always = array_merge(($mapping['item'] ?? '') !== '' ? ['newItems', 'changedItems', 'unchangedItems'] : [], ($mapping['attribute'] ?? '') !== '' ? ['attributes'] : [], ($mapping['option'] ?? '') !== '' ? ['options'] : []); ?>
+$always = array_merge(($mapping['attribute'] ?? '') !== '' ? ['attributes'] : [], ($mapping['option'] ?? '') !== '' ? ['options'] : []);
+// The item counts form one compact line; the other counts follow as a list.
+$badges = ($mapping['item'] ?? '') !== '' ? ['newItems' => 'created', 'changedItems' => 'info', 'unchangedItems' => 'default'] : []; ?>
+<?php if($badges): ?><p><?php foreach($badges as $key => $tone): ?><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo (int)$summary[$key].' '.$this->translate('ITEMS_IMPORT_COUNT_'.$key); ?></span> <?php endforeach; ?></p><?php endif; ?>
 <dl class="form">
-<?php foreach($summary as $key => $count): if(!$count && !in_array($key, $always, true)) continue; ?>
+<?php foreach($summary as $key => $count): if(isset($badges[$key]) || (!$count && !in_array($key, $always, true))) continue; ?>
 	<dt><?php echo $this->translate('ITEMS_EXCEL_COUNT_'.$key); ?></dt><dd><?php echo (int)$count; ?></dd>
 <?php endforeach; ?>
 </dl>
 <?php endif; ?>
 <?php if($this->workbook): $areas = $this->workbook['areas']; $resolved = Items_Service_ExcelImport::resolved($areas); ?>
 <form method="post" action="" data-import-options>
-	<?php echo $this->form->import_csrf; ?>
+	<?php echo $this->FormField($this->form->getElement('import_csrf')); ?>
 	<?php if($area !== null): $sheet = $this->workbook['sheets'][$this->mapping[$area]]; ?>
 	<p><?php echo $this->escape($this->mapping[$area].' · '.$this->translate('ITEMS_EXCEL_ROWS', [$sheet['total']])); ?></p>
 	<?php else: ?>
@@ -84,8 +87,10 @@ $always = array_merge(($mapping['item'] ?? '') !== '' ? ['newItems', 'changedIte
 	<br><small><?php echo $this->translate('ITEMS_EXCEL_EXISTING_HINT'); ?></small></p>
 	<?php endif; ?>
 	<?php $changes = $this->workbookChanges; $chosen = (array)$this->workbookClear; $summary = (array)$this->workbookPreview; $modes = (array)$this->workbookModes; $formulas = (array)$this->workbookFormulas;
-	// Prices, the tax rate and references show their name with the stored field, other fields the field itself.
-	$fieldName = fn(string $field): string => in_array($field, Items_Service_WorkbookImport::FINANCIAL, true) || isset(Items_Model_DbTable_Item::IMPORT_REFERENCES[$field]) ? $this->translate('ITEMS_EXCEL_FIELD_'.$field).' ('.$field.')' : $field;
+	// Fields show their name with the stored field: prices, the tax rate and references their own name, other fields the
+	// label of the item page; a field without one shows the field itself.
+	$labels = array_filter(array_map(fn(array $element): string => $element['label'] ?? '', (new Items_Form_Item())->getElements()));
+	$fieldName = fn(string $field): string => in_array($field, Items_Service_WorkbookImport::FINANCIAL, true) || isset(Items_Model_DbTable_Item::IMPORT_REFERENCES[$field]) ? $this->translate('ITEMS_EXCEL_FIELD_'.$field).' ('.$field.')' : (isset($labels[$field]) ? $this->translate($labels[$field]).' ('.$field.')' : $field);
 	// Lists in the file are added to unless replacing was chosen; the counts are those of the shown preview.
 	$lists = ['attributes' => ['attributeLists', 'retainedAttributes', 'retainedAttributeLists', 'removedAttributes', 'removedAttributeLists'], 'options' => ['optionLists', 'retainedOptions', 'retainedOptionLists', 'removedOptions', 'removedOptionLists'], 'images' => ['imageLists', 'retainedImages', 'retainedImageLists', 'removedImages', 'removedImageLists'], 'downloads' => ['downloadLists', 'retainedDownloads', 'retainedDownloadLists', 'removedDownloads', 'removedDownloadLists']];
 	foreach($lists as $list => [$count, $kept, $keptLists, $removed, $removedLists]): if(!($summary[$count] ?? 0)) continue; $mode = $modes[$list] ?? 'add'; ?>
@@ -94,7 +99,10 @@ $always = array_merge(($mapping['item'] ?? '') !== '' ? ['newItems', 'changedIte
 		<?php foreach(['add', 'replace'] as $value): ?>
 		<label><input type="radio" name="modes[<?php echo $list; ?>]" value="<?php echo $value; ?>"<?php if($mode === $value) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_IMPORT_MODE_'.$value); ?></label>
 		<?php endforeach; ?>
-		<p><small><?php if($mode === 'add'): echo $this->translate('ITEMS_IMPORT_MODE_ADD_HINT', [(int)$summary[$kept], (int)$summary[$keptLists]]); if($summary[$kept] && in_array($list, ['attributes', 'options'], true)): ?> <a href="#import-retained"><?php echo $this->translate('ITEMS_IMPORT_RETAINED_SHOW'); ?></a><?php endif; else: echo $this->translate('ITEMS_IMPORT_MODE_REPLACE_HINT', [(int)$summary[$removed], (int)$summary[$removedLists]]); if($list === 'attributes' && $summary[$kept]): // Only internal selection markers the file does not list stay. ?> <?php echo $this->translate('ITEMS_IMPORT_INTERNAL_KEPT', [(int)$summary[$keptLists]]); ?> <a href="#import-retained"><?php echo $this->translate('ITEMS_IMPORT_RETAINED_SHOW'); ?></a><?php endif; endif; ?></small></p>
+		<p><small><?php if($mode === 'add'): echo $this->translate('ITEMS_IMPORT_MODE_ADD_HINT', [(int)$summary[$kept], (int)$summary[$keptLists]]); if($summary[$kept] && in_array($list, ['attributes', 'options'], true)): ?> <a href="#import-retained"><?php echo $this->translate('ITEMS_IMPORT_RETAINED_SHOW'); ?></a><?php endif; else: echo $this->translate('ITEMS_IMPORT_MODE_REPLACE_HINT', [(int)$summary[$removed], (int)$summary[$removedLists]]); endif; ?></small></p>
+		<?php if($mode !== 'add' && $list === 'attributes' && $summary[$kept]): // Only internal selection markers the file does not list stay. ?>
+		<p><small><?php echo $this->translate('ITEMS_IMPORT_INTERNAL_KEPT', [(int)$summary[$keptLists]]); ?> <a href="#import-retained"><?php echo $this->translate('ITEMS_IMPORT_RETAINED_SHOW'); ?></a></small></p>
+		<?php endif; ?>
 		<?php if($list === 'attributes' && (($formulas['retained'] ?? []) || ($formulas['removed'] ?? []))): ?>
 		<p><small><?php echo $this->escape($this->translate($formulas['retained'] ? 'ITEMS_IMPORT_FORMULAS_RETAINED' : 'ITEMS_IMPORT_FORMULAS_REMOVED', [implode(', ', $formulas['retained'] ?: $formulas['removed'])])); ?></small></p>
 		<?php endif; ?>
@@ -115,7 +123,7 @@ $always = array_merge(($mapping['item'] ?? '') !== '' ? ['newItems', 'changedIte
 		<p><small><?php echo $this->translate('ITEMS_EXCEL_CLEAR_HINT'); ?></small></p>
 	</fieldset>
 	<?php endif; ?>
-	<button class="dw-btn" type="submit" name="step" value="preview"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button>
+	<button class="dw-btn" type="submit" name="step" value="preview"><?php echo $this->translate($this->workbookPreview ? 'ITEMS_EXCEL_UPDATE_PREVIEW' : 'ITEMS_EXCEL_PREVIEW'); ?></button>
 	<button class="dw-btn" type="submit" name="step" value="cancel" formnovalidate><?php echo $this->translate('ITEMS_EXCEL_CANCEL'); ?></button>
 </form>
 <?php if(!$resolved): ?><p role="alert"><?php echo $this->translate('ITEMS_EXCEL_MAPPING'); ?></p><?php endif; ?>
@@ -177,12 +185,18 @@ $always = array_merge(($mapping['item'] ?? '') !== '' ? ['newItems', 'changedIte
 	</table></div>
 </details>
 <?php endif; ?>
+<?php endif; ?>
+<?php $accept = $area === null ? '.xls,.xlsx,.zip' : '.csv'; $limit = ($area === null ? 'XLS / XLSX / '.$this->translate('ITEMS_ZIP_FORMAT') : 'CSV').' · '.$this->translate('ITEMS_EXCEL_MAX').' 10 MB (PHP: '.ini_get('upload_max_filesize').')';
+// Beside a preview the confirmation is the only primary action: another file is uploaded from a closed disclosure.
+$another = (bool)$this->workbookPreview; ?>
+<div class="dw-filter-card__body">
 <?php if($this->workbookPreview): ?>
-<p><?php echo $this->translate('ITEMS_EXCEL_SCOPE'); ?></p>
-<form method="post" action="">
-	<?php echo $this->form->import_csrf; ?>
+<form class="dw-filter-card dw-filter-card__body" method="post" action="">
+	<?php echo $this->FormField($this->form->getElement('import_csrf')); ?>
 	<input type="hidden" name="confirmation" value="<?php echo $this->escape($this->confirmation); ?>">
-	<button class="dw-btn dw-btn--primary" type="submit" name="step" value="confirm" data-import-confirm><?php echo $this->translate('ITEMS_EXCEL_CONFIRM'); ?></button>
+	<p><?php echo $this->translate('ITEMS_EXCEL_SCOPE'); ?></p>
+	<details><summary><?php echo $this->translate('ITEMS_EXCEL_SCOPE_MORE'); ?></summary><p><?php echo $this->translate('ITEMS_EXCEL_SCOPE_DETAILS'); ?></p></details>
+	<div class="dw-toolbar__main"><button class="dw-btn dw-btn--primary" type="submit" name="step" value="confirm" data-import-confirm><?php echo $this->translate('ITEMS_EXCEL_CONFIRM'); ?></button></div>
 	<p role="status" data-import-stale hidden><?php echo $this->translate('ITEMS_EXCEL_STALE'); ?></p>
 </form>
 <script>
@@ -192,12 +206,13 @@ jQuery(function($) {
 		$('[data-import-confirm]').prop('disabled', true);
 		$('[data-import-stale]').prop('hidden', false);
 	});
+	// The links to the kept entries also open them.
+	$('a[href="#import-retained"]').on('click', function() { $('#import-retained').prop('open', true); });
 });
 </script>
 <?php endif; ?>
-<?php endif; ?>
-<?php $accept = $area === null ? '.xls,.xlsx,.zip' : '.csv'; $limit = ($area === null ? 'XLS / XLSX / '.$this->translate('ITEMS_ZIP_FORMAT') : 'CSV').' · '.$this->translate('ITEMS_EXCEL_MAX').' 10 MB (PHP: '.ini_get('upload_max_filesize').')'; ?>
-<form id="upload" class="dw-filter-card dw-filter-card__body" enctype="multipart/form-data" action="" method="post">
+<?php if($another): ?><details class="dw-filter-card"><summary><?php echo $this->translate('ITEMS_IMPORT_OTHER_FILE'); ?></summary><?php endif; ?>
+<form id="upload" class="<?php echo $another ? 'dw-filter-card__body' : 'dw-filter-card dw-filter-card__body'; ?>" enctype="multipart/form-data" action="" method="post">
 	<input type="hidden" name="step" value="upload">
 	<?php echo $this->FormField($this->form->getElement('import_csrf')); ?>
 	<?php if($this->form->getElement('file')): echo $this->FormField($this->form->getElement('file')->setAttrib('accept', $accept)->setDescription($limit)); else: ?>
@@ -209,8 +224,9 @@ jQuery(function($) {
 		<?php echo $this->FormField($this->form->getElement('delimiter'), 'dw-field--col-4'); ?>
 	</div>
 	<?php endif; ?>
-	<div class="dw-toolbar__main"><?php echo $this->FormField($this->form->getElement('submit')); ?></div>
+	<div class="dw-toolbar__main"><?php if($another): ?><button class="dw-btn" type="submit" name="submit"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button><?php else: echo $this->FormField($this->form->getElement('submit')); endif; ?></div>
 </form>
+<?php if($another): ?></details><?php endif; ?>
 <?php if($area === null && $this->exportCategories !== null): ?>
 <section class="dw-filter-card dw-filter-card__body" aria-labelledby="product-export">
 	<h2 id="product-export"><?php echo $this->translate('ITEMS_EXPORT_TITLE'); ?></h2>
@@ -234,3 +250,4 @@ jQuery(function($) {
 	</form>
 </section>
 <?php endif; ?>
+</div>
