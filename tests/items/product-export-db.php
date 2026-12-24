@@ -68,6 +68,39 @@ function exportBlank(array $row): array
 {
 	return array_map(static fn($value) => is_array($value) ? exportBlank($value) : $value ?? '', $row);
 }
+// A copy of the workbook in which the item $sku has $value in column number $index (from 0) of the items sheet.
+function exportChange(string $path, string $sku, int|false $index, string $value): string
+{
+	global $work;
+	if($index === false) throw new RuntimeException('Column not in the profile');
+	$changed = $work.'/changed-'.basename($path);
+	copy($path, $changed);
+	$zip = new ZipArchive(); $zip->open($changed);
+	$sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+	$sheet = preg_replace_callback('~<row r="(\d+)">(?:(?!</row>).)*<t>'.preg_quote($sku, '~').'</t>(?:(?!</row>).)*</row>~s', static function($row) use($index, $value) {
+		$address = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1).$row[1];
+		return preg_replace('~<c r="'.$address.'" [^>]*>.*?</c>~s', '<c r="'.$address.'" t="inlineStr" s="1"><is><t>'.htmlspecialchars($value, ENT_XML1).'</t></is></c>', $row[0], 1);
+	}, $sheet, -1, $rows);
+	if($rows !== 1 || !str_contains($sheet, '<t>'.htmlspecialchars($value, ENT_XML1).'</t>')) throw new RuntimeException('Workbook cell of '.$sku.' not changed');
+	$zip->addFromString('xl/worksheets/sheet1.xml', $sheet);
+	$zip->close();
+	return $changed;
+}
+// [table, id, column] of every value that differs between two states of roundtripState(); added or removed rows count by
+// their table with column null.
+function exportDifferences(array $before, array $after): array
+{
+	$differences = [];
+	foreach($before + $after as $table => $rows) {
+		$old = array_column($before[$table] ?? [], null, 'id');
+		$new = array_column($after[$table] ?? [], null, 'id');
+		foreach($old + $new as $id => $row) {
+			if(!isset($old[$id], $new[$id])) { $differences[] = [$table, (int)$id, null]; continue; }
+			foreach($old[$id] as $column => $value) if($new[$id][$column] !== $value) $differences[] = [$table, (int)$id, $column];
+		}
+	}
+	return $differences;
+}
 function exportImport(int $tenant, string $path, bool $save = true): array
 {
 	Zend_Registry::set('Client', ['id' => $tenant]);
@@ -181,6 +214,24 @@ $zip->addFromString('xl/worksheets/sheet1.xml', preg_replace('~(<row r="7">.*?<t
 $summary = exportImport($tenant, $changed);
 checkImport($replaced === 1 && $summary['changedItems'] === 1 && $adapter->fetchRow('SELECT parentid, price FROM item WHERE id = ?', [$variantId]) === ['parentid' => (string)$trickyId, 'price' => '3.5000'] && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itemvariantopt WHERE itemid = ? AND deleted = 0', [$variantId]) === 1, 'Variant re-import changed its assignment: '.json_encode($summary));
 $adapter->update('item', ['price' => '2.0000'], ['id = ?' => $variantId]);
+// Partial profiles (D5): the own file of each profile imports without a write, and one value changed in it changes exactly
+// that field of that item. Lists of attributes, options and media stay as they are (they are added to, never replaced).
+foreach([['prices', 'DEMO-1000', 'price', '13000.0000'], ['text', 'DEMO-1000', 'description', 'Neue Beschreibung'], ['status', 'DEMO-1001', 'discontinuedate', '2026-09-30'],
+	['technical', 'DEMO-1000', 'weight', '425'], ['general', 'DEMO-1000', 'subtitle', 'Wassergekühlt'], ['ai', 'DEMO-1000', 'manufacturersku', 'MH-CW-11']] as [$profile, $sku, $field, $value]) {
+	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
+	$state = roundtripState($tenant); $writes = $adapter->writes;
+	$summary = exportImport($tenant, $path);
+	checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, $profile.' export did not import unchanged: '.json_encode($summary).' writes '.($adapter->writes - $writes));
+	$changed = exportChange($path, $sku, array_search($field, $plan['sheets']['items'], true), $value);
+	$summary = exportImport($tenant, $changed);
+	$item = (int)$adapter->fetchOne('SELECT id FROM item WHERE clientid = ? AND sku = ?', [$tenant, $sku]);
+	$stored = $adapter->fetchOne('SELECT '.$field.' FROM item WHERE id = ?', [$item]);
+	$differences = exportDifferences($state, roundtripState($tenant));
+	$expected = [['item', $item, $field]];
+	checkImport($summary['changedItems'] === 1 && $summary['newItems'] === 0 && (is_numeric($value) ? (float)$stored === (float)$value : $stored === $value)
+		&& array_values(array_filter($differences, static fn($difference) => !in_array($difference[2], ['modified', 'modifiedby'], true))) === $expected, $profile.' changed more than '.$field.': '.json_encode([$summary, $differences]));
+	$adapter->update('item', [$field => $state['item'][array_search($item, array_map('intval', array_column($state['item'], 'id')), true)][$field]], ['id = ?' => $item]);
+}
 // Names instead of IDs carry the general export into another tenant with the same master data.
 $target = 24;
 roundtripTenant($target);
