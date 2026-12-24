@@ -92,8 +92,9 @@ try:
     shutil.copy(root / '.htaccess', site / '.htaccess')
     (site / 'configs/database.ini').write_text('[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.username = root\n'
                                                'resources.db.params.password = ""\nresources.db.params.dbname = dewawi_route_test\nresources.db.params.charset = utf8mb4\n')
-    # opencart.log stays on older installations after the OpenCart connector was removed and must stay unreachable.
-    for name in ['ebay.log', 'opencart.log']:
+    # The eBay log of tenant 1; opencart.log stays on older installations after the OpenCart connector was removed and
+    # must stay unreachable.
+    for name in ['ebay-1.log', 'opencart.log']:
         (site / 'logs' / name).write_text(MARKER + '\n')
     with socket.socket() as port_socket:
         port_socket.bind(('127.0.0.1', 0))

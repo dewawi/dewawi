@@ -234,7 +234,7 @@ php_admin_flag log_errors on
     status, page = request('POST', '/ebay/index/sync/accountid/1', {})
     export = site / 'files/ebay/1/0/1'
     csv = (export / 'product-shop-seller.csv').read_text() if (export / 'product-shop-seller.csv').exists() else ''
-    check('UPLOAD-901' in csv and 'Upload colour' in csv and (export / 'product-shop-seller.zip').is_file(), 'Article file not created: ' + messages(page) + (site / 'logs/ebay.log').read_text()[-1000:])
+    check('UPLOAD-901' in csv and 'Upload colour' in csv and (export / 'product-shop-seller.zip').is_file(), 'Article file not created: ' + messages(page) + (site / 'logs/ebay-1.log').read_text()[-1000:])
     with zipfile.ZipFile(export / 'product-shop-seller.zip') as archive:
         check(archive.namelist() == ['product-shop-seller.csv'] and archive.read('product-shop-seller.csv').decode() == csv, 'Archive does not contain the article file')
     check(sftp.take() == [], 'Connected to the upload server without vendor/')
@@ -271,12 +271,12 @@ php_admin_flag log_errors on
     check(len(connections) == 1 and 'kex' in [e['event'] for e in found] and not any(e['event'] in ('service', 'auth', 'upload') for e in found), 'Changed key received the password: ' + json.dumps(found))
 
     # No secret in pages, logs, sessions or server events.
-    logs = ''.join(path.read_text(errors='replace') for path in [php_log, work / 'error.log', site / 'logs/ebay.log'] if path.exists())
+    logs = ''.join(path.read_text(errors='replace') for path in [php_log, work / 'error.log', site / 'logs/ebay-1.log'] if path.exists())
     logs += ''.join(path.read_text(errors='replace') for path in (site / 'session').glob('*'))
     key_file = (site / 'configs/mail-credentials.key').read_text().split()[1]
     for value in [SFTP_PASSWORD, key_file, account('ftpcredential')]:
         check(value not in '\n'.join(pages) and value not in logs, 'Secret in a page, log or session file')
-    check('Upload for account 1 successful' in (site / 'logs/ebay.log').read_text(), 'Upload result not logged')
+    check('Upload for account 1 successful' in (site / 'logs/ebay-1.log').read_text(), 'Upload result not logged')
     print(f'PASS: {checks} eBay article file and SFTP upload checks end to end with the real phpseclib of vendor/ (missing vendor/ reported, '
           'article file without it, key confirmation, upload after the key check on the same connection, changed key refused, no secrets)')
 finally:

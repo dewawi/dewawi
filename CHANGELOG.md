@@ -226,6 +226,11 @@ ersten Migration eröffnet.
   Tabelle `shopaccount` mit Zugangsdaten externer OpenCart-Shops (Host, Benutzer, Datenbankpasswort, Zugangsschlüssel)
   enthalten; kein Update hat sie entfernt. DEWAWI liest sie nicht mehr, der Datenbankexport enthält sie nicht. Betreiber
   löschen die Tabelle, wenn sie nicht mehr gebraucht wird, und ändern noch gültige Zugänge im Zielshop. <!-- betrieb -->
+- eBay › Protokoll: Jeder Mandant sieht nur noch sein eigenes eBay-Protokoll. Bisher schrieben alle Mandanten einer
+  Installation in dieselbe Datei `logs/ebay.log`, so dass Administratoren eines Mandanten Artikelnummern,
+  Fehlermeldungen und Upload-Ergebnisse anderer Mandanten lesen konnten. Neue Einträge stehen je Mandant in
+  `logs/ebay-<Nummer>.log`; die bisherige gemeinsame Datei wird nicht mehr angezeigt. Betreiber löschen
+  `logs/ebay.log`, wenn sie nicht mehr gebraucht wird.
 
 ### Datenbank und Migrationen
 

@@ -43,7 +43,9 @@ class Ebay_LogController extends Zend_Controller_Action
 		$params = $this->_helper->Params->getParams($toolbar, $options);
 
 		$logs = '';
-		$filePath = BASE_PATH.'/logs/ebay.log';
+		// Only the log of the current tenant; the shared file of earlier versions is no longer shown.
+		require_once BASE_PATH.'/library/eBay/ebay.php';
+		$filePath = eBay::logFile((int)$this->view->client['id']);
 		if(file_exists($filePath)) {
 			$data = file_get_contents($filePath);
 			$lines =  explode(PHP_EOL, $data);

@@ -17,7 +17,7 @@ class DEEC_eBay {
 	public function listItems(array $account, int $itemClientId) {
 		$userid = $account['userid'];
 		require_once($this->basePath.'/library/eBay/ebay.php');
-		$eBay = new eBay();
+		$eBay = new eBay((int)$account['clientid']);
 		$eBay->log('eBay cronjob gestartet');
 		$productIndex = $eBay->getProductIndex();
 		$productLines = $eBay->getProductLines($this->connection, $account, $itemClientId);
@@ -60,7 +60,7 @@ class DEEC_eBay {
 	 */
 	public function uploadFile(array $account): void {
 		require_once($this->basePath.'/library/eBay/ebay.php');
-		$eBay = new eBay();
+		$eBay = new eBay((int)$account['clientid']);
 		require_once(BASE_PATH.'/library/DEEC/Directory.php');
 		$Directory = new DEEC_Directory();
 		$productFileZip = 'product-'.$account['userid'].'.zip';

@@ -220,7 +220,7 @@ foreach ($invalid as $case => $value) {
 	}
 }
 check(EbaySyncController::$services === 0 && !class_exists('DEEC_eBay', false) && !class_exists('eBay', false) && !class_exists('phpseclib3\\Net\\SFTP', false) && EbaySyncFlash::$messages === [], 'Rejected request loaded the eBay service or SFTP client, or reported success');
-check([$listings(), $accounts(), $files()] === $before && !is_file($app . '/logs/ebay.log'), 'Rejected request changed listings, accounts, export files or logs');
+check([$listings(), $accounts(), $files()] === $before && !glob($app . '/logs/ebay*.log'), 'Rejected request changed listings, accounts, export files or logs');
 check(!str_contains(file_get_contents($work . '/general.log'), 'ebay-probe'), 'Injected account ID reached the database');
 
 // Authorized sync exports only the own account's own items and marks only its own listings.
@@ -234,7 +234,9 @@ check($state[1]['updated'] !== null && (int)$state[1]['updatedby'] === 42, 'Auth
 foreach ([2, 3, 4, 6] as $id) check($state[$id] === $before[1][$id], 'Sync changed another account: ' . $id);
 $csv = file_get_contents($app . '/files/ebay/7/0/7/product-own-seller.csv');
 check(str_contains($csv, 'OWN-101') && str_contains($csv, 'Own colour grün') && str_contains($csv, 'Own item Größe') && is_file($app . '/files/ebay/7/0/7/product-own-seller.zip'), 'Own item missing from the export');
-check(!preg_match('/FOREIGN|Foreign/', $csv) && !str_contains(file_get_contents($app . '/logs/ebay.log'), 'FOREIGN'), 'Foreign item data entered the own export or log');
+// The tenant's export writes only the tenant's own log file, which no other tenant's log page reads.
+check(array_map('basename', glob($app . '/logs/ebay*.log')) === ['ebay-7.log'], 'eBay export wrote another or the shared log file');
+check(!preg_match('/FOREIGN|Foreign/', $csv) && !str_contains(file_get_contents($app . '/logs/ebay-7.log'), 'FOREIGN'), 'Foreign item data entered the own export or log');
 $rows = array_map('str_getcsv', array_filter(explode("\n", $csv)));
 $line = array_values(array_filter($rows, static fn(array $row): bool => in_array('OWN-101', $row, true)))[0] ?? [];
 check(in_array('11.9', $line, true) && in_array('Own brand', $line, true), 'Own listing price or brand changed (foreign price rule or tax rate applied)');
@@ -265,7 +267,7 @@ check(\phpseclib3\Net\SFTP::$calls === [
 	['put', '203.0.113.1', '/store/product/product-own-seller.zip', $app . '/files/ebay/7/0/7/product-own-seller.zip'],
 	['disconnect', '203.0.113.1'],
 ] && EbaySyncFlash::$messages === ['MESSAGES_RECORDS_SUCCESFULLY_UPLOADED'], 'Authorized upload used other credentials or files');
-check(!preg_match('/secret|api-token/', file_get_contents($app . '/logs/ebay.log')), 'Upload log shows credentials');
+check(array_map('basename', glob($app . '/logs/ebay*.log')) === ['ebay-7.log'] && !preg_match('/secret|api-token/', file_get_contents($app . '/logs/ebay-7.log')), 'Upload log shows credentials or left the tenant file');
 check($accounts()[1]['uploaded'] !== null && (int)$accounts()[1]['uploadedby'] === 42, 'Authorized upload was not recorded');
 
 // A second own account keeps its separate export, listings and missing-file error.

@@ -373,11 +373,11 @@ php_admin_flag log_errors on
     collected = '\n'.join(pages)
     for value in secrets:
         check(value not in collected, 'Secret in a page')
-    logs = ''.join(path.read_text(errors='replace') for path in [php_log, work / 'error.log', site / 'logs/ebay.log'] if path.exists())
+    logs = ''.join(path.read_text(errors='replace') for path in [php_log, work / 'error.log', site / 'logs/ebay-1.log'] if path.exists())
     logs += ''.join(path.read_text(errors='replace') for path in (site / 'session').glob('*'))
     for value in secrets | {sealed}:
         check(value not in logs, 'Secret in a log or session file')
-    check('Upload for account 1' in (site / 'logs/ebay.log').read_text(), 'Upload results not logged')
+    check('Upload for account 1' in (site / 'logs/ebay-1.log').read_text(), 'Upload results not logged')
 
     # Browser: pages, focus order and layout at 1280 and 390 px.
     def section_browser():

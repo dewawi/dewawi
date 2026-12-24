@@ -23,7 +23,7 @@ function checkEbay(bool $condition, string $message): void
 	if (!$condition) throw new RuntimeException($message);
 }
 
-$eBay = new eBay();
+$eBay = new eBay(1);
 $row = static fn(string $title, string $value): string => $eBay->attributesHtml([['title' => $title, 'description' => $value]]);
 $cell = static function(string $html): string {
 	preg_match_all('#<td>(.*?)</td>#s', $html, $cells);

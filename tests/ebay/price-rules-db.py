@@ -41,7 +41,7 @@ $connection = mysqli_connect(null, 'root', '', 'site', 0, $argv[2]);
 mysqli_set_charset($connection, 'utf8mb4'); // as DEEC_eBay connects
 $account = ['id' => 3, 'clientid' => 1, 'userid' => 'fixture', 'locale' => 'de_DE', 'shippingpolicy' => 'Versand', 'paymentpolicy' => 'Zahlung', 'returnpolicy' => 'Rückgabe', 'measurementsystem' => 'Metric'];
 $lines = [];
-foreach ((new eBay())->getProductLines($connection, $account, 1) ?: [] as $line) $lines[$line[0]] = $line[46];
+foreach ((new eBay(1))->getProductLines($connection, $account, 1) ?: [] as $line) $lines[$line[0]] = $line[46];
 echo json_encode(['lines' => $lines]);
 '''
 

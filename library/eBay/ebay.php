@@ -4,6 +4,17 @@ require_once(__DIR__.'/../DEEC/HtmlSanitizer.php');
 
 // Feed generation of the eBay export; the upload is DEEC_Ebay_Sftp.
 class eBay {
+	private int $clientId;
+
+	// Each tenant has its own log file: the log names articles and accounts of the tenant.
+	public function __construct(int $clientId) {
+		if ($clientId <= 0) throw new InvalidArgumentException('eBay log needs a tenant');
+		$this->clientId = $clientId;
+	}
+
+	public static function logFile(int $clientId): string {
+		return BASE_PATH.'/logs/ebay-'.$clientId.'.log';
+	}
 
 	public function getProductIndex() {
 		//Set product feed index
@@ -589,7 +600,6 @@ class eBay {
 		);
 	}
 	public function log($message) {
-		$file = BASE_PATH.'/logs/ebay.log';
-		error_log(date("Y-m-d H:i:s").' '.$message." \n", 3, $file);
+		error_log(date("Y-m-d H:i:s").' '.$message." \n", 3, self::logFile($this->clientId));
 	}
 }

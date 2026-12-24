@@ -26,7 +26,7 @@ PROBE = r'''
 require $argv[1] . '/application/modules/items/services/BergcoldAttributes.php';
 require $argv[1] . '/library/eBay/ebay.php';
 $connection = mysqli_connect(null, 'root', '', 'site', 0, $argv[2]);
-echo json_encode(array_column((new eBay())->getAttributes($connection, (int)$argv[3]) ?: [], 'title'));
+echo json_encode(array_column((new eBay(1))->getAttributes($connection, (int)$argv[3]) ?: [], 'title'));
 '''
 
 site = Site()

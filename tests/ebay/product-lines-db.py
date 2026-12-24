@@ -43,9 +43,9 @@ $connection = mysqli_connect(null, 'root', '', 'site', 0, $argv[2]);
 mysqli_set_charset($connection, 'utf8mb4'); // as DEEC_eBay connects
 $account = ['id' => 3, 'clientid' => 1, 'userid' => 'fixture', 'locale' => 'de_DE', 'shippingpolicy' => 'Versand', 'paymentpolicy' => 'Zahlung', 'returnpolicy' => 'Rückgabe', 'measurementsystem' => 'Metric'];
 $lines = [];
-foreach ((new eBay())->getProductLines($connection, $account, 1) ?: [] as $line) $lines[$line[0]] = ['text' => $line[3], 'price' => $line[46], 'vat' => $line[48], 'brand' => $line[51] ?? null];
+foreach ((new eBay(1))->getProductLines($connection, $account, 1) ?: [] as $line) $lines[$line[0]] = ['text' => $line[3], 'price' => $line[46], 'vat' => $line[48], 'brand' => $line[51] ?? null];
 $listed = mysqli_fetch_all(mysqli_query($connection, 'SELECT i.sku, e.listedby FROM ebaylisting e JOIN item i ON i.id = e.itemid ORDER BY e.id'), MYSQLI_ASSOC);
-echo json_encode(['lines' => $lines, 'listed' => array_column($listed, 'listedby', 'sku'), 'log' => (string)@file_get_contents(BASE_PATH . '/logs/ebay.log')]);
+echo json_encode(['lines' => $lines, 'listed' => array_column($listed, 'listedby', 'sku'), 'log' => (string)@file_get_contents(BASE_PATH . '/logs/ebay-1.log'), 'shared' => is_file(BASE_PATH . '/logs/ebay.log'), 'files' => array_map('basename', glob(BASE_PATH . '/logs/ebay*.log'))]);
 '''
 
 site = Site()
@@ -79,6 +79,8 @@ INSERT INTO itematr (parentid, itemid, atrsetid, title, description, ordering, c
     check(lines['CH-5']['brand'] == 'Fixture Maker' and lines['CH-9']['brand'] is None, 'Brand of another item in the offer: %s' % lines)
     check((lines['CH-5']['price'], float(lines['CH-5']['vat'])) == (119, 19) and (lines['CH-9']['price'], float(lines['CH-9']['vat'])) == (107, 7) and (lines['CH-0']['price'], float(lines['CH-0']['vat'])) == (100, 0), 'Offer price not taxed with its own rate: %s' % lines)
     check(result['listed'] == {'CH-5': '1', 'CH-9': '1', 'CH-12': '0', 'CH-15': '0', 'K<b>&1': '1', 'CH-0': '1'}, 'Listing state of items without tax rate: %s' % result['listed'])
+    # The tenant's own log file only; nothing goes into the shared file of earlier versions.
+    check(not result['shared'] and result['files'] == ['ebay-1.log'], 'eBay log not written to the tenant file: %s' % result['files'])
     check('Error: no tax rate set for: CH-12' in result['log'] and 'Error: no tax rate set for: CH-15' in result['log'], 'Item without tax rate not named in the eBay log: %s' % result['log'])
     check('<td>Bauform</td><td>&lt;b&gt;Kompakt&lt;/b&gt;</td>' in lines['CH-5']['text'] and 'Bauform' not in lines['CH-9']['text'], 'Attributes not as text in their own offer: %s' % lines['CH-5'])
     offer = lines['CH-5']['text']
