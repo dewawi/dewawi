@@ -3,7 +3,10 @@
 and plugin chain (ACL, CSRF, tenant). A transfer books an outflow at the source and an inflow at the target warehouse that
 refer to each other; it needs a target of the tenant other than the source, keeps what was entered when refused, cannot
 be changed in item, warehouse, quantity, kind or reason nor copied, keeps the date of both halves equal and is deleted as
-a whole. Ordinary bookings work as before. Synthetic data only; nothing leaves the loopback."""
+a whole. Ordinary bookings work as before. No booking, change, copy, deletion, transfer or delivery of a reservation
+takes the stock of a warehouse below zero and the refusal names item, warehouse, stock and shortage; only a correction
+with a comment by a user who may edit the stock ledger may. The stock of another tenant counts for nothing. Synthetic
+data only; nothing leaves the loopback."""
 import base64
 import importlib.util
 import grp
@@ -83,7 +86,7 @@ try:
         return json.loads(result.stdout or 'null')
 
     # Tenant 1 with the warehouses Nord and Süd and two items with 10 and 5 in Nord; the foreign tenant 2 with its own warehouse.
-    # Emil (2001) may work with items and the stock ledger.
+    # Emil (2001) may work with items and edit the stock ledger, Karl (2002) may book but not edit the stock ledger.
     hashed = subprocess.run(['php', '-r', 'echo password_hash($argv[1], PASSWORD_DEFAULT);', '--', PASSWORD], check=True, capture_output=True, text=True).stdout
     seed = php(r'''
 $db->query("SET SESSION sql_mode = ''");
@@ -91,10 +94,12 @@ foreach (['permission', 'user', 'warehouse'] as $table) $db->query('DELETE FROM 
 $db->query("INSERT INTO client (id, parentid, company, deleted) VALUES (2, 0, 'Fremder Mandant', 0)");
 $db->query("INSERT INTO config (id, timezone, language, clientid) VALUES (2, 'Europe/Berlin', 'de_DE', 2)");
 $all = ['view', 'add', 'edit', 'delete'];
-$row('user', ['id' => 2001, 'username' => 'lb-emil', 'password' => HASH, 'name' => 'Emil Test', 'email' => 'emil@firma.test', 'admin' => 0, 'clientid' => 1, 'activated' => 1, 'deleted' => 0]);
-$row('permission', ['userid' => 2001, 'clientid' => 1, 'deleted' => 0, 'default' => json_encode(['index' => ['view']]), 'items' => json_encode(['item' => $all, 'ledger' => $all])]);
+foreach ([2001 => ['emil', $all], 2002 => ['karl', ['view', 'add', 'delete']]] as $id => [$name, $ledger]) {
+	$row('user', ['id' => $id, 'username' => 'lb-' . $name, 'password' => HASH, 'name' => ucfirst($name) . ' Test', 'email' => $name . '@firma.test', 'admin' => 0, 'clientid' => 1, 'activated' => 1, 'deleted' => 0]);
+	$row('permission', ['userid' => $id, 'clientid' => 1, 'deleted' => 0, 'default' => json_encode(['index' => ['view']]), 'items' => json_encode(['item' => $all, 'ledger' => $ledger, 'stockplanning' => $all])]);
+}
 $ids = [];
-foreach (['north' => [1, 'NORD', 'Lager Nord', 1], 'south' => [1, 'SUED', 'Lager Süd', 0], 'foreign' => [2, 'FREMD', 'Fremdes Lager', 1]] as $key => [$client, $code, $title, $default]) {
+foreach (['north' => [1, 'NORD', 'Nord', 1], 'south' => [1, 'SUED', 'Süd', 0], 'foreign' => [2, 'FREMD', 'Fremdes Lager', 1]] as $key => [$client, $code, $title, $default]) {
 	$ids[$key] = $row('warehouse', ['code' => $code, 'title' => $title, 'default' => $default, 'clientid' => $client, 'activated' => 1, 'deleted' => 0]);
 }
 $ids['item'] = $row('item', ['sku' => 'LB-1', 'title' => 'Verdichter LB', 'clientid' => 1, 'deleted' => 0]);
@@ -217,16 +222,16 @@ php_admin_flag log_errors on
     status, _, body = emil.request('GET', '/items/ledger/add/reason/transfer')
     check(status == 200 and 'name="targetwarehouseid"' in body, f'add page: {status}')
     target_select = re.search(r'<select[^>]*name="targetwarehouseid".*?</select>', body, re.S).group(0)
-    check('Lager Süd' in target_select and 'Fremdes Lager' not in target_select, 'target warehouses: ' + target_select)
+    check('>Süd<' in target_select and 'Fremdes Lager' not in target_select, 'target warehouses: ' + target_select)
     csrf = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', body).group(1)
 
-    def book(fields, positions):
+    def book(fields, positions, session=None):
         sent = {'_csrf': csrf, 'ledgerdate': '2026-12-24 09:30:00', 'comment': 'Umlagerung Test', **fields}
         for index, (item_id, quantity) in enumerate(positions):
             sent[f'positions[{index}][itemid]'] = str(item_id)
             sent[f'positions[{index}][sku]'] = ''
             sent[f'positions[{index}][quantity]'] = quantity
-        return emil.request('POST', '/items/ledger/add', sent)
+        return (session or emil).request('POST', '/items/ledger/add', sent)
 
     # Refused transfers book nothing and keep the form with what was entered: no target, the source as target, a foreign target.
     before, before_stock = ledger(), stock()
@@ -302,6 +307,84 @@ php_admin_flag log_errors on
     check(json.loads(body).get('ok') is True and stock()[(item, north)] == 6.0, f'copy of an ordinary booking: {body[:200]} {stock()}')
     status, _, body = emil.request('POST', '/items/ledger/delete', {'ids[]': str(booked), '_delete_json': '1'}, xhr(csrf))
     check(json.loads(body).get('deletedIds') == [booked] and stock()[(item, north)] == 8.0, f'delete an ordinary booking: {body[:200]} {stock()}')
+
+    # Below zero only by a correction with a comment by a user who may edit the stock ledger. The stock of another tenant
+    # for the same item and warehouse ids counts for nothing and stays as it is.
+    sql(f"INSERT INTO itemstock (itemid, warehouseid, quantity, reserved, incoming, clientid, deleted) VALUES ({item}, {north}, 100, 0, 0, 2, 0)")
+    karl = login('lb-karl')
+    check(stock()[(item, north)] == 8.0, f'stock before the checks: {stock()}')
+    short = lambda available, missing, hint=False: f'Der Bestand reicht nicht: LB-1 im Lager Nord, verfügbar {available}, es fehlen {missing}.' + (' Eine Korrektur unter 0 braucht einen Kommentar.' if hint else '')
+
+    def refused(status, body, message, what):
+        check(status == 200 and message in text(body), f'{what}: {status} {text(body)[-400:]}')
+
+    count = len(ledger())
+    status, _, body = book({'reason': 'delivery', 'type': 'outflow', 'warehouseid': str(north), 'comment': 'Lieferung'}, [(item, '9')])
+    refused(status, body, short('8', '1'), 'delivery beyond the stock')
+    status, _, body = book({'reason': 'correction', 'type': 'outflow', 'warehouseid': str(north), 'comment': ' '}, [(item, '9')])
+    refused(status, body, short('8', '1', True), 'correction below zero without a comment')
+    csrf = token(karl, '/items/ledger/add')
+    status, _, body = book({'reason': 'correction', 'type': 'outflow', 'warehouseid': str(north), 'comment': 'Zählfehler'}, [(item, '9')], karl)
+    refused(status, body, short('8', '1'), 'correction below zero without the right to edit the stock ledger')
+    check(len(ledger()) == count and stock()[(item, north)] == 8.0, 'a refused booking changed the stock')
+    csrf = token(emil, '/items/ledger/add')
+    status, _, body = book({'reason': 'correction', 'type': 'outflow', 'warehouseid': str(north), 'comment': 'Zählfehler'}, [(item, '9')])
+    check(status == 302 and stock()[(item, north)] == -1.0, f'correction below zero: {status} {stock()}')
+    status, _, body = book({'reason': 'scrap', 'type': 'outflow', 'warehouseid': str(north), 'comment': 'Ausschuss'}, [(item, '0,5')])
+    refused(status, body, short('0', '0,5'), 'outflow from a negative stock')
+    status, _, body = book({'reason': 'correction', 'type': 'outflow', 'warehouseid': str(foreign), 'comment': 'Zählfehler'}, [(item, '1')])
+    check(status >= 400 and stock()[(item, north)] == -1.0, f'correction in a foreign warehouse: {status}')
+    check(sql(f'SELECT quantity FROM itemstock WHERE clientid = 2') == '100.0000', 'the stock of the foreign tenant changed')
+    status, _, _ = book({'reason': 'receipt', 'type': 'inflow', 'warehouseid': str(north), 'comment': 'Eingang'}, [(item, '6')])
+    receipt = int(ledger()[-1][0])
+    check(status == 302 and stock()[(item, north)] == 5.0, f'receipt into a negative stock: {status} {stock()}')
+
+    # Edits book the difference: down to zero, not below; the refusal comes back to the field.
+    csrf = token(emil, f'/items/ledger/edit/id/{receipt}')
+    status, _, body = emil.request('POST', f'/items/ledger/edit/id/{receipt}', {'quantity': '1'}, xhr(csrf))
+    check(json.loads(body).get('ok') is True and stock()[(item, north)] == 0.0, f'edit the receipt down to zero: {body[:300]} {stock()}')
+    status, _, body = emil.request('POST', f'/items/ledger/edit/id/{receipt}', {'quantity': '0,5'}, xhr(csrf))
+    answer = json.loads(body)
+    check(answer.get('ok') is False and answer.get('message') == short('0', '0,5'), f'edit the receipt below zero: {body[:300]}')
+    check(sql(f'SELECT quantity FROM ledger WHERE id = {receipt}') == '1.0000' and stock()[(item, north)] == 0.0, 'a refused edit changed the booking or the stock')
+    sql('UPDATE ledger SET locked = 0, lockedtime = NULL')
+
+    # Deleting the receipt does not take the stock below zero.
+    status, _, body = emil.request('POST', '/items/ledger/delete', {'ids[]': str(receipt), '_delete_json': '1'}, xhr(csrf))
+    answer = json.loads(body)
+    check(answer.get('ok') is False and answer.get('blockedReasons', {}).get(str(receipt)) == short('0', '1'), f'delete a receipt the stock no longer holds: {body[:300]}')
+    check(ledger()[-1][10] == '0' and stock()[(item, north)] == 0.0, 'a refused deletion changed the stock')
+
+    # A transfer takes no more than the source holds, and is not deleted once its target no longer holds it.
+    status, _, body = book({'reason': 'transfer', 'warehouseid': str(north), 'targetwarehouseid': str(south)}, [(item, '3')])
+    refused(status, body, short('0', '3'), 'transfer beyond the stock')
+    book({'reason': 'receipt', 'type': 'inflow', 'warehouseid': str(north), 'comment': 'Eingang'}, [(item, '5')])
+    book({'reason': 'transfer', 'warehouseid': str(north), 'targetwarehouseid': str(south)}, [(item, '4')])
+    out_id, in_id = int(ledger()[-2][0]), int(ledger()[-1][0])
+    book({'reason': 'delivery', 'type': 'outflow', 'warehouseid': str(south), 'comment': 'Lieferung'}, [(item, '3')])
+    check(stock()[(item, north)] == 1.0 and stock()[(item, south)] == 1.0, f'stock before deleting the transfer: {stock()}')
+    status, _, body = emil.request('POST', f'/items/ledger/copy/id/{ledger()[-1][0]}', {}, xhr(csrf))
+    check(json.loads(body).get('ok') is False and 'im Lager Süd, verfügbar 1, es fehlen 2.' in json.loads(body).get('message', ''), f'copy of an outflow beyond the stock: {body[:300]}')
+    status, _, body = emil.request('POST', '/items/ledger/delete', {'ids[]': str(out_id), '_delete_json': '1'}, xhr(csrf))
+    answer = json.loads(body)
+    check(answer.get('ok') is False and not answer.get('deletedIds') and 'im Lager Süd, verfügbar 1, es fehlen 3.' in ' '.join(answer.get('blockedReasons', {}).values()), f'delete a used transfer: {body[:400]}')
+    rows = {int(row[0]): row for row in ledger()}
+    check(rows[out_id][10] == rows[in_id][10] == '0' and stock()[(item, south)] == 1.0, 'a half of a used transfer was deleted')
+
+    # Delivering a reservation takes no more than the stock holds, also when the reservation may overbook; the refusal says
+    # what makes the way free.
+    reservation = int(php(r"""$db->insert('stockplanning', ['type' => 'reservation', 'itemid' => ITEM, 'warehouseid' => NORTH, 'quantity' => 5, 'planningdate' => '2026-12-24', 'status' => 'planned', 'allowoverbooking' => 1, 'clientid' => 1, 'deleted' => 0]); echo (int)$db->lastInsertId();""".replace('ITEM', str(item)).replace('NORTH', str(north))))
+    status, _, body = emil.request('POST', f'/items/stockplanning/apply/id/{reservation}', {'operation': 'fulfill', 'quantity': '2', 'ledgerdate': '2026-12-24'}, xhr(csrf))
+    check(json.loads(body).get('ok') is False and json.loads(body).get('message') == 'Der Bestand reicht für diese Auslieferung nicht: LB-1 im Lager Nord, verfügbar 1, es fehlen 1. Buchen Sie zuerst einen Zugang oder eine Korrektur mit Kommentar.', f'deliver an overbookable reservation beyond the stock: {body[:300]}')
+    check(stock()[(item, north)] == 1.0 and sql(f'SELECT fulfilled FROM stockplanning WHERE id = {reservation}') == '0.0000', 'a refused delivery changed the stock or the reservation')
+    status, _, body = emil.request('POST', f'/items/stockplanning/apply/id/{reservation}', {'operation': 'fulfill', 'quantity': '1', 'ledgerdate': '2026-12-24'}, xhr(csrf))
+    check(json.loads(body).get('ok') is True and stock()[(item, north)] == 0.0, f'deliver a reservation from the stock: {body[:300]} {stock()}')
+
+    # English text of the refusal.
+    check(emil.request('POST', '/users/user/language', {'language': 'en_US'}, xhr(csrf))[0] == 200, 'language change refused')
+    status, _, body = book({'reason': 'delivery', 'type': 'outflow', 'warehouseid': str(north)}, [(item, '1')])
+    refused(status, body, 'Not enough stock: LB-1 in warehouse Nord, available 0, short by 1.', 'English refusal')
+    check(emil.request('POST', '/users/user/language', {'language': 'de_DE'}, xhr(csrf))[0] == 200, 'language change refused')
 
     # The form on a phone and on a desktop: a transfer asks for the target instead of the kind.
     spec = importlib.util.spec_from_file_location('ledger_browser', root / 'tests/site/accessibility-http.py')

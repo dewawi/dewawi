@@ -183,7 +183,7 @@ class Items_StockplanningController extends DEEC_Controller_Action
 		} catch(Throwable $exception) {
 			return $this->_helper->json([
 				'ok' => false,
-				'message' => $this->view->translate($exception->getMessage()),
+				'message' => $exception instanceof Items_Service_StockError ? $exception->text($this->view) : $this->view->translate($exception->getMessage()),
 			]);
 		}
 	}

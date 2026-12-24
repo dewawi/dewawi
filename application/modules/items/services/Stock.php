@@ -54,24 +54,66 @@ class Items_Service_Stock
 
 	public function apply(array $ledger): void
 	{
-		$quantity = $this->getSignedQuantity($ledger);
-
-		$this->_stockDb->changeQuantity(
-			(int)$ledger['itemid'],
-			(int)$ledger['warehouseid'],
-			$quantity
-		);
+		$this->change($ledger, $this->getSignedQuantity($ledger), $ledger);
 	}
 
-	public function revert(array $ledger): void
+	// Takes a booking back; $context is the booking that causes it (an edit) if not the booking itself (a deletion).
+	public function revert(array $ledger, ?array $context = null): void
 	{
-		$quantity = -$this->getSignedQuantity($ledger);
+		$this->change($ledger, -$this->getSignedQuantity($ledger), $context ?? $ledger);
+	}
 
-		$this->_stockDb->changeQuantity(
-			(int)$ledger['itemid'],
-			(int)$ledger['warehouseid'],
-			$quantity
-		);
+	// An edited booking: one change of its stock while item and warehouse stay, else taken back from the old and booked to the new.
+	public function replace(array $old, array $new): void
+	{
+		if((int)$old['itemid'] !== (int)$new['itemid'] || (int)$old['warehouseid'] !== (int)$new['warehouseid']) {
+			$this->revert($old, $new);
+			$this->apply($new);
+			return;
+		}
+		$this->change($new, $this->getSignedQuantity($new) - $this->getSignedQuantity($old), $new);
+	}
+
+	// Refuses taking $ledger back when that would leave too little stock (see check()).
+	public function assertRevertable(array $ledger): void
+	{
+		$this->check($ledger, -$this->getSignedQuantity($ledger), $ledger);
+	}
+
+	protected function change(array $ledger, float $delta, array $context): void
+	{
+		$this->check($ledger, $delta, $context);
+		$this->_stockDb->changeQuantity((int)$ledger['itemid'], (int)$ledger['warehouseid'], $delta);
+	}
+
+	/**
+	 * Stock never goes below zero, except by a correction with a comment of a user who may edit the stock ledger. The stock
+	 * row of item and warehouse is locked before it is read, so bookings of the same stock check one after another; the
+	 * lock lasts until the transaction of the booking ends.
+	 */
+	protected function check(array $ledger, float $delta, array $context): void
+	{
+		if($delta >= 0) return;
+		$itemId = (int)$ledger['itemid'];
+		$warehouseId = (int)$ledger['warehouseid'];
+		$available = $this->_stockDb->lockPlanningScope($itemId, $warehouseId);
+		if(round($available + $delta, 4) >= 0) return;
+
+		$correction = ($context['reason'] ?? '') === 'correction';
+		$permitted = (new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'ledger', 'edit');
+		$commented = trim((string)($context['comment'] ?? '')) !== '';
+		if($correction && $permitted && $commented) return;
+
+		$item = $this->_itemDb->getById($itemId);
+		$warehouse = (new Application_Model_DbTable_Warehouse())->setClientId($this->_itemDb->getClientId())->getById($warehouseId);
+		// Delivering a reservation may overbook the reservation, never the stock: the text says what makes the way free.
+		$delivery = ($context['referencemodule'] ?? '') === 'items' && ($context['referencetype'] ?? '') === 'stockplanning';
+		throw new Items_Service_StockError($delivery ? 'ITEMS_STOCK_INSUFFICIENT_DELIVERY' : ($correction && $permitted ? 'ITEMS_STOCK_INSUFFICIENT_COMMENT' : 'ITEMS_STOCK_INSUFFICIENT'), [
+			(string)($item['sku'] ?? $itemId),
+			(string)($warehouse['title'] ?? $warehouseId),
+			max(0.0, $available),
+			round(-$delta - max(0.0, $available), 4),
+		]);
 	}
 
 	protected function findItem(array $data): array

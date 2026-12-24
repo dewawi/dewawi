@@ -23,4 +23,7 @@
 	'ITEMS_STOCK_STATUS_NEGATIVE' => 'Negative stock',
 	'ITEMS_WAREHOUSE_CODE' => 'Warehouse code',
 	'STOCK' => 'Stock',
+	'ITEMS_STOCK_INSUFFICIENT' => 'Not enough stock: %1$s in warehouse %2$s, available %3$s, short by %4$s.',
+	'ITEMS_STOCK_INSUFFICIENT_COMMENT' => 'Not enough stock: %1$s in warehouse %2$s, available %3$s, short by %4$s. A correction below 0 needs a comment.',
+	'ITEMS_STOCK_INSUFFICIENT_DELIVERY' => 'Not enough stock for this delivery: %1$s in warehouse %2$s, available %3$s, short by %4$s. Book a receipt or a correction with a comment first.',
 );

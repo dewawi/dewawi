@@ -23,4 +23,7 @@
 	'ITEMS_STOCK_STATUS_NEGATIVE' => 'Negativer Bestand',
 	'ITEMS_WAREHOUSE_CODE' => 'Lagercode',
 	'STOCK' => 'Lagerbestand',
+	'ITEMS_STOCK_INSUFFICIENT' => 'Der Bestand reicht nicht: %1$s im Lager %2$s, verfügbar %3$s, es fehlen %4$s.',
+	'ITEMS_STOCK_INSUFFICIENT_COMMENT' => 'Der Bestand reicht nicht: %1$s im Lager %2$s, verfügbar %3$s, es fehlen %4$s. Eine Korrektur unter 0 braucht einen Kommentar.',
+	'ITEMS_STOCK_INSUFFICIENT_DELIVERY' => 'Der Bestand reicht für diese Auslieferung nicht: %1$s im Lager %2$s, verfügbar %3$s, es fehlen %4$s. Buchen Sie zuerst einen Zugang oder eine Korrektur mit Kommentar.',
 );

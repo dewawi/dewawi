@@ -90,7 +90,8 @@ class Items_Model_DbTable_Itemstock extends DEEC_Model_DbTable_Entity
 		]);
 	}
 
-	public function lockPlanningScope(int $itemId, int $warehouseId): void
+	// Locks the stock row of item and warehouse until the transaction ends (creating it with 0) and returns its quantity.
+	public function lockPlanningScope(int $itemId, int $warehouseId): float
 	{
 		$user = Zend_Registry::get('User');
 		$this->getAdapter()->query(
@@ -107,7 +108,7 @@ class Items_Model_DbTable_Itemstock extends DEEC_Model_DbTable_Entity
 			]
 		);
 
-		$this->fetchRow(
+		$row = $this->fetchRow(
 			$this->select()
 				->where('itemid = ?', $itemId)
 				->where('warehouseid = ?', $warehouseId)
@@ -115,6 +116,8 @@ class Items_Model_DbTable_Itemstock extends DEEC_Model_DbTable_Entity
 				->limit(1)
 				->forUpdate(true)
 		);
+
+		return $row ? (float)$row['quantity'] : 0.0;
 	}
 
 	public function getByItemWarehouse(int $itemId, int $warehouseId): array

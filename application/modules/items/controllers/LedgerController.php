@@ -312,14 +312,13 @@ class Items_LedgerController extends DEEC_Controller_Action
 		}
 
 		$stock = $this->getStockService();
-
-		if($this->isStockBookingComplete($oldRow)) {
-			$stock->revert($oldRow);
-		}
-
-		if($this->isStockBookingComplete($newRow)) {
-			$stock->apply($newRow);
-		}
+		$this->withPublicErrors(function() use ($stock, $oldRow, $newRow): void {
+			$old = $this->isStockBookingComplete($oldRow);
+			$new = $this->isStockBookingComplete($newRow);
+			if($old && $new) $stock->replace($oldRow, $newRow);
+			elseif($old) $stock->revert($oldRow, $newRow);
+			elseif($new) $stock->apply($newRow);
+		});
 	}
 
 	protected function isStockBookingComplete(array $row): bool
@@ -370,13 +369,27 @@ class Items_LedgerController extends DEEC_Controller_Action
 
 	protected function getDeleteBlockReason(array $row): ?string
 	{
-		$reason = parent::getDeleteBlockReason($row);
+		$reason = $this->getBookingDeleteBlockReason($row);
 		$counterpart = Items_Model_DbTable_Ledger::counterpartId($row);
 		if($reason !== null || $counterpart <= 0) return $reason;
 
 		// Once the other half is deleted it no longer counts; until then both halves can only go together.
 		$other = $this->getDb()->getById($counterpart);
-		return $other ? parent::getDeleteBlockReason($other) : null;
+		return $other ? $this->getBookingDeleteBlockReason($other) : null;
+	}
+
+	// Also refused: taking back a receipt the stock no longer holds.
+	protected function getBookingDeleteBlockReason(array $row): ?string
+	{
+		$reason = parent::getDeleteBlockReason($row);
+		if($reason !== null || !$this->isStockBookingComplete($row)) return $reason;
+		try {
+			$this->getStockService()->assertRevertable($row);
+		} catch(Items_Service_StockError $error) {
+			return $this->translateError($error);
+		}
+
+		return null;
 	}
 
 	protected function afterDelete(
@@ -412,6 +425,6 @@ class Items_LedgerController extends DEEC_Controller_Action
 
 	protected function translateError(Items_Service_StockError $error): string
 	{
-		return (string)$this->view->translate($error->getMessage(), ...$error->args);
+		return $error->text($this->view);
 	}
 }

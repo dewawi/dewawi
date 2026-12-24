@@ -61,6 +61,12 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Lagerbewegungen: Der Bestand eines Lagers fällt durch Buchen, Ändern, Kopieren, Löschen, Umlagern oder das
+  Ausliefern einer Reservierung nicht mehr unter 0; die Meldung nennt Artikel, Lager, verfügbaren Bestand und
+  Fehlmenge. Unter 0 buchen darf nur eine Korrektur mit Kommentar, und nur wer das Recht „Lagerbuch bearbeiten“ hat;
+  dieses Recht wirkt damit erstmals und gehört wie bisher zu den Standardrechten neuer Benutzer. Eine Reservierung,
+  die überbuchen darf, liefert ebenfalls nur aus, was am Lager ist; die Meldung nennt dann den Weg über einen Zugang
+  oder eine Korrektur mit Kommentar. Bereits negative Bestände bleiben stehen und lassen sich durch Zugänge ausgleichen.
 - E-Mail: In der Nachrichtenliste auf dem Smartphone stehen Absender und Uhrzeit in einer Zeile, die Absenderadresse gekürzt
   daneben; jede Nachricht braucht dadurch weniger Platz. Seitlich verschiebbare Filterleisten zeigen am Rand einen
   Schatten, solange dort weitere Filter folgen.
