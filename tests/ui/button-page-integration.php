@@ -56,11 +56,13 @@ class ButtonPageReadAdapter extends Zend_Db_Adapter_Pdo_Mysql
 		// the stock of each item in the item list, does not make the query a sum.
 		if (preg_match('/\bSUM\s*\(/i', preg_replace('/\(\s*SELECT\b.*?\)\s+AS\b/is', '', $text)) && !($this->dense && $table === 'itemstock')) $rows = [['total' => 0]];
 		return new class($rows) {
+			private int $next = 0;
 			public function __construct(private array $rows) {}
 			// Zend_Db_Select::query() sets the fetch mode of the statement, as for the active sites of the website check.
 			public function setFetchMode($mode) { return true; }
 			public function fetchAll($mode = null) { return $this->rows; }
-			public function fetch($mode = null) { return $this->rows[0] ?? false; }
+			// Each call returns the next row, as PDO does, so loops such as fetchPairs() end; FETCH_NUM gets numeric keys.
+			public function fetch($mode = null) { $row = $this->rows[$this->next++] ?? false; return $row !== false && $mode === Zend_Db::FETCH_NUM ? array_values($row) : $row; }
 			public function fetchColumn($column = 0) { return isset($this->rows[0]) ? (array_values($this->rows[0])[$column] ?? false) : false; }
 		};
 	}
