@@ -193,6 +193,8 @@
 	'ITEMS_BULK_EDIT' => 'Bulk edit',
 	'ITEMS_BULK_KEEP' => 'unchanged',
 	'ITEMS_BULK_DATE_SET' => 'Set date',
+	'ITEMS_BULK_ARCHIVE_ON' => 'publish',
+	'ITEMS_BULK_ARCHIVE_OFF' => 'do not publish',
 	'ITEMS_BULK_DATE_CLEAR' => 'Remove date',
 	'ITEMS_BULK_DATE' => 'New end-of-sale date',
 	'ITEMS_BULK_SCOPE' => 'Items',

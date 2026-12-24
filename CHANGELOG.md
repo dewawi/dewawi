@@ -43,11 +43,11 @@ ersten Migration eröffnet.
   ZIP-Datei wird mit dem Grund abgelehnt, bearbeitet wird die Excel-Datei. In der Artikelliste exportiert *Exportieren*
   die ausgewählten Artikel oder alle Treffer des Filters samt Varianten. In Dateien des Produktdatenexports bleiben
   `#Platzhalter#` als gespeicherter Text stehen ([docs/product-data/README.md](docs/product-data/README.md#wieder-einlesen)).
-- Artikelliste: *Sammelbearbeitung* ändert Produktstatus, Auslaufdatum, Marke und Baureihe für die ausgewählten
-  Artikel oder alle Treffer des Filters, bis zu 500 auf einmal. Die Vorschau zeigt jede Änderung mit altem und
-  neuem Wert, dazu die übersprungenen Artikel (gerade in Bearbeitung, Varianten bei Marke und Baureihe); gespeichert
-  wird nur die gezeigte Vorschau. Hat sich ein Artikel seither geändert, wird nichts gespeichert. Varianten
-  übernehmen Marke und Baureihe vom Hauptartikel; Statuswechsel erscheinen im Statusprotokoll.
+- Artikelliste: *Sammelbearbeitung* ändert Produktstatus, Auslaufdatum, Archivseite, Marke und Baureihe für die
+  ausgewählten Artikel oder alle Treffer des Filters, bis zu 500 auf einmal. Die Vorschau zeigt jede Änderung mit
+  altem und neuem Wert, dazu die übersprungenen Artikel (gerade in Bearbeitung, Varianten bei Marke und Baureihe);
+  gespeichert wird nur die gezeigte Vorschau. Hat sich ein Artikel seither geändert, wird nichts gespeichert.
+  Varianten übernehmen Marke und Baureihe vom Hauptartikel; Statuswechsel erscheinen im Statusprotokoll.
 - Vorgänge, Belege und Aufgaben: Der Abschnitt *Offene E-Mails im Vorgang* nennt die anderen Belege des Vorgangs mit
   offenen E-Mails, jeweils mit ihrer Anzahl und der Dringlichkeit der dringendsten. Belege und Aufgaben nennen dort auch
   ihren Vorgang. Gezählt wird nur, was der Benutzer lesen darf; Betreff und Absender stehen nur beim jeweiligen

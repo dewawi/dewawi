@@ -561,7 +561,7 @@ try:
                 return {selected: d.querySelector('[name=bulk-scope][value=ids]').checked, label: d.querySelector('[data-item-bulk-selected]').textContent,
                     date: d.querySelector('[name=bulk-discontinuedate]').closest('.dw-field').offsetParent === null};""")
             verify(opened["selected"] and opened["label"] == "Ausgewählte Artikel (1)" and opened["date"], f"Bulk dialog at {width}px: {opened}")
-            driver.execute("var d = document.querySelector('#itemBulkEdit'); var f = d.querySelector('[name=bulk-lifecycle]'); f.value = arguments[0]; f.dispatchEvent(new Event('change', {bubbles: true})); d.querySelector('[data-item-bulk-preview-button]').click();", ["active" if width == 1280 else "archived"])
+            driver.execute("var d = document.querySelector('#itemBulkEdit'); var f = d.querySelector('[name=bulk-lifecycle]'); f.value = arguments[0]; f.dispatchEvent(new Event('change', {bubbles: true})); d.querySelector('[name=bulk-archivepublic]').value = arguments[1]; d.querySelector('[data-item-bulk-preview-button]').click();", ["active" if width == 1280 else "archived", "1" if width == 1280 else ""])
             driver.wait("return document.querySelector('[data-item-bulk-changes]').offsetParent !== null", 10)
             shown = driver.execute("""var d = document.querySelector('#itemBulkEdit'), r = d.getBoundingClientRect();
                 return {rows: d.querySelectorAll('[data-item-bulk-changes] tbody tr').length, text: d.querySelector('[data-item-bulk-changes]').innerText, apply: d.querySelector('[data-item-bulk-apply]').offsetParent !== null,
@@ -571,12 +571,13 @@ try:
             if shots:
                 shots.mkdir(parents=True, exist_ok=True)
                 (shots / f"bulk-edit-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
-            verify(shown["rows"] == 1 and ("Produktstatus: Auslaufend → Aktiv" if width == 1280 else "Produktstatus: Aktiv → Archiviert") in shown["text"] and shown["apply"] and shown["inside"] and shown["overflow"] <= 1 and shown["page"] <= 1
+            verify(shown["rows"] == 1 and ("Produktstatus: Auslaufend → Aktiv" if width == 1280 else "Produktstatus: Aktiv → Archiviert") in shown["text"]
+                and (("Archivseite im Shop veröffentlichen: nicht veröffentlichen → veröffentlichen" in shown["text"]) == (width == 1280)) and shown["apply"] and shown["inside"] and shown["overflow"] <= 1 and shown["page"] <= 1
                 and not shown["errors"] and shown["labelled"] and not shown["raw"], f"Bulk preview at {width}px: {shown}")
             if width == 1280:
                 driver.execute("document.querySelector('[data-item-bulk-apply]').click();")
                 driver.wait("var d = document.querySelector('#itemBulkEdit'); return (!d || getComputedStyle(d).display === 'none') && /1 Artikel geändert/.test(document.body.innerText)", 10)
-                verify(sql(f"SELECT lifecycle FROM item WHERE id = {first}") == "active" and sql(f"SELECT lifecycle FROM item WHERE id = {second}") == "phasing_out", "The dialog did not apply exactly its preview")
+                verify(sql(f"SELECT CONCAT(lifecycle, archivepublic) FROM item WHERE id = {first}") == "active1" and sql(f"SELECT CONCAT(lifecycle, archivepublic) FROM item WHERE id = {second}") == "phasing_out0", "The dialog did not apply exactly its preview")
                 # The refreshed list offers the next bulk edit right away.
                 driver.wait("return !!document.querySelector('#itemBulkEdit') && !!document.querySelector('[data-action=bulkedit]')", 10)
                 driver.execute("document.querySelector('[data-action=bulkedit]').click();")

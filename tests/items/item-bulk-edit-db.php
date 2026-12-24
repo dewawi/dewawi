@@ -188,4 +188,22 @@ $bulk->apply($preview['token']);
 checkBulk(array_column($state(), null, 'id')[1]['lifecycle'] === 'archived', 'A child tenant writes the items of the owner');
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
 
+// The archive page is a choice of each item, also of a variant; only 0 and 1 are accepted, and nothing else changes.
+foreach(['2', 'yes', '-1', ' 1x'] as $value) checkBulk(refused(fn() => $bulk->preview(['ids' => [1]], ['archivepublic' => $value]), InvalidArgumentException::class, 'ITEMS_BULK_INVALID'), 'Archive page value ' . json_encode($value));
+checkBulk(refused(fn() => $bulk->preview(['ids' => [1]], ['archivepublic' => ['1']]), InvalidArgumentException::class, 'ITEMS_BULK_INVALID'), 'A non-scalar archive page value');
+$archive = static fn(): array => array_map('intval', $adapter->fetchPairs('SELECT id, archivepublic FROM item WHERE id IN (1, 2, 4) ORDER BY id'));
+$before = $state();
+$logged = count($log());
+$preview = $bulk->preview(['ids' => [1, 2, 4]], ['archivepublic' => '1']);
+checkBulk($preview['plan']['changes'] === [1 => ['archivepublic' => [0, 1]], 2 => ['archivepublic' => [0, 1]], 4 => ['archivepublic' => [0, 1]]] && $preview['plan']['variants'] === [], 'Archive page plan ' . json_encode($preview['plan']));
+checkBulk($archive() === [1 => 0, 2 => 0, 4 => 0], 'The archive page preview wrote data');
+$bulk->apply($preview['token']);
+$after = array_column($state(), null, 'id');
+checkBulk($archive() === [1 => 1, 2 => 1, 4 => 1] && $after[1]['lifecycle'] === $before[0]['lifecycle'] && $after[1]['modifiedby'] === '42' && count($log()) === $logged, 'Publishing the archive page ' . json_encode($archive()));
+$preview = $bulk->preview(['ids' => [1, 2]], ['archivepublic' => '1']);
+checkBulk($preview['plan']['changes'] === [] && $preview['plan']['unchanged'] === [1, 2], 'An archive page already published is no change');
+$preview = $bulk->preview(['ids' => [2]], ['archivepublic' => '0']);
+$bulk->apply($preview['token']);
+checkBulk($archive() === [1 => 1, 2 => 0, 4 => 1], 'Withdrawing the archive page ' . json_encode($archive()));
+
 echo "PASS item-bulk-edit-db ({$checks} checks)\n";

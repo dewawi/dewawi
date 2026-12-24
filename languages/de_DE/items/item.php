@@ -191,6 +191,8 @@
 	'ITEMS_BULK_EDIT' => 'Sammelbearbeitung',
 	'ITEMS_BULK_KEEP' => 'unverändert',
 	'ITEMS_BULK_DATE_SET' => 'Datum setzen',
+	'ITEMS_BULK_ARCHIVE_ON' => 'veröffentlichen',
+	'ITEMS_BULK_ARCHIVE_OFF' => 'nicht veröffentlichen',
 	'ITEMS_BULK_DATE_CLEAR' => 'Datum entfernen',
 	'ITEMS_BULK_DATE' => 'Neues Auslaufdatum',
 	'ITEMS_BULK_SCOPE' => 'Artikel',

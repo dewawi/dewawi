@@ -1,6 +1,6 @@
 <?php
 
-// Bulk change of product status, end-of-sale date, brand and series for a list selection or all matches of the item list
+// Bulk change of product status, end-of-sale date, archive page, brand and series for a list selection or all matches of the item list
 // filter. preview() plans the change and keeps the plan for this user for 15 minutes; apply() locks the items, plans again
 // and writes only an unchanged plan, so nothing changes that the user has not seen. Variants take brand and series from
 // their main item; items another user is editing are skipped.
@@ -9,7 +9,7 @@ class Items_Service_BulkEdit
 	public const LIMIT = 500;
 	public const SHOWN = 50;
 	private const TTL = 900;
-	private const FIELDS = ['lifecycle', 'discontinuedate', 'brandid', 'seriesid'];
+	private const FIELDS = ['lifecycle', 'discontinuedate', 'archivepublic', 'brandid', 'seriesid'];
 	private const INHERITED = ['brandid', 'seriesid'];
 
 	private Zend_Session_Namespace $session;
@@ -83,7 +83,7 @@ class Items_Service_BulkEdit
 		unset($this->session->plan);
 	}
 
-	// Validated target values: lifecycle code, Y-m-d or null, brand or series id or null for none.
+	// Validated target values: lifecycle code, Y-m-d or null, 0 or 1 for the archive page, brand or series id or null for none.
 	private function requested(array $changes): array
 	{
 		$requested = [];
@@ -97,6 +97,9 @@ class Items_Service_BulkEdit
 				$requested[$field] = $value;
 			} elseif($field === 'discontinuedate') {
 				$requested[$field] = $value === 'clear' ? null : self::date($value);
+			} elseif($field === 'archivepublic') {
+				if($value !== '0' && $value !== '1') throw new InvalidArgumentException('ITEMS_BULK_INVALID');
+				$requested[$field] = (int)$value;
 			} else {
 				if(!preg_match('/^\d{1,10}$/D', $value)) throw new InvalidArgumentException('ITEMS_BULK_INVALID');
 				$id = (int)$value;
@@ -135,7 +138,7 @@ class Items_Service_BulkEdit
 	{
 		$plan = ['changes' => [], 'skipped' => [], 'unchanged' => [], 'variants' => [], 'items' => []];
 		$userId = (int)(Zend_Registry::get('User')['id'] ?? 0);
-		$select = $this->itemDb->select()->from('item', ['id', 'sku', 'title', 'parentid', 'lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'locked', 'lockedtime'])
+		$select = $this->itemDb->select()->from('item', ['id', 'sku', 'title', 'parentid', 'lifecycle', 'discontinuedate', 'archivepublic', 'brandid', 'seriesid', 'locked', 'lockedtime'])
 			->where('clientid = ?', $this->itemDb->getClientId())->where('deleted = 0')->where('id IN (?)', $ids)->order('id ASC');
 		foreach($this->itemDb->getAdapter()->fetchAll($select) as $row) {
 			$id = (int)$row['id'];
@@ -145,7 +148,8 @@ class Items_Service_BulkEdit
 				$isInherited = in_array($field, self::INHERITED, true);
 				if($isInherited && (int)$row['parentid'] > 0) continue;
 				$inheritedOnly = false;
-				$old = $isInherited ? ((int)$row[$field] > 0 ? (int)$row[$field] : null) : ($row[$field] === null || $row[$field] === '' ? null : (string)$row[$field]);
+				if($field === 'archivepublic') $old = (int)$row[$field];
+				else $old = $isInherited ? ((int)$row[$field] > 0 ? (int)$row[$field] : null) : ($row[$field] === null || $row[$field] === '' ? null : (string)$row[$field]);
 				if($old !== $value) $fields[$field] = [$old, $value];
 			}
 			if($inheritedOnly) $reason = 'variant';

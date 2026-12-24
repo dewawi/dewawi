@@ -670,12 +670,13 @@ class Items_ItemController extends DEEC_Controller_Action
 	private function bulkPreview(Items_Service_BulkEdit $service, array $preview): array
 	{
 		$plan = $preview['plan'];
-		$labels = ['lifecycle' => 'ITEMS_LIFECYCLE', 'discontinuedate' => 'ITEMS_DISCONTINUE_DATE', 'brandid' => 'ITEMS_BRAND', 'seriesid' => 'ITEMS_SERIES'];
+		$labels = ['lifecycle' => 'ITEMS_LIFECYCLE', 'discontinuedate' => 'ITEMS_DISCONTINUE_DATE', 'archivepublic' => 'ITEMS_ARCHIVE_PUBLIC', 'brandid' => 'ITEMS_BRAND', 'seriesid' => 'ITEMS_SERIES'];
 		$lifecycles = Items_Model_DbTable_Item::lifecycles();
 		$value = function(string $field, $value) use ($service, $lifecycles): string {
 			if($value === null) return $this->view->translate('ITEMS_NONE');
 			if($field === 'lifecycle') return $this->view->translate($lifecycles[$value] ?? (string)$value);
 			if($field === 'discontinuedate') return date('d.m.Y', strtotime((string)$value));
+			if($field === 'archivepublic') return $this->view->translate($value ? 'ITEMS_BULK_ARCHIVE_ON' : 'ITEMS_BULK_ARCHIVE_OFF');
 			return $service->references($field)[(int)$value] ?? '#'.(int)$value;
 		};
 		$rows = [];
