@@ -14,6 +14,7 @@ require $root . '/application/controllers/helpers/Calculate.php';
 require $root . '/application/controllers/helpers/Position.php';
 require $root . '/application/modules/' . $module . '/controllers/helpers/Positions.php';
 require $root . '/application/modules/' . $module . '/services/DocumentPayloadService.php';
+require $root . '/application/modules/sales/services/PositionConfiguration.php';
 require $root . '/library/DEEC/Pdf/Renderer.php';
 class Contacts_Model_DbTable_Contact { public function getContactWithID($id) { return ['name1' => 'Synthetic recipient']; } }
 class Application_Model_DbTable_Template { public function getPrimaryTemplate() { return ['id' => 1]; } }
@@ -39,6 +40,8 @@ class TranslationFormatSetTable
 foreach ($module === 'sales' ? ['Quote', 'Salesorder', 'Invoice'] : ['Quoterequest', 'Purchaseorder'] as $type) {
     class_alias(TranslationFormatSetTable::class, ucfirst($module).'_Model_DbTable_'.$type.'posset');
 }
+// Quote prints read their positions again for the option configuration; give them the same synthetic rows.
+class Sales_Model_DbTable_Quotepos { public function getPositions($id) { return new Zend_Db_Table_Rowset(['data' => TranslationFormatPositions::$rows]); } }
 class_alias(ucfirst($module) . '_Service_DocumentPayloadService', 'TranslationFormatPayloadBase');
 class TranslationFormatPayload extends TranslationFormatPayloadBase
 {
