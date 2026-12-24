@@ -366,9 +366,11 @@ nach ihrem Artikel, in einem der Profile von `Items_Service_ProductProfiles`:
   JSON Lines nicht.
 
 Exportieren darf, wer Artikel ansehen darf; die Datei enthält nur, was die Artikelseite zeigt. Interne Merkmale stehen
-nur im vollständigen Export. Eine Datei, die der Import nicht wieder einlesen könnte (Zeilen, Zellen, Spalten, Größe),
-wird nicht erstellt; ein Wert über 32.767 Zeichen, den Excel kürzen würde, verhindert die Arbeitsmappe mit Artikel und
-Spalte in der Meldung (CSV hat diese Grenze nicht).
+nur im vollständigen Export. Liest man eine Datei eines anderen Profils mit *Ersetzen* der Attribute wieder ein,
+behält der Import die gespeicherten internen Merkmale jedes Artikels der Datei und nennt sie in der Vorschau
+([interne Merkmale](../bergcold-attributes.md)). Eine Datei, die der Import nicht wieder einlesen könnte (Zeilen,
+Zellen, Spalten, Größe), wird nicht erstellt; ein Wert über 32.767 Zeichen, den Excel kürzen würde, verhindert die
+Arbeitsmappe mit Artikel und Spalte in der Meldung (CSV hat diese Grenze nicht).
 
 Die Arbeitsmappe schreibt `Items_Service_ProductWorkbook` zeilenweise statt PhpSpreadsheet, das für die 400.000 Zellen
 des Imports rund 330 MB statt der üblichen 128 MB bräuchte (AGENTS.md: keine parallele Implementierung ohne
