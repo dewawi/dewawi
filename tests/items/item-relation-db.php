@@ -156,6 +156,23 @@ check(refused(fn() => $relations->remove($foreign), DomainException::class, 'ITE
 check($adapter->fetchOne('SELECT CONCAT(approved, deleted) FROM itemrelation WHERE id = ?', $foreign) === '10', 'The foreign relation changed');
 check($relations->itemOf($second) === 1 && refused(fn() => $relations->itemOf($foreign), DomainException::class, 'ITEMS_RELATION_NOT_FOUND'), 'The item of a relation');
 
+// A reader for the tenant of a website works without signed-in user or client and reads only that tenant's confirmed
+// successors; every method that checks rights refuses it, also for the own tenant.
+$registered = [Zend_Registry::get('Client'), Zend_Registry::get('User')];
+Zend_Registry::getInstance()->offsetUnset('Client');
+Zend_Registry::getInstance()->offsetUnset('User');
+$site = new Items_Service_ItemRelation(7);
+check($site->confirmedSuccessors(1) === $relations->confirmedSuccessors(1) && $site->confirmedSuccessors(6) === [], 'The website reader reads other successors');
+check((new Items_Service_ItemRelation(8))->confirmedSuccessors(6) === [16] && (new Items_Service_ItemRelation(8))->confirmedSuccessors(1) === [], 'The website reader of the other tenant');
+foreach(['add' => fn() => $site->add(4, 3, 'alternative'), 'confirm' => fn() => $site->confirm($second, true), 'remove' => fn() => $site->remove($second), 'forItem' => fn() => $site->forItem(1),
+	'predecessors' => fn() => $site->predecessors(2), 'itemOf' => fn() => $site->itemOf($second)] as $method => $call) {
+	check(refused($call, LogicException::class, 'An item relation reader for a given tenant only reads confirmed successors'), "The website reader allows $method");
+}
+[$client, $user] = $registered;
+Zend_Registry::set('Client', $client);
+Zend_Registry::set('User', $user);
+check(refused(fn() => (new Items_Service_ItemRelation(8))->remove($foreign), LogicException::class, 'An item relation reader for a given tenant only reads confirmed successors') && $adapter->fetchOne('SELECT deleted FROM itemrelation WHERE id = ?', $foreign) === '0', 'A foreign tenant reader removed a relation');
+
 // A child tenant works on the relations of the tenant that owns the items.
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 3, 'modules' => ['items' => 7]]);
 $relations->add(4, 3, 'accessory');

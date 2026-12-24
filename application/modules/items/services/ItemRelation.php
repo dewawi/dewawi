@@ -11,13 +11,21 @@ class Items_Service_ItemRelation
 	public const CONFIRMED = ['successor', 'replacement'];
 	private const NOTE_LENGTH = 255;
 
-	private Items_Model_DbTable_Item $itemDb;
+	private ?Items_Model_DbTable_Item $itemDb = null;
 	private Zend_Db_Adapter_Abstract $db;
+	private ?int $explicitClient;
 
-	public function __construct()
+	// $clientId is the tenant of the requested website (its site context) for public pages, which have no signed-in
+	// user or client; such an instance only reads confirmed successors and refuses every method that checks rights.
+	public function __construct(?int $clientId = null)
 	{
-		$this->itemDb = new Items_Model_DbTable_Item();
-		$this->db = $this->itemDb->getAdapter();
+		$this->explicitClient = $clientId;
+		if($clientId === null) {
+			$this->itemDb = new Items_Model_DbTable_Item();
+			$this->db = $this->itemDb->getAdapter();
+		} else {
+			$this->db = Zend_Db_Table::getDefaultAdapter();
+		}
 	}
 
 	// The date relations are checked against, in the application's time zone.
@@ -80,13 +88,11 @@ class Items_Service_ItemRelation
 		if(mb_strlen($note) > self::NOTE_LENGTH) throw new DomainException('ITEMS_RELATION_NOTE_LONG');
 		$this->db->beginTransaction();
 		try {
+			// Locking the tenant's row first serialises additions under any isolation level, so two at once cannot close a
+			// circle; the order is tenant, then items, as in deleting items (Application_Model_DbTable_Tag::lockCatalog).
+			$this->db->fetchOne($this->db->select()->from('client', ['id'])->where('id = ?', $this->clientId())->forUpdate());
 			$items = $this->lockItems([$itemId, $relatedId]);
-			if($type === 'successor') {
-				// Locking the tenant's row serialises successor additions under any isolation level, so two at once cannot
-				// close a circle; the order is always items, then tenant.
-				$this->db->fetchOne($this->db->select()->from('client', ['id'])->where('id = ?', $this->clientId())->forUpdate());
-				$this->checkSuccessor($items[$itemId], $items[$relatedId]);
-			}
+			if($type === 'successor') $this->checkSuccessor($items[$itemId], $items[$relatedId]);
 			$key = ['clientid = ?' => $this->clientId(), 'itemid = ?' => $itemId, 'relateditemid = ?' => $relatedId, 'type = ?' => $type];
 			$select = $this->db->select()->from('itemrelation', ['id', 'deleted']);
 			foreach($key as $condition => $value) $select->where($condition, $value);
@@ -130,6 +136,7 @@ class Items_Service_ItemRelation
 	// The relation's item, so callers can refresh its page.
 	public function itemOf(int $relationId): int
 	{
+		$this->requireRegistryClient();
 		return (int)$this->relation($relationId)['itemid'];
 	}
 
@@ -194,7 +201,12 @@ class Items_Service_ItemRelation
 
 	private function clientId(): int
 	{
-		return (int)$this->itemDb->getClientId();
+		return $this->explicitClient ?? (int)$this->itemDb->getClientId();
+	}
+
+	private function requireRegistryClient(): void
+	{
+		if($this->explicitClient !== null) throw new LogicException('An item relation reader for a given tenant only reads confirmed successors');
 	}
 
 	private function userId(): int
@@ -204,6 +216,7 @@ class Items_Service_ItemRelation
 
 	private function requirePermission(string $action): void
 	{
+		$this->requireRegistryClient();
 		if(!(new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'item', $action)) throw new InvalidArgumentException('MESSAGES_ACCESS_DENIED');
 	}
 }
