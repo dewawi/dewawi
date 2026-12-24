@@ -221,6 +221,9 @@ ersten Migration eröffnet.
   rechts über den Rahmen des Blocks hinaus; jeder Abschnitt nutzt die verfügbare Breite.
 - Belege: Die Artikelauswahl der Positionen nennt den Bestand in der Sprache des Benutzers; in der englischen
   Oberfläche stand bisher „Bestand:“.
+- Artikelauswahl in Belegen, Lagerbuchungen und Artikelbeziehungen: Ein Untermandant, der die Artikel seines
+  Hauptmandanten nutzt, findet diese Artikel in der Suche wieder, wie in der Artikelliste. Artikel anderer Mandanten
+  bleiben ausgeschlossen.
 - Artikelimport (CSV): Ein Text mit einem Backslash direkt vor einem Anführungszeichen, etwa `C:\"Daten\"`, wird beim
   Einlesen einer von DEWAWI geschriebenen CSV-Datei nicht mehr verfälscht. CSV-Dateien anderer Programme, die
   Anführungszeichen mit einem Backslash statt durch Verdoppeln maskieren (nicht RFC 4180), lehnt die Vorschau an

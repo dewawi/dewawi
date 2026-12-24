@@ -366,6 +366,27 @@ try:
     english_pick = {entry["sku"]: entry for entry in json.loads(connection.getresponse().read().decode())["items"]}
     connection.close()
     verify(english_pick["PK-1"]["subtitle"] == "10.0000 · Quantity: 0.0000" and english_pick["PK-2"]["status"] == "Phasing out", "The English picker shows German labels: " + str(english_pick))
+    # A child tenant chooses from the items of the tenant that owns them, as its item list shows them; the items of
+    # other tenants, also its own former ones, stay out, and without the view permission nothing is found.
+    owner = client_id + 200
+    sql(f"INSERT INTO client (id, parentid) VALUES ({owner}, 0)")
+    sql(f"INSERT INTO item (catid, shopid, title, sku, price, currency, lifecycle, clientid) VALUES (0, 0, 'Picker geteilt', 'PK-5', 50, 'EUR', 'active', {owner})")
+    sql(f"UPDATE client SET parentid = {owner} WHERE id = {client_id}")
+    try:
+        shared = {entry["sku"]: entry for entry in json.loads(request("/items/item/suggest?q=Picker", ajax=True))["items"]}
+        listed = request("/items/item/search", {"keyword": "Picker", "lifecycle": "all", "context_action": "index"}, ajax=True)
+    finally:
+        sql(f"UPDATE client SET parentid = 0 WHERE id = {client_id}")
+    verify(set(shared) == {"PK-5"} and "PK-5" in listed and "PK-1" not in listed, "A child tenant does not choose from the owner's items: " + str(sorted(shared)))
+    verify(set(entry["sku"] for entry in json.loads(request("/items/item/suggest?q=Picker", ajax=True))["items"]) == {"PK-1", "PK-2", "PK-3"}, "A tenant without parent finds shared items of another tenant")
+    sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
+    sql("UPDATE permission SET items = '{}'")
+    try:
+        hidden = request("/items/item/suggest?q=Picker", ajax=True, expected=None)
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
+        sql("DROP TABLE permission_backup")
+    verify("PK-" not in hidden, "The picker finds items without the view permission: " + hidden[:300])
     sql(f"INSERT INTO contact (contactid, catid, name1, clientid, deleted) VALUES (9101, 0, 'Picker Kunde', {client_id}, 0)")
     customer = int(sql("SELECT MAX(id) FROM contact"))
     sql(f"INSERT INTO quote (quoteid, title, contactid, state, templateid, language, currency, clientid, deleted) VALUES (0, 'Picker Angebot', 9101, 100, 0, 'de_DE', 'EUR', {client_id}, 0)")

@@ -884,7 +884,8 @@ class Items_ItemController extends DEEC_Controller_Action
 		}
 
 		$itemDb = new Items_Model_DbTable_Item();
-		$items = $itemDb->suggestItems($keyword, (int)$this->_user['clientid']);
+		// The tenant that owns the items: a child tenant chooses from its parent's items, like in the item list.
+		$items = $itemDb->suggestItems($keyword, (int)$itemDb->getClientId());
 		$labels = Items_Model_DbTable_Item::lifecycles();
 
 		foreach ($items as &$item) {
