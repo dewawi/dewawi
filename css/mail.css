@@ -163,6 +163,10 @@
 .dw-mail-work-user { font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-work-user .dw-mail-muted { display: inline; }
 .dw-mail-list__work { width: 9rem; }
+/* Column "Handlungsbedarf" of ranked lists: what people set first, then what the AI read, quieter. */
+.dw-mail-list__need { width: 30%; font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
+.dw-mail-list__need .dw-mail-reason { margin-top: 0; }
+.dw-mail-reason__ai { color: var(--dw-color-text-muted); }
 .dw-mail-list__work .dw-mail-work-user { display: block; }
 .dw-mail-list tr.is-open > td:first-child { box-shadow: inset 3px 0 0 var(--dw-color-warning-text); }
 .dw-mail-list tr.is-mine > td:first-child { box-shadow: inset 3px 0 0 var(--dw-color-info-text); }
@@ -414,9 +418,12 @@
 .dw-mail-tidy__back { display: flex; flex-wrap: wrap; gap: var(--dw-space-1) var(--dw-space-3); margin: 0 0 var(--dw-space-2); }
 
 @media (max-width: 767px) {
-	/* One row each that scrolls sideways, so the list starts on the first screen. */
-	.dw-mail-views, .dw-mail-work-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+	/* The views wrap, so none is cut off at the edge; the other filters stay one row that scrolls sideways. */
+	.dw-mail-work-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 	.dw-mail-views__item, .dw-mail-work-filter__item { flex: 0 0 auto; min-height: 44px; }
+	/* The list title that repeats the page title is left to screen readers. */
+	.dw-mail-title--page { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+	.dw-mail-list__need { width: auto; }
 	.dw-mail-row-action .dw-btn { min-height: 44px; }
 	.dw-mail-list__section th { display: block; }
 	.dw-mail-follow > summary { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; }

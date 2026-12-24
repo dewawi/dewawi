@@ -228,11 +228,11 @@ check(re.search(r'data-mail-retrieval="current">Gerade abgerufen</span>', owner.
 retrieved({OWN_INBOX: (30, 3600), TEAM_INBOX: (7300, 60)})
 status, body, _ = owner.get('/mail/index?all=1')
 stale = notice(body)
-check(stale and stale[0] == team and stale[1].startswith('Team Ordner: Zuletzt vor 2 Std. abgerufen.') and 'Ein Abrufstand gilt nach 15 Minuten als veraltet.' in stale[1]
+check(stale and stale[0] == team and stale[1].startswith('Team Ordner wurde seit 2 Std. nicht abgerufen.') and '<strong>Team Ordner</strong>' in stale[2] and 'Ein Abrufstand gilt nach 15 Minuten als veraltet.' in stale[1]
       and 'bitte die Verwaltung des Postfachs informieren' in stale[1] and '/mail/mailbox/view' not in stale[2] and 'data-mail-retrieval="stale">Zuletzt abgerufen vor 2 Std.</span>' in body,
       'All inboxes: the most overdue mailbox named, without details for a member: ' + str(stale))
 stale = notice(owner.get(f'/mail/index?mailbox={own}')[1])
-check(stale and stale[0] == own and stale[1].startswith('Mein Postfach: Zuletzt vor 1 Std. abgerufen.') and f'/mail/mailbox/view/id/{own}"' in stale[2] and 'Abruf des Postfachs prüfen' in stale[1],
+check(stale and stale[0] == own and stale[1].startswith('Mein Postfach wurde seit 1 Std. nicht abgerufen.') and f'/mail/mailbox/view/id/{own}"' in stale[2] and 'Abruf des Postfachs prüfen' in stale[1],
       'An old deletion check counts; the owner who manages the mailbox gets the details: ' + str(stale))
 retrieved({OWN_INBOX: (18000, None), TEAM_INBOX: (7300, 60)})
 status, body, _ = member.get('/mail/index')
@@ -256,7 +256,7 @@ check('data-mail-retrieval="stale"' in body and notice(body) is None, 'Worker no
 retrieved({TEAM_INBOX: (7300, 60)})
 english = Session(72, locale='en_US')
 stale = notice(english.get('/mail/index')[1])
-check(stale and stale[1].startswith('Team Ordner: Last retrieved 2 h ago.') and 'A retrieval state counts as out of date after 15 minutes.' in stale[1] and 'please tell whoever manages the mailbox' in stale[1], 'English notice: ' + str(stale))
+check(stale and stale[1].startswith('Team Ordner has not been retrieved for 2 h.') and 'A retrieval state counts as out of date after 15 minutes.' in stale[1] and 'please tell whoever manages the mailbox' in stale[1], 'English notice: ' + str(stale))
 # The shared INBOX stays out of date for the browser checks and screenshots below, everything else current.
 retrieved({OWN_INBOX: (0, 0), TEAM_INBOX: (7300, 60), ARCHIVE: (0, 0), F(own, 'Fehler'): (0, None)})
 

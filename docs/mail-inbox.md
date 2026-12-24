@@ -618,8 +618,10 @@ mailbox has its own notice), folders retrieved before, neither off nor removed.
 From a fixed limit on (`Mail_Service_Folders::STALE`: 15 minutes for the INBOX,
 which is retrieved every minute; three refresh intervals, but at least 15
 minutes, for further folders, so 15 minutes for sent and 30 for other folders)
-the state is out of date. A warning then names the mailbox (and folder), says
-that new messages and changes from other mail programs may be missing, names the
+the state is out of date. A warning then starts with the mailbox (and folder) and
+how long it has not been retrieved („Team wurde seit 2 Std. nicht abgerufen.“; the
+line under the title already says when it last was), says that new messages and
+changes from other mail programs may be missing, names the
 limit, and offers „Abruf des Postfachs prüfen“ (the mailbox page) to those who
 manage the mailbox; others are asked to tell its manager. It is left out when
 another notice already explains the state: the worker is not running, or the
@@ -2055,7 +2057,13 @@ for one mailbox or *Alle Posteingänge* (each row then names its mailbox). They 
 filtering and paging request no AI check and change nothing on the mail server.
 
 - **Was ist offen?** ranks the messages that need work; within a rank the earliest deadline or
-  follow-up comes first, then the newest message:
+  follow-up comes first, then the newest message. Its rows, like the first matters of the start view,
+  have a column *Handlungsbedarf* (on small screens a line of the card) with why the message is open
+  and its actions (*Erledigt*): first what people set and the state of the message (confirmed
+  deadline, follow-ups, what we wait for, an answer that arrived, a mark, why it is to be checked),
+  then, after one *KI ·*, what the AI read (a deadline in its words, a requested reply, the next
+  step); a row without any of it names its rank. The column is built from the row data, without a
+  further query, and only for ranked lists:
   1. *Überfällig oder heute fällig* – a deadline or follow-up (the team's, or the user's own
      reminder) on or before today in the tenant time zone; the row says *überfällig* or *heute fällig*.
   2. *Dringend* – an AI hint with urgent priority. A deadline alone is not urgent: a certain day
