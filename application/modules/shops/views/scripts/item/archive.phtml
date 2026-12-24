@@ -55,7 +55,10 @@ $contactUrl = !$contactPage ? null : (($contactPage['type'] ?? '') === 'home' ? 
 				</div>
 			<?php endif; ?>
 			<div class="<?php echo $previewImage ? 'col-md-6' : 'col-lg-8'; ?> mb-4">
-				<p class="alert alert-secondary fw-semibold" role="status"><?php echo $this->endedOn !== null ? $this->escape(sprintf($this->translate('SHOPS_ARCHIVE_ENDED_ON'), $this->endedOn)) : $this->translate('SHOPS_ARCHIVE_ENDED'); ?></p>
+				<div class="alert alert-secondary" role="status">
+					<p class="fw-semibold mb-0"><?php echo $this->endedOn !== null ? $this->escape(sprintf($this->translate('SHOPS_ARCHIVE_ENDED_ON'), $this->endedOn)) : $this->translate('SHOPS_ARCHIVE_ENDED'); ?></p>
+					<?php echo $this->partial('item/_successors.phtml', ['successors' => $this->successors]); ?>
+				</div>
 				<p><?php echo $description; ?></p>
 				<div class="d-flex flex-wrap column-gap-3 row-gap-1 mb-3">
 					<span><?php echo $this->translate('SHOPS_SKU'); ?>: <?php echo $this->escape($item['sku']); ?></span>

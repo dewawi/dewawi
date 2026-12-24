@@ -126,6 +126,15 @@ abstract class Shops_Controller_Action extends DEEC_Controller_SiteAction
 		$this->renderScript('error/site-error.phtml');
 	}
 
+	protected function redirectPermanently(string $location): void
+	{
+		$this->_helper->viewRenderer->setNoRender();
+		$this->_helper->layout->disableLayout();
+		$this->getResponse()
+			->setHttpResponseCode(301)
+			->setHeader('Location', $location, true);
+	}
+
 	private function clearCanonicalLinks(): void
 	{
 		$headLink = $this->view->headLink();

@@ -23,7 +23,10 @@ ersten Migration eröffnet.
   und Produktauswahl, auch unter einer deaktivierten Kategorie. Archivseiten erscheinen nicht in Kategorielisten,
   Suche, Sitemap oder Produkt-Feed. Ohne Freigabe meldet die Adresse eines ausgelaufenen Artikels jetzt *dauerhaft
   entfernt* (410) statt *nicht gefunden*; ausgeblendete Artikel bleiben *nicht gefunden*. Jede Variante entscheidet mit
-  ihrem eigenen Status. Die Freigabe ist standardmäßig aus und wird nicht importiert oder exportiert.
+  ihrem eigenen Status. Die Freigabe ist standardmäßig aus und wird nicht importiert oder exportiert. Bestätigte
+  Nachfolger, die auf derselben Website verkauft werden, sind auf der Archivseite und der Seite *dauerhaft entfernt*
+  verlinkt. Ohne Archivseite leitet die alte Adresse dauerhaft (301) weiter, wenn es genau einen bestätigten Nachfolger
+  gibt und er dort verkauft wird.
 - Produktdaten-Export: Die Excel-Importseite exportiert alle Artikel oder eine Kategorie samt Unterkategorien als
   Excel-Datei mit den Blättern der Vorlage oder als CSV-Dateien im ZIP. Zur Wahl stehen die Inhalte Vollständig, KI
   (ohne Einkaufspreise, Margen, Notizen, Preisregeln und interne Merkmale), Allgemein, Technik, Preise, Texte und

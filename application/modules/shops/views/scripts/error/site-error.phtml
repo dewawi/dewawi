@@ -3,6 +3,9 @@
 		<p class="dw-site-error__code" aria-hidden="true"><?php echo (int)$this->siteErrorStatus; ?></p>
 		<h1 id="site-error-title"><?php echo $this->escape($this->siteErrorTitle); ?></h1>
 		<p><?php echo $this->escape($this->siteErrorMessage); ?></p>
+		<?php if ($this->successors) : ?>
+			<div class="alert alert-secondary"><?php echo $this->partial('item/_successors.phtml', ['successors' => $this->successors]); ?></div>
+		<?php endif; ?>
 		<div class="dw-site-error__actions">
 			<a class="btn btn-primary" href="<?php echo $this->url([], 'shop_home'); ?>"><?php echo $this->escape($this->translate('SHOPS_ERROR_HOME')); ?></a>
 		</div>

@@ -29,6 +29,8 @@
 	'SHOPS_PHASING_OUT_UNTIL' => 'Auslaufmodell, lieferbar bis %s',
 	'SHOPS_ARCHIVE_ENDED' => 'Dieses Produkt ist nicht mehr lieferbar.',
 	'SHOPS_ARCHIVE_ENDED_ON' => 'Dieses Produkt ist seit %s nicht mehr lieferbar.',
+	'SHOPS_SUCCESSOR' => 'Nachfolgeprodukt',
+	'SHOPS_SUCCESSORS' => 'Nachfolgeprodukte',
 	'SHOPS_DESCRIPTION' => 'Artikelbeschreibung',
 	'SHOPS_ATTRIBUTES' => 'Eigenschaften',
 	'SHOPS_OPTIONS' => 'Optionen',

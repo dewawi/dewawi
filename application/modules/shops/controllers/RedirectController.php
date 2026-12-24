@@ -59,13 +59,4 @@ class Shops_RedirectController extends Shops_Controller_Action
 		$target = (string)$result['target'];
 		$this->redirectPermanently($this->_siteContext->getBasePath() . '/' . ltrim($target, '/'));
 	}
-
-	private function redirectPermanently(string $location): void
-	{
-		$this->_helper->viewRenderer->setNoRender();
-		$this->_helper->layout->disableLayout();
-		$this->getResponse()
-			->setHttpResponseCode(301)
-			->setHeader('Location', $location, true);
-	}
 }

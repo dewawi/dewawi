@@ -13,13 +13,25 @@ class Shops_ItemController extends Shops_Controller_Action
 		$item = $itemDb->getItem($id);
 
 		if (!$item) {
-			// An ended product answers "gone" unless it is released as archive page; a hidden or unknown one is not found.
+			// An ended product shows its archive page when released; otherwise its address leads to its one confirmed successor
+			// if that is on sale here, or answers "gone" with the successors on sale. A hidden or unknown one is not found.
 			$ended = $itemDb->getEndedItem($id);
-			if ($ended && Items_Service_Publication::isArchivePublic($ended)) {
-				$this->archive($itemDb, $ended);
+			if (!$ended) {
+				$this->renderSiteError(404);
 				return;
 			}
-			$this->renderSiteError($ended ? 410 : 404);
+			$confirmed = (new Items_Service_ItemRelation($this->_siteContext->getClientId()))->confirmedSuccessors($id);
+			$successors = $this->successors($itemDb, $confirmed);
+			if (Items_Service_Publication::isArchivePublic($ended)) {
+				$this->archive($itemDb, $ended, $successors);
+				return;
+			}
+			if (count($confirmed) === 1 && $successors) {
+				$this->redirectPermanently($this->_siteContext->getBasePath() . '/' . $successors[0]['path']);
+				return;
+			}
+			$this->view->successors = $successors;
+			$this->renderSiteError(410);
 			return;
 		}
 
@@ -78,7 +90,7 @@ class Shops_ItemController extends Shops_Controller_Action
 
 	// The archive page of an ended product under its address: description, data sheet, downloads and contact, without price,
 	// cart, options, leasing or product selection. Without an active category it has no category path and no category files.
-	private function archive(Shops_Model_DbTable_Item $itemDb, array $item): void
+	private function archive(Shops_Model_DbTable_Item $itemDb, array $item, array $successors): void
 	{
 		$id = (int)$item['id'];
 		$slugDb = new Shops_Model_DbTable_Slug();
@@ -96,6 +108,7 @@ class Shops_ItemController extends Shops_Controller_Action
 		$this->view->item = $item;
 		$this->view->labels = $itemDb->getLabels([$item])[$id];
 		$this->view->endedOn = $this->endedOn($item);
+		$this->view->successors = $successors;
 		$this->view->images = $images;
 		$this->view->downloads = $downloads;
 		if ($category) $this->view->category = $category;
@@ -103,6 +116,19 @@ class Shops_ItemController extends Shops_Controller_Action
 		$this->_helper->viewRenderer->setRender('archive');
 
 		$this->assignMessages();
+	}
+
+	// The confirmed successors that are on sale on this site, with title and address; the relation checks no publication.
+	private function successors(Shops_Model_DbTable_Item $itemDb, array $ids): array
+	{
+		$slugDb = new Shops_Model_DbTable_Slug();
+		$successors = [];
+		foreach ($ids as $id) {
+			$path = $slugDb->getPublicPath('item', $id);
+			$item = $path ? $itemDb->getItem($id) : null;
+			if ($item) $successors[] = ['title' => (string)$item['title'], 'path' => $path];
+		}
+		return $successors;
 	}
 
 	public function leasingAction()

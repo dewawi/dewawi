@@ -5,10 +5,14 @@ A discontinued or archived item still assigned to its website keeps its address 
 it (item.archivepublic): description, data sheet, downloads and contact, without price, cart, offer or product
 selection, and never in category lists, search, sitemap or feed. Without the release, or no longer assigned, the
 address is gone (410); hidden, deleted, unfinished and foreign items stay not found (404). The flag never changes a
-product on sale, and each variant decides with its own status and flag."""
+product on sale, and each variant decides with its own status and flag. Confirmed successors on sale on the same
+website are linked from the archive and gone pages (Z-01 T8b); without an archive page the address leads permanently
+(301) to its successor when there is exactly one confirmed successor and it is on sale there."""
 import json
 import re
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -24,6 +28,20 @@ def check(condition, message):
     checks += 1
     if not condition:
         raise AssertionError(message)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def location(site, path):
+    """Status and Location header of a public request, without following a redirect."""
+    try:
+        with urllib.request.build_opener(NoRedirect).open(site.public + path, timeout=30) as response:
+            return response.status, None
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers.get('Location')
 
 
 def structured(body):
@@ -138,6 +156,66 @@ INSERT INTO itematr (parentid, itemid, atrsetid, title, description, ordering, c
     check(status == 200 and 'sale-43' in body and 'archive-41' not in body and 'legacy-45' not in body and 'variant-46' not in body, 'Sitemap lists an archive page')
     status, body = public(site, '/products-de.xml')
     check(status == 200 and 'AR-41' not in body and 'AR-46' not in body, 'Feed lists an archive product')
+
+    # Successors (T8b): only confirmed successors that apply today and are on sale on this website, of the own tenant.
+    site.sql("""
+INSERT INTO slug (shopid, parentid, module, controller, entityid, slug, clientid, deleted) VALUES
+  (1, 11, 'shops', 'item', 55, 'successor-55', 1, 0), (1, 11, 'shops', 'item', 56, 'successor-56', 1, 0), (1, 11, 'shops', 'item', 57, 'redirect-57', 1, 0),
+  (1, 11, 'shops', 'item', 58, 'two-58', 1, 0), (1, 11, 'shops', 'item', 59, 'unconfirmed-59', 1, 0), (1, 11, 'shops', 'item', 60, 'hidden-60', 1, 0),
+  (1, 11, 'shops', 'item', 61, 'mixed-61', 1, 0), (1, 11, 'shops', 'item', 62, 'foreign-62', 1, 0);
+INSERT INTO item (id, parentid, catid, shopid, shopcatid, title, sku, price, currency, taxid, shopenabled, lifecycle, archivepublic, deleted, clientid) VALUES
+  (55, 0, 0, 1, 11, 'Nachfolger K55', 'AR-55', 555, 'EUR', 1, 1, 'active', 0, 0, 1),
+  (56, 0, 0, 1, 11, 'Nachfolger K56', 'AR-56', 556, 'EUR', 1, 1, 'phasing_out', 0, 0, 1),
+  (57, 0, 0, 1, 11, 'Vorgänger K57', 'AR-57', 999, 'EUR', 1, 1, 'discontinued', 0, 0, 1),
+  (58, 0, 0, 1, 11, 'Vorgänger K58', 'AR-58', 999, 'EUR', 1, 1, 'archived', 0, 0, 1),
+  (59, 0, 0, 1, 11, 'Vorgänger K59', 'AR-59', 999, 'EUR', 1, 1, 'discontinued', 0, 0, 1),
+  (60, 0, 0, 1, 11, 'Vorgänger K60', 'AR-60', 999, 'EUR', 1, 1, 'discontinued', 0, 0, 1),
+  (61, 0, 0, 1, 11, 'Vorgänger K61', 'AR-61', 999, 'EUR', 1, 1, 'discontinued', 0, 0, 1),
+  (62, 0, 0, 1, 11, 'Vorgänger K62', 'AR-62', 999, 'EUR', 1, 1, 'discontinued', 0, 0, 1);
+INSERT INTO itemrelation (clientid, itemid, relateditemid, type, approved, validfrom, validuntil, created) VALUES
+  (1, 41, 56, 'successor', 1, NULL, NULL, NOW()),
+  (1, 57, 55, 'successor', 1, CURDATE(), NULL, NOW()),
+  (1, 58, 56, 'successor', 1, NULL, NULL, NOW()), (1, 58, 55, 'successor', 1, NULL, NULL, NOW()),
+  (1, 59, 55, 'successor', 0, NULL, NULL, NOW()), (1, 59, 56, 'alternative', 1, NULL, NULL, NOW()), (1, 59, 43, 'replacement', 1, NULL, NULL, NOW()),
+  (1, 59, 56, 'successor', 1, NULL, DATE_SUB(CURDATE(), INTERVAL 1 DAY), NOW()), (1, 59, 43, 'successor', 1, DATE_ADD(CURDATE(), INTERVAL 1 DAY), NULL, NOW()),
+  (1, 60, 52, 'successor', 1, NULL, NULL, NOW()),
+  (1, 61, 52, 'successor', 1, NULL, NULL, NOW()), (1, 61, 55, 'successor', 1, NULL, NULL, NOW()),
+  (2, 62, 55, 'successor', 1, NULL, NULL, NOW()), (1, 62, 49, 'successor', 1, NULL, NULL, NOW());
+UPDATE itemrelation SET ordering = 1 WHERE itemid = 58 AND relateditemid = 56;
+UPDATE itemrelation SET ordering = 2 WHERE itemid = 58 AND relateditemid = 55;
+""")
+    successor55 = 'href="/chillers/successor-55">Nachfolger K55</a>'
+    successor56 = 'href="/chillers/successor-56">Nachfolger K56</a>'
+    # The archive page keeps its address and links its successor, even a single one.
+    status, body = public(site, '/chillers/archive-41')
+    check(status == 200 and 'nicht mehr lieferbar' in body and 'Nachfolgeprodukt:' in body and successor56 in body, 'Archive page without its successor: %s' % status)
+    check(location(site, '/chillers/archive-41') == (200, None), 'Archive page redirected to its successor')
+    # Exactly one confirmed successor on sale: permanent redirect, also through the item id route.
+    check(location(site, '/chillers/redirect-57') == (301, '/chillers/successor-55'), 'Single successor not redirected: %s' % (location(site, '/chillers/redirect-57'),))
+    check(location(site, '/product/57') == (301, '/chillers/successor-55'), 'Item id route of an ended product not redirected')
+    status, body = public(site, '/chillers/redirect-57')
+    check(status == 200 and '555,00' in body and 'add-to-cart' in body, 'Redirect target is not the product on sale: %s' % status)
+    # Two confirmed successors: gone, with both links in their order.
+    status, body = public(site, '/chillers/two-58')
+    check(status == 410 and 'noindex' in body and 'Nachfolgeprodukte:' in body and successor55 in body and successor56 in body, 'Gone page without its successors: %s' % status)
+    check(body.index(successor56) < body.index(successor55), 'Successors not in their maintained order')
+    check('AR-58' not in body and '999,00' not in body, 'Gone page with successors shows product data')
+    # Unconfirmed, expired, not yet valid, other relation types: neither link nor redirect.
+    status, body = public(site, '/chillers/unconfirmed-59')
+    check(status == 410 and 'Nachfolge' not in body and 'K55' not in body and 'K56' not in body and 'K43' not in body, 'Unconfirmed or other relation used as successor: %s' % status)
+    # A successor not on sale here is never linked; with another one on sale there is no redirect, only the link.
+    status, body = public(site, '/chillers/hidden-60')
+    check(status == 410 and 'Nachfolge' not in body and 'K52' not in body and 'hidden-52' not in body, 'Hidden successor linked or redirected: %s' % status)
+    check(location(site, '/chillers/mixed-61') == (410, None), 'Redirect although not every confirmed successor is on sale')
+    status, body = public(site, '/chillers/mixed-61')
+    check('Nachfolgeprodukt:' in body and successor55 in body and 'K52' not in body, 'Successor on sale missing next to a hidden one')
+    # A relation of another tenant, or to an item of another tenant, never counts.
+    status, body = public(site, '/chillers/foreign-62')
+    check(status == 410 and 'Nachfolge' not in body and 'K55' not in body and 'K49' not in body, 'Foreign relation used: %s' % status)
+    # A successor that leaves the sale ends the redirect: the address is gone again.
+    site.sql("UPDATE item SET shopenabled = 0 WHERE id = 55")
+    check(location(site, '/chillers/redirect-57') == (410, None), 'Redirect to a successor no longer on sale')
+    site.sql("UPDATE item SET shopenabled = 1 WHERE id = 55")
 
     # The item form: the release is a checkbox on the shop tab and takes effect at the address at once.
     admin = Client(site)

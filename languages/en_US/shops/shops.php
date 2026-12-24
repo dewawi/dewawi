@@ -53,6 +53,8 @@ return array(
 	'SHOPS_PHASING_OUT_UNTIL' => 'Phase-out model, available until %s',
 	'SHOPS_ARCHIVE_ENDED' => 'This product is no longer available.',
 	'SHOPS_ARCHIVE_ENDED_ON' => 'This product has not been available since %s.',
+	'SHOPS_SUCCESSOR' => 'Successor',
+	'SHOPS_SUCCESSORS' => 'Successors',
 	'SHOPS_DESCRIPTION' => 'Item description',
 	'SHOPS_ATTRIBUTES' => 'Attributes',
 	'SHOPS_OPTIONS' => 'Options',
