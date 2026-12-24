@@ -80,7 +80,8 @@
             "migrations": [
                 {"file": "001-mail-message-files.sql", "depends": ["1.2.1-1.2.2/004-library-mail-origin.sql"]},
                 {"file": "002-mail-server-deleted.sql", "depends": ["1.2.2-1.3.0/001-mail-message-files.sql"]},
-                {"file": "003-item-archive-page.sql", "depends": ["1.2.2-1.3.0/002-mail-server-deleted.sql"]}
+                {"file": "003-item-archive-page.sql", "depends": ["1.2.2-1.3.0/002-mail-server-deleted.sql"]},
+                {"file": "004-item-relations.sql", "depends": ["1.2.2-1.3.0/003-item-archive-page.sql"]}
             ]
         }
     ]

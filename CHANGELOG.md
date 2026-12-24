@@ -312,7 +312,7 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Drei Migrationen im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Vier Migrationen im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -320,6 +320,7 @@ Drei Migrationen im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations
 | 001 | `mailmessage.filecount` (Zahl der Anhänge ohne eingebettete Bilder) und `mailworker.filecursor` (Fortschritt der Nachzählung) | keine; beide Spalten leer, der E-Mail-Abruf zählt bestehende Nachrichten nach |
 | 002 | `mailmessage.serverdeleted` (von einem anderen Programm auf dem Server zum Löschen markiert) und `mailfolder.deletedsync` (letzte vollständige Prüfung des Ordners) | keine; beide Spalten leer, der erste Abruf nach dem Update prüft jeden Ordner vollständig |
 | 003 | `item.archivepublic` (Archivseite eines nicht mehr lieferbaren Produkts freigegeben) | keine; für alle bestehenden Artikel 0, das Update veröffentlicht keine Archivseite |
+| 004 | Neue Tabelle `itemrelation` (Beziehungen zwischen Artikeln: Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil, mit Bestätigung und Gültigkeit) | keine; die Tabelle ist leer |
 
 - Upgrade 001: Der Schritt legt nur Spalten ohne Position und Index an. Wegen des Volltextindex der Nachrichten
   baut MariaDB die Tabelle `mailmessage` dabei um; die Update-Seite zeigt dafür den Terminalbefehl, und die Dauer
@@ -330,6 +331,7 @@ Drei Migrationen im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations
   Mailserver liest DEWAWI nur; es setzt oder entfernt sie nie und löscht keine Nachricht endgültig.
 - Upgrade 003: Der Schritt legt nur eine Spalte ohne Position und Index an und läuft in der Regel über die
   Update-Seite, ohne Tabellenumbau.
+- Upgrade 004: Der Schritt legt nur die leere Tabelle `itemrelation` an und läuft in der Regel über die Update-Seite.
 
 ### Upgrade-Hinweise
 

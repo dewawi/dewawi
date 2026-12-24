@@ -234,6 +234,11 @@ contains:
   without price or cart when the flag is 1. It is 0 for every existing item, so no archive page
   appears through the update; the column alone never makes an item public. It changes no data and
   usually runs on the update page without rebuilding the table.
+- `004` creates the empty table `itemrelation` for relations between items of one tenant: successor,
+  replacement, alternative, accessory and spare part, read from `itemid` to `relateditemid`, with the
+  confirmation of successors and replacements (`approved`, `approvedby`, `approvedtime`), an optional
+  period (`validfrom`, `validuntil`) and a note. One row per tenant, item, related item and type; a
+  removed relation keeps its row with `deleted` = 1. It changes no data and usually runs on the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).
