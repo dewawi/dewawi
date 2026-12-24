@@ -1,8 +1,10 @@
 """Structured reports and downloads through the real import controllers on disposable data."""
+import base64
 import csv
 import html
 import importlib.util
 import io
+import os
 from pathlib import Path
 import re
 import sys
@@ -34,7 +36,8 @@ def run(opener, base, get, post, socket_path):
         except urllib.error.HTTPError as error:
             return error.code, error.read(), error.headers
 
-    for locale, rejected, incomplete, failed in [('en_US', 'No records were saved', 'incomplete', 'Nothing was saved'), ('de_DE', 'keine Datensätze gespeichert', 'unvollständig', 'Es wurde nichts gespeichert')]:
+    pages = []
+    for locale, rejected, incomplete, failed, stop in [('en_US', 'No records were saved', 'incomplete', 'Nothing was saved', 'the data rows were not checked'), ('de_DE', 'keine Datensätze gespeichert', 'unvollständig', 'Es wurde nichts gespeichert', 'die Datenzeilen wurden deshalb nicht geprüft')]:
         token = get('item')['token']
         result = post('item?locale=' + locale, token, [('file', 'errors.csv', source)])
         report = result['report']
@@ -62,6 +65,15 @@ def run(opener, base, get, post, socket_path):
         fatal = post('item?locale=' + locale, token, [('file', 'fatal.csv', b'sku;title\nPRODUCT;ok\nNEW;"unfinished\n')])
         assert not fatal['report']['complete'] and fatal['report']['checked'] == 0 and incomplete in fatal['html'], fatal
         checks += 1
+        # A stop of the check is one sentence under the rejection, not a numbered error of record 0 after the header errors.
+        header = post('item?locale=' + locale, token, [('file', 'header.csv', b'title;title\nOne;Two\n')])
+        markup = html.unescape(header['html'])
+        items = re.findall(r'<li>.*?</li>', markup, re.S)
+        assert not header['report']['complete'] and items and markup.count(stop) == 1 and not any(stop in item for item in items) and markup.index(stop) < markup.index('<ol') and incomplete in markup, markup
+        checks += 1
+        path = work / ('header-' + locale + '.html')
+        path.write_text('<!doctype html><html lang="' + locale[:2] + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="' + (root / 'css/ui.css').as_uri() + '"></head><body>' + header['html'] + '</body></html>')
+        pages.append(path)
         # A database failure reports that nothing was saved, without technical details.
         fatal_db = post('item?locale=' + locale + '&faildb=1', token, [('file', 'db.csv', b'sku;price\nPRODUCT;10\n')])
         assert not fatal_db['report'] and not fatal_db['preview'] and fatal_db['error'] == 'ITEMS_EXCEL_FAILED' and failed in fatal_db['html'] and 'missing.sock' not in fatal_db['html'] and 'SQLSTATE' not in fatal_db['html'], fatal_db
@@ -82,6 +94,14 @@ def run(opener, base, get, post, socket_path):
                 state = driver.execute('var report=document.querySelector(".dw-import-report"); return {right:report.getBoundingClientRect().right, width:innerWidth, overflow:report.scrollWidth>report.clientWidth+1, errors:report.querySelectorAll("li").length, alert:!!report.querySelector("[role=alert]"), image:!!report.querySelector("img")};')
                 assert state['right'] <= width + 1 and not state['overflow'] and state['errors'] == 100 and state['alert'] and not state['image'], state
                 checks += 1
+            # DEWAWI_IMPORT_SHOTS=<directory> stores screenshots of the header error page.
+            for path in pages:
+                driver.navigate(path.as_uri())
+                state = driver.execute('var report=document.querySelector(".dw-import-report"); return {right:report.getBoundingClientRect().right, overflow:report.scrollWidth>report.clientWidth+1};')
+                assert state['right'] <= width + 1 and not state['overflow'], state
+                checks += 1
+                if os.environ.get('DEWAWI_IMPORT_SHOTS'):
+                    Path(os.environ['DEWAWI_IMPORT_SHOTS'], path.stem + '-' + str(width) + '.png').write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
     finally:
         driver.close()
     print(f'PASS: {checks} report counts, complete CSV download, formula protection, escaping, fatal failures, session/actor/tenant isolation and DE/EN desktop/mobile checks')

@@ -209,7 +209,7 @@ def run(socket_path):
             assert result['preview'] and rounded in markup and '10.123456' in markup and '10.1235' in markup and '<details>' in markup, result
             checks += 1
         # Empty financial cells of existing items are listed as kept; clearing is one explicit, preview-bound choice.
-        for locale, kept, cleared in [('de_DE', 'leere Zelle(n) ignoriert', 'wie oben ausgewählt'), ('en_US', 'empty cell(s) ignored', 'as chosen above')]:
+        for locale, kept, cleared in [('de_DE', 'Leere Zellen ignoriert', 'wie oben ausgewählt'), ('en_US', 'Empty cells ignored', 'as chosen above')]:
             api = '/item?format=excel&locale=' + locale
             result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'keep.xlsx', (work / 'http-keep.xlsx').read_bytes())])
             markup = html.unescape(result['html'])

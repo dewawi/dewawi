@@ -30,6 +30,9 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Artikelimport: Zählungen in Vorschau und Prüfbericht stehen als „Preis- und Steueränderungen: 2“ statt mit „(en)“.
+  Bricht die Prüfung einer CSV-Datei an der Kopfzeile ab, sagt der Bericht das einmal direkt unter der Meldung, statt
+  einen zusätzlichen Fehler „Satz 0“ aufzuführen.
 - Artikelimport: In der Vorschau ist *Import bestätigen* die eine hervorgehobene Aktion; eine andere Datei lässt sich
   darunter über *Andere Datei hochladen* einlesen, geänderte Auswahlen prüft *Vorschau aktualisieren*. Die Artikel
   stehen kompakt als neu, geändert und unverändert, geänderte Felder mit ihrer Bezeichnung. Ein abgelehnter Import nennt

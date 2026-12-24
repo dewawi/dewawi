@@ -2,7 +2,10 @@
 <section class="dw-section dw-import-report" aria-labelledby="import-validation-title">
 	<h2 id="import-validation-title"><?php echo $this->translate('ITEMS_IMPORT_REPORT_TITLE'); ?></h2>
 	<p role="alert"><?php echo $this->translate('ITEMS_IMPORT_REPORT_REJECTED'); ?></p>
-	<?php // The errors follow the rejection directly; counts and numbering notes come after them. ?>
+	<?php // The errors follow the rejection directly; counts and numbering notes come after them. A stop of the check (fatal_*) is said once as a sentence, not as a numbered error.
+	$message = fn(array $error): string => Items_Service_ImportReport::message($error, fn($key, $args = []) => $this->translate($key, $args));
+	$fatal = $workbook ? [] : array_filter($report['errors'], fn(array $error): bool => str_starts_with($error['reason'], 'fatal_'));
+	foreach($fatal as $error): ?><p><?php echo $this->escape($message($error)); ?></p><?php endforeach; ?>
 	<?php if($workbook): $translate = fn($key, $args = []) => $this->translate($key, $args); ?>
 	<?php if($report['groupCount'] > count($report['groups'])): ?><p><?php echo $this->translate('ITEMS_IMPORT_REPORT_GROUPS_BOUNDED', [count($report['groups']), $report['groupCount']]); ?></p><?php endif; ?>
 	<ol class="dw-import-report__errors">
@@ -22,8 +25,9 @@
 	</ol>
 	<?php else: ?>
 	<?php if($report['errorCount'] > count($report['errors'])): ?><p><?php echo $this->translate('ITEMS_IMPORT_REPORT_BOUNDED', [count($report['errors']), $report['errorCount']]); ?></p><?php endif; ?>
+	<?php $listed = array_diff_key($report['errors'], $fatal); if($listed): ?>
 	<ol class="dw-import-report__errors">
-	<?php foreach($report['errors'] as $error): ?>
+	<?php foreach($listed as $error): ?>
 		<li>
 			<p><strong><?php echo $this->translate('ITEMS_IMPORT_REPORT_RECORD'); ?>: <?php echo (int)$error['record']; ?></strong>
 			<?php if($error['physicalLine'] !== null): ?> · <?php echo $this->translate('ITEMS_IMPORT_REPORT_PHYSICAL'); ?>: <?php echo (int)$error['physicalLine']; ?><?php endif; ?></p>
@@ -32,10 +36,11 @@
 				<dt><?php echo $this->translate('ITEMS_IMPORT_REPORT_'.$label); ?></dt><dd><?php echo $this->escape($error[$key]); ?></dd>
 				<?php endforeach; ?>
 			</dl>
-			<p><?php echo $this->escape(Items_Service_ImportReport::message($error, fn($key, $args = []) => $this->translate($key, $args))); ?></p>
+			<p><?php echo $this->escape($message($error)); ?></p>
 		</li>
 	<?php endforeach; ?>
 	</ol>
+	<?php endif; ?>
 	<?php endif; ?>
 	<p><a class="dw-btn" href="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => Zend_Controller_Front::getInstance()->getRequest()->getControllerName(), 'action' => 'import'], null, true).'?report='.rawurlencode($report['token'])); ?>"><?php echo $this->translate('ITEMS_IMPORT_REPORT_DOWNLOAD'); ?></a></p>
 	<p><?php echo $this->translate($report['complete'] ? 'ITEMS_IMPORT_REPORT_COMPLETE' : 'ITEMS_IMPORT_REPORT_INCOMPLETE'); ?></p>
