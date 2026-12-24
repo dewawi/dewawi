@@ -853,6 +853,8 @@ def main():
             result['slots'] = slot_count(git_dir)
         if slot:
             environment['DEWAWI_TEST_SLOT'] = str(slot)
+        else:
+            environment.pop('DEWAWI_TEST_SLOT', None)  # an exclusive run started from within a slot run holds no slot
         print(f'run: {" ".join(command)} at {result["commit"][:8]} in {copy}' + (f' (pilot slot {slot})' if slot else ''), file=sys.stderr, flush=True)
 
         ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0)  # PR_SET_CHILD_SUBREAPER, see Run
