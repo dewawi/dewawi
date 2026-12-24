@@ -37,7 +37,7 @@ class Items_Service_CompressorCoolingSelection
 			foreach($ids as $id) {
 				$item = $result['items'][$id] ?? null;
 				if($item === null) { $entries[$id] = ['itemid' => $id, 'calculated' => false, 'reasons' => ['item_unavailable']]; continue; }
-				$entry = ['itemid' => $id, 'sku' => (string)$item['sku'], 'title' => (string)$item['title'], 'lifecycle' => (string)$item['lifecycle'], 'brand' => $item['brand'], 'series' => $item['series']];
+				$entry = ['itemid' => $id, 'sku' => (string)$item['sku'], 'title' => (string)$item['title']];
 				if($candidate = $candidates[$id] ?? null) {
 					$refrigerants = array_values(array_unique(array_map(fn($compressor) => $compressor['curve']['refrigerant'], $candidate['compressors'])));
 					$entries[$id] = $entry + ['calculated' => true, 'cooling_capacity_kW' => $candidate['cooling_capacity_kW'], 'power_input_kW' => $candidate['power_input_kW'], 'compressor_cop' => $candidate['compressor_cop'],

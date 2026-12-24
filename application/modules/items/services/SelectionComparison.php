@@ -21,6 +21,7 @@ class Items_Service_SelectionComparison
 		if($reference < 1 || count($ids) > self::LIMIT) throw new InvalidArgumentException('SELECTION_INPUT');
 		$methods = $this->methods ?? new Items_Service_SelectionMethods();
 		$result = $methods->implementation($this->method)->comparison(array_merge([$reference], $ids), $point);
+		$result['entries'] = $this->labelled($result['entries']);
 		$own = $result['entries'][$reference];
 		$demand = $result['demand_kW'] ?? ($own['calculated'] ? $own['cooling_capacity_kW'] : null);
 		$items = array_map(fn($id) => $this->classify($result['entries'][$id], $demand, $own), $ids);
@@ -29,6 +30,18 @@ class Items_Service_SelectionComparison
 			'basis' => $point === null ? 'standard_rating_point' : 'operating_point', 'inputs' => $result['inputs'], 'demand_kW' => $demand,
 			'demand_basis' => $result['demand_kW'] !== null ? 'stated' : ($demand === null ? null : 'reference'), 'release' => 'not_confirmed',
 			'reference' => $this->classify($own, $demand, null), 'items' => $items];
+	}
+
+	// Status, brand and series of the own articles the method returned, read for display only and in the same owner; a technical
+	// method never sees them.
+	private function labelled(array $entries): array
+	{
+		$ids = array_keys(array_filter($entries, fn($entry) => isset($entry['sku'])));
+		if(!$ids) return $entries;
+		$db = Zend_Db_Table::getDefaultAdapter();
+		$labels = $db->fetchAssoc("SELECT i.id, i.lifecycle, b.name AS brand, s.title AS series FROM item i LEFT JOIN brand b ON b.id = i.brandid AND b.clientid = i.clientid AND b.deleted = 0 LEFT JOIN category s ON s.id = i.seriesid AND s.clientid = i.clientid AND s.type = 'series' AND s.deleted = 0 WHERE i.clientid = ? AND i.deleted = 0 AND ".$db->quoteInto('i.id IN (?)', $ids), [(new Items_Service_TechnicalDataset())->ownerForRead()]);
+		foreach($ids as $id) if(isset($labels[$id])) $entries[$id] += ['lifecycle' => (string)$labels[$id]['lifecycle'], 'brand' => $labels[$id]['brand'], 'series' => $labels[$id]['series']];
+		return $entries;
 	}
 
 	private function classify(array $entry, ?float $demand, ?array $reference): array
