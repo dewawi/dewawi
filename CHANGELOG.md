@@ -104,6 +104,10 @@ ersten Migration eröffnet.
 
 ### Fehlerbehebungen
 
+- Artikelimport (CSV): Ein Text mit einem Backslash direkt vor einem Anführungszeichen, etwa `C:\"Daten\"`, wird beim
+  Einlesen einer von DEWAWI geschriebenen CSV-Datei nicht mehr verfälscht. CSV-Dateien anderer Programme, die
+  Anführungszeichen mit einem Backslash statt durch Verdoppeln maskieren (nicht RFC 4180), lehnt die Vorschau an
+  solchen Stellen als fehlerhaft ab; solche Dateien mit verdoppelten Anführungszeichen speichern.
 - Kontaktimport: Die Vorschautabelle bricht auf dem Smartphone Namen und Spaltenköpfe nicht mehr Buchstabe für
   Buchstabe um; ganze Wörter bleiben stehen, und eine breite Tabelle lässt sich in ihrer Karte seitlich verschieben.
 - E-Mail-Posteingang: Auf dem Smartphone stand in der Vorschau einer Zeile vor der letzten Zeile mit *Mehr* eine

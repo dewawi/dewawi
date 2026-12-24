@@ -107,7 +107,8 @@ class Items_Service_CsvImport
 			if(fread($stream, 3) !== "\xEF\xBB\xBF") fseek($stream, $start);
 		}
 		$start = ftell($stream);
-		$record = fgetcsv($stream, 0, $separator, $enclosure);
+		// RFC 4180 as every DEWAWI CSV writer: a doubled enclosure is the only escape, a backslash is text.
+		$record = fgetcsv($stream, 0, $separator, $enclosure, '');
 		if($record === false) {
 			if(!feof($stream)) throw new InvalidArgumentException('CSV read failed at row '.$line);
 			return false;
@@ -117,7 +118,7 @@ class Items_Service_CsvImport
 		$raw = fread($stream, $end - $start);
 		$quote = preg_quote($enclosure, '~');
 		$sep = preg_quote($separator, '~');
-		$field = '(?:'.$quote.'(?:[^'.$quote.'\\\\]++|\\\\.|'.$quote.$quote.')*'.$quote.'|[^'.$quote.$sep.'\r\n]*)';
+		$field = '(?:'.$quote.'(?:[^'.$quote.']++|'.$quote.$quote.')*'.$quote.'|[^'.$quote.$sep.'\r\n]*)';
 		if(!preg_match('~\A'.$field.'(?:'.$sep.$field.')*(?:\r\n|\n|\r)?\z~sD', $raw)) throw new InvalidArgumentException('Malformed CSV at row '.$line);
 		return $record;
 	}

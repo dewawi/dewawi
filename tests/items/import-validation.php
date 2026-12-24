@@ -21,6 +21,31 @@ function validationRows(string $csv, Items_Service_ImportValidation $report): ar
 	try { return Items_Service_CsvImport::read($stream, ';', '"', ['sku'], $report); }
 	finally { fclose($stream); }
 }
+// The CSV written by DEWAWI (no escape character, as DEEC_List and the CSV-ZIP export) reads back unchanged, also
+// backslashes before quotes, line breaks and separators in a value.
+$values = ['a\\"b', 'c\\', '"\\"', '\\', 'x"\\";y', "Zeile 1\nZeile \\\"2\"", 'a;b'];
+$skus = array_map(static fn($n) => 'S'.$n, array_keys($values));
+$stream = fopen('php://temp', 'w+');
+DEEC_List::writeCsvRows($stream, ['sku', 'description'], array_map(null, $skus, $values), true);
+rewind($stream); $csv = stream_get_contents($stream); fclose($stream);
+$rows = validationRows($csv, new Items_Service_ImportValidation());
+checkValidation(array_column($rows, 'description') === $values && array_column($rows, 'sku') === $skus, 'Backslash, line break or separator changed in the CSV round trip: '.json_encode(array_column($rows, 'description')));
+require_once $root.'/vendor/autoload.php';
+$path = tempnam(sys_get_temp_dir(), 'dewawi-csv-zip-');
+try {
+	$stream = fopen($path, 'w+b');
+	$archive = new Items_Service_ProductWorkbook($stream, 'csv');
+	$archive->sheet('items', ['sku', 'description']);
+	foreach($values as $n => $value) $archive->row([$skus[$n], $value], $n + 2);
+	$archive->finish(['format' => Items_Service_ProductWorkbook::PROPERTY]);
+	fclose($stream);
+	$zip = new ZipArchive(); $zip->open($path, ZipArchive::RDONLY); $csv = $zip->getFromName('items.csv'); $zip->close();
+} finally { unlink($path); }
+$rows = validationRows($csv, new Items_Service_ImportValidation());
+checkValidation(array_column($rows, 'description') === $values && array_column($rows, 'sku') === $skus, 'Backslash, line break or separator changed in the CSV-ZIP round trip: '.json_encode(array_column($rows, 'description')));
+// A quote escaped with a backslash (not RFC 4180) ends the value early and is rejected as malformed, never misread.
+try { validationRows("sku;description\nA;\"a\\\"b\"\n", new Items_Service_ImportValidation()); throw new RuntimeException('Backslash-escaped quote accepted'); }
+catch(Items_Service_ImportValidation $e) { checkValidation(in_array('fatal_parser', array_column($e->report()['errors'], 'reason'), true), 'Backslash-escaped quote not reported as malformed: '.json_encode(array_column($e->report()['errors'], 'reason'))); }
 $report = new Items_Service_ImportValidation();
 $rows = validationRows("sku;description\nA;\"First\nSecond\"\n\nB;Text\n", $report);
 checkValidation(array_column($rows, '_line') === [2, 4] && array_column($rows, '_physicalLine') === [2, 5], 'Logical/physical numbering or blank records changed');
