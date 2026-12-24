@@ -185,6 +185,8 @@ foreach ($targets as $module => $names) foreach ($names as $name) {
 	if ($name === 'user') $data = ['username' => 'target-pipeline'];
 	if (in_array($name, ['ledger', 'stockplanning'], true)) $data = ['itemid' => 12, 'warehouseid' => 1, 'quantity' => 1, 'type' => $name === 'ledger' ? 'inflow' : 'incoming'];
 	if ($name === 'ledger') $data += ['reason' => 'receipt', 'ledgerdate' => '2026-11-20 10:00:00'];
+	// The stock holds the receipt taken back below, once directly and once through the trash route.
+	if ($name === 'ledger') $db->update('itemstock', ['quantity' => 2], ['id = ?' => 1]);
 	if ($name === 'stockplanning') $data += ['status' => 'draft', 'fulfilled' => 0];
 	if ($name === 'itemlist') $db->update('item', ['deleted' => 0], ['id = ?' => $targetId]);
 	fixtureRow($table, $targetId, $data);
