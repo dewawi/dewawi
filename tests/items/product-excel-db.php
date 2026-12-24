@@ -527,6 +527,13 @@ checkImport($adapter->fetchRow('SELECT lifecycle, brandid, seriesid FROM item WH
 // An unknown status is rejected; an empty status cell keeps the stored status.
 [$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'lifecycle'], ['NEW-NUM', 'retired'], ['KEEP-Xls', '']]]);
 checkImport($reasonsOf($book, $map) === ['NEW-NUM:lifecycle:lifecycle_invalid'], 'Workbook status check: '.json_encode($reasonsOf($book, $map)));
+// A confirmed file with an empty status cell keeps the stored status.
+$keepStatus = static fn() => $adapter->fetchOne("SELECT lifecycle FROM item WHERE sku = 'KEEP-Xls' AND clientid = 7 AND deleted = 0");
+$storedStatus = $keepStatus();
+$adapter->update('item', ['lifecycle' => 'phasing_out'], ["sku = 'KEEP-Xls'", 'clientid = 7']);
+sheetImport(...sheetWorkbook(['Artikel' => [['sku', 'lifecycle'], ['KEEP-Xls', '']]]));
+checkImport($keepStatus() === 'phasing_out', 'An empty status cell changed the stored status: '.$keepStatus());
+$adapter->update('item', ['lifecycle' => $storedStatus], ["sku = 'KEEP-Xls'", 'clientid = 7']);
 $adapter->update('item', ['lifecycle' => 'active', 'brandid' => null, 'seriesid' => null], ['id = ?' => $statusId]);
 $adapter->query('DELETE FROM itemlifecyclelog');
 

@@ -120,10 +120,14 @@ checkImport($adapter->fetchAll('SELECT * FROM salesorderpos ORDER BY id') === $e
 // A failing write in the middle of the replacement rolls back every list. Unchanged options are not written, so the failure
 // hits the changed MAG package after the restored ARION and SIRIS lists were already written.
 $before = $catalogRows();
-$adapter->query("CREATE TRIGGER option_catalog_failure BEFORE UPDATE ON itemopt FOR EACH ROW BEGIN IF NEW.sku = 'MAG' AND NEW.parentid = ".(int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'BC15A-TIGRIS-03' AND clientid = 7")." THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'catalog failure'; END IF; END");
-try { $catalogImport($catalog, null, ['options' => 'replace']); throw new RuntimeException('Catalog failure not injected'); }
-catch(Zend_Db_Exception $e) { checkImport($catalogRows() === $before && !$adapter->getConnection()->inTransaction(), 'Failed catalog replacement did not roll back'); }
-finally { $adapter->query('DROP TRIGGER option_catalog_failure'); }
+$failure = "CREATE TRIGGER option_catalog_failure BEFORE UPDATE ON itemopt FOR EACH ROW BEGIN IF NEW.sku = 'MAG' AND NEW.parentid = ".(int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'BC15A-TIGRIS-03' AND clientid = 7")." THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'catalog failure'; END IF; END";
+// The default (add) import rolls back the same way as the chosen replacement.
+foreach([['options' => 'replace'], []] as $modes) {
+	$adapter->query($failure);
+	try { $catalogImport($catalog, null, $modes); throw new RuntimeException('Catalog failure not injected'); }
+	catch(Zend_Db_Exception $e) { checkImport($catalogRows() === $before && !$adapter->getConnection()->inTransaction(), 'Failed catalog import did not roll back: '.json_encode($modes)); }
+	finally { $adapter->query('DROP TRIGGER option_catalog_failure'); }
+}
 
 // Data maintenance report on the generated packages (test examples only): package price against its priced contents counted once.
 $packages = optionCatalogPackages($after);
