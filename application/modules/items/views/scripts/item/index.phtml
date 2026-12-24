@@ -11,8 +11,12 @@ echo $this->Pagination();
 
 </div>
 
-<?php if (!empty($this->permissions['edit']) && isset($this->toolbar) && $this->toolbar->getElement('bulk-lifecycle')) : ?>
+<?php $bulk = !empty($this->permissions['edit']) && isset($this->toolbar) && $this->toolbar->getElement('bulk-lifecycle'); ?>
+<?php $export = isset($this->toolbar) && $this->toolbar->getElement('productexport'); ?>
+<?php if ($bulk || $export) : ?>
 	<div id="popup">
+<?php endif; ?>
+<?php if ($bulk) : ?>
 		<div id="itemBulkEdit" class="popup_block dw-item-bulk-dialog" data-url="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'bulkedit'], null, true)); ?>"
 			data-selected="<?php echo $this->escape($this->translate('ITEMS_BULK_SCOPE_SELECTED')); ?>" data-variants="<?php echo $this->escape($this->translate('ITEMS_BULK_VARIANTS_FOLLOW')); ?>" data-failed="<?php echo $this->escape($this->translate('ITEMS_BULK_FAILED')); ?>">
 			<h3><?php echo $this->escape($this->translate('ITEMS_BULK_EDIT')); ?></h3>
@@ -42,6 +46,35 @@ echo $this->Pagination();
 				<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('ITEMS_BULK_APPLY'), 'variant' => 'primary', 'icon' => false], ['class' => 'dw-btn', 'data-item-bulk-apply' => '', 'hidden' => 'hidden']); ?>
 			</div>
 		</div>
-	</div>
 	<?php $this->headScript()->appendFile($this->baseUrl().'/js/item-bulk.js?v='.substr(hash_file('sha256', dirname(__DIR__, 6).'/js/item-bulk.js'), 0, 12)); ?>
+<?php endif; ?>
+<?php if ($export) : ?>
+		<div id="itemProductExport" class="popup_block dw-item-bulk-dialog" data-selected="<?php echo $this->escape($this->translate('ITEMS_EXPORT_SCOPE_SELECTED')); ?>">
+			<h3><?php echo $this->escape($this->translate('ITEMS_EXPORT_TITLE')); ?></h3>
+			<form method="post" action="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'productexport'], null, true)); ?>" data-item-export-form>
+				<fieldset class="dw-item-bulk-dialog__scope">
+					<legend><?php echo $this->escape($this->translate('ITEMS_EXPORT_SCOPE')); ?></legend>
+					<label><input type="radio" name="scope" value="ids"> <span data-item-export-selected></span></label>
+					<label><input type="radio" name="scope" value="filter"> <?php echo $this->escape($this->translate('ITEMS_EXPORT_SCOPE_FILTER')); ?></label>
+				</fieldset>
+				<div class="dw-item-bulk-dialog__fields">
+					<div class="dw-field"><label class="dw-label" for="item-export-profile"><?php echo $this->escape($this->translate('ITEMS_EXPORT_PROFILE')); ?></label>
+						<select class="dw-select" id="item-export-profile" name="profile"><?php foreach (Items_Service_ProductProfiles::PROFILES as $profile) : ?>
+							<option value="<?php echo $profile; ?>"<?php if ($profile === 'general') echo ' selected'; ?>><?php echo $this->escape($this->translate('ITEMS_EXPORT_PROFILE_'.$profile)); ?></option>
+						<?php endforeach; ?></select></div>
+					<div class="dw-field"><label class="dw-label" for="item-export-format"><?php echo $this->escape($this->translate('ITEMS_EXPORT_FORMAT')); ?></label>
+						<select class="dw-select" id="item-export-format" name="format"><?php foreach (Items_Service_ProductExport::FORMATS as $format) : ?>
+							<option value="<?php echo $format; ?>"><?php echo $this->escape($this->translate('ITEMS_EXPORT_FORMAT_'.$format)); ?></option>
+						<?php endforeach; ?></select></div>
+				</div>
+				<p class="dw-item-bulk-dialog__hint"><?php echo $this->escape($this->translate('ITEMS_EXPORT_LIST_HINT')); ?></p>
+				<div class="dw-item-bulk-dialog__actions">
+					<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('ITEMS_EXPORT_SUBMIT'), 'variant' => 'primary', 'icon' => false], ['class' => 'dw-btn', 'type' => 'submit']); ?>
+				</div>
+			</form>
+		</div>
+	<?php $this->headScript()->appendFile($this->baseUrl().'/js/item-export.js?v='.substr(hash_file('sha256', dirname(__DIR__, 6).'/js/item-export.js'), 0, 12)); ?>
+<?php endif; ?>
+<?php if ($bulk || $export) : ?>
+	</div>
 <?php endif; ?>

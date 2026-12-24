@@ -365,6 +365,10 @@ nach ihrem Artikel, in einem der Profile von `Items_Service_ProductProfiles`:
   darin, als Text, `null` für leere Felder und ohne Formelschutz; es gelten die Grenzen der CSV-Dateien. Der Import liest
   JSON Lines nicht.
 
+Die Artikelliste exportiert mit *Exportieren* die ausgewählten Artikel oder alle Treffer ihres Filters
+(`Items_Service_ItemSelection`), jeweils mit ihren Varianten, in denselben Profilen und Formaten. Eine Auswahl über
+den Zeilen, die der Import liest, wird ganz abgelehnt, nicht gekürzt.
+
 Exportieren darf, wer Artikel ansehen darf; die Datei enthält nur, was die Artikelseite zeigt. Interne Merkmale stehen
 nur im vollständigen Export. Liest man eine Datei eines anderen Profils mit *Ersetzen* der Attribute wieder ein,
 behält der Import die gespeicherten internen Merkmale jedes Artikels der Datei und nennt sie in der Vorschau

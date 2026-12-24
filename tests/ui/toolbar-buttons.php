@@ -208,8 +208,8 @@ foreach (['de_DE', 'en_US'] as $locale) foreach (['contacts', 'items'] as $modul
 	foreach (['index', 'select', 'edit', 'view'] as $action) foreach (['layout', 'plain'] as $layoutName) {
 		$page = toolbarPage($locale, $module, $action, $layoutName);
 		check(substr_count($page['html'], 'class="dw-icon-symbols"') === 1, 'Missing/duplicate full-document symbols');
-		// UI3 adds the standard Tags action of the contact index toolbar; the item index adds its bulk edit action.
-		check(substr_count($page['html'], 'dw-btn--control') === ($action === 'index' ? 12 : ($action === 'select' ? 3 : ($action === 'edit' ? 2 : 1))), 'Toolbar migration escaped its bounded scope');
+		// UI3 adds the standard Tags action of the contact index toolbar; the item index adds its bulk edit and product export actions.
+		check(substr_count($page['html'], 'dw-btn--control') === ($action === 'index' ? ($module === 'contacts' ? 12 : 13) : ($action === 'select' ? 3 : ($action === 'edit' ? 2 : 1))), 'Toolbar migration escaped its bounded scope');
 		foreach ($icons as $name => $symbol) {
 			$config = $page['elements'][$name];
 			check(($config['iconFormat'] ?? '') === 'svg', 'Standard control not explicitly migrated');

@@ -526,7 +526,8 @@ class Items_ItemController extends DEEC_Controller_Action
 		$this->view->messages = $this->_flashMessenger->getMessages();
 	}
 
-	// The product data export of the Excel import page as a private download; a refusal returns to that page with its reason.
+	// The product data export of the Excel import page or of a selection of the item list (scope ids or filter) as a private
+	// download; a refusal returns to the page of the request with its reason.
 	public function productexportAction()
 	{
 		$this->disableView();
@@ -534,14 +535,28 @@ class Items_ItemController extends DEEC_Controller_Action
 		if(!$request->isPost()) { $this->getResponse()->setHttpResponseCode(405)->setHeader('Allow', 'POST', true); return; }
 		$items = new Items_Model_DbTable_Item();
 		$export = new Items_Service_ProductExport($items->getAdapter(), $items->getClientId());
+		$scope = $request->getPost('scope');
+		$list = in_array($scope, ['ids', 'filter'], true);
 		$stream = fopen('php://temp/maxmemory:16777216', 'w+');
 		try {
-			$plan = $export->plan((string)$request->getPost('profile', ''), (string)$request->getPost('format', ''), (string)$request->getPost('category', ''));
+			$format = (string)$request->getPost('format', '');
+			$selection = null;
+			if($list) {
+				$value = $request->getPost($scope, []);
+				if(!is_array($value)) throw new InvalidArgumentException('ITEMS_EXPORT_SELECTION_INVALID');
+				$limit = $export->selectionLimit($format);
+				try { $selection = (new Items_Service_ItemSelection())->resolve([$scope => $value], $limit, true); }
+				catch(InvalidArgumentException $e) { throw new InvalidArgumentException($e->getMessage() === 'MESSAGES_ACCESS_DENIED' ? 'MESSAGES_ACCESS_DENIED' : 'ITEMS_EXPORT_SELECTION_INVALID'); }
+				if($selection['limited']) throw new InvalidArgumentException(sprintf($this->view->translate('ITEMS_EXPORT_SELECTION_LIMIT'), $selection['total'], $limit));
+				$selection = $selection['ids'];
+			}
+			$plan = $export->plan((string)$request->getPost('profile', ''), $format, $list ? '' : (string)$request->getPost('category', ''), $selection);
 			$export->write($plan, $stream);
 			$bytes = stream_get_contents($stream, -1, 0);
 		} catch(InvalidArgumentException $e) {
-			$this->_flashMessenger->addMessage($export->refused ? sprintf($this->view->translate($e->getMessage()), $export->refused['sku'], $export->refused['column']) : $e->getMessage());
-			return $this->_helper->redirector->gotoUrl('/items/item/import?format=excel');
+			$message = $list && $e->getMessage() === 'ITEMS_EXPORT_EMPTY' ? 'ITEMS_EXPORT_SELECTION_EMPTY' : $e->getMessage();
+			$this->_flashMessenger->addMessage($export->refused ? sprintf($this->view->translate($message), $export->refused['sku'], $export->refused['column']) : $message);
+			return $this->_helper->redirector->gotoUrl($list ? '/items/item/index' : '/items/item/import?format=excel');
 		} finally { fclose($stream); }
 		// Purchase data and internal notes leave a trace without content.
 		if(array_intersect(Items_Service_ProductProfiles::AI_EXCLUDED, array_merge(...array_values($plan['sheets'])))) error_log(sprintf('Product data export: user %d, tenant %d, profile %s, %d items', (int)$this->_user['id'], $items->getClientId(), $plan['profile'], count($plan['ids'])));

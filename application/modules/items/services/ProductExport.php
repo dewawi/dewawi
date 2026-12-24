@@ -29,15 +29,18 @@ class Items_Service_ProductExport
 	}
 
 	// Checks the choice and returns what write() exports; a refusal is an InvalidArgumentException with a text key.
-	public function plan(string $profile, string $format, string $category): array
+	// $selection are the item ids of a list selection (Items_Service_ItemSelection::resolve() with variants) instead of a category.
+	public function plan(string $profile, string $format, string $category, ?array $selection = null): array
 	{
 		if(!in_array($profile, Items_Service_ProductProfiles::PROFILES, true)) throw new InvalidArgumentException('ITEMS_EXPORT_PROFILE_INVALID');
 		if(!in_array($format, self::FORMATS, true)) throw new InvalidArgumentException('ITEMS_EXPORT_FORMAT_INVALID');
+		if($selection !== null && $category !== '') throw new InvalidArgumentException('ITEMS_EXPORT_CATEGORY_INVALID');
 		$categories = $category === '' ? null : $this->categories($category);
 		// Variants follow their item as rows of their own, also when they keep no category of their own; the import finds
 		// them by SKU and never changes their assignment. Variants of a deleted item stay out with it.
 		$parents = 'SELECT p.id FROM item p WHERE p.clientid = '.$this->clientId.' AND p.deleted = 0 AND IFNULL(p.parentid, 0) = 0'.($categories === null ? '' : ' AND p.catid IN ('.implode(',', $categories).')');
 		$filter = 'i.clientid = '.$this->clientId.' AND i.deleted = 0 AND ('.($categories === null ? 'IFNULL(i.parentid, 0) = 0' : '(IFNULL(i.parentid, 0) = 0 AND i.catid IN ('.implode(',', $categories).'))').' OR i.parentid IN ('.$parents.'))';
+		if($selection !== null) $filter .= ' AND i.id IN ('.(implode(',', array_map('intval', $selection)) ?: '0').')';
 		$ids = array_map('intval', $this->adapter->fetchCol('SELECT i.id FROM item i WHERE '.$filter.' ORDER BY IF(IFNULL(i.parentid, 0) = 0, i.id, i.parentid), IFNULL(i.parentid, 0) <> 0, i.id'));
 		if(!$ids) throw new InvalidArgumentException('ITEMS_EXPORT_EMPTY');
 		$itemColumns = array_keys($this->adapter->describeTable('item'));
@@ -58,6 +61,12 @@ class Items_Service_ProductExport
 			$sheets[$sheet] = $columns;
 		}
 		return ['profile' => $profile, 'format' => $format, 'category' => $categories ? $categories[0] : null, 'ids' => $ids, 'sheets' => $sheets, 'references' => $references];
+	}
+
+	// The most items a list selection may name for $format: the rows of a file that the import reads again.
+	public function selectionLimit(string $format): int
+	{
+		return $this->limits($format)['rows'];
 	}
 
 	// Writes the archive of $plan to $stream; a file over the import limits is refused before anything is returned.

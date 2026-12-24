@@ -168,9 +168,10 @@ php_admin_value max_execution_time 3
                     headers['Cookie'] = '; '.join(f'{k}={v}' for k, v in self.cookies.items())
                 body = None
                 if method == 'POST':
-                    fields = dict(fields or {})
-                    if csrf and self.csrf:
-                        fields.setdefault('_csrf', self.csrf)
+                    # A list of pairs keeps repeated names such as ids[].
+                    fields = list(fields.items()) if isinstance(fields, dict) else list(fields or [])
+                    if csrf and self.csrf and '_csrf' not in dict(fields):
+                        fields.append(('_csrf', self.csrf))
                     body = urlencode(fields)
                     headers['Content-Type'] = 'application/x-www-form-urlencoded'
                 connection = http.client.HTTPConnection('127.0.0.1', port, timeout=60)
@@ -614,6 +615,33 @@ php_admin_value max_execution_time 3
         page = admin.request('GET', '/items/item/import?format=excel')[2]
         check(status == 302 and 'Artikel EXP-0 hat in der Spalte description mehr als 32.767 Zeichen'.encode() in page, f'Excel cell limit not explained: {status} {location}')
         sql("UPDATE item SET description = NULL WHERE id = 9003")
+        # A selection of the item list: the chosen items with their variants or all matches of the list filter, only of the
+        # own tenant; a refusal returns to the list with its reason, a selection over the import limit is refused whole.
+        def list_skus(fields, session=None):
+            session = session or admin
+            status, _, body = session.request('POST', '/items/item/productexport', [('profile', 'ai'), ('format', 'jsonl'), ('category', '')] + fields)
+            check(status == 200 and session.headers.get('content-type') == 'application/x-ndjson; charset=UTF-8', f'List selection export not delivered: {fields} {status} {body[:300]} {php_errors()[-1500:]}')
+            return [json.loads(line)['sku'] for line in body.decode('utf-8').split('\n')[:-1]]
+        check(list_skus([('scope', 'ids'), ('ids[]', '9001'), ('ids[]', '9002')]) == ['EXP-1', 'EXP-1-V'], 'Selected items not exported with their variants only')
+        check(list_skus([('scope', 'ids'), ('ids[]', '9004')]) == ['EXP-1-V'], 'A selected variant is not exported alone')
+        check(list_skus([('scope', 'filter'), ('filter[keyword]', 'Ohne Bestand')]) == ['EXP-0'], 'Filter matches not exported')
+        check(list_skus([('scope', 'filter'), ('filter[keyword]', ''), ('filter[lifecycle]', 'all')]) == skus, 'All filter matches differ from the tenant export')
+        check(list_skus([('scope', 'filter'), ('filter[keyword]', ''), ('filter[lifecycle]', 'all')], items_session('export-child')) == skus, 'Child tenant does not export the filter matches of its parent')
+        check(list_skus([('scope', 'filter'), ('filter[keyword]', ''), ('filter[lifecycle]', 'all')], foreign) == ['FREMD-1'], 'Foreign tenant filter export wrong')
+        for fields, text in [([('scope', 'ids'), ('ids[]', '9002')], 'Die Auswahl enthält keine Artikel.'), ([('scope', 'ids'), ('ids[0][]', '9001')], 'Die Auswahl ließ sich nicht lesen.'),
+                             ([('scope', 'ids'), ('ids', '9001')], 'Die Auswahl ließ sich nicht lesen.'), ([('scope', 'filter'), ('filter[keyword][]', 'EXP')], 'Die Auswahl ließ sich nicht lesen.')]:
+            status, location, body = admin.request('POST', '/items/item/productexport', [('profile', 'ai'), ('format', 'xlsx')] + fields)
+            check(status == 302 and location.endswith('/items/item/index') and not body.startswith(b'PK'), f'Refused list export not returned to the list: {fields} {status} {location}')
+            check(text.encode() in admin.request('GET', '/items/item/index')[2], f'List export refusal not explained: {text}')
+        sql("INSERT INTO item (catid, shopid, sku, title, clientid, deleted) SELECT 0, 0, CONCAT('MASS-', seq), 'Masse', 1, 0 FROM seq_1_to_49999")
+        try:
+            status, location, _ = admin.request('POST', '/items/item/productexport', [('profile', 'status'), ('format', 'xlsx'), ('scope', 'filter'), ('filter[keyword]', ''), ('filter[lifecycle]', 'all')])
+            page = admin.request('GET', '/items/item/index')[2]
+        finally:
+            sql("DELETE FROM item WHERE sku LIKE 'MASS-%'")
+        check(status == 302 and f'umfasst mit Varianten {49999 + len(skus)} Artikel; ein Export nimmt höchstens 49999 auf'.encode() in page, f'Selection over the import limit not refused: {status} {location}')
+        status, _, body = clerk.request('POST', '/items/item/productexport', [('profile', 'ai'), ('format', 'jsonl'), ('scope', 'ids'), ('ids[]', '9001')])
+        check(status == 403 and b'EXP-1' not in body, f'List export without item right: {status}')
         status, _, body = clerk.request('POST', '/items/item/productexport', {'profile': 'ai', 'format': 'csv'})
         check(status == 403 and not body.startswith(b'PK'), f'Product export without item right: {status}')
         # The own CSV-ZIP goes back through the import page unchanged: the preview says that placeholders stay text and
@@ -689,10 +717,60 @@ php_admin_value max_execution_time 3
                     fits: document.documentElement.scrollWidth <= innerWidth && box.right <= innerWidth, untranslated: /ITEMS_EXPORT/.test(document.body.innerText)}""")
             check(form and form['csrf'] and form['profiles'] == 7 and form['formats'] == ['xlsx', 'csv', 'jsonl'] and form['labels'] == ['Inhalt', 'Artikel', 'Format'] and form['fits'] and not form['untranslated'], f'Product export form wrong at {width}px: {form}')
             shot(f'product-export-{width}')
+        # The export dialog of the item list: the selection or all filter matches, profile and format, posted as a form
+        # with the session token; the submission is caught before it leaves, the download itself is checked above.
+        driver.command('POST', '/goog/cdp/execute', {'cmd': 'Page.addScriptToEvaluateOnNewDocument', 'params': {'source':
+            "window.dwTestErrors = []; addEventListener('error', e => dwTestErrors.push(String(e.message))); addEventListener('unhandledrejection', e => dwTestErrors.push(String(e.reason)));"
+            "addEventListener('submit', e => { if (e.target.matches('[data-item-export-form]')) { window.dwExportPosted = [...new FormData(e.target)]; e.preventDefault(); } });"}})
+        for width in [1280, 390]:
+            driver.emulate_viewport(width, 900)
+            driver.navigate(base + '/items/item/index?lifecycle=all&keyword=EXP')
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('[data-select-id]')", 10)
+            opened = []
+            for selected in [[], ['9001']]:
+                driver.execute("document.querySelectorAll('[data-select-id]').forEach(box => { if (box.checked !== arguments[0].includes(box.value)) box.click(); });"
+                               "if (window.modalWindowClose) modalWindowClose(true); document.querySelector('[data-action=productexport]').click();", [selected])
+                driver.wait("return getComputedStyle(document.querySelector('#itemProductExport')).display !== 'none'", 5)
+                opened.append(driver.execute("""const d = document.querySelector('#itemProductExport'), r = d.getBoundingClientRect(), ids = d.querySelector('[name=scope][value=ids]');
+                    return {ids: ids.checked, disabled: ids.disabled, filter: d.querySelector('[name=scope][value=filter]').checked, label: d.querySelector('[data-item-export-selected]').textContent,
+                        profile: d.querySelector('[name=profile]').value, formats: [...d.querySelectorAll('[name=format] option')].map(o => o.value),
+                        inside: r.left >= 0 && r.right <= innerWidth + 1, overflow: d.scrollWidth - d.clientWidth, page: document.documentElement.scrollWidth - innerWidth,
+                        labelled: [...d.querySelectorAll('select, input')].filter(f => f.offsetParent).every(f => f.labels && f.labels.length > 0),
+                        focus: d.contains(document.activeElement), raw: /\b(ITEMS|MESSAGES)_[A-Z_]{3,}\b/.test(d.innerText), errors: window.dwTestErrors};"""))
+                shot(f'item-list-export-{len(selected)}-{width}')
+            none, one = opened
+            check(not none['ids'] and none['disabled'] and none['filter'] and none['label'] == 'Ausgewählte Artikel (0)' and one['ids'] and not one['disabled'] and one['label'] == 'Ausgewählte Artikel (1)',
+                  f'List export dialog scope wrong at {width}px: {opened}')
+            check(all(state['profile'] == 'general' and state['formats'] == ['xlsx', 'csv', 'jsonl'] and state['inside'] and state['overflow'] <= 1 and state['page'] <= 1
+                      and state['labelled'] and state['focus'] and not state['raw'] and not state['errors'] for state in opened), f'List export dialog layout wrong at {width}px: {opened}')
+            posted = []
+            for scope in ['ids', 'filter']:
+                driver.execute("window.dwExportPosted = null; const d = document.querySelector('#itemProductExport'); d.querySelector('[name=scope][value=' + arguments[0] + ']').click();"
+                               "d.querySelector('[name=format]').value = 'csv'; d.querySelector('[type=submit]').click();", [scope])
+                driver.wait("return !!window.dwExportPosted", 5)
+                posted.append(driver.execute("return window.dwExportPosted;"))
+                driver.execute("document.querySelector('[data-action=productexport]').click();")
+                driver.wait("return getComputedStyle(document.querySelector('#itemProductExport')).display !== 'none'", 5)
+            # The list refresh renders the list with the dialog again; the export then works with the new dialog.
+            driver.execute("modalWindowClose(true); window.dwExportDialog = document.querySelector('#itemProductExport'); search();")
+            driver.wait("return document.querySelector('#itemProductExport') !== window.dwExportDialog && !!document.querySelector('[data-select-id]') && document.querySelector('#content').getAttribute('aria-busy') !== 'true'", 10)
+            driver.execute("window.dwExportPosted = null; document.querySelectorAll('[data-select-id]').forEach(box => { if (box.checked !== (box.value === '9001')) box.click(); });"
+                           "document.querySelector('[data-action=productexport]').click();")
+            driver.wait("return getComputedStyle(document.querySelector('#itemProductExport')).display !== 'none'", 5)
+            driver.execute("const d = document.querySelector('#itemProductExport'); d.querySelector('[name=scope][value=ids]').click(); d.querySelector('[type=submit]').click();")
+            driver.wait("return !!window.dwExportPosted", 5)
+            refreshed = driver.execute("return window.dwExportPosted;")
+            check([value for name, value in refreshed if name == 'ids[]'] == ['9001'] and dict(refreshed).get('_csrf') and dict(refreshed)['scope'] == 'ids'
+                  and not driver.execute("return window.dwTestErrors;"), f'List export after the list refresh wrong at {width}px: {refreshed}')
+            byids, byfilter = [dict(entries) | {'pairs': entries} for entries in posted]
+            check(byids['scope'] == 'ids' and [value for name, value in byids['pairs'] if name == 'ids[]'] == ['9001'] and byids['profile'] == 'general' and byids['format'] == 'csv'
+                  and re.fullmatch(r'[a-f0-9]{64}', byids.get('_csrf', '')) and not any(name.startswith('filter[') for name, _ in byids['pairs']), f'List export posts the selection wrong at {width}px: {byids}')
+            check(byfilter['scope'] == 'filter' and byfilter.get('filter[keyword]') == 'EXP' and byfilter.get('filter[lifecycle]') == 'all' and 'ids[]' not in byfilter and byfilter.get('_csrf'),
+                  f'List export posts the filter wrong at {width}px: {byfilter}')
         check('Fatal' not in php_errors() and 'Allowed memory' not in php_errors(), 'PHP errors: ' + php_errors()[-2000:])
         print(f'PASS: {checks} checks: real front controller (Apache, mod_php, 128M, 3 s), Chromium 1280/390 px, start, status, '
               f'continuation, leaving and returning, download, table export, invalid tables, storage failure, abandoned export, access, CSRF, tenants, '
-              f'job files with and without the dot rule, background processing, a revoked administrator, the item and stock list exports and the product data export')
+              f'job files with and without the dot rule, background processing, a revoked administrator, the item and stock list exports and the product data export of the import page and the item list')
     finally:
         if driver is not None:
             driver.close()

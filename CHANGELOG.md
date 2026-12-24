@@ -32,7 +32,8 @@ ersten Migration eröffnet.
   oder ein Wert, den Excel kürzen würde, wird mit Hinweis abgelehnt. Zum Weitergeben an andere Programme gibt es
   zusätzlich JSON Lines: je Artikel eine Zeile mit Merkmalen und Optionen, die Werte wie gespeichert; diese Datei liest
   der Import nicht ein. Die ZIP-Datei mit den CSV-Dateien liest dieselbe Seite unverändert wieder ein; eine veränderte
-  ZIP-Datei wird mit dem Grund abgelehnt, bearbeitet wird die Excel-Datei. In Dateien des Produktdatenexports bleiben
+  ZIP-Datei wird mit dem Grund abgelehnt, bearbeitet wird die Excel-Datei. In der Artikelliste exportiert *Exportieren*
+  die ausgewählten Artikel oder alle Treffer des Filters samt Varianten. In Dateien des Produktdatenexports bleiben
   `#Platzhalter#` als gespeicherter Text stehen ([docs/product-data/README.md](docs/product-data/README.md#wieder-einlesen)).
 - Artikelliste: *Sammelbearbeitung* ändert Produktstatus, Auslaufdatum, Marke und Baureihe für die ausgewählten
   Artikel oder alle Treffer des Filters, bis zu 500 auf einmal. Die Vorschau zeigt jede Änderung mit altem und

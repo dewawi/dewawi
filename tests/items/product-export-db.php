@@ -15,21 +15,21 @@ class ProductExportLimited extends Items_Service_ProductExport
 }
 $work = dirname($socket).'/export';
 mkdir($work, 0700);
-function exportFile(int $tenant, string $profile, string $format, string $category = '', ?Items_Service_ProductExport $export = null): array
+function exportFile(int $tenant, string $profile, string $format, string $category = '', ?Items_Service_ProductExport $export = null, ?array $selection = null): array
 {
 	global $adapter, $work;
 	$export ??= new Items_Service_ProductExport($adapter, $tenant);
-	$plan = $export->plan($profile, $format, $category);
+	$plan = $export->plan($profile, $format, $category, $selection);
 	$path = $work.'/'.$tenant.'-'.$profile.'.'.($format === 'csv' ? 'zip' : $format);
 	$stream = fopen($path, 'w+');
 	try { $export->write($plan, $stream); } finally { fclose($stream); }
 	return [$plan, $path];
 }
-function exportRefused(string $key, int $tenant, string $profile, string $format, string $category = '', ?Items_Service_ProductExport $export = null): void
+function exportRefused(string $key, int $tenant, string $profile, string $format, string $category = '', ?Items_Service_ProductExport $export = null, ?array $selection = null): void
 {
 	global $adapter;
 	$writes = $adapter->writes;
-	try { exportFile($tenant, $profile, $format, $category, $export); checkImport(false, 'Export accepted: '.$key); }
+	try { exportFile($tenant, $profile, $format, $category, $export, $selection); checkImport(false, 'Export accepted: '.$key); }
 	catch(InvalidArgumentException $e) { checkImport($e->getMessage() === $key && $adapter->writes === $writes, 'Export refused with '.$e->getMessage().' instead of '.$key); }
 }
 // The sheets of a workbook as the Excel import reads them: columns and rows by column name.
@@ -288,7 +288,20 @@ $adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'parentid' => (int)$adapt
 array_push($inCategory, 'IN-CATEGORY', 'IN-CATEGORY-V');
 [$plan, $path] = exportFile($tenant, 'status', 'xlsx', (string)$parent);
 checkImport(in_array('DEMO-1000', $inCategory, true) && array_column(exportWorkbook($path)['items']['rows'], 'sku') === $inCategory, 'Category export does not contain exactly the items of the category and its subcategories');
-$adapter->delete('item', ['sku IN (?)' => ['IN-CATEGORY', 'IN-CATEGORY-V']]);
+// A list selection (the ids of Items_Service_ItemSelection::resolve() with variants): exactly its items of the tenant in the
+// export order; ids of another tenant, deleted items, their variants and unknown ids stay out, a category besides it is refused.
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'GONE', 'title' => 'Gelöscht', 'clientid' => $tenant, 'deleted' => 1]);
+$gone = (int)$adapter->lastInsertId();
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'parentid' => $gone, 'sku' => 'GONE-V', 'title' => 'Variante eines gelöschten Artikels', 'clientid' => $tenant]);
+$selected = array_map('intval', $adapter->fetchCol("SELECT id FROM item WHERE (clientid = ? AND sku IN ('IN-CATEGORY-V', 'DEMO-1001', 'GONE', 'GONE-V')) OR (clientid = ? AND sku = 'DEMO-1000')", [$tenant, $excelTenant]));
+checkImport(count($selected) === 5, 'Selection fixture incomplete');
+[$plan, $path] = exportFile($tenant, 'status', 'xlsx', '', null, array_merge([999999], array_reverse($selected)));
+checkImport($plan['category'] === null && array_column(exportWorkbook($path)['items']['rows'], 'sku') === ['DEMO-1001', 'IN-CATEGORY-V'], 'Selection export does not contain exactly the selected items of the tenant: '.json_encode(array_column(exportWorkbook($path)['items']['rows'], 'sku')));
+exportRefused('ITEMS_EXPORT_CATEGORY_INVALID', $tenant, 'status', 'xlsx', (string)$parent, null, $selected);
+foreach([[], [999999, $gone]] as $ids) exportRefused('ITEMS_EXPORT_EMPTY', $tenant, 'status', 'xlsx', '', null, $ids);
+$export = new Items_Service_ProductExport($adapter, $tenant);
+checkImport($export->selectionLimit('xlsx') === Items_Service_ExcelImport::MAX_ROWS - 1 && $export->selectionLimit('csv') === Items_Service_CsvImport::MAX_ROWS && $export->selectionLimit('jsonl') === Items_Service_CsvImport::MAX_ROWS, 'Selection limit is not the row limit of the import');
+$adapter->delete('item', ['sku IN (?)' => ['IN-CATEGORY', 'IN-CATEGORY-V', 'GONE', 'GONE-V']]);
 $foreign = (int)$adapter->fetchOne("SELECT id FROM category WHERE clientid = ? AND title = 'Kältetechnik'", [$excelTenant]);
 $series = (int)$adapter->fetchOne("SELECT id FROM category WHERE clientid = ? AND type = 'series'", [$tenant]);
 foreach([(string)$foreign, (string)$series, '999999', '0', '-1', '1 OR 1=1', 'all'] as $category) exportRefused('ITEMS_EXPORT_CATEGORY_INVALID', $tenant, 'general', 'xlsx', $category);

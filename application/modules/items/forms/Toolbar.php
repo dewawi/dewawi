@@ -237,6 +237,17 @@ class Items_Form_Toolbar extends DEEC_Form
 				$this->addElement(['name' => 'bulk-discontinuedate', 'type' => 'text', 'label' => 'ITEMS_BULK_DATE', 'default' => '', 'attribs' => ['class' => 'datePicker', 'autocomplete' => 'off'], 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
 				$this->addElement(['name' => 'bulk-brandid', 'type' => 'select', 'label' => 'ITEMS_BRAND', 'default' => '', 'options' => $keep + ['0' => 'ITEMS_NONE'], 'source' => 'brand', 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
 				$this->addElement(['name' => 'bulk-seriesid', 'type' => 'select', 'label' => 'ITEMS_SERIES', 'default' => '', 'options' => $keep + ['0' => 'ITEMS_NONE'], 'source' => 'category:series', 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
+				// Product data export of the selection or of all matches; profile and format are chosen in its dialog.
+				$this->addElement([
+					'name' => 'productexport',
+					'type' => 'button',
+					'label' => 'ITEMS_EXPORT_BUTTON',
+					'toolbar' => 'actions',
+					'wrap' => false,
+					'icon' => 'export',
+					'iconFormat' => 'svg',
+					'attribs' => ['class' => 'productexport'],
+				]);
 			}
 		}
 
