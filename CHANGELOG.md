@@ -34,6 +34,9 @@ ersten Migration eröffnet.
   darunter über *Andere Datei hochladen* einlesen, geänderte Auswahlen prüft *Vorschau aktualisieren*. Die Artikel
   stehen kompakt als neu, geändert und unverändert, geänderte Felder mit ihrer Bezeichnung. Ein abgelehnter Import nennt
   die Fehler direkt unter der Meldung, und der Link zu den erhaltenen Einträgen öffnet deren Liste.
+- Technischer Produktvergleich: Jeder Eintrag nennt Status, Marke und Serie des Artikels; ausgelaufene und archivierte
+  Artikel werden als *nicht mehr im Sortiment* gekennzeichnet, aber weiter verglichen und nicht zurückgestuft
+  ([docs/product-selection.md](docs/product-selection.md)). <!-- intern -->
 - Kontaktimport: In der Vorschau ist *Import bestätigen* die eine hervorgehobene Aktion; eine andere Datei lässt sich
   darunter über *Andere Datei hochladen* einlesen, das bei einer Vorschau mit Fehlern gleich geöffnet ist.
 - Shops › Versand und Freischaltprüfung: Die deutschen Steuerhinweise sprechen von *Fällen mit Nullsteuersatz* statt

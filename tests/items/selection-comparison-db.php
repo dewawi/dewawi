@@ -86,6 +86,25 @@
 	$check(substr_count($html,'Technische Daten noch nicht geprüft und freigegeben.') === 1 && str_contains($html,'<p class="dw-alert dw-alert--warning">Technische Daten noch nicht geprüft und freigegeben.</p>') && substr_count($html,'Kennlinienbedingungen oder einzelne Kenngrößen') === $n - 1,'Shared review note not stated once');
 	if($previous) Zend_Registry::set('Zend_Translate',$previous); else Zend_Registry::getInstance()->offsetUnset('Zend_Translate');
 
+	// Status, brand and series of own articles are shown; discontinued and archived ones stay compared at their rank and are
+	// marked as no longer in the range. Another tenant's brand or a category that is no series is not shown.
+	$plainEntry = fn(array $r) => array_map(fn($e) => array_diff_key($e,['lifecycle' => 1,'brand' => 1,'series' => 1,'in_range' => 1]),array_merge([$r['reference']],$r['items']));
+	$baseline = $comparison->compare($ref,$others); $saved = $db->fetchAll('SELECT id, lifecycle, brandid, seriesid FROM item WHERE id IN ('.implode(',',$others).')');
+	$check(!array_filter(array_merge([$baseline['reference']],$baseline['items']),fn($e) => $e['lifecycle'] !== 'active' || $e['in_range'] !== true || $e['brand'] !== null || $e['series'] !== null),'Unassigned articles not shown as active and unbranded');
+	$db->insert('brand',['clientid' => 500,'name' => 'ZZZ Comparison brand']); $brand = (int)$db->lastInsertId();
+	$db->insert('brand',['clientid' => 100,'name' => 'ZZZ Foreign brand']); $foreignBrand = (int)$db->lastInsertId();
+	$db->insert('category',['clientid' => 500,'type' => 'series','title' => 'ZZZ Comparison series','activated' => 0]); $series = (int)$db->lastInsertId();
+	$db->insert('category',['clientid' => 500,'type' => 'item','title' => 'ZZZ Item category']); $itemCategory = (int)$db->lastInsertId();
+	$cases = [$others[1] => ['discontinued',$brand,$series], $others[2] => ['archived',$foreignBrand,$itemCategory], $others[3] => ['phasing_out',$brand,null], $ref => ['in_development',null,$series]];
+	foreach($cases as $itemId => [$lifecycle,$brandId,$seriesId]) $db->update('item',['lifecycle' => $lifecycle,'brandid' => $brandId,'seriesid' => $seriesId],['id = ?' => $itemId]);
+	$marked = $comparison->compare($ref,$others); $entries = array_column(array_merge([$marked['reference']],$marked['items']),null,'itemid');
+	$check($plainEntry($marked) === $plainEntry($baseline),'Status, brand or series changed the comparison: '.json_encode($plainEntry($marked)));
+	$check($entries[$others[1]]['lifecycle'] === 'discontinued' && $entries[$others[1]]['in_range'] === false && $entries[$others[1]]['brand'] === 'ZZZ Comparison brand' && $entries[$others[1]]['series'] === 'ZZZ Comparison series'
+		&& $entries[$others[2]]['lifecycle'] === 'archived' && $entries[$others[2]]['in_range'] === false && $entries[$others[2]]['brand'] === null && $entries[$others[2]]['series'] === null
+		&& $entries[$others[3]]['in_range'] === true && $entries[$others[3]]['series'] === null && $entries[$ref]['lifecycle'] === 'in_development' && $entries[$ref]['in_range'] === true && $entries[$ref]['brand'] === null,'Status, brand or series per entry: '.json_encode($entries));
+	foreach($saved as $row) $db->update('item',array_diff_key($row,['id' => 1]),['id = ?' => $row['id']]);
+	$db->delete('brand',['id IN (?)' => [$brand,$foreignBrand]]); $db->delete('category',['id IN (?)' => [$series,$itemCategory]]);
+
 	// Foreign, deleted and unknown articles give one neutral entry; own articles without the method name their own reason.
 	$db->insert('item',['clientid' => 500,'catid' => 0,'shopid' => 0,'sku' => 'ZZZ-COMPARISON-PLAIN','manufacturersku' => 'ZZZ-COMPARISON-PLAIN','title' => 'Plain article']); $plain = (int)$db->lastInsertId();
 	$db->insert('item',['clientid' => 500,'catid' => 0,'shopid' => 0,'sku' => 'ZZZ-COMPARISON-DELETED','title' => 'Deleted article','deleted' => 1]); $deleted = (int)$db->lastInsertId();

@@ -186,13 +186,14 @@ class Items_Service_BergcoldAttributes
 		return (object)['sku' => $item['sku'], 'manufacturersku' => $item['manufacturersku'], 'stage_key' => self::STAGE, 'source_locator' => 'database:itematr snapshot '.$hash, 'compressors' => $instances, 'circuit_count' => (int)$fields['Kältekreisläufe'], 'circuit_source_locator' => 'database:itematr Kältekreisläufe snapshot '.$hash];
 	}
 
-	// Explicit article IDs limit the comparison to those own, not deleted articles (listed in `items` by ID); others are absent.
+	// Explicit article IDs limit the comparison to those own, not deleted articles (listed in `items` by ID with status, brand and
+	// series for the reader; they never decide the calculation); others are absent.
 	public function compare(array $values, ?callable $consume = null, ?array $itemIds = null): array
 	{
 		$technical = new Items_Service_TechnicalDataset();
 		return $technical->withBergcoldCatalog(function($owner, $evaluate) use ($values, $consume, $technical, $itemIds) {
 			$db = Zend_Db_Table::getDefaultAdapter();
-			$items = $itemIds === null ? null : ($itemIds ? $db->fetchAssoc('SELECT id, sku, title FROM item WHERE clientid = ? AND deleted = 0 AND '.$db->quoteInto('id IN (?)', $itemIds).' ORDER BY id', [$owner]) : []);
+			$items = $itemIds === null ? null : ($itemIds ? $db->fetchAssoc("SELECT i.id, i.sku, i.title, i.lifecycle, b.name AS brand, s.title AS series FROM item i LEFT JOIN brand b ON b.id = i.brandid AND b.clientid = i.clientid AND b.deleted = 0 LEFT JOIN category s ON s.id = i.seriesid AND s.clientid = i.clientid AND s.type = 'series' AND s.deleted = 0 WHERE i.clientid = ? AND i.deleted = 0 AND ".$db->quoteInto('i.id IN (?)', $itemIds).' ORDER BY i.id', [$owner]) : []);
 			$skus = $items === null ? null : array_values(array_unique(array_filter(array_map('strval', array_column($items, 'sku')), fn($sku) => trim($sku) !== '')));
 			$built = $this->build($owner, $technical, $skus); $core = new Items_Service_BergcoldSelection();
 			$result = $core->compare($built['catalog'], $values, $evaluate);

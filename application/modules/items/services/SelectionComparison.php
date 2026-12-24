@@ -4,12 +4,14 @@
 // It stores nothing and grants no release: "suitable" means that the method calculates a frost-protected point inside the operating
 // limits whose capacity covers the demand (stated, otherwise that of the reference). Without a stated point the method's standard
 // rating point only ranks similar products and states no suitability for an application. Successors, alternatives and similar
-// products are checked with it; stored inquiries, quotes and evidence are never recalculated.
+// products are checked with it; stored inquiries, quotes and evidence are never recalculated. Status, brand and series of an own
+// article are shown with it; a discontinued or archived article is marked as no longer in the range, never left out or ranked lower.
 class Items_Service_SelectionComparison
 {
-	public const VERSION = 'selection_comparison_v1';
+	public const VERSION = 'selection_comparison_v2';
 	public const LIMIT = 25;
 	private const ORDER = ['suitable' => 0, 'insufficient_capacity' => 1, 'operating_limits' => 2, 'frost' => 3, 'not_evaluable' => 4];
+	private const OUT_OF_RANGE = ['discontinued', 'archived'];
 
 	public function __construct(private string $method = Items_Service_SelectionMethods::COOLING, private ?Items_Service_SelectionMethods $methods = null) {}
 
@@ -32,6 +34,7 @@ class Items_Service_SelectionComparison
 	private function classify(array $entry, ?float $demand, ?array $reference): array
 	{
 		$out = array_diff_key($entry, ['calculated' => true, 'limit' => true]);
+		if(isset($entry['lifecycle'])) $out['in_range'] = !in_array($entry['lifecycle'], self::OUT_OF_RANGE, true);
 		if(!$entry['calculated']) return $out + ['status' => $entry['limit'] ?? 'not_evaluable'];
 		if($demand === null) { $out['reasons'][] = 'reference_not_evaluable'; return $out + ['status' => 'not_evaluable']; }
 		$deviation = $entry['cooling_capacity_kW'] - $demand;

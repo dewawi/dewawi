@@ -605,7 +605,7 @@ a model stays possible.
 
 ## Technical comparison with a reference product
 
-`Items_Service_SelectionComparison::compare($reference, $itemIds, $point = null)` (`selection_comparison_v1`)
+`Items_Service_SelectionComparison::compare($reference, $itemIds, $point = null)` (`selection_comparison_v2`)
 compares up to 25 own articles with a reference article through a registered method (adapter operation
 `comparison()`; for cooling machines `CompressorCoolingSelection`). It is the technical check behind
 successors, alternatives and similar products of the article management, which owns those relations and
@@ -636,7 +636,10 @@ capacity. Per article the status is one of:
 
 Entries carry capacity, power input and COP (water only), the deviation from the demand in kW and percent,
 the method properties (refrigerant, compressor and circuit count) and those that differ from the reference,
-and the internal reasons; never curves, coefficients or sources. `release` stays `not_confirmed`: a
+and the internal reasons; never curves, coefficients or sources. Own articles also carry their status
+(`lifecycle`), brand and series (names, `null` if unassigned; only the tenant's own brands and series) and
+`in_range`, which is `false` for `discontinued` and `archived`: such an article is still compared and keeps its
+rank, since the commercial status never decides technical suitability (v2; v1 had none of these fields). `release` stays `not_confirmed`: a
 `suitable` result is no manufacturer release. The order is status, then the smallest absolute deviation.
 
 The service checks the technical rights itself (`items/item` view and edit, `items/technicaldataset` view
