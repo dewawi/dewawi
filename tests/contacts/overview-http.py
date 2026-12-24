@@ -367,6 +367,8 @@ php_admin_flag log_errors on
     actions = actions.group(0) if actions else ''
     check('Aufgabe erstellen' in actions and 'Vorgang erstellen' in actions and re.search(r'data-method="post" href="[^"]*/tasks/task/add/[^"]*contactid/3001', actions)
           and re.search(r'data-method="post" href="[^"]*/processes/process/add/[^"]*contactid/3001', actions), 'Anna: actions to create a task and a process: ' + actions[-1500:])
+    documents = ['sales/quote', 'sales/salesorder', 'sales/invoice', 'sales/deliveryorder', 'sales/creditnote', 'sales/reminder', 'purchases/quoterequest', 'purchases/purchaseorder']
+    check(all(re.search(rf'data-method="post" href="[^"]*/{path}/add/[^"]*contactid/3001"', actions) for path in documents), 'Anna: actions to create every document: ' + actions[-1500:])
     # Other pages of the contacts module offer no documents for "the contact" of their own ID (a shop inquiry is no contact).
     status, _, source = anna.request('GET', f"/contacts/inquiry/edit/id/{seed['inquiry']}")
     inquiry_actions = re.search(r'<div id="actions".*?</div>', source, re.S)
@@ -391,6 +393,10 @@ php_admin_flag log_errors on
     check(set(seen) == {'tasks', 'quotes', 'drafts', 'inquiries', 'messages'} and list(overview(page(otto, '/contacts/contact/view/id/3003'))) == ['tasks'] and seen['drafts'][0] == 1 and seen['messages'][0] == 2, f'Otto: {seen}')
     check(not any('Kühlregal' in item and 'Liefertermin' in item for item in seen['messages'][1]), 'Otto: mailbox messages without membership')
     source = page(otto, '/contacts/contact/view/id/3001')
+    # Otto creates nothing but tasks (ACL default): the side column offers no document he could not create.
+    actions = re.search(r'<div id="actions".*?</div>', source, re.S)
+    actions = actions.group(0) if actions else ''
+    check('Aufgabe erstellen' in actions and not re.search(r'/(sales|purchases)/[a-z]+/add/', actions) and 'Angebot erstellen' not in actions, 'Otto: actions to create documents: ' + actions[-1500:])
     for word in ['Vorgang erstellen', 'Offene Vorgänge', 'Projekt Kühlhaus', 'Auftrag in Arbeit', 'Bestellung in Arbeit', 'Rückfrage Kühlzelle', 'Liefertermin', 'Privat Berta', 'Auftrag Kühlzelle', 'Lieferung Kühlzelle', 'Rechnung fakturiert', '79012', '81010', '51010']:
         check(word not in source, f'Otto: {word} in the page source')
     # Nora may view quotes and processes but not contacts: neither the contact nor anything of it.

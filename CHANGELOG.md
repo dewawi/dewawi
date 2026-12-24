@@ -94,6 +94,8 @@ ersten Migration eröffnet.
 
 ### Fehlerbehebungen
 
+- Kontaktansicht: Die Seitenspalte bietet nur noch Belege an, die der Benutzer anlegen darf; bisher endete der Klick auf
+  andere in einer Zugriffsverweigerung.
 - E-Mail-Posteingang: Nachrichten, die ein anderes E-Mail-Programm wie Thunderbird beim Verschieben in ein anderes
   Postfach oder beim Löschen nur zum Löschen markiert und noch nicht endgültig entfernt hat, erscheinen nicht mehr in
   Listen, Zählern, Suche, offenen Vorgängen und automatischen KI-Prüfungen; bisher tauchten sie dort weiter auf. Sie
