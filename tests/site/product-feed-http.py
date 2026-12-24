@@ -130,9 +130,10 @@ UPDATE item SET shopdescriptionshort = REPEAT('Pumpe ', 1200) WHERE id = 24;
           'Unsafe, private, foreign or unpublished legacy file reached the page')
     check(public(site, '/media/downloads/../../files/library/secret.pdf')[0] != 200 and 'private' not in public(site, '/media/downloads/..%2F..%2Ffiles/library/secret.pdf')[1],
           'Private library file reachable through the public download path')
-    for path in ['/chillers/chiller-archived', '/chiller-archived', '/chillers/chiller-offline', '/chiller-offline']:
+    # An archived product without archive page is gone (410) at its address; a hidden one and wrong paths are not found.
+    for path, expected in [('/chillers/chiller-archived', 404), ('/chiller-archived', 410), ('/chillers/chiller-offline', 404), ('/chiller-offline', 404)]:
         status, hidden = public(site, path)
-        check(status == 404 and 'hidden.pdf' not in hidden, 'Hidden product page or its download shown: %s %s' % (path, status))
+        check(status == expected and 'hidden.pdf' not in hidden, 'Hidden product page or its download shown: %s %s' % (path, status))
     for href, _ in links:
         check(public(site, href.split(str(site.port), 1)[-1])[0] == 200, 'Listed download is not served: %s' % href)
     status, body = public(site, '/pumps/pump-1')

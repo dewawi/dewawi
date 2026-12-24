@@ -1,0 +1,129 @@
+<?php
+
+// The archive page of a product no longer sold (Shops_ItemController::archive): no price, cart, offer or product selection.
+$this->catalogPage = true;
+$item = $this->item;
+$item['shopdescription'] = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($item['shopdescription'] ?? '')));
+$text = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+$itemTitle = trim((string)($item['title'] ?? ''));
+$itemImages = array_values(array_filter(is_array($this->images ?? null) ? $this->images : [], static fn($media): bool => ($media['type'] ?? '') === 'image'));
+$previewImage = $itemImages[0] ?? null;
+$description = $item['shopdescription'] ?: DEEC_HtmlSanitizer::sanitize(nl2br((string)$item['description']));
+$contentHasH1 = preg_match('/<h1\b/i', $description) === 1;
+
+$this->title = $itemTitle;
+$metaDescription = $this->SiteMetadata()->productDescription($item);
+$seo = $this->SiteMetadata([
+	'title' => $itemTitle,
+	'description' => $metaDescription,
+	'type' => 'product',
+	'imageDirectory' => $previewImage ? 'images' : null,
+	'image' => $previewImage['url'] ?? null,
+]);
+
+// Product data without any offer: search engines may show the page, never a price or availability to buy.
+$productSchema = ['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $itemTitle];
+$sku = trim((string)($item['sku'] ?? ''));
+if ($metaDescription !== '') $productSchema['description'] = $metaDescription;
+if ($sku !== '') $productSchema['sku'] = $sku;
+if ($this->labels['brand'] !== '') $productSchema['brand'] = ['@type' => 'Brand', 'name' => $this->labels['brand']];
+$imageUrls = array_values(array_filter(array_map(static fn(array $image) => $seo->mediaUrl('images', (string)$image['url']), $itemImages)));
+if ($imageUrls) $productSchema['image'] = $imageUrls;
+
+// Questions about service, spare parts or a successor go to the inquiry form or the published contact page.
+$contactPage = !$this->siteContext->hasFeature('inquiry') && $this->siteContext->hasFeature('contact') ? $this->PageWithBlock('contact') : null;
+$contactUrl = !$contactPage ? null : (($contactPage['type'] ?? '') === 'home' ? $this->baseUrl('/') : $this->SlugUrl('page', (int)$contactPage['id']));
+?>
+<?php if ($itemTitle !== '') echo $seo->jsonLd($productSchema); ?>
+
+<section id="item" class="py-5 dw-archive">
+	<div class="container">
+		<div class="row">
+			<?php if (!$contentHasH1) : ?>
+				<div class="col-md-12 mb-4">
+					<h1><?php echo $this->escape($itemTitle); ?></h1>
+				</div>
+			<?php endif; ?>
+			<?php if ($previewImage) : ?>
+				<div class="col-md-6 mb-4">
+					<?php echo $this->SiteImage('/media/images/' . (string)$previewImage['url'], trim((string)($previewImage['title'] ?? '')) ?: $itemTitle, [
+						'class' => 'img-fluid',
+						'loading' => false,
+						'fetchpriority' => 'high',
+						'sizes' => '(max-width: 767.98px) 100vw, 50vw',
+					]); ?>
+				</div>
+			<?php endif; ?>
+			<div class="<?php echo $previewImage ? 'col-md-6' : 'col-lg-8'; ?> mb-4">
+				<p class="alert alert-secondary fw-semibold" role="status"><?php echo $this->endedOn !== null ? $this->escape(sprintf($this->translate('SHOPS_ARCHIVE_ENDED_ON'), $this->endedOn)) : $this->translate('SHOPS_ARCHIVE_ENDED'); ?></p>
+				<p><?php echo $description; ?></p>
+				<div class="d-flex flex-wrap column-gap-3 row-gap-1 mb-3">
+					<span><?php echo $this->translate('SHOPS_SKU'); ?>: <?php echo $this->escape($item['sku']); ?></span>
+					<?php if ($this->labels['brand'] !== '') : ?>
+						<span><?php echo $this->translate('SHOPS_BRAND'); ?>: <?php echo $this->escape($this->labels['brand']); ?></span>
+					<?php endif; ?>
+					<?php if ($this->labels['series'] !== '') : ?>
+						<span><?php echo $this->translate('SHOPS_SERIES'); ?>: <?php echo $this->escape($this->labels['series']); ?></span>
+					<?php endif; ?>
+				</div>
+				<?php if ($this->siteContext->hasFeature('inquiry')) : ?>
+					<button class="btn btn-outline-primary btn-lg" type="button" data-show-section="inquiry"><?php echo $this->translate('SHOPS_ITEM_CONTACT'); ?></button>
+				<?php elseif ($contactUrl) : ?>
+					<a class="btn btn-outline-primary btn-lg" href="<?php echo $this->escape($contactUrl); ?>"><?php echo $this->translate('SHOPS_ITEM_CONTACT'); ?></a>
+				<?php endif; ?>
+			</div>
+		</div>
+	</div>
+</section>
+
+<?php $attributeSets = array_filter((array)$this->attributeSets, static fn(array $set): bool => !empty($set['attributes'])); ?>
+<?php if ($attributeSets) : ?>
+<section id="attributes" class="py-5">
+	<div class="container">
+		<h2 class="text-center mb-4"><?php echo $this->translate('SHOPS_ATTRIBUTES'); ?></h2>
+		<div class="dw-attribute-sets">
+			<?php foreach ($attributeSets as $attributeSet) : ?>
+				<div class="dw-attribute-set">
+					<?php if ($attributeSet['title'] !== '') : ?><h3 class="h5"><?php echo $text($attributeSet['title']); ?></h3><?php endif; ?>
+					<table class="table table-sm dw-attribute-table">
+						<tbody>
+							<?php foreach ($attributeSet['attributes'] as $attribute) : ?>
+								<tr>
+									<th scope="row"><?php echo $text($attribute['title']); ?></th>
+									<td><?php echo $text($attribute['description']); ?></td>
+								</tr>
+							<?php endforeach; ?>
+						</tbody>
+					</table>
+				</div>
+			<?php endforeach; ?>
+		</div>
+	</div>
+</section>
+<?php endif; ?>
+
+<?php if ($this->downloads) : ?>
+	<section id="downloads" class="py-5">
+		<div class="container">
+			<h2 class="text-center mb-4"><?php echo $this->translate('SHOPS_DOWNLOADS'); ?></h2>
+			<div class="card card-body">
+				<ul>
+					<?php foreach ($this->downloads as $file) : ?>
+						<li><a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank" rel="noopener"><?php echo $this->escape($file['title']); ?></a></li>
+					<?php endforeach; ?>
+				</ul>
+			</div>
+		</div>
+	</section>
+<?php endif; ?>
+
+<?php if ($this->siteContext->hasFeature('inquiry')) : ?>
+	<section id="inquiry" class="py-5">
+		<div class="container">
+			<h2 class="text-center mb-4"><?php echo $this->translate('SHOPS_ITEM_CONTACT'); ?></h2>
+			<div class="card card-body">
+				<?php echo $this->ContactForm($this->translate('SHOPS_INQUIRY_FORM') . ' ' . $item['title'] . ' ' . $item['sku']); ?>
+			</div>
+		</div>
+	</section>
+<?php endif; ?>

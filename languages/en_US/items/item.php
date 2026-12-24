@@ -108,6 +108,8 @@
 	'ITEMS_SUBTITLE' => 'Subtitle',
 	'ITEMS_ALBIS_ELIGIBLE' => 'Eligible for ALBIS leasing',
 	'ITEMS_ALBIS_ELIGIBLE_INFO' => 'Enable only after checking finance eligibility and assignment to the ALBIS product group configured for this shop. Disabled by default.',
+	'ITEMS_ARCHIVE_PUBLIC' => 'Publish archive page in the shop',
+	'ITEMS_ARCHIVE_PUBLIC_INFO' => 'Only for discontinued or archived items assigned to a shop: the shop address stays available as a page with description, attributes and downloads, without price or cart, and does not appear in categories, search, sitemap or feed. Unchecked, the address reports “permanently removed”.',
 	'ITEMS_BERGCOLD_TITLE' => 'BERGCOLD – internal sizing from item attributes',
 	'ITEMS_BERGCOLD_NOTICE' => 'Mathematical compressor contributions using 5 K water and 15 K air approaches only. No released machine rating, storage or automatic quotation. Active article archives with selected conditions are explicitly pinned.',
 	'ITEMS_BERGCOLD_DEMAND' => 'Required cooling capacity',

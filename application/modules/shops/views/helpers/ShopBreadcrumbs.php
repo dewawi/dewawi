@@ -69,9 +69,12 @@ class Zend_View_Helper_ShopBreadcrumbs extends Zend_View_Helper_Abstract
 		if ($controller === 'category' && isset($this->view->category)) {
 			foreach ($this->categoryParents($this->view->category) as $category) $items[] = $this->entityItem('category', $category);
 			$items[] = $this->entityItem('category', $this->view->category);
-		} elseif ($controller === 'item' && isset($this->view->item, $this->view->category)) {
-			foreach ($this->categoryParents($this->view->category) as $category) $items[] = $this->entityItem('category', $category);
-			$items[] = $this->entityItem('category', $this->view->category);
+		} elseif ($controller === 'item' && isset($this->view->item)) {
+			// An archive page under a deactivated category has no category path.
+			if (isset($this->view->category)) {
+				foreach ($this->categoryParents($this->view->category) as $category) $items[] = $this->entityItem('category', $category);
+				$items[] = $this->entityItem('category', $this->view->category);
+			}
 			$items[] = $this->entityItem('item', $this->view->item);
 		} elseif (in_array($controller, ['page', 'preview'], true) && isset($this->view->page)) {
 			foreach ($this->pageParents($this->view->page) as $page) $items[] = $this->entityItem('page', $page);

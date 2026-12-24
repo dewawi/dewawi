@@ -106,6 +106,8 @@
 	'ITEMS_SUBTITLE' => 'Untertitel',
 	'ITEMS_ALBIS_ELIGIBLE' => 'Für ALBIS Leasing geeignet',
 	'ITEMS_ALBIS_ELIGIBLE_INFO' => 'Nur nach Prüfung der Finanzierbarkeit und Zuordnung zur im Shop konfigurierten ALBIS-Produktgruppe aktivieren. Standardmäßig deaktiviert.',
+	'ITEMS_ARCHIVE_PUBLIC' => 'Archivseite im Shop veröffentlichen',
+	'ITEMS_ARCHIVE_PUBLIC_INFO' => 'Nur für ausgelaufene oder archivierte Artikel mit Shopzuordnung: Die Shop-Adresse bleibt als Seite mit Beschreibung, Merkmalen und Downloads erreichbar, ohne Preis und Warenkorb, und erscheint nicht in Kategorien, Suche, Sitemap oder Feed. Ohne Haken meldet die Adresse „dauerhaft entfernt“.',
 	'ITEMS_BERGCOLD_TITLE' => 'BERGCOLD – interne Leistungsfindung aus Artikelattributen',
 	'ITEMS_BERGCOLD_NOTICE' => 'Nur mathematische Verdichterbeiträge bei 5 K Wasser- und 15 K Luftannäherung. Keine freigegebene Maschinenleistung, keine Speicherung und kein automatisches Angebot. Aktive Artikelarchive mit ausgewählten Bedingungen werden ausdrücklich gebunden.',
 	'ITEMS_BERGCOLD_DEMAND' => 'Benötigte Kälteleistung',

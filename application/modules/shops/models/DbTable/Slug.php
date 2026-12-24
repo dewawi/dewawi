@@ -135,7 +135,7 @@ class Shops_Model_DbTable_Slug extends DEEC_Model_DbTable_SiteEntity
 			);
 		}
 
-		$resolved = null;
+		$found = [];
 		$candidates = [];
 		foreach ([$rows, $fullPathRows] as $candidateRows) {
 			foreach ($candidateRows as $row) {
@@ -150,18 +150,17 @@ class Shops_Model_DbTable_Slug extends DEEC_Model_DbTable_SiteEntity
 				continue;
 			}
 
-			if ($this->getPublicPath((string)$item['controller'], (int)$item['entityid']) !== $path) {
+			$public = $this->getPublicPath((string)$item['controller'], (int)$item['entityid']) === $path;
+			if (!$public && !$this->isEndedItemPath((string)$item['controller'], (int)$item['entityid'], $path)) {
 				continue;
 			}
 
-			if ($resolved !== null) {
-				return null;
-			}
-
-			$resolved = $item;
+			// A public entity always wins over an ended item at the same address; two of the same rank stay ambiguous.
+			$rank = $public ? 'public' : 'ended';
+			$found[$rank] = isset($found[$rank]) ? false : $item;
 		}
 
-		return $resolved;
+		return ($found['public'] ?? $found['ended'] ?? null) ?: null;
 	}
 
 	public function getSlugs(): Zend_Db_Table_Rowset_Abstract
@@ -169,6 +168,13 @@ class Shops_Model_DbTable_Slug extends DEEC_Model_DbTable_SiteEntity
 		return $this->fetchAll(
 			$this->getPublicSelect()->order('id ASC')
 		);
+	}
+
+	// An ended item keeps its address, as archive page or as "gone" (410), even under a deactivated category; it never
+	// gets a public path, so no link, list, sitemap, feed or search shows it.
+	protected function isEndedItemPath(string $controller, int $entityId, string $path): bool
+	{
+		return $controller === 'item' && (new Shops_Model_DbTable_Item())->getEndedItem($entityId) !== null && $this->getPath('item', $entityId) === $path;
 	}
 
 	protected function isPublicEntity(string $controller, int $entityId): bool

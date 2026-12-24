@@ -13,7 +13,13 @@ class Shops_ItemController extends Shops_Controller_Action
 		$item = $itemDb->getItem($id);
 
 		if (!$item) {
-			$this->renderSiteError(404);
+			// An ended product answers "gone" unless it is released as archive page; a hidden or unknown one is not found.
+			$ended = $itemDb->getEndedItem($id);
+			if ($ended && Items_Service_Publication::isArchivePublic($ended)) {
+				$this->archive($itemDb, $ended);
+				return;
+			}
+			$this->renderSiteError($ended ? 410 : 404);
 			return;
 		}
 
@@ -66,6 +72,35 @@ class Shops_ItemController extends Shops_Controller_Action
 		$this->view->attributeSets = $this->_helper->Attributes->getAttributes((int)$item['id']);
 		$this->view->optionSets = $this->_helper->ItemOptions->getOptions((int)$item['id']);
 		$this->view->albisPrice = DEEC_Albis::eligiblePrice($this->_siteContext, $item);
+
+		$this->assignMessages();
+	}
+
+	// The archive page of an ended product under its address: description, data sheet, downloads and contact, without price,
+	// cart, options, leasing or product selection. Without an active category it has no category path and no category files.
+	private function archive(Shops_Model_DbTable_Item $itemDb, array $item): void
+	{
+		$id = (int)$item['id'];
+		$slugDb = new Shops_Model_DbTable_Slug();
+		$path = $slugDb->getPath('item', $id);
+		if ($path) $this->setCanonicalPath($path);
+		$category = (new Shops_Model_DbTable_Category())->getCategory((int)$item['shopcatid']);
+
+		$mediaDb = new Shops_Model_DbTable_Media();
+		$images = $mediaDb->getMedia($id, 'items', 'item');
+		$downloads = $category
+			? $mediaDb->getPublicDownloads($images, $mediaDb->getCategoryMediaById((int)$category['id']), $mediaDb->getCategoryMediaById((int)$category['parentid']))
+			: $mediaDb->getPublicDownloads($images);
+
+		$this->view->archive = true;
+		$this->view->item = $item;
+		$this->view->labels = $itemDb->getLabels([$item])[$id];
+		$this->view->endedOn = $this->endedOn($item);
+		$this->view->images = $images;
+		$this->view->downloads = $downloads;
+		if ($category) $this->view->category = $category;
+		$this->view->attributeSets = $this->_helper->Attributes->getAttributes($id);
+		$this->_helper->viewRenderer->setRender('archive');
 
 		$this->assignMessages();
 	}
@@ -186,13 +221,27 @@ class Shops_ItemController extends Shops_Controller_Action
 		echo '</rss>';
 	}
 
+	// The maintained end of sale of an ended item, only once it has passed.
+	private function endedOn(array $item): ?string
+	{
+		$zone = $this->siteZone();
+		$date = DateTimeImmutable::createFromFormat('!Y-m-d', (string)($item['discontinuedate'] ?? ''), $zone);
+		if (!$date || $date > new DateTimeImmutable('today', $zone)) return null;
+		return (new Zend_Date($date->format('Y-m-d'), 'yyyy-MM-dd', Zend_Registry::get('Zend_Locale')))->get(Zend_Date::DATE_MEDIUM);
+	}
+
+	// An empty or misspelled website time zone must not break the page; the server's zone applies then.
+	private function siteZone(): DateTimeZone
+	{
+		$zone = (string)$this->_siteContext->getTimezone();
+		return new DateTimeZone(in_array($zone, DateTimeZone::listIdentifiers(), true) ? $zone : date_default_timezone_get());
+	}
+
 	// The planned end of sale of a phasing out item while it lies ahead, in the website's time zone; never for other states.
 	private function phaseOutUntil(array $item): ?string
 	{
 		if (($item['lifecycle'] ?? '') !== 'phasing_out') return null;
-		// An empty or misspelled website time zone must not break the page; the server's zone applies then.
-		$zone = (string)$this->_siteContext->getTimezone();
-		$zone = new DateTimeZone(in_array($zone, DateTimeZone::listIdentifiers(), true) ? $zone : date_default_timezone_get());
+		$zone = $this->siteZone();
 		$date = DateTimeImmutable::createFromFormat('!Y-m-d', (string)($item['discontinuedate'] ?? ''), $zone);
 		if (!$date || $date < new DateTimeImmutable('today', $zone)) return null;
 		return (new Zend_Date($date->format('Y-m-d'), 'yyyy-MM-dd', Zend_Registry::get('Zend_Locale')))->get(Zend_Date::DATE_MEDIUM);

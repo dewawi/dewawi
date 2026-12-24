@@ -500,6 +500,11 @@ class Items_Form_Item extends DEEC_Form
 		]);
 
 		$this->addElement([
+			'name' => 'archivepublic', 'type' => 'checkbox', 'label' => 'ITEMS_ARCHIVE_PUBLIC',
+			'description' => 'ITEMS_ARCHIVE_PUBLIC_INFO', 'format' => ['type' => 'int'], 'default' => 0, 'tab' => 'shop', 'col' => 12,
+		]);
+
+		$this->addElement([
 			'name' => 'shopdescription',
 			'type' => 'textarea',
 			'label' => 'ITEMS_SHOP_DESCRIPTION',

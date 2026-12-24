@@ -17,6 +17,13 @@ ersten Migration eröffnet.
   sind sachlich als *Auslaufmodell* gekennzeichnet, mit dem geplanten Verkaufsende, solange es gepflegt ist und noch
   bevorsteht. Strukturierte Produktdaten und Produkt-Feed nennen die Marke; der Hersteller gilt dort nie als Marke.
   Angezeigt werden nur Marken des eigenen Mandanten und aktive Baureihen.
+- Shop: Archivseiten für nicht mehr lieferbare Produkte. Ein ausgelaufener oder archivierter Artikel, der seiner
+  Website zugeordnet bleibt, behält mit *Archivseite im Shop veröffentlichen* (Artikel › Shop) seine Adresse als Seite
+  mit Beschreibung, Merkmalen, Downloads, Kontaktmöglichkeit und dem gepflegten Verkaufsende, ohne Preis, Warenkorb
+  und Produktauswahl, auch unter einer deaktivierten Kategorie. Archivseiten erscheinen nicht in Kategorielisten,
+  Suche, Sitemap oder Produkt-Feed. Ohne Freigabe meldet die Adresse eines ausgelaufenen Artikels jetzt *dauerhaft
+  entfernt* (410) statt *nicht gefunden*; ausgeblendete Artikel bleiben *nicht gefunden*. Jede Variante entscheidet mit
+  ihrem eigenen Status. Die Freigabe ist standardmäßig aus und wird nicht importiert oder exportiert.
 - Produktdaten-Export: Die Excel-Importseite exportiert alle Artikel oder eine Kategorie samt Unterkategorien als
   Excel-Datei mit den Blättern der Vorlage oder als CSV-Dateien im ZIP. Zur Wahl stehen die Inhalte Vollständig, KI
   (ohne Einkaufspreise, Margen, Notizen, Preisregeln und interne Merkmale), Allgemein, Technik, Preise, Texte und

@@ -64,6 +64,14 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 		return $this->getPublicById($id);
 	}
 
+	// An ended item of this website, whether or not released as archive page (Items_Service_Publication::isArchivePublic).
+	public function getEndedItem(int $id): ?array
+	{
+		$row = $this->fetchRow(parent::getPublicSelect()->where('id = ?', $id)
+			->where('lifecycle IN (?)', Items_Service_Publication::ENDED_LIFECYCLES)->limit(1));
+		return $row ? $row->toArray() : null;
+	}
+
 	public function getCartItem(int $id): ?array
 	{
 		$row = $this->fetchRow($this->getPublicSelect()->where('id = ?', $id)->limit(1));

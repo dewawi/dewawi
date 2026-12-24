@@ -480,7 +480,10 @@ checkSearch($cachedSlugDb->getPublicPath('item', 100) === 'products/existing-ite
 foreach (['discontinued', 'archived', 'in_development', ''] as $lifecycle) {
 	$adapter->rows['item'][0]['lifecycle'] = $lifecycle;
 	checkSearch($hiddenDb->getItem(100) === null && $hiddenDb->getItemsByCategory(10)->count() === 0 && $hiddenDb->countItemsByCategory(10) === 0 && $hiddenDb->getItems()->count() === 0, 'Item outside the current range remains public: ' . $lifecycle);
-	checkSearch($cachedSlugDb->getPublicPath('item', 100) === null && $cachedSlugDb->resolvePath('products/existing-item') === null && $redirectDb->resolvePath('old-products/old-item') === null, 'Path or redirect exposes an item outside the current range: ' . $lifecycle);
+	checkSearch($cachedSlugDb->getPublicPath('item', 100) === null && $redirectDb->resolvePath('old-products/old-item') === null, 'Path or redirect exposes an item outside the current range: ' . $lifecycle);
+	// An ended product keeps its own address for its archive page or HTTP 410; an item not yet released has none.
+	$ended = in_array($lifecycle, ['discontinued', 'archived'], true);
+	checkSearch($ended ? (int)($cachedSlugDb->resolvePath('products/existing-item')['entityid'] ?? 0) === 100 : $cachedSlugDb->resolvePath('products/existing-item') === null, 'Own address of an item outside the current range resolved wrongly: ' . $lifecycle);
 	checkSearch($hiddenDb->getById(100) !== null, 'Historical item read was restricted by the product status');
 }
 $adapter->rows['item'][0]['lifecycle'] = 'phasing_out';

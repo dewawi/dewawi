@@ -4,6 +4,8 @@
 class Items_Service_Publication
 {
 	public const LIFECYCLES = ['active', 'phasing_out'];
+	// Ended products are never sold; their shop address answers as archive page only when released for it.
+	public const ENDED_LIFECYCLES = ['discontinued', 'archived'];
 
 	public static function where(string $alias = ''): array
 	{
@@ -15,6 +17,15 @@ class Items_Service_Publication
 	{
 		foreach (self::where($alias) as $where) $select->where($where);
 		return $select;
+	}
+
+	// An ended item still assigned to its website and released as archive page: shown without price or cart, never listed,
+	// searched or sold. A row loaded without a checked column has no archive page.
+	public static function isArchivePublic(?array $item): bool
+	{
+		return $item !== null && array_key_exists('deleted', $item) && array_key_exists('shopenabled', $item) && array_key_exists('lifecycle', $item)
+			&& array_key_exists('archivepublic', $item) && in_array($item['deleted'], [0, '0'], true) && in_array($item['shopenabled'], [1, '1'], true)
+			&& in_array($item['lifecycle'], self::ENDED_LIFECYCLES, true) && in_array($item['archivepublic'], [1, '1'], true);
 	}
 
 	public static function isPublic(?array $item): bool
