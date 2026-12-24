@@ -740,7 +740,7 @@
             "class": "Ebay_LogController",
             "file": "application/modules/ebay/controllers/LogController.php",
             "implementation": "Ebay_LogController",
-            "line": 247,
+            "line": 65,
             "hooks": [],
             "family": "blocked"
         },

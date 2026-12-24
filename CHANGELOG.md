@@ -89,6 +89,8 @@ ersten Migration eröffnet.
 - Die nicht mehr nutzbare OpenCart-Anbindung ist entfernt, mit den nur über die Adresse erreichbaren Seiten Shops >
   Protokoll und Shops > Konten. Gespeicherte Daten bleiben unverändert; eine vorhandene Datei `logs/opencart.log`
   wird nicht mehr angezeigt und kann gelöscht werden. eBay-Export und DEWAWI-Shop sind nicht betroffen. <!-- betrieb -->
+- eBay > Protokoll: Die alten, nur über die Adresse erreichbaren Such-, Anlege-, Bearbeitungs- und Kopierfunktionen
+  der Protokollseite sind entfernt; sie waren nicht nutzbar. Die Protokollanzeige bleibt unverändert. <!-- betrieb -->
 
 ### Fehlerbehebungen
 
