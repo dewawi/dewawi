@@ -193,14 +193,16 @@ shots.mkdir(exist_ok=True)
 chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
 DRIVER = r'''<!doctype html><meta charset="utf-8"><title>START</title><style>body{margin:0}iframe{border:0;display:block}</style><iframe id="f" style="width:%dpx;height:100vh" src="%s"></iframe><script>
 const STEPS=%s;const f=document.getElementById("f");const out={};let i=0,n=0;
+// Chromium runs on virtual time here, which skips timers while no request is open; a request to /wait lasts 100 ms of real time.
+const wait=function(){fetch("/wait").then(run,run)};
 const run=function(){const d=f.contentDocument,w=f.contentWindow;if(!d||!w.jQuery){return setTimeout(run,100)}w.confirm=function(){return true};
  if(i>=STEPS.length){document.title="DONE "+(d.documentElement.scrollWidth>f.clientWidth+1?"OVERFLOW ":"FIT ")+JSON.stringify(out);return}
  const s=STEPS[i];const el=s[1]&&s[0]!=="eval"?d.querySelector(s[1]):null;
- if(s[0]!=="eval"&&!el){if(++n<150)return setTimeout(run,100);document.title="MISSING "+i+" "+s[1];return}
+ if(s[0]!=="eval"&&!el){if(++n<150)return wait();document.title="MISSING "+i+" "+s[1];return}
  if(s[0]==="click")el.click();
  if(s[0]==="set"){el.value=s[2];el.dispatchEvent(new Event("change",{bubbles:true}))}
  if(s[0]==="files"){const dt=new DataTransfer();for(const x of s[2]){const file=new File([Uint8Array.from(atob(x[1]),c=>c.charCodeAt(0))],x[0],{type:x[2]});if(x[3])Object.defineProperty(file,"webkitRelativePath",{value:x[3]});dt.items.add(file)}el.files=dt.files;el.dispatchEvent(new Event("change",{bubbles:true}))}
- if(s[0]==="eval"){const v=(new w.Function("d","return "+s[1]))(d);if(s[3]&&!v){if(++n<150)return setTimeout(run,100);document.title="UNTIL "+i+" "+s[1];return}out[s[2]]=v}
+ if(s[0]==="eval"){const v=(new w.Function("d","return "+s[1]))(d);if(s[3]&&!v){if(++n<150)return wait();document.title="UNTIL "+i+" "+s[1];return}out[s[2]]=v}
  if(s[0]==="wait"&&s[2]){out[s[2]]=el.textContent.trim()}
  i++;n=0;setTimeout(run,s[0]==="click"||s[0]==="files"||s[0]==="set"?400:50)};
 f.onload=function(){setTimeout(run,200)};</script>'''

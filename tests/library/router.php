@@ -4,6 +4,8 @@ require __DIR__ . '/bootstrap.php';
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 // run.py asks whether the server on its port is its own: the name of its disposable folder.
 if ($path === '/ping') { header('Content-Type: text/plain'); echo basename($work); exit; }
+// The browser steps wait here in real time (see flow.py).
+if ($path === '/wait') { usleep(100000); header('Content-Type: text/plain'); exit; }
 if (preg_match('#^/(?:css|js|library/jQuery|images)/#', $path)) {
 	$file = realpath($root . $path);
 	if (!$file || !str_starts_with($file, $root . '/') || !preg_match('/\.(css|js|png|gif)$/', $file, $ext)) { http_response_code(404); exit; }
