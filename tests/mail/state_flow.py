@@ -234,6 +234,8 @@ first = cached.state(f'mailbox={team}')[1]['state']
 message(team, 'Team Anfrage im Cache')
 check(cached.state(f'mailbox={team}')[1]['state'] == first and fresh(query=f'mailbox={team}') != first, 'Remembered within 20 seconds, new for a new session')
 check(cached.state()[1]['state'] != first, 'Another list is computed anew')
+# The team list remembered again (the session keeps one list), so the removal below meets the remembered answer.
+check(cached.state(f'mailbox={team}')[0] == 200, 'The team list remembered again')
 php(f'$db->delete("mailboxuser", ["mailboxid = ?" => {team}, "userid = 7601"]); echo "null";')
 status, data, _ = cached.state(f'mailbox={team}')
 check(status == 404 and 'state' in data and data['state'] == 'error', f'Membership removed: refused at once, also within 20 seconds: {status} {data}')
