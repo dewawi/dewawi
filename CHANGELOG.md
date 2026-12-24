@@ -8,6 +8,11 @@ ersten Migration eröffnet.
 
 ### Neue Funktionen
 
+- Artikel › Technik: *Vergleich mit Nachfolgern und Alternativen* rechnet den Artikel und seine Nachfolger,
+  Ersatz- und Alternativartikel nach denselben Regeln wie die Auslegung, am Normpunkt oder an einem angegebenen
+  Betriebspunkt. Die Tabelle zeigt je Artikel Beziehung, Status, Ergebnis, Kälteleistung, Abweichung und abweichende
+  Merkmale; nicht bestätigte Beziehungen und Artikel, die nicht mehr im Sortiment sind, sind gekennzeichnet. Gespeichert
+  wird nichts, und das Ergebnis ist keine Herstellerfreigabe ([docs/product-selection.md](docs/product-selection.md)).
 - Produktdaten (Artikelimport): Eine Feldreferenz für Menschen und Programme beschreibt jedes importierbare Feld
   mit Bezeichnung, Typ, Pflicht, zulässigen Werten und dem Verhalten leerer Zellen in CSV und Excel. Dazu kommen
   CSV- und Excel-Vorlagen mit synthetischen Beispielen, Vorlagen nur für den Produktstatus und eine Lückenliste mit

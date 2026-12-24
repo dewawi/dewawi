@@ -106,6 +106,13 @@
 	Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 120, 'clientid' => 300], [], ['catalog', 'inquiry'])); $reject(fn() => $engine->compare($input), 'Public site access'); technicalContext(30, 300);
 	$check(json_encode($old) === $oldBytes, 'Historical evidence changed during updates/reimports');
 	require __DIR__.'/bergcold-attribute-public-db.php';
-	file_put_contents($work.'/bergcold-attributes.json', json_encode(['itemid' => $id, 'compid' => $compA, 'ownerid' => 300, 'userid' => 30, 'limit_ids' => $limitIds]));
+	// Relations of the first machine for the technical comparison of the item page: a confirmed successor, an alternative,
+	// an unconfirmed replacement and an accessory, which is not compared.
+	$machines = array_values($items); $relations = [];
+	foreach([[1, 'successor', 1], [2, 'alternative', 0], [3, 'replacement', 0], [4, 'accessory', 0]] as [$n, $type, $approved]) {
+		$db->insert('itemrelation', ['clientid' => 300, 'itemid' => $id, 'relateditemid' => $machines[$n], 'type' => $type, 'approved' => $approved, 'approvedby' => $approved ? 30 : null, 'approvedtime' => $approved ? date('Y-m-d H:i:s') : null, 'created' => date('Y-m-d H:i:s')]);
+		$relations[$type] = $machines[$n];
+	}
+	file_put_contents($work.'/bergcold-attributes.json', json_encode(['itemid' => $id, 'compid' => $compA, 'ownerid' => 300, 'userid' => 30, 'limit_ids' => $limitIds, 'relations' => $relations]));
 	technicalContext(); echo "PASS: $count attribute-backed BERGCOLD checks (45 synthetic models, actual CSV import, 1/2/4/8 compressors, archives, revisions, conditions, history and isolation)\n";
 })();

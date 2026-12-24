@@ -1,0 +1,51 @@
+<?php
+// Technical comparison of the item with its successors, replacements and alternatives (Items_Service_SelectionComparison).
+$text = fn(string $key): string => $this->escape($this->translate('ITEMS_RELATION_COMPARE_'.$key));
+$relations = (array)$this->relations;
+$comparison = $this->comparison;
+$summary = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->getLocale() : 'de_DE');
+$number = fn($value, int $digits = 1): string => $value === null ? '–' : $this->escape($summary->number((float)$value, $digits));
+$types = Items_Service_ItemRelation::types();
+$lifecycles = Items_Model_DbTable_Item::lifecycles();
+// Only items with successors, replacements or alternatives get the comparison.
+if(!$relations) return;
+$row = function(array $entry, string $relation) use ($text, $number, $lifecycles): string {
+	$range = isset($entry['lifecycle']) ? $this->escape($this->translate($lifecycles[$entry['lifecycle']] ?? 'ITEMS_NONE')).(($entry['in_range'] ?? true) ? '' : '<br><small>'.$text('OUT_OF_RANGE').'</small>') : '–';
+	$label = trim(($entry['brand'] ?? '').' '.($entry['series'] ?? ''));
+	$differences = array_map(fn($key) => $text('DIFF_'.strtoupper($key)), $entry['differences'] ?? []);
+	return '<tr><td>'.$relation.'</td><td>'.$this->escape(isset($entry['sku']) ? $entry['sku'].' '.$entry['title'] : $this->translate('ITEMS_RELATION_COMPARE_UNAVAILABLE')).($label !== '' ? '<br><small>'.$this->escape($label).'</small>' : '').'</td>'
+		.'<td>'.$range.'</td><td>'.$text('STATUS_'.strtoupper($entry['status'])).'</td><td>'.(isset($entry['cooling_capacity_kW']) ? $number($entry['cooling_capacity_kW']).' kW' : '–').'</td>'
+		.'<td>'.(isset($entry['deviation_percent']) ? $number($entry['deviation_percent']).' %' : '–').'</td><td>'.($differences ? implode(', ', $differences) : '–').'</td></tr>';
+};
+?>
+<section data-relation-comparison style="overflow-wrap:anywhere">
+	<h3><?= $text('TITLE'); ?></h3>
+	<p><?= $text('NOTICE'); ?></p>
+	<form method="post" action="<?= $this->escape($this->url); ?>" data-technical-form data-autosave="false">
+		<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>">
+		<input type="hidden" name="operation" value="relation_comparison">
+		<?php foreach(['water_outlet_degC' => ['ITEMS_BERGCOLD_WATER', '°C'], 'ambient_degC' => ['ITEMS_BERGCOLD_AMBIENT', '°C'], 'required_cooling_kW' => ['ITEMS_BERGCOLD_DEMAND', 'kW']] as $name => [$key, $unit]): ?>
+		<label style="display:block"><?= $this->escape($this->translate($key)).' ('.$unit.')'; ?> <input name="<?= $name; ?>" type="number" step="any" style="max-width:100%;box-sizing:border-box" value="<?= $this->escape(is_scalar($this->inputs[$name] ?? '') ? (string)($this->inputs[$name] ?? '') : ''); ?>"></label>
+		<?php endforeach; ?>
+		<button type="submit" class="dw-btn"><?= $text('RUN'); ?></button>
+	</form>
+	<?php if($comparison): ?>
+		<p role="status"><?= $comparison['basis'] === 'standard_rating_point' ? $text('BASIS_STANDARD') : $text('BASIS_POINT'); ?>
+			<?php if($comparison['demand_kW'] !== null): ?><?= sprintf($text($comparison['demand_basis'] === 'stated' ? 'DEMAND_STATED' : 'DEMAND_REFERENCE'), $number($comparison['demand_kW'])); ?><?php else: ?><?= $text('DEMAND_MISSING'); ?><?php endif; ?>
+			<?= $text('NO_RELEASE'); ?></p>
+		<div class="dw-table-wrap"><table class="dw-table dw-table--content">
+			<thead><tr><th><?= $this->escape($this->translate('ITEMS_RELATION_TYPE')); ?></th><th><?= $this->escape($this->translate('ITEMS_RELATION_ITEM')); ?></th><th><?= $this->escape($this->translate('ITEMS_LIFECYCLE')); ?></th>
+				<th><?= $text('RESULT'); ?></th><th><?= $text('CAPACITY'); ?></th><th><?= $text('DEVIATION'); ?></th><th><?= $text('DIFFERENCES'); ?></th></tr></thead>
+			<tbody>
+				<?= $row($comparison['reference'], $text('THIS_ITEM')); ?>
+				<?php foreach($comparison['items'] as $entry):
+					$relation = $relations[$entry['itemid']] ?? null;
+					$label = $relation ? $this->escape($this->translate($types[$relation['type']])) : '';
+					if($relation && in_array($relation['type'], Items_Service_ItemRelation::CONFIRMED, true) && !$relation['approved']) $label .= '<br><small>'.$this->escape($this->translate('ITEMS_RELATION_UNCONFIRMED')).'</small>';
+					elseif($relation && !$relation['current']) $label .= '<br><small>'.$this->escape($this->translate('ITEMS_RELATION_NOT_CURRENT')).'</small>';
+					echo $row($entry, $label);
+				endforeach; ?>
+			</tbody>
+		</table></div>
+	<?php endif; ?>
+</section>

@@ -77,6 +77,25 @@ with (work / 'attributes-http.log').open('w') as log:
         # Rejected machines name their main limit; the specific check reasons stay on demand, the method's assumptions are not listed.
         status, page = request(path, dict(values, water_outlet_degC='2'))
         check(status == 200 and '<article class="dw-card"' not in page and page.count('Frostgefahr') >= 45 and page.count('<summary>Prüfgründe</summary>') >= 45 and 'fixed_temperature_approaches_are_assumptions' not in page and 'SELECTION_LIMIT_' not in page, 'Rejected machines without readable limit')
+        # Comparison with successors, replacements and alternatives: the same rules as the sizing, accessories not compared.
+        relations = fixture['relations']
+        status, page = request(path)
+        check(status == 200 and 'data-relation-comparison' in page, 'Relation comparison missing on the technical tab')
+        compare = dict(csrf=csrf, operation='relation_comparison')
+        check(request(path, dict(compare, csrf='bad'))[0] == 403, 'Relation comparison CSRF bypass')
+        for role in ['guest', 'foreign', 'site']:
+            check(request(path, compare, role=role)[0] == 403, 'Unauthorized relation comparison: ' + role)
+        check(request(path, dict(compare, relateditemid='1'))[0] == 422, 'Relation comparison accepted foreign fields')
+        check(request(path, dict(compare, water_outlet_degC='NaN', ambient_degC='35'))[0] == 422, 'Invalid comparison point accepted')
+        check(request(path, dict(compare, water_outlet_degC='10'))[0] == 422, 'Half an operating point accepted')
+        status, page = request(path, compare)
+        section = page.split('data-relation-comparison', 1)[-1]
+        check(status == 200 and section.count('<tr>') == 5 and 'Normpunkt' in section and 'Dieser Artikel' in section and 'Nachfolger' in section and 'Alternative' in section
+              and 'Ersatz<br><small>nicht bestätigt</small>' in section and 'Zubehör' not in section and 'deckt den Bedarf' in section and 'keine Freigabe des Herstellers' in section, 'Standard point relation comparison: ' + section[:3000])
+        check('coefficients_C0_to_C9' not in section and 'RELATION_COMPARE_' not in section, 'Raw data or untranslated text in the relation comparison')
+        status, page = request(path, dict(compare, water_outlet_degC='10', ambient_degC='35', required_cooling_kW='35'))
+        section = page.split('data-relation-comparison', 1)[-1]
+        check(status == 200 and 'Angegebener Betriebspunkt.' in section and 'Bedarf 35,0 kW (angegeben).' in section and section.count('<tr>') == 5 and 'value="10"' in section, 'Stated point relation comparison: ' + section[:3000])
         router = str(root / 'tests/security/fixtures/bergcold-attributes-http.php')
         subprocess.run(['php', router, 'limit'], env=env, check=True)
         try:
@@ -109,7 +128,13 @@ with (work / 'attributes-http.log').open('w') as log:
                 await wait(() => { const s=frame.contentDocument.querySelector('[data-bergcold-sizing]'); return s && !s.querySelector('article') && s.textContent.includes('Frostgefahr'); });
                 d=frame.contentDocument; const reasons=d.querySelector('[data-bergcold-sizing] li details');
                 check(reasons && !reasons.open && d.documentElement.scrollWidth <= frame.contentWindow.innerWidth,'Rejected limits not compact or overflowing');
-                result.textContent='PASS: existing technical UI and item-technical.js, 45 alternatives, selected conditions, exact evidence, readable rejection limits, no Inquiry, responsive read-only calculation';
+                const relation=d.querySelector('[data-relation-comparison] form'); check(relation,'Relation comparison form missing');
+                relation.querySelector('[name=water_outlet_degC]').value=10; relation.querySelector('[name=ambient_degC]').value=35; relation.requestSubmit();
+                await wait(() => { const s=frame.contentDocument.querySelector('[data-relation-comparison]'); return s && s.querySelectorAll('tbody tr').length === 4; });
+                d=frame.contentDocument; const compared=d.querySelector('[data-relation-comparison]');
+                ['Angegebener Betriebspunkt','Dieser Artikel','Nachfolger','nicht bestätigt'].forEach(text => check(compared.textContent.includes(text),'Relation comparison missing '+text));
+                check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth && compared.querySelector('[name=ambient_degC]').value === '35','Relation comparison overflowing or input lost');
+                result.textContent='PASS: existing technical UI and item-technical.js, 45 alternatives, selected conditions, exact evidence, readable rejection limits, relation comparison, no Inquiry, responsive read-only calculation';
               } catch(e) { result.textContent='FAIL: '+e.message; }
             })();
             '''

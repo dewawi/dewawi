@@ -639,7 +639,14 @@ the method properties (refrigerant, compressor and circuit count) and those that
 and the internal reasons; never curves, coefficients or sources. Own articles also carry their status
 (`lifecycle`), brand and series (names, `null` if unassigned; only the tenant's own brands and series) and
 `in_range`, which is `false` for `discontinued` and `archived`: such an article is still compared and keeps its
-rank, since the commercial status never decides technical suitability (v2; v1 had none of these fields). `release` stays `not_confirmed`: a
+rank, since the commercial status never decides technical suitability (v2; v1 had none of these fields).
+
+The item page uses it on the technical tab (*Comparison with successors and alternatives*, operation
+`relation_comparison`, same rights and CSRF token as the sizing): the item is the reference, its successors,
+replacements and alternatives (also unconfirmed or expired ones, named so; at most 25; accessories and spare
+parts are not compared) are the articles. Without temperatures the standard rating point applies; a point needs
+both temperatures, the demand is optional. Status, brand and series are read by `SelectionComparison` only,
+for display; no technical method sees them (`tests/items/publication.php`). `release` stays `not_confirmed`: a
 `suitable` result is no manufacturer release. The order is status, then the smallest absolute deviation.
 
 The service checks the technical rights itself (`items/item` view and edit, `items/technicaldataset` view

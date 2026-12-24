@@ -147,7 +147,7 @@ class Items_ItemController extends DEEC_Controller_Action
 		$request = $this->getRequest(); $service = new Items_Service_TechnicalFiles();
 		$this->view->technical = null; $this->view->technicalPreview = null; $this->view->technicalError = null;
 		$this->view->bergcoldComparison = null; $this->view->bergcoldInputs = [];
-		$this->view->envelopeBatch = null;
+		$this->view->envelopeBatch = null; $this->view->relationComparison = null; $this->view->relationInputs = []; $this->view->comparableRelations = [];
 		try {
 			if(!in_array($request->getMethod(), ['GET', 'POST'], true)) throw new DomainException('Method not allowed', 405);
 			$id = filter_var($this->_getParam('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -157,6 +157,7 @@ class Items_ItemController extends DEEC_Controller_Action
 			if($this->view->technical['canWrite']) {
 				$context = (new Items_Service_TechnicalDataset())->fileContext(true); $saved = $batchSession->envelopeBatch;
 				if(is_array($saved) && ($saved['plan']['ownerid'] ?? null) === $context['owner'] && ($saved['plan']['actorid'] ?? null) === $context['actor']) $this->view->envelopeBatch = $saved;
+				$this->view->comparableRelations = $this->comparableRelations($id);
 			}
 			if($request->isPost()) {
 				$post = (array)$request->getPost();
@@ -167,6 +168,15 @@ class Items_ItemController extends DEEC_Controller_Action
 					if(array_diff(array_keys($post), ['csrf', 'operation', 'required_cooling_kW', 'water_outlet_degC', 'ambient_degC'])) throw new InvalidArgumentException('Invalid sizing fields');
 					$this->view->bergcoldInputs = array_intersect_key($post, array_flip(['required_cooling_kW', 'water_outlet_degC', 'ambient_degC']));
 					$this->view->bergcoldComparison = (new Items_Service_BergcoldAttributes())->compare($this->view->bergcoldInputs);
+				} elseif($action === 'relation_comparison') {
+					if(!$this->view->technical['canWrite']) throw new DomainException('Technical access denied', 403);
+					if(array_diff(array_keys($post), ['csrf', 'operation', 'required_cooling_kW', 'water_outlet_degC', 'ambient_degC'])) throw new InvalidArgumentException('Invalid comparison fields');
+					$inputs = array_filter(array_intersect_key($post, array_flip(['required_cooling_kW', 'water_outlet_degC', 'ambient_degC'])), fn($value) => $value !== '');
+					if(array_filter($inputs, fn($value) => !is_string($value))) throw new InvalidArgumentException('Invalid comparison fields');
+					$this->view->relationInputs = $inputs;
+					$related = array_slice(array_keys($this->view->comparableRelations), 0, Items_Service_SelectionComparison::LIMIT);
+					// Without an operating point the method's standard rating point applies; a point needs both temperatures.
+					if($related) $this->view->relationComparison = (new Items_Service_SelectionComparison())->compare($id, $related, $inputs ? $inputs : null);
 				} elseif($action === 'bergcold_publication') {
 					if(!$this->view->technical['canWrite']) throw new DomainException('Technical access denied', 403);
 					if(array_diff(array_keys($post), ['csrf', 'operation'])) throw new InvalidArgumentException('Invalid publication fields');
@@ -211,6 +221,15 @@ class Items_ItemController extends DEEC_Controller_Action
 			$this->getResponse()->setHttpResponseCode(409); $this->view->technicalError = 'ITEMS_TECH_CONFLICT';
 			if($e instanceof RuntimeException && $e->getMessage() === Items_Service_BergcoldAttributes::DISCOVERY_LIMIT) $this->view->technicalError = 'ITEMS_BERGCOLD_DISCOVERY_LIMIT';
 		}
+	}
+
+	// Successors, replacements and alternatives of the item by related item ID with their type and state, for the technical
+	// comparison; unconfirmed and expired ones are compared too and named so.
+	private function comparableRelations(int $id): array
+	{
+		$related = [];
+		foreach((new Items_Service_ItemRelation())->forItem($id, ['successor', 'replacement', 'alternative']) as $type => $rows) foreach($rows as $row) $related[(int)$row['relateditemid']] ??= $row;
+		return $related;
 	}
 
 	private function shippingView(int $itemId, array $values = [], array $errors = []): array
