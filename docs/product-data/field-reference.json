@@ -351,7 +351,7 @@
                     "supported": true,
                     "template": true,
                     "example": "Kaltwassersatz DEMO #Kälteleistung#",
-                    "notes": "Pflicht für neue Artikel. Platzhalter #Attributtitel# und #sku# werden beim Import aufgelöst; der Export liefert den aufgelösten Text."
+                    "notes": "Pflicht für neue Artikel. Platzhalter #Attributtitel# und #sku# werden beim Import aufgelöst; der Export liefert den gespeicherten Text, und eine Datei des Produktdatenexports übernimmt ihn wörtlich."
                 },
                 {
                     "name": "subtitle",

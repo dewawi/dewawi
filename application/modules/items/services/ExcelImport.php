@@ -107,7 +107,7 @@ class Items_Service_ExcelImport
 				$sheets[$sheet->getTitle()] = ['columns' => array_values($header['columns']), 'rows' => [], 'header' => $header['line'], 'content' => $header['content']];
 			}
 			$areas = $this->areas(['sheets' => $sheets], $selected);
-			$result = ['sheets' => $sheets, 'areas' => $areas, 'warnings' => [], 'sha256' => hash_file('sha256', $path)];
+			$result = ['sheets' => $sheets, 'areas' => $areas, 'warnings' => [], 'sha256' => hash_file('sha256', $path), 'export' => self::exported($book->getProperties()->getCustomPropertyValue(Items_Service_ProductWorkbook::PROPERTY))];
 			// Ambiguous or invalid areas are resolved by the user before any import cell is evaluated.
 			if(!self::resolved($areas)) return $result;
 			$mapping = array_filter($this->mapping($result));
@@ -474,6 +474,14 @@ class Items_Service_ExcelImport
 	{
 		foreach($areas as $area) if(in_array($area['state'], ['ambiguous', 'invalid'], true)) return false;
 		return true;
+	}
+
+	// The product data export marks its workbook with a document property; an unreadable or foreign value is no marker.
+	private static function exported($value): bool
+	{
+		if(!is_string($value) || strlen($value) > Items_Service_ProductArchive::MANIFEST_BYTES) return false;
+		try { $manifest = json_decode($value, true, 8, JSON_THROW_ON_ERROR); } catch(JsonException $e) { return false; }
+		return is_array($manifest) && ($manifest['format'] ?? null) === Items_Service_ProductWorkbook::PROPERTY && ($manifest['version'] ?? null) === 1;
 	}
 
 	// Imported areas map to their worksheet, every other area to an empty string.

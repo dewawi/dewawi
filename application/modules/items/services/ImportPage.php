@@ -66,6 +66,7 @@ class Items_Service_ImportPage
 				$view->workbookFormulas = $result['formulas'];
 				$view->workbookRetained = $result['retained'];
 				$view->workbookSimilar = $result['similar'];
+				$view->workbookLiteral = $result['literal'];
 				$view->confirmation = $upload->nonce();
 			}
 		} catch(Items_Service_ImportValidation $e) {

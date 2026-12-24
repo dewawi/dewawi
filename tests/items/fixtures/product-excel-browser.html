@@ -18,7 +18,7 @@
   return frame.contentDocument;
  }
  let result=await (await fetch(api)).json();let doc=await display(result.html);
- check(doc.querySelector('input[type=file]').accept==='.xls,.xlsx','file chooser formats');
+ check(doc.querySelector('input[type=file]').accept==='.xls,.xlsx,.zip','file chooser formats');
  check(doc.querySelectorAll('a').length===3,'CSV navigation');
  const bytes=await (await fetch('/workbook')).arrayBuffer();
  result=await post({step:'upload',import_csrf:result.token},bytes);doc=await display(result.html);

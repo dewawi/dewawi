@@ -18,7 +18,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		});
 	}
 
-	public function prepareImport(array $rows, ?array $items = null, ?Items_Service_ImportValidation $validation = null): array
+	// Without $resolvePlaceholders (a DEWAWI export file) #placeholders# are text and stay as they are.
+	public function prepareImport(array $rows, ?array $items = null, ?Items_Service_ImportValidation $validation = null, bool $resolvePlaceholders = true): array
 	{
 		$validation = $validation ?? new Items_Service_ImportValidation();
 		$validation->setRows($rows);
@@ -50,15 +51,17 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 					if(empty($items[$sku])) throw new Items_Service_ImportValueError('CSV row '.$line.': unknown item SKU', 'reference_missing', 'sku');
 					$itemId = (int)$items[$sku]['id'];
 					$sku = $row['sku'] = $items[$sku]['sku'];
-					$row = Items_Service_CsvImport::placeholders($row, ['sku' => $sku]);
 					if($itemId === 0) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid item parent ID', 'reference_invalid', 'sku');
-					if(!isset($current[$itemId])) $current[$itemId] = $itemId > 0 ? $this->getPositions($itemId)->toArray() : [];
-					foreach($current[$itemId] as $attribute) {
-						if($attribute['title'] && $attribute['description']) {
-							foreach($row as $key => $value) $row[$key] = str_replace('#'.$attribute['title'].'#', $attribute['description'], $value);
+					if($resolvePlaceholders) {
+						$row = Items_Service_CsvImport::placeholders($row, ['sku' => $sku]);
+						if(!isset($current[$itemId])) $current[$itemId] = $itemId > 0 ? $this->getPositions($itemId)->toArray() : [];
+						foreach($current[$itemId] as $attribute) {
+							if($attribute['title'] && $attribute['description']) {
+								foreach($row as $key => $value) $row[$key] = str_replace('#'.$attribute['title'].'#', $attribute['description'], $value);
+							}
 						}
+						$validation->placeholders($row + ['_line' => $line]);
 					}
-					$validation->placeholders($row + ['_line' => $line]);
 				}
 				$row = $this->validateImportAttribute($row, $line, $columns, $validation, $source);
 				if(isset($row['currency']) && !$validation->failed($source, 'currency')) $row['currency'] = $validation->capture($source, 'currency', fn() => Items_Service_CsvImport::currency($row['currency'], $currencies, $line));

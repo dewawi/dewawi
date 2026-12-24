@@ -81,6 +81,17 @@ class Items_Service_CsvImport
 	// Rows with unreadable records stay in the sheet as invalid rows; their errors block the import like unreadable cells.
 	public static function workbook(string $bytes, string $name, string $separator, string $enclosure, string $area, callable $known): array
 	{
+		[$sheet, $warnings] = self::sheet($bytes, $name, $separator, $enclosure, $area, $known);
+		$workbook = ['sheets' => [$name => $sheet], 'warnings' => $warnings, 'sha256' => hash('sha256', $separator.$enclosure.$bytes)];
+		$selected = array_fill_keys(array_keys(Items_Service_ExcelImport::REQUIRED), Items_Service_ExcelImport::NONE);
+		$workbook['areas'] = (new Items_Service_ExcelImport())->areas($workbook, [$area => $name] + $selected);
+		return $workbook;
+	}
+
+	// One CSV file as a worksheet of the workbook import, with its warnings. $restore reverses
+	// DEEC_List::neutralizeFormula($value, true) in the data cells of a file that declares it was written so.
+	public static function sheet(string $bytes, string $name, string $separator, string $enclosure, string $area, callable $known, bool $restore = false): array
+	{
 		$stream = fopen('php://temp', 'w+');
 		if($stream === false) throw new RuntimeException('Could not create CSV stream');
 		$validation = new Items_Service_ImportValidation();
@@ -89,15 +100,14 @@ class Items_Service_CsvImport
 			rewind($stream);
 			$rows = self::read($stream, $separator, $enclosure, Items_Service_ExcelImport::REQUIRED[$area], $validation, $known, $columns);
 		} finally { fclose($stream); }
+		if($restore) foreach($rows as &$row) foreach($row as $field => $value) if(!str_starts_with((string)$field, '_') && is_string($value)) $row[$field] = DEEC_List::restoreFormula($value);
+		unset($row);
 		$errors = array_map(static fn($error) => ['line' => $error['record'], 'field' => $error['field'], 'reason' => $error['reason']], $validation->report()['errors']);
 		$fields = array_column($errors, 'field');
 		$sheet = ['columns' => $columns, 'rows' => $rows, 'header' => 1, 'content' => true, 'errors' => $errors, 'numeric' => [], 'readable' => true, 'identities' => !in_array('', $fields, true) && !in_array(Items_Service_ExcelImport::REQUIRED[$area][0], $fields, true), 'total' => count($rows)];
 		$warnings = [];
 		foreach(Items_Service_ExcelImport::unknownColumns($columns, $rows, $area, $known) as $column) $warnings[] = ['sheet' => $name, 'column' => $column, 'message' => 'ITEMS_EXCEL_UNKNOWN_COLUMN', 'count' => 1, 'cells' => []];
-		$workbook = ['sheets' => [$name => $sheet], 'warnings' => $warnings, 'sha256' => hash('sha256', $separator.$enclosure.$bytes)];
-		$selected = array_fill_keys(array_keys(Items_Service_ExcelImport::REQUIRED), Items_Service_ExcelImport::NONE);
-		$workbook['areas'] = (new Items_Service_ExcelImport())->areas($workbook, [$area => $name] + $selected);
-		return $workbook;
+		return [$sheet, $warnings];
 	}
 
 	public static function record($stream, string $separator, string $enclosure, int $line)

@@ -246,7 +246,7 @@
 	"notes": {
 		"items.id": "Prüfspalte: muss zur Artikelnummer desselben Mandanten gehören (sonst id_mismatch); wählt nie den Datensatz und wird nie geschrieben.",
 		"items.sku": "Schlüssel. Kein Leerzeichen am Rand, eindeutig im Mandanten. Eine andere Nummer ist ein anderer Artikel; Nummern werden nicht umbenannt.",
-		"items.title": "Pflicht für neue Artikel. Platzhalter #Attributtitel# und #sku# werden beim Import aufgelöst; der Export liefert den aufgelösten Text.",
+		"items.title": "Pflicht für neue Artikel. Platzhalter #Attributtitel# und #sku# werden beim Import aufgelöst; der Export liefert den gespeicherten Text, und eine Datei des Produktdatenexports übernimmt ihn wörtlich.",
 		"items.type": "Leer, stockItem, deliveryItem oder service.",
 		"items.catid": "Interne Kategorie (Typ item) des Mandanten; 0 = keine. Alternativ Spalte category mit Pfad „Ober > Unter“.",
 		"items.shopid": "Website des Mandanten; 0 = keine. Ohne Website werden Shopkategorie-Spalten ignoriert.",

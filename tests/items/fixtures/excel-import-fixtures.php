@@ -2,6 +2,8 @@
 
 require_once dirname(__DIR__, 3).'/vendor/autoload.php';
 require_once dirname(__DIR__, 3).'/application/modules/items/services/ExcelImport.php';
+// The workbook reader recognises the product data export by its marker.
+foreach(['ProductWorkbook', 'ProductArchive'] as $service) require_once dirname(__DIR__, 3).'/application/modules/items/services/'.$service.'.php';
 
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;

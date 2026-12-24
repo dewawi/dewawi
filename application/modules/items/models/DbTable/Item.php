@@ -109,7 +109,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	// With $existing rows of unknown SKUs are errors instead of new items. An id column only confirms the item of the SKU.
 	// $clear null is the CSV contract of importCsv(); an array is the workbook contract, where an empty cell keeps the stored
 	// value of an existing item unless its field is listed in $clear, and a new item gets its defaults.
-	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, ?array $clear = null, bool $existing = false, array $modes = []): array
+	// Without $resolvePlaceholders (a DEWAWI export file) #placeholders# are text and stay as they are.
+	public function prepareImport(array $rows, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, ?array $clear = null, bool $existing = false, array $modes = [], bool $resolvePlaceholders = true): array
 	{
 		$adapter = $this->getAdapter();
 		$clientId = $this->getClientId();
@@ -145,11 +146,13 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			// A new item needs the choice to create items and, in a workbook, a title column.
 			$missing = !$item && !$validation->failed($row, 'sku') && ($existing || ($clear !== null && !array_key_exists('title', $row)));
 			if($missing) $validation->add($row, 'sku', 'item_missing');
-			$placeholders = $item ? array_column($attributeDb->getPositions((int)$item['id'])->toArray(), 'description', 'title') : [];
-			if(array_key_exists($sku, $attributeValues)) $placeholders = $attributeValues[$sku];
-			$placeholders = array_replace($placeholders, array_diff_key($row, ['_line' => true]));
-			$row = Items_Service_CsvImport::placeholders($row, $placeholders);
-			$validation->placeholders($row);
+			if($resolvePlaceholders) {
+				$placeholders = $item ? array_column($attributeDb->getPositions((int)$item['id'])->toArray(), 'description', 'title') : [];
+				if(array_key_exists($sku, $attributeValues)) $placeholders = $attributeValues[$sku];
+				$placeholders = array_replace($placeholders, array_diff_key($row, ['_line' => true]));
+				$row = Items_Service_CsvImport::placeholders($row, $placeholders);
+				$validation->placeholders($row);
+			}
 			$row['sku'] = $item ? $item['sku'] : $sku;
 			$kept = $empty = [];
 			if($clear !== null) {

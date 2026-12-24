@@ -17,6 +17,7 @@ python3 -B tests/admin/export-database-http.py
 import base64
 import csv
 import grp
+import html
 import http.client
 import importlib.util
 import io
@@ -185,6 +186,23 @@ php_admin_value max_execution_time 3
                 if token:
                     self.csrf = token.group(1).decode()
                 self.headers = {name.lower(): value for name, value in response.getheaders()}
+                return response.status, response.getheader('Location') or '', payload
+
+            def upload(self, path, fields, files):
+                """Multipart POST with the CSRF token of the last page and the cookies of the session."""
+                boundary = 'dewawi-export-isolated-boundary'
+                body = bytearray()
+                for name, value in dict(fields, _csrf=self.csrf or '').items():
+                    body += f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+                for name, filename, data in files:
+                    body += f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{filename}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + data + b'\r\n'
+                body += f'--{boundary}--\r\n'.encode()
+                headers = {'Host': 'localhost', 'Content-Type': f'multipart/form-data; boundary={boundary}', 'Cookie': '; '.join(f'{k}={v}' for k, v in self.cookies.items())}
+                connection = http.client.HTTPConnection('127.0.0.1', port, timeout=60)
+                connection.request('POST', path, bytes(body), headers)
+                response = connection.getresponse()
+                payload = response.read()
+                connection.close()
                 return response.status, response.getheader('Location') or '', payload
 
             def login(self, username):
@@ -598,6 +616,69 @@ php_admin_value max_execution_time 3
         sql("UPDATE item SET description = NULL WHERE id = 9003")
         status, _, body = clerk.request('POST', '/items/item/productexport', {'profile': 'ai', 'format': 'csv'})
         check(status == 403 and not body.startswith(b'PK'), f'Product export without item right: {status}')
+        # The own CSV-ZIP goes back through the import page unchanged: the preview says that placeholders stay text and
+        # nothing is written before the confirmation. A changed archive is refused with its reason, the archive of another
+        # tenant writes to neither tenant, and without the item right the upload is refused.
+        def zip_upload(session, filename, data):
+            page = session.request('GET', '/items/item/import?format=excel')[2]
+            token = re.search(rb'name="import_csrf" value="([^"]+)"', page)
+            return session.upload('/items/item/import?format=excel', {'import_csrf': token.group(1).decode() if token else 'none', 'step': 'upload'}, [('file', filename, data)])
+
+        def item_tables():
+            return sql('CHECKSUM TABLE item, itematr, itematrset, itemopt, itemoptset, media')
+
+        status, _, package = admin.request('POST', '/items/item/productexport', {'profile': 'full', 'format': 'csv', 'category': ''})
+        check(status == 200 and package.startswith(b'PK'), f'Full CSV export not delivered: {status}')
+        before = item_tables()
+        status, _, page = zip_upload(admin, 'produktdaten.zip', package)
+        text = html.unescape(page.decode())
+        check(status == 200 and 'Platzhalter wie #Name#' in text and 'name="confirmation"' in text and 'role="alert"' not in text and 'ITEMS_' not in text and item_tables() == before,
+              f'Own CSV-ZIP preview wrong: {status} {text[:3000]} {php_errors()[-1500:]}')
+        changed = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(package)) as original, zipfile.ZipFile(changed, 'w', zipfile.ZIP_DEFLATED) as copy:
+            for entry in original.infolist():
+                copy.writestr(entry.filename, original.read(entry.filename))
+            copy.writestr('__MACOSX/<b>x</b>.csv', 'x')
+        status, _, page = zip_upload(admin, 'geaendert.zip', changed.getvalue())
+        check(status == 200 and 'Unerwarteter oder doppelter Eintrag (__MACOSX/&lt;b&gt;x&lt;/b&gt;.csv)' in page.decode() and '<b>x</b>' not in page.decode() and 'name="confirmation"' not in page.decode()
+              and 'ITEMS_' not in page.decode() and item_tables() == before, f'Changed CSV-ZIP not refused with its reason: {status} {page.decode()[:3000]}')
+        status, _, page = zip_upload(foreign, 'fremd.zip', package)
+        check(status == 200 and 'name="confirmation"' not in page.decode() and item_tables() == before, f'CSV-ZIP of another tenant previewed or wrote: {status} {page.decode()[:3000]}')
+        status, _, page = zip_upload(clerk, 'produktdaten.zip', package)
+        check(status in (302, 403) and b'name="confirmation"' not in page and item_tables() == before, f'CSV-ZIP upload without item right: {status}')
+        # The refusal and the hint as the page shows them: the real form posts the archive in Chromium, in German and
+        # English at desktop and phone width; the entry name stays text, nothing overflows and nothing is written.
+        zip_page = """const [bytes, name] = arguments;
+            return (async () => {
+                const form = document.querySelector('form#upload');
+                if (!form) return 'no form';
+                const data = new FormData(form);
+                data.set('_csrf', document.querySelector('meta[name="dewawi-csrf-token"]').content);
+                data.set('file', new File([Uint8Array.from(atob(bytes), c => c.charCodeAt(0))], name, {type: 'application/zip'}));
+                const response = await fetch(location.href, {method: 'POST', body: data, credentials: 'same-origin'});
+                const html = await response.text();
+                document.open(); document.write(html); document.close();
+                return response.status;
+            })();"""
+        zip_state = """const alert = document.querySelector('[role=alert]');
+            const hint = [...document.querySelectorAll('small')].find(element => element.textContent.includes('#Name#'));
+            return {alert: alert ? alert.innerText.trim() : null, hint: hint ? hint.innerText.trim() : null, bold: !!document.querySelector('[role=alert] b'),
+                confirm: !!document.querySelector('[name=confirmation]'), fits: document.documentElement.scrollWidth <= innerWidth, untranslated: /ITEMS_/.test(document.body.innerText)}"""
+        texts = {'de_DE': ('Platzhalter wie #Name#', 'Grund: Unerwarteter oder doppelter Eintrag (__MACOSX/<b>x</b>.csv)'),
+                 'en_US': ('placeholders such as #Name#', 'Reason: Unexpected or duplicate entry (__MACOSX/<b>x</b>.csv)')}
+        for language, (hint, reason) in texts.items():
+            sql(f"UPDATE config SET language = '{language}' WHERE clientid = 1")
+            for width in [1280, 390]:
+                driver.emulate_viewport(width, 900)
+                for name, data, expected in [('produktdaten.zip', package, 'hint'), ('geaendert.zip', changed.getvalue(), 'alert')]:
+                    driver.navigate(base + '/items/item/import?format=excel')
+                    status = driver.execute(zip_page, [base64.b64encode(data).decode(), name])
+                    driver.wait("return document.readyState === 'complete'", 10)
+                    state = driver.execute(zip_state)
+                    shown = state['hint'] and hint in state['hint'] and state['confirm'] and not state['alert'] if expected == 'hint' else state['alert'] and reason in state['alert'] and not state['bold'] and not state['confirm']
+                    check(status == 200 and shown and state['fits'] and not state['untranslated'] and item_tables() == before, f'CSV-ZIP {expected} wrong in {language} at {width}px: {status} {state}')
+                    shot(f'product-import-zip-{expected}-{language}-{width}')
+        sql("UPDATE config SET language = 'de_DE' WHERE clientid = 1")
         for width in [1280, 390]:
             driver.emulate_viewport(width, 900)
             driver.navigate(base + '/items/item/import?format=excel')

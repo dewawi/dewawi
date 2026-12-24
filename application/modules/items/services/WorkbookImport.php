@@ -40,6 +40,8 @@ class Items_Service_WorkbookImport
 		if(in_array('ebaylisting', $tables, true)) $tables[] = 'ebayaccount';
 		return Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $tables, function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear, $existing, $modes) {
 			$state = $this->state($tables);
+			// A DEWAWI product data export holds stored texts: their placeholders are taken over literally, not resolved.
+			$literal = !empty($workbook['export']);
 			$sheets = $checks = [];
 			$rounded = [];
 			foreach($mapping as $type => $name) {
@@ -60,7 +62,7 @@ class Items_Service_WorkbookImport
 				$attributeState = 'none'; $unreliable = [];
 				if(isset($checks['attribute'])) {
 					$check = $this->references('attribute', $rows['attribute'], $identities, $ambiguous, $spaced, $reliable, $checks['attribute']);
-					$attributes = $this->attributes->prepareImport($check, $identities, $checks['attribute']['validation']);
+					$attributes = $this->attributes->prepareImport($check, $identities, $checks['attribute']['validation'], !$literal);
 					// Unreadable attribute identities could belong to any item, so all incoming attribute values are unreliable.
 					$attributeState = $sheets['attribute']['identities'] ? 'checked' : 'unknown';
 					foreach($rows['attribute'] as $row) if(isset($identities[$row['sku']]) && $checks['attribute']['validation']->rowFailed($row)) $unreliable[$identities[$row['sku']]['id']] = true;
@@ -77,7 +79,7 @@ class Items_Service_WorkbookImport
 						} elseif(empty($row['_invalid']) && $this->dependent($row, array_keys($row), $attributeState === 'unknown' || isset($unreliable[$identities[$row['sku']]['id'] ?? 0]))) $checks['item']['skipped']++;
 						else $check[] = $row;
 					}
-					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], $clear, $existing, $modes);
+					$items = $this->items->prepareImport($check, $bySku, $checks['item']['validation'], $clear, $existing, $modes, !$literal);
 				}
 				// New parents without incoming attributes have an explicitly empty placeholder set.
 				foreach($identities as $item) if($item['id'] < 0 && !isset($attributeValues[$item['id']]) && !isset($unreliable[$item['id']])) $attributeValues[$item['id']] = [];
@@ -87,7 +89,7 @@ class Items_Service_WorkbookImport
 						if(empty($row['_invalid']) && $this->dependent($row, ['sku'], $attributeState === 'unknown' || isset($unreliable[$identities[$row['parentsku']]['id'] ?? 0]))) $checks['option']['skipped']++;
 						else $check[] = $row;
 					}
-					$options = $this->options->prepareImport($check, $identities, $attributeValues, $checks['option']['validation'], $modes['options']);
+					$options = $this->options->prepareImport($check, $identities, $attributeValues, $checks['option']['validation'], $modes['options'], !$literal);
 				}
 			} catch(Items_Service_ImportValidation $e) {
 				// A resource limit stops all further checks; the remaining areas are reported as unchecked.
@@ -103,7 +105,7 @@ class Items_Service_WorkbookImport
 			$formulas = $retained = $similar = [];
 			$summary = $this->summary($items, $attributes, $options, $modes, $formulas, $retained, $similar);
 			// Hash the normalized scope as well as the exact upload and the complete locked input state.
-			$fingerprint = hash('sha256', serialize([$this->clientId, $workbook['sha256'], $mapping, $clear, $existing, $modes, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary]));
+			$fingerprint = hash('sha256', serialize([$this->clientId, $workbook['sha256'], $literal, $mapping, $clear, $existing, $modes, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary]));
 			if($confirmation !== null) {
 				if(!hash_equals($fingerprint, $confirmation)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 				$created = [];
@@ -116,7 +118,7 @@ class Items_Service_WorkbookImport
 			$notices = [];
 			foreach($checks as $type => $check) foreach($check['validation']->notices()['notices'] as $notice) $notices[] = ['sheet' => $mapping[$type]] + $notice;
 			$count = array_sum(array_map(static fn($check) => $check['validation']->notices()['count'], $checks));
-			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item']), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
+			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item']), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'literal' => $literal, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
 		});
 	}
 

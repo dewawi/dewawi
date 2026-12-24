@@ -27,7 +27,7 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		});
 	}
 
-	public function prepareImport(array $rows, ?array $items = null, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, string $mode = 'replace'): array
+	public function prepareImport(array $rows, ?array $items = null, array $attributeValues = [], ?Items_Service_ImportValidation $validation = null, string $mode = 'replace', bool $resolvePlaceholders = true): array
 	{
 		$validation = $validation ?? new Items_Service_ImportValidation();
 		$validation->setRows($rows, 'parentsku');
@@ -57,12 +57,14 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 				$item = $items[$row['parentsku']] ?? null;
 				if(!$item) throw new Items_Service_ImportValueError('CSV row '.$line.': unknown parent SKU', 'reference_missing', 'parentsku');
 				$itemId = (int)$item['id'];
-				if(!isset($placeholders[$itemId])) {
+				// Without $resolvePlaceholders (a DEWAWI export file) #placeholders# are text and stay as they are.
+				if(!$resolvePlaceholders) $placeholders[$itemId] = [];
+				elseif(!isset($placeholders[$itemId])) {
 					$placeholders[$itemId] = $attributeValues[$itemId] ?? array_column($attributeDb->getPositions($itemId)->toArray(), 'description', 'title');
 					$placeholders[$itemId]['sku'] = $item['sku'];
 				}
 				$data = Items_Service_CsvImport::placeholders(array_intersect_key($row, $allowed), $placeholders[$itemId]);
-				$validation->placeholders($data + ['_line' => $line, 'sku' => $row['parentsku']]);
+				if($resolvePlaceholders) $validation->placeholders($data + ['_line' => $line, 'sku' => $row['parentsku']]);
 				// An empty price means "included in the price"; the workbook preview names these options.
 				if(array_key_exists('price', $row) && trim((string)$row['price']) === '') $validation->notice(['_line' => $line, 'sku' => $row['parentsku']], 'price', 'option_included', ['option' => $data['sku'] ?? '' ?: ($data['title'] ?? '')]);
 				$data = $validation->fields($data, $columns, $source);

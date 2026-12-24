@@ -70,6 +70,7 @@ installierte Version. Nur Stufe 1 ist veröffentlicht.
 | PD-01 Paket A: CSV läuft wie Excel über Hochladen, Vorschau und Bestätigung, mit den Excel-Regeln für Preis, Einkaufspreis, Steuer und neue Artikel; unbekannte Spalten als Hinweis; Zählung nach angelegt, geändert und unverändert | Paket A (CHANGELOG) |
 | PD-01 Paket B: leere Zellen und fehlende Spalten ändern nichts, Leeren je Feld in der Vorschau; Attribute, Optionen, Bilder und Downloads werden ergänzt, Ersetzen je Liste in der Vorschau | Paket B (CHANGELOG) |
 | PD-01 Paket C: Marke und Baureihe auch per Name (`brand`, `series`, Baureihen nur aktive); Name und ID dürfen zusammen stehen, wenn sie denselben Eintrag bezeichnen | Paket C (CHANGELOG) |
+| PD-01 Paket D3: die CSV-ZIP des Produktdatenexports lässt sich unverändert wieder einlesen; Dateien des Produktdatenexports übernehmen `#Platzhalter#` wörtlich; der CSV-Import liest einen Backslash vor einem Anführungszeichen richtig | Paket D (CHANGELOG) |
 
 Feldreferenz und Vorlagen führen keine neuen Felder ein und passen auch zu 1.2.2; wo sich master im Verhalten
 unterscheidet, steht es in dieser Tabelle.
@@ -335,14 +336,13 @@ gegen Feldreferenz und Vorlagen; berichtet werden nur zusammengefasste Ergebniss
 
 ## 5. Lückenliste
 
-Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in Stufe 1 umgesetzt. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte), L16 (Medienmetadaten beim Ersetzen der Liste), L17 (Artikel-Downloads im Shop) sowie mit PD-01 Paket A L7 (CSV ohne Vorschau), L11 (Zählung des Attributimports) und L18 (unbekannte CSV-Spalten) sowie mit Paket C L1 (Marke und Baureihe per Name) sind inzwischen behoben und entfallen.
+Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in Stufe 1 umgesetzt. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte), L16 (Medienmetadaten beim Ersetzen der Liste), L17 (Artikel-Downloads im Shop) sowie mit PD-01 Paket A L7 (CSV ohne Vorschau), L11 (Zählung des Attributimports) und L18 (unbekannte CSV-Spalten) sowie mit Paket C L1 (Marke und Baureihe per Name) und mit Paket D L5 (Formelschutz-Umkehr und CSV ohne Escape-Zeichen) sind inzwischen behoben und entfallen.
 
 | Nr | Lücke | Wirkung | Aufwand | Priorität | Abhängigkeit | Vorschlag |
 |---|---|---|---|---|---|---|
 | L2 | Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil) | ausgelaufene Artikel ohne Verweis auf Nachfolger | 3–5 PT | hoch | D4 (Datenmodell), Schema | Blatt `relations` ([Vorschlag](templates/proposal/relations.csv)), Liste je `sku` und Art ersetzen; Ersatz nur nach Freigabe durch eine Person, „ähnlich“ nie importieren |
 | L3 | Kein Export im Vorlagenformat | kein verlustfreier Rundlauf für Attribute und Optionen; IDs statt Namen | 3 PT | hoch | EXP | Export „Produktdaten“ mit genau den Spalten der Vorlagen (Namen, Pfade, `set`, `parentsku`), CSV und Excel |
 | L4 | Medien nur als nummerierte Spalten; eine leere `imageurl`-Zelle leert die Bildliste | Datenverlust bei unvollständigen Dateien | 2 PT | mittel | DAT, Entscheidung (Koordination) | eigene Liste `media` ([Vorschlag](templates/proposal/media.csv)); leere Zelle ohne Wirkung, Leeren nur ausdrücklich |
-| L5 | Formelschutz-Umkehr fehlt; der CSV-Leser erwartet `\` als Escape-Zeichen, die Exporte schreiben RFC 4180 ohne | Texte mit `=+-@` am Anfang erhalten beim Rundlauf ein `'`; ein Wert mit `\"` aus einem Export wird als fehlerhafte CSV abgelehnt (nichts verschoben) | 1–2 PT | mittel | EXP, SEC | Formatkennung im Export; nur mit Kennung entfernt der Import das `'` (symmetrisch, Kennung ändert nur die Dekodierung); Leser ohne Escape-Zeichen, mit Test für ältere Dateien |
 | L6 | Unterlagen (Datenblatt, Anleitung …) nicht zuordenbar | Dokumente nur von Hand je Artikel | 2–3 PT | mittel | DAT | Liste `documents` ([Vorschlag](templates/proposal/documents.csv)) ordnet vorhandene Unterlagen zu; nie öffentliche URLs, Dateien nie aus dem Import |
 | L8 | Kein bewusstes Leeren einer ganzen Liste | Felder lassen sich in der Vorschau leeren (B); eine ganze Attribut-/Optionsliste nicht | 1 PT | mittel | Entscheidung (Nutzer) | `import_action=clear` je Liste |
 | L9 | Vorschau zeigt Slug- und Weiterleitungsänderungen nicht | Shop-Adresse ändert sich unerwartet | 1 PT | niedrig | SHOP | Änderung der Shopkategorie in der Vorschau mit alter und neuer Adresse |
@@ -375,4 +375,24 @@ des Imports rund 330 MB statt der üblichen 128 MB bräuchte (AGENTS.md: keine p
 nachgewiesenen Bedarf); gelesen wird sie weiter mit PhpSpreadsheet.
 
 Grenzen: Die Variantenzuordnung ist keine Importspalte, in einem anderen Mandanten wird eine Variante ein eigener
-Artikel. eBay-Angebote werden nicht exportiert. `#Platzhalter#` in Texten ersetzt der Import derzeit.
+Artikel. eBay-Angebote werden nicht exportiert.
+
+### Wieder einlesen
+
+Arbeitsmappe und ZIP-Datei liest dieselbe Importseite wieder ein, mit Vorschau und Bestätigung wie jede andere Datei
+(JSON Lines nicht):
+
+- Die **Arbeitsmappe** darf bearbeitet werden.
+- Die **ZIP-Datei** ist für den unveränderten Rundlauf da (Sicherung, Übertragung, Wiederherstellen eines Stands). Der
+  Import liest sie nur, wenn Einträge, Spalten und Zeilenzahl genau ihrer `manifest.json` entsprechen; sonst lehnt er
+  die ganze Datei mit dem Grund ab (etwa „Unerwarteter oder doppelter Eintrag (__MACOSX/…)“ oder „Die Zeilenzahl stimmt
+  nicht mit dem Export überein (items.csv)“) und liest nichts davon. Zum Bearbeiten die Arbeitsmappe verwenden oder
+  einzelne CSV-Dateien über den CSV-Import ihres Bereichs einlesen; dort bleibt ein führender Apostroph stehen.
+- Grenzen der ZIP-Datei: genau die Einträge des Exports (`items.csv`, `attributes.csv`, `options.csv`, soweit
+  exportiert, und `manifest.json`), unverschlüsselt, gespeichert oder mit Deflate komprimiert, je CSV-Datei höchstens
+  die Grenze des CSV-Imports, das Manifest höchstens 64 KiB, Kompressionsverhältnis höchstens 200. Entpackt wird nichts;
+  die Einträge werden nur im Speicher gelesen (`Items_Service_ProductArchive`).
+- In Dateien des Produktdatenexports (Kennung in der Dokumenteigenschaft bzw. im Manifest) ersetzt der Import keine
+  `#Platzhalter#`: Die Texte sind gespeicherte Texte und werden wörtlich übernommen; die Vorschau sagt das in einer
+  Zeile. Die Kennung gewährt sonst nichts: Listenmodus, Leeren und alle Prüfungen gelten wie bei jeder Datei, und eine
+  nicht lesbare Kennung macht die Arbeitsmappe zu einer gewöhnlichen.

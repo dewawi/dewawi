@@ -24,8 +24,9 @@ ersten Migration eröffnet.
   einlesen; Hersteller, Steuersatz, Einheit und Kategorie stehen als Namen darin. Eine Auswahl über den Importgrenzen
   oder ein Wert, den Excel kürzen würde, wird mit Hinweis abgelehnt. Zum Weitergeben an andere Programme gibt es
   zusätzlich JSON Lines: je Artikel eine Zeile mit Merkmalen und Optionen, die Werte wie gespeichert; diese Datei liest
-  der Import nicht ein. Die CSV-Dateien liest der Import noch nicht wieder ein
-  ([docs/product-data/README.md](docs/product-data/README.md#export)).
+  der Import nicht ein. Die ZIP-Datei mit den CSV-Dateien liest dieselbe Seite unverändert wieder ein; eine veränderte
+  ZIP-Datei wird mit dem Grund abgelehnt, bearbeitet wird die Excel-Datei. In Dateien des Produktdatenexports bleiben
+  `#Platzhalter#` als gespeicherter Text stehen ([docs/product-data/README.md](docs/product-data/README.md#wieder-einlesen)).
 
 ### Verbesserungen
 

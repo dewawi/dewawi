@@ -17,6 +17,12 @@ echo $this->Messages();
 <?php elseif($this->importError): ?>
 <p role="alert"><?php
 $error = $this->importError;
+if(str_starts_with($error, 'ITEMS_ZIP_INVALID')):
+// A refused archive names its reason and the entry concerned, as plain text.
+$keys = ['ITEMS_ZIP_INVALID', 'ITEMS_ZIP_REASON'];
+foreach(['file', 'count', 'entry', 'encrypted', 'compression', 'link', 'size', 'manifest', 'columns', 'rows'] as $reason) $keys[] = 'ITEMS_ZIP_REASON_'.$reason;
+echo $this->escape(strtr($error, array_combine($keys, array_map([$this, 'translate'], $keys))));
+else:
 $reasons = [
 	'CSV row ' => 'ROW', 'Row ' => 'ROW', 'invalid decimal' => 'DECIMAL',
 	'duplicate item SKU' => 'ITEM_DUPLICATE', 'duplicate option identity' => 'OPTION_DUPLICATE', 'duplicate attribute' => 'ATTRIBUTE_DUPLICATE',
@@ -30,6 +36,7 @@ foreach($reasons as $reason => $key) $reasons[$reason] = $this->translate('ITEMS
 $error = strtr($error, $reasons);
 foreach(['FILE', 'DEPENDENCIES', 'LIMIT', 'ACTIVE_CONTENT', 'FORMULA', 'NUMBER_FORMAT', 'CELL', 'HEADER', 'MAPPING', 'REQUIRED', 'EMPTY', 'CHANGED', 'RESERVED_SKU', 'EXPIRED', 'FAILED'] as $key) $error = str_replace('ITEMS_EXCEL_'.$key, $this->translate('ITEMS_EXCEL_'.$key), $error);
 echo $this->escape($error);
+endif;
 ?></p>
 <p><?php echo $this->translate('ITEMS_IMPORT_REPORT_INCOMPLETE'); ?></p>
 <?php endif; ?>
@@ -68,6 +75,9 @@ $always = array_merge(($mapping['item'] ?? '') !== '' ? ['newItems', 'changedIte
 		?></span></dd>
 	<?php endforeach; $area = null; ?>
 	</dl>
+	<?php endif; ?>
+	<?php if($this->workbookPreview && $this->workbookLiteral): ?>
+	<p><small><?php echo $this->translate('ITEMS_IMPORT_LITERAL'); ?></small></p>
 	<?php endif; ?>
 	<?php if($this->workbookExisting || ($this->workbookPreview['newItems'] ?? 0)): ?>
 	<p><label><input type="checkbox" name="existing" value="1"<?php if($this->workbookExisting) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_EXCEL_EXISTING'); ?></label>
@@ -186,7 +196,7 @@ jQuery(function($) {
 </script>
 <?php endif; ?>
 <?php endif; ?>
-<?php $accept = $area === null ? '.xls,.xlsx' : '.csv'; $limit = ($area === null ? 'XLS / XLSX' : 'CSV').' · '.$this->translate('ITEMS_EXCEL_MAX').' 10 MB (PHP: '.ini_get('upload_max_filesize').')'; ?>
+<?php $accept = $area === null ? '.xls,.xlsx,.zip' : '.csv'; $limit = ($area === null ? 'XLS / XLSX / '.$this->translate('ITEMS_ZIP_FORMAT') : 'CSV').' · '.$this->translate('ITEMS_EXCEL_MAX').' 10 MB (PHP: '.ini_get('upload_max_filesize').')'; ?>
 <form id="upload" class="dw-filter-card dw-filter-card__body" enctype="multipart/form-data" action="" method="post">
 	<input type="hidden" name="step" value="upload">
 	<?php echo $this->FormField($this->form->getElement('import_csrf')); ?>

@@ -26,7 +26,7 @@ Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angeleg
 | `shopid` | Shop | integer |  | → shop.id | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Website des Mandanten; 0 = keine. Ohne Website werden Shopkategorie-Spalten ignoriert. |
 | `sku` | Art.-Nr. | text (255) | ja |  | Fehler | DB-Export | DEMO-1000 | Schlüssel. Kein Leerzeichen am Rand, eindeutig im Mandanten. Eine andere Nummer ist ein anderer Artikel; Nummern werden nicht umbenannt. |
 | `gtin` | GTIN/EAN | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export | 2000000000015 |  |
-| `title` | Artikelbezeichnung | text (255) | neue Artikel |  | behält (neu: Fehler) | DB-Export | Kaltwassersatz DEMO #Kälteleistung# | Im Import geschützt. Pflicht für neue Artikel. Platzhalter #Attributtitel# und #sku# werden beim Import aufgelöst; der Export liefert den aufgelösten Text. |
+| `title` | Artikelbezeichnung | text (255) | neue Artikel |  | behält (neu: Fehler) | DB-Export | Kaltwassersatz DEMO #Kälteleistung# | Im Import geschützt. Pflicht für neue Artikel. Platzhalter #Attributtitel# und #sku# werden beim Import aufgelöst; der Export liefert den gespeicherten Text, und eine Datei des Produktdatenexports übernimmt ihn wörtlich. |
 | `subtitle` | Untertitel | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export | Luftgekühlt, Außenaufstellung |  |
 | `shoptitle` | Shoptitel | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |
 | `ebaytitle` | eBay-Titel | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export |  | Ohne Nutzung in DEWAWI. |

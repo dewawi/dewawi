@@ -33,6 +33,8 @@ class Items_Service_WorkbookUpload
 		try {
 			chmod($path, 0600);
 			if(file_put_contents($path, $upload['bytes']) !== strlen($upload['bytes'])) throw new RuntimeException('Could not write workbook temporary file');
+			// A product data CSV-ZIP has fixed sheets; the posted selection never applies to it.
+			if($upload['extension'] === 'zip') return (new Items_Service_ProductArchive())->read($path, $known);
 			return (new Items_Service_ExcelImport())->read($path, $upload['extension'], $mapping, $known);
 		} finally { unlink($path); }
 	}
