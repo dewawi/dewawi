@@ -22,7 +22,7 @@ class Items_Service_ItemSelection extends DEEC_List_Query
 		$db = (new Items_Model_DbTable_Item())->getAdapter();
 		$select = $db->select()->distinct()->from(['i' => 'item'], ['id']);
 		if(array_keys($scope) === ['ids']) {
-			$ids = array_values(array_unique(array_filter(array_map('intval', (array)$scope['ids']), static fn(int $id) => $id > 0)));
+			$ids = self::ids((array)$scope['ids']);
 			if(!$ids) return ['ids' => [], 'total' => 0, 'limited' => false];
 			if(count($ids) > $limit) return ['ids' => [], 'total' => count($ids), 'limited' => true];
 			$select->where('i.id IN (?)', $ids)->where('i.clientid = ?', $clientId)->where('i.deleted = 0');
@@ -46,7 +46,7 @@ class Items_Service_ItemSelection extends DEEC_List_Query
 	public function lock(array $ids): array
 	{
 		$this->requirePermission('edit');
-		$ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id) => $id > 0)));
+		$ids = self::ids($ids);
 		if(!$ids) return [];
 		if(count($ids) > self::LOCK_LIMIT) throw new InvalidArgumentException('Too many items to lock at once');
 		$db = (new Items_Model_DbTable_Item())->getAdapter();
@@ -69,6 +69,13 @@ class Items_Service_ItemSelection extends DEEC_List_Query
 			}
 		}
 		parent::applyCategoryFilter($select, $catid, $categories, $filter, $config);
+	}
+
+	// Positive unique ids; a non-scalar entry would read as 1 and is refused.
+	private static function ids(array $ids): array
+	{
+		foreach($ids as $id) if(!is_scalar($id)) throw new InvalidArgumentException('Invalid item selection');
+		return array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id) => $id > 0)));
 	}
 
 	// The item list configuration, independent of the page that asks: tenant and tags of the items module.

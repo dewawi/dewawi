@@ -552,6 +552,66 @@ class Items_ItemController extends DEEC_Controller_Action
 			->setHeader('X-Content-Type-Options', 'nosniff', true)->setHeader('Content-Length', (string)strlen($bytes), true)->setBody($bytes);
 	}
 
+	// Bulk change from the item list: step preview plans and returns the changes, step apply writes the confirmed plan.
+	public function bulkeditAction()
+	{
+		$this->disableView();
+		$request = $this->getRequest();
+		if(!$request->isPost()) {
+			$this->getResponse()->setHttpResponseCode(405)->setHeader('Allow', 'POST', true);
+			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate('MESSAGES_INVALID_REQUEST')]);
+		}
+		$service = new Items_Service_BulkEdit();
+		try {
+			if($request->getPost('step') === 'apply') {
+				$token = $request->getPost('token', '');
+				$result = $service->apply(is_string($token) ? $token : '');
+				return $this->_helper->json(['ok' => true] + $result + ['message' => sprintf($this->view->translate('ITEMS_BULK_DONE'), $result['changed'], $result['variants'], $result['skipped'])]);
+			}
+			if($request->getPost('step') !== 'preview') throw new InvalidArgumentException('MESSAGES_INVALID_REQUEST');
+			$scope = $request->getPost('scope') === 'filter' ? ['filter' => $request->getPost('filter', [])] : ['ids' => $request->getPost('ids', [])];
+			if(!is_array(reset($scope))) throw new InvalidArgumentException('ITEMS_BULK_INVALID');
+			$changes = $request->getPost('changes', []);
+			$preview = $service->preview($scope, is_array($changes) ? $changes : []);
+			return $this->_helper->json(['ok' => true] + $this->bulkPreview($service, $preview));
+		} catch(DomainException $e) {
+			$message = in_array($e->getMessage(), ['ITEMS_BULK_TOO_MANY', 'ITEMS_BULK_EMPTY', 'ITEMS_BULK_EXPIRED', 'ITEMS_BULK_CHANGED'], true) ? $e->getMessage() : 'ITEMS_BULK_FAILED';
+			if($message === 'ITEMS_BULK_CHANGED') $this->getResponse()->setHttpResponseCode(409);
+			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($message)]);
+		} catch(InvalidArgumentException $e) {
+			$message = in_array($e->getMessage(), ['MESSAGES_ACCESS_DENIED', 'ITEMS_BULK_INVALID', 'ITEMS_BULK_NOTHING', 'ITEMS_BULK_DATE_INVALID', 'MESSAGES_INVALID_REQUEST'], true) ? $e->getMessage() : 'ITEMS_BULK_INVALID';
+			if($message === 'MESSAGES_ACCESS_DENIED') $this->getResponse()->setHttpResponseCode(403);
+			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($message)]);
+		}
+	}
+
+	// The preview for the dialog: counts, the first changed and skipped items with readable old and new values.
+	private function bulkPreview(Items_Service_BulkEdit $service, array $preview): array
+	{
+		$plan = $preview['plan'];
+		$labels = ['lifecycle' => 'ITEMS_LIFECYCLE', 'discontinuedate' => 'ITEMS_DISCONTINUE_DATE', 'brandid' => 'ITEMS_BRAND', 'seriesid' => 'ITEMS_SERIES'];
+		$lifecycles = Items_Model_DbTable_Item::lifecycles();
+		$value = function(string $field, $value) use ($service, $lifecycles): string {
+			if($value === null) return $this->view->translate('ITEMS_NONE');
+			if($field === 'lifecycle') return $this->view->translate($lifecycles[$value] ?? (string)$value);
+			if($field === 'discontinuedate') return date('d.m.Y', strtotime((string)$value));
+			return $service->references($field)[(int)$value] ?? '#'.(int)$value;
+		};
+		$rows = [];
+		foreach(array_slice($plan['changes'], 0, Items_Service_BulkEdit::SHOWN, true) as $id => $fields) {
+			$changes = [];
+			foreach($fields as $field => [$old, $new]) $changes[] = ['field' => $this->view->translate($labels[$field]), 'old' => $value($field, $old), 'new' => $value($field, $new)];
+			$rows[] = ['sku' => $plan['items'][$id][0], 'title' => $plan['items'][$id][1], 'changes' => $changes, 'variants' => count($plan['variants'][$id] ?? [])];
+		}
+		$skipped = [];
+		foreach(array_slice($plan['skipped'], 0, Items_Service_BulkEdit::SHOWN, true) as $id => $reason) {
+			$skipped[] = ['sku' => $plan['items'][$id][0], 'title' => $plan['items'][$id][1], 'reason' => $this->view->translate($reason === 'locked' ? 'ITEMS_BULK_SKIPPED_LOCKED' : 'ITEMS_BULK_SKIPPED_VARIANT')];
+		}
+		$variants = array_sum(array_map('count', $plan['variants']));
+		return ['token' => $preview['token'], 'changed' => count($plan['changes']), 'unchanged' => count($plan['unchanged']), 'skipped' => count($plan['skipped']), 'variants' => $variants,
+			'rows' => $rows, 'skippedRows' => $skipped, 'summary' => sprintf($this->view->translate('ITEMS_BULK_SUMMARY'), count($plan['changes']), $variants, count($plan['unchanged']), count($plan['skipped']))];
+	}
+
 	public function getProductCategoryIndex($type) {
 		$categoryDb = new Application_Model_DbTable_Category();
 		$categories = $categoryDb->getCategories($type);

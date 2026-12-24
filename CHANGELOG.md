@@ -34,6 +34,11 @@ ersten Migration eröffnet.
   der Import nicht ein. Die ZIP-Datei mit den CSV-Dateien liest dieselbe Seite unverändert wieder ein; eine veränderte
   ZIP-Datei wird mit dem Grund abgelehnt, bearbeitet wird die Excel-Datei. In Dateien des Produktdatenexports bleiben
   `#Platzhalter#` als gespeicherter Text stehen ([docs/product-data/README.md](docs/product-data/README.md#wieder-einlesen)).
+- Artikelliste: *Sammelbearbeitung* ändert Produktstatus, Auslaufdatum, Marke und Baureihe für die ausgewählten
+  Artikel oder alle Treffer des Filters, bis zu 500 auf einmal. Die Vorschau zeigt jede Änderung mit altem und
+  neuem Wert, dazu die übersprungenen Artikel (gerade in Bearbeitung, Varianten bei Marke und Baureihe); gespeichert
+  wird nur die gezeigte Vorschau. Hat sich ein Artikel seither geändert, wird nichts gespeichert. Varianten
+  übernehmen Marke und Baureihe vom Hauptartikel; Statuswechsel erscheinen im Statusprotokoll.
 
 ### Verbesserungen
 

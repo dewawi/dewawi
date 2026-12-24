@@ -217,6 +217,27 @@ class Items_Form_Toolbar extends DEEC_Form
 				'wrap' => false,
 				'format' => ['type' => 'string'],
 			]);
+
+			// Bulk change of the item list and its refreshed results, not of the item selection; its fields are shown in the
+			// dialog of the list page, not in the toolbar.
+			if (!$request || $request->getActionName() === 'index' || ($request->getActionName() === 'search' && $request->getParam('context_action') !== 'select')) {
+				$this->addElement([
+					'name' => 'bulkedit',
+					'type' => 'button',
+					'label' => 'ITEMS_BULK_EDIT',
+					'toolbar' => 'actions',
+					'wrap' => false,
+					'icon' => 'edit',
+					'iconFormat' => 'svg',
+					'attribs' => ['class' => 'bulkedit'],
+				]);
+				$keep = ['' => 'ITEMS_BULK_KEEP'];
+				$this->addElement(['name' => 'bulk-lifecycle', 'type' => 'select', 'label' => 'ITEMS_LIFECYCLE', 'default' => '', 'options' => $keep + Items_Model_DbTable_Item::lifecycles(), 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
+				$this->addElement(['name' => 'bulk-discontinue', 'type' => 'select', 'label' => 'ITEMS_DISCONTINUE_DATE', 'default' => '', 'options' => $keep + ['set' => 'ITEMS_BULK_DATE_SET', 'clear' => 'ITEMS_BULK_DATE_CLEAR'], 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
+				$this->addElement(['name' => 'bulk-discontinuedate', 'type' => 'text', 'label' => 'ITEMS_BULK_DATE', 'default' => '', 'attribs' => ['class' => 'datePicker', 'autocomplete' => 'off'], 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
+				$this->addElement(['name' => 'bulk-brandid', 'type' => 'select', 'label' => 'ITEMS_BRAND', 'default' => '', 'options' => $keep + ['0' => 'ITEMS_NONE'], 'source' => 'brand', 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
+				$this->addElement(['name' => 'bulk-seriesid', 'type' => 'select', 'label' => 'ITEMS_SERIES', 'default' => '', 'options' => $keep + ['0' => 'ITEMS_NONE'], 'source' => 'category:series', 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
+			}
 		}
 
 		if ($request && $request->getModuleName() === 'items' && in_array($request->getControllerName(), ['item', 'pricerule'], true) && get_class($this) === self::class && in_array($request->getActionName(), ['index', 'search', 'select', 'edit', 'view'], true)) {

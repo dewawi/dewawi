@@ -10,3 +10,38 @@ echo $this->Pagination();
 	<?php echo $this->items->render(); ?>
 
 </div>
+
+<?php if (!empty($this->permissions['edit']) && isset($this->toolbar) && $this->toolbar->getElement('bulk-lifecycle')) : ?>
+	<div id="popup">
+		<div id="itemBulkEdit" class="popup_block dw-item-bulk-dialog" data-url="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'bulkedit'], null, true)); ?>"
+			data-selected="<?php echo $this->escape($this->translate('ITEMS_BULK_SCOPE_SELECTED')); ?>" data-variants="<?php echo $this->escape($this->translate('ITEMS_BULK_VARIANTS_FOLLOW')); ?>" data-failed="<?php echo $this->escape($this->translate('ITEMS_BULK_FAILED')); ?>">
+			<h3><?php echo $this->escape($this->translate('ITEMS_BULK_EDIT')); ?></h3>
+			<fieldset class="dw-item-bulk-dialog__scope">
+				<legend><?php echo $this->escape($this->translate('ITEMS_BULK_SCOPE')); ?></legend>
+				<label><input type="radio" name="bulk-scope" value="ids"> <span data-item-bulk-selected></span></label>
+				<label><input type="radio" name="bulk-scope" value="filter"> <?php echo $this->escape($this->translate('ITEMS_BULK_SCOPE_FILTER')); ?></label>
+			</fieldset>
+			<div class="dw-item-bulk-dialog__fields">
+				<?php foreach (['bulk-lifecycle', 'bulk-discontinue', 'bulk-discontinuedate', 'bulk-brandid', 'bulk-seriesid'] as $name) echo $this->toolbar->renderElement($name); ?>
+			</div>
+			<p class="dw-item-bulk-dialog__hint"><?php echo $this->escape($this->translate('ITEMS_BULK_HINT')); ?></p>
+			<div class="dw-item-bulk-dialog__preview" data-item-bulk-preview hidden>
+				<p data-item-bulk-summary></p>
+				<table class="dw-table dw-table--content" data-item-bulk-changes hidden>
+					<thead><tr><th><?php echo $this->escape($this->translate('ITEMS_SKU')); ?></th><th><?php echo $this->escape($this->translate('ITEMS_TITLE')); ?></th><th><?php echo $this->escape($this->translate('ITEMS_BULK_CHANGE')); ?></th></tr></thead>
+					<tbody></tbody>
+				</table>
+				<table class="dw-table dw-table--content" data-item-bulk-skipped hidden>
+					<thead><tr><th><?php echo $this->escape($this->translate('ITEMS_SKU')); ?></th><th><?php echo $this->escape($this->translate('ITEMS_TITLE')); ?></th><th><?php echo $this->escape($this->translate('ITEMS_BULK_SKIPPED')); ?></th></tr></thead>
+					<tbody></tbody>
+				</table>
+				<p data-item-bulk-more hidden><?php echo $this->escape(sprintf($this->translate('ITEMS_BULK_MORE'), Items_Service_BulkEdit::SHOWN)); ?></p>
+			</div>
+			<div class="dw-item-bulk-dialog__actions">
+				<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('ITEMS_BULK_PREVIEW'), 'icon' => false], ['class' => 'dw-btn', 'data-item-bulk-preview-button' => '']); ?>
+				<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('ITEMS_BULK_APPLY'), 'variant' => 'primary', 'icon' => false], ['class' => 'dw-btn', 'data-item-bulk-apply' => '', 'hidden' => 'hidden']); ?>
+			</div>
+		</div>
+	</div>
+	<?php $this->headScript()->appendFile($this->baseUrl().'/js/item-bulk.js?v='.substr(hash_file('sha256', dirname(__DIR__, 6).'/js/item-bulk.js'), 0, 12)); ?>
+<?php endif; ?>

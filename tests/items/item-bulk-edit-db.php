@@ -1,0 +1,191 @@
+<?php
+
+// Run with: python3 tests/items/item-bulk-edit-db.py (isolated MariaDB only).
+// Items_Service_BulkEdit: preview and apply of bulk changes of status, end-of-sale date, brand and series.
+if(PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+if(!isset($argv[1]) || !str_starts_with($argv[1], '/tmp/dewawi-item-bulk-edit-db-')) {
+	echo "SKIP: start the isolated database with python3 tests/items/item-bulk-edit-db.py\n";
+	exit;
+}
+
+error_reporting(E_ALL & ~E_DEPRECATED);
+$root = dirname(__DIR__, 2);
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+
+spl_autoload_register(static function(string $class) use ($root): void {
+	if($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) {
+		require_once $path;
+		return;
+	}
+
+	$parts = explode('_', $class);
+	if(count($parts) < 3) return;
+	$module = array_shift($parts);
+	$base = $module === 'Application' ? '/application/' : '/application/modules/' . strtolower($module) . '/';
+	$path = $root . $base . strtolower(array_shift($parts)) . 's/' . implode('/', $parts) . '.php';
+	if(is_file($path)) require_once $path;
+});
+$checks = 0;
+function checkBulk(bool $condition, string $message): void
+{
+	global $checks;
+	if(!$condition) throw new RuntimeException($message);
+	$checks++;
+}
+function refused(callable $call, string $class, string $message): bool
+{
+	try {
+		$call();
+	} catch(Throwable $error) {
+		return $error instanceof $class && $error->getMessage() === $message;
+	}
+	return false;
+}
+
+$socket = $argv[1];
+$bootstrap = new PDO('mysql:unix_socket=' . $socket, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$bootstrap->exec('CREATE DATABASE dewawi_item_bulk_edit_test');
+$bootstrap = null;
+
+$adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '',
+	'dbname' => 'dewawi_item_bulk_edit_test', 'charset' => 'utf8mb4']);
+$schema = file_get_contents($root . '/install/config/structure.sql');
+foreach(['item', 'itemstock', 'category', 'tag', 'tagentity', 'permission', 'brand', 'itemlifecyclelog'] as $table) {
+	if(!preg_match('/CREATE TABLE IF NOT EXISTS `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)
+		&& !preg_match('/CREATE TABLE `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
+	$adapter->query($match[0]);
+}
+Zend_Db_Table::setDefaultAdapter($adapter);
+Zend_Session::$_unitTestEnabled = true;
+// The front controller registers the action helpers; the service uses the editor lock rule of the Access helper.
+Zend_Controller_Action_HelperBroker::addPath($root . '/application/controllers/helpers', 'Application_Controller_Action_Helper_');
+Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
+Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
+
+// Brand 50 and the series 34 of the tenant; brand 51 is foreign, series 35 inactive.
+$adapter->insert('brand', ['id' => 50, 'name' => 'Brand fifty', 'clientid' => 7]);
+$adapter->insert('brand', ['id' => 51, 'name' => 'Foreign brand', 'clientid' => 8]);
+foreach([[30, 'item', 1, 7], [34, 'series', 1, 7], [35, 'series', 0, 7]] as [$id, $type, $active, $client]) {
+	$adapter->insert('category', ['id' => $id, 'parentid' => 0, 'type' => $type, 'title' => 'Category ' . $id, 'activated' => $active, 'ordering' => $id, 'shopid' => 0, 'clientid' => $client]);
+}
+$item = static function(int $id, string $lifecycle, ?int $brand, int $parent = 0, int $client = 7, int $deleted = 0, int $manufacturer = 9) use ($adapter): void {
+	$adapter->insert('item', ['id' => $id, 'sku' => 'SKU-' . $id, 'title' => 'Item ' . $id, 'catid' => 30, 'lifecycle' => $lifecycle, 'brandid' => $brand, 'manufacturerid' => $manufacturer,
+		'parentid' => $parent, 'shopid' => 0, 'clientid' => $client, 'deleted' => $deleted]);
+};
+$item(1, 'active', null);
+$item(2, 'phasing_out', 50);
+$item(3, 'archived', null);
+$item(4, 'active', null, 1);
+$item(5, 'active', null, 0, 7, 1);
+$item(6, 'active', null, 0, 8);
+$item(8, 'active', null, 1, 7, 0, 0);
+// Item 3 is open in the editor of user 99.
+$adapter->update('item', ['locked' => 99, 'lockedtime' => date('Y-m-d H:i:s')], 'id = 3');
+
+$state = static fn(): array => $adapter->fetchAll('SELECT id, lifecycle, discontinuedate, brandid, seriesid, modifiedby FROM item ORDER BY id');
+$log = static fn(): array => $adapter->fetchAll('SELECT itemid, previous, lifecycle, source, createdby, clientid FROM itemlifecyclelog ORDER BY id');
+$session = new Zend_Session_Namespace('ItemBulkEditTest');
+$bulk = new Items_Service_BulkEdit($session);
+$scope = ['ids' => [1, 2, 3, 4, 5, 6]];
+$change = ['lifecycle' => 'discontinued', 'discontinuedate' => '01.03.2027', 'brandid' => '50'];
+
+// Only users who may edit items plan or apply a bulk change.
+checkBulk(refused(fn() => $bulk->preview($scope, $change), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'A preview without any item permission');
+$adapter->insert('permission', ['userid' => 42, 'items' => json_encode(['item' => ['view']]), 'clientid' => 7]);
+checkBulk(refused(fn() => $bulk->preview($scope, $change), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'A preview with the view permission only');
+checkBulk(refused(fn() => $bulk->apply('x'), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'Applying with the view permission only');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 42');
+
+// Invalid target values, references of other tenants, inactive series and other shapes are refused before anything is planned.
+foreach([
+	[['lifecycle' => 'bogus'], 'ITEMS_BULK_INVALID'], [['lifecycle' => ['active']], 'ITEMS_BULK_INVALID'], [['brandid' => '51'], 'ITEMS_BULK_INVALID'],
+	[['brandid' => '5x'], 'ITEMS_BULK_INVALID'], [['brandid' => '-1'], 'ITEMS_BULK_INVALID'], [['seriesid' => '35'], 'ITEMS_BULK_INVALID'], [['seriesid' => '30'], 'ITEMS_BULK_INVALID'],
+	[['discontinuedate' => '31.02.2027'], 'ITEMS_BULK_DATE_INVALID'], [['discontinuedate' => '2027-3-1'], 'ITEMS_BULK_DATE_INVALID'], [['discontinuedate' => 'invalid'], 'ITEMS_BULK_DATE_INVALID'],
+	[[], 'ITEMS_BULK_NOTHING'], [['lifecycle' => '', 'brandid' => ' '], 'ITEMS_BULK_NOTHING'],
+] as [$values, $message]) {
+	checkBulk(refused(fn() => $bulk->preview($scope, $values), InvalidArgumentException::class, $message), 'Refused input ' . json_encode($values));
+}
+checkBulk(refused(fn() => $bulk->preview(['ids' => [[5]]], $change), InvalidArgumentException::class, 'Invalid item selection'), 'A non-scalar id is refused');
+checkBulk(refused(fn() => $bulk->preview(['ids' => [5, 6]], $change), DomainException::class, 'ITEMS_BULK_EMPTY'), 'Deleted and foreign items select nothing');
+checkBulk(refused(fn() => $bulk->preview(['ids' => range(1, Items_Service_BulkEdit::LIMIT + 1)], $change), DomainException::class, 'ITEMS_BULK_TOO_MANY'), 'More items than the limit');
+checkBulk(refused(fn() => $bulk->preview(['filter' => ['keyword' => ['x']]], $change), InvalidArgumentException::class, 'Invalid item selection'), 'A non-scalar filter value');
+$before = $state();
+
+// The preview plans the changes only: no write, the locked item skipped, the variant without brand, its siblings following.
+$preview = $bulk->preview($scope, $change);
+$plan = $preview['plan'];
+checkBulk($state() === $before && $log() === [], 'The preview wrote data');
+checkBulk(array_keys($plan['changes']) === [1, 2, 4], 'Planned items ' . json_encode(array_keys($plan['changes'])));
+checkBulk($plan['changes'][1] === ['lifecycle' => ['active', 'discontinued'], 'discontinuedate' => [null, '2027-03-01'], 'brandid' => [null, 50]], 'Changes of the main item ' . json_encode($plan['changes'][1]));
+checkBulk($plan['changes'][2] === ['lifecycle' => ['phasing_out', 'discontinued'], 'discontinuedate' => [null, '2027-03-01']], 'An unchanged brand is no change');
+checkBulk($plan['changes'][4] === ['lifecycle' => ['active', 'discontinued'], 'discontinuedate' => [null, '2027-03-01']], 'A variant takes no brand of its own');
+checkBulk($plan['skipped'] === [3 => 'locked'] && $plan['unchanged'] === [] && $plan['variants'] === [1 => [4, 8]], 'Skipped, unchanged and variants ' . json_encode([$plan['skipped'], $plan['unchanged'], $plan['variants']]));
+checkBulk($plan['items'][1] === ['SKU-1', 'Item 1'] && !isset($plan['items'][5]) && !isset($plan['items'][6]), 'Item labels of the plan');
+checkBulk(strlen($preview['token']) === 64 && $session->plan['token'] === $preview['token'], 'The preview keeps its token');
+
+// Only the token of the preview applies it, once.
+checkBulk(refused(fn() => $bulk->apply(''), DomainException::class, 'ITEMS_BULK_EXPIRED'), 'An empty token');
+checkBulk(refused(fn() => $bulk->apply(str_repeat('0', 64)), DomainException::class, 'ITEMS_BULK_EXPIRED'), 'A wrong token');
+checkBulk($state() === $before, 'A refused token wrote data');
+$result = $bulk->apply($preview['token']);
+checkBulk($result === ['changed' => 3, 'variants' => 2, 'skipped' => 1], 'Apply result ' . json_encode($result));
+$after = array_column($state(), null, 'id');
+checkBulk($after[1]['lifecycle'] === 'discontinued' && $after[1]['discontinuedate'] === '2027-03-01' && (int)$after[1]['brandid'] === 50 && (int)$after[1]['modifiedby'] === 42, 'Main item written');
+checkBulk($after[2]['lifecycle'] === 'discontinued' && (int)$after[2]['brandid'] === 50, 'Second item written');
+checkBulk($after[4]['lifecycle'] === 'discontinued' && (int)$after[4]['brandid'] === 50 && $after[8]['lifecycle'] === 'active' && (int)$after[8]['brandid'] === 50 && $after[8]['discontinuedate'] === null, 'Variants follow the brand, keep their own status');
+checkBulk($after[3] == array_column($before, null, 'id')[3] && $after[5] == array_column($before, null, 'id')[5] && $after[6] == array_column($before, null, 'id')[6], 'Locked, deleted and foreign items unchanged');
+checkBulk($log() === [
+	['itemid' => '1', 'previous' => 'active', 'lifecycle' => 'discontinued', 'source' => 'bulk', 'createdby' => '42', 'clientid' => '7'],
+	['itemid' => '2', 'previous' => 'phasing_out', 'lifecycle' => 'discontinued', 'source' => 'bulk', 'createdby' => '42', 'clientid' => '7'],
+	['itemid' => '4', 'previous' => 'active', 'lifecycle' => 'discontinued', 'source' => 'bulk', 'createdby' => '42', 'clientid' => '7'],
+], 'Status log ' . json_encode($log()));
+checkBulk(refused(fn() => $bulk->apply($preview['token']), DomainException::class, 'ITEMS_BULK_EXPIRED'), 'A token applies once');
+
+// A change after the preview refuses the whole plan; nothing is written and the preview has to be shown again.
+$before = $state();
+$logBefore = $log();
+$preview = $bulk->preview(['ids' => [1, 2]], ['lifecycle' => 'archived', 'seriesid' => '34']);
+$adapter->update('item', ['lifecycle' => 'archived'], 'id = 2');
+checkBulk(refused(fn() => $bulk->apply($preview['token']), DomainException::class, 'ITEMS_BULK_CHANGED'), 'A changed item refuses the plan');
+$expected = array_column($before, null, 'id');
+$expected[2]['lifecycle'] = 'archived';
+checkBulk(array_column($state(), null, 'id') == $expected && $log() === $logBefore, 'A refused plan wrote data');
+checkBulk(refused(fn() => $bulk->apply($preview['token']), DomainException::class, 'ITEMS_BULK_EXPIRED'), 'A refused plan is gone');
+// So does an editor lock taken after the preview.
+$preview = $bulk->preview(['ids' => [1]], ['seriesid' => '34']);
+$adapter->update('item', ['locked' => 99, 'lockedtime' => date('Y-m-d H:i:s')], 'id = 1');
+checkBulk(refused(fn() => $bulk->apply($preview['token']), DomainException::class, 'ITEMS_BULK_CHANGED'), 'A new editor lock refuses the plan');
+$adapter->update('item', ['locked' => 0, 'lockedtime' => null], 'id = 1');
+
+// Expired previews and previews of another user or tenant do not apply.
+$preview = $bulk->preview(['ids' => [1]], ['seriesid' => '34']);
+$session->plan = ['expires' => time() - 1] + $session->plan;
+checkBulk(refused(fn() => $bulk->apply($preview['token']), DomainException::class, 'ITEMS_BULK_EXPIRED'), 'An expired preview');
+$preview = $bulk->preview(['ids' => [1]], ['seriesid' => '34']);
+$adapter->insert('permission', ['userid' => 43, 'items' => json_encode(['item' => ['view', 'edit']]), 'clientid' => 7]);
+Zend_Registry::set('User', ['id' => 43, 'clientid' => 7]);
+checkBulk(refused(fn() => (new Items_Service_BulkEdit($session))->apply($preview['token']), DomainException::class, 'ITEMS_BULK_EXPIRED'), 'Another user applies the preview');
+Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
+
+// Series, removal of brand and date, variants selected alone and all filter matches.
+$preview = $bulk->preview(['ids' => [8]], ['brandid' => '0', 'seriesid' => '34']);
+checkBulk($preview['plan']['changes'] === [] && $preview['plan']['skipped'] === [8 => 'variant'], 'A variant alone takes no brand or series');
+$bulk->apply($preview['token']);
+checkBulk((int)array_column($state(), null, 'id')[8]['brandid'] === 50, 'A skipped variant unchanged');
+$preview = $bulk->preview(['filter' => ['manufacturerid' => '9', 'lifecycle' => 'all', 'catid' => 'all']], ['brandid' => '0', 'discontinuedate' => 'clear', 'seriesid' => '34']);
+checkBulk(array_keys($preview['plan']['changes']) === [1, 2, 4] && $preview['plan']['skipped'] === [3 => 'locked'] && $preview['plan']['changes'][4] === ['discontinuedate' => ['2027-03-01', null]], 'All filter matches ' . json_encode([array_keys($preview['plan']['changes']), $preview['plan']['skipped']]));
+checkBulk($preview['plan']['changes'][1] === ['discontinuedate' => ['2027-03-01', null], 'brandid' => [50, null], 'seriesid' => [null, 34]], 'Clearing changes ' . json_encode($preview['plan']['changes'][1]));
+$bulk->apply($preview['token']);
+$after = array_column($state(), null, 'id');
+checkBulk($after[1]['brandid'] === null && $after[1]['discontinuedate'] === null && (int)$after[1]['seriesid'] === 34 && $after[8]['brandid'] === null && (int)$after[8]['seriesid'] === 34 && $after[4]['discontinuedate'] === null && $after[8]['discontinuedate'] === null, 'Cleared values and following variants');
+checkBulk(count($log()) === 3, 'No status change, no status log');
+
+// A child tenant works on the items of the tenant that owns them; the request plugin has set that tenant as the client.
+Zend_Registry::set('Client', ['id' => 7, 'parentid' => 3, 'modules' => ['items' => 7]]);
+$preview = $bulk->preview(['ids' => [1]], ['lifecycle' => 'archived']);
+checkBulk(array_keys($preview['plan']['changes']) === [1], 'A child tenant plans the items of the owner');
+$bulk->apply($preview['token']);
+checkBulk(array_column($state(), null, 'id')[1]['lifecycle'] === 'archived', 'A child tenant writes the items of the owner');
+Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
+
+echo "PASS item-bulk-edit-db ({$checks} checks)\n";

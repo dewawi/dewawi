@@ -29,7 +29,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	// Product status codes in their usual order; the status never changes on its own and no variant or category inherits it.
 	const LIFECYCLES = ['in_development', 'active', 'phasing_out', 'discontinued', 'archived'];
 
-	const LIFECYCLE_SOURCES = ['ui', 'import'];
+	const LIFECYCLE_SOURCES = ['ui', 'import', 'bulk'];
 	// The import lists of the media types, as the modes of the preview name them.
 	private const MEDIA_LISTS = ['image' => 'images', 'download' => 'downloads'];
 

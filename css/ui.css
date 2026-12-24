@@ -3633,6 +3633,38 @@ cursor: default;
 .dw-email-contactperson-dialog .dw-form-row > .dw-field {
   grid-column: span 6;
 }
+.dw-item-bulk-dialog {
+  bottom: auto;
+  width: 760px;
+  max-height: 80vh;
+}
+.dw-item-bulk-dialog [hidden] {
+  display: none;
+}
+.dw-item-bulk-dialog__scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.dw-item-bulk-dialog__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.dw-item-bulk-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+@media screen and (max-width: 767px) {
+  .dw-item-bulk-dialog__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .dw-contact-dialog__actions {
   display: flex;
   gap: 10px;

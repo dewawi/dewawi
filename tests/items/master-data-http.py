@@ -357,6 +357,66 @@ try:
     verify("Die Kategorie ist noch Artikeln oder Kontakten zugeordnet" in request("/admin/category/index/type/series"), "The reason for keeping the series is not shown")
     checks += 1
 
+    # Bulk change from the item list: the dialog offers the tenant's brands and series, the preview writes nothing, the
+    # apply writes exactly the preview, a later change refuses it, and only POST with the session token reaches it.
+    first, second, variant = created("/items/item/add"), created("/items/item/add"), created("/items/item/add")
+    sql(f"UPDATE item SET lifecycle = 'active', brandid = NULL, seriesid = NULL, title = CONCAT('Bulk ', id), sku = CONCAT('BULK-', id) WHERE id IN ({first}, {second}, {variant})")
+    sql(f"UPDATE item SET parentid = {first} WHERE id = {variant}")
+    bulk_state = lambda: sql(f"SELECT id, lifecycle, IFNULL(discontinuedate, '-'), IFNULL(brandid, '-'), IFNULL(seriesid, '-') FROM item WHERE id IN ({first}, {second}, {variant}) ORDER BY id")
+    listing = request("/items/item/index?lifecycle=all")
+    dialog = listing[listing.find('id="itemBulkEdit"'):]
+    verify('data-action="bulkedit"' in listing and 'id="itemBulkEdit"' in listing and "/js/item-bulk.js?v=" in listing, "The item list lacks the bulk edit button, dialog or script")
+    verify(re.search(r'name="bulk-brandid".*?<option value="' + str(brand) + r'"[^>]*>Nordwind</option>', dialog, re.S) and "Serie K" in dialog and ">Foreign<" not in dialog and ">unverändert<" in dialog, "The bulk edit fields lack the tenant's brands, series or the unchanged choice")
+    # The refreshed list keeps the bulk edit; the item selection of other pages does not offer it.
+    # The list refresh answers JSON: the list with the dialog in content, the toolbar with the button in toolbar.
+    refreshed = json.loads(request("/items/item/search", {"lifecycle": "all", "context_action": "index"}, ajax=True))
+    verify('data-action="bulkedit"' in refreshed["toolbar"] and 'id="itemBulkEdit"' in refreshed["content"] and 'name="bulk-brandid"' in refreshed["content"], "The refreshed item list loses the bulk edit")
+    selection = json.loads(request("/items/item/search", {"lifecycle": "all", "context_action": "select", "parent": "x"}, ajax=True))
+    verify(selection["content"] and 'data-action="bulkedit"' not in selection["toolbar"] + selection["content"] and 'id="itemBulkEdit"' not in selection["content"], "The refreshed item selection offers the bulk edit")
+    page = request("/items/item/select")
+    verify('data-action="apply"' in page or "dw-toolbar" in page, "The item selection page did not render")
+    verify('data-action="bulkedit"' not in page and 'id="itemBulkEdit"' not in page, "The item selection offers the bulk edit")
+    request("/items/item/bulkedit", expected=405)
+    token, csrf_token = csrf_token, ""
+    request("/items/item/bulkedit", {"step": "preview", "scope": "ids", "ids[]": str(first), "changes[lifecycle]": "archived"}, ajax=True, expected=403)
+    csrf_token = token
+    before = bulk_state()
+    bulk = lambda values, expected=200: json.loads(request("/items/item/bulkedit", values, ajax=True, expected=expected))
+    for values in [{"changes[lifecycle]": "retired"}, {"changes[brandid]": str(foreign)}, {"changes[discontinuedate]": "31.02.2027"}, {}]:
+        answer = bulk({"step": "preview", "scope": "ids", "ids[]": str(first), **values})
+        verify(answer["ok"] is False and answer["message"] and "ITEMS_" not in answer["message"], f"Invalid bulk input accepted or untranslated: {values} {answer}")
+    preview = bulk({"step": "preview", "scope": "ids", "ids[0]": str(first), "ids[1]": str(second), "ids[2]": str(variant),
+        "changes[lifecycle]": "phasing_out", "changes[discontinuedate]": "30.06.2027", "changes[brandid]": str(brand)})
+    verify(preview["ok"] and preview["changed"] == 3 and preview["variants"] == 1 and preview["skipped"] == 0 and len(preview["token"]) == 64, f"Bulk preview counts: {preview}")
+    first_row = next(row for row in preview["rows"] if row["sku"] == f"BULK-{first}")
+    verify({"field": "Produktstatus", "old": "Aktiv", "new": "Auslaufend"} in first_row["changes"] and {"field": "Marke", "old": "- keine -", "new": "Nordwind"} in first_row["changes"]
+        and {"field": "Auslaufdatum", "old": "- keine -", "new": "30.06.2027"} in first_row["changes"] and first_row["variants"] == 1, f"Bulk preview row: {first_row}")
+    verify(not any(change["field"] == "Marke" for row in preview["rows"] if row["sku"] == f"BULK-{variant}" for change in row["changes"]), "The variant gets a brand of its own")
+    verify("3 Artikel werden geändert" in preview["summary"] and bulk_state() == before, "The bulk preview wrote data or lacks its summary: " + preview["summary"])
+    applied = bulk({"step": "apply", "token": preview["token"]})
+    verify(applied["ok"] and applied["changed"] == 3 and "3 Artikel geändert" in applied["message"], f"Bulk apply: {applied}")
+    verify(bulk_state() == "\n".join(f"{i}\tphasing_out\t2027-06-30\t{brand}\t-" for i in [first, second, variant]), "Bulk apply stored: " + bulk_state())
+    verify(sql(f"SELECT COUNT(*) FROM itemlifecyclelog WHERE itemid IN ({first}, {second}, {variant}) AND source = 'bulk' AND previous = 'active' AND lifecycle = 'phasing_out'") == "3", "Bulk status changes are not logged")
+    verify(bulk({"step": "apply", "token": preview["token"]})["ok"] is False, "A bulk preview applies twice")
+    # A change after the preview refuses the plan with 409; nothing is written.
+    preview = bulk({"step": "preview", "scope": "filter", "filter[keyword]": "BULK-", "filter[lifecycle]": "all", "changes[seriesid]": str(series)})
+    verify(preview["ok"] and preview["changed"] == 2 and preview["skipped"] == 1, f"Bulk preview of all filter matches: {preview}")
+    sql(f"UPDATE item SET seriesid = {series} WHERE id = {second}")
+    refused = bulk({"step": "apply", "token": preview["token"]}, expected=409)
+    verify(refused["ok"] is False and "seit der Vorschau" in refused["message"] and sql(f"SELECT IFNULL(seriesid, '-') FROM item WHERE id = {first}") == "-", f"A changed item did not refuse the bulk plan: {refused}")
+    sql(f"UPDATE item SET seriesid = NULL WHERE id = {second}")
+    # Without the permission to edit items there is no button, no dialog and no bulk change.
+    sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
+    sql("""UPDATE permission SET items = '{"item":["view"]}'""")
+    try:
+        listing = request("/items/item/index?lifecycle=all")
+        denied = request("/items/item/bulkedit", {"step": "preview", "scope": "ids", "ids[]": str(first), "changes[lifecycle]": "archived"}, ajax=True, expected=None)
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
+        sql("DROP TABLE permission_backup")
+    verify('data-action="bulkedit"' not in listing and 'id="itemBulkEdit"' not in listing and '"ok":true' not in denied, "Bulk edit is offered or works without the edit permission")
+    checks += 1
+
     # Real browser: layout of the item form, list filters and brand list on desktop and phone width.
     driver = browser.WebDriver()
     try:
@@ -394,6 +454,41 @@ try:
                     shots.mkdir(parents=True, exist_ok=True)
                     (shots / (re.sub(r"\W+", "-", path).strip("-") + f"-{width}.png")).write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
                 checks += 1
+        # The bulk edit dialog on desktop and phone: selection, fields, preview table and apply in the real page.
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/index?lifecycle=all&keyword=BULK-")
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('[data-select-id]')", 10)
+            driver.execute("document.querySelectorAll('[data-select-id]').forEach(box => { if (box.value === arguments[0]) box.click(); });", [str(first)])
+            driver.execute("document.querySelector('[data-action=bulkedit]').click();")
+            driver.wait("return getComputedStyle(document.querySelector('#itemBulkEdit')).display !== 'none'", 5)
+            opened = driver.execute("""var d = document.querySelector('#itemBulkEdit');
+                return {selected: d.querySelector('[name=bulk-scope][value=ids]').checked, label: d.querySelector('[data-item-bulk-selected]').textContent,
+                    date: d.querySelector('[name=bulk-discontinuedate]').closest('.dw-field').offsetParent === null};""")
+            verify(opened["selected"] and opened["label"] == "Ausgewählte Artikel (1)" and opened["date"], f"Bulk dialog at {width}px: {opened}")
+            driver.execute("var d = document.querySelector('#itemBulkEdit'); var f = d.querySelector('[name=bulk-lifecycle]'); f.value = arguments[0]; f.dispatchEvent(new Event('change', {bubbles: true})); d.querySelector('[data-item-bulk-preview-button]').click();", ["active" if width == 1280 else "archived"])
+            driver.wait("return document.querySelector('[data-item-bulk-changes]').offsetParent !== null", 10)
+            shown = driver.execute("""var d = document.querySelector('#itemBulkEdit'), r = d.getBoundingClientRect();
+                return {rows: d.querySelectorAll('[data-item-bulk-changes] tbody tr').length, text: d.querySelector('[data-item-bulk-changes]').innerText, apply: d.querySelector('[data-item-bulk-apply]').offsetParent !== null,
+                    inside: r.left >= 0 && r.right <= innerWidth + 1, overflow: d.scrollWidth - d.clientWidth, page: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
+                    labelled: [...d.querySelectorAll('select, input:not([type=radio])')].filter(f => f.offsetParent).every(f => f.labels && f.labels.length > 0),
+                    raw: /\b(ITEMS|MESSAGES)_[A-Z_]{3,}\b/.test(d.innerText)};""")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                (shots / f"bulk-edit-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify(shown["rows"] == 1 and ("Produktstatus: Auslaufend → Aktiv" if width == 1280 else "Produktstatus: Aktiv → Archiviert") in shown["text"] and shown["apply"] and shown["inside"] and shown["overflow"] <= 1 and shown["page"] <= 1
+                and not shown["errors"] and shown["labelled"] and not shown["raw"], f"Bulk preview at {width}px: {shown}")
+            if width == 1280:
+                driver.execute("document.querySelector('[data-item-bulk-apply]').click();")
+                driver.wait("var d = document.querySelector('#itemBulkEdit'); return (!d || getComputedStyle(d).display === 'none') && /1 Artikel geändert/.test(document.body.innerText)", 10)
+                verify(sql(f"SELECT lifecycle FROM item WHERE id = {first}") == "active" and sql(f"SELECT lifecycle FROM item WHERE id = {second}") == "phasing_out", "The dialog did not apply exactly its preview")
+                # The refreshed list offers the next bulk edit right away.
+                driver.wait("return !!document.querySelector('#itemBulkEdit') && !!document.querySelector('[data-action=bulkedit]')", 10)
+                driver.execute("document.querySelector('[data-action=bulkedit]').click();")
+                driver.wait("return getComputedStyle(document.querySelector('#itemBulkEdit')).display !== 'none' && document.querySelector('[name=bulk-scope][value=filter]').checked", 5)
+                verify(not driver.execute("return window.dwTestErrors"), "The second bulk edit raised errors")
+                driver.execute("modalWindowClose(true);")
+            checks += 1
     finally:
         driver.close()
 finally:
@@ -407,4 +502,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP brand, series, product status, history, filter, deletion and DE desktop/mobile layout checks")
+print(f"PASS: {checks} real HTTP brand, series, product status, history, filter, bulk edit, deletion and DE desktop/mobile layout checks")
