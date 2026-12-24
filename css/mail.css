@@ -599,3 +599,23 @@
 	.dw-mail-toolbar .dw-btn { min-height: 44px; width: 100%; justify-content: center; text-align: center; }
 	.dw-mail-toolbar .dw-mail-inline-text { grid-column: 1 / -1; }
 }
+
+@media (max-width: 767px) {
+	/* Phones: a message row as a small grid with sender and time in its first line, the time no longer in a line of its own,
+	   and the sender's address shortened beside the name. Row actions follow below the text. */
+	.dw-table.dw-mail-list tr[data-mail-row] { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; column-gap: var(--dw-space-2); }
+	.dw-table.dw-mail-list tr[data-mail-row] > td { grid-column: 1 / -1; min-width: 0; }
+	.dw-table.dw-mail-list tr[data-mail-row] > td.dw-mail-list__from { grid-column: 1; grid-row: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.dw-mail-list tr[data-mail-row] > .dw-mail-list__from .dw-mail-muted { display: inline; margin-left: var(--dw-space-1); }
+	.dw-mail-list tr[data-mail-row] > .dw-mail-list__from wbr { display: none; }
+	.dw-table.dw-mail-list tr[data-mail-row] > td.dw-mail-list__date { display: contents; }
+	.dw-mail-list tr[data-mail-row] > .dw-mail-list__date > time { grid-column: 2; grid-row: 1; padding-right: var(--dw-space-3); white-space: nowrap; }
+	.dw-mail-list tr[data-mail-row] > .dw-mail-list__date > .dw-mail-acts { grid-column: 1 / -1; padding: 0 var(--dw-space-3); }
+	.dw-table.dw-mail-list tr[data-mail-row] > td.dw-mail-list__pick { grid-column: 3; grid-row: 1; float: none; align-self: start; }
+	.dw-mail-list tr[data-mail-row].is-open { box-shadow: inset 3px 0 0 var(--dw-color-warning-text); }
+	.dw-mail-list tr[data-mail-row].is-mine { box-shadow: inset 3px 0 0 var(--dw-color-info-text); }
+	.dw-mail-list tr[data-mail-row].is-open > td:first-child, .dw-mail-list tr[data-mail-row].is-mine > td:first-child { box-shadow: none; }
+	/* A filter row that scrolls sideways shows a shadow at an edge while more filters follow there. */
+	.dw-mail-work-filter { background: linear-gradient(to right, var(--dw-color-surface) 40%, transparent) left / 1.5rem 100% no-repeat local, linear-gradient(to left, var(--dw-color-surface) 40%, transparent) right / 1.5rem 100% no-repeat local,
+		radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.2), transparent) left / .75rem 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.2), transparent) right / .75rem 100% no-repeat scroll; }
+}

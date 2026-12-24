@@ -56,6 +56,9 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- E-Mail: In der Nachrichtenliste auf dem Smartphone stehen Absender und Uhrzeit in einer Zeile, die Absenderadresse gekürzt
+  daneben; jede Nachricht braucht dadurch weniger Platz. Seitlich verschiebbare Filterleisten zeigen am Rand einen
+  Schatten, solange dort weitere Filter folgen.
 - E-Mail: Auf dem Smartphone stehen *Antworten*, *Allen antworten* und *Weiterleiten* einer geöffneten Nachricht in einer
   Leiste am unteren Bildschirmrand und bleiben beim Lesen erreichbar; beim Tippen in ein Textfeld rückt die Leiste an den
   Seitenanfang zurück.
