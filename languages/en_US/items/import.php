@@ -240,6 +240,7 @@
 	'ITEMS_IMPORT_MODE_replace' => 'Replace',
 	'ITEMS_IMPORT_MODE_ADD_HINT' => 'Not in the file, kept: %1$d · items affected: %2$d.',
 	'ITEMS_IMPORT_MODE_REPLACE_HINT' => 'Not in the file, removed (kept in the history): %1$d · items affected: %2$d.',
+	'ITEMS_IMPORT_INTERNAL_KEPT' => 'The file lists no internal selection markers; they stay for %d items.',
 	'ITEMS_IMPORT_RETAINED_SHOW' => 'Show kept entries',
 	'ITEMS_IMPORT_FORMULAS_RETAINED' => 'Calculation formulas that are not in the file are kept: %s',
 	'ITEMS_IMPORT_FORMULAS_REMOVED' => 'Calculation formulas that are not in the file are removed: %s',

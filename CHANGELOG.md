@@ -275,7 +275,8 @@ Zwei Migrationen im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations
 - Artikelimport (CSV und Excel): Dateien, die bisher Attribute, Optionen, Bilder, Downloads oder Berechnungsformeln
   durch Weglassen entfernten oder Werte durch leere Zellen leerten, tun das nur noch nach ausdrücklicher Wahl in der
   Vorschau (*Ersetzen* je Liste, *leeren* je Feld). Eine Attributdatei ohne die BERGCOLD-Markierungszeile hebt das
-  Opt-in einer Maschine deshalb nicht mehr auf ([docs/bergcold-attributes.md](docs/bergcold-attributes.md)).
+  Opt-in einer Maschine deshalb nicht mehr auf, auch nicht mit *Ersetzen*, solange die Datei keine solche Zeile nennt,
+  etwa ein Export mit einem Teilprofil ([docs/bergcold-attributes.md](docs/bergcold-attributes.md)).
 - Skripte, die das CSV-Importformular mit Anmeldung nachbilden, sind keine unterstützte Schnittstelle: Ein solcher
   Aufruf erzeugt nur noch eine Vorschau und speichert nichts. <!-- betrieb -->
 

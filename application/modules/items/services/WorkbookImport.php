@@ -110,7 +110,7 @@ class Items_Service_WorkbookImport
 				$this->items->saveImport($items, $rows['item'], $created, $modes);
 				$resolved = [];
 				foreach($identities as $item) if($item['id'] < 0) $resolved[$item['id']] = $created[$item['sku']];
-				$this->attributes->saveImport($attributes, $resolved, $modes['attributes']);
+				$this->attributes->saveImport($attributes, $resolved, $modes['attributes'], true);
 				$this->options->saveImport($options, $resolved, $modes['options']);
 			}
 			$notices = [];
@@ -232,7 +232,7 @@ class Items_Service_WorkbookImport
 				$result[$name.'Lists']++;
 			}
 		}
-		$plan = $this->attributes->previewImport($attributes, $modes['attributes']);
+		$plan = $this->attributes->previewImport($attributes, $modes['attributes'], true);
 		$result['unchangedAttributeLists'] = $plan['unchangedLists'];
 		$result['changedAttributes'] = $plan['changed'];
 		$result['removedAttributes'] = $plan['removed'];

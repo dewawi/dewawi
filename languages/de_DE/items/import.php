@@ -241,6 +241,7 @@
 	'ITEMS_IMPORT_MODE_replace' => 'Ersetzen',
 	'ITEMS_IMPORT_MODE_ADD_HINT' => 'Nicht in der Datei, bleiben erhalten: %1$d · betroffene Artikel: %2$d.',
 	'ITEMS_IMPORT_MODE_REPLACE_HINT' => 'Nicht in der Datei, werden entfernt (historisch erhalten): %1$d · betroffene Artikel: %2$d.',
+	'ITEMS_IMPORT_INTERNAL_KEPT' => 'Interne Auswahlkennzeichen nennt die Datei nicht; sie bleiben bei %d Artikeln erhalten.',
 	'ITEMS_IMPORT_RETAINED_SHOW' => 'Erhaltene Einträge anzeigen',
 	'ITEMS_IMPORT_FORMULAS_RETAINED' => 'Berechnungsformeln, die nicht in der Datei stehen, bleiben erhalten: %s',
 	'ITEMS_IMPORT_FORMULAS_REMOVED' => 'Berechnungsformeln, die nicht in der Datei stehen, werden entfernt: %s',

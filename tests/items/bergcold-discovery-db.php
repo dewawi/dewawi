@@ -1,7 +1,7 @@
 <?php
 
 // Run within the disposable attribute suite; every article and marker is synthetic.
-return (function() use ($db, $engine, $input, $items, $article, $assignments, $check, $expectRejected) {
+return (function() use ($db, $engine, $input, $items, $article, $assignments, $check, $expectRejected, $work) {
 	$sku = array_key_first($items); $id = $items[$sku];
 	$db->beginTransaction();
 	try {
@@ -56,6 +56,41 @@ return (function() use ($db, $engine, $input, $items, $article, $assignments, $c
 	$db->update('itematr', ['value' => 'bergcold'], ['id = ?' => $markerId]);
 	$check($find($engine->compare($input))['attribute_snapshot']['sha256'] !== $old['attribute_snapshot']['sha256'] && json_encode($old) === $bytes, 'Marker not hashed or historical result changed');
 	$db->update('itematr', $marker, ['id = ?' => $markerId]);
+	// A product data file without markers, as every export, keeps them on 'replace' with ID, ordering, group and evidence;
+	// a file naming one replaces the markers of its items too. The CSV import below still replaces exactly.
+	require_once dirname(__DIR__, 2).'/vendor/autoload.php';
+	$sheet = function(array $rows) use ($work) {
+		$book = new PhpOffice\PhpSpreadsheet\Spreadsheet(); $sheet = $book->getActiveSheet(); $sheet->setTitle('Attribute');
+		foreach(array_merge([['sku', 'set', 'title', 'description']], $rows) as $r => $row) foreach($row as $c => $value) $sheet->setCellValueExplicit(PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c + 1).($r + 1), (string)$value, 's');
+		$file = $work.'/marker-replace.xlsx'; (new PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($file); $book->disconnectWorksheets();
+		$parser = new Items_Service_ExcelImport(); $read = $parser->read($file, 'xlsx'); $map = $parser->mapping($read);
+		$import = new Items_Service_WorkbookImport(); $preview = $import->process($read, $map, null, [], false, ['attributes' => 'replace']);
+		$import->process($read, $map, $preview['fingerprint'], [], false, ['attributes' => 'replace']); return $preview;
+	};
+	$technicalRows = function(string $sku) use ($assignments) {
+		[$compressor, $n, $circuits, $refrigerant] = $assignments[$sku]; $rows = [];
+		foreach(['Verdichtermodell' => $compressor, 'Verdichteranzahl' => $n, 'Kältekreisläufe' => $circuits, 'Kältemittel' => $refrigerant, 'Aufstellung' => 'synthetic indoor'] as $title => $value) $rows[] = [$sku, 'Technische Daten', $title, $value];
+		return $rows;
+	};
+	$technical = $technicalRows($sku);
+	$stored = fn() => $db->fetchAll('SELECT a.*, g.ordering AS group_ordering, g.deleted AS group_deleted FROM itematr a LEFT JOIN itematrset g ON g.id = a.atrsetid WHERE a.clientid = 300 AND a.parentid = ? ORDER BY a.id', [$id]);
+	$before = $find($engine->compare($input)); $rowsBefore = $stored();
+	$preview = $sheet($technical);
+	$check($preview['summary']['retainedAttributes'] === 1 && $preview['summary']['removedAttributes'] === 0 && $preview['retained'] === [['list' => 'attributes', 'sku' => $sku, 'titles' => ['Auslegungsverfahren']]], 'Replace preview did not name the kept marker: '.json_encode([$preview['summary'], $preview['retained']]));
+	$check($stored() === $rowsBefore, 'Replacing without markers rewrote the marker or its group');
+	$check($find($engine->compare($input))['attribute_snapshot']['sha256'] === $before['attribute_snapshot']['sha256'], 'Replacing without markers changed the evidence');
+	$preview = $sheet(array_slice($technical, 0, 4));
+	$kept = $db->fetchRow("SELECT * FROM itematr WHERE clientid = 300 AND parentid = ? AND title = 'Auslegungsverfahren' AND deleted = 0", [$id]);
+	$markerGroup = $db->fetchRow('SELECT deleted, ordering FROM itematrset WHERE id = ?', [$marker['atrsetid']]);
+	$check($preview['summary']['removedAttributes'] === 1 && $kept === $db->fetchRow('SELECT * FROM itematr WHERE id = ?', [$markerId]) && $markerGroup === ['deleted' => '0', 'ordering' => $group['ordering']], 'Partial replace without markers lost the marker or its group: '.json_encode($markerGroup));
+	$check(count($engine->compare($input)['candidates']) === 45, 'Partial replace without markers ended the participation');
+	$other = array_keys($items)[1];
+	$sheet(array_merge($technical, [[$other, 'Maschinenaufbau', 'Auslegungsverfahren', 'bergcold']], $technicalRows($other)));
+	// The count alone could also drop because the other item ends up with two markers, so the stored rows are checked.
+	$markers = fn(int $item): int => (int)$db->fetchOne("SELECT COUNT(*) FROM itematr WHERE clientid = 300 AND parentid = ? AND title = 'Auslegungsverfahren' AND deleted = 0", [$item]);
+	$check($markers($id) === 0 && $markers($items[$other]) === 1, 'Replace with a marker in the file kept the marker of another item: '.json_encode([$markers($id), $markers($items[$other])]));
+	$absent('Replace with a marker in the file kept the marker of another item');
+	bergcoldImportAttributes($assignments);
 	$stream = fopen('php://temp', 'w+'); fwrite($stream, "sku,title,description,set\n".$sku.",Verdichtermodell,ATTR-COMP-A,Technische Daten\n"); rewind($stream);
 	try { (new Items_Model_DbTable_Itematr())->importCsv($stream, ','); } finally { fclose($stream); }
 	$absent('Full CSV import without marker retained old opt-in');

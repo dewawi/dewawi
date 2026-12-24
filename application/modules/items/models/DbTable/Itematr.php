@@ -87,17 +87,20 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		return $attributes;
 	}
 
-	public function saveImport(array $attributes, array $identities = [], string $mode = 'replace'): array
+	// 'replace' from a product data file ($keepInternal) keeps the stored internal selection markers when the file lists
+	// none of them, so a file without them (a partial export) never ends a participation; the CSV import replaces exactly.
+	public function saveImport(array $attributes, array $identities = [], string $mode = 'replace', bool $keepInternal = false): array
 	{
 		Items_Service_CsvImport::requireTransaction($this->getAdapter());
 		$adapter = $this->getAdapter();
 		$clientId = $this->getClientId();
 		$setDb = (new Items_Model_DbTable_Itematrset(['db' => $adapter]))->setClientId($clientId);
 		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'removed' => 0];
+		$keepInternal = $keepInternal && !self::listsInternal($attributes);
 		// All rows and item references have been checked before the first write.
 		foreach($attributes as $itemId => $itemRows) {
 			$itemId = $identities[$itemId] ?? $itemId;
-			$plan = $this->importPlan($itemId, $itemRows, $mode);
+			$plan = $this->importPlan($itemId, $itemRows, $mode, $keepInternal);
 			// An identical list keeps its rows, groups and IDs without any write.
 			if($plan['unchanged']) { $result['unchanged'] += count($itemRows); continue; }
 			if($itemId === 0) {
@@ -131,11 +134,12 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 
 	// Counts for the import preview: unchanged lists, rows that keep their ID, removed rows and groups, stored rows the
 	// file does not list and that stay ('add'), and the names of the shared formulas that stay or are removed.
-	public function previewImport(array $attributes, string $mode = 'replace'): array
+	public function previewImport(array $attributes, string $mode = 'replace', bool $keepInternal = false): array
 	{
 		$result = ['unchangedLists' => 0, 'kept' => 0, 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'changed' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => [], 'spelling' => [], 'formulas' => ['retained' => [], 'removed' => []]];
+		$keepInternal = $keepInternal && !self::listsInternal($attributes);
 		foreach($attributes as $itemId => $itemRows) {
-			$plan = $this->importPlan($itemId, $itemRows, $mode);
+			$plan = $this->importPlan($itemId, $itemRows, $mode, $keepInternal);
 			if($plan['unchanged']) $result['unchangedLists']++;
 			$result['kept'] += count(array_filter(array_column($plan['rows'], 1)));
 			// Changed values of listed attributes replace their stored rows, which stay as history; the rest is removed.
@@ -165,6 +169,15 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 
 	private static function spelling(string $title): string { return mb_strtolower(preg_replace('/\s+/u', ' ', trim($title)), 'UTF-8'); }
 
+	// Internal selection markers by title, trimmed and case-insensitive like the public filters.
+	private static function internal(string $title): bool { return in_array(mb_strtolower(trim($title), 'UTF-8'), array_map(static fn(string $internal): string => mb_strtolower($internal, 'UTF-8'), Items_Service_BergcoldAttributes::INTERNAL_TITLES), true); }
+
+	private static function listsInternal(array $attributes): bool
+	{
+		foreach($attributes as $itemRows) foreach($itemRows as $row) if(self::internal((string)$row['title'])) return true;
+		return false;
+	}
+
 	// Incoming rows keep the ID of an active row of the same item with exactly the values the import would store;
 	// groups keep their ID by title. Rows added outside the import lack the item SKU and item ID; these two derivable
 	// fields count as the item's own and are filled in place when such a row is kept. Each stored row is kept for at most
@@ -172,7 +185,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	// file lists (group and title; FORM_CALC by title): rows with exactly the listed values stay, changed values are new
 	// rows in the position of the stored ones, which stay as history, further rows are appended, and stored attributes
 	// the file does not list stay; columns the file does not contain keep the stored values of the listed attributes.
-	protected function importPlan(int $itemId, array $itemRows, string $mode = 'replace'): array
+	// $keepInternal keeps the internal markers of an item with their ID, ordering and group, and that group.
+	protected function importPlan(int $itemId, array $itemRows, string $mode = 'replace', bool $keepInternal = false): array
 	{
 		$adapter = $this->getAdapter();
 		$setDb = (new Items_Model_DbTable_Itematrset(['db' => $adapter]))->setClientId($this->getClientId());
@@ -187,7 +201,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$available = $retained = $previous = [];
 		foreach($current as $row) {
 			$group = json_encode([$setOf($row) ?? '', (string)$row['title']]);
-			if($mode === 'add' && !isset($listed[$group])) { $retained[] = $row; continue; }
+			if(($mode === 'add' && !isset($listed[$group])) || ($keepInternal && $itemId > 0 && self::internal((string)$row['title']))) { $retained[] = $row; continue; }
 			$previous[$group][] = $row;
 			$row['_fill'] = [];
 			if($itemSku !== '' && ($row['sku'] === null || $row['sku'] === '')) $row['_fill']['sku'] = $itemSku;
@@ -198,6 +212,15 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		unset($list);
 		$sets = []; $byTitle = []; $orderings = []; $rows = [];
 		foreach($currentSets as $set) $byTitle[(string)$set['title']] ??= $set;
+		// 'replace' numbers around the kept markers, so their rows and groups need no write.
+		$taken = ['sets' => [], 'rows' => []]; $setOrdering = 0;
+		$fileSets = array_map(static fn(array $row): string => (string)($row['set'] ?? ''), $itemRows);
+		$setRows = array_column($currentSets, null, 'id');
+		if($mode !== 'add') foreach($retained as $row) {
+			$taken['rows'][$setOf($row) ?? ''][] = (int)$row['ordering'];
+			if(isset($setRows[$row['atrsetid']]) && !in_array($setOf($row), $fileSets, true)) $taken['sets'][] = (int)$setRows[$row['atrsetid']]['ordering'];
+		}
+		$next = static function(int $ordering, array $taken): int { while(in_array(++$ordering, $taken, true)); return $ordering; };
 		$lastSet = $currentSets ? max(array_map('intval', array_column($currentSets, 'ordering'))) : 0;
 		foreach($itemRows as $row) {
 			$title = $itemId > 0 ? (string)($row['set'] ?? '') : '';
@@ -209,14 +232,14 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			if($title !== '' && !isset($sets[$title])) {
 				$stored = $byTitle[$title] ?? null;
 				// Added groups follow the stored ones; 'replace' numbers the groups in file order.
-				$ordering = $mode === 'add' ? ($stored ? (int)$stored['ordering'] : ++$lastSet) : count($sets) + 1;
+				$ordering = $mode === 'add' ? ($stored ? (int)$stored['ordering'] : ++$lastSet) : $setOrdering = $next($setOrdering, $taken['sets']);
 				$sets[$title] = [$stored ? (int)$stored['id'] : 0, $ordering, $stored ? (int)$stored['ordering'] : null];
 			}
 			unset($row['set']);
 			$row['parentid'] = $row['itemid'] = $itemId;
 			$row['masterid'] = null;
 			$row['atrsetid'] = 0;
-			$row['ordering'] = $orderings[$title] = ($orderings[$title] ?? 0) + 1;
+			$row['ordering'] = $orderings[$title] = $next($orderings[$title] ?? 0, $taken['rows'][$title] ?? []);
 			$key = $this->importIdentity($row, $title);
 			$match = empty($available[$key]) ? null : array_shift($available[$key]);
 			$rows[] = [$row, $match ? (int)$match['id'] : 0, $match, $title];
@@ -243,7 +266,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		}
 		$removed = [];
 		foreach($available as $list) foreach($list as $row) $removed[] = (int)$row['id'];
-		$removedSets = $mode === 'add' ? [] : array_values(array_diff(array_map('intval', array_column($currentSets, 'id')), array_filter(array_column($sets, 0))));
+		$removedSets = $mode === 'add' ? [] : array_values(array_diff(array_map('intval', array_column($currentSets, 'id')), array_filter(array_column($sets, 0)), array_map('intval', array_column($retained, 'atrsetid'))));
 		$unchanged = !$removed && !$removedSets;
 		foreach($sets as [$id, $ordering, $old]) if(!$id || $ordering !== $old) $unchanged = false;
 		foreach($rows as [$row, $id, $match, $title]) if(!$id || $match['_fill'] || (int)$match['ordering'] !== $row['ordering'] || (int)$match['atrsetid'] !== ($title === '' ? 0 : $sets[$title][0])) $unchanged = false;
