@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""Stock ledger bookings through the regular application: isolated Apache, PHP and MariaDB with the real index.php, Bootstrap
+and plugin chain (ACL, CSRF, tenant). A transfer books an outflow at the source and an inflow at the target warehouse that
+refer to each other; it needs a target of the tenant other than the source, keeps what was entered when refused, cannot
+be changed in item, warehouse, quantity, kind or reason nor copied, keeps the date of both halves equal and is deleted as
+a whole. Ordinary bookings work as before. Synthetic data only; nothing leaves the loopback."""
+import base64
+import importlib.util
+import grp
+import http.client
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import urlencode
+
+# A timeout or kill sends SIGTERM: run the cleanup below as on an interrupt.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
+
+root = Path(__file__).resolve().parents[2]
+apache = shutil.which('apache2')
+if not apache:
+    raise SystemExit('Apache is required for this test')
+PASSWORD = 'isolated-ledger-bookings-test-only'
+DATABASE = 'dewawi_ledger_bookings_test'
+checks = 0
+
+
+def check(condition, message):
+    global checks
+    if not condition:
+        raise AssertionError(message)
+    checks += 1
+
+
+work = Path(tempfile.mkdtemp(prefix='dewawi-ledger-bookings-'))
+database = server = php_log = None
+try:
+    init = subprocess.run(['mariadb-install-db', '--no-defaults', '--datadir=' + str(work / 'data'), '--tmpdir=' + str(work), '--auth-root-authentication-method=normal', '--skip-test-db'],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if init.returncode:
+        raise SystemExit(init.stdout)
+    sock = str(work / 'mysql.sock')
+    (work / 'dbtmp').mkdir()
+    database = subprocess.Popen(['mariadbd', '--no-defaults', '--datadir=' + str(work / 'data'), '--socket=' + sock, '--skip-networking', '--tmpdir=' + str(work / 'dbtmp'),
+                                 '--pid-file=' + str(work / 'server.pid'), '--log-error=' + str(work / 'server.log'), '--innodb-buffer-pool-size=64M', '--innodb-log-file-size=16M'],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if database.poll() is not None:
+            raise SystemExit((work / 'server.log').read_text())
+        if Path(sock).exists() and subprocess.run(['mariadb-admin', '--no-defaults', '--socket=' + sock, '--user=root', 'ping'], capture_output=True).returncode == 0:
+            break
+        time.sleep(0.1)
+    client = ['mariadb', '--no-defaults', '--socket=' + sock, '--user=root', '--batch', '--skip-column-names', '--default-character-set=utf8mb4']
+    subprocess.run(client + ['-e', f'CREATE DATABASE {DATABASE} CHARACTER SET utf8mb4'], check=True)
+    for name in ['structure.sql', 'data.sql']:
+        with open(root / 'install/config' / name, 'rb') as sql_file:
+            subprocess.run(client + [DATABASE], stdin=sql_file, check=True)
+
+    def sql(statement):
+        return subprocess.run(client + [DATABASE, '-e', statement], check=True, capture_output=True, text=True).stdout.rstrip('\n')
+
+    def php(code):
+        script = ('<?php error_reporting(E_ALL & ~E_DEPRECATED); set_include_path(' + json.dumps(str(root / 'library')) + ');'
+                  ' spl_autoload_register(static function ($class) { if ($path = stream_resolve_include_path(str_replace("_", "/", $class) . ".php")) require_once $path; });'
+                  f" $db = Zend_Db::factory('Pdo_Mysql', ['host' => 'localhost', 'unix_socket' => {json.dumps(sock)}, 'username' => 'root', 'password' => '', 'dbname' => '{DATABASE}', 'charset' => 'utf8mb4']);"
+                  ' $row = static function (string $table, array $values) use ($db): int {'
+                  "  foreach ($db->fetchAll(\"SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND IS_NULLABLE = 'NO' AND COLUMN_DEFAULT IS NULL AND EXTRA NOT LIKE '%auto_increment%'\", [$table]) as $column) {"
+                  "   $values += [$column['COLUMN_NAME'] => match (true) { str_contains($column['DATA_TYPE'], 'int') || in_array($column['DATA_TYPE'], ['decimal', 'float', 'double'], true) => 0,"
+                  "    in_array($column['DATA_TYPE'], ['date', 'datetime', 'timestamp'], true) => '2026-01-01 00:00:00', default => '' }]; }"
+                  '  $db->insert($table, $values); return (int)$db->lastInsertId(); };' + code)
+        result = subprocess.run(['php'], input=script, capture_output=True, text=True, timeout=300)
+        if result.returncode:
+            raise RuntimeError(result.stdout + result.stderr)
+        return json.loads(result.stdout or 'null')
+
+    # Tenant 1 with the warehouses Nord and Süd and two items with 10 and 5 in Nord; the foreign tenant 2 with its own warehouse.
+    # Emil (2001) may work with items and the stock ledger.
+    hashed = subprocess.run(['php', '-r', 'echo password_hash($argv[1], PASSWORD_DEFAULT);', '--', PASSWORD], check=True, capture_output=True, text=True).stdout
+    seed = php(r'''
+$db->query("SET SESSION sql_mode = ''");
+foreach (['permission', 'user', 'warehouse'] as $table) $db->query('DELETE FROM ' . $table);
+$db->query("INSERT INTO client (id, parentid, company, deleted) VALUES (2, 0, 'Fremder Mandant', 0)");
+$db->query("INSERT INTO config (id, timezone, language, clientid) VALUES (2, 'Europe/Berlin', 'de_DE', 2)");
+$all = ['view', 'add', 'edit', 'delete'];
+$row('user', ['id' => 2001, 'username' => 'lb-emil', 'password' => HASH, 'name' => 'Emil Test', 'email' => 'emil@firma.test', 'admin' => 0, 'clientid' => 1, 'activated' => 1, 'deleted' => 0]);
+$row('permission', ['userid' => 2001, 'clientid' => 1, 'deleted' => 0, 'default' => json_encode(['index' => ['view']]), 'items' => json_encode(['item' => $all, 'ledger' => $all])]);
+$ids = [];
+foreach (['north' => [1, 'NORD', 'Lager Nord', 1], 'south' => [1, 'SUED', 'Lager Süd', 0], 'foreign' => [2, 'FREMD', 'Fremdes Lager', 1]] as $key => [$client, $code, $title, $default]) {
+	$ids[$key] = $row('warehouse', ['code' => $code, 'title' => $title, 'default' => $default, 'clientid' => $client, 'activated' => 1, 'deleted' => 0]);
+}
+$ids['item'] = $row('item', ['sku' => 'LB-1', 'title' => 'Verdichter LB', 'clientid' => 1, 'deleted' => 0]);
+$ids['other'] = $row('item', ['sku' => 'LB-2', 'title' => 'Ventil LB', 'clientid' => 1, 'deleted' => 0]);
+$ids['initial'] = $row('ledger', ['itemid' => $ids['item'], 'warehouseid' => $ids['north'], 'type' => 'inflow', 'reason' => 'initial', 'quantity' => 10, 'ledgerdate' => '2026-12-01 10:00:00', 'clientid' => 1, 'deleted' => 0]);
+foreach ([$ids['item'] => 10, $ids['other'] => 5] as $itemId => $quantity) $row('itemstock', ['itemid' => $itemId, 'warehouseid' => $ids['north'], 'quantity' => $quantity, 'reserved' => 0, 'incoming' => 0, 'clientid' => 1, 'deleted' => 0]);
+echo json_encode($ids);
+'''.replace('HASH', "'" + hashed + "'"))
+
+    site = work / 'site'
+    for folder in ['cache', 'session', 'logs', 'files', 'media', 'configs']:
+        (site / folder).mkdir(parents=True)
+    for name in ['application', 'library', 'languages', 'templates', 'js', 'css', 'images']:
+        (site / name).symlink_to(root / name, target_is_directory=True)
+    for name in ['application.ini', 'version.php']:
+        (site / 'configs' / name).symlink_to(root / 'configs' / name)
+    shutil.copy(root / 'index.php', site / 'index.php')
+    shutil.copy(root / '.htaccess', site / '.htaccess')
+    (site / 'configs/database.ini').write_text('[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\nresources.db.params.username = root\n'
+                                               f'resources.db.params.password = ""\nresources.db.params.dbname = {DATABASE}\nresources.db.params.charset = utf8mb4\n')
+    with socket.socket() as port_socket:
+        port_socket.bind(('127.0.0.1', 0))
+        port = port_socket.getsockname()[1]
+    modules = Path('/usr/lib/apache2/modules')
+    php_log = work / 'php.log'
+    (work / 'apache.conf').write_text(f'''
+ServerRoot "{work}"
+DefaultRuntimeDir "{work}"
+PidFile "{work}/apache.pid"
+Listen 127.0.0.1:{port}
+ServerName localhost
+User {pwd.getpwuid(os.getuid()).pw_name}
+Group {grp.getgrgid(os.getgid()).gr_name}
+ErrorLog "{work}/error.log"
+LogLevel warn
+LoadModule mpm_prefork_module "{modules}/mod_mpm_prefork.so"
+LoadModule authz_core_module "{modules}/mod_authz_core.so"
+LoadModule rewrite_module "{modules}/mod_rewrite.so"
+LoadModule mime_module "{modules}/mod_mime.so"
+LoadModule php_module "{modules}/libphp8.3.so"
+TypesConfig /etc/mime.types
+StartServers 2
+MinSpareServers 2
+DocumentRoot "{site}"
+php_admin_value pdo_mysql.default_socket "{sock}"
+php_admin_value mysqli.default_socket "{sock}"
+php_admin_value error_log "{php_log}"
+php_admin_flag log_errors on
+<Directory "{site}">
+    AllowOverride All
+    Options FollowSymLinks
+    Require all granted
+</Directory>
+<FilesMatch "\\.php$">
+    SetHandler application/x-httpd-php
+</FilesMatch>
+''')
+    server = subprocess.Popen([apache, '-f', str(work / 'apache.conf'), '-DFOREGROUND'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, start_new_session=True)
+    for _ in range(100):
+        if server.poll() is not None:
+            raise SystemExit(server.communicate()[1].decode())
+        try:
+            with socket.create_connection(('127.0.0.1', port), timeout=0.1):
+                break
+        except OSError:
+            time.sleep(0.05)
+
+    class Session:
+        def __init__(self):
+            self.cookies = {}
+
+        def request(self, method, path, fields=None, headers=None):
+            sent = {'Host': 'localhost', **(headers or {})}
+            if self.cookies:
+                sent['Cookie'] = '; '.join(f'{name}={value}' for name, value in self.cookies.items())
+            body = None
+            if fields is not None:
+                body = urlencode(fields, doseq=True)
+                sent['Content-Type'] = 'application/x-www-form-urlencoded'
+            connection = http.client.HTTPConnection('127.0.0.1', port, timeout=120)
+            connection.request(method, path, body, sent)
+            response = connection.getresponse()
+            payload = response.read().decode('utf-8', 'replace')
+            connection.close()
+            for name, value in response.getheaders():
+                if name.lower() == 'set-cookie':
+                    key, _, content = value.partition(';')[0].partition('=')
+                    if content in ('', 'deleted'):
+                        self.cookies.pop(key, None)
+                    else:
+                        self.cookies[key] = content
+            return response.status, response.getheader('Location') or '', payload
+
+    def login(username):
+        session = Session()
+        _, _, page = session.request('GET', '/users/user/login')
+        token = re.search(r'name="_csrf" value="([a-f0-9]{64})"', page)
+        status, location, _ = session.request('POST', '/users/user/login', {'username': username, 'password': PASSWORD, 'stayLoggedIn': '0', '_csrf': token.group(1) if token else ''})
+        check(status == 302 and '/users/user/login' not in location, f'Login failed for {username}: {status} {location}')
+        return session
+
+    def text(body):
+        return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', re.sub(r'<(script|style)\b.*?</\1>', ' ', body, flags=re.S)))
+
+    def token(session, path='/items/ledger/index'):
+        return re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', session.request('GET', path)[2]).group(1)
+
+    def stock():
+        return {(int(item), int(warehouse)): float(quantity) for item, warehouse, quantity in
+                (line.split('\t') for line in sql('SELECT itemid, warehouseid, quantity FROM itemstock WHERE clientid = 1 AND deleted = 0').splitlines())}
+
+    def ledger():
+        return [line.split('\t') for line in sql('SELECT id, itemid, warehouseid, type, reason, quantity, referencemodule, referencetype, referenceid, ledgerdate, deleted FROM ledger ORDER BY id').splitlines()]
+
+    item, other, north, south, foreign = seed['item'], seed['other'], seed['north'], seed['south'], seed['foreign']
+    emil = login('lb-emil')
+    xhr = lambda csrf: {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': csrf}
+
+    # The booking form offers the target warehouse of the tenant (not the foreign one), shown for a transfer only.
+    status, _, body = emil.request('GET', '/items/ledger/add/reason/transfer')
+    check(status == 200 and 'name="targetwarehouseid"' in body, f'add page: {status}')
+    target_select = re.search(r'<select[^>]*name="targetwarehouseid".*?</select>', body, re.S).group(0)
+    check('Lager Süd' in target_select and 'Fremdes Lager' not in target_select, 'target warehouses: ' + target_select)
+    csrf = re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', body).group(1)
+
+    def book(fields, positions):
+        sent = {'_csrf': csrf, 'ledgerdate': '2026-12-24 09:30:00', 'comment': 'Umlagerung Test', **fields}
+        for index, (item_id, quantity) in enumerate(positions):
+            sent[f'positions[{index}][itemid]'] = str(item_id)
+            sent[f'positions[{index}][sku]'] = ''
+            sent[f'positions[{index}][quantity]'] = quantity
+        return emil.request('POST', '/items/ledger/add', sent)
+
+    # Refused transfers book nothing and keep the form with what was entered: no target, the source as target, a foreign target.
+    before, before_stock = ledger(), stock()
+    for target, message in [('', 'Bitte wählen Sie das Ziellager der Umlagerung.'), (str(north), 'Lager und Ziellager einer Umlagerung müssen verschieden sein.')]:
+        status, location, body = book({'reason': 'transfer', 'type': 'inflow', 'warehouseid': str(north), 'targetwarehouseid': target}, [(item, '3,5')])
+        check(status == 200 and message in text(body), f'transfer to {target!r}: {status} {location} {text(body)[-300:]}')
+        check('value="3,5"' in body and 'Umlagerung Test' in body, f'transfer to {target!r}: the entered values are lost')
+    status, location, _ = book({'reason': 'transfer', 'warehouseid': str(north), 'targetwarehouseid': str(foreign)}, [(item, '3')])
+    check(status >= 400 and not location, f'transfer to a foreign warehouse: {status} {location}')
+    check(ledger() == before and stock() == before_stock, 'a refused transfer booked something')
+
+    # A transfer of two items: per item an outflow at Nord and an inflow at Süd, referring to each other, whatever kind was sent.
+    status, location, _ = book({'reason': 'transfer', 'type': 'inflow', 'warehouseid': str(north), 'targetwarehouseid': str(south)}, [(item, '4'), (other, '1,5')])
+    check(status == 302 and re.search(r'/items/ledger(/index)?$', location), f'transfer: {status} {location}')
+    rows = ledger()[len(before):]
+    check(len(rows) == 4, f'transfer rows: {rows}')
+    for out, into, item_id, quantity in [(rows[0], rows[1], item, '4.0000'), (rows[2], rows[3], other, '1.5000')]:
+        check(out[1:9] == [str(item_id), str(north), 'outflow', 'transfer', quantity, 'items', 'ledger', into[0]], f'outflow: {out}')
+        check(into[1:9] == [str(item_id), str(south), 'inflow', 'transfer', quantity, 'items', 'ledger', out[0]], f'inflow: {into}')
+        check(out[9] == into[9] == '2026-12-24 09:30:00', f'transfer dates: {out[9]} {into[9]}')
+    check(stock() == {(item, north): 6.0, (item, south): 4.0, (other, north): 3.5, (other, south): 1.5}, f'stock after the transfer: {stock()}')
+    out_id, in_id = int(rows[0][0]), int(rows[1][0])
+
+    # Item, warehouse, quantity, kind and reason of a half stay; references are not changed by editing; the date and the
+    # comment can be changed, the date for both halves.
+    csrf = token(emil, f'/items/ledger/edit/id/{out_id}')
+    for field, value in [('quantity', '5'), ('warehouseid', str(south)), ('type', 'inflow'), ('reason', 'correction'), ('itemid', str(other))]:
+        status, _, body = emil.request('POST', f'/items/ledger/edit/id/{out_id}', {field: value}, xhr(csrf))
+        answer = json.loads(body)
+        check(status == 200 and answer.get('ok') is False and 'lassen sich nicht ändern' in answer.get('message', ''), f'edit {field} of a transfer: {status} {body[:300]}')
+    status, _, body = emil.request('POST', f'/items/ledger/edit/id/{out_id}', {'quantity': '4,0000', 'comment': 'Neu sortiert', 'referenceid': '0', 'referencetype': ''}, xhr(csrf))
+    check(status == 200 and json.loads(body).get('ok') is True, f'edit the comment of a transfer: {status} {body[:300]}')
+    status, _, body = emil.request('POST', f'/items/ledger/edit/id/{in_id}', {'ledgerdate': '2026-12-23 08:00:00'}, xhr(token(emil, f'/items/ledger/edit/id/{in_id}')))
+    check(status == 200 and json.loads(body).get('ok') is True, f'edit the date of a transfer: {status} {body[:300]}')
+    rows = {int(row[0]): row for row in ledger()}
+    check(rows[out_id][6:9] == ['items', 'ledger', str(in_id)] and rows[in_id][6:9] == ['items', 'ledger', str(out_id)], 'references changed by editing')
+    check(rows[out_id][9] == rows[in_id][9] == '2026-12-23 08:00:00', f'transfer dates after editing: {rows[out_id][9]} {rows[in_id][9]}')
+    check(sql(f'SELECT comment FROM ledger WHERE id = {out_id}') == 'Neu sortiert', 'transfer comment not saved')
+    check(stock()[(item, north)] == 6.0 and stock()[(item, south)] == 4.0, f'stock changed by editing a transfer: {stock()}')
+    sql('UPDATE ledger SET locked = 0, lockedtime = NULL')
+
+    # An ordinary booking becomes no transfer by editing, and a transfer is not copied.
+    csrf = token(emil, f'/items/ledger/edit/id/{seed["initial"]}')
+    status, _, body = emil.request('POST', f'/items/ledger/edit/id/{seed["initial"]}', {'reason': 'transfer'}, xhr(csrf))
+    check(json.loads(body).get('ok') is False and 'neue Buchung mit Ziellager' in json.loads(body).get('message', ''), f'reason transfer by editing: {body[:300]}')
+    count = len(ledger())
+    status, _, body = emil.request('POST', f'/items/ledger/copy/id/{out_id}', {}, xhr(csrf))
+    check(status == 200 and json.loads(body).get('ok') is False and 'nicht kopiert' in json.loads(body).get('message', ''), f'copy of a transfer: {status} {body[:300]}')
+    check(len(ledger()) == count and stock()[(item, north)] == 6.0, 'a copy of a transfer was booked')
+    sql('UPDATE ledger SET locked = 0, lockedtime = NULL')
+
+    # The movement list names the counter entry and offers no copy of a transfer.
+    status, _, body = emil.request('GET', '/items/ledger/index')
+    check(status == 200 and f'Gegenbuchung #{in_id}' in text(body) and f'Gegenbuchung #{out_id}' in text(body), f'movement list: {status} {text(body)[-500:]}')
+    copies = lambda record: re.search(rf'data-action="copy"[^>]*data-id="{record}"|data-id="{record}"[^>]*data-action="copy"', body)
+    check(copies(seed['initial']) and not copies(out_id) and not copies(in_id), 'the movement list offers a copy of a transfer, or none of an ordinary booking')
+
+    # Deleting one half deletes the transfer and reverts both halves once.
+    status, _, body = emil.request('POST', '/items/ledger/delete', {'ids[]': str(in_id), '_delete_json': '1'}, xhr(token(emil)))
+    answer = json.loads(body)
+    check(status == 200 and answer.get('ok') is True and sorted(answer.get('deletedIds', [])) == sorted([out_id, in_id]), f'delete a transfer: {status} {body[:300]}')
+    rows = {int(row[0]): row for row in ledger()}
+    check(rows[out_id][10] == rows[in_id][10] == '1', 'transfer halves not deleted')
+    check(stock()[(item, north)] == 10.0 and stock()[(item, south)] == 0.0, f'stock after deleting the transfer: {stock()}')
+
+    # Ordinary bookings as before: an outflow, its copy and its deletion change the stock once each.
+    csrf = token(emil, '/items/ledger/add')
+    status, location, _ = book({'reason': 'delivery', 'type': 'outflow', 'warehouseid': str(north)}, [(item, '2')])
+    check(status == 302, f'ordinary booking: {status} {location}')
+    booked = int(ledger()[-1][0])
+    check(ledger()[-1][1:9] == [str(item), str(north), 'outflow', 'delivery', '2.0000', 'NULL', 'NULL', 'NULL'] and stock()[(item, north)] == 8.0, f'ordinary booking: {ledger()[-1]} {stock()}')
+    status, _, body = emil.request('POST', f'/items/ledger/copy/id/{booked}', {}, xhr(csrf))
+    check(json.loads(body).get('ok') is True and stock()[(item, north)] == 6.0, f'copy of an ordinary booking: {body[:200]} {stock()}')
+    status, _, body = emil.request('POST', '/items/ledger/delete', {'ids[]': str(booked), '_delete_json': '1'}, xhr(csrf))
+    check(json.loads(body).get('deletedIds') == [booked] and stock()[(item, north)] == 8.0, f'delete an ordinary booking: {body[:200]} {stock()}')
+
+    # The form on a phone and on a desktop: a transfer asks for the target instead of the kind.
+    spec = importlib.util.spec_from_file_location('ledger_browser', root / 'tests/site/accessibility-http.py')
+    browser = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(browser)
+    driver = browser.WebDriver()
+    errors = []
+    try:
+        origin = f'http://127.0.0.1:{port}'
+        driver.navigate(origin + '/users/user/login')
+        for name, value in emil.cookies.items():
+            driver.add_cookie(name, value)
+        def open_page(path):
+            driver.navigate(origin + path)
+            driver.execute('window.dwErrors=[];window.addEventListener("error",function(e){dwErrors.push(String(e.message))})')
+        def visible(selector):
+            return driver.execute('var e=document.querySelector(arguments[0]);return !!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=="hidden"', [selector])
+        def wide():
+            return driver.execute('return document.documentElement.scrollWidth')
+        def shot(name):
+            if os.environ.get('DEWAWI_SCREENSHOTS'):
+                Path(os.environ['DEWAWI_SCREENSHOTS'], name).write_bytes(base64.b64decode(driver.command('GET', '/screenshot')))
+        def click_text(selector, label):
+            driver.execute('var m=[...document.querySelectorAll(arguments[0])].filter(e=>e.textContent.trim()===arguments[1]);if(m.length)m[0].setAttribute("data-dw-probe","1")', [selector, label])
+            driver.click('[data-dw-probe="1"]')
+        for width in [390, 1280]:
+            driver.emulate_viewport(width)
+            open_page('/items/ledger/add')
+            if width == 1280:
+                # VM-19 probe: the date as the date picker writes it, booked through the form's own fields.
+                driver.click('[name="ledgerdate"]')
+                driver.wait('return !!document.querySelector(".datepicker-container:not(.datepicker-hide)")')
+                click_text('.datepicker-container:not(.datepicker-hide) li[data-view="day"]:not(.muted):not(.disabled)', '20')
+                picked = driver.execute('return document.querySelector("[name=ledgerdate]").value')
+                status, location, body = book({'reason': 'receipt', 'type': 'inflow', 'warehouseid': str(north), 'ledgerdate': picked}, [(item, '1')])
+                print(f'VM-19 probe: picked {picked!r}, booking {status} {location} {text(body)[-200:] if status != 302 else ""}', flush=True)
+                open_page('/items/ledger/add')
+            check(not visible('[name="targetwarehouseid"]') and visible('[name="type"]'), f'{width} px: target shown before a transfer')
+            driver.execute('var s=document.querySelector("[name=reason]");s.value="transfer";s.dispatchEvent(new Event("change",{bubbles:true}))')
+            check(visible('[name="targetwarehouseid"]') and not visible('[name="type"]'), f'{width} px: no target for a transfer')
+            check(wide() <= width, f'{width} px: the form is wider than the screen')
+            shot(f'ledger-transfer-{width}.png')
+            errors += driver.execute('return window.dwErrors')
+    finally:
+        driver.close()
+    check(not errors, f'script errors: {errors}')
+
+    log = php_log.read_text() if php_log.exists() else ''
+    check('Fatal error' not in log and 'Uncaught' not in log, 'PHP errors: ' + log[-2000:])
+    print(f'PASS: {checks} checks of stock ledger bookings and transfers through the real application')
+finally:
+    if sys.exc_info()[0] and php_log and php_log.exists():
+        print('PHP log:\n' + php_log.read_text()[-6000:], file=sys.stderr)
+    if server and server.poll() is None:
+        os.killpg(server.pid, 15)
+        server.wait(timeout=10)
+    if database and database.poll() is None:
+        database.terminate()
+        database.wait(timeout=30)
+    shutil.rmtree(work, ignore_errors=True)

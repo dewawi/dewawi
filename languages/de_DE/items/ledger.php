@@ -49,4 +49,11 @@
 	'ITEMS_LEDGER' => 'Buchungsverlauf',
 	'ITEMS_LEDGER_EMPTY' => 'Keine Buchungen vorhanden.',
 	'ITEMS_LEDGER_BOOKING' => 'Buchung',
+	'ITEMS_LEDGER_TARGET_WAREHOUSE' => 'Ziellager',
+	'ITEMS_LEDGER_COUNTERPART' => 'Gegenbuchung',
+	'ITEMS_LEDGER_TRANSFER_TARGET_REQUIRED' => 'Bitte wählen Sie das Ziellager der Umlagerung.',
+	'ITEMS_LEDGER_TRANSFER_SAME_WAREHOUSE' => 'Lager und Ziellager einer Umlagerung müssen verschieden sein.',
+	'ITEMS_LEDGER_TRANSFER_IMMUTABLE' => 'Artikel, Lager, Menge, Art und Grund einer Umlagerung lassen sich nicht ändern. Löschen Sie die Umlagerung und buchen Sie sie neu.',
+	'ITEMS_LEDGER_TRANSFER_ADD_ONLY' => 'Eine Umlagerung buchen Sie als neue Buchung mit Ziellager.',
+	'ITEMS_LEDGER_TRANSFER_COPY_NOT_ALLOWED' => 'Eine Umlagerung kann nicht kopiert werden. Buchen Sie eine neue Umlagerung.',
 );

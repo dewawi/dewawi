@@ -89,7 +89,12 @@ class Items_Model_List_Movements extends DEEC_List
 						'show' => static fn($item, array $element, DEEC_List $list): bool => $list->getFieldValue($item, 'source') === 'ledger',
 					],
 					['name' => 'edit'],
-					['name' => 'copy'],
+					[
+						// Transfers and bookings of a planning are booked again only from where they started.
+						'name' => 'copy',
+						'show' => static fn($item, array $element, DEEC_List $list): bool => $list->getFieldValue($item, 'source') !== 'ledger'
+							|| (string)$list->getFieldValue($item, 'referencemodule') !== 'items' || !in_array((string)$list->getFieldValue($item, 'referencetype'), ['ledger', 'stockplanning'], true),
+					],
 					['name' => 'delete'],
 				],
 			],
@@ -131,6 +136,7 @@ class Items_Model_List_Movements extends DEEC_List
 
 		$type = trim((string)$list->getFieldValue($item, 'referencetype'));
 		$id = (int)$list->getFieldValue($item, 'referenceid');
+		if($type === 'ledger' && $id > 0 && (string)$list->getFieldValue($item, 'source') === 'ledger') return $list->translate('ITEMS_LEDGER_COUNTERPART') . ' #' . $id;
 		if($type !== '' && $id > 0) return $type . ' #' . $id;
 		if($id > 0) return '#' . $id;
 		return '';

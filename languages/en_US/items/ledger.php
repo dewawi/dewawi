@@ -49,4 +49,11 @@
 	'ITEMS_LEDGER_ACTIVATED' => 'Activate inventory management',
 	'ITEMS_LEDGER_EMPTY' => 'No stock movements available.',
 	'ITEMS_LEDGER_BOOKING' => 'Booking',
+	'ITEMS_LEDGER_TARGET_WAREHOUSE' => 'Target warehouse',
+	'ITEMS_LEDGER_COUNTERPART' => 'Counter entry',
+	'ITEMS_LEDGER_TRANSFER_TARGET_REQUIRED' => 'Please choose the target warehouse of the transfer.',
+	'ITEMS_LEDGER_TRANSFER_SAME_WAREHOUSE' => 'The warehouse and the target warehouse of a transfer must differ.',
+	'ITEMS_LEDGER_TRANSFER_IMMUTABLE' => 'The item, warehouse, quantity, kind and reason of a transfer cannot be changed. Delete the transfer and book it again.',
+	'ITEMS_LEDGER_TRANSFER_ADD_ONLY' => 'Book a transfer as a new entry with a target warehouse.',
+	'ITEMS_LEDGER_TRANSFER_COPY_NOT_ALLOWED' => 'A transfer cannot be copied. Book a new transfer.',
 );

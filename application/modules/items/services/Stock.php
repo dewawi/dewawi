@@ -28,6 +28,30 @@ class Items_Service_Stock
 		return $data;
 	}
 
+	/**
+	 * Transfers the quantity of $data from its warehouse to $targetWarehouseId: an outflow at the source and an inflow at
+	 * the target, both with reason transfer and referring to each other. Returns the ids of both entries.
+	 */
+	public function transfer(array $data, int $targetWarehouseId): array
+	{
+		$source = $this->prepareCreateData(array_replace($data, ['type' => 'outflow', 'reason' => 'transfer', 'referencemodule' => 'items', 'referencetype' => 'ledger', 'referenceid' => 0]));
+		if($targetWarehouseId <= 0) throw new Items_Service_StockError('ITEMS_LEDGER_TRANSFER_TARGET_REQUIRED');
+		if($targetWarehouseId === (int)$source['warehouseid']) throw new Items_Service_StockError('ITEMS_LEDGER_TRANSFER_SAME_WAREHOUSE');
+		$target = $this->prepareCreateData(array_replace($source, ['type' => 'inflow', 'warehouseid' => $targetWarehouseId]));
+
+		$ledgerDb = new Items_Model_DbTable_Ledger();
+		$sourceId = $ledgerDb->create($source);
+		$targetId = $ledgerDb->create(array_replace($target, ['referenceid' => $sourceId]));
+		$ledgerDb->updateById($sourceId, ['referenceid' => $targetId]);
+		foreach([$sourceId, $targetId] as $id) {
+			$row = $ledgerDb->getById($id);
+			if(!$row) throw new Exception('MESSAGES_LEDGER_NOT_FOUND');
+			$this->apply($row);
+		}
+
+		return [$sourceId, $targetId];
+	}
+
 	public function apply(array $ledger): void
 	{
 		$quantity = $this->getSignedQuantity($ledger);

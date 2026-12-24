@@ -18,6 +18,12 @@ class Items_Model_DbTable_Ledger extends DEEC_Model_DbTable_Entity
 		'initial' => 'ITEMS_LEDGER_REASON_INITIAL',
 	];
 
+	// The other half of a transfer: its outflow and its inflow refer to each other.
+	public static function counterpartId(array $row): int
+	{
+		return ($row['referencemodule'] ?? '') === 'items' && ($row['referencetype'] ?? '') === 'ledger' ? (int)($row['referenceid'] ?? 0) : 0;
+	}
+
 	public function getByItemId(int $itemId)
 	{
 		$select = $this->select()

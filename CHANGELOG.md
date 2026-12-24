@@ -53,6 +53,11 @@ ersten Migration eröffnet.
   zu sich selbst oder zur eigenen Variante als Nachfolger wird mit Hinweis abgelehnt. Der Artikel des Nachfolgers
   zeigt, auf welchen Artikel er folgt. Eine Beziehung sagt nichts über technische Kompatibilität aus. Der
   Mandanten-Datenexport enthält die Beziehungen.
+- Lagerbewegungen, Grund *Umlagerung*: Eine Umlagerung bucht die Menge je Position aus einem Lager aus und in ein
+  gewähltes Ziellager desselben Mandanten ein; die beiden Buchungen verweisen als *Gegenbuchung* aufeinander. Artikel,
+  Lager, Menge, Art und Grund bleiben danach fest; Datum und Kommentar lassen sich ändern, das Datum gilt für beide
+  Buchungen. Eine Umlagerung wird immer als Ganzes gelöscht und lässt sich nicht kopieren. Fehlt das Ziellager oder
+  gleicht es dem Lager, bleibt das Formular mit den Eingaben und einem Hinweis stehen.
 
 ### Verbesserungen
 

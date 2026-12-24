@@ -15,6 +15,7 @@ echo $this->Messages();
 		<div class="col-sm-12 col-lg-7">
 			<div class="dw-form-row">
 				<?php echo $this->form->renderElementWithAttribs('warehouseid') ?>
+				<?php echo $this->form->renderElementWithAttribs('targetwarehouseid') ?>
 				<?php echo $this->form->renderElementWithAttribs('type') ?>
 				<?php echo $this->form->renderElementWithAttribs('reason') ?>
 				<?php echo $this->form->renderElementWithAttribs('ledgerdate') ?>
@@ -24,13 +25,14 @@ echo $this->Messages();
 	</div>
 
 	<div id="ledgerPositions">
-		<div class="ledger-position" data-index="0">
+		<?php foreach ($this->positions as $index => $position) : ?>
+		<div class="ledger-position" data-index="<?php echo (int)$index ?>">
 
 			<input
 				type="hidden"
-				name="positions[0][itemid]"
+				name="positions[<?php echo (int)$index ?>][itemid]"
 				class="ledger-position-itemid"
-				value="<?php echo (int)($this->ledgerDefaults['itemid'] ?? 0) ?>"
+				value="<?php echo (int)$position['itemid'] ?>"
 			>
 
 			<div class="dw-form-row">
@@ -42,16 +44,16 @@ echo $this->Messages();
 
 					<input
 						type="text"
-						name="positions[0][sku]"
+						name="positions[<?php echo (int)$index ?>][sku]"
 						class="autocomplete dw-input ledger-position-sku"
 						autocomplete="off"
 						data-autocomplete-source="/items/item/suggest"
 						data-autocomplete-value="sku"
-						data-autocomplete-target="positions[0][itemid]"
+						data-autocomplete-target="positions[<?php echo (int)$index ?>][itemid]"
 						data-autocomplete-target-value="id"
 						data-autocomplete-min-length="2"
-						data-ledger-index="0"
-						value="<?php echo $this->escape($this->ledgerDefaults['sku'] ?? '') ?>"
+						data-ledger-index="<?php echo (int)$index ?>"
+						value="<?php echo $this->escape($position['sku']) ?>"
 					>
 				</div>
 
@@ -62,16 +64,16 @@ echo $this->Messages();
 
 					<input
 						type="text"
-						name="positions[0][title]"
+						name="positions[<?php echo (int)$index ?>][title]"
 						class="autocomplete dw-input ledger-position-title"
 						autocomplete="off"
 						data-autocomplete-source="/items/item/suggest"
 						data-autocomplete-value="title"
-						data-autocomplete-target="positions[0][itemid]"
+						data-autocomplete-target="positions[<?php echo (int)$index ?>][itemid]"
 						data-autocomplete-target-value="id"
 						data-autocomplete-min-length="2"
-						data-ledger-index="0"
-						value="<?php echo $this->escape($this->ledgerDefaults['itemtitle'] ?? '') ?>"
+						data-ledger-index="<?php echo (int)$index ?>"
+						value="<?php echo $this->escape($position['title']) ?>"
 					>
 				</div>
 
@@ -82,10 +84,11 @@ echo $this->Messages();
 
 					<input
 						type="text"
-						name="positions[0][quantity]"
+						name="positions[<?php echo (int)$index ?>][quantity]"
 						class="number required dw-input ledger-position-quantity"
 						data-precision="4"
 						required="required"
+						value="<?php echo $this->escape($position['quantity']) ?>"
 					>
 				</div>
 
@@ -100,6 +103,7 @@ echo $this->Messages();
 
 			</div>
 		</div>
+		<?php endforeach; ?>
 	</div>
 
 	<button
@@ -116,7 +120,16 @@ echo $this->Messages();
 
 <script type="text/javascript">
 $(function() {
-	var positionIndex = 1;
+	var positionIndex = <?php echo count($this->positions) ?>;
+
+	// A transfer goes out of one warehouse and into the target: it asks for the target instead of the kind.
+	function showTransfer() {
+		var transfer = $('#ledger [name="reason"]').val() === 'transfer';
+		$('#ledger [name="targetwarehouseid"]').prop('required', transfer).closest('.dw-field').prop('hidden', !transfer);
+		$('#ledger [name="type"]').closest('.dw-field').prop('hidden', transfer);
+	}
+	$('#ledger [name="reason"]').on('change', showTransfer);
+	showTransfer();
 
 	$('#addLedgerPosition').on('click', function() {
 		var index = positionIndex++;
