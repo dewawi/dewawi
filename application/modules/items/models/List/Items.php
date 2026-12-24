@@ -115,11 +115,10 @@ class Items_Model_List_Items extends DEEC_List
 	public function renderTitle($item, array $column): string
 	{
 		$lifecycle = (string)$this->getFieldValue($item, 'lifecycle');
-		$labels = Items_Model_DbTable_Item::lifecycles();
 		$link = $this->renderLinkCell($item, $column);
-		if ($lifecycle === 'active' || !isset($labels[$lifecycle])) return $link;
-		$variant = in_array($lifecycle, ['discontinued', 'archived'], true) ? 'default' : 'warning';
-		return $link . ' <span class="dw-badge dw-badge--' . $variant . '">' . $this->escape($this->translate($labels[$lifecycle])) . '</span>';
+		$variant = Items_Model_DbTable_Item::lifecycleVariant($lifecycle);
+		if ($variant === null) return $link;
+		return $link . ' <span class="dw-badge dw-badge--' . $variant . '">' . $this->escape($this->translate(Items_Model_DbTable_Item::lifecycles()[$lifecycle])) . '</span>';
 	}
 
 	public function renderTags($item): string

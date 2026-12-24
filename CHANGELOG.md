@@ -49,6 +49,9 @@ ersten Migration eröffnet.
 
 - Artikelimport: Der Bereich *Produktdaten exportieren* hat kompakte Abstände unter der Überschrift, und *Exportieren*
   steht mit Abstand unter den Auswahlfeldern statt direkt daran.
+- Belege: Die Artikelauswahl der Positionen kennzeichnet Artikel, die nicht aktiv sind, mit ihrem Produktstatus
+  (*Auslaufend*, *Ausgelaufen*, *Archiviert*, *In Entwicklung*) und nennt das Auslaufdatum, wenn es gepflegt ist. Der
+  Hinweis blockiert nichts: Der Artikel lässt sich wie bisher übernehmen, bestehende Belege bleiben unverändert.
 - Artikelimport: Zählungen in Vorschau und Prüfbericht stehen als „Preis- und Steueränderungen: 2“ statt mit „(en)“.
   Bricht die Prüfung einer CSV-Datei an der Kopfzeile ab, sagt der Bericht das einmal direkt unter der Meldung, statt
   einen zusätzlichen Fehler „Satz 0“ aufzuführen.

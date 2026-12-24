@@ -56,6 +56,13 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		return array_combine(self::LIFECYCLES, array_map(static fn($code) => 'ITEMS_LIFECYCLE_'.strtoupper($code), self::LIFECYCLES));
 	}
 
+	// Badge variant of a status other than active, as lists and pickers show it; null for active or unknown codes.
+	public static function lifecycleVariant(string $lifecycle): ?string
+	{
+		if($lifecycle === 'active' || !in_array($lifecycle, self::LIFECYCLES, true)) return null;
+		return in_array($lifecycle, ['discontinued', 'archived'], true) ? 'default' : 'warning';
+	}
+
 	// Records status changes [itemid, previous, lifecycle] of the tenant inside the caller's transaction.
 	public function logLifecycle(array $changes, string $source): void
 	{
@@ -599,6 +606,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 					'manufacturersku',
 					'price',
 					'lifecycle',
+					'discontinuedate',
 					'quantity' => new Zend_Db_Expr(
 						'(
 							SELECT COALESCE(SUM(s.quantity), 0)
@@ -653,6 +661,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				'sku' => (string)$row->sku,
 				'title' => (string)$row->title,
 				'subtitle' => implode(' · ', $subtitle),
+				'lifecycle' => (string)$row->lifecycle,
+				'discontinuedate' => (string)$row->discontinuedate,
 			];
 		}
 

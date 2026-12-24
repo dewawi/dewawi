@@ -3197,6 +3197,9 @@ function markFieldSaved($field) {
 
 			html += '<div class="autocomplete__label">'
 				+ escapeHtml(label)
+				+ (item.status
+					? ' <span class="dw-badge dw-badge--' + (item.statusVariant === 'warning' ? 'warning' : 'default') + '">' + escapeHtml(item.status) + '</span>'
+					: '')
 				+ '</div>';
 
 			if (item.subtitle) {

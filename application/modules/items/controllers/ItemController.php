@@ -818,10 +818,25 @@ class Items_ItemController extends DEEC_Controller_Action
 		}
 
 		$itemDb = new Items_Model_DbTable_Item();
+		$items = $itemDb->suggestItems($keyword, (int)$this->_user['clientid']);
+		$labels = Items_Model_DbTable_Item::lifecycles();
+
+		// A status other than active is only a hint while choosing; the item can still be taken over unchanged.
+		foreach ($items as &$item) {
+			$variant = Items_Model_DbTable_Item::lifecycleVariant($item['lifecycle']);
+			if ($variant === null) continue;
+			$item['status'] = $this->view->translate($labels[$item['lifecycle']]);
+			$item['statusVariant'] = $variant;
+			if ($item['discontinuedate'] !== '') {
+				$date = $this->view->translate('ITEMS_DISCONTINUE_DATE') . ' ' . date('d.m.Y', strtotime($item['discontinuedate']));
+				$item['subtitle'] = $item['subtitle'] === '' ? $date : $date . ' · ' . $item['subtitle'];
+			}
+		}
+		unset($item);
 
 		return $this->_helper->json([
 			'ok' => true,
-			'items' => $itemDb->suggestItems($keyword, (int)$this->_user['clientid']),
+			'items' => $items,
 		]);
 	}
 }

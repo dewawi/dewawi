@@ -141,9 +141,9 @@ with socket.socket() as listener:
 server = subprocess.Popen(
     [*php, "-d", "opcache.enable_cli=0", "-S", f"127.0.0.1:{port}", "router.php"],
     cwd=root,
-    stdout=subprocess.PIPE,
-    stderr=subprocess.PIPE,
-    text=True,
+    # The request log goes to a file: an unread pipe fills up and stops the server after a few hundred requests.
+    stdout=subprocess.DEVNULL,
+    stderr=open(work / "php-server.log", "w"),
     start_new_session=True,
 )
 
@@ -204,8 +204,7 @@ checks = 0
 try:
     for _ in range(100):
         if server.poll() is not None:
-            _, error = server.communicate()
-            raise RuntimeError(error or "The local PHP server stopped during startup")
+            raise RuntimeError((work / "php-server.log").read_text() or "The local PHP server stopped during startup")
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.1):
                 break
@@ -342,6 +341,25 @@ try:
     request(f"/items/variant/edit/id/{item}", expected=302)
     verify(location.endswith(f"/items/item/edit/id/{item}"), "Opening a variant does not lead to its item page: " + location)
     verify(json.loads(request(f"/items/variant/edit/id/{item}", ajax=True))["message"] == "MESSAGES_INVALID_REQUEST", "Scripts lost the JSON answer of the variant endpoint")
+    checks += 1
+
+    # The item picker of documents names a status other than active, with the end date when one is set; it only informs.
+    sql(f"INSERT INTO item (catid, shopid, title, sku, price, currency, lifecycle, discontinuedate, clientid) VALUES "
+        f"(0, 0, 'Picker aktiv', 'PK-1', 10, 'EUR', 'active', '2027-03-31', {client_id}), (0, 0, 'Picker auslaufend', 'PK-2', 20, 'EUR', 'phasing_out', NULL, {client_id}), "
+        f"(0, 0, 'Picker neu', 'PK-3', 30, 'EUR', 'in_development', NULL, {client_id}), (0, 0, 'Picker fremd', 'PK-4', 40, 'EUR', 'archived', NULL, {client_id + 100})")
+    picked = {entry["sku"]: entry for entry in json.loads(request("/items/item/suggest?q=Picker", ajax=True))["items"]}
+    verify(set(picked) == {"PK-1", "PK-2", "PK-3"}, "The picker shows another tenant's item or misses one: " + str(sorted(picked)))
+    verify("status" not in picked["PK-1"] and "statusVariant" not in picked["PK-1"], "An active item is marked in the picker: " + str(picked["PK-1"]))
+    verify(picked["PK-2"]["status"] == "Auslaufend" and picked["PK-2"]["statusVariant"] == "warning" and "Auslaufdatum" not in picked["PK-2"]["subtitle"], "Phasing out item is not marked: " + str(picked["PK-2"]))
+    verify(picked["PK-3"]["status"] == "In Entwicklung" and picked["PK-3"]["statusVariant"] == "warning", "Item in development is not marked: " + str(picked["PK-3"]))
+    archived_pick = json.loads(request("/items/item/suggest?q=Unrelated", ajax=True))["items"]
+    verify(len(archived_pick) == 1 and archived_pick[0]["status"] == "Archiviert" and archived_pick[0]["statusVariant"] == "default"
+           and archived_pick[0]["subtitle"].startswith("Auslaufdatum 30.06.2027 · "), "Archived item with end date is not marked: " + str(archived_pick))
+    verify(all({"id", "sku", "title", "subtitle"} <= set(entry) for entry in picked.values()), "The picker answer lost its fields")
+    sql(f"INSERT INTO contact (contactid, catid, name1, clientid, deleted) VALUES (9101, 0, 'Picker Kunde', {client_id}, 0)")
+    customer = int(sql("SELECT MAX(id) FROM contact"))
+    sql(f"INSERT INTO quote (quoteid, title, contactid, state, templateid, language, currency, clientid, deleted) VALUES (0, 'Picker Angebot', 9101, 100, 0, 'de_DE', 'EUR', {client_id}, 0)")
+    quote = int(sql("SELECT MAX(id) FROM quote"))
     checks += 1
 
     # A brand or series still used by an item stays; an unused brand can be deleted.
@@ -489,6 +507,38 @@ try:
                 verify(not driver.execute("return window.dwTestErrors"), "The second bulk edit raised errors")
                 driver.execute("modalWindowClose(true);")
             checks += 1
+        # Choosing an item in a quote: the status shows as a badge in the list, and a marked item is still taken over.
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/sales/quote/edit/id/{quote}")
+            driver.wait("return document.readyState === 'complete'", 10)
+            verify(driver.execute("var tab = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === 'Positionen'); if (tab) tab.click(); return !!tab;"), "The quote has no positions tab")
+            # The positions load after the tab opens and replace the toolbar; the search starts once nothing is pending.
+            driver.wait("var input = document.querySelector('input.autocomplete--position'); return !!input && !!input.offsetParent && jQuery.active === 0", 15)
+            before = int(sql(f"SELECT COUNT(*) FROM quotepos WHERE parentid = {quote} AND deleted = 0"))
+            driver.execute("var input = document.querySelector('input.autocomplete--position'); input.scrollIntoView({block: 'center'}); input.focus(); input.value = 'Picker'; input.dispatchEvent(new Event('input', {bubbles: true}));")
+            driver.wait("return document.querySelectorAll('.autocomplete__item').length === 3", 10)
+            picker = driver.execute("""var list = document.querySelector('.autocomplete__list'), box = list.getBoundingClientRect();
+                return {items: [...list.querySelectorAll('.autocomplete__item')].map(i => ({label: i.querySelector('.autocomplete__label').innerText.trim(),
+                    badge: (i.querySelector('.autocomplete__label .dw-badge') || {}).className || '', subtitle: (i.querySelector('.autocomplete__subtitle') || {}).innerText || ''})),
+                    left: box.left, right: box.right, width: innerWidth, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors};""")
+            labels = {entry["label"].split(" · ")[0]: entry for entry in picker["items"]}
+            verify(labels.get("PK-1", {}).get("badge") == "" and labels["PK-1"]["subtitle"].strip() and "Auslaufdatum" not in labels["PK-1"]["subtitle"]
+                   and labels.get("PK-2", {}).get("badge") == "dw-badge dw-badge--warning" and labels["PK-2"]["label"].endswith("Auslaufend")
+                   and labels.get("PK-3", {}).get("badge") == "dw-badge dw-badge--warning" and labels["PK-3"]["label"].endswith("In Entwicklung"), f"Picker at {width}px: {picker}")
+            verify(picker["left"] >= 0 and picker["right"] <= picker["width"] + 1 and picker["overflow"] <= 1 and not picker["errors"], f"Picker layout at {width}px: {picker}")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                (shots / f"picker-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            driver.execute("[...document.querySelectorAll('.autocomplete__item')].find(i => i.innerText.includes('PK-2')).click();")
+            for _ in range(100):
+                if int(sql(f"SELECT COUNT(*) FROM quotepos WHERE parentid = {quote} AND deleted = 0")) > before:
+                    break
+                time.sleep(0.1)
+            verify(int(sql(f"SELECT COUNT(*) FROM quotepos WHERE parentid = {quote} AND deleted = 0")) == before + 1
+                   and sql(f"SELECT sku FROM quotepos WHERE parentid = {quote} AND deleted = 0 ORDER BY id DESC LIMIT 1") == "PK-2", f"The phasing out item was not taken over at {width}px")
+            verify(not driver.execute("return window.dwTestErrors;"), f"Script errors after choosing at {width}px")
+            checks += 1
     finally:
         driver.close()
 finally:
@@ -502,4 +552,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP brand, series, product status, history, filter, bulk edit, deletion and DE desktop/mobile layout checks")
+print(f"PASS: {checks} real HTTP brand, series, product status, item picker, history, filter, bulk edit, deletion and DE desktop/mobile layout checks")
