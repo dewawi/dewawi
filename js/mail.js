@@ -267,7 +267,10 @@ $(function () {
 		// The start view's messages to tidy up go once none is left.
 		var $groups = $item.closest('[data-mail-groups]');
 		if ($groups.length && !$groups.find(items).not('[hidden]').length) $groups.prop('hidden', true);
-		if ($next.length) focusIn($next);
+		if ($next.length) return focusIn($next);
+		// With nothing left the focus goes to the heading of the section, or of the list once the section is gone.
+		var $head = $item.closest('section').not('[hidden]').find('.dw-mail-section-title').first();
+		($head.length ? $head : $('.dw-mail-title').first()).attr('tabindex', '-1').trigger('focus');
 	};
 	// Waits for a move that waits for a retrieval (a limited number of times); reading the outcome changes nothing.
 	var follow = function (job, place, done, round) {
@@ -305,6 +308,62 @@ $(function () {
 				.fail(function (xhr) { $undo.prop('disabled', false); toast('error', (xhr.responseJSON && xhr.responseJSON.message) || $toasts.data('label-failed'), result.job); });
 		}).insertBefore($toast.find('.dw-mail-toast__close'));
 	};
+	// Answering in the unfolded row (Mail_IndexController::replyAction()): only the text, the chosen follow-up, its day and,
+	// when the server could not tell, with whom we wait are sent. The buttons stay locked until the answer is there; a
+	// refusal names its reason at the field and keeps the text. Once sent the row closes, its outcome stays as a notice with
+	// the way to the attempt; a message marked done leaves the list.
+	var growReply = function (area) {
+		area.style.height = 'auto';
+		var line = parseFloat(window.getComputedStyle(area).lineHeight) || 20;
+		area.style.height = Math.min(area.scrollHeight + 2, line * 12 + 16) + 'px';
+	};
+	$(document).on('input', '[data-mail-reply-text]', function () { growReply(this); $(this.form).find('[data-mail-reply-error]').prop('hidden', true).empty(); });
+	$(document).on('click', '[data-mail-fill-date]', function () {
+		var value = this.getAttribute('data-mail-fill-date');
+		if (/^\d{4}-\d{2}-\d{2}$/.test(value)) $(this).closest('form').find('[data-mail-reply-day]').val(value).trigger('focus');
+	});
+	$(document).on('click', 'form[data-mail-reply] button[name=after]', function () { $(this.form).data('after', this.value); });
+	$(document).on('submit', 'form[data-mail-reply]', function (event) {
+		var $form = $(this), after = $form.data('after');
+		if (!after) return;
+		event.preventDefault();
+		if ($form.data('sending')) return;
+		var $error = $form.find('[data-mail-reply-error]'), $status = $form.find('[data-mail-reply-status]'), $buttons = $form.find('button[name=after]');
+		var refuse = function (text, field, editor) {
+			$error.empty().text(text).prop('hidden', false);
+			if (editor && /^\/(?![\/\\])/.test(editor)) $error.append(' ', $('<a>').attr('href', editor).text($form.attr('data-label-editor')));
+			var $field = field === 'waitingon' ? $form.find('[data-mail-reply-waitingon]') : (field === 'day' ? $form.find('[data-mail-reply-day]') : $form.find('[data-mail-reply-text]'));
+			$field.trigger('focus');
+		};
+		var $waitingon = $form.find('[data-mail-reply-waitingon]');
+		if (after === 'wait' && $waitingon.length && !$waitingon.val()) return refuse($form.attr('data-label-waitingon'), 'waitingon');
+		$form.data('sending', true);
+		$buttons.prop('disabled', true);
+		$error.prop('hidden', true).empty();
+		$status.text($form.attr('data-label-sending'));
+		var $holder = $form.closest('tr.dw-mail-list__expanded'), $row = $('tr[data-mail-row="' + $holder.attr('data-mail-expanded-row') + '"]');
+		$.ajax({ url: $form.attr('action'), type: 'POST', dataType: 'json', data: $form.serialize() + '&after=' + encodeURIComponent(after), timeout: 90000, dewawiBackground: true })
+			.done(function (result) {
+				if (!result.ok) {
+					$form.removeData('sending');
+					$buttons.prop('disabled', false);
+					$status.empty();
+					return refuse(result.message, result.field, result.editor);
+				}
+				var $toast = toast(result.state === 'open' ? 'changed' : 'done', result.message);
+				if (result.view && /^\/(?![\/\\])/.test(result.view)) $('<a>').attr('href', result.view).text($form.attr('data-label-view')).insertBefore($toast.find('.dw-mail-toast__close'));
+				$holder.remove();
+				var $toggle = $row.find('[data-mail-expand]');
+				expandLabel($toggle, false);
+				if (result.state === 'done') leave($row); else $toggle.trigger('focus');
+			})
+			.fail(function (xhr) {
+				$form.removeData('sending');
+				$buttons.prop('disabled', false);
+				$status.empty();
+				refuse((xhr.responseJSON && xhr.responseJSON.message) || $form.attr('data-label-failed'));
+			});
+	});
 	$(document).on('click', 'form[data-mail-act-form] button[name=target]', function () { $(this.form).data('target', this); });
 	$(document).on('submit', 'form[data-mail-act-form]', function (event) {
 		var $form = $(this), $row = $form.closest(items), button = $form.data('target');

@@ -686,6 +686,49 @@ as in use, so a change of the list only shows the notice *Aktualisieren*
 a change. If the fragment cannot be loaded, the row shows a notice with a link
 to the message page.
 
+### Answering in the list
+
+Below an unfolded message the user can answer it at once, when exactly one
+sender may be used for it (shared mailbox: its sender with the send
+permission; personal mailbox: its sender). With several usable senders the
+row offers *Im Editor öffnen*, which never picks one; an open own reply draft
+is offered as *Ihr Antwortentwurf vom … – fortsetzen* and never overwritten.
+Readers without the send permission see no reply.
+
+The row names recipient and sender (*An … · Von …*) and has one text field;
+recipients, sender, subject and the quoted original are the reply the editor
+would prepare (Reply-To before From, no attachments) and cannot be changed
+here: *Im Editor öffnen* does that. A recipient who appears nowhere in the
+conversation (From, To, Cc) is named in a warning line, with the quote that
+goes along. Three actions, without confirmation:
+
+- *Senden und erledigen* marks the message done (personal mailbox) or
+  finishes it (shared mailbox, with the edit permission);
+- *Senden und warten bis* sets the matter to waiting and the team's
+  follow-up to the chosen day, by default three working days (Monday to
+  Friday) later. With whom we wait comes from the matter, from the tenant's
+  own addresses (internal) or from the roles of the one contact of the
+  address (supplier, customer or prospect); when that is not certain the user
+  chooses it (*Wir warten auf*), nothing is guessed. A deadline the AI read
+  appears as *KI: … übernehmen* and only fills the date;
+- *Nur senden* changes nothing else.
+
+Only the actions the user may take are offered. The request
+(`mail/index/reply`, POST with the CSRF token) carries the text, the action
+and the revisions the row showed; fields for recipients, sender, subject or
+files are ignored. It is bound to what the row showed (sender, recipients,
+subject, the original and the messages of its conversation): when any of it
+changed, or the action would be refused (no permission, a changed state, no
+counterpart, an invalid day), nothing is sent and the row says why, with the
+text kept. Otherwise the reply is stored as a draft and sent through the one
+way of sending (`Mail_Service_Send::send()`), with the same checks as in the
+editor (answered meanwhile, a colleague responsible). The follow-up is taken
+only when every recipient accepted the message; if it fails then, the reply
+stays sent and the message open, with the reason. A repeated request finds
+the same draft and attempt and sends nothing again. The row closes with the
+notice *Gesendet an … · Versand ansehen*; a message marked done leaves the
+list.
+
 ### Read state synchronization (E1C.1)
 
 | | Personal mailbox (`type = personal`) | Shared mailbox |

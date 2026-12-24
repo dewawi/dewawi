@@ -72,33 +72,114 @@ class Mail_Service_Follow
 			'deadline' => $value === 'auto' ? ['deadlineset' => 0, 'deadline' => null] : ['deadlineset' => 1, 'deadline' => $value === 'none' ? null : $this->day($value, false)],
 			'followup' => ['followup' => $this->followup($value)],
 		};
-		$owner = $private ? $this->userId : 0;
+		// The private reminder needs no revision: only its user changes it.
+		$changed = $this->store($message, $private ? $this->userId : 0, $values, $private ? null : $revision, [$op => match ($op) {
+			'need' => $values['need'] === null ? 'auto' : $values['need'] . ($values['waitingon'] !== null ? '.' . $values['waitingon'] : ''),
+			'deadline' => $values['deadlineset'] ? ($values['deadline'] ?? 'none') : 'auto',
+			'followup' => $values['followup'] ?? 'none',
+		}]);
+		return $changed ? 'follow_' . $op : 'follow_unchanged';
+	}
+
+	/**
+	 * Waiting for an answer after a reply (Mail_IndexController::replyAction()): with whom we wait and the team's follow-up
+	 * day, as one change of the matter bound to the revision the list showed, with both entries in its history.
+	 * check() is the same test without a change, before the reply is sent.
+	 * @throws RuntimeException 404 (invalid values), 403 (no permission), 409 (changed meanwhile)
+	 */
+	public function wait(array $message, string $waitingon, string $day, int $revision): void
+	{
+		$values = $this->waiting($message, $waitingon, $day);
+		$this->store($message, 0, $values, $revision, ['need' => 'waiting.' . $values['waitingon'], 'followup' => $values['followup']]);
+	}
+
+	public function check(array $message, string $waitingon, string $day, int $revision): void
+	{
+		$this->waiting($message, $waitingon, $day);
+		$current = $this->db->fetchOne('SELECT revision FROM mailfollow WHERE clientid = ? AND mailmessageid = ? AND userid = 0', [$this->clientId, (int)$message['id']]);
+		if ((int)$current !== $revision) throw new RuntimeException('MAIL_FOLLOW_CONFLICT', 409);
+	}
+
+	/** The day a number of working days (Monday to Friday) after today, as the list proposes waiting for an answer. */
+	public function workdays(int $days): string
+	{
+		$day = $this->today();
+		while ($days > 0) { $day = $day->modify('+1 day'); if ((int)$day->format('N') <= 5) $days--; }
+		return $day->format('Y-m-d');
+	}
+
+	/** The revision of the matter (0 without one) and with whom it waits, as the list offers waiting after a reply. */
+	public function matter(array $message): array
+	{
+		$row = $this->db->fetchRow('SELECT revision, need, waitingon FROM mailfollow WHERE clientid = ? AND mailmessageid = ? AND userid = 0', [$this->clientId, (int)$message['id']]);
+		return ['revision' => (int)($row['revision'] ?? 0), 'waitingon' => ($row['need'] ?? null) === 'waiting' ? $row['waitingon'] : null, 'canedit' => $this->editor($message)];
+	}
+
+	/**
+	 * With whom we wait after a reply to these addresses, when it is certain: what the matter already waits for; internal
+	 * when every address is one of the tenant's users or mailboxes; otherwise the roles of the one contact each address
+	 * belongs to (Mail_Service_Links::matches(), within the contact tenant and the view permission): supplier for
+	 * suppliers only, customer for customers and prospects without the supplier role. Null when it is not certain.
+	 */
+	public function counterpart(array $message, array $addresses): ?string
+	{
+		$waiting = $this->matter($message)['waitingon'];
+		if ($waiting !== null) return $waiting;
+		if (!$addresses) return null;
+		$own = array_map('strtolower', array_merge($this->db->fetchCol('SELECT email FROM user WHERE clientid = ? AND deleted = 0', [$this->clientId]),
+			$this->db->fetchCol('SELECT address FROM mailbox WHERE clientid = ? AND deleted = 0', [$this->clientId]), $this->db->fetchCol("SELECT sendaddress FROM mailbox WHERE clientid = ? AND deleted = 0 AND sendaddress <> ''", [$this->clientId])));
+		if (!array_diff($addresses, $own)) return 'internal';
+		try { $links = new Mail_Service_Links($this->db); } catch (RuntimeException $exception) { return null; }
+		$matches = $links->matches(array_fill_keys($addresses, 'to'));
+		$found = null;
+		foreach ($addresses as $address) {
+			$contacts = array_values(array_unique(array_map(static fn(array $row) => (int)$row['contact'], $matches[$address] ?? [])));
+			if (count($contacts) !== 1) return null;
+			$roles = $this->db->fetchCol('SELECT role FROM contactrole WHERE clientid = ? AND parentid = ? AND deleted = 0', [$links->owner('contact'), $contacts[0]]);
+			$customer = (bool)array_intersect($roles, ['customer', 'prospect']);
+			$supplier = in_array('supplier', $roles, true);
+			$role = $supplier && !$customer ? 'supplier' : ($customer && !$supplier ? 'customer' : null);
+			if ($role === null || ($found !== null && $found !== $role)) return null;
+			$found = $role;
+		}
+		return $found;
+	}
+
+	// The values of waiting after a reply, for an editor of the matter: a counterpart and a follow-up day from today on.
+	private function waiting(array $message, string $waitingon, string $day): array
+	{
+		if (!$this->editor($message)) throw new RuntimeException('MAIL_DENIED', 403);
+		if (!in_array($waitingon, self::WAITING, true)) throw new RuntimeException('MAIL_FOLLOW_WAITINGON', 404);
+		return ['need' => 'waiting', 'waitingon' => $waitingon, 'followup' => $this->day($day, true)];
+	}
+
+	/**
+	 * Stores values of the matter (userid 0, bound to $revision) or of a private reminder (its user, without revision) with
+	 * one history entry per action. @return bool false when nothing changed
+	 */
+	private function store(array $message, int $owner, array $values, ?int $revision, array $logs): bool
+	{
 		$this->db->beginTransaction();
 		try {
 			$row = $this->db->fetchRow('SELECT id, revision, need, waitingon, deadlineset, deadline, followup FROM mailfollow WHERE clientid = ? AND mailmessageid = ? AND userid = ? FOR UPDATE',
 				[$this->clientId, (int)$message['id'], $owner]) ?: null;
-			// The private reminder needs no revision: only its user changes it.
-			if (!$private && (int)($row['revision'] ?? 0) !== $revision) throw new RuntimeException('MAIL_FOLLOW_CONFLICT', 409);
+			if ($revision !== null && (int)($row['revision'] ?? 0) !== $revision) throw new RuntimeException('MAIL_FOLLOW_CONFLICT', 409);
 			$stamp = ['changedby' => $this->userId, 'changed' => gmdate('Y-m-d H:i:s')];
 			if ($row) {
-				if (array_intersect_assoc(array_map('strval', $values), array_map('strval', array_intersect_key($row, $values))) == array_map('strval', $values)) { $this->db->commit(); return 'follow_unchanged'; }
+				if (array_intersect_assoc(array_map('strval', $values), array_map('strval', array_intersect_key($row, $values))) == array_map('strval', $values)) { $this->db->commit(); return false; }
 				$this->db->update('mailfollow', $values + $stamp + ['revision' => new Zend_Db_Expr('revision + 1')], ['id = ?' => (int)$row['id']]);
 			} else {
 				try {
 					$this->db->insert('mailfollow', $values + $stamp + ['clientid' => $this->clientId, 'mailboxid' => (int)$message['mailboxid'], 'mailmessageid' => (int)$message['id'], 'userid' => $owner, 'revision' => 1]);
 				} catch (Zend_Db_Statement_Exception $exception) { throw new RuntimeException('MAIL_FOLLOW_CONFLICT', 409); }
 			}
-			$this->log($message, $owner, $op, match ($op) {
-				'need' => $values['need'] === null ? 'auto' : $values['need'] . ($values['waitingon'] !== null ? '.' . $values['waitingon'] : ''),
-				'deadline' => $values['deadlineset'] ? ($values['deadline'] ?? 'none') : 'auto',
-				'followup' => $values['followup'] ?? 'none',
-			});
+			foreach ($logs as $action => $value) $this->log($message, $owner, $action, $value);
 			$this->db->commit();
 		} catch (Throwable $exception) {
 			if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
 			throw $exception;
 		}
-		return 'follow_' . $op;
+		return true;
 	}
 
 	/** Records a change of a message's matter or processing state (fixed codes only) for its history. */

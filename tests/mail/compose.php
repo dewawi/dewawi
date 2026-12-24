@@ -977,6 +977,28 @@ check(fails(fn() => $sender(503)->file((int)$sentFile['id'], 1)) === 'MAIL_ORIGI
 file_put_contents($path, $original);
 check($storage() === $filesBefore, 'Read from the one stored message, no second file storage');
 
+// A reply from the list (Mail_Service_Compose::quick(), P3): only with exactly one usable sender, which is never chosen for
+// the author; bound to sender, recipients, subject, the original and its conversation; nothing is stored.
+$listed = $message($team, ['subject' => 'Antwort aus der Liste', 'messageid' => 'list@kunde.test', 'fromaddress' => 'liste@kunde.test', 'replyto' => $addr('neu@kunde.test')]);
+$c = $compose(503);
+$drafts = (int)$db->fetchOne('SELECT COUNT(*) FROM maildraft');
+$quick = $c->quick($c->source($listed), []);
+check($quick['state'] === 'ready' && $quick['to'] === ['neu@kunde.test'] && $quick['newcomers'] === ['neu@kunde.test'] && preg_match('/^[0-9a-f]{64}$/D', $quick['bound'])
+	&& $quick['values']['identity'] === 'mailbox:' . $team && str_starts_with($quick['values']['body'], '<p></p>') && (int)$db->fetchOne('SELECT COUNT(*) FROM maildraft') === $drafts, 'A reply from the list: one sender, Reply-To named as new, nothing stored');
+check($c->quick($c->source($listed), [['id' => 99, 'fromaddress' => 'neu@kunde.test']])['bound'] !== $quick['bound'] && $c->quick($c->source($listed), [['id' => 99, 'fromaddress' => 'neu@kunde.test']])['newcomers'] === [],
+	'A further entry of the conversation changes the binding; a known address is not new');
+$two = new class extends Mail_Service_Compose {
+	public function allowed(string $kind, ?array $source): array { return [...parent::allowed($kind, $source), ['key' => 'user', 'mailboxid' => null, 'address' => 'zweite@firma.test', 'name' => 'Zweite', 'signature' => '', 'problem' => null, 'conflict' => null]]; }
+};
+check($two->quick($c->source($listed), [])['state'] === 'editor', 'Two usable senders: only the editor answers, no sender is chosen');
+check($compose(504)->quick($compose(504)->source($listed), [])['state'] === 'none', 'A reader without the send permission gets no reply in the list');
+check(Mail_Service_Compose::replyText("<b>Hallo</b> & <script>x</script>\r\nBcc: chef@evil.test\0\x01\r\n\r\n\r\nGruß\t!") === '<p>&lt;b&gt;Hallo&lt;/b&gt; &amp; &lt;script&gt;x&lt;/script&gt;<br>Bcc: chef@evil.test</p><p>Gruß' . "\t" . '!</p>'
+	&& fails(fn() => Mail_Service_Compose::replyText(" \x01\r\n ")) === 'MAIL_REPLY_TEXT_EMPTY' && fails(fn() => Mail_Service_Compose::replyText("a\xff")) === 'MAIL_COMPOSE_INVALID'
+	&& fails(fn() => Mail_Service_Compose::replyText(str_repeat('a', Mail_Service_Compose::MAX_BODY))) === 'MAIL_COMPOSE_BODY_TOO_LONG', 'The text escaped, line breaks normalized, control characters removed, its length limited');
+$open = $c->save(0, 0, ['kind' => 'reply', 'sourceid' => $listed] + $c->prefill('reply', $listed));
+check($c->quick($c->source($listed), [])['state'] === 'draft' && (int)$c->quick($c->source($listed), [])['draft']['id'] === $open['id'], 'An open reply draft is continued in the editor, never overwritten');
+$db->delete('maildraft', ['id = ?' => $open['id']]);
+
 // Nothing of a password, ciphertext or private content reached a log or output of these checks.
 $server = smtpControl(['op' => 'state']);
 foreach ($secrets as $secret) check(!str_contains(json_encode($server['log']), $secret), 'SMTP log without secrets');

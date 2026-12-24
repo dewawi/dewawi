@@ -256,6 +256,50 @@ class Mail_Service_Compose
 		return $values;
 	}
 
+	/**
+	 * A reply written in the list (Mail_IndexController::replyAction()) to a received message: exactly what prefill()
+	 * gives for a reply (sender, recipients, subject, the quoted original, no attachments), the author's text in front of
+	 * the signature. Only with one usable sender, which is never chosen for the author, and without an open reply draft
+	 * of the author, which is continued in the editor and never overwritten. bound binds what the list showed: sender,
+	 * recipients, subject, the content of the original and the conversation as it was; newcomers are recipients who
+	 * appear nowhere in it (From, To, Cc). Nothing is stored here.
+	 * @return array{state: string, draft?: array, values?: array, bound?: string, to?: list<string>, newcomers?: list<string>, identity?: array}
+	 *   state ready, draft (an open reply draft of the author), editor (only the editor can answer it) or none (no usable sender)
+	 */
+	public function quick(array $source, array $thread): array
+	{
+		$draft = $this->db->fetchRow("SELECT id, modified FROM maildraft WHERE clientid = ? AND userid = ? AND sourceid = ? AND kind IN ('reply', 'replyall') AND state = 'open' ORDER BY modified DESC, id DESC LIMIT 1",
+			[$this->clientId, $this->userId, (int)$source['id']]);
+		if ($draft) return ['state' => 'draft', 'draft' => $draft];
+		$identities = array_values(array_filter($this->allowed('reply', $source), fn(array $identity) => $identity['problem'] === null));
+		if (!$identities) return ['state' => 'none'];
+		if (count($identities) !== 1 || in_array(strtolower((string)$source['fromaddress']), $this->own($source), true)) return ['state' => 'editor'];
+		$values = $this->prefill('reply', (int)$source['id'], $identities[0]['key']);
+		[$to] = self::addresses($values['recipients']);
+		if (!$to || !str_starts_with($values['body'], '<p></p>')) return ['state' => 'editor'];
+		$known = [strtolower((string)$source['fromaddress'])];
+		foreach (['recipients', 'cc'] as $field) foreach ($source[$field] as $item) $known[] = strtolower((string)$item['address']);
+		foreach ($thread as $row) $known[] = strtolower((string)$row['fromaddress']);
+		$bound = hash('sha256', json_encode([$this->clientId, $this->userId, (int)$source['id'], (string)$source['rawsha256'], $values['identity'], $values['recipients'], $values['cc'], $values['subject'],
+			hash('sha256', $values['body']), array_map('intval', array_column($thread, 'id'))], JSON_THROW_ON_ERROR));
+		return ['state' => 'ready', 'values' => $values, 'bound' => $bound, 'to' => $to, 'newcomers' => array_values(array_diff($to, $known)),
+			'identity' => ['address' => $identities[0]['address'], 'name' => $identities[0]['name']]];
+	}
+
+	/**
+	 * The author's plain text of a reply from the list as the first paragraphs of its content: line breaks normalized,
+	 * control characters other than tab and line break removed, everything escaped (never markup or headers).
+	 */
+	public static function replyText(string $text): string
+	{
+		if (!preg_match('//u', $text)) throw new DomainException('MAIL_COMPOSE_INVALID');
+		$text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u', '', str_replace(["\r\n", "\r"], "\n", $text)));
+		if ($text === '') throw new DomainException('MAIL_REPLY_TEXT_EMPTY');
+		$html = implode('', array_map(static fn(string $part) => '<p>' . str_replace("\n", '<br>', htmlspecialchars($part, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) . '</p>', preg_split('/\n{2,}/', $text)));
+		if (strlen($html) > self::MAX_BODY) throw new DomainException('MAIL_COMPOSE_BODY_TOO_LONG');
+		return $html;
+	}
+
 	// The signature once, marked so that a change of the sender replaces it instead of adding a second one.
 	public static function signature(string $signature): string
 	{
@@ -416,6 +460,12 @@ class Mail_Service_Compose
 
 	/** A new key for one message begun in the editor (the form's hidden field `token`). */
 	public static function token(): string { return bin2hex(random_bytes(16)); }
+
+	/** Whether the message of this editor token was closed already (sent or discarded): a repeated request is answered with it. */
+	public function closed(string $token): bool
+	{
+		return (bool)$this->db->fetchOne("SELECT 1 FROM maildraft WHERE clientid = ? AND userid = ? AND token = ? AND state <> 'open'", [$this->clientId, $this->userId, $token]);
+	}
 
 	/**
 	 * The draft of a message begun in one editor (its token) for a request that does not know the draft's id yet: the

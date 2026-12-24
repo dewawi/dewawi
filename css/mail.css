@@ -505,11 +505,27 @@
 .dw-mail-expand__files, .dw-mail-expand__history ol { margin: 0; padding-left: var(--dw-space-4); overflow-wrap: anywhere; }
 .dw-mail-expand__history { display: grid; gap: var(--dw-space-1); padding-top: var(--dw-space-2); border-top: 1px solid var(--dw-color-border); }
 .dw-mail-expand__title { margin: 0; font-size: var(--dw-font-size-sm); }
+.dw-mail-reply { display: grid; gap: var(--dw-space-2); padding-top: var(--dw-space-2); border-top: 1px solid var(--dw-color-border); }
+.dw-mail-reply > * { margin: 0; }
+.dw-mail-reply__label { font-weight: 600; }
+.dw-mail-reply__text { width: 100%; min-height: 6.5em; resize: vertical; font-size: var(--dw-font-size-md); line-height: 1.5; }
+.dw-mail-reply__error { color: var(--dw-color-danger-text); }
+.dw-mail-reply__newcomer strong { overflow-wrap: anywhere; }
+.dw-mail-reply__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); }
+.dw-mail-reply__wait { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2); }
+.dw-mail-reply__day { width: auto; }
+.dw-mail-reply__waitingon { width: auto; }
+.dw-mail-reply__aiday { color: var(--dw-color-text-muted); }
+.dw-mail-reply__draft, .dw-mail-reply__editor { font-size: var(--dw-font-size-sm); }
+.dw-mail-reply__status:empty { display: none; }
 
 @media (max-width: 767px) {
 	.dw-mail-expand-toggle { min-height: 44px; }
 	.dw-table.dw-mail-list tr.dw-mail-list__expanded { padding: 0; }
 	.dw-table.dw-mail-list tr.dw-mail-list__expanded > td { padding: var(--dw-space-3); }
+	.dw-mail-reply__actions, .dw-mail-reply__wait { display: grid; grid-template-columns: 1fr; align-items: stretch; }
+	.dw-mail-reply__actions .dw-btn, .dw-mail-reply__day, .dw-mail-reply__waitingon { width: 100%; min-height: 44px; }
+	.dw-mail-reply__editor { display: flex; align-items: center; min-height: 44px; }
 }
 .dw-mail-peek.is-above { top: auto; bottom: 100%; }
 

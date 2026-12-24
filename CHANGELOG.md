@@ -109,6 +109,10 @@ ersten Migration eröffnet.
   archivieren, als Spam markieren oder in den Papierkorb verschieben, über alle Postfächer mit Berechtigung zum
   Verschieben; Nachrichten anderer Postfächer bleiben und werden genannt. *Rückgängig machen* holt alle zurück
   ([E-Mail-Posteingang](docs/mail-inbox.md#archivieren-spam-und-papierkorb-e43)).
+- E-Mail-Posteingang: Eine aufgeklappte Nachricht lässt sich direkt in der Liste beantworten: *Senden und
+  erledigen*, *Senden und warten bis* (Wiedervorlage nach drei Werktagen, änderbar) oder *Nur senden*. Empfänger,
+  Absender und Betreff sind die der normalen Antwort; neue Empfänger werden genannt. Würde die Folgeaktion
+  abgelehnt, wird nichts gesendet ([E-Mail-Posteingang](docs/mail-inbox.md#answering-in-the-list)).
 - Artikelliste: Ein neuer Filter *Hersteller* schränkt die Liste wie Marke, Baureihe und Status ein. Die Auswahl
   „ausgewählte Artikel“ bzw. „alle Treffer des Filters“ wird für Sammelbearbeitung und Produktdatenexport auf dem
   Server mit derselben Filterlogik neu ermittelt, einschließlich Unterkategorien, nur im eigenen Mandanten.

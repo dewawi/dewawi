@@ -577,13 +577,138 @@ class Mail_IndexController extends Zend_Controller_Action
 			$thread = $this->inbox()->thread($message);
 			$history = array_slice(array_values(array_filter($thread, static fn(array $row) => (int)$row['id'] !== (int)$message['id'])), -2);
 			try { $suggested = (new Mail_Service_Suggest())->available($message); } catch (RuntimeException $exception) { $suggested = false; }
+			$context = $this->home($message, $this->context($this->getRequest()->getQuery()));
 			$this->view->assign(['message' => $message, 'text' => mb_substr($text, 0, self::EXPAND_TEXT, 'UTF-8'), 'cut' => mb_strlen($text, 'UTF-8') > self::EXPAND_TEXT, 'zone' => $this->zone(),
-				'context' => $this->home($message, $this->context($this->getRequest()->getQuery())), 'unverified' => $this->inbox()->unverifiedAttachments($message), 'history' => $history,
-				'lines' => $this->inbox()->previews(array_column($history, 'id')), 'thread' => count($thread), 'suggested' => $suggested]);
+				'context' => $context, 'unverified' => $this->inbox()->unverifiedAttachments($message), 'history' => $history,
+				'lines' => $this->inbox()->previews(array_column($history, 'id')), 'thread' => count($thread), 'suggested' => $suggested, 'reply' => $this->quick($message, $thread)]);
 			$this->_helper->viewRenderer->setNoRender(true);
 			$this->_helper->layout->disableLayout();
 			$this->getResponse()->setBody($this->view->render('index/expand.phtml'));
 		} catch (Throwable $exception) { $this->failure($exception); }
+	}
+
+	/**
+	 * What the unfolded message offers for answering it in the list (Mail_Service_Compose::quick()): the reply with what it
+	 * is bound to, a fresh editor token (only a random value: nothing is stored before the reply is sent), the follow-ups
+	 * the user may take now (done, waiting with the counterpart when it is certain and the day: +3 working days, the AI's
+	 * day as a proposal while its hints are shown), or the open draft, or null when only the editor can answer it.
+	 */
+	private function quick(array $message, array $thread): ?array
+	{
+		try {
+			$compose = new Mail_Service_Compose();
+			$quick = $compose->quick($compose->source((int)$message['id']), $thread);
+		} catch (RuntimeException $exception) { return null; }
+		if ($quick['state'] !== 'ready') return $quick;
+		$follow = new Mail_Service_Follow($this->zone());
+		$matter = $follow->matter($message);
+		$state = $follow->state($message);
+		$today = $follow->today()->format('Y-m-d');
+		$ai = $state['ai'] !== null && $state['ai']['duedate'] !== null && $state['ai']['duedate'] >= $today ? (string)$state['ai']['duedate'] : null;
+		return $quick + ['token' => Mail_Service_Compose::token(), 'seen' => $compose->latest((int)$message['id']), 'done' => $this->inbox()->finishable($message, (int)$message['workrevision']),
+			'workrevision' => (int)$message['workrevision'], 'wait' => $matter['canedit'], 'followrevision' => $matter['revision'], 'waitingon' => $matter['canedit'] ? $follow->counterpart($message, $quick['to']) : null,
+			'day' => $follow->workdays(3), 'today' => $today, 'aiday' => $ai];
+	}
+
+	/**
+	 * Answers a message from its unfolded row (Mail_Service_Compose::quick()): the author's text in front of the reply
+	 * the row showed, bound to it (bound: sender, recipients, subject, the original and its conversation; seen: the
+	 * answers known then). Nothing else comes from the form: no recipients, sender, subject or files. The follow-up
+	 * (after: done, wait with waitingon and day, or none) is checked before sending, and nothing is sent when it would be
+	 * refused; the reply is then stored as the draft of the row's editor token and sent through Mail_Service_Send::send(),
+	 * the one way of sending (a repeated request finds that draft and its attempt, and changes nothing more). The follow-up
+	 * is taken only when the message was accepted by every recipient, with the right and revision checked then; when it
+	 * fails the reply stays sent and the message open, with the reason: nothing is ever sent again. A script receives JSON
+	 * (replyJson()), otherwise back to the list.
+	 */
+	public function replyAction()
+	{
+		try {
+			$this->post();
+			$post = $this->getRequest()->getPost();
+			$id = $this->id('id');
+			$string = static fn(string $name): string => is_string($post[$name] ?? null) ? $post[$name] : '';
+			$number = static fn(string $name) => filter_var($post[$name] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 4294967295]]);
+			$after = $string('after');
+			[$seen, $revision] = [$number('seen'), $number($after === 'wait' ? 'followrevision' : 'workrevision')];
+			if (!in_array($after, ['done', 'wait', 'none'], true) || !preg_match(Mail_Service_Compose::TOKEN, $string('token')) || !preg_match('/^[0-9a-f]{64}$/D', $string('bound'))
+				|| $seen === false || ($after !== 'none' && $revision === false)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$message = $this->inbox()->message($id);
+			$context = $this->home($message, $this->context($post));
+			$compose = new Mail_Service_Compose();
+			$quick = $compose->quick($compose->source($id), $this->inbox()->thread($message));
+			if ($quick['state'] !== 'ready' || !hash_equals($quick['bound'], $string('bound'))) return $this->replied($context, $id, 'changed');
+			try { $text = Mail_Service_Compose::replyText($string('text')); }
+			catch (DomainException $exception) { return $this->replied($context, $id, 'refused', ['reason' => $exception->getMessage(), 'field' => 'text']); }
+			$follow = new Mail_Service_Follow($this->zone());
+			$waitingon = '';
+			// The follow-up as it would be taken now: a predictable refusal sends nothing. A repeated request of a message sent
+			// already (a second click, a lost answer) skips it: the follow-up went with the first attempt, which is reported.
+			if (!$compose->closed($string('token'))) try {
+				if ($after === 'done' && !$this->inbox()->finishable($message, (int)$revision)) throw new RuntimeException($message['mailboxtype'] === 'shared' && !(int)$message['canwork'] ? 'MAIL_DENIED' : 'MAIL_WORK_CONFLICT', 409);
+				if ($after === 'wait') {
+					$waitingon = $follow->counterpart($message, $quick['to']) ?? $string('waitingon');
+					$follow->check($message, $waitingon, $string('day'), (int)$revision);
+				}
+			} catch (RuntimeException $exception) {
+				$reason = ['MAIL_FOLLOW_WAITINGON' => 'MAIL_REPLY_WAITINGON', 'MAIL_FOLLOW_DATE' => 'MAIL_REPLY_DAY_INVALID', 'MAIL_DENIED' => 'MAIL_REPLY_FOLLOW_DENIED'][$exception->getMessage()] ?? 'MAIL_REPLY_FOLLOW_CHANGED';
+				return $this->replied($context, $id, 'refused', ['reason' => $reason, 'field' => ['MAIL_REPLY_WAITINGON' => 'waitingon', 'MAIL_REPLY_DAY_INVALID' => 'day'][$reason] ?? null]);
+			}
+			$values = $quick['values'];
+			$values['body'] = $text . substr($values['body'], strlen('<p></p>'));
+			// Text and quotation together may still exceed the length limit: refused before anything is stored.
+			try { $draft = $compose->claim($string('token'), $values + ['seen' => (string)$seen]); }
+			catch (DomainException $exception) { return $this->replied($context, $id, 'refused', ['reason' => $exception->getMessage(), 'field' => 'text']); }
+			// The token's message was sent already with another text, or changed meanwhile: kept as a draft, never sent from here.
+			if ($draft['state'] === 'copy') return $this->replied($context, $id, 'changed', ['draft' => $draft['id']]);
+			try { $send = (new Mail_Service_Send($compose))->send($draft['id'], $draft['revision']); }
+			catch (RuntimeException | DomainException $exception) {
+				if ($exception instanceof RuntimeException && !in_array($exception->getCode(), [409, 410], true)) throw $exception;
+				return $this->replied($context, $id, 'refused', ['reason' => $exception->getMessage(), 'draft' => $draft['id']]);
+			}
+			$result = ['send' => (int)$send['id'], 'to' => implode(', ', $quick['to'])];
+			// A repeated request (the draft was closed with this very state) reports the attempt and takes nothing again.
+			if ($send['state'] !== 'accepted' || $draft['state'] === 'closed') return $this->replied($context, $id, $send['state'] === 'accepted' ? 'sent' : 'open', $result + ['reason' => 'MAIL_REPLY_UNCONFIRMED']);
+			try {
+				if ($after === 'done') $this->inbox()->finish($message, (int)$revision);
+				if ($after === 'wait') $follow->wait($message, $waitingon, $string('day'), (int)$revision);
+			} catch (RuntimeException $exception) {
+				return $this->replied($context, $id, 'open', $result + ['reason' => $exception->getCode() === 403 ? 'MAIL_REPLY_FOLLOW_DENIED' : 'MAIL_REPLY_FOLLOW_CHANGED']);
+			}
+			return $this->replied($context, $id, ['done' => 'done', 'wait' => 'wait', 'none' => 'sent'][$after], $result + ($after === 'wait' ? ['day' => $string('day')] : []));
+		} catch (Exception $exception) {
+			if ($this->getRequest()->isXmlHttpRequest()) return $this->jsonFailure($exception);
+			return $this->failure($exception);
+		}
+	}
+
+	/**
+	 * The outcome of a reply from the list: done, wait or sent (sent and the follow-up taken), open (sent, the message
+	 * stays open: reason), refused or changed (nothing sent; a draft that was stored is opened in the editor).
+	 */
+	private function replied(array $context, int $id, string $state, array $result = []): void
+	{
+		$t = fn(string $key) => $this->view->translate($key);
+		$day = isset($result['day']) ? (new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone()->getName()))
+			->format(new DateTimeImmutable($result['day'], $this->zone())) : '';
+		$text = match ($state) {
+			'done' => sprintf($t('MAIL_REPLY_DONE'), $result['to']),
+			'wait' => sprintf($t('MAIL_REPLY_WAIT'), $result['to'], $day),
+			'sent' => sprintf($t('MAIL_REPLY_SENT'), $result['to']),
+			'open' => sprintf($t('MAIL_REPLY_OPEN'), $result['to']) . ' ' . $t($result['reason']),
+			'changed' => $t('MAIL_REPLY_CHANGED'),
+			// The sending refusals that name it already.
+			default => (in_array($result['reason'], ['MAIL_REPLY_RUNNING', 'MAIL_REPLY_RESPONSIBLE'], true) ? '' : $t('MAIL_REPLY_NOT_SENT') . ' ') . $t($result['reason']),
+		};
+		$url = fn(string $action, array $params) => $this->view->url(['module' => 'mail', 'controller' => 'compose', 'action' => $action] + $params, 'default', true);
+		$view = isset($result['send']) ? $url('view', ['id' => $result['send']]) : null;
+		$editor = isset($result['send']) ? null : (isset($result['draft']) ? $url('edit', ['id' => $result['draft']]) : $url('edit', []) . '?' . http_build_query(['kind' => 'reply', 'source' => $id]));
+		if ($this->getRequest()->isXmlHttpRequest()) {
+			$this->json(['ok' => in_array($state, ['done', 'wait', 'sent', 'open'], true), 'state' => $state, 'message' => $text, 'view' => $view, 'editor' => $editor, 'field' => $result['field'] ?? null]);
+			return;
+		}
+		// Without scripts (the row is unfolded only with them) back to the list, which names the outcome.
+		$this->back(['action' => 'index'] + $context + ['notice' => 'reply_' . $state]);
 	}
 
 	/**
@@ -940,7 +1065,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	private function notice(): ?string
 	{
 		$notice = (string)$this->_getParam('notice', '');
-		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'move_none', 'move_back_part', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all'], true) ? $notice : null;
+		return in_array($notice, ['unread', 'readall', 'folder', 'work_done', 'ai_bulk', 'ai_bulk_none', 'ai_bulk_changed', 'ai_bulk_share', 'ai_bulk_stopped', 'reviewed', 'review_narrowed', 'mark_important', 'mark_keep', 'mark_tidy', 'mark_done', 'mark_clear', 'keep_changed', 'keep_back', 'keep_gone', 'move_none', 'move_back_part', 'move_deleted', 'move_changed', 'move_max', 'move_gone', 'move_mixed', 'ai_select_share', 'ai_select_none', 'ai_select_all', 'reply_done', 'reply_wait', 'reply_sent', 'reply_open', 'reply_changed', 'reply_refused'], true) ? $notice : null;
 	}
 
 	public function messageAction()
@@ -1104,7 +1229,7 @@ class Mail_IndexController extends Zend_Controller_Action
 		// Message content and SQL values stay out of diagnostics.
 		if ($code === 500) error_log('Mail view failed: ' . get_class($exception));
 		$this->getResponse()->setHttpResponseCode($code);
-		if ($code === 405) $this->getResponse()->setHeader('Allow', $this->getRequest()->getActionName() === 'suggest' ? 'GET, HEAD, POST' : (in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'attachmentcheck', 'file'], true) ? 'POST' : 'GET, HEAD'), true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', $this->getRequest()->getActionName() === 'suggest' ? 'GET, HEAD, POST' : (in_array($this->getRequest()->getActionName(), ['read', 'unread', 'readall', 'folder', 'work', 'link', 'contact', 'analyse', 'bulk', 'bulkstop', 'review', 'mark', 'move', 'moveback', 'check', 'follow', 'attachmentcheck', 'file', 'reply'], true) ? 'POST' : 'GET, HEAD'), true);
 		$this->view->mailError = $this->view->translate([403 => 'MAIL_DENIED', 409 => 'MAIL_ATTACHMENT_UNVERIFIED', 500 => $ai ? 'MAIL_AI_REQUEST_FAILED' : 'MAIL_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND');
 		$id = $this->getRequest()->getParam('id');
 		$this->view->mailBack = $ai && $code === 500 && is_scalar($id) && preg_match('/^[1-9]\d{0,9}$/D', (string)$id) ? (int)$id : null;

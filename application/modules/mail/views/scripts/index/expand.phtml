@@ -48,5 +48,46 @@ $files = array_filter($message['attachments'], fn(array $attachment) => !$attach
 		<a href="<?php echo $e($page((int)$message['id'], '#mail-thread')); ?>"><?php echo $e(sprintf($this->translate('MAIL_EXPAND_THREAD'), $this->thread)); ?></a>
 	</section>
 	<?php endif; ?>
+	<?php $reply = $this->reply; $editor = $this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit'], 'default', true) . '?' . http_build_query(['kind' => 'reply', 'source' => (int)$message['id']]); ?>
+	<?php if ($reply && $reply['state'] === 'draft'): ?>
+	<p class="dw-mail-reply__draft"><a href="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'compose', 'action' => 'edit', 'id' => (int)$reply['draft']['id']], 'default', true)); ?>"><?php echo $e(sprintf($this->translate('MAIL_REPLY_DRAFT'), $date($reply['draft']['modified']))); ?></a></p>
+	<?php elseif ($reply && $reply['state'] === 'editor'): ?>
+	<p class="dw-mail-reply__draft"><a href="<?php echo $e($editor); ?>"><?php echo $e($this->translate('MAIL_REPLY_EDITOR')); ?></a></p>
+	<?php elseif ($reply && $reply['state'] === 'ready'): ?>
+	<?php // Answering in the list (Mail_IndexController::replyAction()): only the text comes from here; recipients, sender, subject and quote are the server's, bound by bound. ?>
+	<form class="dw-mail-reply" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'reply'], 'default', true)); ?>" data-mail-reply data-label-sending="<?php echo $e($this->translate('MAIL_REPLY_SENDING')); ?>" data-label-failed="<?php echo $e($this->translate('MAIL_ROW_FAILED')); ?>" data-label-view="<?php echo $e($this->translate('MAIL_REPLY_VIEW')); ?>" data-label-editor="<?php echo $e($this->translate('MAIL_REPLY_EDITOR')); ?>" data-label-waitingon="<?php echo $e($this->translate('MAIL_REPLY_WAITINGON')); ?>">
+		<?php foreach (['id' => (int)$message['id'], 'token' => $reply['token'], 'bound' => $reply['bound'], 'seen' => (int)$reply['seen'], 'workrevision' => (int)$reply['workrevision'], 'followrevision' => (int)$reply['followrevision']] + $this->context as $name => $value): ?>
+		<input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>">
+		<?php endforeach; ?>
+		<p class="dw-mail-reply__people dw-mail-muted"><?php echo $e($this->translate('MAIL_TO')); ?>: <?php echo $e(implode(', ', $reply['to'])); ?> · <?php echo $e($this->translate('MAIL_FROM')); ?>: <?php echo $addresses([$reply['identity']]); ?></p>
+		<label class="dw-mail-reply__label" for="mail-reply-<?php echo (int)$message['id']; ?>"><?php echo $e($this->translate('MAIL_REPLY_TEXT')); ?></label>
+		<textarea class="dw-textarea dw-mail-reply__text" id="mail-reply-<?php echo (int)$message['id']; ?>" name="text" rows="4" required data-mail-reply-text></textarea>
+		<p class="dw-mail-reply__error" role="alert" data-mail-reply-error hidden></p>
+		<?php if ($reply['newcomers']): ?>
+		<?php // Only the addresses are highlighted; the rest of the line is the text around them. ?>
+		<?php [$before, $after] = array_pad(explode('%s', $this->translate('MAIL_REPLY_NEWCOMER'), 2), 2, ''); ?>
+		<p class="dw-alert dw-alert--warning dw-mail-reply__newcomer" role="status"><?php echo $e($before); ?><strong><?php echo $e(implode(', ', $reply['newcomers'])); ?></strong><?php echo $e($after); ?></p>
+		<?php endif; ?>
+		<div class="dw-mail-reply__actions">
+			<?php if ($reply['done']): ?><button class="dw-btn dw-btn--primary" type="submit" name="after" value="done"><?php echo $e($this->translate('MAIL_REPLY_SEND_DONE')); ?></button><?php endif; ?>
+			<?php if ($reply['wait']): ?>
+			<span class="dw-mail-reply__wait">
+				<button class="dw-btn<?php echo $reply['done'] ? '' : ' dw-btn--primary'; ?>" type="submit" name="after" value="wait"><?php echo $e($this->translate('MAIL_REPLY_SEND_WAIT')); ?></button>
+				<input class="dw-input dw-mail-reply__day" type="date" name="day" value="<?php echo $e($reply['day']); ?>" min="<?php echo $e($reply['today']); ?>" aria-label="<?php echo $e($this->translate('MAIL_REPLY_DAY')); ?>" data-mail-reply-day>
+				<?php if ($reply['aiday'] !== null): ?><button class="dw-btn dw-btn--ghost dw-mail-reply__aiday" type="button" data-mail-fill-date="<?php echo $e($reply['aiday']); ?>"><?php echo $e(sprintf($this->translate('MAIL_REPLY_AI_DAY'), (new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), IntlDateFormatter::MEDIUM, IntlDateFormatter::NONE, $this->zone->getName()))->format(new DateTimeImmutable($reply['aiday'], $this->zone)))); ?></button><?php endif; ?>
+				<?php if ($reply['waitingon'] === null): ?>
+				<select class="dw-select dw-mail-reply__waitingon" name="waitingon" aria-label="<?php echo $e($this->translate('MAIL_REPLY_WAITINGON_LABEL')); ?>" data-mail-reply-waitingon>
+					<option value=""><?php echo $e($this->translate('MAIL_REPLY_WAITINGON_LABEL')); ?></option>
+					<?php foreach (Mail_Service_Follow::WAITING as $option): ?><option value="<?php echo $e($option); ?>"><?php echo $e($this->translate('MAIL_REPLY_WAITINGON_' . strtoupper($option))); ?></option><?php endforeach; ?>
+				</select>
+				<?php endif; ?>
+			</span>
+			<?php endif; ?>
+			<button class="dw-btn dw-btn--ghost" type="submit" name="after" value="none"><?php echo $e($this->translate('MAIL_REPLY_SEND')); ?></button>
+			<a class="dw-mail-reply__editor" href="<?php echo $e($editor); ?>"><?php echo $e($this->translate('MAIL_REPLY_EDITOR')); ?></a>
+		</div>
+		<p class="dw-mail-muted dw-mail-reply__status" role="status" data-mail-reply-status></p>
+	</form>
+	<?php endif; ?>
 	<p class="dw-mail-expand__open"><a class="dw-btn dw-btn--ghost" href="<?php echo $e($page((int)$message['id'])); ?>"><?php echo $e($this->translate('MAIL_EXPAND_OPEN')); ?></a></p>
 </div>

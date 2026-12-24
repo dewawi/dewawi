@@ -1205,21 +1205,11 @@ class Mail_Model_Inbox
 	 */
 	public function work(int $id, string $action, int $revision, ?int $target = null): void
 	{
-		if (!in_array($action, self::WORK_ACTIONS, true) || ($action === 'assign') !== ($target !== null)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
-		$me = (string)$this->userId;
-		$free = "(m.workstate IS NULL OR m.workstate = 'open' OR (m.workstate = 'progress' AND (m.workuserid = $me OR NOT " . $this->editor('m.workuserid') . ')))';
-		[$state, $user, $allowed] = match ($action) {
-			'take' => ['progress', $this->userId, "(m.workstate IS NULL OR m.workstate = 'open' OR (m.workstate = 'progress' AND m.workuserid <> $me))"],
-			'done' => ['done', $this->userId, $free],
-			'reopen' => ['open', null, "m.workstate = 'done'"],
-			'release' => ['open', null, "m.workstate = 'progress' AND (m.workuserid = $me OR NOT " . $this->editor('m.workuserid') . ')'],
-			'assign' => ['progress', $target, $free . ' AND ' . $this->editor((string)(int)$target) . ' AND NOT (m.workuserid <=> ' . (int)$target . ')'],
-		};
+		[$state, $user, $where] = $this->workChange($action, $target);
 		$this->db->beginTransaction();
 		try {
 			$changed = $this->db->query('UPDATE mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid'
-				. ' SET m.workstate = ?, m.workuserid = ?, m.workby = ?, m.workchanged = ?, m.workrevision = m.workrevision + 1'
-				. " WHERE m.clientid = ? AND m.id = ? AND m.workrevision = ? AND b.deleted = 0 AND b.type = 'shared' AND " . $this->editor($me) . ' AND ' . $this->visible() . ' AND ' . $allowed,
+				. ' SET m.workstate = ?, m.workuserid = ?, m.workby = ?, m.workchanged = ?, m.workrevision = m.workrevision + 1 WHERE ' . $where,
 				[$state, $user, $this->userId, gmdate('Y-m-d H:i:s'), $this->clientId, $id, $revision])->rowCount();
 			// Taking over, finishing, reopening, releasing and handing over stay traceable in the history of the matter.
 			if ($changed === 1) $this->logChange($id, $action, $action === 'assign' ? (string)$target : null);
@@ -1232,6 +1222,40 @@ class Mail_Model_Inbox
 		$message = $this->message($id);
 		if (!$message['canwork']) throw new RuntimeException('MAIL_DENIED', 403);
 		throw new RuntimeException('MAIL_WORK_CONFLICT', 409);
+	}
+
+	// The new processing state and responsible employee of a work action, with the condition under which the user may take it.
+	private function workChange(string $action, ?int $target): array
+	{
+		if (!in_array($action, self::WORK_ACTIONS, true) || ($action === 'assign') !== ($target !== null)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$me = (string)$this->userId;
+		$free = "(m.workstate IS NULL OR m.workstate = 'open' OR (m.workstate = 'progress' AND (m.workuserid = $me OR NOT " . $this->editor('m.workuserid') . ')))';
+		[$state, $user, $allowed] = match ($action) {
+			'take' => ['progress', $this->userId, "(m.workstate IS NULL OR m.workstate = 'open' OR (m.workstate = 'progress' AND m.workuserid <> $me))"],
+			'done' => ['done', $this->userId, $free],
+			'reopen' => ['open', null, "m.workstate = 'done'"],
+			'release' => ['open', null, "m.workstate = 'progress' AND (m.workuserid = $me OR NOT " . $this->editor('m.workuserid') . ')'],
+			'assign' => ['progress', $target, $free . ' AND ' . $this->editor((string)(int)$target) . ' AND NOT (m.workuserid <=> ' . (int)$target . ')'],
+		};
+		return [$state, $user, "m.clientid = ? AND m.id = ? AND m.workrevision = ? AND b.deleted = 0 AND b.type = 'shared' AND " . $this->editor($me) . ' AND ' . $this->visible() . ' AND ' . $allowed];
+	}
+
+	/**
+	 * Finishing a message after a reply from the list (Mail_IndexController::replyAction()): in a personal mailbox its
+	 * owner marks it done (flag()), in a shared one an editor finishes it bound to the processing revision the list showed
+	 * (work()). finishable() is the same test without a change, before the reply is sent.
+	 */
+	public function finish(array $message, int $revision): void
+	{
+		if ($message['mailboxtype'] === 'personal') $this->flag((int)$message['id'], 'done');
+		else $this->work((int)$message['id'], 'done', $revision);
+	}
+
+	public function finishable(array $message, int $revision): bool
+	{
+		if ($message['mailboxtype'] === 'personal') return (bool)$this->db->fetchOne("SELECT 1 FROM mailbox WHERE clientid = ? AND id = ? AND owneruserid = ? AND type = 'personal'", [$this->clientId, (int)$message['mailboxid'], $this->userId]);
+		[, , $where] = $this->workChange('done', null);
+		return (bool)$this->db->fetchOne('SELECT 1 FROM mailmessage m JOIN mailbox b ON b.clientid = m.clientid AND b.id = m.mailboxid WHERE ' . $where, [$this->clientId, (int)$message['id'], $revision]);
 	}
 
 	// One entry of the history of a message's matter (mailfollowlog), shared with the members of its mailbox.
