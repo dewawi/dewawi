@@ -341,7 +341,8 @@
 .dw-mail-triage { display: flex; flex-direction: column; gap: var(--dw-space-2); margin-bottom: var(--dw-space-3); }
 .dw-mail-triage p { margin: 0; overflow-wrap: anywhere; }
 .dw-mail-triage__review { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-2) var(--dw-space-3); }
-.dw-mail-list__section th { padding-top: var(--dw-space-3); background: var(--dw-color-surface-hover); font-size: var(--dw-font-size-sm); text-align: left; }
+/* Section headers line up with the cells of the rows below, at every width. */
+.dw-table.dw-mail-list .dw-mail-list__section th { padding-top: var(--dw-space-3); padding-inline: var(--dw-space-3); background: var(--dw-color-surface-hover); font-size: var(--dw-font-size-sm); text-align: left; }
 .dw-mail-list__section--due th, .dw-mail-list__section--urgent th { color: var(--dw-color-danger-text); }
 .dw-mail-reason { display: block; margin-top: var(--dw-space-1); font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
 .dw-mail-reason__deadline { font-weight: 600; }
