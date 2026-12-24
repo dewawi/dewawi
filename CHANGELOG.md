@@ -56,6 +56,9 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- E-Mail: Auf dem Smartphone stehen *Antworten*, *Allen antworten* und *Weiterleiten* einer geöffneten Nachricht in einer
+  Leiste am unteren Bildschirmrand und bleiben beim Lesen erreichbar; beim Tippen in ein Textfeld rückt die Leiste an den
+  Seitenanfang zurück.
 - Artikelimport: Der Bereich *Produktdaten exportieren* hat kompakte Abstände unter der Überschrift, und *Exportieren*
   steht mit Abstand unter den Auswahlfeldern statt direkt daran.
 - Belege: Die Artikelauswahl der Positionen kennzeichnet Artikel, die nicht aktiv sind, mit ihrem Produktstatus

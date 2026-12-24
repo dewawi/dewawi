@@ -91,7 +91,7 @@ $linksOpen = ($this->suggestions && ($this->suggestions['documents'] || $this->s
 	|| $this->find !== '' || $this->replace || $this->person || $this->results !== null;
 $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT') : ($links['targets'] ? sprintf($this->translate('MAIL_LINKS_COUNT'), count($links['targets'])) : $this->translate('MAIL_LINKS_NONE_SHORT'));
 ?>
-<article class="dw-mail-detail dw-card">
+<article class="dw-mail-detail dw-card<?php echo $this->answer ? ' dw-mail-detail--answer' : ''; ?>">
 	<div class="dw-mail-header">
 		<?php if ($this->origin): ?>
 		<a href="<?php echo $e($targetUrl($this->origin) . (isset($this->context['back']) ? '?' . http_build_query(['back' => $this->context['back']]) : '')); ?>"><?php echo $e(sprintf($this->translate('MAIL_BACK_ORIGIN'), $target($this->origin))); ?></a>

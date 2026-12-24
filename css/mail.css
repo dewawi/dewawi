@@ -579,9 +579,17 @@
 	.dw-mail-detail__more { order: 1; }
 }
 @media (max-width: 767px) {
-	/* Phones: the actions in even columns instead of ragged rows; a single action takes the whole width. */
+	/* Phones: answering stays at hand in a bar at the bottom of the screen while the text scrolls; the other actions in even
+	   columns instead of ragged rows above the subject, a single action takes the whole width. */
+	.dw-mail-detail > .dw-mail-header > a { display: inline-flex; align-items: center; min-height: 44px; }
 	.dw-mail-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); width: 100%; }
-	.dw-mail-toolbar .dw-mail-answer, .dw-mail-toolbar .dw-mail-move-one, .dw-mail-toolbar .dw-mail-read { display: contents; }
+	.dw-mail-toolbar .dw-mail-move-one, .dw-mail-toolbar .dw-mail-read { display: contents; }
+	.dw-mail-detail--answer { padding-bottom: calc(var(--dw-space-4) + 44px + 2 * var(--dw-space-2) + env(safe-area-inset-bottom, 0px)); }
+	.dw-mail-toolbar .dw-mail-answer { position: fixed; z-index: 3; right: 0; bottom: 0; left: 0; display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--dw-space-2); margin: 0;
+		padding: var(--dw-space-2) var(--dw-space-3) calc(var(--dw-space-2) + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--dw-color-border-strong); background: var(--dw-color-surface); box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.08); }
+	/* While text is typed on the page the bar goes back to the head, so it never covers the field above the keyboard. */
+	.dw-mail-detail--answer:has(:is(textarea, input:not([type=checkbox], [type=radio], [type=submit], [type=button], [type=hidden])):focus) { padding-bottom: var(--dw-space-4); }
+	.dw-mail-detail--answer:has(:is(textarea, input:not([type=checkbox], [type=radio], [type=submit], [type=button], [type=hidden])):focus) .dw-mail-answer { position: static; grid-column: 1 / -1; padding: 0; border: 0; box-shadow: none; }
 	.dw-mail-toolbar .dw-mail-read[hidden] { display: none; }
 	.dw-mail-toolbar .dw-btn { min-height: 44px; width: 100%; justify-content: center; text-align: center; }
 	.dw-mail-toolbar .dw-mail-inline-text { grid-column: 1 / -1; }
