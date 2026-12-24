@@ -460,9 +460,10 @@ check(CountingProvider::$calls === $callsBefore && (int)$db->fetchOne('SELECT CO
 	&& (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder = 'INBOX'", [$plant]) === 13, 'No AI request, nothing moved: the series are judged by what people did');
 
 // --- Aufräumen one by one (M-01): single messages, every message once, "Behalten" ---------------------------------------
-// 2108 owns "Postkorb" and edits the shared "Zentrale", which 2109 reads. A single advertisement of one sender is as much
-// to tidy up as three newsletters of one list or twelve shops with one each; advertising with a reply, an unclear priority
-// or a deadline is not. Older read stock fills more than one page.
+// 2108 owns "Postkorb" and edits the shared "Zentrale", which 2109 reads. Advertising only the AI recognized (a single
+// advertisement, twelve shops with one each) is checked one by one (view single, Mail_Model_Inbox::single()), never in a
+// group; newsletters of one list, notifications and suspected spam are tidied up in groups. Advertising with a reply, an
+// unclear priority or a deadline is in neither. Older read stock fills more than one page.
 foreach ([2108, 2109] as $user) $db->insert('user', ['id' => $user, 'name' => 'Triage ' . $user, 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
 $tray = $box('Postkorb', 'personal', 2108, [2108 => 0]);
 $hub = $box('Zentrale', 'shared', null, [2108 => 1, 2109 => 0]);
@@ -491,23 +492,32 @@ $allPages = static function (int $user, ?int $mailbox, array $filter) use ($inbo
 	for ($page = 1, $last = 1; $page <= $last; $page++) { $chunk = $inbox($user)->messages($mailbox, $page, $filter, $utc); $last = $chunk['pages']; $ids = array_merge($ids, array_map('intval', array_column($chunk['rows'], 'id'))); }
 	return $ids;
 };
-$candidates = array_merge([$ad, $junkOne], $letters, $shops, $stack);
+$singles = array_merge([$ad], $shops);
+$grouped = array_merge([$junkOne], $letters, $stack);
+$candidates = array_merge($grouped, $singles);
 $tidyTray = $inbox(2108)->tidy($tray, null, [], $utc);
 $trayGroups = array_column($tidyTray['groups'], null, 'id');
-$adGroup = $tray . '.news.' . hash('sha256', 'from:angebot@moebelhaus.test');
-check($tidyTray['total'] === 77 && $tidyTray['count'] === 16 && (int)($trayGroups[$adGroup]['total'] ?? 0) === 1 && (int)$trayGroups[$tray . '.news.' . hash('sha256', 'list:blatt.test')]['total'] === 3
-	&& count(array_filter($tidyTray['groups'], static fn(array $g) => (int)$g['total'] === 1)) === 14, 'Tidy: a single advertisement is a group of its own, so are twelve shops; the newsletters of one list together: ' . json_encode([$tidyTray['total'], $tidyTray['count']]));
+check($tidyTray['total'] === 64 && $tidyTray['count'] === 3 && $tidyTray['single'] === 13 && (int)$trayGroups[$tray . '.news.' . hash('sha256', 'list:blatt.test')]['total'] === 3
+	&& !isset($trayGroups[$tray . '.news.' . hash('sha256', 'from:angebot@moebelhaus.test')]), 'Tidy: the newsletters of one list together; advertising only the AI recognized in no group: ' . json_encode([$tidyTray['total'], $tidyTray['count'], $tidyTray['single']]));
 $tidied = $allPages(2108, $tray, ['view' => 'tidy']);
+$checkOne = $allPages(2108, $tray, ['view' => 'single']);
 sort($tidied);
-$expectedTidy = $candidates;
+sort($checkOne);
+$expectedTidy = $grouped;
 sort($expectedTidy);
-check($tidied === $expectedTidy && !array_intersect($tidied, [...$conflicts, $asking]), 'Every candidate once in the tidy view; advertising with a reply, an unclear priority or a deadline, and the request, are not');
+$expectedSingle = $singles;
+sort($expectedSingle);
+check($tidied === $expectedTidy && $checkOne === $expectedSingle && !array_intersect($tidied, [...$conflicts, $asking, ...$checkOne]) && !array_intersect($checkOne, [...$conflicts, $asking]),
+	'Every candidate once, in exactly one area; advertising with a reply, an unclear priority or a deadline, and the request, in neither');
+check($inbox(2108)->moveOffer($tray, null, ['view' => 'single'] + Mail_Model_Inbox::filter([]), $utc) === null && Mail_Model_Inbox::filter(['view' => 'single', 'group' => $tray . '.single.' . hash('sha256', 'x')])['group'] === ''
+	&& array_unique(array_column($rowsSingle = $inbox(2108)->messages($tray, 1, ['view' => 'single'], $utc)['rows'], 'tidykind')) === ['single'] && array_unique(array_column($rowsSingle, 'tidybasis')) === ['single'],
+	'Advertising to check one by one: no move of many, no group, its kind and basis named');
 $firstTidy = $inbox(2108)->tidyFirst($tray, null, [], $utc);
 $received = array_column($firstTidy, 'receivedutc');
 $byTime = $received;
 rsort($byTime);
-check(count($firstTidy) === Mail_Model_Inbox::TIDY_FIRST && $received === $byTime && (int)$firstTidy[0]['id'] === $ad && $firstTidy[0]['tidykind'] === 'news'
-	&& array_column($firstTidy, 'tidykind', 'id')[$junkOne] === 'spam' && !array_diff(array_map('intval', array_column($firstTidy, 'id')), $candidates), 'The start view: the latest ten to tidy up, each with its kind');
+check(count($firstTidy) === Mail_Model_Inbox::TIDY_FIRST && $received === $byTime && (int)$firstTidy[0]['id'] === $junkOne && $firstTidy[0]['tidykind'] === 'spam'
+	&& array_column($firstTidy, 'tidykind', 'id')[$letters[0]] === 'news' && !array_diff(array_map('intval', array_column($firstTidy, 'id')), $grouped), 'The start view: the latest ten to tidy up in groups, each with its kind');
 $firstRows = array_map('intval', array_column($inbox(2108)->first($tray, null, [], $utc), 'id'));
 $rest = $allPages(2108, $tray, Mail_Model_Inbox::rest([], null));
 $whole = $allPages(2108, $tray, []);
@@ -523,21 +533,24 @@ $restFolder = Mail_Model_Inbox::rest([], ['folder' => 'Archiv']);
 check(!$restPlace['rest'] && !$restTidy['rest'] && !$restFolder['rest'] && Mail_Model_Inbox::rest(['unread' => true], null)['rest'] === false && Mail_Model_Inbox::filter(['rest' => '1'])['rest'] === false
 	&& in_array($ad, $allPages(2108, $tray, $restPlace), true) && in_array($ad, $allPages(2108, null, ['q' => 'Sofa']), true), 'Search, filters, the tidy view and other folders keep every message; the request cannot ask for it');
 // "Behalten": out of tidying up with one click, into the further messages, not urgent; it holds when the message is checked
-// again; removing the mark makes it a candidate again.
+// again; removing the mark makes it a candidate again. A selection shown before a message of it is kept moves nothing.
 $offer = $inbox(2108)->moveOffer($tray, null, ['view' => 'tidy'] + Mail_Model_Inbox::filter([]), $utc);
 $shownIds = array_map('intval', array_column($firstTidy, 'id'));
 $inbox(2108)->flag($ad, 'keep');
 $openTray = array_map('intval', array_column($inbox(2108)->messages($tray, 1, ['view' => 'open'], $utc)['rows'], 'id'));
-check($inbox(2108)->tidy($tray, null, [], $utc, 0)['total'] === 76 && !in_array($ad, $allPages(2108, $tray, ['view' => 'tidy']), true) && in_array($ad, $allPages(2108, $tray, Mail_Model_Inbox::rest([], null)), true)
+check($inbox(2108)->tidy($tray, null, [], $utc, 0)['single'] === 12 && !in_array($ad, $allPages(2108, $tray, ['view' => 'single']), true) && in_array($ad, $allPages(2108, $tray, Mail_Model_Inbox::rest([], null)), true)
 	&& !in_array($ad, $openTray, true) && $db->fetchRow('SELECT mark, markby FROM mailmessage WHERE id = ?', [$ad]) == ['mark' => 'keep', 'markby' => 2108], 'Kept: among the further messages, not open, recorded');
+$inbox(2108)->flag($letters[0], 'keep');
 $moveRequest = static fn(array $more) => $more + ['token' => bin2hex(random_bytes(16)), 'target' => 'trash', 'all' => false, 'upto' => 0, 'digest' => '', 'shown' => [], 'picked' => []];
 check(fails(fn() => $inbox(2108)->moveStart($tray, null, ['view' => 'tidy'], $utc, $moveRequest(['all' => true, 'upto' => $offer['upto'], 'digest' => $offer['digest'], 'shown' => $shownIds]))) === 'MAIL_MOVE_CHANGED/0'
-	&& fails(fn() => $inbox(2108)->moveStart($tray, null, ['view' => 'tidy'], $utc, $moveRequest(['picked' => [$ad, $letters[0]], 'shown' => $shownIds]))) === 'MAIL_MOVE_CHANGED/0'
-	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailmove WHERE mailboxid = ?', [$tray]) === 0, 'A selection shown before keeping moves nothing, all of them or ticked');
+	&& fails(fn() => $inbox(2108)->moveStart($tray, null, ['view' => 'tidy'], $utc, $moveRequest(['picked' => [$letters[0], $letters[1]], 'shown' => $shownIds]))) === 'MAIL_MOVE_CHANGED/0'
+	&& fails(fn() => $inbox(2108)->moveStart($tray, null, ['view' => 'single'], $utc, $moveRequest(['picked' => [$shops[0]], 'shown' => [$shops[0]]]))) === 'MAIL_DENIED/403'
+	&& (int)$db->fetchOne('SELECT COUNT(*) FROM mailmove WHERE mailboxid = ?', [$tray]) === 0, 'A selection shown before keeping moves nothing, all of them or ticked; advertising to check one by one never as many');
+$inbox(2108)->flag($letters[0], 'clear');
 $db->update('mailai', ['checked' => gmdate('Y-m-d H:i:s'), 'summary' => 'Erneut geprüft'], ['mailmessageid = ?' => $ad]);
-check(!in_array($ad, $allPages(2108, $tray, ['view' => 'tidy']), true), 'Checked again with the same result: still kept');
+check(!in_array($ad, $allPages(2108, $tray, ['view' => 'single']), true), 'Checked again with the same result: still kept');
 $inbox(2108)->flag($ad, 'clear');
-check($inbox(2108)->tidy($tray, null, [], $utc, 0)['total'] === 77 && (int)$inbox(2108)->tidyFirst($tray, null, [], $utc)[0]['id'] === $ad, 'Mark removed: to tidy up again');
+check($inbox(2108)->tidy($tray, null, [], $utc, 0)['single'] === 13 && (int)$inbox(2108)->messages($tray, 1, ['view' => 'single'], $utc)['rows'][0]['id'] === $ad, 'Mark removed: to check one by one again');
 // Rights: the shared mailbox's editor keeps, its reader, a non-member and another tenant cannot; the reader still sees them.
 check(fails(fn() => $inbox(2109)->flag($teamOnes[0], 'keep')) === 'MAIL_DENIED/403' && fails(fn() => $inbox(2106)->flag($teamOnes[0], 'keep')) === 'MAIL_NOT_FOUND/404'
 	&& fails(fn() => $inbox(2104, 2)->flag($ad, 'keep')) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(2109)->flag($ad, 'keep')) === 'MAIL_NOT_FOUND/404'
@@ -571,7 +584,7 @@ $rowsOf = static function (int $user, int $mailbox, array $filter) use ($inbox, 
 	return $rows;
 };
 $holds = static fn(int $user, int $mailbox) => array_column($rowsOf($user, $mailbox, Mail_Model_Inbox::rest([], null)), 'tidyhold', 'id');
-$basis = static fn(int $user, int $mailbox) => array_column($rowsOf($user, $mailbox, ['view' => 'tidy']), 'tidybasis', 'id');
+$basis = static fn(int $user, int $mailbox) => array_column($rowsOf($user, $mailbox, ['view' => 'tidy']), 'tidybasis', 'id') + array_column($rowsOf($user, $mailbox, ['view' => 'single']), 'tidybasis', 'id');
 $callsBefore = CountingProvider::$calls;
 $note = (int)$db->fetchOne("SELECT id FROM mailmessage WHERE mailboxid = ? AND subject = 'Notiz 1'", [$tray]);
 $notice = $in('Shop System <system@shop.test>', 'Versand bestätigt', 8, ['Auto-Submitted: auto-generated']);
@@ -581,7 +594,7 @@ $queued = $in('Blatt <news@blatt.test>', 'Blatt Sonderheft', 9, ['List-Id: <blat
 $result($queued, '', 'normal', 'nein', '', '', 'queued');
 $tidyBasis = $basis(2108, $tray);
 $restHolds = $holds(2108, $tray);
-check($tidyBasis[$ad] === 'ai' && $tidyBasis[$junkOne] === 'spam' && $tidyBasis[$letters[0]] === 'list' && $tidyBasis[$notice] === 'auto', 'Each suggestion names its basis: ' . json_encode([$tidyBasis[$ad], $tidyBasis[$notice]]));
+check($tidyBasis[$ad] === 'single' && $tidyBasis[$junkOne] === 'spam' && $tidyBasis[$letters[0]] === 'list' && $tidyBasis[$notice] === 'auto', 'Each suggestion names its basis: ' . json_encode([$tidyBasis[$ad], $tidyBasis[$notice]]));
 check($restHolds[$conflicts[0]] === 'reply' && $restHolds[$conflicts[1]] === 'unclear' && $restHolds[$conflicts[2]] === 'deadline' && $restHolds[$unsub] === 'unsub' && $restHolds[$filed] === 'files'
 	&& $restHolds[$queued] === 'pending' && $restHolds[$asking] === null && $restHolds[$note] === null && !isset($restHolds[$ad]), 'Why mass mail is not suggested: ' . json_encode(array_intersect_key($restHolds, array_flip([...$conflicts, $unsub, $filed, $queued]))));
 $inbox(2108)->flag($letters[1], 'keep');
@@ -666,7 +679,7 @@ $follow($messe['own'], ['followup' => '2027-01-09'], 2108);
 $follow($messe['answer'], ['need' => null]);
 $tidyBasis = $basis(2108, $tray);
 $restHolds = $holds(2108, $tray);
-check(($tidyBasis[$messe['long']] ?? null) === 'ai' && ($tidyBasis[$messe['emptied']] ?? null) === 'ai' && ($tidyBasis[$messe['removed']] ?? null) === 'ai',
+check(($tidyBasis[$messe['long']] ?? null) === 'single' && ($tidyBasis[$messe['emptied']] ?? null) === 'single' && ($tidyBasis[$messe['removed']] ?? null) === 'single',
 	'A long part left out, an emptied matter and a deadline a person removed keep nothing: ' . json_encode(array_intersect_key($restHolds, array_flip($messe))));
 check($restHolds[$messe['lost']] === 'omitted' && $restHolds[$messe['need']] === 'matter' && $restHolds[$messe['day']] === 'matter' && $restHolds[$messe['followup']] === 'matter'
 	&& $restHolds[$messe['own']] === 'matter' && $restHolds[$messe['answer']] === 'reply', 'A deadline left out and active matters still keep the message: ' . json_encode(array_intersect_key($restHolds, array_flip($messe))));
@@ -674,7 +687,7 @@ $openRows = $rowsOf(2108, $tray, ['view' => 'open']);
 check((int)$openRows[$messe['lost']]['openrank'] === 7 && !isset($openRows[$messe['long']]), 'The deadline left out stays to check');
 // The person decides on the deadline: removed, the message is suggested; confirmed, it is a matter.
 $follow($messe['lost'], ['deadlineset' => 1, 'deadline' => null]);
-check(($basis(2108, $tray)[$messe['lost']] ?? null) === 'ai', 'Deadline left out and removed by a person: suggested');
+check(($basis(2108, $tray)[$messe['lost']] ?? null) === 'single', 'Deadline left out and removed by a person: suggested');
 $db->update('mailfollow', ['deadline' => '2027-01-20'], ['mailmessageid = ?' => $messe['lost']]);
 check($holds(2108, $tray)[$messe['lost']] === 'matter', 'Deadline left out and confirmed by a person: kept as a matter');
 // An emptied matter binds no mark: the message asking for a reply can be marked to tidy up by hand.

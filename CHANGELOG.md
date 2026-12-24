@@ -85,6 +85,11 @@ ersten Migration eröffnet.
   (bei reinen HTML-Nachrichten den Textteil mit *Formatiert ansehen*), die Anhänge zum Öffnen, die letzten
   Nachrichten der Unterhaltung und, falls vorhanden, den Hinweis *Vorschlag vorhanden*. Das Aufklappen markiert
   die Nachricht als gelesen; die Liste bleibt dabei stehen ([E-Mail-Posteingang](docs/mail-inbox.md#unfolding-a-message-in-the-list)).
+- E-Mail-Posteingang: „Alle Nachrichten dieser Liste auswählen (alle Seiten)“ behält beim Blättern die
+  ausgewählten Nachrichten und die abgewählten Ausnahmen jeder Seite; die Leiste nennt die Zahl der Ausnahmen,
+  *Auswahl aufheben* beendet die Auswahl. Werbung, die nur die KI-Prüfung erkennt, steht unter
+  *Werbung einzeln prüfen* und wird nie mit einer Gruppe oder gesammelt verschoben
+  ([E-Mail-Posteingang](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)).
 - Artikelliste: Ein neuer Filter *Hersteller* schränkt die Liste wie Marke, Baureihe und Status ein. Die Auswahl
   „ausgewählte Artikel“ bzw. „alle Treffer des Filters“ wird für Sammelbearbeitung und Produktdatenexport auf dem
   Server mit derselben Filterlogik neu ermittelt, einschließlich Unterkategorien, nur im eigenen Mandanten.

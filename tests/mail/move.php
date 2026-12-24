@@ -179,7 +179,9 @@ $offer1 = $offer(2301, $own);
 $offer2 = $offer(2301, $own);
 check($page1['pages'] === 9 && $offer1['digest'] === $offer2['digest'] && $offer1['upto'] === $offer2['upto'] && $offer1['token'] !== $offer2['token'] && $offer1['count'] === 450, 'The same scope on every page; a new token per page');
 $shown = array_map(static fn($row) => (int)$row['id'], $page2['rows']);
-$keep = array_slice($shown, 0, 3);
+// Unticked on another page of the same selection (except): taken away; an id of another mailbox or none at all adds nothing.
+$except = array_map(static fn($row) => (int)$row['id'], array_slice($page1['rows'], 0, 2));
+$keep = array_merge(array_slice($shown, 0, 3), $except);
 // New arrivals while the user selects: listed later, never part of this request.
 imapControl(['op' => 'generate', 'mailbox' => 'move', 'prefix' => 'Late', 'count' => 3]);
 $sync($own);
@@ -187,16 +189,16 @@ $late = array_map('intval', $db->fetchCol("SELECT id FROM mailmessage WHERE mail
 check(count($late) === 3 && min($late) > $offer1['upto'], 'Late arrivals have higher ids');
 imapControl(['op' => 'reset']);
 $bulkToken = $token();
-$bulkRequest = ['target' => 'trash', 'token' => $bulkToken, 'all' => true, 'upto' => $offer1['upto'], 'digest' => $offer1['digest'], 'shown' => $shown, 'picked' => array_slice($shown, 3)];
+$bulkRequest = ['target' => 'trash', 'token' => $bulkToken, 'all' => true, 'upto' => $offer1['upto'], 'digest' => $offer1['digest'], 'shown' => $shown, 'picked' => array_slice($shown, 3), 'except' => [...$except, $teamIds[0], 2147483000]];
 $bulk = $start(2301, $own, $bulkRequest);
-check($start(2301, $own, $bulkRequest) === $bulk && (int)$db->fetchOne('SELECT total FROM mailmove WHERE id = ?', [$bulk['job']]) === 447
-	&& !array_intersect(array_keys($items($bulk['job'])), array_merge($keep, $late)), 'All over all pages, without the 3 unticked rows and the 3 late arrivals; a repetition adds nothing');
+check($start(2301, $own, $bulkRequest) === $bulk && (int)$db->fetchOne('SELECT total FROM mailmove WHERE id = ?', [$bulk['job']]) === 445
+	&& !array_intersect(array_keys($items($bulk['job'])), array_merge($keep, $late, [$teamIds[0]])), 'All over all pages, without the 3 rows unticked here, the 2 on page 1 and the 3 late arrivals; a repetition adds nothing');
 $begin = microtime(true);
 $inbox(2301)->moveNow($own);
-$measure['bulk_447'] = ['ms' => round((microtime(true) - $begin) * 1000), 'commands' => count($commands()), 'uid_move' => count($moves())];
+$measure['bulk_445'] = ['ms' => round((microtime(true) - $begin) * 1000), 'commands' => count($commands()), 'uid_move' => count($moves())];
 $resBulk = $result(2301, $bulk['job']);
-check($resBulk['moved'] === 447 && count($uids('move', 'Trash')) === 447 && count($uids('move')) === 6 && count($moves()) === 3 && !$unsafe() && !preg_grep('/^(EXAMINE|UID SEARCH|UID FETCH)/', $commands()),
-	'447 messages in 3 commands of at most 200 UIDs, 3 kept and 3 late ones stay: ' . json_encode([$resBulk, count($uids('move'))]));
+check($resBulk['moved'] === 445 && count($uids('move', 'Trash')) === 445 && count($uids('move')) === 8 && count($moves()) === 3 && !$unsafe() && !preg_grep('/^(EXAMINE|UID SEARCH|UID FETCH)/', $commands()),
+	'445 messages in 3 commands of at most 200 UIDs, 5 kept and 3 late ones stay: ' . json_encode([$resBulk, count($uids('move'))]));
 check(!array_diff($keep, array_map('intval', $db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? AND folder = 'INBOX'", [$own])))
 	&& !array_diff($late, array_map('intval', $db->fetchCol("SELECT id FROM mailmessage WHERE mailboxid = ? AND folder = 'INBOX'", [$own]))), 'Unticked and late messages untouched');
 $sync($own);
@@ -205,7 +207,7 @@ check($count($own) === 453, 'No duplicates after retrieving');
 imapControl(['op' => 'reset']);
 $undo = $inbox(2301)->moveBack($bulk['job'], $token());
 $inbox(2301)->moveNow($own);
-check($result(2301, $undo['job'])['moved'] === 447 && count($uids('move')) === 453 && $uids('move', 'Trash') === [] && count($moves()) === 3, 'Whole list moved back');
+check($result(2301, $undo['job'])['moved'] === 445 && count($uids('move')) === 453 && $uids('move', 'Trash') === [] && count($moves()) === 3, 'Whole list moved back');
 $sync($own);
 check($count($own) === 453 && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder = 'INBOX' AND serverremoved IS NULL", [$own]) === 453, 'Restored without new arrivals');
 

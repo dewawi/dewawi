@@ -55,18 +55,41 @@ $(function () {
 	// column head (on narrow screens the one above the list) ticks every row of this page that offers a tick, never other
 	// pages; it is partly ticked while only some are. Each list of the page ticks into its own form (the start view's
 	// messages to tidy up apart from the rest). It runs again for a list shown by the quick filter.
+	// "All" over all pages is kept for this tab with the rows unticked on any page (sessionStorage, bound to the form and
+	// the digest of the selection, so a changed list starts anew); the page sends them along (except), and the server only
+	// takes them away from the set it determines itself. "Auswahl aufheben" ends it.
 	var pickForms = function () { $('form[data-mail-pick]').each(function () {
 		var $form = $(this), total = parseInt($form.data('mail-move-total'), 10) || 0, busy = false, moving = false;
 		var $all = $form.find('[data-mail-move-all]'), $count = $form.find('[data-mail-move-count]'), $buttons = $form.find('button[name=target]'), $check = $form.find('[data-mail-ai-check]');
 		var $rows = $('input[name="pick[]"]').filter(function () { return this.getAttribute('form') === $form.attr('id'); });
 		var $movable = $rows.filter('[data-mail-move]'), $page = $('[data-mail-pick-all="' + $form.attr('id') + '"]');
+		var $main = $('.dw-mail-main'), key = 'dewawi-mail-all:' + $form.attr('id') + ':' + $form.find('input[name=digest]').val(), except = [];
+		var $except = $('<input type="hidden" name="except">').appendTo($form);
+		var $left = $('<span data-mail-move-except hidden>'), $clear = $('<button type="button" class="dw-btn dw-btn--ghost" data-mail-move-clear hidden>').text($main.attr('data-label-move-clear') || '');
+		$form.find('.dw-mail-move__scope').append($left, ' ', $clear);
+		var store = function () {
+			try { if ($all.prop('checked')) sessionStorage.setItem(key, JSON.stringify(except)); else sessionStorage.removeItem(key); } catch (error) { /* without storage "all" holds for this page only */ }
+		};
+		// The rows of this page into the exceptions, as they are ticked now.
+		var sync = function () {
+			if (!$all.prop('checked')) return;
+			$movable.each(function () {
+				var at = except.indexOf(this.value);
+				if (this.checked && at >= 0) except.splice(at, 1);
+				if (!this.checked && at < 0) except.push(this.value);
+			});
+			store();
+		};
 		var update = function () {
 			var $ticked = $rows.filter(':checked'), moving = $ticked.filter('[data-mail-move]').length, all = $all.prop('checked');
 			$page.prop({ checked: $ticked.length > 0 && $ticked.length === $rows.length, indeterminate: $ticked.length > 0 && $ticked.length < $rows.length });
 			$form.find('[data-mail-pick-count]').text($ticked.length);
 			var fresh = $ticked.filter('[data-mail-ai-kind=new]').length, again = $ticked.filter('[data-mail-ai-kind=repeat]').length;
-			$count.text(all ? total - ($movable.length - moving) : moving);
-			$buttons.prop('disabled', all ? total - ($movable.length - moving) < 1 : moving < 1);
+			$count.text(all ? total - except.length : moving);
+			$except.val(all ? except.join(',') : '');
+			$left.prop('hidden', !all || !except.length).text('· ' + ($main.attr('data-label-move-except') || '%d').replace('%d', except.length));
+			$clear.prop('hidden', !all && !$ticked.length);
+			$buttons.prop('disabled', all ? total - except.length < 1 : moving < 1);
 			$form.find('[data-mail-ai-count]').text(fresh + again);
 			$form.find('[data-mail-ai-new]').text(fresh);
 			$form.find('[data-mail-ai-again]').text(again);
@@ -74,15 +97,24 @@ $(function () {
 			$check.prop('disabled', all || fresh + again < 1);
 			$form.prop('hidden', !$ticked.length && !all);
 		};
-		$all.on('change', function () { $movable.prop('checked', $all.prop('checked')); update(); });
+		var saved = null;
+		try { saved = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch (error) { saved = null; }
+		if ($all.length && Array.isArray(saved)) {
+			except = saved.filter(function (id) { return typeof id === 'string' && /^[1-9][0-9]{0,9}$/.test(id); }).slice(0, total);
+			$all.prop('checked', true);
+			$movable.each(function () { this.checked = except.indexOf(this.value) < 0; });
+		}
+		$all.on('change', function () { except = []; $movable.prop('checked', $all.prop('checked')); store(); update(); });
+		$clear.on('click', function () { except = []; $all.prop('checked', false); $rows.prop('checked', false); store(); update(); });
 		$page.prop('hidden', false).closest('.dw-mail-pick-page').prop('hidden', false);
-		$page.on('change', function () { $rows.prop('checked', this.checked); update(); });
-		$rows.on('change', update);
+		$page.on('change', function () { $rows.prop('checked', this.checked); sync(); update(); });
+		$rows.on('change', function () { sync(); update(); });
 		$buttons.on('click', function () { moving = true; });
 		$check.on('click', function () { moving = false; });
 		$form.on('submit', function () {
 			if (busy) return false;
 			busy = true;
+			if (moving) try { sessionStorage.removeItem(key); } catch (error) { /* nothing kept */ }
 			if (moving) $rows.filter(':checked').not('[data-mail-move]').prop('disabled', true);
 			setTimeout(function () { $buttons.add($check).prop('disabled', true); }, 0);
 		});
@@ -148,7 +180,7 @@ $(function () {
 		if (!counts) return;
 		$('[data-mail-view]').each(function () {
 			var name = this.getAttribute('data-mail-view');
-			var number = name === 'open' ? counts.open : (name === 'tidy' ? counts.tidy : (name !== '' ? counts.ranks[name] || 0 : null));
+			var number = name === 'open' ? counts.open : (name === 'tidy' ? counts.tidy : (name === 'single' ? counts.single : (name !== '' ? counts.ranks[name] || 0 : null)));
 			if (number !== null) $(this).find('.dw-mail-views__count').text(number);
 		});
 		$('[data-mail-tidy-count]').text(counts.tidy);
@@ -204,8 +236,8 @@ $(function () {
 			.done(function (html) {
 				var part = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-mail-expanded="' + $row.attr('data-mail-row') + '"]');
 				if (!part) return failed();
-				// The part comes from the server, built and escaped like the message page; it is moved over as it is (a parsed
-				// document's scripts never run), not through jQuery, which would run them.
+				// The part is only escaped server output, built like the message page; it is moved over as it is (scripts of a
+				// parsed document never run), not through jQuery, which would run them.
 				$cell[0].appendChild(document.adoptNode(part));
 				$holder.insertAfter($row);
 				expandLabel($button, true);

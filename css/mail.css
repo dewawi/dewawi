@@ -456,7 +456,7 @@
 .dw-mail-moved form { margin-top: var(--dw-space-1); }
 
 @media (max-width: 767px) {
-	.dw-mail-move__targets .dw-btn, .dw-mail-move-one .dw-btn, .dw-mail-moved .dw-btn, .dw-mail-ai .dw-btn { min-height: 44px; }
+	.dw-mail-move__targets .dw-btn, .dw-mail-move__scope .dw-btn, .dw-mail-move-one .dw-btn, .dw-mail-moved .dw-btn, .dw-mail-ai .dw-btn { min-height: 44px; }
 	.dw-table.dw-mail-list td.dw-mail-list__pick { float: right; width: auto; padding: 0 var(--dw-space-3) 0 var(--dw-space-2); }
 	.dw-mail-list__pick input { width: 1.5rem; height: 1.5rem; }
 	.dw-mail-list th.dw-mail-list__pick { display: none; }

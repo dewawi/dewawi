@@ -569,7 +569,7 @@ class Mail_IndexController extends Zend_Controller_Action
 					if ($picked === null || count($picked) > Mail_Service_Move::MAX) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 					$job = $this->inbox()->moveStart($mailboxId, $folder, Mail_Model_Inbox::rest(Mail_Model_Inbox::filter($post), $folder), $this->zone(), ['target' => $text('target'), 'token' => $text('token'),
 						'all' => $text('everything') === '1', 'upto' => (int)filter_var($text('upto'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647, 'default' => 0]]),
-						'digest' => $text('digest'), 'shown' => array_slice($shown, 0, 200), 'picked' => $picked]);
+						'digest' => $text('digest'), 'shown' => array_slice($shown, 0, 200), 'picked' => $picked, 'except' => array_slice(self::picks(explode(',', $text('except'))), 0, Mail_Service_Move::MAX)]);
 				}
 			} catch (DomainException $exception) {
 				if (!in_array($exception->getMessage(), ['MAIL_MOVE_NONE', 'MAIL_MOVE_DELETED', 'MAIL_MOVE_CHANGED', 'MAIL_MOVE_MAX', 'MAIL_MOVE_MIXED'], true)) throw $exception;
@@ -683,9 +683,9 @@ class Mail_IndexController extends Zend_Controller_Action
 			if ($folder === null || $folder['folder'] === Mail_Service_Folders::INBOX) {
 				$ranks = [];
 				foreach ($this->inbox()->ranks($mailboxId, $folder, $filter, $this->zone()) as $rank => $number) if (isset(Mail_Model_Inbox::OPEN_RANKS[$rank])) $ranks[Mail_Model_Inbox::OPEN_RANKS[$rank]] = $number;
-				$tidy = $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), 0)['total'];
-				$counts += ['open' => array_sum($ranks), 'ranks' => (object)$ranks, 'tidy' => $tidy];
-				if ($listFilter['rest']) $counts['total'] += $tidy;
+				$tidy = $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), 0);
+				$counts += ['open' => array_sum($ranks), 'ranks' => (object)$ranks, 'tidy' => $tidy['total'], 'single' => $tidy['single']];
+				if ($listFilter['rest']) $counts['total'] += $tidy['total'] + $tidy['single'];
 			}
 		} catch (RuntimeException $exception) { $counts = null; }
 		$this->json(['ok' => $state !== 'failed', 'job' => $result['id'], 'state' => $state, 'moved' => $result['moved'], 'message' => $message,

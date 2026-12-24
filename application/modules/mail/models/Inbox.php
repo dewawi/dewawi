@@ -29,8 +29,8 @@ class Mail_Model_Inbox
 	public const FAILURE_GROUPS = ['service' => ['timeout', 'network', 'tls', 'ratelimit', 'server', 'unclear', 'expired'], 'access' => ['auth'], 'answer' => ['invalid'], 'message' => self::BULK_KEPT];
 	// Views of an INBOX list (E4.2): what is open, ranked (due today or overdue, urgent or a deadline named, a reply needed,
 	// internal work, waiting for an answer, to check), and groups of mass mail to tidy up (newsletters and advertising,
-	// automatic notifications, suspected spam).
-	public const VIEWS = ['open', 'tidy'];
+	// automatic notifications, suspected spam), and advertising to check one by one (single(): never moved as a group).
+	public const VIEWS = ['open', 'tidy', 'single'];
 	public const OPEN_RANKS = [1 => 'due', 2 => 'urgent', 3 => 'reply', 4 => 'work', 5 => 'waiting', 6 => 'response', 7 => 'check'];
 	// Badge tone of each open rank wherever a rank is shown outside the inbox (partials/mail-matters.phtml, related information).
 	public const OPEN_TONES = ['due' => 'cancelled', 'urgent' => 'warning', 'reply' => 'warning', 'work' => 'info', 'waiting' => 'default', 'response' => 'warning', 'check' => 'check'];
@@ -225,7 +225,7 @@ class Mail_Model_Inbox
 	 * open, in progress by this user (mine), done or without a processing state (none); empty for all messages.
 	 * aiurgent, aireply, aicategory: messages with an AI hint that is urgent, needs a reply or has this category.
 	 * aistate: messages of shared mailboxes with hints shown whose check is in this state (AI_STATES).
-	 * view: open or tidy (VIEWS, INBOX lists only); since: messages that arrived after this user's last review; group: one
+	 * view: open, tidy or single (VIEWS, INBOX lists only); since: messages that arrived after this user's last review; group: one
 	 * tidy group (mailbox.kind.key, as tidy() names it) of the tidy view.
 	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, work: string, aiurgent: bool, aireply: bool, aicategory: string, aistate: string, view: string, since: bool, group: string}
 	 */
@@ -370,7 +370,8 @@ class Mail_Model_Inbox
 					->where($this->rank($zone) . ' > 0');
 				// One rank of the overview.
 				if ($filter['rank'] !== '') $select->where($this->rank($zone) . ' = ?', array_search($filter['rank'], self::OPEN_RANKS, true));
-			} else $select->where($this->tidyKind() . ' IS NOT NULL');
+			} elseif ($filter['view'] === 'single') $select->where($this->tidyKind() . " = 'single'");
+			else $select->where($this->tidyKind() . ' IN (?)', self::TIDY_KINDS);
 			if ($filter['group'] !== '') {
 				[$group, $kind, $key] = explode('.', $filter['group']);
 				$select->where('m.mailboxid = ?', (int)$group)->where($this->tidyKind() . ' = ?', $kind)->where($this->tidyKey() . ' = ?', $key);
@@ -640,8 +641,19 @@ class Mail_Model_Inbox
 	{
 		$kind = "WHEN m.bulkkind = 'spam' THEN 'spam' WHEN m.bulkkind = 'auto' THEN 'auto'";
 		return '(CASE WHEN ' . $this->tidied() . " THEN (CASE $kind ELSE 'news' END)"
-			. ' WHEN ' . implode(' OR ', array_keys($this->holds())) . " THEN NULL $kind"
-			. " WHEN m.bulkkind = 'list' OR " . $this->aiResult() . " AND ait.category = 'Werbung' THEN 'news' END)";
+			. ' WHEN ' . implode(' OR ', array_keys($this->holds())) . " THEN NULL $kind WHEN m.bulkkind = 'list' THEN 'news'"
+			. ' WHEN ' . $this->aiResult() . " AND ait.category = 'Werbung' THEN IF(" . $this->single() . ", 'single', 'news') END)";
+	}
+
+	/**
+	 * Which advertising that only the AI recognized (no mark, list or notification header, not held: holds()) is to be
+	 * checked one by one (view single, kind single: never in a group or a move of many) instead of being tidied up with its
+	 * group. The one place of this rule. A (in effect): all of it. B: only what is not plainly harmless, for when holds()
+	 * releases more advertising: "NOT (ait.reply = 'nein' AND ait.priority = 'normal' AND ait.deadline = '' AND " . self::files() . ' = 0)'.
+	 */
+	private function single(): string
+	{
+		return '1 = 1';
 	}
 
 	/** Conditions that keep message m out of the tidy-up suggestions, each with its reason (TIDY_HOLDS), in order. @return array<string, string> */
@@ -662,7 +674,7 @@ class Mail_Model_Inbox
 	// list headers, or the AI category.
 	private function tidyBasis(): string
 	{
-		return '(CASE WHEN ' . $this->tidied() . " THEN 'manual' WHEN m.bulkkind = 'spam' THEN 'spam' WHEN m.bulkkind = 'auto' THEN 'auto' WHEN m.bulkkind = 'list' THEN 'list' ELSE 'ai' END)";
+		return '(CASE WHEN ' . $this->tidied() . " THEN 'manual' WHEN m.bulkkind = 'spam' THEN 'spam' WHEN m.bulkkind = 'auto' THEN 'auto' WHEN m.bulkkind = 'list' THEN 'list' ELSE IF(" . $this->single() . ", 'single', 'ai') END)";
 	}
 
 	/**
@@ -900,7 +912,7 @@ class Mail_Model_Inbox
 	{
 		$open = $zone !== null;
 		// Why a message of the tidy view is suggested (tidyKind()), and why one of the rest of the start view is not.
-		if (($filter['view'] ?? '') === 'tidy') $select->columns(['tidykind' => new Zend_Db_Expr($this->tidyKind()), 'tidybasis' => new Zend_Db_Expr($this->tidyBasis())]);
+		if (in_array($filter['view'] ?? '', ['tidy', 'single'], true)) $select->columns(['tidykind' => new Zend_Db_Expr($this->tidyKind()), 'tidybasis' => new Zend_Db_Expr($this->tidyBasis())]);
 		if (!empty($filter['rest'])) $select->columns(['tidyhold' => new Zend_Db_Expr($this->tidyHold())]);
 		if ($open) $select->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'replied' => new Zend_Db_Expr($this->replied()), 'aistate' => 'ait.state',
 			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline()),
@@ -1726,8 +1738,8 @@ class Mail_Model_Inbox
 	 * Tidy-up groups of the list (place and filter over all pages), largest first, at most TIDY_GROUPS: mailbox, kind, key,
 	 * number of messages, unread ones, the period, the latest sender and the subjects of the three latest messages. A single
 	 * message is a group of its own: every candidate counts, the groups only help with many of one sender. $limit 0 gives
-	 * only the numbers.
-	 * @return array{groups: list<array>, count: int, total: int, more: int}
+	 * only the numbers. single: the number of advertising to check one by one (view single), which no group holds.
+	 * @return array{groups: list<array>, count: int, total: int, more: int, single: int}
 	 */
 	public function tidy(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, int $limit = self::TIDY_GROUPS): array
 	{
@@ -1737,13 +1749,14 @@ class Mail_Model_Inbox
 				'latest' => new Zend_Db_Expr('MAX(m.id)'), 'mailbox' => new Zend_Db_Expr('MIN(b.name)')])
 			->group(['m.mailboxid', 'kind', 'gkey']);
 		[$count, $sum] = array_map('intval', array_values($this->db->fetchRow('SELECT COUNT(*), COALESCE(SUM(total), 0) FROM (' . $grouped->assemble() . ') g', [], Zend_Db::FETCH_NUM)));
+		$single = (int)$this->db->fetchOne($this->scoped($mailboxId, $folder, ['view' => 'single', 'group' => '', 'rank' => ''] + $filter + self::filter([]), $zone)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));
 		$groups = $count && $limit > 0 ? $this->db->fetchAll($grouped->order(['total DESC', 'latest DESC'])->limit($limit)) : [];
 		foreach ($groups as &$group) {
 			$group['id'] = $group['mailboxid'] . '.' . $group['kind'] . '.' . $group['gkey'];
 			$group['examples'] = $this->db->fetchAll($this->scoped((int)$group['mailboxid'], null, ['view' => 'tidy', 'group' => $group['id']] + $filter + self::filter([]), $zone)
 				->columns(['m.subject', 'm.fromname', 'm.fromaddress', 'm.receivedutc'])->order(['m.receivedutc DESC', 'm.id DESC'])->limit(3));
 		}
-		return ['groups' => $groups, 'count' => $count, 'total' => $sum, 'more' => max(0, $count - count($groups))];
+		return ['groups' => $groups, 'count' => $count, 'total' => $sum, 'more' => max(0, $count - count($groups)), 'single' => $single];
 	}
 
 	/**
@@ -1909,7 +1922,8 @@ class Mail_Model_Inbox
 	private function movePlace(?int $mailboxId, ?array $folder, array $filter): ?array
 	{
 		$filter += self::filter([]);
-		if ($filter['removed']) return null;
+		// Advertising to check one by one is moved message by message only.
+		if ($filter['removed'] || $filter['view'] === 'single') return null;
 		$id = $folder !== null ? (int)$folder['id'] : ($mailboxId ?? ($filter['group'] !== '' ? (int)strtok($filter['group'], '.') : null));
 		if (!$id) return null;
 		$mailbox = $this->db->fetchRow($this->mailboxSelect()->columns(['type'])->where('b.id = ?', $id));
@@ -1948,10 +1962,11 @@ class Mail_Model_Inbox
 
 	/**
 	 * Requests a move of messages of the list as shown (Mail_Service_Move): with all, every message over all pages up to
-	 * $upto when the digest still matches, except those unticked on the page shown; otherwise the ticked messages, each
+	 * $upto when the digest still matches, except those unticked on the page shown and those the page names as unticked on
+	 * other pages of the same selection (except: only taken away from the set the server determined); otherwise the ticked messages, each
 	 * still in the list at the location shown. Rights and selection are checked under the lock of the mailbox row: a
 	 * double click (the same token) returns the job it created, and two users never request more than was shown.
-	 * @param array{target: string, token: string, all: bool, upto: int, digest: string, shown: list<int>, picked: list<int>} $request
+	 * @param array{target: string, token: string, all: bool, upto: int, digest: string, shown: list<int>, picked: list<int>, except?: list<int>} $request
 	 * @return array{job: int, mailbox: int}
 	 * @throws DomainException MAIL_MOVE_NONE (nothing selected), MAIL_MOVE_CHANGED (the list changed), MAIL_MOVE_MAX (too many),
 	 *         MAIL_MOVE_MIXED (ticked rows the page did not offer for moving)
@@ -1971,7 +1986,7 @@ class Mail_Model_Inbox
 				// Exactly the messages the list had, checked as the ordered set, without the rows unticked on the page shown.
 				$selection = $this->moveSelection($place, $filter, $zone, $request['upto']);
 				if (!hash_equals($selection['digest'], $request['digest'])) throw new DomainException('MAIL_MOVE_CHANGED');
-				$ids = array_values(array_diff($selection['ids'], array_diff($request['shown'], $request['picked'])));
+				$ids = array_values(array_diff($selection['ids'], $request['except'] ?? [], array_diff($request['shown'], $request['picked'])));
 				if ($selection['count'] > self::MOVE_IDS) throw new DomainException('MAIL_MOVE_MAX');
 			} else {
 				if (!$request['picked']) throw new DomainException('MAIL_MOVE_NONE');

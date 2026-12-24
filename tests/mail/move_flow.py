@@ -333,9 +333,20 @@ script = r'''
   const all=bar().querySelector('[data-mail-move-all]');all.click();
   check(count()==='60'&&picks().every(p=>p.checked),'All over all pages');
   picks()[3].click();
-  check(count()==='59','One unticked');
-  all.click();
-  check(count()==='0'&&picks().every(p=>!p.checked),'All off again');
+  const unticked=picks()[3].value;
+  const left=()=>doc().querySelector('[data-mail-move-except]'),clear=()=>doc().querySelector('[data-mail-move-clear]');
+  check(count()==='59'&&!left().hidden&&left().textContent===T.left.replace('%d','1')&&!clear().hidden&&tall(clear()),'One unticked, named with the way to clear');
+  // "All" with its exceptions holds over the pages of the list in this tab.
+  await load(()=>doc().querySelector('a[rel=next]').click(),'page 2');
+  check(bar()&&!bar().hidden&&bar().querySelector('[data-mail-move-all]').checked&&picks().length===10&&picks().every(p=>p.checked)&&count()==='59','All kept on page 2 with the exception of page 1');
+  picks()[0].click();
+  check(count()==='58'&&left().textContent===T.left.replace('%d','2')&&bar().querySelector('input[name=except]').value.split(',').length===2&&!overflow(),'Unticked on page 2 too');
+  await load(()=>doc().querySelector('a[rel=prev]').click(),'page 1 again');
+  check(count()==='58'&&!picks().find(p=>p.value===unticked).checked&&picks().filter(p=>p.checked).length===49,'Back on page 1: its exception kept');
+  clear().click();
+  check(count()==='0'&&picks().every(p=>!p.checked)&&!bar().querySelector('[data-mail-move-all]').checked&&bar().hidden&&Object.keys(frame.contentWindow.sessionStorage).every(k=>!k.startsWith('dewawi-mail-all:')),'Selection cleared, nothing kept');
+  await load(()=>frame.contentWindow.location.reload(),'reload');
+  check(count()==='0'&&picks().every(p=>!p.checked),'Nothing selected after a reload');
   picks()[0].click();picks()[1].click();
   const archive=buttons().find(b=>b.textContent===T.archive);
   await load(()=>archive.click(),'archive');
@@ -352,13 +363,13 @@ script = r'''
   await load(()=>one.find(b=>b.textContent===T.trash).click(),'trash');
   check(doc().querySelector('.dw-mail-moved').textContent.includes(T.trashed)&&!overflow(),'Back in the list with the outcome');
   await load(()=>[...doc().querySelectorAll('.dw-mail-moved button')].find(b=>b.textContent===T.undo).click(),'undo one');
-  result.textContent='PASS: bar with count, all over all pages and unticked rows, archived with outcome, undo, one message to the trash and back';
+  result.textContent='PASS: bar with count, all over all pages and unticked rows on two pages, cleared, archived with outcome, undo, one message to the trash and back';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
 texts = {'de_DE': {'pick': 'Auswählen:', 'archive': 'Archivieren', 'trash': 'In den Papierkorb', 'moved': 'Nach „Archiv“ verschoben: 2.', 'undo': 'Rückgängig machen', 'back': 'Zurück nach „Posteingang“ verschoben: 2.',
-                     'trashed': 'Nach „Papierkorb“ verschoben: 1.'},
-         'en_US': {'pick': 'Select:', 'archive': 'Archive', 'trash': 'Move to trash', 'moved': 'Moved to “Archive”: 2.', 'undo': 'Undo', 'back': 'Moved back to “Inbox”: 2.', 'trashed': 'Moved to “Trash”: 1.'}}
+                     'trashed': 'Nach „Papierkorb“ verschoben: 1.', 'left': '· %d ausgenommen'},
+         'en_US': {'pick': 'Select:', 'archive': 'Archive', 'trash': 'Move to trash', 'moved': 'Moved to “Archive”: 2.', 'undo': 'Undo', 'back': 'Moved back to “Inbox”: 2.', 'trashed': 'Moved to “Trash”: 1.', 'left': '· %d left out'}}
 shots = work/'screenshots'
 shots.mkdir(exist_ok=True)
 chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']

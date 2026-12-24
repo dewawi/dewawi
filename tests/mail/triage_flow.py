@@ -85,6 +85,8 @@ $db->query('UPDATE mailai a JOIN mailmessage m ON m.id = a.mailmessageid SET a.d
 $ai($add($own, 'Störung Kühlraum – Temperatur steigt', 'Markt Süd|technik@markt-sued.test', 20), 'Service', 'dringend', 'ja', '', 'Techniker schicken');
 $ai($add($own, 'Scan', 'Unbekannt|scan@firma.test', 40, ['attachmentcount' => 1]), 'Unklar', 'unklar', 'unklar');
 $add($own, 'Rückfrage Wartungsvertrag', 'Kunde West|info@kunde-west.test', 30);
+// Advertising only the AI recognized, without a list header: to check one by one, in no group.
+$ai($add($own, 'Sonderangebot Kältemittel', 'Shop Nord|angebot@shop-nord.test', 35, ['seenatimport' => 1]), 'Werbung');
 for ($i = 1; $i <= 12; $i++) $add($own, "Backup erfolgreich $i", 'Backup|backup@system.test', 150 - $i * 10, ['bulkkind' => 'auto']);
 for ($i = 1; $i <= 4; $i++) $add($own, "Gewinnspiel $i", 'Gewinner|win@spam.test', 100 - $i, ['bulkkind' => 'spam']);
 $ai($add($team, 'Reklamation Verdampfer', 'Kunde Süd|qs@kunde-sued.test', 50, ['workstate' => 'open']), 'Reklamation', 'normal', 'ja');
@@ -191,6 +193,12 @@ check(status == 200 and f'data-mail-group="{GROUP}"' in tidy and 'Alle 22 anzeig
       and tidy.count('value="keep"') == 44, f'Tidy: the 44 one by one with "Behalten", four groups, the 22 newsletters together: {tidy.count("data-mail-group=")}')
 group = owner.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1]
 check(group.count('value="keep"') == 22 and 'Zurück zu allen Vorschlägen' in group and 'Geänderte Lieferbestätigung' not in group and 'Nachrichten: 22' in group, 'Group: 22 rows with "Behalten"')
+single = owner.get('/mail/index?view=single')[1]
+check(chip('single', 'Werbung einzeln prüfen', 1, tidy) and 'Werbung ohne Listenkennzeichen einzeln prüfen (1)' in tidy and 'Sonderangebot Kältemittel' not in tidy
+      and 'Sonderangebot Kältemittel' not in (home := owner.get('/mail/index')[1]) and chip('single', 'Werbung einzeln prüfen', 1, home), 'Advertising only the AI recognized: its own area, not among the groups, not twice on the start view')
+check(single.count('value="keep"') == 1 and 'Sonderangebot Kältemittel' in single and 'Nur die KI-Prüfung erkennt Werbung' in single and 'Diese Nachrichten hat nur die KI-Prüfung als Werbung erkannt.' in single
+      and 'data-mail-move-all' not in single and 'name="everything"' not in single and 'Kälte-News' not in single, 'One by one with its reason and "Behalten", never moved together')
+check(owner.get('/mail/index?view=single&group=' + urllib.parse.quote(GROUP))[0] == 200 and 'Kälte-News' not in owner.get('/mail/index?view=single&group=' + urllib.parse.quote(GROUP))[1], 'No group in the single view')
 check(owner.get('/mail/index?view=tidy&group=1.news.' + 'a' * 64)[0] == 200 and 'Zurück zu allen Vorschlägen' not in owner.get('/mail/index?view=tidy&group=x')[1]
       and 'Kälte-News' not in reader.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1], 'A foreign group shows nothing, an invalid one the overview')
 

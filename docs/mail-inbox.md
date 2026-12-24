@@ -2226,9 +2226,9 @@ filtering and paging request no AI check and change nothing on the mail server.
   unfiltered view instead (*Durchsicht nur ohne Filter abschließbar*) and a forged request stores
   nothing. Older open matters stay counted
   (*Ältere offene Vorgänge ausgeblendet: n*) and one click away.
-- **Aufräumen** suggests messages of the INBOX one by one, also a single advertisement of a sender:
-  *Newsletter und Werbung* (a mailing list by `List-Id` or `Precedence: bulk/list/junk`, or the AI
-  category Werbung), *Automatische Benachrichtigung* (`Auto-Submitted`, auto-reply headers) and
+- **Aufräumen** suggests messages of the INBOX one by one, also a single newsletter of a sender:
+  *Newsletter und Werbung* (a mailing list by `List-Id` or `Precedence: bulk/list/junk`, or marked to
+  tidy up by hand), *Automatische Benachrichtigung* (`Auto-Submitted`, auto-reply headers) and
   *Spam-Verdacht* (the receiving server's `X-Spam-Flag`/`X-Spam-Status`). A mailing list forms one
   group; otherwise the sender keys the group, but never alone: a declared feature or the stored AI
   result is required, so an unsubscribe link alone is not enough. Never suggested: messages with
@@ -2248,6 +2248,14 @@ filtering and paging request no AI check and change nothing on the mail server.
   to the trash, notifications to the archive; one icon, as long as the folder exists). Ticked rows,
   or all of them over all pages, go to the archive, spam or trash together (the move of the list
   below; one mailbox at a time). Nothing is moved or deleted automatically.
+- **Werbung einzeln prüfen.** Advertising that only the stored AI result names (category Werbung,
+  not held by the rules above, without a list or notification header and not marked by hand) has its
+  own area, view `single`, with the chip *Werbung einzeln prüfen* and a link in the tidy overview. It
+  is never part of a group, of the latest messages to tidy up on the start view or of a move of many:
+  the server offers and accepts no such move for it. Each row names *Nur die KI-Prüfung erkennt
+  Werbung; nicht als Liste oder automatisch versandt gekennzeichnet* and has *Behalten* and the trash.
+  Every message is in exactly one area (tidy view, this one, or the further messages). Which AI
+  advertising goes here is one rule in `Mail_Model_Inbox::single()`; at present all of it.
 - **Why not.** A message of *Weitere Nachrichten* and a message page that look like mass mail
   (declared features, the AI category Werbung or only an unsubscribe link) but are not suggested
   name the first reason in the order of the rules: *Nicht zum Aufräumen:* marked „Behalten“ or
@@ -2829,7 +2837,11 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   account has (*Archivieren*, *In Spam verschieben*, *In den Papierkorb*; *In den Posteingang* in
   other folders): one existing folder per role as the folder discovery recognised it (special-use
   flag or name); a role with two or more folders offers none, and no folder is ever created. The rows get a tick box; *Alle n Nachrichten dieser Liste auswählen (alle Seiten)*
-  covers every message of the list over all pages, and rows unticked on the page shown stay out. The
+  covers every message of the list over all pages, and rows unticked on any page stay out: the
+  browser tab keeps the selection and its exceptions while the user turns pages (`sessionStorage`,
+  bound to the list's digest, so a changed list starts anew), the bar names *n ausgenommen*, and
+  *Auswahl aufheben* ends it. The page sends the exceptions along; the server only takes them away
+  from the set it determines itself. The
   list of all inboxes together and lists with removed messages offer no move of many. A message page
   offers the same targets. No confirmation per message: the bar names the mailbox and the number, a shared
   mailbox adds *Das Verschieben gilt auf dem Mailserver für alle Mitglieder*.

@@ -306,7 +306,7 @@ if ($moved):
 		<?php endforeach; ?>
 	</nav>
 </details>
-<div class="dw-mail-main" data-label-expand="<?php echo $e($this->translate('MAIL_EXPAND')); ?>" data-label-collapse="<?php echo $e($this->translate('MAIL_COLLAPSE')); ?>" data-label-expand-failed="<?php echo $e($this->translate('MAIL_EXPAND_FAILED')); ?>"
+<div class="dw-mail-main" data-label-move-except="<?php echo $e($this->translate('MAIL_MOVE_EXCEPT')); ?>" data-label-move-clear="<?php echo $e($this->translate('MAIL_MOVE_CLEAR')); ?>" data-label-expand="<?php echo $e($this->translate('MAIL_EXPAND')); ?>" data-label-collapse="<?php echo $e($this->translate('MAIL_COLLAPSE')); ?>" data-label-expand-failed="<?php echo $e($this->translate('MAIL_EXPAND_FAILED')); ?>"
 	data-label-expand-open="<?php echo $e($this->translate('MAIL_EXPAND_OPEN')); ?>" data-label-unread="<?php echo $e($this->translate('MAIL_UNREAD_COUNT')); ?>" data-mail-read="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'read'], 'default', true)); ?>">
 <?php if ($selected && $selected['state'] !== 'ok'): $stateBox = $current ?? []; ?>
 <div class="dw-alert dw-alert--<?php echo $selected['state'] === 'error' ? 'warning' : 'info'; ?> dw-mail-folder-state" role="status">
@@ -328,6 +328,8 @@ if ($moved):
 	foreach (Mail_Model_Inbox::OPEN_RANKS as $rank => $name) if (($triage['ranks'][$rank] ?? 0) > 0 || $filter['rank'] === $name)
 		$chips[] = ['MAIL_OPEN_CHIP_' . strtoupper($name), ['view' => 'open', 'rank' => $name], $filter['rank'] === $name, (int)($triage['ranks'][$rank] ?? 0), $name];
 	$chips[] = ['MAIL_VIEW_TIDY', ['view' => 'tidy'], $filter['view'] === 'tidy', $tidy['total'], 'tidy'];
+	// Advertising only the AI recognized: its own area, never moved as a group (Mail_Model_Inbox::single()).
+	if ($tidy['single'] > 0 || $filter['view'] === 'single') $chips[] = ['MAIL_VIEW_SINGLE', ['view' => 'single'], $filter['view'] === 'single', $tidy['single'], 'single'];
 ?>
 <nav class="dw-mail-views" aria-label="<?php echo $e($this->translate('MAIL_VIEWS')); ?>" data-mail-views>
 	<?php foreach ($chips as [$key, $params, $active, $number, $name]): ?>
@@ -426,10 +428,14 @@ if ($moved):
 	data-label-close="<?php echo $e($this->translate('MAIL_ROW_CLOSE')); ?>" data-label-pending="<?php echo $e($this->translate('MAIL_ROW_MOVE_PENDING')); ?>" data-label-failed="<?php echo $e($this->translate('MAIL_ROW_FAILED')); ?>" data-label-unread="<?php echo $e($this->translate('MAIL_UNREAD_COUNT')); ?>"
 	<?php if (array_filter(array_column($this->rowMoves, 'shared')) || array_filter(array_column($this->groupMoves, 'shared'))): ?>data-label-shared="<?php echo $e($this->translate('MAIL_MOVE_SHARED_SHORT')); ?>"<?php endif; ?>></div>
 <?php endif; ?>
+<?php if ($filter['view'] === 'single'): ?>
+<p class="dw-mail-muted" role="status"><?php echo $e($this->translate('MAIL_SINGLE_NOTE')); ?></p>
+<?php endif; ?>
 <?php if ($overview): ?>
 <section class="dw-mail-tidy" aria-labelledby="mail-tidy-title" data-mail-tidy>
 	<h3 class="dw-mail-tidy__title" id="mail-tidy-title"><?php echo $e($this->translate('MAIL_TIDY_TITLE')); ?></h3>
 	<p class="dw-mail-muted" role="status"><?php echo $e($tidy['count'] ? sprintf($this->translate('MAIL_TIDY_SUMMARY'), $tidy['total'], $tidy['count']) : $this->translate('MAIL_TIDY_NONE')); ?></p>
+	<?php if ($tidy['single']): ?><p><a href="<?php echo $e($url($placeParam + ['view' => 'single'] + $filters)); ?>" data-mail-single-link><?php echo $e(sprintf($this->translate('MAIL_TIDY_SINGLE'), (int)$tidy['single'])); ?></a></p><?php endif; ?>
 	<?php // Every message is listed below one by one; the groups help with many of one sender or list, one click each. ?>
 	<?php if ($tidy['groups']): ?>
 	<details class="dw-mail-tidy__by"<?php echo $this->moved ? ' open' : ''; ?> data-mail-tidy-groups>
@@ -550,7 +556,7 @@ $acts = function (array $row) use ($e, $placeParam, $state, $pageState, $outgoin
 	$targets = array_values(array_intersect(['inbox', 'archive', 'junk', 'trash'], $targets));
 	// A message to tidy up offers its usual way out (more for ticked rows): suspected spam to spam, newsletters and
 	// advertising to the trash, notifications to the archive; the trash where the folder is missing.
-	if ($tidying) $targets = array_slice(array_values(array_intersect(match ($row['tidykind']) { 'spam' => ['junk', 'trash'], 'news' => ['trash'], default => ['archive', 'trash'] }, $targets)), 0, 1);
+	if ($tidying) $targets = array_slice(array_values(array_intersect(match ($row['tidykind']) { 'spam' => ['junk', 'trash'], 'news', 'single' => ['trash'], default => ['archive', 'trash'] }, $targets)), 0, 1);
 	if ($targets) {
 		$html .= '<form class="dw-mail-acts__form" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'move'], 'default', true)) . '" data-mail-act-form data-autosave="false">';
 		foreach (['id' => $id, 'at' => Mail_Model_Inbox::at($row), 'token' => bin2hex(random_bytes(16))] + ($placeParam ?: ['all' => '1']) + $state + $pageState as $name => $value)
@@ -628,7 +634,7 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 ?>
 <div class="dw-mail-summary">
 	<?php // The number of the whole list: a list without the messages to tidy up (Mail_Model_Inbox::rest()) counts them too. ?>
-	<span><span data-mail-total="<?php echo $e($this->translate($filtered ? 'MAIL_FOUND' : 'MAIL_TOTAL')); ?>"><?php echo $e(sprintf($this->translate($filtered ? 'MAIL_FOUND' : 'MAIL_TOTAL'), $list['total'] + ($this->listRest ? (int)$tidy['total'] : 0))); ?></span><?php if ($filter['work'] === 'none' && $list['total'] > 0): ?> <span class="dw-mail-muted dw-mail-inline-text dw-mail-summary__order">· <?php echo $e($this->translate('MAIL_WORK_NONE_ORDER')); ?></span><?php endif; ?></span>
+	<span><span data-mail-total="<?php echo $e($this->translate($filtered ? 'MAIL_FOUND' : 'MAIL_TOTAL')); ?>"><?php echo $e(sprintf($this->translate($filtered ? 'MAIL_FOUND' : 'MAIL_TOTAL'), $list['total'] + ($this->listRest ? (int)$tidy['total'] + (int)$tidy['single'] : 0))); ?></span><?php if ($filter['work'] === 'none' && $list['total'] > 0): ?> <span class="dw-mail-muted dw-mail-inline-text dw-mail-summary__order">· <?php echo $e($this->translate('MAIL_WORK_NONE_ORDER')); ?></span><?php endif; ?></span>
 	<?php // Rows of this page without a tick and why, where the page offers ticks or more than switched-off hints explain their absence. ?>
 	<?php if ($excluded && ($picking || array_diff_key($excluded, ['off' => 1]))): ?><span class="dw-mail-muted dw-mail-summary__excluded" data-mail-pick-excluded><?php echo $e(sprintf($this->translate($picking ? 'MAIL_PICK_EXCLUDED' : 'MAIL_PICK_NONE'),
 		implode(' · ', array_map(fn(string $reason, int $count) => sprintf($this->translate('MAIL_PICK_COUNT_' . strtoupper($reason)), $count), array_keys($excluded), $excluded)))); ?></span><?php endif; ?>
