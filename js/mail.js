@@ -458,18 +458,22 @@ $(function () {
 				setTimeout(function () { $status.text(said); }, 100);
 			}).fail(function (xhr, state) { if (state !== 'abort' && round === filterRound) window.location.assign(url); });
 		};
-		$(document).on('input', 'form[data-mail-filter] [name=q]', function () {
+		var typed = '[name=q], [name=sender], [name=recipient], [name=linked]';
+		$(document).on('input', typed.replace(/\[/g, 'form[data-mail-filter] ['), function () {
 			clearTimeout(filterTimer);
 			filterTimer = setTimeout(function () { var url = filterUrl(); if (url !== window.location.href) showList(url); }, 400);
 		}).on('change', 'form[data-mail-filter] :input', function () {
-			// A date typed digit by digit is one change.
-			if (this.name === 'q') return;
+			// A date typed digit by digit is one change; typed text follows as it is typed.
+			if ($(this).is(typed)) return;
 			clearTimeout(filterTimer);
 			filterTimer = setTimeout(function () { showList(filterUrl()); }, 250);
 		}).on('submit', 'form[data-mail-filter]', function (event) {
 			event.preventDefault();
 			showList(filterUrl());
 		}).on('click', '[data-mail-filter-reset]', function (event) {
+			event.preventDefault();
+			showList(this.href, true);
+		}).on('click', '[data-mail-chip]', function (event) {
 			event.preventDefault();
 			showList(this.href, true);
 		}).on('click', '[data-mail-quick]', function (event) {

@@ -174,6 +174,11 @@
 .dw-mail-work-filter__item { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: 999px; color: inherit; text-decoration: none; }
 .dw-mail-work-filter__item:hover, .dw-mail-work-filter__item:focus-visible { background: var(--dw-color-surface-hover); }
 .dw-mail-work-filter__item.is-active { border-color: var(--dw-color-primary); background: var(--dw-color-primary); color: #fff; }
+/* Active filters below the form, each removable with one click. */
+.dw-mail-chips { margin: var(--dw-space-2) 0 0; padding: 0; list-style: none; }
+.dw-mail-chips .dw-filter-chip { display: inline-flex; align-items: center; gap: var(--dw-space-1); min-height: 36px; max-width: 100%; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.dw-mail-chips .dw-filter-chip:hover, .dw-mail-chips .dw-filter-chip:focus-visible { background: var(--dw-color-surface-hover); }
+@media (max-width: 767px) { .dw-mail-chips .dw-filter-chip { min-height: 44px; } }
 .dw-mail-quick > span { flex: none; align-self: center; white-space: nowrap; }
 .dw-mail-work { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dw-space-2) var(--dw-space-3); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); }
 .dw-mail-work__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dw-space-1) var(--dw-space-2); margin: 0; }

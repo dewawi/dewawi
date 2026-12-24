@@ -249,6 +249,15 @@ script = r'''
   doc().querySelector('[data-mail-empty] [data-mail-filter-reset]').click();
   check(await wait(()=>doc().querySelectorAll('tbody tr[data-mail-row]').length===rows&&doc().querySelector('#mail-search').value===''&&!frame.contentWindow.location.search.includes('q='),8000),'Reset shows the whole list');
   check(frame.contentWindow.kept===1&&doc().activeElement===doc().querySelector('#mail-search')&&!doc().querySelector('.dw-mail-filter [data-mail-filter-reset]'),'Reset without reload, focus in the search');
+  // A sender typed under "Weitere Filter": the list follows while typing and names the filter as a chip; one click on it removes it.
+  doc().querySelector('details.dw-mail-filter__more').open=true;
+  const sender=doc().querySelector('form.dw-mail-filter [name=sender]');sender.focus();sender.value='kunde1@';sender.dispatchEvent(new Event('input',{bubbles:true}));
+  check(await wait(()=>frame.contentWindow.location.search.includes('sender=kunde1%40')&&doc().querySelector('[data-mail-chip=sender]')&&doc().querySelectorAll('tbody tr[data-mail-row]').length===1,8000),'Sender filter while typing, named as a chip: '+JSON.stringify([frame.contentWindow.location.search,!!doc().querySelector('[data-mail-chip=sender]'),doc().querySelectorAll('tbody tr[data-mail-row]').length,sender.value,!!doc().querySelector('form.dw-mail-filter [name=sender]')]));
+  const chip=doc().querySelector('[data-mail-chip=sender]');
+  check(!overflow()&&chip.getBoundingClientRect().height>=(frame.clientWidth<768?44:30)&&chip.getBoundingClientRect().right<=frame.clientWidth&&chip.getAttribute('aria-label')==='Filter entfernen: Absender: kunde1@'
+    &&doc().activeElement===sender&&frame.contentWindow.kept===1,'The chip at full height without overflow; typing keeps the page and the focus');
+  chip.click();
+  check(await wait(()=>!frame.contentWindow.location.search.includes('sender=')&&!doc().querySelector('[data-mail-chips]')&&doc().querySelectorAll('tbody tr[data-mail-row]').length===rows,8000)&&frame.contentWindow.kept===1,'One click on the chip removes the filter, without reload');
   const search=doc().querySelector('#mail-search');search.value='Störung';
   await load(()=>doc().querySelector('form.dw-mail-filter').submit(),'search');
   check(frame.contentWindow.location.search.includes('q=St%C3%B6rung')&&doc().querySelectorAll('tbody tr[data-mail-row]').length===1&&!overflow(),'Search through the form');
@@ -260,7 +269,7 @@ script = r'''
   await load(()=>doc().querySelector('tbody tr[data-mail-row] a').click(),'message again');
   await load(()=>doc().querySelector('form[data-mail-unread] button').click(),'unread');
   check(doc().querySelectorAll('tr.is-unread').length===1&&doc().querySelector('.dw-alert--success'),'Mark unread from the message');
-  result.textContent='PASS: list, quick filter, search form, automatic read marking, unread and layouts';
+  result.textContent='PASS: list, quick filter, sender filter with its chip, search form, automatic read marking, unread and layouts';
  } catch (error) { result.textContent='FAIL: '+error.message; }
 })();
 '''
@@ -274,7 +283,7 @@ for width in [1280, 390]:
     check(match and match.group(1).startswith('PASS:'), f'Browser {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))
     print(f'{width}px: {match.group(1)}')
     php(f'$db->update("mailmessage", ["seenatimport" => 0], ["id = ?" => {offer}]); $db->query("DELETE FROM mailmessageuser WHERE userid = 41"); echo "null";')
-    for name, path in [('inbox', '/mail/index?actor=41&tenant=1&locale=de_DE'), ('inbox-filter', f'/mail/index?actor=41&tenant=1&locale=de_DE&mailbox={sales}&removed=1&from=2026-12-01'),
+    for name, path in [('inbox', '/mail/index?actor=41&tenant=1&locale=de_DE'), ('inbox-filter', f'/mail/index?actor=41&tenant=1&locale=de_DE&mailbox={sales}&removed=1&from=2026-12-01&sender=kunde'),
                        ('message', f'/mail/index/message/id/{offer}?actor=41&tenant=1&locale=de_DE'), ('inbox-en', '/mail/index?actor=41&tenant=1&locale=en_US'),
                        ('inbox-refused', '/mail/index?actor=43&tenant=1&locale=de_DE'), ('message-refused', f'/mail/index/message/id/{first}?actor=43&tenant=1&locale=de_DE'),
                        ('message-pending', f'/mail/index/message/id/{second}?actor=43&tenant=1&locale=en_US')]:

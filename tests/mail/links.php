@@ -507,6 +507,39 @@ check(in_array($request, $historyShared, true) && !in_array($matter['due'], $his
 $db->update('contact', ['deleted' => 1], ['id = ?' => 5007]);
 check($ids($as(1101)->matters(['type' => 'contact', 'id' => 5001], 10)['rows']) === $ids($all['rows']), 'Unique again, the documents count again');
 
+// A15c: list filters (M-02d-2). Assigned to: one object (a contact with its contact persons and documents) or the objects a
+// search for a number, name or title finds, only where the user may see the target; sender, recipient, follow-up, mark
+// and the worker of a shared request; nothing is changed by filtering.
+$listed = static function (int $user, array $values, int $client = 1) use ($inbox, $ids): array { return $ids($inbox($user, $client)->messages(null, 1, Mail_Model_Inbox::filter($values), new DateTimeZone('UTC'))['rows']); };
+// The supplier's message back in the inbox the list shows (A14 moved it to the archive).
+$mail->update('mailmessage', ['folder' => 'INBOX'], ['id = ?' => $supplier]);
+$filterBefore = $snapshot();
+check(in_array($request, $listed(1101, ['object' => 'quote:6001']), true) && !in_array($supplier, $listed(1101, ['object' => 'quote:6001']), true)
+	&& in_array($request, $listed(1101, ['object' => 'contact:5001']), true) && in_array($supplier, $listed(1101, ['object' => 'contact:5005']), true)
+	&& !array_diff($listed(1101, ['object' => 'quote:6001']), array_map('intval', $mail->fetchCol("SELECT mailmessageid FROM mailmessagelink WHERE targettype = 'quote' AND targetid = 6001"))),
+	'Assigned to one object: its messages, for a contact also those of its contact persons and documents: ' . json_encode([$request, $supplier, $listed(1101, ['object' => 'quote:6001']), $listed(1101, ['object' => 'contact:5001']), $listed(1101, ['object' => 'contact:5005']), $mail->fetchCol("SELECT mailmessageid FROM mailmessagelink WHERE targettype = 'quote' AND targetid = 6001")]));
+check(in_array($request, $listed(1101, ['linked' => '47123']), true) && in_array($request, $listed(1101, ['linked' => 'Kälteanlage']), true) && in_array($supplier, $listed(1101, ['linked' => '3301']), true)
+	&& $listed(1101, ['linked' => 'Niemand Unbekannt']) === [] && $listed(1101, ['linked' => 'x']) === [], 'Assigned to what a search for number, title or name finds; nothing found, nothing listed');
+check(!in_array($request, $listed(1105, ['object' => 'quote:6001']), true) && !in_array($request, $listed(1105, ['linked' => '47123']), true) && $listed(1101, ['object' => 'quote:999999']) === []
+	&& $listed(1201, ['object' => 'quote:6001'], 2) === [] && Mail_Model_Inbox::filter(['object' => 'quote:1 OR 1=1'])['object'] === '' && Mail_Model_Inbox::invalidFilter(['object' => 'user:1'])
+	&& Mail_Model_Inbox::invalidFilter(['linked' => str_repeat('a', Mail_Model_Inbox::FIELD_LENGTH + 1)]) && !Mail_Model_Inbox::invalidFilter(['object' => 'quote:6001', 'linked' => '47123', 'followup' => '1', 'worker' => '1102']),
+	'Without the view of the quote, an unknown or a foreign object: nothing; malformed values are no filter');
+check($listed(1101, ['sender' => 'MUSTER.test']) === array_values(array_intersect($listed(1101, []), array_map('intval', $mail->fetchCol("SELECT id FROM mailmessage WHERE clientid = 1 AND (fromaddress LIKE '%muster.test%' OR fromname LIKE '%muster.test%')"))))
+	&& in_array($request, $listed(1101, ['sender' => 'Max Mus']), true) && !in_array($supplier, $listed(1101, ['sender' => 'Max Mus']), true) && $listed(1101, ['sender' => '%']) === []
+	&& in_array($request, $listed(1101, ['recipient' => 'INFO@firma']), true) && $listed(1101, ['recipient' => 'max@muster']) === [] && $listed(1101, ['recipient' => '_']) === [],
+	'Sender and recipient: part of a name or address, a % is a character');
+check(in_array($matter['due'], $listed(1101, ['followup' => '1']), true) && !in_array($matter['mine'], $listed(1101, ['followup' => '1']), true) && in_array($matter['mine'], $listed(1102, ['followup' => '1']), true)
+	&& !in_array($request, $listed(1101, ['followup' => '1']), true), 'Follow-up: of the team or the own reminder, not a colleague\'s');
+check(in_array($matter['personal'], $listed(1101, ['marked' => '1']), true) && !array_diff($listed(1101, ['marked' => '1']), array_map('intval', $mail->fetchCol("SELECT id FROM mailmessage WHERE mark = 'important'"))), 'Marked as important');
+$taskWork = $mail->fetchRow('SELECT workstate, workuserid FROM mailmessage WHERE id = ?', [$task]);
+$mail->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 1102], ['id = ?' => $task]);
+check($listed(1101, ['worker' => '1102']) === [$task] && $listed(1101, ['worker' => '1102', 'work' => 'done']) === [] && $listed(1101, ['worker' => '1101']) === [],
+	'Worker: the requests a person works on in a shared mailbox');
+check(array_column($inbox(1101)->workers(null), 'id') == [1101, 1102, 1105, 1107] && array_column($inbox(1101)->workers($own), 'id') === [] && $inbox(1301, 3)->workers(null) === [['id' => '1301', 'name' => $mail->fetchOne('SELECT name FROM user WHERE id = 1301')]],
+	'People of the worker filter: members with the edit permission of the own shared mailboxes, none for a personal one, only of the tenant');
+$mail->update('mailmessage', $taskWork, ['id = ?' => $task]);
+check($snapshot() === $filterBefore, 'Filtering changes nothing');
+
 // A16: the source note of a filed attachment: only the receipt time of messages the user may read, nothing of others.
 $sources = $as(1101)->sources([$request, $sent, $hidden, $foreignMessage, $childMessage, $request, 0, -5, 999999]);
 check($sources === [$request => $mail->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$request]), $sent => $mail->fetchOne('SELECT receivedutc FROM mailmessage WHERE id = ?', [$sent])],

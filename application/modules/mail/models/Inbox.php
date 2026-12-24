@@ -23,6 +23,8 @@ class Mail_Model_Inbox
 	// State of the AI check of a message: never checked (or its check was dropped), queued, waiting or running, failed, a
 	// result that is not being checked again.
 	public const AI_STATES = ['unchecked', 'pending', 'failed', 'manual', 'checked'];
+	// Longest text of the sender, recipient and assignment filters.
+	public const FIELD_LENGTH = 100;
 	// Failures a check of existing messages leaves as they are: the service refused the message itself (requested again
 	// only one by one on its page).
 	public const BULK_KEPT = ['refused', 'request'];
@@ -228,9 +230,14 @@ class Mail_Model_Inbox
 	 * aiurgent, aireply, aicategory: messages with an AI hint that is urgent, needs a reply or has this category.
 	 * aistate: messages of shared mailboxes with hints shown whose check is in this state (AI_STATES; manual: never sent to
 	 * the AI, for example because of credentials or text only in an attachment, and so without a result: to check by a person).
+	 * sender, recipient: part of a sender's or recipient's name or address; linked: messages assigned to the customers,
+	 * contact persons, processes or documents a search for this number, name, title or reference finds (Mail_Service_Links::
+	 * search()); object: messages assigned to one of them (type:id, a contact with its contact persons and documents);
+	 * followup: with a follow-up day of the team or this user's own reminder; marked: marked as important; worker: requests
+	 * of shared mailboxes this user (id) works on or worked on.
 	 * view: open, tidy or single (VIEWS, INBOX lists only); since: messages that arrived after this user's last review; group: one
 	 * tidy group (mailbox.kind.key, as tidy() names it) of the tidy view.
-	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, work: string, aiurgent: bool, aireply: bool, aicategory: string, aistate: string, view: string, since: bool, group: string}
+	 * @return array{q: string, unread: bool, attachments: bool, removed: bool, from: ?string, to: ?string, sender: string, recipient: string, linked: string, object: string, followup: bool, marked: bool, worker: ?int, work: string, aiurgent: bool, aireply: bool, aicategory: string, aistate: string, view: string, since: bool, group: string}
 	 */
 	public static function filter(array $input): array
 	{
@@ -239,9 +246,14 @@ class Mail_Model_Inbox
 			return $date && $date->format('Y-m-d') === $value ? $value : null;
 		};
 		$query = is_string($input['q'] ?? null) ? trim(preg_replace('/\s+/u', ' ', $input['q']) ?? '') : '';
+		$text = static fn($value): string => is_string($value) ? mb_substr(trim(preg_replace('/\s+/u', ' ', $value) ?? ''), 0, self::FIELD_LENGTH, 'UTF-8') : '';
+		$object = is_string($input['object'] ?? null) && preg_match('/^([a-z]+):[1-9][0-9]{0,9}$/D', $input['object'], $parts) && isset(Mail_Service_Links::TYPES[$parts[1]]) ? $input['object'] : '';
 		return ['q' => mb_substr($query, 0, self::QUERY_LENGTH, 'UTF-8'), 'unread' => ($input['unread'] ?? '') === '1', 'attachments' => ($input['attachments'] ?? '') === '1',
 			'unanswered' => ($input['unanswered'] ?? '') === '1', 'unlinked' => ($input['unlinked'] ?? '') === '1',
 			'removed' => ($input['removed'] ?? '') === '1', 'from' => $date($input['from'] ?? null), 'to' => $date($input['to'] ?? null),
+			'sender' => $text($input['sender'] ?? null), 'recipient' => $text($input['recipient'] ?? null), 'linked' => $text($input['linked'] ?? null), 'object' => $object,
+			'followup' => ($input['followup'] ?? '') === '1', 'marked' => ($input['marked'] ?? '') === '1',
+			'worker' => filter_var($input['worker'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]) ?: null,
 			'work' => in_array($input['work'] ?? '', self::WORK_FILTERS, true) ? $input['work'] : '', 'aiurgent' => ($input['aiurgent'] ?? '') === '1', 'aireply' => ($input['aireply'] ?? '') === '1',
 			'aicategory' => in_array($input['aicategory'] ?? '', Mail_Service_Ai::CATEGORIES, true) ? $input['aicategory'] : '',
 			'aistate' => in_array($input['aistate'] ?? '', self::AI_STATES, true) ? $input['aistate'] : '', 'view' => $view = in_array($input['view'] ?? '', self::VIEWS, true) ? $input['view'] : '',
@@ -277,8 +289,10 @@ class Mail_Model_Inbox
 		$filter = self::filter($input);
 		$query = $input['q'] ?? '';
 		if (!is_string($query) || mb_strlen(trim(preg_replace('/\s+/u', ' ', $query) ?? ''), 'UTF-8') > self::QUERY_LENGTH) return true;
-		foreach (['unread', 'attachments', 'unanswered', 'unlinked', 'removed', 'aiurgent', 'aireply', 'since'] as $name) if (!in_array($input[$name] ?? '', ['', '1'], true)) return true;
-		foreach (['from', 'to', 'work', 'aicategory', 'aistate', 'view', 'rank', 'group'] as $name) if (($input[$name] ?? '') !== '' && $filter[$name] !== $input[$name]) return true;
+		foreach (['sender', 'recipient', 'linked'] as $name) if (!is_string($input[$name] ?? '') || mb_strlen(trim(preg_replace('/\s+/u', ' ', $input[$name] ?? '') ?? ''), 'UTF-8') > self::FIELD_LENGTH) return true;
+		foreach (['unread', 'attachments', 'unanswered', 'unlinked', 'removed', 'followup', 'marked', 'aiurgent', 'aireply', 'since'] as $name) if (!in_array($input[$name] ?? '', ['', '1'], true)) return true;
+		foreach (['from', 'to', 'object', 'work', 'aicategory', 'aistate', 'view', 'rank', 'group'] as $name) if (($input[$name] ?? '') !== '' && $filter[$name] !== $input[$name]) return true;
+		if (($input['worker'] ?? '') !== '' && (string)$filter['worker'] !== $input['worker']) return true;
 		return false;
 	}
 
@@ -290,6 +304,7 @@ class Mail_Model_Inbox
 	{
 		$filter += self::filter([]);
 		return $filter['q'] !== '' || $filter['unread'] || $filter['attachments'] || $filter['unanswered'] || $filter['unlinked'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null || $filter['work'] !== ''
+			|| $filter['sender'] !== '' || $filter['recipient'] !== '' || $filter['linked'] !== '' || $filter['object'] !== '' || $filter['followup'] || $filter['marked'] || $filter['worker'] !== null
 			|| $filter['aiurgent'] || $filter['aireply'] || $filter['aicategory'] !== '' || $filter['aistate'] !== '' || $filter['rank'] !== '';
 	}
 
@@ -326,6 +341,17 @@ class Mail_Model_Inbox
 		if ($filter['from'] !== null) $select->where('m.receivedutc >= ?', $utc($filter['from']));
 		if ($filter['to'] !== null) $select->where('m.receivedutc < ?', $utc($filter['to'], 1));
 		if ($filter['q'] !== '') $this->search($select, $filter['q']);
+		$like = static fn(string $value): string => '%' . addcslashes($value, '\\%_') . '%';
+		if ($filter['sender'] !== '') $select->where('(m.fromname LIKE ? OR m.fromaddress LIKE ?)', $like($filter['sender']));
+		if ($filter['recipient'] !== '') $select->where('m.recipients LIKE ?', $like($filter['recipient']));
+		// Assignments only to targets the user may see now (one search of at most a few per type); none found: no message.
+		if ($filter['object'] !== '' || $filter['linked'] !== '') {
+			[$type, $id] = $filter['object'] !== '' ? explode(':', $filter['object']) : [null, 0];
+			$select->where((new Mail_Service_Links())->assignedTo($type !== null ? ['type' => $type, 'id' => (int)$id] : null, $filter['linked']));
+		}
+		if ($filter['followup']) $select->where($this->db->quoteInto('EXISTS (SELECT 1 FROM mailfollow wf WHERE wf.clientid = m.clientid AND wf.mailmessageid = m.id AND wf.userid IN (0, ?) AND wf.followup IS NOT NULL)', $this->userId));
+		if ($filter['marked']) $select->where("m.mark = 'important'");
+		if ($filter['worker'] !== null) $select->where("b.type = 'shared'")->where('m.workuserid = ?', $filter['worker']);
 		// AI filters only narrow: results of mailboxes whose hints are shown to this user; none when the tenant is not enabled.
 		if ($filter['aiurgent'] || $filter['aireply'] || $filter['aicategory'] !== '') {
 			if (!Mail_Service_Ai::enabled($this->clientId)) $select->where('0 = 1');
@@ -1274,6 +1300,18 @@ class Mail_Model_Inbox
 		if (!$message['canwork']) return [];
 		return $this->db->fetchAll('SELECT u.id, u.name FROM mailboxuser e JOIN user u ON u.id = e.userid AND u.clientid = e.clientid AND u.activated = 1 AND u.deleted = 0'
 			. ' WHERE e.clientid = ? AND e.mailboxid = ? AND e.canwork = 1 ORDER BY u.name, u.id', [$this->clientId, (int)$message['mailboxid']]);
+	}
+
+	/**
+	 * People a request of the list's shared mailboxes (one, or all this user is a member of) can be with, for the worker
+	 * filter: active members with the edit permission there; none for a personal mailbox.
+	 * @return list<array{id: string, name: string}>
+	 */
+	public function workers(?int $mailboxId): array
+	{
+		return $this->db->fetchAll('SELECT DISTINCT u.id, u.name FROM mailboxuser me JOIN mailbox b ON b.id = me.mailboxid AND b.clientid = me.clientid AND b.deleted = 0 AND b.type = \'shared\''
+			. ' JOIN mailboxuser e ON e.clientid = me.clientid AND e.mailboxid = me.mailboxid AND e.canwork = 1 JOIN user u ON u.id = e.userid AND u.clientid = e.clientid AND u.activated = 1 AND u.deleted = 0'
+			. ' WHERE me.clientid = ? AND me.userid = ?' . ($mailboxId !== null ? ' AND me.mailboxid = ' . (int)$mailboxId : '') . ' ORDER BY u.name, u.id', [$this->clientId, $this->userId]);
 	}
 
 	/** Whether a member mailbox shows AI hints, so the list offers their filters. */

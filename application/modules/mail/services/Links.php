@@ -357,6 +357,28 @@ class Mail_Service_Links
 	}
 
 	/**
+	 * Messages assigned to an object (as history(): a contact with its contact persons and documents) or, without one, to
+	 * the objects a search for $query finds (search(): at most SEARCH_LIMIT per type), as an SQL condition on m
+	 * (mailmessage) for the list filter; only targets the user may see now, '0 = 1' when there is none.
+	 * @param ?array{type: string, id: int} $object
+	 */
+	public function assignedTo(?array $object, string $query): string
+	{
+		if ($object !== null) $conditions = $this->objectLinks($object);
+		else {
+			// Found targets are visible already; a contact also brings its contact persons and documents.
+			$conditions = $found = [];
+			foreach ($this->search('', $query) as $row) {
+				if ($row['type'] === 'contact') array_push($conditions, ...$this->objectLinks(['type' => 'contact', 'id' => $row['id']]));
+				else $found[$row['type']][] = $row['id'];
+			}
+			foreach ($found as $type => $ids) $conditions[] = $this->db->quoteInto('(l.targettype = ?', $type) . $this->db->quoteInto(' AND l.targetclientid = ?', $this->owner($type))
+				. $this->db->quoteInto(' AND l.targetid IN (?))', $ids);
+		}
+		return $conditions ? 'm.id IN (SELECT l.mailmessageid FROM mailmessagelink l WHERE ' . $this->db->quoteInto('l.clientid = ?', $this->clientId) . ' AND (' . implode(' OR ', array_unique($conditions)) . '))' : '0 = 1';
+	}
+
+	/**
 	 * Open mail matters of an object for its record (the contact, process or document overview): the assigned messages
 	 * (for a contact also those of its contact persons and documents, as history()) that the open view of the inbox lists
 	 * for this user, in its order: due, urgent, to answer, to do, waiting, to check; done ones never. Only messages the user

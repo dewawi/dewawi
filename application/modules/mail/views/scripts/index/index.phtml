@@ -6,7 +6,9 @@ $base = $this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'in
 $filter = $this->filter;
 // List state lives in the URL: mailbox, search, filters and page.
 $state = array_filter(['q' => $filter['q'], 'unread' => $filter['unread'] ? '1' : null, 'attachments' => $filter['attachments'] ? '1' : null,
-	'unanswered' => $filter['unanswered'] ? '1' : null, 'unlinked' => $filter['unlinked'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'removed' => $filter['removed'] ? '1' : null, 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null,
+	'unanswered' => $filter['unanswered'] ? '1' : null, 'unlinked' => $filter['unlinked'] ? '1' : null, 'from' => $filter['from'], 'to' => $filter['to'], 'removed' => $filter['removed'] ? '1' : null,
+	'sender' => $filter['sender'], 'recipient' => $filter['recipient'], 'linked' => $filter['linked'], 'object' => $filter['object'], 'followup' => $filter['followup'] ? '1' : null, 'marked' => $filter['marked'] ? '1' : null,
+	'worker' => $filter['worker'], 'work' => $filter['work'], 'aiurgent' => $filter['aiurgent'] ? '1' : null,
 	'aireply' => $filter['aireply'] ? '1' : null, 'aicategory' => $filter['aicategory'], 'aistate' => $filter['aistate'], 'view' => $filter['view'], 'since' => $filter['since'] ? '1' : null,
 	'rank' => $filter['rank'], 'group' => $filter['group']], static fn($value) => $value !== null && $value !== '');
 $url = fn(array $params) => $base . (($query = http_build_query(array_filter($params, static fn($value) => $value !== null))) !== '' ? '?' . $query : '');
@@ -77,8 +79,28 @@ $groupShow = fn(array $group) => match ((int)$group['total']) { 1 => $this->tran
 // "Weitere Filter" folded, its button shows it.
 $quick = ['werbung' => ['aicategory', 'Werbung'], 'unchecked' => ['aistate', 'unchecked'], 'failed' => ['aistate', 'failed'], 'urgent' => ['aiurgent', '1'], 'reply' => ['aireply', '1']];
 $quicked = $this->ai ? array_column(array_filter($quick, static fn(array $item) => ($state[$item[0]] ?? '') === $item[1]), 0) : [];
-$advanced = $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null
+$advanced = $filter['attachments'] || $filter['removed'] || $filter['from'] !== null || $filter['to'] !== null || $filter['sender'] !== '' || $filter['recipient'] !== ''
+	|| $filter['linked'] !== '' || $filter['followup'] || $filter['marked'] || $filter['worker'] !== null
 	|| array_diff(array_keys(array_intersect_key($state, ['aiurgent' => 1, 'aireply' => 1, 'aicategory' => 1, 'aistate' => 1])), $quicked) !== [];
+// The active filters, each removable on its own (the view stays); an object the user may no longer see is named as such.
+$workerName = $filter['worker'] !== null ? (array_column($this->workers, 'name', 'id')[$filter['worker']] ?? null) : null;
+$filterChips = array_filter([
+	'q' => $filter['q'] !== '' ? $this->translate('MAIL_SEARCH') . ': ' . $filter['q'] : null,
+	'unread' => $filter['unread'] ? $this->translate('MAIL_FILTER_UNREAD') : null, 'unanswered' => $filter['unanswered'] ? $this->translate('MAIL_FILTER_UNANSWERED') : null,
+	'unlinked' => $filter['unlinked'] ? $this->translate('MAIL_FILTER_UNLINKED') : null, 'attachments' => $filter['attachments'] ? $this->translate('MAIL_FILTER_ATTACHMENTS') : null,
+	'sender' => $filter['sender'] !== '' ? $this->translate('MAIL_FILTER_SENDER') . ': ' . $filter['sender'] : null,
+	'recipient' => $filter['recipient'] !== '' ? $this->translate('MAIL_FILTER_RECIPIENT') . ': ' . $filter['recipient'] : null,
+	'linked' => $filter['linked'] !== '' ? $this->translate('MAIL_FILTER_LINKED') . ': ' . $filter['linked'] : null,
+	'object' => $filter['object'] !== '' ? $this->translate('MAIL_FILTER_OBJECT') . ': ' . ($this->object ? $this->translate('MAIL_LINK_TYPE_' . strtoupper($this->object['type'])) . ($this->object['number'] !== null ? ' ' . $this->object['number'] : '')
+		. ($this->object['name'] !== '' && $this->object['name'] !== null ? ' · ' . $this->object['name'] : '') : $this->translate('MAIL_FILTER_OBJECT_GONE')) : null,
+	'from' => $filter['from'] !== null ? $this->translate('MAIL_FILTER_FROM') . ' ' . $filter['from'] : null, 'to' => $filter['to'] !== null ? $this->translate('MAIL_FILTER_UNTIL') . ' ' . $filter['to'] : null,
+	'followup' => $filter['followup'] ? $this->translate('MAIL_FILTER_FOLLOWUP') : null, 'marked' => $filter['marked'] ? $this->translate('MAIL_FILTER_MARKED') : null,
+	'worker' => $filter['worker'] !== null ? $this->translate('MAIL_FILTER_WORKER') . ': ' . ($workerName ?? $this->translate('MAIL_FILTER_WORKER_GONE')) : null,
+	'removed' => $filter['removed'] ? $this->translate('MAIL_FILTER_REMOVED') : null,
+	'aiurgent' => $filter['aiurgent'] ? $this->translate('MAIL_AI_FILTER_URGENT') : null, 'aireply' => $filter['aireply'] ? $this->translate('MAIL_AI_FILTER_REPLY') : null,
+	'aicategory' => $filter['aicategory'] !== '' ? $this->translate('MAIL_AI_FILTER_CATEGORY') . ': ' . $this->translate('MAIL_AI_CATEGORY_' . strtoupper($filter['aicategory'])) : null,
+	'aistate' => $filter['aistate'] !== '' ? $this->translate('MAIL_AI_FILTER_STATE_' . strtoupper($filter['aistate'])) : null,
+]);
 // AI hint of a listed message, shown quietly beside the subject: category, urgency and a needed reply, nothing else; and a
 // check that waits, runs or failed (a previous result stays shown beside it).
 $hint = function (array $row) use ($e): string {
@@ -389,6 +411,19 @@ if ($moved):
 			<label class="dw-mail-check"><input type="checkbox" name="attachments" value="1"<?php echo $filter['attachments'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_ATTACHMENTS')); ?></label>
 			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_FROM')); ?></span> <input class="dw-input" type="date" name="from" value="<?php echo $e($filter['from']); ?>"></label>
 			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_TO')); ?></span> <input class="dw-input" type="date" name="to" value="<?php echo $e($filter['to']); ?>"></label>
+			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_SENDER')); ?></span> <input class="dw-input" type="search" name="sender" maxlength="<?php echo Mail_Model_Inbox::FIELD_LENGTH; ?>" value="<?php echo $e($filter['sender']); ?>" autocomplete="off"></label>
+			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_RECIPIENT')); ?></span> <input class="dw-input" type="search" name="recipient" maxlength="<?php echo Mail_Model_Inbox::FIELD_LENGTH; ?>" value="<?php echo $e($filter['recipient']); ?>" autocomplete="off"></label>
+			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_LINKED')); ?></span> <input class="dw-input" type="search" name="linked" maxlength="<?php echo Mail_Model_Inbox::FIELD_LENGTH; ?>" value="<?php echo $e($filter['linked']); ?>" placeholder="<?php echo $e($this->translate('MAIL_FILTER_LINKED_PLACEHOLDER')); ?>" autocomplete="off"></label>
+			<?php if ($filter['object'] !== ''): ?><input type="hidden" name="object" value="<?php echo $e($filter['object']); ?>"><?php endif; ?>
+			<label class="dw-mail-check"><input type="checkbox" name="followup" value="1"<?php echo $filter['followup'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_FOLLOWUP')); ?></label>
+			<label class="dw-mail-check"><input type="checkbox" name="marked" value="1"<?php echo $filter['marked'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_MARKED')); ?></label>
+			<?php if ($this->workers || $filter['worker'] !== null): ?>
+			<label class="dw-mail-date"><span><?php echo $e($this->translate('MAIL_FILTER_WORKER')); ?></span> <select class="dw-select" name="worker">
+				<option value=""><?php echo $e($this->translate('MAIL_AI_FILTER_CATEGORY_ALL')); ?></option>
+				<?php foreach ($this->workers as $worker): ?><option value="<?php echo (int)$worker['id']; ?>"<?php echo $filter['worker'] === (int)$worker['id'] ? ' selected' : ''; ?>><?php echo $e($worker['name']); ?></option><?php endforeach; ?>
+				<?php if ($filter['worker'] !== null && $workerName === null): ?><option value="<?php echo (int)$filter['worker']; ?>" selected><?php echo $e($this->translate('MAIL_FILTER_WORKER_GONE')); ?></option><?php endif; ?>
+			</select></label>
+			<?php endif; ?>
 			<label class="dw-mail-check"><input type="checkbox" name="removed" value="1"<?php echo $filter['removed'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_FILTER_REMOVED')); ?></label>
 			<?php if ($this->ai || $filter['aiurgent'] || $filter['aireply']): ?>
 			<label class="dw-mail-check"><input type="checkbox" name="aiurgent" value="1"<?php echo $filter['aiurgent'] ? ' checked' : ''; ?>> <?php echo $e($this->translate('MAIL_AI_FILTER_URGENT')); ?></label>
@@ -409,6 +444,11 @@ if ($moved):
 		</div>
 	</details>
 </form>
+<?php if ($filterChips): ?>
+<ul class="dw-active-filters dw-mail-chips" aria-label="<?php echo $e($this->translate('MAIL_FILTER_ACTIVE')); ?>" data-mail-chips>
+	<?php foreach ($filterChips as $name => $label): ?><li><a class="dw-filter-chip" href="<?php echo $e($url($placeParam + array_diff_key($state, [$name => 1, 'page' => 1]))); ?>" data-mail-chip="<?php echo $e($name); ?>" aria-label="<?php echo $e(sprintf($this->translate('MAIL_FILTER_REMOVE'), $label)); ?>"><span><?php echo $e($label); ?></span> <span aria-hidden="true">×</span></a></li><?php endforeach; ?>
+</ul>
+<?php endif; ?>
 <?php // Automatic update of the list (js/mail.js): its state, and a notice when the list changed while it is in use. ?>
 <div class="dw-mail-changed" role="status" data-mail-state="<?php echo $e($this->live['state']); ?>" data-mail-state-url="<?php echo $e($this->live['url']); ?>" data-context="<?php echo $e($this->live['context']); ?>"
 	data-label-changed="<?php echo $e($this->translate('MAIL_LIST_CHANGED')); ?>" data-label-refresh="<?php echo $e($this->translate('MAIL_LIST_REFRESH')); ?>"></div>

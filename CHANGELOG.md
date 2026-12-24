@@ -119,6 +119,10 @@ ersten Migration eröffnet.
 - E-Mail-Posteingang: Nachrichten, die nie an die KI gesendet wurden (zum Beispiel wegen Zugangsdaten oder Text nur
   im Anhang), haben im Filter *KI-Prüfung* einen eigenen Zustand *Manuell prüfen*. Die Prüfung vorhandener Nachrichten
   zählt sie getrennt statt als geprüft und führt direkt zu ihnen ([E-Mail-Posteingang](docs/mail-inbox.md#ai-hints-e41)).
+- E-Mail-Posteingang: Neue Filter unter *Weitere Filter*: *Absender*, *Empfänger*, *Zugeordnet zu* (Kunde,
+  Ansprechpartner, Vorgang oder Beleg nach Nummer, Name oder Titel), *Mit Wiedervorlage*, *Als wichtig markiert*
+  und *Zuständig*. Jeder aktive Filter steht als Chip unter dem Formular und lässt sich mit einem Klick entfernen
+  ([E-Mail-Posteingang](docs/mail-inbox.md#read-state-search-and-filters)).
 - Artikelliste: Ein neuer Filter *Hersteller* schränkt die Liste wie Marke, Baureihe und Status ein. Die Auswahl
   „ausgewählte Artikel“ bzw. „alle Treffer des Filters“ wird für Sammelbearbeitung und Produktdatenexport auf dem
   Server mit derselben Filterlogik neu ermittelt, einschließlich Unterkategorien, nur im eigenen Mandanten.

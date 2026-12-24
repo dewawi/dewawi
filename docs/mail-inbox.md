@@ -3014,7 +3014,17 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   answer, the same rule as *Rückmeldung prüfen* without its contact, AI and time conditions:
   no automatic notification, mailing list, suspected spam or done message), *Ohne Zuordnung*
   (no link to a contact, process or document), with attachments, received date range
-  (days in the tenant time zone), server-removed messages. All list state is in the
+  (days in the tenant time zone), server-removed messages. Under *Weitere Filter* also: *Absender*
+  and *Empfänger* (part of a name or address), *Zugeordnet zu* (messages assigned to the customers,
+  contact persons, processes or documents a search for a number, name, title or reference finds –
+  the same bounded search as on the message page, at most ten per type; a customer brings its
+  contact persons and documents, as in its history), *Mit Wiedervorlage* (a follow-up day of the
+  team or the user's own reminder, not a colleague's), *Als wichtig markiert* and *Zuständig* (the
+  person a request of a shared mailbox is with; the list offers the members with the edit
+  permission). A link from a record can name one object exactly (`object=quote:6001`). Assignments
+  count only where the user may see the target now; nothing is found otherwise. Every active filter
+  is shown below the form as a chip (*Aktive Filter*) that removes it with one click; the view
+  stays. All list state is in the
   URL and carried into the message and back – also for *Alle Posteingänge* and across
   marking read or unread, processing actions, assignments and conflicts; an opened message
   without list context leads back to its folder.
@@ -3028,7 +3038,8 @@ automatically; there are no rules and no permanent deletion, and the trash is ne
   the user may see; copies in several folders count), in a few queries per page
   (`Mail_Model_Inbox::conversations()`).
 - Quick filter: with scripts, the list follows the search 400 ms after the last keystroke, and
-  a changed filter or the form's button applies at once, without loading the page again
+  a changed filter or the form's button applies at once (*Absender*, *Empfänger* and *Zugeordnet
+  zu* follow the typing like the search; a chip removes its filter the same way), without loading the page again
   (`js/mail.js`). The page asks for the same list URL as the form and takes only the list part
   of the answer, so the server applies the same membership, rights and filter checks as for a
   page load; nothing new is exposed and nothing is changed. Only the answer to the newest
