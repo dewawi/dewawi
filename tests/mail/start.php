@@ -344,6 +344,7 @@ $start = static function () use ($inbox, $berlin): void {
 	$model->rowMoves($rows);
 	$model->triage(null, null, [], $berlin);
 	$model->tidy(null, null, [], $berlin, 0);
+	$model->state(null, null, [], $berlin);
 };
 $start();
 $measure = ['stock' => 20000, 'new' => 400, 'stock_seconds' => $stocked, 'start_view' => $profile($start), 'open_view' => $profile(static fn() => $inbox(4401)->messages(null, 1, ['view' => 'open'], $berlin)),
@@ -354,6 +355,13 @@ check($measure['start_view']['queries'] > 0 && $measure['start_view']['queries']
 if ($timed) check($measure['start_view']['ms'] < 5000 && $measure['tidy_view']['ms'] < 5000, 'The start and the tidy view on 20,400 mails are built in time: ' . json_encode($measure));
 else echo "timing: runs in tests/mail/timing.py\n";
 echo json_encode($measure) . "\n";
+// The state of the list for its automatic update (Mail_Model_Inbox::state()): one aggregate over the place, the same for
+// the same list.
+$state = static fn() => $inbox(4401)->state(null, null, [], $berlin);
+$listState = ['list_state' => $profile(static function () use ($state): void { $state(); })];
+check($listState['list_state']['queries'] <= 3 && $state() === $state(), 'The state of the list on 20,400 mails in few queries: ' . json_encode($listState));
+if ($timed) check($listState['list_state']['ms'] < 5000, 'The state of the list on 20,400 mails in time: ' . json_encode($listState));
+echo json_encode($listState) . "\n";
 // Share of the rank "Rückmeldung prüfen" in the start view, measured only (no limit): the same view in the same run
 // without it, for the same user without the view of contacts, which leaves the rank out of every query and changes
 // nothing else of the view. Per query its time in ms, in the order the view runs them.

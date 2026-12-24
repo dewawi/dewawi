@@ -76,6 +76,10 @@ ersten Migration eröffnet.
   *Handlungsbedarf* mit dem Grund und der Aktion *Erledigt*; zuerst steht, was Menschen festgelegt haben, danach
   nach *KI ·* das Ergebnis der KI. Auf dem Smartphone brechen die Ansichten um, statt am Rand abgeschnitten zu
   werden ([E-Mail-Posteingang](docs/mail-inbox.md#was-ist-offen-und-aufräumen-e42)).
+- E-Mail-Posteingang: Die Liste aktualisiert sich von selbst, solange der Tab sichtbar ist und in den letzten
+  5 Minuten benutzt wurde: Sie fragt jede Minute nach, ob sich ihre Nachrichten geändert haben. Eine unbenutzte
+  Liste zeigt die Änderung sofort, sonst bietet ein Hinweis *Aktualisieren* an; Häkchen und Eingaben bleiben, der
+  Lesestatus ändert sich dabei nie ([E-Mail-Posteingang](docs/mail-inbox.md#automatic-update-of-a-list)).
 - Artikelliste: Ein neuer Filter *Hersteller* schränkt die Liste wie Marke, Baureihe und Status ein. Die Auswahl
   „ausgewählte Artikel“ bzw. „alle Treffer des Filters“ wird für Sammelbearbeitung und Produktdatenexport auf dem
   Server mit derselben Filterlogik neu ermittelt, einschließlich Unterkategorien, nur im eigenen Mandanten.

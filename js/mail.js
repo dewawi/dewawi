@@ -337,6 +337,66 @@ $(function () {
 			event.preventDefault();
 			showList(this.href, true, '[data-mail-quick="' + $(this).attr('data-mail-quick') + '"]');
 		});
+
+		// Automatic update: while the tab is visible and was used within five minutes, the list asks the server every minute
+		// whether its messages changed (a short state, no contents). An unused list shows the change at once; while rows are
+		// ticked, something in the list has the focus, a preview is open or a move is reported, a notice offers it. The list
+		// reloaded is the page's own address; a refusal or an unknown answer ends the update, a failure is retried ever later.
+		var liveTimer = null, liveBusy = false, liveStopped = false, liveDelay = 60000, lastActivity = Date.now(), lastRequest = Date.now();
+		var liveActive = function () {
+			return !liveStopped && !document.hidden && navigator.onLine !== false && Date.now() - lastActivity < 300000 && !(window.Dewawi && Dewawi.sessionExpired);
+		};
+		var liveSchedule = function (delay) {
+			clearTimeout(liveTimer);
+			liveTimer = null;
+			if (liveActive()) liveTimer = setTimeout(function () { liveTimer = null; liveCheck(); }, delay);
+		};
+		var liveStop = function () { liveStopped = true; clearTimeout(liveTimer); liveTimer = null; };
+		var listUrl = function () {
+			var url = new URL(window.location.href);
+			['notice', 'moved', 'checked'].forEach(function (name) { url.searchParams.delete(name); });
+			return url.href;
+		};
+		var inUse = function ($main) {
+			return $main.find('input[name="pick[]"]:checked').length > 0 || $.contains($main[0], document.activeElement) || $peek.length > 0
+				|| $main.find('[data-mail-toasts]').children().length > 0 || (filterRequest && filterRequest.state() === 'pending');
+		};
+		var liveCheck = function () {
+			var $state = $('[data-mail-state]').first();
+			if (liveBusy || !liveActive() || !$state.length) return;
+			liveBusy = true;
+			lastRequest = Date.now();
+			$.ajax({ url: $state.attr('data-mail-state-url'), type: 'GET', data: { context: $state.attr('data-context') }, dataType: 'json', cache: false, timeout: 15000, dewawiBackground: true })
+				.done(function (data) {
+					if (!data || typeof data.state !== 'string' || !/^[0-9a-f]{16}$/.test(data.state)) { liveStop(); return; }
+					liveDelay = 60000;
+					if (data.state === $state.attr('data-mail-state')) return;
+					var $main = $state.closest('.dw-mail-main');
+					if (!inUse($main)) { showList(listUrl()); return; }
+					if ($state.children().length) return;
+					$state.addClass('dw-alert dw-alert--info').append($('<p>').text($state.attr('data-label-changed') + ' ')
+						.append($('<button type="button" class="dw-btn dw-btn--ghost" data-mail-refresh>').text($state.attr('data-label-refresh'))));
+				})
+				.fail(function (xhr) {
+					if (xhr.status === 0 || xhr.status >= 500) liveDelay = Math.min(liveDelay * 2, 900000);
+					else liveStop();
+				})
+				.always(function () { liveBusy = false; liveSchedule(liveDelay); });
+		};
+		// Only input counts as use; a page shown again, focused or back online asks at once but does not prolong the update,
+		// and neither does scrolling, which a list replaced above the visible rows causes by itself.
+		var recheck = function () {
+			if (!liveBusy && !liveTimer) liveSchedule(Math.max(0, liveDelay - (Date.now() - lastRequest)));
+		};
+		var wake = function () { lastActivity = Date.now(); recheck(); };
+		if ($('[data-mail-state]').length) {
+			$(document).on('click', '[data-mail-refresh]', function () { showList(listUrl()); })
+				.on('pointerdown keydown wheel touchstart', wake).on('visibilitychange', function () {
+					if (document.hidden) { clearTimeout(liveTimer); liveTimer = null; } else recheck();
+				});
+			$(window).on('focus online pageshow', recheck).on('offline pagehide', function () { clearTimeout(liveTimer); liveTimer = null; });
+			liveSchedule(liveDelay);
+		}
 	}
 
 	// Folder tree: branches without the selected folder start collapsed; without scripts every folder stays visible.

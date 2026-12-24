@@ -387,6 +387,9 @@ if ($moved):
 		</div>
 	</details>
 </form>
+<?php // Automatic update of the list (js/mail.js): its state, and a notice when the list changed while it is in use. ?>
+<div class="dw-mail-changed" role="status" data-mail-state="<?php echo $e($this->live['state']); ?>" data-mail-state-url="<?php echo $e($this->live['url']); ?>" data-context="<?php echo $e($this->live['context']); ?>"
+	data-label-changed="<?php echo $e($this->translate('MAIL_LIST_CHANGED')); ?>" data-label-refresh="<?php echo $e($this->translate('MAIL_LIST_REFRESH')); ?>"></div>
 <?php if ($filter['view'] === 'open'):
 	$reviewForm = function () use ($e, $placeParam, $state, $triage): string {
 		$html = '<form class="dw-mail-inline" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'review'], 'default', true)) . '">';

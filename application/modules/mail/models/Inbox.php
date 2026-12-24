@@ -810,6 +810,27 @@ class Mail_Model_Inbox
 		return $this->count($this->scoped($mailboxId, $folder, $filter, $zone));
 	}
 
+	/**
+	 * State of a list for its automatic update (Mail_IndexController::stateAction()): it changes when a message joins or
+	 * leaves the list's place and filter (in any view, which only selects and orders from them) or when what the list shows
+	 * of one changes for this user: own read state, mark, team work, the matter as people decided it, this user's own
+	 * reminder, a shown AI result; and every hour, as ranks by date and time move. Colleagues' read states and private
+	 * reminders never move it. A count and a digest, no contents.
+	 */
+	public function state(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): string
+	{
+		$shown = array_column(array_filter($this->db->fetchAll($this->mailboxSelect()->columns(['b.type', 'b.aimode', 'aireleased' => $this->aiReleased()])),
+			fn(array $mailbox) => Mail_Service_Ai::mode($this->clientId, $mailbox) !== 'off'), 'id');
+		$select = $this->scoped($mailboxId, $folder, ['view' => '', 'rank' => '', 'group' => '', 'rest' => false] + $filter, $zone)
+			->joinLeft(['sf' => 'mailfollow'], 'sf.clientid = m.clientid AND sf.mailmessageid = m.id AND sf.userid = 0', [])
+			->joinLeft(['sp' => 'mailfollow'], $this->db->quoteInto('sp.clientid = m.clientid AND sp.mailmessageid = m.id AND sp.userid = ?', $this->userId), [])
+			->joinLeft(['sa' => 'mailai'], 'sa.clientid = m.clientid AND sa.mailmessageid = m.id AND ' . ($shown ? $this->db->quoteInto('m.mailboxid IN (?)', array_map('intval', $shown)) : '0 = 1'), []);
+		$row = implode(", '|', ", array_map(static fn(string $column) => "IFNULL($column, '')", ['m.id', 'm.mailboxid', 'm.folder', 'm.mark', 'm.workstate', 'm.workrevision', 'm.workuserid',
+			'COALESCE(r.seen, m.seenatimport)', 'm.serverremoved', 'm.serverdeleted', 'sf.id', 'sf.revision', 'sp.id', 'sp.revision', 'sa.state', 'sa.generation', 'sa.checked']));
+		$state = $this->db->fetchRow($select->columns(['total' => new Zend_Db_Expr('COUNT(*)'), 'digest' => new Zend_Db_Expr("BIT_XOR(CAST(CONV(LEFT(MD5(CONCAT($row)), 16), 16, 10) AS UNSIGNED))")]));
+		return implode(':', [$this->userId, $this->clientId, $state['total'], $state['digest'], (new DateTimeImmutable('now', $zone))->format('Y-m-d H')]);
+	}
+
 	private function count(Zend_Db_Select $select): int
 	{
 		return (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')]));

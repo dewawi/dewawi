@@ -254,6 +254,8 @@ return [
 	'MAIL_RETRIEVAL_RULE' => 'A retrieval state counts as out of date after %d minutes. Retrieval is retried automatically.',
 	'MAIL_RETRIEVAL_DETAILS' => 'Check the mailbox retrieval',
 	'MAIL_RETRIEVAL_ASK' => 'If this notice stays, please tell whoever manages the mailbox.',
+	'MAIL_LIST_CHANGED' => 'The list has changed meanwhile.',
+	'MAIL_LIST_REFRESH' => 'Refresh',
 	'MAIL_FOLDER_STATUS_OK' => 'retrieved',
 	'MAIL_FOLDER_STATUS_IMPORTING' => 'being retrieved',
 	'MAIL_FOLDER_STATUS_REQUESTED' => 'requested',

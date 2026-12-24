@@ -628,6 +628,33 @@ another notice already explains the state: the worker is not running, or the
 selected folder failed. The state is read from the folders already loaded for
 the navigation; no query is added and nothing is retrieved or changed.
 
+### Automatic update of a list
+
+A list follows changes on its own while it is visible: every minute the page
+asks `mail/index/state` (GET, with the list's place and filter) for the state of
+its list, a short digest (`Mail_Model_Inbox::state()`) of what the list shows
+this user there: which messages are in it, their own read state, mark, team
+work, the matter as people decided it, the user's own reminder and AI results
+shown to the user, and the hour (ranks by date and time move). Colleagues' read
+states and private reminders, other mailboxes and other tenants never move it;
+the answer holds nothing else. When the state differs from the page's, an
+unused list is shown anew in place (as the quick filter does); while rows are
+ticked, a field or row has the focus, a preview is open or a move is reported,
+a notice „Die Liste hat sich inzwischen geändert.“ offers *Aktualisieren*.
+Showing the list anew never changes a read state.
+
+It asks only while the tab is visible, online, the session valid and the page
+was used (pointer, keys, mouse wheel, touch) within 5 minutes, so the session's
+idle limit still applies; after a pause, the next use asks at once. Showing the
+tab again, focus or coming back online ask at once but are no use, and neither
+is scrolling, which a list shown anew can cause by itself: a list nobody uses
+follows its changes for 5 minutes and then stops. A refusal (not
+signed in, another user or tenant, a place no longer allowed) or an unknown
+answer ends the update for the page; a failure of the server (maintenance) is
+retried after twice the time, up to 15 minutes. Rights and place are checked on
+each request; only then does the session answer the same list again from its
+one remembered state within 20 seconds.
+
 ### Read state synchronization (E1C.1)
 
 | | Personal mailbox (`type = personal`) | Shared mailbox |

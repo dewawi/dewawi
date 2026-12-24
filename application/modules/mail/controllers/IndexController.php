@@ -61,7 +61,9 @@ class Mail_IndexController extends Zend_Controller_Action
 				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $listFilter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
 				'anchor' => $anchor !== null && $list['page'] > 1 ? [$anchor[0] => (string)$this->_getParam($anchor[0])] : [],
 				'uncheckable' => $this->inbox()->uncheckable($rows), 'checked' => $this->checked(), 'replyable' => $this->replyable($rows), 'previews' => $this->inbox()->previews(array_column($rows, 'id')), 'conversations' => $this->inbox()->conversations(array_column($rows, 'id')), 'rowMoves' => $this->inbox()->rowMoves($rows)]
-				+ $this->status($mailboxes, $this->retrieval($mailboxes, $folders, $mailboxId, $folder)));
+				+ $this->status($mailboxes, $this->retrieval($mailboxes, $folders, $mailboxId, $folder))
+				// The state the automatic update of the list starts from (stateAction()).
+				+ ['live' => ['state' => $this->stateDigest($mailboxId, $folder, $filter), 'url' => $this->stateUrl($mailboxId, $folder, $filter), 'context' => implode(':', array_reverse(DEEC_Mail_Access::context() ?? [0, 0]))]]);
 			if ($folder === null) $this->recent()->inbox = $mailboxId ?? 'all';
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
@@ -575,6 +577,45 @@ class Mail_IndexController extends Zend_Controller_Action
 		$this->back(['action' => 'index'] + array_diff_key($context, ['page' => 1, 'after' => 1, 'before' => 1]) + ['moved' => $job['job']]);
 	}
 
+	/**
+	 * State of a shown list for its automatic update (js/mail.js): a short digest of what the list shows this user at its
+	 * place with its filter (Mail_Model_Inbox::state()), never contents. Only the page's own user in its tenant asks
+	 * (context); rights and place are checked on every request, after them the session answers the same list again from
+	 * its one remembered state within 20 seconds.
+	 */
+	public function stateAction()
+	{
+		try {
+			if (!in_array($this->getRequest()->getMethod(), ['GET', 'HEAD'], true)) throw new RuntimeException('MAIL_NOT_FOUND', 405);
+			$inbox = $this->inbox();
+			[$clientId, $userId] = DEEC_Mail_Access::context() ?? [0, 0];
+			if ($this->getRequest()->getQuery('context') !== $userId . ':' . $clientId) throw new RuntimeException('MAIL_DENIED', 403);
+			$values = $this->getRequest()->getQuery();
+			[$mailboxId, $folder] = $this->place($values);
+			if ($folder === null && $mailboxId !== null && !$inbox->member($mailboxId)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			$filter = Mail_Model_Inbox::filter($values);
+			$key = json_encode([$userId, $clientId, $mailboxId, $folder['folderid'] ?? null, $filter]);
+			$recent = $this->recent();
+			$kept = $recent->state ?? null;
+			if (!is_array($kept) || $kept['key'] !== $key || time() - $kept['at'] >= 20) $recent->state = $kept = ['key' => $key, 'at' => time(), 'state' => $this->stateDigest($mailboxId, $folder, $filter)];
+			$this->json(['state' => $kept['state']]);
+		} catch (Exception $exception) { $this->jsonFailure($exception); }
+	}
+
+	private function stateDigest(?int $mailboxId, ?array $folder, array $filter): string
+	{
+		return substr(hash('sha256', $this->inbox()->state($mailboxId, $folder, $filter, $this->zone())), 0, 16);
+	}
+
+	// Address of the state of the list (stateAction()): its place as the page shows it and its filter.
+	private function stateUrl(?int $mailboxId, ?array $folder, array $filter): string
+	{
+		$query = ['folder' => $folder ? (int)$folder['folderid'] : null, 'mailbox' => $folder ? null : $mailboxId];
+		foreach ($filter as $name => $value) $query[$name] = is_bool($value) ? ($value ? '1' : null) : $value;
+		$query = http_build_query(array_filter($query, static fn($value) => $value !== null && $value !== ''), '', '&', PHP_QUERY_RFC3986);
+		return $this->view->url(['module' => 'mail', 'controller' => 'index', 'action' => 'state'], 'default', true) . ($query !== '' ? '?' . $query : '');
+	}
+
 	// Outcome of a move of this user for a script of the list that waits for it (GET move=id).
 	public function moveresultAction()
 	{
@@ -636,7 +677,7 @@ class Mail_IndexController extends Zend_Controller_Action
 	{
 		$code = DEEC_UpdateDatabase::unavailable($this->getResponse(), $exception, $exception instanceof RuntimeException && in_array($exception->getCode(), [403, 404, 405], true) ? $exception->getCode() : 500);
 		if ($code === 500) error_log('Mail action failed: ' . get_class($exception));
-		if ($code === 405) $this->getResponse()->setHeader('Allow', 'POST', true);
+		if ($code === 405) $this->getResponse()->setHeader('Allow', $this->getRequest()->getActionName() === 'state' ? 'GET, HEAD' : 'POST', true);
 		$this->json(['ok' => false, 'state' => 'error', 'message' => $this->view->translate([403 => 'MAIL_DENIED', 500 => 'MAIL_ROW_FAILED', 503 => 'ERROR_UPDATE_PENDING'][$code] ?? 'MAIL_NOT_FOUND')], $code);
 	}
 

@@ -21,12 +21,14 @@ if (str_starts_with($path, '/files/') && is_file($work . '/expose-files')) {
 	$file = realpath($work . $path);
 	if ($file && str_starts_with($file, $work . '/files/') && is_file($file)) { header('Content-Type: text/plain'); readfile($file); exit; }
 }
+// A browser check that drives the clock of a list page gets its fixture (fixtureclock=1) before the mail script.
+if ($path === '/fixture-clock.js' && is_file($work . '/fixture-clock.js')) { header('Content-Type: application/javascript'); readfile($work . '/fixture-clock.js'); exit; }
 if ($path === '/leak-count') { header('Content-Type: text/plain'); echo is_file($work . '/leaks.log') ? count(file($work . '/leaks.log')) : 0; exit; }
 if (preg_match('#^/(browser|setup-error-(?:de|en))\.html$#D', $path, $page)) { header('Content-Type: text/html'); readfile($work . '/' . $page[1] . '.html'); exit; }
 $actor = (int)($_GET['actor'] ?? $_COOKIE['actor'] ?? 1);
 $tenant = (int)($_GET['tenant'] ?? $_COOKIE['tenant'] ?? 1);
 mailActor($actor, $tenant, in_array($actor, [4, 5904], true) ? 1 : 0);
-foreach (['actor', 'tenant', 'locale'] as $name) if (isset($_GET[$name])) setcookie($name, (string)$_GET[$name], 0, '/');
+foreach (['actor', 'tenant', 'locale', 'fixtureclock'] as $name) if (isset($_GET[$name])) setcookie($name, (string)$_GET[$name], 0, '/');
 if (!empty($_GET['guest'])) Zend_Auth::getInstance()->clearIdentity();
 // A host page in the real layout with the history container of an ERP object page (contact, document, task ...), as the
 // object's message tab provides it; the history itself comes from the real contacts/email/index route below.
@@ -127,6 +129,7 @@ try {
 	if (!$refused) error_log((string)$e);
 	$response->setHttpResponseCode($refused ? $e->getCode() : 500)->setBody($module === 'admin' ? 'Request refused' : 'Fixture request failed');
 } catch (Throwable $e) { error_log((string)$e); $response->setHttpResponseCode(500)->setBody('Fixture request failed'); }
+if (($_GET['fixtureclock'] ?? $_COOKIE['fixtureclock'] ?? '') === '1' && is_file($work . '/fixture-clock.js')) $response->setBody(preg_replace('#<script[^>]+/js/mail\.js#', '<script src="/fixture-clock.js"></script>$0', (string)$response->getBody(), 1));
 $csrf->dispatchLoopShutdown();
 (new Application_Plugin_SecurityHeaders())->setRequest($request)->setResponse($response)->dispatchLoopShutdown();
 $response->sendResponse();

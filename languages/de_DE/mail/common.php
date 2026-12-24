@@ -254,6 +254,8 @@ return [
 	'MAIL_RETRIEVAL_RULE' => 'Ein Abrufstand gilt nach %d Minuten als veraltet. Der Abruf wird automatisch weiter versucht.',
 	'MAIL_RETRIEVAL_DETAILS' => 'Abruf des Postfachs prüfen',
 	'MAIL_RETRIEVAL_ASK' => 'Bleibt der Hinweis bestehen, bitte die Verwaltung des Postfachs informieren.',
+	'MAIL_LIST_CHANGED' => 'Die Liste hat sich inzwischen geändert.',
+	'MAIL_LIST_REFRESH' => 'Aktualisieren',
 	'MAIL_FOLDER_STATUS_OK' => 'abgerufen',
 	'MAIL_FOLDER_STATUS_IMPORTING' => 'wird abgerufen',
 	'MAIL_FOLDER_STATUS_REQUESTED' => 'angefordert',
