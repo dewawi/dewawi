@@ -612,8 +612,11 @@ checkSearch(!isset($unknownRouter->getRoutes()['shop_redirect']), 'Unknown path 
 $_SERVER['REQUEST_URI'] = '/products';
 checkSearch($slugMethod->invoke(new DEEC_Site_Router(), new Zend_Controller_Router_Rewrite(), $context) === true, 'Current public URL does not take precedence over redirects');
 
+// The permanent redirect itself is shared by all site controllers; the redirect controller answers through it.
 $redirectControllerSource = file_get_contents($root . '/application/modules/shops/controllers/RedirectController.php');
-checkSearch(str_contains($redirectControllerSource, 'setHttpResponseCode(301)') && str_contains($redirectControllerSource, "setHeader('Location'")
+$siteActionSource = file_get_contents($root . '/application/modules/shops/controllers/Action.php');
+checkSearch(preg_match('/function redirectPermanently\(.*?\n\t}/s', $siteActionSource, $redirectHelper) && str_contains($redirectHelper[0], 'setHttpResponseCode(301)')
+	&& str_contains($redirectHelper[0], "setHeader('Location'") && str_contains($redirectControllerSource, '$this->redirectPermanently(')
 	&& str_contains($redirectControllerSource, 'isHead()') && str_contains($redirectControllerSource, "404"), 'Redirect response is missing HTTP 301, Location, HEAD or 404 handling');
 checkSearch(!str_contains($sitemapSource, 'Slugredirect'), 'Historical redirect paths can enter the sitemap');
 foreach (['checkout/success', 'checkout/error', 'inquiry/success', 'contact/success', 'contact/error'] as $view) {
