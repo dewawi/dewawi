@@ -385,6 +385,38 @@ $responseShare = static function () use ($db, $start, $inbox, $berlin): array {
 	} finally { $db->update('permission', ['contacts' => json_encode(['contact' => ['view']])], ['userid = ?' => 4401, 'clientid = ?' => 1]); }
 	return ['with' => $with, 'without' => $without, 'rank_ms' => $with['ms'] - $without['ms'], 'rank_percent' => round(100 * ($with['ms'] - $without['ms']) / max(1, $with['ms']), 1)];
 };
+// The open view by its definition, for this comparison only: every message of the place but its own whose rank is open,
+// without the first selection of scoped() and with the rank computed anew for each condition. The view, its first
+// matters, its counts per rank and its pages equal it for every user.
+$defined = static function (Mail_Model_Inbox $model) use ($berlin): array { return Closure::bind(function () use ($berlin): array {
+	$filter = ['view' => 'open', 'rank' => '', 'group' => ''] + self::filter([]);
+	$select = $this->scoped(null, null, ['view' => '', 'rest' => false] + $filter, $berlin)
+		->joinLeft(['ait' => 'mailai'], 'ait.clientid = m.clientid AND ait.mailmessageid = m.id', [])
+		->joinLeft(['mf' => 'mailfollow'], 'mf.clientid = m.clientid AND mf.mailmessageid = m.id AND mf.userid = 0', [])
+		->joinLeft(['mp' => 'mailfollow'], $this->db->quoteInto('mp.clientid = m.clientid AND mp.mailmessageid = m.id AND mp.userid = ?', $this->userId), [])
+		->where('NOT (m.fromaddress <=> b.address)')->where($this->rank($berlin) . ' > 0');
+	$ranks = array_map('intval', $this->db->fetchPairs((clone $select)->columns(['openrank' => new Zend_Db_Expr($this->rank($berlin)), 'total' => new Zend_Db_Expr('COUNT(*)')])->group('openrank')));
+	ksort($ranks);
+	$rows = fn(Zend_Db_Select $query, int $limit, int $offset): array => array_map(static fn(array $row) => [(int)$row['id'], (int)$row['openrank']], $this->rows($query, $berlin, $filter, $limit, $offset));
+	$last = min(200, max(1, (int)ceil(array_sum($ranks) / self::PAGE_SIZE)));
+	return ['ranks' => $ranks, 'total' => array_sum($ranks), 'first' => $rows((clone $select)->having('openrank <= 3'), self::FIRST, 0),
+		'page_1' => $rows(clone $select, self::PAGE_SIZE, 0), 'page_200' => $rows(clone $select, self::PAGE_SIZE, ($last - 1) * self::PAGE_SIZE)];
+}, $model, Mail_Model_Inbox::class)(); };
+$shown = static function (Mail_Model_Inbox $model) use ($berlin): array {
+	$rows = static fn(array $list): array => array_map(static fn(array $row) => [(int)$row['id'], (int)$row['openrank']], $list);
+	$page = $model->messages(null, 1, ['view' => 'open'], $berlin);
+	return ['ranks' => $model->ranks(null, null, [], $berlin), 'total' => (int)$page['total'], 'first' => $rows($model->first(null, null, [], $berlin)),
+		'page_1' => $rows($page['rows']), 'page_200' => $rows($model->messages(null, 200, ['view' => 'open'], $berlin)['rows'])];
+};
+$sameView = static function (string $stock) use ($inbox, $defined, $shown): void {
+	foreach ([[4401, 1], [4402, 1], [4403, 1], [4405, 1], [4404, 2]] as [$user, $client]) {
+		$model = $inbox($user, $client);
+		$expected = $defined($model);
+		$actual = $shown($model);
+		check($actual === $expected, "Open view of $user ($stock) as defined: " . json_encode(['expected' => $expected['ranks'], 'actual' => $actual['ranks']]));
+	}
+};
+$sameView('before the known contacts');
 echo json_encode(['response_share' => ['answers' => 0], 'start_view' => $responseShare()]) . "\n";
 
 // --- "Rückmeldung prüfen" without an age limit on the large stock -------------------------------------------------------
@@ -418,6 +450,7 @@ check($response['rank_page_1']['queries'] <= 3, 'Bounded queries on 20,000 old m
 if ($timed) check($response['count_ms'] < 5000 && $response['rank_page_1']['ms'] < 5000 && $response['rank_page_200']['ms'] < 5000 && $response['start_view']['ms'] < 8000,
 	'In time on 20,000 old mails of known contacts: ' . json_encode($response));
 echo json_encode($response) . "\n";
+$sameView('20,000 old mails of known contacts, ' . $answered . ' answered');
 echo json_encode(['response_share' => ['answers' => $answered], 'start_view' => $responseShare()]) . "\n";
 $db->query("DELETE FROM mailmessage WHERE mailboxid = ? AND folder = 'Gesendet' AND inreplyto LIKE 'stock-%'", [$sales]);
 $db->query('DELETE FROM email WHERE parentid = ? AND module = ?', [$stockContact, 'contacts']);

@@ -310,7 +310,9 @@ class Mail_Model_Inbox
 
 	// Messages of one folder (from folder()), otherwise of the INBOX of the member mailboxes or of one mailbox, narrowed by the
 	// filter; tenant, membership and folder visibility come first.
-	private function scoped(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): Zend_Db_Select
+	// $ranked false: a query that computes the rank as its column openrank decides by it itself (first(), ranks()), so the
+	// costly rank is not computed a second time for the condition that it is open.
+	private function scoped(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, bool $ranked = true): Zend_Db_Select
 	{
 		if ($folder !== null) $mailboxId = (int)$folder['id'];
 		elseif ($mailboxId !== null && !$this->member($mailboxId)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
@@ -393,12 +395,13 @@ class Mail_Model_Inbox
 			// Done matters rank 0 (rank()); excluding them first keeps a large mailbox's done messages out of the ranking.
 			if ($filter['view'] === 'open') {
 				// Only a decision, a reminder, a check, an unread message, a mark, a team request or a response to check can be
-				// open (rank()): other read mail of a large mailbox never reaches the costly ranking. A message leaves the open
-				// view only when it is done, answered or moved, never because of its age.
+				// open (rank()): other read mail of a large mailbox never reaches the costly ranking. Of a response to check only
+				// the sender is looked up here; whether it was answered the rank decides. A message leaves the open view only
+				// when it is done, answered or moved, never because of its age.
 				$select->where("(m.workstate IS NULL OR m.workstate <> 'done' OR b.type <> 'shared') AND (m.mark IS NULL OR m.mark <> 'done' OR b.type <> 'personal')")
 					->where("mf.id IS NOT NULL OR mp.id IS NOT NULL OR ait.id IS NOT NULL OR COALESCE(r.seen, m.seenatimport) = 0 OR m.mark = 'important' OR b.type = 'shared' AND m.workstate IN ('open', 'progress')"
-						. ' OR ' . $this->response($zone))
-					->where($this->rank($zone) . ' > 0');
+						. ' OR ' . $this->response($zone, false));
+				if ($ranked) $select->where($this->rank($zone) . ' > 0');
 				// One rank of the overview.
 				if ($filter['rank'] !== '') $select->where($this->rank($zone) . ' = ?', array_search($filter['rank'], self::OPEN_RANKS, true));
 			} elseif ($filter['view'] === 'single') $select->where($this->tidyKind() . " = 'single'");
@@ -468,11 +471,12 @@ class Mail_Model_Inbox
 	// (missingReply()) that waited one working day (responseSince()), however old. Its own columns first, then one index
 	// lookup of the sender, then those of an answer. Only for users who may see contacts: the rank would name the sender
 	// a contact, which the list tells no one else.
-	private function response(DateTimeZone $zone): string
+	// $answered false: without the lookups of an answer, for the open view's first selection (scoped()).
+	private function response(DateTimeZone $zone, bool $answered = true): string
 	{
 		if (!$this->links()->allowed('contact')) return '0';
 		return '(NOT ' . $this->aiResult() . ' AND m.receivedutc <= ' . $this->db->quote(self::responseSince(new DateTimeImmutable('now'), $zone))
-			. ' AND ' . $this->answerable() . ' AND ' . $this->knownSender() . ' AND ' . $this->replied() . " = '')";
+			. ' AND ' . $this->answerable() . ' AND ' . $this->knownSender() . ($answered ? ' AND ' . $this->replied() . " = ''" : '') . ')';
 	}
 
 	/**
@@ -887,7 +891,7 @@ class Mail_Model_Inbox
 	{
 		$filter = ['view' => 'open', 'rank' => '', 'group' => ''] + $filter + self::filter([]);
 		// The rank as computed for the row: due, urgent and a reply come first.
-		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone)->having('openrank <= 3'), $zone, $filter, self::FIRST, 0);
+		return $this->rows($this->scoped($mailboxId, $folder, $filter, $zone, false)->having('openrank BETWEEN 1 AND 3'), $zone, $filter, self::FIRST, 0);
 	}
 
 	/**
@@ -1762,7 +1766,8 @@ class Mail_Model_Inbox
 	public function ranks(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): array
 	{
 		$filter = ['view' => 'open', 'group' => '', 'rank' => ''] + $filter + self::filter([]);
-		$ranks = array_map('intval', $this->db->fetchPairs($this->scoped($mailboxId, $folder, $filter, $zone)->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'total' => new Zend_Db_Expr('COUNT(*)')])->group('openrank')));
+		$ranks = array_map('intval', $this->db->fetchPairs($this->scoped($mailboxId, $folder, $filter, $zone, false)->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'total' => new Zend_Db_Expr('COUNT(*)')])->group('openrank')));
+		unset($ranks[0]);
 		ksort($ranks);
 		return $ranks;
 	}

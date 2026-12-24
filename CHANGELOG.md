@@ -66,6 +66,8 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- E-Mail-Posteingang: Die Gruppe *Rückmeldung prüfen* macht die Startansicht nicht mehr spürbar langsamer; bei vielen
+  beantworteten Nachrichten bekannter Kontakte lädt sie etwa 0,7 s schneller. <!-- intern -->
 - Lagerbewegungen: Der Bestand eines Lagers fällt durch Buchen, Ändern, Kopieren, Löschen, Umlagern oder das
   Ausliefern einer Reservierung nicht mehr unter 0; die Meldung nennt Artikel, Lager, verfügbaren Bestand und
   Fehlmenge. Unter 0 buchen darf nur eine Korrektur mit Kommentar, und nur wer das Recht „Lagerbuch bearbeiten“ hat;
