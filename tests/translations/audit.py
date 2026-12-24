@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 KEY = re.compile(r"^[A-Z][A-Z0-9_]*(?:%[0-9$]*[sdf][A-Z0-9_]*)*$")
 QUOTED = re.compile(r"(['\"])((?:\\.|(?!\1)[^\\\n])*?)\1")
 FORMAT = re.compile(r"%(?:(\d+)\$)?[-+ 0]*(?:'[^\n])?(?:\d+|\*)?(?:\.(?:\d+|\*))?([bcdeEfFgGhHosuxXd])")
+ZEND_PLACEHOLDER = re.compile(r'%([a-z][A-Za-z0-9_]+)%')
 SUFFIXES = {'.php', '.phtml', '.js', '.json', '.ini', '.xml', '.sql', '.html', '.yaml', '.yml'}
 
 
@@ -68,6 +69,12 @@ def placeholders(value):
             continue
         if value[offset:offset + 2] == '%%':
             offset += 2
+            continue
+        named = ZEND_PLACEHOLDER.match(value, offset)
+        if named:
+            # Zend validators replace %name% before sprintf; position 0 keeps names apart from arguments.
+            signature.append((0, named[1]))
+            offset = named.end()
             continue
         match = FORMAT.match(value, offset)
         if match:

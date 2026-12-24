@@ -184,6 +184,15 @@ class AuditTests(unittest.TestCase):
         self.assertNotEqual(audit.placeholders('%s')[0], audit.placeholders('%d')[0])
         self.assertTrue(audit.placeholders('%*s')[1])
 
+    def test_zend_named_placeholders_before_punctuation(self):
+        for value in ['Please select no more than %max% file(s).', 'The file “%value%” is too big.', '(allowed: %extension%).']:
+            self.assertEqual(audit.placeholders(value)[1], [], value)
+        self.assertEqual(audit.placeholders('Die Datei „%value%“ (erlaubt: %extension%).')[0],
+                         audit.placeholders('The file “%value%” (allowed: %extension%).')[0])
+        self.assertNotEqual(audit.placeholders('höchstens %max% Datei(en)')[0], audit.placeholders('at least %min% file(s)')[0])
+        self.assertNotEqual(audit.placeholders('%value% %s')[0], audit.placeholders('%value%')[0])
+        self.assertEqual(audit.placeholders('%s%s')[0], [(1, 's'), (2, 's')])
+
     def test_domain_precedence_and_file_precedence(self):
         catalogues = {'a': {'entries': [{'key': 'A', 'value': 'a', 'line': 1}]},
                       'z': {'entries': [{'key': 'A', 'value': 'z', 'line': 1}]},

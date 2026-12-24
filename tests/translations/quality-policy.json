@@ -89,14 +89,6 @@
   ],
   "exceptions": [
     {
-      "file": "application/layouts/scripts/layout.phtml",
-      "kind": "html_text",
-      "text": "Version 1.1.8",
-      "classification": "technical_internal",
-      "reason": "Version identifier; Version is usable in both locales. Do not translate the release number.",
-      "occurrences": 1
-    },
-    {
       "file": "application/layouts/scripts/site.phtml",
       "kind": "html_text",
       "text": "dispatchSiteConversionElement(document.getElementById('site-conversion-events'));",
@@ -118,6 +110,14 @@
       "text": "Vorlage",
       "classification": "business_unclear",
       "reason": "Persisted initial template name. Decide whether seed business names should follow tenant language; never rename existing records.",
+      "occurrences": 1
+    },
+    {
+      "file": "application/modules/admin/views/scripts/updates/index.phtml",
+      "kind": "html_text",
+      "text": "baseline/1.1.8",
+      "classification": "technical_internal",
+      "reason": "Migration history identifier of the baseline registration, shown as code beside the plan hashes; it must match the stored dewawi_schema_migration entry literally. The label beside it is translated (UPDATES_BASELINE).",
       "occurrences": 1
     },
     {
@@ -158,6 +158,22 @@
       "text": "review_required · eligible=false",
       "classification": "technical_internal",
       "reason": "Rendered diagnostic enum and eligibility flag; preserve machine identifiers.",
+      "occurrences": 1
+    },
+    {
+      "file": "application/modules/mail/services/Suggest.php",
+      "kind": "form_label",
+      "text": "Antworttext, Ziel höchstens 1200 Zeichen, nie mehr als 3000",
+      "classification": "technical_internal",
+      "reason": "Description of the field reply in the JSON schema sent to the AI provider (Mail_Service_Suggest::schema()); it instructs the model in the same language as the German prompt and is never shown in the interface.",
+      "occurrences": 1
+    },
+    {
+      "file": "application/modules/mail/services/Suggest.php",
+      "kind": "form_label",
+      "text": "Was noch zu ergänzen oder zu prüfen ist, höchstens 300 Zeichen, oder leer",
+      "classification": "technical_internal",
+      "reason": "Description of the field missing in the JSON schema sent to the AI provider (Mail_Service_Suggest::schema()); it instructs the model in the same language as the German prompt and is never shown in the interface.",
       "occurrences": 1
     },
     {
@@ -262,6 +278,22 @@
       "text": "= 200 && request.status",
       "classification": "technical_internal",
       "reason": "HTTP status comparison parsed as HTML text; scanner false positive.",
+      "occurrences": 1
+    },
+    {
+      "file": "js/shops.js",
+      "kind": "html_text",
+      "text": "').append('",
+      "classification": "technical_internal",
+      "reason": "jQuery call chain between two HTML string literals (spinner element and status span) misread as HTML text; the visible loading text comes from inquirySlotText() and is translated.",
+      "occurrences": 1
+    },
+    {
+      "file": "js/shops.js",
+      "kind": "html_text",
+      "text": "= 1 && value",
+      "classification": "technical_internal",
+      "reason": "Part of the numeric comparison value >= 1 && value <= max in the equipment quantity check, misread as HTML text; no UI wording.",
       "occurrences": 1
     },
     {
@@ -510,6 +542,14 @@
       "text": "E-Mail",
       "classification": "dynamic_or_translated",
       "reason": "E-Mail accessible mailto label already usable in DE/EN; optional editorial normalization only.",
+      "occurrences": 1
+    },
+    {
+      "file": "tools/release/snapshot-reference.php",
+      "kind": "form_label",
+      "text": "Fresh installation from structure.sql and data.sql; covers the listed migrations without executing them.",
+      "classification": "technical_internal",
+      "reason": "Description field of the generated snapshot reference JSON (release CLI tool, not UI); published snapshots carry it byte-identically and must not change.",
       "occurrences": 1
     }
   ]
