@@ -57,6 +57,8 @@ class ButtonPageReadAdapter extends Zend_Db_Adapter_Pdo_Mysql
 		if (preg_match('/\bSUM\s*\(/i', preg_replace('/\(\s*SELECT\b.*?\)\s+AS\b/is', '', $text)) && !($this->dense && $table === 'itemstock')) $rows = [['total' => 0]];
 		return new class($rows) {
 			public function __construct(private array $rows) {}
+			// Zend_Db_Select::query() sets the fetch mode of the statement, as for the active sites of the website check.
+			public function setFetchMode($mode) { return true; }
 			public function fetchAll($mode = null) { return $this->rows; }
 			public function fetch($mode = null) { return $this->rows[0] ?? false; }
 			public function fetchColumn($column = 0) { return isset($this->rows[0]) ? (array_values($this->rows[0])[$column] ?? false) : false; }
