@@ -127,8 +127,8 @@ try:
                     ''')
                     known_report_overflow = remaining_mode and module == 'statistics/turnover' and locale == 'en_US' and width == 390 and bool(legacy_report['overflow']) and metrics['pageWidth'] == legacy_report['width']
                     check(not metrics['errors'] and (not metrics['overflow'] or known_report_overflow) and not metrics['toolbarOverflow'] and metrics['symbols'] == 1, f'{context}: asset/layout/symbol failure: {metrics}')
-                    expected_count = 3 if is_report else ((12 if module in ('contacts', 'items') else 11) if action == 'index' else (3 if action == 'select' and module in ['contacts', 'items'] else (2 if action == 'edit' else 1)))
-                    # UI3: contacts index adds Tags, the item index its bulk edit, reports add Export through the standard action icons.
+                    expected_count = 3 if is_report else ({'contacts': 12, 'items': 13}.get(module, 11) if action == 'index' else (3 if action == 'select' and module in ['contacts', 'items'] else (2 if action == 'edit' else 1)))
+                    # UI3: contacts index adds Tags, the item index its bulk edit and product export, reports add Export through the standard action icons.
                     check(len(metrics['controls']) == expected_count, f'{context}: wrong scope')
                     for b in metrics['controls']:
                         check(b['type'] == 'button' and b['geometry'] and b['stroke'] == b['color'] and b['decorative'], f'{context}: icon/type failure: {b}')

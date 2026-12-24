@@ -231,7 +231,8 @@ foreach (['de_DE', 'en_US'] as $locale) foreach (['contacts', 'items'] as $modul
 	}
 	$ajax = toolbarPage($locale, $module, 'search');
 	check(array_keys($ajax) === ['content', 'toolbar'] && !str_contains($ajax['content'] . $ajax['toolbar'], '<symbol'), 'Search response changed or duplicated symbols');
-	check(substr_count($ajax['toolbar'], 'dw-btn--control') === 8 && substr_count($ajax['content'], 'dw-btn--control') === 4, 'Dynamic top/bottom toolbar missing SVGs');
+	// The item list refresh keeps its bulk edit and product export actions next to the six standard controls and Delete.
+	check(substr_count($ajax['toolbar'], 'dw-btn--control') === ($module === 'contacts' ? 8 : 9) && substr_count($ajax['content'], 'dw-btn--control') === 4, 'Dynamic top/bottom toolbar missing SVGs');
 	$selectAjax = toolbarPage($locale, $module, 'search', 'plain', ['view', 'add', 'edit', 'delete'], false, 'select');
 	check(substr_count($selectAjax['toolbar'], 'dw-btn--control') === 2 && substr_count($selectAjax['content'], 'dw-btn--control') === 1, 'Select AJAX changed its apply/footer context');
 }
