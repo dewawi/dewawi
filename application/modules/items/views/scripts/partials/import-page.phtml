@@ -228,10 +228,10 @@ jQuery(function($) {
 </form>
 <?php if($another): ?></details><?php endif; ?>
 <?php if($area === null && $this->exportCategories !== null): ?>
-<section class="dw-filter-card dw-filter-card__body" aria-labelledby="product-export">
-	<h2 id="product-export"><?php echo $this->translate('ITEMS_EXPORT_TITLE'); ?></h2>
+<section class="dw-filter-card" aria-labelledby="product-export">
+	<h2 class="dw-filter-card__title" id="product-export"><?php echo $this->translate('ITEMS_EXPORT_TITLE'); ?></h2>
 	<p id="product-export-hint"><?php echo $this->translate('ITEMS_EXPORT_HINT'); ?></p>
-	<form method="post" action="<?php echo $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'productexport'], null, true); ?>" aria-describedby="product-export-hint">
+	<form class="dw-filter-card__body" method="post" action="<?php echo $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'productexport'], null, true); ?>" aria-describedby="product-export-hint">
 		<div class="dw-form-row">
 			<div class="dw-field dw-field--col-4"><label class="dw-label" for="export-profile"><?php echo $this->translate('ITEMS_EXPORT_PROFILE'); ?></label>
 				<select class="dw-select" id="export-profile" name="profile"><?php foreach(Items_Service_ProductProfiles::PROFILES as $profile): ?>

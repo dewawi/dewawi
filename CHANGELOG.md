@@ -42,6 +42,8 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Artikelimport: Der Bereich *Produktdaten exportieren* hat kompakte Abstände unter der Überschrift, und *Exportieren*
+  steht mit Abstand unter den Auswahlfeldern statt direkt daran.
 - Artikelimport: Zählungen in Vorschau und Prüfbericht stehen als „Preis- und Steueränderungen: 2“ statt mit „(en)“.
   Bricht die Prüfung einer CSV-Datei an der Kopfzeile ab, sagt der Bericht das einmal direkt unter der Meldung, statt
   einen zusätzlichen Fehler „Satz 0“ aufzuführen.
