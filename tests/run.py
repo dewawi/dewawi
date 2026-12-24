@@ -45,11 +45,15 @@ RUN_LOG = 'dewawi-test-runs.jsonl'
 # Suites that measure times or concurrency; they run only under the ordinary, exclusive lock (tests/README.md).
 SERIAL = ('tests/security/auth-http.py', 'tests/security/tenant-access-http.py', 'tests/security/csrf-http.py',
           'tests/security/session-http.py', 'tests/security/route-canonical-http.py', 'tests/items/technical-data.py',
-          'tests/translations/acceptance-suites.py')  # the last one runs session-http.py and tenant-access-http.py
+          'tests/translations/acceptance-suites.py',  # runs session-http.py and tenant-access-http.py
+          'tests/mail/timing.py')  # the wall-clock limits of tests/mail/start.php, until the start view has a safe margin
+# A slot run of the mail suite leaves its wall-clock limits to the serial timing suite, which the runner then starts
+# itself in the same copy (tests/README.md); the call fails unless both pass.
+MAIL_SUITE, MAIL_TIMING = 'tests/mail/run.py', ['python3', '-B', 'tests/mail/timing.py']
 OWN_DIR = re.compile(r'/tmp/(dewawi-[A-Za-z0-9._-]+)')
 # Variables that change what a suite tests; the run log keeps their values. Of the other DEWAWI_* variables it keeps the
 # names only, because some of them carry passwords or key files.
-ENVIRONMENT = ('DEWAWI_MARIADB_TEST_BASEDIR', 'DEWAWI_TEST_OVERLAY', 'LD_LIBRARY_PATH', 'PHP_CLI_SERVER_WORKERS', 'LANG', 'LC_ALL', 'TZ')
+ENVIRONMENT = ('DEWAWI_MARIADB_TEST_BASEDIR', 'DEWAWI_MAIL_TIMING', 'DEWAWI_TEST_OVERLAY', 'LD_LIBRARY_PATH', 'PHP_CLI_SERVER_WORKERS', 'LANG', 'LC_ALL', 'TZ')
 CHECK_COUNT = re.compile(rb'(\d+)')
 
 
@@ -591,6 +595,44 @@ def evaluate(path, since):
     return 0
 
 
+def coupled(args, command):
+    """The slot run of the mail suite without its wall-clock limits, then the timing suite under the ordinary lock in the same copy."""
+    shared = args.shared.resolve()
+    work = None
+    if args.copy:
+        copy = args.copy.resolve()
+    else:
+        work = Path(tempfile.mkdtemp(prefix='dewawi-run-', dir=TMP))
+        copy = work / 'dewawi'
+        revision = git('rev-parse', '--verify', (args.commit or 'HEAD') + '^{commit}', cwd=shared)
+        subprocess.run(['git', 'clone', '-q', '--no-checkout', str(shared), str(copy)], check=True)
+        git('checkout', '-q', '--detach', revision, cwd=copy)
+        if (shared / 'vendor').is_dir():
+            (copy / 'vendor').symlink_to(shared / 'vendor')
+    options = ['--shared', str(shared), '--in', str(copy), '--timeout', str(args.timeout), '--grace', str(args.grace), '--priority', args.priority]
+    options += [flag for flag, value in (('--keep', args.keep),) if value]
+    options += [item for option, value in (('--report', args.report), ('--log', args.log)) if value for item in (option, str(value))]
+    runner = [sys.executable, '-B', str(Path(__file__).resolve())]
+    child = None
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        child = subprocess.Popen(runner + options + ['--pilot', '--coupled', '--'] + command)
+        code = child.wait()
+        if code:
+            return code
+        print(f'run: {MAIL_SUITE} passed without its wall-clock limits; {MAIL_TIMING[-1]} follows under the ordinary lock', file=sys.stderr, flush=True)
+        child = subprocess.Popen(runner + options + ['--'] + MAIL_TIMING)
+        return child.wait() or 0
+    except KeyboardInterrupt:
+        if child and child.poll() is None:
+            child.send_signal(signal.SIGINT)
+            child.wait()
+        return 130
+    finally:
+        if work and not args.keep:
+            shutil.rmtree(work, ignore_errors=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--commit', help='commit to test in a fresh clone (default HEAD of the shared checkout)')
@@ -605,6 +647,7 @@ def main():
     parser.add_argument('--summary', metavar='SINCE', nargs='?', const='', help='evaluate the shared run log (optionally from date YYYY-MM-DD) and exit')
     parser.add_argument('--priority', choices=PRIORITIES, default='normal', help='place in the queue: acceptance (release acceptance only), fix (a necessary correction), focus (the sessions coordination names as current priority) or normal')
     parser.add_argument('--queue', action='store_true', help='show the running and waiting runs and exit')
+    parser.add_argument('--coupled', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     args.shared = args.shared or shared_checkout(Path(__file__).resolve().parents[1])
@@ -621,6 +664,8 @@ def main():
     if args.pilot and serial:
         print(f'run: {serial} measures times or concurrency and runs only under the ordinary lock; start it without --pilot', file=sys.stderr)
         return 2
+    if args.pilot and not args.coupled and any(os.path.normpath(word) == MAIL_SUITE or os.path.normpath(word).endswith('/' + MAIL_SUITE) for word in command):
+        return coupled(args, command)
     keep = args.keep or any('KEEP' in name for name in os.environ if name.startswith('DEWAWI_'))
 
     interrupted = threading.Event()
@@ -657,7 +702,10 @@ def main():
         result['commit'] = git('rev-parse', 'HEAD', cwd=copy)
         result['prepare_s'] = round(time.monotonic() - started, 1)
         environment = dict(os.environ, PATH=f'{shims(run_dir)}:{os.environ["PATH"]}')
-        result['env'] = {name: os.environ[name] for name in ENVIRONMENT if name in os.environ}
+        environment.pop('DEWAWI_MAIL_TIMING', None)
+        if args.coupled:
+            environment['DEWAWI_MAIL_TIMING'] = 'separate'
+        result['env'] = {name: environment[name] for name in ENVIRONMENT if name in environment}
         result['env_names'] = sorted(name for name in os.environ if name.startswith('DEWAWI_') and name not in ENVIRONMENT)
         result['mariadb'] = mariadb_version(environment)
         program = command[0]

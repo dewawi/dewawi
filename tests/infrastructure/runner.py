@@ -58,6 +58,14 @@ elif mode in ('json', 'json-failed', 'json-nested', 'json-zero', 'json-text-coun
     document = {'status': 'passed', 'checks': 2} if mode == 'json' else {'status': 'passed', 'checks': 0} if mode == 'json-zero' else {'status': 'passed', 'checks': '3'} if mode == 'json-text-count' else {'status': 'failed'} if mode == 'json-failed' else {'results': [{'status': 'passed'}]}
     print('{"note": "earlier object"}'); print(json.dumps(document, indent=2))
 '''
+# The mail suite and its timing suite: they print what they got and end with the exit code they are told.
+MAIL_STUB = '''import os, sys, time
+name = 'timing' if sys.argv[0].endswith('timing.py') else 'mail'
+print(name, 'timing=' + os.environ.get('DEWAWI_MAIL_TIMING', '-'), 'slot=' + os.environ.get('DEWAWI_TEST_SLOT', '-'), flush=True)
+time.sleep(float(os.environ.get('STUB_' + name.upper() + '_SLEEP', '0')))
+print('PASS: 1 ' + name + ' check')
+sys.exit(int(os.environ.get('STUB_' + name.upper() + '_EXIT', '0')))
+'''
 checks = 0
 
 
@@ -74,6 +82,9 @@ try:
     for name in ['tests/stub.py', 'tests/security/auth-http.py', 'tests/items/technical-data.py', 'tests/translations/acceptance-suites.py']:
         (shared / name).parent.mkdir(parents=True, exist_ok=True)
         (shared / name).write_text(STUB)
+    for name in ['tests/mail/run.py', 'tests/mail/timing.py']:
+        (shared / name).parent.mkdir(parents=True, exist_ok=True)
+        (shared / name).write_text(MAIL_STUB)
     (shared / 'tests/run.py').write_bytes(RUNNER.read_bytes())
     git = ['git', '-C', str(shared), '-c', 'user.name=runner check', '-c', 'user.email=runner@check.invalid']
     subprocess.run(['git', 'init', '-q', str(shared)], check=True)
@@ -311,11 +322,43 @@ try:
           f'Summary of the run log: {summary.stdout} {summary.stderr}')
 
     # The serial suites are refused in a slot before anything is cloned or locked, also when named by an absolute path.
-    for suite in ['tests/security/auth-http.py', './tests/items/technical-data.py', 'tests/translations/acceptance-suites.py', str(shared / 'tests/security/auth-http.py')]:
+    for suite in ['tests/security/auth-http.py', './tests/items/technical-data.py', 'tests/translations/acceptance-suites.py', 'tests/mail/timing.py', str(shared / 'tests/security/auth-http.py')]:
         returned, output, errors = run('python3', '-B', suite, 'pass', options=['--pilot'])
         check(returned == 2 and 'start it without --pilot' in errors and len(errors.splitlines()) == 1 and not output, f'--pilot accepted the serial suite {suite}: {returned} {errors[-500:]}')
         returned, _, errors = run('python3', '-B', suite, 'pass')
         check(returned == 0 and 'run: PASS:' in errors, f'The serial suite {suite} does not run under the ordinary lock: {errors[-500:]}')
+
+    # A slot run of the mail suite leaves its wall-clock limits to tests/mail/timing.py, which follows under the ordinary lock
+    # in the same copy; the call passes only if both pass. Without --pilot the mail suite checks everything itself.
+    def mail(options=('--pilot',), **variables):
+        result = subprocess.run([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--timeout', '20', '--grace', '2', *options, '--', 'python3', '-B', 'tests/mail/run.py'],
+                                capture_output=True, text=True, timeout=120, env=dict(os.environ, **variables))
+        logged = [json.loads(line) for line in (git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()[-2:]]
+        return result.returncode, result.stdout, result.stderr, logged
+    before = len((git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines())
+    returned, output, errors, logged = mail()
+    check(returned == 0 and 'mail timing=separate slot=1' in output and 'timing timing=- slot=-' in output and output.index('mail timing') < output.index('timing timing')
+          and len((git_dir / 'dewawi-test-runs.jsonl').read_text().splitlines()) == before + 2
+          and logged[0]['pilot'] and logged[0]['env'].get('DEWAWI_MAIL_TIMING') == 'separate' and logged[0]['status'] == 'PASS'
+          and not logged[1]['pilot'] and 'DEWAWI_MAIL_TIMING' not in logged[1]['env'] and logged[1]['command'][-1] == 'tests/mail/timing.py' and logged[1]['status'] == 'PASS',
+          f'The timing suite does not follow a slot run of the mail suite: {returned} {output} {errors[-800:]} {logged}')
+    returned, output, errors, logged = mail(STUB_TIMING_EXIT='1')
+    check(returned == 1 and logged[1]['status'] == 'FAIL' and logged[1]['command'][-1] == 'tests/mail/timing.py', f'A failing timing suite does not fail the call: {returned} {errors[-500:]}')
+    returned, output, errors, logged = mail(STUB_MAIL_EXIT='3')
+    check(returned == 3 and 'timing timing' not in output and logged[1]['command'][-1] == 'tests/mail/run.py' and logged[1]['status'] == 'FAIL', f'The timing suite ran after a failed mail suite: {returned} {output}')
+    returned, output, errors, logged = mail(options=(), DEWAWI_MAIL_TIMING='separate')
+    check(returned == 0 and 'mail timing=- slot=-' in output and 'timing timing' not in output and 'DEWAWI_MAIL_TIMING' not in logged[1]['env'],
+          f'An ordinary run of the mail suite does not check everything itself: {returned} {output}')
+    interrupted = subprocess.Popen([sys.executable, '-B', str(RUNNER), '--shared', str(shared), '--timeout', '20', '--grace', '2', '--pilot', '--', 'python3', '-B', 'tests/mail/run.py'],
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=dict(os.environ, STUB_TIMING_SLEEP='30'))
+    for _ in range(100):
+        if any(ticket['command'].endswith('tests/mail/timing.py') and ticket['state'] == 'running' for ticket in json.loads((git_dir / 'dewawi-tests-queue.json').read_text() or '[]')):
+            break
+        time.sleep(0.2)
+    interrupted.send_signal(signal.SIGTERM)
+    returned = interrupted.wait(timeout=60)
+    check(returned not in (0, 77) and not any(ticket['command'].endswith('tests/mail/timing.py') for ticket in json.loads((git_dir / 'dewawi-tests-queue.json').read_text() or '[]')),
+          f'A call stopped during the timing suite passed or left its ticket: {returned} {interrupted.communicate()}')
 
     # The runner of a test copy cloned from the shared checkout waits for the locks of the shared checkout and logs there.
     clone = work / 'clone'
@@ -336,4 +379,4 @@ try:
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, slot count file, queue by priority and arrival, aging of normal runs also beside runners without aging, lock holders without ticket logged, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, ended descendants collected during the run, cleanup')
+print(f'PASS: {checks} runner checks: status and exit codes, closing formats, check counts, variables and MariaDB version in the run log, start check, two slots, exclusive runs not overtaken, single slot switch, slot count file, queue by priority and arrival, aging of normal runs also beside runners without aging, lock holders without ticket logged, lost, broken, stale and interrupted tickets, locks of the shared checkout from a clone, run log and summary, serial suites refused in a slot, the timing suite after a slot run of the mail suite, ended descendants collected during the run, cleanup')
