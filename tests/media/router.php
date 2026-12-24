@@ -9,6 +9,8 @@ if (preg_match('#^/(?:css|js|library/jQuery|images)/#', $path)) {
 	readfile($file); exit;
 }
 if (preg_match('#^/(drive[a-z0-9-]*)\.html$#D', $path, $page) && is_file($work . '/' . $page[1] . '.html')) { header('Content-Type: text/html'); readfile($work . '/' . $page[1] . '.html'); exit; }
+// The browser steps wait here in real time (see flow.py).
+if ($path === '/wait') { usleep(100000); header('Content-Type: text/plain'); exit; }
 if ($path === '/autosave-log') { header('Content-Type: application/json'); echo is_file($work . '/autosave.log') ? json_encode(array_map('json_decode', file($work . '/autosave.log'))) : '[]'; exit; }
 
 // The public delivery of a site of a tenant (/site/<tenant>/media/...): the stored-file route as the site router hands it over.
