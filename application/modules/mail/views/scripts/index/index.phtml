@@ -46,10 +46,20 @@ $overview = $filter['view'] === 'tidy' && $filter['group'] === '';
 // One click for a whole tidy group (Mail_Model_Inbox::groupMoves()): exactly the messages of that group the page counted,
 // in its mailbox, with the group's filter; rows of the group on this page leave with it. Ticked rows are never part of it.
 $pageIds = array_map('intval', array_column(array_merge($this->first, $this->tidyFirst, $list['rows']), 'id'));
-$groupActs = function (array $group, array $roles) use ($e, $placeParam, $state): string {
+// "Behalten" for a whole group (Mail_Model_Inbox::groupKeeps()): its messages without a mark as the page counted them.
+$groupKeep = function (array $group) use ($e, $placeParam, $state): string {
+	$keep = $this->groupKeeps[$group['id']] ?? null;
+	if (!$keep) return '';
+	$html = '<form class="dw-mail-acts__form" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'keepgroup'], 'default', true)) . '" data-autosave="false">';
+	foreach (($placeParam ?: ['all' => '1']) + array_diff_key($state, ['view' => 1, 'rank' => 1, 'group' => 1]) + ['view' => 'tidy', 'group' => $group['id'], 'upto' => $keep['upto'], 'digest' => $keep['digest'],
+		'listview' => $this->filter['view'] === 'tidy' ? 'tidy' : 'start'] as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
+	return $html . '<button class="dw-btn dw-btn--control" type="submit" data-mail-keep-group>' . $e(sprintf($this->translate('MAIL_GROUP_KEEP'), $keep['count'])) . '</button></form>';
+};
+$groupActs = function (array $group, array $roles) use ($e, $placeParam, $state, $groupKeep): string {
 	$move = $this->groupMoves[$group['id']] ?? null;
 	$roles = $move ? array_values(array_intersect($roles, $move['targets'])) : [];
-	if (!$roles) return '';
+	// A member who may mark but not move keeps the group only.
+	if (!$roles) return ($keep = $groupKeep($group)) !== '' ? '<div class="dw-mail-acts dw-mail-acts--group" role="group" aria-label="' . $e($this->translate('MAIL_ROW_ACTIONS')) . '">' . $keep . '</div>' : '';
 	$html = '<form class="dw-mail-acts__form" method="post" action="' . $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'move'], 'default', true)) . '" data-mail-act-form data-autosave="false">';
 	foreach (($placeParam ?: ['all' => '1']) + array_diff_key($state, ['view' => 1, 'rank' => 1, 'group' => 1]) + ['view' => 'tidy', 'group' => $group['id'], 'everything' => '1', 'upto' => $move['upto'],
 		'digest' => $move['digest'], 'token' => $move['token'], 'listview' => 'tidy'] as $name => $value) $html .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
@@ -58,7 +68,7 @@ $groupActs = function (array $group, array $roles) use ($e, $placeParam, $state)
 		$title = $move['shared'] ? $label . ' – ' . $this->translate('MAIL_MOVE_SHARED_SHORT') : $label;
 		$html .= '<button class="dw-btn dw-btn--control' . ($role === 'trash' ? ' dw-btn--danger' : '') . '" type="submit" name="target" value="' . $e($role) . '" title="' . $e($title) . '" data-mail-act="' . $e($role) . '">' . $e($label) . '</button>';
 	}
-	return '<div class="dw-mail-acts dw-mail-acts--group" role="group" aria-label="' . $e($this->translate('MAIL_ROW_ACTIONS')) . '"' . ($move['shared'] ? ' data-mail-act-shared' : '') . '>' . $html . '</form></div>';
+	return '<div class="dw-mail-acts dw-mail-acts--group" role="group" aria-label="' . $e($this->translate('MAIL_ROW_ACTIONS')) . '"' . ($move['shared'] ? ' data-mail-act-shared' : '') . '>' . $html . '</form>' . $groupKeep($group) . '</div>';
 };
 // The rows of a group shown on this page, which leave and come back with it.
 $groupRows = fn(array $group) => implode(',', array_intersect($this->groupMoves[$group['id']]['ids'] ?? [], $pageIds));
@@ -238,7 +248,7 @@ $tree = function (array $nodes, int $mailboxId, string $prefix) use (&$tree, $e,
 	</div>
 	<?php endif; ?>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_deleted' => 'warning', 'move_gone' => 'info', 'move_mixed' => 'warning', 'review_narrowed' => 'warning', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning'][$this->notice] ?? 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo ['ai_bulk_changed' => 'warning', 'ai_bulk_share' => 'warning', 'ai_bulk_none' => 'info', 'move_changed' => 'warning', 'move_max' => 'warning', 'move_none' => 'info', 'move_deleted' => 'warning', 'move_gone' => 'info', 'move_mixed' => 'warning', 'review_narrowed' => 'warning', 'keep_changed' => 'warning', 'keep_gone' => 'info', 'ai_select_share' => 'warning', 'ai_select_none' => 'info', 'ai_select_all' => 'warning'][$this->notice] ?? 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?></p><?php endif; ?>
 <?php
 // Outcome of the user's Mit KI prüfen: requested new and again, already queued, not requested.
 $checked = $this->checked;
@@ -247,6 +257,15 @@ if ($checked):
 	foreach ($checked as $kind => $number) if ($number > 0) $parts[] = '<span data-mail-ai-checked-' . $kind . '>' . $e(sprintf($this->translate('MAIL_AI_CHECKED_' . strtoupper($kind)), $number)) . '</span>';
 ?>
 <p class="dw-alert dw-alert--<?php echo $checked['new'] + $checked['repeat'] > 0 ? 'success' : 'info'; ?>" role="status" data-mail-ai-checked><span><?php echo $e($this->translate('MAIL_AI_CHECKED')); ?> <?php echo implode(' · ', $parts); ?><?php if ($checked['new'] + $checked['repeat'] > 0): ?> <span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_AI_CHECKED_NOTE')); ?></span><?php endif; ?></span></p>
+<?php endif; ?>
+<?php if ($this->kept !== null): // The user's "Behalten" of a group, with its undo. ?>
+<div class="dw-alert dw-alert--success dw-mail-moved" role="status" data-mail-kept>
+	<p><strong><?php echo $e(sprintf($this->translate('MAIL_KEPT'), $this->kept)); ?></strong></p>
+	<form class="dw-mail-inline" method="post" action="<?php echo $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'keepback'], 'default', true)); ?>" data-autosave="false">
+		<?php foreach (($placeParam ?: ['all' => '1']) + $state as $name => $value): ?><input type="hidden" name="<?php echo $e($name); ?>" value="<?php echo $e($value); ?>"><?php endforeach; ?>
+		<button class="dw-btn dw-btn--ghost" type="submit"><?php echo $e($this->translate('MAIL_MOVE_BACK')); ?></button>
+	</form>
+</div>
 <?php endif; ?>
 <?php
 // Outcome of the user's move: moved, waiting, left with the reason and unclear messages, and the move back.

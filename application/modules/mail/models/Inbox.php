@@ -1830,6 +1830,109 @@ class Mail_Model_Inbox
 		}
 	}
 
+	/**
+	 * "Behalten" for each tidy group shown (start view and overview) in whose mailbox this user may mark (flag()): its
+	 * messages without a mark up to the newest one now, bound by a digest like groupMoves(), so a click keeps exactly what
+	 * the page counted; messages a person marked keep their mark. @return array<string, array{count: int, upto: int, digest: string}>
+	 */
+	public function groupKeeps(array $groups, array $filter, DateTimeZone $zone): array
+	{
+		$keeps = $may = [];
+		foreach ($groups as $group) {
+			$mailbox = (int)$group['mailboxid'];
+			if (!($may[$mailbox] ??= $this->marker($mailbox, false))) continue;
+			$selection = $this->keepSelection(['view' => 'tidy', 'group' => $group['id'], 'rank' => ''] + $filter, $zone, null);
+			if ($selection['count'] > 0 && $selection['count'] <= Mail_Service_Move::MAX) $keeps[$group['id']] = array_diff_key($selection, ['ids' => 1]);
+		}
+		return $keeps;
+	}
+
+	/**
+	 * Keeps the messages of a tidy group as groupKeeps() offered them (filter with view tidy and its group, $upto, $digest):
+	 * each gets the mark keep and its log entry, in one transaction with the membership read again under a lock. A group
+	 * that changed meanwhile keeps nothing. @return list<int> the messages kept
+	 * @throws DomainException MAIL_KEEP_CHANGED; RuntimeException 404 (no such group, no member), 403 (no permission)
+	 */
+	public function keepGroup(array $filter, DateTimeZone $zone, int $upto, string $digest): array
+	{
+		$filter += self::filter([]);
+		if ($filter['view'] !== 'tidy' || $filter['group'] === '') throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$this->db->beginTransaction();
+		try {
+			$this->marker((int)strtok($filter['group'], '.'), true);
+			$selection = $this->keepSelection($filter, $zone, $upto);
+			if (!$selection['ids'] || $selection['count'] > Mail_Service_Move::MAX || !hash_equals($selection['digest'], $digest)) throw new DomainException('MAIL_KEEP_CHANGED');
+			// A message marked meanwhile by someone else: nothing is kept.
+			if ($this->db->update('mailmessage', ['mark' => 'keep', 'markby' => $this->userId, 'marked' => gmdate('Y-m-d H:i:s')], ['clientid = ?' => $this->clientId, 'id IN (?)' => $selection['ids'], 'mark IS NULL']) !== count($selection['ids']))
+				throw new DomainException('MAIL_KEEP_CHANGED');
+			foreach ($selection['ids'] as $id) $this->logChange($id, 'mark', 'keep');
+			$this->db->commit();
+		} catch (Throwable $exception) {
+			$this->db->rollBack();
+			throw $exception;
+		}
+		return $selection['ids'];
+	}
+
+	/**
+	 * Undoes keepGroup() for the messages it kept ($ids from this user's session): only those still marked keep by this
+	 * user, in mailboxes where the user may still mark; each mark removed is logged. @return int messages no longer kept
+	 */
+	public function unkeep(array $ids): int
+	{
+		$ids = array_values(array_filter(array_map('intval', $ids), static fn(int $id) => $id > 0));
+		if (!$ids) return 0;
+		$this->db->beginTransaction();
+		try {
+			$rows = $this->db->fetchPairs($this->scoped(null, null, [], new DateTimeZone('UTC'))->columns(['m.id', 'm.mailboxid'])->where('m.id IN (?)', $ids));
+			$cleared = $may = [];
+			// Only a mark the user set and nobody changed since: the update itself checks it.
+			foreach ($rows as $id => $mailbox) if (($may[(int)$mailbox] ??= $this->marker((int)$mailbox, true, false))
+				&& $this->db->update('mailmessage', ['mark' => null, 'markby' => $this->userId, 'marked' => gmdate('Y-m-d H:i:s')], ['clientid = ?' => $this->clientId, 'id = ?' => (int)$id, "mark = 'keep'", 'markby = ?' => $this->userId]) === 1) {
+				$this->logChange((int)$id, 'mark', 'clear');
+				$cleared[] = (int)$id;
+			}
+			$this->db->commit();
+		} catch (Throwable $exception) {
+			$this->db->rollBack();
+			throw $exception;
+		}
+		return count($cleared);
+	}
+
+	/**
+	 * Whether this user may mark messages of the mailbox (flag()): its owner, or a member with the edit permission of a
+	 * shared one. With $lock the membership is read with a lock (inside a transaction) and, with $refuse, a refusal throws.
+	 * @throws RuntimeException 404 (no member), 403 (no permission)
+	 */
+	private function marker(int $mailboxId, bool $lock, bool $refuse = true): bool
+	{
+		$row = $this->db->fetchRow('SELECT b.type, b.owneruserid, mu.canwork FROM mailbox b JOIN mailboxuser mu ON mu.clientid = b.clientid AND mu.mailboxid = b.id AND mu.userid = ?'
+			. ' JOIN user u ON u.id = mu.userid AND u.clientid = mu.clientid AND u.activated = 1 AND u.deleted = 0'
+			. ' WHERE b.clientid = ? AND b.id = ? AND b.deleted = 0' . ($lock ? ' LOCK IN SHARE MODE' : ''), [$this->userId, $this->clientId, $mailboxId]);
+		$may = $row && ($row['type'] === 'personal' ? (int)$row['owneruserid'] === $this->userId : (int)$row['canwork'] === 1);
+		if (!$may && $lock && $refuse) throw $row ? new RuntimeException('MAIL_DENIED', 403) : new RuntimeException('MAIL_NOT_FOUND', 404);
+		return $may;
+	}
+
+	/**
+	 * Messages of a tidy group without a mark (filter with its group), up to the newest id $upto (null: now), newest first,
+	 * with a digest over tenant, user, filter, zone, $upto and the ordered ids, like moveSelection().
+	 * @return array{count: int, upto: int, digest: string, ids: list<int>}
+	 */
+	private function keepSelection(array $filter, DateTimeZone $zone, ?int $upto): array
+	{
+		$filter += self::filter([]);
+		$select = $this->scoped((int)strtok($filter['group'], '.'), null, $filter, $zone)->where('m.mark IS NULL');
+		if ($upto !== null) $select->where('m.id <= ?', $upto);
+		$ids = array_map('intval', $this->db->fetchCol((clone $select)->columns('m.id')->order('m.id DESC')->limit(Mail_Service_Move::MAX + 1)));
+		$count = count($ids) > Mail_Service_Move::MAX ? (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')])) : count($ids);
+		$upto ??= $ids[0] ?? 0;
+		ksort($filter);
+		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, 'keep', $filter, $zone->getName(), $upto, $count, implode(',', $ids)], JSON_THROW_ON_ERROR));
+		return ['count' => $count, 'upto' => $upto, 'digest' => $digest, 'ids' => $ids];
+	}
+
 	/** @return array{filename: string, contenttype: string, content: string, message: int} */
 	public function attachment(int $id): array
 	{

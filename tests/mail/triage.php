@@ -571,6 +571,59 @@ $routineBefore = !in_array($nextIssue, $openIds(), true);
 $inbox(2108)->flag($stack[0], 'keep');
 check($routineBefore && in_array($nextIssue, $openIds(), true), 'Kept one of a routine series: its next message is to check');
 $inbox(2108)->flag($stack[0], 'clear');
+// "Alle behalten" for a whole group (P4): exactly the messages the page counted, each marked and logged in one transaction;
+// a changed group keeps nothing; undo removes only the marks the user set and may still set.
+$blatt = $tray . '.news.' . hash('sha256', 'list:blatt.test');
+$zeitung = $hub . '.news.' . hash('sha256', 'list:zeitung.test');
+$groupFilter = static fn(string $group) => ['view' => 'tidy', 'group' => $group] + Mail_Model_Inbox::filter([]);
+$keeps = $inbox(2108)->groupKeeps($tidyTray['groups'], [], $utc);
+$keep = $keeps[$blatt];
+$marks = static fn(int $box) => (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND mark IS NOT NULL", [$box]);
+$keepLogs = static fn() => (int)$db->fetchOne("SELECT COUNT(*) FROM mailfollowlog WHERE mailboxid IN (?, ?) AND action = 'mark'", [$tray, $hub]);
+$logsBefore = $keepLogs();
+check(array_keys($keep) === ['count', 'upto', 'digest'] && $keep['count'] === 3 && $keep['upto'] === max($letters) && count($keeps) === count($tidyTray['groups'])
+	&& $inbox(2109)->groupKeeps($inbox(2109)->tidy($hub, null, [], $utc)['groups'], [], $utc) === [] && isset($inbox(2108)->groupKeeps($inbox(2108)->tidy($hub, null, [], $utc)['groups'], [], $utc)[$zeitung]),
+	'Keep offered per group with its number and digest, no ids; not to the reader of the shared mailbox, to its editor');
+check(fails(fn() => $inbox(2108)->keepGroup($groupFilter($blatt), $utc, $keep['upto'], str_repeat('0', 64))) === 'MAIL_KEEP_CHANGED/0'
+	&& fails(fn() => $inbox(2108)->keepGroup(['view' => 'tidy', 'group' => ''] + Mail_Model_Inbox::filter([]), $utc, $keep['upto'], $keep['digest'])) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2108)->keepGroup(['view' => 'single', 'group' => $blatt] + Mail_Model_Inbox::filter([]), $utc, $keep['upto'], $keep['digest'])) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2109)->keepGroup($groupFilter($zeitung), $utc, max($teamOnes), $keep['digest'])) === 'MAIL_DENIED/403'
+	&& fails(fn() => $inbox(2106)->keepGroup($groupFilter($blatt), $utc, $keep['upto'], $keep['digest'])) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2104, 2)->keepGroup($groupFilter($blatt), $utc, $keep['upto'], $keep['digest'])) === 'MAIL_NOT_FOUND/404'
+	&& fails(fn() => $inbox(2101)->keepGroup($groupFilter($blatt), $utc, $keep['upto'], $keep['digest'])) === 'MAIL_NOT_FOUND/404'
+	&& $marks($tray) === 0 && $marks($hub) === 0 && $keepLogs() === $logsBefore, 'Refused: another digest, no group, another view, reader, non-member, other tenant, other owner; nothing marked');
+// Meanwhile one of the group is marked "Doch wichtig": the group changed, nothing is kept; a later arrival is no part.
+$inbox(2108)->flag($letters[1], 'important');
+check(fails(fn() => $inbox(2108)->keepGroup($groupFilter($blatt), $utc, $keep['upto'], $keep['digest'])) === 'MAIL_KEEP_CHANGED/0' && $marks($tray) === 1, 'Changed meanwhile: nothing kept');
+$inbox(2108)->flag($letters[1], 'clear');
+$lateIssue = $in('Blatt <news@blatt.test>', 'Blatt spät', 0, ['List-Id: <blatt.test>']);
+$logsBefore = $keepLogs();
+$kept = $inbox(2108)->keepGroup($groupFilter($blatt), $utc, $keep['upto'], $keep['digest']);
+sort($kept);
+$sortedLetters = $letters;
+sort($sortedLetters);
+check($kept === $sortedLetters && $db->fetchPairs("SELECT id, CONCAT(mark, ':', markby) FROM mailmessage WHERE id IN (" . implode(',', $letters) . ')') == array_fill_keys($letters, 'keep:2108')
+	&& $db->fetchOne('SELECT mark FROM mailmessage WHERE id = ?', [$lateIssue]) === null && $keepLogs() === $logsBefore + 3
+	&& !array_intersect($letters, $allPages(2108, $tray, ['view' => 'tidy'])) && !array_diff($letters, $allPages(2108, $tray, Mail_Model_Inbox::rest([], null))),
+	'Kept: exactly the three the page counted, logged, among the further messages; the later arrival is no part');
+check(fails(fn() => $inbox(2108)->keepGroup($groupFilter($blatt), $utc, $keep['upto'], $keep['digest'])) === 'MAIL_KEEP_CHANGED/0', 'A second click keeps nothing more');
+// Undo: only marks this user set; another user's mark on one of them and the late issue stay.
+$db->update('mailmessage', ['markby' => 2101], ['id = ?' => $letters[2]]);
+$logsBefore = $keepLogs();
+check($inbox(2109)->unkeep($letters) === 0 && $inbox(2108)->unkeep([...$letters, $lateIssue, 2147483647, -1]) === 2 && $db->fetchOne('SELECT mark FROM mailmessage WHERE id = ?', [$letters[2]]) === 'keep'
+	&& $db->fetchOne('SELECT COUNT(*) FROM mailmessage WHERE id IN (?, ?) AND mark IS NULL', [$letters[0], $letters[1]]) == 2 && $keepLogs() === $logsBefore + 2 && $inbox(2108)->unkeep([]) === 0,
+	'Undo: only the own marks, logged; another user and other ids untouched');
+$db->update('mailmessage', ['mark' => null, 'markby' => null, 'marked' => null], ['id = ?' => $letters[2]]);
+// The membership withdrawn after keeping in the shared mailbox: undo removes nothing there.
+$teamKeep = $inbox(2108)->groupKeeps($inbox(2108)->tidy($hub, null, [], $utc)['groups'], [], $utc)[$zeitung];
+$teamKept = $inbox(2108)->keepGroup($groupFilter($zeitung), $utc, $teamKeep['upto'], $teamKeep['digest']);
+$db->update('mailboxuser', ['canwork' => 0], ['mailboxid = ?' => $hub, 'userid = ?' => 2108]);
+check(count($teamKept) === 2 && $inbox(2108)->unkeep($teamKept) === 0 && $marks($hub) === 2, 'Edit permission withdrawn: undo removes nothing');
+$db->update('mailboxuser', ['canwork' => 1], ['mailboxid = ?' => $hub, 'userid = ?' => 2108]);
+check($inbox(2108)->unkeep($teamKept) === 2 && $marks($hub) === 0 && $marks($tray) === 0, 'With the permission back: undone');
+// The late issue is removed with its rows that keep a message (source, user state), as an imported one has them.
+foreach (['mailmessagelinklog', 'mailmessagelink', 'mailmessageuser', 'mailmessagesource', 'mailattachment'] as $table) $db->delete($table, ['mailmessageid = ?' => $lateIssue]);
+$db->delete('mailmessage', ['id = ?' => $lateIssue]);
 check(CountingProvider::$calls === $callsBefore && (int)$db->fetchOne("SELECT COUNT(*) FROM mailmessage WHERE mailboxid = ? AND folder <> 'INBOX'", [$tray]) === 0, 'No AI request, nothing moved by keeping or listing');
 
 // --- Reasons, known contacts and "Zum Aufräumen" (M-02a) ---------------------------------------------------------------

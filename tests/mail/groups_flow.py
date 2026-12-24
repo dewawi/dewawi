@@ -4,7 +4,8 @@ every message to tidy up once, one by one, with its kind, "Behalten", its tick a
 (never a second time there); ticked rows move together, "Behalten" takes one out with one click and back. The tidy view
 lists them all and offers the groups (sender, number, examples, "Beide anzeigen") on demand. One click moves exactly the
 messages of the group the page counted, in its mailbox: a request of the same sender, a later arrival of the group and a
-ticked other message stay; one click on "Rückgängig machen" brings them back. A changed selection moves nothing, a member
+ticked other message stay; one click on "Rückgängig machen" brings them back. "Alle behalten" keeps exactly the messages
+of the group the page counted (also for an editor without the move permission) and is undone with one click. A changed selection moves nothing, a member
 without the move permission sees no action, and refused requests (GET, no token, member without the right, other
 tenant) request or mark nothing. No model is called."""
 from pathlib import Path
@@ -129,9 +130,12 @@ def groups(body):
     form (without the CSRF field), their buttons and the link to the group's list."""
     found = {}
     for tag, gid, rows, html in re.findall(r'<(li|tr) (?:class="dw-mail-group" )?data-mail-group="([^"]+)" data-mail-act-item="[^"]+" data-mail-act-rows="([\d,]*)">(.*?)</\1>', body, re.S):
-        own_form = re.search(r'<form class="dw-mail-acts__form".*?</form>', html, re.S)
+        own_form = re.search(r'<form class="dw-mail-acts__form"[^>]*data-mail-act-form.*?</form>', html, re.S)
+        keep_form = re.search(r'<form class="dw-mail-acts__form"[^>]*action="[^"]*/keepgroup".*?</form>', html, re.S)
         found[gid] = {'card': tag == 'li', 'rows': [int(v) for v in rows.split(',') if v], 'text': re.sub(r'<[^>]+>', ' ', html),
                       'fields': {k: v for k, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', own_form.group(0)) if k != '_csrf'} if own_form else None,
+                      'keep': {k: v for k, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', keep_form.group(0)) if k != '_csrf'} if keep_form else None,
+                      'keeplabel': re.findall(r'data-mail-keep-group>([^<]+)</button>', html),
                       'buttons': re.findall(r'name="target" value="([a-z]+)"[^>]*>([^<]+)</button>', html), 'show': re.findall(r'data-mail-act-focus>([^<]+)</a>', html)}
     return found
 
@@ -179,7 +183,8 @@ teamrows, teampick, _ = tidied(member.get(f'/mail/index?mailbox={team}')[1])
 teamview = groups(member.get(f'/mail/index?mailbox={team}&view=tidy')[1])
 check(sorted(teamrows) == sorted(teamids) and teampick is None and all('Behalten' in r and 'data-mail-act=' not in r and 'name="pick[]"' not in r for r in teamrows.values()),
       'Without the move permission: the messages with "Behalten" (an editor), no tick, no move')
-check(len(teamview) == 1 and all(g['fields'] is None and g['buttons'] == [] and g['show'] for g in teamview.values()), 'Without the move permission: the group, no action')
+check(len(teamview) == 1 and all(g['fields'] is None and g['buttons'] == [] and g['show'] and g['keeplabel'] == ['Alle 2 behalten'] for g in teamview.values()),
+      'Without the move permission: the group, no move, only keeping it')
 
 # --- Ticked rows of the section, without scripts: exactly those, back to the start view; one click brings them back ---
 answer = owner.post('/mail/index/move', list(pick.items()) + [('pick[]', ids[0]), ('pick[]', ids[2]), ('target', 'trash')])
@@ -259,6 +264,48 @@ undo = re.search(r'name="move" value="(\d+)"><input type="hidden" name="token" v
 owner.post('/mail/index/moveback', {'move': undo.group(1), 'token': undo.group(2), 'mailbox': own})
 check(located() == {'INBOX': 8}, 'Moved back')
 
+# --- "Alle behalten" (P4): one click keeps exactly the messages of the group the page counted; undo brings them back ----
+marked = lambda: php(f"echo json_encode((object)array_map('strval', $db->fetchPairs('SELECT id, CONCAT(mark, \":\", markby) FROM mailmessage WHERE mailboxid IN ({own}, {team}) AND mark IS NOT NULL ORDER BY id')));")
+before = jobs()  # the moves above requested jobs; keeping requests none
+cards = groups(owner.get(f'/mail/index?mailbox={own}&view=tidy')[1])
+keepcard = cards[technik]
+check(keepcard['keeplabel'] == ['Alle 2 behalten'] and keepcard['keep'] and {k: keepcard['keep'][k] for k in ('mailbox', 'view', 'group', 'upto', 'listview')} == {'mailbox': str(own), 'view': 'tidy', 'group': technik, 'upto': str(ids[1]), 'listview': 'tidy'}
+      and re.fullmatch(r'[0-9a-f]{64}', keepcard['keep']['digest']) and 'token' not in keepcard['keep'] and 'everything' not in keepcard['keep'], f'The group offers keeping all of it: {keepcard["keep"]}')
+check(groups(Session(2501, locale='en_US').get(f'/mail/index?mailbox={own}&view=tidy')[1])[technik]['keeplabel'] == ['Keep all 2'], 'English')
+refused = {'GET': owner.get('/mail/index/keepgroup?' + urllib.parse.urlencode(keepcard['keep']))[0], 'no token': owner.post('/mail/index/keepgroup', keepcard['keep'], token=False)[0],
+           'other tenant': foreign.post('/mail/index/keepgroup', keepcard['keep'])[0], 'reader of another mailbox': member.post('/mail/index/keepgroup', keepcard['keep'])[0],
+           'invalid upto': owner.post('/mail/index/keepgroup', dict(keepcard['keep'], upto='x'))[0], 'invalid digest': owner.post('/mail/index/keepgroup', dict(keepcard['keep'], digest='abc'))[0],
+           'back GET': owner.get(f'/mail/index/keepback?mailbox={own}')[0], 'back no token': owner.post('/mail/index/keepback', {'mailbox': own}, token=False)[0]}
+check(refused == {'GET': 405, 'no token': 403, 'other tenant': 404, 'reader of another mailbox': 404, 'invalid upto': 404, 'invalid digest': 404, 'back GET': 405, 'back no token': 403} and marked() == {},
+      f'Refused, nothing kept: {refused}')
+answer = owner.post('/mail/index/keepgroup', dict(keepcard['keep'], digest='0' * 64))
+check(answer[0] == 302 and query(location(answer)).get('notice') == ['keep_changed'] and 'Die Gruppe hat sich inzwischen geändert' in owner.get(location(answer).replace(address, ''))[1] and marked() == {},
+      'Another digest: nothing kept, the notice')
+answer = owner.post('/mail/index/keepgroup', keepcard['keep'])
+target = location(answer)
+page = owner.get(target.replace(address, ''))[1]
+check(answer[0] == 302 and query(target).get('kept') == ['1'] and query(target).get('view') == ['tidy'] and 'group' not in query(target) and query(target).get('mailbox') == [str(own)]
+      and marked() == {str(ids[0]): 'keep:2501', str(ids[1]): 'keep:2501'} and 'Behalten: 2 Nachrichten' in page and technik not in groups(page) and messe in groups(page) and located() == {'INBOX': 8},
+      f'Kept with one click: exactly the two, the group gone, nothing moved: {target}')
+check('data-mail-kept' not in member.get(target.replace(address, ''))[1], 'Another user with the same address sees no outcome')
+check(query(location(owner.post('/mail/index/keepgroup', keepcard['keep']))).get('notice') == ['keep_changed'] and len(marked()) == 2, 'A second click keeps nothing more')
+undo = re.search(r'<div class="dw-alert[^"]*"[^>]*data-mail-kept>.*?</div>', page, re.S).group(0)
+fields = {k: v for k, v in re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', undo) if k != '_csrf'}
+check('/mail/index/keepback' in undo and 'Rückgängig machen' in undo and fields.get('view') == 'tidy' and fields.get('mailbox') == str(own), f'The undo: {fields}')
+answer = owner.post('/mail/index/keepback', fields)
+check(answer[0] == 302 and query(location(answer)).get('notice') == ['keep_back'] and marked() == {} and technik in groups(owner.get(location(answer).replace(address, ''))[1]), 'Undone with one click: the group back')
+answer = owner.post('/mail/index/keepback', fields)
+check(query(location(answer)).get('notice') == ['keep_gone'] and 'nichts mehr rückgängig' in owner.get(location(answer).replace(address, ''))[1] and marked() == {}, 'Nothing left to undo')
+owner.post('/mail/index/mark', {'id': ids[0], 'mark': 'keep', 'mailbox': own})
+answer = owner.post('/mail/index/keepback', [('mailbox', own), ('ids[]', ids[0]), ('ids', ids[0])])
+check(query(location(answer)).get('notice') == ['keep_gone'] and marked() == {str(ids[0]): 'keep:2501'}, 'Undo takes only what the session kept, never ids of the request')
+owner.post('/mail/index/mark', {'id': ids[0], 'mark': 'clear', 'mailbox': own})
+teamkeep = list(teamview.values())[0]['keep']
+answer = member.post('/mail/index/keepgroup', teamkeep)
+check(answer[0] == 302 and query(location(answer)).get('kept') == ['1'] and len(marked()) == 2 and set(marked().values()) == {'keep:2502'}, 'The editor without the move permission keeps the shared group')
+member.post('/mail/index/keepback', {'mailbox': team})
+check(marked() == {} and jobs() == before, 'Undone; no move requested by keeping')
+
 # --- Chromium: the start view ticks into its own bar, "Behalten" and back; in the tidy view one click per group, its rows
 # and the group leave, a ticked other row stays; undo brings them back ----------------------------------------------------
 chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']
@@ -311,7 +358,14 @@ script = r"""
   await wait(()=>toast(T.junk,'done'),'junk');
   button(toast(T.junk),T.undo).click();
   await wait(()=>!card('MESSE').hidden&&[...doc().querySelectorAll('.dw-mail-toast--done')].filter(t=>t.textContent.includes(T.back)).length===2,'undo junk');
-  result.textContent='PASS: the start view ticks into its own bar, keep and back; one click per group, its rows go along, another tick stays, undo brings them back';
+  await load(()=>card('TECHNIK').querySelector('[data-mail-keep-group]').click(),'keep group');
+  const kept=doc().querySelector('[data-mail-kept]');
+  check(kept&&kept.textContent.includes(T.kept)&&!card('TECHNIK')&&card('MESSE')&&!overflow(),'Kept the group: the outcome, the group gone');
+  doc().querySelector('[data-mail-tidy-groups]').open=true;
+  check(card('MESSE').querySelector('[data-mail-keep-group]').getBoundingClientRect().height>=(small?44:30),'Keep all: a button of full height');
+  await load(()=>button(kept,T.undo).click(),'undo keep');
+  check(card('TECHNIK')&&doc().querySelector('.dw-alert--success').textContent.includes(T.keepback),'Undone: the group back');
+  result.textContent='PASS: the start view ticks into its own bar, keep and back; one click per group, its rows go along, another tick stays, undo brings them back; keep all of a group and back';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 """
@@ -345,9 +399,9 @@ detail = r"""
 })();
 """
 texts = {'de_DE': {'trash': '2 in den Papierkorb', 'moved': 'Nach „Papierkorb“ verschoben: 2.', 'junk': 'Nach „Spam“ verschoben: 2.', 'undo': 'Rückgängig machen', 'back': 'Zurück nach „Posteingang“ verschoben: 2.',
-                   'movedone': 'Nach „Papierkorb“ verschoben: 1.', 'keep': 'Behalten', 'unkeep': 'Behalten aufheben'},
+                   'movedone': 'Nach „Papierkorb“ verschoben: 1.', 'keep': 'Behalten', 'unkeep': 'Behalten aufheben', 'kept': 'Behalten: 2 Nachrichten', 'keepback': 'Rückgängig gemacht'},
          'en_US': {'trash': '2 to the trash', 'moved': 'Moved to “Trash”: 2.', 'junk': 'Moved to “Junk”: 2.', 'undo': 'Undo', 'back': 'Moved back to “Inbox”: 2.',
-                   'movedone': 'Moved to “Trash”: 1.', 'keep': 'Keep', 'unkeep': 'Undo keep'}}
+                   'movedone': 'Moved to “Trash”: 1.', 'keep': 'Keep', 'unkeep': 'Undo keep', 'kept': 'Kept: 2 messages', 'keepback': 'Undone'}}
 # Medium width: the sender's address breaks after its @ or before a dot, never within a word (Z-16).
 check('news@<wbr>technik-aktuell<wbr>.test</span>' in start, 'The sender address offers its breaks')
 target = shots/'groups-start-de-1024.png'

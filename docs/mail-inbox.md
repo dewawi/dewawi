@@ -2297,6 +2297,16 @@ filtering and paging request no AI check and change nothing on the mail server.
   is no part of the group. With scripts the group and its rows on the page (a row moved on its own
   likewise) leave at once and come back with *Rückgängig machen*; the note names the folder and the
   number. Without scripts the move returns to the view it came from. Nothing is deleted for good.
+- **Alle n behalten** (`keepgroupAction`, `Mail_Model_Inbox::keepGroup()`) keeps a whole group with
+  one click where the user may keep (*Behalten*, also without the move permission): exactly the
+  messages of the group without a mark that the page counted, bound like a move by the group, its
+  newest message (`upto`) and the digest of the ordered ids (`groupKeeps()`). The membership is read
+  again under a lock in the transaction that marks them; each message gets the mark `keep` and its
+  history entry. A group that changed meanwhile (a message marked, moved or read out of it) keeps
+  nothing and says so; a later arrival stays. The list names the number with *Rückgängig machen*
+  (`keepbackAction`, for 15 minutes in the user's session), which removes only the marks the user set
+  and may still set. Like a single *Behalten*, a kept message of a series makes the next unread one of
+  that series a message to check.
 - **Start view.** *Zum Aufräumen* shows the ten latest messages to tidy up as rows of the tidy view
   (kind, *Behalten*, the usual way out) with their own ticks and their own bar: in one mailbox,
   ticked rows or, with *Alle n Nachrichten zum Aufräumen in diesem Postfach auswählen*, all messages
