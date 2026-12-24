@@ -1,6 +1,6 @@
 <?php return array(
 	'ITEMS_EXPORT_TITLE' => 'Produktdaten exportieren',
-	'ITEMS_EXPORT_HINT' => 'Die Datei hat das Format dieses Imports und lässt sich hier wieder einlesen. Varianten stehen als eigene Zeile nach ihrem Artikel; ihre Zuordnung bleibt beim Einlesen erhalten. Interne Merkmale stehen nur im vollständigen Export.',
+	'ITEMS_EXPORT_HINT' => 'Excel- und CSV-Dateien haben das Format dieses Imports und lassen sich hier wieder einlesen; JSON Lines ist nur zum Weitergeben, etwa an andere Programme. Varianten stehen als eigene Zeile nach ihrem Artikel; ihre Zuordnung bleibt beim Einlesen erhalten. Interne Merkmale stehen nur im vollständigen Export.',
 	'ITEMS_EXPORT_PROFILE' => 'Inhalt',
 	'ITEMS_EXPORT_PROFILE_full' => 'Vollständig, mit Einkaufspreisen, Notizen und internen Merkmalen',
 	'ITEMS_EXPORT_PROFILE_ai' => 'Für externe KI, ohne Einkaufspreise, Margen, Notizen und Preisregeln',
@@ -14,6 +14,7 @@
 	'ITEMS_EXPORT_FORMAT' => 'Format',
 	'ITEMS_EXPORT_FORMAT_xlsx' => 'Excel-Arbeitsmappe (XLSX)',
 	'ITEMS_EXPORT_FORMAT_csv' => 'CSV-Dateien mit Manifest (ZIP)',
+	'ITEMS_EXPORT_FORMAT_jsonl' => 'JSON Lines (nur Export, nicht wieder einlesbar)',
 	'ITEMS_EXPORT_SUBMIT' => 'Exportieren',
 	'ITEMS_EXPORT_PROFILE_INVALID' => 'Bitte einen Inhalt für den Export wählen.',
 	'ITEMS_EXPORT_FORMAT_INVALID' => 'Bitte ein Format für den Export wählen.',

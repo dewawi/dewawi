@@ -1,6 +1,6 @@
 <?php return array(
 	'ITEMS_EXPORT_TITLE' => 'Export product data',
-	'ITEMS_EXPORT_HINT' => 'The file has the format of this import and can be imported here again. Variants follow their item as rows of their own; importing keeps their assignment. Internal attributes are only in the full export.',
+	'ITEMS_EXPORT_HINT' => 'Excel and CSV files have the format of this import and can be imported here again; JSON Lines is only for passing on, for example to other programs. Variants follow their item as rows of their own; importing keeps their assignment. Internal attributes are only in the full export.',
 	'ITEMS_EXPORT_PROFILE' => 'Content',
 	'ITEMS_EXPORT_PROFILE_full' => 'Full, with purchase prices, notes and internal attributes',
 	'ITEMS_EXPORT_PROFILE_ai' => 'For external AI, without purchase prices, margins, notes and price rules',
@@ -14,6 +14,7 @@
 	'ITEMS_EXPORT_FORMAT' => 'Format',
 	'ITEMS_EXPORT_FORMAT_xlsx' => 'Excel workbook (XLSX)',
 	'ITEMS_EXPORT_FORMAT_csv' => 'CSV files with manifest (ZIP)',
+	'ITEMS_EXPORT_FORMAT_jsonl' => 'JSON Lines (export only, cannot be imported)',
 	'ITEMS_EXPORT_SUBMIT' => 'Export',
 	'ITEMS_EXPORT_PROFILE_INVALID' => 'Please choose the content of the export.',
 	'ITEMS_EXPORT_FORMAT_INVALID' => 'Please choose a format for the export.',

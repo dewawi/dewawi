@@ -1,11 +1,11 @@
 <?php
 
 // The product data export in the import format (PD-01 D): the items of the tenant or of a category with their attributes,
-// options and media as an xlsx workbook or as CSV files with a manifest. Columns come only from
-// Items_Service_ProductProfiles; every file stays within the limits under which the import reads it again.
+// options and media as an xlsx workbook or as CSV files with a manifest, or as JSON Lines to pass on (not imported). Columns
+// come only from Items_Service_ProductProfiles; every file stays within the limits under which the import reads it again.
 class Items_Service_ProductExport
 {
-	const FORMATS = ['xlsx', 'csv'];
+	const FORMATS = ['xlsx', 'csv', 'jsonl'];
 
 	// Excel keeps at most this many characters (UTF-16 code units) in a cell and cuts or "repairs" longer values.
 	const XLSX_CELL_CHARACTERS = 32767;
@@ -63,12 +63,13 @@ class Items_Service_ProductExport
 	// Writes the archive of $plan to $stream; a file over the import limits is refused before anything is returned.
 	public function write(array $plan, $stream): void
 	{
-		$workbook = new Items_Service_ProductWorkbook($stream, $plan['format']);
 		$limits = $this->limits($plan['format']);
+		$internal = array_map('mb_strtolower', Items_Service_BergcoldAttributes::INTERNAL_TITLES);
+		if($plan['format'] === 'jsonl') { $this->writeLines($plan, $stream, $limits, $internal); return; }
+		$workbook = new Items_Service_ProductWorkbook($stream, $plan['format']);
 		$start = ftell($stream);
 		$cells = 0;
 		$counts = [];
-		$internal = array_map('mb_strtolower', Items_Service_BergcoldAttributes::INTERNAL_TITLES);
 		foreach($plan['sheets'] as $sheet => $columns) {
 			if(count($columns) > $limits['columns']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
 			if(!$limits['workbook']) $cells = 0;
@@ -97,13 +98,41 @@ class Items_Service_ProductExport
 		if($plan['format'] === 'xlsx' && ftell($stream) - $start > $limits['file']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
 	}
 
-	// What the import reads of one file: data rows and cells per sheet (CSV) or workbook, columns and uncompressed bytes per
-	// sheet, and for a workbook its file size.
+	// What the import reads of one file: data rows and cells per sheet (CSV, also for JSON Lines) or workbook, columns and
+	// uncompressed bytes per sheet, and for a workbook its file size.
 	protected function limits(string $format): array
 	{
 		return $format === 'xlsx'
 			? ['rows' => Items_Service_ExcelImport::MAX_ROWS - 1, 'cells' => Items_Service_ExcelImport::MAX_CELLS, 'columns' => Items_Service_ExcelImport::MAX_COLUMNS, 'bytes' => self::XLSX_SHEET_BYTES, 'file' => Items_Service_ExcelImport::MAX_BYTES, 'workbook' => true]
 			: ['rows' => Items_Service_CsvImport::MAX_ROWS, 'cells' => Items_Service_CsvImport::MAX_CELLS, 'columns' => Items_Service_CsvImport::MAX_COLUMNS, 'bytes' => Items_Service_CsvImport::MAX_BYTES, 'file' => PHP_INT_MAX, 'workbook' => false];
+	}
+
+	// One JSON object per item in the order of the other formats, with the keys of the items sheet and the entries of the other
+	// sheets of the profile nested under their sheet name. Values are as stored: text, numbers as text, null for NULL, and
+	// without formula protection, because nothing reads the file as a spreadsheet. The limits are those of the CSV files.
+	private function writeLines(array $plan, $stream, array $limits, array $internal): void
+	{
+		$start = ftell($stream);
+		$lists = array_diff_key($plan['sheets'], ['items' => true]);
+		$rows = $cells = array_fill_keys(array_keys($plan['sheets']), 0);
+		foreach($plan['sheets'] as $columns) if(count($columns) > $limits['columns']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
+		$count = static function(string $sheet, array $row) use(&$rows, &$cells, $limits): void {
+			if(++$rows[$sheet] > $limits['rows'] || ($cells[$sheet] += count($row)) > $limits['cells']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
+		};
+		foreach(array_chunk($plan['ids'], self::CHUNK) as $ids) {
+			$entries = [];
+			foreach($lists as $sheet => $columns) foreach($this->rows($sheet, $ids, $columns, $plan, $internal) as $id => $row) {
+				$count($sheet, $row);
+				$entries[$id][$sheet][] = array_combine($columns, $row);
+			}
+			foreach($this->rows('items', $ids, $plan['sheets']['items'], $plan, $internal) as $id => $row) {
+				$count('items', $row);
+				$line = array_combine($plan['sheets']['items'], $row);
+				foreach($lists as $sheet => $columns) $line[$sheet] = $entries[$id][$sheet] ?? [];
+				fwrite($stream, json_encode($line, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
+				if(ftell($stream) - $start > $limits['bytes'] * count($plan['sheets'])) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
+			}
+		}
 	}
 
 	// The marker of the file: it only describes the format and grants nothing on import.
@@ -187,7 +216,8 @@ class Items_Service_ProductExport
 		return implode(' > ', $titles);
 	}
 
-	// The rows of one sheet for a chunk of items, in the order the import gives back unchanged.
+	// The rows of one sheet for a chunk of items, by item id, in the order the import gives back unchanged; null where nothing
+	// is stored.
 	private function rows(string $sheet, array $ids, array $columns, array $plan, array $internal): Generator
 	{
 		$in = implode(',', $ids);
@@ -202,11 +232,11 @@ class Items_Service_ProductExport
 				$item = $items[$id];
 				$row = [];
 				foreach($columns as $column) {
-					if(preg_match('/^(image|media)(\d+)(url|title|ordering)$/D', $column, $match)) $row[] = $media[$id][$match[1]][$match[2] - 1][$match[3]] ?? '';
-					elseif(is_array($plan['references'][$column] ?? null)) $row[] = $plan['references'][$column][(int)$item[Items_Service_ProductProfiles::ALIASES[$column]]] ?? '';
-					else $row[] = $item[$column] ?? '';
+					if(preg_match('/^(image|media)(\d+)(url|title|ordering)$/D', $column, $match)) $row[] = $media[$id][$match[1]][$match[2] - 1][$match[3]] ?? null;
+					elseif(is_array($plan['references'][$column] ?? null)) $row[] = $plan['references'][$column][(int)$item[Items_Service_ProductProfiles::ALIASES[$column]]] ?? null;
+					else $row[] = $item[$column] ?? null;
 				}
-				yield $row;
+				yield $id => $row;
 			}
 			return;
 		}
@@ -220,10 +250,10 @@ class Items_Service_ProductExport
 			$row = [];
 			foreach($columns as $column) {
 				if($column === $key) $row[] = $items[$entry['parentid']]['sku'];
-				elseif($column === 'set') $row[] = $entry['_set'] ?? '';
-				else $row[] = $entry[$column] ?? '';
+				elseif($column === 'set') $row[] = $entry['_set'] ?? null;
+				else $row[] = $entry[$column] ?? null;
 			}
-			yield $row;
+			yield (int)$entry['parentid'] => $row;
 		}
 	}
 }

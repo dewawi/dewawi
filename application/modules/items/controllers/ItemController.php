@@ -545,8 +545,9 @@ class Items_ItemController extends DEEC_Controller_Action
 		} finally { fclose($stream); }
 		// Purchase data and internal notes leave a trace without content.
 		if(array_intersect(Items_Service_ProductProfiles::AI_EXCLUDED, array_merge(...array_values($plan['sheets'])))) error_log(sprintf('Product data export: user %d, tenant %d, profile %s, %d items', (int)$this->_user['id'], $items->getClientId(), $plan['profile'], count($plan['ids'])));
-		$name = 'produktdaten-'.$plan['profile'].'-'.date('Y-m-d').($plan['format'] === 'xlsx' ? '.xlsx' : '.zip');
-		$this->getResponse()->setHeader('Content-Type', $plan['format'] === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/zip', true)
+		[$extension, $type] = ['xlsx' => ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], 'csv' => ['zip', 'application/zip'], 'jsonl' => ['jsonl', 'application/x-ndjson; charset=UTF-8']][$plan['format']];
+		$name = 'produktdaten-'.$plan['profile'].'-'.date('Y-m-d').'.'.$extension;
+		$this->getResponse()->setHeader('Content-Type', $type, true)
 			->setHeader('Content-Disposition', 'attachment; filename="'.$name.'"', true)->setHeader('Cache-Control', 'private, no-store', true)
 			->setHeader('X-Content-Type-Options', 'nosniff', true)->setHeader('Content-Length', (string)strlen($bytes), true)->setBody($bytes);
 	}

@@ -573,6 +573,15 @@ php_admin_value max_execution_time 3
         check(not {'cost', 'margin', 'notes', 'info', 'priceruleamount'} & set(columns) and 'FREMD-1' not in skus and skus.index('EXP-1-V') == skus.index('EXP-1') + 1 and 'EXP-0' in skus,
               f'AI product export columns or items wrong: {columns} {skus}')
         check(next(row for row in rows if row['sku'] == 'EXP-1')['title'] == title[1:], 'Product export changed a title')
+        # JSON Lines: one object per item with its lists, the stored values without formula protection, only to pass on.
+        status, _, body = admin.request('POST', '/items/item/productexport', {'profile': 'ai', 'format': 'jsonl', 'category': ''})
+        headers = admin.headers
+        lines = [json.loads(line) for line in body.decode('utf-8').split('\n')[:-1]] if status == 200 and body.endswith(b'\n') and not body.startswith(b'\xef\xbb\xbf') else []
+        check(headers.get('content-type') == 'application/x-ndjson; charset=UTF-8' and re.fullmatch(r'attachment; filename="produktdaten-ai-\d{4}-\d{2}-\d{2}\.jsonl"', headers.get('content-disposition', ''))
+              and headers.get('content-length') == str(len(body)) and [line['sku'] for line in lines] == skus and b'FREMD' not in body,
+              f'Product JSON Lines wrong: {status} {headers} {body[:300]}')
+        check(next(line for line in lines if line['sku'] == 'EXP-1')['title'] == next(row for row in rows if row['sku'] == 'EXP-1')['title'] and list(lines[0])[-2:] == ['attributes', 'options']
+              and not {'cost', 'margin', 'notes', 'info'} & set(lines[0]), 'Product JSON Lines changed a value or carry excluded columns')
         check([row['sku'] for row in product_items(items_session('export-child'))[1]] == skus, 'Child tenant does not export the shared items of its parent')
         check([row['sku'] for row in product_items(foreign)[1]] == ['FREMD-1'], 'Foreign tenant export wrong')
         items_user = items_session('export-items')
@@ -595,9 +604,9 @@ php_admin_value max_execution_time 3
             form = driver.execute("""const form = document.querySelector('#product-export + p + form, section[aria-labelledby=product-export] form');
                 if (!form) return null;
                 const box = form.getBoundingClientRect();
-                return {csrf: !!form.querySelector('input[name=_csrf]'), profiles: form.querySelectorAll('select[name=profile] option').length, labels: [...form.querySelectorAll('label')].map(l => l.innerText.trim()),
+                return {csrf: !!form.querySelector('input[name=_csrf]'), profiles: form.querySelectorAll('select[name=profile] option').length, formats: [...form.querySelectorAll('select[name=format] option')].map(o => o.value), labels: [...form.querySelectorAll('label')].map(l => l.innerText.trim()),
                     fits: document.documentElement.scrollWidth <= innerWidth && box.right <= innerWidth, untranslated: /ITEMS_EXPORT/.test(document.body.innerText)}""")
-            check(form and form['csrf'] and form['profiles'] == 7 and form['labels'] == ['Inhalt', 'Artikel', 'Format'] and form['fits'] and not form['untranslated'], f'Product export form wrong at {width}px: {form}')
+            check(form and form['csrf'] and form['profiles'] == 7 and form['formats'] == ['xlsx', 'csv', 'jsonl'] and form['labels'] == ['Inhalt', 'Artikel', 'Format'] and form['fits'] and not form['untranslated'], f'Product export form wrong at {width}px: {form}')
             shot(f'product-export-{width}')
         check('Fatal' not in php_errors() and 'Allowed memory' not in php_errors(), 'PHP errors: ' + php_errors()[-2000:])
         print(f'PASS: {checks} checks: real front controller (Apache, mod_php, 128M, 3 s), Chromium 1280/390 px, start, status, '

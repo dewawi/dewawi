@@ -1,8 +1,8 @@
 <?php
 
-// The product data export (PD-01 D) on the tenants of the round-trip suite: exact columns of every profile and format,
-// an unchanged re-import of the own export, names into another tenant, tenant and category scope, choices, internal
-// attributes, the fixed archive entries and the re-import and Excel cell limits. Run with: python3 tests/items/attribute-import-db.py product-export-db.php
+// The product data export (PD-01 D) on the tenants of the round-trip suite: exact columns of every profile and format
+// (also JSON Lines), an unchanged re-import of the own export, names into another tenant, tenant and category scope,
+// choices, internal attributes, the fixed archive entries and the re-import and Excel cell limits. Run with: python3 tests/items/attribute-import-db.py product-export-db.php
 require __DIR__.'/product-roundtrip-db.php';
 $roundtripChecks = $checks;
 $checks = 0;
@@ -20,7 +20,7 @@ function exportFile(int $tenant, string $profile, string $format, string $catego
 	global $adapter, $work;
 	$export ??= new Items_Service_ProductExport($adapter, $tenant);
 	$plan = $export->plan($profile, $format, $category);
-	$path = $work.'/'.$tenant.'-'.$profile.'.'.($format === 'xlsx' ? 'xlsx' : 'zip');
+	$path = $work.'/'.$tenant.'-'.$profile.'.'.($format === 'csv' ? 'zip' : $format);
 	$stream = fopen($path, 'w+');
 	try { $export->write($plan, $stream); } finally { fclose($stream); }
 	return [$plan, $path];
@@ -63,6 +63,13 @@ function exportArchive(string $path): array
 		$sheets[basename($name, '.csv')] = ['columns' => $columns, 'rows' => $rows];
 	}
 	return [$sheets, json_decode($result['manifest.json'] ?? 'null', true), array_keys($result)];
+}
+// The objects of a JSON Lines file: UTF-8 without BOM, one per line, every line ended by a line break.
+function exportLines(string $path): array
+{
+	$content = file_get_contents($path);
+	checkImport(!str_starts_with($content, "\xEF\xBB\xBF") && str_ends_with($content, "\n") && mb_check_encoding($content, 'UTF-8'), 'JSON Lines are no UTF-8 lines without byte order mark');
+	return array_map(static fn($line) => json_decode($line, true, 512, JSON_THROW_ON_ERROR), explode("\n", substr($content, 0, -1)));
 }
 function exportBlank(array $row): array
 {
@@ -158,7 +165,17 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 	}
 	checkImport(array_column($workbook['items']['rows'], 'sku') === $expectedSkus, $profile.' exports other items: '.json_encode(array_column($workbook['items']['rows'], 'sku')));
 	checkImport($manifest['format'] === 'dewawi-product-data' && $manifest['version'] === 1 && $manifest['profile'] === $profile && $manifest['csv']['apostrophe'] === 'reversible' && $manifest['lists'] === ($profile === 'full' ? 'complete' : 'partial') && $manifest['rows']['items'] === 6, $profile.' manifest wrong: '.json_encode($manifest));
-	checkImport(!preg_match('/fremd|foreign/i', json_encode([$workbook, $archive], JSON_UNESCAPED_UNICODE)), $profile.' contains rows of another tenant');
+	// JSON Lines: the keys of the profile, the entries of the other sheets under their item, the values of the workbook.
+	$lines = exportLines(exportFile($tenant, $profile, 'jsonl')[1]);
+	$lists = array_slice($sheets, 1);
+	$filled = static fn(array $row) => array_filter($row, static fn($value) => $value !== null && $value !== '');
+	checkImport(array_column($lines, 'sku') === $expectedSkus && !array_filter($lines, static fn($line) => array_keys($line) !== array_merge($plan['sheets']['items'], $lists)), $profile.' JSON Lines keys or items differ: '.json_encode(array_keys($lines[0])));
+	checkImport(array_map(static fn($line) => $filled(array_diff_key($line, array_flip($lists))), $lines) === $workbook['items']['rows'], $profile.' JSON Lines items differ from the workbook');
+	foreach($lists as $sheet) {
+		$nested = array_merge(...array_column($lines, $sheet));
+		checkImport(array_map($filled, $nested) === $workbook[$sheet]['rows'] && !array_filter($nested, static fn($entry) => array_keys($entry) !== $plan['sheets'][$sheet]), $profile.'/'.$sheet.' JSON Lines entries differ from the workbook');
+	}
+	checkImport(!preg_match('/fremd|foreign/i', json_encode([$workbook, $archive, $lines], JSON_UNESCAPED_UNICODE)), $profile.' contains rows of another tenant');
 	$internal = array_filter($workbook['attributes']['rows'] ?? [], static fn($row) => trim($row['title']) === 'AUSLEGUNGSVERFAHREN');
 	if(in_array('attributes', $sheets, true)) checkImport(count($internal) === ($profile === 'full' ? 1 : 0), $profile.' handles the internal attribute wrongly');
 }
@@ -201,6 +218,10 @@ checkImport($row['sku'] === '000123' && $row['title'] === '+49 Titel' && $row['d
 checkImport(array_column(array_slice(array_values(array_filter($read['attributes']['rows'], static fn($attribute) => $attribute['sku'] === '000123')), 0, count($tricky)), 'value') === $tricky, 'Workbook changed attribute values');
 [$archive] = exportArchive(exportFile($tenant, 'full', 'csv')[1]);
 checkImport($archive['items']['rows'][4] === $row && $archive['attributes']['rows'] === $read['attributes']['rows'], 'CSV values differ from the workbook after undoing the apostrophe');
+// JSON Lines carry the stored values without protection: formulas, apostrophes and line breaks as they are, null for NULL.
+$object = exportLines(exportFile($tenant, 'full', 'jsonl')[1])[4];
+checkImport($object['sku'] === '000123' && $object['title'] === '+49 Titel' && $object['notes'] === $tricky[0] && $object['info'] === $tricky[2] && $object['description'] === implode(' | ', $tricky) && $object['gtin'] === null && $object['cost'] === '1.2345' && $object['price'] === '-0.5000'
+	&& array_column(array_slice($object['attributes'], 0, count($tricky)), 'value') === $tricky, 'JSON Lines changed values: '.json_encode($object, JSON_UNESCAPED_UNICODE));
 
 // The own full export imports unchanged: nothing written, also not the media, groups, option rules and variants.
 $state = roundtripState($tenant) + ['itemvariantopt' => $adapter->fetchAll('SELECT * FROM itemvariantopt ORDER BY id')]; $writes = $adapter->writes;
@@ -281,7 +302,7 @@ exportRefused('ITEMS_EXPORT_EMPTY', 30, 'status', 'xlsx');
 
 // Unknown profiles and formats are refused.
 foreach(['', 'FULL', 'all', 'admin'] as $profile) exportRefused('ITEMS_EXPORT_PROFILE_INVALID', $tenant, $profile, 'xlsx');
-foreach(['', 'xls', 'json', 'XLSX'] as $format) exportRefused('ITEMS_EXPORT_FORMAT_INVALID', $tenant, 'general', $format);
+foreach(['', 'xls', 'json', 'XLSX', 'JSONL', 'ndjson'] as $format) exportRefused('ITEMS_EXPORT_FORMAT_INVALID', $tenant, 'general', $format);
 
 // A file the import could not read again is never written: rows, cells, columns and bytes per sheet or workbook.
 foreach([['rows' => 4], ['cells' => 50], ['columns' => 10], ['bytes' => 200]] as $limits) foreach(Items_Service_ProductExport::FORMATS as $format) {
@@ -305,6 +326,7 @@ foreach([[str_repeat('a', 32767), true], [str_repeat('ä', 32767), true], [str_r
 		exportRefused('ITEMS_EXPORT_CELL_LIMIT', $tenant, 'text', 'xlsx', '', $export);
 		checkImport($export->refused === ['sku' => 'LONG-TEXT', 'column' => 'description'], 'Cell limit names another item or column: '.json_encode($export->refused));
 		checkImport(array_column(exportArchive(exportFile($tenant, 'text', 'csv')[1])[0]['items']['rows'], 'description', 'sku')['LONG-TEXT'] === $text, 'CSV refused a long value');
+		checkImport(array_column(exportLines(exportFile($tenant, 'text', 'jsonl')[1]), 'description', 'sku')['LONG-TEXT'] === $text, 'JSON Lines refused a long value');
 	}
 }
 $adapter->delete('item', ['id = ?' => $longId]);

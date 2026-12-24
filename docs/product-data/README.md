@@ -358,8 +358,12 @@ Die Excel-Importseite exportiert alle Artikel oder eine Kategorie samt Unterkate
 nach ihrem Artikel, in einem der Profile von `Items_Service_ProductProfiles`:
 
 - als Excel-Arbeitsmappe mit den Blättern der Vorlage (`Artikel`, `Attribute`, `Optionen`), reinen Textzellen und der
-  Kennung in der Dokumenteigenschaft `dewawi-product-data`, oder
-- als CSV-Dateien mit `manifest.json`, deren führender Apostroph umkehrbar ist (`DEEC_List::restoreFormula()`).
+  Kennung in der Dokumenteigenschaft `dewawi-product-data`,
+- als CSV-Dateien mit `manifest.json`, deren führender Apostroph umkehrbar ist (`DEEC_List::restoreFormula()`), oder
+- als JSON Lines (`.jsonl`, UTF-8 ohne BOM) nur zum Weitergeben: je Artikel eine Zeile mit den Spalten des Artikelblatts
+  und den Einträgen der übrigen Blätter des Profils unter `attributes` und `options`. Die Werte stehen wie gespeichert
+  darin, als Text, `null` für leere Felder und ohne Formelschutz; es gelten die Grenzen der CSV-Dateien. Der Import liest
+  JSON Lines nicht.
 
 Exportieren darf, wer Artikel ansehen darf; die Datei enthält nur, was die Artikelseite zeigt. Interne Merkmale stehen
 nur im vollständigen Export. Eine Datei, die der Import nicht wieder einlesen könnte (Zeilen, Zellen, Spalten, Größe),

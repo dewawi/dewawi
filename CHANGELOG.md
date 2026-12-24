@@ -22,8 +22,10 @@ ersten Migration eröffnet.
   (ohne Einkaufspreise, Margen, Notizen, Preisregeln und interne Merkmale), Allgemein, Technik, Preise, Texte und
   Status. Varianten folgen ihrem Artikel als eigene Zeile. Eine exportierte Excel-Datei lässt sich unverändert wieder
   einlesen; Hersteller, Steuersatz, Einheit und Kategorie stehen als Namen darin. Eine Auswahl über den Importgrenzen
-  oder ein Wert, den Excel kürzen würde, wird mit Hinweis abgelehnt. Die CSV-Dateien liest der Import noch nicht wieder
-  ein ([docs/product-data/README.md](docs/product-data/README.md#export)).
+  oder ein Wert, den Excel kürzen würde, wird mit Hinweis abgelehnt. Zum Weitergeben an andere Programme gibt es
+  zusätzlich JSON Lines: je Artikel eine Zeile mit Merkmalen und Optionen, die Werte wie gespeichert; diese Datei liest
+  der Import nicht ein. Die CSV-Dateien liest der Import noch nicht wieder ein
+  ([docs/product-data/README.md](docs/product-data/README.md#export)).
 
 ### Verbesserungen
 
