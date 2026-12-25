@@ -207,6 +207,9 @@ ersten Migration eröffnet.
 
 ### Fehlerbehebungen
 
+- Posteingang: Eine Sammelverschiebung (etwa *Alle auswählen* beim Aufräumen, auch über alle Posteingänge oder in
+  Teilen) lässt Nachrichten an ihrem Ort, die seit dem Klick jemand übernommen, zugeordnet oder mit einer Frist oder
+  Wiedervorlage versehen hat. Das Ergebnis nennt sie mit ihrer Zahl; bisher wurden sie mitverschoben.
 - Artikel: Ein Einkaufspreis 0 bleibt beim Speichern 0 und erscheint als *0,00*; bisher speicherte das Formular ihn
   wie ein leeres Feld als *kein Einkaufspreis*. Ein leeres Feld bedeutet weiterhin kein Einkaufspreis. Gespeicherte
   Artikel bleiben unverändert.

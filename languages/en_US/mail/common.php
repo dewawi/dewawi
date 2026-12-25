@@ -1119,6 +1119,7 @@ return [
 	'MAIL_MOVE_REASON_SOURCE' => 'The folder of the messages is missing on the mail server.',
 	'MAIL_MOVE_REASON_READONLY' => 'The mail server allows no changes in this folder.',
 	'MAIL_MOVE_REASON_CHANGED' => 'The messages have changed in the meantime (another location, a renumbered folder, marked as important or marked for deletion in another program).',
+	'MAIL_MOVE_REASON_PROTECTED' => 'They were taken over, assigned or given a deadline or follow-up in the meantime.',
 	'MAIL_MOVE_REASON_REFUSED' => 'The mail server did not move them; they are still in their folder.',
 	'MAIL_MOVE_UNCLEAR' => 'Unclear: %d. These messages are neither in their folder nor provably in the target; the next retrieval assigns them again.',
 	'MAIL_MOVE_BACK' => 'Undo',

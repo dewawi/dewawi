@@ -1119,6 +1119,7 @@ return [
 	'MAIL_MOVE_REASON_SOURCE' => 'Der Ordner der Nachrichten fehlt auf dem Mailserver.',
 	'MAIL_MOVE_REASON_READONLY' => 'Der Mailserver erlaubt in diesem Ordner keine Änderungen.',
 	'MAIL_MOVE_REASON_CHANGED' => 'Die Nachrichten haben sich inzwischen geändert (anderer Ort, neu nummerierter Ordner, als wichtig markiert oder in einem anderen Programm zum Löschen markiert).',
+	'MAIL_MOVE_REASON_PROTECTED' => 'Sie wurden inzwischen übernommen, zugeordnet oder mit einer Frist oder Wiedervorlage versehen.',
 	'MAIL_MOVE_REASON_REFUSED' => 'Der Mailserver hat sie nicht verschoben; sie liegen weiter im bisherigen Ordner.',
 	'MAIL_MOVE_UNCLEAR' => 'Unklar: %d. Diese Nachrichten sind weder im bisherigen Ordner noch nachweisbar im Ziel; der nächste Abruf ordnet sie neu zu.',
 	'MAIL_MOVE_BACK' => 'Rückgängig machen',

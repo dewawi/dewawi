@@ -7,7 +7,8 @@
 // at once), the real effect on the server and the move back, kept identity (attachments, ERP link, work state, AI result,
 // read state), no new arrival and no AI check after a move or a move back, and the failures: no MOVE, a missing target,
 // a changed UIDVALIDITY, a second client, partial moves, a connection lost before and during the command, a missing
-// answer, expiry. Every further command is checked again (a right withdrawn, a message marked important, a UID changed, a
+// answer, expiry. Every further command is checked again (a right withdrawn, a message marked important, taken over, assigned or
+// given a deadline or follow-up since the request, also over all inboxes, a UID changed, a
 // new UIDVALIDITY after reopening between two commands of more than 200 messages), "all pages" is bound to the ordered ids
 // (a swap that keeps number, bound, sum and checksum moves nothing), three folders of one role offer none, and a
 // comparison that runs out of time keeps its findings. Results: JSON on stdout (commands per move, messages to open, AI calls), then PASS. Nothing reaches a network.
@@ -312,6 +313,36 @@ foreach ($backAll['mailboxes'] as $box) $inbox(2301)->moveNow($box);
 check(count($backAll['jobs']) === 3 && $backAll['skipped'] === 1 && $inbox(2301)->moveResults($backAll['jobs'])['moved'] === 3 && in_array($pickTeam, $inboxOf($team), true) && in_array($pickOther, $inboxOf($other), true),
 	'One undo for all three; the foreign job passed over');
 check(fails(fn() => $inbox(2301)->moveBackAll($three['jobs'], [$token(), $token(), $token()])) === 'MAIL_MOVE_NONE/0', 'Nothing left to move back');
+// Taken up by people between the request of all inboxes and its execution: taken over in the shared mailbox, given a
+// confirmed deadline of the team, assigned to an ERP record, given the requesting user's follow-up. Each stays with the
+// reason protected, the rest is moved. In the third mailbox nothing is moved: its order on the server stays as later
+// checks expect it (a new UIDVALIDITY there numbers the messages anew). A request taken over before the request was the user's choice and a colleague's
+// private reminder is not the user's: both move; the move back of all is never held.
+$later = gmdate('Y-m-d H:i:s', time() + 1);
+[$takenTeam, $deadlineTeam, $earlierTeam, $colleagueTeam] = array_slice($inboxOf($team), 3, 4);
+[$linkedOwn, $followOwn, $plainOwn] = array_slice($inboxOf($own), 3, 3);
+$linkedOther = $inboxOf($other)[3];
+$db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 2302, 'workby' => 2302, 'workchanged' => gmdate('Y-m-d H:i:s', time() - 60)], ['id = ?' => $earlierTeam]);
+$protect = $startAll(2301, ['target' => 'trash', 'picked' => $protectIds = [$takenTeam, $deadlineTeam, $earlierTeam, $colleagueTeam, $linkedOwn, $followOwn, $plainOwn, $linkedOther]]);
+$db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 2303, 'workby' => 2302, 'workchanged' => $later], ['id = ?' => $takenTeam]);
+$follow = static fn(int $id, int $box, int $user, array $values) => $db->insert('mailfollow', ['clientid' => 1, 'mailboxid' => $box, 'mailmessageid' => $id, 'userid' => $user, 'changedby' => 2302, 'changed' => $later] + $values);
+$follow($deadlineTeam, $team, 0, ['deadlineset' => 1, 'deadline' => '2027-01-15']);
+$follow($colleagueTeam, $team, 2302, ['followup' => '2027-01-11']);
+$follow($followOwn, $own, 2301, ['followup' => '2027-01-12']);
+foreach ([$linkedOwn, $linkedOther] as $id) $db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $id, 'targettype' => 'contact', 'targetclientid' => 1, 'targetid' => 1, 'created' => $later, 'createdby' => 2301]);
+imapControl(['op' => 'reset']);
+foreach ($protect['mailboxes'] as $box) $inbox(2301)->moveNow($box);
+$protectItems = array_replace(...array_map($items, $protect['jobs']));
+$protectSum = $inbox(2301)->moveResults($protect['jobs']);
+check($protectItems == [$takenTeam => 'remaining/protected', $deadlineTeam => 'remaining/protected', $earlierTeam => 'moved', $colleagueTeam => 'moved', $linkedOwn => 'remaining/protected', $followOwn => 'remaining/protected',
+	$plainOwn => 'moved', $linkedOther => 'remaining/protected'] && $protectSum['moved'] === 3 && $protectSum['remaining'] === ['protected' => 5] && count($moves()) === 2
+	&& !array_diff([$takenTeam, $deadlineTeam, $linkedOwn, $followOwn, $linkedOther], [...$inboxOf($own), ...$inboxOf($team), ...$inboxOf($other)]), 'Taken up since the request of all inboxes: protected, counted, still in the INBOX: ' . json_encode($protectItems));
+$protectBack = $inbox(2301)->moveBackAll(explode(',', $protectSum['backid']), explode(',', $protectSum['token']));
+foreach ($protectBack['mailboxes'] as $box) $inbox(2301)->moveNow($box);
+check($inbox(2301)->moveResults($protectBack['jobs'])['moved'] === 3 && !array_diff($protectIds, [...$inboxOf($own), ...$inboxOf($team), ...$inboxOf($other)]), 'The move back of all is never held, a request taken over included');
+$db->update('mailmessage', ['workstate' => null, 'workuserid' => null, 'workby' => null, 'workchanged' => null], ['id IN (?)' => [$takenTeam, $earlierTeam]]);
+$db->delete('mailfollow', ['mailmessageid IN (?)' => [$deadlineTeam, $colleagueTeam, $followOwn]]);
+$db->delete('mailmessagelink', ['mailmessageid IN (?)' => [$linkedOwn, $linkedOther]]);
 // Another user with the same token: own jobs, never the other user's.
 $otherToken = $token();
 $teamOnly = $startAll(2308, ['target' => 'archive', 'picked' => [$inboxOf($team)[1]], 'token' => $otherToken]);
@@ -517,26 +548,32 @@ $all = $offer(2301, $own);
 $ownJob = $start(2301, $own, ['target' => 'archive', 'all' => true, 'upto' => $all['upto'], 'digest' => $all['digest']]);
 $ownItems = array_keys($items($ownJob['job']));
 check(count($ownItems) === $all['count'] && $all['count'] > 400, 'Job over three commands: ' . $all['count']);
-[$marked, $reUid, $markedLater] = [$ownItems[250], $ownItems[260], $ownItems[410]];
+[$marked, $reUid, $markedLater, $linkedLater, $followLater] = [$ownItems[250], $ownItems[260], $ownItems[410], $ownItems[300], $ownItems[420]];
 $reUidBefore = (int)$message($reUid)['uid'];
 $uidOf = array_map('intval', $db->fetchPairs('SELECT mailmessageid, uid FROM mailmoveitem WHERE moveid = ?', [$ownJob['job']]));
 $mark = static fn(int $id) => $db->update('mailmessage', ['mark' => 'important', 'markby' => 2301, 'marked' => gmdate('Y-m-d H:i:s')], ['id = ?' => $id]);
 imapControl(['op' => 'reset']);
-check(Mail_Service_Move::now($hooked([$beforeCommand(2, static function () use ($mark, $marked, $reUid, $reUidBefore, $db) { $mark($marked); $db->update('mailmessage', ['uid' => $reUidBefore + 100000], ['id = ?' => $reUid]); }),
-	$beforeCommand(3, static fn() => $mark($markedLater))]), 1, $own), 'Executed');
+// Between the commands too: one assigned to an ERP record before the second, one given a follow-up before the third (protected).
+$now2 = static fn() => gmdate('Y-m-d H:i:s');
+check(Mail_Service_Move::now($hooked([$beforeCommand(2, static function () use ($mark, $marked, $reUid, $reUidBefore, $linkedLater, $now2, $db) { $mark($marked); $db->update('mailmessage', ['uid' => $reUidBefore + 100000], ['id = ?' => $reUid]);
+		$db->insert('mailmessagelink', ['clientid' => 1, 'mailmessageid' => $linkedLater, 'targettype' => 'contact', 'targetclientid' => 1, 'targetid' => 1, 'created' => $now2(), 'createdby' => 2301]); }),
+	$beforeCommand(3, static function () use ($mark, $markedLater, $followLater, $own, $now2, $db) { $mark($markedLater);
+		$db->insert('mailfollow', ['clientid' => 1, 'mailboxid' => $own, 'mailmessageid' => $followLater, 'userid' => 2301, 'followup' => '2027-01-12', 'changedby' => 2301, 'changed' => $now2()]); })]), 1, $own), 'Executed');
 $ownResult = $items($ownJob['job']);
 $sent = $batches();
-check(array_count_values($ownResult) == ['moved' => count($ownItems) - 3, 'remaining/changed' => 3] && $ownResult[$marked] === 'remaining/changed' && $ownResult[$reUid] === 'remaining/changed' && $ownResult[$markedLater] === 'remaining/changed',
-	'Marked and changed messages stay: ' . json_encode(array_count_values($ownResult)));
-check(count($sent) === 3 && max(array_map('count', $sent)) <= 200 && count(array_merge(...$sent)) === count($ownItems) - 3 && count(array_unique(array_merge(...$sent))) === count($ownItems) - 3
-	&& !array_intersect([$uidOf[$marked], $uidOf[$reUid], $uidOf[$markedLater]], array_merge(...$sent)) && !$unsafe(), 'Commands sent: the UIDs of moved messages only, each once, none deleted');
-check(in_array($reUidBefore, $uids('move'), true) && in_array($uidOf[$marked], $uids('move'), true) && count($uids('move', 'Archive')) === count($ownItems) - 3, 'Server: the three stay in the INBOX');
+check(array_count_values($ownResult) == ['moved' => count($ownItems) - 5, 'remaining/changed' => 3, 'remaining/protected' => 2] && $ownResult[$marked] === 'remaining/changed' && $ownResult[$reUid] === 'remaining/changed' && $ownResult[$markedLater] === 'remaining/changed'
+	&& $ownResult[$linkedLater] === 'remaining/protected' && $ownResult[$followLater] === 'remaining/protected', 'Marked, changed and protected messages stay: ' . json_encode(array_count_values($ownResult)));
+check(count($sent) === 3 && max(array_map('count', $sent)) <= 200 && count(array_merge(...$sent)) === count($ownItems) - 5 && count(array_unique(array_merge(...$sent))) === count($ownItems) - 5
+	&& !array_intersect([$uidOf[$marked], $uidOf[$reUid], $uidOf[$markedLater], $uidOf[$linkedLater], $uidOf[$followLater]], array_merge(...$sent)) && !$unsafe(), 'Commands sent: the UIDs of moved messages only, each once, none deleted');
+check(in_array($reUidBefore, $uids('move'), true) && in_array($uidOf[$marked], $uids('move'), true) && in_array($uidOf[$linkedLater], $uids('move'), true) && count($uids('move', 'Archive')) === count($ownItems) - 5, 'Server: the five stay in the INBOX');
+$db->delete('mailmessagelink', ['mailmessageid = ?' => $linkedLater]);
+$db->delete('mailfollow', ['mailmessageid = ?' => $followLater]);
 $db->update('mailmessage', ['uid' => $reUidBefore], ['id = ?' => $reUid]);
 $db->update('mailmessage', ['mark' => null, 'markby' => null, 'marked' => null], ['id IN (?)' => [$marked, $markedLater]]);
 imapControl(['op' => 'reset']);
 $ownUndo = $inbox(2301)->moveBack($ownJob['job'], $token());
 $inbox(2301)->moveNow($own);
-check($result(2301, $ownUndo['job'])['moved'] === count($ownItems) - 3 && $uids('move', 'Archive') === [] && count($uids('move')) === count($ownItems) && count($moves()) === 3, 'Undo of the moved ones');
+check($result(2301, $ownUndo['job'])['moved'] === count($ownItems) - 5 && $uids('move', 'Archive') === [] && count($uids('move')) === count($ownItems) && count($moves()) === 3, 'Undo of the moved ones');
 
 // Interrupted comparison: the server gives no locations; the first message was moved elsewhere by another client (unclear),
 // two are found, then time runs out: what was found stays, the others stay sent and are compared by the next run, never sent again.

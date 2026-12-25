@@ -178,7 +178,8 @@ final class Mail_Service_Move
 	/**
 	 * Messages of the batch still at the location the user saw: the folder of the job with the UIDVALIDITY of the folder
 	 * just opened and the UID the item holds, on the server and not marked important or kept since the request; the others stay
-	 * with the reason changed.
+	 * with the reason changed. Of these, a message people took up since the request (protected()) stays with the reason
+	 * protected, except on a move back.
 	 */
 	private function unchanged(array $job, array $batch, int $validity): array
 	{
@@ -187,7 +188,27 @@ final class Mail_Service_Move
 			. " AND m.serverremoved IS NULL AND m.serverdeleted IS NULL AND NOT (COALESCE(m.mark, '') IN ('important', 'keep') AND m.marked >= ?)", [(int)$job['id'], (int)$job['clientid'], $job['folder'], $validity, $job['created']])));
 		$changed = array_diff_key($batch, $current);
 		if ($changed) $this->settle($changed, 'remaining', 'changed');
-		return array_diff_key($batch, $changed);
+		$batch = array_diff_key($batch, $changed);
+		$protected = $batch && $job['restoreof'] === null ? array_intersect_key($batch, array_flip($this->protected($job, array_keys($batch)))) : [];
+		if ($protected) $this->settle($protected, 'remaining', 'protected');
+		return array_diff_key($batch, $protected);
+	}
+
+	/**
+	 * Messages people took up after the request, checked before every command: taken, handed over, released or reopened in a
+	 * shared mailbox, assigned to an ERP record, or given a need, a confirmed deadline or a follow-up (the team's matter or
+	 * the requesting user's reminder). What held before the request was the user's own choice and does not count.
+	 * @return list<int>
+	 */
+	private function protected(array $job, array $ids): array
+	{
+		$since = $job['created'];
+		return array_map('intval', $this->db->fetchCol('SELECT m.id FROM mailmessage m WHERE m.clientid = ? AND m.id IN (' . implode(',', array_map('intval', $ids)) . ')'
+			. " AND (m.workchanged >= ? AND m.workstate IN ('progress', 'open')"
+			. ' OR EXISTS (SELECT 1 FROM mailmessagelink l WHERE l.clientid = m.clientid AND l.mailmessageid = m.id AND l.created >= ?)'
+			. ' OR EXISTS (SELECT 1 FROM mailfollow f WHERE f.clientid = m.clientid AND f.mailmessageid = m.id AND f.userid IN (0, ?) AND f.changed >= ?'
+			. ' AND (f.need IS NOT NULL OR f.deadlineset = 1 AND f.deadline IS NOT NULL OR f.followup IS NOT NULL)))',
+			[(int)$job['clientid'], $since, $since, (int)$job['userid'], $since]));
 	}
 
 	/** Items of a job in one state, by message id. */
