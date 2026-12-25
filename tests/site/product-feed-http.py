@@ -39,7 +39,8 @@ try:
     shard = site.work / 'm' / 'media' / '1' / '0' / '1'
     for folder, name in [('downloads', 'datasheet.pdf'), ('downloads', 'legacy-file.pdf'), ('downloads', 'shared.pdf'), ('downloads', 'foreign.pdf'),
                          ('downloads', 'hidden.pdf'), ('downloads', 'script.pdf'), ('downloads', 'untitled.pdf'), ('download', 'category-guide.pdf'), ('download', 'shared.pdf'),
-                         ('downloads', 'english.pdf'), ('downloads', 'german.pdf'), ('downloads', 'expired.pdf'), ('downloads', 'future.pdf'), ('downloads', 'valid.pdf'), ('downloads', 'last-day.pdf')]:
+                         ('downloads', 'english.pdf'), ('downloads', 'german.pdf'), ('downloads', 'expired.pdf'), ('downloads', 'future.pdf'), ('downloads', 'valid.pdf'), ('downloads', 'last-day.pdf'),
+                         ('downloads', 'series.pdf'), ('downloads', 'inactive-series.pdf'), ('downloads', 'foreign-series.pdf')]:
         (shard / folder).mkdir(parents=True, exist_ok=True)
         (shard / folder / name).write_bytes(b'%PDF-1.4\nfixture\n%%EOF\n')
     # A private library document must never become reachable through a stored download URL.
@@ -91,6 +92,10 @@ INSERT INTO media (parentid, module, controller, type, title, url, ordering, cli
   (21, 'items', 'item', 'download', 'Alter Leitfaden', 'category-guide.pdf', 16, 1, 'kind', NULL, NULL, NULL, '{yesterday}'),
   (11, 'shops', 'category', 'download', 'Category guide', 'english.pdf', 3, 1, NULL, 'en_US', NULL, NULL, NULL), (11, 'shops', 'category', 'download', 'Leitfaden alt', 'expired.pdf', 4, 1, 'manual', NULL, NULL, NULL, '{yesterday}'),
   (11, 'shops', 'category', 'download', 'Fehlender Leitfaden', 'missing-guide.pdf', 5, 1, NULL, NULL, NULL, NULL, NULL);
+-- Downloads of a series follow the item's own: only for an active series of the tenant shown on the page, each file once.
+INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES
+  (31, 'shops', 'category', 'download', 'Baureihen-Prospekt', 'series.pdf', 1, 1), (31, 'shops', 'category', 'download', 'Baureihen-Kopie', 'shared.pdf', 2, 1),
+  (32, 'shops', 'category', 'download', 'Inaktive Baureihe', 'inactive-series.pdf', 1, 1), (33, 'shops', 'category', 'download', 'Fremde Baureihe', 'foreign-series.pdf', 1, 1);
 INSERT INTO brand (id, name, clientid, deleted) VALUES (7, 'Fixture Brand', 1, 0), (8, 'Foreign Brand', 2, 0), (9, 'Deleted Brand', 1, 1), (10, 'Pump <Brand> & Co', 1, 0);
 INSERT INTO category (id, parentid, shopid, title, type, clientid, activated) VALUES
   (31, 0, 0, 'Serie Polar', 'series', 1, 1), (32, 0, 0, 'Serie Inaktiv', 'series', 1, 0), (33, 0, 0, 'Serie Fremd', 'series', 2, 1);
@@ -154,12 +159,13 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
     check('Auslaufmodell' not in body and '31.12.2099' not in body, 'Active product marked as phasing out or its internal end date shown')
     meta = re.search(r'<meta name="description" content="([^"]*)"', body)
     check(meta and meta.group(1) == 'Kühlung Leise &amp; sparsam' and product.get('description') == 'Kühlung Leise & sparsam' and 'Walross' not in body, 'Product description differs from the feed: %s' % (meta.group(0) if meta else None))
-    # The item's own downloads first, then the category's; each file once, only files that are really served.
+    # The item's own downloads first, then its series' and the category's; each file once, only files that are really served.
     section = re.search(r'<section id="downloads".*?</section>', body, re.S)
     links = re.findall(r'<a href="([^"]+)" target="_blank" rel="noopener">\s*([^<]*?)</a>', section.group(0)) if section else []
     check([(href.rsplit('/media/', 1)[-1], text) for href, text in links] == [('downloads/datasheet.pdf', 'Datenblatt'), ('downloads/untitled.pdf', 'untitled.pdf'),
           ('downloads/shared.pdf', 'Gemeinsam'), ('downloads/script.pdf', '&lt;script&gt;alert(1)&lt;/script&gt;'), ('downloads/german.pdf', 'Deutsch'),
-          ('downloads/valid.pdf', 'Gültig (Datenblatt, Rev. B &lt;1&gt;)'), ('downloads/last-day.pdf', 'Letzter Tag (Rev. C)'), ('downloads/category-guide.pdf', 'Kategorie-Leitfaden')],
+          ('downloads/valid.pdf', 'Gültig (Datenblatt, Rev. B &lt;1&gt;)'), ('downloads/last-day.pdf', 'Letzter Tag (Rev. C)'), ('downloads/series.pdf', 'Baureihen-Prospekt'),
+          ('downloads/category-guide.pdf', 'Kategorie-Leitfaden')],
           'Item page downloads wrong: %s' % links)
     check('<script>alert(1)' not in body and 'secret.pdf' not in body and 'passwd' not in body and 'javascript:' not in body and 'foreign.pdf' not in body and 'legacy-file.pdf' not in body,
           'Unsafe, private, foreign or unpublished legacy file reached the page')
@@ -196,8 +202,8 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
     product = next((data for data in (json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)) if data.get('@type') == 'Product'), {})
     check(status == 200 and re.search(r'>\s*Auslaufmodell\s*<', body) and 'lieferbar bis' not in body, 'Past end of sale shown or phasing out notice missing: %s' % status)
     check(re.search(r'<h1>\s*Chiller 9 kW\s*</h1>', body) and product.get('name') == 'Chiller 9 kW', 'Blank shop title did not fall back to the title')
-    check('Marke:' not in body and 'Baureihe:' not in body and 'Foreign Brand' not in body and 'Serie Inaktiv' not in body and 'brand' not in product,
-          'Foreign brand or inactive series shown')
+    check('Marke:' not in body and 'Baureihe:' not in body and 'Foreign Brand' not in body and 'Serie Inaktiv' not in body and 'brand' not in product
+          and 'inactive-series.pdf' not in body, 'Foreign brand, inactive series or its download shown')
     # Names are text: escaped on the page, plain in the structured data.
     status, body = public(site, '/chillers/chiller-manual')
     if status == 404:

@@ -24,6 +24,9 @@ ersten Migration eröffnet.
   Revision neben dem Titel und verlinkt nur Downloads in der Sprache der Website oder ohne Sprache, die heute gültig sind;
   ein abgelaufener Download bleibt intern erhalten und unter seiner Adresse erreichbar. Ohne Angaben bleibt alles wie
   bisher.
+- Baureihen: Downloads im Reiter *Downloads* einer Baureihe erscheinen im Shop auf der Produkt- und Archivseite jedes
+  Artikels dieser Baureihe, nach seinen eigenen Downloads und vor denen der Kategorie. Eine inaktive Baureihe zeigt
+  keine Downloads.
 - Artikelliste: Der Filter *Prüfung* zeigt Artikel mit fehlenden oder widersprüchlichen Daten, etwa ohne Gewicht,
   Kategorie oder Steuersatz, mit doppelter oder ungültiger GTIN, Verkaufspreis unter Einkaufspreis oder öffentlich
   ohne Beschreibung. Über der Liste stehen die Hinweise je Regel mit ihrer Anzahl, jede Zeile nennt ihren Grund.

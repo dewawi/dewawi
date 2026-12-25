@@ -54,7 +54,7 @@ try:
     image.parent.mkdir(parents=True, exist_ok=True)
     image.write_bytes(PNG)
     shard = site.work / 'm' / 'media' / '1' / '0' / '1'
-    for folder, name in [('downloads', 'archive-sheet.pdf'), ('download', 'category-guide.pdf')]:
+    for folder, name in [('downloads', 'archive-sheet.pdf'), ('download', 'category-guide.pdf'), ('downloads', 'series-sheet.pdf'), ('downloads', 'inactive-series.pdf')]:
         (shard / folder).mkdir(parents=True, exist_ok=True)
         (shard / folder / name).write_bytes(b'%PDF-1.4\nfixture\n%%EOF\n')
     site.sql(f"""
@@ -63,7 +63,8 @@ INSERT INTO shop (id, title, url, language, timezone, theme, analytics, contacte
   (2, 'Foreign site', 'http://foreign.invalid', 'de_DE', 'Europe/Berlin', 'default', '', 1, 1, 1, 1, 2, 1, 1);
 INSERT INTO page (id, shopid, parentid, type, title, content, ordering, clientid, activated) VALUES (1, 1, 0, 'home', 'Start', '<p>Start</p>', 1, 1, 1);
 INSERT INTO category (id, parentid, shopid, title, type, clientid, activated) VALUES
-  (11, 0, 1, 'Kältemaschinen', 'shop', 1, 1), (12, 0, 1, 'Altbestand', 'shop', 1, 0), (13, 0, 2, 'Fremd', 'shop', 2, 1);
+  (11, 0, 1, 'Kältemaschinen', 'shop', 1, 1), (12, 0, 1, 'Altbestand', 'shop', 1, 0), (13, 0, 2, 'Fremd', 'shop', 2, 1),
+  (14, 0, 0, 'Baureihe K', 'series', 1, 1), (15, 0, 0, 'Baureihe Alt', 'series', 1, 0);
 INSERT INTO slug (shopid, parentid, module, controller, entityid, slug, clientid, deleted) VALUES
   (1, 0, 'shops', 'category', 11, 'chillers', 1, 0), (1, 0, 'shops', 'category', 12, 'legacy', 1, 0),
   (1, 11, 'shops', 'item', 41, 'archive-41', 1, 0), (1, 11, 'shops', 'item', 42, 'gone-42', 1, 0), (1, 11, 'shops', 'item', 43, 'sale-43', 1, 0),
@@ -87,10 +88,13 @@ INSERT INTO item (id, parentid, catid, shopid, shopcatid, title, sku, price, cur
   (53, 0, 0, 1, 11, 'Doppelte Adresse K53', 'AR-53', 999, 'EUR', 1, 1, 'discontinued', NULL, 1, 0, 1),
   (54, 0, 0, 1, 11, 'Doppelte Adresse K54', 'AR-54', 999, 'EUR', 1, 1, 'discontinued', NULL, 0, 0, 1);
 UPDATE item SET shopdescription = '<p>Leise Kältemaschine für Serverräume</p>' WHERE id = 41;
+UPDATE item SET seriesid = 15 WHERE id = 41;
+UPDATE item SET seriesid = 14 WHERE id = 45;
 INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES
   (41, 'items', 'item', 'image', '', 'archive.png', 1, 1), (41, 'items', 'item', 'download', 'Datenblatt K41', 'archive-sheet.pdf', 1, 1),
   (45, 'items', 'item', 'download', 'Datenblatt K45', 'archive-sheet.pdf', 1, 1),
-  (11, 'shops', 'category', 'download', 'Leitfaden Kälte', 'category-guide.pdf', 1, 1), (12, 'shops', 'category', 'download', 'Leitfaden Alt', 'category-guide.pdf', 1, 1);
+  (11, 'shops', 'category', 'download', 'Leitfaden Kälte', 'category-guide.pdf', 1, 1), (12, 'shops', 'category', 'download', 'Leitfaden Alt', 'category-guide.pdf', 1, 1),
+  (14, 'shops', 'category', 'download', 'Prospekt Baureihe K', 'series-sheet.pdf', 1, 1), (15, 'shops', 'category', 'download', 'Prospekt Baureihe Alt', 'inactive-series.pdf', 1, 1);
 INSERT INTO itematrset (id, parentid, title, ordering, clientid) VALUES (61, 41, 'Technik', 1, 1);
 INSERT INTO itematr (parentid, itemid, atrsetid, title, description, ordering, clientid) VALUES (41, 41, 61, 'Kälteleistung', '5 kW', 1, 1);
 """)
@@ -105,6 +109,7 @@ INSERT INTO itematr (parentid, itemid, atrsetid, title, description, ordering, c
     check('dw-selection-entry' not in visible, 'Archive page leads to the product selection')
     check('Kälteleistung' in visible and '5 kW' in visible, 'Data sheet missing on the archive page')
     check('/media/downloads/archive-sheet.pdf' in body and 'Leitfaden Kälte' in body, 'Downloads of the item or its active category missing')
+    check('inactive-series.pdf' not in body, 'Download of an inactive series shown on the archive page')
     check(public(site, '/media/downloads/archive-sheet.pdf')[0] == 200, 'Archive download not served')
     check('data-show-section="inquiry"' in body and 'id="inquiry"' in body, 'Archive page lacks the contact path')
     product = next((data for data in structured(body) if data.get('@type') == 'Product'), {})
@@ -126,6 +131,8 @@ INSERT INTO itematr (parentid, itemid, atrsetid, title, description, ordering, c
     check(crumbs and 'Altbestand' not in crumbs.group(0) and 'Kältemaschine K45' in crumbs.group(0) and '>item<' not in crumbs.group(0),
           'Breadcrumbs of an archive page without category: %s' % (crumbs.group(0) if crumbs else None))
     check('Datenblatt K45' in body and 'Leitfaden Alt' not in body, 'Category files of a deactivated category shown')
+    downloads = re.findall(r'/media/downloads/([^"]+)"', re.search(r'<section id="downloads".*?</section>', body, re.S).group(0))
+    check(downloads == ['archive-sheet.pdf', 'series-sheet.pdf'], 'Archive page without category lacks the series download after the item\'s: %s' % downloads)
 
     # Gone: ended without release, released but no longer assigned, and each variant on its own.
     check(public(site, '/chillers/gone-42')[0] == 404, 'Two ended products at one address not ambiguous')

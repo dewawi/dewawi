@@ -69,11 +69,13 @@ class Shops_ItemController extends Shops_Controller_Action
 
 		$mediaDb = new Shops_Model_DbTable_Media();
 		$images = $mediaDb->getMedia($id, 'items', 'item');
-		// The item's own downloads come before those of its category and parent category.
-		$downloads = $mediaDb->getPublicDownloads($images, $mediaDb->getCategoryMediaById((int)$category['id']), $mediaDb->getCategoryMediaById((int)$category['parentid']));
+		$labels = $itemDb->getLabels([$item])[$id];
+		// The item's own downloads come before those of its series, its category and parent category.
+		$downloads = $mediaDb->getPublicDownloads($images, $this->seriesMedia($mediaDb, $item, $labels), $mediaDb->getCategoryMediaById((int)$category['id']),
+			$mediaDb->getCategoryMediaById((int)$category['parentid']));
 
 		$this->view->item = $item;
-		$this->view->labels = $itemDb->getLabels([$item])[$id];
+		$this->view->labels = $labels;
 		$this->view->phaseOutUntil = $this->phaseOutUntil($item);
 		// A product being phased out names its confirmed successors on sale here, as its archive page will.
 		$relations = new Items_Service_ItemRelation($this->_siteContext->getClientId());
@@ -94,6 +96,12 @@ class Shops_ItemController extends Shops_Controller_Action
 		$this->assignMessages();
 	}
 
+	// Media of the item's series, only when the series is shown on the page: an active series of this tenant.
+	private function seriesMedia(Shops_Model_DbTable_Media $mediaDb, array $item, array $labels): array
+	{
+		return $labels['series'] !== '' ? $mediaDb->getCategoryMediaById((int)$item['seriesid']) : [];
+	}
+
 	// The archive page of an ended product under its address: description, data sheet, downloads and contact, without price,
 	// cart, options, leasing or product selection. Without an active category it has no category path and no category files.
 	private function archive(Shops_Model_DbTable_Item $itemDb, array $item, array $successors): void
@@ -106,13 +114,15 @@ class Shops_ItemController extends Shops_Controller_Action
 
 		$mediaDb = new Shops_Model_DbTable_Media();
 		$images = $mediaDb->getMedia($id, 'items', 'item');
+		$labels = $itemDb->getLabels([$item])[$id];
+		$series = $this->seriesMedia($mediaDb, $item, $labels);
 		$downloads = $category
-			? $mediaDb->getPublicDownloads($images, $mediaDb->getCategoryMediaById((int)$category['id']), $mediaDb->getCategoryMediaById((int)$category['parentid']))
-			: $mediaDb->getPublicDownloads($images);
+			? $mediaDb->getPublicDownloads($images, $series, $mediaDb->getCategoryMediaById((int)$category['id']), $mediaDb->getCategoryMediaById((int)$category['parentid']))
+			: $mediaDb->getPublicDownloads($images, $series);
 
 		$this->view->archive = true;
 		$this->view->item = $item;
-		$this->view->labels = $itemDb->getLabels([$item])[$id];
+		$this->view->labels = $labels;
 		$this->view->endedOn = $this->endedOn($item);
 		$this->view->successors = $successors;
 		$this->view->images = $images;
