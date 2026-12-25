@@ -12,9 +12,12 @@ foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer'
 class ProductImportAuditAdapter extends AttributeImportAuditAdapter
 {
 	public int $reads = 0;
+	public array $stockWrites = [];
 	public function query($sql, $bind = [])
 	{
 		if(preg_match('/^\s*(SELECT|SHOW|DESCRIBE)\b/i', (string)$sql)) $this->reads++;
+		// A product import never books stock: no statement may write the stock, ledger or planning tables.
+		if(preg_match('/^\s*(INSERT|UPDATE|DELETE|REPLACE)\b[^;]*?\b`?(itemstock|ledger|stockplanning)`?\b/is', (string)$sql)) $this->stockWrites[] = (string)$sql;
 		return parent::query($sql, $bind);
 	}
 }
@@ -445,4 +448,5 @@ foreach(['initial', 'repeat'] as $phase) {
 }
 checkImport($adapter->fetchAll('SELECT * FROM salesorderpos') === $history && $adapter->fetchRow('SELECT * FROM item WHERE id = 51') === $untouched, 'Document history or absent item changed');
 checkImport($adapter->fetchAll('SELECT url, title, ordering, deleted FROM media WHERE clientid = 8') === [['url' => '2.png', 'title' => 'Fremd', 'ordering' => '9', 'deleted' => '0']], 'Foreign media changed');
+checkImport($adapter->stockWrites === [], 'A product import wrote stock: ' . json_encode($adapter->stockWrites));
 echo "PASS: $checks product CSV validation, replacement, rollback, identity and load checks (+ $attributeChecks attribute checks)\n";

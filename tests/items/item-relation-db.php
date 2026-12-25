@@ -83,7 +83,7 @@ $adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit
 
 // Invalid types, ids, periods and notes and items of other tenants are refused before anything is written.
 foreach([
-	[[1, 2, 'similar'], InvalidArgumentException::class, 'ITEMS_RELATION_INVALID'], [[1, 2, 'option'], InvalidArgumentException::class, 'ITEMS_RELATION_INVALID'],
+	[[1, 2, 'recommended'], InvalidArgumentException::class, 'ITEMS_RELATION_INVALID'], [[1, 2, 'option'], InvalidArgumentException::class, 'ITEMS_RELATION_INVALID'],
 	[[0, 2, 'successor'], InvalidArgumentException::class, 'ITEMS_RELATION_INVALID'], [[1, -2, 'successor'], InvalidArgumentException::class, 'ITEMS_RELATION_INVALID'],
 	[[1, 1, 'successor'], DomainException::class, 'ITEMS_RELATION_SELF'],
 	[[1, 2, 'successor', '31.02.2027'], DomainException::class, 'ITEMS_RELATION_DATE_INVALID'], [[1, 2, 'successor', '', '2027-3-1'], DomainException::class, 'ITEMS_RELATION_DATE_INVALID'],
@@ -178,5 +178,24 @@ Zend_Registry::set('Client', ['id' => 7, 'parentid' => 3, 'modules' => ['items' 
 $relations->add(4, 3, 'accessory');
 check($adapter->fetchOne("SELECT clientid FROM itemrelation WHERE itemid = 4 AND type = 'accessory'") === '7', 'A child tenant writes relations of another tenant');
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
+
+// Compatible applies only once confirmed, similar at once; neither is a successor. The public reader returns the related
+// ids of the asked types that apply today, also for the tenant of a website, and never another tenant's.
+$successorsBefore = $relations->confirmedSuccessors(2);
+$compatible = $relations->add(2, 3, 'compatible');
+$relations->add(2, 4, 'similar');
+$relations->add(2, 1, 'similar', '', $yesterday);
+$current = array_column($relations->forItem(2)['similar'], 'current', 'relateditemid');
+ksort($current);
+check(!$relations->forItem(2)['compatible'][0]['current'] && $current === [1 => false, 4 => true], 'Compatible applies unconfirmed or similar does not apply: ' . json_encode($current));
+check($relations->related(2, ['compatible', 'similar']) === [4], 'Unconfirmed compatible or expired similar returned: ' . json_encode($relations->related(2, ['compatible', 'similar'])));
+$relations->confirm($compatible, true);
+check($relations->related(2, ['compatible', 'similar', 'bogus']) === [3, 4] && $relations->related(2, ['bogus']) === [], 'Related ids by type: ' . json_encode($relations->related(2, ['compatible', 'similar'])));
+check($relations->confirmedSuccessors(2) === $successorsBefore, 'A compatible or similar item counts as successor');
+Zend_Registry::getInstance()->offsetUnset('Client');
+Zend_Registry::getInstance()->offsetUnset('User');
+check((new Items_Service_ItemRelation(7))->related(2, ['similar', 'compatible']) === [3, 4] && (new Items_Service_ItemRelation(8))->related(2, ['similar', 'compatible']) === [], 'The website reader of related items');
+Zend_Registry::set('Client', $client);
+Zend_Registry::set('User', $user);
 
 echo "PASS item-relation-db ({$checks} checks)\n";

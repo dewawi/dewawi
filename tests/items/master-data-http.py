@@ -836,10 +836,12 @@ try:
             layout = driver.execute("""var s = document.querySelector('[data-section=relations]');
                 return {picked: s.querySelector('[name=relateditemid]').value, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
                     labelled: [...s.querySelectorAll('select, input:not([type=hidden])')].every(f => f.labels && f.labels.length > 0),
+                    types: [...s.querySelectorAll('.dw-item-relations__add [name=type] option')].map(o => o.textContent.trim()),
                     raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(s.innerText)};""")
             if shots:
                 shots.mkdir(parents=True, exist_ok=True)
                 (shots / f"relations-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify({"Kompatibel", "Ähnlich"} <= set(layout["types"]), f"The relations tab at {width}px lacks compatible or similar: {layout['types']}")
             verify(layout["picked"] == str(part_item) and layout["overflow"] <= 1 and not layout["errors"] and layout["labelled"] and not layout["raw"], f"Relations tab at {width}px: {layout}")
             driver.execute("var form = document.querySelector('.dw-item-relations__add'); form.querySelector('[name=type]').value = arguments[0]; form.submit();", [kind])
             driver.wait(f"return document.readyState === 'complete' && document.querySelectorAll('[data-section=relations] tbody tr').length === {count}", 10)

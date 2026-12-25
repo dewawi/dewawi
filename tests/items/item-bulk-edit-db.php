@@ -79,6 +79,9 @@ $item(4, 'active', null, 1);
 $item(5, 'active', null, 0, 7, 1);
 $item(6, 'active', null, 0, 8);
 $item(8, 'active', null, 1, 7, 0, 0);
+$adapter->insert('itemstock', ['itemid' => 1, 'warehouseid' => 1, 'quantity' => 7, 'clientid' => 7]);
+$stock = static fn(): array => $adapter->fetchAll('SELECT * FROM itemstock ORDER BY id');
+$stockBefore = $stock();
 // Item 3 is open in the editor of user 99.
 $adapter->update('item', ['locked' => 99, 'lockedtime' => date('Y-m-d H:i:s')], 'id = 3');
 
@@ -205,5 +208,8 @@ checkBulk($preview['plan']['changes'] === [] && $preview['plan']['unchanged'] ==
 $preview = $bulk->preview(['ids' => [2]], ['archivepublic' => '0']);
 $bulk->apply($preview['token']);
 checkBulk($archive() === [1 => 1, 2 => 0, 4 => 1], 'Withdrawing the archive page ' . json_encode($archive()));
+
+// Status changes and every other bulk change never book stock.
+checkBulk($stock() === $stockBefore, 'A bulk change changed stock');
 
 echo "PASS item-bulk-edit-db ({$checks} checks)\n";

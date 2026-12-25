@@ -29,6 +29,9 @@ ersten Migration.
   der Import die Liste jedes vorhandenen Artikels der Datei, der auf dem Blatt keine Zeile hat; die Vorschau nennt
   Anzahl und Artikelnummern vorher. Ohne diese Wahl bleiben solche Listen wie bisher unverändert
   ([docs/product-data/README.md](docs/product-data/README.md)).
+- Artikel › Beziehungen: neue Arten *Kompatibel* und *Ähnlich*. Eine Kompatibilität gilt wie Nachfolger und Ersatz
+  erst nach Bestätigung und ist die einzige Beziehung, die etwas über die technische Eignung aussagt; ähnliche
+  Artikel gelten sofort, aber nie als technisch gleichwertig.
 
 ### Verbesserungen
 

@@ -1,14 +1,15 @@
 <?php
 
 // Relations between items of one tenant, read from `itemid` to `relateditemid`: a successor follows on its item, a
-// replacement can take its place, an alternative, accessory or spare part is offered with it. Successor and replacement
-// apply only once a user with the edit permission has confirmed them; every relation applies only within its optional
-// period. Similarity is never stored here and a relation never claims technical compatibility. Readers check the status
-// and shop release of the related item themselves; removed or foreign items are never returned.
+// replacement can take its place, an alternative, accessory or spare part is offered with it, a compatible item works
+// with it and a similar item resembles it. Successor, replacement and compatible apply only once a user with the edit
+// permission has confirmed them; every relation applies only within its optional period. Only a confirmed compatible
+// relation claims technical compatibility; similar never does, also when it was suggested from technical data. Readers
+// check the status and shop release of the related item themselves; removed or foreign items are never returned.
 class Items_Service_ItemRelation
 {
-	public const TYPES = ['successor', 'replacement', 'alternative', 'accessory', 'sparepart'];
-	public const CONFIRMED = ['successor', 'replacement'];
+	public const TYPES = ['successor', 'replacement', 'alternative', 'accessory', 'sparepart', 'compatible', 'similar'];
+	public const CONFIRMED = ['successor', 'replacement', 'compatible'];
 	private const NOTE_LENGTH = 255;
 
 	private ?Items_Model_DbTable_Item $itemDb = null;
@@ -16,7 +17,8 @@ class Items_Service_ItemRelation
 	private ?int $explicitClient;
 
 	// $clientId is the tenant of the requested website (its site context) for public pages, which have no signed-in
-	// user or client; such an instance only reads confirmed successors and refuses every method that checks rights.
+	// user or client; such an instance only reads related ids (confirmedSuccessors, related) and refuses every method that
+	// checks rights.
 	public function __construct(?int $clientId = null)
 	{
 		$this->explicitClient = $clientId;
@@ -45,6 +47,17 @@ class Items_Service_ItemRelation
 		$select = $this->select()->reset(Zend_Db_Select::COLUMNS)->columns(['r.relateditemid'])
 			->where('r.itemid = ?', $itemId)->where('r.type = ?', 'successor')->where('r.approved = 1');
 		return array_map('intval', $this->db->fetchCol($this->current($select)));
+	}
+
+	// Ids of the related items of the given types that apply today, in type and own order; a type that needs a confirmation
+	// counts only once confirmed. For public pages, which check the status and shop release of each item themselves.
+	public function related(int $itemId, array $types): array
+	{
+		$types = array_values(array_intersect(self::TYPES, $types));
+		if(!$types) return [];
+		$select = $this->select()->reset(Zend_Db_Select::COLUMNS)->columns(['r.relateditemid'])->where('r.itemid = ?', $itemId)->where('r.type IN (?)', $types)
+			->where('r.type NOT IN (?) OR r.approved = 1', self::CONFIRMED);
+		return array_values(array_unique(array_map('intval', $this->db->fetchCol($this->current($select)))));
 	}
 
 	// The relations of an item with the related item's number, title and status, grouped by type in TYPES order;
