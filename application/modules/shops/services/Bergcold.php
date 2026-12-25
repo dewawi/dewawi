@@ -11,12 +11,14 @@ class Shops_Service_Bergcold
 	public const COUNT_ATTRIBUTES = ['compressor_count' => 'Verdichteranzahl', 'circuit_count' => 'Kältekreisläufe'];
 
 	// The counts of an attribute machine the website does not show: every attribute row of the count must be shown there.
-	public static function hiddenCounts(int $owner, int $itemId, string $lock = ''): array
+	// Snapshot attributes belong to their machine (itemid = parentid), so the rows are found on the itemid index. The read
+	// takes no lock: visibility only decides what is displayed, never the calculation or the evidence.
+	public static function hiddenCounts(int $owner, int $itemId): array
 	{
 		$db = Zend_Db_Table::getDefaultAdapter();
 		$rows = $db->fetchAll('SELECT TRIM(a.title) AS title, '.Items_Service_AttributeVisibility::where('website', 'a', 's').' AS shown FROM itematr a'
 			.' LEFT JOIN itematrset s ON s.id = a.atrsetid AND s.parentid = a.parentid AND s.clientid = a.clientid AND s.deleted = 0'
-			.' WHERE a.parentid = ? AND a.clientid = ? AND a.deleted = 0 AND BINARY TRIM(a.title) IN (?, ?)'.$lock, array_merge([$itemId, $owner], array_values(self::COUNT_ATTRIBUTES)));
+			.' WHERE a.itemid = ? AND a.parentid = a.itemid AND a.clientid = ? AND a.deleted = 0 AND BINARY TRIM(a.title) IN (?, ?)', array_merge([$itemId, $owner], array_values(self::COUNT_ATTRIBUTES)));
 		$shown = [];
 		foreach($rows as $row) $shown[$row['title']] = ($shown[$row['title']] ?? true) && (bool)$row['shown'];
 		return array_keys(array_filter(self::COUNT_ATTRIBUTES, static fn(string $title): bool => !($shown[$title] ?? false)));
@@ -47,7 +49,7 @@ class Shops_Service_Bergcold
 					if(Items_Service_TechnicalJson::compareDecimal(json_encode($proof['cooling_capacity_kW'], JSON_THROW_ON_ERROR), $input['required_cooling_kW']) < 0) { $smaller = true; continue; }
 					$hidden = [];
 					if($snapshot = $publication->attributeEvidence($assignment)) {
-						$hidden = self::hiddenCounts($publication->owner(), (int)$item['id'], $publication->lock());
+						$hidden = self::hiddenCounts($publication->owner(), (int)$item['id']);
 						foreach($proof['compressors'] as $compressor) if($compressor['curve']['refrigerant'] !== $snapshot->compressor->refrigerant) throw new DomainException('BERGCOLD_ATTRIBUTE_REFRIGERANT');
 						$proof['attribute_snapshot'] = $snapshot;
 						unset($proof['selection_sha256']); $proof['selection_sha256'] = $core::digest($proof);
