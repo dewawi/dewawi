@@ -265,7 +265,7 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Acht Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Neun Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -278,6 +278,7 @@ Acht Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations
 | 006 | `itematr.attrkey`, `instancekey`, `datatype`, `visibility` und die erzeugte Spalte `activekey` mit eindeutigem Schlüssel je Mandant; `itematrset.visibility` (Schlüssel, Datentyp und Sichtbarkeit technischer Merkmale) | keine; alle neuen Werte sind leer, Website, Belege und Exporte zeigen dieselben Merkmale wie vorher |
 | 007 | neue Tabellen `pricelist` (importierte Herstellerpreislisten mit Hersteller, Version, Preisdatum, Währung, Preiseinheit, Dateiname und Prüfsumme) und `itemprice` (Listenpreise der Artikel aus diesen Listen, mit Herkunft) | keine; beide Tabellen sind leer |
 | 008 | `item.producerid` (Produktionspartner eines Artikels, ein Kontakt des Mandanten; nur intern) | keine; die Spalte ist leer |
+| 009 | neue Tabellen `itemsupplier` (Lieferanten je Artikel mit Bestellnummer, Einkaufspreis, Mindestmenge, Lieferzeit und Gültigkeit) und `supplierterms` (Lieferantenkonditionen: Rabatt auf den Herstellerlistenpreis oder Nettopreis, optional je Hersteller, Marke oder Kategorie) | keine; beide Tabellen sind leer, der eigene Einkaufspreis bleibt unverändert |
 
 - Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
@@ -298,6 +299,8 @@ Acht Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations
   Regel über die Update-Seite, ohne Tabellenumbau.
 - Upgrade 008: Der Schritt hängt nur eine Spalte ohne Index an `item` an und läuft in der Regel über die
   Update-Seite.
+- Upgrade 009: Der Schritt legt nur die zwei leeren Tabellen `itemsupplier` und `supplierterms` an und läuft in
+  der Regel über die Update-Seite, ohne Tabellenumbau.
 
 ## 1.3.0 – 25.12.2026
 

@@ -3,7 +3,7 @@
         "routes": 94,
         "methods": 224,
         "mutation_candidates": 232,
-        "button_candidates": 412
+        "button_candidates": 414
     },
     "families": {
         "blocked": 9,

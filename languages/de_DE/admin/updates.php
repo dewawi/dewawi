@@ -62,6 +62,7 @@
     'UPDATES_MIGRATION_ATTRIBUTE_IDENTITY' => 'Artikel: Schlüssel, Datentyp und Sichtbarkeit technischer Merkmale',
     'UPDATES_MIGRATION_ITEM_LIST_PRICES' => 'Artikel: Herstellerpreislisten und Listenpreise',
     'UPDATES_MIGRATION_ITEM_PRODUCER' => 'Artikel: Produktionspartner (intern)',
+    'UPDATES_MIGRATION_ITEM_SUPPLIERS' => 'Artikel: Lieferanten je Artikel und Lieferantenkonditionen',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

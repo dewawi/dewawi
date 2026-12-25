@@ -299,6 +299,16 @@ contains:
   key, because contacts of a child client live in its parent; the application accepts only a contact
   of that client that is not removed. The partner is internal and is in no import, export profile,
   shop page or feed. It changes no data and usually runs on the update page.
+- `009` creates the empty tables `itemsupplier` and `supplierterms`. `itemsupplier` names a supplier of
+  an item of the same tenant (a contact of the owner's contact client, checked by the application, as
+  contacts of a child client live in its parent) with its order number, an optional purchase price,
+  minimum order quantity, delivery days, period and note; `isdefault` marks the usual supplier, at most
+  one per item. `supplierterms` holds a condition of a supplier, optionally limited to a manufacturer,
+  brand or category: a discount in percent off the manufacturer list price or a net amount, with an
+  optional period. Both are purchase data, visible only with the purchase price right, and never
+  public. `item.cost` stays the own purchase price and is never written from here. The item foreign
+  key is `ON DELETE RESTRICT`; removed rows keep `deleted` = 1. It changes no data and usually runs on
+  the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).
