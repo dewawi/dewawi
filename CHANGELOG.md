@@ -158,15 +158,18 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Eine Migration im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Zwei Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
 | --- | --- | --- |
 | 001 | `item.generation` (Generation eines Artikels als Text) und neue Tabelle `itemalias` (frühere oder weitere Artikel- und Herstellernummern, GTIN und Modellnamen eines Artikels für Suche und Import, mit Gültigkeit und Quelle) | keine; die Spalte ist leer, die Tabelle ist leer |
+| 002 | `media.doctype`, `language`, `revision`, `validfrom` und `validuntil` (Dokumentart, Sprache, Revision und Gültigkeit eines Downloads) | keine; die Felder sind leer, vorhandene Downloads bleiben gelistet |
 
 - Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
+- Upgrade 002: Der Schritt hängt nur fünf Spalten ohne Index an `media` an und läuft in der Regel über die
+  Update-Seite.
 
 ## 1.3.0 – 25.12.2026
 

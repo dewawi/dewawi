@@ -255,6 +255,12 @@ contains:
   choosing one. A removed alias keeps its row with `deleted` = 1, and the foreign key on the item of
   the same tenant prevents an item with aliases from being removed from the database. It changes no
   data and usually runs on the update page.
+- `002` adds five facts to `media` for a download: its document kind (`doctype`, one of the fixed
+  kinds), its language (`language`, such as `de_DE`), its revision as text (`revision`) and the dates
+  it is valid from and until (`validfrom`, `validuntil`). NULL means not stated, which every existing
+  file keeps: it stays listed as before. The shop lists a download only in its website's language (or
+  for all languages) and within its validity; the file itself stays reachable at its address. Columns
+  at the end of the table without index; it changes no data and usually runs on the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

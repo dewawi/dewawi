@@ -50,7 +50,7 @@ def run(c):
     check(sql('SELECT GROUP_CONCAT(suppressed ORDER BY parentid) FROM email', 'catalog_full').stdout.strip() == '1,1,0,0,0', 'Backfill preserves released/unsuppressed addresses and isolates tenants')
     check(sql("SELECT COUNT(*) FROM email_suppression WHERE email IN ('released@example.invalid','free@example.invalid')", 'catalog_full').stdout.strip() == '0', 'Backfill does not invent suppression for unsuppressed source rows')
     sql('CREATE DATABASE catalog_fresh'); sql((root/'install/config/structure.sql').read_text(), 'catalog_fresh')
-    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001 upgrade equals entire fresh schema')
+    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001-002 upgrade equals entire fresh schema')
     check(sql("SELECT COUNT(*) FROM permission WHERE mail IS NOT NULL", 'catalog_full').stdout.strip() == '0', '1.2.0/001 grants no mail permission')
     # 038 replaces the column 036 filled from the administrator flag: nobody is an operator until one is designated.
     check('`operator`' not in sql('SHOW CREATE TABLE user', 'catalog_full').stdout and sql('SELECT GROUP_CONCAT(systemoperator ORDER BY id) FROM user', 'catalog_full').stdout.strip() == '0,0,0', '038 makes no administrator an operator')
@@ -128,6 +128,8 @@ def run(c):
             # The released 1.3.0 catalog: an item with numbers and a relation keeps its rows; no generation or alias is invented.
             sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO item (id,catid,shopid,clientid,sku,manufacturersku,gtin) VALUES (11,1,0,7,'A-11','M-11','4006381333931'),(12,1,0,7,'A-12','',NULL);"
                 " INSERT INTO itemrelation (clientid,itemid,relateditemid,type,created) VALUES (7,11,12,'successor','2026-12-25 08:00:00')", name)
+            # A public download and a gallery image of 1.3.0 keep their rows; no kind, language, revision or validity is invented.
+            sql("INSERT INTO media (id,parentid,module,controller,type,title,url,ordering,clientid) VALUES (21,11,'items','item','download','Datenblatt','datenblatt.pdf',1,7),(22,11,'items','item','image','Foto','foto.jpg',1,7)", name)
         check(json.loads(cli(name, 'plan').stdout)['pending'] == ids[len(entries) + done:], 'Upgrade from 1.2.0/%03d plans the rest in order: ' % done + name)
         cli(name, 'apply')
         check(schema(name) == fresh and json.loads(cli(name, 'plan').stdout)['pending'] == [], 'Upgrade from 1.2.0/%03d equals the fresh schema: ' % done + name)
@@ -153,6 +155,8 @@ def run(c):
         if done == 47:
             check(sql("SELECT CONCAT_WS('|', (SELECT GROUP_CONCAT(CONCAT_WS(',', id, sku, manufacturersku, COALESCE(gtin, 'n')) ORDER BY id SEPARATOR ';') FROM item), (SELECT CONCAT_WS(',', itemid, relateditemid, type) FROM itemrelation))", name).stdout.strip()
                   == '11,A-11,M-11,4006381333931;12,A-12,,n|11,12,successor', '1.3.0-1.3.1/001 keeps items and relations unchanged: ' + name)
+            check(sql("SELECT GROUP_CONCAT(CONCAT_WS(',', id, parentid, type, title, url, ordering, clientid, deleted, COALESCE(doctype, 'n'), COALESCE(language, 'n'), COALESCE(revision, 'n'), COALESCE(validfrom, 'n'), COALESCE(validuntil, 'n')) ORDER BY id SEPARATOR ';') FROM media", name).stdout.strip()
+                  == '21,11,download,Datenblatt,datenblatt.pdf,1,7,0,n,n,n,n,n;22,11,image,Foto,foto.jpg,1,7,0,n,n,n,n,n', '1.3.0-1.3.1/002 keeps media rows unchanged and leaves every new fact empty: ' + name)
         if done == 38:
             check(sql("SELECT CONCAT_WS('|', tone, state, instruction, text, basis = REPEAT('b',64), COALESCE(notes, 'none'), COALESCE(previous, 'none')) FROM mailsuggest", name).stdout.strip() == 'short|done|Lieferzeit offen|Guten Tag|1|none|none', 'A suggestion of 1.2.0 keeps its data and gets no notes or earlier version')
         if done == 28:
@@ -326,4 +330,4 @@ def run(c):
     check(not sql('SELECT * FROM email_suppression_state', 'email_invalid').stdout.strip(), 'Failed backfill never enables dispatch')
     check('unresolved_migration' in cli('email_invalid', 'apply', success=False).stderr, 'Failed backfill never retried')
     catalog()
-    print('PASS: real 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)
+    print('PASS: real 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001-002 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)

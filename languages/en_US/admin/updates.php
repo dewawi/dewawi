@@ -55,6 +55,7 @@
     'UPDATES_MIGRATION_ITEM_ARCHIVE_PAGE' => 'Items: shop archive page for products no longer sold',
     'UPDATES_MIGRATION_ITEM_RELATIONS' => 'Items: successors, replacements, alternatives, accessories and spare parts',
     'UPDATES_MIGRATION_ITEM_ALIASES' => 'Items: generation and former designations for search and import',
+    'UPDATES_MIGRATION_MEDIA_DOWNLOAD_FACTS' => 'Downloads: document kind, language, revision and validity',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',
