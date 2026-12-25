@@ -185,7 +185,8 @@ with tempfile.TemporaryDirectory(prefix='dewawi-button-pages-') as directory:
                         check(inventory['modern_buttons'] > 0 and not metrics['legacy'], f'{name}: document actions not migrated: {metrics["legacy"]}')
                     if path in ['/contacts/contact', '/items/item']:
                         check(driver.execute('var b=document.querySelector(".dw-toolbar button[name=delete]");return !!b&&b.querySelector("use").getAttribute("href")==="#dw-icon-delete"&&b.textContent.trim()===arguments[0]', ['Löschen' if locale == 'de_DE' else 'Delete']), f'{name}: standard Delete missing from original controller document')
-                        check(driver.execute('var b=document.querySelector("button[name=apply]");return !!b&&!b.querySelector("svg")&&!b.classList.contains("dw-btn--control")'), f'{name}: excluded apply migrated')
+                        # Apply belongs to the selection opened from a document; the list of its own does not offer it.
+                        check(driver.execute('return !document.querySelector("button[name=apply]")'), f'{name}: apply offered outside the selection')
                         check(driver.execute('var b=document.querySelector("button[name=export]");return !!b&&b.classList.contains("export")&&b.querySelector("use").getAttribute("href")==="#dw-icon-export"'), f'{name}: standard Export missing')
                     urls = sorted({re.search(r'url\(["\']?(.*?)["\']?\)', v['background']).group(1) for v in metrics['legacy'] if v['background'].startswith('url(')})
                     driver.execute('window.fixtureImages=' + json.dumps(urls) + '.map(u=>{var i=new Image();i.src=u;return i});return true')

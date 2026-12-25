@@ -91,6 +91,8 @@ ersten Migration.
   ein mit der Tastatur gewählter Reiter rückt samt Fokusrahmen ganz ins Bild.
 - Shop: Produkt-Feed und strukturierte Produktdaten nennen die GTIN (eigene, sonst die des Herstellers), wenn ihre
   Prüfziffer stimmt, und die Herstellerartikelnummer als MPN. Fehlt ein Wert oder ist er ungültig, bleibt er weg.
+- Artikel- und Kontaktliste: *Übernehmen* erscheint nur noch in der Auswahl, die aus einem Beleg geöffnet wird,
+  und nicht mehr in der Liste selbst, wo es nichts zu übernehmen gab.
 
 ### Fehlerbehebungen
 

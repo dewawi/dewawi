@@ -147,7 +147,8 @@ class Zend_View_Helper_Toolbar extends Zend_View_Helper_Abstract
 		$html = '';
 
 		$html .= '<div class="dw-toolbar__main">';
-		$html .= $this->renderToolbarArea($toolbar, 'actions');
+		// Apply takes the selection into the page that opened the item or contact selection; a list of its own has none.
+		$html .= $this->renderToolbarArea($toolbar, 'actions', ['apply']);
 		$html .= $this->renderToolbarArea($toolbar, 'search');
 		$html .= $this->renderToolbarArea($toolbar, 'meta');
 		$html .= $this->renderToolbarArea($toolbar, $controller);
@@ -159,11 +160,11 @@ class Zend_View_Helper_Toolbar extends Zend_View_Helper_Abstract
 		return $html;
 	}
 
-	protected function renderToolbarArea($toolbar, string $area): string
+	protected function renderToolbarArea($toolbar, string $area, array $skip = []): string
 	{
 		$html = '';
 
-		foreach ($toolbar->getToolbarElements($area) as $name => $element) {
+		foreach (array_diff_key($toolbar->getToolbarElements($area), array_flip($skip)) as $name => $element) {
 			$html .= $name === 'filter' && $this->usesSvgFilters($toolbar)
 				? $toolbar->renderElementWithAttribs($name, ['aria-controls' => $this->getFilterPanelId(), 'aria-expanded' => 'false'])
 				: $toolbar->renderElement($name);
