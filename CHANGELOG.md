@@ -53,6 +53,11 @@ ersten Migration.
   Einkaufspreis bleibt der Preis 0, und die Position bittet unter dem Preis, ihn einzutragen. Umgekehrt übernimmt ein
   Verkaufsbeleg aus einer Bestellung den Verkaufspreis von Artikel oder Option; fehlt er, weist die Position darauf
   hin. Bestehende Belege bleiben unverändert.
+- Einkauf: Eine Anfrage an Lieferanten oder Bestellung lässt sich nicht festschreiben, solange eine Position eines
+  Artikels ohne Einkaufspreis zum Preis 0 steht; die Meldung nennt die Position. Bewusst kostenlose Positionen bleiben
+  möglich: mit Einkaufspreis 0 am Artikel, mit Preis 0 an einem Artikel mit Einkaufspreis, ohne Artikel oder als
+  Option. Wurde am Artikel früher 0 als Einkaufspreis eingegeben, speicherte DEWAWI ihn als *kein Einkaufspreis*;
+  tragen Sie die 0 dann neu ein. Festgeschriebene Belege bleiben unverändert.
 - Produktdaten-Import: Die Vorschau zeigt in der Gruppe *Sichtbarkeit in Shop und Website* jeden Artikel, der durch
   den Import öffentlich wird, nur noch seine Archivseite zeigt oder nicht mehr öffentlich ist, mit altem und neuem
   Zustand. Die Freigabe der Archivseite (`archivepublic`) ist jetzt im Export-Profil *Vollständig* enthalten und

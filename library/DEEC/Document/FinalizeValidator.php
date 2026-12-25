@@ -86,6 +86,16 @@ class DEEC_Document_FinalizeValidator
 		return $option && (Items_Model_DbTable_Itemopt::priceState($option['price']) === 'on_request' || $option['price'] === null || $option['price'] === '' || (float)$option['price'] < 0);
 	}
 
+	// The item of the position itself has no purchase price; options have none of their own.
+	protected function isUncostedItem(int $itemId, string $sku): bool
+	{
+		$clientId = $this->moduleClientId('items');
+		if ($clientId <= 0) return false;
+		$items = new Zend_Db_Table('item');
+		$item = $items->fetchRow($items->select()->where('id = ?', $itemId)->where('clientid = ?', $clientId)->where('deleted = ?', 0));
+		return $item && (string)$item['sku'] === $sku && $item['cost'] === null;
+	}
+
 	// Quotes prepared from a product sizing must never offer the sized item for free by accident.
 	protected function isInquiryQuote(int $quoteId): bool
 	{
@@ -154,6 +164,10 @@ class DEEC_Document_FinalizeValidator
 					$sizedQuote ??= $controller === 'quote' && $this->isInquiryQuote((int)$document['id']);
 					if ($sizedQuote) $errors[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED', $number, $positionId, 'price');
 					else $warnings[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PRICE_MISSING', $number, $positionId, 'price');
+				} elseif ($module === 'purchases' && (int)($row['itemid'] ?? 0) > 0 && $this->isUncostedItem((int)$row['itemid'], (string)($row['sku'] ?? ''))) {
+					// A binding order must not go out at 0 because the item has no purchase price; a purchase price of 0 at the item
+					// or a price deliberately set to 0 at a position of an item with a purchase price stays a free position.
+					$errors[] = $this->positionIssue('DOCUMENT_VALIDATION_POSITION_PURCHASE_PRICE_REQUIRED', $number, $positionId, 'price');
 				} else {
 					$hasZeroPrice = true;
 				}

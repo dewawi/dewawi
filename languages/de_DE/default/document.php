@@ -214,6 +214,7 @@
 	'DOCUMENT_VALIDATION_POSITION_QUANTITY_INVALID' => 'Position %s: Die Menge ist ungültig.',
 	'DOCUMENT_VALIDATION_POSITION_PRICE_MISSING' => 'Position %s: Für diesen Artikel bzw. diese Option ist kein Preis gepflegt. Bitte prüfen Sie, ob die Position wirklich kostenlos angeboten werden soll.',
 	'DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED' => 'Position %s: Für den ausgelegten Artikel bzw. die Option ist kein Preis gepflegt. Bitte tragen Sie einen Preis ein.',
+	'DOCUMENT_VALIDATION_POSITION_PURCHASE_PRICE_REQUIRED' => 'Position %s: Für diesen Artikel ist kein Einkaufspreis gepflegt. Tragen Sie den Preis ein. Ist die Position bewusst kostenlos, pflegen Sie am Artikel den Einkaufspreis 0.',
 	'DOCUMENT_VALIDATION_POSITION_CONFIGURATION' => 'Position %1$s: %2$s',
 	'DOCUMENT_VALIDATION_ZERO_QUANTITY' => 'Mindestens eine Position hat die Menge 0.',
 	'DOCUMENT_VALIDATION_ZERO_PRICE' => 'Mindestens eine Position hat den Einzelpreis 0.',
