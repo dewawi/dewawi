@@ -92,6 +92,12 @@ try { $import->process($book, $mapping, $preview['fingerprint']); } catch (Items
 $check($blocked !== null && in_array('document_publish_send', $blocked, true) && $uses() === [] && $media() === [] && $files($staging) === [], 'A blocked version was not refused: ' . json_encode($blocked));
 $db->update('libraryversion', ['send' => null], ['id = ?' => $sheetVersion]);
 
+// Another account of the tenant signs in between preview and confirmation: its login time is no state of the import.
+$preview = $import->process($book, $mapping);
+$db->update('user', ['logintime' => gmdate('Y-m-d H:i:s')], ['id = ?' => 4104]);
+$probe = $import->process($book, $mapping);
+$check($probe['fingerprint'] === $preview['fingerprint'], 'A login of another account changes the fingerprint');
+
 // A failure after the copy was staged, inside the import's transaction: nothing stays, nothing became public.
 $db->query('CREATE TRIGGER documents_import_failure BEFORE INSERT ON libraryuse FOR EACH ROW BEGIN IF NEW.documentid = ' . $manual . " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'SIMULATED'; END IF; END");
 $preview = $import->process($book, $mapping);

@@ -48,8 +48,6 @@ class Items_Service_WorkbookImport
 		// The documents sheet uses and publishes documents of the library; one instance stages the copies of this import.
 		// An empty sheet (as in a full export without documents) changes nothing and needs no library.
 		$documents = $mapping['document'] !== '' && $rows['document'] ? new Application_Service_DocumentList($this->adapter, $this->clientId) : null;
-		if($documents) array_push($tables, 'libraryuse', 'librarydocument', 'libraryversion', 'libraryfolder', 'libraryplace', 'user', 'permission');
-		$tables = array_values(array_unique($tables));
 		$import = function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear, $existing, $modes, $documents) {
 			// Relation and document writes lock the tenant row before items (Items_Service_ItemRelation): so does the import,
 			// before the state below locks the rows of the items.
@@ -157,7 +155,9 @@ class Items_Service_WorkbookImport
 			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item'], $rows['item']), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'literal' => $literal, 'publications' => Application_Service_DocumentList::publications($documentPlan), 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
 		};
 		try {
-			$result = Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $tables, $import);
+			// The library tables are only checked to be transactional: DocumentList::state() locks and hashes exactly the rows the
+			// plan relies on, while state() locks whole tables of the tenant (all accounts, for instance, whose login time changes).
+			$result = Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $documents ? array_merge($tables, ['libraryuse', 'librarydocument', 'libraryversion', 'libraryfolder', 'libraryplace', 'user', 'permission']) : $tables, $import);
 			// Staged copies become public downloads only after the import's commit; those that cannot be placed are named.
 			if($documents && $result['saved']) $result['unplaced'] = $documents->commit();
 			return $result;
