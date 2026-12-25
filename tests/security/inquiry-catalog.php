@@ -55,7 +55,8 @@ $r = catalogResult($config, $values + ['clientid' => 200, '_selection' => ['elig
 checkCatalog(array_column($r['candidates'], 'itemid') === [1000, 1001], 'Catalog leaked scope, lost duplicate SKU identity or failed numeric commas');
 checkCatalog(!$r['eligible'] && $r['technical']['status'] === 'review_required' && $r['commercial']['status'] === 'review_required', 'Catalog approved a quote');
 checkCatalog(array_keys($r['inputs']) === ['demand', 'material'], 'Contract includes unvalidated future or forged fields');
-checkCatalog($r['candidates'][0]['images'] === [['url' => 'catalog.png', 'title' => 'Public catalog image', 'type' => 'image']], 'Foreign or wrong-type media reached catalog');
+// Only the image of the own tenant, with the download facts every media row carries (empty for an image).
+checkCatalog($r['candidates'][0]['images'] === [['url' => 'catalog.png', 'title' => 'Public catalog image', 'type' => 'image', 'doctype' => null, 'language' => null, 'revision' => null, 'validfrom' => null, 'validuntil' => null]], 'Foreign or wrong-type media reached catalog');
 foreach(['unit_mismatch', 'missing_attribute', 'invalid_attribute', 'ambiguous_attribute'] as $reason) checkCatalog(!empty($r['summary'][$reason]), 'Missing diagnostic: '.$reason);
 checkCatalog($r === catalogResult($config, $values), 'Repeated catalog evaluation is nondeterministic');
 $untrusted = (new Shops_Service_InquirySelection())->evaluate(Shops_Model_FormConfig::normalize($config), $config['_settings'], $values, [['itemid' => 1010]]);
