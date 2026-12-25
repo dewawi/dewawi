@@ -626,6 +626,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 					'price',
 					'lifecycle',
 					'discontinuedate',
+					'purchaseenabled',
+					'salesenabled',
 					'quantity' => new Zend_Db_Expr(
 						'(
 							SELECT COALESCE(SUM(s.quantity), 0)
@@ -671,6 +673,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 
 		foreach ($rows as $row) {
 			$subtitle = [];
+			$values = $row->toArray();
 
 			if ((string)$row->manufacturersku !== '') {
 				$subtitle[] = (string)$row->manufacturersku;
@@ -686,6 +689,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				'quantity' => (string)$row->quantity,
 				'lifecycle' => (string)$row->lifecycle,
 				'discontinuedate' => (string)$row->discontinuedate,
+				'purchaseblocked' => Items_Model_Entity_Item::tradeBlocked($values, 'purchase'),
+				'salesblocked' => Items_Model_Entity_Item::tradeBlocked($values, 'sales'),
 			];
 		}
 

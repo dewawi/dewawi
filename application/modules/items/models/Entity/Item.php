@@ -139,6 +139,15 @@ class Items_Model_Entity_Item
 		}
 	}
 
+	// An explicit block of an item for new purchase or sales positions: only 0 blocks; not set (NULL), 1 or a missing
+	// column allow. Every path that adds a position or cart line reads this rule only here.
+	public static function tradeBlocked(array $item, string $direction): bool
+	{
+		$field = ['purchase' => 'purchaseenabled', 'sales' => 'salesenabled'][$direction] ?? null;
+		if($field === null) throw new InvalidArgumentException('Unknown trade direction');
+		return isset($item[$field]) && (string)$item[$field] === '0';
+	}
+
 	public static function aliasCondition(string $keyword, Zend_Db_Adapter_Abstract $db, array $config): string
 	{
 		if(mb_strlen($keyword) > 255) return '';

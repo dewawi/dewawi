@@ -1931,6 +1931,66 @@
                     "notes": "Letzter Tag, an dem der Sonderpreis gilt; nicht vor specialpricefrom. Leer: ohne Ende. Außerhalb des Zeitraums gilt der Verkaufspreis."
                 },
                 {
+                    "name": "purchaseenabled",
+                    "label": {
+                        "de": "Einkauf freigegeben",
+                        "en": "Purchase allowed"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "0 = für neue Einkaufspositionen gesperrt; leer = erlaubt. Bestehende Belege bleiben unverändert; unabhängig von Status, Bestand und Shopfreigabe."
+                },
+                {
+                    "name": "salesenabled",
+                    "label": {
+                        "de": "Verkauf freigegeben",
+                        "en": "Sale allowed"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "0 = für neue Verkaufspositionen und den Warenkorb gesperrt; leer = erlaubt. Bestehende Belege bleiben unverändert; unabhängig von Status, Bestand und Shopfreigabe."
+                },
+                {
                     "name": "manufacturer",
                     "label": {
                         "de": "Hersteller (Name)",
@@ -3872,6 +3932,8 @@
                 "metadescription",
                 "specialpricefrom",
                 "specialpriceuntil",
+                "purchaseenabled",
+                "salesenabled",
                 "image{n}url",
                 "image{n}title",
                 "image{n}ordering",

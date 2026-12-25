@@ -371,4 +371,11 @@
 	'ITEMS_ALIAS_AMBIGUOUS' => 'This number belongs to several items.',
 	'ITEMS_ALIAS_FORMER' => 'former number %s',
 	'ITEMS_GENERATION' => 'Generation',
+	'ITEMS_TRADE' => 'Purchasing and sales',
+	'ITEMS_PURCHASE_ENABLED' => 'Purchasing',
+	'ITEMS_SALES_ENABLED' => 'Sales',
+	'ITEMS_TRADE_ALLOWED' => 'Allowed',
+	'ITEMS_TRADE_BLOCKED' => 'Blocked',
+	'ITEMS_PURCHASE_BLOCKED' => 'Purchasing blocked',
+	'ITEMS_SALES_BLOCKED' => 'Sales blocked',
 );

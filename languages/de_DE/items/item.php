@@ -369,4 +369,11 @@
 	'ITEMS_ALIAS_AMBIGUOUS' => 'Diese Nummer gehört zu mehreren Artikeln.',
 	'ITEMS_ALIAS_FORMER' => 'frühere Nummer %s',
 	'ITEMS_GENERATION' => 'Generation',
+	'ITEMS_TRADE' => 'Einkauf und Verkauf',
+	'ITEMS_PURCHASE_ENABLED' => 'Einkauf',
+	'ITEMS_SALES_ENABLED' => 'Verkauf',
+	'ITEMS_TRADE_ALLOWED' => 'Erlaubt',
+	'ITEMS_TRADE_BLOCKED' => 'Gesperrt',
+	'ITEMS_PURCHASE_BLOCKED' => 'Einkauf gesperrt',
+	'ITEMS_SALES_BLOCKED' => 'Verkauf gesperrt',
 );

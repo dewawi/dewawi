@@ -270,6 +270,11 @@ contains:
   price (`specialprice`), both included; NULL leaves that side open. Both are NULL for every existing
   item, so every stored special price keeps applying without limit. It changes no data and usually runs
   on the update page.
+- `005` adds `item.purchaseenabled` and `item.salesenabled`, the purchase and sales approval of an
+  item: 0 blocks the item for new purchase or sales positions, NULL (not set, every existing item) and
+  1 allow it. Both are independent of the status, the stock and the shop release, and stored
+  documents keep their positions. It changes no data, so no item becomes blocked, and usually runs on
+  the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

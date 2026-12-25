@@ -124,6 +124,14 @@
 			"de": "Sonderpreis bis",
 			"en": "Special price until"
 		},
+		"items.purchaseenabled": {
+			"de": "Einkauf freigegeben",
+			"en": "Purchase allowed"
+		},
+		"items.salesenabled": {
+			"de": "Verkauf freigegeben",
+			"en": "Sale allowed"
+		},
 		"attributes.sku": {
 			"de": "Artikelnummer des Artikels",
 			"en": "SKU of the item"
@@ -310,6 +318,8 @@
 		"items.specialpricefrom": "Erster Tag, an dem der Sonderpreis gilt. Leer: ohne Beginn.",
 		"items.specialpriceuntil": "Letzter Tag, an dem der Sonderpreis gilt; nicht vor specialpricefrom. Leer: ohne Ende. Außerhalb des Zeitraums gilt der Verkaufspreis.",
 		"items.generation": "Generation oder Modellstand als freier Text, höchstens 64 Zeichen, etwa G2; leer = unbekannt. Ändert weder Artikelnummer noch Baureihe.",
+		"items.purchaseenabled": "0 = für neue Einkaufspositionen gesperrt; leer = erlaubt. Bestehende Belege bleiben unverändert; unabhängig von Status, Bestand und Shopfreigabe.",
+		"items.salesenabled": "0 = für neue Verkaufspositionen und den Warenkorb gesperrt; leer = erlaubt. Bestehende Belege bleiben unverändert; unabhängig von Status, Bestand und Shopfreigabe.",
 		"items.taxid": "Steuersatz des Mandanten. Neue Artikel ohne Angabe erhalten den ersten Steuersatz. Alternativ Spalte tax mit dem Prozentsatz.",
 		"items.currency": "Währungscode des Mandanten, z. B. EUR.",
 		"items.deliverytime": "ID oder Bezeichnung einer Lieferzeit des Mandanten.",

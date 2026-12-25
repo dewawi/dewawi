@@ -385,6 +385,8 @@ class Items_ItemController extends DEEC_Controller_Action
 		// No brand or series is stored as NULL, an empty generation as unknown.
 		foreach(['brandid', 'seriesid'] as $field) if(($values[$field] ?? null) === 0) $values[$field] = null;
 		if(array_key_exists('generation', $values)) $values['generation'] = trim((string)$values['generation']) === '' ? null : trim((string)$values['generation']);
+		// Purchase and sales approval: empty is not set (allowed), 0 an explicit block, 1 explicitly allowed.
+		foreach(['purchaseenabled', 'salesenabled'] as $field) if(array_key_exists($field, $values)) $values[$field] = (string)$values[$field] === '' ? null : (int)$values[$field];
 
 		if(empty($row['parentid'])) {
 			return $values;
@@ -452,6 +454,10 @@ class Items_ItemController extends DEEC_Controller_Action
 
 		if(array_key_exists('generation', $values) && mb_strlen((string)$values['generation']) > 64) {
 			throw new InvalidArgumentException('Invalid item generation');
+		}
+
+		foreach(['purchaseenabled', 'salesenabled'] as $field) {
+			if(array_key_exists($field, $values) && !in_array($values[$field], [null, '', '0', '1', 0, 1], true)) throw new InvalidArgumentException('Invalid item approval');
 		}
 	}
 
@@ -953,6 +959,10 @@ class Items_ItemController extends DEEC_Controller_Action
 				$alias = $aliases[$item['id']];
 				$hint = $alias['type'] === 'sku' ? $this->view->translate('ITEMS_ALIAS_FORMER', [$alias['value']]) : $this->view->translate($aliasTypes[$alias['type']]) . ' ' . $alias['value'];
 				$item['subtitle'] = $hint . ' · ' . $item['subtitle'];
+			}
+			// An explicit purchase or sales block is named while choosing; the documents refuse a new position themselves.
+			foreach (['purchaseblocked' => 'ITEMS_PURCHASE_BLOCKED', 'salesblocked' => 'ITEMS_SALES_BLOCKED'] as $flag => $label) {
+				if ($item[$flag]) $item['subtitle'] = $this->view->translate($label) . ' · ' . $item['subtitle'];
 			}
 			// A status other than active is only a hint while choosing; the item can still be taken over unchanged.
 			$variant = Items_Model_DbTable_Item::lifecycleVariant($item['lifecycle']);

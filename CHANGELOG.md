@@ -77,6 +77,9 @@ ersten Migration eröffnet.
   Eingabe bleibt es bei Shop-Titel bzw. Bezeichnung und Shop-Beschreibung. Überschrift, strukturierte Daten
   und Produkt-Feed behalten Name und Beschreibung des Produkts. Längere Texte als 255 Zeichen werden
   abgelehnt.
+- Artikel: Unter Details › *Einkauf und Verkauf* lässt sich ein Artikel für den Einkauf oder den Verkauf ausdrücklich
+  sperren, unabhängig von Status, Bestand und Shopfreigabe; die Artikelauswahl nennt die Sperre, etwa *Verkauf
+  gesperrt*. Vorhandene Artikel bleiben erlaubt, bestehende Belege unverändert. Auch im Import und Export.
 
 ### Verbesserungen
 
@@ -202,7 +205,7 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Vier Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Fünf Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -211,6 +214,7 @@ Vier Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations
 | 002 | `media.doctype`, `language`, `revision`, `validfrom` und `validuntil` (Dokumentart, Sprache, Revision und Gültigkeit eines Downloads) | keine; die Felder sind leer, vorhandene Downloads bleiben gelistet |
 | 003 | `item.metatitle` und `item.metadescription` (Meta-Titel und Meta-Beschreibung der Produktseite für Suchmaschinen) | keine; beide Spalten leer, die Website leitet Titel und Beschreibung weiter wie bisher ab |
 | 004 | `item.specialpricefrom` und `item.specialpriceuntil` (Zeitraum des Sonderpreises, beide Tage einschließlich) | keine; beide Spalten sind leer, jeder Sonderpreis gilt weiter ohne Zeitraum |
+| 005 | `item.purchaseenabled` und `item.salesenabled` (Einkaufs- und Verkaufsfreigabe eines Artikels; 0 = gesperrt) | keine; die Felder sind leer, kein Artikel wird gesperrt |
 
 - Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
@@ -220,6 +224,8 @@ Vier Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations
   Update-Seite, ohne Tabellenumbau.
 - Upgrade 004: Der Schritt legt nur zwei Spalten ohne Position und Index an und läuft in der Regel über die
   Update-Seite, ohne Tabellenumbau.
+- Upgrade 005: Der Schritt hängt nur zwei Spalten ohne Index an `item` an und läuft in der Regel über die
+  Update-Seite.
 
 ## 1.3.0 – 25.12.2026
 

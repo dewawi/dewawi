@@ -237,6 +237,21 @@ class Items_Form_Item extends DEEC_Form
 			'tab' => 'overview',
 		]);
 
+		// Purchase and sales approval, independent of status, stock and shop release: only an explicit block (0) refuses
+		// the item in new purchase or sales positions; not set (NULL) allows it, as does 1.
+		foreach(['purchaseenabled' => 'ITEMS_PURCHASE_ENABLED', 'salesenabled' => 'ITEMS_SALES_ENABLED'] as $name => $label) {
+			$this->addElement([
+				'name' => $name,
+				'type' => 'select',
+				'label' => $label,
+				'options' => ['' => 'ITEMS_TRADE_ALLOWED', '0' => 'ITEMS_TRADE_BLOCKED'],
+				'format' => ['type' => 'string'],
+				'tab' => 'details',
+				'section' => 'ITEMS_TRADE',
+				'col' => 6,
+			]);
+		}
+
 		$this->addElement([
 			'type' => 'text',
 			'name' => 'quantity',

@@ -254,6 +254,19 @@ try:
            and sql(f"SELECT specialpricefrom, specialpriceuntil FROM item WHERE id = {item}") == "2027-03-01\t2027-03-31", "The special price period was not saved")
     verify(not save(f"/items/item/edit/id/{item}", {"specialpriceuntil": "31.02.2027"})["ok"] and sql(f"SELECT specialpriceuntil FROM item WHERE id = {item}") == "2027-03-31", "An impossible special price date was accepted")
     verify(save(f"/items/item/edit/id/{item}", {"specialpriceuntil": ""})["ok"] and sql(f"SELECT specialpricefrom, specialpriceuntil FROM item WHERE id = {item}") == "2027-03-01\tNULL", "An empty end of the special price is not stored as open")
+    # Purchase and sales approval: not set (NULL) for every item until someone blocks a direction explicitly (0); the
+    # picker names a block; the status and stock stay as they are.
+    approval = lambda: sql(f"SELECT CONCAT_WS(',', IFNULL(purchaseenabled, '-'), IFNULL(salesenabled, '-'), lifecycle) FROM item WHERE id = {item}")
+    before = approval()
+    verify(before.startswith("-,-,"), "A new item has a purchase or sales approval set: " + before)
+    verify(save(f"/items/item/edit/id/{item}", {"salesenabled": "0"})["ok"] and approval() == "-,0," + before.split(",")[2], "The sales block was not saved: " + approval())
+    verify(not save(f"/items/item/edit/id/{item}", {"purchaseenabled": "2"})["ok"] and approval() == "-,0," + before.split(",")[2], "An invalid approval was accepted")
+    sku = sql(f"SELECT sku FROM item WHERE id = {item}")
+    sql(f"UPDATE item SET sku = 'APPROVAL-{item}' WHERE id = {item}")
+    suggested = json.loads(request(f"/items/item/suggest?q=APPROVAL-{item}", ajax=True))["items"]
+    verify(suggested and suggested[0]["subtitle"].startswith("Verkauf gesperrt") and "Einkauf gesperrt" not in suggested[0]["subtitle"], f"The picker does not name the sales block: {suggested}")
+    verify(save(f"/items/item/edit/id/{item}", {"salesenabled": ""})["ok"] and approval() == before, "Clearing the sales block does not return to not set: " + approval())
+    sql(f"UPDATE item SET sku = {json.dumps(sku) if sku != 'NULL' else 'NULL'} WHERE id = {item}")
     verify(sql(f"SELECT brandid, seriesid FROM item WHERE id = {item}") == f"{brand}\t{series}", "Brand or series not stored")
     for values in [{"brandid": str(foreign)}, {"seriesid": "999999"}, {"lifecycle": "retired"}, {"lifecycle": ""}]:
         verify(not save(f"/items/item/edit/id/{item}", values)["ok"], f"Invalid value accepted: {values}")
@@ -908,7 +921,7 @@ try:
             for path in [f"/items/item/edit/id/{item}", "/items/item/index?lifecycle=all", "/admin/brand", f"/admin/brand/edit/id/{brand}"]:
                 driver.navigate(f"http://127.0.0.1:{port}{path}")
                 driver.wait("return document.readyState === 'complete'", 10)
-                state = driver.execute("""var fields = ['lifecycle', 'discontinuedate', 'brandid', 'seriesid'].map(n => document.querySelector('[name=' + n + ']'));
+                state = driver.execute("""var fields = ['lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'generation', 'purchaseenabled', 'salesenabled'].map(n => document.querySelector('[name=' + n + ']'));
                     return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
                         labelled: fields.filter(f => f).every(f => f.labels && f.labels.length > 0 || f.getAttribute('aria-label')),
                         raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText)};""")
@@ -921,6 +934,14 @@ try:
                     if shots:
                         shots.mkdir(parents=True, exist_ok=True)
                         (shots / f"code-hints-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+                    # The purchase and sales approval on the details tab: readable choices inside the page.
+                    driver.execute("var tab = document.querySelector('a.dw-tabs__link[href=\"#tabdetails\"]'); if (tab) tab.click();")
+                    trade = driver.execute("""var f = document.querySelector('[name=purchaseenabled]'); if (!f) return null; f.scrollIntoView({block: 'center'});
+                        var r = f.getBoundingClientRect(), s = document.querySelector('[name=salesenabled]').getBoundingClientRect();
+                        return {visible: !!f.offsetParent, right: Math.max(r.right, s.right), options: [...f.options].map(o => o.textContent.trim()), overflow: document.documentElement.scrollWidth - innerWidth};""")
+                    if shots:
+                        (shots / f"trade-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+                    verify(trade and trade["visible"] and trade["right"] <= width and trade["overflow"] <= 1 and trade["options"] == ["Erlaubt", "Gesperrt"], f"Purchase and sales approval at {width}px: {trade}")
                     if width == 1280:
                         # A real upload from the downloads tab returns to the item page with the new file.
                         driver.execute("""var form = [...document.querySelectorAll('form.media-upload-form')].find(f => f.querySelector('[name=type]').value === 'download');
