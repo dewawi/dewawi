@@ -37,6 +37,13 @@ ersten Migration.
   für eine wieder einlesbare Excel-Datei zu groß, nennt die Meldung kleinere Auswahl, kleineren Inhalt oder CSV-ZIP
   als Ausweg.
 
+### Fehlerbehebungen
+
+- Bilder an Artikeln, Shop-Kategorien und Slides lassen sich wieder hochladen, benennen und löschen. Seit 1.2.0
+  lehnte DEWAWI diese Änderungen mit einer leeren Seite ab (HTTP 405); gespeicherte Dateien werden unverändert nur
+  berechtigt ausgeliefert. Nach dem Hochladen bleibt die Artikelseite geöffnet, statt auf eine Verwaltungsseite zu
+  wechseln.
+
 ## 1.3.0 – 25.12.2026
 
 Release der gemeinsamen Entwicklungslinie (Tag `1.3.0`): Fehlerbehebungen, Sicherheitskorrekturen,

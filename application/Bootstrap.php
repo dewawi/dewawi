@@ -252,6 +252,10 @@ class Bootstrap extends Zend_Application_Bootstrap_Bootstrap
 		$router->addRoute('attachment-file', new Zend_Controller_Router_Route_Regex('files/attachments/(.+)', [
 			'module' => 'contacts', 'controller' => 'attachment', 'action' => 'download',
 		], [1 => 'attachmentPath']));
+		// The gallery of a record changes its media under the same prefix; these actions are no stored files.
+		$router->addRoute('media-action', new Zend_Controller_Router_Route('media/:action/*', [
+			'module' => 'default', 'controller' => 'media',
+		], ['action' => '(?:upload|edit|delete)']));
 	}
 
 	protected function _initFileManagerRoutes()

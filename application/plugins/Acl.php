@@ -23,7 +23,8 @@ class Application_Plugin_Acl extends Zend_Controller_Plugin_Abstract
 			if (!$auth->hasIdentity()) $this->denyAccess($request);
 			return;
 		}
-		if ($request->getModuleName() === 'default' && $request->getControllerName() === 'media' && in_array($request->getActionName(), ['manager', 'delete'], true)) {
+		// The media actions check the rights to their record themselves; the gallery's sorting is no such action.
+		if ($request->getModuleName() === 'default' && $request->getControllerName() === 'media' && in_array($request->getActionName(), ['manager', 'upload', 'edit', 'delete'], true)) {
 			if (!$auth->hasIdentity()) $this->denyAccess($request);
 			return;
 		}

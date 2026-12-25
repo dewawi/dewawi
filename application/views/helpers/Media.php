@@ -126,7 +126,8 @@ class Zend_View_Helper_Media extends Zend_View_Helper_Abstract
 			<input type="hidden" name="parentid" value="<?php echo $parentId; ?>" />
 			<input type="hidden" name="type" value="<?php echo $v->escape($type); ?>" />
 			<input type="hidden" name="path" value="<?php echo $v->escape($path); ?>" />
-			<input type="hidden" name="admin" value="1" />
+			<?php // After the upload the page returns to where it was: an administration page or the record of its module. ?>
+			<?php if ((string)$v->module === 'admin'): ?><input type="hidden" name="admin" value="1" /><?php endif; ?>
 
 			<button type="submit"><?php echo $v->translate('UPLOAD'); ?></button>
 		</form>

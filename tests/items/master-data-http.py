@@ -68,9 +68,12 @@ for name in ["application", "library", "languages", "templates", "js", "css", "i
 for name in ["application.ini", "version.php"]:
     (root / "configs" / name).symlink_to(repository / "configs" / name)
 shutil.copy(repository / "index.php", root / "index.php")
-# The browser loads scripts and styles as files; every other request goes through the real front controller.
+# The browser loads scripts and styles as files; every other request goes through the real front controller, also for
+# stored files under /media/, as the rewrite rules of .htaccess do.
 (root / "router.php").write_text("<?php\n$file = __DIR__ . parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);\n"
-                                 "if (preg_match('#^/(js|css|images|library)/#', $_SERVER['REQUEST_URI']) && is_file($file)) return false;\nrequire __DIR__ . '/index.php';\n")
+                                 "if (preg_match('#^/(js|css|images|library)/#', $_SERVER['REQUEST_URI']) && is_file($file)) return false;\n"
+                                 "$_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = '/index.php';\n$_SERVER['SCRIPT_FILENAME'] = __DIR__ . '/index.php';\n"
+                                 "require __DIR__ . '/index.php';\n")
 (root / "configs/database.ini").write_text("[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\n"
                                            "resources.db.params.username = root\nresources.db.params.password = \"\"\n"
                                            f"resources.db.params.dbname = {DATABASE}\nresources.db.params.charset = utf8mb4\n")
@@ -391,6 +394,72 @@ try:
     customer = int(sql("SELECT MAX(id) FROM contact"))
     sql(f"INSERT INTO quote (quoteid, title, contactid, state, templateid, language, currency, clientid, deleted) VALUES (0, 'Picker Angebot', 9101, 100, 0, 'de_DE', 'EUR', {client_id}, 0)")
     quote = int(sql("SELECT MAX(id) FROM quote"))
+    checks += 1
+
+    # The gallery of an item uploads, renames and deletes its media under /media/, the prefix of the stored files that the
+    # application delivers itself: these changes reach the gallery, and the delivery still only reads, as authorized.
+    def short(number):
+        return f"{str(number)[0]}/{str(number)[1] if len(str(number)) > 1 else '0'}/{number}"
+    folder = short(client_id)
+    def media_form(kind):
+        for form in re.findall(r'<form class="media-upload-form".*?</form>', request(f"/items/item/edit/id/{item}"), re.S):
+            fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form))
+            if fields.get("type") == kind:
+                return re.search(r'action="([^"]+)"', form).group(1), fields
+        raise RuntimeError(f"The item page has no {kind} upload")
+    def fetch(path, method="GET", body=None, cookie=True, headers=None):
+        headers = dict(headers or {}, **({"Cookie": "PHPSESSID=" + session_id} if cookie else {}))
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+        connection.request(method, path, body=body, headers=headers)
+        response = connection.getresponse()
+        result = response.status, response.read(), response.getheader("Location", "")
+        connection.close()
+        return result
+    def upload(url, fields, name, content, token=True):
+        boundary = "dewawi" + os.urandom(8).hex()
+        body = b"".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode() for key, value in fields.items())
+        body += f'--{boundary}\r\nContent-Disposition: form-data; name="media[]"; filename="{name}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + content + f"\r\n--{boundary}--\r\n".encode()
+        status, _, target = fetch(url, "POST", body, headers={"Content-Type": "multipart/form-data; boundary=" + boundary, **({"X-DEWAWI-CSRF": csrf_token} if token else {})})
+        return status, target
+    pictures = lambda: sql(f"SELECT url, title FROM media WHERE parentid = {item} AND module = 'items' AND controller = 'item' AND type = 'image' AND deleted = 0 ORDER BY id")
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    upload_url, fields = media_form("image")
+    verify(upload_url.startswith("/media/upload") and "admin" not in fields, f"The picture upload of the item is not its own: {upload_url} {fields}")
+    status, target = upload(upload_url, fields, "Pumpe K.png", png)
+    verify(status == 302 and target.endswith(f"/items/item/edit/id/{item}"), f"The picture upload did not return to the item: HTTP {status} {target}")
+    verify(pictures() == "Pumpe-K.png\tPumpe K.png" and (root / "media" / folder / "images" / "Pumpe-K.png").read_bytes() == png, "The picture is not in the gallery: " + pictures())
+    picture = int(sql(f"SELECT id FROM media WHERE parentid = {item} AND type = 'image' AND deleted = 0"))
+    verify(save("/media/edit", {"id": str(picture), "title": "Pumpe K 90", "description": "", "target": "", "ordering": "1"})["ok"] and pictures() == "Pumpe-K.png\tPumpe K 90", "The picture title was not saved")
+    stored = f"/media/{folder}/images/Pumpe-K.png"
+    reads = [fetch(stored)[:2], fetch(stored, "HEAD")[:2], fetch(stored, "POST", b"", headers={"X-DEWAWI-CSRF": csrf_token})[0]]
+    verify(reads == [(200, png), (200, b""), 405], f"The stored picture is no longer delivered for reading only: {reads}")
+    # Refused: no token, the view permission only, another tenant's item; protected files stay out of reach.
+    verify(upload(upload_url, {k: v for k, v in fields.items() if k != "_csrf"}, "Ohne Token.png", png, token=False)[0] == 403, "An upload without the token was accepted")
+    sql(f"INSERT INTO item (catid, shopid, title, sku, clientid) VALUES (0, 0, 'Fremd', 'FREMD-1', {client_id + 100})")
+    foreign_item = int(sql("SELECT MAX(id) FROM item"))
+    upload(upload_url, dict(fields, parentid=str(foreign_item)), "Fremd.png", png)
+    sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
+    sql("""UPDATE permission SET items = '{"item":["view"]}'""")
+    try:
+        upload(upload_url, fields, "Nur lesen.png", png)
+        renamed = json.loads(request("/media/edit", {"id": str(picture), "title": "Nur lesen", "description": "", "target": "", "ordering": "1"}, ajax=True, expected=None))
+        refused = request(f"/media/delete/id/{picture}/path/images", {}, ajax=True, expected=403)
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
+        sql("DROP TABLE permission_backup")
+    verify(not renamed["ok"] and pictures() == "Pumpe-K.png\tPumpe K 90" and sql(f"SELECT COUNT(*) FROM media WHERE parentid = {foreign_item}") == "0"
+           and sorted(path.name for path in (root / "media" / folder / "images").iterdir()) == ["Pumpe-K.png"], "A refused change reached the gallery")
+    own_file = root / "files/items" / f"{folder}/{str(item)[0]}/{str(item)[1] if len(str(item)) > 1 else '0'}/{item}" / "notiz.pdf"
+    foreign_file = root / "files/items" / f"{short(client_id + 100)}/{str(foreign_item)[0]}/{str(foreign_item)[1] if len(str(foreign_item)) > 1 else '0'}/{foreign_item}" / "fremd.pdf"
+    private_file = root / "files/library" / folder / "geheim.pdf"
+    for path in [own_file, foreign_file, private_file]:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"%PDF-1.4\n%%EOF\n")
+    relative = lambda path: "/" + str(path.relative_to(root))
+    verify(fetch(relative(own_file))[0] == 200 and fetch(relative(own_file), cookie=False)[0] == 404 and fetch(relative(foreign_file))[0] == 404
+           and fetch(relative(private_file))[0] == 404 and fetch(f"/media/{folder}/../../files/library/{folder}/geheim.pdf")[0] != 200, "A protected file is delivered without the right")
+    deleted = json.loads(request(f"/media/delete/id/{picture}/path/images", {}, ajax=True))
+    verify(deleted["ok"] and pictures() == "" and not (root / "media" / folder / "images" / "Pumpe-K.png").exists(), "The picture was not deleted")
     checks += 1
 
     # A brand or series still used by an item stays; an unused brand can be deleted.
