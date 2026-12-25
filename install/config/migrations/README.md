@@ -297,8 +297,9 @@ contains:
 - `008` adds `item.producerid`, the production partner of an item: a contact of the contact client of
   the item's owner (for a child client its parent), NULL for every existing item. There is no foreign
   key, because contacts of a child client live in its parent; the application accepts only a contact
-  of that client that is not removed. The partner is internal and is in no import, export profile,
-  shop page or feed. It changes no data and usually runs on the update page.
+  of that client that is not removed. The partner is internal: no shop page, feed or AI export holds
+  it and the import does not change it; only the full product data export names it, to users with the
+  right to view contacts. It changes no data and usually runs on the update page.
 - `009` creates the empty tables `itemsupplier` and `supplierterms`. `itemsupplier` names a supplier of
   an item of the same tenant (a contact of the owner's contact client, checked by the application, as
   contacts of a child client live in its parent) with its order number, an optional purchase price,
