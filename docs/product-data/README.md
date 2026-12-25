@@ -93,12 +93,14 @@ fest. Schon in der Entwicklung umgesetzt:
 
 - Archivseite (`archivepublic`) im Profil *Vollständig* und im Import; die Vorschau nennt in der Gruppe *Sichtbarkeit*
   jeden Artikel, der öffentlich wird, nur noch die Archivseite zeigt oder nicht mehr öffentlich ist.
+- Abweichungsmarke: Preise (`price`, `cost`, `specialprice`), die sich um mehr als 10 % ändern oder 0 werden, stehen
+  in der Vorschau zuerst als *Auffällige Preisänderungen*; jede Preisänderung nennt ihre Abweichung in Prozent.
 
 Noch offen:
 
 - Artikelbeziehungen als eigenes Blatt in Import und Export;
 - Medien als eigene Liste und Zuordnung von Unterlagen der Dokumentenverwaltung (E);
-- Abweichungshinweise bei Preisänderungen, Prüfhinweise zur Datenqualität in der Artikelliste;
+- Prüfhinweise zur Datenqualität in der Artikelliste;
 - Shop-Adressänderung in der Vorschau, GTIN-Prüfziffer (F);
 - Mehrsprachigkeit (L13) und neue Felder wie Listenpreis oder Preisgültigkeit (L14), nur nach einer Schemaentscheidung.
 
@@ -125,7 +127,8 @@ Noch offen:
 - **Nie über den Import:** Bestände, Kundengruppenpreise und Unterlagen der Dokumentenverwaltung.
 - **Herstellerpreislisten:** nicht in `price` oder `cost` importieren. `price` ist der eigene Verkaufspreis und `cost`
   der eigene Einkaufspreis; einen Platz für Listenpreise mit Preisstand gibt es noch nicht (L14). Eigene Preise pflegt
-  das Profil „Preise“; die Vorschau zeigt jede Preisänderung in einer eigenen Gruppe.
+  das Profil „Preise“; die Vorschau zeigt jede Preisänderung in einer eigenen Gruppe, auffällige (über 10 % oder 0)
+  zuerst.
 - **Beispiele:** [templates/examples/](templates/examples/) zeigt synthetische Werte. Echte Herstellerdaten,
   Einkaufspreise und Mengen gehören nicht in dieses Verzeichnis.
 

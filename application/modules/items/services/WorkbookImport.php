@@ -9,6 +9,8 @@ class Items_Service_WorkbookImport
 	// Lists an item import changes: 'add' adds and updates the listed entries and keeps the others, 'replace' replaces the list.
 	const MODES = ['attributes', 'options', 'images', 'downloads'];
 	const FINANCIAL = ['price', 'cost', 'specialprice', 'taxid'];
+	// A price change of more than this percentage, or to 0, is listed first as a striking change (PD-03 E5).
+	const DEVIATION = 10;
 	const DETAILS = 500;
 	// References shown by their name in the preview: field => [table, label column].
 	const REFERENCES = ['catid' => ['category', 'title'], 'shopcatid' => ['category', 'title'], 'shopid' => ['shop', 'title'], 'manufacturerid' => ['manufacturer', 'name'], 'brandid' => ['brand', 'name'], 'seriesid' => ['category', 'title'], 'uomid' => ['uom', 'title'], 'warehouseid' => ['warehouse', 'title']];
@@ -266,7 +268,7 @@ class Items_Service_WorkbookImport
 	// and every new or existing item whose public visibility changes (public, archive page only or not public).
 	private function changes(array $items, string $sheet, array $rows): array
 	{
-		$result = ['cleared' => [], 'kept' => [], 'financial' => [], 'other' => [], 'visibility' => [], 'fields' => [], 'count' => ['cleared' => 0, 'kept' => 0, 'financial' => 0, 'other' => 0, 'visibility' => 0]];
+		$result = ['cleared' => [], 'kept' => [], 'deviation' => [], 'financial' => [], 'other' => [], 'visibility' => [], 'fields' => [], 'count' => ['cleared' => 0, 'kept' => 0, 'deviation' => 0, 'financial' => 0, 'other' => 0, 'visibility' => 0]];
 		$lines = array_column($rows, '_line', 'sku');
 		$taxes = array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, 'taxrate'), null, 'id');
 		$names = [];
@@ -298,7 +300,13 @@ class Items_Service_WorkbookImport
 				$cleared = $new === null || $new === '';
 				$result['fields'][$field][$cleared ? 'cleared' : 'changed'] = ($result['fields'][$field][$cleared ? 'cleared' : 'changed'] ?? 0) + 1;
 				if($cleared) $add('cleared', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => '']);
-				else $add(in_array($field, self::FINANCIAL, true) ? 'financial' : 'other', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => $show($field, $new)]);
+				elseif($field === 'taxid' || !in_array($field, self::FINANCIAL, true)) $add($field === 'taxid' ? 'financial' : 'other', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => $show($field, $new)]);
+				else {
+					// Prices name their change in percent of a stored price above 0.
+					$percent = is_numeric($old) && (float)$old > 0 ? ((float)$new - (float)$old) / (float)$old * 100 : null;
+					$striking = (float)$new == 0 || $percent !== null && abs($percent) > self::DEVIATION;
+					$add($striking ? 'deviation' : 'financial', $base + ['field' => $field, 'old' => $show($field, $old), 'new' => $show($field, $new), 'percent' => $percent === null ? null : round($percent, 1)]);
+				}
 			}
 			foreach($plan['empty'] as $field => $column) $result['fields'][$field]['column'] ??= $column;
 			foreach($plan['kept'] as $field => $old) {

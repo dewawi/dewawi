@@ -419,14 +419,21 @@ foreach(['Xls', 'Xlsx'] as $format) {
 	$import->process($book, $map, $preview['fingerprint'], ['price', 'cost']);
 	$item = $stored($sku);
 	checkImport($item['price'] === null && $item['cost'] === null && (int)$item['taxid'] === 1, $format.' chosen clearing: '.json_encode($item));
-	// An explicit 0 is a value and a visible financial change.
+	// An explicit 0 is a value and a striking price change, listed before the other price changes.
 	[$book, $map] = sheetWorkbook(['Artikel' => [$header, [$sku, 'Kälte', 0, 3, null, null]]], $format);
 	$preview = sheetImport($book, $map);
-	$financial = array_map(static fn($entry) => $entry['field'].':'.$entry['old'].'>'.$entry['new'], $preview['changes']['financial']);
-	checkImport($financial === ['price:>0.00', 'cost:>3.00'] && $stored($sku)['price'] === '0.0000' && $stored($sku)['cost'] === '3.0000', $format.' explicit 0: '.json_encode($financial));
+	$changed = static fn(array $entries) => array_map(static fn($entry) => $entry['field'].':'.$entry['old'].'>'.$entry['new'], $entries);
+	checkImport($changed($preview['changes']['deviation']) === ['price:>0.00'] && $changed($preview['changes']['financial']) === ['cost:>3.00'] && $preview['changes']['deviation'][0]['percent'] === null && $stored($sku)['price'] === '0.0000' && $stored($sku)['cost'] === '3.0000', $format.' explicit 0: '.json_encode($preview['changes']));
 	[$book, $map] = sheetWorkbook(['Artikel' => [$header, [$sku, 'Kälte', 9.99, 3, null, null]]], $format);
 	$preview = sheetImport($book, $map);
-	checkImport(array_column($preview['changes']['financial'], 'new', 'field') === ['price' => '9.99'] && $preview['changes']['financial'][0]['old'] === '0.00', $format.' price change preview: '.json_encode($preview['changes']['financial']));
+	checkImport(array_column($preview['changes']['financial'], 'new', 'field') === ['price' => '9.99'] && $preview['changes']['financial'][0]['old'] === '0.00' && !$preview['changes']['deviation'], $format.' price change preview: '.json_encode($preview['changes']['financial']));
+	// More than 10 % is striking, with its percentage of the stored price; a smaller change stays with the others.
+	[$book, $map] = sheetWorkbook(['Artikel' => [$header, [$sku, 'Kälte', 12, 3.1, null, null]]], $format);
+	$preview = $import->process($book, $map);
+	checkImport(array_column($preview['changes']['deviation'], 'percent', 'field') === ['price' => 20.1] && array_column($preview['changes']['financial'], 'percent', 'field') === ['cost' => 3.3] && $preview['changes']['count']['deviation'] === 1 && $preview['changes']['count']['financial'] === 1, $format.' price deviation: '.json_encode($preview['changes']));
+	[$book, $map] = sheetWorkbook(['Artikel' => [$header, [$sku, 'Kälte', 8.5, 0, null, null]]], $format);
+	$preview = $import->process($book, $map);
+	checkImport(array_column($preview['changes']['deviation'], 'percent', 'field') === ['price' => -14.9, 'cost' => -100.0] && !$preview['changes']['financial'] && $stored($sku)['price'] === '9.9900', $format.' falling price or price 0: '.json_encode($preview['changes']));
 }
 // Clearing is chosen per field: only the chosen price field is cleared, unknown or tax choices are ignored, and another
 // choice than the previewed one is refused.
@@ -803,6 +810,8 @@ excelFixture(dirname($socket).'/http-errors.xlsx', 'Xlsx', static function($book
 excelFixture(dirname($socket).'/http-rounding.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', '=10+0.123456'); });
 // Item sheet only, with an empty price cell of the existing item: the stored price is kept unless clearing is chosen.
 excelFixture(dirname($socket).'/http-keep.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', null); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
+// A price of 0 is a striking price change of the preview.
+excelFixture(dirname($socket).'/http-deviation.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'price'], null, 'A3')->fromArray(['000123', '0'], null, 'A4')->removeColumn('C', 4); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // The shop-enabled item ends and shows only its archive page: one entry in the visibility group of the preview.
 $adapter->update('item', ['shopenabled' => 1], ["sku = '000123'", 'clientid = 7']);
 excelFixture(dirname($socket).'/http-visibility.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'lifecycle', 'archivepublic', null, null, null], null, 'A3')->fromArray(['000123', 'discontinued', '1', null, null, null], null, 'A4'); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });

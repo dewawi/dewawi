@@ -43,6 +43,10 @@ ersten Migration.
   entfernt), melden seine Adresse und seine Weiterleitungen künftig *dauerhaft entfernt* (HTTP 410) statt *nicht
   gefunden*. Kommt der Artikel wieder auf die Website, leiten sie erneut auf ihn weiter. Aktive Artikel verhalten
   sich wie bisher.
+- Produktdaten-Import: Die Vorschau nennt bei jeder Preisänderung (Verkaufs-, Einkaufs- und Sonderpreis) die
+  Abweichung in Prozent. Preise, die sich um mehr als 10 % ändern oder 0 werden, stehen zuerst in der geöffneten
+  Gruppe *Auffällige Preisänderungen*, damit eine falsche Preisliste, Währung oder Preiseinheit vor dem Speichern
+  auffällt.
 
 ### Fehlerbehebungen
 

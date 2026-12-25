@@ -235,6 +235,16 @@ def run(socket_path):
             assert '000123' in section and '<td>' + old + '</td>' in section and '<td>' + new + '</td>' in section and 'ITEMS_' not in markup, markup
             result = post({'import_csrf': token, 'step': 'cancel'})
             checks += 1
+        # A price set to 0 is listed first as a striking price change, with the rule; nothing is written by the preview.
+        for locale, title, rule in [('de_DE', 'Auffällige Preisänderungen: 1', 'mehr als 10 %'), ('en_US', 'Striking price changes: 1', 'more than 10 %')]:
+            api = '/item?format=excel&locale=' + locale
+            result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'deviation.xlsx', (work / 'http-deviation.xlsx').read_bytes())])
+            markup = html.unescape(result['html'])
+            assert result['preview'] and result['changes']['count']['deviation'] == 1 and result['changes']['deviation'][0]['field'] == 'price' and result['changes']['deviation'][0]['new'] == '0.00', result
+            section = markup.split('id="excel-deviation" open', 1)[1].split('</details>', 1)[0]
+            assert title in section and rule in section and '000123' in section and 'ITEMS_' not in markup, markup
+            result = post({'import_csrf': token, 'step': 'cancel'})
+            checks += 1
         api = '/item?format=excel&locale=de_DE'
         # Lists are added to by default and the confirmation imports only the reviewed choices: modes and clearing posted
         # with the confirmation, as by a bypassed script, change nothing.

@@ -25,6 +25,8 @@ trait ImportHttpView
 		$translator = new DEEC_Translate($_GET['locale'] ?? 'en_US');
 		$translator->loadModule('items');
 		Zend_Registry::set('DEEC_Translate', $translator);
+		// As the Translate plugin of the application: numbers follow the language.
+		Zend_Registry::set('Zend_Locale', new Zend_Locale($translator->getLocale()));
 	}
 }
 class ItemImportHttp extends Items_ItemController { use ImportHttpView; }
