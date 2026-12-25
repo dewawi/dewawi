@@ -101,7 +101,8 @@
 	$quote = $draft($second['id']);
 	$check(($quote['warnings'] ?? []) === ['price_changed'] && (float)$quote['positions'][0]['price'] === 10350.0 && str_contains((string)$quote['quote']['notes'],'Aktuell: 11.500,00 EUR') && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?',[$second['id']]) === $evidence,'Price change since the inquiry not shown or applied silently');
 
-	// Disabled price display: nothing is documented or summarized and the draft keeps the regular article price.
+	// Disabled price display: nothing is documented or summarized and the draft starts like a position added by hand, with
+	// the special price valid today (9540 below the list price of 10600) and without a note on a displayed price.
 	technicalContext(50,500); $setPrices(); $service->save($adminSite,array_replace($enabled,['output_fields' => []]),$load()['sha256']);
 	$hidden = $compare();
 	$check(!array_filter($hidden['candidates'],fn($c) => array_intersect_key($c,array_flip(['base_price','offer_price','discount_percent','currency']))),'Prices shown although disabled');
@@ -110,7 +111,7 @@
 	$summary = (new Shops_Service_InquirySummary('de_DE',fn($key,$args = []) => $translator->t($key,$args)))->build(json_decode($loadForm($formId)['fields'],true),$data,$db->fetchRow('SELECT * FROM shopinquirydata WHERE id = ?',[$plain['id']]));
 	$check(!str_contains(json_encode($summary,JSON_UNESCAPED_UNICODE),'Angezeigter Preis'),'Summary shows a price that was not displayed');
 	$quote = $draft($plain['id']);
-	$check(!isset($quote['warnings']) && (float)$quote['positions'][0]['price'] === 10600.0 && !str_contains((string)$quote['quote']['notes'],'Öffentlich angezeigter Preis'),'Regular article price changed for an inquiry without displayed price');
+	$check(!isset($quote['warnings']) && (float)$quote['positions'][0]['price'] === 9540.0 && !str_contains((string)$quote['quote']['notes'],'Öffentlich angezeigter Preis'),'Article start price changed for an inquiry without displayed price');
 
 	technicalContext(50,500);
 	$db->delete('pricerule',['id = ?' => $rule]);
