@@ -118,7 +118,7 @@ class Items_Service_WorkbookImport
 			$notices = [];
 			foreach($checks as $type => $check) foreach($check['validation']->notices()['notices'] as $notice) $notices[] = ['sheet' => $mapping[$type]] + $notice;
 			$count = array_sum(array_map(static fn($check) => $check['validation']->notices()['count'], $checks));
-			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item']), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'literal' => $literal, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
+			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item'], $rows['item']), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'literal' => $literal, 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
 		});
 	}
 
@@ -262,10 +262,12 @@ class Items_Service_WorkbookImport
 		return $result;
 	}
 
-	// Preview details of existing items: cleared values, empty cells that kept a stored value, financial and other changes.
-	private function changes(array $items, string $sheet): array
+	// Preview details of existing items: cleared values, empty cells that kept a stored value, financial and other changes,
+	// and every new or existing item whose public visibility changes (public, archive page only or not public).
+	private function changes(array $items, string $sheet, array $rows): array
 	{
-		$result = ['cleared' => [], 'kept' => [], 'financial' => [], 'other' => [], 'fields' => [], 'count' => ['cleared' => 0, 'kept' => 0, 'financial' => 0, 'other' => 0]];
+		$result = ['cleared' => [], 'kept' => [], 'financial' => [], 'other' => [], 'visibility' => [], 'fields' => [], 'count' => ['cleared' => 0, 'kept' => 0, 'financial' => 0, 'other' => 0, 'visibility' => 0]];
+		$lines = array_column($rows, '_line', 'sku');
 		$taxes = array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, 'taxrate'), null, 'id');
 		$names = [];
 		$show = function(string $field, $value) use ($taxes, &$names): string {
@@ -286,6 +288,10 @@ class Items_Service_WorkbookImport
 			if(++$result['count'][$kind] <= self::DETAILS) $result[$kind][] = $entry;
 		};
 		foreach($items as [$item, $data, $media, $listing, $plan]) {
+			// A new item starts with the column defaults; the shop assignment has already normalized the shop release.
+			$before = $item ? self::visibility($item) : '';
+			$after = self::visibility(array_replace($item ?: ['deleted' => 0, 'shopenabled' => 0, 'lifecycle' => 'active', 'archivepublic' => 0], array_intersect_key($data, array_flip(['shopenabled', 'lifecycle', 'archivepublic']))));
+			if($before !== $after && ($before !== '' || $after !== 'hidden')) $add('visibility', ['sheet' => $sheet, 'line' => $plan['line'] ?? $lines[$data['sku']] ?? 0, 'sku' => $data['sku'], 'old' => $before, 'new' => $after]);
 			if(!$plan) continue;
 			$base = ['sheet' => $sheet, 'line' => $plan['line'], 'sku' => $data['sku']];
 			foreach($plan['changes'] as $field => [$old, $new]) {
@@ -302,6 +308,11 @@ class Items_Service_WorkbookImport
 		}
 		ksort($result['fields']);
 		return $result;
+	}
+
+	private static function visibility(array $item): string
+	{
+		return Items_Service_Publication::isPublic($item) ? 'public' : (Items_Service_Publication::isArchivePublic($item) ? 'archive' : 'hidden');
 	}
 
 	// Fields whose empty cells may clear stored values when chosen: media titles, texts, nullable columns and references.

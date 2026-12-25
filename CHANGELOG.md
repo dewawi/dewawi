@@ -21,6 +21,10 @@ ersten Migration.
 - Belege (Positionen): Hat ein Artikel eine andere Währung als der Beleg, zeigt seine Position unter dem Preis einen
   Hinweis, etwa *Preis in USD, Beleg in EUR: wird nicht umgerechnet*. DEWAWI rechnet Preise nicht um; der übernommene
   Preis bleibt unverändert und sollte geprüft werden. Gilt für Verkaufs-, Einkaufs- und Vorgangsbelege.
+- Produktdaten-Import: Die Vorschau zeigt in der Gruppe *Sichtbarkeit in Shop und Website* jeden Artikel, der durch
+  den Import öffentlich wird, nur noch seine Archivseite zeigt oder nicht mehr öffentlich ist, mit altem und neuem
+  Zustand. Die Freigabe der Archivseite (`archivepublic`) ist jetzt im Export-Profil *Vollständig* enthalten und
+  importierbar ([docs/product-data/README.md](docs/product-data/README.md)).
 
 ## 1.3.0 – 25.12.2026
 

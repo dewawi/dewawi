@@ -13,7 +13,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 
 	// Item columns an import never writes, references checked within the tenant (field => [table, column]), name aliases
 	// resolved to such a reference (alias => [field, column]), category path aliases and the item types.
-	const IMPORT_EXCLUDED = ['id', 'clientid', 'parentid', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime', 'deleted', 'archivepublic'];
+	const IMPORT_EXCLUDED = ['id', 'clientid', 'parentid', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime', 'deleted'];
 
 	const IMPORT_REFERENCES = ['catid' => ['category', 'id'], 'shopcatid' => ['category', 'id'], 'shopid' => ['shop', 'id'], 'taxid' => ['taxrate', 'id'], 'uomid' => ['uom', 'id'], 'manufacturerid' => ['manufacturer', 'id'], 'brandid' => ['brand', 'id'], 'seriesid' => ['category', 'id'], 'warehouseid' => ['warehouse', 'id'], 'deliverytime' => ['deliverytime', 'title'], 'deliverytimeoos' => ['deliverytime', 'title']];
 

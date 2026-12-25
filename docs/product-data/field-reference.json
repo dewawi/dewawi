@@ -96,8 +96,7 @@
             "modifiedby",
             "locked",
             "lockedtime",
-            "deleted",
-            "archivepublic"
+            "deleted"
         ],
         "rule": "item columns that an import never writes; a file column of this name is rejected or ignored, the id column only checks the item (see items.id)"
     },
@@ -1755,6 +1754,36 @@
                     "template": true,
                     "example": null,
                     "notes": "Kategorie vom Typ Baureihe des Mandanten. 0 entfernt die Zuordnung."
+                },
+                {
+                    "name": "archivepublic",
+                    "label": {
+                        "de": "Archivseite im Shop veröffentlichen",
+                        "en": "Publish archive page in the shop"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "1 = ein ausgelaufener oder archivierter Artikel mit Shopfreigabe zeigt seine Archivseite (ohne Preis und Warenkorb). Die Vorschau nennt jede Änderung der Sichtbarkeit."
                 },
                 {
                     "name": "manufacturer",
@@ -3481,6 +3510,7 @@
                 "discontinuedate",
                 "brandid",
                 "seriesid",
+                "archivepublic",
                 "image{n}url",
                 "image{n}title",
                 "image{n}ordering",

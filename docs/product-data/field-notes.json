@@ -252,6 +252,7 @@
 		"items.shopid": "Website des Mandanten; 0 = keine. Ohne Website werden Shopkategorie-Spalten ignoriert.",
 		"items.shopcatid": "Shopkategorie derselben Website. Ein Wechsel ändert die Shop-Adresse; die alte wird weitergeleitet.",
 		"items.shopenabled": "Nur zusammen mit einer gültigen Shopzuordnung. Öffentlich sind nur aktive und auslaufende Artikel.",
+		"items.archivepublic": "1 = ein ausgelaufener oder archivierter Artikel mit Shopfreigabe zeigt seine Archivseite (ohne Preis und Warenkorb). Die Vorschau nennt jede Änderung der Sichtbarkeit.",
 		"items.lifecycle": "Produktstatus. Leer bei neuem Artikel = active; leer bei bestehendem Artikel = Fehler. Jede Änderung wird im Statusprotokoll vermerkt (Quelle Import).",
 		"items.discontinuedate": "Geplantes oder tatsächliches Auslaufdatum; unabhängig vom Status.",
 		"items.brandid": "Marke des Mandanten (Administration › Stammdaten › Marken), getrennt vom Hersteller. 0 entfernt die Zuordnung.",

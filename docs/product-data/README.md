@@ -69,7 +69,8 @@ Veröffentlicht ist 1.3.0; was 1.2.2 noch anders machte, steht am Ende von Absch
     Spalten.
 - **Nur in DEWAWI, nicht über Import oder Export:**
   - Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil) auf der Artikelseite;
-  - die Archivseite ausgelaufener Artikel (`archivepublic`) über die Sammelbearbeitung;
+  - in 1.3.0 die Archivseite ausgelaufener Artikel (`archivepublic`), nur über die Sammelbearbeitung (für 1.3.1 siehe
+    unten);
   - Lagerbestand, Tags und Statushistorie;
   - Unterlagen der Dokumentenverwaltung (Datenblätter als Artikel-Downloads gehen über `media{n}url`);
   - Kundengruppen- und Staffelpreise.
@@ -83,16 +84,20 @@ Veröffentlicht ist 1.3.0; was 1.2.2 noch anders machte, steht am Ende von Absch
   waren.
 - Artikel-Downloads erschienen nicht auf der Shop-Artikelseite.
 
-Feldreferenz und Vorlagen gelten für 1.3.0.
+Feldreferenz und Vorlagen entsprechen dem Entwicklungsstand; neu gegenüber 1.3.0 ist die Spalte `archivepublic`.
 
 ### 2. In Arbeit für 1.3.1 (PIM-131, nicht zugesagt)
 
 Reihenfolge, Umfang und Termin legt die Koordination fest. Was davon erscheint, steht erst mit der jeweiligen Version
-fest:
+fest. Schon in der Entwicklung umgesetzt:
+
+- Archivseite (`archivepublic`) im Profil *Vollständig* und im Import; die Vorschau nennt in der Gruppe *Sichtbarkeit*
+  jeden Artikel, der öffentlich wird, nur noch die Archivseite zeigt oder nicht mehr öffentlich ist.
+
+Noch offen:
 
 - Artikelbeziehungen als eigenes Blatt in Import und Export;
 - Medien als eigene Liste und Zuordnung von Unterlagen der Dokumentenverwaltung (E);
-- in der Vorschau: Artikel, die öffentlich werden oder es nicht mehr sind; die Archivseite im Export;
 - Abweichungshinweise bei Preisänderungen, Prüfhinweise zur Datenqualität in der Artikelliste;
 - Shop-Adressänderung in der Vorschau, GTIN-Prüfziffer (F);
 - Mehrsprachigkeit (L13) und neue Felder wie Listenpreis oder Preisgültigkeit (L14), nur nach einer Schemaentscheidung.
@@ -205,6 +210,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Mehrfachzuordnung | – (nur Tags) | – | – | nicht implementiert | |
 | Tags | `tag`, `tagentity` | – | DB-Export, Liste (Titel) | nur Export | |
 | Shopfreigabe | `item.shopenabled` | ja, nur mit gültiger Zuordnung | DB-Export | vollständig | öffentliche Sichtbarkeit zusätzlich nur aktiv/auslaufend |
+| Archivseite | `item.archivepublic` | ab 1.3.1: ja, `0`/`1` | Profil *Vollständig*, DB-Export | vollständig | nur ausgelaufene/archivierte Artikel mit Shopfreigabe; Vorschau nennt jede Änderung der Sichtbarkeit |
 | Slug | `slug` (je Website, Elternteil = Shopkategorie) | beim ersten Shopbezug aus der SKU angelegt, vorhandener bleibt; nicht setzbar | DB-Export (roh) | teilweise | Weiterleitungen (`slugredirect`) nicht exportiert |
 | Marktplätze (eBay) | `ebaylisting` | eBay-Spalten (`ebayuserid`, `ebaycategory1/2`, `ebaystorecategory1/2`) | DB-Export | teilweise | |
 | Feed | abgeleitet: `sku`, `title`, `description`, Link, erstes Bild, `price` | – | Feed `/products-<lang>.xml` (nur mit Bild und Shopkategorie) | nur Export | kein Datenaustauschformat |

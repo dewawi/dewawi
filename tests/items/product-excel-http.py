@@ -225,6 +225,17 @@ def run(socket_path):
                 result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'keep.xlsx', (work / 'http-keep.xlsx').read_bytes())])
                 assert result['preview']['unchangedItems'] == 1 and not result['changes']['count']['kept'] and not result['changes']['count']['cleared'], result
                 checks += 1
+        # A change of the public visibility is listed with the old and new state; the preview writes nothing.
+        for locale, old, new in [('de_DE', 'öffentlich', 'nur Archivseite'), ('en_US', 'public', 'archive page only')]:
+            api = '/item?format=excel&locale=' + locale
+            result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'visibility.xlsx', (work / 'http-visibility.xlsx').read_bytes())])
+            markup = html.unescape(result['html'])
+            assert result['preview'] and result['changes']['count']['visibility'] == 1 and result['changes']['visibility'][0]['sku'] == '000123' and [result['changes']['visibility'][0][k] for k in ('old', 'new')] == ['public', 'archive'], result
+            section = markup.split('id="excel-visibility"', 1)[1].split('</details>', 1)[0]
+            assert '000123' in section and '<td>' + old + '</td>' in section and '<td>' + new + '</td>' in section and 'ITEMS_' not in markup, markup
+            result = post({'import_csrf': token, 'step': 'cancel'})
+            checks += 1
+        api = '/item?format=excel&locale=de_DE'
         # Lists are added to by default and the confirmation imports only the reviewed choices: modes and clearing posted
         # with the confirmation, as by a bypassed script, change nothing.
         result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'modes.xlsx', (work / 'http-workbook.xlsx').read_bytes())])

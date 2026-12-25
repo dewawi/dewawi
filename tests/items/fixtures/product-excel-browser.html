@@ -64,6 +64,9 @@
  clear.checked=true;const previewValues=Object.fromEntries(new FormData(clear.form));previewValues.step='preview';
  result=await post(previewValues);doc=await display(result.html);
  check(!!result.clear&&!!doc.querySelector('#excel-cleared[open]')&&doc.querySelector('input[name="clear[]"]').checked&&!overflow(doc),'chosen clearing previewed');
+ result=await post({step:'upload',import_csrf:result.token},await fixture('http-visibility.xlsx'));doc=await display(result.html);
+ const visibility=doc.querySelector('#excel-visibility');
+ check(!!visibility&&visibility.open&&visibility.querySelector('tbody tr').textContent.includes('000123')&&!overflow(doc)&&!doc.body.textContent.includes('ITEMS_'),'visibility changes listed and open without overflow at '+width);
  } catch(error) { failures.push(String(error)); }
  document.getElementById('metrics').textContent=JSON.stringify({checks,failures});
 })();

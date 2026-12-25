@@ -524,6 +524,21 @@ foreach(['brand' => ['brand', ['name' => 'Renamed brand'], 1, ['name' => 'Own br
 $import->process($book, $map, $preview['fingerprint']);
 $log = $adapter->fetchAll('SELECT clientid, itemid, previous, lifecycle, source FROM itemlifecyclelog WHERE itemid = ?', [$statusId]);
 checkImport($adapter->fetchRow('SELECT lifecycle, brandid, seriesid FROM item WHERE id = ?', [$statusId]) === ['lifecycle' => 'phasing_out', 'brandid' => '1', 'seriesid' => '301'] && $log === [['clientid' => '7', 'itemid' => (string)$statusId, 'previous' => 'active', 'lifecycle' => 'phasing_out', 'source' => 'import']], 'Confirmed status workbook: '.json_encode($log));
+// A status or archive page change that changes the public visibility is listed in its own group, new and existing items
+// alike; a flag that changes nothing visible stays an ordinary change. Invalid archive page values are refused.
+$adapter->update('item', ['shopenabled' => 1], ['id = ?' => $statusId]);
+$visibility = static function(array $rows) use ($import): array {
+	[$book, $map] = sheetWorkbook(['Artikel' => array_merge([['sku', 'lifecycle', 'archivepublic']], $rows)]);
+	$before = productSnapshot();
+	$preview = $import->process($book, $map);
+	checkImport(productSnapshot() === $before, 'Visibility preview wrote data');
+	return [$preview['changes']['count']['visibility'], array_map(static fn($row) => [$row['line'], $row['sku'], $row['old'], $row['new']], $preview['changes']['visibility']), array_column($preview['changes']['other'], 'field')];
+};
+checkImport($visibility([['NEW-NUM', 'discontinued', '1'], ['KEEP-Xls', '', '1']]) === [1, [[2, 'NEW-NUM', 'public', 'archive']], ['lifecycle', 'archivepublic', 'archivepublic']], 'Visibility preview to the archive page: '.json_encode($visibility([['NEW-NUM', 'discontinued', '1'], ['KEEP-Xls', '', '1']])));
+checkImport($visibility([['NEW-NUM', 'archived', '0']])[1] === [[2, 'NEW-NUM', 'public', 'hidden']] && $visibility([['NEW-NUM', 'active', '']])[0] === 0, 'Visibility preview to hidden or unchanged');
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'archivepublic'], ['NEW-NUM', '2'], ['KEEP-Xls', 'ja']]]);
+checkImport($reasonsOf($book, $map) === ['NEW-NUM:archivepublic:integer', 'KEEP-Xls:archivepublic:integer'], 'Archive page values: '.json_encode($reasonsOf($book, $map)));
+$adapter->update('item', ['shopenabled' => 0], ['id = ?' => $statusId]);
 // An unknown status is rejected; an empty status cell keeps the stored status.
 [$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'lifecycle'], ['NEW-NUM', 'retired'], ['KEEP-Xls', '']]]);
 checkImport($reasonsOf($book, $map) === ['NEW-NUM:lifecycle:lifecycle_invalid'], 'Workbook status check: '.json_encode($reasonsOf($book, $map)));
@@ -788,4 +803,7 @@ excelFixture(dirname($socket).'/http-errors.xlsx', 'Xlsx', static function($book
 excelFixture(dirname($socket).'/http-rounding.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', '=10+0.123456'); });
 // Item sheet only, with an empty price cell of the existing item: the stored price is kept unless clearing is chosen.
 excelFixture(dirname($socket).'/http-keep.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', null); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
+// The shop-enabled item ends and shows only its archive page: one entry in the visibility group of the preview.
+$adapter->update('item', ['shopenabled' => 1], ["sku = '000123'", 'clientid = 7']);
+excelFixture(dirname($socket).'/http-visibility.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'lifecycle', 'archivepublic', null, null, null], null, 'A3')->fromArray(['000123', 'discontinued', '1', null, null, null], null, 'A4'); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 echo "PASS: $checks Excel workbook preview, atomicity, identity, replacement, tenant and load checks (+ $csvChecks product and $attributeChecks attribute checks)\n";
