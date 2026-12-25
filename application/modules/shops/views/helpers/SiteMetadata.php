@@ -193,6 +193,18 @@ class Zend_View_Helper_SiteMetadata extends Zend_View_Helper_Abstract
 		return '';
 	}
 
+	// Search engine title and description of a product page: its meta title and meta description if maintained, otherwise
+	// the public name and the product description. Heading, structured data and feed keep the name and description.
+	public function productMetaTitle(array $item): string
+	{
+		return $this->cleanText((string)($item['metatitle'] ?? '')) ?: $this->productTitle($item);
+	}
+
+	public function productMetaDescription(array $item): string
+	{
+		return $this->cleanText((string)($item['metadescription'] ?? '')) ?: $this->productDescription($item);
+	}
+
 	// The name a product is sold under on the website: its shop title if maintained, otherwise its title. Internal masks and
 	// documents keep the title.
 	public function productTitle(array|object $item): string

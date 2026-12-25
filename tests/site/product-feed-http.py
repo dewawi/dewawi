@@ -204,6 +204,25 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
     check(re.search(r'<h1>\s*Chiller 9 kW\s*</h1>', body) and product.get('name') == 'Chiller 9 kW', 'Blank shop title did not fall back to the title')
     check('Marke:' not in body and 'Baureihe:' not in body and 'Foreign Brand' not in body and 'Serie Inaktiv' not in body and 'brand' not in product
           and 'inactive-series.pdf' not in body, 'Foreign brand, inactive series or its download shown')
+    # A maintained meta title and description are the page's search engine texts; heading and structured data keep the name.
+    site.sql("UPDATE item SET metatitle = '  Chiller 9 kW & Zubehör   kaufen ', metadescription = 'Leise Kälte \"für\" Labore' WHERE id = 22")
+    status, body = public(site, '/chillers/chiller-9')
+    if status == 404:
+        status, body = public(site, '/chiller-9')
+    product = next((data for data in (json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)) if data.get('@type') == 'Product'), {})
+    title = re.search(r'<title>(.*?)</title>', body, re.S)
+    metas = {name: re.search(r'<meta ' + name + r' content="([^"]*)"', body) for name in [r'name="description"', r'property="og:description"', r'property="og:title"']}
+    check(status == 200 and title and title.group(1).startswith('Chiller 9 kW &amp; Zubehör kaufen') and metas['property="og:title"'] and metas['property="og:title"'].group(1).startswith('Chiller 9 kW &amp; Zubehör kaufen')
+          and all(metas[name] and metas[name].group(1) == 'Leise Kälte &quot;für&quot; Labore' for name in [r'name="description"', r'property="og:description"']),
+          'Meta title or description not used: %s %s' % (title.group(1) if title else None, {k: v.group(1) if v else None for k, v in metas.items()}))
+    check(re.search(r'<h1>\s*Chiller 9 kW\s*</h1>', body) and product.get('name') == 'Chiller 9 kW' and product.get('description') != 'Leise Kälte "für" Labore',
+          'Meta title or description replaced the heading or the structured data: %s' % product)
+    site.sql("UPDATE item SET metatitle = '   ', metadescription = NULL WHERE id = 22")
+    status, body = public(site, '/chillers/chiller-9')
+    if status == 404:
+        status, body = public(site, '/chiller-9')
+    title = re.search(r'<title>(.*?)</title>', body, re.S)
+    check(status == 200 and title and title.group(1).startswith('Chiller 9 kW') and 'kaufen' not in body, 'Blank meta title did not fall back to the name: %s' % (title.group(1) if title else None))
     # Names are text: escaped on the page, plain in the structured data.
     status, body = public(site, '/chillers/chiller-manual')
     if status == 404:

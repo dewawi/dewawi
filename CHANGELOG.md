@@ -62,6 +62,11 @@ ersten Migration eröffnet.
   der Prüfhinweis *Verkaufspreis unter Einkaufspreis*; ohne Bearbeiten sind sie schreibgeschützt, und weder Speichern
   noch Import ändern sie. Bestehende Benutzer behalten, was sie bisher sehen, bis das Recht erstmals gesetzt wird;
   neue Benutzer erhalten es nicht. Die Preise in Einkaufsbelegen regelt weiter das Recht für Einkaufsbelege.
+- Artikel › Shop: Shop-Titel, Meta-Titel und Meta-Beschreibung sind im Reiter *Shop* pflegbar. Meta-Titel
+  und Meta-Beschreibung bestimmen Seitentitel und Beschreibung der Produktseite in Suchmaschinen; ohne
+  Eingabe bleibt es bei Shop-Titel bzw. Bezeichnung und Shop-Beschreibung. Überschrift, strukturierte Daten
+  und Produkt-Feed behalten Name und Beschreibung des Produkts. Längere Texte als 255 Zeichen werden
+  abgelehnt.
 
 ### Verbesserungen
 

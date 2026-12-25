@@ -27,6 +27,8 @@ class Items_Model_Entity_Item
 		'shopdescription',
 		'shopdescriptionshort',
 		'shopdescriptionmini',
+		'metatitle',
+		'metadescription',
 	];
 
 	// The purchase data of an item, shown and changed only with DEEC_Permission::purchasePrices().

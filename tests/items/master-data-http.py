@@ -255,6 +255,15 @@ try:
     verify(sql(f"SELECT brandid, seriesid, lifecycle FROM item WHERE id = {item}") == f"{brand}\t{series}\tactive", "A rejected value changed the item")
     verify(save(f"/items/item/edit/id/{item}", {"lifecycle": "phasing_out", "discontinuedate": "30.06.2027"})["ok"], "Status and end date were not saved")
     verify(sql(f"SELECT lifecycle, discontinuedate FROM item WHERE id = {item}") == "phasing_out\t2027-06-30", "Status or end date not stored")
+    # Shop title and search engine texts are in the Shop tab; they fit their 255 character columns, longer input is refused.
+    for field in ["shoptitle", "metatitle", "metadescription"]:
+        verify(f'name="{field}"' in edit, f"Item form lacks {field}")
+    verify("ITEMS_SHOP_TITLE" not in edit and "ITEMS_META_" not in edit, "Item form shows raw shop text keys")
+    verify(save(f"/items/item/edit/id/{item}", {"shoptitle": "Kälte & Co", "metatitle": "Ä" * 255, "metadescription": "Leise Kälte"})["ok"], "Shop title or meta texts were not saved")
+    for field in ["shoptitle", "metatitle", "metadescription"]:
+        verify(not save(f"/items/item/edit/id/{item}", {field: "x" * 256})["ok"], f"Too long {field} accepted")
+    verify(sql(f"SELECT shoptitle, CHAR_LENGTH(metatitle), metadescription FROM item WHERE id = {item}") == "Kälte & Co\t255\tLeise Kälte", "Shop title or meta texts not stored as given")
+    checks += 1
     verify(save(f"/items/item/edit/id/{item}", {"title": "Unrelated"})["ok"], "Unrelated edit failed")
     verify(save(f"/items/item/edit/id/{item}", {"lifecycle": "archived"})["ok"], "Archiving failed")
     log = sql(f"SELECT clientid, previous, lifecycle, source FROM itemlifecyclelog WHERE itemid = {item} ORDER BY id")

@@ -442,6 +442,13 @@ class Items_ItemController extends DEEC_Controller_Action
 			throw new InvalidArgumentException('Invalid item type');
 		}
 
+		// Shop title and search engine texts fit their columns (255 characters); longer input is refused, not cut.
+		foreach(['shoptitle', 'metatitle', 'metadescription'] as $field) {
+			if(array_key_exists($field, $values) && $values[$field] !== null && (!is_string($values[$field]) || mb_strlen($values[$field]) > 255)) {
+				throw new InvalidArgumentException('Invalid item text length');
+			}
+		}
+
 		if(array_key_exists('lifecycle', $values) && (string)$values['lifecycle'] !== (string)($row['lifecycle'] ?? '')
 			&& !in_array($values['lifecycle'], Items_Model_DbTable_Item::LIFECYCLES, true)) {
 			throw new InvalidArgumentException('Invalid item lifecycle');

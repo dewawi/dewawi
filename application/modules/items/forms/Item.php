@@ -520,6 +520,11 @@ class Items_Form_Item extends DEEC_Form
 		]);
 
 		$this->addElement([
+			'name' => 'shoptitle', 'type' => 'text', 'label' => 'ITEMS_SHOP_TITLE', 'description' => 'ITEMS_SHOP_TITLE_INFO',
+			'format' => ['type' => 'string'], 'attribs' => ['maxlength' => 255], 'tab' => 'shop', 'col' => 12,
+		]);
+
+		$this->addElement([
 			'name' => 'shopdescription',
 			'type' => 'textarea',
 			'label' => 'ITEMS_SHOP_DESCRIPTION',
@@ -568,6 +573,16 @@ class Items_Form_Item extends DEEC_Form
 				'class' => 'editor',
 			],
 			'tab' => 'shop',
+		]);
+
+		$this->addElement([
+			'name' => 'metatitle', 'type' => 'text', 'label' => 'ITEMS_META_TITLE', 'description' => 'ITEMS_META_TITLE_INFO',
+			'format' => ['type' => 'string'], 'attribs' => ['maxlength' => 255], 'tab' => 'shop', 'col' => 12,
+		]);
+
+		$this->addElement([
+			'name' => 'metadescription', 'type' => 'textarea', 'label' => 'ITEMS_META_DESCRIPTION', 'description' => 'ITEMS_META_DESCRIPTION_INFO',
+			'format' => ['type' => 'string'], 'attribs' => ['rows' => 3, 'cols' => 75, 'maxlength' => 255], 'tab' => 'shop', 'col' => 12,
 		]);
 	}
 

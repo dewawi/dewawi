@@ -14,8 +14,8 @@ $contentHasH1 = preg_match('/<h1\b/i', $description) === 1;
 $this->title = $itemTitle;
 $metaDescription = $this->SiteMetadata()->productDescription($item);
 $seo = $this->SiteMetadata([
-	'title' => $itemTitle,
-	'description' => $metaDescription,
+	'title' => $this->SiteMetadata()->productMetaTitle($item),
+	'description' => $this->SiteMetadata()->productMetaDescription($item),
 	'type' => 'product',
 	'imageDirectory' => $previewImage ? 'images' : null,
 	'image' => $previewImage['url'] ?? null,
