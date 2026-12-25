@@ -148,6 +148,8 @@ class Items_Service_WorkbookImport
 				$this->options->saveImport($options, $resolved, self::listMode($modes['options']));
 				if($relations) (new Items_Service_RelationImport($this->adapter, $this->clientId))->save($relations, $resolved);
 				if($documents) $documents->save($documentPlan, $resolved);
+				// The log names the uploaded file (SHA-256 and format; without an upload the read workbook) and the items of the file.
+				if(Items_Service_ImportLog::changed($summary)) (new Items_Service_ImportLog($this->adapter, $this->clientId))->write($workbook['source'] ?? ['sha256' => $workbook['sha256'], 'format' => ''], $mapping, $modes, $summary, array_merge(array_column($identities, 'id'), array_values($resolved)));
 			}
 			$notices = [];
 			foreach($checks as $type => $check) foreach($check['validation']->notices()['notices'] as $notice) $notices[] = ['sheet' => $mapping[$type]] + $notice;
@@ -155,9 +157,9 @@ class Items_Service_WorkbookImport
 			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item'], $rows['item']), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'literal' => $literal, 'publications' => Application_Service_DocumentList::publications($documentPlan), 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
 		};
 		try {
-			// The library tables are only checked to be transactional: DocumentList::state() locks and hashes exactly the rows the
+			// The log and library tables are only checked to be transactional: DocumentList::state() locks and hashes exactly the rows the
 			// plan relies on, while state() locks whole tables of the tenant (all accounts, for instance, whose login time changes).
-			$result = Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $documents ? array_merge($tables, ['libraryuse', 'librarydocument', 'libraryversion', 'libraryfolder', 'libraryplace', 'user', 'permission']) : $tables, $import);
+			$result = Items_Service_CsvImport::transaction($this->adapter, $this->clientId, array_merge($tables, ['productimportlog', 'productimportitem'], $documents ? ['libraryuse', 'librarydocument', 'libraryversion', 'libraryfolder', 'libraryplace', 'user', 'permission'] : []), $import);
 			// Staged copies become public downloads only after the import's commit; those that cannot be placed are named.
 			if($documents && $result['saved']) $result['unplaced'] = $documents->commit();
 			return $result;

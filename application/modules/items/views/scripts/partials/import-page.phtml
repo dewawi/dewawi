@@ -242,6 +242,7 @@ jQuery(function($) {
 	<div class="dw-toolbar__main"><?php if($another): ?><button class="dw-btn" type="submit" name="submit"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button><?php else: echo $this->FormField($this->form->getElement('submit')); endif; ?></div>
 </form>
 <?php if($another): ?></details><?php endif; ?>
+<?php if($this->importLog !== null) echo $this->partial('partials/import-log.phtml', ['log' => $this->importLog]); ?>
 <?php if($area === null && $this->exportCategories !== null): ?>
 <section class="dw-filter-card" aria-labelledby="product-export">
 	<h2 class="dw-filter-card__title" id="product-export"><?php echo $this->translate('ITEMS_EXPORT_TITLE'); ?></h2>

@@ -16,6 +16,16 @@ class Items_Service_ImportPage
 
 	public function run(): void
 	{
+		$this->step();
+		// The latest imports of the tenant, also right after this one; none after a failed import (possibly of the database).
+		$view = $this->controller->view;
+		if($view->importError === 'ITEMS_EXCEL_FAILED') return;
+		$items = new Items_Model_DbTable_Item();
+		$view->importLog = (new Items_Service_ImportLog($items->getAdapter(), $items->getClientId()))->recent((int)Zend_Registry::get('Client')['id']);
+	}
+
+	private function step(): void
+	{
 		$view = $this->controller->view;
 		$view->importArea = $this->area;
 		$view->form = $form = $this->area === null ? new Items_Form_WorkbookImport() : new Items_Form_Import();

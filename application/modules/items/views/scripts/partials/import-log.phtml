@@ -1,0 +1,21 @@
+<?php
+// The latest confirmed imports of the tenant that changed something: time, account, areas and file format, the number of
+// items of the file and the writing counters. Accounts of other clients (of a parent sharing its items) stay unnamed.
+$changes = array_filter(Items_Service_ImportLog::CHANGES, static fn(string $key): bool => !str_starts_with($key, 'emptied'));
+?>
+<details id="import-log">
+	<summary><?php echo $this->escape($this->translate('ITEMS_IMPORT_LOG', [count($this->log)])); ?></summary>
+	<?php if(!$this->log): ?><p><?php echo $this->translate('ITEMS_IMPORT_LOG_EMPTY'); ?></p><?php else: ?>
+	<p><small><?php echo $this->escape($this->translate('ITEMS_IMPORT_LOG_HINT', [Items_Service_ImportLog::RECENT])); ?></small></p>
+	<ul>
+	<?php foreach($this->log as $entry):
+		$areas = implode(', ', array_map(fn(string $area): string => $this->translate('ITEMS_EXCEL_AREA_'.$area), $entry['areas'])).($entry['format'] !== '' ? ' ('.strtoupper($entry['format']).')' : '');
+		$counts = [];
+		foreach($changes as $key) if((int)($entry['counts'][$key] ?? 0) > 0) $counts[] = (int)$entry['counts'][$key].' '.$this->translate('ITEMS_EXCEL_COUNT_'.$key); ?>
+		<li><strong><?php echo $this->escape(date('d.m.Y H:i', strtotime($entry['created']))); ?></strong> · <?php echo $this->escape($entry['name'] ?? $this->translate('ITEMS_IMPORT_LOG_OTHER_USER')); ?>
+			· <?php echo $this->escape($areas); ?> · <?php echo $this->escape($this->translate('ITEMS_IMPORT_LOG_ITEMS', [(int)$entry['items']])); ?>
+			<br><small><?php echo $this->escape($counts ? implode('; ', $counts) : $this->translate('ITEMS_IMPORT_LOG_LISTS')); ?></small></li>
+	<?php endforeach; ?>
+	</ul>
+	<?php endif; ?>
+</details>

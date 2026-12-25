@@ -43,8 +43,9 @@ def run(opener, base, get, post, socket_path):
         report = result['report']
         # Each row has exactly one error: a malformed SKU, or else the dangerous price value.
         assert report['complete'] and report['total'] == 130 and report['checked'] == 130 and report['affected'] == 130 and report['errorCount'] == 130 and report['saved'] == 0, {key: value for key, value in report.items() if key not in ('errors', 'groups')}
-        assert len(report['errors']) == 100 and result['html'].count('<li>') == 100, 'HTML report is unbounded'
+        # The report section only: the list of the latest imports follows it on the page.
         report_html = result['html'].split('</section>', 1)[0]
+        assert len(report['errors']) == 100 and report_html.count('<li>') == 100, 'HTML report is unbounded'
         assert rejected in report_html and '&lt;img' in report_html and '<img' not in report_html and 'ITEMS_IMPORT_' not in report_html, (locale, result['error'])
         checks += 3
         url = base + 'item?report=' + report['token'] + '&locale=' + locale

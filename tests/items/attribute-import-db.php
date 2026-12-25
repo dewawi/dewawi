@@ -92,8 +92,9 @@ $bootstrap = null;
 $adapter = importAdapter($socket);
 Zend_Db_Table::setDefaultAdapter($adapter);
 $schema = file_get_contents($root.'/install/config/structure.sql');
-foreach(['item', 'itematr', 'itematrset', 'category'] as $table) {
-	if(!preg_match('/CREATE TABLE IF NOT EXISTS `'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
+// The import page lists the latest imports of the tenant with the names of its accounts.
+foreach(['item', 'itematr', 'itematrset', 'category', 'client', 'user', 'productimportlog', 'productimportitem'] as $table) {
+	if(!preg_match('/CREATE TABLE (IF NOT EXISTS )?`'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8(mb4)?;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
 	$adapter->query($match[0]);
 }
 $adapter->insert('item', ['id' => 10, 'catid' => 0, 'sku' => 'ZCE110', 'title' => 'ZCE 110', 'shopid' => 120, 'shopcatid' => 20, 'shopenabled' => 1, 'clientid' => 7]);
@@ -398,5 +399,20 @@ $presentation->view->workbookResult = ['newItems' => 0, 'changedItems' => 0, 'un
 $html = $presentation->view->render('attribute/import.phtml');
 checkImport(str_contains($html, '<p role="status">ITEMS_EXCEL_SUCCESS</p>') && str_contains($html, '<dt>ITEMS_EXCEL_COUNT_attributes</dt><dd>2</dd>') && !str_contains($html, 'ITEMS_EXCEL_COUNT_newItems') && !str_contains($html, 'ITEMS_EXCEL_COUNT_options'), 'Committed import result is missing or shows areas that were not imported');
 checkImport(str_contains($html, '<strong aria-current="page">ITEMS_IMPORT_ATTRIBUTE (CSV)</strong>') && str_contains($html, 'accept=".csv"') && str_contains($html, 'name="separator"'), 'CSV import page lost its area navigation or CSV settings');
+// The latest imports: escaped account names, unnamed accounts of other clients, only the writing counters; none without a log.
+// The page loaded the (empty) log of the tenant; without loaded entries nothing is shown.
+checkImport($presentation->view->importLog === [] && str_contains($html, '<details id="import-log">'), 'Import page without the log of the tenant: '.json_encode($presentation->view->importLog));
+$presentation->view->importLog = null;
+checkImport(!str_contains($presentation->view->render('attribute/import.phtml'), 'id="import-log"'), 'Import log shown without entries loaded');
+$presentation->view->importLog = [];
+$html = $presentation->view->render('attribute/import.phtml');
+checkImport(str_contains($html, '<details id="import-log">') && str_contains($html, 'ITEMS_IMPORT_LOG_EMPTY') && !str_contains($html, '<li><strong>'), 'Empty import log');
+$presentation->view->importLog = [
+	['created' => '2026-12-25 14:05:00', 'name' => '<b>Konto</b>', 'format' => 'xlsx', 'areas' => ['item', 'relation'], 'counts' => ['newItems' => 2, 'unchangedItems' => 5, 'emptiedAttributes' => 3, 'createdRelations' => 1], 'items' => 7],
+	['created' => '2026-12-24 09:00:00', 'name' => null, 'format' => 'csv', 'areas' => ['attribute'], 'counts' => ['attributeLists' => 2, 'unchangedAttributeLists' => 1], 'items' => 1]];
+$html = $presentation->view->render('attribute/import.phtml');
+checkImport(str_contains($html, '<li><strong>25.12.2026 14:05</strong> · &lt;b&gt;Konto&lt;/b&gt;') && str_contains($html, '· ITEMS_EXCEL_AREA_item, ITEMS_EXCEL_AREA_relation (XLSX) · ITEMS_IMPORT_LOG_ITEMS') && str_contains($html, '<small>2 ITEMS_EXCEL_COUNT_newItems; 1 ITEMS_EXCEL_COUNT_createdRelations</small>')
+	&& str_contains($html, '· ITEMS_IMPORT_LOG_OTHER_USER') && str_contains($html, '· ITEMS_EXCEL_AREA_attribute (CSV) ·') && str_contains($html, '<small>ITEMS_IMPORT_LOG_LISTS</small>') && !str_contains($html, '<b>Konto') && !str_contains($html, 'emptied'), 'Import log rendering: '.$html);
+$presentation->view->importLog = null;
 
 echo "PASS: $checks attribute import, rollback, tenant, decimal, public Inquiry and concurrency checks\n";

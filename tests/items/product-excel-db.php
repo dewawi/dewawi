@@ -941,6 +941,54 @@ $preview = $import->process($book, $map);
 checkImport($codeNotices($preview) === [['REL-A', 'gtin', 'ITEMS_CODE_HINT_GTIN', '4006381333932'], ['REL-A', 'origincountry', 'ITEMS_CODE_HINT_COUNTRY', 'XX'], ['REL-A', 'ctn', 'ITEMS_CODE_HINT_TARIFF', '1234']], 'Code hints in the preview: '.json_encode($codeNotices($preview)));
 $import->process($book, $map, $preview['fingerprint']);
 checkImport($adapter->fetchOne("SELECT CONCAT_WS('|', gtin, origincountry, ctn) FROM item WHERE clientid = 7 AND deleted = 0 AND sku = 'REL-A'") === '4006381333932|XX|1234', 'Doubtful codes were not imported as given');
+// The import log (PE-2a): one entry per confirmed import that changed something, inside its transaction; none for a
+// preview, an unchanged import or a failed one. It holds the SHA-256, format, areas, modes, numeric counters and items.
+$adapter->insert('user', ['id' => 11, 'password' => '', 'name' => 'Import Konto', 'clientid' => 7]);
+$logs = static fn(): array => $adapter->fetchAll('SELECT id, clientid, createdby, sha256, format, areas, modes, counts FROM productimportlog ORDER BY id');
+$logItems = static fn(int $log): array => array_map('intval', $adapter->fetchCol('SELECT itemid FROM productimportitem WHERE clientid = 7 AND logid = ? ORDER BY itemid', [$log]));
+checkImport(!Items_Service_ImportLog::changed(['unchangedItems' => 3, 'attributeLists' => 2, 'unchangedAttributeLists' => 2, 'options' => 1, 'unchangedOptions' => 1])
+	&& Items_Service_ImportLog::changed(['attributeLists' => 2, 'unchangedAttributeLists' => 1]) && Items_Service_ImportLog::changed(['options' => 2, 'unchangedOptions' => 1]) && Items_Service_ImportLog::changed(['removedRelations' => 1]), 'Import log change rule');
+$logged = $logs();
+[$book, $map] = $relSheet([['REL-B', 'accessory', 'REL-E']], ['sku', 'type', 'relatedsku']);
+$preview = $import->process($book, $map);
+checkImport($logs() === $logged, 'A preview wrote an import log entry');
+$import->process($book, $map, $preview['fingerprint']);
+$entries = array_slice($logs(), count($logged));
+$entry = $entries[0] ?? [];
+$counts = json_decode($entry['counts'] ?? '[]', true);
+checkImport(count($entries) === 1 && $entry['clientid'] === '7' && $entry['createdby'] === '11' && $entry['sha256'] === $book['sha256'] && $entry['format'] === '' && $entry['areas'] === 'relation'
+	&& json_decode($entry['modes'], true) === $preview['modes'] && $counts['createdRelations'] === 1 && $counts === array_filter($preview['summary'], 'is_int') && !array_filter($counts, static fn($value) => !is_int($value)), 'Import log entry: '.json_encode($entries));
+checkImport($logItems((int)$entry['id']) === [$relId('REL-B'), $relId('REL-E')], 'Import log items: '.json_encode($logItems((int)$entry['id'])));
+// The same file again changes nothing and leaves no entry.
+$logged = $logs();
+sheetImport($book, $map);
+checkImport($logs() === $logged, 'An unchanged import wrote an import log entry');
+// The source holds only fixed keys: a format outside the accepted ones or a SHA-256 that is not one is refused.
+$refused = 0;
+foreach([['sha256' => $book['sha256'], 'format' => 'xlsx Ü'], ['sha256' => 'REL-B', 'format' => 'csv']] as $source) {
+	$adapter->beginTransaction();
+	try { (new Items_Service_ImportLog($adapter, 7))->write($source, ['relation' => 'Relations'], [], ['createdRelations' => 1], [$relId('REL-B')]); }
+	catch(InvalidArgumentException $e) { $refused++; }
+	$adapter->rollBack();
+}
+checkImport($refused === 2 && $logs() === $logged, 'An import log source outside the fixed keys was written');
+// A failing log write rolls the whole import back: the log is written inside its transaction.
+[$book, $map] = $relSheet([['REL-B', 'similar', 'REL-E']], ['sku', 'type', 'relatedsku']);
+$preview = $import->process($book, $map);
+$stored = $relStored();
+$adapter->query("CREATE TRIGGER product_import_log_failure BEFORE INSERT ON productimportitem FOR EACH ROW BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'log failure'; END");
+try { $import->process($book, $map, $preview['fingerprint']); $failed = false; }
+catch(Throwable $e) { $failed = str_contains($e->getMessage(), 'log failure'); }
+$adapter->query('DROP TRIGGER product_import_log_failure');
+checkImport($failed && $logs() === $logged && $relStored() === $stored, 'A failed import log write kept the import or its entry');
+$import->process($book, $map, $import->process($book, $map)['fingerprint']);
+checkImport(count($logs()) === count($logged) + 1, 'The import after a failed log write left no entry');
+// The latest entries, newest first, of the tenant only. Names only of the viewer's client: a child client sharing the
+// items of its parent sees the entries without the parent's account names.
+$recent = (new Items_Service_ImportLog($adapter, 7))->recent(7);
+checkImport(count($logs()) > Items_Service_ImportLog::RECENT && count($recent) === Items_Service_ImportLog::RECENT && $recent[0]['name'] === 'Import Konto' && $recent[0]['areas'] === ['relation'] && $recent[0]['items'] === 2 && $recent[0]['counts']['createdRelations'] === 1
+	&& array_keys($recent[0]) === ['created', 'name', 'format', 'areas', 'counts', 'items'], 'Recent imports: '.json_encode($recent[0]));
+checkImport((new Items_Service_ImportLog($adapter, 7))->recent(9)[0]['name'] === null && (new Items_Service_ImportLog($adapter, 8))->recent(8) === [] && count((new Items_Service_ImportLog($adapter, 7))->recent(7, 1)) === 1, 'Recent imports cross the tenant or its accounts');
 // Leave a small real upload fixture for the isolated HTTP/browser tests.
 excelFixture(dirname($socket).'/http-workbook.xlsx');
 // Optional-area, multi-sheet error and rounding uploads for the HTTP/browser tests (synthetic data only).

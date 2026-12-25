@@ -54,6 +54,10 @@ ersten Migration eröffnet.
   Adresse des Artikels auf seiner Website (`slug`) und seine Versandklasse (`shippingclass`). *Allgemein* nennt nur den
   Elternartikel, *KI* auch die Adresse, die Versandklasse steht nur in *Vollständig*. Unverändert wieder eingelesen
   ändert die Datei nichts ([docs/product-data/README.md](docs/product-data/README.md#export)).
+- Produktdaten-Import: Die Importseiten zeigen unter *Letzte Importe*, wann wer welche Bereiche mit welchen Änderungen
+  eingelesen hat. Protokolliert wird jeder bestätigte Import, der etwas ändert, mit Prüfsumme und Format der Datei und
+  den betroffenen Artikeln, aber ohne Werte und Dateinamen; Einträge bleiben vorerst unbegrenzt erhalten
+  ([docs/product-data/README.md](docs/product-data/README.md#importprotokoll)).
 - Produktdaten-Import: Für Attribute und Optionen bietet die Vorschau *Ersetzen, auch leere Listen* an. Damit leert
   der Import die Liste jedes vorhandenen Artikels der Datei, der auf dem Blatt keine Zeile hat; die Vorschau nennt
   Anzahl und Artikelnummern vorher. Ohne diese Wahl bleiben solche Listen wie bisher unverändert

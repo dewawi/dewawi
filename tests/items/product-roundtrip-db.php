@@ -12,6 +12,8 @@ $skus = ['DEMO-1000', 'DEMO-1001', 'DEMO-2000', 'DEMO-3000'];
 function roundtripTenant(int $tenant): void
 {
 	global $adapter;
+	// A tenant is an existing client: the import log of its imports refers to it.
+	$adapter->insert('client', ['id' => $tenant]);
 	$adapter->insert('manufacturer', ['name' => 'Musterhersteller GmbH', 'clientid' => $tenant]);
 	$adapter->insert('category', ['parentid' => 0, 'shopid' => 0, 'type' => 'item', 'title' => 'Kältetechnik', 'clientid' => $tenant]);
 	$parent = (int)$adapter->lastInsertId();
@@ -200,7 +202,6 @@ $excelTenant = 22;
 roundtripTenant($excelTenant);
 // The example relations are written through Items_Service_ItemRelation, which needs the edit permission of user 11
 // (product-import-db.php).
-$adapter->insert('client', ['id' => $excelTenant]);
 Zend_Registry::set('Client', ['id' => $excelTenant]);
 $parser = new Items_Service_ExcelImport();
 $book = $parser->read($templates.'/examples/product-data.xlsx', 'xlsx');

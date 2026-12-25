@@ -108,6 +108,7 @@ fest. Schon in der Entwicklung umgesetzt:
   Dokumentenverwaltung per Nummer und Version zu und veröffentlicht sie mit `public` 1 als Download. Die Vorschau
   nennt jede Unterlage, die dadurch öffentlich wird. Der Import legt nie Unterlagen oder Dateien an und löscht keine
   Downloads; Titel, Art, Sprache und Gültigkeit kommen aus der Bibliothek.
+- Importprotokoll, siehe unten.
 
 Noch offen:
 
@@ -175,6 +176,20 @@ Beziehungen zwischen Artikeln desselben Mandanten an oder ändert sie, wie die A
   unbekannten oder mehrdeutigen Artikelnummer, einem ungültigen Datum oder Zeitraum, einer zu langen Notiz, einer
   doppelten Zeile und einem Nachfolger, der eine Variante des Artikels ist oder einen Kreis schließt; die Vorschau nennt
   Zeile und Grund.
+
+### Importprotokoll
+
+Jeder bestätigte Import, der etwas ändert, hinterlässt einen Eintrag; Vorschauen, abgebrochene, fehlgeschlagene und
+unveränderte Importe hinterlassen keinen. Der Eintrag entsteht in derselben Transaktion wie der Import.
+
+- **Inhalt:** Zeitpunkt, Benutzer, SHA-256 und Format der hochgeladenen Datei, die importierten Bereiche, die gewählten
+  Listenmodi, die Anzahlen der Vorschau und die Artikel der Datei. Werte, Dateiname und Meldungen speichert er nicht.
+- **Anzeige:** Die Importseiten (Excel und CSV) zeigen unter *Letzte Importe* die zehn neuesten Einträge des Mandanten,
+  dem die Artikel gehören, mit den ändernden Anzahlen und der Zahl der Artikel. Sichtbar ist das nur mit dem Recht zum
+  Import; Namen nennt die Liste nur für Benutzer des eigenen Mandanten, sonst *Benutzer eines anderen Mandanten*.
+  Öffentlich und im Export für externe Bearbeitung und KI erscheint das Protokoll nie.
+- **Aufbewahrung:** unbegrenzt, Bereinigung folgt; die Frist entscheidet der Betreiber. Einträge werden nur angefügt,
+  nie über die Oberfläche geändert oder gelöscht.
 
 ### Empfehlung für die externe Katalogarbeit
 

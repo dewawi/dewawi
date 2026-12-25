@@ -27,16 +27,18 @@ class Items_Service_WorkbookUpload
 	{
 		$upload = $this->session->upload;
 		if(!$upload || !hash_equals($upload['sha256'], hash('sha256', $upload['bytes']))) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
+		// The import log names the uploaded file by its SHA-256 and format, never by its name.
+		$source = ['source' => ['sha256' => $upload['sha256'], 'format' => $upload['extension']]];
 		// A CSV file is the area's only worksheet; the posted selection never applies to it.
-		if($upload['extension'] === 'csv') return Items_Service_CsvImport::workbook($upload['bytes'], $upload['name'], $upload['separator'], $upload['enclosure'], $upload['area'], $known, $excel);
+		if($upload['extension'] === 'csv') return Items_Service_CsvImport::workbook($upload['bytes'], $upload['name'], $upload['separator'], $upload['enclosure'], $upload['area'], $known, $excel) + $source;
 		$path = tempnam(sys_get_temp_dir(), 'dewawi-workbook-');
 		if($path === false) throw new RuntimeException('Could not create workbook temporary file');
 		try {
 			chmod($path, 0600);
 			if(file_put_contents($path, $upload['bytes']) !== strlen($upload['bytes'])) throw new RuntimeException('Could not write workbook temporary file');
 			// A product data CSV-ZIP has fixed sheets; the posted selection never applies to it.
-			if($upload['extension'] === 'zip' && !$excel) return (new Items_Service_ProductArchive())->read($path, $known);
-			return ($excel ?? new Items_Service_ExcelImport())->read($path, $upload['extension'], $mapping, $known);
+			if($upload['extension'] === 'zip' && !$excel) return (new Items_Service_ProductArchive())->read($path, $known) + $source;
+			return ($excel ?? new Items_Service_ExcelImport())->read($path, $upload['extension'], $mapping, $known) + $source;
 		} finally { unlink($path); }
 	}
 
