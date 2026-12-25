@@ -75,6 +75,10 @@ class Shops_ItemController extends Shops_Controller_Action
 		$this->view->item = $item;
 		$this->view->labels = $itemDb->getLabels([$item])[$id];
 		$this->view->phaseOutUntil = $this->phaseOutUntil($item);
+		// A product being phased out names its confirmed successors on sale here, as its archive page will.
+		if (($item['lifecycle'] ?? '') === 'phasing_out') {
+			$this->view->successors = $this->successors($itemDb, (new Items_Service_ItemRelation($this->_siteContext->getClientId()))->confirmedSuccessors($id));
+		}
 		// A released product selection of this site that leads from this product (link only, no model preselection).
 		$this->view->selection = Shops_Service_SelectionPublication::availability([$id])['items'][$id] ?? null;
 		$this->view->images = $images;

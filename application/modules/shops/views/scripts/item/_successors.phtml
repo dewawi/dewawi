@@ -1,5 +1,6 @@
 <?php if ($this->successors) : ?>
-	<p class="mt-2 mb-0"><?php echo $this->escape($this->translate(count($this->successors) === 1 ? 'SHOPS_SUCCESSOR' : 'SHOPS_SUCCESSORS')); ?>:
-		<?php foreach ($this->successors as $index => $successor) : ?><?php echo $index ? ', ' : ''; ?><a class="alert-link" href="<?php echo $this->escape($this->baseUrl('/' . $successor['path'])); ?>"><?php echo $this->escape($successor['title']); ?></a><?php endforeach; ?>
+	<?php $linkClass = $this->linkClass ?? 'alert-link'; ?>
+	<p class="<?php echo $this->escape($this->class ?? 'mt-2 mb-0'); ?>"><?php echo $this->escape($this->translate(count($this->successors) === 1 ? 'SHOPS_SUCCESSOR' : 'SHOPS_SUCCESSORS')); ?>:
+		<?php foreach ($this->successors as $index => $successor) : ?><?php echo $index ? ', ' : ''; ?><a<?php if ($linkClass !== '') : ?> class="<?php echo $this->escape($linkClass); ?>"<?php endif; ?> href="<?php echo $this->escape($this->baseUrl('/' . $successor['path'])); ?>"><?php echo $this->escape($successor['title']); ?></a><?php endforeach; ?>
 	</p>
 <?php endif; ?>

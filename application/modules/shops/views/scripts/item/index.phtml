@@ -178,6 +178,7 @@ if (!$onRequest && $productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$
 				</div>
 				<?php if (($this->item['lifecycle'] ?? '') === 'phasing_out') : ?>
 					<p class="fw-semibold mb-2"><?php echo $this->phaseOutUntil !== null ? $this->escape(sprintf($this->translate('SHOPS_PHASING_OUT_UNTIL'), $this->phaseOutUntil)) : $this->translate('SHOPS_PHASING_OUT'); ?></p>
+					<?php echo $this->partial('item/_successors.phtml', ['successors' => $this->successors, 'class' => 'mb-2', 'linkClass' => '']); ?>
 				<?php endif; ?>
 
 				<div style="margin-bottom: 10px;">

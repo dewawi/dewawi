@@ -212,6 +212,14 @@ UPDATE itemrelation SET ordering = 2 WHERE itemid = 58 AND relateditemid = 55;
     # A relation of another tenant, or to an item of another tenant, never counts.
     status, body = public(site, '/chillers/foreign-62')
     check(status == 410 and 'Nachfolge' not in body and 'K55' not in body and 'K49' not in body, 'Foreign relation used: %s' % status)
+    # A product being phased out stays on sale and names its confirmed successor on sale; an active product names none.
+    site.sql("""INSERT INTO itemrelation (clientid, itemid, relateditemid, type, approved, created) VALUES
+  (1, 56, 55, 'successor', 1, NOW()), (1, 43, 55, 'successor', 1, NOW());""")
+    status, body = public(site, '/chillers/successor-56')
+    check(status == 200 and '556,00' in body and 'add-to-cart' in body and 'Nachfolgeprodukt:' in body and 'href="/chillers/successor-55">Nachfolger K55</a>' in body,
+          'Phasing out product without its successor: %s' % status)
+    status, body = public(site, '/chillers/sale-43')
+    check(status == 200 and 'Nachfolge' not in body, 'Active product names a successor')
     # A successor that leaves the sale ends the redirect: the address is gone again.
     site.sql("UPDATE item SET shopenabled = 0 WHERE id = 55")
     check(location(site, '/chillers/redirect-57') == (410, None), 'Redirect to a successor no longer on sale')

@@ -6,6 +6,11 @@ Entwicklung für **1.3.1** auf der gemeinsamen Linie: Fehlerbehebungen, Optimier
 neue Funktionen seit 1.3.0. Noch nicht veröffentlicht; ein neuer Migrationsübergang entsteht erst mit der
 ersten Migration.
 
+### Neue Funktionen
+
+- Shop: Ein auslaufender Artikel nennt auf seiner Produktseite unter dem Hinweis *Auslaufmodell* seine bestätigten
+  Nachfolger, die auf derselben Website verkauft werden, mit Link. Preis und Warenkorb bleiben unverändert.
+
 ### Verbesserungen
 
 - Produktdaten-Export: Das Profil *KI* nennt Hersteller, Marke, Baureihe, Kategorie, Shop-Kategorie, Steuersatz und
