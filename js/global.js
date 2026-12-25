@@ -1718,8 +1718,9 @@ function applyPosition(parent, type, itemIds, setid) {
 			success: function(response) {
 				if (!response || response.ok !== true) {
 					if ($dialog) $dialog.removeData('dw-modal-pending');
+					// A refused item explains itself, e.g. a price in another currency than the document.
 					pushMessages([
-						Dewawi.message('MESSAGES_POSITION_ADD_FAILED')
+						response && typeof response.detail === 'string' && response.detail ? response.detail : Dewawi.message('MESSAGES_POSITION_ADD_FAILED')
 					]);
 					return;
 				}

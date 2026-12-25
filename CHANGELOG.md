@@ -45,9 +45,10 @@ ersten Migration.
   Shop, Marktplatzkategorien, Anheften); Einkaufsdaten, Notizen und Preiskonditionen fehlen wie bisher. Das Profil
   *Technik* enthält im Blatt Attribute keine Preise und Preiskonditionen mehr. Unverändert wieder eingelesen ändern
   beide Dateien nichts ([docs/product-data/README.md](docs/product-data/README.md#export)).
-- Belege (Positionen): Hat ein Artikel eine andere Währung als der Beleg, zeigt seine Position unter dem Preis einen
-  Hinweis, etwa *Preis in USD, Beleg in EUR: wird nicht umgerechnet*. DEWAWI rechnet Preise nicht um; der übernommene
-  Preis bleibt unverändert und sollte geprüft werden. Gilt für Verkaufs-, Einkaufs- und Vorgangsbelege.
+- Belege (Positionen): DEWAWI rechnet Preise nicht um. Ein Artikel oder eine Option mit Preis in einer anderen Währung
+  als der Beleg wird deshalb nicht mehr aufgenommen; die Meldung nennt beide Währungen. Eine Position, die bereits in
+  einer anderen Währung steht, zeigt unter dem Preis einen Hinweis, etwa *Preis in USD, Beleg in EUR: wird nicht
+  umgerechnet*. Gilt für Verkaufs-, Einkaufs- und Vorgangsbelege; bestehende Positionen bleiben unverändert.
 - Belege (Positionen): Anfragen an Lieferanten und Bestellungen übernehmen den Einkaufspreis des Artikels statt des
   Verkaufspreises, auch beim Erstellen aus einem Angebot oder Auftrag, dann ohne dessen Preisregeln. Ohne
   Einkaufspreis bleibt der Preis 0, und die Position bittet unter dem Preis, ihn einzutragen. Umgekehrt übernimmt ein

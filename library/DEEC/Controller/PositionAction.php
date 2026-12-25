@@ -784,6 +784,12 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			);
 		}
 
+		// Prices are never converted: an item or option priced in another currency than the document is not taken over.
+		[$name, $currency] = $this->getNewPositionCurrency();
+		if ($currency !== '' && (string)$parent['currency'] !== '' && $currency !== (string)$parent['currency']) {
+			return $this->_helper->json(['ok' => false, 'message' => 'POSITIONS_CURRENCY_BLOCKED', 'detail' => $this->view->translate('POSITIONS_CURRENCY_BLOCKED', [$name, $currency, (string)$parent['currency']])]);
+		}
+
 		$adapter = $this->getParentDb()->getAdapter();
 		$adapter->beginTransaction();
 		try {
@@ -806,6 +812,15 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		}
 
 		return $this->sendSaveResponse($id);
+	}
+
+	// Name and price currency of the item or option to be added; an empty currency is that of the document.
+	protected function getNewPositionCurrency(): array
+	{
+		$itemId = (int)$this->_getParam('itemid', 0);
+		$optionId = (int)$this->_getParam('optionid', 0);
+		$row = $itemId > 0 ? (new Items_Model_DbTable_Item())->getItemForEdit($itemId) : ($optionId > 0 ? (new Items_Model_DbTable_Itemopt())->getById($optionId) : null);
+		return $row ? [(string)$row['title'], (string)($row['currency'] ?? '')] : ['', ''];
 	}
 
 	protected function getNewPositionData(
