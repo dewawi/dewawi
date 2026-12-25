@@ -194,7 +194,7 @@ class Items_Form_ToolbarStock extends Items_Form_Toolbar
 			'type' => 'radio',
 			'label' => 'TOOLBAR_ORDER',
 			'default' => 'modified',
-			'options' => [
+			'options' => array_diff_key([
 			    'modified' => 'TOOLBAR_MODIFIED',
 			    'sku' => 'ITEMS_SKU',
 			    'itemtitle' => 'ITEMS_TITLE',
@@ -207,7 +207,7 @@ class Items_Form_ToolbarStock extends Items_Form_Toolbar
 			    'forecastavailable' => 'ITEMS_STOCK_FORECAST_AVAILABLE',
 			    'cost' => 'ITEMS_COST',
 			    'stockvalue' => 'ITEMS_STOCK_VALUE',
-			],
+			], DEEC_Permission::purchasePrices('view') ? [] : array_flip(Items_Model_Entity_Stock::PURCHASE_FIELDS)),
 			'filter' => true,
 			'toolbar' => 'filters',
 			'wrap' => false,

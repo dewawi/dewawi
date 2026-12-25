@@ -51,6 +51,9 @@ class Items_OptionController extends DEEC_Controller_Action
 				$element = key($data);
 				if(isset($form->$element) && $form->isValidPartial($data)) {
 					$data = array_intersect_key($data, $form->getElements());
+					// Without the right to edit purchase prices neither they nor the margin derived from the price are written.
+					$purchase = DEEC_Permission::purchasePrices('edit');
+					$data = Items_Model_Entity_Item::withoutPurchase($data, 'edit');
 					if(array_key_exists('cost', $data)) {
 						$locale = Zend_Registry::get('Zend_Locale');
 						$data['cost'] = Zend_Locale_Format::getNumber($data['cost'],array('precision' => 2,'locale' => $locale));
@@ -59,7 +62,7 @@ class Items_OptionController extends DEEC_Controller_Action
 					if(array_key_exists('price', $data)) {
 						$locale = Zend_Registry::get('Zend_Locale');
 						$data['price'] = Zend_Locale_Format::getNumber($data['price'],array('precision' => 2,'locale' => $locale));
-						$data['margin'] = $data['price'] - $item['cost'];
+						if($purchase) $data['margin'] = $data['price'] - $item['cost'];
 					}
 					if(array_key_exists('quantity', $data)) {
 						$locale = Zend_Registry::get('Zend_Locale');
@@ -73,8 +76,8 @@ class Items_OptionController extends DEEC_Controller_Action
 						$locale = Zend_Registry::get('Zend_Locale');
 						$data['weight'] = Zend_Locale_Format::getNumber($data['weight'],array('precision' => 4,'locale' => $locale));
 					}
-					$itemDb->updateItem($id, $data);
-					echo Zend_Json::encode($itemDb->getItem($id));
+					if($data) $itemDb->updateItem($id, $data);
+					echo Zend_Json::encode(Items_Model_Entity_Item::withoutPurchase((array)$itemDb->getItem($id)));
 				} else {
 					echo Zend_Json::encode(array('message' => $this->view->translate('MESSAGES_FORM_IS_INVALID')));
 				}
@@ -96,6 +99,7 @@ class Items_OptionController extends DEEC_Controller_Action
 					$item['packlength'] = ($item['packlength'] != 0) ? $currency->toCurrency($item['packlength'],array('precision' => 2,'locale' => $locale)) : '';
 					$item['packheight'] = ($item['packheight'] != 0) ? $currency->toCurrency($item['packheight'],array('precision' => 2,'locale' => $locale)) : '';
 					$item['packweight'] = ($item['packweight'] != 0) ? $currency->toCurrency($item['packweight'],array('precision' => 2,'locale' => $locale)) : '';
+					Items_Model_Entity_Item::limitPurchaseForm($form);
 					$form->populate($item);
 
 					//Tags

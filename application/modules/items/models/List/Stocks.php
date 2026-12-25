@@ -4,7 +4,7 @@ class Items_Model_List_Stocks extends DEEC_List
 {
 	protected function buildColumns()
 	{
-		return [
+		$columns = [
 			[
 				'name' => 'sku',
 				'label' => 'ITEMS_SKU',
@@ -64,5 +64,7 @@ class Items_Model_List_Stocks extends DEEC_List
 				'summary' => 'sum',
 			],
 		];
+		if(DEEC_Permission::purchasePrices('view')) return $columns;
+		return array_values(array_filter($columns, static fn($column) => !in_array($column['name'], Items_Model_Entity_Stock::PURCHASE_FIELDS, true)));
 	}
 }

@@ -825,6 +825,16 @@ try:
     rights = lambda user=admin_id: json.loads(sql(f"SELECT items FROM permission WHERE userid = {user} AND deleted = 0"))
     toggle = lambda name, value: save(f"/admin/permission/edit/id/{permission_id}", {f"items__purchaseprice__{name}": value})
     export = lambda: request("/items/item/productexport", {"profile": "prices", "format": "jsonl", "scope": "ids", "ids[]": str(priced)})
+    def legacy_routes(state):
+        # The older edit pages of attributes, options and inventory neither change nor show purchase prices, whatever the
+        # right: on this version they stop before reading the item (attributes and options have no lock table, inventory is
+        # closed since stock taking moved to the ledger); their actions also leave purchase prices to the right.
+        before = sql(f"SELECT CONCAT_WS(',', cost, price, margin, modified) FROM item WHERE id = {priced}")
+        for path in ("attribute", "option", "inventory"):
+            replies = [request(f"/items/{path}/edit/id/{priced}", values, ajax=True, expected=None) for values in ({"cost": "50,00"}, {"margin": "1"}, {"price": "31,00"})]
+            replies.append(request(f"/items/{path}/edit/id/{priced}", expected=None))
+            after = sql(f"SELECT CONCAT_WS(',', cost, price, margin, modified) FROM item WHERE id = {priced}")
+            verify(after == before and not any(re.search(r'"(cost|margin)"|name="(cost|margin)"|40[.,]00', reply) for reply in replies), f"The older {path} page with {state} changed or showed purchase prices: {before} -> {after}")
     def purchase_row(page):
         row = re.search(r'<td class="dw-permission-controller">\s*Einkaufspreise \(EK und Marge\)\s*</td>(.*?)</tr>', page, re.S)
         verify(row, "The permission tab lacks the purchase prices")
@@ -834,7 +844,8 @@ try:
     foreign_item = int(sql("SELECT MAX(id) FROM item"))
     sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
     try:
-        sql(f"""UPDATE permission SET items = '{{"item":["add","edit","view","delete"]}}' WHERE id = {permission_id}""")
+        all_rights = '["add","edit","view","delete"]'
+        sql(f"""UPDATE permission SET items = '{{"item":{all_rights},"attribute":{all_rights},"option":{all_rights},"inventory":{all_rights},"stock":{all_rights}}}' WHERE id = {permission_id}""")
         # Without an entry: the item rights, checked on the tab; only view and edit can be set.
         verify(purchase_row(request(f"/admin/user/edit/id/{admin_id}")) == {"edit": True, "view": True}, "The purchase price row does not start from the item rights")
         verify(re.search(r'<input[^>]*name="cost"', request(f"/items/item/edit/id/{priced}")) and "\"cost\":\"40.0000\"" in request(f"/items/item/get/id/{priced}", ajax=True), "Purchase prices are hidden without an entry")
@@ -847,6 +858,7 @@ try:
         save(f"/items/item/edit/id/{priced}", {"cost": "50,00"})
         request("/items/item/bulkedit", {"step": "preview", "scope": "ids", "ids[]": str(priced), "changes[cost]": "50"}, ajax=True, expected=None)
         verify(cost() == "40.0000,30.0000" and '"cost":' in export(), "A purchase price changed without the edit right: " + cost())
+        legacy_routes("only the view right")
         # No right: the entry stays as an empty list and the item rights no longer apply.
         verify(toggle("view", "0")["ok"] and rights()["purchaseprice"] == [], f"Taking the view right stored {rights()}")
         verify(purchase_row(request(f"/admin/user/edit/id/{admin_id}")) == {"edit": False, "view": False}, "The permission tab shows purchase prices granted")
@@ -859,9 +871,15 @@ try:
         verify('"cost":' not in data and '"margin":' not in data and '"price":' in data, "The export holds purchase prices without the view right: " + data[:300])
         save(f"/items/item/edit/id/{priced}", {"cost": "50,00", "margin": "1"})
         verify(cost() == "40.0000,30.0000", "A purchase price changed without the right: " + cost())
+        legacy_routes("no purchase price right")
+        stock = request("/items/stock/index?order=stockvalue")
+        verify("Verfügbar" in stock and "Einkaufspreis" not in stock and "Lagerwert" not in stock and 'value="stockvalue"' not in stock, "The stock list shows purchase values without the right")
         # Granting again stores what is checked; another tenant's item stays out with any right.
         verify(toggle("view", "1")["ok"] and toggle("edit", "1")["ok"] and sorted(rights()["purchaseprice"]) == ["edit", "view"], f"Granting stored {rights()}")
         verify(save(f"/items/item/edit/id/{priced}", {"cost": "45,00"})["ok"] and cost() == "45.0000,30.0000", "The purchase price is not editable with the right: " + cost())
+        legacy_routes("the purchase price right")
+        stock = request("/items/stock/index")
+        verify("Lagerwert" in stock and 'value="stockvalue"' in stock, "The stock list lacks the stock value with the right")
         verify('value="R2"' in request("/items/item/index?lifecycle=all") and f'/items/item/edit/id/{priced}"' in request("/items/item/index?lifecycle=all&check=R2"), "The check filter lacks the purchase price rule with the right")
         verify('"ok":false' in request(f"/items/item/get/id/{foreign_item}", ajax=True) and not save(f"/items/item/edit/id/{foreign_item}", {"cost": "1"})["ok"]
                and sql(f"SELECT cost FROM item WHERE id = {foreign_item}") == "99.0000", "Another tenant's purchase price is reachable")

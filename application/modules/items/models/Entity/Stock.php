@@ -2,6 +2,9 @@
 
 class Items_Model_Entity_Stock
 {
+	// Columns derived from purchase prices, shown only with DEEC_Permission::purchasePrices('view').
+	public const PURCHASE_FIELDS = ['cost', 'stockvalue'];
+
 	public static function forecastAvailableExpression(string $date): Zend_Db_Expr
 	{
 		if(!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)) {
@@ -50,7 +53,7 @@ class Items_Model_Entity_Stock
 	{
 		$forecast = self::forecastAvailableExpression($availabilityDate ?: date('Y-m-d'));
 
-		return [
+		$config = [
 			'tableClass' => 'Items_Model_DbTable_Itemstock',
 			'alias' => 's',
 
@@ -158,5 +161,8 @@ class Items_Model_Entity_Stock
 				'modified',
 			],
 		];
+		// Cost and stock value reveal purchase prices: without the right to view them they are neither selected nor sortable.
+		if(!DEEC_Permission::purchasePrices('view')) foreach(self::PURCHASE_FIELDS as $field) unset($config['columns'][$field], $config['orders'][$field]);
+		return $config;
 	}
 }

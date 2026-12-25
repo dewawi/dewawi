@@ -70,6 +70,9 @@ class Items_InventoryController extends DEEC_Controller_Action
 				$element = key($data);
 				if(isset($form->$element) && $form->isValidPartial($data)) {
 					$data = array_intersect_key($data, $form->getElements());
+					// Without the right to edit purchase prices neither they nor the margin derived from the price are written.
+					$purchase = DEEC_Permission::purchasePrices('edit');
+					$data = Items_Model_Entity_Item::withoutPurchase($data, 'edit');
 					if(array_key_exists('cost', $data)) {
 						$locale = Zend_Registry::get('Zend_Locale');
 						$data['cost'] = Zend_Locale_Format::getNumber($data['cost'],array('precision' => 2,'locale' => $locale));
@@ -78,7 +81,7 @@ class Items_InventoryController extends DEEC_Controller_Action
 					if(array_key_exists('price', $data)) {
 						$locale = Zend_Registry::get('Zend_Locale');
 						$data['price'] = Zend_Locale_Format::getNumber($data['price'],array('precision' => 2,'locale' => $locale));
-						$data['margin'] = $data['price'] - $item['cost'];
+						if($purchase) $data['margin'] = $data['price'] - $item['cost'];
 					}
 					if(array_key_exists('quantity', $data)) {
 						$locale = Zend_Registry::get('Zend_Locale');
@@ -92,8 +95,7 @@ class Items_InventoryController extends DEEC_Controller_Action
 						$locale = Zend_Registry::get('Zend_Locale');
 						$data['weight'] = Zend_Locale_Format::getNumber($data['weight'],array('precision' => 4,'locale' => $locale));
 					}
-					$item = new Items_Model_DbTable_Item();
-					$item->updateItem($id, $data);
+					if($data) $itemDb->updateItem($id, $data);
 				} else {
 					throw new Exception('Form is invalid');
 				}
@@ -105,6 +107,7 @@ class Items_InventoryController extends DEEC_Controller_Action
 					$item['margin'] = $currency->toCurrency($item['margin']);
 					$locale = Zend_Registry::get('Zend_Locale');
 					$item['weight'] = $currency->toCurrency($item['weight'],array('precision' => 4,'locale' => $locale));
+					Items_Model_Entity_Item::limitPurchaseForm($form);
 					$form->populate($item);
 
 					//History

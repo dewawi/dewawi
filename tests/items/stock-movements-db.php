@@ -49,6 +49,9 @@ $adapter = new Zend_Db_Adapter_Pdo_Mysql([
 $adapter->query('CREATE TABLE item (id INT PRIMARY KEY, sku VARCHAR(100), title VARCHAR(255), clientid INT NOT NULL, deleted TINYINT NOT NULL DEFAULT 0) ENGINE=InnoDB');
 $adapter->query('CREATE TABLE warehouse (id INT PRIMARY KEY, code VARCHAR(100), title VARCHAR(255), clientid INT NOT NULL, deleted TINYINT NOT NULL DEFAULT 0) ENGINE=InnoDB');
 $adapter->query('CREATE TABLE ledger (id INT PRIMARY KEY, itemid INT NOT NULL, warehouseid INT NOT NULL, type VARCHAR(20), reason VARCHAR(50), quantity DECIMAL(12,4), ledgerdate DATETIME, referencemodule VARCHAR(50), referencetype VARCHAR(50), referenceid INT, referencepositionid INT, comment TEXT, clientid INT NOT NULL, deleted TINYINT NOT NULL DEFAULT 0) ENGINE=InnoDB');
+// The rights of the signed-in user: the stock toolbar offers the cost and stock value orders only with the purchase price right.
+$adapter->query('CREATE TABLE permission (id INT AUTO_INCREMENT PRIMARY KEY, userid INT NOT NULL, items TEXT, clientid INT NOT NULL, deleted TINYINT NOT NULL DEFAULT 0) ENGINE=InnoDB');
+$adapter->insert('permission', ['userid' => 42, 'items' => json_encode(['item' => ['view']]), 'clientid' => 7]);
 $adapter->query('CREATE TABLE stockplanning (id INT PRIMARY KEY, type VARCHAR(20), itemid INT NOT NULL, warehouseid INT NOT NULL, quantity DECIMAL(12,4), fulfilled DECIMAL(12,4), planningdate DATE, status VARCHAR(20), referencemodule VARCHAR(50), referencetype VARCHAR(50), referenceid INT, referencepositionid INT, externalnumber VARCHAR(255), comment TEXT, clientid INT NOT NULL, deleted TINYINT NOT NULL DEFAULT 0) ENGINE=InnoDB');
 
 foreach([

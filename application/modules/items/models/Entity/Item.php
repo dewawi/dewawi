@@ -63,6 +63,21 @@ class Items_Model_Entity_Item
 		return self::INHERITED_FIELDS;
 	}
 
+	// Removes the purchase fields from an item form without the right to view them and locks them without the right to edit them.
+	public static function limitPurchaseForm(DEEC_Form $form): void
+	{
+		foreach(self::PURCHASE_FIELDS as $field) {
+			if(!DEEC_Permission::purchasePrices('view')) $form->removeElement($field);
+			elseif(!DEEC_Permission::purchasePrices('edit')) $form->setElementData($field, ['attribs' => ['readonly' => 'readonly']]);
+		}
+	}
+
+	// Leaves the purchase fields out of item values for users without the given purchase price right.
+	public static function withoutPurchase(array $values, string $permission = 'view'): array
+	{
+		return DEEC_Permission::purchasePrices($permission) ? $values : array_diff_key($values, array_flip(self::PURCHASE_FIELDS));
+	}
+
 	public static function variantFields(): array
 	{
 		return self::VARIANT_FIELDS;

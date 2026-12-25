@@ -58,8 +58,9 @@ ersten Migration eröffnet.
   finden den Artikel über die genaue Nummer; die Auswahl nennt sie, etwa *frühere Nummer AB-77/1*. Belege und die
   aktuelle Artikelnummer bleiben unverändert. Neues Feld *Generation* (Details › Hersteller), auch im Import.
 - Benutzerrechte: *Einkaufspreise (EK und Marge)* ist ein eigenes Recht mit Ansicht und Bearbeiten. Ohne Ansicht
-  fehlen Einkaufspreis und Marge auf der Artikelseite, in den Artikeldaten der Auswahl, im Produktdaten-Export und
-  der Prüfhinweis *Verkaufspreis unter Einkaufspreis*; ohne Bearbeiten sind sie schreibgeschützt, und weder Speichern
+  fehlen Einkaufspreis und Marge auf der Artikelseite, in den Artikeldaten der Auswahl und im Produktdaten-Export,
+  Einkaufspreis und Lagerwert in der Bestandsliste (auch Summe und Sortierung) und der Prüfhinweis *Verkaufspreis
+  unter Einkaufspreis*; ohne Bearbeiten sind sie schreibgeschützt, und weder Speichern
   noch Import ändern sie. Bestehende Benutzer behalten, was sie bisher sehen, bis das Recht erstmals gesetzt wird;
   neue Benutzer erhalten es nicht. Die Preise in Einkaufsbelegen regelt weiter das Recht für Einkaufsbelege.
 - Artikel › Shop: Shop-Titel, Meta-Titel und Meta-Beschreibung sind im Reiter *Shop* pflegbar. Meta-Titel

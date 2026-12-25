@@ -62,9 +62,11 @@ class StockSummaryAdapter extends Zend_Db_Adapter_Pdo_Mysql
 // The item rights of the signed-in user, read by DEEC_Permission for the check filter of the item toolbar.
 class Application_Model_DbTable_Permission
 {
+	public static array $items = ['item' => ['view']];
+
 	public function getPermissions(): array
 	{
-		return ['items' => json_encode(['item' => ['view']])];
+		return ['items' => json_encode(self::$items)];
 	}
 }
 
@@ -350,4 +352,18 @@ check(
 	'Filter changes do not reset pagination'
 );
 
-echo "PASS: stock filters, historical stock, valuation, AJAX and translations\n";
+// Cost and stock value reveal purchase prices: without the right to view them the list neither selects, shows, sums nor sorts them.
+$stockColumns = static fn() => array_column((new ReflectionMethod('Items_Model_List_Stocks', 'buildColumns'))->invoke((new ReflectionClass('Items_Model_List_Stocks'))->newInstanceWithoutConstructor()), 'name');
+check(in_array('stockvalue', $stockColumns(), true) && isset($config['columns']['cost'], $config['orders']['stockvalue']), 'Stock value is missing with the item view right');
+foreach([['item' => ['view'], 'purchaseprice' => []], ['item' => ['view'], 'purchaseprice' => ['edit']]] as $rights) {
+	Application_Model_DbTable_Permission::$items = $rights;
+	$hidden = Items_Model_Entity_Stock::listConfig();
+	check(!array_intersect(['cost', 'stockvalue'], array_keys($hidden['columns']), array_keys($hidden['orders'])), 'Stock list selects or sorts purchase values without the right to view them');
+	check(!array_intersect(['cost', 'stockvalue'], $stockColumns()) && in_array('quantity', $stockColumns(), true), 'Stock list shows purchase values without the right to view them');
+	check(!array_intersect(['cost', 'stockvalue'], array_keys((new Items_Form_ToolbarStock())->getElement('order')['options'])), 'Stock list offers sorting by purchase values without the right to view them');
+}
+Application_Model_DbTable_Permission::$items = ['item' => ['view'], 'purchaseprice' => ['view']];
+check(in_array('stockvalue', $stockColumns(), true) && isset(Items_Model_Entity_Stock::listConfig()['orders']['cost']), 'Stock value is missing with the purchase price right');
+check(isset((new Items_Form_ToolbarStock())->getElement('order')['options']['stockvalue']), 'Sorting by stock value is missing with the purchase price right');
+
+echo "PASS: stock filters, historical stock, valuation, purchase price right, AJAX and translations\n";

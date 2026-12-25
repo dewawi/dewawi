@@ -324,11 +324,7 @@ class Items_ItemController extends DEEC_Controller_Action
 	protected function getEditForm(): array
 	{
 		$formData = parent::getEditForm();
-		// Purchase data appear only with the purchase price right and stay read-only without editing it.
-		foreach(Items_Model_Entity_Item::PURCHASE_FIELDS as $field) {
-			if(!DEEC_Permission::purchasePrices('view')) $formData['form']->removeElement($field);
-			elseif(!DEEC_Permission::purchasePrices('edit')) $formData['form']->setElementData($field, ['attribs' => ['readonly' => 'readonly']]);
-		}
+		Items_Model_Entity_Item::limitPurchaseForm($formData['form']);
 
 		$id = (int)$this->_getParam('id', 0);
 
@@ -383,7 +379,7 @@ class Items_ItemController extends DEEC_Controller_Action
 		array $row
 	): array {
 		// Without the right to edit purchase prices they are never written, also not by a full form post with read-only fields.
-		if(!DEEC_Permission::purchasePrices('edit')) $values = array_diff_key($values, array_flip(Items_Model_Entity_Item::PURCHASE_FIELDS));
+		$values = Items_Model_Entity_Item::withoutPurchase($values, 'edit');
 		$values = (new Items_Service_ShopAssignment())->normalize($values, $row);
 		$this->validateReferenceValues($values, $row);
 		// No brand or series is stored as NULL, an empty generation as unknown.
@@ -462,7 +458,7 @@ class Items_ItemController extends DEEC_Controller_Action
 	protected function loadRow(int $id): ?array
 	{
 		$row = parent::loadRow($id);
-		return $row && !DEEC_Permission::purchasePrices('view') ? array_diff_key($row, array_flip(Items_Model_Entity_Item::PURCHASE_FIELDS)) : $row;
+		return $row ? Items_Model_Entity_Item::withoutPurchase($row) : $row;
 	}
 
 	public function getAction()

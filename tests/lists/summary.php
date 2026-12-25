@@ -158,6 +158,15 @@ $adapter = new ListSummaryAdapter([
 
 Zend_Db_Table::setDefaultAdapter($adapter);
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0]);
+// The item rights of the signed-in user, read by DEEC_Permission: the stock list shows its value with the purchase price right.
+class Application_Model_DbTable_Permission
+{
+	public function getPermissions(): array
+	{
+		return ['items' => json_encode(['item' => ['view']])];
+	}
+}
+
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
 
 $config = [
