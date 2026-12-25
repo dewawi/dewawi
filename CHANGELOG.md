@@ -102,6 +102,9 @@ ersten Migration.
 
 ### Fehlerbehebungen
 
+- Artikel: Ein Einkaufspreis 0 bleibt beim Speichern 0 und erscheint als *0,00*; bisher speicherte das Formular ihn
+  wie ein leeres Feld als *kein Einkaufspreis*. Ein leeres Feld bedeutet weiterhin kein Einkaufspreis. Gespeicherte
+  Artikel bleiben unverändert.
 - Bilder an Artikeln, Shop-Kategorien und Slides lassen sich wieder hochladen, benennen und löschen. Seit 1.2.0
   lehnte DEWAWI diese Änderungen mit einer leeren Seite ab (HTTP 405); gespeicherte Dateien werden unverändert nur
   berechtigt ausgeliefert. Nach dem Hochladen bleibt die Artikelseite geöffnet, statt auf eine Verwaltungsseite zu

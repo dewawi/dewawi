@@ -124,7 +124,8 @@ class Items_Form_Item extends DEEC_Form
 			'type' => 'text',
 			'label' => 'ITEMS_COST',
 			'attribs'=> ['class' => 'number', 'data-precision' => 2],
-			'format' => ['type' => 'decimal', 'precision' => 2],
+			// An entered 0 is a purchase price of 0, for an item deliberately bought free of charge; an empty field is none.
+			'format' => ['type' => 'decimal', 'precision' => 2, 'preserveZero' => true],
 			'tab' => 'prices',
 			'section' => 'ITEMS_PRICES',
 			'col' => 6,
