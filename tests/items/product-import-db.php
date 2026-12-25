@@ -5,8 +5,8 @@ require __DIR__.'/attribute-import-db.php';
 $attributeChecks = $checks;
 $checks = 0;
 define('BASE_PATH', dirname($socket).'/files');
-foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer', 'deliverytime', 'uom', 'warehouse', 'shop', 'slug', 'slugredirect', 'ebayaccount', 'ebaylisting', 'itemvariantopt', 'salesorderpos'] as $table) {
-	if(!preg_match('/CREATE TABLE IF NOT EXISTS `'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
+foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer', 'deliverytime', 'uom', 'warehouse', 'shop', 'slug', 'slugredirect', 'ebayaccount', 'ebaylisting', 'itemvariantopt', 'salesorderpos', 'itemrelation'] as $table) {
+	if(!preg_match('/CREATE TABLE (IF NOT EXISTS )?`'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8(mb4)?;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
 	$adapter->query($match[0]);
 }
 class ProductImportAuditAdapter extends AttributeImportAuditAdapter
