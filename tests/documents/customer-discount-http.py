@@ -6,7 +6,7 @@ position rule "Kundenrabatt", shown in the price rules of the position (checked 
 counted in the totals. Saving the position again adds none. Option positions follow only through the main position
 setting; purchase documents, copies, conversions and sales orders taken over from a shop order get no customer rule.
 A customer without a rule, a rule amount of 0, a discount above 100 percent, a deleted contact and a contact of another
-client give none. A change of
+client give none. A child client takes the rule from the contacts it shares with its parent. A change of
 the customer recalculates nothing, a finalized document stays unchanged, and the contact form stores the rule amount as a
 number between 0 and 99999999.99 (shown with its stored value as before, an emptied field is none) and refuses text."""
 import importlib.util
@@ -155,6 +155,20 @@ INSERT INTO shoporderpos (shopid, orderid, shoporderid, itemid, price, quantity,
     check(status == 200 and answer.get('ok') is not False and site.sql('SELECT IFNULL(priceruleamount, "-") FROM contact WHERE id = 74').strip() == '-', 'Emptied rule amount not stored as none: %s %s' % (status, answer))
     status, answer = admin.ajax('/contacts/contact/edit/id/74', {'priceruleamount': '12.5'})
     check(status == 200 and site.sql('SELECT priceruleamount FROM contact WHERE id = 74').strip() == '12.5000', 'Rule amount not stored again: %s %s' % (status, answer))
+
+    # A child client takes the rule from the contacts it shares with its parent, never from an old own contact row.
+    site.sql("""
+INSERT INTO client (id, parentid, company, activated, deleted) VALUES (902, 0, 'Mutter', 1, 0);
+INSERT INTO contact (id, contactid, catid, name1, priceruleamount, priceruleaction, clientid, deleted) VALUES
+  (77, 7200, 0, 'Gemeinsamer Kunde', 15, 'bypercent', 902, 0), (78, 7200, 0, 'Alte eigene Zeile', 50, 'bypercent', 1, 0);
+INSERT INTO quote (id, quoteid, title, contactid, state, templateid, language, currency, clientid, deleted) VALUES (59, 0, 'Kind', 7200, 100, %d, 'de_DE', 'EUR', 1, 0);
+UPDATE client SET parentid = 902 WHERE id = 1;
+""" % template)
+    try:
+        add('sales', 'quote', 59, {'itemid': 41})
+        check([row[1:] for row in rules(site, 'quotepos', ids(site, 'quotepos', 59))] == [['Kundenrabatt', '15.0000', 'bypercent']], 'Child client did not take the rule of the shared contact: %s' % rules(site, 'quotepos', ids(site, 'quotepos', 59)))
+    finally:
+        site.sql('UPDATE client SET parentid = 0 WHERE id = 1')
 
     # The rule shows in the price rules of the position.
     driver = browser.WebDriver()

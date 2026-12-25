@@ -289,14 +289,24 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 	protected function afterPositionAdd(int $id, array $data, array $params, array $parent): void
 	{
 		if ($params['type'] !== 'pos' || $params['masterid'] || (int)$this->_getParam('itemid', 0) < 1 || (int)$data['itemid'] < 1 || (float)$data['price'] <= 0) return;
-		$contact = (new Contacts_Model_DbTable_Contact())->setClientId((int)$parent['clientid'])->getContactWithID($parent['contactid'] ?? 0);
-		if (!$contact || (float)$contact['priceruleamount'] <= 0 || !array_key_exists((string)$contact['priceruleaction'], (new Application_Model_DbTable_Priceruleaction())->getPriceruleactions())) return;
-		// A discount of more than 100 percent would make the price negative.
-		if ($contact['priceruleaction'] === 'bypercent' && (float)$contact['priceruleamount'] > 100) return;
+		$rule = $this->customerPriceRule($parent);
+		if (!$rule) return;
 		$rules = new Items_Model_DbTable_Pricerulepos();
 		$controller = $params['parent'] . $params['type'];
 		if ($rules->getByParentId($id, 'sales', $controller)) return;
-		$rules->create(['module' => 'sales', 'controller' => $controller, 'parentid' => $id, 'masterid' => 0, 'possetid' => 0, 'title' => $this->view->translate('POSITIONS_CUSTOMER_DISCOUNT'), 'amount' => $contact['priceruleamount'], 'action' => $contact['priceruleaction'], 'ordering' => 1]);
+		$rules->create(['module' => 'sales', 'controller' => $controller, 'parentid' => $id, 'masterid' => 0, 'possetid' => 0, 'title' => $this->view->translate('POSITIONS_CUSTOMER_DISCOUNT'), 'amount' => $rule['amount'], 'action' => $rule['action'], 'ordering' => 1]);
+	}
+
+	// The price rule of the document's customer, read where the client keeps its contacts (the parent of a child client).
+	private function customerPriceRule(array $parent): ?array
+	{
+		$client = Zend_Registry::get('Client');
+		if ((int)$parent['clientid'] !== (int)$client['id']) return null;
+		$contact = (new Contacts_Model_DbTable_Contact())->setClientId((int)($client['modules']['contacts'] ?? $client['id']))->getContactWithID($parent['contactid'] ?? 0);
+		if (!$contact || (float)$contact['priceruleamount'] <= 0 || !array_key_exists((string)$contact['priceruleaction'], (new Application_Model_DbTable_Priceruleaction())->getPriceruleactions())) return null;
+		// A discount of more than 100 percent would make the price negative.
+		if ($contact['priceruleaction'] === 'bypercent' && (float)$contact['priceruleamount'] > 100) return null;
+		return ['amount' => $contact['priceruleamount'], 'action' => $contact['priceruleaction']];
 	}
 
 	protected function afterPositionCopy(

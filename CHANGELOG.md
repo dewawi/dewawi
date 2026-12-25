@@ -59,10 +59,10 @@ ersten Migration.
   möglich: mit Einkaufspreis 0 am Artikel, mit Preis 0 an einem Artikel mit Einkaufspreis, ohne Artikel oder als
   Option. Wurde am Artikel früher 0 als Einkaufspreis eingegeben, speicherte DEWAWI ihn als *kein Einkaufspreis*;
   tragen Sie die 0 dann neu ein. Festgeschriebene Belege bleiben unverändert.
-- Verkauf: Hat der Kunde eines Verkaufsbelegs unter *Zahlung* eine Preisregel, erhält jeder Artikel, den Sie als
-  Hauptposition neu aufnehmen, diese Regel einmal als Positions-Preisregel *Kundenrabatt*. Der Listenpreis bleibt
-  Preis der Position, der Rabatt steht sichtbar daneben und lässt sich ändern oder löschen. Optionen folgen nur über die
-  Einstellung der Hauptposition. Einkaufsbelege, Kopien, Umwandlungen und aus dem Shop übernommene Bestellungen
+- Verkauf: Hat der Kunde eines Verkaufsbelegs unter *Zahlung* eine Preisregel, auch als gemeinsamer Kontakt eines
+  übergeordneten Mandanten, erhält jeder Artikel, den Sie als Hauptposition neu aufnehmen, diese Regel einmal als
+  Positions-Preisregel *Kundenrabatt*. Der Listenpreis bleibt Preis der Position, der Rabatt steht sichtbar daneben und
+  lässt sich ändern oder löschen. Optionen folgen nur über die Einstellung der Hauptposition. Einkaufsbelege, Kopien, Umwandlungen und aus dem Shop übernommene Bestellungen
   erhalten keine zusätzliche Regel. Ein späterer Kundenwechsel rechnet nichts um; bestehende Belege bleiben unverändert.
 - Kontakte: Der Betrag der Preisregel wird als Zahl zwischen 0 und 99.999.999,99 geprüft; Text oder negative Werte
   lehnt das Formular ab. Ein Rabatt über 100 % wird nicht in Belege übernommen.
