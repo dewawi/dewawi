@@ -95,6 +95,8 @@ ersten Migration.
   und nicht mehr in der Liste selbst, wo es nichts zu übernehmen gab.
 - Artikel › Übersicht: Die Tags stehen nach den Stammdaten (nach *Baureihe*) statt als erstes Feld, wie bei
   Kontakten.
+- Artikelliste: Die Schaltfläche des Produktdaten-Exports heißt *Produktdaten exportieren* und unterscheidet sich
+  damit vom Listenexport *Exportieren*.
 
 ### Fehlerbehebungen
 

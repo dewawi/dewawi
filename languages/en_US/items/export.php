@@ -15,7 +15,7 @@
 	'ITEMS_EXPORT_FORMAT_xlsx' => 'Excel workbook (XLSX)',
 	'ITEMS_EXPORT_FORMAT_csv' => 'CSV files with manifest (ZIP)',
 	'ITEMS_EXPORT_FORMAT_jsonl' => 'JSON Lines (export only, cannot be imported)',
-	'ITEMS_EXPORT_BUTTON' => 'Export',
+	'ITEMS_EXPORT_BUTTON' => 'Export product data',
 	'ITEMS_EXPORT_SCOPE_SELECTED' => 'Selected items (%d)',
 	'ITEMS_EXPORT_SCOPE_FILTER' => 'All matches of the filter',
 	'ITEMS_EXPORT_LIST_HINT' => 'Variants come with their item. Excel and CSV files can be imported again through the Excel import; JSON Lines is only for passing on.',

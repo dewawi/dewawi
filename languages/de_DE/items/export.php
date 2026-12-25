@@ -15,7 +15,7 @@
 	'ITEMS_EXPORT_FORMAT_xlsx' => 'Excel-Arbeitsmappe (XLSX)',
 	'ITEMS_EXPORT_FORMAT_csv' => 'CSV-Dateien mit Manifest (ZIP)',
 	'ITEMS_EXPORT_FORMAT_jsonl' => 'JSON Lines (nur Export, nicht wieder einlesbar)',
-	'ITEMS_EXPORT_BUTTON' => 'Exportieren',
+	'ITEMS_EXPORT_BUTTON' => 'Produktdaten exportieren',
 	'ITEMS_EXPORT_SCOPE_SELECTED' => 'Ausgewählte Artikel (%d)',
 	'ITEMS_EXPORT_SCOPE_FILTER' => 'Alle Treffer des Filters',
 	'ITEMS_EXPORT_LIST_HINT' => 'Varianten kommen mit ihrem Artikel. Excel- und CSV-Dateien lassen sich über den Excel-Import wieder einlesen; JSON Lines ist nur zum Weitergeben.',
