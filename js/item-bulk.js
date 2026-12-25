@@ -17,6 +17,7 @@
 			token = '';
 			$dialog.find('[data-item-bulk-preview]').prop('hidden', true);
 			$dialog.find('[data-item-bulk-apply]').prop('hidden', true);
+			$dialog.find('[data-item-bulk-preview-button]').addClass('dw-btn--primary');
 			$dialog.find('tbody').empty();
 			$dialog.children('[data-modal-messages]').empty();
 		}
@@ -67,6 +68,8 @@
 			$dialog.find('[data-item-bulk-more]').prop('hidden', response.changed <= response.rows.length && response.skipped <= response.skippedRows.length);
 			$dialog.find('[data-item-bulk-preview]').prop('hidden', false);
 			$dialog.find('[data-item-bulk-apply]').prop('hidden', !response.changed);
+			// Once there is something to apply, applying is the main action and a new preview the secondary one.
+			$dialog.find('[data-item-bulk-preview-button]').toggleClass('dw-btn--primary', !response.changed);
 		}
 
 		function post($button, data, done) {

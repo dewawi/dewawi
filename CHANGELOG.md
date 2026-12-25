@@ -97,6 +97,8 @@ ersten Migration.
   Kontakten.
 - Artikelliste: Die Schaltfläche des Produktdaten-Exports heißt *Produktdaten exportieren* und unterscheidet sich
   damit vom Listenexport *Exportieren*.
+- Artikel › Mehrfachbearbeitung: *Vorschau anzeigen* ist die hervorgehobene Hauptaktion. Zeigt die Vorschau
+  Änderungen, wird *Änderungen übernehmen* hervorgehoben und eine neue Vorschau zur Nebenaktion.
 
 ### Fehlerbehebungen
 

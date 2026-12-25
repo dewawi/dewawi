@@ -47,7 +47,7 @@ if (isset($this->checks)) {
 				<p data-item-bulk-more hidden><?php echo $this->escape(sprintf($this->translate('ITEMS_BULK_MORE'), Items_Service_BulkEdit::SHOWN)); ?></p>
 			</div>
 			<div class="dw-item-bulk-dialog__actions">
-				<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('ITEMS_BULK_PREVIEW'), 'icon' => false], ['class' => 'dw-btn', 'data-item-bulk-preview-button' => '']); ?>
+				<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('ITEMS_BULK_PREVIEW'), 'variant' => 'primary', 'icon' => false], ['class' => 'dw-btn', 'data-item-bulk-preview-button' => '']); ?>
 				<?php echo $this->getHelper('Button')->renderButton(['text' => $this->translate('ITEMS_BULK_APPLY'), 'variant' => 'primary', 'icon' => false], ['class' => 'dw-btn', 'data-item-bulk-apply' => '', 'hidden' => 'hidden']); ?>
 			</div>
 		</div>
