@@ -52,9 +52,10 @@ ersten Migration.
   für eine wieder einlesbare Excel-Datei zu groß, nennt die Meldung kleinere Auswahl, kleineren Inhalt oder CSV-ZIP
   als Ausweg.
 - Produktdaten-Import: Vorschau und Import großer Kataloge mit Attributen und Optionen brauchen deutlich weniger
-  Arbeitsspeicher, weil die gespeicherten Werte nur noch in Gruppen von Artikeln gelesen werden. Beim erneuten
-  Einlesen von 535 Artikeln mit 6.806 Attributen und 14.634 Optionen sinkt der Bedarf der Vorschau von 252 auf
-  210 MB, bei CSV-ZIP von 250 auf 196 MB; Ergebnis und Dauer bleiben gleich.
+  Arbeitsspeicher: Gespeicherte Werte werden in Gruppen von Artikeln gelesen, und die gelesene Excel-Datei gibt ihren
+  Speicher vor der Vorschau frei. Das erneute Einlesen einer eigenen Excel-Datei mit 535 Artikeln, 6.806 Attributen
+  und 14.634 Optionen braucht je Anfrage höchstens rund 170 MB statt mehr als 256 MB, als CSV-ZIP 128 MB; Ergebnis
+  und Dauer bleiben gleich.
 - Shop: Nimmt man einen Artikel mit Status *Ausgelaufen* oder *Archiviert* von der Website (Shop oder Shop-Kategorie
   entfernt), melden seine Adresse und seine Weiterleitungen künftig *dauerhaft entfernt* (HTTP 410) statt *nicht
   gefunden*. Kommt der Artikel wieder auf die Website, leiten sie erneut auf ihn weiter. Aktive Artikel verhalten

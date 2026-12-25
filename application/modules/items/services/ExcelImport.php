@@ -32,7 +32,19 @@ class Items_Service_ExcelImport
 	// fn(string $column, ?string $area = null): bool tells known import columns (all areas for null).
 	private $known = null;
 
+	// The rows of each imported sheet are serialized while the workbook is read: its many small objects and the rows built
+	// beside them share memory pages, and the rows alone would keep those pages taken after the workbook is freed (about
+	// 100 MB above the memory in use for a catalog of 535 items). Unpacked once the workbook is freed, they fill few pages.
 	public function read(string $path, string $extension, array $selected = [], ?callable $known = null): array
+	{
+		$result = $this->load($path, $extension, $selected, $known);
+		gc_collect_cycles();
+		gc_mem_caches();
+		foreach($result['sheets'] as $name => $sheet) if(is_string($sheet)) $result['sheets'][$name] = unserialize($sheet, ['allowed_classes' => false]);
+		return $result;
+	}
+
+	private function load(string $path, string $extension, array $selected, ?callable $known): array
 	{
 		$this->known = $known;
 		$autoload = dirname(__DIR__, 4).'/vendor/autoload.php';
@@ -160,6 +172,7 @@ class Items_Service_ExcelImport
 				}
 				$sheets[$name] = $this->table($sheets[$name], $type, $name, $header, $records, $errors, $numeric, $identityRisks);
 				if($known && $header['error'] === '') $this->unknown($warnings, $sheets[$name], $type, $name, $header);
+				$sheets[$name] = serialize($sheets[$name]);
 			}
 			return ['sheets' => $sheets, 'warnings' => array_values($warnings)] + $result;
 		} finally {
