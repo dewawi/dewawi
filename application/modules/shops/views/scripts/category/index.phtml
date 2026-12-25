@@ -49,13 +49,9 @@ $this->SiteMetadata([
 	'image' => $categoryImage['url'] ?? null,
 ]);
 
-$categoryDownloads = array_values(array_filter($categoryMedia, static function($media) {
-	return ($media['type'] ?? '') === 'download';
-}));
-
-$parentCategoryDownloads = array_values(array_filter($parentCategoryMedia, static function($media) {
-	return ($media['type'] ?? '') === 'download';
-}));
+// The public downloads of the category and its parent (Shops_Model_DbTable_Media::getPublicDownloads()).
+$categoryDownloads = $this->categoryDownloads ?? [];
+$parentCategoryDownloads = $this->parentCategoryDownloads ?? [];
 
 $downloads = (bool)($categoryDownloads || $parentCategoryDownloads);
 $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
@@ -408,8 +404,8 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 												<ul>
 													<?php foreach($categoryDownloads as $file) : ?>
 														<li>
-															<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank">
-																<?php echo $this->escape($file['title']); ?>
+															<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank" rel="noopener">
+																<?php echo $this->DownloadTitle($file); ?>
 															</a>
 														</li>
 													<?php endforeach; ?>
@@ -506,8 +502,8 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 					<ul>
 						<?php foreach($categoryDownloads as $file) : ?>
 							<li>
-								<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank">
-									<?php echo $this->escape($file['title']); ?>
+								<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank" rel="noopener">
+									<?php echo $this->DownloadTitle($file); ?>
 								</a>
 							</li>
 						<?php endforeach; ?>
@@ -515,8 +511,8 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 					<ul>
 						<?php foreach($parentCategoryDownloads as $file) : ?>
 							<li>
-								<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank">
-									<?php echo $this->escape($file['title']); ?>
+								<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank" rel="noopener">
+									<?php echo $this->DownloadTitle($file); ?>
 								</a>
 							</li>
 						<?php endforeach; ?>

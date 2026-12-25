@@ -4747,13 +4747,11 @@ $(document).on('change blur', '.js-media-field', function () {
 	var $box = $field.closest('.media-edit');
 	var id = $box.data('id');
 
-	var data = {
-		id: id,
-		title: $box.find('[name="title"]').val(),
-		description: $box.find('[name="description"]').val(),
-		target: $box.find('[name="target"]').val(),
-		ordering: $box.find('[name="ordering"]').val()
-	};
+	// Every field of the medium is sent, also the facts of a download (kind, language, revision, validity).
+	var data = { id: id };
+	$box.find('.js-media-field').each(function () {
+		data[this.name] = $(this).val();
+	});
 
 	$.ajax({
 		url: '/media/edit',

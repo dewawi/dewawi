@@ -8,7 +8,9 @@ from its active series; a phasing out product says so, with its planned end of s
 import json
 import re
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'shops'))
 from site_fixture import Site, public  # noqa: E402
@@ -26,6 +28,9 @@ def check(condition, message):
 
 
 site = Site()
+# Validity counts in the website's time zone: valid until today still shows, until yesterday or from tomorrow does not.
+today = datetime.now(ZoneInfo('Europe/Berlin')).date()
+yesterday, tomorrow = today - timedelta(days=1), today + timedelta(days=1)
 try:
     image = site.work / 'm' / 'media' / 'images' / 'chiller.png'
     image.parent.mkdir(parents=True, exist_ok=True)
@@ -33,7 +38,8 @@ try:
     # Item downloads live in downloads/, category downloads in the legacy download/ folder of the tenant.
     shard = site.work / 'm' / 'media' / '1' / '0' / '1'
     for folder, name in [('downloads', 'datasheet.pdf'), ('downloads', 'legacy-file.pdf'), ('downloads', 'shared.pdf'), ('downloads', 'foreign.pdf'),
-                         ('downloads', 'hidden.pdf'), ('downloads', 'script.pdf'), ('downloads', 'untitled.pdf'), ('download', 'category-guide.pdf'), ('download', 'shared.pdf')]:
+                         ('downloads', 'hidden.pdf'), ('downloads', 'script.pdf'), ('downloads', 'untitled.pdf'), ('download', 'category-guide.pdf'), ('download', 'shared.pdf'),
+                         ('downloads', 'english.pdf'), ('downloads', 'german.pdf'), ('downloads', 'expired.pdf'), ('downloads', 'future.pdf'), ('downloads', 'valid.pdf'), ('downloads', 'last-day.pdf')]:
         (shard / folder).mkdir(parents=True, exist_ok=True)
         (shard / folder / name).write_bytes(b'%PDF-1.4\nfixture\n%%EOF\n')
     # A private library document must never become reachable through a stored download URL.
@@ -75,6 +81,16 @@ INSERT INTO media (parentid, module, controller, type, title, url, ordering, cli
   (11, 'shops', 'category', 'download', 'Kategorie-Kopie', 'shared.pdf', 1, 1), (11, 'shops', 'category', 'download', 'Kategorie-Leitfaden', 'category-guide.pdf', 2, 1),
   (23, 'items', 'item', 'download', 'Handbuch', 'datasheet.pdf', 1, 1), (24, 'items', 'item', 'image', '', 'chiller.png', 1, 1),
   (27, 'items', 'item', 'image', '', 'chiller.png', 1, 1), (28, 'items', 'item', 'image', '', 'chiller.png', 1, 1);
+-- Kind, language, revision and validity of downloads only narrow what is linked: another language than the website's,
+-- an expired or a future download is left out, also before it could hide a valid download of the same file.
+INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid, doctype, language, revision, validfrom, validuntil) VALUES
+  (21, 'items', 'item', 'download', 'English', 'english.pdf', 10, 1, NULL, 'en_US', NULL, NULL, NULL), (21, 'items', 'item', 'download', 'Deutsch', 'german.pdf', 11, 1, NULL, 'de-DE', NULL, NULL, NULL),
+  (21, 'items', 'item', 'download', 'Abgelaufen', 'expired.pdf', 12, 1, NULL, NULL, NULL, NULL, '{yesterday}'), (21, 'items', 'item', 'download', 'Künftig', 'future.pdf', 13, 1, NULL, NULL, NULL, '{tomorrow}', NULL),
+  (21, 'items', 'item', 'download', 'Gültig', 'valid.pdf', 14, 1, 'datasheet', 'de_DE', 'B <1>', '2000-01-01', '2099-12-31'),
+  (21, 'items', 'item', 'download', 'Letzter Tag', 'last-day.pdf', 15, 1, NULL, NULL, 'Rev. C', '{today}', '{today}'),
+  (21, 'items', 'item', 'download', 'Alter Leitfaden', 'category-guide.pdf', 16, 1, 'kind', NULL, NULL, NULL, '{yesterday}'),
+  (11, 'shops', 'category', 'download', 'Category guide', 'english.pdf', 3, 1, NULL, 'en_US', NULL, NULL, NULL), (11, 'shops', 'category', 'download', 'Leitfaden alt', 'expired.pdf', 4, 1, 'manual', NULL, NULL, NULL, '{yesterday}'),
+  (11, 'shops', 'category', 'download', 'Fehlender Leitfaden', 'missing-guide.pdf', 5, 1, NULL, NULL, NULL, NULL, NULL);
 INSERT INTO brand (id, name, clientid, deleted) VALUES (7, 'Fixture Brand', 1, 0), (8, 'Foreign Brand', 2, 0), (9, 'Deleted Brand', 1, 1), (10, 'Pump <Brand> & Co', 1, 0);
 INSERT INTO category (id, parentid, shopid, title, type, clientid, activated) VALUES
   (31, 0, 0, 'Serie Polar', 'series', 1, 1), (32, 0, 0, 'Serie Inaktiv', 'series', 1, 0), (33, 0, 0, 'Serie Fremd', 'series', 2, 1);
@@ -142,7 +158,8 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
     section = re.search(r'<section id="downloads".*?</section>', body, re.S)
     links = re.findall(r'<a href="([^"]+)" target="_blank" rel="noopener">\s*([^<]*?)</a>', section.group(0)) if section else []
     check([(href.rsplit('/media/', 1)[-1], text) for href, text in links] == [('downloads/datasheet.pdf', 'Datenblatt'), ('downloads/untitled.pdf', 'untitled.pdf'),
-          ('downloads/shared.pdf', 'Gemeinsam'), ('downloads/script.pdf', '&lt;script&gt;alert(1)&lt;/script&gt;'), ('downloads/category-guide.pdf', 'Kategorie-Leitfaden')],
+          ('downloads/shared.pdf', 'Gemeinsam'), ('downloads/script.pdf', '&lt;script&gt;alert(1)&lt;/script&gt;'), ('downloads/german.pdf', 'Deutsch'),
+          ('downloads/valid.pdf', 'Gültig (Datenblatt, Rev. B &lt;1&gt;)'), ('downloads/last-day.pdf', 'Letzter Tag (Rev. C)'), ('downloads/category-guide.pdf', 'Kategorie-Leitfaden')],
           'Item page downloads wrong: %s' % links)
     check('<script>alert(1)' not in body and 'secret.pdf' not in body and 'passwd' not in body and 'javascript:' not in body and 'foreign.pdf' not in body and 'legacy-file.pdf' not in body,
           'Unsafe, private, foreign or unpublished legacy file reached the page')
@@ -194,6 +211,10 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
     status, body = public(site, '/chillers')
     # The list shows the shop title; the title stays internal.
     check(status == 200 and '<strong>Kältemaschine 5 kW &lt;leise&gt;</strong>' in body and 'Chiller 5 kW' not in body and 'Lieferzeit' not in body and 'Auf Lager' not in body, 'Category list invents availability: %s' % status)
+    # The category's own downloads follow the same rules: published, in the website's language and valid today.
+    section = re.search(r'<section id="downloads">.*?</section>', body, re.S)
+    listed = re.findall(r'/media/downloads/([^"]+)" target="_blank" rel="noopener">\s*([^<]*?)\s*</a>', section.group(0)) if section else []
+    check(listed == [('shared.pdf', 'Kategorie-Kopie'), ('category-guide.pdf', 'Kategorie-Leitfaden')], 'Category page downloads wrong: %s' % listed)
     # Without a valid tax rate: no net price passed off as gross, no special price, no offer for search engines, only on request.
     cards = {title: re.search(re.escape('<strong>%s</strong>' % title) + r'.*?dw-product-list__price">(.*?)</div>', body, re.S).group(1) for title in ['Chiller untaxed', 'Chiller foreign tax', 'Kältemaschine 5 kW &lt;leise&gt;']}
     for title in ['Chiller untaxed', 'Chiller foreign tax']:

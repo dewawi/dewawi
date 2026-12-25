@@ -33,18 +33,32 @@ class Shops_Model_DbTable_Media extends DEEC_Model_DbTable_SiteEntity
 	}
 
 	// Downloads of the given media lists in their order, each file once and only when the public media route serves it.
+	// A download in another language than the website's or outside its validity (in the website's time zone) is left out
+	// before the first of a file is kept, so it never hides a valid download of the same file in a later list.
 	public function getPublicDownloads(array ...$lists): array
 	{
+		$language = self::locale((string)$this->_siteContext->getLanguage());
+		$zone = (string)$this->_siteContext->getTimezone();
+		$today = (new DateTimeImmutable('today', new DateTimeZone(in_array($zone, DateTimeZone::listIdentifiers(), true) ? $zone : date_default_timezone_get())))->format('Y-m-d');
 		$downloads = [];
 		foreach ($lists as $list) {
 			foreach ($list as $media) {
 				$url = (string)($media['url'] ?? '');
 				if (($media['type'] ?? '') !== 'download' || isset($downloads[$url])) continue;
+				if (!in_array(self::locale((string)($media['language'] ?? '')), ['', $language], true)) continue;
+				if ((string)($media['validfrom'] ?? '') > $today || (string)($media['validuntil'] ?? '') !== '' && (string)$media['validuntil'] < $today) continue;
 				if (Contacts_Model_DbTable_Emailattachment::publishedPath($this->getClientId(), 'media/downloads/' . $url) === null) continue;
-				$downloads[$url] = ['url' => $url, 'title' => trim((string)($media['title'] ?? '')) ?: basename($url)];
+				$doctype = (string)($media['doctype'] ?? '');
+				$downloads[$url] = ['url' => $url, 'title' => trim((string)($media['title'] ?? '')) ?: basename($url),
+					'doctype' => in_array($doctype, Application_Service_Documents::DOCTYPES, true) ? $doctype : null, 'revision' => trim((string)($media['revision'] ?? '')) ?: null];
 			}
 		}
 		return array_values($downloads);
+	}
+
+	private static function locale(string $code): string
+	{
+		return str_replace('-', '_', trim($code));
 	}
 
 	public function getMedia(int $parentId, string $module, string $controller): array
@@ -57,6 +71,11 @@ class Shops_Model_DbTable_Media extends DEEC_Model_DbTable_SiteEntity
 				'url' => $row['url'],
 				'title' => $row['title'],
 				'type' => $row['type'],
+				'doctype' => $row['doctype'],
+				'language' => $row['language'],
+				'revision' => $row['revision'],
+				'validfrom' => $row['validfrom'],
+				'validuntil' => $row['validuntil'],
 			];
 		}
 

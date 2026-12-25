@@ -69,6 +69,9 @@ class Shops_CategoryController extends Shops_Controller_Action
 		$this->view->tagEntities = $tagEntities;
 		$this->view->prices = $prices;
 		$this->view->images = $images;
+		// Every public link to a download of the category or its parent goes through the rules of getPublicDownloads().
+		$this->view->categoryDownloads = $imageDb->getPublicDownloads($images['categories'][(int)$category['id']] ?? []);
+		$this->view->parentCategoryDownloads = (int)$category['parentid'] > 0 ? $imageDb->getPublicDownloads($images['categories'][(int)$category['parentid']] ?? []) : [];
 		$this->view->imagePath = $dir1 . '/' . $dir2 . '/' . $clientid;
 		$this->view->attributeSets = $attributeSets;
 		$this->view->optionSets = $optionSets;

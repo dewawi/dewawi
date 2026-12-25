@@ -113,7 +113,7 @@ $contactUrl = !$contactPage ? null : (($contactPage['type'] ?? '') === 'home' ? 
 			<div class="card card-body">
 				<ul>
 					<?php foreach ($this->downloads as $file) : ?>
-						<li><a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank" rel="noopener"><?php echo $this->escape($file['title']); ?></a></li>
+						<li><a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank" rel="noopener"><?php echo $this->DownloadTitle($file); ?></a></li>
 					<?php endforeach; ?>
 				</ul>
 			</div>

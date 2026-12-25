@@ -490,6 +490,17 @@ try:
     verify('<p class="dw-alert dw-alert--info">Downloads sind öffentlich: Wer ihre Adresse kennt, kann sie abrufen' in edit, "The downloads tab does not say that its files are public")
     download_id = int(sql(f"SELECT id FROM media WHERE parentid = {item} AND type = 'download' AND deleted = 0"))
     verify(save("/media/edit", {"id": str(download_id), "title": "Datenblatt KW 90", "description": "", "target": "", "ordering": "1"})["ok"] and downloads(item) == "download\tDatenblatt-KW.pdf\tDatenblatt KW 90", "The download title was not saved")
+    # A download states its kind, language, revision and validity: only known kinds and the tenant's languages are kept,
+    # "valid until" never lies before "valid from", and empty fields mean not stated.
+    facts = lambda: sql(f"SELECT CONCAT_WS('|', IFNULL(doctype, '-'), IFNULL(language, '-'), IFNULL(revision, '-'), IFNULL(validfrom, '-'), IFNULL(validuntil, '-')) FROM media WHERE id = {download_id}")
+    stated = {"id": str(download_id), "title": "Datenblatt KW 90", "description": "", "target": "", "ordering": "1", "doctype": "datasheet", "language": "de_DE", "revision": "B", "validfrom": "2026-01-01", "validuntil": "2027-12-31"}
+    verify(save("/media/edit", stated)["ok"] and facts() == "datasheet|de_DE|B|2026-01-01|2027-12-31", "The facts of the download were not saved: " + facts())
+    page = request(f"/items/item/edit/id/{item}")
+    verify('<option value="datasheet" selected>Datenblatt</option>' in page and '<option value="de_DE" selected>Deutsch</option>' in page and 'name="validuntil" value="2027-12-31"' in page, "The downloads tab does not show the facts")
+    refused = [save("/media/edit", dict(stated, **change)) for change in [{"doctype": "geheim"}, {"language": "fr_FR"}, {"validfrom": "2026-02-30"}, {"validuntil": "2025-12-31"}, {"revision": "R" * 65}]]
+    verify([answer["ok"] for answer in refused] == [False] * 5 and refused[3]["message"] == "„Gültig bis“ darf nicht vor „Gültig ab“ liegen." and refused[2]["message"] == "Bitte geben Sie ein gültiges Datum ein."
+           and facts() == "datasheet|de_DE|B|2026-01-01|2027-12-31", f"Invalid facts of a download were accepted: {refused} {facts()}")
+    verify(save("/media/edit", dict(stated, doctype="", language="", revision=" ", validfrom="", validuntil=""))["ok"] and facts() == "-|-|-|-|-", "Emptied facts are not cleared: " + facts())
     # A script, another tenant's item and an unknown kind are refused.
     script_upload = upload(download_url, download_fields, "skript.php", b"<?php echo 1;")
     refused = request(f"/items/item/edit/id/{item}")

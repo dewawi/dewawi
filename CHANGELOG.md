@@ -20,6 +20,10 @@ ersten Migration eröffnet.
 - Artikel: Der neue Reiter *Downloads* nimmt öffentliche Unterlagen wie Datenblätter oder Anleitungen auf, die die
   Produktseite im Shop zum Herunterladen anbietet; ihr Titel öffnet die Datei. Vertrauliche Unterlagen bleiben unter
   *Dateien* und werden nicht öffentlich.
+- Downloads von Artikeln und Shop-Kategorien nennen Dokumentart, Sprache, Revision und Gültigkeit. Der Shop zeigt Art und
+  Revision neben dem Titel und verlinkt nur Downloads in der Sprache der Website oder ohne Sprache, die heute gültig sind;
+  ein abgelaufener Download bleibt intern erhalten und unter seiner Adresse erreichbar. Ohne Angaben bleibt alles wie
+  bisher.
 - Artikelliste: Der Filter *Prüfung* zeigt Artikel mit fehlenden oder widersprüchlichen Daten, etwa ohne Gewicht,
   Kategorie oder Steuersatz, mit doppelter oder ungültiger GTIN, Verkaufspreis unter Einkaufspreis oder öffentlich
   ohne Beschreibung. Über der Liste stehen die Hinweise je Regel mit ihrer Anzahl, jede Zeile nennt ihren Grund.

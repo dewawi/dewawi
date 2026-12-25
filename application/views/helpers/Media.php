@@ -19,6 +19,8 @@ class Zend_View_Helper_Media extends Zend_View_Helper_Abstract
 		$subfolders = is_array($v->subfolders[$path] ?? null) ? $v->subfolders[$path] : [];
 
 		$toolbarInline = new Admin_Form_ToolbarInline();
+		// A download states its kind, language, revision and validity for the shop; the languages are those of the tenant.
+		$languages = $type === 'download' ? (new Application_Model_DbTable_Language())->getLanguages() : [];
 
 		ob_start();
 		?>
@@ -73,6 +75,9 @@ class Zend_View_Helper_Media extends Zend_View_Helper_Abstract
 									   placeholder="<?php echo $v->escape($v->translate('TOOLBAR_ORDERING')); ?>"
 									   class="media-input js-media-field" />
 
+								<?php if ($type === 'download'): ?>
+									<?php echo $this->downloadFacts($v, $file, $languages); ?>
+								<?php endif; ?>
 							</div>
 
 							<div class="image-actions">
@@ -138,6 +143,23 @@ class Zend_View_Helper_Media extends Zend_View_Helper_Abstract
 
 		<?php
 		return ob_get_clean();
+	}
+
+	protected function downloadFacts($v, array $file, array $languages): string
+	{
+		$option = fn(string $value, string $label, string $current) => '<option value="' . $v->escape($value) . '"' . ($value === $current ? ' selected' : '') . '>' . $v->escape($label) . '</option>';
+		$doctype = (string)($file['doctype'] ?? '');
+		$language = (string)($file['language'] ?? '');
+		$html = '<label class="media-field">' . $v->escape($v->translate('MEDIA_DOCTYPE')) . '<select name="doctype" class="media-input js-media-field">' . $option('', $v->translate('MEDIA_NOT_STATED'), $doctype);
+		foreach (Application_Service_Documents::DOCTYPES as $kind) $html .= $option($kind, $v->translate('DOCSTORE_KIND_' . strtoupper($kind)), $doctype);
+		$html .= '</select></label><label class="media-field">' . $v->escape($v->translate('MEDIA_LANGUAGE')) . '<select name="language" class="media-input js-media-field">' . $option('', $v->translate('MEDIA_ALL_LANGUAGES'), $language);
+		foreach ($languages as $code => $name) $html .= $option((string)$code, (string)$name, $language);
+		$html .= '</select></label>';
+		$html .= '<label class="media-field">' . $v->escape($v->translate('MEDIA_REVISION')) . '<input type="text" name="revision" maxlength="64" value="' . $v->escape($file['revision'] ?? '') . '" class="media-input js-media-field" /></label>';
+		foreach (['validfrom' => 'MEDIA_VALID_FROM', 'validuntil' => 'MEDIA_VALID_UNTIL'] as $name => $label) {
+			$html .= '<label class="media-field">' . $v->escape($v->translate($label)) . '<input type="date" name="' . $name . '" value="' . $v->escape($file[$name] ?? '') . '" class="media-input js-media-field" /></label>';
+		}
+		return $html;
 	}
 
 	protected function filterMedia(array $media, string $module, string $controller, string $type, int $parentId): array

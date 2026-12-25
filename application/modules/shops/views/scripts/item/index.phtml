@@ -334,7 +334,7 @@ if (!$onRequest && $productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$
 						<?php foreach ($this->downloads as $file) : ?>
 							<li>
 								<a href="<?php echo $this->baseUrl(); ?>/media/downloads/<?php echo $this->escape($file['url']); ?>" target="_blank" rel="noopener">
-									<?php echo $this->escape($file['title']); ?></a>
+									<?php echo $this->DownloadTitle($file); ?></a>
 							</li>
 						<?php endforeach; ?>
 					</ul>

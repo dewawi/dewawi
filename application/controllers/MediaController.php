@@ -265,6 +265,13 @@ class MediaController extends DEEC_Controller_Action
 			'modified' => $this->_date,
 			'modifiedby' => (int)$this->_user['id'],
 		];
+		if ($media->type === 'download') {
+			try {
+				$data += $this->downloadFacts($context['clientid']);
+			} catch (DomainException $exception) {
+				return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($exception->getMessage())]);
+			}
+		}
 
 		$mediaModel->update(
 			$data,
@@ -480,6 +487,28 @@ class MediaController extends DEEC_Controller_Action
 		}
 		if ($staged && is_file($staged) && !@unlink($staged)) error_log('Deleted media cleanup failed');
 		return $this->_helper->json(['ok' => true, 'id' => $id]);
+	}
+
+	// The kind, language, revision and validity of a download as posted; empty means not stated (NULL). The language is
+	// one of the tenant's languages, the kind one of the document kinds.
+	protected function downloadFacts(int $clientId): array
+	{
+		$facts = [];
+		foreach (['doctype', 'language', 'revision', 'validfrom', 'validuntil'] as $field) {
+			$value = $this->_getParam($field, '');
+			if (!is_string($value)) throw new DomainException('MESSAGES_INVALID_REQUEST');
+			$facts[$field] = trim($value) === '' ? null : trim($value);
+		}
+		$languages = (new Application_Model_DbTable_Language())->setClientId($clientId)->getLanguages();
+		if ($facts['doctype'] !== null && !in_array($facts['doctype'], Application_Service_Documents::DOCTYPES, true)
+			|| $facts['language'] !== null && !array_key_exists($facts['language'], $languages)
+			|| $facts['revision'] !== null && mb_strlen($facts['revision']) > 64) throw new DomainException('MESSAGES_INVALID_REQUEST');
+		foreach (['validfrom', 'validuntil'] as $field) {
+			$date = $facts[$field] === null ? null : DateTime::createFromFormat('!Y-m-d', $facts[$field]);
+			if ($date === false || $date && $date->format('Y-m-d') !== $facts[$field]) throw new DomainException('MESSAGES_MEDIA_DATE_INVALID');
+		}
+		if ($facts['validfrom'] !== null && $facts['validuntil'] !== null && $facts['validuntil'] < $facts['validfrom']) throw new DomainException('MESSAGES_MEDIA_VALIDITY_ORDER');
+		return $facts;
 	}
 
 	protected function disableView(): void

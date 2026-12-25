@@ -59,6 +59,7 @@ return array(
 	'SHOPS_ATTRIBUTES' => 'Attributes',
 	'SHOPS_OPTIONS' => 'Options',
 	'SHOPS_DOWNLOADS' => 'Downloads',
+	'SHOPS_DOWNLOAD_REVISION' => 'Rev. %s',
 	'SHOPS_ALTERNATIVES' => 'Alternatives',
 	'SHOPS_ACCESSORIES' => 'Accessories',
 	'SHOPS_SEND_INQUIRY' => 'Send inquiry',

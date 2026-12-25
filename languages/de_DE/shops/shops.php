@@ -35,6 +35,7 @@
 	'SHOPS_ATTRIBUTES' => 'Eigenschaften',
 	'SHOPS_OPTIONS' => 'Optionen',
 	'SHOPS_DOWNLOADS' => 'Downloads',
+	'SHOPS_DOWNLOAD_REVISION' => 'Rev. %s',
 	'SHOPS_ALTERNATIVES' => 'Alternativen',
 	'SHOPS_ACCESSORIES' => 'Zubehör',
 	'SHOPS_SEND_INQUIRY' => 'Anfrage senden',

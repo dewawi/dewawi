@@ -3469,6 +3469,16 @@ button.dw-nav-link {
 	min-height: 60px;
 }
 
+/* The facts of a download: each field with its visible label. */
+.media-field {
+	display: block;
+	font-size: 12px;
+}
+
+.media-field .media-input {
+	margin-top: 2px;
+}
+
 /* File Manager */
 
 .dw-filemanager-field {
