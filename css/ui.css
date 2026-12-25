@@ -3719,6 +3719,13 @@ cursor: default;
         bottom: 0;
         right: 0;
         margin-left: 0 !important;
+        max-width: none;
+        max-height: none;
+        box-sizing: border-box;
+    }
+    /* Dialogs with their own content keep room at the edges; an iframe dialog keeps the whole screen for its page. */
+    .popup_block:not(:has(> iframe)) {
+        padding: var(--dw-space-4);
     }
     #popup .close {
       margin: 0;

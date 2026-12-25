@@ -67,6 +67,9 @@ ersten Migration.
 - Produktdaten-Import: Nimmt ein Import einen Artikel von der Website (Shop oder Shop-Kategorie leer), nennt die
   Vorschau in der Gruppe *Sichtbarkeit* seine Shop-Adresse und was sie danach meldet: „nicht gefunden“ oder, bei
   ausgelaufenen und archivierten Artikeln, „dauerhaft entfernt“.
+- Bedienung: Dialoge wie Mehrfachbearbeitung, Produktdaten-Export oder Import nutzen auf Telefonen und Tablets die
+  ganze Bildschirmbreite und halten Abstand zum Rand, statt dass ihr Inhalt am Rand klebt. Dialoge, die eine eigene
+  Seite zeigen (etwa die Artikelauswahl), behalten den ganzen Bildschirm.
 
 ### Fehlerbehebungen
 
