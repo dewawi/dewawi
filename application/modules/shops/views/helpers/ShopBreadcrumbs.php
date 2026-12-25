@@ -96,7 +96,7 @@ class Zend_View_Helper_ShopBreadcrumbs extends Zend_View_Helper_Abstract
 	protected function entityItem(string $controller, $entity): array
 	{
 		return [
-			'title' => trim((string)($entity['title'] ?? '')),
+			'title' => $controller === 'item' ? $this->view->SiteMetadata()->productTitle($entity) : trim((string)($entity['title'] ?? '')),
 			'url' => $this->view->SlugUrl($controller, (int)($entity['id'] ?? 0)),
 		];
 	}

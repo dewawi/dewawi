@@ -133,7 +133,7 @@ class Shops_ItemController extends Shops_Controller_Action
 		foreach ($ids as $id) {
 			$path = $slugDb->getPublicPath('item', $id);
 			$item = $path ? $itemDb->getItem($id) : null;
-			if ($item) $items[] = ['title' => (string)$item['title'], 'path' => $path];
+			if ($item) $items[] = ['title' => $this->view->SiteMetadata()->productTitle($item), 'path' => $path];
 		}
 		return $items;
 	}
@@ -226,7 +226,7 @@ class Shops_ItemController extends Shops_Controller_Action
 
 				echo '<item>';
 				echo '<g:id>' . $xml($item['sku']) . '</g:id>';
-				echo '<g:title>' . $xml($item['title']) . '</g:title>';
+				echo '<g:title>' . $xml($metadata->productTitle($item)) . '</g:title>';
 				// The same plain text as the description of the product page, within the length search engines accept.
 				echo '<g:description>' . $xml($metadata->shorten($metadata->productDescription($item->toArray()), 5000)) . '</g:description>';
 				echo '<g:link>' . $xml($slugUrl) . '</g:link>';

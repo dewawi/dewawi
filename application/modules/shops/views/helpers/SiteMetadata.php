@@ -193,6 +193,14 @@ class Zend_View_Helper_SiteMetadata extends Zend_View_Helper_Abstract
 		return '';
 	}
 
+	// The name a product is sold under on the website: its shop title if maintained, otherwise its title. Internal masks and
+	// documents keep the title.
+	public function productTitle(array|object $item): string
+	{
+		$field = static fn(string $name): string => trim((string)(is_array($item) ? ($item[$name] ?? '') : ($item->$name ?? '')));
+		return $field('shoptitle') ?: $field('title');
+	}
+
 	// The trade identifiers a product really has: a GTIN only with a valid check digit, the manufacturer's part number as MPN.
 	public function productIdentifiers(array $item): array
 	{

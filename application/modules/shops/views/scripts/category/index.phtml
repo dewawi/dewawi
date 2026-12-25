@@ -218,8 +218,9 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 					}));
 
 					$previewImage = $itemImages[0] ?? null;
+					$itemName = $this->SiteMetadata()->productTitle($item);
 					?>
-					<?php if($item->title) : ?>
+					<?php if($itemName !== '') : ?>
 						<div class="list-group-item">
 							<div class="row d-flex align-items-center"> <!-- Flexbox and vertical alignment -->
 								<div class="col-md-auto d-flex align-items-center dw-product-list__thumbnail-column">
@@ -230,7 +231,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 												<?php // The picture leads to the product like its name; the name link is the one announced to screen readers. ?>
 												<a href="<?php echo $this->escape($itemUrl ?: $this->baseUrl() . '/media/images/' . $previewImage['url']); ?>" tabindex="-1" aria-hidden="true">
 												<?php
-												$imageAlt = trim((string)($previewImage['title'] ?? '')) ?: (string)$item->title;
+												$imageAlt = trim((string)($previewImage['title'] ?? '')) ?: $itemName;
 												echo $this->SiteImage('/media/images/' . (string)$previewImage['url'], $imageAlt, [
 													'class' => 'image-thumbnail dw-product-list__thumbnail-image',
 													'sizes' => '80px',
@@ -243,15 +244,15 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 								</div>
 								<div class="col-md d-flex align-items-center">
 									<button class="btn btn-info me-2" type="button" data-bs-toggle="collapse" data-bs-target="#details_<?php echo $item->id; ?>" aria-expanded="false" aria-controls="details_<?php echo $item->id; ?>">
-										<span aria-hidden="true">+</span><span class="visually-hidden"><?php echo $this->escape($this->translate('SHOPS_ITEM_DETAILS_TOGGLE', [(string)$item->title])); ?></span>
+										<span aria-hidden="true">+</span><span class="visually-hidden"><?php echo $this->escape($this->translate('SHOPS_ITEM_DETAILS_TOGGLE', [$itemName])); ?></span>
 									</button>
 									<div>
 										<?php if($itemUrl) : ?>
 											<a href="<?php echo $this->escape($itemUrl); ?>">
-												<strong><?php echo $this->escape($item->title); ?></strong>
+												<strong><?php echo $this->escape($itemName); ?></strong>
 											</a>
 										<?php else : ?>
-											<strong><?php echo $this->escape($item->title); ?></strong>
+											<strong><?php echo $this->escape($itemName); ?></strong>
 										<?php endif; ?>
 										<br>
 										<span><?php echo $this->translate('SHOPS_SKU'); ?>: <?php echo $this->escape($item->sku); ?></span>
@@ -324,7 +325,7 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 																	<div class="image">
 																		<a href="<?php echo $this->baseUrl(); ?>/media/images/<?php echo $this->escape($image['url']); ?>" target="_blank">
 															<?php
-															$imageAlt = trim((string)($image['title'] ?? '')) ?: (string)$item->title;
+															$imageAlt = trim((string)($image['title'] ?? '')) ?: $itemName;
 															echo $this->SiteImage('/media/images/' . (string)$image['url'], $imageAlt, [
 																'class' => 'image-thumbnail',
 																'sizes' => '(max-width: 767.98px) 100vw, 33vw',

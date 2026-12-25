@@ -5,7 +5,7 @@ $this->catalogPage = true;
 $item = $this->item;
 $item['shopdescription'] = DEEC_Filter::removeEmptyHeadings(DEEC_HtmlSanitizer::sanitize((string)($item['shopdescription'] ?? '')));
 $text = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
-$itemTitle = trim((string)($item['title'] ?? ''));
+$itemTitle = $this->SiteMetadata()->productTitle($item);
 $itemImages = array_values(array_filter(is_array($this->images ?? null) ? $this->images : [], static fn($media): bool => ($media['type'] ?? '') === 'image'));
 $previewImage = $itemImages[0] ?? null;
 $description = $item['shopdescription'] ?: DEEC_HtmlSanitizer::sanitize(nl2br((string)$item['description']));

@@ -88,6 +88,9 @@ UPDATE item SET shopdescriptionshort = REPEAT('Pumpe ', 1200) WHERE id = 24;
 -- Trade identifiers: a valid own GTIN, an invalid one behind a valid manufacturer GTIN, and none to invent.
 UPDATE item SET gtin = '4006381333931', manufacturergtin = '12345670', manufacturersku = 'MPN-5 <&>' WHERE id = 21;
 UPDATE item SET gtin = '4006381333932', manufacturergtin = ' 12345670 ', manufacturersku = '  ' WHERE id = 22;
+-- The name a product is sold under on the website; blank shop titles fall back to the title.
+UPDATE item SET shoptitle = 'Kältemaschine 5 kW <leise>' WHERE id = 21;
+UPDATE item SET shoptitle = '  ' WHERE id = 22;
 UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NULL WHERE id = 24;
 """)
 
@@ -125,6 +128,11 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
     product = next((data for data in blocks if data.get('@type') == 'Product'), None)
     check(status == 200 and product and product.get('sku') == 'CH-5', 'Product data missing: %s %s' % (status, blocks))
     check(product.get('gtin') == '4006381333931' and product.get('mpn') == 'MPN-5 <&>', 'Product data without its trade identifiers: %s' % product)
+    title = re.search(r'<title>(.*?)</title>', body, re.S)
+    check(re.search(r'<h1>\s*Kältemaschine 5 kW &lt;leise&gt;\s*</h1>', body) and title and title.group(1).startswith('Kältemaschine 5 kW') and 'Chiller' not in title.group(1)
+          and product.get('name') == 'Kältemaschine 5 kW <leise>' and '<g:title>Kältemaschine 5 kW &lt;leise&gt;</g:title>' in priced and '<g:title>Chiller 9 kW</g:title>' in unpriced
+          and re.search(r'<li class="breadcrumb-item active"[^>]*>\s*Kältemaschine 5 kW &lt;leise&gt;\s*</li>', body) and 'Chiller 5 kW' not in body,
+          'Shop title not used as heading and page title: %s %s' % (title.group(1) if title else None, product.get('name')))
     check(product.get('brand') == {'@type': 'Brand', 'name': 'Fixture Brand'}, 'Brand missing or taken from the manufacturer: %s' % product)
     check('Marke: Fixture Brand' in body and 'Baureihe: Serie Polar' in body, 'Brand or series missing on the product page')
     check('Auslaufmodell' not in body and '31.12.2099' not in body, 'Active product marked as phasing out or its internal end date shown')
@@ -170,6 +178,7 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
         status, body = public(site, '/chiller-9')
     product = next((data for data in (json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)) if data.get('@type') == 'Product'), {})
     check(status == 200 and re.search(r'>\s*Auslaufmodell\s*<', body) and 'lieferbar bis' not in body, 'Past end of sale shown or phasing out notice missing: %s' % status)
+    check(re.search(r'<h1>\s*Chiller 9 kW\s*</h1>', body) and product.get('name') == 'Chiller 9 kW', 'Blank shop title did not fall back to the title')
     check('Marke:' not in body and 'Baureihe:' not in body and 'Foreign Brand' not in body and 'Serie Inaktiv' not in body and 'brand' not in product,
           'Foreign brand or inactive series shown')
     # Names are text: escaped on the page, plain in the structured data.
@@ -183,13 +192,15 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
 
     # The product list claims no delivery time or stock either.
     status, body = public(site, '/chillers')
-    check(status == 200 and 'Chiller 5 kW' in body and 'Lieferzeit' not in body and 'Auf Lager' not in body, 'Category list invents availability: %s' % status)
+    # The list shows the shop title; the title stays internal.
+    check(status == 200 and '<strong>Kältemaschine 5 kW &lt;leise&gt;</strong>' in body and 'Chiller 5 kW' not in body and 'Lieferzeit' not in body and 'Auf Lager' not in body, 'Category list invents availability: %s' % status)
     # Without a valid tax rate: no net price passed off as gross, no special price, no offer for search engines, only on request.
-    cards = {title: re.search(re.escape('<strong>%s</strong>' % title) + r'.*?dw-product-list__price">(.*?)</div>', body, re.S).group(1) for title in ['Chiller untaxed', 'Chiller foreign tax', 'Chiller 5 kW']}
+    cards = {title: re.search(re.escape('<strong>%s</strong>' % title) + r'.*?dw-product-list__price">(.*?)</div>', body, re.S).group(1) for title in ['Chiller untaxed', 'Chiller foreign tax', 'Kältemaschine 5 kW &lt;leise&gt;']}
     for title in ['Chiller untaxed', 'Chiller foreign tax']:
         check('Auf Anfrage' in cards[title] and 'inkl.' not in cards[title] and '500,00' not in cards[title] and '450,00' not in cards[title] and '600,00' not in cards[title],
               'List shows a price without tax rate: %s' % cards[title][:600])
-    check('1.234,50' in cards['Chiller 5 kW'] and 'Auf Anfrage' not in cards['Chiller 5 kW'], 'Explicit 0 %% rate lost its price in the list: %s' % cards['Chiller 5 kW'][:600])
+    named = cards['Kältemaschine 5 kW &lt;leise&gt;']
+    check('1.234,50' in named and 'Auf Anfrage' not in named, 'Explicit 0 %% rate lost its price in the list: %s' % named[:600])
     for slug, sku in [('chiller-untaxed', 'CH-NT'), ('chiller-foreign-tax', 'CH-FT')]:
         status, body = public(site, '/chillers/' + slug)
         if status == 404:

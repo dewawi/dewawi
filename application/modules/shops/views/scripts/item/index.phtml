@@ -11,7 +11,7 @@ $this->item = $item;
 // Imported texts may hold character references: they render as before, while markup is escaped.
 $text = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
 $itemId = (int)$item['id'];
-$itemTitle = trim((string)($item['title'] ?? ''));
+$itemTitle = $this->SiteMetadata()->productTitle($item);
 // A picture title is shown as caption only when it says more than the product name beside it.
 $caption = static function(array $image) use ($itemTitle): string {
 	$title = trim((string)($image['title'] ?? ''));
@@ -85,7 +85,7 @@ if (!$onRequest && $productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$
 		<div class="row">
 			<?php if(!$contentHasH1) : ?>
 				<div class="col-md-12 mb-4">
-					<h1><?php echo $this->escape($this->item['title']); ?></h1>
+					<h1><?php echo $this->escape($itemTitle); ?></h1>
 				</div>
 			<?php endif; ?>
 			<?php // Without a published image the product information takes the space instead of an empty frame. ?>

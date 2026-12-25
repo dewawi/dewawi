@@ -112,6 +112,10 @@ ersten Migration.
   damit vom Listenexport *Exportieren*.
 - Artikel › Mehrfachbearbeitung: *Vorschau anzeigen* ist die hervorgehobene Hauptaktion. Zeigt die Vorschau
   Änderungen, wird *Änderungen übernehmen* hervorgehoben und eine neue Vorschau zur Nebenaktion.
+- Shop: Der öffentliche Name eines Artikels ist sein Shop-Titel, sonst seine Bezeichnung: in Überschrift und
+  Seitentitel der Produkt- und Archivseite, in der Brotkrumennavigation, in Produktlisten, im Produkt-Feed
+  und in den Hinweisen auf Nachfolger, Alternativen und Zubehör. Interne Masken und Belege zeigen weiter die
+  Bezeichnung.
 
 ### Fehlerbehebungen
 
