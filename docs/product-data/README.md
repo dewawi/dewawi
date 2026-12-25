@@ -92,7 +92,9 @@ Reihenfolge, Umfang und Termin legt die Koordination fest. Was davon erscheint, 
 fest. Schon in der Entwicklung umgesetzt:
 
 - Archivseite (`archivepublic`) im Profil *Vollständig* und im Import; die Vorschau nennt in der Gruppe *Sichtbarkeit*
-  jeden Artikel, der öffentlich wird, nur noch die Archivseite zeigt oder nicht mehr öffentlich ist.
+  jeden Artikel, der öffentlich wird, nur noch die Archivseite zeigt oder nicht mehr öffentlich ist, und die
+  Shop-Adresse eines Artikels, der die Website verlässt: Sie meldet danach „nicht gefunden“, bei ausgelaufenen und
+  archivierten Artikeln „dauerhaft entfernt“ (HTTP 410).
 - Abweichungsmarke: Preise (`price`, `cost`, `specialprice`), die sich um mehr als 10 % ändern oder 0 werden, stehen
   in der Vorschau zuerst als *Auffällige Preisänderungen*; jede Preisänderung nennt ihre Abweichung in Prozent.
 
@@ -101,7 +103,7 @@ Noch offen:
 - Artikelbeziehungen als eigenes Blatt in Import und Export;
 - Medien als eigene Liste und Zuordnung von Unterlagen der Dokumentenverwaltung (E);
 - Prüfhinweise zur Datenqualität in der Artikelliste;
-- Shop-Adressänderung in der Vorschau, GTIN-Prüfziffer (F);
+- GTIN-Prüfziffer (F);
 - Mehrsprachigkeit (L13) und neue Felder wie Listenpreis oder Preisgültigkeit (L14), nur nach einer Schemaentscheidung.
 
 ### Empfehlung für die externe Katalogarbeit

@@ -235,6 +235,19 @@ def run(socket_path):
             assert '000123' in section and '<td>' + old + '</td>' in section and '<td>' + new + '</td>' in section and 'ITEMS_' not in markup, markup
             result = post({'import_csrf': token, 'step': 'cancel'})
             checks += 1
+        # Clearing the shop category takes the item off the website: the preview names its address and what it answers.
+        for locale, hint in [('de_DE', '„nicht gefunden“'), ('en_US', '“not found”')]:
+            api = '/item?format=excel&locale=' + locale
+            result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'address.xlsx', (work / 'http-address.xlsx').read_bytes())])
+            assert result['preview'] and not [e for e in result['changes']['visibility'] if e['path']], result
+            result = post({'import_csrf': token, 'step': 'preview', 'mapping[item]': 'Artikel', 'mapping[attribute]': '[none]', 'mapping[option]': '[none]', 'clear[]': 'shopcatid'})
+            markup = html.unescape(result['html'])
+            assert result['preview'] and [(e['sku'], e['address']) for e in result['changes']['visibility']] == [('000123', 'removed')], result
+            section = markup.split('id="excel-visibility"', 1)[1].split('</details>', 1)[0]
+            assert 'http-address-product' in section and hint in section and 'ITEMS_' not in markup, section
+            result = post({'import_csrf': token, 'step': 'cancel'})
+            checks += 1
+        api = '/item?format=excel&locale=de_DE'
         # A price set to 0 is listed first as a striking price change, with the rule; nothing is written by the preview.
         for locale, title, rule in [('de_DE', 'Auffällige Preisänderungen: 1', 'mehr als 10 %'), ('en_US', 'Striking price changes: 1', 'more than 10 %')]:
             api = '/item?format=excel&locale=' + locale

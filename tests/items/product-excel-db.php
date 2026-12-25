@@ -812,6 +812,10 @@ excelFixture(dirname($socket).'/http-rounding.xlsx', 'Xlsx', static function($bo
 excelFixture(dirname($socket).'/http-keep.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', null); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // A price of 0 is a striking price change of the preview.
 excelFixture(dirname($socket).'/http-deviation.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'price'], null, 'A3')->fromArray(['000123', '0'], null, 'A4')->removeColumn('C', 4); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
+// The item is on the website of the CSV tests' shop; clearing its shop category takes its address off the website.
+$adapter->update('item', ['shopid' => 1, 'shopcatid' => 101], ["sku = '000123'", 'clientid = 7']);
+(new Admin_Model_DbTable_Slug())->saveSlug('shops', 'item', 1, 101, (int)$adapter->fetchOne("SELECT id FROM item WHERE sku = '000123' AND clientid = 7 AND deleted = 0"), 'http-address-product');
+excelFixture(dirname($socket).'/http-address.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'shopcatid'], null, 'A3')->fromArray(['000123'], null, 'A4')->removeColumn('C', 4)->setCellValue('B4', null); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // The shop-enabled item ends and shows only its archive page: one entry in the visibility group of the preview.
 $adapter->update('item', ['shopenabled' => 1], ["sku = '000123'", 'clientid = 7']);
 excelFixture(dirname($socket).'/http-visibility.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'lifecycle', 'archivepublic', null, null, null], null, 'A3')->fromArray(['000123', 'discontinued', '1', null, null, null], null, 'A4'); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });

@@ -265,7 +265,8 @@ class Items_Service_WorkbookImport
 	}
 
 	// Preview details of existing items: cleared values, empty cells that kept a stored value, financial and other changes,
-	// and every new or existing item whose public visibility changes (public, archive page only or not public).
+	// and every new or existing item whose public visibility changes (public, archive page only or not public) or that loses
+	// its website address: an active item's address then is not found, an ended item's answers "permanently removed".
 	private function changes(array $items, string $sheet, array $rows): array
 	{
 		$result = ['cleared' => [], 'kept' => [], 'deviation' => [], 'financial' => [], 'other' => [], 'visibility' => [], 'fields' => [], 'count' => ['cleared' => 0, 'kept' => 0, 'deviation' => 0, 'financial' => 0, 'other' => 0, 'visibility' => 0]];
@@ -289,11 +290,23 @@ class Items_Service_WorkbookImport
 		$add = static function(string $kind, array $entry) use (&$result): void {
 			if(++$result['count'][$kind] <= self::DETAILS) $result[$kind][] = $entry;
 		};
+		// As Items_Model_DbTable_Item::saveImport(): with shop columns in the file, a written item without shop category
+		// leaves the website.
+		$columns = [];
+		foreach($rows as $row) if(empty($row['_invalid'])) { $columns = array_keys($row); break; }
+		$leaving = [];
+		if(array_intersect(['shopid', 'shopcatid', 'shopcategory'], $columns)) foreach($items as [$item, $data, $media, $listing, $plan]) {
+			if(!$item || $plan['unchanged']) continue;
+			$shop = array_replace($item, $data);
+			if(empty($shop['shopcatid']) || (int)$shop['shopid'] <= 0) $leaving[(int)$item['id']] = in_array((string)$shop['lifecycle'], Items_Service_Publication::ENDED_LIFECYCLES, true) ? 'gone' : 'removed';
+		}
+		$paths = $leaving ? array_filter((new Admin_Model_DbTable_Slug(['db' => $this->adapter]))->getPathsByEntity('shops', 'item', array_keys($leaving))) : [];
 		foreach($items as [$item, $data, $media, $listing, $plan]) {
 			// A new item starts with the column defaults; the shop assignment has already normalized the shop release.
 			$before = $item ? self::visibility($item) : '';
 			$after = self::visibility(array_replace($item ?: ['deleted' => 0, 'shopenabled' => 0, 'lifecycle' => 'active', 'archivepublic' => 0], array_intersect_key($data, array_flip(['shopenabled', 'lifecycle', 'archivepublic']))));
-			if($before !== $after && ($before !== '' || $after !== 'hidden')) $add('visibility', ['sheet' => $sheet, 'line' => $plan['line'] ?? $lines[$data['sku']] ?? 0, 'sku' => $data['sku'], 'old' => $before, 'new' => $after]);
+			$path = $item ? $paths[(int)$item['id']] ?? '' : '';
+			if($before !== $after && ($before !== '' || $after !== 'hidden') || $path !== '') $add('visibility', ['sheet' => $sheet, 'line' => $plan['line'] ?? $lines[$data['sku']] ?? 0, 'sku' => $data['sku'], 'old' => $before, 'new' => $after, 'path' => $path, 'address' => $path !== '' ? $leaving[(int)$item['id']] : '']);
 			if(!$plan) continue;
 			$base = ['sheet' => $sheet, 'line' => $plan['line'], 'sku' => $data['sku']];
 			foreach($plan['changes'] as $field => [$old, $new]) {

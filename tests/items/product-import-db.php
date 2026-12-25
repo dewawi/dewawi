@@ -397,6 +397,16 @@ $itemPath = $current[50];
 $adapter->insert('slugredirect', ['clientid' => 7, 'shopid' => 1, 'module' => 'shops', 'controller' => 'item', 'entityid' => 50, 'path' => 'older-product', 'pathhash' => hash('sha256', 'older-product')]);
 $addresses = static fn(string $path): array => $adapter->fetchAll("SELECT path, status, controller, entityid, deleted FROM slugredirect WHERE clientid = 7 AND shopid = 1 AND path IN (?, 'older-product') ORDER BY path", [$path]);
 $address = static fn(string $path, string $status): array => ['path' => $path, 'status' => $status, 'controller' => 'item', 'entityid' => '50', 'deleted' => '0'];
+// The workbook preview names the address an import takes off the website and what it answers then, without writing; in
+// a workbook the empty shop category clears the stored one only when chosen.
+$addressPreview = static function(string $csv) use ($adapter): array {
+	$book = Items_Service_CsvImport::workbook($csv, 'items.csv', ';', '"', 'item', [Items_Service_WorkbookImport::class, 'known']);
+	$writes = $adapter->writes;
+	$changes = (new Items_Service_WorkbookImport())->process($book, (new Items_Service_ExcelImport())->mapping($book), null, ['shopcatid'])['changes'];
+	checkImport($adapter->writes === $writes, 'The address preview wrote data');
+	return array_map(static fn(array $entry): array => [$entry['sku'], $entry['path'], $entry['address']], $changes['visibility']);
+};
+checkImport($addressPreview("sku;shopcatid\nPRODUCT;\n") === [['PRODUCT', $itemPath, 'removed']] && $addressPreview("sku;title\nPRODUCT;Other title\n") === [], 'Preview of an active product leaving the website: '.json_encode($addressPreview("sku;shopcatid\nPRODUCT;\n")));
 productCsv($itemDb, "sku;shopcatid
 PRODUCT;
 ");
@@ -407,6 +417,7 @@ PRODUCT;101
 $slugDb->saveSlug('shops', 'item', 1, 101, 50, 'established-product');
 $itemPath = $slugDb->getPathsByEntity('shops', 'item', [50])[50];
 $adapter->query("DELETE FROM slugredirect WHERE clientid = 7 AND shopid = 1 AND entityid = 50 AND path NOT IN (?, 'older-product')", [$itemPath]);
+checkImport($addressPreview("sku;lifecycle;shopcatid\nPRODUCT;archived;\n") === [['PRODUCT', $itemPath, 'gone']], 'Preview of an ended product leaving the website: '.json_encode($addressPreview("sku;lifecycle;shopcatid\nPRODUCT;archived;\n")));
 productCsv($itemDb, "sku;lifecycle;shopcatid
 PRODUCT;archived;
 ");

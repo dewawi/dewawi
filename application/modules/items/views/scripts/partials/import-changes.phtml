@@ -41,7 +41,7 @@ foreach($this->notices['notices'] as $notice) {
 <section class="dw-import-report" aria-labelledby="excel-changes">
 	<h3 id="excel-changes"><?php echo $this->translate('ITEMS_EXCEL_CHANGES'); ?></h3>
 	<?php if($fields): ?><p><?php echo $this->escape($this->translate('ITEMS_EXCEL_CHANGED_FIELDS', [implode(', ', $fields)])); ?></p><?php endif; ?>
-	<?php if($changes['count']['visibility']): $states = ['' => 'ITEMS_EXCEL_VISIBILITY_NEW', 'public' => 'ITEMS_EXCEL_VISIBILITY_PUBLIC', 'archive' => 'ITEMS_EXCEL_VISIBILITY_ARCHIVE', 'hidden' => 'ITEMS_EXCEL_VISIBILITY_HIDDEN']; $title = $this->translate('ITEMS_EXCEL_VISIBILITY', [$changes['count']['visibility']]); ?>
+	<?php if($changes['count']['visibility']): $states = ['' => 'ITEMS_EXCEL_VISIBILITY_NEW', 'public' => 'ITEMS_EXCEL_VISIBILITY_PUBLIC', 'archive' => 'ITEMS_EXCEL_VISIBILITY_ARCHIVE', 'hidden' => 'ITEMS_EXCEL_VISIBILITY_HIDDEN']; $title = $this->translate('ITEMS_EXCEL_VISIBILITY', [$changes['count']['visibility']]); $addresses = array_filter(array_column($changes['visibility'], 'path')); ?>
 	<details id="excel-visibility" open>
 		<summary><?php echo $this->escape($title); ?></summary>
 		<p><?php echo $this->translate('ITEMS_EXCEL_VISIBILITY_RULE'); ?></p>
@@ -49,10 +49,11 @@ foreach($this->notices['notices'] as $notice) {
 		<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $this->escape($title); ?>"><table class="dw-table">
 			<thead><tr>
 				<?php foreach(['ITEMS_IMPORT_REPORT_SHEET', 'ITEMS_IMPORT_REPORT_ROW', 'ITEMS_IMPORT_REPORT_IDENTIFIER', 'ITEMS_EXCEL_OLD', 'ITEMS_EXCEL_NEW'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?>
+				<?php if($addresses): ?><th scope="col"><?php echo $this->translate('ITEMS_EXCEL_ADDRESS'); ?></th><?php endif; ?>
 			</tr></thead>
 			<tbody>
 			<?php foreach($changes['visibility'] as $row): ?>
-			<tr><td><?php echo $this->escape($row['sheet']); ?></td><td><?php echo (int)$row['line']; ?></td><td><?php echo $this->escape($row['sku']); ?></td><td><?php echo $this->translate($states[$row['old']]); ?></td><td><?php echo $this->translate($states[$row['new']]); ?></td></tr>
+			<tr><td><?php echo $this->escape($row['sheet']); ?></td><td><?php echo (int)$row['line']; ?></td><td><?php echo $this->escape($row['sku']); ?></td><td><?php echo $this->translate($states[$row['old']]); ?></td><td><?php echo $this->translate($states[$row['new']]); ?></td><?php if($addresses): ?><td><?php if($row['path'] !== ''): ?><?php echo $this->escape('/'.$row['path']); ?>: <?php echo $this->translate($row['address'] === 'gone' ? 'ITEMS_EXCEL_ADDRESS_GONE' : 'ITEMS_EXCEL_ADDRESS_REMOVED'); ?><?php endif; ?></td><?php endif; ?></tr>
 			<?php endforeach; ?>
 			</tbody>
 		</table></div>

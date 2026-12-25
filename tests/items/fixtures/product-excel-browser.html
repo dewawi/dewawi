@@ -70,6 +70,10 @@
  result=await post({step:'upload',import_csrf:result.token},await fixture('http-deviation.xlsx'));doc=await display(result.html);
  const deviation=doc.querySelector('#excel-deviation');
  check(!!deviation&&deviation.open&&deviation.querySelector('tbody tr').textContent.includes('000123')&&deviation.querySelectorAll('thead th').length===7&&!overflow(doc)&&!doc.body.textContent.includes('ITEMS_'),'striking price changes listed and open without overflow at '+width);
+ result=await post({step:'upload',import_csrf:result.token},await fixture('http-address.xlsx'));
+ result=await post({step:'preview',import_csrf:result.token,'mapping[item]':'Artikel','mapping[attribute]':'[none]','mapping[option]':'[none]','clear[]':'shopcatid'});doc=await display(result.html);
+ const address=doc.querySelector('#excel-visibility');
+ check(!!address&&address.querySelectorAll('thead th').length===6&&address.querySelector('tbody tr').textContent.includes('http-address-product')&&!overflow(doc)&&!doc.body.textContent.includes('ITEMS_'),'shop address leaving the website listed without overflow at '+width);
  } catch(error) { failures.push(String(error)); }
  document.getElementById('metrics').textContent=JSON.stringify({checks,failures});
 })();

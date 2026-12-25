@@ -50,6 +50,9 @@ ersten Migration.
   Abweichung in Prozent. Preise, die sich um mehr als 10 % ändern oder 0 werden, stehen zuerst in der geöffneten
   Gruppe *Auffällige Preisänderungen*, damit eine falsche Preisliste, Währung oder Preiseinheit vor dem Speichern
   auffällt.
+- Produktdaten-Import: Nimmt ein Import einen Artikel von der Website (Shop oder Shop-Kategorie leer), nennt die
+  Vorschau in der Gruppe *Sichtbarkeit* seine Shop-Adresse und was sie danach meldet: „nicht gefunden“ oder, bei
+  ausgelaufenen und archivierten Artikeln, „dauerhaft entfernt“.
 
 ### Fehlerbehebungen
 
