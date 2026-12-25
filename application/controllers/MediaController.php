@@ -417,7 +417,9 @@ class MediaController extends DEEC_Controller_Action
 			$locked = $mediaModel->setClientId($owner)->getByIdForUpdate($id);
 			if (!$locked || $locked !== $media->toArray()) throw new RuntimeException('Media changed');
 			if (!$this->getMediaFolder($media->module, $media->controller, (int)$media->parentid, $media->type, 'delete')) throw new RuntimeException('Media access changed');
-			$references = $mediaModel->fetchAll($mediaModel->select()->where('clientid = ?', $owner)->where('module = ?', $media->module)->where('controller = ?', $media->controller)->where('type = ?', $media->type)->where('url = ?', $media->url)->where('deleted = ?', 0)->forUpdate());
+			// The file stays while another entry of its folder uses it, also one of another type (legacy files of items).
+			$types = array_values(array_filter(['image', 'download', 'file'], fn(string $type) => self::folderOf($media->module, $media->controller, $type) === $folder));
+			$references = $mediaModel->fetchAll($mediaModel->select()->where('clientid = ?', $owner)->where('module = ?', $media->module)->where('controller = ?', $media->controller)->where('type IN (?)', $types)->where('url = ?', $media->url)->where('deleted = ?', 0)->forUpdate());
 			if (count($references) === 1 && is_file($filePath)) {
 				$staged = dirname($filePath) . '/.deleting-' . $id . '-' . bin2hex(random_bytes(16));
 				if (!@rename($filePath, $staged)) throw new RuntimeException('Media could not be staged');
@@ -447,11 +449,19 @@ class MediaController extends DEEC_Controller_Action
 		if ($module === 'shops' && in_array($controller, ['category', 'slide'], true) && !empty($this->_user['admin'])) {
 			$class = 'Admin_Model_DbTable_' . ucfirst($controller);
 			if (!(new $class())->getById($parentId)) return null;
-			return $type === 'image' ? $controller : ($controller === 'category' && $type === 'download' ? 'download' : null);
+			return self::folderOf($module, $controller, $type);
 		}
 		if ($module === 'items' && $controller === 'item' && (new Contacts_Model_DbTable_Emailattachment())->getParentContext($parentId, $module, $controller, $action)) {
-			return $type === 'image' ? 'images' : (in_array($type, ['download', 'file'], true) ? 'downloads' : null);
+			return self::folderOf($module, $controller, $type);
 		}
+		return null;
+	}
+
+	// The folder of a media type of a record; types sharing a folder share its files.
+	protected static function folderOf(string $module, string $controller, string $type): ?string
+	{
+		if ($module === 'shops' && in_array($controller, ['category', 'slide'], true)) return $type === 'image' ? $controller : ($controller === 'category' && $type === 'download' ? 'download' : null);
+		if ($module === 'items' && $controller === 'item') return $type === 'image' ? 'images' : (in_array($type, ['download', 'file'], true) ? 'downloads' : null);
 		return null;
 	}
 

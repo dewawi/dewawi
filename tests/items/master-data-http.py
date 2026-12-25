@@ -485,6 +485,14 @@ try:
     upload(download_url, dict(download_fields, type="manual"), "anders.pdf", pdf)
     verify(downloads(item).count("\n") == 0 and downloads(foreign_item) == "" and sql(f"SELECT COUNT(*) FROM media WHERE parentid IN ({item}, {foreign_item}) AND type NOT IN ('download', 'image')") == "0"
            and sorted(path.name for path in (root / "media" / folder / "downloads").iterdir()) == ["Datenblatt-KW.pdf"], "A refused download was stored")
+    # Deleting a download keeps its file while a legacy file entry of the item in the same folder still uses it.
+    upload(download_url, download_fields, "Altblatt.pdf", pdf)
+    old_download = int(sql(f"SELECT id FROM media WHERE parentid = {item} AND type = 'download' AND url = 'Altblatt.pdf' AND deleted = 0"))
+    sql(f"INSERT INTO media (parentid, module, controller, type, title, url, clientid) VALUES ({item}, 'items', 'item', 'file', 'Altblatt', 'Altblatt.pdf', {client_id})")
+    deleted = json.loads(request(f"/media/delete/id/{old_download}/path/downloads", {}, ajax=True))
+    verify(deleted["ok"] and sql(f"SELECT deleted FROM media WHERE id = {old_download}") == "1" and (root / "media" / folder / "downloads" / "Altblatt.pdf").read_bytes() == pdf,
+           "Deleting a download removed the file of a legacy entry")
+    sql(f"UPDATE media SET deleted = 1 WHERE parentid = {item} AND type = 'file'")
     checks += 1
 
     # A brand or series still used by an item stays; an unused brand can be deleted.

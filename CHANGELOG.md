@@ -63,6 +63,8 @@ ersten Migration.
 - Die Galerie meldet das Ergebnis des Hochladens jetzt in der Sprache des Benutzers statt auf Englisch: Ein Erfolg
   erscheint grün, eine abgelehnte Datei wird mit ihrem Namen genannt. Der Reiter *Downloads* weist darauf hin, dass
   seine Dateien öffentlich abrufbar sind.
+- Artikel: Das Löschen eines Downloads entfernt die Datei nicht mehr, solange ein älterer Dateieintrag des Artikels
+  sie noch verwendet.
 
 ## 1.3.0 – 25.12.2026
 
