@@ -226,7 +226,68 @@ class Admin_Model_DbTable_Slug extends DEEC_Model_DbTable_Entity
 			return (int)$existing['id'];
 		}
 
-		return $this->addSlug($module, $controller, $shopid, $parentid, $entityid, $slug);
+		$id = $this->addSlug($module, $controller, $shopid, $parentid, $entityid, $slug);
+		if ($module === 'shops') (new Admin_Model_DbTable_Slugredirect())->restoreEntity($shopid, (string)$controller, $entityid);
+
+		return $id;
+	}
+
+	// Removes an entity's website address; its addresses answer "permanently removed" (HTTP 410) until it has one again.
+	public function retireSlug(string $module, string $controller, int $entityId): void
+	{
+		$existing = $this->getEntitySlug($module, $controller, $entityId);
+		if (!$existing) return;
+
+		$this->assertSlugHasNoChildren($existing);
+		$path = $this->getPathsByEntity($module, $controller, [$entityId])[$entityId];
+		$this->deleteSlugById((int)$existing['id']);
+		if ($module === 'shops' && $path !== null) (new Admin_Model_DbTable_Slugredirect())->retireEntity((int)$existing['shopid'], $path, $controller, $entityId);
+	}
+
+	// Current website addresses of entities by id, without locking; null for an entity without one.
+	public function getPathsByEntity(string $module, string $controller, array $entityIds): array
+	{
+		$entityIds = array_values(array_unique(array_filter(array_map('intval', $entityIds), static fn(int $id): bool => $id > 0)));
+		$paths = array_fill_keys($entityIds, null);
+		if (!$entityIds || $module !== 'shops' || !in_array($controller, self::PUBLIC_CONTROLLERS, true)) return $paths;
+
+		$rows = [];
+		foreach (array_chunk($entityIds, 1000) as $chunk) {
+			array_push($rows, ...$this->fetchPublicSlugs($controller, $chunk));
+		}
+
+		$parentController = $this->getParentController($controller);
+		$parentIds = [];
+		foreach ($rows as $row) {
+			if ((int)$row['parentid'] > 0) $parentIds[(int)$row['parentid']] = true;
+		}
+
+		$map = [];
+		while ($parentIds) {
+			$parentRows = [];
+			foreach (array_chunk(array_keys($parentIds), 1000) as $chunk) {
+				array_push($parentRows, ...$this->fetchPublicSlugs($parentController, $chunk));
+			}
+			$parentIds = [];
+			foreach ($parentRows as $row) {
+				$key = $this->getSlugKey($row);
+				if (isset($map[$key])) continue;
+				$map[$key] = $row;
+				if ((int)$row['parentid'] > 0 && !isset($map[$parentController . ':' . (int)$row['parentid']])) $parentIds[(int)$row['parentid']] = true;
+			}
+		}
+
+		foreach ($rows as $row) {
+			$key = $this->getSlugKey($row);
+			if (!isset($map[$key])) $map[$key] = $row;
+		}
+
+		foreach ($rows as $row) {
+			$path = $this->buildSlugPath($row, $map);
+			if ($path !== null) $paths[(int)$row['entityid']] = $path;
+		}
+
+		return $paths;
 	}
 
 	public function sortSlug($id, $ordering)
@@ -401,6 +462,20 @@ class Admin_Model_DbTable_Slug extends DEEC_Model_DbTable_Entity
 
 			throw new DomainException('MESSAGES_SLUG_HAS_CHILDREN');
 		}
+	}
+
+	protected function fetchPublicSlugs(string $controller, array $entityIds): array
+	{
+		return $this->fetchAll(
+			$this->select()
+				->where('clientid = ?', (int)$this->_client['id'])
+				->where('module = ?', 'shops')
+				->where('controller = ?', $controller)
+				->where('entityid IN (?)', $entityIds)
+				->where('shopid > ?', 0)
+				->where('deleted = ?', 0)
+				->order('id ASC')
+		)->toArray();
 	}
 
 	protected function getActiveSlugs(int $shopId): array

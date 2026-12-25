@@ -121,6 +121,29 @@ class Admin_Model_DbTable_Slugredirect extends DEEC_Model_DbTable_Entity
 		return (int)$this->getAdapter()->lastInsertId();
 	}
 
+	// Every address of an entity without a website address, its last one included, answers "permanently removed" (HTTP 410).
+	public function retireEntity(int $shopId, string $path, string $controller, int $entityId): void
+	{
+		$this->assertShopAccess($shopId, true);
+		$this->update(['status' => self::STATUS_GONE, 'modified' => $this->_date, 'modifiedby' => $this->getUserId()], $this->entityWhere($shopId, $controller, $entityId, self::STATUS_REDIRECT));
+		if (!DEEC_Site_Router::isRedirectablePath($path)) return;
+
+		$row = $this->findRedirectByPath($shopId, $path, true);
+		$data = ['path' => $path, 'pathhash' => hash('sha256', $path), 'status' => self::STATUS_GONE, 'module' => 'shops', 'controller' => $controller, 'entityid' => $entityId, 'deleted' => 0];
+
+		if (!$row) {
+			$this->insert($data + ['shopid' => $shopId, 'clientid' => $this->getClientId(), 'created' => $this->_date, 'createdby' => $this->getUserId()]);
+		} elseif ((string)$row['path'] === $path && (!empty($row['deleted']) || ((string)$row['controller'] === $controller && (int)$row['entityid'] === $entityId))) {
+			$this->update($data + ['modified' => $this->_date, 'modifiedby' => $this->getUserId()], 'id = ' . (int)$row['id']);
+		}
+	}
+
+	// An entity with a website address again is reached from its retired addresses.
+	public function restoreEntity(int $shopId, string $controller, int $entityId): void
+	{
+		$this->update(['status' => self::STATUS_REDIRECT, 'modified' => $this->_date, 'modifiedby' => $this->getUserId()], $this->entityWhere($shopId, $controller, $entityId, self::STATUS_GONE));
+	}
+
 	public function disablePath(int $shopId, int $id): void
 	{
 		$this->assertShopAccess($shopId, true);
@@ -363,6 +386,21 @@ class Admin_Model_DbTable_Slugredirect extends DEEC_Model_DbTable_Entity
 		}
 
 		return true;
+	}
+
+	protected function entityWhere(int $shopId, string $controller, int $entityId, string $status): array
+	{
+		$db = $this->getAdapter();
+
+		return [
+			$db->quoteInto('clientid = ?', $this->getClientId()),
+			$db->quoteInto('shopid = ?', $shopId),
+			$db->quoteInto('module = ?', 'shops'),
+			$db->quoteInto('controller = ?', $controller),
+			$db->quoteInto('entityid = ?', $entityId),
+			$db->quoteInto('deleted = ?', 0),
+			$db->quoteInto('status = ?', $status),
+		];
 	}
 
 	protected function fetchRedirectRows(int $shopId, bool $forUpdate): array

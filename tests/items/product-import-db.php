@@ -389,6 +389,37 @@ $adapter->query("DELETE FROM item WHERE sku = 'NEW-LIFECYCLE'");
 $adapter->update('item', ['lifecycle' => 'active'], ['id IN (?)' => [50, 52]]);
 $adapter->query('DELETE FROM itemlifecyclelog');
 
+// An ended product leaving the website answers "permanently removed" at all its addresses, until it returns; an active one keeps today's 404.
+$writes = $adapter->writes;
+$current = $slugDb->getPathsByEntity('shops', 'item', [50, 51, 50, 0]);
+checkImport(array_keys($current) === [50, 51] && preg_match('~^catalog/(devices/)?established-product$~', (string)$current[50]) && $current[51] === null && $adapter->writes === $writes, 'Current item paths were not read in bulk without writing: '.json_encode($current));
+$itemPath = $current[50];
+$adapter->insert('slugredirect', ['clientid' => 7, 'shopid' => 1, 'module' => 'shops', 'controller' => 'item', 'entityid' => 50, 'path' => 'older-product', 'pathhash' => hash('sha256', 'older-product')]);
+$addresses = static fn(string $path): array => $adapter->fetchAll("SELECT path, status, controller, entityid, deleted FROM slugredirect WHERE clientid = 7 AND shopid = 1 AND path IN (?, 'older-product') ORDER BY path", [$path]);
+$address = static fn(string $path, string $status): array => ['path' => $path, 'status' => $status, 'controller' => 'item', 'entityid' => '50', 'deleted' => '0'];
+productCsv($itemDb, "sku;shopcatid
+PRODUCT;
+");
+checkImport(!$slugDb->getEntitySlug('shops', 'item', 50) && $addresses($itemPath) === [$address('older-product', 'redirect')], 'An active product leaving the website changed its addresses: '.json_encode($addresses($itemPath)));
+productCsv($itemDb, "sku;shopcatid
+PRODUCT;101
+");
+$slugDb->saveSlug('shops', 'item', 1, 101, 50, 'established-product');
+$itemPath = $slugDb->getPathsByEntity('shops', 'item', [50])[50];
+$adapter->query("DELETE FROM slugredirect WHERE clientid = 7 AND shopid = 1 AND entityid = 50 AND path NOT IN (?, 'older-product')", [$itemPath]);
+productCsv($itemDb, "sku;lifecycle;shopcatid
+PRODUCT;archived;
+");
+checkImport(!$slugDb->getEntitySlug('shops', 'item', 50) && $addresses($itemPath) === [$address($itemPath, 'gone'), $address('older-product', 'gone')], 'An ended product leaving the website did not answer 410 at its addresses: '.json_encode($addresses($itemPath)));
+productCsv($itemDb, "sku;lifecycle;shopcatid
+PRODUCT;active;101
+");
+$returned = $slugDb->getPathsByEntity('shops', 'item', [50])[50];
+checkImport($returned !== null && $addresses($itemPath) === [$address($itemPath, 'redirect'), $address('older-product', 'redirect')], 'A returning product was not reached from its retired addresses: '.json_encode($addresses($itemPath)));
+$slugDb->saveSlug('shops', 'item', 1, 101, 50, 'established-product');
+checkImport($slugDb->getPathsByEntity('shops', 'item', [50])[50] === $itemPath, 'A returning product did not get its old address back');
+$adapter->query('DELETE FROM itemlifecyclelog');
+
 $large = "parentsku;set;sku;title;price;quantity\n";
 for($i = 1; $i <= 12000; $i++) $large .= 'PRODUCT;Group '.(int)(($i - 1) / 1000).';OPT'.$i.';Option '.$i.";12.50;1\n";
 foreach(['initial', 'repeat'] as $phase) {

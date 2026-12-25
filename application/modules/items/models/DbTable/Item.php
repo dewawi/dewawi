@@ -302,7 +302,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				$slugDb = (new Admin_Model_DbTable_Slug(['db' => $adapter]))->setClientId($clientId);
 				$slug = $slugDb->getEntitySlug('shops', 'item', $id);
 				$shopId = !empty($shop['shopcatid']) ? (int)$shop['shopid'] : 0;
-				$slugDb->saveSlug('shops', 'item', $shopId, (int)($shop['shopcatid'] ?? 0), $id, !$slug || empty($slug['slug']) ? $data['sku'] : null);
+				if($shopId <= 0 && in_array((string)($shop['lifecycle'] ?? ''), Items_Service_Publication::ENDED_LIFECYCLES, true)) $slugDb->retireSlug('shops', 'item', $id);
+				else $slugDb->saveSlug('shops', 'item', $shopId, (int)($shop['shopcatid'] ?? 0), $id, !$slug || empty($slug['slug']) ? $data['sku'] : null);
 			}
 			foreach($this->mediaPlan($id, $media, $modes) as $type => $plan) {
 				foreach($plan['create'] as $entry) $mediaDb->create($entry + ['parentid' => $id, 'module' => 'items', 'controller' => 'item', 'type' => $type]);

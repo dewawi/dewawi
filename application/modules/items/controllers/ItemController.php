@@ -476,7 +476,8 @@ class Items_ItemController extends DEEC_Controller_Action
 		$slugDb = new Admin_Model_DbTable_Slug();
 
 		if($shopId <= 0 || $shopCategoryId <= 0) {
-			$slugDb->saveSlug('shops', 'item', 0, 0, $id);
+			if(in_array((string)($item['lifecycle'] ?? ''), Items_Service_Publication::ENDED_LIFECYCLES, true)) $slugDb->retireSlug('shops', 'item', $id);
+			else $slugDb->saveSlug('shops', 'item', 0, 0, $id);
 			return;
 		}
 

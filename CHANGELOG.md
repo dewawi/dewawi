@@ -36,6 +36,10 @@ ersten Migration.
   dadurch rund ein Drittel weniger Arbeitsspeicher; Inhalt und Ergebnis des Imports bleiben gleich. Ist eine Auswahl
   für eine wieder einlesbare Excel-Datei zu groß, nennt die Meldung kleinere Auswahl, kleineren Inhalt oder CSV-ZIP
   als Ausweg.
+- Shop: Nimmt man einen Artikel mit Status *Ausgelaufen* oder *Archiviert* von der Website (Shop oder Shop-Kategorie
+  entfernt), melden seine Adresse und seine Weiterleitungen künftig *dauerhaft entfernt* (HTTP 410) statt *nicht
+  gefunden*. Kommt der Artikel wieder auf die Website, leiten sie erneut auf ihn weiter. Aktive Artikel verhalten
+  sich wie bisher.
 
 ### Fehlerbehebungen
 
