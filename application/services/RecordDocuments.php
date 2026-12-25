@@ -131,9 +131,23 @@ final class Application_Service_RecordDocuments
 
 	private function uses(?int $id = null): array
 	{
-		return $this->db->fetchAll('SELECT u.id, u.clientid, u.documentid, u.versionid, u.created, u.createdby, d.title, d.record AS own FROM libraryuse u'
+		return $this->db->fetchAll('SELECT u.id, u.clientid, u.documentid, u.versionid, u.created, u.createdby, d.title, d.doctype, d.record AS own FROM libraryuse u'
 			. ' JOIN librarydocument d ON d.clientid = u.clientid AND d.id = u.documentid WHERE u.recordclientid = ? AND u.record = ? AND u.recordid = ?' . ($id ? ' AND u.id = ' . $id : '') . ' ORDER BY u.id',
 			[$this->owner(), $this->record(), $this->recordId]);
+	}
+
+	// The versions of a use's document, newest first, each with this user's rights; null when the user may not see them.
+	private function versions(array $use): ?array
+	{
+		$document = (int)$use['documentid'];
+		if ($use['own'] !== null) {
+			if (!in_array((int)$use['clientid'], $this->context['storageClients'], true)) return null;
+			$versions = $this->db->fetchAll('SELECT id, filename, contenttype, size, sha256, label, language, validfrom, validuntil, pages, withdrawn, created, mailmessageid FROM libraryversion WHERE clientid = ? AND knowledgeid = ? ORDER BY id DESC', [(int)$use['clientid'], $document]);
+			return array_map(static fn(array $row) => $row + ['rights' => ['read' => true, 'send' => $row['withdrawn'] === null]], $versions);
+		}
+		$library = $this->library();
+		if (!$library || (int)$use['clientid'] !== $library->clientId() || !($entry = $library->entry($document))) return null;
+		return $entry['all'];
 	}
 
 	// A use as shown to this user, null when hidden.
@@ -141,15 +155,8 @@ final class Application_Service_RecordDocuments
 	{
 		$document = (int)$use['documentid'];
 		$fixed = $use['versionid'] === null ? null : (int)$use['versionid'];
-		if ($use['own'] !== null) {
-			if (!in_array((int)$use['clientid'], $this->context['storageClients'], true)) return null;
-			$versions = $this->db->fetchAll('SELECT id, filename, contenttype, size, sha256, label, language, validfrom, validuntil, withdrawn, created, mailmessageid FROM libraryversion WHERE clientid = ? AND knowledgeid = ? ORDER BY id DESC', [(int)$use['clientid'], $document]);
-			$versions = array_map(static fn(array $row) => $row + ['rights' => ['read' => true, 'send' => $row['withdrawn'] === null]], $versions);
-		} else {
-			$library = $this->library();
-			if (!$library || (int)$use['clientid'] !== $library->clientId() || !($entry = $library->entry($document))) return null;
-			$versions = $entry['all'];
-		}
+		$versions = $this->versions($use);
+		if ($versions === null) return null;
 		$live = array_values(array_filter($versions, static fn(array $row) => $row['rights']['read'] && $row['withdrawn'] === null));
 		$shown = null;
 		foreach ($fixed ? $versions : $live as $row) if (!$fixed || (int)$row['id'] === $fixed) { $shown = $row; break; }
@@ -195,6 +202,80 @@ final class Application_Service_RecordDocuments
 		$entry = $this->library()->entry($item['document']);
 		if (!in_array($versionId, array_map(static fn(array $row) => (int)$row['id'], $entry['all']), true)) throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
 		return $this->library()->file($versionId);
+	}
+
+	/**
+	 * A version of a document the record uses, as the source of a value (PD-04 b): the version must belong to a document
+	 * the user sees at the record (a library document or an own file), and $page must lie within the version's pages
+	 * (any page from 1 while they are not counted). Its state: withdrawn; stale (its validity ended, or a newer version of
+	 * the same language is valid today); else current. public: the record is an item whose downloads hold this content.
+	 * Null alike for an unknown or unreadable version, one of a document the record does not use and a page out of range.
+	 * Internal only: callers write it to no public output, customer document or AI export.
+	 * @return array{document: int, title: string, doctype: ?string, own: bool, version: int, label: ?string, language: ?string,
+	 *   validfrom: ?string, validuntil: ?string, pages: int, sha256: string, state: string, public: bool}|null
+	 */
+	public function source(int $versionId, ?int $page = null): ?array
+	{
+		if ($page !== null && ($page < 1 || $page > 65535)) return null;
+		foreach ($this->uses() as $use) {
+			if ($this->item($use) === null) continue;
+			$versions = $this->versions($use);
+			$version = current(array_filter($versions, static fn(array $row) => (int)$row['id'] === $versionId && $row['rights']['read']));
+			if (!$version) continue;
+			if ($page !== null && (int)$version['pages'] > 0 && $page > (int)$version['pages']) return null;
+			return $this->sourceOf($use, $version, $versions);
+		}
+		return null;
+	}
+
+	/** Whether a value may name this version (and page) as its new source: as source(), and not withdrawn. Tells nothing more. */
+	public function sourceAllowed(int $versionId, ?int $page = null): bool
+	{
+		$source = $this->source($versionId, $page);
+		return $source !== null && $source['state'] !== 'withdrawn';
+	}
+
+	/**
+	 * The versions with this content (SHA-256 of the file, as a technical data set names its source) of the documents the
+	 * user sees at the record, as source() describes them, newest first; empty when the record uses none.
+	 * @return array<int, array>
+	 */
+	public function sources(string $sha256): array
+	{
+		if (!preg_match('/^[a-f0-9]{64}$/D', $sha256)) return [];
+		$sources = [];
+		foreach ($this->uses() as $use) {
+			if ($this->item($use) === null) continue;
+			$versions = $this->versions($use);
+			foreach ($versions as $version) if ($version['rights']['read'] && hash_equals((string)$version['sha256'], $sha256)) $sources[] = $this->sourceOf($use, $version, $versions);
+		}
+		usort($sources, static fn(array $a, array $b) => $b['version'] <=> $a['version']);
+		return $sources;
+	}
+
+	// The facts of a version as a source; $versions: all versions of its document with the user's rights.
+	private function sourceOf(array $use, array $version, array $versions): array
+	{
+		$today = gmdate('Y-m-d');
+		$valid = static fn(array $row) => $row['withdrawn'] === null && ($row['validfrom'] === null || $row['validfrom'] <= $today) && ($row['validuntil'] === null || $row['validuntil'] >= $today);
+		$newer = array_filter($versions, static fn(array $row) => $row['rights']['read'] && (string)$row['language'] === (string)$version['language'] && $valid($row)
+			&& [(string)$row['validfrom'], (int)$row['id']] > [(string)$version['validfrom'], (int)$version['id']]);
+		$state = $version['withdrawn'] !== null ? 'withdrawn' : (($version['validuntil'] !== null && $version['validuntil'] < $today) || $newer ? 'stale' : 'current');
+		return ['document' => (int)$use['documentid'], 'title' => (string)$use['title'], 'doctype' => $use['doctype'], 'own' => $use['own'] !== null, 'version' => (int)$version['id'],
+			'label' => $version['label'], 'language' => $version['language'], 'validfrom' => $version['validfrom'], 'validuntil' => $version['validuntil'], 'pages' => (int)$version['pages'],
+			'sha256' => (string)$version['sha256'], 'state' => $state, 'public' => $this->published((string)$version['sha256'], (int)$version['size'])];
+	}
+
+	// Whether the record is an item whose public downloads hold a file with this content.
+	private function published(string $sha256, int $size): bool
+	{
+		if ($this->record() !== 'items/item') return false;
+		$folder = realpath(BASE_PATH) . '/media/' . (new DEEC_Directory())->getShortUrl($this->owner()) . '/downloads';
+		foreach ($this->db->fetchCol('SELECT url FROM media WHERE clientid = ? AND module = ? AND controller = ? AND parentid = ? AND type = ? AND deleted = 0', [$this->owner(), 'items', 'item', $this->recordId, 'download']) as $url) {
+			$path = $folder . '/' . $url;
+			if ($url !== '' && basename($url) === $url && is_file($path) && !is_link($path) && filesize($path) === $size && hash_equals($sha256, (string)hash_file('sha256', $path))) return true;
+		}
+		return false;
 	}
 
 	/**

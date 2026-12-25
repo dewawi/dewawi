@@ -257,4 +257,29 @@ $check(count($staff) === 2 && !in_array((string)$secret, array_column($staff, 1)
 libraryActor(4102);
 $check((new Application_Service_DocumentList($db, 41))->export([4161]) === [], 'An account without documents role exports documents');
 
-echo "PASS: $checks checks of the documents sheet of the product import\n";
+// Sources of values (RecordDocuments::source(), PD-04 b): a version of a document the item uses, with its state and page.
+libraryActor(4101);
+$records = static fn(int $item) => Application_Service_RecordDocuments::open('items', 'item', $item, 'upload');
+$first = $records(4161)->source($sheetV1, 1);
+$check($first !== null && $first['document'] === $sheet && $first['label'] === 'A1' && $first['language'] === 'de' && $first['state'] === 'current' && $first['public'] === true && $first['own'] === false && $first['sha256'] === $sha($sheetV1), 'Source A1: ' . json_encode($first));
+// A2 starts no later than A1 (no start date): A1 is the newer valid version of the language, A2 is stale.
+$check($records(4162)->source($sheetV2)['state'] === 'stale' && $records(4162)->source($sheetV2)['public'] === false, 'Source A2 is not stale or public');
+$pages = (int)$db->fetchOne('SELECT pages FROM libraryversion WHERE id = ?', [$sheetV1]);
+$check($records(4161)->source($sheetV1, 0) === null && $records(4161)->source($sheetV1, 70000) === null && ($pages === 0 || $records(4161)->source($sheetV1, $pages + 1) === null), 'A page out of range is accepted');
+$check($records(4161)->source($certificateV) === null && $records(4161)->source(999999) === null && $records(4161)->sourceAllowed($certificateV) === false, 'A version of a document the item does not use is a source');
+$ownVersion = (int)$own['version'];
+$check($records(4162)->source($ownVersion)['own'] === true && $records(4162)->sourceAllowed($ownVersion) && $records(4161)->source($ownVersion) === null, 'The own file is no source of its item, or of another');
+$db->update('libraryversion', ['withdrawn' => '2026-03-01 00:00:00'], ['id = ?' => $sheetV2]);
+$check($records(4162)->source($sheetV2)['state'] === 'withdrawn' && !$records(4162)->sourceAllowed($sheetV2) && $records(4162)->sourceAllowed($sheetV1), 'A withdrawn version is allowed as a new source');
+$db->update('libraryversion', ['withdrawn' => null], ['id = ?' => $sheetV2]);
+$bySha = $records(4162)->sources($sha($sheetV1));
+$check(array_column($bySha, 'version') === [$sheetV1] && $records(4161)->sources(str_repeat('0', 64)) === [] && $records(4161)->sources('kein-hash') === [], 'Sources by content: ' . json_encode($bySha));
+// The confidential document used at 4161: its manager reads it; staff gets the same answer as for an unknown version.
+$secretVersion = (int)$db->fetchOne('SELECT id FROM libraryversion WHERE knowledgeid = ?', [$secret]);
+$check($records(4161)->sourceAllowed($secretVersion), 'The manager cannot name the confidential document');
+libraryActor(4104);
+$check($records(4161)->source($secretVersion) === $records(4161)->source(999999) && $records(4161)->source($secretVersion) === null && $records(4161)->sources($sha($secretVersion)) === [] && $records(4161)->source($sheetV1) !== null, 'Staff sees a source it does not read');
+libraryActor(4201);
+$check($records(4161) === null, 'A foreign tenant opens the item');
+
+echo "PASS: $checks checks of the documents sheet of the product import and of sources\n";
