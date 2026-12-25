@@ -90,6 +90,7 @@ $valid = ['contactid' => '11', 'suppliersku' => ' L-4711 ', 'cost' => '1.234,5',
 // separate purchase price right keeps the item rights for it.
 $permit(['item' => ['view', 'edit'], 'purchaseprice' => []]);
 check(refused(fn() => $suppliers->forItem(1), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'Suppliers read without the purchase price right');
+check(refused(fn() => $suppliers->forItems([1]), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'Batch read without the purchase price right');
 $permit(['item' => ['view', 'edit'], 'purchaseprice' => ['view']]);
 check($suppliers->forItem(1) === [], 'An item without suppliers has some');
 check(refused(fn() => $suppliers->add(1, $valid), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'A supplier added with the purchase price view right only');
@@ -134,6 +135,14 @@ check($defaults() === [$first => '0', $second => '1', $other => '1', $third => '
 check(array_column($suppliers->forItem(1), 'id') === [(string)$second, (string)$first, (string)$third], 'The usual supplier is not first');
 check($suppliers->forItem(1)[1]['supplier'] === '1011 · Lieferant 11' && $suppliers->itemOf($third) === 1, 'Supplier name or item');
 
+// The batch read for the product exchange: per item its suppliers in forItem() order with the contact number, foreign and
+// unknown items without; contact numbers map to the contacts of the tenant's contact client only, a shared number to all.
+$adapter->insert('contact', ['id' => 21, 'contactid' => 1012, 'name1' => 'Lieferant 21', 'catid' => 0, 'clientid' => 7, 'deleted' => 0]);
+$batch = $suppliers->forItems([1, '2', 1, 6, 99, 0]);
+check(array_keys($batch) === [1, 2] && array_column($batch[1], 'id') === [(string)$second, (string)$first, (string)$third] && $batch[1][1]['contactnumber'] === '1011'
+	&& $batch[1][1]['contactid'] === '11' && $batch[1][1]['supplier'] === '1011 · Lieferant 11' && $batch[1][1]['suppliersku'] === 'L-4711' && $batch[2][0]['itemid'] === '2', 'forItems ' . json_encode($batch));
+check($suppliers->contactIds(['1011', ' 1012 ', 1016, '1017', '1019', '', 'x', ['1011']]) === ['1011' => [11], '1012' => [12, 21]], 'contactIds ' . json_encode($suppliers->contactIds(['1011', ' 1012 ', 1016, '1017', '1019'])));
+
 // A supplier contact removed later is no longer named; without the right to view contacts nothing is named.
 $adapter->update('contact', ['deleted' => 1], 'id = 13');
 check($suppliers->forItem(1)[2]['supplier'] === null, 'A removed contact is named');
@@ -141,6 +150,8 @@ $adapter->update('contact', ['deleted' => 0], 'id = 13');
 $permit(['item' => ['view', 'edit'], 'purchaseprice' => ['view']], []);
 check(array_unique(array_column($suppliers->forItem(1), 'supplier')) === [null] && array_unique(array_column($suppliers->forItem(1), 'contactid')) === [null], 'Suppliers named without the right to view contacts');
 check(refused(fn() => $suppliers->makeDefault($first), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED') && refused(fn() => $suppliers->remove($first), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'Changed without the edit rights');
+check(array_unique(array_column($suppliers->forItems([1])[1], 'contactid')) === [null] && array_unique(array_column($suppliers->forItems([1])[1], 'supplier')) === [null]
+	&& refused(fn() => $suppliers->contactIds(['1011']), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'Batch read or contact numbers without the right to view contacts');
 $permit(['item' => ['view', 'edit'], 'purchaseprice' => ['view', 'edit']]);
 
 // Removing marks the row, clears its usual mark and hides it; it cannot be removed again.

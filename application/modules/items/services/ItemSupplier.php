@@ -45,6 +45,45 @@ class Items_Service_ItemSupplier
 		return $rows;
 	}
 
+	// The suppliers of a set of items of the current tenant in one read, for the product export and import: per item the
+	// rows of forItem() with the item and the supplier's contact number; supplier, number and contact only with the right to
+	// view contacts, as in forItem(). Removed or foreign items have none.
+	public function forItems(array $itemIds): array
+	{
+		$this->requirePurchase('view');
+		$ids = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn(int $id): bool => $id > 0)));
+		$contacts = $this->mayViewContacts() ? self::contactClient(Zend_Registry::get('Client')) : 0;
+		$result = [];
+		foreach(array_chunk($ids, 1000) as $chunk) {
+			$select = $this->db->select()->from(['s' => 'itemsupplier'], ['id', 'itemid', 'contactid', 'suppliersku', 'isdefault', 'cost', 'currency', 'minorderqty', 'deliverydays', 'validfrom', 'validuntil', 'notes'])
+				->join(['i' => 'item'], 'i.id = s.itemid AND i.clientid = s.clientid AND i.deleted = 0', [])
+				->joinLeft(['c' => 'contact'], $this->db->quoteInto('c.id = s.contactid AND c.deleted = 0 AND c.clientid = ?', $contacts), ['contactnumber' => 'contactid', 'name1', 'name2'])
+				->where('s.clientid = ?', $this->clientId())->where('s.itemid IN (?)', $chunk)->where('s.deleted = 0')
+				->order(['s.itemid', 's.isdefault DESC', 's.id']);
+			foreach($this->db->fetchAll($select) as $row) {
+				$row['supplier'] = $row['name1'] === null ? null : trim($row['contactnumber'] . ' · ' . $row['name1'] . ' ' . $row['name2']);
+				if(!$contacts) $row['contactid'] = null;
+				unset($row['name1'], $row['name2']);
+				$result[(int)$row['itemid']][] = $row;
+			}
+		}
+		return $result;
+	}
+
+	// Contact numbers of the current tenant's contact client mapped to the list of their contacts, for the import; a number
+	// with several contacts is ambiguous, unknown, removed or foreign numbers are missing. Needs the right to view contacts.
+	public function contactIds(array $numbers): array
+	{
+		if(!$this->mayViewContacts()) throw new InvalidArgumentException('MESSAGES_ACCESS_DENIED');
+		$numbers = array_values(array_unique(array_filter(array_map(static fn($number): string => trim(is_scalar($number) ? (string)$number : ''), $numbers), 'strlen')));
+		$clientId = self::contactClient(Zend_Registry::get('Client'));
+		$result = [];
+		if($clientId > 0) foreach(array_chunk($numbers, 1000) as $chunk) {
+			foreach($this->db->fetchAll($this->db->select()->from('contact', ['contactid', 'id'])->where('clientid = ?', $clientId)->where('deleted = 0')->where('contactid IN (?)', $chunk)->order('id')) as $row) $result[(string)$row['contactid']][] = (int)$row['id'];
+		}
+		return $result;
+	}
+
 	public function add(int $itemId, array $values): int
 	{
 		return $this->write($itemId, null, $values);
