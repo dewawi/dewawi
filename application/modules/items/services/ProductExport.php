@@ -76,11 +76,13 @@ class Items_Service_ProductExport
 		$internal = array_map('mb_strtolower', Items_Service_BergcoldAttributes::INTERNAL_TITLES);
 		if($plan['format'] === 'jsonl') { $this->writeLines($plan, $stream, $limits, $internal); return; }
 		$workbook = new Items_Service_ProductWorkbook($stream, $plan['format']);
+		// A workbook names the formats that hold more: CSV files have their limits per sheet.
+		$refusal = $plan['format'] === 'xlsx' ? 'ITEMS_EXPORT_LIMIT_XLSX' : 'ITEMS_EXPORT_LIMIT';
 		$start = ftell($stream);
 		$cells = 0;
 		$counts = [];
 		foreach($plan['sheets'] as $sheet => $columns) {
-			if(count($columns) > $limits['columns']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
+			if(count($columns) > $limits['columns']) throw new InvalidArgumentException($refusal);
 			if(!$limits['workbook']) $cells = 0;
 			$workbook->sheet($sheet, $columns);
 			$key = array_search($sheet === 'options' ? 'parentsku' : 'sku', $columns, true);
@@ -89,7 +91,7 @@ class Items_Service_ProductExport
 			foreach(array_chunk($plan['ids'], self::CHUNK) as $ids) {
 				foreach($this->rows($sheet, $ids, $columns, $plan, $internal) as $row) {
 					$cells += $plan['format'] === 'xlsx' ? count(array_filter($row, static fn($value) => $value !== null && $value !== '')) : count($row);
-					if(++$line - 1 > $limits['rows'] || $cells > $limits['cells']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
+					if(++$line - 1 > $limits['rows'] || $cells > $limits['cells']) throw new InvalidArgumentException($refusal);
 					// Never cut silently: a value Excel would shorten refuses the workbook and names its item and column.
 					if($plan['format'] === 'xlsx') foreach($row as $index => $value) {
 						$value = (string)($value ?? '');
@@ -98,22 +100,23 @@ class Items_Service_ProductExport
 						throw new InvalidArgumentException('ITEMS_EXPORT_CELL_LIMIT');
 					}
 					$workbook->row($row, $line);
-					if($workbook->bytes() > $limits['bytes']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
+					if($workbook->bytes() > $limits['bytes'] || $workbook->stringBytes() > $limits['strings']) throw new InvalidArgumentException($refusal);
 				}
 			}
 			$counts[$sheet] = $line - 1;
 		}
 		$workbook->finish($this->manifest($plan, $counts));
-		if($plan['format'] === 'xlsx' && ftell($stream) - $start > $limits['file']) throw new InvalidArgumentException('ITEMS_EXPORT_LIMIT');
+		if($plan['format'] === 'xlsx' && ftell($stream) - $start > $limits['file']) throw new InvalidArgumentException($refusal);
 	}
 
 	// What the import reads of one file: data rows and cells per sheet (CSV, also for JSON Lines) or workbook, columns and
-	// uncompressed bytes per sheet, and for a workbook its file size.
+	// uncompressed bytes per sheet, and for a workbook its shared strings (with a small reserve for their frame) and file
+	// size.
 	protected function limits(string $format): array
 	{
 		return $format === 'xlsx'
-			? ['rows' => Items_Service_ExcelImport::MAX_ROWS - 1, 'cells' => Items_Service_ExcelImport::MAX_CELLS, 'columns' => Items_Service_ExcelImport::MAX_COLUMNS, 'bytes' => self::XLSX_SHEET_BYTES, 'file' => Items_Service_ExcelImport::MAX_BYTES, 'workbook' => true]
-			: ['rows' => Items_Service_CsvImport::MAX_ROWS, 'cells' => Items_Service_CsvImport::MAX_CELLS, 'columns' => Items_Service_CsvImport::MAX_COLUMNS, 'bytes' => Items_Service_CsvImport::MAX_BYTES, 'file' => PHP_INT_MAX, 'workbook' => false];
+			? ['rows' => Items_Service_ExcelImport::MAX_ROWS - 1, 'cells' => Items_Service_ExcelImport::MAX_CELLS, 'columns' => Items_Service_ExcelImport::MAX_COLUMNS, 'bytes' => self::XLSX_SHEET_BYTES, 'strings' => Items_Service_ExcelImport::MAX_SHARED_STRINGS - 1024, 'file' => Items_Service_ExcelImport::MAX_BYTES, 'workbook' => true]
+			: ['rows' => Items_Service_CsvImport::MAX_ROWS, 'cells' => Items_Service_CsvImport::MAX_CELLS, 'columns' => Items_Service_CsvImport::MAX_COLUMNS, 'bytes' => Items_Service_CsvImport::MAX_BYTES, 'strings' => PHP_INT_MAX, 'file' => PHP_INT_MAX, 'workbook' => false];
 	}
 
 	// One JSON object per item in the order of the other formats, with the keys of the items sheet and the entries of the other

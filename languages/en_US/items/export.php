@@ -29,4 +29,5 @@
 	'ITEMS_EXPORT_EMPTY' => 'The chosen category contains no items.',
 	'ITEMS_EXPORT_CELL_LIMIT' => 'Item %1$s has more than 32,767 characters in column %2$s, more than an Excel cell holds. Please export as CSV or shorten the value.',
 	'ITEMS_EXPORT_LIMIT' => 'The selection is too large to be imported again. Please choose fewer items or a smaller content.',
+	'ITEMS_EXPORT_LIMIT_XLSX' => 'The selection is too large for an Excel file that can be imported here again. Please choose fewer items (for example one category) or a smaller content, or export as CSV files with manifest (ZIP), which hold more items.',
 );

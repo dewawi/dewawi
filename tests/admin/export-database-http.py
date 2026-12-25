@@ -583,7 +583,7 @@ php_admin_value max_execution_time 3
               and 'no-store' in headers.get('cache-control', '') and headers.get('x-content-type-options') == 'nosniff' and headers.get('content-length') == str(len(body)),
               f'Product workbook headers wrong: {status} {headers}')
         with zipfile.ZipFile(io.BytesIO(body)) as book:
-            sheet = book.read('xl/worksheets/sheet1.xml').decode()
+            sheet = book.read('xl/worksheets/sheet1.xml').decode() + book.read('xl/sharedStrings.xml').decode()
             marker = book.read('docProps/custom.xml').decode()
         check('EXP-1-V' in sheet and 'FREMD' not in sheet and 'name="dewawi-product-data"' in marker and '&quot;profile&quot;:&quot;full&quot;' in marker, 'Product workbook content or marker wrong')
         check(re.search(r'Product data export: user 1, tenant 1, profile full, \d+ items', php_errors()) and 'HYPERLINK' not in php_errors(), 'Full product export not logged without content')

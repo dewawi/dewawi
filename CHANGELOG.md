@@ -32,6 +32,10 @@ ersten Migration.
 - Produktdaten-Import: Das erneute Einlesen vorhandener Artikel mit Attributen und Optionen ist deutlich schneller.
   Bei 535 Artikeln mit 6.806 Attributen und 14.634 Optionen braucht die Vorschau 1,2 statt 9,8 Sekunden und der
   Import 1,5 statt 15,6 Sekunden; bei mehr Artikeln wächst der Abstand.
+- Produktdaten-Export: Excel-Dateien speichern wiederholte Texte nur einmal. Beim Wiedereinlesen braucht der Import
+  dadurch rund ein Drittel weniger Arbeitsspeicher; Inhalt und Ergebnis des Imports bleiben gleich. Ist eine Auswahl
+  für eine wieder einlesbare Excel-Datei zu groß, nennt die Meldung kleinere Auswahl, kleineren Inhalt oder CSV-ZIP
+  als Ausweg.
 
 ## 1.3.0 – 25.12.2026
 

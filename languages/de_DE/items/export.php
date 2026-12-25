@@ -29,4 +29,5 @@
 	'ITEMS_EXPORT_EMPTY' => 'In der gewählten Kategorie sind keine Artikel.',
 	'ITEMS_EXPORT_CELL_LIMIT' => 'Artikel %1$s hat in der Spalte %2$s mehr als 32.767 Zeichen; so viel nimmt eine Excel-Zelle nicht auf. Bitte als CSV exportieren oder den Wert kürzen.',
 	'ITEMS_EXPORT_LIMIT' => 'Die Auswahl ist zu groß, um sie wieder einzulesen. Bitte weniger Artikel oder einen kleineren Inhalt wählen.',
+	'ITEMS_EXPORT_LIMIT_XLSX' => 'Die Auswahl ist zu groß für eine Excel-Datei, die sich hier wieder einlesen lässt. Bitte weniger Artikel (etwa eine Kategorie) oder einen kleineren Inhalt wählen, oder als CSV-Dateien mit Manifest (ZIP) exportieren: Sie nehmen mehr Artikel auf.',
 );

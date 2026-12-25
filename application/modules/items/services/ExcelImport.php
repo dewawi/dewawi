@@ -18,6 +18,8 @@ class Items_Service_ExcelImport
 	const MAX_ROWS = 50000;
 	const MAX_COLUMNS = 128;
 	const MAX_CELLS = 400000;
+	// Uncompressed bytes of the shared strings of a workbook.
+	const MAX_SHARED_STRINGS = 12582912;
 	const REQUIRED = ['item' => ['sku'], 'attribute' => ['sku', 'title'], 'option' => ['parentsku', 'title']];
 	const ALIASES = ['item' => ['artikel', 'items', 'products', 'produkte'], 'attribute' => ['attribute', 'attributes', 'eigenschaften'], 'option' => ['optionen', 'options']];
 	const IDENTITIES = ['sku', 'parentsku', 'manufacturersku'];
@@ -216,7 +218,7 @@ class Items_Service_ExcelImport
 					if($xml === false || preg_match('/<!\s*(?:DOCTYPE|ENTITY)/i', $xml)) throw new InvalidArgumentException('ITEMS_EXCEL_FILE');
 					if($name === '[Content_Types].xml' && preg_match('/macroEnabled|vbaProject|macroSheet/i', $xml)) throw new InvalidArgumentException('ITEMS_EXCEL_ACTIVE_CONTENT');
 					if(preg_match('~^xl/worksheets/[^/]+\.xml$~D', $name)) $this->checkXmlCells($xml);
-					if($name === 'xl/styles.xml' && (strlen($xml) > 2097152 || substr_count($xml, '<xf') > 5000) || $name === 'xl/sharedStrings.xml' && strlen($xml) > 12582912) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
+					if($name === 'xl/styles.xml' && (strlen($xml) > 2097152 || substr_count($xml, '<xf') > 5000) || $name === 'xl/sharedStrings.xml' && strlen($xml) > self::MAX_SHARED_STRINGS) throw new InvalidArgumentException('ITEMS_EXCEL_LIMIT');
 				}
 			}
 		} finally { $zip->close(); }

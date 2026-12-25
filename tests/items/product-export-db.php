@@ -75,6 +75,13 @@ function exportBlank(array $row): array
 {
 	return array_map(static fn($value) => is_array($value) ? exportBlank($value) : $value ?? '', $row);
 }
+// The items sheet of an opened workbook with its shared strings written as inline text, so that a test changes a cell by
+// its text; the import reads both kinds of text cell.
+function exportInlineSheet(ZipArchive $zip): string
+{
+	preg_match_all('~<si><t([^>]*)>(.*?)</t></si>~s', $zip->getFromName('xl/sharedStrings.xml'), $strings);
+	return preg_replace_callback('~<c r="([A-Z]+\d+)" t="s" s="(\d)"><v>(\d+)</v></c>~', static fn($cell) => '<c r="'.$cell[1].'" t="inlineStr" s="'.$cell[2].'"><is><t'.$strings[1][$cell[3]].'>'.$strings[2][$cell[3]].'</t></is></c>', $zip->getFromName('xl/worksheets/sheet1.xml'));
+}
 // A copy of the workbook in which the item $sku has $value in column number $index (from 0) of the items sheet.
 function exportChange(string $path, string $sku, int|false $index, string $value): string
 {
@@ -83,7 +90,7 @@ function exportChange(string $path, string $sku, int|false $index, string $value
 	$changed = $work.'/changed-'.basename($path);
 	copy($path, $changed);
 	$zip = new ZipArchive(); $zip->open($changed);
-	$sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+	$sheet = exportInlineSheet($zip);
 	$sheet = preg_replace_callback('~<row r="(\d+)">(?:(?!</row>).)*<t>'.preg_quote($sku, '~').'</t>(?:(?!</row>).)*</row>~s', static function($row) use($index, $value) {
 		$address = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index + 1).$row[1];
 		return preg_replace('~<c r="'.$address.'" [^>]*>.*?</c>~s', '<c r="'.$address.'" t="inlineStr" s="1"><is><t>'.htmlspecialchars($value, ENT_XML1).'</t></is></c>', $row[0], 1);
@@ -203,7 +210,7 @@ $prefixed = [];
 $line = array_search('000123', array_column($items->rangeToArray('A1:'.$items->getHighestColumn().$items->getHighestRow()), array_search('sku', $header, true)), true) + 1;
 foreach(['title', 'notes', 'sku'] as $column) $prefixed[$column] = $items->getStyle(Items_Service_ProductWorkbook::column(array_search($column, $header, true) + 1).$line)->getQuotePrefix();
 $property = json_decode((string)$book->getProperties()->getCustomPropertyValue('dewawi-product-data'), true);
-checkImport(array_keys($types) === ['inlineStr'] && $property['profile'] === 'full' && $property['csv'] === null, 'Workbook cells are not all text or the document property is missing: '.json_encode([array_keys($types), $property]));
+checkImport(isset($types['s']) && !array_diff(array_keys($types), ['s', 'inlineStr']) && $property['profile'] === 'full' && $property['csv'] === null, 'Workbook cells are not all text or the document property is missing: '.json_encode([array_keys($types), $property]));
 checkImport($prefixed === ['title' => true, 'notes' => true, 'sku' => false], 'Quote prefix missing or set on plain text: '.json_encode($prefixed));
 $book->disconnectWorksheets();
 // The workbook holds exactly its fixed entries: no macros, external relations or hyperlinks.
@@ -211,7 +218,13 @@ $zip = new ZipArchive(); $zip->open($path, ZipArchive::RDONLY);
 $parts = [];
 for($i = 0; $i < $zip->numFiles; $i++) $parts[$zip->getNameIndex($i)] = $zip->getFromIndex($i);
 $zip->close();
-checkImport(array_keys($parts) === ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', '[Content_Types].xml', '_rels/.rels', 'docProps/custom.xml', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/styles.xml'], 'Workbook entries differ: '.json_encode(array_keys($parts)));
+checkImport(array_keys($parts) === ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', '[Content_Types].xml', '_rels/.rels', 'docProps/custom.xml', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml', 'xl/styles.xml'], 'Workbook entries differ: '.json_encode(array_keys($parts)));
+// Text cells refer to shared strings, repeated texts to one entry; an inline text cell would be a rich text object when read.
+// Only texts with a CR stay inline: the reader keeps their line breaks exactly only there.
+$sheets = $parts['xl/worksheets/sheet1.xml'].$parts['xl/worksheets/sheet2.xml'].$parts['xl/worksheets/sheet3.xml'];
+$cells = substr_count($sheets, ' t="s" ');
+preg_match_all('~ t="inlineStr" s="\d"><is><t[^>]*>(.*?)</t>~s', $sheets, $inline);
+checkImport(preg_match('~ count="(\d+)" uniqueCount="(\d+)"~', $parts['xl/sharedStrings.xml'], $counts) && (int)$counts[1] === $cells && (int)$counts[2] === substr_count($parts['xl/sharedStrings.xml'], '<si>') && (int)$counts[2] < $cells && $inline[1] && count(preg_grep('/&#13;/', $inline[1])) === count($inline[1]) && !str_contains($parts['xl/sharedStrings.xml'], '&#13;'), 'Workbook text cells not shared: '.json_encode([$cells, $counts, $inline[1]]));
 checkImport(!preg_grep('/TargetMode|<hyperlinks?[ >]|macroEnabled|vbaProject|<f[ >]/i', $parts) && str_contains($parts['[Content_Types].xml'], 'spreadsheetml.sheet.main+xml'), 'Workbook contains links, formulas or macros');
 $read = exportWorkbook($path);
 $row = $read['items']['rows'][4];
@@ -231,7 +244,7 @@ checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $sum
 // A changed variant price changes only that price; the variant keeps its item and its variant options.
 $changed = $work.'/changed.xlsx';
 $zip = new ZipArchive(); copy($path, $changed); $zip->open($changed);
-$sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+$sheet = exportInlineSheet($zip);
 $zip->addFromString('xl/worksheets/sheet1.xml', preg_replace('~(<row r="7">.*?<t>)2\.0000(</t>)~', '${1}3.5000$2', $sheet, 1, $replaced)); $zip->close();
 $summary = exportImport($tenant, $changed);
 checkImport($replaced === 1 && $summary['changedItems'] === 1 && $adapter->fetchRow('SELECT parentid, price FROM item WHERE id = ?', [$variantId]) === ['parentid' => (string)$trickyId, 'price' => '3.5000'] && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itemvariantopt WHERE itemid = ? AND deleted = 0', [$variantId]) === 1, 'Variant re-import changed its assignment: '.json_encode($summary));
@@ -343,8 +356,11 @@ foreach(['', 'xls', 'json', 'XLSX', 'JSONL', 'ndjson'] as $format) exportRefused
 foreach([['rows' => 4], ['cells' => 50], ['columns' => 10], ['bytes' => 200]] as $limits) foreach(Items_Service_ProductExport::FORMATS as $format) {
 	$export = new ProductExportLimited($adapter, $tenant);
 	$export->limits = $limits;
-	exportRefused('ITEMS_EXPORT_LIMIT', $tenant, 'full', $format, '', $export);
+	exportRefused($format === 'xlsx' ? 'ITEMS_EXPORT_LIMIT_XLSX' : 'ITEMS_EXPORT_LIMIT', $tenant, 'full', $format, '', $export);
 }
+$export = new ProductExportLimited($adapter, $tenant);
+$export->limits = ['strings' => 200];
+exportRefused('ITEMS_EXPORT_LIMIT_XLSX', $tenant, 'full', 'xlsx', '', $export);
 $export = new ProductExportLimited($adapter, $tenant);
 $export->limits = ['rows' => 6, 'columns' => 3];
 checkImport(count(exportFile($tenant, 'status', 'xlsx', '', $export)[0]['ids']) === 6, 'Export at the limits was refused');
