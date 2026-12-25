@@ -11,7 +11,9 @@ class Shops_Model_DbTable_Itemopt extends DEEC_Model_DbTable_SiteEntity
 		$accessories = Items_Service_Publication::apply($this->getAdapter()->select()->from(['i' => 'item'], ['id'])
 			->joinInner(['c' => 'category'], 'c.id = i.shopcatid AND c.clientid = i.clientid AND c.shopid = i.shopid', [])
 			->where('i.clientid = ?', $this->getClientId())->where('i.shopid = ?', $this->getSiteId())
-			->where('c.deleted = ?', 0)->where('c.activated = ?', 1)->where('c.type = ?', 'shop'), 'i');
+			->where('c.deleted = ?', 0)->where('c.activated = ?', 1)->where('c.type = ?', 'shop')
+			// An accessory item explicitly blocked for sale is not offered, as Items_Model_Entity_Item::tradeBlocked().
+			->where('(i.salesenabled IS NULL OR i.salesenabled <> 0)'), 'i');
 		return parent::getPublicSelect()->where('(itemid IS NULL OR itemid = 0 OR itemid IN ('.$accessories.'))');
 	}
 

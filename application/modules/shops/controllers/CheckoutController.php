@@ -302,7 +302,7 @@ class Shops_CheckoutController extends Shops_Controller_Action
 			$price = (float)$row['price'];
 			$item = $itemDb->getCartItem((int)$cartId);
 			$taxRate = $item ? Shops_Model_ShoppingCart::taxRate($item) : null;
-			$currentPrice = $taxRate !== null ? Shops_Model_ShoppingCart::itemPrice($item) : null;
+			$currentPrice = $item ? Shops_Model_ShoppingCart::orderPrice($item) : null;
 			if (!$item || $currentPrice === null || !Shops_Model_ShoppingCart::validQuantity($row['quantity'])
 				|| (int)$item['id'] !== (int)$cartId || (string)$item['sku'] !== (string)$row['sku'] || !is_finite($quantity) || !is_finite($price)
 				|| $quantity <= 0 || $quantity > 100000 || $price < 0 || $price > 99999999 || $currentPrice !== $price

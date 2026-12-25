@@ -61,9 +61,10 @@ class Shops_Model_ShoppingCart
 	}
 
 	// An item can be ordered only with a valid price and tax rate; without a tax rate it is offered on request.
+	// An item explicitly blocked for sale is not orderable, whatever its price; the item stays visible and open for inquiries.
 	public static function orderPrice(array $item): ?float
 	{
-		return self::taxRate($item) === null ? null : self::itemPrice($item);
+		return self::taxRate($item) === null || Items_Model_Entity_Item::tradeBlocked($item, 'sales') ? null : self::itemPrice($item);
 	}
 
 	public static function taxRate(array $item): ?float

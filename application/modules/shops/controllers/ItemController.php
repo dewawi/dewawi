@@ -58,7 +58,7 @@ class Shops_ItemController extends Shops_Controller_Action
 			'formattedspecialpricetax' => $currency->toCurrency($specialPriceWithTax),
 			'taxrate' => $taxRate ?? 0.0,
 			'onRequest' => $taxRate === null || Shops_Model_ShoppingCart::onRequest($item),
-			'orderable' => $taxRate !== null && Shops_Model_ShoppingCart::itemPrice($item) !== null,
+			'orderable' => Shops_Model_ShoppingCart::orderPrice($item) !== null,
 		];
 
 		$categoryDb = new Shops_Model_DbTable_Category();

@@ -363,6 +363,7 @@ return array(
 	'SHOPS_ORDER_EMAIL_INVALID' => 'A valid order email address is missing.',
 	'SHOPS_ORDER_CURRENCY_INVALID' => 'The order currency is missing or unsupported.',
 	'SHOPS_ORDER_TAX_UNKNOWN' => 'The historical tax details are unknown or invalid.',
+	'SHOPS_ORDER_SALES_BLOCKED' => 'Blocked for sale since the order. The order is still transferred complete.',
 	'SHOPS_ORDER_POSITIONS_INCOMPLETE' => 'Complete, unambiguous item details are missing.',
 	'SHOPS_ORDER_DENIED' => 'You do not have permission to perform this order action.',
 	'SHOPS_ORDER_NOT_FOUND' => 'The order is unavailable.',

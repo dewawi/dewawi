@@ -90,6 +90,7 @@ try:
     check_erp_layout(canonical_detail, detail=True)
     check('Original buyer GmbH' in text and 'Original item title' in text and 'ORIGINAL-SKU' in text, 'Detail reconstructed current master data')
     check('SHOPS_ORDER_' not in text, 'Detail contains untranslated labels')
+    check(text.count('Inzwischen für den Verkauf gesperrt') == 1, 'Item blocked for sale since the order not named in the detail')
     check('no-store' in headers.get('Cache-Control', ''), 'Customer order response can be publicly cached')
     csrf = FormInputs(text).tokens[0]
     state_url = f"/shops/order/state/id/{fixtures['new']}"

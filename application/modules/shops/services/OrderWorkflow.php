@@ -40,6 +40,11 @@ class Shops_Service_OrderWorkflow
 		$this->requirePermission('view');
 		$row = $this->db()->getDetail($id);
 		if (!$row) throw new DomainException('SHOPS_ORDER_NOT_FOUND', 404);
+		// Items blocked for sale after the order was placed are only named; the order is transferred complete and unchanged.
+		$ids = array_values(array_unique(array_filter(array_map(static fn(array $position): int => (int)($position['itemid'] ?? 0), $row['positions']))));
+		$adapter = $this->db()->getAdapter();
+		$items = $ids ? $adapter->fetchAll($adapter->select()->from('item', ['id', 'salesenabled'])->where('clientid = ?', $this->owner('items'))->where('id IN (?)', $ids)) : [];
+		$row['salesblocked'] = array_fill_keys(array_column(array_filter($items, static fn(array $item): bool => Items_Model_Entity_Item::tradeBlocked($item, 'sales')), 'id'), true);
 		return $row;
 	}
 

@@ -131,10 +131,11 @@ foreach (['1e309', '-1', '100001', '0.00001'] as $invalidQuantity) {
 	$invalidCheckout();
 }
 $cartSession->items = $originalCart;
-foreach ([['shopenabled' => 0], ['shopid' => 42], ['clientid' => 8], ['deleted' => 1], ['specialprice' => 110], ['specialprice' => '100.0001']] as $invalidItem) {
+// Checkout refuses a line whose item was blocked for sale (0); the following checkout runs with the explicit approval (1).
+foreach ([['shopenabled' => 0], ['shopid' => 42], ['clientid' => 8], ['deleted' => 1], ['specialprice' => 110], ['specialprice' => '100.0001'], ['salesenabled' => 0]] as $invalidItem) {
 	$db->update('item', $invalidItem, 'id = 103');
 	$invalidCheckout();
-	$db->update('item', ['shopenabled' => 1, 'shopid' => 41, 'clientid' => 7, 'deleted' => 0, 'specialprice' => 100], 'id = 103');
+	$db->update('item', ['shopenabled' => 1, 'shopid' => 41, 'clientid' => 7, 'deleted' => 0, 'specialprice' => 100, 'salesenabled' => 1], 'id = 103');
 }
 $cartSession->items = [];
 $invalidCheckout();
@@ -222,7 +223,12 @@ denied(fn() => $workflow->changeStatus($id, 'transferred'), 'SHOPS_ORDER_STATUS_
 denied(fn() => $workflow->db()->updateById($id, ['total' => 1]), 'SHOPS_ORDER_SNAPSHOT_IMMUTABLE');
 denied(fn() => (new Shops_Model_DbTable_Orderpos())->setClientId(7)->updateById((int)$order['positions'][0]['id'], ['price' => 1]), 'SHOPS_ORDER_SNAPSHOT_IMMUTABLE');
 denied(fn() => $workflow->createSalesorder($id, 22), 'SHOPS_ORDER_SELECT_CONTACT');
+// An order placed before its item was blocked for sale is transferred complete; the block is only named.
+check($order['salesblocked'] === [], 'Item without sales block named as blocked');
+$db->update('item', ['salesenabled' => 0], 'id = 101');
+check($workflow->detail($id)['salesblocked'] === [101 => true], 'Sales block of an ordered item not named');
 $created = $workflow->createSalesorder($id, 21); $salesId = $created['id'];
+$db->update('item', ['salesenabled' => null], 'id = 101');
 $sales = (new Sales_Model_DbTable_Salesorder())->setClientId(7)->getById($salesId);
 check($created['created'] && $sales['state'] == 100 && !$sales['salesorderid'] && !$sales['completed'] && !$sales['cancelled'], 'Sales order is not a regular unissued draft');
 check($sales['contactid'] == 2001 && $sales['currency'] === 'EUR' && !$sales['taxfree'], 'Contact number/currency/tax snapshot incorrectly replaced with contact master');
@@ -465,6 +471,8 @@ check((new Shops_Model_DbTable_Item())->getItem(101) === null && (new Items_Mode
 Zend_Registry::set('SiteContext', new DEEC_Site_Context(array_replace($shop, ['id' => 42]), [], ['catalog']));
 check((new Shops_Model_DbTable_Item())->getItem(103) === null, 'Foreign site item became public');
 Zend_Registry::getInstance()->offsetUnset('SiteContext');
+// The HTTP and browser cases see an ordered item blocked for sale since the order: named in the detail, still transferred.
+$db->update('item', ['salesenabled' => 0], 'id = 101');
 $browserIds = [];
 foreach ([1280, 390, 320] as $width) $browserIds[$width] = (int)$save(hash('sha256', 'c3-browser-' . $width))['order']['id'];
 file_put_contents(dirname($socket) . '/order-fixtures.json', json_encode(['new' => $httpId, 'legacy' => $legacyId, 'linked' => $id, 'contact' => 21, 'foreign_contact' => 22, 'malformed' => $malformedId, 'orphan' => $orphanId, 'browser' => $browserIds]));

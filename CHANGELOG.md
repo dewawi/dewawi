@@ -84,6 +84,11 @@ ersten Migration eröffnet.
   nennt ihn), im Einkauf in Anfragen an Lieferanten und Bestellungen. Kopien und Umwandlungen behalten die Position
   und weisen im Entwurf auf die Sperre hin. Vorhandene Artikel bleiben erlaubt, bestehende Belege unverändert. Auch im
   Import und Export.
+- Shop: Ein für den Verkauf gesperrter Artikel bleibt mit Preis und Anfrage sichtbar, kann aber nicht in den
+  Warenkorb gelegt werden; eine schon im Warenkorb liegende Position wird mit Hinweis entfernt, und die Kasse lehnt sie
+  ab. Aus einer Shop-Anfrage entsteht für ihn kein automatisches Angebot, die Anfrage geht zur Prüfung (*sales_blocked*);
+  gesperrtes Zubehör wird in der Anfrage nicht angeboten. Eine vor der Sperre aufgegebene Bestellung wird vollständig
+  übernommen, die Bestellansicht nennt die Sperre an der Position.
 
 ### Verbesserungen
 

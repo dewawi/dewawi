@@ -238,6 +238,12 @@ foreach([999, 200, 201, 202] as $templateId) {
 	checkInquiryQuote($adapter->fetchRow('SELECT (SELECT COUNT(*) FROM quote) AS quotes, (SELECT COUNT(*) FROM contact) AS contacts, (SELECT quoteid FROM increment WHERE clientid=100) AS next_quote') === $beforeTemplateChecks, 'Unavailable template changed business state');
 }
 $controller->setTemplate(100);
+// An item blocked for sale is never quoted automatically; nothing is stored and the inquiry goes to manual review.
+$adapter->update('item', ['salesenabled' => 0], 'id = 10');
+try { $controller->createQuote($inquiryData, 1); throw new LogicException('Item blocked for sale quoted'); }
+catch(UnexpectedValueException $exception) { checkInquiryQuote($exception->getMessage() === 'sales_blocked', 'Wrong sales block failure: '.$exception->getMessage()); }
+checkInquiryQuote($adapter->fetchRow('SELECT (SELECT COUNT(*) FROM quote) AS quotes, (SELECT COUNT(*) FROM contact) AS contacts, (SELECT quoteid FROM increment WHERE clientid=100) AS next_quote') === $beforeTemplateChecks, 'Sales block changed business state');
+$adapter->update('item', ['salesenabled' => 1], 'id = 10');
 $matchedContactBefore = $adapter->fetchRow('SELECT * FROM contact WHERE id = 1');
 $quoteId = $controller->createQuote($inquiryData, 1);
 checkInquiryQuote($quoteId > 0, 'Guest inquiry did not create a quote');

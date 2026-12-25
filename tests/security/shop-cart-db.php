@@ -72,6 +72,7 @@ foreach ([
 	['id' => 9, 'specialprice' => 0], ['id' => 10, 'specialprice' => -1],
 	['id' => 12, 'price' => 0], ['id' => 13, 'price' => 0, 'specialprice' => 0], ['id' => 14, 'price' => null, 'specialprice' => 8],
 	['id' => 15, 'taxid' => null], ['id' => 16, 'taxid' => 3], ['id' => 17, 'taxid' => 2], ['id' => 18, 'taxid' => 4], ['id' => 19, 'taxid' => 5], ['id' => 20, 'taxid' => 99],
+	['id' => 21, 'salesenabled' => 0], ['id' => 22, 'salesenabled' => 1],
 ] as $item) $db->insert('item', array_replace(['clientid' => 7, 'shopid' => 41, 'catid' => 0, 'title' => 'Item', 'sku' => 'SKU-' . $item['id'], 'price' => 10, 'currency' => 'EUR', 'taxid' => 1, 'shopenabled' => 1], $item));
 $db->insert('uom', ['id' => 2, 'clientid' => 8, 'title' => 'Foreign unit']);
 $db->update('item', ['uomid' => 2], 'id = 9');
@@ -93,6 +94,9 @@ foreach ([15, 16, 18, 19, 20] as $id) {
 	$item = $itemDb->getCartItem($id);
 	check(Shops_Model_ShoppingCart::taxRate($item) === null && Shops_Model_ShoppingCart::orderPrice($item) === null && Shops_Model_ShoppingCart::itemPrice($item) === 10.0, 'Item without valid tax rate orderable: ' . $id);
 }
+// Only an explicit sales block (0) makes an item unorderable; its price stays the price shown, not set (NULL) and 1 allow.
+check(Shops_Model_ShoppingCart::orderPrice($itemDb->getCartItem(21)) === null && Shops_Model_ShoppingCart::itemPrice($itemDb->getCartItem(21)) === 10.0
+	&& Shops_Model_ShoppingCart::orderPrice($itemDb->getCartItem(22)) === 10.0 && Shops_Model_ShoppingCart::orderPrice($itemDb->getCartItem(9)) === 10.0, 'Sales block not applied to the order price');
 check(Shops_Model_ShoppingCart::taxRate($itemDb->getCartItem(17)) === 0.0 && Shops_Model_ShoppingCart::orderPrice($itemDb->getCartItem(17)) === 10.0, 'Explicit 0 % tax rate not orderable');
 check(Shops_Model_ShoppingCart::taxRate($itemDb->getCartItem(9)) === 19.0 && (new Shops_Model_DbTable_Taxrate())->getTaxRates() === [1 => 19.0, 2 => 0.0], 'Public tax rates not limited to valid rates of the tenant');
 $front = Zend_Controller_Front::getInstance();
@@ -120,10 +124,15 @@ foreach (['add', 'update', 'remove', 'clear'] as $action) {
 	[, $status] = cartCall($action, ['csrf_token' => $other->getCsrfToken(), 'id' => 1, 'quantity' => 1]);
 	check($status === 403, 'Other shop CSRF token accepted');
 }
-foreach ([2, 3, 4, 5, 6, 7, 8, 10, 12, 13, 15, 16, 18, 19, 20] as $id) {
+foreach ([2, 3, 4, 5, 6, 7, 8, 10, 12, 13, 15, 16, 18, 19, 20, 21] as $id) {
 	[$result, $status] = cartCall('add', ['id' => $id, 'price' => 1, 'taxid' => 1]);
 	check($status === 400 && !$result['success'] && !$cart->getItems(), 'Unavailable item added');
 }
+[$result, $status] = cartCall('add', ['id' => 21]);
+check($status === 400 && $result['message'] === 'SHOPS_CART_UNAVAILABLE', 'Item blocked for sale refused without a clear message: ' . json_encode($result));
+cartCall('add', ['id' => 22]);
+check(array_keys($cart->getItems()) === [22], 'Item explicitly allowed for sale not added');
+cartCall('clear');
 foreach ([['id' => [1]], ['id' => '1abc'], ['id' => 1, 'quantity' => []], ['id' => 1, 'quantity' => '1e309'], ['id' => 1, 'quantity' => '-1'], ['id' => 1, 'quantity' => '100001']] as $post) {
 	[, $status] = cartCall('add', $post);
 	check(in_array($status, [400, 413], true), 'Manipulated request accepted');
@@ -172,6 +181,12 @@ $db->update('item', ['taxid' => null], 'id = 9');
 [$result] = cartCall('count', [], 'GET');
 check(!$result['cart'] && in_array('SHOPS_CART_REMOVED', $result['notices'], true), 'Line without tax rate stayed in the cart');
 $db->update('item', ['taxid' => 1], 'id = 9');
+// A line stored before the item was blocked for sale is removed visibly and never reaches checkout.
+cartCall('add', ['id' => 9]);
+$db->update('item', ['salesenabled' => 0], 'id = 9');
+[$result] = cartCall('count', [], 'GET');
+check(!$result['cart'] && in_array('SHOPS_CART_REMOVED', $result['notices'], true), 'Line blocked for sale stayed in the cart');
+$db->update('item', ['salesenabled' => null], 'id = 9');
 [$result, $status] = cartCall('add', ['id' => 17]);
 check($status === 200 && $result['success'] && array_keys($result['cart']) === [17], 'Item with explicit 0 % tax rate not added');
 cartCall('clear');

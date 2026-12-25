@@ -411,7 +411,7 @@ class Shops_InquiryController extends Shops_Controller_Action
 				}
 			} catch (UnexpectedValueException $e) {
 				$offerStatus = 'manual_review';
-				$this->markInquiryForReview((int)$stored['id'], 'commercial_review_required');
+				$this->markInquiryForReview((int)$stored['id'], $e->getMessage() === 'sales_blocked' ? 'sales_blocked' : 'commercial_review_required');
 			} catch (Throwable $e) {
 				error_log('Stored shop inquiry could not create a quote: ' . $e->getMessage());
 				$failedInquiry = $inquiryDb->getById((int)$stored['id']);
@@ -1127,6 +1127,8 @@ class Shops_InquiryController extends Shops_Controller_Action
 		if (!$item || !(new Shops_Model_DbTable_Category())->getCategory((int)($item['shopcatid'] ?? 0))) {
 			throw new RuntimeException('Selected item is no longer public');
 		}
+		// An item blocked for sale is never quoted automatically; the inquiry stays in manual review and names the block.
+		if (Items_Model_Entity_Item::tradeBlocked($item, 'sales')) throw new UnexpectedValueException('sales_blocked');
 
 		$currency = (new Shops_Model_DbTable_Currency())->getPrimaryCurrency();
 		$language = trim((string)($this->formRow['language'] ?? ''));

@@ -147,6 +147,14 @@ INSERT INTO itematr (parentid, itemid, atrsetid, title, description, ordering, c
     # address never hides the product on sale; two ended products at one address stay ambiguous (not found).
     status, body = public(site, '/chillers/sale-43')
     check(status == 200 and 'K53' not in body and '777,00' in body and 'add-to-cart' in body and 'nicht mehr lieferbar' not in body, 'Product on sale changed by the archive flag: %s' % status)
+    # An explicit sales block keeps the product page with its price and inquiry, only without the cart button.
+    site.sql("UPDATE item SET salesenabled = 0 WHERE id = 43")
+    status, body = public(site, '/chillers/sale-43')
+    check(status == 200 and '777,00' in body and 'add-to-cart' not in body, 'Product blocked for sale still orderable: %s' % status)
+    site.sql("UPDATE item SET salesenabled = 1 WHERE id = 43")
+    status, body = public(site, '/chillers/sale-43')
+    check(status == 200 and 'add-to-cart' in body, 'Product explicitly allowed for sale not orderable: %s' % status)
+    site.sql("UPDATE item SET salesenabled = NULL WHERE id = 43")
     # Not found: foreign tenant (own slug row or another website), deleted, unfinished, hidden and wrong paths.
     for path in ['/chillers/foreign-48', '/foreign-49', '/chillers/deleted-50', '/chillers/draft-51', '/chillers/hidden-52', '/archive-41', '/legacy/archive-41']:
         status, body = public(site, path)

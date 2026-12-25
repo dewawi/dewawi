@@ -362,6 +362,7 @@
 	'SHOPS_ORDER_EMAIL_INVALID' => 'Eine gültige Bestell-E-Mail-Adresse fehlt.',
 	'SHOPS_ORDER_CURRENCY_INVALID' => 'Die Bestellwährung fehlt oder wird nicht unterstützt.',
 	'SHOPS_ORDER_TAX_UNKNOWN' => 'Der historische Steuerstand ist unbekannt oder ungültig.',
+	'SHOPS_ORDER_SALES_BLOCKED' => 'Inzwischen für den Verkauf gesperrt. Die Bestellung wird trotzdem vollständig übernommen.',
 	'SHOPS_ORDER_POSITIONS_INCOMPLETE' => 'Vollständige und eindeutige Positionsdaten fehlen.',
 	'SHOPS_ORDER_DENIED' => 'Für diese Bestellaktion fehlen die erforderlichen Rechte.',
 	'SHOPS_ORDER_NOT_FOUND' => 'Die Bestellung ist nicht verfügbar.',

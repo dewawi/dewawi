@@ -55,7 +55,7 @@ echo $this->Messages();
 				<tbody>
 					<?php foreach ($order['positions'] as $position) : $row = $position['snapshot_data']; ?>
 						<tr>
-							<td data-label="<?php echo $t('SHOPS_ORDER_ITEM'); ?>"><?php echo $text($row['sku'] ?? $unknown); ?><br><strong><?php echo $text($row['title'] ?? $unknown); ?></strong><br><?php echo nl2br($text($row['description'] ?? '')); ?></td>
+							<td data-label="<?php echo $t('SHOPS_ORDER_ITEM'); ?>"><?php echo $text($row['sku'] ?? $unknown); ?><br><strong><?php echo $text($row['title'] ?? $unknown); ?></strong><br><?php echo nl2br($text($row['description'] ?? '')); ?><?php if (isset($order['salesblocked'][(int)($position['itemid'] ?? 0)])) : ?><br><span class="dw-badge dw-badge--warning dw-badge--wrap"><?php echo $t('SHOPS_ORDER_SALES_BLOCKED'); ?></span><?php endif; ?></td>
 							<td data-label="<?php echo $t('SHOPS_ORDER_QUANTITY'); ?>"><?php echo $text($position['quantity'] ?? $unknown); ?> <?php echo $text($row['uom'] ?? ''); ?></td>
 							<td data-label="<?php echo $t('SHOPS_ORDER_UNIT_PRICE'); ?>"><?php echo $money($position['price'], true); ?></td>
 							<td data-label="<?php echo $t('SHOPS_ORDER_NET'); ?>"><?php echo $money($position['total']); ?></td>
