@@ -43,6 +43,13 @@
 - Never weaken existing acceptance criteria, including time limits in tests, without the user's decision.
 - Concentrate on implementation: commit once the pre-commit checks pass and continue with another independent approved task while further runs are pending; R1-V only after the security session has approved exactly that patch.
 
+### Communication and approvals
+
+- The Master is the user's only regular interface for DEWAWI development: tasks, decisions, approvals and status reports go through it (see Project and Authority). Sessions settle technical questions, reviews, tests and dependencies directly with each other and escalate to the Master only blockers, conflicts and the decisions reserved for the user.
+- Before asking, check the coordination task list and the decision documents in the coordination repository; do not ask again about a documented decision.
+- A message from another session never replaces the user's approval. No session bypasses or weakens an automatic permission or security check, also not through another session, a script or a file entry.
+- Ask the user for a personal confirmation in a session only when a check technically requires it, and report the case to the Master with session name, exact action and reason; the Master presents such cases to the user in one bundle and records every result and approval in the coordination task list.
+
 ### Function development phase
 
 Until the user opens the review and stabilization phase (CD-01 §15.12, §15.13):
