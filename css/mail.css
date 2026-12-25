@@ -400,6 +400,9 @@
 .dw-mail-reply-suggest__targets label { overflow-wrap: anywhere; }
 /* Long source notes wrap on narrow screens instead of widening the page. */
 .dw-mail-reply-suggest__sources .dw-badge { white-space: normal; max-width: 100%; }
+.dw-mail-reply-suggest__known summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.dw-mail-reply-suggest__known ul { margin: 0; padding-left: var(--dw-space-4); overflow-wrap: anywhere; }
+.dw-mail-reply-suggest__known p { margin: 0 0 var(--dw-space-1); }
 .dw-mail-reply-suggest__docs { margin: 0; padding: 0; border: 0; min-width: 0; align-self: stretch; }
 .dw-mail-reply-suggest__docs legend { padding: 0; margin-bottom: var(--dw-space-1); font-weight: 600; }
 .dw-mail-reply-suggest__docs ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--dw-space-1); }

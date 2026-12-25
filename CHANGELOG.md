@@ -147,6 +147,10 @@ ersten Migration eröffnet.
 - KI-Hintergrundprüfung: Jeder Lauf von `application/cli/mail-ai.php --mode=run` vermerkt Start und Ende (eine
   Datenzeile in `mailworker`, keine Schemaänderung). Die Seite *Künstliche Intelligenz* zeigt, ob die
   Hintergrundprüfung läuft und wie viele Aufrufe je Lauf erlaubt sind. <!-- betrieb -->
+- Posteingang › Antwort vorschlagen: Angaben, die in der Unterhaltung schon genannt wurden (etwa Seriennummer, Typ,
+  Modell oder Artikelnummer, nur aus Nachrichten desselben Postfachs), gehen als bekannte Angaben mit; die KI fragt
+  nicht erneut danach. Wurde eine Angabe mit verschiedenen Werten genannt, wählt die KI keinen davon, sondern fragt
+  gezielt, welcher gilt. Die Angaben stehen aufklappbar beim Vorschlag.
 - Datenbank-Export (SQL): Berechnete (erzeugte) Spalten stehen nicht mehr in den `INSERT`-Anweisungen. Die Datenbank
   berechnet sie beim Einspielen selbst; eine Datei mit Werten für sie ließe sich nicht einspielen. Der CSV-Export
   enthält sie weiter ([docs/export-database.md](docs/export-database.md)). <!-- betrieb -->

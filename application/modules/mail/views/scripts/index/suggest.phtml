@@ -51,6 +51,10 @@ $sourceList = function (array $sources, string $title, string $marker) use ($e, 
 	}
 	return $html . '</ul></div>';
 };
+// Details the whole conversation already names (Mail_Service_Suggest::known()), passed along with a request: masked values only.
+$known = $suggest['known'] ? '<details class="dw-mail-reply-suggest__known" data-mail-reply-suggest-known="' . count($suggest['known']) . '"><summary>' . $e(sprintf($this->translate('MAIL_SUGGEST_KNOWN'), count($suggest['known']))) . '</summary>'
+	. '<p class="dw-mail-muted">' . $e($this->translate('MAIL_SUGGEST_KNOWN_HINT')) . '</p><ul>' . implode('', array_map(fn(array $detail) => '<li data-mail-reply-suggest-detail="' . $e($detail['angabe']) . '"><strong>' . $e($this->translate('MAIL_SUGGEST_KNOWN_' . strtoupper($detail['angabe']))) . ':</strong> ' . $e($detail['wert'])
+	. ' <span class="dw-mail-muted">' . $e(sprintf($this->translate('MAIL_SUGGEST_KNOWN_FROM_' . strtoupper($detail['von'] . ($detail['quelle'] === 'anlage' ? '_ANLAGE' : ''))), $formatter->format(new DateTimeImmutable($detail['datum'], new DateTimeZone('UTC')))) . (empty($detail['mehrere_werte']) ? '' : ' · ' . $this->translate('MAIL_SUGGEST_KNOWN_SEVERAL'))) . '</span></li>', $suggest['known'])) . '</ul></details>' : '';
 $sent = count(array_filter($suggest['sources'], fn(array $source) => $source['send']));
 $documents = $suggest['documents'];
 $checked = count(array_filter($documents['items'], fn(array $item) => $item['checked']));
@@ -183,6 +187,7 @@ $url = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => '
 		<span class="dw-mail-muted dw-mail-reply-suggest__sends" id="mail-reply-suggest-sends" data-mail-reply-suggest-sends="<?php echo (int)$suggest['context']; ?>"><?php echo $e(match ((int)$suggest['context']) {
 			0 => $this->translate('MAIL_SUGGEST_SENDS'), 1 => $this->translate('MAIL_SUGGEST_SENDS_ONE'), default => sprintf($this->translate('MAIL_SUGGEST_SENDS_MORE'), (int)$suggest['context']) })
 			. ($sent ? ' ' . sprintf($this->translate($sent === 1 ? 'MAIL_SUGGEST_SENDS_SOURCES_ONE' : 'MAIL_SUGGEST_SENDS_SOURCES'), $sent) : ''); ?></span>
+		<?php echo $known; ?>
 		<?php // The sources a new request would use, unless they are those of the suggestion shown above. ?>
 		<?php if (array_column($suggest['sources'], 'key') !== array_column($suggest['used'], 'key')) echo $sourceList($suggest['sources'], 'MAIL_SUGGEST_SOURCES', 'data-mail-reply-suggest-sources'); ?>
 		<?php if ($suggest['withheld']): ?><p class="dw-alert dw-alert--info" data-mail-reply-suggest-withheld><?php echo $e($this->translate('MAIL_SUGGEST_WITHHELD')); ?></p><?php endif; ?>

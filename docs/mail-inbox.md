@@ -2558,6 +2558,12 @@ under way stays counted and its text is dropped.
   newer statements replacing older ones (a changed quantity), not to repeat what we sent as new, and
   to leave open what nobody confirmed. The overview and the suggestion rest on the same messages; no
   hint is evaluated anew and nothing is called by viewing.
+  Details named anywhere in the conversation (serial number, type, model, item number and the like,
+  from messages of the same mailbox only, contact and payment data masked, a value with masked data
+  left out) go along as known details (`Mail_Service_Suggest::known()`, newest first, each value with
+  its newest mention); the instruction asks not to ask for them again. A detail named with different
+  values keeps all of them, marked *mehrere Werte*: the AI chooses none and asks which one applies. The
+  page lists them folded below the request (*Bekannte Angaben aus der Unterhaltung*).
 - **Writing.** `application/cli/mail-ai.php --mode=run` writes queued suggestions first, but
   within half of the calls per run (rounded up), tenants in turn (the one with the fewest calls of
   the run first, then its oldest request); then the checks (new arrivals and single checks before
