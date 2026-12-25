@@ -139,7 +139,7 @@ checkImport($emptiedOf($preview['summary']) === ['removedAttributes' => 0, 'remo
 $replaced = $preview['fingerprint'];
 $before = productSnapshot(); $writes = $adapter->writes;
 $preview = $import->process($empty, $map, null, [], false, $emptyModes);
-checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'clear', 'options' => 'clear', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add']
+checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'clear', 'options' => 'clear', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add', 'documents' => 'add']
 	&& $preview['summary']['removedAttributes'] === 1 && $preview['summary']['removedAttributeLists'] === 1 && $preview['summary']['removedOptions'] === 2 && $preview['summary']['removedOptionLists'] === 1, 'Emptying preview wrote data or miscounted: '.json_encode($preview['summary']));
 try { $import->process($empty, $map, $replaced, [], false, $emptyModes); throw new RuntimeException('Accepted a replace preview for emptying'); }
 catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before, 'Emptying without its own preview: '.$e->getMessage()); }
@@ -163,7 +163,7 @@ $preview = $import->process($partial, $map, null, [], false, $emptyModes);
 checkImport($preview['summary']['emptiedAttributesLists'] === 0 && $preview['summary']['emptiedOptionsLists'] === 1 && $preview['summary']['removedAttributes'] === 0 && $preview['summary']['removedOptions'] === 2, 'Listed attributes emptied: '.json_encode($emptiedOf($preview['summary'])));
 $import->process($partial, $map, $preview['fingerprint'], [], false, $emptyModes);
 checkImport(count($attributeDb->getPositions($id)) === 1 && count($optionDb->getPositions($id)) === 0, 'Partial emptying changed the listed attributes');
-checkImport(Items_Service_WorkbookImport::modes(['attributes' => 'clear', 'options' => 'bogus', 'images' => 'clear', 'downloads' => 'clear', 'relations' => 'clear']) === ['attributes' => 'clear', 'options' => 'add', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add'], 'Emptying accepted for media lists');
+checkImport(Items_Service_WorkbookImport::modes(['attributes' => 'clear', 'options' => 'bogus', 'images' => 'clear', 'downloads' => 'clear', 'relations' => 'clear', 'documents' => 'clear']) === ['attributes' => 'clear', 'options' => 'add', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add', 'documents' => 'add'], 'Emptying accepted for media lists');
 $preview = $import->process($book, $mapping);
 $import->process($book, $mapping, $preview['fingerprint']);
 checkImport(count($optionDb->getPositions($id)) === 2 && count($attributeDb->getPositions($id)) === 1, 'Lists not restored after emptying');
@@ -262,7 +262,7 @@ foreach(['Xls', 'Xlsx'] as $format) for($combination = 1; $combination < 8; $com
 	$baseline = areaState($sku);
 	$present = array_keys(array_filter(['item' => $combination & 1, 'attribute' => $combination & 2, 'option' => $combination & 4]));
 	[$book, $map] = areaWorkbook($sku, $present, $format, 'B');
-	checkImport($map === array_map(static fn($type) => in_array($type, $present, true) ? $names[$type] : '', array_combine(array_keys($names), array_keys($names))) + ['relation' => ''], $format.' '.$combination.' mapping');
+	checkImport($map === array_map(static fn($type) => in_array($type, $present, true) ? $names[$type] : '', array_combine(array_keys($names), array_keys($names))) + ['relation' => '', 'document' => ''], $format.' '.$combination.' mapping');
 	$before = productSnapshot(); $writes = $adapter->writes;
 	$preview = $import->process($book, $map);
 	checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['summary']['options'] === (in_array('option', $present, true) ? 2 : 0) && $preview['summary']['attributes'] === (in_array('attribute', $present, true) ? 1 : 0), $format.' '.$combination.' preview wrote data or counted absent areas');
@@ -748,7 +748,7 @@ $keptRows = $untouched();
 $before = productSnapshot(); $writes = $adapter->writes;
 $preview = $import->process($book, $map);
 $summary = $preview['summary'];
-checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'add', 'options' => 'add', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add'], 'Add preview wrote data or chose another mode: '.json_encode($preview['modes']));
+checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'add', 'options' => 'add', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add', 'documents' => 'add'], 'Add preview wrote data or chose another mode: '.json_encode($preview['modes']));
 checkImport($summary['retainedAttributes'] === 2 + count($otherFormulas) && $summary['retainedAttributeLists'] === 2 && $summary['changedAttributes'] === 2 && $summary['removedAttributes'] === 0 && $summary['retainedOptions'] === 2 && $summary['retainedOptionLists'] === 1 && $summary['removedOptions'] === 0, 'Add preview counts: '.json_encode($summary));
 checkImport($preview['formulas'] === ['retained' => $otherFormulas, 'removed' => []] && $preview['retained'] === [['list' => 'attributes', 'sku' => 'MODE-1', 'titles' => ['Breite', 'Spannung']], ['list' => 'options', 'sku' => 'MODE-1', 'titles' => ['Pumpe', 'Tank']]], 'Add preview details: '.json_encode([$preview['formulas'], $preview['retained']]));
 checkImport($fields($preview['changes']['kept']) === ['catid' => 'Items (102)', 'description' => 'Text', 'manufacturerid' => 'Maker (1)'] && !$preview['changes']['count']['cleared'], 'Empty item cells not kept: '.json_encode($preview['changes']));

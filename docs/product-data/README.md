@@ -76,7 +76,8 @@ Veröffentlicht ist 1.3.0; was 1.2.2 noch anders machte, steht am Ende von Absch
   - in 1.3.0 die Archivseite ausgelaufener Artikel (`archivepublic`), nur über die Sammelbearbeitung (für 1.3.1 siehe
     unten);
   - Lagerbestand, Tags und Statushistorie;
-  - Unterlagen der Dokumentenverwaltung (Datenblätter als Artikel-Downloads gehen über `media{n}url`);
+  - in 1.3.0 die Unterlagen der Dokumentenverwaltung (Datenblätter als Artikel-Downloads gehen über `media{n}url`; für
+    1.3.1 siehe unten);
   - Kundengruppen- und Staffelpreise.
 
 **Anders in 1.2.2:**
@@ -103,10 +104,14 @@ fest. Schon in der Entwicklung umgesetzt:
   in der Vorschau zuerst als *Auffällige Preisänderungen*; jede Preisänderung nennt ihre Abweichung in Prozent.
 - Prüfhinweise in der Artikelliste (Datenqualität, Stufe 1), siehe unten.
 - Blatt *Beziehungen* im Import, siehe unten, und im Export.
+- Blatt *Unterlagen* (nur im Profil *Vollständig*, nie im Profil für externe Bearbeitung und KI): ordnet Unterlagen der
+  Dokumentenverwaltung per Nummer und Version zu und veröffentlicht sie mit `public` 1 als Download. Die Vorschau
+  nennt jede Unterlage, die dadurch öffentlich wird. Der Import legt nie Unterlagen oder Dateien an und löscht keine
+  Downloads; Titel, Art, Sprache und Gültigkeit kommen aus der Bibliothek.
 
 Noch offen:
 
-- Medien als eigene Liste und Zuordnung von Unterlagen der Dokumentenverwaltung (E);
+- Medien als eigene Liste (E);
 - weitere Prüfhinweise: Medien (Bild, Titel, doppelte Dateien), Merkmale und technische Freigabe; Unterlagen erst mit
   ihrer Zuordnung (E);
 - Mehrsprachigkeit (L13) und neue Felder wie Listenpreis oder Preisgültigkeit (L14), nur nach einer Schemaentscheidung.
@@ -191,7 +196,8 @@ Beziehungen zwischen Artikeln desselben Mandanten an oder ändert sie, wie die A
 - **Status:** nur die fünf Codes. Auslaufende Artikel bekommen `phasing_out` und ein `discontinuedate`. Jede echte
   Statusänderung erscheint in der Statushistorie. Der Status allein macht nichts öffentlich: Shop und Website zeigen
   nur `active` und `phasing_out`, und das nur zusammen mit der Shopfreigabe.
-- **Nie über den Import:** Bestände, Kundengruppenpreise und Unterlagen der Dokumentenverwaltung.
+- **Nie über den Import:** Bestände, Kundengruppenpreise sowie Inhalte und Dateien der Dokumentenverwaltung (das Blatt
+  *Unterlagen* ordnet nur vorhandene Unterlagen zu).
 - **Herstellerpreislisten:** nicht in `price` oder `cost` importieren. `price` ist der eigene Verkaufspreis und `cost`
   der eigene Einkaufspreis; einen Platz für Listenpreise mit Preisstand gibt es noch nicht (L14). Eigene Preise pflegt
   das Profil „Preise“; die Vorschau zeigt jede Preisänderung in einer eigenen Gruppe, auffällige (über 10 % oder 0)
@@ -321,7 +327,7 @@ Beitrag DAT 23.12. (aus dem Code, nicht getestet).
 | Bilder mit Reihenfolge und Titel | `media` Typ `image` (`url` relativ zum Bildordner des Mandanten) | `image{n}url/title/ordering`; Datei muss schon vorhanden sein; danach gilt genau die gelieferte Liste: weiter aufgeführte Dateien behalten ihren Eintrag samt Beschreibung und Ziel (nur Titel und Reihenfolge werden übernommen), nicht mehr aufgeführte werden ausgeblendet (`deleted=1`), Dateien bleiben | nur Rohtabelle `media` im DB-Export | teilweise | Beschreibung und Ziel nicht importierbar; sind alle `imageurl`-Zellen einer Zeile leer, wird die Bildliste geleert |
 | Alt-Text | – (Shop nutzt `media.title`, ersatzweise Artikeltitel) | über Bildtitel | wie oben | teilweise | kein eigenes Feld, nicht mehrsprachig |
 | Downloads | `media` Typ `download` | `media{n}url/title/ordering` | wie oben | teilweise | entstehen über den Import. Die Shop-Artikelseite zeigt sie im Abschnitt Downloads vor denen der Kategorie, mit dem Titel als Linktext (ohne Titel der Dateiname), jede Datei einmal und nur, was die öffentliche Medienablage des Mandanten ausliefert; die Seite gibt es nur für öffentliche Artikel. Der Produkt-Feed führt nur Bilder. Ältere Medien vom Typ `file` werden nicht verlinkt; eine Oberfläche dafür in der Artikelpflege ist nicht bekannt |
-| Unterlagen (Datenblatt, Anleitung, Zertifikat, Zeichnung, Ersatzteilliste, Preisliste) | `libraryuse` → `librarydocument` (`doctype`) → `libraryversion` | – | – | nicht implementiert | gepflegter Weg für Dokumente; versioniert, mit Gültigkeit und Sprache |
+| Unterlagen (Datenblatt, Anleitung, Zertifikat, Zeichnung, Ersatzteilliste, Preisliste) | `libraryuse` → `librarydocument` (`doctype`) → `libraryversion` | Blatt `documents` (Nummer, Version, `public`) | Profil *Vollständig* | in Entwicklung (1.3.1) | gepflegter Weg für Dokumente; versioniert, mit Gültigkeit und Sprache |
 | Energielabel | – (nur `doctype` `other`) | – | – | nicht implementiert | |
 | Öffentlich/privat | Medienordner `media/…/<Mandant>/images|downloads` ist öffentlich; Unterlagen (`files/library/…`) sind privat | – | – | Regel | ein Import oder Export darf eine Unterlage nie als öffentliche URL führen oder in den Medienordner bringen; Mandant kommt immer aus der Sitzung (`docs/public-media.md`) |
 | Dateien selbst | Dateisystem bzw. Unterlagen-Inhalt | nur Prüfung von Pfad, Typ, Dubletten | – | nicht implementiert | Grundsatz: Import legt nie Dateien an oder löscht sie |

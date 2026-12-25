@@ -41,6 +41,11 @@ ersten Migration eröffnet.
   JSON Lines unter `relations`. Beziehungen zu gelöschten Artikeln fehlen. *KI* lässt Notiz und Bestätigung weg und
   dazu unbestätigte Nachfolger, Ersatz und kompatible Artikel. Unverändert wieder eingelesen ändert die Datei keine
   Beziehung und keine Bestätigung ([docs/product-data/README.md](docs/product-data/README.md#export)).
+- Produktdaten: Das neue Blatt *Unterlagen* ordnet Artikeln vorhandene Unterlagen der Dokumentenverwaltung zu, per
+  Nummer und wahlweise fester Version, und veröffentlicht sie mit `public` 1 als Download. Die Vorschau nennt jede
+  Unterlage, die dadurch öffentlich wird; der Import legt nie Unterlagen oder Dateien an und entfernt keine Downloads.
+  Der Export führt das Blatt nur im Profil *Vollständig*, nie im Profil *KI*
+  ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
 - Produktdaten-Import: Für Attribute und Optionen bietet die Vorschau *Ersetzen, auch leere Listen* an. Damit leert
   der Import die Liste jedes vorhandenen Artikels der Datei, der auf dem Blatt keine Zeile hat; die Vorschau nennt
   Anzahl und Artikelnummern vorher. Ohne diese Wahl bleiben solche Listen wie bisher unverändert

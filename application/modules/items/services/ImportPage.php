@@ -47,6 +47,7 @@ class Items_Service_ImportPage
 				if($mapping !== $confirmed['mapping']) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 				$result = (new Items_Service_WorkbookImport())->process($workbook, $confirmed['mapping'], $confirmed['fingerprint'], (array)($confirmed['clear'] ?? []), !empty($confirmed['existing']), (array)($confirmed['modes'] ?? []));
 				$view->workbookResult = $result['summary'];
+				$view->workbookUnplaced = $result['unplaced'] ?? [];
 				$view->workbook = null;
 				$upload->clear();
 			} else {
@@ -67,6 +68,7 @@ class Items_Service_ImportPage
 				$view->workbookRetained = $result['retained'];
 				$view->workbookSimilar = $result['similar'];
 				$view->workbookLiteral = $result['literal'];
+				$view->workbookPublications = $result['publications'];
 				$view->confirmation = $upload->nonce();
 			}
 		} catch(Items_Service_ImportValidation $e) {

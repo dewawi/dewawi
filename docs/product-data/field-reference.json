@@ -44,6 +44,11 @@
                 "relation": [
                     "beziehungen",
                     "relations"
+                ],
+                "document": [
+                    "unterlagen",
+                    "documents",
+                    "dokumente"
                 ]
             },
             "required_columns": {
@@ -62,6 +67,10 @@
                     "sku",
                     "type",
                     "relatedsku"
+                ],
+                "document": [
+                    "sku",
+                    "document"
                 ]
             },
             "limits": {
@@ -85,12 +94,14 @@
             "keeps_required_new": "keeps the stored value; rejected for a new item",
             "keeps_unless_chosen": "keeps the stored value unless clearing the field is chosen in the preview; a new item gets the default",
             "no_check": "no check",
-            "ignored": "no effect"
+            "ignored": "no effect",
+            "latest": "the newest version the user can read applies, also to later versions"
         },
         "operations": {
             "upsert": "an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted",
             "add_list": "every item named in the file gets the listed entries, added or updated by their key (attributes: group and title, FORM_CALC: title; options: group and SKU, else group and title; images and downloads: the file); columns the sheet does not contain keep the stored values; a changed attribute value is a new row in the place of the stored one, which stays as history; stored entries the file does not list are kept",
             "relation_list": "every item named in the file gets the listed relations by item, related item and type; the row order per item and type is their order; a missing column or an empty note keeps the stored value, an empty date means no limit; the import never confirms: a new relation and one with a changed period are unconfirmed; stored relations the file does not list are kept, or removed when replacing is chosen in the preview",
+            "document_list": "every item named in the file uses the listed documents of the library by their number, at the given version or the newest; a document is published as a download of the item only with public 1, never removed from the downloads; the file never creates, changes or deletes a document, a version or a file; title, type, language and validity are facts of the library, a differing cell is a notice only; uses the file does not list are kept, or taken off when replacing is chosen in the preview",
             "replace_list": "chosen per list in the preview: every item named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list"
         },
         "repeat": "importing an unchanged file again writes nothing"
@@ -3861,6 +3872,290 @@
                     "notes": "Nur Export: 1, wenn bestätigt. Der Import bestätigt nie; eine abweichende Angabe nennt die Vorschau."
                 }
             ]
+        },
+        "documents": {
+            "title": {
+                "de": "Unterlagen",
+                "en": "Documents"
+            },
+            "table": "libraryuse",
+            "key": "sku, document",
+            "operation": "document_list",
+            "fields": [
+                {
+                    "name": "sku",
+                    "label": {
+                        "de": "Artikelnummer",
+                        "en": "Item number"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "item.sku",
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "DEMO-1000",
+                    "notes": "Artikelnummer des Artikels, der die Unterlage verwendet; ein Artikel des Mandanten oder ein neuer Artikel derselben Datei."
+                },
+                {
+                    "name": "document",
+                    "label": {
+                        "de": "Unterlage (Nummer)",
+                        "en": "Document (number)"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "librarydocument.id",
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": "Nummer der Unterlage in der Bibliothek, wie sie der Export nennt (in den Beispielen leer, weil sie je Mandant vergeben wird). Nur Unterlagen, die Sie lesen können; der Import legt nie eine Unterlage an."
+                },
+                {
+                    "name": "version",
+                    "label": {
+                        "de": "Version",
+                        "en": "Version"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "libraryversion.label",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "latest",
+                        "excel": "latest"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "3",
+                    "notes": "Bezeichnung der Version aus der Bibliothek; leer: immer die neueste Version, auch künftige."
+                },
+                {
+                    "name": "public",
+                    "label": {
+                        "de": "Als Download veröffentlichen",
+                        "en": "Publish as download"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": null,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "1",
+                    "notes": "1, ja oder yes veröffentlicht die Version als Download des Artikels (mit der Berechtigung, sie zu senden); 0, nein oder no veröffentlicht nichts und entfernt keinen Download; leer: unverändert."
+                },
+                {
+                    "name": "ordering",
+                    "label": {
+                        "de": "Position des Downloads",
+                        "en": "Download position"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "1",
+                    "notes": "Position des neuen Downloads; nur mit public 1 wirksam."
+                },
+                {
+                    "name": "title",
+                    "label": {
+                        "de": "Titel",
+                        "en": "Title"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "Datenblatt Kaltwassersatz DEMO",
+                    "notes": "Aus der Bibliothek, nur zum Lesen; eine abweichende Zelle ist ein Hinweis."
+                },
+                {
+                    "name": "doctype",
+                    "label": {
+                        "de": "Art",
+                        "en": "Type"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "datasheet",
+                    "notes": "Aus der Bibliothek, nur zum Lesen; eine abweichende Zelle ist ein Hinweis."
+                },
+                {
+                    "name": "language",
+                    "label": {
+                        "de": "Sprache",
+                        "en": "Language"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": "de",
+                    "notes": "Sprache der Version aus der Bibliothek, nur zum Lesen."
+                },
+                {
+                    "name": "validfrom",
+                    "label": {
+                        "de": "Gültig ab",
+                        "en": "Valid from"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Gültigkeit der Version aus der Bibliothek, nur zum Lesen."
+                },
+                {
+                    "name": "validuntil",
+                    "label": {
+                        "de": "Gültig bis",
+                        "en": "Valid until"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Gültigkeit der Version aus der Bibliothek, nur zum Lesen."
+                }
+            ]
         }
     },
     "profiles": {
@@ -3992,6 +4287,18 @@
                 "validuntil",
                 "note",
                 "approved"
+            ],
+            "documents": [
+                "sku",
+                "document",
+                "version",
+                "public",
+                "ordering",
+                "title",
+                "doctype",
+                "language",
+                "validfrom",
+                "validuntil"
             ]
         },
         "ai": {

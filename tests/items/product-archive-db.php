@@ -98,7 +98,8 @@ $state = static fn(): array => roundtripState($tenant) + ['itemvariantopt' => $a
 $book = archiveRead($tenant, $path);
 $items = array_column($book['sheets']['Artikel']['rows'], null, 'sku');
 $values = array_column(array_filter($book['sheets']['Attribute']['rows'], static fn($row) => $row['sku'] === '000123'), 'value', 'title');
-checkImport($book['export'] === true && array_keys($book['sheets']) === array_values(array_intersect_key(Items_Service_ProductWorkbook::TITLES, array_flip(Items_Service_ProductProfiles::sheets('full')))) && $items['000123']['notes'] === $tricky[0] && $items['000123']['info'] === $tricky[2] && $items['000123']['description'] === implode(' | ', $tricky)
+// This database has no library: the documents sheet is written without records and not read again.
+checkImport($book['export'] === true && array_keys($book['sheets']) === array_values(array_intersect_key(Items_Service_ProductWorkbook::TITLES, array_flip(array_diff(Items_Service_ProductProfiles::sheets('full'), ['documents'])))) && $items['000123']['notes'] === $tricky[0] && $items['000123']['info'] === $tricky[2] && $items['000123']['description'] === implode(' | ', $tricky)
 	&& $values['Merkmal 1'] === "'quoted" && $values['Merkmal 0'] === $tricky[0] && [$values['Pfad 0'], $values['Pfad 1'], $values['Pfad 2'], $values['Pfad 3']] === ['a\"b', 'C:\"Daten\"', '"\"', 'Ende\\'], 'Archive values differ from the stored values: '.json_encode([$items['000123'], $values]));
 $before = $state(); $writes = $adapter->writes;
 $preview = archiveImport($tenant, $book);
@@ -144,7 +145,7 @@ checkImport(reset($plain['sheets'])['rows'][0]['description'] === "'=1" && empty
 // Refused archives: the reason and the entry concerned, before any CSV is read and without a write.
 [, $path] = exportFile($tenant, 'full', 'csv');
 $entries = archiveEntries($path);
-checkImport(array_keys($entries) === ['items.csv', 'attributes.csv', 'options.csv', 'relations.csv', 'manifest.json'], 'Export archive entries differ: '.json_encode(array_keys($entries)));
+checkImport(array_keys($entries) === ['items.csv', 'attributes.csv', 'options.csv', 'relations.csv', 'documents.csv', 'manifest.json'], 'Export archive entries differ: '.json_encode(array_keys($entries)));
 file_put_contents($work.'/plain.zip', "PK\x03\x04 no archive");
 archiveRefused($tenant, $work.'/plain.zip', ['file'], 'not an archive');
 archiveRefused($tenant, archiveWrite(['manifest.json' => $entries['manifest.json']]), ['count'], 'manifest alone');

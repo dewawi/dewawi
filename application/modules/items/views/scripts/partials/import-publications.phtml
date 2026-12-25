@@ -1,0 +1,10 @@
+<?php // Every document the import makes public as a download, never bounded: line, SKU, title and version per row. ?>
+<details id="excel-publications" open>
+	<summary><?php echo $this->escape($this->translate('ITEMS_EXCEL_DOCUMENT_PUBLICATIONS', [count($this->publications)])); ?></summary>
+	<ul>
+	<?php foreach($this->publications as $publication): ?>
+		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_DOCUMENT_PUBLICATION_ROW', [(int)$publication['line'], $publication['sku'], $publication['title'], $publication['version'] !== '' ? $publication['version'] : $this->translate('ITEMS_EXCEL_DOCUMENT_PUBLICATION_NEWEST')])
+			.($publication['existing'] ? ' · '.$this->translate('ITEMS_EXCEL_DOCUMENT_PUBLICATION_EXISTING') : '')); ?></li>
+	<?php endforeach; ?>
+	</ul>
+</details>

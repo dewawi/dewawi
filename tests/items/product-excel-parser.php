@@ -33,7 +33,7 @@ try {
 		excelFixture($path, $format);
 		$workbook = $parser->read($path, strtolower($format));
 		$mapping = $parser->mapping($workbook);
-		excelCheck($mapping === ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen', 'relation' => ''], $format.' mapping');
+		excelCheck($mapping === ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen', 'relation' => '', 'document' => ''], $format.' mapping');
 		$rows = $parser->rows($workbook, $mapping);
 		excelCheck($rows['item'][0]['sku'] === '000123' && $rows['item'][0]['manufacturersku'] === '000042', $format.' leading zeroes');
 		excelCheck($rows['item'][0]['price'] === '12.0468', $format.' recomputed formula price');
@@ -223,7 +223,7 @@ try {
 			foreach(array_reverse($names, true) as $type => $name) if(!isset($present[$type])) $book->removeSheetByIndex($book->getIndex($book->getSheetByName($name)));
 		});
 		$book = $parser->read($file, strtolower($format));
-		$expected = array_map(static fn($type) => isset($present[$type]) ? $names[$type] : '', array_combine(array_keys($names), array_keys($names))) + ['relation' => ''];
+		$expected = array_map(static fn($type) => isset($present[$type]) ? $names[$type] : '', array_combine(array_keys($names), array_keys($names))) + ['relation' => '', 'document' => ''];
 		excelCheck(Items_Service_ExcelImport::resolved($book['areas']) && $parser->mapping($book) === $expected, $format.' combination '.$combination.' mapping: '.json_encode($book['areas']));
 		$rows = $parser->rows($book, $expected);
 		foreach($names as $type => $name) excelCheck((bool)$rows[$type] === isset($present[$type]) && (isset($present[$type]) || $book['areas'][$type]['state'] === 'missing'), $format.' combination '.$combination.' rows '.$type);

@@ -1,6 +1,8 @@
 <?php
 
 require_once dirname(__DIR__, 3).'/vendor/autoload.php';
+// The documents sheet takes its columns and names from the documents list of the library.
+require_once dirname(__DIR__, 3).'/application/services/DocumentList.php';
 require_once dirname(__DIR__, 3).'/application/modules/items/services/ExcelImport.php';
 // The workbook reader recognises the product data export by its marker.
 foreach(['ProductWorkbook', 'ProductArchive'] as $service) require_once dirname(__DIR__, 3).'/application/modules/items/services/'.$service.'.php';

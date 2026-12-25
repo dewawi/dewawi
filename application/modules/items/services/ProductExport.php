@@ -256,6 +256,19 @@ class Items_Service_ProductExport
 			}
 			return;
 		}
+		if($sheet === 'documents') {
+			// The documents of the library each item uses, as its documents block shows them to the user (full profile only).
+			// The import finds the item by its SKU, so items without one or with a repeated SKU have no rows.
+			$bySku = [];
+			foreach($items as $id => $item) $bySku[(string)$item['sku']][] = (int)$id;
+			$entries = [];
+			foreach((new Application_Service_DocumentList($this->adapter, $this->clientId))->export(array_keys($items)) as $row) {
+				$entry = array_combine(Application_Service_DocumentList::FIELDS, $row);
+				if($entry['sku'] !== '' && count($bySku[$entry['sku']] ?? []) === 1) $entries[$bySku[$entry['sku']][0]][] = array_map(static fn($column) => $entry[$column], $columns);
+			}
+			foreach($ids as $id) foreach($entries[$id] ?? [] as $row) yield $id => $row;
+			return;
+		}
 		if($sheet === 'relations') {
 			// Relations to removed or foreign items stay out, as on the item page; expired ones belong to the round trip. The AI
 			// export leaves out relations that need a confirmation and have none, so that no unconfirmed compatibility, successor

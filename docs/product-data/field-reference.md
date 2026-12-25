@@ -175,6 +175,23 @@ Schlüssel `sku, relatedsku, type`; jeder genannte Artikel erhält die aufgefüh
 | `note` | Notiz | text (255) |  |  | behält (neu: Standard) | DB-Export | Nachfolger ab Modelljahr 2027 | Interne Notiz, höchstens 255 Zeichen; eine leere Zelle behält die gespeicherte Notiz. |
 | `approved` | Bestätigt | boolean |  | `0`, `1` | ohne Wirkung | DB-Export |  | Nur Export: 1, wenn bestätigt. Der Import bestätigt nie; eine abweichende Angabe nennt die Vorschau. |
 
+## Unterlagen (`documents`)
+
+Schlüssel `sku, document`; jeder genannte Artikel verwendet die aufgeführten Unterlagen der Bibliothek, erkannt an ihrer Nummer, in der angegebenen oder der neuesten Version. Nur mit `public` 1 wird eine Unterlage als Download des Artikels veröffentlicht; ein Download wird nie entfernt. Der Import legt nie Unterlagen, Versionen oder Dateien an, ändert oder löscht sie; Titel, Art, Sprache und Gültigkeit stammen aus der Bibliothek, eine abweichende Zelle ist nur ein Hinweis. Nicht aufgeführte Unterlagen bleiben; ist in der Vorschau „Ersetzen“ gewählt, werden sie vom Artikel genommen.
+
+| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|---|---|
+| `sku` | Artikelnummer | text | ja | → item.sku | Fehler | – | DEMO-1000 | Artikelnummer des Artikels, der die Unterlage verwendet; ein Artikel des Mandanten oder ein neuer Artikel derselben Datei. |
+| `document` | Unterlage (Nummer) | integer | ja | → librarydocument.id | Fehler | – |  | Nummer der Unterlage in der Bibliothek, wie sie der Export nennt (in den Beispielen leer, weil sie je Mandant vergeben wird). Nur Unterlagen, die Sie lesen können; der Import legt nie eine Unterlage an. |
+| `version` | Version | text |  | → libraryversion.label | neueste Version | – | 3 | Bezeichnung der Version aus der Bibliothek; leer: immer die neueste Version, auch künftige. |
+| `public` | Als Download veröffentlichen | boolean |  | `0`, `1` | behält (neu: Standard) | – | 1 | 1, ja oder yes veröffentlicht die Version als Download des Artikels (mit der Berechtigung, sie zu senden); 0, nein oder no veröffentlicht nichts und entfernt keinen Download; leer: unverändert. |
+| `ordering` | Position des Downloads | integer |  |  | behält (neu: Standard) | – | 1 | Position des neuen Downloads; nur mit public 1 wirksam. |
+| `title` | Titel | text |  |  | ohne Wirkung | – | Datenblatt Kaltwassersatz DEMO | Aus der Bibliothek, nur zum Lesen; eine abweichende Zelle ist ein Hinweis. |
+| `doctype` | Art | text |  |  | ohne Wirkung | – | datasheet | Aus der Bibliothek, nur zum Lesen; eine abweichende Zelle ist ein Hinweis. |
+| `language` | Sprache | text |  |  | ohne Wirkung | – | de | Sprache der Version aus der Bibliothek, nur zum Lesen. |
+| `validfrom` | Gültig ab | date |  |  | ohne Wirkung | – |  | Gültigkeit der Version aus der Bibliothek, nur zum Lesen. |
+| `validuntil` | Gültig bis | date |  |  | ohne Wirkung | – |  | Gültigkeit der Version aus der Bibliothek, nur zum Lesen. |
+
 ## Exportprofile
 
 Spalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Muster. Kein Profil enthält den Importrabatt `dewawidiscount` oder die eBay-Angebotsspalten (`ebayuserid`, `ebaycategory1`, `ebaycategory2`, `ebaystorecategory1`, `ebaystorecategory2`): Ihr Import legt das Angebot ohne Richtlinien und Veröffentlichungsstand neu an. Attribute, Optionen, Bilder und Downloads ergänzt der Wiederimport standardmäßig; Spalten, die ein Profil nicht enthält, bleiben dabei unverändert.
@@ -185,6 +202,7 @@ Spalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Mu
 | Vollständig (verlustfreier Wiederimport, IDs statt Namen) (`full`) | `attributes` | `sku`, `set`, `title`, `value`, `image`, `description`, `price`, `taxrate`, `priceruleamount`, `priceruleaction`, `quantity`, `total`, `currency`, `uom`, `manufacturerid`, `manufacturersku` |
 | Vollständig (verlustfreier Wiederimport, IDs statt Namen) (`full`) | `options` | `parentsku`, `sku`, `set`, `title`, `image`, `description`, `price`, `taxrate`, `priceruleamount`, `priceruleaction`, `quantity`, `total`, `currency`, `uom`, `manufacturerid`, `manufacturersku`, `deliverymode`, `configgroup`, `recommended`, `technicalref`, `includes`, `excludes`, `requires` |
 | Vollständig (verlustfreier Wiederimport, IDs statt Namen) (`full`) | `relations` | `sku`, `type`, `relatedsku`, `validfrom`, `validuntil`, `note`, `approved` |
+| Vollständig (verlustfreier Wiederimport, IDs statt Namen) (`full`) | `documents` | `sku`, `document`, `version`, `public`, `ordering`, `title`, `doctype`, `language`, `validfrom`, `validuntil` |
 | Externe Bearbeitung und KI (Namen statt IDs, ohne Einkaufsdaten, interne Notizen, Preiskonditionen und interne Arbeitsfelder) (`ai`) | `items` | `id`, `sku`, `gtin`, `title`, `subtitle`, `shoptitle`, `ebaytitle`, `amazontitle`, `shopenabled`, `albiseligible`, `ebayenabled`, `amazonenabled`, `type`, `video`, `description`, `shopdescription`, `shopdescriptionshort`, `shopdescriptionmini`, `ebaydescription`, `amazondescription`, `minquantity`, `orderquantity`, `deliverytime`, `deliverytimeoos`, `price`, `specialprice`, `currency`, `manufacturersku`, `manufacturergtin`, `ctn`, `origincountry`, `originregion`, `length`, `width`, `height`, `weight`, `packlength`, `packwidth`, `packheight`, `packweight`, `lifecycle`, `discontinuedate`, `specialpricefrom`, `specialpriceuntil`, `manufacturer`, `tax`, `uom`, `brand`, `series`, `category`, `shopcategory`, `image{n}url`, `image{n}title`, `image{n}ordering`, `media{n}url`, `media{n}title`, `media{n}ordering` |
 | Externe Bearbeitung und KI (Namen statt IDs, ohne Einkaufsdaten, interne Notizen, Preiskonditionen und interne Arbeitsfelder) (`ai`) | `attributes` | `sku`, `set`, `title`, `value`, `image`, `description`, `price`, `taxrate`, `quantity`, `total`, `currency`, `uom`, `manufacturerid`, `manufacturersku` |
 | Externe Bearbeitung und KI (Namen statt IDs, ohne Einkaufsdaten, interne Notizen, Preiskonditionen und interne Arbeitsfelder) (`ai`) | `options` | `parentsku`, `sku`, `set`, `title`, `image`, `description`, `price`, `taxrate`, `quantity`, `total`, `currency`, `uom`, `manufacturerid`, `manufacturersku`, `deliverymode`, `configgroup`, `recommended`, `technicalref`, `includes`, `excludes`, `requires` |

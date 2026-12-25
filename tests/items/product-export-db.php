@@ -243,10 +243,10 @@ $zip = new ZipArchive(); $zip->open($path, ZipArchive::RDONLY);
 $parts = [];
 for($i = 0; $i < $zip->numFiles; $i++) $parts[$zip->getNameIndex($i)] = $zip->getFromIndex($i);
 $zip->close();
-checkImport(array_keys($parts) === ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', 'xl/worksheets/sheet4.xml', '[Content_Types].xml', '_rels/.rels', 'docProps/custom.xml', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml', 'xl/styles.xml'], 'Workbook entries differ: '.json_encode(array_keys($parts)));
+checkImport(array_keys($parts) === ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', 'xl/worksheets/sheet4.xml', 'xl/worksheets/sheet5.xml', '[Content_Types].xml', '_rels/.rels', 'docProps/custom.xml', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml', 'xl/styles.xml'], 'Workbook entries differ: '.json_encode(array_keys($parts)));
 // Text cells refer to shared strings, repeated texts to one entry; an inline text cell would be a rich text object when read.
 // Only texts with a CR stay inline: the reader keeps their line breaks exactly only there.
-$sheets = $parts['xl/worksheets/sheet1.xml'].$parts['xl/worksheets/sheet2.xml'].$parts['xl/worksheets/sheet3.xml'].$parts['xl/worksheets/sheet4.xml'];
+$sheets = $parts['xl/worksheets/sheet1.xml'].$parts['xl/worksheets/sheet2.xml'].$parts['xl/worksheets/sheet3.xml'].$parts['xl/worksheets/sheet4.xml'].$parts['xl/worksheets/sheet5.xml'];
 $cells = substr_count($sheets, ' t="s" ');
 preg_match_all('~ t="inlineStr" s="\d"><is><t[^>]*>(.*?)</t>~s', $sheets, $inline);
 checkImport(preg_match('~ count="(\d+)" uniqueCount="(\d+)"~', $parts['xl/sharedStrings.xml'], $counts) && (int)$counts[1] === $cells && (int)$counts[2] === substr_count($parts['xl/sharedStrings.xml'], '<si>') && (int)$counts[2] < $cells && $inline[1] && count(preg_grep('/&#13;/', $inline[1])) === count($inline[1]) && !str_contains($parts['xl/sharedStrings.xml'], '&#13;'), 'Workbook text cells not shared: '.json_encode([$cells, $counts, $inline[1]]));

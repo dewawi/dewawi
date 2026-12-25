@@ -15,7 +15,7 @@ spl_autoload_register(static function(string $class) use ($root): void {
 	$parts = explode('_', $class);
 	if(count($parts) < 3) return;
 	$module = array_shift($parts);
-	$file = $root.'/application/modules/'.strtolower($module).'/'.strtolower(array_shift($parts)).'s/'.implode('/', $parts).'.php';
+	$file = $module === 'Application' ? $root.'/application/'.strtolower(array_shift($parts)).'s/'.implode('/', $parts).'.php' : $root.'/application/modules/'.strtolower($module).'/'.strtolower(array_shift($parts)).'s/'.implode('/', $parts).'.php';
 	if(is_file($file)) require_once $file;
 });
 require_once $root.'/vendor/autoload.php';
@@ -63,8 +63,10 @@ $sheets = [
 		'columns' => Items_Service_ProductProfiles::columns('options', array_keys($tables['item']))],
 	'relations' => ['table' => 'itemrelation', 'title' => ['de' => 'Beziehungen', 'en' => 'Relations'], 'key' => 'sku, relatedsku, type', 'operation' => 'relation_list',
 		'columns' => Items_Service_ProductProfiles::columns('relations', array_keys($tables['item']))],
+	'documents' => ['table' => 'libraryuse', 'title' => ['de' => 'Unterlagen', 'en' => 'Documents'], 'key' => 'sku, document', 'operation' => 'document_list',
+		'columns' => Items_Service_ProductProfiles::columns('documents', array_keys($tables['item']))],
 ];
-$sheetKeys = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option', 'relations' => 'relation'];
+$sheetKeys = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option', 'relations' => 'relation', 'documents' => 'document'];
 
 $field = static function(string $sheet, string $name) use ($tables, $sheets, $sheetKeys, $notes, $label, $examples): array {
 	$table = $sheets[$sheet]['table'];
@@ -96,6 +98,12 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 	if($name === 'dewawidiscount') $type = 'decimal';
 	if($sheet === 'relations' && $name === 'type') $values = Items_Service_ItemRelation::TYPES;
 	if($sheet === 'relations' && in_array($name, ['sku', 'relatedsku'], true)) $reference = 'item.sku';
+	// The documents sheet names documents of the library; its facts are exported for reading only.
+	if($sheet === 'documents') {
+		$type = match($name) { 'document', 'ordering' => 'integer', 'public' => 'boolean', 'validfrom', 'validuntil' => 'date', default => 'text' };
+		$values = $name === 'public' ? ['0', '1'] : null;
+		$reference = ['sku' => 'item.sku', 'document' => 'librarydocument.id', 'version' => 'libraryversion.label'][$name] ?? null;
+	}
 	$entry += ['type' => $type, 'length' => $type === 'text' && $column ? $column['length'] : null, 'scale' => $column['scale'] ?? null, 'values' => $values, 'reference' => $reference];
 	// Required columns of a sheet; a new item also needs a title.
 	$required = in_array($name, Items_Service_ExcelImport::REQUIRED[$sheetKeys[$sheet]], true);
@@ -109,6 +117,9 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 	$empty = match(true) {
 		$required => 'error',
 		$key === 'items.id' => 'no_check',
+		$key === 'documents.version' => 'latest',
+		$key === 'documents.public' || $key === 'documents.ordering' => 'keeps',
+		$sheet === 'documents' => 'ignored',
 		$pattern && str_ends_with($name, 'url') => 'clears_list',
 		$pattern && str_ends_with($name, 'ordering') => 'default',
 		$name === 'dewawidiscount' || $name === 'ebayuserid' || $key === 'relations.approved' => 'ignored',
@@ -139,8 +150,8 @@ $reference = ['format' => FORMAT, 'version' => FORMAT_VERSION,
 		'decimal' => 'point or comma, at most 4 decimal places, no thousands separator and no currency sign',
 		'date' => 'YYYY-MM-DD',
 		'boolean' => '0 or 1',
-		'empty' => ['clears_text' => 'stores an empty text', 'clears_null' => 'removes the value', 'clears_reference' => 'removes the assignment', 'clears_list' => 'adds no entry; when replacing the list is chosen, it becomes the filled entries, so a row with every such cell empty clears the list (files stay)', 'default' => 'uses the default (position in the file)', 'error' => 'rejected', 'keeps' => 'keeps the stored value; a new item gets the default', 'keeps_required_new' => 'keeps the stored value; rejected for a new item', 'keeps_unless_chosen' => 'keeps the stored value unless clearing the field is chosen in the preview; a new item gets the default', 'no_check' => 'no check', 'ignored' => 'no effect'],
-		'operations' => ['upsert' => 'an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted', 'add_list' => 'every item named in the file gets the listed entries, added or updated by their key (attributes: group and title, FORM_CALC: title; options: group and SKU, else group and title; images and downloads: the file); columns the sheet does not contain keep the stored values; a changed attribute value is a new row in the place of the stored one, which stays as history; stored entries the file does not list are kept', 'relation_list' => 'every item named in the file gets the listed relations by item, related item and type; the row order per item and type is their order; a missing column or an empty note keeps the stored value, an empty date means no limit; the import never confirms: a new relation and one with a changed period are unconfirmed; stored relations the file does not list are kept, or removed when replacing is chosen in the preview', 'replace_list' => 'chosen per list in the preview: every item named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list'],
+		'empty' => ['clears_text' => 'stores an empty text', 'clears_null' => 'removes the value', 'clears_reference' => 'removes the assignment', 'clears_list' => 'adds no entry; when replacing the list is chosen, it becomes the filled entries, so a row with every such cell empty clears the list (files stay)', 'default' => 'uses the default (position in the file)', 'error' => 'rejected', 'keeps' => 'keeps the stored value; a new item gets the default', 'keeps_required_new' => 'keeps the stored value; rejected for a new item', 'keeps_unless_chosen' => 'keeps the stored value unless clearing the field is chosen in the preview; a new item gets the default', 'no_check' => 'no check', 'ignored' => 'no effect', 'latest' => 'the newest version the user can read applies, also to later versions'],
+		'operations' => ['upsert' => 'an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted', 'add_list' => 'every item named in the file gets the listed entries, added or updated by their key (attributes: group and title, FORM_CALC: title; options: group and SKU, else group and title; images and downloads: the file); columns the sheet does not contain keep the stored values; a changed attribute value is a new row in the place of the stored one, which stays as history; stored entries the file does not list are kept', 'relation_list' => 'every item named in the file gets the listed relations by item, related item and type; the row order per item and type is their order; a missing column or an empty note keeps the stored value, an empty date means no limit; the import never confirms: a new relation and one with a changed period are unconfirmed; stored relations the file does not list are kept, or removed when replacing is chosen in the preview', 'document_list' => 'every item named in the file uses the listed documents of the library by their number, at the given version or the newest; a document is published as a download of the item only with public 1, never removed from the downloads; the file never creates, changes or deletes a document, a version or a file; title, type, language and validity are facts of the library, a differing cell is a notice only; uses the file does not list are kept, or taken off when replacing is chosen in the preview', 'replace_list' => 'chosen per list in the preview: every item named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list'],
 		'repeat' => 'importing an unchanged file again writes nothing',
 	],
 	'excluded' => ['fields' => Items_Model_DbTable_Item::IMPORT_EXCLUDED, 'rule' => 'item columns that an import never writes; a file column of this name is rejected or ignored, the id column only checks the item (see items.id)'],
@@ -165,7 +176,7 @@ $files['field-reference.json'] = json_encode($reference, JSON_PRETTY_PRINT | JSO
 
 // Human-readable reference.
 $text = static fn($value): string => str_replace(['|', "\n"], ['\\|', ' '], (string)$value);
-$emptyText = ['clears_text' => 'leert', 'clears_null' => 'leert', 'clears_reference' => 'entfernt die Zuordnung', 'clears_list' => 'kein Eintrag (bei Ersetzen und alle leer: Liste leer)', 'default' => 'Standard (Position)', 'error' => 'Fehler', 'keeps' => 'behält (neu: Standard)', 'keeps_required_new' => 'behält (neu: Fehler)', 'keeps_unless_chosen' => 'behält, außer Leeren gewählt (neu: Standard)', 'no_check' => 'keine Prüfung', 'ignored' => 'ohne Wirkung'];
+$emptyText = ['clears_text' => 'leert', 'clears_null' => 'leert', 'clears_reference' => 'entfernt die Zuordnung', 'clears_list' => 'kein Eintrag (bei Ersetzen und alle leer: Liste leer)', 'default' => 'Standard (Position)', 'error' => 'Fehler', 'keeps' => 'behält (neu: Standard)', 'keeps_required_new' => 'behält (neu: Fehler)', 'keeps_unless_chosen' => 'behält, außer Leeren gewählt (neu: Standard)', 'no_check' => 'keine Prüfung', 'ignored' => 'ohne Wirkung', 'latest' => 'neueste Version'];
 $md = "# Feldreferenz Produktdaten\n\nErzeugt aus den Felddefinitionen des Codes (`php tools/product-data-reference.php`); nicht von Hand bearbeiten.\n"
 	."Format `".FORMAT."`, Version ".FORMAT_VERSION.". Maschinenlesbar: [field-reference.json](field-reference.json).\n\n"
 	."Vorlagen: [templates/](templates/) (leer) und [templates/examples/](templates/examples/) (synthetische Beispiele).\n\n"
@@ -176,7 +187,7 @@ $md = "# Feldreferenz Produktdaten\n\nErzeugt aus den Felddefinitionen des Codes
 	."Nie importiert: ".implode(', ', array_map(static fn($name) => '`'.$name.'`', Items_Model_DbTable_Item::IMPORT_EXCLUDED))." (Spalte `id` nur als Prüfspalte).\n";
 foreach($reference['sheets'] as $sheet => $definition) {
 	$md .= "\n## ".$definition['title']['de']." (`".$sheet."`)\n\nSchlüssel `".$definition['key']."`; "
-		.match($definition['operation']) { 'upsert' => 'vorhandene Datensätze werden aktualisiert, unbekannte angelegt, fehlende nie gelöscht.', 'relation_list' => 'jeder genannte Artikel erhält die aufgeführten Beziehungen, erkannt an Artikel, Bezugsartikel und Typ; die Reihenfolge der Zeilen je Artikel und Typ ist ihre Reihenfolge. Eine fehlende Spalte und eine leere Notiz behalten den gespeicherten Wert, ein leeres Datum bedeutet unbegrenzt. Der Import bestätigt nie: Neue Beziehungen und solche mit geändertem Zeitraum sind unbestätigt. Nicht aufgeführte Beziehungen bleiben; ist in der Vorschau „Ersetzen“ gewählt, werden sie entfernt.', default => 'jeder genannte Artikel erhält die aufgeführten Einträge, ergänzt oder aktualisiert nach ihrem Schlüssel; nicht aufgeführte Einträge bleiben, Spalten, die das Blatt nicht enthält, behalten die gespeicherten Werte. Ist in der Vorschau „Ersetzen“ gewählt, erhält er genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.' }."\n\n"
+		.match($definition['operation']) { 'upsert' => 'vorhandene Datensätze werden aktualisiert, unbekannte angelegt, fehlende nie gelöscht.', 'document_list' => 'jeder genannte Artikel verwendet die aufgeführten Unterlagen der Bibliothek, erkannt an ihrer Nummer, in der angegebenen oder der neuesten Version. Nur mit `public` 1 wird eine Unterlage als Download des Artikels veröffentlicht; ein Download wird nie entfernt. Der Import legt nie Unterlagen, Versionen oder Dateien an, ändert oder löscht sie; Titel, Art, Sprache und Gültigkeit stammen aus der Bibliothek, eine abweichende Zelle ist nur ein Hinweis. Nicht aufgeführte Unterlagen bleiben; ist in der Vorschau „Ersetzen“ gewählt, werden sie vom Artikel genommen.', 'relation_list' => 'jeder genannte Artikel erhält die aufgeführten Beziehungen, erkannt an Artikel, Bezugsartikel und Typ; die Reihenfolge der Zeilen je Artikel und Typ ist ihre Reihenfolge. Eine fehlende Spalte und eine leere Notiz behalten den gespeicherten Wert, ein leeres Datum bedeutet unbegrenzt. Der Import bestätigt nie: Neue Beziehungen und solche mit geändertem Zeitraum sind unbestätigt. Nicht aufgeführte Beziehungen bleiben; ist in der Vorschau „Ersetzen“ gewählt, werden sie entfernt.', default => 'jeder genannte Artikel erhält die aufgeführten Einträge, ergänzt oder aktualisiert nach ihrem Schlüssel; nicht aufgeführte Einträge bleiben, Spalten, die das Blatt nicht enthält, behalten die gespeicherten Werte. Ist in der Vorschau „Ersetzen“ gewählt, erhält er genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.' }."\n\n"
 		."| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |\n|---|---|---|---|---|---|---|---|---|\n";
 	foreach($definition['fields'] as $entry) {
 		$typeText = $entry['type'].($entry['length'] ? ' ('.$entry['length'].')' : '').($entry['scale'] ? ' ('.$entry['scale'].' Stellen)' : '');
@@ -202,7 +213,7 @@ $csv = static function(array $header, array $rows): string {
 };
 $status = ['sku', 'lifecycle'];
 $statusDate = $reference['profiles']['status']['items'];
-$templates = ['items' => $templateColumns('items'), 'attributes' => $templateColumns('attributes'), 'options' => $templateColumns('options'), 'relations' => $templateColumns('relations')];
+$templates = ['items' => $templateColumns('items'), 'attributes' => $templateColumns('attributes'), 'options' => $templateColumns('options'), 'relations' => $templateColumns('relations'), 'documents' => $templateColumns('documents')];
 foreach($templates as $sheet => $columns) {
 	$files['templates/'.$sheet.'.csv'] = $csv($columns, []);
 	$files['templates/examples/'.$sheet.'.csv'] = $csv($columns, $examples[$sheet]);
@@ -216,7 +227,8 @@ $workbook = static function(bool $withExamples) use ($templates, $examples, $ref
 	$book = new PhpOffice\PhpSpreadsheet\Spreadsheet();
 	$book->getProperties()->setCreator('DEWAWI')->setLastModifiedBy('DEWAWI')->setCreated(0)->setModified(0)->setTitle('DEWAWI Produktdaten');
 	$index = 0;
-	foreach($templates as $sheet => $columns) {
+	// Document numbers are given per tenant, so the documents sheet comes from the full export, not from the workbooks.
+	foreach(array_diff_key($templates, ['documents' => true]) as $sheet => $columns) {
 		$worksheet = $index++ ? $book->createSheet() : $book->getActiveSheet();
 		$worksheet->setTitle($reference['sheets'][$sheet]['title']['de']);
 		$worksheet->fromArray($columns, null, 'A1');

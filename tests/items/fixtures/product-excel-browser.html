@@ -24,8 +24,8 @@
  const bytes=await (await fetch('/workbook')).arrayBuffer();
  result=await post({step:'upload',import_csrf:result.token},bytes);doc=await display(result.html);
  check(!!result.preview&&!result.error,'upload preview');
- check(doc.querySelectorAll('select[name^="mapping["]').length===4&&doc.querySelector('select[name="mapping[relation]"]').value==='[none]','worksheet selectors');
- check(new Set(Array.from(doc.querySelectorAll('select[name^="mapping["]:not([name="mapping[relation]"])')).map(s=>s.value)).size===3,'distinct detected mapping');
+ check(doc.querySelectorAll('select[name^="mapping["]').length===5&&doc.querySelector('select[name="mapping[relation]"]').value==='[none]'&&doc.querySelector('select[name="mapping[document]"]').value==='[none]','worksheet selectors');
+ check(new Set(Array.from(doc.querySelectorAll('select[name^="mapping["]:not([name="mapping[relation]"]):not([name="mapping[document]"])')).map(s=>s.value)).size===3,'distinct detected mapping');
  check(doc.documentElement.scrollWidth<=width+1,'horizontal overflow at '+width);
  check(doc.body.textContent.includes(locale==='de_DE'?'Import bestätigen':'Confirm import'),'translated confirmation');
  check(!doc.body.textContent.includes('ITEMS_EXCEL_'),'untranslated UI');

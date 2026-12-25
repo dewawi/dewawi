@@ -285,6 +285,46 @@
 		"relations.approved": {
 			"de": "Bestätigt",
 			"en": "Confirmed"
+		},
+		"documents.sku": {
+			"de": "Artikelnummer",
+			"en": "Item number"
+		},
+		"documents.document": {
+			"de": "Unterlage (Nummer)",
+			"en": "Document (number)"
+		},
+		"documents.version": {
+			"de": "Version",
+			"en": "Version"
+		},
+		"documents.public": {
+			"de": "Als Download veröffentlichen",
+			"en": "Publish as download"
+		},
+		"documents.ordering": {
+			"de": "Position des Downloads",
+			"en": "Download position"
+		},
+		"documents.title": {
+			"de": "Titel",
+			"en": "Title"
+		},
+		"documents.doctype": {
+			"de": "Art",
+			"en": "Type"
+		},
+		"documents.language": {
+			"de": "Sprache",
+			"en": "Language"
+		},
+		"documents.validfrom": {
+			"de": "Gültig ab",
+			"en": "Valid from"
+		},
+		"documents.validuntil": {
+			"de": "Gültig bis",
+			"en": "Valid until"
 		}
 	},
 	"unused": [
@@ -359,6 +399,16 @@
 		"relations.validfrom": "Auch TT.MM.JJJJ. Leer: ohne Beginn. Ein geänderter Zeitraum hebt eine Bestätigung auf.",
 		"relations.validuntil": "Auch TT.MM.JJJJ. Leer: ohne Ende. Nicht vor validfrom.",
 		"relations.note": "Interne Notiz, höchstens 255 Zeichen; eine leere Zelle behält die gespeicherte Notiz.",
-		"relations.approved": "Nur Export: 1, wenn bestätigt. Der Import bestätigt nie; eine abweichende Angabe nennt die Vorschau."
+		"relations.approved": "Nur Export: 1, wenn bestätigt. Der Import bestätigt nie; eine abweichende Angabe nennt die Vorschau.",
+		"documents.sku": "Artikelnummer des Artikels, der die Unterlage verwendet; ein Artikel des Mandanten oder ein neuer Artikel derselben Datei.",
+		"documents.document": "Nummer der Unterlage in der Bibliothek, wie sie der Export nennt (in den Beispielen leer, weil sie je Mandant vergeben wird). Nur Unterlagen, die Sie lesen können; der Import legt nie eine Unterlage an.",
+		"documents.version": "Bezeichnung der Version aus der Bibliothek; leer: immer die neueste Version, auch künftige.",
+		"documents.public": "1, ja oder yes veröffentlicht die Version als Download des Artikels (mit der Berechtigung, sie zu senden); 0, nein oder no veröffentlicht nichts und entfernt keinen Download; leer: unverändert.",
+		"documents.ordering": "Position des neuen Downloads; nur mit public 1 wirksam.",
+		"documents.title": "Aus der Bibliothek, nur zum Lesen; eine abweichende Zelle ist ein Hinweis.",
+		"documents.doctype": "Aus der Bibliothek, nur zum Lesen; eine abweichende Zelle ist ein Hinweis.",
+		"documents.language": "Sprache der Version aus der Bibliothek, nur zum Lesen.",
+		"documents.validfrom": "Gültigkeit der Version aus der Bibliothek, nur zum Lesen.",
+		"documents.validuntil": "Gültigkeit der Version aus der Bibliothek, nur zum Lesen."
 	}
 }

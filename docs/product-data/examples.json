@@ -357,5 +357,26 @@
 			"type": "accessory",
 			"relatedsku": "DEMO-3000"
 		}
+	],
+	"documents": [
+		{
+			"sku": "DEMO-1000",
+			"document": "",
+			"version": "",
+			"public": "1",
+			"ordering": "1",
+			"title": "Datenblatt Kaltwassersatz DEMO",
+			"doctype": "datasheet",
+			"language": "de"
+		},
+		{
+			"sku": "DEMO-1000",
+			"document": "",
+			"version": "3",
+			"public": "0",
+			"title": "Installation manual DEMO",
+			"doctype": "manual",
+			"language": "en"
+		}
 	]
 }

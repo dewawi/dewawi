@@ -182,7 +182,7 @@ def run(socket_path):
             api = '/item?format=excel&locale=' + locale
             result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'two.xls', (work / 'http-two-areas.xls').read_bytes())])
             markup = html.unescape(result['html'])
-            assert result['preview'] and result['mapping'] == {'item': 'items', 'attribute': 'attributes', 'option': '', 'relation': ''} and missing in markup and none in markup and not result['error'], result
+            assert result['preview'] and result['mapping'] == {'item': 'items', 'attribute': 'attributes', 'option': '', 'relation': '', 'document': ''} and missing in markup and none in markup and not result['error'], result
             assert re.search(r'<option value="\[none\]" selected>', result['html']) and 'role="alert"' not in result['html'], result['html']
             if locale == 'de_DE':
                 result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation'], 'mapping[option]': 'Optionen'})
@@ -263,7 +263,7 @@ def run(socket_path):
         # with the confirmation, as by a bypassed script, change nothing.
         result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'modes.xlsx', (work / 'http-workbook.xlsx').read_bytes())])
         markup = html.unescape(result['html'])
-        assert result['preview'] and result['modes'] == {'attributes': 'add', 'options': 'add', 'images': 'add', 'downloads': 'add', 'relations': 'add'}, result
+        assert result['preview'] and result['modes'] == {'attributes': 'add', 'options': 'add', 'images': 'add', 'downloads': 'add', 'relations': 'add', 'documents': 'add'}, result
         assert 'name="modes[attributes]" value="add" checked' in markup and 'name="modes[options]" value="replace">' in markup and 'data-import-confirm' in markup and 'role="status" data-import-stale hidden' in markup and 'ITEMS_' not in markup, markup
         reviewed = result['preview']
         result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation'], 'modes[attributes]': 'replace', 'modes[options]': 'replace', 'clear[]': 'description'})
