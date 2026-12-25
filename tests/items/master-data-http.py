@@ -493,6 +493,28 @@ try:
     verify(deleted["ok"] and sql(f"SELECT deleted FROM media WHERE id = {old_download}") == "1" and (root / "media" / folder / "downloads" / "Altblatt.pdf").read_bytes() == pdf,
            "Deleting a download removed the file of a legacy entry")
     sql(f"UPDATE media SET deleted = 1 WHERE parentid = {item} AND type = 'file'")
+    # The arrows of the gallery move a download among the downloads of the item, as the owner's rows only.
+    upload(download_url, download_fields, "Zweitblatt.pdf", pdf)
+    order = lambda: sql(f"SELECT url FROM media WHERE parentid = {item} AND type = 'download' AND deleted = 0 ORDER BY ordering, id").replace("\n", ",")
+    second = int(sql(f"SELECT id FROM media WHERE parentid = {item} AND url = 'Zweitblatt.pdf' AND deleted = 0"))
+    verify(order() == "Datenblatt-KW.pdf,Zweitblatt.pdf", "Unexpected download order: " + order())
+    verify(save(f"/default/media/sort/id/{second}", {"direction": "up"})["ok"] and order() == "Zweitblatt.pdf,Datenblatt-KW.pdf", "The download was not moved up: " + order())
+    verify(save(f"/default/media/sort/id/{second}", {"direction": "up"})["ok"] and order() == "Zweitblatt.pdf,Datenblatt-KW.pdf", "The first download moved further up: " + order())
+    unsigned = fetch(f"/default/media/sort/id/{second}", "POST", "direction=down", headers={"Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "XMLHttpRequest"})[0]
+    sql(f"INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES ({foreign_item}, 'items', 'item', 'download', 'Fremd', 'fremd.pdf', 1, {client_id + 100}), "
+        f"({foreign_item}, 'items', 'item', 'download', 'Fremd 2', 'fremd2.pdf', 2, {client_id + 100})")
+    foreign_media = int(sql("SELECT MAX(id) FROM media"))
+    foreign_sorted = save(f"/default/media/sort/id/{foreign_media}", {"direction": "up"})
+    foreign_renamed = save("/media/edit", {"id": str(foreign_media), "title": "Gekapert", "description": "", "target": "", "ordering": "1"})
+    sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
+    sql("""UPDATE permission SET items = '{"item":["view"]}'""")
+    try:
+        read_only = save(f"/default/media/sort/id/{second}", {"direction": "down"})
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
+        sql("DROP TABLE permission_backup")
+    verify(unsigned == 403 and not foreign_sorted["ok"] and not foreign_renamed["ok"] and not read_only["ok"] and order() == "Zweitblatt.pdf,Datenblatt-KW.pdf"
+           and sql(f"SELECT CONCAT(ordering, title) FROM media WHERE id = {foreign_media}") == "2Fremd 2", f"Refused sorting changed an order: {unsigned} {foreign_sorted} {foreign_renamed} {read_only}")
     checks += 1
 
     # A brand or series still used by an item stays; an unused brand can be deleted.
@@ -640,6 +662,11 @@ try:
                             form.querySelector('input[type=file]').files = files.files; form.requestSubmit();""")
                         driver.wait("return document.readyState === 'complete' && location.pathname === '/items/item/edit/id/" + str(item) + "' && !!document.querySelector('.dw-tabs__link')", 15)
                         verify("Anleitung-KW.pdf" in downloads(item), "The upload from the downloads tab was not stored: " + downloads(item))
+                        # The arrow of the new download moves it one place up, and the page shows the new order.
+                        verify(driver.execute("var tab = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === 'Downloads'); if (tab) tab.click(); return !!tab;"), "Downloads tab is missing")
+                        driver.execute("window.dwBeforeSort = true; var last = [...document.querySelectorAll('.media-gallery .image')].filter(e => e.offsetParent).pop(); last.querySelector('.image-actions button.up').click();")
+                        driver.wait("return !window.dwBeforeSort && document.readyState === 'complete' && !!document.querySelector('.dw-tabs__link')", 15)
+                        verify(order() == "Zweitblatt.pdf,Anleitung-KW.pdf,Datenblatt-KW.pdf", "The arrow did not move the download: " + order())
                     verify(driver.execute("var tab = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === 'Downloads'); if (tab) tab.click(); return !!tab;"), f"Downloads tab is missing at {width}px")
                     driver.wait("return [...document.querySelectorAll('.image-caption a')].some(a => a.offsetParent && a.textContent === 'Datenblatt KW 90')", 5)
                     shown = driver.execute("return {broken: [...document.querySelectorAll('.media-gallery img')].filter(i => i.offsetParent && !i.naturalWidth).length, overflow: document.documentElement.scrollWidth - innerWidth};")

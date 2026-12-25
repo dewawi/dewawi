@@ -384,6 +384,45 @@ class MediaController extends DEEC_Controller_Action
 		return $this->redirectBack($data, $parentId);
 	}
 
+	// Moves a medium one place up or down among the media of the same record, type and owner (the gallery's arrows); the
+	// generic sorting of DEEC_Controller_Action knows neither the record nor its owner.
+	public function sortAction()
+	{
+		$this->disableView();
+		$request = $this->getRequest();
+		if (!$request->isXmlHttpRequest() || !$request->isPost()) return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_INVALID_REQUEST']);
+		$id = (int)$this->_getParam('id', 0);
+		$direction = $this->_getParam('direction', '');
+		$mediaModel = new Application_Model_DbTable_Media();
+		$media = $id > 0 && in_array($direction, ['up', 'down'], true) ? $mediaModel->fetchRow($mediaModel->select()->where('id = ?', $id)->where('deleted = ?', 0)) : null;
+		$client = Zend_Registry::get('Client');
+		$owner = $media ? (int)($client['modules'][$media->module] ?? $client['id']) : 0;
+		if (!$media || (int)$media->clientid !== $owner || !$this->getMediaFolder($media->module, $media->controller, (int)$media->parentid, $media->type)) {
+			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_RECORD_UNAVAILABLE']);
+		}
+		$adapter = $mediaModel->getAdapter();
+		$adapter->beginTransaction();
+		try {
+			$ids = array_map('intval', $adapter->fetchCol($mediaModel->select()->from($mediaModel, ['id'])->where('clientid = ?', $owner)->where('module = ?', $media->module)
+				->where('controller = ?', $media->controller)->where('parentid = ?', (int)$media->parentid)->where('type = ?', $media->type)->where('deleted = ?', 0)->order(['ordering ASC', 'id ASC'])->forUpdate()));
+			$index = array_search($id, $ids, true);
+			$other = $index === false ? null : $index + ($direction === 'up' ? -1 : 1);
+			if ($other !== null && isset($ids[$other])) {
+				[$ids[$index], $ids[$other]] = [$ids[$other], $ids[$index]];
+				foreach ($ids as $position => $rowId) {
+					$mediaModel->update(['ordering' => $position + 1, 'modified' => $this->_date, 'modifiedby' => (int)$this->_user['id']], [$adapter->quoteInto('id = ?', $rowId), $adapter->quoteInto('clientid = ?', $owner)]);
+				}
+			}
+			$adapter->commit();
+		} catch (Throwable $exception) {
+			$adapter->rollBack();
+			error_log('Media sorting failed: ' . $exception->getMessage());
+			$this->getResponse()->setHttpResponseCode(500);
+			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_SORT_FAILED']);
+		}
+		return $this->_helper->json(['ok' => true]);
+	}
+
 	public function deleteAction()
 	{
 		$this->disableView();

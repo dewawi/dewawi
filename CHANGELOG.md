@@ -65,6 +65,8 @@ ersten Migration.
   seine Dateien öffentlich abrufbar sind.
 - Artikel: Das Löschen eines Downloads entfernt die Datei nicht mehr, solange ein älterer Dateieintrag des Artikels
   sie noch verwendet.
+- Die Pfeile in der Galerie von Artikeln, Shop-Kategorien und Slides ordnen Bilder und Downloads wieder um; vorher
+  lehnte DEWAWI das Verschieben ab. Nur wer den Datensatz bearbeiten darf, kann die Reihenfolge ändern.
 
 ## 1.3.0 – 25.12.2026
 
