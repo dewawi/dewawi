@@ -31,6 +31,18 @@ class Items_Service_ExcelImport
 	private array $functions = [];
 	// fn(string $column, ?string $area = null): bool tells known import columns (all areas for null).
 	private $known = null;
+	private array $required;
+	private array $aliases;
+
+	// The areas of an import with their required columns and sheet names; the product import's by default. The first required
+	// column of each area marks its header row.
+	public function __construct(array $required = self::REQUIRED, array $aliases = self::ALIASES)
+	{
+		$this->required = $required;
+		$this->aliases = array_intersect_key($aliases, $required);
+	}
+
+	public function required(): array { return $this->required; }
 
 	// The rows of each imported sheet are serialized while the workbook is read: its many small objects and the rows built
 	// beside them share memory pages, and the rows alone would keep those pages taken after the workbook is freed (about
@@ -302,7 +314,7 @@ class Items_Service_ExcelImport
 			$value = $sheet->getCell($address)->getValue();
 			if($value instanceof RichText) $value = $value->getPlainText();
 			if($value !== null && $value !== '') $content = true;
-			if(!is_string($value) || !in_array(mb_strtolower(trim($value)), ['sku', 'parentsku'], true)) continue;
+			if(!is_string($value) || !in_array(mb_strtolower(trim($value)), array_column($this->required, 0), true)) continue;
 			[, $line] = Coordinate::coordinateFromString($address);
 			$columns = []; $error = '';
 			for($index = 1; $index <= self::MAX_COLUMNS; $index++) {
@@ -427,7 +439,7 @@ class Items_Service_ExcelImport
 				ksort($errors[$line]);
 				foreach($errors[$line] as $index => $error) {
 					$sheet['errors'][] = ['line' => $line, 'field' => $columns[$index], 'reason' => $error['reason'], 'cell' => $error['cell']] + array_intersect_key($error, ['function' => true]);
-					if($columns[$index] === self::REQUIRED[$type][0]) $sheet['identities'] = false;
+					if($columns[$index] === $this->required[$type][0]) $sheet['identities'] = false;
 				}
 			}
 			if(isset($numeric[$line])) ksort($numeric[$line]);
@@ -443,8 +455,8 @@ class Items_Service_ExcelImport
 	{
 		$sheets = $workbook['sheets'];
 		$areas = []; $named = []; $taken = [];
-		foreach($sheets as $name => $sheet) foreach(self::ALIASES as $type => $aliases) if(in_array(mb_strtolower(trim((string)$name)), $aliases, true)) $named[$type][] = (string)$name;
-		foreach(self::REQUIRED as $type => $required) {
+		foreach($sheets as $name => $sheet) foreach($this->aliases as $type => $aliases) if(in_array(mb_strtolower(trim((string)$name)), $aliases, true)) $named[$type][] = (string)$name;
+		foreach($this->required as $type => $required) {
 			if(!array_key_exists($type, $selected) || $selected[$type] === '') continue;
 			$name = $selected[$type];
 			if($name === self::NONE) $areas[$type] = ['state' => 'skipped', 'sheet' => ''];
@@ -453,7 +465,7 @@ class Items_Service_ExcelImport
 		}
 		foreach($areas as $area) if($area['sheet'] !== '') $taken[$area['sheet']] = true;
 		foreach($named as $type => $names) if(!isset($areas[$type])) foreach($names as $name) $taken[$name] = true;
-		foreach(self::REQUIRED as $type => $required) {
+		foreach($this->required as $type => $required) {
 			if(isset($areas[$type])) continue;
 			$names = $named[$type] ?? [];
 			if(count($names) > 1) $areas[$type] = ['state' => 'ambiguous', 'sheet' => '', 'candidates' => $names];
@@ -475,12 +487,12 @@ class Items_Service_ExcelImport
 		$used = [];
 		foreach($areas as $type => $area) if($area['sheet'] !== '') $used[$area['sheet']][] = $type;
 		foreach($used as $name => $types) if(count($types) > 1) foreach($types as $type) $areas[$type] = ['state' => $areas[$type]['state'] === 'selected' ? 'invalid' : 'ambiguous', 'sheet' => '', 'reason' => 'duplicate', 'candidates' => [$name]];
-		return array_merge(array_fill_keys(array_keys(self::REQUIRED), null), $areas);
+		return array_merge(array_fill_keys(array_keys($this->required), null), $areas);
 	}
 
 	private function fits(string $type, array $columns): bool
 	{
-		if(array_diff(self::REQUIRED[$type], $columns)) return false;
+		if(array_diff($this->required[$type], $columns)) return false;
 		if($type !== 'option' && in_array('parentsku', $columns, true)) return false;
 		if($type !== 'relation' && in_array('relatedsku', $columns, true)) return false;
 		if($type !== 'document' && in_array('document', $columns, true)) return false;

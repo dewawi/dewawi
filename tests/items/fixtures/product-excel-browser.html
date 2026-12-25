@@ -19,7 +19,7 @@
  }
  let result=await (await fetch(api)).json();let doc=await display(result.html);
  check(doc.querySelector('input[type=file]').accept==='.xls,.xlsx,.zip','file chooser formats');
- check(doc.querySelectorAll('a').length===3,'CSV navigation');
+ check(doc.querySelectorAll('a').length===4&&!!doc.querySelector('a[href$="format=pricelist"]'),'CSV and price list navigation');
  check(!doc.querySelector('#upload').closest('details')&&!!doc.querySelector('#upload .dw-btn--primary'),'upload open and primary without a preview');
  const bytes=await (await fetch('/workbook')).arrayBuffer();
  result=await post({step:'upload',import_csrf:result.token},bytes);doc=await display(result.html);

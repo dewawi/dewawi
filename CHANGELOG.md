@@ -106,6 +106,14 @@ ersten Migration eröffnet.
   *auf Lager*, *nachbestellt* mit dem Datum eines bestätigten Zugangs oder *nicht auf Lager*; ein für den Verkauf
   gesperrter Artikel gilt als nicht auf Lager und bleibt im Feed. Mengen, Lager und Lieferanten werden nie genannt;
   ohne Lagerführung oder ohne Preis entfällt die Angabe.
+- Artikel › Import: Die neue Seite *Herstellerpreisliste* übernimmt die Nettopreise einer Herstellerliste (CSV oder
+  Excel) als Listenpreise der Artikel, mit Liste, Version und Preisstand als Herkunft. Zugeordnet wird über die
+  Herstellernummer beim gewählten Hersteller, auch über frühere Nummern, oder über die Artikelnummer; die GTIN wird nur
+  gegengeprüft. Die Vorschau nennt neue und geänderte Preise, Abweichungen über 10 %, Preise 0, andere Währungen,
+  Zeilen ohne Artikel und Widersprüche, die nie übernommen werden. Einkaufs- und Verkaufspreis, Status und neue
+  Artikel entstehen dabei nicht, Bruttolisten werden abgelehnt, die Datei wird nicht gespeichert. Die jüngste Liste
+  eines Herstellers lässt sich zurückziehen; ihre Preise bleiben als Verlauf. Nur mit dem Recht *Einkaufspreise*
+  (Bearbeiten).
 
 ### Verbesserungen
 

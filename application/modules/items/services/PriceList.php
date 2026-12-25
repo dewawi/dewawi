@@ -1,0 +1,265 @@
+<?php
+
+// Manufacturer price lists (PE-4e): the net prices of a list become list prices of the tenant's items, each with its list as
+// source. Nothing else of an item changes (never cost, price or status), no item is created, and the file itself is never
+// stored. Lists and prices belong to the owner of the items; reading them needs the view right for purchase prices,
+// importing and withdrawing the edit right for purchase prices and items.
+class Items_Service_PriceList
+{
+	public const TYPE = 'listprice';
+	// Import area of the reader: a price sheet has at least a listprice column, named for example "Preisliste".
+	public const AREAS = ['pricelist' => ['listprice']];
+	public const ALIASES = ['pricelist' => ['pricelist', 'prices', 'preisliste', 'preise']];
+	public const FIELDS = ['sku', 'manufacturersku', 'gtin', 'listprice', 'title'];
+	public const UNITS = [1, 10, 100];
+	// A list price that changes by more than this share is marked in the preview, never refused.
+	public const DEVIATION = 0.1;
+	// Rows shown in the preview per kind; the counts stay exact.
+	public const SHOWN = 200;
+	private const CHUNK = 500;
+	private const LENGTH = 255;
+
+	private Zend_Db_Adapter_Abstract $db;
+	private int $clientId;
+
+	public function __construct()
+	{
+		$items = new Items_Model_DbTable_Item();
+		$this->db = $items->getAdapter();
+		$this->clientId = $items->getClientId();
+	}
+
+	public static function known(string $column, ?string $area = null): bool { return in_array($column, self::FIELDS, true); }
+
+	public static function reader(): Items_Service_ExcelImport { return new Items_Service_ExcelImport(self::AREAS, self::ALIASES); }
+
+	public static function allowed(string $permission = 'edit'): bool
+	{
+		return DEEC_Permission::purchasePrices($permission) && ($permission === 'view' || (new DEEC_Permission((array)Zend_Registry::get('User')))->hasPermission('items', 'item', 'edit'));
+	}
+
+	// Manufacturers of the owner tenant (id => name).
+	public function manufacturers(): array
+	{
+		$this->require('edit');
+		return $this->db->fetchPairs('SELECT id, name FROM manufacturer WHERE clientid = ? AND deleted = 0 ORDER BY ordering, name, id', [$this->clientId]);
+	}
+
+	// Currency codes of the owner tenant, its primary currency first.
+	public function currencies(): array
+	{
+		$this->require('edit');
+		return array_values(array_filter($this->db->fetchCol('SELECT code FROM currency WHERE clientid = ? AND deleted = 0 ORDER BY ordering, id', [$this->clientId]), static fn($code) => is_string($code) && preg_match('/^[A-Z]{3}$/D', $code)));
+	}
+
+	// The checked header of a list; a gross list is refused, its prices are never converted.
+	public function header(array $data): array
+	{
+		$this->require('edit');
+		if(($data['basis'] ?? 'net') !== 'net') throw new DomainException('ITEMS_PRICELIST_GROSS');
+		$title = self::text($data['title'] ?? null);
+		if($title === null || $title === '') throw new DomainException('ITEMS_PRICELIST_TITLE');
+		$version = self::text($data['version'] ?? '');
+		if($version === null || mb_strlen($version) > 64) throw new DomainException('ITEMS_PRICELIST_VERSION');
+		$manufacturer = filter_var($data['manufacturerid'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		if(!$manufacturer || !isset($this->manufacturers()[$manufacturer])) throw new DomainException('ITEMS_PRICELIST_MANUFACTURER');
+		$date = is_string($data['pricedate'] ?? null) ? DateTime::createFromFormat('!Y-m-d', $data['pricedate']) : false;
+		if(!$date || $date->format('Y-m-d') !== $data['pricedate']) throw new DomainException('ITEMS_PRICELIST_DATE');
+		if(!is_string($data['currency'] ?? null) || !in_array($data['currency'], $this->currencies(), true)) throw new DomainException('ITEMS_PRICELIST_CURRENCY');
+		$unit = filter_var($data['priceunit'] ?? null, FILTER_VALIDATE_INT);
+		if(!in_array($unit, self::UNITS, true)) throw new DomainException('ITEMS_PRICELIST_UNIT');
+		return ['title' => $title, 'manufacturerid' => $manufacturer, 'version' => $version === '' ? null : $version, 'pricedate' => $data['pricedate'], 'currency' => $data['currency'], 'priceunit' => $unit];
+	}
+
+	// The preview of a list: nothing is written. Unreadable rows block the list; rows that name no item, several items or
+	// conflicting items are only reported and never taken.
+	public function preview(array $rows, array $header, string $sha256, array $errors = []): array
+	{
+		$this->require('edit');
+		return $this->plan($rows, $header, $sha256, $errors, '');
+	}
+
+	// Writes the reviewed list in one transaction, after the same plan under the tenant's import lock matched the preview.
+	public function save(array $rows, array $header, string $sha256, string $filename, string $fingerprint): array
+	{
+		$this->require('edit');
+		return Items_Service_CsvImport::transaction($this->db, $this->clientId, ['client', 'item', 'itemalias', 'pricelist', 'itemprice'], function() use ($rows, $header, $sha256, $filename, $fingerprint) {
+			$this->db->fetchOne('SELECT id FROM client WHERE id = ? FOR UPDATE', [$this->clientId]);
+			$plan = $this->plan($rows, $header, $sha256, [], ' FOR UPDATE');
+			if(!hash_equals($plan['fingerprint'], $fingerprint)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
+			if(!$plan['prices']) throw new InvalidArgumentException('ITEMS_PRICELIST_NOTHING');
+			$now = date('Y-m-d H:i:s');
+			$user = (int)((array)Zend_Registry::get('User'))['id'];
+			$this->db->insert('pricelist', $header + ['clientid' => $this->clientId, 'filename' => mb_substr($filename, 0, self::LENGTH), 'sha256' => $sha256, 'state' => 'active', 'created' => $now, 'createdby' => $user]);
+			$list = (int)$this->db->lastInsertId();
+			foreach($plan['prices'] as $price) $this->db->insert('itemprice', ['clientid' => $this->clientId, 'itemid' => $price['itemid'], 'type' => self::TYPE, 'amount' => $price['amount'],
+				'currency' => $header['currency'], 'priceunit' => $header['priceunit'], 'validfrom' => $header['pricedate'], 'pricelistid' => $list, 'created' => $now, 'createdby' => $user]);
+			return ['pricelistid' => $list] + $plan['summary'];
+		});
+	}
+
+	// Withdraws the latest active list of its manufacturer while no later list priced one of its items; its prices stay as
+	// history and the previous prices apply again.
+	public function withdraw(int $id): void
+	{
+		$this->require('edit');
+		Items_Service_CsvImport::transaction($this->db, $this->clientId, ['client', 'pricelist', 'itemprice'], function() use ($id) {
+			$this->db->fetchOne('SELECT id FROM client WHERE id = ? FOR UPDATE', [$this->clientId]);
+			$list = $this->db->fetchRow("SELECT id, manufacturerid FROM pricelist WHERE clientid = ? AND id = ? AND state = 'active' AND deleted = 0 FOR UPDATE", [$this->clientId, $id]);
+			if(!$list) throw new DomainException('ITEMS_PRICELIST_NOT_FOUND');
+			$later = $this->db->fetchOne("SELECT id FROM pricelist WHERE clientid = ? AND manufacturerid <=> ? AND id > ? AND state = 'active' AND deleted = 0 LIMIT 1 FOR UPDATE", [$this->clientId, $list['manufacturerid'], $id])
+				?: $this->db->fetchOne("SELECT b.id FROM itemprice a JOIN itemprice b ON b.clientid = a.clientid AND b.itemid = a.itemid AND b.type = a.type AND b.pricelistid > a.pricelistid"
+					." JOIN pricelist l ON l.clientid = b.clientid AND l.id = b.pricelistid AND l.state = 'active' AND l.deleted = 0 WHERE a.clientid = ? AND a.pricelistid = ? AND b.deleted = 0 LIMIT 1 FOR UPDATE", [$this->clientId, $id]);
+			if($later) throw new DomainException('ITEMS_PRICELIST_LATER');
+			$this->db->update('pricelist', ['state' => 'withdrawn', 'modified' => date('Y-m-d H:i:s'), 'modifiedby' => (int)((array)Zend_Registry::get('User'))['id']], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+			return [];
+		});
+	}
+
+	// The latest lists of the tenant with their manufacturer, number of prices and whether they may be withdrawn now.
+	public function lists(int $limit = 20): array
+	{
+		$this->require('view');
+		$lists = $this->db->fetchAll("SELECT l.id, l.title, l.version, l.pricedate, l.currency, l.priceunit, l.filename, l.state, l.created, l.manufacturerid, m.name AS manufacturer,"
+			." (SELECT COUNT(*) FROM itemprice p WHERE p.clientid = l.clientid AND p.pricelistid = l.id AND p.deleted = 0) AS prices"
+			." FROM pricelist l LEFT JOIN manufacturer m ON m.id = l.manufacturerid AND m.clientid = l.clientid WHERE l.clientid = ? AND l.deleted = 0 ORDER BY l.id DESC LIMIT ".max(1, $limit), [$this->clientId]);
+		$latest = [];
+		foreach($lists as &$list) {
+			$key = (string)$list['manufacturerid'];
+			$list['withdrawable'] = $list['state'] === 'active' && !isset($latest[$key]) && !$this->db->fetchOne("SELECT b.id FROM itemprice a JOIN itemprice b ON b.clientid = a.clientid AND b.itemid = a.itemid AND b.type = a.type AND b.pricelistid > a.pricelistid"
+				." JOIN pricelist l ON l.clientid = b.clientid AND l.id = b.pricelistid AND l.state = 'active' AND l.deleted = 0 WHERE a.clientid = ? AND a.pricelistid = ? AND b.deleted = 0 LIMIT 1", [$this->clientId, $list['id']]);
+			if($list['state'] === 'active') $latest[$key] = true;
+		}
+		return $lists;
+	}
+
+	private function plan(array $rows, array $header, string $sha256, array $errors, string $lock): array
+	{
+		$validation = new Items_Service_ImportValidation();
+		$validation->setRows($rows);
+		foreach($errors as $error) $validation->add(['_line' => $error['line']], (string)$error['field'], $error['reason'], array_intersect_key($error, ['cell' => true, 'function' => true]));
+		$entries = []; $empty = 0;
+		foreach($rows as $row) {
+			$validation->resources();
+			if(!empty($row['_invalid'])) continue;
+			$entry = ['line' => (int)$row['_line']];
+			foreach(['sku', 'manufacturersku', 'gtin', 'listprice'] as $field) {
+				$entry[$field] = trim((string)($row[$field] ?? ''));
+				if(mb_strlen($entry[$field]) > self::LENGTH) $validation->add($row, $field, 'text');
+			}
+			if($entry['sku'] === '' && $entry['manufacturersku'] === '') { $validation->add($row, 'manufacturersku', 'required'); continue; }
+			// A row without a price states no price: it gives no list price, never 0.
+			if($entry['listprice'] === '') { $empty++; continue; }
+			$amount = $validation->capture($row, 'listprice', static fn() => Items_Service_CsvImport::decimal($entry['listprice'], $entry['line'], 'listprice'));
+			if($amount === null) continue;
+			if(str_starts_with($amount, '-') && (float)$amount != 0) { $validation->add($row, 'listprice', 'price_negative'); continue; }
+			$entry['amount'] = self::amount($amount);
+			$entries[] = $entry;
+		}
+		$validation->finish();
+		[$items, $bySku, $byNumber] = $this->candidates($entries, (int)$header['manufacturerid'], $lock);
+		$previous = $this->current(array_keys($items), $lock !== '');
+		$prices = []; $taken = []; $conflicts = []; $missing = [];
+		$summary = ['rows' => count($entries) + $empty, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'missing' => 0, 'conflicts' => 0, 'empty' => $empty, 'deviations' => 0, 'zero' => 0, 'currency' => 0];
+		foreach($entries as $entry) {
+			$skuHits = $entry['sku'] === '' ? [] : ($bySku[mb_strtolower($entry['sku'])] ?? []);
+			$numberHits = $entry['manufacturersku'] === '' ? [] : ($byNumber[mb_strtolower($entry['manufacturersku'])] ?? []);
+			$identifier = $entry['sku'] !== '' ? $entry['sku'] : $entry['manufacturersku'];
+			$hits = $skuHits ?: $numberHits;
+			$reason = null;
+			if(count($hits) > 1) $reason = 'ambiguous';
+			elseif(!$hits) { $summary['missing']++; if(count($missing) < self::SHOWN) $missing[] = ['line' => $entry['line'], 'identifier' => $identifier]; continue; }
+			else {
+				$item = $items[$hits[0]];
+				if($skuHits && $numberHits && !in_array($hits[0], $numberHits, true)) $reason = 'identity';
+				elseif((int)$item['manufacturerid'] > 0 && (int)$item['manufacturerid'] !== (int)$header['manufacturerid']) $reason = 'manufacturer';
+				elseif($entry['gtin'] !== '' && trim((string)$item['gtin']) !== '' && ltrim($entry['gtin'], '0') !== ltrim(trim((string)$item['gtin']), '0')) $reason = 'gtin';
+			}
+			if($reason !== null) { $summary['conflicts']++; if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $entry['line'], 'identifier' => $identifier, 'reason' => $reason]; continue; }
+			$id = $hits[0];
+			if(isset($taken[$id])) { $validation->add(['_line' => $entry['line'], 'sku' => $identifier], $entry['sku'] !== '' ? 'sku' : 'manufacturersku', 'duplicate_identity', ['line' => (string)$taken[$id]]); continue; }
+			$taken[$id] = $entry['line'];
+			$old = $previous[$id] ?? null;
+			$state = !$old ? 'new' : ($old['amount'] === $entry['amount'] && $old['currency'] === $header['currency'] && (int)$old['priceunit'] === $header['priceunit'] ? 'unchanged' : 'changed');
+			$deviation = $old && $old['currency'] === $header['currency'] && (float)$old['amount'] > 0 && abs($entry['amount'] / $header['priceunit'] - $old['amount'] / $old['priceunit']) > self::DEVIATION * $old['amount'] / $old['priceunit'];
+			$price = ['line' => $entry['line'], 'itemid' => $id, 'sku' => $item['sku'], 'title' => $item['title'], 'amount' => $entry['amount'], 'state' => $state, 'previous' => $old,
+				'deviation' => $deviation, 'zero' => (float)$entry['amount'] == 0, 'currency' => (string)$item['currency'] !== '' && $item['currency'] !== $header['currency']];
+			$summary[$state]++;
+			foreach(['deviation' => 'deviations', 'zero' => 'zero', 'currency' => 'currency'] as $flag => $key) if($price[$flag]) $summary[$key]++;
+			$prices[] = $price;
+		}
+		$validation->finish();
+		// Items of the manufacturer the list does not name are only counted: their status stays as it is.
+		$named = count(array_filter($prices, static fn($price) => (int)$items[$price['itemid']]['manufacturerid'] === (int)$header['manufacturerid']));
+		$summary['unlisted'] = max(0, (int)$this->db->fetchOne('SELECT COUNT(*) FROM item WHERE clientid = ? AND manufacturerid = ? AND deleted = 0', [$this->clientId, $header['manufacturerid']]) - $named);
+		$summary['known'] = (bool)$this->db->fetchOne("SELECT id FROM pricelist WHERE clientid = ? AND sha256 = ? AND state = 'active' AND deleted = 0 LIMIT 1", [$this->clientId, $sha256]);
+		ksort($items);
+		ksort($previous);
+		$fingerprint = hash('sha256', json_encode([$sha256, $header, $prices, $conflicts, $summary, $items, $previous, $bySku, $byNumber], JSON_THROW_ON_ERROR));
+		$shown = array_slice(array_values(array_filter($prices, static fn($price) => $price['state'] !== 'unchanged' || $price['zero'] || $price['currency'])), 0, self::SHOWN);
+		return ['summary' => $summary, 'prices' => $prices, 'shown' => $shown, 'conflicts' => $conflicts, 'missing' => $missing, 'fingerprint' => $fingerprint];
+	}
+
+	// Items of the tenant a row may name: by item number, or by the list manufacturer's current or former manufacturer number.
+	private function candidates(array $entries, int $manufacturer, string $lock): array
+	{
+		$items = []; $bySku = []; $byNumber = [];
+		$columns = 'i.id, i.sku, i.title, i.manufacturerid, i.manufacturersku, i.gtin, i.currency';
+		foreach(['sku', 'manufacturersku'] as $field) {
+			$values = array_values(array_unique(array_filter(array_column($entries, $field), 'strlen')));
+			foreach(array_chunk($values, self::CHUNK) as $chunk) {
+				$found = $field === 'sku'
+					? $this->db->fetchAll($this->db->quoteInto('SELECT '.$columns.', i.sku AS hit FROM item i WHERE i.clientid = '.$this->clientId.' AND i.deleted = 0 AND i.sku IN (?)', $chunk).$lock)
+					: array_merge($this->db->fetchAll($this->db->quoteInto('SELECT '.$columns.', i.manufacturersku AS hit FROM item i WHERE i.clientid = '.$this->clientId.' AND i.deleted = 0 AND i.manufacturerid = '.$manufacturer.' AND i.manufacturersku IN (?)', $chunk).$lock),
+						$this->db->fetchAll($this->db->quoteInto('SELECT '.$columns.', a.value AS hit FROM itemalias a JOIN item i ON i.clientid = a.clientid AND i.id = a.itemid AND i.deleted = 0 WHERE a.clientid = '.$this->clientId." AND a.deleted = 0 AND a.type = 'manufacturersku' AND i.manufacturerid = ".$manufacturer.' AND a.value IN (?)', $chunk).$lock));
+				foreach($found as $row) {
+					$key = mb_strtolower(trim($row['hit']));
+					unset($row['hit']);
+					$id = (int)$row['id'];
+					$items[$id] = $row;
+					if($field === 'sku') $bySku[$key][] = $id; else $byNumber[$key][] = $id;
+				}
+			}
+		}
+		foreach([&$bySku, &$byNumber] as &$map) foreach($map as &$ids) { $ids = array_values(array_unique($ids)); sort($ids); }
+		unset($map, $ids);
+		ksort($bySku);
+		ksort($byNumber);
+		return [$items, $bySku, $byNumber];
+	}
+
+	// The latest list price of each item from an active list (or without a list), whatever its date.
+	// The current list prices of the given items (itemid => price): per item the latest price of an active list of the
+	// tenant. An item without one has no list price, never 0. Every reader of list prices asks here; a withdrawn list
+	// brings back the previous list's price. $lock reads for update inside the import transaction.
+	public function current(array $ids, bool $lock = false): array
+	{
+		$this->require('view');
+		$current = [];
+		foreach(array_chunk(array_values(array_unique(array_map('intval', $ids))), self::CHUNK) as $chunk) {
+			$rows = $this->db->fetchAll($this->db->quoteInto("SELECT p.itemid, p.amount, p.currency, p.priceunit, p.validfrom, p.pricelistid FROM itemprice p JOIN pricelist l ON l.clientid = p.clientid AND l.id = p.pricelistid"
+				." WHERE p.clientid = ".$this->clientId." AND p.type = '".self::TYPE."' AND p.deleted = 0 AND l.state = 'active' AND l.deleted = 0 AND p.itemid IN (?) ORDER BY p.itemid, p.validfrom DESC, p.id DESC", $chunk).($lock ? ' FOR UPDATE' : ''));
+			foreach($rows as $row) $current[(int)$row['itemid']] ??= ['amount' => $row['amount'], 'currency' => $row['currency'], 'priceunit' => (int)$row['priceunit'], 'validfrom' => $row['validfrom'], 'pricelistid' => (int)$row['pricelistid']];
+		}
+		return $current;
+	}
+
+	// A checked decimal with four places, as stored (12.5 becomes 12.5000).
+	private static function amount(string $value): string
+	{
+		[$integer, $fraction] = explode('.', ltrim($value, '+-').'.');
+		return (ltrim($integer, '0') ?: '0').'.'.str_pad($fraction, 4, '0');
+	}
+
+	private static function text($value): ?string
+	{
+		if(!is_string($value) || !mb_check_encoding($value, 'UTF-8') || preg_match('/[\x00-\x1f\x7f]/', $value)) return null;
+		$value = trim($value);
+		return mb_strlen($value) > self::LENGTH ? null : $value;
+	}
+
+	private function require(string $permission): void
+	{
+		if(!self::allowed($permission)) throw new DomainException('MESSAGES_ACCESS_DENIED');
+	}
+}

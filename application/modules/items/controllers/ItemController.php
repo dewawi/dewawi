@@ -603,8 +603,17 @@ class Items_ItemController extends DEEC_Controller_Action
 	public function importAction()
 	{
 		if((new Items_Service_ImportReport($this))->download()) return;
-		$excel = $this->getRequest()->getQuery('format') === 'excel';
+		$format = $this->getRequest()->getQuery('format');
+		// Manufacturer price lists also need the edit right for purchase prices.
+		if($format === 'pricelist') {
+			(new Items_Service_PriceListPage($this))->run();
+			$this->view->messages = $this->_flashMessenger->getMessages();
+			return;
+		}
+		$excel = $format === 'excel';
 		(new Items_Service_ImportPage($this, $excel ? null : 'item'))->run();
+		// After a failed import (possibly of the database) the page shows only the error, without further lookups.
+		$this->view->priceListLink = $this->view->importError !== 'ITEMS_EXCEL_FAILED' && Items_Service_PriceList::allowed();
 		// The Excel page also offers the export in the same format to anyone who may view items.
 		$this->view->exportCategories = $excel && (new DEEC_Permission($this->_user))->hasPermission('items', 'item', 'view') ? (new Application_Model_DbTable_Category())->getSelectOptions('item') : null;
 		$this->view->messages = $this->_flashMessenger->getMessages();

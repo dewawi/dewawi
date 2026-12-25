@@ -22,20 +22,21 @@ class Items_Service_WorkbookUpload
 		unset($this->session->preview);
 	}
 
-	public function read(array $mapping = [], ?callable $known = null): array
+	// $excel reads the areas of another import than the product import.
+	public function read(array $mapping = [], ?callable $known = null, ?Items_Service_ExcelImport $excel = null): array
 	{
 		$upload = $this->session->upload;
 		if(!$upload || !hash_equals($upload['sha256'], hash('sha256', $upload['bytes']))) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
 		// A CSV file is the area's only worksheet; the posted selection never applies to it.
-		if($upload['extension'] === 'csv') return Items_Service_CsvImport::workbook($upload['bytes'], $upload['name'], $upload['separator'], $upload['enclosure'], $upload['area'], $known);
+		if($upload['extension'] === 'csv') return Items_Service_CsvImport::workbook($upload['bytes'], $upload['name'], $upload['separator'], $upload['enclosure'], $upload['area'], $known, $excel);
 		$path = tempnam(sys_get_temp_dir(), 'dewawi-workbook-');
 		if($path === false) throw new RuntimeException('Could not create workbook temporary file');
 		try {
 			chmod($path, 0600);
 			if(file_put_contents($path, $upload['bytes']) !== strlen($upload['bytes'])) throw new RuntimeException('Could not write workbook temporary file');
 			// A product data CSV-ZIP has fixed sheets; the posted selection never applies to it.
-			if($upload['extension'] === 'zip') return (new Items_Service_ProductArchive())->read($path, $known);
-			return (new Items_Service_ExcelImport())->read($path, $upload['extension'], $mapping, $known);
+			if($upload['extension'] === 'zip' && !$excel) return (new Items_Service_ProductArchive())->read($path, $known);
+			return ($excel ?? new Items_Service_ExcelImport())->read($path, $upload['extension'], $mapping, $known);
 		} finally { unlink($path); }
 	}
 
@@ -49,6 +50,13 @@ class Items_Service_WorkbookUpload
 		$preview = $this->session->preview;
 		if(!$this->session->upload || !$preview || !hash_equals($preview['nonce'], $nonce)) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
 		return $preview;
+	}
+
+	// The stored upload without its bytes: name, SHA-256 of the file and what the page stored with it.
+	public function source(): array
+	{
+		if(!$this->session->upload) throw new InvalidArgumentException('ITEMS_EXCEL_EXPIRED');
+		return array_diff_key($this->session->upload, ['bytes' => true]);
 	}
 
 	public function nonce(): string { return $this->session->preview['nonce'] ?? ''; }

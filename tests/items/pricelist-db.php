@@ -1,0 +1,271 @@
+<?php
+
+// Run with: python3 tests/items/pricelist-db.py (isolated MariaDB only).
+// Items_Service_PriceList: manufacturer price lists with rights, header checks, matching, preview, saving under the import
+// lock, fingerprint, withdrawal and tenant isolation.
+if(PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+if(!isset($argv[1]) || !str_starts_with($argv[1], '/tmp/dewawi-pricelist-db-')) {
+	echo "SKIP: start the isolated database with python3 tests/items/pricelist-db.py\n";
+	exit;
+}
+
+error_reporting(E_ALL & ~E_DEPRECATED);
+$root = dirname(__DIR__, 2);
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+require_once $root . '/vendor/autoload.php';
+
+spl_autoload_register(static function(string $class) use ($root): void {
+	if($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) {
+		require_once $path;
+		return;
+	}
+	$parts = explode('_', $class);
+	if(count($parts) < 3) return;
+	$module = array_shift($parts);
+	$base = $module === 'Application' ? '/application/' : '/application/modules/' . strtolower($module) . '/';
+	$path = $root . $base . strtolower(array_shift($parts)) . 's/' . implode('/', $parts) . '.php';
+	if(is_file($path)) require_once $path;
+});
+$checks = 0;
+function check(bool $condition, string $message): void
+{
+	global $checks;
+	if(!$condition) throw new RuntimeException($message);
+	$checks++;
+}
+function refused(callable $call, string $class, string $message): bool
+{
+	try {
+		$call();
+	} catch(Throwable $error) {
+		return $error instanceof $class && $error->getMessage() === $message;
+	}
+	return false;
+}
+// The reasons of a refused list: [line, field, reason] of each error.
+function reasons(callable $call): array
+{
+	try {
+		$call();
+	} catch(Items_Service_ImportValidation $error) {
+		return array_map(static fn($e) => [$e['record'], $e['field'], $e['reason']], $error->report()['errors']);
+	}
+	return [];
+}
+
+$socket = $argv[1];
+$bootstrap = new PDO('mysql:unix_socket=' . $socket, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$bootstrap->exec('CREATE DATABASE dewawi_pricelist_test');
+$bootstrap = null;
+$config = ['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '', 'dbname' => 'dewawi_pricelist_test', 'charset' => 'utf8mb4'];
+$adapter = new Zend_Db_Adapter_Pdo_Mysql($config);
+$schema = file_get_contents($root . '/install/config/structure.sql');
+foreach(['client', 'item', 'permission', 'itemalias', 'manufacturer', 'currency', 'pricelist', 'itemprice'] as $table) {
+	if(!preg_match('/CREATE TABLE IF NOT EXISTS `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)
+		&& !preg_match('/CREATE TABLE `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
+	$adapter->query($match[0]);
+}
+Zend_Db_Table::setDefaultAdapter($adapter);
+foreach([7, 8, 9] as $id) $adapter->insert('client', ['id' => $id, 'parentid' => $id === 9 ? 7 : 0]);
+$tenant = static function(int $client = 7, int $user = 42): void {
+	Zend_Registry::set('Client', ['id' => $client, 'parentid' => $client === 9 ? 7 : 0, 'modules' => $client === 9 ? ['items' => 7] : []]);
+	Zend_Registry::set('User', ['id' => $user, 'clientid' => $client]);
+};
+$tenant();
+$adapter->insert('manufacturer', ['id' => 3, 'name' => 'Kälte AG', 'clientid' => 7]);
+$adapter->insert('manufacturer', ['id' => 4, 'name' => 'Andere GmbH', 'clientid' => 7]);
+$adapter->insert('manufacturer', ['id' => 5, 'name' => 'Gelöscht', 'clientid' => 7, 'deleted' => 1]);
+$adapter->insert('manufacturer', ['id' => 9, 'name' => 'Fremd', 'clientid' => 8]);
+foreach([['EUR', 7, 1], ['CHF', 7, 2], ['USD', 8, 1], ['GBP', 9, 1]] as [$code, $client, $ordering]) $adapter->insert('currency', ['code' => $code, 'name' => $code, 'symbol' => $code, 'ordering' => $ordering, 'clientid' => $client]);
+$item = static function(int $id, array $values = []) use ($adapter): void {
+	$adapter->insert('item', $values + ['id' => $id, 'sku' => 'A-' . $id, 'title' => 'Artikel ' . $id, 'catid' => 0, 'parentid' => 0, 'shopid' => 0, 'clientid' => 7, 'manufacturerid' => 3, 'manufacturersku' => 'M-' . $id,
+		'currency' => 'EUR', 'cost' => 11.5, 'price' => 99, 'lifecycle' => 'active']);
+};
+$item(1, ['gtin' => '4006381333931']);
+$item(2);
+$item(3, ['manufacturerid' => 4, 'manufacturersku' => 'M-1']); // the same number at another manufacturer
+$item(4, ['currency' => 'CHF']);
+$item(5, ['manufacturersku' => 'DUP']);
+$item(6, ['manufacturersku' => 'DUP']);
+$item(7, ['deleted' => 1]);
+$item(8, ['clientid' => 8, 'manufacturerid' => 9]);
+$item(9);
+$item(10, ['gtin' => '4006381333931']);
+$item(11, ['manufacturerid' => 0, 'manufacturersku' => '']);
+$item(12, ['clientid' => 9, 'manufacturerid' => 0]);
+$adapter->insert('itemalias', ['clientid' => 7, 'itemid' => 2, 'type' => 'manufacturersku', 'value' => 'OLD-2', 'created' => '2026-12-01 08:00:00']);
+$adapter->insert('itemalias', ['clientid' => 7, 'itemid' => 9, 'type' => 'manufacturersku', 'value' => 'GONE-9', 'created' => '2026-12-01 08:00:00', 'deleted' => 1]);
+$itemState = static fn(): array => $adapter->fetchAll('SELECT * FROM item ORDER BY id');
+$items = $itemState();
+$permission = static function(array $items) use ($adapter): void {
+	$adapter->delete('permission', 'userid = 42');
+	$adapter->insert('permission', ['userid' => 42, 'items' => json_encode($items), 'clientid' => 7]);
+};
+
+$csv = static fn(array $lines): string => implode("\r\n", $lines) . "\r\n";
+$read = static function(string $bytes, string $name = 'liste.csv'): array {
+	$reader = Items_Service_PriceList::reader();
+	$workbook = Items_Service_CsvImport::workbook($bytes, $name, ';', '"', 'pricelist', [Items_Service_PriceList::class, 'known'], $reader);
+	$sheet = $reader->mapping($workbook)['pricelist'];
+	return [$reader->rows($workbook, ['pricelist' => $sheet])['pricelist'], $workbook['sheets'][$sheet]['errors'], $workbook['warnings']];
+};
+$header = ['title' => 'Preisliste 2027', 'manufacturerid' => '3', 'version' => 'V1', 'pricedate' => '2027-01-01', 'currency' => 'EUR', 'priceunit' => '1', 'basis' => 'net'];
+
+// Without the edit right for purchase prices, or with it but without the edit right for items, nothing is read or written.
+// Permissions without their own entry for purchase prices keep following the item rights.
+$prices = new Items_Service_PriceList();
+foreach([['item' => ['view', 'edit'], 'purchaseprice' => []], ['item' => ['view', 'edit'], 'purchaseprice' => ['view']], ['item' => ['view'], 'purchaseprice' => ['view', 'edit']]] as $rights) {
+	$permission($rights);
+	foreach([fn() => $prices->header($header), fn() => $prices->manufacturers(), fn() => $prices->preview([], [], ''), fn() => $prices->save([], [], '', '', ''), fn() => $prices->withdraw(1)] as $call)
+		check(refused($call, DomainException::class, 'MESSAGES_ACCESS_DENIED'), 'Price list allowed with ' . json_encode($rights));
+}
+$permission(['item' => ['view'], 'purchaseprice' => ['view']]);
+check($prices->lists() === [] && $prices->current([1]) === [], 'Lists hidden from the view right for purchase prices');
+$permission(['item' => ['view'], 'purchaseprice' => []]);
+check(refused(fn() => $prices->lists(), DomainException::class, 'MESSAGES_ACCESS_DENIED') && refused(fn() => $prices->current([1]), DomainException::class, 'MESSAGES_ACCESS_DENIED'), 'Lists shown without the right for purchase prices');
+$permission(['item' => ['view', 'edit'], 'purchaseprice' => ['view', 'edit']]);
+
+// The header: a gross list is refused, every value is checked against the tenant; manufacturers and currencies are its own.
+check($prices->manufacturers() === [4 => 'Andere GmbH', 3 => 'Kälte AG'], 'Manufacturers ' . json_encode($prices->manufacturers()));
+check($prices->currencies() === ['EUR', 'CHF'], 'Currencies ' . json_encode($prices->currencies()));
+check($prices->header($header) === ['title' => 'Preisliste 2027', 'manufacturerid' => 3, 'version' => 'V1', 'pricedate' => '2027-01-01', 'currency' => 'EUR', 'priceunit' => 1], 'Header ' . json_encode($prices->header($header)));
+check($prices->header(['version' => ' ', 'title' => ' Liste '] + $header)['version'] === null, 'Empty version stored');
+foreach([
+	[['basis' => 'gross'], 'ITEMS_PRICELIST_GROSS'], [['basis' => 'other'], 'ITEMS_PRICELIST_GROSS'],
+	[['title' => ' '], 'ITEMS_PRICELIST_TITLE'], [['title' => "Liste\x01"], 'ITEMS_PRICELIST_TITLE'], [['title' => str_repeat('ä', 256)], 'ITEMS_PRICELIST_TITLE'], [['title' => ['x']], 'ITEMS_PRICELIST_TITLE'],
+	[['version' => str_repeat('v', 65)], 'ITEMS_PRICELIST_VERSION'],
+	[['manufacturerid' => '9'], 'ITEMS_PRICELIST_MANUFACTURER'], [['manufacturerid' => '5'], 'ITEMS_PRICELIST_MANUFACTURER'], [['manufacturerid' => '3x'], 'ITEMS_PRICELIST_MANUFACTURER'], [['manufacturerid' => ''], 'ITEMS_PRICELIST_MANUFACTURER'],
+	[['pricedate' => '2027-02-30'], 'ITEMS_PRICELIST_DATE'], [['pricedate' => '01.01.2027'], 'ITEMS_PRICELIST_DATE'], [['pricedate' => '2027-1-1'], 'ITEMS_PRICELIST_DATE'],
+	[['currency' => 'USD'], 'ITEMS_PRICELIST_CURRENCY'], [['currency' => 'eur'], 'ITEMS_PRICELIST_CURRENCY'],
+	[['priceunit' => '5'], 'ITEMS_PRICELIST_UNIT'], [['priceunit' => '1.0'], 'ITEMS_PRICELIST_UNIT'],
+] as [$change, $message]) check(refused(fn() => $prices->header($change + $header), DomainException::class, $message), 'Header accepted ' . json_encode($change));
+$header = $prices->header($header);
+
+// Unreadable rows block the list before any item is read: negative, unreadable or over-precise prices, rows without number.
+foreach([
+	[['manufacturersku;listprice', 'M-1;-1'], [[2, 'listprice', 'price_negative']]],
+	[['manufacturersku;listprice', 'M-1;1.234,50'], [[2, 'listprice', 'decimal_thousands']]],
+	[['manufacturersku;listprice', 'M-1;1,23456'], [[2, 'listprice', 'decimal']]],
+	[['manufacturersku;listprice', 'M-1;12 EUR'], [[2, 'listprice', 'decimal_currency']]],
+	[['manufacturersku;sku;listprice', ';;5'], [[2, 'manufacturersku', 'required']]],
+	[['manufacturersku;sku;listprice', 'M-1;;5', ';a-1;6'], [[3, 'sku', 'duplicate_identity']]],
+] as [$lines, $expected]) {
+	[$rows, $errors] = $read($csv($lines));
+	check(reasons(fn() => $prices->preview($rows, $header, str_repeat('a', 64), $errors)) === $expected, 'Refused rows ' . json_encode([$lines, reasons(fn() => $prices->preview($rows, $header, str_repeat('a', 64), $errors))]));
+}
+check(refused(fn() => $read($csv(['manufacturersku;price', 'M-1;5'])), Items_Service_ImportValidation::class, 'CSV validation incomplete (header): CSV row 1: missing_column listprice'), 'A list without listprice column');
+
+// The preview names new prices and reports rows without item, with conflicts or without price; it writes nothing.
+$file = $csv(['manufacturersku;sku;gtin;listprice;title;rabatt', 'M-1;;4006381333931;100,00;Kühler;', ' old-2 ;;;50.5;;', 'M-4;;;20;;', 'DUP;;;10;;', 'M-7;;;10;;', 'M-8;;;10;;', ';A-3;;30;;',
+	'M-2;A-1;;40;;', 'M-10;;96385074;12;;', ';A-11;;0;;', 'M-12;;;;;', 'GONE-9;;;5;;', ';A-12;;5;;']);
+[$rows, $errors, $warnings] = $read($file);
+check(array_column($warnings, 'column') === ['rabatt'], 'Unknown column not reported ' . json_encode($warnings));
+$sha = hash('sha256', $file);
+$preview = $prices->preview($rows, $header, $sha, $errors);
+check($preview['summary'] === ['rows' => 13, 'new' => 4, 'changed' => 0, 'unchanged' => 0, 'missing' => 4, 'conflicts' => 4, 'empty' => 1, 'deviations' => 0, 'zero' => 1, 'currency' => 1, 'unlisted' => 4, 'known' => false], 'Summary ' . json_encode($preview['summary']));
+check(array_map(static fn($p) => [$p['line'], $p['itemid'], $p['amount'], $p['state'], $p['zero'], $p['currency']], $preview['prices']) === [[2, 1, '100.0000', 'new', false, false], [3, 2, '50.5000', 'new', false, false], [4, 4, '20.0000', 'new', false, true], [11, 11, '0.0000', 'new', true, false]], 'Prices ' . json_encode($preview['prices']));
+check($preview['conflicts'] === [['line' => 5, 'identifier' => 'DUP', 'reason' => 'ambiguous'], ['line' => 8, 'identifier' => 'A-3', 'reason' => 'manufacturer'], ['line' => 9, 'identifier' => 'A-1', 'reason' => 'identity'], ['line' => 10, 'identifier' => 'M-10', 'reason' => 'gtin']], 'Conflicts ' . json_encode($preview['conflicts']));
+check(array_column($preview['missing'], 'identifier') === ['M-7', 'M-8', 'GONE-9', 'A-12'], 'Missing ' . json_encode($preview['missing']));
+check(count($preview['shown']) === 4 && preg_match('/^[0-9a-f]{64}$/D', $preview['fingerprint']), 'Shown rows and fingerprint');
+check($adapter->fetchOne('SELECT COUNT(*) FROM pricelist') . $adapter->fetchOne('SELECT COUNT(*) FROM itemprice') === '00', 'The preview wrote');
+
+// A change of a matched item, its alias or its stored prices between preview and confirmation refuses the list unwritten.
+foreach([
+	[static fn() => $adapter->update('item', ['gtin' => '96385074'], 'id = 1'), static fn() => $adapter->update('item', ['gtin' => '4006381333931'], 'id = 1')],
+	[static fn() => $adapter->insert('itemalias', ['id' => 50, 'clientid' => 7, 'itemid' => 9, 'type' => 'manufacturersku', 'value' => 'M-7', 'created' => '2026-12-01 08:00:00']), static fn() => $adapter->delete('itemalias', 'id = 50')],
+	[static fn() => $adapter->update('item', ['manufacturerid' => 3], 'id = 11'), static fn() => $adapter->update('item', ['manufacturerid' => 0], 'id = 11')],
+] as [$change, $undo]) {
+	$change();
+	check(refused(fn() => $prices->save($rows, $header, $sha, 'liste.csv', $preview['fingerprint']), InvalidArgumentException::class, 'ITEMS_EXCEL_CHANGED'), 'A changed state was saved');
+	$undo();
+}
+check($adapter->fetchOne('SELECT COUNT(*) FROM pricelist') . $adapter->fetchOne('SELECT COUNT(*) FROM itemprice') === '00', 'A refused confirmation wrote');
+
+// The confirmed list stores the list and one price per matched item; nothing else of an item changes.
+$saved = $prices->save($rows, $header, $sha, 'liste.csv', $preview['fingerprint']);
+check($saved['pricelistid'] === 1 && $saved['new'] === 4, 'Saved ' . json_encode($saved));
+check($adapter->fetchRow('SELECT clientid, title, manufacturerid, contactid, version, pricedate, currency, priceunit, filename, sha256, state, createdby, deleted FROM pricelist')
+	=== ['clientid' => '7', 'title' => 'Preisliste 2027', 'manufacturerid' => '3', 'contactid' => null, 'version' => 'V1', 'pricedate' => '2027-01-01', 'currency' => 'EUR', 'priceunit' => '1', 'filename' => 'liste.csv', 'sha256' => $sha, 'state' => 'active', 'createdby' => '42', 'deleted' => '0'], 'Stored list');
+check($adapter->fetchAll('SELECT clientid, itemid, type, amount, currency, priceunit, validfrom, validuntil, pricelistid, createdby, deleted FROM itemprice ORDER BY id') === array_map(static fn($i, $a) =>
+	['clientid' => '7', 'itemid' => (string)$i, 'type' => 'listprice', 'amount' => $a, 'currency' => 'EUR', 'priceunit' => '1', 'validfrom' => '2027-01-01', 'validuntil' => null, 'pricelistid' => '1', 'createdby' => '42', 'deleted' => '0'], [1, 2, 4, 11], ['100.0000', '50.5000', '20.0000', '0.0000']), 'Stored prices');
+check($itemState() === $items, 'An item changed with its list price');
+
+// A later list compares with the stored prices: changed, unchanged and new; more than 10 % is marked, never refused.
+$file2 = $csv(['manufacturersku;listprice', 'M-1;120', 'M-2;50,50', 'M-9;7', 'M-4;21,5']);
+[$rows2, $errors2] = $read($file2);
+$header2 = $prices->header(['title' => 'Preisliste 2027 II', 'pricedate' => '2027-03-01', 'version' => ''] + $header + ['basis' => 'net']);
+$preview2 = $prices->preview($rows2, $header2, hash('sha256', $file2), $errors2);
+check(array_intersect_key($preview2['summary'], array_flip(['new', 'changed', 'unchanged', 'deviations', 'currency'])) === ['new' => 1, 'changed' => 2, 'unchanged' => 1, 'deviations' => 1, 'currency' => 1], 'Second summary ' . json_encode($preview2['summary']));
+check(array_map(static fn($p) => [$p['itemid'], $p['state'], $p['deviation'], $p['previous']['amount'] ?? null], $preview2['prices']) === [[1, 'changed', true, '100.0000'], [2, 'unchanged', false, '50.5000'], [9, 'new', false, null], [4, 'changed', false, '20.0000']], 'Second prices ' . json_encode($preview2['prices']));
+check(array_column($preview2['shown'], 'itemid') === [1, 9, 4], 'Unchanged prices shown');
+$prices->save($rows2, $header2, hash('sha256', $file2), 'liste-2.csv', $preview2['fingerprint']);
+check($adapter->fetchOne('SELECT COUNT(*) FROM itemprice WHERE pricelistid = 2') === '4', 'Unchanged prices not recorded with their list');
+check($prices->preview($rows, $header, $sha, $errors)['summary']['known'] === true, 'A known file not recognized');
+
+// Per unit and in another currency: prices are compared per piece and never converted.
+$file3 = $csv(['sku;listprice', 'A-1;1300']);
+[$rows3] = $read($file3);
+$preview3 = $prices->preview($rows3, ['priceunit' => 10] + $header2, hash('sha256', $file3));
+check($preview3['prices'][0]['state'] === 'changed' && $preview3['prices'][0]['deviation'] === false, 'Price per unit compared per piece ' . json_encode($preview3['prices']));
+$preview3 = $prices->preview($rows3, ['currency' => 'CHF'] + $header2, hash('sha256', $file3));
+check($preview3['prices'][0]['deviation'] === false && $preview3['prices'][0]['currency'] === true, 'Other currency compared ' . json_encode($preview3['prices']));
+
+// While another import holds the tenant's import lock, saving and withdrawing wait and then refuse; nothing changes.
+$other = new PDO('mysql:unix_socket=' . $socket . ';dbname=dewawi_pricelist_test', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$lock = Items_Service_CsvImport::lockName($adapter, 7);
+$other->query('SELECT GET_LOCK(' . $other->quote($lock) . ', 0)');
+check(refused(fn() => $prices->withdraw(2), RuntimeException::class, 'Another product import is running; please retry'), 'Withdrawn beside a running import');
+$other->query('SELECT RELEASE_LOCK(' . $other->quote($lock) . ')');
+check($adapter->fetchOne('SELECT GROUP_CONCAT(state ORDER BY id) FROM pricelist') === 'active,active', 'Lists changed beside a running import');
+
+// The withdrawal applies to the latest list of a manufacturer while no later list priced its items; it keeps the prices.
+$lists = $prices->lists();
+check(array_map(static fn($l) => [(int)$l['id'], $l['manufacturer'], (int)$l['prices'], $l['state'], $l['withdrawable']], $lists) === [[2, 'Kälte AG', 4, 'active', true], [1, 'Kälte AG', 4, 'active', false]], 'Lists ' . json_encode($lists));
+check(refused(fn() => $prices->withdraw(1), DomainException::class, 'ITEMS_PRICELIST_LATER'), 'An earlier list withdrawn');
+check(array_map(static fn($p) => [$p['amount'], $p['pricelistid']], $prices->current([1, 2, 4, 9, 99])) === [1 => ['120.0000', 2], 2 => ['50.5000', 2], 4 => ['21.5000', 2], 9 => ['7.0000', 2]], 'Current prices of two active lists ' . json_encode($prices->current([1, 2, 4, 9])));
+$prices->withdraw(2);
+// With the newer list withdrawn the older list's prices apply again; an item only the newer list priced has none.
+check(array_map(static fn($p) => [$p['amount'], $p['pricelistid']], $prices->current([1, 2, 4, 9])) === [1 => ['100.0000', 1], 2 => ['50.5000', 1], 4 => ['20.0000', 1]], 'Current prices after the withdrawal ' . json_encode($prices->current([1, 2, 4, 9])));
+check($adapter->fetchOne('SELECT CONCAT_WS(",", state, modifiedby) FROM pricelist WHERE id = 2') === 'withdrawn,42' && $adapter->fetchOne('SELECT COUNT(*) FROM itemprice WHERE pricelistid = 2 AND deleted = 0') === '4', 'Withdrawn list');
+check(refused(fn() => $prices->withdraw(2), DomainException::class, 'ITEMS_PRICELIST_NOT_FOUND') && refused(fn() => $prices->withdraw(99), DomainException::class, 'ITEMS_PRICELIST_NOT_FOUND'), 'A withdrawn or unknown list withdrawn');
+check(array_column($prices->preview($rows2, $header2, hash('sha256', $file2), $errors2)['prices'], 'previous', 'itemid')[1]['amount'] === '100.0000', 'The previous price does not apply again');
+// The page offered the withdrawal, then a later list of another manufacturer priced one of its items: refused under the lock.
+check($prices->lists()[1]['withdrawable'] === true, 'List 1 not withdrawable after list 2 was withdrawn');
+$adapter->insert('pricelist', ['id' => 3, 'clientid' => 7, 'title' => 'Andere', 'manufacturerid' => 4, 'pricedate' => '2027-04-01', 'currency' => 'EUR', 'sha256' => str_repeat('c', 64), 'created' => '2027-04-01 08:00:00']);
+$adapter->insert('itemprice', ['clientid' => 7, 'itemid' => 11, 'type' => 'listprice', 'amount' => 1, 'currency' => 'EUR', 'pricelistid' => 3, 'created' => '2027-04-01 08:00:00']);
+check(refused(fn() => $prices->withdraw(1), DomainException::class, 'ITEMS_PRICELIST_LATER'), 'A list with later prices withdrawn');
+$adapter->delete('itemprice', 'pricelistid = 3');
+$adapter->delete('pricelist', 'id = 3');
+// Without an active list an item has no list price, never 0.
+$prices->withdraw(1);
+check($prices->current([1, 2, 4, 9]) === [], 'Current prices without an active list');
+check(array_map(static fn($p) => [$p['itemid'], $p['state'], $p['previous']], $prices->preview($rows2, $header2, hash('sha256', $file2), $errors2)['prices']) === [[1, 'new', null], [2, 'new', null], [9, 'new', null], [4, 'new', null]], 'A withdrawn list still prices its items');
+
+// Tenants: a child tenant and a foreign tenant see and price only their own items and lists.
+$tenant(9);
+$child = new Items_Service_PriceList();
+check($child->manufacturers() === [] && $child->currencies() === ['GBP'] && $child->lists() === [], 'Child tenant sees the parent tenant');
+check(refused(fn() => $child->header($header), DomainException::class, 'ITEMS_PRICELIST_MANUFACTURER') && refused(fn() => $child->withdraw(1), DomainException::class, 'ITEMS_PRICELIST_NOT_FOUND'), 'Child tenant used a list of the parent tenant');
+$adapter->insert('manufacturer', ['id' => 20, 'name' => 'Kind', 'clientid' => 9]);
+$childHeader = $child->header(['manufacturerid' => 20, 'currency' => 'GBP'] + $header + ['basis' => 'net']);
+check(array_column($child->preview($rows, $childHeader, $sha, $errors)['prices'], 'itemid') === [12], 'Child tenant priced foreign items');
+$tenant(8);
+check(array_column((new Items_Service_PriceList())->preview($rows, ['manufacturerid' => 9] + $header, $sha, $errors)['prices'], 'itemid') === [8], 'Foreign tenant priced items of tenant 7');
+$tenant();
+
+// An Excel workbook: the price sheet is found by its listprice column beside a cover sheet.
+$book = new PhpOffice\PhpSpreadsheet\Spreadsheet();
+$book->getActiveSheet()->setTitle('Deckblatt')->fromArray([['Kälte AG'], ['Preisliste 2027']]);
+$book->createSheet()->setTitle('Tabelle2')->fromArray([['Hinweis'], ['manufacturersku', 'listprice'], ['M-1', 101.25], ['M-9', '=3+4']]);
+$path = tempnam(sys_get_temp_dir(), 'dewawi-pricelist-');
+(new PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($path);
+$reader = Items_Service_PriceList::reader();
+$workbook = $reader->read($path, 'xlsx', [], [Items_Service_PriceList::class, 'known']);
+unlink($path);
+$xlsxRows = $reader->rows($workbook, $reader->mapping($workbook))['pricelist'];
+check($reader->mapping($workbook) === ['pricelist' => 'Tabelle2'] && array_map(static fn($r) => [$r['_line'], $r['manufacturersku'], $r['listprice']], $xlsxRows) === [[3, 'M-1', '101.25'], [4, 'M-9', '7']], 'Workbook rows ' . json_encode($xlsxRows));
+check(array_column($prices->preview($xlsxRows, $header, str_repeat('b', 64), $workbook['sheets']['Tabelle2']['errors'])['prices'], 'amount') === ['101.2500', '7.0000'], 'Workbook prices');
+// The product import keeps its areas: its header rows are still found by sku and parentsku.
+check(array_keys((new Items_Service_ExcelImport())->required()) === ['item', 'attribute', 'option', 'relation', 'document'], 'Product import areas changed');
+
+echo 'PASS: ' . $checks . " price list checks on isolated MariaDB (rights, header, matching, conflicts, preview, fingerprint, saving, withdrawal, lock, tenants, workbook)\n";

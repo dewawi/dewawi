@@ -11,7 +11,9 @@ echo $this->Messages();
 	$text = $this->translate($label).($page === '' ? '' : ' (CSV)');
 	if($page === (string)$area) { $links[] = '<strong aria-current="page">'.$this->escape($text).'</strong>'; continue; }
 	$links[] = '<a href="'.$this->url(['module' => 'items', 'controller' => $page === '' ? 'item' : $page, 'action' => 'import'], null, true).($page === '' ? '?format=excel' : '').'">'.$this->escape($text).'</a>';
-	endforeach; echo implode(' | ', $links); ?>
+	endforeach;
+	if($this->priceListLink) $links[] = '<a href="'.$this->url(['module' => 'items', 'controller' => 'item', 'action' => 'import'], null, true).'?format=pricelist">'.$this->escape($this->translate('ITEMS_PRICELIST_IMPORT')).'</a>';
+	echo implode(' | ', $links); ?>
 </p>
 <?php if($this->importValidation): echo $this->render('partials/import-validation.phtml'); ?>
 <?php elseif($this->importError): ?>

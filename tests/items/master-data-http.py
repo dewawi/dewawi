@@ -908,6 +908,66 @@ try:
     verify(rights(new_user).get("purchaseprice") == [] and "view" in rights(new_user)["item"], f"A new user's item rights: {rights(new_user)}")
     checks += 1
 
+    # Manufacturer price lists: upload with header, preview, confirmation and withdrawal through the real import page. List
+    # prices never change cost, price or status; a gross list, a changed state and a missing right are refused unwritten.
+    sql(f"INSERT INTO manufacturer (name, clientid) VALUES ('Preis Hersteller', {client_id})")
+    maker = sql("SELECT MAX(id) FROM manufacturer")
+    for n in (1, 2):
+        sql(f"INSERT INTO item (catid, shopid, sku, title, manufacturerid, manufacturersku, cost, price, currency, clientid, deleted) VALUES (0, 0, 'PL-{n}', 'Preisartikel {n}', {maker}, 'HN-{n}', 10, 20, 'EUR', {client_id}, 0)")
+    pricelist_url = "/items/item/import?format=pricelist"
+    item_state = lambda: sql("SELECT GROUP_CONCAT(CONCAT_WS(',', id, cost, price, lifecycle, COALESCE(modified, '-')) ORDER BY id) FROM item WHERE sku LIKE 'PL-%'")
+    list_state = lambda: sql("SELECT CONCAT_WS('|', COALESCE((SELECT GROUP_CONCAT(CONCAT_WS(',', title, manufacturerid, pricedate, currency, priceunit, filename, state) ORDER BY id) FROM pricelist), ''),"
+                             " COALESCE((SELECT GROUP_CONCAT(CONCAT_WS(',', i.sku, p.amount, p.currency, p.validfrom) ORDER BY p.id) FROM itemprice p JOIN item i ON i.id = p.itemid), ''))")
+    before = item_state()
+    pricelist_csv = "manufacturersku;listprice;title\r\nHN-1;105,50;Eins\r\nHN-2;200;Zwei\r\nHN-9;5;Fehlt\r\n".encode()
+    def pricelist_post(fields, content=None):
+        boundary = "dewawi" + os.urandom(8).hex()
+        body = b"".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode() for key, value in fields.items())
+        if content is not None:
+            body += f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="liste.csv"\r\nContent-Type: text/csv\r\n\r\n'.encode() + content + b"\r\n"
+        status, page, _ = fetch(pricelist_url, "POST", body + f"--{boundary}--\r\n".encode(), headers={"Content-Type": "multipart/form-data; boundary=" + boundary, "X-DEWAWI-CSRF": csrf_token})
+        verify(status == 200, f"The price list page answered HTTP {status}")
+        return page.decode("utf-8", "replace")
+    page = request(pricelist_url)
+    token = re.search(r'name="import_csrf" value="([a-f0-9]{64})"', page).group(1)
+    header = {"step": "upload", "import_csrf": token, "title": "Liste 2027", "manufacturerid": maker, "version": "1", "pricedate": "2027-01-01", "currency": "EUR", "priceunit": "1", "basis": "net", "separator": "semicolon", "delimiter": "double"}
+    verify(f'<option value="{maker}" label="Preis Hersteller">' in page or f'value="{maker}"' in page, "The price list page does not offer the manufacturer")
+    verify("?format=pricelist" in request("/items/item/import?format=excel"), "The import page does not link the price list")
+    refused = pricelist_post(dict(header, basis="gross"), pricelist_csv)
+    verify("Bruttopreislisten werden nicht übernommen" in refused and list_state() == "|", "A gross list was taken over: " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", refused))[-1500:])
+    preview = pricelist_post(header, pricelist_csv)
+    nonce = re.search(r'name="confirmation" value="([a-f0-9]{64})"', preview)
+    verify(nonce and "2 neu" in preview and "Zeilen ohne passenden Artikel" in preview and "PL-1" in preview and "105,50 EUR" in preview and list_state() == "|", "Price list preview: " + re.sub(r"<[^>]+>", " ", preview)[-1500:])
+    # A change between preview and confirmation refuses the list; the confirmed list stores the prices only.
+    sql("UPDATE item SET manufacturersku = 'HN-1X' WHERE sku = 'PL-1'")
+    verify("Die geprüften Daten haben sich geändert" in request(pricelist_url, {"step": "confirm", "import_csrf": token, "confirmation": nonce.group(1)}) and list_state() == "|", "A changed price list state was taken over")
+    sql("UPDATE item SET manufacturersku = 'HN-1' WHERE sku = 'PL-1'")
+    nonce = re.search(r'name="confirmation" value="([a-f0-9]{64})"', pricelist_post(header, pricelist_csv)).group(1)
+    verify("2 Listenpreise gespeichert" in request(pricelist_url, {"step": "confirm", "import_csrf": token, "confirmation": nonce}), "The price list was not taken over")
+    verify(list_state() == f"Liste 2027,{maker},2027-01-01,EUR,1,liste.csv,active|PL-1,105.5000,EUR,2027-01-01,PL-2,200.0000,EUR,2027-01-01" and item_state() == before, "Stored price list: " + list_state() + " " + item_state())
+    verify("Die Vorschau fehlt" in request(pricelist_url, {"step": "confirm", "import_csrf": token, "confirmation": nonce}) and sql("SELECT COUNT(*) FROM pricelist") == "1", "A confirmation was used twice")
+    # A later preview compares with the stored price; discarding it writes nothing.
+    changed = pricelist_post(header, b"manufacturersku;listprice\r\nHN-1;110\r\n")
+    verify("1 geändert" in changed and "+4,3 %" in changed and "105,50 EUR" in changed, "Price list change: " + re.sub(r"<[^>]+>", " ", changed)[-1500:])
+    request(pricelist_url, {"step": "cancel", "import_csrf": token})
+    verify(sql("SELECT COUNT(*) FROM pricelist") == "1", "A discarded preview was stored")
+    listed = request(pricelist_url)
+    list_id = sql("SELECT id FROM pricelist")
+    verify("Liste 2027" in listed and f'name="pricelist" value="{list_id}"' in listed, "The price list is not listed with its withdrawal")
+    verify("zurückgezogen; für ihre Artikel gelten wieder" in request(pricelist_url, {"step": "withdraw", "import_csrf": token, "pricelist": list_id}) and sql("SELECT state FROM pricelist") == "withdrawn"
+           and sql("SELECT COUNT(*) FROM itemprice") == "2", "The price list was not withdrawn")
+    verify(request(pricelist_url, {"step": "withdraw", "import_csrf": "0" * 64, "pricelist": list_id}).count("Die Vorschau fehlt") == 1, "A withdrawal without the page token was accepted")
+    # Without the edit right for purchase prices the page refuses and the import page does not link it.
+    sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
+    try:
+        sql(f"""UPDATE permission SET items = JSON_SET(COALESCE(items, '{{}}'), '$.purchaseprice', JSON_ARRAY('view')) WHERE id = {permission_id}""")
+        verify("?format=pricelist" not in request("/items/item/import?format=excel") and "role=\"alert\"" in request(pricelist_url), "The price list page is open without the edit right")
+        verify('name="confirmation"' not in pricelist_post(header, pricelist_csv) and sql("SELECT COUNT(*) FROM pricelist") == "1", "A price list was read without the edit right")
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
+        sql("DROP TABLE permission_backup")
+    checks += 1
+
     # Real browser: layout of the item form, list filters and brand list on desktop and phone width.
     driver = browser.WebDriver()
     try:
@@ -994,6 +1054,30 @@ try:
                     shots.mkdir(parents=True, exist_ok=True)
                     (shots / (re.sub(r"\W+", "-", path).strip("-") + f"-{width}.png")).write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
                 checks += 1
+        # The price list page: header fields, upload and preview on desktop and phone, inside the page and labelled.
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}{pricelist_url}")
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('#upload')", 10)
+            driver.execute("""var form = document.querySelector('#upload'); form.querySelector('[name=title]').value = 'Browserliste';
+                form.querySelector('[name=manufacturerid]').value = arguments[0]; form.querySelector('[name=pricedate]').value = '2027-02-01';
+                var files = new DataTransfer(); files.items.add(new File([arguments[1]], 'browser.csv', {type: 'text/csv'}));
+                form.querySelector('[name=separator]').value = 'semicolon'; form.querySelector('input[type=file]').files = files.files; form.requestSubmit();""", [maker, "manufacturersku;listprice\nHN-1;110\nHN-2;250\nHN-7;1\n"])
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('button[value=confirm]')", 15)
+            shown = driver.execute("""var fields = [...document.querySelectorAll('#upload input:not([type=hidden]), #upload select')];
+                var table = document.querySelector('[aria-labelledby=pricelist-changes] table'), button = document.querySelector('button[value=confirm]').getBoundingClientRect();
+                return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText),
+                    labelled: fields.every(f => f.labels && f.labels.length > 0), rows: table ? table.tBodies[0].rows.length : 0, button: button.left >= 0 && button.right <= innerWidth + 1,
+                    text: document.body.innerText};""")
+            verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and shown["labelled"] and shown["rows"] == 2 and shown["button"] and "2 neu" in shown["text"] and "Zeilen ohne passenden Artikel" in shown["text"],
+                   f"Price list preview at {width}px: { {k: v for k, v in shown.items() if k != 'text'} } {shown['text'][-800:]}")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                (shots / f"pricelist-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            driver.execute("document.querySelector('button[value=cancel]').click();")
+            driver.wait("return document.readyState === 'complete' && !document.querySelector('button[value=confirm]')", 10)
+        verify(sql("SELECT COUNT(*) FROM pricelist") == "1", "A price list was stored from the browser preview")
+        checks += 1
         # The bulk edit dialog on desktop and phone: selection, fields, preview table and apply in the real page.
         for width in [1280, 390]:
             driver.emulate_viewport(width)

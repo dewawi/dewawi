@@ -1,0 +1,156 @@
+<?php
+// Manufacturer price list: upload with header, preview, confirmation and the latest lists with their withdrawal.
+$this->title = $this->translate('ITEMS_PRICELIST_IMPORT');
+$this->headTitle($this->title);
+echo $this->Messages();
+$e = fn($value): string => $this->escape((string)$value);
+// Amounts with at least two and at most the four stored decimals.
+$amount = static function($value): string {
+	$plain = rtrim(rtrim(number_format((float)$value, 4, '.', ''), '0'), '.');
+	$decimals = ($point = strpos($plain, '.')) === false ? 0 : strlen($plain) - $point - 1;
+	return Zend_Locale_Format::toNumber((float)$value, ['locale' => Zend_Registry::get('Zend_Locale'), 'precision' => max(2, $decimals)]);
+};
+$change = static function(array $price): string {
+	$old = $price['previous'];
+	if(!$old || (float)$old['amount'] <= 0 || $old['currency'] !== $price['currency_code']) return '';
+	$percent = ($price['amount'] / $price['unit'] / ($old['amount'] / $old['priceunit']) - 1) * 100;
+	return ($percent > 0 ? '+' : '').Zend_Locale_Format::toNumber($percent, ['locale' => Zend_Registry::get('Zend_Locale'), 'precision' => 1]).' %';
+};
+$form = $this->form;
+$pages = ['' => 'ITEMS_EXCEL_IMPORT', 'item' => 'ITEMS_IMPORT_ITEM', 'attribute' => 'ITEMS_IMPORT_ATTRIBUTE', 'option' => 'ITEMS_IMPORT_OPTION'];
+?>
+<p>
+	<?php $links = []; foreach($pages as $page => $label):
+	$links[] = '<a href="'.$this->url(['module' => 'items', 'controller' => $page === '' ? 'item' : $page, 'action' => 'import'], null, true).($page === '' ? '?format=excel' : '').'">'.$e($this->translate($label).($page === '' ? '' : ' (CSV)')).'</a>';
+	endforeach; $links[] = '<strong aria-current="page">'.$e($this->title).'</strong>'; echo implode(' | ', $links); ?>
+</p>
+<?php if($this->importValidation): echo $this->render('partials/import-validation.phtml'); ?>
+<?php elseif($this->importError): ?>
+<p role="alert"><?php echo $e($this->translate($this->importError)); ?></p>
+<?php endif; ?>
+<?php if(!$form): return; endif; ?>
+<?php if($this->priceListWithdrawn): ?><p role="status"><?php echo $this->translate('ITEMS_PRICELIST_WITHDRAWN'); ?></p><?php endif; ?>
+<?php $header = $this->priceListHeader; if($header && ($this->priceListPreview || $this->priceListResult)): ?>
+<p><strong><?php echo $e($header['title']); ?></strong> · <?php echo $e(implode(' · ', array_filter([$header['manufacturer'], $header['version'], $this->translate('ITEMS_PRICELIST_DATE_OF', [$header['pricedate']]),
+	$header['currency'].($header['priceunit'] > 1 ? ' '.$this->translate('ITEMS_PRICELIST_PER_UNIT', [$header['priceunit']]) : ''), $header['filename']], 'strlen'))); ?></p>
+<?php endif; ?>
+<?php if($result = $this->priceListResult): ?>
+<p role="status"><?php echo $this->translate('ITEMS_PRICELIST_SAVED', [$result['new'] + $result['changed'] + $result['unchanged']]); ?></p>
+<?php endif; ?>
+<?php if($preview = $this->priceListPreview): $summary = $preview['summary']; ?>
+<p><?php foreach(['new' => 'created', 'changed' => 'info', 'unchanged' => 'default'] as $key => $tone): ?><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo $this->translate('ITEMS_PRICELIST_COUNT_'.$key, [(int)$summary[$key]]); ?></span> <?php endforeach; ?></p>
+<?php $counts = array_filter(array_intersect_key($summary, array_flip(['empty', 'deviations', 'zero', 'currency', 'unlisted']))); if($counts): ?>
+<ul>
+<?php foreach($counts as $key => $count): ?>
+	<li><?php echo $this->translate('ITEMS_PRICELIST_COUNT_'.$key).': '.(int)$count; ?></li>
+<?php endforeach; ?>
+</ul>
+<?php endif; ?>
+<?php if($summary['known']): ?><p role="note"><?php echo $this->translate('ITEMS_PRICELIST_KNOWN'); ?></p><?php endif; ?>
+<?php if($preview['shown']): $title = $this->translate('ITEMS_PRICELIST_CHANGES'); ?>
+<section aria-labelledby="pricelist-changes">
+	<h3 id="pricelist-changes"><?php echo $e($title); ?></h3>
+	<?php if(count($preview['shown']) >= Items_Service_PriceList::SHOWN): ?><p><small><?php echo $this->translate('ITEMS_PRICELIST_BOUNDED', [Items_Service_PriceList::SHOWN]); ?></small></p><?php endif; ?>
+	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
+		<thead><tr><?php foreach(['ITEMS_PRICELIST_ITEM', 'ITEMS_PRICELIST_NEW', 'ITEMS_PRICELIST_OLD', 'ITEMS_PRICELIST_CHANGE', 'ITEMS_PRICELIST_NOTES', 'ITEMS_PRICELIST_LINE'] as $key): ?><th scope="col"><?php echo $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
+		<tbody>
+		<?php foreach($preview['shown'] as $price): $old = $price['previous'];
+			$notes = array_filter(['deviation' => $price['deviation'], 'zero' => $price['zero'], 'currency' => $price['currency']]); ?>
+		<tr>
+			<td><?php echo $e($price['sku']); ?><br><small><?php echo $e($price['title']); ?></small></td>
+			<td><?php echo $e($amount($price['amount']).' '.$header['currency'].($header['priceunit'] > 1 ? ' / '.$header['priceunit'] : '')); ?></td>
+			<td><?php echo $old ? $e($amount($old['amount']).' '.$old['currency'].($old['priceunit'] > 1 ? ' / '.$old['priceunit'] : '')) : '–'; ?></td>
+			<td><?php echo $e($change($price + ['currency_code' => $header['currency'], 'unit' => $header['priceunit']])); ?></td>
+			<td><?php foreach(array_keys($notes) as $note): ?><span class="dw-badge dw-badge--<?php echo $note === 'currency' ? 'info' : 'warning'; ?>"><?php echo $this->translate('ITEMS_PRICELIST_NOTE_'.$note); ?></span> <?php endforeach; ?></td>
+			<td><?php echo (int)$price['line']; ?></td>
+		</tr>
+		<?php endforeach; ?>
+		</tbody>
+	</table></div>
+</section>
+<?php endif; ?>
+<?php foreach(['conflicts' => 'ITEMS_PRICELIST_CONFLICTS', 'missing' => 'ITEMS_PRICELIST_MISSING'] as $kind => $label): if(!$preview[$kind]) continue; $title = $this->translate($label, [(int)$summary[$kind]]); ?>
+<details>
+	<summary><?php echo $e($title); ?></summary>
+	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
+		<thead><tr><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_ROW'); ?></th><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_IDENTIFIER'); ?></th><?php if($kind === 'conflicts'): ?><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_MESSAGE'); ?></th><?php endif; ?></tr></thead>
+		<tbody>
+		<?php foreach($preview[$kind] as $row): ?>
+		<tr><td><?php echo (int)$row['line']; ?></td><td><?php echo $e($row['identifier']); ?></td><?php if($kind === 'conflicts'): ?><td><?php echo $this->translate('ITEMS_PRICELIST_CONFLICT_'.$row['reason']); ?></td><?php endif; ?></tr>
+		<?php endforeach; ?>
+		</tbody>
+	</table></div>
+</details>
+<?php endforeach; ?>
+<?php if($this->priceListWarnings): ?>
+<ul>
+<?php foreach($this->priceListWarnings as $warning): ?>
+	<li><?php echo $e($this->translate($warning['message']).': '.$warning['column']); ?></li>
+<?php endforeach; ?>
+</ul>
+<?php endif; ?>
+<form class="dw-filter-card dw-filter-card__body" method="post" action="">
+	<?php echo $this->FormField($form->getElement('import_csrf')); ?>
+	<input type="hidden" name="confirmation" value="<?php echo $e($this->confirmation); ?>">
+	<p><?php echo $this->translate('ITEMS_PRICELIST_SCOPE'); ?></p>
+	<div class="dw-toolbar__main">
+		<?php if($preview['prices']): ?><button class="dw-btn dw-btn--primary" type="submit" name="step" value="confirm"><?php echo $this->translate('ITEMS_PRICELIST_CONFIRM'); ?></button><?php endif; ?>
+		<button class="dw-btn" type="submit" name="step" value="cancel" formnovalidate><?php echo $this->translate('ITEMS_EXCEL_CANCEL'); ?></button>
+	</div>
+</form>
+<?php endif; ?>
+<?php $another = (bool)$this->priceListPreview;
+$limit = 'CSV / XLS / XLSX · '.$this->translate('ITEMS_EXCEL_MAX').' 10 MB (PHP: '.ini_get('upload_max_filesize').')'; ?>
+<?php if($another): ?><details class="dw-filter-card"><summary><?php echo $this->translate('ITEMS_IMPORT_OTHER_FILE'); ?></summary><?php endif; ?>
+<form id="upload" class="<?php echo $another ? 'dw-filter-card__body' : 'dw-filter-card dw-filter-card__body'; ?>" enctype="multipart/form-data" action="" method="post">
+	<input type="hidden" name="step" value="upload">
+	<?php echo $this->FormField($form->getElement('import_csrf')); ?>
+	<p id="pricelist-columns"><small><?php echo $this->translate('ITEMS_PRICELIST_COLUMNS'); ?></small></p>
+	<?php echo $this->FormField($form->getElement('file')->setDescription($limit)); ?>
+	<div class="dw-form-row">
+		<?php echo $this->FormField($form->getElement('title'), 'dw-field--col-4'); ?>
+		<?php echo $this->FormField($form->getElement('manufacturerid'), 'dw-field--col-4'); ?>
+		<?php echo $this->FormField($form->getElement('version'), 'dw-field--col-4'); ?>
+	</div>
+	<div class="dw-form-row">
+		<?php $date = $form->getElement('pricedate'); // a date field of the browser, in the format the header check reads ?>
+		<div class="dw-field dw-field--col-3"><label class="dw-label" for="pricedate"><?php echo $e($date->getLabel()); ?></label><input class="dw-input" type="date" id="pricedate" name="pricedate" value="<?php echo $e($date->getValue()); ?>" required<?php if($date->getMessages()) echo ' aria-invalid="true" aria-describedby="pricedate-error"'; ?>>
+		<?php if($date->getMessages()): ?><div class="dw-field__error" id="pricedate-error"><?php echo $e(implode(' ', $date->getMessages())); ?></div><?php endif; ?></div>
+		<?php echo $this->FormField($form->getElement('currency'), 'dw-field--col-3'); ?>
+		<?php echo $this->FormField($form->getElement('priceunit'), 'dw-field--col-3'); ?>
+		<?php echo $this->FormField($form->getElement('basis'), 'dw-field--col-3'); ?>
+	</div>
+	<details><summary><?php echo $this->translate('ITEMS_PRICELIST_CSV'); ?></summary>
+	<div class="dw-form-row">
+		<?php echo $this->FormField($form->getElement('separator'), 'dw-field--col-4'); ?>
+		<?php echo $this->FormField($form->getElement('delimiter'), 'dw-field--col-4'); ?>
+	</div>
+	</details>
+	<div class="dw-toolbar__main"><button class="dw-btn<?php if(!$another) echo ' dw-btn--primary'; ?>" type="submit" name="submit"><?php echo $this->translate('ITEMS_EXCEL_PREVIEW'); ?></button></div>
+</form>
+<?php if($another): ?></details><?php endif; ?>
+<?php if($this->priceLists): $title = $this->translate('ITEMS_PRICELIST_LISTS'); ?>
+<section class="dw-filter-card" aria-labelledby="pricelist-lists">
+	<h2 class="dw-filter-card__title" id="pricelist-lists"><?php echo $e($title); ?></h2>
+	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
+		<thead><tr><?php foreach(['ITEMS_PRICELIST_FIELD_TITLE', 'ITEMS_PRICELIST_FIELD_MANUFACTURER', 'ITEMS_PRICELIST_FIELD_DATE', 'ITEMS_PRICELIST_PRICES', 'ITEMS_PRICELIST_STATE', ''] as $key): ?><th scope="col"><?php echo $key === '' ? '' : $this->translate($key); ?></th><?php endforeach; ?></tr></thead>
+		<tbody>
+		<?php foreach($this->priceLists as $list): ?>
+		<tr>
+			<td><?php echo $e($list['title']); ?><?php if($list['version'] !== null && $list['version'] !== ''): ?><br><small><?php echo $e($list['version']); ?></small><?php endif; ?></td>
+			<td><?php echo $e($list['manufacturer']); ?></td>
+			<td><?php echo $e($list['pricedate']); ?></td>
+			<td><?php echo (int)$list['prices']; ?> · <?php echo $e($list['currency'].((int)$list['priceunit'] > 1 ? ' / '.(int)$list['priceunit'] : '')); ?></td>
+			<td><?php echo $this->translate('ITEMS_PRICELIST_STATE_'.($list['state'] === 'active' ? 'active' : 'withdrawn')); ?></td>
+			<td><?php if($list['withdrawable']): ?><form method="post" action="">
+				<input type="hidden" name="import_csrf" value="<?php echo $e($form->import_csrf->getValue()); ?>">
+				<input type="hidden" name="pricelist" value="<?php echo (int)$list['id']; ?>">
+				<button class="dw-btn" type="submit" name="step" value="withdraw"><?php echo $this->translate('ITEMS_PRICELIST_WITHDRAW'); ?></button>
+			</form><?php endif; ?></td>
+		</tr>
+		<?php endforeach; ?>
+		</tbody>
+	</table></div>
+	<p><small><?php echo $this->translate('ITEMS_PRICELIST_WITHDRAW_HINT'); ?></small></p>
+</section>
+<?php endif; ?>
