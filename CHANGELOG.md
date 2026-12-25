@@ -127,7 +127,8 @@ ersten Migration eröffnet.
   Recht *Einkaufspreise* (Ansehen); Shop, Feed, öffentliche Seiten und der KI-Export enthalten keine Listenpreise. Der
   Datenbank-Export umfasst die Preislisten und Listenpreise.
 - Artikel: Unter Details › Hersteller lässt sich ein *Produktionspartner* aus den Kontakten wählen, etwa das Werk, das
-  den Artikel fertigt. Er ist nur intern sichtbar und erscheint weder im Shop noch in Feeds, Import oder Export.
+  den Artikel fertigt. Er ist nur intern sichtbar: Shop, Feeds und der KI-Export enthalten ihn nicht, und der Import
+  ändert ihn nicht. Nur der vollständige Produktdaten-Export nennt ihn, für Benutzer mit dem Recht, Kontakte anzusehen.
 - Artikel: Der neue Reiter *Lieferanten* zeigt, bei wem ein Artikel eingekauft wird: Lieferant aus den Kontakten,
   dessen Bestellnummer, Einkaufspreis mit Währung, Mindestbestellmenge, Lieferzeit, Gültigkeit und Notiz; ein Lieferant
   lässt sich als Standardlieferant markieren. Die Angaben sind intern: sichtbar nur mit dem Recht auf Einkaufspreise,
