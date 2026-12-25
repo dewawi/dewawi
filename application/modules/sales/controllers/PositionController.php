@@ -95,7 +95,7 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 
 	private array $configurationState = [];
 	private array $configurationCurrency = [];
-	private bool $specialPriceTaken = false;
+	private ?array $customerRule = null;
 
 	// Open points of each configured main position in an editable document: conflicts, unmet requirements, open prices and
 	// options that are no longer available, each with the next step. Contents of chosen packages are not offered again.
@@ -249,16 +249,14 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 			if (!$option || !$master || (int)$master['itemid'] < 1 || (int)$option['parentid'] !== (int)$master['itemid']) throw new InvalidArgumentException('Option does not belong to the main position');
 		}
 		$data = parent::getNewPositionData($params, $parent);
+		$this->customerRule = null;
 		if (!$this->isAddedItem($params, $data)) return $data;
-		// The valid special price on the document date (else today) replaces the list price when it is cheaper than the list
-		// price with the customer rule; special price and customer rule never combine.
+		// The valid special price on the document date (else today) or the list price with the customer rule.
 		$item = (new Items_Model_DbTable_Item())->getItemForEdit((int)$data['itemid']);
-		$special = $item ? Items_Model_Entity_Item::effectiveSpecialPrice($item, (string)($parent[$params['parent'] . 'date'] ?? '') ?: date('Y-m-d')) : null;
-		if ($special === null || (float)$special >= (float)$data['price']) return $data;
-		$rule = $this->customerPriceRule($parent, (float)$data['price']);
-		if ($rule && $this->_helper->PriceRule->usePriceRules([$rule], (float)$data['price']) <= (float)$special) return $data;
-		$this->specialPriceTaken = true;
-		$data['price'] = (float)$special;
+		if (!$item) return $data;
+		$start = Sales_Service_CustomerPrice::start($item, (float)$data['price'], $this->customerContact($parent), (string)($parent[$params['parent'] . 'date'] ?? '') ?: date('Y-m-d'));
+		$this->customerRule = $start['rule'];
+		$data['price'] = $start['price'];
 		return $data;
 	}
 
@@ -325,27 +323,20 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 	// their own prices and rules.
 	protected function afterPositionAdd(int $id, array $data, array $params, array $parent): void
 	{
-		if ($this->specialPriceTaken || !$this->isAddedItem($params, $data)) return;
-		$rule = $this->customerPriceRule($parent, (float)$data['price']);
-		if (!$rule) return;
+		$rule = $this->customerRule;
+		if (!$rule || !$this->isAddedItem($params, $data)) return;
 		$rules = new Items_Model_DbTable_Pricerulepos();
 		$controller = $params['parent'] . $params['type'];
 		if ($rules->getByParentId($id, 'sales', $controller)) return;
 		$rules->create(['module' => 'sales', 'controller' => $controller, 'parentid' => $id, 'masterid' => 0, 'possetid' => 0, 'title' => $this->view->translate('POSITIONS_CUSTOMER_DISCOUNT'), 'amount' => $rule['amount'], 'action' => $rule['action'], 'ordering' => 1]);
 	}
 
-	// The price rule of the document's customer for the list price, read where the client keeps its contacts (the parent of
-	// a child client).
-	private function customerPriceRule(array $parent, float $price): ?array
+	// The document's customer, read where the client keeps its contacts (the parent of a child client).
+	private function customerContact(array $parent): ?array
 	{
 		$client = Zend_Registry::get('Client');
 		if ((int)$parent['clientid'] !== (int)$client['id']) return null;
-		$contact = (new Contacts_Model_DbTable_Contact())->setClientId((int)($client['modules']['contacts'] ?? $client['id']))->getContactWithID($parent['contactid'] ?? 0);
-		if (!$contact || (float)$contact['priceruleamount'] <= 0 || !array_key_exists((string)$contact['priceruleaction'], (new Application_Model_DbTable_Priceruleaction())->getPriceruleactions())) return null;
-		// A discount of more than 100 percent or of at least the list price would leave no price.
-		if ($contact['priceruleaction'] === 'bypercent' && (float)$contact['priceruleamount'] > 100) return null;
-		if ($contact['priceruleaction'] === 'byfixed' && (float)$contact['priceruleamount'] >= $price) return null;
-		return ['amount' => $contact['priceruleamount'], 'action' => $contact['priceruleaction']];
+		return (new Contacts_Model_DbTable_Contact())->setClientId((int)($client['modules']['contacts'] ?? $client['id']))->getContactWithID($parent['contactid'] ?? 0) ?: null;
 	}
 
 	protected function afterPositionCopy(

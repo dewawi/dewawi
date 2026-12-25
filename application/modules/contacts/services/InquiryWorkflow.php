@@ -191,6 +191,7 @@ class Contacts_Service_InquiryWorkflow
 				// Same base price and currency as a regular item position; a missing price is flagged and blocks finalization.
 				$price = (float)($item['price'] ?? 0);
 				$currency = (string)($item['currency'] ?: $quoteData['currency']);
+				$rule = null;
 				// A public selection documents the net price the customer was shown (special price if valid). It is the starting point
 				// without further price rules; a later change of the article prices is noted for review, never applied silently.
 				$documented = $machine['evidence']['commercial']['public_price'] ?? null;
@@ -201,6 +202,12 @@ class Contacts_Service_InquiryWorkflow
 					$notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_PUBLIC_PRICE', [$formatter->price($documented)]);
 					$current = Shops_Service_InquirySelection::publicPrice($item, $this->currencyActive((string)$item['currency']));
 					if ($current !== array_intersect_key($documented, $current ?? $documented)) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_PRICE_CHANGED', [$formatter->price($current)]); $warnings[] = 'price_changed'; }
+				} else {
+					// Without a documented price the machine starts like a position added by hand: the valid special price when it
+					// is cheaper, otherwise the list price with the customer's rule.
+					$start = Sales_Service_CustomerPrice::start($item, $price, $this->getContact($contactId), date('Y-m-d'));
+					$price = $start['price'];
+					$rule = $start['rule'];
 				}
 				if ($price <= 0) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_PRICE_MISSING', [(string)$item['sku']]); $warnings[] = 'price_missing'; }
 				$taxrate = (float)$adapter->fetchOne($adapter->select()
@@ -230,6 +237,7 @@ class Contacts_Service_InquiryWorkflow
 					'currency' => $currency,
 					'uom' => $uom,
 				]);
+				if ($rule) (new Items_Model_DbTable_Pricerulepos())->setClientId($this->salesClientId)->create(['module' => 'sales', 'controller' => 'quotepos', 'parentid' => $machinePosition, 'masterid' => 0, 'possetid' => 0, 'title' => $this->translate('POSITIONS_CUSTOMER_DISCOUNT'), 'amount' => $rule['amount'], 'action' => $rule['action'], 'ordering' => 1]);
 				if (is_array($machine['equipment'] ?? null)) $this->addEquipment($positionDb, $quoteId, $machinePosition, $item, $machine['equipment'], $this->equipmentSettings($inquiry), $taxrate, $currency, $notes, $warnings);
 				Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($quoteId, 'sales', 'quote');
 			}

@@ -182,6 +182,10 @@ ersten Migration eröffnet.
   Kunden; sonst gilt der Listenpreis mit *Kundenrabatt*. Beides wird nie kombiniert, bei Gleichstand gilt der
   Kundenrabatt. Im Entwurf steht unter dem Preis *Sonderpreis, Listenpreis …*; der Preis bleibt änderbar.
   Einkaufsbelege, Kopien, Umwandlungen, Shop-Übernahmen und bestehende Belege bleiben unverändert.
+- Anfragen: Ein Angebotsentwurf aus einer Anfrage ohne dokumentierten öffentlichen Preis beginnt wie ein von Hand
+  aufgenommener Artikel: mit dem heute gültigen, günstigeren Sonderpreis oder mit dem Listenpreis und dem
+  *Kundenrabatt* des Kunden. Ein in der öffentlichen Auswahl dokumentierter Preis bleibt wie bisher der Startpreis;
+  bereits erstellte Angebote bleiben unverändert.
 - Verkauf, Einkauf und Vorgänge: Einkaufspreis, Rohertrag und Marge je Position sehen nur Benutzer, die Einkaufspreise
   sehen dürfen; ohne eigenen Eintrag entscheidet wie bisher das Artikelrecht. Der Positionspreis in Einkaufsbelegen
   bleibt der Belegpreis und sichtbar, und ein neu aufgenommener Artikel übernimmt dort weiter seinen Einkaufspreis,
