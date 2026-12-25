@@ -99,6 +99,8 @@ $open = in_array($this->notice, ['sender', 'sender_failed'], true) || $sender['p
 </details>
 <?php endif; ?>
 
+<?php // The AI checks of this mailbox in numbers, for every member who sees its hints. ?>
+<?php echo $this->partial('mailbox/_ai-status.phtml', ['status' => $this->aiStatus, 'zone' => $this->zone]); ?>
 <?php
 // AI hints (administrators of a shared, the owner of a personal mailbox): off, on request or for new arrivals. Without a
 // usable access of the tenant the reason, the setup for its administrators and switching off where hints are on; nothing

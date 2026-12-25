@@ -129,6 +129,13 @@ check((int)$inbox(1802)->message($request)['id'] === $request && $inbox(1802)->h
 	&& $inbox(1802)->bulkOffer($own, null, [], $utc) === null && fails(fn() => $inbox(1802)->bulkStop($own)) === 'MAIL_DENIED/403', 'A foreign membership of a personal mailbox gives no AI hint, request or check');
 check(fails(fn() => $inbox(1803)->analyse($request, false)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1806, 2)->analyse($request, false)) === 'MAIL_NOT_FOUND/404'
 	&& fails(fn() => $inbox(1801, 2)) === 'MAIL_DENIED/403', 'Administrator, other tenant and tenant switch cannot request');
+// The AI line of the mailbox (Mail_Model_Inbox::aiStatus()): numbers for the owner only, never for another member or the administrator.
+$db->insert('mailai', ['clientid' => 1, 'mailboxid' => $own, 'mailmessageid' => $request, 'rawsha256' => $db->fetchOne('SELECT rawsha256 FROM mailmessage WHERE id = ?', [$request]), 'origin' => 'manual',
+	'requestedby' => 1801, 'state' => 'waiting', 'created' => $now, 'requested' => $now]);
+$line = $inbox(1801)->aiStatus($own);
+check($line['open'] === 1 && $line['origins'] === ['manual' => 1] && $inbox(1802)->aiStatus($own) === null && $inbox(1803)->aiStatus($own) === null
+	&& $inbox(1806, 2)->aiStatus($own) === null, 'The AI line of a personal mailbox: its owner only: ' . json_encode($line));
+$db->delete('mailai', ['mailmessageid = ?' => $request]);
 $archived = $import($own, 'Im Archiv', false, null, 'Archiv');
 $file = $import($own, 'Importierte Datei', false, null, null);
 check(fails(fn() => $inbox(1801)->analyse($archived, false)) === 'MAIL_NOT_FOUND/404' && fails(fn() => $inbox(1801)->analyse($file, false)) === 'MAIL_NOT_FOUND/404'

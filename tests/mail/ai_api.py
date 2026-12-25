@@ -227,6 +227,9 @@ try:
     first, second = json.loads(php('job', 'limit-a')), json.loads(php('job', 'limit-b'))
     code, result = cli()
     check(result['calls'] == 1 and result['waiting'] == 1 and result['limited'] == 1, f'daily limit reported: {result}')
+    # The run leaves its heartbeat, which the setup page shows with the operator's calls per run (read only).
+    page = json.loads(php('page', 'x', '1'))
+    check(page['worker']['state'] == 'active' and page['worker']['started'] is not None and page['run'] == 5, f'heartbeat and calls per run: {page["worker"]} {page["run"]}')
     check(json.loads(php('own', '50', '1'))['result'] == 'saved', 'daily limit 50')
     php('clear')
     json.loads(php('job', 'parallel'))

@@ -59,7 +59,9 @@ class Mail_MailboxController extends Zend_Controller_Action
 			$reason = (string)$this->_getParam('reason', '');
 			$this->view->assign(['mailbox' => $mailbox, 'history' => $service->history($id), 'members' => $admin ? $service->members($id) : null, 'folders' => $service->folders($id),
 				'sender' => $admin || ($mailbox['type'] === 'personal' && $mailbox['manage']) ? $service->sender($id) : null, 'self' => $service->userId(), 'worker' => $this->worker(), 'notice' => $this->notice(), 'zone' => $this->zone(),
-				'reason' => in_array($reason, self::SENDER_ERRORS, true) ? $reason : null, 'ai' => $service->aiSetting($mailbox)]);
+				'reason' => in_array($reason, self::SENDER_ERRORS, true) ? $reason : null, 'ai' => $service->aiSetting($mailbox),
+				// The AI checks of this mailbox in numbers, for its members only (Mail_Model_Inbox::aiStatus()).
+				'aiStatus' => (new Mail_Model_Inbox())->aiStatus($id)]);
 		} catch (Exception $exception) { $this->failure($exception); }
 	}
 

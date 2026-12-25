@@ -124,6 +124,9 @@ $test = $s['test']['testresult'] ?? null;
 		</details>
 		<?php endif; ?>
 		<p data-ai-remaining><?php echo $e(sprintf($t('ADMIN_AI_REMAINING'), $number($s['remaining']), $number($access['daily']))); ?></p>
+		<?php // The background check of the installation: whether it runs and the calls per run the operator set (configs/mail.ini). ?>
+		<p data-ai-worker="<?php echo $e($s['worker']['state']); ?>"><?php echo $e($s['worker']['state'] === 'active' ? sprintf($t('ADMIN_AI_WORKER_ACTIVE'), $time($s['worker']['started'])) : ($s['worker']['started'] !== null ? sprintf($t('ADMIN_AI_WORKER_STALE'), $time($s['worker']['started'])) : $t('ADMIN_AI_WORKER_MISSING'))); ?>
+			<?php echo $e(sprintf($t('ADMIN_AI_RUN'), $s['run'])); ?></p>
 		<p class="dw-field__description"><?php echo $e($t('ADMIN_AI_USAGE_HELP')); ?></p>
 		<?php if ($s['reasons']['month']): ?>
 		<details class="dw-ai-access__more" data-ai-reasons>

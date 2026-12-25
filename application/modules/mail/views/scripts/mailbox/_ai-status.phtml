@@ -1,0 +1,41 @@
+<?php
+// AI checks of the place in one line (Mail_Model_Inbox::aiStatus()), details on request: open checks by origin, dropped
+// and failed ones by reason, checks close to their expiry and whether the background check runs. Numbers only.
+$status = $this->status;
+if (!$status) return;
+$e = fn($value) => $this->escape($value);
+$t = fn(string $key) => $this->translate($key);
+$locale = (string)Zend_Registry::get('Zend_Locale');
+$zone = $this->zone;
+// A time of today as its clock time, an earlier one with its date.
+$time = static function (string $utc) use ($locale, $zone): string {
+	$at = new DateTimeImmutable($utc, new DateTimeZone('UTC'));
+	$today = $at->setTimezone($zone)->format('Y-m-d') === (new DateTimeImmutable('now', $zone))->format('Y-m-d');
+	return (new IntlDateFormatter($locale, $today ? IntlDateFormatter::NONE : IntlDateFormatter::MEDIUM, IntlDateFormatter::SHORT, $zone->getName()))->format($at);
+};
+$parts = [sprintf($t('MAIL_AI_STATUS_CHECKED'), $status['checked'])];
+foreach (['open', 'running', 'skipped', 'failed', 'manual'] as $key) if ($status[$key]) $parts[] = sprintf($t('MAIL_AI_STATUS_' . strtoupper($key)), $status[$key]);
+if ($status['last'] !== null) $parts[] = sprintf($t('MAIL_AI_STATUS_LAST'), $time($status['last']));
+$wait = $status['wait'] !== null ? sprintf($t('MAIL_AI_STATUS_WAIT_' . strtoupper($status['wait'])), $status['until'] !== null ? $time($status['until']) : '') : null;
+$details = $status['origins'] || $status['reasons'] || $status['failures'] || $status['expiring'] || $status['wait'] === 'worker';
+?>
+<?php $state = $e($status['wait'] ?? ($status['open'] ? 'open' : 'idle')); ?>
+<?php if (!$details): ?>
+<p class="dw-mail-ai-status" data-mail-ai-status="<?php echo $state; ?>"><strong><?php echo $e($t('MAIL_AI_STATUS')); ?>:</strong> <?php echo $e(implode(' · ', $parts)); ?><?php if ($wait !== null): ?> · <span class="dw-mail-ai-status__wait" data-mail-ai-wait><?php echo $e($wait); ?></span><?php endif; ?></p>
+<?php return; endif; ?>
+<details class="dw-mail-ai-status" data-mail-ai-status="<?php echo $state; ?>"<?php echo $status['expiring'] || $status['wait'] === 'worker' ? ' open' : ''; ?>>
+	<summary><strong><?php echo $e($t('MAIL_AI_STATUS')); ?>:</strong> <?php echo $e(implode(' · ', $parts)); ?><?php if ($wait !== null): ?> · <span class="dw-mail-ai-status__wait" data-mail-ai-wait><?php echo $e($wait); ?></span><?php endif; ?></summary>
+	<div class="dw-mail-ai-status__body">
+		<?php if ($status['expiring']): ?><p class="dw-mail-ai-status__wait" data-mail-ai-expiring><?php echo $e(sprintf($t('MAIL_AI_STATUS_EXPIRING'), $status['expiring'])); ?></p><?php endif; ?>
+		<?php if ($status['wait'] === 'worker'): ?><p data-mail-ai-worker><?php echo $e($status['worker'] !== null ? sprintf($t('MAIL_AI_STATUS_WORKER'), $time($status['worker'])) : $t('MAIL_AI_STATUS_WORKER_NONE')); ?> <?php echo $e($t('MAIL_AI_STATUS_WORKER_HELP')); ?></p><?php endif; ?>
+		<?php if ($status['origins']): ?><p data-mail-ai-origins><?php echo $e($t('MAIL_AI_STATUS_ORIGINS')); ?> <?php echo $e(implode(' · ', array_map(fn(string $origin, int $number) => sprintf($t('MAIL_AI_STATUS_ORIGIN_' . strtoupper($origin)), $number), array_keys($status['origins']), $status['origins']))); ?></p><?php endif; ?>
+		<?php if ($status['failures']): ?>
+		<p><?php echo $e($t('MAIL_AI_STATUS_FAILED_TITLE')); ?></p>
+		<ul class="dw-mail-ai-status__list"><?php foreach ($status['failures'] as $group => $number): ?><li data-mail-ai-failure="<?php echo $e($group); ?>"><?php echo $e(sprintf($t('MAIL_AI_FAILURE_' . strtoupper($group)), $number)); ?></li><?php endforeach; ?></ul>
+		<?php endif; ?>
+		<?php if ($status['reasons']): ?>
+		<p><?php echo $e($t('MAIL_AI_STATUS_SKIPPED_TITLE')); ?></p>
+		<ul class="dw-mail-ai-status__list"><?php foreach ($status['reasons'] as $reason => $number): ?><li data-mail-ai-skipped="<?php echo $e($reason); ?>"><?php echo $e(sprintf($t('MAIL_AI_STATUS_SKIPPED_REASON'), $number, $t('MAIL_AI_SKIPPED_' . strtoupper($reason)))); ?></li><?php endforeach; ?></ul>
+		<?php endif; ?>
+	</div>
+</details>

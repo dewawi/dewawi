@@ -57,7 +57,7 @@
 .dw-mail-state .dw-mail-muted, .dw-mail-boxes .dw-mail-status + .dw-mail-muted { display: block; }
 .dw-mail-status { font-weight: 600; }
 .dw-mail-status--success { color: var(--dw-color-success-text); }
-.dw-mail-status--warning { color: var(--dw-color-warning-text, var(--dw-color-text)); }
+.dw-mail-status--warning { color: var(--dw-color-warning-text); }
 .dw-mail-status--danger { color: var(--dw-color-danger-text); }
 .dw-mail-status--info { color: var(--dw-color-text); }
 .dw-mail-command { display: block; margin-top: var(--dw-space-2); padding: var(--dw-space-2); overflow-x: auto; white-space: pre; background: var(--dw-color-surface, #f6f7f9); border-radius: var(--dw-radius-sm); }
@@ -280,7 +280,7 @@
 [data-mail-conflict][hidden] { display: none; }
 .dw-mail-compose-source { margin: .25rem 0 .75rem; overflow-wrap: anywhere; }
 .dw-mail-save-state { min-width: 8rem; text-align: right; }
-.dw-mail-save-state.is-problem { color: var(--dw-color-warning-text, var(--dw-color-text)); font-weight: 600; }
+.dw-mail-save-state.is-problem { color: var(--dw-color-warning-text); font-weight: 600; }
 .dw-mail-suggest { list-style: none; margin: -.25rem 0 0; padding: 0; border: 1px solid var(--dw-border, #d7dde4); border-radius: 6px; max-width: 40rem; }
 .dw-mail-suggest__item { display: block; width: 100%; text-align: left; background: none; border: 0; padding: .4rem .6rem; cursor: pointer; overflow-wrap: anywhere; }
 .dw-mail-suggest__item:hover, .dw-mail-suggest__item:focus { background: var(--dw-hover, #eef2f7); }
@@ -317,6 +317,14 @@
 .dw-mail-ai__facts dd { margin: 0; overflow-wrap: anywhere; }
 .dw-mail-ai__unclear { font-style: italic; color: var(--dw-color-text-muted); }
 .dw-mail-ai-modes { margin: 0 0 var(--dw-space-2); padding: 0; border: 0; }
+/* AI checks of the place in one line (mailbox/_ai-status.phtml), details on request. */
+.dw-mail-ai-status { margin: 0 0 var(--dw-space-2); color: var(--dw-color-text-muted); font-size: var(--dw-font-size-sm); overflow-wrap: anywhere; }
+.dw-mail-ai-status > summary { cursor: pointer; min-height: 44px; display: list-item; padding: var(--dw-space-2) 0; }
+.dw-mail-ai-status strong { color: var(--dw-color-text); }
+.dw-mail-ai-status__wait { color: var(--dw-color-warning-text); font-weight: 600; }
+.dw-mail-ai-status__body { display: flex; flex-direction: column; gap: var(--dw-space-1); padding: 0 0 var(--dw-space-2) var(--dw-space-3); border-left: 3px solid var(--dw-color-border); }
+.dw-mail-ai-status__body p, .dw-mail-ai-status__list { margin: 0; }
+.dw-mail-ai-status__list { padding-left: var(--dw-space-4); }
 .dw-mail-bulk { display: flex; flex-direction: column; gap: var(--dw-space-2); margin-bottom: var(--dw-space-2); }
 .dw-mail-bulk p { margin: 0; overflow-wrap: anywhere; }
 .dw-mail-bulk__progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dw-space-2); padding: var(--dw-space-2) var(--dw-space-3); border: 1px solid var(--dw-color-border); border-left: 3px solid var(--dw-color-primary); border-radius: var(--dw-radius-sm); }
@@ -539,7 +547,7 @@
 .dw-mail-reason--tidy { display: inline-block; margin-right: var(--dw-space-2); vertical-align: middle; }
 .dw-mail-reason__basis { margin-top: var(--dw-space-1); }
 /* A candidate to check: its reason, and its tick as a target of at least 44 px, as it goes along only when ticked by itself. */
-.dw-mail-reason--doubt { color: var(--dw-color-warning-text, var(--dw-color-text)); font-weight: 600; }
+.dw-mail-reason--doubt { color: var(--dw-color-warning-text); font-weight: 600; }
 .dw-mail-pick-target { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
 /* All messages to tidy up, or those to check: two links like the views, the current one marked. */
 .dw-mail-switch { display: flex; flex-wrap: wrap; gap: var(--dw-space-1); margin-bottom: var(--dw-space-3); }

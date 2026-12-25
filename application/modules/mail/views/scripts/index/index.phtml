@@ -723,6 +723,7 @@ $line = function (array $row, ?array $tidyPick = null) use ($e, $address, $list,
 // check for editors.
 $bulk = $this->bulk;
 $progress = $bulk['progress'] ?? null;
+echo $this->partial('mailbox/_ai-status.phtml', ['status' => $this->aiStatus, 'zone' => $this->zone]);
 if ($bulk && ($progress || $bulk['canwork'] && $bulk['count'] > 0)):
 	$bulkPlace = $placeParam ?: ['all' => '1'];
 	$bulkForm = function (string $action) use ($e, $bulkPlace, $state): string {

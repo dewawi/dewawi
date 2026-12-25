@@ -1693,6 +1693,16 @@ during a running one ends with `busy`. Development versions before the removal o
 access also printed `legacy` and `legacy_key`; both are gone, and `DEWAWI_MAIL_AI_KEY_FILE` as well
 as `[ai]` `clients[]` and `calls_per_day` are ignored.
 
+**Heartbeat and AI line.** Each `--mode=run` that gets its turn records its start and end in
+`mailworker` row 2 (row 1 is the IMAP worker; a data row, no schema change). The page *Künstliche
+Intelligenz* shows whether the background check runs (a start within 15 minutes) and the calls per
+run, read only. Members of a mailbox see one line per INBOX list and on the mailbox page
+(`Mail_Model_Inbox::aiStatus()`): checked, open, running, skipped (30 days), failed and to check by
+hand, the last check and why open checks wait (background check not running, a pause, the daily
+limit or its share for selected and existing messages, until the next UTC day); details fold open,
+and waiting checks older than 20 hours are named before they expire after 24 hours. Numbers only, for
+the mailboxes the user is a member of and sees hints of; a personal mailbox only for its owner.
+
 #### Failure reasons
 
 Every failed call is counted per tenant, UTC day, error and reason (`mailaifailure`); a failed message

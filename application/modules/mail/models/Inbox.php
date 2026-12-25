@@ -1769,6 +1769,62 @@ class Mail_Model_Inbox
 	}
 
 
+	// Waiting checks older than this are close to their expiry (Mail_Service_AiWorker::EXPIRE, 24 hours).
+	public const AI_EXPIRING = 72000;
+
+	/**
+	 * AI checks of the mailboxes of a place this user is a member of and sees the hints of (bulkMailboxes(): the mailbox,
+	 * or with null every member mailbox; for a personal mailbox only its owner), in numbers only: messages with a result,
+	 * checks open (queued or waiting) and running by origin (auto: new arrivals, manual: requested, select: ticked,
+	 * bulk: existing messages), dropped in the last 30 days by reason, failed and to be checked by a person without a
+	 * result by group (FAILURE_GROUPS), the end of the last check, waiting checks close to their expiry, and why the open
+	 * ones wait: the background check does not run, the access is paused, or the daily limit of the company (or its share
+	 * for ticked and existing messages) is used until the next UTC day. Never a sender, subject or a foreign mailbox; the
+	 * company's limit only as reached or not.
+	 * @return array{checked: int, open: int, running: int, skipped: int, failed: int, manual: int, origins: array<string, int>, reasons: array<string, int>, failures: array<string, int>, last: ?string, expiring: int, wait: ?string, until: ?string, worker: ?string}|null
+	 *         null: no such mailbox or nothing checked here yet
+	 */
+	public function aiStatus(?int $mailboxId, ?array $folder = null): ?array
+	{
+		try { $mailboxes = $this->bulkMailboxes($mailboxId, $folder); } catch (RuntimeException $exception) { return null; }
+		if (!$mailboxes) return null;
+		$where = $this->db->quoteInto('clientid = ? AND mailboxid IN (' . implode(',', array_map('intval', array_keys($mailboxes))) . ')', $this->clientId);
+		$recent = gmdate('Y-m-d H:i:s', time() - 30 * 86400);
+		$row = $this->db->fetchRow("SELECT COUNT(*) AS total, SUM(checked IS NOT NULL) AS checked, SUM(state IN ('queued', 'waiting')) AS open, SUM(state = 'running') AS running,"
+			. " SUM(state = 'discarded' AND checked IS NULL AND COALESCE(finished, requested) >= ?) AS skipped, SUM(state = 'failed' AND checked IS NULL) AS failed, SUM(state = 'manual' AND checked IS NULL) AS manual,"
+			. " SUM(state = 'waiting' AND requested < ?) AS expiring, MAX(IF(state IN ('done', 'failed', 'manual'), finished, NULL)) AS last FROM mailai WHERE $where",
+			[$recent, gmdate('Y-m-d H:i:s', time() - self::AI_EXPIRING)]);
+		if (!(int)$row['total']) return null;
+		$status = array_map('intval', array_intersect_key($row, array_flip(['checked', 'open', 'running', 'skipped', 'failed', 'manual', 'expiring']))) + ['last' => $row['last'] ?: null];
+		$status['origins'] = array_map('intval', $this->db->fetchPairs("SELECT origin, COUNT(*) FROM mailai WHERE $where AND state IN ('queued', 'waiting') GROUP BY origin ORDER BY origin"));
+		$status['reasons'] = $status['skipped'] ? array_map('intval', $this->db->fetchPairs('SELECT ' . Mail_Service_AiWorker::skipped() . " AS reason, COUNT(*) FROM mailai a WHERE $where AND state = 'discarded' AND checked IS NULL"
+			. ' AND COALESCE(finished, requested) >= ? GROUP BY reason ORDER BY reason', [$recent])) : [];
+		$failures = [];
+		foreach ($status['failed'] ? $this->db->fetchPairs("SELECT error, COUNT(*) FROM mailai WHERE $where AND state = 'failed' AND checked IS NULL GROUP BY error") : [] as $error => $number) {
+			$group = 'other';
+			foreach (self::FAILURE_GROUPS as $name => $errors) if (in_array((string)$error, $errors, true)) $group = $name;
+			$failures[$group] = ($failures[$group] ?? 0) + (int)$number;
+		}
+		$status['failures'] = array_filter(array_merge(array_fill_keys(array_keys(self::FAILURE_GROUPS), 0), $failures));
+		// Why open checks wait now: the first that holds of the background check, a pause of the access and the daily limit.
+		$worker = (new Mail_Model_Worker($this->db))->ai();
+		$status += ['wait' => null, 'until' => null, 'worker' => $worker['started']];
+		if ($status['open']) {
+			$daily = Mail_Service_AiWorker::delay($this->db, $this->clientId);
+			// Only ticked and existing messages wait: they keep to the share of the daily limit for them.
+			$share = !array_diff_key($status['origins'], ['select' => 0, 'bulk' => 0]) ? Mail_Service_AiWorker::delay($this->db, $this->clientId, true) : null;
+			$pause = Mail_Service_AiWorker::pauses($this->db)[$this->clientId] ?? null;
+			[$status['wait'], $status['until']] = match (true) {
+				$worker['state'] !== 'active' => ['worker', null],
+				$pause !== null => ['paused', gmdate('Y-m-d H:i:s', $pause['until'])],
+				$daily === 'limit' => ['limit', gmdate('Y-m-d H:i:s', strtotime('tomorrow UTC'))],
+				$share === 'limit' => ['share', gmdate('Y-m-d H:i:s', strtotime('tomorrow UTC'))],
+				$share === 'none' => ['none', null],
+				default => [null, null] };
+		}
+		return $status;
+	}
+
 	/**
 	 * Overview of the open view of the list (place and filter over all pages): messages per rank, the newest message id
 	 * (the review mark a finished review stores), the open ones that arrived before this user's last review when only newer

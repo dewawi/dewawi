@@ -74,6 +74,8 @@ final class Admin_Service_Ai
 			[$this->clientId, gmdate('Y-m-d H:i:s', time() - 30 * 86400)]);
 		$pause = Mail_Service_AiWorker::pauses($this->db)[$this->clientId] ?? null;
 		return ['client' => (string)$this->db->fetchOne('SELECT company FROM client WHERE id = ?', [$this->clientId]), 'stop' => $settings['stop'], 'access' => $access,
+			// The operator's calls per run and the heartbeat of the background check, read only.
+			'run' => $settings['run'], 'worker' => (new Mail_Model_Worker($this->db))->ai(),
 			'test' => $access['source'] === 'own' && $access['stored'] ? $row : ['testresult' => null, 'tested' => null],
 			// Whether the stored key opens with the installation key; it is decrypted for this only and not kept.
 			'readable' => $access['source'] === 'own' && $access['stored'] && Mail_Service_Ai::provider($this->db, $this->clientId, (string)$access['keyid']) !== null,

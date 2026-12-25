@@ -1,8 +1,11 @@
 <?php
 
-// Heartbeat of the installation-wide mail worker, so the interface can tell when automatic retrieval is not running.
+// Heartbeats of the installation-wide workers, so the interface can tell when automatic retrieval (row SYNC) or the
+// background AI check (row AI, application/cli/mail-ai.php) is not running.
 class Mail_Model_Worker
 {
+	public const SYNC = 1;
+	public const AI = 2;
 	// No start for 15 minutes: longer than a worker run (Mail_Service_Sync::RUNTIME) plus the gap of an older 5-minute
 	// schedule, so long runs and existing 5-minute entries are never reported as stopped.
 	public const STALE = 900;
@@ -12,19 +15,25 @@ class Mail_Model_Worker
 
 	public function __construct(Zend_Db_Adapter_Abstract $db) { $this->db = $db; }
 
-	public function beat(bool $finished = false): void
+	public function beat(bool $finished = false, int $id = self::SYNC): void
 	{
 		$now = gmdate('Y-m-d H:i:s');
-		if ($finished) $this->db->update('mailworker', ['finished' => $now], ['id = ?' => 1]);
-		else $this->db->query('INSERT INTO mailworker (id, started, finished) VALUES (1, ?, NULL) ON DUPLICATE KEY UPDATE started = VALUES(started), finished = NULL', [$now]);
+		if ($finished) $this->db->update('mailworker', ['finished' => $now], ['id = ?' => $id]);
+		else $this->db->query('INSERT INTO mailworker (id, started, finished) VALUES (?, ?, NULL) ON DUPLICATE KEY UPDATE started = VALUES(started), finished = NULL', [$id, $now]);
 	}
 
 	/** @return string active, stale or missing */
-	public function state(): string
+	public function state(int $id = self::SYNC): string
 	{
-		$started = $this->db->fetchOne('SELECT started FROM mailworker WHERE id = 1');
+		$started = $this->db->fetchOne('SELECT started FROM mailworker WHERE id = ?', [$id]);
 		if (!$started) return 'missing';
 		return strtotime($started . ' UTC') < time() - self::STALE ? 'stale' : 'active';
+	}
+
+	/** The background AI check: active, stale or missing, and the start of its last run (UTC). @return array{state: string, started: ?string} */
+	public function ai(): array
+	{
+		return ['state' => $this->state(self::AI), 'started' => $this->db->fetchOne('SELECT started FROM mailworker WHERE id = ?', [self::AI]) ?: null];
 	}
 
 	public function summary(): array

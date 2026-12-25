@@ -63,8 +63,12 @@ try {
 	}
 	// One run at a time; an overlapping cron start ends without work.
 	if ((int)$db->fetchOne('SELECT GET_LOCK(?, 0)', ['dewawi-mail-ai']) !== 1) { echo json_encode(['mode' => 'run', 'status' => 'busy']) . "\n"; exit(0); }
+	// The heartbeat of the background check (Mail_Model_Worker::AI), which the inbox shows when it stops.
+	$beat = new Mail_Model_Worker($db);
+	$beat->beat(false, Mail_Model_Worker::AI);
 	// The own key of a tenant, opened once per run and stored key.
 	$result = $worker->run(Mail_Service_Ai::providers($db));
+	$beat->beat(true, Mail_Model_Worker::AI);
 	echo json_encode(['mode' => 'run', 'status' => 'ok'] + $result, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
 } catch (Throwable $error) {
 	// A fixed category and what to check, never the message of the error, a path, content or a key.

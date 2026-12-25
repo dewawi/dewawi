@@ -762,6 +762,37 @@ check($result['calls'] === 1 && $job($second)['state'] === 'done' && $jobs("stat
 $state = $progress();
 check($state['processed'] === 7 && $state['remaining'] === 19 && $state['delay'] === 'limit' && $inbox(1552)->hint($inbox(1552)->message($newest[10]))['delay'] === 'limit', 'Progress explains the wait for the next day: ' . json_encode($state));
 check($inbox(1551)->bulkOffer($stockBox, null, [], $utc)['room'] === 0, 'No room left today');
+// The AI line of the place (Mail_Model_Inbox::aiStatus()): numbers of the members' mailbox and why the open ones wait,
+// first the background check (its heartbeat, Mail_Model_Worker::AI), then today's limit or its share for existing messages.
+$heartbeat = $db->fetchRow('SELECT * FROM mailworker WHERE id = 2') ?: null;
+$db->delete('mailworker', ['id = ?' => 2]);
+$line = $inbox(1551)->aiStatus($stockBox);
+$checkedHere = (int)$db->fetchOne('SELECT COUNT(*) FROM mailai WHERE mailboxid = ? AND checked IS NOT NULL', [$stockBox]);
+check($line['checked'] === $checkedHere && $checkedHere >= 9 && $line['open'] === 19 && $line['running'] === 0 && $line['origins'] === ['bulk' => 19] && $line['last'] !== null && $line['expiring'] === 0
+	&& $line['wait'] === 'worker' && $line['worker'] === null, 'Without a background check the open ones wait for it: ' . json_encode($line));
+$hourAgo = gmdate('Y-m-d H:i:s', time() - 3600);
+$db->insert('mailworker', ['id' => 2, 'started' => $hourAgo, 'finished' => $hourAgo]);
+$line = $inbox(1551)->aiStatus($stockBox);
+check($line['wait'] === 'worker' && $line['worker'] === $hourAgo, 'A background check that stopped an hour ago: named with its last start');
+$db->update('mailworker', ['started' => gmdate('Y-m-d H:i:s'), 'finished' => null], ['id = ?' => 2]);
+$line = $inbox(1551)->aiStatus($stockBox);
+check($line['wait'] === 'share' && $line['until'] === gmdate('Y-m-d 00:00:00', strtotime('tomorrow UTC')), 'Only existing messages wait: for the share of the next UTC day: ' . json_encode($line));
+$calls = (int)$db->fetchOne('SELECT calls FROM mailaiusage WHERE clientid = 1 AND day = ?', [gmdate('Y-m-d')]);
+$db->update('mailaiusage', ['calls' => 10], ['clientid = ?' => 1, 'day = ?' => gmdate('Y-m-d')]);
+check($inbox(1551)->aiStatus($stockBox)['wait'] === 'limit', 'Daily limit of the company reached: named as such');
+$db->update('mailaiusage', ['calls' => $calls], ['clientid = ?' => 1, 'day = ?' => gmdate('Y-m-d')]);
+// Close to the expiry of waiting checks: more than 20 hours.
+$aging = (int)$db->fetchOne("SELECT id FROM mailai WHERE mailboxid = ? AND state = 'queued' ORDER BY id LIMIT 1", [$stockBox]);
+$agingRow = $db->fetchRow('SELECT state, requested FROM mailai WHERE id = ?', [$aging]);
+$db->update('mailai', ['state' => 'waiting', 'requested' => gmdate('Y-m-d H:i:s', time() - 21 * 3600)], ['id = ?' => $aging]);
+check($inbox(1551)->aiStatus($stockBox)['expiring'] === 1, 'A check waiting for more than 20 hours is named before it expires');
+$db->update('mailai', $agingRow, ['id = ?' => $aging]);
+$reader = $inbox(1554)->aiStatus($stockBox);
+check(array_diff_key($reader, ['last' => 0]) == array_diff_key($inbox(1551)->aiStatus($stockBox), ['last' => 0]) && $inbox(1555)->aiStatus($stockBox) === null && $inbox(1555)->aiStatus(null) === null
+	&& $inbox(1556, 2)->aiStatus($stockBox) === null && fails(fn() => $inbox(1551, 2)->aiStatus($stockBox)) === 'MAIL_DENIED/403' && $inbox(1551)->aiStatus(null, ['id' => $stockBox, 'folder' => 'INBOX/Kunden', 'serverremoved' => null]) === null
+	&& $inbox(1551)->aiStatus($sales) === null && $inbox(1551)->aiStatus(null)['open'] >= 19, 'Members see the numbers, readers too; no administrator without membership, other tenant, tenant switch, subfolder or mailbox with hints off');
+$db->delete('mailworker', ['id = ?' => 2]);
+if ($heartbeat) $db->insert('mailworker', $heartbeat);
 // Next UTC day and beyond 24 hours: the queue continues, ordinary waiting work still expires; tenants keep their turns.
 $db->update('mailaiusage', ['day' => gmdate('Y-m-d', time() - 86400)], ['clientid = ?' => 1]);
 $db->query("UPDATE mailai SET created = ?, requested = ? WHERE state = 'queued'", [gmdate('Y-m-d H:i:s', time() - 3 * 86400), gmdate('Y-m-d H:i:s', time() - 3 * 86400)]);

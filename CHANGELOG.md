@@ -135,6 +135,14 @@ ersten Migration eröffnet.
   Aktionsende?* …) und gehen nur einzeln angekreuzt mit, nie mit *Alle auswählen* oder der ganzen Gruppe; *Zu prüfen*
   zeigt nur sie. *Behalten* wirkt ohne Neuladen mit *Rückgängig*; eine geänderte Liste behält die abgewählten
   Nachrichten.
+- Posteingang › KI-Hinweise: Jede Posteingangsliste und die Postfachseite zeigen in einer Zeile den Stand der
+  KI-Prüfung: geprüft, offen, übersprungen, fehlgeschlagen und selbst zu prüfen, die letzte Prüfung und warum offene
+  Prüfungen warten (Hintergrundprüfung läuft nicht, Pause, Tageslimit oder sein Anteil für ausgewählte und bestehende
+  Nachrichten). Prüfungen, die nach 24 Stunden verfallen würden, werden vorher genannt. Nur Zahlen, nur für die
+  eigenen Postfächer ([docs/mail-inbox.md](docs/mail-inbox.md)).
+- KI-Hintergrundprüfung: Jeder Lauf von `application/cli/mail-ai.php --mode=run` vermerkt Start und Ende (eine
+  Datenzeile in `mailworker`, keine Schemaänderung). Die Seite *Künstliche Intelligenz* zeigt, ob die
+  Hintergrundprüfung läuft und wie viele Aufrufe je Lauf erlaubt sind. <!-- betrieb -->
 - Datenbank-Export (SQL): Berechnete (erzeugte) Spalten stehen nicht mehr in den `INSERT`-Anweisungen. Die Datenbank
   berechnet sie beim Einspielen selbst; eine Datei mit Werten für sie ließe sich nicht einspielen. Der CSV-Export
   enthält sie weiter ([docs/export-database.md](docs/export-database.md)). <!-- betrieb -->

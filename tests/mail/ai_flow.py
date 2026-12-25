@@ -362,6 +362,8 @@ status, body, _ = editor.get(f'/mail/index?mailbox={SBOX}&aistate=unchecked')
 check('Treffer: 59' in body and 'aistate=unchecked' in re.search(r'href="([^"]*/mail/index/message/id/\d+[^"]*)"', body).group(1) and 'Seite 1 von 2' in body and offered(body)[2] == 59, 'Dropped messages are unchecked again; links keep the filter')
 # Browser: the start opened from the list with scope, room and cost note; progress and stop beside it.
 editor.post('/mail/index/bulk', {'mailbox': SBOX, 'unread': '1', **dict(zip(['upto', 'digest'], offered(editor.get(f'/mail/index?mailbox={SBOX}&unread=1')[1])))})
+view = editor.get(f'/mail/mailbox/view/id/{SBOX}')[1]
+check('data-mail-ai-status=' in view and '<strong>KI:</strong>' in view and ' offen' in view, 'The mailbox page shows its members the AI line')
 bulk_script = r'''
 (async()=>{const result=document.getElementById('result');const frame=document.getElementById('workflow');const T=TEXT;
  const check=(ok,message)=>{if(!ok)throw new Error(message)};
@@ -371,6 +373,8 @@ bulk_script = r'''
   await load(()=>frame.src='/mail/index?mailbox=SBOX&actor=1701&tenant=1&locale=LOCALE','list');
   const progress=doc().querySelector('[data-mail-bulk-progress=active]');
   check(progress&&progress.textContent.includes(T.progress)&&!overflow(),'Progress');
+  const line=doc().querySelector('[data-mail-ai-status]');const lineHead=line&&(line.querySelector('summary')||line);
+  check(line&&line.textContent.includes(T.line)&&line.textContent.includes(T.open)&&lineHead.getBoundingClientRect().right<=frame.clientWidth&&(line.tagName!=='DETAILS'||lineHead.getBoundingClientRect().height>=(small?44:24)),'AI line of the inbox');
   const stop=[...doc().querySelectorAll('.dw-mail-bulk button')].find(b=>b.textContent===T.stop);
   check(stop&&stop.getBoundingClientRect().right<=frame.clientWidth&&stop.getBoundingClientRect().height>=(small?36:24),'Stop button');
   const details=doc().querySelector('.dw-mail-bulk__start');const summary=details&&details.querySelector('summary');
@@ -386,10 +390,10 @@ bulk_script = r'''
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
-bulk_texts = {'de_DE': {'progress': '0 von 54 geprüft · 54 ausstehend', 'stop': 'Restliche Prüfung beenden', 'offer': 'Ungeprüfte Nachrichten mit KI prüfen', 'start': 'Prüfung starten (5)',
+bulk_texts = {'de_DE': {'line': 'KI:', 'open': ' offen', 'progress': '0 von 54 geprüft · 54 ausstehend', 'stop': 'Restliche Prüfung beenden', 'offer': 'Ungeprüfte Nachrichten mit KI prüfen', 'start': 'Prüfung starten (5)',
                         'scope': 'Umfang: alle ungeprüften Nachrichten im Posteingang „Bestand“', 'cost': 'API-Kosten',
                         'states': 'Alle|KI · Noch nicht geprüft|KI · Prüfung ausstehend|KI · Prüfung fehlgeschlagen|KI · Manuell prüfen (nicht an die KI gesendet)|KI · Geprüft'},
-              'en_US': {'progress': '0 of 54 checked · 54 pending', 'stop': 'Stop the remaining check', 'offer': 'Check unchecked messages with AI', 'start': 'Start check (5)',
+              'en_US': {'line': 'AI:', 'open': ' open', 'progress': '0 of 54 checked · 54 pending', 'stop': 'Stop the remaining check', 'offer': 'Check unchecked messages with AI', 'start': 'Start check (5)',
                         'scope': 'Scope: all unchecked messages in the inbox “Bestand”', 'cost': 'API costs', 'states': 'All|AI · Not yet checked|AI · Check pending|AI · Check failed|AI · Check manually (not sent to the AI)|AI · Checked'}}
 for locale, text in bulk_texts.items():
     for width in [1280, 390]:

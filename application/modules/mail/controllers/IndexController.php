@@ -59,6 +59,8 @@ class Mail_IndexController extends Zend_Controller_Action
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'groupKeeps' => $tidy ? $this->inbox()->groupKeeps($tidy['groups'], $filter, $this->zone()) : [], 'kept' => $this->kept(),
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
+				// The AI checks of the INBOX of the place in numbers (Mail_Model_Inbox::aiStatus()).
+				'aiStatus' => $inbox ? $this->inbox()->aiStatus($mailboxId, $folder) : null,
 				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $listFilter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
 				// The number a refused move of all had offered (only a number to name, nothing is taken from it).
 				'was' => ($was = filter_var($this->_getParam('was'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => Mail_Model_Inbox::MOVE_IDS]])) === false ? null : $was,
