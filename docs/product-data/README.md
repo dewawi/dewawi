@@ -1,7 +1,7 @@
-# Produktdaten: Import und Export (PD-01, Stufe 1)
+# Produktdaten: Import und Export
 
-Stand 23.12.2026, Entwicklungslinie nach 1.2.2. Beschreibt die vorhandenen Wege; keine Schemaänderung, keine neuen
-Felder, keine produktiven Importe. Alle Beispielwerte sind synthetisch.
+Stand 25.12.2026, veröffentlichte Version 1.3.0. Beschreibt die vorhandenen Wege; keine produktiven Importe. Alle
+Beispielwerte sind synthetisch.
 
 | Datei | Inhalt |
 |---|---|
@@ -18,15 +18,18 @@ entsprechen.
 
 ## Stand der Unterstützung
 
-Stand 23.12.2026. Für die Arbeit an Produktdaten außerhalb von DEWAWI: Was davon heute gilt, entscheidet die
-installierte Version. Nur Stufe 1 ist veröffentlicht.
+Stand 25.12.2026. Für die Arbeit an Produktdaten außerhalb von DEWAWI gilt, was die installierte Version kann.
+Veröffentlicht ist 1.3.0; was 1.2.2 noch anders machte, steht am Ende von Abschnitt 1.
 
-### 1. Heute unterstützt (veröffentlichte Version 1.2.2)
+### 1. Heute unterstützt (veröffentlichte Version 1.3.0)
 
-- **Importwege:** CSV für Artikel, Attribute und Optionen; sie schreiben sofort, ohne Vorschau. Excel-Gesamtimport
-  (Blätter Artikel, Attribute, Optionen) mit Vorschau und Bestätigung in einer Transaktion.
+- **Importwege:**
+  - CSV für Artikel, Attribute und Optionen sowie der Excel-Gesamtimport (Blätter Artikel, Attribute, Optionen)
+    laufen über Hochladen, Vorschau und Bestätigung. Gespeichert wird in einer Transaktion.
+  - Dazu kommt die CSV-ZIP des Produktdatenexports (siehe [Wieder einlesen](#wieder-einlesen)).
+  - Unbekannte Spalten nennt die Vorschau als Hinweis.
 - **Felder:** alle Felder der [Feldreferenz](field-reference.md), die als unterstützt geführt sind. Dazu gehören:
-  - Marke (`brandid`) und Baureihe (`seriesid`), beide nur als ID;
+  - Marke und Baureihe, per Name (`brand`, `series`) oder per ID (`brandid`, `seriesid`);
   - Hersteller, Steuer, Einheit, Lieferzeit, interne Kategorie und Shopkategorie auch als Name bzw. Pfad;
   - Status (`lifecycle`: `in_development`, `active`, `phasing_out`, `discontinued`, `archived`) und Auslaufdatum
     (`discontinuedate`).
@@ -35,54 +38,64 @@ installierte Version. Nur Stufe 1 ist veröffentlicht.
     sollen, wird in der Vorschau je Feld gewählt; Artikelnummer, Titel, Steuer, Status und Währung werden nie geleert.
   - Neue Artikel erhalten für leere Zellen ihre Standardwerte, etwa den Status `active`; sie brauchen einen Titel.
   - Nicht gelieferte Spalten bleiben immer unverändert.
-- **Listen:** Attribute, Optionen, Bilder und Downloads eines genannten Artikels werden standardmäßig ergänzt: Einträge
-  der Datei werden hinzugefügt oder aktualisiert, nicht aufgeführte bleiben. Wiedererkannt werden Attribute an `set` und
-  `title`, Berechnungsformeln (`FORM_CALC`) an `title`, Optionen an `set` und `sku` (ohne `sku` an `set` und `title`),
-  Bilder und Downloads an der Datei (`image{n}url` bzw. `media{n}url`). Spalten, die das Blatt nicht enthält, behalten
-  die gespeicherten Werte des wiedererkannten Eintrags. Ein geänderter Attributwert wird als neue Zeile an der Stelle der
-  bisherigen angelegt, die historisch erhalten bleibt. Neue Bilder und Downloads ohne Reihenfolge kommen ans Ende; ein
-  leerer Titel lässt den gespeicherten stehen, außer *leeren* wurde für die Spalte gewählt; eine leere Bildspalte löscht
-  nichts. Die Vorschau nennt die erhaltenen Einträge und bietet je Liste *Ersetzen* an; dann erhält jeder genannte
-  Artikel genau die gelieferte Liste (ohne die Spalten, die das Blatt nicht enthält), und nicht aufgeführte Einträge
-  werden historisiert bzw. ausgeblendet; Dateien bleiben erhalten. Artikel, die in der Datei fehlen, bleiben
-  unverändert und werden nie gelöscht.
+- **Listen:** Attribute, Optionen, Bilder und Downloads eines genannten Artikels werden standardmäßig ergänzt.
+  - Einträge der Datei werden hinzugefügt oder aktualisiert, nicht aufgeführte bleiben.
+  - Wiedererkannt werden:
+    - Attribute an `set` und `title`;
+    - Berechnungsformeln (`FORM_CALC`) an `title`;
+    - Optionen an `set` und `sku` (ohne `sku` an `set` und `title`);
+    - Bilder und Downloads an der Datei (`image{n}url` bzw. `media{n}url`).
+  - Spalten, die das Blatt nicht enthält, behalten die gespeicherten Werte des wiedererkannten Eintrags.
+  - Ein geänderter Attributwert wird als neue Zeile an der Stelle der bisherigen angelegt; die bisherige bleibt
+    historisch erhalten.
+  - Neue Bilder und Downloads ohne Reihenfolge kommen ans Ende.
+  - Ein leerer Titel lässt den gespeicherten stehen, außer *leeren* wurde für die Spalte gewählt. Eine leere
+    Bildspalte löscht nichts.
+  - Die Vorschau nennt die erhaltenen Einträge und bietet je Liste *Ersetzen* an. Dann erhält jeder genannte Artikel
+    genau die gelieferte Liste (ohne die Spalten, die das Blatt nicht enthält). Nicht aufgeführte Einträge werden
+    historisiert bzw. ausgeblendet; Dateien bleiben erhalten.
+  - Artikel, die in der Datei fehlen, bleiben unverändert und werden nie gelöscht.
 - **Dateien:**
   - Bild- und Downloaddateien müssen vorher im Medienordner des Mandanten liegen. Der Import prüft sie und lädt nie
     selbst Dateien.
   - Bilder müssen nach ihrem Inhalt Bilddateien sein; Downloads dürfen jeden Dateityp haben.
   - Dieselbe Datei darf je Artikel und Liste nur einmal vorkommen. Titel oder Reihenfolge ohne Datei sind ein Fehler.
-- **Shop und Feed:** Importierte Downloads erscheinen auf der Shop-Artikelseite nicht; der Produktfeed gibt sie als
-  Bildlinks aus.
-- **Export:** Datenbankexport (alle Spalten, mit IDs) und Exportlisten mit festen Spalten. Ein Export im Format der
-  Vorlagen fehlt. Die Exportliste „Artikel“ scheitert in 1.2.2, sobald Artikel vorhanden sind.
-- **Nicht über den Import:** Lagerbestand, Tags, Statushistorie, Unterlagen der Dokumentenverwaltung (Datenblätter als
-  Artikel-Downloads gehen über `media{n}url`), Kundengruppen- und Staffelpreise.
+- **Shop und Feed:** Artikel-Downloads erscheinen auf der Shop-Artikelseite; der Produktfeed enthält nur Bilder, und
+  Artikel ganz ohne Bild fehlen darin.
+- **Export:**
+  - Der Produktdatenexport liefert die Vorlagenspalten in sieben Profilen, aus der Importseite oder aus der
+    Artikelliste (siehe [Export](#export)): als Excel-Arbeitsmappe, als CSV-ZIP mit `manifest.json` oder als JSON Lines.
+  - Dazu kommen der Datenbankexport (alle Spalten, mit IDs) und die Exportlisten „Artikel“ und „Lager“ mit festen
+    Spalten.
+- **Nur in DEWAWI, nicht über Import oder Export:**
+  - Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil) auf der Artikelseite;
+  - die Archivseite ausgelaufener Artikel (`archivepublic`) über die Sammelbearbeitung;
+  - Lagerbestand, Tags und Statushistorie;
+  - Unterlagen der Dokumentenverwaltung (Datenblätter als Artikel-Downloads gehen über `media{n}url`);
+  - Kundengruppen- und Staffelpreise.
 
-### 2. Lokal implementiert (master nach 1.2.2, noch nicht veröffentlicht)
+**Anders in 1.2.2:**
 
-| Änderung | Commit |
-|---|---|
-| Ersetzt ein Import eine Bild- oder Downloadliste, behalten weiter gelistete Dateien ihren Eintrag mit Beschreibung und Ziel und übernehmen nur Titel und Reihenfolge | `334a63d5` |
-| Exportlisten „Artikel“ und „Lager“ mit BOM, RFC 4180 und Formelschutz | `b07db643` |
-| Die Exportliste „Artikel“ funktioniert wieder mit vorhandenen Artikeln und füllt die Bestandsspalte | `01278aaf` |
-| Artikel-Downloads auf der Shop-Artikelseite; der Produktfeed enthält nur Bilder, Artikel ganz ohne Bild fehlen darin | `d9e77e5d` |
-| Feldreferenz, Vorlagen und synthetische Beispiele (dieses Verzeichnis) | `efec0433`, `e1170571` |
-| PD-01 Paket A: CSV läuft wie Excel über Hochladen, Vorschau und Bestätigung, mit den Excel-Regeln für Preis, Einkaufspreis, Steuer und neue Artikel; unbekannte Spalten als Hinweis; Zählung nach angelegt, geändert und unverändert | Paket A (CHANGELOG) |
-| PD-01 Paket B: leere Zellen und fehlende Spalten ändern nichts, Leeren je Feld in der Vorschau; Attribute, Optionen, Bilder und Downloads werden ergänzt, Ersetzen je Liste in der Vorschau | Paket B (CHANGELOG) |
-| PD-01 Paket C: Marke und Baureihe auch per Name (`brand`, `series`, Baureihen nur aktive); Name und ID dürfen zusammen stehen, wenn sie denselben Eintrag bezeichnen | Paket C (CHANGELOG) |
-| PD-01 Paket D3: die CSV-ZIP des Produktdatenexports lässt sich unverändert wieder einlesen; Dateien des Produktdatenexports übernehmen `#Platzhalter#` wörtlich; der CSV-Import liest einen Backslash vor einem Anführungszeichen richtig | Paket D (CHANGELOG) |
+- Die CSV-Importe schrieben sofort, ohne Vorschau. Leere CSV-Zellen und Spaltennamen in anderer Groß-/Kleinschreibung
+  wurden anders behandelt (Upgrade-Hinweise in [CHANGELOG.md](../../CHANGELOG.md)).
+- Marke und Baureihe waren nur per ID möglich.
+- Einen Export im Format der Vorlagen gab es nicht, und die Exportliste „Artikel“ scheiterte, sobald Artikel vorhanden
+  waren.
+- Artikel-Downloads erschienen nicht auf der Shop-Artikelseite.
 
-Feldreferenz und Vorlagen führen keine neuen Felder ein und passen auch zu 1.2.2; wo sich master im Verhalten
-unterscheidet, steht es in dieser Tabelle.
+Feldreferenz und Vorlagen gelten für 1.3.0.
 
-### 3. Später geplant, nicht zugesagt
+### 2. In Arbeit für 1.3.1 (PIM-131, nicht zugesagt)
 
-Reihenfolge, Umfang und Termin sind offen:
-- Export im Format der Vorlagen für Wiederimport und externe KI, mit einem Profil ohne Einkaufsdaten (Paket D);
-- Medien als eigene Liste und Zuordnung von Unterlagen (E);
+Reihenfolge, Umfang und Termin legt die Koordination fest. Was davon erscheint, steht erst mit der jeweiligen Version
+fest:
+
+- Artikelbeziehungen als eigenes Blatt in Import und Export;
+- Medien als eigene Liste und Zuordnung von Unterlagen der Dokumentenverwaltung (E);
+- in der Vorschau: Artikel, die öffentlich werden oder es nicht mehr sind; die Archivseite im Export;
+- Abweichungshinweise bei Preisänderungen, Prüfhinweise zur Datenqualität in der Artikelliste;
 - Shop-Adressänderung in der Vorschau, GTIN-Prüfziffer (F);
-- Artikelbeziehungen wie Nachfolger, Ersatz oder Zubehör (G, frühestens nach dem neuen Datenmodell);
-- Mehrsprachigkeit (L13) und neue Felder (L14).
+- Mehrsprachigkeit (L13) und neue Felder wie Listenpreis oder Preisgültigkeit (L14), nur nach einer Schemaentscheidung.
 
 ### Empfehlung für die externe Katalogarbeit
 
@@ -105,6 +118,9 @@ Reihenfolge, Umfang und Termin sind offen:
   Statusänderung erscheint in der Statushistorie. Der Status allein macht nichts öffentlich: Shop und Website zeigen
   nur `active` und `phasing_out`, und das nur zusammen mit der Shopfreigabe.
 - **Nie über den Import:** Bestände, Kundengruppenpreise und Unterlagen der Dokumentenverwaltung.
+- **Herstellerpreislisten:** nicht in `price` oder `cost` importieren. `price` ist der eigene Verkaufspreis und `cost`
+  der eigene Einkaufspreis; einen Platz für Listenpreise mit Preisstand gibt es noch nicht (L14). Eigene Preise pflegt
+  das Profil „Preise“; die Vorschau zeigt jede Preisänderung in einer eigenen Gruppe.
 - **Beispiele:** [templates/examples/](templates/examples/) zeigt synthetische Werte. Echte Herstellerdaten,
   Einkaufspreise und Mengen gehören nicht in dieses Verzeichnis.
 
@@ -161,7 +177,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Status | `item.lifecycle` | ja, nur die fünf Codes; leer = unverändert bei Bestand, `active` bei Neuanlage | DB-Export (Liste „Artikel“ nicht) | vollständig | ändert nie Preise, technische Daten oder Shopfreigabe; öffentlich nur zusammen mit `shopenabled` |
 | Auslaufdatum | `item.discontinuedate` | ja, `YYYY-MM-DD` (real gültig); leer = unverändert, Leeren mit Auswahl in der Vorschau | DB-Export | vollständig | keine Kopplung an den Status (auch bei `active` zulässig) |
 | Statushistorie | `itemlifecyclelog` | wird geschrieben (Quelle `import`), nur bei echter Änderung; nicht importierbar | DB-Export | nur Export | bewusst nicht importierbar |
-| Nachfolger, Ersatz, Alternative | – (geplant in D4, Felder offen) | – | – | nicht implementiert | Beziehungsblatt in Lückenliste; Ersatz braucht eine Freigabe durch eine Person, „ähnlich“ wird abgeleitet und nie importiert |
+| Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil | `itemrelation` (seit 1.3.0, Artikelseite) | – | – | nur in DEWAWI | Nachfolger und Ersatz gelten erst nach Bestätigung durch eine Person; Blatt für Import und Export geplant (L2) |
 | Historische Nummern | – | – | – | nicht implementiert | ein SKU-Wechsel ergibt heute einen neuen Artikel; kein Plan beschlossen |
 
 #### Preise
@@ -255,7 +271,8 @@ Beitrag DAT 23.12. (aus dem Code, nicht getestet).
 | 15 Geschützte Felder | nie geleert: Artikelnummer, Titel, Steuer, Status, Währung; Status nur gültige Codes |
 
 Bekannte Grenzen: Ein bewusstes Leeren einer ganzen Liste ist nicht vorgesehen (Vorschlag
-`import_action=clear` offen). Der Import nimmt den Formelschutz der Exporte (vorangestelltes `'`) nicht zurück (L5).
+`import_action=clear` offen). Den Formelschutz (vorangestelltes `'`) nimmt der Import nur in der CSV-ZIP des Produktdatenexports zurück; die
+Arbeitsmappe braucht ihn nicht, in einzelnen CSV-Dateien und im Datenbankexport bleibt er stehen.
 
 ### 1.4 Zuarbeit der Fachsitzungen
 
@@ -315,7 +332,7 @@ nachgewiesen und hier nur verwiesen.
 | Feldänderung, Optionspreis | nur die geänderten Werte; Options-IDs bleiben | `product-roundtrip-db.php` |
 | Statuswechsel mit Auslaufdatum | genau ein Historieneintrag (Quelle `import`); Wiederholung schreibt nichts | `product-roundtrip-db.php`, `product-import-db.php` |
 | Marke/Baureihe | Statusvorlage und leere `brandid`/`seriesid`-Zellen lassen sie unverändert; Leeren mit Auswahl in der Vorschau entfernt die Zuordnung | `product-roundtrip-db.php` |
-| Medien und Beziehungen erhalten | Medien ohne Medienspalten unverändert; Zubehör als Option bleibt; Artikelbeziehungen gibt es noch nicht (L2) | `product-roundtrip-db.php`, `product-import-db.php` |
+| Medien und Beziehungen erhalten | Medien ohne Medienspalten unverändert; Zubehör als Option bleibt; Artikelbeziehungen sind noch nicht Teil des Imports (L2) | `product-roundtrip-db.php`, `product-import-db.php` |
 | Datenbankexport `item` → Import | die CSV des Datenbankexports (BOM, Formelschutz, alle Spalten) importiert als unverändert | `product-roundtrip-db.php` |
 | Export eines fremden Mandanten | Prüfspalte `id` lehnt die ganze Datei ab | `product-roundtrip-db.php` |
 | Mandantenfremde Referenzen | fremde Marke, Kategorie, Hersteller abgelehnt; nichts gespeichert | `product-roundtrip-db.php`, `product-import-db.php`, `item-master-data-db.php` |
@@ -326,7 +343,7 @@ nachgewiesen und hier nur verwiesen.
 | Mehrsprachigkeit | nicht prüfbar, nicht implementiert (L13) | – |
 
 Nicht verlustfrei: Der Datenbankexport von Attributen und Optionen liefert `parentid`/`atrsetid` statt Artikelnummer und
-Gruppe und ist so nicht wieder importierbar (L3). Texte, die mit `=`, `+`, `-` oder `@` beginnen, kommen aus dem
+Gruppe und ist so nicht wieder importierbar; dafür gibt es den Produktdatenexport (L3, behoben). Texte, die mit `=`, `+`, `-` oder `@` beginnen, kommen aus dem
 Datenbankexport mit vorangestelltem `'` zurück (L5).
 
 ## 4. Herstellerpaket (E8)
@@ -336,12 +353,11 @@ gegen Feldreferenz und Vorlagen; berichtet werden nur zusammengefasste Ergebniss
 
 ## 5. Lückenliste
 
-Aufwand in Personentagen (PT) inklusive Tests, grob. Keine dieser Lücken ist in Stufe 1 umgesetzt. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte), L16 (Medienmetadaten beim Ersetzen der Liste), L17 (Artikel-Downloads im Shop) sowie mit PD-01 Paket A L7 (CSV ohne Vorschau), L11 (Zählung des Attributimports) und L18 (unbekannte CSV-Spalten) sowie mit Paket C L1 (Marke und Baureihe per Name) und mit Paket D L5 (Formelschutz-Umkehr und CSV ohne Escape-Zeichen) sind inzwischen behoben und entfallen.
+Aufwand in Personentagen (PT) inklusive Tests, grob. Die folgenden Lücken sind offen. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte), L16 (Medienmetadaten beim Ersetzen der Liste), L17 (Artikel-Downloads im Shop) sowie mit PD-01 Paket A L7 (CSV ohne Vorschau), L11 (Zählung des Attributimports) und L18 (unbekannte CSV-Spalten) sowie mit Paket C L1 (Marke und Baureihe per Name) und mit Paket D L3 (Export im Vorlagenformat) und L5 (Formelschutz-Umkehr und CSV ohne Escape-Zeichen) sind in 1.3.0 behoben und entfallen.
 
 | Nr | Lücke | Wirkung | Aufwand | Priorität | Abhängigkeit | Vorschlag |
 |---|---|---|---|---|---|---|
-| L2 | Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil) | ausgelaufene Artikel ohne Verweis auf Nachfolger | 3–5 PT | hoch | D4 (Datenmodell), Schema | Blatt `relations` ([Vorschlag](templates/proposal/relations.csv)), Liste je `sku` und Art ersetzen; Ersatz nur nach Freigabe durch eine Person, „ähnlich“ nie importieren |
-| L3 | Kein Export im Vorlagenformat | kein verlustfreier Rundlauf für Attribute und Optionen; IDs statt Namen | 3 PT | hoch | EXP | Export „Produktdaten“ mit genau den Spalten der Vorlagen (Namen, Pfade, `set`, `parentsku`), CSV und Excel |
+| L2 | Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil) | ausgelaufene Artikel ohne Verweis auf Nachfolger | 2–3 PT | hoch | ART (`itemrelation` seit 1.3.0, ohne Schema) | Blatt `relations` ([Vorschlag](templates/proposal/relations.csv)), Liste je `sku` und Art ersetzen; Ersatz nur nach Freigabe durch eine Person, „ähnlich“ nie importieren |
 | L4 | Medien nur als nummerierte Spalten; eine leere `imageurl`-Zelle leert die Bildliste | Datenverlust bei unvollständigen Dateien | 2 PT | mittel | DAT, Entscheidung (Koordination) | eigene Liste `media` ([Vorschlag](templates/proposal/media.csv)); leere Zelle ohne Wirkung, Leeren nur ausdrücklich |
 | L6 | Unterlagen (Datenblatt, Anleitung …) nicht zuordenbar | Dokumente nur von Hand je Artikel | 2–3 PT | mittel | DAT | Liste `documents` ([Vorschlag](templates/proposal/documents.csv)) ordnet vorhandene Unterlagen zu; nie öffentliche URLs, Dateien nie aus dem Import |
 | L8 | Kein bewusstes Leeren einer ganzen Liste | Felder lassen sich in der Vorschau leeren (B); eine ganze Attribut-/Optionsliste nicht | 1 PT | mittel | Entscheidung (Nutzer) | `import_action=clear` je Liste |
