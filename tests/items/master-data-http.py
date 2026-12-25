@@ -289,6 +289,16 @@ try:
     verify(f'/items/item/edit/id/{item}"' in request("/items/item/index?lifecycle=all&quantity=1"), "A stock parameter changes the item list")
     checks += 1
 
+    # Code hints: a doubtful GTIN, country or tariff number is saved unchanged and only named on the item page.
+    verify("data-code-hints" not in request(f"/items/item/edit/id/{item}"), "Code hints shown without codes")
+    verify(save(f"/items/item/edit/id/{item}", {"gtin": "4006381333932", "origincountry": "Deutschland", "ctn": "8418 6100"})["ok"], "A doubtful code blocked saving")
+    verify(sql(f"SELECT gtin, origincountry, ctn FROM item WHERE id = {item}") == "4006381333932\tDeutschland\t8418 6100", "Doubtful codes were changed")
+    hints = re.search(r'<div[^>]*data-code-hints[^>]*>(.*?)</div>', request(f"/items/item/edit/id/{item}"), re.S)
+    verify(hints and "4006381333932" in hints.group(1) and "Deutschland" in hints.group(1) and "8418" not in hints.group(1), "Code hints do not name exactly the doubtful codes")
+    verify(save(f"/items/item/edit/id/{item}", {"gtin": "4006381333931", "origincountry": "DE"})["ok"] and "data-code-hints" not in request(f"/items/item/edit/id/{item}"), "Code hints remain for valid codes")
+    verify(save(f"/items/item/edit/id/{item}", {"gtin": "123"})["ok"], "A short GTIN blocked saving")
+    checks += 1
+
     # Stock tabs: warehouse names, translated booking types and reasons, local dates and quantities, and order numbers
     # only from the tenant that owns sales.
     sql(f"INSERT INTO warehouse (code, title, clientid, activated) VALUES ('HN', 'Hauptlager Nord', {client_id}, 1)")
@@ -716,6 +726,13 @@ try:
                         raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText)};""")
                 verify(state["overflow"] <= 1 and not state["raw"] and state["labelled"] and not state["errors"], f"{path} at {width}px: {state}")
                 if path.startswith("/items/item/edit/"):
+                    # The code hint for the short GTIN stays above the form, readable and inside the page.
+                    hint = driver.execute("""var box = document.querySelector('[data-code-hints]'); if (!box) return null; box.scrollIntoView({block: 'start'});
+                        var r = box.getBoundingClientRect(); return {visible: !!box.offsetParent, left: r.left, right: r.right, text: box.innerText};""")
+                    verify(hint and hint["visible"] and hint["left"] >= 0 and hint["right"] <= width and "„123“" in hint["text"], f"Code hint at {width}px: {hint}")
+                    if shots:
+                        shots.mkdir(parents=True, exist_ok=True)
+                        (shots / f"code-hints-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
                     if width == 1280:
                         # A real upload from the downloads tab returns to the item page with the new file.
                         driver.execute("""var form = [...document.querySelectorAll('form.media-upload-form')].find(f => f.querySelector('[name=type]').value === 'download');

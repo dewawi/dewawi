@@ -32,6 +32,9 @@ ersten Migration.
 - Artikel › Beziehungen: neue Arten *Kompatibel* und *Ähnlich*. Eine Kompatibilität gilt wie Nachfolger und Ersatz
   erst nach Bestätigung und ist die einzige Beziehung, die etwas über die technische Eignung aussagt; ähnliche
   Artikel gelten sofort, aber nie als technisch gleichwertig.
+- Artikel: Die Artikelseite weist auf zweifelhafte Codes hin – eine GTIN mit falscher Länge oder Prüfziffer, ein
+  Herkunftsland, das kein zweistelliger ISO-Code ist, und eine Zolltarifnummer, die nicht 8, 10 oder 11 Ziffern hat.
+  Gespeichert wird der Wert trotzdem unverändert; der Hinweis nennt nur, was zu prüfen ist.
 
 ### Verbesserungen
 

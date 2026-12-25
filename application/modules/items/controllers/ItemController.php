@@ -144,6 +144,7 @@ class Items_ItemController extends DEEC_Controller_Action
 				'downloads' => $this->getSubfolders(BASE_PATH . '/media/' . $mediaPath . '/downloads/'),
 			],
 			'shopAssignment' => $shopAssignment,
+			'codeHints' => Items_Service_ProductCodes::hints($row),
 			'shipping' => $shipping,
 			'relations' => $this->relationView($id),
 		];

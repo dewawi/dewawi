@@ -16,6 +16,14 @@ echo $this->FileManager();
 	</div>
 <?php endif; ?>
 
+<?php if(!empty($this->codeHints)): ?>
+	<div class="dw-alert dw-alert--warning" data-code-hints>
+		<?php foreach($this->codeHints as $field => $hint): ?>
+			<p><?php echo $this->escape(sprintf($this->translate($hint), (string)($this->item[$field] ?? ''))); ?></p>
+		<?php endforeach; ?>
+	</div>
+<?php endif; ?>
+
 <?php if(!empty($this->itemParent)): ?>
 
 	<div class="dw-section dw-variant-context">
