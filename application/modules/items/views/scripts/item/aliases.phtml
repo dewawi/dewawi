@@ -1,0 +1,69 @@
+<?php
+// Former and other numbers of the item: they find it in the search and in imports, and change nothing else.
+$date = fn($value) => $value ? $this->escape(date('d.m.Y', strtotime($value))) : '';
+?>
+<div class="dw-section dw-item-aliases" data-section="aliases">
+	<h3><?php echo $this->translate('ITEMS_ALIASES'); ?></h3>
+	<p class="dw-field__description"><?php echo $this->translate('ITEMS_ALIAS_INFO'); ?></p>
+
+	<?php if(empty($this->aliases)): ?>
+		<p><?php echo $this->translate('ITEMS_ALIAS_NONE'); ?></p>
+	<?php else: ?>
+		<div class="dw-table-wrap"><table class="dw-table dw-table--content">
+			<thead>
+				<tr>
+					<th><?php echo $this->translate('ITEMS_ALIAS_TYPE'); ?></th>
+					<th><?php echo $this->translate('ITEMS_ALIAS_VALUE'); ?></th>
+					<th><?php echo $this->translate('ITEMS_RELATION_PERIOD_LABEL'); ?></th>
+					<th><?php echo $this->translate('ITEMS_ALIAS_SOURCE'); ?></th>
+					<?php if($this->canEdit): ?><th><?php echo $this->translate('ITEMS_RELATION_ACTIONS'); ?></th><?php endif; ?>
+				</tr>
+			</thead>
+			<tbody>
+				<?php foreach($this->aliases as $alias): ?>
+					<tr>
+						<td><?php echo $this->translate($this->types[$alias['type']] ?? 'ITEMS_NONE'); ?></td>
+						<td><?php echo $this->escape($alias['value']); ?></td>
+						<td><?php echo $alias['validfrom'] || $alias['validuntil'] ? sprintf($this->translate('ITEMS_RELATION_PERIOD_VALUE'), $date($alias['validfrom']) ?: '…', $date($alias['validuntil']) ?: '…') : ''; ?></td>
+						<td><?php echo $this->escape((string)$alias['source']); ?></td>
+						<?php if($this->canEdit): ?>
+							<td>
+								<form method="post" action="<?php echo $this->escape($this->url); ?>" data-autosave="false">
+									<input type="hidden" name="alias" value="<?php echo (int)$alias['id']; ?>">
+									<button type="submit" class="dw-btn" name="step" value="aliasremove"><?php echo $this->translate('ITEMS_RELATION_REMOVE'); ?></button>
+								</form>
+							</td>
+						<?php endif; ?>
+					</tr>
+				<?php endforeach; ?>
+			</tbody>
+		</table></div>
+	<?php endif; ?>
+
+	<?php if($this->canEdit): ?>
+		<form method="post" action="<?php echo $this->escape($this->url); ?>" class="dw-item-relations__add" data-autosave="false">
+			<h4><?php echo $this->translate('ITEMS_ALIAS_ADD'); ?></h4>
+			<input type="hidden" name="step" value="aliasadd">
+			<div class="dw-item-relations__fields">
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_ALIAS_TYPE'); ?></span>
+					<select name="aliastype" class="dw-input" required>
+						<?php foreach($this->types as $type => $label): ?><option value="<?php echo $this->escape($type); ?>"><?php echo $this->translate($label); ?></option><?php endforeach; ?>
+					</select>
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_ALIAS_VALUE'); ?></span>
+					<input type="text" name="value" class="dw-input" maxlength="255" required>
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_FROM'); ?></span>
+					<input type="text" name="validfrom" class="dw-input datePicker" autocomplete="off">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_UNTIL'); ?></span>
+					<input type="text" name="validuntil" class="dw-input datePicker" autocomplete="off">
+				</label>
+				<label class="dw-field dw-item-relations__note"><span class="dw-field__label"><?php echo $this->translate('ITEMS_ALIAS_SOURCE'); ?></span>
+					<input type="text" name="source" class="dw-input" maxlength="255" placeholder="<?php echo $this->escape($this->translate('ITEMS_ALIAS_SOURCE_HINT')); ?>">
+				</label>
+			</div>
+			<button type="submit" class="dw-btn dw-btn--primary"><?php echo $this->translate('ITEMS_ALIAS_ADD'); ?></button>
+		</form>
+	<?php endif; ?>
+</div>

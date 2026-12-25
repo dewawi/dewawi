@@ -315,12 +315,15 @@ class DEEC_List_Query
 
 		$words = preg_split('/\s+/', preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $keyword));
 		$words = array_values(array_filter($words));
+		$db = $select->getAdapter();
+		// An optional further match for the whole keyword, such as a former number of an item: an SQL condition or ''.
+		$alternative = isset($config['searchAlternative']) ? (string)call_user_func($config['searchAlternative'], $keyword, $db, $config) : '';
 
-		if (!$words) {
+		if (!$words && $alternative === '') {
 			return;
 		}
 
-		$db = $select->getAdapter();
+		$conditions = [];
 
 		foreach ($words as $word) {
 			$parts = [];
@@ -331,9 +334,18 @@ class DEEC_List_Query
 			}
 
 			if ($parts) {
-				$select->where('('.implode(' OR ', $parts).')');
+				$conditions[] = '('.implode(' OR ', $parts).')';
 			}
 		}
+
+		if ($alternative === '') {
+			foreach ($conditions as $condition) {
+				$select->where($condition);
+			}
+			return;
+		}
+
+		$select->where($conditions ? '(' . implode(' AND ', $conditions) . ') OR (' . $alternative . ')' : $alternative);
 	}
 
 	protected function applyConfiguredFilters($select, array $params, array $options, array $config): void

@@ -329,6 +329,18 @@ class Items_Form_Item extends DEEC_Form
 			'col' => 6,
 		]);
 
+		// The generation or version within a series as the manufacturer names it, such as "2" or "MK II"; free text.
+		$this->addElement([
+			'name' => 'generation',
+			'type' => 'text',
+			'label' => 'ITEMS_GENERATION',
+			'attribs'=> ['maxlength' => 64],
+			'format' => ['type' => 'string'],
+			'tab' => 'details',
+			'section' => 'ITEMS_MANUFACTURER',
+			'col' => 6,
+		]);
+
 		$this->addElement([
 			'name' => 'manufacturergtin',
 			'type' => 'text',

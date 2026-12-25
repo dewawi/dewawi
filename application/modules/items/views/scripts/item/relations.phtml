@@ -88,3 +88,5 @@ $date = fn($value) => $value ? $this->escape(date('d.m.Y', strtotime($value))) :
 		</form>
 	<?php endif; ?>
 </div>
+
+<?php echo $this->partial('item/aliases.phtml', ['aliases' => $view['aliases'] ?? [], 'types' => $view['aliasTypes'] ?? [], 'url' => $url, 'canEdit' => $this->canEdit]); ?>

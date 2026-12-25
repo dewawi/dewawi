@@ -597,7 +597,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$this->updateById($id, $data);
 	}
 
-	public function suggestItems(string $keyword, int $clientId, int $limit = 10): array {
+	// $aliasIds are items a former or other number names exactly; they are found besides the word matches and come first.
+	public function suggestItems(string $keyword, int $clientId, int $limit = 10, array $aliasIds = []): array {
 		$db = $this->getAdapter();
 
 		$select = $this->select()
@@ -623,10 +624,10 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			)
 			->where('i.clientid = ?', $clientId)
 			->where('i.deleted = ?', 0)
-			// Items not regularly available stay findable but come after the current range.
-			->order([new Zend_Db_Expr("i.lifecycle IN ('active', 'phasing_out') DESC"), 'i.title ASC'])
 			->limit($limit);
 
+		$aliasIds = array_values(array_unique(array_filter(array_map('intval', $aliasIds), static fn($id) => $id > 0)));
+		$matches = [];
 		$words = preg_split('/\s+/', trim($keyword));
 
 		foreach ($words as $word) {
@@ -636,16 +637,20 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 
 			$like = '%' . $word . '%';
 
-			$select->where(
-				'(
+			$matches[] = '(
 					i.id LIKE ' . $db->quote($like) . '
 					OR i.sku LIKE ' . $db->quote($like) . '
 					OR i.manufacturersku LIKE ' . $db->quote($like) . '
 					OR i.title LIKE ' . $db->quote($like) . '
 					OR i.description LIKE ' . $db->quote($like) . '
-				)'
-			);
+				)';
 		}
+
+		$alias = $aliasIds ? $db->quoteInto('i.id IN (?)', $aliasIds) : '';
+		$condition = $matches ? implode(' AND ', $matches) : '';
+		$select->where($condition !== '' && $alias !== '' ? '(' . $condition . ') OR ' . $alias : ($condition !== '' ? $condition : ($alias !== '' ? $alias : '1 = 0')));
+		// An exact former number comes first; items not regularly available stay findable but come after the current range.
+		$select->order(array_merge($alias !== '' ? [new Zend_Db_Expr($alias . ' DESC')] : [], [new Zend_Db_Expr("i.lifecycle IN ('active', 'phasing_out') DESC"), 'i.title ASC']));
 
 		$rows = $this->fetchAll($select);
 		$items = [];

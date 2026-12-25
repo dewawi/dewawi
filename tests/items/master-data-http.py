@@ -15,7 +15,7 @@ import socket
 import subprocess
 import tempfile
 import time
-from urllib.parse import urlencode
+from urllib.parse import quote as url_quote, urlencode
 
 # Stopping the run (SIGTERM) ends the script like Ctrl+C, so the cleanup below still runs.
 signal.signal(signal.SIGTERM, signal.default_int_handler)
@@ -245,6 +245,10 @@ try:
     verify(all(key not in edit for key in ["ITEMS_LIFECYCLE", "ITEMS_BRAND", "ITEMS_SERIES", "ITEMS_DISCONTINUE"]), "Item form shows raw translation keys")
     checks += 1
     verify(save(f"/items/item/edit/id/{item}", {"brandid": str(brand), "seriesid": str(series)})["ok"], "Brand and series were not saved")
+    # The generation is free text of at most 64 characters; an empty one is unknown, never an empty text.
+    verify(save(f"/items/item/edit/id/{item}", {"generation": " MK II "})["ok"] and sql(f"SELECT generation FROM item WHERE id = {item}") == "MK II", "The generation was not saved")
+    verify(not save(f"/items/item/edit/id/{item}", {"generation": "x" * 65})["ok"] and sql(f"SELECT generation FROM item WHERE id = {item}") == "MK II", "A generation over 64 characters was accepted")
+    verify(save(f"/items/item/edit/id/{item}", {"generation": ""})["ok"] and sql(f"SELECT generation FROM item WHERE id = {item}") == "NULL", "An empty generation is not stored as unknown")
     verify(sql(f"SELECT brandid, seriesid FROM item WHERE id = {item}") == f"{brand}\t{series}", "Brand or series not stored")
     for values in [{"brandid": str(foreign)}, {"seriesid": "999999"}, {"lifecycle": "retired"}, {"lifecycle": ""}]:
         verify(not save(f"/items/item/edit/id/{item}", values)["ok"], f"Invalid value accepted: {values}")
@@ -744,6 +748,37 @@ try:
     verify(relation_state() == f"{old_item},{new_item},successor,0,-,1" and "Beziehung hinzufügen" not in viewed, "Relations change or offer changes with the view permission only")
     checks += 1
 
+    # Former and other numbers on the relations tab: POST with the token adds and removes them, refused entries write
+    # nothing and say why; the item list and the picker find the item by an exact number, the picker with a hint.
+    alias_state = lambda: sql(f"SELECT CONCAT_WS(',', itemid, type, value, deleted) FROM itemalias WHERE itemid IN ({old_item}, {new_item}) ORDER BY id")
+    page = request(f"/items/item/edit/id/{old_item}")
+    verify("Frühere und weitere Nummern" in page and "Keine weiteren Nummern." in page and 'name="aliastype"' in page, "The alias section is missing")
+    request(relation_url, {"step": "aliasadd", "aliastype": "sku", "value": " AB-77/1 ", "source": "<i>Liste</i>"}, expected=302)
+    verify(alias_state() == f"{old_item},sku,AB-77/1,0", "The added alias: " + alias_state())
+    page = request(f"/items/item/edit/id/{old_item}")
+    verify("AB-77/1" in page and "Frühere Artikelnummer" in page and "&lt;i&gt;Liste&lt;/i&gt;" in page and "<i>Liste</i>" not in page, "The alias section does not show the alias escaped")
+    alias = sql("SELECT id FROM itemalias WHERE value = 'AB-77/1'")
+    for values, message in [
+        ({"step": "aliasadd", "aliastype": "gtin", "value": "4006381333932"}, "ihre Prüfziffer stimmt nicht"),
+        ({"step": "aliasadd", "aliastype": "sku", "value": "AB-77/1"}, "schon eingetragen"),
+        ({"step": "aliasadd", "aliastype": "sku", "value": f"REL-{old_item}"}, "aktuelle Nummer des Artikels"),
+        ({"step": "aliasadd", "aliastype": "bogus", "value": "X"}, "Die Nummer konnte nicht gespeichert werden."),
+        ({"step": "aliasadd", "aliastype": "sku", "value": "  "}, "Bitte eine Nummer oder Bezeichnung eingeben."),
+    ]:
+        request(relation_url, values, expected=302)
+        verify(message in request(f"/items/item/edit/id/{old_item}") and alias_state() == f"{old_item},sku,AB-77/1,0", f"Refused alias {values}: " + alias_state())
+    request(f"/items/item/relation/id/{new_item}", {"step": "aliasremove", "alias": alias}, expected=302)
+    verify("Diese Nummer gibt es nicht mehr." in request(f"/items/item/edit/id/{new_item}") and alias_state() == f"{old_item},sku,AB-77/1,0", "An alias was removed through another item")
+    verify(f'/items/item/edit/id/{old_item}"' in request("/items/item/index?lifecycle=all&keyword=" + url_quote("AB-77/1")), "The item list does not find the item by its former number")
+    verify(f'/items/item/edit/id/{old_item}"' not in request("/items/item/index?lifecycle=all&keyword=" + url_quote("AB-77/2")), "The item list finds a former number that differs")
+    suggested = json.loads(request("/items/item/suggest?q=" + url_quote("AB-77/1"), ajax=True))["items"]
+    verify(suggested and suggested[0]["id"] == old_item and suggested[0]["subtitle"].startswith("frühere Nummer AB-77/1"), f"The picker does not offer the item by its former number first: {suggested}")
+    verify(sql(f"SELECT sku FROM item WHERE id = {old_item}") == f"REL-{old_item}", "An alias changed the item number")
+    request(relation_url, {"step": "aliasremove", "alias": alias}, expected=302)
+    verify(alias_state() == f"{old_item},sku,AB-77/1,1", "The removed alias: " + alias_state())
+    verify(f'/items/item/edit/id/{old_item}"' not in request("/items/item/index?lifecycle=all&keyword=" + url_quote("AB-77/1")), "A removed alias still finds the item")
+    checks += 1
+
     # Real browser: layout of the item form, list filters and brand list on desktop and phone width.
     driver = browser.WebDriver()
     try:
@@ -897,6 +932,14 @@ try:
                 (shots / f"relations-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             verify({"Kompatibel", "Ähnlich"} <= set(layout["types"]), f"The relations tab at {width}px lacks compatible or similar: {layout['types']}")
             verify(layout["picked"] == str(part_item) and layout["overflow"] <= 1 and not layout["errors"] and layout["labelled"] and not layout["raw"], f"Relations tab at {width}px: {layout}")
+            # The former numbers below the relations: labelled fields inside the page, no raw text keys.
+            aliases = driver.execute("""var s = document.querySelector('[data-section=aliases]'); if (!s) return null; s.scrollIntoView({block: 'start'});
+                var r = s.getBoundingClientRect(); return {visible: !!s.offsetParent, right: r.right, overflow: document.documentElement.scrollWidth - innerWidth,
+                    labelled: [...s.querySelectorAll('select, input:not([type=hidden])')].every(f => f.labels && f.labels.length > 0),
+                    types: [...s.querySelectorAll('[name=aliastype] option')].map(o => o.textContent.trim()), raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(s.innerText)};""")
+            if shots:
+                (shots / f"aliases-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify(aliases and aliases["visible"] and aliases["right"] <= width and aliases["overflow"] <= 1 and aliases["labelled"] and not aliases["raw"] and "Frühere Artikelnummer" in aliases["types"], f"Former numbers at {width}px: {aliases}")
             driver.execute("var form = document.querySelector('.dw-item-relations__add'); form.querySelector('[name=type]').value = arguments[0]; form.submit();", [kind])
             driver.wait(f"return document.readyState === 'complete' && document.querySelectorAll('[data-section=relations] tbody tr').length === {count}", 10)
             verify(driver.execute("return document.querySelector('#tabrelations').classList.contains('is-active')"), f"Adding a relation at {width}px does not return to the relations tab")

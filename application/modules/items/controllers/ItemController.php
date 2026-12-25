@@ -302,12 +302,14 @@ class Items_ItemController extends DEEC_Controller_Action
 		];
 	}
 
-	// Relations of the item for its relations tab; the types offered for a new relation; the items it follows on.
+	// Relations of the item for its relations tab; the types offered for a new relation; the items it follows on; its
+	// former and other numbers.
 	private function relationView(int $id): array
 	{
 		$service = new Items_Service_ItemRelation();
 		return ['relations' => $service->forItem($id), 'predecessors' => $service->predecessors($id), 'types' => Items_Service_ItemRelation::types(),
-			'confirmed' => Items_Service_ItemRelation::CONFIRMED, 'lifecycles' => Items_Model_DbTable_Item::lifecycles()];
+			'confirmed' => Items_Service_ItemRelation::CONFIRMED, 'lifecycles' => Items_Model_DbTable_Item::lifecycles(),
+			'aliases' => (new Items_Service_ItemAlias())->forItem($id), 'aliasTypes' => Items_Service_ItemAlias::types()];
 	}
 
 	// Warehouse names by id; a warehouse that is gone keeps its number.
@@ -377,8 +379,9 @@ class Items_ItemController extends DEEC_Controller_Action
 	): array {
 		$values = (new Items_Service_ShopAssignment())->normalize($values, $row);
 		$this->validateReferenceValues($values, $row);
-		// No brand or series is stored as NULL.
+		// No brand or series is stored as NULL, an empty generation as unknown.
 		foreach(['brandid', 'seriesid'] as $field) if(($values[$field] ?? null) === 0) $values[$field] = null;
+		if(array_key_exists('generation', $values)) $values['generation'] = trim((string)$values['generation']) === '' ? null : trim((string)$values['generation']);
 
 		if(empty($row['parentid'])) {
 			return $values;
@@ -435,6 +438,10 @@ class Items_ItemController extends DEEC_Controller_Action
 		if(array_key_exists('lifecycle', $values) && (string)$values['lifecycle'] !== (string)($row['lifecycle'] ?? '')
 			&& !in_array($values['lifecycle'], Items_Model_DbTable_Item::LIFECYCLES, true)) {
 			throw new InvalidArgumentException('Invalid item lifecycle');
+		}
+
+		if(array_key_exists('generation', $values) && mb_strlen((string)$values['generation']) > 64) {
+			throw new InvalidArgumentException('Invalid item generation');
 		}
 	}
 
@@ -619,8 +626,8 @@ class Items_ItemController extends DEEC_Controller_Action
 	}
 
 	// Bulk change from the item list: step preview plans and returns the changes, step apply writes the confirmed plan.
-	// Adds, confirms, withdraws or removes a relation of the item from its edit page and returns there; the tab cookie the
-	// page set when the relations tab was opened keeps that tab open.
+	// Adds, confirms, withdraws or removes a relation, or adds or removes a former or other number, of the item from its
+	// edit page and returns there; the tab cookie the page set when the relations tab was opened keeps that tab open.
 	public function relationAction()
 	{
 		$request = $this->getRequest();
@@ -630,9 +637,18 @@ class Items_ItemController extends DEEC_Controller_Action
 		$service = new Items_Service_ItemRelation();
 		$post = fn(string $name): string => is_string($value = $request->getPost($name, '')) ? $value : '';
 		$relationId = (int)$post('relation');
+		$aliasId = (int)$post('alias');
 		try {
 			if($relationId && $service->itemOf($relationId) !== $id) throw new DomainException('ITEMS_RELATION_NOT_FOUND');
+			$aliases = new Items_Service_ItemAlias();
+			if($aliasId && $aliases->itemOf($aliasId) !== $id) throw new DomainException('ITEMS_ALIAS_NOT_FOUND');
 			switch($post('step')) {
+				case 'aliasadd':
+					$aliases->add($id, $post('aliastype'), $post('value'), $post('validfrom'), $post('validuntil'), $post('source'));
+					break;
+				case 'aliasremove':
+					$aliases->remove($aliasId);
+					break;
 				case 'add':
 					if((int)$post('relateditemid') <= 0) throw new DomainException('ITEMS_RELATION_PICK');
 					$service->add($id, (int)$post('relateditemid'), $post('type'), $post('validfrom'), $post('validuntil'), $post('note'));
@@ -650,9 +666,9 @@ class Items_ItemController extends DEEC_Controller_Action
 			$this->_flashMessenger->addMessage('MESSAGES_SAVED');
 		} catch(InvalidArgumentException $e) {
 			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
-			$this->_flashMessenger->addMessage('ITEMS_RELATION_INVALID');
+			$this->_flashMessenger->addMessage(str_starts_with($e->getMessage(), 'ITEMS_ALIAS_') ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
 		} catch(DomainException $e) {
-			$this->_flashMessenger->addMessage(str_starts_with($e->getMessage(), 'ITEMS_RELATION_') ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
+			$this->_flashMessenger->addMessage(preg_match('/^ITEMS_(RELATION|ALIAS)_/', $e->getMessage()) ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
 		}
 		return $this->_helper->redirector->gotoSimple('edit', 'item', 'items', ['id' => $id]);
 	}
@@ -908,12 +924,20 @@ class Items_ItemController extends DEEC_Controller_Action
 		}
 
 		$itemDb = new Items_Model_DbTable_Item();
+		// Items a former or other number names exactly are found too, with that number as a hint.
+		$aliases = array_column((new Items_Service_ItemAlias())->find($keyword, 10), null, 'itemid');
+		$aliasTypes = Items_Service_ItemAlias::types();
 		// The tenant that owns the items: a child tenant chooses from its parent's items, like in the item list.
-		$items = $itemDb->suggestItems($keyword, (int)$itemDb->getClientId());
+		$items = $itemDb->suggestItems($keyword, (int)$itemDb->getClientId(), 10, array_keys($aliases));
 		$labels = Items_Model_DbTable_Item::lifecycles();
 
 		foreach ($items as &$item) {
 			$item['subtitle'] .= ' · ' . $this->view->translate('ITEMS_QUANTITY') . ': ' . $item['quantity'];
+			if (isset($aliases[$item['id']])) {
+				$alias = $aliases[$item['id']];
+				$hint = $alias['type'] === 'sku' ? $this->view->translate('ITEMS_ALIAS_FORMER', [$alias['value']]) : $this->view->translate($aliasTypes[$alias['type']]) . ' ' . $alias['value'];
+				$item['subtitle'] = $hint . ' · ' . $item['subtitle'];
+			}
 			// A status other than active is only a hint while choosing; the item can still be taken over unchanged.
 			$variant = Items_Model_DbTable_Item::lifecycleVariant($item['lifecycle']);
 			if ($variant === null) continue;

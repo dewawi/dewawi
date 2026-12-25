@@ -2,7 +2,7 @@
 
 // Included by product-import-db.php on its disposable database only: product status, brand and series.
 if(!isset($socket) || !str_starts_with($socket, '/tmp/dewawi-attribute-import-db-')) throw new RuntimeException('Isolated import socket required');
-foreach(['brand', 'itemlifecyclelog', 'itemstock'] as $table) {
+foreach(['brand', 'itemlifecyclelog', 'itemstock', 'itemalias'] as $table) {
 	if(!preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8(?:mb4)?;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
 	$adapter->query($match[0]);
 }

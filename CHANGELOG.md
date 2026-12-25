@@ -37,6 +37,10 @@ ersten Migration eröffnet.
   Gespeichert wird der Wert trotzdem unverändert; der Hinweis nennt nur, was zu prüfen ist.
 - Shop: Die Produktseite zeigt unter *Alternativen* und *Zubehör* die so verknüpften Artikel, die heute gelten und auf
   derselben Website verkauft werden, mit Link und in der gepflegten Reihenfolge.
+- Artikel: *Frühere und weitere Nummern* im Reiter Beziehungen nimmt frühere Artikelnummern, Herstellernummern, GTINs
+  und Modellbezeichnungen mit Zeitraum und Herkunft auf. Artikelliste, Artikelauswahl, Sammelbearbeitung und Export
+  finden den Artikel über die genaue Nummer; die Auswahl nennt sie, etwa *frühere Nummer AB-77/1*. Belege und die
+  aktuelle Artikelnummer bleiben unverändert. Neues Feld *Generation* (Details › Hersteller), auch im Import.
 
 ### Verbesserungen
 

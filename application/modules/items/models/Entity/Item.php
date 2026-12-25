@@ -14,6 +14,7 @@ class Items_Model_Entity_Item
 		'manufacturerid',
 		'brandid',
 		'seriesid',
+		'generation',
 		'ctn',
 		'origincountry',
 		'originregion',
@@ -93,6 +94,13 @@ class Items_Model_Entity_Item
 		}
 	}
 
+	public static function aliasCondition(string $keyword, Zend_Db_Adapter_Abstract $db, array $config): string
+	{
+		if(mb_strlen($keyword) > 255) return '';
+		$alias = $config['alias'];
+		return $db->quoteInto($db->quoteIdentifier($alias) . '.id IN (SELECT a.itemid FROM itemalias AS a WHERE a.clientid = ' . $db->quoteIdentifier($alias) . '.clientid AND a.deleted = 0 AND a.value = ?)', $keyword);
+	}
+
 	public static function listConfig(): array
 	{
 		return [
@@ -111,6 +119,8 @@ class Items_Model_Entity_Item
 				'manufacturersku',
 				'description',
 			],
+			// A former or other number of the item (itemalias) finds it as well, exactly, within the item's tenant.
+			'searchAlternative' => [self::class, 'aliasCondition'],
 
 			'filters' => [
 				'catid' => [
