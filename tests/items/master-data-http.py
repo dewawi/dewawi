@@ -1282,7 +1282,7 @@ try:
             if shots:
                 shots.mkdir(parents=True, exist_ok=True)
                 (shots / f"relations-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
-            verify({"Kompatibel", "Ähnlich"} <= set(layout["types"]), f"The relations tab at {width}px lacks compatible or similar: {layout['types']}")
+            verify({"Kompatibel", "Ähnlich", "Empfohlenes Zubehör"} <= set(layout["types"]) and "Zubehör" not in layout["types"], f"The relations tab at {width}px lacks compatible, similar or recommended accessory: {layout['types']}")
             verify(layout["picked"] == str(part_item) and layout["overflow"] <= 1 and not layout["errors"] and layout["labelled"] and not layout["raw"], f"Relations tab at {width}px: {layout}")
             # The former numbers below the relations: labelled fields inside the page, no raw text keys.
             aliases = driver.execute("""var s = document.querySelector('[data-section=aliases]'); if (!s) return null; s.scrollIntoView({block: 'start'});

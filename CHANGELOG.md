@@ -246,6 +246,8 @@ ersten Migration eröffnet.
 - Artikel › Import: Die Vorschau weist wie die Artikelseite auf eine zweifelhafte GTIN, ein unbekanntes Herkunftsland
   (kein ISO-Ländercode) oder eine ungewöhnliche Zolltarifnummer hin, mit den betroffenen Zeilen und Werten. Übernommen
   werden die Werte trotzdem wie angegeben.
+- Artikel › Beziehungen: Die Beziehungsart *Zubehör* heißt jetzt *Empfohlenes Zubehör*. Preis und Konfiguration von
+  Zubehör bleiben bei den Optionen des Artikels; in Import und Export bleibt der Wert `accessory`.
 
 ### Fehlerbehebungen
 
