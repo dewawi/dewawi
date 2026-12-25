@@ -309,6 +309,13 @@ contains:
   public. `item.cost` stays the own purchase price and is never written from here. The item foreign
   key is `ON DELETE RESTRICT`; removed rows keep `deleted` = 1. It changes no data and usually runs on
   the update page.
+- `010` creates the empty tables `productimportlog` and `productimportitem`, the log of confirmed
+  product imports that changed something: time, account, SHA-256 and format of the uploaded file (never
+  its name or content), areas, list modes and the numeric counters of the preview, and the ids of the
+  items the file names. Entries are only added, inside the import transaction. The log references the
+  tenant and the item rows the log entry of the same tenant, both `ON DELETE RESTRICT`; there is no
+  foreign key to `item`, which is only soft-deleted. Entries are kept without limit until a retention
+  period is decided. It changes no data and usually runs on the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

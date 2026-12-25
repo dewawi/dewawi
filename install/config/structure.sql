@@ -4844,3 +4844,32 @@ CREATE TABLE `supplierterms` (
   UNIQUE KEY `client_id` (`clientid`, `id`),
   KEY `client_contact` (`clientid`, `contactid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- The log of confirmed product imports that changed something (append-only, no values, no file name), and the
+-- items each import names. Kept without limit until a retention period is decided.
+CREATE TABLE `productimportlog` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL,
+  `sha256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `format` varchar(8) CHARACTER SET ascii NOT NULL,
+  `areas` varchar(64) CHARACTER SET ascii NOT NULL,
+  `modes` varchar(255) CHARACTER SET ascii NOT NULL,
+  `counts` text CHARACTER SET ascii NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `client_id` (`clientid`, `id`),
+  KEY `client_created` (`clientid`, `created`),
+  CONSTRAINT `productimportlog_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `productimportitem` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `logid` int(11) NOT NULL,
+  `itemid` int(11) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `client_log_item` (`clientid`, `logid`, `itemid`),
+  KEY `client_item` (`clientid`, `itemid`, `logid`),
+  CONSTRAINT `productimportitem_log` FOREIGN KEY (`clientid`, `logid`) REFERENCES `productimportlog` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
