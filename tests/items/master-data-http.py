@@ -472,10 +472,15 @@ try:
     verify(downloads(item) == "download\tDatenblatt-KW.pdf\tDatenblatt KW.pdf" and (root / "media" / folder / "downloads" / "Datenblatt-KW.pdf").read_bytes() == pdf, "The data sheet is no download of the item: " + downloads(item))
     edit = request(f"/items/item/edit/id/{item}")
     verify(f'href="/media/{folder}/downloads/Datenblatt-KW.pdf" target="_blank" rel="noopener">Datenblatt KW.pdf</a>' in edit and f'src="/media/{folder}/downloads/' not in edit, "The downloads tab does not link the file without a picture")
+    verify(re.search(r'dw-alert--success[^>]*>\s*<ul>\s*<li>Die Dateien wurden hochgeladen\.</li>', edit), "The upload is not confirmed in the user's language")
+    verify('<p class="dw-alert dw-alert--info">Downloads sind öffentlich: Wer ihre Adresse kennt, kann sie abrufen' in edit, "The downloads tab does not say that its files are public")
     download_id = int(sql(f"SELECT id FROM media WHERE parentid = {item} AND type = 'download' AND deleted = 0"))
     verify(save("/media/edit", {"id": str(download_id), "title": "Datenblatt KW 90", "description": "", "target": "", "ordering": "1"})["ok"] and downloads(item) == "download\tDatenblatt-KW.pdf\tDatenblatt KW 90", "The download title was not saved")
     # A script, another tenant's item and an unknown kind are refused.
-    upload(download_url, download_fields, "skript.php", b"<?php echo 1;")
+    script_upload = upload(download_url, download_fields, "skript.php", b"<?php echo 1;")
+    refused = request(f"/items/item/edit/id/{item}")
+    verify(re.search(r'dw-alert--danger[^>]*>\s*<ul>\s*<li>skript\.php wurde nicht übernommen: Diese Dateiart ist hier nicht erlaubt\.</li>\s*<li>Es wurde keine Datei hochgeladen\.</li>', refused),
+           f"A refused file is not named in the user's language: {script_upload}")
     upload(download_url, dict(download_fields, parentid=str(foreign_item)), "fremd.pdf", pdf)
     upload(download_url, dict(download_fields, type="manual"), "anders.pdf", pdf)
     verify(downloads(item).count("\n") == 0 and downloads(foreign_item) == "" and sql(f"SELECT COUNT(*) FROM media WHERE parentid IN ({item}, {foreign_item}) AND type NOT IN ('download', 'image')") == "0"

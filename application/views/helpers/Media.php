@@ -24,6 +24,7 @@ class Zend_View_Helper_Media extends Zend_View_Helper_Abstract
 		?>
 
 		<div class="media-gallery">
+			<?php if ($type === 'download'): ?><p class="dw-alert dw-alert--info"><?php echo $v->escape($v->translate('MESSAGES_MEDIA_DOWNLOADS_PUBLIC')); ?></p><?php endif; ?>
 			<?php if (count($media) > 0): ?>
 				<div class="image-grid sortable"
 					 data-sort-url="<?php echo $v->url([

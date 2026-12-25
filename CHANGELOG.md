@@ -57,6 +57,9 @@ ersten Migration.
   lehnte DEWAWI diese Änderungen mit einer leeren Seite ab (HTTP 405); gespeicherte Dateien werden unverändert nur
   berechtigt ausgeliefert. Nach dem Hochladen bleibt die Artikelseite geöffnet, statt auf eine Verwaltungsseite zu
   wechseln.
+- Die Galerie meldet das Ergebnis des Hochladens jetzt in der Sprache des Benutzers statt auf Englisch: Ein Erfolg
+  erscheint grün, eine abgelehnte Datei wird mit ihrem Namen genannt. Der Reiter *Downloads* weist darauf hin, dass
+  seine Dateien öffentlich abrufbar sind.
 
 ## 1.3.0 – 25.12.2026
 

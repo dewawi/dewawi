@@ -240,7 +240,7 @@ class MediaController extends DEEC_Controller_Action
 		if (!$this->getRequest()->isXmlHttpRequest() || !$this->getRequest()->isPost()) {
 			return $this->_helper->json([
 				'ok' => false,
-				'message' => 'Invalid request.',
+				'message' => $this->view->translate('MESSAGES_INVALID_REQUEST'),
 			]);
 		}
 
@@ -254,7 +254,7 @@ class MediaController extends DEEC_Controller_Action
 		if (!$media || (int)$media->clientid !== (int)$this->view->client['id'] || !$this->getMediaFolder($media->module, $media->controller, (int)$media->parentid, $media->type)) {
 			return $this->_helper->json([
 				'ok' => false,
-				'message' => 'Media not found.',
+				'message' => $this->view->translate('MESSAGES_RECORD_UNAVAILABLE'),
 			]);
 		}
 
@@ -300,12 +300,12 @@ class MediaController extends DEEC_Controller_Action
 		$subfolder = trim((string)($data['subfolder'] ?? ''), '/');
 
 		if ($parentId <= 0 || $path !== $this->getMediaFolder($module, $controller, $parentId, $type)) {
-			$this->_flashMessenger->addMessage('Invalid media context.');
+			$this->_flashMessenger->addMessage('MESSAGES_MEDIA_CONTEXT_INVALID');
 			return $this->redirectBack($data, $parentId);
 		}
 
 		if (empty($_FILES['media']['name'][0])) {
-			$this->_flashMessenger->addMessage('No media selected for upload.');
+			$this->_flashMessenger->addMessage('MESSAGES_UPLOAD_SELECT');
 			return $this->redirectBack($data, $parentId);
 		}
 
@@ -324,7 +324,7 @@ class MediaController extends DEEC_Controller_Action
 		}
 
 		if (!is_writable($uploadDir)) {
-			$this->_flashMessenger->addMessage('Upload directory is not writable.');
+			$this->_flashMessenger->addMessage('MESSAGES_DIRECTORY_IS_NOT_WRITABLE');
 			return $this->redirectBack($data, $parentId);
 		}
 
@@ -337,14 +337,14 @@ class MediaController extends DEEC_Controller_Action
 			}
 
 			if ((int)($_FILES['media']['error'][$key] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-				$this->_flashMessenger->addMessage('Failed to upload media: ' . $originalName);
+				$this->_flashMessenger->addMessage(sprintf($this->view->translate('MESSAGES_MEDIA_UPLOAD_FAILED'), $originalName));
 				continue;
 			}
 
 			$fileName = $this->sanitizeFileName($originalName);
 			if (!DEEC_Directory::validStoredUpload($fileName, (string)($_FILES['media']['tmp_name'][$key] ?? ''))
 				|| ($type === 'image' && !str_starts_with((string)(new finfo(FILEINFO_MIME_TYPE))->file($_FILES['media']['tmp_name'][$key]), 'image/'))) {
-				$this->_flashMessenger->addMessage('Invalid media file.');
+				$this->_flashMessenger->addMessage(sprintf($this->view->translate('MESSAGES_MEDIA_FILE_INVALID'), $originalName));
 				continue;
 			}
 			$fileName = $this->makeUniqueFileName($uploadDir, $fileName);
@@ -358,7 +358,7 @@ class MediaController extends DEEC_Controller_Action
 			}
 
 			if (!move_uploaded_file($_FILES['media']['tmp_name'][$key], $uploadFile)) {
-				$this->_flashMessenger->addMessage('Failed to upload media: ' . $originalName);
+				$this->_flashMessenger->addMessage(sprintf($this->view->translate('MESSAGES_MEDIA_UPLOAD_FAILED'), $originalName));
 				continue;
 			}
 
@@ -378,7 +378,7 @@ class MediaController extends DEEC_Controller_Action
 		}
 
 		$this->_flashMessenger->addMessage(
-			$uploaded > 0 ? 'Media uploaded successfully.' : 'No media uploaded.'
+			$uploaded > 0 ? 'MESSAGES_MEDIA_UPLOADED' : 'MESSAGES_MEDIA_NONE'
 		);
 
 		return $this->redirectBack($data, $parentId);
