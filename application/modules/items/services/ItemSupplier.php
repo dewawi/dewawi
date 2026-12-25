@@ -105,8 +105,9 @@ class Items_Service_ItemSupplier
 		$this->db->update('itemsupplier', ['isdefault' => 0], ['clientid = ?' => $this->clientId(), 'itemid = ?' => $itemId, 'isdefault = 1']);
 	}
 
-	// Checked and normalised input; numbers in the user's notation or with a point.
-	private function values(array $values): array
+	// Checked and normalised input; numbers in the user's notation or with a point. Public so that the product import checks
+	// supplier rows by the same rules; it writes nothing, and whether the contact may be used is checked only when written.
+	public function values(array $values): array
 	{
 		$text = static fn(string $name): string => trim(is_scalar($values[$name] ?? null) ? (string)$values[$name] : '');
 		$contact = filter_var($text('contactid'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);

@@ -111,6 +111,10 @@ foreach([
 	check(refused(fn() => $suppliers->add($itemId, $values), DomainException::class, $message), 'Refused supplier ' . $message . ' ' . json_encode([$itemId, $values['contactid']]));
 }
 check($rows() === [], 'A refused supplier wrote data');
+// The product import checks its rows with the same public values(): normalised without writing, the same refusals.
+$checked = $suppliers->values($valid);
+check($checked['contactid'] === 11 && $checked['cost'] === 1234.5 && $checked['currency'] === 'EUR' && $checked['validfrom'] === '2027-01-01' && $rows() === [], 'values() did not normalise without writing ' . json_encode($checked));
+check(refused(fn() => $suppliers->values(['validfrom' => '02.01.2028'] + $valid), DomainException::class, 'ITEMS_SUPPLIER_PERIOD'), 'values() accepted a reversed period');
 
 // Stored trimmed and normalised with the user; clientid comes from the tenant, never from input.
 $first = $suppliers->add(1, $valid + ['clientid' => 8, 'itemid' => 6, 'createdby' => 1]);
