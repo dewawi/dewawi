@@ -78,6 +78,12 @@ foreach($this->notices['notices'] as $notice) {
 	<?php foreach(['document_fact' => 'ITEMS_EXCEL_DOCUMENT_FACT', 'document_ordering_unused' => 'ITEMS_EXCEL_DOCUMENT_ORDERING_UNUSED', 'document_published' => 'ITEMS_EXCEL_DOCUMENT_PUBLISHED', 'document_language' => 'ITEMS_EXCEL_DOCUMENT_LANGUAGE'] as $reason => $text): foreach($groups[$reason] ?? [] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
 		<li><?php echo $this->escape($this->translate($text, [count($group['rows']), $group['sheet'], $rows['text'].($rows['more'] ? ' …' : '')])); ?></li>
 	<?php endforeach; endforeach; ?>
+	<?php foreach(['variant_parent' => 'ITEMS_EXCEL_VARIANT_PARENT', 'variant_parent_new' => 'ITEMS_EXCEL_VARIANT_PARENT_NEW'] as $reason => $text): foreach($groups[$reason] ?? [] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
+		<li><?php echo $this->escape($this->translate($text, [count($group['rows']), $group['sheet'], $rows['text'].($rows['more'] ? ' …' : '')])); ?>
+		<details><summary><?php echo $this->translate('ITEMS_EXCEL_VARIANT_PARENT_DETAILS'); ?></summary>
+			<ul><?php foreach(array_slice($group['notices'], 0, Items_Service_ImportValidation::DISPLAY_ERRORS) as $notice): ?><li><?php echo $this->escape($this->translate('ITEMS_EXCEL_VARIANT_PARENT_ROW', [$notice['record'], $notice['identifier'], $notice['context']['file'] ?? '', ($notice['context']['stored'] ?? '') !== '' ? $notice['context']['stored'] : $this->translate('ITEMS_EXCEL_VARIANT_PARENT_NONE')])); ?></li><?php endforeach; ?></ul>
+		</details></li>
+	<?php endforeach; endforeach; ?>
 	<?php foreach($groups['option_included'] ?? [] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
 		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_OPTION_INCLUDED', [count($group['rows']), $group['sheet'], $rows['text'].($rows['more'] ? ' …' : '')])); ?>
 		<details><summary><?php echo $this->translate('ITEMS_EXCEL_OPTION_INCLUDED_DETAILS'); ?></summary>

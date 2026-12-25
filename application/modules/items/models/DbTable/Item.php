@@ -6,7 +6,10 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	protected $_name = 'item';
 
 	// Import columns besides the item table columns: the ID as a check, references by name, price discount and eBay listing data.
-	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
+	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2', 'variantof', 'slug', 'shippingclass'];
+	// Columns of the product data export that the import reads without any effect: the website address and the shipping
+	// class are maintained on the website.
+	const IMPORT_IGNORED = ['slug', 'shippingclass'];
 
 	// The eBay listing columns, written to the listing by their own rules; ebaytitle and the other eBay item columns are item fields.
 	const EBAY_LISTING = ['ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
@@ -135,7 +138,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			return $references[$table];
 		};
 		$prepared = [];
-		$purchaseEdit = null;
+		$purchaseEdit = $parents = null;
 		$validation->duplicateSkus($rows, $skuKeys, $items);
 		foreach($rows as $row) {
 			$validation->resources();
@@ -150,6 +153,14 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if(trim((string)($row['id'] ?? '')) !== '' && !$validation->failed($row, 'sku')) {
 				if(!preg_match('/^\d+$/D', trim((string)$row['id']))) $validation->add($row, 'id', 'integer');
 				elseif(!$item || (int)$item['id'] !== (int)$row['id']) $validation->add($row, 'id', 'id_mismatch');
+			}
+			// The parent of a variant is only compared, never written: a differing, unknown or new one is a notice, and an
+			// empty cell says nothing. Variants are created, moved and cut loose on the item page only.
+			$parent = trim((string)($row['variantof'] ?? ''));
+			if($parent !== '' && !$validation->failed($row, 'sku')) {
+				$parents ??= array_column($adapter->fetchAll('SELECT id, sku FROM item WHERE clientid = ? AND deleted = 0 AND id IN ('.implode(', ', array_unique(array_merge([0], array_map('intval', array_column($items, 'parentid'))))).')', [$clientId]), 'sku', 'id');
+				$stored = $item ? (string)($parents[(int)$item['parentid']] ?? '') : '';
+				if(!$item || mb_strtolower($stored) !== mb_strtolower($parent)) $validation->notice($row, 'variantof', $item ? 'variant_parent' : 'variant_parent_new', ['stored' => $stored, 'file' => $parent]);
 			}
 			// A new item needs the choice to create items and, in a workbook, a title column.
 			$missing = !$item && !$validation->failed($row, 'sku') && ($existing || ($clear !== null && !array_key_exists('title', $row)));
@@ -167,9 +178,9 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			$row['sku'] = $item ? $item['sku'] : $sku;
 			$kept = $empty = [];
 			if($clear !== null) {
-				// Media and eBay listing columns follow their own rules; the SKU and the ID check are never empty values.
+				// Media and eBay listing columns follow their own rules; the SKU and the ID and parent checks are never empty values.
 				foreach($row as $column => $value) {
-					if(!is_string($value) || trim($value) !== '' || in_array($column, ['sku', 'id'], true) || str_starts_with($column, '_') || in_array($column, self::EBAY_LISTING, true) || preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column)) continue;
+					if(!is_string($value) || trim($value) !== '' || in_array($column, ['sku', 'id', 'variantof', ...self::IMPORT_IGNORED], true) || str_starts_with($column, '_') || in_array($column, self::EBAY_LISTING, true) || preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column)) continue;
 					$field = self::importField($column);
 					// The preview names the file column of each empty field.
 					if($item) $empty[$field] = $column;

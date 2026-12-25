@@ -98,6 +98,8 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 	if($name === 'dewawidiscount') $type = 'decimal';
 	if($sheet === 'relations' && $name === 'type') $values = Items_Service_ItemRelation::TYPES;
 	if($sheet === 'relations' && in_array($name, ['sku', 'relatedsku'], true)) $reference = 'item.sku';
+	// The parent of a variant is compared with the stored one only; the import never assigns it.
+	if($key === 'items.variantof') $reference = 'item.sku';
 	// The documents sheet names documents of the library; its facts are exported for reading only.
 	if($sheet === 'documents') {
 		$type = match($name) { 'document', 'ordering' => 'integer', 'public' => 'boolean', 'validfrom', 'validuntil' => 'date', default => 'text' };
@@ -108,7 +110,9 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 	// Required columns of a sheet; a new item also needs a title.
 	$required = in_array($name, Items_Service_ExcelImport::REQUIRED[$sheetKeys[$sheet]], true);
 	$entry['required'] = $required ? 'always' : ($key === 'items.title' ? 'new' : 'no');
-	$entry['import'] = ['csv' => true, 'excel' => true];
+	// Export-only columns are read by the import without effect.
+	$ignored = $sheet === 'items' && in_array($name, Items_Model_DbTable_Item::IMPORT_IGNORED, true);
+	$entry['import'] = ['csv' => !$ignored, 'excel' => !$ignored];
 	$entry['export'] = $column && !$pattern && in_array($table, DEEC_Export_Database::TABLES, true) && $name !== 'set' ? 'database' : ($pattern ? 'database (media)' : 'none');
 	// Behaviour of an empty cell for an existing record. On the item sheet it keeps the stored value, unless clearing
 	// the field is chosen in the preview, and a new item gets the default; eBay listing columns follow their own rules.
@@ -122,7 +126,7 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 		$sheet === 'documents' => 'ignored',
 		$pattern && str_ends_with($name, 'url') => 'clears_list',
 		$pattern && str_ends_with($name, 'ordering') => 'default',
-		$name === 'dewawidiscount' || $name === 'ebayuserid' || $key === 'relations.approved' => 'ignored',
+		$name === 'dewawidiscount' || $name === 'ebayuserid' || $key === 'relations.approved' || $key === 'items.variantof' || $ignored => 'ignored',
 		$key === 'relations.note' => 'keeps',
 		$key === 'items.title' => 'keeps_required_new',
 		$sheet === 'items' && !in_array($name, Items_Model_DbTable_Item::EBAY_LISTING, true) => Items_Service_WorkbookImport::clearable($field, ['nullable' => $tables['item'][$field]['nullable'] ?? false, 'text' => in_array($tables['item'][$field]['sql'] ?? '', ['char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext'], true)]) ? 'keeps_unless_chosen' : 'keeps',

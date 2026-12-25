@@ -46,6 +46,10 @@ ersten Migration eröffnet.
   Unterlage, die dadurch öffentlich wird; der Import legt nie Unterlagen oder Dateien an und entfernt keine Downloads.
   Der Export führt das Blatt nur im Profil *Vollständig*, nie im Profil *KI*
   ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
+- Produktdaten: Das Artikelblatt kennt die Prüfspalte `variantof` (Artikelnummer des Elternartikels einer Variante)
+  sowie die reinen Exportspalten `slug` (Shop-Adresse) und `shippingclass` (Versandklasse). Der Import ändert damit
+  nichts: Weicht `variantof` vom gespeicherten Elternartikel ab, nennt die Vorschau die Zeilen; Varianten werden
+  weiter nur auf der Artikelseite angelegt oder gelöst ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
 - Produktdaten-Import: Für Attribute und Optionen bietet die Vorschau *Ersetzen, auch leere Listen* an. Damit leert
   der Import die Liste jedes vorhandenen Artikels der Datei, der auf dem Blatt keine Zeile hat; die Vorschau nennt
   Anzahl und Artikelnummern vorher. Ohne diese Wahl bleiben solche Listen wie bisher unverändert

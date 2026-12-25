@@ -34,7 +34,7 @@ class Items_Service_ProductProfiles
 
 	// The common columns of the templates, with names instead of IDs.
 	const GENERAL = [
-		'items' => ['sku', 'gtin', 'title', 'subtitle', 'type', 'description', 'cost', 'price', 'currency', 'manufacturersku', 'ctn', 'origincountry', 'length', 'width', 'height', 'weight', 'lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'manufacturer', 'tax', 'uom', 'category'],
+		'items' => ['sku', 'variantof', 'gtin', 'title', 'subtitle', 'type', 'description', 'cost', 'price', 'currency', 'manufacturersku', 'ctn', 'origincountry', 'length', 'width', 'height', 'weight', 'lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'manufacturer', 'tax', 'uom', 'category'],
 		'attributes' => ['sku', 'set', 'title', 'value', 'description', 'uom'],
 		'options' => ['parentsku', 'sku', 'set', 'title', 'description', 'price', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 		'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil', 'note'],

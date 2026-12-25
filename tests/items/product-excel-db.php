@@ -914,6 +914,25 @@ try { $import->process($book, $map, $preview['fingerprint']); $refused = false; 
 catch(InvalidArgumentException $e) { $refused = $e->getMessage() === 'MESSAGES_ACCESS_DENIED'; }
 checkImport($refused && productSnapshot() === $before, 'Relations written without the edit permission');
 $adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 11');
+// E3: variantof names the parent of a variant for checking only. A matching parent (in any case) is silent; a differing,
+// foreign, unknown or new one is a notice; an empty cell says nothing; nothing ever creates, moves or cuts loose a variant.
+$variant = static fn(): array => array_map('intval', $adapter->fetchPairs("SELECT sku, parentid FROM item WHERE clientid = 7 AND deleted = 0 AND sku IN ('REL-A', 'REL-B', 'REL-D', 'REL-E', 'VAR-NEW') ORDER BY sku"));
+$variantNotices = static fn(array $preview): array => array_map(static fn(array $notice): array => [$notice['reason'], $notice['identifier'], $notice['context']['stored'], $notice['context']['file']], array_values(array_filter($preview['notices']['notices'], static fn(array $notice): bool => str_starts_with($notice['reason'], 'variant_parent'))));
+$parents = $variant();
+checkImport($parents['REL-D'] === $relId('REL-A') && in_array('variantof', Items_Service_ProductProfiles::profile('general', 'items', Items_Service_ProductProfiles::columns('items', array_keys(Items_Service_CsvImport::columns($adapter, 'item')))), true), 'Variant fixture or general profile column');
+// The export-only website address and shipping class are read without effect, filled or empty.
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title', 'variantof', 'slug', 'shippingclass'], ['REL-D', 'Variant', 'REL-A', 'neue-adresse', 'Sperrgut'], ['REL-B', 'REL-B', '', '', ''], ['REL-E', 'REL-E', ' rel-a ', '', '']]]);
+checkImport($map['item'] === 'Artikel', 'Item sheet with variantof not detected: '.json_encode($map));
+$before = productSnapshot(); $writes = $adapter->writes;
+$preview = sheetImport($book, $map);
+checkImport($variantNotices($preview) === [['variant_parent', 'REL-E', '', 'rel-a']] && $preview['summary']['unchangedItems'] === 3 && productSnapshot() === $before && $adapter->writes === $writes && !array_intersect(['variantof', 'slug', 'shippingclass'], (array)$preview['clear']) && !$preview['changes']['count']['kept'] && !$preview['changes']['count']['cleared'],
+	'Matching, empty or not-a-variant parent: '.json_encode([$variantNotices($preview), $preview['summary']]));
+// A differing, a foreign and an unknown parent, and a new item naming a parent: notices only; the new item is a separate item.
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title', 'variantof'], ['REL-D', 'Variant', 'REL-B'], ['REL-A', 'REL-A', 'REL-X'], ['REL-B', 'REL-B', 'NO-SUCH'], ['VAR-NEW', 'Neu', 'REL-A']]]);
+$preview = $import->process($book, $map);
+checkImport($variantNotices($preview) === [['variant_parent', 'REL-D', 'REL-A', 'REL-B'], ['variant_parent', 'REL-A', '', 'REL-X'], ['variant_parent', 'REL-B', '', 'NO-SUCH'], ['variant_parent_new', 'VAR-NEW', '', 'REL-A']] && $preview['summary']['newItems'] === 1 && $preview['summary']['changedItems'] === 0, 'Variant parent notices: '.json_encode([$variantNotices($preview), $preview['summary']]));
+$import->process($book, $map, $preview['fingerprint']);
+checkImport($variant() === array_merge($parents, ['VAR-NEW' => 0]), 'The import changed a variant assignment: '.json_encode($variant()));
 // Leave a small real upload fixture for the isolated HTTP/browser tests.
 excelFixture(dirname($socket).'/http-workbook.xlsx');
 // Optional-area, multi-sheet error and rounding uploads for the HTTP/browser tests (synthetic data only).

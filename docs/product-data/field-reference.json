@@ -2353,6 +2353,87 @@
                     "notes": "Nur zusammen mit ebayuserid; schreibt das eBay-Angebot des Artikels."
                 },
                 {
+                    "name": "variantof",
+                    "label": {
+                        "de": "Variante von (Artikelnummer, nur Prüfung)",
+                        "en": "Variant of (item number, check only)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "item.sku",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": "Prüfspalte: Artikelnummer des Elternartikels einer Variante. Weicht sie vom gespeicherten Elternartikel ab, ist sie unbekannt oder ist der Artikel neu, nennt die Vorschau einen Hinweis; der Import legt nie Varianten an, verschiebt oder löst sie. Leer: keine Angabe."
+                },
+                {
+                    "name": "slug",
+                    "label": {
+                        "de": "Shop-Adresse (nur Export)",
+                        "en": "Shop address (export only)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export: aktuelle Adresse des Artikels auf seiner Website, leer ohne Website. Der Import liest die Spalte ohne Wirkung; die Adresse ändert sich über Website, Shop-Kategorie und Artikelnummer."
+                },
+                {
+                    "name": "shippingclass",
+                    "label": {
+                        "de": "Versandklasse (nur Export)",
+                        "en": "Shipping class (export only)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export: Titel der Versandklasse des Artikels auf seiner Website, leer ohne Zuordnung. Der Import liest die Spalte ohne Wirkung; die Versandklasse wird in den Versandeinstellungen des Shops zugeordnet."
+                },
+                {
                     "name": "image{n}url",
                     "label": {
                         "de": "Bild n: Datei",
@@ -4229,6 +4310,9 @@
                 "specialpriceuntil",
                 "purchaseenabled",
                 "salesenabled",
+                "variantof",
+                "slug",
+                "shippingclass",
                 "image{n}url",
                 "image{n}title",
                 "image{n}ordering",
@@ -4433,7 +4517,8 @@
                 "manufacturer",
                 "tax",
                 "uom",
-                "category"
+                "category",
+                "variantof"
             ],
             "attributes": [
                 "sku",
