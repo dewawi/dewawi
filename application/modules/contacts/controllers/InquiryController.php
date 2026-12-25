@@ -305,6 +305,7 @@ class Contacts_InquiryController extends DEEC_Controller_Action
 			? 'MESSAGES_INQUIRY_QUOTE_CREATED'
 			: 'MESSAGES_INQUIRY_QUOTE_EXISTS');
 		foreach ($result['warnings'] ?? [] as $warning) $this->_flashMessenger->addMessage(['price_missing' => 'MESSAGES_INQUIRY_QUOTE_PRICE_REVIEW', 'price_changed' => 'MESSAGES_INQUIRY_QUOTE_PRICE_CHANGED_REVIEW', 'equipment_review' => 'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REVIEW', 'equipment_unavailable' => 'MESSAGES_INQUIRY_QUOTE_EQUIPMENT_REVIEW'][$warning] ?? 'MESSAGES_INQUIRY_QUOTE_ITEM_REVIEW');
+		foreach ($result['blocked'] ?? [] as $name) $this->_flashMessenger->addMessage(['type' => 'warning', 'message' => $this->view->translate('MESSAGES_INQUIRY_QUOTE_ITEM_BLOCKED', [$name])]);
 
 		return $this->_helper->redirector->gotoSimple('edit', 'quote', 'sales', ['id' => (int)$result['id']]);
 	}

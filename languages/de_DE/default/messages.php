@@ -392,6 +392,7 @@
 	'MESSAGES_INQUIRY_QUOTE_PUBLIC_PRICE' => 'Öffentlich angezeigter Preis aus der Anfrage übernommen: %s. Weitere Preisregeln oder Rabatte wurden nicht angewendet.',
 	'MESSAGES_INQUIRY_QUOTE_PRICE_CHANGED' => 'Der öffentliche Preis hat sich seit der Anfrage geändert. Aktuell: %s. Bitte Preis vor dem Abschluss prüfen.',
 	'MESSAGES_INQUIRY_QUOTE_ITEM_CHANGED' => 'Der ausgewählte Artikel %s ist nicht mehr unverändert verfügbar. Bitte die Position manuell ergänzen.',
+	'MESSAGES_INQUIRY_QUOTE_ITEM_BLOCKED' => 'Der Artikel %s ist für den Verkauf gesperrt und wurde nicht in das Angebot übernommen. Bitte mit dem Kunden klären oder die Sperre am Artikel aufheben.',
 	'MESSAGES_INQUIRY_QUOTE_PRICE_REVIEW' => 'Für den übernommenen Artikel ist kein Preis gepflegt. Bitte den Preis vor dem Versand ergänzen.',
 	'MESSAGES_INQUIRY_QUOTE_PRICE_CHANGED_REVIEW' => 'Der öffentliche Preis hat sich seit der Anfrage geändert. Bitte den Preis im Angebot prüfen.',
 	'MESSAGES_INQUIRY_QUOTE_ITEM_REVIEW' => 'Der ausgewählte Artikel ist nicht mehr unverändert verfügbar. Bitte die Position manuell ergänzen.',

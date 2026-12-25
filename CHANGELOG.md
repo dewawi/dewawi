@@ -79,7 +79,11 @@ ersten Migration eröffnet.
   abgelehnt.
 - Artikel: Unter Details › *Einkauf und Verkauf* lässt sich ein Artikel für den Einkauf oder den Verkauf ausdrücklich
   sperren, unabhängig von Status, Bestand und Shopfreigabe; die Artikelauswahl nennt die Sperre, etwa *Verkauf
-  gesperrt*. Vorhandene Artikel bleiben erlaubt, bestehende Belege unverändert. Auch im Import und Export.
+  gesperrt*. Ein gesperrter Artikel wird nicht als neue Position aufgenommen, mit einer Meldung, die den Grund nennt:
+  im Verkauf in Verkaufsbelegen, Vorgängen und Angebotsentwürfen aus Anfragen (der Entwurf entsteht ohne ihn und
+  nennt ihn), im Einkauf in Anfragen an Lieferanten und Bestellungen. Kopien und Umwandlungen behalten die Position
+  und weisen im Entwurf auf die Sperre hin. Vorhandene Artikel bleiben erlaubt, bestehende Belege unverändert. Auch im
+  Import und Export.
 
 ### Verbesserungen
 

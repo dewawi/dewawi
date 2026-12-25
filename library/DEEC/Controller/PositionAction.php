@@ -719,6 +719,15 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			);
 		}
 
+		// A draft position whose item is blocked for this direction, e.g. after a copy or conversion, names the block; the
+		// position stays unchanged.
+		if (!$readonly && (int)$position->itemid > 0 && $this->getTradeDirection() !== null) {
+			$item = (new Items_Model_DbTable_Item())->getItemForEdit((int)$position->itemid);
+			if ($item && (string)$item['sku'] === (string)$position->sku && $this->isTradeBlocked($item)) {
+				$form->setElementData('title', ['info' => $form->translate($this->getPositionModule() === 'purchases' ? 'POSITIONS_PURCHASE_BLOCKED_HINT' : 'POSITIONS_SALES_BLOCKED_HINT')]);
+			}
+		}
+
 		if ($readonly) {
 			$form->setMode('readonly');
 		}
@@ -789,6 +798,13 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		if ($currency !== '' && (string)$parent['currency'] !== '' && $currency !== (string)$parent['currency']) {
 			return $this->_helper->json(['ok' => false, 'message' => 'POSITIONS_CURRENCY_BLOCKED', 'detail' => $this->view->translate('POSITIONS_CURRENCY_BLOCKED', [$name, $currency, (string)$parent['currency']])]);
 		}
+		// An item explicitly blocked for purchase or sale is not taken up as a new position of that direction; copies and
+		// conversions keep it and show the block in the draft.
+		$item = (int)$this->_getParam('itemid', 0) > 0 ? (new Items_Model_DbTable_Item())->getItemForEdit((int)$this->_getParam('itemid', 0)) : null;
+		if ($item && $this->isTradeBlocked($item)) {
+			$key = $this->getPositionModule() === 'purchases' ? 'POSITIONS_PURCHASE_BLOCKED' : 'POSITIONS_SALES_BLOCKED';
+			return $this->_helper->json(['ok' => false, 'message' => $key, 'detail' => $this->view->translate($key, [(string)$item['title']])]);
+		}
 
 		$adapter = $this->getParentDb()->getAdapter();
 		$adapter->beginTransaction();
@@ -812,6 +828,18 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 		}
 
 		return $this->sendSaveResponse($id);
+	}
+
+	// Purchase documents check the purchase approval of an item, sales documents and processes its sales approval.
+	protected function isTradeBlocked(array $item): bool
+	{
+		$direction = $this->getTradeDirection();
+		return $direction !== null && Items_Model_Entity_Item::tradeBlocked($item, $direction);
+	}
+
+	private function getTradeDirection(): ?string
+	{
+		return ['purchases' => 'purchase', 'sales' => 'sales', 'processes' => 'sales'][$this->getPositionModule()] ?? null;
 	}
 
 	// Name and price currency of the item or option to be added; an empty currency is that of the document.

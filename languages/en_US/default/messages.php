@@ -392,6 +392,7 @@
 	'MESSAGES_INQUIRY_QUOTE_PUBLIC_PRICE' => 'Public price shown with the inquiry taken over: %s. No further price rules or discounts were applied.',
 	'MESSAGES_INQUIRY_QUOTE_PRICE_CHANGED' => 'The public price has changed since the inquiry. Current: %s. Please check the price before finalizing.',
 	'MESSAGES_INQUIRY_QUOTE_ITEM_CHANGED' => 'The selected item %s is no longer available unchanged. Please add the position manually.',
+	'MESSAGES_INQUIRY_QUOTE_ITEM_BLOCKED' => 'Item %s is blocked for sales and was not added to the quote. Please clarify with the customer or lift the block at the item.',
 	'MESSAGES_INQUIRY_QUOTE_PRICE_REVIEW' => 'No price is maintained for the added item. Please add the price before sending.',
 	'MESSAGES_INQUIRY_QUOTE_PRICE_CHANGED_REVIEW' => 'The public price has changed since the inquiry. Please check the price in the quote.',
 	'MESSAGES_INQUIRY_QUOTE_ITEM_REVIEW' => 'The selected item is no longer available unchanged. Please add the position manually.',

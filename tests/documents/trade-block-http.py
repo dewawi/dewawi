@@ -1,0 +1,157 @@
+"""Purchase and sales blocks of items in document positions from a temporary installation.
+
+Run with: python3 -B tests/documents/trade-block-http.py (temporary MariaDB, Apache and PHP, synthetic data only).
+An item explicitly blocked for sale (salesenabled = 0) is not taken up as a new position of a sales document or a
+process, an item blocked for purchase (purchaseenabled = 0) not as a new position of a purchase document; the reason is
+returned and shown by the item selection (checked in the browser at 390 and 1280 px). Not set (NULL) and 1 allow, and
+each block concerns only its direction. Copies and conversions keep such positions unchanged and name the block under
+the position title while the document is a draft; finalized documents stay unchanged and show no hint. A quote draft
+from an inquiry leaves an article blocked for sale out, is still created and names the missing article in its message
+and internal notes."""
+import importlib.util
+import re
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tests' / 'shops'))
+from site_fixture import Client, Site  # noqa: E402
+
+spec = importlib.util.spec_from_file_location('trade_block_webdriver', ROOT / 'tests/site/accessibility-http.py')
+browser = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(browser)
+
+checks = 0
+SALES = 'Nicht übernommen: %s ist für den Verkauf gesperrt. Die Sperre lässt sich am Artikel unter Details › Einkauf und Verkauf aufheben.'
+PURCHASE = 'Nicht übernommen: %s ist für den Einkauf gesperrt. Die Sperre lässt sich am Artikel unter Details › Einkauf und Verkauf aufheben.'
+SALES_HINT = 'Der Artikel ist inzwischen für den Verkauf gesperrt. Bitte prüfen, ob die Position bleiben soll.'
+PURCHASE_HINT = 'Der Artikel ist inzwischen für den Einkauf gesperrt. Bitte prüfen, ob die Position bleiben soll.'
+
+
+def check(condition, message):
+    global checks
+    checks += 1
+    if not condition:
+        raise AssertionError(message)
+
+
+site = Site()
+try:
+    template = int(site.sql('SELECT id FROM template WHERE clientid = 1 AND deleted = 0 ORDER BY id LIMIT 1').strip() or 0)
+    site.sql("""
+INSERT INTO contact (id, contactid, catid, name1, clientid, deleted) VALUES (70, 7000, 0, 'Kunde', 1, 0);
+INSERT INTO item (id, catid, shopid, title, sku, price, cost, currency, purchaseenabled, salesenabled, clientid) VALUES
+  (41, 0, 0, 'Verkauf gesperrt', 'B-1', 1000, 600, 'EUR', NULL, 0, 1),
+  (42, 0, 0, 'Einkauf gesperrt', 'B-2', 1000, 600, 'EUR', 0, NULL, 1),
+  (43, 0, 0, 'Nicht festgelegt', 'B-3', 1000, 600, 'EUR', NULL, NULL, 1),
+  (44, 0, 0, 'Ausdrücklich erlaubt', 'B-4', 1000, 600, 'EUR', 1, 1, 1);
+INSERT INTO quote (id, quoteid, title, contactid, state, templateid, language, currency, clientid, deleted) VALUES
+  (51, 0, 'Angebot', 7000, 100, %(t)d, 'de_DE', 'EUR', 1, 0),
+  (54, 0, 'Altes Angebot', 7000, 100, %(t)d, 'de_DE', 'EUR', 1, 0);
+INSERT INTO process (id, title, contactid, state, clientid, deleted) VALUES (52, 'Vorgang', 7000, 100, 1, 0);
+INSERT INTO purchaseorder (id, purchaseorderid, title, contactid, state, templateid, language, currency, clientid, deleted) VALUES
+  (53, 0, 'Bestellung', 7000, 100, %(t)d, 'de_DE', 'EUR', 1, 0),
+  (55, 0, 'Alte Bestellung', 7000, 100, %(t)d, 'de_DE', 'EUR', 1, 0);
+INSERT INTO invoice (id, invoiceid, title, contactid, state, completed, templateid, language, currency, clientid, deleted) VALUES
+  (59, 900, 'Festgeschrieben', 7000, 105, 1, %(t)d, 'de_DE', 'EUR', 1, 0);
+INSERT INTO quotepos (id, parentid, possetid, itemid, sku, title, price, cost, quantity, taxrate, currency, ordering, clientid, deleted) VALUES
+  (91, 54, 0, 41, 'B-1', 'Verkauf gesperrt', 1000, 600, 1, 19, 'EUR', 1, 1, 0);
+INSERT INTO purchaseorderpos (id, parentid, possetid, itemid, sku, title, price, cost, quantity, taxrate, currency, ordering, clientid, deleted) VALUES
+  (92, 55, 0, 42, 'B-2', 'Einkauf gesperrt', 600, 600, 1, 19, 'EUR', 1, 1, 0);
+INSERT INTO invoicepos (id, parentid, possetid, itemid, sku, title, price, cost, quantity, taxrate, currency, ordering, clientid, deleted) VALUES
+  (93, 59, 0, 41, 'B-1', 'Verkauf gesperrt', 1000, 600, 1, 19, 'EUR', 1, 1, 0);
+INSERT INTO shopinquirydata (id, formid, shopid, token, data, contactid, clientid) VALUES
+  (81, 0, 0, 't-81', '{"sku":"B-1","subject":"Anfrage gesperrt"}', 70, 1),
+  (82, 0, 0, 't-82', '{"sku":"B-3","subject":"Anfrage erlaubt"}', 70, 1);
+UPDATE permission SET contacts = JSON_SET(contacts, '$.inquiry', JSON_ARRAY('add', 'edit', 'view')) WHERE userid = 1;
+""" % {'t': template})
+    admin = Client(site)
+    invoice = site.sql('SELECT invoiceid, state, subtotal, total FROM invoice WHERE id = 59; SELECT itemid, sku, title, price, total FROM invoicepos WHERE id = 93')
+
+    def count(parent, parentid, item):
+        return int(site.value('SELECT COUNT(*) FROM %spos WHERE parentid = %d AND itemid = %d AND deleted = 0' % (parent, parentid, item)))
+
+    def add(module, parent, parentid, item):
+        admin.get('/%s/%s/edit/id/%d' % (module, parent, parentid))
+        before = count(parent, parentid, item)
+        status, answer = admin.ajax('/%s/position/add/setid/0/parent/%s/type/pos/parentid/%d' % (module, parent, parentid), {'itemid': item})
+        return status, answer, count(parent, parentid, item) - before
+
+    def infos(module, parent, parentid):
+        status, page = admin.request('/%s/position/index/parent/%s/type/pos/parentid/%d' % (module, parent, parentid), {}, {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': admin.token})
+        check(status == 200, '%s %d positions did not load: %s' % (parent, parentid, status))
+        return [hint for hint in re.findall(r'<div class="dw-field__info">([^<]*)</div>', page) if 'gesperrt' in hint]
+
+    # A new position of a blocked item is refused with its reason in its direction only; not set and 1 allow.
+    for module, parent, parentid, blocked, text, allowed in [('sales', 'quote', 51, 41, SALES, [42, 43, 44]), ('processes', 'process', 52, 41, SALES, [42, 43, 44]),
+                                                             ('purchases', 'purchaseorder', 53, 42, PURCHASE, [41, 43, 44])]:
+        status, answer, added = add(module, parent, parentid, blocked)
+        title = site.value('SELECT title FROM item WHERE id = %d' % blocked)
+        check(status == 200 and answer.get('ok') is False and answer.get('detail') == text % title and added == 0, '%s %d: blocked item %d not refused: %s %s %s' % (parent, parentid, blocked, status, answer, added))
+        for item in allowed:
+            status, answer, added = add(module, parent, parentid, item)
+            check(status == 200 and answer.get('ok') is not False and added == 1, '%s %d: allowed item %d refused: %s %s' % (parent, parentid, item, status, answer))
+    check(infos('sales', 'quote', 51) == [] and infos('purchases', 'purchaseorder', 53) == [], 'Block hint shown on allowed positions')
+
+    # Existing positions of a now blocked item stay; the draft names the block, a copy and a conversion keep the position.
+    check(infos('sales', 'quote', 54) == [SALES_HINT] and infos('purchases', 'purchaseorder', 55) == [PURCHASE_HINT], 'Draft does not name the block: %s %s' % (infos('sales', 'quote', 54), infos('purchases', 'purchaseorder', 55)))
+    admin.get('/sales/quote/edit/id/54')
+    status, answer = admin.ajax('/sales/position/copy/id/91/parent/quote/type/pos/parentid/54', {})
+    check(status == 200 and answer.get('ok') is not False and count('quote', 54, 41) == 2 and infos('sales', 'quote', 54) == [SALES_HINT] * 2, 'Copy of a blocked position refused or without hint: %s %s' % (status, answer))
+    before = int(site.value('SELECT IFNULL(MAX(id), 0) FROM salesorder'))
+    status, _ = admin.request('/sales/quote/generate/id/54/target/salesorder', {'_csrf': admin.token}, {'X-DEWAWI-CSRF': admin.token})
+    order = int(site.value('SELECT IFNULL(MAX(id), 0) FROM salesorder'))
+    check(status == 200 and order > before and count('salesorder', order, 41) == 2 and infos('sales', 'salesorder', order) == [SALES_HINT] * 2, 'Conversion dropped the blocked positions or shows no hint: %s' % status)
+    check(site.rows('SELECT itemid, sku, title, price FROM quotepos WHERE id = 91') == [['41', 'B-1', 'Verkauf gesperrt', '1000.0000']], 'Existing position changed')
+    admin.get('/purchases/purchaseorder/edit/id/55')
+    status, answer = admin.ajax('/purchases/position/copy/id/92/parent/purchaseorder/type/pos/parentid/55', {})
+    check(status == 200 and answer.get('ok') is not False and count('purchaseorder', 55, 42) == 2, 'Copy of a purchase-blocked position refused: %s %s' % (status, answer))
+
+    # A quote draft from an inquiry leaves an article blocked for sale out, is still created and names the missing article.
+    INQUIRY = 'Der Artikel Verkauf gesperrt (B-1) ist für den Verkauf gesperrt und wurde nicht in das Angebot übernommen. Bitte mit dem Kunden klären oder die Sperre am Artikel aufheben.'
+    for inquiry, positions in [(81, []), (82, [['43', 'B-3']])]:
+        admin.get('/contacts/inquiry/edit/id/%d' % inquiry)
+        status, page = admin.request('/contacts/inquiry/createquote/id/%d' % inquiry, {'_csrf': admin.token}, {'X-DEWAWI-CSRF': admin.token})
+        quote = int(site.value('SELECT IFNULL(quoteid, 0) FROM shopinquirydata WHERE id = %d' % inquiry))
+        check(status == 200 and quote > 0, 'Inquiry %d: no quote draft created: %s' % (inquiry, status))
+        check(site.rows('SELECT itemid, sku FROM quotepos WHERE parentid = %d AND deleted = 0' % quote) == positions, 'Inquiry %d: wrong positions in the draft: %s' % (inquiry, site.rows('SELECT itemid, sku FROM quotepos WHERE parentid = %d' % quote)))
+        named = INQUIRY in page and INQUIRY in site.value('SELECT notes FROM quote WHERE id = %d' % quote)
+        check(named if not positions else 'für den Verkauf gesperrt und wurde nicht' not in page, 'Inquiry %d: missing article %s' % (inquiry, 'not named' if not positions else 'named without a block'))
+
+    # A finalized document shows only its stored values.
+    check(infos('sales', 'invoice', 59) == [], 'Finalized invoice names the block')
+    check(site.sql('SELECT invoiceid, state, subtotal, total FROM invoice WHERE id = 59; SELECT itemid, sku, title, price, total FROM invoicepos WHERE id = 93') == invoice, 'Finalized invoice changed')
+
+    driver = browser.WebDriver()
+    try:
+        driver.navigate(site.erp + '/users/user/login')
+        jar = next(handler.cookiejar for handler in admin.opener.handlers if isinstance(handler, urllib.request.HTTPCookieProcessor))
+        for cookie in jar:
+            driver.add_cookie(cookie.name, cookie.value)
+        for width in [390, 1280]:
+            driver.emulate_viewport(width)
+            driver.navigate(site.erp + '/sales/quote/edit/id/54')
+            driver.execute('window.dwErrors=[];window.addEventListener("error",function(e){dwErrors.push(String(e.message))})')
+            driver.wait('return document.readyState==="complete" && !!document.querySelector("[data-tab-load=getPositions]")', 10)
+            driver.click('[data-tab-load="getPositions"]')
+            driver.wait('return [...document.querySelectorAll(".dw-field__info")].some(e=>e.getClientRects().length>0)', 15)
+            shown = driver.execute('return [...document.querySelectorAll(".dw-field__info")].filter(e=>e.getClientRects().length>0).map(e=>[e.textContent.trim(),e.getBoundingClientRect().right<=document.documentElement.clientWidth])')
+            check(shown and all(entry == [SALES_HINT, True] for entry in shown), '%d px: block hint not visible inside the page: %s' % (width, shown))
+            # The item selection takes items over through applyPosition; a blocked item shows its reason and is not added.
+            before = count('quote', 54, 41)
+            driver.execute('applyPosition("quote", "pos", [41], 0)')
+            driver.wait('return [...document.querySelectorAll("#messages li")].some(e=>e.getClientRects().length>0)', 15)
+            message = driver.execute('return [...document.querySelectorAll("#messages li")].filter(e=>e.getClientRects().length>0).map(e=>[e.textContent.trim(),e.getBoundingClientRect().right<=document.documentElement.clientWidth])')
+            check(message == [[SALES % 'Verkauf gesperrt', True]], '%d px: refusal not shown inside the page: %s' % (width, message))
+            time.sleep(0.5)
+            check(count('quote', 54, 41) == before, '%d px: blocked item added through the item selection' % width)
+            check(driver.execute('return document.documentElement.scrollWidth') <= width, '%d px: page wider than the viewport' % width)
+            check(driver.execute('return window.dwErrors') == [], '%d px: JavaScript errors: %s' % (width, driver.execute('return window.dwErrors')))
+    finally:
+        driver.close()
+    check(not site.errors(), 'PHP problems logged: %s' % site.errors()[:3])
+    print('PASS: %d trade block checks' % checks)
+finally:
+    site.close()

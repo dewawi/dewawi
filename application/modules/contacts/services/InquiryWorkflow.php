@@ -174,6 +174,13 @@ class Contacts_Service_InquiryWorkflow
 			// Follow-up points of the chosen equipment (what sales checks, open questions, answers) are part of them.
 			foreach ($summary['sections'] ?? [] as $section) if (in_array($section['key'], ['equipment', 'checks', 'technical'], true)) foreach ($section['rows'] as $row) $notes[] = $row['label'].': '.$row['value'];
 			if ($machine && !$item) { $notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_ITEM_CHANGED', [$machine['sku']]); $warnings[] = 'item_unavailable'; }
+			// An article blocked for sale is not taken into the draft; the draft is still created and names the missing article.
+			$blocked = [];
+			if ($item && Items_Model_Entity_Item::tradeBlocked($item, 'sales')) {
+				$blocked[] = $item['title'].' ('.$item['sku'].')';
+				$notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_ITEM_BLOCKED', [$blocked[0]]);
+				$item = null;
+			}
 
 			$quoteDb = (new Sales_Model_DbTable_Quote())->setClientId($this->salesClientId);
 			$quoteId = $quoteDb->create($quoteData);
@@ -230,7 +237,7 @@ class Contacts_Service_InquiryWorkflow
 			$quoteDb->updateById($quoteId, ['notes' => implode("\n", $notes)]);
 			$inquiryDb->updateById($inquiryId, ['quoteid' => $quoteId]);
 			$adapter->commit();
-			return ['id' => $quoteId, 'created' => true] + ($warnings ? ['warnings' => $warnings] : []);
+			return ['id' => $quoteId, 'created' => true] + ($warnings ? ['warnings' => $warnings] : []) + ($blocked ? ['blocked' => $blocked] : []);
 		} catch (Exception $e) {
 			$adapter->rollBack();
 			throw $e;
