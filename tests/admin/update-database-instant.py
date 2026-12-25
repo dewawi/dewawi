@@ -116,13 +116,16 @@ def run(c, h):
     # (system_versioning_alter_history); the route stays the terminal and the request is cancelled here.
     for definition, reason, cli in [('(id int PRIMARY KEY, body text, FULLTEXT KEY body_search (body))', 'ddl', True),
                                     ('(id int PRIMARY KEY, area point NOT NULL, SPATIAL KEY area_lookup (area))', 'ddl', True),
+                                    ('(id int PRIMARY KEY, a int, g int AS (a + 1) VIRTUAL, UNIQUE KEY g_lookup (g))', 'ddl', True),
+                                    ('(id int PRIMARY KEY, a int, g int AS (a + 1) VIRTUAL)', 'ddl', True),
                                     ('(id int PRIMARY KEY) PARTITION BY HASH(id) PARTITIONS 2', 'ddl', True),
                                     ('(id int PRIMARY KEY) ROW_FORMAT=COMPRESSED', 'prerequisites', True),
                                     ('(id int PRIMARY KEY) WITH SYSTEM VERSIONING', 'prerequisites', False),
                                     ('(id int PRIMARY KEY) ENGINE=MyISAM', 'prerequisites', True)]:
         terminal_flow('ALTER TABLE instant_special ADD COLUMN extra int;', reason, cli, lambda d=definition: sql('CREATE TABLE instant_special '+d, c['database']))
         check(columns('instant_special').endswith(',extra') == cli, 'Terminal alternative result wrong: '+definition)
-    for definition in ['(id int PRIMARY KEY) ROW_FORMAT=REDUNDANT', '(id int PRIMARY KEY) ROW_FORMAT=COMPACT', '(id int PRIMARY KEY, parent int, FOREIGN KEY (parent) REFERENCES tenant_fixture(id))']:
+    for definition in ['(id int PRIMARY KEY) ROW_FORMAT=REDUNDANT', '(id int PRIMARY KEY) ROW_FORMAT=COMPACT', '(id int PRIMARY KEY, parent int, FOREIGN KEY (parent) REFERENCES tenant_fixture(id))',
+                       '(id int PRIMARY KEY, a int, g int AS (a + 1) STORED, KEY g_lookup (g))']:
         fresh('ALTER TABLE instant_special ADD COLUMN extra int AFTER id;'); sql('CREATE TABLE instant_special '+definition, c['database'])
         check(route() == 'http', 'Supported table excluded: '+definition)
         browser_run(table='instant_special'); check(columns('instant_special').startswith('id,extra'), 'Position ignored: '+definition)

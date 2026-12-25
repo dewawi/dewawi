@@ -421,8 +421,11 @@ class DewawiDatabaseUpdates
             if (!$info || $info['TABLE_TYPE'] !== 'BASE TABLE' || $info['ENGINE'] !== 'InnoDB' || !in_array($info['ROW_FORMAT'], ['Dynamic', 'Compact', 'Redundant'], true)
                 || $info['DATA_LENGTH'] === null || $info['INDEX_LENGTH'] === null) return 'prerequisites';
             // InnoDB adds no column instantly beside a FULLTEXT index or its hidden FTS_DOC_ID column (it stays after the
-            // index was dropped and is visible only with the PROCESS privilege; without it the engine still refuses).
+            // index was dropped and is visible only with the PROCESS privilege; without it the engine still refuses), nor
+            // beside a virtual generated column: never when it is indexed (itematr since 1.3.0-1.3.1/006), and not at a
+            // position otherwise, so any virtual column keeps the step on the terminal.
             if ($this->db->fetchOne("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_TYPE IN ('FULLTEXT','SPATIAL')", [$alter['table']])
+                || $this->db->fetchOne("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND EXTRA LIKE 'VIRTUAL%'", [$alter['table']])
                 || $this->db->fetchOne('SELECT COUNT(*) FROM information_schema.PARTITIONS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND PARTITION_NAME IS NOT NULL', [$alter['table']])
                 || $this->hiddenDocumentId($alter['table'])) return 'ddl';
             $columns[$table] = array_map('strtolower', $this->db->fetchCol('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION', [$alter['table']]));

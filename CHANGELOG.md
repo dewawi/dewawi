@@ -306,6 +306,9 @@ ersten Migration eröffnet.
   veröffentlicht; ein gleichnamiger Download eines Artikels wird dabei nicht ersetzt. Ältere Kategorie-Downloads im
   bisherigen Ordner lassen sich in der Verwaltung wieder öffnen, und ein neuer Download erhält nie den Namen einer
   solchen Datei. Beim Löschen bleibt eine Datei erhalten, solange ein Artikel oder eine Kategorie sie noch verwendet.
+- Datenbank-Update: Ein Schritt, der einer Tabelle mit einer virtuellen Spalte (etwa `itematr` seit Migration 006)
+  Spalten hinzufügt, wird jetzt dem Terminal zugewiesen. Die Update-Seite bot ihn bisher an, obwohl MariaDB ihn dort
+  ablehnt und der Schritt danach als fehlgeschlagen stehen bliebe. <!-- intern -->
 
 ### Sicherheit
 
