@@ -159,6 +159,9 @@ ersten Migration eröffnet.
 - Artikelbeziehungen lassen sich im Code ändern (Zeitraum, Notiz, Reihenfolge) und innerhalb der Transaktion eines
   Imports schreiben; ein geänderter Zeitraum hebt eine Bestätigung auf. Eine Importvorschau prüft geplante Beziehungen
   ohne Schreiben, auch auf Kreise in der Nachfolgerkette. Grundlage für den Import von Beziehungen. <!-- intern -->
+- Lager: Eine gemeinsame Lesefunktion liefert für Produkt-Feed und Produktseite nur den groben Verfügbarkeitsstatus
+  (vorrätig, ab dem Datum eines bestätigten Zugangs, nicht vorrätig) nach derselben Regel wie die Lagerplanung, nie
+  Mengen; Artikel ohne Lagerführung erhalten keinen Status, für den Verkauf gesperrte gelten als nicht vorrätig. <!-- intern -->
 - Bedienung: Reiter, etwa auf Artikel-, Kontakt- und Vorgangsseiten, stehen auf Telefonen in einer Zeile, die sich
   seitwärts wischen lässt; ein Schatten am Rand zeigt weitere Reiter an. Jeder Reiter ist mindestens 44 px hoch, und
   ein mit der Tastatur gewählter Reiter rückt samt Fokusrahmen ganz ins Bild.

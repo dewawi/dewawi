@@ -115,6 +115,39 @@ class Items_Service_StockPlanning
 		return $result;
 	}
 
+	// Public availability for the shop feed and product pages: only a status and the date of a confirmed receipt, never
+	// quantities, warehouses or documents. An item blocked for sale is out of stock; an item without stock management has
+	// none. Otherwise the calculation of getAvailability for one piece over all warehouses: available today, from the
+	// date of a confirmed receipt (backorder), or not at all. Loaded in fixed queries per 1000 items.
+	public function publicAvailability(array $itemIds): array
+	{
+		$ids = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn(int $id): bool => $id > 0)));
+		$db = $this->_stockDb->getAdapter();
+		$clientId = (int)$this->_stockDb->getClientId();
+		$today = date('Y-m-d');
+		$result = [];
+		foreach(array_chunk($ids, 1000) as $chunk) {
+			$items = $db->fetchAll($db->select()->from('item', ['id', 'inventory', 'salesenabled'])->where('id IN (?)', $chunk)->where('clientid = ?', $clientId)->where('deleted = ?', 0));
+			$stock = $db->fetchPairs($db->select()->from('itemstock', ['itemid', 'quantity' => new Zend_Db_Expr('SUM(quantity)')])->where('itemid IN (?)', $chunk)->where('clientid = ?', $clientId)->where('deleted = ?', 0)->group('itemid'));
+			$events = [];
+			foreach($db->fetchAll($db->select()->from('stockplanning', ['itemid', 'id', 'type', 'planningdate', 'dateconfirmed', 'quantity', 'fulfilled', 'remaining' => new Zend_Db_Expr('quantity - fulfilled')])
+				->where('itemid IN (?)', $chunk)->where('clientid = ?', $clientId)->where('status = ?', 'planned')->where('quantity > fulfilled')->where('deleted = ?', 0)) as $event) {
+				$events[(int)$event['itemid']][] = $event;
+			}
+			foreach($items as $item) {
+				$id = (int)$item['id'];
+				if(Items_Model_Entity_Item::tradeBlocked($item, 'sales')) {
+					$result[$id] = ['status' => 'out_of_stock', 'date' => null];
+					continue;
+				}
+				if((int)$item['inventory'] < 1) continue;
+				$date = $this->calculateAvailability((float)($stock[$id] ?? 0), $events[$id] ?? [], $today, 1)['earliestDate'];
+				$result[$id] = $date === null ? ['status' => 'out_of_stock', 'date' => null] : ($date === $today ? ['status' => 'in_stock', 'date' => null] : ['status' => 'backorder', 'date' => $date]);
+			}
+		}
+		return $result;
+	}
+
 	public function calculateAvailability(
 		float $physical,
 		array $events,
