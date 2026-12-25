@@ -75,7 +75,7 @@ class Ebay_Form_Toolbar extends DEEC_Form
 			'type' => 'select',
 			'name' => 'order',
 			'wrap' => false,
-			'options' => [
+			'options' => array_diff_key([
 				'id' => 'ORDERING_CREATION',
 				'sku' => 'ORDERING_SKU',
 				'price' => 'ORDERING_PRICE',
@@ -84,7 +84,7 @@ class Ebay_Form_Toolbar extends DEEC_Form
 				'quantity' => 'ORDERING_QUANTITY',
 				'catid' => 'ORDERING_CATEGORY',
 				'modified' => 'ORDERING_MODIFIED',
-			],
+			], DEEC_Permission::purchasePrices('view') ? [] : array_flip(Items_Model_Entity_Item::PURCHASE_FIELDS)),
 			'default' => 'id',
 			'attribs' => ['class' => 'hidden-sm'],
 		]);

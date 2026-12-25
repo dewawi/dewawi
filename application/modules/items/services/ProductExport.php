@@ -49,6 +49,8 @@ class Items_Service_ProductExport
 		foreach(Items_Service_ProductProfiles::sheets($profile) as $sheet) {
 			$columns = Items_Service_ProductProfiles::profile($profile, $sheet, Items_Service_ProductProfiles::columns($sheet, $itemColumns));
 			if($sheet === 'items') {
+				// Purchase data leave only with the right to view them.
+				if(!DEEC_Permission::purchasePrices('view')) $columns = array_values(array_diff($columns, Items_Model_Entity_Item::PURCHASE_FIELDS));
 				$columns = $this->mediaColumns($columns, $filter);
 				foreach(Items_Service_ProductProfiles::ALIASES as $alias => $field) {
 					if(!in_array($alias, $columns, true)) continue;

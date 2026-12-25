@@ -22,6 +22,8 @@ $permissionId = (int)($this->permission['id'] ?? 0);
 			if ($module === 'default' && is_array($controllers) && !array_key_exists('documents', $controllers)) $controllers['documents'] = [];
 
 			if($module === 'statistics' && !array_key_exists('reporting', $controllers)) $controllers['reporting'] = [];
+			// Purchase prices (cost price and margin of items) follow the item rights until they are set here.
+			if ($module === 'items' && is_array($controllers) && !array_key_exists('purchaseprice', $controllers)) $controllers['purchaseprice'] = array_intersect(['view', 'edit'], (array)($controllers['item'] ?? []));
 
 			if (!is_array($controllers) || !$controllers) {
 				continue;
@@ -64,10 +66,14 @@ $permissionId = (int)($this->permission['id'] ?? 0);
 							<?php foreach ($controllers as $controller => $enabledActions): ?>
 								<tr>
 									<td class="dw-permission-controller">
-										<?php echo $this->escape($controller); ?>
+										<?php echo $this->escape($module === 'items' && $controller === 'purchaseprice' ? $this->translate('ADMIN_PERMISSION_PURCHASE_PRICES') : $controller); ?>
 									</td>
 
 									<?php foreach (['add', 'edit', 'view', 'delete'] as $action): ?>
+										<?php if ($module === 'items' && $controller === 'purchaseprice' && !in_array($action, ['view', 'edit'], true)): ?>
+											<td class="dw-permission-action"></td>
+											<?php continue; ?>
+										<?php endif; ?>
 										<?php
 										$checked = in_array(
 											$action,

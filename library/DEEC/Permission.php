@@ -24,6 +24,19 @@ class DEEC_Permission
 		return [(int)$user['clientid'], (int)$user['id']];
 	}
 
+	/**
+	 * Whether the signed-in user may view or edit the purchase data of items: cost price, margin and purchase price lists,
+	 * not the prices of purchase documents. Granted by the 'purchaseprice' entry of the item permissions; as long as a
+	 * user has no such entry, the item rights apply as before. An empty entry grants nothing, and editing needs viewing.
+	 */
+	public static function purchasePrices(string $permission): bool
+	{
+		if (!in_array($permission, ['view', 'edit'], true) || !Zend_Registry::isRegistered('User')) return false;
+		$self = new self((array)Zend_Registry::get('User'));
+		$controller = $self->hasController('items', 'purchaseprice') ? 'purchaseprice' : 'item';
+		return $self->hasPermission('items', $controller, 'view') && ($permission === 'view' || $self->hasPermission('items', $controller, 'edit'));
+	}
+
 	public static function isDocument(string $module, string $controller): bool
 	{
 		return in_array($controller, self::DOCUMENTS[$module] ?? [], true);

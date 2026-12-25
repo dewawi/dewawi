@@ -121,8 +121,8 @@ stimmen. Korrigiert wird wie bisher in der Artikelmaske, mit der Sammelbearbeitu
   Marke, Hersteller, Baureihe und Schlagwörtern kombinieren. Über der Liste stehen die Hinweise der übrigen Auswahl je
   Regel mit ihrer Anzahl; ein Klick setzt den Filter. Jede Zeile nennt ihren ersten Grund, weitere als „+N“.
 - **Gleiche Treffer:** Sammelbearbeitung, Produktexport und CSV-Export der Liste arbeiten auf denselben Artikeln.
-- **Rechte:** Die Liste zeigt nur, was der Benutzer ohnehin sieht. Beträge von Einkaufspreisen nennt der Grund nur mit
-  dem Recht, Artikel zu bearbeiten.
+- **Rechte:** Die Liste zeigt nur, was der Benutzer ohnehin sieht. Die Regel *Verkaufspreis unter Einkaufspreis* gibt es
+  nur mit dem Recht *Einkaufspreise* (Ansicht); Beträge nennt der Grund nur mit dem Recht, Artikel zu bearbeiten.
 - **Unbekannt ist nicht 0:** Geprüft wird auf leere Werte. Nur das Gewicht eines physischen Artikels darf nicht 0 sein.
 
 | Schwere | Regel | Gilt für |
@@ -460,7 +460,9 @@ Die Artikelliste exportiert mit *Exportieren* die ausgewählten Artikel oder all
 (`Items_Service_ItemSelection`), jeweils mit ihren Varianten, in denselben Profilen und Formaten. Eine Auswahl über
 den Zeilen, die der Import liest, wird ganz abgelehnt, nicht gekürzt.
 
-Exportieren darf, wer Artikel ansehen darf; die Datei enthält nur, was die Artikelseite zeigt. Interne Merkmale stehen
+Exportieren darf, wer Artikel ansehen darf; die Datei enthält nur, was die Artikelseite zeigt: Einkaufspreis und Marge
+nur mit dem Recht *Einkaufspreise* (Ansicht). Ändern lassen sie sich im Import nur mit dessen Recht *Bearbeiten*; ohne
+dieses lehnt die Vorschau jede Zeile ab, die einen Einkaufspreis ändert, und ein unveränderter Wert bleibt erlaubt. Interne Merkmale stehen
 nur im vollständigen Export. Das Profil *KI* ist für Leser außerhalb von DEWAWI gedacht: Hersteller, Marke, Baureihe,
 Kategorie, Shop-Kategorie, Steuersatz und Einheit stehen darin mit Namen statt IDs, wie im Profil *Allgemein*. Es
 enthält keine Einkaufsdaten, Notizen, Preiskonditionen und internen Arbeitsfelder (Lagerführung, Meldebestand, Lager,

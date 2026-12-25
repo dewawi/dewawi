@@ -198,10 +198,8 @@ checkImport($assigned() === ['brandid' => $brand, 'seriesid' => $series], 'Rejec
 // Excel: the example workbook in one step gives the same business values as the CSV files; again it writes nothing.
 $excelTenant = 22;
 roundtripTenant($excelTenant);
-// The example relations are written through Items_Service_ItemRelation, which needs the edit permission of user 11.
-if(!preg_match('/CREATE TABLE IF NOT EXISTS `permission` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8;/s', $schema, $match)) throw new RuntimeException('Missing schema for permission');
-$adapter->query($match[0]);
-$adapter->insert('permission', ['userid' => 11, 'items' => json_encode(['item' => ['view', 'edit']]), 'clientid' => $excelTenant]);
+// The example relations are written through Items_Service_ItemRelation, which needs the edit permission of user 11
+// (product-import-db.php).
 $adapter->insert('client', ['id' => $excelTenant]);
 Zend_Registry::set('Client', ['id' => $excelTenant]);
 $parser = new Items_Service_ExcelImport();

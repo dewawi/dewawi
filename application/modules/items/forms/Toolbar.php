@@ -222,7 +222,7 @@ class Items_Form_Toolbar extends DEEC_Form
 			// with any hint or with the hint of one rule, by severity.
 			if (!$request || ($request->getActionName() !== 'select' && $request->getParam('context_action') !== 'select')) {
 				$checks = ['0' => 'ITEMS_CHECK_NONE', Items_Service_ProductChecks::ANY => 'ITEMS_CHECK_ANY'];
-				foreach (array_keys(Items_Service_ProductChecks::RULES) as $rule) $checks[$rule] = 'ITEMS_CHECK_' . $rule;
+				foreach (array_keys(Items_Service_ProductChecks::rules()) as $rule) $checks[$rule] = 'ITEMS_CHECK_' . $rule;
 				$this->addElement([
 					'name' => 'check',
 					'type' => 'select',

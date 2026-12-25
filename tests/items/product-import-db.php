@@ -5,10 +5,12 @@ require __DIR__.'/attribute-import-db.php';
 $attributeChecks = $checks;
 $checks = 0;
 define('BASE_PATH', dirname($socket).'/files');
-foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer', 'deliverytime', 'uom', 'warehouse', 'shop', 'slug', 'slugredirect', 'ebayaccount', 'ebaylisting', 'itemvariantopt', 'salesorderpos', 'itemrelation', 'client'] as $table) {
+foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer', 'deliverytime', 'uom', 'warehouse', 'shop', 'slug', 'slugredirect', 'ebayaccount', 'ebaylisting', 'itemvariantopt', 'salesorderpos', 'itemrelation', 'client', 'permission'] as $table) {
 	if(!preg_match('/CREATE TABLE (IF NOT EXISTS )?`'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8(mb4)?;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
 	$adapter->query($match[0]);
 }
+// User 11 may view and edit items, purchase prices included through the item rights.
+$adapter->insert('permission', ['userid' => 11, 'items' => json_encode(['item' => ['view', 'edit']]), 'clientid' => 7]);
 class ProductImportAuditAdapter extends AttributeImportAuditAdapter
 {
 	public int $reads = 0;
@@ -435,6 +437,20 @@ checkImport($returned !== null && $addresses($itemPath) === [$address($itemPath,
 $slugDb->saveSlug('shops', 'item', 1, 101, 50, 'established-product');
 checkImport($slugDb->getPathsByEntity('shops', 'item', [50])[50] === $itemPath, 'A returning product did not get its old address back');
 $adapter->query('DELETE FROM itemlifecyclelog');
+
+// Purchase prices change only with the right to edit them (DEEC_Permission::purchasePrices()): a changed or new purchase
+// price or margin is refused with its reason, an unchanged one passes; viewing alone is not enough.
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit'], 'purchaseprice' => ['view']])], 'userid = 11');
+$adapter->update('item', ['cost' => 12.5], 'id = 50');
+invalidProduct($itemDb, "sku;cost\nPRODUCT;13\n", 'A changed purchase price without the edit right', 'purchase_price');
+invalidProduct($itemDb, "sku;margin\nPRODUCT;3\n", 'A changed margin without the edit right', 'purchase_price');
+invalidProduct($itemDb, "sku;title;cost\nNEW-EK;Neu;5\n", 'A new purchase price without the edit right', 'purchase_price');
+productCsv($itemDb, "sku;subtitle;cost\nPRODUCT;Same cost;12.50\n");
+checkImport($adapter->fetchOne('SELECT CONCAT_WS(",", subtitle, cost) FROM item WHERE id = 50') === 'Same cost,12.5000', 'An unchanged purchase price refused the row');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit'], 'purchaseprice' => ['view', 'edit']])], 'userid = 11');
+productCsv($itemDb, "sku;cost\nPRODUCT;13\n");
+checkImport($adapter->fetchOne('SELECT cost FROM item WHERE id = 50') === '13.0000', 'The purchase price was not imported with the edit right');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 11');
 
 $large = "parentsku;set;sku;title;price;quantity\n";
 for($i = 1; $i <= 12000; $i++) $large .= 'PRODUCT;Group '.(int)(($i - 1) / 1000).';OPT'.$i.';Option '.$i.";12.50;1\n";

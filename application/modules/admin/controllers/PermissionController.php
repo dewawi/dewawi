@@ -25,12 +25,14 @@ class Admin_PermissionController extends DEEC_Controller_AdminAction
 
 		[$module, $controller, $permission] = $parts;
 
+		$purchase = $module === 'items' && $controller === 'purchaseprice';
+
 		if (
 			!in_array($module, $this->getPermissionModules(), true)
 			|| !$this->isValidPermissionController($controller)
 			|| !in_array(
 				$permission,
-				['add', 'edit', 'view', 'delete'],
+				$purchase ? ['edit', 'view'] : ['add', 'edit', 'view', 'delete'],
 				true
 			)
 		) {
@@ -48,8 +50,11 @@ class Admin_PermissionController extends DEEC_Controller_AdminAction
 			$modulePermissions = [];
 		}
 
-		$controllerPermissions =
-			$modulePermissions[$controller] ?? [];
+		// Purchase prices follow the item rights until they are set here for the first time; from then on they are kept,
+		// also as an empty list, which grants nothing (DEEC_Permission::purchasePrices()).
+		$controllerPermissions = $purchase && !array_key_exists($controller, $modulePermissions)
+			? array_values(array_intersect(['view', 'edit'], (array)($modulePermissions['item'] ?? [])))
+			: $modulePermissions[$controller] ?? [];
 
 		if (!is_array($controllerPermissions)) {
 			$controllerPermissions = [];
@@ -69,7 +74,7 @@ class Admin_PermissionController extends DEEC_Controller_AdminAction
 			);
 		}
 
-		if ($controllerPermissions) {
+		if ($controllerPermissions || $purchase) {
 			$modulePermissions[$controller] =
 				$controllerPermissions;
 		} else {

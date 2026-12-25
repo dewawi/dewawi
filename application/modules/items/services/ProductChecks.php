@@ -15,13 +15,21 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 	public const SEVERITIES = ['high' => 'danger', 'medium' => 'warning', 'low' => 'info'];
 	// Filter value of the items with any hint.
 	public const ANY = 'any';
+	// Rules that compare purchase prices, shown only to users who may view them.
+	private const PURCHASE_RULES = ['R2'];
+
+	// The rules of the signed-in user, in the order of RULES.
+	public static function rules(): array
+	{
+		return DEEC_Permission::purchasePrices('view') ? self::RULES : array_diff_key(self::RULES, array_flip(self::PURCHASE_RULES));
+	}
 
 	// The check filter of the item list and of its item selection.
 	public static function filter(Zend_Db_Select $select, $value, array $filter, array $config, array $params): void
 	{
 		$clientId = (new self())->getClientId($config);
 		if($value === self::ANY) $select->where(self::any($config['alias'], $clientId));
-		elseif(is_string($value) && isset(self::RULES[$value])) $select->where(self::condition($value, $config['alias'], $clientId));
+		elseif(is_string($value) && isset(self::rules()[$value])) $select->where(self::condition($value, $config['alias'], $clientId));
 		else $select->where('1 = 0');
 	}
 
@@ -36,12 +44,13 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 		$clientId = $this->getClientId(self::config());
 		$count = static fn(string $condition): Zend_Db_Expr => new Zend_Db_Expr('COUNT(DISTINCT CASE WHEN ' . $condition . ' THEN i.id END)');
 		$columns = ['total' => new Zend_Db_Expr('COUNT(DISTINCT i.id)'), 'any' => $count(self::any('i', $clientId))];
-		foreach(array_keys(self::RULES) as $rule) $columns[$rule] = $count(self::condition($rule, 'i', $clientId));
+		$ruleNames = array_keys(self::rules());
+		foreach($ruleNames as $rule) $columns[$rule] = $count(self::condition($rule, 'i', $clientId));
 		$select = (new Items_Model_DbTable_Item())->getAdapter()->select()->from(['i' => 'item'], $columns);
 		$this->applyListFilter($select, $filter);
 		$row = $select->getAdapter()->fetchRow($select);
 		$rules = [];
-		foreach(array_keys(self::RULES) as $rule) $rules[$rule] = (int)$row[$rule];
+		foreach($ruleNames as $rule) $rules[$rule] = (int)$row[$rule];
 		return ['total' => (int)$row['total'], 'any' => (int)$row['any'], 'rules' => $rules];
 	}
 
@@ -54,7 +63,7 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 		$ids = array_values(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0));
 		if(!$ids) return [];
 		$clientId = $this->getClientId(self::config());
-		$rules = array_merge(array_keys(self::RULES), ['S2g', 'S2m', 'S3g', 'S3m']);
+		$rules = array_merge(array_keys(self::rules()), ['S2g', 'S2m', 'S3g', 'S3m']);
 		$columns = ['id'];
 		foreach($rules as $rule) $columns[$rule] = new Zend_Db_Expr('CASE WHEN ' . self::condition($rule, 'i', $clientId) . ' THEN 1 ELSE 0 END');
 		$db = (new Items_Model_DbTable_Item())->getAdapter();
@@ -67,7 +76,7 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 
 	private static function any(string $a, int $clientId): string
 	{
-		return '(' . implode(' OR ', array_map(static fn(string $rule): string => '(' . self::condition($rule, $a, $clientId) . ')', array_keys(self::RULES))) . ')';
+		return '(' . implode(' OR ', array_map(static fn(string $rule): string => '(' . self::condition($rule, $a, $clientId) . ')', array_keys(self::rules()))) . ')';
 	}
 
 	// The condition of a rule for the item row $a of the tenant $clientId. Rules for public items follow

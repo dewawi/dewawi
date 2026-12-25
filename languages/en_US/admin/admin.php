@@ -411,6 +411,7 @@
 	'ADMIN_ADD' => 'Add',
 	'ADMIN_EDIT' => 'Edit',
 	'ADMIN_VIEW' => 'View',
+	'ADMIN_PERMISSION_PURCHASE_PRICES' => 'Purchase prices (cost and margin)',
 	'ADMIN_DELETE' => 'Delete',
 	'ADMIN_CREATE_EXPORT_FILE' => 'Create Export File',
 	'ADMIN_EXPORT_CSV' => 'CSV-Export',

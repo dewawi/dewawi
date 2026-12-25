@@ -600,6 +600,7 @@
 	'ADMIN_ADD' => 'Hinzufügen',
 	'ADMIN_EDIT' => 'Bearbeiten',
 	'ADMIN_VIEW' => 'Ansicht',
+	'ADMIN_PERMISSION_PURCHASE_PRICES' => 'Einkaufspreise (EK und Marge)',
 	'ADMIN_DELETE' => 'Löschen',
 	'ADMIN_CREATE_EXPORT_FILE' => 'Export-Datei erstellen',
 	'ADMIN_EXPORT_CSV' => 'CSV-Export',

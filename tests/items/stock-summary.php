@@ -59,6 +59,15 @@ class StockSummaryAdapter extends Zend_Db_Adapter_Pdo_Mysql
 	}
 }
 
+// The item rights of the signed-in user, read by DEEC_Permission for the check filter of the item toolbar.
+class Application_Model_DbTable_Permission
+{
+	public function getPermissions(): array
+	{
+		return ['items' => json_encode(['item' => ['view']])];
+	}
+}
+
 class StockSummaryTable extends Items_Model_DbTable_Itemstock
 {
 	protected $_primary = 'id';

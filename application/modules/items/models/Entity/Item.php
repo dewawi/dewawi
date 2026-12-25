@@ -29,6 +29,9 @@ class Items_Model_Entity_Item
 		'shopdescriptionmini',
 	];
 
+	// The purchase data of an item, shown and changed only with DEEC_Permission::purchasePrices().
+	public const PURCHASE_FIELDS = ['cost', 'margin'];
+
 	private const VARIANT_FIELDS = [
 		'sku',
 		'gtin',

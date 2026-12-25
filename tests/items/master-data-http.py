@@ -802,6 +802,67 @@ try:
     verify(f'/items/item/edit/id/{old_item}"' not in request("/items/item/index?lifecycle=all&keyword=" + url_quote("AB-77/1")), "A removed alias still finds the item")
     checks += 1
 
+    # Purchase prices: the entry "purchaseprice" of the item permissions. Without it the item rights apply as before; the
+    # first change on the user's permission tab stores it, and an empty entry grants nothing. Without viewing, cost and
+    # margin are missing from the form, the row data, the check filter and the export; without editing they are read-only,
+    # and neither a save nor a bulk change writes them. A new user gets no purchase prices; another tenant's item stays out.
+    priced = created("/items/item/add")
+    request(f"/items/item/edit/id/{priced}")
+    verify(save(f"/items/item/edit/id/{priced}", {"cost": "40,00", "price": "30,00"})["ok"], "Saving the purchase price failed")
+    cost = lambda: sql(f"SELECT CONCAT_WS(',', cost, price) FROM item WHERE id = {priced}")
+    verify(cost() == "40.0000,30.0000", "The purchase price was not stored: " + cost())
+    admin_id = sql("SELECT id FROM user WHERE admin = 1 AND activated = 1 AND deleted = 0 ORDER BY id LIMIT 1")
+    permission_id = sql(f"SELECT id FROM permission WHERE userid = {admin_id} AND deleted = 0")
+    rights = lambda user=admin_id: json.loads(sql(f"SELECT items FROM permission WHERE userid = {user} AND deleted = 0"))
+    toggle = lambda name, value: save(f"/admin/permission/edit/id/{permission_id}", {f"items__purchaseprice__{name}": value})
+    export = lambda: request("/items/item/productexport", {"profile": "prices", "format": "jsonl", "scope": "ids", "ids[]": str(priced)})
+    def purchase_row(page):
+        row = re.search(r'<td class="dw-permission-controller">\s*Einkaufspreise \(EK und Marge\)\s*</td>(.*?)</tr>', page, re.S)
+        verify(row, "The permission tab lacks the purchase prices")
+        boxes = {name: 'checked="checked"' in tag for tag in re.findall(r'<input[^>]*>', row.group(1), re.S) for name in re.findall(r'name="items__purchaseprice__(\w+)"', tag)}
+        return boxes
+    sql(f"INSERT INTO item (catid, shopid, sku, title, cost, price, clientid, deleted) VALUES (0, 0, 'EK-FREMD', 'Fremd', 99, 120, {client_id + 100}, 0)")
+    foreign_item = int(sql("SELECT MAX(id) FROM item"))
+    sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
+    try:
+        sql(f"""UPDATE permission SET items = '{{"item":["add","edit","view","delete"]}}' WHERE id = {permission_id}""")
+        # Without an entry: the item rights, checked on the tab; only view and edit can be set.
+        verify(purchase_row(request(f"/admin/user/edit/id/{admin_id}")) == {"edit": True, "view": True}, "The purchase price row does not start from the item rights")
+        verify(re.search(r'<input[^>]*name="cost"', request(f"/items/item/edit/id/{priced}")) and "\"cost\":\"40.0000\"" in request(f"/items/item/get/id/{priced}", ajax=True), "Purchase prices are hidden without an entry")
+        verify(not toggle("add", "1")["ok"] and "purchaseprice" not in rights(), "Adding purchase prices was accepted")
+        # Viewing only: read-only fields, no write by a save or a bulk change.
+        verify(toggle("edit", "0")["ok"] and rights()["purchaseprice"] == ["view"], f"Taking the edit right stored {rights()}")
+        page = request(f"/items/item/edit/id/{priced}")
+        fields = {name: tag for tag in re.findall(r'<input[^>]*>', page) for name in re.findall(r'\bname="(cost|margin)"', tag)}
+        verify(set(fields) == {"cost", "margin"} and all("readonly" in tag for tag in fields.values()), f"Purchase prices are editable without the edit right: {fields}")
+        save(f"/items/item/edit/id/{priced}", {"cost": "50,00"})
+        request("/items/item/bulkedit", {"step": "preview", "scope": "ids", "ids[]": str(priced), "changes[cost]": "50"}, ajax=True, expected=None)
+        verify(cost() == "40.0000,30.0000" and '"cost":' in export(), "A purchase price changed without the edit right: " + cost())
+        # No right: the entry stays as an empty list and the item rights no longer apply.
+        verify(toggle("view", "0")["ok"] and rights()["purchaseprice"] == [], f"Taking the view right stored {rights()}")
+        verify(purchase_row(request(f"/admin/user/edit/id/{admin_id}")) == {"edit": False, "view": False}, "The permission tab shows purchase prices granted")
+        page = request(f"/items/item/edit/id/{priced}")
+        row = json.loads(request(f"/items/item/get/id/{priced}", ajax=True))["item"]
+        listing = request("/items/item/index?lifecycle=all&check=R2")
+        verify('name="cost"' not in page and 'name="margin"' not in page and "cost" not in row and "margin" not in row and row["price"] == "30.0000", "Purchase prices are shown without the view right")
+        verify('value="R2"' not in listing and f'/items/item/edit/id/{priced}"' not in listing, "The check filter compares purchase prices without the view right")
+        data = export()
+        verify('"cost":' not in data and '"margin":' not in data and '"price":' in data, "The export holds purchase prices without the view right: " + data[:300])
+        save(f"/items/item/edit/id/{priced}", {"cost": "50,00", "margin": "1"})
+        verify(cost() == "40.0000,30.0000", "A purchase price changed without the right: " + cost())
+        # Granting again stores what is checked; another tenant's item stays out with any right.
+        verify(toggle("view", "1")["ok"] and toggle("edit", "1")["ok"] and sorted(rights()["purchaseprice"]) == ["edit", "view"], f"Granting stored {rights()}")
+        verify(save(f"/items/item/edit/id/{priced}", {"cost": "45,00"})["ok"] and cost() == "45.0000,30.0000", "The purchase price is not editable with the right: " + cost())
+        verify('value="R2"' in request("/items/item/index?lifecycle=all") and f'/items/item/edit/id/{priced}"' in request("/items/item/index?lifecycle=all&check=R2"), "The check filter lacks the purchase price rule with the right")
+        verify('"ok":false' in request(f"/items/item/get/id/{foreign_item}", ajax=True) and not save(f"/items/item/edit/id/{foreign_item}", {"cost": "1"})["ok"]
+               and sql(f"SELECT cost FROM item WHERE id = {foreign_item}") == "99.0000", "Another tenant's purchase price is reachable")
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
+        sql("DROP TABLE permission_backup")
+    new_user = created("/admin/user/add")
+    verify(rights(new_user).get("purchaseprice") == [] and "view" in rights(new_user)["item"], f"A new user's item rights: {rights(new_user)}")
+    checks += 1
+
     # Real browser: layout of the item form, list filters and brand list on desktop and phone width.
     driver = browser.WebDriver()
     try:
@@ -969,6 +1030,24 @@ try:
             verify(sql(f"SELECT COUNT(*) FROM itemrelation WHERE itemid = {new_item} AND relateditemid = {part_item} AND type = '{kind}' AND deleted = 0") == "1", f"The {kind} relation was not stored")
             checks += 1
         verify(sql(f"SELECT CONCAT_WS(',', sku, title) FROM item WHERE id = {new_item}") == sku_before, "Picking the related item saved the item itself")
+        # The purchase price row on the permission tab: readable label, two boxes, inside the page.
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/admin/user/edit/id/{admin_id}")
+            driver.wait("return document.readyState === 'complete'", 10)
+            verify(driver.execute("var tab = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === 'Benutzerrechte'); if (tab) tab.click(); return !!tab;"), "The permission tab is missing")
+            driver.wait("var b = document.querySelector('[name=items__purchaseprice__view]'); return !!b && b.offsetParent !== null", 5)
+            time.sleep(0.25)  # the tab fades in for 0.15 s
+            row = driver.execute("""var box = document.querySelector('[name=items__purchaseprice__view]'), row = box.closest('tr'); row.scrollIntoView({block: 'center'});
+                var r = row.getBoundingClientRect(); return {label: row.querySelector('.dw-permission-controller').innerText.trim(), boxes: row.querySelectorAll('input[type=checkbox]').length,
+                    checked: [...row.querySelectorAll('input[type=checkbox]')].map(b => b.checked), left: r.left, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
+                    raw: /\\b(ADMIN|ITEMS)_[A-Z_]{3,}\\b/.test(document.body.innerText)};""")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                (shots / f"purchase-price-permission-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify(row["label"] == "Einkaufspreise (EK und Marge)" and row["boxes"] == 2 and row["checked"] == [True, True] and row["left"] >= 0
+                   and row["overflow"] <= 1 and not row["errors"] and not row["raw"], f"The purchase price row at {width}px: {row}")
+            checks += 1
     finally:
         driver.close()
 finally:

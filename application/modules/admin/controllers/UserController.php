@@ -251,6 +251,8 @@ class Admin_UserController extends DEEC_Controller_AdminAction
 				'item' => ['add', 'edit', 'view', 'delete'],
 				'ledger' => ['add', 'edit', 'view', 'delete'],
 				'pricerule' => ['add', 'edit', 'view', 'delete'],
+				// Purchase prices are granted explicitly.
+				'purchaseprice' => [],
 			],
 			'processes' => [
 				'process' => ['add', 'edit', 'view', 'delete'],

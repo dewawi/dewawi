@@ -135,6 +135,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			return $references[$table];
 		};
 		$prepared = [];
+		$purchaseEdit = null;
 		$validation->duplicateSkus($rows, $skuKeys, $items);
 		foreach($rows as $row) {
 			$validation->resources();
@@ -233,6 +234,13 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				$matches = array_column($load($table), null, 'id');
 				$reference = $matches[$data[$field]] ?? null;
 				if(!$reference || ($field === 'catid' && $reference['type'] !== 'item') || ($field === 'seriesid' && $reference['type'] !== 'series') || ($field === 'shopcatid' && ($reference['type'] !== 'shop' || (int)$reference['shopid'] !== (int)($data['shopid'] ?? $item['shopid'] ?? 0)))) $validation->add($row, $field, 'reference_invalid', [], 'CSV row '.$line.': invalid reference '.$field);
+			}
+			// Purchase data change only with the right to edit them; a file exported before keeps them as they are.
+			foreach(Items_Model_Entity_Item::PURCHASE_FIELDS as $field) {
+				if(!array_key_exists($field, $data) || $validation->failed($row, $field)) continue;
+				$none = $data[$field] === null || $data[$field] === '';
+				$same = $item ? ($none ? ($item[$field] ?? '') === '' : is_numeric($item[$field] ?? null) && (float)$data[$field] == (float)$item[$field]) : $none;
+				if(!$same && !($purchaseEdit ??= DEEC_Permission::purchasePrices('edit'))) $validation->add($row, $field, 'purchase_price', [], 'CSV row '.$line.': purchase price without permission');
 			}
 			if(isset($data['currency'])) $data['currency'] = $validation->capture($row, 'currency', fn() => Items_Service_CsvImport::currency($data['currency'], $load('currency'), $line));
 			if(isset($data['type']) && $data['type'] !== '' && !in_array($data['type'], self::TYPES, true)) $validation->add($row, 'type', 'item_type', [], 'CSV row '.$line.': invalid item type');

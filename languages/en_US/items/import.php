@@ -147,6 +147,7 @@
 	'ITEMS_IMPORT_REASON_item_type' => 'Use stockItem, deliveryItem, service or an empty item type.',
 	'ITEMS_IMPORT_REASON_lifecycle_invalid' => 'Use active, in_development, phasing_out, discontinued or archived. For new items an empty cell means active.',
 	'ITEMS_IMPORT_REASON_date' => 'Use a date in the format YYYY-MM-DD, for example 2027-06-30, or leave the cell empty.',
+	'ITEMS_IMPORT_REASON_purchase_price' => 'You may not change purchase prices. Keep the stored value, leave the cell empty or remove the column.',
 	'ITEMS_IMPORT_REASON_visibility' => 'shopenabled must agree with the explicit shop/category assignment, or with the stored state when assignment columns are omitted. Confirm a valid assignment to enable shop use.',
 	'ITEMS_IMPORT_REASON_media_metadata' => 'Supply the matching URL column and filename, or clear its title and ordering metadata.',
 	'ITEMS_IMPORT_REASON_media_path' => 'Use a safe relative filename inside the tenant media directory.',

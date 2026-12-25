@@ -129,7 +129,8 @@ class Ebay_Model_DbTable_Order extends LegacyTable {}
 class Ebay_Model_DbTable_Item extends LegacyTable {}
 class Application_Model_DbTable_Permission {
     public static bool $view = true;
-    public function getPermissions() { return ['sales' => json_encode(['salesorder' => self::$view ? ['view'] : []])]; }
+    public static array $purchase = ['view'];
+    public function getPermissions() { return ['sales' => json_encode(['salesorder' => self::$view ? ['view'] : []]), 'items' => json_encode(['item' => ['view'], 'purchaseprice' => self::$purchase])]; }
 }
 class LegacyHelper {
     public function __call($method, $args) { return ''; }
@@ -169,6 +170,11 @@ Application_Model_DbTable_Permission::$view = true;
 $model = new Ebay_Model_Get();
 $model->listings($params + ['order'=>'margin', 'sort'=>'ASC'], []);
 check(str_contains(LegacyTable::$sql, 'ORDER BY `i`.`margin` ASC'), 'Legacy margin sort lost');
+// Without the purchase price right the margin does not sort: the order would reveal it.
+Application_Model_DbTable_Permission::$purchase = [];
+$model->listings($params + ['order'=>'margin', 'sort'=>'ASC'], []);
+check(str_contains(LegacyTable::$sql, 'ORDER BY `e`.`modified` ASC'), 'Margin sorts without the purchase price right');
+Application_Model_DbTable_Permission::$purchase = ['view'];
 $model->listings($params + ['order'=>'quantity', 'sort'=>'ASC'], []);
 check(str_contains(LegacyTable::$sql, 'ORDER BY `e`.`modified` ASC'), 'Nonexistent item quantity column accepted');
 echo 'PASS: ' . $checks . " entity and legacy ordering cases\n";

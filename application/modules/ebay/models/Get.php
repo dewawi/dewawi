@@ -39,7 +39,7 @@ class Ebay_Model_Get
 
 	public function listings($params, $options)
 	{
-		$ordering = DEEC_List_Ordering::clause($params, [
+		$orders = [
 			'id' => 'e.id',
 			'modified' => 'e.modified',
 			'created' => 'e.created',
@@ -48,10 +48,11 @@ class Ebay_Model_Get
 			'sku' => 'i.sku',
 			'title' => 'i.title',
 			'price' => 'i.price',
-			'cost' => 'i.cost',
-			'margin' => 'i.margin',
 			'catid' => 'i.catid',
-		]);
+		];
+		// Purchase prices sort only for users who may view them: the order would reveal them.
+		if(DEEC_Permission::purchasePrices('view')) $orders += ['cost' => 'i.cost', 'margin' => 'i.margin'];
+		$ordering = DEEC_List_Ordering::clause($params, $orders);
 
 		$client = Zend_Registry::get('Client');
 		if($client['parentid']) {

@@ -827,9 +827,7 @@ checkImport($modeImages() === [['url' => '1.png', 'title' => '']], 'Replaced ima
 unset($values, $previousValues, $book);
 require __DIR__.'/option-catalog-db.php';
 // The Excel page offers the product export to users who may view items: the HTTP fixture user 11 may, user 12 may not.
-if(!preg_match('/CREATE TABLE IF NOT EXISTS `permission` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8;/s', $schema, $match)) throw new RuntimeException('Missing schema for permission');
-$adapter->query($match[0]);
-$adapter->insert('permission', ['userid' => 11, 'items' => json_encode(['item' => ['view']]), 'clientid' => 7]);
+$adapter->update('permission', ['items' => json_encode(['item' => ['view']])], 'userid = 11');
 // The relations sheet: relations between items of the tenant by item number, written through Items_Service_ItemRelation
 // with the edit permission, inside the import transaction. User 11 may view and edit items from here on.
 $adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 11');
