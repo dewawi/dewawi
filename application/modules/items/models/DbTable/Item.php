@@ -128,7 +128,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		$columns = Items_Service_CsvImport::columns($adapter, 'item');
 		$mediaColumns = Items_Service_CsvImport::columns($adapter, 'media');
 		$allowed = array_diff_key($columns, array_flip(self::IMPORT_EXCLUDED));
-		$attributeDb = (new Items_Model_DbTable_Itematr(['db' => $adapter]))->setClientId($clientId);
+		$attributeRows = null;
 		$references = [];
 		$load = function(string $table) use (&$references, $adapter, $clientId): array {
 			if(!isset($references[$table])) $references[$table] = Items_Service_CsvImport::references($adapter, $clientId, $table);
@@ -154,8 +154,11 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			$missing = !$item && !$validation->failed($row, 'sku') && ($existing || ($clear !== null && !array_key_exists('title', $row)));
 			if($missing) $validation->add($row, 'sku', 'item_missing');
 			if($resolvePlaceholders) {
-				$placeholders = $item ? array_column($attributeDb->getPositions((int)$item['id'])->toArray(), 'description', 'title') : [];
 				if(array_key_exists($sku, $attributeValues)) $placeholders = $attributeValues[$sku];
+				else {
+					$attributeRows ??= Items_Service_CsvImport::positions($adapter, $clientId, 'itematr', array_column($items, 'id'));
+					$placeholders = $item ? array_column($attributeRows[(int)$item['id']] ?? [], 'description', 'title') : [];
+				}
 				$placeholders = array_replace($placeholders, array_diff_key($row, ['_line' => true]));
 				$row = Items_Service_CsvImport::placeholders($row, $placeholders);
 				$validation->placeholders($row);

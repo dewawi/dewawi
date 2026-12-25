@@ -167,6 +167,16 @@ class Items_Service_CsvImport
 		if(!$adapter->getConnection()->inTransaction()) throw new RuntimeException('Import writes require a transaction');
 	}
 
+	// Active rows of the item position tables (itematr, itemopt and their groups) per item, ordered like getPositions():
+	// one query per 500 items instead of one per item, since these tables have no index on parentid.
+	public static function positions($adapter, int $clientId, string $table, array $itemIds): array
+	{
+		$itemIds = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn(int $id): bool => $id > 0)));
+		$rows = array_fill_keys($itemIds, []);
+		foreach(array_chunk($itemIds, 500) as $ids) foreach($adapter->fetchAll('SELECT * FROM '.$adapter->quoteIdentifier($table).' WHERE clientid = ? AND deleted = 0 AND parentid IN ('.implode(',', $ids).') ORDER BY ordering, id', [$clientId]) as $row) $rows[(int)$row['parentid']][] = $row;
+		return $rows;
+	}
+
 	public static function columns($adapter, string $table): array
 	{
 		return $adapter->fetchAssoc('SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH, CHARACTER_OCTET_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', [$table]);

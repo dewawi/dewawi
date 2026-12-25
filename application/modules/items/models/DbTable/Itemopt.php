@@ -41,7 +41,7 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		foreach($rows as $row) if(empty($row['_invalid'])) { $map = $row; break; }
 		$currencies = array_key_exists('currency', $map) ? Items_Service_CsvImport::references($adapter, $clientId, 'currency') : [];
 		$manufacturers = array_key_exists('manufacturerid', $map) ? array_column(Items_Service_CsvImport::references($adapter, $clientId, 'manufacturer'), 'id') : [];
-		$attributeDb = (new Items_Model_DbTable_Itematr(['db' => $adapter]))->setClientId($clientId);
+		$attributeRows = null;
 		$placeholders = [];
 		$options = [];
 		$seen = [];
@@ -60,7 +60,8 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 				// Without $resolvePlaceholders (a DEWAWI export file) #placeholders# are text and stay as they are.
 				if(!$resolvePlaceholders) $placeholders[$itemId] = [];
 				elseif(!isset($placeholders[$itemId])) {
-					$placeholders[$itemId] = $attributeValues[$itemId] ?? array_column($attributeDb->getPositions($itemId)->toArray(), 'description', 'title');
+					$attributeRows ??= Items_Service_CsvImport::positions($adapter, $clientId, 'itematr', array_column($items, 'id'));
+					$placeholders[$itemId] = $attributeValues[$itemId] ?? array_column($attributeRows[$itemId] ?? [], 'description', 'title');
 					$placeholders[$itemId]['sku'] = $item['sku'];
 				}
 				$data = Items_Service_CsvImport::placeholders(array_intersect_key($row, $allowed), $placeholders[$itemId]);
@@ -98,7 +99,8 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		// for columns the import does not contain.
 		// With 'add' the stored options the file does not list stay part of the list; their broken rules are reported on the
 		// item's first imported row.
-		foreach($options as $itemId => $itemOptions) foreach(Items_Service_OptionRules::check($this->effectiveOptions($itemId, $itemOptions, $mode)) as $index => [$field, $reason, $code]) {
+		$lists = $this->importStored(array_keys($options));
+		foreach($options as $itemId => $itemOptions) foreach(Items_Service_OptionRules::check($this->effectiveOptions($itemId, $itemOptions, $mode, $lists)) as $index => [$field, $reason, $code]) {
 			$source = $sources[$itemId][$index] ?? reset($sources[$itemId]);
 			if(!isset($sources[$itemId][$index])) $field = 'sku';
 			if(!$validation->failed($source, $field)) $validation->add($source, $field, $reason, ['code' => $code]);
@@ -113,8 +115,9 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 	{
 		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => count($options), 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => []];
 		$columns = Items_Service_CsvImport::columns($this->getAdapter(), 'itemopt');
+		$lists = $this->importStored(array_keys($options));
 		foreach($options as $itemId => $rows) {
-			$plan = $this->importPlan($itemId, $rows, $mode);
+			$plan = $this->importPlan($itemId, $rows, $mode, $lists);
 			$sets = array_column($plan['storedSets'], 'title', 'id');
 			foreach($plan['options'] as [$data, $id, $ordering]) {
 				$result[$id ? 'updated' : 'created']++;
@@ -139,9 +142,11 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		$setDb = (new Items_Model_DbTable_Itemoptset(['db' => $this->getAdapter()]))->setClientId($this->getClientId());
 		$columns = Items_Service_CsvImport::columns($this->getAdapter(), 'itemopt');
 		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => count($options), 'removed' => 0];
+		// Read before the first write; each item's plan only uses its own rows.
+		$lists = $this->importStored(array_map(static fn($itemId) => $identities[$itemId] ?? $itemId, array_keys($options)));
 		foreach($options as $itemId => $itemRows) {
 			$itemId = $identities[$itemId] ?? $itemId;
-			$plan = $this->importPlan($itemId, $itemRows, $mode);
+			$plan = $this->importPlan($itemId, $itemRows, $mode, $lists);
 			$sets = [];
 			// Options and groups that already have exactly the imported values are not written again.
 			foreach($plan['sets'] as $title => [$id, $ordering]) {
@@ -174,11 +179,12 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 	// Imported options keep the ID of the stored option with the same group and code (or title). 'replace' replaces the
 	// item's list in file order. 'add' keeps the stored options and groups the file does not list: listed options keep their
 	// position, new options and groups are appended.
-	protected function importPlan(int $itemId, array $itemRows, string $mode = 'replace'): array
+	// $lists holds the stored options and groups of the items, as importStored() reads them.
+	protected function importPlan(int $itemId, array $itemRows, string $mode = 'replace', array $lists = []): array
 	{
 		$setDb = (new Items_Model_DbTable_Itemoptset(['db' => $this->getAdapter()]))->setClientId($this->getClientId());
-		$currentSets = $itemId > 0 ? $setDb->getPositionSets($itemId)->toArray() : [];
-		$current = $itemId > 0 ? $this->getPositions($itemId)->toArray() : [];
+		$currentSets = $itemId > 0 ? $lists[1][$itemId] ?? $setDb->getPositionSets($itemId)->toArray() : [];
+		$current = $itemId > 0 ? $lists[0][$itemId] ?? $this->getPositions($itemId)->toArray() : [];
 		$setsByTitle = [];
 		foreach($currentSets as $set) $setsByTitle[$set['title']][] = $set;
 		$setTitles = array_column($currentSets, 'title', 'id');
@@ -216,6 +222,12 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		return ['sets' => $sets, 'options' => $options, 'removed' => $add ? [] : $unused, 'removedSets' => $add ? [] : $unusedSets, 'retained' => $add ? array_map(static fn($id) => $stored[$id], $unused) : [], 'stored' => $stored, 'storedSets' => array_column($currentSets, null, 'id')];
 	}
 
+	// Stored options and groups of the items of one import step in one read (see Items_Service_CsvImport::positions()).
+	protected function importStored(array $itemIds): array
+	{
+		return [Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itemopt', $itemIds), Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itemoptset', $itemIds)];
+	}
+
 	// Stored values compared as the import writes them: decimals as numbers, other values as text (NULL equals empty text).
 	protected static function importSame(array $stored, array $data, array $columns): bool
 	{
@@ -228,11 +240,11 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 
 	// Imported options with the stored option data of the matched existing options for fields the import does not contain,
 	// followed by the stored options that stay ('add').
-	protected function effectiveOptions(int $itemId, array $itemRows, string $mode = 'replace'): array
+	protected function effectiveOptions(int $itemId, array $itemRows, string $mode = 'replace', array $lists = []): array
 	{
 		$fields = array_flip(Items_Service_OptionRules::FIELDS);
 		if($itemId < 1) return $itemRows;
-		$plan = $this->importPlan($itemId, $itemRows, $mode);
+		$plan = $this->importPlan($itemId, $itemRows, $mode, $lists);
 		if(!$plan['retained'] && !array_filter($itemRows, static fn(array $row): bool => (bool)array_diff_key($fields, $row))) return $itemRows;
 		foreach($plan['options'] as $index => [$data, $id]) if($id) $itemRows[$index] += array_intersect_key($plan['stored'][$id], $fields);
 		return array_merge(array_values($itemRows), $plan['retained']);

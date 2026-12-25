@@ -33,7 +33,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$manufacturers = isset($map['manufacturerid']) ? array_column(Items_Service_CsvImport::references($adapter, $clientId, 'manufacturer'), 'id') : [];
 		$attributes = [];
 		$items = $items ?? Items_Service_CsvImport::items($adapter, $clientId, array_values(array_filter(array_column($rows, 'sku'), static fn($sku) => $sku !== 'FORM_CALC')), $validation);
-		$current = [];
+		$current = null;
 		$seen = [];
 		foreach($rows as $row) {
 			$validation->resources();
@@ -54,8 +54,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 					if($itemId === 0) throw new Items_Service_ImportValueError('CSV row '.$line.': invalid item parent ID', 'reference_invalid', 'sku');
 					if($resolvePlaceholders) {
 						$row = Items_Service_CsvImport::placeholders($row, ['sku' => $sku]);
-						if(!isset($current[$itemId])) $current[$itemId] = $itemId > 0 ? $this->getPositions($itemId)->toArray() : [];
-						foreach($current[$itemId] as $attribute) {
+						$current ??= Items_Service_CsvImport::positions($adapter, $clientId, 'itematr', array_column($items, 'id'));
+						foreach($current[$itemId] ?? [] as $attribute) {
 							if($attribute['title'] && $attribute['description']) {
 								foreach($row as $key => $value) $row[$key] = str_replace('#'.$attribute['title'].'#', $attribute['description'], $value);
 							}
@@ -100,10 +100,11 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$setDb = (new Items_Model_DbTable_Itematrset(['db' => $adapter]))->setClientId($clientId);
 		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'removed' => 0];
 		$keepInternal = $keepInternal && !self::listsInternal($attributes);
-		// All rows and item references have been checked before the first write.
+		// All rows and item references have been checked before the first write; each item's plan only uses its own rows.
+		$lists = $this->importStored(array_map(static fn($itemId) => $identities[$itemId] ?? $itemId, array_keys($attributes)));
 		foreach($attributes as $itemId => $itemRows) {
 			$itemId = $identities[$itemId] ?? $itemId;
-			$plan = $this->importPlan($itemId, $itemRows, $mode, $keepInternal);
+			$plan = $this->importPlan($itemId, $itemRows, $mode, $keepInternal, $lists);
 			// An identical list keeps its rows, groups and IDs without any write.
 			if($plan['unchanged']) { $result['unchanged'] += count($itemRows); continue; }
 			if($itemId === 0) {
@@ -141,8 +142,9 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	{
 		$result = ['unchangedLists' => 0, 'kept' => 0, 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'changed' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => [], 'spelling' => [], 'formulas' => ['retained' => [], 'removed' => []]];
 		$keepInternal = $keepInternal && !self::listsInternal($attributes);
+		$lists = $this->importStored(array_keys($attributes));
 		foreach($attributes as $itemId => $itemRows) {
-			$plan = $this->importPlan($itemId, $itemRows, $mode, $keepInternal);
+			$plan = $this->importPlan($itemId, $itemRows, $mode, $keepInternal, $lists);
 			if($plan['unchanged']) $result['unchangedLists']++;
 			$result['kept'] += count(array_filter(array_column($plan['rows'], 1)));
 			// Changed values of listed attributes replace their stored rows, which stay as history; the rest is removed.
@@ -170,6 +172,12 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		return $result;
 	}
 
+	// Stored rows and groups of the items of one import step in one read (see Items_Service_CsvImport::positions()).
+	protected function importStored(array $itemIds): array
+	{
+		return [Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itematr', $itemIds), Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itematrset', $itemIds)];
+	}
+
 	private static function spelling(string $title): string { return mb_strtolower(preg_replace('/\s+/u', ' ', trim($title)), 'UTF-8'); }
 
 	// Internal selection markers by title, trimmed and case-insensitive like the public filters.
@@ -189,13 +197,14 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	// rows in the position of the stored ones, which stay as history, further rows are appended, and stored attributes
 	// the file does not list stay; columns the file does not contain keep the stored values of the listed attributes.
 	// $keepInternal keeps the internal markers of an item with their ID, ordering and group, and that group.
-	protected function importPlan(int $itemId, array $itemRows, string $mode = 'replace', bool $keepInternal = false): array
+	// $lists holds the stored rows and groups of the items, as importStored() reads them.
+	protected function importPlan(int $itemId, array $itemRows, string $mode = 'replace', bool $keepInternal = false, array $lists = []): array
 	{
 		$adapter = $this->getAdapter();
 		$setDb = (new Items_Model_DbTable_Itematrset(['db' => $adapter]))->setClientId($this->getClientId());
 		if($itemId === 0) $current = $adapter->fetchAll('SELECT * FROM itematr WHERE clientid = ? AND parentid = 0 AND sku = ? AND deleted = 0 ORDER BY ordering, id', [$this->getClientId(), 'FORM_CALC']);
-		else $current = $itemId > 0 ? $this->getPositions($itemId)->toArray() : [];
-		$currentSets = $itemId > 0 ? $setDb->getPositionSets($itemId)->toArray() : [];
+		else $current = $itemId > 0 ? $lists[0][$itemId] ?? $this->getPositions($itemId)->toArray() : [];
+		$currentSets = $itemId > 0 ? $lists[1][$itemId] ?? $setDb->getPositionSets($itemId)->toArray() : [];
 		$titles = array_column($currentSets, 'title', 'id');
 		$itemSku = $itemId > 0 ? (string)($itemRows ? reset($itemRows)['sku'] : '') : '';
 		$setOf = static fn(array $row): ?string => (int)$row['atrsetid'] === 0 ? '' : ($titles[$row['atrsetid']] ?? null);

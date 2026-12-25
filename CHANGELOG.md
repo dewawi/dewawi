@@ -25,6 +25,9 @@ ersten Migration.
   den Import öffentlich wird, nur noch seine Archivseite zeigt oder nicht mehr öffentlich ist, mit altem und neuem
   Zustand. Die Freigabe der Archivseite (`archivepublic`) ist jetzt im Export-Profil *Vollständig* enthalten und
   importierbar ([docs/product-data/README.md](docs/product-data/README.md)).
+- Produktdaten-Import: Das erneute Einlesen vorhandener Artikel mit Attributen und Optionen ist deutlich schneller.
+  Bei 535 Artikeln mit 6.806 Attributen und 14.634 Optionen braucht die Vorschau 1,2 statt 9,8 Sekunden und der
+  Import 1,5 statt 15,6 Sekunden; bei mehr Artikeln wächst der Abstand.
 
 ## 1.3.0 – 25.12.2026
 
