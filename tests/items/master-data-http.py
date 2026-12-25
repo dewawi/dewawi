@@ -269,6 +269,11 @@ try:
     sql(f"UPDATE item SET sku = {json.dumps(sku) if sku != 'NULL' else 'NULL'} WHERE id = {item}")
     # Production partner: a contact of the tenant, named by its search field and never stored as text; a contact of another
     # tenant, a removed one or a stray number is refused; emptying the search removes the partner. It is internal only.
+    # Internal remarks: saved from the overview tab, shown escaped on the item page only.
+    verify(save(f"/items/item/edit/id/{item}", {"notes": "<b>Nur intern</b> Rückruf"})["ok"] and sql(f"SELECT notes FROM item WHERE id = {item}") == "<b>Nur intern</b> Rückruf", "The internal remarks were not saved")
+    page = request(f"/items/item/edit/id/{item}")
+    verify('name="notes"' in page and "Interne Bemerkungen" in page and "&lt;b&gt;Nur intern&lt;/b&gt;" in page and "<b>Nur intern</b>" not in page, "The internal remarks are missing or not escaped")
+    verify(save(f"/items/item/edit/id/{item}", {"notes": ""})["ok"] and sql(f"SELECT IFNULL(notes, '-') FROM item WHERE id = {item}") == "-", "Emptying the internal remarks does not clear them")
     producer = lambda: sql(f"SELECT IFNULL(producerid, '-') FROM item WHERE id = {item}")
     sql(f"INSERT INTO contact (contactid, catid, name1, clientid, deleted) VALUES (9201, 0, 'Werk Nord', {client_id}, 0), (9202, 0, 'Fremdwerk', {client_id + 100}, 0), (9203, 0, 'Altwerk', {client_id}, 1)")
     plant, foreign_plant, removed_plant = map(int, sql("SELECT id FROM contact WHERE contactid IN (9201, 9202, 9203) ORDER BY contactid").split())
@@ -1303,6 +1308,13 @@ try:
             driver.emulate_viewport(width)
             driver.navigate(f"http://127.0.0.1:{port}/items/item/edit/id/{new_item}")
             driver.wait("return document.readyState === 'complete'", 10)
+            # The internal remarks on the overview tab: labelled, with their hint, inside the page.
+            remarks = driver.execute("""var o = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === 'Übersicht'); if (o) o.click(); var f = document.querySelector('textarea[name=notes]'); if (!f) return null; f.scrollIntoView({block: 'center'}); var r = f.getBoundingClientRect();
+                return {visible: !!f.offsetParent, labelled: !!(f.labels && f.labels.length), right: r.right, overflow: document.documentElement.scrollWidth - innerWidth, hint: (f.closest('.dw-field') || document.body).innerText.includes('KI-Export')};""")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                (shots / f"notes-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify(remarks and remarks["visible"] and remarks["labelled"] and remarks["hint"] and remarks["right"] <= width and remarks["overflow"] <= 1, f"Internal remarks at {width}px: {remarks}")
             verify(driver.execute("var tab = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === 'Lieferanten'); if (tab) tab.click(); return !!tab;"), "The suppliers tab link is missing")
             driver.wait("return document.querySelector('[data-section=suppliers]').offsetParent !== null", 5)
             driver.execute("var f = document.querySelector('[name=suppliersearch]'); f.value = 'Werk Nord'; f.dispatchEvent(new Event('input', {bubbles: true}));")

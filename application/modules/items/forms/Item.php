@@ -237,6 +237,20 @@ class Items_Form_Item extends DEEC_Form
 			'tab' => 'overview',
 		]);
 
+		// Internal remarks: never public, never on documents and never in the AI product export (ProductProfiles::AI_EXCLUDED).
+		$this->addElement([
+			'name' => 'notes',
+			'type' => 'textarea',
+			'label' => 'ITEMS_NOTES_INTERNAL',
+			'description' => 'ITEMS_NOTES_INTERNAL_INFO',
+			'format' => ['type' => 'string'],
+			'attribs'=> [
+				'cols' => 75,
+				'rows' => 5,
+			],
+			'tab' => 'overview',
+		]);
+
 		// Purchase and sales approval, independent of status, stock and shop release: only an explicit block (0) refuses
 		// the item in new purchase or sales positions; not set (NULL) allows it, as does 1.
 		foreach(['purchaseenabled' => 'ITEMS_PURCHASE_ENABLED', 'salesenabled' => 'ITEMS_SALES_ENABLED'] as $name => $label) {

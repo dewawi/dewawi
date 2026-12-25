@@ -29,6 +29,8 @@
 	'ITEMS_INFO' => 'Info',
 	'ITEMS_INFO_INTERNAL' => 'Interne Informationen',
 	'ITEMS_NOTES' => 'Notizen',
+	'ITEMS_NOTES_INTERNAL' => 'Interne Bemerkungen',
+	'ITEMS_NOTES_INTERNAL_INFO' => 'Nur für Ihr Team: erscheint nicht im Shop, in Produktfeeds, auf Belegen oder im KI-Export.',
 	'ITEMS_COST' => 'Einkaufspreis',
 	'ITEMS_PRICE' => 'Verkaufspreis',
 	'ITEMS_SPECIAL_PRICE' => 'Sonderpreis',

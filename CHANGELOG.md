@@ -252,6 +252,8 @@ ersten Migration eröffnet.
   werden die Werte trotzdem wie angegeben.
 - Artikel › Beziehungen: Die Beziehungsart *Zubehör* heißt jetzt *Empfohlenes Zubehör*. Preis und Konfiguration von
   Zubehör bleiben bei den Optionen des Artikels; in Import und Export bleibt der Wert `accessory`.
+- Artikel haben auf der Übersicht ein Feld „Interne Bemerkungen“ für Hinweise des Teams. Es erscheint nicht im Shop,
+  in Produktfeeds, auf Belegen oder im KI-Export.
 
 ### Fehlerbehebungen
 

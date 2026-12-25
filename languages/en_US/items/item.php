@@ -144,6 +144,8 @@
     'ITEMS_PRICE_RULE_TO_FIXED' => 'To Fixed Amount',
 	'ITEMS_ID' => 'ID',
 	'ITEMS_NOTES' => 'Notes',
+	'ITEMS_NOTES_INTERNAL' => 'Internal remarks',
+	'ITEMS_NOTES_INTERNAL_INFO' => 'For your team only: not shown in the shop, product feeds, documents or the AI export.',
 	'ITEMS_SPECIAL_PRICE' => 'Special price',
 	'ITEMS_SPECIAL_PRICE_FROM' => 'Special price from',
 	'ITEMS_SPECIAL_PRICE_UNTIL' => 'Special price until',
