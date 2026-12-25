@@ -411,8 +411,8 @@ try:
     def short(number):
         return f"{str(number)[0]}/{str(number)[1] if len(str(number)) > 1 else '0'}/{number}"
     folder = short(client_id)
-    def media_form(kind, record=None):
-        for form in re.findall(r'<form class="media-upload-form".*?</form>', request(f"/items/item/edit/id/{record or item}"), re.S):
+    def media_form(kind, record=None, page=None):
+        for form in re.findall(r'<form class="media-upload-form".*?</form>', request(page or f"/items/item/edit/id/{record or item}"), re.S):
             fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form))
             if fields.get("type") == kind:
                 return re.search(r'action="([^"]+)"', form).group(1), fields
@@ -586,6 +586,37 @@ try:
                fetch(f"/media/delete/id/{first_shared}/path/downloads", "POST", b"", headers={"X-DEWAWI-CSRF": csrf_token, "X-Requested-With": "XMLHttpRequest"})[0],
                fetch(f"/media/{parent_folder}/downloads/Geteilt-A.pdf")[0], fetch(f"/media/{parent_folder}/images/Geteilt.png")[0], fetch(f"/cache/thumbs/media/{parent_folder}/images/Geteilt.png")[0]]
     verify(foreign == [False, False, 403, 404, 404, 404] and shared() == before and not (root / "media" / folder / "downloads/Fremd.pdf").exists(), f"Another tenant reached the shared media: {foreign} {shared()}")
+    checks += 1
+
+    # Downloads of a shop category are kept in the folder the shop publishes them from, which item downloads share: a new
+    # name never replaces an item's file, and a file stays while an item or a category uses it. A category download in
+    # the old folder download/ is still linked from there unless downloads/ has a file of the name; deleting removes it.
+    sql(f"INSERT INTO category (parentid, shopid, title, type, clientid, activated) VALUES (0, 0, 'Kategorie K', 'shop', {client_id}, 1)")
+    category = int(sql("SELECT MAX(id) FROM category"))
+    category_page = f"/admin/category/edit/id/{category}"
+    category_upload, category_fields = media_form("download", page=category_page)
+    verify(category_fields.get("path") == "downloads" and category_fields.get("admin") == "1", f"The category offers no download upload to downloads/: {category_fields}")
+    status, target = upload(category_upload, category_fields, "Leitfaden K.pdf", pdf)
+    upload(category_upload, category_fields, "Zweitblatt.pdf", b"%PDF-1.4\n% Kategorie\n%%EOF\n")
+    category_files = lambda: sql(f"SELECT url FROM media WHERE module = 'shops' AND controller = 'category' AND parentid = {category} AND deleted = 0 ORDER BY id").replace("\n", ",")
+    verify(status == 302 and target.endswith(category_page) and category_files() == "Leitfaden-K.pdf,Zweitblatt-1.pdf" and (root / "media" / folder / "downloads/Leitfaden-K.pdf").read_bytes() == pdf
+           and (root / "media" / folder / "downloads/Zweitblatt.pdf").read_bytes() == pdf and not (root / "media" / folder / "download").exists(), f"The category download is not in downloads/: HTTP {status} {target} {category_files()}")
+    legacy = root / "media" / folder / "download"
+    legacy.mkdir()
+    (legacy / "Alt-K.pdf").write_bytes(b"%PDF-1.4\n% alt\n%%EOF\n")
+    (legacy / "Beide.pdf").write_bytes(b"%PDF-1.4\n% alt\n%%EOF\n")
+    (root / "media" / folder / "downloads/Beide.pdf").write_bytes(pdf)
+    sql(f"INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES ({category}, 'shops', 'category', 'download', 'Alt K', 'Alt-K.pdf', 3, {client_id}), "
+        f"({category}, 'shops', 'category', 'download', 'Beide', 'Beide.pdf', 4, {client_id}), ({category}, 'shops', 'category', 'download', 'Blatt des Artikels', 'Zweitblatt.pdf', 5, {client_id})")
+    page = request(category_page)
+    links = re.findall(r'href="(/media/[^"]+)" target="_blank" rel="noopener">', page)
+    verify(links == [f"/media/{folder}/downloads/Leitfaden-K.pdf", f"/media/{folder}/downloads/Zweitblatt-1.pdf", f"/media/{folder}/download/Alt-K.pdf", f"/media/{folder}/downloads/Beide.pdf", f"/media/{folder}/downloads/Zweitblatt.pdf"],
+           f"The category downloads are not linked from their folders: {links}")
+    verify(fetch(f"/media/{folder}/download/Alt-K.pdf")[:2] == (200, b"%PDF-1.4\n% alt\n%%EOF\n"), "The old category download cannot be opened")
+    category_id = lambda url: sql(f"SELECT id FROM media WHERE module = 'shops' AND controller = 'category' AND parentid = {category} AND url = '{url}' AND deleted = 0")
+    removed = [json.loads(request(f"/media/delete/id/{category_id(url)}/path/downloads", {}, ajax=True))["ok"] for url in ["Alt-K.pdf", "Beide.pdf", "Zweitblatt.pdf"]]
+    verify(removed == [True, True, True] and not (legacy / "Alt-K.pdf").exists() and not (root / "media" / folder / "downloads/Beide.pdf").exists() and (legacy / "Beide.pdf").exists()
+           and (root / "media" / folder / "downloads/Zweitblatt.pdf").read_bytes() == pdf and category_files() == "Leitfaden-K.pdf,Zweitblatt-1.pdf", f"Deleting category downloads removed the wrong files: {removed}")
     checks += 1
 
     # A brand or series still used by an item stays; an unused brand can be deleted.

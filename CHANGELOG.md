@@ -102,6 +102,10 @@ ersten Migration.
   hochladen, benennen, sortieren und löschen. Bisher landeten seine Uploads bei ihm selbst und fehlten in der Galerie.
   Die Dateien gehören jetzt dem Hauptmandanten; beide sehen sie, und sie werden wie dessen andere Medien auf seiner
   Webseite öffentlich.
+- Shop-Kategorien: Neue Downloads landen im selben Ordner wie die Downloads der Artikel, aus dem der Shop sie
+  veröffentlicht; ein gleichnamiger Download eines Artikels wird dabei nicht ersetzt. Ältere Kategorie-Downloads im
+  bisherigen Ordner lassen sich in der Verwaltung wieder öffnen. Beim Löschen bleibt eine Datei erhalten, solange ein
+  Artikel oder eine Kategorie sie noch verwendet.
 
 ### Sicherheit
 

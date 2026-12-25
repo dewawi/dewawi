@@ -33,7 +33,7 @@ class Zend_View_Helper_Media extends Zend_View_Helper_Abstract
 						 'action' => 'sort',
 					 ]); ?>">
 					<?php foreach ($media as $index => $file): ?>
-						<?php $url = $this->mediaUrl($v, $path, $file); ?>
+						<?php $url = $this->mediaUrl($v, Application_Model_DbTable_Media::fileFolder($this->getMediaPath($v), $path, $file), $file); ?>
 
 						<div class="image" data-id="<?php echo (int)($file['id'] ?? 0); ?>">
 							<?php if ($type === 'image'): ?>

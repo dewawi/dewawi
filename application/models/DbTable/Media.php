@@ -84,6 +84,18 @@ class Application_Model_DbTable_Media extends DEEC_Model_DbTable_Entity
 		return $row ? (int)$row->max_ordering : 0;
 	}
 
+	// The folder holding the file of a medium in the media path of its tenant, normally $folder: downloads of shop categories
+	// uploaded before 1.3.1 lie in the old folder download/ and are found there while downloads/ has no file of the name.
+	public static function fileFolder(string $mediaPath, string $folder, array $media): string
+	{
+		if ($folder !== 'downloads' || [$media['module'] ?? '', $media['controller'] ?? '', $media['type'] ?? ''] !== ['shops', 'category', 'download']) return $folder;
+		$url = ltrim((string)($media['url'] ?? ''), '/');
+		$base = BASE_PATH . '/media/' . $mediaPath . '/';
+		if ($url === '' || is_file($base . $folder . '/' . $url)) return $folder;
+		try { DEEC_Emailattachment::checkPath($base . 'download/' . $url); } catch (InvalidArgumentException $exception) { return $folder; }
+		return is_file($base . 'download/' . $url) ? 'download' : $folder;
+	}
+
 	public function addMedia($data)
 	{
 		$data['clientid'] = $this->getClientId();

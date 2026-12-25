@@ -445,7 +445,8 @@ class MediaController extends DEEC_Controller_Action
 		['folder' => $folder, 'clientid' => $owner] = $context;
 		$path = $this->_getParam('path', '');
 		if (!is_string($path) || ($path !== '' && trim($path, '/') !== $folder)) return $this->rejectManager(403);
-		$filePath = BASE_PATH . '/media/' . $this->buildClientMediaPath($owner) . '/' . $folder . '/' . ltrim((string)$media->url, '/');
+		$mediaPath = $this->buildClientMediaPath($owner);
+		$filePath = BASE_PATH . '/media/' . $mediaPath . '/' . Application_Model_DbTable_Media::fileFolder($mediaPath, $folder, $media->toArray()) . '/' . ltrim((string)$media->url, '/');
 		try { DEEC_Emailattachment::checkPath($filePath); } catch (Exception $exception) { return $this->rejectManager(403); }
 		$adapter = $mediaModel->getAdapter();
 		$staged = null;
@@ -454,9 +455,14 @@ class MediaController extends DEEC_Controller_Action
 			$locked = $mediaModel->setClientId($owner)->getByIdForUpdate($id);
 			if (!$locked || $locked !== $media->toArray()) throw new RuntimeException('Media changed');
 			if ($this->getMediaContext($media->module, $media->controller, (int)$media->parentid, $media->type, 'delete') !== $context) throw new RuntimeException('Media access changed');
-			// The file stays while another entry of its folder uses it, also one of another type (legacy files of items).
-			$types = array_values(array_filter(['image', 'download', 'file'], fn(string $type) => self::folderOf($media->module, $media->controller, $type) === $folder));
-			$references = $mediaModel->fetchAll($mediaModel->select()->where('clientid = ?', $owner)->where('module = ?', $media->module)->where('controller = ?', $media->controller)->where('type IN (?)', $types)->where('url = ?', $media->url)->where('deleted = ?', 0)->forUpdate());
+			// The file stays while another entry of its folder uses it, also one of another record kind or type (item and
+			// category downloads, legacy files of items).
+			$users = [];
+			foreach (self::KINDS as [$module, $controller, $types]) {
+				$types = array_values(array_filter($types, fn(string $type) => self::folderOf($module, $controller, $type) === $folder));
+				if ($types) $users[] = $adapter->quoteInto('module = ?', $module) . ' AND ' . $adapter->quoteInto('controller = ?', $controller) . ' AND ' . $adapter->quoteInto('type IN (?)', $types);
+			}
+			$references = $mediaModel->fetchAll($mediaModel->select()->where('clientid = ?', $owner)->where('(' . implode(') OR (', $users) . ')')->where('url = ?', $media->url)->where('deleted = ?', 0)->forUpdate());
 			if (count($references) === 1 && is_file($filePath)) {
 				$staged = dirname($filePath) . '/.deleting-' . $id . '-' . bin2hex(random_bytes(16));
 				if (!@rename($filePath, $staged)) throw new RuntimeException('Media could not be staged');
@@ -498,10 +504,14 @@ class MediaController extends DEEC_Controller_Action
 		return null;
 	}
 
-	// The folder of a media type of a record; types sharing a folder share its files.
+	// The records with a gallery and their media types.
+	private const KINDS = [['items', 'item', ['image', 'download', 'file']], ['shops', 'category', ['image', 'download']], ['shops', 'slide', ['image']]];
+
+	// The folder of a media type of a record; types sharing a folder share its files. Downloads of items and shop
+	// categories share the folder the shop publishes them from.
 	protected static function folderOf(string $module, string $controller, string $type): ?string
 	{
-		if ($module === 'shops' && in_array($controller, ['category', 'slide'], true)) return $type === 'image' ? $controller : ($controller === 'category' && $type === 'download' ? 'download' : null);
+		if ($module === 'shops' && in_array($controller, ['category', 'slide'], true)) return $type === 'image' ? $controller : ($controller === 'category' && $type === 'download' ? 'downloads' : null);
 		if ($module === 'items' && $controller === 'item') return $type === 'image' ? 'images' : (in_array($type, ['download', 'file'], true) ? 'downloads' : null);
 		return null;
 	}
