@@ -5,6 +5,7 @@ error_reporting(E_ALL);
 set_error_handler(static function(int $severity, string $message, string $file, int $line): never { throw new ErrorException($message, 0, $severity, $file, $line); });
 $root = dirname(__DIR__, 2);
 require_once $root . '/application/modules/shops/models/ShoppingCart.php';
+require_once $root . '/application/modules/items/models/Entity/Item.php';
 require_once $root . '/application/modules/items/services/Publication.php';
 require_once $root . '/application/modules/shops/services/ShippingCalculator.php';
 $checks = 0;

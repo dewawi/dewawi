@@ -99,9 +99,9 @@ $categories = $this->{'categories'};
 									<div class="row">
 										<?php foreach ($this->suggestedItems as $item): ?>
 											<?php
-											$hasSpecial = (float)($item['item']['specialprice'] ?? 0) > 0;
+											$special = (float)(Shops_Model_ShoppingCart::specialPrice($item['item']) ?? 0);
+											$hasSpecial = $special > 0;
 											$base = (float)($item['item']['price'] ?? 0);
-											$special = (float)($item['item']['specialprice'] ?? 0);
 
 											$discountPct = null;
 											if ($hasSpecial && $base > 0 && $special > 0 && $special < $base) {

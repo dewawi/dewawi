@@ -62,6 +62,10 @@ ersten Migration eröffnet.
   ein Sonderpreis ohne Datum gilt wie bisher. Die Prüfhinweise melden einen Zeitraum, der vor seinem Beginn endet, und
   zählen einen abgelaufenen Sonderpreis nicht mehr als Preis. Auf eBay wechselt der Preis erst beim nächsten Abgleich
   der Angebote.
+- Shop: Produktseite, Produktliste, Warenkorb, Kasse, Versandberechnung, Anfrage und Produkt-Feed verwenden einen
+  Sonderpreis nur innerhalb seines Zeitraums, gezählt nach dem Datum in der Zeitzone der Website; sonst gilt der
+  Listenpreis, auch in den strukturierten Daten für Suchmaschinen. Ein Sonderpreis, der keine Zahl oder negativ ist,
+  wird nie angezeigt; der Artikel ist bis zur Korrektur nicht bestellbar.
 - Benutzerrechte: *Einkaufspreise (EK und Marge)* ist ein eigenes Recht mit Ansicht und Bearbeiten. Ohne Ansicht
   fehlen Einkaufspreis und Marge auf der Artikelseite, in den Artikeldaten der Auswahl und im Produktdaten-Export,
   Einkaufspreis und Lagerwert in der Bestandsliste (auch Summe und Sortierung) und der Prüfhinweis *Verkaufspreis

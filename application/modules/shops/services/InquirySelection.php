@@ -367,7 +367,9 @@ class Shops_Service_InquirySelection
 		$quantity = $settings['quantity_field'] === null ? 1.0 : self::decimal($result['inputs'][$settings['quantity_field']] ?? null);
 		if($quantity !== null && ($quantity <= 0 || $quantity > self::POSITION_QUANTITY_MAX)) $quantity = null;
 		$list = self::decimal($variant['price']);
+		// A stored special price must be a valid amount; it counts only within its period on this website.
 		$special = $variant['specialprice'] === null ? 0.0 : self::decimal($variant['specialprice']);
+		if($special !== null && $special > 0 && Shops_Model_ShoppingCart::specialPrice($variant) === null) $special = 0.0;
 		$price = $special !== null && $special > 0 ? $special : $list;
 		$valid = $list !== null && $list >= 0 && $special !== null && $special >= 0 && $price !== null && $quantity !== null && $quantity > 0
 			&& preg_match('/^[A-Z]{3}$/D', $currency) && $variant['currency'] === $currency && $rate !== null && $rate >= 0 && $rate <= 100 && $uom !== '';
@@ -592,7 +594,7 @@ class Shops_Service_InquirySelection
 		$list = $units($item['price'] ?? null);
 		$currency = (string)($item['currency'] ?? '');
 		if($list === null || $list <= 0 || !$currencyActive || !preg_match('/^[A-Z]{3}$/D', $currency)) return null;
-		$special = $units($item['specialprice'] ?? null);
+		$special = $units(Shops_Model_ShoppingCart::specialPrice($item));
 		if($special !== null && ($special <= 0 || $special >= $list)) $special = null;
 		$tenths = $special === null ? 0 : intdiv(($list - $special) * 1000, $list);
 		$amount = static fn(int $value): string => sprintf('%d.%04d', intdiv($value, 10000), $value % 10000);

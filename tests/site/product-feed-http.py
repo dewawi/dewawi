@@ -223,6 +223,22 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
         status, body = public(site, '/chiller-9')
     title = re.search(r'<title>(.*?)</title>', body, re.S)
     check(status == 200 and title and title.group(1).startswith('Chiller 9 kW') and 'kaufen' not in body, 'Blank meta title did not fall back to the name: %s' % (title.group(1) if title else None))
+    # A special price applies only within its period, counted in the website's time zone with both days included; an invalid
+    # one never applies. Product page, structured data, product list and feed agree on the same price.
+    for start, end, special, applies in [(today, None, '1000', True), (None, today, '1000', True), (yesterday, yesterday, '1000', False),
+                                         (tomorrow, None, '1000', False), (None, None, '-5', False)]:
+        site.sql("UPDATE item SET specialprice = %s, specialpricefrom = %s, specialpriceuntil = %s WHERE id = 21"
+                 % (special, "'%s'" % start if start else 'NULL', "'%s'" % end if end else 'NULL'))
+        status, body = public(site, '/chiller-5')
+        product = next((data for data in (json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)) if data.get('@type') == 'Product'), {})
+        visible = re.sub(r'<script\b.*?</script>', '', body, flags=re.S)
+        entry = next((e for e in re.findall(r'<item>.*?</item>', public(site, '/products-de.xml')[1]) if 'CH-5' in e), '')
+        card = re.search(re.escape('<strong>Kältemaschine 5 kW &lt;leise&gt;</strong>') + r'.*?dw-product-list__price">(.*?)</div>', public(site, '/chillers')[1], re.S)
+        expected = 1000.0 if applies else 1234.5
+        check(status == 200 and product.get('offers', {}).get('price') == expected and ('<g:price>%.2f EUR</g:price>' % expected) in entry
+              and ('Sonderpreis' in visible) == applies and card and ('Sonderpreis' in card.group(1)) == applies,
+              'Special price %s from %s until %s applied wrongly: %s' % (special, start, end, [product.get('offers'), re.findall(r'<g:price>.*?</g:price>', entry), card.group(1)[:300] if card else None]))
+    site.sql("UPDATE item SET specialprice = NULL, specialpricefrom = NULL, specialpriceuntil = NULL WHERE id = 21")
     # Names are text: escaped on the page, plain in the structured data.
     status, body = public(site, '/chillers/chiller-manual')
     if status == 404:

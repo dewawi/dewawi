@@ -46,8 +46,10 @@ class Shops_Service_ShippingCalculator
 				$item = $catalog[$id] ?? null;
 				if (!Items_Service_Publication::isPublic($item)) throw new DomainException('item_unavailable', 403);
 				if (($item['currency'] ?? null) !== $config['currency']) throw new DomainException('item_currency_mismatch');
+				// A stored special price must be a valid amount; it counts only within its period on this website.
 				$special = $item['specialprice'] ?? null;
 				$special = $special === null || $special === '' ? 0 : self::decimal($special, 4, 999999999999);
+				if (Shops_Model_ShoppingCart::specialPrice($item) === null) $special = 0;
 				$price = $special > 0 ? $special : self::decimal($item['price'] ?? null, 4, 999999999999);
 				$goodsValue = self::add($goodsValue, self::roundedProduct($price, $quantity, 1000000));
 				if ($goodsValue > self::MAX_MONEY) throw new DomainException('amount_limit_exceeded');

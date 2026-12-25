@@ -29,12 +29,32 @@ class Shops_Model_ShoppingCart
 		return is_finite($quantity) && ($allowZero ? $quantity >= 0 : $quantity > 0) && $quantity <= self::MAX_QUANTITY;
 	}
 
+	// The special price a sale on this website uses: Items_Model_Entity_Item::effectiveSpecialPrice() on the website's date,
+	// the same for every reader of one request (product page, list, cart, checkout, shipping, inquiry, feed, structured data).
+	public static function specialPrice(array|object $item): ?string
+	{
+		return Items_Model_Entity_Item::effectiveSpecialPrice(is_array($item) ? $item : $item->toArray(), self::saleDate());
+	}
+
+	// Today in the website's time zone, fixed for the request.
+	public static function saleDate(): string
+	{
+		static $date = null;
+		if ($date === null) {
+			$zone = class_exists('Zend_Registry', false) && Zend_Registry::isRegistered('SiteContext') ? (string)Zend_Registry::get('SiteContext')->getTimezone() : '';
+			$date = (new DateTimeImmutable('now', new DateTimeZone(in_array($zone, DateTimeZone::listIdentifiers(), true) ? $zone : date_default_timezone_get())))->format('Y-m-d');
+		}
+		return $date;
+	}
+
 	// Only a positive price can be ordered: the item form stores an entered 0 as no price, so 0 means the price is not known yet.
+	// A special price counts only when it is valid today on this website; otherwise the list price applies. A stored special
+	// price that is no number or below 0 is a data error: the item is not orderable until it is corrected.
 	public static function itemPrice(array $item): ?float
 	{
 		$special = $item['specialprice'] ?? null;
 		if ($special !== null && $special !== '' && (!is_numeric($special) || !is_finite((float)$special) || (float)$special < 0)) return null;
-		$price = (float)$special > 0 ? $special : ($item['price'] ?? null);
+		$price = self::specialPrice($item) ?? ($item['price'] ?? null);
 		if (strtoupper((string)($item['currency'] ?? '')) !== 'EUR' || !is_numeric($price)
 			|| !is_finite((float)$price) || (float)$price <= 0 || (float)$price > self::MAX_TOTAL) return null;
 		return (float)$price;
@@ -54,7 +74,7 @@ class Shops_Model_ShoppingCart
 	// Neither price nor special price is set: the website shows the price on request instead of an amount.
 	public static function onRequest(array $item): bool
 	{
-		return (float)($item['specialprice'] ?? 0) == 0 && (float)($item['price'] ?? 0) == 0;
+		return self::specialPrice($item) === null && (float)($item['price'] ?? 0) == 0;
 	}
 
 	public function getCsrfToken(): string

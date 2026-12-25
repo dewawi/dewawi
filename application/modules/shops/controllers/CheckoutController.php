@@ -325,7 +325,7 @@ class Shops_CheckoutController extends Shops_Controller_Action
 					'version' => 1, 'sku' => (string)$item['sku'], 'title' => (string)$item['title'],
 					'description' => (string)($item['description'] ?? ''), 'currency' => 'EUR', 'uom' => $uom ?: null,
 					'taxrate' => $taxRate,
-					'price_source' => (float)($item['specialprice'] ?? 0) > 0 ? 'specialprice' : 'price',
+					'price_source' => Shops_Model_ShoppingCart::specialPrice($item) !== null ? 'specialprice' : 'price',
 				], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
 			];
 		}

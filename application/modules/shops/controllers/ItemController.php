@@ -43,16 +43,18 @@ class Shops_ItemController extends Shops_Controller_Action
 		// Without a valid tax rate no gross price is known: the item is offered on request.
 		$taxRate = Shops_Model_ShoppingCart::taxRate($item);
 		$priceWithTax = $item['price'] * ((100 + ($taxRate ?? 0)) / 100);
-		$specialPriceWithTax = $item['specialprice'] * ((100 + ($taxRate ?? 0)) / 100);
+		// Only a special price valid today on this website; otherwise the list price applies.
+		$special = (float)(Shops_Model_ShoppingCart::specialPrice($item) ?? 0);
+		$specialPriceWithTax = $special * ((100 + ($taxRate ?? 0)) / 100);
 
 		$prices = [
 			'raw' => $item['price'],
 			'rawtax' => $priceWithTax,
-			'rawspecialprice' => $item['specialprice'],
+			'rawspecialprice' => $special,
 			'rawspecialpricetax' => $specialPriceWithTax,
 			'formatted' => $currency->toCurrency($item['price']),
 			'formattedtax' => $currency->toCurrency($priceWithTax),
-			'formattedspecialprice' => $currency->toCurrency($item['specialprice']),
+			'formattedspecialprice' => $currency->toCurrency($special),
 			'formattedspecialpricetax' => $currency->toCurrency($specialPriceWithTax),
 			'taxrate' => $taxRate ?? 0.0,
 			'onRequest' => $taxRate === null || Shops_Model_ShoppingCart::onRequest($item),
@@ -228,8 +230,9 @@ class Shops_ItemController extends Shops_Controller_Action
 				if ($taxRate === null) continue;
 
 				// Calculate tax-inclusive price
-				if($item['specialprice']) {
-					$priceWithTax = $item['specialprice'] * ((100 + $taxRate) / 100);
+				$special = Shops_Model_ShoppingCart::specialPrice($item);
+				if($special !== null) {
+					$priceWithTax = $special * ((100 + $taxRate) / 100);
 				} else {
 					$priceWithTax = $item['price'] * ((100 + $taxRate) / 100);
 				}
