@@ -45,7 +45,8 @@ class Zend_View_Helper_Slide extends Zend_View_Helper_Abstract
 
 					<?php
 					$slideImage = $slide['data'];
-					$target = trim((string)($slideImage['target'] ?? ''));
+					// Only targets a rich-text link may have; a stored script or data address shows the picture without a link.
+					$target = DEEC_HtmlSanitizer::href((string)($slideImage['target'] ?? '')) ?? '';
 					?>
 
 					<div class="carousel-item<?php echo $index === 0 ? ' active' : ''; ?>">

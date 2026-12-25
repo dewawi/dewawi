@@ -68,6 +68,11 @@ ersten Migration.
 - Die Pfeile in der Galerie von Artikeln, Shop-Kategorien und Slides ordnen Bilder und Downloads wieder um; vorher
   lehnte DEWAWI das Verschieben ab. Nur wer den Datensatz bearbeiten darf, kann die Reihenfolge ändern.
 
+### Sicherheit
+
+- Shop: Ein Slider-Bild verlinkt nur noch auf relative Ziele und Adressen mit http, https, mailto oder tel. Ein
+  anderes gespeichertes Ziel, etwa `javascript:`, zeigt das Bild ohne Link; das gilt auch für vorhandene Slides.
+
 ## 1.3.0 – 25.12.2026
 
 Release der gemeinsamen Entwicklungslinie (Tag `1.3.0`): Fehlerbehebungen, Sicherheitskorrekturen,

@@ -73,6 +73,12 @@ final class DEEC_HtmlSanitizer
 		return trim(self::children($document, $rules));
 	}
 
+	// A stored link target under the rule of rich-text links: relative, http, https, mailto or tel; null for anything else.
+	public static function href(string $value): ?string
+	{
+		return self::url($value, 'href', false);
+	}
+
 	private static function children(DOMNode $parent, array $rules): string
 	{
 		$html = '';
