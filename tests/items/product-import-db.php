@@ -395,6 +395,15 @@ checkImport($statusLog()[1] === ['clientid' => '8', 'itemid' => '52', 'previous'
 $adapter->query("DELETE FROM item WHERE sku = 'NEW-LIFECYCLE'");
 $adapter->update('item', ['lifecycle' => 'active'], ['id IN (?)' => [50, 52]]);
 $adapter->query('DELETE FROM itemlifecyclelog');
+// The status is independent of stock: an item with stock is archived and one without stays active, both as the file
+// says; stock is neither read for it nor booked (rows set up outside the write log of this test).
+$adapter->getConnection()->exec('INSERT INTO itemstock (itemid, warehouseid, quantity, clientid) VALUES (50, 1, 5, 7)');
+$stockRows = $adapter->fetchAll('SELECT * FROM itemstock ORDER BY id');
+productCsv($itemDb, "sku;lifecycle\nPRODUCT;archived\nUNTOUCHED;active\n");
+checkImport($adapter->fetchPairs("SELECT sku, lifecycle FROM item WHERE id IN (50, 51) ORDER BY id") === ['PRODUCT' => 'archived', 'UNTOUCHED' => 'active'] && $adapter->fetchAll('SELECT * FROM itemstock ORDER BY id') === $stockRows, 'Imported status depends on stock or changed it');
+$adapter->getConnection()->exec('DELETE FROM itemstock WHERE itemid = 50 AND clientid = 7');
+$adapter->update('item', ['lifecycle' => 'active'], ['id = ?' => 50]);
+$adapter->query('DELETE FROM itemlifecyclelog');
 
 // An ended product leaving the website answers "permanently removed" at all its addresses, until it returns; an active one keeps today's 404.
 $writes = $adapter->writes;
