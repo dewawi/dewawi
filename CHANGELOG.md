@@ -67,6 +67,10 @@ ersten Migration.
   sie noch verwendet.
 - Die Pfeile in der Galerie von Artikeln, Shop-Kategorien und Slides ordnen Bilder und Downloads wieder um; vorher
   lehnte DEWAWI das Verschieben ab. Nur wer den Datensatz bearbeiten darf, kann die Reihenfolge ändern.
+- Geteilte Artikel: Ein Untermandant kann Bilder und Downloads eines Artikels, den sein Hauptmandant mit ihm teilt,
+  hochladen, benennen, sortieren und löschen. Bisher landeten seine Uploads bei ihm selbst und fehlten in der Galerie.
+  Die Dateien gehören jetzt dem Hauptmandanten; beide sehen sie, und sie werden wie dessen andere Medien auf seiner
+  Webseite öffentlich.
 
 ### Sicherheit
 

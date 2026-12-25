@@ -700,7 +700,7 @@
             "class": "MediaController",
             "file": "application/controllers/MediaController.php",
             "implementation": "MediaController",
-            "line": 387,
+            "line": 425,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",

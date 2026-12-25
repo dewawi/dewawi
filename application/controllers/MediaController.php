@@ -247,11 +247,10 @@ class MediaController extends DEEC_Controller_Action
 		$id = (int)$this->_getParam('id', 0);
 
 		$mediaModel = new Application_Model_DbTable_Media();
-		$media = $mediaModel->fetchRow(
-			$mediaModel->getAdapter()->quoteInto('id = ?', $id)
-		);
+		$media = $id > 0 ? $mediaModel->fetchRow($mediaModel->select()->where('id = ?', $id)->where('deleted = ?', 0)) : null;
+		$context = $media ? $this->getMediaContext($media->module, $media->controller, (int)$media->parentid, $media->type) : null;
 
-		if (!$media || (int)$media->clientid !== (int)$this->view->client['id'] || !$this->getMediaFolder($media->module, $media->controller, (int)$media->parentid, $media->type)) {
+		if (!$context || (int)$media->clientid !== $context['clientid']) {
 			return $this->_helper->json([
 				'ok' => false,
 				'message' => $this->view->translate('MESSAGES_RECORD_UNAVAILABLE'),
@@ -271,7 +270,7 @@ class MediaController extends DEEC_Controller_Action
 			$data,
 			[
 				$mediaModel->getAdapter()->quoteInto('id = ?', $id),
-				$mediaModel->getAdapter()->quoteInto('clientid = ?', (int)$this->view->client['id']),
+				$mediaModel->getAdapter()->quoteInto('clientid = ?', $context['clientid']),
 			]
 		);
 
@@ -299,7 +298,8 @@ class MediaController extends DEEC_Controller_Action
 		$path = trim((string)($data['path'] ?? $type), '/');
 		$subfolder = trim((string)($data['subfolder'] ?? ''), '/');
 
-		if ($parentId <= 0 || $path !== $this->getMediaFolder($module, $controller, $parentId, $type)) {
+		$context = $this->getMediaContext($module, $controller, $parentId, $type);
+		if (!$context || $path !== $context['folder']) {
 			$this->_flashMessenger->addMessage('MESSAGES_MEDIA_CONTEXT_INVALID');
 			return $this->redirectBack($data, $parentId);
 		}
@@ -309,7 +309,7 @@ class MediaController extends DEEC_Controller_Action
 			return $this->redirectBack($data, $parentId);
 		}
 
-		$mediaPath = $this->buildClientMediaPath();
+		$mediaPath = $this->buildClientMediaPath($context['clientid']);
 		$targetPath = $path;
 
 		if ($subfolder !== '' && $subfolder !== '0') {
@@ -328,7 +328,8 @@ class MediaController extends DEEC_Controller_Action
 			return $this->redirectBack($data, $parentId);
 		}
 
-		$mediaModel = new Application_Model_DbTable_Media();
+		// The media belong to the tenant of the record, also when a child tenant uploads them to a shared item.
+		$mediaModel = (new Application_Model_DbTable_Media())->setClientId($context['clientid']);
 		$uploaded = 0;
 
 		foreach ($_FILES['media']['name'] as $key => $originalName) {
@@ -395,11 +396,9 @@ class MediaController extends DEEC_Controller_Action
 		$direction = $this->_getParam('direction', '');
 		$mediaModel = new Application_Model_DbTable_Media();
 		$media = $id > 0 && in_array($direction, ['up', 'down'], true) ? $mediaModel->fetchRow($mediaModel->select()->where('id = ?', $id)->where('deleted = ?', 0)) : null;
-		$client = Zend_Registry::get('Client');
-		$owner = $media ? (int)($client['modules'][$media->module] ?? $client['id']) : 0;
-		if (!$media || (int)$media->clientid !== $owner || !$this->getMediaFolder($media->module, $media->controller, (int)$media->parentid, $media->type)) {
-			return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_RECORD_UNAVAILABLE']);
-		}
+		$context = $media ? $this->getMediaContext($media->module, $media->controller, (int)$media->parentid, $media->type) : null;
+		if (!$context || (int)$media->clientid !== $context['clientid']) return $this->_helper->json(['ok' => false, 'message' => 'MESSAGES_RECORD_UNAVAILABLE']);
+		$owner = $context['clientid'];
 		$adapter = $mediaModel->getAdapter();
 		$adapter->beginTransaction();
 		try {
@@ -441,10 +440,9 @@ class MediaController extends DEEC_Controller_Action
 		$mediaModel = new Application_Model_DbTable_Media();
 		$media = $mediaModel->fetchRow($mediaModel->select()->where('id = ?', $id)->where('deleted = ?', 0));
 		if (!$media) return $this->rejectManager(404);
-		$client = Zend_Registry::get('Client');
-		$owner = (int)($client['modules'][$media->module] ?? $client['id']);
-		$folder = $this->getMediaFolder($media->module, $media->controller, (int)$media->parentid, $media->type, 'delete');
-		if ((int)$media->clientid !== $owner || !$folder) return $this->rejectManager(403);
+		$context = $this->getMediaContext($media->module, $media->controller, (int)$media->parentid, $media->type, 'delete');
+		if (!$context || (int)$media->clientid !== $context['clientid']) return $this->rejectManager(403);
+		['folder' => $folder, 'clientid' => $owner] = $context;
 		$path = $this->_getParam('path', '');
 		if (!is_string($path) || ($path !== '' && trim($path, '/') !== $folder)) return $this->rejectManager(403);
 		$filePath = BASE_PATH . '/media/' . $this->buildClientMediaPath($owner) . '/' . $folder . '/' . ltrim((string)$media->url, '/');
@@ -455,7 +453,7 @@ class MediaController extends DEEC_Controller_Action
 		try {
 			$locked = $mediaModel->setClientId($owner)->getByIdForUpdate($id);
 			if (!$locked || $locked !== $media->toArray()) throw new RuntimeException('Media changed');
-			if (!$this->getMediaFolder($media->module, $media->controller, (int)$media->parentid, $media->type, 'delete')) throw new RuntimeException('Media access changed');
+			if ($this->getMediaContext($media->module, $media->controller, (int)$media->parentid, $media->type, 'delete') !== $context) throw new RuntimeException('Media access changed');
 			// The file stays while another entry of its folder uses it, also one of another type (legacy files of items).
 			$types = array_values(array_filter(['image', 'download', 'file'], fn(string $type) => self::folderOf($media->module, $media->controller, $type) === $folder));
 			$references = $mediaModel->fetchAll($mediaModel->select()->where('clientid = ?', $owner)->where('module = ?', $media->module)->where('controller = ?', $media->controller)->where('type IN (?)', $types)->where('url = ?', $media->url)->where('deleted = ?', 0)->forUpdate());
@@ -483,15 +481,19 @@ class MediaController extends DEEC_Controller_Action
 		$this->_helper->getHelper('layout')->disableLayout();
 	}
 
-	protected function getMediaFolder(string $module, string $controller, int $parentId, string $type, string $action = 'edit'): ?string
+	// The folder and the tenant of the media of a record the user may $action: an item's media belong to the tenant that
+	// owns the item, also for a child tenant it is shared with; shop categories and slides stay with the own tenant.
+	protected function getMediaContext(string $module, string $controller, int $parentId, string $type, string $action = 'edit'): ?array
 	{
-		if ($module === 'shops' && in_array($controller, ['category', 'slide'], true) && !empty($this->_user['admin'])) {
+		$folder = self::folderOf($module, $controller, $type);
+		if (!$folder || $parentId <= 0) return null;
+		if ($module === 'shops' && !empty($this->_user['admin'])) {
 			$class = 'Admin_Model_DbTable_' . ucfirst($controller);
-			if (!(new $class())->getById($parentId)) return null;
-			return self::folderOf($module, $controller, $type);
+			return (new $class())->getById($parentId) ? ['folder' => $folder, 'clientid' => (int)$this->view->client['id']] : null;
 		}
-		if ($module === 'items' && $controller === 'item' && (new Contacts_Model_DbTable_Emailattachment())->getParentContext($parentId, $module, $controller, $action)) {
-			return self::folderOf($module, $controller, $type);
+		if ($module === 'items') {
+			$record = (new Contacts_Model_DbTable_Emailattachment())->getParentContext($parentId, $module, $controller, $action);
+			return $record ? ['folder' => $folder, 'clientid' => (int)$record['clientid']] : null;
 		}
 		return null;
 	}

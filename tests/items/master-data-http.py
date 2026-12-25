@@ -401,8 +401,8 @@ try:
     def short(number):
         return f"{str(number)[0]}/{str(number)[1] if len(str(number)) > 1 else '0'}/{number}"
     folder = short(client_id)
-    def media_form(kind):
-        for form in re.findall(r'<form class="media-upload-form".*?</form>', request(f"/items/item/edit/id/{item}"), re.S):
+    def media_form(kind, record=None):
+        for form in re.findall(r'<form class="media-upload-form".*?</form>', request(f"/items/item/edit/id/{record or item}"), re.S):
             fields = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form))
             if fields.get("type") == kind:
                 return re.search(r'action="([^"]+)"', form).group(1), fields
@@ -515,6 +515,67 @@ try:
         sql("DROP TABLE permission_backup")
     verify(unsigned == 403 and not foreign_sorted["ok"] and not foreign_renamed["ok"] and not read_only["ok"] and order() == "Zweitblatt.pdf,Datenblatt-KW.pdf"
            and sql(f"SELECT CONCAT(ordering, title) FROM media WHERE id = {foreign_media}") == "2Fremd 2", f"Refused sorting changed an order: {unsigned} {foreign_sorted} {foreign_renamed} {read_only}")
+    checks += 1
+
+    # A child tenant keeps the gallery of an item its parent shares with it: the media are stored for the owner and both
+    # see them; with the view permission only nothing changes, and another tenant reaches neither the media nor files.
+    parent = client_id + 300
+    parent_folder = short(parent)
+    sql(f"INSERT INTO client (id, parentid) VALUES ({parent}, 0)")
+    sql(f"INSERT INTO item (catid, shopid, title, sku, clientid) VALUES (0, 0, 'Geteilt', 'SHARED-1', {parent})")
+    shared_item = int(sql("SELECT MAX(id) FROM item"))
+    user_id = sql("SELECT id FROM user WHERE admin = 1 ORDER BY id LIMIT 1")
+    shared = lambda: sql(f"SELECT clientid, type, url, title, createdby FROM media WHERE parentid = {shared_item} AND deleted = 0 ORDER BY type, ordering, id").replace("\n", ",").replace("\t", " ")
+    thumb = root / "cache/thumbs/media" / parent_folder / "images/Geteilt.png"
+    sql(f"UPDATE client SET parentid = {parent} WHERE id = {client_id}")
+    try:
+        shared_upload, shared_fields = media_form("download", shared_item)
+        verify(upload(shared_upload, shared_fields, "Geteilt A.pdf", pdf)[1].endswith(f"/items/item/edit/id/{shared_item}"), "The child's upload did not return to the shared item")
+        upload(shared_upload, shared_fields, "Geteilt B.pdf", pdf)
+        upload(*media_form("image", shared_item), "Geteilt.png", png)
+        verify(shared() == f"{parent} download Geteilt-A.pdf Geteilt A.pdf {user_id},{parent} download Geteilt-B.pdf Geteilt B.pdf {user_id},{parent} image Geteilt.png Geteilt.png {user_id}"
+               and (root / "media" / parent_folder / "downloads/Geteilt-A.pdf").read_bytes() == pdf and not (root / "media" / folder / "downloads/Geteilt-A.pdf").exists(),
+               "The child's uploads are not the owner's media: " + shared())
+        page = request(f"/items/item/edit/id/{shared_item}")
+        verify(f'href="/media/{parent_folder}/downloads/Geteilt-A.pdf"' in page and f'src="/media/{parent_folder}/images/Geteilt.png"' in page, "The child does not see the owner's media")
+        thumb.parent.mkdir(parents=True, exist_ok=True)
+        thumb.write_bytes(png)
+        verify(fetch(f"/media/{parent_folder}/images/Geteilt.png")[:2] == (200, png) and fetch(f"/cache/thumbs/media/{parent_folder}/images/Geteilt.png")[:2] == (200, png), "The child cannot read the shared picture")
+        first_shared, second_shared = (int(value) for value in sql(f"SELECT id FROM media WHERE parentid = {shared_item} AND type = 'download' ORDER BY id").split())
+        verify(save("/media/edit", {"id": str(first_shared), "title": "Geteilt A1", "description": "", "target": "", "ordering": "1"})["ok"]
+               and save(f"/default/media/sort/id/{second_shared}", {"direction": "up"})["ok"] and shared().startswith(f"{parent} download Geteilt-B.pdf Geteilt B.pdf {user_id},{parent} download Geteilt-A.pdf Geteilt A1"),
+               "The child cannot change the shared media: " + shared())
+        # The owner's users see the child's uploads among the item's media.
+        owner_session = subprocess.run([*php, "-r", session_script.replace("'clientid' => (int)$user['clientid']", f"'clientid' => {parent}").removeprefix("<?php\n")], cwd=root, text=True, capture_output=True, timeout=60)
+        verify(owner_session.returncode == 0, owner_session.stderr or "Unable to create the owner's session")
+        as_owner = {"Cookie": "PHPSESSID=" + json.loads(owner_session.stdout)["session_id"]}
+        status, body, _ = fetch(f"/items/item/edit/id/{shared_item}", cookie=False, headers=as_owner)
+        verify(status == 200 and f'href="/media/{parent_folder}/downloads/Geteilt-A.pdf"' in body.decode() and fetch(f"/media/{parent_folder}/downloads/Geteilt-B.pdf", cookie=False, headers=as_owner)[:2] == (200, pdf),
+               f"The owner does not see the child's uploads: HTTP {status}")
+        before = shared()
+        sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
+        sql("""UPDATE permission SET items = '{"item":["view"]}'""")
+        try:
+            upload(shared_upload, shared_fields, "Nur lesen.pdf", pdf)
+            viewer = [save("/media/edit", {"id": str(first_shared), "title": "Nur lesen", "description": "", "target": "", "ordering": "1"})["ok"],
+                      save(f"/default/media/sort/id/{first_shared}", {"direction": "up"})["ok"],
+                      fetch(f"/media/delete/id/{first_shared}/path/downloads", "POST", b"", headers={"X-DEWAWI-CSRF": csrf_token, "X-Requested-With": "XMLHttpRequest"})[0]]
+        finally:
+            sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
+            sql("DROP TABLE permission_backup")
+        verify(viewer == [False, False, 403] and shared() == before and not (root / "media" / parent_folder / "downloads/Nur-lesen.pdf").exists(), f"A child with the view permission changed the shared media: {viewer} {shared()}")
+        deleted = json.loads(request(f"/media/delete/id/{second_shared}/path/downloads", {}, ajax=True))
+        verify(deleted["ok"] and not (root / "media" / parent_folder / "downloads/Geteilt-B.pdf").exists() and "Geteilt-B.pdf" not in shared(), "The child cannot delete a shared download")
+    finally:
+        sql(f"UPDATE client SET parentid = 0 WHERE id = {client_id}")
+    # Without the parent the same tenant is a foreign one: the shared item's media, files and thumbnail stay out of reach.
+    before = shared()
+    upload(shared_upload, shared_fields, "Fremd.pdf", pdf)
+    foreign = [save("/media/edit", {"id": str(first_shared), "title": "Fremd", "description": "", "target": "", "ordering": "1"})["ok"],
+               save(f"/default/media/sort/id/{first_shared}", {"direction": "down"})["ok"],
+               fetch(f"/media/delete/id/{first_shared}/path/downloads", "POST", b"", headers={"X-DEWAWI-CSRF": csrf_token, "X-Requested-With": "XMLHttpRequest"})[0],
+               fetch(f"/media/{parent_folder}/downloads/Geteilt-A.pdf")[0], fetch(f"/media/{parent_folder}/images/Geteilt.png")[0], fetch(f"/cache/thumbs/media/{parent_folder}/images/Geteilt.png")[0]]
+    verify(foreign == [False, False, 403, 404, 404, 404] and shared() == before and not (root / "media" / folder / "downloads/Fremd.pdf").exists(), f"Another tenant reached the shared media: {foreign} {shared()}")
     checks += 1
 
     # A brand or series still used by an item stays; an unused brand can be deleted.

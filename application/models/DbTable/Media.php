@@ -86,7 +86,7 @@ class Application_Model_DbTable_Media extends DEEC_Model_DbTable_Entity
 
 	public function addMedia($data)
 	{
-		$data['clientid'] = $this->_client['id'];
+		$data['clientid'] = $this->getClientId();
 		$data['created'] = $this->_date;
 		$data['createdby'] = $this->_user['id'];
 		$this->insert($data);
