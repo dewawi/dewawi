@@ -18,6 +18,7 @@ spl_autoload_register(static function(string $class): void {
 	if ($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) require_once $path;
 });
 require_once $root . '/library/DEEC/Site/Context.php';
+require_once $root . '/application/modules/items/services/ProductCodes.php';
 Zend_Registry::set('Zend_Locale', new Zend_Locale('de_DE'));
 
 $checks = 0;

@@ -16,6 +16,7 @@ spl_autoload_register(static function(string $class): void {
 });
 
 require_once $root . '/library/DEEC/Site/Context.php';
+require_once $root . '/application/modules/items/services/ProductCodes.php';
 require_once $root . '/application/modules/shops/views/helpers/SiteMetadata.php';
 
 $checks = 0;
