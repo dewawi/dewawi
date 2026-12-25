@@ -21,7 +21,7 @@ class Application_Model_DbTable_Language extends DEEC_Model_DbTable_Entity
 	public function getPrimaryLanguage()
 	{
 		$where = array();
-		$where[] = $this->getAdapter()->quoteInto('clientid = ?', $this->_client['id']);
+		$where[] = $this->getAdapter()->quoteInto('clientid = ?', $this->_clientId ?? $this->_client['id']);
 		$where[] = $this->getAdapter()->quoteInto('deleted = ?', 0);
 		$data = $this->fetchRow($where, 'ordering');
 		if(!$data) {
@@ -33,7 +33,7 @@ class Application_Model_DbTable_Language extends DEEC_Model_DbTable_Entity
 	public function getLanguages()
 	{
 		$where = array();
-		$where[] = $this->getAdapter()->quoteInto('clientid = ?', $this->_client['id']);
+		$where[] = $this->getAdapter()->quoteInto('clientid = ?', $this->_clientId ?? $this->_client['id']);
 		$where[] = $this->getAdapter()->quoteInto('deleted = ?', 0);
 		$data = $this->fetchAll($where);
 

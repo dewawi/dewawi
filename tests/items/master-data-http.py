@@ -567,6 +567,18 @@ try:
         thumb.write_bytes(png)
         verify(fetch(f"/media/{parent_folder}/images/Geteilt.png")[:2] == (200, png) and fetch(f"/cache/thumbs/media/{parent_folder}/images/Geteilt.png")[:2] == (200, png), "The child cannot read the shared picture")
         first_shared, second_shared = (int(value) for value in sql(f"SELECT id FROM media WHERE parentid = {shared_item} AND type = 'download' ORDER BY id").split())
+        # A shared download takes the owner's languages, offered and kept alike; a language only the child has is refused.
+        sql(f"INSERT INTO language (code, name, ordering, clientid) VALUES ('it_IT', 'Italiano', 1, {parent}), ('nl_NL', 'Nederlands', 9, {client_id})")
+        page = request(f"/items/item/edit/id/{shared_item}")
+        stated_shared = {"id": str(first_shared), "title": "Geteilt A", "description": "", "target": "", "ordering": "1", "doctype": "", "revision": "", "validfrom": "", "validuntil": ""}
+        verify('<option value="it_IT">Italiano</option>' in page and 'value="nl_NL"' not in page and save("/media/edit", dict(stated_shared, language="it_IT"))["ok"]
+               and not save("/media/edit", dict(stated_shared, language="nl_NL"))["ok"] and sql(f"SELECT language FROM media WHERE id = {first_shared}") == "it_IT",
+               "A shared download does not take the owner's languages: " + sql(f"SELECT IFNULL(language, '-') FROM media WHERE id = {first_shared}"))
+        # Other readers of the languages keep the tenant of their module: a new quote of the child takes the child's first language.
+        request("/sales/quote/add", {}, expected=302)
+        verify(sql(f"SELECT language FROM quote WHERE clientid = {client_id} ORDER BY id DESC LIMIT 1") == sql(f"SELECT code FROM language WHERE clientid = {client_id} AND deleted = 0 ORDER BY ordering LIMIT 1") != "it_IT",
+               "A new quote does not take its own tenant's first language: " + sql(f"SELECT IFNULL(language, '-') FROM quote WHERE clientid = {client_id} ORDER BY id DESC LIMIT 1"))
+        sql(f"DELETE FROM language WHERE code IN ('it_IT', 'nl_NL') AND clientid IN ({parent}, {client_id})")
         verify(save("/media/edit", {"id": str(first_shared), "title": "Geteilt A1", "description": "", "target": "", "ordering": "1"})["ok"]
                and save(f"/default/media/sort/id/{second_shared}", {"direction": "up"})["ok"] and shared().startswith(f"{parent} download Geteilt-B.pdf Geteilt B.pdf {user_id},{parent} download Geteilt-A.pdf Geteilt A1"),
                "The child cannot change the shared media: " + shared())
