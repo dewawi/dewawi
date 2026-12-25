@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 – 25.12.2026
 
-Entwicklung für **1.3.0** auf der gemeinsamen Linie: Fehlerbehebungen, Optimierungen, Verbesserungen und
-neue Funktionen seit 1.2.2. Noch nicht veröffentlicht; der Migrationsübergang `1.2.2-1.3.0` ist mit seiner
-ersten Migration eröffnet.
+Release der gemeinsamen Entwicklungslinie (Tag `1.3.0`): Fehlerbehebungen, Sicherheitskorrekturen,
+Verbesserungen und neue Funktionen seit 1.2.2, darunter der E-Mail-Posteingang, Artikelbeziehungen, das Lagerbuch
+mit Umlagerung und Inventur sowie Produktdaten-Import und -Export. Vier SQL-Migrationen `1.2.2-1.3.0/001`–`004`
+legen nur eine neue Tabelle und leere Spalten an. Veröffentlicht als Quellcodearchiv des Tags mit dem konsolidierten
+Update `update-1.2.2-1.3.0.sql`; die Quellen tragen die Versionsangabe 1.3.0 und die Snapshot-Referenz. Upgrade
+Schritt für Schritt: [docs/upgrade-1.3.0.md](docs/upgrade-1.3.0.md); Release-Notizen:
+[docs/release-1.3.0.md](docs/release-1.3.0.md).
 
 ### Neue Funktionen
 
@@ -416,6 +420,19 @@ Vier Migrationen im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations
   etwa ein Export mit einem Teilprofil ([docs/bergcold-attributes.md](docs/bergcold-attributes.md)).
 - Skripte, die das CSV-Importformular mit Anmeldung nachbilden, sind keine unterstützte Schnittstelle: Ein solcher
   Aufruf erzeugt nur noch eine Vorschau und speichert nichts. <!-- betrieb -->
+
+### Bekannte Einschränkungen
+
+- Es gelten die Einschränkungen von 1.2.2 und früher (siehe unten), soweit oben nicht behoben.
+- E-Mail-Posteingang auf dem Smartphone: Bei 390 px Breite beginnt die erste Nachricht erst nach Kopf, Ansichten,
+  Filtern und Suche, etwa auf Höhe einer Bildschirmlänge.
+- E-Mail-Ordner: Hat ein Postfach mehr als 1.000 Ordner, werden die Ordner nach Nummer 1.000 nicht abgerufen und
+  nicht als Verschiebeziel angeboten; dabei wird nichts fälschlich entfernt.
+- Lagerbuch: Ein unbekanntes Ziellager bei einer Umlagerung und das Löschen einer Buchung, für die der Bestand
+  nicht reicht, zeigen nur eine allgemeine Meldung statt des Grundes; gebucht oder gelöscht wird dabei nichts.
+- Inventur: Die Brotkrume der Inventurseite zeigt „Neu“.
+- eBay-Artikeldatei: Die Zeilen enden nach der letzten belegten Spalte und sind daher kürzer als die Kopfzeile;
+  die Werte stehen in den richtigen Spalten, ob eBay solche Zeilen annimmt, ist nicht bestätigt.
 
 ## 1.2.2 – 23.12.2026
 

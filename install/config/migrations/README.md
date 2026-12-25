@@ -208,8 +208,11 @@ browser where the update page allows it. It contains:
   index: the file stays when the message is deleted; only users who may read the message see where it
   came from. It changes no data.
 
-The 1.2.2 → 1.3.0 transition is in development (no snapshot or bundle before its release). It
-contains:
+The 1.2.2 → 1.3.0 transition of release 1.3.0: its tag carries the snapshot reference, and the
+consolidated update `update-1.2.2-1.3.0.sql` was published with it
+([release notes](../../../docs/release-1.3.0.md)). Because `001` and `002` rebuild `mailmessage`, a
+plan with them runs through the terminal command; `003` and `004` alone usually run on the update
+page. It contains:
 
 - `001` counts the files of an email apart from the images its text embeds (logos, signature pictures):
   `mailmessage.filecount`, NULL until determined, and the mail worker's cursor `mailworker.filecursor`.
