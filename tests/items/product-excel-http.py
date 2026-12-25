@@ -272,6 +272,31 @@ def run(socket_path):
         assert result['preview']['unchangedItems'] == reviewed['newItems'] + reviewed['changedItems'] + reviewed['unchangedItems'] and not result['preview']['removedAttributes'] and not result['preview']['removedOptions'], result
         result = post({'import_csrf': token, 'step': 'cancel'})
         checks += 3
+        # Lists of the file's items without a row on their sheet stay; only "Replace, also empty lists", chosen in the
+        # preview, empties them, and the mode posted with a confirmation changes nothing.
+        api = '/item?format=excel&locale=de_DE'
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'empty.xlsx', (work / 'http-empty.xlsx').read_bytes())])
+        markup = html.unescape(result['html'])
+        reviewed = result['preview']
+        options = reviewed['emptiedOptions']
+        assert [reviewed[k] for k in ('emptiedAttributes', 'emptiedAttributesLists', 'emptiedAttributesSkus', 'emptiedOptionsLists', 'emptiedOptionsSkus')] == [1, 1, ['000123'], 1, ['000123']] and options > 0, reviewed
+        assert 'name="modes[attributes]" value="clear">' in markup and 'name="modes[options]" value="clear">' in markup and f'Ohne Zeile in der Datei, bleiben erhalten: {options} · betroffene Artikel: 1 (000123).' in markup and 'ITEMS_' not in markup, markup
+        result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation'], 'modes[attributes]': 'clear', 'modes[options]': 'clear'})
+        assert result['workbookResult'] == reviewed and not result['error'], result
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'empty.xlsx', (work / 'http-empty.xlsx').read_bytes())])
+        assert result['preview']['emptiedAttributesLists'] == 1 and result['preview']['emptiedOptionsLists'] == 1, result
+        result = post({'import_csrf': token, 'step': 'preview', 'mapping[item]': 'Artikel', 'mapping[attribute]': 'Attribute', 'mapping[option]': 'Optionen', 'modes[attributes]': 'clear', 'modes[options]': 'clear'})
+        markup = html.unescape(result['html'])
+        assert result['modes']['attributes'] == 'clear' and result['modes']['options'] == 'clear' and result['preview']['removedAttributes'] == 1 and result['preview']['removedOptions'] == options, result
+        assert 'name="modes[options]" value="clear" checked' in markup and f'Ohne Zeile in der Datei, werden geleert (historisch erhalten): {options} · betroffene Artikel: 1 (000123).' in markup and 'Nicht in der Datei' not in markup and 'ITEMS_' not in markup, markup
+        result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation']})
+        assert result['workbookResult']['removedAttributes'] == 1 and result['workbookResult']['removedOptions'] == options and not result['error'], result
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'empty.xlsx', (work / 'http-empty.xlsx').read_bytes())])
+        assert not result['preview']['emptiedAttributesLists'] and not result['preview']['emptiedOptionsLists'] and 'value="clear"' not in result['html'], result
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'modes.xlsx', (work / 'http-workbook.xlsx').read_bytes())])
+        result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation']})
+        assert result['workbookResult'] and not result['error'], result
+        checks += 4
         print(f'PASS: {checks} real Excel multipart, preview, confirmation, mapping, cancellation, CSRF and replay checks')
         chromium = shutil.which('chromium')
         if not chromium:
@@ -281,6 +306,10 @@ def run(socket_path):
             for locale in ('de_DE', 'en_US'):
                 with tempfile.TemporaryDirectory(prefix='dewawi-excel-chromium-') as profile:
                     result = subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', f'--user-data-dir={profile}', f'--window-size={max(width + 40, 600)},900', '--virtual-time-budget=12000', '--dump-dom', f'{base}/browser?width={width}&locale={locale}'], capture_output=True, text=True, timeout=40)
+                    if os.environ.get('DEWAWI_EXCEL_SHOTS'):
+                        # Optional image of the list modes after the last step, for the visual check at 390/1280px.
+                        shot = Path(os.environ['DEWAWI_EXCEL_SHOTS']) / f'excel-modes-{width}-{locale}.png'
+                        subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', f'--user-data-dir={profile}', f'--window-size={max(width + 40, 600)},900', '--virtual-time-budget=12000', f'--screenshot={shot}', f'{base}/browser?width={width}&locale={locale}&shot=1'], capture_output=True, timeout=40)
                 matches = re.findall(r'<pre id="metrics">(.*?)</pre>', result.stdout, re.S)
                 assert result.returncode == 0 and matches and matches[-1], result.stderr
                 metrics = json.loads(html.unescape(matches[-1]))

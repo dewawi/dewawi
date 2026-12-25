@@ -112,7 +112,8 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 
 	public function previewImport(array $options, string $mode = 'replace'): array
 	{
-		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => count($options), 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => []];
+		// 'emptied' lists the items given an empty list whose stored options are removed.
+		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => count($options), 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => [], 'emptied' => []];
 		$columns = Items_Service_CsvImport::columns($this->getAdapter(), 'itemopt');
 		foreach(Items_Service_CsvImport::stored($options, fn(array $ids): array => $this->importStored($ids)) as $itemId => [$rows, $lists]) {
 			$plan = $this->importPlan($itemId, $rows, $mode, $lists);
@@ -124,6 +125,7 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 			}
 			$result['removed'] += count($plan['removed']);
 			if($plan['removed']) $result['removedLists']++;
+			if(!$rows && $itemId > 0 && $plan['removed']) $result['emptied'][] = $itemId;
 			$result['removedGroups'] += count($plan['removedSets']);
 			$result['retained'] += count($plan['retained']);
 			if($plan['retained']) {

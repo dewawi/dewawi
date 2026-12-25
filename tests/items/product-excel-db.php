@@ -129,6 +129,44 @@ checkImport(count($mediaDb->getMediaByContext('items', 'item', $id, 'image')) ==
 $preview = $import->process($empty, $map);
 $import->process($empty, $map, $preview['fingerprint']);
 checkImport(count($optionDb->getPositions($id)) === 2 && count($attributeDb->getPositions($id)) === 1, 'Empty worksheets unexpectedly cleared lists');
+// L8: the lists of the file's items without a row on a list's sheet stay unless 'clear' is chosen for the list in the
+// preview; the preview names them and writes nothing, its fingerprint binds the choice, and the emptied rows stay as history.
+$listed = ['attributes' => 'replace', 'options' => 'replace'];
+$emptyModes = ['attributes' => 'clear', 'options' => 'clear'];
+$preview = $import->process($empty, $map, null, [], false, $listed);
+$emptiedOf = static fn(array $summary): array => array_intersect_key($summary, array_flip(['emptiedAttributes', 'emptiedAttributesLists', 'emptiedAttributesSkus', 'emptiedOptions', 'emptiedOptionsLists', 'emptiedOptionsSkus', 'removedAttributes', 'removedOptions']));
+checkImport($emptiedOf($preview['summary']) === ['removedAttributes' => 0, 'removedOptions' => 0, 'emptiedAttributes' => 1, 'emptiedAttributesLists' => 1, 'emptiedAttributesSkus' => ['000123'], 'emptiedOptions' => 2, 'emptiedOptionsLists' => 1, 'emptiedOptionsSkus' => ['000123']], 'Unlisted lists not previewed: '.json_encode($emptiedOf($preview['summary'])));
+$replaced = $preview['fingerprint'];
+$before = productSnapshot(); $writes = $adapter->writes;
+$preview = $import->process($empty, $map, null, [], false, $emptyModes);
+checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'clear', 'options' => 'clear', 'images' => 'add', 'downloads' => 'add']
+	&& $preview['summary']['removedAttributes'] === 1 && $preview['summary']['removedAttributeLists'] === 1 && $preview['summary']['removedOptions'] === 2 && $preview['summary']['removedOptionLists'] === 1, 'Emptying preview wrote data or miscounted: '.json_encode($preview['summary']));
+try { $import->process($empty, $map, $replaced, [], false, $emptyModes); throw new RuntimeException('Accepted a replace preview for emptying'); }
+catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before, 'Emptying without its own preview: '.$e->getMessage()); }
+$storedIds = [array_column($attributeDb->getPositions($id)->toArray(), 'id'), array_column($optionDb->getPositions($id)->toArray(), 'id')];
+$item = $adapter->fetchRow('SELECT title, price, description FROM item WHERE id = ?', [$id]);
+$import->process($empty, $map, $preview['fingerprint'], [], false, $emptyModes);
+checkImport(count($attributeDb->getPositions($id)) === 0 && count($optionDb->getPositions($id)) === 0 && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE deleted = 1 AND id IN ('.implode(',', $storedIds[0]).')') === 1, 'Emptying did not empty the lists: '.json_encode([count($attributeDb->getPositions($id)), count($optionDb->getPositions($id))]));
+// Placeholders of the item resolve against its values after the import: an emptied attribute no longer fills them, which
+// the preview lists as a change of the item.
+$item['title'] = 'Gerät #Nennleistung# 000123';
+checkImport($adapter->fetchRow('SELECT title, price, description FROM item WHERE id = ?', [$id]) === $item && $preview['summary']['changedItems'] === 1
+	&& in_array(['000123', 'title', 'Gerät #Nennleistung# 000123'], array_map(static fn(array $change): array => [$change['sku'], $change['field'], $change['new']], $preview['changes']['other']), true), 'Emptying changed the item unannounced: '.json_encode([$adapter->fetchRow('SELECT title FROM item WHERE id = ?', [$id]), $preview['changes']['other']]));
+$preview = $import->process($empty, $map, null, [], false, $emptyModes);
+checkImport($preview['summary']['emptiedAttributesLists'] === 0 && $preview['summary']['emptiedOptionsLists'] === 0 && $preview['summary']['removedAttributes'] === 0, 'Emptied lists previewed again: '.json_encode($emptiedOf($preview['summary'])));
+// A listed item's list is replaced, not emptied; only the unlisted options sheet empties.
+[$book, $mapping] = workbookFixture();
+$preview = $import->process($book, $mapping);
+$import->process($book, $mapping, $preview['fingerprint']);
+[$partial, $map] = workbookFixture(static function($book) { $book->getSheet(2)->removeRow(2, 2); });
+$preview = $import->process($partial, $map, null, [], false, $emptyModes);
+checkImport($preview['summary']['emptiedAttributesLists'] === 0 && $preview['summary']['emptiedOptionsLists'] === 1 && $preview['summary']['removedAttributes'] === 0 && $preview['summary']['removedOptions'] === 2, 'Listed attributes emptied: '.json_encode($emptiedOf($preview['summary'])));
+$import->process($partial, $map, $preview['fingerprint'], [], false, $emptyModes);
+checkImport(count($attributeDb->getPositions($id)) === 1 && count($optionDb->getPositions($id)) === 0, 'Partial emptying changed the listed attributes');
+checkImport(Items_Service_WorkbookImport::modes(['attributes' => 'clear', 'options' => 'bogus', 'images' => 'clear', 'downloads' => 'clear']) === ['attributes' => 'clear', 'options' => 'add', 'images' => 'add', 'downloads' => 'add'], 'Emptying accepted for media lists');
+$preview = $import->process($book, $mapping);
+$import->process($book, $mapping, $preview['fingerprint']);
+checkImport(count($optionDb->getPositions($id)) === 2 && count($attributeDb->getPositions($id)) === 1, 'Lists not restored after emptying');
 
 // Complete follow-up workbooks with technical features: replaced lists drop removed options, renamed ones keep their ID and
 // features, a missing column keeps them, an empty cell clears them, and invalid lists are rejected per sheet, row and field.
@@ -810,6 +848,8 @@ excelFixture(dirname($socket).'/http-errors.xlsx', 'Xlsx', static function($book
 excelFixture(dirname($socket).'/http-rounding.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', '=10+0.123456'); });
 // Item sheet only, with an empty price cell of the existing item: the stored price is kept unless clearing is chosen.
 excelFixture(dirname($socket).'/http-keep.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', null); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
+// Header-only attribute and option sheets: the lists of the existing item may be emptied in the preview (L8).
+excelFixture(dirname($socket).'/http-empty.xlsx', 'Xlsx', static function($book) { $book->getSheet(1)->removeRow(2); $book->getSheet(2)->removeRow(2, 2); });
 // A price of 0 is a striking price change of the preview.
 excelFixture(dirname($socket).'/http-deviation.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'price'], null, 'A3')->fromArray(['000123', '0'], null, 'A4')->removeColumn('C', 4); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // The item is on the website of the CSV tests' shop; clearing its shop category takes its address off the website.

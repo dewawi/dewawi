@@ -25,6 +25,10 @@ ersten Migration.
   Über der Liste stehen die Hinweise je Regel mit ihrer Anzahl, jede Zeile nennt ihren Grund. Hinweise ändern und
   sperren nichts; Sammelbearbeitung und Export arbeiten auf denselben Treffern
   ([docs/product-data/README.md](docs/product-data/README.md)).
+- Produktdaten-Import: Für Attribute und Optionen bietet die Vorschau *Ersetzen, auch leere Listen* an. Damit leert
+  der Import die Liste jedes vorhandenen Artikels der Datei, der auf dem Blatt keine Zeile hat; die Vorschau nennt
+  Anzahl und Artikelnummern vorher. Ohne diese Wahl bleiben solche Listen wie bisher unverändert
+  ([docs/product-data/README.md](docs/product-data/README.md)).
 
 ### Verbesserungen
 

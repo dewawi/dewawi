@@ -54,6 +54,10 @@ Veröffentlicht ist 1.3.0; was 1.2.2 noch anders machte, steht am Ende von Absch
   - Die Vorschau nennt die erhaltenen Einträge und bietet je Liste *Ersetzen* an. Dann erhält jeder genannte Artikel
     genau die gelieferte Liste (ohne die Spalten, die das Blatt nicht enthält). Nicht aufgeführte Einträge werden
     historisiert bzw. ausgeblendet; Dateien bleiben erhalten.
+  - Hat ein vorhandener Artikel des Blatts „Artikel“ auf dem Blatt „Attribute“ oder „Optionen“ keine Zeile, bleibt
+    seine Liste unverändert. Nur *Ersetzen, auch leere Listen*, in der Vorschau gewählt, leert sie; die Vorschau nennt
+    Anzahl und Artikelnummern. Eine Zelle oder ein Sonderwert leert keine Liste. Interne Auswahlmerkmale bleiben wie
+    beim *Ersetzen* erhalten, wenn die Datei keine nennt.
   - Artikel, die in der Datei fehlen, bleiben unverändert und werden nie gelöscht.
 - **Dateien:**
   - Bild- und Downloaddateien müssen vorher im Medienordner des Mandanten liegen. Der Import prüft sie und lädt nie
@@ -403,14 +407,13 @@ gegen Feldreferenz und Vorlagen; berichtet werden nur zusammengefasste Ergebniss
 
 ## 5. Lückenliste
 
-Aufwand in Personentagen (PT) inklusive Tests, grob. Die folgenden Lücken sind offen. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte), L16 (Medienmetadaten beim Ersetzen der Liste), L17 (Artikel-Downloads im Shop) sowie mit PD-01 Paket A L7 (CSV ohne Vorschau), L11 (Zählung des Attributimports) und L18 (unbekannte CSV-Spalten) sowie mit Paket C L1 (Marke und Baureihe per Name) und mit Paket D L3 (Export im Vorlagenformat) und L5 (Formelschutz-Umkehr und CSV ohne Escape-Zeichen) sind in 1.3.0 behoben und entfallen.
+Aufwand in Personentagen (PT) inklusive Tests, grob. Die folgenden Lücken sind offen. L10 (Exportliste „Artikel“: Formelschutz, RFC 4180 und Bestandsspalte), L16 (Medienmetadaten beim Ersetzen der Liste), L17 (Artikel-Downloads im Shop) sowie mit PD-01 Paket A L7 (CSV ohne Vorschau), L11 (Zählung des Attributimports) und L18 (unbekannte CSV-Spalten) sowie mit Paket C L1 (Marke und Baureihe per Name) und mit Paket D L3 (Export im Vorlagenformat) und L5 (Formelschutz-Umkehr und CSV ohne Escape-Zeichen) sind in 1.3.0 behoben und entfallen. L8 (Leeren einer ganzen Attribut- oder Optionsliste) ist für 1.3.1 behoben: *Ersetzen, auch leere Listen* in der Vorschau (Abschnitt 2).
 
 | Nr | Lücke | Wirkung | Aufwand | Priorität | Abhängigkeit | Vorschlag |
 |---|---|---|---|---|---|---|
 | L2 | Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil) | ausgelaufene Artikel ohne Verweis auf Nachfolger | 2–3 PT | hoch | ART (`itemrelation` seit 1.3.0, ohne Schema) | Blatt `relations` ([Vorschlag](templates/proposal/relations.csv)), Liste je `sku` und Art ersetzen; Ersatz nur nach Freigabe durch eine Person, „ähnlich“ nie importieren |
 | L4 | Medien nur als nummerierte Spalten; eine leere `imageurl`-Zelle leert die Bildliste | Datenverlust bei unvollständigen Dateien | 2 PT | mittel | DAT, Entscheidung (Koordination) | eigene Liste `media` ([Vorschlag](templates/proposal/media.csv)); leere Zelle ohne Wirkung, Leeren nur ausdrücklich |
 | L6 | Unterlagen (Datenblatt, Anleitung …) nicht zuordenbar | Dokumente nur von Hand je Artikel | 2–3 PT | mittel | DAT | Liste `documents` ([Vorschlag](templates/proposal/documents.csv)) ordnet vorhandene Unterlagen zu; nie öffentliche URLs, Dateien nie aus dem Import |
-| L8 | Kein bewusstes Leeren einer ganzen Liste | Felder lassen sich in der Vorschau leeren (B); eine ganze Attribut-/Optionsliste nicht | 1 PT | mittel | Entscheidung (Nutzer) | `import_action=clear` je Liste |
 | L9 | Vorschau zeigt Slug- und Weiterleitungsänderungen nicht | Shop-Adresse ändert sich unerwartet | 1 PT | niedrig | SHOP | Änderung der Shopkategorie in der Vorschau mit alter und neuer Adresse |
 | L12 | Platzhalter im CSV-Ablauf erst nach dem Attributimport | zweiter Artikelimport nötig | 0,5 PT | niedrig | – | dokumentiert (Abschnitt 2); optional Hinweis im Ergebnis |
 | L13 | Mehrsprachigkeit | Texte nur je Website/Artikel | offen | mittel | W-02, Schema | nach `docs/site-languages.md` |

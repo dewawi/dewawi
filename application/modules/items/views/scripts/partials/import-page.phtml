@@ -46,11 +46,12 @@ endif;
 <?php $summary = $this->workbookPreview ?: $this->workbookResult; if($summary): $mapping = (array)$this->mapping;
 // Zero counts are shown only for the main counts of the imported areas.
 $always = array_merge(($mapping['attribute'] ?? '') !== '' ? ['attributes'] : [], ($mapping['option'] ?? '') !== '' ? ['options'] : []);
-// The item counts form one compact line; the other counts follow as a list.
+// The item counts form one compact line; the other counts follow as a list. The lists that may be emptied are named with
+// their choice below, and the removals of an emptying preview count them.
 $badges = ($mapping['item'] ?? '') !== '' ? ['newItems' => 'created', 'changedItems' => 'info', 'unchangedItems' => 'default'] : []; ?>
 <?php if($badges): ?><p><?php foreach($badges as $key => $tone): ?><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo (int)$summary[$key].' '.$this->translate('ITEMS_IMPORT_COUNT_'.$key); ?></span> <?php endforeach; ?></p><?php endif; ?>
 <dl class="form">
-<?php foreach($summary as $key => $count): if(isset($badges[$key]) || (!$count && !in_array($key, $always, true))) continue; ?>
+<?php foreach($summary as $key => $count): if(isset($badges[$key]) || str_starts_with($key, 'emptied') || (!$count && !in_array($key, $always, true))) continue; ?>
 	<dt><?php echo $this->translate('ITEMS_EXCEL_COUNT_'.$key); ?></dt><dd><?php echo (int)$count; ?></dd>
 <?php endforeach; ?>
 </dl>
@@ -91,15 +92,25 @@ $badges = ($mapping['item'] ?? '') !== '' ? ['newItems' => 'created', 'changedIt
 	// label of the item page; a field without one shows the field itself.
 	$labels = array_filter(array_map(fn(array $element): string => $element['label'] ?? '', (new Items_Form_Item())->getElements()));
 	$fieldName = fn(string $field): string => in_array($field, Items_Service_WorkbookImport::FINANCIAL, true) || isset(Items_Model_DbTable_Item::IMPORT_REFERENCES[$field]) ? $this->translate('ITEMS_EXCEL_FIELD_'.$field).' ('.$field.')' : (isset($labels[$field]) ? $this->translate($labels[$field]).' ('.$field.')' : $field);
-	// Lists in the file are added to unless replacing was chosen; the counts are those of the shown preview.
+	// Lists in the file are added to unless replacing was chosen; the counts are those of the shown preview. Attributes and
+	// options also offer to empty the lists of the file's items that have no row on their sheet, when there are any.
 	$lists = ['attributes' => ['attributeLists', 'retainedAttributes', 'retainedAttributeLists', 'removedAttributes', 'removedAttributeLists'], 'options' => ['optionLists', 'retainedOptions', 'retainedOptionLists', 'removedOptions', 'removedOptionLists'], 'images' => ['imageLists', 'retainedImages', 'retainedImageLists', 'removedImages', 'removedImageLists'], 'downloads' => ['downloadLists', 'retainedDownloads', 'retainedDownloadLists', 'removedDownloads', 'removedDownloadLists']];
-	foreach($lists as $list => [$count, $kept, $keptLists, $removed, $removedLists]): if(!($summary[$count] ?? 0)) continue; $mode = $modes[$list] ?? 'add'; ?>
+	foreach($lists as $list => [$count, $kept, $keptLists, $removed, $removedLists]):
+		$mode = $modes[$list] ?? 'add'; $emptied = 'emptied'.ucfirst($list); $empty = (int)($summary[$emptied.'Lists'] ?? 0);
+		if(!($summary[$count] ?? 0) && !$empty) continue;
+		// The removal counts of 'clear' include the emptied lists, which are named on their own.
+		$cleared = $mode === 'clear' ? [(int)$summary[$emptied], $empty] : [0, 0]; ?>
 	<fieldset class="dw-import-mode">
 		<legend><?php echo $this->translate('ITEMS_IMPORT_MODE_'.$list); ?></legend>
-		<?php foreach(['add', 'replace'] as $value): ?>
+		<?php foreach(array_merge(['add', 'replace'], $empty ? ['clear'] : []) as $value): ?>
 		<label><input type="radio" name="modes[<?php echo $list; ?>]" value="<?php echo $value; ?>"<?php if($mode === $value) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_IMPORT_MODE_'.$value); ?></label>
 		<?php endforeach; ?>
-		<p><small><?php if($mode === 'add'): echo $this->translate('ITEMS_IMPORT_MODE_ADD_HINT', [(int)$summary[$kept], (int)$summary[$keptLists]]); if($summary[$kept] && in_array($list, ['attributes', 'options'], true)): ?> <a href="#import-retained"><?php echo $this->translate('ITEMS_IMPORT_RETAINED_SHOW'); ?></a><?php endif; else: echo $this->translate('ITEMS_IMPORT_MODE_REPLACE_HINT', [(int)$summary[$removed], (int)$summary[$removedLists]]); endif; ?></small></p>
+		<?php if(($summary[$count] ?? 0) > $cleared[1]): ?>
+		<p><small><?php if($mode === 'add'): echo $this->translate('ITEMS_IMPORT_MODE_ADD_HINT', [(int)$summary[$kept], (int)$summary[$keptLists]]); if($summary[$kept] && in_array($list, ['attributes', 'options'], true)): ?> <a href="#import-retained"><?php echo $this->translate('ITEMS_IMPORT_RETAINED_SHOW'); ?></a><?php endif; else: echo $this->translate('ITEMS_IMPORT_MODE_REPLACE_HINT', [(int)$summary[$removed] - $cleared[0], (int)$summary[$removedLists] - $cleared[1]]); endif; ?></small></p>
+		<?php endif; ?>
+		<?php if($empty): $skus = implode(', ', (array)$summary[$emptied.'Skus']).($empty > count((array)$summary[$emptied.'Skus']) ? ', …' : ''); ?>
+		<p><small><?php echo $this->escape($this->translate($mode === 'clear' ? 'ITEMS_IMPORT_MODE_CLEAR_HINT' : 'ITEMS_IMPORT_MODE_EMPTY_HINT', [(int)$summary[$emptied], $empty, $skus])); ?></small></p>
+		<?php endif; ?>
 		<?php if($mode !== 'add' && $list === 'attributes' && $summary[$kept]): // Only internal selection markers the file does not list stay. ?>
 		<p><small><?php echo $this->translate('ITEMS_IMPORT_INTERNAL_KEPT', [(int)$summary[$keptLists]]); ?> <a href="#import-retained"><?php echo $this->translate('ITEMS_IMPORT_RETAINED_SHOW'); ?></a></small></p>
 		<?php endif; ?>

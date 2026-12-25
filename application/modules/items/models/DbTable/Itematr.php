@@ -137,10 +137,11 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	}
 
 	// Counts for the import preview: unchanged lists, rows that keep their ID, removed rows and groups, stored rows the
-	// file does not list and that stay ('add'), and the names of the shared formulas that stay or are removed.
+	// file does not list and that stay ('add'), the names of the shared formulas that stay or are removed, and the IDs of
+	// the items given an empty list whose stored attributes are removed ('emptied').
 	public function previewImport(array $attributes, string $mode = 'replace', bool $keepInternal = false): array
 	{
-		$result = ['unchangedLists' => 0, 'kept' => 0, 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'changed' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => [], 'spelling' => [], 'formulas' => ['retained' => [], 'removed' => []]];
+		$result = ['unchangedLists' => 0, 'kept' => 0, 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'changed' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => [], 'spelling' => [], 'formulas' => ['retained' => [], 'removed' => []], 'emptied' => []];
 		$keepInternal = $keepInternal && !self::listsInternal($attributes);
 		foreach(Items_Service_CsvImport::stored($attributes, fn(array $ids): array => $this->importStored($ids)) as $itemId => [$itemRows, $lists]) {
 			$plan = $this->importPlan($itemId, $itemRows, $mode, $keepInternal, $lists);
@@ -150,6 +151,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			$result['changed'] += $plan['changed'];
 			$result['removed'] += count($plan['removed']) - $plan['changed'];
 			if(count($plan['removed']) > $plan['changed']) $result['removedLists']++;
+			if(!$itemRows && $itemId > 0 && $plan['removed']) $result['emptied'][] = $itemId;
 			$result['removedGroups'] += count($plan['removedSets']);
 			$result['retained'] += count($plan['retained']);
 			if($plan['retained']) $result['retainedLists']++;
@@ -182,7 +184,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	// Internal selection markers by title, trimmed and case-insensitive like the public filters.
 	private static function internal(string $title): bool { return in_array(mb_strtolower(trim($title), 'UTF-8'), array_map(static fn(string $internal): string => mb_strtolower($internal, 'UTF-8'), Items_Service_BergcoldAttributes::INTERNAL_TITLES), true); }
 
-	private static function listsInternal(array $attributes): bool
+	public static function listsInternal(array $attributes): bool
 	{
 		foreach($attributes as $itemRows) foreach($itemRows as $row) if(self::internal((string)$row['title'])) return true;
 		return false;

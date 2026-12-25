@@ -8,10 +8,14 @@ class Items_Service_WorkbookImport
 	const NEVER_CLEARED = ['sku', 'id', 'title', 'taxid', 'lifecycle', 'currency'];
 	// Lists an item import changes: 'add' adds and updates the listed entries and keeps the others, 'replace' replaces the list.
 	const MODES = ['attributes', 'options', 'images', 'downloads'];
+	// Lists that 'clear' empties as well: it replaces the listed lists like 'replace' and empties the stored list of each
+	// existing item of the item sheet that has no row on the list's sheet. List => sheet.
+	const EMPTIED = ['attributes' => 'attribute', 'options' => 'option'];
 	const FINANCIAL = ['price', 'cost', 'specialprice', 'taxid'];
 	// A price change of more than this percentage, or to 0, is listed first as a striking change (PD-03 E5).
 	const DEVIATION = 10;
 	const DETAILS = 500;
+	const EMPTIED_SKUS = 5;
 	// References shown by their name in the preview: field => [table, label column].
 	const REFERENCES = ['catid' => ['category', 'title'], 'shopcatid' => ['category', 'title'], 'shopid' => ['shop', 'title'], 'manufacturerid' => ['manufacturer', 'name'], 'brandid' => ['brand', 'name'], 'seriesid' => ['category', 'title'], 'uomid' => ['uom', 'title'], 'warehouseid' => ['warehouse', 'title']];
 	const TEXT = 80;
@@ -57,7 +61,8 @@ class Items_Service_WorkbookImport
 			}
 			[$identities, $ambiguous, $spaced] = $this->identities($rows);
 			$reliable = $mapping['item'] === '' || $sheets['item']['identities'];
-			$attributes = $items = $options = [];
+			$unlisted = $this->unlisted($rows, $sheets, $identities);
+			$attributes = $items = $options = $emptied = [];
 			$aborted = false;
 			try {
 				// Attributes: references must be planned in this import or exist in the effective tenant.
@@ -65,6 +70,9 @@ class Items_Service_WorkbookImport
 				if(isset($checks['attribute'])) {
 					$check = $this->references('attribute', $rows['attribute'], $identities, $ambiguous, $spaced, $reliable, $checks['attribute']);
 					$attributes = $this->attributes->prepareImport($check, $identities, $checks['attribute']['validation'], !$literal);
+					$emptied['attributes'] = $this->attributes->previewImport(array_fill_keys(array_keys($unlisted['attributes']), []), 'replace', !Items_Model_DbTable_Itematr::listsInternal($attributes));
+					// Emptied lists are planned like an empty list in the file, so that values of the item use none of them.
+					if($modes['attributes'] === 'clear') foreach($emptied['attributes']['emptied'] as $id) $attributes[$id] = [];
 					// Unreadable attribute identities could belong to any item, so all incoming attribute values are unreliable.
 					$attributeState = $sheets['attribute']['identities'] ? 'checked' : 'unknown';
 					foreach($rows['attribute'] as $row) if(isset($identities[$row['sku']]) && $checks['attribute']['validation']->rowFailed($row)) $unreliable[$identities[$row['sku']]['id']] = true;
@@ -91,7 +99,9 @@ class Items_Service_WorkbookImport
 						if(empty($row['_invalid']) && $this->dependent($row, ['sku'], $attributeState === 'unknown' || isset($unreliable[$identities[$row['parentsku']]['id'] ?? 0]))) $checks['option']['skipped']++;
 						else $check[] = $row;
 					}
-					$options = $this->options->prepareImport($check, $identities, $attributeValues, $checks['option']['validation'], $modes['options'], !$literal);
+					$options = $this->options->prepareImport($check, $identities, $attributeValues, $checks['option']['validation'], self::listMode($modes['options']), !$literal);
+					$emptied['options'] = $this->options->previewImport(array_fill_keys(array_keys($unlisted['options']), []), 'replace');
+					if($modes['options'] === 'clear') foreach($emptied['options']['emptied'] as $id) $options[$id] = [];
 				}
 			} catch(Items_Service_ImportValidation $e) {
 				// A resource limit stops all further checks; the remaining areas are reported as unchecked.
@@ -105,7 +115,7 @@ class Items_Service_WorkbookImport
 			$result = $report->report();
 			if($result['errorCount'] || !$result['complete']) throw $report;
 			$formulas = $retained = $similar = [];
-			$summary = $this->summary($items, $attributes, $options, $modes, $formulas, $retained, $similar);
+			$summary = $this->summary($items, $attributes, $options, $modes, $formulas, $retained, $similar, $emptied, $identities);
 			// Hash the normalized scope as well as the exact upload and the complete locked input state, row by row, so that no
 			// serialized copy of the whole import is held.
 			$context = hash_init('sha256');
@@ -117,8 +127,8 @@ class Items_Service_WorkbookImport
 				$this->items->saveImport($items, $rows['item'], $created, $modes);
 				$resolved = [];
 				foreach($identities as $item) if($item['id'] < 0) $resolved[$item['id']] = $created[$item['sku']];
-				$this->attributes->saveImport($attributes, $resolved, $modes['attributes'], true);
-				$this->options->saveImport($options, $resolved, $modes['options']);
+				$this->attributes->saveImport($attributes, $resolved, self::listMode($modes['attributes']), true);
+				$this->options->saveImport($options, $resolved, self::listMode($modes['options']));
 			}
 			$notices = [];
 			foreach($checks as $type => $check) foreach($check['validation']->notices()['notices'] as $notice) $notices[] = ['sheet' => $mapping[$type]] + $notice;
@@ -226,7 +236,8 @@ class Items_Service_WorkbookImport
 
 	// $retained lists per item the stored attribute and option titles that 'add' keeps because the file does not list them,
 	// $similar the new attribute titles that differ from a stored one of their group only in case or spacing.
-	private function summary(array $items, array $attributes, array $options, array $modes, array &$formulas, array &$retained, array &$similar): array
+	// $emptied holds per list the preview of emptying the stored lists of the items without a row on its sheet.
+	private function summary(array $items, array $attributes, array $options, array $modes, array &$formulas, array &$retained, array &$similar, array $emptied, array $identities): array
 	{
 		$result = ['newItems' => 0, 'changedItems' => 0, 'unchangedItems' => 0, 'attributes' => array_sum(array_map('count', $attributes)), 'options' => array_sum(array_map('count', $options)), 'attributeLists' => count($attributes), 'unchangedAttributeLists' => 0, 'optionLists' => count($options), 'unchangedOptions' => 0, 'changedAttributes' => 0, 'removedAttributes' => 0, 'removedAttributeLists' => 0, 'removedAttributeGroups' => 0, 'retainedAttributes' => 0, 'retainedAttributeLists' => 0, 'removedOptions' => 0, 'removedOptionLists' => 0, 'removedOptionGroups' => 0, 'retainedOptions' => 0, 'retainedOptionLists' => 0, 'imageLists' => 0, 'retainedImages' => 0, 'retainedImageLists' => 0, 'removedImages' => 0, 'removedImageLists' => 0, 'downloadLists' => 0, 'retainedDownloads' => 0, 'retainedDownloadLists' => 0, 'removedDownloads' => 0, 'removedDownloadLists' => 0, 'optionsPriced' => 0, 'optionsIncluded' => 0, 'optionsOnRequest' => 0, 'optionsUnavailable' => 0];
 		foreach($items as [$item, $data, $media, $listing, $plan]) {
@@ -239,7 +250,7 @@ class Items_Service_WorkbookImport
 				$result[$name.'Lists']++;
 			}
 		}
-		$plan = $this->attributes->previewImport($attributes, $modes['attributes'], true);
+		$plan = $this->attributes->previewImport($attributes, self::listMode($modes['attributes']), true);
 		$result['unchangedAttributeLists'] = $plan['unchangedLists'];
 		$result['changedAttributes'] = $plan['changed'];
 		$result['removedAttributes'] = $plan['removed'];
@@ -250,7 +261,7 @@ class Items_Service_WorkbookImport
 		$formulas = $plan['formulas'];
 		$details = ['attributes' => $plan['details']];
 		$spelling = $plan['spelling'];
-		$plan = $this->options->previewImport($options, $modes['options']);
+		$plan = $this->options->previewImport($options, self::listMode($modes['options']));
 		$result['unchangedOptions'] = $plan['unchanged'];
 		$result['removedOptions'] = $plan['removed'];
 		$result['removedOptionLists'] = $plan['removedLists'];
@@ -262,6 +273,15 @@ class Items_Service_WorkbookImport
 		$skus = $ids ? $this->adapter->fetchPairs('SELECT id, sku FROM item WHERE clientid = ? AND id IN ('.implode(',', array_fill(0, count($ids), '?')).')', array_merge([$this->clientId], $ids)) : [];
 		foreach($details as $list => $entries) foreach($entries as $itemId => $titles) if(isset($skus[$itemId])) $retained[] = ['list' => $list, 'sku' => $skus[$itemId], 'titles' => $titles];
 		foreach($spelling as [$itemId, $group, $title, $stored]) if(isset($skus[$itemId])) $similar[] = ['sku' => $skus[$itemId], 'group' => $group, 'title' => $title, 'stored' => $stored];
+		// Items without a row on a list's sheet whose stored list 'clear' empties: entries, items and the first SKUs.
+		$skus = array_column($identities, 'sku', 'id');
+		foreach(array_keys(self::EMPTIED) as $list) {
+			$name = 'emptied'.ucfirst($list);
+			$plan = $emptied[$list] ?? ['removed' => 0, 'emptied' => []];
+			$result[$name] = $plan['removed'];
+			$result[$name.'Lists'] = count($plan['emptied']);
+			$result[$name.'Skus'] = array_map(static fn(int $id): string => (string)$skus[$id], array_slice($plan['emptied'], 0, self::EMPTIED_SKUS));
+		}
 		$states = ['priced' => 'optionsPriced', 'included' => 'optionsIncluded', 'on_request' => 'optionsOnRequest', 'unavailable' => 'optionsUnavailable'];
 		foreach($options as $list) foreach($list as $option) $result[$states[Items_Model_DbTable_Itemopt::priceState($option['price'] ?? null)]]++;
 		return $result;
@@ -365,11 +385,34 @@ class Items_Service_WorkbookImport
 		return $column['nullable'] || $column['text'] || isset(Items_Model_DbTable_Item::IMPORT_REFERENCES[$field]);
 	}
 
-	// The list modes of a preview: every list is 'add' unless 'replace' was chosen for it.
+	// The list modes of a preview: every list is 'add' unless 'replace' (or 'clear', see EMPTIED) was chosen for it.
 	public static function modes(array $modes): array
 	{
 		$result = [];
-		foreach(self::MODES as $list) $result[$list] = ($modes[$list] ?? '') === 'replace' ? 'replace' : 'add';
+		foreach(self::MODES as $list) {
+			$mode = $modes[$list] ?? '';
+			$result[$list] = $mode === 'replace' || ($mode === 'clear' && isset(self::EMPTIED[$list])) ? $mode : 'add';
+		}
+		return $result;
+	}
+
+	// The mode the list models plan with: 'clear' replaces the lists, the emptied lists are planned as empty ones.
+	private static function listMode(string $mode): string { return $mode === 'clear' ? 'replace' : $mode; }
+
+	// Existing items of the item sheet without a row on the sheet of a list (see EMPTIED), by ID with their SKU. Nothing
+	// is unlisted while any area's item identities cannot be read reliably.
+	private function unlisted(array $rows, array $sheets, array $identities): array
+	{
+		$result = array_fill_keys(array_keys(self::EMPTIED), []);
+		if(!isset($sheets['item'])) return $result;
+		foreach($sheets as $sheet) if(!$sheet['identities']) return $result;
+		$items = [];
+		foreach($rows['item'] as $row) if(empty($row['_invalid']) && ($identities[$row['sku']]['id'] ?? 0) > 0) $items[(int)$identities[$row['sku']]['id']] = $identities[$row['sku']]['sku'];
+		foreach(self::EMPTIED as $list => $type) {
+			if(!isset($sheets[$type])) continue;
+			$result[$list] = $items;
+			foreach($rows[$type] as $row) unset($result[$list][(int)($identities[$row[self::IDENTITY[$type]]]['id'] ?? 0)]);
+		}
 		return $result;
 	}
 
