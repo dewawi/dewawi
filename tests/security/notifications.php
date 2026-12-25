@@ -20,6 +20,8 @@ require_once $root . '/library/DEEC/Form.php';
 require_once $root . '/library/DEEC/Permission.php';
 require_once $root . '/application/modules/items/models/DbTable/Item.php';
 require_once $root . '/application/modules/items/forms/Toolbar.php';
+require_once $root . '/application/modules/items/services/ItemSelection.php';
+require_once $root . '/application/modules/items/services/ProductChecks.php';
 require_once $root . '/application/modules/items/forms/Item.php';
 require_once $root . '/application/modules/items/models/Entity/Item.php';
 require_once $root . '/application/views/helpers/Toolbar.php';
