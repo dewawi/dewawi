@@ -55,6 +55,10 @@ $sourceList = function (array $sources, string $title, string $marker) use ($e, 
 $known = $suggest['known'] ? '<details class="dw-mail-reply-suggest__known" data-mail-reply-suggest-known="' . count($suggest['known']) . '"><summary>' . $e(sprintf($this->translate('MAIL_SUGGEST_KNOWN'), count($suggest['known']))) . '</summary>'
 	. '<p class="dw-mail-muted">' . $e($this->translate('MAIL_SUGGEST_KNOWN_HINT')) . '</p><ul>' . implode('', array_map(fn(array $detail) => '<li data-mail-reply-suggest-detail="' . $e($detail['angabe']) . '"><strong>' . $e($this->translate('MAIL_SUGGEST_KNOWN_' . strtoupper($detail['angabe']))) . ':</strong> ' . $e($detail['wert'])
 	. ' <span class="dw-mail-muted">' . $e(sprintf($this->translate('MAIL_SUGGEST_KNOWN_FROM_' . strtoupper($detail['von'] . ($detail['quelle'] === 'anlage' ? '_ANLAGE' : ''))), $formatter->format(new DateTimeImmutable($detail['datum'], new DateTimeZone('UTC')))) . (empty($detail['mehrere_werte']) ? '' : ' · ' . $this->translate('MAIL_SUGGEST_KNOWN_SEVERAL'))) . '</span></li>', $suggest['known'])) . '</ul></details>' : '';
+$colleagues = $suggest['colleagues'];
+// Those with a written suggestion first; otherwise those whose request waits or is being written.
+$done = (bool)array_filter($colleagues, fn(array $colleague) => $colleague['done']);
+$named = array_values(array_unique(array_column(array_filter($colleagues, fn(array $colleague) => $colleague['done'] === $done), 'name')));
 $sent = count(array_filter($suggest['sources'], fn(array $source) => $source['send']));
 $documents = $suggest['documents'];
 $checked = count(array_filter($documents['items'], fn(array $item) => $item['checked']));
@@ -181,7 +185,9 @@ $url = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => '
 		<select class="dw-select" id="mail-reply-suggest-tone" name="tone"><?php foreach (Mail_Service_Suggest::TONES as $tone): ?><option value="<?php echo $e($tone); ?>"<?php echo $row && $row['tone'] === $tone ? ' selected' : ''; ?>><?php echo $e($this->translate('MAIL_SUGGEST_TONE_' . strtoupper($tone))); ?></option><?php endforeach; ?></select>
 		<label for="mail-reply-suggest-instruction"><?php echo $e($this->translate('MAIL_SUGGEST_INSTRUCTION')); ?></label>
 		<input class="dw-input dw-mail-reply-suggest__instruction" type="text" id="mail-reply-suggest-instruction" name="instruction" maxlength="<?php echo Mail_Service_Suggest::INSTRUCTION; ?>" placeholder="<?php echo $e($this->translate('MAIL_SUGGEST_INSTRUCTION_HINT')); ?>">
-		<button class="dw-btn<?php echo $row ? '' : ' dw-btn--primary'; ?>" type="submit" aria-describedby="mail-reply-suggest-sends"><?php echo $e($this->translate($row ? 'MAIL_SUGGEST_AGAIN' : 'MAIL_SUGGEST_REQUEST')); ?></button>
+		<?php // A colleague's suggestion on the same basis: named, and an own one only asked for explicitly (Mail_Service_Suggest::request()). ?>
+		<?php if ($colleagues): ?><p class="dw-mail-reply-suggest__colleague" data-mail-reply-suggest-colleague="<?php echo count($colleagues); ?>"><?php echo $e(sprintf($this->translate('MAIL_SUGGEST_COLLEAGUE_' . ($done ? 'DONE' : 'PENDING') . (count($named) > 1 ? '_MORE' : '')), implode(', ', $named))); ?></p><input type="hidden" name="anyway" value="1"><?php endif; ?>
+		<button class="dw-btn<?php echo $row || $colleagues || $suggest['theirs'] ? '' : ' dw-btn--primary'; ?>" type="submit" aria-describedby="mail-reply-suggest-sends"><?php echo $e($this->translate($colleagues ? 'MAIL_SUGGEST_ANYWAY' : ($row ? 'MAIL_SUGGEST_AGAIN' : 'MAIL_SUGGEST_REQUEST'))); ?></button>
 		<span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SUGGEST_COST')); ?></span>
 		<?php // Exactly what a request passes along now: the message, the messages of its line (Mail_Service_Suggest::conversation()) and the note. ?>
 		<span class="dw-mail-muted dw-mail-reply-suggest__sends" id="mail-reply-suggest-sends" data-mail-reply-suggest-sends="<?php echo (int)$suggest['context']; ?>"><?php echo $e(match ((int)$suggest['context']) {

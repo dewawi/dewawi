@@ -3,7 +3,8 @@
 // "Antwort vorschlagen" (Mail_Service_Suggest): the checks of a model answer (lengths at their limits, invented addresses,
 // links, bank and phone numbers and amounts, placeholders), versioned tenant guidelines, who may request a suggestion
 // (editor with a usable sender of the mailbox, owner; never readers, other tenants, other folders, mailboxes without
-// shown hints or a tenant without access), one request at a time, only the requesting user sees and takes it, the
+// shown hints or a tenant without access), one request at a time, a colleague's on the same basis named (an own one only
+// asked for explicitly), only the requesting user sees and takes it, the
 // worker within the daily limit and before the checks of the run, a right or message changed during the call, an
 // error of the access, expiry and the operator's stop, and taking it into a new or an existing reply draft without
 // losing anything and without sending. Synthetic data only; the model is a stand-in, nothing reaches a network.
@@ -211,6 +212,32 @@ check($service(3201)->request($message(3201, $ask), 'short', 0, '', $service(320
 $state = $service(3201)->state($message(3201, $ask));
 check($state['row']['state'] === 'queued' && $state['generation'] === 1 && $state['guideline'] === 3 && !$state['basis'] && $service(3202)->state($message(3202, $ask)) === null,
 	'Its user sees it queued with its generation; another editor sees nothing of it');
+// A second editor with sending (team duplicate protection, Mail_Service_Suggest::colleagues()): told of the colleague's
+// request on the same basis by name only, nothing requested unless asked for an own one all the same.
+$db->update('mailboxuser', ['cansend' => 1], ['mailboxid = ?' => $team, 'userid = ?' => 3202]);
+$colleague = $service(3202)->state($message(3202, $ask));
+check($colleague['colleagues'] === [['name' => 'Vorschlag 3201', 'done' => false]] && $colleague['row'] === null && !$colleague['theirs']
+	&& $service(3201)->state($message(3201, $ask))['colleagues'] === [], 'The colleague is named, nothing of the request itself; the requesting user is told of nobody while the own one waits');
+check($service(3202)->request($message(3202, $ask), 'standard', 0, '', $colleague['shown']) === 'suggest_colleague' && $row($ask, 3202) === null && $calls() === $before, 'Without asking for an own one: nothing requested');
+$storedBasis = $row($ask)['basis'];
+$db->update('mailsuggest', ['state' => 'done'], ['mailmessageid = ?' => $ask, 'userid = ?' => 3201]);
+$written = $service(3202)->state($message(3202, $ask))['colleagues'];
+$db->update('mailsuggest', ['basis' => str_repeat('0', 64)], ['mailmessageid = ?' => $ask, 'userid = ?' => 3201]);
+$otherBasis = $service(3202)->state($message(3202, $ask))['colleagues'];
+$db->update('mailsuggest', ['state' => 'queued', 'basis' => $storedBasis], ['mailmessageid = ?' => $ask, 'userid = ?' => 3201]);
+$db->delete('mailboxuser', ['mailboxid = ?' => $team, 'userid = ?' => 3201]);
+$former = $service(3202)->state($message(3202, $ask))['colleagues'];
+$db->insert('mailboxuser', ['clientid' => 1, 'mailboxid' => $team, 'userid' => 3201, 'canwork' => 1, 'cansend' => 1, 'created' => $now]);
+check($written === [['name' => 'Vorschlag 3201', 'done' => true]] && $otherBasis === [] && $former === [] && $service(3202)->state($message(3202, $ask))['colleagues'] === [['name' => 'Vorschlag 3201', 'done' => false]],
+	'A written suggestion counts, one on another basis or of a former member does not');
+$db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 3201, 'workby' => 3201], ['id = ?' => $ask]);
+$taken = [$service(3202)->state($message(3202, $ask))['theirs'], $service(3201)->state($message(3201, $ask))['theirs']];
+$db->update('mailmessage', ['workstate' => null, 'workuserid' => null, 'workby' => null], ['id = ?' => $ask]);
+check($taken === [true, false] && !$service(3202)->state($message(3202, $ask))['theirs'], 'Taken over by a colleague: the request is secondary for the others only');
+check($service(3202)->request($message(3202, $ask), 'standard', 0, '', $colleague['shown'], true) === 'suggest_requested' && $row($ask, 3202)['state'] === 'queued' && $row($ask)['state'] === 'queued'
+	&& $service(3201)->state($message(3201, $ask))['colleagues'] === [] && $calls() === $before, 'Asked for an own one all the same: requested, the first one unchanged, no call');
+$db->delete('mailsuggest', ['mailmessageid = ?' => $ask, 'userid = ?' => 3202]);
+$db->update('mailboxuser', ['cansend' => 0], ['mailboxid = ?' => $team, 'userid = ?' => 3202]);
 
 // --- The worker: a suggestion written within the daily limit -------------------------------------------------------------
 $result = $run();

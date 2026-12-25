@@ -2544,6 +2544,12 @@ under way stays counted and its text is dropped.
   slots in use) it stays queued for the worker and the page names the reason. The page shows the
   suggestion by itself as soon as it is there and keeps *Aktualisieren* as a fallback; opening the
   page or polling makes no call.
+- **Colleagues.** An editor who may send sees when a colleague has a suggestion for the same message
+  on the same basis, queued, being written or written (*Person 3411 bereitet gerade eine Antwort vor*,
+  *… hat schon einen Vorschlag*; names only, nothing of its content; former members and other bases do
+  not count). A request then needs *Trotzdem eigenen anfordern*, so one message is not asked for twice by
+  mistake (`Mail_Service_Suggest::colleagues()`); while the own one waits nobody is named. When a
+  colleague took the message, the own request is offered as secondary.
 - **Conversation.** The worker passes the mail together with the conversation as the user sees it
   (`Mail_Service_Suggest::conversation()`, read with the user's access): the other visible messages
   of the same mailbox on the mail's own line of the conversation – what it refers to by `In-Reply-To`

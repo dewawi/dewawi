@@ -3,6 +3,7 @@ plugins, then headless Chromium in German and English at 1280/390 px with screen
 it with a stand-in model, the text is shown only to its user, escaped, and taken into a reply draft that opens in the
 editor; a second click, an old form or a second window starts no further call and puts nothing in twice; with a reply and
 a reply-to-all draft open the user chooses (recipients shown); changed guidelines or a withdrawn send right hide it;
+a colleague who may send is told by name of a suggestion on the same basis and asks for an own one only explicitly;
 nothing is sent. Refused: GET, no token, readers, other tenants, unknown operations; guidelines only by administrators, a
 stale form changes nothing. No model is called and nothing reaches a network."""
 from pathlib import Path
@@ -333,6 +334,23 @@ check(match and match.group(1) == 'PASS', 'Aktualisieren reads the page again: '
 for locale in ['de_DE', 'en_US']:
     for width in [1280, 390]:
         framed(f'suggest-pending-{locale[:2]}', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}&notice=suggest_requested', width, '#mail-reply-suggest')
+# A colleague who may send (team duplicate protection): told by name that 3411 prepares a reply on the same basis, an own
+# request only explicitly ("Trotzdem eigenen anfordern", secondary); nothing of 3411's suggestion is shown.
+mine = lambda: php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailsuggest WHERE mailmessageid = {MESSAGE} AND userid = 3412'));")
+php(f"$db->update('mailboxuser', ['canwork' => 1, 'cansend' => 1], ['mailboxid = ?' => {BOX}, 'userid = ?' => 3412]); mailActor(3412, 1);"
+    f" $db->update('mailsuggest', ['basis' => (new Mail_Service_Suggest())->conversation((new Mail_Model_Inbox($db))->message({MESSAGE}))['basis']], ['mailmessageid = ?' => {MESSAGE}, 'userid = ?' => 3411]); echo 'null';")
+body = section(page(reader))
+own = fields(body, 'request')
+check('Person 3411 bereitet gerade eine Antwort vor.' in body and 'Trotzdem eigenen anfordern' in body and own.get('anyway') == '1' and 'vielen Dank für Ihre Anfrage' not in body
+      and '<button class="dw-btn" type="submit" aria-describedby="mail-reply-suggest-sends">' in body, 'The colleague is named, the own request explicit and secondary, nothing of theirs shown')
+plain = {name: own[name] for name in ('id', 'op', 'generation', 'shown')}
+check('notice=suggest_colleague' in location(reader.post('/mail/index/suggest', dict(plain, tone='standard'))) and mine() == 0, 'Without asking for an own one: nothing requested')
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        framed(f'suggest-colleague-{locale[:2]}', f'/mail/index/message/id/{MESSAGE}?actor=3412&tenant=1&locale={locale}', width, '.dw-mail-reply-suggest__colleague')
+reader.post('/mail/index/suggest', dict(plain, tone='standard', anyway='1'))
+check(mine() == 1, 'Asked for an own one all the same: requested')
+php(f"$db->query('DELETE FROM mailsuggest WHERE mailmessageid = {MESSAGE} AND userid = 3412'); $db->update('mailboxuser', ['canwork' => 0, 'cansend' => 0], ['mailboxid = ?' => {BOX}, 'userid = ?' => 3412]); echo 'null';")
 php(f"$db->query('DELETE FROM mailsuggest WHERE mailmessageid = {MESSAGE}'); $db->query('DELETE FROM maildraft WHERE sourceid = {MESSAGE}'); $db->query('DELETE FROM mailguideline'); $db->query('DELETE FROM mailai WHERE mailmessageid = " + str(MESSAGE) + "');"
     " $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => " + str(BOX) + "]); $db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); echo 'null';")
 print(f'PASS: {checks} reply suggestion HTTP, CSRF, rights and browser checks; screenshots in {shots}')

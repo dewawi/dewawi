@@ -151,6 +151,9 @@ ersten Migration eröffnet.
   Modell oder Artikelnummer, nur aus Nachrichten desselben Postfachs), gehen als bekannte Angaben mit; die KI fragt
   nicht erneut danach. Wurde eine Angabe mit verschiedenen Werten genannt, wählt die KI keinen davon, sondern fragt
   gezielt, welcher gilt. Die Angaben stehen aufklappbar beim Vorschlag.
+- Posteingang › Antwort vorschlagen: Bereitet eine Kollegin oder ein Kollege schon eine Antwort auf dieselbe Nachricht
+  vor oder hat schon einen Vorschlag, nennt der Abschnitt das mit Namen (*… bereitet gerade eine Antwort vor*). Einen
+  eigenen Vorschlag gibt es dann nur nach *Trotzdem eigenen anfordern*; so wird nichts doppelt angefragt.
 - Datenbank-Export (SQL): Berechnete (erzeugte) Spalten stehen nicht mehr in den `INSERT`-Anweisungen. Die Datenbank
   berechnet sie beim Einspielen selbst; eine Datei mit Werten für sie ließe sich nicht einspielen. Der CSV-Export
   enthält sie weiter ([docs/export-database.md](docs/export-database.md)). <!-- betrieb -->

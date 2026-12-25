@@ -105,7 +105,7 @@ final class Mail_Service_Suggest
 	 * no longer contains (lost) or that are new in it (added), for a look before taking it. replace: the open draft of
 	 * targets() that holds an earlier version of this suggestion, and whether exactly as it was put in (exact: take()
 	 * replaces it there; otherwise the user edited it and the new text goes above it).
-	 * @return ?array{row: ?array, generation: int, guideline: int, basis: bool, draft: ?array, targets: array[], amounts: string[], context: int, known: array[], sources: array[], used: array[], pending: ?int, withheld: bool, shown: string, documents: array, delay: ?string, text: bool, revising: bool, notes: string[], change: ?string, previous: ?string, changed: array{lost: string[], added: string[]}, replace: ?array{draft: int, exact: bool}}
+	 * @return ?array{row: ?array, generation: int, guideline: int, basis: bool, draft: ?array, targets: array[], amounts: string[], context: int, known: array[], colleagues: array[], theirs: bool, sources: array[], used: array[], pending: ?int, withheld: bool, shown: string, documents: array, delay: ?string, text: bool, revising: bool, notes: string[], change: ?string, previous: ?string, changed: array{lost: string[], added: string[]}, replace: ?array{draft: int, exact: bool}}
 	 */
 	public function state(array $message): ?array
 	{
@@ -155,6 +155,9 @@ final class Mail_Service_Suggest
 		$revising = $text && in_array($row['state'], ['queued', 'running'], true);
 		return ['row' => $row, 'generation' => $generation, 'guideline' => $guideline, 'basis' => $basis,
 			'draft' => $draft && $draft['state'] !== 'discarded' ? $draft : null, 'targets' => $this->targets((int)$message['id']), 'amounts' => $amounts, 'context' => count($conversation['items']), 'known' => $conversation['known'],
+			// Colleagues with a suggestion on the same basis (not while the user's own one waits); another editor responsible.
+			'colleagues' => $row && in_array($row['state'], ['queued', 'running'], true) ? [] : $this->colleagues($message, self::digest($conversation, $sources)),
+			'theirs' => $message['mailboxtype'] === 'shared' && $message['workstate'] === 'progress' && $message['workuserid'] !== null && (int)$message['workuserid'] !== $this->userId,
 			'sources' => array_map(static fn(array $source) => ['key' => self::key($source)] + array_diff_key($source, ['text' => true]), $sources), 'pending' => $pending, 'withheld' => $withheld, 'used' => $used,
 			'shown' => $this->shown($message, $guideline, $conversation, $sources), 'documents' => $this->proposal($chosen),
 			'delay' => $row && $row['state'] === 'queued' ? (Mail_Service_Ai::settings()['stop'] !== null ? 'stopped' : Mail_Service_AiWorker::delay($this->db, $this->clientId)) : null,
@@ -532,6 +535,21 @@ final class Mail_Service_Suggest
 		return false;
 	}
 
+	/**
+	 * Other current members of the shared mailbox with a suggestion of the same message on the same basis (the digest of
+	 * conversation and sources this user would send, so a colleague with other document rights counts only when the same
+	 * would go out) that waits, is being written or is written: their names only, never their text or sources.
+	 * @return list<array{name: string, done: bool}> earliest request first
+	 */
+	private function colleagues(array $message, string $basis): array
+	{
+		if ($message['mailboxtype'] !== 'shared') return [];
+		return array_map(static fn(array $row) => ['name' => (string)$row['name'], 'done' => $row['state'] === 'done'], $this->db->fetchAll('SELECT u.name, s.state FROM mailsuggest s'
+			. ' JOIN mailboxuser mu ON mu.clientid = s.clientid AND mu.mailboxid = s.mailboxid AND mu.userid = s.userid JOIN user u ON u.id = s.userid AND u.clientid = s.clientid AND u.deleted = 0'
+			. " WHERE s.clientid = ? AND s.mailmessageid = ? AND s.mailboxid = ? AND s.userid <> ? AND s.rawsha256 = ? AND s.basis = ? AND s.state IN ('queued', 'running', 'done') ORDER BY s.requested, s.id",
+			[$this->clientId, (int)$message['id'], (int)$message['mailboxid'], $this->userId, (string)$message['rawsha256'], $basis]));
+	}
+
 	// The version of the tenant's guidelines in effect (0 without any); a withdrawal is a version of its own.
 	private function version(): int
 	{
@@ -546,12 +564,14 @@ final class Mail_Service_Suggest
 	 * stays as the previous version. An instruction for this answer (optional, up to INSTRUCTION characters, without
 	 * credentials) goes with it. $shown names what the page showed (state()): when the conversation, the sources, their
 	 * release, the guidelines or the user's rights changed since, nothing is requested and the page shows the new state
-	 * (suggest_updated); on the same state no further click is needed. The worker sends only on that state (basis).
-	 * @return string notice suggest_requested, suggest_pending, suggest_changed or suggest_updated
+	 * (suggest_updated); on the same state no further click is needed. The worker sends only on that state (basis). A
+	 * colleague's suggestion of the message on the same basis (colleagues(), checked under the lock of the message, so two
+	 * editors clicking at once start one) requests nothing unless the user asks for an own one all the same ($anyway).
+	 * @return string notice suggest_requested, suggest_pending, suggest_changed, suggest_updated or suggest_colleague
 	 * @throws RuntimeException 404 (invalid tone), 403 (not allowed); DomainException MAIL_SUGGEST_INSTRUCTION (too long,
 	 *         control characters or credentials)
 	 */
-	public function request(array $message, string $tone, int $generation, string $instruction = '', string $shown = ''): string
+	public function request(array $message, string $tone, int $generation, string $instruction = '', string $shown = '', bool $anyway = false): string
 	{
 		if (!in_array($tone, self::TONES, true)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		if (!$this->can($message)) throw new RuntimeException('MAIL_DENIED', 403);
@@ -564,15 +584,21 @@ final class Mail_Service_Suggest
 		$sources = self::stored($current);
 		$now = gmdate('Y-m-d H:i:s');
 		$key = [$this->clientId, (int)$message['id'], $this->userId];
+		$basis = self::digest($conversation, $current);
 		$this->db->beginTransaction();
 		try {
+			// Requests of the team for one message one after the other: the lock of the message comes first in each of them.
+			if (!$anyway && $message['mailboxtype'] === 'shared') {
+				$this->db->fetchOne('SELECT id FROM mailmessage WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, (int)$message['id']]);
+				if ($this->colleagues($message, $basis)) { $this->db->commit(); return 'suggest_colleague'; }
+			}
 			// An existing request is locked by its row; a first one is inserted without a locking read before it (that locks the
 			// gap of the index, and first requests of several users at the same moment deadlocked on their inserts).
 			$row = $this->db->fetchOne('SELECT 1 FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ?', $key) !== false
 				? $this->db->fetchRow('SELECT id, state, generation, text, previous, draftid FROM mailsuggest WHERE clientid = ? AND mailmessageid = ? AND userid = ? FOR UPDATE', $key) : false;
 			if ($row && in_array($row['state'], ['queued', 'running'], true)) { $this->db->commit(); return 'suggest_pending'; }
 			if ((int)($row['generation'] ?? 0) !== $generation) { $this->db->commit(); return 'suggest_changed'; }
-			$values = ['mailboxid' => (int)$message['mailboxid'], 'rawsha256' => (string)$message['rawsha256'], 'tone' => $tone, 'instruction' => $instruction !== '' ? $instruction : null, 'notes' => null, 'guideline' => $guideline, 'basis' => self::digest($conversation, $current), 'sources' => $sources,
+			$values = ['mailboxid' => (int)$message['mailboxid'], 'rawsha256' => (string)$message['rawsha256'], 'tone' => $tone, 'instruction' => $instruction !== '' ? $instruction : null, 'notes' => null, 'guideline' => $guideline, 'basis' => $basis, 'sources' => $sources,
 				'rights' => self::rights($this->db, $this->clientId, (int)$message['mailboxid'], $this->userId), 'state' => 'queued', 'error' => null, 'detail' => null,
 				'text' => null, 'previous' => $row ? self::carry($row) : null, 'missing' => null, 'draftid' => null, 'model' => null, 'inputtokens' => null, 'outputtokens' => null, 'requested' => $now, 'started' => null, 'finished' => null];
 			if ($row) $this->db->update('mailsuggest', $values + ['generation' => new Zend_Db_Expr('generation + 1')], ['id = ?' => (int)$row['id']]);

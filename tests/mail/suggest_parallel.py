@@ -1,8 +1,9 @@
 """First reply suggestion requests of several users at the same moment (Mail_Service_Suggest::request()), each for another
 message of the same mailbox: every one is stored, none ends with an error of the database (a locking read of a row that
 does not exist yet locks the gap of the index, and two such requests then deadlocked on their inserts). A double request
-of one user for one message stores one request and answers the second as pending. Synthetic data only; no AI access is
-needed and nothing is called."""
+of one user for one message stores one request and answers the second as pending; two editors asking for the same
+message at once store one request, the other is told of the colleague's. Synthetic data only; no AI access is needed
+and nothing is called."""
 from pathlib import Path
 import json
 import os
@@ -53,7 +54,7 @@ $db->query('INSERT INTO mailaiaccess (clientid, enabled, dailylimit, credential,
 	. ' ON DUPLICATE KEY UPDATE enabled = 1, dailylimit = 1000, credential = COALESCE(credential, VALUES(credential)), modified = VALUES(modified)',
 	[DEEC_Mail_Credentials::seal($db, Mail_Service_Ai::PURPOSE, Mail_Service_Ai::context(1), 'fake-parallel-' . bin2hex(random_bytes(12))), $now, $now]);
 $ids = [];
-foreach (range(1, 12 * 6 + 1) as $n) {
+foreach (range(1, 12 * 6 + 2) as $n) {
 	$raw = "From: Kunde $n <kunde$n@kunde-parallel.test>\r\nTo: <parallel@parallel-flow.test>\r\nSubject: Frage $n\r\nMessage-ID: <parallel-$n@kunde-parallel.test>\r\nDate: " . gmdate('D, d M Y H:i:s +0000', time() - 60 * $n)
 		. "\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nGuten Tag,\r\nbitte um Rückmeldung zu Frage $n.\r\n";
 	$ids[] = (new Mail_Service_Import($db))->import(1, $box, $raw, ['type' => 'imap', 'folder' => 'INBOX', 'uidvalidity' => 9, 'uid' => 500 + $n, 'arrival' => true, 'seen' => false])['id'];
@@ -87,6 +88,10 @@ try:
     twice = at_once([(USERS[0], M[-1]), (USERS[0], M[-1])])
     check(sorted(twice) == ['suggest_pending', 'suggest_requested'] or sorted(twice) == ['suggest_changed', 'suggest_requested'], f'A double request stores one: {twice}')
     check(php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailsuggest WHERE mailmessageid = {M[-1]}'));") == 1, 'Exactly one row')
+    # Two editors, one message, at the same moment: one request, the other learns of the colleague's (team duplicate protection).
+    team = at_once([(USERS[1], M[-2]), (USERS[2], M[-2])])
+    check(sorted(team) == ['suggest_colleague', 'suggest_requested'], f'Two editors at once store one: {team}')
+    check(php(f"echo json_encode((int)$db->fetchOne('SELECT COUNT(*) FROM mailsuggest WHERE mailmessageid = {M[-2]}'));") == 1, 'Exactly one row of the team')
     print(f'PASS: {checks} parallel first reply suggestion requests ({ROUNDS} rounds of {len(USERS)} users) without database errors')
 finally:
     php(f"$db->query('DELETE FROM mailsuggest WHERE mailboxid = {BOX}'); $db->query('DELETE FROM mailaiaccess WHERE clientid = 1');"
