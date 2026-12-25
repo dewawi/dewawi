@@ -348,7 +348,8 @@ class MediaController extends DEEC_Controller_Action
 				$this->_flashMessenger->addMessage(sprintf($this->view->translate('MESSAGES_MEDIA_FILE_INVALID'), $originalName));
 				continue;
 			}
-			$fileName = $this->makeUniqueFileName($uploadDir, $fileName);
+			// A name still used in the old download folder stays taken, so that no older download shows the new file.
+			$fileName = $this->makeUniqueFileName($uploadDir, $fileName, $path === 'downloads' ? BASE_PATH . '/media/' . $mediaPath . '/download/' . substr($targetPath, strlen($path) + 1) : null);
 
 			$uploadFile = $uploadDir . $fileName;
 			DEEC_Emailattachment::checkPath($uploadFile);
@@ -537,7 +538,7 @@ class MediaController extends DEEC_Controller_Action
 		return $fileName !== '' ? $fileName : 'media';
 	}
 
-	protected function makeUniqueFileName(string $uploadDir, string $fileName): string
+	protected function makeUniqueFileName(string $uploadDir, string $fileName, ?string $legacyDir = null): string
 	{
 		$pathInfo = pathinfo($fileName);
 		$name = $pathInfo['filename'] ?? 'media';
@@ -546,7 +547,7 @@ class MediaController extends DEEC_Controller_Action
 		$uniqueName = $name . $extension;
 		$counter = 1;
 
-		while (file_exists($uploadDir . $uniqueName)) {
+		while (file_exists($uploadDir . $uniqueName) || $legacyDir !== null && file_exists(rtrim($legacyDir, '/') . '/' . $uniqueName)) {
 			$uniqueName = $name . '-' . $counter . $extension;
 			$counter++;
 		}

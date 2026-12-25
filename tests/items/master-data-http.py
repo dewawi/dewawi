@@ -606,6 +606,12 @@ try:
     (legacy / "Alt-K.pdf").write_bytes(b"%PDF-1.4\n% alt\n%%EOF\n")
     (legacy / "Beide.pdf").write_bytes(b"%PDF-1.4\n% alt\n%%EOF\n")
     (root / "media" / folder / "downloads/Beide.pdf").write_bytes(pdf)
+    # A name an old file in download/ still uses stays taken, so the old download keeps showing its own file.
+    upload(category_upload, category_fields, "Alt K.pdf", pdf)
+    newer = sql(f"SELECT CONCAT(id, ' ', url) FROM media WHERE module = 'shops' AND controller = 'category' AND parentid = {category} AND title = 'Alt K.pdf' AND deleted = 0").split()
+    verify(newer[1:] == ["Alt-K-1.pdf"] and (root / "media" / folder / "downloads/Alt-K-1.pdf").read_bytes() == pdf and not (root / "media" / folder / "downloads/Alt-K.pdf").exists(),
+           f"A new download took the name of an old file in download/: {newer}")
+    verify(json.loads(request(f"/media/delete/id/{newer[0]}/path/downloads", {}, ajax=True))["ok"] and not (root / "media" / folder / "downloads/Alt-K-1.pdf").exists(), "The renamed download was not deleted")
     sql(f"INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES ({category}, 'shops', 'category', 'download', 'Alt K', 'Alt-K.pdf', 3, {client_id}), "
         f"({category}, 'shops', 'category', 'download', 'Beide', 'Beide.pdf', 4, {client_id}), ({category}, 'shops', 'category', 'download', 'Blatt des Artikels', 'Zweitblatt.pdf', 5, {client_id})")
     page = request(category_page)
