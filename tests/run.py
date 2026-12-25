@@ -48,7 +48,11 @@ REUSE_LOG = 'dewawi-test-reused.jsonl'
 SERIAL = ('tests/security/auth-http.py', 'tests/security/tenant-access-http.py', 'tests/security/csrf-http.py',
           'tests/security/session-http.py', 'tests/security/route-canonical-http.py', 'tests/items/technical-data.py',
           'tests/translations/acceptance-suites.py',  # runs session-http.py and tenant-access-http.py
-          'tests/mail/timing.py')  # the wall-clock limits of tests/mail/start.php, until the start view has a safe margin
+          'tests/mail/timing.py',  # the wall-clock limits of tests/mail/start.php, until the start view has a safe margin
+          'tests/admin/update-database.py')  # run directly, it starts update-worker.py --database-only
+# Variants of a suite that hold a wall-clock limit while its other variants may run in a slot: update-database-plan.py
+# executes the whole catalog through the CLI with a fixed limit of 15 s.
+SERIAL_VARIANTS = {'tests/admin/update-worker.py': '--database-only'}
 # A slot run of the mail suite leaves its wall-clock limits to the serial timing suite, which the runner then starts
 # itself in the same copy (tests/README.md); the call fails unless both pass.
 MAIL_SUITE, MAIL_TIMING = 'tests/mail/run.py', ['python3', '-B', 'tests/mail/timing.py']
@@ -777,6 +781,8 @@ def main():
     if args.commit and args.copy:
         parser.error('--commit and --in exclude each other')
     serial = next((word for word in command if (path := os.path.normpath(word)) in SERIAL or path.endswith(tuple('/' + name for name in SERIAL))), None)
+    serial = serial or next((f'{word} {flag}' for word in command for name, flag in SERIAL_VARIANTS.items()
+                             if ((path := os.path.normpath(word)) == name or path.endswith('/' + name)) and flag in command), None)
     if args.pilot and serial:
         print(f'run: {serial} measures times or concurrency and runs only under the ordinary lock; start it without --pilot', file=sys.stderr)
         return 2

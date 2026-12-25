@@ -86,6 +86,9 @@ try:
     for name in ['tests/mail/run.py', 'tests/mail/timing.py']:
         (shared / name).parent.mkdir(parents=True, exist_ok=True)
         (shared / name).write_text(MAIL_STUB)
+    for name in ['tests/admin/update-worker.py', 'tests/admin/update-database.py']:
+        (shared / name).parent.mkdir(parents=True, exist_ok=True)
+        (shared / name).write_text("print('PASS: fine')\n")
     (shared / 'tests/run.py').write_bytes(RUNNER.read_bytes())
     git = ['git', '-C', str(shared), '-c', 'user.name=runner check', '-c', 'user.email=runner@check.invalid']
     subprocess.run(['git', 'init', '-q', str(shared)], check=True)
@@ -328,6 +331,13 @@ try:
         check(returned == 2 and 'start it without --pilot' in errors and len(errors.splitlines()) == 1 and not output, f'--pilot accepted the serial suite {suite}: {returned} {errors[-500:]}')
         returned, _, errors = run('python3', '-B', suite, 'pass')
         check(returned == 0 and 'run: PASS:' in errors, f'The serial suite {suite} does not run under the ordinary lock: {errors[-500:]}')
+    # update-worker.py is serial only with --database-only, whose catalog step has a fixed 15 s limit; its other variants keep the slots.
+    for arguments, serial in [(['tests/admin/update-worker.py', '--database-only'], True), (['tests/admin/update-database.py'], True), (['tests/admin/update-worker.py', '--patch-only'], False)]:
+        returned, _, errors = run('python3', '-B', *arguments, options=['--pilot'])
+        check((returned == 2 and 'start it without --pilot' in errors) if serial else (returned == 0 and 'run: PASS:' in errors), f'--pilot for {arguments}: {returned} {errors[-500:]}')
+        if serial:
+            returned, _, errors = run('python3', '-B', *arguments)
+            check(returned == 0 and 'run: PASS:' in errors, f'{arguments} does not run under the ordinary lock: {errors[-500:]}')
 
     # A slot run of the mail suite leaves its wall-clock limits to tests/mail/timing.py, which follows under the ordinary lock
     # in the same copy; the call passes only if both pass. Without --pilot the mail suite checks everything itself.
