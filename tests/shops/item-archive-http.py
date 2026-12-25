@@ -224,6 +224,23 @@ UPDATE itemrelation SET ordering = 2 WHERE itemid = 58 AND relateditemid = 55;
     site.sql("UPDATE item SET shopenabled = 0 WHERE id = 55")
     check(location(site, '/chillers/redirect-57') == (410, None), 'Redirect to a successor no longer on sale')
     site.sql("UPDATE item SET shopenabled = 1 WHERE id = 55")
+    # Alternatives and accessories that apply today and are on sale here, in their order and without confirmation; ended,
+    # hidden, expired and foreign ones, spare parts and similar items are not shown.
+    site.sql("""INSERT INTO itemrelation (clientid, itemid, relateditemid, type, approved, validfrom, validuntil, ordering, created) VALUES
+  (1, 43, 56, 'alternative', 0, NULL, NULL, 2, NOW()), (1, 43, 55, 'alternative', 0, NULL, NULL, 1, NOW()), (1, 43, 52, 'alternative', 1, NULL, NULL, 3, NOW()),
+  (1, 43, 41, 'accessory', 1, NULL, NULL, 1, NOW()), (1, 43, 55, 'accessory', 0, NULL, NULL, 2, NOW()),
+  (1, 43, 56, 'accessory', 1, NULL, DATE_SUB(CURDATE(), INTERVAL 1 DAY), 3, NOW()), (1, 43, 49, 'accessory', 1, NULL, NULL, 4, NOW()),
+  (2, 43, 56, 'accessory', 1, NULL, NULL, 5, NOW()), (1, 43, 56, 'sparepart', 1, NULL, NULL, 1, NOW()), (1, 43, 56, 'similar', 1, NULL, NULL, 1, NOW());""")
+    status, body = public(site, '/chillers/sale-43')
+    sections = {name: (title, content) for name, title, content in re.findall(r'<section id="(alternatives|accessories)".*?<h2[^>]*>(.*?)</h2>(.*?)</section>', body, re.S)}
+    links = {name: re.findall(r'<a href="([^"]+)">([^<]*)</a>', content) for name, (title, content) in sections.items()}
+    check(status == 200 and [sections[name][0] for name in ('alternatives', 'accessories') if name in sections] == ['Alternativen', 'Zubehör']
+          and body.index('id="alternatives"') < body.index('id="accessories"'), 'Alternatives or accessories section missing: %s %s' % (status, sections.keys()))
+    check(links.get('alternatives') == [('/chillers/successor-55', 'Nachfolger K55'), ('/chillers/successor-56', 'Nachfolger K56')], 'Alternatives wrong: %s' % links.get('alternatives'))
+    check(links.get('accessories') == [('/chillers/successor-55', 'Nachfolger K55')], 'Accessories wrong: %s' % links.get('accessories'))
+    check('K52' not in body and 'K41' not in body and 'K49' not in body, 'Hidden, ended or foreign related item shown')
+    status, body = public(site, '/chillers/successor-55')
+    check(status == 200 and 'id="alternatives"' not in body and 'id="accessories"' not in body, 'Product without relations shows related sections')
 
     # The item form: the release is a checkbox on the shop tab and takes effect at the address at once.
     admin = Client(site)

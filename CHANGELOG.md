@@ -35,6 +35,8 @@ ersten Migration.
 - Artikel: Die Artikelseite weist auf zweifelhafte Codes hin – eine GTIN mit falscher Länge oder Prüfziffer, ein
   Herkunftsland, das kein zweistelliger ISO-Code ist, und eine Zolltarifnummer, die nicht 8, 10 oder 11 Ziffern hat.
   Gespeichert wird der Wert trotzdem unverändert; der Hinweis nennt nur, was zu prüfen ist.
+- Shop: Die Produktseite zeigt unter *Alternativen* und *Zubehör* die so verknüpften Artikel, die heute gelten und auf
+  derselben Website verkauft werden, mit Link und in der gepflegten Reihenfolge.
 
 ### Verbesserungen
 

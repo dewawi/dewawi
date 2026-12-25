@@ -308,6 +308,22 @@ if (!$onRequest && $productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$
 </section>
 <?php endif; ?>
 
+<!-- Alternatives and accessories on sale on this website -->
+<?php foreach ((array)$this->related as $type => $relatedItems) : ?>
+<section id="<?php echo $type === 'accessory' ? 'accessories' : 'alternatives'; ?>" class="py-5">
+	<div class="container">
+		<h2 class="text-center mb-4"><?php echo $this->escape($this->translate($type === 'accessory' ? 'SHOPS_ACCESSORIES' : 'SHOPS_ALTERNATIVES')); ?></h2>
+		<div class="card card-body">
+			<ul class="mb-0">
+				<?php foreach ($relatedItems as $relatedItem) : ?>
+					<li><a href="<?php echo $this->escape($this->baseUrl('/' . $relatedItem['path'])); ?>"><?php echo $this->escape($relatedItem['title']); ?></a></li>
+				<?php endforeach; ?>
+			</ul>
+		</div>
+	</div>
+</section>
+<?php endforeach; ?>
+
 <!-- Downloads: only shown when there is something to download -->
 <?php if ($this->downloads) : ?>
 	<section id="downloads" class="py-5">

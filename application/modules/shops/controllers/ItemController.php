@@ -21,7 +21,7 @@ class Shops_ItemController extends Shops_Controller_Action
 				return;
 			}
 			$confirmed = (new Items_Service_ItemRelation($this->_siteContext->getClientId()))->confirmedSuccessors($id);
-			$successors = $this->successors($itemDb, $confirmed);
+			$successors = $this->itemsOnSale($itemDb, $confirmed);
 			if (Items_Service_Publication::isArchivePublic($ended)) {
 				$this->archive($itemDb, $ended, $successors);
 				return;
@@ -76,9 +76,11 @@ class Shops_ItemController extends Shops_Controller_Action
 		$this->view->labels = $itemDb->getLabels([$item])[$id];
 		$this->view->phaseOutUntil = $this->phaseOutUntil($item);
 		// A product being phased out names its confirmed successors on sale here, as its archive page will.
-		if (($item['lifecycle'] ?? '') === 'phasing_out') {
-			$this->view->successors = $this->successors($itemDb, (new Items_Service_ItemRelation($this->_siteContext->getClientId()))->confirmedSuccessors($id));
-		}
+		$relations = new Items_Service_ItemRelation($this->_siteContext->getClientId());
+		if (($item['lifecycle'] ?? '') === 'phasing_out') $this->view->successors = $this->itemsOnSale($itemDb, $relations->confirmedSuccessors($id));
+		// Alternatives and accessories that apply today and are on sale on this website.
+		$this->view->related = array_filter(['alternative' => $this->itemsOnSale($itemDb, $relations->related($id, ['alternative'])),
+			'accessory' => $this->itemsOnSale($itemDb, $relations->related($id, ['accessory']))]);
 		// A released product selection of this site that leads from this product (link only, no model preselection).
 		$this->view->selection = Shops_Service_SelectionPublication::availability([$id])['items'][$id] ?? null;
 		$this->view->images = $images;
@@ -123,16 +125,17 @@ class Shops_ItemController extends Shops_Controller_Action
 	}
 
 	// The confirmed successors that are on sale on this site, with title and address; the relation checks no publication.
-	private function successors(Shops_Model_DbTable_Item $itemDb, array $ids): array
+	// The given items that are on sale on this website, with their title and public path, in the given order.
+	private function itemsOnSale(Shops_Model_DbTable_Item $itemDb, array $ids): array
 	{
 		$slugDb = new Shops_Model_DbTable_Slug();
-		$successors = [];
+		$items = [];
 		foreach ($ids as $id) {
 			$path = $slugDb->getPublicPath('item', $id);
 			$item = $path ? $itemDb->getItem($id) : null;
-			if ($item) $successors[] = ['title' => (string)$item['title'], 'path' => $path];
+			if ($item) $items[] = ['title' => (string)$item['title'], 'path' => $path];
 		}
-		return $successors;
+		return $items;
 	}
 
 	public function leasingAction()
