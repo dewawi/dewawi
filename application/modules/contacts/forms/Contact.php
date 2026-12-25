@@ -219,13 +219,16 @@ class Contacts_Form_Contact extends DEEC_Form
 
 		$this->addElement([
 			'name' => 'priceruleamount',
-			'type' => 'text',
+			'type' => 'number',
 			'label' => 'CONTACTS_PRICE_RULES_AMOUNT',
 			'tab' => 'payment',
-			'format' => ['type' => 'string'],
+			// A number in the document currency or in percent, as the chosen action says; 0 or empty is no price rule.
+			'format' => ['type' => 'decimal', 'precision' => 2],
 			'attribs' => [
 				'class' => 'number',
-				'size' => 30,
+				'min' => 0,
+				'max' => 99999999.99,
+				'step' => 0.01,
 			],
 		]);
 

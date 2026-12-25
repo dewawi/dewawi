@@ -284,6 +284,21 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 		return $form;
 	}
 
+	// An item the user adds as a main position gets the price rule of the document's customer once, as the position rule
+	// "Kundenrabatt". Copies, conversions, imports, shop orders and position sets bring their own prices and rules.
+	protected function afterPositionAdd(int $id, array $data, array $params, array $parent): void
+	{
+		if ($params['type'] !== 'pos' || $params['masterid'] || (int)$this->_getParam('itemid', 0) < 1 || (int)$data['itemid'] < 1 || (float)$data['price'] <= 0) return;
+		$contact = (new Contacts_Model_DbTable_Contact())->setClientId((int)$parent['clientid'])->getContactWithID($parent['contactid'] ?? 0);
+		if (!$contact || (float)$contact['priceruleamount'] <= 0 || !array_key_exists((string)$contact['priceruleaction'], (new Application_Model_DbTable_Priceruleaction())->getPriceruleactions())) return;
+		// A discount of more than 100 percent would make the price negative.
+		if ($contact['priceruleaction'] === 'bypercent' && (float)$contact['priceruleamount'] > 100) return;
+		$rules = new Items_Model_DbTable_Pricerulepos();
+		$controller = $params['parent'] . $params['type'];
+		if ($rules->getByParentId($id, 'sales', $controller)) return;
+		$rules->create(['module' => 'sales', 'controller' => $controller, 'parentid' => $id, 'masterid' => 0, 'possetid' => 0, 'title' => $this->view->translate('POSITIONS_CUSTOMER_DISCOUNT'), 'amount' => $contact['priceruleamount'], 'action' => $contact['priceruleaction'], 'ordering' => 1]);
+	}
+
 	protected function afterPositionCopy(
 		int $oldId,
 		int $newId,

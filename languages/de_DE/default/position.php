@@ -32,6 +32,7 @@
 	'POSITIONS_COST_MISSING' => 'Einkaufspreis fehlt',
 	'POSITIONS_CURRENCY_DIFFERS' => 'Preis in %s, Beleg in %s: wird nicht umgerechnet. Bitte Preis prüfen.',
 	'POSITIONS_CURRENCY_BLOCKED' => 'Nicht übernommen: %1$s hat seinen Preis in %2$s, der Beleg ist in %3$s. DEWAWI rechnet Preise nicht um. Legen Sie den Beleg in %2$s an oder pflegen Sie den Preis in %3$s.',
+	'POSITIONS_CUSTOMER_DISCOUNT' => 'Kundenrabatt',
 	'POSITIONS_PURCHASE_PRICE_MISSING' => 'Am Artikel ist kein Einkaufspreis gepflegt. Bitte Preis eintragen.',
 	'POSITIONS_SALES_PRICE_MISSING' => 'Am Artikel ist kein Verkaufspreis gepflegt. Bitte Preis eintragen.',
 	'POSITIONS_PRICE_RULE_AMOUNT' => 'Preisregel',
