@@ -231,6 +231,29 @@ $pdo->exec($schema['emailmessage']);
 $pdo->exec($reference['sql']['export_emailmessage.sql']);
 check($pdo->query('SELECT * FROM emailmessage ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) === $source, 'SQL export does not recreate the rows exactly');
 $pdo->exec('USE dewawi_export_test');
+// Generated columns, virtual or stored: the SQL statements leave them out, so that the file loads into a table with the
+// same columns and the database computes them again; the CSV keeps them as data.
+$generatedColumns = 'ADD COLUMN namelength INT AS (CHAR_LENGTH(name)) VIRTUAL, ADD COLUMN nameupper VARCHAR(255) AS (UPPER(name)) STORED';
+$pdo->exec('ALTER TABLE brand ' . $generatedColumns);
+$generatedSource = $pdo->query('SELECT * FROM brand WHERE clientid = 7 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+$generatedDirectory = $work . '/generated/';
+mkdir($generatedDirectory, 0700);
+$generatedExport = $controller->export($generatedDirectory);
+$generated = [];
+foreach (['csv', 'sql'] as $type) {
+	[$result] = finish($generatedExport, $generatedExport->start($type, ['brand']));
+	$generated[$type] = entries($generatedDirectory . $result['file'])["export_brand.$type"];
+}
+check(count($generatedSource) === 2 && !str_contains($generated['sql'], 'namelength') && !str_contains($generated['sql'], 'nameupper') && substr_count($generated['sql'], 'INSERT INTO') === 2
+	&& str_contains(strtok(substr($generated['csv'], 3), "\n"), ';namelength;nameupper'), 'Generated columns not left out of the SQL export only: ' . json_encode($generated));
+$pdo->exec('USE dewawi_export_roundtrip');
+$pdo->exec($schema['brand']);
+$pdo->exec('ALTER TABLE brand ' . $generatedColumns);
+$pdo->exec($generated['sql']);
+check($pdo->query('SELECT * FROM brand ORDER BY id')->fetchAll(PDO::FETCH_ASSOC) === $generatedSource, 'SQL export with generated columns does not recreate the rows');
+$pdo->exec('DROP TABLE brand');
+$pdo->exec('USE dewawi_export_test');
+$pdo->exec('ALTER TABLE brand DROP COLUMN namelength, DROP COLUMN nameupper');
 // The CSV is strict RFC 4180: PHP's reader without escape character and Python's csv module read back the trimmed values,
 // formulas behind an apostrophe, numbers unchanged.
 $expected = array_map(fn($row) => array_map(fn($value) => DEEC_List::neutralizeFormula($value === null ? '' : trim((string)$value)), array_values($row)), $source);

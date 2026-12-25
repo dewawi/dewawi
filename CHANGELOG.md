@@ -60,6 +60,9 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Datenbank-Export (SQL): Berechnete (erzeugte) Spalten stehen nicht mehr in den `INSERT`-Anweisungen. Die Datenbank
+  berechnet sie beim Einspielen selbst; eine Datei mit Werten für sie ließe sich nicht einspielen. Der CSV-Export
+  enthält sie weiter ([docs/export-database.md](docs/export-database.md)). <!-- betrieb -->
 - Produktdaten-Export: Das Profil *KI* nennt Hersteller, Marke, Baureihe, Kategorie, Shop-Kategorie, Steuersatz und
   Einheit mit Namen statt interner IDs. Es lässt die internen Arbeitsfelder weg (Lagerführung, Meldebestand, Lager,
   Shop, Marktplatzkategorien, Anheften); Einkaufsdaten, Notizen und Preiskonditionen fehlen wie bisher. Das Profil

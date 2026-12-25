@@ -27,7 +27,8 @@ are separate functions and unchanged.
 
 The archive contains one file per table as before: `export_<table>.csv` or `export_<table>.sql` (one `INSERT` per row,
 `NULL` and quoted values of the database adapter). Tables, columns, order and file names are unchanged; empty tables
-still give an empty file. The ZIP file is named `export-<yyyymmdd>-<hhmmss>-csv|sql.zip`; if that name exists already
+still give an empty file. Generated columns (virtual or stored) are not part of the `INSERT`s, because the database computes
+them and refuses a given value; the CSV export contains them. The ZIP file is named `export-<yyyymmdd>-<hhmmss>-csv|sql.zip`; if that name exists already
 (two exports finished in the same second), `-2`, `-3` ... is added before the type. The export of one table contains
 only that table's file, byte for byte the same as in the full export, and names the table before the type, for example
 `export-20261220-090000-emailmessage-csv.zip`.

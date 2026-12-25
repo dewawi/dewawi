@@ -42,6 +42,7 @@ class DEEC_Export_Database
 	private int $clientId;
 	private Closure $select;
 	private array $keysets = [];
+	private array $generated = [];
 
 	// $select returns the query of a table, limited to the tenant and to the columns that may be exported (default select()).
 	public function __construct($db, string $directory, int $clientId, ?callable $select = null)
@@ -231,6 +232,8 @@ class DEEC_Export_Database
 	private function rows(DEEC_Export_Zip $zip, string $table, array &$state, float $deadline): bool
 	{
 		$keyset = $this->keyset($table);
+		// Read before the unbuffered query, which allows no other query while it runs.
+		$generated = $state['type'] === 'sql' ? $this->generated($table) : [];
 		$buffer = fopen('php://memory', 'w+b');
 		$connection = $this->db->getConnection();
 		$buffered = $connection->getAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
@@ -247,7 +250,7 @@ class DEEC_Export_Database
 				$statement = $this->db->query($select);
 				try {
 					while ($row = $statement->fetch(Zend_Db::FETCH_ASSOC)) {
-						$this->append($buffer, $row, $state);
+						$this->append($buffer, array_diff_key($row, $generated), $state);
 						if (ftell($buffer) >= self::BUFFER) $this->drain($zip, $buffer);
 						$state['rows']++;
 						$count++;
@@ -277,6 +280,16 @@ class DEEC_Export_Database
 			$this->keysets[$table] = array_keys(array_filter($columns, fn($column) => !empty($column['PRIMARY']))) === ['id'];
 		}
 		return $this->keysets[$table];
+	}
+
+	// Generated (virtual or stored) columns of a table: the database computes them and refuses a given value, so the SQL
+	// statements leave them out. The CSV keeps them as data.
+	private function generated(string $table): array
+	{
+		if (!isset($this->generated[$table])) {
+			$this->generated[$table] = array_flip($this->db->fetchCol("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND EXTRA LIKE '%GENERATED%'", [$table]));
+		}
+		return $this->generated[$table];
 	}
 
 	private function append($buffer, array $row, array &$state): void
