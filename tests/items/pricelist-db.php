@@ -120,9 +120,9 @@ foreach([['item' => ['view', 'edit'], 'purchaseprice' => []], ['item' => ['view'
 		check(refused($call, DomainException::class, 'MESSAGES_ACCESS_DENIED'), 'Price list allowed with ' . json_encode($rights));
 }
 $permission(['item' => ['view'], 'purchaseprice' => ['view']]);
-check($prices->lists() === [] && $prices->current([1]) === [], 'Lists hidden from the view right for purchase prices');
+check($prices->lists() === [] && $prices->current([1]) === [] && $prices->history(1) === [], 'Lists hidden from the view right for purchase prices');
 $permission(['item' => ['view'], 'purchaseprice' => []]);
-check(refused(fn() => $prices->lists(), DomainException::class, 'MESSAGES_ACCESS_DENIED') && refused(fn() => $prices->current([1]), DomainException::class, 'MESSAGES_ACCESS_DENIED'), 'Lists shown without the right for purchase prices');
+check(refused(fn() => $prices->lists(), DomainException::class, 'MESSAGES_ACCESS_DENIED') && refused(fn() => $prices->current([1]), DomainException::class, 'MESSAGES_ACCESS_DENIED') && refused(fn() => $prices->history(1), DomainException::class, 'MESSAGES_ACCESS_DENIED'), 'Lists shown without the right for purchase prices');
 $permission(['item' => ['view', 'edit'], 'purchaseprice' => ['view', 'edit']]);
 
 // The header: a gross list is refused, every value is checked against the tenant; manufacturers and currencies are its own.
@@ -223,9 +223,11 @@ $lists = $prices->lists();
 check(array_map(static fn($l) => [(int)$l['id'], $l['manufacturer'], (int)$l['prices'], $l['state'], $l['withdrawable']], $lists) === [[2, 'Kälte AG', 4, 'active', true], [1, 'Kälte AG', 4, 'active', false]], 'Lists ' . json_encode($lists));
 check(refused(fn() => $prices->withdraw(1), DomainException::class, 'ITEMS_PRICELIST_LATER'), 'An earlier list withdrawn');
 check(array_map(static fn($p) => [$p['amount'], $p['pricelistid']], $prices->current([1, 2, 4, 9, 99])) === [1 => ['120.0000', 2], 2 => ['50.5000', 2], 4 => ['21.5000', 2], 9 => ['7.0000', 2]], 'Current prices of two active lists ' . json_encode($prices->current([1, 2, 4, 9])));
+check(array_map(static fn($p) => [$p['amount'], $p['pricelistid'], $p['state'], $p['current']], $prices->history(1)) === [['120.0000', '2', 'active', true], ['100.0000', '1', 'active', false]], 'History of two lists ' . json_encode($prices->history(1)));
 $prices->withdraw(2);
 // With the newer list withdrawn the older list's prices apply again; an item only the newer list priced has none.
 check(array_map(static fn($p) => [$p['amount'], $p['pricelistid']], $prices->current([1, 2, 4, 9])) === [1 => ['100.0000', 1], 2 => ['50.5000', 1], 4 => ['20.0000', 1]], 'Current prices after the withdrawal ' . json_encode($prices->current([1, 2, 4, 9])));
+check(array_map(static fn($p) => [$p['pricelistid'], $p['state'], $p['current']], $prices->history(1)) === [['2', 'withdrawn', false], ['1', 'active', true]] && $prices->history(9)[0]['current'] === false, 'History after the withdrawal ' . json_encode($prices->history(1)));
 check($adapter->fetchOne('SELECT CONCAT_WS(",", state, modifiedby) FROM pricelist WHERE id = 2') === 'withdrawn,42' && $adapter->fetchOne('SELECT COUNT(*) FROM itemprice WHERE pricelistid = 2 AND deleted = 0') === '4', 'Withdrawn list');
 check(refused(fn() => $prices->withdraw(2), DomainException::class, 'ITEMS_PRICELIST_NOT_FOUND') && refused(fn() => $prices->withdraw(99), DomainException::class, 'ITEMS_PRICELIST_NOT_FOUND'), 'A withdrawn or unknown list withdrawn');
 check(array_column($prices->preview($rows2, $header2, hash('sha256', $file2), $errors2)['prices'], 'previous', 'itemid')[1]['amount'] === '100.0000', 'The previous price does not apply again');

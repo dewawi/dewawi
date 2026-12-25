@@ -22,11 +22,12 @@ class Items_Service_PriceList
 	private Zend_Db_Adapter_Abstract $db;
 	private int $clientId;
 
-	public function __construct()
+	// The owner tenant of the items; a caller bound to its own adapter and tenant (the product export) passes both.
+	public function __construct(?Zend_Db_Adapter_Abstract $db = null, ?int $clientId = null)
 	{
 		$items = new Items_Model_DbTable_Item();
-		$this->db = $items->getAdapter();
-		$this->clientId = $items->getClientId();
+		$this->db = $db ?? $items->getAdapter();
+		$this->clientId = $clientId ?? $items->getClientId();
 	}
 
 	public static function known(string $column, ?string $area = null): bool { return in_array($column, self::FIELDS, true); }
@@ -242,6 +243,22 @@ class Items_Service_PriceList
 			foreach($rows as $row) $current[(int)$row['itemid']] ??= ['amount' => $row['amount'], 'currency' => $row['currency'], 'priceunit' => (int)$row['priceunit'], 'validfrom' => $row['validfrom'], 'pricelistid' => (int)$row['pricelistid']];
 		}
 		return $current;
+	}
+
+	// The list prices of one item, latest first, with their list; the first price of an active list is the current one
+	// (the same order as current()), prices of withdrawn lists are history.
+	public function history(int $itemId, int $limit = 20): array
+	{
+		$this->require('view');
+		$rows = $this->db->fetchAll("SELECT p.amount, p.currency, p.priceunit, p.validfrom, l.id AS pricelistid, l.title, l.version, l.state, m.name AS manufacturer FROM itemprice p"
+			." JOIN pricelist l ON l.clientid = p.clientid AND l.id = p.pricelistid AND l.deleted = 0 LEFT JOIN manufacturer m ON m.clientid = l.clientid AND m.id = l.manufacturerid"
+			." WHERE p.clientid = ? AND p.itemid = ? AND p.type = '".self::TYPE."' AND p.deleted = 0 ORDER BY p.validfrom DESC, p.id DESC LIMIT ".max(1, $limit), [$this->clientId, $itemId]);
+		$current = false;
+		foreach($rows as &$row) {
+			$row['current'] = !$current && $row['state'] === 'active';
+			$current = $current || $row['current'];
+		}
+		return $rows;
 	}
 
 	// A checked decimal with four places, as stored (12.5 becomes 12.5000).

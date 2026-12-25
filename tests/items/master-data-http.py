@@ -946,6 +946,12 @@ try:
     verify("2 Listenpreise gespeichert" in request(pricelist_url, {"step": "confirm", "import_csrf": token, "confirmation": nonce}), "The price list was not taken over")
     verify(list_state() == f"Liste 2027,{maker},2027-01-01,EUR,1,liste.csv,active|PL-1,105.5000,EUR,2027-01-01,PL-2,200.0000,EUR,2027-01-01" and item_state() == before, "Stored price list: " + list_state() + " " + item_state())
     verify("Die Vorschau fehlt" in request(pricelist_url, {"step": "confirm", "import_csrf": token, "confirmation": nonce}) and sql("SELECT COUNT(*) FROM pricelist") == "1", "A confirmation was used twice")
+    # The prices tab of the item shows the current list price with its list, also on the read-only page.
+    priced = sql("SELECT id FROM item WHERE sku = 'PL-1'")
+    listprices = lambda path: (re.search(r'<section class="dw-section dw-item-listprices".*?</section>', request(path), re.S) or [""])[0]
+    for path in [f"/items/item/edit/id/{priced}", f"/items/item/view/id/{priced}"]:
+        section = listprices(path)
+        verify("Listenpreise des Herstellers" in section and "<strong>105,50 EUR</strong>" in section and "Liste 2027 · 1" in section and "aktuell" in section, f"List price on {path}: {section}")
     # A later preview compares with the stored price; discarding it writes nothing.
     changed = pricelist_post(header, b"manufacturersku;listprice\r\nHN-1;110\r\n")
     verify("1 geändert" in changed and "+4,3 %" in changed and "105,50 EUR" in changed, "Price list change: " + re.sub(r"<[^>]+>", " ", changed)[-1500:])
@@ -957,12 +963,18 @@ try:
     verify("zurückgezogen; für ihre Artikel gelten wieder" in request(pricelist_url, {"step": "withdraw", "import_csrf": token, "pricelist": list_id}) and sql("SELECT state FROM pricelist") == "withdrawn"
            and sql("SELECT COUNT(*) FROM itemprice") == "2", "The price list was not withdrawn")
     verify(request(pricelist_url, {"step": "withdraw", "import_csrf": "0" * 64, "pricelist": list_id}).count("Die Vorschau fehlt") == 1, "A withdrawal without the page token was accepted")
+    section = listprices(f"/items/item/edit/id/{priced}")
+    verify("zurückgezogen" in section and "aktuell" not in section and "<strong>" not in section, "A withdrawn list price is shown as current: " + section)
     # Without the edit right for purchase prices the page refuses and the import page does not link it.
     sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
     try:
         sql(f"""UPDATE permission SET items = JSON_SET(COALESCE(items, '{{}}'), '$.purchaseprice', JSON_ARRAY('view')) WHERE id = {permission_id}""")
         verify("?format=pricelist" not in request("/items/item/import?format=excel") and "role=\"alert\"" in request(pricelist_url), "The price list page is open without the edit right")
         verify('name="confirmation"' not in pricelist_post(header, pricelist_csv) and sql("SELECT COUNT(*) FROM pricelist") == "1", "A price list was read without the edit right")
+        verify("Listenpreise des Herstellers" in listprices(f"/items/item/edit/id/{priced}"), "List prices hidden from the view right for purchase prices")
+        sql(f"""UPDATE permission SET items = JSON_SET(COALESCE(items, '{{}}'), '$.purchaseprice', JSON_ARRAY()) WHERE id = {permission_id}""")
+        for path in [f"/items/item/edit/id/{priced}", f"/items/item/view/id/{priced}"]:
+            verify("dw-item-listprices" not in request(path) and "105,50" not in request(path), f"List prices shown without the right for purchase prices on {path}")
     finally:
         sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
         sql("DROP TABLE permission_backup")
@@ -1076,6 +1088,16 @@ try:
                 (shots / f"pricelist-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             driver.execute("document.querySelector('button[value=cancel]').click();")
             driver.wait("return document.readyState === 'complete' && !document.querySelector('button[value=confirm]')", 10)
+            # The list prices on the prices tab of the item.
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/edit/id/{priced}")
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('.dw-item-listprices')", 10)
+            driver.execute("var tab = document.querySelector('a.dw-tabs__link[href=\"#tabprices\"]'); if (tab) tab.click();")
+            shown = driver.execute("""var box = document.querySelector('.dw-item-listprices'); box.scrollIntoView({block: 'start'}); var r = box.getBoundingClientRect();
+                return {visible: !!box.offsetParent, left: r.left, right: r.right, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
+                    raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText), text: box.innerText};""")
+            verify(shown["visible"] and shown["left"] >= 0 and shown["right"] <= width + 1 and shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and "105,50 EUR" in shown["text"], f"List prices at {width}px: {shown}")
+            if shots:
+                (shots / f"listprices-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
         verify(sql("SELECT COUNT(*) FROM pricelist") == "1", "A price list was stored from the browser preview")
         checks += 1
         # The bulk edit dialog on desktop and phone: selection, fields, preview table and apply in the real page.

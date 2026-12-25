@@ -378,4 +378,10 @@
 	'ITEMS_TRADE_BLOCKED' => 'Blocked',
 	'ITEMS_PURCHASE_BLOCKED' => 'Purchasing blocked',
 	'ITEMS_SALES_BLOCKED' => 'Sales blocked',
+	'ITEMS_LISTPRICE_TITLE' => 'Manufacturer list prices',
+	'ITEMS_LISTPRICE_NONE' => 'No list price from a manufacturer price list yet.',
+	'ITEMS_LISTPRICE_INFO' => 'From imported manufacturer price lists, net; the purchase and sales price stay unaffected.',
+	'ITEMS_LISTPRICE_PRICE' => 'List price',
+	'ITEMS_LISTPRICE_CURRENT' => 'current',
+	'ITEMS_LISTPRICE_EARLIER' => 'earlier',
 );

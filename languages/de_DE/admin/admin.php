@@ -321,6 +321,8 @@
 	'ADMIN_EXPORT_TABLE_ITEMOPT' => 'Artikel – Optionen',
 	'ADMIN_EXPORT_TABLE_ITEMOPTSET' => 'Artikel – Optionsgruppen',
 	'ADMIN_EXPORT_TABLE_ITEMALIAS' => 'Artikel – frühere Bezeichnungen',
+	'ADMIN_EXPORT_TABLE_ITEMPRICE' => 'Artikel – Listenpreise',
+	'ADMIN_EXPORT_TABLE_PRICELIST' => 'Herstellerpreislisten',
 	'ADMIN_EXPORT_TABLE_ITEMRELATION' => 'Artikel – Beziehungen',
 	'ADMIN_EXPORT_TABLE_MENUITEM' => 'Menüeinträge',
 	'ADMIN_EXPORT_TABLE_PERMISSION' => 'Benutzerrechte',

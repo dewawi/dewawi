@@ -471,6 +471,8 @@
 	'ADMIN_EXPORT_TABLE_ITEMOPT' => 'Items – options',
 	'ADMIN_EXPORT_TABLE_ITEMOPTSET' => 'Items – option groups',
 	'ADMIN_EXPORT_TABLE_ITEMALIAS' => 'Items – former designations',
+	'ADMIN_EXPORT_TABLE_ITEMPRICE' => 'Items – list prices',
+	'ADMIN_EXPORT_TABLE_PRICELIST' => 'Manufacturer price lists',
 	'ADMIN_EXPORT_TABLE_ITEMRELATION' => 'Items – relations',
 	'ADMIN_EXPORT_TABLE_MENUITEM' => 'Menu items',
 	'ADMIN_EXPORT_TABLE_PERMISSION' => 'User permissions',

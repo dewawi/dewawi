@@ -292,6 +292,27 @@ foreach([['prices', 'DEMO-1000', 'price', '13000.0000'], ['text', 'DEMO-1000', '
 		&& array_values(array_filter($differences, static fn($difference) => !in_array($difference[2], ['modified', 'modifiedby'], true))) === $expected, $profile.' changed more than '.$field.': '.json_encode([$summary, $differences]));
 	$adapter->update('item', [$field => $state['item'][array_search($item, array_map('intval', array_column($state['item'], 'id')), true)][$field]], ['id = ?' => $item]);
 }
+// The full and prices exports carry the current manufacturer list price (only of an active list, none without one);
+// the import reads none of these columns and writes nothing.
+$listItems = $adapter->fetchPairs("SELECT sku, id FROM item WHERE clientid = ? AND sku IN ('DEMO-1000', 'DEMO-1001')", [$tenant]);
+foreach([[1, 'active', 'DEMO-1000', '99.5000', '2027-01-01'], [2, 'withdrawn', 'DEMO-1001', '5.0000', '2027-02-01'], [3, 'active', 'DEMO-1000', '7.0000', '2026-01-01']] as [$list, $listState, $sku, $amount, $date]) {
+	$adapter->insert('pricelist', ['id' => $list, 'clientid' => $tenant, 'title' => 'Liste '.$list, 'pricedate' => $date, 'currency' => 'EUR', 'priceunit' => 10, 'sha256' => str_repeat((string)$list, 64), 'state' => $listState, 'created' => '2027-01-01 08:00:00']);
+	$adapter->insert('itemprice', ['clientid' => $tenant, 'itemid' => $listItems[$sku], 'type' => 'listprice', 'amount' => $amount, 'currency' => 'EUR', 'priceunit' => 10, 'validfrom' => $date, 'pricelistid' => $list, 'created' => '2027-01-01 08:00:00']);
+}
+$listColumns = ['listprice', 'listpricecurrency', 'listpriceunit', 'listpricedate'];
+foreach(['full', 'prices'] as $profile) {
+	$listed = array_column(array_map(static fn($line) => array_intersect_key($line, array_flip(['sku', ...$listColumns])), exportLines(exportFile($tenant, $profile, 'jsonl')[1])), null, 'sku');
+	checkImport($listed['DEMO-1000'] === ['sku' => 'DEMO-1000', 'listprice' => '99.5000', 'listpricecurrency' => 'EUR', 'listpriceunit' => '10', 'listpricedate' => '2027-01-01'] && $listed['DEMO-1001'] === ['sku' => 'DEMO-1001', 'listprice' => null, 'listpricecurrency' => null, 'listpriceunit' => null, 'listpricedate' => null], $profile.' list prices wrong: '.json_encode($listed));
+}
+foreach(['ai', 'general', 'technical', 'text', 'status'] as $profile) checkImport(!array_intersect($listColumns, exportFile($tenant, $profile, 'csv')[0]['sheets']['items']), $profile.' export holds list prices');
+[, $path] = exportFile($tenant, 'full', 'xlsx');
+$prices = $adapter->fetchAll('SELECT * FROM itemprice ORDER BY id');
+$state = roundtripState($tenant); $writes = $adapter->writes;
+$changed = exportChange($path, 'DEMO-1000', array_search('listprice', exportFile($tenant, 'full', 'csv')[0]['sheets']['items'], true), '1.0000');
+$summary = exportImport($tenant, $changed);
+checkImport($summary['changedItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state && $adapter->fetchAll('SELECT * FROM itemprice ORDER BY id') === $prices, 'Import of list price columns wrote: '.json_encode($summary));
+$adapter->delete('itemprice', ['clientid = ?' => $tenant]);
+$adapter->delete('pricelist', ['clientid = ?' => $tenant]);
 // Names instead of IDs carry the general export into another tenant with the same master data.
 $target = 24;
 roundtripTenant($target);

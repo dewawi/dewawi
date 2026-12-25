@@ -4318,7 +4318,11 @@
                 "image{n}ordering",
                 "media{n}url",
                 "media{n}title",
-                "media{n}ordering"
+                "media{n}ordering",
+                "listprice",
+                "listpricecurrency",
+                "listpriceunit",
+                "listpricedate"
             ],
             "attributes": [
                 "sku",
@@ -4594,7 +4598,11 @@
                 "currency",
                 "taxid",
                 "specialpricefrom",
-                "specialpriceuntil"
+                "specialpriceuntil",
+                "listprice",
+                "listpricecurrency",
+                "listpriceunit",
+                "listpricedate"
             ],
             "attributes": [
                 "sku",

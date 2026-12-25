@@ -100,7 +100,7 @@ echo $this->FileManager();
 	'activeTab' => $this->activeTab,
 	'tabs' => [
 		'overview' => ['title' => 'TABS_OVERVIEW'],
-		'prices' => ['title' => 'TABS_PRICES'],
+		'prices' => ['title' => 'TABS_PRICES', 'after' => $this->listPrices === null ? '' : $this->partial('item/listprices.phtml', ['prices' => $this->listPrices])],
 		'details' => ['title' => 'TABS_DETAILS'],
 		'shop' => ['title' => 'TABS_SHOP'],
 		'ledger' => [

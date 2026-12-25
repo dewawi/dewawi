@@ -64,6 +64,14 @@ with (work/'public-visibility-http.log').open('w+') as log:
         # A public product without a valid tax rate has no gross price: reachable, but not in the feed.
         untaxed = request('sku/UNTAXED-1')
         check(untaxed[0] == 200 and json.loads(untaxed[1])['sku'] == 'UNTAXED-1' and 'UNTAXED-1' not in body, 'Product without tax rate hidden or listed in the feed')
+        # Manufacturer list prices are purchase data: no public product, search or feed answer carries them (PE-4e, C5).
+        sql("INSERT INTO pricelist (clientid, title, pricedate, currency, sha256, created) SELECT clientid, 'LISTPRICE-MARKER', '2027-01-01', 'EUR', REPEAT('d', 64), NOW() FROM item WHERE sku = 'EXPOSURE-1-1'")
+        sql("INSERT INTO itemprice (clientid, itemid, type, amount, currency, validfrom, pricelistid, created) SELECT i.clientid, i.id, 'listprice', 987.6543, 'EUR', '2027-01-01', l.id, NOW() FROM item i JOIN pricelist l ON l.clientid = i.clientid AND l.title = 'LISTPRICE-MARKER' WHERE i.sku = 'EXPOSURE-1-1'")
+        for path in ['product/'+enabled_id, 'sku/EXPOSURE-1-1', 'exposure-fixtures/exposure-1-1', 'search?q=exposurefixture&type=item', 'products.xml']:
+            status, body, _ = request(path)
+            check(status == 200 and not any(marker in body for marker in ['987.65', '987,65', 'LISTPRICE-MARKER', 'listprice']), 'Public answer carries a manufacturer list price: '+path)
+        sql("DELETE FROM itemprice WHERE amount = 987.6543")
+        sql("DELETE FROM pricelist WHERE title = 'LISTPRICE-MARKER'")
         sql("UPDATE item SET shopenabled=0 WHERE sku='EXPOSURE-1-1'")
         check(request('product/'+enabled_id)[0] == 404, 'Previously fetched product remained public')
         check(json.loads(request('search?q=exposurefixture&type=item')[1])['total'] == 24, 'HTTP search reused stale results')

@@ -376,4 +376,10 @@
 	'ITEMS_TRADE_BLOCKED' => 'Gesperrt',
 	'ITEMS_PURCHASE_BLOCKED' => 'Einkauf gesperrt',
 	'ITEMS_SALES_BLOCKED' => 'Verkauf gesperrt',
+	'ITEMS_LISTPRICE_TITLE' => 'Listenpreise des Herstellers',
+	'ITEMS_LISTPRICE_NONE' => 'Noch kein Listenpreis aus einer Herstellerpreisliste.',
+	'ITEMS_LISTPRICE_INFO' => 'Aus übernommenen Herstellerpreislisten, netto; Einkaufs- und Verkaufspreis bleiben davon unberührt.',
+	'ITEMS_LISTPRICE_PRICE' => 'Listenpreis',
+	'ITEMS_LISTPRICE_CURRENT' => 'aktuell',
+	'ITEMS_LISTPRICE_EARLIER' => 'früher',
 );

@@ -114,6 +114,11 @@ ersten Migration eröffnet.
   Artikel entstehen dabei nicht, Bruttolisten werden abgelehnt, die Datei wird nicht gespeichert. Die jüngste Liste
   eines Herstellers lässt sich zurückziehen; ihre Preise bleiben als Verlauf. Nur mit dem Recht *Einkaufspreise*
   (Bearbeiten).
+- Artikel: Der Reiter *Preise* zeigt den aktuellen Listenpreis des Herstellers mit seiner Liste und die früheren
+  Listenpreise. Die Exportprofile *Vollständig* und *Preise* enthalten ihn in den Spalten `listprice`,
+  `listpricecurrency`, `listpriceunit` und `listpricedate`; der Import liest diese Spalten nicht. Beides nur mit dem
+  Recht *Einkaufspreise* (Ansehen); Shop, Feed, öffentliche Seiten und der KI-Export enthalten keine Listenpreise. Der
+  Datenbank-Export umfasst die Preislisten und Listenpreise.
 
 ### Verbesserungen
 

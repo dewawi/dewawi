@@ -49,8 +49,8 @@ class Items_Service_ProductExport
 		foreach(Items_Service_ProductProfiles::sheets($profile) as $sheet) {
 			$columns = Items_Service_ProductProfiles::profile($profile, $sheet, Items_Service_ProductProfiles::columns($sheet, $itemColumns));
 			if($sheet === 'items') {
-				// Purchase data leave only with the right to view them.
-				if(!DEEC_Permission::purchasePrices('view')) $columns = array_values(array_diff($columns, Items_Model_Entity_Item::PURCHASE_FIELDS));
+				// Purchase data and manufacturer list prices leave only with the right to view purchase prices.
+				if(!DEEC_Permission::purchasePrices('view')) $columns = array_values(array_diff($columns, Items_Model_Entity_Item::PURCHASE_FIELDS, Items_Service_ProductProfiles::LIST_PRICES));
 				$columns = $this->mediaColumns($columns, $filter);
 				foreach(Items_Service_ProductProfiles::ALIASES as $alias => $field) {
 					if(!in_array($alias, $columns, true)) continue;
@@ -250,12 +250,15 @@ class Items_Service_ProductExport
 			if(in_array('slug', $columns, true)) foreach($this->adapter->fetchAll("SELECT s.entityid, s.slug FROM slug s JOIN item i ON i.id = s.entityid AND i.clientid = s.clientid AND i.shopid = s.shopid WHERE s.clientid = ? AND s.module = 'shops' AND s.controller = 'item' AND s.deleted = 0 AND i.shopid > 0 AND s.entityid IN (".$in.') ORDER BY s.id', [$this->clientId]) as $slug) $read['slug'][$slug['entityid']] ??= $slug['slug'];
 			if(in_array('shippingclass', $columns, true)) $read['shippingclass'] = $this->adapter->fetchPairs('SELECT i.id, c.title FROM item i JOIN shopitemshipping a ON a.itemid = i.id AND a.clientid = i.clientid AND a.shopid = i.shopid AND a.deleted = 0'
 				.' JOIN shopshippingclass c ON c.id = a.classid AND c.clientid = a.clientid AND c.shopid = a.shopid AND c.deleted = 0 WHERE i.clientid = ? AND i.shopid > 0 AND i.id IN ('.$in.')', [$this->clientId]);
+			$listPrices = array_intersect($columns, Items_Service_ProductProfiles::LIST_PRICES) ? (new Items_Service_PriceList($this->adapter, $this->clientId))->current($ids) : [];
+			$listFields = ['listprice' => 'amount', 'listpricecurrency' => 'currency', 'listpriceunit' => 'priceunit', 'listpricedate' => 'validfrom'];
 			foreach($ids as $id) {
 				if(!isset($items[$id])) continue;
 				$item = $items[$id];
 				$row = [];
 				foreach($columns as $column) {
-					if(preg_match('/^(image|media)(\d+)(url|title|ordering)$/D', $column, $match)) $row[] = $media[$id][$match[1]][$match[2] - 1][$match[3]] ?? null;
+					if(isset($listFields[$column])) $row[] = isset($listPrices[$id]) ? (string)$listPrices[$id][$listFields[$column]] : null;
+					elseif(preg_match('/^(image|media)(\d+)(url|title|ordering)$/D', $column, $match)) $row[] = $media[$id][$match[1]][$match[2] - 1][$match[3]] ?? null;
 					elseif(is_array($plan['references'][$column] ?? null)) $row[] = $plan['references'][$column][(int)$item[Items_Service_ProductProfiles::ALIASES[$column]]] ?? null;
 					elseif(isset($read[$column])) $row[] = $read[$column][$id] ?? null;
 					else $row[] = $item[$column] ?? null;

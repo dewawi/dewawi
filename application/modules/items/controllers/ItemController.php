@@ -147,7 +147,19 @@ class Items_ItemController extends DEEC_Controller_Action
 			'codeHints' => Items_Service_ProductCodes::hints($row),
 			'shipping' => $shipping,
 			'relations' => $this->relationView($id),
+			'listPrices' => $this->listPriceView($id),
 		];
+	}
+
+	protected function getViewAssigns(array $row, $form): array
+	{
+		return ['listPrices' => $this->listPriceView((int)$row['id'])];
+	}
+
+	// Manufacturer list prices only for readers of purchase prices; null hides the section.
+	private function listPriceView(int $id): ?array
+	{
+		return Items_Service_PriceList::allowed('view') ? (new Items_Service_PriceList())->history($id) : null;
 	}
 
 	protected function shouldPrepareAttachmentDirectory(): bool

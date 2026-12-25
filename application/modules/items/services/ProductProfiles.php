@@ -18,6 +18,10 @@ class Items_Service_ProductProfiles
 	// columns, whose import recreates the listing without its policies and publication state.
 	const IMPORT_ONLY = ['dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
 
+	// Export-only columns of the items sheet in the full and prices profiles: the current manufacturer list price
+	// (Items_Service_PriceList::current()). The import does not read them; list prices change only through a price list.
+	const LIST_PRICES = ['listprice', 'listpricecurrency', 'listpriceunit', 'listpricedate'];
+
 	// Purchase data, internal notes and customer or supplier price conditions on every sheet.
 	const AI_EXCLUDED = ['cost', 'margin', 'notes', 'info', 'priceruleamount', 'priceruleaction'];
 
@@ -78,7 +82,7 @@ class Items_Service_ProductProfiles
 		if(!in_array($sheet, self::sheets($profile), true)) throw new InvalidArgumentException('Sheet outside the product data profile');
 		// The full profile exports stored values: IDs instead of names, the whole lists of attributes and options.
 		$full = array_diff($columns, self::IMPORT_ONLY, $sheet === 'items' ? array_keys(self::ALIASES) : []);
-		return array_values(match($profile) {
+		$result = array_values(match($profile) {
 			'full' => $full,
 			'ai' => array_intersect($sheet === 'items' ? array_diff($columns, self::IMPORT_ONLY) : $full, self::AI[$sheet]),
 			'general' => array_intersect($columns, self::GENERAL[$sheet]),
@@ -87,6 +91,7 @@ class Items_Service_ProductProfiles
 			'text' => array_intersect($columns, self::TEXT),
 			'status' => array_intersect($columns, self::STATUS),
 		});
+		return $sheet === 'items' && in_array($profile, ['full', 'prices'], true) ? array_merge($result, self::LIST_PRICES) : $result;
 	}
 
 	public static function sheets(string $profile): array
