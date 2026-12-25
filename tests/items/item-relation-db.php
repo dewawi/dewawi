@@ -198,4 +198,39 @@ check((new Items_Service_ItemRelation(7))->related(2, ['similar', 'compatible'])
 Zend_Registry::set('Client', $client);
 Zend_Registry::set('User', $user);
 
+// Updating changes period, note and order; a changed period withdraws the confirmation, note and order keep it.
+$state = static fn(int $id): array => $adapter->fetchRow('SELECT approved, approvedby, validfrom, validuntil, note, ordering, modifiedby FROM itemrelation WHERE id = ?', $id);
+$relations->update($compatible, '', '', '  Nur mit Adapter  ', 5);
+check($state($compatible) == ['approved' => 1, 'approvedby' => 42, 'validfrom' => null, 'validuntil' => null, 'note' => 'Nur mit Adapter', 'ordering' => 5, 'modifiedby' => 42], 'Note and order lost the confirmation: ' . json_encode($state($compatible)));
+$relations->update($compatible, date('d.m.Y', strtotime($tomorrow)), '', 'Nur mit Adapter', 5);
+check($state($compatible)['approved'] == 0 && $state($compatible)['approvedby'] === null && $state($compatible)['validfrom'] === $tomorrow, 'A changed period kept the confirmation');
+$relations->confirm($compatible, true);
+$relations->update($compatible, $tomorrow, '', 'Neu', 1);
+check($state($compatible)['approved'] == 1, 'The same period in another notation withdrew the confirmation');
+$before = $state($compatible);
+check(refused(fn() => $relations->update($compatible, $tomorrow, $today, '', 0), DomainException::class, 'ITEMS_RELATION_PERIOD')
+	&& refused(fn() => $relations->update($compatible, '', '', '', -1), InvalidArgumentException::class, 'ITEMS_RELATION_INVALID')
+	&& refused(fn() => $relations->update($compatible, '', '', str_repeat('x', 256), 0), DomainException::class, 'ITEMS_RELATION_NOTE_LONG')
+	&& refused(fn() => $relations->update(999999, '', '', '', 0), DomainException::class, 'ITEMS_RELATION_NOT_FOUND')
+	&& refused(fn() => (new Items_Service_ItemRelation(7))->update($compatible, '', '', '', 0), LogicException::class, 'An item relation reader for a given tenant only reads confirmed successors')
+	&& $state($compatible) == $before, 'An invalid update changed the relation');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view']])], ['userid = ?' => 42]);
+check(refused(fn() => $relations->update($compatible, '', '', '', 0), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED') && $state($compatible) == $before, 'Updated without the edit permission');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], ['userid = ?' => 42]);
+
+// Inside a caller's transaction (an import) writes join it: the caller's rollback takes them back, and a refused relation
+// leaves the caller's transaction open.
+$count = static fn(string $type): int => (int)$adapter->fetchOne('SELECT COUNT(*) FROM itemrelation WHERE itemid = 3 AND relateditemid = 4 AND type = ? AND deleted = 0', $type);
+$adapter->beginTransaction();
+$relations->add(3, 4, 'similar');
+check($adapter->getConnection()->inTransaction(), 'A relation write ended the caller\'s transaction');
+$adapter->rollBack();
+check($count('similar') === 0, 'The caller\'s rollback kept a relation');
+$adapter->beginTransaction();
+$alternative = $relations->add(3, 4, 'alternative');
+check(refused(fn() => $relations->add(3, 4, 'alternative'), DomainException::class, 'ITEMS_RELATION_EXISTS') && $adapter->getConnection()->inTransaction(), 'A refused relation ended the caller\'s transaction');
+$relations->update($alternative, '', '', 'Import', 2);
+$adapter->commit();
+check($count('alternative') === 1 && $state($alternative)['note'] === 'Import', 'The caller\'s commit lost a relation');
+
 echo "PASS item-relation-db ({$checks} checks)\n";

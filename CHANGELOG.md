@@ -76,6 +76,8 @@ ersten Migration.
 - Bedienung: Dialoge wie Mehrfachbearbeitung, Produktdaten-Export oder Import nutzen auf Telefonen und Tablets die
   ganze Bildschirmbreite und halten Abstand zum Rand, statt dass ihr Inhalt am Rand klebt. Dialoge, die eine eigene
   Seite zeigen (etwa die Artikelauswahl), behalten den ganzen Bildschirm.
+- Artikelbeziehungen lassen sich im Code ändern (Zeitraum, Notiz, Reihenfolge) und innerhalb der Transaktion eines
+  Imports schreiben; ein geänderter Zeitraum hebt eine Bestätigung auf. Grundlage für den Import von Beziehungen. <!-- intern -->
 
 ### Fehlerbehebungen
 

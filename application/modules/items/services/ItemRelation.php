@@ -88,22 +88,16 @@ class Items_Service_ItemRelation
 		return $this->db->fetchAll($select);
 	}
 
-	// Adds a relation, or brings back a removed one with the new values; it starts unconfirmed.
+	// Adds a relation, or brings back a removed one with the new values; it starts unconfirmed. Writes run in the
+	// caller's transaction when there is one (an import), which then keeps the lock order tenant, then items.
 	public function add(int $itemId, int $relatedId, string $type, string $validFrom = '', string $validUntil = '', string $note = ''): int
 	{
 		$this->requirePermission('edit');
 		if(!in_array($type, self::TYPES, true) || $itemId <= 0 || $relatedId <= 0) throw new InvalidArgumentException('ITEMS_RELATION_INVALID');
 		if($itemId === $relatedId) throw new DomainException('ITEMS_RELATION_SELF');
-		$from = self::date($validFrom);
-		$until = self::date($validUntil);
-		if($from !== null && $until !== null && $from > $until) throw new DomainException('ITEMS_RELATION_PERIOD');
-		$note = trim($note);
-		if(mb_strlen($note) > self::NOTE_LENGTH) throw new DomainException('ITEMS_RELATION_NOTE_LONG');
-		$this->db->beginTransaction();
-		try {
-			// Locking the tenant's row first serialises additions under any isolation level, so two at once cannot close a
-			// circle; the order is tenant, then items, as in deleting items (Application_Model_DbTable_Tag::lockCatalog).
-			$this->db->fetchOne($this->db->select()->from('client', ['id'])->where('id = ?', $this->clientId())->forUpdate());
+		[$from, $until] = self::period($validFrom, $validUntil);
+		$note = self::note($note);
+		return $this->transaction(function() use($itemId, $relatedId, $type, $from, $until, $note) {
 			$items = $this->lockItems([$itemId, $relatedId]);
 			if($type === 'successor') $this->checkSuccessor($items[$itemId], $items[$relatedId]);
 			$key = ['clientid = ?' => $this->clientId(), 'itemid = ?' => $itemId, 'relateditemid = ?' => $relatedId, 'type = ?' => $type];
@@ -121,12 +115,26 @@ class Items_Service_ItemRelation
 					'ordering' => 0, 'created' => date('Y-m-d H:i:s'), 'createdby' => $this->userId(), 'modified' => null, 'modifiedby' => 0]);
 				$id = (int)$this->db->lastInsertId();
 			}
-			$this->db->commit();
 			return $id;
-		} catch(Throwable $e) {
-			$this->db->rollBack();
-			throw $e;
-		}
+		});
+	}
+
+	// Changes the period, note and order of a relation. A changed period withdraws a confirmation, since it was given for
+	// the old period; note and order keep it. Type and items never change: remove the relation and add a new one.
+	public function update(int $relationId, string $validFrom, string $validUntil, string $note, int $ordering): void
+	{
+		$this->requirePermission('edit');
+		[$from, $until] = self::period($validFrom, $validUntil);
+		$note = self::note($note);
+		if($ordering < 0) throw new InvalidArgumentException('ITEMS_RELATION_INVALID');
+		$this->transaction(function() use($relationId, $from, $until, $note, $ordering) {
+			$relation = $this->relation($relationId);
+			$this->lockItems([(int)$relation['itemid'], (int)$relation['relateditemid']]);
+			$relation = $this->relation($relationId);
+			$values = ['validfrom' => $from, 'validuntil' => $until, 'note' => $note, 'ordering' => $ordering, 'modified' => date('Y-m-d H:i:s'), 'modifiedby' => $this->userId()];
+			if($from !== $relation['validfrom'] || $until !== $relation['validuntil']) $values += ['approved' => 0, 'approvedby' => null, 'approvedtime' => null];
+			$this->db->update('itemrelation', $values, ['id = ?' => $relationId]);
+		});
 	}
 
 	// Confirms a successor or replacement, or withdraws the confirmation.
@@ -199,6 +207,39 @@ class Items_Service_ItemRelation
 			$found = array_map('intval', $this->db->fetchCol($this->db->select()->from('itemrelation', ['relateditemid'])->where('clientid = ?', $this->clientId())
 				->where('deleted = 0')->where('type = ?', 'successor')->where('itemid IN (?)', $next)));
 		}
+	}
+
+	// Locking the tenant's row first serialises relation writes under any isolation level, so two at once cannot close a
+	// circle; the order is tenant, then items, as in deleting items (Application_Model_DbTable_Tag::lockCatalog). Inside a
+	// caller's transaction the work joins it, and the caller commits or rolls back.
+	private function transaction(callable $work)
+	{
+		$own = !$this->db->getConnection()->inTransaction();
+		if($own) $this->db->beginTransaction();
+		try {
+			$this->db->fetchOne($this->db->select()->from('client', ['id'])->where('id = ?', $this->clientId())->forUpdate());
+			$result = $work();
+			if($own) $this->db->commit();
+			return $result;
+		} catch(Throwable $e) {
+			if($own) $this->db->rollBack();
+			throw $e;
+		}
+	}
+
+	private static function period(string $validFrom, string $validUntil): array
+	{
+		$from = self::date($validFrom);
+		$until = self::date($validUntil);
+		if($from !== null && $until !== null && $from > $until) throw new DomainException('ITEMS_RELATION_PERIOD');
+		return [$from, $until];
+	}
+
+	private static function note(string $note): string
+	{
+		$note = trim($note);
+		if(mb_strlen($note) > self::NOTE_LENGTH) throw new DomainException('ITEMS_RELATION_NOTE_LONG');
+		return $note;
 	}
 
 	private static function date(string $value): ?string
