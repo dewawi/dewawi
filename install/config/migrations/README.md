@@ -275,6 +275,19 @@ contains:
   1 allow it. Both are independent of the status, the stock and the shop release, and stored
   documents keep their positions. It changes no data, so no item becomes blocked, and usually runs on
   the update page.
+- `006` gives item attributes an identity, a data type and a visibility (PD-02 P1): `itematr.attrkey`
+  names the same technical property across the items of a tenant, `itematr.instancekey` tells several
+  values of one property apart (such as two water connections), and `itematr.datatype` is `text`,
+  `number` or `boolean` (NULL = text). `itematr.visibility` and `itematrset.visibility` are `public`,
+  `documents` (customer documents only) or `internal`; the strictest level of attribute and group
+  applies, and NULL on both keeps each output channel's previous rule. The generated column
+  `itematr.activekey` with the unique key `itematr_active_identity` (clientid, activekey) allows only one
+  active row per tenant, item, key and instance; rows without key and removed rows stay free. Every
+  existing row keeps NULL, so nothing is shown or hidden differently through the update. The generated
+  column, the unique key and the enumerations make the update page offer the supervised terminal
+  command (about 1 s per 100,000 attribute rows on a test server); take a backup before it. The step
+  fails with error 1062, and stays failed, if two active rows of one tenant already share item, key and
+  instance; before this step no key exists, so this cannot happen on an upgrade.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

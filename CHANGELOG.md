@@ -193,6 +193,9 @@ ersten Migration eröffnet.
   Seitentitel der Produkt- und Archivseite, in der Brotkrumennavigation, in Produktlisten, im Produkt-Feed
   und in den Hinweisen auf Nachfolger, Alternativen und Zubehör. Interne Masken und Belege zeigen weiter die
   Bezeichnung.
+- Technische Merkmale: Website, Shop-Suche, Anfrage, Kundenbelege, Datenblatt, eBay und die Teilprofile des
+  Produktdaten-Exports entscheiden über die Sichtbarkeit eines Merkmals an einer Stelle. Solange an Merkmal und
+  Gruppe keine Sichtbarkeit gesetzt ist, zeigt jede Ausgabe dieselben Merkmale wie bisher. <!-- intern -->
 
 ### Fehlerbehebungen
 
@@ -226,7 +229,7 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Fünf Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Sechs Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -236,6 +239,7 @@ Fünf Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migration
 | 003 | `item.metatitle` und `item.metadescription` (Meta-Titel und Meta-Beschreibung der Produktseite für Suchmaschinen) | keine; beide Spalten leer, die Website leitet Titel und Beschreibung weiter wie bisher ab |
 | 004 | `item.specialpricefrom` und `item.specialpriceuntil` (Zeitraum des Sonderpreises, beide Tage einschließlich) | keine; beide Spalten sind leer, jeder Sonderpreis gilt weiter ohne Zeitraum |
 | 005 | `item.purchaseenabled` und `item.salesenabled` (Einkaufs- und Verkaufsfreigabe eines Artikels; 0 = gesperrt) | keine; die Felder sind leer, kein Artikel wird gesperrt |
+| 006 | `itematr.attrkey`, `instancekey`, `datatype`, `visibility` und die erzeugte Spalte `activekey` mit eindeutigem Schlüssel je Mandant; `itematrset.visibility` (Schlüssel, Datentyp und Sichtbarkeit technischer Merkmale) | keine; alle neuen Werte sind leer, Website, Belege und Exporte zeigen dieselben Merkmale wie vorher |
 
 - Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
@@ -247,6 +251,11 @@ Fünf Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migration
   Update-Seite, ohne Tabellenumbau.
 - Upgrade 005: Der Schritt hängt nur zwei Spalten ohne Index an `item` an und läuft in der Regel über die
   Update-Seite.
+- Upgrade 006: Wegen der erzeugten Spalte, des eindeutigen Schlüssels und der Auswahlwerte zeigt die Update-Seite den
+  Terminalbefehl; vorher eine Datenbanksicherung anlegen. Die Dauer wächst mit der Zahl gespeicherter Merkmale (etwa
+  1 s je 100 000 Merkmalszeilen auf einem Testserver). Der Schritt bricht mit Fehler 1062 ab und bleibt als
+  fehlgeschlagen stehen, falls zwei aktive Merkmale eines Artikels denselben Schlüssel trügen; da es vor diesem
+  Schritt keine Schlüssel gibt, kann das beim Upgrade nicht eintreten.
 
 ## 1.3.0 – 25.12.2026
 

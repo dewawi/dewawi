@@ -9,18 +9,20 @@ class Shops_Model_DbTable_Itematr extends DEEC_Model_DbTable_SiteEntity
 	// Titles of attributes that only the technical selection reads, in the trimmed lower case form both PHP and SQL compare.
 	public static function internalTitles(): array
 	{
-		return array_map(static fn(string $title): string => mb_strtolower(trim($title), 'UTF-8'), Items_Service_BergcoldAttributes::INTERNAL_TITLES);
+		return Items_Service_AttributeVisibility::internalTitles();
 	}
 
 	public static function isInternal($title): bool
 	{
-		return in_array(mb_strtolower(trim((string)$title), 'UTF-8'), self::internalTitles(), true);
+		return Items_Service_AttributeVisibility::internalTitle((string)$title);
 	}
 
 	public function getInquiryAttributes(array $itemIds, array $titles): array
 	{
 		if(!$itemIds || !$titles) return [];
-		$select = $this->getPublicSelect()->from($this->_name, ['id', 'parentid', 'atrsetid', 'title', 'value', 'description' => new Zend_Db_Expr('LEFT(description, 1001)'), 'uom'])
+		// With the levels of attribute and group, so that a filter over a value the inquiry may not show filters nothing.
+		$select = $this->getPublicSelect()->from($this->_name, ['id', 'parentid', 'atrsetid', 'title', 'value', 'description' => new Zend_Db_Expr('LEFT(description, 1001)'), 'uom', 'visibility',
+			'groupvisibility' => new Zend_Db_Expr('(SELECT s.visibility FROM itematrset s WHERE s.id = itematr.atrsetid AND s.parentid = itematr.parentid AND s.clientid = itematr.clientid AND s.deleted = 0)')])
 			->where('parentid IN (?)', $itemIds)->where('title IN (?)', $titles)
 			->where('(atrsetid = 0 OR EXISTS (SELECT 1 FROM itematrset s WHERE s.id = itematr.atrsetid AND s.parentid = itematr.parentid AND s.clientid = itematr.clientid AND s.deleted = 0))')
 			->order('parentid ASC')->order('id ASC')->limit(self::INQUIRY_SCAN_LIMIT + 1);

@@ -383,14 +383,18 @@ class Sales_Service_DocumentPayloadService
 		];
 	}
 
+	// Only attributes that customer documents show (Items_Service_AttributeVisibility); a group whose attributes are all
+	// hidden is left out.
 	protected function getAttributeGroups(int $itemId, $setsDb, $attributesDb): array
 	{
 		$groups = [];
 		foreach($setsDb->getPositionSets($itemId) as $set) {
-			$groups[] = ['title' => $set['title'], 'description' => $set['description'], 'attributes' => $attributesDb->getPositions($itemId, (int)$set['id'])];
+			$attributes = $attributesDb->getPositions($itemId, (int)$set['id']);
+			$shown = Items_Service_AttributeVisibility::filter('documents', $attributes, ['visibility' => $set['visibility'] ?? null]);
+			if(!count($attributes) || $shown) $groups[] = ['title' => $set['title'], 'description' => $set['description'], 'attributes' => $shown];
 		}
-		$other = $attributesDb->getPositions($itemId, 0);
-		if(count($other)) $groups[] = ['title' => 'Sonstiges', 'description' => '', 'attributes' => $other];
+		$other = Items_Service_AttributeVisibility::filter('documents', $attributesDb->getPositions($itemId, 0));
+		if($other) $groups[] = ['title' => 'Sonstiges', 'description' => '', 'attributes' => $other];
 		return $groups;
 	}
 

@@ -97,16 +97,21 @@ class Processes_Service_DocumentPayloadService
 
 			$attributeSets = $attributeSetsDb->getPositionSets($itemId);
 
+			// Only attributes that customer documents show (Items_Service_AttributeVisibility); a group whose attributes are all
+			// hidden is left out.
 			foreach ($attributeSets as $attributeSetId => $attributeSet) {
+				$attributes = $attributesDb->getPositions($itemId, $attributeSet['id']);
+				$shown = Items_Service_AttributeVisibility::filter('documents', $attributes, ['visibility' => $attributeSet['visibility'] ?? null]);
+				if (count($attributes) && !$shown) continue;
 				$attributesByGroup[$position->id][$attributeSetId] = [
 					'title' => $attributeSet['title'],
 					'description' => $attributeSet['description'],
-					'attributes' => $attributesDb->getPositions($itemId, $attributeSet['id']),
+					'attributes' => $shown,
 				];
 			}
 
-			$otherAttributes = $attributesDb->getPositions($itemId, 0);
-			if (count($otherAttributes)) {
+			$otherAttributes = Items_Service_AttributeVisibility::filter('documents', $attributesDb->getPositions($itemId, 0));
+			if ($otherAttributes) {
 				$attributesByGroup[$position->id][] = [
 					'title' => 'Sonstiges',
 					'description' => '',

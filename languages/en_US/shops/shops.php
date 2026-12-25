@@ -267,6 +267,7 @@ return array(
 	'SHOPS_CATALOG_ATTRIBUTE_AMBIGUOUS' => 'Attribute is ambiguous',
 	'SHOPS_CATALOG_UNIT_MISMATCH' => 'Unit does not match',
 	'SHOPS_CATALOG_ATTRIBUTE_INVALID' => 'Attribute value is invalid',
+	'SHOPS_CATALOG_ATTRIBUTE_NOT_PUBLIC' => 'Attribute is not public and is not checked',
 	'SHOPS_CATALOG_INPUT_MISSING' => 'Input missing',
 	'SHOPS_CATALOG_INPUT_INVALID' => 'Input is invalid',
 	'SHOPS_CATALOG_REQUIREMENT' => 'Requirement',

@@ -53,6 +53,11 @@ INSERT INTO itematrset (id, parentid, title, ordering, clientid) VALUES (41, 21,
 INSERT INTO itematr (parentid, atrsetid, title, description, ordering, clientid) VALUES
   (21, 41, 'Kältemittel', 'R290 Propan', 1, 1), (21, 42, 'Lagerplatz', 'Regal Zebra', 1, 1),
   (21, 44, 'Auslegungsverfahren', 'bergcold', 1, 1), (21, 44, 'Bauform', 'Kompakt Okapi', 2, 1), (21, 41, ' auslegungsVERFAHREN ', 'Tapir', 2, 1);
+INSERT INTO itematrset (id, parentid, title, ordering, clientid, visibility) VALUES (45, 21, 'Wartungsplan', 4, 1, 'internal'), (46, 21, 'Hydraulik', 5, 1, 'documents'),
+  (47, 21, 'Geräuschwerte', 6, 1, NULL);
+INSERT INTO itematr (parentid, atrsetid, title, description, ordering, clientid, visibility) VALUES
+  (21, 41, 'Garantie', 'Zusage Wombat', 3, 1, 'documents'), (21, 41, 'Einkauf', 'Lieferant Gnu', 4, 1, 'internal'), (21, 41, 'Leistungsstufe', 'Stufe Ibis', 5, 1, 'public'),
+  (21, 45, 'Intervall', 'Dienst Lemur', 1, 1, 'public'), (21, 46, 'Anschluss', 'Flansch Dingo', 1, 1, NULL), (21, 47, 'Schallpegel', 'Messung Koala', 1, 1, 'internal');
 INSERT INTO itemoptset (id, parentid, title, ordering, clientid) VALUES (43, 21, '', 1, 1);
 INSERT INTO itemopt (parentid, optsetid, title, description, ordering, clientid) VALUES (21, 43, 'Kalibrierung', 'Werkskalibrierung Quokka', 1, 1);
 """)
@@ -91,6 +96,17 @@ INSERT INTO itemopt (parentid, optsetid, title, description, ordering, clientid)
     for term in ['bergcold', 'tapir', 'auslegungsverfahren']:
         body = public(site, '/search?q=' + term)[1]
         check('Chiller 5 kW' not in body and 'Tapir' not in body, 'Selection marker public in the search for %s' % term)
+
+    # Levels (PD-02 P1): only public attributes of groups that are not restricted appear on the page, in the list and the
+    # search; a group whose attributes are all hidden shows no heading and is not found by its title.
+    check('Stufe Ibis' in page and 'Stufe Ibis' in results(public(site, '/search?q=ibis')[1]).get('Chiller 5 kW', ''), 'A public attribute is missing')
+    for body in [page, listing]:
+        for text in ['Wombat', 'Gnu', 'Lemur', 'Dingo', 'Koala', 'Wartungsplan', 'Hydraulik', 'Geräuschwerte', 'Garantie', 'Einkauf']:
+            check(text not in body, 'A documents or internal attribute or its group shows on the website: %s' % text)
+    for term, text in [('wombat', 'Zusage Wombat'), ('gnu', 'Lieferant Gnu'), ('lemur', 'Dienst Lemur'), ('dingo', 'Flansch Dingo'), ('koala', 'Messung Koala'),
+                       ('wartungsplan', 'Intervall'), ('hydraulik', 'Flansch'), ('ger%C3%A4uschwerte', 'Schallpegel')]:
+        body = public(site, '/search?q=' + term)[1]
+        check('Chiller 5 kW' not in body and text not in body, 'A documents or internal attribute or group is public in the search for %s' % term)
 
     check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
     print('PASS: %d search result checks' % checks)

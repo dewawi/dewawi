@@ -59,6 +59,7 @@
     'UPDATES_MIGRATION_ITEM_SEO_FIELDS' => 'Items: meta title and meta description of the product page',
     'UPDATES_MIGRATION_ITEM_SALE_PRICE_PERIOD' => 'Items: period of the special price',
     'UPDATES_MIGRATION_ITEM_TRADE_APPROVAL' => 'Items: block purchase or sale per item',
+    'UPDATES_MIGRATION_ATTRIBUTE_IDENTITY' => 'Items: key, data type and visibility of technical attributes',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

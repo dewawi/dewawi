@@ -17,6 +17,17 @@ class Items_Service_BergcoldAttributes
 		return 'EXISTS (SELECT 1 FROM itematr a WHERE a.parentid = i.id AND a.clientid = i.clientid AND a.deleted = 0 AND BINARY a.title IN ('.implode(', ', array_map([$db, 'quote'], $titles)).'))';
 	}
 
+	// The attribute and group columns of the 1.3.0 schema. A snapshot and its check read exactly these, so a published hash
+	// stays valid when a later release adds columns, such as key, data type and visibility (PD-02 P1).
+	private const ATTRIBUTE_COLUMNS = ['id', 'parentid', 'itemid', 'masterid', 'atrsetid', 'sku', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount',
+		'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'ordering', 'clientid', 'created', 'createdby', 'modified', 'modifiedby', 'deleted'];
+	private const GROUP_COLUMNS = ['id', 'parentid', 'title', 'image', 'description', 'ordering', 'clientid', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime', 'deleted'];
+
+	private static function columns(array $columns): string
+	{
+		return implode(', ', array_map(static fn(string $column): string => '`' . $column . '`', $columns));
+	}
+
 	private function snapshotHash(stdClass $snapshot): string
 	{
 		$object = json_decode(Items_Service_BergcoldSelection::encode((array)$snapshot), false, 32, JSON_THROW_ON_ERROR);
@@ -127,13 +138,13 @@ class Items_Service_BergcoldAttributes
 		// Snapshot attributes belong to their machine (itemid = parentid): lock them by equality on the itemid index, never by a
 		// scan over other tenants' rows. Rows attached only through parentid can never match a snapshot and are found by a plain read.
 		$rows = [];
-		foreach($ids as $id) $rows += $db->fetchAssoc('SELECT * FROM itematr WHERE itemid = ? AND clientid = ? AND deleted = 0'.$publication->lock(), [$id, $owner]);
-		$rows += $db->fetchAssoc('SELECT * FROM itematr WHERE parentid IN ('.$marks.') AND (itemid IS NULL OR itemid <> parentid) AND clientid = ? AND deleted = 0', $parameters);
+		foreach($ids as $id) $rows += $db->fetchAssoc('SELECT '.self::columns(self::ATTRIBUTE_COLUMNS).' FROM itematr WHERE itemid = ? AND clientid = ? AND deleted = 0'.$publication->lock(), [$id, $owner]);
+		$rows += $db->fetchAssoc('SELECT '.self::columns(self::ATTRIBUTE_COLUMNS).' FROM itematr WHERE parentid IN ('.$marks.') AND (itemid IS NULL OR itemid <> parentid) AND clientid = ? AND deleted = 0', $parameters);
 		ksort($rows, SORT_NUMERIC); $attributes = array_fill_keys($ids, []);
 		foreach($rows as $attribute) if(isset($attributes[(int)$attribute['parentid']]) && count($attributes[(int)$attribute['parentid']]) < 257) $attributes[(int)$attribute['parentid']][] = $attribute;
 		$groupIds = [];
 		foreach($attributes as $list) foreach($list as $attribute) if((int)$attribute['atrsetid']) $groupIds[(int)$attribute['atrsetid']] = true;
-		$groupRows = $groupIds ? $db->fetchAssoc('SELECT * FROM itematrset WHERE id IN ('.implode(',', array_fill(0, count($groupIds), '?')).') AND clientid = ? AND deleted = 0'.$publication->lock(), array_merge(array_keys($groupIds), [$owner])) : [];
+		$groupRows = $groupIds ? $db->fetchAssoc('SELECT '.self::columns(self::GROUP_COLUMNS).' FROM itematrset WHERE id IN ('.implode(',', array_fill(0, count($groupIds), '?')).') AND clientid = ? AND deleted = 0'.$publication->lock(), array_merge(array_keys($groupIds), [$owner])) : [];
 		return [$attributes, $groupRows];
 	}
 
@@ -243,11 +254,11 @@ class Items_Service_BergcoldAttributes
 				if(trim((string)$item['sku']) === '' || trim((string)$item['manufacturersku']) === '') throw new RuntimeException('BERGCOLD_ATTRIBUTE_ITEM');
 				$matched = Items_Service_CsvImport::items($db, $owner, [$item['sku']]);
 				if(($matched[$item['sku']]['id'] ?? null) !== $item['id']) throw new RuntimeException('BERGCOLD_ATTRIBUTE_ITEM');
-				$attributes = $db->fetchAll('SELECT * FROM itematr WHERE parentid = ? AND clientid = ? AND deleted = 0 ORDER BY id LIMIT 257 FOR UPDATE', [(int)$id, $owner]);
+				$attributes = $db->fetchAll('SELECT '.self::columns(self::ATTRIBUTE_COLUMNS).' FROM itematr WHERE parentid = ? AND clientid = ? AND deleted = 0 ORDER BY id LIMIT 257 FOR UPDATE', [(int)$id, $owner]);
 				$groups = [];
 				foreach($attributes as $attribute) {
 					$group = (int)$attribute['atrsetid'];
-					if($group && !isset($groups[$group])) $groups[$group] = $db->fetchRow('SELECT * FROM itematrset WHERE id = ? AND parentid = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [$group, (int)$id, $owner]);
+					if($group && !isset($groups[$group])) $groups[$group] = $db->fetchRow('SELECT '.self::columns(self::GROUP_COLUMNS).' FROM itematrset WHERE id = ? AND parentid = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [$group, (int)$id, $owner]);
 				}
 				$machine = $this->machine($owner, $item, $attributes, $groups, fn($sku) => $this->compressor($owner, $sku, $technical), $resolved);
 				$active[$machine['snapshot']['compressor']['article']['id']] = $machine['snapshot']['compressor']['archive'];

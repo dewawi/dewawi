@@ -12,6 +12,10 @@
 	$compressor = $article('PUB-ATTR-COMP', 'PUB-ATTR-OEM'); $archive = bergcoldAttributeArchive($compressor, $record);
 	$publicAssignments = $assignments; $extra = false;
 	foreach($publicAssignments as &$values) { $values[0] = 'PUB-ATTR-COMP'; if(!$extra && $values[1] === 4) { $values[1] = 8; $extra = true; } } unset($values);
+	// The publication is made on the 1.3.0 schema of attributes and groups and checked again after the update that adds
+	// key, data type and visibility (PD-02 P1): a published snapshot stays valid when columns are added.
+	$db->query('ALTER TABLE itematr DROP INDEX itematr_active_identity, DROP COLUMN activekey, DROP COLUMN visibility, DROP COLUMN datatype, DROP COLUMN instancekey, DROP COLUMN attrkey');
+	$db->query('ALTER TABLE itematrset DROP COLUMN visibility');
 	bergcoldImportAttributes($publicAssignments);
 	$prepared = $engine->preparePublication(); $catalog = $prepared['catalog'];
 	$check(count($catalog->machines) === 45 && array_sum(array_map(fn($m) => count($m->compressors), $catalog->machines)) === 129 && !$prepared['rejected'], '45-model/129-instance preparation failed');
@@ -40,6 +44,12 @@
 	$adequate = array_filter($publicAssignments, fn($v) => $v[1] === 8); $skus = array_keys($adequate); sort($skus, SORT_STRING);
 	$check(count($result['candidates']) === 3 && array_column(array_column($result['candidates'], 'machine'), 'sku') === array_slice($skus, 0, 3) && array_column($result['candidates'], 'cooling_capacity_kW') === [108.0,108.0,108.0], '100 kW ranking or deterministic same-family ties');
 	$check((hrtime(true) - $start) / 1e9 < 5 && !$result['eligible'], '45-model public execution budget/release');
+	$migration = glob(dirname(__DIR__, 2).'/install/config/migrations/1.3.0-1.3.1/*-attribute-identity.sql');
+	$check(count($migration) === 1, 'The attribute identity migration is missing');
+	foreach(array_filter(array_map('trim', explode(';', preg_replace('/^--.*$/m', '', file_get_contents($migration[0]))))) as $statement) $db->query($statement);
+	$upgraded = $adapter->compare($settings, $request);
+	$check(array_column(array_column($upgraded['candidates'], 'machine'), 'sku') === array_column(array_column($result['candidates'], 'machine'), 'sku') && $upgraded['candidates'] === $result['candidates'],
+		'A publication of the 1.3.0 schema no longer verifies after the attribute identity update');
 	$encoded = json_encode($result);
 	foreach(['attribute_snapshot','dataset_key','sha256','PUB-ATTR-COMP','Maschinenaufbau','file_ref','rights','approval'] as $private) $check(!str_contains($encoded, $private), 'Attribute-public leak '.$private);
 	$originalCatalog = file_get_contents($catalogPath); $tampered = json_decode($originalCatalog);
@@ -61,7 +71,7 @@
 		$marker = $db->fetchRow("SELECT * FROM itematr WHERE clientid = 400 AND parentid = ? AND title = 'Auslegungsverfahren' AND deleted = 0", [$entries[0]->itemid]);
 		$db->update('itematr', $delta, ['id = ?' => $marker['id']]); $reject(fn() => $adapter->compare($settings, $request), 'Stale attribute snapshot');
 		$check(!$adapter->submit($formRow, $values, $values, $token)['inserted'] && $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$saved['id']]) === $stored, 'Attribute change altered historical replay');
-		$db->update('itematr', $marker, ['id = ?' => $marker['id']]);
+		$db->update('itematr', array_intersect_key($marker, $delta), ['id = ?' => $marker['id']]);
 	}
 	$inquiriesBefore = $db->fetchOne('SELECT COUNT(*) FROM shopinquirydata');
 	$reject(fn() => $service->withPublishedBergcold($settings, $request, function($publication) use ($db, $marker, $site, $formRow) {

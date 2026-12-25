@@ -75,8 +75,7 @@ class Items_Service_ProductExport
 	public function write(array $plan, $stream): void
 	{
 		$limits = $this->limits($plan['format']);
-		$internal = array_map('mb_strtolower', Items_Service_BergcoldAttributes::INTERNAL_TITLES);
-		if($plan['format'] === 'jsonl') { $this->writeLines($plan, $stream, $limits, $internal); return; }
+		if($plan['format'] === 'jsonl') { $this->writeLines($plan, $stream, $limits); return; }
 		$workbook = new Items_Service_ProductWorkbook($stream, $plan['format']);
 		// A workbook names the formats that hold more: CSV files have their limits per sheet.
 		$refusal = $plan['format'] === 'xlsx' ? 'ITEMS_EXPORT_LIMIT_XLSX' : 'ITEMS_EXPORT_LIMIT';
@@ -91,7 +90,7 @@ class Items_Service_ProductExport
 			$cells += $plan['format'] === 'xlsx' ? count($columns) : 0;
 			$line = 1;
 			foreach(array_chunk($plan['ids'], self::CHUNK) as $ids) {
-				foreach($this->rows($sheet, $ids, $columns, $plan, $internal) as $row) {
+				foreach($this->rows($sheet, $ids, $columns, $plan) as $row) {
 					$cells += $plan['format'] === 'xlsx' ? count(array_filter($row, static fn($value) => $value !== null && $value !== '')) : count($row);
 					if(++$line - 1 > $limits['rows'] || $cells > $limits['cells']) throw new InvalidArgumentException($refusal);
 					// Never cut silently: a value Excel would shorten refuses the workbook and names its item and column.
@@ -124,7 +123,7 @@ class Items_Service_ProductExport
 	// One JSON object per item in the order of the other formats, with the keys of the items sheet and the entries of the other
 	// sheets of the profile nested under their sheet name. Values are as stored: text, numbers as text, null for NULL, and
 	// without formula protection, because nothing reads the file as a spreadsheet. The limits are those of the CSV files.
-	private function writeLines(array $plan, $stream, array $limits, array $internal): void
+	private function writeLines(array $plan, $stream, array $limits): void
 	{
 		$start = ftell($stream);
 		$lists = array_diff_key($plan['sheets'], ['items' => true]);
@@ -135,11 +134,11 @@ class Items_Service_ProductExport
 		};
 		foreach(array_chunk($plan['ids'], self::CHUNK) as $ids) {
 			$entries = [];
-			foreach($lists as $sheet => $columns) foreach($this->rows($sheet, $ids, $columns, $plan, $internal) as $id => $row) {
+			foreach($lists as $sheet => $columns) foreach($this->rows($sheet, $ids, $columns, $plan) as $id => $row) {
 				$count($sheet, $row);
 				$entries[$id][$sheet][] = array_combine($columns, $row);
 			}
-			foreach($this->rows('items', $ids, $plan['sheets']['items'], $plan, $internal) as $id => $row) {
+			foreach($this->rows('items', $ids, $plan['sheets']['items'], $plan) as $id => $row) {
 				$count('items', $row);
 				$line = array_combine($plan['sheets']['items'], $row);
 				foreach($lists as $sheet => $columns) $line[$sheet] = $entries[$id][$sheet] ?? [];
@@ -234,7 +233,7 @@ class Items_Service_ProductExport
 
 	// The rows of one sheet for a chunk of items, by item id, in the order the import gives back unchanged; null where nothing
 	// is stored.
-	private function rows(string $sheet, array $ids, array $columns, array $plan, array $internal): Generator
+	private function rows(string $sheet, array $ids, array $columns, array $plan): Generator
 	{
 		$in = implode(',', $ids);
 		$items = $this->adapter->fetchAssoc('SELECT * FROM item WHERE clientid = ? AND deleted = 0 AND id IN ('.$in.')', [$this->clientId]);
@@ -288,10 +287,13 @@ class Items_Service_ProductExport
 		[$table, $sets, $setField, $key] = $sheet === 'attributes' ? ['itematr', 'itematrset', 'atrsetid', 'sku'] : ['itemopt', 'itemoptset', 'optsetid', 'parentsku'];
 		// Groups in their order, the entries of each group in theirs; the import numbers both again in file order.
 		$entries = [];
-		foreach($this->adapter->fetchAll('SELECT e.*, s.title AS _set FROM '.$table.' e LEFT JOIN '.$sets.' s ON s.id = e.'.$setField.' AND s.clientid = e.clientid AND s.deleted = 0 WHERE e.clientid = ? AND e.deleted = 0 AND e.parentid IN ('.$in.') ORDER BY s.ordering, s.id, e.ordering, e.id', [$this->clientId]) as $entry) $entries[$entry['parentid']][] = $entry;
+		$level = $sheet === 'attributes' ? ', s.id AS _setid, s.visibility AS _setvisibility' : '';
+		foreach($this->adapter->fetchAll('SELECT e.*, s.title AS _set'.$level.' FROM '.$table.' e LEFT JOIN '.$sets.' s ON s.id = e.'.$setField.' AND s.clientid = e.clientid AND s.deleted = 0 WHERE e.clientid = ? AND e.deleted = 0 AND e.parentid IN ('.$in.') ORDER BY s.ordering, s.id, e.ordering, e.id', [$this->clientId]) as $entry) $entries[$entry['parentid']][] = $entry;
 		foreach($ids as $id) foreach(isset($items[$id]) ? $entries[$id] ?? [] : [] as $entry) {
-			// The one place where attributes are read: only the full export contains attributes marked as internal.
-			if($sheet === 'attributes' && $plan['profile'] !== 'full' && in_array(mb_strtolower(trim((string)$entry['title'])), $internal, true)) continue;
+			// The one place where attributes are read: only the full export contains every attribute, the other profiles only
+			// public ones (Items_Service_AttributeVisibility, channel ai).
+			if($sheet === 'attributes' && $plan['profile'] !== 'full'
+				&& !Items_Service_AttributeVisibility::visible('ai', $entry, $entry['_setid'] === null ? null : ['visibility' => $entry['_setvisibility']])) continue;
 			$row = [];
 			foreach($columns as $column) {
 				if($column === $key) $row[] = $items[$entry['parentid']]['sku'];

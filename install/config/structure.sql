@@ -1526,10 +1526,16 @@ CREATE TABLE IF NOT EXISTS `itematr` (
   `modified` datetime DEFAULT NULL,
   `modifiedby` int(11) NOT NULL DEFAULT 0,
   `deleted` tinyint(1) NOT NULL DEFAULT 0,
+  `attrkey` varchar(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `instancekey` varchar(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `datatype` varchar(16) CHARACTER SET ascii DEFAULT NULL,
+  `visibility` enum('public','documents','internal') DEFAULT NULL,
+  `activekey` varchar(160) CHARACTER SET ascii COLLATE ascii_bin AS (IF(`deleted` = 0 AND `attrkey` IS NOT NULL, CONCAT_WS(':', `parentid`, `attrkey`, COALESCE(`instancekey`, '')), NULL)) VIRTUAL,
   PRIMARY KEY (id),
   KEY (itemid),
   KEY (atrsetid),
-  KEY (ordering)
+  KEY (ordering),
+  UNIQUE KEY `itematr_active_identity` (`clientid`, `activekey`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE IF NOT EXISTS `itematrset` (
@@ -1547,6 +1553,7 @@ CREATE TABLE IF NOT EXISTS `itematrset` (
   `locked` int(11) NOT NULL DEFAULT 0,
   `lockedtime` datetime DEFAULT NULL,
   `deleted` tinyint(1) NOT NULL DEFAULT 0,
+  `visibility` enum('public','documents','internal') DEFAULT NULL,
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 

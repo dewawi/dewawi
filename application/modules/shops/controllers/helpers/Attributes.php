@@ -24,12 +24,13 @@ class Shops_Controller_Action_Helper_Attributes extends Zend_Controller_Action_H
 				if($itemAttributeSet['title']) {
 					$attributes = array();
 
-					// Loop through item attributes and add them to the attributes array if they belong to the current item attribute set
+					// The attributes of the set that the website shows (Items_Service_AttributeVisibility); a set without any is no heading.
 					foreach ($itemAttributes as $itemAttribute) {
-						if ($itemAttributeSet['id'] == $itemAttribute['atrsetid'] && !Shops_Model_DbTable_Itematr::isInternal($itemAttribute['title'])) {
+						if ($itemAttributeSet['id'] == $itemAttribute['atrsetid'] && Items_Service_AttributeVisibility::visible('website', $itemAttribute->toArray(), $itemAttributeSet)) {
 							$attributes[$itemAttribute->id] = $itemAttribute->toArray();
 						}
 					}
+					if (!$attributes) continue;
 
 					// Add the item attribute set with its associated attributes to the sets array
 					$sets[] = array(

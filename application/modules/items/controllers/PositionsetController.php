@@ -149,26 +149,24 @@ class Items_PositionsetController extends Zend_Controller_Action
 			$positionClass = 'Items_Model_DbTable_'.ucfirst($params['parent'].$params['type']);
 			$positionSetClass = 'Items_Model_DbTable_'.ucfirst($params['parent'].$params['type'].'set');
 
-			//Copy position set
+			//Copy position set with its positions as one unit; a position copy follows the copy rules of its table
 			$positionSetDb = new $positionSetClass();
-			$data = $positionSetDb->getPositionSet($params['id']);
-			$this->_helper->OrderingSet->pushOrdering($data['ordering'], $params['parent'], $params['type'], $data['parentid']);
-			$data['ordering'] += 1;
-			$data['modified'] = NULL;
-			$data['modifiedby'] = 0;
-			unset($data['id']);
-			$id = $positionSetDb->addPositionSet($data);
-
-			//Get positions and copy
 			$positionDb = new $positionClass();
-			$positions = $positionDb->getPositions($params['parentid'], $params['id']);
-			foreach($positions as $position) {
-				$positionData = $position->toArray();
-				$positionData[$params['type'].'setid'] = $id;
-				$positionData['modified'] = NULL;
-				$positionData['modifiedby'] = 0;
-				unset($positionData['id']);
-				$positionDb->addPosition($positionData);
+			$adapter = $positionDb->getAdapter();
+			$adapter->beginTransaction();
+			try {
+				$data = $positionSetDb->getPositionSet($params['id']);
+				$this->_helper->OrderingSet->pushOrdering($data['ordering'], $params['parent'], $params['type'], $data['parentid']);
+				$data['ordering'] += 1;
+				$data['modified'] = NULL;
+				$data['modifiedby'] = 0;
+				unset($data['id']);
+				$id = $positionSetDb->addPositionSet($data);
+				foreach($positionDb->getPositions($params['parentid'], $params['id']) as $position) $positionDb->copyPositionToSet($position->toArray(), $id);
+				$adapter->commit();
+			} catch(Throwable $exception) {
+				$adapter->rollBack();
+				throw $exception;
 			}
 			return $this->_helper->json(array_replace($data, ['ok' => true, 'id' => (int)$id, 'reloadPositions' => true]));
 		}

@@ -295,6 +295,9 @@ class Shops_Model_Search
 				->where('s.clientid = ?', $clientId)
 				->where('s.deleted = ?', 0)
 				->where("s.title <> ''");
+			// An attribute group whose attributes the website does not show is no heading there, so no search text either.
+			if ($positionTable === 'itematr') $sets->where('EXISTS (SELECT 1 FROM itematr p WHERE p.atrsetid = s.id AND p.parentid = s.parentid AND p.clientid = s.clientid AND p.deleted = 0 AND '
+				. Items_Service_AttributeVisibility::where('search', 'p', 's') . ')');
 
 			foreach ($db->fetchAll($sets) as $row) {
 				$text[(int)$row['parentid']]['headings'][] = (string)$row['title'];
@@ -309,7 +312,7 @@ class Shops_Model_Search
 				->where('s.clientid = ?', $clientId)
 				->where('s.deleted = ?', 0)
 				->where("s.title <> ''");
-			if ($positionTable === 'itematr') $positions->where("LOWER(TRIM(COALESCE(p.title, ''))) NOT IN (?)", Shops_Model_DbTable_Itematr::internalTitles());
+			if ($positionTable === 'itematr') $positions->where(Items_Service_AttributeVisibility::where('search', 'p', 's'));
 
 			foreach ($db->fetchAll($positions) as $row) {
 				$text[(int)$row['parentid']]['content'][] = (string)$row['title'];
@@ -410,7 +413,7 @@ class Shops_Model_Search
 				->where('s.deleted = ?', 0)
 				->where("s.title <> ''")
 				->where(implode(' OR ', $positionWhere));
-			if ($positionTable === 'itematr') $positions->where("LOWER(TRIM(COALESCE(p.title, ''))) NOT IN (?)", Shops_Model_DbTable_Itematr::internalTitles());
+			if ($positionTable === 'itematr') $positions->where(Items_Service_AttributeVisibility::where('search', 'p', 's'));
 
 			foreach ($db->fetchCol($positions) as $id) $ids[(int)$id] = true;
 		}

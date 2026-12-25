@@ -18,6 +18,22 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		});
 	}
 
+	// A copy is a new value: never its generated identity, and for a keyed attribute the next free instance of the same key
+	// on the item, so the active identity stays unique (PD-02 P1). The caller holds the item lock.
+	protected function preparePositionCopyData(array $data): array
+	{
+		$data = parent::preparePositionCopyData($data);
+		unset($data['activekey']);
+		if(($data['attrkey'] ?? null) !== null) {
+			$used = $this->getAdapter()->fetchCol('SELECT instancekey FROM itematr WHERE clientid = ? AND parentid = ? AND attrkey = ? AND deleted = 0',
+				[$this->getClientId(), (int)$data['parentid'], $data['attrkey']]);
+			$next = 2;
+			while(in_array((string)$next, $used, true)) $next++;
+			$data['instancekey'] = (string)$next;
+		}
+		return $data;
+	}
+
 	// Without $resolvePlaceholders (a DEWAWI export file) #placeholders# are text and stay as they are.
 	public function prepareImport(array $rows, ?array $items = null, ?Items_Service_ImportValidation $validation = null, bool $resolvePlaceholders = true): array
 	{
@@ -182,7 +198,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	private static function spelling(string $title): string { return mb_strtolower(preg_replace('/\s+/u', ' ', trim($title)), 'UTF-8'); }
 
 	// Internal selection markers by title, trimmed and case-insensitive like the public filters.
-	private static function internal(string $title): bool { return in_array(mb_strtolower(trim($title), 'UTF-8'), array_map(static fn(string $internal): string => mb_strtolower($internal, 'UTF-8'), Items_Service_BergcoldAttributes::INTERNAL_TITLES), true); }
+	private static function internal(string $title): bool { return Items_Service_AttributeVisibility::internalTitle($title); }
 
 	public static function listsInternal(array $attributes): bool
 	{

@@ -266,6 +266,7 @@
 	'SHOPS_CATALOG_ATTRIBUTE_AMBIGUOUS' => 'Merkmal ist mehrdeutig',
 	'SHOPS_CATALOG_UNIT_MISMATCH' => 'Einheit stimmt nicht überein',
 	'SHOPS_CATALOG_ATTRIBUTE_INVALID' => 'Merkmalswert ist ungültig',
+	'SHOPS_CATALOG_ATTRIBUTE_NOT_PUBLIC' => 'Merkmal ist nicht öffentlich und wird nicht geprüft',
 	'SHOPS_CATALOG_INPUT_MISSING' => 'Angabe fehlt',
 	'SHOPS_CATALOG_INPUT_INVALID' => 'Angabe ist ungültig',
 	'SHOPS_CATALOG_REQUIREMENT' => 'Anforderung',

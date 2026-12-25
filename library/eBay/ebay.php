@@ -461,13 +461,12 @@ class eBay {
 		}
 	}
 
-	// Attributes of the item's own tenant, also those without a group; deleted groups and the internal attributes of the
-	// technical selection (Items_Service_BergcoldAttributes::INTERNAL_TITLES, trimmed and case-insensitive) stay out.
+	// Attributes of the item's own tenant, also those without a group, that marketplaces may show
+	// (Items_Service_AttributeVisibility, channel marketplace); deleted groups stay out.
 	function getAttributes($connection, $itemid) {
-		$internal = array_map(static fn(string $title): string => mb_strtolower(trim($title), 'UTF-8'), Items_Service_BergcoldAttributes::INTERNAL_TITLES);
 		$query = '
 				SELECT
-					a.* FROM itematr a
+					a.*, s.id AS groupid, s.visibility AS groupvisibility FROM itematr a
 				JOIN
 					item i ON i.id = a.itemid AND i.clientid = a.clientid
 				LEFT JOIN
@@ -476,12 +475,13 @@ class eBay {
 					a.itemid = ?
 					AND a.deleted = 0
 					AND (s.id IS NULL OR s.deleted = 0)
-					AND LOWER(TRIM(COALESCE(a.title, \'\'))) NOT IN ('.implode(', ', array_fill(0, count($internal), '?')).')
 				ORDER
 					BY a.ordering;';
-		$result = mysqli_execute_query($connection, $query, array_merge([$itemid], $internal));
-		if($result && (mysqli_num_rows($result) > 0)) {
-			return mysqli_fetch_all($result, MYSQLI_ASSOC);
+		$result = mysqli_execute_query($connection, $query, [$itemid]);
+		$rows = $result ? array_values(array_filter(mysqli_fetch_all($result, MYSQLI_ASSOC), static fn(array $row): bool
+			=> Items_Service_AttributeVisibility::visible('marketplace', $row, $row['groupid'] === null ? null : ['visibility' => $row['groupvisibility']]))) : [];
+		if($rows) {
+			return array_map(static fn(array $row): array => array_diff_key($row, ['groupid' => true, 'groupvisibility' => true]), $rows);
 		} else {
 			return false;
 		}

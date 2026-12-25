@@ -575,14 +575,18 @@ class Items_ItemController extends DEEC_Controller_Action
 			//Attributes
 			$attributesByGroup = array();
 			$attributesDb = new Items_Model_DbTable_Itematr();
+			// The datasheet is a customer document: only attributes that documents show, without groups whose attributes are all hidden.
 			foreach($attributeSets as $id => $attributeSet) {
+				$setAttributes = $attributesDb->getPositions($item['id'], $attributeSet['id']);
+				$shown = Items_Service_AttributeVisibility::filter('documents', $setAttributes, ['visibility' => $attributeSet['visibility'] ?? null]);
+				if(count($setAttributes) && !$shown) continue;
 				$attributesByGroup[$id] = array();
 				$attributesByGroup[$id]['title'] = $attributeSet['title'];
 				$attributesByGroup[$id]['description'] = $attributeSet['description'];
-				$attributesByGroup[$id]['attributes'] = $attributesDb->getPositions($item['id'], $attributeSet['id']);
+				$attributesByGroup[$id]['attributes'] = $shown;
 			}
-			$otherAttributes = $attributesDb->getPositions($item['id'], 0);
-			if(count($otherAttributes)) {
+			$otherAttributes = Items_Service_AttributeVisibility::filter('documents', $attributesDb->getPositions($item['id'], 0));
+			if($otherAttributes) {
 				$attributesByGroup[] = array(
 					'title' => 'Sonstiges',
 					'description' => '',

@@ -50,7 +50,7 @@ def run(c):
     check(sql('SELECT GROUP_CONCAT(suppressed ORDER BY parentid) FROM email', 'catalog_full').stdout.strip() == '1,1,0,0,0', 'Backfill preserves released/unsuppressed addresses and isolates tenants')
     check(sql("SELECT COUNT(*) FROM email_suppression WHERE email IN ('released@example.invalid','free@example.invalid')", 'catalog_full').stdout.strip() == '0', 'Backfill does not invent suppression for unsuppressed source rows')
     sql('CREATE DATABASE catalog_fresh'); sql((root/'install/config/structure.sql').read_text(), 'catalog_fresh')
-    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001-005 upgrade equals entire fresh schema')
+    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001-006 upgrade equals entire fresh schema')
     check(sql("SELECT COUNT(*) FROM permission WHERE mail IS NOT NULL", 'catalog_full').stdout.strip() == '0', '1.2.0/001 grants no mail permission')
     # 038 replaces the column 036 filled from the administrator flag: nobody is an operator until one is designated.
     check('`operator`' not in sql('SHOW CREATE TABLE user', 'catalog_full').stdout and sql('SELECT GROUP_CONCAT(systemoperator ORDER BY id) FROM user', 'catalog_full').stdout.strip() == '0,0,0', '038 makes no administrator an operator')
@@ -72,7 +72,7 @@ def run(c):
     # knowledge of 031 keeps its versions, releases and log and the reach it had (everyone with access to email, kept as 'email'), without a guessed folder.
     # Draft files of 033 (uploaded copies and forwarded parts) stay as they are; none becomes a document reference.
     fresh = schema('catalog_fresh')
-    for name, done in [('mail_from_twentyfive', 25), ('mail_from_twentyeight', 28), ('mail_from_twentynine', 29), ('mail_from_thirty', 30), ('mail_from_thirtyone', 31), ('mail_from_thirtytwo', 32), ('mail_from_thirtythree', 33), ('mail_from_thirtyfour', 34), ('mail_from_release', 38), ('from_release_one_two_one', 39), ('from_release_one_two_two', 43), ('from_one_three_zero_one', 44), ('from_one_three_zero_two', 45), ('from_one_three_zero_three', 46), ('from_release_one_three_zero', 47), ('from_one_three_one_one', 48)]:
+    for name, done in [('mail_from_twentyfive', 25), ('mail_from_twentyeight', 28), ('mail_from_twentynine', 29), ('mail_from_thirty', 30), ('mail_from_thirtyone', 31), ('mail_from_thirtytwo', 32), ('mail_from_thirtythree', 33), ('mail_from_thirtyfour', 34), ('mail_from_release', 38), ('from_release_one_two_one', 39), ('from_release_one_two_two', 43), ('from_one_three_zero_one', 44), ('from_one_three_zero_two', 45), ('from_one_three_zero_three', 46), ('from_release_one_three_zero', 47), ('from_one_three_one_one', 48), ('from_one_three_one_five', 52)]:
         actual(len(entries) + done); create(name); cli(name, 'baseline'); cli(name, 'apply'); actual()
         if done == 28:
             sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO mailsuggest (clientid,mailboxid,mailmessageid,userid,rawsha256,tone,state,requested) VALUES (7,1,1,1,REPEAT('a',64),'short','queued','2026-12-18 08:00:00')", name)
@@ -133,6 +133,10 @@ def run(c):
         if done == 48:
             # The state after 001: an item with shop title, shop description and generation keeps them; no meta text is invented.
             sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO item (id,catid,shopid,clientid,title,shoptitle,shopdescriptionshort,generation) VALUES (13,1,0,7,'K13','Kaelte K13','<p>Leise</p>','G2')", name)
+        if done == 52:
+            # Attributes before 006: the same title twice on one item, a removed copy and an internal marker group keep their rows; no key or level is invented.
+            sql("SET FOREIGN_KEY_CHECKS=0; INSERT INTO itematrset (id,parentid,title,clientid) VALUES (21,14,'Auslegungsverfahren',7),(22,14,'Technik',7);"
+                " INSERT INTO itematr (id,parentid,atrsetid,title,value,ordering,clientid,deleted) VALUES (31,14,22,'Anschluss','G 1/2',1,7,0),(32,14,22,'Anschluss','G 3/4',2,7,0),(33,14,22,'Anschluss','G 1',3,7,1),(34,14,21,'Verfahren','A',1,7,0)", name)
         check(json.loads(cli(name, 'plan').stdout)['pending'] == ids[len(entries) + done:], 'Upgrade from 1.2.0/%03d plans the rest in order: ' % done + name)
         cli(name, 'apply')
         check(schema(name) == fresh and json.loads(cli(name, 'plan').stdout)['pending'] == [], 'Upgrade from 1.2.0/%03d equals the fresh schema: ' % done + name)
@@ -173,6 +177,12 @@ def run(c):
             # 005: no existing item becomes blocked for purchase or sale.
             check(sql("SELECT GROUP_CONCAT(CONCAT_WS(',', id, COALESCE(purchaseenabled, 'n'), COALESCE(salesenabled, 'n')) ORDER BY id SEPARATOR ';') FROM item", name).stdout.strip()
                   == '11,n,n;12,n,n', '1.3.0-1.3.1/005 leaves the purchase and sales approval of every item unset: ' + name)
+        if done >= 43:
+            check(sql("SELECT CONCAT_WS('|', (SELECT COUNT(*) FROM itematr WHERE attrkey IS NOT NULL OR instancekey IS NOT NULL OR datatype IS NOT NULL OR visibility IS NOT NULL OR activekey IS NOT NULL), (SELECT COUNT(*) FROM itematrset WHERE visibility IS NOT NULL))", name).stdout.strip() == '0|0',
+                  '1.3.0-1.3.1/006 sets no attribute key, data type or visibility: ' + name)
+        if done == 52:
+            check(sql("SELECT GROUP_CONCAT(CONCAT_WS(',', id, atrsetid, title, value, deleted) ORDER BY id SEPARATOR ';') FROM itematr", name).stdout.strip()
+                  == '31,22,Anschluss,G 1/2,0;32,22,Anschluss,G 3/4,0;33,22,Anschluss,G 1,1;34,21,Verfahren,A,0', '1.3.0-1.3.1/006 keeps repeated, removed and internal attributes unchanged: ' + name)
         if done == 38:
             check(sql("SELECT CONCAT_WS('|', tone, state, instruction, text, basis = REPEAT('b',64), COALESCE(notes, 'none'), COALESCE(previous, 'none')) FROM mailsuggest", name).stdout.strip() == 'short|done|Lieferzeit offen|Guten Tag|1|none|none', 'A suggestion of 1.2.0 keeps its data and gets no notes or earlier version')
         if done == 28:
@@ -346,4 +356,4 @@ def run(c):
     check(not sql('SELECT * FROM email_suppression_state', 'email_invalid').stdout.strip(), 'Failed backfill never enables dispatch')
     check('unresolved_migration' in cli('email_invalid', 'apply', success=False).stderr, 'Failed backfill never retried')
     catalog()
-    print('PASS: real 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001-005 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)
+    print('PASS: real 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001-006 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)

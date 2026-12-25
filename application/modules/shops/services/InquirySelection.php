@@ -512,7 +512,9 @@ class Shops_Service_InquirySelection
 					$found = $attributes[$item['id']][$condition['attribute']] ?? [];
 					if(isset($condition['set_id'])) $found = array_values(array_filter($found, static fn(array $row): bool => (int)$row['atrsetid'] === (int)$condition['set_id']));
 					$check['status'] = !$found ? 'missing_attribute' : (count($found) > 1 ? 'ambiguous_attribute' : 'matched');
-					if(count($found) === 1) {
+					// A value the public inquiry may not show neither filters nor tells its outcome (Items_Service_AttributeVisibility).
+					if(count($found) === 1 && !Items_Service_AttributeVisibility::visible('inquiry', $found[0], (int)$found[0]['atrsetid'] ? ['visibility' => $found[0]['groupvisibility']] : null)) $check['status'] = 'not_public';
+					elseif(count($found) === 1) {
 						$check['actual'] = $this->catalogValue($found[0][$condition['column']], $condition['type']);
 						$check['actual_unit'] = trim((string)$found[0]['uom']);
 						if($check['actual_unit'] !== $condition['unit']) $check['status'] = 'unit_mismatch';

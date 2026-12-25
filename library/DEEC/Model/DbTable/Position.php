@@ -180,6 +180,15 @@ abstract class DEEC_Model_DbTable_Position extends DEEC_Model_DbTable_Entity
 		}
 	}
 
+	// Copies a position into another set with the copy rules of its table, as a new last position of that set.
+	public function copyPositionToSet(array $row, int $setId): int
+	{
+		$data = $this->preparePositionCopyData($row);
+		$data[$this->setField] = $setId;
+
+		return $this->addPosition($data);
+	}
+
 	protected function preparePositionCopyData(
 		array $data
 	): array {
