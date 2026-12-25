@@ -183,6 +183,7 @@ $parentLocked = (bool)$this->parentReadonly;
 										<?php echo $position['form']->getValue('total'); ?>
 									</div>
 
+									<?php if ($this->purchasePrices) : ?>
 									<div class="dw-position-calculation">
 										<?php if ($calculation) : ?>
 											<div class="dw-position-calculation__row">
@@ -209,6 +210,7 @@ $parentLocked = (bool)$this->parentReadonly;
 											</div>
 										<?php endif; ?>
 									</div>
+									<?php endif; ?>
 								</div>
 							</div>
 						</div>

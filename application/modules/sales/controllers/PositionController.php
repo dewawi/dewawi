@@ -37,6 +37,10 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 			'configuration' => $this->getConfigurationNotes($params, $parent, $positions),
 		];
 
+		// Purchase price, gross profit and margin of a position only for users who may see purchase prices.
+		$this->view->purchasePrices = DEEC_Permission::purchasePrices('view');
+		if (!$this->view->purchasePrices) return $context;
+
 		$currencyHelper = $this->_helper->Currency;
 		$currency = $currencyHelper->getCurrency();
 		$locale = Zend_Registry::get('Zend_Locale');

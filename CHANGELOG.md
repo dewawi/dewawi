@@ -94,6 +94,10 @@ ersten Migration eröffnet.
   erhalten keine zusätzliche Regel. Ein späterer Kundenwechsel rechnet nichts um; bestehende Belege bleiben unverändert.
 - Kontakte: Der Betrag der Preisregel wird als Zahl zwischen 0 und 99.999.999,99 geprüft; Text oder negative Werte
   lehnt das Formular ab. Ein Rabatt über 100 % wird nicht in Belege übernommen.
+- Verkauf, Einkauf und Vorgänge: Einkaufspreis, Rohertrag und Marge je Position sehen nur Benutzer, die Einkaufspreise
+  sehen dürfen; ohne eigenen Eintrag entscheidet wie bisher das Artikelrecht. Der Positionspreis in Einkaufsbelegen
+  bleibt der Belegpreis und sichtbar, und ein neu aufgenommener Artikel übernimmt dort weiter seinen Einkaufspreis,
+  denn wer Einkaufsbelege bearbeitet, sieht die Einkaufspreise ohnehin.
 - Produktdaten-Import: Die Vorschau zeigt in der Gruppe *Sichtbarkeit in Shop und Website* jeden Artikel, der durch
   den Import öffentlich wird, nur noch seine Archivseite zeigt oder nicht mehr öffentlich ist, mit altem und neuem
   Zustand. Die Freigabe der Archivseite (`archivepublic`) ist jetzt im Export-Profil *Vollständig* enthalten und
