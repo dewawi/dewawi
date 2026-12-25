@@ -78,6 +78,9 @@ ersten Migration.
   Seite zeigen (etwa die Artikelauswahl), behalten den ganzen Bildschirm.
 - Artikelbeziehungen lassen sich im Code ändern (Zeitraum, Notiz, Reihenfolge) und innerhalb der Transaktion eines
   Imports schreiben; ein geänderter Zeitraum hebt eine Bestätigung auf. Grundlage für den Import von Beziehungen. <!-- intern -->
+- Bedienung: Reiter, etwa auf Artikel-, Kontakt- und Vorgangsseiten, stehen auf Telefonen in einer Zeile, die sich
+  seitwärts wischen lässt; ein Schatten am Rand zeigt weitere Reiter an. Jeder Reiter ist mindestens 44 px hoch, und
+  ein mit der Tastatur gewählter Reiter rückt samt Fokusrahmen ganz ins Bild.
 
 ### Fehlerbehebungen
 

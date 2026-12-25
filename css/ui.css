@@ -2772,6 +2772,36 @@ span.editable {
   display: block;
 }
 
+/* On phones the tabs stay in one row that scrolls sideways, with a shadow at the edge that has more tabs. */
+@media screen and (max-width: 767px) {
+  /* The inner room keeps the focus outline of a tab (width plus offset) inside the scrolling row. */
+  .dw-tabs__nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    margin: calc(-1 * var(--dw-space-1));
+    padding: var(--dw-space-1);
+    scroll-padding-inline: var(--dw-space-1);
+    scrollbar-width: none;
+    background:
+      linear-gradient(to right, var(--dw-color-surface) 30%, transparent) left / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--dw-color-surface) 30%, transparent) right / 24px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, .16), transparent) left / 10px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, .16), transparent) right / 10px 100% no-repeat scroll;
+  }
+  .dw-tabs__nav::-webkit-scrollbar {
+    display: none;
+  }
+  .dw-tabs__item {
+    flex: none;
+  }
+  .dw-tabs__link {
+    box-sizing: border-box;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+}
+
 /* Messages */
 
 .dw-alert {
