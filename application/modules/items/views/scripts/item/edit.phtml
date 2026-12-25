@@ -133,6 +133,14 @@ echo $this->FileManager();
 			'type' => 'image',
 			'path' => 'images',
 		])],
+		// Public downloads of the shop item page, such as data sheets; confidential documents stay under files.
+		'downloads' => ['title' => 'TABS_DOWNLOADS', 'html' => $this->Media([
+			'module' => 'items',
+			'controller' => 'item',
+			'parentid' => $this->id,
+			'type' => 'download',
+			'path' => 'downloads',
+		])],
 		'files' => ['title' => 'TABS_FILES', 'html' => $this->Files()],
 	]
 ]); ?>

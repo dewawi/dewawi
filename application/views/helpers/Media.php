@@ -35,14 +35,17 @@ class Zend_View_Helper_Media extends Zend_View_Helper_Abstract
 						<?php $url = $this->mediaUrl($v, $path, $file); ?>
 
 						<div class="image" data-id="<?php echo (int)($file['id'] ?? 0); ?>">
+							<?php if ($type === 'image'): ?>
 							<a href="<?php echo $url; ?>" target="_blank">
 								<img src="<?php echo $url; ?>"
 									 alt="<?php echo $v->escape($file['title'] ?? ''); ?>"
 									 class="image-thumbnail" />
 							</a>
+							<?php endif; ?>
 
 							<div class="image-caption">
-								<strong><?php echo $v->escape($file['title'] ?? ''); ?></strong>
+								<?php // A download has no picture: its title opens the file. ?>
+								<strong><?php if ($type === 'image'): echo $v->escape($file['title'] ?? ''); else: ?><a href="<?php echo $v->escape($url); ?>" target="_blank" rel="noopener"><?php echo $v->escape(trim((string)($file['title'] ?? '')) ?: basename((string)($file['url'] ?? ''))); ?></a><?php endif; ?></strong>
 								<?php echo $v->escape($file['url'] ?? ''); ?>
 							</div>
 

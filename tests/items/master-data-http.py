@@ -462,6 +462,26 @@ try:
     verify(deleted["ok"] and pictures() == "" and not (root / "media" / folder / "images" / "Pumpe-K.png").exists(), "The picture was not deleted")
     checks += 1
 
+    # Public downloads of an item, such as data sheets for the shop item page, are kept on its page like its pictures.
+    downloads = lambda parent: sql(f"SELECT type, url, title FROM media WHERE parentid = {parent} AND module = 'items' AND controller = 'item' AND type = 'download' AND deleted = 0 ORDER BY id")
+    pdf = b"%PDF-1.4\n%%EOF\n"
+    download_url, download_fields = media_form("download")
+    verify(download_fields.get("path") == "downloads" and "admin" not in download_fields, f"The item page offers no download upload of its own: {download_fields}")
+    status, target = upload(download_url, download_fields, "Datenblatt KW.pdf", pdf)
+    verify(status == 302 and target.endswith(f"/items/item/edit/id/{item}"), f"The data sheet upload did not return to the item: HTTP {status} {target}")
+    verify(downloads(item) == "download\tDatenblatt-KW.pdf\tDatenblatt KW.pdf" and (root / "media" / folder / "downloads" / "Datenblatt-KW.pdf").read_bytes() == pdf, "The data sheet is no download of the item: " + downloads(item))
+    edit = request(f"/items/item/edit/id/{item}")
+    verify(f'href="/media/{folder}/downloads/Datenblatt-KW.pdf" target="_blank" rel="noopener">Datenblatt KW.pdf</a>' in edit and f'src="/media/{folder}/downloads/' not in edit, "The downloads tab does not link the file without a picture")
+    download_id = int(sql(f"SELECT id FROM media WHERE parentid = {item} AND type = 'download' AND deleted = 0"))
+    verify(save("/media/edit", {"id": str(download_id), "title": "Datenblatt KW 90", "description": "", "target": "", "ordering": "1"})["ok"] and downloads(item) == "download\tDatenblatt-KW.pdf\tDatenblatt KW 90", "The download title was not saved")
+    # A script, another tenant's item and an unknown kind are refused.
+    upload(download_url, download_fields, "skript.php", b"<?php echo 1;")
+    upload(download_url, dict(download_fields, parentid=str(foreign_item)), "fremd.pdf", pdf)
+    upload(download_url, dict(download_fields, type="manual"), "anders.pdf", pdf)
+    verify(downloads(item).count("\n") == 0 and downloads(foreign_item) == "" and sql(f"SELECT COUNT(*) FROM media WHERE parentid IN ({item}, {foreign_item}) AND type NOT IN ('download', 'image')") == "0"
+           and sorted(path.name for path in (root / "media" / folder / "downloads").iterdir()) == ["Datenblatt-KW.pdf"], "A refused download was stored")
+    checks += 1
+
     # A brand or series still used by an item stays; an unused brand can be deleted.
     request("/admin/brand")
     blocked = json.loads(request("/admin/brand/delete", {"ids": str(brand), "_delete_json": "1"}, ajax=True, expected=None))
@@ -600,6 +620,20 @@ try:
                         raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText)};""")
                 verify(state["overflow"] <= 1 and not state["raw"] and state["labelled"] and not state["errors"], f"{path} at {width}px: {state}")
                 if path.startswith("/items/item/edit/"):
+                    if width == 1280:
+                        # A real upload from the downloads tab returns to the item page with the new file.
+                        driver.execute("""var form = [...document.querySelectorAll('form.media-upload-form')].find(f => f.querySelector('[name=type]').value === 'download');
+                            var files = new DataTransfer(); files.items.add(new File(['%PDF-1.4\\n%%EOF\\n'], 'Anleitung KW.pdf', {type: 'application/pdf'}));
+                            form.querySelector('input[type=file]').files = files.files; form.requestSubmit();""")
+                        driver.wait("return document.readyState === 'complete' && location.pathname === '/items/item/edit/id/" + str(item) + "' && !!document.querySelector('.dw-tabs__link')", 15)
+                        verify("Anleitung-KW.pdf" in downloads(item), "The upload from the downloads tab was not stored: " + downloads(item))
+                    verify(driver.execute("var tab = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === 'Downloads'); if (tab) tab.click(); return !!tab;"), f"Downloads tab is missing at {width}px")
+                    driver.wait("return [...document.querySelectorAll('.image-caption a')].some(a => a.offsetParent && a.textContent === 'Datenblatt KW 90')", 5)
+                    shown = driver.execute("return {broken: [...document.querySelectorAll('.media-gallery img')].filter(i => i.offsetParent && !i.naturalWidth).length, overflow: document.documentElement.scrollWidth - innerWidth};")
+                    if shots:
+                        shots.mkdir(parents=True, exist_ok=True)
+                        (shots / f"downloads-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+                    verify(not shown["broken"] and shown["overflow"] <= 1, f"Downloads tab at {width}px: {shown}")
                     # The stock tabs keep numbers and words whole; a wide table scrolls inside its card.
                     for tab in ["Buchungsverlauf", "Bestand & Verfügbarkeit"]:
                         verify(driver.execute("var tab = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === arguments[0]); if (tab) tab.click(); return !!tab;", [tab]), f"Stock tab {tab} is missing")

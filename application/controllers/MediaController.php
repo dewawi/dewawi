@@ -450,7 +450,7 @@ class MediaController extends DEEC_Controller_Action
 			return $type === 'image' ? $controller : ($controller === 'category' && $type === 'download' ? 'download' : null);
 		}
 		if ($module === 'items' && $controller === 'item' && (new Contacts_Model_DbTable_Emailattachment())->getParentContext($parentId, $module, $controller, $action)) {
-			return $type === 'image' ? 'images' : ($type === 'file' ? 'downloads' : null);
+			return $type === 'image' ? 'images' : (in_array($type, ['download', 'file'], true) ? 'downloads' : null);
 		}
 		return null;
 	}

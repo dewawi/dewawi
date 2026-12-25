@@ -17,6 +17,9 @@ ersten Migration.
 - Unterlagen: Die neuen Arten *Konformitätserklärung* und *Energieetikett* ordnen diese Nachweise eigens ein; der
   Dateiname schlägt sie wie die übrigen Arten vor. Bereits abgelegte Unterlagen behalten ihre Art
   ([docs/documents.md](docs/documents.md)).
+- Artikel: Der neue Reiter *Downloads* nimmt öffentliche Unterlagen wie Datenblätter oder Anleitungen auf, die die
+  Produktseite im Shop zum Herunterladen anbietet; ihr Titel öffnet die Datei. Vertrauliche Unterlagen bleiben unter
+  *Dateien* und werden nicht öffentlich.
 
 ### Verbesserungen
 

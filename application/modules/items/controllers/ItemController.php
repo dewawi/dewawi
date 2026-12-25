@@ -128,6 +128,7 @@ class Items_ItemController extends DEEC_Controller_Action
 			'mediaPath' => $mediaPath,
 			'subfolders' => [
 				'images' => $this->getSubfolders(BASE_PATH . '/media/' . $mediaPath . '/images/'),
+				'downloads' => $this->getSubfolders(BASE_PATH . '/media/' . $mediaPath . '/downloads/'),
 			],
 			'shopAssignment' => $shopAssignment,
 			'shipping' => $shipping,
