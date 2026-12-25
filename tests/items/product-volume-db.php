@@ -4,9 +4,11 @@
 // fixtures/product-volume.php: workbook read, preview and import, the CSV import of the same files, the export in every
 // format, the unchanged re-import of the own export and the second export. Each step reports its time, its peak memory
 // above the usage before it and the absolute peak of the process as a VOLUME line; the values are measurements without
-// a time limit, under the memory limit of a web request (256M, 512M for the large catalog). The generated files are written first and the catalog is compared by streamed hashes, so the test keeps
-// no copy of it in memory. The large catalog (product-volume-large-db.php) is exchanged per category, because one file
-// of it is over the import limits; its whole export is refused and reported.
+// a time limit, under the memory limit of a web request (256M, 512M for the large catalog). The generated files are
+// written first and the catalog is compared by streamed hashes, so the test keeps no copy of it in memory. The import is
+// also measured as web requests, each in a fresh process (product-volume-request.php), since one long test process keeps
+// memory that a request would not hold. The large catalog (product-volume-large-db.php) is exchanged per category,
+// because one file of it is over the import limits; its whole export is refused and reported.
 // Run with: python3 tests/items/attribute-import-db.py product-volume-db.php
 require __DIR__.'/product-roundtrip-db.php';
 require __DIR__.'/fixtures/product-volume.php';
@@ -100,6 +102,20 @@ function volumePhase(string $phase): void
 	global $volumeStart;
 	echo 'PHASE: ', $phase, ' after ', round((hrtime(true) - $volumeStart) / 1e9), " s\n";
 }
+// One import request in a fresh process (product-volume-request.php) under the same memory limit; repeated requests (one
+// per category) sum their times and keep the highest peaks. Returns the request's preview result.
+function volumeRequest(string $name, int $tenant, string $mode, string $file, string $fingerprint = ''): array
+{
+	global $volume, $socket, $requestMemory;
+	$command = [PHP_BINARY, __DIR__.'/product-volume-request.php', $socket, (string)$tenant, $requestMemory, $mode, $file, $fingerprint];
+	exec(implode(' ', array_map('escapeshellarg', $command)).' 2>&1', $output, $status);
+	$result = $status === 0 ? json_decode((string)end($output), true) : null;
+	if(!is_array($result)) throw new RuntimeException('Request '.$name.' failed under '.$requestMemory.': '.implode("\n", array_slice($output, 0, 3)));
+	$old = $volume['requests'][$name] ?? null;
+	$volume['requests'][$name] = $old === null ? ['s' => $result['s'], 'abs_mb' => $result['abs_mb'], 'real_mb' => $result['real_mb']]
+		: ['s' => round($old['s'] + $result['s'], 3), 'abs_mb' => max($old['abs_mb'], $result['abs_mb']), 'real_mb' => max($old['real_mb'], $result['real_mb']), 'parts' => ($old['parts'] ?? 1) + 1];
+	return $result;
+}
 function volumeAdd(string $key, int $bytes): void
 {
 	global $volume;
@@ -116,9 +132,11 @@ $generated = json_decode(file_get_contents($volumeWork.'/units.json'), true, 512
 $volume['counts'] = $counts;
 foreach($units as $unit) volumeAdd('source xlsx', filesize($volumeWork.'/source-'.$unit['key'].'.xlsx'));
 // The measured steps run with the memory limit a server needs for the catalog (docs/product-data names it); a step over
-// it fails the suite, as it would fail the request. DEWAWI_VOLUME_MEMORY sets another limit to show the reserve.
-ini_set('memory_limit', getenv('DEWAWI_VOLUME_MEMORY') ?: ($volumeMemory ?? '256M'));
+// it fails the suite, as it would fail the request. DEWAWI_VOLUME_MEMORY sets another limit for the requests in fresh
+// processes, to show the reserve of a request.
+ini_set('memory_limit', $volumeMemory ?? '256M');
 $volume['memory_limit'] = ini_get('memory_limit');
+$volume['request_memory_limit'] = $requestMemory = getenv('DEWAWI_VOLUME_MEMORY') ?: ini_get('memory_limit');
 $known = [Items_Service_WorkbookImport::class, 'known'];
 $parser = new Items_Service_ExcelImport();
 gc_mem_caches();
@@ -197,6 +215,25 @@ foreach($units as $unit) {
 checkImport($adapter->writes === $writes && volumeState($bookTenant) === $state, 'Unchanged volume re-import wrote: '.($adapter->writes - $writes).' writes');
 
 volumePhase('re-import');
+// The same exchange as web requests, each in a fresh process: preview and save of the generated workbook into a new
+// tenant, then preview and save of the own exports, which again change nothing.
+$requestTenant = 33;
+volumeTenant($requestTenant, $categories);
+$writes = $adapter->writes;
+foreach($units as $unit) {
+	$preview = volumeRequest('first import preview', $requestTenant, 'preview', $volumeWork.'/source-'.$unit['key'].'.xlsx');
+	$saved = volumeRequest('first import save', $requestTenant, 'import', $volumeWork.'/source-'.$unit['key'].'.xlsx', $preview['fingerprint']);
+	checkImport($preview['summary']['newItems'] === $unit['items'] && !$preview['saved'] && $saved['saved'], 'First import requests: '.json_encode([$preview['summary'], $saved['saved']]));
+	foreach(['xlsx' => '.xlsx', 'csv zip' => '.zip'] as $kind => $extension) {
+		$preview = volumeRequest('re-import '.$kind.' preview', $bookTenant, 'preview', $volumeWork.'/export-'.$unit['key'].$extension);
+		$saved = volumeRequest('re-import '.$kind.' save', $bookTenant, 'import', $volumeWork.'/export-'.$unit['key'].$extension, $preview['fingerprint']);
+		checkImport($preview['summary']['unchangedItems'] === $unit['items'] && $preview['summary']['changedItems'] === 0 && $saved['saved'], 'Re-import requests not unchanged: '.json_encode($preview['summary']));
+	}
+}
+checkImport($count('item', $requestTenant) === $counts['items'] && $count('itemopt', $requestTenant) === $counts['options'] && volumeBusiness($requestTenant) === $business, 'Requests imported other values');
+checkImport($adapter->writes === $writes && volumeState($bookTenant) === $state, 'Unchanged re-import requests wrote');
+
+volumePhase('requests');
 // The second export after the round trip holds the same cells as the first.
 foreach($units as $name => $unit) {
 	$second = $volumeWork.'/second-'.$unit['key'].'.xlsx';
