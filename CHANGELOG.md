@@ -269,6 +269,10 @@ ersten Migration eröffnet.
   Zubehör bleiben bei den Optionen des Artikels; in Import und Export bleibt der Wert `accessory`.
 - Artikel haben auf der Übersicht ein Feld „Interne Bemerkungen“ für Hinweise des Teams. Es erscheint nicht im Shop,
   in Produktfeeds, auf Belegen oder im KI-Export.
+- Technische Merkmale: Der Server speichert Schlüssel, Datentyp und Sichtbarkeit eines Merkmals und die Sichtbarkeit
+  einer Gruppe mit Bearbeitungsrecht und Sperre des Artikels; ein vergebener Schlüssel bleibt fest, eine Zahl wird
+  erst bei eindeutiger Schreibweise übernommen, und je Ausgabe ist ablesbar, ob und warum ein Merkmal erscheint.
+  Die Oberfläche dazu folgt. <!-- intern -->
 
 ### Fehlerbehebungen
 

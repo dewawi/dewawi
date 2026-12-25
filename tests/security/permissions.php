@@ -138,6 +138,21 @@ check((new DEEC_Permission(Zend_Registry::get('User')))->getPermissionForAction(
 check($response->getHttpResponseCode() === 403 && $request->getControllerName() === 'error', 'An unknown action next to the suppression was allowed');
 $checks += 3;
 
+// Key, level and data type of item attributes change the item: item edit permission, no admin bypass.
+$adapter->permissions[0]['items'] = json_encode(['item' => ['view']]);
+foreach ([0, 1] as $admin) {
+    Zend_Registry::set('User', ['id' => 42, 'admin' => $admin, 'clientid' => 70]);
+    [$request, $response] = permissionRoute('items', 'item', 'attribute', 'POST', true);
+    check($response->getHttpResponseCode() === 403 && $request->getControllerName() === 'error', 'Item view permission allowed saving attribute settings, admin=' . $admin);
+    $checks++;
+}
+Zend_Registry::set('User', ['id' => 42, 'admin' => 0, 'clientid' => 70]);
+$adapter->permissions[0]['items'] = json_encode(['item' => ['view', 'edit']]);
+[$request, $response] = permissionRoute('items', 'item', 'attribute', 'POST', true);
+check($response->getHttpResponseCode() === 200 && $request->getControllerName() === 'item' && $request->getActionName() === 'attribute', 'Item edit permission did not allow saving attribute settings');
+check((new DEEC_Permission(Zend_Registry::get('User')))->getPermissionForAction('attribute') === 'edit', 'Saving attribute settings is not an edit action');
+$checks += 2;
+
 // Denied writes must produce a forbidden response, including view-only AJAX users.
 $adapter->permissions[0]['items'] = json_encode(['item' => ['view']]);
 foreach (['edit', 'copy', 'delete', 'state', 'import'] as $action) {

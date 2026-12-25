@@ -25,11 +25,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$data = parent::preparePositionCopyData($data);
 		unset($data['activekey']);
 		if(($data['attrkey'] ?? null) !== null) {
-			$used = $this->getAdapter()->fetchCol('SELECT instancekey FROM itematr WHERE clientid = ? AND parentid = ? AND attrkey = ? AND deleted = 0',
-				[$this->getClientId(), (int)$data['parentid'], $data['attrkey']]);
-			$next = 2;
-			while(in_array((string)$next, $used, true)) $next++;
-			$data['instancekey'] = (string)$next;
+			$data['instancekey'] = Items_Service_AttributeIdentity::nextInstance($this->getAdapter(), $this->getClientId(), (int)$data['parentid'], $data['attrkey']);
 		}
 		return $data;
 	}

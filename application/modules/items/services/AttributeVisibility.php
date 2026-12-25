@@ -35,6 +35,23 @@ class Items_Service_AttributeVisibility
 		return $rank <= $shown;
 	}
 
+	// visible() with what decides it, for people: 'legacy' (no level, the channel's previous rule), 'title' (an internal
+	// title of the technical selection), 'attribute' or 'group' (the stricter level, the attribute's on a tie), with that
+	// level; an unknown stored value is reported as internal.
+	public static function decision(string $channel, array $attribute, ?array $group = null): array
+	{
+		$visible = self::visible($channel, $attribute, $group);
+		$attributeLevel = $attribute['visibility'] ?? null;
+		$groupLevel = $group['visibility'] ?? null;
+		$known = static fn($level) => $level === null || isset(self::RANK[$level]) ? $level : 'internal';
+		if(self::internalTitle((string)($attribute['title'] ?? '')) && ($attributeLevel !== null || $groupLevel !== null || self::LEGACY[$channel] === 'titled')) {
+			return ['visible' => $visible, 'source' => 'title', 'level' => 'internal'];
+		}
+		if($attributeLevel === null && $groupLevel === null) return ['visible' => $visible, 'source' => 'legacy', 'level' => null];
+		$source = self::rank($attributeLevel) >= self::rank($groupLevel) ? 'attribute' : 'group';
+		return ['visible' => $visible, 'source' => $source, 'level' => $known($source === 'attribute' ? $attributeLevel : $groupLevel)];
+	}
+
 	// The attributes (rows or arrays) of one group, or without group, that $channel shows, in their order.
 	public static function filter(string $channel, iterable $attributes, ?array $group = null): array
 	{

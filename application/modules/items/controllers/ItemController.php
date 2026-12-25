@@ -147,6 +147,7 @@ class Items_ItemController extends DEEC_Controller_Action
 		return [
 			'item' => $row,
 			'itemAttributes' => $attributeDb->getPositions($id),
+			'attributeSettings' => (new Items_Service_AttributeSettings())->forItem($id),
 			'itemOptions' => $optionDb->getPositions($id),
 			'itemLedgers' => $ledgers,
 			'itemStockPlanning' => $planning,
@@ -770,6 +771,31 @@ class Items_ItemController extends DEEC_Controller_Action
 			$this->_flashMessenger->addMessage(preg_match('/^ITEMS_(RELATION|ALIAS|SUPPLIER)_/', $e->getMessage()) ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
 		}
 		return $this->_helper->redirector->gotoSimple('edit', 'item', 'items', ['id' => $id]);
+	}
+
+	// Saves one comparison or visibility field (attrkey, visibility, datatype) of an attribute, or the level of a group, of
+	// the item from its edit page, one field per request like the item's auto-save and under its record lock. The answer
+	// describes the attribute, or the group with its attributes, per channel in words.
+	public function attributeAction()
+	{
+		$this->disableView();
+		$request = $this->getRequest();
+		if(!$request->isPost()) throw new Zend_Controller_Action_Exception('Method not allowed', 405);
+		$id = filter_var($this->_getParam('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		$row = $id ? $this->getDb()->getById($id) : null;
+		if(!$row) return $this->_helper->json(['ok' => false, 'message' => 'not_found']);
+		$lock = $this->_helper->Access->lock($id, $this->_user['id'], $row['locked'] ?? 0, $row['lockedtime'] ?? null, $this->getDb());
+		if(is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
+		$post = fn(string $name): string => is_string($value = $request->getPost($name, '')) ? $value : '';
+		$settings = new Items_Service_AttributeSettings();
+		try {
+			if((int)$post('group') > 0) return $this->_helper->json(['ok' => true, 'group' => $settings->setGroup($id, (int)$post('group'), $post('value'))]);
+			return $this->_helper->json(['ok' => true, 'attribute' => $settings->setAttribute($id, (int)$post('attribute'), $post('field'), $post('value'))]);
+		} catch(DomainException $e) {
+			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
+			$message = str_starts_with($e->getMessage(), 'ITEMS_ATTRIBUTE_') ? $e->getMessage() : 'MESSAGES_INVALID_REQUEST';
+			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($message)]);
+		}
 	}
 
 	public function bulkeditAction()

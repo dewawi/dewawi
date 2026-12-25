@@ -1,0 +1,243 @@
+<?php
+
+// Comparison and visibility of the technical attributes of one item of the tenant (PD-02 P1): key, data type and level
+// of each attribute and the level of each group, as the item page shows and saves them one field at a time. Every write
+// holds the item lock and then the row lock; a key is fixed once set, a second value of a key on the item gets the next
+// free instance. Every answer says per output channel whether it shows the attribute and why, in words.
+class Items_Service_AttributeSettings
+{
+	// The output channels the item page explains, in this order; the feed shows no attributes at all.
+	public const CHANNELS = ['website', 'search', 'inquiry', 'documents', 'marketplace', 'ai'];
+	public const FIELDS = ['attrkey', 'visibility', 'datatype'];
+
+	private Items_Model_DbTable_Item $itemDb;
+	private Zend_Db_Adapter_Abstract $db;
+	private ?DEEC_Translate $translate;
+
+	public function __construct()
+	{
+		$this->itemDb = new Items_Model_DbTable_Item();
+		$this->db = $this->itemDb->getAdapter();
+		$this->translate = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate') : null;
+	}
+
+	// Groups of the item in their order with their attributes, and the attributes without group (id 0), for the first
+	// display: every value the page shows, the key preview and the keys of the tenant used for the same title.
+	public function forItem(int $itemId): array
+	{
+		$this->requirePermission('view');
+		$groups = [0 => ['id' => 0, 'title' => $this->text('ITEMS_ATTRIBUTE_NO_GROUP'), 'visibility' => null, 'attributes' => []]];
+		foreach($this->db->fetchAll('SELECT id, title, visibility FROM itematrset WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id', [$this->clientId(), $itemId]) as $set) {
+			$groups[(int)$set['id']] = ['id' => (int)$set['id'], 'title' => (string)$set['title'], 'visibility' => $set['visibility'], 'attributes' => []];
+		}
+		$rows = $this->db->fetchAll('SELECT id, atrsetid, title, value, description, uom, attrkey, instancekey, datatype, visibility FROM itematr WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id',
+			[$this->clientId(), $itemId]);
+		$suggestions = $this->suggestions(array_column($rows, 'title'));
+		foreach($rows as $row) {
+			$group = $groups[(int)$row['atrsetid']] ?? $groups[0];
+			$groups[$group['id']]['attributes'][] = $this->attribute($row, $group, $suggestions);
+		}
+		$ungrouped = $groups[0];
+		unset($groups[0]);
+		if($ungrouped['attributes']) $groups[] = $ungrouped;
+		return ['groups' => array_values($groups), 'levels' => $this->levels(), 'datatypes' => $this->datatypes()];
+	}
+
+	// Saves one field of an attribute of the item and returns the attribute as forItem() describes it.
+	public function setAttribute(int $itemId, int $attributeId, string $field, string $value): array
+	{
+		$this->requirePermission('edit');
+		if(!in_array($field, self::FIELDS, true)) throw new DomainException('MESSAGES_INVALID_REQUEST');
+		return $this->transaction(function() use ($itemId, $attributeId, $field, $value) {
+			$this->lockItem($itemId);
+			$row = $this->db->fetchRow('SELECT * FROM itematr WHERE id = ? AND clientid = ? AND parentid = ? AND deleted = 0 FOR UPDATE', [$attributeId, $this->clientId(), $itemId]);
+			if(!$row) throw new DomainException('ITEMS_ATTRIBUTE_NOT_FOUND');
+			$change = $this->change($itemId, $row, $field, $value);
+			if($change) {
+				try {
+					$this->db->update('itematr', $change + ['modified' => date('Y-m-d H:i:s'), 'modifiedby' => $this->userId()], ['id = ?' => $attributeId, 'clientid = ?' => $this->clientId()]);
+				} catch(Zend_Db_Exception $error) {
+					if(Items_Service_AttributeIdentity::duplicate($error)) throw new DomainException('ITEMS_ATTRIBUTE_KEY_TAKEN');
+					throw $error;
+				}
+			}
+			return $this->describe($itemId, $attributeId);
+		});
+	}
+
+	// Saves the level of a group of the item and returns the group with all its attributes.
+	public function setGroup(int $itemId, int $groupId, string $value): array
+	{
+		$this->requirePermission('edit');
+		return $this->transaction(function() use ($itemId, $groupId, $value) {
+			$this->lockItem($itemId);
+			$group = $this->db->fetchRow('SELECT id, visibility FROM itematrset WHERE id = ? AND clientid = ? AND parentid = ? AND deleted = 0 FOR UPDATE', [$groupId, $this->clientId(), $itemId]);
+			if(!$group) throw new DomainException('ITEMS_ATTRIBUTE_GROUP_NOT_FOUND');
+			$level = $this->level($value);
+			if($level !== $group['visibility']) {
+				$this->db->update('itematrset', ['visibility' => $level, 'modified' => date('Y-m-d H:i:s'), 'modifiedby' => $this->userId()], ['id = ?' => $groupId, 'clientid = ?' => $this->clientId()]);
+			}
+			foreach($this->forItem($itemId)['groups'] as $described) if($described['id'] === $groupId) return $described;
+			throw new DomainException('ITEMS_ATTRIBUTE_GROUP_NOT_FOUND');
+		});
+	}
+
+	// The columns a field change writes; none if the value stays.
+	private function change(int $itemId, array $row, string $field, string $value): array
+	{
+		$value = trim($value);
+		if($field === 'visibility') {
+			$level = $this->level($value);
+			return $level === $row['visibility'] ? [] : ['visibility' => $level];
+		}
+		if($field === 'datatype') {
+			// Text is the type without a stored type (NULL), as for every attribute before.
+			$type = $this->checked(['datatype' => $value])['datatype'];
+			if($type === 'text') $type = null;
+			if($type === $row['datatype']) return [];
+			// The stored value takes the form of its type; the display text (description) stays as entered.
+			$stored = $type === null || trim((string)$row['value']) === '' ? $row['value'] : $this->checked(['datatype' => $type, 'value' => (string)$row['value']])['value'];
+			return ['datatype' => $type] + ($stored !== $row['value'] ? ['value' => $stored] : []);
+		}
+		// A key names the property for comparison; once set it stays, a change would make another property of it.
+		$key = $this->checked(['attrkey' => $value])['attrkey'];
+		if($row['attrkey'] !== null) {
+			if($key === $row['attrkey']) return [];
+			throw new DomainException('ITEMS_ATTRIBUTE_KEY_FIXED');
+		}
+		if($key === null) throw new DomainException('ITEMS_ATTRIBUTE_KEY_REQUIRED');
+		$taken = (int)$this->db->fetchOne('SELECT COUNT(*) FROM itematr WHERE clientid = ? AND parentid = ? AND attrkey = ? AND deleted = 0', [$this->clientId(), $itemId, $key]);
+		return ['attrkey' => $key, 'instancekey' => $taken ? Items_Service_AttributeIdentity::nextInstance($this->db, $this->clientId(), $itemId, $key) : null];
+	}
+
+	private function checked(array $values): array
+	{
+		try {
+			return Items_Service_AttributeIdentity::normalize($values);
+		} catch(Items_Service_ImportValueError $error) {
+			throw new DomainException('ITEMS_ATTRIBUTE_INVALID_' . strtoupper(substr($error->reason, strlen('attribute_'))));
+		}
+	}
+
+	private function level(string $value): ?string
+	{
+		try {
+			return Items_Service_AttributeVisibility::level(trim($value));
+		} catch(DomainException $error) {
+			throw new DomainException('ITEMS_ATTRIBUTE_INVALID_VISIBILITY');
+		}
+	}
+
+	private function describe(int $itemId, int $attributeId): array
+	{
+		foreach($this->forItem($itemId)['groups'] as $group) {
+			foreach($group['attributes'] as $attribute) if($attribute['id'] === $attributeId) return $attribute;
+		}
+		throw new DomainException('ITEMS_ATTRIBUTE_NOT_FOUND');
+	}
+
+	private function attribute(array $row, array $group, array $suggestions): array
+	{
+		$title = (string)$row['title'];
+		$channels = [];
+		foreach(self::CHANNELS as $channel) {
+			$decision = Items_Service_AttributeVisibility::decision($channel, $row, $group['id'] ? $group : null);
+			$channels[] = ['key' => $channel, 'label' => $this->text('ITEMS_ATTRIBUTE_CHANNEL_' . strtoupper($channel)), 'visible' => $decision['visible'],
+				'reason' => $this->reason($decision)];
+		}
+		$reasons = array_unique(array_column($channels, 'reason'));
+		$website = $channels[0];
+		$type = $row['datatype'] ?? null;
+		return ['id' => (int)$row['id'], 'title' => $title, 'value' => (string)$row['value'], 'description' => (string)$row['description'], 'uom' => (string)$row['uom'],
+			'attrkey' => $row['attrkey'], 'instancekey' => $row['instancekey'], 'datatype' => $type, 'visibility' => $row['visibility'],
+			'datatypeLabel' => $this->datatypes()[in_array($type, ['number', 'boolean'], true) ? $type : ''], 'suggestedDatatype' => $type === null ? $this->suggestedType((string)$row['value']) : null,
+			'keyPreview' => $row['attrkey'] === null ? Items_Service_AttributeIdentity::keyFromTitle($title) : null,
+			'keySuggestions' => $row['attrkey'] === null ? ($suggestions[self::titleKey($title)] ?? []) : [],
+			'channels' => $channels, 'reason' => count($reasons) === 1 ? reset($reasons) : null,
+			'summary' => $this->text('ITEMS_ATTRIBUTE_SUMMARY', [$website['label'], $this->text($website['visible'] ? 'ITEMS_ATTRIBUTE_SHOWN' : 'ITEMS_ATTRIBUTE_HIDDEN'), $website['reason']])];
+	}
+
+	private function reason(array $decision): string
+	{
+		if($decision['source'] === 'legacy') return $this->text('ITEMS_ATTRIBUTE_REASON_LEGACY');
+		if($decision['source'] === 'title') return $this->text('ITEMS_ATTRIBUTE_REASON_TITLE');
+		return $this->text('ITEMS_ATTRIBUTE_REASON_' . strtoupper($decision['source']), [$this->levels()[$decision['level']]]);
+	}
+
+	// Keys used in the tenant for the same title (trimmed, case ignored), most used first.
+	private function suggestions(array $titles): array
+	{
+		$titles = array_values(array_unique(array_filter(array_map([self::class, 'titleKey'], $titles), 'strlen')));
+		if(!$titles) return [];
+		$rows = $this->db->fetchAll('SELECT LOWER(TRIM(title)) AS titlekey, attrkey, COUNT(*) AS uses FROM itematr WHERE clientid = ? AND deleted = 0 AND attrkey IS NOT NULL AND '
+			. $this->db->quoteInto('LOWER(TRIM(title)) IN (?)', $titles) . ' GROUP BY titlekey, attrkey ORDER BY uses DESC, attrkey', [$this->clientId()]);
+		$suggestions = [];
+		foreach($rows as $row) $suggestions[$row['titlekey']][] = $row['attrkey'];
+		return $suggestions;
+	}
+
+	private static function titleKey(string $title): string
+	{
+		return mb_strtolower(trim($title), 'UTF-8');
+	}
+
+	private function suggestedType(string $value): ?string
+	{
+		if(trim($value) === '') return null;
+		try {
+			Items_Service_AttributeIdentity::value('number', $value);
+			return 'number';
+		} catch(Items_Service_ImportValueError $error) {
+			return null;
+		}
+	}
+
+	public function levels(): array
+	{
+		return ['' => $this->text('ITEMS_ATTRIBUTE_LEVEL_NONE'), 'public' => $this->text('ITEMS_ATTRIBUTE_LEVEL_PUBLIC'), 'documents' => $this->text('ITEMS_ATTRIBUTE_LEVEL_DOCUMENTS'),
+			'internal' => $this->text('ITEMS_ATTRIBUTE_LEVEL_INTERNAL')];
+	}
+
+	public function datatypes(): array
+	{
+		return ['' => $this->text('ITEMS_ATTRIBUTE_DATATYPE_TEXT'), 'number' => $this->text('ITEMS_ATTRIBUTE_DATATYPE_NUMBER'), 'boolean' => $this->text('ITEMS_ATTRIBUTE_DATATYPE_BOOLEAN')];
+	}
+
+	private function lockItem(int $itemId): void
+	{
+		if(!$this->db->fetchOne('SELECT id FROM item WHERE id = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [$itemId, $this->clientId()])) throw new DomainException('ITEMS_ATTRIBUTE_NOT_FOUND');
+	}
+
+	private function transaction(callable $work): array
+	{
+		$this->db->beginTransaction();
+		try {
+			$result = $work();
+			$this->db->commit();
+			return $result;
+		} catch(Throwable $error) {
+			$this->db->rollBack();
+			throw $error;
+		}
+	}
+
+	private function text(string $key, array $values = []): string
+	{
+		return $this->translate ? $this->translate->t($key, $values) : $key;
+	}
+
+	private function clientId(): int
+	{
+		return (int)$this->itemDb->getClientId();
+	}
+
+	private function userId(): int
+	{
+		return (int)(((array)Zend_Registry::get('User'))['id'] ?? 0);
+	}
+
+	private function requirePermission(string $action): void
+	{
+		if(!(new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'item', $action)) throw new DomainException('MESSAGES_ACCESS_DENIED');
+	}
+}
