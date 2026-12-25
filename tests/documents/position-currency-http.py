@@ -56,7 +56,9 @@ INSERT INTO purchaseorder (id, purchaseorderid, title, contactid, state, templat
             status, answer = admin.ajax('/%s/position/add/setid/0/parent/%s/type/pos/parentid/%d' % (module, parent, parentid), {'itemid': item})
             check(status == 200 and answer.get('ok') is not False, '%s: item %d not added: %s %s' % (parent, item, status, answer))
         stored = site.sql('SELECT itemid, price, currency FROM %spos WHERE parentid = %d AND deleted = 0 ORDER BY itemid' % (parent, parentid)).split()
-        check(stored == ['41', '1200.0000', 'USD', '42', '1000.0000', 'EUR'], '%s: prices or currencies changed when taken over: %s' % (parent, stored))
+        # Sales documents take the sales price, purchase documents the purchase price, both unconverted.
+        expected = ['41', '1200.0000', 'USD', '42', '1000.0000', 'EUR'] if module == 'sales' else ['41', '800.0000', 'USD', '42', '700.0000', 'EUR']
+        check(stored == expected, '%s: prices or currencies changed when taken over: %s' % (parent, stored))
         page = positions(admin, module, parent, parentid)
         check(hints(page) == [HINT], '%s: currency hint missing or shown for the document currency: %s' % (parent, hints(page)))
 

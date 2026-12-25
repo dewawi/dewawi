@@ -88,6 +88,22 @@ class Purchases_PositionController extends DEEC_Controller_PositionAction
 		return $context;
 	}
 
+	// Purchase documents are priced at the purchase price: a sales price is never taken over, an unknown one is entered.
+	protected function getNewPositionData(array $params, array $parent): array
+	{
+		$data = parent::getNewPositionData($params, $parent);
+		$data['price'] = $data['cost'] ?? 0;
+		return $data;
+	}
+
+	// A position of an item without a purchase price asks for the price under its price field until one is entered.
+	protected function buildPositionForm($position, array $uoms, array $taxrates, array $orderingOptions, $locale, bool $readonly = false): DEEC_Form
+	{
+		$form = parent::buildPositionForm($position, $uoms, $taxrates, $orderingOptions, $locale, $readonly);
+		if ((int)$position->itemid > 0 && (float)$position->cost <= 0 && (float)$position->price == 0) $form->setElementData('price', ['info' => $form->translate('POSITIONS_PURCHASE_PRICE_MISSING')]);
+		return $form;
+	}
+
 	protected function afterPositionCopy(
 		int $oldId,
 		int $newId,

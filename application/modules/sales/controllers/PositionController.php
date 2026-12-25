@@ -270,6 +270,20 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 		return static fn(string $key, array $args = []): string => Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->t($key, $args) : $key;
 	}
 
+	// An item position at 0 in an editable document asks for the price while its item or option has no sales price.
+	protected function buildPositionForm($position, array $uoms, array $taxrates, array $orderingOptions, $locale, bool $readonly = false): DEEC_Form
+	{
+		$form = parent::buildPositionForm($position, $uoms, $taxrates, $orderingOptions, $locale, $readonly);
+		if ($readonly || (int)$position->itemid < 1 || (float)$position->price != 0) return $form;
+		// An option the configuration notes already name with its open price or as no longer available gets no second hint.
+		$state = $this->configurationState[(int)$position->masterid] ?? [];
+		foreach (['open', 'unknown', 'ambiguous'] as $noted) if (isset($state[$noted][(int)$position->id])) return $form;
+		$master = $position->masterid ? $this->getPositionDb()->getById((int)$position->masterid) : null;
+		$price = $master ? $this->_helper->Position->salesPrice((int)$master['itemid'], (string)$position->sku) : ($position->masterid ? 0.0 : $this->_helper->Position->salesPrice((int)$position->itemid));
+		if ($price === null) $form->setElementData('price', ['info' => $form->translate('POSITIONS_SALES_PRICE_MISSING')]);
+		return $form;
+	}
+
 	protected function afterPositionCopy(
 		int $oldId,
 		int $newId,

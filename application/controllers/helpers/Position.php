@@ -16,6 +16,11 @@ class Application_Controller_Action_Helper_Position extends Zend_Controller_Acti
 		$positionsDb = new $positionClass();
 		$positionSetsDb = new $positionSetClass();
 		$positionFields = $sourceModule === $targetModule && $sourceController === $targetController ? null : array_flip($positionsDb->getInfo());
+		// A purchase document made from a sales document is priced at the purchase price, without the sales price rules.
+		$toPurchase = $targetModule === 'purchases' && $sourceModule !== 'purchases';
+		// A sales document made from a purchase document is priced at the sales prices of its items, without the purchase
+		// price rules; the purchase price stays as the cost.
+		$toSales = $targetModule === 'sales' && $sourceModule === 'purchases';
 
 		$positionIndex = array();
 		$positionSetIndex = array();
@@ -61,9 +66,12 @@ class Application_Controller_Action_Helper_Position extends Zend_Controller_Acti
 				$dataPosition['created'] = $created;
 				$dataPosition['modified'] = NULL;
 				$dataPosition['modifiedby'] = 0;
+				if($toPurchase) $dataPosition['price'] = $dataPosition['cost'] ?? 0;
+				if($toSales) $dataPosition['price'] = $this->salesPrice((int)$dataPosition['itemid']) ?? 0;
 				unset($dataPosition['id']);
 				$positionId = $positionsDb->addPosition($positionFields === null ? $dataPosition : array_intersect_key($dataPosition, $positionFields));
 				$positionIndex[$position->id] = $positionId;
+				if($toPurchase || $toSales) continue;
 
 				//Copy price rules
 				$priceRuleHelper = Zend_Controller_Action_HelperBroker::getStaticHelper('PriceRule');
@@ -96,6 +104,8 @@ class Application_Controller_Action_Helper_Position extends Zend_Controller_Acti
 					$dataPosition['supplierorderstatus'] = 'supplierNotOrdered';
 				}
 				$dataPosition['masterid'] = $positionIndex[$dataPosition['masterid']];
+				if($toPurchase) $dataPosition['price'] = $dataPosition['cost'] ?? 0;
+				if($toSales) $dataPosition['price'] = $this->salesPrice((int)$sourceRows[$sourceMaster]->itemid, (string)$dataPosition['sku']) ?? 0;
 				$dataPosition['parentid'] = $parentid;
 				$dataPosition['created'] = $created;
 				$dataPosition['modified'] = NULL;
@@ -106,6 +116,21 @@ class Application_Controller_Action_Helper_Position extends Zend_Controller_Acti
 		}
 
 		return Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($parentid, $targetModule, $targetController);
+	}
+
+	// The sales price of an item of the tenant, or of the option of the item with the given number (0 for standard
+	// equipment); null when there is none to take over.
+	public function salesPrice(int $itemId, ?string $optionSku = null): ?float
+	{
+		$item = $itemId > 0 ? (new Items_Model_DbTable_Item())->getItemForEdit($itemId) : null;
+		if (!$item) return null;
+		if ($optionSku === null) return is_numeric($item['price']) && (float)$item['price'] > 0 ? (float)$item['price'] : null;
+		foreach ((new Items_Model_DbTable_Itemopt())->getPositions($itemId) as $option) {
+			if ((string)$option->sku !== $optionSku) continue;
+			$status = Items_Service_OptionRules::priceStatus($option->price);
+			return $status === 'priced' ? (float)$option->price : ($status === 'included' ? 0.0 : null);
+		}
+		return null;
 	}
 
 	public function getDocumentPositionSets(int $parentId, string $module, string $controller, array $calculation, $currency): array
