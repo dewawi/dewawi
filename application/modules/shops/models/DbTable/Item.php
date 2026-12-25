@@ -7,6 +7,16 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 	public const INQUIRY_SCAN_LIMIT = 200;
 	public const INQUIRY_VARIANT_LIMIT = 100;
 
+	// Availability of published items as search engines read it: Items_Service_StockPlanning::publicAvailability() for the
+	// tenant that owns the website's items (the sales block included), mapped to the Google feed and schema.org values. Items
+	// without stock management have no entry and no availability is stated. Only pass IDs read through the public select.
+	public const AVAILABILITY = ['in_stock' => 'https://schema.org/InStock', 'backorder' => 'https://schema.org/BackOrder', 'out_of_stock' => 'https://schema.org/OutOfStock'];
+
+	public function getAvailability(array $publicIds): array
+	{
+		return (new Items_Service_StockPlanning($this->getClientId()))->publicAvailability($publicIds);
+	}
+
 	protected function getPublicSelect(): Zend_Db_Table_Select
 	{
 		return Items_Service_Publication::apply(parent::getPublicSelect());

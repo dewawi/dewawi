@@ -94,6 +94,7 @@ class Shops_ItemController extends Shops_Controller_Action
 		$this->view->attributeSets = $this->_helper->Attributes->getAttributes((int)$item['id']);
 		$this->view->optionSets = $this->_helper->ItemOptions->getOptions((int)$item['id']);
 		$this->view->albisPrice = DEEC_Albis::eligiblePrice($this->_siteContext, $item);
+		$this->view->availability = $itemDb->getAvailability([(int)$item['id']])[(int)$item['id']] ?? null;
 
 		$this->assignMessages();
 	}
@@ -208,6 +209,7 @@ class Shops_ItemController extends Shops_Controller_Action
 		$mediaDb = new Shops_Model_DbTable_Media();
 		$images['items'] = $mediaDb->getItemMedia($items);
 		$labels = $itemTable->getLabels($items->toArray());
+		$availability = $itemTable->getAvailability(array_column($items->toArray(), 'id'));
 		$metadata = $this->view->getHelper('SiteMetadata');
 
 		//Get tax rates
@@ -253,12 +255,16 @@ class Shops_ItemController extends Shops_Controller_Action
 
 					$i++;
 				}
-				// Only values the item really has: the brand it is sold under, never its manufacturer; no assumed stock, condition or
-				// shipping costs, no price without amount and currency.
+				// Only values the item really has: the brand it is sold under, never its manufacturer; availability only with stock
+				// management and a price; no assumed condition or shipping costs, no price without amount and currency.
 				if ($labels[(int)$item->id]['brand'] !== '') echo '<g:brand>' . $xml($labels[(int)$item->id]['brand']) . '</g:brand>';
 				foreach ($metadata->productIdentifiers($item->toArray()) as $name => $value) echo '<g:' . $name . '>' . $xml($value) . '</g:' . $name . '>';
 				$currency = strtoupper(trim((string)$item['currency']));
-				if ($priceWithTax > 0 && preg_match('/^[A-Z]{3}$/', $currency)) echo '<g:price>' . $xml(number_format((float)$priceWithTax, 2, '.', '') . ' ' . $currency) . '</g:price>';
+				if ($priceWithTax > 0 && preg_match('/^[A-Z]{3}$/', $currency)) {
+					echo '<g:price>' . $xml(number_format((float)$priceWithTax, 2, '.', '') . ' ' . $currency) . '</g:price>';
+					$state = $availability[(int)$item->id] ?? null;
+					if ($state) echo '<g:availability>' . $xml($state['status']) . '</g:availability>' . ($state['date'] ? '<g:availability_date>' . $xml($state['date']) . '</g:availability_date>' : '');
+				}
 				echo '</item>';
 			}
 		}

@@ -239,6 +239,34 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
               and ('Sonderpreis' in visible) == applies and card and ('Sonderpreis' in card.group(1)) == applies,
               'Special price %s from %s until %s applied wrongly: %s' % (special, start, end, [product.get('offers'), re.findall(r'<g:price>.*?</g:price>', entry), card.group(1)[:300] if card else None]))
     site.sql("UPDATE item SET specialprice = NULL, specialpricefrom = NULL, specialpriceuntil = NULL WHERE id = 21")
+    # Availability only for items with stock management: in stock today, on backorder with the date of a confirmed receipt,
+    # otherwise out of stock; never quantities and never stock or receipts of another tenant. An item blocked for sale is out
+    # of stock and stays listed; without stock management or without a price no availability is stated.
+    later = (today + timedelta(days=3)).isoformat()
+    site.sql(f"""INSERT INTO itemstock (id, itemid, warehouseid, quantity, clientid) VALUES (901, 21, 1, 3, 1), (902, 21, 1, 9, 2);
+INSERT INTO stockplanning (id, type, itemid, warehouseid, quantity, planningdate, dateconfirmed, status, clientid) VALUES
+  (901, 'incoming', 21, 1, 5, '{later}', 1, 'planned', 1), (902, 'incoming', 21, 1, 5, '{tomorrow}', 1, 'planned', 2);""")
+    for setup, google, schema, date in [
+            ('inventory = 0', None, None, None),
+            ('inventory = 1', 'in_stock', 'InStock', None),
+            ('inventory = 1', 'backorder', 'BackOrder', later),
+            ('inventory = 1', 'out_of_stock', 'OutOfStock', None),
+            ('inventory = 0, salesenabled = 0', 'out_of_stock', 'OutOfStock', None),
+            ('inventory = 1, price = NULL', None, None, None)]:
+        if google == 'backorder': site.sql('UPDATE itemstock SET deleted = 1 WHERE id = 901')
+        if google == 'out_of_stock': site.sql('UPDATE stockplanning SET deleted = 1 WHERE id = 901')
+        site.sql('UPDATE item SET %s WHERE id = 21' % setup)
+        status, body = public(site, '/chiller-5')
+        product = next((data for data in (json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)) if data.get('@type') == 'Product'), {})
+        offer = product.get('offers', {})
+        entry = next((e for e in re.findall(r'<item>.*?</item>', public(site, '/products-de.xml')[1]) if 'CH-5' in e), '')
+        expected = ('<g:availability>%s</g:availability>' % google if google else '') + ('<g:availability_date>%s</g:availability_date>' % date if date else '')
+        check(status == 200 and entry and ''.join(re.findall(r'<g:availability(?:_date)?>.*?</g:availability(?:_date)?>', entry)) == expected
+              and offer.get('availability') == ('https://schema.org/' + schema if schema else None) and offer.get('availabilityStarts') == date
+              and ('price' in offer) == ('price = NULL' not in setup) and not re.search(r'quantity|stock_quantity|<g:quantity', entry + json.dumps(offer)),
+              'Availability with %s wrong: %s %s' % (setup, re.findall(r'<g:(?:price|availability[a-z_]*)>.*?</g:', entry), offer))
+        site.sql('UPDATE item SET inventory = 0, salesenabled = NULL, price = 1234.5 WHERE id = 21')
+    site.sql('DELETE FROM itemstock WHERE id IN (901, 902); DELETE FROM stockplanning WHERE id IN (901, 902)')
     # Names are text: escaped on the page, plain in the structured data.
     status, body = public(site, '/chillers/chiller-manual')
     if status == 404:

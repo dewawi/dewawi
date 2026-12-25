@@ -76,6 +76,10 @@ if (!$onRequest && $productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$
 		'priceCurrency' => $currency,
 		'price' => $price,
 	];
+	// Only with stock management: the stated status and, on backorder, the date of the confirmed receipt; never quantities.
+	$availability = isset($this->availability) ? $this->availability : null;
+	if ($availability) $productSchema['offers']['availability'] = Shops_Model_DbTable_Item::AVAILABILITY[$availability['status']];
+	if ($availability['date'] ?? null) $productSchema['offers']['availabilityStarts'] = $availability['date'];
 }
 ?>
 <?php if ($itemTitle !== '') echo $seo->jsonLd($productSchema); ?>
