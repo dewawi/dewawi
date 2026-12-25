@@ -1490,6 +1490,7 @@ CREATE TABLE IF NOT EXISTS `item` (
   `specialpriceuntil` date DEFAULT NULL,
   `purchaseenabled` tinyint(1) DEFAULT NULL,
   `salesenabled` tinyint(1) DEFAULT NULL,
+  `producerid` int(11) DEFAULT NULL,
   UNIQUE KEY `shipping_clientid_id` (`clientid`,`id`),
   PRIMARY KEY (id),
   KEY (parentid),

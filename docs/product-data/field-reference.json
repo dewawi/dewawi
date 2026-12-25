@@ -117,7 +117,8 @@
             "modifiedby",
             "locked",
             "lockedtime",
-            "deleted"
+            "deleted",
+            "producerid"
         ],
         "rule": "item columns that an import never writes; a file column of this name is rejected or ignored, the id column only checks the item (see items.id)"
     },

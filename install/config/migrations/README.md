@@ -294,6 +294,11 @@ contains:
   and price unit, never converted, with an optional period). Both reference items and lists of the same
   tenant with `ON DELETE RESTRICT`: a list is withdrawn and keeps its prices, an item with list prices is
   only soft-deleted. Both tables start empty; it changes no data and usually runs on the update page.
+- `008` adds `item.producerid`, the production partner of an item: a contact of the contact client of
+  the item's owner (for a child client its parent), NULL for every existing item. There is no foreign
+  key, because contacts of a child client live in its parent; the application accepts only a contact
+  of that client that is not removed. The partner is internal and is in no import, export profile,
+  shop page or feed. It changes no data and usually runs on the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

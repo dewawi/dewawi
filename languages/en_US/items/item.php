@@ -371,6 +371,7 @@
 	'ITEMS_ALIAS_AMBIGUOUS' => 'This number belongs to several items.',
 	'ITEMS_ALIAS_FORMER' => 'former number %s',
 	'ITEMS_GENERATION' => 'Generation',
+	'ITEMS_PRODUCER' => 'Production partner',
 	'ITEMS_TRADE' => 'Purchasing and sales',
 	'ITEMS_PURCHASE_ENABLED' => 'Purchasing',
 	'ITEMS_SALES_ENABLED' => 'Sales',

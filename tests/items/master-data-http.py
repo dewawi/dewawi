@@ -267,6 +267,59 @@ try:
     verify(suggested and suggested[0]["subtitle"].startswith("Verkauf gesperrt") and "Einkauf gesperrt" not in suggested[0]["subtitle"], f"The picker does not name the sales block: {suggested}")
     verify(save(f"/items/item/edit/id/{item}", {"salesenabled": ""})["ok"] and approval() == before, "Clearing the sales block does not return to not set: " + approval())
     sql(f"UPDATE item SET sku = {json.dumps(sku) if sku != 'NULL' else 'NULL'} WHERE id = {item}")
+    # Production partner: a contact of the tenant, named by its search field and never stored as text; a contact of another
+    # tenant, a removed one or a stray number is refused; emptying the search removes the partner. It is internal only.
+    producer = lambda: sql(f"SELECT IFNULL(producerid, '-') FROM item WHERE id = {item}")
+    sql(f"INSERT INTO contact (contactid, catid, name1, clientid, deleted) VALUES (9201, 0, 'Werk Nord', {client_id}, 0), (9202, 0, 'Fremdwerk', {client_id + 100}, 0), (9203, 0, 'Altwerk', {client_id}, 1)")
+    plant, foreign_plant, removed_plant = map(int, sql("SELECT id FROM contact WHERE contactid IN (9201, 9202, 9203) ORDER BY contactid").split())
+    verify(producer() == "-", "A new item has a production partner")
+    verify(save(f"/items/item/edit/id/{item}", {"producername": "9201 · Werk Nord", "producerid": str(plant)})["ok"] and producer() == str(plant), "The production partner was not saved: " + producer())
+    verify("9201 · Werk Nord" in request(f"/items/item/edit/id/{item}"), "The item page does not name its production partner")
+    for value in [foreign_plant, removed_plant, 999999, -1]:
+        verify(not save(f"/items/item/edit/id/{item}", {"producerid": str(value)})["ok"] and producer() == str(plant), f"A foreign, removed or unknown production partner was accepted: {value}")
+    verify(save(f"/items/item/edit/id/{item}", {"producername": "irgendwas"})["ok"] and producer() == str(plant), "A typed name without a chosen contact changed the partner")
+    verify(save(f"/items/item/edit/id/{item}", {"producername": ""})["ok"] and producer() == "-", "Emptying the search does not remove the partner")
+    verify(save(f"/items/item/edit/id/{item}", {"producerid": str(plant)})["ok"] and save(f"/items/item/edit/id/{item}", {"producerid": "0"})["ok"] and producer() == "-", "Partner 0 is not stored as none")
+    # A removed partner is no longer named, and no other tenant's contact is either.
+    sql(f"UPDATE item SET producerid = {foreign_plant} WHERE id = {item}")
+    verify("Fremdwerk" not in request(f"/items/item/edit/id/{item}"), "The item page names a contact of another tenant")
+    sql(f"UPDATE item SET producerid = {plant} WHERE id = {item}")
+    sql(f"UPDATE contact SET deleted = 1 WHERE id = {plant}")
+    verify("Werk Nord" not in request(f"/items/item/edit/id/{item}"), "The item page names a removed partner")
+    sql(f"UPDATE contact SET deleted = 0 WHERE id = {plant}")
+    # Without the right to view contacts nobody is named or chosen, and a stored partner stays.
+    sql("CREATE TABLE permission_backup AS SELECT id, contacts FROM permission")
+    sql("UPDATE permission SET contacts = '{}'")
+    try:
+        sql(f"UPDATE item SET producerid = NULL WHERE id = {item}")
+        blind_new = save(f"/items/item/edit/id/{item}", {"producerid": str(plant)})["ok"]
+        blind_new_value = producer()
+        sql(f"UPDATE item SET producerid = {plant} WHERE id = {item}")
+        blind_clear = save(f"/items/item/edit/id/{item}", {"producerid": "0", "producername": ""})["ok"]
+        blind_keep = save(f"/items/item/edit/id/{item}", {"producerid": str(plant), "generation": "G7"})["ok"]
+        blind_page = request(f"/items/item/edit/id/{item}")
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.contacts = b.contacts")
+        sql("DROP TABLE permission_backup")
+    verify(not blind_new and blind_new_value == "-" and not blind_clear and blind_keep and producer() == str(plant), f"Without the contacts right the partner changed: {blind_new}, {blind_new_value}, {blind_clear}, {blind_keep}, {producer()}")
+    verify("Werk Nord" not in blind_page and "9201" not in blind_page and 'name="producername"' not in blind_page, "Without the contacts right the item page names or offers the partner")
+    sql(f"UPDATE item SET producerid = NULL, generation = NULL WHERE id = {item}")
+    # A child tenant edits an item of its owner with the owner's contacts; a contact kept under the child's own number is refused.
+    maker = client_id + 400
+    sql(f"INSERT INTO client (id, parentid) VALUES ({maker}, 0)")
+    sql(f"INSERT INTO item (catid, shopid, title, sku, price, currency, lifecycle, clientid) VALUES (0, 0, 'Geteilt Werk', 'PW-1', 10, 'EUR', 'active', {maker})")
+    shared_item = int(sql("SELECT MAX(id) FROM item"))
+    sql(f"INSERT INTO contact (contactid, catid, name1, clientid, deleted) VALUES (9301, 0, 'Mutterwerk', {maker}, 0)")
+    maker_plant = int(sql("SELECT MAX(id) FROM contact"))
+    sql(f"UPDATE client SET parentid = {maker} WHERE id = {client_id}")
+    try:
+        child_own = save(f"/items/item/edit/id/{shared_item}", {"producerid": str(plant)})["ok"]
+        child_maker = save(f"/items/item/edit/id/{shared_item}", {"producerid": str(maker_plant)})["ok"]
+        child_page = request(f"/items/item/edit/id/{shared_item}")
+    finally:
+        sql(f"UPDATE client SET parentid = 0 WHERE id = {client_id}")
+    verify(not child_own and child_maker and sql(f"SELECT producerid FROM item WHERE id = {shared_item}") == str(maker_plant) and "9301 · Mutterwerk" in child_page,
+           f"A child tenant does not use the owner's contacts for the production partner: {child_own}, {child_maker}")
     verify(sql(f"SELECT brandid, seriesid FROM item WHERE id = {item}") == f"{brand}\t{series}", "Brand or series not stored")
     for values in [{"brandid": str(foreign)}, {"seriesid": "999999"}, {"lifecycle": "retired"}, {"lifecycle": ""}]:
         verify(not save(f"/items/item/edit/id/{item}", values)["ok"], f"Invalid value accepted: {values}")
@@ -993,7 +1046,7 @@ try:
             for path in [f"/items/item/edit/id/{item}", "/items/item/index?lifecycle=all", "/admin/brand", f"/admin/brand/edit/id/{brand}"]:
                 driver.navigate(f"http://127.0.0.1:{port}{path}")
                 driver.wait("return document.readyState === 'complete'", 10)
-                state = driver.execute("""var fields = ['lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'generation', 'purchaseenabled', 'salesenabled'].map(n => document.querySelector('[name=' + n + ']'));
+                state = driver.execute("""var fields = ['lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'generation', 'purchaseenabled', 'salesenabled', 'producername'].map(n => document.querySelector('[name=' + n + ']'));
                     return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
                         labelled: fields.filter(f => f).every(f => f.labels && f.labels.length > 0 || f.getAttribute('aria-label')),
                         raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText)};""")

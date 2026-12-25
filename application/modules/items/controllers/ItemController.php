@@ -43,7 +43,28 @@ class Items_ItemController extends DEEC_Controller_Action
 
 	protected function prepareEditRow(array $row): array
 	{
-		return $this->withStock($row);
+		$row = $this->withStock($row);
+		$producer = empty($row['producerid']) || !$this->mayViewContacts() ? null : $this->producer($row, (int)$row['producerid']);
+		$row['producername'] = $producer ? trim($producer['contactid'] . ' · ' . $producer['name1'] . ' ' . $producer['name2']) : '';
+		return $row;
+	}
+
+	private function mayViewContacts(): bool
+	{
+		return (new DEEC_Permission((array)$this->_user))->hasPermission('contacts', 'contact', 'view');
+	}
+
+	// The production partner of an item: a contact (not removed) of the contact client of the item's owner, and only where
+	// the current tenant searches the same contacts; otherwise nothing is named or accepted.
+	private function producer(array $item, int $id): ?array
+	{
+		$contactClient = static fn(array $client): int => !empty($client['parentid']) ? (int)($client['modules']['contacts'] ?? 0) : (int)$client['id'];
+		$owner = (new Application_Model_DbTable_Client())->fetchRow(['id = ?' => (int)$item['clientid']]);
+		$clientId = $owner ? $contactClient(Application_Model_DbTable_Client::modules($owner->toArray())) : 0;
+		if($clientId <= 0 || $clientId !== $contactClient(Zend_Registry::get('Client'))) return null;
+		$db = new Contacts_Model_DbTable_Contact();
+		$row = $db->fetchRow($db->select()->from('contact', ['id', 'contactid', 'name1', 'name2'])->where('id = ?', $id)->where('clientid = ?', $clientId)->where('deleted = ?', 0));
+		return $row ? $row->toArray() : null;
 	}
 
 	// The read-only stock field shows the physical stock of the item over all warehouses of its tenant.
@@ -337,6 +358,8 @@ class Items_ItemController extends DEEC_Controller_Action
 	{
 		$formData = parent::getEditForm();
 		Items_Model_Entity_Item::limitPurchaseForm($formData['form']);
+		// The production partner is a contact: without the right to view contacts it is neither named nor chosen.
+		if(!$this->mayViewContacts()) $formData['form']->removeElement('producername');
 
 		$id = (int)$this->_getParam('id', 0);
 
@@ -393,6 +416,16 @@ class Items_ItemController extends DEEC_Controller_Action
 		// Without the right to edit purchase prices they are never written, also not by a full form post with read-only fields.
 		$values = Items_Model_Entity_Item::withoutPurchase($values, 'edit');
 		$values = (new Items_Service_ShopAssignment())->normalize($values, $row);
+		// The producer search field is never stored: emptied it removes the partner; a typed name without a chosen contact keeps it.
+		// Without the right to view contacts the partner stays as it is; a changed one is refused.
+		if(!$this->mayViewContacts()) {
+			unset($values['producername']);
+			if(array_key_exists('producerid', $values) && (string)$values['producerid'] !== (string)($row['producerid'] ?? '')) throw new InvalidArgumentException('Invalid item producer');
+			unset($values['producerid']);
+		}
+		if(array_key_exists('producername', $values) && trim((string)$values['producername']) === '' && !array_key_exists('producerid', $values)) $values['producerid'] = null;
+		unset($values['producername']);
+		if(array_key_exists('producerid', $values) && in_array($values['producerid'], [0, '', null], true)) $values['producerid'] = null;
 		$this->validateReferenceValues($values, $row);
 		// No brand or series is stored as NULL, an empty generation as unknown.
 		foreach(['brandid', 'seriesid'] as $field) if(($values[$field] ?? null) === 0) $values[$field] = null;
@@ -470,6 +503,11 @@ class Items_ItemController extends DEEC_Controller_Action
 
 		foreach(['purchaseenabled', 'salesenabled'] as $field) {
 			if(array_key_exists($field, $values) && !in_array($values[$field], [null, '', '0', '1', 0, 1], true)) throw new InvalidArgumentException('Invalid item approval');
+		}
+
+		if(isset($values['producerid']) && (string)$values['producerid'] !== (string)($row['producerid'] ?? '')
+			&& (!is_int($values['producerid']) || $values['producerid'] <= 0 || !$this->producer($row, $values['producerid']))) {
+			throw new InvalidArgumentException('Invalid item producer');
 		}
 	}
 

@@ -61,6 +61,7 @@
     'UPDATES_MIGRATION_ITEM_TRADE_APPROVAL' => 'Items: block purchase or sale per item',
     'UPDATES_MIGRATION_ATTRIBUTE_IDENTITY' => 'Items: key, data type and visibility of technical attributes',
     'UPDATES_MIGRATION_ITEM_LIST_PRICES' => 'Items: manufacturer price lists and list prices',
+    'UPDATES_MIGRATION_ITEM_PRODUCER' => 'Items: production partner (internal)',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

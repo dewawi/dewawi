@@ -119,6 +119,8 @@ ersten Migration eröffnet.
   `listpricecurrency`, `listpriceunit` und `listpricedate`; der Import liest diese Spalten nicht. Beides nur mit dem
   Recht *Einkaufspreise* (Ansehen); Shop, Feed, öffentliche Seiten und der KI-Export enthalten keine Listenpreise. Der
   Datenbank-Export umfasst die Preislisten und Listenpreise.
+- Artikel: Unter Details › Hersteller lässt sich ein *Produktionspartner* aus den Kontakten wählen, etwa das Werk, das
+  den Artikel fertigt. Er ist nur intern sichtbar und erscheint weder im Shop noch in Feeds, Import oder Export.
 
 ### Verbesserungen
 
@@ -263,7 +265,7 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Sieben Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Acht Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -275,6 +277,7 @@ Sieben Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migratio
 | 005 | `item.purchaseenabled` und `item.salesenabled` (Einkaufs- und Verkaufsfreigabe eines Artikels; 0 = gesperrt) | keine; die Felder sind leer, kein Artikel wird gesperrt |
 | 006 | `itematr.attrkey`, `instancekey`, `datatype`, `visibility` und die erzeugte Spalte `activekey` mit eindeutigem Schlüssel je Mandant; `itematrset.visibility` (Schlüssel, Datentyp und Sichtbarkeit technischer Merkmale) | keine; alle neuen Werte sind leer, Website, Belege und Exporte zeigen dieselben Merkmale wie vorher |
 | 007 | neue Tabellen `pricelist` (importierte Herstellerpreislisten mit Hersteller, Version, Preisdatum, Währung, Preiseinheit, Dateiname und Prüfsumme) und `itemprice` (Listenpreise der Artikel aus diesen Listen, mit Herkunft) | keine; beide Tabellen sind leer |
+| 008 | `item.producerid` (Produktionspartner eines Artikels, ein Kontakt des Mandanten; nur intern) | keine; die Spalte ist leer |
 
 - Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
@@ -293,6 +296,8 @@ Sieben Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migratio
   Schritt keine Schlüssel gibt, kann das beim Upgrade nicht eintreten.
 - Upgrade 007: Der Schritt legt nur die zwei leeren Tabellen `pricelist` und `itemprice` an und läuft in der
   Regel über die Update-Seite, ohne Tabellenumbau.
+- Upgrade 008: Der Schritt hängt nur eine Spalte ohne Index an `item` an und läuft in der Regel über die
+  Update-Seite.
 
 ## 1.3.0 – 25.12.2026
 

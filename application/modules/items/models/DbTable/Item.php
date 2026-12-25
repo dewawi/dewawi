@@ -14,9 +14,9 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	// The eBay listing columns, written to the listing by their own rules; ebaytitle and the other eBay item columns are item fields.
 	const EBAY_LISTING = ['ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
 
-	// Item columns an import never writes, references checked within the tenant (field => [table, column]), name aliases
+	// Item columns an import never writes (the production partner is internal and stays out of every profile), references checked within the tenant (field => [table, column]), name aliases
 	// resolved to such a reference (alias => [field, column]), category path aliases and the item types.
-	const IMPORT_EXCLUDED = ['id', 'clientid', 'parentid', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime', 'deleted'];
+	const IMPORT_EXCLUDED = ['id', 'clientid', 'parentid', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime', 'deleted', 'producerid'];
 
 	const IMPORT_REFERENCES = ['catid' => ['category', 'id'], 'shopcatid' => ['category', 'id'], 'shopid' => ['shop', 'id'], 'taxid' => ['taxrate', 'id'], 'uomid' => ['uom', 'id'], 'manufacturerid' => ['manufacturer', 'id'], 'brandid' => ['brand', 'id'], 'seriesid' => ['category', 'id'], 'warehouseid' => ['warehouse', 'id'], 'deliverytime' => ['deliverytime', 'title'], 'deliverytimeoos' => ['deliverytime', 'title']];
 

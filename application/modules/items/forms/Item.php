@@ -371,6 +371,35 @@ class Items_Form_Item extends DEEC_Form
 			'col' => 6,
 		]);
 
+		// The production partner: a contact of the tenant, internal only (never in shop, feed or export). The search field
+		// shows its name and is never stored; the hidden field holds the contact.
+		$this->addElement([
+			'name' => 'producername',
+			'type' => 'text',
+			'label' => 'ITEMS_PRODUCER',
+			'attribs' => [
+				'class' => 'autocomplete',
+				'autocomplete' => 'off',
+				'data-autocomplete-source' => '/contacts/contact/suggest',
+				'data-autocomplete-value' => 'label',
+				'data-autocomplete-target' => 'producerid',
+				'data-autocomplete-target-value' => 'id',
+				'data-autocomplete-min-length' => 2,
+			],
+			'format' => ['type' => 'string'],
+			'tab' => 'details',
+			'section' => 'ITEMS_MANUFACTURER',
+			'col' => 6,
+		]);
+
+		$this->addElement([
+			'name' => 'producerid',
+			'type' => 'hidden',
+			'format' => ['type' => 'int'],
+			'wrap' => false,
+			'tab' => 'details',
+		]);
+
 		$this->addElement([
 			'name' => 'manufacturergtin',
 			'type' => 'text',
