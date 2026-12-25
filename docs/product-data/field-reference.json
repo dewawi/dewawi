@@ -1877,6 +1877,60 @@
                     "notes": "Text für Suchergebnisse, die ersten 160 Zeichen werden verwendet. Leer = Anfang der Shop-Beschreibung."
                 },
                 {
+                    "name": "specialpricefrom",
+                    "label": {
+                        "de": "Sonderpreis ab",
+                        "en": "Special price from"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Erster Tag, an dem der Sonderpreis gilt. Leer: ohne Beginn."
+                },
+                {
+                    "name": "specialpriceuntil",
+                    "label": {
+                        "de": "Sonderpreis bis",
+                        "en": "Special price until"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Letzter Tag, an dem der Sonderpreis gilt; nicht vor specialpricefrom. Leer: ohne Ende. Außerhalb des Zeitraums gilt der Verkaufspreis."
+                },
+                {
                     "name": "manufacturer",
                     "label": {
                         "de": "Hersteller (Name)",
@@ -3816,6 +3870,8 @@
                 "generation",
                 "metatitle",
                 "metadescription",
+                "specialpricefrom",
+                "specialpriceuntil",
                 "image{n}url",
                 "image{n}title",
                 "image{n}ordering",

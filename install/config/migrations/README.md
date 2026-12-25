@@ -266,6 +266,10 @@ contains:
   title and description from the shop title or title and the shop description, as before; heading,
   structured data and product feed keep the product name and description. It changes no data and
   usually runs on the update page without rebuilding the table.
+- `004` adds `item.specialpricefrom` and `item.specialpriceuntil`, the first and last day of the special
+  price (`specialprice`), both included; NULL leaves that side open. Both are NULL for every existing
+  item, so every stored special price keeps applying without limit. It changes no data and usually runs
+  on the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

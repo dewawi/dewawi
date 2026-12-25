@@ -116,6 +116,14 @@
 			"de": "Meta-Beschreibung",
 			"en": "Meta description"
 		},
+		"items.specialpricefrom": {
+			"de": "Sonderpreis ab",
+			"en": "Special price from"
+		},
+		"items.specialpriceuntil": {
+			"de": "Sonderpreis bis",
+			"en": "Special price until"
+		},
 		"attributes.sku": {
 			"de": "Artikelnummer des Artikels",
 			"en": "SKU of the item"
@@ -299,6 +307,8 @@
 		"items.discontinuedate": "Geplantes oder tatsächliches Auslaufdatum; unabhängig vom Status.",
 		"items.brandid": "Marke des Mandanten (Administration › Stammdaten › Marken), getrennt vom Hersteller. 0 entfernt die Zuordnung.",
 		"items.seriesid": "Kategorie vom Typ Baureihe des Mandanten. 0 entfernt die Zuordnung.",
+		"items.specialpricefrom": "Erster Tag, an dem der Sonderpreis gilt. Leer: ohne Beginn.",
+		"items.specialpriceuntil": "Letzter Tag, an dem der Sonderpreis gilt; nicht vor specialpricefrom. Leer: ohne Ende. Außerhalb des Zeitraums gilt der Verkaufspreis.",
 		"items.generation": "Generation oder Modellstand als freier Text, höchstens 64 Zeichen, etwa G2; leer = unbekannt. Ändert weder Artikelnummer noch Baureihe.",
 		"items.taxid": "Steuersatz des Mandanten. Neue Artikel ohne Angabe erhalten den ersten Steuersatz. Alternativ Spalte tax mit dem Prozentsatz.",
 		"items.currency": "Währungscode des Mandanten, z. B. EUR.",

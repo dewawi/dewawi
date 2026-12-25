@@ -1486,6 +1486,8 @@ CREATE TABLE IF NOT EXISTS `item` (
   `generation` varchar(64) DEFAULT NULL,
   `metatitle` varchar(255) DEFAULT NULL,
   `metadescription` varchar(255) DEFAULT NULL,
+  `specialpricefrom` date DEFAULT NULL,
+  `specialpriceuntil` date DEFAULT NULL,
   UNIQUE KEY `shipping_clientid_id` (`clientid`,`id`),
   PRIMARY KEY (id),
   KEY (parentid),
