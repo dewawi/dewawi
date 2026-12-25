@@ -2435,6 +2435,33 @@
                     "notes": "Nur Export: Titel der Versandklasse des Artikels auf seiner Website, leer ohne Zuordnung. Der Import liest die Spalte ohne Wirkung; die Versandklasse wird in den Versandeinstellungen des Shops zugeordnet."
                 },
                 {
+                    "name": "producer",
+                    "label": {
+                        "de": "Produktionspartner (nur Export)",
+                        "en": "Production partner (export only)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export, nur im Profil Vollständig und nur mit dem Recht, Kontakte anzusehen: Kontaktnummer und Name des Produktionspartners wie auf der Artikelseite, leer ohne Partner. Der Import liest die Spalte ohne Wirkung; der Partner wird auf der Artikelseite zugeordnet."
+                },
+                {
                     "name": "image{n}url",
                     "label": {
                         "de": "Bild n: Datei",
@@ -4314,6 +4341,7 @@
                 "variantof",
                 "slug",
                 "shippingclass",
+                "producer",
                 "image{n}url",
                 "image{n}title",
                 "image{n}ordering",

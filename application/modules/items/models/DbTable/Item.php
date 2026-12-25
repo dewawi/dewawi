@@ -6,10 +6,10 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	protected $_name = 'item';
 
 	// Import columns besides the item table columns: the ID as a check, references by name, price discount and eBay listing data.
-	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2', 'variantof', 'slug', 'shippingclass'];
+	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2', 'variantof', 'slug', 'shippingclass', 'producer'];
 	// Columns of the product data export that the import reads without any effect: the website address and the shipping
 	// class are maintained on the website.
-	const IMPORT_IGNORED = ['slug', 'shippingclass'];
+	const IMPORT_IGNORED = ['slug', 'shippingclass', 'producer'];
 
 	// The eBay listing columns, written to the listing by their own rules; ebaytitle and the other eBay item columns are item fields.
 	const EBAY_LISTING = ['ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];

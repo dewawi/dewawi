@@ -51,6 +51,8 @@ class Items_Service_ProductExport
 			if($sheet === 'items') {
 				// Purchase data and manufacturer list prices leave only with the right to view purchase prices.
 				if(!DEEC_Permission::purchasePrices('view')) $columns = array_values(array_diff($columns, Items_Model_Entity_Item::PURCHASE_FIELDS, Items_Service_ProductProfiles::LIST_PRICES));
+				// The production partner is a contact: it leaves only with the right to view contacts, as on the item page.
+				if(!Zend_Registry::isRegistered('User') || !(new DEEC_Permission((array)Zend_Registry::get('User')))->hasPermission('contacts', 'contact', 'view')) $columns = array_values(array_diff($columns, ['producer']));
 				$columns = $this->mediaColumns($columns, $filter);
 				foreach(Items_Service_ProductProfiles::ALIASES as $alias => $field) {
 					if(!in_array($alias, $columns, true)) continue;
@@ -233,6 +235,14 @@ class Items_Service_ProductExport
 
 	// The rows of one sheet for a chunk of items, by item id, in the order the import gives back unchanged; null where nothing
 	// is stored.
+	// The contact client of the exported items (Items_Service_ItemSupplier::contactClient()), if it is the user's; else 0.
+	private function contactClient(): int
+	{
+		$owner = (new Application_Model_DbTable_Client())->fetchRow(['id = ?' => $this->clientId]);
+		$clientId = $owner ? Items_Service_ItemSupplier::contactClient(Application_Model_DbTable_Client::modules($owner->toArray())) : 0;
+		return $clientId > 0 && Zend_Registry::isRegistered('Client') && $clientId === Items_Service_ItemSupplier::contactClient(Zend_Registry::get('Client')) ? $clientId : 0;
+	}
+
 	private function rows(string $sheet, array $ids, array $columns, array $plan): Generator
 	{
 		$in = implode(',', $ids);
@@ -250,6 +260,13 @@ class Items_Service_ProductExport
 			if(in_array('slug', $columns, true)) foreach($this->adapter->fetchAll("SELECT s.entityid, s.slug FROM slug s JOIN item i ON i.id = s.entityid AND i.clientid = s.clientid AND i.shopid = s.shopid WHERE s.clientid = ? AND s.module = 'shops' AND s.controller = 'item' AND s.deleted = 0 AND i.shopid > 0 AND s.entityid IN (".$in.') ORDER BY s.id', [$this->clientId]) as $slug) $read['slug'][$slug['entityid']] ??= $slug['slug'];
 			if(in_array('shippingclass', $columns, true)) $read['shippingclass'] = $this->adapter->fetchPairs('SELECT i.id, c.title FROM item i JOIN shopitemshipping a ON a.itemid = i.id AND a.clientid = i.clientid AND a.shopid = i.shopid AND a.deleted = 0'
 				.' JOIN shopshippingclass c ON c.id = a.classid AND c.clientid = a.clientid AND c.shopid = a.shopid AND c.deleted = 0 WHERE i.clientid = ? AND i.shopid > 0 AND i.id IN ('.$in.')', [$this->clientId]);
+			// The production partner by number and name as the item page shows it, only a contact of the items' contact client
+			// that is not removed and only while that is the user's contact client.
+			if(in_array('producer', $columns, true) && ($contacts = $this->contactClient()) > 0) {
+				foreach($this->adapter->fetchAll('SELECT i.id, c.contactid, c.name1, c.name2 FROM item i JOIN contact c ON c.id = i.producerid AND c.clientid = ? AND c.deleted = 0 WHERE i.clientid = ? AND i.id IN ('.$in.')', [$contacts, $this->clientId]) as $producer) {
+					$read['producer'][$producer['id']] = trim($producer['contactid'].' · '.$producer['name1'].' '.$producer['name2']);
+				}
+			}
 			$listPrices = array_intersect($columns, Items_Service_ProductProfiles::LIST_PRICES) ? (new Items_Service_PriceList($this->adapter, $this->clientId))->current($ids) : [];
 			$listFields = ['listprice' => 'amount', 'listpricecurrency' => 'currency', 'listpriceunit' => 'priceunit', 'listpricedate' => 'validfrom'];
 			foreach($ids as $id) {

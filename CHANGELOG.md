@@ -58,6 +58,9 @@ ersten Migration eröffnet.
   eingelesen hat. Protokolliert wird jeder bestätigte Import, der etwas ändert, mit Prüfsumme und Format der Datei und
   den betroffenen Artikeln, aber ohne Werte und Dateinamen; Einträge bleiben vorerst unbegrenzt erhalten
   ([docs/product-data/README.md](docs/product-data/README.md#importprotokoll)).
+- Produktdaten-Export: Das Profil *Vollständig* nennt den Produktionspartner eines Artikels mit Kontaktnummer und
+  Namen (`producer`), nur für Benutzer mit dem Recht, Kontakte anzusehen. Andere Profile und der KI-Export enthalten
+  ihn nicht; der Import liest die Spalte ohne Wirkung ([docs/product-data/README.md](docs/product-data/README.md#export)).
 - Produktdaten-Import: Für Attribute und Optionen bietet die Vorschau *Ersetzen, auch leere Listen* an. Damit leert
   der Import die Liste jedes vorhandenen Artikels der Datei, der auf dem Blatt keine Zeile hat; die Vorschau nennt
   Anzahl und Artikelnummern vorher. Ohne diese Wahl bleiben solche Listen wie bisher unverändert

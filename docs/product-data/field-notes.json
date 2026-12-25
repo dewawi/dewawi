@@ -95,6 +95,10 @@
 			"de": "Versandklasse (nur Export)",
 			"en": "Shipping class (export only)"
 		},
+		"items.producer": {
+			"de": "Produktionspartner (nur Export)",
+			"en": "Production partner (export only)"
+		},
 		"items.ebayuserid": {
 			"de": "eBay-Konto (Benutzername)",
 			"en": "eBay account (user ID)"
@@ -356,6 +360,7 @@
 		"items.variantof": "Prüfspalte: Artikelnummer des Elternartikels einer Variante. Weicht sie vom gespeicherten Elternartikel ab, ist sie unbekannt oder ist der Artikel neu, nennt die Vorschau einen Hinweis; der Import legt nie Varianten an, verschiebt oder löst sie. Leer: keine Angabe.",
 		"items.slug": "Nur Export: aktuelle Adresse des Artikels auf seiner Website, leer ohne Website. Der Import liest die Spalte ohne Wirkung; die Adresse ändert sich über Website, Shop-Kategorie und Artikelnummer.",
 		"items.shippingclass": "Nur Export: Titel der Versandklasse des Artikels auf seiner Website, leer ohne Zuordnung. Der Import liest die Spalte ohne Wirkung; die Versandklasse wird in den Versandeinstellungen des Shops zugeordnet.",
+		"items.producer": "Nur Export, nur im Profil Vollständig und nur mit dem Recht, Kontakte anzusehen: Kontaktnummer und Name des Produktionspartners wie auf der Artikelseite, leer ohne Partner. Der Import liest die Spalte ohne Wirkung; der Partner wird auf der Artikelseite zugeordnet.",
 		"items.sku": "Schlüssel. Kein Leerzeichen am Rand, eindeutig im Mandanten. Eine andere Nummer ist ein anderer Artikel; Nummern werden nicht umbenannt.",
 		"items.title": "Pflicht für neue Artikel. Platzhalter #Attributtitel# und #sku# werden beim Import aufgelöst; der Export liefert den gespeicherten Text, und eine Datei des Produktdatenexports übernimmt ihn wörtlich.",
 		"items.type": "Leer, stockItem, deliveryItem oder service.",

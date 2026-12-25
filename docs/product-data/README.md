@@ -291,6 +291,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Rabattgruppen, Kundengruppen-, Staffelpreise | `pricerule` (regelbasiert) | – | DB-Export | nur Export | keine artikelbezogenen Staffeln |
 | Gültigkeit | – (nur `pricerule.datefrom/dateto`) | – | – | nicht implementiert | |
 | Lieferantenkonditionen | – | – | – | nicht implementiert | |
+| Produktionspartner | `item.producerid` → Kontakt des Kontaktmandanten | – (Artikelseite) | Spalte `producer` (nur lesbar, Nummer und Name) in *Vollständig*, nur mit dem Recht, Kontakte anzusehen; DB-Export (ID) | nur Export | nie in *KI*, *Allgemein* oder *Preise* |
 
 #### Kategorien und Shop
 
@@ -509,8 +510,9 @@ des Imports rund 330 MB statt der üblichen 128 MB bräuchte (AGENTS.md: keine p
 nachgewiesenen Bedarf); gelesen wird sie weiter mit PhpSpreadsheet.
 
 Das Artikelblatt nennt zusätzlich nur lesbar den Elternartikel einer Variante (`variantof`), die Adresse des Artikels
-auf seiner Website (`slug`, nicht in *Allgemein*) und seine Versandklasse (`shippingclass`, nur *Vollständig*). Der
-Import ändert daran nichts.
+auf seiner Website (`slug`, nicht in *Allgemein*), seine Versandklasse (`shippingclass`, nur *Vollständig*) und
+seinen Produktionspartner (`producer`, nur *Vollständig* und nur mit dem Recht, Kontakte anzusehen). Der Import
+ändert daran nichts.
 
 Grenzen: Die Variantenzuordnung ist keine Importspalte, in einem anderen Mandanten wird eine Variante ein eigener
 Artikel. eBay-Angebote werden nicht exportiert.

@@ -182,6 +182,8 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 	foreach($sheets as $sheet) {
 		$expected = Items_Service_ProductProfiles::profile($profile, $sheet, Items_Service_ProductProfiles::columns($sheet, $itemColumns));
 		if($sheet === 'items') $expected = array_merge(...array_map(static fn($column) => $column === 'image{n}url' ? ['image1url', 'image1title', 'image1ordering'] : (str_contains($column, '{n}') ? [] : [$column]), $expected));
+		// User 11 may not view contacts here, so the production partner stays out (its own block below).
+		if($sheet === 'items') $expected = array_values(array_diff($expected, ['producer']));
 		checkImport($workbook[$sheet]['columns'] === $expected && $archive[$sheet]['columns'] === $expected && $plan['sheets'][$sheet] === $expected, $profile.'/'.$sheet.' columns differ: '.json_encode([$workbook[$sheet]['columns'], $expected]));
 		checkImport($workbook[$sheet]['rows'] === $archive[$sheet]['rows'], $profile.'/'.$sheet.' workbook and CSV rows differ: '.json_encode([$workbook[$sheet]['rows'][0] ?? null, $archive[$sheet]['rows'][0] ?? null]));
 	}
@@ -401,6 +403,45 @@ $adapter->delete('shopshippingclass', ['shopid = ?' => $shop]);
 $adapter->update('item', $shopBefore, ['id = ?' => $shopItem]);
 $adapter->delete('category', ['id = ?' => $shopCategory]);
 $adapter->delete('shop', ['id = ?' => $shop]);
+
+// The production partner: number and name of a contact of the items' contact client, only in the full profile and only
+// with the right to view contacts; the import reads the column without effect. A removed contact, one of another tenant
+// and a user of another contact client export nothing.
+$ownClient = !$adapter->fetchOne('SELECT id FROM client WHERE id = ?', [$tenant]);
+if($ownClient) $adapter->insert('client', ['id' => $tenant]);
+$partners = [];
+foreach([[$tenant, '1100', 'Kälte', 'Partner GmbH', 0], [$tenant, '1200', 'Entfernt', '', 1], [$excelTenant, '1300', 'Fremd', '', 0]] as [$client, $number, $name1, $name2, $deleted]) {
+	$adapter->insert('contact', ['catid' => 0, 'contactid' => $number, 'name1' => $name1, 'name2' => $name2, 'clientid' => $client, 'deleted' => $deleted]);
+	$partners[] = (int)$adapter->lastInsertId();
+}
+$producerItems = $adapter->fetchPairs("SELECT sku, id FROM item WHERE clientid = ? AND sku IN ('DEMO-1000', 'DEMO-1001', '000123')", [$tenant]);
+$producerBefore = $adapter->fetchPairs('SELECT id, producerid FROM item WHERE id IN ('.implode(',', array_map('intval', $producerItems)).')');
+foreach(['DEMO-1000', 'DEMO-1001', '000123'] as $index => $sku) $adapter->update('item', ['producerid' => $partners[$index]], ['id = ?' => $producerItems[$sku]]);
+$permissionBefore = $adapter->fetchOne('SELECT contacts FROM permission WHERE userid = 11');
+$producers = static function(int $client) use($tenant): array {
+	Zend_Registry::set('Client', ['id' => $client]);
+	try { [$plan, $path] = exportFile($tenant, 'full', 'xlsx'); }
+	finally { Zend_Registry::set('Client', ['id' => 7]); }
+	return [$plan, $path, array_map(static fn($row) => $row['producer'] ?? '', array_column(exportWorkbook($path)['items']['rows'], null, 'sku'))];
+};
+[$plan, , $names] = $producers($tenant);
+checkImport(!in_array('producer', $plan['sheets']['items'], true), 'Production partner exported without the right to view contacts');
+$adapter->update('permission', ['contacts' => json_encode(['contact' => ['view']])], 'userid = 11');
+// The same file name: the export for the user of another contact client comes first, the checked file last.
+checkImport(array_filter($producers(7)[2]) === [], 'Production partner exported to a user of another contact client');
+[$plan, $path, $names] = $producers($tenant);
+checkImport(in_array('producer', $plan['sheets']['items'], true) && $names['DEMO-1000'] === '1100 · Kälte Partner GmbH' && $names['DEMO-1001'] === '' && $names['000123'] === '' && $names['000123-V'] === '', 'Production partner names wrong: '.json_encode($names));
+foreach(['general', 'ai', 'prices', 'technical', 'text', 'status'] as $profile) checkImport(!in_array('producer', exportFile($tenant, $profile, 'csv')[0]['sheets']['items'], true), $profile.' export holds the production partner');
+$state = roundtripState($tenant); $writes = $adapter->writes;
+$summary = exportImport($tenant, $path);
+checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'Export with the production partner did not import unchanged: '.json_encode($summary));
+$changed = exportChange($path, 'DEMO-1000', array_search('producer', $plan['sheets']['items'], true), '1300 · Fremd');
+$summary = exportImport($tenant, $changed);
+checkImport($summary['changedItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'Import of the production partner column wrote: '.json_encode($summary));
+$adapter->update('permission', ['contacts' => $permissionBefore], 'userid = 11');
+foreach($producerBefore as $id => $producer) $adapter->update('item', ['producerid' => $producer], ['id = ?' => $id]);
+$adapter->delete('contact', ['id IN (?)' => $partners]);
+if($ownClient) $adapter->delete('client', ['id = ?' => $tenant]);
 
 // Scope: a category with its subcategories; another tenant's, another type's or an unknown category is refused.
 $parent = (int)$adapter->fetchOne("SELECT id FROM category WHERE clientid = ? AND title = 'Kältetechnik'", [$tenant]);
