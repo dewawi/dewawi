@@ -7,7 +7,8 @@ class Zend_View_Helper_Attributes extends Zend_View_Helper_Abstract
 		return $this->view->partial(
 			'item/attributes.phtml',
 			[
-				'attributes' => $this->view->itemAttributes,
+				'id' => $this->view->id,
+				'settings' => $this->view->attributeSettings,
 			]
 		);
 	}

@@ -1,28 +1,84 @@
+<?php
+// Attributes by group with their comparison and visibility settings (Items_Service_AttributeSettings::forItem()); the
+// edit page needs the edit right, readers see the item on its view page without attributes.
+$settings = $this->settings;
+$asset = fn(string $path): string => $this->baseUrl($path) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/..' . $path), 0, 12);
+$this->headLink()->appendStylesheet($asset('/css/item-attributes.css'));
+$this->headScript()->appendFile($asset('/js/item-attributes.js'));
+// One select of the settings; the stored value is the chosen option, '' stands for "as before" or text.
+$select = function(string $id, array $options, $value, array $attribs): string {
+	$html = '<select class="dw-select" id="' . $this->escape($id) . '"';
+	foreach($attribs as $name => $attrib) $html .= ' ' . $name . '="' . $this->escape($attrib) . '"';
+	$html .= '>';
+	foreach($options as $key => $label) $html .= '<option value="' . $this->escape($key) . '"' . ((string)$key === (string)$value ? ' selected' : '') . '>' . $this->escape($label) . '</option>';
+	return $html . '</select>';
+};
+?>
 <div
-	class="dw-positions"
+	class="dw-positions dw-item-attributes"
 	data-section="attributes"
 	data-refresh="positions"
 	data-parent="item"
 	data-type="atr"
+	data-attribute-settings data-url="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'attribute', 'id' => (int)$this->id], null, true)); ?>" data-shown="<?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_SHOWN')); ?>" data-hidden="<?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_HIDDEN')); ?>"
 >
-	<?php if(count($this->attributes)): ?>
-		<div class="dw-table-wrap">
-			<table class="dw-table dw-table--item-attributes">
-				<thead>
-					<tr>
-						<th><?php echo $this->translate('ITEMS_ATTRIBUTE_TITLE'); ?></th>
-						<th><?php echo $this->translate('ITEMS_ATTRIBUTE_VALUE'); ?></th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php foreach($this->attributes as $attribute): ?>
-						<tr>
-							<td class="dw-item-attribute-title"><?php echo $this->escape($attribute->title); ?></td>
-							<td class="dw-item-attribute-value"><?php echo nl2br($this->escape($attribute->description)); ?></td>
-						</tr>
+		<?php foreach($settings['groups'] as $group): ?>
+			<section class="dw-item-attributes__group" data-group="<?php echo (int)$group['id']; ?>">
+				<div class="dw-item-attributes__head">
+					<h3 class="dw-item-attributes__title"><?php echo $this->escape($group['title']); ?></h3>
+					<?php if($group['id']): ?>
+						<div class="dw-field dw-item-attributes__level">
+							<label class="dw-label" for="attribute-group-<?php echo (int)$group['id']; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_GROUP_VISIBILITY'); ?></label>
+							<?php echo $select('attribute-group-' . (int)$group['id'], $settings['levels'], $group['visibility'], ['data-attribute-group' => (int)$group['id']]); ?>
+						</div>
+					<?php endif; ?>
+				</div>
+				<ul class="dw-item-attributes__list">
+					<?php foreach($group['attributes'] as $attribute): $id = (int)$attribute['id']; $keys = $attribute['keySuggestions'];
+						if($attribute['keyPreview'] !== null && !in_array($attribute['keyPreview'], $keys, true)) $keys[] = $attribute['keyPreview']; ?>
+						<li class="dw-item-attribute" data-attribute="<?php echo $id; ?>">
+							<div class="dw-item-attribute__title"><?php echo $this->escape($attribute['title']); ?></div>
+							<div class="dw-item-attribute__value"><?php echo nl2br($this->escape($attribute['description'] !== '' ? $attribute['description'] : trim($attribute['value'] . ' ' . $attribute['uom']))); ?></div>
+							<details class="dw-item-attribute__settings">
+								<summary>
+									<span class="dw-item-attribute__heading"><?php echo $this->translate('ITEMS_ATTRIBUTE_COMPARISON'); ?></span>
+									<span class="dw-item-attribute__summary" data-attribute-summary><?php echo $this->escape($attribute['summary']); ?></span>
+								</summary>
+								<div class="dw-item-attribute__fields">
+									<div class="dw-field" data-attribute-key>
+										<?php if($attribute['attrkey'] !== null || !$keys): ?>
+											<span class="dw-label"><?php echo $this->translate('ITEMS_ATTRIBUTE_KEY'); ?></span>
+											<span class="dw-item-attribute__key"><?php echo $this->escape($attribute['attrkey'] !== null ? $attribute['attrkey'] . ($attribute['instancekey'] !== null ? ' (' . $attribute['instancekey'] . ')' : '') : $this->translate('ITEMS_ATTRIBUTE_KEY_NONE')); ?></span>
+										<?php else: $options = ['' => $this->translate('ITEMS_ATTRIBUTE_KEY_NONE')];
+											foreach($keys as $key) $options[$key] = $key === $attribute['keyPreview'] && !in_array($key, $attribute['keySuggestions'], true) ? $this->translate('ITEMS_ATTRIBUTE_KEY_NEW', [$key]) : $key; ?>
+											<label class="dw-label" for="attribute-key-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_KEY'); ?></label>
+											<?php echo $select('attribute-key-' . $id, $options, '', ['data-attribute-field' => 'attrkey', 'aria-describedby' => 'attribute-key-hint-' . $id]); ?>
+											<span class="dw-field__description" id="attribute-key-hint-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_KEY_HINT'); ?></span>
+										<?php endif; ?>
+									</div>
+									<div class="dw-field">
+											<label class="dw-label" for="attribute-datatype-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_DATATYPE'); ?></label>
+											<?php echo $select('attribute-datatype-' . $id, $settings['datatypes'], (string)$attribute['datatype'], ['data-attribute-field' => 'datatype']); ?>
+											<span class="dw-field__description" data-attribute-datatype-hint<?php if(!$attribute['suggestedDatatype']) echo ' hidden'; ?>><?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_DATATYPE_SUGGESTED', [$settings['datatypes'][(string)$attribute['suggestedDatatype']] ?? ''])); ?></span>
+									</div>
+									<div class="dw-field">
+											<label class="dw-label" for="attribute-visibility-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_VISIBILITY'); ?></label>
+											<?php echo $select('attribute-visibility-' . $id, $settings['levels'], (string)$attribute['visibility'], ['data-attribute-field' => 'visibility']); ?>
+									</div>
+								</div>
+								<ul class="dw-item-attribute__channels" data-attribute-channels>
+									<?php foreach($attribute['channels'] as $channel): ?>
+										<li>
+											<span class="dw-item-attribute__channel"><?php echo $this->escape($channel['label']); ?></span>
+											<span class="dw-badge dw-badge--<?php echo $channel['visible'] ? 'released' : 'default'; ?>"><?php echo $this->translate($channel['visible'] ? 'ITEMS_ATTRIBUTE_SHOWN' : 'ITEMS_ATTRIBUTE_HIDDEN'); ?></span>
+											<?php if($attribute['reason'] === null): ?><span class="dw-item-attribute__channel-reason"><?php echo $this->escape($channel['reason']); ?></span><?php endif; ?>
+										</li>
+									<?php endforeach; ?>
+								</ul>
+							</details>
+						</li>
 					<?php endforeach; ?>
-				</tbody>
-			</table>
-		</div>
-	<?php endif; ?>
+				</ul>
+			</section>
+		<?php endforeach; ?>
 </div>

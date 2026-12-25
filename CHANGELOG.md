@@ -135,6 +135,11 @@ ersten Migration eröffnet.
   änderbar mit dessen Bearbeitungsrecht und dem Recht, Kontakte anzusehen; Shop, Produktfeed, Produktdatenexport und
   KI-Export enthalten sie nicht. Der eigene Einkaufspreis unter *Preise* bleibt unverändert. Der Datenbankexport der
   Verwaltung enthält die Lieferanten und Lieferantenkonditionen.
+- Artikel › Eigenschaften: Die Merkmale stehen nach Gruppen. Der eingeklappte Bereich *Vergleich und Sichtbarkeit*
+  zeigt je Merkmal, ob es auf der Website, in der Shop-Suche, in Anfragen, Kundenbelegen, bei eBay und im KI-Export
+  erscheint und warum. Dort lassen sich Sichtbarkeit, Datentyp und der Schlüssel für Vergleiche festlegen, die
+  Sichtbarkeit einer Gruppe in ihrer Kopfzeile; jede Auswahl wird sofort gespeichert. Ohne gesetzte Sichtbarkeit
+  bleibt alles wie bisher.
 
 ### Verbesserungen
 

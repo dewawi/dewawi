@@ -1,0 +1,69 @@
+// Comparison and visibility settings of the attributes on the item page (item/attributes.phtml): each select saves its
+// field at once, under the item lock, and the answer shows per channel whether the attribute appears and why.
+(function ($) {
+	function saved($select) {
+		return $select.find('option').filter(function () { return this.defaultSelected; }).val() || '';
+	}
+
+	function keep($select, value) {
+		$select.find('option').each(function () { this.defaultSelected = this.value === value; });
+		$select.val(value);
+	}
+
+	function render($root, attribute) {
+		var $item = $root.find('[data-attribute="' + attribute.id + '"]');
+		$item.find('[data-attribute-summary]').text(attribute.summary);
+		var $channels = $item.find('[data-attribute-channels]').empty();
+		$.each(attribute.channels, function (_, channel) {
+			var $entry = $('<li>').appendTo($channels);
+			$('<span>', {'class': 'dw-item-attribute__channel'}).text(channel.label).appendTo($entry);
+			$('<span>', {'class': 'dw-badge dw-badge--' + (channel.visible ? 'released' : 'default')}).text($root.attr(channel.visible ? 'data-shown' : 'data-hidden')).appendTo($entry);
+			if (attribute.reason === null) $('<span>', {'class': 'dw-item-attribute__channel-reason'}).text(channel.reason).appendTo($entry);
+		});
+		keep($item.find('[data-attribute-field="datatype"]'), attribute.datatype || '');
+		keep($item.find('[data-attribute-field="visibility"]'), attribute.visibility || '');
+		$item.find('[data-attribute-datatype-hint]').prop('hidden', !attribute.suggestedDatatype);
+		// A key, once set, stays: the select gives way to the key as text.
+		var $key = $item.find('[data-attribute-key]');
+		if (attribute.attrkey !== null && $key.find('select').length) {
+			var focused = $.contains($key[0], document.activeElement), label = $key.find('label').text();
+			var $text = $('<span>', {'class': 'dw-item-attribute__key', tabindex: '-1'}).text(attribute.attrkey + (attribute.instancekey !== null ? ' (' + attribute.instancekey + ')' : ''));
+			$key.empty().append($('<span>', {'class': 'dw-label'}).text(label), $text);
+			// The focus stays at the key, so the keyboard and screen readers continue where the select was.
+			if (focused) $text.trigger('focus');
+		}
+	}
+
+	$(document).on('change', '[data-attribute-settings] select[data-attribute-field], [data-attribute-settings] select[data-attribute-group]', function () {
+		var $select = $(this), $root = $select.closest('[data-attribute-settings]'), previous = saved($select), value = $select.val();
+		var data = $select.is('[data-attribute-group]') ? {group: $select.attr('data-attribute-group'), value: value}
+			: {attribute: $select.closest('[data-attribute]').attr('data-attribute'), field: $select.attr('data-attribute-field'), value: value};
+		// The select keeps the focus while it saves; only the answer to its latest change counts.
+		var request = ($select.data('dw-attribute-request') || 0) + 1;
+		clearFieldState($select);
+		$select.data('dw-attribute-request', request).attr('aria-busy', 'true');
+		$.ajax({url: $root.attr('data-url'), type: 'POST', data: data, dataType: 'json'})
+			.done(function (response) {
+				if ($select.data('dw-attribute-request') !== request) return;
+				if (!response || !response.ok) {
+					keep($select, previous);
+					markFieldError($select, response && response.message ? response.message : Dewawi.message('MESSAGES_SAVE_FAILED'));
+					return;
+				}
+				if (response.group) {
+					keep($select, response.group.visibility || '');
+					$.each(response.group.attributes, function (_, attribute) { render($root, attribute); });
+				} else {
+					render($root, response.attribute);
+				}
+				// The key select is replaced by text once a key is set; the other fields show that they were saved.
+				if ($.contains(document, $select[0])) markFieldSaved($select);
+			})
+			.fail(function () {
+				if ($select.data('dw-attribute-request') !== request) return;
+				keep($select, previous);
+				markFieldError($select, Dewawi.message('MESSAGES_SAVE_FAILED'));
+			})
+			.always(function () { if ($select.data('dw-attribute-request') === request) $select.removeAttr('aria-busy'); });
+	});
+})(jQuery);
