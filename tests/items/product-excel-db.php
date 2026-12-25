@@ -933,6 +933,14 @@ $preview = $import->process($book, $map);
 checkImport($variantNotices($preview) === [['variant_parent', 'REL-D', 'REL-A', 'REL-B'], ['variant_parent', 'REL-A', '', 'REL-X'], ['variant_parent', 'REL-B', '', 'NO-SUCH'], ['variant_parent_new', 'VAR-NEW', '', 'REL-A']] && $preview['summary']['newItems'] === 1 && $preview['summary']['changedItems'] === 0, 'Variant parent notices: '.json_encode([$variantNotices($preview), $preview['summary']]));
 $import->process($book, $map, $preview['fingerprint']);
 checkImport($variant() === array_merge($parents, ['VAR-NEW' => 0]), 'The import changed a variant assignment: '.json_encode($variant()));
+// A doubtful GTIN, country of origin or customs tariff number is a notice per cell, as on the item page; valid and empty
+// codes say nothing, and the values are imported as given.
+$codeNotices = static fn(array $preview): array => array_map(static fn(array $notice): array => [$notice['identifier'], $notice['field'], $notice['context']['hint'], $notice['context']['value']], array_values(array_filter($preview['notices']['notices'], static fn(array $notice): bool => $notice['reason'] === 'code_hint')));
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title', 'gtin', 'origincountry', 'ctn'], ['REL-A', 'REL-A', '4006381333932', 'XX', '1234'], ['REL-B', 'REL-B', '4006381333931', 'DE', '8418 69 00'], ['REL-E', 'REL-E', '', '', '']]]);
+$preview = $import->process($book, $map);
+checkImport($codeNotices($preview) === [['REL-A', 'gtin', 'ITEMS_CODE_HINT_GTIN', '4006381333932'], ['REL-A', 'origincountry', 'ITEMS_CODE_HINT_COUNTRY', 'XX'], ['REL-A', 'ctn', 'ITEMS_CODE_HINT_TARIFF', '1234']], 'Code hints in the preview: '.json_encode($codeNotices($preview)));
+$import->process($book, $map, $preview['fingerprint']);
+checkImport($adapter->fetchOne("SELECT CONCAT_WS('|', gtin, origincountry, ctn) FROM item WHERE clientid = 7 AND deleted = 0 AND sku = 'REL-A'") === '4006381333932|XX|1234', 'Doubtful codes were not imported as given');
 // Leave a small real upload fixture for the isolated HTTP/browser tests.
 excelFixture(dirname($socket).'/http-workbook.xlsx');
 // Optional-area, multi-sheet error and rounding uploads for the HTTP/browser tests (synthetic data only).
@@ -955,6 +963,8 @@ excelFixture(dirname($socket).'/http-keep.xlsx', 'Xlsx', static function($book) 
 excelFixture(dirname($socket).'/http-empty.xlsx', 'Xlsx', static function($book) { $book->getSheet(1)->removeRow(2); $book->getSheet(2)->removeRow(2, 2); });
 // The item sheet and a relations sheet: one accessory and one successor of the existing item.
 excelFixture(dirname($socket).'/http-relations.xlsx', 'Xlsx', static function($book) { $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); $book->createSheet()->setTitle('Beziehungen')->fromArray([['sku', 'type', 'relatedsku', 'validfrom', 'validuntil', 'note', 'approved'], ['000123', 'accessory', 'REL-B', '', '', 'Passt', ''], ['000123', 'successor', 'REL-C', '', '', '', '1']], null, 'A1'); });
+// Doubtful codes of the item: GTIN, country of origin and customs tariff number are notices of the preview.
+excelFixture(dirname($socket).'/http-codes.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'gtin', 'origincountry', 'ctn'], null, 'A3')->fromArray(['000123', '4006381333932', 'XX', '1234'], null, 'A4')->removeColumn('E', 4); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // A price of 0 is a striking price change of the preview.
 excelFixture(dirname($socket).'/http-deviation.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'price'], null, 'A3')->fromArray(['000123', '0'], null, 'A4')->removeColumn('C', 4); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // The item is on the website of the CSV tests' shop; clearing its shop category takes its address off the website.

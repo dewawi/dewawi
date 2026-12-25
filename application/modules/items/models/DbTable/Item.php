@@ -162,6 +162,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				$stored = $item ? (string)($parents[(int)$item['parentid']] ?? '') : '';
 				if(!$item || mb_strtolower($stored) !== mb_strtolower($parent)) $validation->notice($row, 'variantof', $item ? 'variant_parent' : 'variant_parent_new', ['stored' => $stored, 'file' => $parent]);
 			}
+			// A doubtful GTIN, country of origin or customs tariff number only informs, as on the item page: imported as given.
+			foreach(Items_Service_ProductCodes::hints($row) as $field => $hint) $validation->notice($row, $field, 'code_hint', ['hint' => $hint, 'value' => trim((string)$row[$field])]);
 			// A new item needs the choice to create items and, in a workbook, a title column.
 			$missing = !$item && !$validation->failed($row, 'sku') && ($existing || ($clear !== null && !array_key_exists('title', $row)));
 			if($missing) $validation->add($row, 'sku', 'item_missing');

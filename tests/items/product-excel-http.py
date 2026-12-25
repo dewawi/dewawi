@@ -309,6 +309,14 @@ def run(socket_path):
         assert result['preview']['unchangedRelations'] == 2 and not result['preview']['createdRelations'], result
         result = post({'import_csrf': token, 'step': 'cancel'})
         checks += 2
+        # Doubtful codes: one grouped notice with the affected values, as on the item page; nothing is refused.
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'codes.xlsx', (work / 'http-codes.xlsx').read_bytes())])
+        markup = html.unescape(result['html'])
+        assert 'haben eine zweifelhafte GTIN, ein unbekanntes Herkunftsland oder eine ungewöhnliche Zolltarifnummer' in markup and '1 Zeile(n) in Artikel' in markup and 'Betroffene Werte anzeigen' in markup and 'Das Herkunftsland „XX“ ist kein zweistelliger ISO-Ländercode' in markup and 'Die Zolltarifnummer „1234“' in markup and 'ITEMS_' not in markup and not result['error'], markup
+        if os.environ.get('DEWAWI_EXCEL_SHOTS'):
+            (Path(os.environ['DEWAWI_EXCEL_SHOTS']) / 'excel-codes.html').write_text(result['html'])
+        result = post({'import_csrf': token, 'step': 'cancel'})
+        checks += 1
         print(f'PASS: {checks} real Excel multipart, preview, confirmation, mapping, cancellation, CSRF and replay checks')
         chromium = shutil.which('chromium')
         if not chromium:

@@ -268,6 +268,8 @@
 	'ITEMS_EXCEL_OPTION_INCLUDED' => '%1$d option(s) with an empty price in %2$s, row(s) %3$s, are imported as included (no surcharge).',
 	'ITEMS_EXCEL_OPTION_INCLUDED_DETAILS' => 'Show affected options',
 	'ITEMS_EXCEL_OPTION_INCLUDED_ROW' => 'Row %1$d: %2$s – %3$s',
+	'ITEMS_EXCEL_CODE_HINT' => '%1$d row(s) in %2$s, row(s) %3$s, have a doubtful GTIN, an unknown country of origin or an unusual customs tariff number. The values are imported as given.',
+	'ITEMS_EXCEL_CODE_HINT_DETAILS' => 'Show affected values',
 	'ITEMS_EXCEL_VARIANT_PARENT' => '%1$d item(s) in %2$s, row(s) %3$s, name a parent item in “variantof” other than the stored one. The import never changes variant assignments; adjust them on the item page if needed.',
 	'ITEMS_EXCEL_VARIANT_PARENT_NEW' => '%1$d new item(s) in %2$s, row(s) %3$s, name a parent item in “variantof”. They are created as separate items; only the item page creates variants.',
 	'ITEMS_EXCEL_VARIANT_PARENT_DETAILS' => 'Show the items concerned',

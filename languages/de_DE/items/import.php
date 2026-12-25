@@ -269,6 +269,8 @@
 	'ITEMS_EXCEL_OPTION_INCLUDED' => '%1$d Option(en) mit leerem Preis in %2$s, Zeile(n) %3$s, werden als inklusive (ohne Aufpreis) importiert.',
 	'ITEMS_EXCEL_OPTION_INCLUDED_DETAILS' => 'Betroffene Optionen anzeigen',
 	'ITEMS_EXCEL_OPTION_INCLUDED_ROW' => 'Zeile %1$d: %2$s – %3$s',
+	'ITEMS_EXCEL_CODE_HINT' => '%1$d Zeile(n) in %2$s, Zeile(n) %3$s, haben eine zweifelhafte GTIN, ein unbekanntes Herkunftsland oder eine ungewöhnliche Zolltarifnummer. Die Werte werden wie angegeben übernommen.',
+	'ITEMS_EXCEL_CODE_HINT_DETAILS' => 'Betroffene Werte anzeigen',
 	'ITEMS_EXCEL_VARIANT_PARENT' => '%1$d Artikel in %2$s, Zeile(n) %3$s, nennen in „variantof“ einen anderen Elternartikel als gespeichert. Der Import ändert Variantenzuordnungen nicht; bei Bedarf auf der Artikelseite anpassen.',
 	'ITEMS_EXCEL_VARIANT_PARENT_NEW' => '%1$d neue(r) Artikel in %2$s, Zeile(n) %3$s, nennen in „variantof“ einen Elternartikel. Sie werden als eigenständige Artikel angelegt; Varianten legt nur die Artikelseite an.',
 	'ITEMS_EXCEL_VARIANT_PARENT_DETAILS' => 'Betroffene Artikel anzeigen',

@@ -243,6 +243,9 @@ ersten Migration eröffnet.
   Reihenfolge und gespeicherter Nachweis bleiben unverändert; interne Ansichten zeigen beide Werte. Die
   Zusammenfassung einer früheren Anfrage richtet sich nach der aktuellen Sichtbarkeit; ihre gespeicherten Daten
   ändern sich nicht. <!-- intern -->
+- Artikel › Import: Die Vorschau weist wie die Artikelseite auf eine zweifelhafte GTIN, ein unbekanntes Herkunftsland
+  (kein ISO-Ländercode) oder eine ungewöhnliche Zolltarifnummer hin, mit den betroffenen Zeilen und Werten. Übernommen
+  werden die Werte trotzdem wie angegeben.
 
 ### Fehlerbehebungen
 
