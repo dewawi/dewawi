@@ -108,6 +108,14 @@
 			"de": "Generation",
 			"en": "Generation"
 		},
+		"items.metatitle": {
+			"de": "Meta-Titel",
+			"en": "Meta title"
+		},
+		"items.metadescription": {
+			"de": "Meta-Beschreibung",
+			"en": "Meta description"
+		},
 		"attributes.sku": {
 			"de": "Artikelnummer des Artikels",
 			"en": "SKU of the item"
@@ -285,6 +293,8 @@
 		"items.shopcatid": "Shopkategorie derselben Website. Ein Wechsel ändert die Shop-Adresse; die alte wird weitergeleitet.",
 		"items.shopenabled": "Nur zusammen mit einer gültigen Shopzuordnung. Öffentlich sind nur aktive und auslaufende Artikel.",
 		"items.archivepublic": "1 = ein ausgelaufener oder archivierter Artikel mit Shopfreigabe zeigt seine Archivseite (ohne Preis und Warenkorb). Die Vorschau nennt jede Änderung der Sichtbarkeit.",
+		"items.metatitle": "Titel der Produktseite in Suchmaschinen und im Browser-Tab. Leer = Shop-Titel, sonst Bezeichnung.",
+		"items.metadescription": "Text für Suchergebnisse, die ersten 160 Zeichen werden verwendet. Leer = Anfang der Shop-Beschreibung.",
 		"items.lifecycle": "Produktstatus. Leer bei neuem Artikel = active; leer bei bestehendem Artikel = Fehler. Jede Änderung wird im Statusprotokoll vermerkt (Quelle Import).",
 		"items.discontinuedate": "Geplantes oder tatsächliches Auslaufdatum; unabhängig vom Status.",
 		"items.brandid": "Marke des Mandanten (Administration › Stammdaten › Marken), getrennt vom Hersteller. 0 entfernt die Zuordnung.",

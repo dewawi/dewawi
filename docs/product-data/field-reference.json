@@ -1823,6 +1823,60 @@
                     "notes": "Generation oder Modellstand als freier Text, höchstens 64 Zeichen, etwa G2; leer = unbekannt. Ändert weder Artikelnummer noch Baureihe."
                 },
                 {
+                    "name": "metatitle",
+                    "label": {
+                        "de": "Meta-Titel",
+                        "en": "Meta title"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Titel der Produktseite in Suchmaschinen und im Browser-Tab. Leer = Shop-Titel, sonst Bezeichnung."
+                },
+                {
+                    "name": "metadescription",
+                    "label": {
+                        "de": "Meta-Beschreibung",
+                        "en": "Meta description"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Text für Suchergebnisse, die ersten 160 Zeichen werden verwendet. Leer = Anfang der Shop-Beschreibung."
+                },
+                {
                     "name": "manufacturer",
                     "label": {
                         "de": "Hersteller (Name)",
@@ -3760,6 +3814,8 @@
                 "seriesid",
                 "archivepublic",
                 "generation",
+                "metatitle",
+                "metadescription",
                 "image{n}url",
                 "image{n}title",
                 "image{n}ordering",

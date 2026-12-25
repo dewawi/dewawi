@@ -261,6 +261,11 @@ contains:
   file keeps: it stays listed as before. The shop lists a download only in its website's language (or
   for all languages) and within its validity; the file itself stays reachable at its address. Columns
   at the end of the table without index; it changes no data and usually runs on the update page.
+- `003` adds `item.metatitle` and `item.metadescription`, the search engine title and description
+  maintained for a product page (NULL for every existing item). Without them the website keeps deriving
+  title and description from the shop title or title and the shop description, as before; heading,
+  structured data and product feed keep the product name and description. It changes no data and
+  usually runs on the update page without rebuilding the table.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).
