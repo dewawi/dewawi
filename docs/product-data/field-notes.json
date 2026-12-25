@@ -233,6 +233,34 @@
 		"options.title": {
 			"de": "Optionsbezeichnung",
 			"en": "Option title"
+		},
+		"relations.sku": {
+			"de": "Artikelnummer",
+			"en": "Item number"
+		},
+		"relations.type": {
+			"de": "Beziehungstyp",
+			"en": "Relation type"
+		},
+		"relations.relatedsku": {
+			"de": "Bezugsartikel",
+			"en": "Related item"
+		},
+		"relations.validfrom": {
+			"de": "Gültig ab",
+			"en": "Valid from"
+		},
+		"relations.validuntil": {
+			"de": "Gültig bis",
+			"en": "Valid until"
+		},
+		"relations.note": {
+			"de": "Notiz",
+			"en": "Note"
+		},
+		"relations.approved": {
+			"de": "Bestätigt",
+			"en": "Confirmed"
 		}
 	},
 	"unused": [
@@ -294,6 +322,13 @@
 		"items.image{n}title": "Nur zusammen mit der Datei-Spalte desselben n.",
 		"items.media{n}title": "Nur zusammen mit der Datei-Spalte desselben n.",
 		"items.image{n}ordering": "Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n.",
-		"items.media{n}ordering": "Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n."
+		"items.media{n}ordering": "Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n.",
+		"relations.sku": "Artikelnummer des Artikels, zu dem die Beziehung gehört; ein Artikel des Mandanten oder ein neuer Artikel derselben Datei.",
+		"relations.type": "successor: Nachfolger, replacement: Ersatz, alternative, accessory: Zubehör, sparepart: Ersatzteil, compatible: kompatibel, similar: ähnlich. Groß-/Kleinschreibung egal. Nachfolger, Ersatz und kompatibel gelten erst nach Bestätigung auf der Artikelseite.",
+		"relations.relatedsku": "Artikelnummer des Bezugsartikels im selben Mandanten; nie der Artikel selbst. Ein Nachfolger ist keine Variante des Artikels und schließt keinen Kreis.",
+		"relations.validfrom": "Auch TT.MM.JJJJ. Leer: ohne Beginn. Ein geänderter Zeitraum hebt eine Bestätigung auf.",
+		"relations.validuntil": "Auch TT.MM.JJJJ. Leer: ohne Ende. Nicht vor validfrom.",
+		"relations.note": "Interne Notiz, höchstens 255 Zeichen; eine leere Zelle behält die gespeicherte Notiz.",
+		"relations.approved": "Nur Export: 1, wenn bestätigt. Der Import bestätigt nie; eine abweichende Angabe nennt die Vorschau."
 	}
 }

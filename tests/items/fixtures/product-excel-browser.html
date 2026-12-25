@@ -24,8 +24,8 @@
  const bytes=await (await fetch('/workbook')).arrayBuffer();
  result=await post({step:'upload',import_csrf:result.token},bytes);doc=await display(result.html);
  check(!!result.preview&&!result.error,'upload preview');
- check(doc.querySelectorAll('select[name^="mapping["]').length===3,'worksheet selectors');
- check(new Set(Array.from(doc.querySelectorAll('select[name^="mapping["]')).map(s=>s.value)).size===3,'distinct detected mapping');
+ check(doc.querySelectorAll('select[name^="mapping["]').length===4&&doc.querySelector('select[name="mapping[relation]"]').value==='[none]','worksheet selectors');
+ check(new Set(Array.from(doc.querySelectorAll('select[name^="mapping["]:not([name="mapping[relation]"])')).map(s=>s.value)).size===3,'distinct detected mapping');
  check(doc.documentElement.scrollWidth<=width+1,'horizontal overflow at '+width);
  check(doc.body.textContent.includes(locale==='de_DE'?'Import bestätigen':'Confirm import'),'translated confirmation');
  check(!doc.body.textContent.includes('ITEMS_EXCEL_'),'untranslated UI');
@@ -83,7 +83,12 @@
  result=await post(emptyValues);doc=await display(result.html);
  const modes=emptying(doc)&&emptying(doc).closest('fieldset');
  check(result.modes.attributes==='clear'&&emptying(doc).checked&&modes.getBoundingClientRect().right<=width+1&&Array.from(modes.querySelectorAll('label')).every(l=>l.getBoundingClientRect().right<=width+1)&&!overflow(doc),'chosen emptying previewed without overflow at '+width);
- if(params.get('shot'))modes.scrollIntoView();
+ // The relations sheet has its own area and list mode, without overflow.
+ result=await post({step:'upload',import_csrf:result.token},await fixture('http-relations.xlsx'));doc=await display(result.html);
+ const relations=doc.querySelector('input[name="modes[relations]"][value=replace]');
+ const relationModes=relations&&relations.closest('fieldset');
+ check(!!doc.querySelector('#sheet-relation')&&!!relationModes&&relationModes.getBoundingClientRect().right<=width+1&&Array.from(relationModes.querySelectorAll('label')).every(l=>l.getBoundingClientRect().right<=width+1)&&!overflow(doc)&&!doc.body.textContent.includes('ITEMS_'),'relations area and mode without overflow at '+width);
+ if(params.get('shot'))(params.get('shot')==='relations'?relationModes:modes).scrollIntoView();
  } catch(error) { failures.push(String(error)); }
  document.getElementById('metrics').textContent=JSON.stringify({checks,failures});
 })();

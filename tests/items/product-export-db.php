@@ -203,7 +203,7 @@ checkImport(array_map(static fn($sheet) => $sheet['columns'], $aiBook) === $aiCo
 $book = (new PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($path);
 $types = [];
 foreach($book->getAllSheets() as $sheet) foreach($sheet->getCellCollection()->getCoordinates() as $address) $types[$sheet->getCell($address)->getDataType()] = true;
-checkImport($book->getSheetNames() === array_values(Items_Service_ProductWorkbook::TITLES), 'Worksheet names differ from the template: '.json_encode($book->getSheetNames()));
+checkImport($book->getSheetNames() === array_values(array_intersect_key(Items_Service_ProductWorkbook::TITLES, array_flip(Items_Service_ProductProfiles::sheets('full')))), 'Worksheet names differ from the template: '.json_encode($book->getSheetNames()));
 $items = $book->getSheetByName('Artikel');
 $header = $items->rangeToArray('A1:'.$items->getHighestColumn().'1')[0];
 $prefixed = [];

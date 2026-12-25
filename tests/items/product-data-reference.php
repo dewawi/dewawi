@@ -38,7 +38,7 @@ try {
 	foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) $generated[] = substr($file->getPathname(), strlen($directory) + 1);
 	sort($generated);
 	$expected = ['field-reference.json', 'field-reference.md'];
-	foreach(['items', 'attributes', 'options', 'status', 'status-date'] as $name) array_push($expected, 'templates/'.$name.'.csv', 'templates/examples/'.$name.'.csv');
+	foreach(['items', 'attributes', 'options', 'relations', 'status', 'status-date'] as $name) array_push($expected, 'templates/'.$name.'.csv', 'templates/examples/'.$name.'.csv');
 	array_push($expected, 'templates/product-data.xlsx', 'templates/examples/product-data.xlsx');
 	sort($expected);
 	referenceCheck($generated === $expected, 'generated files: '.implode(', ', $generated));
@@ -52,7 +52,7 @@ try {
 	$reference = json_decode(file_get_contents($source.'/field-reference.json'), true, 512, JSON_THROW_ON_ERROR);
 	$excluded = $reference['excluded']['fields'];
 	referenceCheck(in_array('clientid', $excluded, true) && in_array('deleted', $excluded, true), 'protected columns are listed');
-	$templates = ['items' => 'items', 'attributes' => 'attributes', 'options' => 'options', 'status' => 'items', 'status-date' => 'items'];
+	$templates = ['items' => 'items', 'attributes' => 'attributes', 'options' => 'options', 'relations' => 'relations', 'status' => 'items', 'status-date' => 'items'];
 	foreach($templates as $name => $sheet) {
 		$fields = array_column($reference['sheets'][$sheet]['fields'], null, 'name');
 		$header = referenceCsv($source.'/templates/'.$name.'.csv')[0];

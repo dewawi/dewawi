@@ -198,16 +198,23 @@ checkImport($assigned() === ['brandid' => $brand, 'seriesid' => $series], 'Rejec
 // Excel: the example workbook in one step gives the same business values as the CSV files; again it writes nothing.
 $excelTenant = 22;
 roundtripTenant($excelTenant);
+// The example relations are written through Items_Service_ItemRelation, which needs the edit permission of user 11.
+if(!preg_match('/CREATE TABLE IF NOT EXISTS `permission` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8;/s', $schema, $match)) throw new RuntimeException('Missing schema for permission');
+$adapter->query($match[0]);
+$adapter->insert('permission', ['userid' => 11, 'items' => json_encode(['item' => ['view', 'edit']]), 'clientid' => $excelTenant]);
+$adapter->insert('client', ['id' => $excelTenant]);
 Zend_Registry::set('Client', ['id' => $excelTenant]);
 $parser = new Items_Service_ExcelImport();
 $book = $parser->read($templates.'/examples/product-data.xlsx', 'xlsx');
 $mapping = $parser->mapping($book);
-checkImport($mapping === ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen'], 'Example workbook sheets not recognised: '.json_encode($mapping));
+checkImport($mapping === ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen', 'relation' => 'Beziehungen'], 'Example workbook sheets not recognised: '.json_encode($mapping));
 $workbook = new Items_Service_WorkbookImport();
 $preview = $workbook->process($book, $mapping);
 checkImport(!$preview['saved'] && $preview['summary']['newItems'] === 4 && roundtripBusiness($excelTenant) === [], 'Workbook preview incorrect or saved: '.json_encode($preview['summary']));
 checkImport($workbook->process($book, $mapping, $preview['fingerprint'])['saved'], 'Example workbook not saved');
 checkImport(roundtripBusiness($excelTenant) === $business, 'Workbook and CSV examples differ: '.json_encode(roundtripDiff(roundtripBusiness($excelTenant), $business)));
+$relations = $adapter->fetchCol("SELECT CONCAT_WS(',', i.sku, r.type, t.sku, COALESCE(r.validfrom, '-'), r.approved) FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item t ON t.id = r.relateditemid WHERE r.clientid = ? AND r.deleted = 0 ORDER BY r.id", [$excelTenant]);
+checkImport($relations === ['DEMO-1001,successor,DEMO-1000,2027-07-01,0', 'DEMO-1000,accessory,DEMO-3000,-,0', 'DEMO-2000,accessory,DEMO-3000,-,0'], 'Example relations, unconfirmed: '.json_encode($relations));
 $state = roundtripState($excelTenant); $writes = $adapter->writes;
 $preview = $workbook->process($book, $mapping);
 checkImport($preview['summary']['unchangedItems'] === 4 && $preview['summary']['changedItems'] === 0, 'Repeated workbook not unchanged: '.json_encode($preview['summary']));

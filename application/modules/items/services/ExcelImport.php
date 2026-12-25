@@ -20,9 +20,9 @@ class Items_Service_ExcelImport
 	const MAX_CELLS = 400000;
 	// Uncompressed bytes of the shared strings of a workbook.
 	const MAX_SHARED_STRINGS = 12582912;
-	const REQUIRED = ['item' => ['sku'], 'attribute' => ['sku', 'title'], 'option' => ['parentsku', 'title']];
-	const ALIASES = ['item' => ['artikel', 'items', 'products', 'produkte'], 'attribute' => ['attribute', 'attributes', 'eigenschaften'], 'option' => ['optionen', 'options']];
-	const IDENTITIES = ['sku', 'parentsku', 'manufacturersku'];
+	const REQUIRED = ['item' => ['sku'], 'attribute' => ['sku', 'title'], 'option' => ['parentsku', 'title'], 'relation' => ['sku', 'type', 'relatedsku']];
+	const ALIASES = ['item' => ['artikel', 'items', 'products', 'produkte'], 'attribute' => ['attribute', 'attributes', 'eigenschaften'], 'option' => ['optionen', 'options'], 'relation' => ['beziehungen', 'relations']];
+	const IDENTITIES = ['sku', 'parentsku', 'manufacturersku', 'relatedsku'];
 	// Column names the parser itself relies on; further known names come from the import models.
 	const CORE = ['sku', 'parentsku', 'title', 'set', 'value'];
 	// Excel forbids brackets in sheet names, so this explicit "do not import" choice never names a sheet.
@@ -482,6 +482,7 @@ class Items_Service_ExcelImport
 	{
 		if(array_diff(self::REQUIRED[$type], $columns)) return false;
 		if($type !== 'option' && in_array('parentsku', $columns, true)) return false;
+		if($type !== 'relation' && in_array('relatedsku', $columns, true)) return false;
 		return $type !== 'item' || !array_intersect(['value', 'set'], $columns);
 	}
 

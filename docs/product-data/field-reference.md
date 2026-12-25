@@ -155,6 +155,20 @@ Schlüssel `parentsku`; jeder genannte Artikel erhält die aufgeführten Einträ
 | `requires` | Erfordert (Optionsnummern) | text (1000) |  |  | leert | DB-Export | DEMO-OPT-P1\|DEMO-OPT-P2 | Optionsnummern derselben Optionsliste, getrennt durch „;“; Alternativen innerhalb eines Eintrags mit „\|“, z. B. „A\|B; C“. |
 | `dewawidiscount` | Rabatt auf den Preis in Prozent (nur beim Import) | decimal |  |  | ohne Wirkung | – |  |  |
 
+## Beziehungen (`relations`)
+
+Schlüssel `sku, relatedsku, type`; jeder genannte Artikel erhält die aufgeführten Beziehungen, erkannt an Artikel, Bezugsartikel und Typ; die Reihenfolge der Zeilen je Artikel und Typ ist ihre Reihenfolge. Eine fehlende Spalte und eine leere Notiz behalten den gespeicherten Wert, ein leeres Datum bedeutet unbegrenzt. Der Import bestätigt nie: Neue Beziehungen und solche mit geändertem Zeitraum sind unbestätigt. Nicht aufgeführte Beziehungen bleiben; ist in der Vorschau „Ersetzen“ gewählt, werden sie entfernt.
+
+| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|---|---|
+| `sku` | Artikelnummer | text | ja | → item.sku | Fehler | – | DEMO-1001 | Artikelnummer des Artikels, zu dem die Beziehung gehört; ein Artikel des Mandanten oder ein neuer Artikel derselben Datei. |
+| `type` | Beziehungstyp | text (20) | ja | `successor`, `replacement`, `alternative`, `accessory`, `sparepart`, `compatible`, `similar` | Fehler | DB-Export | successor | successor: Nachfolger, replacement: Ersatz, alternative, accessory: Zubehör, sparepart: Ersatzteil, compatible: kompatibel, similar: ähnlich. Groß-/Kleinschreibung egal. Nachfolger, Ersatz und kompatibel gelten erst nach Bestätigung auf der Artikelseite. |
+| `relatedsku` | Bezugsartikel | text | ja | → item.sku | Fehler | – | DEMO-1000 | Artikelnummer des Bezugsartikels im selben Mandanten; nie der Artikel selbst. Ein Nachfolger ist keine Variante des Artikels und schließt keinen Kreis. |
+| `validfrom` | Gültig ab | date |  |  | leert | DB-Export | 2027-07-01 | Auch TT.MM.JJJJ. Leer: ohne Beginn. Ein geänderter Zeitraum hebt eine Bestätigung auf. |
+| `validuntil` | Gültig bis | date |  |  | leert | DB-Export |  | Auch TT.MM.JJJJ. Leer: ohne Ende. Nicht vor validfrom. |
+| `note` | Notiz | text (255) |  |  | behält (neu: Standard) | DB-Export | Nachfolger ab Modelljahr 2027 | Interne Notiz, höchstens 255 Zeichen; eine leere Zelle behält die gespeicherte Notiz. |
+| `approved` | Bestätigt | boolean |  | `0`, `1` | ohne Wirkung | DB-Export |  | Nur Export: 1, wenn bestätigt. Der Import bestätigt nie; eine abweichende Angabe nennt die Vorschau. |
+
 ## Exportprofile
 
 Spalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Muster. Kein Profil enthält den Importrabatt `dewawidiscount` oder die eBay-Angebotsspalten (`ebayuserid`, `ebaycategory1`, `ebaycategory2`, `ebaystorecategory1`, `ebaystorecategory2`): Ihr Import legt das Angebot ohne Richtlinien und Veröffentlichungsstand neu an. Attribute, Optionen, Bilder und Downloads ergänzt der Wiederimport standardmäßig; Spalten, die ein Profil nicht enthält, bleiben dabei unverändert.

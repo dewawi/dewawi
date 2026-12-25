@@ -337,5 +337,25 @@
 			"excludes": "",
 			"requires": ""
 		}
+	],
+	"relations": [
+		{
+			"sku": "DEMO-1001",
+			"type": "successor",
+			"relatedsku": "DEMO-1000",
+			"validfrom": "2027-07-01",
+			"note": "Nachfolger ab Modelljahr 2027"
+		},
+		{
+			"sku": "DEMO-1000",
+			"type": "accessory",
+			"relatedsku": "DEMO-3000",
+			"note": "Für die Außenaufstellung"
+		},
+		{
+			"sku": "DEMO-2000",
+			"type": "accessory",
+			"relatedsku": "DEMO-3000"
+		}
 	]
 }

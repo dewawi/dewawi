@@ -7,7 +7,7 @@ class Items_Service_ProductProfiles
 {
 	const PROFILES = ['full', 'ai', 'general', 'technical', 'prices', 'text', 'status'];
 
-	const SHEETS = ['items' => 'item', 'attributes' => 'itematr', 'options' => 'itemopt'];
+	const SHEETS = ['items' => 'item', 'attributes' => 'itematr', 'options' => 'itemopt', 'relations' => 'itemrelation'];
 
 	const MEDIA = ['image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'];
 
@@ -36,6 +36,7 @@ class Items_Service_ProductProfiles
 		'items' => ['sku', 'gtin', 'title', 'subtitle', 'type', 'description', 'cost', 'price', 'currency', 'manufacturersku', 'ctn', 'origincountry', 'length', 'width', 'height', 'weight', 'lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'manufacturer', 'tax', 'uom', 'category'],
 		'attributes' => ['sku', 'set', 'title', 'value', 'description', 'uom'],
 		'options' => ['parentsku', 'sku', 'set', 'title', 'description', 'price', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
+		'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil', 'note'],
 	];
 
 	// Technical item columns and the technical part of the attributes: no attribute prices or price conditions.
@@ -63,6 +64,7 @@ class Items_Service_ProductProfiles
 			'items' => array_merge(['id'], array_diff($itemColumns, Items_Model_DbTable_Item::IMPORT_EXCLUDED), array_diff(Items_Model_DbTable_Item::IMPORT_ALIASES, ['id']), self::MEDIA),
 			'attributes' => array_merge(['sku', 'set'], Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['dewawidiscount']),
 			'options' => array_merge(['parentsku', 'sku', 'set'], Items_Model_DbTable_Itemopt::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS, ['dewawidiscount']),
+			'relations' => Items_Service_RelationImport::FIELDS,
 			default => throw new InvalidArgumentException('Unknown product data sheet'),
 		}));
 	}
@@ -87,7 +89,7 @@ class Items_Service_ProductProfiles
 	public static function sheets(string $profile): array
 	{
 		return match($profile) {
-			'full', 'ai', 'general', 'prices' => array_keys(self::SHEETS),
+			'full', 'ai', 'general', 'prices' => ['items', 'attributes', 'options'],
 			'technical' => ['items', 'attributes'],
 			'text', 'status' => ['items'],
 			default => throw new InvalidArgumentException('Unknown product data profile'),

@@ -14,7 +14,7 @@ class Items_Service_ProductWorkbook
 	// The custom document property and the manifest name that mark a product data export.
 	const PROPERTY = 'dewawi-product-data';
 	// Fixed worksheet names, as in the template; CSV files are named by the sheet key.
-	const TITLES = ['items' => 'Artikel', 'attributes' => 'Attribute', 'options' => 'Optionen'];
+	const TITLES = ['items' => 'Artikel', 'attributes' => 'Attribute', 'options' => 'Optionen', 'relations' => 'Beziehungen'];
 	// Bounds of the index of repeated shared strings: entries, their bytes and the longest text shared.
 	const INDEX_ENTRIES = 131072;
 	const INDEX_BYTES = 8388608;

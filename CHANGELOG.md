@@ -21,10 +21,15 @@ ersten Migration eröffnet.
   Produktseite im Shop zum Herunterladen anbietet; ihr Titel öffnet die Datei. Vertrauliche Unterlagen bleiben unter
   *Dateien* und werden nicht öffentlich.
 - Artikelliste: Der Filter *Prüfung* zeigt Artikel mit fehlenden oder widersprüchlichen Daten, etwa ohne Gewicht,
-  Kategorie oder Steuersatz, mit doppelter oder ungültiger GTIN, Verkaufspreis unter Einkaufspreis oder öffentlich ohne Beschreibung.
-  Über der Liste stehen die Hinweise je Regel mit ihrer Anzahl, jede Zeile nennt ihren Grund. Hinweise ändern und
-  sperren nichts; Sammelbearbeitung und Export arbeiten auf denselben Treffern
+  Kategorie oder Steuersatz, mit doppelter oder ungültiger GTIN, Verkaufspreis unter Einkaufspreis oder öffentlich
+  ohne Beschreibung. Über der Liste stehen die Hinweise je Regel mit ihrer Anzahl, jede Zeile nennt ihren Grund.
+  Hinweise ändern und sperren nichts; Sammelbearbeitung und Export arbeiten auf denselben Treffern
   ([docs/product-data/README.md](docs/product-data/README.md)).
+- Produktdaten-Import: Das neue Blatt *Beziehungen* legt Nachfolger, Ersatz, Alternativen, Zubehör, Ersatzteile sowie
+  kompatible und ähnliche Artikel an oder ändert Zeitraum, Notiz und Reihenfolge. Der Import bestätigt nie: Neue
+  Beziehungen und solche mit geändertem Zeitraum sind unbestätigt. Mit *Ersetzen* entfernt er nicht aufgeführte
+  Beziehungen der Artikel des Blatts; die Vorschau zählt alles vorher
+  ([docs/product-data/README.md](docs/product-data/README.md#beziehungen-im-import)).
 - Produktdaten-Import: Für Attribute und Optionen bietet die Vorschau *Ersetzen, auch leere Listen* an. Damit leert
   der Import die Liste jedes vorhandenen Artikels der Datei, der auf dem Blatt keine Zeile hat; die Vorschau nennt
   Anzahl und Artikelnummern vorher. Ohne diese Wahl bleiben solche Listen wie bisher unverändert

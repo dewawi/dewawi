@@ -2,12 +2,12 @@
 
 class Items_Service_WorkbookImport
 {
-	const TABLES = ['item' => 'item', 'attribute' => 'itematr', 'option' => 'itemopt'];
-	const IDENTITY = ['item' => 'sku', 'attribute' => 'sku', 'option' => 'parentsku'];
+	const TABLES = ['item' => 'item', 'attribute' => 'itematr', 'option' => 'itemopt', 'relation' => 'itemrelation'];
+	const IDENTITY = ['item' => 'sku', 'attribute' => 'sku', 'option' => 'parentsku', 'relation' => 'sku'];
 	// An empty cell keeps the stored value of an existing item; a field chosen in the preview clears it instead, except these.
 	const NEVER_CLEARED = ['sku', 'id', 'title', 'taxid', 'lifecycle', 'currency'];
 	// Lists an item import changes: 'add' adds and updates the listed entries and keeps the others, 'replace' replaces the list.
-	const MODES = ['attributes', 'options', 'images', 'downloads'];
+	const MODES = ['attributes', 'options', 'images', 'downloads', 'relations'];
 	// Lists that 'clear' empties as well: it replaces the listed lists like 'replace' and empties the stored list of each
 	// existing item of the item sheet that has no row on the list's sheet. List => sheet.
 	const EMPTIED = ['attributes' => 'attribute', 'options' => 'option'];
@@ -44,7 +44,11 @@ class Items_Service_WorkbookImport
 		$rows = (new Items_Service_ExcelImport())->rows($workbook, $mapping);
 		$tables = array_values(array_unique(array_merge($this->items->importTables($rows['item']), ['itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'category', 'shop', 'taxrate', 'currency', 'manufacturer', 'brand', 'deliverytime', 'uom', 'warehouse'])));
 		if(in_array('ebaylisting', $tables, true)) $tables[] = 'ebayaccount';
+		if($mapping['relation'] !== '') $tables[] = 'itemrelation';
 		return Items_Service_CsvImport::transaction($this->adapter, $this->clientId, $tables, function() use ($workbook, $mapping, $rows, $tables, $confirmation, $clear, $existing, $modes) {
+			// Relation writes lock the tenant row before items (Items_Service_ItemRelation): so does the import, before the
+			// state below locks the rows of the items.
+			if($mapping['relation'] !== '') $this->adapter->fetchOne('SELECT id FROM client WHERE id = ? FOR UPDATE', [$this->clientId]);
 			$state = $this->state($tables);
 			// A DEWAWI product data export holds stored texts: their placeholders are taken over literally, not resolved.
 			$literal = !empty($workbook['export']);
@@ -62,7 +66,7 @@ class Items_Service_WorkbookImport
 			[$identities, $ambiguous, $spaced] = $this->identities($rows);
 			$reliable = $mapping['item'] === '' || $sheets['item']['identities'];
 			$unlisted = $this->unlisted($rows, $sheets, $identities);
-			$attributes = $items = $options = $emptied = [];
+			$attributes = $items = $options = $emptied = $relations = [];
 			$aborted = false;
 			try {
 				// Attributes: references must be planned in this import or exist in the effective tenant.
@@ -103,6 +107,7 @@ class Items_Service_WorkbookImport
 					$emptied['options'] = $this->options->previewImport(array_fill_keys(array_keys($unlisted['options']), []), 'replace');
 					if($modes['options'] === 'clear') foreach($emptied['options']['emptied'] as $id) $options[$id] = [];
 				}
+				if(isset($checks['relation'])) $relations = (new Items_Service_RelationImport($this->adapter, $this->clientId))->prepare($rows['relation'], $identities, $ambiguous, $spaced, $reliable, $checks['relation']['validation'], $modes['relations'], $checks['relation']['skipped']);
 			} catch(Items_Service_ImportValidation $e) {
 				// A resource limit stops all further checks; the remaining areas are reported as unchecked.
 				$aborted = true;
@@ -116,10 +121,11 @@ class Items_Service_WorkbookImport
 			if($result['errorCount'] || !$result['complete']) throw $report;
 			$formulas = $retained = $similar = [];
 			$summary = $this->summary($items, $attributes, $options, $modes, $formulas, $retained, $similar, $emptied, $identities);
+			if(isset($checks['relation'])) $summary += Items_Service_RelationImport::summary($relations);
 			// Hash the normalized scope as well as the exact upload and the complete locked input state, row by row, so that no
 			// serialized copy of the whole import is held.
 			$context = hash_init('sha256');
-			self::hash($context, [$this->clientId, $workbook['sha256'], $literal, $mapping, $clear, $existing, $modes, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary], 3);
+			self::hash($context, [$this->clientId, $workbook['sha256'], $literal, $mapping, $clear, $existing, $modes, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $relations, $summary], 3);
 			$fingerprint = hash_final($context);
 			if($confirmation !== null) {
 				if(!hash_equals($fingerprint, $confirmation)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
@@ -129,6 +135,7 @@ class Items_Service_WorkbookImport
 				foreach($identities as $item) if($item['id'] < 0) $resolved[$item['id']] = $created[$item['sku']];
 				$this->attributes->saveImport($attributes, $resolved, self::listMode($modes['attributes']), true);
 				$this->options->saveImport($options, $resolved, self::listMode($modes['options']));
+				if($relations) (new Items_Service_RelationImport($this->adapter, $this->clientId))->save($relations, $resolved);
 			}
 			$notices = [];
 			foreach($checks as $type => $check) foreach($check['validation']->notices()['notices'] as $notice) $notices[] = ['sheet' => $mapping[$type]] + $notice;
@@ -186,6 +193,7 @@ class Items_Service_WorkbookImport
 	{
 		$skus = [];
 		foreach(self::IDENTITY as $type => $field) $skus = array_merge($skus, array_column($rows[$type], $field));
+		$skus = array_merge($skus, array_column($rows['relation'], 'relatedsku'));
 		$skus = array_values(array_filter(array_unique($skus), static fn($sku) => trim($sku) !== '' && $sku !== 'FORM_CALC'));
 		$probe = new Items_Service_ImportValidation();
 		$items = Items_Service_CsvImport::items($this->adapter, $this->clientId, $skus, $probe);
@@ -428,6 +436,7 @@ class Items_Service_WorkbookImport
 			return in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES), true) || (bool)preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column);
 		}
 		if($type === 'attribute') return in_array($column, array_merge(Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['set', 'dewawidiscount']), true);
+		if($type === 'relation') return in_array($column, Items_Service_RelationImport::FIELDS, true);
 		return in_array($column, array_merge(Items_Model_DbTable_Itemopt::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS, ['parentsku', 'set', 'dewawidiscount']), true);
 	}
 }

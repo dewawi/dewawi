@@ -40,6 +40,10 @@
                 "option": [
                     "optionen",
                     "options"
+                ],
+                "relation": [
+                    "beziehungen",
+                    "relations"
                 ]
             },
             "required_columns": {
@@ -53,6 +57,11 @@
                 "option": [
                     "parentsku",
                     "title"
+                ],
+                "relation": [
+                    "sku",
+                    "type",
+                    "relatedsku"
                 ]
             },
             "limits": {
@@ -81,6 +90,7 @@
         "operations": {
             "upsert": "an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted",
             "add_list": "every item named in the file gets the listed entries, added or updated by their key (attributes: group and title, FORM_CALC: title; options: group and SKU, else group and title; images and downloads: the file); columns the sheet does not contain keep the stored values; a changed attribute value is a new row in the place of the stored one, which stays as history; stored entries the file does not list are kept",
+            "relation_list": "every item named in the file gets the listed relations by item, related item and type; the row order per item and type is their order; a missing column or an empty note keeps the stored value, an empty date means no limit; the import never confirms: a new relation and one with a changed period are unconfirmed; stored relations the file does not list are kept, or removed when replacing is chosen in the preview",
             "replace_list": "chosen per list in the preview: every item named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list"
         },
         "repeat": "importing an unchanged file again writes nothing"
@@ -3470,6 +3480,217 @@
                     "template": false,
                     "example": null,
                     "notes": null
+                }
+            ]
+        },
+        "relations": {
+            "title": {
+                "de": "Beziehungen",
+                "en": "Relations"
+            },
+            "table": "itemrelation",
+            "key": "sku, relatedsku, type",
+            "operation": "relation_list",
+            "fields": [
+                {
+                    "name": "sku",
+                    "label": {
+                        "de": "Artikelnummer",
+                        "en": "Item number"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "item.sku",
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "DEMO-1001",
+                    "notes": "Artikelnummer des Artikels, zu dem die Beziehung gehört; ein Artikel des Mandanten oder ein neuer Artikel derselben Datei."
+                },
+                {
+                    "name": "type",
+                    "label": {
+                        "de": "Beziehungstyp",
+                        "en": "Relation type"
+                    },
+                    "type": "text",
+                    "length": 20,
+                    "scale": 0,
+                    "values": [
+                        "successor",
+                        "replacement",
+                        "alternative",
+                        "accessory",
+                        "sparepart",
+                        "compatible",
+                        "similar"
+                    ],
+                    "reference": null,
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "successor",
+                    "notes": "successor: Nachfolger, replacement: Ersatz, alternative, accessory: Zubehör, sparepart: Ersatzteil, compatible: kompatibel, similar: ähnlich. Groß-/Kleinschreibung egal. Nachfolger, Ersatz und kompatibel gelten erst nach Bestätigung auf der Artikelseite."
+                },
+                {
+                    "name": "relatedsku",
+                    "label": {
+                        "de": "Bezugsartikel",
+                        "en": "Related item"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "item.sku",
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "DEMO-1000",
+                    "notes": "Artikelnummer des Bezugsartikels im selben Mandanten; nie der Artikel selbst. Ein Nachfolger ist keine Variante des Artikels und schließt keinen Kreis."
+                },
+                {
+                    "name": "validfrom",
+                    "label": {
+                        "de": "Gültig ab",
+                        "en": "Valid from"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "2027-07-01",
+                    "notes": "Auch TT.MM.JJJJ. Leer: ohne Beginn. Ein geänderter Zeitraum hebt eine Bestätigung auf."
+                },
+                {
+                    "name": "validuntil",
+                    "label": {
+                        "de": "Gültig bis",
+                        "en": "Valid until"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": "Auch TT.MM.JJJJ. Leer: ohne Ende. Nicht vor validfrom."
+                },
+                {
+                    "name": "note",
+                    "label": {
+                        "de": "Notiz",
+                        "en": "Note"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Nachfolger ab Modelljahr 2027",
+                    "notes": "Interne Notiz, höchstens 255 Zeichen; eine leere Zelle behält die gespeicherte Notiz."
+                },
+                {
+                    "name": "approved",
+                    "label": {
+                        "de": "Bestätigt",
+                        "en": "Confirmed"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export: 1, wenn bestätigt. Der Import bestätigt nie; eine abweichende Angabe nennt die Vorschau."
                 }
             ]
         }

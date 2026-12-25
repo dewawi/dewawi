@@ -1,0 +1,4 @@
+sku;type;relatedsku;validfrom;validuntil;note
+DEMO-1001;successor;DEMO-1000;2027-07-01;;"Nachfolger ab Modelljahr 2027"
+DEMO-1000;accessory;DEMO-3000;;;"Für die Außenaufstellung"
+DEMO-2000;accessory;DEMO-3000;;;

@@ -5,7 +5,7 @@ require __DIR__.'/attribute-import-db.php';
 $attributeChecks = $checks;
 $checks = 0;
 define('BASE_PATH', dirname($socket).'/files');
-foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer', 'deliverytime', 'uom', 'warehouse', 'shop', 'slug', 'slugredirect', 'ebayaccount', 'ebaylisting', 'itemvariantopt', 'salesorderpos', 'itemrelation'] as $table) {
+foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer', 'deliverytime', 'uom', 'warehouse', 'shop', 'slug', 'slugredirect', 'ebayaccount', 'ebaylisting', 'itemvariantopt', 'salesorderpos', 'itemrelation', 'client'] as $table) {
 	if(!preg_match('/CREATE TABLE (IF NOT EXISTS )?`'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8(mb4)?;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
 	$adapter->query($match[0]);
 }
@@ -26,6 +26,8 @@ Zend_Db_Table::setDefaultAdapter($adapter);
 $itemDb = new Items_Model_DbTable_Item();
 $optionDb = new Items_Model_DbTable_Itemopt();
 $attributeDb = new Items_Model_DbTable_Itematr();
+$adapter->insert('client', ['id' => 7]);
+$adapter->insert('client', ['id' => 8]);
 $adapter->insert('taxrate', ['id' => 1, 'name' => 'VAT', 'rate' => 19, 'clientid' => 7]);
 $adapter->insert('currency', ['id' => 1, 'code' => 'EUR', 'name' => 'Euro', 'symbol' => '€', 'clientid' => 7]);
 $adapter->insert('manufacturer', ['id' => 1, 'name' => 'Maker', 'clientid' => 7]);
@@ -48,7 +50,7 @@ function productSnapshot(): array
 {
 	global $adapter;
 	$result = [];
-	foreach(['item', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'slug', 'slugredirect', 'ebaylisting', 'itemvariantopt', 'salesorderpos'] as $table) $result[$table] = $adapter->fetchAll('SELECT * FROM '.$table.' ORDER BY id');
+	foreach(['item', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'slug', 'slugredirect', 'ebaylisting', 'itemvariantopt', 'salesorderpos', 'itemrelation'] as $table) $result[$table] = $adapter->fetchAll('SELECT * FROM '.$table.' ORDER BY id');
 	return $result;
 }
 function invalidProduct($model, string $csv, string $message, ?string $reason = null, bool $existing = false): void

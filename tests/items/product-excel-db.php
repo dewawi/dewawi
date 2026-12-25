@@ -139,7 +139,7 @@ checkImport($emptiedOf($preview['summary']) === ['removedAttributes' => 0, 'remo
 $replaced = $preview['fingerprint'];
 $before = productSnapshot(); $writes = $adapter->writes;
 $preview = $import->process($empty, $map, null, [], false, $emptyModes);
-checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'clear', 'options' => 'clear', 'images' => 'add', 'downloads' => 'add']
+checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'clear', 'options' => 'clear', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add']
 	&& $preview['summary']['removedAttributes'] === 1 && $preview['summary']['removedAttributeLists'] === 1 && $preview['summary']['removedOptions'] === 2 && $preview['summary']['removedOptionLists'] === 1, 'Emptying preview wrote data or miscounted: '.json_encode($preview['summary']));
 try { $import->process($empty, $map, $replaced, [], false, $emptyModes); throw new RuntimeException('Accepted a replace preview for emptying'); }
 catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before, 'Emptying without its own preview: '.$e->getMessage()); }
@@ -163,7 +163,7 @@ $preview = $import->process($partial, $map, null, [], false, $emptyModes);
 checkImport($preview['summary']['emptiedAttributesLists'] === 0 && $preview['summary']['emptiedOptionsLists'] === 1 && $preview['summary']['removedAttributes'] === 0 && $preview['summary']['removedOptions'] === 2, 'Listed attributes emptied: '.json_encode($emptiedOf($preview['summary'])));
 $import->process($partial, $map, $preview['fingerprint'], [], false, $emptyModes);
 checkImport(count($attributeDb->getPositions($id)) === 1 && count($optionDb->getPositions($id)) === 0, 'Partial emptying changed the listed attributes');
-checkImport(Items_Service_WorkbookImport::modes(['attributes' => 'clear', 'options' => 'bogus', 'images' => 'clear', 'downloads' => 'clear']) === ['attributes' => 'clear', 'options' => 'add', 'images' => 'add', 'downloads' => 'add'], 'Emptying accepted for media lists');
+checkImport(Items_Service_WorkbookImport::modes(['attributes' => 'clear', 'options' => 'bogus', 'images' => 'clear', 'downloads' => 'clear', 'relations' => 'clear']) === ['attributes' => 'clear', 'options' => 'add', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add'], 'Emptying accepted for media lists');
 $preview = $import->process($book, $mapping);
 $import->process($book, $mapping, $preview['fingerprint']);
 checkImport(count($optionDb->getPositions($id)) === 2 && count($attributeDb->getPositions($id)) === 1, 'Lists not restored after emptying');
@@ -262,7 +262,7 @@ foreach(['Xls', 'Xlsx'] as $format) for($combination = 1; $combination < 8; $com
 	$baseline = areaState($sku);
 	$present = array_keys(array_filter(['item' => $combination & 1, 'attribute' => $combination & 2, 'option' => $combination & 4]));
 	[$book, $map] = areaWorkbook($sku, $present, $format, 'B');
-	checkImport($map === array_map(static fn($type) => in_array($type, $present, true) ? $names[$type] : '', array_combine(array_keys($names), array_keys($names))), $format.' '.$combination.' mapping');
+	checkImport($map === array_map(static fn($type) => in_array($type, $present, true) ? $names[$type] : '', array_combine(array_keys($names), array_keys($names))) + ['relation' => ''], $format.' '.$combination.' mapping');
 	$before = productSnapshot(); $writes = $adapter->writes;
 	$preview = $import->process($book, $map);
 	checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['summary']['options'] === (in_array('option', $present, true) ? 2 : 0) && $preview['summary']['attributes'] === (in_array('attribute', $present, true) ? 1 : 0), $format.' '.$combination.' preview wrote data or counted absent areas');
@@ -748,7 +748,7 @@ $keptRows = $untouched();
 $before = productSnapshot(); $writes = $adapter->writes;
 $preview = $import->process($book, $map);
 $summary = $preview['summary'];
-checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'add', 'options' => 'add', 'images' => 'add', 'downloads' => 'add'], 'Add preview wrote data or chose another mode: '.json_encode($preview['modes']));
+checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'add', 'options' => 'add', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add'], 'Add preview wrote data or chose another mode: '.json_encode($preview['modes']));
 checkImport($summary['retainedAttributes'] === 2 + count($otherFormulas) && $summary['retainedAttributeLists'] === 2 && $summary['changedAttributes'] === 2 && $summary['removedAttributes'] === 0 && $summary['retainedOptions'] === 2 && $summary['retainedOptionLists'] === 1 && $summary['removedOptions'] === 0, 'Add preview counts: '.json_encode($summary));
 checkImport($preview['formulas'] === ['retained' => $otherFormulas, 'removed' => []] && $preview['retained'] === [['list' => 'attributes', 'sku' => 'MODE-1', 'titles' => ['Breite', 'Spannung']], ['list' => 'options', 'sku' => 'MODE-1', 'titles' => ['Pumpe', 'Tank']]], 'Add preview details: '.json_encode([$preview['formulas'], $preview['retained']]));
 checkImport($fields($preview['changes']['kept']) === ['catid' => 'Items (102)', 'description' => 'Text', 'manufacturerid' => 'Maker (1)'] && !$preview['changes']['count']['cleared'], 'Empty item cells not kept: '.json_encode($preview['changes']));
@@ -830,6 +830,92 @@ require __DIR__.'/option-catalog-db.php';
 if(!preg_match('/CREATE TABLE IF NOT EXISTS `permission` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8;/s', $schema, $match)) throw new RuntimeException('Missing schema for permission');
 $adapter->query($match[0]);
 $adapter->insert('permission', ['userid' => 11, 'items' => json_encode(['item' => ['view']]), 'clientid' => 7]);
+// The relations sheet: relations between items of the tenant by item number, written through Items_Service_ItemRelation
+// with the edit permission, inside the import transaction. User 11 may view and edit items from here on.
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 11');
+foreach(['REL-A' => 0, 'REL-B' => 0, 'REL-C' => 0, 'REL-E' => 0] as $sku => $parent) $adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => $sku, 'title' => $sku, 'parentid' => $parent, 'clientid' => 7]);
+$relId = static fn(string $sku): int => (int)$adapter->fetchOne('SELECT id FROM item WHERE sku = ? AND clientid = 7 AND deleted = 0', [$sku]);
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'REL-D', 'title' => 'Variant', 'parentid' => $relId('REL-A'), 'clientid' => 7]);
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'REL-X', 'title' => 'Foreign', 'clientid' => 8]);
+$relHeader = ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil', 'note', 'approved'];
+$relStored = static fn(): array => $adapter->fetchAll("SELECT i.sku, r.type, t.sku AS relatedsku, r.validfrom, r.validuntil, r.note, r.approved, r.ordering FROM itemrelation r JOIN item i ON i.id = r.itemid JOIN item t ON t.id = r.relateditemid WHERE r.clientid = 7 AND r.deleted = 0 ORDER BY i.sku, r.type, r.ordering, t.sku");
+$relSheet = static fn(array $rows, array $header = null, string $name = 'Beziehungen'): array => sheetWorkbook([$name => array_merge([$header ?? $relHeader], $rows)]);
+// Detection: by sheet name, or an unnamed sheet with the required columns; such a sheet is never taken as the item sheet.
+foreach(['Beziehungen', 'relations', 'Tabelle1'] as $name) {
+	[$book, $map] = $relSheet([['REL-A', 'accessory', 'REL-B']], null, $name);
+	checkImport($map['relation'] === $name && $map['item'] === '' && $book['areas']['relation']['state'] === 'detected', 'Relations sheet '.$name.' detected as '.json_encode($map));
+}
+[$book, $map] = $relSheet([['REL-A', 'Accessory', 'REL-B', '', '31.12.2027', ' Passt ', ''], ['REL-A', 'similar', 'REL-B', '2027-01-01', '', 'Ähnlich', ''], ['REL-A', 'successor', 'REL-C', '', '', '', '1']]);
+$before = productSnapshot(); $writes = $adapter->writes;
+$adapter->getProfiler()->setEnabled(true)->clear();
+$preview = $import->process($book, $map);
+$queries = array_map(static fn($query) => $query->getQuery(), $adapter->getProfiler()->getQueryProfiles() ?: []);
+$adapter->getProfiler()->setEnabled(false);
+$tenantLock = array_key_first(array_filter($queries, static fn($sql) => str_contains($sql, 'FROM client WHERE id = ? FOR UPDATE')));
+$itemLock = array_key_first(array_filter($queries, static fn($sql) => preg_match('/FROM `?item`? WHERE clientid = \? ORDER BY id FOR UPDATE/', $sql)));
+checkImport($tenantLock !== null && $itemLock !== null && $tenantLock < $itemLock, 'The import locks the items before the tenant row: '.json_encode([$tenantLock, $itemLock]));
+checkImport(!$preview['saved'] && productSnapshot() === $before && $adapter->writes === $writes, 'Relations preview wrote data');
+$relSummary = static fn(array $summary): array => array_intersect_key($summary, array_flip(['relations', 'relationLists', 'createdRelations', 'changedRelations', 'unchangedRelations', 'withdrawnApprovals', 'retainedRelations', 'removedRelations', 'removedConfirmedRelations']));
+checkImport($relSummary($preview['summary']) === ['relations' => 3, 'relationLists' => 1, 'createdRelations' => 3, 'changedRelations' => 0, 'unchangedRelations' => 0, 'withdrawnApprovals' => 0, 'retainedRelations' => 0, 'removedRelations' => 0, 'removedConfirmedRelations' => 0], 'Relations preview counts: '.json_encode($preview['summary']));
+// The confirmation is not imported: the new successor starts unconfirmed, which the preview names.
+checkImport(array_column($preview['notices']['notices'], 'reason') === ['relation_approval'] && $preview['notices']['notices'][0]['record'] === 4, 'Approval notice: '.json_encode($preview['notices']));
+$import->process($book, $map, $preview['fingerprint']);
+checkImport($relStored() === [
+	['sku' => 'REL-A', 'type' => 'accessory', 'relatedsku' => 'REL-B', 'validfrom' => null, 'validuntil' => '2027-12-31', 'note' => 'Passt', 'approved' => '0', 'ordering' => '0'],
+	['sku' => 'REL-A', 'type' => 'similar', 'relatedsku' => 'REL-B', 'validfrom' => '2027-01-01', 'validuntil' => null, 'note' => 'Ähnlich', 'approved' => '0', 'ordering' => '0'],
+	['sku' => 'REL-A', 'type' => 'successor', 'relatedsku' => 'REL-C', 'validfrom' => null, 'validuntil' => null, 'note' => '', 'approved' => '0', 'ordering' => '0']], 'Saved relations: '.json_encode($relStored()));
+// The same file again writes nothing.
+$writes = $adapter->writes;
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['unchangedRelations'] === 3 && !$preview['summary']['createdRelations'] && !$preview['summary']['changedRelations'] && $adapter->writes === $writes, 'Unchanged relations written: '.json_encode($preview['summary']));
+// A changed period withdraws a confirmation; a changed note keeps it. A missing column and an empty note keep the stored value.
+$successor = (int)$adapter->fetchOne("SELECT id FROM itemrelation WHERE type = 'successor' AND clientid = 7");
+$relations = new Items_Service_ItemRelation();
+$relations->confirm($successor, true);
+[$book, $map] = $relSheet([['REL-A', 'successor', 'REL-C', 'Neu', '1']], ['sku', 'type', 'relatedsku', 'note', 'approved']);
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['changedRelations'] === 1 && !$preview['summary']['withdrawnApprovals'] && !$preview['notices']['count'] && $relStored()[2]['approved'] === '1' && $relStored()[2]['note'] === 'Neu', 'Note change of a confirmed relation: '.json_encode([$preview['summary'], $relStored()[2]]));
+[$book, $map] = $relSheet([['REL-A', 'successor', 'REL-C', '2028-01-01', '', '', '1']]);
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['changedRelations'] === 1 && $preview['summary']['withdrawnApprovals'] === 1 && $preview['notices']['notices'][0]['context'] === ['approved' => '0'], 'Period change of a confirmed relation: '.json_encode([$preview['summary'], $preview['notices']]));
+checkImport($relStored()[2] === ['sku' => 'REL-A', 'type' => 'successor', 'relatedsku' => 'REL-C', 'validfrom' => '2028-01-01', 'validuntil' => null, 'note' => 'Neu', 'approved' => '0', 'ordering' => '0'], 'Withdrawn confirmation or kept note: '.json_encode($relStored()[2]));
+// The file order is the order per item and type; the stored order of the same relations writes nothing.
+[$book, $map] = $relSheet([['REL-A', 'accessory', 'REL-E'], ['REL-A', 'accessory', 'REL-B'], ['REL-A', 'accessory', 'REL-C']], ['sku', 'type', 'relatedsku']);
+$preview = sheetImport($book, $map);
+$accessories = array_values(array_filter($relStored(), static fn($row) => $row['type'] === 'accessory'));
+checkImport($preview['summary']['createdRelations'] === 2 && $preview['summary']['changedRelations'] === 1 && array_column($accessories, 'relatedsku') === ['REL-E', 'REL-B', 'REL-C'] && array_column($accessories, 'ordering') === ['0', '1', '2'], 'Relation order: '.json_encode([$preview['summary'], $accessories]));
+$writes = $adapter->writes;
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['unchangedRelations'] === 3 && $adapter->writes === $writes, 'Unchanged order written: '.json_encode($preview['summary']));
+// Replacing: the stored relations of the listed items the file does not list are removed, confirmed ones counted.
+$relations->confirm($successor, true);
+[$book, $map] = $relSheet([['REL-A', 'accessory', 'REL-E']], ['sku', 'type', 'relatedsku']);
+$preview = $import->process($book, $map);
+checkImport($preview['summary']['retainedRelations'] === 4 && !$preview['summary']['removedRelations'] && $preview['modes']['relations'] === 'add', 'Relations kept by add: '.json_encode($preview['summary']));
+$preview = $import->process($book, $map, null, [], false, ['relations' => 'replace']);
+checkImport($preview['summary']['removedRelations'] === 4 && $preview['summary']['removedRelationLists'] === 1 && $preview['summary']['removedConfirmedRelations'] === 1 && !$preview['summary']['retainedRelations'], 'Relations removed by replace: '.json_encode($preview['summary']));
+$import->process($book, $map, $preview['fingerprint'], [], false, ['relations' => 'replace']);
+checkImport(array_column($relStored(), 'relatedsku') === ['REL-E'] && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itemrelation WHERE clientid = 7 AND deleted = 1 AND approved = 0') === 4, 'Replaced relations: '.json_encode($relStored()));
+// Refusals are row errors before anything is written.
+$relations->add($relId('REL-A'), $relId('REL-C'), 'successor');
+$long = str_repeat('x', 256);
+[$book, $map] = $relSheet([['REL-A', 'friend', 'REL-B'], ['REL-A', 'accessory', 'REL-A'], ['REL-A', 'accessory', 'REL-NONE'], ['REL-X', 'accessory', 'REL-B'], ['REL-A', 'sparepart', 'REL-B', '2027-13-01'],
+	['REL-A', 'sparepart', 'REL-C', '2028-01-01', '2027-01-01'], ['REL-A', 'sparepart', 'REL-E', '', '', $long], ['REL-B', 'accessory', 'REL-C'], ['REL-B', 'accessory', 'REL-C'], ['REL-C', 'successor', 'REL-A'], ['REL-A', 'successor', 'REL-D'], ['REL-B', '', 'REL-C']]);
+checkImport(sheetReasons($book, $map) === ['type:relation_type', 'relatedsku:relation_self', 'relatedsku:reference_missing', 'sku:reference_missing', 'type:required', 'validfrom:relation_date', 'validuntil:relation_period', 'note:relation_note', 'relatedsku:relation_duplicate', 'relatedsku:relation_circle', 'relatedsku:relation_variant'], 'Relation refusals: '.json_encode(sheetReasons($book, $map)));
+// Relations of items new in the file are written with the created items.
+[$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title'], ['REL-NEW', 'Neu']], 'Beziehungen' => [['sku', 'type', 'relatedsku'], ['REL-A', 'accessory', 'REL-NEW'], ['REL-NEW', 'successor', 'REL-B']]]);
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['newItems'] === 1 && $preview['summary']['createdRelations'] === 2 && in_array(['sku' => 'REL-NEW', 'type' => 'successor', 'relatedsku' => 'REL-B', 'validfrom' => null, 'validuntil' => null, 'note' => '', 'approved' => '0', 'ordering' => '0'], $relStored(), true)
+	&& in_array('REL-NEW', array_column(array_filter($relStored(), static fn($row) => $row['sku'] === 'REL-A' && $row['type'] === 'accessory'), 'relatedsku'), true), 'Relations of a new item: '.json_encode($relStored()));
+// Without the edit permission nothing is written: the transaction of the confirmation is rolled back.
+$adapter->update('permission', ['items' => json_encode(['item' => ['view']])], 'userid = 11');
+[$book, $map] = $relSheet([['REL-B', 'accessory', 'REL-E']], ['sku', 'type', 'relatedsku']);
+$preview = $import->process($book, $map);
+$before = productSnapshot();
+try { $import->process($book, $map, $preview['fingerprint']); $refused = false; }
+catch(InvalidArgumentException $e) { $refused = $e->getMessage() === 'MESSAGES_ACCESS_DENIED'; }
+checkImport($refused && productSnapshot() === $before, 'Relations written without the edit permission');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 11');
 // Leave a small real upload fixture for the isolated HTTP/browser tests.
 excelFixture(dirname($socket).'/http-workbook.xlsx');
 // Optional-area, multi-sheet error and rounding uploads for the HTTP/browser tests (synthetic data only).
@@ -850,6 +936,8 @@ excelFixture(dirname($socket).'/http-rounding.xlsx', 'Xlsx', static function($bo
 excelFixture(dirname($socket).'/http-keep.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->setCellValue('C4', null); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // Header-only attribute and option sheets: the lists of the existing item may be emptied in the preview (L8).
 excelFixture(dirname($socket).'/http-empty.xlsx', 'Xlsx', static function($book) { $book->getSheet(1)->removeRow(2); $book->getSheet(2)->removeRow(2, 2); });
+// The item sheet and a relations sheet: one accessory and one successor of the existing item.
+excelFixture(dirname($socket).'/http-relations.xlsx', 'Xlsx', static function($book) { $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); $book->createSheet()->setTitle('Beziehungen')->fromArray([['sku', 'type', 'relatedsku', 'validfrom', 'validuntil', 'note', 'approved'], ['000123', 'accessory', 'REL-B', '', '', 'Passt', ''], ['000123', 'successor', 'REL-C', '', '', '', '1']], null, 'A1'); });
 // A price of 0 is a striking price change of the preview.
 excelFixture(dirname($socket).'/http-deviation.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'price'], null, 'A3')->fromArray(['000123', '0'], null, 'A4')->removeColumn('C', 4); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // The item is on the website of the CSV tests' shop; clearing its shop category takes its address off the website.

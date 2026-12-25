@@ -72,6 +72,9 @@ foreach($this->notices['notices'] as $notice) {
 	<?php foreach($groups['placeholder'] ?? [] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
 		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_PLACEHOLDER', [$group['placeholder'], $group['sheet'], $rows['text'].($rows['more'] ? ' …' : ''), implode(', ', array_slice(array_keys($group['identifiers']), 0, 10))])); ?></li>
 	<?php endforeach; ?>
+	<?php foreach($groups['relation_approval'] ?? [] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
+		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_RELATION_APPROVAL', [count($group['rows']), $group['sheet'], $rows['text'].($rows['more'] ? ' …' : '')])); ?></li>
+	<?php endforeach; ?>
 	<?php foreach($groups['option_included'] ?? [] as $group): $rows = Items_Service_ImportReport::ranges($group['rows']); ?>
 		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_OPTION_INCLUDED', [count($group['rows']), $group['sheet'], $rows['text'].($rows['more'] ? ' …' : '')])); ?>
 		<details><summary><?php echo $this->translate('ITEMS_EXCEL_OPTION_INCLUDED_DETAILS'); ?></summary>

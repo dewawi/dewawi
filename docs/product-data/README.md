@@ -102,10 +102,11 @@ fest. Schon in der Entwicklung umgesetzt:
 - Abweichungsmarke: Preise (`price`, `cost`, `specialprice`), die sich um mehr als 10 % ändern oder 0 werden, stehen
   in der Vorschau zuerst als *Auffällige Preisänderungen*; jede Preisänderung nennt ihre Abweichung in Prozent.
 - Prüfhinweise in der Artikelliste (Datenqualität, Stufe 1), siehe unten.
+- Blatt *Beziehungen* im Import, siehe unten.
 
 Noch offen:
 
-- Artikelbeziehungen als eigenes Blatt in Import und Export;
+- Artikelbeziehungen im Export (das Blatt *Beziehungen* liest der Import bereits);
 - Medien als eigene Liste und Zuordnung von Unterlagen der Dokumentenverwaltung (E);
 - weitere Prüfhinweise: Medien (Bild, Titel, doppelte Dateien), Merkmale und technische Freigabe; Unterlagen erst mit
   ihrer Zuordnung (E);
@@ -148,6 +149,28 @@ stimmen. Korrigiert wird wie bisher in der Artikelmaske, mit der Sammelbearbeitu
 Öffentlich heißt: im Shop freigegeben, Status *Aktiv* oder *Auslaufend* und einer Website zugeordnet. Dienstleistungen
 haben keine Gewichts-, Maß- und Herstellerprüfung. Die Zählung ist eine Abfrage für alle Regeln; bei etwa 13.000
 Artikeln dauert sie unter 0,1 s.
+
+### Beziehungen im Import
+
+Das Blatt *Beziehungen* (Excel-Blattname `Beziehungen` oder `relations`, in der ZIP-Datei `relations.csv`) legt
+Beziehungen zwischen Artikeln desselben Mandanten an oder ändert sie, wie die Artikelseite unter *Beziehungen*:
+
+- **Spalten:** `sku` (Artikel), `type` (`successor`, `replacement`, `alternative`, `accessory`, `sparepart`,
+  `compatible`, `similar`), `relatedsku` (Bezugsartikel), `validfrom` und `validuntil` (`JJJJ-MM-TT` oder `TT.MM.JJJJ`,
+  leer: unbegrenzt) und `note` (höchstens 255 Zeichen). Eine Beziehung ist erkannt an Artikel, Bezugsartikel und Typ.
+  Beide Artikel müssen im Mandanten bestehen oder in derselben Datei neu angelegt werden.
+- **Reihenfolge:** Die Zeilenfolge je Artikel und Typ ist die Reihenfolge auf Artikel- und Produktseite.
+- **Fehlende Werte:** Eine fehlende Spalte und eine leere Notiz behalten den gespeicherten Wert.
+- **Bestätigung:** Der Import bestätigt nie. Neue Beziehungen und solche mit geändertem Zeitraum sind unbestätigt;
+  Nachfolger, Ersatz und *kompatibel* gelten erst, wenn jemand sie auf der Artikelseite bestätigt. Eine geänderte Notiz
+  oder Reihenfolge behält die Bestätigung. Die Spalte `approved` des Exports liest der Import nicht; weicht sie ab,
+  nennt die Vorschau die Zeilen.
+- **Ergänzen oder ersetzen:** Wie bei Attributen ergänzt der Import. Mit *Ersetzen* entfernt er die nicht aufgeführten
+  Beziehungen jedes Artikels, der auf dem Blatt steht; die Vorschau zählt sie vorher, bestätigte eigens.
+- **Abgelehnt** wird die ganze Datei bei einer unbekannten Art, einer Beziehung eines Artikels zu sich selbst, einer
+  unbekannten oder mehrdeutigen Artikelnummer, einem ungültigen Datum oder Zeitraum, einer zu langen Notiz, einer
+  doppelten Zeile und einem Nachfolger, der eine Variante des Artikels ist oder einen Kreis schließt; die Vorschau nennt
+  Zeile und Grund.
 
 ### Empfehlung für die externe Katalogarbeit
 
@@ -386,7 +409,7 @@ nachgewiesen und hier nur verwiesen.
 | Feldänderung, Optionspreis | nur die geänderten Werte; Options-IDs bleiben | `product-roundtrip-db.php` |
 | Statuswechsel mit Auslaufdatum | genau ein Historieneintrag (Quelle `import`); Wiederholung schreibt nichts | `product-roundtrip-db.php`, `product-import-db.php` |
 | Marke/Baureihe | Statusvorlage und leere `brandid`/`seriesid`-Zellen lassen sie unverändert; Leeren mit Auswahl in der Vorschau entfernt die Zuordnung | `product-roundtrip-db.php` |
-| Medien und Beziehungen erhalten | Medien ohne Medienspalten unverändert; Zubehör als Option bleibt; Artikelbeziehungen sind noch nicht Teil des Imports (L2) | `product-roundtrip-db.php`, `product-import-db.php` |
+| Medien und Beziehungen erhalten | Medien ohne Medienspalten unverändert; Zubehör als Option bleibt; Artikelbeziehungen bleiben ohne Blatt *Beziehungen* unverändert | `product-roundtrip-db.php`, `product-import-db.php`, `product-excel-db.php` | `product-roundtrip-db.php`, `product-import-db.php` |
 | Datenbankexport `item` → Import | die CSV des Datenbankexports (BOM, Formelschutz, alle Spalten) importiert als unverändert | `product-roundtrip-db.php` |
 | Export eines fremden Mandanten | Prüfspalte `id` lehnt die ganze Datei ab | `product-roundtrip-db.php` |
 | Mandantenfremde Referenzen | fremde Marke, Kategorie, Hersteller abgelehnt; nichts gespeichert | `product-roundtrip-db.php`, `product-import-db.php`, `item-master-data-db.php` |
@@ -411,7 +434,7 @@ Aufwand in Personentagen (PT) inklusive Tests, grob. Die folgenden Lücken sind 
 
 | Nr | Lücke | Wirkung | Aufwand | Priorität | Abhängigkeit | Vorschlag |
 |---|---|---|---|---|---|---|
-| L2 | Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil) | ausgelaufene Artikel ohne Verweis auf Nachfolger | 2–3 PT | hoch | ART (`itemrelation` seit 1.3.0, ohne Schema) | Blatt `relations` ([Vorschlag](templates/proposal/relations.csv)), Liste je `sku` und Art ersetzen; Ersatz nur nach Freigabe durch eine Person, „ähnlich“ nie importieren |
+| L2 | Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil, kompatibel, ähnlich) | ausgelaufene Artikel ohne Verweis auf Nachfolger | 2–3 PT | hoch | ART (`itemrelation` seit 1.3.0, ohne Schema) | Import umgesetzt: Blatt *Beziehungen* ([Vorlage](templates/relations.csv)), ergänzen oder je Artikel ersetzen, nie bestätigen; Export folgt. Automatische Vorschläge „ähnlich“ werden nie gespeichert |
 | L4 | Medien nur als nummerierte Spalten; eine leere `imageurl`-Zelle leert die Bildliste | Datenverlust bei unvollständigen Dateien | 2 PT | mittel | DAT, Entscheidung (Koordination) | eigene Liste `media` ([Vorschlag](templates/proposal/media.csv)); leere Zelle ohne Wirkung, Leeren nur ausdrücklich |
 | L6 | Unterlagen (Datenblatt, Anleitung …) nicht zuordenbar | Dokumente nur von Hand je Artikel | 2–3 PT | mittel | DAT | Liste `documents` ([Vorschlag](templates/proposal/documents.csv)) ordnet vorhandene Unterlagen zu; nie öffentliche URLs, Dateien nie aus dem Import |
 | L9 | Vorschau zeigt Slug- und Weiterleitungsänderungen nicht | Shop-Adresse ändert sich unerwartet | 1 PT | niedrig | SHOP | Änderung der Shopkategorie in der Vorschau mit alter und neuer Adresse |

@@ -61,8 +61,10 @@ $sheets = [
 		'columns' => Items_Service_ProductProfiles::columns('attributes', array_keys($tables['item']))],
 	'options' => ['table' => 'itemopt', 'title' => ['de' => 'Optionen', 'en' => 'Options'], 'key' => 'parentsku', 'operation' => 'add_list',
 		'columns' => Items_Service_ProductProfiles::columns('options', array_keys($tables['item']))],
+	'relations' => ['table' => 'itemrelation', 'title' => ['de' => 'Beziehungen', 'en' => 'Relations'], 'key' => 'sku, relatedsku, type', 'operation' => 'relation_list',
+		'columns' => Items_Service_ProductProfiles::columns('relations', array_keys($tables['item']))],
 ];
-$sheetKeys = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option'];
+$sheetKeys = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option', 'relations' => 'relation'];
 
 $field = static function(string $sheet, string $name) use ($tables, $sheets, $sheetKeys, $notes, $label, $examples): array {
 	$table = $sheets[$sheet]['table'];
@@ -92,6 +94,8 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 	if($name === 'priceruleaction') $values = Items_Service_CsvImport::PRICE_RULE_ACTIONS;
 	if($name === 'deliverymode') $values = Items_Service_OptionRules::DELIVERY;
 	if($name === 'dewawidiscount') $type = 'decimal';
+	if($sheet === 'relations' && $name === 'type') $values = Items_Service_ItemRelation::TYPES;
+	if($sheet === 'relations' && in_array($name, ['sku', 'relatedsku'], true)) $reference = 'item.sku';
 	$entry += ['type' => $type, 'length' => $type === 'text' && $column ? $column['length'] : null, 'scale' => $column['scale'] ?? null, 'values' => $values, 'reference' => $reference];
 	// Required columns of a sheet; a new item also needs a title.
 	$required = in_array($name, Items_Service_ExcelImport::REQUIRED[$sheetKeys[$sheet]], true);
@@ -107,7 +111,8 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 		$key === 'items.id' => 'no_check',
 		$pattern && str_ends_with($name, 'url') => 'clears_list',
 		$pattern && str_ends_with($name, 'ordering') => 'default',
-		$name === 'dewawidiscount' || $name === 'ebayuserid' => 'ignored',
+		$name === 'dewawidiscount' || $name === 'ebayuserid' || $key === 'relations.approved' => 'ignored',
+		$key === 'relations.note' => 'keeps',
 		$key === 'items.title' => 'keeps_required_new',
 		$sheet === 'items' && !in_array($name, Items_Model_DbTable_Item::EBAY_LISTING, true) => Items_Service_WorkbookImport::clearable($field, ['nullable' => $tables['item'][$field]['nullable'] ?? false, 'text' => in_array($tables['item'][$field]['sql'] ?? '', ['char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext'], true)]) ? 'keeps_unless_chosen' : 'keeps',
 		$sheet === 'items' && $reference !== null && ($column['nullable'] ?? true) => 'clears_reference',
@@ -135,7 +140,7 @@ $reference = ['format' => FORMAT, 'version' => FORMAT_VERSION,
 		'date' => 'YYYY-MM-DD',
 		'boolean' => '0 or 1',
 		'empty' => ['clears_text' => 'stores an empty text', 'clears_null' => 'removes the value', 'clears_reference' => 'removes the assignment', 'clears_list' => 'adds no entry; when replacing the list is chosen, it becomes the filled entries, so a row with every such cell empty clears the list (files stay)', 'default' => 'uses the default (position in the file)', 'error' => 'rejected', 'keeps' => 'keeps the stored value; a new item gets the default', 'keeps_required_new' => 'keeps the stored value; rejected for a new item', 'keeps_unless_chosen' => 'keeps the stored value unless clearing the field is chosen in the preview; a new item gets the default', 'no_check' => 'no check', 'ignored' => 'no effect'],
-		'operations' => ['upsert' => 'an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted', 'add_list' => 'every item named in the file gets the listed entries, added or updated by their key (attributes: group and title, FORM_CALC: title; options: group and SKU, else group and title; images and downloads: the file); columns the sheet does not contain keep the stored values; a changed attribute value is a new row in the place of the stored one, which stays as history; stored entries the file does not list are kept', 'replace_list' => 'chosen per list in the preview: every item named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list'],
+		'operations' => ['upsert' => 'an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted', 'add_list' => 'every item named in the file gets the listed entries, added or updated by their key (attributes: group and title, FORM_CALC: title; options: group and SKU, else group and title; images and downloads: the file); columns the sheet does not contain keep the stored values; a changed attribute value is a new row in the place of the stored one, which stays as history; stored entries the file does not list are kept', 'relation_list' => 'every item named in the file gets the listed relations by item, related item and type; the row order per item and type is their order; a missing column or an empty note keeps the stored value, an empty date means no limit; the import never confirms: a new relation and one with a changed period are unconfirmed; stored relations the file does not list are kept, or removed when replacing is chosen in the preview', 'replace_list' => 'chosen per list in the preview: every item named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list'],
 		'repeat' => 'importing an unchanged file again writes nothing',
 	],
 	'excluded' => ['fields' => Items_Model_DbTable_Item::IMPORT_EXCLUDED, 'rule' => 'item columns that an import never writes; a file column of this name is rejected or ignored, the id column only checks the item (see items.id)'],
@@ -171,7 +176,7 @@ $md = "# Feldreferenz Produktdaten\n\nErzeugt aus den Felddefinitionen des Codes
 	."Nie importiert: ".implode(', ', array_map(static fn($name) => '`'.$name.'`', Items_Model_DbTable_Item::IMPORT_EXCLUDED))." (Spalte `id` nur als Prüfspalte).\n";
 foreach($reference['sheets'] as $sheet => $definition) {
 	$md .= "\n## ".$definition['title']['de']." (`".$sheet."`)\n\nSchlüssel `".$definition['key']."`; "
-		.($definition['operation'] === 'upsert' ? 'vorhandene Datensätze werden aktualisiert, unbekannte angelegt, fehlende nie gelöscht.' : 'jeder genannte Artikel erhält die aufgeführten Einträge, ergänzt oder aktualisiert nach ihrem Schlüssel; nicht aufgeführte Einträge bleiben, Spalten, die das Blatt nicht enthält, behalten die gespeicherten Werte. Ist in der Vorschau „Ersetzen“ gewählt, erhält er genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.')."\n\n"
+		.match($definition['operation']) { 'upsert' => 'vorhandene Datensätze werden aktualisiert, unbekannte angelegt, fehlende nie gelöscht.', 'relation_list' => 'jeder genannte Artikel erhält die aufgeführten Beziehungen, erkannt an Artikel, Bezugsartikel und Typ; die Reihenfolge der Zeilen je Artikel und Typ ist ihre Reihenfolge. Eine fehlende Spalte und eine leere Notiz behalten den gespeicherten Wert, ein leeres Datum bedeutet unbegrenzt. Der Import bestätigt nie: Neue Beziehungen und solche mit geändertem Zeitraum sind unbestätigt. Nicht aufgeführte Beziehungen bleiben; ist in der Vorschau „Ersetzen“ gewählt, werden sie entfernt.', default => 'jeder genannte Artikel erhält die aufgeführten Einträge, ergänzt oder aktualisiert nach ihrem Schlüssel; nicht aufgeführte Einträge bleiben, Spalten, die das Blatt nicht enthält, behalten die gespeicherten Werte. Ist in der Vorschau „Ersetzen“ gewählt, erhält er genau die aufgeführte Liste; nicht aufgeführte Einträge werden historisiert.' }."\n\n"
 		."| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |\n|---|---|---|---|---|---|---|---|---|\n";
 	foreach($definition['fields'] as $entry) {
 		$typeText = $entry['type'].($entry['length'] ? ' ('.$entry['length'].')' : '').($entry['scale'] ? ' ('.$entry['scale'].' Stellen)' : '');
@@ -197,7 +202,7 @@ $csv = static function(array $header, array $rows): string {
 };
 $status = ['sku', 'lifecycle'];
 $statusDate = $reference['profiles']['status']['items'];
-$templates = ['items' => $templateColumns('items'), 'attributes' => $templateColumns('attributes'), 'options' => $templateColumns('options')];
+$templates = ['items' => $templateColumns('items'), 'attributes' => $templateColumns('attributes'), 'options' => $templateColumns('options'), 'relations' => $templateColumns('relations')];
 foreach($templates as $sheet => $columns) {
 	$files['templates/'.$sheet.'.csv'] = $csv($columns, []);
 	$files['templates/examples/'.$sheet.'.csv'] = $csv($columns, $examples[$sheet]);
