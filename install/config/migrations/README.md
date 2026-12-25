@@ -243,6 +243,19 @@ page. It contains:
   period (`validfrom`, `validuntil`) and a note. One row per tenant, item, related item and type; a
   removed relation keeps its row with `deleted` = 1. It changes no data and usually runs on the update page.
 
+The 1.3.0 → 1.3.1 transition is in development (no snapshot or bundle before its release). It
+contains:
+
+- `001` adds `item.generation`, the generation of an item as entered text (NULL for every existing
+  item), and creates the empty table `itemalias` for former or other designations of an item of one
+  tenant: a former number (`sku`), manufacturer number (`manufacturersku`), GTIN (`gtin`) or model
+  name (`model`), each with an optional period (`validfrom`, `validuntil`) and source. They serve
+  search and import matching only: nothing is renumbered or merged, and stored documents keep their
+  numbers. The same value may name several items; the application then refuses to match instead of
+  choosing one. A removed alias keeps its row with `deleted` = 1, and the foreign key on the item of
+  the same tenant prevents an item with aliases from being removed from the database. It changes no
+  data and usually runs on the update page.
+
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).
 Fresh installations from release sources register these migrations as contained through the verified

@@ -86,6 +86,10 @@ foreach ([7 => 'Own', 9 => 'Foreign'] as $tenant => $name) {
 	insert($pdo, 'itemlifecyclelog', ['clientid' => $tenant, 'itemid' => $tenant, 'previous' => 'active', 'lifecycle' => 'phasing_out', 'source' => 'ui', 'created' => '2026-12-22 10:00:00', 'createdby' => 42]);
 	// Item relations since 1.3.0.
 	insert($pdo, 'itemrelation', ['clientid' => $tenant, 'itemid' => $tenant, 'relateditemid' => $tenant + 1, 'type' => 'successor', 'note' => "$name relation", 'created' => '2026-12-24 10:00:00', 'createdby' => 42]);
+	// Former designations of items since 1.3.1; the fixture holds no items, so their foreign key is not checked here.
+	$pdo->exec('SET FOREIGN_KEY_CHECKS=0');
+	insert($pdo, 'itemalias', ['clientid' => $tenant, 'itemid' => $tenant, 'type' => 'sku', 'value' => "$name alias", 'source' => 'Preisliste 2025', 'created' => '2026-12-25 10:00:00', 'createdby' => 42]);
+	$pdo->exec('SET FOREIGN_KEY_CHECKS=1');
 }
 insert($pdo, 'brand', ['clientid' => 7, 'name' => '=Marke', 'deleted' => 1]);
 
@@ -98,8 +102,8 @@ Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0]);
 $legacy = shell_exec('git -C ' . escapeshellarg($root) . ' show ff2fd139:application/modules/admin/controllers/ExportController.php');
 check(is_string($legacy) && str_contains($legacy, 'fetchAll($select)'), 'Legacy export reference unavailable');
 // Tables exported since then are written by the previous code in the same formats, as their reference.
-$legacy = str_replace(["'bankaccount', 'campaign',", "'itematrset', 'itemlist',", "'itemoptset', 'manufacturer',"], ["'bankaccount', 'brand', 'campaign',", "'itematrset', 'itemlifecyclelog', 'itemlist',", "'itemoptset', 'itemrelation', 'manufacturer',"], $legacy, $added);
-check($added === 3, 'Tables of the legacy export reference not extended');
+$legacy = str_replace(["'bankaccount', 'campaign',", "'item', 'itematr',", "'itematrset', 'itemlist',", "'itemoptset', 'manufacturer',"], ["'bankaccount', 'brand', 'campaign',", "'item', 'itemalias', 'itematr',", "'itematrset', 'itemlifecyclelog', 'itemlist',", "'itemoptset', 'itemrelation', 'manufacturer',"], $legacy, $added);
+check($added === 4, 'Tables of the legacy export reference not extended');
 eval('?>' . str_replace('class Admin_ExportController extends', 'class LegacyExportController extends', $legacy));
 final class LegacyFixture extends LegacyExportController
 {
@@ -118,7 +122,7 @@ final class ExportFixture extends Admin_ExportController
 $request = fn() => new Zend_Controller_Request_Http('https://erp.example.invalid/admin/export/export');
 $controller = new ExportFixture($request(), new Zend_Controller_Response_Http());
 $tables = $controller->tables();
-check(in_array('emailmessage', $tables, true) && in_array('increment', $tables, true) && in_array('brand', $tables, true) && in_array('itemlifecyclelog', $tables, true) && in_array('itemrelation', $tables, true) && !in_array('user', $tables, true) && count($tables) > 60, 'Exported tables changed: ' . implode(', ', $tables));
+check(in_array('emailmessage', $tables, true) && in_array('increment', $tables, true) && in_array('brand', $tables, true) && in_array('itemlifecyclelog', $tables, true) && in_array('itemrelation', $tables, true) && in_array('itemalias', $tables, true) && !in_array('user', $tables, true) && count($tables) > 60, 'Exported tables changed: ' . implode(', ', $tables));
 
 function entries(string $path): array
 {
@@ -181,7 +185,7 @@ $legacyCsv = $reference['csv'];
 foreach ($tables as $table) $reference['csv']["export_$table.csv"] = csv($db->fetchAll($controller->select($table)));
 check(array_keys($reference['csv']) === array_keys($legacyCsv), 'CSV reference entries differ from the previous export');
 // Brands and status history only of the own tenant; deleted brands as stored, like every other table.
-foreach (['csv', 'sql'] as $type) foreach (['brand' => ['Own brand', 'brand;'], 'itemlifecyclelog' => ['phasing_out', 'phasing_out'], 'itemrelation' => ['Own relation', 'Own relation']] as $table => [$own, $count]) {
+foreach (['csv', 'sql'] as $type) foreach (['brand' => ['Own brand', 'brand;'], 'itemlifecyclelog' => ['phasing_out', 'phasing_out'], 'itemrelation' => ['Own relation', 'Own relation'], 'itemalias' => ['Own alias', 'Own alias']] as $table => [$own, $count]) {
 	$content = $reference[$type]["export_$table.$type"] ?? '';
 	check(str_contains($content, $own) && substr_count($content, $count) === 1 && !str_contains($content, 'Foreign'), "Export of $table ($type) wrong: $content");
 }
@@ -194,7 +198,7 @@ foreach ($legacyCsv as $name => $content) if (!in_array($name, ['export_emailmes
 $directory = BASE_PATH . '/files/export/7/0/7/';
 mkdir($directory, 0755, true);
 $export = $controller->export($directory);
-$expectedRows = (int)$pdo->query("SELECT (SELECT COUNT(*) FROM emailmessage WHERE clientid = 7 AND COALESCE(module, '') <> 'mail') + 10")->fetchColumn(); // and one contact, shop, e-mail address, feedback, order and increment, two brands, one status change and one relation
+$expectedRows = (int)$pdo->query("SELECT (SELECT COUNT(*) FROM emailmessage WHERE clientid = 7 AND COALESCE(module, '') <> 'mail') + 11")->fetchColumn(); // and one contact, shop, e-mail address, feedback, order and increment, two brands, one status change, one relation and one alias
 foreach (['csv', 'sql'] as $type) {
 	$id = $export->start($type, $tables);
 	$saved = null;
@@ -431,7 +435,7 @@ foreach (['csv', 'sql'] as $type) {
 		$new = array_values(array_diff($selected($table, $type), $before));
 		check($result['status'] === 'done' && count($new) === 1 && preg_match('/^export-\d{8}-\d{6}(?:-\d+)?-' . $table . '-' . $type . '\.zip$/D', $result['file']) && $new[0] === $directory . $result['file'], "$type export of $table has the wrong name: " . json_encode($result['file'] ?? $result));
 		check(entries($new[0]) === ["export_$table.$type" => $reference[$type]["export_$table.$type"]], "$type export of $table differs from that table of the full export");
-		if ($table === 'emailmessage') check($steps > 5 && $result['rows'] === $expectedRows - 10, "$type export of $table did not go through several steps: $steps");
+		if ($table === 'emailmessage') check($steps > 5 && $result['rows'] === $expectedRows - 11, "$type export of $table did not go through several steps: $steps");
 	}
 }
 // Only a table of the export, given alone, can be selected; a changed state with another table publishes nothing.

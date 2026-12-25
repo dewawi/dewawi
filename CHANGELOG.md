@@ -3,8 +3,8 @@
 ## Unreleased
 
 Entwicklung für **1.3.1** auf der gemeinsamen Linie: Fehlerbehebungen, Optimierungen, Verbesserungen und
-neue Funktionen seit 1.3.0. Noch nicht veröffentlicht; ein neuer Migrationsübergang entsteht erst mit der
-ersten Migration.
+neue Funktionen seit 1.3.0. Noch nicht veröffentlicht; der Migrationsübergang `1.3.0-1.3.1` ist mit seiner
+ersten Migration eröffnet.
 
 ### Neue Funktionen
 
@@ -146,6 +146,18 @@ ersten Migration.
 
 - Shop: Ein Slider-Bild verlinkt nur noch auf relative Ziele und Adressen mit http, https, mailto oder tel. Ein
   anderes gespeichertes Ziel, etwa `javascript:`, zeigt das Bild ohne Link; das gilt auch für vorhandene Slides.
+
+### Datenbank und Migrationen
+
+Eine Migration im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+`structure.sql` enthält für Neuinstallationen denselben Endstand.
+
+| Migration | Inhalt | Datenänderung |
+| --- | --- | --- |
+| 001 | `item.generation` (Generation eines Artikels als Text) und neue Tabelle `itemalias` (frühere oder weitere Artikel- und Herstellernummern, GTIN und Modellnamen eines Artikels für Suche und Import, mit Gültigkeit und Quelle) | keine; die Spalte ist leer, die Tabelle ist leer |
+
+- Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
+  läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
 
 ## 1.3.0 – 25.12.2026
 

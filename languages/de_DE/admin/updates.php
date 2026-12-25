@@ -54,6 +54,7 @@
     'UPDATES_MIGRATION_MAIL_SERVER_DELETED' => 'E-Mail: in anderen Programmen zum Löschen markierte Nachrichten erkennen',
     'UPDATES_MIGRATION_ITEM_ARCHIVE_PAGE' => 'Artikel: Archivseite im Shop für nicht mehr lieferbare Produkte',
     'UPDATES_MIGRATION_ITEM_RELATIONS' => 'Artikel: Nachfolger, Ersatz, Alternativen, Zubehör und Ersatzteile',
+    'UPDATES_MIGRATION_ITEM_ALIASES' => 'Artikel: Generation und frühere Bezeichnungen für Suche und Import',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

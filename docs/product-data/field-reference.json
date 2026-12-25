@@ -1786,6 +1786,33 @@
                     "notes": "1 = ein ausgelaufener oder archivierter Artikel mit Shopfreigabe zeigt seine Archivseite (ohne Preis und Warenkorb). Die Vorschau nennt jede Änderung der Sichtbarkeit."
                 },
                 {
+                    "name": "generation",
+                    "label": {
+                        "de": "Generation",
+                        "en": "Generation"
+                    },
+                    "type": "text",
+                    "length": 64,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Generation oder Modellstand als freier Text, höchstens 64 Zeichen, etwa G2; leer = unbekannt. Ändert weder Artikelnummer noch Baureihe."
+                },
+                {
                     "name": "manufacturer",
                     "label": {
                         "de": "Hersteller (Name)",
@@ -3511,6 +3538,7 @@
                 "brandid",
                 "seriesid",
                 "archivepublic",
+                "generation",
                 "image{n}url",
                 "image{n}title",
                 "image{n}ordering",

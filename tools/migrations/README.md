@@ -379,13 +379,13 @@ transition `1.2.1` → `1.2.2` was released with 1.2.2 (migrations 001–004), w
 snapshot reference and label ([release notes](../../docs/release-1.2.2.md)). The transition
 `1.2.2` → `1.3.0` was released with 1.3.0 (migrations 001–004); its tag carries the snapshot
 reference and label, and the consolidated update `update-1.2.2-1.3.0.sql` was published with it
-([release notes](../../docs/release-1.3.0.md)). The next transition starts from `1.3.0` with its
-own migration 001 once a migration is needed; further migrations are appended in the order of the
-reservation list, never as empty or placeholder steps. The release snapshot of a transition is
+([release notes](../../docs/release-1.3.0.md)). The open development transition `1.3.0` →
+`1.3.1` starts with migration 001 (`001-item-aliases.sql`); further migrations are appended in the
+order of the reservation list, never as empty or placeholder steps. The release snapshot of a transition is
 generated in the approved release task; installations of the previous release then plan only the
 new migrations.
 
-A **release without SQL changes** (for example a later 1.3.1) needs nothing of
+A **release without SQL changes** (for example a later 1.3.2) needs nothing of
 this: no transition, migration, catalog entry or snapshot. The code label in
 `configs/version.php` is not stored in the database and decides no migration; only the
 history does. Installations of the previous release therefore find nothing pending,
