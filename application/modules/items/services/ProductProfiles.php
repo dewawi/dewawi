@@ -29,6 +29,7 @@ class Items_Service_ProductProfiles
 		'items' => ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'],
 		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'],
 		'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
+		'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil'],
 	];
 
 	// The common columns of the templates, with names instead of IDs.
@@ -89,7 +90,8 @@ class Items_Service_ProductProfiles
 	public static function sheets(string $profile): array
 	{
 		return match($profile) {
-			'full', 'ai', 'general', 'prices' => ['items', 'attributes', 'options'],
+			'full', 'ai', 'general' => array_keys(self::SHEETS),
+			'prices' => ['items', 'attributes', 'options'],
 			'technical' => ['items', 'attributes'],
 			'text', 'status' => ['items'],
 			default => throw new InvalidArgumentException('Unknown product data profile'),

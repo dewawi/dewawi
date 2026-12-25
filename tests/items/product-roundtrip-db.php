@@ -62,7 +62,7 @@ function roundtripState(int $tenant): array
 {
 	global $adapter;
 	$state = [];
-	foreach(['item', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'itemlifecyclelog', 'slug', 'slugredirect'] as $table) $state[$table] = $adapter->fetchAll('SELECT * FROM '.$table.' WHERE clientid = ? ORDER BY id', [$tenant]);
+	foreach(['item', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'itemlifecyclelog', 'slug', 'slugredirect', 'itemrelation'] as $table) $state[$table] = $adapter->fetchAll('SELECT * FROM '.$table.' WHERE clientid = ? ORDER BY id', [$tenant]);
 	return $state;
 }
 

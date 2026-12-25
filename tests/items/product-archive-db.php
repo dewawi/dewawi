@@ -144,7 +144,7 @@ checkImport(reset($plain['sheets'])['rows'][0]['description'] === "'=1" && empty
 // Refused archives: the reason and the entry concerned, before any CSV is read and without a write.
 [, $path] = exportFile($tenant, 'full', 'csv');
 $entries = archiveEntries($path);
-checkImport(array_keys($entries) === ['items.csv', 'attributes.csv', 'options.csv', 'manifest.json'], 'Export archive entries differ: '.json_encode(array_keys($entries)));
+checkImport(array_keys($entries) === ['items.csv', 'attributes.csv', 'options.csv', 'relations.csv', 'manifest.json'], 'Export archive entries differ: '.json_encode(array_keys($entries)));
 file_put_contents($work.'/plain.zip', "PK\x03\x04 no archive");
 archiveRefused($tenant, $work.'/plain.zip', ['file'], 'not an archive');
 archiveRefused($tenant, archiveWrite(['manifest.json' => $entries['manifest.json']]), ['count'], 'manifest alone');

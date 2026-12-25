@@ -254,6 +254,22 @@ class Items_Service_ProductExport
 			}
 			return;
 		}
+		if($sheet === 'relations') {
+			// Relations to removed or foreign items stay out, as on the item page; expired ones belong to the round trip. The AI
+			// export leaves out relations that need a confirmation and have none, so that no unconfirmed compatibility, successor
+			// or replacement reads as one. Each item's relations follow in type order and in the order of the item page, which
+			// the import keeps when the file lists them so.
+			$entries = [];
+			foreach($this->adapter->fetchAll('SELECT r.itemid, r.type, t.sku AS relatedsku, r.validfrom, r.validuntil, r.note, r.approved FROM itemrelation r JOIN item t ON t.id = r.relateditemid AND t.clientid = r.clientid AND t.deleted = 0'
+				.' WHERE r.clientid = ? AND r.deleted = 0 AND r.itemid IN ('.$in.')'.($plan['profile'] === 'ai' ? $this->adapter->quoteInto(' AND (r.type NOT IN (?) OR r.approved = 1)', Items_Service_ItemRelation::CONFIRMED) : '')
+				.' ORDER BY r.itemid, '.$this->adapter->quoteInto('FIELD(r.type, ?)', Items_Service_ItemRelation::TYPES).', r.ordering, t.sku, r.id', [$this->clientId]) as $entry) $entries[$entry['itemid']][] = $entry;
+			// The import finds both items by SKU, so a relation of an item without one cannot be written back.
+			foreach($ids as $id) foreach(isset($items[$id]) && (string)$items[$id]['sku'] !== '' ? $entries[$id] ?? [] : [] as $entry) {
+				if((string)$entry['relatedsku'] === '') continue;
+				yield $id => array_map(static fn($column) => $column === 'sku' ? $items[$id]['sku'] : $entry[$column], $columns);
+			}
+			return;
+		}
 		[$table, $sets, $setField, $key] = $sheet === 'attributes' ? ['itematr', 'itematrset', 'atrsetid', 'sku'] : ['itemopt', 'itemoptset', 'optsetid', 'parentsku'];
 		// Groups in their order, the entries of each group in theirs; the import numbers both again in file order.
 		$entries = [];

@@ -3809,6 +3809,15 @@
                 "includes",
                 "excludes",
                 "requires"
+            ],
+            "relations": [
+                "sku",
+                "type",
+                "relatedsku",
+                "validfrom",
+                "validuntil",
+                "note",
+                "approved"
             ]
         },
         "ai": {
@@ -3907,6 +3916,13 @@
                 "includes",
                 "excludes",
                 "requires"
+            ],
+            "relations": [
+                "sku",
+                "type",
+                "relatedsku",
+                "validfrom",
+                "validuntil"
             ]
         },
         "general": {
@@ -3958,6 +3974,14 @@
                 "includes",
                 "excludes",
                 "requires"
+            ],
+            "relations": [
+                "sku",
+                "type",
+                "relatedsku",
+                "validfrom",
+                "validuntil",
+                "note"
             ]
         },
         "technical": {

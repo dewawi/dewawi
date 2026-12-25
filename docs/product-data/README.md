@@ -102,11 +102,10 @@ fest. Schon in der Entwicklung umgesetzt:
 - Abweichungsmarke: Preise (`price`, `cost`, `specialprice`), die sich um mehr als 10 % ändern oder 0 werden, stehen
   in der Vorschau zuerst als *Auffällige Preisänderungen*; jede Preisänderung nennt ihre Abweichung in Prozent.
 - Prüfhinweise in der Artikelliste (Datenqualität, Stufe 1), siehe unten.
-- Blatt *Beziehungen* im Import, siehe unten.
+- Blatt *Beziehungen* im Import, siehe unten, und im Export.
 
 Noch offen:
 
-- Artikelbeziehungen im Export (das Blatt *Beziehungen* liest der Import bereits);
 - Medien als eigene Liste und Zuordnung von Unterlagen der Dokumentenverwaltung (E);
 - weitere Prüfhinweise: Medien (Bild, Titel, doppelte Dateien), Merkmale und technische Freigabe; Unterlagen erst mit
   ihrer Zuordnung (E);
@@ -434,7 +433,7 @@ Aufwand in Personentagen (PT) inklusive Tests, grob. Die folgenden Lücken sind 
 
 | Nr | Lücke | Wirkung | Aufwand | Priorität | Abhängigkeit | Vorschlag |
 |---|---|---|---|---|---|---|
-| L2 | Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil, kompatibel, ähnlich) | ausgelaufene Artikel ohne Verweis auf Nachfolger | 2–3 PT | hoch | ART (`itemrelation` seit 1.3.0, ohne Schema) | Import umgesetzt: Blatt *Beziehungen* ([Vorlage](templates/relations.csv)), ergänzen oder je Artikel ersetzen, nie bestätigen; Export folgt. Automatische Vorschläge „ähnlich“ werden nie gespeichert |
+| L2 | Artikelbeziehungen (Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil, kompatibel, ähnlich) | ausgelaufene Artikel ohne Verweis auf Nachfolger | 2–3 PT | hoch | ART (`itemrelation` seit 1.3.0, ohne Schema) | Import und Export umgesetzt: Blatt *Beziehungen* ([Vorlage](templates/relations.csv)), ergänzen oder je Artikel ersetzen, nie bestätigen. Automatische Vorschläge „ähnlich“ werden nie gespeichert |
 | L4 | Medien nur als nummerierte Spalten; eine leere `imageurl`-Zelle leert die Bildliste | Datenverlust bei unvollständigen Dateien | 2 PT | mittel | DAT, Entscheidung (Koordination) | eigene Liste `media` ([Vorschlag](templates/proposal/media.csv)); leere Zelle ohne Wirkung, Leeren nur ausdrücklich |
 | L6 | Unterlagen (Datenblatt, Anleitung …) nicht zuordenbar | Dokumente nur von Hand je Artikel | 2–3 PT | mittel | DAT | Liste `documents` ([Vorschlag](templates/proposal/documents.csv)) ordnet vorhandene Unterlagen zu; nie öffentliche URLs, Dateien nie aus dem Import |
 | L9 | Vorschau zeigt Slug- und Weiterleitungsänderungen nicht | Shop-Adresse ändert sich unerwartet | 1 PT | niedrig | SHOP | Änderung der Shopkategorie in der Vorschau mit alter und neuer Adresse |
@@ -449,11 +448,11 @@ Aufwand in Personentagen (PT) inklusive Tests, grob. Die folgenden Lücken sind 
 Die Excel-Importseite exportiert alle Artikel oder eine Kategorie samt Unterkategorien, Varianten als eigene Zeilen
 nach ihrem Artikel, in einem der Profile von `Items_Service_ProductProfiles`:
 
-- als Excel-Arbeitsmappe mit den Blättern der Vorlage (`Artikel`, `Attribute`, `Optionen`), reinen Textzellen und der
+- als Excel-Arbeitsmappe mit den Blättern der Vorlage (`Artikel`, `Attribute`, `Optionen`, `Beziehungen`), reinen Textzellen und der
   Kennung in der Dokumenteigenschaft `dewawi-product-data`,
 - als CSV-Dateien mit `manifest.json`, deren führender Apostroph umkehrbar ist (`DEEC_List::restoreFormula()`), oder
 - als JSON Lines (`.jsonl`, UTF-8 ohne BOM) nur zum Weitergeben: je Artikel eine Zeile mit den Spalten des Artikelblatts
-  und den Einträgen der übrigen Blätter des Profils unter `attributes` und `options`. Die Werte stehen wie gespeichert
+  und den Einträgen der übrigen Blätter des Profils unter `attributes`, `options` und `relations`. Die Werte stehen wie gespeichert
   darin, als Text, `null` für leere Felder und ohne Formelschutz; es gelten die Grenzen der CSV-Dateien. Der Import liest
   JSON Lines nicht.
 
@@ -466,7 +465,15 @@ nur im vollständigen Export. Das Profil *KI* ist für Leser außerhalb von DEWA
 Kategorie, Shop-Kategorie, Steuersatz und Einheit stehen darin mit Namen statt IDs, wie im Profil *Allgemein*. Es
 enthält keine Einkaufsdaten, Notizen, Preiskonditionen und internen Arbeitsfelder (Lagerführung, Meldebestand, Lager,
 Shop, Marktplatzkategorien, Anheften). Das Profil *Technik* führt im Blatt `Attribute` keine Preise und
-Preiskonditionen. Fehlende Spalten lässt der Wiederimport unverändert. Liest man eine Datei eines anderen Profils mit
+Preiskonditionen.
+
+Das Blatt *Beziehungen* steht in den Profilen *Vollständig*, *Allgemein* und *KI*, je Artikel nach Art und in der
+Reihenfolge der Artikelseite; Beziehungen zu gelöschten Artikeln fehlen, abgelaufene sind enthalten. *Allgemein*
+lässt die Spalte `approved` weg. *KI* lässt Notiz und Bestätigung weg und dazu unbestätigte Nachfolger, Ersatz und
+*kompatibel*, damit nichts als geprüft gelesen wird, was niemand bestätigt hat. Der unveränderte Wiederimport ändert an
+den Beziehungen nichts, auch nicht ihre Bestätigung.
+
+Fehlende Spalten lässt der Wiederimport unverändert. Liest man eine Datei eines anderen Profils mit
 *Ersetzen* der Attribute wieder ein, behält der Import die gespeicherten internen Merkmale jedes Artikels der Datei und
 nennt sie in der Vorschau
 ([interne Merkmale](../bergcold-attributes.md)). Eine Datei, die der Import nicht wieder einlesen könnte (Zeilen,

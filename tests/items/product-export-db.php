@@ -156,6 +156,21 @@ $adapter->insert('itemvariantopt', ['itemid' => $variantId, 'itemoptid' => (int)
 $adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'parentid' => (int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'DELETED-EXPORT'"), 'sku' => 'DELETED-PARENT-V', 'title' => 'Variante ohne Artikel', 'clientid' => $tenant]);
 $expectedSkus = array_merge($skus, ['000123', '000123-V']);
 
+// Relations: the related item by its SKU, per item in type order and their own order. A relation to a removed item
+// or one of another tenant stays out; an expired one is part of the round trip.
+$relationItems = $adapter->fetchPairs("SELECT sku, id FROM item WHERE clientid = ? AND sku IN ('DEMO-1000', 'DEMO-1001', '000123', '000123-V', 'DELETED-EXPORT')", [$tenant]);
+foreach([['DEMO-1000', '000123', 'compatible', 0, null, null, '', 1], ['DEMO-1000', 'DEMO-1001', 'accessory', 0, null, null, 'Nur intern', 2], ['DEMO-1000', '000123-V', 'accessory', 0, '2020-01-01', '2020-12-31', '', 1],
+	['DEMO-1001', 'DEMO-1000', 'successor', 1, '2026-01-01', null, '', 1], ['DEMO-1000', 'DELETED-EXPORT', 'similar', 0, null, null, '', 1]] as [$from, $to, $type, $approved, $validFrom, $validUntil, $note, $ordering]) {
+	$adapter->insert('itemrelation', ['clientid' => $tenant, 'itemid' => $relationItems[$from], 'relateditemid' => $relationItems[$to], 'type' => $type, 'approved' => $approved, 'validfrom' => $validFrom, 'validuntil' => $validUntil, 'note' => $note, 'ordering' => $ordering, 'created' => '2026-12-25 10:00:00']);
+}
+$adapter->insert('itemrelation', ['clientid' => $excelTenant + 100, 'itemid' => $relationItems['DEMO-1000'], 'relateditemid' => $relationItems['DEMO-1001'], 'type' => 'alternative', 'note' => 'fremd', 'created' => '2026-12-25 10:00:00']);
+$relationRows = [
+	['sku' => 'DEMO-1000', 'type' => 'accessory', 'relatedsku' => '000123-V', 'validfrom' => '2020-01-01', 'validuntil' => '2020-12-31', 'approved' => '0'],
+	['sku' => 'DEMO-1000', 'type' => 'accessory', 'relatedsku' => 'DEMO-1001', 'note' => 'Nur intern', 'approved' => '0'],
+	['sku' => 'DEMO-1000', 'type' => 'compatible', 'relatedsku' => '000123', 'approved' => '0'],
+	['sku' => 'DEMO-1001', 'type' => 'successor', 'relatedsku' => 'DEMO-1000', 'validfrom' => '2026-01-01', 'approved' => '1'],
+];
+
 // Every profile and format holds exactly the columns of its profile, in the order of the profile, on the same rows.
 $itemColumns = array_keys($adapter->describeTable('item'));
 foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
@@ -183,6 +198,15 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 		checkImport(array_map($filled, $nested) === $workbook[$sheet]['rows'] && !array_filter($nested, static fn($entry) => array_keys($entry) !== $plan['sheets'][$sheet]), $profile.'/'.$sheet.' JSON Lines entries differ from the workbook');
 	}
 	checkImport(!preg_match('/fremd|foreign/i', json_encode([$workbook, $archive, $lines], JSON_UNESCAPED_UNICODE)), $profile.' contains rows of another tenant');
+	// The full and general exports carry every relation, the general one without the confirmation; the AI export leaves out
+	// the internal note, the confirmation and the relations that need one and have none.
+	$relationExpected = match($profile) {
+		'full' => $relationRows,
+		'general' => array_map(static fn($row) => array_diff_key($row, ['approved' => true]), $relationRows),
+		'ai' => array_values(array_map(static fn($row) => array_diff_key($row, ['note' => true, 'approved' => true]), array_filter($relationRows, static fn($row) => $row['type'] !== 'compatible'))),
+		default => null,
+	};
+	checkImport(in_array('relations', $sheets, true) === ($relationExpected !== null) && ($relationExpected === null || $workbook['relations']['rows'] === $relationExpected), $profile.' relations wrong: '.json_encode($workbook['relations']['rows'] ?? null));
 	$internal = array_filter($workbook['attributes']['rows'] ?? [], static fn($row) => trim($row['title']) === 'AUSLEGUNGSVERFAHREN');
 	if(in_array('attributes', $sheets, true)) checkImport(count($internal) === ($profile === 'full' ? 1 : 0), $profile.' handles the internal attribute wrongly');
 }
@@ -193,6 +217,7 @@ $aiColumns = [
 	'items' => ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'image1url', 'image1title', 'image1ordering'],
 	'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'],
 	'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
+	'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil'],
 ];
 $aiBook = exportWorkbook(exportFile($tenant, 'ai', 'xlsx')[1]);
 [$aiArchive] = exportArchive(exportFile($tenant, 'ai', 'csv')[1]);
@@ -218,10 +243,10 @@ $zip = new ZipArchive(); $zip->open($path, ZipArchive::RDONLY);
 $parts = [];
 for($i = 0; $i < $zip->numFiles; $i++) $parts[$zip->getNameIndex($i)] = $zip->getFromIndex($i);
 $zip->close();
-checkImport(array_keys($parts) === ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', '[Content_Types].xml', '_rels/.rels', 'docProps/custom.xml', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml', 'xl/styles.xml'], 'Workbook entries differ: '.json_encode(array_keys($parts)));
+checkImport(array_keys($parts) === ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', 'xl/worksheets/sheet4.xml', '[Content_Types].xml', '_rels/.rels', 'docProps/custom.xml', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml', 'xl/styles.xml'], 'Workbook entries differ: '.json_encode(array_keys($parts)));
 // Text cells refer to shared strings, repeated texts to one entry; an inline text cell would be a rich text object when read.
 // Only texts with a CR stay inline: the reader keeps their line breaks exactly only there.
-$sheets = $parts['xl/worksheets/sheet1.xml'].$parts['xl/worksheets/sheet2.xml'].$parts['xl/worksheets/sheet3.xml'];
+$sheets = $parts['xl/worksheets/sheet1.xml'].$parts['xl/worksheets/sheet2.xml'].$parts['xl/worksheets/sheet3.xml'].$parts['xl/worksheets/sheet4.xml'];
 $cells = substr_count($sheets, ' t="s" ');
 preg_match_all('~ t="inlineStr" s="\d"><is><t[^>]*>(.*?)</t>~s', $sheets, $inline);
 checkImport(preg_match('~ count="(\d+)" uniqueCount="(\d+)"~', $parts['xl/sharedStrings.xml'], $counts) && (int)$counts[1] === $cells && (int)$counts[2] === substr_count($parts['xl/sharedStrings.xml'], '<si>') && (int)$counts[2] < $cells && $inline[1] && count(preg_grep('/&#13;/', $inline[1])) === count($inline[1]) && !str_contains($parts['xl/sharedStrings.xml'], '&#13;'), 'Workbook text cells not shared: '.json_encode([$cells, $counts, $inline[1]]));
@@ -237,10 +262,10 @@ $object = exportLines(exportFile($tenant, 'full', 'jsonl')[1])[4];
 checkImport($object['sku'] === '000123' && $object['title'] === '+49 Titel' && $object['notes'] === $tricky[0] && $object['info'] === $tricky[2] && $object['description'] === implode(' | ', $tricky) && $object['gtin'] === null && $object['cost'] === '1.2345' && $object['price'] === '-0.5000'
 	&& array_column(array_slice($object['attributes'], 0, count($tricky)), 'value') === $tricky, 'JSON Lines changed values: '.json_encode($object, JSON_UNESCAPED_UNICODE));
 
-// The own full export imports unchanged: nothing written, also not the media, groups, option rules and variants.
+// The own full export imports unchanged: nothing written, also not the media, groups, option rules, variants and relations.
 $state = roundtripState($tenant) + ['itemvariantopt' => $adapter->fetchAll('SELECT * FROM itemvariantopt ORDER BY id')]; $writes = $adapter->writes;
 $summary = exportImport($tenant, $path);
-checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $summary['unchangedItems'] === 6 && $adapter->writes === $writes && roundtripState($tenant) + ['itemvariantopt' => $adapter->fetchAll('SELECT * FROM itemvariantopt ORDER BY id')] === $state, 'Own full export did not import unchanged: '.json_encode($summary).' writes '.($adapter->writes - $writes));
+checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $summary['unchangedItems'] === 6 && $summary['unchangedRelations'] === 4 && $summary['createdRelations'] + $summary['changedRelations'] + $summary['withdrawnApprovals'] === 0 && $adapter->writes === $writes && roundtripState($tenant) + ['itemvariantopt' => $adapter->fetchAll('SELECT * FROM itemvariantopt ORDER BY id')] === $state, 'Own full export did not import unchanged: '.json_encode($summary).' writes '.($adapter->writes - $writes));
 // A changed variant price changes only that price; the variant keeps its item and its variant options.
 $changed = $work.'/changed.xlsx';
 $zip = new ZipArchive(); copy($path, $changed); $zip->open($changed);

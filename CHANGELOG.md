@@ -34,6 +34,10 @@ ersten Migration eröffnet.
   Beziehungen und solche mit geändertem Zeitraum sind unbestätigt. Mit *Ersetzen* entfernt er nicht aufgeführte
   Beziehungen der Artikel des Blatts; die Vorschau zählt alles vorher
   ([docs/product-data/README.md](docs/product-data/README.md#beziehungen-im-import)).
+- Produktdaten-Export: Das Blatt *Beziehungen* steht in den Profilen *Vollständig*, *Allgemein* und *KI*, in
+  JSON Lines unter `relations`. Beziehungen zu gelöschten Artikeln fehlen. *KI* lässt Notiz und Bestätigung weg und
+  dazu unbestätigte Nachfolger, Ersatz und kompatible Artikel. Unverändert wieder eingelesen ändert die Datei keine
+  Beziehung und keine Bestätigung ([docs/product-data/README.md](docs/product-data/README.md#export)).
 - Produktdaten-Import: Für Attribute und Optionen bietet die Vorschau *Ersetzen, auch leere Listen* an. Damit leert
   der Import die Liste jedes vorhandenen Artikels der Datei, der auf dem Blatt keine Zeile hat; die Vorschau nennt
   Anzahl und Artikelnummern vorher. Ohne diese Wahl bleiben solche Listen wie bisher unverändert
