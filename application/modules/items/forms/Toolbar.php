@@ -218,6 +218,24 @@ class Items_Form_Toolbar extends DEEC_Form
 				'format' => ['type' => 'string'],
 			]);
 
+			// Data quality hints of the item list, its refresh and its CSV export, not of the item selection: all items, items
+			// with any hint or with the hint of one rule, by severity.
+			if (!$request || ($request->getActionName() !== 'select' && $request->getParam('context_action') !== 'select')) {
+				$checks = ['0' => 'ITEMS_CHECK_NONE', Items_Service_ProductChecks::ANY => 'ITEMS_CHECK_ANY'];
+				foreach (array_keys(Items_Service_ProductChecks::RULES) as $rule) $checks[$rule] = 'ITEMS_CHECK_' . $rule;
+				$this->addElement([
+					'name' => 'check',
+					'type' => 'select',
+					'label' => 'ITEMS_CHECK',
+					'default' => '0',
+					'options' => $checks,
+					'filter' => true,
+					'toolbar' => 'filters',
+					'wrap' => false,
+					'format' => ['type' => 'string'],
+				]);
+			}
+
 			// Bulk change of the item list and its refreshed results, not of the item selection; its fields are shown in the
 			// dialog of the list page, not in the toolbar.
 			if (!$request || $request->getActionName() === 'index' || ($request->getActionName() === 'search' && $request->getParam('context_action') !== 'select')) {

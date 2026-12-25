@@ -117,8 +117,48 @@ class Items_Model_List_Items extends DEEC_List
 		$lifecycle = (string)$this->getFieldValue($item, 'lifecycle');
 		$link = $this->renderLinkCell($item, $column);
 		$variant = Items_Model_DbTable_Item::lifecycleVariant($lifecycle);
-		if ($variant === null) return $link;
-		return $link . ' <span class="dw-badge dw-badge--' . $variant . '">' . $this->escape($this->translate(Items_Model_DbTable_Item::lifecycles()[$lifecycle])) . '</span>';
+		if ($variant !== null) $link .= ' <span class="dw-badge dw-badge--' . $variant . '">' . $this->escape($this->translate(Items_Model_DbTable_Item::lifecycles()[$lifecycle])) . '</span>';
+		return $link . $this->renderCheckReasons($item);
+	}
+
+	// With the check filter set, the first reason of a row follows the title; further reasons are counted and named in the
+	// tooltip and for screen readers.
+	public function renderCheckReasons($item): string
+	{
+		$flags = (array)$this->getOption('checkFlags', []);
+		$id = (int)$this->getFieldValue($item, 'id');
+		if (empty($flags[$id])) return '';
+		$reasons = [];
+		foreach (array_intersect(array_keys(Items_Service_ProductChecks::RULES), $flags[$id]) as $rule) $reasons[] = $this->checkReason($item, $rule, $flags[$id]);
+		if (!$reasons) return '';
+		$more = array_slice($reasons, 1);
+		$html = '<span class="dw-item-check">' . $this->escape($reasons[0]);
+		if ($more) $html .= ' <span class="dw-item-check__more" title="' . $this->escapeAttr(implode(' · ', $more)) . '">+' . count($more)
+			. '<span class="dw-item-check__rest">: ' . $this->escape(implode(' · ', $more)) . '</span></span>';
+		return $html . '</span>';
+	}
+
+	private function checkReason($item, string $rule, array $flags): string
+	{
+		$value = fn(string $field) => $this->getFieldValue($item, $field);
+		$amount = fn(string $field): string => $this->renderCurrencyValue($value($field), (string)$value('currency'));
+		switch ($rule) {
+			case 'S3':
+				$numbers = [];
+				if (in_array('S3g', $flags, true)) $numbers[] = $this->translate('ITEMS_CHECK_REASON_GTIN', [(string)$value('gtin')]);
+				if (in_array('S3m', $flags, true)) $numbers[] = $this->translate('ITEMS_CHECK_REASON_MANUFACTURERSKU', [(string)$value('manufacturersku')]);
+				return $this->translate('ITEMS_CHECK_REASON_S3', [implode(', ', $numbers)]);
+			case 'S6':
+				return $this->translate('ITEMS_CHECK_REASON_S6', [date('d.m.Y', strtotime((string)$value('discontinuedate')))]);
+			case 'P2':
+				$missing = array_map(fn(string $field): string => $this->translate('ITEMS_CHECK_' . strtoupper($field)), array_filter(['length', 'width', 'height'], static fn(string $field): bool => $value($field) === null));
+				return $this->translate('ITEMS_CHECK_REASON_P2', [implode(', ', $missing)]);
+			case 'R2':
+				return $this->getOption('checkAmounts', false) ? $this->translate('ITEMS_CHECK_REASON_R2', [$amount('price'), $amount('cost')]) : $this->translate('ITEMS_CHECK_R2');
+			case 'R3':
+				return $this->translate('ITEMS_CHECK_REASON_R3', [$amount('specialprice'), $amount('price')]);
+		}
+		return $this->translate('ITEMS_CHECK_' . $rule);
 	}
 
 	public function renderTags($item): string

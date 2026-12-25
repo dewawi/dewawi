@@ -27,8 +27,7 @@ class Items_Service_ItemSelection extends DEEC_List_Query
 			if(count($ids) > $limit) return ['ids' => [], 'total' => count($ids), 'limited' => true];
 			$select->where('i.id IN (?)', $ids)->where('i.clientid = ?', $clientId)->where('i.deleted = 0');
 		} elseif(array_keys($scope) === ['filter'] && is_array($scope['filter'])) {
-			foreach($scope['filter'] as $value) if($value !== null && !is_scalar($value)) throw new InvalidArgumentException('Invalid item selection');
-			$this->applyFilters($select, $this->normalizeParams($scope['filter']), [], $config);
+			$this->applyListFilter($select, $scope['filter']);
 		} else {
 			throw new InvalidArgumentException('Invalid item selection');
 		}
@@ -56,6 +55,13 @@ class Items_Service_ItemSelection extends DEEC_List_Query
 		return array_map('intval', $db->fetchCol($select));
 	}
 
+	// The item list filter as the toolbar sends it: scalar values only.
+	protected function applyListFilter(Zend_Db_Select $select, array $filter): void
+	{
+		foreach($filter as $value) if($value !== null && !is_scalar($value)) throw new InvalidArgumentException('Invalid item selection');
+		$this->applyFilters($select, $this->normalizeParams($filter), [], self::config());
+	}
+
 	// A category or series the owner does not have restricts the list to nothing here, never to everything.
 	protected function applyCategoryFilter($select, $catid, array $categories, array $filter, array $config): void
 	{
@@ -79,12 +85,12 @@ class Items_Service_ItemSelection extends DEEC_List_Query
 	}
 
 	// The item list configuration, independent of the page that asks: tenant and tags of the items module.
-	private static function config(): array
+	protected static function config(): array
 	{
 		return ['clientModule' => 'items', 'module' => 'items', 'controller' => 'item'] + Items_Model_Entity_Item::listConfig();
 	}
 
-	private function requirePermission(string $action): void
+	protected function requirePermission(string $action): void
 	{
 		if(!(new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'item', $action)) throw new InvalidArgumentException('MESSAGES_ACCESS_DENIED');
 	}

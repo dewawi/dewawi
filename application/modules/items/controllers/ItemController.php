@@ -18,6 +18,19 @@ class Items_ItemController extends DEEC_Controller_Action
 		foreach ($list->getItems() as $item) $ids[] = (int)$item->id;
 		$options['tagEntities'] = (new Application_Model_DbTable_Tagentity())->getTagEntitiesForParents('items', 'item', $ids);
 
+		// Data quality hints of the item list (not of the item selection): counts of all matches without the check filter and,
+		// with the check filter set, the reasons of the shown rows. Purchase prices appear only with the edit permission.
+		$toolbar = $this->view->toolbar;
+		if ($toolbar->getElement('check') && $this->getRequest()->getActionName() !== 'export') {
+			$checks = new Items_Service_ProductChecks();
+			$filter = $this->_helper->Params->getParams($toolbar, $options);
+			$this->view->checks = $checks->counts($filter) + ['active' => (string)$filter['check']];
+			if ((string)$filter['check'] !== '0') {
+				$options['checkFlags'] = $checks->flags($ids);
+				$options['checkAmounts'] = !empty($this->view->permissions['edit']);
+			}
+		}
+
 		$list->setOptions($options);
 	}
 

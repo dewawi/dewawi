@@ -1,0 +1,178 @@
+<?php
+
+// Run with: python3 tests/items/product-checks-db.py (isolated MariaDB only).
+// Items_Service_ProductChecks: the data quality hints of the item list (PD-04 stage 1), their counts, the check filter of
+// the list and of the item selection, rights and tenants. The checks only read.
+if(PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+if(!isset($argv[1]) || !str_starts_with($argv[1], '/tmp/dewawi-product-checks-db-')) {
+	echo "SKIP: start the isolated database with python3 tests/items/product-checks-db.py\n";
+	exit;
+}
+
+error_reporting(E_ALL & ~E_DEPRECATED);
+$root = dirname(__DIR__, 2);
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+
+spl_autoload_register(static function(string $class) use ($root): void {
+	if($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) {
+		require_once $path;
+		return;
+	}
+
+	$parts = explode('_', $class);
+	if(count($parts) < 3) return;
+	$module = array_shift($parts);
+	$base = $module === 'Application' ? '/application/' : '/application/modules/' . strtolower($module) . '/';
+	$path = $root . $base . strtolower(array_shift($parts)) . 's/' . implode('/', $parts) . '.php';
+	if(is_file($path)) require_once $path;
+});
+$checks = 0;
+function checkHints(bool $condition, string $message): void
+{
+	global $checks;
+	if(!$condition) throw new RuntimeException($message);
+	$checks++;
+}
+function refused(callable $call, string $class, string $message): bool
+{
+	try {
+		$call();
+	} catch(Throwable $error) {
+		return $error instanceof $class && $error->getMessage() === $message;
+	}
+	return false;
+}
+
+$socket = $argv[1];
+$bootstrap = new PDO('mysql:unix_socket=' . $socket, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$bootstrap->exec('CREATE DATABASE dewawi_product_checks_test');
+$bootstrap = null;
+
+$adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '',
+	'dbname' => 'dewawi_product_checks_test', 'charset' => 'utf8mb4']);
+$schema = file_get_contents($root . '/install/config/structure.sql');
+foreach(['item', 'itemstock', 'category', 'shop', 'tag', 'tagentity', 'permission'] as $table) {
+	if(!preg_match('/CREATE TABLE IF NOT EXISTS `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
+	$adapter->query($match[0]);
+}
+Zend_Db_Table::setDefaultAdapter($adapter);
+Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
+Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
+
+// Item category 30 and the shop category 101 of website 1 (without inquiry form); 102 is an inactive shop category.
+$adapter->insert('category', ['id' => 30, 'parentid' => 0, 'type' => 'item', 'title' => 'Machines', 'activated' => 1, 'ordering' => 1, 'shopid' => 0, 'clientid' => 7]);
+$adapter->insert('category', ['id' => 101, 'parentid' => 0, 'type' => 'shop', 'title' => 'Shop', 'activated' => 1, 'ordering' => 1, 'shopid' => 1, 'clientid' => 7]);
+$adapter->insert('category', ['id' => 102, 'parentid' => 0, 'type' => 'shop', 'title' => 'Hidden', 'activated' => 0, 'ordering' => 2, 'shopid' => 1, 'clientid' => 7]);
+$adapter->insert('shop', ['id' => 1, 'title' => 'Website', 'inquiryenabled' => 0, 'activated' => 1, 'clientid' => 7]);
+
+// Every item is complete unless its case says otherwise: one item per rule, and the cases that must not give a hint.
+$base = ['type' => 'stockItem', 'catid' => 30, 'uomid' => 1, 'taxid' => 1, 'price' => 10, 'cost' => 5, 'weight' => 1, 'length' => 1, 'width' => 1, 'height' => 1,
+	'description' => '<p>Text</p>', 'shopid' => 0, 'shopenabled' => 0, 'lifecycle' => 'active', 'parentid' => 0, 'clientid' => 7, 'deleted' => 0];
+$public = ['shopid' => 1, 'shopcatid' => 101, 'shopenabled' => 1, 'shopdescription' => '<p>Text</p>', 'shopdescriptionshort' => 'Short'];
+$cases = [
+	1 => [['gtin' => '5000000000000', 'manufacturerid' => 9, 'manufacturersku' => 'MZ'], []],
+	2 => [['manufacturersku' => 'M-1'], ['S1']],
+	3 => [['gtin' => '4006381333931'], ['S3', 'S3g']],
+	4 => [['gtin' => '4006381333931'], ['S3', 'S3g']],
+	5 => [['gtin' => '4006381333931', 'parentid' => 3], ['S3', 'S3g']],
+	// A family may share its number; an archived item no longer counts.
+	6 => [['gtin' => '111'], []],
+	7 => [['gtin' => '111', 'parentid' => 6], []],
+	8 => [['gtin' => '4006381333931', 'lifecycle' => 'archived'], []],
+	9 => [['manufacturerid' => 9, 'manufacturersku' => 'MX'], ['S3', 'S3m']],
+	10 => [['manufacturerid' => 9, 'manufacturersku' => 'MX'], ['S3', 'S3m']],
+	11 => [['catid' => 0], ['S4']],
+	12 => [['lifecycle' => 'phasing_out'], ['S5']],
+	13 => [['discontinuedate' => '2020-01-31'], ['S6']],
+	14 => [['weight' => null], ['P1']],
+	15 => [['weight' => 0], ['P1']],
+	16 => [['width' => null], ['P2']],
+	17 => [['packweight' => 0.5], ['P3']],
+	18 => [['uomid' => null], ['P4']],
+	19 => [['price' => 10, 'cost' => 12], ['R2']],
+	20 => [['price' => 100, 'specialprice' => 120], ['R3']],
+	21 => [['taxid' => null], ['R4']],
+	// Public without price on a website without inquiry form, with empty markup as description.
+	22 => [['price' => null, 'description' => "<p>&nbsp;</p>\n", 'shopdescription' => '<p> </p>', 'shopdescriptionshort' => ''] + $public, ['R1', 'T1', 'T3']],
+	23 => [['shopcatid' => 102] + $public, ['T2']],
+	// A service has no weight or manufacturer data to check; a delivery item needs its weight only when public.
+	24 => [['type' => 'service', 'weight' => null, 'length' => null, 'manufacturersku' => 'M-9'], []],
+	25 => [['type' => 'deliveryItem', 'weight' => null, 'width' => null], []],
+	26 => [['type' => 'deliveryItem', 'weight' => null] + $public, ['P1']],
+	// A deleted item counts for nothing, also not as duplicate of item 1.
+	27 => [['deleted' => 1, 'weight' => null, 'manufacturerid' => 9, 'manufacturersku' => 'MZ'], null],
+	// The foreign tenant's items share the GTIN of item 1 and the duplicates among themselves.
+	28 => [['clientid' => 8, 'gtin' => '5000000000000'], null],
+	29 => [['clientid' => 8, 'gtin' => '5000000000000'], null],
+];
+foreach($cases as $id => [$values]) $adapter->insert('item', ['id' => $id, 'sku' => 'CHK-' . $id, 'title' => 'Item ' . $id] + $values + $base);
+$expected = array_filter(array_map(static fn(array $case) => $case[1], $cases), static fn($flags) => $flags !== null);
+$hinted = array_keys(array_filter($expected));
+
+$service = new Items_Service_ProductChecks();
+$selection = new Items_Service_ItemSelection();
+checkHints(refused(fn() => $service->counts([]), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED')
+	&& refused(fn() => $service->flags([1]), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'Hints without the permission to view items');
+$adapter->insert('permission', ['userid' => 42, 'items' => json_encode(['item' => ['view']]), 'clientid' => 7]);
+
+// The rules of each item, with the part of a duplicate; foreign, deleted and invalid ids give nothing.
+$flags = $service->flags(array_merge(array_keys($cases), [0, -1]));
+checkHints(array_keys($flags) === array_keys($expected), 'Hints of foreign or deleted items: ' . json_encode(array_keys($flags)));
+foreach($expected as $id => $rules) checkHints($flags[$id] === $rules, "Item $id has the hints " . json_encode($flags[$id]) . ' instead of ' . json_encode($rules));
+checkHints($service->flags([]) === [] && $service->flags([28]) === [], 'Hints for no or for foreign items');
+
+// One count per rule over all matches, without the check filter itself.
+$counts = $service->counts(['check' => 'P1']);
+$perRule = array_fill_keys(array_keys(Items_Service_ProductChecks::RULES), 0);
+foreach($expected as $rules) foreach(array_intersect($rules, array_keys($perRule)) as $rule) $perRule[$rule]++;
+checkHints($counts === ['total' => count($expected), 'any' => count($hinted), 'rules' => $perRule], 'Counts ' . json_encode($counts));
+checkHints($service->counts(['manufacturerid' => 9]) === ['total' => 3, 'any' => 2, 'rules' => ['S3' => 2] + array_fill_keys(array_keys($perRule), 0)], 'Counts ignore the other filters');
+checkHints(refused(fn() => $service->counts(['catid' => ['30']]), InvalidArgumentException::class, 'Invalid item selection'), 'Counts accept a list value');
+
+// The check filter selects the same items in the item list and in the item selection of bulk changes and exports.
+$listIds = static function(array $params): array {
+	$config = ['module' => 'items', 'controller' => 'item'] + Items_Model_Entity_Item::listConfig();
+	[$items] = (new DEEC_List_Query())->fetch($params + ['_export' => true], [], $config);
+	$ids = array_map(static fn($row) => (int)$row['id'], $items instanceof Traversable ? iterator_to_array($items) : (array)$items);
+	sort($ids);
+	return $ids;
+};
+$filterCases = [['P1', [14, 15, 26]], ['S3', [3, 4, 5, 9, 10]], ['R1', [22]], [Items_Service_ProductChecks::ANY, $hinted], ['unknown', []], ['0', array_keys($expected)]];
+foreach($filterCases as [$value, $ids]) {
+	checkHints($selection->resolve(['filter' => ['check' => $value]], 100)['ids'] === $ids, "The selection of the check $value: " . json_encode($selection->resolve(['filter' => ['check' => $value]], 100)));
+	checkHints($listIds(['check' => $value]) === $ids, "The item list of the check $value: " . json_encode($listIds(['check' => $value])));
+}
+checkHints($listIds(['check' => 'S3', 'keyword' => 'Item 9']) === [9], 'The check filter does not combine with the search');
+
+// A hint disappears as soon as the data is right: an inquiry form on the website is a way to ask for the price.
+$adapter->update('shop', ['inquiryenabled' => 1], 'id = 1');
+checkHints($service->flags([22]) === [22 => ['T1', 'T3']], 'The inquiry form does not end the price hint');
+
+// The other tenant counts its own items: its two items share a GTIN, item 1 of tenant 7 does not count.
+Zend_Registry::set('Client', ['id' => 8, 'parentid' => 0, 'modules' => []]);
+Zend_Registry::set('User', ['id' => 43, 'clientid' => 8]);
+$adapter->insert('permission', ['userid' => 43, 'items' => json_encode(['item' => ['view']]), 'clientid' => 8]);
+checkHints($service->flags([1, 28, 29]) === [28 => ['S3', 'S3g'], 29 => ['S3', 'S3g']] && $service->counts([])['total'] === 2, 'Hints across tenants');
+checkHints($listIds(['check' => 'S3']) === [28, 29], 'The item list of the other tenant');
+
+checkHints((int)$adapter->fetchOne('SELECT COUNT(*) FROM item') === count($cases) && (int)$adapter->fetchOne("SELECT COUNT(*) FROM item WHERE modified IS NOT NULL") === 0, 'The checks changed items');
+
+// Time of the counts (one query for all rules) and of the reasons of a list page with about 10,000 items: a measurement
+// without a time limit.
+Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
+Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
+while((int)$adapter->fetchOne('SELECT COUNT(*) FROM item WHERE clientid = 7') < 10000) {
+	$adapter->query("INSERT INTO item (parentid, catid, shopid, shopcatid, sku, gtin, title, type, shopenabled, description, shopdescription, shopdescriptionshort, cost, price, specialprice, taxid, uomid,
+		manufacturerid, manufacturersku, length, width, height, weight, packweight, clientid, deleted, lifecycle, discontinuedate)
+		SELECT 0, catid, shopid, shopcatid, CONCAT(sku, '-', id), IF(gtin IS NULL, NULL, CONCAT(gtin, id % 50)), title, type, shopenabled, description, shopdescription, shopdescriptionshort, cost, price, specialprice, taxid, uomid,
+		manufacturerid, manufacturersku, length, width, height, weight, packweight, 7, 0, lifecycle, discontinuedate FROM item WHERE clientid = 7 AND deleted = 0");
+}
+$start = hrtime(true);
+$counts = $service->counts([]);
+$countTime = (hrtime(true) - $start) / 1e9;
+$start = hrtime(true);
+$service->flags($adapter->fetchCol('SELECT id FROM item WHERE clientid = 7 AND deleted = 0 ORDER BY id DESC LIMIT 25'));
+$flagTime = (hrtime(true) - $start) / 1e9;
+checkHints($counts['total'] >= 10000 && $counts['any'] > 0, 'The large counts: ' . json_encode($counts));
+printf("TIMING: counts of %d items %.3f s, reasons of 25 rows %.3f s\n", $counts['total'], $countTime, $flagTime);
+echo "PASS: {$checks} product check hints (rules per item type, duplicates, public items, counts, list and selection filter, rights, tenants)\n";

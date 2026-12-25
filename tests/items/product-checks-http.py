@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""Data quality hints of the item list (PD-04 stage 1) through the real front controller with an isolated MariaDB and site copy:
+the check filter, the counts above the list, the reasons of the rows, purchase prices only with the edit permission, the
+list refresh and the layout in Chromium at 1280/390 px. Synthetic data only."""
+
+from pathlib import Path
+import atexit
+import base64
+import html
+import importlib.util
+import http.client
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import tempfile
+import time
+from urllib.parse import urlencode
+
+# Stopping the run (SIGTERM) ends the script like Ctrl+C, so the cleanup below still runs.
+signal.signal(signal.SIGTERM, signal.default_int_handler)
+
+repository = Path(__file__).resolve().parents[2]
+DATABASE = "dewawi_product_checks_test"
+
+# A fresh installation (structure.sql, data.sql with its administrator) in a MariaDB server of this run, served from a
+# site copy whose configs/database.ini names that server; the configuration of the checkout is never read.
+work = Path(tempfile.mkdtemp(prefix="dewawi-product-checks-http-"))
+sock = str(work / "mysql.sock")
+database = None
+
+
+def cleanup():
+    if database and database.poll() is None:
+        database.terminate()
+        database.wait(timeout=60)
+    shutil.rmtree(work, ignore_errors=True)
+
+
+atexit.register(cleanup)
+subprocess.run(["mariadb-install-db", "--no-defaults", "--datadir=" + str(work / "data"), "--tmpdir=" + str(work),
+                "--auth-root-authentication-method=normal", "--skip-test-db"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+database = subprocess.Popen(["mariadbd", "--no-defaults", "--datadir=" + str(work / "data"), "--socket=" + sock, "--skip-networking",
+                             "--tmpdir=" + str(work), "--pid-file=" + str(work / "server.pid"), "--log-error=" + str(work / "server.log"),
+                             "--innodb-buffer-pool-size=32M", "--innodb-log-file-size=8M"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+for _ in range(100):
+    if database.poll() is not None:
+        raise RuntimeError((work / "server.log").read_text())
+    if subprocess.run(["mariadb-admin", "--no-defaults", "--socket=" + sock, "--user=root", "ping"], capture_output=True).returncode == 0:
+        break
+    time.sleep(0.1)
+else:
+    raise RuntimeError("The isolated MariaDB server did not start")
+client = ["mariadb", "--no-defaults", "--socket=" + sock, "--user=root", "--default-character-set=utf8mb4"]
+subprocess.run(client + ["-e", f"CREATE DATABASE {DATABASE} CHARACTER SET utf8mb4"], check=True)
+for name in ["structure.sql", "data.sql"]:
+    with open(repository / "install/config" / name, "rb") as sql_file:
+        subprocess.run(client + [DATABASE], stdin=sql_file, check=True)
+# The administrator of data.sql still has the default password, whose sessions are sent to the password change first.
+password = subprocess.run(["php", "-r", "echo password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);"], check=True, capture_output=True, text=True).stdout
+subprocess.run(client + [DATABASE, "-e", f"UPDATE user SET password = '{password}' WHERE admin = 1"], check=True)
+
+root = work / "site"
+for folder in ["cache", "session", "logs", "files", "media", "configs"]:
+    (root / folder).mkdir(parents=True)
+for name in ["application", "library", "languages", "templates", "js", "css", "images"]:
+    (root / name).symlink_to(repository / name, target_is_directory=True)
+for name in ["application.ini", "version.php"]:
+    (root / "configs" / name).symlink_to(repository / "configs" / name)
+shutil.copy(repository / "index.php", root / "index.php")
+# The browser loads scripts and styles as files; every other request goes through the real front controller, also for
+# stored files under /media/, as the rewrite rules of .htaccess do.
+(root / "router.php").write_text("<?php\n$file = __DIR__ . parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);\n"
+                                 "if (preg_match('#^/(js|css|images|library)/#', $_SERVER['REQUEST_URI']) && is_file($file)) return false;\n"
+                                 "$_SERVER['SCRIPT_NAME'] = $_SERVER['PHP_SELF'] = '/index.php';\n$_SERVER['SCRIPT_FILENAME'] = __DIR__ . '/index.php';\n"
+                                 "require __DIR__ . '/index.php';\n")
+(root / "configs/database.ini").write_text("[production]\nresources.db.adapter = pdo_mysql\nresources.db.params.host = localhost\n"
+                                           "resources.db.params.username = root\nresources.db.params.password = \"\"\n"
+                                           f"resources.db.params.dbname = {DATABASE}\nresources.db.params.charset = utf8mb4\n")
+php = [os.environ.get("PHP_BINARY", "php"), "-d", "pdo_mysql.default_socket=" + sock, "-d", "mysqli.default_socket=" + sock]
+
+session_script = r'''<?php
+define('BASE_PATH', ROOT_PATH);
+define('APPLICATION_PATH', BASE_PATH . '/application');
+set_include_path(BASE_PATH . '/library' . PATH_SEPARATOR . get_include_path());
+require_once 'Zend/Application.php';
+$application = new Zend_Application('production', [
+    'config' => [BASE_PATH . '/configs/application.ini', BASE_PATH . '/configs/database.ini'],
+]);
+$bootstrap = $application->getBootstrap();
+$bootstrap->bootstrap('db');
+$db = $bootstrap->getResource('db');
+$user = $db->fetchRow(
+    'SELECT u.id, u.clientid FROM user u '
+    . 'INNER JOIN client c ON c.id = u.clientid AND c.deleted = 0 '
+    . 'WHERE u.admin = 1 AND u.activated = 1 AND u.deleted = 0 '
+    . 'ORDER BY u.id ASC LIMIT 1'
+);
+if (!$user) {
+    fwrite(STDERR, "No active administrator is available for the HTTP integration test.\n");
+    exit(77);
+}
+$bootstrap->bootstrap('DeecSession');
+Zend_Session::start();
+$sessionId = Zend_Session::getId();
+$auth = Zend_Auth::getInstance();
+$auth->setStorage(new Zend_Auth_Storage_Session());
+$auth->getStorage()->write((object)[
+    'id' => (int)$user['id'],
+    'clientid' => (int)$user['clientid'],
+    'language' => 'de_DE',
+]);
+$_SESSION[DEEC_Session::REMEMBER_KEY] = false;
+session_write_close();
+echo json_encode([
+    'session_id' => $sessionId,
+]);
+'''.replace("ROOT_PATH", "'" + str(root).replace("'", "\\'") + "'")
+
+
+def verify(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+session = subprocess.run(
+    [*php, "-r", session_script.removeprefix("<?php\n")],
+    cwd=root,
+    text=True,
+    capture_output=True,
+    timeout=60,
+)
+if session.returncode == 77:
+    raise SystemExit("SKIP: " + session.stderr.strip())
+verify(session.returncode == 0, session.stderr or "Unable to create the integration session")
+session_data = json.loads(session.stdout)
+session_id = session_data.get("session_id", "")
+verify(session_id, "The integration session has no ID")
+
+with socket.socket() as listener:
+    listener.bind(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+
+# The server log goes to a file: a pipe read only at the end fills after a few hundred requests and blocks the server.
+server_log = open(work / "php-server.log", "w")
+server = subprocess.Popen(
+    [*php, "-d", "opcache.enable_cli=0", "-S", f"127.0.0.1:{port}", "router.php"],
+    cwd=root,
+    stdout=subprocess.DEVNULL,
+    stderr=server_log,
+    start_new_session=True,
+)
+
+
+# The session token of the pages, which global.js sends with every POST, as the browser does.
+csrf_token = ""
+location = ""
+
+
+def request(path, data=None, ajax=False, expected=200):
+    global csrf_token, location
+    headers = {"Cookie": "PHPSESSID=" + session_id}
+    body = None
+    method = "GET"
+    if data is not None:
+        method = "POST"
+        body = urlencode(data)
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+        headers["X-DEWAWI-CSRF"] = csrf_token
+    if ajax:
+        headers["X-Requested-With"] = "XMLHttpRequest"
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+    connection.request(method, path, body=body, headers=headers)
+    response = connection.getresponse()
+    content = response.read().decode("utf-8", "replace")
+    status = response.status
+    location = response.getheader("Location", "")
+    connection.close()
+    error = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", content)).strip()
+    verify(expected is None or status == expected, f"{path} returned HTTP {status}: {error[:2000]}")
+    if token := re.search(r'name="dewawi-csrf-token" content="([a-f0-9]{64})"', content):
+        csrf_token = token.group(1)
+    return content
+
+
+
+spec = importlib.util.spec_from_file_location("product_checks_browser", repository / "tests/site/accessibility-http.py")
+browser = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(browser)
+
+
+def sql(query):
+    return subprocess.run(client + [DATABASE, "-N", "-B", "-e", query], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def listed(page):
+    return sorted(int(found) for found in set(re.findall(r'/items/item/edit/id/(\d+)"', page)))
+
+
+def reasons(page):
+    return [html.unescape(re.sub(r"<[^>]+>", "", found)).replace("\xa0", " ").strip() for found in re.findall(r'<span class="dw-item-check">(.*?)</span>(?:</span>)?\s*</', page, re.S)]
+
+
+checks = 0
+try:
+    for _ in range(100):
+        if server.poll() is not None:
+            raise RuntimeError((work / "php-server.log").read_text() or "The local PHP server stopped during startup")
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                break
+        except OSError:
+            time.sleep(0.05)
+    else:
+        raise RuntimeError("The local PHP server did not start")
+
+    client_id = int(sql("SELECT clientid FROM user WHERE admin = 1 ORDER BY id LIMIT 1"))
+    sql(f"INSERT INTO category (parentid, shopid, type, title, activated, clientid) VALUES (0, 0, 'item', 'Prüfung', 1, {client_id})")
+    category = int(sql("SELECT MAX(id) FROM category"))
+    # Complete items unless their title names the hint; two items share a GTIN with markup.
+    rows = [("CHK-1", "Vollständig", {}), ("CHK-2", "Ohne Gewicht", {"weight": "NULL"}), ("CHK-3", "Preis unter Einkauf", {"price": "10", "cost": "12"}),
+            ("CHK-4", "Sonderpreis ohne Kategorie", {"price": "100", "specialprice": "120", "catid": "0"}),
+            ("CHK-5", "GTIN A", {"gtin": "'<b>4</b>'"}), ("CHK-6", "GTIN B", {"gtin": "'<b>4</b>'"})]
+    ids = {}
+    for sku, title, values in rows:
+        fields = {"catid": str(category), "shopid": "0", "sku": f"'{sku}'", "title": f"'{title}'", "type": "'stockItem'", "price": "20", "cost": "5", "currency": "'EUR'",
+                  "uomid": "1", "taxid": "1", "weight": "1", "length": "1", "width": "1", "height": "1", "lifecycle": "'active'", "clientid": str(client_id)} | values
+        sql(f"INSERT INTO item ({', '.join(fields)}) VALUES ({', '.join(fields.values())})")
+        ids[sku] = int(sql(f"SELECT id FROM item WHERE sku = '{sku}'"))
+    total = int(sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND deleted = 0"))
+
+    # Without the check filter: the filter in the toolbar and the closed counts above the list, no reasons in the rows.
+    page = request("/items/item/index?check=0")
+    verify('name="check"' in page and ">Alle Artikel<" in page and ">Alle Hinweise<" in page and ">Gewicht fehlt<" in page, "The item list lacks the check filter")
+    verify(f"Prüfhinweise: 5 von {total} Artikeln" in page and '<details class="dw-item-checks" data-item-checks>' in page and 'data-item-check="P1"' in page
+           and "/css/item-checks.css?v=" in page and "/js/item-checks.js?v=" in page and not reasons(page), "The closed counts or their assets are wrong")
+    verify(not re.search(r"\bITEMS_[A-Z_0-9]{3,}\b", re.sub(r'name="[^"]*"|data-[a-z-]+="[^"]*"', "", page)), "The item list shows raw translation keys")
+    checks += 1
+
+    # One rule: its items with their reason, the open counts mark the rule; the reset entry leads back to all items.
+    page = request("/items/item/index?check=P1")
+    verify(listed(page) == [ids["CHK-2"]] and reasons(page) == ["Gewicht fehlt"], f"The weight check lists {listed(page)} with {reasons(page)}")
+    verify('<details class="dw-item-checks" data-item-checks open>' in page and re.search(r'data-item-check="P1" aria-current="true"', page) and 'data-item-check="0"' in page, "The open counts do not mark the rule")
+    page = request("/items/item/index?check=S3")
+    verify(listed(page) == [ids["CHK-5"], ids["CHK-6"]] and reasons(page) == ["Mehrfach vergeben: GTIN <b>4</b>"] * 2 and "<b>4</b>" not in page and "&lt;b&gt;4&lt;/b&gt;" in page, f"The duplicate reason is not escaped: {reasons(page)}")
+    # Several hints: the first by severity, the others counted and named for the tooltip and screen readers.
+    page = request(f"/items/item/index?check=any&keyword=CHK-4")
+    verify(reasons(page) == ["Keine Kategorie +1: Sonderpreis 120,00 € ≥ Preis 100,00 €"] and 'title="Sonderpreis 120,00 € ≥ Preis 100,00 €"' in page.replace("\xa0", " "), f"Several reasons: {reasons(page)}")
+    page = request("/items/item/index?check=R2")
+    verify(listed(page) == [ids["CHK-3"]] and reasons(page) == ["Verkaufspreis 10,00 € unter Einkaufspreis 12,00 €"], f"Purchase price reason with the edit permission: {reasons(page)}")
+    checks += 1
+
+    # The refresh of the list (AJAX search) renders counts and reasons for the posted filter.
+    refreshed = json.loads(request("/items/item/search", {"check": "P1", "keyword": "", "lifecycle": "current"}, ajax=True))
+    verify(listed(refreshed["content"]) == [ids["CHK-2"]] and reasons(refreshed["content"]) == ["Gewicht fehlt"] and "dw-item-checks" in refreshed["content"]
+           and 'name="check"' in refreshed["toolbar"], "The refreshed list lacks the check")
+    # The CSV export of the list exports the same matches.
+    exported = request("/items/item/export", {"check": "P1", "keyword": "CHK", "lifecycle": "current"})
+    verify("CHK-2" in exported and "CHK-3" not in exported, "The CSV export of the list ignores the check filter")
+    # The item picker has no check filter and no counts.
+    picker = request("/items/item/select")
+    verify('name="check"' not in picker and "dw-item-checks" not in picker, "The item picker shows the check")
+    checks += 1
+
+    # With the view permission only, the purchase price stays out of the reason; the hint itself remains.
+    sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
+    sql("""UPDATE permission SET items = '{"item":["view"]}'""")
+    try:
+        viewed = request("/items/item/index?check=R2")
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
+        sql("DROP TABLE permission_backup")
+    verify(listed(viewed) == [ids["CHK-3"]] and reasons(viewed) == ["Verkaufspreis unter Einkaufspreis"] and "12,00" not in viewed, f"Purchase price without the edit permission: {reasons(viewed)}")
+    verify(sql(f"SELECT COUNT(*) FROM item WHERE clientid = {client_id} AND modified IS NOT NULL") == "0", "Viewing the checks changed items")
+    checks += 1
+
+    # Real browser: the counts set the filter, the list refreshes, and nothing overflows on desktop and phone width.
+    driver = browser.WebDriver()
+    try:
+        driver.navigate(f"http://127.0.0.1:{port}/admin")
+        driver.add_cookie("PHPSESSID", session_id)
+        driver.command("POST", "/goog/cdp/execute", {"cmd": "Page.addScriptToEvaluateOnNewDocument", "params": {"source":
+            "window.dwTestErrors = []; addEventListener('error', e => dwTestErrors.push(String(e.message))); addEventListener('unhandledrejection', e => dwTestErrors.push(String(e.reason)));"}})
+        shots = Path(os.environ["DEWAWI_CHECKS_SHOTS"]) if os.environ.get("DEWAWI_CHECKS_SHOTS") else None
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/index?check=0&keyword=CHK")
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('[data-item-checks]')", 10)
+            driver.execute("document.querySelector('[data-item-checks]').open = true;")
+            opened = driver.execute("""var rules = [...document.querySelectorAll('.dw-item-checks__rule')];
+                return {rules: rules.length, low: Math.min(...rules.map(r => r.getBoundingClientRect().height)), overflow: document.documentElement.scrollWidth - innerWidth,
+                    raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText), errors: window.dwTestErrors,
+                    label: !!document.querySelector('[name=check]').labels.length || !!document.querySelector('[name=check]').getAttribute('aria-label')};""")
+            verify(opened["rules"] == 6 and opened["low"] >= (44 if width == 390 else 30) and opened["overflow"] <= 1 and not opened["raw"] and not opened["errors"] and opened["label"], f"The counts at {width}px: {opened}")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                driver.execute("document.querySelector('[data-item-checks]').scrollIntoView({block: 'start'});")
+                (shots / f"checks-counts-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            driver.execute("document.querySelector('.dw-item-checks__rule[data-item-check=\"any\"]').click();")
+            driver.wait("return document.querySelector('[name=check]').value === 'any' && document.querySelectorAll('.dw-item-check').length === 5 && !document.querySelector('[data-list-loading]')", 15)
+            shown = driver.execute("""var reason = [...document.querySelectorAll('.dw-item-check')].map(r => r.getBoundingClientRect());
+                return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, open: document.querySelector('[data-item-checks]').open,
+                    current: document.querySelector('[aria-current=true][data-item-check]').getAttribute('data-item-check'), chip: !!document.querySelector('.dw-filter-chip[data-filter=check]'),
+                    inside: reason.every(r => r.right <= innerWidth + 1)};""")
+            verify(shown["overflow"] <= 1 and not shown["errors"] and shown["open"] and shown["current"] == "any" and shown["chip"] and shown["inside"], f"The list with all hints at {width}px: {shown}")
+            if shots:
+                driver.execute("document.querySelector('[data-item-checks]').scrollIntoView({block: 'start'});")
+                (shots / f"checks-list-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            # The reset entry shows all items again.
+            driver.execute("document.querySelector('.dw-item-checks__rule[data-item-check=\"0\"]').click();")
+            driver.wait("return document.querySelector('[name=check]').value === '0' && !document.querySelector('.dw-item-check') && !document.querySelector('[data-list-loading]')", 15)
+            checks += 1
+    finally:
+        driver.close()
+finally:
+    if server.poll() is None:
+        os.killpg(server.pid, signal.SIGTERM)
+    try:
+        server.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        os.killpg(server.pid, signal.SIGKILL)
+        server.wait()
+    server_log.close()
+    session_file = root / "session" / ("sess_" + session_id)
+    session_file.unlink(missing_ok=True)
+
+print(f"PASS: {checks} real HTTP and Chromium data quality hint checks (check filter, counts, reasons, escaping, purchase price right, refresh, picker, 1280/390px)")

@@ -20,6 +20,11 @@ ersten Migration.
 - Artikel: Der neue Reiter *Downloads* nimmt öffentliche Unterlagen wie Datenblätter oder Anleitungen auf, die die
   Produktseite im Shop zum Herunterladen anbietet; ihr Titel öffnet die Datei. Vertrauliche Unterlagen bleiben unter
   *Dateien* und werden nicht öffentlich.
+- Artikelliste: Der Filter *Prüfung* zeigt Artikel mit fehlenden oder widersprüchlichen Daten, etwa ohne Gewicht,
+  Kategorie oder Steuersatz, mit doppelter GTIN, Verkaufspreis unter Einkaufspreis oder öffentlich ohne Beschreibung.
+  Über der Liste stehen die Hinweise je Regel mit ihrer Anzahl, jede Zeile nennt ihren Grund. Hinweise ändern und
+  sperren nichts; Sammelbearbeitung und Export arbeiten auf denselben Treffern
+  ([docs/product-data/README.md](docs/product-data/README.md)).
 
 ### Verbesserungen
 

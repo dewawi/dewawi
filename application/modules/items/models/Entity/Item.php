@@ -121,6 +121,10 @@ class Items_Model_Entity_Item
 					'type' => 'callback',
 					'callback' => [self::class, 'filterLifecycle'],
 				],
+				'check' => [
+					'type' => 'callback',
+					'callback' => [Items_Service_ProductChecks::class, 'filter'],
+				],
 				'brandid' => [
 					'type' => 'equals',
 					'column' => 'brandid',

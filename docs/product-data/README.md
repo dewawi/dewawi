@@ -97,14 +97,53 @@ fest. Schon in der Entwicklung umgesetzt:
   archivierten Artikeln „dauerhaft entfernt“ (HTTP 410).
 - Abweichungsmarke: Preise (`price`, `cost`, `specialprice`), die sich um mehr als 10 % ändern oder 0 werden, stehen
   in der Vorschau zuerst als *Auffällige Preisänderungen*; jede Preisänderung nennt ihre Abweichung in Prozent.
+- Prüfhinweise in der Artikelliste (Datenqualität, Stufe 1), siehe unten.
 
 Noch offen:
 
 - Artikelbeziehungen als eigenes Blatt in Import und Export;
 - Medien als eigene Liste und Zuordnung von Unterlagen der Dokumentenverwaltung (E);
-- Prüfhinweise zur Datenqualität in der Artikelliste;
+- weitere Prüfhinweise: Medien (Bild, Titel, doppelte Dateien), Merkmale und technische Freigabe, GTIN-Prüfziffer
+  auf Knopfdruck; Unterlagen erst mit ihrer Zuordnung (E);
 - GTIN-Prüfziffer (F);
 - Mehrsprachigkeit (L13) und neue Felder wie Listenpreis oder Preisgültigkeit (L14), nur nach einer Schemaentscheidung.
+
+### Prüfhinweise in der Artikelliste
+
+Der Filter *Prüfung* der Artikelliste zeigt Artikel, deren gespeicherte Daten fehlen oder sich widersprechen. Hinweise
+sind nur Hinweise: Sie ändern, veröffentlichen oder sperren nichts, und ein Hinweis verschwindet, sobald die Daten
+stimmen. Korrigiert wird wie bisher in der Artikelmaske, mit der Sammelbearbeitung oder über Export und Import.
+
+- **Bedienung:** *Alle Hinweise* oder eine einzelne Regel wählen; der Filter lässt sich mit Suche, Kategorie, Status,
+  Marke, Hersteller, Baureihe und Schlagwörtern kombinieren. Über der Liste stehen die Hinweise der übrigen Auswahl je
+  Regel mit ihrer Anzahl; ein Klick setzt den Filter. Jede Zeile nennt ihren ersten Grund, weitere als „+N“.
+- **Gleiche Treffer:** Sammelbearbeitung, Produktexport und CSV-Export der Liste arbeiten auf denselben Artikeln.
+- **Rechte:** Die Liste zeigt nur, was der Benutzer ohnehin sieht. Beträge von Einkaufspreisen nennt der Grund nur mit
+  dem Recht, Artikel zu bearbeiten.
+- **Unbekannt ist nicht 0:** Geprüft wird auf leere Werte. Nur das Gewicht eines physischen Artikels darf nicht 0 sein.
+
+| Schwere | Regel | Gilt für |
+|---|---|---|
+| hoch | GTIN oder Herstellerartikelnummer (desselben Herstellers) an mehreren nicht archivierten Artikeln; Varianten einer Familie ausgenommen | Lager- und Streckenartikel |
+| hoch | Öffentlich ohne Preis, und die Website hat kein Anfrageformular | öffentliche Artikel |
+| hoch | Kein Steuersatz | alle |
+| hoch | Öffentlich ohne erreichbare Shop-Kategorie (keine Website, Kategorie fehlt oder ist inaktiv) | öffentliche Artikel |
+| mittel | Herstellerartikelnummer ohne Hersteller | Lager- und Streckenartikel |
+| mittel | Keine Kategorie | alle |
+| mittel | Auslaufdatum überschritten, Status noch *Aktiv* | alle |
+| mittel | Gewicht fehlt oder ist 0 | Lagerartikel; Streckenartikel nur öffentlich |
+| mittel | Maße unvollständig (eines gesetzt oder öffentlich, aber nicht alle drei) | wie Gewicht |
+| mittel | Versandgewicht oder -maß kleiner als das des Produkts | Lager- und Streckenartikel |
+| mittel | Verkaufspreis unter Einkaufspreis | alle |
+| mittel | Öffentlich ohne Beschreibung (alle Beschreibungstexte ohne Inhalt) | öffentliche Artikel |
+| niedrig | *Auslaufend* ohne Auslaufdatum | alle |
+| niedrig | Mengeneinheit fehlt | alle |
+| niedrig | Sonderpreis nicht unter dem Preis | alle |
+| niedrig | Öffentlich ohne Kurzbeschreibung | öffentliche Artikel |
+
+Öffentlich heißt: im Shop freigegeben, Status *Aktiv* oder *Auslaufend* und einer Website zugeordnet. Dienstleistungen
+haben keine Gewichts-, Maß- und Herstellerprüfung. Die Zählung ist eine Abfrage für alle Regeln; bei etwa 13.000
+Artikeln dauert sie unter 0,1 s.
 
 ### Empfehlung für die externe Katalogarbeit
 
