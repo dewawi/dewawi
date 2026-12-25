@@ -95,6 +95,7 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 
 	private array $configurationState = [];
 	private array $configurationCurrency = [];
+	private bool $specialPriceTaken = false;
 
 	// Open points of each configured main position in an editable document: conflicts, unmet requirements, open prices and
 	// options that are no longer available, each with the next step. Contents of chosen packages are not offered again.
@@ -247,7 +248,24 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 			$master = $params['masterid'] !== null ? $this->getPositionDb()->getById($params['masterid']) : null;
 			if (!$option || !$master || (int)$master['itemid'] < 1 || (int)$option['parentid'] !== (int)$master['itemid']) throw new InvalidArgumentException('Option does not belong to the main position');
 		}
-		return parent::getNewPositionData($params, $parent);
+		$data = parent::getNewPositionData($params, $parent);
+		if (!$this->isAddedItem($params, $data)) return $data;
+		// The valid special price on the document date (else today) replaces the list price when it is cheaper than the list
+		// price with the customer rule; special price and customer rule never combine.
+		$item = (new Items_Model_DbTable_Item())->getItemForEdit((int)$data['itemid']);
+		$special = $item ? Items_Model_Entity_Item::effectiveSpecialPrice($item, (string)($parent[$params['parent'] . 'date'] ?? '') ?: date('Y-m-d')) : null;
+		if ($special === null || (float)$special >= (float)$data['price']) return $data;
+		$rule = $this->customerPriceRule($parent, (float)$data['price']);
+		if ($rule && $this->_helper->PriceRule->usePriceRules([$rule], (float)$data['price']) <= (float)$special) return $data;
+		$this->specialPriceTaken = true;
+		$data['price'] = (float)$special;
+		return $data;
+	}
+
+	// An item the user adds as a main position; copies, conversions, imports, shop orders and position sets are no such add.
+	private function isAddedItem(array $params, array $data): bool
+	{
+		return $params['type'] === 'pos' && !$params['masterid'] && (int)$this->_getParam('itemid', 0) > 0 && (int)$data['itemid'] > 0 && (float)$data['price'] > 0;
 	}
 
 	// Option rules of the main positions protect configured documents also against direct requests.
@@ -278,22 +296,37 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 	protected function buildPositionForm($position, array $uoms, array $taxrates, array $orderingOptions, $locale, bool $readonly = false): DEEC_Form
 	{
 		$form = parent::buildPositionForm($position, $uoms, $taxrates, $orderingOptions, $locale, $readonly);
+		// A main position at the special price of its item names the list price it replaces while the document is a draft;
+		// it is derived from the current item, so finalized documents show only their stored values.
+		if (!$readonly && !$position->masterid && (int)$position->itemid > 0 && (float)$position->price > 0) {
+			$item = (new Items_Model_DbTable_Item())->getItemForEdit((int)$position->itemid);
+			if ($item && (string)$item['sku'] === (string)$position->sku && (float)$item['specialprice'] == (float)$position->price && (float)$position->price < (float)$item['price']) {
+				$this->addPriceInfo($form, $form->translate('POSITIONS_SPECIAL_PRICE', [Zend_Locale_Format::toNumber((float)$item['price'], ['precision' => 2, 'locale' => $locale])]));
+			}
+		}
 		if ($readonly || (int)$position->itemid < 1 || (float)$position->price != 0) return $form;
 		// An option the configuration notes already name with its open price or as no longer available gets no second hint.
 		$state = $this->configurationState[(int)$position->masterid] ?? [];
 		foreach (['open', 'unknown', 'ambiguous'] as $noted) if (isset($state[$noted][(int)$position->id])) return $form;
 		$master = $position->masterid ? $this->getPositionDb()->getById((int)$position->masterid) : null;
 		$price = $master ? $this->_helper->Position->salesPrice((int)$master['itemid'], (string)$position->sku) : ($position->masterid ? 0.0 : $this->_helper->Position->salesPrice((int)$position->itemid));
-		if ($price === null) $form->setElementData('price', ['info' => $form->translate('POSITIONS_SALES_PRICE_MISSING')]);
+		if ($price === null) $this->addPriceInfo($form, $form->translate('POSITIONS_SALES_PRICE_MISSING'));
 		return $form;
 	}
 
+	// Hints under the price add up, e.g. a special price in another currency than the document.
+	private function addPriceInfo(DEEC_Form $form, string $text): void
+	{
+		$form->setElementData('price', ['info' => trim(($form->getElement('price')['info'] ?? '') . ' ' . $text)]);
+	}
+
 	// An item the user adds as a main position gets the price rule of the document's customer once, as the position rule
-	// "Kundenrabatt". Copies, conversions, imports, shop orders and position sets bring their own prices and rules.
+	// "Kundenrabatt", unless it took the special price. Copies, conversions, imports, shop orders and position sets bring
+	// their own prices and rules.
 	protected function afterPositionAdd(int $id, array $data, array $params, array $parent): void
 	{
-		if ($params['type'] !== 'pos' || $params['masterid'] || (int)$this->_getParam('itemid', 0) < 1 || (int)$data['itemid'] < 1 || (float)$data['price'] <= 0) return;
-		$rule = $this->customerPriceRule($parent);
+		if ($this->specialPriceTaken || !$this->isAddedItem($params, $data)) return;
+		$rule = $this->customerPriceRule($parent, (float)$data['price']);
 		if (!$rule) return;
 		$rules = new Items_Model_DbTable_Pricerulepos();
 		$controller = $params['parent'] . $params['type'];
@@ -301,15 +334,17 @@ class Sales_PositionController extends DEEC_Controller_PositionAction
 		$rules->create(['module' => 'sales', 'controller' => $controller, 'parentid' => $id, 'masterid' => 0, 'possetid' => 0, 'title' => $this->view->translate('POSITIONS_CUSTOMER_DISCOUNT'), 'amount' => $rule['amount'], 'action' => $rule['action'], 'ordering' => 1]);
 	}
 
-	// The price rule of the document's customer, read where the client keeps its contacts (the parent of a child client).
-	private function customerPriceRule(array $parent): ?array
+	// The price rule of the document's customer for the list price, read where the client keeps its contacts (the parent of
+	// a child client).
+	private function customerPriceRule(array $parent, float $price): ?array
 	{
 		$client = Zend_Registry::get('Client');
 		if ((int)$parent['clientid'] !== (int)$client['id']) return null;
 		$contact = (new Contacts_Model_DbTable_Contact())->setClientId((int)($client['modules']['contacts'] ?? $client['id']))->getContactWithID($parent['contactid'] ?? 0);
 		if (!$contact || (float)$contact['priceruleamount'] <= 0 || !array_key_exists((string)$contact['priceruleaction'], (new Application_Model_DbTable_Priceruleaction())->getPriceruleactions())) return null;
-		// A discount of more than 100 percent would make the price negative.
+		// A discount of more than 100 percent or of at least the list price would leave no price.
 		if ($contact['priceruleaction'] === 'bypercent' && (float)$contact['priceruleamount'] > 100) return null;
+		if ($contact['priceruleaction'] === 'byfixed' && (float)$contact['priceruleamount'] >= $price) return null;
 		return ['amount' => $contact['priceruleamount'], 'action' => $contact['priceruleaction']];
 	}
 

@@ -104,7 +104,13 @@ ersten Migration eröffnet.
   lässt sich ändern oder löschen. Optionen folgen nur über die Einstellung der Hauptposition. Einkaufsbelege, Kopien, Umwandlungen und aus dem Shop übernommene Bestellungen
   erhalten keine zusätzliche Regel. Ein späterer Kundenwechsel rechnet nichts um; bestehende Belege bleiben unverändert.
 - Kontakte: Der Betrag der Preisregel wird als Zahl zwischen 0 und 99.999.999,99 geprüft; Text oder negative Werte
-  lehnt das Formular ab. Ein Rabatt über 100 % wird nicht in Belege übernommen.
+  lehnt das Formular ab. Ein Rabatt über 100 % oder ein fester Rabatt ab dem Listenpreis wird nicht in Belege
+  übernommen.
+- Verkauf: Gilt für einen Artikel am Datum des Verkaufsbelegs (ohne Datum heute) ein Sonderpreis, übernimmt der Beleg
+  ihn beim Aufnehmen des Artikels als Hauptposition, wenn er günstiger ist als der Listenpreis mit der Preisregel des
+  Kunden; sonst gilt der Listenpreis mit *Kundenrabatt*. Beides wird nie kombiniert, bei Gleichstand gilt der
+  Kundenrabatt. Im Entwurf steht unter dem Preis *Sonderpreis, Listenpreis …*; der Preis bleibt änderbar.
+  Einkaufsbelege, Kopien, Umwandlungen, Shop-Übernahmen und bestehende Belege bleiben unverändert.
 - Verkauf, Einkauf und Vorgänge: Einkaufspreis, Rohertrag und Marge je Position sehen nur Benutzer, die Einkaufspreise
   sehen dürfen; ohne eigenen Eintrag entscheidet wie bisher das Artikelrecht. Der Positionspreis in Einkaufsbelegen
   bleibt der Belegpreis und sichtbar, und ein neu aufgenommener Artikel übernimmt dort weiter seinen Einkaufspreis,

@@ -5,10 +5,11 @@ An item a user adds as a main position of a sales document gets the price rule o
 position rule "Kundenrabatt", shown in the price rules of the position (checked in the browser at 390 and 1280 px) and
 counted in the totals. Saving the position again adds none. Option positions follow only through the main position
 setting; purchase documents, copies, conversions and sales orders taken over from a shop order get no customer rule.
-A customer without a rule, a rule amount of 0, a discount above 100 percent, a deleted contact and a contact of another
-client give none. A child client takes the rule from the contacts it shares with its parent. A change of
-the customer recalculates nothing, a finalized document stays unchanged, and the contact form stores the rule amount as a
-number between 0 and 99999999.99 (shown with its stored value as before, an emptied field is none) and refuses text."""
+A customer without a rule, a rule amount of 0, a discount above 100 percent, a fixed discount of at least the list
+price, a deleted contact and a contact of another client give none. A child client takes the rule from the contacts it
+shares with its parent. A change of the customer recalculates nothing, a finalized document stays unchanged, and the
+contact form stores the rule amount as a number between 0 and 99999999.99 (shown with its stored value as before, an
+emptied field is none) and refuses text."""
 import importlib.util
 import json
 import re
@@ -48,7 +49,7 @@ site = Site()
 try:
     template = int(site.sql('SELECT id FROM template WHERE clientid = 1 AND deleted = 0 ORDER BY id LIMIT 1').strip() or 0)
     documents = []
-    for doc, table, contact in [(51, 'quote', 7000), (53, 'quote', 7001), (54, 'quote', 7002), (55, 'quote', 7003), (56, 'quote', 7100), (58, 'quote', 7005)]:
+    for doc, table, contact in [(51, 'quote', 7000), (53, 'quote', 7001), (54, 'quote', 7002), (55, 'quote', 7003), (56, 'quote', 7100), (58, 'quote', 7005), (60, 'quote', 7006), (62, 'quote', 7007), (63, 'quote', 7008)]:
         documents.append("INSERT INTO %s (id, %sid, title, contactid, state, templateid, language, currency, clientid, deleted) VALUES (%d, 0, 'Kunde %d', %d, 100, %d, 'de_DE', 'EUR', 1, 0);" % (table, table, doc, contact, contact, template))
     site.sql("""
 INSERT INTO contact (id, contactid, catid, name1, priceruleamount, priceruleaction, clientid, deleted) VALUES
@@ -58,7 +59,10 @@ INSERT INTO contact (id, contactid, catid, name1, priceruleamount, priceruleacti
   (73, 7003, 0, 'Gelöscht', 10, 'bypercent', 1, 1),
   (74, 7004, 0, 'Neuer Kunde', 20, 'bypercent', 1, 0),
   (75, 7100, 0, 'Fremder Kunde', 30, 'bypercent', 2, 0),
-  (76, 7005, 0, 'Über 100 Prozent', 150, 'bypercent', 1, 0);
+  (76, 7005, 0, 'Über 100 Prozent', 150, 'bypercent', 1, 0),
+  (79, 7006, 0, 'Betrag gleich Listenpreis', 1000, 'byfixed', 1, 0),
+  (80, 7007, 0, 'Betrag über Listenpreis', 1200, 'byfixed', 1, 0),
+  (81, 7008, 0, 'Fester Rabatt', 100, 'byfixed', 1, 0);
 INSERT INTO item (id, catid, shopid, title, sku, price, cost, currency, clientid) VALUES
   (41, 0, 0, 'Verdichter', 'K-1', 1000, 600, 'EUR', 1);
 INSERT INTO itemopt (id, parentid, optsetid, sku, title, price, ordering, clientid, deleted) VALUES (81, 41, 0, 'OPT-H', 'Haube', 200, 1, 1, 0);
@@ -90,9 +94,13 @@ INSERT INTO invoicepos (id, parentid, possetid, itemid, sku, title, price, cost,
     check(len(option) == 1 and rules(site, 'quotepos', option) == [], 'Option position got its own rule: %s' % rules(site, 'quotepos', option))
 
     # No rule from a customer without one, a rule of 0, a deleted contact or a contact of another client.
-    for doc, case in [(53, 'customer without a rule'), (54, 'rule amount 0'), (55, 'deleted contact'), (56, 'contact of another client'), (58, 'discount above 100 percent')]:
+    for doc, case in [(53, 'customer without a rule'), (54, 'rule amount 0'), (55, 'deleted contact'), (56, 'contact of another client'), (58, 'discount above 100 percent'), (60, 'fixed discount equal to the list price'), (62, 'fixed discount above the list price')]:
         add('sales', 'quote', doc, {'itemid': 41})
         check(rules(site, 'quotepos', ids(site, 'quotepos', doc)) == [], 'Rule taken over from a %s' % case)
+
+    # A fixed discount below the list price is taken over.
+    add('sales', 'quote', 63, {'itemid': 41})
+    check([row[1:] for row in rules(site, 'quotepos', ids(site, 'quotepos', 63))] == [['Kundenrabatt', '100.0000', 'byfixed']], 'Fixed discount below the list price not taken over: %s' % rules(site, 'quotepos', ids(site, 'quotepos', 63)))
 
     # Purchase documents never get a customer rule.
     add('purchases', 'purchaseorder', 52, {'itemid': 41})

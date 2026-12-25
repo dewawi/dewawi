@@ -35,6 +35,7 @@
 	'POSITIONS_CURRENCY_DIFFERS' => 'Price in %s, document in %s: not converted. Please check the price.',
 	'POSITIONS_CURRENCY_BLOCKED' => 'Not added: %1$s is priced in %2$s, the document is in %3$s. Prices are not converted. Create the document in %2$s or maintain the price in %3$s.',
 	'POSITIONS_CUSTOMER_DISCOUNT' => 'Customer discount',
+	'POSITIONS_SPECIAL_PRICE' => 'Special price, list price %s.',
 	'POSITIONS_PURCHASE_PRICE_MISSING' => 'The item has no purchase price. Please enter the price.',
 	'POSITIONS_SALES_PRICE_MISSING' => 'The item has no sales price. Please enter the price.',
 	'POSITIONS_COPY' => 'Copy line items',
