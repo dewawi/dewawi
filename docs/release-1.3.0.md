@@ -64,8 +64,50 @@ the pending `003` and `004` through the regular update.
 
 ## Verification
 
-All tests run on disposable local servers with synthetic data; no test is skipped or weakened. The results of
-the release acceptance on the final commit are recorded here before the tag.
+All tests ran on disposable local servers with synthetic data. No test was weakened; omissions are listed below.
+
+Acceptance commits, all on `master`:
+
+| Commit | Content | Kind |
+|---|---|---|
+| `066afdfb` | integration stop, acceptance base | — |
+| `b59d75a1` | mail state flow mutant check | test only |
+| `a77f8bca` | terminal update route outside the browser server versions | test only |
+| `ff188894` | quote option configuration in the document format check | test only |
+| `3eba9b56` | button page fixture statement advances on each fetch | test only |
+| `05221ed4` | deletion fixture stock for the ledger receipt it takes back | test only |
+| `f7817425` | version 1.3.0, snapshot reference, release documentation | release |
+| this commit | verification results | documentation |
+
+Results:
+
+| Check | Commit | Result |
+|---|---|---|
+| Full acceptance, 355 suite runs | `066afdfb` | 312 PASS; every other run classified: real regressions fixed by the test-only commits above, the rest unchanged at 1.2.2, outputs checked by content, or helper scripts that only run through their calling suite |
+| Changed-path rerun, 233 runs (layout, version, install, update, mail, security, UI, translations) | release tree | 208 PASS, 2 terminal route verified; no new product defect; the fixture fixes `ff188894`, `3eba9b56` and `05221ed4` turned document format, button pages and deletion cascades green on the later trees |
+| Security block, all 86 runs of `tests/security/**` and the exclusive authentication, CSRF, session, tenant access and canonical route suites, pre-run | `1b096c88` (tree) | 83 PASS, 3 checked by content without failure |
+| Security block, fresh on the tagged commit | this commit | run before the tag; the result is part of the release evidence |
+| Snapshot `1.3.0` generated twice from separate clones | `b59d75a1` | identical, SHA-256 `6fa28f95377b91e61aa19176cafe6f13122da92643ec0dfa6b188c00b54ab114`, 183 tables, 54 migrations |
+| Consolidated bundle `update-1.2.2-1.3.0.sql` | release tree | reproduced, SHA-256 `7413038f261aca14e7dd43185922f93c778e8dec8efa495aadcfa8570f0e908d`; published bundles reproduced from their tags (26 checks); catalog checks PASS (212) |
+| Published transitions, snapshots, baseline and `update-1.1.7-1.1.8.sql` | release tree | byte-identical to tag `1.2.2` |
+| Browser update overview and version display; patch update `1.2.2 -> 1.3.1 -> 1.3.2` | release tree | PASS (342, 56) |
+| Fresh installation from `git archive` and real upgrade from the 1.2.2 archive (single steps, bundle, altered bundle refused, installation that already ran `001`/`002`) | release tree | PASS on MariaDB 10.5.29, 10.6.21, 10.11.14 and 11.4.5 (46 checks each); schema equal to a fresh installation |
+| Migrations, import, M2G database update | release tree | PASS on MariaDB 10.5.29, 10.6.21, 10.11.14 and 11.4.5; browser update on 10.5.29 and 10.11.14, terminal route on 10.6.21 and 11.4.5 |
+| Security review of all commits since `1.2.2` | `e18a3ea5..f7817425` | 176 commits cleared, none missing |
+
+Omissions:
+- the paid AI review is excluded from the nightly and release runs;
+- suites without layout or version reference were taken over from `066afdfb` by a documented, security-reviewed narrowing by changed paths;
+- MariaDB 11.8 is outside the tested matrix;
+- a PHP notice for an undefined variable in the installer database template (`install/templates/database.php`),
+  unchanged since 1.2.2, appears in the cleanup report; it changes no installation result;
+- known test faults, unchanged since 1.2.2 or before: the Firefox run of the button release audit stops at the AJAX
+  chip refresh of the turnover statistics at 320 px, and its standard-areas mode stops at the shop edit page because
+  its fixture lacks the selection configuration;
+- the browser update runs only on MariaDB 10.5.29+ and 10.11.14+; other versions use the terminal update, which is tested;
+- the browser execution of `003`/`004` from an installation that already ran `001`/`002` is covered by its route decision and the database update suite, not as a separate case;
+- two runs (the hosting update on MariaDB 11.4.5 and the migrations on 11.4.5) failed once because the test
+  database did not start in time under load, and passed on repeat; their time limits are unchanged.
 
 ## Known limitations
 

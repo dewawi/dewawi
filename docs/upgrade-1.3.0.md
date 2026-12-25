@@ -103,6 +103,10 @@ prüfen ([Abgleich](sql-migration-reconciliation.md)).
   Nachricht auf dem Server.
 - **Artikel**: Kein Artikel hat nach dem Update eine Archivseite; sie erscheint erst, wenn sie beim Artikel
   freigegeben wird. Artikelbeziehungen sind leer, bis sie angelegt werden.
+- **Betrieb**: Die bisherige gemeinsame Datei `logs/ebay.log` enthält Einträge aller Mandanten; löschen, wenn sie
+  nicht mehr gebraucht wird. Installationen, die vor 1.1.1 eingerichtet wurden, prüfen die Alt-Tabelle
+  `shopaccount`, löschen sie und ändern noch gültige Zugänge im Zielshop (siehe *Sicherheit* im
+  [CHANGELOG](../CHANGELOG.md)).
 
 ## 6. Upgrade von 1.2.1, 1.2.0 und 1.1.9
 

@@ -278,9 +278,6 @@ Schritt für Schritt: [docs/upgrade-1.3.0.md](docs/upgrade-1.3.0.md); Release-No
 - Demodaten (`install/config/demo.sql`): Die Beispielkontakte verwenden für E-Mail-Adressen und Webseiten jetzt
   `example.com`. Bisher standen dort echte fremde Domains, so dass eine Demo-Installation Nachrichten an fremde
   Postfächer hätte senden können. Bereits eingerichtete Installationen bleiben unverändert. <!-- betrieb -->
-- Website: Strukturierte Daten für Suchmaschinen (Produkt, Breadcrumb, Organisation) bleiben auch bei Namen mit
-  Zeichen wie `<!--`, `</script>` oder `&` gültig. Bisher konnte ein solcher Produktname den Rest der Seite für den
-  Browser verschlucken. Ungültige Zeichenfolgen werden ersetzt, statt die Daten zu verwerfen.
 - Datenbank-Updates: Der Migrationskatalog lehnt jetzt auch `IF [NOT] EXISTS` in `CREATE INDEX` und `DROP` sowie
   Fremdschlüssel ab, die `ALTER TABLE` ohne Constraint-Namen hinzufügt; solche Formen könnten ein vorhandenes Objekt
   unbemerkt überspringen; ein mit `CONSTRAINT` benannter Fremdschlüssel wird vor dem Start wie bisher auf seinen
@@ -376,9 +373,15 @@ Schritt für Schritt: [docs/upgrade-1.3.0.md](docs/upgrade-1.3.0.md); Release-No
   Fehlermeldungen und Upload-Ergebnisse anderer Mandanten lesen konnten. Neue Einträge stehen je Mandant in
   `logs/ebay-<Nummer>.log`; die bisherige gemeinsame Datei wird nicht mehr angezeigt. Betreiber löschen
   `logs/ebay.log`, wenn sie nicht mehr gebraucht wird.
-- Kalender-Erinnerungen: Die Abfrage neuer Erinnerungen hält eine unbenutzte Seite nicht mehr wach. Nur Klicken,
-  Tippen, Tastatur und Mausrad zählen als Aktivität; Scrollen, Fokuswechsel, Rückkehr ins Netz und das erneute
-  Anzeigen der Seite prüfen nur noch sofort, ohne die Leerlaufgrenze von fünf Minuten zu verlängern.
+- Kalender-Erinnerungen: Eine geöffnete, aber unbenutzte Seite hält die Anmeldung nicht mehr aktiv, so dass die
+  automatische Abmeldung nach Inaktivität wieder greift. Bisher konnten Scrollen, Fokuswechsel oder die Rückkehr ins
+  Netz die Abfrage neuer Erinnerungen und damit die Sitzung dauerhaft fortsetzen. Nur Klicken, Tippen, Tastatur und
+  Mausrad zählen als Aktivität; Scrollen, Fokuswechsel, Rückkehr ins Netz und das erneute Anzeigen der Seite prüfen
+  nur noch sofort, ohne die Leerlaufgrenze von fünf Minuten zu verlängern.
+- Website: Strukturierte Daten für Suchmaschinen (Produkt, Breadcrumb, Organisation) bleiben auch bei Namen mit
+  Zeichen wie `<!--`, `</script>` oder `&` gültig. Bisher konnte ein solcher Produktname den Rest der Seite für den
+  Browser verschlucken. Ungültige Zeichenfolgen werden ersetzt, statt die Daten zu verwerfen. Skripte wurden
+  dabei nicht ausgeführt.
 
 ### Datenbank und Migrationen
 
@@ -430,6 +433,9 @@ Vier Migrationen im Übergang `1.2.2-1.3.0` (Katalog: [install/config/migrations
   nicht als Verschiebeziel angeboten; dabei wird nichts fälschlich entfernt.
 - Lagerbuch: Ein unbekanntes Ziellager bei einer Umlagerung und das Löschen einer Buchung, für die der Bestand
   nicht reicht, zeigen nur eine allgemeine Meldung statt des Grundes; gebucht oder gelöscht wird dabei nichts.
+- Lagerbuch: Lagerbuchungen aus Versionen vor 1.1.5 sind nie in den angezeigten Bestand eingegangen. Ihre
+  Rücknahme zieht eine nie gebuchte Menge ab und wird abgelehnt, wenn der Bestand dadurch unter null fiele.
+  Abhilfe: eine kommentierte Bestandskorrektur.
 - Inventur: Die Brotkrume der Inventurseite zeigt „Neu“.
 - eBay-Artikeldatei: Die Zeilen enden nach der letzten belegten Spalte und sind daher kürzer als die Kopfzeile;
   die Werte stehen in den richtigen Spalten, ob eBay solche Zeilen annimmt, ist nicht bestätigt.
