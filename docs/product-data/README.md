@@ -476,3 +476,26 @@ Arbeitsmappe und ZIP-Datei liest dieselbe Importseite wieder ein, mit Vorschau u
   `#Platzhalter#`: Die Texte sind gespeicherte Texte und werden wörtlich übernommen; die Vorschau sagt das in einer
   Zeile. Die Kennung gewährt sonst nichts: Listenmodus, Leeren und alle Prüfungen gelten wie bei jeder Datei, und eine
   nicht lesbare Kennung macht die Arbeitsmappe zu einer gewöhnlichen.
+
+### Speicherbedarf
+
+Gemessen je Anfrage in einem frischen PHP-Prozess mit synthetischen Daten (Stand 25.12.2026); die Spitze gilt für
+Vorschau und Speichern gleichermaßen:
+
+| Datei | Spitze | Dauer je Anfrage |
+|---|---|---|
+| Katalog in MAXA-Größe (535 Artikel mit Attributen und Optionen), Arbeitsmappe, Wiederimport | 169 MB | – |
+| derselbe Katalog als ZIP-Datei | 128 MB | – |
+| 500 Artikel einer Kategorie in einem Mandanten mit 10.000 Artikeln, Arbeitsmappe, Wiederimport | 163 MB | 9,5 s Vorschau, 11,8 s Speichern |
+| dieselbe Kategorie als ZIP-Datei | 124 MB | 7,1 s Vorschau, 9,3 s Speichern |
+| dieselbe Kategorie, Erstimport | 142 MB | 4,6 s Vorschau, 7,9 s Speichern |
+
+- **Anforderung:** PHP-`memory_limit` von 256 MB für Dateien in MAXA-Größe (rund 87 MB Reserve), 512 MB für Mandanten
+  mit 10.000 Artikeln, deren Dateien je Kategorie eingelesen werden. Die ZIP-Datei braucht weniger als die
+  Arbeitsmappe.
+- **Zu wenig Speicher:** Beim Lesen bricht der Import 32 MB vor der Grenze ab und meldet, dass die Arbeitsmappe Größe,
+  Komplexität oder verfügbare Ressourcen überschreitet. Reicht der Speicher später nicht, endet die Anfrage mit einem
+  Fehler. In beiden Fällen wird nichts gespeichert, weil Vorschau und Speichern in einer Transaktion laufen, die ohne
+  Abschluss zurückgerollt wird. Abhilfe: das Limit erhöhen oder die Datei teilen.
+- Große Bestände in Teilen bearbeiten, etwa je Kategorie: Ein Export ohne Auswahl, der die Grenzen des Imports
+  überschreiten würde, wird abgelehnt.
