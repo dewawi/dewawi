@@ -125,6 +125,12 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 				)
 			);
 
+			// Prices are never converted: a position in another currency than its document only gets a hint.
+			$positionCurrency = (string)$position->currency;
+			if ($positionCurrency !== '' && (string)$parent['currency'] !== '' && $positionCurrency !== (string)$parent['currency']) {
+				$form->setElementData('price', ['info' => $form->translate('POSITIONS_CURRENCY_DIFFERS', [$positionCurrency, (string)$parent['currency']])]);
+			}
+
 			if ($masterId !== null) {
 				$childs[$masterId][] = $form;
 			} else {

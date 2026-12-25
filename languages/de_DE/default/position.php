@@ -30,6 +30,7 @@
 	'POSITIONS_PROFIT' => 'Rohertrag',
 	'POSITIONS_MARGIN'=> 'Marge',
 	'POSITIONS_COST_MISSING' => 'Einkaufspreis fehlt',
+	'POSITIONS_CURRENCY_DIFFERS' => 'Preis in %s, Beleg in %s: wird nicht umgerechnet. Bitte Preis prüfen.',
 	'POSITIONS_PRICE_RULE_AMOUNT' => 'Preisregel',
 	'POSITIONS_PRICE_RULE_APPLY' => 'Anwenden',
 	'POSITIONS_COPY' => 'Positionen kopieren',

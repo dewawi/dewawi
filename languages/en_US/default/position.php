@@ -32,6 +32,7 @@
 	'POSITIONS_PROFIT' => 'Gross profit',
 	'POSITIONS_MARGIN' => 'Margin',
 	'POSITIONS_COST_MISSING' => 'Purchase price missing',
+	'POSITIONS_CURRENCY_DIFFERS' => 'Price in %s, document in %s: not converted. Please check the price.',
 	'POSITIONS_COPY' => 'Copy line items',
 	'POSITIONS_SET' => 'Line item group',
 	'POSITIONS_UNGROUP' => 'Remove grouping (keep positions)',
