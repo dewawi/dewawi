@@ -193,6 +193,18 @@ class Zend_View_Helper_SiteMetadata extends Zend_View_Helper_Abstract
 		return '';
 	}
 
+	// The trade identifiers a product really has: a GTIN only with a valid check digit, the manufacturer's part number as MPN.
+	public function productIdentifiers(array $item): array
+	{
+		$identifiers = [];
+		$gtin = Items_Service_ProductCodes::publicGtin($item);
+		$mpn = trim((string)($item['manufacturersku'] ?? ''));
+		if ($gtin !== null) $identifiers['gtin'] = $gtin;
+		if ($mpn !== '') $identifiers['mpn'] = $mpn;
+
+		return $identifiers;
+	}
+
 	// Cuts a plain text at the last word boundary within the limit and marks the cut, so no word is broken off.
 	public function shorten(string $text, int $limit): string
 	{

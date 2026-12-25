@@ -240,6 +240,7 @@ class Shops_ItemController extends Shops_Controller_Action
 				// Only values the item really has: the brand it is sold under, never its manufacturer; no assumed stock, condition or
 				// shipping costs, no price without amount and currency.
 				if ($labels[(int)$item->id]['brand'] !== '') echo '<g:brand>' . $xml($labels[(int)$item->id]['brand']) . '</g:brand>';
+				foreach ($metadata->productIdentifiers($item->toArray()) as $name => $value) echo '<g:' . $name . '>' . $xml($value) . '</g:' . $name . '>';
 				$currency = strtoupper(trim((string)$item['currency']));
 				if ($priceWithTax > 0 && preg_match('/^[A-Z]{3}$/', $currency)) echo '<g:price>' . $xml(number_format((float)$priceWithTax, 2, '.', '') . ' ' . $currency) . '</g:price>';
 				echo '</item>';

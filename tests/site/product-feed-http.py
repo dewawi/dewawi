@@ -85,6 +85,10 @@ UPDATE item SET brandid = 9, seriesid = 33, lifecycle = 'phasing_out', discontin
 UPDATE item SET shopdescriptionshort = '<p> </p>', shopdescription = '<h2>Kühlung</h2><p>Leise &amp; sparsam</p>', description = 'Interne Notiz Walross' WHERE id = 21;
 UPDATE item SET description = 'Nur die Beschreibung' WHERE id = 22;
 UPDATE item SET shopdescriptionshort = REPEAT('Pumpe ', 1200) WHERE id = 24;
+-- Trade identifiers: a valid own GTIN, an invalid one behind a valid manufacturer GTIN, and none to invent.
+UPDATE item SET gtin = '4006381333931', manufacturergtin = '12345670', manufacturersku = 'MPN-5 <&>' WHERE id = 21;
+UPDATE item SET gtin = '4006381333932', manufacturergtin = ' 12345670 ', manufacturersku = '  ' WHERE id = 22;
+UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NULL WHERE id = 24;
 """)
 
     status, feed = public(site, '/products-de.xml')
@@ -99,6 +103,11 @@ UPDATE item SET shopdescriptionshort = REPEAT('Pumpe ', 1200) WHERE id = 24;
     check('<g:price>' not in unpriced, 'Price offered for an item without price: %s' % unpriced)
     # Only the tenant's own, undeleted brand; the manufacturer never stands in for it.
     check(re.findall(r'<g:brand>(.*?)</g:brand>', feed) == ['Fixture Brand'] and '<g:brand>Fixture Brand</g:brand>' in priced, 'Feed brand wrong: %s' % feed[:1500])
+    # A GTIN only with a valid check digit, the own one first; the manufacturer's part number as MPN; nothing invented.
+    pump = next(entry for entry in items if 'PU-1' in entry)
+    check('<g:gtin>4006381333931</g:gtin><g:mpn>MPN-5 &lt;&amp;&gt;</g:mpn>' in priced, 'Valid GTIN or MPN missing: %s' % priced)
+    check('<g:gtin>12345670</g:gtin>' in unpriced and '4006381333932' not in feed and '<g:mpn>' not in unpriced, 'Invalid GTIN listed or manufacturer GTIN missing: %s' % unpriced)
+    check('<g:gtin>' not in pump and '<g:mpn>' not in pump and 'identifier_exists' not in feed, 'Identifier invented: %s' % pump[:500])
     check('<g:image_link>' in priced and '/media/images/chiller.png' in priced, 'Product picture missing: %s' % priced)
     # The feed describes a product with the plain text of its page description, never the internal description behind it.
     descriptions = dict(re.findall(r'<g:id>(.*?)</g:id>.*?<g:description>(.*?)</g:description>', feed, re.S))
@@ -115,6 +124,7 @@ UPDATE item SET shopdescriptionshort = REPEAT('Pumpe ', 1200) WHERE id = 24;
     blocks = [json.loads(match) for match in re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)]
     product = next((data for data in blocks if data.get('@type') == 'Product'), None)
     check(status == 200 and product and product.get('sku') == 'CH-5', 'Product data missing: %s %s' % (status, blocks))
+    check(product.get('gtin') == '4006381333931' and product.get('mpn') == 'MPN-5 <&>', 'Product data without its trade identifiers: %s' % product)
     check(product.get('brand') == {'@type': 'Brand', 'name': 'Fixture Brand'}, 'Brand missing or taken from the manufacturer: %s' % product)
     check('Marke: Fixture Brand' in body and 'Baureihe: Serie Polar' in body, 'Brand or series missing on the product page')
     check('Auslaufmodell' not in body and '31.12.2099' not in body, 'Active product marked as phasing out or its internal end date shown')

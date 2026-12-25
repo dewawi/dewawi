@@ -58,6 +58,7 @@ $productSchema = [
 $sku = trim((string)($item['sku'] ?? ''));
 if ($metaDescription !== '') $productSchema['description'] = $metaDescription;
 if ($sku !== '') $productSchema['sku'] = $sku;
+$productSchema += $seo->productIdentifiers($item);
 // The brand the product is sold under; the manufacturer is no brand.
 if ($this->labels['brand'] !== '') $productSchema['brand'] = ['@type' => 'Brand', 'name' => $this->labels['brand']];
 if ($itemImageUrls) $productSchema['image'] = $itemImageUrls;

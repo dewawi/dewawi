@@ -26,6 +26,7 @@ $productSchema = ['@context' => 'https://schema.org', '@type' => 'Product', 'nam
 $sku = trim((string)($item['sku'] ?? ''));
 if ($metaDescription !== '') $productSchema['description'] = $metaDescription;
 if ($sku !== '') $productSchema['sku'] = $sku;
+$productSchema += $seo->productIdentifiers($item);
 if ($this->labels['brand'] !== '') $productSchema['brand'] = ['@type' => 'Brand', 'name' => $this->labels['brand']];
 $imageUrls = array_values(array_filter(array_map(static fn(array $image) => $seo->mediaUrl('images', (string)$image['url']), $itemImages)));
 if ($imageUrls) $productSchema['image'] = $imageUrls;

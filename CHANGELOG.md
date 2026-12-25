@@ -81,6 +81,8 @@ ersten Migration.
 - Bedienung: Reiter, etwa auf Artikel-, Kontakt- und Vorgangsseiten, stehen auf Telefonen in einer Zeile, die sich
   seitwärts wischen lässt; ein Schatten am Rand zeigt weitere Reiter an. Jeder Reiter ist mindestens 44 px hoch, und
   ein mit der Tastatur gewählter Reiter rückt samt Fokusrahmen ganz ins Bild.
+- Shop: Produkt-Feed und strukturierte Produktdaten nennen die GTIN (eigene, sonst die des Herstellers), wenn ihre
+  Prüfziffer stimmt, und die Herstellerartikelnummer als MPN. Fehlt ein Wert oder ist er ungültig, bleibt er weg.
 
 ### Fehlerbehebungen
 
