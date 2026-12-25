@@ -101,7 +101,8 @@ ersten Migration eröffnet.
   sperren, unabhängig von Status, Bestand und Shopfreigabe; die Artikelauswahl nennt die Sperre, etwa *Verkauf
   gesperrt*. Ein gesperrter Artikel wird nicht als neue Position aufgenommen, mit einer Meldung, die den Grund nennt:
   im Verkauf in Verkaufsbelegen, Vorgängen und Angebotsentwürfen aus Anfragen (der Entwurf entsteht ohne ihn und
-  nennt ihn), im Einkauf in Anfragen an Lieferanten und Bestellungen. Kopien und Umwandlungen behalten die Position
+  nennt ihn), im Einkauf in Anfragen an Lieferanten und Bestellungen. Das gilt auch für eine Option, deren
+  verknüpfter Artikel gesperrt ist. Kopien und Umwandlungen behalten die Position
   und weisen im Entwurf auf die Sperre hin. Vorhandene Artikel bleiben erlaubt, bestehende Belege unverändert. Auch im
   Import und Export.
 - Shop: Ein für den Verkauf gesperrter Artikel bleibt mit Preis und Anfrage sichtbar, kann aber nicht in den

@@ -7,7 +7,8 @@ returned and shown by the item selection (checked in the browser at 390 and 1280
 each block concerns only its direction. Copies and conversions keep such positions unchanged and name the block under
 the position title while the document is a draft; finalized documents stay unchanged and show no hint. A quote draft
 from an inquiry leaves an article blocked for sale out, is still created and names the missing article in its message
-and internal notes."""
+and internal notes. An option counts with the article it is linked to: an option of an article blocked in the document's
+direction is refused with the article's reason; an option without an article or with an allowed article is added."""
 import importlib.util
 import re
 import sys
@@ -47,6 +48,11 @@ INSERT INTO item (id, catid, shopid, title, sku, price, cost, currency, purchase
   (42, 0, 0, 'Einkauf gesperrt', 'B-2', 1000, 600, 'EUR', 0, NULL, 1),
   (43, 0, 0, 'Nicht festgelegt', 'B-3', 1000, 600, 'EUR', NULL, NULL, 1),
   (44, 0, 0, 'Ausdrücklich erlaubt', 'B-4', 1000, 600, 'EUR', 1, 1, 1);
+INSERT INTO itemopt (id, parentid, itemid, optsetid, sku, title, price, ordering, clientid, deleted) VALUES
+  (85, 43, 41, 0, 'O-1', 'Zubehör verkaufsgesperrt', 100, 1, 1, 0),
+  (86, 43, 42, 0, 'O-2', 'Zubehör einkaufsgesperrt', 100, 2, 1, 0),
+  (87, 43, 0, 0, 'O-3', 'Option ohne Artikel', 100, 3, 1, 0),
+  (88, 43, 44, 0, 'O-4', 'Zubehör erlaubt', 100, 4, 1, 0);
 INSERT INTO quote (id, quoteid, title, contactid, state, templateid, language, currency, clientid, deleted) VALUES
   (51, 0, 'Angebot', 7000, 100, %(t)d, 'de_DE', 'EUR', 1, 0),
   (54, 0, 'Altes Angebot', 7000, 100, %(t)d, 'de_DE', 'EUR', 1, 0);
@@ -94,6 +100,22 @@ UPDATE permission SET contacts = JSON_SET(contacts, '$.inquiry', JSON_ARRAY('add
             status, answer, added = add(module, parent, parentid, item)
             check(status == 200 and answer.get('ok') is not False and added == 1, '%s %d: allowed item %d refused: %s %s' % (parent, parentid, item, status, answer))
     check(infos('sales', 'quote', 51) == [] and infos('purchases', 'purchaseorder', 53) == [], 'Block hint shown on allowed positions')
+
+    # An option counts with its linked article in the document's direction; without an article or with an allowed one it is added.
+    def options(parent, parentid):
+        return int(site.value("SELECT COUNT(*) FROM %spos WHERE parentid = %d AND sku LIKE 'O-%%' AND deleted = 0" % (parent, parentid)))
+
+    for module, parent, parentid, blocked, text, allowed in [('sales', 'quote', 51, 85, SALES % 'Verkauf gesperrt', [86, 87, 88]), ('processes', 'process', 52, 85, SALES % 'Verkauf gesperrt', [86, 87, 88]),
+                                                             ('purchases', 'purchaseorder', 53, 86, PURCHASE % 'Einkauf gesperrt', [85, 87, 88])]:
+        master = int(site.value('SELECT id FROM %spos WHERE parentid = %d AND itemid = 43 AND deleted = 0 ORDER BY id LIMIT 1' % (parent, parentid)))
+        admin.get('/%s/%s/edit/id/%d' % (module, parent, parentid))
+        before = options(parent, parentid)
+        status, answer = admin.ajax('/%s/position/add/setid/0/parent/%s/type/pos/parentid/%d/optionid/%d/masterid/%d' % (module, parent, parentid, blocked, master), {})
+        check(status == 200 and answer.get('ok') is False and answer.get('detail') == text and options(parent, parentid) == before, '%s %d: option %d of a blocked article not refused: %s %s' % (parent, parentid, blocked, status, answer))
+        for option in allowed:
+            status, answer = admin.ajax('/%s/position/add/setid/0/parent/%s/type/pos/parentid/%d/optionid/%d/masterid/%d' % (module, parent, parentid, option, master), {})
+            check(status == 200 and answer.get('ok') is not False and options(parent, parentid) == before + 1, '%s %d: allowed option %d refused: %s %s' % (parent, parentid, option, status, answer))
+            before += 1
 
     # Existing positions of a now blocked item stay; the draft names the block, a copy and a conversion keep the position.
     check(infos('sales', 'quote', 54) == [SALES_HINT] and infos('purchases', 'purchaseorder', 55) == [PURCHASE_HINT], 'Draft does not name the block: %s %s' % (infos('sales', 'quote', 54), infos('purchases', 'purchaseorder', 55)))
