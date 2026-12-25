@@ -284,4 +284,11 @@
 	'ITEMS_RELATION_COMPARE_DIFF_REFRIGERANT' => 'Refrigerant',
 	'ITEMS_RELATION_COMPARE_DIFF_COMPRESSOR_COUNT' => 'Number of compressors',
 	'ITEMS_RELATION_COMPARE_DIFF_CIRCUIT_COUNT' => 'Refrigerant circuits',
+	'ITEMS_SIMILAR_TITLE' => 'Similar items',
+	'ITEMS_SIMILAR_NOTICE' => 'Suggests items of all manufacturers whose cooling capacity at the standard rating point (water outlet 7 °C, outdoor air 35 °C) comes closest to that of this item. Items the sizing can calculate are considered; existing relations are left out. A suggestion is no confirmed compatibility or interchangeability and is not saved; to keep it, add it as a relation on the Relations tab.',
+	'ITEMS_SIMILAR_RUN' => 'Find similar items',
+	'ITEMS_SIMILAR_RESULT' => '%1$d suggestions from %2$d checked items.',
+	'ITEMS_SIMILAR_NONE' => 'No other item can be calculated at the standard rating point.',
+	'ITEMS_SIMILAR_REFERENCE_MISSING' => 'This item cannot be calculated at the standard rating point, so there are no suggestions.',
+	'ITEMS_SIMILAR_SUGGESTION' => 'Suggestion',
 );

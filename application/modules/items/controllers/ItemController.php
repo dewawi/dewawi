@@ -147,7 +147,7 @@ class Items_ItemController extends DEEC_Controller_Action
 		$request = $this->getRequest(); $service = new Items_Service_TechnicalFiles();
 		$this->view->technical = null; $this->view->technicalPreview = null; $this->view->technicalError = null;
 		$this->view->bergcoldComparison = null; $this->view->bergcoldInputs = [];
-		$this->view->envelopeBatch = null; $this->view->relationComparison = null; $this->view->relationInputs = []; $this->view->comparableRelations = [];
+		$this->view->envelopeBatch = null; $this->view->relationComparison = null; $this->view->relationInputs = []; $this->view->comparableRelations = []; $this->view->similarAvailable = false; $this->view->similarSuggestions = null;
 		try {
 			if(!in_array($request->getMethod(), ['GET', 'POST'], true)) throw new DomainException('Method not allowed', 405);
 			$id = filter_var($this->_getParam('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -158,6 +158,7 @@ class Items_ItemController extends DEEC_Controller_Action
 				$context = (new Items_Service_TechnicalDataset())->fileContext(true); $saved = $batchSession->envelopeBatch;
 				if(is_array($saved) && ($saved['plan']['ownerid'] ?? null) === $context['owner'] && ($saved['plan']['actorid'] ?? null) === $context['actor']) $this->view->envelopeBatch = $saved;
 				$this->view->comparableRelations = $this->comparableRelations($id);
+				$this->view->similarAvailable = (new Items_Service_SelectionComparison())->evaluable($id);
 			}
 			if($request->isPost()) {
 				$post = (array)$request->getPost();
@@ -177,6 +178,12 @@ class Items_ItemController extends DEEC_Controller_Action
 					$related = array_slice(array_keys($this->view->comparableRelations), 0, Items_Service_SelectionComparison::LIMIT);
 					// Without an operating point the method's standard rating point applies; a point needs both temperatures.
 					if($related) $this->view->relationComparison = (new Items_Service_SelectionComparison())->compare($id, $related, $inputs ? $inputs : null);
+				} elseif($action === 'similar_suggestions') {
+					if(!$this->view->technical['canWrite']) throw new DomainException('Technical access denied', 403);
+					if(array_diff(array_keys($post), ['csrf', 'operation'])) throw new InvalidArgumentException('Invalid suggestion fields');
+					// Articles already related to this one are not suggested again; the relation comparison covers them.
+					$related = array_merge([], ...array_values(array_map(fn($rows) => array_column($rows, 'relateditemid'), (new Items_Service_ItemRelation())->forItem($id))));
+					$this->view->similarSuggestions = (new Items_Service_SelectionComparison())->similar($id, $related);
 				} elseif($action === 'bergcold_publication') {
 					if(!$this->view->technical['canWrite']) throw new DomainException('Technical access denied', 403);
 					if(array_diff(array_keys($post), ['csrf', 'operation'])) throw new InvalidArgumentException('Invalid publication fields');

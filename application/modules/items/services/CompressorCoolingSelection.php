@@ -19,6 +19,9 @@ class Items_Service_CompressorCoolingSelection
 
 	public function candidateCondition(): string { return (new Items_Service_BergcoldAttributes())->candidateCondition(); }
 
+	// Articles of the method's catalog (at most 100, one more on overflow), for suggestions of similar articles.
+	public function catalogIds(int $owner): array { return (new Items_Service_BergcoldAttributes())->catalogIds($owner); }
+
 	// Standard rating point of air-cooled chillers (EN 14511: water outlet 7 °C, outdoor air 35 °C); it only ranks similar machines.
 	public const RATING_POINT = ['water_outlet_degC' => '7', 'ambient_degC' => '35'];
 

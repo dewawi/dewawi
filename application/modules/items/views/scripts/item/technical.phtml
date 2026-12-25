@@ -53,5 +53,5 @@
 <?php endif; endif; ?></details>
 <?php endforeach; ?>
 <?php if($t['canWrite']) echo $this->partial('item/bergcold.phtml', ['url' => $url, 'csrf' => $t['csrf'], 'inputs' => (array)$this->bergcoldInputs, 'comparison' => $this->bergcoldComparison]); ?>
-<?php if($t['canWrite']) echo $this->partial('item/relation-comparison.phtml', ['url' => $url, 'csrf' => $t['csrf'], 'relations' => (array)$this->comparableRelations, 'inputs' => (array)$this->relationInputs, 'comparison' => $this->relationComparison]); ?>
+<?php if($t['canWrite']) echo $this->partial('item/relation-comparison.phtml', ['url' => $url, 'csrf' => $t['csrf'], 'relations' => (array)$this->comparableRelations, 'inputs' => (array)$this->relationInputs, 'comparison' => $this->relationComparison, 'similarAvailable' => $this->similarAvailable, 'similar' => $this->similarSuggestions]); ?>
 <?php if($t['canWrite']) echo $this->partial('item/envelope-batch.phtml', ['url' => $url, 'csrf' => $t['csrf'], 'batch' => $this->envelopeBatch]); ?>

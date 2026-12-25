@@ -10,6 +10,10 @@ ersten Migration.
 
 - Shop: Ein auslaufender Artikel nennt auf seiner Produktseite unter dem Hinweis *Auslaufmodell* seine bestätigten
   Nachfolger, die auf derselben Website verkauft werden, mit Link. Preis und Warenkorb bleiben unverändert.
+- Artikel › Technik: *Ähnliche Artikel* schlägt rechenbare Artikel aller Hersteller vor, deren Kälteleistung am
+  Normpunkt der des Artikels am nächsten kommt, mit Abweichung und abweichenden Merkmalen. Bestehende Beziehungen sind
+  ausgenommen. Ein Vorschlag ist keine bestätigte Kompatibilität oder Austauschbarkeit; gespeichert wird nichts
+  ([docs/product-selection.md](docs/product-selection.md)).
 
 ### Verbesserungen
 

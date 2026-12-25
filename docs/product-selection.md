@@ -640,14 +640,25 @@ and the internal reasons; never curves, coefficients or sources. Own articles al
 (`lifecycle`), brand and series (names, `null` if unassigned; only the tenant's own brands and series) and
 `in_range`, which is `false` for `discontinued` and `archived`: such an article is still compared and keeps its
 rank, since the commercial status never decides technical suitability (v2; v1 had none of these fields).
+`release` stays `not_confirmed`: a `suitable` result is no manufacturer release. The order is status, then the
+smallest absolute deviation.
 
 The item page uses it on the technical tab (*Comparison with successors and alternatives*, operation
 `relation_comparison`, same rights and CSRF token as the sizing): the item is the reference, its successors,
 replacements and alternatives (also unconfirmed or expired ones, named so; at most 25; accessories and spare
 parts are not compared) are the articles. Without temperatures the standard rating point applies; a point needs
 both temperatures, the demand is optional. Status, brand and series are read by `SelectionComparison` only,
-for display; no technical method sees them (`tests/items/publication.php`). `release` stays `not_confirmed`: a
-`suitable` result is no manufacturer release. The order is status, then the smallest absolute deviation.
+for display; no technical method sees them (`tests/items/publication.php`).
+
+The same tab suggests *similar items* (operation `similar_suggestions`, same rights and CSRF token; only for an
+item of the method's catalog): `SelectionComparison::similar()` calculates the other items of that catalog
+(`catalogIds()`, the same opted-in articles as the sizing, at most 100; of any manufacturer or brand, without the
+item's relations) at the standard rating point and lists the ten whose capacity comes closest to the item's, then
+those with fewer differing properties. A suggestion is no confirmed compatibility or interchangeability: nothing is
+stored and no relation is created; whoever keeps one adds it as a relation (type *similar*). Items the method cannot
+calculate are not suggested; an overflowing catalog gives the discovery limit of the sizing without a calculation.
+Similarity by attributes of products without a calculation follows with stable attribute keys, types and units
+(PD-02 P1/P2).
 
 The service checks the technical rights itself (`items/item` view and edit, `items/technicaldataset` view
 and import), takes the tenant from the technical context (including authorized parent-child sharing) and is

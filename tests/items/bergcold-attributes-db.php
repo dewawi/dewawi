@@ -113,6 +113,8 @@
 		$db->insert('itemrelation', ['clientid' => 300, 'itemid' => $id, 'relateditemid' => $machines[$n], 'type' => $type, 'approved' => $approved, 'approvedby' => $approved ? 30 : null, 'approvedtime' => $approved ? date('Y-m-d H:i:s') : null, 'created' => date('Y-m-d H:i:s')]);
 		$relations[$type] = $machines[$n];
 	}
-	file_put_contents($work.'/bergcold-attributes.json', json_encode(['itemid' => $id, 'compid' => $compA, 'ownerid' => 300, 'userid' => 30, 'limit_ids' => $limitIds, 'relations' => $relations]));
+	// Similar items leave these related ones out.
+	$relatedSkus = array_map(fn($n) => array_search($machines[$n], $items, true), [1, 2, 3, 4]);
+	file_put_contents($work.'/bergcold-attributes.json', json_encode(['itemid' => $id, 'compid' => $compA, 'ownerid' => 300, 'userid' => 30, 'limit_ids' => $limitIds, 'relations' => $relations, 'sku' => array_search($id, $items, true), 'related_skus' => $relatedSkus]));
 	technicalContext(); echo "PASS: $count attribute-backed BERGCOLD checks (45 synthetic models, actual CSV import, 1/2/4/8 compressors, archives, revisions, conditions, history and isolation)\n";
 })();

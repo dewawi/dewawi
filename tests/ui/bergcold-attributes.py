@@ -96,6 +96,27 @@ with (work / 'attributes-http.log').open('w') as log:
         status, page = request(path, dict(compare, water_outlet_degC='10', ambient_degC='35', required_cooling_kW='35'))
         section = page.split('data-relation-comparison', 1)[-1]
         check(status == 200 and 'Angegebener Betriebspunkt.' in section and 'Bedarf 35,0 kW (angegeben).' in section and section.count('<tr>') == 5 and 'value="10"' in section, 'Stated point relation comparison: ' + section[:3000])
+        # Similar items: suggestions from the method's catalog by capacity at the standard rating point, of any manufacturer, with
+        # the existing relations left out; nothing is stored and nothing claims compatibility.
+        check('data-similar-items' in page, 'Similar items missing on the technical tab')
+        status, compressor = request('/items/item/technical/id/' + str(fixture['compid']))
+        check(status == 200 and 'data-similar-items' not in compressor, 'Similar items offered for an article the method cannot calculate')
+        similar = dict(csrf=csrf, operation='similar_suggestions')
+        check(request(path, dict(similar, csrf='bad'))[0] == 403, 'Similar items CSRF bypass')
+        for role in ['guest', 'foreign', 'site']:
+            check(request(path, similar, role=role)[0] == 403, 'Unauthorized similar items: ' + role)
+        check(request(path, dict(similar, exclude='1'))[0] == 422, 'Similar items accepted foreign fields')
+        stored = request('/state')[1]
+        status, page = request(path, similar)
+        section = page.split('data-similar-items', 1)[-1]
+        rows = section.split('<tbody>', 1)[-1].split('</tbody>', 1)[0].split('<tr>')[1:]
+        check(status == 200 and len(rows) == 11 and 'Dieser Artikel' in rows[0] and fixture['sku'] + ' ' in rows[0] and all('Vorschlag' in row for row in rows[1:])
+              and '10 Vorschläge aus' in section and 'keine bestätigte Kompatibilität' in section and 'keine Freigabe des Herstellers' in section, 'Similar items: ' + section[:3000])
+        check(not any(sku + ' ' in ''.join(rows[1:]) for sku in fixture['related_skus'] + [fixture['sku']]), 'Related or the same article suggested')
+        deviations = [abs(float(re.findall(r'<td>(-?[0-9.]*[0-9],[0-9]) %</td>', row)[0].replace('.', '').replace(',', '.'))) for row in rows[1:]]
+        check(deviations == sorted(deviations), 'Suggestions not ordered by the capacity deviation: ' + str(deviations))
+        check('deckt den Bedarf' not in section and 'SIMILAR_' not in section and 'RELATION_COMPARE_' not in section and 'coefficients_C0_to_C9' not in section, 'Result, untranslated text or raw data in the suggestions')
+        check(request('/state')[1] == stored, 'Similar items stored data')
         router = str(root / 'tests/security/fixtures/bergcold-attributes-http.php')
         subprocess.run(['php', router, 'limit'], env=env, check=True)
         try:
@@ -134,7 +155,12 @@ with (work / 'attributes-http.log').open('w') as log:
                 d=frame.contentDocument; const compared=d.querySelector('[data-relation-comparison]');
                 ['Angegebener Betriebspunkt','Dieser Artikel','Nachfolger','nicht bestätigt'].forEach(text => check(compared.textContent.includes(text),'Relation comparison missing '+text));
                 check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth && compared.querySelector('[name=ambient_degC]').value === '35','Relation comparison overflowing or input lost');
-                result.textContent='PASS: existing technical UI and item-technical.js, 45 alternatives, selected conditions, exact evidence, readable rejection limits, relation comparison, no Inquiry, responsive read-only calculation';
+                d.querySelector('[data-similar-items] form').requestSubmit();
+                await wait(() => { const s=frame.contentDocument.querySelector('[data-similar-items]'); return s && s.querySelectorAll('tbody tr').length === 11; });
+                d=frame.contentDocument; const similar=d.querySelector('[data-similar-items]');
+                ['Dieser Artikel','Vorschlag','keine bestätigte Kompatibilität'].forEach(text => check(similar.textContent.includes(text),'Similar items missing '+text));
+                check(d.documentElement.scrollWidth <= frame.contentWindow.innerWidth,'Similar items overflowing');
+                result.textContent='PASS: existing technical UI and item-technical.js, 45 alternatives, selected conditions, exact evidence, readable rejection limits, relation comparison, similar items, no Inquiry, responsive read-only calculation';
               } catch(e) { result.textContent='FAIL: '+e.message; }
             })();
             '''

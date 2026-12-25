@@ -10,6 +10,8 @@ class Items_Service_SelectionComparison
 {
 	public const VERSION = 'selection_comparison_v2';
 	public const LIMIT = 25;
+	// Articles of one technical catalog, the reference included.
+	public const CATALOG = 100;
 	private const ORDER = ['suitable' => 0, 'insufficient_capacity' => 1, 'operating_limits' => 2, 'frost' => 3, 'not_evaluable' => 4];
 	private const OUT_OF_RANGE = ['discontinued', 'archived'];
 
@@ -30,6 +32,34 @@ class Items_Service_SelectionComparison
 			'basis' => $point === null ? 'standard_rating_point' : 'operating_point', 'inputs' => $result['inputs'], 'demand_kW' => $demand,
 			'demand_basis' => $result['demand_kW'] !== null ? 'stated' : ($demand === null ? null : 'reference'), 'release' => 'not_confirmed',
 			'reference' => $this->classify($own, $demand, null), 'items' => $items];
+	}
+
+	// Whether the own article belongs to the method's catalog, so similar ones can be looked for.
+	public function evaluable(int $reference): bool
+	{
+		$methods = $this->methods ?? new Items_Service_SelectionMethods();
+		return in_array($reference, $methods->implementation($this->method)->catalogIds((new Items_Service_TechnicalDataset())->ownerForRead()), true);
+	}
+
+	// Suggestions only: the other articles of the method's catalog, of any manufacturer or brand, whose capacity at the standard
+	// rating point comes closest to that of the reference, then those with fewer differing properties. They are never a confirmed
+	// compatibility or interchangeability, are not stored and create no relation; articles in $exclude (its relations) are left out.
+	public function similar(int $reference, array $exclude = [], int $limit = 10): array
+	{
+		$methods = $this->methods ?? new Items_Service_SelectionMethods(); $implementation = $methods->implementation($this->method);
+		$catalog = $implementation->catalogIds((new Items_Service_TechnicalDataset())->ownerForRead());
+		if(count($catalog) > self::CATALOG) throw new RuntimeException(Items_Service_BergcoldAttributes::DISCOVERY_LIMIT, 409);
+		$ids = array_values(array_diff($catalog, [$reference], Items_Service_SelectionCandidates::ids($exclude)));
+		$result = $implementation->comparison(array_merge([$reference], $ids), null);
+		$result['entries'] = $this->labelled($result['entries']);
+		$own = $result['entries'][$reference];
+		$demand = $own['calculated'] ? $own['cooling_capacity_kW'] : null;
+		$items = [];
+		if($demand !== null) foreach($ids as $id) if($result['entries'][$id]['calculated']) $items[] = $this->classify($result['entries'][$id], $demand, $own);
+		usort($items, fn($a, $b) => abs($a['deviation_kW']) <=> abs($b['deviation_kW']) ?: count($a['differences']) <=> count($b['differences']) ?: $a['itemid'] <=> $b['itemid']);
+		return ['version' => self::VERSION, 'method' => Items_Service_SelectionMethods::resolve($this->method), 'method_version' => $result['method_version'], 'basis' => 'standard_rating_point', 'inputs' => $result['inputs'],
+			'demand_kW' => $demand, 'demand_basis' => $demand === null ? null : 'reference', 'release' => 'not_confirmed', 'suggestion' => true, 'candidates' => count($ids),
+			'reference' => $this->classify($own, $demand, null), 'items' => array_slice($items, 0, $limit)];
 	}
 
 	// Status, brand and series of the own articles the method returned, read for display only and in the same owner; a technical

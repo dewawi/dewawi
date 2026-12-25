@@ -1,5 +1,6 @@
 <?php
-// Technical comparison of the item with its successors, replacements and alternatives (Items_Service_SelectionComparison).
+// Technical comparison of the item with its successors, replacements and alternatives, and suggestions of similar articles
+// (Items_Service_SelectionComparison).
 $text = fn(string $key): string => $this->escape($this->translate('ITEMS_RELATION_COMPARE_'.$key));
 $relations = (array)$this->relations;
 $comparison = $this->comparison;
@@ -7,17 +8,18 @@ $summary = new Shops_Service_InquirySummary(Zend_Registry::isRegistered('DEEC_Tr
 $number = fn($value, int $digits = 1): string => $value === null ? '–' : $this->escape($summary->number((float)$value, $digits));
 $types = Items_Service_ItemRelation::types();
 $lifecycles = Items_Model_DbTable_Item::lifecycles();
-// Only items with successors, replacements or alternatives get the comparison.
-if(!$relations) return;
-$row = function(array $entry, string $relation) use ($text, $number, $lifecycles): string {
+// Suggestions leave out the result: their demand is only the capacity of this item.
+$row = function(array $entry, string $relation, bool $result = true) use ($text, $number, $lifecycles): string {
 	$range = isset($entry['lifecycle']) ? $this->escape($this->translate($lifecycles[$entry['lifecycle']] ?? 'ITEMS_NONE')).(($entry['in_range'] ?? true) ? '' : '<br><small>'.$text('OUT_OF_RANGE').'</small>') : '–';
 	$label = trim(($entry['brand'] ?? '').' '.($entry['series'] ?? ''));
 	$differences = array_map(fn($key) => $text('DIFF_'.strtoupper($key)), $entry['differences'] ?? []);
 	return '<tr><td>'.$relation.'</td><td>'.$this->escape(isset($entry['sku']) ? $entry['sku'].' '.$entry['title'] : $this->translate('ITEMS_RELATION_COMPARE_UNAVAILABLE')).($label !== '' ? '<br><small>'.$this->escape($label).'</small>' : '').'</td>'
-		.'<td>'.$range.'</td><td>'.$text('STATUS_'.strtoupper($entry['status'])).'</td><td>'.(isset($entry['cooling_capacity_kW']) ? $number($entry['cooling_capacity_kW']).' kW' : '–').'</td>'
+		.'<td>'.$range.'</td>'.($result ? '<td>'.$text('STATUS_'.strtoupper($entry['status'])).'</td>' : '').'<td>'.(isset($entry['cooling_capacity_kW']) ? $number($entry['cooling_capacity_kW']).' kW' : '–').'</td>'
 		.'<td>'.(isset($entry['deviation_percent']) ? $number($entry['deviation_percent']).' %' : '–').'</td><td>'.($differences ? implode(', ', $differences) : '–').'</td></tr>';
 };
 ?>
+<?php // Only items with successors, replacements or alternatives get the comparison. ?>
+<?php if($relations): ?>
 <section data-relation-comparison style="overflow-wrap:anywhere">
 	<h3><?= $text('TITLE'); ?></h3>
 	<p><?= $text('NOTICE'); ?></p>
@@ -49,3 +51,32 @@ $row = function(array $entry, string $relation) use ($text, $number, $lifecycles
 		</table></div>
 	<?php endif; ?>
 </section>
+<?php endif; ?>
+<?php if($this->similarAvailable): $similar = $this->similar; ?>
+<section data-similar-items style="overflow-wrap:anywhere">
+	<h3><?= $this->escape($this->translate('ITEMS_SIMILAR_TITLE')); ?></h3>
+	<p><?= $this->escape($this->translate('ITEMS_SIMILAR_NOTICE')); ?></p>
+	<form method="post" action="<?= $this->escape($this->url); ?>" data-technical-form data-autosave="false">
+		<input type="hidden" name="csrf" value="<?= $this->escape($this->csrf); ?>">
+		<input type="hidden" name="operation" value="similar_suggestions">
+		<button type="submit" class="dw-btn"><?= $this->escape($this->translate('ITEMS_SIMILAR_RUN')); ?></button>
+	</form>
+	<?php if($similar): ?>
+		<p role="status"><?= $text('BASIS_STANDARD'); ?>
+			<?php if($similar['demand_kW'] === null): ?><?= $this->escape($this->translate('ITEMS_SIMILAR_REFERENCE_MISSING')); ?>
+			<?php elseif(!$similar['items']): ?><?= $this->escape($this->translate('ITEMS_SIMILAR_NONE')); ?>
+			<?php else: ?><?= $this->escape(sprintf($this->translate('ITEMS_SIMILAR_RESULT'), count($similar['items']), $similar['candidates'])); ?><?php endif; ?>
+			<?= $text('NO_RELEASE'); ?></p>
+		<?php if($similar['items']): ?>
+		<div class="dw-table-wrap"><table class="dw-table dw-table--content">
+			<thead><tr><th><?= $this->escape($this->translate('ITEMS_RELATION_TYPE')); ?></th><th><?= $this->escape($this->translate('ITEMS_RELATION_ITEM')); ?></th><th><?= $this->escape($this->translate('ITEMS_LIFECYCLE')); ?></th>
+				<th><?= $text('CAPACITY'); ?></th><th><?= $text('DEVIATION'); ?></th><th><?= $text('DIFFERENCES'); ?></th></tr></thead>
+			<tbody>
+				<?= $row($similar['reference'], $text('THIS_ITEM'), false); ?>
+				<?php foreach($similar['items'] as $entry) echo $row($entry, $this->escape($this->translate('ITEMS_SIMILAR_SUGGESTION')), false); ?>
+			</tbody>
+		</table></div>
+		<?php endif; ?>
+	<?php endif; ?>
+</section>
+<?php endif; ?>

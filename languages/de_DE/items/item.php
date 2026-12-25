@@ -282,4 +282,11 @@
 	'ITEMS_RELATION_COMPARE_DIFF_REFRIGERANT' => 'Kältemittel',
 	'ITEMS_RELATION_COMPARE_DIFF_COMPRESSOR_COUNT' => 'Verdichterzahl',
 	'ITEMS_RELATION_COMPARE_DIFF_CIRCUIT_COUNT' => 'Kältekreise',
+	'ITEMS_SIMILAR_TITLE' => 'Ähnliche Artikel',
+	'ITEMS_SIMILAR_NOTICE' => 'Schlägt Artikel aller Hersteller vor, deren Kälteleistung am Normpunkt (Wasseraustritt 7 °C, Außenluft 35 °C) der dieses Artikels am nächsten kommt. Berücksichtigt werden Artikel, die die Auslegung berechnen kann; bestehende Beziehungen sind ausgenommen. Ein Vorschlag ist keine bestätigte Kompatibilität oder Austauschbarkeit und wird nicht gespeichert; als Beziehung übernehmen Sie ihn im Reiter Beziehungen.',
+	'ITEMS_SIMILAR_RUN' => 'Ähnliche Artikel suchen',
+	'ITEMS_SIMILAR_RESULT' => '%1$d Vorschläge aus %2$d geprüften Artikeln.',
+	'ITEMS_SIMILAR_NONE' => 'Kein anderer Artikel lässt sich am Normpunkt berechnen.',
+	'ITEMS_SIMILAR_REFERENCE_MISSING' => 'Dieser Artikel lässt sich am Normpunkt nicht berechnen; deshalb gibt es keine Vorschläge.',
+	'ITEMS_SIMILAR_SUGGESTION' => 'Vorschlag',
 );

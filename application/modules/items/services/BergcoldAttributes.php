@@ -219,6 +219,12 @@ class Items_Service_BergcoldAttributes
 		foreach($references as $itemId => $ref) if($files->active($itemId) != $ref) throw new RuntimeException('BERGCOLD active compressor revision changed', 409);
 	}
 
+	// Own, not deleted articles that opted in to the internal sizing; one more than the limit, so the caller can tell an overflow.
+	public function catalogIds(int $owner): array
+	{
+		return array_map('intval', Zend_Db_Table::getDefaultAdapter()->fetchCol('SELECT DISTINCT i.id FROM item i JOIN itematr a ON a.parentid = i.id AND a.clientid = i.clientid AND a.deleted = 0 JOIN itematrset g ON g.id = a.atrsetid AND g.parentid = i.id AND g.clientid = i.clientid AND g.deleted = 0 WHERE i.clientid = ? AND i.deleted = 0 AND BINARY a.title = ? AND BINARY a.description = ? AND BINARY g.title = ? ORDER BY i.id LIMIT 101', [$owner, self::OPT_IN_TITLE, 'bergcold', self::OPT_IN_GROUP]));
+	}
+
 	private function build(int $owner, Items_Service_TechnicalDataset $technical, ?array $machineSkus = null): array
 	{
 		$db = Zend_Db_Table::getDefaultAdapter();
@@ -226,7 +232,7 @@ class Items_Service_BergcoldAttributes
 		if($machineSkus !== null) {
 			$ids = $machineSkus ? $db->fetchCol($db->select()->from('item', ['id'])->where('clientid = ?', $owner)->where('deleted = 0')->where('sku IN (?)', $machineSkus)->order('id')->limit(101)) : [];
 		} else {
-			$ids = $db->fetchCol('SELECT DISTINCT i.id FROM item i JOIN itematr a ON a.parentid = i.id AND a.clientid = i.clientid AND a.deleted = 0 JOIN itematrset g ON g.id = a.atrsetid AND g.parentid = i.id AND g.clientid = i.clientid AND g.deleted = 0 WHERE i.clientid = ? AND i.deleted = 0 AND BINARY a.title = ? AND BINARY a.description = ? AND BINARY g.title = ? ORDER BY i.id LIMIT 101', [$owner, self::OPT_IN_TITLE, 'bergcold', self::OPT_IN_GROUP]);
+			$ids = $this->catalogIds($owner);
 		}
 		if(count($ids) > 100) throw new RuntimeException(self::DISCOVERY_LIMIT, 409);
 		$machines = $snapshots = $rejected = $active = []; $resolved = [];
