@@ -93,6 +93,8 @@ ersten Migration.
   Prüfziffer stimmt, und die Herstellerartikelnummer als MPN. Fehlt ein Wert oder ist er ungültig, bleibt er weg.
 - Artikel- und Kontaktliste: *Übernehmen* erscheint nur noch in der Auswahl, die aus einem Beleg geöffnet wird,
   und nicht mehr in der Liste selbst, wo es nichts zu übernehmen gab.
+- Artikel › Übersicht: Die Tags stehen nach den Stammdaten (nach *Baureihe*) statt als erstes Feld, wie bei
+  Kontakten.
 
 ### Fehlerbehebungen
 

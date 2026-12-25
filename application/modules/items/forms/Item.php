@@ -10,10 +10,6 @@ class Items_Form_Item extends DEEC_Form
 	public function __construct()
 	{
 		$this->addElement([
-			'name' => 'tag', 'type' => 'tags', 'label' => 'TAGS_TITLE', 'module' => 'items', 'controller' => 'tag',
-			'rows' => [], 'tab' => 'overview', 'col' => 12,
-		]);
-		$this->addElement([
 			'type' => 'hidden',
 			'name' => 'id',
 			'tab' => 'overview',
@@ -115,6 +111,12 @@ class Items_Form_Item extends DEEC_Form
 			'format' => ['type' => 'int'],
 			'tab' => 'overview',
 			'col' => 3,
+		]);
+
+		// Tags follow the master data of the item, as on contacts.
+		$this->addElement([
+			'name' => 'tag', 'type' => 'tags', 'label' => 'TAGS_TITLE', 'module' => 'items', 'controller' => 'tag',
+			'rows' => [], 'tab' => 'overview', 'col' => 12,
 		]);
 
 		$this->addElement([
