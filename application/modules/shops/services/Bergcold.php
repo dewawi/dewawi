@@ -6,6 +6,21 @@ class Shops_Service_Bergcold
 	public const RECOMMENDATION_POLICY = 'bergcold_adequate_top3_v2';
 	// Fluid correction reasons a customer can act on (shown only when no machine can be recommended).
 	private const FLUID_LIMITS = ['fluid_correction_freezing_limit_violated' => 'fluid_freezing', 'fluid_correction_concentration_outside_profile' => 'fluid_concentration'];
+	// Counts read from item attributes. The website shows such a count only while its attribute is shown there (PD-02 P1);
+	// counts of technical machine data stay shown, and calculation and evidence keep every count.
+	public const COUNT_ATTRIBUTES = ['compressor_count' => 'Verdichteranzahl', 'circuit_count' => 'Kältekreisläufe'];
+
+	// The counts of an attribute machine the website does not show: every attribute row of the count must be shown there.
+	public static function hiddenCounts(int $owner, int $itemId, string $lock = ''): array
+	{
+		$db = Zend_Db_Table::getDefaultAdapter();
+		$rows = $db->fetchAll('SELECT TRIM(a.title) AS title, '.Items_Service_AttributeVisibility::where('website', 'a', 's').' AS shown FROM itematr a'
+			.' LEFT JOIN itematrset s ON s.id = a.atrsetid AND s.parentid = a.parentid AND s.clientid = a.clientid AND s.deleted = 0'
+			.' WHERE a.parentid = ? AND a.clientid = ? AND a.deleted = 0 AND BINARY TRIM(a.title) IN (?, ?)'.$lock, array_merge([$itemId, $owner], array_values(self::COUNT_ATTRIBUTES)));
+		$shown = [];
+		foreach($rows as $row) $shown[$row['title']] = ($shown[$row['title']] ?? true) && (bool)$row['shown'];
+		return array_keys(array_filter(self::COUNT_ATTRIBUTES, static fn(string $title): bool => !($shown[$title] ?? false)));
+	}
 	public function compare(array $settings, array $inputs, $choice = ''): array
 	{
 		return $this->run($settings, $inputs, $choice);
@@ -30,13 +45,15 @@ class Shops_Service_Bergcold
 					if($proof === null && preg_grep('/:outside_operating_envelope$/', $evaluation['violations'] ?? [])) $outside = true;
 					if($proof === null) continue;
 					if(Items_Service_TechnicalJson::compareDecimal(json_encode($proof['cooling_capacity_kW'], JSON_THROW_ON_ERROR), $input['required_cooling_kW']) < 0) { $smaller = true; continue; }
+					$hidden = [];
 					if($snapshot = $publication->attributeEvidence($assignment)) {
+						$hidden = self::hiddenCounts($publication->owner(), (int)$item['id'], $publication->lock());
 						foreach($proof['compressors'] as $compressor) if($compressor['curve']['refrigerant'] !== $snapshot->compressor->refrigerant) throw new DomainException('BERGCOLD_ATTRIBUTE_REFRIGERANT');
 						$proof['attribute_snapshot'] = $snapshot;
 						unset($proof['selection_sha256']); $proof['selection_sha256'] = $core::digest($proof);
 					}
 					if(strlen($core::encode($proof)) > $core::MAX_EVIDENCE_BYTES) throw new RuntimeException('BERGCOLD evidence exceeds limit');
-					$candidate = array_intersect_key($proof, array_flip(['stage_key', 'cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count']));
+					$candidate = array_intersect_key($proof, array_flip(array_diff(['stage_key', 'cooling_capacity_kW', 'power_input_kW', 'compressor_cop', 'deviation_kW', 'deviation_percent', 'compressor_count'], $hidden)));
 					$candidate['machine'] = ['sku' => (string)$item['sku'], 'title' => trim((string)$item['shoptitle']) ?: (string)$item['title']];
 					// Refrigerant of the calculated base unit: its values apply to it, a requested other version is reviewed.
 					if(($refrigerant = Shops_Service_InquirySummary::refrigerant($proof)) !== null) $candidate['refrigerant'] = $refrigerant;
@@ -50,7 +67,7 @@ class Shops_Service_Bergcold
 						if($compressor['operating_region']['status'] !== 'inside' || $compressor['package']['status'] !== 'approved' || count($compressor['reasons']) > 1) $candidate['warnings'][] = 'missing_evidence';
 						if(isset($compressor['curve']['refrigerant_assignment'])) $candidate['warnings'][] = 'planning_refrigerant_assignment';
 					}
-					if(in_array('circuit_count', $fields, true)) $candidate['circuit_count'] = $proof['circuit_count'];
+					if(in_array('circuit_count', $fields, true) && !in_array('circuit_count', $hidden, true)) $candidate['circuit_count'] = $proof['circuit_count'];
 					if(in_array('description', $fields, true)) $candidate['description'] = mb_substr(html_entity_decode(strip_tags((string)$item['shopdescriptionshort']), ENT_QUOTES, 'UTF-8'), 0, 512);
 					if($shown) {
 						$candidate += ['base_price' => $price['list_price'] ?? null, 'offer_price' => $price['special_price'] ?? null, 'discount_percent' => $price['discount_percent'] ?? null, 'currency' => $price['currency'] ?? null];

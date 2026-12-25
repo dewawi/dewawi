@@ -217,6 +217,11 @@ ersten Migration eröffnet.
 - Technische Merkmale: Website, Shop-Suche, Anfrage, Kundenbelege, Datenblatt, eBay und die Teilprofile des
   Produktdaten-Exports entscheiden über die Sichtbarkeit eines Merkmals an einer Stelle. Solange an Merkmal und
   Gruppe keine Sichtbarkeit gesetzt ist, zeigt jede Ausgabe dieselben Merkmale wie bisher. <!-- intern -->
+- Kälteauslegung der Website: Verdichter- und Kältekreisanzahl aus Artikelmerkmalen stehen in der Auswahl und in
+  der Anfragezusammenfassung für den Kunden nur, solange ihr Merkmal auf der Website sichtbar ist. Berechnung,
+  Reihenfolge und gespeicherter Nachweis bleiben unverändert; interne Ansichten zeigen beide Werte. Die
+  Zusammenfassung einer früheren Anfrage richtet sich nach der aktuellen Sichtbarkeit; ihre gespeicherten Daten
+  ändern sich nicht. <!-- intern -->
 
 ### Fehlerbehebungen
 

@@ -38,18 +38,17 @@
 	$form = bergcoldSelectionForm($catalog); $form['_settings']['selection']['publication_key'] = $manifest->publication_key; $settings = $form['_settings']['selection'];
 	$db->insert('shopinquiryform', ['clientid' => 400, 'shopid' => $site, 'title' => 'Synthetic attribute form', 'fields' => json_encode($form)]); $formRow = $db->fetchRow('SELECT * FROM shopinquiryform WHERE id = ?', [(int)$db->lastInsertId()]);
 	$scope = function($owner = 400, $siteId = null) use ($site) { Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => $siteId ?? $site, 'clientid' => $owner], [], ['catalog','inquiry'])); Zend_Auth::getInstance()->clearIdentity(); };
+	// The update that adds key, data type and visibility runs before the first public selection, as on an installation.
+	$migration = glob(dirname(__DIR__, 2).'/install/config/migrations/1.3.0-1.3.1/*-attribute-identity.sql');
+	$check(count($migration) === 1, 'The attribute identity migration is missing');
+	foreach(array_filter(array_map('trim', explode(';', preg_replace('/^--.*$/m', '', file_get_contents($migration[0]))))) as $statement) $db->query($statement);
 	$scope(); $adapter = new Shops_Service_Bergcold(); $request = array_replace($input, ['required_cooling_kW' => '100']);
 	$reject(fn() => $engine->preparePublication(), 'Public snapshot preparation access');
 	$start = hrtime(true); $result = $adapter->compare($settings, $request);
 	$adequate = array_filter($publicAssignments, fn($v) => $v[1] === 8); $skus = array_keys($adequate); sort($skus, SORT_STRING);
-	$check(count($result['candidates']) === 3 && array_column(array_column($result['candidates'], 'machine'), 'sku') === array_slice($skus, 0, 3) && array_column($result['candidates'], 'cooling_capacity_kW') === [108.0,108.0,108.0], '100 kW ranking or deterministic same-family ties');
+	$check(count($result['candidates']) === 3 && array_column(array_column($result['candidates'], 'machine'), 'sku') === array_slice($skus, 0, 3) && array_column($result['candidates'], 'cooling_capacity_kW') === [108.0,108.0,108.0], '100 kW ranking or deterministic same-family ties of a 1.3.0 publication after the attribute identity update');
+	$check(array_column($result['candidates'], 'compressor_count') === [8, 8, 8], 'Attribute compressor count without any visibility level not shown');
 	$check((hrtime(true) - $start) / 1e9 < 5 && !$result['eligible'], '45-model public execution budget/release');
-	$migration = glob(dirname(__DIR__, 2).'/install/config/migrations/1.3.0-1.3.1/*-attribute-identity.sql');
-	$check(count($migration) === 1, 'The attribute identity migration is missing');
-	foreach(array_filter(array_map('trim', explode(';', preg_replace('/^--.*$/m', '', file_get_contents($migration[0]))))) as $statement) $db->query($statement);
-	$upgraded = $adapter->compare($settings, $request);
-	$check(array_column(array_column($upgraded['candidates'], 'machine'), 'sku') === array_column(array_column($result['candidates'], 'machine'), 'sku') && $upgraded['candidates'] === $result['candidates'],
-		'A publication of the 1.3.0 schema no longer verifies after the attribute identity update');
 	$encoded = json_encode($result);
 	foreach(['attribute_snapshot','dataset_key','sha256','PUB-ATTR-COMP','Maschinenaufbau','file_ref','rights','approval'] as $private) $check(!str_contains($encoded, $private), 'Attribute-public leak '.$private);
 	$originalCatalog = file_get_contents($catalogPath); $tampered = json_decode($originalCatalog);
@@ -61,6 +60,36 @@
 	$token = bin2hex(random_bytes(16)); $saved = $adapter->submit($formRow, $values, $values, $token); $stored = $db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$saved['id']]); $proof = json_decode($stored, true)['_selection']['bergcold_public']['evidence'];
 	$check(isset($proof['attribute_snapshot']['sha256']) && $proof['public_ranking']['policy'] === Shops_Service_Bergcold::RECOMMENDATION_POLICY && $proof['cooling_capacity_kW'] == 108 && strlen($stored) < 65535, 'Historical attribute/top-three evidence or storage budget');
 	$check($proof['compressors']['compressor1']['package']['status'] === 'draft' && !$proof['eligible'], 'Draft curve silently approved');
+	// PD-02 P1: a count whose attribute the website does not show is left out of the selection and the customer summary;
+	// ranking, calculation and evidence keep it, and the internal summary shows it. Without any level the counts stay shown.
+	$counts = fn(array $selection): array => array_map(fn($c) => array_intersect_key($c, array_flip(['compressor_count', 'circuit_count'])), $selection['candidates']);
+	$labels = function(int $id, bool $internal) use ($db, $form): array {
+		$row = $db->fetchRow('SELECT * FROM shopinquirydata WHERE id = ?', [$id]);
+		$summary = (new Shops_Service_InquirySummary('de_DE', fn(string $key, array $args = []): string => $key))->build($form, json_decode($row['data'], true), $row, $internal);
+		return array_column(array_column($summary['sections'], null, 'key')['selected']['rows'] ?? [], 'label');
+	};
+	$check(in_array('INQUIRY_SUMMARY_COMPRESSORS', $labels($saved['id'], false), true), 'Customer summary lost the shown compressor count');
+	$withCircuits = clone $manifest; $withCircuits->machines = array_map(fn($e) => (object)(['output_fields' => array_merge(Shops_Service_BergcoldPublication::REQUIRED_FIELDS, ['circuit_count'])] + (array)$e), $entries); $write($withCircuits);
+	$shown = $adapter->compare($settings, $request);
+	$check(array_column($shown['candidates'], 'compressor_count') === [8, 8, 8] && count(array_column($shown['candidates'], 'circuit_count')) === 3, 'Counts of attributes without a level not shown');
+	$db->update('itematr', ['visibility' => 'internal'], ['clientid = ?' => 400, 'title = ?' => 'Verdichteranzahl']);
+	$hiddenCount = $adapter->compare($settings, $request);
+	$check(array_column(array_column($hiddenCount['candidates'], 'machine'), 'sku') === array_column(array_column($shown['candidates'], 'machine'), 'sku') && array_column($hiddenCount['candidates'], 'cooling_capacity_kW') === [108.0, 108.0, 108.0]
+		&& !array_column($hiddenCount['candidates'], 'compressor_count') && count(array_column($hiddenCount['candidates'], 'circuit_count')) === 3, 'An internal compressor count attribute was shown or changed the ranking: '.json_encode($counts($hiddenCount)));
+	$hiddenValues = array_replace($values, ['bergcold_choice' => $hiddenCount['candidates'][0]['choice']]); $hiddenSaved = $adapter->submit($formRow, $hiddenValues, $hiddenValues, bin2hex(random_bytes(16)));
+	$hiddenProof = json_decode($db->fetchOne('SELECT data FROM shopinquirydata WHERE id = ?', [$hiddenSaved['id']]), true)['_selection']['bergcold_public']['evidence'];
+	$check($hiddenProof['compressor_count'] === 8 && count($hiddenProof['compressors']) === 8, 'The evidence lost the count of a hidden attribute');
+	$check(!in_array('INQUIRY_SUMMARY_COMPRESSORS', $labels($hiddenSaved['id'], false), true) && in_array('INQUIRY_SUMMARY_CIRCUITS', $labels($hiddenSaved['id'], false), true) && in_array('INQUIRY_SUMMARY_COMPRESSORS', $labels($hiddenSaved['id'], true), true),
+		'Customer summary showed a hidden count, or the internal summary lost it');
+	$check(!in_array('INQUIRY_SUMMARY_COMPRESSORS', $labels($saved['id'], false), true) && in_array('INQUIRY_SUMMARY_COMPRESSORS', $labels($saved['id'], true), true), 'An earlier inquiry still shows the now hidden count to the customer');
+	// The level of the group applies as well: a group for customer documents hides both counts from the website.
+	$db->update('itematr', ['visibility' => null], ['clientid = ?' => 400, 'title = ?' => 'Verdichteranzahl']);
+	$db->update('itematrset', ['visibility' => 'documents'], ['clientid = ?' => 400, 'title = ?' => 'Technische Daten']);
+	$hiddenGroup = $adapter->compare($settings, $request);
+	$check(count($hiddenGroup['candidates']) === 3 && $counts($hiddenGroup) === [[], [], []], 'Counts of a group for documents shown on the website: '.json_encode($counts($hiddenGroup)));
+	$db->update('itematrset', ['visibility' => 'public'], ['clientid = ?' => 400, 'title = ?' => 'Technische Daten']);
+	$check($counts($adapter->compare($settings, $request)) === $counts($shown), 'Public counts not shown again');
+	$db->update('itematrset', ['visibility' => null], ['clientid = ?' => 400, 'title = ?' => 'Technische Daten']); $write($manifest);
 	foreach([1, 2] as $available) {
 		$limited = clone $manifest; $limited->machines = array_values(array_filter($entries, fn($e) => in_array($e->sku, array_slice($skus, 0, $available), true))); $write($limited);
 		$check(count($adapter->compare($settings, $request)['candidates']) === $available, 'Sparse publication padded recommendations');

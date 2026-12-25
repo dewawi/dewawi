@@ -54,7 +54,7 @@ class Shops_Service_InquirySummary
 		$notes = [];
 		if($machine !== null && isset($machine['error'])) $notes[] = $this->t('INQUIRY_SUMMARY_EVIDENCE_INVALID');
 		elseif($machine !== null) {
-			$sections[] = ['key' => 'selected', 'title' => $this->t('INQUIRY_SUMMARY_SELECTED'), 'rows' => $this->machineRows($machine)];
+			$sections[] = ['key' => 'selected', 'title' => $this->t('INQUIRY_SUMMARY_SELECTED'), 'rows' => $this->machineRows($machine, $internal)];
 			if(is_array($machine['equipment'])) {
 				$sections[] = ['key' => 'equipment', 'title' => $this->t('INQUIRY_SUMMARY_EQUIPMENT'), 'rows' => $this->equipmentRows($machine['equipment'], $internal, $machine['evidence']['hydraulics'] ?? null)];
 				if(!empty($machine['equipment']['checks'])) $sections[] = ['key' => 'checks', 'title' => $this->t('INQUIRY_SUMMARY_CHECKS'), 'rows' => array_merge($this->checkRows($machine['equipment']['checks'], $machine['evidence'], $internal), $answers)];
@@ -264,9 +264,11 @@ class Shops_Service_InquirySummary
 		return in_array($medium, array_merge(['water'], Items_Service_FluidCorrection::MIXTURES), true) ? $this->t('INQUIRY_SUMMARY_MEDIUM_'.strtoupper($medium)) : $medium;
 	}
 
-	private function machineRows(array $machine): array
+	private function machineRows(array $machine, bool $internal): array
 	{
 		$e = $machine['evidence'];
+		// The customer sees counts of item attributes only while the website shows their attribute; internal views see all.
+		$hidden = !$internal && isset($e['attribute_snapshot']) ? Shops_Service_Bergcold::hiddenCounts((int)$e['attribute_snapshot']['ownerid'], (int)$e['machine']['id']) : [];
 		$rows = [['label' => $this->t('INQUIRY_SUMMARY_MODEL'), 'value' => $machine['title']], ['label' => $this->t('INQUIRY_SUMMARY_SKU'), 'value' => $machine['sku']]];
 		if(($e['stage_key'] ?? '') !== '') $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_STAGE'), 'value' => $this->stage((string)$e['stage_key'])];
 		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COOLING'), 'value' => $this->number($e['cooling_capacity_kW'], 2).' kW'];
@@ -289,8 +291,8 @@ class Shops_Service_InquirySummary
 		// A water-glycol estimate has no compressor COP and shows power only with a matching basis.
 		if(($e['power_input_kW'] ?? null) !== null) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_POWER'), 'value' => $this->number($e['power_input_kW'], 2).' kW'];
 		if(($e['compressor_cop'] ?? null) !== null) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COP'), 'value' => $this->number($e['compressor_cop'], 2)];
-		$rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COMPRESSORS'), 'value' => (string)(int)$e['compressor_count']];
-		if(isset($e['circuit_count'])) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_CIRCUITS'), 'value' => (string)(int)$e['circuit_count']];
+		if(!in_array('compressor_count', $hidden, true)) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_COMPRESSORS'), 'value' => (string)(int)$e['compressor_count']];
+		if(isset($e['circuit_count']) && !in_array('circuit_count', $hidden, true)) $rows[] = ['label' => $this->t('INQUIRY_SUMMARY_CIRCUITS'), 'value' => (string)(int)$e['circuit_count']];
 		// Only a price the visitor was shown is documented; it is the net price of the article without equipment or shipping.
 		if(is_array($e['commercial'] ?? null) && array_key_exists('public_price', $e['commercial'])) $rows[] = ['key' => 'price', 'label' => $this->t('INQUIRY_SUMMARY_PRICE'), 'value' => $this->price($e['commercial']['public_price'])];
 		return $rows;
