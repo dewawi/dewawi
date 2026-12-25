@@ -106,8 +106,11 @@ class Items_Service_WorkbookImport
 			if($result['errorCount'] || !$result['complete']) throw $report;
 			$formulas = $retained = $similar = [];
 			$summary = $this->summary($items, $attributes, $options, $modes, $formulas, $retained, $similar);
-			// Hash the normalized scope as well as the exact upload and the complete locked input state.
-			$fingerprint = hash('sha256', serialize([$this->clientId, $workbook['sha256'], $literal, $mapping, $clear, $existing, $modes, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary]));
+			// Hash the normalized scope as well as the exact upload and the complete locked input state, row by row, so that no
+			// serialized copy of the whole import is held.
+			$context = hash_init('sha256');
+			self::hash($context, [$this->clientId, $workbook['sha256'], $literal, $mapping, $clear, $existing, $modes, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $summary], 3);
+			$fingerprint = hash_final($context);
 			if($confirmation !== null) {
 				if(!hash_equals($fingerprint, $confirmation)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
 				$created = [];
@@ -262,6 +265,17 @@ class Items_Service_WorkbookImport
 		$states = ['priced' => 'optionsPriced', 'included' => 'optionsIncluded', 'on_request' => 'optionsOnRequest', 'unavailable' => 'optionsUnavailable'];
 		foreach($options as $list) foreach($list as $option) $result[$states[Items_Model_DbTable_Itemopt::priceState($option['price'] ?? null)]]++;
 		return $result;
+	}
+
+	// Adds $value to the hash $context: arrays entry by entry down to $depth levels, each entry serialized on its own.
+	private static function hash(HashContext $context, $value, int $depth): void
+	{
+		if(!is_array($value) || $depth === 0) { hash_update($context, serialize($value)); return; }
+		hash_update($context, 'a'.count($value).':');
+		foreach($value as $key => $entry) {
+			hash_update($context, serialize($key));
+			self::hash($context, $entry, $depth - 1);
+		}
 	}
 
 	// Preview details of existing items: cleared values, empty cells that kept a stored value, financial and other changes,

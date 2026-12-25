@@ -100,9 +100,9 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$setDb = (new Items_Model_DbTable_Itematrset(['db' => $adapter]))->setClientId($clientId);
 		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'removed' => 0];
 		$keepInternal = $keepInternal && !self::listsInternal($attributes);
-		// All rows and item references have been checked before the first write; each item's plan only uses its own rows.
-		$lists = $this->importStored(array_map(static fn($itemId) => $identities[$itemId] ?? $itemId, array_keys($attributes)));
-		foreach($attributes as $itemId => $itemRows) {
+		// All rows and item references have been checked before the first write; each item's plan only uses its own stored
+		// rows, read before the item's first write.
+		foreach(Items_Service_CsvImport::stored($attributes, fn(array $ids): array => $this->importStored($ids), $identities) as $itemId => [$itemRows, $lists]) {
 			$itemId = $identities[$itemId] ?? $itemId;
 			$plan = $this->importPlan($itemId, $itemRows, $mode, $keepInternal, $lists);
 			// An identical list keeps its rows, groups and IDs without any write.
@@ -142,8 +142,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	{
 		$result = ['unchangedLists' => 0, 'kept' => 0, 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'changed' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => [], 'spelling' => [], 'formulas' => ['retained' => [], 'removed' => []]];
 		$keepInternal = $keepInternal && !self::listsInternal($attributes);
-		$lists = $this->importStored(array_keys($attributes));
-		foreach($attributes as $itemId => $itemRows) {
+		foreach(Items_Service_CsvImport::stored($attributes, fn(array $ids): array => $this->importStored($ids)) as $itemId => [$itemRows, $lists]) {
 			$plan = $this->importPlan($itemId, $itemRows, $mode, $keepInternal, $lists);
 			if($plan['unchanged']) $result['unchangedLists']++;
 			$result['kept'] += count(array_filter(array_column($plan['rows'], 1)));

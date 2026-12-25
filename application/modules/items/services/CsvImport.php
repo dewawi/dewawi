@@ -167,6 +167,20 @@ class Items_Service_CsvImport
 		if(!$adapter->getConnection()->inTransaction()) throw new RuntimeException('Import writes require a transaction');
 	}
 
+	// Items whose stored attributes or options an import step holds at a time.
+	public const STORED_CHUNK = 100;
+
+	// The rows of each item (item id => rows) with the stored lists $read returns for the item's chunk: rows of up to
+	// STORED_CHUNK items are read together, so that memory stays bounded for large catalogs. $identities maps new items to
+	// the ids they were created with.
+	public static function stored(array $rows, callable $read, array $identities = []): Generator
+	{
+		foreach(array_chunk($rows, self::STORED_CHUNK, true) as $chunk) {
+			$lists = $read(array_map(static fn($itemId) => $identities[$itemId] ?? $itemId, array_keys($chunk)));
+			foreach($chunk as $itemId => $itemRows) yield $itemId => [$itemRows, $lists];
+		}
+	}
+
 	// Active rows of the item position tables (itematr, itemopt and their groups) per item, ordered like getPositions():
 	// one query per 500 items instead of one per item, since these tables have no index on parentid.
 	public static function positions($adapter, int $clientId, string $table, array $itemIds): array

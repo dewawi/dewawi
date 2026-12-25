@@ -99,8 +99,7 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		// for columns the import does not contain.
 		// With 'add' the stored options the file does not list stay part of the list; their broken rules are reported on the
 		// item's first imported row.
-		$lists = $this->importStored(array_keys($options));
-		foreach($options as $itemId => $itemOptions) foreach(Items_Service_OptionRules::check($this->effectiveOptions($itemId, $itemOptions, $mode, $lists)) as $index => [$field, $reason, $code]) {
+		foreach(Items_Service_CsvImport::stored($options, fn(array $ids): array => $this->importStored($ids)) as $itemId => [$itemOptions, $lists]) foreach(Items_Service_OptionRules::check($this->effectiveOptions($itemId, $itemOptions, $mode, $lists)) as $index => [$field, $reason, $code]) {
 			$source = $sources[$itemId][$index] ?? reset($sources[$itemId]);
 			if(!isset($sources[$itemId][$index])) $field = 'sku';
 			if(!$validation->failed($source, $field)) $validation->add($source, $field, $reason, ['code' => $code]);
@@ -115,8 +114,7 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 	{
 		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => count($options), 'removed' => 0, 'removedGroups' => 0, 'removedLists' => 0, 'retained' => 0, 'retainedLists' => 0, 'details' => []];
 		$columns = Items_Service_CsvImport::columns($this->getAdapter(), 'itemopt');
-		$lists = $this->importStored(array_keys($options));
-		foreach($options as $itemId => $rows) {
+		foreach(Items_Service_CsvImport::stored($options, fn(array $ids): array => $this->importStored($ids)) as $itemId => [$rows, $lists]) {
 			$plan = $this->importPlan($itemId, $rows, $mode, $lists);
 			$sets = array_column($plan['storedSets'], 'title', 'id');
 			foreach($plan['options'] as [$data, $id, $ordering]) {
@@ -142,9 +140,8 @@ class Items_Model_DbTable_Itemopt extends DEEC_Model_DbTable_Position
 		$setDb = (new Items_Model_DbTable_Itemoptset(['db' => $this->getAdapter()]))->setClientId($this->getClientId());
 		$columns = Items_Service_CsvImport::columns($this->getAdapter(), 'itemopt');
 		$result = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'replaced' => count($options), 'removed' => 0];
-		// Read before the first write; each item's plan only uses its own rows.
-		$lists = $this->importStored(array_map(static fn($itemId) => $identities[$itemId] ?? $itemId, array_keys($options)));
-		foreach($options as $itemId => $itemRows) {
+		// Each item's plan only uses its own stored rows, read before the item's first write.
+		foreach(Items_Service_CsvImport::stored($options, fn(array $ids): array => $this->importStored($ids), $identities) as $itemId => [$itemRows, $lists]) {
 			$itemId = $identities[$itemId] ?? $itemId;
 			$plan = $this->importPlan($itemId, $itemRows, $mode, $lists);
 			$sets = [];
