@@ -149,6 +149,7 @@
 	'ITEMS_IMPORT_REASON_lifecycle_invalid' => 'Verwenden Sie active, in_development, phasing_out, discontinued oder archived. Bei neuen Artikeln bedeutet eine leere Zelle active.',
 	'ITEMS_IMPORT_REASON_date' => 'Verwenden Sie ein Datum im Format JJJJ-MM-TT, z. B. 2027-06-30, oder lassen Sie die Zelle leer.',
 	'ITEMS_IMPORT_REASON_purchase_price' => 'Einkaufspreise dürfen Sie nicht ändern. Übernehmen Sie den gespeicherten Wert, lassen Sie die Zelle leer oder entfernen Sie die Spalte.',
+	'ITEMS_IMPORT_REASON_special_price_period' => 'Der Sonderpreis endet vor seinem Beginn (specialpriceuntil vor specialpricefrom). Korrigieren Sie den Zeitraum.',
 	'ITEMS_IMPORT_REASON_visibility' => 'shopenabled muss zur ausdrücklich angegebenen Shop-/Kategoriezuordnung passen oder ohne Zuordnungsspalten dem gespeicherten Zustand entsprechen. Bestätigen Sie eine gültige Zuordnung für die Shop-Freigabe.',
 	'ITEMS_IMPORT_REASON_media_metadata' => 'Geben Sie die passende URL-Spalte mit Dateinamen an oder leeren Sie Titel und Sortierangabe.',
 	'ITEMS_IMPORT_REASON_media_path' => 'Verwenden Sie einen sicheren relativen Dateinamen innerhalb des Medienverzeichnisses des Mandanten.',

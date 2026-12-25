@@ -72,6 +72,13 @@ foreach ([['specialprice' => '5000'], ['specialprice' => '-10'], ['specialprice'
 }
 check(DEEC_Albis::eligiblePrice($context(), array_replace($item, ['specialprice' => '6000'])) === 6000.0, 'Special price not used');
 check(DEEC_Albis::eligiblePrice($context(), array_replace($item, ['specialprice' => '0.0000'])) === 7000.0, 'Zero special price suppressed base price');
+// The special price counts on the days of its period, both included, in the website's time zone; outside it the price applies.
+$siteToday = new DateTimeImmutable('today', new DateTimeZone('Europe/Berlin'));
+foreach ([[$siteToday, $siteToday, 6000.0], [null, $siteToday->modify('-1 day'), 7000.0], [$siteToday->modify('+1 day'), null, 7000.0]] as [$from, $until, $expected]) {
+	$period = ['specialprice' => '6000', 'specialpricefrom' => $from ? $from->format('Y-m-d') : null, 'specialpriceuntil' => $until ? $until->format('Y-m-d') : null];
+	check(DEEC_Albis::eligiblePrice($context(), array_replace($item, $period)) === $expected, 'Special price period ignored: ' . json_encode($period));
+}
+check(DEEC_Albis::eligiblePrice($context(), array_replace($item, ['specialprice' => 'invalid', 'specialpriceuntil' => '2020-01-31'])) === null, 'An invalid special price outside its period accepted');
 foreach ([['albisenabled' => 0], ['activated' => 0], ['albisfeenet' => null], ['albisfeenet' => -1], ['albisthreshold' => -1], ['albisproductgroup' => 0], ['albiscontracttype' => 0], ['albispaymentmode' => 0], ['albisenvironment' => 'unknown']] as $changes) {
 	check(DEEC_Albis::eligiblePrice($context($changes), $item) === null, 'Invalid shop configuration accepted');
 }

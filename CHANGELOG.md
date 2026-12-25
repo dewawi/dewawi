@@ -57,6 +57,11 @@ ersten Migration eröffnet.
   und Modellbezeichnungen mit Zeitraum und Herkunft auf. Artikelliste, Artikelauswahl, Sammelbearbeitung und Export
   finden den Artikel über die genaue Nummer; die Auswahl nennt sie, etwa *frühere Nummer AB-77/1*. Belege und die
   aktuelle Artikelnummer bleiben unverändert. Neues Feld *Generation* (Details › Hersteller), auch im Import.
+- Artikel: Der Sonderpreis kann einen Zeitraum haben (*Sonderpreis ab* und *Sonderpreis bis* im Reiter Preise, auch
+  im Import und Export). Er gilt vom ersten bis zum letzten Tag einschließlich; davor und danach gilt der Verkaufspreis,
+  ein Sonderpreis ohne Datum gilt wie bisher. Die Prüfhinweise melden einen Zeitraum, der vor seinem Beginn endet, und
+  zählen einen abgelaufenen Sonderpreis nicht mehr als Preis. Auf eBay wechselt der Preis erst beim nächsten Abgleich
+  der Angebote.
 - Benutzerrechte: *Einkaufspreise (EK und Marge)* ist ein eigenes Recht mit Ansicht und Bearbeiten. Ohne Ansicht
   fehlen Einkaufspreis und Marge auf der Artikelseite, in den Artikeldaten der Auswahl und im Produktdaten-Export,
   Einkaufspreis und Lagerwert in der Bestandsliste (auch Summe und Sortierung) und der Prüfhinweis *Verkaufspreis

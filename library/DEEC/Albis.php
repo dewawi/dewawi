@@ -39,8 +39,10 @@ class DEEC_Albis
 		$threshold = self::amount($context->get('albisthreshold', 5000));
 		$fee = self::amount($context->get('albisfeenet'));
 		$price = self::amount($item['price'] ?? null);
-		$special = $item['specialprice'] ?? null;
-		if ($special !== null && $special !== '' && (!is_numeric($special) || (float)$special != 0.0)) $price = self::amount($special);
+		// The special price of the day in the website's time zone, as on the product page; an invalid one refuses the product.
+		$zone = (string)$context->getTimezone();
+		$special = Items_Model_Entity_Item::activeSpecialPrice($item, (new DateTimeImmutable('today', new DateTimeZone(in_array($zone, DateTimeZone::listIdentifiers(), true) ? $zone : date_default_timezone_get())))->format('Y-m-d'));
+		if ($special !== null) $price = self::amount($special);
 		if ($threshold === null || $fee === null || $price === null || $price <= 0) return null;
 		$price = round($price, 2);
 		return $price > $threshold ? $price : null;

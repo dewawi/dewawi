@@ -248,8 +248,14 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if(!$item && ($data['lifecycle'] ?? null) === '') unset($data['lifecycle']);
 			if(array_key_exists('lifecycle', $data) && !in_array($data['lifecycle'], self::LIFECYCLES, true)) $validation->add($row, 'lifecycle', 'lifecycle_invalid', [], 'CSV row '.$line.': invalid lifecycle');
 			foreach(['brandid', 'seriesid'] as $field) if(array_key_exists($field, $data) && !$data[$field]) $data[$field] = null;
-			if(($data['discontinuedate'] ?? null) === '') $data['discontinuedate'] = null;
-			if(isset($data['discontinuedate']) && (!($date = DateTime::createFromFormat('!Y-m-d', $data['discontinuedate'])) || $date->format('Y-m-d') !== $data['discontinuedate'])) $validation->add($row, 'discontinuedate', 'date', [], 'CSV row '.$line.': invalid date');
+			foreach(['discontinuedate', 'specialpricefrom', 'specialpriceuntil'] as $field) {
+				if(($data[$field] ?? null) === '') $data[$field] = null;
+				if(isset($data[$field]) && (!($date = DateTime::createFromFormat('!Y-m-d', $data[$field])) || $date->format('Y-m-d') !== $data[$field])) $validation->add($row, $field, 'date', [], 'CSV row '.$line.': invalid date');
+			}
+			// The special price period of the file or, where a column is missing, the stored one must not end before it begins.
+			$from = array_key_exists('specialpricefrom', $data) ? $data['specialpricefrom'] : ($item['specialpricefrom'] ?? null);
+			$until = array_key_exists('specialpriceuntil', $data) ? $data['specialpriceuntil'] : ($item['specialpriceuntil'] ?? null);
+			if($from !== null && $until !== null && !$validation->failed($row, 'specialpricefrom') && !$validation->failed($row, 'specialpriceuntil') && $until < $from) $validation->add($row, array_key_exists('specialpriceuntil', $data) ? 'specialpriceuntil' : 'specialpricefrom', 'special_price_period', [], 'CSV row '.$line.': special price period ends before it begins');
 			if(!$item && !$validation->failed($row, 'sku')) {
 				$data += ['catid' => 0, 'shopid' => 0, 'currency' => 'EUR', 'inventory' => 1];
 				if(!array_key_exists('taxid', $data)) {

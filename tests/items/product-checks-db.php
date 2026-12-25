@@ -110,6 +110,13 @@ $cases = [
 	32 => [['gtin' => '12345678901', 'manufacturergtin' => '96385075'], ['S2', 'S2g', 'S2m']],
 	33 => [['gtin' => '00012345600012', 'manufacturergtin' => ' 96385074 '], []],
 	34 => [['gtin' => '4006381333932', 'lifecycle' => 'archived'], []],
+	// The special price counts on the days of its period, both included: an ended one leaves a public item without price
+	// and no longer needs to be below the price; a future one does; a period that ends before it begins never applies.
+	35 => [['price' => null, 'specialprice' => 50, 'specialpriceuntil' => '2020-01-31'] + $public, ['R1']],
+	36 => [['price' => null, 'specialprice' => 50, 'specialpricefrom' => date('Y-m-d'), 'specialpriceuntil' => date('Y-m-d')] + $public, []],
+	37 => [['price' => 100, 'specialprice' => 120, 'specialpriceuntil' => '2020-01-31'], []],
+	38 => [['price' => 100, 'specialprice' => 120, 'specialpricefrom' => '2099-01-01'], ['R3']],
+	39 => [['specialprice' => 5, 'specialpricefrom' => '2027-03-01', 'specialpriceuntil' => '2027-02-28'], ['R5']],
 ];
 foreach($cases as $id => [$values]) $adapter->insert('item', ['id' => $id, 'sku' => 'CHK-' . $id, 'title' => 'Item ' . $id] + $values + $base);
 $expected = array_filter(array_map(static fn(array $case) => $case[1], $cases), static fn($flags) => $flags !== null);
@@ -143,7 +150,7 @@ $listIds = static function(array $params): array {
 	sort($ids);
 	return $ids;
 };
-$filterCases = [['P1', [14, 15, 26]], ['S2', [30, 31, 32]], ['S3', [3, 4, 5, 9, 10]], ['R1', [22]], [Items_Service_ProductChecks::ANY, $hinted], ['unknown', []], ['0', array_keys($expected)]];
+$filterCases = [['P1', [14, 15, 26]], ['S2', [30, 31, 32]], ['S3', [3, 4, 5, 9, 10]], ['R1', [22, 35]], [Items_Service_ProductChecks::ANY, $hinted], ['unknown', []], ['0', array_keys($expected)]];
 foreach($filterCases as [$value, $ids]) {
 	checkHints($selection->resolve(['filter' => ['check' => $value]], 100)['ids'] === $ids, "The selection of the check $value: " . json_encode($selection->resolve(['filter' => ['check' => $value]], 100)));
 	checkHints($listIds(['check' => $value]) === $ids, "The item list of the check $value: " . json_encode($listIds(['check' => $value])));

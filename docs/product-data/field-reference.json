@@ -3976,6 +3976,8 @@
                 "packweight",
                 "lifecycle",
                 "discontinuedate",
+                "specialpricefrom",
+                "specialpriceuntil",
                 "manufacturer",
                 "tax",
                 "uom",
@@ -4134,7 +4136,9 @@
                 "specialprice",
                 "margin",
                 "currency",
-                "taxid"
+                "taxid",
+                "specialpricefrom",
+                "specialpriceuntil"
             ],
             "attributes": [
                 "sku",

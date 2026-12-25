@@ -154,11 +154,8 @@ class eBay {
 						$packagingheight = $item['packheight'];
 						$weight = $item['weight'];
 						$packagingweight = $item['packweight'];
-						if($item['specialprice']) {
-							$price = $item['specialprice'];
-						} else {
-							$price = $item['price'];
-						}
+						$special = Items_Model_Entity_Item::effectiveSpecialPrice($item);
+						$price = $special ?? $item['price'];
 						$condition = 'NEW';
 						$applyTax = 1;
 						// Brand and tax rate belong to this item alone; an unknown tax rate is never guessed, the item is not listed.
@@ -180,7 +177,7 @@ class eBay {
 
 								//Use price rules
 								$PriceRule = new DEEC_PriceRuleShop();
-								if(!$item['specialprice']) $price = $PriceRule->usePricerules($item, $connection, $options);
+								if($special === null) $price = $PriceRule->usePricerules($item, $connection, $options);
 
 								$listingPrice = $price;
 								if($taxRate) $listingPrice = $listingPrice + ($listingPrice * $taxRate / 100);

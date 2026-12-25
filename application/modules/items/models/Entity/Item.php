@@ -42,6 +42,8 @@ class Items_Model_Entity_Item
 		'cost',
 		'price',
 		'specialprice',
+		'specialpricefrom',
+		'specialpriceuntil',
 		'margin',
 		'inventory',
 		'minquantity',
@@ -81,6 +83,29 @@ class Items_Model_Entity_Item
 	public static function variantFields(): array
 	{
 		return self::VARIANT_FIELDS;
+	}
+
+	// The special price that applies on $date (Y-m-d, today in the application's time zone by default), as stored, or null
+	// for none: a value above 0 applies on the days of its period, both included; an empty date leaves that side open, and
+	// rows read without the period columns keep their special price. An empty or zero value is none. An invalid value
+	// (negative or not a number) is returned whatever its period, so that callers refuse it as before.
+	public static function activeSpecialPrice(array $item, ?string $date = null): ?string
+	{
+		$price = $item['specialprice'] ?? null;
+		if($price === null || $price === '' || (is_numeric($price) && (float)$price == 0)) return null;
+		if(!is_numeric($price) || (float)$price < 0) return (string)$price;
+		$date ??= date('Y-m-d');
+		$from = (string)($item['specialpricefrom'] ?? '');
+		$until = (string)($item['specialpriceuntil'] ?? '');
+		return ($from === '' || $from <= $date) && ($until === '' || $until >= $date) ? (string)$price : null;
+	}
+
+	// The special price that a sale uses on $date: only a number above 0 inside its period; otherwise null, and the list
+	// price applies. The one rule of every reader that prices an item (shops, feeds, eBay, documents).
+	public static function effectiveSpecialPrice(array $item, ?string $date = null): ?string
+	{
+		$price = self::activeSpecialPrice($item, $date);
+		return $price !== null && is_numeric($price) && (float)$price > 0 ? $price : null;
 	}
 
 	public static function isInheritedField(string $field): bool

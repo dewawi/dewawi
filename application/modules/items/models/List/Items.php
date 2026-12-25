@@ -162,6 +162,8 @@ class Items_Model_List_Items extends DEEC_List
 				return $this->getOption('checkAmounts', false) ? $this->translate('ITEMS_CHECK_REASON_R2', [$amount('price'), $amount('cost')]) : $this->translate('ITEMS_CHECK_R2');
 			case 'R3':
 				return $this->translate('ITEMS_CHECK_REASON_R3', [$amount('specialprice'), $amount('price')]);
+			case 'R5':
+				return $this->translate('ITEMS_CHECK_REASON_R5', [date('d.m.Y', strtotime((string)$value('specialpricefrom'))), date('d.m.Y', strtotime((string)$value('specialpriceuntil')))]);
 		}
 		return $this->translate('ITEMS_CHECK_' . $rule);
 	}

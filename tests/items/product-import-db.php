@@ -464,6 +464,18 @@ foreach(['initial', 'repeat'] as $phase) {
 	if($phase === 'repeat') checkImport($result['unchanged'] === 12000 && $result['updated'] === 0 && $result['created'] === 0 && $adapter->writes - $writes === 0, 'Large reimport lost option identities or rewrote unchanged options: '.json_encode($result).' '.($adapter->writes - $writes).' writes');
 	printf("LOAD %s: 12000 options, %.3fs, peak %.1f MiB, %d reads, %d writes\n", $phase, $elapsed, memory_get_peak_usage(true) / 1048576, $readCount, $adapter->writes - $writes);
 }
+// The special price period: dates as YYYY-MM-DD, an empty cell clears; the period of the file or, for a missing column,
+// the stored one must not end before it begins.
+$period = static fn(): array => $adapter->fetchRow("SELECT specialprice, COALESCE(specialpricefrom, '-') AS specialpricefrom, COALESCE(specialpriceuntil, '-') AS specialpriceuntil FROM item WHERE sku = 'SPP-1' AND clientid = 7");
+productCsv($itemDb, "sku;title;price;specialprice;specialpricefrom;specialpriceuntil\nSPP-1;Period;100;80;2027-03-01;2027-03-31\n");
+checkImport($period() === ['specialprice' => '80.0000', 'specialpricefrom' => '2027-03-01', 'specialpriceuntil' => '2027-03-31'], 'Special price period not imported: '.json_encode($period()));
+invalidProduct($itemDb, "sku;specialpricefrom\nSPP-1;31.03.2027\n", 'Special price date in another format', 'date');
+invalidProduct($itemDb, "sku;specialpriceuntil\nSPP-1;2027-02-30\n", 'Impossible special price date', 'date');
+invalidProduct($itemDb, "sku;specialpriceuntil\nSPP-1;2027-02-28\n", 'Special price ending before the stored beginning', 'special_price_period');
+invalidProduct($itemDb, "sku;specialpricefrom;specialpriceuntil\nSPP-1;2027-04-01;2027-03-31\n", 'Special price ending before its beginning', 'special_price_period');
+checkImport($period()['specialpriceuntil'] === '2027-03-31', 'A refused special price period changed the item');
+productCsv($itemDb, "sku;specialpricefrom;specialpriceuntil\nSPP-1;2027-03-15;\n");
+checkImport($period() === ['specialprice' => '80.0000', 'specialpricefrom' => '2027-03-15', 'specialpriceuntil' => '-'], 'Special price period not changed or cleared: '.json_encode($period()));
 checkImport($adapter->fetchAll('SELECT * FROM salesorderpos') === $history && $adapter->fetchRow('SELECT * FROM item WHERE id = 51') === $untouched, 'Document history or absent item changed');
 checkImport($adapter->fetchAll('SELECT url, title, ordering, deleted FROM media WHERE clientid = 8') === [['url' => '2.png', 'title' => 'Fremd', 'ordering' => '9', 'deleted' => '0']], 'Foreign media changed');
 checkImport($adapter->stockWrites === [], 'A product import wrote stock: ' . json_encode($adapter->stockWrites));

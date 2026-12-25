@@ -249,6 +249,11 @@ try:
     verify(save(f"/items/item/edit/id/{item}", {"generation": " MK II "})["ok"] and sql(f"SELECT generation FROM item WHERE id = {item}") == "MK II", "The generation was not saved")
     verify(not save(f"/items/item/edit/id/{item}", {"generation": "x" * 65})["ok"] and sql(f"SELECT generation FROM item WHERE id = {item}") == "MK II", "A generation over 64 characters was accepted")
     verify(save(f"/items/item/edit/id/{item}", {"generation": ""})["ok"] and sql(f"SELECT generation FROM item WHERE id = {item}") == "NULL", "An empty generation is not stored as unknown")
+    # The special price period: days of the date picker, stored as dates; an empty date leaves that side open, an impossible one is refused.
+    verify(save(f"/items/item/edit/id/{item}", {"specialprice": "80", "specialpricefrom": "01.03.2027", "specialpriceuntil": "31.03.2027"})["ok"]
+           and sql(f"SELECT specialpricefrom, specialpriceuntil FROM item WHERE id = {item}") == "2027-03-01\t2027-03-31", "The special price period was not saved")
+    verify(not save(f"/items/item/edit/id/{item}", {"specialpriceuntil": "31.02.2027"})["ok"] and sql(f"SELECT specialpriceuntil FROM item WHERE id = {item}") == "2027-03-31", "An impossible special price date was accepted")
+    verify(save(f"/items/item/edit/id/{item}", {"specialpriceuntil": ""})["ok"] and sql(f"SELECT specialpricefrom, specialpriceuntil FROM item WHERE id = {item}") == "2027-03-01\tNULL", "An empty end of the special price is not stored as open")
     verify(sql(f"SELECT brandid, seriesid FROM item WHERE id = {item}") == f"{brand}\t{series}", "Brand or series not stored")
     for values in [{"brandid": str(foreign)}, {"seriesid": "999999"}, {"lifecycle": "retired"}, {"lifecycle": ""}]:
         verify(not save(f"/items/item/edit/id/{item}", values)["ok"], f"Invalid value accepted: {values}")
@@ -948,6 +953,21 @@ try:
                             shots.mkdir(parents=True, exist_ok=True)
                             (shots / (re.sub(r"\W+", "-", tab).strip("-") + f"-{width}.png")).write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
                         verify(stock["tab"] and stock["cells"] and not stock["broken"] and stock["overflow"] <= 1, f"Stock tab {tab} at {width}px: {stock}")
+                if path.startswith("/items/item/edit/"):
+                    # The special price period sits beside the special price on the prices tab, with labels and the date picker.
+                    verify(driver.execute("var tab = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === 'Preise'); if (tab) tab.click(); return !!tab;"), f"Prices tab is missing at {width}px")
+                    driver.wait("var u = document.querySelector('[name=specialpriceuntil]'); return !!u && u.offsetParent !== null", 5)
+                    period = driver.execute("""var f = document.querySelector('[name=specialpricefrom]'), u = document.querySelector('[name=specialpriceuntil]'), box = e => e.getBoundingClientRect();
+                        return {labels: [f, u].map(e => e.labels.length ? e.labels[0].textContent.trim() : ''), picker: [f, u].every(e => e.classList.contains('datePicker')), values: [f.value, u.value],
+                            inside: [f, u].every(e => box(e).left >= 0 && box(e).right <= innerWidth + 1 && box(e).width >= 100),
+                            hint: (u.closest('.dw-field') || u.parentElement).textContent.includes('Leer: ohne Ende'), overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors};""")
+                    driver.execute("document.querySelector('[name=specialprice]').scrollIntoView({block: 'center'});")
+                    time.sleep(0.25)  # the tab fades in for 0.15 s
+                    if shots:
+                        shots.mkdir(parents=True, exist_ok=True)
+                        (shots / f"special-price-period-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+                    verify(period["labels"] == ["Sonderpreis ab", "Sonderpreis bis"] and period["picker"] and period["values"] == ["01.03.2027", ""] and period["inside"] and period["hint"]
+                           and period["overflow"] <= 1 and not period["errors"], f"Special price period at {width}px: {period}")
                 driver.execute("var field = document.querySelector('[name=lifecycle]'); if (field) field.scrollIntoView({block: 'center'});")
                 if shots:
                     shots.mkdir(parents=True, exist_ok=True)

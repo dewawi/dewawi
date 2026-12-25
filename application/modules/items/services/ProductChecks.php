@@ -9,7 +9,7 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 	// Rule => severity, in the order of the filter and the counts.
 	public const RULES = [
 		'S3' => 'high', 'R1' => 'high', 'R4' => 'high', 'T2' => 'high',
-		'S1' => 'medium', 'S2' => 'medium', 'S4' => 'medium', 'S6' => 'medium', 'P1' => 'medium', 'P2' => 'medium', 'P3' => 'medium', 'R2' => 'medium', 'T1' => 'medium',
+		'S1' => 'medium', 'S2' => 'medium', 'S4' => 'medium', 'S6' => 'medium', 'P1' => 'medium', 'P2' => 'medium', 'P3' => 'medium', 'R2' => 'medium', 'R5' => 'medium', 'T1' => 'medium',
 		'S5' => 'low', 'P4' => 'low', 'R3' => 'low', 'T3' => 'low',
 	];
 	public const SEVERITIES = ['high' => 'danger', 'medium' => 'warning', 'low' => 'info'];
@@ -92,6 +92,9 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 		// Duplicates among the items in use of the tenant; variants of one family may share a number.
 		$duplicates = "FROM item d WHERE d.clientid = $clientId AND d.deleted = 0 AND d.lifecycle <> 'archived' AND COALESCE(d.type, '') <> 'service'";
 		$families = 'HAVING COUNT(DISTINCT COALESCE(NULLIF(d.parentid, 0), d.id)) > 1';
+		// Like Items_Model_Entity_Item::activeSpecialPrice(): a special price above 0 whose period covers today.
+		$today = "'" . date('Y-m-d') . "'";
+		$special = "COALESCE($a.specialprice, 0) > 0 AND COALESCE($a.specialpricefrom, $today) <= $today AND COALESCE($a.specialpriceuntil, $today) >= $today";
 		return match($rule) {
 			'S1' => "$physical AND COALESCE($a.manufacturersku, '') <> '' AND COALESCE($a.manufacturerid, 0) = 0",
 			'S2' => '((' . self::condition('S2g', $a, $clientId) . ') OR (' . self::condition('S2m', $a, $clientId) . '))',
@@ -109,10 +112,12 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 			'P3' => "$physical AND ($a.packweight < $a.weight OR $a.packlength < $a.length OR $a.packwidth < $a.width OR $a.packheight < $a.height)",
 			'P4' => "COALESCE($a.uomid, 0) = 0",
 			// Without price an item is offered on request; without an inquiry form on its website nobody can ask for it.
-			'R1' => "$public AND COALESCE($a.price, 0) = 0 AND COALESCE($a.specialprice, 0) = 0"
+			'R1' => "$public AND COALESCE($a.price, 0) = 0 AND NOT ($special)"
 				. " AND NOT EXISTS (SELECT 1 FROM shop s WHERE s.id = $a.shopid AND s.clientid = $a.clientid AND s.deleted = 0 AND s.inquiryenabled = 1)",
 			'R2' => "$a.price > 0 AND $a.cost > $a.price",
-			'R3' => "$a.price > 0 AND $a.specialprice >= $a.price",
+			// An ended special price no longer matters; one that ends before it begins never applies.
+			'R3' => "$a.price > 0 AND $a.specialprice >= $a.price AND COALESCE($a.specialpriceuntil, $today) >= $today",
+			'R5' => "$a.specialpriceuntil < $a.specialpricefrom",
 			'R4' => "COALESCE($a.taxid, 0) = 0",
 			'T1' => "$public AND " . $blank('shopdescription') . ' AND ' . $blank('shopdescriptionshort') . ' AND ' . $blank('description'),
 			'T2' => "$listed AND ($a.shopid <= 0 OR NOT EXISTS (SELECT 1 FROM category k WHERE k.id = $a.shopcatid AND k.clientid = $a.clientid AND k.shopid = $a.shopid"

@@ -223,7 +223,8 @@ try:
     # Complete items unless their title names the hint; two items share a GTIN with markup.
     rows = [("CHK-1", "Vollständig", {}), ("CHK-2", "Ohne Gewicht", {"weight": "NULL"}), ("CHK-3", "Preis unter Einkauf", {"price": "10", "cost": "12"}),
             ("CHK-4", "Sonderpreis ohne Kategorie", {"price": "100", "specialprice": "120", "catid": "0"}),
-            ("CHK-5", "GTIN A", {"gtin": "'<b>4</b>'"}), ("CHK-6", "GTIN B", {"gtin": "'<b>4</b>'"})]
+            ("CHK-5", "GTIN A", {"gtin": "'<b>4</b>'"}), ("CHK-6", "GTIN B", {"gtin": "'<b>4</b>'"}),
+            ("CHK-7", "Sonderpreis vertauscht", {"specialprice": "15", "specialpricefrom": "'2027-03-01'", "specialpriceuntil": "'2027-02-28'"})]
     ids = {}
     for sku, title, values in rows:
         fields = {"catid": str(category), "shopid": "0", "sku": f"'{sku}'", "title": f"'{title}'", "type": "'stockItem'", "price": "20", "cost": "5", "currency": "'EUR'",
@@ -235,7 +236,7 @@ try:
     # Without the check filter: the filter in the toolbar and the closed counts above the list, no reasons in the rows.
     page = request("/items/item/index?check=0")
     verify('name="check"' in page and ">Alle Artikel<" in page and ">Alle Hinweise<" in page and ">Gewicht fehlt<" in page, "The item list lacks the check filter")
-    verify(f"Prüfhinweise: 5 von {total} Artikeln" in page and '<details class="dw-item-checks" data-item-checks>' in page and 'data-item-check="P1"' in page
+    verify(f"Prüfhinweise: 6 von {total} Artikeln" in page and '<details class="dw-item-checks" data-item-checks>' in page and 'data-item-check="P1"' in page
            and "/css/item-checks.css?v=" in page and "/js/item-checks.js?v=" in page and not reasons(page), "The closed counts or their assets are wrong")
     verify(not re.search(r"\bITEMS_[A-Z_0-9]{3,}\b", re.sub(r'name="[^"]*"|data-[a-z-]+="[^"]*"', "", page)), "The item list shows raw translation keys")
     checks += 1
@@ -251,6 +252,8 @@ try:
     # Several hints: the first by severity, the others counted and named for the tooltip and screen readers.
     page = request(f"/items/item/index?check=any&keyword=CHK-4")
     verify(reasons(page) == ["Keine Kategorie +1: Sonderpreis 120,00 € ≥ Preis 100,00 €"] and 'title="Sonderpreis 120,00 € ≥ Preis 100,00 €"' in page.replace("\xa0", " "), f"Several reasons: {reasons(page)}")
+    page = request("/items/item/index?check=R5")
+    verify(listed(page) == [ids["CHK-7"]] and reasons(page) == ["Sonderpreis vom 01.03.2027 bis 28.02.2027 gilt nie"] and ">Sonderpreis endet vor seinem Beginn<" in page, f"The special price period check lists {listed(page)} with {reasons(page)}")
     page = request("/items/item/index?check=R2")
     verify(listed(page) == [ids["CHK-3"]] and reasons(page) == ["Verkaufspreis 10,00 € unter Einkaufspreis 12,00 €"], f"Purchase price reason with the edit permission: {reasons(page)}")
     checks += 1
@@ -296,13 +299,13 @@ try:
                 return {rules: rules.length, low: Math.min(...rules.map(r => r.getBoundingClientRect().height)), overflow: document.documentElement.scrollWidth - innerWidth,
                     raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText), errors: window.dwTestErrors,
                     label: !!document.querySelector('[name=check]').labels.length || !!document.querySelector('[name=check]').getAttribute('aria-label')};""")
-            verify(opened["rules"] == 7 and opened["low"] >= (44 if width == 390 else 30) and opened["overflow"] <= 1 and not opened["raw"] and not opened["errors"] and opened["label"], f"The counts at {width}px: {opened}")
+            verify(opened["rules"] == 8 and opened["low"] >= (44 if width == 390 else 30) and opened["overflow"] <= 1 and not opened["raw"] and not opened["errors"] and opened["label"], f"The counts at {width}px: {opened}")
             if shots:
                 shots.mkdir(parents=True, exist_ok=True)
                 driver.execute("document.querySelector('[data-item-checks]').scrollIntoView({block: 'start'});")
                 (shots / f"checks-counts-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             driver.execute("document.querySelector('.dw-item-checks__rule[data-item-check=\"any\"]').click();")
-            driver.wait("return document.querySelector('[name=check]').value === 'any' && document.querySelectorAll('.dw-item-check').length === 5 && !document.querySelector('[data-list-loading]')", 15)
+            driver.wait("return document.querySelector('[name=check]').value === 'any' && document.querySelectorAll('.dw-item-check').length === 6 && !document.querySelector('[data-list-loading]')", 15)
             shown = driver.execute("""var reason = [...document.querySelectorAll('.dw-item-check')].map(r => r.getBoundingClientRect());
                 return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, open: document.querySelector('[data-item-checks]').open,
                     current: document.querySelector('[aria-current=true][data-item-check]').getAttribute('data-item-check'), chip: !!document.querySelector('.dw-filter-chip[data-filter=check]'),

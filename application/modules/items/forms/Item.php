@@ -156,6 +156,21 @@ class Items_Form_Item extends DEEC_Form
 			'col' => 6,
 		]);
 
+		// The special price applies from the first to the last day, both included; an empty date leaves that side open.
+		foreach(['specialpricefrom' => 'ITEMS_SPECIAL_PRICE_FROM', 'specialpriceuntil' => 'ITEMS_SPECIAL_PRICE_UNTIL'] as $name => $label) {
+			$this->addElement([
+				'type' => 'text',
+				'name' => $name,
+				'label' => $label,
+				'format' => ['type' => 'date', 'pattern' => 'Y-m-d', 'displayPattern' => 'd.m.Y'],
+				'attribs' => ['class' => 'datePicker', 'autocomplete' => 'off'],
+				'description' => $name === 'specialpriceuntil' ? 'ITEMS_SPECIAL_PRICE_UNTIL_INFO' : null,
+				'tab' => 'prices',
+				'section' => 'ITEMS_PRICES',
+				'col' => 3,
+			]);
+		}
+
 		$this->addElement([
 			'name' => 'margin',
 			'type' => 'text',
