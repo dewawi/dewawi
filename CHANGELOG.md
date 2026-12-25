@@ -240,7 +240,7 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Sechs Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Sieben Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -251,6 +251,7 @@ Sechs Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migration
 | 004 | `item.specialpricefrom` und `item.specialpriceuntil` (Zeitraum des Sonderpreises, beide Tage einschließlich) | keine; beide Spalten sind leer, jeder Sonderpreis gilt weiter ohne Zeitraum |
 | 005 | `item.purchaseenabled` und `item.salesenabled` (Einkaufs- und Verkaufsfreigabe eines Artikels; 0 = gesperrt) | keine; die Felder sind leer, kein Artikel wird gesperrt |
 | 006 | `itematr.attrkey`, `instancekey`, `datatype`, `visibility` und die erzeugte Spalte `activekey` mit eindeutigem Schlüssel je Mandant; `itematrset.visibility` (Schlüssel, Datentyp und Sichtbarkeit technischer Merkmale) | keine; alle neuen Werte sind leer, Website, Belege und Exporte zeigen dieselben Merkmale wie vorher |
+| 007 | neue Tabellen `pricelist` (importierte Herstellerpreislisten mit Hersteller, Version, Preisdatum, Währung, Preiseinheit, Dateiname und Prüfsumme) und `itemprice` (Listenpreise der Artikel aus diesen Listen, mit Herkunft) | keine; beide Tabellen sind leer |
 
 - Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
@@ -267,6 +268,8 @@ Sechs Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migration
   1 s je 100 000 Merkmalszeilen auf einem Testserver). Der Schritt bricht mit Fehler 1062 ab und bleibt als
   fehlgeschlagen stehen, falls zwei aktive Merkmale eines Artikels denselben Schlüssel trügen; da es vor diesem
   Schritt keine Schlüssel gibt, kann das beim Upgrade nicht eintreten.
+- Upgrade 007: Der Schritt legt nur die zwei leeren Tabellen `pricelist` und `itemprice` an und läuft in der
+  Regel über die Update-Seite, ohne Tabellenumbau.
 
 ## 1.3.0 – 25.12.2026
 

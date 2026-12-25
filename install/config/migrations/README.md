@@ -288,6 +288,12 @@ contains:
   command (about 1 s per 100,000 attribute rows on a test server); take a backup before it. The step
   fails with error 1062, and stays failed, if two active rows of one tenant already share item, key and
   instance; before this step no key exists, so this cannot happen on an upgrade.
+- `007` adds the tables `pricelist` (an imported manufacturer price list of a tenant: title, manufacturer,
+  version, price date, currency, price unit, file name and SHA-256 of the file, `state` active or
+  withdrawn) and `itemprice` (one list price of an item as stated in the list, net, in its own currency
+  and price unit, never converted, with an optional period). Both reference items and lists of the same
+  tenant with `ON DELETE RESTRICT`: a list is withdrawn and keeps its prices, an item with list prices is
+  only soft-deleted. Both tables start empty; it changes no data and usually runs on the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).
