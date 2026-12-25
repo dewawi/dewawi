@@ -238,7 +238,7 @@ class Contacts_Service_InquiryWorkflow
 					'uom' => $uom,
 				]);
 				if ($rule) (new Items_Model_DbTable_Pricerulepos())->setClientId($this->salesClientId)->create(['module' => 'sales', 'controller' => 'quotepos', 'parentid' => $machinePosition, 'masterid' => 0, 'possetid' => 0, 'title' => $this->translate('POSITIONS_CUSTOMER_DISCOUNT'), 'amount' => $rule['amount'], 'action' => $rule['action'], 'ordering' => 1]);
-				if (is_array($machine['equipment'] ?? null)) $this->addEquipment($positionDb, $quoteId, $machinePosition, $item, $machine['equipment'], $this->equipmentSettings($inquiry), $taxrate, $currency, $notes, $warnings);
+				if (is_array($machine['equipment'] ?? null)) $this->addEquipment($positionDb, $quoteId, $machinePosition, $item, $machine['equipment'], $this->equipmentSettings($inquiry), $taxrate, $currency, $notes, $warnings, $blocked);
 				Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($quoteId, 'sales', 'quote');
 			}
 
@@ -258,7 +258,7 @@ class Contacts_Service_InquiryWorkflow
 	// maintained today only as a proposal). A changed package content, unit or technical assignment, an ambiguous or no longer
 	// available option stays an open position without price until it is deliberately decided; the internal notes name the
 	// documented wish and today's version separately. Standard equipment and package components are not charged again.
-	private function addEquipment(Sales_Model_DbTable_Quotepos $positionDb, int $quoteId, int $masterId, array $item, array $equipment, array $settings, float $taxrate, string $currency, array &$notes, array &$warnings): void
+	private function addEquipment(Sales_Model_DbTable_Quotepos $positionDb, int $quoteId, int $masterId, array $item, array $equipment, array $settings, float $taxrate, string $currency, array &$notes, array &$warnings, array &$blocked): void
 	{
 		$itemId = (int)$item['id'];
 		$groups = (new Items_Model_DbTable_Itemoptset())->setClientId($this->itemClientId)->getPositionSets($itemId)->toArray();
@@ -332,6 +332,14 @@ class Contacts_Service_InquiryWorkflow
 				continue;
 			}
 			$row = $rows[$option['itemoptid']];
+			// An option with its own article blocked for sale is left out like a blocked machine and named in the notes.
+			$linked = (int)$row['itemid'];
+			$article = $linked > 0 && $linked !== $itemId ? (new Items_Model_DbTable_Item())->setClientId($this->itemClientId)->getById($linked) : null;
+			if ($article && Items_Model_Entity_Item::tradeBlocked($article, 'sales')) {
+				$blocked[] = $article['title'].' ('.$article['sku'].')';
+				$notes[] = $this->translate('MESSAGES_INQUIRY_QUOTE_ITEM_BLOCKED', [end($blocked)]);
+				continue;
+			}
 			$maintained = $option['status'] === 'priced' ? $option['price'] / 10000 : null;
 			// The documented customer amount is the start (without shown prices the maintained one, as in the regular option
 			// takeover); a wish documented on request stays open and a price maintained today is only a proposal.

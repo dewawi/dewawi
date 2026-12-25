@@ -236,6 +236,17 @@ return (function() use ($db,$adminSite,$newForm,$unboundForm,$loadForm,$mapping,
 	$check(str_contains((string)$changed['quote']['notes'],'Angefragt: 420,50 EUR, aktuell: 430,00 EUR') && str_contains((string)$changed['quote']['notes'],'Pumpe P1 ist nicht mehr verfügbar') && in_array('DOCUMENT_VALIDATION_POSITION_PRICE_REQUIRED',$errors($changed['id']),true),'Equipment change notes or missing price finalization check');
 	$db->update('itemopt',['price' => '420.5000'],['parentid = ?' => $machine,'sku = ?' => 'SH','clientid = ?' => 500]); $db->update('itemopt',['price' => '310.0000'],['parentid = ?' => $machine,'sku = ?' => 'P1','clientid = ?' => 500]);
 	$check(array_slice($db->fetchAll('SELECT * FROM quotepos ORDER BY id'),0,count($historical)) === $historical,'Existing quote positions changed');
+	// An option with its own article blocked for sale is left out of the draft and named; an allowed own article is kept.
+	$own = $submit($x['choice'],$equipment($value($offer($x),['SH','WP'])));
+	technicalContext(50,500);
+	$linked = $db->fetchPairs('SELECT sku, itemid FROM itemopt WHERE parentid = ? AND sku IN (?,?) AND clientid = 500',[$machine,'SH','WP']);
+	$db->insert('item',['catid' => 0,'shopid' => 0,'sku' => 'ZZZ-ACCESSORY-BLOCKED','title' => 'Synthetic blocked hood','currency' => 'EUR','salesenabled' => 0,'clientid' => 500]); $blockedArticle = (int)$db->lastInsertId();
+	$db->insert('item',['catid' => 0,'shopid' => 0,'sku' => 'ZZZ-ACCESSORY-OPEN','title' => 'Synthetic winter kit','currency' => 'EUR','salesenabled' => 1,'clientid' => 500]); $openArticle = (int)$db->lastInsertId();
+	$db->update('itemopt',['itemid' => $blockedArticle],['parentid = ?' => $machine,'sku = ?' => 'SH','clientid = ?' => 500]); $db->update('itemopt',['itemid' => $openArticle],['parentid = ?' => $machine,'sku = ?' => 'WP','clientid = ?' => 500]);
+	$withOwn = $draft($own['id']);
+	$check(array_keys($withOwn['positions']) === ['ZZZ-SELECTION-00','WP'] && (int)$withOwn['positions']['WP']['itemid'] === $openArticle && ($withOwn['blocked'] ?? null) === ['Synthetic blocked hood (ZZZ-ACCESSORY-BLOCKED)'] && str_contains((string)$withOwn['quote']['notes'],'Synthetic blocked hood (ZZZ-ACCESSORY-BLOCKED) ist für den Verkauf gesperrt'),'Equipment of a blocked article taken into the draft: '.json_encode([array_keys($withOwn['positions']),$withOwn['blocked'] ?? null]));
+	foreach($linked as $sku => $itemid) $db->update('itemopt',['itemid' => $itemid],['parentid = ?' => $machine,'sku = ?' => $sku,'clientid = ?' => 500]);
+	$db->delete('item',['id IN (?)' => [$blockedArticle,$openArticle]]);
 	$db->delete('pricerule',['id = ?' => $rule]);
 
 	technicalContext(50,500);
@@ -243,6 +254,6 @@ return (function() use ($db,$adminSite,$newForm,$unboundForm,$loadForm,$mapping,
 	// Real controller and browser check (tests/ui/inquiry-equipment.py) on the same synthetic machines and options.
 	file_put_contents($work.'/selection-equipment-public.json',json_encode(['siteA' => $adminSite,'siteB' => $adminSite,'formid' => $eqForm,'formB' => $eqForm,'machines' => $ids,'prices' => ['ZZZ-SELECTION-00' => ['10600.0000','9540.0000'],'ZZZ-SELECTION-01' => ['11500.0000',null]]]));
 	echo "PASS: public equipment configuration, groups and states, hints, alternatives and packages, running totals, hidden prices, forged values, re-import identity, price and machine changes, foreign data, documented and verified choice\n";
-	echo "PASS: equipment summary and notification in two languages, quote draft sub-positions at documented prices, on request and empty prices blocking finalization, no double discounts or duplicates, PDF sums and option lists, later price changes and unavailable options\n";
+	echo "PASS: equipment summary and notification in two languages, quote draft sub-positions at documented prices, on request and empty prices blocking finalization, no double discounts or duplicates, PDF sums and option lists, later price changes and unavailable options, equipment of articles blocked for sale\n";
 	return ['formid' => $eqForm,'machine' => $machine,'saved' => (int)$saved['id'],'none' => (int)$none['id']];
 })();

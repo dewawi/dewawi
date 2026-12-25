@@ -242,8 +242,8 @@ $check($deviating['valid'] && $deviatingEntry['fluid'] === ['variant' => 'propyl
 $summaryText = implode("\n", array_map(fn($row) => $row['label'].': '.$row['value'], (new ReflectionMethod(Shops_Service_InquirySummary::class, 'equipmentRows'))->invoke(new Shops_Service_InquirySummary('de_DE'), $fluidEvidence, false)));
 $check(str_contains($summaryText, 'Propylenglykol 20 l (PG20) – + 210,00 EUR · Zubehör, lose geliefert · enthält Wasser-Propylenglykol, abweichend vom Auslegungsmedium Wasser-Ethylenglykol (gesonderter Wunsch)'), 'Summary of a deviating delivery: '.$summaryText);
 $machineRow = fn() => (new Items_Model_DbTable_Item())->setClientId(500)->getById($machine); $noRules = ['field' => '', 'hints' => [], 'rules' => []];
-$fluidQuote = $newQuote(); $fluidMaster = $addMaster($fluidQuote); $fluidNotes = $fluidWarnings = [];
-(new ReflectionMethod(Contacts_Service_InquiryWorkflow::class, 'addEquipment'))->invokeArgs(new Contacts_Service_InquiryWorkflow(), [$quotePositions, $fluidQuote, $fluidMaster, $machineRow(), $fluidEvidence, $noRules, 19.0, 'EUR', &$fluidNotes, &$fluidWarnings]);
+$fluidQuote = $newQuote(); $fluidMaster = $addMaster($fluidQuote); $fluidNotes = $fluidWarnings = $fluidBlocked = [];
+(new ReflectionMethod(Contacts_Service_InquiryWorkflow::class, 'addEquipment'))->invokeArgs(new Contacts_Service_InquiryWorkflow(), [$quotePositions, $fluidQuote, $fluidMaster, $machineRow(), $fluidEvidence, $noRules, 19.0, 'EUR', &$fluidNotes, &$fluidWarnings, &$fluidBlocked]);
 $fluidPosition = $db->fetchRow('SELECT * FROM quotepos WHERE parentid = ? AND masterid = ? AND sku = ?', [$fluidQuote, $fluidMaster, 'PG20']);
 $check($fluidPosition && (float)$fluidPosition['price'] === 210.0 && str_contains($fluidPosition['description'], 'weicht vom Auslegungsmedium Wasser-Ethylenglykol ab') && in_array('equipment_review', $fluidWarnings, true) && str_contains(implode(' ', $fluidNotes), 'Gesonderter Kundenwunsch'), 'Deviating delivery taken over as a matching fill: '.json_encode([$fluidPosition['description'] ?? null, $fluidNotes], JSON_UNESCAPED_UNICODE));
 $db->delete('quotepos', ['parentid = ?' => $fluidQuote]); $db->delete('quote', ['id = ?' => $fluidQuote]);
@@ -266,8 +266,8 @@ $check($case['valid'] && $case['totals'] === ['known' => '12910.0000', 'complete
 $caseSummary = implode("\n", array_map(fn($row) => $row['label'].': '.$row['value'], (new ReflectionMethod(Shops_Service_InquirySummary::class, 'equipmentRows'))->invoke(new Shops_Service_InquirySummary('de_DE'), $caseEvidence, false)));
 $check(substr_count($caseSummary, 'Premium-Paket (PREM) – Preis auf Anfrage · werkseitig montiert · enthält Pumpe P3, Schmutzfänger AF1P, Füllarmatur KFA, Kappenventil KCF') === 1 && !str_contains($caseSummary, 'Pumpe P3 (P3)'), 'Package contents not summarized once under the package: '.$caseSummary);
 $caseQuote = $newQuote(); $caseMaster = $addMaster($caseQuote); $db->update('quotepos', ['price' => 12600, 'total' => 12600], ['id = ?' => $caseMaster]);
-$caseNotes = $caseWarnings = [];
-(new ReflectionMethod(Contacts_Service_InquiryWorkflow::class, 'addEquipment'))->invokeArgs(new Contacts_Service_InquiryWorkflow(), [$quotePositions, $caseQuote, $caseMaster, $machineRow(), $caseEvidence, $noRules, 19.0, 'EUR', &$caseNotes, &$caseWarnings]);
+$caseNotes = $caseWarnings = $caseBlocked = [];
+(new ReflectionMethod(Contacts_Service_InquiryWorkflow::class, 'addEquipment'))->invokeArgs(new Contacts_Service_InquiryWorkflow(), [$quotePositions, $caseQuote, $caseMaster, $machineRow(), $caseEvidence, $noRules, 19.0, 'EUR', &$caseNotes, &$caseWarnings, &$caseBlocked]);
 Zend_Controller_Action_HelperBroker::getStaticHelper('Calculate')->direct($caseQuote, 'sales', 'quote');
 $casePositions = $db->fetchAll('SELECT * FROM quotepos WHERE parentid = ? AND deleted = 0 ORDER BY id', [$caseQuote]); $caseSubs = array_column(array_filter($casePositions, fn($p) => (int)$p['masterid'] === $caseMaster), null, 'sku');
 $caseCodes = array_keys($caseSubs); sort($caseCodes);
