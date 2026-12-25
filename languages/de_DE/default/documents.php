@@ -91,6 +91,8 @@ return [
 	'DOCSTORE_KIND_DATASHEET' => 'Datenblatt',
 	'DOCSTORE_KIND_MANUAL' => 'Anleitung',
 	'DOCSTORE_KIND_CERTIFICATE' => 'Zertifikat',
+	'DOCSTORE_KIND_CONFORMITY' => 'Konformitätserklärung',
+	'DOCSTORE_KIND_ENERGYLABEL' => 'Energieetikett',
 	'DOCSTORE_KIND_SPAREPARTS' => 'Ersatzteilliste',
 	'DOCSTORE_KIND_PRICELIST' => 'Preisliste',
 	'DOCSTORE_KIND_DRAWING' => 'Zeichnung',

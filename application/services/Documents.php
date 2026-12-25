@@ -25,7 +25,7 @@ final class Application_Service_Documents
 {
 	public const DECISIONS = ['readers', 'answers', 'external', 'send'];
 	public const READERS = ['managers', 'staff'];
-	public const DOCTYPES = ['datasheet', 'manual', 'certificate', 'spareparts', 'pricelist', 'drawing', 'other'];
+	public const DOCTYPES = ['datasheet', 'manual', 'certificate', 'conformity', 'energylabel', 'spareparts', 'pricelist', 'drawing', 'other'];
 	public const DETAILS = ['manufacturer', 'model', 'itemnumber', 'doctype'];
 	public const NAME = 120;
 	public const DETAIL = 100;
@@ -35,7 +35,8 @@ final class Application_Service_Documents
 	public const MIGRATION = '1.1.9-1.2.0/035-document-library.sql';
 	// Words in names of files and folders that tell the kind of a document.
 	private const KINDS = ['datasheet' => '(?:daten|produkt|technisches\s?)blatt|datasheet|data\s?sheet|spec(?:ification)?s?', 'manual' => '(?:montage|bedienungs|betriebs|installations|gebrauchs)?anleitung|handbuch|manual|instructions?',
-		'certificate' => 'zertifikat|zulassung|konformit\w*|certificate|declaration', 'spareparts' => 'ersatzteil\w*|spare\s?parts?', 'pricelist' => 'preisliste|preise|price\s?list|prices',
+		'certificate' => 'zertifikat|zulassung|certificate', 'conformity' => 'konformit\w*|declaration(?:\s?of\s?conformity)?',
+		'energylabel' => 'energie\s?(?:label|etikett)\w*|energy\s?label\w*', 'spareparts' => 'ersatzteil\w*|spare\s?parts?', 'pricelist' => 'preisliste|preise|price\s?list|prices',
 		'drawing' => 'zeichnung|ma(?:ß|ss)blatt|drawing|dimensions'];
 
 	private ?string $role;

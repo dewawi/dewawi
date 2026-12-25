@@ -142,6 +142,11 @@ check(!$assign['done'] && isset($assign['wider']['readers']) && $manager->assign
 $db->update('librarydocument', ['unclear' => 'manufacturer'], ['id = ?' => $old['knowledge']]);
 check($manager->details([$old['knowledge'], $sheet['knowledge']], ['manufacturer' => 'Testwerk'], true) === 2 && $db->fetchOne('SELECT unclear FROM librarydocument WHERE id = ?', [$old['knowledge']]) === ''
 	&& $db->fetchOne('SELECT title FROM librarydocument WHERE id = ?', [$sheet['knowledge']]) === 'Datenblatt K40', 'Bulk correction of the chosen documents');
+// Declarations of conformity and energy labels are kinds of their own, recognised by their names.
+check(Application_Service_Documents::kinds('Konformitätserklärung K40') === ['conformity'] && Application_Service_Documents::kinds('EU-Energielabel K40') === ['energylabel']
+	&& Application_Service_Documents::kinds('Energy label') === ['energylabel'] && Application_Service_Documents::kinds('Zertifikat K40') === ['certificate'], 'Kinds of conformity, energy label and certificate');
+check($manager->details([$sheet['knowledge']], ['doctype' => 'energylabel']) === 1 && $db->fetchOne('SELECT doctype FROM librarydocument WHERE id = ?', [$sheet['knowledge']]) === 'energylabel'
+	&& $manager->details([$sheet['knowledge']], ['doctype' => 'datasheet']) === 1, 'An energy label can be set as kind');
 
 // --- Legacy stock: keeps its reach, marked, no guessed folder ---------------------------------------------------------------
 $db->insert('librarydocument', ['clientid' => 11, 'title' => 'Altbestand', 'readers' => 'email', 'created' => $now, 'createdby' => 5801]);

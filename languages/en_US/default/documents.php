@@ -91,6 +91,8 @@ return [
 	'DOCSTORE_KIND_DATASHEET' => 'Data sheet',
 	'DOCSTORE_KIND_MANUAL' => 'Manual',
 	'DOCSTORE_KIND_CERTIFICATE' => 'Certificate',
+	'DOCSTORE_KIND_CONFORMITY' => 'Declaration of conformity',
+	'DOCSTORE_KIND_ENERGYLABEL' => 'Energy label',
 	'DOCSTORE_KIND_SPAREPARTS' => 'Spare parts list',
 	'DOCSTORE_KIND_PRICELIST' => 'Price list',
 	'DOCSTORE_KIND_DRAWING' => 'Drawing',

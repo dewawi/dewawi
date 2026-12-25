@@ -14,6 +14,9 @@ ersten Migration.
   Normpunkt der des Artikels am nächsten kommt, mit Abweichung und abweichenden Merkmalen. Bestehende Beziehungen sind
   ausgenommen. Ein Vorschlag ist keine bestätigte Kompatibilität oder Austauschbarkeit; gespeichert wird nichts
   ([docs/product-selection.md](docs/product-selection.md)).
+- Unterlagen: Die neuen Arten *Konformitätserklärung* und *Energieetikett* ordnen diese Nachweise eigens ein; der
+  Dateiname schlägt sie wie die übrigen Arten vor. Bereits abgelegte Unterlagen behalten ihre Art
+  ([docs/documents.md](docs/documents.md)).
 
 ### Verbesserungen
 

@@ -71,7 +71,8 @@ manage it.
 - **Asked first.** Moving, filing, taking out of a folder, moving a folder or assigning a version to
   another document that would let readers see or use more says how many documents gain what and
   changes nothing until confirmed. A stricter change applies at once.
-- **Details.** Kind (data sheet, manual, certificate, spare parts list, price list, drawing, other)
+- **Details.** Kind (data sheet, manual, certificate, declaration of conformity, energy label, spare
+  parts list, price list, drawing, other)
   from the file name or the folder, manufacturer from a folder named like exactly one manufacturer of
   the master data (the folder below it as model), item number when exactly one item is named in the
   file name or on the first pages; master data only for managers who may see items. What is ambiguous
