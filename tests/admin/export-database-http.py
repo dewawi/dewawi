@@ -599,7 +599,7 @@ php_admin_value max_execution_time 3
         check(headers.get('content-type') == 'application/x-ndjson; charset=UTF-8' and re.fullmatch(r'attachment; filename="produktdaten-ai-\d{4}-\d{2}-\d{2}\.jsonl"', headers.get('content-disposition', ''))
               and headers.get('content-length') == str(len(body)) and [line['sku'] for line in lines] == skus and b'FREMD' not in body,
               f'Product JSON Lines wrong: {status} {headers} {body[:300]}')
-        check(next(line for line in lines if line['sku'] == 'EXP-1')['title'] == next(row for row in rows if row['sku'] == 'EXP-1')['title'] and list(lines[0])[-2:] == ['attributes', 'options']
+        check(next(line for line in lines if line['sku'] == 'EXP-1')['title'] == next(row for row in rows if row['sku'] == 'EXP-1')['title'] and list(lines[0])[-3:] == ['attributes', 'options', 'relations']
               and not {'cost', 'margin', 'notes', 'info'} & set(lines[0]), 'Product JSON Lines changed a value or carry excluded columns')
         check([row['sku'] for row in product_items(items_session('export-child'))[1]] == skus, 'Child tenant does not export the shared items of its parent')
         check([row['sku'] for row in product_items(foreign)[1]] == ['FREMD-1'], 'Foreign tenant export wrong')
