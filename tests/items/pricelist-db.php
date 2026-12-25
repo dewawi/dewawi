@@ -198,6 +198,10 @@ $preview2 = $prices->preview($rows2, $header2, hash('sha256', $file2), $errors2)
 check(array_intersect_key($preview2['summary'], array_flip(['new', 'changed', 'unchanged', 'deviations', 'currency'])) === ['new' => 1, 'changed' => 2, 'unchanged' => 1, 'deviations' => 1, 'currency' => 1], 'Second summary ' . json_encode($preview2['summary']));
 check(array_map(static fn($p) => [$p['itemid'], $p['state'], $p['deviation'], $p['previous']['amount'] ?? null], $preview2['prices']) === [[1, 'changed', true, '100.0000'], [2, 'unchanged', false, '50.5000'], [9, 'new', false, null], [4, 'changed', false, '20.0000']], 'Second prices ' . json_encode($preview2['prices']));
 check(array_column($preview2['shown'], 'itemid') === [1, 9, 4], 'Unchanged prices shown');
+// Zeros beyond the four stored places leave a price unchanged.
+$file2b = $csv(['manufacturersku;listprice', 'M-2;50,500000', 'M-4;20.00000000']);
+[$rows2b, $errors2b] = $read($file2b);
+check(array_map(static fn($p) => [$p['itemid'], $p['state'], $p['amount']], $prices->preview($rows2b, $header2, hash('sha256', $file2b), $errors2b)['prices']) === [[2, 'unchanged', '50.5000'], [4, 'unchanged', '20.0000']], 'Trailing zeros changed a price');
 $prices->save($rows2, $header2, hash('sha256', $file2), 'liste-2.csv', $preview2['fingerprint']);
 check($adapter->fetchOne('SELECT COUNT(*) FROM itemprice WHERE pricelistid = 2') === '4', 'Unchanged prices not recorded with their list');
 check($prices->preview($rows, $header, $sha, $errors)['summary']['known'] === true, 'A known file not recognized');

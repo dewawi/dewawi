@@ -261,11 +261,12 @@ class Items_Service_PriceList
 		return $rows;
 	}
 
-	// A checked decimal with four places, as stored (12.5 becomes 12.5000).
+	// A checked decimal with four places, as stored (12.5 and 12.500000 become 12.5000): beyond four places it has only
+	// zeros, so an unchanged price compares equal to the stored one.
 	private static function amount(string $value): string
 	{
 		[$integer, $fraction] = explode('.', ltrim($value, '+-').'.');
-		return (ltrim($integer, '0') ?: '0').'.'.str_pad($fraction, 4, '0');
+		return (ltrim($integer, '0') ?: '0').'.'.substr(str_pad($fraction, 4, '0'), 0, 4);
 	}
 
 	private static function text($value): ?string
