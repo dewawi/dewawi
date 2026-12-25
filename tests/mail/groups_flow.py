@@ -336,7 +336,11 @@ script = r"""
   check(!row(LETTER1)&&tidy(LETTER2)&&doc().querySelector('.dw-mail-moved').textContent.includes(T.movedone),'The ticked one moved, the outcome');
   await load(()=>button(doc().querySelector('.dw-mail-moved'),T.undo).click(),'undo tidy');
   check(tidy(LETTER1),'Back to tidy up');
-  await load(()=>button(tidy(LETTER2),T.keep).click(),'keep');
+  // "Behalten" without reloading (js/mail.js): the row leaves with "Rückgängig"; read again, it is among the further messages.
+  button(tidy(LETTER2),T.keep).click();
+  await wait(()=>toast(doc().querySelector('.dw-mail-main').dataset.labelKept,'done'),'keep');
+  check(!visible(tidy(LETTER2))&&!overflow(),'Kept without reloading: the row leaves, with a way back');
+  await load(()=>frame.src='/mail/index?mailbox=OWN','kept');
   check(!tidy(LETTER2)&&once(LETTER2)&&button(row(LETTER2),T.unkeep)&&!overflow(),'Kept: once among the further messages, with a way back');
   await load(()=>button(row(LETTER2),T.unkeep).click(),'unkeep');
   check(tidy(LETTER2)&&once(LETTER2),'To tidy up again');

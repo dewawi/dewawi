@@ -117,6 +117,11 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Posteingang › Aufräumen: Werbung, die nur die KI-Prüfung erkannt hat, steht in der Gruppe ihres Absenders.
+  Zweifelsfälle bleiben abgewählt mit Grund in ihrer Gruppe (*Zu prüfen: Dokument angehängt*, *Frist genannt –
+  Aktionsende?* …) und gehen nur einzeln angekreuzt mit, nie mit *Alle auswählen* oder der ganzen Gruppe; *Zu prüfen*
+  zeigt nur sie. *Behalten* wirkt ohne Neuladen mit *Rückgängig*; eine geänderte Liste behält die abgewählten
+  Nachrichten.
 - Datenbank-Export (SQL): Berechnete (erzeugte) Spalten stehen nicht mehr in den `INSERT`-Anweisungen. Die Datenbank
   berechnet sie beim Einspielen selbst; eine Datei mit Werten für sie ließe sich nicht einspielen. Der CSV-Export
   enthält sie weiter ([docs/export-database.md](docs/export-database.md)). <!-- betrieb -->

@@ -14,7 +14,7 @@ class Mail_Model_Inbox
 	// What orders a list (sortKey()): computed values of the open view by their alias (compared in HAVING), stored columns.
 	private const SORT_COLUMNS = ['openrank' => 'openrank', 'opennone' => 'opennone', 'opendue' => 'opendue', 'sortreceived' => 'm.receivedutc', 'id' => 'm.id'];
 	// Ids a move over all pages is bound to: the largest move plus the rows a page may leave out (more never fit a move).
-	private const MOVE_IDS = Mail_Service_Move::MAX + 200;
+	public const MOVE_IDS = Mail_Service_Move::MAX + 200;
 	// Mailboxes one move of the list of all inboxes covers at most.
 	public const MOVE_PLACES = 20;
 	public const QUERY_LENGTH = 200;
@@ -32,8 +32,8 @@ class Mail_Model_Inbox
 	// again, it usually succeeds), its access was refused (administration), its answer was unusable, or it refused the message.
 	public const FAILURE_GROUPS = ['service' => ['timeout', 'network', 'tls', 'ratelimit', 'server', 'unclear', 'expired'], 'access' => ['auth'], 'answer' => ['invalid'], 'message' => self::BULK_KEPT];
 	// Views of an INBOX list (E4.2): what is open, ranked (due today or overdue, urgent or a deadline named, a reply needed,
-	// internal work, waiting for an answer, to check), and groups of mass mail to tidy up (newsletters and advertising,
-	// automatic notifications, suspected spam), and advertising to check one by one (single(): never moved as a group).
+	// internal work, waiting for an answer, to check), groups of mass mail to tidy up (newsletters and advertising,
+	// automatic notifications, suspected spam), and of these the ones to check (single: tidyDoubt(), never in a move of all).
 	public const VIEWS = ['open', 'tidy', 'single'];
 	public const OPEN_RANKS = [1 => 'due', 2 => 'urgent', 3 => 'reply', 4 => 'work', 5 => 'waiting', 6 => 'response', 7 => 'check'];
 	// Badge tone of each open rank wherever a rank is shown outside the inbox (partials/mail-matters.phtml, related information).
@@ -56,10 +56,19 @@ class Mail_Model_Inbox
 	// urgency: a person decided it is no mass mail), tidy (a person decided it is: suggested for tidying, nothing open) and
 	// done (personal mailboxes; shared ones use their processing state).
 	public const MARKS = ['important', 'keep', 'tidy', 'done', 'clear'];
-	// Why a message that looks like mass mail is not suggested for tidying (tidyHold(); unchecked: a known contact named to
-	// users who may not see contacts), and the reasons that a tidy mark does not override: what people do with the message.
-	public const TIDY_HOLDS = ['keep', 'important', 'files', 'work', 'link', 'matter', 'pending', 'contact', 'unchecked', 'business', 'urgent', 'reply', 'deadline', 'omitted', 'unclear', 'unsub'];
+	// Why a message that looks like mass mail is not suggested for tidying (tidyHold()), and the reasons that a tidy mark
+	// does not override: what people do with the message.
+	public const TIDY_HOLDS = ['keep', 'important', 'work', 'link', 'matter', 'pending', 'business', 'urgent', 'reply', 'deadline', 'unsub'];
 	public const TIDY_BOUND = ['work', 'link', 'matter'];
+	// Why a message to tidy up is to be checked before it is moved (tidyDoubt()): a document or a file of unknown kind
+	// attached, a deadline of advertising (end of an offer?), a deadline left out, an unclear result, a known contact
+	// (unchecked: named so to users who may not see contacts).
+	public const TIDY_DOUBTS = ['document', 'filetype', 'deadline', 'omitted', 'unclear', 'contact', 'unchecked'];
+	// Attached images that need no check: these types, with a file name extension of the same type or none.
+	private const IMAGE_TYPES = ['image/png' => ['png'], 'image/jpeg' => ['jpg', 'jpeg', 'jpe', 'jfif'], 'image/gif' => ['gif'], 'image/webp' => ['webp']];
+	// Attached documents (MAIL_TIDY_DOUBT_DOCUMENT); any other part that is no such image is a file of unknown kind.
+	private const DOCUMENT_TYPES = ['application/pdf', 'application/msword', 'application/rtf', 'text/rtf', 'application/vnd.ms-excel', 'application/vnd.ms-powerpoint', 'text/plain', 'text/csv', 'text/calendar', 'text/html'];
+	private const DOCUMENT_PREFIXES = ['application/vnd.openxmlformats-officedocument.', 'application/vnd.oasis.opendocument.'];
 	// AI categories that ask for work, and those that keep a message out of the tidy-up suggestions.
 	private const ACTION_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation'];
 	private const KEEP_CATEGORIES = ['Angebotsanfrage', 'Bestellung', 'Service', 'Reklamation', 'Lieferung', 'Buchhaltung', 'Unklar'];
@@ -404,8 +413,11 @@ class Mail_Model_Inbox
 				if ($ranked) $select->where($this->rank($zone) . ' > 0');
 				// One rank of the overview.
 				if ($filter['rank'] !== '') $select->where($this->rank($zone) . ' = ?', array_search($filter['rank'], self::OPEN_RANKS, true));
-			} elseif ($filter['view'] === 'single') $select->where($this->tidyKind() . " = 'single'");
-			else $select->where($this->tidyKind() . ' IN (?)', self::TIDY_KINDS);
+			} else {
+				$select->where($this->tidyKind() . ' IN (?)', self::TIDY_KINDS);
+				// The candidates to check (tidyDoubt()).
+				if ($filter['view'] === 'single') $select->where($this->tidyDoubt() . ' IS NOT NULL');
+			}
 			if ($filter['group'] !== '') {
 				[$group, $kind, $key] = explode('.', $filter['group']);
 				$select->where('m.mailboxid = ?', (int)$group)->where($this->tidyKind() . ' = ?', $kind)->where($this->tidyKey() . ' = ?', $key);
@@ -666,29 +678,23 @@ class Mail_Model_Inbox
 	 * Tidy-up kind of message m, NULL when it is no candidate. A person's tidy mark decides first, unless people work on the
 	 * message (bound()). Otherwise only declared features of the message and its stored AI result count, never the sender
 	 * alone: suspected spam (the receiving server's spam flag), automatic notifications (Auto-Submitted), newsletters (a
-	 * mailing list) and advertising (AI category). Never: messages marked important or kept, those with files, bound ones,
-	 * a check still on its way, notifications and lists of a known contact before a check (known()), and those whose AI
-	 * result names business, urgency, a reply or an unclear case, or a deadline it named or left out that no person confirmed
-	 * or removed. A long summary or next step left out, or a matter emptied again, keeps nothing. tidyHold() names the reason
-	 * in the same order.
+	 * mailing list) and advertising (AI category). Never: what holds() names (marks, bound ones, a check still on its way,
+	 * an AI result that names business, urgency, a reply, or a deadline no person confirmed or removed that is not the one
+	 * of plain advertising). The other doubts keep a candidate in its group, to be checked (tidyDoubt()). A long summary or
+	 * next step left out, or a matter emptied again, keeps nothing. tidyHold() names the reason in the same order.
 	 */
 	private function tidyKind(): string
 	{
 		$kind = "WHEN m.bulkkind = 'spam' THEN 'spam' WHEN m.bulkkind = 'auto' THEN 'auto'";
 		return '(CASE WHEN ' . $this->tidied() . " THEN (CASE $kind ELSE 'news' END)"
 			. ' WHEN ' . implode(' OR ', array_keys($this->holds())) . " THEN NULL $kind WHEN m.bulkkind = 'list' THEN 'news'"
-			. ' WHEN ' . $this->aiResult() . " AND ait.category = 'Werbung' THEN IF(" . $this->single() . ", 'single', 'news') END)";
+			. ' WHEN ' . $this->aiResult() . " AND ait.category = 'Werbung' THEN 'news' END)";
 	}
 
-	/**
-	 * Which advertising that only the AI recognized (no mark, list or notification header, not held: holds()) is to be
-	 * checked one by one (view single, kind single: never in a group or a move of many) instead of being tidied up with its
-	 * group. The one place of this rule. A (in effect): all of it. B: only what is not plainly harmless, for when holds()
-	 * releases more advertising: "NOT (ait.reply = 'nein' AND ait.priority = 'normal' AND ait.deadline = '' AND " . self::files() . ' = 0)'.
-	 */
-	private function single(): string
+	// Advertising the AI found plainly harmless: no reply, normal priority; only its deadline (the end of an offer?) is a doubt.
+	private function plainAdvert(): string
 	{
-		return '1 = 1';
+		return '(' . $this->aiResult() . " AND ait.category = 'Werbung' AND ait.reply = 'nein' AND ait.priority = 'normal')";
 	}
 
 	/** Conditions that keep message m out of the tidy-up suggestions, each with its reason (TIDY_HOLDS), in order. @return array<string, string> */
@@ -696,20 +702,44 @@ class Mail_Model_Inbox
 	{
 		$ai = $this->aiResult();
 		$bound = $this->bound();
-		return ["m.mark <=> 'keep'" => 'keep', "m.mark <=> 'important'" => 'important', '(' . self::files() . ' > 0)' => 'files', "($bound[work])" => 'work', "($bound[link])" => 'link', "($bound[matter])" => 'matter',
+		return ["m.mark <=> 'keep'" => 'keep', "m.mark <=> 'important'" => 'important', "($bound[work])" => 'work', "($bound[link])" => 'link', "($bound[matter])" => 'matter',
 			// A check still on its way is never tidied before its result.
-			"(ait.checked IS NULL AND ait.state IN ('queued', 'waiting', 'running'))" => 'pending', $this->known() => 'contact',
-			"($ai AND ait.category = 'Unklar')" => 'unclear', "($ai AND " . $this->db->quoteInto('ait.category IN (?))', self::KEEP_CATEGORIES) => 'business',
-			"($ai AND ait.priority = 'dringend')" => 'urgent', "($ai AND ait.reply = 'ja')" => 'reply', "($ai AND (ait.priority <> 'normal' OR ait.reply <> 'nein'))" => 'unclear',
-			// The AI's deadline counts until a person confirmed or removed it; of the parts it left out only the deadline matters.
-			"($ai AND ait.deadline <> '' AND NOT (mf.deadlineset <=> 1))" => 'deadline', "($ai AND FIND_IN_SET('deadline', ait.omitted) > 0 AND NOT (mf.deadlineset <=> 1))" => 'omitted'];
+			"(ait.checked IS NULL AND ait.state IN ('queued', 'waiting', 'running'))" => 'pending',
+			"($ai AND " . $this->db->quoteInto('ait.category IN (?))', array_values(array_diff(self::KEEP_CATEGORIES, ['Unklar']))) => 'business',
+			"($ai AND ait.priority = 'dringend')" => 'urgent', "($ai AND ait.reply = 'ja')" => 'reply',
+			// The AI's deadline counts until a person confirmed or removed it; that of plain advertising is a doubt (tidyDoubt()).
+			"($ai AND ait.deadline <> '' AND NOT (mf.deadlineset <=> 1) AND NOT " . $this->plainAdvert() . ')' => 'deadline'];
+	}
+
+	/**
+	 * Why a candidate (tidyKind() not NULL) is to be checked before it is moved (TIDY_DOUBTS), in order; NULL when it is
+	 * clear and goes with "all" of its list. A person's tidy mark has no doubt. Files: images of IMAGE_TYPES only are clear,
+	 * a document or any other part (no or another type, an extension of another type, a part not stored) is a doubt. Then
+	 * the deadline of plain advertising or a deadline left out that no person confirmed, an unclear result, and a
+	 * notification or list of a known contact before a check (known()). Only fields the rule of the kind reads count: a
+	 * newsletter recognized by its header needs no AI result.
+	 */
+	private function tidyDoubt(): string
+	{
+		$ai = $this->aiResult();
+		$type = 'LOWER(a.contenttype)';
+		$extension = "IF(LOCATE('.', a.filename) > 0, LOWER(SUBSTRING_INDEX(a.filename, '.', -1)), '')";
+		$image = [];
+		foreach (self::IMAGE_TYPES as $mime => $extensions) $image[] = $this->db->quoteInto("$type = ?", $mime) . $this->db->quoteInto(" AND $extension IN ('', ?)", $extensions);
+		$document = $this->db->quoteInto("$type IN (?)", self::DOCUMENT_TYPES);
+		foreach (self::DOCUMENT_PREFIXES as $prefix) $document .= $this->db->quoteInto(" OR $type LIKE ?", $prefix . '%');
+		$files = '(SELECT COALESCE(MIN(CASE WHEN ' . $document . " THEN 'document' WHEN NOT ((" . implode(') OR (', $image) . ")) THEN 'filetype' END), IF(COUNT(*) < m.attachmentcount, 'filetype', NULL))"
+			. ' FROM mailattachment a WHERE a.clientid = m.clientid AND a.mailmessageid = m.id)';
+		return '(CASE WHEN ' . $this->tidied() . ' THEN NULL ELSE COALESCE(IF(' . self::files() . " > 0, $files, NULL), CASE"
+			. " WHEN $ai AND ait.deadline <> '' AND NOT (mf.deadlineset <=> 1) THEN 'deadline' WHEN $ai AND FIND_IN_SET('deadline', ait.omitted) > 0 AND NOT (mf.deadlineset <=> 1) THEN 'omitted'"
+			. " WHEN $ai AND (ait.category = 'Unklar' OR ait.priority <> 'normal' OR ait.reply <> 'nein') THEN 'unclear' WHEN " . $this->known() . " THEN 'contact' END) END)";
 	}
 
 	// What made message m a tidy-up suggestion (tidyKind() not NULL): a person's mark, the spam flag, the notification or
 	// list headers, or the AI category.
 	private function tidyBasis(): string
 	{
-		return '(CASE WHEN ' . $this->tidied() . " THEN 'manual' WHEN m.bulkkind = 'spam' THEN 'spam' WHEN m.bulkkind = 'auto' THEN 'auto' WHEN m.bulkkind = 'list' THEN 'list' ELSE IF(" . $this->single() . ", 'single', 'ai') END)";
+		return '(CASE WHEN ' . $this->tidied() . " THEN 'manual' WHEN m.bulkkind = 'spam' THEN 'spam' WHEN m.bulkkind = 'auto' THEN 'auto' WHEN m.bulkkind = 'list' THEN 'list' ELSE 'ai' END)";
 	}
 
 	/**
@@ -947,7 +977,8 @@ class Mail_Model_Inbox
 	{
 		$open = $zone !== null;
 		// Why a message of the tidy view is suggested (tidyKind()), and why one of the rest of the start view is not.
-		if (in_array($filter['view'] ?? '', ['tidy', 'single'], true)) $select->columns(['tidykind' => new Zend_Db_Expr($this->tidyKind()), 'tidybasis' => new Zend_Db_Expr($this->tidyBasis())]);
+		if (in_array($filter['view'] ?? '', ['tidy', 'single'], true)) $select->columns(['tidykind' => new Zend_Db_Expr($this->tidyKind()), 'tidybasis' => new Zend_Db_Expr($this->tidyBasis()),
+			'tidydoubt' => new Zend_Db_Expr($this->tidyDoubt())]);
 		if (!empty($filter['rest'])) $select->columns(['tidyhold' => new Zend_Db_Expr($this->tidyHold())]);
 		if ($open) $select->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'replied' => new Zend_Db_Expr($this->replied()), 'aistate' => 'ait.state',
 			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline()),
@@ -970,7 +1001,7 @@ class Mail_Model_Inbox
 			$row['recipients'] = $row['recipients'] !== null ? (array)json_decode($row['recipients'], true) : [];
 			// That the sender is a contact is named only to users who may see contacts.
 			if (isset($row['knowncontact'])) $row['knowncontact'] = (int)$row['knowncontact'] ? ($this->links()->allowed('contact') ? 'contact' : 'hidden') : null;
-			if (($row['tidyhold'] ?? null) === 'contact' && !$this->links()->allowed('contact')) $row['tidyhold'] = 'unchecked';
+			if (isset($row['tidydoubt'])) $row['tidydoubt'] = $this->doubtFor($row['tidydoubt']);
 		}
 		return $rows;
 	}
@@ -1811,7 +1842,7 @@ class Mail_Model_Inbox
 	 * Tidy-up groups of the list (place and filter over all pages), largest first, at most TIDY_GROUPS: mailbox, kind, key,
 	 * number of messages, unread ones, the period, the latest sender and the subjects of the three latest messages. A single
 	 * message is a group of its own: every candidate counts, the groups only help with many of one sender. $limit 0 gives
-	 * only the numbers. single: the number of advertising to check one by one (view single), which no group holds.
+	 * only the numbers. single: the number of candidates to check (view single, tidyDoubt()), part of their groups.
 	 * @return array{groups: list<array>, count: int, total: int, more: int, single: int}
 	 */
 	public function tidy(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, int $limit = self::TIDY_GROUPS): array
@@ -1846,25 +1877,30 @@ class Mail_Model_Inbox
 	}
 
 	/**
-	 * Tidy-up state of a readable message (message()) for its page: kind and basis when it is suggested, otherwise why one
-	 * that looks like mass mail is not (tidyHold()); all NULL outside the INBOX and for own messages. markable: this user
-	 * may mark it (flag()).
-	 * @return array{kind: ?string, basis: ?string, hold: ?string, markable: bool}
+	 * Tidy-up state of a readable message (message()) for its page: kind, basis and what to check (tidyDoubt()) when it is
+	 * suggested, otherwise why one that looks like mass mail is not (tidyHold()); all NULL outside the INBOX and for own
+	 * messages. markable: this user may mark it (flag()).
+	 * @return array{kind: ?string, basis: ?string, doubt: ?string, hold: ?string, markable: bool}
 	 */
 	public function tidyState(array $message): array
 	{
-		$none = ['kind' => null, 'basis' => null, 'hold' => null, 'markable' => false];
+		$none = ['kind' => null, 'basis' => null, 'doubt' => null, 'hold' => null, 'markable' => false];
 		if (!in_array($message['folder'], [null, Mail_Service_Folders::INBOX], true)) return $none;
 		$row = $this->db->fetchRow($this->db->select()->from(['m' => 'mailmessage'], [])->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
 			->joinLeft(['ait' => 'mailai'], 'ait.clientid = m.clientid AND ait.mailmessageid = m.id', [])
 			->joinLeft(['mf' => 'mailfollow'], 'mf.clientid = m.clientid AND mf.mailmessageid = m.id AND mf.userid = 0', [])
 			->joinLeft(['mp' => 'mailfollow'], $this->db->quoteInto('mp.clientid = m.clientid AND mp.mailmessageid = m.id AND mp.userid = ?', $this->userId), [])
-			->columns(['kind' => new Zend_Db_Expr('IF(m.fromaddress <=> b.address, NULL, ' . $this->tidyKind() . ')'), 'basis' => new Zend_Db_Expr($this->tidyBasis()), 'hold' => new Zend_Db_Expr($this->tidyHold()), 'owner' => 'b.owneruserid', 'own' => new Zend_Db_Expr('m.fromaddress <=> b.address')])
+			->columns(['kind' => new Zend_Db_Expr('IF(m.fromaddress <=> b.address, NULL, ' . $this->tidyKind() . ')'), 'basis' => new Zend_Db_Expr($this->tidyBasis()), 'doubt' => new Zend_Db_Expr($this->tidyDoubt()), 'hold' => new Zend_Db_Expr($this->tidyHold()), 'owner' => 'b.owneruserid', 'own' => new Zend_Db_Expr('m.fromaddress <=> b.address')])
 			->where('m.clientid = ?', $this->clientId)->where('m.id = ?', (int)$message['id']));
 		if (!$row) return $none;
-		if ($row['hold'] === 'contact' && !$this->links()->allowed('contact')) $row['hold'] = 'unchecked';
 		$markable = !(int)$row['own'] && ($message['mailboxtype'] === 'personal' ? (int)$row['owner'] === $this->userId : (bool)$message['canwork']);
-		return ['kind' => $row['kind'], 'basis' => $row['kind'] !== null ? $row['basis'] : null, 'hold' => $row['hold'], 'markable' => $markable];
+		return ['kind' => $row['kind'], 'basis' => $row['kind'] !== null ? $row['basis'] : null, 'doubt' => $row['kind'] !== null ? $this->doubtFor($row['doubt']) : null, 'hold' => $row['hold'], 'markable' => $markable];
+	}
+
+	// A doubt as this user may read it: a known contact is named only to users who may see contacts.
+	public function doubtFor(?string $doubt): ?string
+	{
+		return $doubt === 'contact' && !$this->links()->allowed('contact') ? 'unchecked' : $doubt;
 	}
 
 	/**
@@ -2059,22 +2095,32 @@ class Mail_Model_Inbox
 	 * Moving messages of the list on the mail server (E4.3), offered for a list of one mailbox the user may move in
 	 * (Mail_Service_Move::allowed()): the mailbox, whether it is shared (a move changes it for every member), the folder
 	 * the listed messages are in, the target roles, the number of messages over all pages up to the newest one now ($upto)
-	 * and a digest of exactly this set, which a move of all must match. null where no move is offered.
-	 * @return array{mailbox: int, name: string, shared: bool, source: string, targets: list<string>, count: int, upto: int, digest: string, token: string}|null
+	 * and a digest of exactly this set, which a move of all must match. Of a list to tidy up the candidates to check
+	 * (tidyDoubt()) are no part of all, only counted (doubts): each is added by a tick. Its part to check (view single)
+	 * offers the move of the whole list, so a selection stays when the view changes. null where no move is offered.
+	 * @return array{mailbox: int, name: string, shared: bool, source: string, targets: list<string>, count: int, doubts: int, upto: int, digest: string, token: string}|null
 	 */
 	public function moveOffer(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone): ?array
 	{
-		$filter += self::filter([]);
+		$filter = self::moveFilter($filter);
 		if ($mailboxId === null && $folder === null && $filter['group'] === '') {
 			$all = $this->moveAll($filter, $zone, null);
 			return $all ? ['mailbox' => null, 'mailboxes' => array_column($all['places'], 'id'), 'name' => count($all['places']) === 1 ? $all['places'][0]['name'] : null, 'shared' => $all['shared'], 'source' => Mail_Service_Folders::INBOX, 'targets' => $all['targets'],
-				'count' => $all['count'], 'upto' => $all['upto'], 'digest' => $all['digest'], 'left' => $all['left'], 'token' => bin2hex(random_bytes(16))] : null;
+				'count' => $all['count'], 'doubts' => $all['doubts'], 'upto' => $all['upto'], 'digest' => $all['digest'], 'left' => $all['left'], 'token' => bin2hex(random_bytes(16))] : null;
 		}
 		$place = $this->movePlace($mailboxId, $folder, $filter);
 		if (!$place) return null;
 		$selection = $this->moveSelection($place, $filter, $zone, null);
 		return ['mailbox' => $place['id'], 'mailboxes' => [$place['id']], 'name' => $place['name'], 'shared' => $place['type'] === 'shared', 'source' => $place['source'], 'targets' => array_keys($place['targets']),
-			'count' => $selection['count'], 'upto' => $selection['upto'], 'digest' => $selection['digest'], 'left' => 0, 'token' => bin2hex(random_bytes(16))];
+			'count' => $selection['count'], 'doubts' => count($selection['doubt']), 'upto' => $selection['upto'], 'digest' => $selection['digest'], 'left' => 0, 'token' => bin2hex(random_bytes(16))];
+	}
+
+	// The filter of a move: the candidates to check (view single) are moved as part of the list to tidy up.
+	private static function moveFilter(array $filter): array
+	{
+		$filter += self::filter([]);
+		if ($filter['view'] === 'single') $filter['view'] = 'tidy';
+		return $filter;
 	}
 
 	/**
@@ -2099,13 +2145,13 @@ class Mail_Model_Inbox
 	 * Move of the list of all inboxes: in each mailbox of movePlaces() its own selection like a move in that mailbox, all of
 	 * them up to the same newest message ($upto, null: now). The digest binds the ordered mailboxes with their selections,
 	 * so a mailbox joining or leaving (a permission given or withdrawn) changes it like a message; the targets are the roles
-	 * every one of them has. None for more than MOVE_PLACES mailboxes, removed messages and advertising to check one by one.
-	 * @return array{places: list<array>, selections: array<int, array>, count: int, upto: int, digest: string, targets: list<string>, left: int, shared: bool}|null
+	 * every one of them has. None for more than MOVE_PLACES mailboxes and removed messages.
+	 * @return array{places: list<array>, selections: array<int, array>, count: int, doubts: int, upto: int, digest: string, targets: list<string>, left: int, shared: bool}|null
 	 */
 	private function moveAll(array $filter, DateTimeZone $zone, ?int $upto): ?array
 	{
 		$filter += self::filter([]);
-		if ($filter['removed'] || $filter['view'] === 'single') return null;
+		if ($filter['removed']) return null;
 		['places' => $places, 'left' => $left] = $this->movePlaces($filter, $zone);
 		if (!$places || count($places) > self::MOVE_PLACES) return null;
 		$selections = [];
@@ -2115,8 +2161,9 @@ class Mail_Model_Inbox
 		foreach ($places as $place) $targets = array_values(array_intersect($targets, array_keys($place['targets'])));
 		ksort($filter);
 		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, 'all', $filter, $zone->getName(), $upto,
-			array_map(static fn(array $place) => [$place['id'], $place['source'], $selections[$place['id']]['count'], implode(',', $selections[$place['id']]['ids'])], $places)], JSON_THROW_ON_ERROR));
-		return ['places' => $places, 'selections' => $selections, 'count' => array_sum(array_column($selections, 'count')), 'upto' => $upto, 'digest' => $digest, 'targets' => $targets, 'left' => $left,
+			array_map(static fn(array $place) => [$place['id'], $place['source'], $selections[$place['id']]['count'], implode(',', $selections[$place['id']]['ids']), implode(',', $selections[$place['id']]['doubt'])], $places)], JSON_THROW_ON_ERROR));
+		return ['places' => $places, 'selections' => $selections, 'count' => array_sum(array_column($selections, 'count')), 'doubts' => array_sum(array_map(static fn(array $selection) => count($selection['doubt']), $selections)),
+			'upto' => $upto, 'digest' => $digest, 'targets' => $targets, 'left' => $left,
 			'shared' => in_array('shared', array_column($places, 'type'), true)];
 	}
 
@@ -2129,9 +2176,9 @@ class Mail_Model_Inbox
 	/**
 	 * Requests the move of the list of all inboxes (moveStart() without a place): one job per mailbox under the locks of
 	 * every member mailbox row, taken in the order of their ids. With all, exactly the messages moveAll() offered (the
-	 * same digest) without the rows unticked; otherwise the ticked rows, each in the list of a mailbox the user may move
-	 * in. The target is a role resolved per mailbox; a mailbox without it changes the list. A double click returns the
-	 * jobs it created. @return array{job: int, mailbox: int, jobs: list<int>, mailboxes: list<int>}
+	 * same digest) without the rows unticked and with the candidates to check added (moveAdded()); otherwise the ticked
+	 * rows, each in the list of a mailbox the user may move in. The target is a role resolved per mailbox; a mailbox
+	 * without it changes the list. A double click returns the jobs it created. @return array{job: int, mailbox: int, jobs: list<int>, mailboxes: list<int>}
 	 */
 	private function moveStartAll(array $filter, DateTimeZone $zone, array $request): array
 	{
@@ -2161,7 +2208,9 @@ class Mail_Model_Inbox
 					if ($all['count'] > self::MOVE_IDS) throw new DomainException('MAIL_MOVE_MAX');
 					$places = $all['places'];
 					$drop = array_merge($request['except'] ?? [], array_diff($request['shown'], $request['picked']));
-					foreach ($places as $place) $ids[$place['id']] = array_values(array_diff($all['selections'][$place['id']]['ids'], $drop));
+					$doubt = array_merge(...array_values(array_column($all['selections'], 'doubt')));
+					$added = $this->moveAdded($request, $doubt);
+					foreach ($places as $place) $ids[$place['id']] = array_values(array_unique(array_merge(array_diff($all['selections'][$place['id']]['ids'], $drop), array_intersect($added, $all['selections'][$place['id']]['doubt']))));
 				} else {
 					$places = $this->movePlaces($filter, $zone)['places'];
 					foreach ($places as $place) $ids[$place['id']] = array_map('intval', $this->db->fetchCol($this->moveScope($place, $filter, $zone)->columns('m.id')->where('m.id IN (?)', $request['picked'])));
@@ -2212,8 +2261,7 @@ class Mail_Model_Inbox
 	private function movePlace(?int $mailboxId, ?array $folder, array $filter): ?array
 	{
 		$filter += self::filter([]);
-		// Advertising to check one by one is moved message by message only.
-		if ($filter['removed'] || $filter['view'] === 'single') return null;
+		if ($filter['removed']) return null;
 		$id = $folder !== null ? (int)$folder['id'] : ($mailboxId ?? ($filter['group'] !== '' ? (int)strtok($filter['group'], '.') : null));
 		if (!$id) return null;
 		$mailbox = $this->db->fetchRow($this->mailboxSelect()->columns(['type'])->where('b.id = ?', $id));
@@ -2234,29 +2282,49 @@ class Mail_Model_Inbox
 	 * Messages of the list a move covers: at the location shown (the folder of the place, still on the server), up to the
 	 * newest id $upto (null: now), newest first. The digest binds tenant, user, mailbox, folder, filter, $upto and the
 	 * ordered ids themselves (up to MOVE_IDS, more can never be moved), so any message that left the list or joined it
-	 * below $upto, also a swap that keeps number and sums, makes it differ.
-	 * @return array{count: int, upto: int, digest: string, ids: list<int>}
+	 * below $upto, also a swap that keeps number and sums, makes it differ. Of a list to tidy up, the candidates to check
+	 * (tidyDoubt()) are kept apart (doubt, up to Mail_Service_Move::MAX), bound by the digest as a set of their own.
+	 * @return array{count: int, upto: int, digest: string, ids: list<int>, doubt: list<int>}
 	 */
 	private function moveSelection(array $place, array $filter, DateTimeZone $zone, ?int $upto): array
 	{
+		$filter += self::filter([]);
 		$select = $this->moveScope($place, $filter, $zone);
 		if ($upto !== null) $select->where('m.id <= ?', $upto);
+		$doubt = [];
+		if ($filter['view'] === 'tidy') {
+			$doubt = array_map('intval', $this->db->fetchCol((clone $select)->columns('m.id')->where($this->tidyDoubt() . ' IS NOT NULL')->order('m.id DESC')->limit(Mail_Service_Move::MAX)));
+			$select->where($this->tidyDoubt() . ' IS NULL');
+		}
 		$ids = array_map('intval', $this->db->fetchCol((clone $select)->columns('m.id')->order('m.id DESC')->limit(self::MOVE_IDS + 1)));
 		$count = count($ids) > self::MOVE_IDS ? (int)$this->db->fetchOne((clone $select)->columns(['total' => new Zend_Db_Expr('COUNT(*)')])) : count($ids);
-		$upto ??= $ids[0] ?? 0;
-		$filter += self::filter([]);
+		$upto ??= max($ids[0] ?? 0, $doubt[0] ?? 0);
 		ksort($filter);
-		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, $place['id'], $place['source'], $filter, $zone->getName(), $upto, $count, implode(',', $ids)], JSON_THROW_ON_ERROR));
-		return ['count' => $count, 'upto' => $upto, 'digest' => $digest, 'ids' => $ids];
+		$digest = hash('sha256', json_encode([$this->clientId, $this->userId, $place['id'], $place['source'], $filter, $zone->getName(), $upto, $count, implode(',', $ids), implode(',', $doubt)], JSON_THROW_ON_ERROR));
+		return ['count' => $count, 'upto' => $upto, 'digest' => $digest, 'ids' => $ids, 'doubt' => $doubt];
+	}
+
+	/**
+	 * The candidates to check a move of all adds (add, and those ticked on the page shown): each one of the set the server
+	 * determined itself under the lock ($doubt), never twice; one that left it (moved, kept, held meanwhile) changes the list.
+	 * @return list<int>
+	 * @throws RuntimeException 404 (an id twice), DomainException MAIL_MOVE_CHANGED (not to check in this list)
+	 */
+	private function moveAdded(array $request, array $doubt): array
+	{
+		$add = $request['add'] ?? [];
+		if (count($add) !== count(array_unique($add))) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		if (array_diff($add, $doubt)) throw new DomainException('MAIL_MOVE_CHANGED');
+		return array_values(array_unique(array_merge($add, array_intersect($request['picked'], $doubt))));
 	}
 
 	/**
 	 * Requests a move of messages of the list as shown (Mail_Service_Move): with all, every message over all pages up to
 	 * $upto when the digest still matches, except those unticked on the page shown and those the page names as unticked on
-	 * other pages of the same selection (except: only taken away from the set the server determined); otherwise the ticked messages, each
-	 * still in the list at the location shown. Rights and selection are checked under the lock of the mailbox row: a
+	 * other pages of the same selection (except: only taken away from the set the server determined), and with the candidates
+	 * to check that are ticked (moveAdded()); otherwise the ticked messages, each still in the list at the location shown. Rights and selection are checked under the lock of the mailbox row: a
 	 * double click (the same token) returns the job it created, and two users never request more than was shown.
-	 * @param array{target: string, token: string, all: bool, upto: int, digest: string, shown: list<int>, picked: list<int>, except?: list<int>} $request
+	 * @param array{target: string, token: string, all: bool, upto: int, digest: string, shown: list<int>, picked: list<int>, except?: list<int>, add?: list<int>} $request
 	 * @return array{job: int, mailbox: int}
 	 * @throws DomainException MAIL_MOVE_NONE (nothing selected), MAIL_MOVE_CHANGED (the list changed), MAIL_MOVE_MAX (too many),
 	 *         MAIL_MOVE_MIXED (ticked rows the page did not offer for moving)
@@ -2264,7 +2332,7 @@ class Mail_Model_Inbox
 	 */
 	public function moveStart(?int $mailboxId, ?array $folder, array $filter, DateTimeZone $zone, array $request): array
 	{
-		$filter += self::filter([]);
+		$filter = self::moveFilter($filter);
 		if ($mailboxId === null && $folder === null && $filter['group'] === '') return $this->moveStartAll($filter, $zone, $request);
 		$id = $folder !== null ? (int)$folder['id'] : ($mailboxId ?? ($filter['group'] !== '' ? (int)strtok($filter['group'], '.') : null));
 		if (!$id || !preg_match('/^[0-9a-f]{32}$/D', $request['token'])) throw new RuntimeException('MAIL_NOT_FOUND', 404);
@@ -2277,7 +2345,7 @@ class Mail_Model_Inbox
 				// Exactly the messages the list had, checked as the ordered set, without the rows unticked on the page shown.
 				$selection = $this->moveSelection($place, $filter, $zone, $request['upto']);
 				if (!hash_equals($selection['digest'], $request['digest'])) throw new DomainException('MAIL_MOVE_CHANGED');
-				$ids = array_values(array_diff($selection['ids'], $request['except'] ?? [], array_diff($request['shown'], $request['picked'])));
+				$ids = array_values(array_unique(array_merge(array_diff($selection['ids'], $request['except'] ?? [], array_diff($request['shown'], $request['picked'])), $this->moveAdded($request, $selection['doubt']))));
 				if ($selection['count'] > self::MOVE_IDS) throw new DomainException('MAIL_MOVE_MAX');
 			} else {
 				if (!$request['picked']) throw new DomainException('MAIL_MOVE_NONE');

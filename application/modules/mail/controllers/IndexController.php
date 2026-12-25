@@ -60,6 +60,8 @@ class Mail_IndexController extends Zend_Controller_Action
 				'groupKeeps' => $tidy ? $this->inbox()->groupKeeps($tidy['groups'], $filter, $this->zone()) : [], 'kept' => $this->kept(),
 				'bulk' => $filter['view'] === '' ? $this->inbox()->bulkOffer($mailboxId, $folder, $filter, $this->zone()) : null,
 				'move' => $this->inbox()->moveOffer($mailboxId, $folder, $listFilter, $this->zone()), 'moved' => $this->moved(), 'checkable' => $this->inbox()->checkable($rows),
+				// The number a refused move of all had offered (only a number to name, nothing is taken from it).
+				'was' => ($was = filter_var($this->_getParam('was'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => Mail_Model_Inbox::MOVE_IDS]])) === false ? null : $was,
 				'anchor' => $anchor !== null && $list['page'] > 1 ? [$anchor[0] => (string)$this->_getParam($anchor[0])] : [],
 				// The people of the worker filter, and the object of the assignment filter as the user may see it now.
 				'workers' => $this->inbox()->workers($folder ? (int)$folder['id'] : $mailboxId),
@@ -277,14 +279,32 @@ class Mail_IndexController extends Zend_Controller_Action
 	 */
 	public function markAction()
 	{
+		$script = $this->getRequest()->isXmlHttpRequest();
 		try {
 			$this->post();
 			$id = $this->id('id');
 			$mark = (string)$this->getRequest()->getPost('mark', '');
 			$this->inbox()->flag($id, $mark);
+			if ($script) return $this->markJson($mark, $this->getRequest()->getPost());
 			$context = $this->home($this->inbox()->message($id), $this->context($this->getRequest()->getPost()));
-		} catch (Exception $exception) { return $this->failure($exception); }
+		} catch (Exception $exception) { return $script ? $this->jsonFailure($exception) : $this->failure($exception); }
 		$this->back(['action' => 'index'] + $context + ['notice' => 'mark_' . $mark]);
+	}
+
+	/**
+	 * A mark set from a script of the list („Behalten“ and its undo, js/mail.js): the short text and the new move offers of
+	 * the page the request names (its list, and the start view's messages to tidy up), each only its numbers and digest,
+	 * so the page keeps its selection over all pages without reloading, and the numbers of the list (listCounts()).
+	 */
+	private function markJson(string $mark, array $values): void
+	{
+		try {
+			[$mailboxId, $folder] = $this->place($values);
+			$filter = Mail_Model_Inbox::filter($values);
+			$offer = fn(array $listFilter) => ($found = $this->inbox()->moveOffer($mailboxId, $folder, $listFilter, $this->zone())) ? array_intersect_key($found, array_flip(['count', 'doubts', 'upto', 'digest'])) : null;
+			$offers = ['list' => $offer(Mail_Model_Inbox::rest($filter, $folder)), 'tidy' => $offer(['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter)];
+		} catch (RuntimeException $exception) { $offers = null; }
+		$this->json(['ok' => true, 'mark' => $mark, 'message' => $this->view->translate('MAIL_NOTICE_MARK_' . strtoupper($mark)), 'offers' => $offers, 'counts' => $this->listCounts($values)]);
 	}
 
 	/**
@@ -545,6 +565,17 @@ class Mail_IndexController extends Zend_Controller_Action
 		return is_string($value) && preg_match('/^(?:0|[1-9][0-9]{0,9}-[a-z]{4,9})$/D', $value) ? $value : null;
 	}
 
+	// Candidates to check that a move of all adds (add=id,id,…): message ids, each once, at most Mail_Service_Move::MAX; anything else is refused.
+	private static function added(string $value): array
+	{
+		if ($value === '') return [];
+		$ids = explode(',', $value);
+		if (count($ids) > Mail_Service_Move::MAX || preg_grep('/^[1-9][0-9]{0,9}$/D', $ids, PREG_GREP_INVERT) || count(array_unique($ids)) !== count($ids)) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		$ids = array_map('intval', $ids);
+		if (max($ids) > 2147483647) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+		return $ids;
+	}
+
 	// Distinct message ids of ticked rows, null when the value is no list.
 	private static function picks($values): ?array
 	{
@@ -743,13 +774,16 @@ class Mail_IndexController extends Zend_Controller_Action
 					if ($picked === null || count($picked) > Mail_Service_Move::MAX) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 					$job = $this->inbox()->moveStart($mailboxId, $folder, Mail_Model_Inbox::rest(Mail_Model_Inbox::filter($post), $folder), $this->zone(), ['target' => $text('target'), 'token' => $text('token'),
 						'all' => $text('everything') === '1', 'upto' => (int)filter_var($text('upto'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647, 'default' => 0]]),
-						'digest' => $text('digest'), 'shown' => array_slice($shown, 0, 200), 'picked' => $picked, 'except' => array_slice(self::picks(explode(',', $text('except'))), 0, Mail_Service_Move::MAX)]);
+						'digest' => $text('digest'), 'shown' => array_slice($shown, 0, 200), 'picked' => $picked, 'except' => array_slice(self::picks(explode(',', $text('except'))), 0, Mail_Service_Move::MAX),
+						'add' => self::added($text('add'))]);
 				}
 			} catch (DomainException $exception) {
 				if (!in_array($exception->getMessage(), ['MAIL_MOVE_NONE', 'MAIL_MOVE_DELETED', 'MAIL_MOVE_CHANGED', 'MAIL_MOVE_MAX', 'MAIL_MOVE_MIXED'], true)) throw $exception;
 				$notice = strtolower(substr($exception->getMessage(), 5));
 				if ($script) return $this->json(['ok' => false, 'state' => 'changed', 'message' => $this->view->translate($one ? 'MAIL_ROW_MOVE_' . strtoupper(substr($notice, 5)) : 'MAIL_NOTICE_' . strtoupper($notice))]);
-				return $this->back(['action' => 'index'] + $context + ['notice' => $notice]);
+				// A changed list names how many the move of all offered and offers now.
+				$was = $notice === 'move_changed' && $text('everything') === '1' && preg_match('/^(0|[1-9][0-9]{0,4})$/D', $text('count')) ? ['was' => $text('count')] : [];
+				return $this->back(['action' => 'index'] + $context + ['notice' => $notice] + $was);
 			}
 			$this->moveNow($job['mailboxes'] ?? [$job['mailbox']]);
 		} catch (Exception $exception) { return $script ? $this->jsonFailure($exception) : $this->failure($exception); }
@@ -872,11 +906,20 @@ class Mail_IndexController extends Zend_Controller_Action
 			'unclear' => $this->view->translate('MAIL_ROW_MOVE_UNCLEAR'),
 			default => implode(' ', array_map(fn(string $reason) => $this->view->translate('MAIL_MOVE_REASON_' . strtoupper($reason)), array_keys($result['remaining']))),
 		};
-		$counts = null;
+		$this->json(['ok' => $state !== 'failed', 'job' => $result['id'], 'state' => $state, 'moved' => $result['moved'], 'message' => $message . ($part ? ' ' . $this->view->translate('MAIL_NOTICE_MOVE_BACK_PART') : ''),
+			'back' => $result['back'] ? ['move' => $result['backid'] ?? $result['id'], 'token' => $result['token']] : null, 'counts' => $this->listCounts($values)]);
+	}
+
+	/**
+	 * The numbers of the list the request names after a change from a script (a move, „Behalten“), as the page shows them:
+	 * its total (a list without the messages to tidy up counts them too) and the unread per folder; of an INBOX list also what
+	 * is open per rank and what can be tidied up. null where the place is no longer offered.
+	 */
+	private function listCounts(array $values): ?array
+	{
 		try {
 			[$mailboxId, $folder] = $this->place($values);
 			$filter = Mail_Model_Inbox::filter($values);
-			// The list's number as the summary shows it: a list without the messages to tidy up counts them too.
 			$listFilter = Mail_Model_Inbox::rest($filter, $folder);
 			$counts = ['total' => $this->inbox()->total($mailboxId, $folder, $listFilter, $this->zone()), 'unread' => (object)array_map(static fn(array $folders) => (object)$folders, $this->inbox()->unread())];
 			if ($folder === null || $folder['folder'] === Mail_Service_Folders::INBOX) {
@@ -884,11 +927,10 @@ class Mail_IndexController extends Zend_Controller_Action
 				foreach ($this->inbox()->ranks($mailboxId, $folder, $filter, $this->zone()) as $rank => $number) if (isset(Mail_Model_Inbox::OPEN_RANKS[$rank])) $ranks[Mail_Model_Inbox::OPEN_RANKS[$rank]] = $number;
 				$tidy = $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), 0);
 				$counts += ['open' => array_sum($ranks), 'ranks' => (object)$ranks, 'tidy' => $tidy['total'], 'single' => $tidy['single']];
-				if ($listFilter['rest']) $counts['total'] += $tidy['total'] + $tidy['single'];
+				if ($listFilter['rest']) $counts['total'] += $tidy['total'];
 			}
-		} catch (RuntimeException $exception) { $counts = null; }
-		$this->json(['ok' => $state !== 'failed', 'job' => $result['id'], 'state' => $state, 'moved' => $result['moved'], 'message' => $message . ($part ? ' ' . $this->view->translate('MAIL_NOTICE_MOVE_BACK_PART') : ''),
-			'back' => $result['back'] ? ['move' => $result['backid'] ?? $result['id'], 'token' => $result['token']] : null, 'counts' => $counts]);
+			return $counts;
+		} catch (RuntimeException $exception) { return null; }
 	}
 
 	private function json(array $data, int $code = 200): void

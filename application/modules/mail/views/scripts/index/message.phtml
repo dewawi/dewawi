@@ -137,7 +137,8 @@ $linksSummary = $links === null ? $this->translate('MAIL_LINK_UNAVAILABLE_SHORT'
 			<span class="dw-mail-muted"><?php echo $e(sprintf($this->translate('MAIL_TO_MAILBOX'), $message['mailbox'] . ($folderLabel !== null && $message['folder'] !== Mail_Service_Folders::INBOX ? ' · ' . $folderLabel : ''))); ?> · <?php echo $e($date($message['receivedutc'])); ?></span>
 			<?php if ($message['files']): ?><a class="dw-mail-byline__attachments" href="#mail-attachments">📎 <?php echo $e(sprintf($this->translate('MAIL_ATTACHMENTS_COUNT'), $message['files'])); ?></a><?php endif; ?></p>
 		<?php if ($tidy['kind'] !== null): ?><p class="dw-mail-reason dw-mail-reason--tidy"><span class="dw-badge dw-badge--default dw-badge--wrap"><?php echo $e($this->translate('MAIL_TIDY_KIND_' . strtoupper($tidy['kind']))); ?></span>
-			<span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_TIDY_BASIS_' . strtoupper($tidy['basis']))); ?></span></p>
+			<span class="dw-mail-muted"><?php echo $e($this->translate('MAIL_TIDY_BASIS_' . strtoupper($tidy['basis']))); ?></span>
+			<?php if ($tidy['doubt'] !== null): ?><span class="dw-mail-reason--doubt"><?php echo $e(sprintf($this->translate('MAIL_TIDY_DOUBT'), $this->translate('MAIL_TIDY_DOUBT_' . strtoupper($tidy['doubt'])))); ?></span><?php endif; ?></p>
 		<?php elseif ($tidy['hold'] !== null): ?><p class="dw-mail-reason dw-mail-reason--hold"><?php echo $e(sprintf($this->translate('MAIL_TIDY_HOLD'), $this->translate('MAIL_TIDY_HOLD_' . strtoupper($tidy['hold'])))); ?></p><?php endif; ?>
 		<details class="dw-mail-details dw-mail-recipients">
 			<summary><?php echo $e($this->translate('MAIL_DETAILS')); ?></summary>

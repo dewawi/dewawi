@@ -85,8 +85,8 @@ $db->query('UPDATE mailai a JOIN mailmessage m ON m.id = a.mailmessageid SET a.d
 $ai($add($own, 'Störung Kühlraum – Temperatur steigt', 'Markt Süd|technik@markt-sued.test', 20), 'Service', 'dringend', 'ja', '', 'Techniker schicken');
 $ai($add($own, 'Scan', 'Unbekannt|scan@firma.test', 40, ['attachmentcount' => 1]), 'Unklar', 'unklar', 'unklar');
 $add($own, 'Rückfrage Wartungsvertrag', 'Kunde West|info@kunde-west.test', 30);
-// Advertising only the AI recognized, without a list header: to check one by one, in no group.
-$ai($add($own, 'Sonderangebot Kältemittel', 'Shop Nord|angebot@shop-nord.test', 35, ['seenatimport' => 1]), 'Werbung');
+// Advertising only the AI recognized, without a list header, with a file not stored: in the group of its sender, to check.
+$ai($add($own, 'Sonderangebot Kältemittel', 'Shop Nord|angebot@shop-nord.test', 35, ['seenatimport' => 1, 'attachmentcount' => 1]), 'Werbung');
 for ($i = 1; $i <= 12; $i++) $add($own, "Backup erfolgreich $i", 'Backup|backup@system.test', 150 - $i * 10, ['bulkkind' => 'auto']);
 for ($i = 1; $i <= 4; $i++) $add($own, "Gewinnspiel $i", 'Gewinner|win@spam.test', 100 - $i, ['bulkkind' => 'spam']);
 $ai($add($team, 'Reklamation Verdampfer', 'Kunde Süd|qs@kunde-sued.test', 50, ['workstate' => 'open']), 'Reklamation', 'normal', 'ja');
@@ -132,6 +132,12 @@ class Session:
             fields = dict(fields, _csrf=self.token)
         return self.open(path, urllib.parse.urlencode(fields).encode(), {'Content-Type': 'application/x-www-form-urlencoded'})
 
+    def script(self, path, fields, token=True):
+        if token:
+            fields = dict(fields, _csrf=self.token)
+        status, body, headers = self.open(path, urllib.parse.urlencode(fields).encode(), {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest'})
+        return status, json.loads(body) if 'application/json' in (headers.get('Content-Type') or '') else body
+
 
 owner, editor, reader, foreign, switched = Session(2201), Session(2202), Session(2203), Session(2204, tenant=2), Session(2201, tenant=2)
 location = lambda answer: answer[2].get('Location') or ''
@@ -167,7 +173,7 @@ check(set(re.findall(r'(?:Kälte-News KW|Backup erfolgreich|Verbandsnews) \d+', 
       and body.count('Automatisch versandt – kurz prüfen, ob etwas zu tun ist') == 3 and f'href="/mail?view=tidy&amp;group={GROUP}">Ganze Reihe anzeigen</a>' in body,
       'Mass mail: each new series once, with its whole series one click away')
 chip = lambda name, label, count, page=None: re.search(r'data-mail-view="%s">%s <strong class="dw-mail-views__count">%d</strong>' % (name, re.escape(label), count), body if page is None else page) is not None
-check(body.count('<tr class="dw-mail-list__section ') == 4 and chip('due', 'Fällig', 1) and chip('urgent', 'Dringend', 1) and chip('check', 'Zu prüfen', 5) and chip('tidy', 'Aufräumen', 44)
+check(body.count('<tr class="dw-mail-list__section ') == 4 and chip('due', 'Fällig', 1) and chip('urgent', 'Dringend', 1) and chip('check', 'Zu prüfen', 5) and chip('tidy', 'Aufräumen', 45)
       and 'aria-current="page" data-mail-view="open">Was ist offen?' in body, 'Sections, counts per rank and for tidying up, the active view')
 check('>· Kundendienst<' in body and '>· Unterwegs<' in body and 'Seit meiner letzten Durchsicht' in body and 'Durchsicht abschließen' in body, 'Combined view names the mailbox of each row; review controls')
 check('Ungelesen und noch nicht mit KI geprüft in Unterwegs: 3' in body and f'mailbox={own}&amp;aistate=unchecked' in body, 'Unchecked messages point to the existing check')
@@ -188,17 +194,21 @@ check('view=open' in link and query(back).get('view') == ['open'] and query(back
 
 # --- Aufräumen ------------------------------------------------------------------------------------------------------
 status, tidy, _ = owner.get('/mail/index?view=tidy')
-check(status == 200 and f'data-mail-group="{GROUP}"' in tidy and 'Alle 22 anzeigen' in tidy and tidy.count('data-mail-group=') == 4 and 'Geänderte Lieferbestätigung' not in tidy
-      and 'Newsletter und Werbung' in tidy and 'Automatische Benachrichtigung' in tidy and 'Spam-Verdacht' in tidy and '44 Nachrichten zum Aufräumen von 4 Absendern oder Listen' in tidy
-      and tidy.count('value="keep"') == 44, f'Tidy: the 44 one by one with "Behalten", four groups, the 22 newsletters together: {tidy.count("data-mail-group=")}')
+check(status == 200 and f'data-mail-group="{GROUP}"' in tidy and 'Alle 22 anzeigen' in tidy and tidy.count('data-mail-group=') == 5 and 'Geänderte Lieferbestätigung' not in tidy
+      and 'Newsletter und Werbung' in tidy and 'Automatische Benachrichtigung' in tidy and 'Spam-Verdacht' in tidy and '45 Nachrichten zum Aufräumen von 5 Absendern oder Listen' in tidy
+      and tidy.count('value="keep"') == 45, f'Tidy: the 45 one by one with "Behalten", five groups, the 22 newsletters together: {tidy.count("data-mail-group=")}')
 group = owner.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1]
 check(group.count('value="keep"') == 22 and 'Zurück zu allen Vorschlägen' in group and 'Geänderte Lieferbestätigung' not in group and 'Nachrichten: 22' in group, 'Group: 22 rows with "Behalten"')
-single = owner.get('/mail/index?view=single')[1]
-check(chip('single', 'Werbung einzeln prüfen', 1, tidy) and 'Werbung ohne Listenkennzeichen einzeln prüfen (1)' in tidy and 'Sonderangebot Kältemittel' not in tidy
-      and 'Sonderangebot Kältemittel' not in (home := owner.get('/mail/index')[1]) and chip('single', 'Werbung einzeln prüfen', 1, home), 'Advertising only the AI recognized: its own area, not among the groups, not twice on the start view')
-check(single.count('value="keep"') == 1 and 'Sonderangebot Kältemittel' in single and 'Nur die KI-Prüfung erkennt Werbung' in single and 'Diese Nachrichten hat nur die KI-Prüfung als Werbung erkannt.' in single
-      and 'data-mail-move-all' not in single and 'name="everything"' not in single and 'Kälte-News' not in single, 'One by one with its reason and "Behalten", never moved together')
-check(owner.get('/mail/index?view=single&group=' + urllib.parse.quote(GROUP))[0] == 200 and 'Kälte-News' not in owner.get('/mail/index?view=single&group=' + urllib.parse.quote(GROUP))[1], 'No group in the single view')
+OFFER = ids['Sonderangebot Kältemittel']
+row = lambda body, id: re.search(r'<tr class="[^"]*" data-mail-row="%d">(.*?)</tr>' % id, body, re.S).group(1)
+single, home = owner.get('/mail/index?view=single')[1], owner.get('/mail/index')[1]
+check('data-mail-tidy-switch' in tidy and 'aria-current="page" data-mail-switch="tidy">Alle <strong>45</strong></a>' in tidy and 'data-mail-switch="single">Zu prüfen <strong>1</strong></a>' in tidy
+      and 'Zu prüfen: Datei unbekannter Art' in row(tidy, OFFER) and tidy.count('Zu prüfen: ') == 1 and 'data-mail-view="single"' not in tidy
+      and home.count(f'data-mail-row="{OFFER}"') == 1 and 'Zu prüfen: Datei unbekannter Art' in row(home, OFFER),
+      'Advertising only the AI recognized: in the group of its sender, its file to check with the reason, once on the start view')
+check(single.count('data-mail-row="') == 1 and 'Sonderangebot Kältemittel' in single and 'aria-current="page" data-mail-switch="single">Zu prüfen <strong>1</strong></a>' in single
+      and 'value="keep"' in row(single, OFFER) and 'Kälte-News' not in single, 'Its part to check: only the one to check, with "Behalten"')
+check(owner.get('/mail/index?view=single&group=' + urllib.parse.quote(GROUP))[0] == 200 and 'Kälte-News' not in owner.get('/mail/index?view=single&group=' + urllib.parse.quote(GROUP))[1], 'No group in the part to check')
 check(owner.get('/mail/index?view=tidy&group=1.news.' + 'a' * 64)[0] == 200 and 'Zurück zu allen Vorschlägen' not in owner.get('/mail/index?view=tidy&group=x')[1]
       and 'Kälte-News' not in reader.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1], 'A foreign group shows nothing, an invalid one the overview')
 
@@ -216,11 +226,18 @@ target = query(location(answer))
 check(answer[0] == 302 and target.get('view') == ['tidy'] and target.get('group') == [GROUP] and target.get('notice') == ['mark_keep'] and marks() == {str(NEWS[3]): 'keep'}, 'Behalten: back to the group')
 start = owner.get('/mail/index')[1]
 check(owner.get(f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}')[1].count('value="keep"') == 21 and 'Kälte-News KW 4' not in owner.get('/mail/index?view=open')[1]
-      and start.count(f'data-mail-row="{NEWS[3]}"') == 1 and start.index('Weitere Nachrichten') < start.index(f'data-mail-row="{NEWS[3]}"') and chip('tidy', 'Aufräumen', 43, start),
+      and start.count(f'data-mail-row="{NEWS[3]}"') == 1 and start.index('Weitere Nachrichten') < start.index(f'data-mail-row="{NEWS[3]}"') and chip('tidy', 'Aufräumen', 44, start),
       'Out of tidying up, not urgent: once among the further messages of the start view, one fewer to tidy up')
+# Without reloading ("Behalten" from a list to tidy up, js/mail.js): the same POST with its token answers with the text, the
+# numbers and the move offers of the list it names; its undo removes the mark again.
+status, undone = owner.script('/mail/index/mark', {'id': NEWS[3], 'mark': 'clear', 'view': 'tidy', 'all': '1'})
+again = owner.script('/mail/index/mark', {'id': NEWS[3], 'mark': 'keep', 'view': 'tidy', 'all': '1'})
+check(status == 200 and undone['ok'] is True and undone['mark'] == 'clear' and undone['counts']['tidy'] == 45 and undone['counts']['single'] == 1 and again[0] == 200 and again[1]['counts']['tidy'] == 44
+      and again[1]['message'].startswith('Behalten.') and again[1]['offers'] == {'list': None, 'tidy': None} and marks() == {str(NEWS[3]): 'keep'}
+      and owner.script('/mail/index/mark', {'id': NEWS[3], 'mark': 'clear', 'view': 'tidy'}, token=False)[0] == 403 and reader.script('/mail/index/mark', {'id': COMPLAINT, 'mark': 'keep'})[0] == 403
+      and foreign.script('/mail/index/mark', {'id': NEWS[3], 'mark': 'clear'})[0] == 404 and marks() == {str(NEWS[3]): 'keep'}, f'Behalten and its undo without reloading: {undone} {again}')
 # Why not and "Zum Aufräumen" (M-02a): a kept newsletter says why it stays; a plain request is marked to tidy up from its page
 # and back again; a reader of the shared mailbox gets no such form.
-row = lambda body, id: re.search(r'<tr class="[^"]*" data-mail-row="%d">(.*?)</tr>' % id, body, re.S).group(1)
 kept = row(start, NEWS[3])
 check('Nicht zum Aufräumen: als „Behalten“ markiert' in kept and 'Behalten aufheben' in kept and 'value="tidy"' not in kept, 'A kept newsletter names why it is not suggested')
 plain = owner.get(f'/mail/index/message/id/{PLAIN}?mailbox={own}')[1]
@@ -259,6 +276,8 @@ script = r'''
  let step='start';const load=(action,name)=>new Promise((resolve,reject)=>{step=name||step;const timer=setTimeout(()=>reject(new Error('Page load timeout at '+step)),15000);frame.onload=()=>{clearTimeout(timer);setTimeout(resolve,300)};action()});
  const doc=()=>frame.contentDocument;const overflow=()=>doc().documentElement.scrollWidth>frame.clientWidth+1;const small=frame.clientWidth<768;
  const tall=(el)=>el&&el.getBoundingClientRect().height>=(small?44:30);
+ const wait=(test,name)=>new Promise((resolve,reject)=>{step=name;const end=Date.now()+15000;const poll=()=>{if(test())return setTimeout(resolve,100);if(Date.now()>end)return reject(new Error('Timeout at '+step));setTimeout(poll,100)};poll()});
+ const keeps=()=>[...doc().querySelectorAll('.dw-mail-row-action button')].filter(b=>b.textContent===T.keep&&!b.closest('tr').hidden);
  try {
   await load(()=>frame.src='/mail/index?actor=2201&tenant=1&locale=LOCALE','list');
   const tab=[...doc().querySelectorAll('.dw-mail-views__item')].find(a=>a.textContent.startsWith(T.open));
@@ -280,14 +299,26 @@ script = r'''
   check(doc().querySelector('.dw-alert--success')&&doc().querySelectorAll('.dw-mail-list tbody tr:not(.dw-mail-list__section)').length===8,'Done, one fewer, still the combined list');
   const tidy=[...doc().querySelectorAll('.dw-mail-views__item')].find(a=>a.textContent.startsWith(T.tidy));
   await load(()=>tidy.click(),'tidy');
-  check(doc().querySelectorAll('tbody tr[data-mail-row]').length===44&&!doc().querySelector('[data-mail-tidy-groups]').open&&doc().querySelectorAll('[data-mail-group]').length===4&&!overflow(),'Tidy: every message, the groups on demand');
+  check(doc().querySelectorAll('tbody tr[data-mail-row]').length===45&&!doc().querySelector('[data-mail-tidy-groups]').open&&doc().querySelectorAll('[data-mail-group]').length===5&&!overflow(),'Tidy: every message, the groups on demand');
+  const doubt=doc().querySelector('[data-mail-doubt-reason]');
+  check(doubt&&doubt.textContent.startsWith(T.doubt)&&doc().querySelector('[data-mail-tidy-switch] [aria-current="page"]'),'The one to check with its reason, the switch to the part to check');
   doc().querySelector('[data-mail-tidy-groups] summary').click();
   const show=doc().querySelector('[data-mail-group="GROUP"] a.dw-btn');
   await load(()=>show.click(),'group');
-  const keep=[...doc().querySelectorAll('.dw-mail-row-action button')].filter(b=>b.textContent===T.keep);
+  const keep=keeps();
   check(keep.length===22&&tall(keep[0])&&!overflow(),'Group rows with Behalten');
-  await load(()=>keep[0].click(),'keep');
-  check(doc().querySelector('.dw-alert--success')&&[...doc().querySelectorAll('.dw-mail-row-action button')].filter(b=>b.textContent===T.keep).length===21,'One taken out, still in the group');
+  // Behalten without reloading and without a question: the row leaves, the focus is on the next one, "Behalten. Rückgängig".
+  const kept=keep[0].closest('tr'),next=keep[1].closest('tr');
+  keep[0].click();
+  await wait(()=>[...doc().querySelectorAll('.dw-mail-toast--done button')].some(b=>b.textContent===T.undo),'keep');
+  check(kept.hidden&&next.contains(doc().activeElement)&&doc().querySelector('.dw-mail-toast--done').textContent.startsWith(T.kept)&&keeps().length===21&&!overflow(),'Kept: row gone, focus on the next row, undo offered');
+  [...doc().querySelectorAll('.dw-mail-toast--done button')].find(b=>b.textContent===T.undo).click();
+  await wait(()=>!kept.hidden,'undo');
+  check(keeps().length===22&&kept.contains(doc().activeElement),'Undone: the row is back with the focus');
+  keeps()[0].click();
+  await wait(()=>[...doc().querySelectorAll('.dw-mail-toast--done button')].some(b=>b.textContent===T.undo),'keep again');
+  await load(()=>frame.contentWindow.location.reload(),'reload');
+  check(keeps().length===21,'One taken out, still in the group');
   await load(()=>frame.src='/mail/index?view=open&since=1&actor=2201&tenant=1&locale=LOCALE','since');
   const finish=[...doc().querySelectorAll('button')].find(b=>b.textContent===T.finish);
   await load(()=>finish.click(),'review');
@@ -296,8 +327,8 @@ script = r'''
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
-texts = {'de_DE': {'open': 'Was ist offen?', 'tidy': 'Aufräumen', 'due': 'Überfällig oder heute fällig', 'deadline': '(„morgen“, Mail vom', 'back': 'Zurück zur Liste', 'done': 'Erledigt', 'keep': 'Behalten', 'finish': 'Durchsicht abschließen'},
-         'en_US': {'open': 'What is open?', 'tidy': 'Tidy up', 'due': 'Overdue or due today', 'deadline': '(“morgen”, message of', 'back': 'Back to the list', 'done': 'Done', 'keep': 'Keep', 'finish': 'Finish review'}}
+texts = {'de_DE': {'open': 'Was ist offen?', 'tidy': 'Aufräumen', 'due': 'Überfällig oder heute fällig', 'deadline': '(„morgen“, Mail vom', 'back': 'Zurück zur Liste', 'done': 'Erledigt', 'keep': 'Behalten', 'finish': 'Durchsicht abschließen', 'kept': 'Behalten.', 'undo': 'Rückgängig', 'doubt': 'Zu prüfen: '},
+         'en_US': {'open': 'What is open?', 'tidy': 'Tidy up', 'due': 'Overdue or due today', 'deadline': '(“morgen”, message of', 'back': 'Back to the list', 'done': 'Done', 'keep': 'Keep', 'finish': 'Finish review', 'kept': 'Kept.', 'undo': 'Undo', 'doubt': 'To check: '}}
 shots = work/'screenshots'
 shots.mkdir(exist_ok=True)
 chromium = ['chromium', '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-proxy-server']

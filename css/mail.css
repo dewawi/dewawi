@@ -538,6 +538,15 @@
 .dw-mail-groups { margin-bottom: var(--dw-space-4); }
 .dw-mail-reason--tidy { display: inline-block; margin-right: var(--dw-space-2); vertical-align: middle; }
 .dw-mail-reason__basis { margin-top: var(--dw-space-1); }
+/* A candidate to check: its reason, and its tick as a target of at least 44 px, as it goes along only when ticked by itself. */
+.dw-mail-reason--doubt { color: var(--dw-color-warning-text, var(--dw-color-text)); font-weight: 600; }
+.dw-mail-pick-target { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; cursor: pointer; }
+/* All messages to tidy up, or those to check: two links like the views, the current one marked. */
+.dw-mail-switch { display: flex; flex-wrap: wrap; gap: var(--dw-space-1); margin-bottom: var(--dw-space-3); }
+.dw-mail-switch__item { display: inline-flex; align-items: center; gap: var(--dw-space-1); min-height: 36px; padding: 0 var(--dw-space-2); border: 1px solid var(--dw-color-border); border-radius: var(--dw-radius-sm); background: var(--dw-color-surface); color: inherit; text-decoration: none; }
+.dw-mail-switch__item:hover, .dw-mail-switch__item:focus-visible { border-color: var(--dw-color-border-hover); background: var(--dw-color-surface-hover); }
+.dw-mail-switch__item.is-active { border-color: var(--dw-color-primary); background: var(--dw-color-primary); color: var(--dw-color-surface); }
+@media (max-width: 767px) { .dw-mail-switch__item { min-height: 44px; } }
 @media (max-width: 767px) {
 	/* A row to tidy up stays compact: its date as meta text on one line with its way out. */
 	.dw-mail-list tr:has(.dw-mail-reason--tidy) .dw-mail-list__date { display: flex; align-items: center; justify-content: space-between; gap: var(--dw-space-2); }
