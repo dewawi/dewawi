@@ -1,5 +1,6 @@
 """Documents of records in their masks on a disposable MariaDB and a disposable installation folder: over loopback HTTP
-with the real ACL and CSRF plugins and in headless Chromium (flow.py). Synthetic data only; nothing reaches a network.
+with the real ACL and CSRF plugins and in headless Chromium (flow.py), then the services (the documents sheet of the product
+import: item-documents.php). Synthetic data only; nothing reaches a network.
 DEWAWI_LIBRARY_KEEP=1 keeps the folder (screenshots, logs). --performance [documents folders records own-files issued] times the choice
 of documents on a large synthetic stock instead (performance.php)."""
 from pathlib import Path
@@ -87,6 +88,7 @@ try:
         subprocess.run([sys.executable, str(root/'tests/library/flow.py'), str(work), f'http://127.0.0.1:{port}'] + sys.argv[1:], check=True, env=env)
         subprocess.run(['php', str(root/'tests/library/latest.php')], check=True, env=env)
         subprocess.run(['php', str(root/'tests/library/removal.php')], check=True, env=env)
+        subprocess.run(['php', str(root/'tests/library/item-documents.php')], check=True, env=env)
         subprocess.run(['php', str(root/'tests/library/origin.php'), f'http://127.0.0.1:{port}'], check=True, env=env)
     log = work/'php.log'
     if log.exists() and log.read_text().strip():

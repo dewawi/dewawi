@@ -144,10 +144,27 @@ final class Application_Service_PublicMedia
 	 */
 	public function publish(int $document, string $kind): array
 	{
+		return $this->release($document, null, $kind, function (string $name, string $tmp, array $version, Application_Service_Documents $library) use ($document, $kind): array {
+			$result = $this->store($name, $tmp, $kind, self::FOLDER);
+			$library->log('published', gmdate('Y-m-d H:i:s'), (int)$version['id'], $document);
+			return $result;
+		});
+	}
+
+	/**
+	 * The checks every publication of a document shares (the website folder above, the downloads of an item in
+	 * Application_Service_DocumentList): a manager of this tenant's documents, a version of the document that is not
+	 * withdrawn (null: the one it shows), its bytes checked against the library, a name from the title with the file's
+	 * extension and a type fit for $kind. $publish gets the name, a temporary file with the bytes (removed afterwards),
+	 * the version with its rights and the library, and its result is returned.
+	 * @throws DomainException MEDIA_DOCUMENTS, MEDIA_UNAVAILABLE, MEDIA_STORAGE, MEDIA_TYPE
+	 */
+	public function release(int $document, ?int $versionId, string $kind, callable $publish)
+	{
 		$library = $this->library();
 		if (!$library) throw new DomainException('MEDIA_DOCUMENTS');
 		$entry = $library->entry($document);
-		$version = $entry['version'] ?? null;
+		$version = $versionId === null ? $entry['version'] ?? null : (current(array_filter($entry['all'] ?? [], static fn(array $row) => (int)$row['id'] === $versionId)) ?: null);
 		if (!$version || $version['withdrawn'] !== null) throw new DomainException('MEDIA_UNAVAILABLE');
 		try {
 			$file = $library->file((int)$version['id']);
@@ -160,12 +177,10 @@ final class Application_Service_PublicMedia
 		try {
 			if ($tmp === false || file_put_contents($tmp, $file['content']) !== strlen($file['content'])) throw new DomainException('MEDIA_STORAGE');
 			if (!DEEC_Directory::validStoredUpload($name, $tmp) || !$this->fits($tmp, $kind)) throw new DomainException('MEDIA_TYPE');
-			$result = $this->store($name, $tmp, $kind, self::FOLDER);
+			return $publish($name, $tmp, $version, $library);
 		} finally {
 			if ($tmp !== false && is_file($tmp)) unlink($tmp);
 		}
-		$library->log('published', gmdate('Y-m-d H:i:s'), (int)$version['id'], $document);
-		return $result;
 	}
 
 	// The texts of the websites that may name a public file: page blocks, pages, footers; shop logos lie in header/.

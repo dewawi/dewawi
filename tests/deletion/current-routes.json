@@ -2,7 +2,7 @@
     "counts": {
         "routes": 94,
         "methods": 224,
-        "mutation_candidates": 226,
+        "mutation_candidates": 232,
         "button_candidates": 407
     },
     "families": {

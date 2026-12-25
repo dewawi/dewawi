@@ -23,14 +23,28 @@ final class Application_Service_RecordDocuments
 	{
 	}
 
-	/** The documents of a record the user may see ($action view) or change (upload, delete); null otherwise. */
-	public static function open(string $module, string $controller, $id, string $action = 'view'): ?self
+	/**
+	 * The documents of a record the user may see ($action view) or change (upload, delete); null otherwise. $library: the
+	 * user's library already at hand (Application_Service_Documents::home()), for many records at once.
+	 */
+	public static function open(string $module, string $controller, $id, string $action = 'view', ?Application_Service_Documents $library = null): ?self
 	{
 		if (!in_array($module . '/' . $controller, self::RECORDS, true)) return null;
 		$context = (new Contacts_Model_DbTable_Emailattachment())->getParentContext($id, $module, $controller, $action);
 		$user = Zend_Registry::isRegistered('User') ? Zend_Registry::get('User') : [];
 		if (!$context || empty($user['id'])) return null;
-		return new self(DEEC_Database::adapter(), $module, $controller, (int)$id, $context, Application_Service_Documents::home(), (int)$user['id']);
+		return new self(DEEC_Database::adapter(), $module, $controller, (int)$id, $context, $library ?? Application_Service_Documents::home(), (int)$user['id']);
+	}
+
+	/**
+	 * The same documents of the record, read and written on $db: a caller's connection whose transaction the uses join
+	 * (the product import: its lock of the tenant comes first). The library and its rights stay on their own connection.
+	 */
+	public function through(Zend_Db_Adapter_Abstract $db): self
+	{
+		$copy = clone $this;
+		$copy->db = $db;
+		return $copy;
 	}
 
 	/** The library of the user's tenant, null where the user has none here (no role, or another tenant selected). */
@@ -206,6 +220,31 @@ final class Application_Service_RecordDocuments
 	}
 
 	/**
+	 * Uses one document of the library the user reads at the record as attach() does, showing $version (one of its
+	 * versions the user reads that is not withdrawn) or with null always the newest; an existing use of it gets that
+	 * choice. A document the user does not read and an unknown version are not found, alike.
+	 * @return string added, changed or present
+	 * @throws RuntimeException DOCSTORE_DENIED (403), DOCSTORE_NOT_FOUND (404)
+	 */
+	public function fix(int $document, ?int $version): string
+	{
+		$library = $this->library();
+		if (!$library || !$this->may('upload')) throw new RuntimeException('DOCSTORE_DENIED', 403);
+		$live = array_map(static fn(array $row) => (int)$row['id'], array_filter($library->entry($document)['all'] ?? [], static fn(array $row) => $row['rights']['read'] && $row['withdrawn'] === null));
+		if (!$live || $version !== null && !in_array($version, $live, true)) throw new RuntimeException('DOCSTORE_NOT_FOUND', 404);
+		$use = $this->db->fetchRow('SELECT id, versionid FROM libraryuse WHERE clientid = ? AND documentid = ? AND recordclientid = ? AND record = ? AND recordid = ? FOR UPDATE',
+			[$library->clientId(), $document, $this->owner(), $this->record(), $this->recordId]);
+		if ($use) {
+			if (($use['versionid'] === null ? null : (int)$use['versionid']) === $version) return 'present';
+			$this->db->update('libraryuse', ['versionid' => $version], ['id = ?' => (int)$use['id'], 'clientid = ?' => $library->clientId()]);
+			return 'changed';
+		}
+		$this->db->insert('libraryuse', ['clientid' => $library->clientId(), 'documentid' => $document, 'versionid' => $version, 'recordclientid' => $this->owner(), 'record' => $this->record(),
+			'recordid' => $this->recordId, 'created' => gmdate('Y-m-d H:i:s'), 'createdby' => $this->userId]);
+		return 'added';
+	}
+
+	/**
 	 * The name an own file gets from its path in a chosen folder (as Application_Service_Documents::relative() takes it,
 	 * or a plain file name): the file name, and as title the folders and the name without extension ("Pläne / Ansicht A").
 	 * A file is the same own file of the record when both are the same. Null for paths that are not acceptable.
@@ -345,7 +384,9 @@ final class Application_Service_RecordDocuments
 		if (!$this->removable($use)) throw new RuntimeException('DOCSTORE_DENIED', 403);
 		$client = (int)$use['clientid'];
 		$now = gmdate('Y-m-d H:i:s');
-		$this->db->beginTransaction();
+		// Within a caller's transaction (through()) the removal is part of it.
+		$own = !$this->db->getConnection()->inTransaction();
+		if ($own) $this->db->beginTransaction();
 		try {
 			if ($use['own'] !== null) {
 				$this->db->query('UPDATE libraryversion SET withdrawn = ?, revision = revision + 1, modified = ?, modifiedby = ? WHERE clientid = ? AND knowledgeid = ? AND withdrawn IS NULL',
@@ -356,10 +397,10 @@ final class Application_Service_RecordDocuments
 				$this->db->insert('librarylog', ['clientid' => $client, 'knowledgeid' => (int)$use['documentid'], 'action' => 'unlinked', 'actor' => $this->userId, 'created' => $now]);
 			}
 			$this->db->delete('libraryuse', ['id = ?' => $useId, 'clientid = ?' => $client]);
-			$this->db->commit();
+			if ($own) $this->db->commit();
 			return $use['own'] !== null ? 'withdrawn' : 'removed';
 		} catch (Throwable $exception) {
-			if ($this->db->getConnection()->inTransaction()) $this->db->rollBack();
+			if ($own && $this->db->getConnection()->inTransaction()) $this->db->rollBack();
 			throw $exception;
 		}
 	}
