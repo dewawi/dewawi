@@ -4438,6 +4438,8 @@
                 "series",
                 "category",
                 "shopcategory",
+                "variantof",
+                "slug",
                 "image{n}url",
                 "image{n}title",
                 "image{n}ordering",

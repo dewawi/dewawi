@@ -242,6 +242,14 @@ class Items_Service_ProductExport
 			foreach($this->adapter->fetchAll('SELECT parentid, type, url, title, ordering FROM media WHERE clientid = ? AND module = ? AND controller = ? AND deleted = 0 AND type IN (?, ?) AND parentid IN ('.$in.') ORDER BY parentid, ordering, id', [$this->clientId, 'items', 'item', 'image', 'download']) as $file) {
 				$media[$file['parentid']][$file['type'] === 'image' ? 'image' : 'media'][] = $file;
 			}
+			// Values the import only reads: the SKU of a variant's parent, the address of the item on its website (the first
+			// slug, as the shop takes it) and the title of its shipping class there. A parent, slug or class of another
+			// tenant or website, or a removed one, leaves the cell empty.
+			$read = [];
+			if(in_array('variantof', $columns, true)) $read['variantof'] = $this->adapter->fetchPairs('SELECT i.id, p.sku FROM item i JOIN item p ON p.id = i.parentid AND p.clientid = i.clientid AND p.deleted = 0 WHERE i.clientid = ? AND i.id IN ('.$in.')', [$this->clientId]);
+			if(in_array('slug', $columns, true)) foreach($this->adapter->fetchAll("SELECT s.entityid, s.slug FROM slug s JOIN item i ON i.id = s.entityid AND i.clientid = s.clientid AND i.shopid = s.shopid WHERE s.clientid = ? AND s.module = 'shops' AND s.controller = 'item' AND s.deleted = 0 AND i.shopid > 0 AND s.entityid IN (".$in.') ORDER BY s.id', [$this->clientId]) as $slug) $read['slug'][$slug['entityid']] ??= $slug['slug'];
+			if(in_array('shippingclass', $columns, true)) $read['shippingclass'] = $this->adapter->fetchPairs('SELECT i.id, c.title FROM item i JOIN shopitemshipping a ON a.itemid = i.id AND a.clientid = i.clientid AND a.shopid = i.shopid AND a.deleted = 0'
+				.' JOIN shopshippingclass c ON c.id = a.classid AND c.clientid = a.clientid AND c.shopid = a.shopid AND c.deleted = 0 WHERE i.clientid = ? AND i.shopid > 0 AND i.id IN ('.$in.')', [$this->clientId]);
 			foreach($ids as $id) {
 				if(!isset($items[$id])) continue;
 				$item = $items[$id];
@@ -249,6 +257,7 @@ class Items_Service_ProductExport
 				foreach($columns as $column) {
 					if(preg_match('/^(image|media)(\d+)(url|title|ordering)$/D', $column, $match)) $row[] = $media[$id][$match[1]][$match[2] - 1][$match[3]] ?? null;
 					elseif(is_array($plan['references'][$column] ?? null)) $row[] = $plan['references'][$column][(int)$item[Items_Service_ProductProfiles::ALIASES[$column]]] ?? null;
+					elseif(isset($read[$column])) $row[] = $read[$column][$id] ?? null;
 					else $row[] = $item[$column] ?? null;
 				}
 				yield $id => $row;

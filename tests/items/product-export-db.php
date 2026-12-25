@@ -214,7 +214,7 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 // data, notes, price rules or internal working fields, names instead of IDs (the items of this test have one image and
 // no downloads).
 $aiColumns = [
-	'items' => ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'specialpricefrom', 'specialpriceuntil', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'image1url', 'image1title', 'image1ordering'],
+	'items' => ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'specialpricefrom', 'specialpriceuntil', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'variantof', 'slug', 'image1url', 'image1title', 'image1ordering'],
 	'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'],
 	'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 	'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil'],
@@ -339,6 +339,47 @@ checkImport(in_array('catid', $plan['sheets']['items'], true) && !in_array('cate
 	&& $summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'AI export with an ambiguous category did not import unchanged: '.json_encode([$plan['sheets']['items'], $summary]));
 $adapter->delete('category', ['id = ?' => $duplicate]);
 $adapter->update('item', ['seriesid' => null], ['clientid = ?' => $tenant, 'sku = ?' => 'DEMO-1000']);
+
+// Columns the import only reads: the parent of a variant, the address of an item on its website and its shipping class.
+// A removed slug and one of another tenant stay out.
+// Full has all three, general the parent, AI the parent and the address; each file imports without a write or a notice.
+$adapter->insert('shop', ['clientid' => $tenant]);
+$shop = (int)$adapter->lastInsertId();
+$shopItem = (int)$adapter->fetchOne("SELECT id FROM item WHERE clientid = ? AND sku = 'DEMO-1001'", [$tenant]);
+$shopBefore = $adapter->fetchRow('SELECT shopid, shopcatid, shopenabled FROM item WHERE id = ?', [$shopItem]);
+$adapter->insert('category', ['parentid' => 0, 'shopid' => $shop, 'type' => 'shop', 'title' => 'Shop DEMO', 'activated' => 1, 'clientid' => $tenant]);
+$shopCategory = (int)$adapter->lastInsertId();
+$adapter->update('item', ['shopid' => $shop, 'shopcatid' => $shopCategory, 'shopenabled' => 1], ['clientid = ?' => $tenant, 'sku = ?' => 'DEMO-1001']);
+$slugs = [];
+foreach([[$tenant, 'entfernt', 1], [$excelTenant + 100, 'mandant-b', 0], [$tenant, 'kaltwassersatz-demo-1001', 0]] as [$client, $slug, $deleted]) {
+	$adapter->insert('slug', ['parentid' => $shopCategory, 'shopid' => $shop, 'module' => 'shops', 'controller' => 'item', 'entityid' => $shopItem, 'slug' => $slug, 'clientid' => $client, 'deleted' => $deleted]);
+	$slugs[] = (int)$adapter->lastInsertId();
+}
+$adapter->insert('shopshippingclass', ['title' => 'Spedition', 'active' => 1, 'clientid' => $tenant, 'shopid' => $shop]);
+$adapter->insert('shopitemshipping', ['itemid' => $shopItem, 'classid' => (int)$adapter->lastInsertId(), 'clientid' => $tenant, 'shopid' => $shop, 'active' => 1]);
+$readOnly = ['variantof' => '000123', 'slug' => 'kaltwassersatz-demo-1001', 'shippingclass' => 'Spedition'];
+foreach(['full' => ['variantof', 'slug', 'shippingclass'], 'general' => ['variantof'], 'ai' => ['variantof', 'slug']] as $profile => $expected) {
+	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
+	$rows = array_column(exportWorkbook($path)['items']['rows'], null, 'sku');
+	$values = static fn(string $sku) => array_intersect_key($rows[$sku], $readOnly);
+	$state = roundtripState($tenant); $writes = $adapter->writes;
+	Zend_Registry::set('Client', ['id' => $tenant]);
+	try {
+		$parser = new Items_Service_ExcelImport();
+		$book = $parser->read($path, 'xlsx', [], [Items_Service_WorkbookImport::class, 'known']);
+		$notices = array_column((new Items_Service_WorkbookImport())->process($book, $parser->mapping($book))['notices']['notices'], 'field');
+	} finally { Zend_Registry::set('Client', ['id' => 7]); }
+	$summary = exportImport($tenant, $path);
+	checkImport(array_values(array_intersect($plan['sheets']['items'], array_keys($readOnly))) === $expected && $values('000123-V') === ['variantof' => '000123'] && $values('000123') === [] && $values('DEMO-1000') === []
+		&& $values('DEMO-1001') === array_intersect_key($readOnly, array_flip(array_diff($expected, ['variantof']))), $profile.' read-only item columns wrong: '.json_encode([$plan['sheets']['items'], $values('000123-V'), $values('DEMO-1001')]));
+	checkImport(!in_array('variantof', $notices, true) && $summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, $profile.' export with read-only columns did not import unchanged: '.json_encode([$notices, $summary]));
+}
+$adapter->delete('slug', ['id IN (?)' => $slugs]);
+$adapter->delete('shopitemshipping', ['itemid = ?' => $shopItem]);
+$adapter->delete('shopshippingclass', ['shopid = ?' => $shop]);
+$adapter->update('item', $shopBefore, ['id = ?' => $shopItem]);
+$adapter->delete('category', ['id = ?' => $shopCategory]);
+$adapter->delete('shop', ['id = ?' => $shop]);
 
 // Scope: a category with its subcategories; another tenant's, another type's or an unknown category is refused.
 $parent = (int)$adapter->fetchOne("SELECT id FROM category WHERE clientid = ? AND title = 'Kältetechnik'", [$tenant]);

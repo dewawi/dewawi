@@ -287,7 +287,8 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Tags | `tag`, `tagentity` | – | DB-Export, Liste (Titel) | nur Export | |
 | Shopfreigabe | `item.shopenabled` | ja, nur mit gültiger Zuordnung | DB-Export | vollständig | öffentliche Sichtbarkeit zusätzlich nur aktiv/auslaufend |
 | Archivseite | `item.archivepublic` | ab 1.3.1: ja, `0`/`1` | Profil *Vollständig*, DB-Export | vollständig | nur ausgelaufene/archivierte Artikel mit Shopfreigabe; Vorschau nennt jede Änderung der Sichtbarkeit |
-| Slug | `slug` (je Website, Elternteil = Shopkategorie) | beim ersten Shopbezug aus der SKU angelegt, vorhandener bleibt; nicht setzbar | DB-Export (roh) | teilweise | Weiterleitungen (`slugredirect`) nicht exportiert |
+| Slug | `slug` (je Website, Elternteil = Shopkategorie) | beim ersten Shopbezug aus der SKU angelegt, vorhandener bleibt; nicht setzbar | Spalte `slug` (nur lesbar) in *Vollständig* und *KI*, DB-Export (roh) | teilweise | Weiterleitungen (`slugredirect`) nicht exportiert |
+| Versandklasse | `shopitemshipping` → `shopshippingclass.title` | – (Artikelreiter *Versand*) | Spalte `shippingclass` (nur lesbar) in *Vollständig*, DB-Export | nur Export | Pakete je Einheit und getrennter Versand nicht exportiert |
 | Marktplätze (eBay) | `ebaylisting` | eBay-Spalten (`ebayuserid`, `ebaycategory1/2`, `ebaystorecategory1/2`) | DB-Export | teilweise | |
 | Feed | abgeleitet: `sku`, `title`, `description`, Link, erstes Bild, `price` | – | Feed `/products-<lang>.xml` (nur mit Bild und Shopkategorie) | nur Export | kein Datenaustauschformat |
 
@@ -315,7 +316,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Prüf- und Betriebsbedingungen generischer Attribute, Kennwerte nach Norm (COP/SCOP, Schall) | – | – | – | nicht implementiert | |
 | Optionen, Zubehör, Optionsgruppen | `itemopt`, `itemoptset` | CSV/Excel mit `parentsku`, `set`; Regeln `deliverymode … requires` | DB-Export | teilweise | wie Attribute |
 | Optionspreise | `itemopt.price` | ja; Preiszustände inklusive/auf Anfrage/nicht verfügbar | DB-Export | teilweise | |
-| Varianten | `item.parentid`, `itemvariantopt` | – | `parentid` im DB-Export, `itemvariantopt` nicht | nicht implementiert | |
+| Varianten | `item.parentid`, `itemvariantopt` | – (Prüfspalte `variantof`: Hinweis bei Abweichung) | `variantof` (Artikelnummer des Elternartikels) in *Vollständig*, *Allgemein* und *KI*; `parentid` im DB-Export, `itemvariantopt` nicht | teilweise | Varianten nur auf der Artikelseite anlegen oder lösen |
 | Kompatibilität, Ersatzteile, Empfehlungen | nur `itemopt.recommended`/Regeln | Regeln ja | DB-Export | teilweise | keine Artikelbeziehungen |
 
 #### Medien
@@ -491,6 +492,10 @@ Arbeitsmappe mit Artikel und Spalte in der Meldung (CSV hat diese Grenze nicht).
 Die Arbeitsmappe schreibt `Items_Service_ProductWorkbook` zeilenweise statt PhpSpreadsheet, das für die 400.000 Zellen
 des Imports rund 330 MB statt der üblichen 128 MB bräuchte (AGENTS.md: keine parallele Implementierung ohne
 nachgewiesenen Bedarf); gelesen wird sie weiter mit PhpSpreadsheet.
+
+Das Artikelblatt nennt zusätzlich nur lesbar den Elternartikel einer Variante (`variantof`), die Adresse des Artikels
+auf seiner Website (`slug`, nicht in *Allgemein*) und seine Versandklasse (`shippingclass`, nur *Vollständig*). Der
+Import ändert daran nichts.
 
 Grenzen: Die Variantenzuordnung ist keine Importspalte, in einem anderen Mandanten wird eine Variante ein eigener
 Artikel. eBay-Angebote werden nicht exportiert.

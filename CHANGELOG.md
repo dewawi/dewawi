@@ -50,6 +50,10 @@ ersten Migration eröffnet.
   sowie die reinen Exportspalten `slug` (Shop-Adresse) und `shippingclass` (Versandklasse). Der Import ändert damit
   nichts: Weicht `variantof` vom gespeicherten Elternartikel ab, nennt die Vorschau die Zeilen; Varianten werden
   weiter nur auf der Artikelseite angelegt oder gelöst ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
+- Produktdaten-Export: Das Artikelblatt enthält die Artikelnummer des Elternartikels einer Variante (`variantof`), die
+  Adresse des Artikels auf seiner Website (`slug`) und seine Versandklasse (`shippingclass`). *Allgemein* nennt nur den
+  Elternartikel, *KI* auch die Adresse, die Versandklasse steht nur in *Vollständig*. Unverändert wieder eingelesen
+  ändert die Datei nichts ([docs/product-data/README.md](docs/product-data/README.md#export)).
 - Produktdaten-Import: Für Attribute und Optionen bietet die Vorschau *Ersetzen, auch leere Listen* an. Damit leert
   der Import die Liste jedes vorhandenen Artikels der Datei, der auf dem Blatt keine Zeile hat; die Vorschau nennt
   Anzahl und Artikelnummern vorher. Ohne diese Wahl bleiben solche Listen wie bisher unverändert
