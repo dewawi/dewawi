@@ -93,10 +93,9 @@ class Items_Service_ItemRelation
 	public function add(int $itemId, int $relatedId, string $type, string $validFrom = '', string $validUntil = '', string $note = ''): int
 	{
 		$this->requirePermission('edit');
-		if(!in_array($type, self::TYPES, true) || $itemId <= 0 || $relatedId <= 0) throw new InvalidArgumentException('ITEMS_RELATION_INVALID');
+		if($itemId <= 0 || $relatedId <= 0) throw new InvalidArgumentException('ITEMS_RELATION_INVALID');
 		if($itemId === $relatedId) throw new DomainException('ITEMS_RELATION_SELF');
-		[$from, $until] = self::period($validFrom, $validUntil);
-		$note = self::note($note);
+		['from' => $from, 'until' => $until, 'note' => $note] = self::validate($type, $validFrom, $validUntil, $note);
 		return $this->transaction(function() use($itemId, $relatedId, $type, $from, $until, $note) {
 			$items = $this->lockItems([$itemId, $relatedId]);
 			if($type === 'successor') $this->checkSuccessor($items[$itemId], $items[$relatedId]);
@@ -117,6 +116,39 @@ class Items_Service_ItemRelation
 			}
 			return $id;
 		});
+	}
+
+	// The checked values of a relation as add() stores them, without reading or writing: for an import preview, which
+	// reports the same refusals as row errors before anything is written.
+	public static function validate(string $type, string $validFrom, string $validUntil, string $note): array
+	{
+		if(!in_array($type, self::TYPES, true)) throw new InvalidArgumentException('ITEMS_RELATION_INVALID');
+		[$from, $until] = self::period($validFrom, $validUntil);
+		return ['from' => $from, 'until' => $until, 'note' => self::note($note)];
+	}
+
+	// The planned successor pairs [[itemId, successorId], ...] (keys kept) that a variant link or a circle would refuse,
+	// checked against the stored successors and all planned pairs together, without writing. Items new in the planned
+	// data may have negative placeholder ids: they have no parent and no stored relations.
+	public function successorConflicts(array $pairs): array
+	{
+		$this->requirePermission('view');
+		$planned = [];
+		$ids = [];
+		foreach($pairs as [$itemId, $successorId]) {
+			$planned[(int)$itemId][] = (int)$successorId;
+			array_push($ids, (int)$itemId, (int)$successorId);
+		}
+		$ids = array_values(array_unique(array_filter($ids, static fn($id) => $id > 0)));
+		$parents = $ids ? array_map('intval', $this->db->fetchPairs($this->db->select()->from('item', ['id', 'parentid'])->where('id IN (?)', $ids)
+			->where('clientid = ?', $this->clientId())->where('deleted = 0'))) : [];
+		$conflicts = [];
+		foreach($pairs as $key => [$itemId, $successorId]) {
+			[$itemId, $successorId] = [(int)$itemId, (int)$successorId];
+			if(($parents[$successorId] ?? 0) === $itemId || ($parents[$itemId] ?? 0) === $successorId) $conflicts[$key] = 'ITEMS_RELATION_VARIANT';
+			elseif($this->reaches($successorId, $itemId, $planned)) $conflicts[$key] = 'ITEMS_RELATION_CIRCLE';
+		}
+		return $conflicts;
 	}
 
 	// Changes the period, note and order of a relation. A changed period withdraws a confirmation, since it was given for
@@ -200,13 +232,22 @@ class Items_Service_ItemRelation
 		$itemId = (int)$item['id'];
 		$successorId = (int)$successor['id'];
 		if((int)$successor['parentid'] === $itemId || (int)$item['parentid'] === $successorId) throw new DomainException('ITEMS_RELATION_VARIANT');
+		if($this->reaches($successorId, $itemId)) throw new DomainException('ITEMS_RELATION_CIRCLE');
+	}
+
+	// Whether the successor chain from $from, stored or in $planned (itemId => successor ids), arrives at $to.
+	private function reaches(int $from, int $to, array $planned = []): bool
+	{
 		$seen = [];
-		for($next = [$successorId]; $next; $next = array_diff($found, $seen)) {
-			if(in_array($itemId, $next, true)) throw new DomainException('ITEMS_RELATION_CIRCLE');
+		for($next = [$from]; $next; $next = array_values(array_diff(array_unique($found), $seen))) {
+			if(in_array($to, $next, true)) return true;
 			$seen = array_merge($seen, $next);
-			$found = array_map('intval', $this->db->fetchCol($this->db->select()->from('itemrelation', ['relateditemid'])->where('clientid = ?', $this->clientId())
-				->where('deleted = 0')->where('type = ?', 'successor')->where('itemid IN (?)', $next)));
+			$found = array_merge([], ...array_map(static fn($id) => $planned[$id] ?? [], $next));
+			$stored = array_filter($next, static fn($id) => $id > 0);
+			if($stored) $found = array_merge($found, array_map('intval', $this->db->fetchCol($this->db->select()->from('itemrelation', ['relateditemid'])
+				->where('clientid = ?', $this->clientId())->where('deleted = 0')->where('type = ?', 'successor')->where('itemid IN (?)', $stored))));
 		}
+		return false;
 	}
 
 	// Locking the tenant's row first serialises relation writes under any isolation level, so two at once cannot close a
@@ -260,7 +301,7 @@ class Items_Service_ItemRelation
 
 	private function requireRegistryClient(): void
 	{
-		if($this->explicitClient !== null) throw new LogicException('An item relation reader for a given tenant only reads confirmed successors');
+		if($this->explicitClient !== null) throw new LogicException('An item relation reader for a given tenant only reads related ids');
 	}
 
 	private function userId(): int

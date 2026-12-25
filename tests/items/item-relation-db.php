@@ -166,12 +166,12 @@ check($site->confirmedSuccessors(1) === $relations->confirmedSuccessors(1) && $s
 check((new Items_Service_ItemRelation(8))->confirmedSuccessors(6) === [16] && (new Items_Service_ItemRelation(8))->confirmedSuccessors(1) === [], 'The website reader of the other tenant');
 foreach(['add' => fn() => $site->add(4, 3, 'alternative'), 'confirm' => fn() => $site->confirm($second, true), 'remove' => fn() => $site->remove($second), 'forItem' => fn() => $site->forItem(1),
 	'predecessors' => fn() => $site->predecessors(2), 'itemOf' => fn() => $site->itemOf($second)] as $method => $call) {
-	check(refused($call, LogicException::class, 'An item relation reader for a given tenant only reads confirmed successors'), "The website reader allows $method");
+	check(refused($call, LogicException::class, 'An item relation reader for a given tenant only reads related ids'), "The website reader allows $method");
 }
 [$client, $user] = $registered;
 Zend_Registry::set('Client', $client);
 Zend_Registry::set('User', $user);
-check(refused(fn() => (new Items_Service_ItemRelation(8))->remove($foreign), LogicException::class, 'An item relation reader for a given tenant only reads confirmed successors') && $adapter->fetchOne('SELECT deleted FROM itemrelation WHERE id = ?', $foreign) === '0', 'A foreign tenant reader removed a relation');
+check(refused(fn() => (new Items_Service_ItemRelation(8))->remove($foreign), LogicException::class, 'An item relation reader for a given tenant only reads related ids') && $adapter->fetchOne('SELECT deleted FROM itemrelation WHERE id = ?', $foreign) === '0', 'A foreign tenant reader removed a relation');
 
 // A child tenant works on the relations of the tenant that owns the items.
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 3, 'modules' => ['items' => 7]]);
@@ -212,7 +212,7 @@ check(refused(fn() => $relations->update($compatible, $tomorrow, $today, '', 0),
 	&& refused(fn() => $relations->update($compatible, '', '', '', -1), InvalidArgumentException::class, 'ITEMS_RELATION_INVALID')
 	&& refused(fn() => $relations->update($compatible, '', '', str_repeat('x', 256), 0), DomainException::class, 'ITEMS_RELATION_NOTE_LONG')
 	&& refused(fn() => $relations->update(999999, '', '', '', 0), DomainException::class, 'ITEMS_RELATION_NOT_FOUND')
-	&& refused(fn() => (new Items_Service_ItemRelation(7))->update($compatible, '', '', '', 0), LogicException::class, 'An item relation reader for a given tenant only reads confirmed successors')
+	&& refused(fn() => (new Items_Service_ItemRelation(7))->update($compatible, '', '', '', 0), LogicException::class, 'An item relation reader for a given tenant only reads related ids')
 	&& $state($compatible) == $before, 'An invalid update changed the relation');
 $adapter->update('permission', ['items' => json_encode(['item' => ['view']])], ['userid = ?' => 42]);
 check(refused(fn() => $relations->update($compatible, '', '', '', 0), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED') && $state($compatible) == $before, 'Updated without the edit permission');
@@ -232,5 +232,25 @@ check(refused(fn() => $relations->add(3, 4, 'alternative'), DomainException::cla
 $relations->update($alternative, '', '', 'Import', 2);
 $adapter->commit();
 check($count('alternative') === 1 && $state($alternative)['note'] === 'Import', 'The caller\'s commit lost a relation');
+
+// The read-only preview check: validate() gives the stored values or the same refusals as add(); successorConflicts()
+// names the planned successor pairs a variant link or a circle would refuse, with the stored chain and placeholders for
+// new items, and writes nothing.
+check(Items_Service_ItemRelation::validate('similar', '01.02.2027', '', '  Hinweis ') === ['from' => '2027-02-01', 'until' => null, 'note' => 'Hinweis'], 'Validated values');
+check(refused(fn() => Items_Service_ItemRelation::validate('recommended', '', '', ''), InvalidArgumentException::class, 'ITEMS_RELATION_INVALID')
+	&& refused(fn() => Items_Service_ItemRelation::validate('successor', $tomorrow, $today, ''), DomainException::class, 'ITEMS_RELATION_PERIOD')
+	&& refused(fn() => Items_Service_ItemRelation::validate('successor', '31.02.2027', '', ''), DomainException::class, 'ITEMS_RELATION_DATE_INVALID'), 'Validation accepted invalid values');
+foreach([10, 11, 12] as $id) $item($id);
+$item(13, 'active', 10);
+$relations->add(10, 11, 'successor');
+$removed = $relations->add(12, 10, 'successor');
+$relations->remove($removed);
+$before = $rows();
+check($relations->successorConflicts(['a' => [11, 10], 'b' => [10, 13], 'c' => [11, 12], 'd' => [13, 10]]) === ['a' => 'ITEMS_RELATION_CIRCLE', 'b' => 'ITEMS_RELATION_VARIANT', 'd' => 'ITEMS_RELATION_VARIANT'],
+	'Conflicts with the stored chain: ' . json_encode($relations->successorConflicts(['a' => [11, 10], 'b' => [10, 13], 'c' => [11, 12], 'd' => [13, 10]])));
+check($relations->successorConflicts([[11, 12], [12, -1], [-1, 10]]) === [0 => 'ITEMS_RELATION_CIRCLE', 1 => 'ITEMS_RELATION_CIRCLE', 2 => 'ITEMS_RELATION_CIRCLE'], 'A circle through planned rows and a new item was not found');
+check($relations->successorConflicts([[11, 12], [12, -1], [-1, -2], [6, 10]]) === [] && $relations->successorConflicts([]) === [], 'Planned rows without a circle conflict');
+check($rows() === $before, 'The preview check wrote');
+check(refused(fn() => (new Items_Service_ItemRelation(7))->successorConflicts([[11, 10]]), LogicException::class, 'An item relation reader for a given tenant only reads related ids'), 'A website reader checked planned successors');
 
 echo "PASS item-relation-db ({$checks} checks)\n";
