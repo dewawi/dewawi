@@ -268,7 +268,7 @@
 	'ITEMS_IMPORT_REASON_relation_duplicate' => 'The same relation (item, type and related item) is in the file more than once. Remove the duplicate row.',
 	'ITEMS_IMPORT_REASON_relation_circle' => 'This successor would close a circle with the stored successors or other successors in the file. Check the successor chain.',
 	'ITEMS_IMPORT_REASON_relation_variant' => 'A successor cannot be a variant of the item, nor the item it is a variant of.',
-	'ITEMS_EXCEL_RELATION_APPROVAL' => '%1$d row(s) in %2$s, row(s) %3$s, state a confirmation other than the one that applies after the import. The import never confirms: new relations and relations with a changed period are unconfirmed. Confirm them on the item page.',
+	'ITEMS_EXCEL_RELATION_APPROVAL' => '%2$s, row(s) %3$s: the value in the approved column is not imported. New relations and relations with a changed period stay unconfirmed; confirm them on the item page.',
 	'ITEMS_IMPORT_CONTEXT_function' => 'Function',
 	'ITEMS_IMPORT_CONTEXT_placeholder' => 'Placeholder',
 	'ITEMS_IMPORT_CONTEXT_option' => 'Option',

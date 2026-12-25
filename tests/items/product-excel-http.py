@@ -302,7 +302,7 @@ def run(socket_path):
         markup = html.unescape(result['html'])
         reviewed = result['preview']
         assert [reviewed[k] for k in ('relations', 'relationLists', 'createdRelations', 'unchangedRelations')] == [2, 1, 2, 0], reviewed
-        assert 'id="sheet-relation"' in markup and 'name="modes[relations]" value="replace">' in markup and 'Neue Beziehungen (unbestätigt)' in markup and '1 Zeile(n) in Beziehungen, Zeile(n) 3, nennen eine andere Bestätigung' in markup and 'ITEMS_' not in markup, markup
+        assert 'id="sheet-relation"' in markup and 'name="modes[relations]" value="replace">' in markup and 'Neue Beziehungen (unbestätigt)' in markup and 'Beziehungen, Zeile(n) 3: Die Angabe in der Spalte approved wird nicht übernommen.' in markup and 'ITEMS_' not in markup, markup
         result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation']})
         assert result['workbookResult'] == reviewed and not result['error'], result
         result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'relations.xlsx', (work / 'http-relations.xlsx').read_bytes())])

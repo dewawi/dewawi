@@ -269,7 +269,7 @@
 	'ITEMS_IMPORT_REASON_relation_duplicate' => 'Dieselbe Beziehung (Artikel, Typ und Bezugsartikel) steht mehrfach in der Datei. Entfernen Sie die doppelte Zeile.',
 	'ITEMS_IMPORT_REASON_relation_circle' => 'Dieser Nachfolger würde mit den gespeicherten oder anderen Nachfolgern der Datei einen Kreis bilden. Prüfen Sie die Nachfolgerkette.',
 	'ITEMS_IMPORT_REASON_relation_variant' => 'Ein Nachfolger kann keine Variante des Artikels sein und auch nicht der Artikel, dessen Variante er ist.',
-	'ITEMS_EXCEL_RELATION_APPROVAL' => '%1$d Zeile(n) in %2$s, Zeile(n) %3$s, nennen eine andere Bestätigung, als nach dem Import gilt. Der Import bestätigt nie: Neue Beziehungen und solche mit geändertem Zeitraum sind unbestätigt. Bestätigt wird auf der Artikelseite.',
+	'ITEMS_EXCEL_RELATION_APPROVAL' => '%2$s, Zeile(n) %3$s: Die Angabe in der Spalte approved wird nicht übernommen. Neue Beziehungen und solche mit geändertem Zeitraum bleiben unbestätigt; bestätigen Sie sie auf der Artikelseite.',
 	'ITEMS_IMPORT_CONTEXT_function' => 'Funktion',
 	'ITEMS_IMPORT_CONTEXT_placeholder' => 'Platzhalter',
 	'ITEMS_IMPORT_CONTEXT_option' => 'Option',
