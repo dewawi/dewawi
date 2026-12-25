@@ -143,6 +143,11 @@ class Items_Model_List_Items extends DEEC_List
 		$value = fn(string $field) => $this->getFieldValue($item, $field);
 		$amount = fn(string $field): string => $this->renderCurrencyValue($value($field), (string)$value('currency'));
 		switch ($rule) {
+			case 'S2':
+				$numbers = [];
+				if (in_array('S2g', $flags, true)) $numbers[] = $this->translate('ITEMS_CHECK_REASON_GTIN', [(string)$value('gtin')]);
+				if (in_array('S2m', $flags, true)) $numbers[] = $this->translate('ITEMS_CHECK_REASON_MANUFACTURERGTIN', [(string)$value('manufacturergtin')]);
+				return $this->translate('ITEMS_CHECK_REASON_S2', [implode(', ', $numbers)]);
 			case 'S3':
 				$numbers = [];
 				if (in_array('S3g', $flags, true)) $numbers[] = $this->translate('ITEMS_CHECK_REASON_GTIN', [(string)$value('gtin')]);

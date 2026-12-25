@@ -245,7 +245,9 @@ try:
     verify(listed(page) == [ids["CHK-2"]] and reasons(page) == ["Gewicht fehlt"], f"The weight check lists {listed(page)} with {reasons(page)}")
     verify('<details class="dw-item-checks" data-item-checks open>' in page and re.search(r'data-item-check="P1" aria-current="true"', page) and 'data-item-check="0"' in page, "The open counts do not mark the rule")
     page = request("/items/item/index?check=S3")
-    verify(listed(page) == [ids["CHK-5"], ids["CHK-6"]] and reasons(page) == ["Mehrfach vergeben: GTIN <b>4</b>"] * 2 and "<b>4</b>" not in page and "&lt;b&gt;4&lt;/b&gt;" in page, f"The duplicate reason is not escaped: {reasons(page)}")
+    verify(listed(page) == [ids["CHK-5"], ids["CHK-6"]] and reasons(page) == ["Mehrfach vergeben: GTIN <b>4</b> +1: Ungültig: GTIN <b>4</b>"] * 2 and "<b>4</b>" not in page and "&lt;b&gt;4&lt;/b&gt;" in page, f"The duplicate reason is not escaped: {reasons(page)}")
+    page = request("/items/item/index?check=S2")
+    verify(listed(page) == [ids["CHK-5"], ids["CHK-6"]] and "</span> Ungültige GTIN <strong>2</strong></button>" in page and "<b>4</b>" not in page, f"The GTIN check lists {listed(page)} with {reasons(page)}")
     # Several hints: the first by severity, the others counted and named for the tooltip and screen readers.
     page = request(f"/items/item/index?check=any&keyword=CHK-4")
     verify(reasons(page) == ["Keine Kategorie +1: Sonderpreis 120,00 € ≥ Preis 100,00 €"] and 'title="Sonderpreis 120,00 € ≥ Preis 100,00 €"' in page.replace("\xa0", " "), f"Several reasons: {reasons(page)}")
@@ -294,7 +296,7 @@ try:
                 return {rules: rules.length, low: Math.min(...rules.map(r => r.getBoundingClientRect().height)), overflow: document.documentElement.scrollWidth - innerWidth,
                     raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText), errors: window.dwTestErrors,
                     label: !!document.querySelector('[name=check]').labels.length || !!document.querySelector('[name=check]').getAttribute('aria-label')};""")
-            verify(opened["rules"] == 6 and opened["low"] >= (44 if width == 390 else 30) and opened["overflow"] <= 1 and not opened["raw"] and not opened["errors"] and opened["label"], f"The counts at {width}px: {opened}")
+            verify(opened["rules"] == 7 and opened["low"] >= (44 if width == 390 else 30) and opened["overflow"] <= 1 and not opened["raw"] and not opened["errors"] and opened["label"], f"The counts at {width}px: {opened}")
             if shots:
                 shots.mkdir(parents=True, exist_ok=True)
                 driver.execute("document.querySelector('[data-item-checks]').scrollIntoView({block: 'start'});")
@@ -304,13 +306,13 @@ try:
             shown = driver.execute("""var reason = [...document.querySelectorAll('.dw-item-check')].map(r => r.getBoundingClientRect());
                 return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, open: document.querySelector('[data-item-checks]').open,
                     current: document.querySelector('[aria-current=true][data-item-check]').getAttribute('data-item-check'), chip: !!document.querySelector('.dw-filter-chip[data-filter=check]'),
-                    inside: reason.every(r => r.right <= innerWidth + 1)};""")
-            verify(shown["overflow"] <= 1 and not shown["errors"] and shown["open"] and shown["current"] == "any" and shown["chip"] and shown["inside"], f"The list with all hints at {width}px: {shown}")
+                    inside: reason.every(r => r.right <= innerWidth + 1), reset: document.querySelector('.dw-item-checks__reset').getBoundingClientRect().height};""")
+            verify(shown["overflow"] <= 1 and not shown["errors"] and shown["open"] and shown["current"] == "any" and shown["chip"] and shown["inside"] and shown["reset"] >= (44 if width == 390 else 30), f"The list with all hints at {width}px: {shown}")
             if shots:
                 driver.execute("document.querySelector('[data-item-checks]').scrollIntoView({block: 'start'});")
                 (shots / f"checks-list-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
-            # The reset entry shows all items again.
-            driver.execute("document.querySelector('.dw-item-checks__rule[data-item-check=\"0\"]').click();")
+            # The reset below the counts shows all items again.
+            driver.execute("document.querySelector('.dw-item-checks__reset[data-item-check=\"0\"]').click();")
             driver.wait("return document.querySelector('[name=check]').value === '0' && !document.querySelector('.dw-item-check') && !document.querySelector('[data-list-loading]')", 15)
             checks += 1
     finally:

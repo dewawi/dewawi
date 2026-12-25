@@ -9,7 +9,7 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 	// Rule => severity, in the order of the filter and the counts.
 	public const RULES = [
 		'S3' => 'high', 'R1' => 'high', 'R4' => 'high', 'T2' => 'high',
-		'S1' => 'medium', 'S4' => 'medium', 'S6' => 'medium', 'P1' => 'medium', 'P2' => 'medium', 'P3' => 'medium', 'R2' => 'medium', 'T1' => 'medium',
+		'S1' => 'medium', 'S2' => 'medium', 'S4' => 'medium', 'S6' => 'medium', 'P1' => 'medium', 'P2' => 'medium', 'P3' => 'medium', 'R2' => 'medium', 'T1' => 'medium',
 		'S5' => 'low', 'P4' => 'low', 'R3' => 'low', 'T3' => 'low',
 	];
 	public const SEVERITIES = ['high' => 'danger', 'medium' => 'warning', 'low' => 'info'];
@@ -46,14 +46,15 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 	}
 
 	// The rules each of the items of the tenant breaks, for the reasons of the list rows: [item id => [rule, ...]]. A duplicate
-	// (S3) names its part: S3g for the GTIN, S3m for the manufacturer's item number.
+	// (S3) names its part: S3g for the GTIN, S3m for the manufacturer's item number; an invalid GTIN (S2) likewise S2g for the
+	// item's own and S2m for the manufacturer's GTIN.
 	public function flags(array $ids): array
 	{
 		$this->requirePermission('view');
 		$ids = array_values(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0));
 		if(!$ids) return [];
 		$clientId = $this->getClientId(self::config());
-		$rules = array_merge(array_keys(self::RULES), ['S3g', 'S3m']);
+		$rules = array_merge(array_keys(self::RULES), ['S2g', 'S2m', 'S3g', 'S3m']);
 		$columns = ['id'];
 		foreach($rules as $rule) $columns[$rule] = new Zend_Db_Expr('CASE WHEN ' . self::condition($rule, 'i', $clientId) . ' THEN 1 ELSE 0 END');
 		$db = (new Items_Model_DbTable_Item())->getAdapter();
@@ -84,6 +85,9 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 		$families = 'HAVING COUNT(DISTINCT COALESCE(NULLIF(d.parentid, 0), d.id)) > 1';
 		return match($rule) {
 			'S1' => "$physical AND COALESCE($a.manufacturersku, '') <> '' AND COALESCE($a.manufacturerid, 0) = 0",
+			'S2' => '((' . self::condition('S2g', $a, $clientId) . ') OR (' . self::condition('S2m', $a, $clientId) . '))',
+			'S2g' => "$a.lifecycle <> 'archived' AND " . self::gtinInvalid("$a.gtin"),
+			'S2m' => "$a.lifecycle <> 'archived' AND " . self::gtinInvalid("$a.manufacturergtin"),
 			'S3' => '((' . self::condition('S3g', $a, $clientId) . ') OR (' . self::condition('S3m', $a, $clientId) . '))',
 			'S3g' => "$physical AND $a.lifecycle <> 'archived' AND $a.gtin IN (SELECT d.gtin $duplicates AND COALESCE(d.gtin, '') <> '' GROUP BY d.gtin $families)",
 			'S3m' => "$physical AND $a.lifecycle <> 'archived' AND ($a.manufacturerid, $a.manufacturersku) IN (SELECT d.manufacturerid, d.manufacturersku $duplicates"
@@ -106,5 +110,15 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 				. " AND k.type = 'shop' AND k.activated = 1 AND k.deleted = 0))",
 			'T3' => "$public AND " . $blank('shopdescriptionshort'),
 		};
+	}
+
+	// A filled GTIN that Items_Service_ProductCodes::gtinValid() refuses: not 8, 12, 13 or 14 digits, or a wrong check digit.
+	// The digits are weighted 1, 3, 1, … from the right, the check digit included; LOCATE() reads a digit without a cast.
+	private static function gtinInvalid(string $column): string
+	{
+		$value = "TRIM(COALESCE($column, ''))";
+		$sum = [];
+		for($position = 1; $position <= 14; $position++) $sum[] = ($position % 2 ? '' : '3 * ') . "(LOCATE(SUBSTRING(REVERSE($value), $position, 1), '0123456789') - 1)";
+		return "($value <> '' AND ($value NOT REGEXP '^([0-9]{8}|[0-9]{12,14})$' OR MOD(" . implode(' + ', $sum) . ', 10) <> 0))';
 	}
 }

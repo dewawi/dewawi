@@ -70,14 +70,14 @@ $base = ['type' => 'stockItem', 'catid' => 30, 'uomid' => 1, 'taxid' => 1, 'pric
 	'description' => '<p>Text</p>', 'shopid' => 0, 'shopenabled' => 0, 'lifecycle' => 'active', 'parentid' => 0, 'clientid' => 7, 'deleted' => 0];
 $public = ['shopid' => 1, 'shopcatid' => 101, 'shopenabled' => 1, 'shopdescription' => '<p>Text</p>', 'shopdescriptionshort' => 'Short'];
 $cases = [
-	1 => [['gtin' => '5000000000000', 'manufacturerid' => 9, 'manufacturersku' => 'MZ'], []],
+	1 => [['gtin' => '036000291452', 'manufacturerid' => 9, 'manufacturersku' => 'MZ'], []],
 	2 => [['manufacturersku' => 'M-1'], ['S1']],
 	3 => [['gtin' => '4006381333931'], ['S3', 'S3g']],
 	4 => [['gtin' => '4006381333931'], ['S3', 'S3g']],
 	5 => [['gtin' => '4006381333931', 'parentid' => 3], ['S3', 'S3g']],
 	// A family may share its number; an archived item no longer counts.
-	6 => [['gtin' => '111'], []],
-	7 => [['gtin' => '111', 'parentid' => 6], []],
+	6 => [['gtin' => '96385074'], []],
+	7 => [['gtin' => '96385074', 'parentid' => 6], []],
 	8 => [['gtin' => '4006381333931', 'lifecycle' => 'archived'], []],
 	9 => [['manufacturerid' => 9, 'manufacturersku' => 'MX'], ['S3', 'S3m']],
 	10 => [['manufacturerid' => 9, 'manufacturersku' => 'MX'], ['S3', 'S3m']],
@@ -102,8 +102,14 @@ $cases = [
 	// A deleted item counts for nothing, also not as duplicate of item 1.
 	27 => [['deleted' => 1, 'weight' => null, 'manufacturerid' => 9, 'manufacturersku' => 'MZ'], null],
 	// The foreign tenant's items share the GTIN of item 1 and the duplicates among themselves.
-	28 => [['clientid' => 8, 'gtin' => '5000000000000'], null],
-	29 => [['clientid' => 8, 'gtin' => '5000000000000'], null],
+	28 => [['clientid' => 8, 'gtin' => '036000291452'], null],
+	29 => [['clientid' => 8, 'gtin' => '036000291452'], null],
+	// A GTIN of a wrong check digit, length or with letters; a valid GTIN-14 and padding spaces are right, an archived item no longer counts.
+	30 => [['gtin' => '4006381333932'], ['S2', 'S2g']],
+	31 => [['manufacturergtin' => '400638133393A'], ['S2', 'S2m']],
+	32 => [['gtin' => '12345678901', 'manufacturergtin' => '96385075'], ['S2', 'S2g', 'S2m']],
+	33 => [['gtin' => '00012345600012', 'manufacturergtin' => ' 96385074 '], []],
+	34 => [['gtin' => '4006381333932', 'lifecycle' => 'archived'], []],
 ];
 foreach($cases as $id => [$values]) $adapter->insert('item', ['id' => $id, 'sku' => 'CHK-' . $id, 'title' => 'Item ' . $id] + $values + $base);
 $expected = array_filter(array_map(static fn(array $case) => $case[1], $cases), static fn($flags) => $flags !== null);
@@ -137,7 +143,7 @@ $listIds = static function(array $params): array {
 	sort($ids);
 	return $ids;
 };
-$filterCases = [['P1', [14, 15, 26]], ['S3', [3, 4, 5, 9, 10]], ['R1', [22]], [Items_Service_ProductChecks::ANY, $hinted], ['unknown', []], ['0', array_keys($expected)]];
+$filterCases = [['P1', [14, 15, 26]], ['S2', [30, 31, 32]], ['S3', [3, 4, 5, 9, 10]], ['R1', [22]], [Items_Service_ProductChecks::ANY, $hinted], ['unknown', []], ['0', array_keys($expected)]];
 foreach($filterCases as [$value, $ids]) {
 	checkHints($selection->resolve(['filter' => ['check' => $value]], 100)['ids'] === $ids, "The selection of the check $value: " . json_encode($selection->resolve(['filter' => ['check' => $value]], 100)));
 	checkHints($listIds(['check' => $value]) === $ids, "The item list of the check $value: " . json_encode($listIds(['check' => $value])));
@@ -154,6 +160,29 @@ Zend_Registry::set('User', ['id' => 43, 'clientid' => 8]);
 $adapter->insert('permission', ['userid' => 43, 'items' => json_encode(['item' => ['view']]), 'clientid' => 8]);
 checkHints($service->flags([1, 28, 29]) === [28 => ['S3', 'S3g'], 29 => ['S3', 'S3g']] && $service->counts([])['total'] === 2, 'Hints across tenants');
 checkHints($listIds(['check' => 'S3']) === [28, 29], 'The item list of the other tenant');
+
+// The GTIN rule decides as Items_Service_ProductCodes::gtinValid() does on the trimmed value, for each length and check digit.
+$gtinInvalid = new ReflectionMethod(Items_Service_ProductChecks::class, 'gtinInvalid');
+$samples = ['', ' ', '0', '00000000', '96385074', '96385075', '036000291452', '036000291453', '4006381333931', '4006381333930', '00012345600012', '10012345600012',
+	'1234567', '123456789', '1234567890', '12345678901', '123456789012345', '4006381333931 ', ' 4006381333931', '40063813339-1', '400638133393a', '+4006381333931', '4.006381333931'];
+mt_srand(131);
+foreach([8, 12, 13, 14] as $length) for($sample = 0; $sample < 50; $sample++) {
+	// Half of them with the right check digit, the other half with a wrong one.
+	$digits = '';
+	$sum = 0;
+	for($position = 1; $position < $length; $position++) {
+		$digit = mt_rand(0, 9);
+		$digits .= $digit;
+		$sum += $digit * (($length - $position) % 2 ? 3 : 1);
+	}
+	$samples[] = $digits . ((10 - $sum % 10 + $sample % 2) % 10);
+}
+foreach($samples as $value) {
+	$sql = (int)$adapter->fetchOne('SELECT ' . $gtinInvalid->invoke(null, 'g.value') . ' FROM (SELECT ? AS value) g', [$value]);
+	$php = trim($value) !== '' && !Items_Service_ProductCodes::gtinValid(trim($value));
+	checkHints($sql === (int)$php, 'The GTIN rule decides on ' . json_encode($value) . ' unlike Items_Service_ProductCodes::gtinValid()');
+}
+checkHints(count(array_filter($samples, static fn($value) => Items_Service_ProductCodes::gtinValid($value))) > 100, 'Too few valid GTIN samples');
 
 checkHints((int)$adapter->fetchOne('SELECT COUNT(*) FROM item') === count($cases) && (int)$adapter->fetchOne("SELECT COUNT(*) FROM item WHERE modified IS NOT NULL") === 0, 'The checks changed items');
 

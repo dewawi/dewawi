@@ -1,6 +1,6 @@
 <?php
 // Data quality hints of the item list: items with hints among all matches of the other filters and the number per rule,
-// by severity. A count sets the check filter; the list refresh renders the counts again.
+// by severity. A count sets the check filter, the reset below them clears it; the list refresh renders the counts again.
 $checks = $this->checks;
 $active = $checks['active'];
 $rules = array_filter($checks['rules']);
@@ -19,7 +19,9 @@ $button = function (string $value, string $content) use ($active): string {
 		<?php echo $button($rule, '<span class="dw-badge dw-badge--' . Items_Service_ProductChecks::SEVERITIES[$severity] . '">' . $this->escape($this->translate('ITEMS_CHECK_SEVERITY_' . $severity)) . '</span> '
 			. $this->escape($this->translate('ITEMS_CHECK_' . $rule)) . ' <strong>' . (int)$count . '</strong>'); ?>
 		<?php endforeach; ?>
-		<?php if ($active !== '0') echo $button('0', $this->escape($this->translate('ITEMS_CHECK_NONE'))); ?>
 	</ul>
+	<?php if ($active !== '0') : ?>
+	<p><button type="button" class="dw-item-checks__reset" data-item-check="0"><?php echo $this->escape($this->translate('ITEMS_CHECKS_RESET')); ?></button></p>
+	<?php endif; ?>
 </details>
 <?php endif; ?>

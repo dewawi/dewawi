@@ -39,6 +39,16 @@ details.dw-item-checks > summary {
 	box-shadow: inset 0 0 0 1px var(--dw-color-text);
 }
 
+.dw-item-checks__reset {
+	min-height: 32px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--dw-color-primary);
+	text-decoration: underline;
+	cursor: pointer;
+}
+
 .dw-item-check {
 	display: block;
 	font-size: var(--dw-font-size-xs);
@@ -55,7 +65,8 @@ details.dw-item-checks > summary {
 }
 
 @media (max-width: 767px), (pointer: coarse) {
-	.dw-item-checks__rule {
+	.dw-item-checks__rule,
+	.dw-item-checks__reset {
 		min-height: 44px;
 	}
 }

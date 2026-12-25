@@ -107,9 +107,8 @@ Noch offen:
 
 - Artikelbeziehungen als eigenes Blatt in Import und Export;
 - Medien als eigene Liste und Zuordnung von Unterlagen der Dokumentenverwaltung (E);
-- weitere Prüfhinweise: Medien (Bild, Titel, doppelte Dateien), Merkmale und technische Freigabe, GTIN-Prüfziffer
-  auf Knopfdruck; Unterlagen erst mit ihrer Zuordnung (E);
-- GTIN-Prüfziffer (F);
+- weitere Prüfhinweise: Medien (Bild, Titel, doppelte Dateien), Merkmale und technische Freigabe; Unterlagen erst mit
+  ihrer Zuordnung (E);
 - Mehrsprachigkeit (L13) und neue Felder wie Listenpreis oder Preisgültigkeit (L14), nur nach einer Schemaentscheidung.
 
 ### Prüfhinweise in der Artikelliste
@@ -133,6 +132,7 @@ stimmen. Korrigiert wird wie bisher in der Artikelmaske, mit der Sammelbearbeitu
 | hoch | Kein Steuersatz | alle |
 | hoch | Öffentlich ohne erreichbare Shop-Kategorie (keine Website, Kategorie fehlt oder ist inaktiv) | öffentliche Artikel |
 | mittel | Herstellerartikelnummer ohne Hersteller | Lager- und Streckenartikel |
+| mittel | GTIN oder Hersteller-GTIN ungültig: nicht 8, 12, 13 oder 14 Ziffern oder falsche Prüfziffer (wie die Prüfung beim Speichern und im Feed) | nicht archivierte Artikel |
 | mittel | Keine Kategorie | alle |
 | mittel | Auslaufdatum überschritten, Status noch *Aktiv* | alle |
 | mittel | Gewicht fehlt oder ist 0 | Lagerartikel; Streckenartikel nur öffentlich |
