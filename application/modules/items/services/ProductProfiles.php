@@ -22,9 +22,11 @@ class Items_Service_ProductProfiles
 	const AI_EXCLUDED = ['cost', 'margin', 'notes', 'info', 'priceruleamount', 'priceruleaction'];
 
 	// The AI profile as a fixed allowlist: a new import column reaches it only by a reviewed change here, never by a new
-	// table column. It is the full profile without AI_EXCLUDED as of its last review.
+	// table column. It is the full profile without AI_EXCLUDED and without the internal working fields (stock keeping,
+	// reorder level, warehouse, shop, marketplace categories, pinning), with names instead of stored IDs on the items
+	// sheet as in the general profile, so that an outside reader understands every column.
 	const AI = [
-		'items' => ['id', 'catid', 'shopcatid', 'ebaycatid', 'amazoncatid', 'shopid', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'inventory', 'quantityreminder', 'warehouseid', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'taxid', 'uomid', 'manufacturerid', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'pinned', 'lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'],
+		'items' => ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'],
 		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'],
 		'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 	];
@@ -36,7 +38,11 @@ class Items_Service_ProductProfiles
 		'options' => ['parentsku', 'sku', 'set', 'title', 'description', 'price', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 	];
 
-	const TECHNICAL = ['sku', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'ctn', 'origincountry', 'originregion', 'manufacturerid', 'manufacturersku', 'manufacturergtin'];
+	// Technical item columns and the technical part of the attributes: no attribute prices or price conditions.
+	const TECHNICAL = [
+		'items' => ['sku', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'ctn', 'origincountry', 'originregion', 'manufacturerid', 'manufacturersku', 'manufacturergtin'],
+		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'uom', 'manufacturerid', 'manufacturersku'],
+	];
 
 	// Prices with the keys that identify their rows.
 	const PRICES = [
@@ -69,9 +75,9 @@ class Items_Service_ProductProfiles
 		$full = array_diff($columns, self::IMPORT_ONLY, $sheet === 'items' ? array_keys(self::ALIASES) : []);
 		return array_values(match($profile) {
 			'full' => $full,
-			'ai' => array_intersect($full, self::AI[$sheet]),
+			'ai' => array_intersect($sheet === 'items' ? array_diff($columns, self::IMPORT_ONLY) : $full, self::AI[$sheet]),
 			'general' => array_intersect($columns, self::GENERAL[$sheet]),
-			'technical' => $sheet === 'items' ? array_intersect($columns, self::TECHNICAL) : $full,
+			'technical' => array_intersect($columns, self::TECHNICAL[$sheet]),
 			'prices' => array_intersect($columns, self::PRICES[$sheet]),
 			'text' => array_intersect($columns, self::TEXT),
 			'status' => array_intersect($columns, self::STATUS),

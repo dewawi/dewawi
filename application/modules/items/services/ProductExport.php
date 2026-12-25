@@ -194,10 +194,12 @@ class Items_Service_ProductExport
 		if(!$used) return [];
 		$table = Items_Model_DbTable_Item::IMPORT_REFERENCES[$field][0];
 		$rows = array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, $table), null, 'id');
+		// As in the import, a series is named by its title among the active series, categories by their path.
+		if($alias === 'series') $rows = array_filter($rows, static fn(array $row): bool => $row['type'] === 'series' && (int)$row['activated'] === 1);
 		$names = [];
 		foreach($used as $id) {
 			if(!isset($rows[$id])) return null;
-			if($table === 'category') {
+			if($alias === 'category' || $alias === 'shopcategory') {
 				$name = $this->path($rows, $id, $alias === 'category' ? 'item' : 'shop');
 				if($name === null) return null;
 			} else {

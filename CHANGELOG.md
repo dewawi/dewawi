@@ -6,6 +6,14 @@ Entwicklung für **1.3.1** auf der gemeinsamen Linie: Fehlerbehebungen, Optimier
 neue Funktionen seit 1.3.0. Noch nicht veröffentlicht; ein neuer Migrationsübergang entsteht erst mit der
 ersten Migration.
 
+### Verbesserungen
+
+- Produktdaten-Export: Das Profil *KI* nennt Hersteller, Marke, Baureihe, Kategorie, Shop-Kategorie, Steuersatz und
+  Einheit mit Namen statt interner IDs. Es lässt die internen Arbeitsfelder weg (Lagerführung, Meldebestand, Lager,
+  Shop, Marktplatzkategorien, Anheften); Einkaufsdaten, Notizen und Preiskonditionen fehlen wie bisher. Das Profil
+  *Technik* enthält im Blatt Attribute keine Preise und Preiskonditionen mehr. Unverändert wieder eingelesen ändern
+  beide Dateien nichts ([docs/product-data/README.md](docs/product-data/README.md#export)).
+
 ## 1.3.0 – 25.12.2026
 
 Release der gemeinsamen Entwicklungslinie (Tag `1.3.0`): Fehlerbehebungen, Sicherheitskorrekturen,

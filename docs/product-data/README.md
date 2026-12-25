@@ -386,8 +386,13 @@ Die Artikelliste exportiert mit *Exportieren* die ausgewählten Artikel oder all
 den Zeilen, die der Import liest, wird ganz abgelehnt, nicht gekürzt.
 
 Exportieren darf, wer Artikel ansehen darf; die Datei enthält nur, was die Artikelseite zeigt. Interne Merkmale stehen
-nur im vollständigen Export. Liest man eine Datei eines anderen Profils mit *Ersetzen* der Attribute wieder ein,
-behält der Import die gespeicherten internen Merkmale jedes Artikels der Datei und nennt sie in der Vorschau
+nur im vollständigen Export. Das Profil *KI* ist für Leser außerhalb von DEWAWI gedacht: Hersteller, Marke, Baureihe,
+Kategorie, Shop-Kategorie, Steuersatz und Einheit stehen darin mit Namen statt IDs, wie im Profil *Allgemein*. Es
+enthält keine Einkaufsdaten, Notizen, Preiskonditionen und internen Arbeitsfelder (Lagerführung, Meldebestand, Lager,
+Shop, Marktplatzkategorien, Anheften). Das Profil *Technik* führt im Blatt `Attribute` keine Preise und
+Preiskonditionen. Fehlende Spalten lässt der Wiederimport unverändert. Liest man eine Datei eines anderen Profils mit
+*Ersetzen* der Attribute wieder ein, behält der Import die gespeicherten internen Merkmale jedes Artikels der Datei und
+nennt sie in der Vorschau
 ([interne Merkmale](../bergcold-attributes.md)). Eine Datei, die der Import nicht wieder einlesen könnte (Zeilen,
 Zellen, Spalten, Größe), wird nicht erstellt; ein Wert über 32.767 Zeichen, den Excel kürzen würde, verhindert die
 Arbeitsmappe mit Artikel und Spalte in der Meldung (CSV hat diese Grenze nicht).

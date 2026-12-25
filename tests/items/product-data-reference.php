@@ -80,7 +80,7 @@ try {
 	referenceCheck($reference['sheets']['attributes']['operation'] === 'add_list' && $reference['sheets']['options']['operation'] === 'add_list' && isset($reference['conventions']['operations']['replace_list']), 'lists are added to unless replacing is chosen');
 	// Export profiles: the reference lists exactly the profiles of the service. Full exports stored values (IDs, never a name
 	// beside its ID, no import-only discount or eBay listing columns); the AI profile also leaves out purchase data, internal notes, account data and
-	// price conditions on every sheet; general equals the templates; text and status export only their item columns.
+	// price conditions on every sheet, and internal working fields and stored IDs on the items sheet; general equals the templates; text and status export only their item columns.
 	$profiles = $reference['profiles'];
 	$aliases = ['manufacturer' => 'manufacturerid', 'tax' => 'taxid', 'uom' => 'uomid', 'brand' => 'brandid', 'series' => 'seriesid', 'category' => 'catid', 'shopcategory' => 'shopcatid'];
 	$listing = ['ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
@@ -91,23 +91,27 @@ try {
 		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'],
 		'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 	];
-	foreach($fullLists as $sheet => $columns) referenceCheck($profiles['full'][$sheet] === $columns && $profiles['ai'][$sheet] === array_values(array_diff($columns, ['cost', 'margin', 'notes', 'info', 'priceruleamount', 'priceruleaction'])), $sheet.' full or AI profile is not the reviewed list: '.json_encode([$profiles['full'][$sheet], $profiles['ai'][$sheet]]));
+	// The AI items sheet leaves out the internal working fields too and names its references instead of their IDs.
+	$aiItems = ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'];
+	$aiList = static fn(string $sheet, array $columns) => $sheet === 'items' ? $aiItems : array_values(array_diff($columns, ['cost', 'margin', 'notes', 'info', 'priceruleamount', 'priceruleaction']));
+	foreach($fullLists as $sheet => $columns) referenceCheck($profiles['full'][$sheet] === $columns && $profiles['ai'][$sheet] === $aiList($sheet, $columns), $sheet.' full or AI profile is not the reviewed list: '.json_encode([$profiles['full'][$sheet], $profiles['ai'][$sheet]]));
+	referenceCheck(!array_intersect(['inventory', 'quantityreminder', 'warehouseid', 'shopid', 'pinned', 'ebaycatid', 'amazoncatid', ...array_values($aliases)], $profiles['ai']['items']), 'AI items hold an internal working field or a stored ID');
 	foreach($profiles as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) referenceCheck(!preg_grep('/supplier|customergroup|tier|staffel|purchase/i', $columns), $profile.'.'.$sheet.' holds supplier or customer price conditions');
 	referenceCheck(array_keys($profiles) === ['full', 'ai', 'general', 'technical', 'prices', 'text', 'status'] && array_keys($profiles['full']) === ['items', 'attributes', 'options'] && array_keys($profiles['technical']) === ['items', 'attributes'] && array_keys($profiles['text']) === ['items'] && array_keys($profiles['status']) === ['items'], 'profile sheets');
 	foreach($profiles['full'] as $sheet => $columns) {
 		$all = array_column($reference['sheets'][$sheet]['fields'], 'name');
 		referenceCheck($columns === array_values(array_diff($all, ['dewawidiscount'], $listing, $sheet === 'items' ? array_keys($aliases) : [])), $sheet.' full profile is every stored import column');
-		referenceCheck($profiles['ai'][$sheet] === array_values(array_diff($columns, ['cost', 'margin', 'notes', 'info', 'priceruleamount', 'priceruleaction'])) && in_array('price', $profiles['ai'][$sheet], true), $sheet.' AI profile');
+		referenceCheck($profiles['ai'][$sheet] === $aiList($sheet, $columns) && in_array('price', $profiles['ai'][$sheet], true), $sheet.' AI profile');
 		referenceCheck($profiles['general'][$sheet] === array_values(array_filter($all, static fn($name) => in_array($name, referenceCsv($source.'/templates/'.$sheet.'.csv')[0], true))), $sheet.' general profile is the template');
 	}
 	foreach($profiles as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) {
 		referenceCheck(!array_intersect(['dewawidiscount', ...$listing], $columns) && ($sheet !== 'items' || !array_filter($aliases, static fn($id, $name) => in_array($name, $columns, true) && in_array($id, $columns, true), ARRAY_FILTER_USE_BOTH)), $profile.'.'.$sheet.' holds a name beside its ID, the discount or an eBay listing column');
 		referenceCheck(in_array($sheet === 'options' ? 'parentsku' : 'sku', $columns, true), $profile.'.'.$sheet.' lacks its key');
 	}
-	referenceCheck($profiles['technical']['attributes'] === $profiles['full']['attributes'] && in_array('packweight', $profiles['technical']['items'], true) && !in_array('price', $profiles['technical']['items'], true), 'technical profile');
+	referenceCheck($profiles['technical']['attributes'] === ['sku', 'set', 'title', 'value', 'image', 'description', 'uom', 'manufacturerid', 'manufacturersku'] && in_array('packweight', $profiles['technical']['items'], true) && !in_array('price', $profiles['technical']['items'], true), 'technical profile');
 	referenceCheck($profiles['prices']['items'] === ['sku', 'cost', 'price', 'specialprice', 'margin', 'currency', 'taxid'] && $profiles['prices']['options'] === ['parentsku', 'sku', 'set', 'title', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'currency'], 'prices profile: '.json_encode($profiles['prices']));
 	referenceCheck($profiles['text']['items'] === ['sku', 'title', 'subtitle', 'shoptitle', 'description', 'shopdescription', 'shopdescriptionshort'] && $profiles['status']['items'] === ['sku', 'lifecycle', 'discontinuedate'], 'text and status profiles');
-	referenceCheck(!array_intersect(['cost', 'margin', 'notes', 'info', 'priceruleamount', 'priceruleaction'], array_merge(...array_values($profiles['ai']), ...array_values($profiles['text']))), 'no purchase data in AI or text profiles');
+	referenceCheck(!array_intersect(['cost', 'margin', 'notes', 'info', 'priceruleamount', 'priceruleaction'], array_merge(...array_values($profiles['ai']), ...array_values($profiles['text']), ...array_values($profiles['technical']))), 'no purchase data or price conditions in AI, text or technical profiles');
 	echo "PASS product data reference ({$checks} checks)\n";
 } finally {
 	exec('rm -rf '.escapeshellarg($directory));

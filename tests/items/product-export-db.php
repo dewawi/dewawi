@@ -180,9 +180,10 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 	if(in_array('attributes', $sheets, true)) checkImport(count($internal) === ($profile === 'full' ? 1 : 0), $profile.' handles the internal attribute wrongly');
 }
 // The AI export holds exactly these columns, written out here so that a column added to the profile shows: no purchase
-// data, notes or price rules (the items of this test have one image and no downloads).
+// data, notes, price rules or internal working fields, names instead of IDs (the items of this test have one image and
+// no downloads).
 $aiColumns = [
-	'items' => ['id', 'catid', 'shopcatid', 'ebaycatid', 'amazoncatid', 'shopid', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'inventory', 'quantityreminder', 'warehouseid', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'taxid', 'uomid', 'manufacturerid', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'pinned', 'lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'image1url', 'image1title', 'image1ordering'],
+	'items' => ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'image1url', 'image1title', 'image1ordering'],
 	'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'],
 	'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 ];
@@ -279,6 +280,27 @@ $duplicate = (int)$adapter->lastInsertId();
 [$archive, $manifest] = exportArchive($path);
 checkImport(in_array('manufacturerid', $archive['items']['columns'], true) && !in_array('manufacturer', $archive['items']['columns'], true) && $manifest['references'] === ['manufacturerid'] && in_array('tax', $archive['items']['columns'], true), 'Ambiguous manufacturer name exported: '.json_encode($manifest['references']));
 $adapter->delete('manufacturer', ['id = ?' => $duplicate]);
+// The AI export names its references like the general one and imports without a write, also when a category title is
+// taken twice under one parent: then it keeps the stored category ID instead of the ambiguous path. A series is named
+// by its title among the active series, as the import finds it.
+$activeSeries = $adapter->fetchRow("SELECT id, title FROM category WHERE clientid = ? AND type = 'series' AND activated = 1 AND deleted = 0 ORDER BY id LIMIT 1", [$tenant]);
+$adapter->update('item', ['seriesid' => (int)$activeSeries['id']], ['clientid = ?' => $tenant, 'sku = ?' => 'DEMO-1000']);
+[$plan, $path] = exportFile($tenant, 'ai', 'xlsx');
+$seriesRow = current(array_filter(exportWorkbook($path)['items']['rows'], static fn($row) => $row['sku'] === 'DEMO-1000'));
+$state = roundtripState($tenant); $writes = $adapter->writes;
+$summary = exportImport($tenant, $path);
+checkImport(in_array('category', $plan['sheets']['items'], true) && in_array('manufacturer', $plan['sheets']['items'], true) && !array_intersect(['catid', 'manufacturerid', 'seriesid', 'shopid', 'warehouseid'], $plan['sheets']['items'])
+	&& $activeSeries['title'] !== '' && $seriesRow['series'] === $activeSeries['title'] && $summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'AI export with names did not import unchanged: '.json_encode([$plan['sheets']['items'], $summary]));
+$category = $adapter->fetchRow("SELECT c.parentid, c.shopid, c.title, c.type FROM category c JOIN item i ON i.catid = c.id AND i.clientid = c.clientid WHERE i.clientid = ? AND i.deleted = 0 ORDER BY i.id LIMIT 1", [$tenant]);
+$adapter->insert('category', $category + ['clientid' => $tenant]);
+$duplicate = (int)$adapter->lastInsertId();
+[$plan, $path] = exportFile($tenant, 'ai', 'xlsx');
+$state = roundtripState($tenant); $writes = $adapter->writes;
+$summary = exportImport($tenant, $path);
+checkImport(in_array('catid', $plan['sheets']['items'], true) && !in_array('category', $plan['sheets']['items'], true)
+	&& $summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'AI export with an ambiguous category did not import unchanged: '.json_encode([$plan['sheets']['items'], $summary]));
+$adapter->delete('category', ['id = ?' => $duplicate]);
+$adapter->update('item', ['seriesid' => null], ['clientid = ?' => $tenant, 'sku = ?' => 'DEMO-1000']);
 
 // Scope: a category with its subcategories; another tenant's, another type's or an unknown category is refused.
 $parent = (int)$adapter->fetchOne("SELECT id FROM category WHERE clientid = ? AND title = 'Kältetechnik'", [$tenant]);
