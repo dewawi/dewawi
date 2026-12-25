@@ -95,6 +95,9 @@ foreach ([7 => 'Own', 9 => 'Foreign'] as $tenant => $name) {
 	// Manufacturer price lists and their list prices since 1.3.1.
 	insert($pdo, 'pricelist', ['id' => $tenant, 'clientid' => $tenant, 'title' => "$name pricelist", 'pricedate' => '2027-01-01', 'currency' => 'EUR', 'sha256' => str_repeat('a', 64), 'created' => '2026-12-25 10:00:00']);
 	insert($pdo, 'itemprice', ['clientid' => $tenant, 'itemid' => $tenant, 'type' => 'listprice', 'amount' => '12.3400', 'currency' => 'EUR', 'pricelistid' => $tenant, 'created' => '2026-12-25 10:00:00', 'createdby' => 42]);
+	// Suppliers of items and supplier terms since 1.3.1: internal purchase data of the tenant.
+	insert($pdo, 'itemsupplier', ['clientid' => $tenant, 'itemid' => $tenant, 'contactid' => $tenant, 'suppliersku' => "$name supplier", 'cost' => '12.5000', 'currency' => 'EUR', 'created' => '2026-12-25 10:00:00', 'createdby' => 42]);
+	insert($pdo, 'supplierterms', ['clientid' => $tenant, 'contactid' => $tenant, 'type' => 'discount', 'value' => '30.0000', 'notes' => "$name terms", 'created' => '2026-12-25 10:00:00', 'createdby' => 42]);
 	$pdo->exec('SET FOREIGN_KEY_CHECKS=1');
 }
 insert($pdo, 'brand', ['clientid' => 7, 'name' => '=Marke', 'deleted' => 1]);
@@ -108,8 +111,8 @@ Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0]);
 $legacy = shell_exec('git -C ' . escapeshellarg($root) . ' show ff2fd139:application/modules/admin/controllers/ExportController.php');
 check(is_string($legacy) && str_contains($legacy, 'fetchAll($select)'), 'Legacy export reference unavailable');
 // Tables exported since then are written by the previous code in the same formats, as their reference.
-$legacy = str_replace(["'bankaccount', 'campaign',", "'item', 'itematr',", "'itematrset', 'itemlist',", "'itemoptset', 'manufacturer',", "'phone', 'pricerule',"], ["'bankaccount', 'brand', 'campaign',", "'item', 'itemalias', 'itematr',", "'itematrset', 'itemlifecyclelog', 'itemlist',", "'itemoptset', 'itemprice', 'itemrelation', 'manufacturer',", "'phone', 'pricelist', 'pricerule',"], $legacy, $added);
-check($added === 5, 'Tables of the legacy export reference not extended');
+$legacy = str_replace(["'bankaccount', 'campaign',", "'item', 'itematr',", "'itematrset', 'itemlist',", "'itemoptset', 'manufacturer',", "'phone', 'pricerule',", "'state', 'tag',"], ["'bankaccount', 'brand', 'campaign',", "'item', 'itemalias', 'itematr',", "'itematrset', 'itemlifecyclelog', 'itemlist',", "'itemoptset', 'itemprice', 'itemrelation', 'itemsupplier', 'manufacturer',", "'phone', 'pricelist', 'pricerule',", "'state', 'supplierterms', 'tag',"], $legacy, $added);
+check($added === 6, 'Tables of the legacy export reference not extended');
 eval('?>' . str_replace('class Admin_ExportController extends', 'class LegacyExportController extends', $legacy));
 final class LegacyFixture extends LegacyExportController
 {
@@ -128,7 +131,7 @@ final class ExportFixture extends Admin_ExportController
 $request = fn() => new Zend_Controller_Request_Http('https://erp.example.invalid/admin/export/export');
 $controller = new ExportFixture($request(), new Zend_Controller_Response_Http());
 $tables = $controller->tables();
-check(in_array('emailmessage', $tables, true) && in_array('increment', $tables, true) && in_array('brand', $tables, true) && in_array('itemlifecyclelog', $tables, true) && in_array('itemrelation', $tables, true) && in_array('itemalias', $tables, true) && in_array('pricelist', $tables, true) && in_array('itemprice', $tables, true) && !in_array('user', $tables, true) && count($tables) > 60, 'Exported tables changed: ' . implode(', ', $tables));
+check(in_array('emailmessage', $tables, true) && in_array('increment', $tables, true) && in_array('brand', $tables, true) && in_array('itemlifecyclelog', $tables, true) && in_array('itemrelation', $tables, true) && in_array('itemalias', $tables, true) && in_array('pricelist', $tables, true) && in_array('itemprice', $tables, true) && in_array('itemsupplier', $tables, true) && in_array('supplierterms', $tables, true) && !in_array('user', $tables, true) && count($tables) > 60, 'Exported tables changed: ' . implode(', ', $tables));
 
 function entries(string $path): array
 {
@@ -191,7 +194,7 @@ $legacyCsv = $reference['csv'];
 foreach ($tables as $table) $reference['csv']["export_$table.csv"] = csv($db->fetchAll($controller->select($table)));
 check(array_keys($reference['csv']) === array_keys($legacyCsv), 'CSV reference entries differ from the previous export');
 // Brands and status history only of the own tenant; deleted brands as stored, like every other table.
-foreach (['csv', 'sql'] as $type) foreach (['brand' => ['Own brand', 'brand;'], 'itemlifecyclelog' => ['phasing_out', 'phasing_out'], 'itemrelation' => ['Own relation', 'Own relation'], 'itemalias' => ['Own alias', 'Own alias'], 'pricelist' => ['Own pricelist', 'Own pricelist'], 'itemprice' => ['12.3400', '12.3400']] as $table => [$own, $count]) {
+foreach (['csv', 'sql'] as $type) foreach (['brand' => ['Own brand', 'brand;'], 'itemlifecyclelog' => ['phasing_out', 'phasing_out'], 'itemrelation' => ['Own relation', 'Own relation'], 'itemalias' => ['Own alias', 'Own alias'], 'pricelist' => ['Own pricelist', 'Own pricelist'], 'itemprice' => ['12.3400', '12.3400'], 'itemsupplier' => ['Own supplier', 'Own supplier'], 'supplierterms' => ['Own terms', 'Own terms']] as $table => [$own, $count]) {
 	$content = $reference[$type]["export_$table.$type"] ?? '';
 	check(str_contains($content, $own) && substr_count($content, $count) === 1 && !str_contains($content, 'Foreign'), "Export of $table ($type) wrong: $content");
 }
@@ -204,7 +207,7 @@ foreach ($legacyCsv as $name => $content) if (!in_array($name, ['export_emailmes
 $directory = BASE_PATH . '/files/export/7/0/7/';
 mkdir($directory, 0755, true);
 $export = $controller->export($directory);
-$expectedRows = (int)$pdo->query("SELECT (SELECT COUNT(*) FROM emailmessage WHERE clientid = 7 AND COALESCE(module, '') <> 'mail') + 13")->fetchColumn(); // and one contact, shop, e-mail address, feedback, order and increment, two brands, one status change, one relation, one alias, one price list and one list price
+$expectedRows = (int)$pdo->query("SELECT (SELECT COUNT(*) FROM emailmessage WHERE clientid = 7 AND COALESCE(module, '') <> 'mail') + 15")->fetchColumn(); // and one contact, shop, e-mail address, feedback, order and increment, two brands, one status change, one relation, one alias, one price list, one list price, one supplier and one supplier term
 foreach (['csv', 'sql'] as $type) {
 	$id = $export->start($type, $tables);
 	$saved = null;
@@ -464,7 +467,7 @@ foreach (['csv', 'sql'] as $type) {
 		$new = array_values(array_diff($selected($table, $type), $before));
 		check($result['status'] === 'done' && count($new) === 1 && preg_match('/^export-\d{8}-\d{6}(?:-\d+)?-' . $table . '-' . $type . '\.zip$/D', $result['file']) && $new[0] === $directory . $result['file'], "$type export of $table has the wrong name: " . json_encode($result['file'] ?? $result));
 		check(entries($new[0]) === ["export_$table.$type" => $reference[$type]["export_$table.$type"]], "$type export of $table differs from that table of the full export");
-		if ($table === 'emailmessage') check($steps > 5 && $result['rows'] === $expectedRows - 13, "$type export of $table did not go through several steps: $steps");
+		if ($table === 'emailmessage') check($steps > 5 && $result['rows'] === $expectedRows - 15, "$type export of $table did not go through several steps: $steps");
 	}
 }
 // Only a table of the export, given alone, can be selected; a changed state with another table publishes nothing.

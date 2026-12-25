@@ -882,6 +882,47 @@ try:
     verify(f'/items/item/edit/id/{old_item}"' not in request("/items/item/index?lifecycle=all&keyword=" + url_quote("AB-77/1")), "A removed alias still finds the item")
     checks += 1
 
+    # Suppliers on their own tab: POST with the token adds them, marks the usual one and removes them; refused entries
+    # write nothing and say why; values are shown escaped. Without the purchase price right the tab and its actions are
+    # missing, without the right to view contacts the supplier is not named.
+    supplier_state = lambda: sql(f"SELECT IFNULL(GROUP_CONCAT(CONCAT_WS(',', contactid, IFNULL(suppliersku, '-'), isdefault, IFNULL(cost, '-'), IFNULL(currency, '-'), deleted) ORDER BY id SEPARATOR ';'), '') FROM itemsupplier WHERE itemid = {old_item}")
+    page = request(f"/items/item/edit/id/{old_item}")
+    verify('data-section="suppliers"' in page and "Noch kein Lieferant hinterlegt." in page and 'name="suppliersearch"' in page, "The suppliers tab is missing")
+    request(relation_url, {"step": "supplieradd", "contactid": str(plant), "suppliersku": "<b>L-1</b>", "cost": "12,50", "currency": "EUR", "notes": "<i>Rahmen</i>", "isdefault": "1"}, expected=302)
+    verify(supplier_state() == f"{plant},<b>L-1</b>,1,12.5000,EUR,0", "The added supplier: " + supplier_state())
+    page = request(f"/items/item/edit/id/{old_item}")
+    verify("9201 · Werk Nord" in page and "&lt;b&gt;L-1&lt;/b&gt;" in page and "<b>L-1</b>" not in page and "&lt;i&gt;Rahmen&lt;/i&gt;" in page and "12,50 EUR" in page and "Standardlieferant" in page, "The supplier is not shown escaped")
+    for values, message in [
+        ({"contactid": str(foreign_plant)}, "kann für diesen Artikel nicht verwendet werden"), ({"contactid": str(removed_plant)}, "kann für diesen Artikel nicht verwendet werden"),
+        ({"contactid": "", "suppliersearch": "Werk Nord"}, "aus der Vorschlagsliste"), ({"contactid": str(plant), "cost": "5", "currency": ""}, "braucht eine Währung"),
+        ({"contactid": str(plant), "cost": "-1", "currency": "EUR"}, "als Zahl ab 0"),
+    ]:
+        request(relation_url, {"step": "supplieradd", **values}, expected=302)
+        verify(message in request(f"/items/item/edit/id/{old_item}") and supplier_state() == f"{plant},<b>L-1</b>,1,12.5000,EUR,0", f"Refused supplier {values}: " + supplier_state())
+    supplier = sql(f"SELECT id FROM itemsupplier WHERE itemid = {old_item}")
+    request(f"/items/item/relation/id/{new_item}", {"step": "supplierremove", "supplier": supplier}, expected=302)
+    verify("Der Lieferanteneintrag wurde nicht gefunden." in request(f"/items/item/edit/id/{new_item}") and supplier_state() == f"{plant},<b>L-1</b>,1,12.5000,EUR,0", "A supplier was removed through another item")
+    request(relation_url, {"step": "supplieradd", "contactid": str(plant), "isdefault": "1"}, expected=302)
+    second_supplier = sql(f"SELECT MAX(id) FROM itemsupplier WHERE itemid = {old_item}")
+    request(relation_url, {"step": "supplierdefault", "supplier": supplier}, expected=302)
+    verify(supplier_state() == f"{plant},<b>L-1</b>,1,12.5000,EUR,0;{plant},-,0,-,-,0", "The usual supplier did not move: " + supplier_state())
+    sql("CREATE TABLE permission_backup AS SELECT id, items, contacts FROM permission")
+    try:
+        sql("UPDATE permission SET contacts = '{}'")
+        unnamed = request(f"/items/item/edit/id/{old_item}")
+        sql("""UPDATE permission SET contacts = '{"contact":["view"]}', items = '{"item":["view","edit"],"purchaseprice":[]}'""")
+        hidden = request(f"/items/item/edit/id/{old_item}")
+        refused_add = request(relation_url, {"step": "supplieradd", "contactid": str(plant)}, expected=None)
+        refused_remove = request(relation_url, {"step": "supplierremove", "supplier": supplier}, expected=None)
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items, p.contacts = b.contacts")
+        sql("DROP TABLE permission_backup")
+    verify("Werk Nord" not in unnamed and "Lieferant nur mit dem Recht sichtbar" in unnamed and 'name="suppliersearch"' not in unnamed and "&lt;b&gt;L-1&lt;/b&gt;" in unnamed, "Without the contacts right the supplier is named or offered")
+    verify('data-section="suppliers"' not in hidden and "&lt;b&gt;L-1" not in hidden and "Rahmen" not in hidden and supplier_state().count(";") == 1 and ",1," in supplier_state(), "Without the purchase price right suppliers are shown or changed: " + supplier_state())
+    request(relation_url, {"step": "supplierremove", "supplier": second_supplier}, expected=302)
+    verify(supplier_state() == f"{plant},<b>L-1</b>,1,12.5000,EUR,0;{plant},-,0,-,-,1", "The removed supplier: " + supplier_state())
+    checks += 1
+
     # Purchase prices: the entry "purchaseprice" of the item permissions. Without it the item rights apply as before; the
     # first change on the user's permission tab stores it, and an empty entry grants nothing. Without viewing, cost and
     # margin are missing from the form, the row data, the check filter and the export; without editing they are read-only,
@@ -1257,6 +1298,28 @@ try:
             verify(sql(f"SELECT COUNT(*) FROM itemrelation WHERE itemid = {new_item} AND relateditemid = {part_item} AND type = '{kind}' AND deleted = 0") == "1", f"The {kind} relation was not stored")
             checks += 1
         verify(sql(f"SELECT CONCAT_WS(',', sku, title) FROM item WHERE id = {new_item}") == sku_before, "Picking the related item saved the item itself")
+        # The suppliers tab on desktop and phone: the contact search fills the supplier, adding returns to the open tab.
+        for count, width in enumerate([1280, 390], 1):
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/edit/id/{new_item}")
+            driver.wait("return document.readyState === 'complete'", 10)
+            verify(driver.execute("var tab = [...document.querySelectorAll('a.dw-tabs__link')].find(e => e.textContent.trim() === 'Lieferanten'); if (tab) tab.click(); return !!tab;"), "The suppliers tab link is missing")
+            driver.wait("return document.querySelector('[data-section=suppliers]').offsetParent !== null", 5)
+            driver.execute("var f = document.querySelector('[name=suppliersearch]'); f.value = 'Werk Nord'; f.dispatchEvent(new Event('input', {bubbles: true}));")
+            driver.wait("return !!document.querySelector('.autocomplete__item')", 10)
+            driver.execute("document.querySelector('.autocomplete__item').click();")
+            layout = driver.execute("""var s = document.querySelector('[data-section=suppliers]'), r = s.getBoundingClientRect();
+                return {picked: s.querySelector('[name=contactid]').value, right: r.right, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
+                    labelled: [...s.querySelectorAll('select, input:not([type=hidden])')].every(f => f.labels && f.labels.length > 0), raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(s.innerText)};""")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                (shots / f"suppliers-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify(layout["picked"] == str(plant) and layout["right"] <= width and layout["overflow"] <= 1 and not layout["errors"] and layout["labelled"] and not layout["raw"], f"Suppliers tab at {width}px: {layout}")
+            driver.execute("var form = document.querySelector('[data-section=suppliers] .dw-item-relations__add'); form.querySelector('[name=suppliersku]').value = 'W-' + arguments[0]; form.submit();", [str(width)])
+            driver.wait(f"return document.readyState === 'complete' && document.querySelectorAll('[data-section=suppliers] tbody tr').length === {count}", 10)
+            verify(driver.execute("return document.querySelector('#tabsuppliers').classList.contains('is-active')"), f"Adding a supplier at {width}px does not return to the suppliers tab")
+            verify(sql(f"SELECT COUNT(*) FROM itemsupplier WHERE itemid = {new_item} AND contactid = {plant} AND suppliersku = 'W-{width}' AND deleted = 0") == "1", f"The supplier at {width}px was not stored")
+            checks += 1
         # The purchase price row on the permission tab: readable label, two boxes, inside the page.
         for width in [1280, 390]:
             driver.emulate_viewport(width)

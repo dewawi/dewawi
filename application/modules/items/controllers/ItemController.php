@@ -58,10 +58,9 @@ class Items_ItemController extends DEEC_Controller_Action
 	// the current tenant searches the same contacts; otherwise nothing is named or accepted.
 	private function producer(array $item, int $id): ?array
 	{
-		$contactClient = static fn(array $client): int => !empty($client['parentid']) ? (int)($client['modules']['contacts'] ?? 0) : (int)$client['id'];
 		$owner = (new Application_Model_DbTable_Client())->fetchRow(['id = ?' => (int)$item['clientid']]);
-		$clientId = $owner ? $contactClient(Application_Model_DbTable_Client::modules($owner->toArray())) : 0;
-		if($clientId <= 0 || $clientId !== $contactClient(Zend_Registry::get('Client'))) return null;
+		$clientId = $owner ? Items_Service_ItemSupplier::contactClient(Application_Model_DbTable_Client::modules($owner->toArray())) : 0;
+		if($clientId <= 0 || $clientId !== Items_Service_ItemSupplier::contactClient(Zend_Registry::get('Client'))) return null;
 		$db = new Contacts_Model_DbTable_Contact();
 		$row = $db->fetchRow($db->select()->from('contact', ['id', 'contactid', 'name1', 'name2'])->where('id = ?', $id)->where('clientid = ?', $clientId)->where('deleted = ?', 0));
 		return $row ? $row->toArray() : null;
@@ -169,6 +168,9 @@ class Items_ItemController extends DEEC_Controller_Action
 			'shipping' => $shipping,
 			'relations' => $this->relationView($id),
 			'listPrices' => $this->listPriceView($id),
+			'suppliers' => DEEC_Permission::purchasePrices('view') ? (new Items_Service_ItemSupplier())->forItem($id) : null,
+			'supplierCurrencies' => (new Application_Model_DbTable_Currency())->getCurrencies(),
+			'mayEditSuppliers' => DEEC_Permission::purchasePrices('edit') && $this->mayViewContacts(),
 		];
 	}
 
@@ -711,8 +713,8 @@ class Items_ItemController extends DEEC_Controller_Action
 	}
 
 	// Bulk change from the item list: step preview plans and returns the changes, step apply writes the confirmed plan.
-	// Adds, confirms, withdraws or removes a relation, or adds or removes a former or other number, of the item from its
-	// edit page and returns there; the tab cookie the page set when the relations tab was opened keeps that tab open.
+	// Adds, confirms, withdraws or removes a relation, adds or removes a former or other number, or adds, removes or marks
+	// as usual a supplier, of the item from its edit page and returns there; the tab cookie the page set when the relations tab was opened keeps that tab open.
 	public function relationAction()
 	{
 		$request = $this->getRequest();
@@ -723,7 +725,10 @@ class Items_ItemController extends DEEC_Controller_Action
 		$post = fn(string $name): string => is_string($value = $request->getPost($name, '')) ? $value : '';
 		$relationId = (int)$post('relation');
 		$aliasId = (int)$post('alias');
+		$supplierId = (int)$post('supplier');
 		try {
+			$suppliers = new Items_Service_ItemSupplier();
+			if($supplierId && $suppliers->itemOf($supplierId) !== $id) throw new DomainException('ITEMS_SUPPLIER_NOT_FOUND');
 			if($relationId && $service->itemOf($relationId) !== $id) throw new DomainException('ITEMS_RELATION_NOT_FOUND');
 			$aliases = new Items_Service_ItemAlias();
 			if($aliasId && $aliases->itemOf($aliasId) !== $id) throw new DomainException('ITEMS_ALIAS_NOT_FOUND');
@@ -733,6 +738,15 @@ class Items_ItemController extends DEEC_Controller_Action
 					break;
 				case 'aliasremove':
 					$aliases->remove($aliasId);
+					break;
+				case 'supplieradd':
+					$suppliers->add($id, $request->getPost());
+					break;
+				case 'supplierremove':
+					$suppliers->remove($supplierId);
+					break;
+				case 'supplierdefault':
+					$suppliers->makeDefault($supplierId);
 					break;
 				case 'add':
 					if((int)$post('relateditemid') <= 0) throw new DomainException('ITEMS_RELATION_PICK');
@@ -751,9 +765,9 @@ class Items_ItemController extends DEEC_Controller_Action
 			$this->_flashMessenger->addMessage('MESSAGES_SAVED');
 		} catch(InvalidArgumentException $e) {
 			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
-			$this->_flashMessenger->addMessage(str_starts_with($e->getMessage(), 'ITEMS_ALIAS_') ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
+			$this->_flashMessenger->addMessage(preg_match('/^ITEMS_(ALIAS|SUPPLIER)_/', $e->getMessage()) ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
 		} catch(DomainException $e) {
-			$this->_flashMessenger->addMessage(preg_match('/^ITEMS_(RELATION|ALIAS)_/', $e->getMessage()) ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
+			$this->_flashMessenger->addMessage(preg_match('/^ITEMS_(RELATION|ALIAS|SUPPLIER)_/', $e->getMessage()) ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
 		}
 		return $this->_helper->redirector->gotoSimple('edit', 'item', 'items', ['id' => $id]);
 	}

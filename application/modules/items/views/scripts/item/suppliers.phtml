@@ -1,0 +1,97 @@
+<?php
+// Suppliers of the item with their order numbers and purchase terms: internal purchase data, shown only with the
+// purchase price right; the own purchase price on the prices tab stays as it is.
+$url = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'relation', 'id' => (int)$this->id], null, true);
+$date = fn($value) => $value ? $this->escape(date('d.m.Y', strtotime($value))) : '';
+$number = fn($value, int $digits = 2) => $value === null ? '' : $this->escape(Zend_Locale_Format::toNumber((float)$value, ['locale' => Zend_Registry::get('Zend_Locale'), 'precision' => round((float)$value, $digits) == (float)$value ? $digits : 4]));
+?>
+<div class="dw-section dw-item-suppliers" data-section="suppliers">
+	<p class="dw-field__description"><?php echo $this->translate('ITEMS_SUPPLIER_INFO'); ?></p>
+
+	<?php if(empty($this->suppliers)): ?>
+		<p><?php echo $this->translate('ITEMS_SUPPLIER_NONE'); ?></p>
+	<?php else: ?>
+		<div class="dw-table-wrap"><table class="dw-table dw-table--content">
+			<thead>
+				<tr>
+					<th><?php echo $this->translate('ITEMS_SUPPLIER'); ?></th>
+					<th><?php echo $this->translate('ITEMS_SUPPLIER_SKU'); ?></th>
+					<th><?php echo $this->translate('ITEMS_SUPPLIER_COST'); ?></th>
+					<th><?php echo $this->translate('ITEMS_SUPPLIER_MIN_ORDER'); ?></th>
+					<th><?php echo $this->translate('ITEMS_SUPPLIER_DELIVERY_DAYS'); ?></th>
+					<th><?php echo $this->translate('ITEMS_RELATION_PERIOD_LABEL'); ?></th>
+					<?php if($this->canEdit): ?><th><?php echo $this->translate('ITEMS_RELATION_ACTIONS'); ?></th><?php endif; ?>
+				</tr>
+			</thead>
+			<tbody>
+				<?php foreach($this->suppliers as $row): ?>
+					<tr>
+						<td>
+							<?php echo $row['supplier'] !== null ? $this->escape($row['supplier']) : $this->translate($row['contactid'] === null ? 'ITEMS_SUPPLIER_HIDDEN' : 'ITEMS_SUPPLIER_GONE'); ?>
+							<?php if($row['isdefault']): ?> <span class="dw-badge"><?php echo $this->translate('ITEMS_SUPPLIER_DEFAULT'); ?></span><?php endif; ?>
+							<?php if((string)$row['notes'] !== ''): ?><br><small><?php echo $this->escape($row['notes']); ?></small><?php endif; ?>
+						</td>
+						<td><?php echo $this->escape((string)$row['suppliersku']); ?></td>
+						<td><?php echo $row['cost'] === null ? '' : $number($row['cost']) . ' ' . $this->escape((string)$row['currency']); ?></td>
+						<td><?php echo $number($row['minorderqty'], 0); ?></td>
+						<td><?php echo $row['deliverydays'] === null ? '' : (int)$row['deliverydays']; ?></td>
+						<td><?php echo $row['validfrom'] || $row['validuntil'] ? sprintf($this->translate('ITEMS_RELATION_PERIOD_VALUE'), $date($row['validfrom']) ?: '…', $date($row['validuntil']) ?: '…') : ''; ?></td>
+						<?php if($this->canEdit): ?>
+							<td>
+								<form method="post" action="<?php echo $this->escape($url); ?>" data-autosave="false">
+									<input type="hidden" name="supplier" value="<?php echo (int)$row['id']; ?>">
+									<?php if(!$row['isdefault']): ?><button type="submit" class="dw-btn" name="step" value="supplierdefault"><?php echo $this->translate('ITEMS_SUPPLIER_MAKE_DEFAULT'); ?></button><?php endif; ?>
+									<button type="submit" class="dw-btn" name="step" value="supplierremove"><?php echo $this->translate('ITEMS_RELATION_REMOVE'); ?></button>
+								</form>
+							</td>
+						<?php endif; ?>
+					</tr>
+				<?php endforeach; ?>
+			</tbody>
+		</table></div>
+	<?php endif; ?>
+
+	<?php if($this->canEdit): ?>
+		<form method="post" action="<?php echo $this->escape($url); ?>" class="dw-item-relations__add" data-autosave="false">
+			<h4><?php echo $this->translate('ITEMS_SUPPLIER_ADD'); ?></h4>
+			<input type="hidden" name="step" value="supplieradd">
+			<input type="hidden" name="contactid" value="">
+			<div class="dw-item-relations__fields">
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER'); ?></span>
+					<input type="text" name="suppliersearch" class="autocomplete dw-input" autocomplete="off" required placeholder="<?php echo $this->escape($this->translate('ITEMS_SUPPLIER_SEARCH')); ?>"
+						data-autocomplete-source="/contacts/contact/suggest" data-autocomplete-value="label" data-autocomplete-target="contactid" data-autocomplete-target-value="id" data-autocomplete-min-length="2">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_SKU'); ?></span>
+					<input type="text" name="suppliersku" class="dw-input" maxlength="255">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_COST'); ?></span>
+					<input type="text" name="cost" class="dw-input" inputmode="decimal">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_CURRENCY'); ?></span>
+					<select name="currency" class="dw-input">
+						<?php foreach($this->currencies as $code => $label): ?><option value="<?php echo $this->escape($code); ?>"<?php echo $code === $this->currency ? ' selected' : ''; ?>><?php echo $this->escape($code); ?></option><?php endforeach; ?>
+					</select>
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_MIN_ORDER'); ?></span>
+					<input type="text" name="minorderqty" class="dw-input" inputmode="decimal">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_DELIVERY_DAYS'); ?></span>
+					<input type="number" name="deliverydays" class="dw-input" min="0" max="3650" step="1">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_FROM'); ?></span>
+					<input type="text" name="validfrom" class="dw-input datePicker" autocomplete="off">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_UNTIL'); ?></span>
+					<input type="text" name="validuntil" class="dw-input datePicker" autocomplete="off">
+				</label>
+				<label class="dw-field dw-item-relations__note"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_NOTES'); ?></span>
+					<input type="text" name="notes" class="dw-input" maxlength="2000">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_DEFAULT'); ?></span>
+					<input type="checkbox" name="isdefault" value="1"<?php echo empty($this->suppliers) ? ' checked' : ''; ?>>
+				</label>
+			</div>
+			<button type="submit" class="dw-btn dw-btn--primary"><?php echo $this->translate('ITEMS_SUPPLIER_ADD'); ?></button>
+		</form>
+	<?php endif; ?>
+</div>

@@ -121,6 +121,12 @@ ersten Migration eröffnet.
   Datenbank-Export umfasst die Preislisten und Listenpreise.
 - Artikel: Unter Details › Hersteller lässt sich ein *Produktionspartner* aus den Kontakten wählen, etwa das Werk, das
   den Artikel fertigt. Er ist nur intern sichtbar und erscheint weder im Shop noch in Feeds, Import oder Export.
+- Artikel: Der neue Reiter *Lieferanten* zeigt, bei wem ein Artikel eingekauft wird: Lieferant aus den Kontakten,
+  dessen Bestellnummer, Einkaufspreis mit Währung, Mindestbestellmenge, Lieferzeit, Gültigkeit und Notiz; ein Lieferant
+  lässt sich als Standardlieferant markieren. Die Angaben sind intern: sichtbar nur mit dem Recht auf Einkaufspreise,
+  änderbar mit dessen Bearbeitungsrecht und dem Recht, Kontakte anzusehen; Shop, Produktfeed, Produktdatenexport und
+  KI-Export enthalten sie nicht. Der eigene Einkaufspreis unter *Preise* bleibt unverändert. Der Datenbankexport der
+  Verwaltung enthält die Lieferanten und Lieferantenkonditionen.
 
 ### Verbesserungen
 
