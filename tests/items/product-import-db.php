@@ -5,7 +5,7 @@ require __DIR__.'/attribute-import-db.php';
 $attributeChecks = $checks;
 $checks = 0;
 define('BASE_PATH', dirname($socket).'/files');
-foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer', 'deliverytime', 'uom', 'warehouse', 'shop', 'slug', 'slugredirect', 'ebayaccount', 'ebaylisting', 'itemvariantopt', 'salesorderpos', 'itemrelation', 'client', 'permission', 'stockplanning', 'shopshippingclass', 'shopitemshipping', 'pricelist', 'itemprice', 'contact', 'itemsupplier', 'supplierterms', 'itemtext'] as $table) {
+foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer', 'deliverytime', 'uom', 'warehouse', 'shop', 'slug', 'slugredirect', 'ebayaccount', 'ebaylisting', 'itemvariantopt', 'salesorderpos', 'itemrelation', 'client', 'permission', 'stockplanning', 'shopshippingclass', 'shopitemshipping', 'pricelist', 'itemprice', 'contact', 'itemsupplier', 'supplierterms', 'itemtext', 'language'] as $table) {
 	if(!preg_match('/CREATE TABLE (IF NOT EXISTS )?`'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8(mb4)?;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
 	$adapter->query($match[0]);
 }

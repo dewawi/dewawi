@@ -66,6 +66,7 @@ class Items_Service_ProductExport
 					if($names === null) { $columns[array_search($alias, $columns, true)] = $field; $references[$alias] = $field; }
 					else $references[$alias] = $names;
 				}
+				$columns = Items_Service_ProductProfiles::translations($profile, $columns, array_keys((new Items_Service_ItemText($this->clientId, $this->adapter))->languages()));
 			}
 			$sheets[$sheet] = $columns;
 		}
@@ -281,6 +282,9 @@ class Items_Service_ProductExport
 			}
 			$listPrices = array_intersect($columns, Items_Service_ProductProfiles::LIST_PRICES) ? (new Items_Service_PriceList($this->adapter, $this->clientId))->current($ids) : [];
 			$listFields = ['listprice' => 'amount', 'listpricecurrency' => 'currency', 'listpriceunit' => 'priceunit', 'listpricedate' => 'validfrom'];
+			// Translated texts of the tenant's items for every website of a language; a language without a website stays out.
+			$translated = array_filter(array_combine($columns, array_map([Items_Service_ProductProfiles::class, 'translation'], $columns)));
+			$texts = $translated ? (new Items_Service_ItemText($this->clientId, $this->adapter))->forItems($ids) : [];
 			foreach($ids as $id) {
 				if(!isset($items[$id])) continue;
 				$item = $items[$id];
@@ -290,6 +294,7 @@ class Items_Service_ProductExport
 					elseif(preg_match('/^(image|media)(\d+)(url|title|ordering)$/D', $column, $match)) $row[] = $media[$id][$match[1]][$match[2] - 1][$match[3]] ?? null;
 					elseif(is_array($plan['references'][$column] ?? null)) $row[] = $plan['references'][$column][(int)$item[Items_Service_ProductProfiles::ALIASES[$column]]] ?? null;
 					elseif(isset($read[$column])) $row[] = $read[$column][$id] ?? null;
+					elseif(isset($translated[$column])) $row[] = $texts[$id][$translated[$column]['language']][$translated[$column]['field']] ?? null;
 					else $row[] = $item[$column] ?? null;
 				}
 				yield $id => $row;

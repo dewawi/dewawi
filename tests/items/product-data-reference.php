@@ -82,6 +82,9 @@ try {
 	// beside its ID, no import-only discount or eBay listing columns); the AI profile also leaves out purchase data, internal notes, account data and
 	// price conditions on every sheet, and internal working fields and stored IDs on the items sheet; general equals the templates; text and status export only their item columns.
 	$profiles = $reference['profiles'];
+	// Translated website texts as columns `<field>:<language>`: an exact list, the AI profile never with the meta texts.
+	$texts = ['shoptitle', 'shopdescriptionshort', 'shopdescription', 'metatitle', 'metadescription'];
+	referenceCheck(($reference['translations']['column'] ?? null) === '<field>:<language>' && $reference['translations']['profiles'] === ['full' => $texts, 'text' => $texts, 'ai' => ['shoptitle', 'shopdescriptionshort', 'shopdescription']], 'translation columns of the profiles changed');
 	$aliases = ['manufacturer' => 'manufacturerid', 'tax' => 'taxid', 'uom' => 'uomid', 'brand' => 'brandid', 'series' => 'seriesid', 'category' => 'catid', 'shopcategory' => 'shopcatid'];
 	$listing = ['ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2'];
 	// The current manufacturer list price: export-only columns of the full and prices items sheets, never an import field.

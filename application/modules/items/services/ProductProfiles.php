@@ -66,6 +66,11 @@ class Items_Service_ProductProfiles
 
 	const STATUS = ['sku', 'lifecycle', 'discontinuedate'];
 
+	// Translated website texts (Items_Service_ItemText, the texts for every website of a language) as columns
+	// `<field>:<language>` directly after their field, one per website language even when empty. The AI profile carries
+	// the shop texts without the meta texts; other profiles carry none.
+	const TRANSLATED = ['full' => Items_Service_ItemText::FIELDS, 'text' => Items_Service_ItemText::FIELDS, 'ai' => ['shoptitle', 'shopdescriptionshort', 'shopdescription']];
+
 	// $itemColumns are the columns of the item table in their stored order.
 	public static function columns(string $sheet, array $itemColumns): array
 	{
@@ -97,6 +102,24 @@ class Items_Service_ProductProfiles
 			'status' => array_intersect($columns, self::STATUS),
 		});
 		return $sheet === 'items' && in_array($profile, ['full', 'prices'], true) ? array_merge($result, self::LIST_PRICES) : $result;
+	}
+
+	// $columns of the items sheet with the translation columns of the given language codes after their field.
+	public static function translations(string $profile, array $columns, array $languages): array
+	{
+		$result = [];
+		foreach($columns as $column) {
+			$result[] = $column;
+			if(in_array($column, self::TRANSLATED[$profile] ?? [], true)) foreach($languages as $language) $result[] = $column.':'.$language;
+		}
+		return $result;
+	}
+
+	// The field and language of a translation column, null for any other column.
+	public static function translation(string $column): ?array
+	{
+		if(!preg_match('/^([a-z]+):([a-z]{2,3}(?:_[A-Z]{2})?)$/D', $column, $match) || !in_array($match[1], Items_Service_ItemText::FIELDS, true)) return null;
+		return ['field' => $match[1], 'language' => $match[2]];
 	}
 
 	public static function sheets(string $profile): array

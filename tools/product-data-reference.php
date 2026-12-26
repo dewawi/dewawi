@@ -191,6 +191,9 @@ foreach($sheets as $sheet => $definition) {
 
 // Export profiles, as the product export reads them (output only; the source is Items_Service_ProductProfiles).
 foreach(Items_Service_ProductProfiles::PROFILES as $profile) foreach(Items_Service_ProductProfiles::sheets($profile) as $sheet) $reference['profiles'][$profile][$sheet] = Items_Service_ProductProfiles::profile($profile, $sheet, $sheets[$sheet]['columns']);
+// Translation columns of the items sheet; which languages a file has depends on the tenant's websites.
+$reference['translations'] = ['column' => '<field>:<language>', 'profiles' => Items_Service_ProductProfiles::TRANSLATED,
+	'rule' => 'after each listed field one column per language of the tenant\'s websites that differs from its master language (the code as the website names it, e.g. en_US), even when empty; it holds the text for every website of that language, empty when not translated; texts for one website only are not exported'];
 
 // Manufacturer price lists: a separate page, not the product import. The file names items and their net list prices; the
 // list's header (manufacturer, price date, currency, price unit) is given on the page.
@@ -263,6 +266,8 @@ $profileTitles = ['full' => 'Vollständig (verlustfreier Wiederimport, IDs statt
 $md .= "\n## Exportprofile\n\nSpalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Muster. Kein Profil enthält den Importrabatt `dewawidiscount` oder die eBay-Angebotsspalten (`ebayuserid`, `ebaycategory1`, `ebaycategory2`, `ebaystorecategory1`, `ebaystorecategory2`): Ihr Import legt das Angebot ohne Richtlinien und Veröffentlichungsstand neu an. Attribute, Optionen, Bilder und Downloads ergänzt der Wiederimport standardmäßig; Spalten, die ein Profil nicht enthält, bleiben dabei unverändert. "
 	."Die Profile Vollständig und Preise enthalten mit dem Recht für Einkaufspreise den aktuellen Listenpreis des Herstellers (`".implode('`, `', Items_Service_ProductProfiles::LIST_PRICES)."`, aus der jüngsten gültigen Herstellerpreisliste, leer ohne eine); der Import liest diese Spalten nicht, Listenpreise ändert nur eine Herstellerpreisliste.\n\n| Profil | Blatt | Spalten |\n|---|---|---|\n";
 foreach($reference['profiles'] as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) $md .= '| '.$profileTitles[$profile].' (`'.$profile.'`) | `'.$sheet.'` | '.$text(implode(', ', array_map(static fn($name) => '`'.$name.'`', $columns)))." |\n";
+$md .= "\nÜbersetzte Websitetexte stehen auf dem Blatt `items` direkt hinter ihrem Feld, je Sprache der Websites des Mandanten, die von seiner Stammsprache abweicht, eine Spalte `<feld>:<sprache>` (etwa `shoptitle:en_US`), auch wenn sie leer ist. Sie enthält den Text für alle Websites dieser Sprache; nur für eine Website gepflegte Texte exportiert keine Datei. "
+	.implode('; ', array_map(static fn($profile) => 'Profil `'.$profile.'`: '.implode(', ', array_map(static fn($name) => '`'.$name.'`', Items_Service_ProductProfiles::TRANSLATED[$profile])), array_keys(Items_Service_ProductProfiles::TRANSLATED)))."; die übrigen Profile enthalten keine Übersetzungen.\n";
 $pricelist = $reference['pricelist'];
 $md .= "\n## ".$pricelist['title']['de']." (`pricelist`)\n\nEigene Seite (".$pricelist['page']['de']."), nicht Teil des Produktdatenimports. Tabellenblatt mit der Spalte `listprice`, etwa „Preisliste“; "
 	."Formate ".implode(', ', $pricelist['formats']).". ".implode(' ', $pricelist['rules']['de'])."\n\nAngaben auf der Seite:\n\n| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Hinweis |\n|---|---|---|---|---|---|\n";

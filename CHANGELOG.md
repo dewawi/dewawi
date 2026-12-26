@@ -180,6 +180,9 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Produktdaten-Export: Übersetzte Websitetexte stehen je Websitesprache als Spalte `<feld>:<sprache>` (etwa
+  `shoptitle:en_US`) direkt hinter ihrem Feld; die Profile *Vollständig* und *Text* enthalten alle fünf Texte, das Profil
+  *KI* Shop-Titel und Shopbeschreibungen ohne Metatexte ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
 - Produktdaten-Export: Das Profil *Text* enthält auch Meta-Titel und Meta-Beschreibung der Artikelseite
   (`metatitle`, `metadescription`); unverändert wieder eingelesen ändert die Datei nichts
   ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).

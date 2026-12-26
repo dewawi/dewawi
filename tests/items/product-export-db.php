@@ -335,6 +335,52 @@ $differences = array_values(array_filter(exportDifferences($state, roundtripStat
 checkImport($summary['changedItems'] === 1 && $differences === [['item', $metaItem, 'metatitle']] && $adapter->fetchOne('SELECT metatitle FROM item WHERE id = ?', [$metaItem]) === 'Kaltwassersatz DEMO kaufen', 'Text import of a changed meta title: '.json_encode([$summary, $differences]));
 $adapter->update('item', $metaBefore, ['id = ?' => $metaItem]);
 
+// Translated website texts follow their field as a column per website language, with the texts for every website of the
+// language: the full and text profiles all five texts, the AI profile the shop texts without the meta texts, other profiles
+// none. The master language, a language whose website is removed, another tenant's website and a text for one website only
+// stay out; an unchanged file writes nothing.
+$textMaster = (new Items_Service_ItemText($tenant, $adapter))->master();
+if($textMaster === null) { $adapter->insert('language', ['code' => 'de_DE', 'name' => 'Deutsch', 'ordering' => 1, 'clientid' => $tenant]); $textLanguage = (int)$adapter->lastInsertId(); $textMaster = 'de_DE'; }
+$textShops = [];
+foreach([[$tenant, 'en_US', 0], [$tenant, 'en_US', 0], [$tenant, $textMaster, 0], [$tenant, 'fr_FR', 1], [$excelTenant + 100, 'es_ES', 0]] as [$client, $code, $deleted]) {
+	$adapter->insert('shop', ['title' => 'Website '.$code, 'url' => '', 'language' => $code, 'clientid' => $client, 'deleted' => $deleted]);
+	$textShops[] = (int)$adapter->lastInsertId();
+}
+$textLanguages = array_keys((new Items_Service_ItemText($tenant, $adapter))->languages());
+checkImport(in_array('en_US', $textLanguages, true) && !array_intersect([$textMaster, 'fr_FR', 'es_ES'], $textLanguages), 'Website languages of the export: '.json_encode($textLanguages));
+$textItem = (int)$adapter->fetchOne("SELECT id FROM item WHERE clientid = ? AND sku = 'DEMO-1001'", [$tenant]);
+foreach([['en_US', 0, ['shoptitle' => 'Chiller DEMO', 'shopdescription' => '<p>Chiller &amp; pump</p>', 'metatitle' => '=Chiller meta']], ['en_US', $textShops[1], ['shoptitle' => 'Only one website']], ['fr_FR', 0, ['shoptitle' => 'Refroidisseur']]] as [$code, $shop, $texts]) {
+	$adapter->insert('itemtext', ['clientid' => $tenant, 'itemid' => $textItem, 'language' => $code, 'shopid' => $shop, 'created' => '2027-01-01 08:00:00'] + $texts);
+}
+$storedTexts = $adapter->fetchAll('SELECT * FROM itemtext ORDER BY id');
+$translationColumns = static fn(array $columns): array => array_values(array_filter($columns, static fn($column) => str_contains($column, ':')));
+$expectedTranslations = ['full' => Items_Service_ItemText::FIELDS, 'text' => Items_Service_ItemText::FIELDS, 'ai' => ['shoptitle', 'shopdescriptionshort', 'shopdescription']];
+foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
+	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
+	$columns = $plan['sheets']['items'];
+	$fields = array_values(array_intersect($columns, $expectedTranslations[$profile] ?? []));
+	$expected = array_merge([], ...array_map(static fn($field) => array_map(static fn($code) => $field.':'.$code, $textLanguages), $fields));
+	$placed = array_filter($fields, static fn($field) => array_slice($columns, array_search($field, $columns, true) + 1, count($textLanguages)) === array_map(static fn($code) => $field.':'.$code, $textLanguages));
+	checkImport(count($fields) === count($expectedTranslations[$profile] ?? []) && $translationColumns($columns) === $expected && count($placed) === count($fields) && $translationColumns(array_merge(...array_values(array_diff_key($plan['sheets'], ['items' => true])))) === [], $profile.' translation columns wrong: '.json_encode($columns));
+	if(!$expected) continue;
+	$book = exportWorkbook($path)['items'];
+	checkImport($book['columns'] === $columns, $profile.' workbook columns differ from the plan');
+	$rows = array_column($book['rows'], null, 'sku');
+	$translated = array_intersect_key($rows['DEMO-1001'], array_flip($expected));
+	$want = array_intersect_key(['shoptitle:en_US' => 'Chiller DEMO', 'shopdescription:en_US' => '<p>Chiller &amp; pump</p>', 'metatitle:en_US' => '=Chiller meta'], array_flip($expected));
+	checkImport($translated === $want && !array_intersect_key($rows['DEMO-1000'], array_flip($expected)), $profile.' translated texts wrong: '.json_encode([$translated, $rows['DEMO-1000']]));
+	[$sheets] = exportArchive(exportFile($tenant, $profile, 'csv')[1]);
+	checkImport($sheets['items']['columns'] === $columns && array_intersect_key(array_column($sheets['items']['rows'], null, 'sku')['DEMO-1001'], array_flip($expected)) === $want, $profile.' CSV translations differ from the workbook');
+	$line = array_column(exportLines(exportFile($tenant, $profile, 'jsonl')[1]), null, 'sku')['DEMO-1001'];
+	checkImport(array_intersect_key($line, array_flip($expected)) === array_replace(array_fill_keys($expected, null), $want), $profile.' JSON Lines translations wrong: '.json_encode($line));
+	$state = roundtripState($tenant); $writes = $adapter->writes;
+	$summary = exportImport($tenant, $path);
+	checkImport($summary['changedItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state && $adapter->fetchAll('SELECT * FROM itemtext ORDER BY id') === $storedTexts, $profile.' re-import with translations wrote: '.json_encode($summary));
+}
+$adapter->delete('itemtext', ['clientid = ?' => $tenant, 'itemid = ?' => $textItem]);
+$adapter->delete('shop', ['id IN (?)' => $textShops]);
+if(isset($textLanguage)) $adapter->delete('language', ['id = ?' => $textLanguage]);
+
 // Names instead of IDs carry the general export into another tenant with the same master data.
 $target = 24;
 roundtripTenant($target);

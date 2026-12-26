@@ -350,7 +350,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Meta-Titel, Meta-Beschreibung (Artikel) | `item.metatitle`, `item.metadescription` (Reiter *Shop*) | ja; leere Zelle behält, Leeren nur mit Auswahl in der Vorschau | Profile *Vollständig* und *Text*, DB-Export | vollständig | leer: Seitentitel aus Shop-Titel bzw. Bezeichnung, Beschreibung aus der Shop-Beschreibung |
 | Strukturierte Daten (JSON-LD Product) | abgeleitet: name, description, sku, image, offers | – | Artikelseite | nur Export | ohne Marke und GTIN |
 | Seitenspezifische Texte | – | – | – | nicht implementiert | |
-| Mehrsprachigkeit | – (Sprache hängt an der Website, ein Artikel gehört zu genau einer Website) | – | – | nicht implementiert | heute nur über getrennte Artikel je Website; Richtung in `docs/site-languages.md` (W-02) |
+| Mehrsprachigkeit (Websitetexte) | `itemtext` je Sprache, `shopid` 0 = alle Websites der Sprache | – | Profile *Vollständig* und *Text* (fünf Texte), *KI* (Shoptitel und Shopbeschreibungen) als Spalten `<feld>:<sprache>`; DB-Export | teilweise | nur für eine Website gepflegte Texte nur in der Artikelmaske; Merkmale, Kategorien und CMS-Seiten nicht übersetzt |
 
 #### Technik, Attribute, Optionen
 

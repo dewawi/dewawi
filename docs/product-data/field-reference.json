@@ -5647,6 +5647,31 @@
             ]
         }
     },
+    "translations": {
+        "column": "<field>:<language>",
+        "profiles": {
+            "full": [
+                "shoptitle",
+                "shopdescriptionshort",
+                "shopdescription",
+                "metatitle",
+                "metadescription"
+            ],
+            "text": [
+                "shoptitle",
+                "shopdescriptionshort",
+                "shopdescription",
+                "metatitle",
+                "metadescription"
+            ],
+            "ai": [
+                "shoptitle",
+                "shopdescriptionshort",
+                "shopdescription"
+            ]
+        },
+        "rule": "after each listed field one column per language of the tenant's websites that differs from its master language (the code as the website names it, e.g. en_US), even when empty; it holds the text for every website of that language, empty when not translated; texts for one website only are not exported"
+    },
     "pricelist": {
         "title": {
             "de": "Herstellerpreisliste",
