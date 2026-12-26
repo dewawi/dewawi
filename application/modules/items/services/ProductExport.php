@@ -345,6 +345,7 @@ class Items_Service_ProductExport
 			foreach($columns as $column) {
 				if($column === $key) $row[] = $items[$entry['parentid']]['sku'];
 				elseif($column === 'set') $row[] = $entry['_set'] ?? null;
+				elseif($column === 'setvisibility') $row[] = $entry['_setvisibility'] ?? null;
 				else $row[] = $entry[$column] ?? null;
 			}
 			yield (int)$entry['parentid'] => $row;

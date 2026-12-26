@@ -41,7 +41,11 @@ Veröffentlicht ist 1.3.0; was 1.2.2 noch anders machte, steht am Ende von Absch
 - **Listen:** Attribute, Optionen, Bilder und Downloads eines genannten Artikels werden standardmäßig ergänzt.
   - Einträge der Datei werden hinzugefügt oder aktualisiert, nicht aufgeführte bleiben.
   - Wiedererkannt werden:
-    - Attribute an `set` und `title`;
+    - Attribute mit Schlüssel an `attrkey` und `instancekey`, auch unter geänderter Bezeichnung; ohne Treffer übernimmt
+      die Zeile das einzige gespeicherte Attribut gleicher Gruppe und Bezeichnung ohne Schlüssel und setzt dessen
+      Schlüssel. Attribute ohne Schlüssel an `set` und `title`; sie übernehmen den Schlüssel ihres gespeicherten
+      Attributs, weitere Werte die nächste freie Unterscheidung ab 2. Mehrdeutige Zuordnungen, doppelte Schlüssel und
+      ein geänderter Schlüssel beim Ergänzen werden abgelehnt;
     - Berechnungsformeln (`FORM_CALC`) an `title`;
     - Optionen an `set` und `sku` (ohne `sku` an `set` und `title`);
     - Bilder und Downloads an der Datei (`image{n}url` bzw. `media{n}url`).
@@ -127,7 +131,6 @@ Noch offen:
 - Medien als eigene Liste (E);
 - weitere Prüfhinweise: Medien (Bild, Titel, doppelte Dateien), Merkmale und technische Freigabe; Unterlagen erst mit
   ihrer Zuordnung (E);
-- Export des Blatts *Lieferanten*;
 - Mehrsprachigkeit (L13) und weitere neue Felder wie Staffeln oder Varianten (L14), nur nach einer Schemaentscheidung.
 
 ### Prüfhinweise in der Artikelliste
@@ -304,7 +307,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Steuer | `item.taxid` | `taxid` oder Alias `tax` (Satz); leer behält | DB-Export, Liste (ID) | vollständig | |
 | Rabattgruppen, Kundengruppen-, Staffelpreise | `pricerule` (regelbasiert) | – | DB-Export | nur Export | keine artikelbezogenen Staffeln |
 | Gültigkeit | `item.specialpricefrom`, `item.specialpriceuntil`; Preisregeln: `pricerule.datefrom/dateto` | ja (Sonderpreis); leere Zelle behält, Leeren nur mit Auswahl in der Vorschau | DB-Export | vollständig | Erster und letzter Tag des Sonderpreises, einschließlich; leer: ohne Beginn bzw. Ende; das Ende nicht vor dem Beginn. Außerhalb des Zeitraums gilt der Verkaufspreis |
-| Lieferant je Artikel | `itemsupplier` (Reiter *Lieferanten*) | Blatt *Lieferanten* (Abschnitt 2) | DB-Export; Blatt im Export folgt | nur Import | `item.cost` bleibt der eigene Einkaufspreis |
+| Lieferant je Artikel | `itemsupplier` (Reiter *Lieferanten*) | Blatt *Lieferanten* (Abschnitt 2) | DB-Export; Blatt *Lieferanten* (nur *Vollständig*) | vollständig | `item.cost` bleibt der eigene Einkaufspreis |
 | Lieferantenkonditionen | `supplierterms` (Reiter *Lieferanten*: Rabatt auf den Listenpreis oder Nettopreis, je Lieferant, Hersteller, Marke oder Kategorie) | – | DB-Export | nur in DEWAWI | nur mit dem Recht *Einkaufspreise*; nicht Teil des Produktdatenaustauschs |
 | Produktionspartner | `item.producerid` → Kontakt des Kontaktmandanten | – (Artikelseite) | Spalte `producer` (nur lesbar, Nummer und Name) in *Vollständig*, nur mit dem Recht, Kontakte anzusehen; DB-Export (ID) | nur Export | nie in *KI*, *Allgemein* oder *Preise* |
 
@@ -342,7 +345,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 |---|---|---|---|---|---|
 | Attribute (Bezeichnung, Wert, Einheit, Beschreibung, Sortierung) | `itematr` | CSV/Excel, Gruppe über `set`; ergänzt die Liste je Artikel (*Ersetzen* wählbar), IDs bleiben bei Übereinstimmung | DB-Export (mit `itemid`, `atrsetid`) | teilweise | Export liefert IDs statt `sku`/`set`; Wert und Einheit sind Text. Die Auslegung liest die Titel `Verdichtermodell`, `Verdichteranzahl`, `Kältekreisläufe`, `Kältemittel` exakt: nicht umbenennen oder übersetzen |
 | Attributgruppen | `itematrset` | über `set` (Titel) | DB-Export | teilweise | |
-| Numerisch/Text, Mehrfachwerte, Sichtbarkeit, Filter, Vergleich | – | – | – | nicht implementiert | |
+| Schlüssel, Mehrfachwerte, Datentyp, Sichtbarkeit | `itematr.attrkey`, `instancekey`, `datatype`, `visibility`; `itematrset.visibility` | Spalten `attrkey`, `instancekey`, `datatype`, `visibility`, `setvisibility`; leer = unverändert | DB-Export; Profil *Vollständig* alle, *KI* und *Technisch* ohne Sichtbarkeit | teilweise | Werte mit Datentyp `number` mit Punkt, `boolean` 1/0; Filter und Vergleich folgen (PD-02) |
 | Technische Datensätze (Verdichter-Polynome, Referenzpunkte, Komponenten, Maschinenkonfiguration, Fluid- und Hydraulikdaten) | `technicaldataset`, `itemtechnicalprofile` | JSON-Archiv und CSV-Vorlagen 01–08 (`configs/technical-import-columns.json`); immer als Entwurf mit Quelle und sha256, Freigabe getrennt | – | nur Import (eigener Vertrag) | revisioniert, feste Einheitenlisten; nicht im DB-Export (Beitrag PRO) |
 | Prüf- und Betriebsbedingungen generischer Attribute, Kennwerte nach Norm (COP/SCOP, Schall) | – | – | – | nicht implementiert | |
 | Optionen, Zubehör, Optionsgruppen | `itemopt`, `itemoptset` | CSV/Excel mit `parentsku`, `set`; Regeln `deliverymode … requires` | DB-Export | teilweise | wie Attribute |

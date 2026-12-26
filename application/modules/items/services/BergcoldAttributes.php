@@ -8,6 +8,9 @@ class Items_Service_BergcoldAttributes
 	// Attribute titles that only drive the technical selection; the website never shows them (trimmed, case-insensitive).
 	public const INTERNAL_TITLES = [self::OPT_IN_TITLE];
 	private const FIELDS = ['Verdichtermodell', 'Verdichteranzahl', 'Kältekreisläufe', 'Kältemittel'];
+	// Attribute and group titles the selection reads by their exact text (case aside): the import keeps them (PD-02 P1).
+	public const EXACT_TITLES = [self::OPT_IN_TITLE, ...self::FIELDS];
+	public const EXACT_GROUP_TITLES = [self::OPT_IN_GROUP];
 	private const STAGE = 'full';
 
 	public function candidateCondition(): string

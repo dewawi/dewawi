@@ -31,7 +31,7 @@ class Items_Service_ProductProfiles
 	// sheet as in the general profile, so that an outside reader understands every column.
 	const AI = [
 		'items' => ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'specialpricefrom', 'specialpriceuntil', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'variantof', 'slug', 'image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'],
-		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'],
+		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype'],
 		'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 		'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil'],
 	];
@@ -49,7 +49,7 @@ class Items_Service_ProductProfiles
 	// Technical item columns and the technical part of the attributes: no attribute prices or price conditions.
 	const TECHNICAL = [
 		'items' => ['sku', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'ctn', 'origincountry', 'originregion', 'manufacturerid', 'manufacturersku', 'manufacturergtin'],
-		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'uom', 'manufacturerid', 'manufacturersku'],
+		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype'],
 	];
 
 	// Prices with the keys that identify their rows.
@@ -69,7 +69,7 @@ class Items_Service_ProductProfiles
 	{
 		return array_values(array_unique(match($sheet) {
 			'items' => array_merge(['id'], array_diff($itemColumns, Items_Model_DbTable_Item::IMPORT_EXCLUDED), array_diff(Items_Model_DbTable_Item::IMPORT_ALIASES, ['id']), self::MEDIA),
-			'attributes' => array_merge(['sku', 'set'], Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['dewawidiscount']),
+			'attributes' => array_merge(['sku', 'set'], Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['setvisibility', 'dewawidiscount']),
 			'options' => array_merge(['parentsku', 'sku', 'set'], Items_Model_DbTable_Itemopt::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS, ['dewawidiscount']),
 			'relations' => Items_Service_RelationImport::FIELDS,
 			'documents' => Application_Service_DocumentList::FIELDS,

@@ -55,6 +55,12 @@ ersten Migration eröffnet.
   dem üblichen zuerst, mit Kontaktnummer und Namen. Es erscheint nur für Benutzer mit den Rechten, Einkaufspreise und
   Kontakte anzusehen, nie in anderen Profilen oder im KI-Export; unverändert wieder eingelesen ändert die Datei nichts
   ([docs/product-data/README.md](docs/product-data/README.md#export)).
+- Produktdaten: Das Blatt *Attribute* tauscht Schlüssel, Unterscheidung mehrerer Werte, Datentyp und Sichtbarkeit der
+  Merkmale sowie die Sichtbarkeit ihrer Gruppe aus (`attrkey`, `instancekey`, `datatype`, `visibility`,
+  `setvisibility`). Ein Merkmal mit Schlüssel wird auch unter geänderter Bezeichnung wiedererkannt, ein bisher
+  schlüsselloses erhält den Schlüssel an Ort und Stelle; leere Zellen ändern nichts. Mehrdeutige Zuordnungen, doppelte
+  Schlüssel und Werte, die nicht zum Datentyp passen, lehnt die Vorschau mit Grund ab. Der KI-Export enthält Schlüssel
+  und Datentyp, aber keine Sichtbarkeit ([docs/product-data/README.md](docs/product-data/README.md)).
 - Produktdaten: Das Artikelblatt kennt die Prüfspalte `variantof` (Artikelnummer des Elternartikels einer Variante)
   sowie die reinen Exportspalten `slug` (Shop-Adresse) und `shippingclass` (Versandklasse). Der Import ändert damit
   nichts: Weicht `variantof` vom gespeicherten Elternartikel ab, nennt die Vorschau die Zeilen; Varianten werden

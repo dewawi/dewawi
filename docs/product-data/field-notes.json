@@ -164,6 +164,26 @@
 			"de": "Angezeigter Wert",
 			"en": "Displayed value"
 		},
+		"attributes.attrkey": {
+			"de": "Schlüssel des Attributs",
+			"en": "Attribute key"
+		},
+		"attributes.instancekey": {
+			"de": "Unterscheidung mehrerer Werte",
+			"en": "Instance of several values"
+		},
+		"attributes.datatype": {
+			"de": "Datentyp",
+			"en": "Data type"
+		},
+		"attributes.visibility": {
+			"de": "Sichtbarkeit",
+			"en": "Visibility"
+		},
+		"attributes.setvisibility": {
+			"de": "Sichtbarkeit der Gruppe",
+			"en": "Visibility of the group"
+		},
 		"attributes.manufacturerid": "ITEMS_MANUFACTURER",
 		"attributes.manufacturersku": "ITEMS_MANUFACTURER_SKU",
 		"attributes.total": {
@@ -445,6 +465,11 @@
 		"attributes.title": "Name des Attributs. Die Auslegung liest die Titel Verdichtermodell, Verdichteranzahl, Kältekreisläufe und Kältemittel wörtlich.",
 		"attributes.set": "Gruppenname; gleiche Namen bilden eine Gruppe.",
 		"attributes.priceruleaction": "Leer, 0 oder eine der zulässigen Preisregeln.",
+		"attributes.attrkey": "Gleiche Eigenschaft über alle Artikel des Mandanten, z. B. kaeltemittel; Kleinbuchstaben, Ziffern und Unterstriche. Mit Schlüssel wird die Zeile über Artikelnummer, attrkey und instancekey wiedererkannt, auch bei geänderter Bezeichnung; ohne Treffer übernimmt sie das einzige gespeicherte Attribut gleicher Gruppe und Bezeichnung ohne Schlüssel. Leer = unverändert; ein Schlüssel wird nie geleert oder durch Ergänzen geändert, nur mit *Ersetzen*. Zeilen ohne Schlüssel übernehmen den Schlüssel ihres gespeicherten Attributs, weitere Werte die nächste freie Unterscheidung ab 2.",
+		"attributes.instancekey": "Unterscheidet mehrere Werte desselben Schlüssels an einem Artikel, z. B. 2; nur zusammen mit attrkey. Leer = unverändert.",
+		"attributes.datatype": "text, number oder boolean; leer = unverändert, bei einem neuen Attribut Text. number: Zahl ohne Einheit und Tausendertrennzeichen, gespeichert mit Punkt; boolean: 1 oder 0.",
+		"attributes.visibility": "public, documents oder internal; leer = unverändert, bei einem neuen Attribut die bisherige Regel des Kanals. Die KI-Ausgabe enthält diese Spalte nicht.",
+		"attributes.setvisibility": "Sichtbarkeit der Gruppe der Zeile: public, documents oder internal. Alle Zeilen einer Gruppe geben dieselbe an oder lassen sie leer; leer = unverändert. Nur mit Gruppe (set).",
 		"options.parentsku": "Artikelnummer des Artikels. Die Datei ergänzt die Optionsliste jedes genannten Artikels; nicht gelieferte Optionen bleiben, eindeutig wiedererkannte behalten ihre ID. Mit *Ersetzen* in der Vorschau gilt genau die gelieferte Liste.",
 		"options.price": "Leer = im Preis enthalten, -1 = auf Anfrage, -2 = nicht verfügbar, sonst Aufpreis.",
 		"options.deliverymode": "factory, accessory, service oder leer.",

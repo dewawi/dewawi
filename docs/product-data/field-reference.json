@@ -107,7 +107,7 @@
         },
         "operations": {
             "upsert": "an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted",
-            "add_list": "every item named in the file gets the listed entries, added or updated by their key (attributes: group and title, FORM_CALC: title; options: group and SKU, else group and title; images and downloads: the file); columns the sheet does not contain keep the stored values; a changed attribute value is a new row in the place of the stored one, which stays as history; stored entries the file does not list are kept",
+            "add_list": "every item named in the file gets the listed entries, added or updated by their key (attributes: attrkey and instancekey, else group and title, FORM_CALC: title; options: group and SKU, else group and title; images and downloads: the file); columns the sheet does not contain keep the stored values; a changed attribute value is a new row in the place of the stored one, which stays as history; stored entries the file does not list are kept",
             "relation_list": "every item named in the file gets the listed relations by item, related item and type; the row order per item and type is their order; a missing column or an empty note keeps the stored value, an empty date means no limit; the import never confirms: a new relation and one with a changed period are unconfirmed; stored relations the file does not list are kept, or removed when replacing is chosen in the preview",
             "document_list": "every item named in the file uses the listed documents of the library by their number, at the given version or the newest; a document is published as a download of the item only with public 1, never removed from the downloads; the file never creates, changes or deletes a document, a version or a file; title, type, language and validity are facts of the library, a differing cell is a notice only; uses the file does not list are kept, or taken off when replacing is chosen in the preview",
             "supplier_list": "every item named in the file gets the listed suppliers, identified by the contact number; only with the rights to edit purchase prices and to view contacts, otherwise the sheet is refused; an unknown, removed, foreign or ambiguous contact number is an error and the import never creates a contact; at most one usual supplier per item, which takes the mark from the others; suppliers the file does not list are kept, or taken off when replacing is chosen in the preview, except those whose contact cannot be read, which stay and are counted",
@@ -3081,6 +3081,153 @@
                     "notes": null
                 },
                 {
+                    "name": "attrkey",
+                    "label": {
+                        "de": "Schlüssel des Attributs",
+                        "en": "Attribute key"
+                    },
+                    "type": "text",
+                    "length": 64,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Gleiche Eigenschaft über alle Artikel des Mandanten, z. B. kaeltemittel; Kleinbuchstaben, Ziffern und Unterstriche. Mit Schlüssel wird die Zeile über Artikelnummer, attrkey und instancekey wiedererkannt, auch bei geänderter Bezeichnung; ohne Treffer übernimmt sie das einzige gespeicherte Attribut gleicher Gruppe und Bezeichnung ohne Schlüssel. Leer = unverändert; ein Schlüssel wird nie geleert oder durch Ergänzen geändert, nur mit *Ersetzen*. Zeilen ohne Schlüssel übernehmen den Schlüssel ihres gespeicherten Attributs, weitere Werte die nächste freie Unterscheidung ab 2."
+                },
+                {
+                    "name": "instancekey",
+                    "label": {
+                        "de": "Unterscheidung mehrerer Werte",
+                        "en": "Instance of several values"
+                    },
+                    "type": "text",
+                    "length": 64,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Unterscheidet mehrere Werte desselben Schlüssels an einem Artikel, z. B. 2; nur zusammen mit attrkey. Leer = unverändert."
+                },
+                {
+                    "name": "datatype",
+                    "label": {
+                        "de": "Datentyp",
+                        "en": "Data type"
+                    },
+                    "type": "text",
+                    "length": 16,
+                    "scale": 0,
+                    "values": [
+                        "text",
+                        "number",
+                        "boolean"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "text, number oder boolean; leer = unverändert, bei einem neuen Attribut Text. number: Zahl ohne Einheit und Tausendertrennzeichen, gespeichert mit Punkt; boolean: 1 oder 0."
+                },
+                {
+                    "name": "visibility",
+                    "label": {
+                        "de": "Sichtbarkeit",
+                        "en": "Visibility"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "public",
+                        "documents",
+                        "internal"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "public, documents oder internal; leer = unverändert, bei einem neuen Attribut die bisherige Regel des Kanals. Die KI-Ausgabe enthält diese Spalte nicht."
+                },
+                {
+                    "name": "setvisibility",
+                    "label": {
+                        "de": "Sichtbarkeit der Gruppe",
+                        "en": "Visibility of the group"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": [
+                        "public",
+                        "documents",
+                        "internal"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Sichtbarkeit der Gruppe der Zeile: public, documents oder internal. Alle Zeilen einer Gruppe geben dieselbe an oder lassen sie leer; leer = unverändert. Nur mit Gruppe (set)."
+                },
+                {
                     "name": "dewawidiscount",
                     "label": {
                         "de": "Rabatt auf den Preis in Prozent (nur beim Import)",
@@ -4716,7 +4863,12 @@
                 "currency",
                 "uom",
                 "manufacturerid",
-                "manufacturersku"
+                "manufacturersku",
+                "attrkey",
+                "instancekey",
+                "datatype",
+                "visibility",
+                "setvisibility"
             ],
             "options": [
                 "parentsku",
@@ -4855,7 +5007,10 @@
                 "currency",
                 "uom",
                 "manufacturerid",
-                "manufacturersku"
+                "manufacturersku",
+                "attrkey",
+                "instancekey",
+                "datatype"
             ],
             "options": [
                 "parentsku",
@@ -4975,7 +5130,10 @@
                 "description",
                 "uom",
                 "manufacturerid",
-                "manufacturersku"
+                "manufacturersku",
+                "attrkey",
+                "instancekey",
+                "datatype"
             ]
         },
         "prices": {

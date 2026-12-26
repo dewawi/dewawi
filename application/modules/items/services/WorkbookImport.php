@@ -78,7 +78,7 @@ class Items_Service_WorkbookImport
 				$attributeState = 'none'; $unreliable = [];
 				if(isset($checks['attribute'])) {
 					$check = $this->references('attribute', $rows['attribute'], $identities, $ambiguous, $spaced, $reliable, $checks['attribute']);
-					$attributes = $this->attributes->prepareImport($check, $identities, $checks['attribute']['validation'], !$literal);
+					$attributes = $this->attributes->prepareImport($check, $identities, $checks['attribute']['validation'], !$literal, self::listMode($modes['attributes']));
 					$emptied['attributes'] = $this->attributes->previewImport(array_fill_keys(array_keys($unlisted['attributes']), []), 'replace', !Items_Model_DbTable_Itematr::listsInternal($attributes));
 					// Emptied lists are planned like an empty list in the file, so that values of the item use none of them.
 					if($modes['attributes'] === 'clear') foreach($emptied['attributes']['emptied'] as $id) $attributes[$id] = [];
@@ -464,7 +464,7 @@ class Items_Service_WorkbookImport
 			self::$columns['item'] ??= array_keys(array_diff_key(Items_Service_CsvImport::columns(Zend_Db_Table::getDefaultAdapter(), 'item'), array_flip(Items_Model_DbTable_Item::IMPORT_EXCLUDED)));
 			return in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES), true) || (bool)preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column);
 		}
-		if($type === 'attribute') return in_array($column, array_merge(Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['set', 'dewawidiscount']), true);
+		if($type === 'attribute') return in_array($column, array_merge(Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['set', 'setvisibility', 'dewawidiscount']), true);
 		if($type === 'relation') return in_array($column, Items_Service_RelationImport::FIELDS, true);
 		if($type === 'document') return in_array($column, Application_Service_DocumentList::FIELDS, true);
 		if($type === 'supplier') return in_array($column, Items_Service_SupplierImport::FIELDS, true);

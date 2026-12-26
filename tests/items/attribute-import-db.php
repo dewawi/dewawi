@@ -367,6 +367,117 @@ finishImportWorker($workerB);
 checkImport((int)$adapter->fetchOne("SELECT COUNT(*) FROM itematr WHERE clientid = 9 AND sku = 'FORM_CALC'") === 2, 'Concurrent first imports duplicated data');
 checkImport($foreignBefore === $adapter->fetchAll('SELECT * FROM itematr WHERE clientid = 8'), 'Foreign tenant changed during regression suite');
 
+// PD-02 P1: identity, data type and visibility columns. Rows pair with stored attributes by key, else by group and title.
+$adapter->insert('item', ['id' => 30, 'catid' => 0, 'sku' => 'P1-A', 'title' => 'P1 A', 'shopid' => 0, 'clientid' => 7]);
+function exchangeImport(string $csv, string $mode = 'add'): array
+{
+	global $model, $adapter;
+	$stream = fopen('php://temp', 'w+');
+	fwrite($stream, $csv);
+	rewind($stream);
+	$validation = new Items_Service_ImportValidation();
+	try {
+		$rows = Items_Service_CsvImport::read($stream, ';', '"', ['sku', 'title'], $validation);
+		return Items_Service_CsvImport::transaction($adapter, 7, ['itematr', 'itematrset'], static function() use ($model, $rows, $validation, $mode): array {
+			$attributes = $model->prepareImport($rows, null, $validation, true, $mode);
+			return ['result' => $model->saveImport($attributes, [], $mode), 'notices' => array_column($validation->notices()['notices'], 'reason')];
+		});
+	} finally {
+		fclose($stream);
+	}
+}
+function exchangeRefused(string $csv, array $reasons, string $mode = 'add'): void
+{
+	global $adapter;
+	$before = importSnapshot();
+	$writes = $adapter->writes;
+	try {
+		exchangeImport($csv, $mode);
+		throw new RuntimeException('P1 row accepted: '.implode(', ', $reasons));
+	} catch(Items_Service_ImportValidation $e) {
+		$found = array_values(array_unique(array_column($e->report()['errors'], 'reason')));
+		checkImport($found === $reasons, 'P1 refusal reasons: '.json_encode($found).' instead of '.json_encode($reasons));
+		checkImport(importSnapshot() === $before && $adapter->writes === $writes, 'Refused P1 file wrote data: '.implode(', ', $reasons));
+	}
+}
+function exchangeRows(): array
+{
+	global $adapter;
+	return $adapter->fetchAll('SELECT a.id, a.title, a.value, a.attrkey, a.instancekey, a.datatype, a.visibility, a.ordering, a.deleted, s.title AS grp, s.visibility AS setvisibility FROM itematr a LEFT JOIN itematrset s ON s.id = a.atrsetid WHERE a.clientid = 7 AND a.parentid = 30 ORDER BY a.deleted, a.ordering, a.id');
+}
+$head = "sku;set;title;value;attrkey;instancekey;datatype;visibility;setvisibility\n";
+$first = exchangeImport($head."P1-A;Technik;Kältemittel;R290;refrigerant;;text;public;documents\nP1-A;Technik;Leistung;12,5;power;;number;;\n");
+$rows = exchangeRows();
+checkImport($first['result'] === ['created' => 2, 'updated' => 0, 'unchanged' => 0, 'removed' => 0], 'P1 first import: '.json_encode($first));
+checkImport(array_column($rows, 'attrkey') === ['refrigerant', 'power'] && $rows[1]['value'] === '12.5' && $rows[1]['datatype'] === 'number' && $rows[0]['visibility'] === 'public' && $rows[1]['visibility'] === null && $rows[0]['setvisibility'] === 'documents', 'P1 columns not stored as normalized: '.json_encode($rows));
+checkImport(exchangeImport($head."P1-A;Technik;Kältemittel;R290;refrigerant;;text;public;documents\nP1-A;Technik;Leistung;12.5;power;;number;;\n")['result']['unchanged'] === 2 && exchangeRows() === $rows, 'P1 re-import of the same values wrote');
+// A file without the P1 columns keeps them; a changed value is a new row with the same identity in the same place.
+$changed = exchangeImport("sku;set;title;value\nP1-A;Technik;Leistung;13\n");
+$after = exchangeRows();
+checkImport($changed['result']['created'] === 1 && $changed['result']['removed'] === 1, 'P1 value change counts: '.json_encode($changed));
+checkImport($after[1]['attrkey'] === 'power' && $after[1]['datatype'] === 'number' && $after[1]['value'] === '13' && (int)$after[1]['ordering'] === (int)$rows[1]['ordering'] && $after[2]['id'] === $rows[1]['id'] && (int)$after[2]['deleted'] === 1, 'P1 changed value lost identity or place: '.json_encode($after));
+checkImport($after[0]['setvisibility'] === 'documents', 'P1 file without setvisibility changed the group level');
+// The stored data type checks a value without a datatype column.
+exchangeRefused("sku;set;title;value\nP1-A;Technik;Leistung;1.250\n", ['attribute_number_ambiguous']);
+// A keyed row is found by its key under another title and keeps its place; titles read by the selection stay.
+$renamed = exchangeImport("sku;set;title;value;attrkey\nP1-A;Technik;Kälteleistung;13;power\n");
+$after = exchangeRows();
+checkImport($renamed['result']['created'] === 1 && $after[1]['title'] === 'Kälteleistung' && $after[1]['attrkey'] === 'power' && (int)$after[1]['ordering'] === (int)$rows[1]['ordering'] && count(array_filter($after, static fn($row) => !$row['deleted'])) === 2, 'P1 keyed title change: '.json_encode($after));
+exchangeRefused("sku;set;title;value;attrkey\nP1-A;Technik;Kältemittel neu;R290;refrigerant\n", ['attribute_title_exact']);
+// A key given to the only keyless attribute of its group and title is set in place.
+$adapter->insert('itematr', ['parentid' => 30, 'itemid' => 30, 'atrsetid' => $adapter->fetchOne("SELECT id FROM itematrset WHERE parentid = 30 AND title = 'Technik'"), 'sku' => 'P1-A', 'title' => 'Gewicht', 'value' => '40', 'ordering' => 9, 'clientid' => 7]);
+$weight = (int)$adapter->lastInsertId();
+$keyed = exchangeImport("sku;set;title;value;attrkey\nP1-A;Technik;Gewicht;40;weight\n");
+$row = $adapter->fetchRow('SELECT * FROM itematr WHERE id = ?', [$weight]);
+checkImport($keyed['notices'] === ['attribute_key_set'] && $keyed['result']['updated'] === 1 && $row['attrkey'] === 'weight' && (int)$row['deleted'] === 0, 'P1 key not set in place: '.json_encode([$keyed, $row]));
+foreach(['rot', 'blau'] as $index => $colour) $adapter->insert('itematr', ['parentid' => 30, 'itemid' => 30, 'atrsetid' => 0, 'sku' => 'P1-A', 'title' => 'Farbe', 'value' => $colour, 'ordering' => 20 + $index, 'clientid' => 7]);
+exchangeRefused("sku;title;value;attrkey\nP1-A;Farbe;rot;colour\n", ['attribute_key_ambiguous']);
+exchangeRefused("sku;title;value;attrkey\nP1-A;Farbe;rot;colour\nP1-A;Farbe;blau;\n", ['attribute_key_mixed']);
+exchangeRefused("sku;title;value;attrkey\nP1-A;Länge;1;length\nP1-A;Breite;2;length\n", ['attribute_identity_duplicate']);
+exchangeRefused("sku;set;title;value;attrkey;instancekey\nP1-A;Technik;Gewicht;41;mass;\nP1-A;Technik;Gewicht;42;weight;x\n", ['attribute_identity_change']);
+// Changing the key of a stored attribute is removing and adding: only replacing does that.
+$adapter->insert('item', ['id' => 31, 'catid' => 0, 'sku' => 'P1-B', 'title' => 'P1 B', 'shopid' => 0, 'clientid' => 7]);
+exchangeImport("sku;title;value;attrkey\nP1-B;Anschluss;A;port\n");
+exchangeRefused("sku;title;value;attrkey\nP1-B;Anschluss;A;connection\n", ['attribute_identity_change']);
+// Further keyless values of a keyed attribute get the next free instance; a stored unit of several identities is not
+// matched by keyless rows.
+$more = exchangeImport("sku;title;value\nP1-B;Anschluss;A\nP1-B;Anschluss;B\n");
+$ports = $adapter->fetchAll("SELECT value, attrkey, instancekey FROM itematr WHERE clientid = 7 AND parentid = 31 AND deleted = 0 ORDER BY ordering, id");
+checkImport($more['notices'] === ['attribute_instance_new'] && $ports === [['value' => 'A', 'attrkey' => 'port', 'instancekey' => null], ['value' => 'B', 'attrkey' => 'port', 'instancekey' => '2']], 'P1 next instance: '.json_encode([$more, $ports]));
+exchangeRefused("sku;title;value\nP1-B;Anschluss;C\n", ['attribute_key_mixed']);
+// Replacing keeps the identity of keyless rows and writes a changed keyed value after removing the stored one.
+$replaced = exchangeImport("sku;title;value;attrkey;instancekey\nP1-B;Anschluss;C;port;\nP1-B;Anschluss;D;port;2\n", 'replace');
+$ports = $adapter->fetchAll("SELECT value, attrkey, instancekey FROM itematr WHERE clientid = 7 AND parentid = 31 AND deleted = 0 ORDER BY ordering, id");
+checkImport($replaced['result']['created'] === 2 && $replaced['result']['removed'] === 2 && $ports === [['value' => 'C', 'attrkey' => 'port', 'instancekey' => null], ['value' => 'D', 'attrkey' => 'port', 'instancekey' => '2']], 'P1 replace with keys: '.json_encode([$replaced, $ports]));
+exchangeRefused("sku;title;value\nP1-B;Anschluss;E\n", ['attribute_key_mixed'], 'replace');
+exchangeImport("sku;title;value;attrkey\nP1-B;Anschluss;C;port\n", 'replace');
+$replaced = exchangeImport("sku;title;value\nP1-B;Anschluss;E\n", 'replace');
+$ports = $adapter->fetchAll("SELECT value, attrkey, instancekey FROM itematr WHERE clientid = 7 AND parentid = 31 AND deleted = 0 ORDER BY ordering, id");
+checkImport($ports === [['value' => 'E', 'attrkey' => 'port', 'instancekey' => null]], 'P1 replace without key columns lost the key: '.json_encode($ports));
+exchangeImport("sku;title;value;attrkey\nP1-B;Anschluss;E;connection\n", 'replace');
+checkImport($adapter->fetchCol("SELECT attrkey FROM itematr WHERE clientid = 7 AND parentid = 31 AND deleted = 0") === ['connection'], 'P1 replace did not change the key');
+// Two keys may not take the same keyless row.
+$adapter->insert('itematr', ['parentid' => 31, 'itemid' => 31, 'atrsetid' => 0, 'sku' => 'P1-B', 'title' => 'Höhe', 'value' => '5', 'ordering' => 30, 'clientid' => 7]);
+exchangeRefused("sku;title;value;attrkey\nP1-B;Höhe;5;height\nP1-B;Höhe;6;height_max\n", ['attribute_stored_twice']);
+// Invalid cells refuse the row; nothing is written.
+foreach([
+	['P1-A;;Neu;abc;;;number;;', 'attribute_number'], ['P1-A;;Neu;2;;;boolean;;', 'attribute_boolean'], ['P1-A;;Neu;1;;;float;;', 'attribute_datatype'],
+	['P1-A;;Neu;1;;;;secret;', 'attribute_visibility'], ['P1-A;;Neu;1;Bad Key;;;;', 'attribute_key'], ['P1-A;;Neu;1;;2;;;', 'attribute_instance_without_key'],
+	['P1-A;;Neu;1;new;Bad Instance;;;', 'attribute_instance'], ['P1-A;;Neu;1;;;;;public', 'attribute_set_visibility_without_set'], ['P1-A;Technik;Neu;1;;;;;secret', 'attribute_visibility'],
+] as [$line, $reason]) exchangeRefused($head.$line."\n", [$reason]);
+exchangeRefused($head."P1-A;Technik;Neu;1;;;;;public\nP1-A;Technik;Neu2;1;;;;;internal\n", ['attribute_set_visibility_conflict']);
+exchangeRefused("sku;title;value;description;attrkey\nFORM_CALC;faktor;1;;factor\n", ['attribute_formcalc']);
+// Keyless rows keep the stored row with their values, also in another order: replacing never swaps stored levels.
+$adapter->insert('item', ['id' => 32, 'catid' => 0, 'sku' => 'P1-C', 'title' => 'P1 C', 'shopid' => 0, 'clientid' => 7]);
+foreach([['A', 'internal'], ['B', null]] as $index => [$value, $level]) $adapter->insert('itematr', ['parentid' => 32, 'itemid' => 32, 'atrsetid' => 0, 'sku' => 'P1-C', 'title' => 'Typ', 'value' => $value, 'visibility' => $level, 'ordering' => $index + 1, 'clientid' => 7]);
+$types = $adapter->fetchPairs('SELECT id, value FROM itematr WHERE clientid = 7 AND parentid = 32 ORDER BY id');
+$reordered = exchangeImport("sku;title;value\nP1-C;Typ;B\nP1-C;Typ;A\n", 'replace');
+$after = $adapter->fetchAll('SELECT id, value, visibility, deleted FROM itematr WHERE clientid = 7 AND parentid = 32 ORDER BY ordering');
+checkImport($reordered['result']['created'] === 0 && $reordered['result']['removed'] === 0 && array_column($after, 'value', 'id') === array_reverse($types, true) && array_column($after, 'visibility') === [null, 'internal'], 'P1 reordered keyless rows lost their stored level: '.json_encode([$reordered, $after]));
+$adapter->insert('itematrset', ['parentid' => 31, 'title' => 'Maschinenaufbau', 'ordering' => 5, 'clientid' => 7]);
+exchangeImport("sku;set;title;value;attrkey\nP1-B;Maschinenaufbau;Bauform;kompakt;design\n");
+exchangeRefused("sku;set;title;value;attrkey\nP1-B;Aufbau;Bauform;kompakt;design\n", ['attribute_group_exact']);
+
 // Exercise the actual import form and escaped result presentation without an HTTP upload.
 require_once $root.'/application/modules/items/controllers/AttributeController.php';
 class ImportPresentationController extends Items_AttributeController
@@ -415,4 +526,4 @@ checkImport(str_contains($html, '<li><strong>25.12.2026 14:05</strong> · &lt;b&
 	&& str_contains($html, '· ITEMS_IMPORT_LOG_OTHER_USER') && str_contains($html, '· ITEMS_EXCEL_AREA_attribute (CSV) ·') && str_contains($html, '<small>ITEMS_IMPORT_LOG_LISTS</small>') && !str_contains($html, '<b>Konto') && !str_contains($html, 'emptied'), 'Import log rendering: '.$html);
 $presentation->view->importLog = null;
 
-echo "PASS: $checks attribute import, rollback, tenant, decimal, public Inquiry and concurrency checks\n";
+echo "PASS: $checks attribute import, rollback, tenant, decimal, public Inquiry, concurrency and P1 identity checks\n";

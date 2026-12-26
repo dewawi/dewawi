@@ -7,7 +7,11 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	protected string $setField = 'atrsetid';
 
 	// Stored attribute values an import writes; columns missing in the import are stored as NULL.
-	const IMPORT_FIELDS = ['sku', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku'];
+	const IMPORT_FIELDS = ['sku', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku',
+		'attrkey', 'instancekey', 'datatype', 'visibility'];
+	// Identity, data type and visibility of an attribute (PD-02 P1): an empty or missing cell keeps the stored value in every
+	// mode, and the identity can never be cleared. setvisibility is the visibility of the row's group.
+	const KEPT_FIELDS = ['attrkey', 'instancekey', 'datatype', 'visibility'];
 
 	public function importCsv($stream, string $separator = ',', string $enclosure = '"', ?Items_Service_ImportValidation $validation = null): array
 	{
@@ -50,7 +54,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	}
 
 	// Without $resolvePlaceholders (a DEWAWI export file) #placeholders# are text and stay as they are.
-	public function prepareImport(array $rows, ?array $items = null, ?Items_Service_ImportValidation $validation = null, bool $resolvePlaceholders = true): array
+	// $mode is the list mode of the import: a changed identity of a stored attribute is refused unless replacing.
+	public function prepareImport(array $rows, ?array $items = null, ?Items_Service_ImportValidation $validation = null, bool $resolvePlaceholders = true, string $mode = 'replace'): array
 	{
 		$validation = $validation ?? new Items_Service_ImportValidation();
 		$validation->setRows($rows);
@@ -62,7 +67,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$columns['set'] = $adapter->fetchRow("SELECT CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH, CHARACTER_OCTET_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'itematrset' AND COLUMN_NAME = 'title'");
 		$currencies = isset($map['currency']) ? Items_Service_CsvImport::references($adapter, $clientId, 'currency') : [];
 		$manufacturers = isset($map['manufacturerid']) ? array_column(Items_Service_CsvImport::references($adapter, $clientId, 'manufacturer'), 'id') : [];
-		$attributes = [];
+		$attributes = $sources = [];
 		$items = $items ?? Items_Service_CsvImport::items($adapter, $clientId, array_values(array_filter(array_column($rows, 'sku'), static fn($sku) => $sku !== 'FORM_CALC')), $validation);
 		$current = null;
 		$seen = [];
@@ -74,7 +79,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			if(!$validation->required($row, $identityField) || $validation->failed($row, $identityField)) { $validation->checked($row); continue; }
 			$line = $row['_line'];
 			try {
-				$row = array_intersect_key($row, array_flip(array_merge(self::IMPORT_FIELDS, ['set', 'dewawidiscount'])));
+				$row = array_intersect_key($row, array_flip(array_merge(self::IMPORT_FIELDS, ['set', 'setvisibility', 'dewawidiscount'])));
 				if($row['sku'] === 'FORM_CALC' && (!array_key_exists('value', $row) || !array_key_exists('description', $row))) throw new Items_Service_ImportValueError('Missing FORM_CALC value or description', 'formcalc', 'value');
 				$sku = $row['sku'];
 				$itemId = 0;
@@ -97,10 +102,11 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				$row = $this->validateImportAttribute($row, $line, $columns, $validation, $source);
 				if(isset($row['currency']) && !$validation->failed($source, 'currency')) $row['currency'] = $validation->capture($source, 'currency', fn() => Items_Service_CsvImport::currency($row['currency'], $currencies, $line));
 				if(!empty($row['manufacturerid']) && !in_array($row['manufacturerid'], $manufacturers)) $validation->add($source, 'manufacturerid', 'reference_missing');
-				if($validation->failed($source, 'title') || $validation->failed($source, 'set') || $validation->failed($source, 'value') || $validation->failed($source, 'description')) { $validation->checked($source); continue; }
+				$row = $this->importKeptFields($row, $source, $validation);
+				if(array_filter(['title', 'set', 'value', 'description', ...self::KEPT_FIELDS, 'setvisibility'], static fn(string $field): bool => $validation->failed($source, $field))) { $validation->checked($source); continue; }
 				$key = $sku === 'FORM_CALC'
 					? [$sku, $row['title'], trim($row['description'])]
-					: [$sku, $row['set'] ?? '', $row['title'], $row['value'] ?? '', $row['description'] ?? ''];
+					: [$sku, $row['set'] ?? '', $row['title'], $row['value'] ?? '', $row['description'] ?? '', $row['attrkey'] ?? '', $row['instancekey'] ?? ''];
 				$key = json_encode($key);
 				if(isset($seen[$key])) {
 					if(!$validation->failed($seen[$key], 'title')) $validation->add($seen[$key], 'title', 'duplicate_attribute');
@@ -110,16 +116,155 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				$row['parentid'] = $itemId;
 				$row['itemid'] = $itemId;
 				$attributes[$itemId][] = $row;
+				$sources[$itemId][] = $source;
 			} catch(Items_Service_ImportValueError $e) {
 				$validation->add($source, $e->field ?: $identityField, $e->reason, $e->context, $e->getMessage());
 			}
 			$validation->checked($source);
 		}
 
+		$this->resolveImportIdentities($attributes, $sources, $validation, $mode);
 		$validation->finish();
 
 		return $attributes;
 	}
+
+	// The P1 columns of a row (PD-02 P1): an empty cell keeps the stored value, a given one is checked as on the item page.
+	// Shared formulas (FORM_CALC) take no identity, data type or visibility.
+	private function importKeptFields(array $row, array $source, Items_Service_ImportValidation $validation): array
+	{
+		$fields = [...self::KEPT_FIELDS, 'setvisibility'];
+		foreach($fields as $field) if(array_key_exists($field, $row) && trim((string)$row[$field]) === '') unset($row[$field]);
+		$given = array_intersect_key($row, array_flip($fields));
+		if(!$given) return $row;
+		if($row['sku'] === 'FORM_CALC') { $validation->add($source, (string)array_key_first($given), 'attribute_formcalc'); return $row; }
+		if(isset($row['instancekey']) && !isset($row['attrkey'])) { $validation->add($source, 'instancekey', 'attribute_instance_without_key'); return $row; }
+		try { $row = array_replace($row, Items_Service_AttributeIdentity::normalize(array_intersect_key($row, array_flip(self::KEPT_FIELDS)))); }
+		catch(Items_Service_ImportValueError $e) { $validation->add($source, $e->field, $e->reason); }
+		if(isset($row['setvisibility'])) {
+			try { $row['setvisibility'] = Items_Service_AttributeVisibility::level($row['setvisibility']); }
+			catch(DomainException $e) { $validation->add($source, 'setvisibility', 'attribute_visibility'); }
+		}
+		return $row;
+	}
+
+	// Pairs the rows of the file with the stored rows of their item (PD-02 P1) and records the pair in '_stored'. A row with
+	// attrkey pairs by its identity (attrkey and instancekey), else with the only keyless stored row of its group and title,
+	// which then takes the key. Rows without attrkey pair by group and title in stored order and take the key of their
+	// group and title when all its stored rows share one, further rows the next free instance. Only real ambiguities and
+	// contradictions are refused. Values take the form of their data type, the stored one when the file gives none.
+	// Shared formulas (item 0) and new items have no stored rows.
+	private function resolveImportIdentities(array &$attributes, array $sources, Items_Service_ImportValidation $validation, string $mode): void
+	{
+		$ids = array_values(array_filter(array_keys($attributes), static fn($id): bool => $id > 0));
+		$stored = $ids ? Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itematr', $ids) : [];
+		$storedSets = $ids ? Items_Service_CsvImport::positions($this->getAdapter(), $this->getClientId(), 'itematrset', $ids) : [];
+		$lower = static fn($title): string => mb_strtolower(trim((string)$title), 'UTF-8');
+		$exactTitles = array_map($lower, Items_Service_BergcoldAttributes::EXACT_TITLES);
+		$exactGroups = array_map($lower, Items_Service_BergcoldAttributes::EXACT_GROUP_TITLES);
+		$unit = static fn($group, $title): string => json_encode([(string)$group, (string)$title]);
+		foreach($attributes as $itemId => &$rows) {
+			if($itemId === 0) continue;
+			$fail = static function(int $index, string $field, string $reason) use ($validation, $sources, $itemId): void { $validation->add($sources[$itemId][$index], $field, $reason); };
+			$titles = array_column($storedSets[$itemId] ?? [], 'title', 'id');
+			$byId = $byIdentity = $byUnit = $used = [];
+			foreach($stored[$itemId] ?? [] as $row) {
+				$row['_group'] = (int)$row['atrsetid'] === 0 ? '' : (string)($titles[$row['atrsetid']] ?? '');
+				$byId[(int)$row['id']] = $row;
+				$byUnit[$unit($row['_group'], $row['title'])][] = $row;
+				if($row['attrkey'] === null) continue;
+				$byIdentity[self::importKey($row)] = $row;
+				$used[$row['attrkey']][] = (string)$row['instancekey'];
+			}
+			$files = $levels = [];
+			foreach($rows as $index => $row) {
+				$files[$unit($row['set'] ?? '', $row['title'])][] = $index;
+				if(!isset($row['setvisibility'])) continue;
+				// The level of a group is one value: a row without a group has none, rows of one group give the same.
+				if(($row['set'] ?? '') === '') $fail($index, 'setvisibility', 'attribute_set_visibility_without_set');
+				else $levels[$row['set']][$row['setvisibility']][] = $index;
+			}
+			foreach($levels as $level) if(count($level) > 1) foreach(array_merge(...array_values($level)) as $index) $fail($index, 'setvisibility', 'attribute_set_visibility_conflict');
+			$claimed = $identities = [];
+			$claim = static function(int $index, array $match) use (&$claimed, &$rows, $fail): void {
+				if(isset($claimed[$match['id']])) { $fail($index, 'title', 'attribute_stored_twice'); return; }
+				$claimed[$match['id']] = true;
+				$rows[$index]['_stored'] = (int)$match['id'];
+			};
+			// Rows with a key first, so that rows without one leave the stored rows they take alone.
+			foreach($files as $key => $indexes) {
+				$keyed = array_values(array_filter($indexes, static fn(int $index): bool => isset($rows[$index]['attrkey'])));
+				if(!$keyed) continue;
+				if(count($keyed) < count($indexes)) { foreach(array_diff($indexes, $keyed) as $index) $fail($index, 'attrkey', 'attribute_key_mixed'); continue; }
+				foreach($keyed as $index) {
+					$row = $rows[$index];
+					$identity = self::importKey($row);
+					if(isset($identities[$identity])) { $fail($index, 'attrkey', 'attribute_identity_duplicate'); continue; }
+					$identities[$identity] = true;
+					$used[$row['attrkey']][] = (string)($row['instancekey'] ?? '');
+					if($match = $byIdentity[$identity] ?? null) {
+						// The selection reads some titles exactly: such an attribute or group keeps its title.
+						if(in_array($lower($match['title']), $exactTitles, true) && $lower($match['title']) !== $lower($row['title'])) { $fail($index, 'title', 'attribute_title_exact'); continue; }
+						if(in_array($lower($match['_group']), $exactGroups, true) && $lower($match['_group']) !== $lower($row['set'] ?? '')) { $fail($index, 'set', 'attribute_group_exact'); continue; }
+						$claim($index, $match);
+						continue;
+					}
+					// A stored attribute of the group and title with another key keeps it: a changed identity is removing and
+					// adding, which only replacing does.
+					$stack = $byUnit[$key] ?? [];
+					if($mode === 'add' && array_filter($stack, static fn(array $stored): bool => $stored['attrkey'] !== null)) { $fail($index, 'attrkey', 'attribute_identity_change'); continue; }
+					$keyless = array_values(array_filter($stack, static fn(array $stored): bool => $stored['attrkey'] === null));
+					if(count($keyless) > 1) { $fail($index, 'attrkey', 'attribute_key_ambiguous'); continue; }
+					if(!$keyless) continue;
+					$claim($index, $keyless[0]);
+					$validation->notice($sources[$itemId][$index], 'attrkey', 'attribute_key_set');
+				}
+			}
+			foreach($files as $key => $indexes) {
+				if(array_filter($indexes, static fn(int $index): bool => isset($rows[$index]['attrkey']))) continue;
+				$stack = array_values(array_filter($byUnit[$key] ?? [], static fn(array $stored): bool => !isset($claimed[$stored['id']])));
+				$keys = array_unique(array_map(static fn(array $stored): string => $stored['attrkey'] === null ? '' : self::importKey($stored), $stack));
+				if(count($keys) > 1) { foreach($indexes as $index) $fail($index, 'title', 'attribute_key_mixed'); continue; }
+				$attrkey = $stack[0]['attrkey'] ?? null;
+				// Replacing: rows with all values of a stored row keep it. The other rows, and in mode add all rows, whose
+				// absent columns come from their pair, take the remaining stored rows in their order.
+				if($mode !== 'add') foreach($indexes as $index) foreach($stack as $position => $stored) if($this->importSame($rows[$index], $stored)) { $claim($index, $stored); unset($stack[$position]); break; }
+				foreach($indexes as $index) if(!isset($rows[$index]['_stored']) && $stack) $claim($index, array_shift($stack));
+				if($attrkey === null) continue;
+				foreach($indexes as $index) {
+					// The attribute keeps its key; further values get the next free instance, as on the item page.
+					$rows[$index]['attrkey'] = $attrkey;
+					if(isset($rows[$index]['_stored'])) { $rows[$index]['instancekey'] = $byId[$rows[$index]['_stored']]['instancekey']; continue; }
+					$next = 2;
+					while(in_array((string)$next, $used[$attrkey] ?? [], true)) $next++;
+					$rows[$index]['instancekey'] = $used[$attrkey][] = (string)$next;
+					$validation->notice($sources[$itemId][$index], 'instancekey', 'attribute_instance_new', ['instance' => (string)$next]);
+				}
+			}
+			foreach($rows as $index => $row) {
+				$match = isset($row['_stored']) ? $byId[$row['_stored']] : null;
+				$datatype = array_key_exists('datatype', $row) ? $row['datatype'] : ($match['datatype'] ?? null);
+				if($datatype === null || !isset($row['value']) || trim((string)$row['value']) === '') continue;
+				try { $rows[$index]['value'] = Items_Service_AttributeIdentity::value($datatype, (string)$row['value']); }
+				catch(Items_Service_ImportValueError $e) { $fail($index, 'value', $e->reason); }
+			}
+		}
+		unset($rows);
+	}
+
+	private static function importKey(array $row): string { return $row['attrkey'].':'.($row['instancekey'] ?? ''); }
+
+	// Whether a replacing file row stores exactly the values of a stored row: absent columns are empty, except identity,
+	// data type and visibility, which it keeps.
+	private function importSame(array $row, array $stored): bool
+	{
+		foreach(self::IMPORT_FIELDS as $field) {
+			if(!array_key_exists($field, $row) && in_array($field, self::KEPT_FIELDS, true)) continue;
+			if($this->importValue($field, $row[$field] ?? null) !== $this->importValue($field, $stored[$field] ?? null)) return false;
+		}
+		return true;
+	}
+
 
 	// 'replace' from a product data file ($keepInternal) keeps the stored internal selection markers when the file lists
 	// none of them, so a file without them (a partial export) never ends a participation; the CSV import replaces exactly.
@@ -148,11 +293,14 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				continue;
 			}
 			$sets = [];
-			foreach($plan['sets'] as $title => [$id, $ordering, $current]) {
-				if(!$id) $id = (int)$setDb->addPositionSet(['parentid' => $itemId, 'title' => (string)$title, 'ordering' => $ordering]);
-				elseif($ordering !== $current) $setDb->updatePositionSet($id, ['ordering' => $ordering]);
+			foreach($plan['sets'] as $title => [$id, $ordering, $current, $level, $storedLevel]) {
+				if(!$id) $id = (int)$setDb->addPositionSet(['parentid' => $itemId, 'title' => (string)$title, 'ordering' => $ordering, 'visibility' => $level]);
+				elseif($ordering !== $current || $level !== $storedLevel) $setDb->updatePositionSet($id, ['ordering' => $ordering, 'visibility' => $level]);
 				$sets[$title] = $id;
 			}
+			// Removed rows go first: a changed value of a keyed attribute is a new row with the same identity.
+			$where = [$adapter->quoteInto('clientid = ?', $clientId), $adapter->quoteInto('parentid = ?', $itemId)];
+			if($plan['removed']) $this->update(['deleted' => 1], array_merge($where, [$adapter->quoteInto('id IN (?)', $plan['removed'])]));
 			foreach($plan['rows'] as [$row, $id, $current, $title]) {
 				$row['atrsetid'] = $title === '' ? 0 : $sets[$title];
 				if(!$id) { $this->create($this->preparePositionData($row)); $result['created']++; }
@@ -160,8 +308,6 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				else $result['unchanged']++;
 			}
 			$result['removed'] += count($plan['removed']);
-			$where = [$adapter->quoteInto('clientid = ?', $clientId), $adapter->quoteInto('parentid = ?', $itemId)];
-			if($plan['removed']) $this->update(['deleted' => 1], array_merge($where, [$adapter->quoteInto('id IN (?)', $plan['removed'])]));
 			if($plan['removedSets']) $setDb->update(['deleted' => 1], array_merge($where, [$adapter->quoteInto('id IN (?)', $plan['removedSets'])]));
 		}
 		return $result;
@@ -240,9 +386,14 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$titles = array_column($currentSets, 'title', 'id');
 		$itemSku = $itemId > 0 ? (string)($itemRows ? reset($itemRows)['sku'] : '') : '';
 		$setOf = static fn(array $row): ?string => (int)$row['atrsetid'] === 0 ? '' : ($titles[$row['atrsetid']] ?? null);
+		$byId = array_column($current, null, 'id');
 		$listed = [];
-		foreach($itemRows as $row) $listed[json_encode([$itemId > 0 ? (string)($row['set'] ?? '') : '', (string)$row['title']])] = true;
-		$available = $retained = $previous = [];
+		foreach($itemRows as $row) {
+			$listed[json_encode([$itemId > 0 ? (string)($row['set'] ?? '') : '', (string)$row['title']])] = true;
+			// A row paired by its key lists the attribute it changes, whatever its stored group and title.
+			if(isset($byId[$row['_stored'] ?? 0])) $listed[json_encode([$setOf($byId[$row['_stored']]) ?? '', (string)$byId[$row['_stored']]['title']])] = true;
+		}
+		$available = $retained = $previous = $slots = [];
 		foreach($current as $row) {
 			$group = json_encode([$setOf($row) ?? '', (string)$row['title']]);
 			if(($mode === 'add' && !isset($listed[$group])) || ($keepInternal && $itemId > 0 && self::internal((string)$row['title']))) { $retained[] = $row; continue; }
@@ -250,11 +401,16 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			$row['_fill'] = [];
 			if($itemSku !== '' && ($row['sku'] === null || $row['sku'] === '')) $row['_fill']['sku'] = $itemSku;
 			if($itemId > 0 && (int)$row['itemid'] === 0) $row['_fill']['itemid'] = $itemId;
-			$available[$this->importIdentity($row['_fill'] + $row, $setOf($row))][] = $row;
+			$available[$slots[(int)$row['id']] = $this->importIdentity($row['_fill'] + $row, $setOf($row))][] = $byId[(int)$row['id']] = $row;
 		}
+		// Takes one stored row out of the rows left to keep, or NULL when another file row keeps it.
+		$take = static function(int $id) use (&$available, $slots): ?array {
+			foreach($available[$slots[$id] ?? ''] ?? [] as $index => $row) if((int)$row['id'] === $id) return array_splice($available[$slots[$id]], $index, 1)[0];
+			return null;
+		};
 		foreach($available as &$list) usort($list, static fn($a, $b) => count($a['_fill']) <=> count($b['_fill']));
 		unset($list);
-		$sets = []; $byTitle = []; $orderings = []; $rows = [];
+		$sets = []; $byTitle = []; $orderings = []; $rows = []; $pairs = []; $levels = [];
 		foreach($currentSets as $set) $byTitle[(string)$set['title']] ??= $set;
 		// 'replace' numbers around the kept markers, so their rows and groups need no write.
 		$taken = ['sets' => [], 'rows' => []]; $setOrdering = 0;
@@ -268,16 +424,19 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$lastSet = $currentSets ? max(array_map('intval', array_column($currentSets, 'ordering'))) : 0;
 		foreach($itemRows as $row) {
 			$title = $itemId > 0 ? (string)($row['set'] ?? '') : '';
-			// In mode add columns the file does not contain keep the stored values; the n-th listed row of a group and
-			// title takes them from the n-th stored one.
+			// Columns the file does not contain keep the values of the stored row the file row is paired with (see
+			// resolveImportIdentities(), shared formulas by the n-th row of the title): in mode add all of them, in mode
+			// replace identity, data type and visibility.
 			$group = json_encode([$title, (string)$row['title']]);
-			$previousRow = $mode === 'add' && !empty($previous[$group]) ? array_shift($previous[$group]) : null;
-			if($previousRow) foreach(self::IMPORT_FIELDS as $field) if(!array_key_exists($field, $row)) $row[$field] = $previousRow[$field];
+			$paired = isset($row['_stored']) ? $byId[$row['_stored']] ?? null : ($itemId === 0 && $mode === 'add' && !empty($previous[$group]) ? array_shift($previous[$group]) : null);
+			if($paired) foreach($mode === 'add' ? self::IMPORT_FIELDS : self::KEPT_FIELDS as $field) if(!array_key_exists($field, $row)) $row[$field] = $paired[$field];
+			if(isset($row['setvisibility']) && $title !== '') $levels[$title] = $row['setvisibility'];
+			unset($row['_stored'], $row['setvisibility']);
 			if($title !== '' && !isset($sets[$title])) {
 				$stored = $byTitle[$title] ?? null;
 				// Added groups follow the stored ones; 'replace' numbers the groups in file order.
 				$ordering = $mode === 'add' ? ($stored ? (int)$stored['ordering'] : ++$lastSet) : $setOrdering = $next($setOrdering, $taken['sets']);
-				$sets[$title] = [$stored ? (int)$stored['id'] : 0, $ordering, $stored ? (int)$stored['ordering'] : null];
+				$sets[$title] = [$stored ? (int)$stored['id'] : 0, $ordering, $stored ? (int)$stored['ordering'] : null, $stored['visibility'] ?? null, $stored['visibility'] ?? null];
 			}
 			unset($row['set']);
 			$row['parentid'] = $row['itemid'] = $itemId;
@@ -285,24 +444,38 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			$row['atrsetid'] = 0;
 			$row['ordering'] = $orderings[$title] = $next($orderings[$title] ?? 0, $taken['rows'][$title] ?? []);
 			$key = $this->importIdentity($row, $title);
-			$match = empty($available[$key]) ? null : array_shift($available[$key]);
+			// The paired row first; a row that only gets its key is kept in place with the key.
+			$match = $paired && ($slots[(int)$paired['id']] ?? null) === $key ? $take((int)$paired['id']) : null;
+			$match ??= empty($available[$key]) ? null : array_shift($available[$key]);
+			if(!$match && $paired && $paired['attrkey'] === null && ($row['attrkey'] ?? null) !== null && isset($slots[(int)$paired['id']])) {
+				$keyed = ['attrkey' => $row['attrkey'], 'instancekey' => $row['instancekey'] ?? null];
+				$fill = $byId[(int)$paired['id']]['_fill'] + $keyed;
+				if($this->importIdentity($fill + $paired, $title) === $key && ($match = $take((int)$paired['id']))) $match['_fill'] = $fill;
+			}
+			if($paired) $pairs[count($rows)] = (int)$paired['id'];
 			$rows[] = [$row, $match ? (int)$match['id'] : 0, $match, $title];
 		}
 		$changed = 0;
 		if($mode === 'add') {
 			// Remaining stored rows of a listed attribute stay as history; its changed values are new rows in their place.
+			// A changed value takes the position of its paired row, the others the positions left in their group and title.
 			$spare = $positions = [];
 			foreach($available as $list) foreach($list as $row) $spare[json_encode([$setOf($row) ?? '', (string)$row['title']])][] = $row;
 			foreach($spare as $group => $list) {
 				usort($list, static fn($a, $b) => [(int)$a['ordering'], (int)$a['id']] <=> [(int)$b['ordering'], (int)$b['id']]);
-				$positions[$group] = array_map('intval', array_column($list, 'ordering'));
+				$positions[$group] = array_column($list, 'ordering', 'id');
 			}
+			$position = static function(int $id) use (&$positions): ?int {
+				foreach($positions as $group => $list) if(isset($list[$id])) { unset($positions[$group][$id]); return (int)$list[$id]; }
+				return null;
+			};
 			$last = [];
 			foreach($current as $row) $last[$setOf($row) ?? ''] = max($last[$setOf($row) ?? ''] ?? 0, (int)$row['ordering']);
 			foreach($rows as $index => [$row, $id, $match, $title]) {
 				$group = json_encode([$title, (string)$row['title']]);
 				if($id) $row['ordering'] = (int)$match['ordering'];
-				elseif(!empty($positions[$group])) { $row['ordering'] = array_shift($positions[$group]); $changed++; }
+				elseif(isset($pairs[$index]) && ($ordering = $position($pairs[$index])) !== null) { $row['ordering'] = $ordering; $changed++; }
+				elseif(!empty($positions[$group])) { $row['ordering'] = $position((int)array_key_first($positions[$group])); $changed++; }
 				else $row['ordering'] = $last[$title] = ($last[$title] ?? 0) + 1;
 				$rows[$index] = [$row, $id, $match, $title];
 			}
@@ -311,8 +484,10 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$removed = [];
 		foreach($available as $list) foreach($list as $row) $removed[] = (int)$row['id'];
 		$removedSets = $mode === 'add' ? [] : array_values(array_diff(array_map('intval', array_column($currentSets, 'id')), array_filter(array_column($sets, 0)), array_map('intval', array_column($retained, 'atrsetid'))));
+		// A group level the file gives replaces the stored one; an empty cell keeps it.
+		foreach($levels as $title => $level) $sets[$title][3] = $level;
 		$unchanged = !$removed && !$removedSets;
-		foreach($sets as [$id, $ordering, $old]) if(!$id || $ordering !== $old) $unchanged = false;
+		foreach($sets as [$id, $ordering, $old, $level, $oldLevel]) if(!$id || $ordering !== $old || $level !== $oldLevel) $unchanged = false;
 		foreach($rows as [$row, $id, $match, $title]) if(!$id || $match['_fill'] || (int)$match['ordering'] !== $row['ordering'] || (int)$match['atrsetid'] !== ($title === '' ? 0 : $sets[$title][0])) $unchanged = false;
 		$stored = array_map(static fn(array $row): array => ['title' => (string)$row['title'], 'group' => $setOf($row) ?? ''], $current);
 		return ['rows' => $rows, 'sets' => $sets, 'removed' => $removed, 'removedSets' => $removedSets, 'retained' => $retained, 'stored' => $stored, 'changed' => $changed, 'unchanged' => $unchanged];
