@@ -109,7 +109,7 @@ $categories = $this->{'categories'};
 												$discountPct = round((1 - ($special / $base)) * 100);
 											}
 											?>
-											<?php if ($item): ?>
+											<?php if ($item): $itemName = $this->SiteMetadata()->productTitle($item['item']); ?>
 												<div class="col-md-6 mb-3">
 													<div class="card h-100">
 														<div class="card-body">
@@ -117,7 +117,7 @@ $categories = $this->{'categories'};
 														</div>
 														<?php if(isset($item['images'][0]['url'])): ?>
 													<?php
-													$imageAlt = trim((string)($item['images'][0]['title'] ?? '')) ?: (string)($item['item']['title'] ?? '');
+													$imageAlt = trim((string)($item['images'][0]['title'] ?? '')) ?: $itemName;
 													echo $this->SiteImage('/media/images/' . (string)$item['images'][0]['url'], $imageAlt, [
 														'class' => 'card-img-top',
 														'style' => 'object-fit: cover; height: 200px;',
@@ -126,7 +126,7 @@ $categories = $this->{'categories'};
 													?>
 														<?php endif; ?>
 														<div class="card-body">
-															<h5 class="card-title"><?= $this->escape($item['item']['title']); ?></h5>
+															<h5 class="card-title"><?= $this->escape($itemName); ?></h5>
 															<p class="card-text"><?= $this->escape($item['item']['description']); ?></p>
 															<?php if(isset($item['required'])): ?>
 															<p class="text-muted">
@@ -153,7 +153,7 @@ $categories = $this->{'categories'};
 															<?php endif; ?>
 															<button type="button" class="btn btn-outline-primary mt-2 select-suggestion"
 																	data-sku="<?= $this->escape($item['item']['sku']) ?>"
-																	data-title="<?= $this->escape($item['item']['title']) ?>">
+																	data-title="<?= $this->escape($itemName) ?>">
 																<?php echo $this->translate('SHOPS_SELECT_DEVICE'); ?>
 															</button>
 														</div>

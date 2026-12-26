@@ -75,7 +75,7 @@ class Shops_Service_Bergcold
 						if(isset($compressor['curve']['refrigerant_assignment'])) $candidate['warnings'][] = 'planning_refrigerant_assignment';
 					}
 					if(in_array('circuit_count', $fields, true) && !in_array('circuit_count', $hidden, true)) $candidate['circuit_count'] = $proof['circuit_count'];
-					if(in_array('description', $fields, true)) $candidate['description'] = mb_substr(html_entity_decode(strip_tags((string)$item['shopdescriptionshort']), ENT_QUOTES, 'UTF-8'), 0, 512);
+					if(in_array('description', $fields, true)) $candidate['description'] = self::summary($item);
 					if($shown) {
 						$candidate += ['base_price' => $price['list_price'] ?? null, 'offer_price' => $price['special_price'] ?? null, 'discount_percent' => $price['discount_percent'] ?? null, 'currency' => $price['currency'] ?? null];
 						if($price === null) $candidate['warnings'][] = 'price_unavailable';
@@ -127,6 +127,12 @@ class Shops_Service_Bergcold
 	// (row IDs, descriptions, images, identical imports, configuration re-saves) keeps it valid; a changed price or result does not.
 	// Customer-facing hydraulic design values; profiles, fluid revisions and mass flows stay in the internal evidence. Without
 	// values only a reason the customer can act on is named (contradictory details, conditions outside the fluid data).
+	// The short description of a machine as plain text for the model list.
+	public static function summary(array $item): string
+	{
+		return mb_substr(html_entity_decode(strip_tags((string)($item['shopdescriptionshort'] ?? '')), ENT_QUOTES, 'UTF-8'), 0, 512);
+	}
+
 	private static function hydraulics(array $design): array
 	{
 		if($design['status'] !== 'calculated') {

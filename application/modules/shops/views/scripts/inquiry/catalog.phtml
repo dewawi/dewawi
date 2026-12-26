@@ -21,8 +21,8 @@ $statuses = ['matched' => $this->translate('SHOPS_CATALOG_MATCHED'), 'not_matche
 	<div class="inquiry-catalog-items">
 	<?php foreach($selection['candidates'] as $item): ?>
 		<article class="inquiry-catalog-item">
-			<h4><?= $this->escape($item['sku']); ?> – <?= $this->escape($item['title']); ?></h4>
-			<?php if(!empty($item['images'][0]['url'])) echo $this->SiteImage('/media/images/'.$item['images'][0]['url'], $item['images'][0]['title'] ?: $item['title'], ['class' => 'inquiry-catalog-image', 'sizes' => '(max-width: 767.98px) 100vw, 50vw']); ?>
+			<h4><?= $this->escape($item['sku']); ?> – <?= $this->escape($item['name']); ?></h4>
+			<?php if(!empty($item['images'][0]['url'])) echo $this->SiteImage('/media/images/'.$item['images'][0]['url'], $item['images'][0]['title'] ?: $item['name'], ['class' => 'inquiry-catalog-image', 'sizes' => '(max-width: 767.98px) 100vw, 50vw']); ?>
 			<ul>
 			<?php foreach($item['conditions'] as $condition): if($condition['status'] === 'inactive') continue; ?>
 				<li><strong><?= $this->escape($condition['label']); ?>:</strong> <?= $this->escape((string)($condition['actual'] ?? '')); ?> <?= $this->escape($condition['unit']); ?>
@@ -31,7 +31,7 @@ $statuses = ['matched' => $this->translate('SHOPS_CATALOG_MATCHED'), 'not_matche
 			<?php endforeach; ?>
 			</ul>
 			<p><?php echo $this->escape($this->translate('SHOPS_CATALOG_REVIEW_PENDING')); ?></p>
-			<button type="button" class="btn btn-outline-primary select-catalog-suggestion" aria-pressed="false" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="<?= (int)$item['itemid']; ?>" data-sku="<?= $this->escape($item['sku']); ?>" data-title="<?= $this->escape($item['title']); ?>"><?php echo $this->escape($this->translate('SHOPS_CATALOG_SELECT')); ?></button>
+			<button type="button" class="btn btn-outline-primary select-catalog-suggestion" aria-pressed="false" data-item-field="<?= $this->escape($selection['item_field']); ?>" data-itemid="<?= (int)$item['itemid']; ?>" data-sku="<?= $this->escape($item['sku']); ?>" data-title="<?= $this->escape($item['name']); ?>"><?php echo $this->escape($this->translate('SHOPS_CATALOG_SELECT')); ?></button>
 		</article>
 	<?php endforeach; ?>
 	</div>

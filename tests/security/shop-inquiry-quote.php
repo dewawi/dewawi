@@ -48,6 +48,7 @@ function checkInquiryQuote(bool $condition, string $message): void
 function inquiryQuoteSchema(string $structure, string $table): string
 {
 	$start = strpos($structure, 'CREATE TABLE IF NOT EXISTS `' . $table . '`');
+	if ($start === false) $start = strpos($structure, 'CREATE TABLE `' . $table . '`');
 	$end = $start === false ? false : strpos($structure, ') ENGINE=InnoDB', $start);
 	if ($start === false || $end === false) throw new RuntimeException("Schema for $table was not found");
 	$end = strpos($structure, ';', $end);
@@ -142,7 +143,7 @@ $adapter = new InquiryCommitFixtureAdapter([
 	'dbname' => 'dewawi_shop_inquiry_quote_test', 'charset' => 'utf8mb4',
 ]);
 $structure = file_get_contents($root . '/install/config/structure.sql');
-foreach (['address', 'category', 'contact', 'country', 'currency', 'documentarchive', 'email', 'email_suppression', 'email_suppression_event', 'email_suppression_state', 'filename', 'footer', 'increment', 'item', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'itemvariantopt', 'media', 'language', 'pricerulepos', 'quote', 'quotepos', 'shopinquirydata', 'shopinquiryform', 'taxrate', 'template', 'uom'] as $table) {
+foreach (['address', 'category', 'contact', 'country', 'currency', 'documentarchive', 'email', 'email_suppression', 'email_suppression_event', 'email_suppression_state', 'filename', 'footer', 'increment', 'item', 'itematr', 'itematrset', 'itemopt', 'itemoptset', 'itemvariantopt', 'itemtext', 'media', 'language', 'pricerulepos', 'quote', 'quotepos', 'shop', 'shopinquirydata', 'shopinquiryform', 'taxrate', 'template', 'uom'] as $table) {
 	$adapter->query(inquiryQuoteSchema($structure, $table));
 }
 

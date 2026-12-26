@@ -491,9 +491,10 @@ class Shops_Service_InquirySelection
 				if(!in_array($id, $ids, true)) $ids[] = $id;
 			}
 		}
-		$items = (new Shops_Model_DbTable_Item())->getInquiryItems($ids);
+		$itemDb = new Shops_Model_DbTable_Item();
+		$items = $itemDb->getInquiryItems($ids);
 		$result['has_more'] = count($items) > Shops_Model_DbTable_Item::INQUIRY_SCAN_LIMIT;
-		$items = array_slice($items, 0, Shops_Model_DbTable_Item::INQUIRY_SCAN_LIMIT);
+		$items = $itemDb->localize(array_slice($items, 0, Shops_Model_DbTable_Item::INQUIRY_SCAN_LIMIT));
 		$result['scanned'] = count($items);
 		$fields = [];
 		foreach($catalog['filters'] as $filter) $fields[$filter['attribute']] ??= $filter['attrkey'] ?? null;
@@ -535,7 +536,8 @@ class Shops_Service_InquirySelection
 				}
 				$checks[] = $check;
 			}
-			$record = ['itemid' => (int)$item['id'], 'sku' => (string)$item['sku'], 'title' => (string)$item['title'], 'conditions' => $checks,
+			// The title identifies the choice in the inquiry; the customer sees the product's public name in the website's language.
+			$record = ['itemid' => (int)$item['id'], 'sku' => (string)$item['sku'], 'title' => (string)$item['title'], 'name' => trim((string)$item['shoptitle']) ?: (string)$item['title'], 'conditions' => $checks,
 				'technical' => ['status' => 'review_required'], 'commercial' => ['status' => 'review_required']];
 			$key = $matches ? 'candidates' : 'rejected';
 			if(count($result[$key]) < $catalog['limit']) $result[$key][] = $record;

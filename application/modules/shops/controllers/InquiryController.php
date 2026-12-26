@@ -589,6 +589,10 @@ class Shops_InquiryController extends Shops_Controller_Action
 		foreach($result['candidates'] as &$candidate) {
 			$item = $items->getItemBySku($candidate['machine']['sku']);
 			if(!$item) continue;
+			// Name and short description in the website's language; the calculation and its evidence keep the article's own.
+			$text = $items->localize([$item])[0];
+			$candidate['machine']['title'] = $this->view->SiteMetadata()->productTitle($text);
+			if(isset($candidate['description'])) $candidate['description'] = Shops_Service_Bergcold::summary($text);
 			$candidate['url'] = $this->view->SlugUrl('item', (int)$item['id']);
 			$candidate['image'] = array_values(array_filter($media->getMedia((int)$item['id'], 'items', 'item'), static fn(array $row): bool => $row['type'] === 'image'))[0] ?? null;
 		}
@@ -854,7 +858,8 @@ class Shops_InquiryController extends Shops_Controller_Action
 			$item = $itemDb->getItemBySku((string)($suggestion['description'] ?? ''));
 			if (!$item || !$categoryDb->getCategory((int)($item['shopcatid'] ?? 0))) continue;
 			$items[] = [
-				'item' => $item,
+				// Display data in the website's language; the choice and any quote stay bound to the article number.
+				'item' => $itemDb->localize([$item])[0],
 				'images' => $mediaDb->getMedia((int)$item['id'], 'items', 'item'),
 				'description' => (string)$item['sku'],
 				'value' => $suggestion['value'],

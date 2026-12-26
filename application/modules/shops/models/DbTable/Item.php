@@ -63,7 +63,7 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 	public function getInquiryItems(array $categoryIds): array
 	{
 		if(!$categoryIds) return [];
-		$select = $this->getPublicSelect()->from($this->_name, ['id', 'sku', 'title', 'shopcatid'])
+		$select = $this->getPublicSelect()->from($this->_name, ['id', 'sku', 'title', 'shoptitle', 'shopcatid'])
 			->where('shopcatid IN (?)', $categoryIds)
 			->where("sku IS NOT NULL AND TRIM(sku) <> ''")
 			->order('sku ASC')->order('id ASC')->limit(self::INQUIRY_SCAN_LIMIT + 1);

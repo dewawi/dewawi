@@ -187,9 +187,23 @@ checkCatalog(str_contains($rendered, 'data-itemid="1001"'), 'Catalog suggestion 
 checkCatalog(!str_contains($rendered, 'Berechneter Wert'), 'Generic catalog view depends on legacy calculation fields');
 checkCatalog(str_contains($rendered, 'Public catalog image') && !str_contains($rendered, 'foreign-image.png'), 'Published catalog image missing or foreign image rendered');
 $escaped = catalogResult($config, $values);
-$escaped['candidates'][0]['title'] = '<script>window.catalogInjected=true</script>';
+$escaped['candidates'][0]['name'] = '<script>window.catalogInjected=true</script>';
 $escapedHtml = $view->partial('inquiry/catalog.phtml', ['selection' => $escaped]);
 checkCatalog(!str_contains($escapedHtml, '<script>') && str_contains($escapedHtml, '&lt;script&gt;'), 'Catalog metadata rendered as executable markup');
+// A website in another language names its products by their translated shop title (C8), its own row first; the choice
+// keeps the article's title, and rows of another website or language never apply.
+$adapter->update('item', ['shoptitle' => 'Shop equipment 1001'], 'id = 1001');
+foreach([120, 121] as $shop) $adapter->insert('shop', ['id' => $shop, 'clientid' => 100, 'title' => 'Synthetic website '.$shop]);
+foreach([[1000, 0, 'en_US', 'Language row'], [1000, 120, 'en_US', 'Website row'], [1001, 121, 'en_US', 'Other website row'], [1001, 0, 'fr_FR', 'French row']] as [$item, $shop, $language, $text])
+    $adapter->insert('itemtext', ['itemid' => $item, 'shopid' => $shop, 'language' => $language, 'shoptitle' => $text, 'clientid' => 100, 'created' => '2026-12-26 00:00:00']);
+Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 120, 'clientid' => 100, 'language' => 'en_US'], [], ['catalog', 'inquiry']));
+$translated = catalogResult($config, $values + ['itemid' => '1000']);
+checkCatalog(array_column($translated['candidates'], 'name') === ['Website row', 'Shop equipment 1001'] && array_column($translated['candidates'], 'title') === ['Equipment 1000', 'Equipment 1001'], 'Catalog names not in the website language: '.json_encode(array_column($translated['candidates'], 'name')));
+checkCatalog(($translated['selected']['title'] ?? null) === 'Equipment 1000' && !isset($translated['selected']['name']), 'Translated name entered the inquiry choice');
+$translatedHtml = $view->partial('inquiry/catalog.phtml', ['selection' => $translated]);
+checkCatalog(str_contains($translatedHtml, 'DUPLICATE – Website row') && str_contains($translatedHtml, 'data-title="Website row"') && !str_contains($translatedHtml, 'Equipment 1000'), 'Catalog view does not show the translated name');
+Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 120, 'clientid' => 100], [], ['catalog', 'inquiry']));
+checkCatalog(array_column(catalogResult($config, $values)['candidates'], 'name') === ['Equipment 1000', 'Shop equipment 1001'], 'Website in the master language shows a translation');
 $artifact = dirname($argv[1]).'/catalog-fixture.html';
 file_put_contents($artifact, $rendered);
 Zend_Registry::set('SiteContext', $originalContext);

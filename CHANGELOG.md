@@ -11,8 +11,8 @@ ersten Migration eröffnet.
 - Artikel und Shop: Produkttexte in weiteren Sprachen. Der neue Reiter *Übersetzungen* nimmt Shop-Titel,
   Kurzbeschreibung, Beschreibung, Meta-Titel und Meta-Beschreibung für jede Sprache auf, in der eine Website des
   Mandanten läuft und die von der Stammsprache abweicht, bei Bedarf abweichend für eine einzelne Website. Produkt- und
-  Archivseite, Kategorielisten, Suche, Produkt-Feed und strukturierte Daten zeigen dann die Texte in der Sprache der
-  Website; leere Felder zeigen weiter den Text aus dem Artikel.
+  Archivseite, Kategorielisten, Suche, die Produktvorschläge der Anfrageformulare, Produkt-Feed und strukturierte Daten
+  zeigen dann die Texte in der Sprache der Website; leere Felder zeigen weiter den Text aus dem Artikel.
 - Shop: Ein auslaufender Artikel nennt auf seiner Produktseite unter dem Hinweis *Auslaufmodell* seine bestätigten
   Nachfolger, die auf derselben Website verkauft werden, mit Link. Preis und Warenkorb bleiben unverändert.
 - Artikel › Technik: *Ähnliche Artikel* schlägt rechenbare Artikel aller Hersteller vor, deren Kälteleistung am
@@ -301,9 +301,9 @@ ersten Migration eröffnet.
 - Artikel › Mehrfachbearbeitung: *Vorschau anzeigen* ist die hervorgehobene Hauptaktion. Zeigt die Vorschau
   Änderungen, wird *Änderungen übernehmen* hervorgehoben und eine neue Vorschau zur Nebenaktion.
 - Shop: Der öffentliche Name eines Artikels ist sein Shop-Titel, sonst seine Bezeichnung: in Überschrift und
-  Seitentitel der Produkt- und Archivseite, in der Brotkrumennavigation, in Produktlisten, im Produkt-Feed
-  und in den Hinweisen auf Nachfolger, Alternativen und Zubehör. Interne Masken und Belege zeigen weiter die
-  Bezeichnung.
+  Seitentitel der Produkt- und Archivseite, in der Brotkrumennavigation, in Produktlisten, im Produkt-Feed,
+  in den Hinweisen auf Nachfolger, Alternativen und Zubehör und in den Produktvorschlägen der Anfrageformulare.
+  Interne Masken und Belege zeigen weiter die Bezeichnung.
 - Technische Merkmale: Website, Shop-Suche, Anfrage, Kundenbelege, Datenblatt, eBay und die Teilprofile des
   Produktdaten-Exports entscheiden über die Sichtbarkeit eines Merkmals an einer Stelle. Solange an Merkmal und
   Gruppe keine Sichtbarkeit gesetzt ist, zeigt jede Ausgabe dieselben Merkmale wie bisher. <!-- intern -->
