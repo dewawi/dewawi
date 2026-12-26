@@ -148,6 +148,8 @@ foreach([
 	[['manufacturersku;listprice', 'M-1;1,23456'], [[2, 'listprice', 'decimal']]],
 	[['manufacturersku;listprice', 'M-1;12 EUR'], [[2, 'listprice', 'decimal_currency']]],
 	[['manufacturersku;sku;listprice', ';;5'], [[2, 'manufacturersku', 'required']]],
+	// The GTIN only cross-checks a match: a row with the GTIN of an item but no part number or SKU matches nothing.
+	[['manufacturersku;sku;gtin;listprice', ';;4006381333931;5'], [[2, 'manufacturersku', 'required']]],
 	[['manufacturersku;sku;listprice', 'M-1;;5', ';a-1;6'], [[3, 'sku', 'duplicate_identity']]],
 ] as [$lines, $expected]) {
 	[$rows, $errors] = $read($csv($lines));
