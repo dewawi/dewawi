@@ -288,7 +288,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Auslaufdatum | `item.discontinuedate` | ja, `YYYY-MM-DD` (real gültig); leer = unverändert, Leeren mit Auswahl in der Vorschau | DB-Export | vollständig | keine Kopplung an den Status (auch bei `active` zulässig) |
 | Statushistorie | `itemlifecyclelog` | wird geschrieben (Quelle `import`), nur bei echter Änderung; nicht importierbar | DB-Export | nur Export | bewusst nicht importierbar |
 | Nachfolger, Ersatz, Alternative, Zubehör, Ersatzteil | `itemrelation` (seit 1.3.0, Artikelseite) | – | – | nur in DEWAWI | Nachfolger und Ersatz gelten erst nach Bestätigung durch eine Person; Blatt für Import und Export geplant (L2) |
-| Historische Nummern | – | – | – | nicht implementiert | ein SKU-Wechsel ergibt heute einen neuen Artikel; kein Plan beschlossen |
+| Historische Nummern | `itemalias` (frühere Artikelnummer, Herstellernummer, GTIN, Modellbezeichnung; Reiter *Beziehungen*) | – (Pflege auf der Artikelseite; die Herstellerpreisliste gleicht über frühere Herstellernummern ab) | DB-Export | nur Export | Artikelliste und Artikelauswahl finden den Artikel über die genaue Nummer. Der Produktdatenimport gleicht nie über diese Nummern ab und nummeriert nicht um: ein SKU-Wechsel ergibt weiter einen neuen Artikel |
 
 #### Preise
 
