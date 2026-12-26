@@ -197,6 +197,13 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Einkauf: Wird ein Artikel neu in eine Anfrage an einen Lieferanten oder eine Bestellung aufgenommen, gilt der am
+  Belegdatum gültige Preis dieses Lieferanten aus dem Reiter *Lieferanten* in der Belegwährung (ohne Umrechnung), bei
+  mehreren der mit der höchsten erreichten Mindestmenge. Preise und Mindestmengen gelten je Einheit des Artikels. Die
+  Bestellnummer des Lieferanten steht als *Ihre Art.-Nr.* in der Positionsbeschreibung. Passt kein Preis eindeutig, gilt
+  wie bisher der allgemeine Einkaufspreis; wer Einkaufspreise sehen darf, liest unter dem Preis, welcher gilt und warum.
+  Kopien, Umwandlungen, Importe, manuelle Preise und bestehende Belege bleiben unverändert; Lieferantenkonditionen
+  wirken weiterhin nicht.
 - Produktdaten-Export: Übersetzte Websitetexte stehen je Websitesprache als Spalte `<feld>:<sprache>` (etwa
   `shoptitle:en_US`) direkt hinter ihrem Feld; die Profile *Vollständig* und *Text* enthalten alle fünf Texte, das Profil
   *KI* Shop-Titel und Shopbeschreibungen ohne Metatexte ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).

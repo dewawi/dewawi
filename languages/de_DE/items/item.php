@@ -371,7 +371,7 @@
 	'ITEMS_ALIAS_ADD' => 'Nummer hinzufügen',
 	'ITEMS_SUPPLIERS' => 'Lieferanten',
 	'ITEMS_SUPPLIER' => 'Lieferant',
-	'ITEMS_SUPPLIER_INFO' => 'Bei wem Sie diesen Artikel einkaufen, mit Bestellnummer und Konditionen des Lieferanten. Nur intern sichtbar; der eigene Einkaufspreis unter Preise bleibt unverändert.',
+	'ITEMS_SUPPLIER_INFO' => 'Bei wem Sie diesen Artikel einkaufen, mit Bestellnummer und Konditionen des Lieferanten. Wird der Artikel neu in eine Anfrage oder Bestellung bei diesem Lieferanten aufgenommen, gilt sein am Belegdatum gültiger Preis in der Belegwährung, und die Bestellnummer steht in der Position. Preise und Mindestmengen gelten je Einheit des Artikels. Der eigene Einkaufspreis unter Preise bleibt unverändert.',
 	'ITEMS_SUPPLIER_NONE' => 'Noch kein Lieferant hinterlegt.',
 	'ITEMS_SUPPLIER_GONE' => 'Lieferant nicht mehr vorhanden',
 	'ITEMS_SUPPLIER_HIDDEN' => 'Lieferant nur mit dem Recht sichtbar, Kontakte anzusehen',

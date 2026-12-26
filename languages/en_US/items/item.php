@@ -373,7 +373,7 @@
 	'ITEMS_ALIAS_ADD' => 'Add number',
 	'ITEMS_SUPPLIERS' => 'Suppliers',
 	'ITEMS_SUPPLIER' => 'Supplier',
-	'ITEMS_SUPPLIER_INFO' => 'Where you buy this item, with the supplier\'s order number and terms. Internal only; your own purchase price under Prices stays as it is.',
+	'ITEMS_SUPPLIER_INFO' => 'Where you buy this item, with the supplier\'s order number and terms. When the item is newly added to a quote request or purchase order to this supplier, its price valid on the document date in the document currency applies and the order number appears in the position. Prices and minimum quantities apply per unit of the item. Your own purchase price under Prices stays as it is.',
 	'ITEMS_SUPPLIER_NONE' => 'No supplier yet.',
 	'ITEMS_SUPPLIER_GONE' => 'Supplier no longer available',
 	'ITEMS_SUPPLIER_HIDDEN' => 'Supplier visible only with the right to view contacts',
