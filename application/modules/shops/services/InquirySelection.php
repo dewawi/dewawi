@@ -495,14 +495,16 @@ class Shops_Service_InquirySelection
 		$result['has_more'] = count($items) > Shops_Model_DbTable_Item::INQUIRY_SCAN_LIMIT;
 		$items = array_slice($items, 0, Shops_Model_DbTable_Item::INQUIRY_SCAN_LIMIT);
 		$result['scanned'] = count($items);
-		$rows = (new Shops_Model_DbTable_Itematr())->getInquiryAttributes(array_column($items, 'id'), array_column($catalog['filters'], 'attribute'));
+		$fields = [];
+		foreach($catalog['filters'] as $filter) $fields[$filter['attribute']] ??= $filter['attrkey'] ?? null;
+		$rows = (new Shops_Model_DbTable_Itematr())->getInquiryAttributes(array_column($items, 'id'), $fields);
 		if(count($rows) > Shops_Model_DbTable_Itematr::INQUIRY_SCAN_LIMIT) {
 			$result['reasons'][] = 'catalog_attribute_limit';
 			$result['has_more'] = true;
 			return $result;
 		}
 		$attributes = [];
-		foreach($rows as $row) $attributes[$row['parentid']][$row['title']][] = $row;
+		foreach($rows as $row) if(($field = Items_Service_AttributeIdentity::field($row, $fields)) !== null) $attributes[$row['parentid']][$field][] = $row;
 		foreach($items as $item) {
 			$checks = [];
 			$matches = true;

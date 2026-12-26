@@ -9,6 +9,8 @@ class Shops_Service_Bergcold
 	// Counts read from item attributes. The website shows such a count only while its attribute is shown there (PD-02 P1);
 	// counts of technical machine data stay shown, and calculation and evidence keep every count.
 	public const COUNT_ATTRIBUTES = ['compressor_count' => 'Verdichteranzahl', 'circuit_count' => 'Kältekreisläufe'];
+	// The attribute of each count by its key, else by its title (Items_Service_AttributeIdentity::field()).
+	private const COUNT_FIELDS = ['Verdichteranzahl' => 'verdichteranzahl', 'Kältekreisläufe' => 'kaeltekreislaeufe'];
 
 	// The counts of an attribute machine the website does not show: every attribute row of the count must be shown there.
 	// Snapshot attributes belong to their machine (itemid = parentid), so the rows are found on the itemid index. The read
@@ -16,11 +18,14 @@ class Shops_Service_Bergcold
 	public static function hiddenCounts(int $owner, int $itemId): array
 	{
 		$db = Zend_Db_Table::getDefaultAdapter();
-		$rows = $db->fetchAll('SELECT TRIM(a.title) AS title, '.Items_Service_AttributeVisibility::where('website', 'a', 's').' AS shown FROM itematr a'
+		$rows = $db->fetchAll('SELECT a.attrkey, a.title, '.Items_Service_AttributeVisibility::where('website', 'a', 's').' AS shown FROM itematr a'
 			.' LEFT JOIN itematrset s ON s.id = a.atrsetid AND s.parentid = a.parentid AND s.clientid = a.clientid AND s.deleted = 0'
-			.' WHERE a.itemid = ? AND a.parentid = a.itemid AND a.clientid = ? AND a.deleted = 0 AND BINARY TRIM(a.title) IN (?, ?)', array_merge([$itemId, $owner], array_values(self::COUNT_ATTRIBUTES)));
+			.' WHERE a.itemid = ? AND a.parentid = a.itemid AND a.clientid = ? AND a.deleted = 0 AND '.Items_Service_AttributeIdentity::fieldWhere(self::COUNT_FIELDS, 'a'), [$itemId, $owner]);
 		$shown = [];
-		foreach($rows as $row) $shown[$row['title']] = ($shown[$row['title']] ?? true) && (bool)$row['shown'];
+		foreach($rows as $row) {
+			$field = Items_Service_AttributeIdentity::field($row, self::COUNT_FIELDS);
+			if($field !== null) $shown[$field] = ($shown[$field] ?? true) && (bool)$row['shown'];
+		}
 		return array_keys(array_filter(self::COUNT_ATTRIBUTES, static fn(string $title): bool => !($shown[$title] ?? false)));
 	}
 	public function compare(array $settings, array $inputs, $choice = ''): array

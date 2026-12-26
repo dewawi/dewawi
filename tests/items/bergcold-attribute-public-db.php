@@ -94,6 +94,16 @@
 	$db->update('itematrset', ['visibility' => 'public'], ['clientid = ?' => 400, 'title = ?' => 'Technische Daten']);
 	$check($counts($adapter->compare($settings, $request)) === $counts($shown), 'Public counts not shown again');
 	$db->update('itematrset', ['visibility' => null], ['clientid = ?' => 400, 'title = ?' => 'Technische Daten']); $write($manifest);
+	// A renamed count attribute is found by its key: its own level decides, not its new title; a title without the key
+	// still counts as before.
+	$countRow = $db->fetchRow('SELECT id, itemid, attrkey, visibility FROM itematr WHERE clientid = 400 AND parentid = itemid AND deleted = 0 AND title = ? ORDER BY id LIMIT 1', ['Verdichteranzahl']);
+	$db->update('itematr', ['title' => 'Anzahl der Verdichter', 'attrkey' => 'verdichteranzahl', 'visibility' => 'internal'], ['id = ?' => $countRow['id']]);
+	$check(in_array('compressor_count', Shops_Service_Bergcold::hiddenCounts(400, (int)$countRow['itemid']), true), 'An internal count attribute renamed under its key was shown');
+	$db->update('itematr', ['visibility' => null], ['id = ?' => $countRow['id']]);
+	$check(!in_array('compressor_count', Shops_Service_Bergcold::hiddenCounts(400, (int)$countRow['itemid']), true), 'A shown count attribute renamed under its key was hidden');
+	$db->update('itematr', ['title' => 'Verdichteranzahl', 'attrkey' => null, 'visibility' => 'internal'], ['id = ?' => $countRow['id']]);
+	$check(in_array('compressor_count', Shops_Service_Bergcold::hiddenCounts(400, (int)$countRow['itemid']), true), 'An internal count attribute without key was shown');
+	$db->update('itematr', ['attrkey' => $countRow['attrkey'], 'visibility' => $countRow['visibility']], ['id = ?' => $countRow['id']]);
 	foreach([1, 2] as $available) {
 		$limited = clone $manifest; $limited->machines = array_values(array_filter($entries, fn($e) => in_array($e->sku, array_slice($skus, 0, $available), true))); $write($limited);
 		$check(count($adapter->compare($settings, $request)['candidates']) === $available, 'Sparse publication padded recommendations');

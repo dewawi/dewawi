@@ -97,6 +97,31 @@ $zero = $config;
 $zero['_settings']['selection']['filters'][] = ['attribute' => 'Temperature', 'column' => 'value', 'type' => 'number', 'operator' => 'eq', 'unit' => '°C', 'values' => [0]];
 catalogAttribute(1000, 'Temperature', '0', '°C');
 checkCatalog(array_column(catalogResult($zero, $values)['candidates'], 'itemid') === [1000], 'Zero temperature treated as null');
+// A filter with an attribute key finds a renamed attribute by its key, an attribute without key by its exact title; the
+// key decides before the title, a value found twice (by key and by title) is ambiguous, and an internal key stays internal
+// under any title.
+$keyedAttribute = static fn(int $item, string $title, ?string $key, string $value, string $unit = 'bar', ?string $visibility = null) => $adapter->insert('itematr',
+    ['parentid' => $item, 'itemid' => $item, 'atrsetid' => 0, 'title' => $title, 'attrkey' => $key, 'value' => $value, 'uom' => $unit, 'visibility' => $visibility, 'clientid' => 100]);
+$keyedAttribute(1000, 'Druck (umbenannt)', 'pressure', '3');
+$keyedAttribute(1001, 'Pressure', null, '3');
+$keyedAttribute(1002, 'pressure', null, '3');
+$keyedAttribute(1006, 'Pressure', 'other_pressure', '3');
+$keyed = $zero;
+$keyed['_settings']['selection']['filters'] = [['attribute' => 'Pressure', 'attrkey' => 'pressure', 'column' => 'value', 'type' => 'number', 'operator' => 'eq', 'unit' => 'bar', 'values' => [3]]];
+$keyedResult = catalogResult($keyed, $values);
+checkCatalog(array_column($keyedResult['candidates'], 'itemid') === [1000, 1001, 1006], 'Renamed attribute not found by its key, or a title matched case-insensitively: '.json_encode(array_column($keyedResult['candidates'], 'itemid')));
+$titled = $keyed;
+unset($titled['_settings']['selection']['filters'][0]['attrkey']);
+checkCatalog(array_column(catalogResult($titled, $values)['candidates'], 'itemid') === [1001, 1006], 'A filter without key did not match by the exact title only');
+$keyedAttribute(1001, 'Second pressure', 'pressure', '3');
+$twice = catalogResult($keyed, $values);
+checkCatalog(array_column($twice['candidates'], 'itemid') === [1000, 1006] && !empty($twice['summary']['ambiguous_attribute']), 'A value found by key and by title was not ambiguous');
+$keyedAttribute(1000, 'Verfahren', 'auslegungsverfahren', '1', '', 'public');
+$internal = $zero;
+$internal['_settings']['selection']['filters'] = [['attribute' => 'Verfahren', 'attrkey' => 'auslegungsverfahren', 'column' => 'value', 'type' => 'text', 'operator' => 'eq', 'unit' => '', 'values' => ['1']]];
+$internalResult = catalogResult($internal, $values);
+checkCatalog(!$internalResult['candidates'] && !empty($internalResult['summary']['not_public']), 'A renamed internal attribute filtered the public inquiry');
+$adapter->delete('itematr', "attrkey IN ('pressure', 'other_pressure', 'auslegungsverfahren') OR BINARY title IN ('Pressure', 'pressure')");
 $adapter->insert('itematrset', ['id' => 30, 'parentid' => 1000, 'title' => 'Second group', 'clientid' => 100]);
 catalogAttribute(1000, 'Power', '12.5', 'kW', null, 100, 30);
 checkCatalog(array_column(catalogResult($config, $values)['candidates'], 'itemid') === [1001], 'Same-title attributes across groups are not ambiguous');
@@ -128,7 +153,7 @@ checkCatalog(!catalogResult($config, $values)['candidates'], 'Catalog feature en
 Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 120, 'clientid' => 100], [], ['catalog', 'inquiry']));
 
 foreach([
-    ['column' => 'price'], ['operator' => 'SQL'], ['sql' => '1=1'], ['unit' => 'W'], ['values' => []], ['attribute' => ''], ['value_map' => ['0' => ['nested']]],
+    ['column' => 'price'], ['operator' => 'SQL'], ['sql' => '1=1'], ['unit' => 'W'], ['values' => []], ['attribute' => ''], ['value_map' => ['0' => ['nested']]], ['attrkey' => 'Bad Key'], ['attrkey' => 7], ['attrkey' => ''],
 ] as $change) {
     $bad = $config;
     $bad['_settings']['selection']['filters'][0] = array_replace($bad['_settings']['selection']['filters'][0], $change);
