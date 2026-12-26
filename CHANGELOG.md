@@ -479,10 +479,10 @@ ersten Migration eröffnet.
 - Datenbank-Update: Ein Schritt, der einer Tabelle mit einer virtuellen Spalte (etwa `itematr` seit Migration 006)
   Spalten hinzufügt, wird jetzt dem Terminal zugewiesen. Die Update-Seite bot ihn bisher an, obwohl MariaDB ihn dort
   ablehnt und der Schritt danach als fehlgeschlagen stehen bliebe. <!-- intern -->
-- Release-Entwurf auf GitHub: Der Entwurfsschritt läuft ohne Umgebung und legt keinen Deployment-Eintrag mehr an. Ein
-  wiederholter Lauf ersetzt die Dateien des vorhandenen Entwurfs, ohne dessen Text zu ändern; ein bereits
-  veröffentlichtes Release bleibt unverändert. Die Zuständigkeiten von Entwicklung, Workflow und Maintainer und die
-  einmalige Absicherung der Versions-Tags stehen in [tools/release/README.md](tools/release/README.md). <!-- intern -->
+- Release-Prüfung auf GitHub: Der Workflow baut und prüft nach dem Tag-Push die Releasedateien nur mit Leserechten
+  und hält sie als Artefakte bereit; er legt keine Releases mehr an. Das Release legt der Maintainer von Hand an und
+  veröffentlicht es, nachdem die Prüfsummen des Laufs mit den vorbereiteten übereinstimmen. Zuständigkeiten und
+  Ablauf stehen in [tools/release/README.md](tools/release/README.md). <!-- intern -->
 
 ### Sicherheit
 
