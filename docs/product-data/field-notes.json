@@ -410,6 +410,50 @@
 			"de": "Notiz",
 			"en": "Note"
 		},
+		"terms.supplier": {
+			"de": "Lieferant (Kontaktnummer)",
+			"en": "Supplier (contact number)"
+		},
+		"terms.suppliername": {
+			"de": "Lieferant (Name, nur Export)",
+			"en": "Supplier (name, export only)"
+		},
+		"terms.manufacturer": {
+			"de": "Hersteller",
+			"en": "Manufacturer"
+		},
+		"terms.brand": {
+			"de": "Marke",
+			"en": "Brand"
+		},
+		"terms.category": {
+			"de": "Kategorie",
+			"en": "Category"
+		},
+		"terms.type": {
+			"de": "Art",
+			"en": "Type"
+		},
+		"terms.value": {
+			"de": "Wert",
+			"en": "Value"
+		},
+		"terms.currency": {
+			"de": "Währung",
+			"en": "Currency"
+		},
+		"terms.validfrom": {
+			"de": "Gültig ab",
+			"en": "Valid from"
+		},
+		"terms.validuntil": {
+			"de": "Gültig bis",
+			"en": "Valid until"
+		},
+		"terms.notes": {
+			"de": "Notiz",
+			"en": "Note"
+		},
 		"items.listprice": {
 			"de": "Listenpreis des Herstellers (nur Export)",
 			"en": "Manufacturer list price (export only)"
@@ -524,6 +568,13 @@
 		"suppliers.suppliername": "Name des Kontakts aus dem Export, nur zum Lesen.",
 		"suppliers.isdefault": "1, ja oder yes macht den Lieferanten zum üblichen Lieferanten des Artikels; die anderen Lieferanten verlieren die Markierung. 0, nein, no oder leer: kein üblicher Lieferant.",
 		"suppliers.cost": "Einkaufspreis beim Lieferanten; braucht eine Währung.",
+		"terms.supplier": "Kontaktnummer eines Kontakts, der bei mindestens einem Artikel des Mandanten Lieferant ist. Der Import legt keine Kontakte an.",
+		"terms.manufacturer": "Höchstens eine der Spalten manufacturer, brand und category; alle leer: alle Artikel des Lieferanten. Name wie in den Stammdaten, eindeutig im Mandanten.",
+		"terms.category": "Pfad der Artikelkategorie wie im Blatt Artikel, z. B. „Kälte > Verflüssiger“.",
+		"terms.type": "discount: Rabatt in Prozent auf den Herstellerlistenpreis; net: Nettopreis in einer Währung.",
+		"terms.value": "Rabatt über 0 bis 100 (Prozent) oder Nettopreis ab 0.",
+		"terms.currency": "Nur für net; bei discount ohne Wirkung.",
+		"terms.validfrom": "Gehört zum Schlüssel der Kondition: Eine Zeile mit anderem Beginn ist eine weitere Kondition.",
 		"items.listprice": "Nur Export, in den Profilen Vollständig und Preise und nur mit dem Recht, Einkaufspreise zu sehen: Nettopreis aus der jüngsten gültigen Herstellerpreisliste, je Preiseinheit; leer ohne Liste. Der Import liest die Spalte nicht; Listenpreise ändert nur die Seite Herstellerpreisliste.",
 		"items.listpricecurrency": "Nur Export: Währung der Herstellerpreisliste.",
 		"items.listpriceunit": "Nur Export: Menge, für die der Listenpreis gilt (1, 10 oder 100).",
@@ -613,20 +664,6 @@
 		]
 	},
 	"outside": {
-		"supplierterms": {
-			"title": {
-				"de": "Lieferantenkonditionen",
-				"en": "Supplier terms"
-			},
-			"maintained": {
-				"de": "Artikel › Lieferanten (Konditionen der Lieferanten)",
-				"en": "Items › Suppliers (supplier terms)"
-			},
-			"notes": {
-				"de": "Rabatt auf den Listenpreis oder Nettopreis, für alle Artikel eines Lieferanten oder je Hersteller, Marke oder Kategorie, mit Gültigkeit. Nur mit dem Recht Einkaufspreise; nie in Shop, Feed oder KI-Export.",
-				"en": "Discount on the list price or net price, for all items of a supplier or per manufacturer, brand or category, with validity. Only with the purchase price right; never in the shop, feed or AI export."
-			}
-		},
 		"itemalias": {
 			"title": {
 				"de": "Frühere und weitere Nummern",

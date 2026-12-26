@@ -38,7 +38,7 @@ try {
 	foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) $generated[] = substr($file->getPathname(), strlen($directory) + 1);
 	sort($generated);
 	$expected = ['field-reference.json', 'field-reference.md'];
-	foreach(['items', 'attributes', 'options', 'relations', 'documents', 'suppliers', 'status', 'status-date', 'pricelist'] as $name) array_push($expected, 'templates/'.$name.'.csv', 'templates/examples/'.$name.'.csv');
+	foreach(['items', 'attributes', 'options', 'relations', 'documents', 'suppliers', 'terms', 'status', 'status-date', 'pricelist'] as $name) array_push($expected, 'templates/'.$name.'.csv', 'templates/examples/'.$name.'.csv');
 	array_push($expected, 'templates/product-data.xlsx', 'templates/examples/product-data.xlsx', 'templates/pricelist.xlsx', 'templates/examples/pricelist.xlsx');
 	sort($expected);
 	referenceCheck($generated === $expected, 'generated files: '.implode(', ', $generated));
@@ -52,7 +52,7 @@ try {
 	$reference = json_decode(file_get_contents($source.'/field-reference.json'), true, 512, JSON_THROW_ON_ERROR);
 	$excluded = $reference['excluded']['fields'];
 	referenceCheck(in_array('clientid', $excluded, true) && in_array('deleted', $excluded, true), 'protected columns are listed');
-	$templates = ['items' => 'items', 'attributes' => 'attributes', 'options' => 'options', 'relations' => 'relations', 'documents' => 'documents', 'suppliers' => 'suppliers', 'status' => 'items', 'status-date' => 'items'];
+	$templates = ['items' => 'items', 'attributes' => 'attributes', 'options' => 'options', 'relations' => 'relations', 'documents' => 'documents', 'suppliers' => 'suppliers', 'terms' => 'terms', 'status' => 'items', 'status-date' => 'items'];
 	foreach($templates as $name => $sheet) {
 		$fields = array_column($reference['sheets'][$sheet]['fields'], null, 'name');
 		$header = referenceCsv($source.'/templates/'.$name.'.csv')[0];
@@ -99,9 +99,10 @@ try {
 		'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil', 'note', 'approved'],
 		'documents' => ['sku', 'document', 'version', 'public', 'ordering', 'title', 'doctype', 'language', 'validfrom', 'validuntil'],
 		'suppliers' => ['sku', 'supplier', 'suppliername', 'suppliersku', 'isdefault', 'cost', 'currency', 'minorderqty', 'deliverydays', 'validfrom', 'validuntil', 'notes'],
+		'terms' => ['supplier', 'suppliername', 'manufacturer', 'brand', 'category', 'type', 'value', 'currency', 'validfrom', 'validuntil', 'notes'],
 	];
 	// Sheets of the full profile only, never of the AI or any other profile.
-	$internal = ['documents', 'suppliers'];
+	$internal = ['documents', 'suppliers', 'terms'];
 	// The AI items sheet leaves out the internal working fields too and names its references instead of their IDs.
 	$aiItems = ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'specialpricefrom', 'specialpriceuntil', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'variantof', 'slug', 'image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'];
 	// Relations leave out their internal note and the confirmation.
@@ -110,16 +111,16 @@ try {
 	// The production partner is internal: no profile holds its stored ID, and only the full profile names it (export only).
 	foreach($profiles as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) referenceCheck(!in_array('producerid', $columns, true) && ($profile === 'full' || !in_array('producer', $columns, true)), $profile.'.'.$sheet.' holds the production partner');
 	referenceCheck(in_array('producer', $profiles['full']['items'], true) && ($items['producer']['import'] ?? null) === ['csv' => false, 'excel' => false], 'production partner not named in the full profile or not ignored by the import');
-	// Suppliers of items are internal purchase data: only the full profile has their sheet, and the export reads it only through
-	// Items_Service_ItemSupplier with its tenant, contact client and rights rules (the sheet mapping names the table once);
-	// supplier terms stay out of every profile.
+	// Suppliers of items and their terms are internal purchase data: only the full profile has their sheets, and the export
+	// reads them only through Items_Service_ItemSupplier and Items_Service_SupplierTerms with their tenant, contact client and
+	// rights rules (the sheet mapping names each table once).
 	$services = array_map(static fn($service) => file_get_contents($root.'/application/modules/items/services/'.$service.'.php'), ['profiles' => 'ProductProfiles', 'export' => 'ProductExport']);
-	referenceCheck(!preg_match('/\bsupplierterms\b/', $services['profiles'].$services['export']) && !preg_match('/\bitemsupplier\b/', $services['export']) && preg_match_all('/\bitemsupplier\b/', $services['profiles']) === 1
-		&& str_contains($services['export'], '(new Items_Service_ItemSupplier())->forItems('), 'the product export reads the supplier tables itself');
-	foreach($profiles as $profile => $profileSheets) referenceCheck($profile === 'full' || !isset($profileSheets['suppliers']), $profile.' profile holds the suppliers');
+	referenceCheck(!preg_match('/\b(?:itemsupplier|supplierterms)\b/', $services['export']) && preg_match_all('/\bitemsupplier\b/', $services['profiles']) === 1 && preg_match_all('/\bsupplierterms\b/', $services['profiles']) === 1
+		&& str_contains($services['export'], '(new Items_Service_ItemSupplier())->forItems(') && str_contains($services['export'], '(new Items_Service_SupplierTerms())->forItems('), 'the product export reads the supplier tables itself');
+	foreach($profiles as $profile => $profileSheets) referenceCheck($profile === 'full' || (!isset($profileSheets['suppliers']) && !isset($profileSheets['terms'])), $profile.' profile holds the suppliers or their terms');
 	referenceCheck(!array_intersect(['inventory', 'quantityreminder', 'warehouseid', 'shopid', 'pinned', 'ebaycatid', 'amazoncatid', ...array_values($aliases)], $profiles['ai']['items']), 'AI items hold an internal working field or a stored ID');
-	foreach($profiles as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) referenceCheck($profile.'.'.$sheet === 'full.suppliers' || !preg_grep('/supplier|customergroup|tier|staffel|purchase(?!enabled$)/i', $columns), $profile.'.'.$sheet.' holds supplier or customer price conditions');
-	referenceCheck(array_keys($profiles) === ['full', 'ai', 'general', 'technical', 'prices', 'text', 'status'] && array_keys($profiles['full']) === ['items', 'attributes', 'options', 'relations', 'documents', 'suppliers'] && array_keys($profiles['ai']) === ['items', 'attributes', 'options', 'relations'] && array_keys($profiles['general']) === array_keys($profiles['ai']) && array_keys($profiles['prices']) === ['items', 'attributes', 'options'] && array_keys($profiles['technical']) === ['items', 'attributes'] && array_keys($profiles['text']) === ['items'] && array_keys($profiles['status']) === ['items'], 'profile sheets');
+	foreach($profiles as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) referenceCheck(in_array($profile.'.'.$sheet, ['full.suppliers', 'full.terms'], true) || !preg_grep('/supplier|customergroup|tier|staffel|purchase(?!enabled$)/i', $columns), $profile.'.'.$sheet.' holds supplier or customer price conditions');
+	referenceCheck(array_keys($profiles) === ['full', 'ai', 'general', 'technical', 'prices', 'text', 'status'] && array_keys($profiles['full']) === ['items', 'attributes', 'options', 'relations', 'documents', 'suppliers', 'terms'] && array_keys($profiles['ai']) === ['items', 'attributes', 'options', 'relations'] && array_keys($profiles['general']) === array_keys($profiles['ai']) && array_keys($profiles['prices']) === ['items', 'attributes', 'options'] && array_keys($profiles['technical']) === ['items', 'attributes'] && array_keys($profiles['text']) === ['items'] && array_keys($profiles['status']) === ['items'], 'profile sheets');
 	foreach($profiles['full'] as $sheet => $columns) {
 		$all = array_column($reference['sheets'][$sheet]['fields'], 'name');
 		referenceCheck($columns === array_merge(array_values(array_diff($all, ['dewawidiscount'], $listing, $sheet === 'items' ? array_keys($aliases) : [])), $sheet === 'items' ? $listPrices : []), $sheet.' full profile is every stored import column');
@@ -132,7 +133,7 @@ try {
 	foreach($profiles as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) {
 		referenceCheck(in_array($profile.'.'.$sheet, ['full.items', 'prices.items'], true) || !array_intersect($listPrices, $columns), $profile.'.'.$sheet.' holds manufacturer list prices');
 		referenceCheck(!array_intersect(['dewawidiscount', ...$listing], $columns) && ($sheet !== 'items' || !array_filter($aliases, static fn($id, $name) => in_array($name, $columns, true) && in_array($id, $columns, true), ARRAY_FILTER_USE_BOTH)), $profile.'.'.$sheet.' holds a name beside its ID, the discount or an eBay listing column');
-		referenceCheck(in_array($sheet === 'options' ? 'parentsku' : 'sku', $columns, true), $profile.'.'.$sheet.' lacks its key');
+		referenceCheck(in_array(['options' => 'parentsku', 'terms' => 'supplier'][$sheet] ?? 'sku', $columns, true), $profile.'.'.$sheet.' lacks its key');
 	}
 	referenceCheck($profiles['technical']['attributes'] === ['sku', 'set', 'title', 'value', 'image', 'description', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype'] && in_array('packweight', $profiles['technical']['items'], true) && !in_array('price', $profiles['technical']['items'], true), 'technical profile');
 	referenceCheck($profiles['prices']['items'] === ['sku', 'cost', 'price', 'specialprice', 'margin', 'currency', 'taxid', 'specialpricefrom', 'specialpriceuntil', 'listprice', 'listpricecurrency', 'listpriceunit', 'listpricedate'] && $profiles['prices']['options'] === ['parentsku', 'sku', 'set', 'title', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'currency'], 'prices profile: '.json_encode($profiles['prices']));
@@ -155,7 +156,7 @@ try {
 	foreach(array_slice($priceExamples, 1) as $row) referenceCheck(preg_match('/^(?:DEMO-\d+)?$/D', $row[0]) && preg_match('/^\d+(?:,\d{1,4})?$/D', $row[3]) && ($row[0] !== '' || $row[1] !== ''), 'price list example row '.json_encode($row));
 	// Structures left out of the exchange exist, are named once and appear in no profile.
 	$outside = array_column($reference['outside'], 'name');
-	referenceCheck(count($outside) === count(array_unique($outside)) && !array_diff(['supplierterms', 'itemalias', 'pricelist', 'itemprice', 'item.producerid', 'itemlifecyclelog', 'productimportlog'], $outside), 'structures outside the exchange');
+	referenceCheck(count($outside) === count(array_unique($outside)) && !in_array('supplierterms', $outside, true) && !array_diff(['itemalias', 'pricelist', 'itemprice', 'item.producerid', 'itemlifecyclelog', 'productimportlog'], $outside), 'structures outside the exchange');
 	foreach($reference['outside'] as $entry) {
 		referenceCheck($entry['title']['de'] !== '' && $entry['title']['en'] !== '' && $entry['maintained']['de'] !== '' && $entry['notes']['en'] !== '', $entry['name'].' outside entry texts');
 		$column = explode('.', $entry['name'])[1] ?? null;

@@ -406,5 +406,31 @@
 			"validuntil": "",
 			"notes": "Nur auf Anfrage"
 		}
+	],
+	"terms": [
+		{
+			"supplier": "20001",
+			"manufacturer": "",
+			"brand": "",
+			"category": "",
+			"type": "discount",
+			"value": "5",
+			"currency": "",
+			"validfrom": "2027-01-01",
+			"validuntil": "",
+			"notes": "Rahmenvertrag"
+		},
+		{
+			"supplier": "20002",
+			"manufacturer": "",
+			"brand": "",
+			"category": "Kälte > Verflüssiger",
+			"type": "net",
+			"value": "790.00",
+			"currency": "EUR",
+			"validfrom": "",
+			"validuntil": "2027-12-31",
+			"notes": ""
+		}
 	]
 }

@@ -1,0 +1,3 @@
+supplier;manufacturer;brand;category;type;value;currency;validfrom;validuntil;notes
+20001;;;;discount;5;;2027-01-01;;Rahmenvertrag
+20002;;;"Kälte > Verflüssiger";net;790.00;EUR;;2027-12-31;

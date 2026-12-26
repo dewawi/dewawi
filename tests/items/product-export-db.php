@@ -177,8 +177,8 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
 	$workbook = exportWorkbook($path);
 	[$archive, $manifest, $entries] = exportArchive(exportFile($tenant, $profile, 'csv')[1]);
-	// User 11 may not view contacts here, so the suppliers sheet stays out (its own block below).
-	$sheets = array_values(array_diff(Items_Service_ProductProfiles::sheets($profile), ['suppliers']));
+	// User 11 may not view contacts here, so the suppliers and terms sheets stay out (their own block below).
+	$sheets = array_values(array_diff(Items_Service_ProductProfiles::sheets($profile), ['suppliers', 'terms']));
 	checkImport(array_keys($workbook) === $sheets && array_keys($archive) === $sheets && $entries === array_merge(array_map(static fn($sheet) => $sheet.'.csv', $sheets), ['manifest.json']), $profile.' sheets or archive entries wrong: '.json_encode($entries));
 	foreach($sheets as $sheet) {
 		$expected = Items_Service_ProductProfiles::profile($profile, $sheet, Items_Service_ProductProfiles::columns($sheet, $itemColumns));
@@ -231,7 +231,7 @@ checkImport(array_map(static fn($sheet) => $sheet['columns'], $aiBook) === $aiCo
 $book = (new PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($path);
 $types = [];
 foreach($book->getAllSheets() as $sheet) foreach($sheet->getCellCollection()->getCoordinates() as $address) $types[$sheet->getCell($address)->getDataType()] = true;
-checkImport($book->getSheetNames() === array_values(array_intersect_key(Items_Service_ProductWorkbook::TITLES, array_flip(array_diff(Items_Service_ProductProfiles::sheets('full'), ['suppliers'])))), 'Worksheet names differ from the template: '.json_encode($book->getSheetNames()));
+checkImport($book->getSheetNames() === array_values(array_intersect_key(Items_Service_ProductWorkbook::TITLES, array_flip(array_diff(Items_Service_ProductProfiles::sheets('full'), ['suppliers', 'terms'])))), 'Worksheet names differ from the template: '.json_encode($book->getSheetNames()));
 $items = $book->getSheetByName('Artikel');
 $header = $items->rangeToArray('A1:'.$items->getHighestColumn().'1')[0];
 $prefixed = [];
@@ -467,6 +467,18 @@ $supplierRows = [
 	['sku' => 'DEMO-1000', 'supplier' => '2400', 'suppliername' => '2400 · Zweit Lieferant', 'suppliersku' => 'Z-7', 'isdefault' => '1'],
 	['sku' => 'DEMO-1000', 'supplier' => '2100', 'suppliername' => '2100 · Kälte Lieferant', 'suppliersku' => '=1+1', 'isdefault' => '0', 'cost' => '12.5000', 'currency' => 'EUR', 'minorderqty' => '5.0000', 'deliverydays' => '14', 'validfrom' => '2027-01-01', 'validuntil' => '2027-12-31', 'notes' => 'Rahmenvertrag'],
 	['sku' => '000123-V', 'supplier' => '2100', 'suppliername' => '2100 · Kälte Lieferant', 'suppliersku' => 'V-1', 'isdefault' => '0']];
+// Supplier terms (full profile only, with the same rights): each term once under the first item it applies to, its scope by
+// name; terms of a removed contact, removed terms and terms that apply to no exported item stay out.
+$adapter->insert('manufacturer', ['name' => 'Export Hersteller', 'clientid' => $tenant]);
+$termManufacturer = (int)$adapter->lastInsertId();
+$manufacturerBefore = $adapter->fetchOne('SELECT manufacturerid FROM item WHERE id = ?', [$supplierItems['DEMO-1000']]);
+$adapter->update('item', ['manufacturerid' => $termManufacturer], ['id = ?' => $supplierItems['DEMO-1000']]);
+foreach([['2100', ['type' => 'discount', 'value' => 5, 'validfrom' => '2027-01-01', 'notes' => 'Rahmen']], ['2400', ['type' => 'net', 'value' => 99.5, 'currency' => 'EUR', 'manufacturerid' => $termManufacturer]],
+	['2100', ['type' => 'net', 'value' => 1, 'currency' => 'EUR', 'brandid' => 999999]], ['2200', ['type' => 'discount', 'value' => 7]], ['2100', ['type' => 'discount', 'value' => 8, 'deleted' => 1]]] as [$number, $values]) {
+	$adapter->insert('supplierterms', $values + ['clientid' => $tenant, 'contactid' => $contacts[$number], 'created' => '2027-01-01 08:00:00']);
+}
+$termRows = [['supplier' => '2100', 'suppliername' => '2100 · Kälte Lieferant', 'type' => 'discount', 'value' => '5.0000', 'validfrom' => '2027-01-01', 'notes' => 'Rahmen'],
+	['supplier' => '2400', 'suppliername' => '2400 · Zweit Lieferant', 'manufacturer' => 'Export Hersteller', 'type' => 'net', 'value' => '99.5000', 'currency' => 'EUR']];
 $order = array_flip($expectedSkus);
 usort($supplierRows, static fn($a, $b) => $order[$a['sku']] <=> $order[$b['sku']]);
 $permissionBefore = $adapter->fetchRow('SELECT contacts, items FROM permission WHERE userid = 11');
@@ -475,6 +487,7 @@ $withoutSuppliers = static function(string $reason) use($tenant): void {
 	[$archive, , $entries] = exportArchive(exportFile($tenant, 'full', 'csv')[1]);
 	$lines = exportLines(exportFile($tenant, 'full', 'jsonl')[1]);
 	checkImport(!isset($plan['sheets']['suppliers']) && !isset(exportWorkbook($path)['suppliers']) && !isset($archive['suppliers']) && !in_array('suppliers.csv', $entries, true) && !array_filter($lines, static fn($line) => array_key_exists('suppliers', $line)), 'Suppliers exported '.$reason);
+	checkImport(!isset($plan['sheets']['terms']) && !isset(exportWorkbook($path)['terms']) && !isset($archive['terms']) && !in_array('terms.csv', $entries, true) && !array_filter($lines, static fn($line) => array_key_exists('terms', $line)), 'Supplier terms exported '.$reason);
 };
 // The suppliers service reads the tenant of the session, as in the application; the import below sets it back to 7.
 Zend_Registry::set('Client', ['id' => $tenant]);
@@ -496,14 +509,22 @@ checkImport($plan['sheets']['suppliers'] === Items_Service_SupplierImport::FIELD
 checkImport(count($lines['DEMO-1000']['suppliers'] ?? []) === 2 && ($lines['DEMO-1000']['suppliers'][0]['supplier'] ?? null) === '2400' && !isset($lines['DEMO-1001']['suppliers'][0]), 'Supplier JSON Lines wrong: '.json_encode($lines['DEMO-1000']['suppliers'] ?? null));
 checkImport(str_contains($rawSuppliers, "'=1+1") && $formula === ['=1+1', 's', true], 'Formula-like supplier order number not exported as text: '.json_encode($formula));
 foreach(array_diff(Items_Service_ProductProfiles::PROFILES, ['full']) as $profile) checkImport(!isset(exportFile($tenant, $profile, 'csv')[0]['sheets']['suppliers']), $profile.' export holds the suppliers');
+checkImport($plan['sheets']['terms'] === Items_Service_TermImport::FIELDS && $workbook['terms']['rows'] === $termRows && $archive['terms']['rows'] === $termRows, 'Supplier term rows wrong: '.json_encode([$workbook['terms']['rows'] ?? null, $archive['terms']['rows'] ?? null]));
+checkImport(count($lines['DEMO-1000']['terms'] ?? []) === 2 && count($lines['000123-V']['terms'] ?? []) === 1 && !isset($lines['DEMO-1001']['terms'][0]), 'Supplier term JSON Lines wrong: '.json_encode(array_map(static fn($line) => $line['terms'] ?? null, $lines)));
+foreach(array_diff(Items_Service_ProductProfiles::PROFILES, ['full']) as $profile) checkImport(!isset(exportFile($tenant, $profile, 'csv')[0]['sheets']['terms']), $profile.' export holds the supplier terms');
 Zend_Registry::set('Client', ['id' => 7]);
 $stored = $adapter->fetchAll('SELECT * FROM itemsupplier ORDER BY id');
+$storedTerms = $adapter->fetchAll('SELECT * FROM supplierterms ORDER BY id');
 $state = roundtripState($tenant); $writes = $adapter->writes;
 $summary = exportImport($tenant, $path);
 checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && ($summary['unchangedSuppliers'] ?? null) === 3 && $summary['createdSuppliers'] + $summary['changedSuppliers'] + $summary['removedSuppliers'] === 0
-	&& $adapter->writes === $writes && roundtripState($tenant) === $state && $adapter->fetchAll('SELECT * FROM itemsupplier ORDER BY id') === $stored, 'Export with suppliers did not import unchanged: '.json_encode($summary));
+	&& ($summary['unchangedTerms'] ?? null) === 2 && $summary['createdTerms'] + $summary['changedTerms'] + $summary['removedTerms'] === 0
+	&& $adapter->writes === $writes && roundtripState($tenant) === $state && $adapter->fetchAll('SELECT * FROM itemsupplier ORDER BY id') === $stored && $adapter->fetchAll('SELECT * FROM supplierterms ORDER BY id') === $storedTerms, 'Export with suppliers did not import unchanged: '.json_encode($summary));
 $adapter->update('permission', $permissionBefore, 'userid = 11');
 $adapter->delete('itemsupplier', ['clientid = ?' => $tenant]);
+$adapter->delete('supplierterms', ['clientid = ?' => $tenant]);
+$adapter->update('item', ['manufacturerid' => $manufacturerBefore], ['id = ?' => $supplierItems['DEMO-1000']]);
+$adapter->delete('manufacturer', ['id = ?' => $termManufacturer]);
 $adapter->delete('contact', ['id IN (?)' => array_values($contacts)]);
 if($ownClient) $adapter->delete('client', ['id = ?' => $tenant]);
 

@@ -21,6 +21,9 @@ class Items_Service_ProductExport
 	// The item and column of a value too long for an Excel cell, after ITEMS_EXPORT_CELL_LIMIT.
 	public ?array $refused = null;
 
+	// The supplier terms already written to the file: a term applies to several items, but has one row.
+	private array $written = [];
+
 	// The rights are those of the item page, which shows every exported value: the route requires the item view right.
 	public function __construct($adapter, int $clientId)
 	{
@@ -47,8 +50,8 @@ class Items_Service_ProductExport
 		$sheets = [];
 		$references = [];
 		foreach(Items_Service_ProductProfiles::sheets($profile) as $sheet) {
-			// The suppliers are purchase data of contacts: the sheet leaves whole with both rights or not at all.
-			if($sheet === 'suppliers' && (!DEEC_Permission::purchasePrices('view') || !$this->mayViewContacts())) continue;
+			// The suppliers and their terms are purchase data of contacts: the sheet leaves whole with both rights or not at all.
+			if(in_array($sheet, ['suppliers', 'terms'], true) && (!DEEC_Permission::purchasePrices('view') || !$this->mayViewContacts())) continue;
 			$columns = Items_Service_ProductProfiles::profile($profile, $sheet, Items_Service_ProductProfiles::columns($sheet, $itemColumns));
 			if($sheet === 'items') {
 				// Purchase data and manufacturer list prices leave only with the right to view purchase prices.
@@ -80,6 +83,7 @@ class Items_Service_ProductExport
 	{
 		$limits = $this->limits($plan['format']);
 		if($plan['format'] === 'jsonl') { $this->writeLines($plan, $stream, $limits); return; }
+		$this->written = [];
 		$workbook = new Items_Service_ProductWorkbook($stream, $plan['format']);
 		// A workbook names the formats that hold more: CSV files have their limits per sheet.
 		$refusal = $plan['format'] === 'xlsx' ? 'ITEMS_EXPORT_LIMIT_XLSX' : 'ITEMS_EXPORT_LIMIT';
@@ -312,6 +316,25 @@ class Items_Service_ProductExport
 			foreach($ids as $id) foreach(isset($items[$id]) && (string)$items[$id]['sku'] !== '' ? $suppliers[$id] ?? [] : [] as $supplier) {
 				if($supplier['contactnumber'] === null) continue;
 				yield $id => array_map(static fn($column) => match($column) { 'sku' => $items[$id]['sku'], 'supplier' => $supplier['contactnumber'], 'suppliername' => $supplier['supplier'], default => $supplier[$column] }, $columns);
+			}
+			return;
+		}
+		if($sheet === 'terms') {
+			// The terms of the items' suppliers that apply to them (Items_Service_SupplierTerms::forItem()), each once in a
+			// workbook or CSV file, under the first exported item it applies to; JSON Lines name them under every such item.
+			// The scope target is named as the import resolves it; a name the import cannot resolve exactly makes its row fail
+			// there instead of widening the term. A term whose supplier contact is removed or foreign stays out.
+			$names = [];
+			foreach(Items_Service_TermImport::SCOPES as $column => $field) $names[$column] = array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, $column), null, 'id');
+			$terms = (new Items_Service_SupplierTerms())->forItems(array_keys($items));
+			foreach($ids as $id) foreach($terms as $termId => $term) {
+				if($term['contactnumber'] === null || !in_array($id, $term['itemids'], true) || ($plan['format'] !== 'jsonl' && isset($this->written[$termId]))) continue;
+				$this->written[$termId] = true;
+				yield $id => array_map(fn($column) => match($column) {
+					'supplier' => $term['contactnumber'], 'suppliername' => $term['supplier'],
+					'manufacturer', 'brand' => $term[Items_Service_TermImport::SCOPES[$column]] === null ? null : (string)($names[$column][$term[Items_Service_TermImport::SCOPES[$column]]]['name'] ?? ''),
+					'category' => $term['catid'] === null ? null : $this->path($names['category'], (int)$term['catid'], 'item') ?? (string)($names['category'][$term['catid']]['title'] ?? ''),
+					default => $term[$column] }, $columns);
 			}
 			return;
 		}

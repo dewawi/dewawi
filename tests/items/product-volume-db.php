@@ -169,7 +169,7 @@ $created = 0;
 foreach($units as $name => $unit) {
 	$book = volumeStep('excel read', static fn() => $parser->read($volumeWork.'/source-'.$unit['key'].'.xlsx', 'xlsx', [], $known));
 	$mapping = $parser->mapping($book);
-	checkImport($mapping === ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen', 'relation' => '', 'document' => '', 'supplier' => 'Lieferanten'], 'Volume workbook sheets not recognised: '.json_encode($mapping));
+	checkImport($mapping === ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen', 'relation' => '', 'document' => '', 'supplier' => 'Lieferanten', 'term' => ''], 'Volume workbook sheets not recognised: '.json_encode($mapping));
 	$summary = volumeImport($book, $mapping, 'excel');
 	checkImport($summary['newItems'] === $unit['items'] && $summary['changedItems'] === 0, 'Volume preview counts: '.json_encode($summary));
 	$created += $summary['newItems'];

@@ -53,6 +53,11 @@
                 "supplier": [
                     "lieferanten",
                     "suppliers"
+                ],
+                "term": [
+                    "konditionen",
+                    "terms",
+                    "lieferantenkonditionen"
                 ]
             },
             "required_columns": {
@@ -79,6 +84,11 @@
                 "supplier": [
                     "sku",
                     "supplier"
+                ],
+                "term": [
+                    "supplier",
+                    "type",
+                    "value"
                 ]
             },
             "limits": {
@@ -105,7 +115,8 @@
             "ignored": "no effect",
             "latest": "the newest version the user can read applies, also to later versions",
             "other_key": "the row is matched by the other key column; a row without either is rejected",
-            "no_price": "the row gives no list price, never 0"
+            "no_price": "the row gives no list price, never 0",
+            "scope_all": "not this scope; with every scope cell empty the term applies to all items of the supplier"
         },
         "operations": {
             "upsert": "an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted",
@@ -113,6 +124,7 @@
             "relation_list": "every item named in the file gets the listed relations by item, related item and type; the row order per item and type is their order; a missing column or an empty note keeps the stored value, an empty date means no limit; the import never confirms: a new relation and one with a changed period are unconfirmed; stored relations the file does not list are kept, or removed when replacing is chosen in the preview",
             "document_list": "every item named in the file uses the listed documents of the library by their number, at the given version or the newest; a document is published as a download of the item only with public 1, never removed from the downloads; the file never creates, changes or deletes a document, a version or a file; title, type, language and validity are facts of the library, a differing cell is a notice only; uses the file does not list are kept, or taken off when replacing is chosen in the preview",
             "supplier_list": "every item named in the file gets the listed suppliers, identified by the contact number; only with the rights to edit purchase prices and to view contacts, otherwise the sheet is refused; an unknown, removed, foreign or ambiguous contact number is an error and the import never creates a contact; at most one usual supplier per item, which takes the mark from the others; suppliers the file does not list are kept, or taken off when replacing is chosen in the preview, except those whose contact cannot be read, which stay and are counted",
+            "term_list": "every supplier named in the file gets the listed terms, identified by supplier, scope, type and start; only with the rights to edit purchase prices and to view contacts, otherwise the sheet is refused; the supplier must supply an item of the tenant, its contact number and the scope name must resolve exactly, otherwise the row is an error; a missing column keeps the stored value; terms change no purchase price; terms the file does not list are kept, or removed as history when replacing is chosen in the preview",
             "replace_list": "chosen per list in the preview: every item named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list"
         },
         "repeat": "importing an unchanged file again writes nothing"
@@ -4875,6 +4887,317 @@
                     "notes": null
                 }
             ]
+        },
+        "terms": {
+            "title": {
+                "de": "Konditionen",
+                "en": "Supplier terms"
+            },
+            "table": "supplierterms",
+            "key": "supplier, manufacturer, brand, category, type, validfrom",
+            "operation": "term_list",
+            "fields": [
+                {
+                    "name": "supplier",
+                    "label": {
+                        "de": "Lieferant (Kontaktnummer)",
+                        "en": "Supplier (contact number)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "contact.contactid",
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "20001",
+                    "notes": "Kontaktnummer eines Kontakts, der bei mindestens einem Artikel des Mandanten Lieferant ist. Der Import legt keine Kontakte an."
+                },
+                {
+                    "name": "suppliername",
+                    "label": {
+                        "de": "Lieferant (Name, nur Export)",
+                        "en": "Supplier (name, export only)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "manufacturer",
+                    "label": {
+                        "de": "Hersteller",
+                        "en": "Manufacturer"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "manufacturer.name",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "scope_all",
+                        "excel": "scope_all"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": "Höchstens eine der Spalten manufacturer, brand und category; alle leer: alle Artikel des Lieferanten. Name wie in den Stammdaten, eindeutig im Mandanten."
+                },
+                {
+                    "name": "brand",
+                    "label": {
+                        "de": "Marke",
+                        "en": "Brand"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "brand.name",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "scope_all",
+                        "excel": "scope_all"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "category",
+                    "label": {
+                        "de": "Kategorie",
+                        "en": "Category"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "category.title (Pfad)",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "scope_all",
+                        "excel": "scope_all"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Kälte > Verflüssiger",
+                    "notes": "Pfad der Artikelkategorie wie im Blatt Artikel, z. B. „Kälte > Verflüssiger“."
+                },
+                {
+                    "name": "type",
+                    "label": {
+                        "de": "Art",
+                        "en": "Type"
+                    },
+                    "type": "text",
+                    "length": 20,
+                    "scale": 0,
+                    "values": [
+                        "discount",
+                        "net"
+                    ],
+                    "reference": null,
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "discount",
+                    "notes": "discount: Rabatt in Prozent auf den Herstellerlistenpreis; net: Nettopreis in einer Währung."
+                },
+                {
+                    "name": "value",
+                    "label": {
+                        "de": "Wert",
+                        "en": "Value"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "5",
+                    "notes": "Rabatt über 0 bis 100 (Prozent) oder Nettopreis ab 0."
+                },
+                {
+                    "name": "currency",
+                    "label": {
+                        "de": "Währung",
+                        "en": "Currency"
+                    },
+                    "type": "text",
+                    "length": 3,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "currency.code",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "EUR",
+                    "notes": "Nur für net; bei discount ohne Wirkung."
+                },
+                {
+                    "name": "validfrom",
+                    "label": {
+                        "de": "Gültig ab",
+                        "en": "Valid from"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "2027-01-01",
+                    "notes": "Gehört zum Schlüssel der Kondition: Eine Zeile mit anderem Beginn ist eine weitere Kondition."
+                },
+                {
+                    "name": "validuntil",
+                    "label": {
+                        "de": "Gültig bis",
+                        "en": "Valid until"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "2027-12-31",
+                    "notes": null
+                },
+                {
+                    "name": "notes",
+                    "label": {
+                        "de": "Notiz",
+                        "en": "Note"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Rahmenvertrag",
+                    "notes": null
+                }
+            ]
         }
     },
     "profiles": {
@@ -5042,6 +5365,19 @@
                 "currency",
                 "minorderqty",
                 "deliverydays",
+                "validfrom",
+                "validuntil",
+                "notes"
+            ],
+            "terms": [
+                "supplier",
+                "suppliername",
+                "manufacturer",
+                "brand",
+                "category",
+                "type",
+                "value",
+                "currency",
                 "validfrom",
                 "validuntil",
                 "notes"
@@ -5542,22 +5878,6 @@
         }
     },
     "outside": [
-        {
-            "name": "supplierterms",
-            "title": {
-                "de": "Lieferantenkonditionen",
-                "en": "Supplier terms"
-            },
-            "maintained": {
-                "de": "Artikel › Lieferanten (Konditionen der Lieferanten)",
-                "en": "Items › Suppliers (supplier terms)"
-            },
-            "export": "database",
-            "notes": {
-                "de": "Rabatt auf den Listenpreis oder Nettopreis, für alle Artikel eines Lieferanten oder je Hersteller, Marke oder Kategorie, mit Gültigkeit. Nur mit dem Recht Einkaufspreise; nie in Shop, Feed oder KI-Export.",
-                "en": "Discount on the list price or net price, for all items of a supplier or per manufacturer, brand or category, with validity. Only with the purchase price right; never in the shop, feed or AI export."
-            }
-        },
         {
             "name": "itemalias",
             "title": {

@@ -20,8 +20,8 @@ class Items_Service_ExcelImport
 	const MAX_CELLS = 400000;
 	// Uncompressed bytes of the shared strings of a workbook.
 	const MAX_SHARED_STRINGS = 12582912;
-	const REQUIRED = ['item' => ['sku'], 'attribute' => ['sku', 'title'], 'option' => ['parentsku', 'title'], 'relation' => ['sku', 'type', 'relatedsku'], 'document' => Application_Service_DocumentList::REQUIRED, 'supplier' => ['sku', 'supplier']];
-	const ALIASES = ['item' => ['artikel', 'items', 'products', 'produkte'], 'attribute' => ['attribute', 'attributes', 'eigenschaften'], 'option' => ['optionen', 'options'], 'relation' => ['beziehungen', 'relations'], 'document' => Application_Service_DocumentList::ALIASES, 'supplier' => ['lieferanten', 'suppliers']];
+	const REQUIRED = ['item' => ['sku'], 'attribute' => ['sku', 'title'], 'option' => ['parentsku', 'title'], 'relation' => ['sku', 'type', 'relatedsku'], 'document' => Application_Service_DocumentList::REQUIRED, 'supplier' => ['sku', 'supplier'], 'term' => ['supplier', 'type', 'value']];
+	const ALIASES = ['item' => ['artikel', 'items', 'products', 'produkte'], 'attribute' => ['attribute', 'attributes', 'eigenschaften'], 'option' => ['optionen', 'options'], 'relation' => ['beziehungen', 'relations'], 'document' => Application_Service_DocumentList::ALIASES, 'supplier' => ['lieferanten', 'suppliers'], 'term' => ['konditionen', 'terms', 'lieferantenkonditionen']];
 	const IDENTITIES = ['sku', 'parentsku', 'manufacturersku', 'relatedsku'];
 	// Column names the parser itself relies on; further known names come from the import models.
 	const CORE = ['sku', 'parentsku', 'title', 'set', 'value'];
@@ -496,7 +496,7 @@ class Items_Service_ExcelImport
 		if($type !== 'option' && in_array('parentsku', $columns, true)) return false;
 		if($type !== 'relation' && in_array('relatedsku', $columns, true)) return false;
 		if($type !== 'document' && in_array('document', $columns, true)) return false;
-		if($type !== 'supplier' && in_array('supplier', $columns, true)) return false;
+		if(!in_array($type, ['supplier', 'term'], true) && in_array('supplier', $columns, true)) return false;
 		return $type !== 'item' || !array_intersect(['value', 'set'], $columns);
 	}
 

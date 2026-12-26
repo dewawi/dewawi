@@ -139,7 +139,7 @@ checkImport($emptiedOf($preview['summary']) === ['removedAttributes' => 0, 'remo
 $replaced = $preview['fingerprint'];
 $before = productSnapshot(); $writes = $adapter->writes;
 $preview = $import->process($empty, $map, null, [], false, $emptyModes);
-checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'clear', 'options' => 'clear', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add', 'documents' => 'add', 'suppliers' => 'add']
+checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'clear', 'options' => 'clear', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add', 'documents' => 'add', 'suppliers' => 'add', 'terms' => 'add']
 	&& $preview['summary']['removedAttributes'] === 1 && $preview['summary']['removedAttributeLists'] === 1 && $preview['summary']['removedOptions'] === 2 && $preview['summary']['removedOptionLists'] === 1, 'Emptying preview wrote data or miscounted: '.json_encode($preview['summary']));
 try { $import->process($empty, $map, $replaced, [], false, $emptyModes); throw new RuntimeException('Accepted a replace preview for emptying'); }
 catch(InvalidArgumentException $e) { checkImport($e->getMessage() === 'ITEMS_EXCEL_CHANGED' && productSnapshot() === $before, 'Emptying without its own preview: '.$e->getMessage()); }
@@ -163,7 +163,7 @@ $preview = $import->process($partial, $map, null, [], false, $emptyModes);
 checkImport($preview['summary']['emptiedAttributesLists'] === 0 && $preview['summary']['emptiedOptionsLists'] === 1 && $preview['summary']['removedAttributes'] === 0 && $preview['summary']['removedOptions'] === 2, 'Listed attributes emptied: '.json_encode($emptiedOf($preview['summary'])));
 $import->process($partial, $map, $preview['fingerprint'], [], false, $emptyModes);
 checkImport(count($attributeDb->getPositions($id)) === 1 && count($optionDb->getPositions($id)) === 0, 'Partial emptying changed the listed attributes');
-checkImport(Items_Service_WorkbookImport::modes(['attributes' => 'clear', 'options' => 'bogus', 'images' => 'clear', 'downloads' => 'clear', 'relations' => 'clear', 'documents' => 'clear', 'suppliers' => 'clear']) === ['attributes' => 'clear', 'options' => 'add', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add', 'documents' => 'add', 'suppliers' => 'add'], 'Emptying accepted for media lists');
+checkImport(Items_Service_WorkbookImport::modes(['attributes' => 'clear', 'options' => 'bogus', 'images' => 'clear', 'downloads' => 'clear', 'relations' => 'clear', 'documents' => 'clear', 'suppliers' => 'clear', 'terms' => 'clear']) === ['attributes' => 'clear', 'options' => 'add', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add', 'documents' => 'add', 'suppliers' => 'add', 'terms' => 'add'], 'Emptying accepted for media lists');
 $preview = $import->process($book, $mapping);
 $import->process($book, $mapping, $preview['fingerprint']);
 checkImport(count($optionDb->getPositions($id)) === 2 && count($attributeDb->getPositions($id)) === 1, 'Lists not restored after emptying');
@@ -262,7 +262,7 @@ foreach(['Xls', 'Xlsx'] as $format) for($combination = 1; $combination < 8; $com
 	$baseline = areaState($sku);
 	$present = array_keys(array_filter(['item' => $combination & 1, 'attribute' => $combination & 2, 'option' => $combination & 4]));
 	[$book, $map] = areaWorkbook($sku, $present, $format, 'B');
-	checkImport($map === array_map(static fn($type) => in_array($type, $present, true) ? $names[$type] : '', array_combine(array_keys($names), array_keys($names))) + ['relation' => '', 'document' => '', 'supplier' => ''], $format.' '.$combination.' mapping');
+	checkImport($map === array_map(static fn($type) => in_array($type, $present, true) ? $names[$type] : '', array_combine(array_keys($names), array_keys($names))) + ['relation' => '', 'document' => '', 'supplier' => '', 'term' => ''], $format.' '.$combination.' mapping');
 	$before = productSnapshot(); $writes = $adapter->writes;
 	$preview = $import->process($book, $map);
 	checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['summary']['options'] === (in_array('option', $present, true) ? 2 : 0) && $preview['summary']['attributes'] === (in_array('attribute', $present, true) ? 1 : 0), $format.' '.$combination.' preview wrote data or counted absent areas');
@@ -748,7 +748,7 @@ $keptRows = $untouched();
 $before = productSnapshot(); $writes = $adapter->writes;
 $preview = $import->process($book, $map);
 $summary = $preview['summary'];
-checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'add', 'options' => 'add', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add', 'documents' => 'add', 'suppliers' => 'add'], 'Add preview wrote data or chose another mode: '.json_encode($preview['modes']));
+checkImport(productSnapshot() === $before && $adapter->writes === $writes && $preview['modes'] === ['attributes' => 'add', 'options' => 'add', 'images' => 'add', 'downloads' => 'add', 'relations' => 'add', 'documents' => 'add', 'suppliers' => 'add', 'terms' => 'add'], 'Add preview wrote data or chose another mode: '.json_encode($preview['modes']));
 checkImport($summary['retainedAttributes'] === 2 + count($otherFormulas) && $summary['retainedAttributeLists'] === 2 && $summary['changedAttributes'] === 2 && $summary['removedAttributes'] === 0 && $summary['retainedOptions'] === 2 && $summary['retainedOptionLists'] === 1 && $summary['removedOptions'] === 0, 'Add preview counts: '.json_encode($summary));
 checkImport($preview['formulas'] === ['retained' => $otherFormulas, 'removed' => []] && $preview['retained'] === [['list' => 'attributes', 'sku' => 'MODE-1', 'titles' => ['Breite', 'Spannung']], ['list' => 'options', 'sku' => 'MODE-1', 'titles' => ['Pumpe', 'Tank']]], 'Add preview details: '.json_encode([$preview['formulas'], $preview['retained']]));
 checkImport($fields($preview['changes']['kept']) === ['catid' => 'Items (102)', 'description' => 'Text', 'manufacturerid' => 'Maker (1)'] && !$preview['changes']['count']['cleared'], 'Empty item cells not kept: '.json_encode($preview['changes']));
@@ -1083,6 +1083,102 @@ checkImport(sheetReasons($book, $map) === ['supplier:supplier_stored_twice'], 'A
 [$book, $map] = sheetWorkbook(['Artikel' => [['sku', 'title'], ['SUP-NEW', 'Neu']], 'Lieferanten' => [['sku', 'supplier', 'isdefault'], ['SUP-NEW', '20002', '1']]]);
 $preview = sheetImport($book, $map);
 checkImport($preview['summary']['newItems'] === 1 && $preview['summary']['createdSuppliers'] === 1 && in_array(['SUP-NEW', '20002', '1'], array_map(static fn($row) => [$row['sku'], $row['supplier'], $row['isdefault']], $supStored()), true), 'Suppliers of a new item: '.json_encode($supStored()));
+// PE-4f: the supplier terms sheet. Terms of suppliers by contact number and scope name, written through
+// Items_Service_SupplierTerms inside the import transaction; only with the rights to edit purchase prices and view contacts.
+foreach([9201 => ['Hersteller T', 7], 9202 => ['Doppel', 7], 9203 => ['Doppel', 7], 9204 => ['Fremd', 8]] as $id => [$name, $tenant]) $adapter->insert('manufacturer', ['id' => $id, 'name' => $name, 'clientid' => $tenant]);
+$adapter->insert('brand', ['id' => 9301, 'name' => 'Marke T', 'clientid' => 7]);
+foreach([9401 => [0, 'Kälte', 'item'], 9402 => [9401, 'Verflüssiger', 'item'], 9403 => [0, 'Shopkat', 'shop']] as $id => [$parent, $title, $type]) $adapter->insert('category', ['id' => $id, 'parentid' => $parent, 'title' => $title, 'type' => $type, 'shopid' => 0, 'clientid' => 7]);
+$adapter->update('item', ['manufacturerid' => 9201, 'brandid' => 9301, 'catid' => 9402], ['clientid = ?' => 7, 'sku = ?' => 'REL-A']);
+// A contact of the tenant that supplies no item yet, and a term of another tenant that no import of tenant 7 touches.
+$adapter->insert('contact', ['id' => 9107, 'contactid' => '20006', 'name1' => 'Lieferant 20006', 'catid' => 0, 'clientid' => 7, 'deleted' => 0]);
+$adapter->insert('supplierterms', ['clientid' => 8, 'contactid' => 9106, 'type' => 'discount', 'value' => 4, 'created' => date('Y-m-d H:i:s'), 'createdby' => 11, 'deleted' => 0]);
+$termHeader = ['supplier', 'manufacturer', 'brand', 'category', 'type', 'value', 'currency', 'validfrom', 'validuntil', 'notes'];
+$termSheet = static fn(array $rows, ?array $header = null, string $name = 'Konditionen'): array => sheetWorkbook([$name => array_merge([$header ?? $termHeader], $rows)]);
+$termStored = static fn(): array => $adapter->fetchAll('SELECT c.contactid AS supplier, t.manufacturerid, t.brandid, t.catid, t.type, t.value, t.currency, t.validfrom, t.validuntil, t.notes FROM supplierterms t JOIN contact c ON c.id = t.contactid WHERE t.clientid = 7 AND t.deleted = 0 ORDER BY t.id');
+$termSummary = static fn(array $summary): array => array_intersect_key($summary, array_flip(['terms', 'termLists', 'createdTerms', 'changedTerms', 'unchangedTerms', 'retainedTerms', 'removedTerms', 'removedTermLists']));
+$purchase = static fn(): array => [$supStored(), $adapter->fetchPairs('SELECT sku, cost FROM item WHERE clientid = 7 ORDER BY sku')];
+$foreign = $adapter->fetchAll('SELECT * FROM supplierterms WHERE clientid = 8');
+// Detection: by sheet name, or an unnamed sheet with the required columns; such a sheet is no suppliers or item sheet.
+foreach(['Konditionen', 'terms', 'Tabelle1'] as $name) {
+	[$book, $map] = $termSheet([['20002', 'discount', '5']], ['supplier', 'type', 'value'], $name);
+	checkImport($map['term'] === $name && $map['supplier'] === '' && $map['item'] === '' && $book['areas']['term']['state'] === 'detected', 'Terms sheet '.$name.' detected as '.json_encode($map));
+}
+// A preview writes nothing; the confirmation writes all four scopes with a comma decimal, a lower case currency and the
+// read-only supplier name; a discount keeps no currency.
+[$book, $map] = $termSheet([['20002', '', '', '', 'discount', '12,5', 'EUR', '2027-01-01', '', ' Rahmen ', 'Lieferant 20002'], ['20002', 'Hersteller T', '', '', 'discount', '5', '', '', '', ''],
+	['20002', '', '', 'Kälte > Verflüssiger', 'net', '99.5', 'eur', '', '31.12.2027', ''], ['20001', '', 'Marke T', '', 'discount', '3', '', '', '', '']], array_merge($termHeader, ['suppliername']));
+$before = $purchase(); $logged = $logs(); $writes = $adapter->writes;
+$preview = $import->process($book, $map);
+checkImport(!$preview['saved'] && $termStored() === [] && $adapter->writes === $writes && $logs() === $logged, 'Terms preview wrote data');
+checkImport($termSummary($preview['summary']) === ['terms' => 4, 'termLists' => 2, 'createdTerms' => 4, 'changedTerms' => 0, 'unchangedTerms' => 0, 'retainedTerms' => 0, 'removedTerms' => 0, 'removedTermLists' => 0], 'Terms preview counts: '.json_encode($preview['summary']));
+$import->process($book, $map, $preview['fingerprint']);
+$expected = [['supplier' => '20002', 'manufacturerid' => null, 'brandid' => null, 'catid' => null, 'type' => 'discount', 'value' => '12.5000', 'currency' => null, 'validfrom' => '2027-01-01', 'validuntil' => null, 'notes' => 'Rahmen'],
+	['supplier' => '20002', 'manufacturerid' => '9201', 'brandid' => null, 'catid' => null, 'type' => 'discount', 'value' => '5.0000', 'currency' => null, 'validfrom' => null, 'validuntil' => null, 'notes' => null],
+	['supplier' => '20002', 'manufacturerid' => null, 'brandid' => null, 'catid' => '9402', 'type' => 'net', 'value' => '99.5000', 'currency' => 'EUR', 'validfrom' => null, 'validuntil' => '2027-12-31', 'notes' => null],
+	['supplier' => '20001', 'manufacturerid' => null, 'brandid' => '9301', 'catid' => null, 'type' => 'discount', 'value' => '3.0000', 'currency' => null, 'validfrom' => null, 'validuntil' => null, 'notes' => null]];
+checkImport($termStored() === $expected && $purchase() === $before, 'Saved terms or changed purchase data: '.json_encode($termStored()));
+// The log holds counts only; the terms are visible on the suppliers tab of the item they apply to.
+$entries = array_slice($logs(), count($logged));
+$counts = json_decode($entries[0]['counts'] ?? '[]', true);
+checkImport(count($entries) === 1 && $entries[0]['areas'] === 'term' && $counts['createdTerms'] === 4 && !preg_match('/20002|12\.5|Rahmen/', $entries[0]['counts'].$entries[0]['modes'].$entries[0]['areas']), 'Terms import log: '.json_encode($entries));
+checkImport(count((new Items_Service_SupplierTerms())->forItem($relId('REL-A'))) === 3, 'Imported terms not shown on the item');
+// The same file again writes nothing and leaves no entry.
+$logged = $logs(); $writes = $adapter->writes;
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['unchangedTerms'] === 4 && !$preview['summary']['createdTerms'] && !$preview['summary']['changedTerms'] && $adapter->writes === $writes && $logs() === $logged && $termStored() === $expected, 'Unchanged terms written: '.json_encode($preview['summary']));
+// A missing column keeps the stored value; an empty cell clears it; terms the file does not list stay with 'add'.
+[$book, $map] = $termSheet([['20002', '', 'discount', '13', '2027-01-01'], ['20002', 'Kälte > Verflüssiger', 'net', '98', '']], ['supplier', 'category', 'type', 'value', 'validfrom']);
+$preview = sheetImport($book, $map);
+$stored = $termStored();
+checkImport($termSummary($preview['summary']) === ['terms' => 2, 'termLists' => 1, 'createdTerms' => 0, 'changedTerms' => 2, 'unchangedTerms' => 0, 'retainedTerms' => 1, 'removedTerms' => 0, 'removedTermLists' => 0]
+	&& $stored[0]['value'] === '13.0000' && $stored[0]['notes'] === 'Rahmen' && $stored[2]['currency'] === 'EUR' && $stored[2]['validuntil'] === '2027-12-31', 'Kept term values: '.json_encode([$preview['summary'], $stored]));
+[$book, $map] = $termSheet([['20002', '', 'discount', '13', '2027-01-01', '']], ['supplier', 'category', 'type', 'value', 'validfrom', 'notes']);
+sheetImport($book, $map);
+checkImport($termStored()[0]['notes'] === null, 'An empty note did not clear the stored one');
+// Conflicts: an ambiguous, removed, foreign or unknown number, a contact that supplies no item, two scopes, unknown,
+// ambiguous, foreign or shop scopes, invalid values and the same term twice. Nothing is written and no contact is created.
+$contacts = (int)$adapter->fetchOne('SELECT COUNT(*) FROM contact');
+[$book, $map] = $termSheet([['20003', '', '', '', 'discount', '1'], ['20004', '', '', '', 'discount', '1'], ['20005', '', '', '', 'discount', '1'], ['99999', '', '', '', 'discount', '1'], ['20006', '', '', '', 'discount', '1'],
+	['20002', 'Hersteller T', 'Marke T', '', 'discount', '1'], ['20002', 'Fremd', '', '', 'discount', '1'], ['20002', 'Doppel', '', '', 'discount', '1'], ['20002', '', '', 'Shopkat', 'discount', '1'], ['20002', '', '', 'Kälte > Fehlt', 'discount', '1'],
+	['20002', '', '', '', 'bonus', '1'], ['20002', '', '', '', 'discount', '0'], ['20002', '', '', '', 'discount', '150'], ['20002', '', '', '', 'net', '-1', 'EUR'], ['20002', '', '', '', 'net', '5', ''], ['20002', '', '', '', 'net', '1.234,50', 'EUR'],
+	['20002', '', '', '', 'net', '5', 'EUR', '2028-01-01', '2027-01-01'], ['20002', '', '', '', 'net', '5', 'EUR', 'morgen'], ['20001', '', '', '', 'net', '10', 'EUR', '2027-05-01'], ['20001', '', '', '', 'net', '11', 'EUR', '2027-05-01'], ['', '', '', '', 'discount', '1']]);
+$reasons = sheetReasons($book, $map);
+$expected = ['supplier:supplier_ambiguous', 'supplier:supplier_missing', 'supplier:supplier_missing', 'supplier:supplier_missing', 'supplier:terms_supplier', 'brand:terms_scope_twice', 'manufacturer:reference_missing', 'manufacturer:reference_ambiguous',
+	'category:category_missing', 'category:category_missing', 'type:terms_type', 'value:terms_value', 'value:terms_value', 'value:terms_value', 'currency:terms_currency', 'value:decimal_thousands', 'validuntil:supplier_period', 'validfrom:supplier_date', 'supplier:terms_duplicate', 'supplier:required'];
+sort($reasons); sort($expected);
+checkImport($reasons === $expected && (int)$adapter->fetchOne('SELECT COUNT(*) FROM contact') === $contacts, 'Term conflicts: '.json_encode($reasons));
+// Without the right to edit purchase prices or to view contacts the whole sheet is refused.
+$stored = $termStored();
+foreach([['items' => json_encode(['item' => ['view', 'edit']]), 'contacts' => json_encode([])], ['items' => json_encode(['item' => ['view', 'edit'], 'purchaseprice' => ['view']]), 'contacts' => json_encode(['contact' => ['view']])]] as $rights) {
+	$adapter->update('permission', $rights, 'userid = 11');
+	[$book, $map] = $termSheet([['20002', 'discount', '1'], ['20001', 'net', '2']], ['supplier', 'type', 'value']);
+	checkImport(sheetReasons($book, $map) === ['supplier:terms_right', 'supplier:terms_right'] && $termStored() === $stored, 'Terms imported without the rights: '.json_encode($rights));
+}
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']]), 'contacts' => json_encode(['contact' => ['view']])], 'userid = 11');
+// A change of the stored terms between preview and confirmation refuses the confirmation.
+[$book, $map] = $termSheet([['20002', 'Hersteller T', 'discount', '6']], ['supplier', 'manufacturer', 'type', 'value']);
+$preview = $import->process($book, $map);
+$adapter->update('supplierterms', ['notes' => 'Inzwischen geändert'], ['clientid = ?' => 7, 'manufacturerid = ?' => 9201]);
+$stored = $termStored();
+try { $import->process($book, $map, $preview['fingerprint']); $refused = false; } catch(InvalidArgumentException $e) { $refused = $e->getMessage() === 'ITEMS_EXCEL_CHANGED'; }
+checkImport($refused && $termStored() === $stored, 'A changed term list was imported from an older preview');
+// Replacing removes, as history, the stored terms of the listed suppliers the file does not list; other suppliers' terms
+// and those of another tenant stay.
+[$book, $map] = $termSheet([['20002', 'discount', '13', '2027-01-01']], ['supplier', 'type', 'value', 'validfrom']);
+$preview = $import->process($book, $map, null, [], false, ['terms' => 'replace']);
+checkImport($termSummary($preview['summary']) === ['terms' => 1, 'termLists' => 1, 'createdTerms' => 0, 'changedTerms' => 0, 'unchangedTerms' => 1, 'retainedTerms' => 0, 'removedTerms' => 2, 'removedTermLists' => 1], 'Terms replace preview: '.json_encode($preview['summary']));
+$import->process($book, $map, $preview['fingerprint'], [], false, ['terms' => 'replace']);
+checkImport(array_column($termStored(), 'supplier') === ['20002', '20001'] && (int)$adapter->fetchOne('SELECT COUNT(*) FROM supplierterms WHERE clientid = 7 AND deleted = 1 AND modifiedby = 11') === 2
+	&& $adapter->fetchAll('SELECT * FROM supplierterms WHERE clientid = 8') === $foreign && $purchase() === $before, 'Replaced terms: '.json_encode($termStored()));
+// A term stored twice is a conflict, not a guess.
+foreach([1, 2] as $copy) $adapter->insert('supplierterms', ['clientid' => 7, 'contactid' => 9101, 'type' => 'net', 'value' => 7, 'currency' => 'EUR', 'created' => date('Y-m-d H:i:s'), 'createdby' => 11, 'deleted' => 0]);
+[$book, $map] = $termSheet([['20001', 'net', '8', 'EUR']], ['supplier', 'type', 'value', 'currency']);
+checkImport(sheetReasons($book, $map) === ['supplier:terms_stored_twice'], 'A term stored twice was updated');
+$adapter->update('supplierterms', ['deleted' => 1], ['clientid = ?' => 7, 'contactid = ?' => 9101, 'type = ?' => 'net']);
+// A file that makes a contact the supplier of an item may give its terms as well: the suppliers are written first.
+[$book, $map] = sheetWorkbook(['Lieferanten' => [['sku', 'supplier'], ['REL-B', '20006']], 'Konditionen' => [['supplier', 'type', 'value'], ['20006', 'discount', '2']]]);
+$preview = sheetImport($book, $map);
+checkImport($preview['summary']['createdSuppliers'] === 1 && $preview['summary']['createdTerms'] === 1 && array_column($termStored(), 'supplier') === ['20002', '20001', '20006'], 'Terms of a new supplier of the same file: '.json_encode([$preview['summary'], $termStored()]));
 // Leave a small real upload fixture for the isolated HTTP/browser tests.
 excelFixture(dirname($socket).'/http-workbook.xlsx');
 // Optional-area, multi-sheet error and rounding uploads for the HTTP/browser tests (synthetic data only).
@@ -1106,7 +1202,9 @@ excelFixture(dirname($socket).'/http-empty.xlsx', 'Xlsx', static function($book)
 // The item sheet and a relations sheet: one accessory and one successor of the existing item.
 excelFixture(dirname($socket).'/http-relations.xlsx', 'Xlsx', static function($book) { $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); $book->createSheet()->setTitle('Beziehungen')->fromArray([['sku', 'type', 'relatedsku', 'validfrom', 'validuntil', 'note', 'approved'], ['000123', 'accessory', 'REL-B', '', '', 'Passt', ''], ['000123', 'successor', 'REL-C', '', '', '', '1']], null, 'A1'); });
 // The item sheet and a suppliers sheet: the usual supplier and a second one of the existing item.
-excelFixture(dirname($socket).'/http-suppliers.xlsx', 'Xlsx', static function($book) { $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); $book->createSheet()->setTitle('Lieferanten')->fromArray([['sku', 'supplier', 'suppliersku', 'isdefault', 'cost', 'currency'], ['000123', '20001', 'K-4711', 'ja', '10', 'EUR'], ['000123', '20002', '', 'nein', '12,5', 'EUR']], null, 'A1'); });
+excelFixture(dirname($socket).'/http-suppliers.xlsx', 'Xlsx', static function($book) { $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); $book->createSheet()->setTitle('Lieferanten')->fromArray([['sku', 'supplier', 'suppliersku', 'isdefault', 'cost', 'currency'], ['000123', '20001', 'K-4711', 'ja', '10', 'EUR'], ['000123', '20002', '', 'nein', '12,5', 'EUR']], null, 'A1');
+	// With the terms of one supplier: a net price from March.
+	$book->createSheet()->setTitle('Konditionen')->fromArray([['supplier', 'manufacturer', 'brand', 'category', 'type', 'value', 'currency', 'validfrom'], ['20001', '', '', '', 'net', '42', 'EUR', '2027-03-01']], null, 'A1'); });
 // Doubtful codes of the item: GTIN, country of origin and customs tariff number are notices of the preview.
 excelFixture(dirname($socket).'/http-codes.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'gtin', 'origincountry', 'ctn'], null, 'A3')->fromArray(['000123', '4006381333932', 'XX', '1234'], null, 'A4')->removeColumn('E', 4); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // A price of 0 is a striking price change of the preview.

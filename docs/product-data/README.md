@@ -117,7 +117,14 @@ fest. Schon in der Entwicklung umgesetzt:
   den Rechten, Einkaufspreise zu bearbeiten und Kontakte zu sehen, sonst wird das Blatt abgelehnt. Unbekannte,
   gelöschte, fremde oder mehrdeutige Kontaktnummern sind Fehler; der Import legt keine Kontakte an. Je Artikel
   höchstens ein üblicher Lieferant; *Ersetzen* lässt Lieferanten mit nicht mehr lesbarem Kontakt stehen und zählt sie.
-  Das Protokoll hält nur Zahlen. Die Lieferantenkonditionen (`supplierterms`) gehören nicht dazu.
+  Das Protokoll hält nur Zahlen.
+- Blatt *Konditionen* im Import und im Export (nur *Vollständig*), siehe unten: die Lieferantenkonditionen des Reiters
+  *Lieferanten* per Kontaktnummer (`supplier`), für alle Artikel des Lieferanten oder je Hersteller, Marke oder
+  Kategorie (`manufacturer`, `brand`, `category` mit Namen bzw. Kategoriepfad, höchstens eine Spalte), mit Art
+  (`discount` Rabatt auf den Listenpreis, `net` Nettopreis), Wert, Währung, Gültigkeit und Notiz. Dieselben Rechte wie
+  das Blatt *Lieferanten*; der Kontakt muss bei einem Artikel Lieferant sein. Eine Kondition ist erkannt an Lieferant,
+  Bereich, Art und Beginn; *Ersetzen* entfernt die nicht aufgeführten Konditionen der genannten Lieferanten (historisch
+  erhalten). Konditionen ändern keinen Einkaufspreis, keine Lieferanten der Artikel und keine Belege.
 - Importprotokoll, siehe unten.
 - Herstellerpreislisten (Artikel › Import › *Herstellerpreisliste*): übernimmt die Nettopreise einer Herstellerliste
   als Listenpreise mit Liste, Version und Preisstand; nie in `price` oder `cost`. Der Reiter *Preise* des Artikels
@@ -313,7 +320,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Rabattgruppen, Kundengruppen-, Staffelpreise | `pricerule` (regelbasiert) | – | DB-Export | nur Export | keine artikelbezogenen Staffeln |
 | Gültigkeit | `item.specialpricefrom`, `item.specialpriceuntil`; Preisregeln: `pricerule.datefrom/dateto` | ja (Sonderpreis); leere Zelle behält, Leeren nur mit Auswahl in der Vorschau | DB-Export | vollständig | Erster und letzter Tag des Sonderpreises, einschließlich; leer: ohne Beginn bzw. Ende; das Ende nicht vor dem Beginn. Außerhalb des Zeitraums gilt der Verkaufspreis |
 | Lieferant je Artikel | `itemsupplier` (Reiter *Lieferanten*) | Blatt *Lieferanten* (Abschnitt 2) | DB-Export; Blatt *Lieferanten* (nur *Vollständig*) | vollständig | `item.cost` bleibt der eigene Einkaufspreis |
-| Lieferantenkonditionen | `supplierterms` (Reiter *Lieferanten*: Rabatt auf den Listenpreis oder Nettopreis, je Lieferant, Hersteller, Marke oder Kategorie) | – | DB-Export | nur in DEWAWI | nur mit dem Recht *Einkaufspreise*; nicht Teil des Produktdatenaustauschs |
+| Lieferantenkonditionen | `supplierterms` (Reiter *Lieferanten*: Rabatt auf den Listenpreis oder Nettopreis, je Lieferant, Hersteller, Marke oder Kategorie) | Blatt *Konditionen* (Abschnitt 2) | DB-Export; Blatt *Konditionen* (nur *Vollständig*) | vollständig | nur mit den Rechten *Einkaufspreise* und Kontakte; nie in Shop, Feed oder KI-Export |
 | Produktionspartner | `item.producerid` → Kontakt des Kontaktmandanten | – (Artikelseite) | Spalte `producer` (nur lesbar, Nummer und Name) in *Vollständig*, nur mit dem Recht, Kontakte anzusehen; DB-Export (ID) | nur Export | nie in *KI*, *Allgemein* oder *Preise* |
 
 #### Kategorien und Shop
@@ -426,6 +433,7 @@ Vorlagen (CSV mit `;`, UTF-8; Excel mit den Blättern Artikel, Attribute, Option
 | `relations.csv` | `sku`, `type`, `relatedsku`, Zeitraum, Notiz | Beziehungen je Artikel |
 | `documents.csv` | `sku`, `document`, `version`, `public`, `ordering` | Unterlagen der Bibliothek zuordnen (Nummern je Mandant, daher nicht in der Excel-Vorlage) |
 | `suppliers.csv` | `sku`, `supplier` (Kontaktnummer), Bestellnummer, Einkaufspreis, Mindestmenge, Lieferzeit, Gültigkeit | Lieferanten je Artikel (Kontaktnummern je Mandant, daher nicht in der Excel-Vorlage) |
+| `terms.csv` | `supplier` (Kontaktnummer), `manufacturer`, `brand`, `category`, `type`, `value`, Währung, Gültigkeit, Notiz | Lieferantenkonditionen (Kontaktnummern je Mandant, daher nicht in der Excel-Vorlage) |
 | `status.csv`, `status-date.csv` | `sku`, `lifecycle` (und `discontinuedate`) | nur Statuspflege, ändert nichts anderes |
 | `product-data.xlsx` | Artikel, Attribute, Optionen, Beziehungen wie oben; Blatt Hilfe mit allen Feldern | Gesamtimport in einem Schritt mit Vorschau |
 | `pricelist.csv`, `pricelist.xlsx` | `sku`, `manufacturersku`, `gtin`, `listprice`, `title` | Herstellerpreisliste (eigene Seite, nicht der Produktdatenimport) |
@@ -531,9 +539,14 @@ den Beziehungen nichts, auch nicht ihre Bestätigung.
 Das Blatt *Lieferanten* steht nur im Profil *Vollständig* und nur für Benutzer mit den Rechten, Einkaufspreise und
 Kontakte anzusehen; fehlt eines, fehlt das ganze Blatt. Es nennt je Artikel seine Lieferanten wie der Reiter
 *Lieferanten*, den üblichen zuerst, mit Kontaktnummer (`supplier`), dem nur lesbaren Namen (`suppliername`) und den
-Werten des Reiters. Lieferanten mit gelöschtem oder fremdem Kontakt fehlen; *Ersetzen* lässt sie im Import stehen. Die
-Lieferantenkonditionen (`supplierterms`) gehören nicht dazu. Der unveränderte Wiederimport ändert an den Lieferanten
-nichts.
+Werten des Reiters. Lieferanten mit gelöschtem oder fremdem Kontakt fehlen; *Ersetzen* lässt sie im Import stehen. Der
+unveränderte Wiederimport ändert an den Lieferanten nichts.
+
+Das Blatt *Konditionen* steht unter denselben Bedingungen im Profil *Vollständig*. Es nennt die Konditionen, die für
+mindestens einen exportierten Artikel gelten (Lieferant des Artikels, Bereich alle Artikel oder Hersteller, Marke bzw.
+Kategorie des Artikels), jede einmal; JSON Lines nennen sie bei jedem Artikel, für den sie gelten. Hersteller und Marke
+stehen mit Namen, die Kategorie mit ihrem Pfad. Ist ein Name im Mandanten nicht eindeutig, lehnt der Wiederimport die
+Zeile ab, statt die Kondition auf alle Artikel auszuweiten. Konditionen mit gelöschtem oder fremdem Kontakt fehlen.
 
 Fehlende Spalten lässt der Wiederimport unverändert. Liest man eine Datei eines anderen Profils mit
 *Ersetzen* der Attribute wieder ein, behält der Import die gespeicherten internen Merkmale jedes Artikels der Datei und

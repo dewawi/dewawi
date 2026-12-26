@@ -235,7 +235,7 @@ class Items_Service_ItemSupplier
 	}
 
 	// The contact client of the item's owner, and only where the current tenant searches the same contacts; 0 otherwise.
-	private function contactClientOf(array $item): int
+	public function contactClientOf(array $item): int
 	{
 		$owner = (new Application_Model_DbTable_Client())->fetchRow(['id = ?' => (int)$item['clientid']]);
 		$clientId = $owner ? self::contactClient(Application_Model_DbTable_Client::modules($owner->toArray())) : 0;

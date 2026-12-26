@@ -224,6 +224,24 @@ Schlüssel `sku, supplier`; jeder genannte Artikel erhält die aufgeführten Lie
 | `validuntil` | Gültig bis | date |  |  | leert | DB-Export |  |  |
 | `notes` | Notiz | text |  |  | leert | DB-Export | Nur auf Anfrage |  |
 
+## Konditionen (`terms`)
+
+Schlüssel `supplier, manufacturer, brand, category, type, validfrom`; jeder genannte Lieferant erhält die aufgeführten Konditionen, erkannt an Lieferant, Bereich, Art und Beginn. Nur mit den Rechten, Einkaufspreise zu bearbeiten und Kontakte zu sehen; sonst wird das Blatt abgelehnt. Der Lieferant muss Lieferant eines Artikels des Mandanten sein; Kontaktnummer und Name des Bereichs müssen eindeutig passen, sonst ist die Zeile ein Fehler. Eine fehlende Spalte behält den gespeicherten Wert. Konditionen ändern keinen Einkaufspreis. Nicht aufgeführte Konditionen bleiben; ist in der Vorschau „Ersetzen“ gewählt, werden sie entfernt (historisch erhalten).
+
+| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|---|---|
+| `supplier` | Lieferant (Kontaktnummer) | text | ja | → contact.contactid | Fehler | – | 20001 | Kontaktnummer eines Kontakts, der bei mindestens einem Artikel des Mandanten Lieferant ist. Der Import legt keine Kontakte an. |
+| `suppliername` | Lieferant (Name, nur Export) | text |  |  | ohne Wirkung | – |  |  |
+| `manufacturer` | Hersteller | text |  | → manufacturer.name | nicht dieser Bereich (alle leer: alle Artikel des Lieferanten) | – |  | Höchstens eine der Spalten manufacturer, brand und category; alle leer: alle Artikel des Lieferanten. Name wie in den Stammdaten, eindeutig im Mandanten. |
+| `brand` | Marke | text |  | → brand.name | nicht dieser Bereich (alle leer: alle Artikel des Lieferanten) | – |  |  |
+| `category` | Kategorie | text |  | → category.title (Pfad) | nicht dieser Bereich (alle leer: alle Artikel des Lieferanten) | – | Kälte > Verflüssiger | Pfad der Artikelkategorie wie im Blatt Artikel, z. B. „Kälte > Verflüssiger“. |
+| `type` | Art | text (20) | ja | `discount`, `net` | Fehler | DB-Export | discount | discount: Rabatt in Prozent auf den Herstellerlistenpreis; net: Nettopreis in einer Währung. |
+| `value` | Wert | decimal (4 Stellen) | ja |  | Fehler | DB-Export | 5 | Rabatt über 0 bis 100 (Prozent) oder Nettopreis ab 0. |
+| `currency` | Währung | text (3) |  | → currency.code | leert | DB-Export | EUR | Nur für net; bei discount ohne Wirkung. |
+| `validfrom` | Gültig ab | date |  |  | leert | DB-Export | 2027-01-01 | Gehört zum Schlüssel der Kondition: Eine Zeile mit anderem Beginn ist eine weitere Kondition. |
+| `validuntil` | Gültig bis | date |  |  | leert | DB-Export | 2027-12-31 |  |
+| `notes` | Notiz | text |  |  | leert | DB-Export | Rahmenvertrag |  |
+
 ## Exportprofile
 
 Spalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Muster. Kein Profil enthält den Importrabatt `dewawidiscount` oder die eBay-Angebotsspalten (`ebayuserid`, `ebaycategory1`, `ebaycategory2`, `ebaystorecategory1`, `ebaystorecategory2`): Ihr Import legt das Angebot ohne Richtlinien und Veröffentlichungsstand neu an. Attribute, Optionen, Bilder und Downloads ergänzt der Wiederimport standardmäßig; Spalten, die ein Profil nicht enthält, bleiben dabei unverändert. Die Profile Vollständig und Preise enthalten mit dem Recht für Einkaufspreise den aktuellen Listenpreis des Herstellers (`listprice`, `listpricecurrency`, `listpriceunit`, `listpricedate`, aus der jüngsten gültigen Herstellerpreisliste, leer ohne eine); der Import liest diese Spalten nicht, Listenpreise ändert nur eine Herstellerpreisliste.
@@ -236,6 +254,7 @@ Spalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Mu
 | Vollständig (verlustfreier Wiederimport, IDs statt Namen) (`full`) | `relations` | `sku`, `type`, `relatedsku`, `validfrom`, `validuntil`, `note`, `approved` |
 | Vollständig (verlustfreier Wiederimport, IDs statt Namen) (`full`) | `documents` | `sku`, `document`, `version`, `public`, `ordering`, `title`, `doctype`, `language`, `validfrom`, `validuntil` |
 | Vollständig (verlustfreier Wiederimport, IDs statt Namen) (`full`) | `suppliers` | `sku`, `supplier`, `suppliername`, `suppliersku`, `isdefault`, `cost`, `currency`, `minorderqty`, `deliverydays`, `validfrom`, `validuntil`, `notes` |
+| Vollständig (verlustfreier Wiederimport, IDs statt Namen) (`full`) | `terms` | `supplier`, `suppliername`, `manufacturer`, `brand`, `category`, `type`, `value`, `currency`, `validfrom`, `validuntil`, `notes` |
 | Externe Bearbeitung und KI (Namen statt IDs, ohne Einkaufsdaten, interne Notizen, Preiskonditionen und interne Arbeitsfelder) (`ai`) | `items` | `id`, `sku`, `gtin`, `title`, `subtitle`, `shoptitle`, `ebaytitle`, `amazontitle`, `shopenabled`, `albiseligible`, `ebayenabled`, `amazonenabled`, `type`, `video`, `description`, `shopdescription`, `shopdescriptionshort`, `shopdescriptionmini`, `ebaydescription`, `amazondescription`, `minquantity`, `orderquantity`, `deliverytime`, `deliverytimeoos`, `price`, `specialprice`, `currency`, `manufacturersku`, `manufacturergtin`, `ctn`, `origincountry`, `originregion`, `length`, `width`, `height`, `weight`, `packlength`, `packwidth`, `packheight`, `packweight`, `lifecycle`, `discontinuedate`, `specialpricefrom`, `specialpriceuntil`, `manufacturer`, `tax`, `uom`, `brand`, `series`, `category`, `shopcategory`, `variantof`, `slug`, `image{n}url`, `image{n}title`, `image{n}ordering`, `media{n}url`, `media{n}title`, `media{n}ordering` |
 | Externe Bearbeitung und KI (Namen statt IDs, ohne Einkaufsdaten, interne Notizen, Preiskonditionen und interne Arbeitsfelder) (`ai`) | `attributes` | `sku`, `set`, `title`, `value`, `image`, `description`, `price`, `taxrate`, `quantity`, `total`, `currency`, `uom`, `manufacturerid`, `manufacturersku`, `attrkey`, `instancekey`, `datatype` |
 | Externe Bearbeitung und KI (Namen statt IDs, ohne Einkaufsdaten, interne Notizen, Preiskonditionen und interne Arbeitsfelder) (`ai`) | `options` | `parentsku`, `sku`, `set`, `title`, `image`, `description`, `price`, `taxrate`, `quantity`, `total`, `currency`, `uom`, `manufacturerid`, `manufacturersku`, `deliverymode`, `configgroup`, `recommended`, `technicalref`, `includes`, `excludes`, `requires` |
@@ -284,7 +303,6 @@ Diese Daten der Artikel gehören bewusst zu keinem Blatt und keinem Exportprofil
 
 | Struktur | Inhalt | Gepflegt | Export | Hinweis |
 |---|---|---|---|---|
-| `supplierterms` | Lieferantenkonditionen | Artikel › Lieferanten (Konditionen der Lieferanten) | DB-Export | Rabatt auf den Listenpreis oder Nettopreis, für alle Artikel eines Lieferanten oder je Hersteller, Marke oder Kategorie, mit Gültigkeit. Nur mit dem Recht Einkaufspreise; nie in Shop, Feed oder KI-Export. |
 | `itemalias` | Frühere und weitere Nummern | Artikel › Beziehungen | DB-Export | Frühere Artikelnummern, Herstellernummern, GTINs und Modellbezeichnungen mit Zeitraum und Herkunft. Artikelliste und Artikelauswahl finden den Artikel über die genaue Nummer, die Herstellerpreisliste über frühere Herstellernummern; der Produktdatenimport gleicht nie darüber ab und nummeriert nicht um. |
 | `pricelist` | Herstellerpreislisten | Artikel › Import › Herstellerpreisliste (Abschnitt pricelist) | DB-Export | Kopf jeder übernommenen Liste: Hersteller, Version, Preisstand, Währung, Preiseinheit, Dateiname und Prüfsumme. |
 | `itemprice` | Listenpreise und ihr Verlauf | Artikel › Import › Herstellerpreisliste; Anzeige im Reiter Preise | DB-Export | Der aktuelle Listenpreis steht als Exportspalte im Blatt items (export_only); frühere Preise nur im Datenbankexport. |

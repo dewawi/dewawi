@@ -66,7 +66,7 @@ class Items_Service_ImportValidation extends InvalidArgumentException
 		if(count($this->errors) >= self::MAX_ERRORS || $this->bytes >= self::MAX_REPORT_BYTES) $this->abort('limit');
 		$record = (int)($row['_line'] ?? 0);
 		$value = $row[$field] ?? '';
-		$error = ['record' => $record, 'physicalLine' => $row['_physicalLine'] ?? null, 'identifier' => self::text($row['sku'] ?? $row['parentsku'] ?? ''), 'field' => self::text($field), 'value' => self::text(is_scalar($value) ? (string)$value : ''), 'reason' => $reason, 'context' => array_map([self::class, 'text'], $context)];
+		$error = ['record' => $record, 'physicalLine' => $row['_physicalLine'] ?? null, 'identifier' => self::text($row['sku'] ?? $row['parentsku'] ?? $row['supplier'] ?? ''), 'field' => self::text($field), 'value' => self::text(is_scalar($value) ? (string)$value : ''), 'reason' => $reason, 'context' => array_map([self::class, 'text'], $context)];
 		$this->errors[] = $error;
 		$this->bytes += strlen(serialize($error));
 		$this->invalid[$record][$field] = true;
@@ -77,7 +77,7 @@ class Items_Service_ImportValidation extends InvalidArgumentException
 	public function notice(array $row, string $field, string $reason, array $context = []): void
 	{
 		if(++$this->noticeCount > self::MAX_NOTICES) return;
-		$this->notices[] = ['record' => (int)($row['_line'] ?? 0), 'identifier' => self::text($row['sku'] ?? $row['parentsku'] ?? ''), 'field' => self::text($field), 'reason' => $reason, 'context' => array_map([self::class, 'text'], $context)];
+		$this->notices[] = ['record' => (int)($row['_line'] ?? 0), 'identifier' => self::text($row['sku'] ?? $row['parentsku'] ?? $row['supplier'] ?? ''), 'field' => self::text($field), 'reason' => $reason, 'context' => array_map([self::class, 'text'], $context)];
 	}
 
 	public function notices(): array { return ['count' => $this->noticeCount, 'notices' => $this->notices]; }

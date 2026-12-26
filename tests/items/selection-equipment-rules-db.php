@@ -295,7 +295,7 @@
 	$templateImport = function(string $path) use ($check) {
 		technicalContext(50,500);
 		$parser = new Items_Service_ExcelImport(); $book = $parser->read($path,'xlsx'); $mapping = $parser->mapping($book);
-		$check($mapping === ['item' => '','attribute' => '','option' => 'Optionen','relation' => '','document' => '','supplier' => ''],'Template areas: '.json_encode($mapping));
+		$check($mapping === ['item' => '','attribute' => '','option' => 'Optionen','relation' => '','document' => '','supplier' => '','term' => ''],'Template areas: '.json_encode($mapping));
 		$workbook = new Items_Service_WorkbookImport(); $preview = $workbook->process($book,$mapping);
 		$check(!$preview['saved'] && $preview['summary']['options'] === 21 && $preview['summary']['optionLists'] === 3,'Template preview: '.json_encode($preview['summary'] ?? $preview));
 		return $workbook->process($book,$mapping,$preview['fingerprint']);

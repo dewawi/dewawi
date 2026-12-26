@@ -100,7 +100,7 @@ $items = array_column($book['sheets']['Artikel']['rows'], null, 'sku');
 $values = array_column(array_filter($book['sheets']['Attribute']['rows'], static fn($row) => $row['sku'] === '000123'), 'value', 'title');
 // This database has no library: the documents sheet is written without records and not read again; user 11 may not view
 // contacts, so the suppliers sheet stays out (tests/items/product-export-db.php).
-checkImport($book['export'] === true && array_keys($book['sheets']) === array_values(array_intersect_key(Items_Service_ProductWorkbook::TITLES, array_flip(array_diff(Items_Service_ProductProfiles::sheets('full'), ['documents', 'suppliers'])))) && $items['000123']['notes'] === $tricky[0] && $items['000123']['info'] === $tricky[2] && $items['000123']['description'] === implode(' | ', $tricky)
+checkImport($book['export'] === true && array_keys($book['sheets']) === array_values(array_intersect_key(Items_Service_ProductWorkbook::TITLES, array_flip(array_diff(Items_Service_ProductProfiles::sheets('full'), ['documents', 'suppliers', 'terms'])))) && $items['000123']['notes'] === $tricky[0] && $items['000123']['info'] === $tricky[2] && $items['000123']['description'] === implode(' | ', $tricky)
 	&& $values['Merkmal 1'] === "'quoted" && $values['Merkmal 0'] === $tricky[0] && [$values['Pfad 0'], $values['Pfad 1'], $values['Pfad 2'], $values['Pfad 3']] === ['a\"b', 'C:\"Daten\"', '"\"', 'Ende\\'], 'Archive values differ from the stored values: '.json_encode([$items['000123'], $values]));
 $before = $state(); $writes = $adapter->writes;
 $preview = archiveImport($tenant, $book);

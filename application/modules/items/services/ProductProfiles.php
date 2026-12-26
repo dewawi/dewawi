@@ -7,7 +7,7 @@ class Items_Service_ProductProfiles
 {
 	const PROFILES = ['full', 'ai', 'general', 'technical', 'prices', 'text', 'status'];
 
-	const SHEETS = ['items' => 'item', 'attributes' => 'itematr', 'options' => 'itemopt', 'relations' => 'itemrelation', 'documents' => 'libraryuse', 'suppliers' => 'itemsupplier'];
+	const SHEETS = ['items' => 'item', 'attributes' => 'itematr', 'options' => 'itemopt', 'relations' => 'itemrelation', 'documents' => 'libraryuse', 'suppliers' => 'itemsupplier', 'terms' => 'supplierterms'];
 
 	const MEDIA = ['image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'];
 
@@ -44,6 +44,7 @@ class Items_Service_ProductProfiles
 		'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil', 'note'],
 		'documents' => ['sku', 'document', 'version', 'public', 'ordering'],
 		'suppliers' => ['sku', 'supplier', 'suppliersku', 'isdefault', 'cost', 'currency', 'minorderqty', 'deliverydays', 'validfrom', 'validuntil', 'notes'],
+		'terms' => ['supplier', 'manufacturer', 'brand', 'category', 'type', 'value', 'currency', 'validfrom', 'validuntil', 'notes'],
 	];
 
 	// Technical item columns and the technical part of the attributes: no attribute prices or price conditions.
@@ -74,6 +75,7 @@ class Items_Service_ProductProfiles
 			'relations' => Items_Service_RelationImport::FIELDS,
 			'documents' => Application_Service_DocumentList::FIELDS,
 			'suppliers' => Items_Service_SupplierImport::FIELDS,
+			'terms' => Items_Service_TermImport::FIELDS,
 			default => throw new InvalidArgumentException('Unknown product data sheet'),
 		}));
 	}
@@ -99,8 +101,8 @@ class Items_Service_ProductProfiles
 	public static function sheets(string $profile): array
 	{
 		return match($profile) {
-			// Documents of the library and the suppliers are internal: only the full profile names them (never the AI profile);
-			// the suppliers only with the rights to view purchase prices and contacts (Items_Service_ProductExport::plan()).
+			// Documents of the library, the suppliers and their terms are internal: only the full profile names them (never the AI
+			// profile); suppliers and terms only with the rights to view purchase prices and contacts (Items_Service_ProductExport::plan()).
 			'full' => array_keys(self::SHEETS),
 			'ai', 'general' => ['items', 'attributes', 'options', 'relations'],
 			'prices' => ['items', 'attributes', 'options'],

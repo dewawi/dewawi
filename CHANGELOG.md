@@ -51,6 +51,10 @@ ersten Migration eröffnet.
   Einkaufspreise zu bearbeiten und Kontakte zu sehen; eine unbekannte, gelöschte oder mehrdeutige Kontaktnummer ist ein
   Fehler, der Import legt keine Kontakte an. *Ersetzen* lässt Lieferanten mit nicht mehr lesbarem Kontakt stehen und
   zählt sie ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
+- Produktdaten: Das neue Blatt *Konditionen* importiert und exportiert die Lieferantenkonditionen (Rabatt auf den
+  Listenpreis oder Nettopreis) je Lieferant, Hersteller, Marke oder Kategorie mit Gültigkeit. Nur mit den Rechten,
+  Einkaufspreise zu bearbeiten und Kontakte zu sehen, und nur im Profil *Vollständig*; Konditionen ändern keine
+  Einkaufspreise. Siehe [docs/product-data/README.md](docs/product-data/README.md).
 - Produktdaten-Export: Das Profil *Vollständig* enthält das Blatt *Lieferanten* mit den Lieferanten jedes Artikels,
   dem üblichen zuerst, mit Kontaktnummer und Namen. Es erscheint nur für Benutzer mit den Rechten, Einkaufspreise und
   Kontakte anzusehen, nie in anderen Profilen oder im KI-Export; unverändert wieder eingelesen ändert die Datei nichts
