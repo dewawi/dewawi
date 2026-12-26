@@ -4,8 +4,10 @@
  * The tables of a text PDF, built only from the positions of its words: pdftotext -bbox-layout (DEEC_Pdf_Reader, the
  * same reader, limits and operator switch as the text of documents) gives every word with its box, and the words become
  * lines by their vertical overlap, cells by their gaps, columns by the cells that line up over several lines, and a
- * table by consecutive lines in the same columns. The lines above the first line with a number are its header; a table
- * that goes on with the same columns on the next page continues, with or without its header repeated. Nothing is ever
+ * table by consecutive lines in the same columns. The lines above the first data line are its header: the first line
+ * with a number in another column than the first, or with a digit in its first cell (an article or model number), so a
+ * row whose price is a text such as "auf Anfrage" stays a row. A table that goes on with the same columns on the next
+ * page continues, with or without its header repeated. Nothing is ever
  * assigned by the order of the text in the file: a cell that is not clearly in one column is marked unclear and never
  * used. Every cell keeps its page and box (in points from the top left) as its source. Pages without text need OCR,
  * which DEWAWI does not do; they are named and not read. The words are foreign data: kept as text, never interpreted.
@@ -233,11 +235,13 @@ final class DEEC_Pdf_Tables
 			}
 			$rows[] = ['y0' => $line['y0'], 'y1' => $line['y1'], 'cells' => $cells];
 		}
-		// The header: the lines above the first line with a number in a column other than the first; else the first line.
+		// The header: the lines above the first data line, one with a number in a column other than the first or with a
+		// digit in its first cell; else the first line.
 		$header = 1;
 		foreach ($rows as $index => $row) {
 			foreach ($row['cells'] as $cell) {
-				if (count($cell['columns']) === 1 && $cell['columns'][0] > 0 && preg_match('/^[-+−]?\d/u', $cell['cell']['text'])) { $header = $index; break 2; }
+				if (count($cell['columns']) !== 1) continue;
+				if ($cell['columns'][0] > 0 ? preg_match('/^[-+−]?\d/u', $cell['cell']['text']) : preg_match('/\d/u', $cell['cell']['text'])) { $header = $index; break 2; }
 			}
 		}
 		$levels = array_fill(0, $most, []);

@@ -1,7 +1,7 @@
 <?php
 
 // Tables of text PDFs from the positions of their words (DEEC_Pdf_Tables): columns, two-line headers, empty and unclear
-// cells, two tables on a page, text around a table, a table over a page break with and without its header, texts written
+// cells, rows without a number below the header, two tables on a page, text around a table, a table over a page break with and without its header, texts written
 // in reverse order, special characters, scans, empty pages, password, defect and foreign bytes, the limits of pages,
 // words and cells per page and per document (with bounded memory), output and time, metadata with markup, no reader, and
 // the same result for the same file. Synthetic PDFs only; no database, no network. The reader settings run in a child
@@ -58,6 +58,16 @@ $sparse = $read(PdfTableFixtures::pdf([array_merge(PdfTableFixtures::table([20, 
 check(count($sparse['tables']) === 1 && $cells($sparse['tables'][0]) === [[[0, 'MX-10', 'ok'], [1, '10,2', 'ok'], [2, '95', 'ok']], [[0, 'MX-12', 'ok'], [2, '98', 'ok']],
 	[[null, 'MX-14 Sonderausführung mit verlängerter Lieferzeit', 'unclear']]], 'An empty cell stays empty; a text over two columns is unclear, not assigned: ' . json_encode($cells($sparse['tables'][0] ?? ['rows' => []])));
 check($sparse['tables'][0]['rows'][2]['cells'][0]['id'] === 't1.r3.u0', 'An unclear cell has an id of its own, never one of a column');
+
+// --- Rows without a number: the header ends at the first data line ----------------------------------------------------------
+// A row whose price is a text stays a row when its first cell has a digit (an article number); a bottom line of the header
+// without one stays header, also on a page that goes on without the header.
+$texts = PdfTableFixtures::table([20, 55, 150], 30, [['Artikel-Nr.', 'Bezeichnung', 'Listenpreis'], [null, null, 'netto EUR'], ['SA-100', 'Verflüssigungssatz', 'auf Anfrage'], ['SA-110', 'Verflüssigungssatz', '–'], ['SA-120', 'Verflüssigungssatz', '1.720,00']]);
+$priced = $read(PdfTableFixtures::pdf([$texts, PdfTableFixtures::table([20, 55, 150], 30, [['SA-130', 'Verflüssigungssatz', 'ab 2.050,00'], ['SA-140', 'Verflüssigungssatz', '2.890,00']])]));
+check(count($priced['tables']) === 1 && $titles($priced['tables'][0]) === ['Artikel-Nr.', 'Bezeichnung', 'Listenpreis netto EUR'] && $priced['tables'][0]['pages'] === [1, 2]
+	&& array_map(static fn($row) => $row['cells'][2]['text'], $priced['tables'][0]['rows']) === ['auf Anfrage', '–', '1.720,00', 'ab 2.050,00', '2.890,00'], 'Rows with a text price stay rows, on both pages: ' . json_encode(array_map($cells, $priced['tables'])));
+$bottom = $read(PdfTableFixtures::pdf([PdfTableFixtures::table([20, 70, 120], 30, [[null, 'Kälteleistung', 'Gewicht'], ['Modell', 'kW (A35/W7)', 'kg'], ['MX-10', '10,2', '95']])]));
+check($titles($bottom['tables'][0]) === ['Modell', 'Kälteleistung kW (A35/W7)', 'Gewicht kg'] && count($bottom['tables'][0]['rows']) === 1, 'A header label on the bottom line stays header: ' . json_encode($titles($bottom['tables'][0] ?? ['columns' => []])));
 
 // --- Two tables on a page, special characters --------------------------------------------------------------------------------
 $two = $read(PdfTableFixtures::pdf([array_merge(PdfTableFixtures::table([20, 70], 30, [['Modell', 'Leistung'], ['MX-10', '10,2'], ['MX-12', '12,4']]),
