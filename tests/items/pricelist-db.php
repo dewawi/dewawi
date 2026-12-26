@@ -157,16 +157,18 @@ foreach([
 }
 check(refused(fn() => $read($csv(['manufacturersku;price', 'M-1;5'])), Items_Service_ImportValidation::class, 'CSV validation incomplete (header): CSV row 1: missing_column listprice'), 'A list without listprice column');
 
-// The preview names new prices and reports rows without item, with conflicts or without price; it writes nothing.
+// The preview names new prices and reports rows without item, with several items, with conflicts or without price, each on
+// its own; the items a row could mean are the tenant's own. It writes nothing.
 $file = $csv(['manufacturersku;sku;gtin;listprice;title;rabatt', 'M-1;;4006381333931;100,00;Kühler;', ' old-2 ;;;50.5;;', 'M-4;;;20;;', 'DUP;;;10;;', 'M-7;;;10;;', 'M-8;;;10;;', ';A-3;;30;;',
 	'M-2;A-1;;40;;', 'M-10;;96385074;12;;', ';A-11;;0;;', 'M-12;;;;;', 'GONE-9;;;5;;', ';A-12;;5;;']);
 [$rows, $errors, $warnings] = $read($file);
 check(array_column($warnings, 'column') === ['rabatt'], 'Unknown column not reported ' . json_encode($warnings));
 $sha = hash('sha256', $file);
 $preview = $prices->preview($rows, $header, $sha, $errors);
-check($preview['summary'] === ['rows' => 13, 'new' => 4, 'changed' => 0, 'unchanged' => 0, 'missing' => 4, 'conflicts' => 4, 'empty' => 1, 'deviations' => 0, 'zero' => 1, 'currency' => 1, 'unlisted' => 4, 'known' => false], 'Summary ' . json_encode($preview['summary']));
+check($preview['summary'] === ['rows' => 13, 'new' => 4, 'changed' => 0, 'unchanged' => 0, 'missing' => 4, 'ambiguous' => 1, 'conflicts' => 3, 'empty' => 1, 'deviations' => 0, 'zero' => 1, 'currency' => 1, 'unlisted' => 4, 'known' => false], 'Summary ' . json_encode($preview['summary']));
 check(array_map(static fn($p) => [$p['line'], $p['itemid'], $p['amount'], $p['state'], $p['zero'], $p['currency']], $preview['prices']) === [[2, 1, '100.0000', 'new', false, false], [3, 2, '50.5000', 'new', false, false], [4, 4, '20.0000', 'new', false, true], [11, 11, '0.0000', 'new', true, false]], 'Prices ' . json_encode($preview['prices']));
-check($preview['conflicts'] === [['line' => 5, 'identifier' => 'DUP', 'reason' => 'ambiguous'], ['line' => 8, 'identifier' => 'A-3', 'reason' => 'manufacturer'], ['line' => 9, 'identifier' => 'A-1', 'reason' => 'identity'], ['line' => 10, 'identifier' => 'M-10', 'reason' => 'gtin']], 'Conflicts ' . json_encode($preview['conflicts']));
+check($preview['ambiguous'] === [['line' => 5, 'identifier' => 'DUP', 'items' => ['A-5', 'A-6']]], 'Ambiguous ' . json_encode($preview['ambiguous']));
+check($preview['conflicts'] === [['line' => 8, 'identifier' => 'A-3', 'reason' => 'manufacturer'], ['line' => 9, 'identifier' => 'A-1', 'reason' => 'identity'], ['line' => 10, 'identifier' => 'M-10', 'reason' => 'gtin']], 'Conflicts ' . json_encode($preview['conflicts']));
 check(array_column($preview['missing'], 'identifier') === ['M-7', 'M-8', 'GONE-9', 'A-12'], 'Missing ' . json_encode($preview['missing']));
 check(count($preview['shown']) === 4 && preg_match('/^[0-9a-f]{64}$/D', $preview['fingerprint']), 'Shown rows and fingerprint');
 check($adapter->fetchOne('SELECT COUNT(*) FROM pricelist') . $adapter->fetchOne('SELECT COUNT(*) FROM itemprice') === '00', 'The preview wrote');

@@ -38,7 +38,9 @@ $pages = ['' => 'ITEMS_EXCEL_IMPORT', 'item' => 'ITEMS_IMPORT_ITEM', 'attribute'
 <p role="status"><?php echo $this->translate('ITEMS_PRICELIST_SAVED', [$result['new'] + $result['changed'] + $result['unchanged']]); ?></p>
 <?php endif; ?>
 <?php if($preview = $this->priceListPreview): $summary = $preview['summary']; ?>
-<p><?php foreach(['new' => 'created', 'changed' => 'info', 'unchanged' => 'default'] as $key => $tone): ?><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo $this->translate('ITEMS_PRICELIST_COUNT_'.$key, [(int)$summary[$key]]); ?></span> <?php endforeach; ?></p>
+<?php // Prices taken over first, then the rows the list leaves open: unclear (several or contradicting items) and without item. ?>
+<p><?php foreach(['changed' => 'info', 'unchanged' => 'default', 'new' => 'created', 'unclear' => 'warning', 'missing' => 'default'] as $key => $tone):
+	$count = $key === 'unclear' ? $summary['ambiguous'] + $summary['conflicts'] : $summary[$key]; if(!$count && in_array($key, ['unclear', 'missing'], true)) continue; ?><span class="dw-badge dw-badge--<?php echo $tone; ?>"><?php echo $this->translate('ITEMS_PRICELIST_COUNT_'.$key, [(int)$count]); ?></span> <?php endforeach; ?></p>
 <?php $counts = array_filter(array_intersect_key($summary, array_flip(['empty', 'deviations', 'zero', 'currency', 'unlisted']))); if($counts): ?>
 <ul>
 <?php foreach($counts as $key => $count): ?>
@@ -69,14 +71,15 @@ $pages = ['' => 'ITEMS_EXCEL_IMPORT', 'item' => 'ITEMS_IMPORT_ITEM', 'attribute'
 	</table></div>
 </section>
 <?php endif; ?>
-<?php foreach(['conflicts' => 'ITEMS_PRICELIST_CONFLICTS', 'missing' => 'ITEMS_PRICELIST_MISSING'] as $kind => $label): if(!$preview[$kind]) continue; $title = $this->translate($label, [(int)$summary[$kind]]); ?>
+<?php foreach(['ambiguous' => 'ITEMS_PRICELIST_AMBIGUOUS', 'conflicts' => 'ITEMS_PRICELIST_CONFLICTS', 'missing' => 'ITEMS_PRICELIST_MISSING'] as $kind => $label): if(!$preview[$kind]) continue; $title = $this->translate($label, [(int)$summary[$kind]]);
+	$detail = ['ambiguous' => 'ITEMS_PRICELIST_CANDIDATES', 'conflicts' => 'ITEMS_IMPORT_REPORT_MESSAGE'][$kind] ?? null; ?>
 <details>
 	<summary><?php echo $e($title); ?></summary>
 	<div class="dw-import-report__sheets" tabindex="0" role="region" aria-label="<?php echo $e($title); ?>"><table class="dw-table">
-		<thead><tr><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_ROW'); ?></th><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_IDENTIFIER'); ?></th><?php if($kind === 'conflicts'): ?><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_MESSAGE'); ?></th><?php endif; ?></tr></thead>
+		<thead><tr><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_ROW'); ?></th><th scope="col"><?php echo $this->translate('ITEMS_IMPORT_REPORT_IDENTIFIER'); ?></th><?php if($detail): ?><th scope="col"><?php echo $this->translate($detail); ?></th><?php endif; ?></tr></thead>
 		<tbody>
 		<?php foreach($preview[$kind] as $row): ?>
-		<tr><td><?php echo (int)$row['line']; ?></td><td><?php echo $e($row['identifier']); ?></td><?php if($kind === 'conflicts'): ?><td><?php echo $this->translate('ITEMS_PRICELIST_CONFLICT_'.$row['reason']); ?></td><?php endif; ?></tr>
+		<tr><td><?php echo (int)$row['line']; ?></td><td><?php echo $e($row['identifier']); ?></td><?php if($kind === 'conflicts'): ?><td><?php echo $this->translate('ITEMS_PRICELIST_CONFLICT_'.$row['reason']); ?></td><?php elseif($kind === 'ambiguous'): ?><td><?php echo $e(implode(', ', $row['items'])); ?></td><?php endif; ?></tr>
 		<?php endforeach; ?>
 		</tbody>
 	</table></div>

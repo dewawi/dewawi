@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Verbesserungen
+
+- Artikel › Import › Preisliste: Die Vorschau zählt geänderte, unveränderte und erstmals bepreiste Artikel getrennt
+  von den Zeilen, die die Liste offenlässt: *ungeklärt* (mehrere passende Artikel oder ein Widerspruch) und *ohne
+  Artikel*. Zu einer Zeile mit mehreren passenden Artikeln nennt sie deren Artikelnummern; übernommen wird aus diesen
+  Zeilen weiterhin nichts.
+
 ## 1.3.1 – 26.12.2026
 
 Release der gemeinsamen Entwicklungslinie (Tag `1.3.1`): Fehlerbehebungen, Sicherheitskorrekturen,

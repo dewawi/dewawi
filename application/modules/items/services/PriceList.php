@@ -73,7 +73,7 @@ class Items_Service_PriceList
 	}
 
 	// The preview of a list: nothing is written. Unreadable rows block the list; rows that name no item, several items or
-	// conflicting items are only reported and never taken.
+	// conflicting items are only reported, each kind on its own, and never taken.
 	public function preview(array $rows, array $header, string $sha256, array $errors = []): array
 	{
 		$this->require('edit');
@@ -160,22 +160,21 @@ class Items_Service_PriceList
 		$validation->finish();
 		[$items, $bySku, $byNumber] = $this->candidates($entries, (int)$header['manufacturerid'], $lock);
 		$previous = $this->current(array_keys($items), $lock !== '');
-		$prices = []; $taken = []; $conflicts = []; $missing = [];
-		$summary = ['rows' => count($entries) + $empty, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'missing' => 0, 'conflicts' => 0, 'empty' => $empty, 'deviations' => 0, 'zero' => 0, 'currency' => 0];
+		$prices = []; $taken = []; $conflicts = []; $ambiguous = []; $missing = [];
+		$summary = ['rows' => count($entries) + $empty, 'new' => 0, 'changed' => 0, 'unchanged' => 0, 'missing' => 0, 'ambiguous' => 0, 'conflicts' => 0, 'empty' => $empty, 'deviations' => 0, 'zero' => 0, 'currency' => 0];
 		foreach($entries as $entry) {
 			$skuHits = $entry['sku'] === '' ? [] : ($bySku[mb_strtolower($entry['sku'])] ?? []);
 			$numberHits = $entry['manufacturersku'] === '' ? [] : ($byNumber[mb_strtolower($entry['manufacturersku'])] ?? []);
 			$identifier = $entry['sku'] !== '' ? $entry['sku'] : $entry['manufacturersku'];
 			$hits = $skuHits ?: $numberHits;
 			$reason = null;
-			if(count($hits) > 1) $reason = 'ambiguous';
-			elseif(!$hits) { $summary['missing']++; if(count($missing) < self::SHOWN) $missing[] = ['line' => $entry['line'], 'identifier' => $identifier]; continue; }
-			else {
-				$item = $items[$hits[0]];
-				if($skuHits && $numberHits && !in_array($hits[0], $numberHits, true)) $reason = 'identity';
-				elseif((int)$item['manufacturerid'] > 0 && (int)$item['manufacturerid'] !== (int)$header['manufacturerid']) $reason = 'manufacturer';
-				elseif($entry['gtin'] !== '' && trim((string)$item['gtin']) !== '' && ltrim($entry['gtin'], '0') !== ltrim(trim((string)$item['gtin']), '0')) $reason = 'gtin';
-			}
+			if(!$hits) { $summary['missing']++; if(count($missing) < self::SHOWN) $missing[] = ['line' => $entry['line'], 'identifier' => $identifier]; continue; }
+			// Several items of the tenant fit: none is chosen; their item numbers help to clear the row.
+			if(count($hits) > 1) { $summary['ambiguous']++; if(count($ambiguous) < self::SHOWN) $ambiguous[] = ['line' => $entry['line'], 'identifier' => $identifier, 'items' => array_map(static fn($id) => (string)$items[$id]['sku'], $hits)]; continue; }
+			$item = $items[$hits[0]];
+			if($skuHits && $numberHits && !in_array($hits[0], $numberHits, true)) $reason = 'identity';
+			elseif((int)$item['manufacturerid'] > 0 && (int)$item['manufacturerid'] !== (int)$header['manufacturerid']) $reason = 'manufacturer';
+			elseif($entry['gtin'] !== '' && trim((string)$item['gtin']) !== '' && ltrim($entry['gtin'], '0') !== ltrim(trim((string)$item['gtin']), '0')) $reason = 'gtin';
 			if($reason !== null) { $summary['conflicts']++; if(count($conflicts) < self::SHOWN) $conflicts[] = ['line' => $entry['line'], 'identifier' => $identifier, 'reason' => $reason]; continue; }
 			$id = $hits[0];
 			if(isset($taken[$id])) { $validation->add(['_line' => $entry['line'], 'sku' => $identifier], $entry['sku'] !== '' ? 'sku' : 'manufacturersku', 'duplicate_identity', ['line' => (string)$taken[$id]]); continue; }
@@ -196,9 +195,9 @@ class Items_Service_PriceList
 		$summary['known'] = (bool)$this->db->fetchOne("SELECT id FROM pricelist WHERE clientid = ? AND sha256 = ? AND state = 'active' AND deleted = 0 LIMIT 1", [$this->clientId, $sha256]);
 		ksort($items);
 		ksort($previous);
-		$fingerprint = hash('sha256', json_encode([$sha256, $header, $prices, $conflicts, $summary, $items, $previous, $bySku, $byNumber], JSON_THROW_ON_ERROR));
+		$fingerprint = hash('sha256', json_encode([$sha256, $header, $prices, $conflicts, $ambiguous, $summary, $items, $previous, $bySku, $byNumber], JSON_THROW_ON_ERROR));
 		$shown = array_slice(array_values(array_filter($prices, static fn($price) => $price['state'] !== 'unchanged' || $price['zero'] || $price['currency'])), 0, self::SHOWN);
-		return ['summary' => $summary, 'prices' => $prices, 'shown' => $shown, 'conflicts' => $conflicts, 'missing' => $missing, 'fingerprint' => $fingerprint];
+		return ['summary' => $summary, 'prices' => $prices, 'shown' => $shown, 'conflicts' => $conflicts, 'ambiguous' => $ambiguous, 'missing' => $missing, 'fingerprint' => $fingerprint];
 	}
 
 	// Items of the tenant a row may name: by item number, or by the list manufacturer's current or former manufacturer number.

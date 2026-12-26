@@ -1192,7 +1192,7 @@ try:
     verify("Bruttopreislisten werden nicht übernommen" in refused and list_state() == "|", "A gross list was taken over: " + re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", refused))[-1500:])
     preview = pricelist_post(header, pricelist_csv)
     nonce = re.search(r'name="confirmation" value="([a-f0-9]{64})"', preview)
-    verify(nonce and "2 neu" in preview and "Zeilen ohne passenden Artikel" in preview and "PL-1" in preview and "105,50 EUR" in preview and list_state() == "|", "Price list preview: " + re.sub(r"<[^>]+>", " ", preview)[-1500:])
+    verify(nonce and "2 erster Listenpreis" in preview and "1 ohne Artikel" in preview and "ungeklärt" not in preview and "Zeilen ohne passenden Artikel" in preview and "PL-1" in preview and "105,50 EUR" in preview and list_state() == "|", "Price list preview: " + re.sub(r"<[^>]+>", " ", preview)[-1500:])
     # A change between preview and confirmation refuses the list; the confirmed list stores the prices only.
     sql("UPDATE item SET manufacturersku = 'HN-1X' WHERE sku = 'PL-1'")
     verify("Die geprüften Daten haben sich geändert" in request(pricelist_url, {"step": "confirm", "import_csrf": token, "confirmation": nonce.group(1)}) and list_state() == "|", "A changed price list state was taken over")
@@ -1321,7 +1321,10 @@ try:
                     shots.mkdir(parents=True, exist_ok=True)
                     (shots / (re.sub(r"\W+", "-", path).strip("-") + f"-{width}.png")).write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
                 checks += 1
-        # The price list page: header fields, upload and preview on desktop and phone, inside the page and labelled.
+        # The price list page: header fields, upload and preview on desktop and phone, inside the page and labelled. Rows the
+        # list leaves open stand apart from the prices: unclear (here two items with one number) and without item.
+        for n in (1, 2):
+            sql(f"INSERT INTO item (catid, shopid, sku, title, manufacturerid, manufacturersku, cost, price, currency, clientid, deleted) VALUES (0, 0, 'PL-D{n}', 'Doppelt {n}', {maker}, 'HN-D', 10, 20, 'EUR', {client_id}, 0)")
         for width in [1280, 390]:
             driver.emulate_viewport(width)
             driver.navigate(f"http://127.0.0.1:{port}{pricelist_url}")
@@ -1329,14 +1332,16 @@ try:
             driver.execute("""var form = document.querySelector('#upload'); form.querySelector('[name=title]').value = 'Browserliste';
                 form.querySelector('[name=manufacturerid]').value = arguments[0]; form.querySelector('[name=pricedate]').value = '2027-02-01';
                 var files = new DataTransfer(); files.items.add(new File([arguments[1]], 'browser.csv', {type: 'text/csv'}));
-                form.querySelector('[name=separator]').value = 'semicolon'; form.querySelector('input[type=file]').files = files.files; form.requestSubmit();""", [maker, "manufacturersku;listprice\nHN-1;110\nHN-2;250\nHN-7;1\n"])
+                form.querySelector('[name=separator]').value = 'semicolon'; form.querySelector('input[type=file]').files = files.files; form.requestSubmit();""", [maker, "manufacturersku;listprice\nHN-1;110\nHN-2;250\nHN-7;1\nHN-D;3\n"])
             driver.wait("return document.readyState === 'complete' && !!document.querySelector('button[value=confirm]')", 15)
-            shown = driver.execute("""var fields = [...document.querySelectorAll('#upload input:not([type=hidden]), #upload select')];
+            shown = driver.execute("""document.querySelectorAll('details').forEach(d => { if (!d.querySelector('#upload')) d.open = true; });
+                var fields = [...document.querySelectorAll('#upload input:not([type=hidden]), #upload select')];
                 var table = document.querySelector('[aria-labelledby=pricelist-changes] table'), button = document.querySelector('button[value=confirm]').getBoundingClientRect();
                 return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText),
                     labelled: fields.every(f => f.labels && f.labels.length > 0), rows: table ? table.tBodies[0].rows.length : 0, button: button.left >= 0 && button.right <= innerWidth + 1,
                     text: document.body.innerText};""")
-            verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and shown["labelled"] and shown["rows"] == 2 and shown["button"] and "2 neu" in shown["text"] and "Zeilen ohne passenden Artikel" in shown["text"],
+            verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and shown["labelled"] and shown["rows"] == 2 and shown["button"] and all(text in shown["text"] for text in ["2 erster Listenpreis", "1 ungeklärt", "1 ohne Artikel",
+                   "Zeilen, zu denen mehrere Artikel passen (werden nicht übernommen): 1", "PL-D1, PL-D2", "Zeilen ohne passenden Artikel (werden nicht übernommen): 1"]),
                    f"Price list preview at {width}px: { {k: v for k, v in shown.items() if k != 'text'} } {shown['text'][-800:]}")
             if shots:
                 shots.mkdir(parents=True, exist_ok=True)
