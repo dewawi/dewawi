@@ -5,6 +5,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	protected $_name = 'itematr';
 
 	protected string $setField = 'atrsetid';
+	// The technical groups the running import assigns, by planned item ID (see prepareImport()).
+	private array $importGroups = [];
 
 	// Stored attribute values an import writes; columns missing in the import are stored as NULL.
 	const IMPORT_FIELDS = ['sku', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku',
@@ -70,8 +72,10 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 
 	// Without $resolvePlaceholders (a DEWAWI export file) #placeholders# are text and stay as they are.
 	// $mode is the list mode of the import: a changed identity of a stored attribute is refused unless replacing.
-	public function prepareImport(array $rows, ?array $items = null, ?Items_Service_ImportValidation $validation = null, bool $resolvePlaceholders = true, string $mode = 'replace'): array
+	// $groups are the technical groups the file assigns, by planned item ID (Items_Model_DbTable_Item::importGroups()).
+	public function prepareImport(array $rows, ?array $items = null, ?Items_Service_ImportValidation $validation = null, bool $resolvePlaceholders = true, string $mode = 'replace', array $groups = []): array
 	{
+		$this->importGroups = $groups;
 		$validation = $validation ?? new Items_Service_ImportValidation();
 		$validation->setRows($rows);
 		$adapter = $this->getAdapter();
@@ -303,7 +307,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 					else { $fail($index, 'unitcode', 'attribute_unit_missing'); continue; }
 				}
 				// A choice exists only where the template of the item's group defines it, with its codes only (PD-02 P4).
-				$choices = $datatype === 'enum' ? (new Items_Service_AttributeTemplates())->choices($itemId, (string)($row['attrkey'] ?? $match['attrkey'] ?? '')) : null;
+				$choices = $datatype === 'enum' ? (new Items_Service_AttributeTemplates())->choices($itemId, (string)($row['attrkey'] ?? $match['attrkey'] ?? ''), $this->importGroups[$itemId] ?? null) : null;
 				if($datatype === 'enum' && $choices === null) { $fail($index, 'datatype', 'attribute_choice_without_template'); continue; }
 				if($datatype === null || !isset($row['value']) || trim((string)$row['value']) === '') continue;
 				try { $rows[$index]['value'] = Items_Service_AttributeIdentity::value($datatype, (string)$row['value']); }

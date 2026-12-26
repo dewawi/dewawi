@@ -342,6 +342,14 @@ def run(socket_path):
             (Path(os.environ['DEWAWI_EXCEL_SHOTS']) / 'excel-codes.html').write_text(result['html'])
         result = post({'import_csrf': token, 'step': 'cancel'})
         checks += 1
+        # The read-only sheet of attribute templates: one notice that it is not imported, no unknown-column notice for it.
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'templates.xlsx', (work / 'http-templates.xlsx').read_bytes())])
+        markup = html.unescape(result['html'])
+        assert markup.count('Merkmalsvorlagen: Die Merkmalsvorlagen sind nur zur Ansicht und werden nicht importiert. Sie werden bei den technischen Produktgruppen gepflegt.') == 1 and 'Merkmalsvorlagen: Unbekannte Spalten' not in markup and 'Merkmalsvorlagen, Spalte' not in markup and 'ITEMS_' not in markup and not result['error'], markup
+        if os.environ.get('DEWAWI_EXCEL_SHOTS'):
+            (Path(os.environ['DEWAWI_EXCEL_SHOTS']) / 'excel-templates.html').write_text(result['html'])
+        result = post({'import_csrf': token, 'step': 'cancel'})
+        checks += 1
         print(f'PASS: {checks} real Excel multipart, preview, confirmation, mapping, cancellation, CSRF and replay checks')
         chromium = shutil.which('chromium')
         if not chromium:

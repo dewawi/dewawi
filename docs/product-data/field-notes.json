@@ -79,6 +79,10 @@
 			"de": "Shopkategorie (Pfad)",
 			"en": "Shop category (path)"
 		},
+		"items.technicalgroup": {
+			"de": "Technische Produktgruppe (Titel)",
+			"en": "Technical product group (title)"
+		},
 		"items.dewawidiscount": {
 			"de": "Rabatt auf den Preis in Prozent (nur beim Import)",
 			"en": "Discount on the price in percent (import only)"
@@ -542,6 +546,7 @@
 		"items.series": "Name einer aktiven Baureihe des Mandanten. Darf neben seriesid stehen, wenn beide dieselbe Baureihe bezeichnen.",
 		"items.category": "Pfad interner Kategorien mit „ > “ als Trenner; nicht zusammen mit catid.",
 		"items.shopcategory": "Pfad der Shopkategorien der Website; nicht zusammen mit shopcatid.",
+		"items.technicalgroup": "Titel einer technischen Produktgruppe des Mandanten (Einstellungen › Stammdaten › Technische Produktgruppen); bestimmt die Merkmalsvorlage des Artikels. Leer = unverändert, entfernen über die Leeren-Auswahl der Vorschau. Die ID ist keine Importspalte.",
 		"items.dewawidiscount": "Wird beim Import auf price angewendet und nicht gespeichert; nur zusammen mit price.",
 		"items.image{n}url": "Bilddatei relativ zum Bildordner des Mandanten; muss vorhanden sein. Die Bildliste wird ergänzt: aufgeführte Dateien werden hinzugefügt oder behalten ihren Eintrag samt Beschreibung und Ziel, nicht aufgeführte bleiben; leere Zellen löschen nichts. Mit *Ersetzen* in der Vorschau gilt genau die gelieferte Liste, nicht aufgeführte Bilder werden ausgeblendet. Dateien werden nie gelöscht.",
 		"items.media{n}url": "Download-Datei relativ zum Download-Ordner des Mandanten; ergänzt die Download-Liste wie bei Bildern, *Ersetzen* in der Vorschau. Die Shop-Artikelseite öffentlicher Artikel zeigt die Downloads mit ihrem Titel; Dateien im Medienordner sind öffentlich abrufbar.",

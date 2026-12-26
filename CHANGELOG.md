@@ -227,6 +227,12 @@ ersten Migration eröffnet.
   Datentyp, Einheit und Sichtbarkeit der Vorlage übernommen. Abweichungen erscheinen nur als Hinweis. Die neue Seite
   *Vorlage* pflegt je Produktgruppe die erwarteten Merkmale mit Datentyp, Einheit, Auswahlwerten, Sichtbarkeit neuer
   Werte und Bezugsbedingung; eine Änderung der Vorlage ändert keinen Artikel.
+- Produktdaten-Import: Die Spalte `technicalgroup` des Blatts *Artikel* ordnet Artikel über den Titel ihrer
+  technischen Produktgruppe zu, auch viele Artikel auf einmal. Es zählen nur vorhandene technische Gruppen des
+  Mandanten, nie eine ID. Eine leere Zelle behält die Gruppe; entfernt wird sie über
+  *Leeren* in der Vorschau. Auswahlwerte im Blatt *Attribute* richten sich nach der Vorlage der Gruppe aus derselben
+  Datei, auch bei neuen Artikeln. Ein Blatt *Merkmalsvorlagen* des Exports wird nur genannt, nie importiert
+  ([docs/product-data/README.md](docs/product-data/README.md)).
 
 ### Verbesserungen
 
@@ -428,8 +434,7 @@ ersten Migration eröffnet.
 - Technische Merkmale: Jeder Wert kennt seine Herkunft (manuell, Import, KI, Unterlage, Datensatz) und seinen
   Prüfstand. Als geprüft markiert ihn nur eine Person mit Bearbeitungsrecht; die Prüfung gilt nur, solange der Wert
   unverändert ist, und zeigt danach „geändert seit Prüfung“. Importe und Kopien prüfen nie, ein Import macht aus einem
-  KI-Wert keinen anderen; eine Unterlage als Quelle muss am Artikel verwendet und lesbar sein. Die Oberfläche dazu
-  folgt. <!-- intern -->
+  KI-Wert keinen anderen; eine Unterlage als Quelle muss am Artikel verwendet und lesbar sein. <!-- intern -->
 - Technische Merkmale: Eine technische Produktgruppe kann eine Merkmalsvorlage tragen, die festlegt, welche Merkmale
   ihre Artikel haben sollen (Schlüssel, Datentyp, Einheit, Auswahlwerte, Sichtbarkeit, Filter und Vergleich im Shop,
   verlangte Bezugsbedingung). Der Artikel zeigt fehlende und abweichende Merkmale und legt einen Wert aus der Vorlage

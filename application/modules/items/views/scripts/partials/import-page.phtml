@@ -155,6 +155,7 @@ $badges = ($mapping['item'] ?? '') !== '' ? ['newItems' => 'created', 'changedIt
 		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_UNKNOWN_COLUMNS', [$sheet, implode(', ', $columns)])); ?></li>
 	<?php endforeach; ?>
 	<?php foreach($this->workbook['warnings'] as $warning): if($warning['message'] === 'ITEMS_EXCEL_UNKNOWN_COLUMN') continue; ?>
+		<?php if($warning['message'] === 'ITEMS_EXCEL_READ_ONLY'): ?><li><?php echo $this->escape($this->translate('ITEMS_EXCEL_READ_ONLY', [$warning['sheet']])); ?></li><?php continue; endif; ?>
 		<li><?php echo $this->escape($this->translate('ITEMS_EXCEL_WARNING', [$warning['sheet'], $warning['column'], $this->translate($warning['message']), $warning['count'], implode(', ', $warning['cells']).($warning['count'] > count($warning['cells']) ? ', …' : '')])); ?></li>
 	<?php endforeach; ?>
 	</ul>

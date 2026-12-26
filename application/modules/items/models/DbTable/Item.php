@@ -6,7 +6,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	protected $_name = 'item';
 
 	// Import columns besides the item table columns: the ID as a check, references by name, price discount and eBay listing data.
-	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2', 'variantof', 'slug', 'shippingclass', 'producer'];
+	const IMPORT_ALIASES = ['id', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'technicalgroup', 'dewawidiscount', 'ebayuserid', 'ebaycategory1', 'ebaycategory2', 'ebaystorecategory1', 'ebaystorecategory2', 'variantof', 'slug', 'shippingclass', 'producer'];
 	// Columns of the product data export that the import reads without any effect: the website address and the shipping
 	// class are maintained on the website.
 	const IMPORT_IGNORED = ['slug', 'shippingclass', 'producer'];
@@ -25,7 +25,10 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 	// Name aliases that may stand beside their ID column, as an export with both writes them; both must name one record.
 	const IMPORT_NAMES_WITH_ID = ['brand', 'series'];
 
-	const IMPORT_CATEGORY_PATHS = ['category' => 'catid', 'shopcategory' => 'shopcatid'];
+	// The technical product group (PD-02 P4) is set only by its path among the live technical groups of the tenant, never by
+	// its ID (techgroupid is excluded).
+	const IMPORT_CATEGORY_PATHS = ['category' => 'catid', 'shopcategory' => 'shopcatid', 'technicalgroup' => 'techgroupid'];
+	const IMPORT_CATEGORY_TYPES = ['catid' => 'item', 'shopcatid' => 'shop', 'techgroupid' => 'technical'];
 
 	const TYPES = ['stockItem', 'deliveryItem', 'service'];
 
@@ -225,12 +228,14 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 				}
 				$row[$field] = $resolved;
 			}
+			$group = null;
 			foreach(self::IMPORT_CATEGORY_PATHS as $alias => $field) {
 				if(!array_key_exists($alias, $row)) continue;
 				if(array_key_exists($field, $row)) { $validation->add($row, $field, 'duplicate_reference'); continue; }
 				if($field === 'shopcatid' && (!$hasShopContext || $validation->failed($row, 'shopid'))) continue;
-				$resolved = $validation->capture($row, $alias, fn() => $this->importCategory($load('category'), $row[$alias], $field === 'catid' ? 'item' : 'shop', (int)$shopId, $line));
-				if($resolved !== null) $row[$field] = $resolved;
+				$resolved = $validation->capture($row, $alias, fn() => $this->importCategory($load('category'), $row[$alias], self::IMPORT_CATEGORY_TYPES[$field], (int)$shopId, $line));
+				if($resolved !== null && $field === 'techgroupid') $group = $resolved;
+				elseif($resolved !== null) $row[$field] = $resolved;
 			}
 			foreach(['deliverytime', 'deliverytimeoos'] as $field) {
 				if(!isset($row[$field]) || $row[$field] === '') continue;
@@ -261,6 +266,8 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if(!$item && ($data['lifecycle'] ?? null) === '') unset($data['lifecycle']);
 			if(array_key_exists('lifecycle', $data) && !in_array($data['lifecycle'], self::LIFECYCLES, true)) $validation->add($row, 'lifecycle', 'lifecycle_invalid', [], 'CSV row '.$line.': invalid lifecycle');
 			foreach(['brandid', 'seriesid'] as $field) if(array_key_exists($field, $data) && !$data[$field]) $data[$field] = null;
+			// An empty path (a new item, or a cleared column) is no group.
+			if($group !== null) $data['techgroupid'] = $group ?: null;
 			foreach(['discontinuedate', 'specialpricefrom', 'specialpriceuntil'] as $field) {
 				if(($data[$field] ?? null) === '') $data[$field] = null;
 				if(isset($data[$field]) && (!($date = DateTime::createFromFormat('!Y-m-d', $data[$field])) || $date->format('Y-m-d') !== $data[$field])) $validation->add($row, $field, 'date', [], 'CSV row '.$line.': invalid date');
@@ -432,14 +439,33 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		return (int)$matches[0]['id'];
 	}
 
+	// The technical group each item row of a file assigns (0: none), by planned item ID, for the checks planned before the
+	// items: the choices of attributes. An empty cell of a stored item keeps its group unless it is cleared; a path that
+	// fails assigns nothing here, as its item row reports it.
+	public function importGroups(array $rows, array $identities, ?array $clear): array
+	{
+		$groups = [];
+		$categories = null;
+		foreach($rows as $row) {
+			$id = (int)($identities[$row['sku'] ?? '']['id'] ?? 0);
+			if($id === 0 || !isset($row['technicalgroup']) || !is_string($row['technicalgroup']) || isset($row['techgroupid'])) continue;
+			if(trim($row['technicalgroup']) === '' && $id > 0 && !in_array('techgroupid', $clear ?? ['techgroupid'], true)) continue;
+			$categories ??= Items_Service_CsvImport::references($this->getAdapter(), $this->getClientId(), 'category');
+			try { $groups[$id] = trim($row['technicalgroup']) === '' ? 0 : $this->importCategory($categories, $row['technicalgroup'], 'technical', 0, (int)($row['_line'] ?? 0)); }
+			catch(Items_Service_ImportValueError $e) { continue; }
+		}
+		return $groups;
+	}
+
 	protected function importCategory(array $categories, string $path, string $type, int $shopId, int $line): int
 	{
 		if($path === '') return 0;
 		$parent = 0;
 		foreach(explode(' > ', $path) as $title) {
 			$matches = array_values(array_filter($categories, static fn($category) => (int)$category['parentid'] === $parent && $category['title'] === $title && $category['type'] === $type && ($type !== 'shop' || (int)$category['shopid'] === $shopId)));
-			if(count($matches) !== 1) throw new Items_Service_ImportValueError('CSV row '.$line.': unknown or ambiguous '.$type.' category', $matches ? 'category_ambiguous' : 'category_missing', $type === 'shop' ? 'shopcategory' : 'category', ['segment' => $title, 'shop' => (string)$shopId]);
-			$parent = (int)$matches[0]['id'];
+			if(count($matches) === 1) { $parent = (int)$matches[0]['id']; continue; }
+			if($type === 'technical') throw new Items_Service_ImportValueError('CSV row '.$line.': unknown or ambiguous technical group', $matches ? 'technicalgroup_ambiguous' : 'technicalgroup_missing', 'technicalgroup', ['segment' => $title]);
+			throw new Items_Service_ImportValueError('CSV row '.$line.': unknown or ambiguous '.$type.' category', $matches ? 'category_ambiguous' : 'category_missing', $type === 'shop' ? 'shopcategory' : 'category', ['segment' => $title, 'shop' => (string)$shopId]);
 		}
 		return $parent;
 	}

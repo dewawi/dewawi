@@ -2216,6 +2216,33 @@
                     "notes": "Pfad der Shopkategorien der Website; nicht zusammen mit shopcatid."
                 },
                 {
+                    "name": "technicalgroup",
+                    "label": {
+                        "de": "Technische Produktgruppe (Titel)",
+                        "en": "Technical product group (title)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "category.title (Pfad)",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "keeps_unless_chosen",
+                        "excel": "keeps_unless_chosen"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Titel einer technischen Produktgruppe des Mandanten (Einstellungen › Stammdaten › Technische Produktgruppen); bestimmt die Merkmalsvorlage des Artikels. Leer = unverändert, entfernen über die Leeren-Auswahl der Vorschau. Die ID ist keine Importspalte."
+                },
+                {
                     "name": "dewawidiscount",
                     "label": {
                         "de": "Rabatt auf den Preis in Prozent (nur beim Import)",
@@ -5476,6 +5503,7 @@
                 "specialpriceuntil",
                 "purchaseenabled",
                 "salesenabled",
+                "technicalgroup",
                 "variantof",
                 "slug",
                 "shippingclass",

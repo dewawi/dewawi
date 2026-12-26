@@ -83,7 +83,9 @@ class Items_Service_WorkbookImport
 				$attributeState = 'none'; $unreliable = [];
 				if(isset($checks['attribute'])) {
 					$check = $this->references('attribute', $rows['attribute'], $identities, $ambiguous, $spaced, $reliable, $checks['attribute']);
-					$attributes = $this->attributes->prepareImport($check, $identities, $checks['attribute']['validation'], !$literal, self::listMode($modes['attributes']));
+					// Choices follow the technical group the item sheet assigns, also to a new item.
+					$groups = isset($checks['item']) ? $this->items->importGroups($rows['item'], $identities, $clear) : [];
+					$attributes = $this->attributes->prepareImport($check, $identities, $checks['attribute']['validation'], !$literal, self::listMode($modes['attributes']), $groups);
 					$emptied['attributes'] = $this->attributes->previewImport(array_fill_keys(array_keys($unlisted['attributes']), []), 'replace', !Items_Model_DbTable_Itematr::listsInternal($attributes));
 					// Emptied lists are planned like an empty list in the file, so that values of the item use none of them.
 					if($modes['attributes'] === 'clear') foreach($emptied['attributes']['emptied'] as $id) $attributes[$id] = [];
@@ -441,6 +443,8 @@ class Items_Service_WorkbookImport
 		// A translated text, `<field>:<language>`: Items_Service_TextImport reads only the languages of the tenant.
 		if(Items_Service_ProductProfiles::translation($field)) return true;
 		if(preg_match('/^(?:image|media)\d*title$/D', $field)) return true;
+		// The technical group is cleared through its path column (technicalgroup), never by its ID.
+		if($field === 'techgroupid') return true;
 		if(in_array($field, self::NEVER_CLEARED, true) || in_array($field, Items_Model_DbTable_Item::IMPORT_EXCLUDED, true)) return false;
 		if($column === null) {
 			self::$columns['clearable'] ??= Items_Service_CsvImport::columns(Zend_Db_Table::getDefaultAdapter(), 'item');

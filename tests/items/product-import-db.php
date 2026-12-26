@@ -5,7 +5,7 @@ require __DIR__.'/attribute-import-db.php';
 $attributeChecks = $checks;
 $checks = 0;
 define('BASE_PATH', dirname($socket).'/files');
-foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer', 'deliverytime', 'uom', 'warehouse', 'shop', 'slug', 'slugredirect', 'ebayaccount', 'ebaylisting', 'itemvariantopt', 'salesorderpos', 'itemrelation', 'client', 'permission', 'stockplanning', 'shopshippingclass', 'shopitemshipping', 'pricelist', 'itemprice', 'contact', 'itemsupplier', 'supplierterms', 'itemtext', 'language'] as $table) {
+foreach(['itemopt', 'itemoptset', 'media', 'currency', 'taxrate', 'manufacturer', 'deliverytime', 'uom', 'warehouse', 'shop', 'slug', 'slugredirect', 'ebayaccount', 'ebaylisting', 'itemvariantopt', 'salesorderpos', 'itemrelation', 'client', 'permission', 'stockplanning', 'shopshippingclass', 'shopitemshipping', 'pricelist', 'itemprice', 'contact', 'itemsupplier', 'supplierterms', 'itemtext', 'language', 'itematrtemplate', 'itematrtemplateline'] as $table) {
 	if(!preg_match('/CREATE TABLE (IF NOT EXISTS )?`'.$table.'` \(.*?\) ENGINE=InnoDB DEFAULT CHARSET=utf8(mb4)?;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
 	$adapter->query($match[0]);
 }
@@ -485,6 +485,72 @@ invalidProduct($itemDb, "sku;specialpricefrom;specialpriceuntil\nSPP-1;2027-04-0
 checkImport($period()['specialpriceuntil'] === '2027-03-31', 'A refused special price period changed the item');
 productCsv($itemDb, "sku;specialpricefrom;specialpriceuntil\nSPP-1;2027-03-15;\n");
 checkImport($period() === ['specialprice' => '80.0000', 'specialpricefrom' => '2027-03-15', 'specialpriceuntil' => '-'], 'Special price period not changed or cleared: '.json_encode($period()));
+// PD-02 P4: the technical product group of an item only by the path of a technical group of the tenant that is not
+// deleted, never by its ID. In the preview an empty cell keeps the group unless it is cleared; the choices of attributes
+// follow the group the same file assigns, also to a new item.
+foreach([[9300, 0, 7, 'technical', 'Kälte', 0], [9301, 9300, 7, 'technical', 'Verdichter', 0], [9302, 0, 7, 'item', 'Nur Artikel', 0], [9303, 0, 7, 'series', 'Reihe X', 0], [9304, 0, 7, 'technical', 'Alt', 1], [9305, 0, 8, 'technical', 'Fremd', 0], [9306, 0, 7, 'technical', 'Doppelt', 0], [9307, 0, 7, 'technical', 'Doppelt', 0]] as [$id, $parent, $client, $type, $title, $deleted]) {
+	$adapter->insert('category', ['id' => $id, 'parentid' => $parent, 'shopid' => 0, 'type' => $type, 'title' => $title, 'clientid' => $client, 'deleted' => $deleted]);
+}
+$adapter->insert('itematrtemplate', ['id' => 930, 'clientid' => 7, 'categoryid' => 9301, 'title' => 'Verdichter', 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+// The group Kälte has a template without the choice: assigned in a file, it decides over the stored group's template.
+$adapter->insert('itematrtemplate', ['id' => 931, 'clientid' => 7, 'categoryid' => 9300, 'title' => 'Kälte', 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+$adapter->insert('itematrtemplateline', ['clientid' => 7, 'templateid' => 931, 'attrkey' => 'power', 'settitle' => 'Technik', 'title' => 'Leistung', 'datatype' => 'number', 'unitcode' => 'kW', 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+$adapter->insert('itematrtemplateline', ['clientid' => 7, 'templateid' => 930, 'attrkey' => 'refrigerant', 'settitle' => 'Technik', 'title' => 'Kältemittel', 'datatype' => 'enum', 'allowed_json' => '{"r290":"R290","r744":"CO2"}', 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+$last = array_map(static fn(string $table): int => (int)$adapter->fetchOne('SELECT COALESCE(MAX(id), 0) FROM '.$table), array_combine($lastTables = ['productimportitem', 'productimportlog', 'itematr', 'itematrset', 'item'], $lastTables));
+$group = static fn(string $sku): ?string => $adapter->fetchOne('SELECT techgroupid FROM item WHERE clientid = 7 AND sku = ? AND deleted = 0', [$sku]) ?: null;
+// The preview of a workbook with an items and an attributes sheet and, unless refused, its import with the preview's fingerprint.
+$groupImport = static function(string $items, string $attributes = '', array $clear = []) use ($adapter): array {
+	$book = ['sheets' => [], 'warnings' => [], 'sha256' => hash('sha256', $items.$attributes)];
+	$mapping = array_fill_keys(array_keys(Items_Service_ExcelImport::REQUIRED), '');
+	foreach(['item' => ['Artikel', $items], 'attribute' => ['Attribute', $attributes]] as $area => [$name, $csv]) {
+		if($csv === '') continue;
+		[$book['sheets'][$name]] = Items_Service_CsvImport::sheet($csv, $name, ';', '"', $area, [Items_Service_WorkbookImport::class, 'known']);
+		$mapping[$area] = $name;
+	}
+	$book['areas'] = (new Items_Service_ExcelImport())->areas($book, Items_Service_ExcelImport::selection($mapping));
+	$workbook = new Items_Service_WorkbookImport();
+	$preview = $workbook->process($book, $mapping, null, $clear);
+	$workbook->process($book, $mapping, $preview['fingerprint'], $clear);
+	return $preview;
+};
+$groupRefused = static function(string $items, string $attributes, string $reason, string $case) use ($adapter, $groupImport): void {
+	$before = productSnapshot(); $writes = $adapter->writes;
+	try { $groupImport($items, $attributes); throw new RuntimeException($case.' accepted'); }
+	catch(Items_Service_ImportValidation $e) { checkImport(in_array($reason, array_column($e->report()['errors'], 'reason'), true), $case.' did not report '.$reason.': '.json_encode($e->report()['errors'])); }
+	checkImport(productSnapshot() === $before && $adapter->writes === $writes, $case.' changed data or attempted writes');
+};
+productCsv($itemDb, "sku;technicalgroup\nPRODUCT;Kälte > Verdichter\n");
+checkImport($group('PRODUCT') === '9301', 'Technical group not set by its path: '.json_encode($group('PRODUCT')));
+foreach(['Nur Artikel' => 'an item category', 'Reihe X' => 'a series', 'Alt' => 'a deleted group', 'Fremd' => 'a group of another tenant', 'Verdichter' => 'a child group without its parent', 'Kälte > Nur Artikel' => 'an item category below a group'] as $path => $case) {
+	invalidProduct($itemDb, "sku;technicalgroup\nPRODUCT;$path\n", 'Technical group of '.$case, 'technicalgroup_missing');
+}
+invalidProduct($itemDb, "sku;technicalgroup\nPRODUCT;Doppelt\n", 'Ambiguous technical group', 'technicalgroup_ambiguous');
+invalidProduct($itemDb, "sku;technicalgroup;techgroupid\nPRODUCT;Kälte;9300\n", 'Technical group beside its ID', 'duplicate_reference');
+// The stored ID is no import column: a file with it alone changes nothing.
+productCsv($itemDb, "sku;techgroupid\nPRODUCT;9305\n");
+checkImport($group('PRODUCT') === '9301', 'A raw technical group ID was imported');
+// The preview keeps the group for an empty cell and clears it only when chosen; a new item takes its group.
+$groupImport("sku;title;technicalgroup\nPRODUCT;Established product;\n");
+checkImport($group('PRODUCT') === '9301', 'An empty technical group cell cleared the group without the choice');
+$groupImport("sku;technicalgroup\nPRODUCT;\n", '', ['techgroupid']);
+checkImport($group('PRODUCT') === null, 'A chosen empty technical group did not clear the group');
+$groupImport("sku;title;technicalgroup\nTG-NEW;Neuer Verdichter;Kälte > Verdichter\n", "sku;set;title;value;attrkey;datatype\nTG-NEW;Technik;Kältemittel;r290;refrigerant;enum\n");
+$choice = static fn(string $sku): ?string => $adapter->fetchOne("SELECT a.value FROM itematr a JOIN item i ON i.id = a.parentid AND i.clientid = a.clientid WHERE i.sku = ? AND i.clientid = 7 AND a.attrkey = 'refrigerant' AND a.deleted = 0", [$sku]) ?: null;
+checkImport($group('TG-NEW') === '9301' && $choice('TG-NEW') === 'r290', 'A new item did not take its group and the choice of its template: '.json_encode([$group('TG-NEW'), $choice('TG-NEW')]));
+// A stored item without a group gets the group and a choice of its template in the same file.
+$groupImport("sku;technicalgroup\nPRODUCT;Kälte > Verdichter\n", "sku;set;title;value;attrkey;datatype\nPRODUCT;Technik;Kältemittel;r744;refrigerant;enum\n");
+checkImport($group('PRODUCT') === '9301' && $choice('PRODUCT') === 'r744', 'A group and a choice in the same file were not imported: '.json_encode([$group('PRODUCT'), $choice('PRODUCT')]));
+$groupRefused("sku;title;technicalgroup\nTG-NEW2;Neu;Kälte > Verdichter\n", "sku;set;title;value;attrkey;datatype\nTG-NEW2;Technik;Kältemittel;r404a;refrigerant;enum\n", 'attribute_choice', 'A code outside the template');
+$groupRefused("sku;title;technicalgroup\nTG-NEW2;Neu;Kälte\n", "sku;set;title;value;attrkey;datatype\nTG-NEW2;Technik;Kältemittel;r290;refrigerant;enum\n", 'attribute_choice_without_template', 'A choice in a group without it');
+$groupRefused("sku;technicalgroup\nPRODUCT;Kälte\n", "sku;set;title;value;attrkey;datatype\nPRODUCT;Technik;Kältemittel;r290;refrigerant;enum\n", 'attribute_choice_without_template', 'A choice the group of the file lacks while the stored group has it');
+$groupRefused("sku;title\nTG-NEW2;Neu\n", "sku;set;title;value;attrkey;datatype\nTG-NEW2;Technik;Kältemittel;r290;refrigerant;enum\n", 'attribute_choice_without_template', 'A choice of a new item without a group');
+$groupRefused("sku;technicalgroup\nPRODUCT;Alt\n", "sku;set;title;value;attrkey;datatype\nPRODUCT;Technik;Kältemittel;r290;refrigerant;enum\n", 'technicalgroup_missing', 'A deleted group in the workbook');
+$adapter->update('item', ['techgroupid' => null], 'clientid = 7');
+foreach($last as $table => $id) $adapter->delete($table, ['id > ?' => $id]);
+$adapter->delete('itematrtemplateline');
+$adapter->delete('itematrtemplate');
+$adapter->delete('category', 'id BETWEEN 9300 AND 9307');
+
 checkImport($adapter->fetchAll('SELECT * FROM salesorderpos') === $history && $adapter->fetchRow('SELECT * FROM item WHERE id = 51') === $untouched, 'Document history or absent item changed');
 checkImport($adapter->fetchAll('SELECT url, title, ordering, deleted FROM media WHERE clientid = 8') === [['url' => '2.png', 'title' => 'Fremd', 'ordering' => '9', 'deleted' => '0']], 'Foreign media changed');
 checkImport($adapter->stockWrites === [], 'A product import wrote stock: ' . json_encode($adapter->stockWrites));

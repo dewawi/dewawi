@@ -27,6 +27,8 @@ class Items_Service_ExcelImport
 	const CORE = ['sku', 'parentsku', 'title', 'set', 'value'];
 	// Excel forbids brackets in sheet names, so this explicit "do not import" choice never names a sheet.
 	const NONE = '[none]';
+	// The export's attribute templates are read only: their sheet is never imported, only named in a notice.
+	const READ_ONLY = ['merkmalsvorlagen', 'attribute templates', 'templates'];
 	private int $referenceCount = 0;
 	private array $functions = [];
 	// fn(string $column, ?string $area = null): bool tells known import columns (all areas for null).
@@ -133,13 +135,14 @@ class Items_Service_ExcelImport
 				$sheets[$sheet->getTitle()] = ['columns' => array_values($header['columns']), 'rows' => [], 'header' => $header['line'], 'content' => $header['content']];
 			}
 			$areas = $this->areas(['sheets' => $sheets], $selected);
-			$result = ['sheets' => $sheets, 'areas' => $areas, 'warnings' => [], 'sha256' => hash_file('sha256', $path), 'export' => self::exported($book->getProperties()->getCustomPropertyValue(Items_Service_ProductWorkbook::PROPERTY))];
+			$warnings = [];
+			foreach(array_keys($sheets) as $name) if($this->isReadOnly((string)$name)) self::readOnly($warnings, (string)$name);
+			$result = ['sheets' => $sheets, 'areas' => $areas, 'warnings' => array_values($warnings), 'sha256' => hash_file('sha256', $path), 'export' => self::exported($book->getProperties()->getCustomPropertyValue(Items_Service_ProductWorkbook::PROPERTY))];
 			// Ambiguous or invalid areas are resolved by the user before any import cell is evaluated.
 			if(!self::resolved($areas)) return $result;
 			$mapping = array_filter($this->mapping($result));
 			$invalid = $reader instanceof Xls ? $reader->invalidFormulas : [];
 			$failed = $this->checkDependencies($book, $headers, $mapping, $invalid);
-			$warnings = [];
 			foreach($mapping as $type => $name) {
 				$sheet = $book->getSheetByName($name);
 				$header = $headers[$name];
@@ -356,6 +359,15 @@ class Items_Service_ExcelImport
 		return [$value, null];
 	}
 
+	// The templates sheet of a product data workbook; other imports (such as price lists) have none.
+	private function isReadOnly(string $name): bool { return isset($this->required['attribute']) && in_array(mb_strtolower(trim($name)), self::READ_ONLY, true); }
+
+	// A read-only sheet is named once, without columns or cells.
+	public static function readOnly(array &$warnings, string $sheet): void
+	{
+		$warnings[$sheet."\0\0ITEMS_EXCEL_READ_ONLY"] = ['sheet' => $sheet, 'column' => '', 'message' => 'ITEMS_EXCEL_READ_ONLY', 'count' => 0, 'cells' => []];
+	}
+
 	// Equal non-blocking notices are summarized per worksheet, column and cause.
 	private static function warn(array &$warnings, string $sheet, string $column, string $address, string $message): void
 	{
@@ -477,7 +489,7 @@ class Items_Service_ExcelImport
 				else $areas[$type] = ['state' => 'invalid', 'sheet' => '', 'reason' => 'columns', 'source' => $names[0], 'columns' => array_values(array_diff($required, $sheet['columns']))];
 			} else {
 				$candidates = [];
-				foreach($sheets as $name => $sheet) if(!isset($taken[(string)$name]) && $this->fits($type, $sheet['columns'])) $candidates[] = (string)$name;
+				foreach($sheets as $name => $sheet) if(!isset($taken[(string)$name]) && !$this->isReadOnly((string)$name) && $this->fits($type, $sheet['columns'])) $candidates[] = (string)$name;
 				// Unnamed candidates are only trusted in workbooks without any named import sheet.
 				if(!$candidates) $areas[$type] = ['state' => 'missing', 'sheet' => ''];
 				elseif(count($candidates) === 1 && !$named) $areas[$type] = ['state' => 'detected', 'sheet' => $candidates[0]];

@@ -194,6 +194,39 @@ archiveRefused($tenant, $stored, ['size (items.csv)'], 'stored entry with anothe
 $large = $entries['items.csv'].bin2hex(random_bytes(intdiv(Items_Service_CsvImport::MAX_BYTES - strlen($entries['items.csv']), 2) + 1));
 archiveRefused($tenant, archiveWrite(['items.csv' => $large] + $entries), ['size (items.csv)'], 'compressed entry above the limit');
 archiveRefused($tenant, archiveWrite(['items.csv' => $large] + $entries, static fn($zip) => $zip->setCompressionName('items.csv', ZipArchive::CM_STORE)), ['file'], 'stored entry above the limit');
+// The read-only attribute templates of the export (PD-02 P4): templates.csv is accepted with "readonly" in the manifest,
+// never read or imported, and named once in the notices, without an unknown-sheet notice. Without its manifest entry,
+// or with the entry and no file, the archive is refused; its size is checked like every entry.
+$templateCsv = "\xEF\xBB\xBFgroup;attrkey;title;datatype;allowed\nKälte;refrigerant;Kältemittel;enum;R290\n";
+$readOnly = static fn(array $book): array => array_values(array_filter($book['warnings'], static fn($warning) => $warning['message'] === 'ITEMS_EXCEL_READ_ONLY'));
+$withTemplates = ['templates.csv' => $templateCsv] + archiveManifest($entries, static fn($manifest) => $manifest + ['readonly' => ['templates']]);
+$plainBook = archiveRead($tenant, archiveWrite($entries));
+$templateBook = archiveRead($tenant, archiveWrite($withTemplates));
+checkImport(array_keys($templateBook['sheets']) === array_keys($plainBook['sheets']) && $templateBook['areas'] === $plainBook['areas'] && $readOnly($templateBook) === [['sheet' => 'Merkmalsvorlagen', 'column' => '', 'message' => 'ITEMS_EXCEL_READ_ONLY', 'count' => 0, 'cells' => []]]
+	&& count($templateBook['warnings']) === count($plainBook['warnings']) + 1 && $readOnly($plainBook) === [], 'Read-only templates were read, imported or not named once: '.json_encode([array_keys($templateBook['sheets']), $templateBook['warnings']]));
+$before = $state(); $writes = $adapter->writes;
+$preview = archiveImport($tenant, $templateBook);
+checkImport($preview['summary']['changedItems'] === 0 && $preview['summary']['newItems'] === 0 && $adapter->writes === $writes && $state() === $before, 'An archive with templates did not import unchanged: '.json_encode($preview['summary']));
+archiveRefused($tenant, archiveWrite(['templates.csv' => $templateCsv] + $entries), ['manifest'], 'templates without their manifest entry');
+archiveRefused($tenant, archiveWrite(archiveManifest($entries, static fn($manifest) => $manifest + ['readonly' => ['templates']])), ['manifest'], 'manifest entry without templates');
+archiveRefused($tenant, archiveWrite(['templates.csv' => $templateCsv] + archiveManifest($entries, static fn($manifest) => $manifest + ['readonly' => ['templates', 'items']])), ['manifest'], 'another sheet as read only');
+archiveRefused($tenant, archiveWrite(['Templates.csv' => $templateCsv] + archiveManifest($entries, static fn($manifest) => $manifest + ['readonly' => ['templates']])), ['entry (Templates.csv)'], 'templates entry name');
+archiveRefused($tenant, archiveWrite(['templates.csv' => $templateCsv.str_repeat(' ', 2000000)] + $withTemplates), ['size (templates.csv)'], 'templates compression ratio');
+// A workbook sheet „Merkmalsvorlagen" (or "templates") is not imported either and named in the same notice.
+[, $xlsx] = exportFile($tenant, 'full', 'xlsx');
+$spreadsheet = (new PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($xlsx);
+foreach(['Merkmalsvorlagen', 'templates'] as $title) {
+	$sheet = $spreadsheet->createSheet();
+	$sheet->setTitle($title);
+	$sheet->fromArray([['group', 'attrkey', 'sku', 'title', 'datatype'], ['Kälte', 'refrigerant', 'DEMO-1001', 'Kältemittel', 'enum']]);
+	$copy = $work.'/templates-'.$title.'.xlsx';
+	(new PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save($copy);
+	$spreadsheet->removeSheetByIndex($spreadsheet->getIndex($sheet));
+	$read = (new Items_Service_ExcelImport())->read($copy, 'xlsx', [], [Items_Service_WorkbookImport::class, 'known']);
+	checkImport($readOnly($read) === [['sheet' => $title, 'column' => '', 'message' => 'ITEMS_EXCEL_READ_ONLY', 'count' => 0, 'cells' => []]] && !in_array($title, (new Items_Service_ExcelImport())->mapping($read), true)
+		&& !array_filter($read['warnings'], static fn($warning) => $warning['sheet'] === $title && $warning['message'] !== 'ITEMS_EXCEL_READ_ONLY'), 'Workbook sheet '.$title.' imported or not named once: '.json_encode([$read['areas'], $read['warnings']]));
+}
+$spreadsheet->disconnectWorksheets();
 checkImport(archiveRead($tenant, archiveWrite($entries))['export'] === true, 'Rewritten unchanged archive refused');
 
 $adapter->delete('itemopt', ['sku = ?' => 'DEMO-OPT-CODE']);

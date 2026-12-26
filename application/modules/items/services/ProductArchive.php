@@ -14,6 +14,8 @@ class Items_Service_ProductArchive
 	const CSV = ['separator' => ';', 'enclosure' => '"', 'bom' => true, 'apostrophe' => 'reversible'];
 	// CSV file per sheet key and the import area it holds.
 	const SHEETS = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option', 'relations' => 'relation', 'documents' => 'document', 'suppliers' => 'supplier', 'terms' => 'term'];
+	// Read-only CSV files of the export by key and sheet title: accepted, never imported and listed under "readonly" in the manifest.
+	const READ_ONLY = ['templates' => 'Merkmalsvorlagen'];
 
 	public function read(string $path, callable $known): array
 	{
@@ -49,7 +51,8 @@ class Items_Service_ProductArchive
 			$warnings = array_merge($warnings, $found);
 			$selected[$area] = $name;
 		}
-		$workbook = ['sheets' => $sheets, 'warnings' => $warnings, 'sha256' => hash_file('sha256', $path), 'export' => true];
+		foreach(self::READ_ONLY as $key => $title) if(isset($files[$key.'.csv'])) Items_Service_ExcelImport::readOnly($warnings, $title);
+		$workbook = ['sheets' => $sheets, 'warnings' => array_values($warnings), 'sha256' => hash_file('sha256', $path), 'export' => true];
 		$workbook['areas'] = (new Items_Service_ExcelImport())->areas($workbook, $selected);
 		return $workbook;
 	}
@@ -57,7 +60,7 @@ class Items_Service_ProductArchive
 	// The bytes of every entry by name, read only after its central directory record passed all checks.
 	private function entries(ZipArchive $zip): array
 	{
-		$allowed = array_merge([self::MANIFEST], array_map(static fn($key) => $key.'.csv', array_keys(self::SHEETS)));
+		$allowed = array_merge([self::MANIFEST], array_map(static fn($key) => $key.'.csv', array_keys(self::SHEETS + self::READ_ONLY)));
 		// An archiver's additions (such as __MACOSX/) are named before their count; only a bounded number of names is read.
 		for($index = 0; $index < min($zip->numFiles, count($allowed) + 1); $index++) {
 			$name = $zip->getNameIndex($index, ZipArchive::FL_UNCHANGED);
@@ -97,7 +100,8 @@ class Items_Service_ProductArchive
 		$keys = array_values(array_filter(array_keys(self::SHEETS), static fn($key) => isset($files[$key.'.csv'])));
 		$valid = is_array($manifest) && ($manifest['format'] ?? null) === Items_Service_ProductWorkbook::PROPERTY && ($manifest['version'] ?? null) === 1
 			&& ($manifest['csv'] ?? null) === self::CSV && is_array($manifest['sheets'] ?? null) && is_array($manifest['rows'] ?? null)
-			&& $keys && array_keys($manifest['sheets']) === $keys;
+			&& $keys && array_keys($manifest['sheets']) === $keys
+			&& ($manifest['readonly'] ?? []) === array_values(array_filter(array_keys(self::READ_ONLY), static fn($key) => isset($files[$key.'.csv'])));
 		if($valid) foreach($keys as $key) {
 			$columns = $manifest['sheets'][$key]['columns'] ?? null;
 			if(!is_array($columns) || !$columns || !array_is_list($columns) || array_filter($columns, static fn($column) => !is_string($column)) || !is_int($manifest['rows'][$key] ?? null)) $valid = false;

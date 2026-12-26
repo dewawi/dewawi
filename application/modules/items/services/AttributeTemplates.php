@@ -125,13 +125,15 @@ class Items_Service_AttributeTemplates
 	}
 
 	// The allowed values (code => label) of a choice attribute of the item as its group's template defines them; NULL if
-	// the template defines no choice for the key. No permission check: the caller is a checked write path of the item.
-	public function choices(int $itemId, string $attrkey): ?array
+	// the template defines no choice for the key. $groupId is the group an import assigns to the item in the same file
+	// (0: none) instead of the stored one. No permission check: the caller is a checked write path of the item.
+	public function choices(int $itemId, string $attrkey, ?int $groupId = null): ?array
 	{
-		$allowed = $this->db->fetchOne("SELECT l.allowed_json FROM item i JOIN category g ON g.id = i.techgroupid AND g.clientid = i.clientid AND g.type = 'technical' AND g.deleted = 0 "
-			. 'JOIN itematrtemplate t ON t.clientid = g.clientid AND t.categoryid = g.id AND t.deleted = 0 '
+		$groupId ??= (int)$this->db->fetchOne('SELECT techgroupid FROM item WHERE id = ? AND clientid = ? AND deleted = 0', [$itemId, $this->clientId()]);
+		if($groupId === 0) return null;
+		$allowed = $this->db->fetchOne("SELECT l.allowed_json FROM category g JOIN itematrtemplate t ON t.clientid = g.clientid AND t.categoryid = g.id AND t.deleted = 0 "
 			. "JOIN itematrtemplateline l ON l.clientid = t.clientid AND l.templateid = t.id AND l.deleted = 0 AND l.datatype = 'enum' AND l.attrkey = ? "
-			. 'WHERE i.id = ? AND i.clientid = ? AND i.deleted = 0', [$attrkey, $itemId, $this->clientId()]);
+			. "WHERE g.id = ? AND g.clientid = ? AND g.type = 'technical' AND g.deleted = 0", [$attrkey, $groupId, $this->clientId()]);
 		return $allowed === false || $allowed === null ? null : (array)json_decode($allowed, true);
 	}
 

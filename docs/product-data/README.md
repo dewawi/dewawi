@@ -257,7 +257,7 @@ unveränderte Importe hinterlassen keinen. Der Eintrag entsteht in derselben Tra
 
 | Weg | Ort in der Oberfläche | Umfang | Format |
 |---|---|---|---|
-| CSV-Import Artikel | Artikel › Import | Spalten der Tabelle `item` (außer Technik- und Auditfeldern) plus Aliase `id` (nur Prüfung), `manufacturer`, `tax`, `uom`, `category`, `shopcategory`, `dewawidiscount`, eBay-Spalten, `image…`/`media…`-Spalten | UTF-8 (BOM erlaubt), Trennzeichen `,` oder `;`, Feldbegrenzer `"` oder `'`, Kopfzeile Pflicht `sku` |
+| CSV-Import Artikel | Artikel › Import | Spalten der Tabelle `item` (außer Technik- und Auditfeldern) plus Aliase `id` (nur Prüfung), `manufacturer`, `tax`, `uom`, `category`, `shopcategory`, `technicalgroup`, `dewawidiscount`, eBay-Spalten, `image…`/`media…`-Spalten | UTF-8 (BOM erlaubt), Trennzeichen `,` oder `;`, Feldbegrenzer `"` oder `'`, Kopfzeile Pflicht `sku` |
 | CSV-Import Attribute | Artikel › Import › Attribute | `Itematr::IMPORT_FIELDS` + `set` (Gruppe) + `dewawidiscount`; Schlüssel `sku` = Artikelnummer | wie oben; ergänzt die Attributliste jedes genannten Artikels, *Ersetzen* in der Vorschau wählbar |
 | CSV-Import Optionen | Artikel › Import › Optionen | `Itemopt::IMPORT_FIELDS` + `OptionRules::FIELDS` + `parentsku`, `set`, `dewawidiscount` | wie oben; ergänzt die Optionsliste jedes genannten Artikels, *Ersetzen* in der Vorschau wählbar |
 | Excel-Gesamtimport | Artikel › Import › Excel | dieselben drei Bereiche als Blätter einer XLS/XLSX-Datei, eine Transaktion, Vorschau mit Bestätigung | Blätter frei benennbar, Spalten unabhängig von Groß-/Kleinschreibung |
@@ -331,6 +331,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 |---|---|---|---|---|---|
 | Interne Kategorie | `item.catid` | ID oder Pfad `category` („A > B“) | DB-Export (ID), Liste (Titel) | vollständig | genau eine Kategorie |
 | Shop, Shopkategorie | `item.shopid`, `item.shopcatid` | ID/Titel bzw. Pfad `shopcategory`; prüft Shopzugehörigkeit | DB-Export | vollständig | |
+| Technische Produktgruppe | `item.techgroupid` → Kategorie der Art *technisch* | ab 1.3.1: nur Titel `technicalgroup`, Gruppe des Mandanten, nicht gelöscht; leer = unverändert, entfernen über *Leeren* | Spalte `technicalgroup` in *Vollständig*, DB-Export (ID) | vollständig | bestimmt die Merkmalsvorlage; Merkmalsvorlagen selbst nur lesbar (Blatt *Merkmalsvorlagen*) |
 | Mehrfachzuordnung | – (nur Tags) | – | – | nicht implementiert | |
 | Tags | `tag`, `tagentity` | – | DB-Export, Liste (Titel) | nur Export | |
 | Shopfreigabe | `item.shopenabled` | ja, nur mit gültiger Zuordnung | DB-Export | vollständig | öffentliche Sichtbarkeit zusätzlich nur aktiv/auslaufend |
