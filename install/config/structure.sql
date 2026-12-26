@@ -1533,11 +1533,23 @@ CREATE TABLE IF NOT EXISTS `itematr` (
   `visibility` enum('public','documents','internal') DEFAULT NULL,
   `activekey` varchar(160) CHARACTER SET ascii COLLATE ascii_bin AS (IF(`deleted` = 0 AND `attrkey` IS NOT NULL, CONCAT_WS(':', `parentid`, `attrkey`, COALESCE(`instancekey`, '')), NULL)) VIRTUAL,
   `unitcode` varchar(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `conditionid` int(11) DEFAULT NULL,
+  `sourcedatasetid` int(11) DEFAULT NULL,
+  `origin` varchar(16) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `sourceclientid` int(11) DEFAULT NULL,
+  `sourceversionid` int(11) DEFAULT NULL,
+  `sourcepage` smallint(5) unsigned DEFAULT NULL,
+  `reviewed` datetime DEFAULT NULL,
+  `reviewedby` int(11) DEFAULT NULL,
+  `reviewhash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   PRIMARY KEY (id),
   KEY (itemid),
   KEY (atrsetid),
   KEY (ordering),
-  UNIQUE KEY `itematr_active_identity` (`clientid`, `activekey`)
+  UNIQUE KEY `itematr_active_identity` (`clientid`, `activekey`),
+  KEY `client_condition` (`clientid`, `conditionid`),
+  KEY `client_sourcedataset` (`clientid`, `sourcedatasetid`),
+  KEY `source_version` (`sourceclientid`, `sourceversionid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE IF NOT EXISTS `itematrset` (
@@ -4901,3 +4913,30 @@ CREATE TABLE `itemtext` (
   KEY `client_language_item` (`clientid`, `language`, `itemid`),
   CONSTRAINT `itemtext_item` FOREIGN KEY (`clientid`, `itemid`) REFERENCES `item` (`clientid`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Reference conditions of technical attribute values (PD-02 P3): versioned per tenant; a revision a value refers to never
+-- changes. itematr refers to them, to the approved technical data set and to the library version a value was taken from.
+CREATE TABLE IF NOT EXISTS `itematrcondition` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `conditionkey` varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `revision` int(11) NOT NULL,
+  `supersedesid` int(11) DEFAULT NULL,
+  `kind` varchar(40) CHARACTER SET ascii NOT NULL,
+  `title` varchar(255) NOT NULL,
+  `basis` varchar(255) DEFAULT NULL,
+  `parameters_json` mediumtext NOT NULL,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL,
+  `deleted` tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `client_id` (`clientid`, `id`),
+  UNIQUE KEY `client_condition_revision` (`clientid`, `conditionkey`, `revision`),
+  KEY `client_kind` (`clientid`, `kind`),
+  KEY `client_supersedes` (`clientid`, `supersedesid`),
+  CONSTRAINT `itematrcondition_previous` FOREIGN KEY (`clientid`, `supersedesid`) REFERENCES `itematrcondition` (`clientid`, `id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+ALTER TABLE `itematr` ADD CONSTRAINT `itematr_condition` FOREIGN KEY (`clientid`, `conditionid`) REFERENCES `itematrcondition` (`clientid`, `id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `itematr_sourcedataset` FOREIGN KEY (`clientid`, `sourcedatasetid`) REFERENCES `technicaldataset` (`clientid`, `id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `itematr_sourceversion` FOREIGN KEY (`sourceclientid`, `sourceversionid`) REFERENCES `libraryversion` (`clientid`, `id`) ON DELETE RESTRICT;

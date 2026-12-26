@@ -481,6 +481,7 @@
 	'ADMIN_EXPORT_TABLE_PRICELIST' => 'Manufacturer price lists',
 	'ADMIN_EXPORT_TABLE_ITEMRELATION' => 'Items – relations',
 	'ADMIN_EXPORT_TABLE_ITEMSUPPLIER' => 'Items – suppliers',
+	'ADMIN_EXPORT_TABLE_ITEMATRCONDITION' => 'Items – reference conditions of technical attributes',
 	'ADMIN_EXPORT_TABLE_MENUITEM' => 'Menu items',
 	'ADMIN_EXPORT_TABLE_PERMISSION' => 'User permissions',
 	'ADMIN_EXPORT_TABLE_PHONE' => 'Phone numbers',

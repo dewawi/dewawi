@@ -1,14 +1,15 @@
 <?php
 
-// Comparison and visibility of the technical attributes of one item of the tenant (PD-02 P1, P2): key, data type, unit
-// and level of each attribute and the level of each group, as the item page shows and saves them one field at a time. Every write
+// Comparison and visibility of the technical attributes of one item of the tenant (PD-02 P1, P2, P3): key, data type,
+// unit, reference condition, source data set and level of each attribute and the level of each group, as the item page
+// shows and saves them one field at a time. Every write
 // holds the item lock and then the row lock; a key is fixed once set, a second value of a key on the item gets the next
 // free instance. Every answer says per output channel whether it shows the attribute and why, in words.
 class Items_Service_AttributeSettings
 {
 	// The output channels the item page explains, in this order; the feed shows no attributes at all.
 	public const CHANNELS = ['website', 'search', 'inquiry', 'documents', 'marketplace', 'ai'];
-	public const FIELDS = ['attrkey', 'visibility', 'datatype', 'unitcode'];
+	public const FIELDS = ['attrkey', 'visibility', 'datatype', 'unitcode', 'conditionid', 'sourcedatasetid'];
 
 	private Items_Model_DbTable_Item $itemDb;
 	private Zend_Db_Adapter_Abstract $db;
@@ -30,17 +31,20 @@ class Items_Service_AttributeSettings
 		foreach($this->db->fetchAll('SELECT id, title, visibility FROM itematrset WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id', [$this->clientId(), $itemId]) as $set) {
 			$groups[(int)$set['id']] = ['id' => (int)$set['id'], 'title' => (string)$set['title'], 'visibility' => $set['visibility'], 'attributes' => []];
 		}
-		$rows = $this->db->fetchAll('SELECT id, atrsetid, title, value, description, uom, attrkey, instancekey, datatype, unitcode, visibility FROM itematr WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id',
+		$rows = $this->db->fetchAll('SELECT id, atrsetid, title, value, description, uom, attrkey, instancekey, datatype, unitcode, conditionid, sourcedatasetid, visibility FROM itematr WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id',
 			[$this->clientId(), $itemId]);
 		$suggestions = $this->suggestions(array_column($rows, 'title'));
+		$conditions = (new Items_Service_AttributeConditions())->byIds(array_column($rows, 'conditionid'));
+		$sources = $this->sources($itemId);
 		foreach($rows as $row) {
 			$group = $groups[(int)$row['atrsetid']] ?? $groups[0];
-			$groups[$group['id']]['attributes'][] = $this->attribute($row, $group, $suggestions);
+			$groups[$group['id']]['attributes'][] = $this->attribute($row, $group, $suggestions, $conditions, $sources);
 		}
 		$ungrouped = $groups[0];
 		unset($groups[0]);
 		if($ungrouped['attributes']) $groups[] = $ungrouped;
-		return ['groups' => array_values($groups), 'levels' => $this->levels(), 'datatypes' => $this->datatypes(), 'units' => $this->units()];
+		return ['groups' => array_values($groups), 'levels' => $this->levels(), 'datatypes' => $this->datatypes(), 'units' => $this->units(),
+			'conditions' => $this->conditions(), 'sources' => $sources === null ? null : array_values(array_filter($sources, static fn(array $source): bool => $source['usable']))];
 	}
 
 	// Saves one field of an attribute of the item and returns the attribute as forItem() describes it.
@@ -95,6 +99,16 @@ class Items_Service_AttributeSettings
 			$code = $this->checked(['unitcode' => $value])['unitcode'];
 			return $code === $row['unitcode'] ? [] : ['unitcode' => $code];
 		}
+		if($field === 'conditionid' || $field === 'sourcedatasetid') {
+			// Only a keyed value names what it was measured at or taken from; ids are checked within the tenant (and for a
+			// source within the item), unknown and foreign ones are refused, never created.
+			$id = $value === '' ? null : (preg_match('/^[1-9][0-9]{0,9}$/D', $value) ? (int)$value : throw new DomainException('ITEMS_ATTRIBUTE_INVALID_REFERENCE'));
+			if($id === ($row[$field] === null ? null : (int)$row[$field])) return [];
+			if($id !== null && $row['attrkey'] === null) throw new DomainException('ITEMS_ATTRIBUTE_REFERENCE_NEEDS_KEY');
+			if($id !== null && $field === 'conditionid') (new Items_Service_AttributeConditions())->check($id);
+			if($id !== null && $field === 'sourcedatasetid' && !($this->sources($itemId, $id)[$id]['usable'] ?? false)) throw new DomainException('ITEMS_ATTRIBUTE_SOURCE_NOT_FOUND');
+			return [$field => $id];
+		}
 		if($field === 'datatype') {
 			// Text is the type without a stored type (NULL), as for every attribute before.
 			$type = $this->checked(['datatype' => $value])['datatype'];
@@ -141,7 +155,41 @@ class Items_Service_AttributeSettings
 		throw new DomainException('ITEMS_ATTRIBUTE_NOT_FOUND');
 	}
 
-	private function attribute(array $row, array $group, array $suggestions): array
+	// The approved technical data sets bound to the item (by a technical profile of the item or a file of the item the
+	// revision names), id => description; NULL without the right to see technical data. $id adds that data set, locked
+	// for a write. A withdrawn or replaced revision stays listed for values that name it, but is no longer usable.
+	private function sources(int $itemId, ?int $id = null): ?array
+	{
+		if(!(new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'technicaldataset', 'view')) {
+			if($id !== null) throw new DomainException('MESSAGES_ACCESS_DENIED');
+			return null;
+		}
+		$where = $id === null ? '' : ' AND d.id = ' . (int)$id;
+		$rows = $this->db->fetchAll('SELECT d.id, d.dataset_key, d.revision, d.dataset_type, d.manufacturer_name, d.manufacturer_revision, d.status FROM technicaldataset d WHERE d.clientid = ?' . $where
+			. ' AND (EXISTS (SELECT 1 FROM itemtechnicalprofile p WHERE p.clientid = d.clientid AND p.datasetid = d.id AND p.itemid = ? AND p.status <> \'withdrawn\')'
+			. " OR JSON_UNQUOTE(JSON_EXTRACT(d.payload_json, '$.record.file_ref.itemid')) = ?) ORDER BY d.dataset_key, d.revision DESC LIMIT 201" . ($id === null ? '' : ' LOCK IN SHARE MODE'),
+			[$this->clientId(), $itemId, (string)$itemId]);
+		$sources = [];
+		foreach($rows as $source) {
+			$label = trim((string)$source['manufacturer_name'] . ' ' . (string)$source['manufacturer_revision']);
+			$sources[(int)$source['id']] = ['id' => (int)$source['id'], 'reference' => $source['dataset_key'] . '@' . (int)$source['revision'], 'label' => $label !== '' ? $label : $source['dataset_key'] . '@' . (int)$source['revision'], 'type' => $source['dataset_type'],
+				'manufacturer' => (string)$source['manufacturer_name'], 'status' => $source['status'], 'usable' => $source['status'] === 'approved'];
+		}
+		return $sources;
+	}
+
+	// The conditions of the tenant a value may name, by kind.
+	private function conditions(): array
+	{
+		$conditions = [];
+		foreach((new Items_Service_AttributeConditions())->all() as $condition) {
+			$conditions[$condition['kind']]['title'] = $condition['kindTitle'];
+			$conditions[$condition['kind']]['conditions'][] = ['id' => $condition['id'], 'title' => $condition['title'], 'label' => $condition['label'], 'reference' => $condition['reference'], 'latest' => $condition['latest']];
+		}
+		return $conditions;
+	}
+
+	private function attribute(array $row, array $group, array $suggestions, array $conditions = [], ?array $sources = null): array
 	{
 		$title = (string)$row['title'];
 		$channels = [];
@@ -157,11 +205,30 @@ class Items_Service_AttributeSettings
 		return ['id' => (int)$row['id'], 'title' => $title, 'value' => (string)$row['value'], 'description' => (string)$row['description'], 'uom' => (string)$row['uom'],
 			'attrkey' => $row['attrkey'], 'instancekey' => $row['instancekey'], 'datatype' => $type, 'visibility' => $row['visibility'],
 			'unitcode' => $unit, 'unitSymbol' => Items_Service_AttributeUnits::known($unit) ? Items_Service_AttributeUnits::symbol($unit) : '', 'unitHint' => $type === 'number' && $unit === null,
+			'condition' => $this->conditionOf($row, $conditions), 'source' => $this->sourceOf($row, $sources),
 			'datatypeLabel' => $this->datatypes()[in_array($type, ['number', 'boolean'], true) ? $type : ''], 'suggestedDatatype' => $type === null ? $this->suggestedType((string)$row['value']) : null,
 			'keyPreview' => $row['attrkey'] === null ? Items_Service_AttributeIdentity::keyFromTitle($title) : null,
 			'keySuggestions' => $row['attrkey'] === null ? ($suggestions[self::titleKey($title)] ?? []) : [],
 			'channels' => $channels, 'reason' => count($reasons) === 1 ? reset($reasons) : null,
 			'summary' => $this->text('ITEMS_ATTRIBUTE_SUMMARY', [$website['label'], $this->text($website['visible'] ? 'ITEMS_ATTRIBUTE_SHOWN' : 'ITEMS_ATTRIBUTE_HIDDEN'), $website['reason']])];
+	}
+
+	private function conditionOf(array $row, array $conditions): ?array
+	{
+		$condition = $row['conditionid'] === null ? null : ($conditions[(int)$row['conditionid']] ?? null);
+		if(!$condition) return null;
+		return ['id' => $condition['id'], 'title' => $condition['title'], 'basis' => $condition['basis'], 'label' => $condition['label'], 'reference' => $condition['reference'], 'removed' => $condition['deleted']];
+	}
+
+	// Internal only: the source of a value as reference and state; without the right to see technical data only that
+	// there is one.
+	private function sourceOf(array $row, ?array $sources): ?array
+	{
+		if($row['sourcedatasetid'] === null) return null;
+		if($sources === null) return ['id' => null, 'hidden' => true];
+		$source = $sources[(int)$row['sourcedatasetid']] ?? null;
+		if(!$source) return ['id' => (int)$row['sourcedatasetid'], 'reference' => null, 'withdrawn' => true];
+		return ['id' => $source['id'], 'reference' => $source['reference'], 'label' => $source['label'], 'type' => $source['type'], 'manufacturer' => $source['manufacturer'], 'withdrawn' => !$source['usable']];
 	}
 
 	private function reason(array $decision): string

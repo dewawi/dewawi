@@ -51,7 +51,7 @@ $bootstrap = null;
 $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '',
 	'dbname' => 'dewawi_attribute_settings_test', 'charset' => 'utf8mb4']);
 $schema = file_get_contents($root . '/install/config/structure.sql');
-foreach(['client', 'item', 'permission', 'itematr', 'itematrset'] as $table) {
+foreach(['client', 'item', 'permission', 'itematr', 'itematrset', 'itematrcondition'] as $table) {
 	if(!preg_match('/CREATE TABLE IF NOT EXISTS `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)
 		&& !preg_match('/CREATE TABLE `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
 	$adapter->query($match[0]);

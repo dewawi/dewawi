@@ -68,6 +68,7 @@
     'UPDATES_MIGRATION_ITEM_TEXTS' => 'Items: product texts in other languages',
     'UPDATES_MIGRATION_MAIL_AUTO_SUGGEST' => 'Email: prepare replies automatically (switches, off)',
     'UPDATES_MIGRATION_ATTRIBUTE_UNITS' => 'Items: unit of technical attributes from the unit catalog',
+    'UPDATES_MIGRATION_ATTRIBUTE_CONDITIONS' => 'Items: reference conditions, sources and checks of technical attributes',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

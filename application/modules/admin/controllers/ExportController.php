@@ -17,7 +17,7 @@ class Admin_ExportController extends DEEC_Controller_AdminAction
 		'emailtemplate' => 'ADMIN_EXPORT_TABLE_EMAILTEMPLATE', 'feedback' => 'ADMIN_EXPORT_TABLE_FEEDBACK', 'footer' => 'FOOTERS',
 		'increment' => 'ADMIN_EXPORT_TABLE_INCREMENT', 'internet' => 'ADMIN_EXPORT_TABLE_INTERNET', 'inventory' => 'ADMIN_EXPORT_TABLE_INVENTORY',
 		'invoice' => 'ADMIN_EXPORT_TABLE_INVOICE', 'invoicepos' => 'ADMIN_EXPORT_TABLE_INVOICEPOS', 'invoiceposset' => 'ADMIN_EXPORT_TABLE_INVOICEPOSSET',
-		'item' => 'ADMIN_EXPORT_TABLE_ITEM', 'itemalias' => 'ADMIN_EXPORT_TABLE_ITEMALIAS', 'itematr' => 'ADMIN_EXPORT_TABLE_ITEMATR', 'itematrset' => 'ADMIN_EXPORT_TABLE_ITEMATRSET', 'itemlifecyclelog' => 'ADMIN_EXPORT_TABLE_ITEMLIFECYCLELOG',
+		'item' => 'ADMIN_EXPORT_TABLE_ITEM', 'itemalias' => 'ADMIN_EXPORT_TABLE_ITEMALIAS', 'itematr' => 'ADMIN_EXPORT_TABLE_ITEMATR', 'itematrcondition' => 'ADMIN_EXPORT_TABLE_ITEMATRCONDITION', 'itematrset' => 'ADMIN_EXPORT_TABLE_ITEMATRSET', 'itemlifecyclelog' => 'ADMIN_EXPORT_TABLE_ITEMLIFECYCLELOG',
 		'itemlist' => 'MENU_ITEM_LISTS', 'itemopt' => 'ADMIN_EXPORT_TABLE_ITEMOPT', 'itemoptset' => 'ADMIN_EXPORT_TABLE_ITEMOPTSET', 'itemprice' => 'ADMIN_EXPORT_TABLE_ITEMPRICE', 'itemrelation' => 'ADMIN_EXPORT_TABLE_ITEMRELATION', 'itemsupplier' => 'ADMIN_EXPORT_TABLE_ITEMSUPPLIER',
 		'manufacturer' => 'ADMIN_MANUFACTURERS', 'media' => 'ADMIN_MEDIA', 'menu' => 'ADMIN_MENUS', 'menuitem' => 'ADMIN_EXPORT_TABLE_MENUITEM',
 		'page' => 'ADMIN_PAGES', 'paymentmethod' => 'ADMIN_PAYMENT_METHODS', 'permission' => 'ADMIN_EXPORT_TABLE_PERMISSION',

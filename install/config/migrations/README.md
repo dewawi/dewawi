@@ -339,6 +339,18 @@ contains:
   free display text. Column at the end of the table without index; it changes no data. Because the
   indexed generated column `activekey` (006) rules out an instant column change on `itematr`, the step
   rebuilds the table and runs in the terminal after a database backup, like `006`.
+- `015` adds the reference conditions of technical attribute values (PD-02 P3) and the source and check
+  of a value (PE-7a). `itematrcondition` holds versioned conditions of a tenant, such as a rating point,
+  a seasonal efficiency climate, a sound measurement or an electrical supply: `kind` is a kind registered
+  in the application (`Items_Service_AttributeConditionKinds`) with typed parameters in
+  `parameters_json`; a revision a value names never changes, a change becomes a new revision with
+  `supersedesid`. On `itematr`, `conditionid` names the condition of a value and `sourcedatasetid` the
+  approved technical data set it was taken from, both of the same tenant; `origin` says how a value was
+  entered, `sourceclientid`/`sourceversionid`/`sourcepage` name the library document version and page,
+  and `reviewed`/`reviewedby`/`reviewhash` its last check, which counts only while `reviewhash` matches
+  the current value. All foreign keys are composite and RESTRICT. The table starts empty and every new
+  column is NULL, so no data changes. Like `014` the step rebuilds `itematr` and runs in the terminal
+  after a database backup.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

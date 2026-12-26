@@ -1,0 +1,222 @@
+<?php
+
+// Run with: python3 tests/items/attribute-conditions-db.py (isolated MariaDB only).
+// Items_Service_AttributeConditions and the condition and source fields of Items_Service_AttributeSettings (PD-02 P3):
+// versioned reference conditions of the tenant, unchanged once used, switched to a new revision only with preview;
+// values refer to a condition and an approved data set of their own tenant and item only.
+if(PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+if(!isset($argv[1]) || !str_starts_with($argv[1], '/tmp/dewawi-attribute-conditions-db-')) {
+	echo "SKIP: start the isolated database with python3 tests/items/attribute-conditions-db.py\n";
+	exit;
+}
+
+error_reporting(E_ALL & ~E_DEPRECATED);
+$root = dirname(__DIR__, 2);
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+
+spl_autoload_register(static function(string $class) use ($root): void {
+	if($path = stream_resolve_include_path(str_replace('_', '/', $class) . '.php')) {
+		require_once $path;
+		return;
+	}
+
+	$parts = explode('_', $class);
+	if(count($parts) < 3) return;
+	$module = array_shift($parts);
+	$base = $module === 'Application' ? '/application/' : '/application/modules/' . strtolower($module) . '/';
+	$path = $root . $base . strtolower(array_shift($parts)) . 's/' . implode('/', $parts) . '.php';
+	if(is_file($path)) require_once $path;
+});
+$checks = 0;
+function check(bool $condition, string $message): void
+{
+	global $checks;
+	if(!$condition) throw new RuntimeException($message);
+	$checks++;
+}
+function refused(callable $call, string $message): bool
+{
+	try {
+		$call();
+	} catch(DomainException $error) {
+		return $error->getMessage() === $message;
+	}
+	return false;
+}
+
+$socket = $argv[1];
+$bootstrap = new PDO('mysql:unix_socket=' . $socket, 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$bootstrap->exec('CREATE DATABASE dewawi_attribute_conditions_test');
+$bootstrap = null;
+
+$adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '',
+	'dbname' => 'dewawi_attribute_conditions_test', 'charset' => 'utf8mb4']);
+$schema = file_get_contents($root . '/install/config/structure.sql');
+$adapter->query('SET FOREIGN_KEY_CHECKS=0');
+foreach(['client', 'item', 'permission', 'itematr', 'itematrset', 'itematrcondition', 'technicaldataset', 'itemtechnicalprofile', 'libraryversion'] as $table) {
+	if(!preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
+	$adapter->query($match[0]);
+}
+// The foreign keys of itematr as a fresh installation creates them.
+if(!preg_match('/ALTER TABLE `itematr` ADD CONSTRAINT `itematr_condition`.*?;/s', $schema, $match)) throw new RuntimeException('Missing itematr foreign keys');
+$adapter->query($match[0]);
+$adapter->query('SET FOREIGN_KEY_CHECKS=1');
+Zend_Db_Table::setDefaultAdapter($adapter);
+foreach([7, 8] as $client) $adapter->insert('client', ['id' => $client]);
+Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
+Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
+foreach([[1, 7], [2, 7], [3, 8]] as [$id, $client]) {
+	$adapter->insert('item', ['id' => $id, 'sku' => 'SKU-' . $id, 'title' => 'Item ' . $id, 'catid' => 0, 'parentid' => 0, 'shopid' => 0, 'clientid' => $client]);
+}
+$attribute = static function(int $id, int $item, string $title, array $values = []) use ($adapter): void {
+	$adapter->insert('itematr', $values + ['id' => $id, 'parentid' => $item, 'itemid' => $item, 'atrsetid' => 0, 'title' => $title, 'value' => '12.4', 'ordering' => $id, 'clientid' => 7]);
+};
+$attribute(1, 1, 'Kälteleistung', ['attrkey' => 'cooling_capacity', 'datatype' => 'number', 'unitcode' => 'kW']);
+$attribute(2, 2, 'Kälteleistung', ['attrkey' => 'cooling_capacity', 'datatype' => 'number', 'unitcode' => 'kW']);
+$attribute(3, 1, 'Farbe');
+$attribute(4, 2, 'Kälteleistung alt', ['attrkey' => 'cooling_capacity_old', 'deleted' => 1]);
+$conditions = new Items_Service_AttributeConditions();
+$settings = new Items_Service_AttributeSettings();
+$airWater = ['kind' => 'rating_point_air_water', 'title' => 'A35/W7 nach EN 14511', 'basis' => 'EN 14511', 'parameters' => ['mode' => 'cooling', 'air_in' => '35', 'water_out' => '7']];
+
+// Reading needs the view permission, every change the edit permission.
+check(refused(fn() => $conditions->all(), 'MESSAGES_ACCESS_DENIED'), 'Conditions read without permission');
+$adapter->insert('permission', ['userid' => 42, 'items' => json_encode(['item' => ['view']]), 'clientid' => 7]);
+check($conditions->all() === [], 'Conditions of an empty tenant');
+check(refused(fn() => $conditions->create($airWater), 'MESSAGES_ACCESS_DENIED'), 'Condition created with the view permission only');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 42');
+
+// A new condition: revision 1, key from the title, canonical parameters and the technical notation.
+$a = $conditions->create($airWater);
+check($a['conditionkey'] === 'a35_w7_nach_en_14511' && $a['revision'] === 1 && $a['supersedesid'] === null && $a['label'] === 'A35/W7' && $a['reference'] === 'a35_w7_nach_en_14511@1', 'New condition: ' . json_encode($a));
+check($adapter->fetchOne('SELECT parameters_json FROM itematrcondition WHERE id = ?', [$a['id']]) === '{"mode":"cooling","air_in":"35","water_out":"7"}', 'Stored parameters not canonical');
+check((int)$adapter->fetchOne('SELECT clientid FROM itematrcondition WHERE id = ?', [$a['id']]) === 7 && (int)$adapter->fetchOne('SELECT createdby FROM itematrcondition WHERE id = ?', [$a['id']]) === 42, 'Owner or author of a condition');
+check(refused(fn() => $conditions->create($airWater), 'ITEMS_CONDITION_KEY_TAKEN'), 'A key taken twice');
+check(refused(fn() => $conditions->create(['conditionkey' => 'A35'] + $airWater), 'ITEMS_CONDITION_INVALID_KEY'), 'An invalid key accepted');
+check(refused(fn() => $conditions->create(['title' => ' '] + $airWater), 'ITEMS_CONDITION_TITLE_REQUIRED'), 'A condition without title');
+check(refused(fn() => $conditions->create(['kind' => 'formula'] + $airWater), 'ITEMS_CONDITION_INVALID_KIND'), 'An unknown kind accepted');
+check(refused(fn() => $conditions->create(['parameters' => ['mode' => 'cooling', 'air_in' => '35']] + $airWater), 'ITEMS_CONDITION_PARAMETER_REQUIRED'), 'A condition without required parameter');
+check((int)$adapter->fetchOne('SELECT COUNT(*) FROM itematrcondition') === 1, 'A refused condition was stored');
+$w = $conditions->create(['kind' => 'rating_point_water_water', 'title' => 'W10/W35', 'conditionkey' => 'w10w35', 'parameters' => ['mode' => 'heating', 'source_in' => '10', 'sink_out' => '35']]);
+
+// A foreign tenant's condition is neither listed nor usable; a sound condition refers to a rating point of the tenant only.
+$adapter->insert('itematrcondition', ['id' => 900, 'clientid' => 8, 'conditionkey' => 'foreign', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'Fremd', 'parameters_json' => '{"mode":"cooling","air_in":"35","water_out":"7"}', 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
+check(array_column($conditions->all(), 'id') === [$a['id'], $w['id']], 'Listed conditions: ' . json_encode(array_column($conditions->all(), 'id')));
+check(refused(fn() => $conditions->get(900), 'ITEMS_CONDITION_NOT_FOUND') && refused(fn() => $conditions->update(900, $airWater), 'ITEMS_CONDITION_NOT_FOUND') && refused(fn() => $conditions->remove(900), 'ITEMS_CONDITION_NOT_FOUND'), 'A foreign condition reached');
+$sound = ['kind' => 'sound_power', 'title' => 'Schallleistung bei A35/W7', 'parameters' => ['standard' => 'EN 12102']];
+check(refused(fn() => $conditions->create(['parameters' => ['standard' => 'EN 12102', 'point' => '900']] + $sound), 'ITEMS_CONDITION_NOT_FOUND'), 'A sound condition refers to a foreign point');
+$s1 = $conditions->create(['kind' => 'sound_power', 'title' => 'Schallleistung nach EN 12102', 'parameters' => ['standard' => 'EN 12102']]);
+check(refused(fn() => $conditions->create(['parameters' => ['standard' => 'EN 12102', 'point' => (string)$s1['id']]] + $sound), 'ITEMS_CONDITION_INVALID_REFERENCE'), 'A sound condition refers to a sound condition');
+$s = $conditions->create(['parameters' => ['standard' => 'EN 12102', 'point' => (string)$a['id']]] + $sound);
+check($s['label'] === 'EN 12102, A35/W7' && $s['parameters']['point'] === (string)$a['id'], 'Sound condition with point: ' . json_encode($s));
+
+// A revision another condition refers to is used: it keeps its meaning and is not removed.
+check(refused(fn() => $conditions->update($a['id'], ['title' => 'A35/W7 geändert'] + $airWater), 'ITEMS_CONDITION_USED'), 'A referenced point changed');
+check(refused(fn() => $conditions->remove($a['id']), 'ITEMS_CONDITION_USED'), 'A referenced point removed');
+// An unused revision may change, its key only while it has no other revision; removing it hides it.
+$changed = $conditions->update($s1['id'], ['kind' => 'sound_power', 'title' => 'Schallleistung EN ISO 3744', 'conditionkey' => 'lw_3744', 'parameters' => ['standard' => 'EN ISO 3744']]);
+check($changed['conditionkey'] === 'lw_3744' && $changed['title'] === 'Schallleistung EN ISO 3744' && $changed['parameters'] === ['standard' => 'EN ISO 3744'], 'Unused revision not changed: ' . json_encode($changed));
+$conditions->remove($s1['id']);
+check(!in_array($s1['id'], array_column($conditions->all(), 'id'), true) && refused(fn() => $conditions->get($s1['id']), 'ITEMS_CONDITION_NOT_FOUND') && (int)$adapter->fetchOne('SELECT deleted FROM itematrcondition WHERE id = ?', [$s1['id']]) === 1, 'Removed condition still listed or erased');
+
+// A value refers to a condition only once it has a key; unknown, foreign and removed conditions are refused.
+check(refused(fn() => $settings->setAttribute(1, 3, 'conditionid', (string)$a['id']), 'ITEMS_ATTRIBUTE_REFERENCE_NEEDS_KEY'), 'A condition on a value without key');
+foreach(['900' => 'ITEMS_CONDITION_NOT_FOUND', (string)$s1['id'] => 'ITEMS_CONDITION_NOT_FOUND', '99999' => 'ITEMS_CONDITION_NOT_FOUND', '1 OR 1' => 'ITEMS_ATTRIBUTE_INVALID_REFERENCE', '-1' => 'ITEMS_ATTRIBUTE_INVALID_REFERENCE', '0' => 'ITEMS_ATTRIBUTE_INVALID_REFERENCE'] as $id => $reason) {
+	check(refused(fn() => $settings->setAttribute(1, 1, 'conditionid', (string)$id), $reason), "Condition $id accepted on a value");
+}
+check($adapter->fetchOne('SELECT conditionid FROM itematr WHERE id = 1') === null, 'A refused condition was stored on a value');
+$value = $settings->setAttribute(1, 1, 'conditionid', (string)$a['id']);
+check($value['condition']['id'] === $a['id'] && $value['condition']['label'] === 'A35/W7' && $value['condition']['basis'] === 'EN 14511' && $value['source'] === null, 'Value with condition: ' . json_encode($value));
+$settings->setAttribute(2, 2, 'conditionid', (string)$a['id']);
+check(array_column($conditions->all(), 'uses', 'id')[$a['id']] === 2, 'Uses of a condition');
+$view = $settings->forItem(1);
+check(isset($view['conditions']['rating_point_air_water']['conditions'][0]) && $view['conditions']['rating_point_air_water']['conditions'][0]['id'] === $a['id'] && $view['sources'] === null, 'Item page conditions or sources: ' . json_encode([$view['conditions'], $view['sources']]));
+// The FK keeps the database from naming a foreign condition even past the application.
+try { $adapter->update('itematr', ['conditionid' => 900], 'id = 3'); $foreign = true; } catch(Zend_Db_Exception $error) { $foreign = false; }
+check(!$foreign, 'The database accepted a condition of another tenant');
+
+// A used revision keeps its meaning: no change, no removal; the change is a new revision of the latest one.
+check(refused(fn() => $conditions->update($a['id'], ['title' => 'A35/W7 geändert'] + $airWater), 'ITEMS_CONDITION_USED'), 'A used revision changed');
+$a2 = $conditions->revise($a['id'], ['title' => 'A35/W7 nach EN 14511:2022', 'basis' => 'EN 14511:2022', 'parameters' => ['mode' => 'cooling', 'air_in' => '35', 'water_out' => '7', 'water_in' => '12']]);
+check($a2['conditionkey'] === $a['conditionkey'] && $a2['revision'] === 2 && $a2['supersedesid'] === $a['id'] && $a2['kind'] === 'rating_point_air_water' && $a2['label'] === 'A35/W12-7', 'New revision: ' . json_encode($a2));
+check($conditions->get($a['id'])['title'] === 'A35/W7 nach EN 14511' && (int)$adapter->fetchOne('SELECT conditionid FROM itematr WHERE id = 1') === $a['id'], 'A new revision changed the old one or its values');
+check(refused(fn() => $conditions->revise($a['id'], $airWater), 'ITEMS_CONDITION_NOT_LATEST'), 'A second revision from an old one');
+check(refused(fn() => $conditions->update($a2['id'], ['conditionkey' => 'other'] + $airWater), 'ITEMS_CONDITION_KEY_FIXED'), 'Key of a revised condition changed');
+check(array_column($conditions->all(), 'latest', 'id') === [$a['id'] => false, $a2['id'] => true, $w['id'] => true, $s['id'] => true], 'Latest flags: ' . json_encode(array_column($conditions->all(), 'latest', 'id')));
+
+// The switch: preview, then exactly the previewed values move; a change in between or a wrong target is refused.
+$preview = $conditions->switchPreview($a['id'], $a2['id']);
+check($preview['count'] === 2 && array_column($preview['items'], 'id') === [1, 2] && $preview['to']['id'] === $a2['id'], 'Switch preview: ' . json_encode($preview));
+check(refused(fn() => $conditions->switchPreview($a2['id'], $a['id']), 'ITEMS_CONDITION_SWITCH_INVALID') && refused(fn() => $conditions->switchPreview($a['id'], $w['id']), 'ITEMS_CONDITION_SWITCH_INVALID') && refused(fn() => $conditions->switchPreview($a['id'], 900), 'ITEMS_CONDITION_NOT_FOUND'), 'A switch backwards, to another key or to a foreign condition');
+check(refused(fn() => $conditions->switchValues($a['id'], $a2['id'], 1), 'ITEMS_CONDITION_SWITCH_CHANGED') && (int)$adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE conditionid = ?', [$a['id']]) === 2, 'A switch moved values nobody previewed');
+check($conditions->switchValues($a['id'], $a2['id'], 2) === 2 && $adapter->fetchCol('SELECT conditionid FROM itematr WHERE id IN (1, 2) ORDER BY id') === [(string)$a2['id'], (string)$a2['id']], 'Switch did not move the values');
+check((int)$adapter->fetchOne('SELECT modifiedby FROM itematr WHERE id = 1') === 42, 'Switch not recorded on the value');
+// The old revision stays fixed while another condition names it, and a removed value still keeps its meaning.
+check(refused(fn() => $conditions->remove($a['id']), 'ITEMS_CONDITION_USED'), 'Point of a sound condition removed after the switch');
+
+// Removing a value's condition again; a removed value keeps its revision from changing but not from being removed.
+$settings->setAttribute(1, 1, 'conditionid', '');
+check($adapter->fetchOne('SELECT conditionid FROM itematr WHERE id = 1') === null, 'Condition not removed from the value');
+$adapter->update('itematr', ['conditionid' => $w['id']], 'id = 4');
+check(refused(fn() => $conditions->update($w['id'], ['kind' => 'rating_point_water_water', 'title' => 'W10/W35 neu', 'parameters' => ['mode' => 'heating', 'source_in' => '10', 'sink_out' => '35']]), 'ITEMS_CONDITION_USED'), 'A revision a removed value names changed');
+$conditions->remove($w['id']);
+check((int)$adapter->fetchOne('SELECT deleted FROM itematrcondition WHERE id = ?', [$w['id']]) === 1, 'A revision only a removed value names not removable');
+// The database refuses erasing a revision a value names.
+try { $adapter->delete('itematrcondition', ['id = ?' => $w['id']]); $erased = true; } catch(Zend_Db_Exception $error) { $erased = false; }
+check(!$erased, 'A named revision was erased');
+
+// Sources: only with the right for technical data, only approved data sets bound to the item, never foreign ones.
+$dataset = static function(int $id, int $client, string $status, ?int $fileItem = null) use ($adapter): void {
+	$payload = $fileItem === null ? '{"record":{}}' : '{"record":{"file_ref":{"itemid":' . $fileItem . '}}}';
+	$adapter->insert('technicaldataset', ['id' => $id, 'clientid' => $client, 'dataset_key' => 'ds' . $id, 'revision' => 1, 'dataset_type' => 'compressor_polynomial', 'schema_version' => 1, 'source_json' => '{}',
+		'payload_json' => $payload, 'payload_sha256' => hash('sha256', $payload), 'status' => $status, 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
+};
+$dataset(50, 7, 'approved');
+$dataset(51, 7, 'approved', 1);
+$dataset(52, 7, 'draft', 1);
+$dataset(53, 7, 'withdrawn', 1);
+$dataset(54, 7, 'approved', 2);
+$dataset(55, 8, 'approved', 1);
+$dataset(56, 7, 'approved');
+$profile = static function(int $id, int $item, int $datasetId, string $status) use ($adapter): void {
+	$adapter->insert('itemtechnicalprofile', ['id' => $id, 'clientid' => 7, 'profile_key' => 'p' . $id, 'revision' => 1, 'itemid' => $item, 'datasetid' => $datasetId, 'role' => 'compressor', 'binding_json' => '{}',
+		'binding_sha256' => str_repeat('a', 64), 'status' => $status, 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
+};
+$profile(60, 1, 50, 'approved');
+$profile(61, 1, 56, 'withdrawn');
+check(refused(fn() => $settings->setAttribute(1, 1, 'sourcedatasetid', '51'), 'MESSAGES_ACCESS_DENIED'), 'A source stored without the right for technical data');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit'], 'technicaldataset' => ['view']])], 'userid = 42');
+$view = $settings->forItem(1);
+check(array_column($view['sources'], 'id') === [50, 51], 'Offered sources: ' . json_encode($view['sources']));
+foreach([52 => 'draft', 53 => 'withdrawn', 54 => 'another item', 55 => 'foreign', 56 => 'withdrawn profile', 99 => 'unknown'] as $id => $why) {
+	check(refused(fn() => $settings->setAttribute(1, 1, 'sourcedatasetid', (string)$id), 'ITEMS_ATTRIBUTE_SOURCE_NOT_FOUND'), "A $why data set stored as source");
+}
+check(refused(fn() => $settings->setAttribute(1, 3, 'sourcedatasetid', '51'), 'ITEMS_ATTRIBUTE_REFERENCE_NEEDS_KEY'), 'A source on a value without key');
+$value = $settings->setAttribute(1, 1, 'sourcedatasetid', '51');
+check($value['source'] === ['id' => 51, 'reference' => 'ds51@1', 'label' => 'ds51@1', 'type' => 'compressor_polynomial', 'manufacturer' => '', 'withdrawn' => false], 'Value with source: ' . json_encode($value['source']));
+// A data set with manufacturer and its revision is named by them.
+$adapter->update('technicaldataset', ['manufacturer_name' => 'Hersteller A', 'manufacturer_revision' => 'Datenblatt 2026-03'], 'id = 50');
+check(array_column($settings->forItem(1)['sources'], 'label', 'id') === [50 => 'Hersteller A Datenblatt 2026-03', 51 => 'ds51@1'], 'Source labels');
+check($settings->setAttribute(1, 1, 'sourcedatasetid', '50')['source']['id'] === 50, 'Source by profile not stored');
+// A data set withdrawn later leaves the value as it is, marked internally.
+$settings->setAttribute(1, 1, 'sourcedatasetid', '51');
+$adapter->update('technicaldataset', ['status' => 'withdrawn'], 'id = 51');
+$source = $settings->forItem(1)['groups'][0]['attributes'][0]['source'];
+check($source['id'] === 51 && $source['withdrawn'] === true && (int)$adapter->fetchOne('SELECT sourcedatasetid FROM itematr WHERE id = 1') === 51, 'Withdrawn source: ' . json_encode($source));
+// Without the right for technical data the page shows only that a source exists.
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit']])], 'userid = 42');
+check($settings->forItem(1)['groups'][0]['attributes'][0]['source'] === ['id' => null, 'hidden' => true], 'Source details shown without the right');
+try { $adapter->update('itematr', ['sourcedatasetid' => 55], 'id = 2'); $foreign = true; } catch(Zend_Db_Exception $error) { $foreign = false; }
+check(!$foreign, 'The database accepted a data set of another tenant');
+
+// A site page reads only kind, title and basis of its owner's conditions that are not removed; the owner comes from the
+// site context, and nothing is read without one.
+try { $conditions->published([$a2['id']]); $outside = true; } catch(RuntimeException $error) { $outside = false; }
+check(!$outside, 'Published conditions read without site context');
+Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 7; } });
+$published = $conditions->published([$a2['id'], $w['id'], 900, 0, -3]);
+check($published === [$a2['id'] => ['kind' => 'rating_point_air_water', 'title' => 'A35/W7 nach EN 14511:2022', 'basis' => 'EN 14511:2022']], 'Published conditions: ' . json_encode($published));
+Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 8; } });
+check(array_keys($conditions->published([$a2['id'], 900])) === [900], 'A site read conditions of another owner');
+
+echo "PASS attribute-conditions-db ($checks checks)\n";

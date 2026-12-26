@@ -325,6 +325,7 @@
 	'ADMIN_EXPORT_TABLE_PRICELIST' => 'Herstellerpreislisten',
 	'ADMIN_EXPORT_TABLE_ITEMRELATION' => 'Artikel – Beziehungen',
 	'ADMIN_EXPORT_TABLE_ITEMSUPPLIER' => 'Artikel – Lieferanten',
+	'ADMIN_EXPORT_TABLE_ITEMATRCONDITION' => 'Artikel – Bezugsbedingungen technischer Merkmale',
 	'ADMIN_EXPORT_TABLE_MENUITEM' => 'Menüeinträge',
 	'ADMIN_EXPORT_TABLE_PERMISSION' => 'Benutzerrechte',
 	'ADMIN_EXPORT_TABLE_PHONE' => 'Telefonnummern',

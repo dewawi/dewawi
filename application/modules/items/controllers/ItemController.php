@@ -825,7 +825,47 @@ class Items_ItemController extends DEEC_Controller_Action
 			return $this->_helper->json(['ok' => true, 'attribute' => $settings->setAttribute($id, (int)$post('attribute'), $post('field'), $post('value'))]);
 		} catch(DomainException $e) {
 			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
-			$message = str_starts_with($e->getMessage(), 'ITEMS_ATTRIBUTE_') ? $e->getMessage() : 'MESSAGES_INVALID_REQUEST';
+			$message = preg_match('/^ITEMS_(ATTRIBUTE|CONDITION)_/', $e->getMessage()) ? $e->getMessage() : 'MESSAGES_INVALID_REQUEST';
+			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($message)]);
+		}
+	}
+
+	// Reference conditions of the tenant (PD-02 P3): GET lists them with their kinds; POST creates, changes, revises or
+	// removes one, previews a switch of values to a later revision or performs it. Parameters come as parameters[name].
+	public function conditionAction()
+	{
+		$request = $this->getRequest();
+		$conditions = new Items_Service_AttributeConditions();
+		// The page itself is rendered on the server; its requests get JSON.
+		if(!$request->isPost() && !$request->isXmlHttpRequest()) {
+			try {
+				$this->view->conditions = $conditions->all();
+				$this->view->kinds = $conditions->kinds();
+			} catch(DomainException $e) {
+				throw new Zend_Controller_Action_Exception('Forbidden', 403);
+			}
+			return;
+		}
+		$this->disableView();
+		$post = fn(string $name): string => is_string($value = $request->getPost($name, '')) ? $value : '';
+		$input = fn(): array => ['kind' => $post('kind'), 'title' => $post('title'), 'basis' => $post('basis'), 'conditionkey' => $post('conditionkey'),
+			'parameters' => array_filter((array)$request->getPost('parameters', []), 'is_string')];
+		try {
+			if(!$request->isPost()) return $this->_helper->json(['ok' => true, 'conditions' => $conditions->all(), 'kinds' => $conditions->kinds()]);
+			$id = (int)$post('id');
+			switch($post('op')) {
+				case 'create': return $this->_helper->json(['ok' => true, 'condition' => $conditions->create($input())]);
+				case 'update': return $this->_helper->json(['ok' => true, 'condition' => $conditions->update($id, $input())]);
+				case 'revise': return $this->_helper->json(['ok' => true, 'condition' => $conditions->revise($id, $input())]);
+				case 'remove': $conditions->remove($id); return $this->_helper->json(['ok' => true]);
+				case 'preview': return $this->_helper->json(['ok' => true, 'preview' => $conditions->switchPreview($id, (int)$post('to'))]);
+				case 'switch': return $this->_helper->json(['ok' => true, 'switched' => $conditions->switchValues($id, (int)$post('to'), (int)$post('expected'))]);
+			}
+			throw new DomainException('MESSAGES_INVALID_REQUEST');
+		} catch(DomainException $e) {
+			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
+			$message = str_starts_with($e->getMessage(), 'ITEMS_CONDITION_') ? $e->getMessage() : 'MESSAGES_INVALID_REQUEST';
+			$this->getResponse()->setHttpResponseCode(422);
 			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($message)]);
 		}
 	}

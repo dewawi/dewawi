@@ -384,6 +384,10 @@ ersten Migration eröffnet.
 - Artikel › Lieferanten: Lieferantenzeilen und Konditionen lassen sich mit *Bearbeiten* direkt ändern, statt sie zu
   entfernen und neu anzulegen. Es gelten dieselben Prüfungen und Rechte wie beim Hinzufügen; die Änderung einer Kondition
   wirkt auf alle Artikel, für die sie gilt.
+- Technische Merkmale: Ein Wert kann seine Bezugsbedingung nennen (zum Beispiel Leistungspunkt A35/W7, Klima der
+  saisonalen Effizienz, Schallmessung oder elektrischer Anschluss) und den freigegebenen technischen Datensatz, aus dem
+  er stammt. Bezugsbedingungen werden je Mandant mit Revisionen gepflegt; eine verwendete Revision bleibt unverändert.
+  Die Oberfläche dazu folgt. <!-- intern -->
 
 ### Fehlerbehebungen
 
@@ -426,7 +430,7 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Vierzehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Fünfzehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -445,6 +449,7 @@ Vierzehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrat
 | 012 | neue Tabelle `itemtext` (Produkttexte eines Artikels in einer weiteren Sprache: Shop-Titel, Kurzbeschreibung, Beschreibung, Meta-Titel und Meta-Beschreibung, für alle Websites dieser Sprache oder eine Website) | keine; die Tabelle ist leer, jede Website zeigt weiter die Texte aus dem Artikel |
 | 013 | `mailsuggest.origin` (warum ein Antwortvorschlag ohne Anforderung geschrieben wurde), `mailaiaccess.autosuggest` und `mailbox.autosuggest` (Schalter *Antworten automatisch vorbereiten* für Unternehmen und Postfach) | keine; beide Schalter sind aus, vorhandene Vorschläge gelten als angefordert |
 | 014 | `itematr.unitcode` (Einheit eines Zahlenmerkmals als Code aus dem Einheitenkatalog, zum Beispiel `kW` oder `degC`) | keine; die Spalte ist leer, die Einheit bleibt der bisherige Anzeigetext |
+| 015 | `itematrcondition` (Bezugsbedingungen technischer Merkmale mit Revisionen) und in `itematr` Bezugsbedingung, Quelldatensatz, Herkunft, Quelldokument mit Seite und letzte Prüfung eines Werts | keine; die Tabelle ist leer, die neuen Spalten sind leer |
 
 - Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
@@ -479,6 +484,10 @@ Vierzehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrat
   baut die Datenbank die Tabelle dabei neu auf; die Update-Seite zeigt deshalb den Terminalbefehl, vorher eine
   Datenbanksicherung anlegen. Die Dauer wächst mit der Zahl gespeicherter Merkmale (etwa 5 s je Million
   Merkmalszeilen auf einem Testserver); Lesezugriffe laufen weiter, Schreibzugriffe auf Merkmale warten so lange.
+- Upgrade 015: Der Schritt legt eine leere Tabelle an und hängt neun Spalten mit Indizes und Fremdschlüsseln an
+  `itematr` an. Wie bei 014 baut die Datenbank die Tabelle dabei neu auf; die Update-Seite zeigt den Terminalbefehl,
+  vorher eine Datenbanksicherung anlegen. Die Dauer wächst mit der Zahl gespeicherter Merkmale (etwa 10 s je Million
+  Merkmalswerte auf einem Testserver); Lesezugriffe laufen weiter, Schreibzugriffe auf Merkmale warten so lange.
 
 ## 1.3.0 – 25.12.2026
 
