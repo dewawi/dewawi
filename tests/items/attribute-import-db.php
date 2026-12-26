@@ -369,7 +369,7 @@ checkImport($foreignBefore === $adapter->fetchAll('SELECT * FROM itematr WHERE c
 
 // PD-02 P1: identity, data type and visibility columns. Rows pair with stored attributes by key, else by group and title.
 $adapter->insert('item', ['id' => 30, 'catid' => 0, 'sku' => 'P1-A', 'title' => 'P1 A', 'shopid' => 0, 'clientid' => 7]);
-function exchangeImport(string $csv, string $mode = 'add'): array
+function exchangeImport(string $csv, string $mode = 'add', bool $keepInternal = false): array
 {
 	global $model, $adapter;
 	$stream = fopen('php://temp', 'w+');
@@ -378,9 +378,9 @@ function exchangeImport(string $csv, string $mode = 'add'): array
 	$validation = new Items_Service_ImportValidation();
 	try {
 		$rows = Items_Service_CsvImport::read($stream, ';', '"', ['sku', 'title'], $validation);
-		return Items_Service_CsvImport::transaction($adapter, 7, ['itematr', 'itematrset'], static function() use ($model, $rows, $validation, $mode): array {
+		return Items_Service_CsvImport::transaction($adapter, 7, ['itematr', 'itematrset'], static function() use ($model, $rows, $validation, $mode, $keepInternal): array {
 			$attributes = $model->prepareImport($rows, null, $validation, true, $mode);
-			return ['result' => $model->saveImport($attributes, [], $mode), 'notices' => array_column($validation->notices()['notices'], 'reason')];
+			return ['result' => $model->saveImport($attributes, [], $mode, $keepInternal), 'notices' => array_column($validation->notices()['notices'], 'reason')];
 		});
 	} finally {
 		fclose($stream);
@@ -477,6 +477,20 @@ checkImport($reordered['result']['created'] === 0 && $reordered['result']['remov
 $adapter->insert('itematrset', ['parentid' => 31, 'title' => 'Maschinenaufbau', 'ordering' => 5, 'clientid' => 7]);
 exchangeImport("sku;set;title;value;attrkey\nP1-B;Maschinenaufbau;Bauform;kompakt;design\n");
 exchangeRefused("sku;set;title;value;attrkey\nP1-B;Aufbau;Bauform;kompakt;design\n", ['attribute_group_exact']);
+// A product data file without the internal markers keeps them on replace, also a renamed opt-in known by its key (VM-54);
+// a file that lists one, by key or by title, replaces exactly.
+$adapter->insert('item', ['id' => 33, 'catid' => 0, 'sku' => 'P1-D', 'title' => 'P1 D', 'shopid' => 0, 'clientid' => 7]);
+$adapter->insert('itematrset', ['parentid' => 33, 'title' => 'Maschinenaufbau', 'ordering' => 1, 'clientid' => 7]); $optInGroup = (int)$adapter->lastInsertId();
+foreach([['Sizing method', 'auslegungsverfahren', $optInGroup, 'bergcold'], ['Auslegungsverfahren', null, $optInGroup, 'bergcold'], ['Farbe', null, 0, 'rot']] as $index => [$title, $key, $group, $value]) {
+	$adapter->insert('itematr', ['parentid' => 33, 'itemid' => 33, 'atrsetid' => $group, 'sku' => 'P1-D', 'title' => $title, 'attrkey' => $key, 'description' => $value, 'ordering' => $index + 1, 'clientid' => 7]);
+}
+$markers = $adapter->fetchCol('SELECT id FROM itematr WHERE clientid = 7 AND parentid = 33 AND atrsetid > 0 ORDER BY id');
+exchangeImport("sku;title;value\nP1-D;Farbe;blau\n", 'replace', true);
+$kept = $adapter->fetchCol('SELECT id FROM itematr WHERE clientid = 7 AND parentid = 33 AND atrsetid > 0 AND deleted = 0 ORDER BY id');
+$colour = $adapter->fetchCol('SELECT value FROM itematr WHERE clientid = 7 AND parentid = 33 AND atrsetid = 0 AND deleted = 0');
+checkImport($kept === $markers && $colour === ['blau'], 'A replace without the internal markers dropped one: ' . json_encode([$markers, $kept, $colour]));
+exchangeImport("sku;set;title;value;attrkey\nP1-D;Maschinenaufbau;Neu;bergcold;auslegungsverfahren\n", 'replace', true);
+checkImport((int)$adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE clientid = 7 AND parentid = 33 AND deleted = 0 AND id IN (' . implode(',', $markers) . ')') === 0, 'A file listing the opt-in by key did not replace the stored markers');
 
 // Exercise the actual import form and escaped result presentation without an HTTP upload.
 require_once $root.'/application/modules/items/controllers/AttributeController.php';

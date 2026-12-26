@@ -312,8 +312,8 @@ ersten Migration eröffnet.
   erlauben oder sperren, mit Vorschau wie die übrigen Felder. Varianten behalten ihre eigene Freigabe.
 - Technische Auslegung: Verdichtermodell, Verdichteranzahl, Kältekreisläufe, Kältemittel und das Auslegungsverfahren
   werden an ihrem Merkmalsschlüssel erkannt, ohne Schlüssel weiter an ihrer Bezeichnung. Ein umbenanntes Merkmal mit
-  Schlüssel wird weiter ausgelegt, und das Auslegungsverfahren bleibt intern. Gespeicherte Auslegungen und
-  veröffentlichte Nachweise bleiben unverändert.
+  Schlüssel wird weiter ausgelegt, und das Auslegungsverfahren bleibt intern, auch beim Ersetzen durch ein
+  Produktdatenblatt ohne dieses Merkmal. Gespeicherte Auslegungen und veröffentlichte Nachweise bleiben unverändert.
 - Shop-Anfragen: Katalogfilter einer Anfrage können ein Merkmal über seinen Schlüssel nennen und finden es dann auch
   nach einer Umbenennung; ohne Schlüssel gilt weiter die genaue Bezeichnung. Auch die Verdichter- und Kältekreisanzahl
   der Kälteauslegung im Shop richtet sich nach der Sichtbarkeit des Merkmals mit diesem Schlüssel.

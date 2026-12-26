@@ -358,12 +358,12 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 
 	private static function spelling(string $title): string { return mb_strtolower(preg_replace('/\s+/u', ' ', trim($title)), 'UTF-8'); }
 
-	// Internal selection markers by title, trimmed and case-insensitive like the public filters.
-	private static function internal(string $title): bool { return Items_Service_AttributeVisibility::internalTitle($title); }
+	// Internal selection markers by key or by title, trimmed and case-insensitive like the public filters.
+	private static function internal(array $row): bool { return Items_Service_AttributeVisibility::internal($row); }
 
 	public static function listsInternal(array $attributes): bool
 	{
-		foreach($attributes as $itemRows) foreach($itemRows as $row) if(self::internal((string)$row['title'])) return true;
+		foreach($attributes as $itemRows) foreach($itemRows as $row) if(self::internal($row)) return true;
 		return false;
 	}
 
@@ -396,7 +396,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$available = $retained = $previous = $slots = [];
 		foreach($current as $row) {
 			$group = json_encode([$setOf($row) ?? '', (string)$row['title']]);
-			if(($mode === 'add' && !isset($listed[$group])) || ($keepInternal && $itemId > 0 && self::internal((string)$row['title']))) { $retained[] = $row; continue; }
+			if(($mode === 'add' && !isset($listed[$group])) || ($keepInternal && $itemId > 0 && self::internal($row))) { $retained[] = $row; continue; }
 			$previous[$group][] = $row;
 			$row['_fill'] = [];
 			if($itemSku !== '' && ($row['sku'] === null || $row['sku'] === '')) $row['_fill']['sku'] = $itemSku;
