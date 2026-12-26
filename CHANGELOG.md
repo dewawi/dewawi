@@ -129,6 +129,9 @@ ersten Migration eröffnet.
   *auf Lager*, *nachbestellt* mit dem Datum eines bestätigten Zugangs oder *nicht auf Lager*; ein für den Verkauf
   gesperrter Artikel gilt als nicht auf Lager und bleibt im Feed. Mengen, Lager und Lieferanten werden nie genannt;
   ohne Lagerführung oder ohne Preis entfällt die Angabe.
+- Websites: Im Reiter *Produkte* einer Website lässt sich der Zustand ihrer Produkte für den Produkt-Feed wählen
+  (neu, generalüberholt oder gebraucht); der Feed nennt ihn dann bei jedem Produkt. Ohne Auswahl bleibt der Feed wie
+  bisher ohne Zustand.
 - Artikel › Import: Die neue Seite *Herstellerpreisliste* übernimmt die Nettopreise einer Herstellerliste (CSV oder
   Excel) als Listenpreise der Artikel, mit Liste, Version und Preisstand als Herkunft. Zugeordnet wird über die
   Herstellernummer beim gewählten Hersteller, auch über frühere Nummern, oder über die Artikelnummer; die GTIN wird nur

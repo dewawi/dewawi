@@ -6,6 +6,8 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 	public const PER_PAGE = 25;
 	public const INQUIRY_SCAN_LIMIT = 200;
 	public const INQUIRY_VARIANT_LIMIT = 100;
+	// The condition a website states for all its products in the product feed (shop.feedcondition); NULL states none.
+	public const FEED_CONDITIONS = ['new', 'refurbished', 'used'];
 
 	// Availability of published items as search engines read it: Items_Service_StockPlanning::publicAvailability() for the
 	// tenant that owns the website's items (the sales block included), mapped to the Google feed and schema.org values. Items

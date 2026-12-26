@@ -187,6 +187,7 @@ class Shops_ItemController extends Shops_Controller_Action
 		// Initialize the base URL
 		$baseUrl = $this->getRequest()->getScheme() . '://' . $this->getRequest()->getHttpHost();
 		$xml = static fn($value): string => htmlspecialchars((string)$value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+		$condition = in_array($shop['feedcondition'] ?? null, Shops_Model_DbTable_Item::FEED_CONDITIONS, true) ? $shop['feedcondition'] : null;
 
 		// Begin XML output
 		echo '<?xml version="1.0" encoding="UTF-8"?>';
@@ -256,8 +257,10 @@ class Shops_ItemController extends Shops_Controller_Action
 					$i++;
 				}
 				// Only values the item really has: the brand it is sold under, never its manufacturer; availability only with stock
-				// management and a price; no assumed condition or shipping costs, no price without amount and currency.
+				// management and a price; no assumed shipping costs, no price without amount and currency. The condition is the
+				// website's, only if it states a known one.
 				if ($labels[(int)$item->id]['brand'] !== '') echo '<g:brand>' . $xml($labels[(int)$item->id]['brand']) . '</g:brand>';
+				if ($condition !== null) echo '<g:condition>' . $condition . '</g:condition>';
 				foreach ($metadata->productIdentifiers($item->toArray()) as $name => $value) echo '<g:' . $name . '>' . $xml($value) . '</g:' . $name . '>';
 				$currency = strtoupper(trim((string)$item['currency']));
 				if ($priceWithTax > 0 && preg_match('/^[A-Z]{3}$/', $currency)) {

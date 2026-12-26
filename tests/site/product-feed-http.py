@@ -127,6 +127,13 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
     check('<g:price>' not in unpriced, 'Price offered for an item without price: %s' % unpriced)
     # Only the tenant's own, undeleted brand; the manufacturer never stands in for it.
     check(re.findall(r'<g:brand>(.*?)</g:brand>', feed) == ['Fixture Brand'] and '<g:brand>Fixture Brand</g:brand>' in priced, 'Feed brand wrong: %s' % feed[:1500])
+    # A website that states a known condition gives it to every product; an unknown stored value is never passed on.
+    site.sql("UPDATE shop SET feedcondition = 'used' WHERE id = 1")
+    conditioned = public(site, '/products-de.xml')[1]
+    check(re.findall(r'<g:condition>(.*?)</g:condition>', conditioned) == ['used'] * 3, 'Website condition not stated for each product: %s' % conditioned[:800])
+    site.sql("UPDATE shop SET feedcondition = 'broken<' WHERE id = 1")
+    check('g:condition' not in public(site, '/products-de.xml')[1], 'Unknown website condition passed to the feed')
+    site.sql("UPDATE shop SET feedcondition = NULL WHERE id = 1")
     # A GTIN only with a valid check digit, the own one first; the manufacturer's part number as MPN; nothing invented.
     pump = next(entry for entry in items if 'PU-1' in entry)
     check('<g:gtin>4006381333931</g:gtin><g:mpn>MPN-5 &lt;&amp;&gt;</g:mpn>' in priced, 'Valid GTIN or MPN missing: %s' % priced)

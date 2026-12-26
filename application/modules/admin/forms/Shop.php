@@ -163,6 +163,12 @@ class Admin_Form_Shop extends DEEC_Form
 		]);
 
 		$this->addElement([
+			'name' => 'feedcondition', 'type' => 'select', 'label' => 'ADMIN_FEED_CONDITION', 'description' => 'ADMIN_FEED_CONDITION_INFO',
+			'options' => ['' => 'ADMIN_FEED_CONDITION_NONE'] + array_combine(Shops_Model_DbTable_Item::FEED_CONDITIONS, array_map(static fn(string $condition): string => 'ADMIN_FEED_CONDITION_' . strtoupper($condition), Shops_Model_DbTable_Item::FEED_CONDITIONS)),
+			'format' => ['type' => 'string'], 'tab' => 'products', 'col' => 6,
+		]);
+
+		$this->addElement([
 			'name' => 'contactenabled',
 			'type' => 'checkbox',
 			'label' => 'ADMIN_CONTACT_ENABLED',

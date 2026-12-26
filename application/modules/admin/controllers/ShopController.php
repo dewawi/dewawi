@@ -94,6 +94,11 @@ class Admin_ShopController extends DEEC_Controller_AdminAction
 			}
 			if ($values['favicon'] !== '' && !preg_match('~\.(?:png|gif|webp|jpe?g)$~i', $values['favicon'])) throw new DomainException('MESSAGES_SITE_FAVICON_FORMAT');
 		}
+		// Only a known condition is stored; none stated is NULL.
+		if (array_key_exists('feedcondition', $values)) {
+			$values['feedcondition'] = trim((string)$values['feedcondition']) === '' ? null : $values['feedcondition'];
+			if ($values['feedcondition'] !== null && !in_array($values['feedcondition'], Shops_Model_DbTable_Item::FEED_CONDITIONS, true)) throw new DomainException('MESSAGES_INVALID_REQUEST');
+		}
 		return DEEC_Mail_Smtp::values(Zend_Db_Table::getDefaultAdapter(), 'shop', $row, $values);
 	}
 

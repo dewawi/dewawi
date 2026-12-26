@@ -144,6 +144,19 @@ INSERT INTO pageblock (id, parentid, pageid, type, data, ordering, clientid, act
     status, result = admin.save('shop', 1, {'favicon': ''})
     check(result.get('ok') is True and site.value('SELECT favicon FROM shop WHERE id = 1') == '' and 'rel="icon"' not in public(site, '/prepared')[1], 'Icon not removed: %s' % result)
 
+    # Condition of the website's products in the feed: one of the known values or none (NULL); anything else is refused.
+    status, body = admin.get('/admin/shop/edit/id/1')
+    field = re.search(r'<select[^>]*name="feedcondition".*?</select>', body, re.S)
+    check(status == 200 and field and re.findall(r'<option value="([^"]*)"', field.group(0)) == ['', 'new', 'refurbished', 'used'] and 'ADMIN_FEED_CONDITION' not in body,
+          'Feed condition choice missing or untranslated: %s' % (field.group(0) if field else body[:300]))
+    status, result = admin.save('shop', 1, {'feedcondition': 'refurbished'})
+    check(result.get('ok') is True and site.value('SELECT feedcondition FROM shop WHERE id = 1') == 'refurbished', 'Feed condition refused: %s' % result)
+    for value in ['broken', 'NEW', 'used<']:
+        status, result = admin.save('shop', 1, {'feedcondition': value})
+        check(result.get('ok') is False and site.value('SELECT feedcondition FROM shop WHERE id = 1') == 'refurbished', 'Unknown feed condition accepted or value lost: %r %s' % (value, result))
+    status, result = admin.save('shop', 1, {'feedcondition': ''})
+    check(result.get('ok') is True and site.value('SELECT COALESCE(feedcondition, \'n\') FROM shop WHERE id = 1') == 'n', 'Feed condition not removed: %s' % result)
+
     check(not site.errors(), 'PHP errors: %s' % site.errors()[:5])
     print('PASS: %d media field checks' % checks)
 finally:
