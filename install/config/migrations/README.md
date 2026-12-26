@@ -320,6 +320,12 @@ contains:
 - `011` adds `shop.feedcondition`, the condition a website states for all its products in the product
   feed: `new`, `refurbished` or `used`. NULL (every existing website) states none, as before; the
   application accepts only these values. It changes no data and usually runs on the update page.
+- `012` creates the empty table `itemtext`, the website texts of an item in another language: shop title,
+  short description, description, meta title and meta description for one language (as `shop.language`)
+  and either every website of that language (`shopid` 0) or one website. An empty text is not translated,
+  so the website shows the next text: the same language for all websites, then the item itself. The
+  table references the item of the same tenant, `ON DELETE RESTRICT`; removing an item keeps its texts. It
+  changes no data and usually runs on the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

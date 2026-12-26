@@ -50,7 +50,7 @@ def run(c):
     check(sql('SELECT GROUP_CONCAT(suppressed ORDER BY parentid) FROM email', 'catalog_full').stdout.strip() == '1,1,0,0,0', 'Backfill preserves released/unsuppressed addresses and isolates tenants')
     check(sql("SELECT COUNT(*) FROM email_suppression WHERE email IN ('released@example.invalid','free@example.invalid')", 'catalog_full').stdout.strip() == '0', 'Backfill does not invent suppression for unsuppressed source rows')
     sql('CREATE DATABASE catalog_fresh'); sql((root/'install/config/structure.sql').read_text(), 'catalog_fresh')
-    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001-011 upgrade equals entire fresh schema')
+    check(schema('catalog_full') == schema('catalog_fresh'), 'Actual 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001-012 upgrade equals entire fresh schema')
     check(sql("SELECT COUNT(*) FROM permission WHERE mail IS NOT NULL", 'catalog_full').stdout.strip() == '0', '1.2.0/001 grants no mail permission')
     # 038 replaces the column 036 filled from the administrator flag: nobody is an operator until one is designated.
     check('`operator`' not in sql('SHOW CREATE TABLE user', 'catalog_full').stdout and sql('SELECT GROUP_CONCAT(systemoperator ORDER BY id) FROM user', 'catalog_full').stdout.strip() == '0,0,0', '038 makes no administrator an operator')
@@ -167,6 +167,7 @@ def run(c):
             check(sql("SELECT CONCAT_WS('|', (SELECT COUNT(*) FROM itemsupplier), (SELECT COUNT(*) FROM supplierterms))", name).stdout.strip() == '0|0', '1.3.0-1.3.1/009 creates the supplier tables empty: ' + name)
             check(sql("SELECT CONCAT_WS('|', (SELECT COUNT(*) FROM productimportlog), (SELECT COUNT(*) FROM productimportitem))", name).stdout.strip() == '0|0', '1.3.0-1.3.1/010 creates the import log tables empty: ' + name)
             check(sql("SELECT COUNT(*) FROM shop WHERE feedcondition IS NOT NULL", name).stdout.strip() == '0', '1.3.0-1.3.1/011 states no feed condition for any website: ' + name)
+            check(sql("SELECT COUNT(*) FROM itemtext", name).stdout.strip() == '0', '1.3.0-1.3.1/012 creates the item text table empty: ' + name)
         if done == 48:
             check(sql("SELECT CONCAT_WS('|', (SELECT CONCAT_WS(',', title, shoptitle, shopdescriptionshort, generation) FROM item WHERE id = 13), (SELECT COUNT(*) FROM item))", name).stdout.strip()
                   == 'K13,Kaelte K13,<p>Leise</p>,G2|1', '1.3.0-1.3.1/003 keeps the item texts unchanged and adds no row: ' + name)
@@ -361,4 +362,4 @@ def run(c):
     check(not sql('SELECT * FROM email_suppression_state', 'email_invalid').stdout.strip(), 'Failed backfill never enables dispatch')
     check('unresolved_migration' in cli('email_invalid', 'apply', success=False).stderr, 'Failed backfill never retried')
     catalog()
-    print('PASS: real 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001-011 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)
+    print('PASS: real 001-007, 1.2.0/001-038, 1.2.1/001, 1.2.2/001-004, 1.3.0/001-004 and 1.3.1/001-012 catalog, complete schema equality, unrecorded/partial/fresh states, DDL interruption, coordinate preservation and suppression backfill', flush=True)
