@@ -2936,6 +2936,7 @@ CREATE TABLE IF NOT EXISTS `shop` (
   `paymentconfigured` tinyint(1) NOT NULL DEFAULT 0,
   `pickupenabled` tinyint(1) NOT NULL DEFAULT 0,
   `favicon` varchar(255) DEFAULT NULL,
+  `feedcondition` varchar(16) DEFAULT NULL,
   UNIQUE KEY `shipping_clientid_id` (`clientid`,`id`),
   PRIMARY KEY (id),
   KEY (url),

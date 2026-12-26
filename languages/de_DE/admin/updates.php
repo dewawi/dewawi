@@ -64,6 +64,7 @@
     'UPDATES_MIGRATION_ITEM_PRODUCER' => 'Artikel: Produktionspartner (intern)',
     'UPDATES_MIGRATION_ITEM_SUPPLIERS' => 'Artikel: Lieferanten je Artikel und Lieferantenkonditionen',
     'UPDATES_MIGRATION_PRODUCT_IMPORT_LOG' => 'Artikel: Protokoll der Produktdatenimporte',
+    'UPDATES_MIGRATION_SHOP_FEED_CONDITION' => 'Websites: Zustand der Produkte im Produkt-Feed',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

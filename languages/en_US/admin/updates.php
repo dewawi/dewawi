@@ -64,6 +64,7 @@
     'UPDATES_MIGRATION_ITEM_PRODUCER' => 'Items: production partner (internal)',
     'UPDATES_MIGRATION_ITEM_SUPPLIERS' => 'Items: suppliers per item and supplier terms',
     'UPDATES_MIGRATION_PRODUCT_IMPORT_LOG' => 'Items: log of product data imports',
+    'UPDATES_MIGRATION_SHOP_FEED_CONDITION' => 'Websites: condition of the products in the product feed',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 database update pending',
     'UPDATES_DB_HEAD_PENDING' => '%d database updates pending',
     'UPDATES_DB_HEAD_CURRENT' => 'The database is up to date',

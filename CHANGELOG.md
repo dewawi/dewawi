@@ -339,7 +339,7 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Zehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Elf Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -354,6 +354,7 @@ Zehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations
 | 008 | `item.producerid` (Produktionspartner eines Artikels, ein Kontakt des Mandanten; nur intern) | keine; die Spalte ist leer |
 | 009 | neue Tabellen `itemsupplier` (Lieferanten je Artikel mit Bestellnummer, Einkaufspreis, Mindestmenge, Lieferzeit und Gültigkeit) und `supplierterms` (Lieferantenkonditionen: Rabatt auf den Herstellerlistenpreis oder Nettopreis, optional je Hersteller, Marke oder Kategorie) | keine; beide Tabellen sind leer, der eigene Einkaufspreis bleibt unverändert |
 | 010 | neue Tabellen `productimportlog` und `productimportitem` (Protokoll bestätigter Produktdatenimporte: Zeitpunkt, Benutzer, Prüfsumme und Format der Datei, Bereiche, Anzahlen und betroffene Artikel, ohne Werte und Dateinamen) | keine; beide Tabellen sind leer |
+| 011 | `shop.feedcondition` (Zustand, den eine Website im Produkt-Feed für alle Produkte angibt: neu, generalüberholt oder gebraucht) | keine; die Spalte ist leer, der Feed nennt weiter keinen Zustand |
 
 - Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
@@ -378,6 +379,8 @@ Zehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations
   der Regel über die Update-Seite, ohne Tabellenumbau.
 - Upgrade 010: Der Schritt legt nur die zwei leeren Tabellen `productimportlog` und `productimportitem` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
+- Upgrade 011: Der Schritt hängt nur eine Spalte ohne Index an `shop` an und läuft in der Regel über die
+  Update-Seite.
 
 ## 1.3.0 – 25.12.2026
 

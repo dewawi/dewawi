@@ -97,7 +97,8 @@
                 {"file": "007-item-list-prices.sql", "depends": ["1.3.0-1.3.1/006-attribute-identity.sql"]},
                 {"file": "008-item-producer.sql", "depends": ["1.3.0-1.3.1/007-item-list-prices.sql"]},
                 {"file": "009-item-suppliers.sql", "depends": ["1.3.0-1.3.1/008-item-producer.sql"]},
-                {"file": "010-product-import-log.sql", "depends": ["1.3.0-1.3.1/009-item-suppliers.sql"]}
+                {"file": "010-product-import-log.sql", "depends": ["1.3.0-1.3.1/009-item-suppliers.sql"]},
+                {"file": "011-shop-feed-condition.sql", "depends": ["1.3.0-1.3.1/010-product-import-log.sql"]}
             ]
         }
     ]

@@ -317,6 +317,9 @@ contains:
   tenant and the item rows the log entry of the same tenant, both `ON DELETE RESTRICT`; there is no
   foreign key to `item`, which is only soft-deleted. Entries are kept without limit until a retention
   period is decided. It changes no data and usually runs on the update page.
+- `011` adds `shop.feedcondition`, the condition a website states for all its products in the product
+  feed: `new`, `refurbished` or `used`. NULL (every existing website) states none, as before; the
+  application accepts only these values. It changes no data and usually runs on the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).
