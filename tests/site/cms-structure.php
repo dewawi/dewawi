@@ -21,6 +21,7 @@ require_once $root . '/library/DEEC/Site/Context.php';
 require_once $root . '/library/DEEC/Site/Router.php';
 require_once $root . '/application/controllers/ErrorController.php';
 require_once $root . '/application/modules/shops/views/helpers/RenderCategory.php';
+require_once $root . '/application/modules/shops/models/DbTable/Item.php';
 
 $checks = 0;
 
