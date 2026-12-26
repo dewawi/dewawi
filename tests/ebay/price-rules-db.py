@@ -37,6 +37,7 @@ if (!is_dir($images)) mkdir($images, 0777, true);
 if (!is_dir(BASE_PATH . '/logs')) mkdir(BASE_PATH . '/logs');
 imagepng(imagecreatetruecolor(600, 600), $images . '/big.png');
 require BASE_PATH . '/library/eBay/ebay.php';
+require BASE_PATH . '/application/modules/items/models/Entity/Item.php'; // loaded by the items module autoloader in the application
 $connection = mysqli_connect(null, 'root', '', 'site', 0, $argv[2]);
 mysqli_set_charset($connection, 'utf8mb4'); // as DEEC_eBay connects
 $account = ['id' => 3, 'clientid' => 1, 'userid' => 'fixture', 'locale' => 'de_DE', 'shippingpolicy' => 'Versand', 'paymentpolicy' => 'Zahlung', 'returnpolicy' => 'Rückgabe', 'measurementsystem' => 'Metric'];
