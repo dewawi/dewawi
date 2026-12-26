@@ -135,13 +135,16 @@ $exported = static function (string $profile, string $format) use ($export): str
 	fclose($stream);
 	return $content;
 };
-$check(array_keys($export->plan('full', 'xlsx', '', [4171])['sheets']) === ['items', 'attributes', 'options', 'relations', 'documents'], 'The full profile has no documents sheet');
+// The full profile holds every sheet for a user with all rights, the documents included.
+$sheets = array_keys($export->plan('full', 'xlsx', '', [4171])['sheets']);
+$check(in_array('documents', $sheets, true) && $sheets === Items_Service_ProductProfiles::sheets('full'), 'The full profile has no documents sheet: ' . json_encode($sheets));
 foreach (['ai', 'general', 'technical', 'prices', 'text', 'status'] as $profile) $check(!isset($export->plan($profile, 'xlsx', '', [4171])['sheets']['documents']), 'The profile ' . $profile . ' names documents');
 $path = BASE_PATH . '/documents-export.xlsx';
 file_put_contents($path, $exported('full', 'xlsx'));
-// Read as the import page does when only the documents sheet is chosen.
+// Read as the import page does when only the documents sheet is chosen: every other area of the import is left out.
 $parser = new Items_Service_ExcelImport();
-$read = $parser->read($path, 'xlsx', array_fill_keys(['item', 'attribute', 'option', 'relation'], Items_Service_ExcelImport::NONE) + ['document' => 'Unterlagen']);
+$others = array_values(array_diff(array_keys(Items_Service_ExcelImport::ALIASES), ['document']));
+$read = $parser->read($path, 'xlsx', array_fill_keys($others, Items_Service_ExcelImport::NONE) + ['document' => 'Unterlagen']);
 $rows = array_map(static fn(array $row) => array_diff_key($row, ['_line' => 0]), $read['sheets']['Unterlagen']['rows'] ?? []);
 $check($rows === [array_combine(Application_Service_DocumentList::FIELDS, ['SYN-4171', (string)$sheet, 'V1', '1', '3', $title, 'datasheet', 'de', '', '']), array_combine(Application_Service_DocumentList::FIELDS, ['SYN-4171', (string)$manual, '', '0', '', 'Anleitung Import', 'manual', '', '', ''])], 'Exported documents: ' . json_encode($rows));
 $lines = array_map(static fn(string $line) => json_decode($line, true), array_filter(explode("\n", $exported('full', 'jsonl'))));
@@ -152,7 +155,11 @@ $check(!array_key_exists('documents', json_decode(trim($ai), true)) && !str_cont
 
 // The exported file read again: nothing to change, nothing published twice.
 $mapping = $parser->mapping($read);
-$check($mapping === ['item' => '', 'attribute' => '', 'option' => '', 'relation' => '', 'document' => 'Unterlagen'], 'The documents sheet of the export is not chosen: ' . json_encode($mapping));
+$expected = array_fill_keys($others, '') + ['document' => 'Unterlagen'];
+ksort($expected);
+$sorted = $mapping;
+ksort($sorted);
+$check($sorted === $expected, 'The documents sheet of the export is not chosen: ' . json_encode($mapping));
 $preview = $import->process($read, $mapping);
 $check($preview['summary']['unchangedDocuments'] === 2 && $preview['summary']['createdDocuments'] === 0 && $preview['summary']['publishedDocuments'] === 0 && $preview['summary']['existingPublications'] === 1 && $preview['publications'][0]['existing'], 'The exported file changes something: ' . json_encode($preview['summary']));
 $import->process($read, $mapping, $preview['fingerprint']);
