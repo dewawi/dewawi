@@ -339,6 +339,9 @@ ersten Migration eröffnet.
   die Verfügbarkeit ohne Wechsel zum Ersatzteil erkennbar ist.
 - Belege › Artikelauswahl: Hat ein Artikel einen bestätigten Nachfolger oder Ersatz, nennt die Auswahl dessen
   Artikelnummer als Hinweis. Der gewählte Artikel wird weiterhin unverändert übernommen.
+- Belege › Positionen: Eine Position in einem bearbeitbaren Beleg nennt einen Produktstatus des Artikels außer „Aktiv“
+  als Hinweis, etwa nach dem Kopieren oder Umwandeln eines Belegs („Der Artikel läuft aus.“). Die Position bleibt
+  unverändert; bei einem ausgelaufenen oder archivierten Artikel bittet der Hinweis um Prüfung.
 
 ### Fehlerbehebungen
 

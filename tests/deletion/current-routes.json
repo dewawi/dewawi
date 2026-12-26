@@ -536,7 +536,7 @@
             "class": "Campaigns_PositionController",
             "file": "application/modules/campaigns/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1328,
+            "line": 1331,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -836,7 +836,7 @@
             "class": "Items_PositionController",
             "file": "application/modules/items/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1328,
+            "line": 1331,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -937,7 +937,7 @@
             "class": "Processes_PositionController",
             "file": "application/modules/processes/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1328,
+            "line": 1331,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -976,7 +976,7 @@
             "class": "Purchases_PositionController",
             "file": "application/modules/purchases/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1328,
+            "line": 1331,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1067,7 +1067,7 @@
             "class": "Sales_PositionController",
             "file": "application/modules/sales/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1328,
+            "line": 1331,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",
@@ -1197,7 +1197,7 @@
             "class": "Tasks_PositionController",
             "file": "application/modules/tasks/controllers/PositionController.php",
             "implementation": "DEEC_Controller_PositionAction",
-            "line": 1328,
+            "line": 1331,
             "hooks": {
                 "canDeleteRow": "DEEC_Controller_Action",
                 "beforeDelete": "DEEC_Controller_Action",

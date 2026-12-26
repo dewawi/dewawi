@@ -719,12 +719,15 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			);
 		}
 
-		// A draft position whose item is blocked for this direction, e.g. after a copy or conversion, names the block; the
-		// position stays unchanged.
+		// A draft position whose item is blocked for this direction or has a product status other than active, e.g. after a
+		// copy or conversion, names it as a hint; the position stays unchanged.
 		if (!$readonly && (int)$position->itemid > 0 && $this->getTradeDirection() !== null) {
 			$item = (new Items_Model_DbTable_Item())->getItemForEdit((int)$position->itemid);
-			if ($item && (string)$item['sku'] === (string)$position->sku && $this->isTradeBlocked($item)) {
-				$form->setElementData('title', ['info' => $form->translate($this->getPositionModule() === 'purchases' ? 'POSITIONS_PURCHASE_BLOCKED_HINT' : 'POSITIONS_SALES_BLOCKED_HINT')]);
+			if ($item && (string)$item['sku'] === (string)$position->sku) {
+				$hints = [];
+				if ($this->isTradeBlocked($item)) $hints[] = $form->translate($this->getPositionModule() === 'purchases' ? 'POSITIONS_PURCHASE_BLOCKED_HINT' : 'POSITIONS_SALES_BLOCKED_HINT');
+				if (in_array($item['lifecycle'] ?? 'active', ['in_development', 'phasing_out', 'discontinued', 'archived'], true)) $hints[] = $form->translate('POSITIONS_LIFECYCLE_HINT_' . strtoupper($item['lifecycle']));
+				if ($hints) $form->setElementData('title', ['info' => implode(' ', $hints)]);
 			}
 		}
 

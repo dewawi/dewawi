@@ -9,7 +9,9 @@ the position title while the document is a draft; finalized documents stay uncha
 from an inquiry leaves an article blocked for sale out, is still created and names the missing article in its message
 and internal notes. An option counts with the article it is linked to: an option of an article blocked in the document's
 direction is refused with the article's reason; an option without an article or with an allowed article is added."""
+import base64
 import importlib.util
+import os
 import re
 import sys
 import time
@@ -29,6 +31,8 @@ SALES = 'Nicht übernommen: %s ist für den Verkauf gesperrt. Die Sperre lässt 
 PURCHASE = 'Nicht übernommen: %s ist für den Einkauf gesperrt. Die Sperre lässt sich am Artikel unter Details › Einkauf und Verkauf aufheben.'
 SALES_HINT = 'Der Artikel ist inzwischen für den Verkauf gesperrt. Bitte prüfen, ob die Position bleiben soll.'
 PURCHASE_HINT = 'Der Artikel ist inzwischen für den Einkauf gesperrt. Bitte prüfen, ob die Position bleiben soll.'
+PHASING_HINT = 'Der Artikel läuft aus.'
+ENDED_HINT = 'Der Artikel ist ausgelaufen. Bitte prüfen, ob die Position bleiben soll.'
 
 
 def check(condition, message):
@@ -48,6 +52,9 @@ INSERT INTO item (id, catid, shopid, title, sku, price, cost, currency, purchase
   (42, 0, 0, 'Einkauf gesperrt', 'B-2', 1000, 600, 'EUR', 0, NULL, 1),
   (43, 0, 0, 'Nicht festgelegt', 'B-3', 1000, 600, 'EUR', NULL, NULL, 1),
   (44, 0, 0, 'Ausdrücklich erlaubt', 'B-4', 1000, 600, 'EUR', 1, 1, 1);
+INSERT INTO item (id, catid, shopid, title, sku, price, cost, currency, lifecycle, purchaseenabled, salesenabled, clientid) VALUES
+  (45, 0, 0, 'Auslaufend', 'L-1', 1000, 600, 'EUR', 'phasing_out', NULL, NULL, 1),
+  (46, 0, 0, 'Ausgelaufen gesperrt', 'L-2', 1000, 600, 'EUR', 'discontinued', NULL, 0, 1);
 INSERT INTO itemopt (id, parentid, itemid, optsetid, sku, title, price, ordering, clientid, deleted) VALUES
   (85, 43, 41, 0, 'O-1', 'Zubehör verkaufsgesperrt', 100, 1, 1, 0),
   (86, 43, 42, 0, 'O-2', 'Zubehör einkaufsgesperrt', 100, 2, 1, 0),
@@ -55,7 +62,8 @@ INSERT INTO itemopt (id, parentid, itemid, optsetid, sku, title, price, ordering
   (88, 43, 44, 0, 'O-4', 'Zubehör erlaubt', 100, 4, 1, 0);
 INSERT INTO quote (id, quoteid, title, contactid, state, templateid, language, currency, clientid, deleted) VALUES
   (51, 0, 'Angebot', 7000, 100, %(t)d, 'de_DE', 'EUR', 1, 0),
-  (54, 0, 'Altes Angebot', 7000, 100, %(t)d, 'de_DE', 'EUR', 1, 0);
+  (54, 0, 'Altes Angebot', 7000, 100, %(t)d, 'de_DE', 'EUR', 1, 0),
+  (56, 0, 'Angebot mit Produktstatus', 7000, 100, %(t)d, 'de_DE', 'EUR', 1, 0);
 INSERT INTO process (id, title, contactid, state, clientid, deleted) VALUES (52, 'Vorgang', 7000, 100, 1, 0);
 INSERT INTO purchaseorder (id, purchaseorderid, title, contactid, state, templateid, language, currency, clientid, deleted) VALUES
   (53, 0, 'Bestellung', 7000, 100, %(t)d, 'de_DE', 'EUR', 1, 0),
@@ -63,7 +71,10 @@ INSERT INTO purchaseorder (id, purchaseorderid, title, contactid, state, templat
 INSERT INTO invoice (id, invoiceid, title, contactid, state, completed, templateid, language, currency, clientid, deleted) VALUES
   (59, 900, 'Festgeschrieben', 7000, 105, 1, %(t)d, 'de_DE', 'EUR', 1, 0);
 INSERT INTO quotepos (id, parentid, possetid, itemid, sku, title, price, cost, quantity, taxrate, currency, ordering, clientid, deleted) VALUES
-  (91, 54, 0, 41, 'B-1', 'Verkauf gesperrt', 1000, 600, 1, 19, 'EUR', 1, 1, 0);
+  (91, 54, 0, 41, 'B-1', 'Verkauf gesperrt', 1000, 600, 1, 19, 'EUR', 1, 1, 0),
+  (95, 56, 0, 45, 'L-1', 'Auslaufend', 1000, 600, 1, 19, 'EUR', 1, 1, 0),
+  (96, 56, 0, 46, 'L-2', 'Ausgelaufen gesperrt', 1000, 600, 1, 19, 'EUR', 2, 1, 0),
+  (97, 56, 0, 43, 'B-3', 'Nicht festgelegt', 1000, 600, 1, 19, 'EUR', 3, 1, 0);
 INSERT INTO purchaseorderpos (id, parentid, possetid, itemid, sku, title, price, cost, quantity, taxrate, currency, ordering, clientid, deleted) VALUES
   (92, 55, 0, 42, 'B-2', 'Einkauf gesperrt', 600, 600, 1, 19, 'EUR', 1, 1, 0);
 INSERT INTO invoicepos (id, parentid, possetid, itemid, sku, title, price, cost, quantity, taxrate, currency, ordering, clientid, deleted) VALUES
@@ -131,6 +142,24 @@ UPDATE permission SET contacts = JSON_SET(contacts, '$.inquiry', JSON_ARRAY('add
     status, answer = admin.ajax('/purchases/position/copy/id/92/parent/purchaseorder/type/pos/parentid/55', {})
     check(status == 200 and answer.get('ok') is not False and count('purchaseorder', 55, 42) == 2, 'Copy of a purchase-blocked position refused: %s %s' % (status, answer))
 
+    # A product status other than active is named on the draft position as a hint, after the block; a copy and a conversion
+    # keep the positions unchanged and name it again, an active item names nothing.
+    def hints(module, parent, parentid):
+        status, page = admin.request('/%s/position/index/parent/%s/type/pos/parentid/%d' % (module, parent, parentid), {}, {'X-Requested-With': 'XMLHttpRequest', 'X-DEWAWI-CSRF': admin.token})
+        check(status == 200, '%s %d positions did not load: %s' % (parent, parentid, status))
+        return re.findall(r'<div class="dw-field__info">([^<]*)</div>', page)
+
+    lifecycle_hints = [PHASING_HINT, SALES_HINT + ' ' + ENDED_HINT]
+    check(hints('sales', 'quote', 56) == lifecycle_hints, 'Draft does not name the product status: %s' % hints('sales', 'quote', 56))
+    admin.get('/sales/quote/edit/id/56')
+    status, answer = admin.ajax('/sales/position/copy/id/95/parent/quote/type/pos/parentid/56', {})
+    check(status == 200 and answer.get('ok') is not False and count('quote', 56, 45) == 2 and hints('sales', 'quote', 56).count(PHASING_HINT) == 2, 'Copy of a phasing out position refused or without hint: %s %s' % (status, answer))
+    before = int(site.value('SELECT IFNULL(MAX(id), 0) FROM salesorder'))
+    status, _ = admin.request('/sales/quote/generate/id/56/target/salesorder', {'_csrf': admin.token}, {'X-DEWAWI-CSRF': admin.token})
+    order = int(site.value('SELECT IFNULL(MAX(id), 0) FROM salesorder'))
+    check(status == 200 and order > before and [count('salesorder', order, item) for item in (45, 46, 43)] == [2, 1, 1] and sorted(hints('sales', 'salesorder', order)) == sorted([PHASING_HINT] * 2 + [SALES_HINT + ' ' + ENDED_HINT]), 'Conversion dropped positions or shows no status hint: %s %s' % (status, hints('sales', 'salesorder', order)))
+    check(site.rows('SELECT itemid, sku, title, price FROM quotepos WHERE id IN (95, 96) ORDER BY id') == [['45', 'L-1', 'Auslaufend', '1000.0000'], ['46', 'L-2', 'Ausgelaufen gesperrt', '1000.0000']], 'Positions with a product status changed')
+
     # A quote draft from an inquiry leaves an article blocked for sale out, is still created and names the missing article.
     INQUIRY = 'Der Artikel Verkauf gesperrt (B-1) ist für den Verkauf gesperrt und wurde nicht in das Angebot übernommen. Bitte mit dem Kunden klären oder die Sperre am Artikel aufheben.'
     for inquiry, positions in [(81, []), (82, [['43', 'B-3']])]:
@@ -171,6 +200,20 @@ UPDATE permission SET contacts = JSON_SET(contacts, '$.inquiry', JSON_ARRAY('add
             check(count('quote', 54, 41) == before, '%d px: blocked item added through the item selection' % width)
             check(driver.execute('return document.documentElement.scrollWidth') <= width, '%d px: page wider than the viewport' % width)
             check(driver.execute('return window.dwErrors') == [], '%d px: JavaScript errors: %s' % (width, driver.execute('return window.dwErrors')))
+            # The product status hint on the positions of a draft, visible inside the page.
+            driver.navigate(site.erp + '/sales/quote/edit/id/56')
+            driver.execute('window.dwErrors=[];window.addEventListener("error",function(e){dwErrors.push(String(e.message))})')
+            driver.wait('return document.readyState==="complete" && !!document.querySelector("[data-tab-load=getPositions]")', 10)
+            driver.click('[data-tab-load="getPositions"]')
+            driver.wait('return [...document.querySelectorAll(".dw-field__info")].some(e=>e.getClientRects().length>0)', 15)
+            shown = driver.execute('return [...document.querySelectorAll(".dw-field__info")].filter(e=>e.getClientRects().length>0).map(e=>[e.textContent.trim(),e.getBoundingClientRect().right<=document.documentElement.clientWidth])')
+            check(sorted(text for text, _ in shown) == sorted([PHASING_HINT] * 2 + [SALES_HINT + ' ' + ENDED_HINT]) and all(inside for _, inside in shown), '%d px: status hint not visible inside the page: %s' % (width, shown))
+            if os.environ.get('DEWAWI_TRADE_SHOTS'):
+                os.makedirs(os.environ['DEWAWI_TRADE_SHOTS'], exist_ok=True)
+                driver.execute('var e=[...document.querySelectorAll(".dw-field__info")].find(e=>e.getClientRects().length>0); if(e) e.scrollIntoView({block:"center"})')
+                with open(os.path.join(os.environ['DEWAWI_TRADE_SHOTS'], 'status-hint-%d.png' % width), 'wb') as shot:
+                    shot.write(base64.b64decode(driver.command('GET', '/screenshot')))
+            check(driver.execute('return document.documentElement.scrollWidth') <= width and driver.execute('return window.dwErrors') == [], '%d px: status hint page wider or with errors' % width)
     finally:
         driver.close()
     check(not site.errors(), 'PHP problems logged: %s' % site.errors()[:3])
