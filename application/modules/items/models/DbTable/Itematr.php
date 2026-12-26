@@ -8,10 +8,16 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 
 	// Stored attribute values an import writes; columns missing in the import are stored as NULL.
 	const IMPORT_FIELDS = ['sku', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku',
-		'attrkey', 'instancekey', 'datatype', 'unitcode', 'visibility'];
-	// Identity, data type, unit and visibility of an attribute (PD-02 P1, P2): an empty or missing cell keeps the stored value
-	// in every mode, and the identity can never be cleared. setvisibility is the visibility of the row's group.
-	const KEPT_FIELDS = ['attrkey', 'instancekey', 'datatype', 'unitcode', 'visibility'];
+		'attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'sourcedataset', 'visibility'];
+	// Identity, data type, unit, reference condition, source data set and visibility of an attribute (PD-02 P1–P3): an empty
+	// or missing cell keeps the stored value in every mode, also for the new row of a changed value, and the identity can
+	// never be cleared. setvisibility is the visibility of the row's group.
+	const KEPT_FIELDS = ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'sourcedataset', 'visibility'];
+	// Columns that name a stored reference by its reference text (Items_Service_AttributeReferences), and the column it is
+	// stored in. Files never carry the internal ids.
+	const REFERENCES = ['condition' => 'conditionid', 'sourcedataset' => 'sourcedatasetid'];
+	// Columns of the full export that the import knows and ignores: origin and check of a value (PE-7a) are never imported.
+	const EXPORT_ONLY = ['origin', 'reviewstate', 'reviewed'];
 
 	public function importCsv($stream, string $separator = ',', string $enclosure = '"', ?Items_Service_ImportValidation $validation = null): array
 	{
@@ -67,6 +73,11 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$columns['set'] = $adapter->fetchRow("SELECT CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH, CHARACTER_OCTET_LENGTH FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'itematrset' AND COLUMN_NAME = 'title'");
 		$currencies = isset($map['currency']) ? Items_Service_CsvImport::references($adapter, $clientId, 'currency') : [];
 		$manufacturers = isset($map['manufacturerid']) ? array_column(Items_Service_CsvImport::references($adapter, $clientId, 'manufacturer'), 'id') : [];
+		$references = new Items_Service_AttributeReferences($adapter, (int)$clientId);
+		$datasets = isset($map['sourcedataset']) ? $references->datasets(array_map('trim', array_column($rows, 'sourcedataset'))) : [];
+		$conditions = isset($map['condition']) ? $references->conditions(array_map('trim', array_column($rows, 'condition'))) : [];
+		// Source data sets are technical data: only who may see them names them in a file, as on the item page.
+		$technical = !isset($map['sourcedataset']) || (new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'technicaldataset', 'view');
 		$attributes = $sources = [];
 		$items = $items ?? Items_Service_CsvImport::items($adapter, $clientId, array_values(array_filter(array_column($rows, 'sku'), static fn($sku) => $sku !== 'FORM_CALC')), $validation);
 		$current = null;
@@ -103,6 +114,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 				if(isset($row['currency']) && !$validation->failed($source, 'currency')) $row['currency'] = $validation->capture($source, 'currency', fn() => Items_Service_CsvImport::currency($row['currency'], $currencies, $line));
 				if(!empty($row['manufacturerid']) && !in_array($row['manufacturerid'], $manufacturers)) $validation->add($source, 'manufacturerid', 'reference_missing');
 				$row = $this->importKeptFields($row, $source, $validation);
+				$row = $this->importReferences($row, $itemId, $conditions, $datasets, $technical, $source, $validation);
 				if(array_filter(['title', 'set', 'value', 'description', ...self::KEPT_FIELDS, 'setvisibility'], static fn(string $field): bool => $validation->failed($source, $field))) { $validation->checked($source); continue; }
 				$key = $sku === 'FORM_CALC'
 					? [$sku, $row['title'], trim($row['description'])]
@@ -127,6 +139,32 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		$validation->finish();
 
 		return $attributes;
+	}
+
+	// The reference condition and the source data set of a row (PD-02 P3), given by their references: a usable condition of
+	// the tenant, an approved data set bound to the item (only with the right to see technical data); stored by id.
+	private function importReferences(array $row, int $itemId, array $conditions, array $datasets, bool $technical, array $source, Items_Service_ImportValidation $validation): array
+	{
+		$condition = isset($row['condition']) ? trim((string)$row['condition']) : '';
+		$dataset = isset($row['sourcedataset']) ? trim((string)$row['sourcedataset']) : '';
+		unset($row['condition'], $row['sourcedataset']);
+		if($row['sku'] === 'FORM_CALC') return $row;
+		if($condition !== '' && !$validation->failed($source, 'condition')) {
+			if(isset($conditions[$condition])) $row['conditionid'] = $conditions[$condition];
+			else $validation->add($source, 'condition', 'attribute_condition');
+		}
+		if($dataset !== '' && !$validation->failed($source, 'sourcedataset')) {
+			if(!$technical) $validation->add($source, 'sourcedataset', 'attribute_source_forbidden');
+			elseif(in_array($itemId, $datasets[$dataset]['items'] ?? [], true)) $row['sourcedatasetid'] = $datasets[$dataset]['id'];
+			else $validation->add($source, 'sourcedataset', 'attribute_sourcedataset');
+		}
+		return $row;
+	}
+
+	// The stored columns of import fields: references by the column they are stored in.
+	private static function storedFields(array $fields): array
+	{
+		return array_map(static fn(string $field): string => self::REFERENCES[$field] ?? $field, $fields);
 	}
 
 	// The P1 columns of a row (PD-02 P1): an empty cell keeps the stored value, a given one is checked as on the item page.
@@ -245,6 +283,11 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			}
 			foreach($rows as $index => $row) {
 				$match = isset($row['_stored']) ? $byId[$row['_stored']] : null;
+				// Only a keyed value names its reference condition or source data set, as on the item page.
+				if(($row['attrkey'] ?? $match['attrkey'] ?? null) === null && ($unkeyed = array_keys(array_filter(self::REFERENCES, static fn(string $field): bool => isset($row[$field]))))) {
+					foreach($unkeyed as $column) $fail($index, $column, 'attribute_reference_needs_key');
+					continue;
+				}
 				$datatype = array_key_exists('datatype', $row) ? $row['datatype'] : ($match['datatype'] ?? null);
 				if($datatype === 'number' && (array_key_exists('unitcode', $row) ? $row['unitcode'] : ($match['unitcode'] ?? null)) === null) {
 					if(($match['datatype'] ?? null) === 'number') $validation->notice($sources[$itemId][$index], 'unitcode', 'attribute_unit_missing');
@@ -264,8 +307,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	// data type and visibility, which it keeps.
 	private function importSame(array $row, array $stored): bool
 	{
-		foreach(self::IMPORT_FIELDS as $field) {
-			if(!array_key_exists($field, $row) && in_array($field, self::KEPT_FIELDS, true)) continue;
+		foreach(self::storedFields(self::IMPORT_FIELDS) as $field) {
+			if(!array_key_exists($field, $row) && in_array($field, self::storedFields(self::KEPT_FIELDS), true)) continue;
 			if($this->importValue($field, $row[$field] ?? null) !== $this->importValue($field, $stored[$field] ?? null)) return false;
 		}
 		return true;
@@ -435,7 +478,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			// replace identity, data type and visibility.
 			$group = json_encode([$title, (string)$row['title']]);
 			$paired = isset($row['_stored']) ? $byId[$row['_stored']] ?? null : ($itemId === 0 && $mode === 'add' && !empty($previous[$group]) ? array_shift($previous[$group]) : null);
-			if($paired) foreach($mode === 'add' ? self::IMPORT_FIELDS : self::KEPT_FIELDS as $field) if(!array_key_exists($field, $row)) $row[$field] = $paired[$field];
+			if($paired) foreach(self::storedFields($mode === 'add' ? self::IMPORT_FIELDS : self::KEPT_FIELDS) as $field) if(!array_key_exists($field, $row)) $row[$field] = $paired[$field];
 			// A row the import writes anew is of import origin and unchecked; a value from AI keeps that origin (PE-7a).
 			$row['origin'] = Items_Service_AttributeReview::imported($paired);
 			if(isset($row['setvisibility']) && $title !== '') $levels[$title] = $row['setvisibility'];
@@ -506,7 +549,7 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	protected function importIdentity(array $row, ?string $set): string
 	{
 		$values = [$set];
-		foreach(array_merge(self::IMPORT_FIELDS, ['itemid', 'masterid']) as $field) $values[] = $this->importValue($field, $row[$field] ?? null);
+		foreach(array_merge(self::storedFields(self::IMPORT_FIELDS), ['itemid', 'masterid']) as $field) $values[] = $this->importValue($field, $row[$field] ?? null);
 		return json_encode($values);
 	}
 

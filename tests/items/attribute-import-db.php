@@ -481,6 +481,92 @@ $legacy = exchangeImport("sku;set;title;value;attrkey;datatype;unitcode\nP1-A;Te
 checkImport($legacy['result']['unchanged'] >= 1 && $legacy['notices'] === ['attribute_unit_missing'] && $adapter->fetchOne('SELECT unitcode FROM itematr WHERE id = ?', [$power['id']]) === null, 'P2 stored number without unit not kept with a notice: '.json_encode($legacy));
 $unit = exchangeImport("sku;set;title;value;attrkey;unitcode\nP1-A;Technik;Kälteleistung;13;power;W\n");
 checkImport($unit['result']['updated'] + $unit['result']['created'] === 1 && $unit['notices'] === [] && $adapter->fetchOne("SELECT unitcode FROM itematr WHERE clientid = 7 AND parentid = 30 AND attrkey = 'power' AND deleted = 0") === 'W', 'P2 unit not set by the file: '.json_encode($unit));
+// PD-02 P3: reference condition and source data set by their references key@revision, never by id. Only a usable condition
+// of the tenant and an approved data set bound to the item count, only for keyed values and only with the right to see
+// technical data. An empty cell keeps them, also for the new row of a changed value, which never takes the check or the
+// document source along. Origin and check of the full export are read without effect.
+foreach(['itematrcondition', 'technicaldataset', 'itemtechnicalprofile', 'permission'] as $table) {
+	if(!preg_match('/CREATE TABLE (IF NOT EXISTS )?`'.$table.'` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for '.$table);
+	$adapter->query($match[0]);
+}
+$clients = array_values(array_filter([7, 8], static fn(int $client): bool => !$adapter->fetchOne('SELECT id FROM client WHERE id = ?', [$client])));
+foreach($clients as $client) $adapter->insert('client', ['id' => $client]);
+foreach([[70, 7, 1, 0], [71, 7, 2, 1], [72, 8, 3, 0]] as [$id, $client, $revision, $deleted]) $adapter->insert('itematrcondition', ['id' => $id, 'clientid' => $client, 'conditionkey' => 'a35_w7', 'revision' => $revision,
+	'kind' => 'rating_point_air_water', 'title' => 'A35/W7', 'parameters_json' => '{"mode":"cooling","air_in":"35","water_out":"7"}', 'deleted' => $deleted, 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
+foreach([[80, 7, 'ds-a', 'approved', null], [81, 7, 'ds-c', 'approved', 34], [82, 7, 'ds-draft', 'draft', 30], [83, 7, 'ds-w', 'approved', null], [84, 8, 'ds-a', 'approved', 30]] as [$id, $client, $key, $status, $fileItem]) {
+	$adapter->insert('technicaldataset', ['id' => $id, 'clientid' => $client, 'dataset_key' => $key, 'revision' => 1, 'dataset_type' => 'compressor', 'schema_version' => 1, 'source_json' => '{}',
+		'payload_json' => json_encode(['record' => $fileItem === null ? [] : ['file_ref' => ['itemid' => $fileItem]]]), 'payload_sha256' => str_repeat('a', 64), 'status' => $status, 'created' => '2026-01-01 00:00:00', 'createdby' => 1]);
+}
+foreach([[90, 80, 'active'], [91, 83, 'withdrawn']] as [$id, $dataset, $status]) $adapter->insert('itemtechnicalprofile', ['id' => $id, 'clientid' => 7, 'profile_key' => 'p'.$id, 'revision' => 1, 'itemid' => 30, 'datasetid' => $dataset,
+	'role' => 'compressor', 'binding_json' => '{}', 'binding_sha256' => str_repeat('b', 64), 'status' => $status, 'created' => '2026-01-01 00:00:00', 'createdby' => 1]);
+$adapter->insert('permission', ['userid' => 11, 'clientid' => 7, 'items' => json_encode(['item' => ['view', 'edit'], 'technicaldataset' => ['view']])]);
+$user = Zend_Registry::get('User');
+Zend_Registry::set('User', ['id' => 11, 'clientid' => 7]);
+$powerRow = static fn(): array => $adapter->fetchRow("SELECT * FROM itematr WHERE clientid = 7 AND parentid = 30 AND attrkey = 'power' AND deleted = 0");
+$powerValue = $powerRow()['value'];
+$referenced = exchangeImport("sku;set;title;value;attrkey;condition;sourcedataset\nP1-A;Technik;Kälteleistung;$powerValue;power; a35_w7@1 ;ds-a@1\n");
+$stored = $powerRow();
+checkImport((int)$stored['conditionid'] === 70 && (int)$stored['sourcedatasetid'] === 80 && $stored['origin'] === 'import' && $stored['reviewed'] === null, 'P3 references not stored by id: '.json_encode([$referenced, $stored]));
+// The checked value with a document source changes: the new row keeps condition and data set, not the check or the document.
+$adapter->update('itematr', ['reviewed' => '2026-12-26 09:00:00', 'reviewedby' => 11, 'reviewhash' => Items_Service_AttributeReview::hash($stored), 'sourceclientid' => 7, 'sourceversionid' => 5, 'sourcepage' => 3], ['id = ?' => $stored['id']]);
+checkImport(exchangeImport("sku;set;title;value;attrkey;condition;sourcedataset\nP1-A;Technik;Kälteleistung;$powerValue;power;;\n")['result']['unchanged'] >= 1 && $powerRow()['id'] === $stored['id'] && $powerRow()['reviewed'] !== null, 'P3 empty reference cells changed the value or its check');
+$changed = exchangeImport("sku;set;title;value;attrkey\nP1-A;Technik;Kälteleistung;14;power\n");
+$new = $powerRow();
+checkImport($new['id'] !== $stored['id'] && $new['value'] === '14' && (int)$new['conditionid'] === 70 && (int)$new['sourcedatasetid'] === 80 && $new['reviewed'] === null && $new['reviewedby'] === null && $new['reviewhash'] === null
+	&& $new['sourceclientid'] === null && $new['sourceversionid'] === null && $new['sourcepage'] === null && $new['origin'] === 'import', 'P3 new row of a changed value (N5): '.json_encode([$changed, $new]));
+// Replacing keeps the checked row when it stays the same; a changed condition is a new row without the check.
+exchangeImport("sku;set;title;value;attrkey\nP1-A;Technik;Kälteleistung;14;power\n", 'replace');
+$adapter->update('itematr', ['reviewed' => '2026-12-26 09:00:00', 'reviewedby' => 11, 'reviewhash' => Items_Service_AttributeReview::hash($powerRow())], ['id = ?' => $powerRow()['id']]);
+exchangeImport("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;a35_w7@1\n", 'replace');
+checkImport(Items_Service_AttributeReview::state($powerRow()) === 'checked', 'P3 unchanged reference lost the check');
+$adapter->update('itematrcondition', ['deleted' => 0], 'id = 71');
+exchangeImport("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;a35_w7@2\n", 'replace');
+checkImport((int)$powerRow()['conditionid'] === 71 && Items_Service_AttributeReview::state($powerRow()) === 'unchecked' && (int)$powerRow()['sourcedatasetid'] === 80, 'P3 changed condition kept the check: '.json_encode($powerRow()));
+$adapter->update('itematrcondition', ['deleted' => 1], 'id = 71');
+// Ids, unknown, removed, foreign and malformed references are refused; nothing is created.
+foreach(['70', 'nope@1', 'a35_w7@2', 'a35_w7@3', 'a35_w7', 'a35_w7@0'] as $reference) exchangeRefused("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;$reference\n", ['attribute_condition']);
+// Data sets: not approved, bound to another item, bound only by a withdrawn profile, of another tenant, or given by id.
+foreach(['ds-draft@1', 'ds-c@1', 'ds-w@1', 'ds-f@1', '80', 'ds-a'] as $reference) exchangeRefused("sku;set;title;value;attrkey;sourcedataset\nP1-A;Technik;Kälteleistung;14;power;$reference\n", ['attribute_sourcedataset']);
+$adapter->insert('item', ['id' => 34, 'catid' => 0, 'sku' => 'P3-F', 'title' => 'P3 F', 'shopid' => 0, 'clientid' => 7]);
+$filed = exchangeImport("sku;title;value;attrkey;sourcedataset\nP3-F;Baureihe;C;series;ds-c@1\n");
+checkImport($filed['result']['created'] === 1 && (int)$adapter->fetchOne("SELECT sourcedatasetid FROM itematr WHERE clientid = 7 AND parentid = 34 AND attrkey = 'series' AND deleted = 0") === 81, 'P3 data set bound as a file of the item refused: '.json_encode($filed));
+exchangeRefused("sku;set;title;value;condition\nP1-A;Technik;Ohne Schlüssel;5;a35_w7@1\n", ['attribute_reference_needs_key']);
+exchangeRefused("sku;set;title;value;sourcedataset\nP1-A;Technik;Ohne Schlüssel;5;ds-a@1\n", ['attribute_reference_needs_key']);
+exchangeRefused("sku;title;value;description;condition\nFORM_CALC;faktor;1;;a35_w7@1\n", ['attribute_formcalc']);
+Zend_Registry::set('User', ['id' => 12, 'clientid' => 7]);
+exchangeRefused("sku;set;title;value;attrkey;sourcedataset\nP1-A;Technik;Kälteleistung;14;power;ds-a@1\n", ['attribute_source_forbidden']);
+checkImport(exchangeImport("sku;set;title;value;attrkey;condition\nP1-A;Technik;Kälteleistung;14;power;a35_w7@1\n", 'replace')['result']['created'] === 1 && (int)$powerRow()['conditionid'] === 70, 'P3 condition needs the right to see technical data');
+Zend_Registry::set('User', ['id' => 11, 'clientid' => 7]);
+// A condition, data set or binding an import names cannot be removed or withdrawn before the import ends (R-a).
+$other = importAdapter($socket);
+$other->query('SET SESSION innodb_lock_wait_timeout = 1');
+$blocked = static function(string $sql) use ($other): bool {
+	try { $other->query($sql); return false; } catch(Zend_Db_Exception $e) { return str_contains($e->getMessage(), 'Lock wait timeout'); }
+};
+$locks = Items_Service_CsvImport::transaction($adapter, 7, ['itematr', 'itematrset'], static function() use ($model, $blocked): array {
+	$stream = fopen('php://temp', 'w+');
+	fwrite($stream, "sku;set;title;value;attrkey;condition;sourcedataset\nP1-A;Technik;Kälteleistung;14;power;a35_w7@1;ds-a@1\n");
+	rewind($stream);
+	$validation = new Items_Service_ImportValidation();
+	$model->prepareImport(Items_Service_CsvImport::read($stream, ';', '"', ['sku', 'title'], $validation), null, $validation, true, 'replace');
+	return [$blocked('UPDATE itematrcondition SET deleted = 1 WHERE id = 70'), $blocked("UPDATE technicaldataset SET status = 'withdrawn' WHERE id = 80"), $blocked("UPDATE itemtechnicalprofile SET status = 'withdrawn' WHERE id = 90")];
+});
+checkImport($locks === [true, true, true] && $adapter->fetchOne('SELECT deleted FROM itematrcondition WHERE id = 70') === '0', 'P3 references not locked during the import: '.json_encode($locks));
+$other->closeConnection();
+// The export-only columns are known and never written.
+checkImport(Items_Service_WorkbookImport::known('origin', 'attribute') && Items_Service_WorkbookImport::known('reviewstate', 'attribute') && Items_Service_WorkbookImport::known('reviewed', 'attribute')
+	&& Items_Service_WorkbookImport::known('condition', 'attribute') && Items_Service_WorkbookImport::known('sourcedataset', 'attribute') && !Items_Service_WorkbookImport::known('conditionid', 'attribute'), 'P3 columns unknown to the import');
+$before = $powerRow();
+$exportOnly = exchangeImport("sku;set;title;value;attrkey;origin;reviewstate;reviewed\nP1-A;Technik;Kälteleistung;14;power;manual;checked;2026-01-01 00:00\n");
+checkImport($exportOnly['result']['unchanged'] >= 1 && $powerRow() === $before, 'P3 export-only columns were written: '.json_encode([$exportOnly, $powerRow()]));
+foreach(['de_DE', 'en_US'] as $locale) {
+	$texts = require $root.'/languages/'.$locale.'/items/import.php';
+	foreach(['attribute_condition', 'attribute_sourcedataset', 'attribute_source_forbidden', 'attribute_reference_needs_key'] as $reason) checkImport(isset($texts['ITEMS_IMPORT_REASON_'.$reason]), 'P3 reason text missing in '.$locale.': '.$reason);
+}
+Zend_Registry::set('User', $user);
+// The suites that build on this one bring their own tenants and rights.
+foreach(['permission', 'itemtechnicalprofile', 'technicaldataset', 'itematrcondition'] as $table) $adapter->delete($table);
+if($clients) $adapter->delete('client', ['id IN (?)' => $clients]);
 // Keyless rows keep the stored row with their values, also in another order: replacing never swaps stored levels.
 $adapter->insert('item', ['id' => 32, 'catid' => 0, 'sku' => 'P1-C', 'title' => 'P1 C', 'shopid' => 0, 'clientid' => 7]);
 foreach([['A', 'internal'], ['B', null]] as $index => [$value, $level]) $adapter->insert('itematr', ['parentid' => 32, 'itemid' => 32, 'atrsetid' => 0, 'sku' => 'P1-C', 'title' => 'Typ', 'value' => $value, 'visibility' => $level, 'ordering' => $index + 1, 'clientid' => 7]);

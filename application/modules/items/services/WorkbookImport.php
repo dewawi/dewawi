@@ -497,7 +497,8 @@ class Items_Service_WorkbookImport
 			$translation = Items_Service_ProductProfiles::translation($column);
 			return $translation !== null && isset((new Items_Service_ItemText())->languages()[$translation['language']]);
 		}
-		if($type === 'attribute') return in_array($column, array_merge(Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['set', 'setvisibility', 'dewawidiscount']), true);
+		// Origin and check of a value (PE-7a) of the full export are read without effect: no file checks a value.
+		if($type === 'attribute') return in_array($column, array_merge(Items_Model_DbTable_Itematr::IMPORT_FIELDS, Items_Model_DbTable_Itematr::EXPORT_ONLY, ['set', 'setvisibility', 'dewawidiscount']), true);
 		if($type === 'relation') return in_array($column, Items_Service_RelationImport::FIELDS, true);
 		if($type === 'document') return in_array($column, Application_Service_DocumentList::FIELDS, true);
 		if($type === 'supplier') return in_array($column, Items_Service_SupplierImport::FIELDS, true);

@@ -200,6 +200,11 @@ ersten Migration eröffnet.
   Einheitenkatalogs ein (etwa `kW`, `degC`, `m3_h`); eine leere Zelle behält die gespeicherte Einheit. Wird ein
   Attribut zur Zahl, ist die Einheit Pflicht; eine schon gespeicherte Zahl ohne Einheit bleibt mit einem Hinweis
   erhalten. Das Profil *Vollständig* exportiert die Spalte ([docs/product-data/README.md](docs/product-data/README.md)).
+- Produktdaten-Import: Die Spalten `condition` und `sourcedataset` des Blatts *Attribute* lesen Bezugsbedingung und
+  Quelle eines Werts als `Schlüssel@Revision` ein, etwa `a35_w7@1`. Erlaubt sind nur vorhandene Bezugsbedingungen und
+  freigegebene technische Datensätze des Artikels, nur für Merkmale mit Schlüssel und Quellen nur mit dem Recht für
+  technische Daten. Eine leere Zelle behält beide, auch für einen geänderten Wert. Ein Import markiert Werte nie als
+  geprüft ([docs/product-data/README.md](docs/product-data/README.md)).
 - Artikel › Eigenschaften: Ein Merkmal mit Schlüssel kann eine Bezugsbedingung (zum Beispiel Kühlen A35/W7 nach
   EN 14511) und eine technische Quelle angeben; Quellen sind nur mit dem Recht für technische Daten wählbar. Die neue
   Seite *Bezugsbedingungen* legt Bedingungen an, ändert unbenutzte und führt benutzte als neue Revision weiter; die

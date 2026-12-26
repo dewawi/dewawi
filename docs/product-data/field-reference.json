@@ -3350,6 +3350,60 @@
                     "notes": "Code der Einheit, in der eine Zahl gespeichert ist, z. B. kW, degC oder m3_h (Liste der Werte); uom bleibt der angezeigte Text. Leer = unverändert, eine Einheit wird durch den Import nie geleert. Wird ein Attribut zur Zahl (neu oder datatype number), ist die Einheit Pflicht; eine schon gespeicherte Zahl ohne Einheit bleibt mit einem Hinweis erhalten."
                 },
                 {
+                    "name": "condition",
+                    "label": {
+                        "de": "Bezugsbedingung",
+                        "en": "Reference condition"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Schlüssel@Revision der Bezugsbedingung, unter der der Wert gilt, z. B. en12900_r404a@1; nur für Attribute mit Schlüssel (attrkey). Eine unbekannte oder gelöschte Bezugsbedingung wird abgelehnt, nie angelegt. Leer = unverändert, auch für die neue Zeile eines geänderten Werts."
+                },
+                {
+                    "name": "sourcedataset",
+                    "label": {
+                        "de": "Quelle (technischer Datensatz)",
+                        "en": "Source (technical data set)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Schlüssel@Revision des freigegebenen technischen Datensatzes, aus dem der Wert stammt, z. B. bitzer_4fes@2; nur für Attribute mit Schlüssel und nur ein Datensatz, der an den Artikel gebunden ist (technisches Profil oder Datei des Artikels). Nur mit dem Recht, technische Daten zu sehen. Leer = unverändert. Der Import setzt nie den Prüfstatus und keine Dokumentquelle."
+                },
+                {
                     "name": "visibility",
                     "label": {
                         "de": "Sichtbarkeit",
@@ -5363,6 +5417,8 @@
                 "instancekey",
                 "datatype",
                 "unitcode",
+                "condition",
+                "sourcedataset",
                 "visibility",
                 "setvisibility"
             ],
