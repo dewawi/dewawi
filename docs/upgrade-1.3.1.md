@@ -29,8 +29,8 @@ Schritt anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/
 
 ## 1. Voraussetzungen
 
-- Unverändert: PHP 8.2 oder neuer (64 Bit), MariaDB 10.5, 10.6, 10.11 oder 11.4, dazu Composer 2 auf dem Rechner, der
-  die Quellen einspielt.
+- Unverändert: PHP 8.2 oder neuer (64 Bit), MariaDB 10.5, 10.6, 10.11 oder 11.4. Composer 2 braucht nur, wer das
+  Quellcodearchiv statt des Installationspakets einspielt.
 - Datenbankkonto: SELECT, INSERT, UPDATE, DELETE, **CREATE** und **ALTER** auf der DEWAWI-Datenbank. Die Update-Seite
   nennt fehlende Rechte mit Namen.
 - **Terminal**: Die Schritte `006`, `014` und `015` bauen die Tabelle `itematr` (Artikelmerkmale) um, `016` die
@@ -65,14 +65,17 @@ Schritt anlegt, beschreibt der [Migrationskatalog](../install/config/migrations/
 
 ## 3. Dateien aktualisieren
 
-Die Quellen von 1.3.1 entpacken und die Programmdateien ersetzen; eigene `configs/`, `files/` und `media/` behalten,
-die neue `.htaccess` mit hochladen. Danach im Programmverzeichnis
+Das **Installationspaket** `dewawi-1.3.1-<Commit>.zip` entpacken und die Programmdateien ersetzen; eigene `configs/`,
+`files/` und `media/` behalten, die neue `.htaccess` mit hochladen. Das Paket enthält die Laufzeitbibliotheken
+(`vendor/`); Composer ist nicht nötig. Vorher die Prüfsumme mit `SHA256SUMS` vergleichen.
+
+Wer stattdessen das **Quellcodearchiv** des Tags verwendet, führt danach im Programmverzeichnis
 
 ```sh
 composer install --no-dev
 ```
 
-ausführen (ohne `vendor/` startet die Anwendung nicht). **Das Datenbank-Update unmittelbar anschließen**: Bis dahin
+aus (ohne `vendor/` startet die Anwendung nicht). **Das Datenbank-Update unmittelbar anschließen**: Bis dahin
 weist die Anwendung darauf hin, dass ein Datenbank-Update aussteht; es gehen keine Daten verloren.
 
 ## 4. Datenbank-Update

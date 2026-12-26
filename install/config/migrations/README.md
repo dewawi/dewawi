@@ -243,8 +243,10 @@ page. It contains:
   period (`validfrom`, `validuntil`) and a note. One row per tenant, item, related item and type; a
   removed relation keeps its row with `deleted` = 1. It changes no data and usually runs on the update page.
 
-The 1.3.0 → 1.3.1 transition is in development (no snapshot or bundle before its release). It
-contains:
+The 1.3.0 → 1.3.1 transition of release 1.3.1: its tag carries the snapshot reference, and the
+consolidated update `update-1.3.0-1.3.1.sql` was published with it
+([release notes](../../../docs/release-1.3.1.md)). Because `006`, `014`, `015` and `016` rebuild `itematr`,
+`item` and `category`, a plan with them runs through the terminal command. It contains:
 
 - `001` adds `item.generation`, the generation of an item as entered text (NULL for every existing
   item), and creates the empty table `itemalias` for former or other designations of an item of one

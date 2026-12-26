@@ -1,10 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.3.1 – 26.12.2026
 
-Entwicklung für **1.3.1** auf der gemeinsamen Linie: Fehlerbehebungen, Optimierungen, Verbesserungen und
-neue Funktionen seit 1.3.0. Noch nicht veröffentlicht; der Migrationsübergang `1.3.0-1.3.1` ist mit seiner
-ersten Migration eröffnet.
+Release der gemeinsamen Entwicklungslinie (Tag `1.3.1`): Fehlerbehebungen, Sicherheitskorrekturen,
+Verbesserungen und neue Funktionen seit 1.3.0, vor allem die integrierte Produktdatenverwaltung: Austausch von
+Produktdaten, technische Merkmale mit Einheiten, Bezugsbedingungen und Vorlagen, Preise und Einkauf sowie
+Produkttexte in weiteren Sprachen. Sechzehn SQL-Migrationen `1.3.0-1.3.1/001`–`016` legen neue Tabellen und
+leere oder vorbelegte Spalten an; bestehende Daten ändern sie nicht. Erstmals mit Installationspaket
+(`dewawi-1.3.1-<Commit>.zip`, ohne Composer installierbar), dazu das Quellcodearchiv des Tags und das
+konsolidierte Update `update-1.3.0-1.3.1.sql`; die Quellen tragen die Versionsangabe 1.3.1 und die
+Snapshot-Referenz. Upgrade Schritt für Schritt: [docs/upgrade-1.3.1.md](docs/upgrade-1.3.1.md);
+Release-Notizen: [docs/release-1.3.1.md](docs/release-1.3.1.md).
 
 ### Neue Funktionen
 
@@ -409,7 +415,7 @@ ersten Migration eröffnet.
 - Technische Merkmale: Der Server speichert Schlüssel, Datentyp und Sichtbarkeit eines Merkmals und die Sichtbarkeit
   einer Gruppe mit Bearbeitungsrecht und Sperre des Artikels; ein vergebener Schlüssel bleibt fest, eine Zahl wird
   erst bei eindeutiger Schreibweise übernommen, und je Ausgabe ist ablesbar, ob und warum ein Merkmal erscheint.
-  Die Oberfläche dazu folgt. <!-- intern -->
+  Die Oberfläche beschreibt der Eintrag *Artikel > Eigenschaften* zu Gruppen und Sichtbarkeit. <!-- intern -->
 - Artikel › Sammelbearbeitung: Einkaufs- und Verkaufsfreigabe lassen sich für die Auswahl oder alle Treffer auf einmal
   erlauben oder sperren, mit Vorschau wie die übrigen Felder. Varianten behalten ihre eigene Freigabe.
 - Technische Auslegung: Verdichtermodell, Verdichteranzahl, Kältekreisläufe, Kältemittel und das Auslegungsverfahren
@@ -428,14 +434,14 @@ ersten Migration eröffnet.
   unverändert; bei einem ausgelaufenen oder archivierten Artikel bittet der Hinweis um Prüfung.
 - Technische Merkmale: Ein Zahlenmerkmal kann seine Einheit aus einem festen Einheitenkatalog tragen (zum Beispiel
   kW, °C oder m³/h). Umgerechnet wird nur innerhalb derselben Größe; °C und K sowie Schallpegel nie. Die bisherige
-  Einheit als Anzeigetext bleibt unverändert. Die Oberfläche dazu folgt. <!-- intern -->
+  Einheit als Anzeigetext bleibt unverändert. Die Oberfläche beschreibt der Eintrag *Artikel > Eigenschaften* zum Einheitenkatalog. <!-- intern -->
 - Artikel › Lieferanten: Lieferantenzeilen und Konditionen lassen sich mit *Bearbeiten* direkt ändern, statt sie zu
   entfernen und neu anzulegen. Es gelten dieselben Prüfungen und Rechte wie beim Hinzufügen; die Änderung einer Kondition
   wirkt auf alle Artikel, für die sie gilt.
 - Technische Merkmale: Ein Wert kann seine Bezugsbedingung nennen (zum Beispiel Leistungspunkt A35/W7, Klima der
   saisonalen Effizienz, Schallmessung oder elektrischer Anschluss) und den freigegebenen technischen Datensatz, aus dem
   er stammt. Bezugsbedingungen werden je Mandant mit Revisionen gepflegt; eine verwendete Revision bleibt unverändert.
-  Die Oberfläche dazu folgt. <!-- intern -->
+  Die Oberfläche beschreiben die Einträge *Artikel > Eigenschaften* zur Bezugsbedingung und die Seite *Bezugsbedingungen*. <!-- intern -->
 - Technische Merkmale: Jeder Wert kennt seine Herkunft (manuell, Import, KI, Unterlage, Datensatz) und seinen
   Prüfstand. Als geprüft markiert ihn nur eine Person mit Bearbeitungsrecht; die Prüfung gilt nur, solange der Wert
   unverändert ist, und zeigt danach „geändert seit Prüfung“. Importe und Kopien prüfen nie, ein Import macht aus einem
@@ -443,7 +449,7 @@ ersten Migration eröffnet.
 - Technische Merkmale: Eine technische Produktgruppe kann eine Merkmalsvorlage tragen, die festlegt, welche Merkmale
   ihre Artikel haben sollen (Schlüssel, Datentyp, Einheit, Auswahlwerte, Sichtbarkeit, Filter und Vergleich im Shop,
   verlangte Bezugsbedingung). Der Artikel zeigt fehlende und abweichende Merkmale und legt einen Wert aus der Vorlage
-  erst mit einem eingetragenen Wert an; die Vorlage ändert keinen gespeicherten Wert. Die Oberfläche dazu folgt.
+  erst mit einem eingetragenen Wert an; die Vorlage ändert keinen gespeicherten Wert. Die Oberfläche beschreiben die Einträge zur *Technischen Produktgruppe* und zur Seite *Vorlage*.
   <!-- intern -->
 
 ### Fehlerbehebungen
@@ -555,6 +561,137 @@ Sechzehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrat
   Update-Seite zeigt den Terminalbefehl, vorher eine Datenbanksicherung anlegen. Die Dauer wächst mit der Zahl der
   Artikel (etwa 15 s je Million Artikel auf einem Testserver); Lesezugriffe laufen weiter, Schreibzugriffe auf Artikel
   und Kategorien warten so lange.
+
+### Upgrade-Hinweise
+
+- Vor dem Update `docs/upgrade-1.3.1.md` lesen. Eine Sicherung ist Pflicht. Die Schritte 006, 014, 015 und 016
+  laufen im Terminal, weil sie die Tabellen `itematr`, `item` und `category` umbauen. Sie brauchen freien
+  Speicherplatz in der Größe dieser Tabellen; die Update-Seite zeigt den Befehl. Die übrigen Schritte laufen in der
+  Regel über die Update-Seite.
+- Benutzerrechte: *Einkaufspreise (EK und Marge)* ist ein eigenes Recht. Bestehende Benutzer behalten ihre bisherige
+  Ansicht, bis das Recht erstmals gesetzt wird; neue Benutzer erhalten es nicht. Nach dem Update das Recht für die
+  Benutzer setzen, die Einkaufspreise sehen oder bearbeiten sollen.
+- Posteingang: Die automatische Vorbereitung von Antworten ist für jedes Unternehmen und Postfach aus, bis sie
+  eingeschaltet wird; eine Antwort wird nie automatisch gesendet.
+- Produktdaten-Import: Herstellerpreislisten über die Seite *Herstellerpreisliste* einlesen, nicht über `price` oder
+  `cost` im Artikelblatt.
+- Datenbank-Export (SQL): Berechnete Spalten stehen nicht mehr in den `INSERT`-Anweisungen; ältere Exporte bleiben
+  einspielbar. <!-- betrieb -->
+
+### Bekannte Einschränkungen
+
+- Es gelten die Einschränkungen von 1.3.0 und früher (siehe unten), soweit oben nicht behoben.
+- Shop-Filter und Produktvergleich: Werte mit einer Bezugsbedingung (etwa Schalldruck in 1 m) werden noch nicht
+  gefiltert oder verglichen, sondern als *nicht vergleichbar* gezeigt; Vorlagenzeilen, die eine Bedingung verlangen,
+  fehlen dort. Bezugsbedingungen sind noch nicht öffentlich (nur Artikel- und Produktdaten-Export, nicht Website,
+  Shop, Feeds, JSON-LD); das ist für eine spätere Version vorgesehen.
+- Shop-Kategorieseiten mit Filtervorlage laden bei sehr vielen öffentlichen Artikeln (etwa 10.000) langsamer als
+  ohne Vorlage.
+- Shop-Filter und Produktvergleich erscheinen nur, wo die Vorlage der technischen Gruppe Merkmale als filterbar oder
+  vergleichbar markiert. Ohne Vorlage oder ohne markierte Merkmale bleibt die Kategorieseite unverändert.
+- Mehrsprachige Shops: Es gibt noch keine hreflang-Angaben, die Merkmalsbezeichnungen in Filter und Vergleich kommen
+  einsprachig aus der Vorlage, und Artikel lassen sich nicht je Sprache aus dem Feed ausschließen.
+- Technische Produktgruppe: Sie wird am einzelnen Artikel und im Produktdaten-Import (über die Pfadspalte, nie über
+  die ID) gesetzt; in der Sammelbearbeitung gibt es sie noch nicht.
+- Merkmale, Einheiten und Vorlagen:
+  - Migration 016 legt keine Vorlage an und ordnet keine technische Produktgruppe zu; jeder Mandant richtet Gruppen
+    und Vorlagen selbst ein (Oberfläche oder Import).
+  - Vorhandene Zahlenmerkmale erhalten aus ihrem alten Anzeigetext keine Einheit; bis eine Einheit gesetzt ist,
+    gelten sie als nicht vergleichbar und zeigen einen Hinweis.
+  - Der Einheitenkatalog ist fest: keine eigenen Einheiten; °C/K und Schallpegel werden nie umgerechnet.
+  - Eine verwendete Bezugsbedingung lässt sich nicht ändern, nur als neue Revision weiterführen. Die Werte behalten
+    die alte Revision, bis man sie nach einer Vorschau umstellt; das geht für höchstens 500 Werte auf einmal,
+    darüber nur über den Produktdaten-Import (Spalte `condition`).
+  - Eine geänderte Merkmalsvorlage ändert keine bestehenden Artikel; fehlende Merkmale zeigt der Artikel nur an,
+    übernommen werden sie erst mit einer Eingabe.
+  - Importierte und kopierte Werte sowie KI-Vorschläge gelten nie als geprüft; ändert sich bei einem geprüften Wert
+    später der Wert, die Einheit, die Bezugsbedingung oder die Quelle, zeigt DEWAWI ihn als „Seit Prüfung geändert“.
+- Artikel und Lager:
+  - „Unter Mindestbestand“ ist nur ein Listenfilter; es gibt keine Benachrichtigung und keinen Bestellvorschlag.
+  - Serien- und Chargennummern werden noch nicht unterstützt.
+  - Lieferantenkonditionen (Rabatt oder Nettopreis) werden gespeichert, importiert und exportiert, in
+    Einkaufsbelegen aber nicht automatisch angewendet.
+  - Ein bestätigter Nachfolger oder Ersatz erscheint als Hinweis in der Artikelauswahl; DEWAWI tauscht den gewählten
+    Artikel nicht automatisch aus.
+  - Technische Produktgruppen haben keine Hierarchie; die Vorlage erreicht man über den Reiter Eigenschaften des
+    Artikels.
+  - Modellvarianten werden noch nicht getrennt geführt.
+- Merkmalsvorlagen: Arbeitslisten zur Datenqualität und ein Prüffilter „fehlt laut Vorlage“ in der Artikelliste sind
+  für eine spätere Version vorgesehen.
+- Produktdatenaustausch (Import/Export):
+  - Downloads im Austausch nur mit Datei, Titel und Reihenfolge; Art, Sprache, Revision und Gültigkeit werden im
+    Reiter Downloads gepflegt; im Austausch sind sie für eine spätere Version vorgesehen.
+  - Die Importvorschau weist noch nicht auf Abweichungen von der Merkmalsvorlage hin; in 1.3.1 zeigt das nur die
+    Artikelseite.
+  - Merkmalsvorlagen sind im Austausch nur lesbar; gepflegt werden sie in DEWAWI.
+  - Technische Gruppen ordnet der Import nur zu, wenn sie schon vorhanden sind (über ihren Pfad); er legt keine an.
+    Eine leere Zelle behält die bisherige Gruppe.
+  - Bezugsbedingungen und Quelldatensätze nur als vorhandene Schlüssel mit Revision; der Import legt keine an.
+  - Auswahlwerte stehen als Code, nicht als Anzeigetext.
+  - Nicht im Austausch: Staffelpreise, Varianten als eigene Felder, historische Nummern und Medien als eigene Liste.
+  - Sehr große Produktdatenmappen lassen sich nicht in einem Schritt einlesen: Bei 256 MB PHP-Speicher braucht eine
+    Excel-Mappe mit rund 180 000 Zellen (gemessen: 535 Artikel mit 6806 Merkmalen) beim Einlesen rund 180 MB,
+    deutlich größere Mappen erreichen die Speichergrenze. DEWAWI meldet dann, dass die Arbeitsmappe die zulässige
+    Größe überschreitet, und ändert keine Daten. Dann hilft das CSV-ZIP, das weniger Speicher braucht, oder Export
+    und Import in Teilen über die Auswahl oder einen Filter der Artikelliste, etwa je Kategorie.
+- Bilder und Downloads:
+  - Bilder haben kein eigenes Feld für den Alternativtext. Der Shop nutzt den Bildtitel oder, wenn er fehlt, den
+    Artikeltitel, und zwar nicht mehrsprachig.
+  - Bildbeschreibung und Linkziel sind nicht importierbar. Sind in einer Zeile alle Zellen für Bild-URLs leer, leert
+    der Import die Bildliste des Artikels.
+  - Der Import legt nie Dateien oder Bibliotheksdokumente an und löscht keine. Er verknüpft nur vorhandene Dokumente
+    über Nummer und Version; als öffentlicher Download erscheinen sie nur, wenn „Als Download veröffentlichen“
+    gesetzt ist.
+  - Ohne Angabe einer Version nehmen der Reiter Unterlagen und der Import die höchste lesbare, nicht zurückgezogene
+    Version, unabhängig von ihrer Gültigkeit; eine veraltete Version wird nur als Hinweis gezeigt.
+  - Medien des älteren Typs „Datei“ werden nicht öffentlich verlinkt. Der Produkt-Feed enthält nur Bilder.
+- Produktdaten-Export:
+  - Das Technik-Profil nennt Bezugsbedingungen als Schlüssel@Revision ohne Klartext; das KI-Profil enthält keine
+    Bezugsbedingung. Auswahlmerkmale erscheinen in KI und Technik nur als gespeicherter Code ohne
+    Website-Bezeichnung; öffentliche Bedingungstexte und Bezeichnungen sind für eine spätere Version vorgesehen.
+  - JSON Lines enthalten keine Merkmalsvorlagen; die technische Produktgruppe steht dort je Artikel.
+  - Ist der Name eines Herstellers, einer Kategorie oder einer anderen Referenz mehrdeutig, schreibt der Export für
+    alle Artikel die gespeicherte ID statt des Namens, auch im KI-Profil.
+  - Eine entfernte, umtypisierte oder nicht eindeutig benannte technische Produktgruppe erscheint leer, ihre Vorlage
+    fehlt.
+  - Übersetzte Websitetexte erscheinen nur für Sprachen mit Website; Texte, die nur für eine einzelne Website
+    gelten, werden nicht exportiert.
+  - Ohne die jeweiligen Rechte fehlen Lieferanten, Konditionen, Einkaufsdaten, Produktionspartner und
+    Quelldatensätze vollständig, ohne Hinweis in der Datei.
+- Preise und Einkauf:
+  - Lieferantenpreise gelten je Einheit des Artikels; hat die Position eine andere Einheit, gilt der allgemeine
+    Einkaufspreis mit Hinweis. Eine eigene Einheit je Lieferantenzeile gibt es nicht.
+  - Der Lieferantenpreis wird nur beim Neuaufnehmen eines Artikels in eine Anfrage an Lieferanten oder Bestellung
+    eingesetzt; Kopien, Umwandlungen, Importe und spätere Änderungen von Menge, Datum oder Lieferant ändern den
+    Preis nicht.
+  - Bei mehreren Preisen eines Lieferanten zählt die beim Aufnehmen (Menge 1) erreichte Mindestmenge; eine spätere
+    Mengenänderung wechselt die Staffel nicht.
+  - Preise werden nie zwischen Währungen umgerechnet; ein Lieferantenpreis in einer anderen Währung als der Beleg
+    bleibt ungenutzt.
+  - Gutschriften: Die Rechnung erhält kein Kennzeichen „gutgeschrieben“, es gibt keine Restmengen je Rechnung, und
+    Gutschriften buchen keinen Lagerbestand.
+  - Lieferantenpreise und Lieferantenkonditionen gelten nur im eigenen Mandanten; ein übergeordneter Mandant vererbt
+    sie nicht.
+- E-Mail:
+  - „Alle (alle Seiten)“ unter Aufräumen verschiebt auch Listen- und Benachrichtigungsmails mit Geschäftsbezug, die
+    die KI als Sonstiges ohne nötige Antwort und ohne Frist eingeordnet hat. Sie stehen auch nicht unter „Was ist
+    offen?“. „Rückgängig machen“ holt sie zurück. Das ist wie in 1.3.0; eine Abhilfe ist für eine spätere Version
+    vorgesehen.
+  - „Alle (alle Seiten)“ wählt auch Nachrichten auf Seiten, die nicht geöffnet sind; Zweifelsfälle bleiben immer
+    draußen.
+  - Werbung mit einer KI-Frist oder einem unklaren Feld erscheint zugleich unter Aufräumen > Zu prüfen und unter
+    „Was ist offen?“.
+  - Ein KI-Ergebnis „dringend“ oder „Antwort nötig“, das erst zwischen Klick und Ausführung eines Verschiebens
+    entsteht, hält die Nachricht nicht zurück.
+  - Automatisch geprüft werden nur neue Nachrichten im Posteingang von Postfächern mit automatischer KI-Prüfung.
+    Beim ersten Abruf, ältere und hineinverschobene Nachrichten werden nur nach Kopfzeilen eingeordnet.
+  - Für Meldungen von Plattformen und Dateiübertragungsdiensten hat die KI-Anweisung noch keine eigene Regel; ihre
+    Einordnung kann schwanken.
+  - Automatisch vorbereitete Antworten gibt es nur für die zuständige Person; nicht übernommene Nachrichten
+    gemeinsamer Postfächer bekommen keinen Vorschlag ohne Klick.
+- Auf dem Smartphone nimmt die Werkzeugleiste der Artikelliste mehrere Zeilen ein, bevor die Liste beginnt.
+- Release-Prüfung auf GitHub: Der Workflow baut und prüft nur und legt keine Releases an; das Release legt der
+  Maintainer von Hand an. <!-- intern -->
 
 ## 1.3.0 – 25.12.2026
 

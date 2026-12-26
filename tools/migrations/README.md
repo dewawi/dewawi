@@ -334,7 +334,7 @@ cannot maintain reliable history. Distribute individual migrations and registry
 with the bundle; the bundle is not a standalone replacement for the catalog.
 Release 1.1.9 published `update-1.1.8-1.1.9.sql` (migrations 001–007), release 1.2.0
 `update-1.1.9-1.2.0.sql` (migrations 001–038) and release 1.3.0 `update-1.2.2-1.3.0.sql`
-(migrations 001–004), each with its SHA-256 checksum; all are immutable. A bundle for a later transition is generated only in that release's approved task.
+(migrations 001–004) and release 1.3.1 `update-1.3.0-1.3.1.sql` (migrations 001–016), each with its SHA-256 checksum; all are immutable. A bundle for a later transition is generated only in that release's approved task.
 
 ## Fresh installations and future releases
 
@@ -372,16 +372,19 @@ published 1.1.7 → 1.1.8 path plus 001–007 with a fresh install (excluding th
 table); the snapshot reference equals that fresh schema exactly.
 
 The published `snapshots/1.1.9.json`, `snapshots/1.2.0.json`, `snapshots/1.2.1.json`,
-`snapshots/1.2.2.json` and `snapshots/1.3.0.json` are immutable. The transition `1.2.0` → `1.2.1`
+`snapshots/1.2.2.json`, `snapshots/1.3.0.json` and `snapshots/1.3.1.json` are immutable. The transition `1.2.0` → `1.2.1`
 was released with 1.2.1 (migration 001 only); its snapshot reference was added after the tag,
 generated from the tag's unchanged sources ([release notes](../../docs/release-1.2.1.md)). The
 transition `1.2.1` → `1.2.2` was released with 1.2.2 (migrations 001–004), whose tag carries its
 snapshot reference and label ([release notes](../../docs/release-1.2.2.md)). The transition
 `1.2.2` → `1.3.0` was released with 1.3.0 (migrations 001–004); its tag carries the snapshot
 reference and label, and the consolidated update `update-1.2.2-1.3.0.sql` was published with it
-([release notes](../../docs/release-1.3.0.md)). The open development transition `1.3.0` →
-`1.3.1` starts with migration 001 (`001-item-aliases.sql`); further migrations are appended in the
-order of the reservation list, never as empty or placeholder steps. The release snapshot of a transition is
+([release notes](../../docs/release-1.3.0.md)). The transition `1.3.0` →
+`1.3.1` was released with 1.3.1 (migrations 001–016); its tag carries the snapshot reference and
+label, and the consolidated update `update-1.3.0-1.3.1.sql` was published with it
+([release notes](../../docs/release-1.3.1.md)). The next transition starts from `1.3.1` with its own
+migration 001 once a migration is needed; further migrations are appended in the order of the
+reservation list, never as empty or placeholder steps. The release snapshot of a transition is
 generated in the approved release task; installations of the previous release then plan only the
 new migrations.
 
