@@ -152,7 +152,7 @@ function toolbarPage(string $locale, string $module, string $action = 'index', s
 	}
 	if ($module === 'statistics') {
 		$view->addScriptPath($root . '/application/modules/statistics/views/scripts');
-		$pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK1cAAAAASUVORK5CYII=';
+		$pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
 		$view->assign([
 			'customerList' => [], 'yearlySummaryTable' => $list, 'yearlyTables' => [],
 			'yearlyTurnover' => [], 'monthlyTurnover' => [], 'categoryRows' => [],
