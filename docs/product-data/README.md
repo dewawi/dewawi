@@ -440,8 +440,8 @@ Felder unter `excluded` (Mandant, Audit, Sperre, Löschung); `id` ist nur Prüfs
 (eBay-/Amazon-Texte, `shoptitle`, `video`) stehen als `supported: false` in der Referenz, aber in keiner Vorlage.
 Reine Exportspalten ohne gespeicherte Spalte des Blatts (der aktuelle Listenpreis) stehen getrennt unter `export_only`.
 Der Abschnitt `pricelist` beschreibt die Datei der Herstellerpreisliste mit den Angaben der Seite, `outside` die Daten
-der Artikel, die bewusst nicht ausgetauscht werden, mit dem Ort ihrer Pflege, `read_only` das nur lesbare Blatt
-*Merkmalsvorlagen* des vollständigen Exports.
+der Artikel, die bewusst nicht ausgetauscht werden, mit dem Ort ihrer Pflege, `read_only` die nur lesbaren Blätter
+*Merkmalsvorlagen* des vollständigen Exports sowie *Lücken* und *Hinweise* des Exports *KI*.
 
 Vorlagen (CSV mit `;`, UTF-8; Excel mit den Blättern Artikel, Attribute, Optionen, Beziehungen und Hilfe):
 
@@ -540,6 +540,14 @@ nach ihrem Artikel, in einem der Profile von `Items_Service_ProductProfiles`:
 Im Profil *Vollständig* enthalten Arbeitsmappe und CSV-Archiv zuletzt das nur lesbare Blatt *Merkmalsvorlagen*
 (`templates.csv`, im Manifest unter `readonly`) mit den Vorlagen der technischen Produktgruppen der exportierten Artikel;
 jeder Import überspringt es mit einem Hinweis ([Feldreferenz](field-reference.md#merkmalsvorlagen-templates-nur-lesbar)).
+
+Im Profil *KI* nennt das nur lesbare Blatt *Lücken* (`gaps.csv`, in JSON Lines je Artikel unter `gaps`) je Artikel die
+öffentlichen Merkmale der Vorlage seiner technischen Produktgruppe, für die er noch keinen Wert hat, mit Datentyp,
+Einheit und den erlaubten Codes einer Auswahl; interne Merkmale und die Namen von Gruppen und Vorlagen stehen nicht
+darin. Ein Wert wird im Blatt *Attribute* ergänzt, das Blatt selbst liest kein Import
+([Feldreferenz](field-reference.md#lücken-gaps-nur-lesbar)). Das ebenfalls nur lesbare Blatt *Hinweise* (`hints.csv`,
+nicht in JSON Lines) erklärt zuerst das Bearbeiten der Datei und dann jede Spalte der Datenblätter mit Bezeichnung und
+Hinweis in der Sprache des Benutzers ([Feldreferenz](field-reference.md#hinweise-hints-nur-lesbar)).
 
 Die Artikelliste exportiert mit *Exportieren* die ausgewählten Artikel oder alle Treffer ihres Filters
 (`Items_Service_ItemSelection`), jeweils mit ihren Varianten, in denselben Profilen und Formaten. Eine Auswahl über

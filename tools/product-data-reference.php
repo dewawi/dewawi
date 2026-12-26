@@ -234,10 +234,15 @@ foreach($notes['outside'] as $name => $entry) {
 	$reference['outside'][] = ['name' => $name, 'title' => $entry['title'], 'maintained' => $entry['maintained'], 'export' => in_array($table, DEEC_Export_Database::TABLES, true) ? 'database' : 'none', 'notes' => $entry['notes']];
 }
 
-// Read-only sheets of the full export (Items_Service_ProductArchive::READ_ONLY): the attribute templates of the technical
-// groups, one row per template line; every import skips the sheet with a notice. Columns from Items_Service_ProductProfiles.
-$readOnlyNotes = $notes['read_only']['templates'];
-$templateField = static function(string $name) use ($tables, $readOnlyNotes): array {
+// Read-only sheets of the export (Items_Service_ProductArchive::READ_ONLY): the attribute templates of the technical groups
+// in the full export, one row per template line, and in the AI export the missing public attributes of each item and the
+// hints on every column; every import skips them with a notice. Columns from Items_Service_ProductProfiles; labels and
+// notes of the templates sheet also serve the columns of the same name on the gaps sheet.
+$readOnlyField = static function(string $sheet, string $name) use ($tables, $notes): array {
+	$own = $notes['read_only'][$sheet];
+	$templates = $notes['read_only']['templates'];
+	if($name === 'sku') return ['name' => $name, 'label' => $own['labels'][$name], 'type' => 'text', 'length' => $tables['item']['sku']['length'], 'values' => null, 'reference' => 'item.sku', 'notes' => $own['notes'][$name] ?? null];
+	if($sheet === 'hints') return ['name' => $name, 'label' => $own['labels'][$name], 'type' => 'text', 'length' => null, 'values' => null, 'reference' => null, 'notes' => $own['notes'][$name] ?? null];
 	$column = $tables['itematrtemplateline'][['choices' => 'allowed_json', 'technicalgroup' => ''][$name] ?? $name] ?? null;
 	$type = $column && $column['sql'] === 'tinyint' && $column['length'] === 1 ? 'boolean' : 'text';
 	$values = match($name) {
@@ -247,11 +252,15 @@ $templateField = static function(string $name) use ($tables, $readOnlyNotes): ar
 		'conditionkind' => array_keys(Items_Service_AttributeConditionKinds::KINDS),
 		default => $type === 'boolean' ? ['0', '1'] : null,
 	};
-	return ['name' => $name, 'label' => $readOnlyNotes['labels'][$name], 'type' => $type, 'length' => $type === 'text' && $column ? $column['length'] : null, 'values' => $values,
-		'reference' => $name === 'technicalgroup' ? 'category.title (Pfad)' : null, 'notes' => $readOnlyNotes['notes'][$name] ?? null];
+	return ['name' => $name, 'label' => $own['labels'][$name] ?? $templates['labels'][$name], 'type' => $type, 'length' => $type === 'text' && $column ? $column['length'] : null, 'values' => $values,
+		'reference' => $name === 'technicalgroup' ? 'category.title (Pfad)' : null, 'notes' => $own['notes'][$name] ?? $templates['notes'][$name] ?? null];
 };
-$reference['read_only'] = ['templates' => ['title' => ['de' => Items_Service_ProductArchive::READ_ONLY['templates'], 'en' => $readOnlyNotes['title']['en']], 'table' => 'itematrtemplateline',
-	'profiles' => ['full'], 'csv' => 'templates.csv', 'import' => false, 'fields' => array_map($templateField, Items_Service_ProductProfiles::TEMPLATE_COLUMNS), 'rules' => $readOnlyNotes['rules']]];
+$readOnlySheets = ['templates' => [['full'], null, Items_Service_ProductProfiles::TEMPLATE_COLUMNS], 'gaps' => [['ai'], 'gaps', Items_Service_ProductProfiles::GAP_COLUMNS], 'hints' => [['ai'], null, Items_Service_ProductProfiles::HINT_COLUMNS]];
+if(array_keys($readOnlySheets) !== array_keys(Items_Service_ProductArchive::READ_ONLY)) throw new RuntimeException('Read-only sheets without a description: '.implode(', ', array_keys(Items_Service_ProductArchive::READ_ONLY)));
+foreach($readOnlySheets as $sheet => [$profiles, $jsonl, $columns]) {
+	$reference['read_only'][$sheet] = ['title' => ['de' => Items_Service_ProductArchive::READ_ONLY[$sheet], 'en' => $notes['read_only'][$sheet]['title']['en']], 'table' => $sheet === 'hints' ? null : 'itematrtemplateline',
+		'profiles' => $profiles, 'csv' => $sheet.'.csv', 'jsonl' => $jsonl, 'import' => false, 'fields' => array_map(static fn($name) => $readOnlyField($sheet, $name), $columns), 'rules' => $notes['read_only'][$sheet]['rules']];
+}
 
 // Template columns: the hand-picked common columns, in the order of the reference. Each must be a supported import field.
 $templateColumns = static function(string $sheet) use ($reference, $notes): array {
@@ -324,10 +333,11 @@ foreach($pricelist['fields'] as $entry) $md .= '| `'.$entry['name'].'` | '.$text
 	.' | '.$text($entry['reference'] ? '→ '.$entry['reference'] : '').' | '.$emptyText[$entry['empty']].' | '.$text($entry['example'] ?? '').' | '.$text($entry['notes'] ?? '')." |\n";
 $md .= "\n## Nicht im Produktdatenaustausch\n\nDiese Daten der Artikel gehören bewusst zu keinem Blatt und keinem Exportprofil; sie werden an der genannten Stelle gepflegt.\n\n| Struktur | Inhalt | Gepflegt | Export | Hinweis |\n|---|---|---|---|---|\n";
 foreach($reference['outside'] as $entry) $md .= '| `'.$entry['name'].'` | '.$text($entry['title']['de']).' | '.$text($entry['maintained']['de']).' | '.['database' => 'DB-Export', 'none' => '–'][$entry['export']].' | '.$text($entry['notes']['de'])." |\n";
-$templateSheet = $reference['read_only']['templates'];
-$md .= "\n## ".$templateSheet['title']['de']." (`templates`, nur lesbar)\n\n".implode(' ', $templateSheet['rules']['de'])."\n\n| Feld | Bezeichnung | Typ | Werte / Referenz | Hinweis |\n|---|---|---|---|---|\n";
-foreach($templateSheet['fields'] as $entry) $md .= '| `'.$entry['name'].'` | '.$text($entry['label']['de']).' | '.$entry['type'].($entry['length'] ? ' ('.$entry['length'].')' : '')
-	.' | '.$text($entry['values'] ? implode(', ', array_map(static fn($value) => '`'.$value.'`', $entry['values'])) : ($entry['reference'] ? '→ '.$entry['reference'] : '')).' | '.$text($entry['notes']['de'] ?? '')." |\n";
+foreach($reference['read_only'] as $sheet => $readOnlySheet) {
+	$md .= "\n## ".$readOnlySheet['title']['de']." (`".$sheet."`, nur lesbar)\n\n".implode(' ', $readOnlySheet['rules']['de'])."\n\n| Feld | Bezeichnung | Typ | Werte / Referenz | Hinweis |\n|---|---|---|---|---|\n";
+	foreach($readOnlySheet['fields'] as $entry) $md .= '| `'.$entry['name'].'` | '.$text($entry['label']['de']).' | '.$entry['type'].($entry['length'] ? ' ('.$entry['length'].')' : '')
+		.' | '.$text($entry['values'] ? implode(', ', array_map(static fn($value) => '`'.$value.'`', $entry['values'])) : ($entry['reference'] ? '→ '.$entry['reference'] : '')).' | '.$text($entry['notes']['de'] ?? '')." |\n";
+}
 $files['field-reference.md'] = $md;
 
 // Templates: header-only CSV files, the synthetic examples as CSV and one workbook with all sheets and a help sheet.

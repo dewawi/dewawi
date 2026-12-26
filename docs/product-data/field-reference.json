@@ -6271,6 +6271,7 @@
                 "full"
             ],
             "csv": "templates.csv",
+            "jsonl": null,
             "import": false,
             "fields": [
                 {
@@ -6497,6 +6498,250 @@
                     "Only in the full export as Excel workbook or CSV archive, as the last sheet (ZIP: `templates.csv`, listed under `readonly` in the manifest), and only when a technical group of the exported items has a template with attributes; never in JSON Lines.",
                     "One row per attribute of a template, in the order of the templates and their attributes.",
                     "Every import skips the sheet with a notice; a template is maintained at the item under Properties › \"Edit template\"."
+                ]
+            }
+        },
+        "gaps": {
+            "title": {
+                "de": "Lücken",
+                "en": "Gaps"
+            },
+            "table": "itematrtemplateline",
+            "profiles": [
+                "ai"
+            ],
+            "csv": "gaps.csv",
+            "jsonl": "gaps",
+            "import": false,
+            "fields": [
+                {
+                    "name": "sku",
+                    "label": {
+                        "de": "Artikelnummer",
+                        "en": "Item number"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "values": null,
+                    "reference": "item.sku",
+                    "notes": {
+                        "de": "Artikelnummer des Artikels, dem der Wert fehlt.",
+                        "en": "Item number of the item that lacks the value."
+                    }
+                },
+                {
+                    "name": "attrkey",
+                    "label": {
+                        "de": "Merkmalsschlüssel",
+                        "en": "Attribute key"
+                    },
+                    "type": "text",
+                    "length": 64,
+                    "values": null,
+                    "reference": null,
+                    "notes": {
+                        "de": "Schlüssel des fehlenden Merkmals, wie in der Spalte `attrkey` des Blatts *Attribute*.",
+                        "en": "Key of the missing attribute, as in the column `attrkey` of the sheet *Attributes*."
+                    }
+                },
+                {
+                    "name": "settitle",
+                    "label": {
+                        "de": "Merkmalsgruppe",
+                        "en": "Attribute group"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "values": null,
+                    "reference": null,
+                    "notes": {
+                        "de": "Titel der Merkmalsgruppe, keine ID.",
+                        "en": "Title of the attribute group, no ID."
+                    }
+                },
+                {
+                    "name": "title",
+                    "label": {
+                        "de": "Bezeichnung",
+                        "en": "Title"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "values": null,
+                    "reference": null,
+                    "notes": null
+                },
+                {
+                    "name": "datatype",
+                    "label": {
+                        "de": "Datentyp",
+                        "en": "Data type"
+                    },
+                    "type": "text",
+                    "length": 16,
+                    "values": [
+                        "text",
+                        "number",
+                        "boolean",
+                        "enum"
+                    ],
+                    "reference": null,
+                    "notes": null
+                },
+                {
+                    "name": "unitcode",
+                    "label": {
+                        "de": "Einheit",
+                        "en": "Unit"
+                    },
+                    "type": "text",
+                    "length": 32,
+                    "values": [
+                        "count",
+                        "ratio",
+                        "percent",
+                        "W",
+                        "kW",
+                        "kWh",
+                        "degC",
+                        "K",
+                        "Pa",
+                        "kPa",
+                        "bar",
+                        "m3_h",
+                        "l_s",
+                        "l_min",
+                        "kg_h",
+                        "kg_s",
+                        "kg",
+                        "g",
+                        "mm",
+                        "m",
+                        "m2",
+                        "l",
+                        "m3",
+                        "V",
+                        "A",
+                        "Hz",
+                        "rpm",
+                        "dBA"
+                    ],
+                    "reference": null,
+                    "notes": {
+                        "de": "Code des Einheitenkatalogs; leer ohne Einheit.",
+                        "en": "Code of the unit catalogue; empty without a unit."
+                    }
+                },
+                {
+                    "name": "choices",
+                    "label": {
+                        "de": "Auswahlwerte",
+                        "en": "Choices"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "values": null,
+                    "reference": null,
+                    "notes": {
+                        "de": "Codes der erlaubten Werte als JSON-Liste, ohne Bezeichnungen; nur beim Datentyp `enum`, sonst leer.",
+                        "en": "Codes of the allowed values as a JSON list, without labels; only for data type `enum`, otherwise empty."
+                    }
+                }
+            ],
+            "rules": {
+                "de": [
+                    "Nur im Export *KI*: in Arbeitsmappe und CSV-Archiv nach den Datenblättern (ZIP: `gaps.csv`, im Manifest unter `readonly`), in JSON Lines je Artikel unter `gaps`; nur, wenn die Vorlage einer technischen Gruppe der exportierten Artikel öffentliche Merkmale hat.",
+                    "Eine Zeile je öffentlichem Merkmal der Vorlage der technischen Gruppe eines Artikels, für dessen Schlüssel der Artikel keinen Wert hat, in der Reihenfolge der Artikel und der Vorlage. Interne Merkmale und die Namen von Gruppen und Vorlagen stehen nicht darin.",
+                    "Jeder Import überspringt das Blatt mit einem Hinweis; ein fehlender Wert wird im Blatt *Attribute* mit Artikelnummer und `attrkey` ergänzt."
+                ],
+                "en": [
+                    "Only in the *AI* export: in the workbook and the CSV archive after the data sheets (ZIP: `gaps.csv`, listed under `readonly` in the manifest), in JSON Lines per item under `gaps`; only when the template of a technical group of the exported items has public attributes.",
+                    "One row per public attribute of the template of an item's technical group whose key the item has no value for, in the order of the items and the template. Internal attributes and the names of groups and templates are left out.",
+                    "Every import skips the sheet with a notice; a missing value is added on the sheet *Attributes* with the item number and `attrkey`."
+                ]
+            }
+        },
+        "hints": {
+            "title": {
+                "de": "Hinweise",
+                "en": "Hints"
+            },
+            "table": null,
+            "profiles": [
+                "ai"
+            ],
+            "csv": "hints.csv",
+            "jsonl": null,
+            "import": false,
+            "fields": [
+                {
+                    "name": "sheet",
+                    "label": {
+                        "de": "Blatt",
+                        "en": "Sheet"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "values": null,
+                    "reference": null,
+                    "notes": {
+                        "de": "Titel des Blatts (Arbeitsmappe) oder Name der CSV-Datei; leer bei einer Regel.",
+                        "en": "Title of the sheet (workbook) or name of the CSV file; empty for a rule."
+                    }
+                },
+                {
+                    "name": "column",
+                    "label": {
+                        "de": "Spalte",
+                        "en": "Column"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "values": null,
+                    "reference": null,
+                    "notes": {
+                        "de": "Name der Spalte wie in der Kopfzeile; leer bei einer Regel.",
+                        "en": "Name of the column as in the header row; empty for a rule."
+                    }
+                },
+                {
+                    "name": "label",
+                    "label": {
+                        "de": "Bezeichnung",
+                        "en": "Label"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "values": null,
+                    "reference": null,
+                    "notes": null
+                },
+                {
+                    "name": "note",
+                    "label": {
+                        "de": "Hinweis",
+                        "en": "Note"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "values": null,
+                    "reference": null,
+                    "notes": {
+                        "de": "Erklärung der Spalte; leer, wenn es keine gibt.",
+                        "en": "Explanation of the column; empty when there is none."
+                    }
+                }
+            ],
+            "rules": {
+                "de": [
+                    "Nur im Export *KI*, immer in Arbeitsmappe und CSV-Archiv nach den Datenblättern (ZIP: `hints.csv`, im Manifest unter `readonly`); nie in JSON Lines.",
+                    "Zuerst die Regeln zum Bearbeiten der Datei (ohne Blatt und Spalte), dann eine Zeile je Spalte jedes Datenblatts in der Reihenfolge der Datei, mit Bezeichnung und Hinweis in der Sprache des Benutzers (deutsch oder englisch); Spalten wie `image1url` oder `shoptitle:en_US` erhalten den Hinweis ihres Musters.",
+                    "Jeder Import überspringt das Blatt mit einem Hinweis."
+                ],
+                "en": [
+                    "Only in the *AI* export, always in the workbook and the CSV archive after the data sheets (ZIP: `hints.csv`, listed under `readonly` in the manifest); never in JSON Lines.",
+                    "First the rules for editing the file (without sheet and column), then one row per column of every data sheet in the order of the file, with label and note in the user's language (German or English); columns such as `image1url` or `shoptitle:en_US` get the note of their pattern.",
+                    "Every import skips the sheet with a notice."
                 ]
             }
         }

@@ -338,3 +338,28 @@ Nur im Export Vollständig als Excel-Arbeitsmappe oder CSV-Archiv, als letztes B
 | `filterable` | Filterbar | boolean | `0`, `1` |  |
 | `comparable` | Vergleichbar | boolean | `0`, `1` |  |
 | `conditionkind` | Bezugsbedingung | text (40) | `rating_point_air_water`, `rating_point_water_water`, `seasonal_efficiency`, `sound_power`, `sound_pressure`, `electrical_supply` | Art der Bezugsbedingung der Werte; leer ohne. |
+
+## Lücken (`gaps`, nur lesbar)
+
+Nur im Export *KI*: in Arbeitsmappe und CSV-Archiv nach den Datenblättern (ZIP: `gaps.csv`, im Manifest unter `readonly`), in JSON Lines je Artikel unter `gaps`; nur, wenn die Vorlage einer technischen Gruppe der exportierten Artikel öffentliche Merkmale hat. Eine Zeile je öffentlichem Merkmal der Vorlage der technischen Gruppe eines Artikels, für dessen Schlüssel der Artikel keinen Wert hat, in der Reihenfolge der Artikel und der Vorlage. Interne Merkmale und die Namen von Gruppen und Vorlagen stehen nicht darin. Jeder Import überspringt das Blatt mit einem Hinweis; ein fehlender Wert wird im Blatt *Attribute* mit Artikelnummer und `attrkey` ergänzt.
+
+| Feld | Bezeichnung | Typ | Werte / Referenz | Hinweis |
+|---|---|---|---|---|
+| `sku` | Artikelnummer | text (255) | → item.sku | Artikelnummer des Artikels, dem der Wert fehlt. |
+| `attrkey` | Merkmalsschlüssel | text (64) |  | Schlüssel des fehlenden Merkmals, wie in der Spalte `attrkey` des Blatts *Attribute*. |
+| `settitle` | Merkmalsgruppe | text (255) |  | Titel der Merkmalsgruppe, keine ID. |
+| `title` | Bezeichnung | text (255) |  |  |
+| `datatype` | Datentyp | text (16) | `text`, `number`, `boolean`, `enum` |  |
+| `unitcode` | Einheit | text (32) | `count`, `ratio`, `percent`, `W`, `kW`, `kWh`, `degC`, `K`, `Pa`, `kPa`, `bar`, `m3_h`, `l_s`, `l_min`, `kg_h`, `kg_s`, `kg`, `g`, `mm`, `m`, `m2`, `l`, `m3`, `V`, `A`, `Hz`, `rpm`, `dBA` | Code des Einheitenkatalogs; leer ohne Einheit. |
+| `choices` | Auswahlwerte | text |  | Codes der erlaubten Werte als JSON-Liste, ohne Bezeichnungen; nur beim Datentyp `enum`, sonst leer. |
+
+## Hinweise (`hints`, nur lesbar)
+
+Nur im Export *KI*, immer in Arbeitsmappe und CSV-Archiv nach den Datenblättern (ZIP: `hints.csv`, im Manifest unter `readonly`); nie in JSON Lines. Zuerst die Regeln zum Bearbeiten der Datei (ohne Blatt und Spalte), dann eine Zeile je Spalte jedes Datenblatts in der Reihenfolge der Datei, mit Bezeichnung und Hinweis in der Sprache des Benutzers (deutsch oder englisch); Spalten wie `image1url` oder `shoptitle:en_US` erhalten den Hinweis ihres Musters. Jeder Import überspringt das Blatt mit einem Hinweis.
+
+| Feld | Bezeichnung | Typ | Werte / Referenz | Hinweis |
+|---|---|---|---|---|
+| `sheet` | Blatt | text |  | Titel des Blatts (Arbeitsmappe) oder Name der CSV-Datei; leer bei einer Regel. |
+| `column` | Spalte | text |  | Name der Spalte wie in der Kopfzeile; leer bei einer Regel. |
+| `label` | Bezeichnung | text |  |  |
+| `note` | Hinweis | text |  | Erklärung der Spalte; leer, wenn es keine gibt. |

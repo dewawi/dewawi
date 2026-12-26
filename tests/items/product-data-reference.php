@@ -179,6 +179,21 @@ try {
 	referenceCheck(array_column($templateSheet['fields'], 'name') === ['technicalgroup', 'settitle', 'title', 'attrkey', 'datatype', 'unitcode', 'choices', 'visibility', 'multivalue', 'filterable', 'comparable', 'conditionkind'], 'templates sheet columns');
 	foreach($templateSheet['fields'] as $entry) referenceCheck($entry['label']['de'] !== '' && $entry['label']['en'] !== '', 'templates '.$entry['name'].' labels');
 	referenceCheck(str_contains(file_get_contents($source.'/field-reference.md'), '## Merkmalsvorlagen (`templates`, nur lesbar)'), 'templates section in the reference');
+	// The read-only sheets of the AI export: per item the missing public template attributes (also in JSON Lines) and the
+	// hints on every column.
+	referenceCheck(array_keys($reference['read_only']) === ['templates', 'gaps', 'hints'], 'every read-only sheet is described');
+	$gapSheet = $reference['read_only']['gaps'];
+	referenceCheck($gapSheet['title'] === ['de' => 'Lücken', 'en' => 'Gaps'] && $gapSheet['import'] === false && $gapSheet['csv'] === 'gaps.csv' && $gapSheet['jsonl'] === 'gaps' && $gapSheet['profiles'] === ['ai']
+		&& $templateSheet['jsonl'] === null && !isset($reference['sheets']['gaps']) && !isset($profiles['ai']['gaps']), 'gaps sheet read only');
+	referenceCheck(array_column($gapSheet['fields'], 'name') === ['sku', 'attrkey', 'settitle', 'title', 'datatype', 'unitcode', 'choices'], 'gaps sheet columns');
+	foreach($gapSheet['fields'] as $entry) referenceCheck($entry['label']['de'] !== '' && $entry['label']['en'] !== '' && ($entry['notes'] === null || ($entry['notes']['de'] !== '' && $entry['notes']['en'] !== '')), 'gaps '.$entry['name'].' labels and notes');
+	referenceCheck(array_column($gapSheet['fields'], 'reference', 'name')['sku'] === 'item.sku' && array_column($gapSheet['fields'], 'values', 'name')['datatype'] === ['text', 'number', 'boolean', 'enum'], 'gaps sku and data types');
+	referenceCheck(str_contains(file_get_contents($source.'/field-reference.md'), '## Lücken (`gaps`, nur lesbar)'), 'gaps section in the reference');
+	$hintSheet = $reference['read_only']['hints'];
+	referenceCheck($hintSheet['title'] === ['de' => 'Hinweise', 'en' => 'Hints'] && $hintSheet['import'] === false && $hintSheet['csv'] === 'hints.csv' && $hintSheet['jsonl'] === null && $hintSheet['profiles'] === ['ai'] && $hintSheet['table'] === null
+		&& array_column($hintSheet['fields'], 'name') === ['sheet', 'column', 'label', 'note'], 'hints sheet read only with its columns');
+	foreach($hintSheet['fields'] as $entry) referenceCheck($entry['label']['de'] !== '' && $entry['label']['en'] !== '', 'hints '.$entry['name'].' labels');
+	referenceCheck(str_contains(file_get_contents($source.'/field-reference.md'), '## Hinweise (`hints`, nur lesbar)'), 'hints section in the reference');
 	// The export hints: every column of the import sheets with labels and notes in both languages, no read-only sheet.
 	$hints = require $hintsFile;
 	$notes = json_decode(file_get_contents($source.'/field-notes.json'), true, 512, JSON_THROW_ON_ERROR);
