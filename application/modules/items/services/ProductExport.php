@@ -12,6 +12,9 @@ class Items_Service_ProductExport
 
 	private const CHUNK = 500;
 
+	// The editing rules at the top of the hints sheet, as text keys of a label and its _NOTE.
+	private const HINT_RULES = ['ITEMS_EXPORT_HINT_PURPOSE', 'ITEMS_EXPORT_HINT_SKU', 'ITEMS_EXPORT_HINT_EMPTY', 'ITEMS_EXPORT_HINT_ATTRIBUTES', 'ITEMS_EXPORT_HINT_READONLY'];
+
 	// The import reads a worksheet of at most this many bytes before compression (Items_Service_ExcelImport::checkZip()).
 	private const XLSX_SHEET_BYTES = 25165824;
 
@@ -82,7 +85,10 @@ class Items_Service_ProductExport
 		// The missing public attributes of the AI export, as soon as an item's group has a public template line; JSON Lines
 		// carry them per item.
 		if($profile === 'ai' && array_filter($this->templateLines($ids), static fn($line) => $line['visibility'] === 'public')) $sheets['gaps'] = Items_Service_ProductProfiles::GAP_COLUMNS;
-		return ['profile' => $profile, 'format' => $format, 'category' => $categories ? $categories[0] : null, 'ids' => $ids, 'sheets' => $sheets, 'references' => $references];
+		// The hints on editing the AI export in a workbook or CSV archive, in the language of the user.
+		if($profile === 'ai' && $format !== 'jsonl') $sheets['hints'] = Items_Service_ProductProfiles::HINT_COLUMNS;
+		$locale = Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->getLocale() : 'de_DE';
+		return ['profile' => $profile, 'format' => $format, 'category' => $categories ? $categories[0] : null, 'ids' => $ids, 'sheets' => $sheets, 'references' => $references, 'locale' => $locale];
 	}
 
 	// The most items a list selection may name for $format: the rows of a file that the import reads again.
@@ -110,8 +116,8 @@ class Items_Service_ProductExport
 			$key = array_search($sheet === 'options' ? 'parentsku' : 'sku', $columns, true);
 			$cells += $plan['format'] === 'xlsx' ? count($columns) : 0;
 			$line = 1;
-			// The templates sheet lists each template of the exported items once, not once per chunk of items.
-			foreach($sheet === 'templates' ? [$plan['ids']] : array_chunk($plan['ids'], self::CHUNK) as $ids) {
+			// The templates and hints sheets list each template or column once, not once per chunk of items.
+			foreach(in_array($sheet, ['templates', 'hints'], true) ? [$plan['ids']] : array_chunk($plan['ids'], self::CHUNK) as $ids) {
 				foreach($this->rows($sheet, $ids, $columns, $plan) as $row) {
 					$cells += $plan['format'] === 'xlsx' ? count(array_filter($row, static fn($value) => $value !== null && $value !== '')) : count($row);
 					if(++$line - 1 > $limits['rows'] || $cells > $limits['cells']) throw new InvalidArgumentException($refusal);
@@ -186,7 +192,7 @@ class Items_Service_ProductExport
 			'references' => $ids ? array_values($ids) : [],
 			'sheets' => array_map(static fn($columns) => ['columns' => $columns], array_diff_key($plan['sheets'], Items_Service_ProductArchive::READ_ONLY)),
 			'rows' => array_diff_key($counts, Items_Service_ProductArchive::READ_ONLY),
-			// Files of the archive that no import reads (the attribute templates).
+			// Files of the archive that no import reads (attribute templates, gaps and hints).
 			...(($readOnly = array_keys(array_intersect_key(Items_Service_ProductArchive::READ_ONLY, $plan['sheets']))) ? ['readonly' => $readOnly] : []),
 			'created' => date('Y-m-d'),
 		];
@@ -307,6 +313,23 @@ class Items_Service_ProductExport
 		return $clientId > 0 && Zend_Registry::isRegistered('Client') && $clientId === Items_Service_ItemSupplier::contactClient(Zend_Registry::get('Client')) ? $clientId : 0;
 	}
 
+	// The rows of the hints sheet: the editing rules, then label and note of each column of the other data sheets in file
+	// order. A numbered media column and a translation column take the hint of their pattern (image{n}url, shoptitle:{language}).
+	private function hints(array $plan): Generator
+	{
+		$translate = new DEEC_Translate($plan['locale']);
+		$translate->loadModule('items');
+		$language = substr($translate->getLocale(), 0, 2);
+		$hints = require dirname(__DIR__).'/data/field-hints.php';
+		foreach(self::HINT_RULES as $rule) yield 0 => [null, null, $translate->t($rule), $translate->t($rule.'_NOTE')];
+		foreach(array_diff_key($plan['sheets'], Items_Service_ProductArchive::READ_ONLY) as $sheet => $columns) foreach($columns as $column) {
+			$translation = Items_Service_ProductProfiles::translation($column);
+			$key = isset($hints[$sheet][$column]) ? $column : ($translation ? $translation['field'].':{language}' : preg_replace('/^(image|media)\d+([a-z]+)$/D', '$1{n}$2', $column));
+			$hint = $hints[$sheet][$key] ?? null;
+			yield 0 => [$plan['format'] === 'csv' ? $sheet.'.csv' : Items_Service_ProductWorkbook::TITLES[$sheet], $column, $hint['label'][$language] ?? $column, $hint['note'][$language] ?? null];
+		}
+	}
+
 	private function rows(string $sheet, array $ids, array $columns, array $plan): Generator
 	{
 		if($sheet === 'templates') {
@@ -314,6 +337,10 @@ class Items_Service_ProductExport
 				'technicalgroup' => $line['path'],
 				'choices' => $line['datatype'] === 'enum' ? $line['allowed_json'] : null,
 				default => $line[$column] }, $columns);
+			return;
+		}
+		if($sheet === 'hints') {
+			yield from $this->hints($plan);
 			return;
 		}
 		$in = implode(',', $ids);

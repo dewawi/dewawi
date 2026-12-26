@@ -17,6 +17,9 @@
 - Artikel › Import › Produktdaten exportieren: Der KI-Export enthält das Blatt „Lücken“ mit den öffentlichen Merkmalen
   der Merkmalsvorlage, für die ein Artikel noch keinen Wert hat, mit Datentyp, Einheit und den Codes der erlaubten
   Werte. Das Blatt dient nur zur Information; beim Import wird es nicht gelesen.
+- Artikel › Import › Produktdaten exportieren: Der KI-Export als Excel-Datei oder CSV-Archiv enthält das Blatt
+  „Hinweise“ mit den Bearbeitungsregeln und zu jeder Spalte ihrer Bezeichnung und ihrem Hinweis, in der Sprache des
+  Benutzers. Auch dieses Blatt wird beim Import nicht gelesen.
 - Artikel › Bezugsbedingungen: Eine Bezugsbedingung mit demselben Titel und derselben Grundlage wie eine vorhandene,
   aber anderen Messbedingungen wird abgelehnt; eine neue Revision mit geänderten Messbedingungen braucht daher einen
   anderen Titel oder eine andere Grundlage. So steht eine Beschriftung immer für genau einen Betriebspunkt. Haben zwei

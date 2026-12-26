@@ -74,6 +74,9 @@ class Items_Service_ProductProfiles
 	// of the codes, without labels). Internal lines and the names of groups and templates stay out; the import never reads
 	// the sheet.
 	const GAP_COLUMNS = ['sku', 'attrkey', 'settitle', 'title', 'datatype', 'unitcode', 'choices'];
+	// The read-only hints of the AI export: the editing rules, then label and note of every column of the file
+	// (application/modules/items/data/field-hints.php) in the language of the user.
+	const HINT_COLUMNS = ['sheet', 'column', 'label', 'note'];
 
 	const TEMPLATE_COLUMNS = ['technicalgroup', 'settitle', 'title', 'attrkey', 'datatype', 'unitcode', 'choices', 'visibility', 'multivalue', 'filterable', 'comparable', 'conditionkind'];
 

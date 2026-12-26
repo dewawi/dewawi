@@ -28,7 +28,7 @@ class Items_Service_ExcelImport
 	// Excel forbids brackets in sheet names, so this explicit "do not import" choice never names a sheet.
 	const NONE = '[none]';
 	// The export's attribute templates are read only: their sheet is never imported, only named in a notice.
-	const READ_ONLY = ['merkmalsvorlagen', 'attribute templates', 'templates', 'lücken', 'gaps'];
+	const READ_ONLY = ['merkmalsvorlagen', 'attribute templates', 'templates', 'lücken', 'gaps', 'hinweise', 'hints'];
 	private int $referenceCount = 0;
 	private array $functions = [];
 	// fn(string $column, ?string $area = null): bool tells known import columns (all areas for null).

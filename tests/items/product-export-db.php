@@ -188,7 +188,10 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 	[$archive, $manifest, $entries] = exportArchive(exportFile($tenant, $profile, 'csv')[1]);
 	// User 11 may not view contacts here, so the suppliers and terms sheets stay out (their own block below).
 	$sheets = array_values(array_diff(Items_Service_ProductProfiles::sheets($profile), ['suppliers', 'terms']));
-	checkImport(array_keys($workbook) === $sheets && array_keys($archive) === $sheets && $entries === array_merge(array_map(static fn($sheet) => $sheet.'.csv', $sheets), ['manifest.json']), $profile.' sheets or archive entries wrong: '.json_encode($entries));
+	// The AI export adds its read-only hints after the data sheets (PIM-132 K6 L2); the import never reads them.
+	$readOnly = $profile === 'ai' ? ['hints'] : [];
+	checkImport(array_values(array_diff(array_keys($workbook), $readOnly)) === $sheets && array_keys($archive) === [...$sheets, ...$readOnly] && $entries === array_merge(array_map(static fn($sheet) => $sheet.'.csv', [...$sheets, ...$readOnly]), ['manifest.json'])
+		&& ($manifest['readonly'] ?? []) === $readOnly, $profile.' sheets or archive entries wrong: '.json_encode($entries));
 	foreach($sheets as $sheet) {
 		$expected = Items_Service_ProductProfiles::profile($profile, $sheet, Items_Service_ProductProfiles::columns($sheet, $itemColumns));
 		if($sheet === 'items') $expected = array_merge(...array_map(static fn($column) => $column === 'image{n}url' ? ['image1url', 'image1title', 'image1ordering'] : (str_contains($column, '{n}') ? [] : [$column]), $expected));
@@ -235,7 +238,8 @@ $aiColumns = [
 ];
 $aiBook = exportWorkbook(exportFile($tenant, 'ai', 'xlsx')[1]);
 [$aiArchive] = exportArchive(exportFile($tenant, 'ai', 'csv')[1]);
-checkImport(array_map(static fn($sheet) => $sheet['columns'], $aiBook) === $aiColumns && array_map(static fn($sheet) => $sheet['columns'], $aiArchive) === $aiColumns, 'AI export columns differ from the reviewed list: '.json_encode(array_map(static fn($sheet) => $sheet['columns'], $aiBook)));
+checkImport(array_map(static fn($sheet) => $sheet['columns'], array_diff_key($aiBook, ['hints' => true])) === $aiColumns && array_map(static fn($sheet) => $sheet['columns'], array_diff_key($aiArchive, ['hints' => true])) === $aiColumns
+	&& $aiArchive['hints']['columns'] === Items_Service_ProductProfiles::HINT_COLUMNS, 'AI export columns differ from the reviewed list: '.json_encode(array_map(static fn($sheet) => $sheet['columns'], $aiBook)));
 
 // Only inline text cells; formula-like texts carry the quote prefix, the document property marks the export.
 [, $path] = exportFile($tenant, 'full', 'xlsx');
@@ -927,7 +931,8 @@ try {
 		[$plan, $path] = exportFile($tenant, $profile, $format);
 		$text = $format === 'jsonl' ? file_get_contents($path) : implode('', exportArchiveTexts($path));
 		checkImport(!isset($plan['sheets']['templates']) && !in_array('technicalgroup', $plan['sheets']['items'] ?? [], true) && !str_contains($text, 'TG Verdichter') && !str_contains($text, 'Vorlage ') && ($profile === 'ai' || !str_contains($text, 'otherkey'))
-			&& !str_contains($text, 'rating_point_air_water') && isset($plan['sheets']['gaps']) === ($profile === 'ai'), $profile.' '.$format.' export holds technical groups or templates');
+			&& !str_contains($text, 'rating_point_air_water') && isset($plan['sheets']['gaps']) === ($profile === 'ai')
+			&& isset($plan['sheets']['hints']) === ($profile === 'ai' && $format !== 'jsonl'), $profile.' '.$format.' export holds technical groups or templates');
 	}
 	checkImport(!str_contains(implode('', exportArchiveTexts(exportFile($tenant, 'full', 'xlsx')[1])), 'FREMDVORLAGE'), 'Full export holds another tenant\'s template');
 	// PIM-132 K6: the AI export lists per item the public template lines it has no value for (sheet „Lücken", gaps.csv,
@@ -939,18 +944,21 @@ try {
 	[$gapColumns, $gapBook] = $sheetRows($path, Items_Service_ProductArchive::READ_ONLY['gaps']);
 	[$archive, $manifest, $entries] = exportArchive(exportFile($tenant, 'ai', 'csv')[1]);
 	$gapLines = array_column(exportLines(exportFile($tenant, 'ai', 'jsonl')[1]), 'gaps', 'sku');
-	checkImport(array_keys($plan['sheets'])[count($plan['sheets']) - 1] === 'gaps' && $plan['sheets']['gaps'] === Items_Service_ProductProfiles::GAP_COLUMNS && $gapColumns === Items_Service_ProductProfiles::GAP_COLUMNS && $gapBook === $gapRows
-		&& $archive['gaps']['rows'] === $gapRows && $archive['gaps']['columns'] === Items_Service_ProductProfiles::GAP_COLUMNS && $manifest['readonly'] === ['gaps'] && !isset($manifest['sheets']['gaps']) && !isset($manifest['rows']['gaps']),
+	checkImport(array_slice(array_keys($plan['sheets']), -2) === ['gaps', 'hints'] && $plan['sheets']['gaps'] === Items_Service_ProductProfiles::GAP_COLUMNS && $gapColumns === Items_Service_ProductProfiles::GAP_COLUMNS && $gapBook === $gapRows
+		&& $archive['gaps']['rows'] === $gapRows && $archive['gaps']['columns'] === Items_Service_ProductProfiles::GAP_COLUMNS && $manifest['readonly'] === ['gaps', 'hints'] && !isset($manifest['sheets']['gaps']) && !isset($manifest['rows']['gaps']),
 		'AI gaps wrong: '.json_encode([array_keys($plan['sheets']), $gapBook, $archive['gaps'] ?? null, $manifest['readonly'] ?? null], JSON_UNESCAPED_UNICODE));
 	checkImport(array_map(static fn($gaps) => array_map(static fn($gap) => $gap['attrkey'], $gaps), array_filter($gapLines)) === ['DEMO-1000' => ['refrigerant'], '000123' => ['otherkey']] && $gapLines['DEMO-1000'][0]['choices'] === '["r290","r744"]', 'AI JSON Lines gaps wrong: '.json_encode(array_filter($gapLines), JSON_UNESCAPED_UNICODE));
-	// The own AI workbook and archive, also with an edited gaps sheet, import unchanged: the sheet is never read.
+	// The own AI workbook and archive, also with edited gaps and hints sheets, import unchanged: they are never read.
 	$state = roundtripState($tenant); $writes = $adapter->writes;
 	$edited = $work.'/ai-gaps-edited.xlsx'; copy($path, $edited);
-	$zip = new ZipArchive(); $zip->open($edited); $gapSheet = 'xl/worksheets/sheet'.count($plan['sheets']).'.xml';
-	$cells = ['A2' => 'DEMO-1001', 'C2' => 'Gelesen', 'G2' => '["r744"]'];
-	$xml = preg_replace_callback('~<c r="(A2|C2|G2)"[^>]*?(?:/>|>.*?</c>)~s', static fn($cell) => '<c r="'.$cell[1].'" t="inlineStr" s="1"><is><t>'.htmlspecialchars($cells[$cell[1]], ENT_XML1).'</t></is></c>', $zip->getFromName($gapSheet), -1, $edits);
-	checkImport($edits === 3 && str_contains($xml, '<t>Gelesen</t>'), 'Gaps sheet not edited');
-	$zip->addFromString($gapSheet, $xml); $zip->close();
+	$zip = new ZipArchive(); $zip->open($edited);
+	foreach(['gaps' => ['A2' => 'DEMO-1001', 'C2' => 'Gelesen', 'G2' => '["r744"]'], 'hints' => ['A7' => 'Artikel', 'B7' => 'sku', 'D2' => 'Gelesen']] as $readOnly => $cells) {
+		$sheetPath = 'xl/worksheets/sheet'.(array_search($readOnly, array_keys($plan['sheets']), true) + 1).'.xml';
+		$xml = preg_replace_callback('~<c r="('.implode('|', array_keys($cells)).')"[^>]*?(?:/>|>.*?</c>)~s', static fn($cell) => '<c r="'.$cell[1].'" t="inlineStr" s="1"><is><t>'.htmlspecialchars($cells[$cell[1]], ENT_XML1).'</t></is></c>', $zip->getFromName($sheetPath), -1, $edits);
+		checkImport($edits === 3 && str_contains($xml, '<t>Gelesen</t>'), $readOnly.' sheet not edited: '.$edits);
+		$zip->addFromString($sheetPath, $xml);
+	}
+	$zip->close();
 	foreach([$path, $edited] as $file) {
 		$summary = exportImport($tenant, $file);
 		checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'AI workbook with gaps did not import unchanged: '.json_encode($summary));
@@ -960,13 +968,43 @@ try {
 	$archiveBook = (new Items_Service_ProductArchive())->read($archivePath, [Items_Service_WorkbookImport::class, 'known']);
 	$mapping = (new Items_Service_ExcelImport())->mapping($archiveBook);
 	$preview = (new Items_Service_WorkbookImport())->process($archiveBook, $mapping);
-	checkImport(in_array(['sheet' => 'Lücken', 'column' => '', 'message' => 'ITEMS_EXCEL_READ_ONLY', 'count' => 0, 'cells' => []], $archiveBook['warnings'], true) && !in_array('Lücken', $mapping, true) && $preview['summary']['changedItems'] === 0 && $adapter->writes === $writes,
+	checkImport(in_array(['sheet' => 'Lücken', 'column' => '', 'message' => 'ITEMS_EXCEL_READ_ONLY', 'count' => 0, 'cells' => []], $archiveBook['warnings'], true) && !in_array('Lücken', $mapping, true)
+		&& in_array(['sheet' => 'Hinweise', 'column' => '', 'message' => 'ITEMS_EXCEL_READ_ONLY', 'count' => 0, 'cells' => []], $archiveBook['warnings'], true) && !in_array('Hinweise', $mapping, true) && $preview['summary']['changedItems'] === 0 && $adapter->writes === $writes,
 		'AI archive with gaps not read as read only: '.json_encode([$archiveBook['warnings'], $preview['summary']]));
 	$demo = (int)$adapter->fetchOne("SELECT id FROM item WHERE clientid = ? AND sku = 'DEMO-1000'", [$tenant]);
 	$adapter->insert('itematr', ['parentid' => $demo, 'itemid' => $demo, 'atrsetid' => 0, 'sku' => 'DEMO-1000', 'title' => 'Kältemittel', 'value' => 'r290', 'attrkey' => 'refrigerant', 'datatype' => 'enum', 'visibility' => 'public', 'ordering' => 99, 'clientid' => $tenant]);
 	$closed = (int)$adapter->lastInsertId();
 	checkImport(exportArchive(exportFile($tenant, 'ai', 'csv')[1])[0]['gaps']['rows'] === [$gapRows[1]], 'A value with the key does not close its gap');
 	$adapter->delete('itematr', ['id = ?' => $closed]);
+	// PIM-132 K6 L2: the AI workbook and archive carry the read-only hints, in the language of the user: the editing rules,
+	// then label and note of every column of their data sheets in file order (a numbered media column and a translation
+	// column by their pattern). Every column has a label; JSON Lines carry no hints.
+	$fieldHints = require dirname(__DIR__, 2).'/application/modules/items/data/field-hints.php';
+	$rules = ['ITEMS_EXPORT_HINT_PURPOSE', 'ITEMS_EXPORT_HINT_SKU', 'ITEMS_EXPORT_HINT_EMPTY', 'ITEMS_EXPORT_HINT_ATTRIBUTES', 'ITEMS_EXPORT_HINT_READONLY'];
+	$registry = Zend_Registry::getInstance();
+	$translateBefore = $registry->offsetExists('DEEC_Translate') ? $registry->offsetGet('DEEC_Translate') : null;
+	try {
+		foreach(['de_DE' => ['de', 'Zweck', 'Artikel-ID (nur Prüfung)'], 'en_US' => ['en', 'Purpose', 'Item ID (check only)']] as $locale => [$language, $purpose, $idLabel]) {
+			$translate = new DEEC_Translate($locale); $translate->loadModule('items');
+			Zend_Registry::set('DEEC_Translate', $translate);
+			foreach(['xlsx', 'csv'] as $format) {
+				[$plan, $path] = exportFile($tenant, 'ai', $format);
+				[$hintColumns, $hintRows] = $format === 'xlsx' ? $sheetRows($path, Items_Service_ProductArchive::READ_ONLY['hints']) : [exportArchive($path)[0]['hints']['columns'] ?? null, exportArchive($path)[0]['hints']['rows'] ?? null];
+				$expected = array_map(static fn($rule) => ['label' => $translate->t($rule), 'note' => $translate->t($rule.'_NOTE')], $rules);
+				$missing = [];
+				foreach(array_diff_key($plan['sheets'], Items_Service_ProductArchive::READ_ONLY) as $sheet => $columns) foreach($columns as $column) {
+					$key = preg_replace(['/^(image|media)\d+([a-z]+)$/D', '/^([a-z]+):[a-z]{2}(?:_[A-Z]{2})?$/D'], ['$1{n}$2', '$1:{language}'], $column);
+					if(!isset($fieldHints[$sheet][$key])) $missing[] = $sheet.'.'.$column;
+					$expected[] = array_filter(['sheet' => $format === 'csv' ? $sheet.'.csv' : Items_Service_ProductWorkbook::TITLES[$sheet], 'column' => $column, 'label' => $fieldHints[$sheet][$key]['label'][$language] ?? null, 'note' => $fieldHints[$sheet][$key]['note'][$language] ?? null], static fn($value) => $value !== null && $value !== '');
+				}
+				$labels = array_column($hintRows ?? [], 'label', 'column');
+				checkImport($hintColumns === Items_Service_ProductProfiles::HINT_COLUMNS && $hintRows === $expected && !$missing && ($hintRows[0]['label'] ?? '') === $purpose && ($labels['id'] ?? '') === $idLabel
+					&& !preg_grep('/^ITEMS_/', array_column($hintRows, 'label')) && !preg_grep('/^ITEMS_/', array_column($hintRows, 'note')),
+					'AI '.$format.' hints wrong in '.$locale.': '.json_encode([$missing, $hintColumns, array_slice($hintRows ?? [], 0, 8)], JSON_UNESCAPED_UNICODE));
+			}
+			checkImport(!array_filter(exportLines(exportFile($tenant, 'ai', 'jsonl')[1]), static fn($line) => array_key_exists('hints', $line)), 'AI JSON Lines carry hints');
+		}
+	} finally { $translateBefore === null ? $registry->offsetUnset('DEEC_Translate') : Zend_Registry::set('DEEC_Translate', $translateBefore); }
 } finally { Zend_Registry::set('Client', ['id' => 7]); }
 $adapter->update('item', ['techgroupid' => null], ['clientid = ?' => $tenant]);
 $adapter->delete('itematrtemplateline', ['templateid IN (?)' => [...array_values($templateIds), $foreignTemplate]]);
