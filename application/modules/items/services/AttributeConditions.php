@@ -176,12 +176,14 @@ class Items_Service_AttributeConditions
 	// the site context, never from the caller; key, revision and parameters stay internal. A site compares values under
 	// one wording only where all its conditions have the same point. The caller shows only values the visibility check
 	// releases.
-	public function published(array $ids): array
+	// Static, as a site page has no signed-in user to build the service with (like AttributeFacets::definitions()).
+	public static function published(array $ids): array
 	{
 		if(!Zend_Registry::isRegistered('SiteContext')) throw new RuntimeException('Site context missing');
 		$ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
 		if(!$ids) return [];
-		$rows = $this->db->fetchAll('SELECT id, kind, title, basis, parameters_json FROM itematrcondition WHERE clientid = ? AND deleted = 0 AND ' . $this->db->quoteInto('id IN (?)', $ids),
+		$db = Zend_Db_Table::getDefaultAdapter();
+		$rows = $db->fetchAll('SELECT id, kind, title, basis, parameters_json FROM itematrcondition WHERE clientid = ? AND deleted = 0 AND ' . $db->quoteInto('id IN (?)', $ids),
 			[(int)Zend_Registry::get('SiteContext')->getClientId()]);
 		$result = [];
 		foreach($rows as $row) $result[(int)$row['id']] = ['kind' => $row['kind'], 'title' => (string)$row['title'], 'basis' => $row['basis'], 'point' => self::point($row)];

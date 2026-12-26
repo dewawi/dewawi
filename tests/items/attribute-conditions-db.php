@@ -244,6 +244,10 @@ Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
 try { $conditions->published([$a2['id']]); $outside = true; } catch(RuntimeException $error) { $outside = false; }
 check(!$outside, 'Published conditions read without site context');
 Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 7; } });
+// A site page has no signed-in user and no client of the administration: the public read needs neither.
+$registry = Zend_Registry::getInstance(); $admin = [$registry['User'], $registry['Client']]; unset($registry['User'], $registry['Client']);
+check(array_keys(Items_Service_AttributeConditions::published([$a2['id']])) === [$a2['id']], 'Published conditions need a signed-in user');
+[$registry['User'], $registry['Client']] = $admin;
 $published = $conditions->published([$a2['id'], $w['id'], 900, 0, -3]);
 $point = static fn(int $id): string => Items_Service_AttributeConditions::point($adapter->fetchRow('SELECT kind, parameters_json FROM itematrcondition WHERE id = ?', [$id]));
 check($published === [$a2['id'] => ['kind' => 'rating_point_air_water', 'title' => 'A35/W7 nach EN 14511:2022', 'basis' => 'EN 14511:2022', 'point' => $point($a2['id'])]], 'Published conditions: ' . json_encode($published));
