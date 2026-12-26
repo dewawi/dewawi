@@ -47,12 +47,14 @@ class Items_Service_ProductExport
 		$sheets = [];
 		$references = [];
 		foreach(Items_Service_ProductProfiles::sheets($profile) as $sheet) {
+			// The suppliers are purchase data of contacts: the sheet leaves whole with both rights or not at all.
+			if($sheet === 'suppliers' && (!DEEC_Permission::purchasePrices('view') || !$this->mayViewContacts())) continue;
 			$columns = Items_Service_ProductProfiles::profile($profile, $sheet, Items_Service_ProductProfiles::columns($sheet, $itemColumns));
 			if($sheet === 'items') {
 				// Purchase data and manufacturer list prices leave only with the right to view purchase prices.
 				if(!DEEC_Permission::purchasePrices('view')) $columns = array_values(array_diff($columns, Items_Model_Entity_Item::PURCHASE_FIELDS, Items_Service_ProductProfiles::LIST_PRICES));
 				// The production partner is a contact: it leaves only with the right to view contacts, as on the item page.
-				if(!Zend_Registry::isRegistered('User') || !(new DEEC_Permission((array)Zend_Registry::get('User')))->hasPermission('contacts', 'contact', 'view')) $columns = array_values(array_diff($columns, ['producer']));
+				if(!$this->mayViewContacts()) $columns = array_values(array_diff($columns, ['producer']));
 				$columns = $this->mediaColumns($columns, $filter);
 				foreach(Items_Service_ProductProfiles::ALIASES as $alias => $field) {
 					if(!in_array($alias, $columns, true)) continue;
@@ -235,6 +237,12 @@ class Items_Service_ProductExport
 
 	// The rows of one sheet for a chunk of items, by item id, in the order the import gives back unchanged; null where nothing
 	// is stored.
+	// The right to view contacts, as the item page asks for it before it names a contact.
+	private function mayViewContacts(): bool
+	{
+		return Zend_Registry::isRegistered('User') && (new DEEC_Permission((array)Zend_Registry::get('User')))->hasPermission('contacts', 'contact', 'view');
+	}
+
 	// The contact client of the exported items (Items_Service_ItemSupplier::contactClient()), if it is the user's; else 0.
 	private function contactClient(): int
 	{
@@ -295,6 +303,16 @@ class Items_Service_ProductExport
 				if($entry['sku'] !== '' && count($bySku[$entry['sku']] ?? []) === 1) $entries[$bySku[$entry['sku']][0]][] = array_map(static fn($column) => $entry[$column], $columns);
 			}
 			foreach($ids as $id) foreach($entries[$id] ?? [] as $row) yield $id => $row;
+			return;
+		}
+		if($sheet === 'suppliers') {
+			// The suppliers of each item as its suppliers tab lists them, the usual one first. A supplier whose contact is removed
+			// or not of the contact client stays out, as the import keeps such a row; the import finds the item by its SKU.
+			$suppliers = (new Items_Service_ItemSupplier())->forItems(array_keys($items));
+			foreach($ids as $id) foreach(isset($items[$id]) && (string)$items[$id]['sku'] !== '' ? $suppliers[$id] ?? [] : [] as $supplier) {
+				if($supplier['contactnumber'] === null) continue;
+				yield $id => array_map(static fn($column) => match($column) { 'sku' => $items[$id]['sku'], 'supplier' => $supplier['contactnumber'], 'suppliername' => $supplier['supplier'], default => $supplier[$column] }, $columns);
+			}
 			return;
 		}
 		if($sheet === 'relations') {

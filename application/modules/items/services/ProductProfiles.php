@@ -7,7 +7,7 @@ class Items_Service_ProductProfiles
 {
 	const PROFILES = ['full', 'ai', 'general', 'technical', 'prices', 'text', 'status'];
 
-	const SHEETS = ['items' => 'item', 'attributes' => 'itematr', 'options' => 'itemopt', 'relations' => 'itemrelation', 'documents' => 'libraryuse'];
+	const SHEETS = ['items' => 'item', 'attributes' => 'itematr', 'options' => 'itemopt', 'relations' => 'itemrelation', 'documents' => 'libraryuse', 'suppliers' => 'itemsupplier'];
 
 	const MEDIA = ['image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'];
 
@@ -99,7 +99,8 @@ class Items_Service_ProductProfiles
 	public static function sheets(string $profile): array
 	{
 		return match($profile) {
-			// Documents of the library are internal: only the full profile names them (never the AI profile).
+			// Documents of the library and the suppliers are internal: only the full profile names them (never the AI profile);
+			// the suppliers only with the rights to view purchase prices and contacts (Items_Service_ProductExport::plan()).
 			'full' => array_keys(self::SHEETS),
 			'ai', 'general' => ['items', 'attributes', 'options', 'relations'],
 			'prices' => ['items', 'attributes', 'options'],

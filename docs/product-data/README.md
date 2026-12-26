@@ -108,7 +108,7 @@ fest. Schon in der Entwicklung umgesetzt:
   Dokumentenverwaltung per Nummer und Version zu und veröffentlicht sie mit `public` 1 als Download. Die Vorschau
   nennt jede Unterlage, die dadurch öffentlich wird. Der Import legt nie Unterlagen oder Dateien an und löscht keine
   Downloads; Titel, Art, Sprache und Gültigkeit kommen aus der Bibliothek.
-- Blatt *Lieferanten* im Import: Lieferanten der Artikel per Kontaktnummer (`sku`, `supplier`) mit Artikelnummer des
+- Blatt *Lieferanten* im Import und im Export (nur *Vollständig*), siehe unten: Lieferanten der Artikel per Kontaktnummer (`sku`, `supplier`) mit Artikelnummer des
   Lieferanten, Einkaufspreis und Währung, Mindestmenge, Lieferzeit, Gültigkeit, Notiz und üblichem Lieferanten. Nur mit
   den Rechten, Einkaufspreise zu bearbeiten und Kontakte zu sehen, sonst wird das Blatt abgelehnt. Unbekannte,
   gelöschte, fremde oder mehrdeutige Kontaktnummern sind Fehler; der Import legt keine Kontakte an. Je Artikel
@@ -512,6 +512,13 @@ Reihenfolge der Artikelseite; Beziehungen zu gelöschten Artikeln fehlen, abgela
 lässt die Spalte `approved` weg. *KI* lässt Notiz und Bestätigung weg und dazu unbestätigte Nachfolger, Ersatz und
 *kompatibel*, damit nichts als geprüft gelesen wird, was niemand bestätigt hat. Der unveränderte Wiederimport ändert an
 den Beziehungen nichts, auch nicht ihre Bestätigung.
+
+Das Blatt *Lieferanten* steht nur im Profil *Vollständig* und nur für Benutzer mit den Rechten, Einkaufspreise und
+Kontakte anzusehen; fehlt eines, fehlt das ganze Blatt. Es nennt je Artikel seine Lieferanten wie der Reiter
+*Lieferanten*, den üblichen zuerst, mit Kontaktnummer (`supplier`), dem nur lesbaren Namen (`suppliername`) und den
+Werten des Reiters. Lieferanten mit gelöschtem oder fremdem Kontakt fehlen; *Ersetzen* lässt sie im Import stehen. Die
+Lieferantenkonditionen (`supplierterms`) gehören nicht dazu. Der unveränderte Wiederimport ändert an den Lieferanten
+nichts.
 
 Fehlende Spalten lässt der Wiederimport unverändert. Liest man eine Datei eines anderen Profils mit
 *Ersetzen* der Attribute wieder ein, behält der Import die gespeicherten internen Merkmale jedes Artikels der Datei und

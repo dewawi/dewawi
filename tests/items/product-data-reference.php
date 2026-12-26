@@ -94,27 +94,34 @@ try {
 		'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 		'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil', 'note', 'approved'],
 		'documents' => ['sku', 'document', 'version', 'public', 'ordering', 'title', 'doctype', 'language', 'validfrom', 'validuntil'],
+		'suppliers' => ['sku', 'supplier', 'suppliername', 'suppliersku', 'isdefault', 'cost', 'currency', 'minorderqty', 'deliverydays', 'validfrom', 'validuntil', 'notes'],
 	];
+	// Sheets of the full profile only, never of the AI or any other profile.
+	$internal = ['documents', 'suppliers'];
 	// The AI items sheet leaves out the internal working fields too and names its references instead of their IDs.
 	$aiItems = ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'specialpricefrom', 'specialpriceuntil', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'variantof', 'slug', 'image{n}url', 'image{n}title', 'image{n}ordering', 'media{n}url', 'media{n}title', 'media{n}ordering'];
 	// Relations leave out their internal note and the confirmation.
 	$aiList = static fn(string $sheet, array $columns) => $sheet === 'items' ? $aiItems : array_values(array_diff($columns, ['cost', 'margin', 'notes', 'info', 'priceruleamount', 'priceruleaction'], $sheet === 'relations' ? ['note', 'approved'] : []));
-	foreach($fullLists as $sheet => $columns) referenceCheck($profiles['full'][$sheet] === $columns && ($sheet === 'documents' ? !isset($profiles['ai'][$sheet]) : $profiles['ai'][$sheet] === $aiList($sheet, $columns)), $sheet.' full or AI profile is not the reviewed list: '.json_encode([$profiles['full'][$sheet], $profiles['ai'][$sheet] ?? null]));
+	foreach($fullLists as $sheet => $columns) referenceCheck($profiles['full'][$sheet] === $columns && (in_array($sheet, $internal, true) ? !isset($profiles['ai'][$sheet]) : $profiles['ai'][$sheet] === $aiList($sheet, $columns)), $sheet.' full or AI profile is not the reviewed list: '.json_encode([$profiles['full'][$sheet], $profiles['ai'][$sheet] ?? null]));
 	// The production partner is internal: no profile holds its stored ID, and only the full profile names it (export only).
 	foreach($profiles as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) referenceCheck(!in_array('producerid', $columns, true) && ($profile === 'full' || !in_array('producer', $columns, true)), $profile.'.'.$sheet.' holds the production partner');
 	referenceCheck(in_array('producer', $profiles['full']['items'], true) && ($items['producer']['import'] ?? null) === ['csv' => false, 'excel' => false], 'production partner not named in the full profile or not ignored by the import');
-	// Suppliers of items and supplier terms are internal purchase data: no profile, shop, feed or AI export reads their tables
-	// (the table names; the export takes the contact client rule from Items_Service_ItemSupplier).
-	foreach(['ProductProfiles', 'ProductExport'] as $service) referenceCheck(!preg_match('/\b(?:itemsupplier|supplierterms)\b/', file_get_contents($root.'/application/modules/items/services/'.$service.'.php')), $service.' reads the supplier tables');
+	// Suppliers of items are internal purchase data: only the full profile has their sheet, and the export reads it only through
+	// Items_Service_ItemSupplier with its tenant, contact client and rights rules (the sheet mapping names the table once);
+	// supplier terms stay out of every profile.
+	$services = array_map(static fn($service) => file_get_contents($root.'/application/modules/items/services/'.$service.'.php'), ['profiles' => 'ProductProfiles', 'export' => 'ProductExport']);
+	referenceCheck(!preg_match('/\bsupplierterms\b/', $services['profiles'].$services['export']) && !preg_match('/\bitemsupplier\b/', $services['export']) && preg_match_all('/\bitemsupplier\b/', $services['profiles']) === 1
+		&& str_contains($services['export'], '(new Items_Service_ItemSupplier())->forItems('), 'the product export reads the supplier tables itself');
+	foreach($profiles as $profile => $profileSheets) referenceCheck($profile === 'full' || !isset($profileSheets['suppliers']), $profile.' profile holds the suppliers');
 	referenceCheck(!array_intersect(['inventory', 'quantityreminder', 'warehouseid', 'shopid', 'pinned', 'ebaycatid', 'amazoncatid', ...array_values($aliases)], $profiles['ai']['items']), 'AI items hold an internal working field or a stored ID');
-	foreach($profiles as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) referenceCheck(!preg_grep('/supplier|customergroup|tier|staffel|purchase(?!enabled$)/i', $columns), $profile.'.'.$sheet.' holds supplier or customer price conditions');
-	referenceCheck(array_keys($profiles) === ['full', 'ai', 'general', 'technical', 'prices', 'text', 'status'] && array_keys($profiles['full']) === ['items', 'attributes', 'options', 'relations', 'documents'] && array_keys($profiles['ai']) === ['items', 'attributes', 'options', 'relations'] && array_keys($profiles['general']) === array_keys($profiles['ai']) && array_keys($profiles['prices']) === ['items', 'attributes', 'options'] && array_keys($profiles['technical']) === ['items', 'attributes'] && array_keys($profiles['text']) === ['items'] && array_keys($profiles['status']) === ['items'], 'profile sheets');
+	foreach($profiles as $profile => $profileSheets) foreach($profileSheets as $sheet => $columns) referenceCheck($profile.'.'.$sheet === 'full.suppliers' || !preg_grep('/supplier|customergroup|tier|staffel|purchase(?!enabled$)/i', $columns), $profile.'.'.$sheet.' holds supplier or customer price conditions');
+	referenceCheck(array_keys($profiles) === ['full', 'ai', 'general', 'technical', 'prices', 'text', 'status'] && array_keys($profiles['full']) === ['items', 'attributes', 'options', 'relations', 'documents', 'suppliers'] && array_keys($profiles['ai']) === ['items', 'attributes', 'options', 'relations'] && array_keys($profiles['general']) === array_keys($profiles['ai']) && array_keys($profiles['prices']) === ['items', 'attributes', 'options'] && array_keys($profiles['technical']) === ['items', 'attributes'] && array_keys($profiles['text']) === ['items'] && array_keys($profiles['status']) === ['items'], 'profile sheets');
 	foreach($profiles['full'] as $sheet => $columns) {
 		$all = array_column($reference['sheets'][$sheet]['fields'], 'name');
 		referenceCheck($columns === array_merge(array_values(array_diff($all, ['dewawidiscount'], $listing, $sheet === 'items' ? array_keys($aliases) : [])), $sheet === 'items' ? $listPrices : []), $sheet.' full profile is every stored import column');
 		referenceCheck(!array_intersect($listPrices, $all), $sheet.' list prices are import fields');
-		// Documents of the library are internal: only the full profile names them.
-		if($sheet === 'documents') { referenceCheck(!array_filter($profiles, static fn($sheets, $profile) => $profile !== 'full' && isset($sheets['documents']), ARRAY_FILTER_USE_BOTH), 'documents only in the full profile'); continue; }
+		// Documents of the library and suppliers are internal: only the full profile names them.
+		if(in_array($sheet, $internal, true)) { referenceCheck(!array_filter($profiles, static fn($sheets, $profile) => $profile !== 'full' && isset($sheets[$sheet]), ARRAY_FILTER_USE_BOTH), $sheet.' only in the full profile'); continue; }
 		referenceCheck($profiles['ai'][$sheet] === $aiList($sheet, $columns) && ($sheet === 'relations' || in_array('price', $profiles['ai'][$sheet], true)), $sheet.' AI profile');
 		referenceCheck($profiles['general'][$sheet] === array_values(array_filter($all, static fn($name) => in_array($name, referenceCsv($source.'/templates/'.$sheet.'.csv')[0], true))), $sheet.' general profile is the template');
 	}

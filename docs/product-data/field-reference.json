@@ -4763,6 +4763,20 @@
                 "language",
                 "validfrom",
                 "validuntil"
+            ],
+            "suppliers": [
+                "sku",
+                "supplier",
+                "suppliername",
+                "suppliersku",
+                "isdefault",
+                "cost",
+                "currency",
+                "minorderqty",
+                "deliverydays",
+                "validfrom",
+                "validuntil",
+                "notes"
             ]
         },
         "ai": {

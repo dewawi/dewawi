@@ -177,7 +177,8 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
 	$workbook = exportWorkbook($path);
 	[$archive, $manifest, $entries] = exportArchive(exportFile($tenant, $profile, 'csv')[1]);
-	$sheets = Items_Service_ProductProfiles::sheets($profile);
+	// User 11 may not view contacts here, so the suppliers sheet stays out (its own block below).
+	$sheets = array_values(array_diff(Items_Service_ProductProfiles::sheets($profile), ['suppliers']));
 	checkImport(array_keys($workbook) === $sheets && array_keys($archive) === $sheets && $entries === array_merge(array_map(static fn($sheet) => $sheet.'.csv', $sheets), ['manifest.json']), $profile.' sheets or archive entries wrong: '.json_encode($entries));
 	foreach($sheets as $sheet) {
 		$expected = Items_Service_ProductProfiles::profile($profile, $sheet, Items_Service_ProductProfiles::columns($sheet, $itemColumns));
@@ -230,7 +231,7 @@ checkImport(array_map(static fn($sheet) => $sheet['columns'], $aiBook) === $aiCo
 $book = (new PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($path);
 $types = [];
 foreach($book->getAllSheets() as $sheet) foreach($sheet->getCellCollection()->getCoordinates() as $address) $types[$sheet->getCell($address)->getDataType()] = true;
-checkImport($book->getSheetNames() === array_values(array_intersect_key(Items_Service_ProductWorkbook::TITLES, array_flip(Items_Service_ProductProfiles::sheets('full')))), 'Worksheet names differ from the template: '.json_encode($book->getSheetNames()));
+checkImport($book->getSheetNames() === array_values(array_intersect_key(Items_Service_ProductWorkbook::TITLES, array_flip(array_diff(Items_Service_ProductProfiles::sheets('full'), ['suppliers'])))), 'Worksheet names differ from the template: '.json_encode($book->getSheetNames()));
 $items = $book->getSheetByName('Artikel');
 $header = $items->rangeToArray('A1:'.$items->getHighestColumn().'1')[0];
 $prefixed = [];
@@ -441,6 +442,66 @@ checkImport($summary['changedItems'] === 0 && $adapter->writes === $writes && ro
 $adapter->update('permission', ['contacts' => $permissionBefore], 'userid = 11');
 foreach($producerBefore as $id => $producer) $adapter->update('item', ['producerid' => $producer], ['id = ?' => $id]);
 $adapter->delete('contact', ['id IN (?)' => $partners]);
+if($ownClient) $adapter->delete('client', ['id = ?' => $tenant]);
+
+// The suppliers of items: a sheet of the full profile only, whole with the rights to view purchase prices and contacts or not
+// at all. Removed suppliers and suppliers whose contact is removed or of another tenant stay out, the usual supplier comes
+// first, an order number that looks like a formula comes back as text, and the own file imports without a write.
+$ownClient = !$adapter->fetchOne('SELECT id FROM client WHERE id = ?', [$tenant]);
+if($ownClient) $adapter->insert('client', ['id' => $tenant]);
+$contacts = [];
+foreach([[$tenant, '2100', 'Kälte', 'Lieferant', 0], [$tenant, '2200', 'Entfernt', '', 1], [$excelTenant, '2300', 'Fremd', '', 0], [$tenant, '2400', 'Zweit', 'Lieferant', 0]] as [$client, $number, $name1, $name2, $deleted]) {
+	$adapter->insert('contact', ['catid' => 0, 'contactid' => $number, 'name1' => $name1, 'name2' => $name2, 'clientid' => $client, 'deleted' => $deleted]);
+	$contacts[$number] = (int)$adapter->lastInsertId();
+}
+$supplierItems = $adapter->fetchPairs("SELECT sku, id FROM item WHERE clientid = ? AND sku IN ('DEMO-1000', 'DEMO-1001', '000123', '000123-V')", [$tenant]);
+foreach([['DEMO-1000', '2100', ['suppliersku' => '=1+1', 'cost' => '12.5', 'currency' => 'EUR', 'minorderqty' => '5', 'deliverydays' => 14, 'validfrom' => '2027-01-01', 'validuntil' => '2027-12-31', 'notes' => 'Rahmenvertrag']],
+	['DEMO-1000', '2400', ['suppliersku' => 'Z-7', 'isdefault' => 1]], ['DEMO-1001', '2200', ['suppliersku' => 'ENTFERNT']], ['DEMO-1001', '2300', ['suppliersku' => 'FREMD']],
+	['000123', '2100', ['suppliersku' => 'GELOESCHT', 'deleted' => 1]], ['000123-V', '2100', ['suppliersku' => 'V-1']]] as [$sku, $number, $values]) {
+	$adapter->insert('itemsupplier', $values + ['clientid' => $tenant, 'itemid' => $supplierItems[$sku], 'contactid' => $contacts[$number], 'created' => '2027-01-01 08:00:00']);
+}
+$supplierRows = [
+	['sku' => 'DEMO-1000', 'supplier' => '2400', 'suppliername' => '2400 · Zweit Lieferant', 'suppliersku' => 'Z-7', 'isdefault' => '1'],
+	['sku' => 'DEMO-1000', 'supplier' => '2100', 'suppliername' => '2100 · Kälte Lieferant', 'suppliersku' => '=1+1', 'isdefault' => '0', 'cost' => '12.5000', 'currency' => 'EUR', 'minorderqty' => '5.0000', 'deliverydays' => '14', 'validfrom' => '2027-01-01', 'validuntil' => '2027-12-31', 'notes' => 'Rahmenvertrag'],
+	['sku' => '000123-V', 'supplier' => '2100', 'suppliername' => '2100 · Kälte Lieferant', 'suppliersku' => 'V-1', 'isdefault' => '0']];
+$order = array_flip($expectedSkus);
+usort($supplierRows, static fn($a, $b) => $order[$a['sku']] <=> $order[$b['sku']]);
+$permissionBefore = $adapter->fetchRow('SELECT contacts, items FROM permission WHERE userid = 11');
+$withoutSuppliers = static function(string $reason) use($tenant): void {
+	[$plan, $path] = exportFile($tenant, 'full', 'xlsx');
+	[$archive, , $entries] = exportArchive(exportFile($tenant, 'full', 'csv')[1]);
+	$lines = exportLines(exportFile($tenant, 'full', 'jsonl')[1]);
+	checkImport(!isset($plan['sheets']['suppliers']) && !isset(exportWorkbook($path)['suppliers']) && !isset($archive['suppliers']) && !in_array('suppliers.csv', $entries, true) && !array_filter($lines, static fn($line) => array_key_exists('suppliers', $line)), 'Suppliers exported '.$reason);
+};
+// The suppliers service reads the tenant of the session, as in the application; the import below sets it back to 7.
+Zend_Registry::set('Client', ['id' => $tenant]);
+$withoutSuppliers('without the right to view contacts');
+$adapter->update('permission', ['contacts' => json_encode(['contact' => ['view']]), 'items' => json_encode(['item' => ['view', 'edit'], 'purchaseprice' => []])], 'userid = 11');
+$withoutSuppliers('without the right to view purchase prices');
+$adapter->update('permission', ['items' => $permissionBefore['items']], 'userid = 11');
+[$plan, $path] = exportFile($tenant, 'full', 'xlsx');
+$workbook = exportWorkbook($path);
+[$archive] = exportArchive($csvPath = exportFile($tenant, 'full', 'csv')[1]);
+$lines = array_column(exportLines(exportFile($tenant, 'full', 'jsonl')[1]), null, 'sku');
+$zip = new ZipArchive(); $zip->open($csvPath); $rawSuppliers = $zip->getFromName('suppliers.csv'); $zip->close();
+$book = (new PhpOffice\PhpSpreadsheet\Reader\Xlsx())->load($path);
+$sheet = $book->getSheetByName('Lieferanten');
+$cell = $sheet->getCell(Items_Service_ProductWorkbook::column(array_search('suppliersku', Items_Service_SupplierImport::FIELDS, true) + 1).(array_search('=1+1', array_column($supplierRows, 'suppliersku'), true) + 2));
+$formula = [$cell->getValue(), $cell->getDataType(), $sheet->getStyle($cell->getCoordinate())->getQuotePrefix()];
+$book->disconnectWorksheets();
+checkImport($plan['sheets']['suppliers'] === Items_Service_SupplierImport::FIELDS && $workbook['suppliers']['rows'] === $supplierRows && $archive['suppliers']['rows'] === $supplierRows, 'Supplier rows wrong: '.json_encode([$plan['sheets']['suppliers'], $workbook['suppliers']['rows'] ?? null, $archive['suppliers']['rows'] ?? null]));
+checkImport(count($lines['DEMO-1000']['suppliers'] ?? []) === 2 && ($lines['DEMO-1000']['suppliers'][0]['supplier'] ?? null) === '2400' && !isset($lines['DEMO-1001']['suppliers'][0]), 'Supplier JSON Lines wrong: '.json_encode($lines['DEMO-1000']['suppliers'] ?? null));
+checkImport(str_contains($rawSuppliers, "'=1+1") && $formula === ['=1+1', 's', true], 'Formula-like supplier order number not exported as text: '.json_encode($formula));
+foreach(array_diff(Items_Service_ProductProfiles::PROFILES, ['full']) as $profile) checkImport(!isset(exportFile($tenant, $profile, 'csv')[0]['sheets']['suppliers']), $profile.' export holds the suppliers');
+Zend_Registry::set('Client', ['id' => 7]);
+$stored = $adapter->fetchAll('SELECT * FROM itemsupplier ORDER BY id');
+$state = roundtripState($tenant); $writes = $adapter->writes;
+$summary = exportImport($tenant, $path);
+checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && ($summary['unchangedSuppliers'] ?? null) === 3 && $summary['createdSuppliers'] + $summary['changedSuppliers'] + $summary['removedSuppliers'] === 0
+	&& $adapter->writes === $writes && roundtripState($tenant) === $state && $adapter->fetchAll('SELECT * FROM itemsupplier ORDER BY id') === $stored, 'Export with suppliers did not import unchanged: '.json_encode($summary));
+$adapter->update('permission', $permissionBefore, 'userid = 11');
+$adapter->delete('itemsupplier', ['clientid = ?' => $tenant]);
+$adapter->delete('contact', ['id IN (?)' => array_values($contacts)]);
 if($ownClient) $adapter->delete('client', ['id = ?' => $tenant]);
 
 // Scope: a category with its subcategories; another tenant's, another type's or an unknown category is refused.
