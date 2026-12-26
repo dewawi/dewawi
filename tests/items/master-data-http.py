@@ -362,6 +362,11 @@ try:
     verify('name="manufacturerid"' in current and ">Alle Hersteller<" in request("/items/item/index") and ">Hersteller Nord<" in request("/items/item/index"), "Item list lacks the manufacturer filter")
     verify(f'/items/item/edit/id/{item}"' in request(f"/items/item/index?lifecycle=all&manufacturerid={maker}"), "Manufacturer filter does not find the item")
     verify(f'/items/item/edit/id/{item}"' not in request(f"/items/item/index?lifecycle=all&manufacturerid={other_maker}"), "Manufacturer filter shows another manufacturer's item")
+    # The export of the import page by manufacturer (PIM-132 K6): its items with their variants, nothing of another manufacturer.
+    verify(re.search(r'<select class="dw-select" id="export-manufacturer" name="manufacturer"><option value="">Alle Hersteller</option>.*?>Hersteller Nord</option>', request("/items/item/import?format=excel"), re.S), "The export of the import page lacks the manufacturer")
+    exported = request("/items/item/productexport", {"profile": "ai", "format": "jsonl", "manufacturer": str(maker)})
+    expected = set(sql(f"SELECT id FROM item WHERE clientid = {client_id} AND deleted = 0 AND ((IFNULL(parentid, 0) = 0 AND manufacturerid = {maker}) OR parentid IN (SELECT id FROM item WHERE clientid = {client_id} AND deleted = 0 AND manufacturerid = {maker}))").split("\n"))
+    verify({json.loads(line)["id"] for line in exported.splitlines() if line.strip()} == expected and expected, f"The export by manufacturer does not hold exactly its items: {exported[:300]}")
     archived_list = request("/items/item/index?lifecycle=all")
     verify(">Archiviert<" in archived_list, "The item list does not mark the archived item next to its title")
     export = request("/items/item/export?lifecycle=all")
@@ -1321,6 +1326,23 @@ try:
                     shots.mkdir(parents=True, exist_ok=True)
                     (shots / (re.sub(r"\W+", "-", path).strip("-") + f"-{width}.png")).write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
                 checks += 1
+        # The export of the import page with the manufacturer on desktop and phone: labelled, inside the page.
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/import?format=excel")
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('#export-manufacturer')", 10)
+            driver.execute("document.querySelector('#export-manufacturer').scrollIntoView({block: 'center'});")
+            shown = driver.execute("""var form = document.querySelector('[aria-labelledby=product-export] form'), fields = [...form.querySelectorAll('select')];
+                var boxes = fields.map(f => f.getBoundingClientRect()), button = form.querySelector('button[type=submit]').getBoundingClientRect();
+                return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(form.innerText),
+                    names: fields.map(f => f.name), labelled: fields.every(f => f.labels && f.labels.length > 0), inside: boxes.every(b => b.left >= 0 && b.right <= innerWidth + 1) && button.left >= 0 && button.right <= innerWidth + 1,
+                    rows: new Set(boxes.map(b => Math.round(b.top))).size};""")
+            verify(shown["overflow"] <= 1 and not shown["errors"] and not shown["raw"] and shown["labelled"] and shown["inside"] and shown["names"] == ["profile", "category", "manufacturer", "format"]
+                   and (shown["rows"] == 1) == (width == 1280), f"Export of the import page at {width}px: {shown}")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                (shots / f"export-manufacturer-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            checks += 1
         # The price list page: header fields, upload and preview on desktop and phone, inside the page and labelled. Rows the
         # list leaves open stand apart from the prices: unclear (here two items with one number) and without item.
         for n in (1, 2):

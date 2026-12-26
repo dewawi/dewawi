@@ -15,21 +15,21 @@ class ProductExportLimited extends Items_Service_ProductExport
 }
 $work = dirname($socket).'/export';
 mkdir($work, 0700);
-function exportFile(int $tenant, string $profile, string $format, string $category = '', ?Items_Service_ProductExport $export = null, ?array $selection = null): array
+function exportFile(int $tenant, string $profile, string $format, string $category = '', ?Items_Service_ProductExport $export = null, ?array $selection = null, string $manufacturer = ''): array
 {
 	global $adapter, $work;
 	$export ??= new Items_Service_ProductExport($adapter, $tenant);
-	$plan = $export->plan($profile, $format, $category, $selection);
+	$plan = $export->plan($profile, $format, $category, $selection, $manufacturer);
 	$path = $work.'/'.$tenant.'-'.$profile.'.'.($format === 'csv' ? 'zip' : $format);
 	$stream = fopen($path, 'w+');
 	try { $export->write($plan, $stream); } finally { fclose($stream); }
 	return [$plan, $path];
 }
-function exportRefused(string $key, int $tenant, string $profile, string $format, string $category = '', ?Items_Service_ProductExport $export = null, ?array $selection = null): void
+function exportRefused(string $key, int $tenant, string $profile, string $format, string $category = '', ?Items_Service_ProductExport $export = null, ?array $selection = null, string $manufacturer = ''): void
 {
 	global $adapter;
 	$writes = $adapter->writes;
-	try { exportFile($tenant, $profile, $format, $category, $export, $selection); checkImport(false, 'Export accepted: '.$key); }
+	try { exportFile($tenant, $profile, $format, $category, $export, $selection, $manufacturer); checkImport(false, 'Export accepted: '.$key); }
 	catch(InvalidArgumentException $e) { checkImport($e->getMessage() === $key && $adapter->writes === $writes, 'Export refused with '.$e->getMessage().' instead of '.$key); }
 }
 // The sheets of a workbook as the Excel import reads them: columns and rows by column name.
@@ -961,6 +961,29 @@ foreach([(string)$foreign, (string)$series, '999999', '0', '-1', '1 OR 1=1', 'al
 $adapter->insert('category', ['parentid' => 0, 'shopid' => 0, 'type' => 'item', 'title' => 'Leer', 'activated' => 1, 'clientid' => $tenant]);
 exportRefused('ITEMS_EXPORT_EMPTY', $tenant, 'general', 'xlsx', (string)$adapter->lastInsertId());
 exportRefused('ITEMS_EXPORT_EMPTY', 999, 'general', 'xlsx');
+// Scope by manufacturer (PIM-132 K6), also together with a category: the items of a manufacturer of the tenant with their
+// variants, whatever manufacturer the variants keep; another tenant's, a removed or an unknown manufacturer is refused.
+$scopeManufacturers = [];
+foreach([['Hersteller Umfang', $tenant, 0], ['Hersteller Leer', $tenant, 0], ['Hersteller Entfernt', $tenant, 1], ['Hersteller Fremd', $excelTenant, 0]] as [$name, $client, $deleted]) {
+	$adapter->insert('manufacturer', ['name' => $name, 'clientid' => $client, 'deleted' => $deleted]);
+	$scopeManufacturers[$name] = (int)$adapter->lastInsertId();
+}
+$adapter->insert('item', ['catid' => $parent, 'shopid' => 0, 'sku' => 'MAN-A', 'title' => 'Hersteller in Kategorie', 'manufacturerid' => $scopeManufacturers['Hersteller Umfang'], 'clientid' => $tenant]);
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'parentid' => (int)$adapter->lastInsertId(), 'sku' => 'MAN-A-V', 'title' => 'Variante ohne Hersteller', 'clientid' => $tenant]);
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'MAN-B', 'title' => 'Hersteller ohne Kategorie', 'manufacturerid' => $scopeManufacturers['Hersteller Umfang'], 'clientid' => $tenant]);
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'MAN-GONE', 'title' => 'Gelöscht', 'manufacturerid' => $scopeManufacturers['Hersteller Umfang'], 'clientid' => $tenant, 'deleted' => 1]);
+$adapter->insert('item', ['catid' => 0, 'shopid' => 0, 'sku' => 'MAN-FOREIGN', 'title' => 'Fremd', 'manufacturerid' => $scopeManufacturers['Hersteller Umfang'], 'clientid' => $excelTenant]);
+$scopeSkus = static fn(string $category, string $manufacturer, string $format = 'xlsx'): array => array_column(($format === 'csv' ? exportArchive(exportFile($tenant, 'ai', 'csv', $category, null, null, $manufacturer)[1])[0] : exportWorkbook(exportFile($tenant, 'ai', 'xlsx', $category, null, null, $manufacturer)[1]))['items']['rows'], 'sku');
+$umfang = (string)$scopeManufacturers['Hersteller Umfang'];
+checkImport($scopeSkus('', $umfang) === ['MAN-A', 'MAN-A-V', 'MAN-B'] && $scopeSkus('', $umfang, 'csv') === ['MAN-A', 'MAN-A-V', 'MAN-B'], 'Manufacturer export does not contain exactly its items and their variants: '.json_encode($scopeSkus('', $umfang)));
+checkImport($scopeSkus((string)$parent, $umfang) === ['MAN-A', 'MAN-A-V'], 'Manufacturer and category export does not contain exactly their common items: '.json_encode($scopeSkus((string)$parent, $umfang)));
+checkImport(count($scopeSkus((string)$parent, '')) > 2 && in_array('MAN-A', $scopeSkus((string)$parent, ''), true) && !in_array('MAN-B', $scopeSkus((string)$parent, ''), true), 'Category export without manufacturer changed');
+exportRefused('ITEMS_EXPORT_EMPTY', $tenant, 'ai', 'xlsx', '', null, null, (string)$scopeManufacturers['Hersteller Leer']);
+foreach([(string)$scopeManufacturers['Hersteller Entfernt'], (string)$scopeManufacturers['Hersteller Fremd'], '999999', '0', '-1', '1 OR 1=1', 'all'] as $manufacturer) exportRefused('ITEMS_EXPORT_MANUFACTURER_INVALID', $tenant, 'ai', 'xlsx', '', null, null, $manufacturer);
+exportRefused('ITEMS_EXPORT_MANUFACTURER_INVALID', $tenant, 'ai', 'xlsx', '', null, [(int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'MAN-B'")], $umfang);
+$adapter->delete('item', ['sku IN (?)' => ['MAN-A-V']]);
+$adapter->delete('item', ['sku IN (?)' => ['MAN-A', 'MAN-B', 'MAN-GONE', 'MAN-FOREIGN']]);
+$adapter->delete('manufacturer', ['id IN (?)' => array_values($scopeManufacturers)]);
 // A child tenant reads the items of its parent through the items module; the export gets the owner like every item read.
 $owner = (int)Application_Model_DbTable_Client::modules(['id' => 30, 'parentid' => $tenant])['modules']['items'];
 checkImport($owner === $tenant && array_column(exportWorkbook(exportFile($owner, 'status', 'xlsx')[1])['items']['rows'], 'sku') === $expectedSkus, 'Child tenant export is not the shared items of its parent');

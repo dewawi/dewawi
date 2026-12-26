@@ -250,20 +250,25 @@ jQuery(function($) {
 <?php if($another): ?></details><?php endif; ?>
 <?php if($this->importLog !== null) echo $this->partial('partials/import-log.phtml', ['log' => $this->importLog]); ?>
 <?php if($area === null && $this->exportCategories !== null): ?>
+<?php $columns = $this->exportManufacturers ? 3 : 4; ?>
 <section class="dw-filter-card" aria-labelledby="product-export">
 	<h2 class="dw-filter-card__title" id="product-export"><?php echo $this->translate('ITEMS_EXPORT_TITLE'); ?></h2>
 	<p id="product-export-hint"><?php echo $this->translate('ITEMS_EXPORT_HINT'); ?></p>
 	<form class="dw-filter-card__body" method="post" action="<?php echo $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'productexport'], null, true); ?>" aria-describedby="product-export-hint">
 		<div class="dw-form-row">
-			<div class="dw-field dw-field--col-4"><label class="dw-label" for="export-profile"><?php echo $this->translate('ITEMS_EXPORT_PROFILE'); ?></label>
+			<div class="dw-field dw-field--col-<?php echo $columns; ?>"><label class="dw-label" for="export-profile"><?php echo $this->translate('ITEMS_EXPORT_PROFILE'); ?></label>
 				<select class="dw-select" id="export-profile" name="profile"><?php foreach(Items_Service_ProductProfiles::PROFILES as $profile): ?>
 					<option value="<?php echo $profile; ?>"<?php if($profile === 'general') echo ' selected'; ?>><?php echo $this->translate('ITEMS_EXPORT_PROFILE_'.$profile); ?></option>
 				<?php endforeach; ?></select></div>
-			<div class="dw-field dw-field--col-4"><label class="dw-label" for="export-category"><?php echo $this->translate('ITEMS_EXPORT_SCOPE'); ?></label>
+			<div class="dw-field dw-field--col-<?php echo $columns; ?>"><label class="dw-label" for="export-category"><?php echo $this->translate('ITEMS_EXPORT_SCOPE'); ?></label>
 				<select class="dw-select" id="export-category" name="category"><option value=""><?php echo $this->translate('ITEMS_EXPORT_ALL'); ?></option><?php foreach($this->exportCategories as $id => $title): ?>
 					<option value="<?php echo (int)$id; ?>"><?php echo $this->escape($title); ?></option>
 				<?php endforeach; ?></select></div>
-			<div class="dw-field dw-field--col-4"><label class="dw-label" for="export-format"><?php echo $this->translate('ITEMS_EXPORT_FORMAT'); ?></label>
+			<?php if($this->exportManufacturers): ?><div class="dw-field dw-field--col-<?php echo $columns; ?>"><label class="dw-label" for="export-manufacturer"><?php echo $this->translate('ITEMS_EXPORT_MANUFACTURER'); ?></label>
+				<select class="dw-select" id="export-manufacturer" name="manufacturer"><option value=""><?php echo $this->translate('ITEMS_EXPORT_MANUFACTURERS_ALL'); ?></option><?php foreach($this->exportManufacturers as $id => $name): ?>
+					<option value="<?php echo (int)$id; ?>"><?php echo $this->escape($name); ?></option>
+				<?php endforeach; ?></select></div><?php endif; ?>
+			<div class="dw-field dw-field--col-<?php echo $columns; ?>"><label class="dw-label" for="export-format"><?php echo $this->translate('ITEMS_EXPORT_FORMAT'); ?></label>
 				<select class="dw-select" id="export-format" name="format"><?php foreach(Items_Service_ProductExport::FORMATS as $format): ?>
 					<option value="<?php echo $format; ?>"><?php echo $this->translate('ITEMS_EXPORT_FORMAT_'.$format); ?></option>
 				<?php endforeach; ?></select></div>

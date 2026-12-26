@@ -689,6 +689,9 @@ class Items_ItemController extends DEEC_Controller_Action
 		$this->view->priceListLink = $this->view->importError !== 'ITEMS_EXCEL_FAILED' && Items_Service_PriceList::allowed();
 		// The Excel page also offers the export in the same format to anyone who may view items.
 		$this->view->exportCategories = $excel && (new DEEC_Permission($this->_user))->hasPermission('items', 'item', 'view') ? (new Application_Model_DbTable_Category())->getSelectOptions('item') : null;
+		$manufacturers = $this->view->exportCategories !== null ? (new Application_Model_DbTable_Manufacturer())->getSelectOptions() : [];
+		natcasesort($manufacturers);
+		$this->view->exportManufacturers = $manufacturers;
 		$this->view->messages = $this->_flashMessenger->getMessages();
 	}
 
@@ -716,7 +719,7 @@ class Items_ItemController extends DEEC_Controller_Action
 				if($selection['limited']) throw new InvalidArgumentException(sprintf($this->view->translate('ITEMS_EXPORT_SELECTION_LIMIT'), $selection['total'], $limit));
 				$selection = $selection['ids'];
 			}
-			$plan = $export->plan((string)$request->getPost('profile', ''), $format, $list ? '' : (string)$request->getPost('category', ''), $selection);
+			$plan = $export->plan((string)$request->getPost('profile', ''), $format, $list ? '' : (string)$request->getPost('category', ''), $selection, $list ? '' : (string)$request->getPost('manufacturer', ''));
 			$export->write($plan, $stream);
 			$bytes = stream_get_contents($stream, -1, 0);
 		} catch(InvalidArgumentException $e) {

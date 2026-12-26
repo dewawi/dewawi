@@ -4,6 +4,9 @@
 
 ### Verbesserungen
 
+- Artikel › Import › Produktdaten exportieren: Der Export lässt sich auf einen Hersteller beschränken, allein oder
+  zusammen mit einer Kategorie; Varianten kommen mit ihrem Artikel. Ein entfernter oder unbekannter Hersteller wird
+  mit Hinweis abgelehnt.
 - Artikel › Bezugsbedingungen: Eine Bezugsbedingung mit demselben Titel und derselben Grundlage wie eine vorhandene,
   aber anderen Messbedingungen wird abgelehnt; eine neue Revision mit geänderten Messbedingungen braucht daher einen
   anderen Titel oder eine andere Grundlage. So steht eine Beschriftung immer für genau einen Betriebspunkt. Haben zwei

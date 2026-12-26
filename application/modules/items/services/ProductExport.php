@@ -33,16 +33,20 @@ class Items_Service_ProductExport
 
 	// Checks the choice and returns what write() exports; a refusal is an InvalidArgumentException with a text key.
 	// $selection are the item ids of a list selection (Items_Service_ItemSelection::resolve() with variants) instead of a category.
-	public function plan(string $profile, string $format, string $category, ?array $selection = null): array
+	public function plan(string $profile, string $format, string $category, ?array $selection = null, string $manufacturer = ''): array
 	{
 		if(!in_array($profile, Items_Service_ProductProfiles::PROFILES, true)) throw new InvalidArgumentException('ITEMS_EXPORT_PROFILE_INVALID');
 		if(!in_array($format, self::FORMATS, true)) throw new InvalidArgumentException('ITEMS_EXPORT_FORMAT_INVALID');
 		if($selection !== null && $category !== '') throw new InvalidArgumentException('ITEMS_EXPORT_CATEGORY_INVALID');
+		if($selection !== null && $manufacturer !== '') throw new InvalidArgumentException('ITEMS_EXPORT_MANUFACTURER_INVALID');
 		$categories = $category === '' ? null : $this->categories($category);
-		// Variants follow their item as rows of their own, also when they keep no category of their own; the import finds
-		// them by SKU and never changes their assignment. Variants of a deleted item stay out with it.
-		$parents = 'SELECT p.id FROM item p WHERE p.clientid = '.$this->clientId.' AND p.deleted = 0 AND IFNULL(p.parentid, 0) = 0'.($categories === null ? '' : ' AND p.catid IN ('.implode(',', $categories).')');
-		$filter = 'i.clientid = '.$this->clientId.' AND i.deleted = 0 AND ('.($categories === null ? 'IFNULL(i.parentid, 0) = 0' : '(IFNULL(i.parentid, 0) = 0 AND i.catid IN ('.implode(',', $categories).'))').' OR i.parentid IN ('.$parents.'))';
+		$manufacturerId = $manufacturer === '' ? 0 : $this->manufacturer($manufacturer);
+		// The items of the category (with its subcategories) and of the manufacturer, both if both are chosen. Variants follow
+		// their item as rows of their own, also when they keep no category or manufacturer of their own; the import finds them
+		// by SKU and never changes their assignment. Variants of a deleted item stay out with it.
+		$scope = fn(string $alias): string => ($categories === null ? '' : ' AND '.$alias.'.catid IN ('.implode(',', $categories).')').($manufacturerId ? ' AND '.$alias.'.manufacturerid = '.$manufacturerId : '');
+		$parents = 'SELECT p.id FROM item p WHERE p.clientid = '.$this->clientId.' AND p.deleted = 0 AND IFNULL(p.parentid, 0) = 0'.$scope('p');
+		$filter = 'i.clientid = '.$this->clientId.' AND i.deleted = 0 AND ((IFNULL(i.parentid, 0) = 0'.$scope('i').') OR i.parentid IN ('.$parents.'))';
 		if($selection !== null) $filter .= ' AND i.id IN ('.(implode(',', array_map('intval', $selection)) ?: '0').')';
 		$ids = array_map('intval', $this->adapter->fetchCol('SELECT i.id FROM item i WHERE '.$filter.' ORDER BY IF(IFNULL(i.parentid, 0) = 0, i.id, i.parentid), IFNULL(i.parentid, 0) <> 0, i.id'));
 		if(!$ids) throw new InvalidArgumentException('ITEMS_EXPORT_EMPTY');
@@ -193,6 +197,13 @@ class Items_Service_ProductExport
 		$ids = [(int)$category];
 		for($index = 0; $index < count($ids); $index++) foreach($all as $id => $row) if((int)$row['parentid'] === $ids[$index] && !in_array((int)$id, $ids, true)) $ids[] = (int)$id;
 		return $ids;
+	}
+
+	// A manufacturer of the tenant that is not removed; another tenant's, a removed or an unknown one is refused.
+	private function manufacturer(string $manufacturer): int
+	{
+		if(!preg_match('/^[1-9]\d*$/D', $manufacturer) || !$this->adapter->fetchOne('SELECT id FROM manufacturer WHERE id = ? AND clientid = ? AND deleted = 0', [(int)$manufacturer, $this->clientId])) throw new InvalidArgumentException('ITEMS_EXPORT_MANUFACTURER_INVALID');
+		return (int)$manufacturer;
 	}
 
 	// Media patterns become numbered columns, as many as the item with the most files of the kind needs.
