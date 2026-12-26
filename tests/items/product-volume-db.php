@@ -264,15 +264,14 @@ checkImport($adapter->writes === $writes && volumeState($bookTenant) === $state 
 checkImport($logs($requestTenant) === $volume['import_log'], 'Import requests logged otherwise: '.json_encode($logs($requestTenant)));
 
 volumePhase('requests');
-// The second export after the round trip holds the same cells as the first.
+// The second export after the round trip holds the same cells as the first. Each workbook is read in a fresh process
+// under the memory limit of a request, as the import page reads it; the hashes cover the whole read result.
 foreach($units as $name => $unit) {
 	$second = $volumeWork.'/second-'.$unit['key'].'.xlsx';
 	volumeExport($bookTenant, 'xlsx', $perCategory ? (string)$categoryIds[$name] : '', $second, 'second export');
-	$first = $parser->read($volumeWork.'/export-'.$unit['key'].'.xlsx', 'xlsx', [], $known);
-	$again = $parser->read($second, 'xlsx', [], $known);
-	unset($first['sha256'], $again['sha256']);
-	checkImport($first === $again, 'Second export differs from the first for '.$name);
-	unset($first, $again);
+	$first = volumeRequest('first export read', $bookTenant, 'read', $volumeWork.'/export-'.$unit['key'].'.xlsx')['hash'] ?? null;
+	$again = volumeRequest('second export read', $bookTenant, 'read', $second)['hash'] ?? null;
+	checkImport(is_string($first) && strlen($first) === 64 && $first === $again, 'Second export differs from the first for '.$name);
 }
 volumePhase('second export');
 $adapter->update('permission', $rights, 'userid = 11');
