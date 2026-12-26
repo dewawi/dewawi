@@ -2,9 +2,9 @@
 
 // The one decision which item attributes an output channel shows (PD-02 P1). An attribute and its group each carry
 // a level: public, documents (customer documents only) or internal. The strictest level of attribute and group
-// applies; an attribute title of the technical selection (Items_Service_BergcoldAttributes::INTERNAL_TITLES) is always
-// internal. Any other stored value counts as internal. When neither attribute nor group has a level, the channel keeps
-// its previous rule. visible() and where() decide alike; structural rules of a channel (such as the website showing
+// applies; an attribute of the technical selection (Items_Service_BergcoldAttributes::INTERNAL_KEYS by key,
+// INTERNAL_TITLES by title) is always internal. Any other stored value counts as internal. When neither attribute nor
+// group has a level, the channel keeps its previous rule. visible() and where() decide alike; structural rules of a channel (such as the website showing
 // only groups with a title) stay with its reader.
 class Items_Service_AttributeVisibility
 {
@@ -27,7 +27,7 @@ class Items_Service_AttributeVisibility
 		$shown = self::RANK[self::channel($channel)];
 		$attributeLevel = $attribute['visibility'] ?? null;
 		$groupLevel = $group['visibility'] ?? null;
-		$internalTitle = self::internalTitle((string)($attribute['title'] ?? ''));
+		$internalTitle = self::internal($attribute);
 		if($attributeLevel === null && $groupLevel === null) {
 			return ['all' => true, 'titled' => !$internalTitle, 'none' => false][self::LEGACY[$channel]];
 		}
@@ -44,7 +44,7 @@ class Items_Service_AttributeVisibility
 		$attributeLevel = $attribute['visibility'] ?? null;
 		$groupLevel = $group['visibility'] ?? null;
 		$known = static fn($level) => $level === null || isset(self::RANK[$level]) ? $level : 'internal';
-		if(self::internalTitle((string)($attribute['title'] ?? '')) && ($attributeLevel !== null || $groupLevel !== null || self::LEGACY[$channel] === 'titled')) {
+		if(self::internal($attribute) && ($attributeLevel !== null || $groupLevel !== null || self::LEGACY[$channel] === 'titled')) {
 			return ['visible' => $visible, 'source' => 'title', 'level' => 'internal'];
 		}
 		if($attributeLevel === null && $groupLevel === null) return ['visible' => $visible, 'source' => 'legacy', 'level' => null];
@@ -69,7 +69,8 @@ class Items_Service_AttributeVisibility
 		$shown = self::RANK[self::channel($channel)];
 		$db = Zend_Db_Table::getDefaultAdapter();
 		$titles = implode(', ', array_map([$db, 'quote'], self::internalTitles()));
-		$internalTitle = 'LOWER(TRIM(COALESCE(' . $attribute . '.title, \'\'))) IN (' . $titles . ')';
+		$keys = implode(', ', array_map([$db, 'quote'], Items_Service_BergcoldAttributes::INTERNAL_KEYS));
+		$internalTitle = '(LOWER(TRIM(COALESCE(' . $attribute . '.title, \'\'))) IN (' . $titles . ') OR COALESCE(' . $attribute . '.attrkey, \'\') IN (' . $keys . '))';
 		$attributeLevel = $attribute . '.visibility';
 		$groupLevel = $group === null ? 'NULL' : $group . '.visibility';
 		$legacy = ['all' => '1 = 1', 'titled' => 'NOT ' . $internalTitle, 'none' => '1 = 0'][self::LEGACY[$channel]];
@@ -87,6 +88,12 @@ class Items_Service_AttributeVisibility
 	public static function internalTitle(string $title): bool
 	{
 		return in_array(mb_strtolower(trim($title), 'UTF-8'), self::internalTitles(), true);
+	}
+
+	// An attribute only the technical selection reads, by its key or its title; a renamed one stays internal by its key.
+	public static function internal(array $attribute): bool
+	{
+		return in_array((string)($attribute['attrkey'] ?? ''), Items_Service_BergcoldAttributes::INTERNAL_KEYS, true) || self::internalTitle((string)($attribute['title'] ?? ''));
 	}
 
 	// A stored level as entered: one of LEVELS, or null for none; anything else is refused.

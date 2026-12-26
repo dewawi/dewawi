@@ -68,6 +68,26 @@
 	$circuits = $attribute('Kältekreisläufe'); $db->update('itematr', ['description' => '2'], ['id = ?' => $circuits['id']]); $expectRejected('BERGCOLD_ATTRIBUTE_COUNT'); $db->update('itematr', $circuits, ['id = ?' => $circuits['id']]);
 	$compressorAttr = $attribute('Verdichtermodell'); $db->update('itematr', ['description' => 'FOREIGN-COMP'], ['id = ?' => $compressorAttr['id']]);
 	$db->insert('item', ['clientid' => 200, 'catid' => 0, 'shopid' => 0, 'sku' => 'FOREIGN-COMP', 'manufacturersku' => 'FOREIGN']); $expectRejected('BERGCOLD_ATTRIBUTE_COMPRESSOR'); $db->update('itematr', $compressorAttr, ['id = ?' => $compressorAttr['id']]);
+	// A key identifies a field (Items_Service_AttributeIdentity::field): keys alone leave the evidence as it was, as a snapshot
+	// holds no keys; renamed fields with their keys size alike; a field twice, by key and by title, is refused; the opt-in
+	// stays internal by its key.
+	$baseline = $bySku($engine->compare($input), $sku); $keyed = [];
+	foreach(['Auslegungsverfahren' => 'auslegungsverfahren', 'Verdichtermodell' => 'verdichtermodell', 'Verdichteranzahl' => 'verdichteranzahl', 'Kältekreisläufe' => 'kaeltekreislaeufe', 'Kältemittel' => 'kaeltemittel'] as $title => $key) {
+		$keyed[$title] = $attribute($title); $db->update('itematr', ['attrkey' => $key], ['id = ?' => $keyed[$title]['id']]);
+	}
+	$withKeys = $bySku($engine->compare($input), $sku);
+	$check($withKeys['attribute_snapshot']['sha256'] === $baseline['attribute_snapshot']['sha256'] && !array_key_exists('attrkey', $withKeys['attribute_snapshot']['attributes'][0]), 'A key entered the attribute evidence');
+	foreach($keyed as $title => $row) $db->update('itematr', ['title' => 'Renamed '.$title], ['id = ?' => $row['id']]);
+	$renamed = $engine->compare($input); $moved = $bySku($renamed, $sku);
+	$check(count($renamed['candidates']) === 45 && !$renamed['rejected'] && $moved['compressor_count'] === $baseline['compressor_count'] && $moved['circuit_count'] === $baseline['circuit_count'] && $moved['cooling_capacity_kW'] === $baseline['cooling_capacity_kW'] && $moved['attribute_snapshot']['compressor'] === $baseline['attribute_snapshot']['compressor'], 'A renamed attribute with its key changed the sizing');
+	$twice = $keyed['Verdichteranzahl']; unset($twice['id'], $twice['activekey']); $twice['attrkey'] = null; $twice['instancekey'] = null; $db->insert('itematr', $twice); $extra = (int)$db->lastInsertId();
+	$expectRejected('BERGCOLD_ATTRIBUTE_DUPLICATE'); $db->delete('itematr', ['id = ?' => $extra]);
+	$optIn = (int)$keyed['Auslegungsverfahren']['id']; $db->update('itematr', ['visibility' => 'public'], ['id = ?' => $optIn]);
+	$shown = $db->fetchRow('SELECT title, attrkey, visibility FROM itematr WHERE id = ?', [$optIn]);
+	$check(!Items_Service_AttributeVisibility::visible('website', $shown) && !Items_Service_AttributeVisibility::visible('website', array_diff_key($shown, ['visibility' => true])) && Items_Service_AttributeVisibility::visible('internal', $shown), 'A renamed sizing opt-in became public');
+	$check((int)$db->fetchOne('SELECT COUNT(*) FROM itematr a WHERE a.id = ? AND '.Items_Service_AttributeVisibility::where('website', 'a', null), [$optIn]) === 0, 'The SQL visibility showed a renamed sizing opt-in');
+	foreach($keyed as $row) { unset($row['activekey']); $db->update('itematr', $row, ['id = ?' => $row['id']]); }
+	$check($bySku($engine->compare($input), $sku)['attribute_snapshot']['sha256'] === $baseline['attribute_snapshot']['sha256'], 'Restored attributes changed the evidence');
 	$duplicateItem = $article($sku, 'OEM-'.$sku); $r = $engine->compare($input); $check(count($r['candidates']) === 44, 'Ambiguous machine SKU chosen'); $db->delete('item', ['id = ?' => $duplicateItem]);
 	$db->update('item', ['deleted' => 1], ['id = ?' => $id]); $check(count($engine->compare($input)['candidates']) === 44, 'Deleted machine sized'); $db->update('item', ['deleted' => 0], ['id = ?' => $id]);
 	$files = new Items_Service_TechnicalFiles(); $dir = BASE_PATH.'/files/items/'.(new DEEC_Directory())->getUrl($compA, 300).'/technical';

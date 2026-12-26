@@ -12,14 +12,18 @@
 	$compressor = $article('PUB-ATTR-COMP', 'PUB-ATTR-OEM'); $archive = bergcoldAttributeArchive($compressor, $record);
 	$publicAssignments = $assignments; $extra = false;
 	foreach($publicAssignments as &$values) { $values[0] = 'PUB-ATTR-COMP'; if(!$extra && $values[1] === 4) { $values[1] = 8; $extra = true; } } unset($values);
-	// The publication is made on the 1.3.0 schema of attributes and groups and checked again after the update that adds
-	// key, data type and visibility (PD-02 P1): a published snapshot stays valid when columns are added.
-	$db->query('ALTER TABLE itematr DROP INDEX itematr_active_identity, DROP COLUMN activekey, DROP COLUMN visibility, DROP COLUMN datatype, DROP COLUMN instancekey, DROP COLUMN attrkey');
-	$db->query('ALTER TABLE itematrset DROP COLUMN visibility');
 	bergcoldImportAttributes($publicAssignments);
 	$prepared = $engine->preparePublication(); $catalog = $prepared['catalog'];
 	$check(count($catalog->machines) === 45 && array_sum(array_map(fn($m) => count($m->compressors), $catalog->machines)) === 129 && !$prepared['rejected'], '45-model/129-instance preparation failed');
 	$check(count($engine->compare($input)['candidates']) === 45, 'Public preparation changed internal availability');
+	// The database goes back to the 1.3.0 schema of attributes and groups and through the update that adds key, data type
+	// and visibility (PD-02 P1) again: a published snapshot holds exactly the 1.3.0 columns, as one made on 1.3.0 does, and
+	// stays valid when columns are added.
+	$db->query('ALTER TABLE itematr DROP INDEX itematr_active_identity, DROP COLUMN activekey, DROP COLUMN visibility, DROP COLUMN datatype, DROP COLUMN instancekey, DROP COLUMN attrkey');
+	$db->query('ALTER TABLE itematrset DROP COLUMN visibility');
+	$snapshot = array_values((array)$prepared['snapshots'])[0];
+	$check(array_keys((array)$snapshot['attributes'][0]) === $db->fetchCol('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'itematr\' ORDER BY ORDINAL_POSITION')
+		&& array_keys((array)array_values((array)$snapshot['groups'])[0]) === $db->fetchCol('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'itematrset\' ORDER BY ORDINAL_POSITION'), 'A published snapshot holds other than the 1.3.0 columns');
 	$path = $work.'/attribute-public-catalogs'; mkdir($path); $directoryBefore = getenv('DEWAWI_BERGCOLD_CATALOG_DIR'); $publicationBefore = getenv('DEWAWI_BERGCOLD_PUBLICATION_DIR');
 	putenv('DEWAWI_BERGCOLD_CATALOG_DIR='.$path); putenv('DEWAWI_BERGCOLD_PUBLICATION_DIR='.$path);
 	$catalogPath = $path.'/400-'.hash('sha256', $catalog->catalog_key).'-r1.json'; file_put_contents($catalogPath, Items_Service_BergcoldSelection::encode($prepared));

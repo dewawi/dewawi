@@ -66,4 +66,14 @@ check(strlen((string)$identity::keyFromTitle(str_repeat('ab ', 40))) <= 64 && pr
 check($identity::duplicate(new RuntimeException('outer', 0, new PDOException("SQLSTATE[23000]: 1062 Duplicate entry '7-5:port:' for key 'itematr_active_identity'"))), 'The duplicate identity is not recognized');
 check(!$identity::duplicate(new PDOException("1062 Duplicate entry '1' for key 'PRIMARY'")), 'Another duplicate counts as identity');
 
+// Named attributes of a reader: by key first, then by trimmed exact title; a key of no field falls back to the title.
+$fields = ['Verdichteranzahl' => 'verdichteranzahl', 'Kältemittel' => 'kaeltemittel'];
+foreach([[['attrkey' => 'verdichteranzahl', 'title' => 'Anzahl der Verdichter'], 'Verdichteranzahl'], [['attrkey' => null, 'title' => ' Kältemittel '], 'Kältemittel'],
+	[['attrkey' => 'kaeltemittel', 'title' => 'Verdichteranzahl'], 'Kältemittel'], [['attrkey' => 'other', 'title' => 'Kältemittel'], 'Kältemittel'],
+	[['title' => 'kältemittel'], null], [['attrkey' => 'verdichteranzahl', 'title' => 'Alt'], 'Verdichteranzahl'], [['attrkey' => 'other', 'title' => 'Other'], null], [['attrkey' => '', 'title' => ''], null], [[], null]] as $index => [$row, $field]) {
+	check($identity::field($row, $fields) === $field, "Field $index found as " . json_encode($identity::field($row, $fields)));
+}
+
+check($identity::field(['attrkey' => 'anything', 'title' => 'Alt'], ['Alt' => null]) === 'Alt' && $identity::field(['attrkey' => 'alt', 'title' => 'Neu'], ['Alt' => null]) === null, 'A field without key not found by its title alone');
+
 echo "PASS attribute-identity ({$checks} checks)\n";

@@ -4,20 +4,23 @@ class Items_Service_BergcoldAttributes
 {
 	public const DISCOVERY_LIMIT = 'BERGCOLD_DISCOVERY_LIMIT';
 	private const OPT_IN_TITLE = 'Auslegungsverfahren';
+	private const OPT_IN_KEY = 'auslegungsverfahren';
 	private const OPT_IN_GROUP = 'Maschinenaufbau';
-	// Attribute titles that only drive the technical selection; the website never shows them (trimmed, case-insensitive).
+	// Attributes that only drive the technical selection; the website never shows them, by key or by title (trimmed,
+	// case-insensitive).
 	public const INTERNAL_TITLES = [self::OPT_IN_TITLE];
-	private const FIELDS = ['Verdichtermodell', 'Verdichteranzahl', 'Kältekreisläufe', 'Kältemittel'];
+	public const INTERNAL_KEYS = [self::OPT_IN_KEY];
+	// The attributes the sizing reads, as field => key (Items_Service_AttributeIdentity::field()): by key or by title.
+	private const FIELDS = ['Verdichtermodell' => 'verdichtermodell', 'Verdichteranzahl' => 'verdichteranzahl', 'Kältekreisläufe' => 'kaeltekreislaeufe', 'Kältemittel' => 'kaeltemittel'];
 	// Attribute and group titles the selection reads by their exact text (case aside): the import keeps them (PD-02 P1).
-	public const EXACT_TITLES = [self::OPT_IN_TITLE, ...self::FIELDS];
+	public const EXACT_TITLES = [self::OPT_IN_TITLE, 'Verdichtermodell', 'Verdichteranzahl', 'Kältekreisläufe', 'Kältemittel'];
 	public const EXACT_GROUP_TITLES = [self::OPT_IN_GROUP];
 	private const STAGE = 'full';
 
 	public function candidateCondition(): string
 	{
-		$db = Zend_Db_Table::getDefaultAdapter();
-		$titles = array_merge([self::OPT_IN_TITLE], array_diff(self::FIELDS, ['Kältemittel']));
-		return 'EXISTS (SELECT 1 FROM itematr a WHERE a.parentid = i.id AND a.clientid = i.clientid AND a.deleted = 0 AND BINARY a.title IN ('.implode(', ', array_map([$db, 'quote'], $titles)).'))';
+		$fields = [self::OPT_IN_TITLE => self::OPT_IN_KEY] + array_diff_key(self::FIELDS, ['Kältemittel' => true]);
+		return 'EXISTS (SELECT 1 FROM itematr a WHERE a.parentid = i.id AND a.clientid = i.clientid AND a.deleted = 0 AND '.Items_Service_AttributeIdentity::fieldWhere($fields).')';
 	}
 
 	// The attribute and group columns of the 1.3.0 schema. A snapshot and its check read exactly these, so a published hash
@@ -29,6 +32,15 @@ class Items_Service_BergcoldAttributes
 	private static function columns(array $columns): string
 	{
 		return implode(', ', array_map(static fn(string $column): string => '`' . $column . '`', $columns));
+	}
+
+	// Rows read with their key: the rows as a snapshot holds them (ATTRIBUTE_COLUMNS only, so the key never enters a hash)
+	// and the keys by row id, which only tell which field a row is.
+	private static function withoutKeys(array $rows): array
+	{
+		$keys = [];
+		foreach($rows as $index => $row) { $keys[(int)$row['id']] = $row['attrkey']; unset($rows[$index]['attrkey']); }
+		return [$rows, $keys];
 	}
 
 	private function snapshotHash(stdClass $snapshot): string
@@ -100,11 +112,11 @@ class Items_Service_BergcoldAttributes
 			catch(DomainException $e) { if($e->getCode() !== 404) throw $e; }
 		}
 		if(!$items) return [];
-		[$attributes, $groupRows] = $this->publishedRows(array_values($items), $publication);
+		[$attributes, $groupRows, $keys] = $this->publishedRows(array_values($items), $publication);
 		$evidence = []; $articles = [];
 		foreach($assignments as $assignment) if(isset($items[$assignment->sku])) {
 			$item = $items[$assignment->sku];
-			$evidence[$assignment->sku] = $this->verifyPublishedSnapshot($snapshots[$assignment->sku], $assignment, $publication, $item, $attributes[(int)$item['id']], $this->groups($attributes[(int)$item['id']], $groupRows, (int)$item['id']), $articles);
+			$evidence[$assignment->sku] = $this->verifyPublishedSnapshot($snapshots[$assignment->sku], $assignment, $publication, $item, $attributes[(int)$item['id']], $this->groups($attributes[(int)$item['id']], $groupRows, (int)$item['id']), $keys, $articles);
 		}
 		return $evidence;
 	}
@@ -118,12 +130,12 @@ class Items_Service_BergcoldAttributes
 			try { $items[] = $publication->currentMachine((int)$id); }
 			catch(DomainException $e) { if($e->getCode() !== 404) throw $e; $rejected[] = ['itemid' => (int)$id, 'stage_key' => self::STAGE, 'reasons' => ['SELECTION_ITEM_UNAVAILABLE']]; }
 		}
-		[$attributes, $groupRows] = $items ? $this->publishedRows($items, $publication) : [[], []];
+		[$attributes, $groupRows, $keys] = $items ? $this->publishedRows($items, $publication) : [[], [], []];
 		$machines = $snapshots = $resolved = [];
 		foreach($items as $item) {
 			try {
 				$list = $attributes[(int)$item['id']];
-				$machine = $this->machine($owner, $item, $list, $this->groups($list, $groupRows, (int)$item['id']), fn($sku) => $this->publishedCompressor($sku, $publication), $resolved);
+				$machine = $this->machine($owner, $item, $list, $keys, $this->groups($list, $groupRows, (int)$item['id']), fn($sku) => $this->publishedCompressor($sku, $publication), $resolved);
 				$machines[] = $machine['assignment']; $snapshots[$item['sku']] = $machine['snapshot'];
 			} catch(RuntimeException|InvalidArgumentException $e) {
 				if($e instanceof PDOException) throw $e;
@@ -141,14 +153,15 @@ class Items_Service_BergcoldAttributes
 		// Snapshot attributes belong to their machine (itemid = parentid): lock them by equality on the itemid index, never by a
 		// scan over other tenants' rows. Rows attached only through parentid can never match a snapshot and are found by a plain read.
 		$rows = [];
-		foreach($ids as $id) $rows += $db->fetchAssoc('SELECT '.self::columns(self::ATTRIBUTE_COLUMNS).' FROM itematr WHERE itemid = ? AND clientid = ? AND deleted = 0'.$publication->lock(), [$id, $owner]);
-		$rows += $db->fetchAssoc('SELECT '.self::columns(self::ATTRIBUTE_COLUMNS).' FROM itematr WHERE parentid IN ('.$marks.') AND (itemid IS NULL OR itemid <> parentid) AND clientid = ? AND deleted = 0', $parameters);
-		ksort($rows, SORT_NUMERIC); $attributes = array_fill_keys($ids, []);
+		$columns = self::columns(array_merge(self::ATTRIBUTE_COLUMNS, ['attrkey']));
+		foreach($ids as $id) $rows += $db->fetchAssoc('SELECT '.$columns.' FROM itematr WHERE itemid = ? AND clientid = ? AND deleted = 0'.$publication->lock(), [$id, $owner]);
+		$rows += $db->fetchAssoc('SELECT '.$columns.' FROM itematr WHERE parentid IN ('.$marks.') AND (itemid IS NULL OR itemid <> parentid) AND clientid = ? AND deleted = 0', $parameters);
+		ksort($rows, SORT_NUMERIC); [$rows, $keys] = self::withoutKeys($rows); $attributes = array_fill_keys($ids, []);
 		foreach($rows as $attribute) if(isset($attributes[(int)$attribute['parentid']]) && count($attributes[(int)$attribute['parentid']]) < 257) $attributes[(int)$attribute['parentid']][] = $attribute;
 		$groupIds = [];
 		foreach($attributes as $list) foreach($list as $attribute) if((int)$attribute['atrsetid']) $groupIds[(int)$attribute['atrsetid']] = true;
 		$groupRows = $groupIds ? $db->fetchAssoc('SELECT '.self::columns(self::GROUP_COLUMNS).' FROM itematrset WHERE id IN ('.implode(',', array_fill(0, count($groupIds), '?')).') AND clientid = ? AND deleted = 0'.$publication->lock(), array_merge(array_keys($groupIds), [$owner])) : [];
-		return [$attributes, $groupRows];
+		return [$attributes, $groupRows, $keys];
 	}
 
 	private function groups(array $attributes, array $groupRows, int $itemId): array
@@ -161,7 +174,7 @@ class Items_Service_BergcoldAttributes
 		return $groups;
 	}
 
-	private function verifyPublishedSnapshot(stdClass $snapshot, stdClass $assignment, Shops_Service_BergcoldPublication $publication, array $item, array $attributes, array $groups, array &$articles): stdClass
+	private function verifyPublishedSnapshot(stdClass $snapshot, stdClass $assignment, Shops_Service_BergcoldPublication $publication, array $item, array $attributes, array $groups, array $keys, array &$articles): stdClass
 	{
 		$owner = $publication->owner();
 		if(($snapshot->kind ?? null) !== 'database_itematr_snapshot_v1' || ($snapshot->ownerid ?? null) !== $owner || ($snapshot->machine->id ?? null) != $item['id']) throw new DomainException('BERGCOLD_ATTRIBUTE_BINDING');
@@ -171,7 +184,7 @@ class Items_Service_BergcoldAttributes
 		$current->machine = (object)array_intersect_key($item, array_flip(['id', 'sku', 'manufacturersku', 'parentid']));
 		$current->attributes = $attributes;
 		$current->groups = (object)$groups;
-		$fields = $this->snapshotFields($snapshot);
+		$fields = $this->snapshotFields($snapshot, $keys);
 		if(!hash_equals($hash, $this->snapshotHash($current)) || Items_Service_TechnicalJson::encode($this->assignment((array)$snapshot->machine, (array)$snapshot->compressor, $fields, $hash)) !== Items_Service_TechnicalJson::encode($assignment)) throw new DomainException('BERGCOLD_ATTRIBUTE_SNAPSHOT_CHANGED');
 		$compressor = $snapshot->compressor;
 		$matched = $articles[$compressor->article->sku] ??= Items_Service_CsvImport::items(Zend_Db_Table::getDefaultAdapter(), $owner, [$compressor->article->sku], null, 'sku', $publication->lock());
@@ -182,12 +195,14 @@ class Items_Service_BergcoldAttributes
 		return $snapshot;
 	}
 
-	private function snapshotFields(stdClass $snapshot): array
+	// The fields of a published snapshot, each row identified like fields() does by the key of the current row with its id;
+	// the snapshot itself holds no keys.
+	private function snapshotFields(stdClass $snapshot, array $keys): array
 	{
 		$fields = [];
 		foreach($snapshot->attributes as $attribute) {
-			$title = trim((string)$attribute->title);
-			if(in_array($title, self::FIELDS, true)) $fields[$title] = trim((string)$attribute->description);
+			$field = Items_Service_AttributeIdentity::field(['attrkey' => $keys[(int)$attribute->id] ?? null, 'title' => (string)$attribute->title], self::FIELDS);
+			if($field !== null) $fields[$field] = trim((string)$attribute->description);
 		}
 		return $fields;
 	}
@@ -236,7 +251,7 @@ class Items_Service_BergcoldAttributes
 	// Own, not deleted articles that opted in to the internal sizing; one more than the limit, so the caller can tell an overflow.
 	public function catalogIds(int $owner): array
 	{
-		return array_map('intval', Zend_Db_Table::getDefaultAdapter()->fetchCol('SELECT DISTINCT i.id FROM item i JOIN itematr a ON a.parentid = i.id AND a.clientid = i.clientid AND a.deleted = 0 JOIN itematrset g ON g.id = a.atrsetid AND g.parentid = i.id AND g.clientid = i.clientid AND g.deleted = 0 WHERE i.clientid = ? AND i.deleted = 0 AND BINARY a.title = ? AND BINARY a.description = ? AND BINARY g.title = ? ORDER BY i.id LIMIT 101', [$owner, self::OPT_IN_TITLE, 'bergcold', self::OPT_IN_GROUP]));
+		return array_map('intval', Zend_Db_Table::getDefaultAdapter()->fetchCol('SELECT DISTINCT i.id FROM item i JOIN itematr a ON a.parentid = i.id AND a.clientid = i.clientid AND a.deleted = 0 JOIN itematrset g ON g.id = a.atrsetid AND g.parentid = i.id AND g.clientid = i.clientid AND g.deleted = 0 WHERE i.clientid = ? AND i.deleted = 0 AND '.Items_Service_AttributeIdentity::fieldWhere([self::OPT_IN_TITLE => self::OPT_IN_KEY]).' AND BINARY a.description = ? AND BINARY g.title = ? ORDER BY i.id LIMIT 101', [$owner, 'bergcold', self::OPT_IN_GROUP]));
 	}
 
 	private function build(int $owner, Items_Service_TechnicalDataset $technical, ?array $machineSkus = null): array
@@ -257,13 +272,13 @@ class Items_Service_BergcoldAttributes
 				if(trim((string)$item['sku']) === '' || trim((string)$item['manufacturersku']) === '') throw new RuntimeException('BERGCOLD_ATTRIBUTE_ITEM');
 				$matched = Items_Service_CsvImport::items($db, $owner, [$item['sku']]);
 				if(($matched[$item['sku']]['id'] ?? null) !== $item['id']) throw new RuntimeException('BERGCOLD_ATTRIBUTE_ITEM');
-				$attributes = $db->fetchAll('SELECT '.self::columns(self::ATTRIBUTE_COLUMNS).' FROM itematr WHERE parentid = ? AND clientid = ? AND deleted = 0 ORDER BY id LIMIT 257 FOR UPDATE', [(int)$id, $owner]);
+				[$attributes, $keys] = self::withoutKeys($db->fetchAll('SELECT '.self::columns(array_merge(self::ATTRIBUTE_COLUMNS, ['attrkey'])).' FROM itematr WHERE parentid = ? AND clientid = ? AND deleted = 0 ORDER BY id LIMIT 257 FOR UPDATE', [(int)$id, $owner]));
 				$groups = [];
 				foreach($attributes as $attribute) {
 					$group = (int)$attribute['atrsetid'];
 					if($group && !isset($groups[$group])) $groups[$group] = $db->fetchRow('SELECT '.self::columns(self::GROUP_COLUMNS).' FROM itematrset WHERE id = ? AND parentid = ? AND clientid = ? AND deleted = 0 FOR UPDATE', [$group, (int)$id, $owner]);
 				}
-				$machine = $this->machine($owner, $item, $attributes, $groups, fn($sku) => $this->compressor($owner, $sku, $technical), $resolved);
+				$machine = $this->machine($owner, $item, $attributes, $keys, $groups, fn($sku) => $this->compressor($owner, $sku, $technical), $resolved);
 				$active[$machine['snapshot']['compressor']['article']['id']] = $machine['snapshot']['compressor']['archive'];
 				$machines[] = $machine['assignment'];
 				$snapshots[$item['sku']] = $machine['snapshot'];
@@ -281,9 +296,9 @@ class Items_Service_BergcoldAttributes
 	}
 
 	// One rule set for private preparation and public current data; a failure names the reason for this machine only.
-	private function machine(int $owner, array $item, array $attributes, array $groups, callable $compressor, array &$resolved): array
+	private function machine(int $owner, array $item, array $attributes, array $keys, array $groups, callable $compressor, array &$resolved): array
 	{
-		$fields = $this->fields($item, $attributes, $groups);
+		$fields = $this->fields($item, $attributes, $keys, $groups);
 		$sku = $fields['Verdichtermodell'];
 		if(!isset($resolved[$sku])) { try { $resolved[$sku] = $compressor($sku); } catch(RuntimeException|InvalidArgumentException $e) { $resolved[$sku] = $e; } }
 		if($resolved[$sku] instanceof Throwable) throw $resolved[$sku];
@@ -296,7 +311,7 @@ class Items_Service_BergcoldAttributes
 		return ['snapshot' => $snapshot, 'assignment' => $this->assignment($item, $data, $fields, $snapshot['sha256'])];
 	}
 
-	private function fields(array $item, array $attributes, array $groups): array
+	private function fields(array $item, array $attributes, array $keys, array $groups): array
 	{
 		$id = (int)$item['id'];
 		if(trim((string)$item['sku']) === '' || trim((string)$item['manufacturersku']) === '') throw new RuntimeException('BERGCOLD_ATTRIBUTE_ITEM');
@@ -306,17 +321,20 @@ class Items_Service_BergcoldAttributes
 			$title = trim((string)$attribute['title']); $group = (int)$attribute['atrsetid'];
 			if($title === '' || (int)$attribute['itemid'] !== $id || !empty($attribute['masterid']) || ($attribute['sku'] !== null && $attribute['sku'] !== '' && $attribute['sku'] !== $item['sku'])) throw new RuntimeException('BERGCOLD_ATTRIBUTE_BINDING');
 			if($group && empty($groups[$group])) throw new RuntimeException('BERGCOLD_ATTRIBUTE_BINDING');
-			if(mb_strtolower($title, 'UTF-8') === mb_strtolower(self::OPT_IN_TITLE, 'UTF-8')) {
-				if($optedIn || $attribute['title'] !== self::OPT_IN_TITLE || $attribute['description'] !== 'bergcold' || ($groups[$group]['title'] ?? null) !== self::OPT_IN_GROUP || (trim((string)$attribute['value']) !== '' && $attribute['value'] !== 'bergcold') || trim((string)$attribute['uom']) !== '') throw new RuntimeException('BERGCOLD_ATTRIBUTE_OPT_IN');
+			// The opt-in is found by its key or by its title; without the key only its exact title counts, never a variant.
+			$attrkey = $keys[(int)$attribute['id']] ?? null; $byKey = $attrkey === self::OPT_IN_KEY;
+			if($byKey || mb_strtolower($title, 'UTF-8') === mb_strtolower(self::OPT_IN_TITLE, 'UTF-8')) {
+				if($optedIn || (!$byKey && $attribute['title'] !== self::OPT_IN_TITLE) || $attribute['description'] !== 'bergcold' || ($groups[$group]['title'] ?? null) !== self::OPT_IN_GROUP || (trim((string)$attribute['value']) !== '' && $attribute['value'] !== 'bergcold') || trim((string)$attribute['uom']) !== '') throw new RuntimeException('BERGCOLD_ATTRIBUTE_OPT_IN');
 				$optedIn = true;
 			}
 			$key = $group.':'.$title;
 			if(isset($seen[$key])) throw new RuntimeException('BERGCOLD_ATTRIBUTE_DUPLICATE'); $seen[$key] = true;
-			if(!in_array($title, self::FIELDS, true)) continue;
-			if(isset($fields[$title])) throw new RuntimeException('BERGCOLD_ATTRIBUTE_DUPLICATE');
+			$field = Items_Service_AttributeIdentity::field(['attrkey' => $attrkey, 'title' => $title], self::FIELDS);
+			if($field === null) continue;
+			if(isset($fields[$field])) throw new RuntimeException('BERGCOLD_ATTRIBUTE_DUPLICATE');
 			$value = trim((string)$attribute['description']);
 			if($value === '' || (trim((string)$attribute['value']) !== '' && trim($attribute['value']) !== $value) || trim((string)$attribute['uom']) !== '') throw new RuntimeException('BERGCOLD_ATTRIBUTE_VALUE');
-			$fields[$title] = $value;
+			$fields[$field] = $value;
 		}
 		if(!$optedIn) throw new RuntimeException('BERGCOLD_ATTRIBUTE_OPT_IN');
 		if(count($fields) !== count(self::FIELDS)) throw new RuntimeException('BERGCOLD_ATTRIBUTE_MISSING');

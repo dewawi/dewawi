@@ -310,6 +310,10 @@ ersten Migration eröffnet.
   Die Oberfläche dazu folgt. <!-- intern -->
 - Artikel › Sammelbearbeitung: Einkaufs- und Verkaufsfreigabe lassen sich für die Auswahl oder alle Treffer auf einmal
   erlauben oder sperren, mit Vorschau wie die übrigen Felder. Varianten behalten ihre eigene Freigabe.
+- Technische Auslegung: Verdichtermodell, Verdichteranzahl, Kältekreisläufe, Kältemittel und das Auslegungsverfahren
+  werden an ihrem Merkmalsschlüssel erkannt, ohne Schlüssel weiter an ihrer Bezeichnung. Ein umbenanntes Merkmal mit
+  Schlüssel wird weiter ausgelegt, und das Auslegungsverfahren bleibt intern. Gespeicherte Auslegungen und
+  veröffentlichte Nachweise bleiben unverändert.
 
 ### Fehlerbehebungen
 

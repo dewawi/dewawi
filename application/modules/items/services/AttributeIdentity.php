@@ -63,6 +63,27 @@ class Items_Service_AttributeIdentity
 		return $key !== '' ? $key : null;
 	}
 
+	// Readers that need particular attributes name them as field => key (NULL: by title only), the field being the title
+	// they were first known by. A row is the field of its key; otherwise, whatever key it has, the field of its trimmed
+	// title (exact). A renamed attribute keeps its meaning through its key, and one without a key, or with a key of its own,
+	// is still found by its title; a reader refuses a field it finds twice.
+	public static function field(array $row, array $fields): ?string
+	{
+		$key = (string)($row['attrkey'] ?? '');
+		if($key !== '' && ($field = array_search($key, $fields, true)) !== false) return (string)$field;
+		$title = trim((string)($row['title'] ?? ''));
+		return $title !== '' && array_key_exists($title, $fields) ? $title : null;
+	}
+
+	// The rows field() finds as an SQL condition over the attribute alias $alias.
+	public static function fieldWhere(array $fields, string $alias = 'a'): string
+	{
+		$db = Zend_Db_Table::getDefaultAdapter();
+		$list = static fn(array $values): string => implode(', ', array_map([$db, 'quote'], array_map('strval', $values)));
+		$keys = array_filter($fields, static fn($key): bool => $key !== null);
+		return '(' . ($keys ? $alias . '.attrkey IN (' . $list(array_values($keys)) . ') OR ' : '') . 'BINARY TRIM(' . $alias . '.title) IN (' . $list(array_keys($fields)) . '))';
+	}
+
 	// The next free instance of a key on an item, from 2 up: the first value keeps its identity without instance. The
 	// caller holds the item lock, so no other write takes the same instance.
 	public static function nextInstance(Zend_Db_Adapter_Abstract $adapter, int $clientId, int $parentId, string $key): string
