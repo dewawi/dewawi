@@ -18,6 +18,8 @@ require_once $root . '/application/modules/admin/forms/ToolbarInline.php';
 require_once $root . '/application/modules/shops/forms/DynamicForm.php';
 require_once $root . '/application/modules/shops/models/FormConfig.php';
 require_once $root . '/application/modules/contacts/services/InquiryView.php';
+require_once $root . '/application/models/DbTable/Media.php';
+require_once $root . '/application/modules/shops/views/helpers/SiteMetadata.php';
 foreach (['Media', 'MainMenu', 'MultiForm', 'Messages'] as $helper) require_once $root . '/application/views/helpers/' . $helper . '.php';
 require_once $root . '/install/helper.php';
 restore_exception_handler();
