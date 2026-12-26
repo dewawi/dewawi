@@ -63,6 +63,7 @@
 	'ITEMS_STOCK_FILTER' => 'Bestand',
 	'ITEMS_STOCK_FILTER_ALL' => 'Mit und ohne Bestand',
 	'ITEMS_STOCK_FILTER_AVAILABLE' => 'Mit Bestand',
+	'ITEMS_STOCK_FILTER_BELOW_MINIMUM' => 'Unter Mindestbestand',
 	'ITEMS_LIFECYCLE_ALL' => 'Alle Produktstatus',
 	'ITEMS_DISCONTINUE_DATE' => 'Auslaufdatum',
 	'ITEMS_BRAND' => 'Marke',

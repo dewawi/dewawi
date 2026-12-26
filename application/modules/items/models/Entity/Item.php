@@ -142,10 +142,16 @@ class Items_Model_Entity_Item
 	// The physical stock of an item over all warehouses of its own tenant; variants keep their own stock.
 	private const STOCK = '(SELECT COALESCE(SUM(s.quantity), 0) FROM itemstock AS s WHERE s.itemid = %1$s.id AND s.clientid = %1$s.clientid AND s.deleted = 0)';
 
-	// Items with stock, for example the remaining stock of items being phased out together with the status filter.
+	// Items with stock, for example the remaining stock of items being phased out together with the status filter, or items
+	// with a minimum stock whose stock is below it, whether or not their stock is reported.
 	public static function filterStock(Zend_Db_Select $select, $value, array $filter, array $config, array $params): void
 	{
-		$select->where($value === 'available' ? sprintf(self::STOCK, $config['alias']) . ' > 0' : '1 = 0');
+		$stock = sprintf(self::STOCK, $config['alias']);
+		$select->where(match($value) {
+			'available' => $stock . ' > 0',
+			'belowminimum' => $config['alias'] . '.minquantity > 0 AND ' . $stock . ' < ' . $config['alias'] . '.minquantity',
+			default => '1 = 0',
+		});
 	}
 
 	// An explicit block of an item for new purchase or sales positions: only 0 blocks; not set (NULL), 1 or a missing

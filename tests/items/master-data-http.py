@@ -388,6 +388,18 @@ try:
     verify(f'/items/item/edit/id/{item}"' in both and f'/items/item/edit/id/{empty}"' not in both and f'/items/item/edit/id/{empty}"' in request(f"/items/item/index?lifecycle={lifecycle}&stock=0"), "The stock filter does not combine with the status filter")
     verify(f'/items/item/edit/id/{item}"' not in request("/items/item/index?lifecycle=all&stock=bogus"), "An unknown stock filter value lists items")
     verify(re.search(r'name="stock".*?<option value="available"[^>]*>Mit Bestand</option>', request("/items/item/index"), re.S), "The item list lacks the stock filter")
+    # Below minimum stock: items with a minimum stock above their stock of the own tenant, whether or not their stock is
+    # reported; an item without, with a zero or with an exactly reached minimum stock is not listed.
+    low, reported, even, zero = (created("/items/item/add") for _ in range(4))
+    sql(f"UPDATE item SET lifecycle = '{lifecycle}', sku = CONCAT('MIN-', id), minquantity = CASE id WHEN {low} THEN 5 WHEN {reported} THEN 3 WHEN {even} THEN 8 ELSE 0 END, quantityreminder = IF(id = {reported}, 1, 0) WHERE id IN ({low}, {reported}, {even}, {zero})")
+    sql(f"INSERT INTO itemstock (itemid, warehouseid, quantity, clientid, deleted) VALUES ({low}, 1, 1.5, {client_id}, 0), ({low}, 2, 0.5, {client_id}, 0), ({low}, 3, 10, {client_id}, 1), ({low}, 1, 10, {client_id + 100}, 0), ({even}, 1, 8, {client_id}, 0), ({zero}, 1, -1, {client_id}, 0)")
+    below = lambda query: {found for found in (item, empty, low, reported, even, zero) if f'/items/item/edit/id/{found}"' in request(f"/items/item/index?{query}")}
+    verify(below("lifecycle=all&stock=belowminimum") == {low, reported}, "The minimum stock filter does not list exactly the items below their minimum stock")
+    verify(below(f"lifecycle={lifecycle}&stock=belowminimum") == {low, reported} and not below("lifecycle=" + ("archived" if lifecycle != "archived" else "active") + "&stock=belowminimum"), "The minimum stock filter does not combine with the status filter")
+    exported = request("/items/item/productexport", {"profile": "status", "format": "jsonl", "scope": "filter", "filter[lifecycle]": "all", "filter[stock]": "belowminimum"})
+    skus = {json.loads(line)["sku"] for line in exported.splitlines() if line.strip()}
+    verify(skus == set(sql(f"SELECT sku FROM item WHERE id IN ({low}, {reported})").split("\n")), f"The export of the filtered list does not hold the items below their minimum stock: {skus}")
+    verify(re.search(r'name="stock".*?<option value="belowminimum"[^>]*>Unter Mindestbestand</option>', request("/items/item/index"), re.S), "The stock filter lacks the minimum stock option")
     checks += 1
 
     # Code hints: a doubtful GTIN, country or tariff number is saved unchanged and only named on the item page.
@@ -1326,6 +1338,14 @@ try:
                 (shots / f"stock-filter-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             verify(str(item) in filtered["ids"] and str(empty) not in filtered["ids"] and filtered["label"] == "Bestand" and filtered["inside"] and filtered["overflow"] <= 1
                 and not filtered["errors"] and not filtered["raw"], f"Stock filter at {width}px: {filtered}")
+            driver.execute("var f = document.querySelector('[name=stock]'); f.value = 'belowminimum'; f.dispatchEvent(new Event('change', {bubbles: true}));")
+            driver.wait(f"return !document.querySelector('[data-list-loading]') && !document.querySelector('[data-select-id][value=\"{item}\"]') && !!document.querySelector('[data-select-id][value=\"{low}\"]')", 15)
+            minimum = driver.execute("""return {ids: [...document.querySelectorAll('[data-select-id]')].map(b => b.value), chip: (document.querySelector('.dw-filter-chip[data-filter=stock]') || {}).textContent,
+                overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors};""")
+            if shots:
+                (shots / f"stock-minimum-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify(set(minimum["ids"]) == {str(low), str(reported)} and "Unter Mindestbestand" in (minimum["chip"] or "") and minimum["overflow"] <= 1 and not minimum["errors"],
+                f"Minimum stock filter at {width}px: {minimum}")
             checks += 1
         # Choosing an item in a quote: the status shows as a badge in the list, and a marked item is still taken over.
         for width in [1280, 390]:

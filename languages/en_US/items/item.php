@@ -59,6 +59,7 @@
 	'ITEMS_STOCK_FILTER' => 'Stock',
 	'ITEMS_STOCK_FILTER_ALL' => 'With and without stock',
 	'ITEMS_STOCK_FILTER_AVAILABLE' => 'With stock',
+	'ITEMS_STOCK_FILTER_BELOW_MINIMUM' => 'Below minimum stock',
 	'ITEMS_LIFECYCLE_ALL' => 'All product statuses',
 	'ITEMS_DISCONTINUE_DATE' => 'End date',
 	'ITEMS_BRAND' => 'Brand',

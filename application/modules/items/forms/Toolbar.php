@@ -218,13 +218,13 @@ class Items_Form_Toolbar extends DEEC_Form
 				'format' => ['type' => 'string'],
 			]);
 
-			// Items with stock, for example the remaining stock of items being phased out.
+			// Items with stock, for example the remaining stock of items being phased out, or below their minimum stock.
 			$this->addElement([
 				'name' => 'stock',
 				'type' => 'select',
 				'label' => 'ITEMS_STOCK_FILTER',
 				'default' => '0',
-				'options' => ['0' => 'ITEMS_STOCK_FILTER_ALL', 'available' => 'ITEMS_STOCK_FILTER_AVAILABLE'],
+				'options' => ['0' => 'ITEMS_STOCK_FILTER_ALL', 'available' => 'ITEMS_STOCK_FILTER_AVAILABLE', 'belowminimum' => 'ITEMS_STOCK_FILTER_BELOW_MINIMUM'],
 				'filter' => true,
 				'toolbar' => 'filters',
 				'wrap' => false,

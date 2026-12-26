@@ -182,7 +182,8 @@ ersten Migration eröffnet.
   Kontakten nötig.
 - Artikel › Liste: Neuer Filter „Bestand“ zeigt nur Artikel mit Lagerbestand. Zusammen mit dem Produktstatus listet er
   zum Beispiel die Restbestände auslaufender oder abgekündigter Artikel; die Sammelbearbeitung „alle Treffer“ folgt
-  dem Filter.
+  dem Filter. Die Auswahl „Unter Mindestbestand“ listet Artikel, deren Bestand unter dem eingetragenen Mindestbestand
+  liegt, auch ohne „Bestand melden“; Export und Sammelbearbeitung der Treffer folgen auch ihr.
 - Posteingang › Antworten automatisch vorbereiten: Ist es für das Unternehmen (Einstellungen › Künstliche
   Intelligenz) und im Postfach eingeschaltet, beides standardmäßig aus, schreibt die KI den Antwortvorschlag ohne
   Klick: gleich nachdem die KI-Prüfung eine nötige Antwort erkannt hat oder die Nachricht übernommen oder zugewiesen
