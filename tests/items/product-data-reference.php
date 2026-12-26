@@ -1,8 +1,9 @@
 <?php
 
 if(PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-// The checked-in field reference and templates equal a fresh generation, the check detects drift, and the templates hold
-// only supported, importable columns and synthetic values without tenant IDs.
+// The checked-in field reference, templates and export hints equal a fresh generation, the check detects drift and notes
+// without English text, the templates hold only supported, importable columns and synthetic values without tenant IDs,
+// and the hints name every column of the import sheets in German and English.
 $root = dirname(__DIR__, 2);
 $source = $root.'/docs/product-data';
 $directory = sys_get_temp_dir().'/dewawi-product-data-'.bin2hex(random_bytes(8));
@@ -37,12 +38,13 @@ try {
 	$generated = [];
 	foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) $generated[] = substr($file->getPathname(), strlen($directory) + 1);
 	sort($generated);
-	$expected = ['field-reference.json', 'field-reference.md'];
+	$expected = ['field-hints.php', 'field-reference.json', 'field-reference.md'];
 	foreach(['items', 'attributes', 'options', 'relations', 'documents', 'suppliers', 'terms', 'status', 'status-date', 'pricelist'] as $name) array_push($expected, 'templates/'.$name.'.csv', 'templates/examples/'.$name.'.csv');
 	array_push($expected, 'templates/product-data.xlsx', 'templates/examples/product-data.xlsx', 'templates/pricelist.xlsx', 'templates/examples/pricelist.xlsx');
 	sort($expected);
 	referenceCheck($generated === $expected, 'generated files: '.implode(', ', $generated));
-	foreach($generated as $name) if(!str_ends_with($name, '.xlsx')) referenceCheck(file_get_contents($directory.'/'.$name) === file_get_contents($source.'/'.$name), $name.' equals the checked-in file');
+	$hintsFile = $root.'/application/modules/items/data/field-hints.php';
+	foreach($generated as $name) if(!str_ends_with($name, '.xlsx')) referenceCheck(file_get_contents($directory.'/'.$name) === file_get_contents($name === 'field-hints.php' ? $hintsFile : $source.'/'.$name), $name.' equals the checked-in file');
 	[$code, $output] = referenceRun('--check', '--out='.$directory);
 	referenceCheck($code === 0, 'a generated directory is current');
 	file_put_contents($directory.'/templates/items.csv', "sku;id\n");
@@ -177,6 +179,42 @@ try {
 	referenceCheck(array_column($templateSheet['fields'], 'name') === ['technicalgroup', 'settitle', 'title', 'attrkey', 'datatype', 'unitcode', 'choices', 'visibility', 'multivalue', 'filterable', 'comparable', 'conditionkind'], 'templates sheet columns');
 	foreach($templateSheet['fields'] as $entry) referenceCheck($entry['label']['de'] !== '' && $entry['label']['en'] !== '', 'templates '.$entry['name'].' labels');
 	referenceCheck(str_contains(file_get_contents($source.'/field-reference.md'), '## Merkmalsvorlagen (`templates`, nur lesbar)'), 'templates section in the reference');
+	// The export hints: every column of the import sheets with labels and notes in both languages, no read-only sheet.
+	$hints = require $hintsFile;
+	$notes = json_decode(file_get_contents($source.'/field-notes.json'), true, 512, JSON_THROW_ON_ERROR);
+	referenceCheck(array_keys($hints) === array_keys($reference['sheets']) && !isset($hints['templates']), 'hints for the import sheets only: '.implode(', ', array_keys($hints)));
+	$noted = [];
+	foreach($reference['sheets'] as $sheet => $definition) {
+		$columns = array_column(array_merge($definition['fields'], $definition['export_only'] ?? []), 'name');
+		referenceCheck(array_slice(array_keys($hints[$sheet]), 0, count($columns)) === $columns, $sheet.' hints name its columns in order');
+		foreach($hints[$sheet] as $name => $hint) {
+			referenceCheck($hint['label']['de'] !== '' && $hint['label']['en'] !== '' && ($hint['note'] === null || ($hint['note']['de'] !== '' && $hint['note']['en'] !== '' && $hint['note']['de'] !== $hint['note']['en'])), $sheet.'.'.$name.' hint in German and English');
+			if(isset($notes['notes'][$sheet.'.'.$name])) { referenceCheck($hint['note'] === $notes['notes'][$sheet.'.'.$name], $sheet.'.'.$name.' note'); $noted[] = $sheet.'.'.$name; }
+		}
+	}
+	sort($noted);
+	$keys = array_keys($notes['notes']);
+	sort($keys);
+	referenceCheck($noted === $keys, 'every note reaches a hint: '.implode(', ', array_diff($keys, $noted)));
+	$translated = array_filter(array_keys($hints['items']), static fn($name) => str_ends_with($name, ':{language}'));
+	referenceCheck(array_values($translated) === ['shoptitle:{language}', 'shopdescriptionshort:{language}', 'shopdescription:{language}', 'metatitle:{language}', 'metadescription:{language}']
+		&& $hints['items']['shoptitle:{language}']['label'] === ['de' => $hints['items']['shoptitle']['label']['de'].' (Übersetzung)', 'en' => $hints['items']['shoptitle']['label']['en'].' (translation)'], 'translation columns: '.implode(', ', $translated));
+	// A note without its English text stops the generation and the check: a copy of the generator with changed notes.
+	$tree = $directory.'/tree';
+	mkdir($tree.'/tools', 0700, true);
+	mkdir($tree.'/docs/product-data', 0700, true);
+	mkdir($tree.'/out', 0700);
+	foreach(['application', 'install', 'languages', 'library', 'vendor'] as $name) symlink($root.'/'.$name, $tree.'/'.$name);
+	copy($root.'/tools/product-data-reference.php', $tree.'/tools/product-data-reference.php');
+	copy($source.'/examples.json', $tree.'/docs/product-data/examples.json');
+	$changed = $notes;
+	unset($changed['notes']['items.sku']['en']);
+	file_put_contents($tree.'/docs/product-data/field-notes.json', json_encode($changed, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+	foreach([['--check', '--out='.$tree.'/out'], ['--out='.$tree.'/out']] as $arguments) {
+		exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg($tree.'/tools/product-data-reference.php').' '.implode(' ', array_map('escapeshellarg', $arguments)).' 2>&1', $output, $code);
+		referenceCheck($code === 1 && str_contains(implode("\n", $output), 'items.sku') && !glob($tree.'/out/*'), 'a note without English text is reported, nothing written: '.implode("\n", $output));
+		$output = [];
+	}
 	echo "PASS product data reference ({$checks} checks)\n";
 } finally {
 	exec('rm -rf '.escapeshellarg($directory));

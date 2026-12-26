@@ -9,12 +9,14 @@ Beispielwerte sind synthetisch.
 | [templates/](templates/) | leere CSV-Vorlagen und Excel-Vorlage (erzeugt) |
 | [templates/examples/](templates/examples/) | dieselben Vorlagen mit synthetischen Beispielen (erzeugt) |
 | [templates/proposal/](templates/proposal/) | **nicht unterstützte** Vorschläge zur Lückenliste |
-| `field-notes.json`, `examples.json` | Eingaben des Generators: Hinweise, Vorlagenspalten, Beispiele (von Hand gepflegt) |
+| `field-notes.json`, `examples.json` | Eingaben des Generators: Hinweise (deutsch und englisch), Vorlagenspalten, Beispiele (von Hand gepflegt) |
+| `application/modules/items/data/field-hints.php` | Bezeichnung und Hinweis jeder Spalte der Importblätter, deutsch und englisch, für die Hinweise des Produktdatenexports (erzeugt) |
 
-Erzeugt werden Referenz und Vorlagen mit `php tools/product-data-reference.php` aus `install/config/structure.sql`, den
-Importkonstanten der Artikelmodelle und -dienste, den Artikelformularen und den Sprachkatalogen; der Generator braucht
-keine Datenbank. `tests/items/product-data-reference.php` prüft, dass die eingecheckten Dateien einer neuen Erzeugung
-entsprechen.
+Erzeugt werden Referenz, Vorlagen und Exporthinweise mit `php tools/product-data-reference.php` aus
+`install/config/structure.sql`, den Importkonstanten der Artikelmodelle und -dienste, den Artikelformularen und den
+Sprachkatalogen; der Generator braucht keine Datenbank. Jeder Hinweis braucht seinen deutschen und englischen Text,
+sonst bricht der Generator ab. `tests/items/product-data-reference.php` prüft, dass die eingecheckten Dateien einer neuen
+Erzeugung entsprechen.
 
 ## Stand der Unterstützung
 
@@ -137,12 +139,12 @@ genannten Spalten und Blätter.
   Gruppe (`visibility`, `setvisibility`), Bezugsbedingung und Quelldatensatz als vorhandene Schlüssel mit Revision
   (`condition`, `sourcedataset`). Herkunft und Prüfstand (`origin`, `reviewstate`, `reviewed`) stehen nur im Export;
   der Import markiert keinen Wert als geprüft.
-- Technische Produktgruppe (`technicalgroup`) als Pfad einer vorhandenen Gruppe, nie als ID, und im Profil
-  *Vollständig* das nur lesbare Blatt *Merkmalsvorlagen* (siehe [Export](#export)); Vorlagen werden in DEWAWI
-  gepflegt.
+- Technische Produktgruppe (`technicalgroup`) als Pfad einer vorhandenen Gruppe (bei einer Gruppe ohne Obergruppe ihr
+  Titel), nie als ID, und im Profil *Vollständig* das nur lesbare Blatt *Merkmalsvorlagen* (siehe [Export](#export));
+  Vorlagen werden in DEWAWI gepflegt.
 - Übersetzte Websitetexte als Spalten `<feld>:<sprache>` auf dem Blatt *Artikel* (L13), siehe [Export](#export).
 - Aktueller Listenpreis des Herstellers in den Profilen *Vollständig* und *Preise* (`listprice`, `listpricecurrency`,
-  `listpriceunit`, `listpricedate`, nur lesbar).
+  `listpriceunit`, `listpricedate`, nur lesbar, nur mit dem Recht *Einkaufspreise*).
 
 Noch offen (nicht zugesagt):
 
