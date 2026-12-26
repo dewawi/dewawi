@@ -478,7 +478,8 @@ a {
 
 .dw-filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  /* Wide enough for the selected value of the usual filters, such as "Ohne technische Produktgruppe", without clipping. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 272px), 1fr));
   gap: var(--dw-space-3);
 }
 
@@ -3343,7 +3344,7 @@ button.dw-nav-link {
 		min-width: 0;
 		overflow-x: auto;
 		overscroll-behavior-x: contain;
-		margin: calc(-1 * var(--dw-space-1));
+		margin-block: calc(-1 * var(--dw-space-1));
 		padding: var(--dw-space-1);
 		scroll-padding-inline: var(--dw-space-1);
 		scrollbar-width: none;
@@ -4135,6 +4136,8 @@ cursor: default;
 .dw-import-report__errors dd { margin: 0; white-space: pre-wrap; }
 .dw-import-report__sheets { max-width: 100%; overflow-x: auto; margin: 12px 0; }
 .dw-import-report__sheets .dw-table { min-width: 720px; }
+/* Short tables with up to four columns fit a phone without scrolling sideways. */
+.dw-import-report__sheets .dw-table:not(:has(th:nth-child(5))) { min-width: 0; }
 .dw-import-report__sheets th { text-align: left; overflow-wrap: normal; word-break: normal; }
 
 /* eBay upload server: server key fingerprints wrap on small screens. */

@@ -130,6 +130,14 @@
 			.always(function () { $field.removeAttr('aria-busy'); });
 	});
 
+	// A link to the attributes (#tabattributes, for example from an import result) leads to the first value still to check.
+	$(document).on('dewawi:tab-linked', '#tabattributes', function () {
+		var $item = $(this).find('[data-review-badge]:not([hidden])').first().closest('[data-attribute]'), $mark = $item.find('[data-review="mark"]:not([hidden])');
+		if (!$item.length) return;
+		$item.find('details').first().prop('open', true);
+		($mark.length ? $mark : $item.find('summary')).first().trigger('focus');
+	});
+
 	// Marking a value as checked stores who checked which state; taking the check back is offered at once in its place.
 	$(document).on('click', '[data-attribute-settings] [data-review]', function () {
 		var $button = $(this), $root = $button.closest('[data-attribute-settings]'), $item = $button.closest('[data-attribute]'), action = $button.attr('data-review');

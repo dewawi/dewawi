@@ -538,6 +538,22 @@ try:
         undone = review_state()
         verify(undone["badges"] == ["Ungeprüft"] and undone["text"] == "Noch nicht geprüft" and undone["focus"] == "mark"
                and sql(f"SELECT COALESCE(reviewed, '') FROM itematr WHERE id = {refrigerant}") == "", f"unmark wrong: {undone}")
+        # A link to the attributes (#tabattributes, as from an import result) opens them at the first value still to check:
+        # its settings open, the focus on "Als geprüft markieren", in view; the address drops the hash.
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/items/item")
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/edit/id/{item}#tabattributes")
+            driver.wait("return document.readyState === 'complete' && (!window.jQuery || jQuery.active === 0)", 15)
+            time.sleep(0.3)
+            linked = driver.execute("""var first = [...document.querySelectorAll('#tabattributes [data-attribute]')].find(li => li.querySelector('[data-review-badge]:not([hidden])')),
+                f = document.activeElement, r = f.getBoundingClientRect(), tab = document.querySelector('.dw-tabs__item.is-active > .dw-tabs__link'), at = f.closest('[data-attribute]');
+                return {tab: tab && tab.getAttribute('href'), hash: location.hash, first: first ? first.getAttribute('data-attribute') : null, open: !!(first && first.querySelector('details').open),
+                    focus: f.getAttribute('data-review'), at: at ? at.getAttribute('data-attribute') : null, visible: r.top >= 0 && r.bottom <= innerHeight, errors: window.__errors || []};""")
+            report.append({"tabLinked": linked, "width": width})
+            verify(linked["tab"] == "#tabattributes" and linked["hash"] == "" and linked["first"] and linked["open"] and linked["focus"] == "mark"
+                   and linked["at"] == linked["first"] and linked["visible"] and not linked["errors"], f"tab link {width}: {linked}")
+            shot(f"attributes-linked-{width}")
         driver.emulate_viewport(390)
         open_tab(390, "review-390")
         driver.execute(f"document.querySelector('[data-attribute=\"{refrigerant}\"] details').open = true;")
@@ -648,4 +664,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, check status, template, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, check status, tab link, template, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")

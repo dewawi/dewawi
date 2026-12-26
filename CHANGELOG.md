@@ -44,6 +44,11 @@
 - Artikel: Die Felder des Lieferantenformulars haben auch auf dem Smartphone Abstand zueinander, und
   „Standardlieferant“ ist ein Kästchen mit der Beschriftung daneben. Die Auswahl der Umsatzsteuer zeigt den Satz
   lesbar, etwa „MwSt. (19 %)“, statt „19.0000“.
+- Filter der Listen: Die Filterfelder sind breiter, sodass gewählte Werte wie „Ohne technische Produktgruppe“ oder
+  ein Land nicht mehr abgeschnitten werden. Kurze Tabellen in Importberichten passen auf dem Smartphone ohne seitliches
+  Verschieben.
+- Artikel: Ein Link auf die Eigenschaften eines Artikels, etwa aus einem Importergebnis, öffnet diesen Reiter direkt
+  beim ersten noch ungeprüften Wert.
 
 ## 1.3.1 – 26.12.2026
 

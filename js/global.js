@@ -4335,10 +4335,20 @@ function initDwTabs(scope) {
 		var $messagesLink = emailHistoryBack ? $tabs.find('> .dw-tabs__nav > .dw-tabs__item > .dw-tabs__link[href="#tabmessages"]').first() : $();
 		if ($messagesLink.length) $activeLink = $messagesLink;
 
+		// A link to a tab (#tab…), for example from an import result to the attributes, opens it and keeps it open like a click.
+		// The address drops the hash at once, so a later reload of the content keeps the tab the user chose since.
+		var $hashLink = /^#tab\w+$/.test(location.hash) ? $tabs.find('> .dw-tabs__nav > .dw-tabs__item > .dw-tabs__link[href="' + location.hash + '"]').first() : $();
+		if ($hashLink.length) {
+			$activeLink = $hashLink;
+			history.replaceState(history.state, '', location.pathname + location.search);
+		}
+
 		if(!$activeLink.length) return;
 
-		activateDwTab($activeLink, false);
+		activateDwTab($activeLink, $hashLink.length > 0);
 		runDwTabAction($activeLink, false);
+		// The opened panel may then lead the user on, for example to the first value still to check.
+		if ($hashLink.length) $($hashLink.attr('href')).trigger('dewawi:tab-linked');
 	});
 }
 
