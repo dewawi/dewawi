@@ -294,6 +294,7 @@
 	'ITEMS_RELATION_NONE' => 'No relations yet.',
 	'ITEMS_RELATION_TYPE' => 'Type',
 	'ITEMS_RELATION_ITEM' => 'Item',
+	'ITEMS_RELATION_STOCK' => 'Stock: %s',
 	'ITEMS_RELATION_PERIOD_LABEL' => 'Validity',
 	'ITEMS_RELATION_PERIOD_VALUE' => '%1$s to %2$s',
 	'ITEMS_RELATION_ALWAYS' => 'unlimited',

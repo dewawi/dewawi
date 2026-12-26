@@ -1356,6 +1356,7 @@ try:
         # The relations tab on desktop and phone: the item search fills the item without saving the item itself, and
         # adding returns to the open tab with the new row.
         sku_before = sql(f"SELECT CONCAT_WS(',', sku, title) FROM item WHERE id = {new_item}")
+        sql(f"INSERT INTO itemstock (itemid, warehouseid, quantity, clientid, deleted) VALUES ({part_item}, 1, 2.5, {client_id}, 0)")
         for count, (width, kind) in enumerate([(1280, "accessory"), (390, "sparepart")], 1):
             driver.emulate_viewport(width)
             driver.navigate(f"http://127.0.0.1:{port}/items/item/edit/id/{new_item}")
@@ -1387,6 +1388,13 @@ try:
             driver.wait(f"return document.readyState === 'complete' && document.querySelectorAll('[data-section=relations] tbody tr').length === {count}", 10)
             verify(driver.execute("return document.querySelector('#tabrelations').classList.contains('is-active')"), f"Adding a relation at {width}px does not return to the relations tab")
             verify(sql(f"SELECT COUNT(*) FROM itemrelation WHERE itemid = {new_item} AND relateditemid = {part_item} AND type = '{kind}' AND deleted = 0") == "1", f"The {kind} relation was not stored")
+            # A spare part names its stock in the row, other relations do not.
+            stock = driver.execute("""return [...document.querySelectorAll('[data-section=relations] tbody tr')].map(r => {var s = r.querySelector('.dw-item-relations__stock'), b = s && s.getBoundingClientRect();
+                return {type: r.cells[0].textContent.trim(), stock: s ? s.textContent.trim() : null, inside: !s || (b.left >= 0 && b.right <= innerWidth + 1)};});""")
+            if shots:
+                driver.execute("document.querySelector('[data-section=relations] table').scrollIntoView({block: 'center'});")
+                (shots / f"relations-stock-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify(all((row["stock"] == "Bestand: 2,5") == (row["type"] == "Ersatzteil") and row["inside"] for row in stock), f"Spare part stock at {width}px: {stock}")
             checks += 1
         verify(sql(f"SELECT CONCAT_WS(',', sku, title) FROM item WHERE id = {new_item}") == sku_before, "Picking the related item saved the item itself")
         # The suppliers tab on desktop and phone: the contact search fills the supplier, adding returns to the open tab.

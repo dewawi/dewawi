@@ -60,12 +60,13 @@ class Items_Service_ItemRelation
 		return array_values(array_unique(array_map('intval', $this->db->fetchCol($this->current($select)))));
 	}
 
-	// The relations of an item with the related item's number, title and status, grouped by type in TYPES order;
-	// `current` tells whether a relation applies today. $types limits the result.
+	// The relations of an item with the related item's number, title, status and physical stock over the warehouses of its
+	// tenant, grouped by type in TYPES order; `current` tells whether a relation applies today. $types limits the result.
 	public function forItem(int $itemId, ?array $types = null): array
 	{
 		$this->requirePermission('view');
-		$select = $this->select()->where('r.itemid = ?', $itemId);
+		$select = $this->select()->where('r.itemid = ?', $itemId)
+			->columns(['stock' => new Zend_Db_Expr('(SELECT COALESCE(SUM(s.quantity), 0) FROM itemstock AS s WHERE s.itemid = t.id AND s.clientid = t.clientid AND s.deleted = 0)')]);
 		if($types !== null) $select->where('r.type IN (?)', array_values(array_intersect(self::TYPES, $types)) ?: ['']);
 		$today = self::today();
 		$relations = array_fill_keys(self::TYPES, []);

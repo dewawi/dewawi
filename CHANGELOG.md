@@ -335,6 +335,8 @@ ersten Migration eröffnet.
 - Shop-Anfragen: Katalogfilter einer Anfrage können ein Merkmal über seinen Schlüssel nennen und finden es dann auch
   nach einer Umbenennung; ohne Schlüssel gilt weiter die genaue Bezeichnung. Auch die Verdichter- und Kältekreisanzahl
   der Kälteauslegung im Shop richtet sich nach der Sichtbarkeit des Merkmals mit diesem Schlüssel.
+- Artikel › Beziehungen: Bei Ersatzteilen steht der aktuelle Lagerbestand des Ersatzteils direkt in der Zeile, damit
+  die Verfügbarkeit ohne Wechsel zum Ersatzteil erkennbar ist.
 
 ### Fehlerbehebungen
 

@@ -50,7 +50,7 @@ $bootstrap = null;
 $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '',
 	'dbname' => 'dewawi_item_relation_test', 'charset' => 'utf8mb4']);
 $schema = file_get_contents($root . '/install/config/structure.sql');
-foreach(['client', 'item', 'permission', 'itemrelation'] as $table) {
+foreach(['client', 'item', 'permission', 'itemrelation', 'itemstock'] as $table) {
 	if(!preg_match('/CREATE TABLE IF NOT EXISTS `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)
 		&& !preg_match('/CREATE TABLE `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
 	$adapter->query($match[0]);
@@ -110,6 +110,13 @@ check($adapter->fetchOne('SELECT approvedby FROM itemrelation WHERE id = ?', $su
 $forItem = $relations->forItem(1);
 check(array_keys($forItem) === ['successor', 'sparepart'] && $forItem['successor'][0]['sku'] === 'SKU-2' && $forItem['successor'][0]['current'] && $forItem['sparepart'][0]['current'], 'Relations of the item ' . json_encode($forItem));
 check(array_keys($relations->forItem(1, ['sparepart', 'bogus'])) === ['sparepart'] && $relations->forItem(1, ['bogus']) === [], 'Relations limited to types');
+// The related item's physical stock over the warehouses of its tenant; removed rows and other tenants' rows do not count.
+$adapter->insert('itemstock', ['itemid' => 5, 'warehouseid' => 1, 'quantity' => 2.5, 'clientid' => 7, 'deleted' => 0]);
+$adapter->insert('itemstock', ['itemid' => 5, 'warehouseid' => 2, 'quantity' => 1, 'clientid' => 7, 'deleted' => 0]);
+$adapter->insert('itemstock', ['itemid' => 5, 'warehouseid' => 3, 'quantity' => 40, 'clientid' => 7, 'deleted' => 1]);
+$adapter->insert('itemstock', ['itemid' => 5, 'warehouseid' => 4, 'quantity' => 50, 'clientid' => 8, 'deleted' => 0]);
+$forItem = $relations->forItem(1);
+check((float)$forItem['sparepart'][0]['stock'] === 3.5 && (float)$forItem['successor'][0]['stock'] === 0.0, 'Stock of related items ' . json_encode($forItem));
 
 // The successor chain never closes a circle, also through an unconfirmed link.
 $relations->add(2, 3, 'successor');

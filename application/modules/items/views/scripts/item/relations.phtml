@@ -32,7 +32,7 @@ $date = fn($value) => $value ? $this->escape(date('d.m.Y', strtotime($value))) :
 						<?php $confirmable = in_array($type, $view['confirmed'], true); ?>
 						<tr>
 							<td><?php echo $this->translate($view['types'][$type]); ?></td>
-							<td><a href="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => (int)$row['relateditemid']], null, true)); ?>"><?php echo $this->escape($row['sku']); ?></a> <?php echo $this->escape($row['title']); ?><?php if($row['note'] !== ''): ?><br><small><?php echo $this->escape($row['note']); ?></small><?php endif; ?></td>
+							<td><a href="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => (int)$row['relateditemid']], null, true)); ?>"><?php echo $this->escape($row['sku']); ?></a> <?php echo $this->escape($row['title']); ?><?php if($type === 'sparepart'): ?><br><small class="dw-item-relations__stock"><?php echo $this->escape(sprintf($this->translate('ITEMS_RELATION_STOCK'), $this->StockQuantity($row['stock']))); ?></small><?php endif; ?><?php if($row['note'] !== ''): ?><br><small><?php echo $this->escape($row['note']); ?></small><?php endif; ?></td>
 							<td><?php echo $this->translate($view['lifecycles'][$row['lifecycle']] ?? 'ITEMS_NONE'); ?></td>
 							<td><?php echo $row['validfrom'] || $row['validuntil'] ? sprintf($this->translate('ITEMS_RELATION_PERIOD_VALUE'), $date($row['validfrom']) ?: '…', $date($row['validuntil']) ?: '…') : $this->translate('ITEMS_RELATION_ALWAYS'); ?></td>
 							<td><?php

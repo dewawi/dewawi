@@ -292,6 +292,7 @@
 	'ITEMS_RELATION_NONE' => 'Noch keine Beziehungen.',
 	'ITEMS_RELATION_TYPE' => 'Art',
 	'ITEMS_RELATION_ITEM' => 'Artikel',
+	'ITEMS_RELATION_STOCK' => 'Bestand: %s',
 	'ITEMS_RELATION_PERIOD_LABEL' => 'Gültigkeit',
 	'ITEMS_RELATION_PERIOD_VALUE' => '%1$s bis %2$s',
 	'ITEMS_RELATION_ALWAYS' => 'unbegrenzt',
