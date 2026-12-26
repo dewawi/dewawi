@@ -16,6 +16,8 @@
 
 ### Verbesserungen
 
+- Einstellungen › Websites › E-Mails: Der Name einer E-Mail führt direkt zur Bearbeitung ihres Textes; die Spalte
+  *Aktion* mit der Schaltfläche *Bearbeiten* entfällt. Der Link ist auf dem Smartphone mindestens 44 px hoch.
 - Artikel › Import › Produktdaten exportieren: Der Export lässt sich auf einen Hersteller beschränken, allein oder
   zusammen mit einer Kategorie; Varianten kommen mit ihrem Artikel. Ein entfernter oder unbekannter Hersteller wird
   mit Hinweis abgelehnt.

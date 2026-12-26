@@ -77,7 +77,10 @@ INSERT INTO user (id, username, password, name, admin, systemoperator, clientid,
     check(status == 200 and tab, 'E-mails tab missing: %d' % status)
     tab = tab.group(0)
     check('alle Websites dieses Mandanten (2)' in tab and 'English site (EN)' in tab, 'Tab does not say that own texts apply to all websites and other languages')
-    check(tab.count('dw-badge--default">Standardtext<') == 3 and 'Nein – kein Bestellvorgang' in tab and 'Nein – keine Anfragen' in tab and re.search(r'Kontaktformular</td>\s*<td>Ja', tab), 'Tab states or use per website wrong: %s' % tab[-2500:])
+    check(tab.count('dw-badge--default">Standardtext<') == 3 and 'Nein – kein Bestellvorgang' in tab and 'Nein – keine Anfragen' in tab and re.search(r'Kontaktformular</a></td>\s*<td>Ja', tab), 'Tab states or use per website wrong: %s' % tab[-2500:])
+    # Each notification name leads to the edit page of its text; the table has no action column.
+    check(all(f'<a class="dw-site-emails__link" href="/admin/shopemail/edit/shopid/1/notification/{name}">' in tab for name in ['checkout', 'contact', 'inquiry'])
+          and 'dw-row-actions' not in tab and 'dw-col-actions' not in tab, 'Notification names do not lead to their texts: %s' % tab[-2500:])
     check('/admin/shopemail/edit/shopid/1/notification/contact' in tab, 'Tab has no edit link')
     blocked = body.split('id="tabgolive"')[1].split('shop-readiness-details')[0]
     check('E-Mail-Vorlagen' not in blocked, 'Missing templates still block the go-live check: %s' % blocked[-1500:])
@@ -105,7 +108,7 @@ INSERT INTO user (id, username, password, name, admin, systemoperator, clientid,
     stored = site.value('SELECT body FROM emailtemplate WHERE id = %s' % own[0][0])
     check('Eigener Text' in stored and 'onclick' not in stored and 'script' not in stored and '#USER_DETAILS#' in stored, 'Own text not sanitized: %s' % stored)
     status, body = admin.get('/admin/shop/edit/id/1')
-    check(re.search(r'Kontaktformular</td>.*?Eigener Text</span>', body, re.S), 'Tab does not show the own text: %s' % re.search(r'<div id="tabemails".*?</table>', body, re.S).group(0)[-1500:])
+    check(re.search(r'Kontaktformular</a></td>.*?Eigener Text</span>', body, re.S), 'Tab does not show the own text: %s' % re.search(r'<div id="tabemails".*?</table>', body, re.S).group(0)[-1500:])
     status, body, subject, text = form(admin, edit)
     check(subject == 'Danke, #MESSAGES_SUBJECT#' and 'Eigener Text' in text and 'name="operation" value="reset"' in body, 'Editor does not load the own text')
 
@@ -127,7 +130,7 @@ INSERT INTO user (id, username, password, name, admin, systemoperator, clientid,
     site.sql("INSERT INTO emailtemplate (id, userid, clientid, module, controller, subject, body, deleted) VALUES (95, 0, 1, 'shops', 'inquiry', ' ', '<p>Anfrage</p>', 0)")
     site.sql("UPDATE shop SET inquiryenabled = 1 WHERE id = 1")
     status, body = admin.get('/admin/shop/edit/id/1')
-    check(re.search(r'Anfragebestätigung</td>\s*<td>Ja</td>\s*<td><span class="dw-badge dw-badge--warning dw-badge--wrap">Ungültig: Betreff fehlt', body), 'Invalid stored text not shown in the tab: %s' % re.search(r'<div id="tabemails".*?</table>', body, re.S).group(0)[-1500:])
+    check(re.search(r'Anfragebestätigung</a></td>\s*<td>Ja</td>\s*<td><span class="dw-badge dw-badge--warning dw-badge--wrap">Ungültig: Betreff fehlt', body), 'Invalid stored text not shown in the tab: %s' % re.search(r'<div id="tabemails".*?</table>', body, re.S).group(0)[-1500:])
     blocked = body.split('id="tabgolive"')[1].split('shop-readiness-details')[0]
     check('E-Mail-Vorlagen' in blocked and 'Anfragebestätigung' in blocked and 'href="#tabemails"' in blocked, 'Invalid stored text does not block the go-live check with a link to the tab: %s' % blocked[-2000:])
     status, body = admin.get('/admin/shopemail/edit/shopid/1/notification/inquiry')

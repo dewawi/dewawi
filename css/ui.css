@@ -2931,9 +2931,16 @@ span.editable {
   hyphens: auto;
 }
 
-.dw-site-emails .dw-col-actions {
-  width: 1%;
-  white-space: nowrap;
+.dw-site-emails__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+@media (min-width: 768px) {
+  .dw-site-emails__link {
+    min-height: 32px;
+  }
 }
 
 .dw-alert--success {
