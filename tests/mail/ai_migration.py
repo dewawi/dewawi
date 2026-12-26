@@ -201,7 +201,7 @@ try:
     check(source.sql('SELECT (SELECT COUNT(*) FROM mailaiaccess) + (SELECT COUNT(*) FROM mailaiaccesslog) + (SELECT COUNT(*) FROM mailaibulk) + (SELECT COUNT(*) FROM mailai WHERE bulkid IS NOT NULL OR bulkstate IS NOT NULL)') == '0',
           'The update created an access, a check of existing messages or linked a check')
     upgraded = source.php('upgraded', json.dumps(ids))
-    check(upgraded['modes'] == {'1': 'manual', '2': 'auto', '3': 'auto'} and upgraded['effective'] == {'shared': 'off', 'personal': 'off', 'setting': {'mode': 'off', 'personal': True, 'available': False, 'reason': 'missing', 'setup': False}},
+    check(upgraded['modes'] == {'1': 'manual', '2': 'auto', '3': 'auto'} and upgraded['effective'] == {'shared': 'off', 'personal': 'off', 'setting': {'mode': 'off', 'personal': True, 'available': False, 'reason': 'missing', 'setup': False, 'reply': False, 'company': False}},
           'Stored modes kept, none in effect without an own access: ' + json.dumps(upgraded))
     check(upgraded['hint'] is None and upgraded['release'] == 'MAIL_AI_UNAVAILABLE/0' and upgraded['request'] == 'MAIL_NOT_FOUND/404' and list(upgraded['jobs'].values()) == ['waiting/manual/1', 'waiting/auto/1'],
           'No hint, release or request before the company has an access; the checks wait unchanged: ' + json.dumps(upgraded))

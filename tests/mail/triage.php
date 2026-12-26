@@ -913,7 +913,7 @@ check(CountingProvider::$calls === $callsBefore && (int)$db->fetchOne("SELECT CO
 // hints off, so later checks of the tenant's setup see no released mailbox.
 foreach (['mailai', 'mailaibulk', 'mailaiusage', 'mailaiaccess'] as $table) $db->query("DELETE FROM $table");
 foreach ($access as $row) $db->insert('mailaiaccess', $row);
-$db->update('mailbox', ['aimode' => 'off'], ['clientid = 1 AND id IN (?)' => [$trip, $team, $other, $plant, $desk, $tray, $hub]]);
+$db->update('mailbox', ['aimode' => 'off'], ['clientid = 1 AND id IN (?)' => [$trip, $team, $other, $plant, $desk, $tray, $hub, $offers]]);
 file_put_contents($ini, $original);
 Mail_Service_Ai::reset();
 echo json_encode($measure, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n";

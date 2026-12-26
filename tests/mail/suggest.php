@@ -766,4 +766,8 @@ check($db->fetchOne("SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONS
 // Later suites expect no mailbox of these with hints switched on.
 $db->update('mailbox', ['aimode' => 'off'], ['id IN (?)' => [$team, $private]]);
 $db->query('DELETE FROM mailguideline WHERE clientid = 1');
+// Later suites (knowledge.php) start from a library without these: the three K77 documents leave with their log.
+$k77docs = implode(',', array_map('intval', $db->fetchCol('SELECT DISTINCT knowledgeid FROM libraryversion WHERE id IN (' . implode(',', [$released, $managers, $internal]) . ')')));
+$db->query("DELETE FROM librarylog WHERE knowledgeid IN ($k77docs) OR fileid IN (SELECT id FROM libraryversion WHERE knowledgeid IN ($k77docs))");
+foreach (["libraryuse WHERE documentid IN ($k77docs)", "libraryplace WHERE knowledgeid IN ($k77docs)", "libraryversion WHERE knowledgeid IN ($k77docs)", "librarydocument WHERE id IN ($k77docs)"] as $rows) $db->query("DELETE FROM $rows");
 echo "PASS: $checks reply suggestion checks\n";
