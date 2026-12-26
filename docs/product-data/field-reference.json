@@ -5519,7 +5519,8 @@
                 "manufacturersku",
                 "attrkey",
                 "instancekey",
-                "datatype"
+                "datatype",
+                "unitcode"
             ],
             "options": [
                 "parentsku",
@@ -5642,7 +5643,8 @@
                 "manufacturersku",
                 "attrkey",
                 "instancekey",
-                "datatype"
+                "datatype",
+                "unitcode"
             ]
         },
         "prices": {

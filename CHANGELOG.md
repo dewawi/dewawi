@@ -203,6 +203,8 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Produktdaten-Export: Die Profile *Technisch* und *KI* enthalten auch die Einheit einer Zahl (`unitcode`), wie alle
+  Attribute dieser Profile nur für öffentliche Merkmale ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
 - Einkauf: Wird ein Artikel neu in eine Anfrage an einen Lieferanten oder eine Bestellung aufgenommen, gilt der am
   Belegdatum gültige Preis dieses Lieferanten aus dem Reiter *Lieferanten* in der Belegwährung (ohne Umrechnung), bei
   mehreren der mit der höchsten erreichten Mindestmenge. Preise und Mindestmengen gelten je Einheit des Artikels. Die

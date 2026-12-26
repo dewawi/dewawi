@@ -218,7 +218,7 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 // no downloads).
 $aiColumns = [
 	'items' => ['id', 'sku', 'gtin', 'title', 'subtitle', 'shoptitle', 'ebaytitle', 'amazontitle', 'shopenabled', 'albiseligible', 'ebayenabled', 'amazonenabled', 'type', 'video', 'description', 'shopdescription', 'shopdescriptionshort', 'shopdescriptionmini', 'ebaydescription', 'amazondescription', 'minquantity', 'orderquantity', 'deliverytime', 'deliverytimeoos', 'price', 'specialprice', 'currency', 'manufacturersku', 'manufacturergtin', 'ctn', 'origincountry', 'originregion', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'lifecycle', 'discontinuedate', 'specialpricefrom', 'specialpriceuntil', 'manufacturer', 'tax', 'uom', 'brand', 'series', 'category', 'shopcategory', 'variantof', 'slug', 'image1url', 'image1title', 'image1ordering'],
-	'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype'],
+	'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype', 'unitcode'],
 	'options' => ['parentsku', 'sku', 'set', 'title', 'image', 'description', 'price', 'taxrate', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 	'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil'],
 ];
@@ -662,30 +662,34 @@ $adapter->delete('manufacturer', ['id IN (?)' => [$termManufacturer, $otherManuf
 $adapter->delete('contact', ['id IN (?)' => array_values($contacts)]);
 if($ownClient) $adapter->delete('client', ['id = ?' => $tenant]);
 
-// Typed attributes (P1): the full export carries key, instance, data type and both visibility levels with their values; the
-// AI and technical exports carry key, instance and data type, never a visibility, and like every profile but the full one
+// Typed attributes (P1, P2): the full export carries key, instance, data type, unit and both visibility levels with their
+// values; the AI and technical exports carry key, instance, data type and unit, never a visibility, and like every profile but the full one
 // only public attributes.
 // The full and AI files import without a write.
 $p1Item = (int)$adapter->fetchOne("SELECT id FROM item WHERE clientid = ? AND sku = 'DEMO-1000'", [$tenant]);
 $adapter->insert('itematrset', ['parentid' => $p1Item, 'title' => 'P1 Leistung', 'ordering' => 90, 'clientid' => $tenant, 'visibility' => 'documents']);
 $p1Set = (int)$adapter->lastInsertId();
 $p1Attributes = [];
-foreach([[0, 'P1 Kältemittel', 'R290', 'refrigerant', null, 'text', 'public'], [0, 'P1 Anschluss', '1/2', 'connection', 'inlet', 'text', 'public'], [$p1Set, 'P1 Leistung', '12.5', 'power', null, 'number', null], [0, 'P1 Prüfung', 'intern', 'check', null, 'text', 'internal']] as $index => [$set, $title, $value, $key, $instance, $type, $level]) {
-	$adapter->insert('itematr', ['parentid' => $p1Item, 'itemid' => $p1Item, 'atrsetid' => $set, 'sku' => 'DEMO-1000', 'title' => $title, 'value' => $value, 'attrkey' => $key, 'instancekey' => $instance, 'datatype' => $type, 'visibility' => $level, 'ordering' => 90 + $index, 'clientid' => $tenant]);
+foreach([[0, 'P1 Kältemittel', 'R290', 'refrigerant', null, 'text', 'public'], [0, 'P1 Anschluss', '1/2', 'connection', 'inlet', 'text', 'public'], [$p1Set, 'P1 Leistung', '12.5', 'power', null, 'number', null], [0, 'P1 Prüfung', 'intern', 'check', null, 'text', 'internal'], [0, 'P1 Volumenstrom', '3.5', 'airflow', null, 'number', 'public']] as $index => [$set, $title, $value, $key, $instance, $type, $level]) {
+	$unit = ['power' => 'kW', 'airflow' => 'm3_h'][$key] ?? null;
+	$adapter->insert('itematr', ['parentid' => $p1Item, 'itemid' => $p1Item, 'atrsetid' => $set, 'sku' => 'DEMO-1000', 'title' => $title, 'value' => $value, 'attrkey' => $key, 'instancekey' => $instance, 'datatype' => $type, 'unitcode' => $unit, 'visibility' => $level, 'ordering' => 90 + $index, 'clientid' => $tenant]);
 	$p1Attributes[] = (int)$adapter->lastInsertId();
 }
-$p1Columns = ['title', 'value', 'attrkey', 'instancekey', 'datatype', 'visibility', 'setvisibility'];
+$p1Columns = ['title', 'value', 'attrkey', 'instancekey', 'datatype', 'unitcode', 'visibility', 'setvisibility'];
 $p1Rows = static fn(array $book) => array_values(array_map(static fn($row) => array_intersect_key($row, array_flip($p1Columns)), array_filter($book['attributes']['rows'], static fn($row) => str_starts_with($row['title'] ?? '', 'P1 '))));
 $full = [['title' => 'P1 Kältemittel', 'value' => 'R290', 'attrkey' => 'refrigerant', 'datatype' => 'text', 'visibility' => 'public'], ['title' => 'P1 Anschluss', 'value' => '1/2', 'attrkey' => 'connection', 'instancekey' => 'inlet', 'datatype' => 'text', 'visibility' => 'public'],
-	['title' => 'P1 Prüfung', 'value' => 'intern', 'attrkey' => 'check', 'datatype' => 'text', 'visibility' => 'internal'], ['title' => 'P1 Leistung', 'value' => '12.5', 'attrkey' => 'power', 'datatype' => 'number', 'setvisibility' => 'documents']];
+	['title' => 'P1 Prüfung', 'value' => 'intern', 'attrkey' => 'check', 'datatype' => 'text', 'visibility' => 'internal'], ['title' => 'P1 Volumenstrom', 'value' => '3.5', 'attrkey' => 'airflow', 'datatype' => 'number', 'unitcode' => 'm3_h', 'visibility' => 'public'],
+	['title' => 'P1 Leistung', 'value' => '12.5', 'attrkey' => 'power', 'datatype' => 'number', 'unitcode' => 'kW', 'setvisibility' => 'documents']];
 $withoutLevels = static fn(array $rows) => array_map(static fn($row) => array_diff_key($row, ['visibility' => true, 'setvisibility' => true]), $rows);
-$expected = ['full' => $full, 'technical' => $withoutLevels(array_slice($full, 0, 2)), 'ai' => $withoutLevels(array_slice($full, 0, 2))];
+$public = $withoutLevels([$full[0], $full[1], $full[3]]);
+$expected = ['full' => $full, 'technical' => $public, 'ai' => $public];
 foreach($expected as $profile => $rows) {
 	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
 	$book = exportWorkbook($path);
 	[$archive] = exportArchive(exportFile($tenant, $profile, 'csv')[1]);
 	$levels = array_intersect(['visibility', 'setvisibility'], $plan['sheets']['attributes']);
-	checkImport($p1Rows($book) === $rows && $p1Rows($archive) === $rows && ($profile === 'full' ? count($levels) === 2 : $levels === []), $profile.' typed attributes wrong: '.json_encode([$plan['sheets']['attributes'], $p1Rows($book)]));
+	$typed = array_slice($plan['sheets']['attributes'], array_search('attrkey', $plan['sheets']['attributes'], true), 4);
+	checkImport($p1Rows($book) === $rows && $p1Rows($archive) === $rows && $typed === ['attrkey', 'instancekey', 'datatype', 'unitcode'] && ($profile === 'full' ? count($levels) === 2 : $levels === []), $profile.' typed attributes wrong: '.json_encode([$plan['sheets']['attributes'], $p1Rows($book)]));
 	if($profile === 'technical') continue;
 	$state = roundtripState($tenant); $writes = $adapter->writes;
 	$summary = exportImport($tenant, $path);
