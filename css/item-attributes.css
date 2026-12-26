@@ -46,6 +46,7 @@
 
 .dw-item-attribute__value {
 	overflow-wrap: anywhere;
+	white-space: pre-line;
 }
 
 .dw-item-attribute__settings[open] {

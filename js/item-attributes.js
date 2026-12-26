@@ -22,6 +22,12 @@
 		});
 		keep($item.find('[data-attribute-field="datatype"]'), attribute.datatype || '');
 		keep($item.find('[data-attribute-field="visibility"]'), attribute.visibility || '');
+		keep($item.find('[data-attribute-field="unitcode"]'), attribute.unitcode || '');
+		// A unit belongs to numbers; a unit already stored stays visible whatever the type.
+		$item.find('[data-attribute-unit]').prop('hidden', attribute.datatype !== 'number' && !attribute.unitcode);
+		$item.find('[data-attribute-unit-hint]').prop('hidden', !attribute.unitHint);
+		// Without a unit text of its own, the value shows the symbol of the chosen unit, as item/attributes.phtml does.
+		$item.find('[data-attribute-value]').text(attribute.description !== '' ? attribute.description : (attribute.value + ' ' + (attribute.uom !== '' ? attribute.uom : attribute.unitSymbol)).trim());
 		$item.find('[data-attribute-datatype-hint]').prop('hidden', !attribute.suggestedDatatype);
 		// A key, once set, stays: the select gives way to the key as text.
 		var $key = $item.find('[data-attribute-key]');

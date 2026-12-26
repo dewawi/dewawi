@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Comparison and visibility of item attributes on the item edit page through the real front controller, with an isolated
-MariaDB and site copy: grouped display at 1280 and 390 px, saving level, group level and key, a refused number type and a
-reader without access. DEWAWI_SHOTS=<dir> keeps screenshots and the measurements."""
+MariaDB and site copy: grouped display at 1280 and 390 px, saving level, group level, key and unit, a refused number type
+and unit, and a reader without access. DEWAWI_SHOTS=<dir> keeps screenshots and the measurements."""
 
 from pathlib import Path
 import atexit
@@ -240,6 +240,10 @@ try:
         ({item}, 0, 'Gewicht', '42', '', 'kg', 2, {client_id}, {now}, NULL),
         ({other}, 0, 'Kälteleistung', '9', '9 kW', 'kW', 1, {client_id}, {now}, NULL)""")
     sql(f"UPDATE itematr SET attrkey = 'cooling_capacity' WHERE parentid = {other}")
+    # A number without a unit: the page hints that it cannot be compared, it is no error.
+    sql(f"INSERT INTO itematr (parentid, atrsetid, title, value, description, uom, ordering, clientid, created, datatype) VALUES ({item}, {perf}, 'Nennstrom', '16', '', NULL, 4, {client_id}, {now}, 'number')")
+    current = int(sql(f"SELECT id FROM itematr WHERE parentid = {item} AND title = 'Nennstrom'"))
+    refrigerant = int(sql(f"SELECT id FROM itematr WHERE parentid = {item} AND title = 'Kältemittel'"))
     out = Path(os.environ["DEWAWI_SHOTS"]) if os.environ.get("DEWAWI_SHOTS") else None
     if out:
         out.mkdir(parents=True, exist_ok=True)
@@ -281,6 +285,9 @@ try:
             verify(m["selects"] > 0, "no selects for an editor")
             shot(f"attributes-closed-{width}")
             verify(driver.execute("return [...document.querySelectorAll('.dw-item-attribute__value')].some(e => e.textContent.trim() === '42 kg')"), "a value without display text lacks its unit")
+            units = driver.execute(f"var s = document.getElementById('attribute-unit-{current}'); return {{groups: s.querySelectorAll('optgroup').length, hint: !document.getElementById('attribute-unit-hint-{current}').hidden, value: s.value}};")
+            verify(units["groups"] >= 19 and units["hint"] and units["value"] == "", f"unit select or hint missing: {units}")
+            verify(driver.execute(f"return document.getElementById('attribute-unit-{refrigerant}').closest('[data-attribute-unit]').hidden"), "a text attribute offers a unit")
             driver.execute("document.querySelectorAll('.dw-item-attribute__settings').forEach(d => d.open = true);")
             m = driver.execute(METRICS); m.update({"page": "open", "width": width}); report.append(m)
             verify(not m["errors"] and m["overflow"] <= 0 and not m["outside"], f"open {width}: {m}")
@@ -308,6 +315,21 @@ try:
         bad = driver.execute(f"var s = document.getElementById('attribute-datatype-{noise}'); var e = s.parentNode.querySelector('.dw-field-error'); return {{value: s.value, message: e ? e.textContent : null}};")
         report.append({"invalid": bad})
         verify(bad["value"] == "" and bad["message"] and sql(f"SELECT COALESCE(datatype, '') FROM itematr WHERE id = {noise}") == "", f"invalid number not refused: {bad}")
+        # The unit: chosen from the catalog it shows with the value and ends the hint; an unknown code is refused; cleared,
+        # the hint is back.
+        driver.execute(f"var s = document.getElementById('attribute-unit-{current}'); s.value = 'A'; s.dispatchEvent(new Event('change', {{bubbles: true}}));")
+        wait_idle()
+        unit = driver.execute(f"var li = document.querySelector('[data-attribute=\"{current}\"]'); return {{value: li.querySelector('[data-attribute-value]').textContent.trim(), hint: !li.querySelector('[data-attribute-unit-hint]').hidden, valid: document.getElementById('attribute-unit-{current}').classList.contains('is-valid')}};")
+        report.append({"unit": unit})
+        verify(sql(f"SELECT unitcode FROM itematr WHERE id = {current}") == "A" and unit["value"] == "16 A" and not unit["hint"], f"unit not saved: {unit}")
+        wrong = save(f"/items/item/attribute/id/{item}", {"attribute": str(current), "field": "unitcode", "value": "furlong"})
+        verify(not wrong.get("ok") and wrong.get("message") and sql(f"SELECT unitcode FROM itematr WHERE id = {current}") == "A", f"unknown unit not refused: {wrong}")
+        driver.execute(f"var s = document.getElementById('attribute-unit-{current}'); s.value = ''; s.dispatchEvent(new Event('change', {{bubbles: true}}));")
+        wait_idle()
+        cleared = driver.execute(f"var li = document.querySelector('[data-attribute=\"{current}\"]'); return {{value: li.querySelector('[data-attribute-value]').textContent.trim(), hint: !li.querySelector('[data-attribute-unit-hint]').hidden}};")
+        verify(sql(f"SELECT COALESCE(unitcode, '') FROM itematr WHERE id = {current}") == "" and cleared["value"] == "16" and cleared["hint"], f"unit not cleared: {cleared}")
+        driver.execute(f"var s = document.getElementById('attribute-unit-{current}'); s.value = 'A'; s.dispatchEvent(new Event('change', {{bubbles: true}}));")
+        wait_idle()
         shot("attributes-saved-1280")
         driver.emulate_viewport(390)
         open_tab(390, "after")
@@ -342,4 +364,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, refused number, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, refused number and unit, reader; DE 1280/390)")

@@ -13,6 +13,8 @@ $select = function(string $id, array $options, $value, array $attribs): string {
 	foreach($options as $key => $label) $html .= '<option value="' . $this->escape($key) . '"' . ((string)$key === (string)$value ? ' selected' : '') . '>' . $this->escape($label) . '</option>';
 	return $html . '</select>';
 };
+// The value as the item shows it: the display text, otherwise the value with its unit as entered or from the catalog.
+$display = fn(array $attribute): string => $attribute['description'] !== '' ? $attribute['description'] : trim($attribute['value'] . ' ' . ($attribute['uom'] !== '' ? $attribute['uom'] : $attribute['unitSymbol']));
 ?>
 <div
 	class="dw-positions dw-item-attributes"
@@ -38,7 +40,7 @@ $select = function(string $id, array $options, $value, array $attribs): string {
 						if($attribute['keyPreview'] !== null && !in_array($attribute['keyPreview'], $keys, true)) $keys[] = $attribute['keyPreview']; ?>
 						<li class="dw-item-attribute" data-attribute="<?php echo $id; ?>">
 							<div class="dw-item-attribute__title"><?php echo $this->escape($attribute['title']); ?></div>
-							<div class="dw-item-attribute__value"><?php echo nl2br($this->escape($attribute['description'] !== '' ? $attribute['description'] : trim($attribute['value'] . ' ' . $attribute['uom']))); ?></div>
+							<div class="dw-item-attribute__value" data-attribute-value><?php echo $this->escape($display($attribute)); ?></div>
 							<details class="dw-item-attribute__settings">
 								<summary>
 									<span class="dw-item-attribute__heading"><?php echo $this->translate('ITEMS_ATTRIBUTE_COMPARISON'); ?></span>
@@ -60,6 +62,20 @@ $select = function(string $id, array $options, $value, array $attribs): string {
 											<label class="dw-label" for="attribute-datatype-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_DATATYPE'); ?></label>
 											<?php echo $select('attribute-datatype-' . $id, $settings['datatypes'], (string)$attribute['datatype'], ['data-attribute-field' => 'datatype']); ?>
 											<span class="dw-field__description" data-attribute-datatype-hint<?php if(!$attribute['suggestedDatatype']) echo ' hidden'; ?>><?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_DATATYPE_SUGGESTED', [$settings['datatypes'][(string)$attribute['suggestedDatatype']] ?? ''])); ?></span>
+									</div>
+									<div class="dw-field" data-attribute-unit<?php if($attribute['datatype'] !== 'number' && (string)$attribute['unitcode'] === '') echo ' hidden'; ?>>
+											<label class="dw-label" for="attribute-unit-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_UNIT'); ?></label>
+											<select class="dw-select" id="attribute-unit-<?php echo $id; ?>" data-attribute-field="unitcode" aria-describedby="attribute-unit-hint-<?php echo $id; ?>">
+												<option value=""<?php if((string)$attribute['unitcode'] === '') echo ' selected'; ?>><?php echo $this->translate('ITEMS_ATTRIBUTE_UNIT_NONE'); ?></option>
+												<?php foreach($settings['units'] as $quantity): ?>
+													<optgroup label="<?php echo $this->escape($quantity['title']); ?>">
+														<?php foreach($quantity['units'] as $code => $symbol): ?>
+															<option value="<?php echo $this->escape($code); ?>"<?php if((string)$code === (string)$attribute['unitcode']) echo ' selected'; ?>><?php echo $this->escape($symbol); ?></option>
+														<?php endforeach; ?>
+													</optgroup>
+												<?php endforeach; ?>
+											</select>
+											<span class="dw-field__description" id="attribute-unit-hint-<?php echo $id; ?>" data-attribute-unit-hint<?php if(!$attribute['unitHint']) echo ' hidden'; ?>><?php echo $this->translate('ITEMS_ATTRIBUTE_UNIT_MISSING'); ?></span>
 									</div>
 									<div class="dw-field">
 											<label class="dw-label" for="attribute-visibility-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_VISIBILITY'); ?></label>

@@ -188,6 +188,9 @@ ersten Migration eröffnet.
   Vorschlag ist beim Öffnen da und lässt sich bearbeiten und überarbeiten. Gesendet, erledigt oder in einen Entwurf
   übernommen wird nichts; jeder Vorschlag zählt ins Tageslimit, höchstens einer je Nachricht und Stand
   ([docs/mail-inbox.md](docs/mail-inbox.md)).
+- Artikel › Eigenschaften: Zahlen bekommen ihre Einheit aus dem Einheitenkatalog, gruppiert nach Größe (zum
+  Beispiel Strom, Leistung, Temperatur). Der Wert zeigt die gewählte Einheit gleich mit; eine Zahl ohne Einheit
+  erhält den Hinweis, dass sie sich so nicht vergleichen lässt. Bei Textmerkmalen bleibt die Einheit ausgeblendet.
 
 ### Verbesserungen
 
