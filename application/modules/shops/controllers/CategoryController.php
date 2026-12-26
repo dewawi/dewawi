@@ -32,7 +32,17 @@ class Shops_CategoryController extends Shops_Controller_Action
 		$params['sort'] = in_array(strtoupper((string)($params['sort'] ?? '')), ['ASC', 'DESC'], true) ? strtoupper((string)$params['sort']) : 'DESC';
 
 		$itemDb = new Shops_Model_DbTable_Item();
-		$totalItems = $itemDb->countItemsByCategory((int)$category['id']);
+		// Technical filters and the comparison of the category's public items; without facets the list stays as it was.
+		$facetService = new Shops_Service_ProductFacets((int)$shop['clientid']);
+		$categoryIds = $itemDb->getItemIdsByCategory((int)$category['id']);
+		$facets = $facetService->read($categoryIds);
+		$options = $facetService->options($facets);
+		$filters = $facetService->filters($this->getRequest()->getQuery('f'), $options);
+		if ($filters) $params['ids'] = $facetService->match($categoryIds, $facets, $filters);
+		$compare = array_slice(array_values(array_intersect(array_unique(array_map('intval', array_filter((array)$this->getRequest()->getQuery('compare'), 'is_scalar'))), $categoryIds)), 0, Shops_Service_ProductFacets::COMPARE_LIMIT);
+		$this->view->facets = ['facets' => $facets['facets'], 'options' => $options, 'filters' => $filters, 'comparable' => (bool)array_filter($facets['facets'], static fn(array $line): bool => $line['comparable'])];
+		$this->view->comparison = count($compare) > 1 ? ['items' => $itemDb->getItemsById($compare), 'order' => $compare, 'rows' => $facetService->compare($compare, $facets)] : null;
+		$totalItems = isset($params['ids']) ? count($params['ids']) : $itemDb->countItemsByCategory((int)$category['id']);
 		$pages = Shops_Model_DbTable_Item::getPageCount($totalItems);
 		$page = Shops_Model_DbTable_Item::normalizePage($this->_getParam('page', 1), $totalItems);
 		$params['limit'] = Shops_Model_DbTable_Item::PER_PAGE;

@@ -154,6 +154,8 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 			->where('shopcatid = ?', $categoryId)
 			->order($order . ' ' . $sort)
 			->order('id ' . $sort);
+		// The items a technical filter left (Shops_Service_ProductFacets); an empty list leaves none.
+		if (isset($params['ids'])) $select->where($params['ids'] ? $this->getAdapter()->quoteInto('id IN (?)', array_map('intval', $params['ids'])) : '1 = 0');
 
 		$limit = (int)($params['limit'] ?? self::PER_PAGE);
 		$offset = max(0, (int)($params['offset'] ?? 0));
@@ -176,6 +178,12 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 	{
 		$select = $this->getPublicSelect()->from($this->_name, ['shopcatid'])->distinct();
 		return array_map('intval', $this->getAdapter()->fetchCol($select));
+	}
+
+	// The public items of a category, for its technical filters and comparison.
+	public function getItemIdsByCategory(int $categoryId): array
+	{
+		return array_map('intval', $this->getAdapter()->fetchCol($this->getPublicSelect()->from($this->_name, ['id'])->where('shopcatid = ?', $categoryId)->order('id')));
 	}
 
 	public function countItemsByCategory(int $categoryId): int

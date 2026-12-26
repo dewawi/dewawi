@@ -1,0 +1,58 @@
+<?php
+// Technical filters and the comparison choice of a category (Shops_Service_ProductFacets): plain GET forms, no script.
+$facets = $this->facets;
+$options = $facets['options'];
+$filters = $facets['filters'];
+if (!$options && !$facets['comparable']) return;
+$t = fn(string $key, array $args = []): string => $this->escape($this->translate('SHOPS_FACETS_' . $key, $args));
+$locale = Zend_Registry::isRegistered('Zend_Locale') ? (string)Zend_Registry::get('Zend_Locale') : 'de_DE';
+$number = static fn(string $value): string => str_starts_with($locale, 'de') ? str_replace('.', ',', $value) : $value;
+$hidden = function(array $filters): string {
+	$fields = '';
+	foreach ($filters as $facet => $filter) {
+		foreach (['min', 'max'] as $bound) if (isset($filter[$bound])) $fields .= '<input type="hidden" name="' . $this->escape('f[' . $facet . '][' . $bound . ']') . '" value="' . $this->escape($filter[$bound]) . '">';
+		if (isset($filter['yes'])) $fields .= '<input type="hidden" name="' . $this->escape('f[' . $facet . ']') . '" value="1">';
+		foreach ($filter['values'] ?? [] as $value) $fields .= '<input type="hidden" name="' . $this->escape('f[' . $facet . '][]') . '" value="' . $this->escape($value) . '">';
+	}
+	return $fields;
+};
+?>
+<?php if ($options) : ?>
+	<details class="dw-product-filters mb-4"<?php echo $filters ? ' open' : ''; ?>>
+		<summary><?php echo $t('TITLE'); ?><?php if ($filters) echo ' · ' . $t('ACTIVE', [count($filters)]); ?></summary>
+		<form method="get" action="<?php echo $this->escape($this->path); ?>" class="dw-product-filters__form">
+			<?php foreach ($options as $facet => $option) : ?>
+				<?php $line = $facets['facets'][$facet]; $id = 'facet-' . substr(hash('sha256', $facet), 0, 12); $name = 'f[' . $facet . ']'; $filter = $filters[$facet] ?? []; ?>
+				<fieldset class="dw-product-filters__field">
+					<legend><?php echo $this->partial('category/_facet-label.phtml', ['line' => $line]); ?></legend>
+					<?php if (isset($option['min'])) : ?>
+						<div class="dw-product-filters__range">
+							<?php foreach (['min' => 'FROM', 'max' => 'TO'] as $bound => $text) : ?>
+								<label for="<?php echo $id . '-' . $bound; ?>"><?php echo $t($text); ?></label>
+								<input class="form-control" id="<?php echo $id . '-' . $bound; ?>" name="<?php echo $this->escape($name . '[' . $bound . ']'); ?>" inputmode="decimal" autocomplete="off"
+									value="<?php echo $this->escape(isset($filter[$bound]) ? $number($filter[$bound]) : ''); ?>" placeholder="<?php echo $this->escape($number($option[$bound])); ?>">
+							<?php endforeach; ?>
+						</div>
+					<?php elseif (isset($option['yes'])) : ?>
+						<label class="dw-product-filters__choice"><input type="checkbox" name="<?php echo $this->escape($name); ?>" value="1"<?php echo isset($filter['yes']) ? ' checked' : ''; ?>> <?php echo $t('YES', [$option['yes']]); ?></label>
+					<?php else : ?>
+						<?php foreach ($option['values'] as $value => $count) : ?>
+							<label class="dw-product-filters__choice"><input type="checkbox" name="<?php echo $this->escape($name . '[]'); ?>" value="<?php echo $this->escape((string)$value); ?>"<?php echo in_array((string)$value, $filter['values'] ?? [], true) ? ' checked' : ''; ?>> <?php echo $this->escape($line['allowed'][$value] ?? (string)$value); ?> (<?php echo (int)$count; ?>)</label>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</fieldset>
+			<?php endforeach; ?>
+			<div class="dw-product-filters__actions">
+				<button type="submit" class="btn btn-primary"><?php echo $t('APPLY'); ?></button>
+				<?php if ($filters) : ?><a href="<?php echo $this->escape($this->path); ?>"><?php echo $t('RESET'); ?></a><?php endif; ?>
+			</div>
+		</form>
+	</details>
+<?php endif; ?>
+<?php if ($facets['comparable']) : ?>
+	<?php // Products are chosen with the boxes in the list (form attribute); the active filters stay. ?>
+	<form id="dw-compare" method="get" action="<?php echo $this->escape($this->path); ?>#comparison" class="dw-product-compare mb-3">
+		<?php echo $hidden($filters); ?>
+		<button type="submit" class="btn btn-outline-primary"><?php echo $t('COMPARE', [Shops_Service_ProductFacets::COMPARE_LIMIT]); ?></button>
+	</form>
+<?php endif; ?>

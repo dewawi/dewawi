@@ -1,0 +1,45 @@
+<?php
+// Side-by-side comparison of up to four public products of the category (Shops_Service_ProductFacets::compare()).
+$comparison = $this->comparison;
+$t = fn(string $key, array $args = []): string => $this->escape($this->translate('SHOPS_FACETS_' . $key, $args));
+$locale = Zend_Registry::isRegistered('Zend_Locale') ? (string)Zend_Registry::get('Zend_Locale') : 'de_DE';
+$number = static fn(string $value): string => str_starts_with($locale, 'de') ? str_replace('.', ',', $value) : $value;
+$items = array_values(array_filter(array_map(static fn(int $id) => $comparison['items'][$id] ?? null, $comparison['order'])));
+if (count($items) < 2) return;
+?>
+<section id="comparison" class="dw-product-comparison mb-4" aria-labelledby="comparison-title">
+	<h3 id="comparison-title"><?php echo $t('COMPARISON'); ?></h3>
+	<?php if (!$comparison['rows']) : ?>
+		<p role="status"><?php echo $t('COMPARISON_EMPTY'); ?></p>
+	<?php else : ?>
+		<div class="table-responsive">
+			<table class="table dw-product-comparison__table">
+				<thead>
+					<tr>
+						<th scope="col"><span class="visually-hidden"><?php echo $t('FEATURE'); ?></span></th>
+						<?php foreach ($items as $item) : ?>
+							<?php $url = $this->SlugUrl('item', (int)$item['id']); $name = $this->SiteMetadata()->productTitle($item); ?>
+							<th scope="col"><?php echo $url ? '<a href="' . $this->escape($url) . '">' . $this->escape($name) . '</a>' : $this->escape($name); ?></th>
+						<?php endforeach; ?>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ($comparison['rows'] as $row) : ?>
+						<tr>
+							<th scope="row"><?php echo $this->partial('category/_facet-label.phtml', ['line' => $row['line']]); ?></th>
+							<?php foreach ($items as $item) : $cell = $row['cells'][(int)$item['id']] ?? null; ?>
+								<td><?php
+								if ($cell === null) echo '<span aria-label="' . $t('NONE') . '">–</span>';
+								elseif ($cell === 'not_comparable') echo '<span class="dw-facet-not-comparable">' . $t('NOT_COMPARABLE') . '</span>';
+								elseif ($row['line']['datatype'] === 'number') echo $this->escape($number($cell));
+								elseif ($row['line']['datatype'] === 'boolean') echo $t($cell === '1' ? 'TRUE' : 'FALSE');
+								else echo $this->escape((string)($row['line']['allowed'][$cell] ?? $cell));
+								?></td>
+							<?php endforeach; ?>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+	<?php endif; ?>
+</section>

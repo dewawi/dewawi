@@ -138,6 +138,11 @@ ersten Migration eröffnet.
   ab. Aus einer Shop-Anfrage entsteht für ihn kein automatisches Angebot, die Anfrage geht zur Prüfung (*sales_blocked*);
   gesperrtes Zubehör wird in der Anfrage nicht angeboten. Eine vor der Sperre aufgegebene Bestellung wird vollständig
   übernommen, die Bestellansicht nennt die Sperre an der Position.
+- Shop: Kategorieseiten bieten Filter nach technischen Merkmalen (Bereich von–bis, Ja/Nein, Auswahl) und einen
+  Vergleich von bis zu vier Produkten nebeneinander. Berücksichtigt werden nur öffentlich sichtbare Merkmale, die in
+  der Vorlage der technischen Produktgruppe als filterbar oder vergleichbar markiert sind. Werte mit einer
+  Bezugsbedingung (etwa Schalldruck in 1 m) werden noch nicht gefiltert oder verglichen, sondern als *nicht
+  vergleichbar* gezeigt. Ohne markierte Merkmale bleibt die Kategorieseite unverändert.
 - Shop: Produkt-Feed und strukturierte Daten der Produktseite nennen bei lagergeführten Artikeln die Verfügbarkeit:
   *auf Lager*, *nachbestellt* mit dem Datum eines bestätigten Zugangs oder *nicht auf Lager*; ein für den Verkauf
   gesperrter Artikel gilt als nicht auf Lager und bleibt im Feed. Mengen, Lager und Lieferanten werden nie genannt;

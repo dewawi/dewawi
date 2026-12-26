@@ -1,0 +1,59 @@
+/* Technical filters and product comparison of a website category (shops/category/_facets.phtml, _comparison.phtml). */
+.dw-product-filters > summary {
+	cursor: pointer;
+	font-weight: 600;
+	min-height: 44px;
+	line-height: 44px;
+}
+
+.dw-product-filters__form {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+	gap: 1rem 1.5rem;
+	margin-top: .5rem;
+}
+
+.dw-product-filters__field {
+	min-width: 0;
+	margin: 0;
+}
+
+.dw-product-filters__field > legend {
+	font-size: 1rem;
+	font-weight: 600;
+	margin-bottom: .25rem;
+}
+
+.dw-product-filters__range {
+	display: grid;
+	grid-template-columns: auto 1fr auto 1fr;
+	align-items: center;
+	gap: .5rem;
+}
+
+.dw-product-filters__choice,
+.dw-product-compare__choice {
+	display: inline-flex;
+	align-items: center;
+	gap: .4rem;
+	min-height: 44px;
+	margin-right: 1rem;
+}
+
+.dw-product-filters__actions {
+	grid-column: 1 / -1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 1rem;
+}
+
+.dw-facet-unit,
+.dw-facet-not-comparable {
+	font-weight: normal;
+	color: var(--bs-secondary-color, #6c757d);
+}
+
+.dw-product-comparison__table th[scope="row"] {
+	min-width: 10rem;
+}

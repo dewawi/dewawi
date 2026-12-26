@@ -179,16 +179,34 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 </section>
 <?php endif; ?>
 
+<?php $facets = is_array($this->facets ?? null) ? $this->facets : ['options' => [], 'filters' => [], 'comparable' => false]; ?>
+<?php if ($facets['options'] || $facets['comparable']) : ?>
+	<?php // Technical filters and the comparison stay above the list, also when a filter leaves no product. ?>
+	<?php $this->headLink()->appendStylesheet($this->baseUrl('/css/product-facets.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/product-facets.css'), 0, 12)); ?>
+	<section id="product-facets" class="pt-5">
+		<div class="container">
+			<?php if ($this->comparison) echo $this->partial('category/_comparison.phtml', ['comparison' => $this->comparison]); ?>
+			<?php echo $this->partial('category/_facets.phtml', ['facets' => $facets, 'path' => $this->SlugUrl('category', (int)$this->category['id'])]); ?>
+			<?php if ($facets['filters'] && count($this->items) === 0) : ?>
+				<p role="status"><?php echo $this->escape($this->translate('SHOPS_FACETS_NO_MATCH')); ?> <a href="<?php echo $this->escape($this->SlugUrl('category', (int)$this->category['id'])); ?>"><?php echo $this->escape($this->translate('SHOPS_FACETS_RESET')); ?></a></p>
+			<?php endif; ?>
+		</div>
+	</section>
+<?php endif; ?>
+
 <!-- Display product list if available -->
 <?php if (count($this->items) > 0): ?>
 	<?php $shippingPage = $this->PageByType('shipping'); ?>
 	<?php
 	$pagination = is_array($this->categoryPagination ?? null) ? $this->categoryPagination : [];
 	$categoryPath = $this->SlugUrl('category', (int)$this->category['id']);
-	$pageUrl = static function(int $page) use ($pagination, $categoryPath): string {
+	// Page links keep the active technical filters.
+	$filterQuery = array_map(static fn(array $filter) => isset($filter['yes']) ? '1' : ($filter['values'] ?? $filter), $facets['filters']);
+	$pageUrl = static function(int $page) use ($pagination, $categoryPath, $filterQuery): string {
 		$params = [];
 		if (($pagination['order'] ?? 'modified') !== 'modified') $params['order'] = $pagination['order'];
 		if (($pagination['sort'] ?? 'DESC') !== 'DESC') $params['sort'] = $pagination['sort'];
+		if ($filterQuery) $params['f'] = $filterQuery;
 		if ($page > 1) $params['page'] = $page;
 		return $categoryPath . ($params ? '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : '');
 	};
@@ -252,6 +270,9 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 										<?php endif; ?>
 										<br>
 										<span><?php echo $this->translate('SHOPS_SKU'); ?>: <?php echo $this->escape($item->sku); ?></span>
+										<?php if ($facets['comparable']) : ?>
+											<br><label class="dw-product-compare__choice"><input type="checkbox" form="dw-compare" name="compare[]" value="<?php echo $itemId; ?>"<?php echo in_array($itemId, $this->comparison['order'] ?? [], true) ? ' checked' : ''; ?>> <?php echo $this->escape($this->translate('SHOPS_FACETS_COMPARE_ITEM')); ?><span class="visually-hidden"> <?php echo $this->escape($itemName); ?></span></label>
+										<?php endif; ?>
 									</div>
 								</div>
 
@@ -451,6 +472,10 @@ $inquiryEnabled = $this->siteContext->hasFeature('inquiry');
 				<?php endforeach; ?>
 			</div>
 
+			<?php if ($facets['comparable']) : ?>
+				<?php // A second button of the comparison form below the boxes, so a long list need not be scrolled back. ?>
+				<button type="submit" form="dw-compare" class="btn btn-outline-primary mt-3"><?php echo $this->escape($this->translate('SHOPS_FACETS_COMPARE', [Shops_Service_ProductFacets::COMPARE_LIMIT])); ?></button>
+			<?php endif; ?>
 			<?php if((int)($pagination['pages'] ?? 1) > 1) : ?>
 				<nav class="mt-4" aria-label="<?php echo $this->translate('PAGINATION_PAGE'); ?>">
 					<ul class="pagination justify-content-center">
