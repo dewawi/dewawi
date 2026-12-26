@@ -309,6 +309,9 @@ foreach(['full', 'prices'] as $profile) {
 }
 foreach(['ai', 'general', 'technical', 'text', 'status'] as $profile) checkImport(!array_intersect($listColumns, exportFile($tenant, $profile, 'csv')[0]['sheets']['items']), $profile.' export holds list prices');
 [, $path] = exportFile($tenant, 'full', 'xlsx');
+// The list price columns are known export columns: re-importing them warns of no unknown column.
+$book = (new Items_Service_ExcelImport())->read($path, 'xlsx', [], [Items_Service_WorkbookImport::class, 'known']);
+checkImport(!array_filter($book['warnings'], static fn(array $warning): bool => in_array($warning['column'] ?? '', $listColumns, true)), 'List price columns warned on re-import: '.json_encode($book['warnings']));
 $prices = $adapter->fetchAll('SELECT * FROM itemprice ORDER BY id');
 $state = roundtripState($tenant); $writes = $adapter->writes;
 $changed = exportChange($path, 'DEMO-1000', array_search('listprice', exportFile($tenant, 'full', 'csv')[0]['sheets']['items'], true), '1.0000');

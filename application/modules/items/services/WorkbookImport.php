@@ -462,7 +462,8 @@ class Items_Service_WorkbookImport
 		}
 		if($type === 'item') {
 			self::$columns['item'] ??= array_keys(array_diff_key(Items_Service_CsvImport::columns(Zend_Db_Table::getDefaultAdapter(), 'item'), array_flip(Items_Model_DbTable_Item::IMPORT_EXCLUDED)));
-			return in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES), true) || (bool)preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column);
+			// The list prices of the full and prices exports are read without effect; they change only through a price list.
+			return in_array($column, array_merge(self::$columns['item'], Items_Model_DbTable_Item::IMPORT_ALIASES, Items_Service_ProductProfiles::LIST_PRICES), true) || (bool)preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column);
 		}
 		if($type === 'attribute') return in_array($column, array_merge(Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['set', 'setvisibility', 'dewawidiscount']), true);
 		if($type === 'relation') return in_array($column, Items_Service_RelationImport::FIELDS, true);

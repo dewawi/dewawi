@@ -182,7 +182,7 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 			if($clear !== null) {
 				// Media and eBay listing columns follow their own rules; the SKU and the ID and parent checks are never empty values.
 				foreach($row as $column => $value) {
-					if(!is_string($value) || trim($value) !== '' || in_array($column, ['sku', 'id', 'variantof', ...self::IMPORT_IGNORED], true) || str_starts_with($column, '_') || in_array($column, self::EBAY_LISTING, true) || preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column)) continue;
+					if(!is_string($value) || trim($value) !== '' || in_array($column, ['sku', 'id', 'variantof', ...self::IMPORT_IGNORED, ...Items_Service_ProductProfiles::LIST_PRICES], true) || str_starts_with($column, '_') || in_array($column, self::EBAY_LISTING, true) || preg_match('/^(?:image|media)\d*(?:url|title|ordering)$/D', $column)) continue;
 					$field = self::importField($column);
 					// The preview names the file column of each empty field.
 					if($item) $empty[$field] = $column;
