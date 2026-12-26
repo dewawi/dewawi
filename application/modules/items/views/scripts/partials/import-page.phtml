@@ -93,9 +93,13 @@ $badges = ($mapping['item'] ?? '') !== '' ? ['newItems' => 'created', 'changedIt
 	<?php endif; ?>
 	<?php $changes = $this->workbookChanges; $chosen = (array)$this->workbookClear; $summary = (array)$this->workbookPreview; $modes = (array)$this->workbookModes; $formulas = (array)$this->workbookFormulas;
 	// Fields show their name with the stored field: prices, the tax rate and references their own name, other fields the
-	// label of the item page; a field without one shows the field itself.
+	// label of the item page, translated texts their label and language; a field without one shows the field itself.
 	$labels = array_filter(array_map(fn(array $element): string => $element['label'] ?? '', (new Items_Form_Item())->getElements()));
-	$fieldName = fn(string $field): string => in_array($field, Items_Service_WorkbookImport::FINANCIAL, true) || isset(Items_Model_DbTable_Item::IMPORT_REFERENCES[$field]) ? $this->translate('ITEMS_EXCEL_FIELD_'.$field).' ('.$field.')' : (isset($labels[$field]) ? $this->translate($labels[$field]).' ('.$field.')' : $field);
+	$translated = function(string $field): ?string {
+		$translation = Items_Service_ProductProfiles::translation($field);
+		return $translation ? $this->translate(Items_Service_ItemText::LABELS[$translation['field']]).' · '.Items_Service_ItemText::languageName($translation['language'], (string)Zend_Registry::get('DEEC_Translate')->getLocale()) : null;
+	};
+	$fieldName = fn(string $field): string => ($text = $translated($field)) !== null ? $text.' ('.$field.')' : (in_array($field, Items_Service_WorkbookImport::FINANCIAL, true) || isset(Items_Model_DbTable_Item::IMPORT_REFERENCES[$field]) ? $this->translate('ITEMS_EXCEL_FIELD_'.$field).' ('.$field.')' : (isset($labels[$field]) ? $this->translate($labels[$field]).' ('.$field.')' : $field));
 	// Lists in the file are added to unless replacing was chosen; the counts are those of the shown preview. Attributes and
 	// options also offer to empty the lists of the file's items that have no row on their sheet, when there are any.
 	$lists = ['attributes' => ['attributeLists', 'retainedAttributes', 'retainedAttributeLists', 'removedAttributes', 'removedAttributeLists'], 'options' => ['optionLists', 'retainedOptions', 'retainedOptionLists', 'removedOptions', 'removedOptionLists'], 'images' => ['imageLists', 'retainedImages', 'retainedImageLists', 'removedImages', 'removedImageLists'], 'downloads' => ['downloadLists', 'retainedDownloads', 'retainedDownloadLists', 'removedDownloads', 'removedDownloadLists'], 'relations' => ['relationLists', 'retainedRelations', 'retainedRelationLists', 'removedRelations', 'removedRelationLists'], 'documents' => ['documentLists', 'retainedDocuments', 'retainedDocumentLists', 'removedDocuments', 'removedDocumentLists'], 'suppliers' => ['supplierLists', 'retainedSuppliers', 'retainedSupplierLists', 'removedSuppliers', 'removedSupplierLists'], 'terms' => ['termLists', 'retainedTerms', 'retainedTermLists', 'removedTerms', 'removedTermLists']];
@@ -130,8 +134,9 @@ $badges = ($mapping['item'] ?? '') !== '' ? ['newItems' => 'created', 'changedIt
 	<fieldset class="dw-import-mode">
 		<legend><?php echo $this->translate('ITEMS_EXCEL_CLEAR_LEGEND'); ?></legend>
 		<?php foreach($clearable as $field => $counts): $kept = $counts['kept'] ?? 0;
-		$key = isset(Items_Model_DbTable_Item::IMPORT_REFERENCES[$field]) ? 'ITEMS_EXCEL_CLEAR_ASSIGNMENT' : (in_array($field, Items_Service_WorkbookImport::FINANCIAL, true) ? 'ITEMS_EXCEL_CLEAR_VALUE' : 'ITEMS_EXCEL_CLEAR_COLUMN');
-		$text = $this->translate($key, $key === 'ITEMS_EXCEL_CLEAR_COLUMN' ? [$counts['column'] ?? $field] : [$this->translate('ITEMS_EXCEL_FIELD_'.$field), $counts['column'] ?? $field]); ?>
+		$name = $translated($field);
+		$key = isset(Items_Model_DbTable_Item::IMPORT_REFERENCES[$field]) ? 'ITEMS_EXCEL_CLEAR_ASSIGNMENT' : ($name !== null || in_array($field, Items_Service_WorkbookImport::FINANCIAL, true) ? 'ITEMS_EXCEL_CLEAR_VALUE' : 'ITEMS_EXCEL_CLEAR_COLUMN');
+		$text = $this->translate($key, $key === 'ITEMS_EXCEL_CLEAR_COLUMN' ? [$counts['column'] ?? $field] : [$name ?? $this->translate('ITEMS_EXCEL_FIELD_'.$field), $counts['column'] ?? $field]); ?>
 		<p><label><input type="checkbox" name="clear[]" value="<?php echo $this->escape($field); ?>"<?php if(in_array($field, $chosen, true)) echo ' checked'; ?>> <?php echo $this->escape($text); ?></label>
 		<?php if($kept): ?> <a href="#excel-kept"><?php echo $this->translate($kept === 1 ? 'ITEMS_EXCEL_CLEAR_AFFECTED_ONE' : 'ITEMS_EXCEL_CLEAR_AFFECTED', [$kept]); ?></a><?php endif; ?></p>
 		<?php endforeach; ?>

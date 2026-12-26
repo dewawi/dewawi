@@ -377,7 +377,67 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 	$summary = exportImport($tenant, $path);
 	checkImport($summary['changedItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state && $adapter->fetchAll('SELECT * FROM itemtext ORDER BY id') === $storedTexts, $profile.' re-import with translations wrote: '.json_encode($summary));
 }
-$adapter->delete('itemtext', ['clientid = ?' => $tenant, 'itemid = ?' => $textItem]);
+// The import reads the columns of the tenant's languages back through Items_Service_ItemText: a changed cell sets its text,
+// an empty cell keeps the stored one unless its column is chosen to be cleared, a new text creates the language's row, a
+// column of another language is unknown and read by nobody, a text for one website only is never touched, a too long
+// text refuses the file, and an unchanged repeat writes nothing.
+// A translation file: an items sheet with the SKU and translation columns only, as rows [sku => [column => value]].
+$textBook = static function(array $rows) use ($work): string {
+	$book = new PhpOffice\PhpSpreadsheet\Spreadsheet();
+	$sheet = $book->getActiveSheet();
+	$sheet->setTitle(Items_Service_ProductWorkbook::TITLES['items']);
+	$columns = array_values(array_unique(array_merge(['sku'], ...array_map('array_keys', array_values($rows)))));
+	foreach($columns as $c => $column) $sheet->setCellValueExplicit(PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c + 1).'1', $column, 's');
+	$line = 1;
+	foreach($rows as $sku => $values) {
+		$line++;
+		foreach($columns as $c => $column) {
+			$value = $column === 'sku' ? $sku : ($values[$column] ?? null);
+			if($value !== null) $sheet->setCellValueExplicit(PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c + 1).$line, $value, 's');
+		}
+	}
+	$target = $work.'/translations-'.count(glob($work.'/translations-*')).'.xlsx';
+	(new PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($target);
+	$book->disconnectWorksheets();
+	return $target;
+};
+$textRows = static fn(): array => $adapter->fetchAll('SELECT itemid, language, shopid, shoptitle, shopdescriptionshort, shopdescription, metatitle, metadescription FROM itemtext WHERE clientid = ? ORDER BY itemid, language, shopid', [$tenant]);
+$textOther = (int)$adapter->fetchOne("SELECT id FROM item WHERE clientid = ? AND sku = 'DEMO-1000'", [$tenant]);
+$changedPath = $textBook(['DEMO-1001' => ['shoptitle:en_US' => 'Chiller NEW', 'shopdescription:en_US' => '<p>Chiller &amp; pump</p>', 'metatitle:en_US' => null, 'shoptitle:fr_FR' => 'Ignoré'],
+	'DEMO-1000' => ['shopdescriptionshort:en_US' => '<p onclick="alert(1)">Short EN</p>']]);
+$before = $textRows();
+$summary = exportImport($tenant, $changedPath, false);
+checkImport(($summary['translatedTexts'] ?? null) === 2 && ($summary['changedTexts'] ?? null) === 2 && ($summary['unchangedTexts'] ?? null) === 0 && $textRows() === $before, 'Translation preview: '.json_encode($summary));
+exportImport($tenant, $changedPath);
+$after = array_column(array_filter($textRows(), static fn($row) => (int)$row['shopid'] === 0), null, 'language');
+$expectedTexts = [
+	['itemid' => (string)$textOther, 'language' => 'en_US', 'shopid' => '0', 'shoptitle' => null, 'shopdescriptionshort' => '<p>Short EN</p>', 'shopdescription' => null, 'metatitle' => null, 'metadescription' => null],
+	['itemid' => (string)$textItem, 'language' => 'en_US', 'shopid' => '0', 'shoptitle' => 'Chiller NEW', 'shopdescriptionshort' => null, 'shopdescription' => '<p>Chiller &amp; pump</p>', 'metatitle' => '=Chiller meta', 'metadescription' => null],
+	['itemid' => (string)$textItem, 'language' => 'en_US', 'shopid' => (string)$textShops[1], 'shoptitle' => 'Only one website', 'shopdescriptionshort' => null, 'shopdescription' => null, 'metatitle' => null, 'metadescription' => null],
+	['itemid' => (string)$textItem, 'language' => 'fr_FR', 'shopid' => '0', 'shoptitle' => 'Refroidisseur', 'shopdescriptionshort' => null, 'shopdescription' => null, 'metatitle' => null, 'metadescription' => null]];
+usort($expectedTexts, static fn($a, $b) => [$a['itemid'], $a['language'], $a['shopid']] <=> [$b['itemid'], $b['language'], $b['shopid']]);
+checkImport($textRows() === $expectedTexts, 'Imported translations: '.json_encode($textRows()));
+$writes = $adapter->writes;
+$summary = exportImport($tenant, $changedPath);
+checkImport(($summary['changedTexts'] ?? null) === 0 && ($summary['unchangedTexts'] ?? null) === 2 && $adapter->writes === $writes && $textRows() === $expectedTexts, 'Unchanged translations wrote: '.json_encode($summary));
+// Clearing the empty column of the meta title in the preview removes only that text.
+Zend_Registry::set('Client', ['id' => $tenant]);
+try {
+	$parser = new Items_Service_ExcelImport();
+	$book = $parser->read($changedPath, 'xlsx', [], [Items_Service_WorkbookImport::class, 'known']);
+	$map = $parser->mapping($book);
+	$preview = (new Items_Service_WorkbookImport())->process($book, $map, null, ['metatitle:en_US']);
+	$kept = array_column(array_filter($preview['changes']['cleared'], static fn($entry) => $entry['sku'] === 'DEMO-1001'), 'old', 'field');
+	(new Items_Service_WorkbookImport())->process($book, $map, $preview['fingerprint'], ['metatitle:en_US']);
+} finally { Zend_Registry::set('Client', ['id' => 7]); }
+$expectedTexts[1]['metatitle'] = null;
+checkImport($preview['summary']['changedTexts'] === 1 && $kept === ['metatitle:en_US' => '=Chiller meta'] && $textRows() === $expectedTexts, 'Cleared translation: '.json_encode([$preview['summary'], $kept, $textRows()]));
+// A text longer than the website allows refuses the file and writes nothing.
+$writes = $adapter->writes;
+try { exportImport($tenant, $textBook(['DEMO-1001' => ['shoptitle:en_US' => str_repeat('x', 256)]])); $refused = []; }
+catch(Items_Service_ImportValidation $e) { $refused = array_map(static fn($error) => $error['field'].':'.$error['reason'], $e->report()['errors']); }
+checkImport($refused === ['shoptitle:en_US:too_long'] && $adapter->writes === $writes && $textRows() === $expectedTexts, 'Too long translation: '.json_encode($refused));
+$adapter->delete('itemtext', ['clientid = ?' => $tenant, 'itemid IN (?)' => [$textItem, $textOther]]);
 $adapter->delete('shop', ['id IN (?)' => $textShops]);
 if(isset($textLanguage)) $adapter->delete('language', ['id = ?' => $textLanguage]);
 

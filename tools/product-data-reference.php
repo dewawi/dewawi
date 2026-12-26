@@ -193,7 +193,7 @@ foreach($sheets as $sheet => $definition) {
 foreach(Items_Service_ProductProfiles::PROFILES as $profile) foreach(Items_Service_ProductProfiles::sheets($profile) as $sheet) $reference['profiles'][$profile][$sheet] = Items_Service_ProductProfiles::profile($profile, $sheet, $sheets[$sheet]['columns']);
 // Translation columns of the items sheet; which languages a file has depends on the tenant's websites.
 $reference['translations'] = ['column' => '<field>:<language>', 'profiles' => Items_Service_ProductProfiles::TRANSLATED,
-	'rule' => 'after each listed field one column per language of the tenant\'s websites that differs from its master language (the code as the website names it, e.g. en_US), even when empty; it holds the text for every website of that language, empty when not translated; texts for one website only are not exported'];
+	'rule' => 'after each listed field one column per language of the tenant\'s websites that differs from its master language (the code as the website names it, e.g. en_US), even when empty; it holds the text for every website of that language, empty when not translated; texts for one website only are not exported; the import reads the columns of these languages back: a filled cell sets the text, an empty cell keeps the stored text unless its column is chosen to be cleared in the preview, a column of another language is unknown and read by nobody, and texts for one website only are never changed'];
 
 // Manufacturer price lists: a separate page, not the product import. The file names items and their net list prices; the
 // list's header (manufacturer, price date, currency, price unit) is given on the page.

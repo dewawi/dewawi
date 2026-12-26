@@ -96,7 +96,14 @@
  const terms=doc.querySelector('input[name="modes[terms]"][value=replace]');
  const termModes=terms&&terms.closest('fieldset');
  check(!!doc.querySelector('#sheet-term')&&!!termModes&&termModes.getBoundingClientRect().right<=width+1&&Array.from(termModes.querySelectorAll('label')).every(l=>l.getBoundingClientRect().right<=width+1)&&!overflow(doc),'terms area and mode without overflow at '+width);
- if(params.get('shot'))({relations:relationModes,suppliers:supplierModes,terms:termModes}[params.get('shot')]||modes).scrollIntoView();
+ // Translated texts: the kept English meta title is listed and offered for clearing by field and language (own image only).
+ if(!params.get('shot')||params.get('shot')==='texts'){
+  result=await post({step:'upload',import_csrf:result.token},await fixture('http-texts.xlsx'));doc=await display(result.html);
+  const textClear=doc.querySelector('input[name="clear[]"][value="metatitle:en_US"]'),textKept=doc.querySelector('#excel-kept');
+  check(!!textClear&&!textClear.checked&&!!textKept&&textKept.textContent.includes('metatitle:en_US')&&textClear.closest('label').getBoundingClientRect().right<=width+1&&!overflow(doc)&&!doc.body.textContent.includes('ITEMS_'),'translated texts kept and offered for clearing without overflow at '+width);
+  if(params.get('shot')==='texts')textClear.closest('fieldset').scrollIntoView();
+ }
+ if(params.get('shot')&&params.get('shot')!=='texts')({relations:relationModes,suppliers:supplierModes,terms:termModes}[params.get('shot')]||modes).scrollIntoView();
  } catch(error) { failures.push(String(error)); }
  document.getElementById('metrics').textContent=JSON.stringify({checks,failures});
 })();

@@ -1212,6 +1212,11 @@ excelFixture(dirname($socket).'/http-suppliers.xlsx', 'Xlsx', static function($b
 // Doubtful codes of the item: GTIN, country of origin and customs tariff number are notices of the preview.
 excelFixture(dirname($socket).'/http-codes.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'gtin', 'origincountry', 'ctn'], null, 'A3')->fromArray(['000123', '4006381333932', 'XX', '1234'], null, 'A4')->removeColumn('E', 4); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // A price of 0 is a striking price change of the preview.
+// Translated texts for the HTTP preview: an English website of the tenant and a stored English meta title of 000123,
+// which the empty cell keeps, while the shop title changes.
+$adapter->insert('shop', ['title' => 'Website en_US', 'url' => '', 'language' => 'en_US', 'clientid' => 7]);
+$adapter->insert('itemtext', ['clientid' => 7, 'itemid' => (int)$adapter->fetchOne("SELECT id FROM item WHERE sku = '000123' AND clientid = 7 AND deleted = 0"), 'language' => 'en_US', 'shopid' => 0, 'metatitle' => 'Meta EN', 'created' => '2027-01-01 08:00:00']);
+excelFixture(dirname($socket).'/http-texts.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'shoptitle:en_US', 'metatitle:en_US'], null, 'A3')->fromArray(['000123', 'Chiller EN'], null, 'A4')->setCellValue('C4', null)->removeColumn('D', 3); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 excelFixture(dirname($socket).'/http-deviation.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'price'], null, 'A3')->fromArray(['000123', '0'], null, 'A4')->removeColumn('C', 4); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // The item is on the website of the CSV tests' shop; clearing its shop category takes its address off the website.
 $adapter->update('item', ['shopid' => 1, 'shopcatid' => 101], ["sku = '000123'", 'clientid = 7']);

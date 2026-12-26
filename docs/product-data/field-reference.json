@@ -5670,7 +5670,7 @@
                 "shopdescription"
             ]
         },
-        "rule": "after each listed field one column per language of the tenant's websites that differs from its master language (the code as the website names it, e.g. en_US), even when empty; it holds the text for every website of that language, empty when not translated; texts for one website only are not exported"
+        "rule": "after each listed field one column per language of the tenant's websites that differs from its master language (the code as the website names it, e.g. en_US), even when empty; it holds the text for every website of that language, empty when not translated; texts for one website only are not exported; the import reads the columns of these languages back: a filled cell sets the text, an empty cell keeps the stored text unless its column is chosen to be cleared in the preview, a column of another language is unknown and read by nobody, and texts for one website only are never changed"
     },
     "pricelist": {
         "title": {

@@ -258,6 +258,18 @@ def run(socket_path):
             assert title in section and rule in section and '000123' in section and 'ITEMS_' not in markup, markup
             result = post({'import_csrf': token, 'step': 'cancel'})
             checks += 1
+        # Translated texts: the changed shop title and the kept meta title are named by field and language; clearing the
+        # kept one is a preview choice; the preview writes nothing.
+        for locale, label, clear in [('de_DE', 'Meta-Titel · Englisch (metatitle:en_US)', 'Meta-Titel · Englisch leeren, wo die Spalte metatitle:en_US leer ist'), ('en_US', 'Meta title · American English (metatitle:en_US)', 'Clear Meta title · American English where column metatitle:en_US is empty')]:
+            api = '/item?format=excel&locale=' + locale
+            result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'texts.xlsx', (work / 'http-texts.xlsx').read_bytes())])
+            markup = html.unescape(result['html'])
+            assert result['preview'] and result['preview']['changedTexts'] == 1 and [(e['field'], e['new']) for e in result['changes']['other']] == [('shoptitle:en_US', 'Chiller EN')] and [(e['field'], e['old']) for e in result['changes']['kept']] == [('metatitle:en_US', 'Meta EN')], result
+            assert label in markup and clear in markup and 'name="clear[]" value="metatitle:en_US">' in markup and 'ITEMS_' not in markup, markup
+            result = post({'import_csrf': token, 'step': 'preview', 'mapping[item]': 'Artikel', 'mapping[attribute]': '[none]', 'mapping[option]': '[none]', 'clear[]': 'metatitle:en_US'})
+            assert result['clear'] == ['metatitle:en_US'] and [(e['field'], e['old']) for e in result['changes']['cleared']] == [('metatitle:en_US', 'Meta EN')], result
+            result = post({'import_csrf': token, 'step': 'cancel'})
+            checks += 1
         api = '/item?format=excel&locale=de_DE'
         # Lists are added to by default and the confirmation imports only the reviewed choices: modes and clearing posted
         # with the confirmation, as by a bypassed script, change nothing.
@@ -349,6 +361,8 @@ def run(socket_path):
                         subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', f'--user-data-dir={profile}', f'--window-size={max(width + 40, 600)},900', '--virtual-time-budget=12000', f'--screenshot={shot}', f'{base}/browser?width={width}&locale={locale}&shot=suppliers'], capture_output=True, timeout=40)
                         shot = Path(os.environ['DEWAWI_EXCEL_SHOTS']) / f'excel-terms-{width}-{locale}.png'
                         subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', f'--user-data-dir={profile}', f'--window-size={max(width + 40, 600)},900', '--virtual-time-budget=12000', f'--screenshot={shot}', f'{base}/browser?width={width}&locale={locale}&shot=terms'], capture_output=True, timeout=40)
+                        shot = Path(os.environ['DEWAWI_EXCEL_SHOTS']) / f'excel-texts-{width}-{locale}.png'
+                        subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', f'--user-data-dir={profile}', f'--window-size={max(width + 40, 600)},900', '--virtual-time-budget=12000', f'--screenshot={shot}', f'{base}/browser?width={width}&locale={locale}&shot=texts'], capture_output=True, timeout=40)
                 matches = re.findall(r'<pre id="metrics">(.*?)</pre>', result.stdout, re.S)
                 assert result.returncode == 0 and matches and matches[-1], result.stderr
                 metrics = json.loads(html.unescape(matches[-1]))

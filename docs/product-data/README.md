@@ -139,7 +139,8 @@ Noch offen:
 - Medien als eigene Liste (E);
 - weitere Prüfhinweise: fehlende oder beschädigte Bilddateien, Merkmale ohne Einheit (nach dem Einheitenkatalog),
   technische Freigabe und Unterlagen (E);
-- Mehrsprachigkeit (L13) und weitere neue Felder wie Staffeln oder Varianten (L14), nur nach einer Schemaentscheidung.
+- Weitere neue Felder wie Staffeln oder Varianten (L14), nur nach einer Schemaentscheidung; übersetzte Websitetexte siehe
+  L13.
 
 ### Prüfhinweise in der Artikelliste
 
@@ -350,7 +351,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Meta-Titel, Meta-Beschreibung (Artikel) | `item.metatitle`, `item.metadescription` (Reiter *Shop*) | ja; leere Zelle behält, Leeren nur mit Auswahl in der Vorschau | Profile *Vollständig* und *Text*, DB-Export | vollständig | leer: Seitentitel aus Shop-Titel bzw. Bezeichnung, Beschreibung aus der Shop-Beschreibung |
 | Strukturierte Daten (JSON-LD Product) | abgeleitet: name, description, sku, image, offers | – | Artikelseite | nur Export | ohne Marke und GTIN |
 | Seitenspezifische Texte | – | – | – | nicht implementiert | |
-| Mehrsprachigkeit (Websitetexte) | `itemtext` je Sprache, `shopid` 0 = alle Websites der Sprache | – | Profile *Vollständig* und *Text* (fünf Texte), *KI* (Shoptitel und Shopbeschreibungen) als Spalten `<feld>:<sprache>`; DB-Export | teilweise | nur für eine Website gepflegte Texte nur in der Artikelmaske; Merkmale, Kategorien und CMS-Seiten nicht übersetzt |
+| Mehrsprachigkeit (Websitetexte) | `itemtext` je Sprache, `shopid` 0 = alle Websites der Sprache | ja, Spalten `<feld>:<sprache>` der Sprachen der eigenen Websites; leere Zelle behält, Leeren nur mit Auswahl in der Vorschau; Spalten anderer Sprachen sind unbekannt | Profile *Vollständig* und *Text* (fünf Texte), *KI* (Shoptitel und Shopbeschreibungen) als Spalten `<feld>:<sprache>`; DB-Export | teilweise | nur für eine Website gepflegte Texte nur in der Artikelmaske; Merkmale, Kategorien und CMS-Seiten nicht übersetzt |
 
 #### Technik, Attribute, Optionen
 
@@ -478,7 +479,7 @@ nachgewiesen und hier nur verwiesen.
 | Große Dateien | 12 000 Optionen: Erstimport 1,2 s, Wiederimport 0,7 s ohne Schreibvorgang, < 20 Lesezugriffe | `product-import-db.php` |
 | Dezimalwerte, Sonderzeichen | Komma/Punkt, 4 Stellen; Umlaute, `°`, Anführungszeichen und `;` im Text bleiben erhalten | `product-roundtrip-db.php`, `attribute-import-db.php` |
 | Abbruch und Wiederholung | eingespeiste Datenbankfehler rollen alles zurück; danach gelingt die Wiederholung | `product-import-db.php`, `product-excel-db.php` |
-| Mehrsprachigkeit | nicht prüfbar, nicht implementiert (L13) | – |
+| Mehrsprachigkeit (Websitetexte) | Spalten `<feld>:<sprache>`: geänderte, neue, behaltene und gewählt geleerte Texte, fremde Sprache unbekannt, Text nur einer Website unberührt, zu langer Text lehnt ab, unverändert ohne Schreibvorgang | `product-export-db.php` |
 
 Nicht verlustfrei: Der Datenbankexport von Attributen und Optionen liefert `parentid`/`atrsetid` statt Artikelnummer und
 Gruppe und ist so nicht wieder importierbar; dafür gibt es den Produktdatenexport (L3, behoben). Texte, die mit `=`, `+`, `-` oder `@` beginnen, kommen aus dem
@@ -500,7 +501,7 @@ Aufwand in Personentagen (PT) inklusive Tests, grob. Die folgenden Lücken sind 
 | L6 | Unterlagen (Datenblatt, Anleitung …) nicht zuordenbar | Dokumente nur von Hand je Artikel | 2–3 PT | mittel | DAT | Liste `documents` ([Vorschlag](templates/proposal/documents.csv)) ordnet vorhandene Unterlagen zu; nie öffentliche URLs, Dateien nie aus dem Import |
 | L9 | Vorschau zeigt Slug- und Weiterleitungsänderungen nicht | Shop-Adresse ändert sich unerwartet | 1 PT | niedrig | SHOP | Änderung der Shopkategorie in der Vorschau mit alter und neuer Adresse |
 | L12 | Platzhalter im CSV-Ablauf erst nach dem Attributimport | zweiter Artikelimport nötig | 0,5 PT | niedrig | – | dokumentiert (Abschnitt 2); optional Hinweis im Ergebnis |
-| L13 | Mehrsprachigkeit | Texte nur je Website/Artikel | offen | mittel | W-02, Schema | nach `docs/site-languages.md` |
+| L13 | Mehrsprachigkeit | Websitetexte je Sprache (`itemtext`, 012) im Austausch; Texte nur einer Website, Merkmale und Kategorien nicht | teilweise | mittel | W-02 | Merkmale/Kategorien nach Entscheidung D |
 | L14 | Neue Felder: Staffeln, Modell, historische Nummern, Varianten, typisierte Attribute (Listenpreis, Zeitraum des Sonderpreises und Meta-Titel/-Beschreibung sind für 1.3.1 umgesetzt, Abschnitt 2) | nicht abbildbar | je 1–5 PT | offen | Schema (nicht freigegeben) | einzeln entscheiden |
 | L15 | GTIN-Prüfziffer nicht geprüft | Tippfehler unbemerkt | 0,5 PT | niedrig | – | Prüfziffer als Hinweis, nicht als Fehler |
 | L19 | Bestand und Tags nicht über den Stammdatenimport | – | – | Regel | ART (Z-01) | bleibt so: Bestand ändert sich nur über Lagerbuchungen, nie über den Artikelimport; Tags über die Artikelpflege |
