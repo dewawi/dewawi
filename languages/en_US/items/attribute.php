@@ -90,6 +90,7 @@
 	'ITEMS_CONDITION_USED' => 'The reference condition is in use. Please create a new revision.',
 	'ITEMS_CONDITION_KEY_TAKEN' => 'This key is already taken.',
 	'ITEMS_CONDITION_KEY_FIXED' => 'The key has further revisions and stays unchanged.',
+	'ITEMS_CONDITION_KIND_FIXED' => 'The reference condition has further revisions; its kind stays unchanged.',
 	'ITEMS_CONDITION_NOT_LATEST' => 'A new revision can only start from the latest revision.',
 	'ITEMS_CONDITION_SWITCH_CHANGED' => 'The affected values changed since the preview. Please open the preview again.',
 	'ITEMS_CONDITION_SWITCH_TOO_MANY' => 'Too many values at once (at most 500).',

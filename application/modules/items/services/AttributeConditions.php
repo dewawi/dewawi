@@ -65,7 +65,8 @@ class Items_Service_AttributeConditions
 		});
 	}
 
-	// Changes a revision nothing refers to yet; its key only while it is the only revision of the key.
+	// Changes a revision nothing refers to yet; its key and kind only while it is the only revision of the key, so all
+	// revisions of a key keep one kind.
 	public function update(int $id, array $input): array
 	{
 		$this->requirePermission('edit');
@@ -75,8 +76,8 @@ class Items_Service_AttributeConditions
 			$kind = (string)($input['kind'] ?? $row['kind']);
 			$values = $this->values($kind, $input);
 			$key = $this->key($input + ['conditionkey' => $row['conditionkey']], $values['title']);
-			if($key !== $row['conditionkey'] && (int)$this->db->fetchOne('SELECT COUNT(*) FROM itematrcondition WHERE clientid = ? AND conditionkey = ?', [$this->clientId(), $row['conditionkey']]) > 1) {
-				throw new DomainException('ITEMS_CONDITION_KEY_FIXED');
+			if(($key !== $row['conditionkey'] || $kind !== $row['kind']) && (int)$this->db->fetchOne('SELECT COUNT(*) FROM itematrcondition WHERE clientid = ? AND conditionkey = ?', [$this->clientId(), $row['conditionkey']]) > 1) {
+				throw new DomainException($key !== $row['conditionkey'] ? 'ITEMS_CONDITION_KEY_FIXED' : 'ITEMS_CONDITION_KIND_FIXED');
 			}
 			$this->write(fn() => $this->db->update('itematrcondition', ['conditionkey' => $key, 'kind' => $kind] + $values, ['id = ?' => $id, 'clientid = ?' => $this->clientId()]));
 			return $this->get($id);

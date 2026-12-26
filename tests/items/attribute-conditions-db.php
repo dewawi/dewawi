@@ -142,6 +142,11 @@ check($a2['conditionkey'] === $a['conditionkey'] && $a2['revision'] === 2 && $a2
 check($conditions->get($a['id'])['title'] === 'A35/W7 nach EN 14511' && (int)$adapter->fetchOne('SELECT conditionid FROM itematr WHERE id = 1') === $a['id'], 'A new revision changed the old one or its values');
 check(refused(fn() => $conditions->revise($a['id'], $airWater), 'ITEMS_CONDITION_NOT_LATEST'), 'A second revision from an old one');
 check(refused(fn() => $conditions->update($a2['id'], ['conditionkey' => 'other'] + $airWater), 'ITEMS_CONDITION_KEY_FIXED'), 'Key of a revised condition changed');
+// All revisions of a key keep one kind; a condition with a single revision may still change it while unused.
+check(refused(fn() => $conditions->update($a2['id'], ['kind' => 'sound_power', 'title' => 'Schallleistung', 'parameters' => ['standard' => 'EN 12102']]), 'ITEMS_CONDITION_KIND_FIXED') && $conditions->get($a2['id'])['kind'] === 'rating_point_air_water', 'Kind of a revised condition changed');
+$single = $conditions->create(['kind' => 'sound_power', 'title' => 'Schallleistung einzeln', 'parameters' => ['standard' => 'EN 12102']]);
+check($conditions->update($single['id'], ['title' => 'Schallleistung einzeln'] + $airWater)['kind'] === 'rating_point_air_water', 'Kind of an unused single revision not changeable');
+$conditions->remove($single['id']);
 check(array_column($conditions->all(), 'latest', 'id') === [$a['id'] => false, $a2['id'] => true, $w['id'] => true, $s['id'] => true], 'Latest flags: ' . json_encode(array_column($conditions->all(), 'latest', 'id')));
 
 // The switch: preview, then exactly the previewed values move; a change in between or a wrong target is refused.
