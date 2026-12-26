@@ -17,13 +17,16 @@
 	$check(count($catalog->machines) === 45 && array_sum(array_map(fn($m) => count($m->compressors), $catalog->machines)) === 129 && !$prepared['rejected'], '45-model/129-instance preparation failed');
 	$check(count($engine->compare($input)['candidates']) === 45, 'Public preparation changed internal availability');
 	// The database goes back to the 1.3.0 schema of attributes and groups and through the update that adds key, data type
-	// and visibility (PD-02 P1) again: a published snapshot holds exactly the 1.3.0 columns, as one made on 1.3.0 does, and
-	// stays valid when columns are added.
+	// and visibility (PD-02 P1) again: a published snapshot holds exactly the columns of itematr and itematrset in the
+	// structure of release 1.3.0, as one made on 1.3.0 does, never a later column such as a unit, reference condition,
+	// source or check, and stays valid when columns are added.
 	$db->query('ALTER TABLE itematr DROP INDEX itematr_active_identity, DROP COLUMN activekey, DROP COLUMN visibility, DROP COLUMN datatype, DROP COLUMN instancekey, DROP COLUMN attrkey');
 	$db->query('ALTER TABLE itematrset DROP COLUMN visibility');
 	$snapshot = array_values((array)$prepared['snapshots'])[0];
-	$check(array_keys((array)$snapshot['attributes'][0]) === $db->fetchCol('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'itematr\' ORDER BY ORDINAL_POSITION')
-		&& array_keys((array)array_values((array)$snapshot['groups'])[0]) === $db->fetchCol('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = \'itematrset\' ORDER BY ORDINAL_POSITION'), 'A published snapshot holds other than the 1.3.0 columns');
+	$attributeColumns = array_keys((array)$snapshot['attributes'][0]); $groupColumns = array_keys((array)array_values((array)$snapshot['groups'])[0]);
+	$check($attributeColumns === ['id', 'parentid', 'itemid', 'masterid', 'atrsetid', 'sku', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku', 'ordering', 'clientid', 'created', 'createdby', 'modified', 'modifiedby', 'deleted']
+		&& $groupColumns === ['id', 'parentid', 'title', 'image', 'description', 'ordering', 'clientid', 'created', 'createdby', 'modified', 'modifiedby', 'locked', 'lockedtime', 'deleted'], 'A published snapshot holds other than the 1.3.0 columns');
+	$check(!array_intersect(['conditionid', 'origin', 'reviewed', 'reviewedby', 'reviewhash', 'sourceclientid', 'sourcedatasetid', 'sourcepage', 'sourceversionid', 'unitcode'], $attributeColumns), 'A published snapshot holds a column of 1.3.1');
 	$path = $work.'/attribute-public-catalogs'; mkdir($path); $directoryBefore = getenv('DEWAWI_BERGCOLD_CATALOG_DIR'); $publicationBefore = getenv('DEWAWI_BERGCOLD_PUBLICATION_DIR');
 	putenv('DEWAWI_BERGCOLD_CATALOG_DIR='.$path); putenv('DEWAWI_BERGCOLD_PUBLICATION_DIR='.$path);
 	$catalogPath = $path.'/400-'.hash('sha256', $catalog->catalog_key).'-r1.json'; file_put_contents($catalogPath, Items_Service_BergcoldSelection::encode($prepared));
