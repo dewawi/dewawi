@@ -124,7 +124,8 @@ fest. Schon in der Entwicklung umgesetzt:
   (`discount` Rabatt auf den Listenpreis, `net` Nettopreis), Wert, Währung, Gültigkeit und Notiz. Dieselben Rechte wie
   das Blatt *Lieferanten*; der Kontakt muss bei einem Artikel Lieferant sein. Eine Kondition ist erkannt an Lieferant,
   Bereich, Art und Beginn; *Ersetzen* entfernt die nicht aufgeführten Konditionen der genannten Lieferanten (historisch
-  erhalten). Konditionen ändern keinen Einkaufspreis, keine Lieferanten der Artikel und keine Belege.
+  erhalten), außer Konditionen mit gelöschtem oder fremdem Hersteller, Marke oder Kategorie, die kein Export nennt.
+  Konditionen ändern keinen Einkaufspreis, keine Lieferanten der Artikel und keine Belege.
 - Importprotokoll, siehe unten.
 - Herstellerpreislisten (Artikel › Import › *Herstellerpreisliste*): übernimmt die Nettopreise einer Herstellerliste
   als Listenpreise mit Liste, Version und Preisstand; nie in `price` oder `cost`. Der Reiter *Preise* des Artikels
@@ -542,11 +543,14 @@ Kontakte anzusehen; fehlt eines, fehlt das ganze Blatt. Es nennt je Artikel sein
 Werten des Reiters. Lieferanten mit gelöschtem oder fremdem Kontakt fehlen; *Ersetzen* lässt sie im Import stehen. Der
 unveränderte Wiederimport ändert an den Lieferanten nichts.
 
-Das Blatt *Konditionen* steht unter denselben Bedingungen im Profil *Vollständig*. Es nennt die Konditionen, die für
-mindestens einen exportierten Artikel gelten (Lieferant des Artikels, Bereich alle Artikel oder Hersteller, Marke bzw.
-Kategorie des Artikels), jede einmal; JSON Lines nennen sie bei jedem Artikel, für den sie gelten. Hersteller und Marke
-stehen mit Namen, die Kategorie mit ihrem Pfad. Ist ein Name im Mandanten nicht eindeutig, lehnt der Wiederimport die
-Zeile ab, statt die Kondition auf alle Artikel auszuweiten. Konditionen mit gelöschtem oder fremdem Kontakt fehlen.
+Das Blatt *Konditionen* steht unter denselben Bedingungen im Profil *Vollständig*. Es nennt alle Konditionen der
+Lieferanten der exportierten Artikel, jede einmal: zuerst die, die für einen exportierten Artikel gelten (Lieferant des
+Artikels, Bereich alle Artikel oder Hersteller, Marke bzw. Kategorie des Artikels), danach die übrigen dieser
+Lieferanten. So entfernt *Ersetzen* beim Wiederimport eines Teilexports nichts, was die Datei nicht gezeigt hat. JSON
+Lines nennen eine Kondition bei jedem Artikel, für den sie gilt. Hersteller und Marke stehen mit Namen, die Kategorie mit
+ihrem Pfad. Ist ein Name im Mandanten nicht eindeutig, lehnt der Wiederimport die Zeile ab, statt die Kondition auf alle
+Artikel auszuweiten. Konditionen mit gelöschtem oder fremdem Kontakt oder mit gelöschtem oder fremdem Hersteller, Marke
+bzw. Kategorie fehlen; der Import behält sie.
 
 Fehlende Spalten lässt der Wiederimport unverändert. Liest man eine Datei eines anderen Profils mit
 *Ersetzen* der Attribute wieder ein, behält der Import die gespeicherten internen Merkmale jedes Artikels der Datei und

@@ -1163,13 +1163,17 @@ $stored = $termStored();
 try { $import->process($book, $map, $preview['fingerprint']); $refused = false; } catch(InvalidArgumentException $e) { $refused = $e->getMessage() === 'ITEMS_EXCEL_CHANGED'; }
 checkImport($refused && $termStored() === $stored, 'A changed term list was imported from an older preview');
 // Replacing removes, as history, the stored terms of the listed suppliers the file does not list; other suppliers' terms
-// and those of another tenant stay.
+// and those of another tenant stay, and so does a term whose manufacturer is not the tenant's, which no export lists.
+$adapter->insert('supplierterms', ['clientid' => 7, 'contactid' => 9102, 'manufacturerid' => 999999, 'type' => 'discount', 'value' => 4, 'created' => date('Y-m-d H:i:s'), 'createdby' => 11, 'deleted' => 0]);
+$unlisted = (int)$adapter->lastInsertId();
 [$book, $map] = $termSheet([['20002', 'discount', '13', '2027-01-01']], ['supplier', 'type', 'value', 'validfrom']);
 $preview = $import->process($book, $map, null, [], false, ['terms' => 'replace']);
-checkImport($termSummary($preview['summary']) === ['terms' => 1, 'termLists' => 1, 'createdTerms' => 0, 'changedTerms' => 0, 'unchangedTerms' => 1, 'retainedTerms' => 0, 'removedTerms' => 2, 'removedTermLists' => 1], 'Terms replace preview: '.json_encode($preview['summary']));
+checkImport($termSummary($preview['summary']) === ['terms' => 1, 'termLists' => 1, 'createdTerms' => 0, 'changedTerms' => 0, 'unchangedTerms' => 1, 'retainedTerms' => 1, 'removedTerms' => 2, 'removedTermLists' => 1], 'Terms replace preview: '.json_encode($preview['summary']));
 $import->process($book, $map, $preview['fingerprint'], [], false, ['terms' => 'replace']);
-checkImport(array_column($termStored(), 'supplier') === ['20002', '20001'] && (int)$adapter->fetchOne('SELECT COUNT(*) FROM supplierterms WHERE clientid = 7 AND deleted = 1 AND modifiedby = 11') === 2
+checkImport(array_map(static fn(array $term): string => $term['supplier'].'/'.$term['manufacturerid'], $termStored()) === ['20002/', '20001/', '20002/999999']
+	&& (int)$adapter->fetchOne('SELECT COUNT(*) FROM supplierterms WHERE clientid = 7 AND deleted = 1 AND modifiedby = 11') === 2
 	&& $adapter->fetchAll('SELECT * FROM supplierterms WHERE clientid = 8') === $foreign && $purchase() === $before, 'Replaced terms: '.json_encode($termStored()));
+$adapter->delete('supplierterms', ['id = ?' => $unlisted]);
 // A term stored twice is a conflict, not a guess.
 foreach([1, 2] as $copy) $adapter->insert('supplierterms', ['clientid' => 7, 'contactid' => 9101, 'type' => 'net', 'value' => 7, 'currency' => 'EUR', 'created' => date('Y-m-d H:i:s'), 'createdby' => 11, 'deleted' => 0]);
 [$book, $map] = $termSheet([['20001', 'net', '8', 'EUR']], ['supplier', 'type', 'value', 'currency']);

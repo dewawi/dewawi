@@ -7,7 +7,8 @@
 // contact of the owner's contact client that is not removed and supplies an item of the tenant; an unknown, foreign, removed
 // or ambiguous number is a row error alike, and the import never creates a contact. A term is identified by its supplier,
 // scope, type and start; the other columns of the file set their values, an empty cell clears it, a missing column keeps the
-// stored value. 'add' keeps the stored terms the file does not list, 'replace' removes those of each supplier on the sheet.
+// stored value. 'add' keeps the stored terms the file does not list, 'replace' removes those of each supplier on the sheet
+// that an export lists: a term whose manufacturer, brand or category is removed or not the tenant's has no row there and stays.
 // Terms never change purchase prices, suppliers of items or documents.
 class Items_Service_TermImport
 {
@@ -48,6 +49,8 @@ class Items_Service_TermImport
 		$references = [];
 		foreach(self::SCOPES as $column => $field) $references[$column] = Items_Service_CsvImport::references($this->adapter, $this->clientId, $column);
 		$references['category'] = array_values(array_filter($references['category'], static fn(array $category): bool => $category['type'] === 'item'));
+		$known = [];
+		foreach(self::SCOPES as $column => $field) $known[$field] = array_flip(array_map('intval', array_column($references[$column], 'id')));
 		$accepted = [];
 		foreach($rows as $row) {
 			$validation->checked($row);
@@ -90,7 +93,9 @@ class Items_Service_TermImport
 			$plan['suppliers'][$contact] = $text('supplier');
 		}
 		foreach(array_keys($plan['suppliers']) as $contact) foreach($stored[$contact] ?? [] as $term) {
-			if(!isset($plan['terms'][self::key($term)])) $plan[$mode === 'replace' ? 'remove' : 'retained'][] = $term;
+			if(isset($plan['terms'][self::key($term)])) continue;
+			$listed = !array_filter(self::SCOPES, static fn(string $field): bool => $term[$field] !== null && !isset($known[$field][(int)$term[$field]]));
+			$plan[$mode === 'replace' && $listed ? 'remove' : 'retained'][] = $term;
 		}
 		return $plan;
 	}

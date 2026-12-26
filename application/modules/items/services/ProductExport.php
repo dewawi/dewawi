@@ -320,21 +320,31 @@ class Items_Service_ProductExport
 			return;
 		}
 		if($sheet === 'terms') {
-			// The terms of the items' suppliers that apply to them (Items_Service_SupplierTerms::forItem()), each once in a
-			// workbook or CSV file, under the first exported item it applies to; JSON Lines name them under every such item.
-			// The scope target is named as the import resolves it; a name the import cannot resolve exactly makes its row fail
-			// there instead of widening the term. A term whose supplier contact is removed or foreign stays out.
+			// The terms of the items' suppliers (Items_Service_SupplierTerms::forItems()): a workbook or CSV file lists each once,
+			// under the first exported item it applies to, and then those that apply to none of them, so that 'replace' of a
+			// partial export removes nothing the file did not show; JSON Lines name a term under every item it applies to. The
+			// scope target is named as the import resolves it; a name the import cannot resolve exactly makes its row fail there
+			// instead of widening the term. A term whose supplier contact is removed or foreign, or whose target is removed or
+			// not the tenant's, stays out, and the import keeps it.
 			$names = [];
 			foreach(Items_Service_TermImport::SCOPES as $column => $field) $names[$column] = array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, $column), null, 'id');
-			$terms = (new Items_Service_SupplierTerms())->forItems(array_keys($items));
+			$names['category'] = array_filter($names['category'], static fn(array $category): bool => $category['type'] === 'item');
+			$listed = static fn(array $term): bool => $term['contactnumber'] !== null && !array_filter(Items_Service_TermImport::SCOPES, static fn(string $field, string $column): bool => $term[$field] !== null && !isset($names[$column][$term[$field]]), ARRAY_FILTER_USE_BOTH);
+			$row = fn(array $term): array => array_map(fn($column) => match($column) {
+				'supplier' => $term['contactnumber'], 'suppliername' => $term['supplier'],
+				'manufacturer', 'brand' => $term[Items_Service_TermImport::SCOPES[$column]] === null ? null : (string)$names[$column][$term[Items_Service_TermImport::SCOPES[$column]]]['name'],
+				'category' => $term['catid'] === null ? null : $this->path($names['category'], (int)$term['catid'], 'item') ?? (string)$names['category'][$term['catid']]['title'],
+				default => $term[$column] }, $columns);
+			$terms = array_filter((new Items_Service_SupplierTerms())->forItems(array_keys($items)), $listed);
 			foreach($ids as $id) foreach($terms as $termId => $term) {
-				if($term['contactnumber'] === null || !in_array($id, $term['itemids'], true) || ($plan['format'] !== 'jsonl' && isset($this->written[$termId]))) continue;
+				if(!in_array($id, $term['itemids'], true) || ($plan['format'] !== 'jsonl' && isset($this->written[$termId]))) continue;
 				$this->written[$termId] = true;
-				yield $id => array_map(fn($column) => match($column) {
-					'supplier' => $term['contactnumber'], 'suppliername' => $term['supplier'],
-					'manufacturer', 'brand' => $term[Items_Service_TermImport::SCOPES[$column]] === null ? null : (string)($names[$column][$term[Items_Service_TermImport::SCOPES[$column]]]['name'] ?? ''),
-					'category' => $term['catid'] === null ? null : $this->path($names['category'], (int)$term['catid'], 'item') ?? (string)($names['category'][$term['catid']]['title'] ?? ''),
-					default => $term[$column] }, $columns);
+				yield $id => $row($term);
+			}
+			if($plan['format'] !== 'jsonl') foreach($terms as $termId => $term) {
+				if(isset($this->written[$termId])) continue;
+				$this->written[$termId] = true;
+				yield (int)reset($ids) => $row($term);
 			}
 			return;
 		}

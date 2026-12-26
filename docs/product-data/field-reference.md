@@ -226,7 +226,7 @@ Schlüssel `sku, supplier`; jeder genannte Artikel erhält die aufgeführten Lie
 
 ## Konditionen (`terms`)
 
-Schlüssel `supplier, manufacturer, brand, category, type, validfrom`; jeder genannte Lieferant erhält die aufgeführten Konditionen, erkannt an Lieferant, Bereich, Art und Beginn. Nur mit den Rechten, Einkaufspreise zu bearbeiten und Kontakte zu sehen; sonst wird das Blatt abgelehnt. Der Lieferant muss Lieferant eines Artikels des Mandanten sein; Kontaktnummer und Name des Bereichs müssen eindeutig passen, sonst ist die Zeile ein Fehler. Eine fehlende Spalte behält den gespeicherten Wert. Konditionen ändern keinen Einkaufspreis. Nicht aufgeführte Konditionen bleiben; ist in der Vorschau „Ersetzen“ gewählt, werden sie entfernt (historisch erhalten).
+Schlüssel `supplier, manufacturer, brand, category, type, validfrom`; jeder genannte Lieferant erhält die aufgeführten Konditionen, erkannt an Lieferant, Bereich, Art und Beginn. Nur mit den Rechten, Einkaufspreise zu bearbeiten und Kontakte zu sehen; sonst wird das Blatt abgelehnt. Der Lieferant muss Lieferant eines Artikels des Mandanten sein; Kontaktnummer und Name des Bereichs müssen eindeutig passen, sonst ist die Zeile ein Fehler. Eine fehlende Spalte behält den gespeicherten Wert. Konditionen ändern keinen Einkaufspreis. Nicht aufgeführte Konditionen bleiben; ist in der Vorschau „Ersetzen“ gewählt, werden sie entfernt (historisch erhalten), außer Konditionen mit gelöschtem oder fremdem Hersteller, Marke oder Kategorie, die kein Export nennt.
 
 | Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|---|---|

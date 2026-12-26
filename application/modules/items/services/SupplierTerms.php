@@ -60,9 +60,10 @@ class Items_Service_SupplierTerms
 		return $rows;
 	}
 
-	// The terms of the suppliers of a set of items of the current tenant in one read, for the product export: per term the
-	// row of forItem() with its scope target, the supplier's contact number and name and the items it applies to; supplier,
-	// number and name only with the right to view contacts and only while the contact is not removed.
+	// The terms of the suppliers of a set of items of the current tenant in one read, for the product export, never those of
+	// another supplier: per term the row of forItem() with its scope target, the supplier's contact number and name and the
+	// items of the set it applies to (none for a term whose scope covers no item of the set); supplier, number and name only
+	// with the right to view contacts and only while the contact is not removed.
 	public function forItems(array $itemIds): array
 	{
 		$ids = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn(int $id): bool => $id > 0)));
@@ -83,7 +84,6 @@ class Items_Service_SupplierTerms
 					foreach(array_filter(self::SCOPES) as $field) if($row[$field] !== null && (int)$row[$field] !== (int)($items[$itemId][$field] ?? 0)) return false;
 					return isset($items[$itemId]);
 				}));
-				if(!$applies) continue;
 				$row['scope'] = 'all';
 				foreach(array_filter(self::SCOPES) as $scope => $field) if($row[$field] !== null) $row['scope'] = $scope;
 				$row['supplier'] = $row['name1'] === null ? null : trim($row['contactnumber'] . ' · ' . $row['name1'] . ' ' . $row['name2']);
@@ -110,6 +110,7 @@ class Items_Service_SupplierTerms
 	// have terms, as on the suppliers tab of an item.
 	public function supplying(array $contactIds): array
 	{
+		if(!DEEC_Permission::purchasePrices('view')) throw new InvalidArgumentException('MESSAGES_ACCESS_DENIED');
 		$ids = array_values(array_unique(array_filter(array_map('intval', $contactIds), static fn(int $id): bool => $id > 0)));
 		$result = [];
 		foreach(array_chunk($ids, 1000) as $chunk) $result = array_merge($result, array_map('intval', $this->db->fetchCol($this->db->select()->distinct()->from(['s' => 'itemsupplier'], ['contactid'])
@@ -184,7 +185,7 @@ class Items_Service_SupplierTerms
 		$type = $text('type');
 		if(!in_array($type, self::TYPES, true)) throw new DomainException('ITEMS_TERMS_VALUE');
 		$value = is_float($values['value'] ?? null) ? $values['value'] : Items_Service_ItemSupplier::number($text('value'), 'ITEMS_TERMS_VALUE');
-		if($value === null || $value < 0 || $value >= 1e8 || ($type === 'discount' && ($value <= 0 || $value > 100))) throw new DomainException('ITEMS_TERMS_VALUE');
+		if($value === null || !is_finite($value) || $value < 0 || $value >= 1e8 || ($type === 'discount' && ($value <= 0 || $value > 100))) throw new DomainException('ITEMS_TERMS_VALUE');
 		$currency = $type === 'net' ? strtoupper($text('currency')) : '';
 		if($type === 'net' && !array_key_exists($currency, (new Application_Model_DbTable_Currency())->getCurrencies())) throw new DomainException('ITEMS_TERMS_CURRENCY');
 		$from = Items_Service_ItemSupplier::date($text('validfrom'));

@@ -115,7 +115,7 @@ function exportDifferences(array $before, array $after): array
 	}
 	return $differences;
 }
-function exportImport(int $tenant, string $path, bool $save = true): array
+function exportImport(int $tenant, string $path, bool $save = true, array $modes = []): array
 {
 	Zend_Registry::set('Client', ['id' => $tenant]);
 	try {
@@ -123,8 +123,8 @@ function exportImport(int $tenant, string $path, bool $save = true): array
 		$book = $parser->read($path, 'xlsx', [], [Items_Service_WorkbookImport::class, 'known']);
 		$mapping = $parser->mapping($book);
 		$workbook = new Items_Service_WorkbookImport();
-		$preview = $workbook->process($book, $mapping);
-		if($save) $workbook->process($book, $mapping, $preview['fingerprint']);
+		$preview = $workbook->process($book, $mapping, null, [], false, $modes);
+		if($save) $workbook->process($book, $mapping, $preview['fingerprint'], [], false, $modes);
 		return $preview['summary'];
 	} finally { Zend_Registry::set('Client', ['id' => 7]); }
 }
@@ -467,18 +467,23 @@ $supplierRows = [
 	['sku' => 'DEMO-1000', 'supplier' => '2400', 'suppliername' => '2400 · Zweit Lieferant', 'suppliersku' => 'Z-7', 'isdefault' => '1'],
 	['sku' => 'DEMO-1000', 'supplier' => '2100', 'suppliername' => '2100 · Kälte Lieferant', 'suppliersku' => '=1+1', 'isdefault' => '0', 'cost' => '12.5000', 'currency' => 'EUR', 'minorderqty' => '5.0000', 'deliverydays' => '14', 'validfrom' => '2027-01-01', 'validuntil' => '2027-12-31', 'notes' => 'Rahmenvertrag'],
 	['sku' => '000123-V', 'supplier' => '2100', 'suppliername' => '2100 · Kälte Lieferant', 'suppliersku' => 'V-1', 'isdefault' => '0']];
-// Supplier terms (full profile only, with the same rights): each term once under the first item it applies to, its scope by
-// name; terms of a removed contact, removed terms and terms that apply to no exported item stay out.
+// Supplier terms (full profile only, with the same rights): each term once under the first item it applies to, then the
+// suppliers' terms that apply to no exported item (not in JSON Lines), its scope by name; terms of a removed contact, removed
+// terms and terms whose scope target is not the tenant's stay out.
 $adapter->insert('manufacturer', ['name' => 'Export Hersteller', 'clientid' => $tenant]);
 $termManufacturer = (int)$adapter->lastInsertId();
+$adapter->insert('manufacturer', ['name' => 'Anderer Hersteller', 'clientid' => $tenant]);
+$otherManufacturer = (int)$adapter->lastInsertId();
 $manufacturerBefore = $adapter->fetchOne('SELECT manufacturerid FROM item WHERE id = ?', [$supplierItems['DEMO-1000']]);
 $adapter->update('item', ['manufacturerid' => $termManufacturer], ['id = ?' => $supplierItems['DEMO-1000']]);
 foreach([['2100', ['type' => 'discount', 'value' => 5, 'validfrom' => '2027-01-01', 'notes' => 'Rahmen']], ['2400', ['type' => 'net', 'value' => 99.5, 'currency' => 'EUR', 'manufacturerid' => $termManufacturer]],
-	['2100', ['type' => 'net', 'value' => 1, 'currency' => 'EUR', 'brandid' => 999999]], ['2200', ['type' => 'discount', 'value' => 7]], ['2100', ['type' => 'discount', 'value' => 8, 'deleted' => 1]]] as [$number, $values]) {
+	['2100', ['type' => 'net', 'value' => 1, 'currency' => 'EUR', 'brandid' => 999999]], ['2200', ['type' => 'discount', 'value' => 7]], ['2100', ['type' => 'discount', 'value' => 8, 'deleted' => 1]],
+	['2100', ['type' => 'discount', 'value' => 3, 'manufacturerid' => $otherManufacturer]]] as [$number, $values]) {
 	$adapter->insert('supplierterms', $values + ['clientid' => $tenant, 'contactid' => $contacts[$number], 'created' => '2027-01-01 08:00:00']);
 }
 $termRows = [['supplier' => '2100', 'suppliername' => '2100 · Kälte Lieferant', 'type' => 'discount', 'value' => '5.0000', 'validfrom' => '2027-01-01', 'notes' => 'Rahmen'],
-	['supplier' => '2400', 'suppliername' => '2400 · Zweit Lieferant', 'manufacturer' => 'Export Hersteller', 'type' => 'net', 'value' => '99.5000', 'currency' => 'EUR']];
+	['supplier' => '2400', 'suppliername' => '2400 · Zweit Lieferant', 'manufacturer' => 'Export Hersteller', 'type' => 'net', 'value' => '99.5000', 'currency' => 'EUR'],
+	['supplier' => '2100', 'suppliername' => '2100 · Kälte Lieferant', 'manufacturer' => 'Anderer Hersteller', 'type' => 'discount', 'value' => '3.0000']];
 $order = array_flip($expectedSkus);
 usort($supplierRows, static fn($a, $b) => $order[$a['sku']] <=> $order[$b['sku']]);
 $permissionBefore = $adapter->fetchRow('SELECT contacts, items FROM permission WHERE userid = 11');
@@ -518,13 +523,20 @@ $storedTerms = $adapter->fetchAll('SELECT * FROM supplierterms ORDER BY id');
 $state = roundtripState($tenant); $writes = $adapter->writes;
 $summary = exportImport($tenant, $path);
 checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && ($summary['unchangedSuppliers'] ?? null) === 3 && $summary['createdSuppliers'] + $summary['changedSuppliers'] + $summary['removedSuppliers'] === 0
-	&& ($summary['unchangedTerms'] ?? null) === 2 && $summary['createdTerms'] + $summary['changedTerms'] + $summary['removedTerms'] === 0
+	&& ($summary['unchangedTerms'] ?? null) === 3 && $summary['createdTerms'] + $summary['changedTerms'] + $summary['removedTerms'] === 0
 	&& $adapter->writes === $writes && roundtripState($tenant) === $state && $adapter->fetchAll('SELECT * FROM itemsupplier ORDER BY id') === $stored && $adapter->fetchAll('SELECT * FROM supplierterms ORDER BY id') === $storedTerms, 'Export with suppliers did not import unchanged: '.json_encode($summary));
+// Replacing from a partial export removes nothing it did not show: the term of another manufacturer is in the file, the one
+// of a brand that is not the tenant's is kept.
+Zend_Registry::set('Client', ['id' => $tenant]);
+[, $partPath] = exportFile($tenant, 'full', 'xlsx', '', null, [$supplierItems['000123-V']]);
+Zend_Registry::set('Client', ['id' => 7]);
+$summary = exportImport($tenant, $partPath, true, ['terms' => 'replace']);
+checkImport(($summary['unchangedTerms'] ?? null) === 2 && ($summary['retainedTerms'] ?? null) === 1 && ($summary['removedTerms'] ?? null) === 0 && $adapter->fetchAll('SELECT * FROM supplierterms ORDER BY id') === $storedTerms, 'Replacing terms from a partial export: '.json_encode($summary));
 $adapter->update('permission', $permissionBefore, 'userid = 11');
 $adapter->delete('itemsupplier', ['clientid = ?' => $tenant]);
 $adapter->delete('supplierterms', ['clientid = ?' => $tenant]);
 $adapter->update('item', ['manufacturerid' => $manufacturerBefore], ['id = ?' => $supplierItems['DEMO-1000']]);
-$adapter->delete('manufacturer', ['id = ?' => $termManufacturer]);
+$adapter->delete('manufacturer', ['id IN (?)' => [$termManufacturer, $otherManufacturer]]);
 $adapter->delete('contact', ['id IN (?)' => array_values($contacts)]);
 if($ownClient) $adapter->delete('client', ['id = ?' => $tenant]);
 
