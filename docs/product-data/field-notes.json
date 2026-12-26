@@ -341,6 +341,54 @@
 		"documents.validuntil": {
 			"de": "Gültig bis",
 			"en": "Valid until"
+		},
+		"suppliers.sku": {
+			"de": "Artikelnummer",
+			"en": "Item number"
+		},
+		"suppliers.supplier": {
+			"de": "Lieferant (Kontaktnummer)",
+			"en": "Supplier (contact number)"
+		},
+		"suppliers.suppliername": {
+			"de": "Name des Lieferanten",
+			"en": "Supplier name"
+		},
+		"suppliers.suppliersku": {
+			"de": "Artikelnummer des Lieferanten",
+			"en": "Supplier part number"
+		},
+		"suppliers.isdefault": {
+			"de": "Üblicher Lieferant",
+			"en": "Usual supplier"
+		},
+		"suppliers.cost": {
+			"de": "Einkaufspreis",
+			"en": "Purchase price"
+		},
+		"suppliers.currency": {
+			"de": "Währung",
+			"en": "Currency"
+		},
+		"suppliers.minorderqty": {
+			"de": "Mindestbestellmenge",
+			"en": "Minimum order quantity"
+		},
+		"suppliers.deliverydays": {
+			"de": "Lieferzeit (Tage)",
+			"en": "Delivery time (days)"
+		},
+		"suppliers.validfrom": {
+			"de": "Gültig ab",
+			"en": "Valid from"
+		},
+		"suppliers.validuntil": {
+			"de": "Gültig bis",
+			"en": "Valid until"
+		},
+		"suppliers.notes": {
+			"de": "Notiz",
+			"en": "Note"
 		}
 	},
 	"unused": [
@@ -429,6 +477,11 @@
 		"documents.doctype": "Aus der Bibliothek, nur zum Lesen; eine abweichende Zelle ist ein Hinweis.",
 		"documents.language": "Sprache der Version aus der Bibliothek, nur zum Lesen.",
 		"documents.validfrom": "Gültigkeit der Version aus der Bibliothek, nur zum Lesen.",
-		"documents.validuntil": "Gültigkeit der Version aus der Bibliothek, nur zum Lesen."
+		"documents.validuntil": "Gültigkeit der Version aus der Bibliothek, nur zum Lesen.",
+		"suppliers.sku": "Artikelnummer des Artikels; ein Artikel des Mandanten oder ein neuer Artikel derselben Datei.",
+		"suppliers.supplier": "Kontaktnummer des Lieferanten, wie sie die Kontakte und der Export nennen (in den Beispielen synthetisch, weil sie je Mandant vergeben wird). Nur ein nicht gelöschter Kontakt, den der Mandant als Lieferant verwenden kann; der Import legt keine Kontakte an.",
+		"suppliers.suppliername": "Name des Kontakts aus dem Export, nur zum Lesen.",
+		"suppliers.isdefault": "1, ja oder yes macht den Lieferanten zum üblichen Lieferanten des Artikels; die anderen Lieferanten verlieren die Markierung. 0, nein, no oder leer: kein üblicher Lieferant.",
+		"suppliers.cost": "Einkaufspreis beim Lieferanten; braucht eine Währung."
 	}
 }

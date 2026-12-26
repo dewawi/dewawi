@@ -43,6 +43,7 @@ class Items_Service_ProductProfiles
 		'options' => ['parentsku', 'sku', 'set', 'title', 'description', 'price', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
 		'relations' => ['sku', 'type', 'relatedsku', 'validfrom', 'validuntil', 'note'],
 		'documents' => ['sku', 'document', 'version', 'public', 'ordering'],
+		'suppliers' => ['sku', 'supplier', 'suppliersku', 'isdefault', 'cost', 'currency', 'minorderqty', 'deliverydays', 'validfrom', 'validuntil', 'notes'],
 	];
 
 	// Technical item columns and the technical part of the attributes: no attribute prices or price conditions.
@@ -72,6 +73,7 @@ class Items_Service_ProductProfiles
 			'options' => array_merge(['parentsku', 'sku', 'set'], Items_Model_DbTable_Itemopt::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS, ['dewawidiscount']),
 			'relations' => Items_Service_RelationImport::FIELDS,
 			'documents' => Application_Service_DocumentList::FIELDS,
+			'suppliers' => Items_Service_SupplierImport::FIELDS,
 			default => throw new InvalidArgumentException('Unknown product data sheet'),
 		}));
 	}

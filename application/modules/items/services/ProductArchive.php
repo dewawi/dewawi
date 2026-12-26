@@ -13,7 +13,7 @@ class Items_Service_ProductArchive
 	// The CSV dialect the export writes (DEEC_List::writeCsvRows with reversible formula protection).
 	const CSV = ['separator' => ';', 'enclosure' => '"', 'bom' => true, 'apostrophe' => 'reversible'];
 	// CSV file per sheet key and the import area it holds.
-	const SHEETS = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option', 'relations' => 'relation', 'documents' => 'document'];
+	const SHEETS = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option', 'relations' => 'relation', 'documents' => 'document', 'suppliers' => 'supplier'];
 
 	public function read(string $path, callable $known): array
 	{

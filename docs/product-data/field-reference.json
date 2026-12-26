@@ -49,6 +49,10 @@
                     "unterlagen",
                     "documents",
                     "dokumente"
+                ],
+                "supplier": [
+                    "lieferanten",
+                    "suppliers"
                 ]
             },
             "required_columns": {
@@ -71,6 +75,10 @@
                 "document": [
                     "sku",
                     "document"
+                ],
+                "supplier": [
+                    "sku",
+                    "supplier"
                 ]
             },
             "limits": {
@@ -102,6 +110,7 @@
             "add_list": "every item named in the file gets the listed entries, added or updated by their key (attributes: group and title, FORM_CALC: title; options: group and SKU, else group and title; images and downloads: the file); columns the sheet does not contain keep the stored values; a changed attribute value is a new row in the place of the stored one, which stays as history; stored entries the file does not list are kept",
             "relation_list": "every item named in the file gets the listed relations by item, related item and type; the row order per item and type is their order; a missing column or an empty note keeps the stored value, an empty date means no limit; the import never confirms: a new relation and one with a changed period are unconfirmed; stored relations the file does not list are kept, or removed when replacing is chosen in the preview",
             "document_list": "every item named in the file uses the listed documents of the library by their number, at the given version or the newest; a document is published as a download of the item only with public 1, never removed from the downloads; the file never creates, changes or deletes a document, a version or a file; title, type, language and validity are facts of the library, a differing cell is a notice only; uses the file does not list are kept, or taken off when replacing is chosen in the preview",
+            "supplier_list": "every item named in the file gets the listed suppliers, identified by the contact number; only with the rights to edit purchase prices and to view contacts, otherwise the sheet is refused; an unknown, removed, foreign or ambiguous contact number is an error and the import never creates a contact; at most one usual supplier per item, which takes the mark from the others; suppliers the file does not list are kept, or taken off when replacing is chosen in the preview, except those whose contact cannot be read, which stay and are counted",
             "replace_list": "chosen per list in the preview: every item named in the file gets exactly the listed entries; entries not listed are kept as history and leave the list"
         },
         "repeat": "importing an unchanged file again writes nothing"
@@ -4263,6 +4272,344 @@
                     "template": false,
                     "example": null,
                     "notes": "Gültigkeit der Version aus der Bibliothek, nur zum Lesen."
+                }
+            ]
+        },
+        "suppliers": {
+            "title": {
+                "de": "Lieferanten",
+                "en": "Suppliers"
+            },
+            "table": "itemsupplier",
+            "key": "sku, supplier",
+            "operation": "supplier_list",
+            "fields": [
+                {
+                    "name": "sku",
+                    "label": {
+                        "de": "Artikelnummer",
+                        "en": "Item number"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "item.sku",
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "DEMO-1000",
+                    "notes": "Artikelnummer des Artikels; ein Artikel des Mandanten oder ein neuer Artikel derselben Datei."
+                },
+                {
+                    "name": "supplier",
+                    "label": {
+                        "de": "Lieferant (Kontaktnummer)",
+                        "en": "Supplier (contact number)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": "contact.contactid",
+                    "required": "always",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "error",
+                        "excel": "error"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "20001",
+                    "notes": "Kontaktnummer des Lieferanten, wie sie die Kontakte und der Export nennen (in den Beispielen synthetisch, weil sie je Mandant vergeben wird). Nur ein nicht gelöschter Kontakt, den der Mandant als Lieferant verwenden kann; der Import legt keine Kontakte an."
+                },
+                {
+                    "name": "suppliername",
+                    "label": {
+                        "de": "Name des Lieferanten",
+                        "en": "Supplier name"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Name des Kontakts aus dem Export, nur zum Lesen."
+                },
+                {
+                    "name": "suppliersku",
+                    "label": {
+                        "de": "Artikelnummer des Lieferanten",
+                        "en": "Supplier part number"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "K-4711",
+                    "notes": null
+                },
+                {
+                    "name": "isdefault",
+                    "label": {
+                        "de": "Üblicher Lieferant",
+                        "en": "Usual supplier"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "1",
+                    "notes": "1, ja oder yes macht den Lieferanten zum üblichen Lieferanten des Artikels; die anderen Lieferanten verlieren die Markierung. 0, nein, no oder leer: kein üblicher Lieferant."
+                },
+                {
+                    "name": "cost",
+                    "label": {
+                        "de": "Einkaufspreis",
+                        "en": "Purchase price"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "812.50",
+                    "notes": "Einkaufspreis beim Lieferanten; braucht eine Währung."
+                },
+                {
+                    "name": "currency",
+                    "label": {
+                        "de": "Währung",
+                        "en": "Currency"
+                    },
+                    "type": "text",
+                    "length": 3,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "currency.code",
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "EUR",
+                    "notes": null
+                },
+                {
+                    "name": "minorderqty",
+                    "label": {
+                        "de": "Mindestbestellmenge",
+                        "en": "Minimum order quantity"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "1",
+                    "notes": null
+                },
+                {
+                    "name": "deliverydays",
+                    "label": {
+                        "de": "Lieferzeit (Tage)",
+                        "en": "Delivery time (days)"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "10",
+                    "notes": null
+                },
+                {
+                    "name": "validfrom",
+                    "label": {
+                        "de": "Gültig ab",
+                        "en": "Valid from"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "2027-01-01",
+                    "notes": null
+                },
+                {
+                    "name": "validuntil",
+                    "label": {
+                        "de": "Gültig bis",
+                        "en": "Valid until"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": null,
+                    "notes": null
+                },
+                {
+                    "name": "notes",
+                    "label": {
+                        "de": "Notiz",
+                        "en": "Note"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "clears_null",
+                        "excel": "clears_null"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": true,
+                    "example": "Nur auf Anfrage",
+                    "notes": null
                 }
             ]
         }

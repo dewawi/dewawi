@@ -182,7 +182,7 @@ def run(socket_path):
             api = '/item?format=excel&locale=' + locale
             result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'two.xls', (work / 'http-two-areas.xls').read_bytes())])
             markup = html.unescape(result['html'])
-            assert result['preview'] and result['mapping'] == {'item': 'items', 'attribute': 'attributes', 'option': '', 'relation': '', 'document': ''} and missing in markup and none in markup and not result['error'], result
+            assert result['preview'] and result['mapping'] == {'item': 'items', 'attribute': 'attributes', 'option': '', 'relation': '', 'document': '', 'supplier': ''} and missing in markup and none in markup and not result['error'], result
             assert re.search(r'<option value="\[none\]" selected>', result['html']) and 'role="alert"' not in result['html'], result['html']
             if locale == 'de_DE':
                 result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation'], 'mapping[option]': 'Optionen'})
@@ -263,7 +263,7 @@ def run(socket_path):
         # with the confirmation, as by a bypassed script, change nothing.
         result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'modes.xlsx', (work / 'http-workbook.xlsx').read_bytes())])
         markup = html.unescape(result['html'])
-        assert result['preview'] and result['modes'] == {'attributes': 'add', 'options': 'add', 'images': 'add', 'downloads': 'add', 'relations': 'add', 'documents': 'add'}, result
+        assert result['preview'] and result['modes'] == {'attributes': 'add', 'options': 'add', 'images': 'add', 'downloads': 'add', 'relations': 'add', 'documents': 'add', 'suppliers': 'add'}, result
         assert 'name="modes[attributes]" value="add" checked' in markup and 'name="modes[options]" value="replace">' in markup and 'data-import-confirm' in markup and 'role="status" data-import-stale hidden' in markup and 'ITEMS_' not in markup, markup
         reviewed = result['preview']
         result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation'], 'modes[attributes]': 'replace', 'modes[options]': 'replace', 'clear[]': 'description'})
@@ -309,6 +309,18 @@ def run(socket_path):
         assert result['preview']['unchangedRelations'] == 2 and not result['preview']['createdRelations'], result
         result = post({'import_csrf': token, 'step': 'cancel'})
         checks += 2
+        # The suppliers sheet: its area, list mode and counts; a repeat changes nothing.
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'suppliers.xlsx', (work / 'http-suppliers.xlsx').read_bytes())])
+        markup = html.unescape(result['html'])
+        reviewed = result['preview']
+        assert [reviewed[k] for k in ('suppliers', 'supplierLists', 'createdSuppliers', 'unchangedSuppliers')] == [2, 1, 2, 0], reviewed
+        assert 'id="sheet-supplier"' in markup and 'name="modes[suppliers]" value="replace">' in markup and 'Neue Lieferanten' in markup and 'ITEMS_' not in markup, markup
+        result = post({'import_csrf': token, 'step': 'confirm', 'confirmation': result['confirmation']})
+        assert result['workbookResult'] == reviewed and not result['error'], result
+        result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'suppliers.xlsx', (work / 'http-suppliers.xlsx').read_bytes())])
+        assert result['preview']['unchangedSuppliers'] == 2 and not result['preview']['createdSuppliers'], result
+        result = post({'import_csrf': token, 'step': 'cancel'})
+        checks += 2
         # Doubtful codes: one grouped notice with the affected values, as on the item page; nothing is refused.
         result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'codes.xlsx', (work / 'http-codes.xlsx').read_bytes())])
         markup = html.unescape(result['html'])
@@ -332,6 +344,8 @@ def run(socket_path):
                         subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', f'--user-data-dir={profile}', f'--window-size={max(width + 40, 600)},900', '--virtual-time-budget=12000', f'--screenshot={shot}', f'{base}/browser?width={width}&locale={locale}&shot=1'], capture_output=True, timeout=40)
                         shot = Path(os.environ['DEWAWI_EXCEL_SHOTS']) / f'excel-relations-{width}-{locale}.png'
                         subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', f'--user-data-dir={profile}', f'--window-size={max(width + 40, 600)},900', '--virtual-time-budget=12000', f'--screenshot={shot}', f'{base}/browser?width={width}&locale={locale}&shot=relations'], capture_output=True, timeout=40)
+                        shot = Path(os.environ['DEWAWI_EXCEL_SHOTS']) / f'excel-suppliers-{width}-{locale}.png'
+                        subprocess.run([chromium, '--headless', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', f'--user-data-dir={profile}', f'--window-size={max(width + 40, 600)},900', '--virtual-time-budget=12000', f'--screenshot={shot}', f'{base}/browser?width={width}&locale={locale}&shot=suppliers'], capture_output=True, timeout=40)
                 matches = re.findall(r'<pre id="metrics">(.*?)</pre>', result.stdout, re.S)
                 assert result.returncode == 0 and matches and matches[-1], result.stderr
                 metrics = json.loads(html.unescape(matches[-1]))

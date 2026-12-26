@@ -206,7 +206,7 @@ Zend_Registry::set('Client', ['id' => $excelTenant]);
 $parser = new Items_Service_ExcelImport();
 $book = $parser->read($templates.'/examples/product-data.xlsx', 'xlsx');
 $mapping = $parser->mapping($book);
-checkImport($mapping === ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen', 'relation' => 'Beziehungen', 'document' => ''], 'Example workbook sheets not recognised: '.json_encode($mapping));
+checkImport($mapping === ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen', 'relation' => 'Beziehungen', 'document' => '', 'supplier' => ''], 'Example workbook sheets not recognised: '.json_encode($mapping));
 $workbook = new Items_Service_WorkbookImport();
 $preview = $workbook->process($book, $mapping);
 checkImport(!$preview['saved'] && $preview['summary']['newItems'] === 4 && roundtripBusiness($excelTenant) === [], 'Workbook preview incorrect or saved: '.json_encode($preview['summary']));

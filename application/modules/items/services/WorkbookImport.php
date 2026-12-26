@@ -2,12 +2,12 @@
 
 class Items_Service_WorkbookImport
 {
-	const TABLES = ['item' => 'item', 'attribute' => 'itematr', 'option' => 'itemopt', 'relation' => 'itemrelation', 'document' => 'libraryuse'];
-	const IDENTITY = ['item' => 'sku', 'attribute' => 'sku', 'option' => 'parentsku', 'relation' => 'sku', 'document' => 'sku'];
+	const TABLES = ['item' => 'item', 'attribute' => 'itematr', 'option' => 'itemopt', 'relation' => 'itemrelation', 'document' => 'libraryuse', 'supplier' => 'itemsupplier'];
+	const IDENTITY = ['item' => 'sku', 'attribute' => 'sku', 'option' => 'parentsku', 'relation' => 'sku', 'document' => 'sku', 'supplier' => 'sku'];
 	// An empty cell keeps the stored value of an existing item; a field chosen in the preview clears it instead, except these.
 	const NEVER_CLEARED = ['sku', 'id', 'title', 'taxid', 'lifecycle', 'currency'];
 	// Lists an item import changes: 'add' adds and updates the listed entries and keeps the others, 'replace' replaces the list.
-	const MODES = ['attributes', 'options', 'images', 'downloads', 'relations', 'documents'];
+	const MODES = ['attributes', 'options', 'images', 'downloads', 'relations', 'documents', 'suppliers'];
 	// Lists that 'clear' empties as well: it replaces the listed lists like 'replace' and empties the stored list of each
 	// existing item of the item sheet that has no row on the list's sheet. List => sheet.
 	const EMPTIED = ['attributes' => 'attribute', 'options' => 'option'];
@@ -45,6 +45,8 @@ class Items_Service_WorkbookImport
 		$tables = array_values(array_unique(array_merge($this->items->importTables($rows['item']), ['itematr', 'itematrset', 'itemopt', 'itemoptset', 'media', 'category', 'shop', 'taxrate', 'currency', 'manufacturer', 'brand', 'deliverytime', 'uom', 'warehouse'])));
 		if(in_array('ebaylisting', $tables, true)) $tables[] = 'ebayaccount';
 		if($mapping['relation'] !== '') $tables[] = 'itemrelation';
+		// The stored suppliers are part of the locked state and so of the fingerprint.
+		if($mapping['supplier'] !== '') $tables[] = 'itemsupplier';
 		// The documents sheet uses and publishes documents of the library; one instance stages the copies of this import.
 		// An empty sheet (as in a full export without documents) changes nothing and needs no library.
 		$documents = $mapping['document'] !== '' && $rows['document'] ? new Application_Service_DocumentList($this->adapter, $this->clientId) : null;
@@ -69,7 +71,7 @@ class Items_Service_WorkbookImport
 			[$identities, $ambiguous, $spaced] = $this->identities($rows);
 			$reliable = $mapping['item'] === '' || $sheets['item']['identities'];
 			$unlisted = $this->unlisted($rows, $sheets, $identities);
-			$attributes = $items = $options = $emptied = $relations = $documentPlan = [];
+			$attributes = $items = $options = $emptied = $relations = $documentPlan = $supplierPlan = [];
 			$aborted = false;
 			try {
 				// Attributes: references must be planned in this import or exist in the effective tenant.
@@ -111,6 +113,7 @@ class Items_Service_WorkbookImport
 					if($modes['options'] === 'clear') foreach($emptied['options']['emptied'] as $id) $options[$id] = [];
 				}
 				if(isset($checks['relation'])) $relations = (new Items_Service_RelationImport($this->adapter, $this->clientId))->prepare($rows['relation'], $identities, $ambiguous, $spaced, $reliable, $checks['relation']['validation'], $modes['relations'], $checks['relation']['skipped']);
+				if(isset($checks['supplier'])) $supplierPlan = (new Items_Service_SupplierImport($this->clientId))->prepare($rows['supplier'], $identities, $ambiguous, $spaced, $reliable, $checks['supplier']['validation'], $modes['suppliers'], $checks['supplier']['skipped']);
 				if($documents) $documentPlan = $documents->prepare($rows['document'], $identities, $ambiguous, $spaced, $reliable, $checks['document']['validation'], $modes['documents'], $checks['document']['skipped']);
 			} catch(Items_Service_ImportValidation $e) {
 				// A resource limit stops all further checks; the remaining areas are reported as unchecked.
@@ -126,6 +129,7 @@ class Items_Service_WorkbookImport
 			$formulas = $retained = $similar = [];
 			$summary = $this->summary($items, $attributes, $options, $modes, $formulas, $retained, $similar, $emptied, $identities);
 			if(isset($checks['relation'])) $summary += Items_Service_RelationImport::summary($relations);
+			if(isset($checks['supplier'])) $summary += Items_Service_SupplierImport::summary($supplierPlan);
 			// The library rows the documents plan relies on, locked after the tenant and the items, are part of the fingerprint.
 			$documentState = [];
 			if(isset($checks['document'])) {
@@ -136,7 +140,7 @@ class Items_Service_WorkbookImport
 			// Hash the normalized scope as well as the exact upload and the complete locked input state, row by row, so that no
 			// serialized copy of the whole import is held.
 			$context = hash_init('sha256');
-			self::hash($context, [$this->clientId, $workbook['sha256'], $literal, $mapping, $clear, $existing, $modes, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $relations, $documentPlan, $documentState, $summary], 3);
+			self::hash($context, [$this->clientId, $workbook['sha256'], $literal, $mapping, $clear, $existing, $modes, $rows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $relations, $documentPlan, $documentState, $supplierPlan, $summary], 3);
 			$fingerprint = hash_final($context);
 			if($confirmation !== null) {
 				if(!hash_equals($fingerprint, $confirmation)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
@@ -147,6 +151,7 @@ class Items_Service_WorkbookImport
 				$this->attributes->saveImport($attributes, $resolved, self::listMode($modes['attributes']), true);
 				$this->options->saveImport($options, $resolved, self::listMode($modes['options']));
 				if($relations) (new Items_Service_RelationImport($this->adapter, $this->clientId))->save($relations, $resolved);
+				if($supplierPlan) (new Items_Service_SupplierImport($this->clientId))->save($supplierPlan, $resolved);
 				if($documents) $documents->save($documentPlan, $resolved);
 				// The log names the uploaded file (SHA-256 and format; without an upload the read workbook) and the items of the file.
 				if(Items_Service_ImportLog::changed($summary)) (new Items_Service_ImportLog($this->adapter, $this->clientId))->write($workbook['source'] ?? ['sha256' => $workbook['sha256'], 'format' => ''], $mapping, $modes, $summary, array_merge(array_column($identities, 'id'), array_values($resolved)));
@@ -462,6 +467,7 @@ class Items_Service_WorkbookImport
 		if($type === 'attribute') return in_array($column, array_merge(Items_Model_DbTable_Itematr::IMPORT_FIELDS, ['set', 'dewawidiscount']), true);
 		if($type === 'relation') return in_array($column, Items_Service_RelationImport::FIELDS, true);
 		if($type === 'document') return in_array($column, Application_Service_DocumentList::FIELDS, true);
+		if($type === 'supplier') return in_array($column, Items_Service_SupplierImport::FIELDS, true);
 		return in_array($column, array_merge(Items_Model_DbTable_Itemopt::IMPORT_FIELDS, Items_Service_OptionRules::FIELDS, ['parentsku', 'set', 'dewawidiscount']), true);
 	}
 }

@@ -196,6 +196,25 @@ Schlüssel `sku, document`; jeder genannte Artikel verwendet die aufgeführten U
 | `validfrom` | Gültig ab | date |  |  | ohne Wirkung | – |  | Gültigkeit der Version aus der Bibliothek, nur zum Lesen. |
 | `validuntil` | Gültig bis | date |  |  | ohne Wirkung | – |  | Gültigkeit der Version aus der Bibliothek, nur zum Lesen. |
 
+## Lieferanten (`suppliers`)
+
+Schlüssel `sku, supplier`; jeder genannte Artikel erhält die aufgeführten Lieferanten, erkannt an der Kontaktnummer. Nur mit den Rechten, Einkaufspreise zu bearbeiten und Kontakte zu sehen; sonst wird das Blatt abgelehnt. Eine unbekannte, gelöschte, fremde oder mehrdeutige Kontaktnummer ist ein Fehler; der Import legt nie Kontakte an. Je Artikel höchstens ein üblicher Lieferant, der die Markierung von den anderen übernimmt. Nicht aufgeführte Lieferanten bleiben; ist in der Vorschau „Ersetzen“ gewählt, werden sie vom Artikel genommen, außer Lieferanten mit nicht lesbarem Kontakt: Diese bleiben und werden gezählt.
+
+| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Leere Zelle | Export | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|---|---|
+| `sku` | Artikelnummer | text | ja | → item.sku | Fehler | – | DEMO-1000 | Artikelnummer des Artikels; ein Artikel des Mandanten oder ein neuer Artikel derselben Datei. |
+| `supplier` | Lieferant (Kontaktnummer) | text | ja | → contact.contactid | Fehler | – | 20001 | Kontaktnummer des Lieferanten, wie sie die Kontakte und der Export nennen (in den Beispielen synthetisch, weil sie je Mandant vergeben wird). Nur ein nicht gelöschter Kontakt, den der Mandant als Lieferant verwenden kann; der Import legt keine Kontakte an. |
+| `suppliername` | Name des Lieferanten | text |  |  | ohne Wirkung | – |  | Name des Kontakts aus dem Export, nur zum Lesen. |
+| `suppliersku` | Artikelnummer des Lieferanten | text (255) |  |  | leert | DB-Export | K-4711 |  |
+| `isdefault` | Üblicher Lieferant | boolean |  | `0`, `1` | leert | DB-Export | 1 | 1, ja oder yes macht den Lieferanten zum üblichen Lieferanten des Artikels; die anderen Lieferanten verlieren die Markierung. 0, nein, no oder leer: kein üblicher Lieferant. |
+| `cost` | Einkaufspreis | decimal (4 Stellen) |  |  | leert | DB-Export | 812.50 | Einkaufspreis beim Lieferanten; braucht eine Währung. |
+| `currency` | Währung | text (3) |  | → currency.code | leert | DB-Export | EUR |  |
+| `minorderqty` | Mindestbestellmenge | decimal (4 Stellen) |  |  | leert | DB-Export | 1 |  |
+| `deliverydays` | Lieferzeit (Tage) | integer |  |  | leert | DB-Export | 10 |  |
+| `validfrom` | Gültig ab | date |  |  | leert | DB-Export | 2027-01-01 |  |
+| `validuntil` | Gültig bis | date |  |  | leert | DB-Export |  |  |
+| `notes` | Notiz | text |  |  | leert | DB-Export | Nur auf Anfrage |  |
+
 ## Exportprofile
 
 Spalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Muster. Kein Profil enthält den Importrabatt `dewawidiscount` oder die eBay-Angebotsspalten (`ebayuserid`, `ebaycategory1`, `ebaycategory2`, `ebaystorecategory1`, `ebaystorecategory2`): Ihr Import legt das Angebot ohne Richtlinien und Veröffentlichungsstand neu an. Attribute, Optionen, Bilder und Downloads ergänzt der Wiederimport standardmäßig; Spalten, die ein Profil nicht enthält, bleiben dabei unverändert. Die Profile Vollständig und Preise enthalten mit dem Recht für Einkaufspreise den aktuellen Listenpreis des Herstellers (`listprice`, `listpricecurrency`, `listpriceunit`, `listpricedate`, aus der jüngsten gültigen Herstellerpreisliste, leer ohne eine); der Import liest diese Spalten nicht, Listenpreise ändert nur eine Herstellerpreisliste.

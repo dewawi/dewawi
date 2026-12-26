@@ -24,8 +24,8 @@
  const bytes=await (await fetch('/workbook')).arrayBuffer();
  result=await post({step:'upload',import_csrf:result.token},bytes);doc=await display(result.html);
  check(!!result.preview&&!result.error,'upload preview');
- check(doc.querySelectorAll('select[name^="mapping["]').length===5&&doc.querySelector('select[name="mapping[relation]"]').value==='[none]'&&doc.querySelector('select[name="mapping[document]"]').value==='[none]','worksheet selectors');
- check(new Set(Array.from(doc.querySelectorAll('select[name^="mapping["]:not([name="mapping[relation]"]):not([name="mapping[document]"])')).map(s=>s.value)).size===3,'distinct detected mapping');
+ check(doc.querySelectorAll('select[name^="mapping["]').length===6&&doc.querySelector('select[name="mapping[relation]"]').value==='[none]'&&doc.querySelector('select[name="mapping[document]"]').value==='[none]'&&doc.querySelector('select[name="mapping[supplier]"]').value==='[none]','worksheet selectors');
+ check(new Set(Array.from(doc.querySelectorAll('select[name^="mapping["]:not([name="mapping[relation]"]):not([name="mapping[document]"]):not([name="mapping[supplier]"])')).map(s=>s.value)).size===3,'distinct detected mapping');
  check(doc.documentElement.scrollWidth<=width+1,'horizontal overflow at '+width);
  check(doc.body.textContent.includes(locale==='de_DE'?'Import bestätigen':'Confirm import'),'translated confirmation');
  check(!doc.body.textContent.includes('ITEMS_EXCEL_'),'untranslated UI');
@@ -88,7 +88,12 @@
  const relations=doc.querySelector('input[name="modes[relations]"][value=replace]');
  const relationModes=relations&&relations.closest('fieldset');
  check(!!doc.querySelector('#sheet-relation')&&!!relationModes&&relationModes.getBoundingClientRect().right<=width+1&&Array.from(relationModes.querySelectorAll('label')).every(l=>l.getBoundingClientRect().right<=width+1)&&!overflow(doc)&&!doc.body.textContent.includes('ITEMS_'),'relations area and mode without overflow at '+width);
- if(params.get('shot'))(params.get('shot')==='relations'?relationModes:modes).scrollIntoView();
+ // The suppliers sheet likewise.
+ result=await post({step:'upload',import_csrf:result.token},await fixture('http-suppliers.xlsx'));doc=await display(result.html);
+ const suppliers=doc.querySelector('input[name="modes[suppliers]"][value=replace]');
+ const supplierModes=suppliers&&suppliers.closest('fieldset');
+ check(!!doc.querySelector('#sheet-supplier')&&!!supplierModes&&supplierModes.getBoundingClientRect().right<=width+1&&Array.from(supplierModes.querySelectorAll('label')).every(l=>l.getBoundingClientRect().right<=width+1)&&!overflow(doc)&&!doc.body.textContent.includes('ITEMS_'),'suppliers area and mode without overflow at '+width);
+ if(params.get('shot'))({relations:relationModes,suppliers:supplierModes}[params.get('shot')]||modes).scrollIntoView();
  } catch(error) { failures.push(String(error)); }
  document.getElementById('metrics').textContent=JSON.stringify({checks,failures});
 })();

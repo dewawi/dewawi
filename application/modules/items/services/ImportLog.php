@@ -11,7 +11,8 @@ final class Items_Service_ImportLog
 {
 	// Counters of the preview that mean a write; an import with none of them changes nothing and leaves no entry.
 	const CHANGES = ['newItems', 'changedItems', 'changedAttributes', 'removedAttributes', 'removedOptions', 'removedImages', 'removedDownloads', 'emptiedAttributes', 'emptiedOptions',
-		'createdRelations', 'changedRelations', 'removedRelations', 'createdDocuments', 'changedDocuments', 'removedDocuments', 'publishedDocuments'];
+		'createdRelations', 'changedRelations', 'removedRelations', 'createdDocuments', 'changedDocuments', 'removedDocuments', 'publishedDocuments',
+		'createdSuppliers', 'changedSuppliers', 'removedSuppliers'];
 	const RECENT = 10;
 	// The formats of an accepted upload ('' for a workbook read without one); the log holds only these keys, never anything
 	// from the file or its name.

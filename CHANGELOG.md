@@ -46,6 +46,11 @@ ersten Migration eröffnet.
   Unterlage, die dadurch öffentlich wird; der Import legt nie Unterlagen oder Dateien an und entfernt keine Downloads.
   Der Export führt das Blatt nur im Profil *Vollständig*, nie im Profil *KI*
   ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
+- Produktdaten: Das neue Blatt *Lieferanten* pflegt die Lieferanten der Artikel per Kontaktnummer: Artikelnummer des
+  Lieferanten, Einkaufspreis, Mindestmenge, Lieferzeit, Gültigkeit und den üblichen Lieferanten. Nur mit den Rechten,
+  Einkaufspreise zu bearbeiten und Kontakte zu sehen; eine unbekannte, gelöschte oder mehrdeutige Kontaktnummer ist ein
+  Fehler, der Import legt keine Kontakte an. *Ersetzen* lässt Lieferanten mit nicht mehr lesbarem Kontakt stehen und
+  zählt sie ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
 - Produktdaten: Das Artikelblatt kennt die Prüfspalte `variantof` (Artikelnummer des Elternartikels einer Variante)
   sowie die reinen Exportspalten `slug` (Shop-Adresse) und `shippingclass` (Versandklasse). Der Import ändert damit
   nichts: Weicht `variantof` vom gespeicherten Elternartikel ab, nennt die Vorschau die Zeilen; Varianten werden

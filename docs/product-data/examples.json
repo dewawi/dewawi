@@ -378,5 +378,33 @@
 			"doctype": "manual",
 			"language": "en"
 		}
+	],
+	"suppliers": [
+		{
+			"sku": "DEMO-1000",
+			"supplier": "20001",
+			"suppliersku": "K-4711",
+			"isdefault": "1",
+			"cost": "812.50",
+			"currency": "EUR",
+			"minorderqty": "1",
+			"deliverydays": "10",
+			"validfrom": "2027-01-01",
+			"validuntil": "",
+			"notes": ""
+		},
+		{
+			"sku": "DEMO-1000",
+			"supplier": "20002",
+			"suppliersku": "CH-0815",
+			"isdefault": "0",
+			"cost": "835.00",
+			"currency": "EUR",
+			"minorderqty": "2",
+			"deliverydays": "21",
+			"validfrom": "",
+			"validuntil": "",
+			"notes": "Nur auf Anfrage"
+		}
 	]
 }

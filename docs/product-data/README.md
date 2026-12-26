@@ -108,6 +108,12 @@ fest. Schon in der Entwicklung umgesetzt:
   Dokumentenverwaltung per Nummer und Version zu und veröffentlicht sie mit `public` 1 als Download. Die Vorschau
   nennt jede Unterlage, die dadurch öffentlich wird. Der Import legt nie Unterlagen oder Dateien an und löscht keine
   Downloads; Titel, Art, Sprache und Gültigkeit kommen aus der Bibliothek.
+- Blatt *Lieferanten* im Import: Lieferanten der Artikel per Kontaktnummer (`sku`, `supplier`) mit Artikelnummer des
+  Lieferanten, Einkaufspreis und Währung, Mindestmenge, Lieferzeit, Gültigkeit, Notiz und üblichem Lieferanten. Nur mit
+  den Rechten, Einkaufspreise zu bearbeiten und Kontakte zu sehen, sonst wird das Blatt abgelehnt. Unbekannte,
+  gelöschte, fremde oder mehrdeutige Kontaktnummern sind Fehler; der Import legt keine Kontakte an. Je Artikel
+  höchstens ein üblicher Lieferant; *Ersetzen* lässt Lieferanten mit nicht mehr lesbarem Kontakt stehen und zählt sie.
+  Das Protokoll hält nur Zahlen. Die Lieferantenkonditionen (`supplierterms`) gehören nicht dazu.
 - Importprotokoll, siehe unten.
 
 Noch offen:

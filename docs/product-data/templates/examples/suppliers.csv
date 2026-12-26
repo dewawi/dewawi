@@ -1,0 +1,3 @@
+sku;supplier;suppliersku;isdefault;cost;currency;minorderqty;deliverydays;validfrom;validuntil;notes
+DEMO-1000;20001;K-4711;1;812.50;EUR;1;10;2027-01-01;;
+DEMO-1000;20002;CH-0815;0;835.00;EUR;2;21;;;"Nur auf Anfrage"
