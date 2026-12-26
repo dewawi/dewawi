@@ -173,6 +173,21 @@ the concrete reason (e.g. *Kein Text gefunden* for a scanned PDF). Sending follo
 email attachments (`DEEC_Emailattachment`: PDF, JPG, PNG, GIF, CSV, ZIP, at most 10,240,000 bytes each,
 name, type and content must agree); a stored Word file stays on the page and is not offered for sending.
 
+### Tables of PDF documents
+
+For product data from manufacturer documents, `DEEC_Pdf_Tables` reads the tables of a text PDF from the
+positions of its words (`pdftotext -bbox-layout`): words become lines, cells and columns by their
+position, the lines above the first line with a number are the header (kept as levels, e.g.
+*Kälteleistung* / *kW (A35/W7)*), and a table that goes on with the same columns on the next page
+continues, with or without its header repeated. Nothing is assigned by the order of the text in the
+file; a cell that is not clearly in one column is marked unclear and never used. Every cell keeps its
+page and position (points from the top left of the page) and an id (`t1.r2.c0`) as its source. Pages
+without text need OCR, which DEWAWI does not do: they are named and not read. It uses the same reader
+and process limits as the text above (`DEEC_Pdf_Reader`), so `[documents] pdftotext = off` in
+`configs/mail.ini` switches it off as well; it reads at most 200 pages, five per run of the reader,
+and stops with *limit* when a document gives too much output, too many words or table cells, or
+takes too long.
+
 ## Attaching to an email
 
 In the email editor *Aus Unterlagen* attaches documents by reference, without download and upload

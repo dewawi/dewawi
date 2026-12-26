@@ -9,7 +9,8 @@
  * and leave out tables. Nothing is ever executed from the document: no links followed, no macros, no formulas, no
  * archive unpacked; its text is foreign data.
  *
- * Operators may name the reader in the private configs/mail.ini (`[documents] pdftotext = /path/to/pdftotext`, or `off`);
+ * The reader and its process limits are DEEC_Pdf_Reader, shared with the PDF tables of DEEC_Pdf_Tables: operators may
+ * name it in the private configs/mail.ini (`[documents] pdftotext = /path/to/pdftotext`, or `off`), which applies to both;
  * without an entry the usual system paths are tried. Without a reader a PDF gets the status unavailable and everything
  * else keeps working.
  */
@@ -22,8 +23,6 @@ final class Mail_Service_Text
 	private const MEMORY = 536870912;
 	// A page with fewer letters or digits than this has no usable text (a scan, an image, an empty page).
 	private const PAGE_TEXT = 20;
-	private const READERS = ['/usr/bin/pdftotext', '/usr/local/bin/pdftotext'];
-	private const LIMITER = '/usr/bin/prlimit';
 	// The formats of the tenant's documents: kind => [content type, extensions]. pdf and text are read, the others stored only.
 	public const FORMATS = [
 		'pdf' => ['application/pdf', ['pdf']],
@@ -110,17 +109,7 @@ final class Mail_Service_Text
 	}
 
 	/** The PDF reader to use: an executable absolute path, or null when there is none or the operator switched it off. */
-	public static function reader(): ?string
-	{
-		$path = BASE_PATH . DEEC_Mail_NetworkPolicy::FILE;
-		$ini = is_file($path) && !is_link($path) ? @parse_ini_file($path, true, INI_SCANNER_RAW) : [];
-		$configured = is_array($ini) && is_array($ini['documents'] ?? null) && is_string($ini['documents']['pdftotext'] ?? null) ? trim($ini['documents']['pdftotext']) : null;
-		if ($configured !== null && in_array(strtolower($configured), ['', '0', 'off', 'false', 'no'], true)) return null;
-		foreach ($configured !== null ? [$configured] : self::READERS as $candidate) {
-			if (str_starts_with($candidate, '/') && is_file($candidate) && is_executable($candidate)) return $candidate;
-		}
-		return null;
-	}
+	public static function reader(): ?string { return DEEC_Pdf_Reader::reader(); }
 
 	/**
 	 * The text of a document by page. status: ok (every page read has text), partial (pages without text, or more pages
@@ -147,7 +136,7 @@ final class Mail_Service_Text
 		$reader = self::reader();
 		if ($reader === null) return $none('unavailable');
 		// One page beyond the limit tells whether there are more.
-		$run = self::run($reader, ['-enc', 'UTF-8', '-f', '1', '-l', (string)(self::PAGES + 1)], $bytes);
+		$run = DEEC_Pdf_Reader::run($reader, ['-enc', 'UTF-8', '-f', '1', '-l', (string)(self::PAGES + 1)], $bytes, self::OUTPUT, self::SECONDS, self::MEMORY);
 		if ($run['status'] === 'limit') return $none('limit');
 		if ($run['status'] !== 'ok') return $none(preg_match('/password|permission|copying/i', $run['error']) ? 'protected' : 'defect');
 		// pdftotext ends every page with a form feed; the text after the last one is empty.
@@ -174,50 +163,4 @@ final class Mail_Service_Text
 	}
 
 	private static function letters(string $text): int { return (int)preg_match_all('/[\p{L}\p{N}]/u', $text); }
-
-	/**
-	 * Runs the reader on the bytes, passed as an open private temporary file (never a path the document could name), with
-	 * an empty environment, no shell and, where prlimit exists, limits of memory, CPU time and written files.
-	 * @return array{status: string, output: string, error: string} status ok, failed or limit
-	 */
-	private static function run(string $reader, array $arguments, string $bytes): array
-	{
-		$file = tmpfile();
-		if ($file === false || fwrite($file, $bytes) !== strlen($bytes) || !rewind($file)) return ['status' => 'failed', 'output' => '', 'error' => ''];
-		$command = array_merge([$reader], $arguments, ['/proc/self/fd/3', '-']);
-		if (is_file(self::LIMITER) && is_executable(self::LIMITER)) $command = array_merge([self::LIMITER, '--as=' . self::MEMORY, '--cpu=' . (self::SECONDS + 5), '--fsize=0', '--'], $command);
-		$process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w'], 3 => $file], $pipes, sys_get_temp_dir(), ['LANG' => 'C.UTF-8', 'PATH' => '/usr/bin:/bin'], ['bypass_shell' => true]);
-		if (!is_resource($process)) { fclose($file); return ['status' => 'failed', 'output' => '', 'error' => '']; }
-		fclose($pipes[0]);
-		stream_set_blocking($pipes[1], false);
-		stream_set_blocking($pipes[2], false);
-		$output = $error = '';
-		$status = 'ok';
-		$exit = -1;
-		$deadline = microtime(true) + self::SECONDS;
-		try {
-			do {
-				$output .= stream_get_contents($pipes[1], max(1, self::OUTPUT + 1 - strlen($output)));
-				$error .= stream_get_contents($pipes[2], max(1, 8193 - strlen($error)));
-				$state = proc_get_status($process);
-				if (strlen($output) > self::OUTPUT) { $status = 'limit'; break; }
-				if (!$state['running']) { $exit = $state['exitcode']; break; }
-				if (microtime(true) >= $deadline) { $status = 'limit'; break; }
-				usleep(10000);
-			} while (true);
-			if ($status !== 'ok') proc_terminate($process, 9);
-			else {
-				$output .= stream_get_contents($pipes[1], max(1, self::OUTPUT + 1 - strlen($output)));
-				$error .= stream_get_contents($pipes[2], max(1, 8193 - strlen($error)));
-			}
-		} finally {
-			fclose($pipes[1]);
-			fclose($pipes[2]);
-			$closed = proc_close($process);
-			fclose($file);
-		}
-		if ($status === 'ok' && strlen($output) > self::OUTPUT) $status = 'limit';
-		if ($status === 'ok' && ($exit < 0 ? $closed : $exit) !== 0) $status = 'failed';
-		return ['status' => $status, 'output' => $output, 'error' => substr($error, 0, 8192)];
-	}
 }

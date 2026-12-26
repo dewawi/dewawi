@@ -72,8 +72,11 @@ $before = scandir(sys_get_temp_dir());
 $tricky = Mail_Service_Text::extract('pdf', TestDocuments::pdf(['$(touch /tmp/dewawi-text-check) `id` ; rm -rf / | cat /etc/passwd && echo enough text here']));
 check($tricky['status'] === 'ok' && str_contains($tricky['pages'][1], '$(touch /tmp/dewawi-text-check)') && !file_exists('/tmp/dewawi-text-check'), 'Text is data, never a command');
 check(array_diff(scandir(sys_get_temp_dir()), $before) === [], 'No temporary file left behind');
+// The process itself is the shared reader (DEEC_Pdf_Reader); the text service passes it fixed arguments only.
 $source = file_get_contents(dirname(__DIR__, 2) . '/application/modules/mail/services/Text.php');
-check(str_contains($source, "'bypass_shell' => true") && !preg_match('/\b(?:shell_exec|exec|system|passthru|popen)\s*\(/', $source) && !str_contains($source, '-nopgbrk'),
+$process = file_get_contents(dirname(__DIR__, 2) . '/library/DEEC/Pdf/Reader.php');
+$shell = '/\b(?:shell_exec|exec|system|passthru|popen)\s*\(/';
+check(str_contains($process, "'bypass_shell' => true") && !preg_match($shell, $process) && !preg_match($shell, $source) && !str_contains($source, 'proc_open') && !str_contains($source, '-nopgbrk'),
 	'proc_open with an argument list only, page breaks not switched off');
 
 echo "PASS: $checks checks of reading documents locally (PDF pages, scan, partial, password, defect, limits, plain text, no or switched-off reader)\n";

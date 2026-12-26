@@ -1,0 +1,136 @@
+<?php
+
+// Tables of text PDFs from the positions of their words (DEEC_Pdf_Tables): columns, two-line headers, empty and unclear
+// cells, two tables on a page, text around a table, a table over a page break with and without its header, texts written
+// in reverse order, special characters, scans, empty pages, password, defect and foreign bytes, the limits of pages,
+// words and cells per page and per document (with bounded memory), output and time, metadata with markup, no reader, and
+// the same result for the same file. Synthetic PDFs only; no database, no network. The reader settings run in a child
+// process with its own configs/mail.ini.
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+error_reporting(E_ALL);
+$root = dirname(__DIR__, 2);
+$child = $argv[1] ?? null;
+define('BASE_PATH', $child !== null ? $argv[2] : $root);
+set_include_path($root . '/library' . PATH_SEPARATOR . get_include_path());
+require $root . '/vendor/autoload.php';
+require_once 'Zend/Loader/Autoloader.php';
+Zend_Loader_Autoloader::getInstance()->registerNamespace('DEEC_');
+require __DIR__ . '/pdf-table-fixtures.php';
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool { throw new ErrorException($message, 0, $severity, $file, $line); });
+
+$read = static fn(string $pdf): array => DEEC_Pdf_Tables::read($pdf, hash('sha256', $pdf));
+$simple = static fn(): string => PdfTableFixtures::pdf([PdfTableFixtures::table([20, 70, 120], 30, [['Modell', 'Leistung'], ['MX-10', '10,2'], ['MX-12', '12,4']])]);
+// Child: read one PDF with the reader settings of the configs/mail.ini below BASE_PATH and print the status and memory.
+if ($child === '--child') { $status = $read($simple())['status']; echo json_encode(['status' => $status, 'peak' => memory_get_peak_usage()]); exit(0); }
+
+$checks = 0;
+function check(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) { fwrite(STDERR, "FAIL: $message\n"); exit(1); } }
+// The texts of the cells of a table by row, and the titles of its columns.
+$cells = static fn(array $table): array => array_map(static fn($row) => array_map(static fn($cell) => [$cell['column'], $cell['text'], $cell['state']], $row['cells']), $table['rows']);
+$titles = static fn(array $table): array => array_column($table['columns'], 'title');
+
+// --- One table: columns, a header over two lines, positions ---------------------------------------------------------------
+$rows = [['Modell', 'Kälteleistung', 'Leistungsaufnahme'], [null, 'kW (A35/W7)', 'kW'], ['MX-10', '10,2', '3,1'], ['MX-12', '12,4', '3,9']];
+$texts = array_merge([[20, 15, 'Technische Daten der Baureihe MX mit einem längeren Einleitungstext.']], PdfTableFixtures::table([20, 70, 120], 30, $rows), [[20, 80, 'Alle Angaben ohne Gewähr; Änderungen vorbehalten.']]);
+$pdf = PdfTableFixtures::pdf([$texts]);
+$result = $read($pdf);
+check($result['status'] === 'ok' && $result['format'] === 'dewawi-pdf-tables' && $result['version'] === 1 && !$result['more'] && count($result['tables']) === 1, 'One table: ' . json_encode([$result['status'], count($result['tables'])]));
+$table = $result['tables'][0];
+check($titles($table) === ['Modell', 'Kälteleistung kW (A35/W7)', 'Leistungsaufnahme kW'] && $table['columns'][1]['header'] === ['Kälteleistung', 'kW (A35/W7)'], 'Header levels per column and joined: ' . json_encode($titles($table)));
+check($cells($table) === [[[0, 'MX-10', 'ok'], [1, '10,2', 'ok'], [2, '3,1', 'ok']], [[0, 'MX-12', 'ok'], [1, '12,4', 'ok'], [2, '3,9', 'ok']]], 'Rows by column, decimal commas kept, text before and after not in the table: ' . json_encode($cells($table)));
+$cell = $table['rows'][0]['cells'][1];
+// 70 mm from the left, 30 + 2 × 7 mm from the top: 198.4 pt and 124.7 pt (the box starts at the top of the glyphs).
+check($cell['page'] === 1 && abs($cell['box'][0] - 198.43) < 1.5 && $cell['box'][1] > 120 && $cell['box'][1] < 130 && $cell['box'][2] > $cell['box'][0] && $cell['box'][3] > $cell['box'][1]
+	&& $table['pages'] === [1] && !$table['continued'], 'Each cell keeps its page and box in points: ' . json_encode($cell));
+check(array_column($table['rows'], 'row') === [1, 2] && array_column($table['rows'][1]['cells'], 'id') === ['t1.r2.c0', 't1.r2.c1', 't1.r2.c2'], 'Rows and cells are numbered for their source');
+check($result['pages'] === [['page' => 1, 'width' => 595.28, 'height' => 841.89, 'state' => 'ok', 'words' => 27, 'tables' => 1]], 'The page with its size, state and counts: ' . json_encode($result['pages']));
+check(preg_match('/^[0-9a-f]{64}$/D', $result['sha256']) && $result['sha256'] === hash('sha256', json_encode(array_diff_key($result, ['sha256' => true]), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)), 'The SHA-256 of the result');
+$again = $read($pdf);
+check($again === $result, 'The same file gives the same result');
+
+// --- Order in the file never decides --------------------------------------------------------------------------------------
+$reversed = $read(PdfTableFixtures::pdf([$texts], true));
+check($reversed['tables'] === $result['tables'], 'Texts written in reverse order give the same table');
+
+// --- Empty and unclear cells -----------------------------------------------------------------------------------------------
+$sparse = $read(PdfTableFixtures::pdf([array_merge(PdfTableFixtures::table([20, 70, 120], 30, [['Modell', 'Leistung', 'Gewicht'], ['MX-10', '10,2', '95'], ['MX-12', null, '98']]),
+	PdfTableFixtures::table([20], 51, [['MX-14 Sonderausführung mit verlängerter Lieferzeit']]))]));
+check(count($sparse['tables']) === 1 && $cells($sparse['tables'][0]) === [[[0, 'MX-10', 'ok'], [1, '10,2', 'ok'], [2, '95', 'ok']], [[0, 'MX-12', 'ok'], [2, '98', 'ok']],
+	[[null, 'MX-14 Sonderausführung mit verlängerter Lieferzeit', 'unclear']]], 'An empty cell stays empty; a text over two columns is unclear, not assigned: ' . json_encode($cells($sparse['tables'][0] ?? ['rows' => []])));
+check($sparse['tables'][0]['rows'][2]['cells'][0]['id'] === 't1.r3.u0', 'An unclear cell has an id of its own, never one of a column');
+
+// --- Two tables on a page, special characters --------------------------------------------------------------------------------
+$two = $read(PdfTableFixtures::pdf([array_merge(PdfTableFixtures::table([20, 70], 30, [['Modell', 'Leistung'], ['MX-10', '10,2'], ['MX-12', '12,4']]),
+	[[20, 70, 'Zubehör']], PdfTableFixtures::table([20, 90, 150], 85, [['Teil', 'Bezeichnung', 'Preis'], ['Z-1', 'Wandkonsole <A> & "B"', '45,00'], ['Z-2', 'Schwingungsdämpfer', '12,50']]))]));
+check(count($two['tables']) === 2 && $titles($two['tables'][0]) === ['Modell', 'Leistung'] && $titles($two['tables'][1]) === ['Teil', 'Bezeichnung', 'Preis']
+	&& $two['tables'][1]['rows'][0]['cells'][1]['text'] === 'Wandkonsole <A> & "B"' && array_column($two['tables'], 'table') === [1, 2], 'Two tables apart; special characters kept as text: ' . json_encode(array_map($titles, $two['tables'])));
+
+// --- Page breaks ------------------------------------------------------------------------------------------------------------
+$head = [['Modell', 'Leistung', 'Gewicht']];
+$first = PdfTableFixtures::table([20, 70, 120], 30, array_merge($head, [['MX-10', '10,2', '95'], ['MX-12', '12,4', '98']]));
+$repeated = $read(PdfTableFixtures::pdf([$first, PdfTableFixtures::table([20, 70, 120], 30, array_merge($head, [['MX-14', '14,1', '102']]))]));
+check(count($repeated['tables']) === 1 && $repeated['tables'][0]['pages'] === [1, 2] && $repeated['tables'][0]['continued'] && count($repeated['tables'][0]['rows']) === 3
+	&& $repeated['tables'][0]['rows'][2]['page'] === 2 && $repeated['tables'][0]['rows'][2]['cells'][0]['page'] === 2, 'A table goes on over the page break with its header repeated: ' . json_encode(array_map(static fn($t) => $t['pages'], $repeated['tables'])));
+$bare = $read(PdfTableFixtures::pdf([$first, PdfTableFixtures::table([20, 70, 120], 30, [['MX-14', '14,1', '102'], ['MX-16', '16,0', '110']])]));
+check(count($bare['tables']) === 1 && $bare['tables'][0]['pages'] === [1, 2] && count($bare['tables'][0]['rows']) === 4 && $titles($bare['tables'][0]) === ['Modell', 'Leistung', 'Gewicht'], 'and without its header');
+$other = $read(PdfTableFixtures::pdf([$first, PdfTableFixtures::table([20, 100], 30, [['Teil', 'Preis'], ['Z-1', '45,00'], ['Z-2', '12,50']])]));
+check(count($other['tables']) === 2 && $other['tables'][1]['pages'] === [2] && !$other['tables'][1]['continued'], 'A table with other columns on the next page is a table of its own');
+
+// --- Pages without text, scans ----------------------------------------------------------------------------------------------
+$scan = $read(PdfTableFixtures::scan());
+check($scan['status'] === 'scan' && $scan['tables'] === [] && $scan['pages'][0]['state'] === 'ocr', 'A scan needs OCR and is not read: ' . json_encode($scan['status']));
+$mixed = $read(PdfTableFixtures::pdf([$first, []]));
+check($mixed['status'] === 'partial' && array_column($mixed['pages'], 'state') === ['ok', 'ocr'] && count($mixed['tables']) === 1, 'A page without text in a document is named');
+
+// --- Refused files ----------------------------------------------------------------------------------------------------------
+$plain = $simple();
+check(DEEC_Pdf_Tables::read($plain, hash('sha256', $plain . 'x'))['status'] === 'failed', 'Bytes that are not those of the version are not read');
+check($read('Kein PDF')['status'] === 'defect' && $read("%PDF-1.4\n" . str_repeat('kaputt ', 50))['status'] === 'defect' && $read(substr($plain, 0, (int)(strlen($plain) / 2)))['status'] === 'defect', 'Not a PDF, a defect and a truncated PDF');
+check($read(PdfTableFixtures::pdf([$first], false, 'geheim'))['status'] === 'protected', 'A PDF with a password');
+$large = '%PDF-1.4' . str_repeat(' ', DEEC_Pdf_Tables::SIZE);
+check($read($large)['status'] === 'limit', 'Too large a file');
+$marked = $read(PdfTableFixtures::pdf([$first], false, null, '<script>alert(1)</script> & "Titel"'));
+check($marked['status'] === 'ok' && !str_contains(json_encode($marked), 'script') && !str_contains(json_encode($marked), 'Titel'), 'Metadata in the head are never read');
+
+// --- Limits -------------------------------------------------------------------------------------------------------------------
+$many = $read(PdfTableFixtures::pdf(array_fill(0, DEEC_Pdf_Tables::PAGES + 1, [[20, 20, 'Seite mit genug lesbarem Text für die Prüfung der Seitengrenze.']])));
+check($many['status'] === 'partial' && $many['more'] && count($many['pages']) === DEEC_Pdf_Tables::PAGES, 'At most PAGES pages; more is named: ' . json_encode([$many['status'], count($many['pages'])]));
+$words = $read(PdfTableFixtures::pdf([array_map(static fn($line) => [10, 5 + $line * 2.9, implode(' ', array_fill(0, 210, 'w')), 4], range(0, 99))]));
+check($words['status'] === 'limit', 'Too many words on a page: ' . $words['status']);
+
+// --- Reader settings (child processes with their own configs/mail.ini) -----------------------------------------------------------
+$base = sys_get_temp_dir() . '/dewawi-pdf-tables-' . bin2hex(random_bytes(6));
+mkdir($base . '/configs', 0700, true);
+$fake = $base . '/reader';
+// Removed also when a check fails, which ends the script.
+register_shutdown_function(static function () use ($base, $fake): void {
+	foreach ([$base . '/configs/mail.ini', $fake] as $file) if (is_file($file)) unlink($file);
+	@rmdir($base . '/configs');
+	@rmdir($base);
+});
+$peak = 0;
+$status = static function (string $setting, ?string $script = null) use ($base, $fake, &$peak): string {
+	file_put_contents($base . '/configs/mail.ini', "[documents]\npdftotext = $setting\n");
+	if ($script !== null) { file_put_contents($fake, $script); chmod($fake, 0700); }
+	$output = json_decode((string)shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' --child ' . escapeshellarg($base) . ' 2>/dev/null'), true);
+	$peak = (int)($output['peak'] ?? 0);
+	return (string)($output['status'] ?? 'none');
+};
+// A reader that gives every page of its range as lines of words, $columns cells of $words words each.
+$pages = static fn(int $lines, int $columns, int $words): string => '#!' . PHP_BINARY . "\n<?php\n" . '$range = [$argv[array_search("-f", $argv) + 1], $argv[array_search("-l", $argv) + 1]];'
+	. "\necho '<html><head><title>x</title></head><body><doc>';\n"
+	. 'for ($page = $range[0]; $page <= $range[1]; $page++) { echo \'<page width="600" height="900">\';'
+	. " for (\$line = 0; \$line < $lines; \$line++) for (\$column = 0; \$column < $columns; \$column++) for (\$word = 0; \$word < $words; \$word++) {"
+	. ' $x = $column * ' . ($words + 6) . ' + $word; $y = $line * 3;'
+	. ' echo "<word xMin=\"$x\" yMin=\"$y\" xMax=\"" . ($x + 1) . "\" yMax=\"" . ($y + 2) . "\">w</word>"; }'
+	. " echo '</page>'; }\necho '</doc></body></html>';\n";
+$memory = 128 * 1048576;
+check($status($fake, $pages(100, 1, 90)) === 'limit' && $peak > 0 && $peak < $memory, 'Many words on every page, each page under its limits: limit for the document with bounded memory: ' . $peak);
+check($status($fake, $pages(100, 40, 1)) === 'limit' && $peak > 0 && $peak < $memory, 'Many table cells on every page: limit with bounded memory: ' . $peak);
+check($status('off') === 'unavailable', 'The operator switch of mail.ini turns the reader off for the tables, too');
+check($status($fake, "#!/bin/sh\nexec head -c 5000000 /dev/zero\n") === 'limit', 'Too much output of the reader');
+$started = microtime(true);
+check($status($fake, "#!/bin/sh\nexec sleep 30\n") === 'limit' && microtime(true) - $started < 20, 'A reader that takes too long is stopped');
+check($status($fake, "#!/bin/sh\necho '<html><body><doc><page width=\"1\" height=\"1\"><word xMin=\"a\">x</word>'\n") === 'defect', 'Output that is not the expected XML is a defect');
+
+echo "PASS: {$checks} PDF table checks\n";
