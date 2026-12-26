@@ -15,7 +15,7 @@ class Items_Service_ProductArchive
 	// CSV file per sheet key and the import area it holds.
 	const SHEETS = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option', 'relations' => 'relation', 'documents' => 'document', 'suppliers' => 'supplier', 'terms' => 'term'];
 	// Read-only CSV files of the export by key and sheet title: accepted, never imported and listed under "readonly" in the manifest.
-	const READ_ONLY = ['templates' => 'Merkmalsvorlagen'];
+	const READ_ONLY = ['templates' => 'Merkmalsvorlagen', 'gaps' => 'Lücken'];
 
 	public function read(string $path, callable $known): array
 	{

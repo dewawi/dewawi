@@ -791,6 +791,8 @@ $adapter->update('item', ['techgroupid' => $leakGroup], ['id = ?' => $leakItem])
 $adapter->insert('itematrtemplate', ['clientid' => $tenant, 'categoryid' => $leakGroup, 'title' => 'LEAKGROUP', 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
 $leakTemplate = (int)$adapter->lastInsertId();
 $adapter->insert('itematrtemplateline', ['clientid' => $tenant, 'templateid' => $leakTemplate, 'attrkey' => 'leakkey', 'settitle' => 'LEAKTEMPLATESET', 'title' => 'LEAKTEMPLATELINE', 'datatype' => 'enum', 'allowed_json' => '{"leakcode":"LEAKCHOICE"}', 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+// A public line of the same template reaches the gaps of the AI export (PIM-132 K6), the internal one and the names never.
+$adapter->insert('itematrtemplateline', ['clientid' => $tenant, 'templateid' => $leakTemplate, 'attrkey' => 'leakpublic', 'settitle' => 'Technik', 'title' => 'Öffentliche Lücke', 'datatype' => 'text', 'visibility' => 'public', 'ordering' => 1, 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
 $markers = ['LEAKGROUP', 'LEAKTEMPLATESET', 'LEAKTEMPLATELINE', 'LEAKCHOICE', 'LEAKDATASET', '2031-03-04 05:06', 'LEAKMETATITLE', 'LEAKMETADESCRIPTION', 'LEAKNOTES', 'LEAKINFO', 'LEAKPRODUCER', 'LEAKSUPPLIER', 'LEAKSUPPLIERSKU', 'LEAKSUPPLIERNOTES', 'LEAKTERMSNOTES', 'LEAKRELATIONNOTE', 'LEAKATTRLEVEL', 'LEAKATTRSET', 'LEAKATTRTITLE', 'LEAKATTRKEY', 'LEAKATTRDOCS', '4711.1234', '4712.1234', '4713.1234', '4714.1234', '4715.1234', '4716.1234'];
 // Every text of a file: the entries of a workbook or CSV archive, or the JSON Lines as they are.
 $leakText = static function(string $path): string {
@@ -812,7 +814,7 @@ try {
 	checkImport(str_contains($full, 'LEAKCONDITION@1') && str_contains($leakText(exportFile($tenant, 'technical', 'csv')[1]), 'LEAKCONDITION@1'), 'Full or technical export misses the reference condition');
 	foreach(['ai', 'technical'] as $profile) foreach(Items_Service_ProductExport::FORMATS as $format) {
 		$text = $leakText(exportFile($tenant, $profile, $format)[1]);
-		checkImport(!array_filter([...$markers, ...$absent, ...($profile === 'ai' ? ['LEAKCONDITION'] : [])], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent], static fn($marker) => str_contains($text, $marker)))));
+		checkImport(!array_filter([...$markers, ...$absent, ...($profile === 'ai' ? ['LEAKCONDITION'] : [])], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000') && str_contains($text, 'leakpublic') === ($profile === 'ai'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent], static fn($marker) => str_contains($text, $marker)))));
 	}
 } finally { Zend_Registry::set('Client', ['id' => 7]); }
 $adapter->update('permission', ['contacts' => $permissionBefore, 'items' => $leakPermission], 'userid = 11');
@@ -870,11 +872,11 @@ $templateRows = [
 	['technicalgroup' => 'TG Kälte > TG Verdichter', 'settitle' => 'Technik', 'title' => 'Leistung', 'attrkey' => 'power', 'datatype' => 'number', 'unitcode' => 'kW', 'visibility' => 'internal', 'multivalue' => '1', 'filterable' => '0', 'comparable' => '0', 'conditionkind' => 'rating_point_air_water'],
 	['technicalgroup' => 'TG Kälte > TG Verdichter', 'settitle' => 'Technik', 'title' => 'Kältemittel', 'attrkey' => 'refrigerant', 'datatype' => 'enum', 'choices' => '{"r290":"R290","r744":"CO2"}', 'visibility' => 'public', 'multivalue' => '0', 'filterable' => '1', 'comparable' => '1'],
 	['technicalgroup' => 'TG Kälte > TG Verdichter', 'settitle' => 'Allgemein', 'title' => 'Hinweis', 'attrkey' => 'note', 'datatype' => 'text', 'visibility' => 'documents', 'multivalue' => '0', 'filterable' => '0', 'comparable' => '0']];
-$sheetRows = static function(string $path): array {
+$sheetRows = static function(string $path, string $title = Items_Service_ProductArchive::READ_ONLY['templates']): array {
 	$reader = new PhpOffice\PhpSpreadsheet\Reader\Xlsx();
 	$reader->setReadDataOnly(true);
 	$spreadsheet = $reader->load($path);
-	$sheet = $spreadsheet->getSheetByName(Items_Service_ProductArchive::READ_ONLY['templates']);
+	$sheet = $spreadsheet->getSheetByName($title);
 	$rows = $sheet ? $sheet->toArray(null, false, false) : null;
 	$spreadsheet->disconnectWorksheets();
 	if($rows === null) return [null, null];
@@ -923,9 +925,47 @@ try {
 	foreach(array_diff(Items_Service_ProductProfiles::PROFILES, ['full']) as $profile) foreach(Items_Service_ProductExport::FORMATS as $format) {
 		[$plan, $path] = exportFile($tenant, $profile, $format);
 		$text = $format === 'jsonl' ? file_get_contents($path) : implode('', exportArchiveTexts($path));
-		checkImport(!isset($plan['sheets']['templates']) && !in_array('technicalgroup', $plan['sheets']['items'] ?? [], true) && !str_contains($text, 'TG Verdichter') && !str_contains($text, 'otherkey'), $profile.' '.$format.' export holds technical groups or templates');
+		checkImport(!isset($plan['sheets']['templates']) && !in_array('technicalgroup', $plan['sheets']['items'] ?? [], true) && !str_contains($text, 'TG Verdichter') && !str_contains($text, 'Vorlage ') && ($profile === 'ai' || !str_contains($text, 'otherkey'))
+			&& !str_contains($text, 'rating_point_air_water') && isset($plan['sheets']['gaps']) === ($profile === 'ai'), $profile.' '.$format.' export holds technical groups or templates');
 	}
 	checkImport(!str_contains(implode('', exportArchiveTexts(exportFile($tenant, 'full', 'xlsx')[1])), 'FREMDVORLAGE'), 'Full export holds another tenant\'s template');
+	// PIM-132 K6: the AI export lists per item the public template lines it has no value for (sheet „Lücken", gaps.csv,
+	// per item in JSON Lines), with the codes of a choice; internal and documents lines, removed lines, the lines of an
+	// ambiguous or removed group and the names of groups and templates stay out. A value with the key closes the gap.
+	$gapRows = [['sku' => 'DEMO-1000', 'attrkey' => 'refrigerant', 'settitle' => 'Technik', 'title' => 'Kältemittel', 'datatype' => 'enum', 'choices' => '{"r290":"R290","r744":"CO2"}'],
+		['sku' => '000123', 'attrkey' => 'otherkey', 'settitle' => 'Technik', 'title' => 'Pumpe', 'datatype' => 'boolean']];
+	[$plan, $path] = exportFile($tenant, 'ai', 'xlsx');
+	[$gapColumns, $gapBook] = $sheetRows($path, Items_Service_ProductArchive::READ_ONLY['gaps']);
+	[$archive, $manifest, $entries] = exportArchive(exportFile($tenant, 'ai', 'csv')[1]);
+	$gapLines = array_column(exportLines(exportFile($tenant, 'ai', 'jsonl')[1]), 'gaps', 'sku');
+	checkImport(array_keys($plan['sheets'])[count($plan['sheets']) - 1] === 'gaps' && $plan['sheets']['gaps'] === Items_Service_ProductProfiles::GAP_COLUMNS && $gapColumns === Items_Service_ProductProfiles::GAP_COLUMNS && $gapBook === $gapRows
+		&& $archive['gaps']['rows'] === $gapRows && $archive['gaps']['columns'] === Items_Service_ProductProfiles::GAP_COLUMNS && $manifest['readonly'] === ['gaps'] && !isset($manifest['sheets']['gaps']) && !isset($manifest['rows']['gaps']),
+		'AI gaps wrong: '.json_encode([array_keys($plan['sheets']), $gapBook, $archive['gaps'] ?? null, $manifest['readonly'] ?? null], JSON_UNESCAPED_UNICODE));
+	checkImport(array_map(static fn($gaps) => array_map(static fn($gap) => $gap['attrkey'], $gaps), array_filter($gapLines)) === ['DEMO-1000' => ['refrigerant'], '000123' => ['otherkey']] && $gapLines['DEMO-1000'][0]['choices'] === '{"r290":"R290","r744":"CO2"}', 'AI JSON Lines gaps wrong: '.json_encode(array_filter($gapLines), JSON_UNESCAPED_UNICODE));
+	// The own AI workbook and archive, also with an edited gaps sheet, import unchanged: the sheet is never read.
+	$state = roundtripState($tenant); $writes = $adapter->writes;
+	$edited = $work.'/ai-gaps-edited.xlsx'; copy($path, $edited);
+	$zip = new ZipArchive(); $zip->open($edited); $gapSheet = 'xl/worksheets/sheet'.count($plan['sheets']).'.xml';
+	$cells = ['A2' => 'DEMO-1001', 'C2' => 'Gelesen', 'G2' => '{"r744":"CO2"}'];
+	$xml = preg_replace_callback('~<c r="(A2|C2|G2)"[^>]*?(?:/>|>.*?</c>)~s', static fn($cell) => '<c r="'.$cell[1].'" t="inlineStr" s="1"><is><t>'.htmlspecialchars($cells[$cell[1]], ENT_XML1).'</t></is></c>', $zip->getFromName($gapSheet), -1, $edits);
+	checkImport($edits === 3 && str_contains($xml, '<t>Gelesen</t>'), 'Gaps sheet not edited');
+	$zip->addFromString($gapSheet, $xml); $zip->close();
+	foreach([$path, $edited] as $file) {
+		$summary = exportImport($tenant, $file);
+		checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'AI workbook with gaps did not import unchanged: '.json_encode($summary));
+	}
+	$archivePath = exportFile($tenant, 'ai', 'csv')[1];
+	Zend_Registry::set('Client', ['id' => $tenant]);
+	$archiveBook = (new Items_Service_ProductArchive())->read($archivePath, [Items_Service_WorkbookImport::class, 'known']);
+	$mapping = (new Items_Service_ExcelImport())->mapping($archiveBook);
+	$preview = (new Items_Service_WorkbookImport())->process($archiveBook, $mapping);
+	checkImport(in_array(['sheet' => 'Lücken', 'column' => '', 'message' => 'ITEMS_EXCEL_READ_ONLY', 'count' => 0, 'cells' => []], $archiveBook['warnings'], true) && !in_array('Lücken', $mapping, true) && $preview['summary']['changedItems'] === 0 && $adapter->writes === $writes,
+		'AI archive with gaps not read as read only: '.json_encode([$archiveBook['warnings'], $preview['summary']]));
+	$demo = (int)$adapter->fetchOne("SELECT id FROM item WHERE clientid = ? AND sku = 'DEMO-1000'", [$tenant]);
+	$adapter->insert('itematr', ['parentid' => $demo, 'itemid' => $demo, 'atrsetid' => 0, 'sku' => 'DEMO-1000', 'title' => 'Kältemittel', 'value' => 'r290', 'attrkey' => 'refrigerant', 'datatype' => 'enum', 'visibility' => 'public', 'ordering' => 99, 'clientid' => $tenant]);
+	$closed = (int)$adapter->lastInsertId();
+	checkImport(exportArchive(exportFile($tenant, 'ai', 'csv')[1])[0]['gaps']['rows'] === [$gapRows[1]], 'A value with the key does not close its gap');
+	$adapter->delete('itematr', ['id = ?' => $closed]);
 } finally { Zend_Registry::set('Client', ['id' => 7]); }
 $adapter->update('item', ['techgroupid' => null], ['clientid = ?' => $tenant]);
 $adapter->delete('itematrtemplateline', ['templateid IN (?)' => [...array_values($templateIds), $foreignTemplate]]);

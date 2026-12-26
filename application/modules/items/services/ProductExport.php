@@ -79,6 +79,9 @@ class Items_Service_ProductExport
 		// The attribute templates of the items' technical groups, for reading in a workbook or CSV archive of the full profile,
 		// only if one has a line; JSON Lines hold one item per line and leave them out.
 		if($profile === 'full' && $format !== 'jsonl' && $this->templateLines($ids)) $sheets['templates'] = Items_Service_ProductProfiles::TEMPLATE_COLUMNS;
+		// The missing public attributes of the AI export, as soon as an item's group has a public template line; JSON Lines
+		// carry them per item.
+		if($profile === 'ai' && array_filter($this->templateLines($ids), static fn($line) => $line['visibility'] === 'public')) $sheets['gaps'] = Items_Service_ProductProfiles::GAP_COLUMNS;
 		return ['profile' => $profile, 'format' => $format, 'category' => $categories ? $categories[0] : null, 'ids' => $ids, 'sheets' => $sheets, 'references' => $references];
 	}
 
@@ -184,7 +187,7 @@ class Items_Service_ProductExport
 			'sheets' => array_map(static fn($columns) => ['columns' => $columns], array_diff_key($plan['sheets'], Items_Service_ProductArchive::READ_ONLY)),
 			'rows' => array_diff_key($counts, Items_Service_ProductArchive::READ_ONLY),
 			// Files of the archive that no import reads (the attribute templates).
-			...(($readOnly = array_keys(array_intersect_key($plan['sheets'], Items_Service_ProductArchive::READ_ONLY))) ? ['readonly' => $readOnly] : []),
+			...(($readOnly = array_keys(array_intersect_key(Items_Service_ProductArchive::READ_ONLY, $plan['sheets']))) ? ['readonly' => $readOnly] : []),
 			'created' => date('Y-m-d'),
 		];
 	}
@@ -314,6 +317,19 @@ class Items_Service_ProductExport
 			return;
 		}
 		$in = implode(',', $ids);
+		if($sheet === 'gaps') {
+			// Per item in export order the public template lines of its live group whose key it has no value for.
+			$lines = [];
+			foreach($this->templateLines($ids) as $line) if($line['visibility'] === 'public') $lines[(int)$line['categoryid']][] = $line;
+			$present = [];
+			foreach($this->adapter->fetchAll('SELECT DISTINCT parentid, attrkey FROM itematr WHERE clientid = ? AND deleted = 0 AND attrkey IS NOT NULL AND parentid IN ('.$in.')', [$this->clientId]) as $value) $present[(int)$value['parentid']][$value['attrkey']] = true;
+			$items = $this->adapter->fetchAssoc('SELECT id, sku, techgroupid FROM item WHERE clientid = ? AND deleted = 0 AND techgroupid IS NOT NULL AND id IN ('.$in.')', [$this->clientId]);
+			foreach($ids as $id) foreach(isset($items[$id]) ? $lines[(int)$items[$id]['techgroupid']] ?? [] : [] as $line) {
+				if(isset($present[$id][$line['attrkey']])) continue;
+				yield $id => array_map(static fn($column) => match($column) { 'sku' => $items[$id]['sku'], 'choices' => $line['datatype'] === 'enum' ? $line['allowed_json'] : null, default => $line[$column] }, $columns);
+			}
+			return;
+		}
 		$items = $this->adapter->fetchAssoc('SELECT * FROM item WHERE clientid = ? AND deleted = 0 AND id IN ('.$in.')', [$this->clientId]);
 		if($sheet === 'items') {
 			$media = [];
