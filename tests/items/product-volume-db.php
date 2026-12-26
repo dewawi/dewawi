@@ -41,6 +41,8 @@ function volumeStep(string $name, callable $step)
 function volumeTenant(int $tenant, array $categories): array
 {
 	global $adapter;
+	// A tenant is an existing client: the import log of its confirmed imports refers to it.
+	$adapter->insert('client', ['id' => $tenant]);
 	$adapter->insert('manufacturer', ['name' => PRODUCT_VOLUME_MASTER['manufacturer'], 'clientid' => $tenant]);
 	$adapter->insert('uom', ['title' => PRODUCT_VOLUME_MASTER['uom'], 'clientid' => $tenant]);
 	$adapter->insert('taxrate', ['name' => 'USt', 'rate' => PRODUCT_VOLUME_MASTER['tax'], 'clientid' => $tenant]);
@@ -167,6 +169,11 @@ checkImport($value('SELECT subtitle FROM item WHERE sku = ? AND clientid = ?', '
 	&& (int)$value("SELECT COUNT(*) FROM itematr a JOIN item i ON i.id = a.parentid WHERE i.sku = ? AND a.clientid = ? AND a.value = '0'", 'SYN-00001') > 0
 	&& (int)$adapter->fetchOne("SELECT COUNT(*) FROM itematr WHERE clientid = ? AND value = '''Sonderausführung'", [$bookTenant]) > 0, 'Volume edge values changed');
 $business = volumeStep('business hash', static fn() => volumeBusiness($bookTenant));
+// Each confirmed import that changed something left one log entry naming its items.
+$logs = static fn(int $tenant): array => ['entries' => (int)$adapter->fetchOne('SELECT COUNT(*) FROM productimportlog WHERE clientid = ?', [$tenant]),
+	'items' => (int)$adapter->fetchOne('SELECT COUNT(*) FROM productimportitem WHERE clientid = ?', [$tenant])];
+$volume['import_log'] = $logs($bookTenant);
+checkImport($volume['import_log'] === ['entries' => count($units), 'items' => $counts['items']], 'Volume import log: '.json_encode($volume['import_log']));
 
 volumePhase('workbook import');
 // CSV path into a second tenant: the same files give the same business values.
@@ -213,6 +220,7 @@ foreach($units as $unit) {
 	unset($book);
 }
 checkImport($adapter->writes === $writes && volumeState($bookTenant) === $state, 'Unchanged volume re-import wrote: '.($adapter->writes - $writes).' writes');
+checkImport($logs($bookTenant) === $volume['import_log'], 'Unchanged volume re-import was logged');
 
 volumePhase('re-import');
 // The same exchange as web requests, each in a fresh process: preview and save of the generated workbook into a new
@@ -231,7 +239,8 @@ foreach($units as $unit) {
 	}
 }
 checkImport($count('item', $requestTenant) === $counts['items'] && $count('itemopt', $requestTenant) === $counts['options'] && volumeBusiness($requestTenant) === $business, 'Requests imported other values');
-checkImport($adapter->writes === $writes && volumeState($bookTenant) === $state, 'Unchanged re-import requests wrote');
+checkImport($adapter->writes === $writes && volumeState($bookTenant) === $state && $logs($bookTenant) === $volume['import_log'], 'Unchanged re-import requests wrote');
+checkImport($logs($requestTenant) === $volume['import_log'], 'Import requests logged otherwise: '.json_encode($logs($requestTenant)));
 
 volumePhase('requests');
 // The second export after the round trip holds the same cells as the first.
