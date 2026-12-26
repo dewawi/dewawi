@@ -337,6 +337,8 @@ ersten Migration eröffnet.
   der Kälteauslegung im Shop richtet sich nach der Sichtbarkeit des Merkmals mit diesem Schlüssel.
 - Artikel › Beziehungen: Bei Ersatzteilen steht der aktuelle Lagerbestand des Ersatzteils direkt in der Zeile, damit
   die Verfügbarkeit ohne Wechsel zum Ersatzteil erkennbar ist.
+- Belege › Artikelauswahl: Hat ein Artikel einen bestätigten Nachfolger oder Ersatz, nennt die Auswahl dessen
+  Artikelnummer als Hinweis. Der gewählte Artikel wird weiterhin unverändert übernommen.
 
 ### Fehlerbehebungen
 

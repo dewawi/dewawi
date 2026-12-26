@@ -135,6 +135,14 @@ $states = array_column($relations->forItem(1)['successor'], 'current', 'relatedi
 check($states === ['2' => true, '3' => false, '4' => false], 'Current states ' . json_encode($states));
 $adapter->update('itemrelation', ['validuntil' => $today], ['id = ?' => $second]);
 check($relations->confirmedSuccessors(1) === [2, 4], 'A successor valid until today does not apply');
+// The item picker names confirmed successors and replacements that apply today, per item; unconfirmed ones stay out.
+$picked = $relations->successorsOf([1, 3, 99, 0]);
+check(array_keys($picked) === [1] && array_column($picked[1], 'sku') === ['SKU-2', 'SKU-4'] && array_unique(array_column($picked[1], 'type')) === ['successor'], 'Picker successors ' . json_encode($picked));
+$replacement = (int)$adapter->fetchOne("SELECT id FROM itemrelation WHERE itemid = 3 AND type = 'replacement'");
+$relations->confirm($replacement, true);
+check(array_column($relations->successorsOf([3])[3], 'sku') === ['SKU-1'] && $relations->successorsOf([3])[3][0]['type'] === 'replacement', 'A confirmed replacement in the picker');
+$relations->confirm($replacement, false);
+check($relations->successorsOf([]) === [] && $relations->successorsOf([3]) === [], 'A withdrawn replacement in the picker');
 
 // Withdrawing the confirmation stops it; a removed relation is gone and comes back unconfirmed with new values.
 $relations->confirm($second, false);

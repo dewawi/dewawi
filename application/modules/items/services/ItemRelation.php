@@ -77,6 +77,20 @@ class Items_Service_ItemRelation
 		return array_filter($relations);
 	}
 
+	// The confirmed successors and replacements of items that apply today, for the item picker: item id => relations with
+	// type, number and title, in type and own order.
+	public function successorsOf(array $itemIds): array
+	{
+		$this->requirePermission('view');
+		$ids = array_values(array_unique(array_filter(array_map('intval', $itemIds), static fn(int $id): bool => $id > 0)));
+		if(!$ids) return [];
+		$result = [];
+		foreach($this->db->fetchAll($this->current($this->select()->where('r.itemid IN (?)', $ids)->where('r.type IN (?)', ['successor', 'replacement'])->where('r.approved = 1'))) as $row) {
+			$result[(int)$row['itemid']][] = $row;
+		}
+		return $result;
+	}
+
 	// The items an item follows on, with number and title; confirmed only.
 	public function predecessors(int $itemId): array
 	{

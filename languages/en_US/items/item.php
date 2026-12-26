@@ -441,6 +441,8 @@
 	'ITEMS_TRADE_ALLOWED' => 'Allowed',
 	'ITEMS_TRADE_BLOCKED' => 'Blocked',
 	'ITEMS_PURCHASE_BLOCKED' => 'Purchasing blocked',
+	'ITEMS_PICKER_SUCCESSOR' => 'Successor: %s',
+	'ITEMS_PICKER_REPLACEMENT' => 'Replacement: %s',
 	'ITEMS_SALES_BLOCKED' => 'Sales blocked',
 	'ITEMS_LISTPRICE_TITLE' => 'Manufacturer list prices',
 	'ITEMS_LISTPRICE_NONE' => 'No list price from a manufacturer price list yet.',

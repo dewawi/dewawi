@@ -439,6 +439,8 @@
 	'ITEMS_TRADE_ALLOWED' => 'Erlaubt',
 	'ITEMS_TRADE_BLOCKED' => 'Gesperrt',
 	'ITEMS_PURCHASE_BLOCKED' => 'Einkauf gesperrt',
+	'ITEMS_PICKER_SUCCESSOR' => 'Nachfolger: %s',
+	'ITEMS_PICKER_REPLACEMENT' => 'Ersatz: %s',
 	'ITEMS_SALES_BLOCKED' => 'Verkauf gesperrt',
 	'ITEMS_LISTPRICE_TITLE' => 'Listenpreise des Herstellers',
 	'ITEMS_LISTPRICE_NONE' => 'Noch kein Listenpreis aus einer Herstellerpreisliste.',

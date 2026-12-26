@@ -472,6 +472,12 @@ try:
            and archived_pick[0]["subtitle"].startswith("Auslaufdatum 30.06.2027 · "), "Archived item with end date is not marked: " + str(archived_pick))
     verify(all({"id", "sku", "title", "subtitle"} <= set(entry) for entry in picked.values()), "The picker answer lost its fields")
     verify(picked["PK-1"]["subtitle"] == "10.0000 · Bestand: 0.0000", "The German picker subtitle is wrong: " + picked["PK-1"]["subtitle"])
+    # A confirmed successor or replacement that applies today is named for the item, as a hint; an unconfirmed one is not.
+    sql(f"INSERT INTO itemrelation (clientid, itemid, relateditemid, type, approved, created) SELECT {client_id}, a.id, b.id, 'successor', 1, NOW() FROM item a, item b WHERE a.sku = 'PK-2' AND b.sku = 'PK-1' AND a.clientid = {client_id} AND b.clientid = {client_id}")
+    sql(f"INSERT INTO itemrelation (clientid, itemid, relateditemid, type, approved, created) SELECT {client_id}, a.id, b.id, 'replacement', 0, NOW() FROM item a, item b WHERE a.sku = 'PK-3' AND b.sku = 'PK-1' AND a.clientid = {client_id} AND b.clientid = {client_id}")
+    picked = {entry["sku"]: entry for entry in json.loads(request("/items/item/suggest?q=Picker", ajax=True))["items"]}
+    verify(picked["PK-2"]["subtitle"].startswith("Nachfolger: PK-1 · ") and "Nachfolger" not in picked["PK-1"]["subtitle"] and "Ersatz" not in picked["PK-3"]["subtitle"]
+           and picked["PK-2"]["status"] == "Auslaufend", "The picker does not name the confirmed successor only: " + str(picked))
     # The labels of the subtitle follow the user's language.
     english = subprocess.run([*php, "-r", session_script.replace("'language' => 'de_DE'", "'language' => 'en_US'").removeprefix("<?php\n")], cwd=root, text=True, capture_output=True, timeout=60)
     verify(english.returncode == 0, english.stderr or "Unable to create the English session")
@@ -479,7 +485,7 @@ try:
     connection.request("GET", "/items/item/suggest?q=Picker", headers={"Cookie": "PHPSESSID=" + json.loads(english.stdout)["session_id"], "X-Requested-With": "XMLHttpRequest"})
     english_pick = {entry["sku"]: entry for entry in json.loads(connection.getresponse().read().decode())["items"]}
     connection.close()
-    verify(english_pick["PK-1"]["subtitle"] == "10.0000 · Quantity: 0.0000" and english_pick["PK-2"]["status"] == "Phasing out", "The English picker shows German labels: " + str(english_pick))
+    verify(english_pick["PK-1"]["subtitle"] == "10.0000 · Quantity: 0.0000" and english_pick["PK-2"]["status"] == "Phasing out" and english_pick["PK-2"]["subtitle"].startswith("Successor: PK-1 · "), "The English picker shows German labels: " + str(english_pick))
     # A child tenant chooses from the items of the tenant that owns them, as its item list shows them; the items of
     # other tenants, also its own former ones, stay out, and without the view permission nothing is found.
     owner = client_id + 200
@@ -846,7 +852,7 @@ try:
     # write nothing and say why; the successor names the item it follows on; the view permission changes nothing.
     old_item, new_item, part_item = created("/items/item/add"), created("/items/item/add"), created("/items/item/add")
     sql(f"UPDATE item SET sku = CONCAT('REL-', id), title = CONCAT('Relation ', id) WHERE id IN ({old_item}, {new_item}, {part_item})")
-    relation_state = lambda: sql(f"SELECT CONCAT_WS(',', itemid, relateditemid, type, approved, IF(approvedby IS NULL, '-', 'u'), deleted) FROM itemrelation WHERE clientid = (SELECT clientid FROM item WHERE id = {old_item}) ORDER BY id")
+    relation_state = lambda: sql(f"SELECT CONCAT_WS(',', itemid, relateditemid, type, approved, IF(approvedby IS NULL, '-', 'u'), deleted) FROM itemrelation WHERE clientid = (SELECT clientid FROM item WHERE id = {old_item}) AND ({old_item} IN (itemid, relateditemid) OR {new_item} IN (itemid, relateditemid) OR {part_item} IN (itemid, relateditemid)) ORDER BY id")
     page = request(f"/items/item/edit/id/{old_item}")
     verify('href="#tabrelations"' in page and "Noch keine Beziehungen." in page and 'data-autocomplete-source="/items/item/suggest"' in page and 'data-autosave="false"' in page, "The relations tab is missing")
     relation_url = f"/items/item/relation/id/{old_item}"
@@ -1339,7 +1345,8 @@ try:
             labels = {entry["label"].split(" · ")[0]: entry for entry in picker["items"]}
             verify(labels.get("PK-1", {}).get("badge") == "" and labels["PK-1"]["subtitle"].strip() and "Auslaufdatum" not in labels["PK-1"]["subtitle"]
                    and labels.get("PK-2", {}).get("badge") == "dw-badge dw-badge--warning" and labels["PK-2"]["label"].endswith("Auslaufend")
-                   and labels.get("PK-3", {}).get("badge") == "dw-badge dw-badge--warning" and labels["PK-3"]["label"].endswith("In Entwicklung"), f"Picker at {width}px: {picker}")
+                   and labels.get("PK-3", {}).get("badge") == "dw-badge dw-badge--warning" and labels["PK-3"]["label"].endswith("In Entwicklung")
+                   and labels["PK-2"]["subtitle"].startswith("Nachfolger: PK-1"), f"Picker at {width}px: {picker}")
             verify(picker["left"] >= 0 and picker["right"] <= picker["width"] + 1 and picker["overflow"] <= 1 and not picker["errors"], f"Picker layout at {width}px: {picker}")
             if shots:
                 shots.mkdir(parents=True, exist_ok=True)

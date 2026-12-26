@@ -1122,9 +1122,15 @@ class Items_ItemController extends DEEC_Controller_Action
 		// The tenant that owns the items: a child tenant chooses from its parent's items, like in the item list.
 		$items = $itemDb->suggestItems($keyword, (int)$itemDb->getClientId(), 10, array_keys($aliases));
 		$labels = Items_Model_DbTable_Item::lifecycles();
+		$successors = (new Items_Service_ItemRelation())->successorsOf(array_column($items, 'id'));
 
 		foreach ($items as &$item) {
 			$item['subtitle'] .= ' · ' . $this->view->translate('ITEMS_QUANTITY') . ': ' . $item['quantity'];
+			// Confirmed successors and replacements are named as a hint, so the user can take the follow-up item instead.
+			foreach (['replacement' => 'ITEMS_PICKER_REPLACEMENT', 'successor' => 'ITEMS_PICKER_SUCCESSOR'] as $type => $label) {
+				$skus = array_column(array_filter($successors[$item['id']] ?? [], static fn(array $row): bool => $row['type'] === $type), 'sku');
+				if ($skus) $item['subtitle'] = $this->view->translate($label, [implode(', ', $skus)]) . ' · ' . $item['subtitle'];
+			}
 			if (isset($aliases[$item['id']])) {
 				$alias = $aliases[$item['id']];
 				$hint = $alias['type'] === 'sku' ? $this->view->translate('ITEMS_ALIAS_FORMER', [$alias['value']]) : $this->view->translate($aliasTypes[$alias['type']]) . ' ' . $alias['value'];
