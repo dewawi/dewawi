@@ -38,6 +38,7 @@
 	'POSITIONS_PURCHASE_BLOCKED' => 'Not added: %s is blocked for purchasing. The block can be lifted at the item under Details › Purchasing and sales.',
 	'POSITIONS_SALES_BLOCKED_HINT' => 'The item is now blocked for sales. Please check whether the position should stay.',
 	'POSITIONS_PURCHASE_BLOCKED_HINT' => 'The item is now blocked for purchasing. Please check whether the position should stay.',
+	'POSITIONS_CREDITNOTE_BLOCKED_HINT' => 'The item is blocked for sales. The credit note is possible; an order, invoice or purchase document made from it does not take over the position.',
 	'POSITIONS_LIFECYCLE_HINT_IN_DEVELOPMENT' => 'The item is still in development.',
 	'POSITIONS_LIFECYCLE_HINT_PHASING_OUT' => 'The item is being phased out.',
 	'POSITIONS_LIFECYCLE_HINT_DISCONTINUED' => 'The item has been discontinued. Please check whether the position should stay.',

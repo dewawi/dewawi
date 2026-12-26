@@ -855,12 +855,20 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 			$row = $this->getDb()->getByIdForUpdate($id);
 			if (!$row) throw new RuntimeException('Source document was not found');
 			$data = $this->prepareGeneratedDocumentData($row, $sourceController, $target, $config);
-			$data = array_intersect_key($data, array_flip($targetDb->getInfo()));
-			$newId = $targetDb->create($data);
 
 			$positionsDbClass = $this->getPositionsDbTableClass();
 			$positionsDb = new $positionsDbClass();
 			$positions = $positionsDb->getPositions($id);
+			// A credit note may name items blocked for sale, as it takes back what was sold. An order, invoice or purchase
+			// document made from it leaves out the items blocked in its direction, with their options, and names them in
+			// its internal notes.
+			$left = null;
+			if ($sourceController === 'creditnote') {
+				[$positions, $left] = $this->withoutTradeBlocked($positions, $config['module'] === 'purchases' ? 'purchase' : 'sales');
+				if ($left) $data['notes'] = trim((string)($data['notes'] ?? '') . "\n" . $left);
+			}
+			$data = array_intersect_key($data, array_flip($targetDb->getInfo()));
+			$newId = $targetDb->create($data);
 
 			$this->_helper->Position->copyPositions(
 				$positions,
@@ -878,6 +886,7 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 		}
 
 		$this->_flashMessenger->addMessage('MESSAGES_DOCUMENT_SUCCESFULLY_GENERATED');
+		if ($left) $this->_flashMessenger->addMessage($left);
 
 		return $this->_helper->redirector->gotoSimple(
 			'edit',
@@ -885,6 +894,34 @@ abstract class DEEC_Controller_DocumentAction extends DEEC_Controller_Action
 			$config['module'],
 			['id' => $newId]
 		);
+	}
+
+	// The positions without those of items blocked in the direction and without the options of such a position, and the
+	// sentence naming the positions left out (null when none is).
+	protected function withoutTradeBlocked(iterable $positions, string $direction): array
+	{
+		$itemDb = new Items_Model_DbTable_Item();
+		$items = [];
+		$left = [];
+		foreach ($positions as $position) {
+			$itemId = (int)$position->itemid;
+			if ($itemId > 0 && !array_key_exists($itemId, $items)) $items[$itemId] = $itemDb->getItemForEdit($itemId);
+			if ($itemId > 0 && $items[$itemId] && Items_Model_Entity_Item::tradeBlocked($items[$itemId], $direction)) $left[(int)$position->id] = $position;
+		}
+		$kept = [];
+		$masters = [];
+		foreach ($positions as $position) {
+			if (!isset($left[(int)$position->id]) && !isset($left[(int)$position->masterid])) $kept[] = $position;
+			elseif (isset($left[(int)$position->masterid]) && !isset($left[(int)$position->id])) $masters[(int)$position->masterid] = true;
+		}
+		if (!$left) return [$kept, null];
+		$names = [];
+		foreach ($left as $id => $position) {
+			$name = trim((string)$position->title) . ((string)$position->sku !== '' ? ' (' . $position->sku . ')' : '');
+			$names[] = isset($masters[$id]) ? $this->view->translate('MESSAGES_DOCUMENT_GENERATED_WITH_OPTIONS', [$name]) : $name;
+		}
+		$key = $direction === 'purchase' ? 'MESSAGES_DOCUMENT_GENERATED_PURCHASE_BLOCKED' : 'MESSAGES_DOCUMENT_GENERATED_SALES_BLOCKED';
+		return [$kept, $this->view->translate($key, [implode(', ', $names)])];
 	}
 
 	protected function getDocumentGenerateConfig(string $source, string $target): ?array

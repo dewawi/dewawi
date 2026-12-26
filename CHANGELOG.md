@@ -127,8 +127,11 @@ ersten Migration eröffnet.
   im Verkauf in Verkaufsbelegen, Vorgängen und Angebotsentwürfen aus Anfragen (der Entwurf entsteht ohne ihn und
   nennt ihn), im Einkauf in Anfragen an Lieferanten und Bestellungen. Das gilt auch für eine Option, deren
   verknüpfter Artikel gesperrt ist. Kopien und Umwandlungen behalten die Position
-  und weisen im Entwurf auf die Sperre hin. Vorhandene Artikel bleiben erlaubt, bestehende Belege unverändert. Auch im
-  Import und Export.
+  und weisen im Entwurf auf die Sperre hin. Gutschriften sind ausgenommen, denn sie nehmen Verkauftes zurück: Sie
+  nehmen gesperrte Artikel auf und weisen im Entwurf darauf hin. Ein Auftrag, eine Rechnung oder ein Einkaufsbeleg aus
+  einer Gutschrift übernimmt die in seiner Richtung gesperrten Artikel samt ihren Optionen nicht und nennt sie in der
+  Meldung und in seinen Notizen. Vorhandene Artikel bleiben erlaubt, bestehende Belege unverändert. Auch im Import und
+  Export.
 - Shop: Ein für den Verkauf gesperrter Artikel bleibt mit Preis und Anfrage sichtbar, kann aber nicht in den
   Warenkorb gelegt werden; eine schon im Warenkorb liegende Position wird mit Hinweis entfernt, und die Kasse lehnt sie
   ab. Aus einer Shop-Anfrage entsteht für ihn kein automatisches Angebot, die Anfrage geht zur Prüfung (*sales_blocked*);

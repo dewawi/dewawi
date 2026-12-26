@@ -725,7 +725,7 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			$item = (new Items_Model_DbTable_Item())->getItemForEdit((int)$position->itemid);
 			if ($item && (string)$item['sku'] === (string)$position->sku) {
 				$hints = [];
-				if ($this->isTradeBlocked($item)) $hints[] = $form->translate($this->getPositionModule() === 'purchases' ? 'POSITIONS_PURCHASE_BLOCKED_HINT' : 'POSITIONS_SALES_BLOCKED_HINT');
+				if ($this->isTradeBlocked($item)) $hints[] = $form->translate($this->getPositionModule() === 'purchases' ? 'POSITIONS_PURCHASE_BLOCKED_HINT' : ((string)$this->_getParam('parent') === 'creditnote' ? 'POSITIONS_CREDITNOTE_BLOCKED_HINT' : 'POSITIONS_SALES_BLOCKED_HINT'));
 				if (in_array($item['lifecycle'] ?? 'active', ['in_development', 'phasing_out', 'discontinued', 'archived'], true)) $hints[] = $form->translate('POSITIONS_LIFECYCLE_HINT_' . strtoupper($item['lifecycle']));
 				if ($hints) $form->setElementData('title', ['info' => implode(' ', $hints)]);
 			}
@@ -802,11 +802,12 @@ abstract class DEEC_Controller_PositionAction extends DEEC_Controller_Action
 			return $this->_helper->json(['ok' => false, 'message' => 'POSITIONS_CURRENCY_BLOCKED', 'detail' => $this->view->translate('POSITIONS_CURRENCY_BLOCKED', [$name, $currency, (string)$parent['currency']])]);
 		}
 		// An item explicitly blocked for purchase or sale, also as the article of an option, is not taken up as a new position
-		// of that direction; copies and conversions keep it and show the block in the draft.
+		// of that direction; copies and conversions keep it and show the block in the draft. A credit note takes back what
+		// was sold and accepts such an item; a document made from it leaves the item out (DocumentAction::generateAction).
 		$itemId = (int)$this->_getParam('itemid', 0);
 		if ($itemId < 1 && (int)$this->_getParam('optionid', 0) > 0) $itemId = (int)((new Items_Model_DbTable_Itemopt())->getById((int)$this->_getParam('optionid', 0))['itemid'] ?? 0);
 		$item = $itemId > 0 ? (new Items_Model_DbTable_Item())->getItemForEdit($itemId) : null;
-		if ($item && $this->isTradeBlocked($item)) {
+		if ($item && $params['parent'] !== 'creditnote' && $this->isTradeBlocked($item)) {
 			$key = $this->getPositionModule() === 'purchases' ? 'POSITIONS_PURCHASE_BLOCKED' : 'POSITIONS_SALES_BLOCKED';
 			return $this->_helper->json(['ok' => false, 'message' => $key, 'detail' => $this->view->translate($key, [(string)$item['title']])]);
 		}

@@ -36,6 +36,7 @@
 	'POSITIONS_PURCHASE_BLOCKED' => 'Nicht übernommen: %s ist für den Einkauf gesperrt. Die Sperre lässt sich am Artikel unter Details › Einkauf und Verkauf aufheben.',
 	'POSITIONS_SALES_BLOCKED_HINT' => 'Der Artikel ist inzwischen für den Verkauf gesperrt. Bitte prüfen, ob die Position bleiben soll.',
 	'POSITIONS_PURCHASE_BLOCKED_HINT' => 'Der Artikel ist inzwischen für den Einkauf gesperrt. Bitte prüfen, ob die Position bleiben soll.',
+	'POSITIONS_CREDITNOTE_BLOCKED_HINT' => 'Der Artikel ist für den Verkauf gesperrt. Die Gutschrift ist möglich; ein Auftrag, eine Rechnung oder ein Einkaufsbeleg aus ihr übernimmt die Position nicht.',
 	'POSITIONS_LIFECYCLE_HINT_IN_DEVELOPMENT' => 'Der Artikel ist noch in Entwicklung.',
 	'POSITIONS_LIFECYCLE_HINT_PHASING_OUT' => 'Der Artikel läuft aus.',
 	'POSITIONS_LIFECYCLE_HINT_DISCONTINUED' => 'Der Artikel ist ausgelaufen. Bitte prüfen, ob die Position bleiben soll.',
