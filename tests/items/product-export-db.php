@@ -507,6 +507,38 @@ $adapter->delete('itemsupplier', ['clientid = ?' => $tenant]);
 $adapter->delete('contact', ['id IN (?)' => array_values($contacts)]);
 if($ownClient) $adapter->delete('client', ['id = ?' => $tenant]);
 
+// Typed attributes (P1): the full export carries key, instance, data type and both visibility levels with their values; the
+// AI and technical exports carry key, instance and data type, never a visibility, and like every profile but the full one
+// only public attributes.
+// The full and AI files import without a write.
+$p1Item = (int)$adapter->fetchOne("SELECT id FROM item WHERE clientid = ? AND sku = 'DEMO-1000'", [$tenant]);
+$adapter->insert('itematrset', ['parentid' => $p1Item, 'title' => 'P1 Leistung', 'ordering' => 90, 'clientid' => $tenant, 'visibility' => 'documents']);
+$p1Set = (int)$adapter->lastInsertId();
+$p1Attributes = [];
+foreach([[0, 'P1 Kältemittel', 'R290', 'refrigerant', null, 'text', 'public'], [0, 'P1 Anschluss', '1/2', 'connection', 'inlet', 'text', 'public'], [$p1Set, 'P1 Leistung', '12.5', 'power', null, 'number', null], [0, 'P1 Prüfung', 'intern', 'check', null, 'text', 'internal']] as $index => [$set, $title, $value, $key, $instance, $type, $level]) {
+	$adapter->insert('itematr', ['parentid' => $p1Item, 'itemid' => $p1Item, 'atrsetid' => $set, 'sku' => 'DEMO-1000', 'title' => $title, 'value' => $value, 'attrkey' => $key, 'instancekey' => $instance, 'datatype' => $type, 'visibility' => $level, 'ordering' => 90 + $index, 'clientid' => $tenant]);
+	$p1Attributes[] = (int)$adapter->lastInsertId();
+}
+$p1Columns = ['title', 'value', 'attrkey', 'instancekey', 'datatype', 'visibility', 'setvisibility'];
+$p1Rows = static fn(array $book) => array_values(array_map(static fn($row) => array_intersect_key($row, array_flip($p1Columns)), array_filter($book['attributes']['rows'], static fn($row) => str_starts_with($row['title'] ?? '', 'P1 '))));
+$full = [['title' => 'P1 Kältemittel', 'value' => 'R290', 'attrkey' => 'refrigerant', 'datatype' => 'text', 'visibility' => 'public'], ['title' => 'P1 Anschluss', 'value' => '1/2', 'attrkey' => 'connection', 'instancekey' => 'inlet', 'datatype' => 'text', 'visibility' => 'public'],
+	['title' => 'P1 Prüfung', 'value' => 'intern', 'attrkey' => 'check', 'datatype' => 'text', 'visibility' => 'internal'], ['title' => 'P1 Leistung', 'value' => '12.5', 'attrkey' => 'power', 'datatype' => 'number', 'setvisibility' => 'documents']];
+$withoutLevels = static fn(array $rows) => array_map(static fn($row) => array_diff_key($row, ['visibility' => true, 'setvisibility' => true]), $rows);
+$expected = ['full' => $full, 'technical' => $withoutLevels(array_slice($full, 0, 2)), 'ai' => $withoutLevels(array_slice($full, 0, 2))];
+foreach($expected as $profile => $rows) {
+	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
+	$book = exportWorkbook($path);
+	[$archive] = exportArchive(exportFile($tenant, $profile, 'csv')[1]);
+	$levels = array_intersect(['visibility', 'setvisibility'], $plan['sheets']['attributes']);
+	checkImport($p1Rows($book) === $rows && $p1Rows($archive) === $rows && ($profile === 'full' ? count($levels) === 2 : $levels === []), $profile.' typed attributes wrong: '.json_encode([$plan['sheets']['attributes'], $p1Rows($book)]));
+	if($profile === 'technical') continue;
+	$state = roundtripState($tenant); $writes = $adapter->writes;
+	$summary = exportImport($tenant, $path);
+	checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, $profile.' export with typed attributes did not import unchanged: '.json_encode($summary).' writes '.($adapter->writes - $writes));
+}
+$adapter->delete('itematr', ['id IN (?)' => $p1Attributes]);
+$adapter->delete('itematrset', ['id = ?' => $p1Set]);
+
 // Scope: a category with its subcategories; another tenant's, another type's or an unknown category is refused.
 $parent = (int)$adapter->fetchOne("SELECT id FROM category WHERE clientid = ? AND title = 'Kältetechnik'", [$tenant]);
 $inCategory = $adapter->fetchCol('SELECT i.sku FROM item i JOIN category c ON c.id = i.catid WHERE i.clientid = ? AND i.deleted = 0 AND IFNULL(i.parentid, 0) = 0 AND (c.id = ? OR c.parentid = ?) ORDER BY i.id', [$tenant, $parent, $parent]);
