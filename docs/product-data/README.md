@@ -18,10 +18,11 @@ entsprechen.
 
 ## Stand der Unterstützung
 
-Stand 25.12.2026. Für die Arbeit an Produktdaten außerhalb von DEWAWI gilt, was die installierte Version kann.
-Veröffentlicht ist 1.3.0; was 1.2.2 noch anders machte, steht am Ende von Abschnitt 1.
+Stand 26.12.2026. Für die Arbeit an Produktdaten außerhalb von DEWAWI gilt, was die installierte Version kann.
+Veröffentlicht ist 1.3.1: [Unterstützt seit 1.3.0](#1-unterstützt-seit-130) und [Neu in 1.3.1](#2-neu-in-131);
+was 1.2.2 noch anders machte, steht am Ende des ersten Teils.
 
-### 1. Heute unterstützt (veröffentlichte Version 1.3.0)
+### 1. Unterstützt seit 1.3.0
 
 - **Importwege:**
   - CSV für Artikel, Attribute und Optionen sowie der Excel-Gesamtimport (Blätter Artikel, Attribute, Optionen)
@@ -93,12 +94,10 @@ Veröffentlicht ist 1.3.0; was 1.2.2 noch anders machte, steht am Ende von Absch
   waren.
 - Artikel-Downloads erschienen nicht auf der Shop-Artikelseite.
 
-Feldreferenz und Vorlagen entsprechen dem Entwicklungsstand; neu gegenüber 1.3.0 ist die Spalte `archivepublic`.
+Feldreferenz und Vorlagen entsprechen 1.3.1; neu gegenüber 1.3.0 sind die unter [Neu in 1.3.1](#2-neu-in-131)
+genannten Spalten und Blätter.
 
-### 2. In Arbeit für 1.3.1 (PIM-131, nicht zugesagt)
-
-Reihenfolge, Umfang und Termin legt die Koordination fest. Was davon erscheint, steht erst mit der jeweiligen Version
-fest. Schon in der Entwicklung umgesetzt:
+### 2. Neu in 1.3.1
 
 - Archivseite (`archivepublic`) im Profil *Vollständig* und im Import; die Vorschau nennt in der Gruppe *Sichtbarkeit*
   jeden Artikel, der öffentlich wird, nur noch die Archivseite zeigt oder nicht mehr öffentlich ist, und die
@@ -133,10 +132,24 @@ fest. Schon in der Entwicklung umgesetzt:
   dem Recht *Einkaufspreise*).
 - Zeitraum des Sonderpreises (`specialpricefrom`, `specialpriceuntil`) im Import und Export.
 - Meta-Titel und Meta-Beschreibung des Artikels (`metatitle`, `metadescription`) im Import.
+- Technische Merkmale im Blatt *Attribute*: Schlüssel und Unterscheidung mehrerer Werte (`attrkey`, `instancekey`),
+  Datentyp und Einheit aus dem festen Einheitenkatalog (`datatype`, `unitcode`), Sichtbarkeit des Merkmals und seiner
+  Gruppe (`visibility`, `setvisibility`), Bezugsbedingung und Quelldatensatz als vorhandene Schlüssel mit Revision
+  (`condition`, `sourcedataset`). Herkunft und Prüfstand (`origin`, `reviewstate`, `reviewed`) stehen nur im Export;
+  der Import markiert keinen Wert als geprüft.
+- Technische Produktgruppe (`technicalgroup`) als Pfad einer vorhandenen Gruppe, nie als ID, und im Profil
+  *Vollständig* das nur lesbare Blatt *Merkmalsvorlagen* (siehe [Export](#export)); Vorlagen werden in DEWAWI
+  gepflegt.
+- Übersetzte Websitetexte als Spalten `<feld>:<sprache>` auf dem Blatt *Artikel* (L13), siehe [Export](#export).
+- Aktueller Listenpreis des Herstellers in den Profilen *Vollständig* und *Preise* (`listprice`, `listpricecurrency`,
+  `listpriceunit`, `listpricedate`, nur lesbar).
 
-Noch offen:
+Noch offen (nicht zugesagt):
 
+- Angaben der Downloads (Art, Sprache, Revision, Gültigkeit) im Austausch; heute nur im Reiter *Downloads*;
 - Medien als eigene Liste (E);
+- Hinweise der Importvorschau auf Lücken und Abweichungen gegenüber der Merkmalsvorlage; heute zeigt sie nur die
+  Artikelseite;
 - weitere Prüfhinweise: fehlende oder beschädigte Bilddateien, Merkmale ohne Einheit (nach dem Einheitenkatalog),
   technische Freigabe und Unterlagen (E);
 - Weitere neue Felder wie Staffeln oder Varianten (L14), nur nach einer Schemaentscheidung; übersetzte Websitetexte siehe
@@ -331,7 +344,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 |---|---|---|---|---|---|
 | Interne Kategorie | `item.catid` | ID oder Pfad `category` („A > B“) | DB-Export (ID), Liste (Titel) | vollständig | genau eine Kategorie |
 | Shop, Shopkategorie | `item.shopid`, `item.shopcatid` | ID/Titel bzw. Pfad `shopcategory`; prüft Shopzugehörigkeit | DB-Export | vollständig | |
-| Technische Produktgruppe | `item.techgroupid` → Kategorie der Art *technisch* | ab 1.3.1: nur Titel `technicalgroup`, Gruppe des Mandanten, nicht gelöscht; leer = unverändert, entfernen über *Leeren* | Spalte `technicalgroup` in *Vollständig*, DB-Export (ID) | vollständig | bestimmt die Merkmalsvorlage; Merkmalsvorlagen selbst nur lesbar (Blatt *Merkmalsvorlagen*) |
+| Technische Produktgruppe | `item.techgroupid` → Kategorie der Art *technisch* | ab 1.3.1: nur als Pfad `technicalgroup` (Ebenen getrennt durch „ > “), Gruppe des Mandanten, nicht gelöscht; leer = unverändert, entfernen über *Leeren* | Spalte `technicalgroup` in *Vollständig*, DB-Export (ID) | vollständig | bestimmt die Merkmalsvorlage; Merkmalsvorlagen selbst nur lesbar (Blatt *Merkmalsvorlagen*) |
 | Mehrfachzuordnung | – (nur Tags) | – | – | nicht implementiert | |
 | Tags | `tag`, `tagentity` | – | DB-Export, Liste (Titel) | nur Export | |
 | Shopfreigabe | `item.shopenabled` | ja, nur mit gültiger Zuordnung | DB-Export | vollständig | öffentliche Sichtbarkeit zusätzlich nur aktiv/auslaufend |
@@ -383,7 +396,7 @@ Beitrag DAT, Stand 26.12. (aus dem Code und den gezielten Tests).
 | Öffentlich/privat | Medienordner `media/…/<Mandant>/images|downloads` ist öffentlich; Unterlagen (`files/library/…`) sind privat | – | – | Regel | ein Import oder Export darf eine Unterlage nie als öffentliche URL führen oder in den Medienordner bringen; Mandant kommt immer aus der Sitzung (`docs/public-media.md`) |
 | Dateien selbst | Dateisystem bzw. Unterlagen-Inhalt | nur Prüfung von Pfad, Typ, Dubletten | – | nicht implementiert | Grundsatz: Import legt nie Dateien an oder löscht sie |
 
-### 1.3 Verhalten des Imports (Stand master, E4)
+### 1.3 Verhalten des Imports (Stand 1.3.1, E4)
 
 | E4 | Stand |
 |---|---|
