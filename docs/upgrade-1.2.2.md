@@ -27,8 +27,9 @@ Daten werden nicht geändert:
   Rechner, der die Quellen einspielt.
 - Datenbankkonto: SELECT, INSERT, UPDATE, DELETE, **CREATE** und **ALTER** auf der DEWAWI-Datenbank. Die
   Update-Seite nennt fehlende Rechte mit Namen.
-- **Browser oder Terminal**: Die Schritte laufen im Browser, wenn der Server MariaDB **10.5.29** oder neuer
-  bzw. **10.11.14** oder neuer ist, kein Galera-Cluster läuft, `innodb_instant_alter_column_allowed` nicht
+- **Browser oder Terminal**: Die Schritte laufen im Browser, wenn der Server zur Reihe MariaDB 10.5 ab **10.5.29**
+  oder zur Reihe 10.11 ab **10.11.14** gehört (10.6, 11.4 und andere Reihen immer im Terminal) und kein
+  Galera-Cluster läuft, `innodb_instant_alter_column_allowed` nicht
   `never` ist und PHP `max_execution_time` 0 oder mindestens 30 Sekunden erlaubt. Sonst den Terminalbefehl
   verwenden (Abschnitt 4). Mit 25 bis 29 Sekunden bietet 1.2.2 den Browser zwar an, der Start kann aber an der
   Laufzeit scheitern, mit 25 Sekunden immer: Die Seite meldet dann, der Schritt benötige einen betreuten

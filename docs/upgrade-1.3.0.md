@@ -71,8 +71,9 @@ Mit dem Konto des Betreibers der Installation anmelden; nur ihm zeigt *Administr
 2. **Update für Terminal freigeben**. Oben auf der Seite erscheint der vollständige Befehl
    (`php tools/update-hosting.php …`) mit **Befehl kopieren**. Enthält der Plan nur `003` und `004`, bietet
    die Seite auf geeigneten Servern stattdessen **Gesamten Auftrag freigeben und ausführen** an; dann
-   entfallen die Schritte 3 und 4. Geeignet sind MariaDB 10.5.29 oder neuer bzw. 10.11.14 oder neuer ohne
-   Galera-Cluster; sonst nennt die Seite den Grund für den Terminalbefehl.
+   entfallen die Schritte 3 und 4. Geeignet sind nur die Reihen MariaDB 10.5 ab 10.5.29 und 10.11 ab 10.11.14,
+   jeweils ohne Galera-Cluster; auf 10.6, 11.4 und anderen Reihen läuft das Update immer im Terminal, und die
+   Seite nennt den Grund.
 3. Den Befehl einmal im Programmverzeichnis als Benutzer des Webservers ausführen. Er hält neue Anfragen an,
    führt die Schritte der Reihe nach aus, prüft die Historie und beendet die Wartung erst nach dem bestätigten
    Erfolg.
