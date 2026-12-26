@@ -29,6 +29,22 @@ class Items_Service_AttributeReview
 		return in_array($row['origin'] ?? null, self::UNCHECKED, true) ? 'unchecked' : '';
 	}
 
+	// Whether an incoming value (an import row, a value read from a document) contradicts the stored one (PIM-132 L4):
+	// null when it changes none of the checked fields it carries; 'checked' when it changes a value someone checked;
+	// 'source' when it changes a value that came from a document or data set and does not come from that same source.
+	// Anything else is an ordinary update. The caller shows a contradiction for a decision and never writes it silently.
+	public static function conflict(array $stored, array $incoming): ?string
+	{
+		$plain = static fn($value): ?string => $value === null || (string)$value === '' ? null : (string)$value;
+		$changed = false;
+		foreach(self::HASHED as $field) if(array_key_exists($field, $incoming) && $plain($incoming[$field]) !== $plain($stored[$field] ?? null)) $changed = true;
+		if(!$changed) return null;
+		if(self::state($stored) === 'checked') return 'checked';
+		if(!in_array($stored['origin'] ?? null, ['document', 'dataset'], true)) return null;
+		$source = static fn(array $row, ?string $origin): array => [$origin, $plain($row['sourcedatasetid'] ?? null), $plain($row['sourceclientid'] ?? null), $plain($row['sourceversionid'] ?? null), $plain($row['sourcepage'] ?? null)];
+		return $source($incoming, $incoming['origin'] ?? 'import') === $source($stored, $stored['origin']) ? null : 'source';
+	}
+
 	// The origin an import gives a value it creates or changes: a value from AI stays a value from AI.
 	public static function imported(?array $stored): string
 	{

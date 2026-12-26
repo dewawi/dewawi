@@ -186,4 +186,16 @@ $before = $row(3);
 foreach(['abc', '0', '5:0', '5:70000', '-1'] as $value) check(refused(fn() => $settings->setAttribute(1, 3, 'source', $value), 'ITEMS_ATTRIBUTE_INVALID_REFERENCE'), 'An invalid document reference was accepted: ' . $value);
 check($row(3) === $before && $settings->setAttribute(1, 3, 'source', '')['sourceKind'] === null && $row(3) === $before, 'A refused or empty document reference wrote the value');
 
+// PIM-132 L4: an incoming value contradicts a stored one only when it changes a checked value, or a value from a document
+// or data set without coming from that very source; an equal value, a field it does not carry or a plain update does not.
+$stored = ['attrkey' => 'heating_capacity', 'title' => 'Heizleistung', 'value' => '9.5', 'unitcode' => 'kW', 'conditionid' => 4, 'origin' => 'dataset', 'sourcedatasetid' => 51];
+$checkedRow = ['origin' => 'manual', 'sourcedatasetid' => null, 'reviewed' => '2026-12-01 10:00:00'] + $stored;
+$checkedRow['reviewhash'] = Items_Service_AttributeReview::hash($checkedRow);
+check(Items_Service_AttributeReview::conflict($stored, ['value' => '9.5', 'unitcode' => 'kW']) === null && Items_Service_AttributeReview::conflict($stored, ['visibility' => 'internal']) === null, 'An unchanged value is a contradiction');
+check(Items_Service_AttributeReview::conflict($stored, ['value' => '9.8']) === 'source' && Items_Service_AttributeReview::conflict($stored, ['value' => '9.8', 'origin' => 'dataset', 'sourcedatasetid' => '51']) === null, 'A data set value changed by another source, or by its own');
+check(Items_Service_AttributeReview::conflict($stored, ['conditionid' => 5, 'origin' => 'dataset', 'sourcedatasetid' => 52]) === 'source', 'Another data set changed the operating point unnoticed');
+check(Items_Service_AttributeReview::conflict($checkedRow, ['value' => '9.8', 'origin' => 'manual']) === 'checked' && Items_Service_AttributeReview::conflict($checkedRow, ['unitcode' => 'W']) === 'checked', 'A checked value changed without contradiction');
+check(Items_Service_AttributeReview::conflict(['origin' => 'import'] + $stored, ['value' => '9.8']) === null && Items_Service_AttributeReview::conflict(['origin' => null] + $stored, ['value' => '']) === null, 'A plain update named a contradiction');
+check(Items_Service_AttributeReview::conflict(['origin' => 'document', 'sourceclientid' => 7, 'sourceversionid' => 3, 'sourcepage' => 2] + $stored, ['value' => '9.8', 'origin' => 'document', 'sourceclientid' => 7, 'sourceversionid' => 3, 'sourcepage' => 4]) === 'source', 'Another page of a document is the same source');
+
 echo "PASS attribute-review-db ({$checks} checks)\n";
