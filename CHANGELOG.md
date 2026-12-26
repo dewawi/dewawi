@@ -180,6 +180,9 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Produktdaten-Export: Das Profil *Text* enthält auch Meta-Titel und Meta-Beschreibung der Artikelseite
+  (`metatitle`, `metadescription`); unverändert wieder eingelesen ändert die Datei nichts
+  ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
 - Artikelliste: Die Prüfhinweise nennen auch öffentliche Artikel ohne Bild, Bilder ohne eigenen Titel, Downloads ohne
   Titel, mehrfach zugeordnete Dateien und doppelte Merkmalswerte ([docs/product-data/README.md](docs/product-data/README.md)).
 - Posteingang › Aufräumen: Werbung, die nur die KI-Prüfung erkannt hat, steht in der Gruppe ihres Absenders.

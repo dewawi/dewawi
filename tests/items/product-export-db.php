@@ -319,6 +319,22 @@ $summary = exportImport($tenant, $changed);
 checkImport($summary['changedItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state && $adapter->fetchAll('SELECT * FROM itemprice ORDER BY id') === $prices, 'Import of list price columns wrote: '.json_encode($summary));
 $adapter->delete('itemprice', ['clientid = ?' => $tenant]);
 $adapter->delete('pricelist', ['clientid = ?' => $tenant]);
+// The text profile carries the meta title and description of the item page; its own file imports without a write, and a
+// changed meta title changes only that field.
+$metaItem = (int)$adapter->fetchOne("SELECT id FROM item WHERE clientid = ? AND sku = 'DEMO-1001'", [$tenant]);
+$metaBefore = $adapter->fetchRow('SELECT metatitle, metadescription FROM item WHERE id = ?', [$metaItem]);
+$adapter->update('item', ['metatitle' => 'Kaltwassersatz DEMO', 'metadescription' => 'Kaltwassersatz DEMO-1001 mit R290'], ['id = ?' => $metaItem]);
+[$plan, $path] = exportFile($tenant, 'text', 'xlsx');
+$metaRow = array_column(exportWorkbook($path)['items']['rows'], null, 'sku')['DEMO-1001'];
+$state = roundtripState($tenant); $writes = $adapter->writes;
+$summary = exportImport($tenant, $path);
+checkImport(array_slice($plan['sheets']['items'], -2) === ['metatitle', 'metadescription'] && $metaRow['metatitle'] === 'Kaltwassersatz DEMO' && $metaRow['metadescription'] === 'Kaltwassersatz DEMO-1001 mit R290'
+	&& $summary['changedItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, 'Text export of the meta fields wrong: '.json_encode([$plan['sheets']['items'], $metaRow, $summary]));
+$summary = exportImport($tenant, exportChange($path, 'DEMO-1001', array_search('metatitle', $plan['sheets']['items'], true), 'Kaltwassersatz DEMO kaufen'));
+$differences = array_values(array_filter(exportDifferences($state, roundtripState($tenant)), static fn($difference) => !in_array($difference[2], ['modified', 'modifiedby'], true)));
+checkImport($summary['changedItems'] === 1 && $differences === [['item', $metaItem, 'metatitle']] && $adapter->fetchOne('SELECT metatitle FROM item WHERE id = ?', [$metaItem]) === 'Kaltwassersatz DEMO kaufen', 'Text import of a changed meta title: '.json_encode([$summary, $differences]));
+$adapter->update('item', $metaBefore, ['id = ?' => $metaItem]);
+
 // Names instead of IDs carry the general export into another tenant with the same master data.
 $target = 24;
 roundtripTenant($target);

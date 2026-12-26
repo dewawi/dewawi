@@ -60,8 +60,9 @@ class Items_Service_ProductProfiles
 		'options' => ['parentsku', 'sku', 'set', 'title', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'currency'],
 	];
 
-	// The texts DEWAWI shows or searches; unused marketplace texts, the mini description and the video stay out.
-	const TEXT = ['sku', 'title', 'subtitle', 'shoptitle', 'description', 'shopdescription', 'shopdescriptionshort'];
+	// The texts DEWAWI shows or searches, with the meta title and description of the item page; unused marketplace texts,
+	// the mini description (no page shows it) and the video stay out.
+	const TEXT = ['sku', 'title', 'subtitle', 'shoptitle', 'description', 'shopdescription', 'shopdescriptionshort', 'metatitle', 'metadescription'];
 
 	const STATUS = ['sku', 'lifecycle', 'discontinuedate'];
 

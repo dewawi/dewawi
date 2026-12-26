@@ -347,7 +347,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Shoptexte (lang/kurz/mini) | `shopdescription`, `shopdescriptionshort`, `shopdescriptionmini` | ja | DB-Export | vollständig | |
 | Shoptitel | `shoptitle` | ja | DB-Export | vollständig, aber ohne Nutzung | öffentlich nicht verwendet (H1, Titel, JSON-LD nutzen `title`) |
 | Marktplatztexte | `ebaytitle`, `ebaydescription`, `amazontitle`, `amazondescription` | ja | DB-Export | vollständig, aber ohne Nutzung | werden nicht genutzt; in der Feldreferenz als „nicht unterstützt“ geführt, bis entschieden |
-| Meta-Titel, Meta-Beschreibung (Artikel) | `item.metatitle`, `item.metadescription` (Reiter *Shop*) | ja; leere Zelle behält, Leeren nur mit Auswahl in der Vorschau | DB-Export | vollständig | leer: Seitentitel aus Shop-Titel bzw. Bezeichnung, Beschreibung aus der Shop-Beschreibung |
+| Meta-Titel, Meta-Beschreibung (Artikel) | `item.metatitle`, `item.metadescription` (Reiter *Shop*) | ja; leere Zelle behält, Leeren nur mit Auswahl in der Vorschau | Profile *Vollständig* und *Text*, DB-Export | vollständig | leer: Seitentitel aus Shop-Titel bzw. Bezeichnung, Beschreibung aus der Shop-Beschreibung |
 | Strukturierte Daten (JSON-LD Product) | abgeleitet: name, description, sku, image, offers | – | Artikelseite | nur Export | ohne Marke und GTIN |
 | Seitenspezifische Texte | – | – | – | nicht implementiert | |
 | Mehrsprachigkeit | – (Sprache hängt an der Website, ein Artikel gehört zu genau einer Website) | – | – | nicht implementiert | heute nur über getrennte Artikel je Website; Richtung in `docs/site-languages.md` (W-02) |

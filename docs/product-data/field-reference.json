@@ -5634,7 +5634,9 @@
                 "shoptitle",
                 "description",
                 "shopdescription",
-                "shopdescriptionshort"
+                "shopdescriptionshort",
+                "metatitle",
+                "metadescription"
             ]
         },
         "status": {

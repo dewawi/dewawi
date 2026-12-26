@@ -268,7 +268,7 @@ Spalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Mu
 | Preise (`prices`) | `items` | `sku`, `cost`, `price`, `specialprice`, `margin`, `currency`, `taxid`, `specialpricefrom`, `specialpriceuntil`, `listprice`, `listpricecurrency`, `listpriceunit`, `listpricedate` |
 | Preise (`prices`) | `attributes` | `sku`, `set`, `title`, `price`, `taxrate`, `priceruleamount`, `priceruleaction`, `currency` |
 | Preise (`prices`) | `options` | `parentsku`, `sku`, `set`, `title`, `price`, `taxrate`, `priceruleamount`, `priceruleaction`, `currency` |
-| Texte (`text`) | `items` | `sku`, `title`, `subtitle`, `shoptitle`, `description`, `shopdescription`, `shopdescriptionshort` |
+| Texte (`text`) | `items` | `sku`, `title`, `subtitle`, `shoptitle`, `description`, `shopdescription`, `shopdescriptionshort`, `metatitle`, `metadescription` |
 | Status (`status`) | `items` | `sku`, `lifecycle`, `discontinuedate` |
 
 ## Herstellerpreisliste (`pricelist`)
