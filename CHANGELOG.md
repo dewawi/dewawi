@@ -311,8 +311,8 @@ ersten Migration eröffnet.
   bereits erstellte Angebote bleiben unverändert.
 - Verkauf, Einkauf und Vorgänge: Einkaufspreis, Rohertrag und Marge je Position sehen nur Benutzer, die Einkaufspreise
   sehen dürfen; ohne eigenen Eintrag entscheidet wie bisher das Artikelrecht. Der Positionspreis in Einkaufsbelegen
-  bleibt der Belegpreis und sichtbar, und ein neu aufgenommener Artikel übernimmt dort weiter seinen Einkaufspreis,
-  denn wer Einkaufsbelege bearbeitet, sieht die Einkaufspreise ohnehin.
+  bleibt der Belegpreis und sichtbar, und ein neu aufgenommener Artikel übernimmt dort weiter seinen Einkaufspreis
+  oder den gültigen Preis des Lieferanten, denn wer Einkaufsbelege bearbeitet, sieht die Einkaufspreise ohnehin.
 - Produktdaten-Import: Die Vorschau zeigt in der Gruppe *Sichtbarkeit in Shop und Website* jeden Artikel, der durch
   den Import öffentlich wird, nur noch seine Archivseite zeigt oder nicht mehr öffentlich ist, mit altem und neuem
   Zustand. Die Freigabe der Archivseite (`archivepublic`) ist jetzt im Export-Profil *Vollständig* enthalten und
