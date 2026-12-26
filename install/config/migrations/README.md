@@ -326,6 +326,12 @@ contains:
   so the website shows the next text: the same language for all websites, then the item itself. The
   table references the item of the same tenant, `ON DELETE RESTRICT`; removing an item keeps its texts. It
   changes no data and usually runs on the update page.
+- `013` adds `mailsuggest.origin` (why a reply suggestion was written without a request: `review` after
+  the AI check, `assign` after taking or assigning the message; NULL when the user asked for it, so for
+  every existing suggestion), `mailaiaccess.autosuggest` (the company allows replies to be prepared) and
+  `mailbox.autosuggest` (the mailbox prepares them), both 0 for every company and mailbox, so nothing is
+  prepared until an administrator and the mailbox switch it on. It changes no data and usually runs on
+  the update page.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

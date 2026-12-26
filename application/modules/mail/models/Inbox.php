@@ -472,8 +472,9 @@ class Mail_Model_Inbox
 		return '(' . $this->answerable() . ' AND ' . $this->replied() . " = '')";
 	}
 
-	// The conditions of missingReply() on m's own columns, checked before the lookups of an answer.
-	private function answerable(): string
+	// The conditions of missingReply() on m's own columns, checked before the lookups of an answer (also of a reply prepared
+	// without a request, Mail_Service_Suggest::run() with $prepare).
+	public static function answerable(): string
 	{
 		return "NOT (m.fromaddress <=> b.address) AND COALESCE(m.bulkkind, '') NOT IN ('auto', 'list', 'spam')"
 			. " AND NOT (m.workstate <=> 'done' AND b.type = 'shared' OR m.mark <=> 'done' AND b.type = 'personal')";
@@ -548,7 +549,7 @@ class Mail_Model_Inbox
 
 	// A sent answer to m: one sent through DEWAWI, or a message of the mailbox from its own address that refers to m (sent
 	// with another mail program and retrieved). Its time, NULL when none is known; an answer elsewhere stays unknown.
-	private function replied(): string
+	public static function replied(): string
 	{
 		return "GREATEST(COALESCE((SELECT MAX(s.finished) FROM mailsend s WHERE s.clientid = m.clientid AND s.sourceid = m.id AND s.kind IN ('reply', 'replyall') AND s.state IN ('accepted', 'partial')), ''),"
 			. ' COALESCE((SELECT MAX(o.receivedutc) FROM mailmessage o WHERE o.clientid = m.clientid AND o.mailboxid = m.mailboxid AND o.inreplyto = m.messageid AND o.fromaddress = b.address), \'\'))';
@@ -1374,6 +1375,12 @@ class Mail_Model_Inbox
 		if (!$ids) return [];
 		$states = $this->db->fetchPairs("SELECT mailmessageid, state FROM mailai WHERE clientid = ? AND mailmessageid IN (" . implode(',', $ids) . ") AND state IN ('queued', 'waiting', 'running', 'failed', 'manual')", [$this->clientId]);
 		return array_map(fn(string $state) => in_array($state, ['queued', 'waiting'], true) ? 'pending' : $state, $states);
+	}
+
+	/** Replies prepared for this user without a request, of listed messages whose hints are shown (Mail_Service_Suggest::prepared()). */
+	public function prepared(array $rows): array
+	{
+		return Mail_Service_Suggest::prepared($this->db, $this->clientId, $this->userId, $this->hinted($rows));
 	}
 
 	/** Ids of listed messages whose AI hints are shown to this user. @return list<int> */

@@ -107,6 +107,9 @@ $hint = function (array $row) use ($e): string {
 	$hint = $this->hints[(int)$row['id']] ?? null;
 	$check = $this->checks[(int)$row['id']] ?? null;
 	$state = $check ? '<span class="dw-mail-ai-tag dw-mail-ai-tag--' . $e($check) . '" data-mail-ai-state="' . $e($check) . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . $this->translate('MAIL_AI_LIST_' . strtoupper($check))) . '</span>' : '';
+	// A reply prepared for this user without a request (Mail_Service_Suggest::prepared()): being prepared, or ready.
+	$prepared = $this->prepared[(int)$row['id']] ?? null;
+	if ($prepared) $state .= '<span class="dw-mail-ai-tag" data-mail-reply-prepared="' . $e($prepared) . '">' . $e($this->translate('MAIL_AI_SHORT') . ' · ' . $this->translate('MAIL_SUGGEST_LIST_' . strtoupper($prepared))) . '</span>';
 	if (!$hint) return $state;
 	$parts = array_filter([$this->translate('MAIL_AI_CATEGORY_' . strtoupper($hint['category'])), $hint['priority'] === 'dringend' ? $this->translate('MAIL_AI_PRIORITY_DRINGEND') : null,
 		$hint['reply'] === 'ja' ? $this->translate('MAIL_AI_REPLY_JA') : null]);

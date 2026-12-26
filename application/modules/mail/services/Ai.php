@@ -57,15 +57,16 @@ final class Mail_Service_Ai
 	/**
 	 * The access of a tenant, read now: source 'own' when it has an entry (also after its key was removed) or null; active
 	 * when it may send now. revision counts every change (stale forms); keyid identifies the stored key (a checksum of the
-	 * ciphertext, which changes with every newly stored key). Never contains a key or ciphertext.
-	 * @return array{source: ?string, enabled: bool, stored: bool, daily: int, revision: ?int, keyid: ?string, changed: ?string, active: bool}
+	 * ciphertext, which changes with every newly stored key); autosuggest: replies are prepared without a request where a
+	 * mailbox switches it on too (Mail_Service_Suggest::run() with $prepare; only while active). Never contains a key or ciphertext.
+	 * @return array{source: ?string, enabled: bool, stored: bool, daily: int, revision: ?int, keyid: ?string, changed: ?string, autosuggest: bool, active: bool}
 	 */
 	public static function access(Zend_Db_Adapter_Abstract $db, int $clientId): array
 	{
-		$row = $db->fetchRow('SELECT enabled, dailylimit, revision, SHA2(credential, 256) AS keyid, modified FROM mailaiaccess WHERE clientid = ?', [$clientId]);
+		$row = $db->fetchRow('SELECT enabled, dailylimit, revision, SHA2(credential, 256) AS keyid, modified, autosuggest FROM mailaiaccess WHERE clientid = ?', [$clientId]);
 		$access = $row ? ['source' => 'own', 'enabled' => (bool)$row['enabled'], 'stored' => $row['keyid'] !== null, 'daily' => (int)$row['dailylimit'], 'revision' => (int)$row['revision'],
-			'keyid' => $row['keyid'], 'changed' => $row['modified']]
-			: ['source' => null, 'enabled' => false, 'stored' => false, 'daily' => self::DAILY[0], 'revision' => null, 'keyid' => null, 'changed' => null];
+			'keyid' => $row['keyid'], 'changed' => $row['modified'], 'autosuggest' => (bool)$row['autosuggest']]
+			: ['source' => null, 'enabled' => false, 'stored' => false, 'daily' => self::DAILY[0], 'revision' => null, 'keyid' => null, 'changed' => null, 'autosuggest' => false];
 		return $access + ['active' => self::settings()['stop'] === null && $access['enabled'] && $access['stored']];
 	}
 

@@ -2661,6 +2661,34 @@ under way stays counted and its text is dropped.
   attachments stay); an earlier version the user edited stays and the new one goes above it. Nothing
   is taken without the click and nothing is sent. The previous version and the instructions are part
   of the user's own row: another editor of the shared mailbox sees nothing of them.
+- **Prepared without a request (1.3.1).** Where an administrator switched on *Antworten automatisch
+  vorbereiten* for the company (*Einstellungen > Künstliche Intelligenz*, `Admin_Service_Ai::saveAutosuggest()`)
+  and the mailbox switched it on as well (its details, *Antworten automatisch vorbereiten*: the
+  administrators of a shared mailbox, only the owner of a personal one, `Mail_Service_Mailbox::reply()`;
+  both off by default, on only with an active access and the mailbox's hints released and not off;
+  each change a POST with the CSRF token, logged), the worker writes the suggestion without a click
+  for the one user clearly responsible: in a shared mailbox the employee who took the message or was
+  assigned it and is still an active editor with the send right, in a personal mailbox its owner. A
+  message nobody took gets none. It starts right after the AI check read that the message needs a
+  reply (not for advertising, mass or automatic mail, nor once answered or done) and after taking or
+  assigning it later, never for what was checked or taken before the switches were turned on
+  (`Mail_Service_Suggest::candidates()`, from stored fields only; nothing in a web request starts
+  it). In the worker run it comes after the suggestions users asked for and the checks of new
+  messages, before the checks of existing messages, within the same calls per run and daily limit.
+  It is written exactly as that user would request it with the default tone and no note (the same
+  conversation, company guidelines, released attachments and company knowledge, details already known
+  not asked again, read with that user's rights) and checked the same way; at most once per message
+  and version: one dropped or refused is not tried again, none is prepared beside one the user asked
+  for, and a new responsible user gets none while another one exists (they see the colleague's hint).
+  The list (*Antwort wird vorbereitet*, *Antwortvorschlag bereit*) and the message page (*Antwort wird
+  vorbereitet …*, with the reason while the daily limit is reached, the AI is paused or stopped) show
+  it to that user only; written, it waits on the message page (*Automatisch nach der KI-Prüfung
+  vorbereitet*), editable and revisable like one asked for; nothing is sent, marked done or put into a
+  draft by it. Taken or assigned anew before it is written (the processing revision is part of its
+  basis), the right to send or edit lost, either switch turned off or the access off: the waiting one
+  ends (*denied*, *basis*, *off*) and a text arriving later is dropped; one written before stays with
+  its user, also after the message is assigned to someone else. Switching the preparation changes no
+  right, so other suggestions stay valid.
 - **Documents to send along.** For users who read documents (*Unterlagen*) the take form lists the
   documents of the items the conversation decided (`Mail_Service_Suggest::proposal()`): the item
   numbers of the newest message naming any, else its product names, the same that choose the
@@ -3377,11 +3405,21 @@ tenant); the old messages stay in the existing mailbox.
   (a new draft with the signature once, a second click, the choice between a reply and a newer
   reply-to-all draft with their recipients, a stale revision, a draft without room, a failure of
   the record between the two writes for a chosen and a new draft, a sent and a discarded draft,
-  nothing sent). `tests/mail/suggest_flow.py` adds HTTP, CSRF, method and rights checks for requests
+  nothing sent) and replies prepared without a request (both switches off by default, who may switch
+  them and when not, messages checked or taken before the switches, taken anew, nobody responsible,
+  no reply needed, advertising, a personal mailbox, taken or assigned anew between queueing and the
+  call, written before an assignment, a colleague without the send right, one asked for already,
+  credentials, the send right and the switch lost during the call, either switch turned off while
+  one waits, the daily limit, the place in the worker run right after the check, and what reaches
+  the provider: only company knowledge the responsible user may pass on, never a document only
+  managers read, an internal one or a private mail of the same conversation).
+  `tests/mail/suggest_flow.py` adds HTTP, CSRF, method and rights checks for requests
   and guidelines, the way from the request through the worker into the editor, two clicks and an
-  old form, the choice of drafts, changed guidelines and a withdrawn send right, and Chromium in
-  German and English at 1280/390 px with screenshots of the pending, taken and changed-basis
-  suggestion, the choice of drafts and the guidelines.
+  old form, the choice of drafts, changed guidelines and a withdrawn send right, both switches of
+  the prepared replies (GET, no token, editor, other tenant, other forms of the pages), the list and
+  page while one is prepared and once it is ready, and Chromium in
+  German and English at 1280/390 px with screenshots of the pending, taken, prepared and changed-basis
+  suggestion, the choice of drafts, the guidelines and both switches.
   `tests/mail/move.php` covers moving on the synthetic IMAP server: rights (owner, non-member,
   reader, editor, members with the move permission, administrator, other tenant, tenant switch,
   permission withdrawn between request and execution, invalid ids, targets and tokens), one message

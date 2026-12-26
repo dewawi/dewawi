@@ -83,7 +83,7 @@ class Mail_Service_Mailbox
 		$role = $row ? $this->role($row) : null;
 		if (!$role) throw new RuntimeException('MAIL_NOT_FOUND', 404);
 		// The mode of a personal mailbox counts only with its owner's release, and only its owner sees it.
-		if ($row['type'] === 'personal' && (!(int)$row['aireleased'] || $role !== 'owner')) $row['aimode'] = 'off';
+		if ($row['type'] === 'personal' && (!(int)$row['aireleased'] || $role !== 'owner')) [$row['aimode'], $row['autosuggest']] = ['off', 0];
 		return ['role' => $role, 'status' => self::status($row), 'manage' => $this->manages($row), 'reuse' => $this->manages($row) && Mail_Service_Account::reusable(
 			($source = $this->reuseSource($row)) ? Mail_Service_Account::smtp($this->db, $row, $source) : null, (string)$row['imaphost'], (int)$row['imapport'], (string)$row['imapsecurity'], (string)$row['imapuser'])] + $this->safe($row);
 	}
@@ -747,15 +747,17 @@ class Mail_Service_Mailbox
 	/**
 	 * AI setting of a mailbox for who decides about it (aiOwner()), otherwise null: the mode in effect (find()), whether
 	 * the tenant's access can be used now and why not (missing: never set up, off: switched off or its key removed,
-	 * stopped: stopped by the operator of the installation), and whether this user can change the access.
-	 * @return array{mode: string, personal: bool, available: bool, reason: ?string, setup: bool}|null
+	 * stopped: stopped by the operator of the installation), and whether this user can change the access; reply: replies
+	 * are prepared without a request here (reply()), company: the company allows that.
+	 * @return array{mode: string, personal: bool, available: bool, reason: ?string, setup: bool, reply: bool, company: bool}|null
 	 */
 	public function aiSetting(array $mailbox): ?array
 	{
 		if (!$this->aiOwner($mailbox)) return null;
 		$access = Mail_Service_Ai::access($this->db, $this->clientId);
 		$reason = $access['active'] ? null : ($access['source'] === null ? 'missing' : (Mail_Service_Ai::settings()['stop'] !== null && $access['enabled'] && $access['stored'] ? 'stopped' : 'off'));
-		return ['mode' => (string)$mailbox['aimode'], 'personal' => $mailbox['type'] === 'personal', 'available' => $reason === null, 'reason' => $reason, 'setup' => $this->admin && Admin_Service_Ai::current() !== null];
+		return ['mode' => (string)$mailbox['aimode'], 'personal' => $mailbox['type'] === 'personal', 'available' => $reason === null, 'reason' => $reason, 'setup' => $this->admin && Admin_Service_Ai::current() !== null,
+			'reply' => (bool)(int)$mailbox['autosuggest'], 'company' => $access['autosuggest']];
 	}
 
 	/**
@@ -790,13 +792,40 @@ class Mail_Service_Mailbox
 		});
 	}
 
+	/**
+	 * Replies prepared without a request in this mailbox (Mail_Service_Suggest::run(), prepare): on or off, decided by who
+	 * decides about its AI hints (aiOwner(): administrators for a shared, the owner alone for a personal mailbox), under
+	 * the lock of the mailbox. On only while its hints are on (and released) and the tenant's access is in use; it works
+	 * only while the company allows it too. Switching the hints off switches it off as well (discardAi()). Off ends the
+	 * prepared suggestions still waiting. Each effective change is logged (reply_on, reply_off).
+	 * @throws DomainException MAIL_AI_UNAVAILABLE
+	 */
+	public function reply(int $id, bool $on): void
+	{
+		$row = $this->row($id);
+		if ($row['type'] === 'shared') $this->sharedAdmin($id);
+		elseif (!$this->aiOwner($this->find($id) + $row)) throw new RuntimeException('MAIL_DENIED', 403);
+		$this->logged(function () use ($id, $on): void {
+			$this->db->fetchOne('SELECT id FROM mailbox WHERE clientid = ? AND id = ? FOR UPDATE', [$this->clientId, $id]);
+			$row = $this->db->fetchRow('SELECT b.aimode, b.autosuggest, ' . Mail_Service_Ai::released() . ' AS aireleased FROM mailbox b WHERE b.clientid = ? AND b.id = ? AND b.deleted = 0', [$this->clientId, $id]);
+			if (!$row) throw new RuntimeException('MAIL_NOT_FOUND', 404);
+			if ((bool)(int)$row['autosuggest'] === $on) return;
+			if ($on && (!(int)$row['aireleased'] || $row['aimode'] === 'off' || !Mail_Service_Ai::access($this->db, $this->clientId)['active'])) throw new DomainException('MAIL_AI_UNAVAILABLE');
+			$this->db->update('mailbox', ['autosuggest' => $on ? 1 : 0, 'modified' => gmdate('Y-m-d H:i:s'), 'modifiedby' => $this->userId], ['clientid = ?' => $this->clientId, 'id = ?' => $id]);
+			if (!$on) Mail_Service_Suggest::stop($this->db, $this->clientId, $id);
+			$this->log($id, $on ? 'reply_on' : 'reply_off');
+		});
+	}
+
 	// Drops the checks of a mailbox that its new mode no longer covers: all when off (also stopping its checks of existing
-	// messages and ending its queued reply suggestions), the automatic ones when on request.
+	// messages, ending its queued reply suggestions and switching off the preparation of replies), the automatic ones when
+	// on request.
 	private function discardAi(int $id, string $mode): void
 	{
 		if ($mode === 'auto') return;
 		$now = gmdate('Y-m-d H:i:s');
 		if ($mode === 'off') {
+			if ($this->db->update('mailbox', ['autosuggest' => 0], ['clientid = ?' => $this->clientId, 'id = ?' => $id, 'autosuggest = ?' => 1])) $this->log($id, 'reply_off');
 			$this->db->query("UPDATE mailaibulk SET state = 'stopped', finished = ?, finishedby = ? WHERE clientid = ? AND mailboxid = ? AND state = 'active'", [$now, $this->userId, $this->clientId, $id]);
 			Mail_Service_Ai::suggestions($this->db, $this->clientId, [$id], null);
 		}
@@ -821,7 +850,7 @@ class Mail_Service_Mailbox
 		// to another tenant shows no profile data from there.
 		return $this->db->fetchAll('SELECT l.action, l.created, l.userid, a.name AS actorname, m.name AS username FROM mailboxlog l'
 			. ' LEFT JOIN user a ON a.id = l.actor AND a.clientid = l.clientid LEFT JOIN user m ON m.id = l.userid AND m.clientid = l.clientid'
-			. ' WHERE l.clientid = ? AND l.mailboxid = ?' . ($row['type'] === 'personal' && $row['role'] !== 'owner' ? " AND l.action NOT LIKE 'ai\\_%'" : '') . ' ORDER BY l.id DESC LIMIT 100', [$this->clientId, $id]);
+			. ' WHERE l.clientid = ? AND l.mailboxid = ?' . ($row['type'] === 'personal' && $row['role'] !== 'owner' ? " AND l.action NOT LIKE 'ai\\_%' AND l.action NOT LIKE 'reply\\_%'" : '') . ' ORDER BY l.id DESC LIMIT 100', [$this->clientId, $id]);
 	}
 
 	private function log(int $mailboxId, string $action, ?int $userId = null): void

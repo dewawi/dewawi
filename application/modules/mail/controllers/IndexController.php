@@ -54,7 +54,7 @@ class Mail_IndexController extends Zend_Controller_Action
 			$tidy = $inbox ? $this->inbox()->tidy($mailboxId, $folder, $filter, $this->zone(), $filter['view'] === 'tidy' && $filter['group'] === '' ? Mail_Model_Inbox::TIDY_GROUPS : 0) : null;
 			$this->view->assign(['mailboxes' => $mailboxes, 'mailboxId' => $mailboxId, 'folder' => $folder, 'folders' => $folders, 'filter' => $filter, 'list' => $list, 'first' => $first,
 				'listRest' => $listFilter['rest'], 'tidyFirst' => $tidyFirst, 'tidyMove' => $tidyFirst ? $this->inbox()->moveOffer($mailboxId, $folder, ['view' => 'tidy', 'group' => '', 'rank' => ''] + $filter, $this->zone()) : null, 'zone' => $this->zone(),
-				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($rows), 'checks' => $this->inbox()->checks($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
+				'notice' => $this->notice(), 'write' => $this->writer(), 'hints' => $this->inbox()->hints($rows), 'checks' => $this->inbox()->checks($rows), 'prepared' => $this->inbox()->prepared($rows), 'ai' => $this->inbox()->aiShown($mailboxes),
 				'triage' => $inbox ? $this->inbox()->triage($mailboxId, $folder, $filter, $this->zone()) : null,
 				'tidy' => $tidy, 'groupMoves' => $tidy ? $this->inbox()->groupMoves($mailboxId, $folder, $tidy['groups'], $filter, $this->zone()) : [],
 				'groupKeeps' => $tidy ? $this->inbox()->groupKeeps($tidy['groups'], $filter, $this->zone()) : [], 'kept' => $this->kept(),

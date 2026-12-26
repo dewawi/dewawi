@@ -180,6 +180,14 @@ ersten Migration eröffnet.
 - Artikel › Liste: Neuer Filter „Bestand“ zeigt nur Artikel mit Lagerbestand. Zusammen mit dem Produktstatus listet er
   zum Beispiel die Restbestände auslaufender oder abgekündigter Artikel; die Sammelbearbeitung „alle Treffer“ folgt
   dem Filter.
+- Posteingang › Antworten automatisch vorbereiten: Ist es für das Unternehmen (Einstellungen › Künstliche
+  Intelligenz) und im Postfach eingeschaltet, beides standardmäßig aus, schreibt die KI den Antwortvorschlag ohne
+  Klick: gleich nachdem die KI-Prüfung eine nötige Antwort erkannt hat oder die Nachricht übernommen oder zugewiesen
+  wurde, und nur für die zuständige Person (wer sie übernommen hat oder wem sie zugewiesen ist; im persönlichen
+  Postfach der Inhaber). Liste und Nachricht zeigen *Antwort wird vorbereitet* und *Antwortvorschlag bereit*; der
+  Vorschlag ist beim Öffnen da und lässt sich bearbeiten und überarbeiten. Gesendet, erledigt oder in einen Entwurf
+  übernommen wird nichts; jeder Vorschlag zählt ins Tageslimit, höchstens einer je Nachricht und Stand
+  ([docs/mail-inbox.md](docs/mail-inbox.md)).
 
 ### Verbesserungen
 
@@ -211,6 +219,9 @@ ersten Migration eröffnet.
 - Posteingang › Antwort vorschlagen: Bereitet eine Kollegin oder ein Kollege schon eine Antwort auf dieselbe Nachricht
   vor oder hat schon einen Vorschlag, nennt der Abschnitt das mit Namen (*… bereitet gerade eine Antwort vor*). Einen
   eigenen Vorschlag gibt es dann nur nach *Trotzdem eigenen anfordern*; so wird nichts doppelt angefragt.
+- KI-Hintergrundprüfung: `application/cli/mail-ai.php --mode=run` schreibt automatisch vorbereitete Antworten nach den
+  angeforderten Vorschlägen und den Prüfungen neuer Nachrichten, vor den Prüfungen bestehender Nachrichten, im selben
+  Tageslimit und in denselben Aufrufen je Lauf; die Laufausgabe zählt sie unter `prepared`. <!-- betrieb -->
 - Datenbank-Export (SQL): Berechnete (erzeugte) Spalten stehen nicht mehr in den `INSERT`-Anweisungen. Die Datenbank
   berechnet sie beim Einspielen selbst; eine Datei mit Werten für sie ließe sich nicht einspielen. Der CSV-Export
   enthält sie weiter ([docs/export-database.md](docs/export-database.md)). <!-- betrieb -->
@@ -384,7 +395,7 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Zwölf Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Dreizehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -401,6 +412,7 @@ Zwölf Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migratio
 | 010 | neue Tabellen `productimportlog` und `productimportitem` (Protokoll bestätigter Produktdatenimporte: Zeitpunkt, Benutzer, Prüfsumme und Format der Datei, Bereiche, Anzahlen und betroffene Artikel, ohne Werte und Dateinamen) | keine; beide Tabellen sind leer |
 | 011 | `shop.feedcondition` (Zustand, den eine Website im Produkt-Feed für alle Produkte angibt: neu, generalüberholt oder gebraucht) | keine; die Spalte ist leer, der Feed nennt weiter keinen Zustand |
 | 012 | neue Tabelle `itemtext` (Produkttexte eines Artikels in einer weiteren Sprache: Shop-Titel, Kurzbeschreibung, Beschreibung, Meta-Titel und Meta-Beschreibung, für alle Websites dieser Sprache oder eine Website) | keine; die Tabelle ist leer, jede Website zeigt weiter die Texte aus dem Artikel |
+| 013 | `mailsuggest.origin` (warum ein Antwortvorschlag ohne Anforderung geschrieben wurde), `mailaiaccess.autosuggest` und `mailbox.autosuggest` (Schalter *Antworten automatisch vorbereiten* für Unternehmen und Postfach) | keine; beide Schalter sind aus, vorhandene Vorschläge gelten als angefordert |
 
 - Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
@@ -429,6 +441,8 @@ Zwölf Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migratio
   Update-Seite.
 - Upgrade 012: Der Schritt legt nur die leere Tabelle `itemtext` an und läuft in der Regel über die Update-Seite,
   ohne Tabellenumbau.
+- Upgrade 013: Der Schritt hängt drei Spalten ohne Index an `mailsuggest`, `mailaiaccess` und `mailbox` an und läuft
+  in der Regel über die Update-Seite. Danach ist *Antworten automatisch vorbereiten* überall aus.
 
 ## 1.3.0 – 25.12.2026
 

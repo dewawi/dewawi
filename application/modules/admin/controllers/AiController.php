@@ -7,7 +7,7 @@
  */
 class Admin_AiController extends DEEC_Controller_AdminAction
 {
-	private const ACTIONS = ['index' => ['GET', 'HEAD'], 'save' => ['POST'], 'remove' => ['POST'], 'test' => ['POST'], 'guideline' => ['POST'], 'sources' => ['POST']];
+	private const ACTIONS = ['index' => ['GET', 'HEAD'], 'save' => ['POST'], 'remove' => ['POST'], 'test' => ['POST'], 'guideline' => ['POST'], 'sources' => ['POST'], 'autosuggest' => ['POST']];
 	private Admin_Service_Ai $ai;
 
 	public function init()
@@ -70,6 +70,13 @@ class Admin_AiController extends DEEC_Controller_AdminAction
 			$changed = $this->ai->saveSources($this->revision(), $this->getRequest()->getPost('attachments') === '1');
 			return ['type' => $changed ? 'success' : 'info', 'message' => $changed ? 'ADMIN_AI_SOURCES_SAVED' : 'ADMIN_AI_SOURCES_UNCHANGED'];
 		}, null);
+	}
+
+	// Replies prepared without a request (Admin_Service_Ai::saveAutosuggest()): on or off for the company.
+	public function autosuggestAction()
+	{
+		$on = $this->getRequest()->getPost('autosuggest') === '1';
+		$this->apply(fn() => $this->ai->saveAutosuggest($this->revision(), $on), $on ? 'ADMIN_AI_AUTOSUGGEST_SAVED_ON' : 'ADMIN_AI_AUTOSUGGEST_SAVED_OFF');
 	}
 
 	private function revision(): int

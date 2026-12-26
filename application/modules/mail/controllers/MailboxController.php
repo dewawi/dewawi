@@ -268,6 +268,19 @@ class Mail_MailboxController extends Zend_Controller_Action
 		catch (Exception $exception) { $this->failure($exception); }
 	}
 
+	// Replies prepared without a request (Mail_Service_Mailbox::reply()): who decides about the AI hints switches it on (reply=1) or off.
+	public function replyAction()
+	{
+		try {
+			$this->post();
+			$id = $this->id();
+			$on = $this->getRequest()->getPost('reply') === '1';
+			$this->service()->reply($id, $on);
+			$this->back($id, $on ? 'reply_on' : 'reply_off');
+		} catch (DomainException $exception) { $this->back($id, 'reply_unavailable'); }
+		catch (Exception $exception) { $this->failure($exception); }
+	}
+
 	private function worker(): array
 	{
 		return (new Mail_Model_Worker(Mail_Model_Database::adapter()))->banner($this->mailboxes && $this->mailboxes->admin());
@@ -277,7 +290,7 @@ class Mail_MailboxController extends Zend_Controller_Action
 	{
 		$notice = (string)$this->_getParam('notice', '');
 		return in_array($notice, ['connected', 'saved', 'requested', 'paused', 'resumed', 'confirmed', 'password', 'removed', 'confirm', 'members', 'member', 'self', 'folder_on', 'folder_off', 'sender', 'sender_failed', 'sentcopy_on', 'sentcopy_off',
-			'ai_off', 'ai_manual', 'ai_auto', 'ai_confirm', 'ai_unavailable'], true) ? $notice : null;
+			'ai_off', 'ai_manual', 'ai_auto', 'ai_confirm', 'ai_unavailable', 'reply_on', 'reply_off', 'reply_unavailable'], true) ? $notice : null;
 	}
 
 	private function zone(): DateTimeZone

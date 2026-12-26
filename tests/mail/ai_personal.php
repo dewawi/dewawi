@@ -89,7 +89,7 @@ $utc = new DateTimeZone('UTC');
 
 // --- Off by default; only the owner of a personal mailbox with a mail account decides ---
 $setting = $service(1801)->aiSetting($service(1801)->find($own));
-check($setting === ['mode' => 'off', 'personal' => true, 'available' => true, 'reason' => null, 'setup' => false] && $mode($own) === 'off', 'New personal mailbox: off, offered to its owner: ' . json_encode($setting));
+check($setting === ['mode' => 'off', 'personal' => true, 'available' => true, 'reason' => null, 'setup' => false, 'reply' => false, 'company' => false] && $mode($own) === 'off', 'New personal mailbox: off, offered to its owner: ' . json_encode($setting));
 check($service(1803)->find($own)['role'] === 'admin' && $service(1803)->aiSetting($service(1803)->find($own)) === null && $service(1802)->aiSetting($service(1802)->find($other)) !== null,
 	'Administrators see no AI setting of somebody else\'s personal mailbox; each owner sees the own one');
 check(fails(fn() => $service(1802)->find($own)) === 'MAIL_NOT_FOUND/404' && $service(1801)->aiSetting($service(1801)->find($sender)) === null

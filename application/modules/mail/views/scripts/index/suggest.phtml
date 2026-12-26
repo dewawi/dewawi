@@ -17,7 +17,9 @@ $formatter = new IntlDateFormatter((string)Zend_Registry::get('Zend_Locale'), In
 $context = '';
 foreach ($this->context as $name => $value) $context .= '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">';
 $action = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => 'suggest'], 'default', true));
-$pending = $row && in_array($row['state'], ['queued', 'running'], true);
+// A reply prepared without a request (Mail_Service_Suggest::run(), prepare) is shown as being prepared until it is written.
+$preparing = $suggest['preparing'];
+$pending = $row && in_array($row['state'], ['queued', 'running'], true) || $preparing;
 $basis = $suggest['basis'] && !$pending;
 // A valid version to show (also while a revision of it is written and after a failed one) and whether it can be revised.
 $shownText = $suggest['text'] && !$basis;
@@ -84,7 +86,10 @@ $url = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => '
 <section class="dw-mail-reply-suggest" id="mail-reply-suggest" aria-labelledby="mail-reply-suggest-title" data-mail-reply-suggest-url="<?php echo $url; ?>" data-mail-reply-suggest-lost="<?php echo $e($this->translate('MAIL_SUGGEST_LOST')); ?>" data-mail-reply-suggest-gone="<?php echo $e($this->translate('MAIL_SUGGEST_GONE')); ?>"<?php if ($pending): ?> data-mail-reply-suggest-poll aria-busy="true"<?php endif; ?>>
 	<h3 id="mail-reply-suggest-title"><?php echo $e($this->translate('MAIL_SUGGEST')); ?></h3>
 	<?php if ($this->sectionNotice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->sectionNotice, ['suggest_key', 'suggest_instruction', 'suggest_updated', 'suggest_change', 'suggest_full', 'suggest_basis'], true) ? 'warning' : 'info'; ?>" role="status" data-mail-reply-suggest-notice="<?php echo $e($this->sectionNotice); ?>"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->sectionNotice))); ?></p><?php endif; ?>
-	<?php if ($pending): ?>
+	<?php if ($preparing): ?>
+	<p role="status" data-mail-reply-suggest-state="preparing"><?php echo $e($this->translate('MAIL_SUGGEST_PREPARING')); ?>
+		<?php if ($suggest['delay']): ?><span class="dw-mail-muted" data-mail-reply-suggest-delay="<?php echo $e($suggest['delay']); ?>"><?php echo $e($this->translate('MAIL_SUGGEST_DELAY_' . strtoupper($suggest['delay']))); ?></span><?php endif; ?></p>
+	<?php elseif ($pending): ?>
 	<p role="status" data-mail-reply-suggest-state="<?php echo $e($row['state']); ?>"<?php if ($suggest['revising']): ?> data-mail-reply-suggest-revising<?php endif; ?>><?php echo $e($suggest['revising'] ? sprintf($this->translate($row['state'] === 'running' ? 'MAIL_SUGGEST_REVISING' : 'MAIL_SUGGEST_REVISE_QUEUED'), $row['instruction'])
 		: sprintf($this->translate($row['state'] === 'running' ? 'MAIL_SUGGEST_RUNNING' : ($suggest['delay'] ? 'MAIL_SUGGEST_QUEUED' : 'MAIL_SUGGEST_PENDING')), $this->translate('MAIL_SUGGEST_TONE_' . strtoupper($row['tone'])))); ?>
 		<?php if ($suggest['delay']): ?><span class="dw-mail-muted" data-mail-reply-suggest-delay="<?php echo $e($suggest['delay']); ?>"><?php echo $e($this->translate('MAIL_SUGGEST_DELAY_' . strtoupper($suggest['delay']))); ?></span><?php endif; ?>
@@ -96,10 +101,11 @@ $url = $e($this->url(['module' => 'mail', 'controller' => 'index', 'action' => '
 	<p class="dw-alert dw-alert--warning" role="status" data-mail-reply-suggest-failed="<?php echo $e((string)$row['error']); ?>"<?php if ($shownText): ?> data-mail-reply-suggest-revise-failed<?php endif; ?>><?php
 		if ($shownText) echo $e(sprintf($this->translate('MAIL_SUGGEST_REVISE_FAILED'), (string)$suggest['change'])) . ' '; ?><?php echo $e($this->translate($reason)); ?><?php if ($cause): ?> <?php echo $e($this->translate($cause)); ?><?php endif; ?><?php
 		if ($shownText): ?> <?php echo $e($this->translate('MAIL_SUGGEST_REVISE_KEPT')); ?><?php endif; ?></p>
-	<?php elseif ($row && $row['state'] === 'discarded'): ?>
+	<?php elseif ($row && $row['state'] === 'discarded' && $row['origin'] === null): ?>
 	<p class="dw-mail-muted"><?php echo $e($this->translate('MAIL_SUGGEST_DISCARDED')); ?></p>
 	<?php endif; ?>
 	<?php if ($shownText): ?>
+	<?php if ($row['origin'] !== null): ?><p class="dw-mail-muted" data-mail-reply-suggest-origin="<?php echo $e($row['origin']); ?>"><?php echo $e($this->translate('MAIL_SUGGEST_PREPARED_' . strtoupper($row['origin']))); ?></p><?php endif; ?>
 	<div class="dw-mail-reply-suggest__text<?php echo $pending ? ' dw-mail-reply-suggest__text--revising' : ''; ?>" data-mail-reply-suggest><?php echo nl2br($e($row['text']), false); ?></div>
 	<?php // Figures of the version before that the revision left out or added: a revision changes wording, not facts. ?>
 	<?php if (!$pending && ($suggest['changed']['lost'] || $suggest['changed']['added'])): ?><p class="dw-alert dw-alert--warning" data-mail-reply-suggest-changed><strong><?php echo $e($this->translate('MAIL_SUGGEST_CHANGED')); ?></strong>

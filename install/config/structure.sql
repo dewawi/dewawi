@@ -3907,6 +3907,7 @@ CREATE TABLE `mailbox` (
   `aimode` varchar(8) CHARACTER SET ascii NOT NULL DEFAULT 'off',
   `modified` datetime DEFAULT NULL,
   `modifiedby` int(11) NOT NULL DEFAULT 0,
+  `autosuggest` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `client_id` (`clientid`, `id`),
   UNIQUE KEY `client_address` (`clientid`, `address`),
@@ -4324,6 +4325,7 @@ CREATE TABLE `mailaiaccess` (
   `created` datetime NOT NULL,
   `modified` datetime NOT NULL,
   `modifiedby` int(11) NOT NULL,
+  `autosuggest` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`clientid`),
   CONSTRAINT `mailaiaccess_client` FOREIGN KEY (`clientid`) REFERENCES `client` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -4636,6 +4638,7 @@ CREATE TABLE `mailsuggest` (
   `finished` datetime DEFAULT NULL,
   `notes` text DEFAULT NULL,
   `previous` text DEFAULT NULL,
+  `origin` varchar(16) CHARACTER SET ascii DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `message_user` (`clientid`, `mailmessageid`, `userid`),
   KEY `due` (`state`, `clientid`, `requested`),

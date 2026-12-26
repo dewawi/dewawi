@@ -180,6 +180,22 @@ final class Admin_Service_Ai
 		return $result;
 	}
 
+	/**
+	 * Switches the preparation of replies without a request (Mail_Service_Suggest::run(), prepare) on or off for the
+	 * company; it works only in the mailboxes that switch it on too. On only while the access is active (and it behaves
+	 * as off while the access is not); off ends the prepared suggestions still waiting. Logged like every change.
+	 * @throws DomainException ADMIN_AI_AUTOSUGGEST_UNAVAILABLE, ADMIN_AI_STALE
+	 */
+	public function saveAutosuggest(int $revision, bool $on): void
+	{
+		$this->change($revision, function (?array $row) use ($on): array {
+			if ((bool)($row['autosuggest'] ?? false) === $on) return [[], []];
+			if ($on && !Mail_Service_Ai::access($this->db, $this->clientId)['active']) throw new DomainException('ADMIN_AI_AUTOSUGGEST_UNAVAILABLE');
+			if (!$on) Mail_Service_Suggest::stop($this->db, $this->clientId);
+			return [['autosuggest' => $on ? 1 : 0], [$on ? 'autosuggest_on' : 'autosuggest_off']];
+		});
+	}
+
 	/** Releases checked attachment text for reply suggestions or ends the release (Mail_Service_AttachmentText::release()). */
 	public function saveSources(int $revision, bool $attachments): bool
 	{
@@ -200,7 +216,7 @@ final class Admin_Service_Ai
 	{
 		$this->db->beginTransaction();
 		try {
-			$row = $this->db->fetchRow('SELECT enabled, dailylimit, credential, revision FROM mailaiaccess WHERE clientid = ? FOR UPDATE', [$this->clientId]) ?: null;
+			$row = $this->db->fetchRow('SELECT enabled, dailylimit, credential, revision, autosuggest FROM mailaiaccess WHERE clientid = ? FOR UPDATE', [$this->clientId]) ?: null;
 			if ((int)($row['revision'] ?? 0) !== $revision) throw new DomainException('ADMIN_AI_STALE');
 			[$values, $actions] = $change($row);
 			if ($actions) {

@@ -186,6 +186,19 @@ $test = $s['test']['testresult'] ?? null;
 			<a href="<?php echo $e($this->url(['module' => 'admin', 'controller' => 'knowledge', 'action' => 'index'], null, true)); ?>"><?php echo $e($t('ADMIN_AI_KNOWLEDGE_LINK')); ?></a></p>
 	</section>
 
+	<?php // Replies prepared without a request (Mail_Service_Suggest): off by default, and only where a mailbox switches it on too. ?>
+	<?php if ($s['access']['source'] !== null): ?>
+	<section aria-labelledby="dw-ai-autosuggest-title" data-ai-autosuggest="<?php echo $s['access']['autosuggest'] ? 'on' : 'off'; ?>">
+		<h3 id="dw-ai-autosuggest-title"><?php echo $e($t('ADMIN_AI_AUTOSUGGEST')); ?></h3>
+		<form class="dw-ai-access__form" method="post" action="<?php echo $e($url('autosuggest')); ?>" data-autosave="false">
+			<input type="hidden" name="revision" value="<?php echo $revision; ?>">
+			<label class="dw-ai-access__check"><input type="checkbox" name="autosuggest" value="1"<?php echo $s['access']['autosuggest'] ? ' checked' : ''; ?> aria-describedby="dw-ai-autosuggest-help"> <?php echo $e($t('ADMIN_AI_AUTOSUGGEST_LABEL')); ?></label>
+			<p class="dw-field__description" id="dw-ai-autosuggest-help"><?php echo $e($t($s['access']['autosuggest'] && !$s['access']['active'] ? 'ADMIN_AI_AUTOSUGGEST_INACTIVE' : 'ADMIN_AI_AUTOSUGGEST_HELP')); ?></p>
+			<button type="submit" class="dw-btn"><?php echo $e($t('ADMIN_AI_AUTOSUGGEST_SAVE')); ?></button>
+		</form>
+	</section>
+	<?php endif; ?>
+
 	<?php if ($stored): ?>
 	<details class="dw-ai-access__more">
 		<summary><?php echo $e($t('ADMIN_AI_REMOVE')); ?></summary>

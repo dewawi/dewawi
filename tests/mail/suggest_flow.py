@@ -4,6 +4,8 @@ it with a stand-in model, the text is shown only to its user, escaped, and taken
 editor; a second click, an old form or a second window starts no further call and puts nothing in twice; with a reply and
 a reply-to-all draft open the user chooses (recipients shown); changed guidelines or a withdrawn send right hide it;
 a colleague who may send is told by name of a suggestion on the same basis and asks for an own one only explicitly;
+replies prepared without a request once the company and the mailbox switch it on (only their administrators, by POST with
+token; other forms never switch it), shown as being prepared on the page and in the list, ready on opening;
 nothing is sent. Refused: GET, no token, readers, other tenants, unknown operations; guidelines only by administrators, a
 stale form changes nothing. No model is called and nothing reaches a network."""
 from pathlib import Path
@@ -351,6 +353,56 @@ for locale in ['de_DE', 'en_US']:
 reader.post('/mail/index/suggest', dict(plain, tone='standard', anyway='1'))
 check(mine() == 1, 'Asked for an own one all the same: requested')
 php(f"$db->query('DELETE FROM mailsuggest WHERE mailmessageid = {MESSAGE} AND userid = 3412'); $db->update('mailboxuser', ['canwork' => 0, 'cansend' => 0], ['mailboxid = ?' => {BOX}, 'userid = ?' => 3412]); echo 'null';")
+# --- Replies prepared without a request: the company's and the mailbox's switch, "wird vorbereitet", ready on opening --------
+setting = lambda: php(f"echo json_encode([(int)$db->fetchOne('SELECT autosuggest FROM mailaiaccess WHERE clientid = 1'), (int)$db->fetchOne('SELECT autosuggest FROM mailbox WHERE id = {BOX}')]);")
+revision = lambda: php("echo json_encode((int)$db->fetchOne('SELECT revision FROM mailaiaccess WHERE clientid = 1'));")
+php(f"$db->query('DELETE FROM mailsuggest WHERE mailmessageid = {MESSAGE}'); $db->query('DELETE FROM maildraft WHERE sourceid = {MESSAGE}'); $db->query('DELETE FROM mailguideline'); echo 'null';")
+got = [admin.get('/admin/ai/autosuggest')[0], admin.get(f'/mail/mailbox/reply?id={BOX}&reply=1')[0]]
+check(got[0] == 405 and got[1] in (404, 405) and setting() == [0, 0], f'Switches: GET refused, both off by default {got} {setting()}')
+refused = [admin.post('/admin/ai/autosuggest', {'revision': revision(), 'autosuggest': 1}, token=False)[0], editor.post('/admin/ai/autosuggest', {'revision': revision(), 'autosuggest': 1})[0],
+           foreign.post('/admin/ai/autosuggest', {'revision': revision(), 'autosuggest': 1})[0], admin.post('/mail/mailbox/reply', {'id': BOX, 'reply': 1}, token=False)[0],
+           editor.post('/mail/mailbox/reply', {'id': BOX, 'reply': 1})[0], foreign.post('/mail/mailbox/reply', {'id': BOX, 'reply': 1})[0]]
+check(all(code in (403, 404) for code in refused) and setting() == [0, 0], f'No token, no administrator, another tenant: nothing switched {refused}')
+# Other forms of the page never switch it, whatever they send.
+admin.post('/mail/mailbox/ai', {'id': BOX, 'aimode': 'manual', 'confirm': 1, 'autosuggest': 1, 'reply': 1})
+admin.post('/admin/ai/save', {'revision': revision(), 'enabled': 1, 'limit': 50, 'key': '', 'autosuggest': 1})
+admin.post('/admin/ai/sources', {'revision': revision(), 'attachments': 0, 'autosuggest': 1})
+check(setting() == [0, 0], 'Other forms of the AI and mailbox pages switch nothing')
+answer = admin.post('/mail/mailbox/reply', {'id': BOX, 'reply': 1})
+view = admin.get(location(answer))[1] if location(answer) else ''
+check(answer[0] == 302 and setting() == [0, 1] and 'Antworten werden in diesem Postfach automatisch vorbereitet.' in view and 'data-mail-reply-setting' in view
+      and 'Es wirkt erst, wenn die Administration es für das Unternehmen erlaubt.' in view, 'Mailbox switched on by its administrator; told that the company must allow it')
+check(admin.post('/admin/ai/autosuggest', {'revision': revision(), 'autosuggest': 1})[0] == 302 and setting() == [1, 1], 'Company switched on')
+admin_page = admin.get('/admin/ai/index')[1]
+check('Antworten werden in den Postfächern vorbereitet, die es einschalten.' in admin_page and 'data-ai-autosuggest' in admin_page and 'Antworten automatisch vorbereiten eingeschaltet' in admin_page,
+      'The company page names it and logs it')
+check('Es wirkt erst, wenn' not in admin.get(f'/mail/mailbox/view/id/{BOX}')[1], 'The mailbox no longer warns once the company allows it')
+# Taken by the editor after a check that reads a reply is needed: shown as being prepared, then ready on opening.
+php(f"$now = gmdate('Y-m-d H:i:s'); $db->update('mailai', ['checked' => $now, 'reply' => 'ja', 'category' => 'Service'], ['mailmessageid = ?' => {MESSAGE}]);"
+    f" $db->update('mailmessage', ['workstate' => 'progress', 'workuserid' => 3411, 'workby' => 3411, 'workchanged' => $now], ['id = ?' => {MESSAGE}]); echo 'null';")
+body = section(page(editor))
+listing = editor.get(f'/mail/index?mailbox={BOX}')[1]
+check('data-mail-reply-suggest-state="preparing"' in body and 'Antwort wird vorbereitet' in body and 'name="tone"' not in body and 'data-mail-reply-prepared="preparing"' in listing
+      and 'Antwort wird vorbereitet' in listing and 'data-mail-reply-prepared' not in reader.get(f'/mail/index?mailbox={BOX}')[1], 'Being prepared: on the page and in the list, for its user only')
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        framed(f'suggest-preparing-{locale[:2]}', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}', width, '#mail-reply-suggest')
+        framed(f'suggest-preparing-list-{locale[:2]}', f'/mail/index?mailbox={BOX}&actor=3411&tenant=1&locale={locale}', width, '[data-mail-reply-prepared]')
+        framed(f'suggest-reply-setting-{locale[:2]}', f'/mail/mailbox/view/id/{BOX}?actor=4&tenant=1&locale={locale}&notice=reply_on', width, '[data-mail-reply-setting]', True)
+        framed(f'suggest-autosuggest-{locale[:2]}', f'/admin/ai/index?actor=4&tenant=1&locale={locale}', width, '[data-ai-autosuggest]')
+run = php(worker.replace("echo json_encode(['result' => $result['suggested']", "echo json_encode(['result' => $result['prepared']"))
+prepared = php(f"echo json_encode($db->fetchRow('SELECT state, origin, tone, draftid FROM mailsuggest WHERE mailmessageid = {MESSAGE} AND userid = 3411') ?: null);")
+check(run['result']['calls'] == 1 and run['result']['done'] == 1 and prepared == {'state': 'done', 'origin': 'review', 'tone': 'standard', 'draftid': None} and count('mailsend') == SENDS,
+      f'Prepared by the worker right after the check, nothing sent: {run["result"]} {prepared}')
+body = section(page(editor))
+listing = editor.get(f'/mail/index?mailbox={BOX}')[1]
+check('vielen Dank für Ihre Anfrage' in body and 'Automatisch nach der KI-Prüfung vorbereitet.' in body and 'In Antwortentwurf übernehmen' in body and 'data-mail-reply-prepared="ready"' in listing
+      and 'Antwortvorschlag bereit' in listing and 'vielen Dank für Ihre Anfrage' not in page(reader), 'Ready on opening, marked as prepared, editable; ready in the list')
+for locale in ['de_DE', 'en_US']:
+    for width in [1280, 390]:
+        framed(f'suggest-prepared-{locale[:2]}', f'/mail/index/message/id/{MESSAGE}?actor=3411&tenant=1&locale={locale}', width, '#mail-reply-suggest')
+check(admin.post('/admin/ai/autosuggest', {'revision': revision(), 'autosuggest': 0})[0] == 302 and admin.post('/mail/mailbox/reply', {'id': BOX, 'reply': 0})[0] == 302 and setting() == [0, 0]
+      and php(f"echo json_encode($db->fetchOne('SELECT state FROM mailsuggest WHERE mailmessageid = {MESSAGE}'));") == 'done', 'Switched off again; the written suggestion stays')
 php(f"$db->query('DELETE FROM mailsuggest WHERE mailmessageid = {MESSAGE}'); $db->query('DELETE FROM maildraft WHERE sourceid = {MESSAGE}'); $db->query('DELETE FROM mailguideline'); $db->query('DELETE FROM mailai WHERE mailmessageid = " + str(MESSAGE) + "');"
     " $db->update('mailbox', ['aimode' => 'off'], ['id = ?' => " + str(BOX) + "]); $db->query('DELETE FROM mailaiaccess WHERE clientid = 1'); echo 'null';")
 print(f'PASS: {checks} reply suggestion HTTP, CSRF, rights and browser checks; screenshots in {shots}')

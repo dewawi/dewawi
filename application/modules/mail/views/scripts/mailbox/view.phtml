@@ -24,7 +24,7 @@ $blocked = $imap && (int)$box['syncenabled'] && (int)$box['syncblocked'];
 		<a class="dw-btn dw-btn--ghost" href="<?php echo $e($url(['action' => 'index'])); ?>"><?php echo $e($this->translate('MAIL_MAILBOXES')); ?></a>
 	</div>
 </div>
-<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['password', 'confirm', 'member', 'self', 'sender_failed', 'ai_confirm', 'ai_unavailable'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?><?php if ($this->notice === 'sender_failed' && $this->reason): ?> <?php echo $e($this->translate($this->reason)); ?><?php endif; ?></p><?php endif; ?>
+<?php if ($this->notice): ?><p class="dw-alert dw-alert--<?php echo in_array($this->notice, ['password', 'confirm', 'member', 'self', 'sender_failed', 'ai_confirm', 'ai_unavailable', 'reply_unavailable'], true) ? 'warning' : 'success'; ?>" role="status"><?php echo $e($this->translate('MAIL_NOTICE_' . strtoupper($this->notice))); ?><?php if ($this->notice === 'sender_failed' && $this->reason): ?> <?php echo $e($this->translate($this->reason)); ?><?php endif; ?></p><?php endif; ?>
 <?php if ($imap) echo $this->partial('mailbox/_worker.phtml', ['worker' => $this->worker]); ?>
 
 <section class="dw-mail-section">
@@ -109,7 +109,7 @@ $ai = $this->ai;
 if ($ai && ($ai['available'] || $ai['mode'] !== 'off' || $ai['reason'] !== 'missing' || $ai['setup'])):
 	$scope = $ai['personal'] ? '_PERSONAL' : '';
 ?>
-<details class="dw-mail-details" id="mail-ai"<?php echo str_starts_with((string)$this->notice, 'ai_') || !$ai['available'] && $ai['mode'] !== 'off' ? ' open' : ''; ?>>
+<details class="dw-mail-details" id="mail-ai"<?php echo str_starts_with((string)$this->notice, 'ai_') || str_starts_with((string)$this->notice, 'reply_') || !$ai['available'] && $ai['mode'] !== 'off' ? ' open' : ''; ?>>
 	<summary><?php echo $e($this->translate('MAIL_AI_SETTING')); ?> <span class="dw-mail-muted dw-mail-inline-text"><?php echo $e($this->translate($ai['available'] || $ai['mode'] === 'off' ? 'MAIL_AI_MODE_' . strtoupper($ai['mode']) : 'MAIL_AI_UNAVAILABLE')); ?></span></summary>
 	<?php if ($ai['available']): ?>
 	<p class="dw-field__description"><?php echo $e($this->translate('MAIL_AI_SETTING_HELP' . $scope)); ?></p>
@@ -127,6 +127,14 @@ if ($ai && ($ai['available'] || $ai['mode'] !== 'off' || $ai['reason'] !== 'miss
 		<?php endif; ?>
 		<button type="submit" class="dw-btn"><?php echo $e($this->translate('MAIL_AI_SAVE')); ?></button>
 	</form>
+	<?php // Replies prepared without a request (Mail_Service_Mailbox::reply()): while the hints are on, off by default. ?>
+	<?php if ($ai['mode'] !== 'off'): ?>
+	<form class="dw-mail-form" method="post" action="<?php echo $e($url(['action' => 'reply', 'id' => (int)$box['id']])); ?>" data-mail-reply-setting="<?php echo $ai['reply'] ? 'on' : 'off'; ?>">
+		<label class="dw-mail-check"><input type="checkbox" name="reply" value="1"<?php echo $ai['reply'] ? ' checked' : ''; ?> aria-describedby="mail-reply-setting-help"> <?php echo $e($this->translate('MAIL_REPLY_SETTING')); ?></label>
+		<p class="dw-field__description" id="mail-reply-setting-help"><?php echo $e($this->translate('MAIL_REPLY_SETTING_HELP' . $scope)); ?><?php if (!$ai['company']): ?> <?php echo $e($this->translate('MAIL_REPLY_SETTING_COMPANY')); ?><?php endif; ?></p>
+		<button type="submit" class="dw-btn"><?php echo $e($this->translate('MAIL_AI_SAVE')); ?></button>
+	</form>
+	<?php endif; ?>
 	<?php else: ?>
 	<p class="dw-field__description" id="mail-ai-setup"><?php echo $e($this->translate('MAIL_AI_UNAVAILABLE_' . strtoupper($ai['reason']))); ?>
 		<?php if ($ai['setup']): ?><a href="<?php echo $e($this->url(['module' => 'admin', 'controller' => 'ai', 'action' => 'index'], null, true)); ?>"><?php echo $e($this->translate('MAIL_AI_SETUP_LINK')); ?></a>

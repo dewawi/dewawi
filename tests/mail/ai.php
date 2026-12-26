@@ -171,7 +171,7 @@ $db->query('DELETE FROM mailaiaccess WHERE clientid = 1');
 $settings("[ai]\nenabled = 1\nclients[] = 1\nclients[] = 2\ncalls_per_run = 5\ncalls_per_day = 50\n");
 putenv('DEWAWI_MAIL_AI_KEY_FILE=' . BASE_PATH . '/configs/mail-ai.key');
 $off7 = $import($info, 'Alte Betreiberfreigabe');
-check(Mail_Service_Ai::access($db, 1) === ['source' => null, 'enabled' => false, 'stored' => false, 'daily' => 50, 'revision' => null, 'keyid' => null, 'changed' => null, 'active' => false]
+check(Mail_Service_Ai::access($db, 1) === ['source' => null, 'enabled' => false, 'stored' => false, 'daily' => 50, 'revision' => null, 'keyid' => null, 'changed' => null, 'autosuggest' => false, 'active' => false]
 	&& array_keys(Mail_Service_Ai::settings()) === ['stop', 'run'] && !Mail_Service_Ai::enabled(1), 'An operator release of earlier versions in mail.ini gives no access');
 putenv('DEWAWI_MAIL_AI_KEY_FILE');
 $release();
@@ -494,7 +494,7 @@ $db->update('user', ['activated' => 1], ['id = ?' => 1555]);
 Zend_Auth::getInstance()->getStorage()->write((object)['id' => 1558, 'clientid' => 1]);
 check(Admin_Service_Ai::current() === null, 'Identity and user must match');
 // Off by default: no own entry, no earlier release.
-check($access(2) === ['source' => null, 'enabled' => false, 'stored' => false, 'daily' => 50, 'revision' => null, 'keyid' => null, 'changed' => null, 'active' => false] && $access(1)['source'] === null && !$access(1)['active'], 'Without an own entry no tenant has an access');
+check($access(2) === ['source' => null, 'enabled' => false, 'stored' => false, 'daily' => 50, 'revision' => null, 'keyid' => null, 'changed' => null, 'autosuggest' => false, 'active' => false] && $access(1)['source'] === null && !$access(1)['active'], 'Without an own entry no tenant has an access');
 // Refused inputs change nothing.
 foreach (['limit 0' => [0, $keyB, true, '0', 'ADMIN_AI_LIMIT_INVALID'], 'limit 5001' => [0, $keyB, true, '5001', 'ADMIN_AI_LIMIT_INVALID'], 'limit text' => [0, $keyB, true, '12abc', 'ADMIN_AI_LIMIT_INVALID'],
 	'bad key' => [0, "bad key\n", true, '3', 'ADMIN_AI_KEY_INVALID'], 'short key' => [0, 'abc', true, '3', 'ADMIN_AI_KEY_INVALID'], 'no key' => [0, '', true, '3', 'ADMIN_AI_KEY_REQUIRED'],

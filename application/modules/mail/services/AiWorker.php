@@ -46,7 +46,8 @@ final class Mail_Service_AiWorker
 	 *        provider, or null when its key cannot be opened now
 	 * @return array{calls: int, done: int, failed: int, manual: int, discarded: int, waiting: int, queued: int, limited: int, stopped: ?string, blocked: array<string, string>, suggested: array}
 	 *         stopped: 'disabled' while the operator stops every analysis; blocked: tenant id => reason; suggested: the
-	 *         reply suggestions written first, within the same calls per run (Mail_Service_Suggest::run())
+	 *         reply suggestions written first, within the same calls per run (Mail_Service_Suggest::run()); prepared: those
+	 *         prepared without a request after the checks of new messages, before those of existing ones
 	 */
 	public function run(callable $providers): array
 	{
@@ -65,26 +66,34 @@ final class Mail_Service_AiWorker
 		// what the checks leave of the run goes to further suggestions below.
 		$result['suggested'] = $result['stopped'] === null ? Mail_Service_Suggest::run($this->db, $open, intdiv($settings['run'] + 1, 2), $result['blocked']) : null;
 		$result['calls'] = (int)($result['suggested']['calls'] ?? 0);
-		while ($result['stopped'] === null && $result['calls'] < $settings['run'] && ($next = $this->next($calls, $full, $bulk, $result['blocked']))) {
-			[$job, $access] = $next;
-			$client = (int)$job['clientid'];
-			$provider = $open($client, $access);
-			if (!$provider instanceof DEEC_Ai_Provider) {
-				$result['blocked'][$client] = 'key';
-				continue;
+		// Checks of new messages ($stock false), then of existing and ticked ones.
+		$check = function (bool $stock) use (&$result, &$calls, &$full, &$bulk, &$changes, $open, $settings): void {
+			while ($result['stopped'] === null && $result['calls'] < $settings['run'] && ($next = $this->next($calls, $full, $bulk, $result['blocked'], $stock))) {
+				[$job, $access] = $next;
+				$client = (int)$job['clientid'];
+				$provider = $open($client, $access);
+				if (!$provider instanceof DEEC_Ai_Provider) {
+					$result['blocked'][$client] = 'key';
+					continue;
+				}
+				try { $outcome = $this->process($job, $access, $provider, $called, $error); }
+				catch (Throwable $fault) { $outcome = $this->internal($job, $fault, (bool)$called); }
+				if ($outcome === 'limit') $full[] = $client;
+				if ($outcome === 'bulk') $bulk[] = $client;
+				if ($outcome === 'changed' && ($changes[$client] = ($changes[$client] ?? 0) + 1) >= self::CHANGES) $full[] = $client;
+				if ($called) {
+					$result['calls']++;
+					$calls[$client] = ($calls[$client] ?? 0) + 1;
+				}
+				if (in_array($outcome, ['done', 'failed', 'manual', 'discarded'], true)) $result[$outcome]++;
+				if ($error !== null) $result['blocked'][$client] = $error;
 			}
-			try { $outcome = $this->process($job, $access, $provider, $called, $error); }
-			catch (Throwable $fault) { $outcome = $this->internal($job, $fault, (bool)$called); }
-			if ($outcome === 'limit') $full[] = $client;
-			if ($outcome === 'bulk') $bulk[] = $client;
-			if ($outcome === 'changed' && ($changes[$client] = ($changes[$client] ?? 0) + 1) >= self::CHANGES) $full[] = $client;
-			if ($called) {
-				$result['calls']++;
-				$calls[$client] = ($calls[$client] ?? 0) + 1;
-			}
-			if (in_array($outcome, ['done', 'failed', 'manual', 'discarded'], true)) $result[$outcome]++;
-			if ($error !== null) $result['blocked'][$client] = $error;
-		}
+		};
+		$check(false);
+		// Replies prepared without a request (Mail_Service_Suggest::run(), prepare) right after the checks of new messages.
+		$result['prepared'] = $result['stopped'] === null && $result['calls'] < $settings['run'] ? Mail_Service_Suggest::run($this->db, $open, $settings['run'] - $result['calls'], $result['blocked'], true) : null;
+		$result['calls'] += (int)($result['prepared']['calls'] ?? 0);
+		$check(true);
 		if ($result['stopped'] === null && $result['calls'] < $settings['run'] && (int)$result['suggested']['queued'] > 0) {
 			$more = Mail_Service_Suggest::run($this->db, $open, $settings['run'] - $result['calls'], $result['blocked']);
 			foreach (['calls', 'done', 'failed', 'manual', 'discarded'] as $key) $result['suggested'][$key] += $more[$key];
@@ -320,9 +329,9 @@ final class Mail_Service_AiWorker
 	 * due waiting work first, then the fewest calls today, below its daily limit; with that access, read now. Within the
 	 * tenant the oldest due waiting item comes first; messages of a check of existing messages only while the tenant has
 	 * room for them ($bulk: tenants without): due retries first, then queued ones, the newest by date of receipt first (ties:
-	 * the latest stored). @return array{0: array, 1: array}|null
+	 * the latest stored); without $stock only waiting work of new messages. @return array{0: array, 1: array}|null
 	 */
-	private function next(array $calls, array $full, array $bulk, array &$blocked): ?array
+	private function next(array $calls, array $full, array $bulk, array &$blocked, bool $stock = true): ?array
 	{
 		$now = gmdate('Y-m-d H:i:s');
 		$first = "a.state = 'waiting' AND a.origin NOT IN ('bulk', 'select')";
@@ -335,7 +344,7 @@ final class Mail_Service_AiWorker
 			$client = (int)$row['clientid'];
 			if (in_array($client, $full, true)) continue;
 			$access = Mail_Service_Ai::access($this->db, $client);
-			$queued = (int)$row['bulk'] && !in_array($client, $bulk, true) && (int)$row['today'] < Mail_Service_Ai::bulkDaily($access['daily']);
+			$queued = $stock && (int)$row['bulk'] && !in_array($client, $bulk, true) && (int)$row['today'] < Mail_Service_Ai::bulkDaily($access['daily']);
 			if (!$access['active'] || isset($blocked[$client]) || (int)$row['today'] >= $access['daily'] || !(int)$row['waiting'] && !$queued) continue;
 			if (isset($pauses[$client])) { $blocked[$client] = 'paused'; continue; }
 			$candidates[] = $row + ['access' => $access, 'queued' => $queued];
