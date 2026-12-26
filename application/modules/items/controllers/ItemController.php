@@ -172,6 +172,8 @@ class Items_ItemController extends DEEC_Controller_Action
 			'suppliers' => DEEC_Permission::purchasePrices('view') ? (new Items_Service_ItemSupplier())->forItem($id) : null,
 			'supplierCurrencies' => (new Application_Model_DbTable_Currency())->getCurrencies(),
 			'mayEditSuppliers' => DEEC_Permission::purchasePrices('edit') && $this->mayViewContacts(),
+			'supplierTerms' => DEEC_Permission::purchasePrices('view') ? (new Items_Service_SupplierTerms())->forItem($id) : null,
+			'termScopes' => DEEC_Permission::purchasePrices('view') ? (new Items_Service_SupplierTerms())->scopes($id) : [],
 		];
 	}
 
@@ -715,7 +717,7 @@ class Items_ItemController extends DEEC_Controller_Action
 
 	// Bulk change from the item list: step preview plans and returns the changes, step apply writes the confirmed plan.
 	// Adds, confirms, withdraws or removes a relation, adds or removes a former or other number, or adds, removes or marks
-	// as usual a supplier, of the item from its edit page and returns there; the tab cookie the page set when the relations tab was opened keeps that tab open.
+	// as usual a supplier, or adds or removes a term of its suppliers, of the item from its edit page and returns there; the tab cookie the page set when the relations tab was opened keeps that tab open.
 	public function relationAction()
 	{
 		$request = $this->getRequest();
@@ -749,6 +751,12 @@ class Items_ItemController extends DEEC_Controller_Action
 				case 'supplierdefault':
 					$suppliers->makeDefault($supplierId);
 					break;
+				case 'termsadd':
+					(new Items_Service_SupplierTerms())->add($id, $request->getPost());
+					break;
+				case 'termsremove':
+					(new Items_Service_SupplierTerms())->remove($id, (int)$post('terms'));
+					break;
 				case 'add':
 					if((int)$post('relateditemid') <= 0) throw new DomainException('ITEMS_RELATION_PICK');
 					$service->add($id, (int)$post('relateditemid'), $post('type'), $post('validfrom'), $post('validuntil'), $post('note'));
@@ -766,9 +774,9 @@ class Items_ItemController extends DEEC_Controller_Action
 			$this->_flashMessenger->addMessage('MESSAGES_SAVED');
 		} catch(InvalidArgumentException $e) {
 			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
-			$this->_flashMessenger->addMessage(preg_match('/^ITEMS_(ALIAS|SUPPLIER)_/', $e->getMessage()) ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
+			$this->_flashMessenger->addMessage(preg_match('/^ITEMS_(ALIAS|SUPPLIER|TERMS)_/', $e->getMessage()) ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
 		} catch(DomainException $e) {
-			$this->_flashMessenger->addMessage(preg_match('/^ITEMS_(RELATION|ALIAS|SUPPLIER)_/', $e->getMessage()) ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
+			$this->_flashMessenger->addMessage(preg_match('/^ITEMS_(RELATION|ALIAS|SUPPLIER|TERMS)_/', $e->getMessage()) ? $e->getMessage() : 'ITEMS_RELATION_INVALID');
 		}
 		return $this->_helper->redirector->gotoSimple('edit', 'item', 'items', ['id' => $id]);
 	}

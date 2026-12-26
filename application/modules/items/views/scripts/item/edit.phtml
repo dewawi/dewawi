@@ -132,7 +132,7 @@ echo $this->FileManager();
 		'suppliers' => [
 			'title' => 'ITEMS_SUPPLIERS',
 			'html' => $this->suppliers === null ? '' : $this->partial('item/suppliers.phtml', ['suppliers' => $this->suppliers, 'id' => (int)$this->id, 'currencies' => $this->supplierCurrencies, 'currency' => (string)($this->item['currency'] ?? ''),
-				'canEdit' => !empty($this->permissions['edit']) && $this->mayEditSuppliers]),
+				'terms' => $this->supplierTerms, 'scopes' => $this->termScopes, 'canEdit' => !empty($this->permissions['edit']) && $this->mayEditSuppliers]),
 			'show' => $this->suppliers !== null,
 		],
 		'variants' => [

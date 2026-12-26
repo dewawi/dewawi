@@ -113,6 +113,15 @@ class Items_Service_ItemSupplier
 		});
 	}
 
+	// The contacts of the item's suppliers, for the supplier terms that apply to the item.
+	public function contactsOf(int $itemId): array
+	{
+		$this->requirePurchase('view');
+		$this->item($itemId, false);
+		return array_map('intval', $this->db->fetchCol($this->db->select()->distinct()->from('itemsupplier', ['contactid'])
+			->where('clientid = ?', $this->clientId())->where('itemid = ?', $itemId)->where('deleted = 0')->order('contactid')));
+	}
+
 	// The item of a supplier row, so callers can check it against the page they act on.
 	public function itemOf(int $supplierId): int
 	{
@@ -171,17 +180,18 @@ class Items_Service_ItemSupplier
 			'validfrom' => $from, 'validuntil' => $until, 'notes' => $notes === '' ? null : $notes];
 	}
 
-	private static function number(string $value): ?float
+	// A number in the user's notation or with a point; empty is null. Also used for supplier terms with their own message.
+	public static function number(string $value, string $error = 'ITEMS_SUPPLIER_NUMBER'): ?float
 	{
 		if($value === '') return null;
 		$locale = Zend_Registry::isRegistered('Zend_Locale') ? (string)Zend_Registry::get('Zend_Locale') : 'de_DE';
-		if(!DEEC_Filter::isValidDecimal($value, $locale) && !DEEC_Filter::isValidDecimal($value)) throw new DomainException('ITEMS_SUPPLIER_NUMBER');
+		if(!DEEC_Filter::isValidDecimal($value, $locale) && !DEEC_Filter::isValidDecimal($value)) throw new DomainException($error);
 		$number = DEEC_Filter::applyAll(['n' => $value], ['n' => ['type' => 'decimal', 'precision' => 4, 'preserveZero' => true]], DEEC_Filter::isValidDecimal($value, $locale) ? $locale : null)['n'];
-		if(abs($number) >= 1e8) throw new DomainException('ITEMS_SUPPLIER_NUMBER');
+		if(abs($number) >= 1e8) throw new DomainException($error);
 		return $number;
 	}
 
-	private static function date(string $value): ?string
+	public static function date(string $value): ?string
 	{
 		if($value === '') return null;
 		foreach(['!Y-m-d', '!d.m.Y'] as $format) {

@@ -926,6 +926,29 @@ try:
     verify('data-section="suppliers"' not in hidden and "&lt;b&gt;L-1" not in hidden and "Rahmen" not in hidden and supplier_state().count(";") == 1 and ",1," in supplier_state(), "Without the purchase price right suppliers are shown or changed: " + supplier_state())
     request(relation_url, {"step": "supplierremove", "supplier": second_supplier}, expected=302)
     verify(supplier_state() == f"{plant},<b>L-1</b>,1,12.5000,EUR,0;{plant},-,0,-,-,1", "The removed supplier: " + supplier_state())
+
+    # Supplier terms below the suppliers: for all items of a supplier or for the item's brand, the brand taken from the item;
+    # shown escaped, refused entries say why, and a term is removed only through an item it applies to.
+    sql(f"UPDATE item SET brandid = {brand} WHERE id = {old_item}")
+    brand_name = sql(f"SELECT name FROM brand WHERE id = {brand}")
+    terms_state = lambda: sql(f"SELECT IFNULL(GROUP_CONCAT(CONCAT_WS(',', contactid, IFNULL(brandid, '-'), IFNULL(manufacturerid, '-'), IFNULL(catid, '-'), type, value, IFNULL(currency, '-'), deleted) ORDER BY id SEPARATOR ';'), '') FROM supplierterms WHERE contactid = {plant}")
+    page = request(f"/items/item/edit/id/{old_item}")
+    verify("Konditionen der Lieferanten" in page and "Für diesen Artikel gilt noch keine Kondition." in page and f'<option value="brand">Marke {brand_name}</option>' in page and '<option value="manufacturer">' not in page, "The terms block is missing")
+    request(relation_url, {"step": "termsadd", "contactid": str(plant), "scope": "brand", "type": "discount", "value": "12,5", "currency": "EUR", "notes": "<i>Jahr</i>"}, expected=302)
+    request(relation_url, {"step": "termsadd", "contactid": str(plant), "scope": "all", "type": "net", "value": "99", "currency": "EUR"}, expected=302)
+    verify(terms_state() == f"{plant},{brand},-,-,discount,12.5000,-,0;{plant},-,-,-,net,99.0000,EUR,0", "Stored terms: " + terms_state())
+    page = request(f"/items/item/edit/id/{old_item}")
+    verify(f"Marke {brand_name}" in page and "12,50 % Rabatt auf den Listenpreis" in page and "Nettopreis 99,00 EUR" in page and "Alle Artikel des Lieferanten" in page and "&lt;i&gt;Jahr&lt;/i&gt;" in page and "<i>Jahr</i>" not in page, "The terms are not shown escaped")
+    for values, message in [
+        ({"contactid": str(foreign_plant)}, "einen Lieferanten dieses Artikels"), ({"scope": "manufacturer"}, "wofür die Kondition gilt"), ({"value": "150"}, "über 0 bis 100"),
+        ({"type": "net", "currency": "XYZ"}, "für den Nettopreis eine Währung"),
+    ]:
+        request(relation_url, {"step": "termsadd", "contactid": str(plant), "scope": "all", "type": "discount", "value": "5", "currency": "EUR", **values}, expected=302)
+        verify(message in request(f"/items/item/edit/id/{old_item}") and terms_state().count(";") == 1, f"Refused terms {values}: " + terms_state())
+    first_terms = sql(f"SELECT MIN(id) FROM supplierterms WHERE contactid = {plant}")
+    request(f"/items/item/relation/id/{new_item}", {"step": "termsremove", "terms": first_terms}, expected=302)
+    verify("Die Kondition wurde nicht gefunden." in request(f"/items/item/edit/id/{new_item}") and sql(f"SELECT COUNT(*) FROM supplierterms WHERE contactid = {plant} AND deleted = 1") == "0", "A term was removed through an item without that supplier")
+    sql("UPDATE supplierterms SET deleted = 1 WHERE contactid = %d AND deleted = 0" % plant)
     checks += 1
 
     # Purchase prices: the entry "purchaseprice" of the item permissions. Without it the item rights apply as before; the
@@ -1328,9 +1351,18 @@ try:
                 (shots / f"suppliers-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             verify(layout["picked"] == str(plant) and layout["right"] <= width and layout["overflow"] <= 1 and not layout["errors"] and layout["labelled"] and not layout["raw"], f"Suppliers tab at {width}px: {layout}")
             driver.execute("var form = document.querySelector('[data-section=suppliers] .dw-item-relations__add'); form.querySelector('[name=suppliersku]').value = 'W-' + arguments[0]; form.submit();", [str(width)])
-            driver.wait(f"return document.readyState === 'complete' && document.querySelectorAll('[data-section=suppliers] tbody tr').length === {count}", 10)
+            driver.wait(f"return document.readyState === 'complete' && document.querySelectorAll('[data-section=suppliers] > .dw-table-wrap tbody tr').length === {count}", 10)
             verify(driver.execute("return document.querySelector('#tabsuppliers').classList.contains('is-active')"), f"Adding a supplier at {width}px does not return to the suppliers tab")
             verify(sql(f"SELECT COUNT(*) FROM itemsupplier WHERE itemid = {new_item} AND contactid = {plant} AND suppliersku = 'W-{width}' AND deleted = 0") == "1", f"The supplier at {width}px was not stored")
+            # The terms of the suppliers below them: the form picks a supplier of the item, adding returns to the tab.
+            driver.execute("var form = document.querySelector('.dw-item-supplier-terms .dw-item-relations__add'); form.querySelector('[name=value]').value = arguments[0]; form.submit();", [str(width // 100)])
+            driver.wait(f"return document.readyState === 'complete' && document.querySelectorAll('.dw-item-supplier-terms tbody tr').length === {count}", 10)
+            terms = driver.execute("""var s = document.querySelector('.dw-item-supplier-terms'); s.scrollIntoView(); var r = s.getBoundingClientRect();
+                return {tab: document.querySelector('#tabsuppliers').classList.contains('is-active'), right: r.right, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
+                    labelled: [...s.querySelectorAll('select, input:not([type=hidden])')].every(f => f.labels && f.labels.length > 0), raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(s.innerText), text: s.innerText};""")
+            if shots:
+                (shots / f"terms-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify(terms["tab"] and terms["right"] <= width and terms["overflow"] <= 1 and not terms["errors"] and terms["labelled"] and not terms["raw"] and f"{width // 100},00 % Rabatt" in terms["text"], f"Supplier terms at {width}px: {terms}")
             checks += 1
         # The purchase price row on the permission tab: readable label, two boxes, inside the page.
         for width in [1280, 390]:

@@ -94,4 +94,95 @@ $number = fn($value, int $digits = 2) => $value === null ? '' : $this->escape(Ze
 			<button type="submit" class="dw-btn dw-btn--primary"><?php echo $this->translate('ITEMS_SUPPLIER_ADD'); ?></button>
 		</form>
 	<?php endif; ?>
+
+	<?php
+	// Terms of the item's suppliers that apply to it, entered for all items of a supplier or for the item's manufacturer,
+	// brand or category; never written into purchase positions.
+	$names = [];
+	foreach($this->suppliers as $row) if($row['contactid'] !== null && $row['supplier'] !== null) $names[(int)$row['contactid']] = $row['supplier'];
+	$scope = fn(string $key) => $key === 'all' ? $this->translate('ITEMS_TERMS_SCOPE_ALL') : sprintf($this->translate('ITEMS_TERMS_SCOPE_' . strtoupper($key)), $this->escape((string)($this->scopes[$key] ?? '')));
+	?>
+	<?php if(!empty($this->suppliers)): ?><div class="dw-item-supplier-terms">
+		<h4><?php echo $this->translate('ITEMS_TERMS'); ?></h4>
+		<p class="dw-field__description"><?php echo $this->translate('ITEMS_TERMS_INFO'); ?></p>
+		<?php if(empty($this->terms)): ?>
+			<p><?php echo $this->translate('ITEMS_TERMS_NONE'); ?></p>
+		<?php else: ?>
+			<div class="dw-table-wrap"><table class="dw-table dw-table--content">
+				<thead>
+					<tr>
+						<th><?php echo $this->translate('ITEMS_SUPPLIER'); ?></th>
+						<th><?php echo $this->translate('ITEMS_TERMS_SCOPE'); ?></th>
+						<th><?php echo $this->translate('ITEMS_TERMS_VALUE_LABEL'); ?></th>
+						<th><?php echo $this->translate('ITEMS_RELATION_PERIOD_LABEL'); ?></th>
+						<?php if($this->canEdit): ?><th><?php echo $this->translate('ITEMS_RELATION_ACTIONS'); ?></th><?php endif; ?>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach($this->terms as $row): ?>
+						<tr>
+							<td>
+								<?php echo $row['contactid'] === null ? $this->translate('ITEMS_SUPPLIER_HIDDEN') : (isset($names[(int)$row['contactid']]) ? $this->escape($names[(int)$row['contactid']]) : $this->translate('ITEMS_SUPPLIER_GONE')); ?>
+								<?php if((string)$row['notes'] !== ''): ?><br><small><?php echo $this->escape($row['notes']); ?></small><?php endif; ?>
+							</td>
+							<td><?php echo $scope($row['scope']); ?></td>
+							<td><?php echo $row['type'] === 'discount' ? sprintf($this->translate('ITEMS_TERMS_DISCOUNT_VALUE'), $number($row['value'])) : sprintf($this->translate('ITEMS_TERMS_NET_VALUE'), $number($row['value']), $this->escape((string)$row['currency'])); ?></td>
+							<td><?php echo $row['validfrom'] || $row['validuntil'] ? sprintf($this->translate('ITEMS_RELATION_PERIOD_VALUE'), $date($row['validfrom']) ?: '…', $date($row['validuntil']) ?: '…') : ''; ?></td>
+							<?php if($this->canEdit): ?>
+								<td>
+									<form method="post" action="<?php echo $this->escape($url); ?>" data-autosave="false">
+										<input type="hidden" name="terms" value="<?php echo (int)$row['id']; ?>">
+										<button type="submit" class="dw-btn" name="step" value="termsremove"><?php echo $this->translate('ITEMS_RELATION_REMOVE'); ?></button>
+									</form>
+								</td>
+							<?php endif; ?>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table></div>
+		<?php endif; ?>
+
+		<?php if($this->canEdit && $names): ?>
+			<form method="post" action="<?php echo $this->escape($url); ?>" class="dw-item-relations__add" data-autosave="false">
+				<h4><?php echo $this->translate('ITEMS_TERMS_ADD'); ?></h4>
+				<input type="hidden" name="step" value="termsadd">
+				<div class="dw-item-relations__fields">
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER'); ?></span>
+						<select name="contactid" class="dw-input" required>
+							<?php foreach($names as $contactId => $name): ?><option value="<?php echo (int)$contactId; ?>"><?php echo $this->escape($name); ?></option><?php endforeach; ?>
+						</select>
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_SCOPE'); ?></span>
+						<select name="scope" class="dw-input">
+							<?php foreach(array_keys($this->scopes) as $key): ?><option value="<?php echo $this->escape($key); ?>"><?php echo $scope($key); ?></option><?php endforeach; ?>
+						</select>
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_TYPE'); ?></span>
+						<select name="type" class="dw-input">
+							<option value="discount"><?php echo $this->translate('ITEMS_TERMS_TYPE_DISCOUNT'); ?></option>
+							<option value="net"><?php echo $this->translate('ITEMS_TERMS_TYPE_NET'); ?></option>
+						</select>
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_VALUE_LABEL'); ?></span>
+						<input type="text" name="value" class="dw-input" inputmode="decimal" required>
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_CURRENCY_LABEL'); ?></span>
+						<select name="currency" class="dw-input">
+							<?php foreach($this->currencies as $code => $label): ?><option value="<?php echo $this->escape($code); ?>"<?php echo $code === $this->currency ? ' selected' : ''; ?>><?php echo $this->escape($code); ?></option><?php endforeach; ?>
+						</select>
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_FROM'); ?></span>
+						<input type="text" name="validfrom" class="dw-input datePicker" autocomplete="off">
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_UNTIL'); ?></span>
+						<input type="text" name="validuntil" class="dw-input datePicker" autocomplete="off">
+					</label>
+					<label class="dw-field dw-item-relations__note"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_NOTES'); ?></span>
+						<input type="text" name="notes" class="dw-input" maxlength="2000">
+					</label>
+				</div>
+				<button type="submit" class="dw-btn dw-btn--primary"><?php echo $this->translate('ITEMS_TERMS_ADD'); ?></button>
+			</form>
+		<?php endif; ?>
+	</div><?php endif; ?>
 </div>

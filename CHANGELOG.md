@@ -141,6 +141,10 @@ ersten Migration eröffnet.
   erscheint und warum. Dort lassen sich Sichtbarkeit, Datentyp und der Schlüssel für Vergleiche festlegen, die
   Sichtbarkeit einer Gruppe in ihrer Kopfzeile; jede Auswahl wird sofort gespeichert. Ohne gesetzte Sichtbarkeit
   bleibt alles wie bisher.
+- Artikel › Lieferanten: Unter den Lieferanten lassen sich ihre Konditionen pflegen, als Rabatt auf den Listenpreis
+  oder als Nettopreis, für alle Artikel des Lieferanten oder für Hersteller, Marke oder Kategorie des Artikels und mit
+  Gültigkeit. Sie sind nur mit dem Recht auf Einkaufspreise sichtbar, erscheinen nie im Shop oder im KI-Export und
+  belegen Einkaufsbelege nicht automatisch vor.
 
 ### Verbesserungen
 
