@@ -43,6 +43,8 @@ function volumeTenant(int $tenant, array $categories): array
 	global $adapter;
 	// A tenant is an existing client: the import log of its confirmed imports refers to it.
 	$adapter->insert('client', ['id' => $tenant]);
+	// The synthetic suppliers are contacts of the tenant, found by their number.
+	foreach(PRODUCT_VOLUME_SUPPLIERS as $number) $adapter->insert('contact', ['contactid' => $number, 'name1' => 'Synthetik Lieferant '.$number, 'catid' => 0, 'clientid' => $tenant]);
 	$adapter->insert('manufacturer', ['name' => PRODUCT_VOLUME_MASTER['manufacturer'], 'clientid' => $tenant]);
 	$adapter->insert('uom', ['title' => PRODUCT_VOLUME_MASTER['uom'], 'clientid' => $tenant]);
 	$adapter->insert('taxrate', ['name' => 'USt', 'rate' => PRODUCT_VOLUME_MASTER['tax'], 'clientid' => $tenant]);
@@ -98,6 +100,16 @@ function volumeExport(int $tenant, string $format, string $category, string $fil
 	$stream = fopen($file, 'w+');
 	try { volumeStep($prefix.' write '.$format, static fn() => $export->write($plan, $stream)); } finally { fclose($stream); }
 }
+// The suppliers of the tenant's items by item and contact number, streamed like the business values.
+function volumeSuppliers(int $tenant): string
+{
+	global $adapter;
+	$hash = hash_init('sha256');
+	$statement = $adapter->query('SELECT i.sku, c.contactid, s.suppliersku, s.isdefault, s.cost, s.currency, s.minorderqty, s.deliverydays, s.validfrom, s.validuntil, s.notes FROM itemsupplier s'
+		.' JOIN item i ON i.id = s.itemid JOIN contact c ON c.id = s.contactid WHERE s.clientid = ? AND s.deleted = 0 ORDER BY i.sku, c.contactid', [$tenant]);
+	while($row = $statement->fetch(Zend_Db::FETCH_NUM)) hash_update($hash, serialize($row));
+	return hash_final($hash);
+}
 // A long run (large catalog) shows where it is: the phase and the time since the start.
 function volumePhase(string $phase): void
 {
@@ -146,6 +158,9 @@ $volume['base_mb'] = round(memory_get_usage() / 1048576, 1);
 $volume['base_real_mb'] = round(memory_get_usage(true) / 1048576, 1);
 
 volumePhase('files written');
+// The suppliers sheet needs the rights to edit purchase prices and to view contacts; the earlier rights return at the end.
+$rights = $adapter->fetchRow('SELECT items, contacts FROM permission WHERE userid = 11');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit'], 'purchaseprice' => ['view', 'edit']]), 'contacts' => json_encode(['contact' => ['view']])], 'userid = 11');
 // Workbook path: read, preview and import of each unit.
 $bookTenant = 31;
 $categoryIds = volumeTenant($bookTenant, $categories);
@@ -154,7 +169,7 @@ $created = 0;
 foreach($units as $name => $unit) {
 	$book = volumeStep('excel read', static fn() => $parser->read($volumeWork.'/source-'.$unit['key'].'.xlsx', 'xlsx', [], $known));
 	$mapping = $parser->mapping($book);
-	checkImport($mapping === ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen', 'relation' => '', 'document' => '', 'supplier' => ''], 'Volume workbook sheets not recognised: '.json_encode($mapping));
+	checkImport($mapping === ['item' => 'Artikel', 'attribute' => 'Attribute', 'option' => 'Optionen', 'relation' => '', 'document' => '', 'supplier' => 'Lieferanten'], 'Volume workbook sheets not recognised: '.json_encode($mapping));
 	$summary = volumeImport($book, $mapping, 'excel');
 	checkImport($summary['newItems'] === $unit['items'] && $summary['changedItems'] === 0, 'Volume preview counts: '.json_encode($summary));
 	$created += $summary['newItems'];
@@ -169,6 +184,12 @@ checkImport($value('SELECT subtitle FROM item WHERE sku = ? AND clientid = ?', '
 	&& (int)$value("SELECT COUNT(*) FROM itematr a JOIN item i ON i.id = a.parentid WHERE i.sku = ? AND a.clientid = ? AND a.value = '0'", 'SYN-00001') > 0
 	&& (int)$adapter->fetchOne("SELECT COUNT(*) FROM itematr WHERE clientid = ? AND value = '''Sonderausführung'", [$bookTenant]) > 0, 'Volume edge values changed');
 $business = volumeStep('business hash', static fn() => volumeBusiness($bookTenant));
+$supplierCount = static fn(int $tenant): int => (int)$adapter->fetchOne('SELECT COUNT(*) FROM itemsupplier WHERE clientid = ? AND deleted = 0', [$tenant]);
+$suppliers = volumeSuppliers($bookTenant);
+checkImport($supplierCount($bookTenant) === $counts['suppliers'] && (int)$adapter->fetchOne('SELECT COUNT(*) FROM (SELECT itemid FROM itemsupplier WHERE clientid = ? AND deleted = 0 AND isdefault = 1 GROUP BY itemid HAVING COUNT(*) > 1) d', [$bookTenant]) === 0
+	&& (int)$adapter->fetchOne('SELECT COUNT(*) FROM itemsupplier WHERE clientid = ? AND deleted = 0 AND isdefault = 1', [$bookTenant]) > 0, 'Volume suppliers differ: '.$supplierCount($bookTenant));
+// variantof, slug and shippingclass of the sheet are checked only: no item has a variant parent, shop address or shipping class.
+checkImport((int)$adapter->fetchOne('SELECT COUNT(*) FROM item WHERE clientid = ? AND parentid <> 0', [$bookTenant]) === 0, 'Check-only item columns were written');
 // Each confirmed import that changed something left one log entry naming its items.
 $logs = static fn(int $tenant): array => ['entries' => (int)$adapter->fetchOne('SELECT COUNT(*) FROM productimportlog WHERE clientid = ?', [$tenant]),
 	'items' => (int)$adapter->fetchOne('SELECT COUNT(*) FROM productimportitem WHERE clientid = ?', [$tenant])];
@@ -219,7 +240,7 @@ foreach($units as $unit) {
 	checkImport($summary['unchangedItems'] === $unit['items'] && $summary['changedItems'] === 0 && $summary['newItems'] === 0, 'Own CSV export not unchanged: '.json_encode($summary));
 	unset($book);
 }
-checkImport($adapter->writes === $writes && volumeState($bookTenant) === $state, 'Unchanged volume re-import wrote: '.($adapter->writes - $writes).' writes');
+checkImport($adapter->writes === $writes && volumeState($bookTenant) === $state && volumeSuppliers($bookTenant) === $suppliers, 'Unchanged volume re-import wrote: '.($adapter->writes - $writes).' writes');
 checkImport($logs($bookTenant) === $volume['import_log'], 'Unchanged volume re-import was logged');
 
 volumePhase('re-import');
@@ -238,7 +259,7 @@ foreach($units as $unit) {
 		checkImport($preview['summary']['unchangedItems'] === $unit['items'] && $preview['summary']['changedItems'] === 0 && $saved['saved'], 'Re-import requests not unchanged: '.json_encode($preview['summary']));
 	}
 }
-checkImport($count('item', $requestTenant) === $counts['items'] && $count('itemopt', $requestTenant) === $counts['options'] && volumeBusiness($requestTenant) === $business, 'Requests imported other values');
+checkImport($count('item', $requestTenant) === $counts['items'] && $count('itemopt', $requestTenant) === $counts['options'] && volumeBusiness($requestTenant) === $business && volumeSuppliers($requestTenant) === $suppliers, 'Requests imported other values');
 checkImport($adapter->writes === $writes && volumeState($bookTenant) === $state && $logs($bookTenant) === $volume['import_log'], 'Unchanged re-import requests wrote');
 checkImport($logs($requestTenant) === $volume['import_log'], 'Import requests logged otherwise: '.json_encode($logs($requestTenant)));
 
@@ -254,6 +275,7 @@ foreach($units as $name => $unit) {
 	unset($first, $again);
 }
 volumePhase('second export');
+$adapter->update('permission', $rights, 'userid = 11');
 Zend_Registry::set('Client', ['id' => 7]);
 $volume['total_s'] = round(array_sum(array_column($volume['steps'], 's')), 1);
 echo 'VOLUME: ', json_encode($volume, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n";

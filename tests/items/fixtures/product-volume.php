@@ -5,16 +5,20 @@
 // names, numbers and prices are invented. Values cover umlauts, line breaks, formula-like text, a leading apostrophe,
 // 0 beside empty cells and discontinued items with a date. Without the database: php tests/items/fixtures/product-volume.php
 // maxa|large <directory> writes items.csv, attributes.csv and options.csv in the columns of docs/product-data/templates;
-// with --units it writes the exchange units of product-volume-db.php instead.
+// with --units it writes the exchange units of product-volume-db.php instead. The item columns variantof, slug and
+// shippingclass are read for checks only and not written; about 30 % of the items have one to three suppliers.
 const PRODUCT_VOLUME_SIZES = [
 	'maxa' => ['items' => 535, 'attributes' => 6806, 'options' => 14634, 'discontinued' => 50, 'categories' => 6],
 	'large' => ['items' => 10000, 'attributes' => 127215, 'options' => 273533, 'discontinued' => 935, 'categories' => 20],
 ];
 const PRODUCT_VOLUME_COLUMNS = [
-	'items' => ['sku', 'gtin', 'title', 'subtitle', 'type', 'description', 'cost', 'price', 'specialprice', 'margin', 'currency', 'manufacturersku', 'ctn', 'origincountry', 'length', 'width', 'height', 'weight', 'lifecycle', 'discontinuedate', 'manufacturer', 'tax', 'uom', 'category'],
+	'items' => ['sku', 'gtin', 'title', 'subtitle', 'type', 'description', 'cost', 'price', 'specialprice', 'margin', 'currency', 'manufacturersku', 'ctn', 'origincountry', 'length', 'width', 'height', 'weight', 'lifecycle', 'discontinuedate', 'manufacturer', 'tax', 'uom', 'category', 'variantof', 'slug', 'shippingclass'],
 	'attributes' => ['sku', 'set', 'title', 'value', 'description', 'uom'],
 	'options' => ['parentsku', 'sku', 'set', 'title', 'description', 'price', 'deliverymode', 'configgroup', 'recommended', 'technicalref', 'includes', 'excludes', 'requires'],
+	'suppliers' => ['sku', 'supplier', 'suppliersku', 'isdefault', 'cost', 'currency', 'minorderqty', 'deliverydays', 'validfrom', 'validuntil', 'notes'],
 ];
+// Contact numbers of the synthetic suppliers; product-volume-db.php creates them as contacts of each tenant.
+const PRODUCT_VOLUME_SUPPLIERS = [70001, 70002, 70003, 70004, 70005, 70006, 70007, 70008, 70009, 70010, 70011, 70012];
 const PRODUCT_VOLUME_MASTER = ['manufacturer' => 'Synthetik Kältebau GmbH', 'uom' => 'Stk.', 'tax' => 19, 'currency' => 'EUR', 'parent' => 'Synthetik'];
 
 // Counts summing to $total over $parts, each between $min and $max, spread by the generator.
@@ -53,7 +57,7 @@ function productVolumeData(string $size, int $seed = 131): array
 	$numeric = [['Kälteleistung', 'kW'], ['Leistungsaufnahme', 'kW'], ['Volumenstrom', 'm³/h'], ['Schalldruckpegel', 'dB(A)'], ['Füllmenge', 'kg'], ['Betriebsspannung', 'V'], ['Nennstrom', 'A'], ['Einsatzgrenze min.', '°C'], ['Einsatzgrenze max.', '°C'], ['Druckverlust', 'kPa'], ['Gewicht leer', 'kg'], ['Breite', 'mm']];
 	$texts = ['Kältemittel' => ['R290', 'R32', 'R454B', 'R744', 'R1234ze'], 'Verdichterbauart' => ['Scroll', 'Hubkolben', 'Schraube'], 'Schutzart' => ['IP54', 'IP44', 'IP55'], 'Aufstellung' => ['Außen', 'Innen', 'Dach'],
 		'Hinweis' => ["Wartung jährlich;\nFiltertausch nach Bedarf", '=Leistung gemäß EN 14511', '+5 °C Vorlauf', '-10 °C Außenluft', '@Service-Portal', "'Sonderausführung", 'Größe „XL“ – Ölsumpfheizung']];
-	$rows = ['items' => [PRODUCT_VOLUME_COLUMNS['items']], 'attributes' => [PRODUCT_VOLUME_COLUMNS['attributes']], 'options' => [PRODUCT_VOLUME_COLUMNS['options']]];
+	$rows = array_map(static fn(array $columns): array => [$columns], PRODUCT_VOLUME_COLUMNS);
 	for($i = 0; $i < $spec['items']; $i++) {
 		$sku = sprintf('SYN-%05d', $i + 1);
 		$family = $families[$i % count($families)];
@@ -71,7 +75,16 @@ function productVolumeData(string $size, int $seed = 131): array
 			(string)(600 + 10 * mt_rand(0, 180)), (string)(400 + 10 * mt_rand(0, 90)), $i % 10 === 0 ? '0' : (string)(500 + 10 * mt_rand(0, 150)), productVolumeDecimal(20 + mt_rand(0, 18000) / 10, 1),
 			$out ? 'discontinued' : ($i % 41 === 0 ? 'phasing_out' : 'active'), $out ? sprintf('2026-%02d-%02d', 1 + $i % 12, 1 + $i % 28) : '',
 			PRODUCT_VOLUME_MASTER['manufacturer'], (string)PRODUCT_VOLUME_MASTER['tax'], PRODUCT_VOLUME_MASTER['uom'], $categories[$i % count($categories)],
+			// Every 20th item names the previous one as its variant parent, every 3rd a shop address and every 4th a shipping class.
+			$i % 20 === 19 ? sprintf('SYN-%05d', $i) : '', $i % 3 === 1 ? sprintf('syn-%05d', $i + 1) : '', $i % 4 === 2 ? ($i % 8 === 2 ? 'Spedition' : 'Paket') : '',
 		];
+		// Suppliers by arithmetic only, so the random values of the catalog stay those of earlier versions.
+		if($i % 10 < 3) for($k = 0, $n = 1 + intdiv($i, 10) % 3; $k < $n; $k++) {
+			$supplier = PRODUCT_VOLUME_SUPPLIERS[($i + 5 * $k) % count(PRODUCT_VOLUME_SUPPLIERS)];
+			$rows['suppliers'][] = [$sku, (string)$supplier, $k === 1 && $i % 4 === 0 ? '' : sprintf('L%d-%05d', $supplier, $i + 1), $k === 0 && $i % 2 === 0 ? 'ja' : 'nein',
+				productVolumeDecimal($cost * (0.8 + 0.05 * $k)), PRODUCT_VOLUME_MASTER['currency'], ['1', '5', '2,5'][$k], (string)(3 + ($i + $k) % 20),
+				$k === 2 ? '2026-01-01' : '', $k === 2 && $i % 3 === 0 ? '2027-12-31' : '', $i % 7 === 0 ? 'Rahmenvertrag „Synthetik“; Staffel auf Anfrage' : ''];
+		}
 		// 3 to 8 groups per item; about 60 % numeric values with a unit.
 		$groups = array_slice($sets, 0, min(count($sets), 3 + $i % 6));
 		$titles = [];
@@ -104,8 +117,8 @@ function productVolumeData(string $size, int $seed = 131): array
 			];
 		}
 	}
-	$counts = ['items' => count($rows['items']) - 1, 'attributes' => count($rows['attributes']) - 1, 'options' => count($rows['options']) - 1, 'discontinued' => count($discontinued)];
-	if(array_diff_assoc($counts, array_intersect_key($spec, $counts))) throw new LogicException('Generated sizes differ: '.json_encode($counts));
+	$counts = ['items' => count($rows['items']) - 1, 'attributes' => count($rows['attributes']) - 1, 'options' => count($rows['options']) - 1, 'discontinued' => count($discontinued), 'suppliers' => count($rows['suppliers']) - 1];
+	if(array_diff_assoc(array_intersect_key($counts, $spec), array_intersect_key($spec, $counts))) throw new LogicException('Generated sizes differ: '.json_encode($counts));
 	return ['sheets' => $rows, 'categories' => $categories, 'counts' => $counts];
 }
 
@@ -129,13 +142,13 @@ function productVolumeUnits(array $data, bool $perCategory): array
 	foreach($data['categories'] as $path) $units[$path] = array_map(static fn(array $rows): array => [$rows[0]], $data['sheets']);
 	$category = [];
 	foreach(array_slice($data['sheets']['items'], 1) as $row) { $category[$row[0]] = $row[23]; $units[$row[23]]['items'][] = $row; }
-	foreach(['attributes', 'options'] as $sheet) foreach(array_slice($data['sheets'][$sheet], 1) as $row) $units[$category[$row[0]]][$sheet][] = $row;
+	foreach(['attributes', 'options', 'suppliers'] as $sheet) foreach(array_slice($data['sheets'][$sheet], 1) as $row) $units[$category[$row[0]]][$sheet][] = $row;
 	return $units;
 }
 function productVolumeWorkbook(array $sheets, string $file): void
 {
 	$book = new PhpOffice\PhpSpreadsheet\Spreadsheet();
-	foreach(['items' => 'Artikel', 'attributes' => 'Attribute', 'options' => 'Optionen'] as $key => $title) {
+	foreach(['items' => 'Artikel', 'attributes' => 'Attribute', 'options' => 'Optionen', 'suppliers' => 'Lieferanten'] as $key => $title) {
 		$sheet = $key === 'items' ? $book->getActiveSheet() : $book->createSheet();
 		$sheet->setTitle($title);
 		// Every cell as text, as the CSV carries it: numbers with a decimal comma, leading apostrophes and formula-like text.
