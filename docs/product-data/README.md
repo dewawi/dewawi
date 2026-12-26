@@ -115,13 +115,20 @@ fest. Schon in der Entwicklung umgesetzt:
   höchstens ein üblicher Lieferant; *Ersetzen* lässt Lieferanten mit nicht mehr lesbarem Kontakt stehen und zählt sie.
   Das Protokoll hält nur Zahlen. Die Lieferantenkonditionen (`supplierterms`) gehören nicht dazu.
 - Importprotokoll, siehe unten.
+- Herstellerpreislisten (Artikel › Import › *Herstellerpreisliste*): übernimmt die Nettopreise einer Herstellerliste
+  als Listenpreise mit Liste, Version und Preisstand; nie in `price` oder `cost`. Der Reiter *Preise* des Artikels
+  zeigt den aktuellen Listenpreis und die früheren, die Profile *Vollständig* und *Preise* exportieren ihn (nur mit
+  dem Recht *Einkaufspreise*).
+- Zeitraum des Sonderpreises (`specialpricefrom`, `specialpriceuntil`) im Import und Export.
+- Meta-Titel und Meta-Beschreibung des Artikels (`metatitle`, `metadescription`) im Import.
 
 Noch offen:
 
 - Medien als eigene Liste (E);
 - weitere Prüfhinweise: Medien (Bild, Titel, doppelte Dateien), Merkmale und technische Freigabe; Unterlagen erst mit
   ihrer Zuordnung (E);
-- Mehrsprachigkeit (L13) und neue Felder wie Listenpreis oder Preisgültigkeit (L14), nur nach einer Schemaentscheidung.
+- Export des Blatts *Lieferanten*;
+- Mehrsprachigkeit (L13) und weitere neue Felder wie Staffeln oder Varianten (L14), nur nach einer Schemaentscheidung.
 
 ### Prüfhinweise in der Artikelliste
 
@@ -220,7 +227,8 @@ unveränderte Importe hinterlassen keinen. Der Eintrag entsteht in derselben Tra
 - **Nie über den Import:** Bestände, Kundengruppenpreise sowie Inhalte und Dateien der Dokumentenverwaltung (das Blatt
   *Unterlagen* ordnet nur vorhandene Unterlagen zu).
 - **Herstellerpreislisten:** nicht in `price` oder `cost` importieren. `price` ist der eigene Verkaufspreis und `cost`
-  der eigene Einkaufspreis; einen Platz für Listenpreise mit Preisstand gibt es noch nicht (L14). Eigene Preise pflegt
+  der eigene Einkaufspreis. Listenpreise mit Preisstand übernimmt die Seite *Herstellerpreisliste* (Artikel › Import);
+  der Artikelimport liest die Spalten `listprice…` nie. Eigene Preise pflegt
   das Profil „Preise“; die Vorschau zeigt jede Preisänderung in einer eigenen Gruppe, auffällige (über 10 % oder 0)
   zuerst.
 - **Beispiele:** [templates/examples/](templates/examples/) zeigt synthetische Werte. Echte Herstellerdaten,
@@ -288,15 +296,16 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 |---|---|---|---|---|---|
 | Verkaufspreis | `item.price` | ja; leere Zelle behält, Leeren nur mit Auswahl in der Vorschau | DB-Export, Liste | vollständig | |
 | Einkaufspreis | `item.cost` | ja; wie Preis | DB-Export | vollständig | |
-| Sonderpreis | `item.specialprice` | ja | DB-Export | vollständig | keine Gültigkeit |
+| Sonderpreis | `item.specialprice` | ja | DB-Export | vollständig | Zeitraum siehe *Gültigkeit* |
 | Marge | `item.margin` | ja | DB-Export | vollständig | |
-| Listenpreis (Hersteller) | – | – | – | nicht implementiert | heute nicht von `price` getrennt |
+| Listenpreis (Hersteller) | `pricelist`, `itemprice` (Liste, Version, Preisstand) | nur über die Seite *Herstellerpreisliste*, nie über `price` oder `cost` | Spalten `listprice`, `listpricecurrency`, `listpriceunit`, `listpricedate` (nur lesbar) in *Vollständig* und *Preise*, nur mit dem Recht *Einkaufspreise*; DB-Export | vollständig | aktueller Preis aus der jüngsten gültigen Liste; frühere Preise bleiben als Verlauf. Nie in Shop, Feed oder *KI* |
 | Kalkulierter Preis | – | `dewawidiscount` rechnet beim Import auf `price` um | – | nur Import (Umrechnung) | nicht gespeichert; Rundlauf verliert die Herkunft |
 | Währung | `item.currency` | ja (Mandantenkatalog) | DB-Export, Liste | vollständig | |
 | Steuer | `item.taxid` | `taxid` oder Alias `tax` (Satz); leer behält | DB-Export, Liste (ID) | vollständig | |
 | Rabattgruppen, Kundengruppen-, Staffelpreise | `pricerule` (regelbasiert) | – | DB-Export | nur Export | keine artikelbezogenen Staffeln |
-| Gültigkeit | – (nur `pricerule.datefrom/dateto`) | – | – | nicht implementiert | |
-| Lieferantenkonditionen | – | – | – | nicht implementiert | |
+| Gültigkeit | `item.specialpricefrom`, `item.specialpriceuntil`; Preisregeln: `pricerule.datefrom/dateto` | ja (Sonderpreis); leere Zelle behält, Leeren nur mit Auswahl in der Vorschau | DB-Export | vollständig | Erster und letzter Tag des Sonderpreises, einschließlich; leer: ohne Beginn bzw. Ende; das Ende nicht vor dem Beginn. Außerhalb des Zeitraums gilt der Verkaufspreis |
+| Lieferant je Artikel | `itemsupplier` (Reiter *Lieferanten*) | Blatt *Lieferanten* (Abschnitt 2) | DB-Export; Blatt im Export folgt | nur Import | `item.cost` bleibt der eigene Einkaufspreis |
+| Lieferantenkonditionen | `supplierterms` (Reiter *Lieferanten*: Rabatt auf den Listenpreis oder Nettopreis, je Lieferant, Hersteller, Marke oder Kategorie) | – | DB-Export | nur in DEWAWI | nur mit dem Recht *Einkaufspreise*; nicht Teil des Produktdatenaustauschs |
 | Produktionspartner | `item.producerid` → Kontakt des Kontaktmandanten | – (Artikelseite) | Spalte `producer` (nur lesbar, Nummer und Name) in *Vollständig*, nur mit dem Recht, Kontakte anzusehen; DB-Export (ID) | nur Export | nie in *KI*, *Allgemein* oder *Preise* |
 
 #### Kategorien und Shop
@@ -322,7 +331,7 @@ maschinenlesbaren Rundlauf nicht verwendbar.
 | Shoptexte (lang/kurz/mini) | `shopdescription`, `shopdescriptionshort`, `shopdescriptionmini` | ja | DB-Export | vollständig | |
 | Shoptitel | `shoptitle` | ja | DB-Export | vollständig, aber ohne Nutzung | öffentlich nicht verwendet (H1, Titel, JSON-LD nutzen `title`) |
 | Marktplatztexte | `ebaytitle`, `ebaydescription`, `amazontitle`, `amazondescription` | ja | DB-Export | vollständig, aber ohne Nutzung | werden nicht genutzt; in der Feldreferenz als „nicht unterstützt“ geführt, bis entschieden |
-| Meta-Titel, Meta-Beschreibung (Artikel) | – (nur `category`/`page`); abgeleitet: Titel = `title`, Beschreibung = `shopdescriptionshort` › `shopdescription` › `description` | über die Quelltexte | – | nicht implementiert | eigene Felder bräuchten eine Migration (Entscheidung offen) |
+| Meta-Titel, Meta-Beschreibung (Artikel) | `item.metatitle`, `item.metadescription` (Reiter *Shop*) | ja; leere Zelle behält, Leeren nur mit Auswahl in der Vorschau | DB-Export | vollständig | leer: Seitentitel aus Shop-Titel bzw. Bezeichnung, Beschreibung aus der Shop-Beschreibung |
 | Strukturierte Daten (JSON-LD Product) | abgeleitet: name, description, sku, image, offers | – | Artikelseite | nur Export | ohne Marke und GTIN |
 | Seitenspezifische Texte | – | – | – | nicht implementiert | |
 | Mehrsprachigkeit | – (Sprache hängt an der Website, ein Artikel gehört zu genau einer Website) | – | – | nicht implementiert | heute nur über getrennte Artikel je Website; Richtung in `docs/site-languages.md` (W-02) |
@@ -468,7 +477,7 @@ Aufwand in Personentagen (PT) inklusive Tests, grob. Die folgenden Lücken sind 
 | L9 | Vorschau zeigt Slug- und Weiterleitungsänderungen nicht | Shop-Adresse ändert sich unerwartet | 1 PT | niedrig | SHOP | Änderung der Shopkategorie in der Vorschau mit alter und neuer Adresse |
 | L12 | Platzhalter im CSV-Ablauf erst nach dem Attributimport | zweiter Artikelimport nötig | 0,5 PT | niedrig | – | dokumentiert (Abschnitt 2); optional Hinweis im Ergebnis |
 | L13 | Mehrsprachigkeit | Texte nur je Website/Artikel | offen | mittel | W-02, Schema | nach `docs/site-languages.md` |
-| L14 | Neue Felder: Listenpreis, Preisgültigkeit, Staffeln, Meta-Titel/-Beschreibung, Modell, historische Nummern, Varianten, typisierte Attribute | nicht abbildbar | je 1–5 PT | offen | Schema (nicht freigegeben) | einzeln entscheiden |
+| L14 | Neue Felder: Staffeln, Modell, historische Nummern, Varianten, typisierte Attribute (Listenpreis, Zeitraum des Sonderpreises und Meta-Titel/-Beschreibung sind für 1.3.1 umgesetzt, Abschnitt 2) | nicht abbildbar | je 1–5 PT | offen | Schema (nicht freigegeben) | einzeln entscheiden |
 | L15 | GTIN-Prüfziffer nicht geprüft | Tippfehler unbemerkt | 0,5 PT | niedrig | – | Prüfziffer als Hinweis, nicht als Fehler |
 | L19 | Bestand und Tags nicht über den Stammdatenimport | – | – | Regel | ART (Z-01) | bleibt so: Bestand ändert sich nur über Lagerbuchungen, nie über den Artikelimport; Tags über die Artikelpflege |
 
