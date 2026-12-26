@@ -1,8 +1,9 @@
 # Builds the release files of a pushed version tag and prepares a GitHub release draft.
 # It never publishes, pushes, tags or changes the repository; publishing stays with the
-# maintainer. Building and the smoke test run with read access only; the draft job, which
-# attests the files and creates the draft, runs only after approval in the protected
-# environment "release" (see tools/release/README.md). No secrets beyond the job's own token.
+# maintainer. Building and the smoke test run with read access only; only the draft job, which
+# attests the files and creates or refreshes the unpublished draft, may write. It runs without
+# an environment, so no deployment is recorded; a tag ruleset limits who can create, move or
+# delete version tags (see tools/release/README.md). No secrets beyond the job's own token.
 name: release draft
 
 on:
@@ -129,7 +130,6 @@ jobs:
     needs: [build, smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: release
     permissions:
       contents: write
       id-token: write
@@ -146,14 +146,22 @@ jobs:
         with:
           subject-path: release/files/*
 
-      # Creates a draft only; it fails rather than change an existing release.
-      - name: Create the release draft
+      # Creates the draft, or replaces the files of this tag's existing draft and keeps its text,
+      # which the maintainer may already have edited, so a re-run is safe. A published release
+      # is never changed: the job fails instead.
+      - name: Create or refresh the release draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "::error::a release for $TAG already exists; nothing is changed"
+          if ! state=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>"$RUNNER_TEMP/view.err"); then
+            grep -q 'release not found' "$RUNNER_TEMP/view.err" || { cat "$RUNNER_TEMP/view.err" >&2; exit 1; }
+            gh release create "$TAG" release/files/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "DEWAWI $TAG" --notes-file release/notes.md
+            echo "Draft for $TAG created." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$state" = "true" ]; then
+            gh release upload "$TAG" release/files/* --repo "$GITHUB_REPOSITORY" --clobber
+            echo "Files of the existing draft for $TAG replaced; its text is unchanged (new text: run artifact notes.md)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::release $TAG is already published; nothing is changed. Attach the files of this run by hand only after checking them."
             exit 1
           fi
-          gh release create "$TAG" release/files/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "DEWAWI $TAG" --notes-file release/notes.md
