@@ -93,9 +93,17 @@ for ($i = 1; $i <= 12; $i++) $add($own, "Backup erfolgreich $i", 'Backup|backup@
 for ($i = 1; $i <= 4; $i++) $add($own, "Gewinnspiel $i", 'Gewinner|win@spam.test', 100 - $i, ['bulkkind' => 'spam']);
 $ai($add($team, 'Reklamation Verdampfer', 'Kunde Süd|qs@kunde-sued.test', 50, ['workstate' => 'open']), 'Reklamation', 'normal', 'ja');
 for ($i = 1; $i <= 6; $i++) $add($team, "Verbandsnews $i", 'Fachverband|news@fachverband.test', 120 - $i, ['bulkkind' => 'list', 'bulkkey' => hash('sha256', 'list:news.fachverband.test'), 'workstate' => 'open']);
-echo json_encode(['own' => $own, 'team' => $team, 'ids' => $ids, 'list' => $list]);
+// 2205 owns "Aktionen" with a trash folder: the move bar of its list to tidy up, three clear, two to check, one urgent.
+$db->insert('user', ['id' => 2205, 'name' => 'Person 2205', 'password' => 'fixture', 'clientid' => 1, 'admin' => 0, 'activated' => 1, 'deleted' => 0]);
+$deals = $mailbox('Aktionen', 'aktionen@mail.test', 'personal', 2205, [2205 => 0]);
+$db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $deals, 'name' => 'Papierkorb', 'role' => 'trash', 'pathdelimiter' => '/', 'selectable' => 1, 'created' => $now]);
+for ($i = 1; $i <= 3; $i++) $ai($add($deals, "Angebot $i", 'Shop Ost|angebot@shop-ost.test', 20 + $i), 'Werbung');
+$ai($add($deals, 'Angebot bis Sonntag', 'Shop Ost|angebot@shop-ost.test', 30), 'Werbung', 'unklar', 'nein', 'bis Sonntag');
+$ai($add($deals, 'Angebot bis Montag', 'Shop Ost|angebot@shop-ost.test', 31), 'Werbung', 'normal', 'unklar', 'bis Montag');
+$ai($add($deals, 'Angebot dringend', 'Shop Ost|angebot@shop-ost.test', 32), 'Werbung', 'dringend');
+echo json_encode(['own' => $own, 'team' => $team, 'deals' => $deals, 'ids' => $ids, 'list' => $list]);
 ''')
-own, team, ids = seed['own'], seed['team'], seed['ids']
+own, team, deals, ids = seed['own'], seed['team'], seed['deals'], seed['ids']
 GROUP = f"{own}.news.{seed['list']}"
 FAULT, DELIVERY, REQUEST, UNCLEAR, PLAIN, COMPLAINT = (ids[name] for name in ['Störung Kühlraum – Temperatur steigt', 'Geänderte Lieferbestätigung Auftrag 4711', 'Anfrage Kühlzelle 3 x 4 m', 'Scan', 'Rückfrage Wartungsvertrag', 'Reklamation Verdampfer'])
 NEWS = [ids[f'Kälte-News KW {i}'] for i in range(1, 23)]
@@ -330,7 +338,25 @@ script = r'''
   const finish=[...doc().querySelectorAll('button')].find(b=>b.textContent===T.finish);
   await load(()=>finish.click(),'review');
   check(doc().querySelector('.dw-alert--success')&&doc().querySelector('.dw-mail-views__item.is-active')&&!overflow(),'Review finished');
-  result.textContent='PASS: tabs, ranked open view, message and back, done, tidy rows and groups, Behalten, review';
+  // The move bar of a list to tidy up (Aktionen of 2205): the candidates to check are never ticked by the tick of the page or
+  // by "all"; one goes along only by its own tick (add); shown again, "all" holds without them. Nothing is moved here.
+  const bar2=async(name)=>{await load(()=>frame.src='/mail/index?mailbox=DEALS&view=tidy&actor=2205&tenant=1&locale=LOCALE',name);const page=doc().querySelector('[data-mail-pick-all]'),form=page&&doc().getElementById(page.getAttribute('data-mail-pick-all'));
+   const picks=form?[...doc().querySelectorAll('input[name="pick[]"]')].filter(p=>p.getAttribute('form')===form.id):[];return {page,form,all:form&&form.querySelector('[data-mail-move-all]'),count:()=>form.querySelector('[data-mail-move-count]').textContent,
+   add:()=>form.querySelector('input[name=add]').value,doubts:picks.filter(p=>p.hasAttribute('data-mail-doubt')),plain:picks.filter(p=>!p.hasAttribute('data-mail-doubt'))};};
+  let deal=await bar2('deals');
+  check(deal.form&&deal.all&&deal.doubts.length===2&&deal.plain.length===3&&!doc().body.textContent.includes('Angebot dringend')&&!overflow(),'Deals: three clear, two to check, the urgent one not offered');
+  deal.page.click();
+  check(deal.plain.every(p=>p.checked)&&deal.doubts.every(p=>!p.checked)&&deal.count()==='3','The tick of the page leaves the two to check unticked');
+  deal.page.click();
+  deal.all.click();
+  check(deal.all.checked&&deal.plain.every(p=>p.checked)&&deal.doubts.every(p=>!p.checked)&&deal.count()==='3'&&deal.add()==='','All: the clear ones, no candidate to check');
+  deal.doubts[0].click();
+  check(deal.count()==='4'&&deal.add()===deal.doubts[0].value&&!deal.doubts[1].checked,'One to check ticked by itself goes along alone');
+  deal.doubts[0].click();
+  check(deal.count()==='3'&&deal.add()==='','Unticked again: out');
+  deal=await bar2('deals again');
+  check(deal.all.checked&&deal.plain.every(p=>p.checked)&&deal.doubts.every(p=>!p.checked)&&deal.count()==='3'&&deal.add()==='','Shown again: all still without the candidates to check');
+  result.textContent='PASS: tabs, ranked open view, message and back, done, tidy rows and groups, Behalten, review, move bar without doubts';
  } catch (error) { result.textContent='FAIL after '+step+': '+error.message; }
 })();
 '''
@@ -357,7 +383,7 @@ for locale, text in texts.items():
         shoot(f'triage-tidy-{lang}', f'/mail/index?view=tidy&{q}', width)
         shoot(f'triage-group-{lang}', f'/mail/index?view=tidy&group={urllib.parse.quote(GROUP)}&{q}', width)
         (work/'browser.html').write_text('<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{height:900px;border:0}</style><pre id="result">PENDING</pre><iframe id="workflow" style="width:%dpx"></iframe><script>%s</script>'
-                                         % (width, script.replace('LOCALE', locale).replace('GROUP', GROUP).replace('ADVERT', str(ADVERT)).replace('TEXT', json.dumps(text, ensure_ascii=False))))
+                                         % (width, script.replace('LOCALE', locale).replace('GROUP', GROUP).replace('ADVERT', str(ADVERT)).replace('DEALS', str(deals)).replace('TEXT', json.dumps(text, ensure_ascii=False))))
         browser = subprocess.run(chromium + ['--virtual-time-budget=60000', '--dump-dom', '--user-data-dir='+str(work/f'chromium-triage-{locale}-{width}'), address+'/browser.html'], capture_output=True, text=True, timeout=180)
         match = re.search(r'<pre id="result">(.*?)</pre>', browser.stdout, re.S)
         check(match and match.group(1).startswith('PASS:'), f'Browser {locale} {width}: ' + (match.group(1) if match else browser.stderr[-2000:]))

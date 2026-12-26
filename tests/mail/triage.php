@@ -868,6 +868,35 @@ $moveDoubt = $move['doubt'];
 sort($moveDoubt);
 check($move['ids'] === [$matrix['nein/normal/none']] && $moveDoubt === $doubtful && count($doubtful) === 7 && $offer['doubts'] === 8 && !array_intersect($move['ids'], $doubtful),
 	'Only the clear one moves with its group; the seven to check and the list mail stay out of every move of all: ' . json_encode([$move['ids'], $moveDoubt, $offer['doubts']]));
+// The same over all inboxes and again after the move (the page shown anew): "all" of every mailbox to tidy up leaves
+// out the candidates to check of each mailbox and every hold; a double click gives the same jobs; once the clear ones
+// left, "all" again moves nothing, the candidates stay to check; one ticked by itself goes along alone.
+$everyFilter = ['view' => 'tidy'] + Mail_Model_Inbox::filter([]);
+$everyOffer = $inbox(2108)->moveOffer(null, null, $everyFilter, $utc);
+$singles = $allPages(2108, null, ['view' => 'single']);
+$held = array_values(array_map(fn(string $key) => $matrix[$key], array_keys(array_filter($expected, fn(array $value) => isset($value['hold'])))));
+$jobItems = static fn(array $start) => array_map('intval', $db->fetchCol('SELECT mailmessageid FROM mailmoveitem WHERE moveid IN (' . implode(',', array_map('intval', $start['jobs'])) . ')'));
+$dropJobs = static function (array $start) use ($db): void { foreach ($start['jobs'] as $id) { $db->delete('mailmoveitem', ['moveid = ?' => $id]); $db->delete('mailmove', ['id = ?' => $id]); } };
+$everyRequest = $allOf($everyOffer, []);
+$every = $inbox(2108)->moveStart(null, null, ['view' => 'tidy'], $utc, $everyRequest);
+$twice = $inbox(2108)->moveStart(null, null, ['view' => 'tidy'], $utc, $everyRequest);
+$everyItems = $jobItems($every);
+$dropJobs($every);
+// As if the jobs ran: the clear ones left the INBOX.
+$db->query("UPDATE mailmessage SET folder = 'Papierkorb' WHERE id IN (" . implode(',', $everyItems) . ')');
+$shownAgain = $inbox(2108)->moveOffer(null, null, $everyFilter, $utc);
+$nothing = fails(fn() => $inbox(2108)->moveStart(null, null, ['view' => 'tidy'], $utc, $allOf($shownAgain, [])));
+$alone = $inbox(2108)->moveStart(null, null, ['view' => 'tidy'], $utc, $allOf($shownAgain, ['add' => [$matrix['unklar/unklar/open']]]));
+$aloneItems = $jobItems($alone);
+$dropJobs($alone);
+$db->query("UPDATE mailmessage SET folder = 'INBOX' WHERE id IN (" . implode(',', $everyItems) . ')');
+check(count($everyOffer['mailboxes']) > 1 && in_array($offers, $everyOffer['mailboxes'], true) && in_array($tray, $everyOffer['mailboxes'], true)
+	&& $everyOffer['doubts'] === count($singles) && !array_diff($doubtful, $singles) && in_array($listAdvert, $singles, true) && in_array($conflicts[1], $singles, true)
+	&& count($everyItems) === $everyOffer['count'] && !array_intersect($everyItems, $singles) && !array_intersect($everyItems, $held) && in_array($matrix['nein/normal/none'], $everyItems, true)
+	&& $twice['jobs'] === $every['jobs'] && $shownAgain['count'] === 0 && $shownAgain['doubts'] === count($singles) && $nothing === 'MAIL_MOVE_NONE/0'
+	&& $aloneItems === [$matrix['unklar/unklar/open']] && $allPages(2108, null, ['view' => 'single']) === $singles,
+	'All inboxes: "all" moves no candidate to check and no hold, a double click no second job; again after the move nothing, one ticked alone: '
+	. json_encode([$everyOffer['mailboxes'], $everyOffer['count'], $everyOffer['doubts'], count($singles), array_values(array_intersect($everyItems, array_merge($singles, $held))), $shownAgain['count'] ?? null, $nothing, $aloneItems]));
 // The server refuses the tidy mark where the page offers none: an own message and one outside the INBOX.
 $ownNote = $in('Postkorb <postkorb@triage.test>', 'Eigene Notiz', 1);
 $filedAway = $in('Messeforum <info@messeforum-reisen.test>', 'Delegationsreise abgelegt', 4);
