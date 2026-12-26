@@ -31,8 +31,9 @@ $supplierFields = function(array $row) use ($number, $date, $currencies): void {
 				<label class="dw-field dw-item-relations__note"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_NOTES'); ?></span>
 					<input type="text" name="notes" class="dw-input" maxlength="2000" value="<?php echo $this->escape((string)($row['notes'] ?? '')); ?>">
 				</label>
-				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_DEFAULT'); ?></span>
+				<label class="dw-checkbox">
 					<input type="checkbox" name="isdefault" value="1"<?php echo !empty($row['isdefault']) ? ' checked' : ''; ?>>
+					<span class="dw-checkbox__label"><?php echo $this->translate('ITEMS_SUPPLIER_DEFAULT'); ?></span>
 				</label>
 <?php };
 // Opens the form to change a row below its table; the change is saved as when it is added.

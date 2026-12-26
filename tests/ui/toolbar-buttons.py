@@ -117,7 +117,13 @@ try:
                     metrics = driver.execute(r'''
                         var controls=[...document.querySelectorAll('button.dw-btn--control')];
                         return {errors:fixtureErrors,overflow:document.documentElement.scrollWidth>innerWidth,pageWidth:document.documentElement.scrollWidth,
-                            toolbarOverflow:[...document.querySelectorAll('.dw-toolbar button.dw-btn--control')].some(b=>{var r=b.getBoundingClientRect();return r.left<0||r.right>innerWidth}),symbols:document.querySelectorAll('.dw-icon-symbols').length,
+                            toolbarOverflow:[...document.querySelectorAll('.dw-toolbar button.dw-btn--control')].some(b=>{var row=b.closest('.dw-toolbar__actions'),r=b.getBoundingClientRect();
+                                if(!row||getComputedStyle(row).overflowX!=='auto')return r.left<0||r.right>innerWidth;
+                                // An action of the row that scrolls sideways on phones must lie wholly in the row and the viewport once scrolled to.
+                                b.scrollIntoView({block:'nearest',inline:'nearest'});r=b.getBoundingClientRect();var c=row.getBoundingClientRect();row.scrollLeft=0;
+                                return c.left<0||c.right>innerWidth||r.left<c.left-.5||r.right>c.right+.5||r.left<0||r.right>innerWidth}),
+                            actions:(row=>row&&{display:getComputedStyle(row).display,rows:new Set([...row.children].map(b=>Math.round(b.getBoundingClientRect().top))).size,scrolls:row.scrollWidth>row.clientWidth})(document.querySelector('.dw-toolbar__actions')),
+                            symbols:document.querySelectorAll('.dw-icon-symbols').length,
                             controls:controls.map(b=>{var i=b.querySelector('svg'),r=b.getBoundingClientRect(),ir=i.getBoundingClientRect(),l=b.querySelector('.dw-btn__label');return {
                                 name:b.name,label:b.getAttribute('aria-label')||b.textContent.trim(),title:b.title,type:b.type,height:r.height,
                                 geometry:i.querySelector('use').getBBox().width>0,stroke:getComputedStyle(i).stroke,color:getComputedStyle(b).color,
@@ -130,6 +136,9 @@ try:
                     expected_count = 3 if is_report else ({'contacts': 12, 'items': 13}.get(module, 11) if action == 'index' else (3 if action == 'select' and module in ['contacts', 'items'] else (2 if action == 'edit' else 1)))
                     # UI3: contacts index adds Tags, the item index its bulk edit and product export, reports add Export through the standard action icons.
                     check(len(metrics['controls']) == expected_count, f'{context}: wrong scope')
+                    # List actions: one row that scrolls sideways on phones (VM-77), part of the wrapping toolbar row from 768 px on.
+                    if action == 'index' and not is_report:
+                        check(metrics['actions'] and (metrics['actions']['display'] == 'flex' and metrics['actions']['rows'] == 1 if width < 768 else metrics['actions']['display'] == 'contents'), f'{context}: list actions row: {metrics["actions"]}')
                     for b in metrics['controls']:
                         check(b['type'] == 'button' and b['geometry'] and b['stroke'] == b['color'] and b['decorative'], f'{context}: icon/type failure: {b}')
                         check(b['label'] and not b['label'].startswith(('TOOLBAR_', 'CONTACT_', 'CLEAR')) and not b['title'].startswith('TOOLBAR_'), f'{context}: technical accessible name: {b}')

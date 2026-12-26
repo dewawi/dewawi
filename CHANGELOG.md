@@ -31,6 +31,12 @@
   von den Zeilen, die die Liste offenlässt: *ungeklärt* (mehrere passende Artikel oder ein Widerspruch) und *ohne
   Artikel*. Zu einer Zeile mit mehreren passenden Artikeln nennt sie deren Artikelnummern; übernommen wird aus diesen
   Zeilen weiterhin nichts.
+- Listen auf dem Smartphone: Die Aktionen der Werkzeugleiste stehen in einer Zeile, die sich wie die Reiter seitlich
+  verschieben lässt; Suche und Liste folgen direkt darunter statt erst nach mehreren Zeilen Schaltflächen.
+  Artikelnummern wie „CHK-1“ brechen in Listen nicht mehr um.
+- Artikel: Die Felder des Lieferantenformulars haben auch auf dem Smartphone Abstand zueinander, und
+  „Standardlieferant“ ist ein Kästchen mit der Beschriftung daneben. Die Auswahl der Umsatzsteuer zeigt den Satz
+  lesbar, etwa „MwSt. (19 %)“, statt „19.0000“.
 
 ## 1.3.1 – 26.12.2026
 

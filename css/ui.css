@@ -650,9 +650,15 @@ select[aria-busy="true"] {
 	min-width: 0;
 }
 
-.dw-toolbar__main > * {
+.dw-toolbar__main > *,
+.dw-toolbar__actions > * {
 	flex: 0 0 auto;
 	margin-block: 0;
+}
+
+/* The list actions join the toolbar row; on phones they form a row of their own (see below). */
+.dw-toolbar__actions {
+	display: contents;
 }
 
 .dw-toolbar__main .dw-input,
@@ -1266,7 +1272,8 @@ select[aria-busy="true"] {
   white-space: nowrap;
 }
 
-.dw-table-wrap[data-list-id] > .dw-table td:is(.dw-col--date, .dw-col--currency, .dw-col--state-badge, .dw-col-id) {
+/* Numbers and item numbers stay whole (an item number like CHK-1 would otherwise break at its hyphen). */
+.dw-table-wrap[data-list-id] > .dw-table td:is(.dw-col--date, .dw-col--currency, .dw-col--state-badge, .dw-col-id, .dw-col-sku) {
   white-space: nowrap;
 }
 
@@ -3318,6 +3325,33 @@ button.dw-nav-link {
 	}
 }
 
+/* On phones the list actions stay in one row that scrolls sideways, like the tabs, with a shadow at the edge that has
+   more actions; the inner room keeps the focus outline of an action inside the row. */
+@media screen and (max-width: 767px) {
+	.dw-toolbar__actions {
+		display: flex;
+		flex: 1 1 100%;
+		flex-wrap: nowrap;
+		gap: var(--dw-space-2);
+		min-width: 0;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		margin: calc(-1 * var(--dw-space-1));
+		padding: var(--dw-space-1);
+		scroll-padding-inline: var(--dw-space-1);
+		scrollbar-width: none;
+		background:
+			linear-gradient(to right, var(--dw-color-bg) 30%, transparent) left / 24px 100% no-repeat local,
+			linear-gradient(to left, var(--dw-color-bg) 30%, transparent) right / 24px 100% no-repeat local,
+			radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, .16), transparent) left / 10px 100% no-repeat scroll,
+			radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, .16), transparent) right / 10px 100% no-repeat scroll;
+	}
+
+	.dw-toolbar__actions::-webkit-scrollbar {
+		display: none;
+	}
+}
+
 /* Media Gallery */
 
 .media-gallery {
@@ -3718,7 +3752,7 @@ cursor: default;
 .dw-item-relations__fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 16px;
+  gap: var(--dw-space-3) 16px;
 }
 .dw-item-relations__note {
   grid-column: 1 / -1;

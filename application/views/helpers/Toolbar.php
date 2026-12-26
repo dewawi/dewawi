@@ -148,7 +148,9 @@ class Zend_View_Helper_Toolbar extends Zend_View_Helper_Abstract
 
 		$html .= '<div class="dw-toolbar__main">';
 		// Apply takes the selection into the page that opened the item or contact selection; a list of its own has none.
-		$html .= $this->renderToolbarArea($toolbar, 'actions', ['apply']);
+		$actions = $this->renderToolbarArea($toolbar, 'actions', ['apply']);
+		// On phones the actions keep one row that scrolls sideways, so the search and the list follow right below.
+		$html .= $actions !== '' ? '<div class="dw-toolbar__actions">' . $actions . '</div>' : '';
 		$html .= $this->renderToolbarArea($toolbar, 'search');
 		$html .= $this->renderToolbarArea($toolbar, 'meta');
 		$html .= $this->renderToolbarArea($toolbar, $controller);

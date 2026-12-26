@@ -54,8 +54,18 @@ class Application_Model_DbTable_Taxrate extends Zend_Db_Table_Abstract
 		return $taxrates;
 	}
 
+	// Labels of the tax rate select, like "MwSt. (19 %)"; getTaxrates() keeps the stored rates for the calculations.
 	public function getSelectOptions(): array
 	{
-		return $this->getTaxrates();
+		$where = array();
+		$where[] = $this->getAdapter()->quoteInto('clientid = ?', $this->_client['id']);
+		$where[] = $this->getAdapter()->quoteInto('deleted = ?', 0);
+
+		$options = array();
+		foreach($this->fetchAll($where, ['ordering', 'id']) as $taxrate) {
+			$rate = Zend_Locale_Format::toNumber((float)$taxrate->rate, ['locale' => Zend_Registry::get('Zend_Locale')]) . ' %';
+			$options[$taxrate->id] = trim((string)$taxrate->name) !== '' ? $taxrate->name . ' (' . $rate . ')' : $rate;
+		}
+		return $options;
 	}
 }
