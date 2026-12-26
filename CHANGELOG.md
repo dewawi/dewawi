@@ -12,7 +12,8 @@ ersten Migration eröffnet.
   Kurzbeschreibung, Beschreibung, Meta-Titel und Meta-Beschreibung für jede Sprache auf, in der eine Website des
   Mandanten läuft und die von der Stammsprache abweicht, bei Bedarf abweichend für eine einzelne Website. Produkt- und
   Archivseite, Kategorielisten, Suche, die Produktvorschläge der Anfrageformulare, Produkt-Feed und strukturierte Daten
-  zeigen dann die Texte in der Sprache der Website; leere Felder zeigen weiter den Text aus dem Artikel.
+  zeigen dann die Texte in der Sprache der Website; leere Felder zeigen weiter den Text aus dem Artikel. Bilder ohne
+  eigene Bildbeschreibung tragen den Produktnamen in der Sprache der Website als Alternativtext, auch in der Suche.
 - Shop: Ein auslaufender Artikel nennt auf seiner Produktseite unter dem Hinweis *Auslaufmodell* seine bestätigten
   Nachfolger, die auf derselben Website verkauft werden, mit Link. Preis und Warenkorb bleiben unverändert.
 - Artikel › Technik: *Ähnliche Artikel* schlägt rechenbare Artikel aller Hersteller vor, deren Kälteleistung am

@@ -67,7 +67,8 @@ $url = static function(int $page, string $filter = '') use ($query, $searchPath)
 						<?php
 						$product = $result['type'] === 'item' ? ($products[(int)$result['id']] ?? null) : null;
 						$resultUrl = $this->baseUrl($result['url']);
-						$image = $product && $product['image'] ? $this->SiteImage('/media/images/' . (string)$product['image']['url'], (string)$result['title'], [
+						// An image's own description names it; without one, the product name in the website's language.
+						$image = $product && $product['image'] ? $this->SiteImage('/media/images/' . (string)$product['image']['url'], trim((string)($product['image']['title'] ?? '')) ?: (string)$result['title'], [
 							'class' => 'dw-search-result__image',
 							'sizes' => '96px',
 						]) : '';

@@ -5,6 +5,7 @@ A website in another language than the tenant's master language shows each text 
 else from the row for every website of its language, else from the item itself. Codes are compared exactly, rows of
 other tenants, websites or languages never apply, HTML is sanitized on saving and on output, and a list reads the texts
 of all its items at once. The item form saves them per language, only for languages of the tenant's websites."""
+import html as html_module
 import json
 import re
 import sys
@@ -27,8 +28,26 @@ def text(html):
     return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', html))
 
 
+def alts(html):
+    """Alternative texts of the item pictures of a page by file name."""
+    found = {}
+    for tag in re.findall(r'<img\b[^>]*>', html):
+        source = re.search(r'\ssrc="[^"]*/(chiller[a-z-]*)\.png', tag)
+        alt = re.search(r'\salt="([^"]*)"', tag)
+        if source and alt: found.setdefault(source.group(1), set()).add(html_module.unescape(alt.group(1)))
+    return found
+
+
+PNG = bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010806000000'
+                    '1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082')
+
 site = Site()
 try:
+    # Pictures are shown only when their file is published in the tenant's folder.
+    for name in ['chiller', 'chiller-front', 'chiller-nine', 'chiller-de']:
+        image = site.work / 'm' / 'media' / '1' / '0' / '1' / 'images' / (name + '.png')
+        image.parent.mkdir(parents=True, exist_ok=True)
+        image.write_bytes(PNG)
     # The tenant's master language is German (installation data); its website speaks English. Website 2 is a second English
     # website of the tenant, website 3 one of another tenant.
     site.sql(f"""
@@ -50,8 +69,11 @@ INSERT INTO item (id, catid, shopid, shopcatid, title, shoptitle, shopdescriptio
   (24, 0, 1, 11, 'Kältemaschine Andere', '', '<p>Kurz andere</p>', '', '', 'CH-OT', 100, 'EUR', 1, 1, 'active', 0, 1),
   (25, 0, 1, 11, 'Kältemaschine alt', '', '', '<p>Alt deutsch</p>', '', 'CH-OLD', 100, 'EUR', 1, 1, 'archived', 1, 1),
   (40, 0, 3, 0, 'Machine', '', '', '', '', 'FR-1', 100, 'EUR', 1, 1, 'active', 0, 2);
--- The feed lists only items with a picture.
-INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES (21, 'items', 'item', 'image', '', 'chiller.png', 1, 1);
+-- The feed lists only items with a picture. Images without their own description and one with it, on translated and
+-- untranslated items.
+INSERT INTO media (parentid, module, controller, type, title, url, ordering, clientid) VALUES (21, 'items', 'item', 'image', '', 'chiller.png', 1, 1),
+  (21, 'items', 'item', 'image', 'Front view', 'chiller-front.png', 2, 1), (22, 'items', 'item', 'image', 'Bild neun', 'chiller-nine.png', 1, 1),
+  (23, 'items', 'item', 'image', '', 'chiller-de.png', 1, 1);
 INSERT INTO itemtext (clientid, itemid, language, shopid, shoptitle, shopdescriptionshort, shopdescription, metatitle, metadescription, created) VALUES
   (1, 21, 'en_US', 0, 'Chiller 5 kW', '<p>Short english<script>alert(1)</script></p>', '<p onclick="x()">Long english</p>', 'Chiller meta', 'Meta english', NOW()),
   (1, 21, 'en_US', 1, 'Chiller 5 kW site', '', NULL, NULL, NULL, NOW()),
@@ -104,6 +126,17 @@ INSERT INTO itemtext (clientid, itemid, language, shopid, shoptitle, shopdescrip
     # Search finds a word only the translation holds and shows the translated name.
     status, body = public(site, '/search?q=english')
     check(status == 200 and 'Chiller 5 kW site' in body, 'Search did not find or show the translated text')
+
+    # Pictures without their own description are named by the product name in the website's language (its translation,
+    # else the item's own name); a picture's own description stays: product page with gallery, category list and search.
+    page = public(site, '/chiller-5')[1]
+    check(alts(page) == {'chiller': {'Chiller 5 kW site'}, 'chiller-front': {'Front view'}}, 'Product page picture names wrong: %s' % alts(page))
+    check(alts(public(site, '/chiller-de')[1]) == {'chiller-de': {'Kältemaschine DE'}}, 'Untranslated picture name wrong: %s' % alts(public(site, '/chiller-de')[1]))
+    check(alts(public(site, '/chiller-9')[1]) == {'chiller-nine': {'Bild neun'}}, 'Own picture description replaced: %s' % alts(public(site, '/chiller-9')[1]))
+    listed = alts(public(site, '/chillers')[1])
+    check(listed.get('chiller') == {'Chiller 5 kW site'} and listed.get('chiller-nine') == {'Bild neun'} and listed.get('chiller-de') == {'Kältemaschine DE'}, 'Category list picture names wrong: %s' % listed)
+    check(alts(public(site, '/search?q=english')[1]) == {'chiller': {'Chiller 5 kW site'}}, 'Search picture name not translated: %s' % alts(public(site, '/search?q=english')[1]))
+    check(alts(public(site, '/search?q=neun')[1]) == {'chiller-nine': {'Bild neun'}}, 'Search replaced the picture description: %s' % alts(public(site, '/search?q=neun')[1]))
 
     # The archive page of an ended item shows its translation.
     status, body = public(site, '/chiller-old')
