@@ -47,7 +47,7 @@ class StoredFileMediaController extends MediaController
 {
     public function init() { $this->_user = Zend_Registry::get('User'); }
     public function allowed(string $folder, string $path, string $action = 'view'): bool { return $this->isManagerPath(BASE_PATH . '/files/', $folder, $path, $action); }
-    public function folder(string $module, string $controller, int $id, string $type): ?string { return $this->getMediaFolder($module, $controller, $id, $type); }
+    public function folder(string $module, string $controller, int $id, string $type): ?string { return $this->getMediaContext($module, $controller, $id, $type)['folder'] ?? null; }
 }
 class StoredDownloadController extends Contacts_DownloadController
 {
@@ -341,7 +341,7 @@ setupStoredFiles();
 $user = Zend_Registry::get('User');
 Zend_Registry::set('User', $user + ['admin' => 1]);
 $media = new StoredFileMediaController(new Zend_Controller_Request_Http(), new Zend_Controller_Response_Http());
-check($media->folder('shops', 'category', 800, 'image') === 'category' && $media->folder('shops', 'category', 800, 'download') === 'download', 'Authorized media context lost');
+check($media->folder('shops', 'category', 800, 'image') === 'category' && $media->folder('shops', 'category', 800, 'download') === 'downloads', 'Authorized media context lost');
 check($media->folder('shops', 'category', 999, 'image') === null && $media->folder('shops', 'invoice', 800, 'image') === null, 'Unknown media parent accepted');
 Zend_Registry::set('User', $user);
 $media = new StoredFileMediaController(new Zend_Controller_Request_Http(), new Zend_Controller_Response_Http());
