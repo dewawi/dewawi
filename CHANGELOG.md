@@ -335,6 +335,9 @@ ersten Migration eröffnet.
 
 ### Fehlerbehebungen
 
+- Shop-Anfragen: Die Gerätevorschläge eines Anfrageformulars beschreiben ein Produkt mit seiner Website-Kurzbeschreibung,
+  sonst mit der ausführlichen Website-Beschreibung und erst danach mit der Artikelbeschreibung, wie die Produktseite;
+  bisher zeigten sie immer die Artikelbeschreibung.
 - Posteingang: Eine Sammelverschiebung (etwa *Alle auswählen* beim Aufräumen, auch über alle Posteingänge oder in
   Teilen) lässt Nachrichten an ihrem Ort, die seit dem Klick jemand übernommen, zugeordnet oder mit einer Frist oder
   Wiedervorlage versehen hat. Das Ergebnis nennt sie mit ihrer Zahl; bisher wurden sie mitverschoben.

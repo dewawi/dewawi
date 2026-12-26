@@ -127,7 +127,8 @@ $categories = $this->{'categories'};
 														<?php endif; ?>
 														<div class="card-body">
 															<h5 class="card-title"><?= $this->escape($itemName); ?></h5>
-															<p class="card-text"><?= $this->escape($item['item']['description']); ?></p>
+															<?php // The website description as plain text, by the rule of the product page (short, long, then the article's). ?>
+															<?php if (($summary = $this->SiteMetadata()->productDescription($item['item'])) !== ''): ?><p class="card-text"><?= $this->escape($summary); ?></p><?php endif; ?>
 															<?php if(isset($item['required'])): ?>
 															<p class="text-muted">
 																<?php echo $this->translate('SHOPS_REQUIREMENT'); ?> <?= number_format($item['required'], 2, ',', '.') ?> <?= $this->escape($item['unit'] ?? ''); ?>

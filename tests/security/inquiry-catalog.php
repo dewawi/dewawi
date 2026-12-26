@@ -204,6 +204,18 @@ $translatedHtml = $view->partial('inquiry/catalog.phtml', ['selection' => $trans
 checkCatalog(str_contains($translatedHtml, 'DUPLICATE – Website row') && str_contains($translatedHtml, 'data-title="Website row"') && !str_contains($translatedHtml, 'Equipment 1000'), 'Catalog view does not show the translated name');
 Zend_Registry::set('SiteContext', new DEEC_Site_Context(['id' => 120, 'clientid' => 100], [], ['catalog', 'inquiry']));
 checkCatalog(array_column(catalogResult($config, $values)['candidates'], 'name') === ['Equipment 1000', 'Shop equipment 1001'], 'Website in the master language shows a translation');
+// Device suggestions describe a product by its website text: the short description, else the long one, else the article's.
+$view->assign(['tags' => [], 'categories' => [], 'formRow' => [], 'step' => 'requirements', 'suggestions' => true, 'form' => new Shops_Form_DynamicForm(Shops_Model_FormConfig::normalize($config), 'requirements', 'synthetic-csrf', 'synthetic-inquiry')]);
+foreach([
+    [['shopdescriptionshort' => '<p>Website <b>short</b></p>', 'shopdescription' => '<p>Website long</p>'], 'Website short'],
+    [['shopdescriptionshort' => '', 'shopdescription' => '<p>Website long</p>'], 'Website long'],
+    [['shopdescriptionshort' => '<p> </p>', 'shopdescription' => ''], 'Article description'],
+] as [$texts, $expected]) {
+    $view->suggestedItems = [['item' => $texts + ['sku' => 'T5', 'title' => 'Synthetic unit', 'description' => 'Article description', 'price' => 100, 'currency' => 'EUR'], 'images' => [], 'required' => 50, 'value' => 25, 'percent' => 50, 'capacity_raw' => 25, 'unit' => 'kW']];
+    $card = $view->render('inquiry/index.phtml');
+    preg_match_all('#<p class="card-text">(.*?)</p>#s', $card, $shown);
+    checkCatalog($shown[1] === [$expected], 'Suggestion card description wrong: '.json_encode($shown[1]));
+}
 $artifact = dirname($argv[1]).'/catalog-fixture.html';
 file_put_contents($artifact, $rendered);
 Zend_Registry::set('SiteContext', $originalContext);
