@@ -1532,6 +1532,7 @@ CREATE TABLE IF NOT EXISTS `itematr` (
   `datatype` varchar(16) CHARACTER SET ascii DEFAULT NULL,
   `visibility` enum('public','documents','internal') DEFAULT NULL,
   `activekey` varchar(160) CHARACTER SET ascii COLLATE ascii_bin AS (IF(`deleted` = 0 AND `attrkey` IS NOT NULL, CONCAT_WS(':', `parentid`, `attrkey`, COALESCE(`instancekey`, '')), NULL)) VIRTUAL,
+  `unitcode` varchar(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   PRIMARY KEY (id),
   KEY (itemid),
   KEY (atrsetid),

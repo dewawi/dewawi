@@ -146,7 +146,22 @@ check(refused(fn() => $settings->setAttribute(1, 3, 'datatype', 'boolean'), 'ITE
 $before = $stamp(1);
 check(refused(fn() => $settings->setAttribute(1, 1, 'datatype', 'number'), 'ITEMS_ATTRIBUTE_INVALID_NUMBER') && $stamp(1) === $before, 'A text became a number');
 check(refused(fn() => $settings->setAttribute(1, 5, 'datatype', 'enum'), 'ITEMS_ATTRIBUTE_INVALID_DATATYPE'), 'An unknown data type was stored');
-check($settings->setAttribute(1, 3, 'datatype', '')['datatype'] === null && $stamp(3)['value'] === '12.5', 'Back to text the value changed');
+
+// Unit (PD-02 P2): a catalog code only; the display text uom stays; a number without unit is pointed out, not refused.
+check($number['unitcode'] === null && $number['unitSymbol'] === '' && $number['unitHint'] === true, 'A number without unit is not pointed out');
+$units = $settings->forItem(1)['units'];
+check(array_keys($units['power']['units']) === ['W', 'kW'] && $units['power']['title'] === 'ITEMS_UNIT_QUANTITY_POWER' && $units['temperature']['units'] === ['degC' => '°C']
+	&& $units['count']['units'] === ['count' => 'ITEMS_UNIT_QUANTITY_COUNT'] && array_sum(array_map('count', array_column($units, 'units'))) === count(Items_Service_AttributeUnits::UNITS), 'The unit list is wrong');
+$uom = $adapter->fetchOne('SELECT uom FROM itematr WHERE id = 3');
+$withUnit = $settings->setAttribute(1, 3, 'unitcode', 'kW');
+check($withUnit['unitcode'] === 'kW' && $withUnit['unitSymbol'] === 'kW' && $withUnit['unitHint'] === false && $adapter->fetchOne('SELECT unitcode FROM itematr WHERE id = 3') === 'kW'
+	&& $adapter->fetchOne('SELECT uom FROM itematr WHERE id = 3') === $uom && $stamp(3)['value'] === '12.5', 'A unit was not stored, or it changed the value or the display text');
+foreach(['kw', '°C', 'm³/h', 'liter'] as $code) check(refused(fn() => $settings->setAttribute(1, 3, 'unitcode', $code), 'ITEMS_ATTRIBUTE_INVALID_UNIT') && $adapter->fetchOne('SELECT unitcode FROM itematr WHERE id = 3') === 'kW', 'A unit outside the catalog was stored: ' . $code);
+$cleared = $settings->setAttribute(1, 3, 'unitcode', '');
+check($cleared['unitcode'] === null && $cleared['unitHint'] === true && $adapter->fetchOne('SELECT unitcode FROM itematr WHERE id = 3') === null, 'A unit was not cleared');
+check($settings->setAttribute(1, 3, 'unitcode', 'degC')['unitSymbol'] === '°C', 'The symbol of a unit is not shown');
+$text = $settings->setAttribute(1, 3, 'datatype', '');
+check($text['datatype'] === null && $text['unitHint'] === false && $text['unitcode'] === 'degC' && $stamp(3)['value'] === '12.5', 'Back to text the value or unit changed, or a text was pointed out');
 check($settings->setAttribute(1, 5, 'datatype', 'text')['datatype'] === null && $stamp(5)['datatype'] === null, 'Text was stored as a type');
 check($settings->forItem(1)['groups'][0]['attributes'][0]['attrkey'] === 'water_connection' && $stamp(3)['attrkey'] === null, 'A level or data type change set a key');
 

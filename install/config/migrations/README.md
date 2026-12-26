@@ -332,6 +332,13 @@ contains:
   `mailbox.autosuggest` (the mailbox prepares them), both 0 for every company and mailbox, so nothing is
   prepared until an administrator and the mailbox switch it on. It changes no data and usually runs on
   the update page.
+- `014` adds `itematr.unitcode`, the unit a numeric technical attribute is stored in (PD-02 P2): a code
+  of the unit catalog registered in the application (`Items_Service_AttributeUnits`, ASCII such as `kW`,
+  `degC` or `m3_h`), never a display symbol. A value converts only within its quantity; °C and K, and
+  sound levels, never convert. NULL (every existing row) means no controlled unit, and `uom` stays the
+  free display text. Column at the end of the table without index; it changes no data. Because the
+  indexed generated column `activekey` (006) rules out an instant column change on `itematr`, the step
+  rebuilds the table and runs in the terminal after a database backup, like `006`.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

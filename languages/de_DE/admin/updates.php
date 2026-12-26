@@ -67,6 +67,7 @@
     'UPDATES_MIGRATION_SHOP_FEED_CONDITION' => 'Websites: Zustand der Produkte im Produkt-Feed',
     'UPDATES_MIGRATION_ITEM_TEXTS' => 'Artikel: Produkttexte in weiteren Sprachen',
     'UPDATES_MIGRATION_MAIL_AUTO_SUGGEST' => 'E-Mail: Antworten automatisch vorbereiten (Schalter, aus)',
+    'UPDATES_MIGRATION_ATTRIBUTE_UNITS' => 'Artikel: Einheit technischer Merkmale aus dem Einheitenkatalog',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

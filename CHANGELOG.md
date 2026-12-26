@@ -353,6 +353,9 @@ ersten Migration eröffnet.
 - Belege › Positionen: Eine Position in einem bearbeitbaren Beleg nennt einen Produktstatus des Artikels außer „Aktiv“
   als Hinweis, etwa nach dem Kopieren oder Umwandeln eines Belegs („Der Artikel läuft aus.“). Die Position bleibt
   unverändert; bei einem ausgelaufenen oder archivierten Artikel bittet der Hinweis um Prüfung.
+- Technische Merkmale: Ein Zahlenmerkmal kann seine Einheit aus einem festen Einheitenkatalog tragen (zum Beispiel
+  kW, °C oder m³/h). Umgerechnet wird nur innerhalb derselben Größe; °C und K sowie Schallpegel nie. Die bisherige
+  Einheit als Anzeigetext bleibt unverändert. Die Oberfläche dazu folgt. <!-- intern -->
 
 ### Fehlerbehebungen
 
@@ -395,7 +398,7 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Dreizehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Vierzehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -413,6 +416,7 @@ Dreizehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrat
 | 011 | `shop.feedcondition` (Zustand, den eine Website im Produkt-Feed für alle Produkte angibt: neu, generalüberholt oder gebraucht) | keine; die Spalte ist leer, der Feed nennt weiter keinen Zustand |
 | 012 | neue Tabelle `itemtext` (Produkttexte eines Artikels in einer weiteren Sprache: Shop-Titel, Kurzbeschreibung, Beschreibung, Meta-Titel und Meta-Beschreibung, für alle Websites dieser Sprache oder eine Website) | keine; die Tabelle ist leer, jede Website zeigt weiter die Texte aus dem Artikel |
 | 013 | `mailsuggest.origin` (warum ein Antwortvorschlag ohne Anforderung geschrieben wurde), `mailaiaccess.autosuggest` und `mailbox.autosuggest` (Schalter *Antworten automatisch vorbereiten* für Unternehmen und Postfach) | keine; beide Schalter sind aus, vorhandene Vorschläge gelten als angefordert |
+| 014 | `itematr.unitcode` (Einheit eines Zahlenmerkmals als Code aus dem Einheitenkatalog, zum Beispiel `kW` oder `degC`) | keine; die Spalte ist leer, die Einheit bleibt der bisherige Anzeigetext |
 
 - Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
@@ -443,6 +447,10 @@ Dreizehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrat
   ohne Tabellenumbau.
 - Upgrade 013: Der Schritt hängt drei Spalten ohne Index an `mailsuggest`, `mailaiaccess` und `mailbox` an und läuft
   in der Regel über die Update-Seite. Danach ist *Antworten automatisch vorbereiten* überall aus.
+- Upgrade 014: Der Schritt hängt eine Spalte ohne Index an `itematr` an. Wegen der erzeugten Spalte aus 006
+  baut die Datenbank die Tabelle dabei neu auf; die Update-Seite zeigt deshalb den Terminalbefehl, vorher eine
+  Datenbanksicherung anlegen. Die Dauer wächst mit der Zahl gespeicherter Merkmale (etwa 5 s je Million
+  Merkmalszeilen auf einem Testserver); Lesezugriffe laufen weiter, Schreibzugriffe auf Merkmale warten so lange.
 
 ## 1.3.0 – 25.12.2026
 

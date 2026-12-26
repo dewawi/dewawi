@@ -1,12 +1,13 @@
 <?php
 
 // Run with: php tests/items/attribute-identity.php (no database).
-// Items_Service_AttributeIdentity: key, instance, data type, level and value form of PD-02 P1 for every write path.
+// Items_Service_AttributeIdentity: key, instance, data type, unit, level and value form of PD-02 P1/P2 for every write path.
 if(PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $root = dirname(__DIR__, 2);
 require $root . '/application/modules/items/services/ImportValueError.php';
 require $root . '/application/modules/items/services/AttributeVisibility.php';
 require $root . '/application/modules/items/services/AttributeIdentity.php';
+require $root . '/application/modules/items/services/AttributeUnits.php';
 $checks = 0;
 function check(bool $condition, string $message): void
 {
@@ -36,6 +37,14 @@ check(reason(static fn() => $identity::normalize(['instancekey' => '2'])) === nu
 foreach(['text' => null, 'number' => null, 'boolean' => null, 'enum' => 'datatype:attribute_datatype', 'Number' => 'datatype:attribute_datatype'] as $type => $expected) {
 	check(reason(static fn() => $identity::normalize(['datatype' => $type])) === $expected, 'Data type check failed for ' . $type);
 }
+// Units are catalog codes only, never display symbols; a number stated with an empty unit is refused (import).
+foreach(['kW' => null, 'degC' => null, 'm3_h' => null, 'count' => null, 'kw' => 'unitcode:attribute_unit', '°C' => 'unitcode:attribute_unit', 'm³/h' => 'unitcode:attribute_unit', 'KW ' => 'unitcode:attribute_unit'] as $code => $expected) {
+	check(reason(static fn() => $identity::normalize(['unitcode' => (string)$code])) === $expected, 'Unit check failed for ' . json_encode($code));
+}
+check($identity::normalize(['unitcode' => ' kW '])['unitcode'] === 'kW' && $identity::normalize(['unitcode' => ''])['unitcode'] === null, 'A unit is not normalized');
+check(reason(static fn() => $identity::normalize(['datatype' => 'number', 'unitcode' => '', 'value' => '5'])) === 'unitcode:attribute_unit_missing', 'A number with an empty unit is accepted');
+check($identity::normalize(['datatype' => 'number', 'unitcode' => 'count', 'value' => '5'])['value'] === '5' && reason(static fn() => $identity::normalize(['datatype' => 'number', 'value' => '5'])) === null
+	&& reason(static fn() => $identity::normalize(['datatype' => 'text', 'unitcode' => ''])) === null, 'The unit rule refuses a value it does not concern');
 foreach(['public', 'documents', 'internal'] as $level) check($identity::normalize(['visibility' => $level])['visibility'] === $level, 'A level is refused: ' . $level);
 foreach(['extern', 'Public', '0'] as $level) check(reason(static fn() => $identity::normalize(['visibility' => $level])) === 'visibility:attribute_visibility', 'An unknown level is accepted: ' . $level);
 

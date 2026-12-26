@@ -1,14 +1,14 @@
 <?php
 
-// Comparison and visibility of the technical attributes of one item of the tenant (PD-02 P1): key, data type and level
-// of each attribute and the level of each group, as the item page shows and saves them one field at a time. Every write
+// Comparison and visibility of the technical attributes of one item of the tenant (PD-02 P1, P2): key, data type, unit
+// and level of each attribute and the level of each group, as the item page shows and saves them one field at a time. Every write
 // holds the item lock and then the row lock; a key is fixed once set, a second value of a key on the item gets the next
 // free instance. Every answer says per output channel whether it shows the attribute and why, in words.
 class Items_Service_AttributeSettings
 {
 	// The output channels the item page explains, in this order; the feed shows no attributes at all.
 	public const CHANNELS = ['website', 'search', 'inquiry', 'documents', 'marketplace', 'ai'];
-	public const FIELDS = ['attrkey', 'visibility', 'datatype'];
+	public const FIELDS = ['attrkey', 'visibility', 'datatype', 'unitcode'];
 
 	private Items_Model_DbTable_Item $itemDb;
 	private Zend_Db_Adapter_Abstract $db;
@@ -30,7 +30,7 @@ class Items_Service_AttributeSettings
 		foreach($this->db->fetchAll('SELECT id, title, visibility FROM itematrset WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id', [$this->clientId(), $itemId]) as $set) {
 			$groups[(int)$set['id']] = ['id' => (int)$set['id'], 'title' => (string)$set['title'], 'visibility' => $set['visibility'], 'attributes' => []];
 		}
-		$rows = $this->db->fetchAll('SELECT id, atrsetid, title, value, description, uom, attrkey, instancekey, datatype, visibility FROM itematr WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id',
+		$rows = $this->db->fetchAll('SELECT id, atrsetid, title, value, description, uom, attrkey, instancekey, datatype, unitcode, visibility FROM itematr WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id',
 			[$this->clientId(), $itemId]);
 		$suggestions = $this->suggestions(array_column($rows, 'title'));
 		foreach($rows as $row) {
@@ -40,7 +40,7 @@ class Items_Service_AttributeSettings
 		$ungrouped = $groups[0];
 		unset($groups[0]);
 		if($ungrouped['attributes']) $groups[] = $ungrouped;
-		return ['groups' => array_values($groups), 'levels' => $this->levels(), 'datatypes' => $this->datatypes()];
+		return ['groups' => array_values($groups), 'levels' => $this->levels(), 'datatypes' => $this->datatypes(), 'units' => $this->units()];
 	}
 
 	// Saves one field of an attribute of the item and returns the attribute as forItem() describes it.
@@ -89,6 +89,11 @@ class Items_Service_AttributeSettings
 		if($field === 'visibility') {
 			$level = $this->level($value);
 			return $level === $row['visibility'] ? [] : ['visibility' => $level];
+		}
+		if($field === 'unitcode') {
+			// The unit of the stored number; the display text (uom) stays as entered.
+			$code = $this->checked(['unitcode' => $value])['unitcode'];
+			return $code === $row['unitcode'] ? [] : ['unitcode' => $code];
 		}
 		if($field === 'datatype') {
 			// Text is the type without a stored type (NULL), as for every attribute before.
@@ -148,8 +153,10 @@ class Items_Service_AttributeSettings
 		$reasons = array_unique(array_column($channels, 'reason'));
 		$website = $channels[0];
 		$type = $row['datatype'] ?? null;
+		$unit = $row['unitcode'] ?? null;
 		return ['id' => (int)$row['id'], 'title' => $title, 'value' => (string)$row['value'], 'description' => (string)$row['description'], 'uom' => (string)$row['uom'],
 			'attrkey' => $row['attrkey'], 'instancekey' => $row['instancekey'], 'datatype' => $type, 'visibility' => $row['visibility'],
+			'unitcode' => $unit, 'unitSymbol' => Items_Service_AttributeUnits::known($unit) ? Items_Service_AttributeUnits::symbol($unit) : '', 'unitHint' => $type === 'number' && $unit === null,
 			'datatypeLabel' => $this->datatypes()[in_array($type, ['number', 'boolean'], true) ? $type : ''], 'suggestedDatatype' => $type === null ? $this->suggestedType((string)$row['value']) : null,
 			'keyPreview' => $row['attrkey'] === null ? Items_Service_AttributeIdentity::keyFromTitle($title) : null,
 			'keySuggestions' => $row['attrkey'] === null ? ($suggestions[self::titleKey($title)] ?? []) : [],
@@ -196,6 +203,18 @@ class Items_Service_AttributeSettings
 	{
 		return ['' => $this->text('ITEMS_ATTRIBUTE_LEVEL_NONE'), 'public' => $this->text('ITEMS_ATTRIBUTE_LEVEL_PUBLIC'), 'documents' => $this->text('ITEMS_ATTRIBUTE_LEVEL_DOCUMENTS'),
 			'internal' => $this->text('ITEMS_ATTRIBUTE_LEVEL_INTERNAL')];
+	}
+
+	// The units of the catalog by quantity in catalog order, base unit first; a unit without symbol shows its quantity.
+	public function units(): array
+	{
+		$units = [];
+		foreach(Items_Service_AttributeUnits::UNITS as $code => [$quantity, $symbol]) {
+			$title = $units[$quantity]['title'] ?? $this->text('ITEMS_UNIT_QUANTITY_' . strtoupper($quantity));
+			$units[$quantity]['title'] = $title;
+			$units[$quantity]['units'][$code] = $symbol !== '' ? $symbol : $title;
+		}
+		return $units;
 	}
 
 	public function datatypes(): array

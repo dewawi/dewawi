@@ -2,7 +2,8 @@
 
 // Identity and value form of technical attributes (PD-02 P1), one check for every write path: import, item form and
 // position copy. attrkey names the same property across the items of a tenant, instancekey tells several values of one
-// key on an item apart; both are fixed once stored. datatype describes the stored value, NULL is text.
+// key on an item apart; both are fixed once stored. datatype describes the stored value, NULL is text; unitcode is a code
+// of the unit catalog (Items_Service_AttributeUnits, PD-02 P2).
 class Items_Service_AttributeIdentity
 {
 	const KEY = '/^[a-z][a-z0-9_]{0,63}$/D';
@@ -10,11 +11,13 @@ class Items_Service_AttributeIdentity
 	const DATATYPES = ['text', 'number', 'boolean'];
 	const NUMBER = '/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/D';
 
-	// Checked and normalized identity, data type, level and value of one attribute row; empty strings are NULL. Fields
-	// not in $values are not touched. Throws Items_Service_ImportValueError with the field and reason of the first fault.
+	// Checked and normalized identity, data type, unit, level and value of one attribute row; empty strings are NULL.
+	// Fields not in $values are not touched. A number given together with an empty unit is refused, as an import states
+	// both; the item page saves one field at a time and only points a number without unit out. Throws
+	// Items_Service_ImportValueError with the field and reason of the first fault.
 	public static function normalize(array $values): array
 	{
-		foreach(['attrkey', 'instancekey', 'datatype', 'visibility'] as $field) {
+		foreach(['attrkey', 'instancekey', 'datatype', 'unitcode', 'visibility'] as $field) {
 			if(!array_key_exists($field, $values)) continue;
 			$value = $values[$field] === null ? '' : trim((string)$values[$field]);
 			$values[$field] = $value === '' ? null : $value;
@@ -23,6 +26,8 @@ class Items_Service_AttributeIdentity
 		if(isset($values['instancekey']) && !preg_match(self::INSTANCE, $values['instancekey'])) throw self::error('attribute_instance', 'instancekey');
 		if(isset($values['instancekey']) && array_key_exists('attrkey', $values) && $values['attrkey'] === null) throw self::error('attribute_instance_without_key', 'instancekey');
 		if(isset($values['datatype']) && !in_array($values['datatype'], self::DATATYPES, true)) throw self::error('attribute_datatype', 'datatype');
+		if(isset($values['unitcode']) && !Items_Service_AttributeUnits::known($values['unitcode'])) throw self::error('attribute_unit', 'unitcode');
+		if(($values['datatype'] ?? null) === 'number' && array_key_exists('unitcode', $values) && $values['unitcode'] === null) throw self::error('attribute_unit_missing', 'unitcode');
 		if(isset($values['visibility'])) {
 			try { $values['visibility'] = Items_Service_AttributeVisibility::level($values['visibility']); }
 			catch(DomainException $error) { throw self::error('attribute_visibility', 'visibility'); }
