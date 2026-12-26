@@ -201,6 +201,8 @@
 	'ADMIN_BRAND_IN_USE' => 'The brand is still assigned to items. Remove it from these items first.',
 	'ADMIN_ITEM_SERIES' => 'Product series',
 	'ADMIN_SERIES' => 'Product series',
+	'ADMIN_ITEM_TECHGROUPS' => 'Technical product groups',
+	'ADMIN_TECHGROUP' => 'Technical product group',
 	'ADMIN_PAYMENT_METHODS' => 'Payment Methods',
 	'ADMIN_SHIPPING_METHODS' => 'Shipping Methods',
 	'ADMIN_DELIVERY_TIMES' => 'Delivery Times',

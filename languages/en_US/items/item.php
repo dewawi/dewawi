@@ -110,6 +110,7 @@
 	'ITEMS_CHECK_HEIGHT' => 'height',
 	'ITEMS_BRANDS_ALL' => 'All brands',
 	'ITEMS_SERIES' => 'Product series',
+	'ITEMS_TECHGROUP' => 'Technical product group',
 	'ITEMS_CATEGORY_INACTIVE' => 'inactive',
 	'ITEMS_SERIES_ALL' => 'All product series',
 	'ITEMS_MANUFACTURER_SKU' => 'Manufacturer SKU',

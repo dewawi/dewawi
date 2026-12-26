@@ -243,6 +243,8 @@
 	'ADMIN_BRAND_IN_USE' => 'Die Marke ist noch Artikeln zugeordnet. Entfernen Sie sie zuerst bei diesen Artikeln.',
 	'ADMIN_ITEM_SERIES' => 'Baureihen',
 	'ADMIN_SERIES' => 'Baureihe',
+	'ADMIN_ITEM_TECHGROUPS' => 'Technische Produktgruppen',
+	'ADMIN_TECHGROUP' => 'Technische Produktgruppe',
 	'ADMIN_WAREHOUSES' => 'Lager',
 	'ADMIN_PAYMENT_METHODS' => 'Zahlungsarten',
 	'ADMIN_SHIPPING_METHODS' => 'Versandarten',

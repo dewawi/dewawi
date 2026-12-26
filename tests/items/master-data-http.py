@@ -462,6 +462,37 @@ try:
     verify("<title>Baureihen" in series_list and not {"Hauptkategorie", "Adresse", "Shop"} & set(headers(series_list)), "The series list shows category headings or columns: " + str(headers(series_list)))
     category_list = request("/admin/category/index/type/item")
     verify("<title>Kategorien" in category_list and "Hauptkategorie" in headers(category_list), "The item category list lost its heading or columns")
+
+    # Technical product groups (P4): their own flat list in the master data without shop columns. The item form offers only
+    # them, stores NULL for none and refuses a series or foreign group; a group never changes the item's status, a
+    # deactivated one stays visible as inactive, and one still used by an item cannot be deleted.
+    verify('href="/admin/category/index/type/technical"' in request("/admin") and "Technische Produktgruppen" in request("/admin"), "Technical product groups are missing from the administration")
+    techgroup = created("/admin/category/add/type/technical")
+    request(f"/admin/category/edit/id/{techgroup}")
+    verify(save(f"/admin/category/edit/id/{techgroup}", {"title": "Kolbenverdichter", "activated": "1"})["ok"] and sql(f"SELECT type FROM category WHERE id = {techgroup}") == "technical", "The technical group was not stored as such")
+    sql(f"INSERT INTO category (title, type, parentid, shopid, activated, clientid) VALUES ('Fremdgruppe', 'technical', 0, 0, 1, {client_id + 100})")
+    foreign_group = sql("SELECT MAX(id) FROM category WHERE title = 'Fremdgruppe'")
+    group_list = request("/admin/category/index/type/technical")
+    verify("<title>Technische Produktgruppen" in group_list and "Kolbenverdichter" in group_list and "Serie K" not in group_list and not {"Hauptkategorie", "Adresse", "Shop"} & set(headers(group_list)), "The technical group list: " + str(headers(group_list)))
+    select = lambda page: next(iter(re.findall(r'<select[^>]*name="techgroupid".*?</select>', page, re.S)), "")
+    offered = select(request(f"/items/item/edit/id/{item}"))
+    verify("Technische Produktgruppe" in request(f"/items/item/edit/id/{item}") and re.search(r'<option value="' + str(techgroup) + r'"[^>]*>Kolbenverdichter</option>', offered) and "Serie K" not in offered and "Fremdgruppe" not in offered, "The item form does not offer only the tenant's technical groups: " + offered)
+    status_before = sql(f"SELECT lifecycle, IFNULL(discontinuedate, '-') FROM item WHERE id = {item}")
+    verify(save(f"/items/item/edit/id/{item}", {"techgroupid": str(techgroup)})["ok"] and sql(f"SELECT techgroupid FROM item WHERE id = {item}") == str(techgroup), "The technical group was not stored")
+    for values in [{"techgroupid": str(series)}, {"techgroupid": foreign_group}, {"techgroupid": "999999"}]:
+        verify(not save(f"/items/item/edit/id/{item}", values)["ok"], f"Invalid technical group accepted: {values}")
+    sql(f"UPDATE category SET activated = 0 WHERE id = {techgroup}")
+    verify(re.search(r'<option value="' + str(techgroup) + r'"[^>]*selected[^>]*>Kolbenverdichter \(inaktiv\)</option>', select(request(f"/items/item/edit/id/{item}"))), "A deactivated technical group is not shown as inactive")
+    sql(f"UPDATE category SET activated = 1 WHERE id = {techgroup}")
+    verify(sql(f"SELECT techgroupid FROM item WHERE id = {item}") == str(techgroup) and sql(f"SELECT lifecycle, IFNULL(discontinuedate, '-') FROM item WHERE id = {item}") == status_before, "A technical group changed the item or its status")
+    blocked = json.loads(request("/admin/category/delete", {"ids": str(techgroup), "_delete_json": "1"}, ajax=True, expected=None))
+    verify(not blocked["ok"] and sql(f"SELECT deleted FROM category WHERE id = {techgroup}") == "0", "A technical group in use was deleted")
+    verify(save(f"/items/item/edit/id/{item}", {"techgroupid": "0"})["ok"] and sql(f"SELECT techgroupid FROM item WHERE id = {item}") == "NULL", "Removing the technical group does not store NULL")
+    removed = json.loads(request("/admin/category/delete", {"ids": str(techgroup), "_delete_json": "1"}, ajax=True))
+    verify(removed["ok"] and sql(f"SELECT deleted FROM category WHERE id = {techgroup}") == "1", "An unused technical group was not deleted")
+    kept_group = created("/admin/category/add/type/technical")
+    verify(save(f"/admin/category/edit/id/{kept_group}", {"title": "Schraubenverdichter", "activated": "1"})["ok"], "A second technical group was not saved")
+    checks += 1
     checks += 1
 
     # A variant opened in the browser leads to its item page; scripts keep the JSON answer.
@@ -1214,10 +1245,10 @@ try:
         shots = Path(os.environ.get("DEWAWI_MASTER_DATA_SHOTS", "")) if os.environ.get("DEWAWI_MASTER_DATA_SHOTS") else None
         for width in [1280, 390]:
             driver.emulate_viewport(width)
-            for path in [f"/items/item/edit/id/{item}", "/items/item/index?lifecycle=all", "/admin/brand", f"/admin/brand/edit/id/{brand}"]:
+            for path in [f"/items/item/edit/id/{item}", "/items/item/index?lifecycle=all", "/admin/brand", f"/admin/brand/edit/id/{brand}", "/admin/category/index/type/technical"]:
                 driver.navigate(f"http://127.0.0.1:{port}{path}")
                 driver.wait("return document.readyState === 'complete'", 10)
-                state = driver.execute("""var fields = ['lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'generation', 'purchaseenabled', 'salesenabled', 'producername'].map(n => document.querySelector('[name=' + n + ']'));
+                state = driver.execute("""var fields = ['lifecycle', 'discontinuedate', 'brandid', 'seriesid', 'techgroupid', 'generation', 'purchaseenabled', 'salesenabled', 'producername'].map(n => document.querySelector('[name=' + n + ']'));
                     return {overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
                         labelled: fields.filter(f => f).every(f => f.labels && f.labels.length > 0 || f.getAttribute('aria-label')),
                         raw: /\\b(ITEMS|ADMIN|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText)};""")

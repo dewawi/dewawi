@@ -83,6 +83,7 @@ class Admin_Form_Category extends DEEC_Form
 				'contact' => 'CONTACT',
 				'item' => 'ITEM',
 				'series' => 'ADMIN_SERIES',
+				'technical' => 'ADMIN_TECHGROUP',
 				'shop' => 'ADMIN_SHOPS',
 			],
 			'default' => 'contact',

@@ -33,6 +33,7 @@ class Admin_Service_Navigation
 		'ai' => ['group' => 'company', 'label' => 'ADMIN_AI', 'controller' => 'ai', 'description' => 'ADMIN_AI_NAV_DESCRIPTION', 'requires' => 'homeAdmin'],
 		'item-category' => ['group' => 'masterdata', 'label' => 'ADMIN_ITEM_CATEGORIES', 'controller' => 'category', 'params' => ['type' => 'item']],
 		'item-series' => ['group' => 'masterdata', 'label' => 'ADMIN_ITEM_SERIES', 'controller' => 'category', 'params' => ['type' => 'series']],
+		'item-techgroup' => ['group' => 'masterdata', 'label' => 'ADMIN_ITEM_TECHGROUPS', 'controller' => 'category', 'params' => ['type' => 'technical']],
 		'brand' => ['group' => 'masterdata', 'label' => 'ADMIN_BRANDS', 'controller' => 'brand'],
 		'item-tag' => ['group' => 'masterdata', 'label' => 'ADMIN_ITEM_TAGS', 'controller' => 'internaltag', 'params' => ['catalog' => 'items'], 'requires' => 'tags:items'],
 		'contact-category' => ['group' => 'masterdata', 'label' => 'ADMIN_CONTACT_CATEGORIES', 'controller' => 'category', 'params' => ['type' => 'contact']],

@@ -133,6 +133,7 @@ class Admin_Form_Toolbar extends DEEC_Form
 				'item' => 'ITEMS',
 				'shop' => 'ADMIN_SHOPS',
 				'series' => 'ADMIN_ITEM_SERIES',
+				'technical' => 'ADMIN_ITEM_TECHGROUPS',
 			],
 			'filter' => true,
 			'wrap' => false,

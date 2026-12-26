@@ -113,6 +113,19 @@ class Items_Form_Item extends DEEC_Form
 			'col' => 3,
 		]);
 
+		// The technical product group decides which attributes the item's template asks for; internal, never public, and
+		// without influence on status or publication.
+		$this->addElement([
+			'type' => 'select',
+			'name' => 'techgroupid',
+			'label' => 'ITEMS_TECHGROUP',
+			'options' => ['0' => 'ITEMS_NONE'],
+			'source' => 'category:technical',
+			'format' => ['type' => 'int'],
+			'tab' => 'overview',
+			'col' => 3,
+		]);
+
 		// Tags follow the master data of the item, as on contacts.
 		$this->addElement([
 			'name' => 'tag', 'type' => 'tags', 'label' => 'TAGS_TITLE', 'module' => 'items', 'controller' => 'tag',

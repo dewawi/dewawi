@@ -114,6 +114,7 @@
 	'ITEMS_CHECK_HEIGHT' => 'Höhe',
 	'ITEMS_BRANDS_ALL' => 'Alle Marken',
 	'ITEMS_SERIES' => 'Baureihe',
+	'ITEMS_TECHGROUP' => 'Technische Produktgruppe',
 	'ITEMS_CATEGORY_INACTIVE' => 'inaktiv',
 	'ITEMS_SERIES_ALL' => 'Alle Baureihen',
 	'ITEMS_MANUFACTURER_SKU' => 'Herst.-Artnum',

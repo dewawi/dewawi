@@ -218,6 +218,10 @@ ersten Migration eröffnet.
   Datensatz) und ob es geprüft ist. Übernommene Werte ohne Prüfung tragen „Ungeprüft“, geänderte Werte nach einer
   Prüfung „Seit Prüfung geändert“. „Als geprüft markieren“ speichert die Prüfung sofort mit Datum und Benutzer;
   „Prüfung zurücknehmen“ steht gleich daneben.
+- Artikel: Das neue Feld *Technische Produktgruppe* in der Übersicht legt fest, welche Merkmalsvorlage für den Artikel
+  gilt. Die Gruppen werden unter *Einstellungen › Stammdaten › Technische Produktgruppen* gepflegt; sie sind flach,
+  nie öffentlich und ändern weder Produktstatus noch Veröffentlichung. Eine Gruppe, der noch Artikel zugeordnet sind,
+  lässt sich nicht löschen; eine nicht mehr angebotene Gruppe bleibt am Artikel als inaktiv sichtbar.
 - Artikel › Eigenschaften: Hat der Artikel eine technische Produktgruppe, zeigt der eingeklappte Bereich *Laut
   Vorlage* die erwarteten Merkmale, die noch fehlen; ein eingetragener Wert wird sofort als Merkmal mit Schlüssel,
   Datentyp, Einheit und Sichtbarkeit der Vorlage übernommen. Abweichungen erscheinen nur als Hinweis. Die neue Seite

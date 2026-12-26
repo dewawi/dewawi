@@ -410,8 +410,8 @@ class Items_ItemController extends DEEC_Controller_Action
 		$formData['options']['shopid'] = $shopOptions;
 		$formData['options']['shopcatid'] = $categoryOptions;
 
-		// An assigned category or series that is no longer offered stays visible as inactive instead of "none".
-		foreach(['catid' => 'item', 'seriesid' => 'series'] as $field => $type) {
+		// An assigned category, series or technical product group that is no longer offered stays visible as inactive.
+		foreach(['catid' => 'item', 'seriesid' => 'series', 'techgroupid' => 'technical'] as $field => $type) {
 			$categoryId = (int)($item[$field] ?? 0);
 			if($categoryId <= 0 || isset($formData['options'][$field][(string)$categoryId])) continue;
 			$category = (new Application_Model_DbTable_Category())->setClientId((int)$item['clientid'])->getById($categoryId);
@@ -450,7 +450,7 @@ class Items_ItemController extends DEEC_Controller_Action
 		if(array_key_exists('producerid', $values) && in_array($values['producerid'], [0, '', null], true)) $values['producerid'] = null;
 		$this->validateReferenceValues($values, $row);
 		// No brand or series is stored as NULL, an empty generation as unknown.
-		foreach(['brandid', 'seriesid'] as $field) if(($values[$field] ?? null) === 0) $values[$field] = null;
+		foreach(['brandid', 'seriesid', 'techgroupid'] as $field) if(($values[$field] ?? null) === 0) $values[$field] = null;
 		if(array_key_exists('generation', $values)) $values['generation'] = trim((string)$values['generation']) === '' ? null : trim((string)$values['generation']);
 		// Purchase and sales approval: empty is not set (allowed), 0 an explicit block, 1 explicitly allowed.
 		foreach(['purchaseenabled', 'salesenabled'] as $field) if(array_key_exists($field, $values)) $values[$field] = (string)$values[$field] === '' ? null : (int)$values[$field];
@@ -477,6 +477,7 @@ class Items_ItemController extends DEEC_Controller_Action
 			'manufacturerid' => [Application_Model_DbTable_Manufacturer::class, true],
 			'brandid' => [Application_Model_DbTable_Brand::class, true],
 			'seriesid' => [Application_Model_DbTable_Category::class, true],
+			'techgroupid' => [Application_Model_DbTable_Category::class, true],
 			'deliverytime' => [Application_Model_DbTable_Deliverytime::class, true],
 			'deliverytimeoos' => [Application_Model_DbTable_Deliverytime::class, true],
 		];
@@ -490,7 +491,7 @@ class Items_ItemController extends DEEC_Controller_Action
 			if($id <= 0) throw new InvalidArgumentException('Invalid item reference');
 
 			$reference = (new $class())->getById($id);
-			if(!$reference || ($field === 'catid' && ($reference['type'] ?? '') !== 'item') || ($field === 'seriesid' && ($reference['type'] ?? '') !== 'series')) {
+			if(!$reference || ($field === 'catid' && ($reference['type'] ?? '') !== 'item') || ($field === 'seriesid' && ($reference['type'] ?? '') !== 'series') || ($field === 'techgroupid' && ($reference['type'] ?? '') !== 'technical')) {
 				throw new InvalidArgumentException('Invalid item reference');
 			}
 		}

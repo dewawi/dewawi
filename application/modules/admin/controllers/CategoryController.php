@@ -14,10 +14,12 @@ class Admin_CategoryController extends DEEC_Controller_AdminAction
 		]);
 		$this->view->title = 'ADMIN_CATEGORIES';
 
-		// Product series have no shop address, main category or shop.
-		if((string)$this->view->toolbar->getValue('type') === 'series') {
+		// Product series and technical product groups have no shop address, main category or shop; technical groups are flat
+		// and never public.
+		$type = (string)$this->view->toolbar->getValue('type');
+		if(in_array($type, ['series', 'technical'], true)) {
 			$list->setColumns(array_filter($list->getColumns(), static fn(array $column) => !in_array($column['name'] ?? '', ['slug', 'parentid', 'shop'], true)));
-			$this->view->title = 'ADMIN_ITEM_SERIES';
+			$this->view->title = $type === 'series' ? 'ADMIN_ITEM_SERIES' : 'ADMIN_ITEM_TECHGROUPS';
 		}
 	}
 
@@ -143,7 +145,7 @@ class Admin_CategoryController extends DEEC_Controller_AdminAction
 			$module = 'shops';
 		}
 
-		if (in_array($row['type'] ?? '', ['item', 'series'], true)) {
+		if (in_array($row['type'] ?? '', ['item', 'series', 'technical'], true)) {
 			$module = 'items';
 		}
 
@@ -227,8 +229,8 @@ class Admin_CategoryController extends DEEC_Controller_AdminAction
 			return empty($db->getItemsByCategory((int)$row['id']));
 		}
 
-		if (($row['type'] ?? '') === 'series') {
-			return !(new Items_Model_DbTable_Item())->isAssigned('seriesid', (int)$row['id'], (int)$row['clientid']);
+		if (in_array($row['type'] ?? '', ['series', 'technical'], true)) {
+			return !(new Items_Model_DbTable_Item())->isAssigned($row['type'] === 'series' ? 'seriesid' : 'techgroupid', (int)$row['id'], (int)$row['clientid']);
 		}
 
 		return true;

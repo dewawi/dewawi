@@ -547,10 +547,10 @@ class Items_Model_DbTable_Item extends DEEC_Model_DbTable_Entity
 		return $row->toArray();
 	}
 
-	// Whether an item of the tenant still uses the brand or series.
+	// Whether an item of the tenant still uses the brand, series or technical product group.
 	public function isAssigned(string $field, int $id, int $clientId): bool
 	{
-		if(!in_array($field, ['brandid', 'seriesid'], true)) throw new InvalidArgumentException('Invalid item assignment');
+		if(!in_array($field, ['brandid', 'seriesid', 'techgroupid'], true)) throw new InvalidArgumentException('Invalid item assignment');
 		return (bool)$this->getAdapter()->fetchOne('SELECT 1 FROM item WHERE clientid = ? AND '.$field.' = ? AND deleted = 0 LIMIT 1', [$clientId, $id]);
 	}
 
