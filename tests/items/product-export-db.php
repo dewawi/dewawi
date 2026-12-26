@@ -792,7 +792,7 @@ $adapter->insert('itematrtemplate', ['clientid' => $tenant, 'categoryid' => $lea
 $leakTemplate = (int)$adapter->lastInsertId();
 $adapter->insert('itematrtemplateline', ['clientid' => $tenant, 'templateid' => $leakTemplate, 'attrkey' => 'leakkey', 'settitle' => 'LEAKTEMPLATESET', 'title' => 'LEAKTEMPLATELINE', 'datatype' => 'enum', 'allowed_json' => '{"leakcode":"LEAKCHOICE"}', 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
 // A public line of the same template reaches the gaps of the AI export (PIM-132 K6), the internal one and the names never.
-$adapter->insert('itematrtemplateline', ['clientid' => $tenant, 'templateid' => $leakTemplate, 'attrkey' => 'leakpublic', 'settitle' => 'Technik', 'title' => 'Öffentliche Lücke', 'datatype' => 'text', 'visibility' => 'public', 'ordering' => 1, 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+$adapter->insert('itematrtemplateline', ['clientid' => $tenant, 'templateid' => $leakTemplate, 'attrkey' => 'leakpublic', 'settitle' => 'Technik', 'title' => 'Öffentliche Lücke', 'datatype' => 'enum', 'allowed_json' => '{"leakpubliccode":"LEAKPUBLICLABEL"}', 'visibility' => 'public', 'ordering' => 1, 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
 $markers = ['LEAKGROUP', 'LEAKTEMPLATESET', 'LEAKTEMPLATELINE', 'LEAKCHOICE', 'LEAKDATASET', '2031-03-04 05:06', 'LEAKMETATITLE', 'LEAKMETADESCRIPTION', 'LEAKNOTES', 'LEAKINFO', 'LEAKPRODUCER', 'LEAKSUPPLIER', 'LEAKSUPPLIERSKU', 'LEAKSUPPLIERNOTES', 'LEAKTERMSNOTES', 'LEAKRELATIONNOTE', 'LEAKATTRLEVEL', 'LEAKATTRSET', 'LEAKATTRTITLE', 'LEAKATTRKEY', 'LEAKATTRDOCS', '4711.1234', '4712.1234', '4713.1234', '4714.1234', '4715.1234', '4716.1234'];
 // Every text of a file: the entries of a workbook or CSV archive, or the JSON Lines as they are.
 $leakText = static function(string $path): string {
@@ -814,7 +814,8 @@ try {
 	checkImport(str_contains($full, 'LEAKCONDITION@1') && str_contains($leakText(exportFile($tenant, 'technical', 'csv')[1]), 'LEAKCONDITION@1'), 'Full or technical export misses the reference condition');
 	foreach(['ai', 'technical'] as $profile) foreach(Items_Service_ProductExport::FORMATS as $format) {
 		$text = $leakText(exportFile($tenant, $profile, $format)[1]);
-		checkImport(!array_filter([...$markers, ...$absent, ...($profile === 'ai' ? ['LEAKCONDITION'] : [])], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000') && str_contains($text, 'leakpublic') === ($profile === 'ai'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent], static fn($marker) => str_contains($text, $marker)))));
+		// The label of a public choice stays out until PIM-132 P3b; the gaps name only its code.
+		checkImport(!array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL', ...($profile === 'ai' ? ['LEAKCONDITION'] : [])], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000') && str_contains($text, 'leakpublic') === ($profile === 'ai') && str_contains($text, 'leakpubliccode') === ($profile === 'ai'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent, 'LEAKPUBLICLABEL'], static fn($marker) => str_contains($text, $marker)))));
 	}
 } finally { Zend_Registry::set('Client', ['id' => 7]); }
 $adapter->update('permission', ['contacts' => $permissionBefore, 'items' => $leakPermission], 'userid = 11');
@@ -932,7 +933,7 @@ try {
 	// PIM-132 K6: the AI export lists per item the public template lines it has no value for (sheet „Lücken", gaps.csv,
 	// per item in JSON Lines), with the codes of a choice; internal and documents lines, removed lines, the lines of an
 	// ambiguous or removed group and the names of groups and templates stay out. A value with the key closes the gap.
-	$gapRows = [['sku' => 'DEMO-1000', 'attrkey' => 'refrigerant', 'settitle' => 'Technik', 'title' => 'Kältemittel', 'datatype' => 'enum', 'choices' => '{"r290":"R290","r744":"CO2"}'],
+	$gapRows = [['sku' => 'DEMO-1000', 'attrkey' => 'refrigerant', 'settitle' => 'Technik', 'title' => 'Kältemittel', 'datatype' => 'enum', 'choices' => '["r290","r744"]'],
 		['sku' => '000123', 'attrkey' => 'otherkey', 'settitle' => 'Technik', 'title' => 'Pumpe', 'datatype' => 'boolean']];
 	[$plan, $path] = exportFile($tenant, 'ai', 'xlsx');
 	[$gapColumns, $gapBook] = $sheetRows($path, Items_Service_ProductArchive::READ_ONLY['gaps']);
@@ -941,12 +942,12 @@ try {
 	checkImport(array_keys($plan['sheets'])[count($plan['sheets']) - 1] === 'gaps' && $plan['sheets']['gaps'] === Items_Service_ProductProfiles::GAP_COLUMNS && $gapColumns === Items_Service_ProductProfiles::GAP_COLUMNS && $gapBook === $gapRows
 		&& $archive['gaps']['rows'] === $gapRows && $archive['gaps']['columns'] === Items_Service_ProductProfiles::GAP_COLUMNS && $manifest['readonly'] === ['gaps'] && !isset($manifest['sheets']['gaps']) && !isset($manifest['rows']['gaps']),
 		'AI gaps wrong: '.json_encode([array_keys($plan['sheets']), $gapBook, $archive['gaps'] ?? null, $manifest['readonly'] ?? null], JSON_UNESCAPED_UNICODE));
-	checkImport(array_map(static fn($gaps) => array_map(static fn($gap) => $gap['attrkey'], $gaps), array_filter($gapLines)) === ['DEMO-1000' => ['refrigerant'], '000123' => ['otherkey']] && $gapLines['DEMO-1000'][0]['choices'] === '{"r290":"R290","r744":"CO2"}', 'AI JSON Lines gaps wrong: '.json_encode(array_filter($gapLines), JSON_UNESCAPED_UNICODE));
+	checkImport(array_map(static fn($gaps) => array_map(static fn($gap) => $gap['attrkey'], $gaps), array_filter($gapLines)) === ['DEMO-1000' => ['refrigerant'], '000123' => ['otherkey']] && $gapLines['DEMO-1000'][0]['choices'] === '["r290","r744"]', 'AI JSON Lines gaps wrong: '.json_encode(array_filter($gapLines), JSON_UNESCAPED_UNICODE));
 	// The own AI workbook and archive, also with an edited gaps sheet, import unchanged: the sheet is never read.
 	$state = roundtripState($tenant); $writes = $adapter->writes;
 	$edited = $work.'/ai-gaps-edited.xlsx'; copy($path, $edited);
 	$zip = new ZipArchive(); $zip->open($edited); $gapSheet = 'xl/worksheets/sheet'.count($plan['sheets']).'.xml';
-	$cells = ['A2' => 'DEMO-1001', 'C2' => 'Gelesen', 'G2' => '{"r744":"CO2"}'];
+	$cells = ['A2' => 'DEMO-1001', 'C2' => 'Gelesen', 'G2' => '["r744"]'];
 	$xml = preg_replace_callback('~<c r="(A2|C2|G2)"[^>]*?(?:/>|>.*?</c>)~s', static fn($cell) => '<c r="'.$cell[1].'" t="inlineStr" s="1"><is><t>'.htmlspecialchars($cells[$cell[1]], ENT_XML1).'</t></is></c>', $zip->getFromName($gapSheet), -1, $edits);
 	checkImport($edits === 3 && str_contains($xml, '<t>Gelesen</t>'), 'Gaps sheet not edited');
 	$zip->addFromString($gapSheet, $xml); $zip->close();

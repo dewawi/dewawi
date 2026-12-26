@@ -326,7 +326,8 @@ class Items_Service_ProductExport
 			$items = $this->adapter->fetchAssoc('SELECT id, sku, techgroupid FROM item WHERE clientid = ? AND deleted = 0 AND techgroupid IS NOT NULL AND id IN ('.$in.')', [$this->clientId]);
 			foreach($ids as $id) foreach(isset($items[$id]) ? $lines[(int)$items[$id]['techgroupid']] ?? [] : [] as $line) {
 				if(isset($present[$id][$line['attrkey']])) continue;
-				yield $id => array_map(static fn($column) => match($column) { 'sku' => $items[$id]['sku'], 'choices' => $line['datatype'] === 'enum' ? $line['allowed_json'] : null, default => $line[$column] }, $columns);
+				// A choice lists only its stored codes: the labels leave in the AI export only after PIM-132 P3b.
+				yield $id => array_map(static fn($column) => match($column) { 'sku' => $items[$id]['sku'], 'choices' => $line['datatype'] === 'enum' ? json_encode(array_map('strval', array_keys(json_decode($line['allowed_json'], true))), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null, default => $line[$column] }, $columns);
 			}
 			return;
 		}

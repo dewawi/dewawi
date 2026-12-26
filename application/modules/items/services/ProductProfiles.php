@@ -70,8 +70,9 @@ class Items_Service_ProductProfiles
 	// templates of the technical groups of the exported items, one row per template line (PD-02 P4). Templates are kept
 	// on their page only; the import never writes the sheet. choices are the stored codes and labels of a choice (enum).
 	// The read-only sheet of the AI export (PIM-132 K6): per item the public lines of the template of its technical group
-	// that it has no value for, so that a reader sees what to fill in and which codes a choice allows. Internal lines and
-	// the names of groups and templates stay out; the import never reads the sheet.
+	// that it has no value for, so that a reader sees what to fill in and which codes a choice allows (choices: a JSON list
+	// of the codes, without labels). Internal lines and the names of groups and templates stay out; the import never reads
+	// the sheet.
 	const GAP_COLUMNS = ['sku', 'attrkey', 'settitle', 'title', 'datatype', 'unitcode', 'choices'];
 
 	const TEMPLATE_COLUMNS = ['technicalgroup', 'settitle', 'title', 'attrkey', 'datatype', 'unitcode', 'choices', 'visibility', 'multivalue', 'filterable', 'comparable', 'conditionkind'];
