@@ -6259,5 +6259,246 @@
                 "en": "Holds only checksum, format, areas, modes and counts, never cell values."
             }
         }
-    ]
+    ],
+    "read_only": {
+        "templates": {
+            "title": {
+                "de": "Merkmalsvorlagen",
+                "en": "Attribute templates"
+            },
+            "table": "itematrtemplateline",
+            "profiles": [
+                "full"
+            ],
+            "csv": "templates.csv",
+            "import": false,
+            "fields": [
+                {
+                    "name": "technicalgroup",
+                    "label": {
+                        "de": "Technische Produktgruppe",
+                        "en": "Technical product group"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "values": null,
+                    "reference": "category.title (Pfad)",
+                    "notes": {
+                        "de": "Pfad der Gruppe, Ebenen getrennt durch „ > “, nie ihre ID; Gruppen ohne eindeutigen Pfad fehlen mit ihrer Vorlage.",
+                        "en": "Path of the group, levels separated by \" > \", never its ID; groups without a unique path are left out with their template."
+                    }
+                },
+                {
+                    "name": "settitle",
+                    "label": {
+                        "de": "Merkmalsgruppe",
+                        "en": "Attribute group"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "values": null,
+                    "reference": null,
+                    "notes": {
+                        "de": "Titel der Merkmalsgruppe, keine ID.",
+                        "en": "Title of the attribute group, no ID."
+                    }
+                },
+                {
+                    "name": "title",
+                    "label": {
+                        "de": "Bezeichnung",
+                        "en": "Title"
+                    },
+                    "type": "text",
+                    "length": 255,
+                    "values": null,
+                    "reference": null,
+                    "notes": null
+                },
+                {
+                    "name": "attrkey",
+                    "label": {
+                        "de": "Merkmalsschlüssel",
+                        "en": "Attribute key"
+                    },
+                    "type": "text",
+                    "length": 64,
+                    "values": null,
+                    "reference": null,
+                    "notes": null
+                },
+                {
+                    "name": "datatype",
+                    "label": {
+                        "de": "Datentyp",
+                        "en": "Data type"
+                    },
+                    "type": "text",
+                    "length": 16,
+                    "values": [
+                        "text",
+                        "number",
+                        "boolean",
+                        "enum"
+                    ],
+                    "reference": null,
+                    "notes": null
+                },
+                {
+                    "name": "unitcode",
+                    "label": {
+                        "de": "Einheit",
+                        "en": "Unit"
+                    },
+                    "type": "text",
+                    "length": 32,
+                    "values": [
+                        "count",
+                        "ratio",
+                        "percent",
+                        "W",
+                        "kW",
+                        "kWh",
+                        "degC",
+                        "K",
+                        "Pa",
+                        "kPa",
+                        "bar",
+                        "m3_h",
+                        "l_s",
+                        "l_min",
+                        "kg_h",
+                        "kg_s",
+                        "kg",
+                        "g",
+                        "mm",
+                        "m",
+                        "m2",
+                        "l",
+                        "m3",
+                        "V",
+                        "A",
+                        "Hz",
+                        "rpm",
+                        "dBA"
+                    ],
+                    "reference": null,
+                    "notes": {
+                        "de": "Code des Einheitenkatalogs; leer ohne Einheit.",
+                        "en": "Code of the unit catalogue; empty without a unit."
+                    }
+                },
+                {
+                    "name": "choices",
+                    "label": {
+                        "de": "Auswahlwerte",
+                        "en": "Choices"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "values": null,
+                    "reference": null,
+                    "notes": {
+                        "de": "JSON-Objekt Code → Bezeichnung, nur beim Datentyp `enum`, sonst leer.",
+                        "en": "JSON object code → label, only for data type `enum`, otherwise empty."
+                    }
+                },
+                {
+                    "name": "visibility",
+                    "label": {
+                        "de": "Sichtbarkeit",
+                        "en": "Visibility"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "values": [
+                        "public",
+                        "documents",
+                        "internal"
+                    ],
+                    "reference": null,
+                    "notes": null
+                },
+                {
+                    "name": "multivalue",
+                    "label": {
+                        "de": "Mehrere Werte",
+                        "en": "Multiple values"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "notes": null
+                },
+                {
+                    "name": "filterable",
+                    "label": {
+                        "de": "Filterbar",
+                        "en": "Filterable"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "notes": null
+                },
+                {
+                    "name": "comparable",
+                    "label": {
+                        "de": "Vergleichbar",
+                        "en": "Comparable"
+                    },
+                    "type": "boolean",
+                    "length": null,
+                    "values": [
+                        "0",
+                        "1"
+                    ],
+                    "reference": null,
+                    "notes": null
+                },
+                {
+                    "name": "conditionkind",
+                    "label": {
+                        "de": "Bezugsbedingung",
+                        "en": "Reference condition"
+                    },
+                    "type": "text",
+                    "length": 40,
+                    "values": [
+                        "rating_point_air_water",
+                        "rating_point_water_water",
+                        "seasonal_efficiency",
+                        "sound_power",
+                        "sound_pressure",
+                        "electrical_supply"
+                    ],
+                    "reference": null,
+                    "notes": {
+                        "de": "Art der Bezugsbedingung der Werte; leer ohne.",
+                        "en": "Kind of reference condition of the values; empty without."
+                    }
+                }
+            ],
+            "rules": {
+                "de": [
+                    "Nur im Export Vollständig als Excel-Arbeitsmappe oder CSV-Archiv, als letztes Blatt (ZIP: `templates.csv`, im Manifest unter `readonly`), und nur, wenn eine technische Gruppe der exportierten Artikel eine Vorlage mit Merkmalen hat; nie in JSON Lines.",
+                    "Eine Zeile je Merkmal einer Vorlage, in der Reihenfolge der Vorlagen und ihrer Merkmale.",
+                    "Jeder Import überspringt das Blatt mit einem Hinweis; gepflegt wird eine Vorlage am Artikel unter Eigenschaften › „Vorlage bearbeiten“."
+                ],
+                "en": [
+                    "Only in the full export as Excel workbook or CSV archive, as the last sheet (ZIP: `templates.csv`, listed under `readonly` in the manifest), and only when a technical group of the exported items has a template with attributes; never in JSON Lines.",
+                    "One row per attribute of a template, in the order of the templates and their attributes.",
+                    "Every import skips the sheet with a notice; a template is maintained at the item under Properties › \"Edit template\"."
+                ]
+            }
+        }
+    }
 }

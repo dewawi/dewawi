@@ -425,7 +425,8 @@ Felder unter `excluded` (Mandant, Audit, Sperre, Löschung); `id` ist nur Prüfs
 (eBay-/Amazon-Texte, `shoptitle`, `video`) stehen als `supported: false` in der Referenz, aber in keiner Vorlage.
 Reine Exportspalten ohne gespeicherte Spalte des Blatts (der aktuelle Listenpreis) stehen getrennt unter `export_only`.
 Der Abschnitt `pricelist` beschreibt die Datei der Herstellerpreisliste mit den Angaben der Seite, `outside` die Daten
-der Artikel, die bewusst nicht ausgetauscht werden, mit dem Ort ihrer Pflege.
+der Artikel, die bewusst nicht ausgetauscht werden, mit dem Ort ihrer Pflege, `read_only` das nur lesbare Blatt
+*Merkmalsvorlagen* des vollständigen Exports.
 
 Vorlagen (CSV mit `;`, UTF-8; Excel mit den Blättern Artikel, Attribute, Optionen, Beziehungen und Hilfe):
 
@@ -520,6 +521,10 @@ nach ihrem Artikel, in einem der Profile von `Items_Service_ProductProfiles`:
   und den Einträgen der übrigen Blätter des Profils unter `attributes`, `options` und `relations`. Die Werte stehen wie gespeichert
   darin, als Text, `null` für leere Felder und ohne Formelschutz; es gelten die Grenzen der CSV-Dateien. Der Import liest
   JSON Lines nicht.
+
+Im Profil *Vollständig* enthalten Arbeitsmappe und CSV-Archiv zuletzt das nur lesbare Blatt *Merkmalsvorlagen*
+(`templates.csv`, im Manifest unter `readonly`) mit den Vorlagen der technischen Produktgruppen der exportierten Artikel;
+jeder Import überspringt es mit einem Hinweis ([Feldreferenz](field-reference.md#merkmalsvorlagen-templates-nur-lesbar)).
 
 Die Artikelliste exportiert mit *Exportieren* die ausgewählten Artikel oder alle Treffer ihres Filters
 (`Items_Service_ItemSelection`), jeweils mit ihren Varianten, in denselben Profilen und Formaten. Eine Auswahl über

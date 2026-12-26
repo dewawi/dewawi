@@ -319,3 +319,22 @@ Diese Daten der Artikel gehören bewusst zu keinem Blatt und keinem Exportprofil
 | `pricerule` | Preisregeln (Kundengruppen-, Staffel- und Rabattpreise) | Artikel › Preisregeln | DB-Export | Regelbasiert, nicht je Artikel; nie im Produktdatenexport. |
 | `itemlifecyclelog` | Statushistorie | entsteht bei jeder Statusänderung (Artikelseite, Import, Sammelbearbeitung) | DB-Export | Nur lesbar; der Import schreibt nur den neuen Status, nie die Historie. |
 | `productimportlog` | Importprotokoll | entsteht bei jedem gespeicherten Produktdatenimport | – | Hält nur Prüfsumme, Format, Bereiche, Modi und Zahlen, nie Zellwerte. |
+
+## Merkmalsvorlagen (`templates`, nur lesbar)
+
+Nur im Export Vollständig als Excel-Arbeitsmappe oder CSV-Archiv, als letztes Blatt (ZIP: `templates.csv`, im Manifest unter `readonly`), und nur, wenn eine technische Gruppe der exportierten Artikel eine Vorlage mit Merkmalen hat; nie in JSON Lines. Eine Zeile je Merkmal einer Vorlage, in der Reihenfolge der Vorlagen und ihrer Merkmale. Jeder Import überspringt das Blatt mit einem Hinweis; gepflegt wird eine Vorlage am Artikel unter Eigenschaften › „Vorlage bearbeiten“.
+
+| Feld | Bezeichnung | Typ | Werte / Referenz | Hinweis |
+|---|---|---|---|---|
+| `technicalgroup` | Technische Produktgruppe | text | → category.title (Pfad) | Pfad der Gruppe, Ebenen getrennt durch „ > “, nie ihre ID; Gruppen ohne eindeutigen Pfad fehlen mit ihrer Vorlage. |
+| `settitle` | Merkmalsgruppe | text (255) |  | Titel der Merkmalsgruppe, keine ID. |
+| `title` | Bezeichnung | text (255) |  |  |
+| `attrkey` | Merkmalsschlüssel | text (64) |  |  |
+| `datatype` | Datentyp | text (16) | `text`, `number`, `boolean`, `enum` |  |
+| `unitcode` | Einheit | text (32) | `count`, `ratio`, `percent`, `W`, `kW`, `kWh`, `degC`, `K`, `Pa`, `kPa`, `bar`, `m3_h`, `l_s`, `l_min`, `kg_h`, `kg_s`, `kg`, `g`, `mm`, `m`, `m2`, `l`, `m3`, `V`, `A`, `Hz`, `rpm`, `dBA` | Code des Einheitenkatalogs; leer ohne Einheit. |
+| `choices` | Auswahlwerte | text |  | JSON-Objekt Code → Bezeichnung, nur beim Datentyp `enum`, sonst leer. |
+| `visibility` | Sichtbarkeit | text | `public`, `documents`, `internal` |  |
+| `multivalue` | Mehrere Werte | boolean | `0`, `1` |  |
+| `filterable` | Filterbar | boolean | `0`, `1` |  |
+| `comparable` | Vergleichbar | boolean | `0`, `1` |  |
+| `conditionkind` | Bezugsbedingung | text (40) | `rating_point_air_water`, `rating_point_water_water`, `seasonal_efficiency`, `sound_power`, `sound_pressure`, `electrical_supply` | Art der Bezugsbedingung der Werte; leer ohne. |
