@@ -327,6 +327,7 @@
 	'ADMIN_EXPORT_TABLE_PRICELIST' => 'Herstellerpreislisten',
 	'ADMIN_EXPORT_TABLE_ITEMRELATION' => 'Artikel – Beziehungen',
 	'ADMIN_EXPORT_TABLE_ITEMSUPPLIER' => 'Artikel – Lieferanten',
+	'ADMIN_EXPORT_TABLE_ITEMTEXT' => 'Artikel – Übersetzungen der Websitetexte',
 	'ADMIN_EXPORT_TABLE_ITEMATRCONDITION' => 'Artikel – Bezugsbedingungen technischer Merkmale',
 	'ADMIN_EXPORT_TABLE_ITEMATRTEMPLATE' => 'Artikel – Merkmalsvorlagen',
 	'ADMIN_EXPORT_TABLE_ITEMATRTEMPLATELINE' => 'Artikel – Zeilen der Merkmalsvorlagen',
