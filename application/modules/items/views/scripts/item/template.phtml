@@ -1,0 +1,144 @@
+<?php
+// Attribute template of a technical product group (Items_Service_AttributeTemplates::forGroup(),
+// ItemController::templateAction()): the lines the group expects, in order, and one form that adds a line or changes
+// one. A template only pre-fills items and lists their gaps; a change here changes no item.
+$template = $this->template;
+$this->title = $this->translate('ITEMS_TEMPLATE_TITLE', [$template['group']['title']]);
+$this->headTitle($this->title);
+$asset = fn(string $path): string => $this->baseUrl($path) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/..' . $path), 0, 12);
+$this->headLink()->appendStylesheet($asset('/css/item-attributes.css'));
+$this->headScript()->appendFile($asset('/js/item-templates.js'));
+$e = fn($value): string => $this->escape((string)$value);
+$t = fn(string $key, array $values = []): string => (string)$this->translate($key, $values);
+$url = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'template'], null, true) . '?group=' . (int)$template['group']['id'];
+// The item the page was opened from, for the way back.
+$item = (int)Zend_Controller_Front::getInstance()->getRequest()->getParam('item', 0);
+$lines = $template['lines'];
+$symbols = [];
+foreach($template['units'] as $quantity) $symbols += $quantity['units'];
+$sets = array_values(array_unique(array_column($lines, 'settitle')));
+$next = $lines ? max(array_column($lines, 'ordering')) + 1 : 1;
+?>
+<div class="dw-item-catalog" data-template data-url="<?php echo $e($url); ?>" data-next="<?php echo (int)$next; ?>">
+	<?php if($item): ?><p><a href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item], null, true)); ?>"><?php echo $e($t('ITEMS_CONDITION_BACK')); ?></a></p><?php endif; ?>
+	<p><?php echo $e($t('ITEMS_TEMPLATE_INTRO_PAGE')); ?></p>
+
+	<details class="dw-item-catalog__new" data-template-panel<?php if(!$lines) echo ' open'; ?>>
+		<summary class="dw-btn dw-btn--primary" data-template-new><?php echo $e($t('ITEMS_TEMPLATE_LINE_NEW')); ?></summary>
+		<form class="dw-item-catalog__form" data-template-form data-autosave="false" novalidate>
+			<h3 data-template-heading data-new="<?php echo $e($t('ITEMS_TEMPLATE_LINE_NEW')); ?>" data-edit="<?php echo $e($t('ITEMS_TEMPLATE_LINE_EDIT')); ?>"><?php echo $e($t('ITEMS_TEMPLATE_LINE_NEW')); ?></h3>
+			<input type="hidden" name="op" value="save">
+			<input type="hidden" name="line" value="0">
+			<input type="hidden" name="fields[ordering]" value="<?php echo (int)$next; ?>">
+			<div class="dw-item-catalog__fields">
+				<div class="dw-field">
+					<label class="dw-label" for="template-title"><?php echo $e($t('ITEMS_TEMPLATE_LINE_TITLE')); ?></label>
+					<input class="dw-input" type="text" id="template-title" name="fields[title]" maxlength="255" required>
+				</div>
+				<div class="dw-field">
+					<label class="dw-label" for="template-settitle"><?php echo $e($t('ITEMS_TEMPLATE_LINE_SET')); ?></label>
+					<input class="dw-input" type="text" id="template-settitle" name="fields[settitle]" maxlength="255" required list="template-sets" value="<?php echo $e($sets[0] ?? ''); ?>" aria-describedby="template-settitle-hint">
+					<datalist id="template-sets"><?php foreach($sets as $set): ?><option value="<?php echo $e($set); ?>"></option><?php endforeach; ?></datalist>
+					<span class="dw-field__description" id="template-settitle-hint"><?php echo $e($t('ITEMS_TEMPLATE_LINE_SET_HINT')); ?></span>
+				</div>
+				<div class="dw-field">
+					<label class="dw-label" for="template-datatype"><?php echo $e($t('ITEMS_ATTRIBUTE_DATATYPE')); ?></label>
+					<select class="dw-select" id="template-datatype" name="fields[datatype]" data-template-datatype>
+						<?php foreach($template['datatypes'] as $type => $label): ?><option value="<?php echo $e($type); ?>"><?php echo $e($label); ?></option><?php endforeach; ?>
+					</select>
+				</div>
+				<div class="dw-field" data-template-for="number" hidden>
+					<label class="dw-label" for="template-unit"><?php echo $e($t('ITEMS_ATTRIBUTE_UNIT')); ?></label>
+					<select class="dw-select" id="template-unit" name="fields[unitcode]" required disabled>
+						<option value=""></option>
+						<?php foreach($template['units'] as $quantity): ?>
+							<optgroup label="<?php echo $e($quantity['title']); ?>">
+								<?php foreach($quantity['units'] as $code => $symbol): ?><option value="<?php echo $e($code); ?>"><?php echo $e($symbol); ?></option><?php endforeach; ?>
+							</optgroup>
+						<?php endforeach; ?>
+					</select>
+				</div>
+				<div class="dw-field" data-template-for="enum" hidden>
+					<label class="dw-label" for="template-choices"><?php echo $e($t('ITEMS_TEMPLATE_LINE_CHOICES')); ?></label>
+					<textarea class="dw-textarea" id="template-choices" rows="4" data-template-choices disabled aria-describedby="template-choices-hint"></textarea>
+					<span class="dw-field__description" id="template-choices-hint"><?php echo $e($t('ITEMS_TEMPLATE_LINE_CHOICES_HINT')); ?></span>
+				</div>
+				<div class="dw-field">
+					<label class="dw-label" for="template-visibility"><?php echo $e($t('ITEMS_TEMPLATE_LINE_VISIBILITY')); ?></label>
+					<select class="dw-select" id="template-visibility" name="fields[visibility]">
+						<?php foreach($template['levels'] as $level => $label): ?><option value="<?php echo $e($level); ?>"<?php if($level === 'internal') echo ' selected'; ?>><?php echo $e($label); ?></option><?php endforeach; ?>
+					</select>
+				</div>
+				<div class="dw-field">
+					<label class="dw-label" for="template-conditionkind"><?php echo $e($t('ITEMS_TEMPLATE_LINE_CONDITION')); ?> <span class="dw-item-catalog__optional"><?php echo $e($t('ITEMS_CONDITION_OPTIONAL')); ?></span></label>
+					<select class="dw-select" id="template-conditionkind" name="fields[conditionkind]">
+						<option value=""><?php echo $e($t('ITEMS_TEMPLATE_LINE_CONDITION_NONE')); ?></option>
+						<?php foreach($template['kinds'] as $kind => $label): ?><option value="<?php echo $e($kind); ?>"><?php echo $e($label); ?></option><?php endforeach; ?>
+					</select>
+				</div>
+			</div>
+			<fieldset class="dw-item-catalog__parameters">
+				<legend><?php echo $e($t('ITEMS_TEMPLATE_LINE_FLAGS')); ?></legend>
+				<div class="dw-item-catalog__flags">
+					<label class="dw-checkbox"><input type="checkbox" name="fields[multivalue]" value="1"> <span class="dw-checkbox__label"><?php echo $e($t('ITEMS_TEMPLATE_LINE_MULTIVALUE')); ?></span></label>
+					<label class="dw-checkbox" data-template-comparable><input type="checkbox" name="fields[filterable]" value="1"> <span class="dw-checkbox__label"><?php echo $e($t('ITEMS_TEMPLATE_LINE_FILTERABLE')); ?></span></label>
+					<label class="dw-checkbox" data-template-comparable><input type="checkbox" name="fields[comparable]" value="1"> <span class="dw-checkbox__label"><?php echo $e($t('ITEMS_TEMPLATE_LINE_COMPARABLE')); ?></span></label>
+				</div>
+			</fieldset>
+			<details class="dw-item-catalog__key" data-template-key>
+				<summary><?php echo $e($t('ITEMS_ATTRIBUTE_KEY')); ?></summary>
+				<div class="dw-field">
+					<label class="dw-label" for="template-key"><?php echo $e($t('ITEMS_ATTRIBUTE_KEY')); ?></label>
+					<input class="dw-input" type="text" id="template-key" name="fields[attrkey]" maxlength="64" autocapitalize="off" spellcheck="false" aria-describedby="template-key-hint">
+					<span class="dw-field__description" id="template-key-hint"><?php echo $e($t('ITEMS_TEMPLATE_LINE_KEY_HINT')); ?></span>
+				</div>
+			</details>
+			<p class="dw-item-catalog__error" role="alert" data-template-error hidden></p>
+			<div class="dw-item-catalog__actions">
+				<button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($t('TOOLBAR_SAVE')); ?></button>
+				<button type="button" class="dw-btn" data-template-cancel><?php echo $e($t('ITEMS_CONDITION_CANCEL')); ?></button>
+			</div>
+		</form>
+	</details>
+
+	<?php if(!$lines): ?>
+		<p class="dw-item-catalog__empty"><?php echo $e($t('ITEMS_TEMPLATE_EMPTY')); ?></p>
+	<?php else: ?>
+		<p class="dw-item-catalog__error" role="alert" data-template-list-error hidden></p>
+		<div class="dw-table-wrap">
+			<table class="dw-table dw-item-catalog__list">
+				<thead><tr>
+					<th scope="col"><?php echo $e($t('ITEMS_TEMPLATE_LINE_TITLE')); ?></th>
+					<th scope="col"><?php echo $e($t('ITEMS_ATTRIBUTE_DATATYPE')); ?></th>
+					<th scope="col"><?php echo $e($t('ITEMS_TEMPLATE_LINE_VISIBILITY')); ?></th>
+					<th scope="col"><?php echo $e($t('ITEMS_TEMPLATE_LINE_FLAGS')); ?></th>
+					<th scope="col" aria-label="<?php echo $e($t('ITEMS_CONDITION_ACTIONS')); ?>"></th>
+				</tr></thead>
+				<tbody>
+				<?php foreach($lines as $line): $flags = [];
+					if($line['multivalue']) $flags[] = $t('ITEMS_TEMPLATE_LINE_MULTIVALUE');
+					if($line['filterable']) $flags[] = $t('ITEMS_TEMPLATE_LINE_FILTERABLE');
+					if($line['comparable']) $flags[] = $t('ITEMS_TEMPLATE_LINE_COMPARABLE');
+					if($line['conditionkind'] !== null) $flags[] = $template['kinds'][$line['conditionkind']] ?? $line['conditionkind']; ?>
+					<tr data-template-line="<?php echo (int)$line['id']; ?>" data-values="<?php echo $e(json_encode($line, JSON_UNESCAPED_UNICODE)); ?>">
+						<td data-label="<?php echo $e($t('ITEMS_TEMPLATE_LINE_TITLE')); ?>">
+							<strong><?php echo $e($line['title']); ?></strong><br>
+							<span class="dw-item-catalog__muted"><?php echo $e($line['settitle']); ?></span>
+						</td>
+						<td data-label="<?php echo $e($t('ITEMS_ATTRIBUTE_DATATYPE')); ?>">
+							<?php echo $e($template['datatypes'][$line['datatype']] ?? $line['datatype']); ?><?php if($line['unitcode'] !== null): ?> · <?php echo $e($symbols[$line['unitcode']] ?? $line['unitcode']); ?><?php endif; ?>
+							<?php if($line['allowed']): ?><br><span class="dw-item-catalog__muted"><?php echo $e(implode(', ', $line['allowed'])); ?></span><?php endif; ?>
+						</td>
+						<td data-label="<?php echo $e($t('ITEMS_TEMPLATE_LINE_VISIBILITY')); ?>"><?php echo $e($template['levels'][$line['visibility']] ?? $line['visibility']); ?></td>
+						<td data-label="<?php echo $e($t('ITEMS_TEMPLATE_LINE_FLAGS')); ?>"><?php echo $e($flags ? implode(', ', $flags) : '–'); ?></td>
+						<td class="dw-item-catalog__row-actions">
+							<button type="button" class="dw-btn dw-btn--sm" data-template-op="edit"><?php echo $e($t('TOOLBAR_EDIT')); ?></button>
+							<button type="button" class="dw-btn dw-btn--sm" data-template-op="remove"><?php echo $e($t('ITEMS_CONDITION_REMOVE')); ?></button>
+						</td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+	<?php endif; ?>
+</div>

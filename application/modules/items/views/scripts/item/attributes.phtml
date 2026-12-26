@@ -26,6 +26,46 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 	data-type="atr"
 	data-attribute-settings data-review-url="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'review'], null, true)); ?>" data-item="<?php echo (int)$this->id; ?>" data-url="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'attribute', 'id' => (int)$this->id], null, true)); ?>" data-shown="<?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_SHOWN')); ?>" data-hidden="<?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_HIDDEN')); ?>"
 >
+		<?php // The template of the item's technical group: missing attributes take a value here, deviations are only hints.
+		$template = $settings['template'];
+		if($template['removedGroup']): ?>
+			<p class="dw-alert dw-alert--warning"><?php echo $this->translate('ITEMS_TEMPLATE_REMOVED_GROUP'); ?></p>
+		<?php elseif($template['group']): $hinted = array_filter($template['lines'], static fn(array $line): bool => !$line['missing'] && $line['hints']); ?>
+			<details class="dw-item-template" data-attribute-template>
+				<summary>
+					<span class="dw-item-template__heading"><?php echo $this->escape($this->translate('ITEMS_TEMPLATE_SECTION', [$template['group']['title']])); ?></span>
+					<span class="dw-item-template__gaps" data-template-gaps data-done="<?php echo $this->escape($this->translate('ITEMS_TEMPLATE_COMPLETE')); ?>" data-open="<?php echo $this->escape($this->translate('ITEMS_TEMPLATE_GAPS', ['%gaps%'])); ?>" data-count="<?php echo (int)$template['gaps']; ?>" data-added="<?php echo $this->escape($this->translate('ITEMS_TEMPLATE_ADDED')); ?>"><?php echo $this->escape(!$template['lines'] ? $this->translate('ITEMS_TEMPLATE_NONE') : ($template['gaps'] ? $this->translate('ITEMS_TEMPLATE_GAPS', [$template['gaps']]) : $this->translate('ITEMS_TEMPLATE_COMPLETE'))); ?></span>
+				</summary>
+				<?php if($template['gaps']): ?>
+					<p class="dw-field__description"><?php echo $this->translate('ITEMS_TEMPLATE_INTRO'); ?></p>
+					<ul class="dw-item-template__lines">
+						<?php foreach($template['lines'] as $line): if(!$line['missing']) continue; $field = 'template-line-' . (int)$line['id']; $unit = $line['unitcode'] !== null ? Items_Service_AttributeUnits::symbol($line['unitcode']) : ''; ?>
+							<li class="dw-field dw-item-template__line" data-template-line="<?php echo (int)$line['id']; ?>">
+								<label class="dw-label" for="<?php echo $field; ?>"><?php echo $this->escape($line['title']); ?> <span class="dw-item-template__group"><?php echo $this->escape($line['settitle']); ?></span></label>
+								<span class="dw-item-template__input">
+									<?php if($line['datatype'] === 'boolean' || $line['datatype'] === 'enum'): $options = $line['datatype'] === 'boolean' ? ['1' => $this->translate('ITEMS_TEMPLATE_YES'), '0' => $this->translate('ITEMS_TEMPLATE_NO')] : (array)$line['allowed']; ?>
+										<select class="dw-select" id="<?php echo $field; ?>" data-template-value>
+											<option value=""></option>
+											<?php foreach($options as $code => $label): ?><option value="<?php echo $this->escape($code); ?>"><?php echo $this->escape($label); ?></option><?php endforeach; ?>
+										</select>
+									<?php else: ?>
+										<input class="dw-input" type="text" id="<?php echo $field; ?>" data-template-value<?php if($line['datatype'] === 'number') echo ' inputmode="decimal"'; ?>>
+									<?php endif; ?>
+									<?php if($unit !== ''): ?><span><?php echo $this->escape($unit); ?></span><?php endif; ?>
+								</span>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+				<?php endif; ?>
+				<?php if($hinted): ?>
+					<h4 class="dw-item-template__subheading"><?php echo $this->translate('ITEMS_TEMPLATE_HINTS'); ?></h4>
+					<ul class="dw-item-template__hints">
+						<?php foreach($hinted as $line): ?><li><strong><?php echo $this->escape($line['title']); ?>:</strong> <?php echo $this->escape(implode(' ', $line['hints'])); ?></li><?php endforeach; ?>
+					</ul>
+				<?php endif; ?>
+				<p><a href="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'template'], null, true) . '?group=' . (int)$template['group']['id'] . '&item=' . (int)$this->id); ?>"><?php echo $this->translate($template['lines'] ? 'ITEMS_TEMPLATE_EDIT' : 'ITEMS_TEMPLATE_CREATE'); ?></a></p>
+			</details>
+		<?php endif; ?>
 		<?php foreach($settings['groups'] as $group): ?>
 			<section class="dw-item-attributes__group" data-group="<?php echo (int)$group['id']; ?>">
 				<div class="dw-item-attributes__head">

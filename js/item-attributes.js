@@ -15,7 +15,7 @@
 		var $item = $root.find('[data-attribute="' + review.id + '"]'), $text = $item.find('[data-review-text]');
 		$item.find('[data-review-badge]').each(function () { this.hidden = this.getAttribute('data-review-badge') !== review.reviewState; });
 		$text.text(!review.reviewedAt ? $text.attr('data-none')
-			: $text.attr(review.reviewState === 'changed' ? 'data-changed' : 'data-checked').replace('%date%', review.reviewedAtText).replace('%user%', review.reviewedBy));
+			: $text.attr(review.reviewState === 'changed' ? 'data-changed' : 'data-checked').replace('%date%', function () { return review.reviewedAtText; }).replace('%user%', function () { return review.reviewedBy; }));
 		$item.find('[data-review="mark"]').prop('hidden', review.reviewState === 'checked');
 		$item.find('[data-review="unmark"]').prop('hidden', !review.reviewedAt);
 	}
@@ -87,6 +87,33 @@
 				markFieldError($select, Dewawi.message('MESSAGES_SAVE_FAILED'));
 			})
 			.always(function () { if ($select.data('dw-attribute-request') === request) $select.removeAttr('aria-busy'); });
+	});
+
+	// A missing value of the group's template: an entered value is added as a new attribute of the item; the line then
+	// shows the value as taken over, and the count of gaps goes down.
+	$(document).on('change', '[data-attribute-template] [data-template-value]', function () {
+		var $field = $(this), value = String($field.val() || '').trim(), $line = $field.closest('[data-template-line]');
+		var $root = $field.closest('[data-attribute-settings]'), $gaps = $field.closest('[data-attribute-template]').find('[data-template-gaps]');
+		clearFieldState($field);
+		if (value === '' || $field.attr('aria-busy')) return;
+		$field.attr('aria-busy', 'true');
+		$.ajax({url: $root.attr('data-url'), type: 'POST', data: {op: 'add', line: $line.attr('data-template-line'), value: value}, dataType: 'json'})
+			.done(function (response) {
+				if (!response || !response.ok) {
+					markFieldError($field, response && response.message ? response.message : Dewawi.message('MESSAGES_SAVE_FAILED'));
+					return;
+				}
+				var attribute = response.attribute, shown = attribute.description !== '' ? attribute.description : (attribute.value + ' ' + (attribute.uom !== '' ? attribute.uom : attribute.unitSymbol)).trim();
+				$field.closest('[data-template-line]').find('.dw-item-template__input').empty().append(
+					$('<span>', {'class': 'dw-item-template__value', tabindex: '-1'}).text(shown),
+					$('<span>', {'class': 'dw-badge dw-badge--released'}).text($gaps.attr('data-added'))).find('.dw-item-template__value').trigger('focus');
+				var count = Math.max(0, parseInt($gaps.attr('data-count'), 10) - 1);
+				$gaps.attr('data-count', count).text(count ? $gaps.attr('data-open').replace('%gaps%', count) : $gaps.attr('data-done'));
+			})
+			.fail(function (xhr) {
+				markFieldError($field, xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : Dewawi.message('MESSAGES_SAVE_FAILED'));
+			})
+			.always(function () { $field.removeAttr('aria-busy'); });
 	});
 
 	// Marking a value as checked stores who checked which state; taking the check back is offered at once in its place.

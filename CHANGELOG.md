@@ -213,6 +213,11 @@ ersten Migration eröffnet.
   Datensatz) und ob es geprüft ist. Übernommene Werte ohne Prüfung tragen „Ungeprüft“, geänderte Werte nach einer
   Prüfung „Seit Prüfung geändert“. „Als geprüft markieren“ speichert die Prüfung sofort mit Datum und Benutzer;
   „Prüfung zurücknehmen“ steht gleich daneben.
+- Artikel › Eigenschaften: Hat der Artikel eine technische Produktgruppe, zeigt der eingeklappte Bereich *Laut
+  Vorlage* die erwarteten Merkmale, die noch fehlen; ein eingetragener Wert wird sofort als Merkmal mit Schlüssel,
+  Datentyp, Einheit und Sichtbarkeit der Vorlage übernommen. Abweichungen erscheinen nur als Hinweis. Die neue Seite
+  *Vorlage* pflegt je Produktgruppe die erwarteten Merkmale mit Datentyp, Einheit, Auswahlwerten, Sichtbarkeit neuer
+  Werte und Bezugsbedingung; eine Änderung der Vorlage ändert keinen Artikel.
 
 ### Verbesserungen
 

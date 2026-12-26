@@ -155,15 +155,73 @@
 	gap: var(--dw-space-2);
 }
 
-/* Catalogs of the item data (reference conditions item/condition.phtml): the form opens from its button, the list stays
-   a compact table. */
+/* "Laut Vorlage" on the item page: the gaps of the group's template, each with one field for its value. */
+.dw-item-template {
+	margin-bottom: var(--dw-space-4);
+	padding: var(--dw-space-3) var(--dw-space-4);
+	border: 1px solid var(--dw-color-border);
+	border-radius: var(--dw-radius-md);
+}
+
+.dw-item-template > summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--dw-space-2);
+	min-height: 2.5rem;
+	cursor: pointer;
+}
+
+.dw-item-template__heading {
+	font-weight: 600;
+}
+
+.dw-item-template__gaps,
+.dw-item-template__group {
+	color: var(--dw-color-text-muted);
+	font-weight: 400;
+}
+
+.dw-item-template__lines,
+.dw-item-template__hints {
+	display: grid;
+	gap: var(--dw-space-3);
+	margin: var(--dw-space-3) 0;
+	padding: 0;
+	list-style: none;
+}
+
+.dw-item-template__lines {
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.dw-item-template__input {
+	display: flex;
+	align-items: center;
+	gap: var(--dw-space-2);
+}
+
+.dw-item-template__input .dw-input,
+.dw-item-template__input .dw-select {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.dw-item-template__subheading {
+	margin: var(--dw-space-3) 0 0;
+	font-size: 1em;
+}
+
+/* Catalogs of the item data (reference conditions item/condition.phtml, templates item/template.phtml): the form opens
+   from its button, the list stays a compact table. */
 .dw-item-catalog {
 	display: grid;
 	gap: var(--dw-space-4);
 }
 
 /* Fields shown only for some data types or modes stay hidden whatever their display. */
-.dw-item-catalog [hidden] {
+.dw-item-catalog [hidden],
+.dw-item-template [hidden] {
 	display: none;
 }
 
@@ -237,6 +295,12 @@
 	gap: var(--dw-space-2);
 }
 
+.dw-item-catalog__flags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--dw-space-2) var(--dw-space-4);
+}
+
 .dw-item-catalog__older td {
 	color: var(--dw-color-text-muted);
 }
@@ -294,6 +358,9 @@
 	}
 
 	.dw-item-catalog__new > summary,
+	.dw-item-catalog__flags .dw-checkbox,
+	.dw-item-template__input .dw-input,
+	.dw-item-template__input .dw-select,
 	.dw-item-catalog__actions .dw-btn,
 	.dw-item-catalog__row-actions .dw-btn {
 		min-height: 44px;
