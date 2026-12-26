@@ -139,6 +139,15 @@ class Items_Model_Entity_Item
 		}
 	}
 
+	// The physical stock of an item over all warehouses of its own tenant; variants keep their own stock.
+	private const STOCK = '(SELECT COALESCE(SUM(s.quantity), 0) FROM itemstock AS s WHERE s.itemid = %1$s.id AND s.clientid = %1$s.clientid AND s.deleted = 0)';
+
+	// Items with stock, for example the remaining stock of items being phased out together with the status filter.
+	public static function filterStock(Zend_Db_Select $select, $value, array $filter, array $config, array $params): void
+	{
+		$select->where($value === 'available' ? sprintf(self::STOCK, $config['alias']) . ' > 0' : '1 = 0');
+	}
+
 	// An explicit block of an item for new purchase or sales positions: only 0 blocks; not set (NULL), 1 or a missing
 	// column allow. Every path that adds a position or cart line reads this rule only here.
 	public static function tradeBlocked(array $item, string $direction): bool
@@ -162,8 +171,7 @@ class Items_Model_Entity_Item
 			'alias' => 'i',
 			'tagShopId' => 0,
 
-			// The physical stock over all warehouses of the item's own tenant; variants keep their own stock.
-			'columns' => ['*', 'quantity' => new Zend_Db_Expr('(SELECT COALESCE(SUM(s.quantity), 0) FROM itemstock AS s WHERE s.itemid = i.id AND s.clientid = i.clientid AND s.deleted = 0)')],
+			'columns' => ['*', 'quantity' => new Zend_Db_Expr(sprintf(self::STOCK, 'i'))],
 
 			'pinned' => true,
 
@@ -184,6 +192,10 @@ class Items_Model_Entity_Item
 				'lifecycle' => [
 					'type' => 'callback',
 					'callback' => [self::class, 'filterLifecycle'],
+				],
+				'stock' => [
+					'type' => 'callback',
+					'callback' => [self::class, 'filterStock'],
 				],
 				'check' => [
 					'type' => 'callback',

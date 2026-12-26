@@ -218,6 +218,19 @@ class Items_Form_Toolbar extends DEEC_Form
 				'format' => ['type' => 'string'],
 			]);
 
+			// Items with stock, for example the remaining stock of items being phased out.
+			$this->addElement([
+				'name' => 'stock',
+				'type' => 'select',
+				'label' => 'ITEMS_STOCK_FILTER',
+				'default' => '0',
+				'options' => ['0' => 'ITEMS_STOCK_FILTER_ALL', 'available' => 'ITEMS_STOCK_FILTER_AVAILABLE'],
+				'filter' => true,
+				'toolbar' => 'filters',
+				'wrap' => false,
+				'format' => ['type' => 'string'],
+			]);
+
 			// Data quality hints of the item list, its refresh and its CSV export, not of the item selection: all items, items
 			// with any hint or with the hint of one rule, by severity.
 			if (!$request || ($request->getActionName() !== 'select' && $request->getParam('context_action') !== 'select')) {

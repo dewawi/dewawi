@@ -376,6 +376,18 @@ try:
     verify(save(f"/items/item/edit/id/{item}", {"quantity": "5"})["ok"], "Saving an item with a stock value failed")
     verify(sql(f"SELECT SUM(quantity) FROM itemstock WHERE itemid = {item} AND clientid = {client_id} AND deleted = 0") == "15.5000", "Saving the item changed its stock")
     verify(f'/items/item/edit/id/{item}"' in request("/items/item/index?lifecycle=all&quantity=1"), "A stock parameter changes the item list")
+    # The stock filter lists items with stock of the item's own tenant (removed stock rows do not count), for example the
+    # remaining stock of items being phased out together with the status filter.
+    empty = created("/items/item/add")
+    sql(f"UPDATE item SET lifecycle = (SELECT lifecycle FROM (SELECT lifecycle FROM item WHERE id = {item}) AS i) WHERE id = {empty}")
+    sql(f"INSERT INTO itemstock (itemid, warehouseid, quantity, clientid, deleted) VALUES ({empty}, 1, 4, {client_id}, 1), ({empty}, 2, 6, {client_id + 100}, 0)")
+    stocked = request("/items/item/index?lifecycle=all&stock=available")
+    verify(f'/items/item/edit/id/{item}"' in stocked and f'/items/item/edit/id/{empty}"' not in stocked, "The stock filter does not list exactly the items with stock")
+    lifecycle = sql(f"SELECT lifecycle FROM item WHERE id = {item}")
+    both = request(f"/items/item/index?lifecycle={lifecycle}&stock=available")
+    verify(f'/items/item/edit/id/{item}"' in both and f'/items/item/edit/id/{empty}"' not in both and f'/items/item/edit/id/{empty}"' in request(f"/items/item/index?lifecycle={lifecycle}&stock=0"), "The stock filter does not combine with the status filter")
+    verify(f'/items/item/edit/id/{item}"' not in request("/items/item/index?lifecycle=all&stock=bogus"), "An unknown stock filter value lists items")
+    verify(re.search(r'name="stock".*?<option value="available"[^>]*>Mit Bestand</option>', request("/items/item/index"), re.S), "The item list lacks the stock filter")
     checks += 1
 
     # Code hints: a doubtful GTIN, country or tariff number is saved unchanged and only named on the item page.
@@ -1288,6 +1300,26 @@ try:
                 driver.wait("return getComputedStyle(document.querySelector('#itemBulkEdit')).display !== 'none' && document.querySelector('[name=bulk-scope][value=filter]').checked", 5)
                 verify(not driver.execute("return window.dwTestErrors"), "The second bulk edit raised errors")
                 driver.execute("modalWindowClose(true);")
+            checks += 1
+        # The stock filter in the filter panel on desktop and phone: labelled, inside the page, the refreshed list shows only
+        # items with stock and names the filter as a chip.
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/index?lifecycle=all")
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('[data-select-id]')", 10)
+            driver.execute("document.querySelector('button[data-action=filter]').click();")
+            driver.wait("var f = document.querySelector('[name=stock]'); return !!f && f.offsetParent !== null", 5)
+            driver.execute("var f = document.querySelector('[name=stock]'); f.value = 'available'; f.dispatchEvent(new Event('change', {bubbles: true}));")
+            driver.wait("return !document.querySelector('[data-list-loading]') && !!document.querySelector('.dw-filter-chip[data-filter=stock]')", 15)
+            filtered = driver.execute("""var f = document.querySelector('[name=stock]'), r = f.getBoundingClientRect();
+                return {ids: [...document.querySelectorAll('[data-select-id]')].map(b => b.value), label: f.labels && f.labels.length ? f.labels[0].textContent.trim() : f.getAttribute('aria-label'),
+                    inside: r.left >= 0 && r.right <= innerWidth + 1, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
+                    raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText)};""")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                (shots / f"stock-filter-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify(str(item) in filtered["ids"] and str(empty) not in filtered["ids"] and filtered["label"] == "Bestand" and filtered["inside"] and filtered["overflow"] <= 1
+                and not filtered["errors"] and not filtered["raw"], f"Stock filter at {width}px: {filtered}")
             checks += 1
         # Choosing an item in a quote: the status shows as a badge in the list, and a marked item is still taken over.
         for width in [1280, 390]:

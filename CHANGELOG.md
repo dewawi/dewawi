@@ -177,6 +177,9 @@ ersten Migration eröffnet.
   Bestellnummer; vorhandene Lieferanten, Preise und Konditionen bleiben unverändert. Die Vorschau nennt die Zahl der
   neuen Lieferanteneinträge. Dafür sind das Recht zum Bearbeiten der Einkaufspreise und das Recht zum Ansehen von
   Kontakten nötig.
+- Artikel › Liste: Neuer Filter „Bestand“ zeigt nur Artikel mit Lagerbestand. Zusammen mit dem Produktstatus listet er
+  zum Beispiel die Restbestände auslaufender oder abgekündigter Artikel; die Sammelbearbeitung „alle Treffer“ folgt
+  dem Filter.
 
 ### Verbesserungen
 
