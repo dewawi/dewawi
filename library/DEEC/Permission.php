@@ -94,6 +94,7 @@ class DEEC_Permission
 			'relation',
 			'attribute',
 			'condition',
+			'template',
 			'review',
 			'texts',
 			'assigncontactperson',

@@ -217,7 +217,8 @@ CREATE TABLE IF NOT EXISTS `category` (
   KEY (shopid),
   KEY (type),
   KEY (clientid),
-  KEY (deleted)
+  KEY (deleted),
+  UNIQUE KEY `client_id` (`clientid`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE IF NOT EXISTS `client` (
@@ -1491,12 +1492,14 @@ CREATE TABLE IF NOT EXISTS `item` (
   `purchaseenabled` tinyint(1) DEFAULT NULL,
   `salesenabled` tinyint(1) DEFAULT NULL,
   `producerid` int(11) DEFAULT NULL,
+  `techgroupid` int(11) DEFAULT NULL,
   UNIQUE KEY `shipping_clientid_id` (`clientid`,`id`),
   PRIMARY KEY (id),
   KEY (parentid),
   KEY (catid),
   KEY (sku),
-  KEY (clientid)
+  KEY (clientid),
+  KEY `client_techgroup` (`clientid`, `techgroupid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 CREATE TABLE IF NOT EXISTS `itematr` (
@@ -4940,3 +4943,48 @@ CREATE TABLE IF NOT EXISTS `itematrcondition` (
 ALTER TABLE `itematr` ADD CONSTRAINT `itematr_condition` FOREIGN KEY (`clientid`, `conditionid`) REFERENCES `itematrcondition` (`clientid`, `id`) ON DELETE RESTRICT,
   ADD CONSTRAINT `itematr_sourcedataset` FOREIGN KEY (`clientid`, `sourcedatasetid`) REFERENCES `technicaldataset` (`clientid`, `id`) ON DELETE RESTRICT,
   ADD CONSTRAINT `itematr_sourceversion` FOREIGN KEY (`sourceclientid`, `sourceversionid`) REFERENCES `libraryversion` (`clientid`, `id`) ON DELETE RESTRICT;
+
+-- Attribute templates per technical product group (PD-02 P4): one template per category of type technical, its lines
+-- only pre-fill and list gaps, never change a value.
+CREATE TABLE IF NOT EXISTS `itematrtemplate` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `categoryid` int(11) NOT NULL,
+  `title` varchar(255) NOT NULL,
+  `ordering` int(11) NOT NULL DEFAULT 0,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL,
+  `modified` datetime DEFAULT NULL,
+  `modifiedby` int(11) NOT NULL DEFAULT 0,
+  `deleted` tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `client_id` (`clientid`, `id`),
+  UNIQUE KEY `client_category` (`clientid`, `categoryid`),
+  CONSTRAINT `itematrtemplate_category` FOREIGN KEY (`clientid`, `categoryid`) REFERENCES `category` (`clientid`, `id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS `itematrtemplateline` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `clientid` int(11) NOT NULL,
+  `templateid` int(11) NOT NULL,
+  `attrkey` varchar(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `settitle` varchar(255) NOT NULL,
+  `title` varchar(255) NOT NULL,
+  `datatype` varchar(16) CHARACTER SET ascii NOT NULL,
+  `allowed_json` mediumtext DEFAULT NULL,
+  `unitcode` varchar(32) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `visibility` enum('public','documents','internal') NOT NULL DEFAULT 'internal',
+  `multivalue` tinyint(1) NOT NULL DEFAULT 0,
+  `filterable` tinyint(1) NOT NULL DEFAULT 0,
+  `comparable` tinyint(1) NOT NULL DEFAULT 0,
+  `conditionkind` varchar(40) CHARACTER SET ascii DEFAULT NULL,
+  `ordering` int(11) NOT NULL DEFAULT 0,
+  `created` datetime NOT NULL,
+  `createdby` int(11) NOT NULL,
+  `modified` datetime DEFAULT NULL,
+  `modifiedby` int(11) NOT NULL DEFAULT 0,
+  `deleted` tinyint(1) NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `client_template_key` (`clientid`, `templateid`, `attrkey`),
+  CONSTRAINT `itematrtemplateline_template` FOREIGN KEY (`clientid`, `templateid`) REFERENCES `itematrtemplate` (`clientid`, `id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+ALTER TABLE `item` ADD CONSTRAINT `item_techgroup` FOREIGN KEY (`clientid`, `techgroupid`) REFERENCES `category` (`clientid`, `id`) ON DELETE RESTRICT;

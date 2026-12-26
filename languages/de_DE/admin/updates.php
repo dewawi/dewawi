@@ -69,6 +69,7 @@
     'UPDATES_MIGRATION_MAIL_AUTO_SUGGEST' => 'E-Mail: Antworten automatisch vorbereiten (Schalter, aus)',
     'UPDATES_MIGRATION_ATTRIBUTE_UNITS' => 'Artikel: Einheit technischer Merkmale aus dem Einheitenkatalog',
     'UPDATES_MIGRATION_ATTRIBUTE_CONDITIONS' => 'Artikel: Bezugsbedingungen, Quellen und Prüfung technischer Merkmale',
+    'UPDATES_MIGRATION_ATTRIBUTE_TEMPLATES' => 'Artikel: Merkmalsvorlagen technischer Produktgruppen',
     'UPDATES_DB_HEAD_PENDING_ONE' => '1 Datenbank-Update ausstehend',
     'UPDATES_DB_HEAD_PENDING' => '%d Datenbank-Updates ausstehend',
     'UPDATES_DB_HEAD_CURRENT' => 'Die Datenbank ist auf dem aktuellen Stand',

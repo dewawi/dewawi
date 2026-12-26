@@ -145,7 +145,9 @@ check($number['datatype'] === 'number' && $number['datatypeLabel'] === 'ITEMS_AT
 check(refused(fn() => $settings->setAttribute(1, 3, 'datatype', 'boolean'), 'ITEMS_ATTRIBUTE_INVALID_BOOLEAN') && $stamp(3)['datatype'] === 'number', 'A number became a boolean');
 $before = $stamp(1);
 check(refused(fn() => $settings->setAttribute(1, 1, 'datatype', 'number'), 'ITEMS_ATTRIBUTE_INVALID_NUMBER') && $stamp(1) === $before, 'A text became a number');
-check(refused(fn() => $settings->setAttribute(1, 5, 'datatype', 'enum'), 'ITEMS_ATTRIBUTE_INVALID_DATATYPE'), 'An unknown data type was stored');
+check(refused(fn() => $settings->setAttribute(1, 5, 'datatype', 'date'), 'ITEMS_ATTRIBUTE_INVALID_DATATYPE'), 'An unknown data type was stored');
+// A choice needs the template of a technical group (PD-02 P4); the item has none.
+check(refused(fn() => $settings->setAttribute(1, 5, 'datatype', 'enum'), 'ITEMS_ATTRIBUTE_CHOICE_WITHOUT_TEMPLATE'), 'A choice stored without template');
 
 // Unit (PD-02 P2): a catalog code only; the display text uom stays; a number without unit is pointed out, not refused.
 check($number['unitcode'] === null && $number['unitSymbol'] === '' && $number['unitHint'] === true, 'A number without unit is not pointed out');

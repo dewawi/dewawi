@@ -416,6 +416,11 @@ ersten Migration eröffnet.
   unverändert ist, und zeigt danach „geändert seit Prüfung“. Importe und Kopien prüfen nie, ein Import macht aus einem
   KI-Wert keinen anderen; eine Unterlage als Quelle muss am Artikel verwendet und lesbar sein. Die Oberfläche dazu
   folgt. <!-- intern -->
+- Technische Merkmale: Eine technische Produktgruppe kann eine Merkmalsvorlage tragen, die festlegt, welche Merkmale
+  ihre Artikel haben sollen (Schlüssel, Datentyp, Einheit, Auswahlwerte, Sichtbarkeit, Filter und Vergleich im Shop,
+  verlangte Bezugsbedingung). Der Artikel zeigt fehlende und abweichende Merkmale und legt einen Wert aus der Vorlage
+  erst mit einem eingetragenen Wert an; die Vorlage ändert keinen gespeicherten Wert. Die Oberfläche dazu folgt.
+  <!-- intern -->
 
 ### Fehlerbehebungen
 
@@ -458,7 +463,7 @@ ersten Migration eröffnet.
 
 ### Datenbank und Migrationen
 
-Fünfzehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
+Sechzehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migrations/README.md](install/config/migrations/README.md));
 `structure.sql` enthält für Neuinstallationen denselben Endstand.
 
 | Migration | Inhalt | Datenänderung |
@@ -478,6 +483,7 @@ Fünfzehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migra
 | 013 | `mailsuggest.origin` (warum ein Antwortvorschlag ohne Anforderung geschrieben wurde), `mailaiaccess.autosuggest` und `mailbox.autosuggest` (Schalter *Antworten automatisch vorbereiten* für Unternehmen und Postfach) | keine; beide Schalter sind aus, vorhandene Vorschläge gelten als angefordert |
 | 014 | `itematr.unitcode` (Einheit eines Zahlenmerkmals als Code aus dem Einheitenkatalog, zum Beispiel `kW` oder `degC`) | keine; die Spalte ist leer, die Einheit bleibt der bisherige Anzeigetext |
 | 015 | `itematrcondition` (Bezugsbedingungen technischer Merkmale mit Revisionen) und in `itematr` Bezugsbedingung, Quelldatensatz, Herkunft, Quelldokument mit Seite und letzte Prüfung eines Werts | keine; die Tabelle ist leer, die neuen Spalten sind leer |
+| 016 | `itematrtemplate` und `itematrtemplateline` (Merkmalsvorlagen je technischer Produktgruppe), `item.techgroupid` (technische Produktgruppe eines Artikels) und ein eindeutiger Schlüssel (Mandant, Kategorie) in `category` | keine; die Tabellen sind leer, kein Artikel hat eine Gruppe |
 
 - Upgrade 001: Der Schritt legt nur eine Spalte ohne Position und Index und die leere Tabelle `itemalias` an und
   läuft in der Regel über die Update-Seite, ohne Tabellenumbau.
@@ -516,6 +522,11 @@ Fünfzehn Migrationen im Übergang `1.3.0-1.3.1` (Katalog: [install/config/migra
   `itematr` an. Wie bei 014 baut die Datenbank die Tabelle dabei neu auf; die Update-Seite zeigt den Terminalbefehl,
   vorher eine Datenbanksicherung anlegen. Die Dauer wächst mit der Zahl gespeicherter Merkmale (etwa 10 s je Million
   Merkmalswerte auf einem Testserver); Lesezugriffe laufen weiter, Schreibzugriffe auf Merkmale warten so lange.
+- Upgrade 016: Der Schritt legt zwei leere Tabellen an, ergänzt `category` um einen eindeutigen Schlüssel und hängt
+  eine Spalte mit Index und Fremdschlüssel an `item` an. Die Datenbank baut beide Tabellen dabei neu auf; die
+  Update-Seite zeigt den Terminalbefehl, vorher eine Datenbanksicherung anlegen. Die Dauer wächst mit der Zahl der
+  Artikel (etwa 15 s je Million Artikel auf einem Testserver); Lesezugriffe laufen weiter, Schreibzugriffe auf Artikel
+  und Kategorien warten so lange.
 
 ## 1.3.0 – 25.12.2026
 

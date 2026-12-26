@@ -34,9 +34,11 @@ foreach(['2' => null, 'left' => null, 'a-1_b' => null, '-1' => 'instancekey:attr
 }
 check(reason(static fn() => $identity::normalize(['attrkey' => '', 'instancekey' => '2'])) === 'instancekey:attribute_instance_without_key', 'An instance without key is accepted');
 check(reason(static fn() => $identity::normalize(['instancekey' => '2'])) === null, 'An instance alone is refused although the stored key is not part of the change');
-foreach(['text' => null, 'number' => null, 'boolean' => null, 'enum' => 'datatype:attribute_datatype', 'Number' => 'datatype:attribute_datatype'] as $type => $expected) {
+foreach(['text' => null, 'number' => null, 'boolean' => null, 'enum' => null, 'date' => 'datatype:attribute_datatype', 'Number' => 'datatype:attribute_datatype'] as $type => $expected) {
 	check(reason(static fn() => $identity::normalize(['datatype' => $type])) === $expected, 'Data type check failed for ' . $type);
 }
+// A choice (PD-02 P4) stores a code; which codes are allowed, the template of the item's group says.
+check($identity::value('enum', ' heat-pump ') === 'heat-pump' && reason(static fn() => $identity::value('enum', 'Wärmepumpe')) === 'value:attribute_choice' && reason(static fn() => $identity::value('enum', 'a b')) === 'value:attribute_choice', 'Choice code check failed');
 // Units are catalog codes only, never display symbols; a number stated with an empty unit is refused (import).
 foreach(['kW' => null, 'degC' => null, 'm3_h' => null, 'count' => null, 'kw' => 'unitcode:attribute_unit', '°C' => 'unitcode:attribute_unit', 'm³/h' => 'unitcode:attribute_unit', 'KW ' => 'unitcode:attribute_unit'] as $code => $expected) {
 	check(reason(static fn() => $identity::normalize(['unitcode' => (string)$code])) === $expected, 'Unit check failed for ' . json_encode($code));

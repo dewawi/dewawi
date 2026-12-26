@@ -200,6 +200,8 @@
 	'ITEMS_IMPORT_REASON_attribute_number' => 'The value is not a number. Enter a number without a unit, for example 12.5.',
 	'ITEMS_IMPORT_REASON_attribute_number_ambiguous' => 'The value is ambiguous (thousands or decimal separator?). Enter it without a thousands separator, for example 1250 or 1.25.',
 	'ITEMS_IMPORT_REASON_attribute_boolean' => 'A yes/no value is 1 (yes) or 0 (no).',
+	'ITEMS_IMPORT_REASON_attribute_choice' => 'The value is not one of the template\'s choices. Enter one of the codes of the attribute template of the technical product group.',
+	'ITEMS_IMPORT_REASON_attribute_choice_without_template' => 'A choice (enum) exists only where the attribute template of the item\'s technical product group defines it for this key.',
 	'ITEMS_IMPORT_REASON_attribute_formcalc' => 'Shared formulas (FORM_CALC) have no key, data type, unit, reference condition, source or visibility. Leave these columns empty.',
 	'ITEMS_IMPORT_REASON_attribute_condition' => 'Unknown reference condition. Enter the key and revision of an existing reference condition, for example en12900_r404a@1.',
 	'ITEMS_IMPORT_REASON_attribute_sourcedataset' => 'This source is not approved for the item. Enter the key and revision of an approved data set of this item, for example bitzer_4fes@2.',

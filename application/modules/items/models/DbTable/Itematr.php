@@ -34,17 +34,26 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	public function updatePosition(int $id, array $data): void
 	{
 		if(array_key_exists('value', $data) && $data['value'] !== null && trim((string)$data['value']) !== '') {
-			$datatype = $this->getAdapter()->fetchOne('SELECT datatype FROM itematr WHERE id = ? AND clientid = ?', [$id, $this->getClientId()]);
+			$row = $this->getAdapter()->fetchRow('SELECT parentid, attrkey, datatype FROM itematr WHERE id = ? AND clientid = ?', [$id, $this->getClientId()]);
+			$datatype = $row['datatype'] ?? null;
 			if(is_string($datatype) && $datatype !== '') {
 				try {
 					$data['value'] = Items_Service_AttributeIdentity::value($datatype, (string)$data['value']);
 				} catch(Items_Service_ImportValueError $error) {
-					$key = 'ITEMS_ATTRIBUTE_INVALID_' . strtoupper(substr($error->reason, strlen('attribute_')));
-					throw new DEEC_Position_ConflictException(Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->t($key) : $key);
+					throw $this->conflict('ITEMS_ATTRIBUTE_INVALID_' . strtoupper(substr($error->reason, strlen('attribute_'))));
+				}
+				// A choice takes only a code the template of the item's group allows (PD-02 P4).
+				if($datatype === 'enum' && !array_key_exists($data['value'], (new Items_Service_AttributeTemplates())->choices((int)$row['parentid'], (string)$row['attrkey']) ?? [])) {
+					throw $this->conflict('ITEMS_ATTRIBUTE_INVALID_CHOICE');
 				}
 			}
 		}
 		parent::updatePosition($id, $data);
+	}
+
+	private function conflict(string $key): DEEC_Position_ConflictException
+	{
+		return new DEEC_Position_ConflictException(Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->t($key) : $key);
 	}
 
 	// A copy is a new value: never its generated identity or its check (PE-7a), and for a keyed attribute the next free
@@ -293,9 +302,13 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 					if(($match['datatype'] ?? null) === 'number') $validation->notice($sources[$itemId][$index], 'unitcode', 'attribute_unit_missing');
 					else { $fail($index, 'unitcode', 'attribute_unit_missing'); continue; }
 				}
+				// A choice exists only where the template of the item's group defines it, with its codes only (PD-02 P4).
+				$choices = $datatype === 'enum' ? (new Items_Service_AttributeTemplates())->choices($itemId, (string)($row['attrkey'] ?? $match['attrkey'] ?? '')) : null;
+				if($datatype === 'enum' && $choices === null) { $fail($index, 'datatype', 'attribute_choice_without_template'); continue; }
 				if($datatype === null || !isset($row['value']) || trim((string)$row['value']) === '') continue;
 				try { $rows[$index]['value'] = Items_Service_AttributeIdentity::value($datatype, (string)$row['value']); }
-				catch(Items_Service_ImportValueError $e) { $fail($index, 'value', $e->reason); }
+				catch(Items_Service_ImportValueError $e) { $fail($index, 'value', $e->reason); continue; }
+				if($datatype === 'enum' && !array_key_exists($rows[$index]['value'], $choices)) $fail($index, 'value', 'attribute_choice');
 			}
 		}
 		unset($rows);

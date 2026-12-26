@@ -822,10 +822,11 @@ class Items_ItemController extends DEEC_Controller_Action
 		$settings = new Items_Service_AttributeSettings();
 		try {
 			if((int)$post('group') > 0) return $this->_helper->json(['ok' => true, 'group' => $settings->setGroup($id, (int)$post('group'), $post('value'))]);
+			if($post('op') === 'add') return $this->_helper->json(['ok' => true, 'attribute' => $settings->addFromTemplate($id, (int)$post('line'), $post('value'))]);
 			return $this->_helper->json(['ok' => true, 'attribute' => $settings->setAttribute($id, (int)$post('attribute'), $post('field'), $post('value'))]);
 		} catch(DomainException $e) {
 			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
-			$message = preg_match('/^ITEMS_(ATTRIBUTE|CONDITION)_/', $e->getMessage()) ? $e->getMessage() : 'MESSAGES_INVALID_REQUEST';
+			$message = preg_match('/^ITEMS_(ATTRIBUTE|CONDITION|TEMPLATE)_/', $e->getMessage()) ? $e->getMessage() : 'MESSAGES_INVALID_REQUEST';
 			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($message)]);
 		}
 	}
@@ -889,6 +890,41 @@ class Items_ItemController extends DEEC_Controller_Action
 		} catch(DomainException $e) {
 			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
 			$message = str_starts_with($e->getMessage(), 'ITEMS_CONDITION_') ? $e->getMessage() : 'MESSAGES_INVALID_REQUEST';
+			$this->getResponse()->setHttpResponseCode(422);
+			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($message)]);
+		}
+	}
+
+	// Attribute template of a technical product group (PD-02 P4): GET gives the template of ?group with its lines and
+	// choices; POST saves (op save, line 0 adds) or removes (op remove) a line. Lines come as line[field], choices of a
+	// choice attribute as line[allowed][code] = label.
+	public function templateAction()
+	{
+		$request = $this->getRequest();
+		$templates = new Items_Service_AttributeTemplates();
+		$group = (int)$this->_getParam('group', 0);
+		// The page itself is rendered on the server; its requests get JSON.
+		if(!$request->isPost() && !$request->isXmlHttpRequest()) {
+			try {
+				$this->view->template = $templates->forGroup($group);
+			} catch(DomainException $e) {
+				if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
+				throw new Zend_Controller_Action_Exception('Not found', 404);
+			}
+			return;
+		}
+		$this->disableView();
+		try {
+			if(!$request->isPost()) return $this->_helper->json(['ok' => true, 'template' => $templates->forGroup($group)]);
+			$line = (int)$request->getPost('line', 0);
+			switch($request->getPost('op')) {
+				case 'save': return $this->_helper->json(['ok' => true, 'line' => $templates->saveLine($group, $line, (array)$request->getPost('fields', []))]);
+				case 'remove': $templates->removeLine($group, $line); return $this->_helper->json(['ok' => true]);
+			}
+			throw new DomainException('MESSAGES_INVALID_REQUEST');
+		} catch(DomainException $e) {
+			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
+			$message = preg_match('/^ITEMS_(ATTRIBUTE|CONDITION|TEMPLATE)_/', $e->getMessage()) ? $e->getMessage() : 'MESSAGES_INVALID_REQUEST';
 			$this->getResponse()->setHttpResponseCode(422);
 			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($message)]);
 		}

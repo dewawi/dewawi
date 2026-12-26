@@ -45,7 +45,7 @@ class Items_Service_AttributeSettings
 		unset($groups[0]);
 		if($ungrouped['attributes']) $groups[] = $ungrouped;
 		return ['groups' => array_values($groups), 'levels' => $this->levels(), 'datatypes' => $this->datatypes(), 'units' => $this->units(),
-			'conditions' => $this->conditions(), 'sources' => $sources === null ? null : array_values(array_filter($sources, static fn(array $source): bool => $source['usable']))];
+			'template' => (new Items_Service_AttributeTemplates())->forItem($itemId), 'conditions' => $this->conditions(), 'sources' => $sources === null ? null : array_values(array_filter($sources, static fn(array $source): bool => $source['usable']))];
 	}
 
 	// Saves one field of an attribute of the item and returns the attribute as forItem() describes it.
@@ -82,6 +82,37 @@ class Items_Service_AttributeSettings
 			$check = $mark ? ['reviewed' => date('Y-m-d H:i:s'), 'reviewedby' => $this->userId(), 'reviewhash' => Items_Service_AttributeReview::hash($row)] : ['reviewed' => null, 'reviewedby' => null, 'reviewhash' => null];
 			$this->db->update('itematr', $check, ['id = ?' => $attributeId, 'clientid = ?' => $this->clientId()]);
 			return $this->describe($itemId, $attributeId);
+		});
+	}
+
+	// A new value of a line of the template of the item's group, entered on the item page: key, type, unit and level come
+	// from the line as defaults, the group by its title (created if the item has none of that title), the value as
+	// entered in the form of its type. Nothing is saved without a value, and the template never writes one itself.
+	public function addFromTemplate(int $itemId, int $lineId, string $value): array
+	{
+		$this->requirePermission('edit');
+		return $this->transaction(function() use ($itemId, $lineId, $value) {
+			$this->lockItem($itemId);
+			$line = null;
+			foreach((new Items_Service_AttributeTemplates())->forItem($itemId)['lines'] as $candidate) if($candidate['id'] === $lineId) $line = $candidate;
+			if(!$line) throw new DomainException('ITEMS_TEMPLATE_LINE_NOT_FOUND');
+			if($line['present'] && !$line['multivalue']) throw new DomainException('ITEMS_ATTRIBUTE_KEY_TAKEN');
+			if(trim($value) === '') throw new DomainException('ITEMS_TEMPLATE_VALUE_REQUIRED');
+			$type = $line['datatype'] === 'text' ? null : $line['datatype'];
+			$stored = $type === null ? trim($value) : $this->checked(['datatype' => $type, 'value' => $value])['value'];
+			if($type === 'enum' && !array_key_exists($stored, $line['allowed'] ?? [])) throw new DomainException('ITEMS_ATTRIBUTE_INVALID_CHOICE');
+			$setId = (int)$this->db->fetchOne('SELECT id FROM itematrset WHERE clientid = ? AND parentid = ? AND deleted = 0 AND title = ? ORDER BY ordering, id LIMIT 1', [$this->clientId(), $itemId, $line['settitle']]);
+			$sets = new Items_Model_DbTable_Itematrset();
+			if(!$setId) $setId = (int)$sets->addPositionSet(['parentid' => $itemId, 'title' => $line['settitle']]);
+			$instance = $line['present'] ? Items_Service_AttributeIdentity::nextInstance($this->db, $this->clientId(), $itemId, $line['attrkey']) : null;
+			// The text shown on the item: the entered number with its unit (keeping the user's decimal comma), the label of a choice or boolean.
+			$uom = $line['unitcode'] !== null ? Items_Service_AttributeUnits::symbol($line['unitcode']) : null;
+			$display = match($type) { 'enum' => (string)$line['allowed'][$stored], 'boolean' => $this->text($stored === '1' ? 'ITEMS_ATTRIBUTE_BOOLEAN_YES' : 'ITEMS_ATTRIBUTE_BOOLEAN_NO'),
+				'number' => trim(trim($value) . ' ' . $uom), default => $value };
+			$id = (new Items_Model_DbTable_Itematr())->addPosition(['parentid' => $itemId, 'itemid' => $itemId, 'atrsetid' => $setId, 'title' => $line['title'], 'value' => $stored, 'description' => trim($display),
+				'uom' => $uom, 'attrkey' => $line['attrkey'], 'instancekey' => $instance, 'datatype' => $type,
+				'unitcode' => $line['unitcode'], 'visibility' => $line['visibility']]);
+			return $this->describe($itemId, $id);
 		});
 	}
 
@@ -145,6 +176,13 @@ class Items_Service_AttributeSettings
 			$type = $this->checked(['datatype' => $value])['datatype'];
 			if($type === 'text') $type = null;
 			if($type === $row['datatype']) return [];
+			if($type === 'enum') {
+				// A choice exists only where the template of the item's group defines it; the stored value must be one of its codes.
+				$choices = $row['attrkey'] === null ? null : (new Items_Service_AttributeTemplates())->choices($itemId, $row['attrkey']);
+				if($choices === null) throw new DomainException('ITEMS_ATTRIBUTE_CHOICE_WITHOUT_TEMPLATE');
+				if(trim((string)$row['value']) !== '' && !array_key_exists(trim((string)$row['value']), $choices)) throw new DomainException('ITEMS_ATTRIBUTE_INVALID_CHOICE');
+				return ['datatype' => 'enum'] + (trim((string)$row['value']) !== $row['value'] ? ['value' => trim((string)$row['value'])] : []);
+			}
 			// The stored value takes the form of its type; the display text (description) stays as entered.
 			$stored = $type === null || trim((string)$row['value']) === '' ? $row['value'] : $this->checked(['datatype' => $type, 'value' => (string)$row['value']])['value'];
 			return ['datatype' => $type] + ($stored !== $row['value'] ? ['value' => $stored] : []);

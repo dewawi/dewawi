@@ -201,6 +201,8 @@
 	'ITEMS_IMPORT_REASON_attribute_number' => 'Der Wert ist keine Zahl. Tragen Sie eine Zahl ohne Einheit ein, zum Beispiel 12,5.',
 	'ITEMS_IMPORT_REASON_attribute_number_ambiguous' => 'Der Wert ist nicht eindeutig (Tausender- oder Dezimaltrennzeichen?). Tragen Sie ihn ohne Tausendertrennzeichen ein, zum Beispiel 1250 oder 1,25.',
 	'ITEMS_IMPORT_REASON_attribute_boolean' => 'Ein Ja/Nein-Wert ist 1 (ja) oder 0 (nein).',
+	'ITEMS_IMPORT_REASON_attribute_choice' => 'Der Wert ist kein Auswahlwert der Vorlage. Tragen Sie einen der Codes aus der Merkmalsvorlage der technischen Produktgruppe ein.',
+	'ITEMS_IMPORT_REASON_attribute_choice_without_template' => 'Eine Auswahl (enum) gibt es nur, wenn die Merkmalsvorlage der technischen Produktgruppe des Artikels sie für diesen Schlüssel festlegt.',
 	'ITEMS_IMPORT_REASON_attribute_formcalc' => 'Gemeinsame Formeln (FORM_CALC) haben keinen Schlüssel, Datentyp, keine Einheit, Bezugsbedingung, Quelle und Sichtbarkeit. Leeren Sie diese Spalten.',
 	'ITEMS_IMPORT_REASON_attribute_condition' => 'Unbekannte Bezugsbedingung. Tragen Sie Schlüssel und Revision einer vorhandenen Bezugsbedingung ein, zum Beispiel en12900_r404a@1.',
 	'ITEMS_IMPORT_REASON_attribute_sourcedataset' => 'Diese Quelle ist für den Artikel nicht freigegeben. Tragen Sie Schlüssel und Revision eines freigegebenen Datensatzes dieses Artikels ein, zum Beispiel bitzer_4fes@2.',

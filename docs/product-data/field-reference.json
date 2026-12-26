@@ -141,7 +141,8 @@
             "locked",
             "lockedtime",
             "deleted",
-            "producerid"
+            "producerid",
+            "techgroupid"
         ],
         "rule": "item columns that an import never writes; a file column of this name is rejected or ignored, the id column only checks the item (see items.id)"
     },
@@ -3274,7 +3275,8 @@
                     "values": [
                         "text",
                         "number",
-                        "boolean"
+                        "boolean",
+                        "enum"
                     ],
                     "reference": null,
                     "required": "no",
@@ -3291,7 +3293,7 @@
                     "supported": true,
                     "template": false,
                     "example": null,
-                    "notes": "text, number oder boolean; leer = unverändert, bei einem neuen Attribut Text. number: Zahl ohne Einheit und Tausendertrennzeichen, gespeichert mit Punkt; boolean: 1 oder 0."
+                    "notes": "text, number, boolean oder enum; leer = unverändert, bei einem neuen Attribut Text. number: Zahl ohne Einheit und Tausendertrennzeichen, gespeichert mit Punkt; boolean: 1 oder 0; enum: Code eines Auswahlwerts, nur wo die Merkmalsvorlage der technischen Produktgruppe des Artikels den Schlüssel als Auswahl festlegt."
                 },
                 {
                     "name": "unitcode",

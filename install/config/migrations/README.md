@@ -351,6 +351,16 @@ contains:
   the current value. All foreign keys are composite and RESTRICT. The table starts empty and every new
   column is NULL, so no data changes. Like `014` the step rebuilds `itematr` and runs in the terminal
   after a database backup.
+- `016` adds attribute templates per technical product group (PD-02 P4). A technical product group is a
+  category of type `technical` of the tenant; `item.techgroupid` assigns at most one to an item (NULL =
+  none). `category` gets `UNIQUE (clientid, id)` as the target of composite RESTRICT foreign keys, so the
+  database keeps group and template within the tenant of the category. `itematrtemplate` holds one
+  template per group, `itematrtemplateline` the attributes the group expects (key, group title, title,
+  data type, allowed values of a choice, unit, default level, several values, filter and comparison by
+  the shop, kind of required reference condition). A template only pre-fills and lists gaps; it never
+  writes or changes a value. Removed rows keep `deleted` = 1 and their unique keys. The tables start empty
+  and every item keeps no group, so no data changes. The `item` and `category` changes rebuild those
+  tables and run in the terminal after a database backup.
 
 The 1.1.8 baseline verification accepts exactly these definitions (see [narrow
 compatibility](../../../tools/migrations/README.md#narrow-compatibility-and-manual-baseline-reconciliation)).

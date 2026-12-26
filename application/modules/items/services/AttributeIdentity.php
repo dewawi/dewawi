@@ -2,13 +2,14 @@
 
 // Identity and value form of technical attributes (PD-02 P1), one check for every write path: import, item form and
 // position copy. attrkey names the same property across the items of a tenant, instancekey tells several values of one
-// key on an item apart; both are fixed once stored. datatype describes the stored value, NULL is text; unitcode is a code
-// of the unit catalog (Items_Service_AttributeUnits, PD-02 P2).
+// key on an item apart; both are fixed once stored. datatype describes the stored value, NULL is text; enum holds the code
+// of a value the template of the item's technical group allows (PD-02 P4); unitcode is a code of the unit catalog
+// (Items_Service_AttributeUnits, PD-02 P2).
 class Items_Service_AttributeIdentity
 {
 	const KEY = '/^[a-z][a-z0-9_]{0,63}$/D';
 	const INSTANCE = '/^[a-z0-9][a-z0-9_-]{0,63}$/D';
-	const DATATYPES = ['text', 'number', 'boolean'];
+	const DATATYPES = ['text', 'number', 'boolean', 'enum'];
 	const NUMBER = '/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/D';
 
 	// Checked and normalized identity, data type, unit, level and value of one attribute row; empty strings are NULL.
@@ -46,6 +47,10 @@ class Items_Service_AttributeIdentity
 		$value = trim($value);
 		if($datatype === 'boolean') {
 			if($value !== '1' && $value !== '0') throw self::error('attribute_boolean', 'value');
+			return $value;
+		}
+		if($datatype === 'enum') {
+			if(!preg_match(self::INSTANCE, $value)) throw self::error('attribute_choice', 'value');
 			return $value;
 		}
 		if($datatype !== 'number') return $value;
