@@ -49,6 +49,9 @@
   Verschieben.
 - Artikel: Ein Link auf die Eigenschaften eines Artikels, etwa aus einem Importergebnis, öffnet diesen Reiter direkt
   beim ersten noch ungeprüften Wert.
+- Artikel: Lange Bezeichnungen im Filter *Prüfung* der Artikelliste sind kürzer und werden gewählt nicht mehr
+  abgeschnitten, etwa *GTIN/Hersteller-Nr. doppelt* oder *Shop-Kategorie nicht erreichbar*; die Hinweise am Artikel
+  nennen dieselben Bezeichnungen.
 
 ## 1.3.1 – 26.12.2026
 
