@@ -167,6 +167,25 @@ check(array_map(static fn(array $row): string => implode('|', $row), $copied) ==
 	'A position copy kept the identity or doubled it: ' . json_encode($copied));
 check($adapter->fetchOne('SELECT COUNT(*) FROM itematr WHERE parentid = 9 AND deleted = 0') === '6', 'A position copy changed the copied rows');
 
+// The position form stores a value in the form of its data type: a number with a point, a boolean 1 or 0; anything else
+// is refused and leaves the stored value as it was. Rows without type keep any text.
+$adapter->insert('itematr', ['parentid' => 9, 'itemid' => 9, 'atrsetid' => 0, 'title' => 'Kälteleistung', 'value' => '12.5', 'datatype' => 'number', 'ordering' => 10, 'clientid' => 7]);
+$number = (int)$adapter->lastInsertId();
+$adapter->insert('itematr', ['parentid' => 9, 'itemid' => 9, 'atrsetid' => 0, 'title' => 'Frostschutz', 'value' => '1', 'datatype' => 'boolean', 'ordering' => 11, 'clientid' => 7]);
+$boolean = (int)$adapter->lastInsertId();
+$attributesDb->updatePosition($number, ['value' => ' 13,75 ']);
+check($adapter->fetchOne('SELECT value FROM itematr WHERE id = ?', [$number]) === '13.75', 'A number from the position form not stored in its form');
+foreach(['12,5 kW', '1.250', '1e3', 'viel'] as $wrong) {
+	try { $attributesDb->updatePosition($number, ['value' => $wrong]); $stored = true; } catch(DEEC_Position_ConflictException $error) { $stored = false; }
+	check(!$stored && $adapter->fetchOne('SELECT value FROM itematr WHERE id = ?', [$number]) === '13.75', "A malformed number from the position form stored: $wrong");
+}
+try { $attributesDb->updatePosition($boolean, ['value' => 'ja']); $stored = true; } catch(DEEC_Position_ConflictException $error) { $stored = false; }
+check(!$stored && $adapter->fetchOne('SELECT value FROM itematr WHERE id = ?', [$boolean]) === '1', 'A malformed boolean from the position form stored');
+$attributesDb->updatePosition($number, ['value' => '', 'title' => 'Kälteleistung netto']);
+check($adapter->fetchRow('SELECT value, title FROM itematr WHERE id = ?', [$number]) === ['value' => '', 'title' => 'Kälteleistung netto'], 'An empty number or a title not stored');
+$attributesDb->updatePosition($ids[0], ['value' => '12,5 kW']);
+check($adapter->fetchOne('SELECT value FROM itematr WHERE id = ?', [$ids[0]]) === '12,5 kW', 'A row without type no longer keeps its text');
+
 // Copying a whole attribute group through its controller follows the same copy rules, as one unit.
 Zend_Layout::startMvc();
 Zend_Controller_Front::getInstance()->setParam('noViewRenderer', true);

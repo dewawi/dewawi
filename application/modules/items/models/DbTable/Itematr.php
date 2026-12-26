@@ -18,6 +18,25 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		});
 	}
 
+	// A value takes the form of its stored data type in every write, as on the item page and in the import (PD-02 P1): a
+	// number with a point, a boolean 1 or 0. Anything else is refused with the reason and never stored. The caller holds
+	// the row lock.
+	public function updatePosition(int $id, array $data): void
+	{
+		if(array_key_exists('value', $data) && $data['value'] !== null && trim((string)$data['value']) !== '') {
+			$datatype = $this->getAdapter()->fetchOne('SELECT datatype FROM itematr WHERE id = ? AND clientid = ?', [$id, $this->getClientId()]);
+			if(is_string($datatype) && $datatype !== '') {
+				try {
+					$data['value'] = Items_Service_AttributeIdentity::value($datatype, (string)$data['value']);
+				} catch(Items_Service_ImportValueError $error) {
+					$key = 'ITEMS_ATTRIBUTE_INVALID_' . strtoupper(substr($error->reason, strlen('attribute_')));
+					throw new DEEC_Position_ConflictException(Zend_Registry::isRegistered('DEEC_Translate') ? Zend_Registry::get('DEEC_Translate')->t($key) : $key);
+				}
+			}
+		}
+		parent::updatePosition($id, $data);
+	}
+
 	// A copy is a new value: never its generated identity, and for a keyed attribute the next free instance of the same key
 	// on the item, so the active identity stays unique (PD-02 P1). The caller holds the item lock.
 	protected function preparePositionCopyData(array $data): array
