@@ -18,6 +18,7 @@ require_once $root . '/library/DEEC/Site/Context.php';
 require_once $root . '/library/DEEC/Site/Block.php';
 require_once $root . '/library/DEEC/Site/Router.php';
 require_once $root . '/application/modules/items/services/Publication.php';
+require_once $root . '/application/modules/items/services/ItemText.php';
 require_once $root . '/application/modules/shops/models/Search.php';
 require_once $root . '/application/modules/shops/models/DbTable/Item.php';
 require_once $root . '/application/modules/shops/models/DbTable/Category.php';
@@ -81,6 +82,8 @@ class ShopVisibilityTestAdapter extends Zend_Db_Adapter_Pdo_Mysql
 				public function fetchAll($mode) { return $this->rows; }
 			};
 		}
+		// Website texts in other languages (Items_Service_ItemText::overlay()): the fixture has none.
+		if ($sql instanceof Zend_Db_Select && array_column($sql->getPart(Zend_Db_Select::FROM), 'tableName') === ['itemtext', 'shop']) return new class { public function fetchAll($mode) { return []; } };
 		if (!$sql instanceof Zend_Db_Table_Select) throw new RuntimeException('Unexpected shop visibility database access');
 		$assembled = $sql->assemble();
 		$isCount = str_contains($assembled, 'COUNT(*)');
