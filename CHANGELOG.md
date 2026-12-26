@@ -370,6 +370,9 @@ ersten Migration eröffnet.
 - Technische Merkmale: Ein Zahlenmerkmal kann seine Einheit aus einem festen Einheitenkatalog tragen (zum Beispiel
   kW, °C oder m³/h). Umgerechnet wird nur innerhalb derselben Größe; °C und K sowie Schallpegel nie. Die bisherige
   Einheit als Anzeigetext bleibt unverändert. Die Oberfläche dazu folgt. <!-- intern -->
+- Artikel › Lieferanten: Lieferantenzeilen und Konditionen lassen sich mit *Bearbeiten* direkt ändern, statt sie zu
+  entfernen und neu anzulegen. Es gelten dieselben Prüfungen und Rechte wie beim Hinzufügen; die Änderung einer Kondition
+  wirkt auf alle Artikel, für die sie gilt.
 
 ### Fehlerbehebungen
 

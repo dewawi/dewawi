@@ -4,6 +4,41 @@
 $url = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'relation', 'id' => (int)$this->id], null, true);
 $date = fn($value) => $value ? $this->escape(date('d.m.Y', strtotime($value))) : '';
 $number = fn($value, int $digits = 2) => $value === null ? '' : $this->escape(Zend_Locale_Format::toNumber((float)$value, ['locale' => Zend_Registry::get('Zend_Locale'), 'precision' => round((float)$value, $digits) == (float)$value ? $digits : 4]));
+$currencies = function(?string $selected): void { foreach($this->currencies as $code => $label): ?><option value="<?php echo $this->escape($code); ?>"<?php echo $code === $selected ? ' selected' : ''; ?>><?php echo $this->escape($code); ?></option><?php endforeach; };
+// The fields of a supplier row below the supplier, empty to add one or filled to change it.
+$supplierFields = function(array $row) use ($number, $date, $currencies): void { ?>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_SKU'); ?></span>
+					<input type="text" name="suppliersku" class="dw-input" maxlength="255" value="<?php echo $this->escape((string)($row['suppliersku'] ?? '')); ?>">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_COST'); ?></span>
+					<input type="text" name="cost" class="dw-input" inputmode="decimal" value="<?php echo $number($row['cost'] ?? null); ?>">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_CURRENCY'); ?></span>
+					<select name="currency" class="dw-input"><?php $currencies($row['currency'] ?? $this->currency); ?></select>
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_MIN_ORDER'); ?></span>
+					<input type="text" name="minorderqty" class="dw-input" inputmode="decimal" value="<?php echo $number($row['minorderqty'] ?? null, 0); ?>">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_DELIVERY_DAYS'); ?></span>
+					<input type="number" name="deliverydays" class="dw-input" min="0" max="3650" step="1" value="<?php echo isset($row['deliverydays']) ? (int)$row['deliverydays'] : ''; ?>">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_FROM'); ?></span>
+					<input type="text" name="validfrom" class="dw-input datePicker" autocomplete="off" value="<?php echo $date($row['validfrom'] ?? null); ?>">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_UNTIL'); ?></span>
+					<input type="text" name="validuntil" class="dw-input datePicker" autocomplete="off" value="<?php echo $date($row['validuntil'] ?? null); ?>">
+				</label>
+				<label class="dw-field dw-item-relations__note"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_NOTES'); ?></span>
+					<input type="text" name="notes" class="dw-input" maxlength="2000" value="<?php echo $this->escape((string)($row['notes'] ?? '')); ?>">
+				</label>
+				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_DEFAULT'); ?></span>
+					<input type="checkbox" name="isdefault" value="1"<?php echo !empty($row['isdefault']) ? ' checked' : ''; ?>>
+				</label>
+<?php };
+// Opens the form to change a row below its table; the change is saved as when it is added.
+$editButton = fn(string $form): string => '<button type="button" class="dw-btn" data-item-supplier-edit aria-controls="' . $this->escape($form) . '" aria-expanded="false">' . $this->translate('EDIT') . '</button>';
+$editActions = fn(): string => '<button type="submit" class="dw-btn dw-btn--primary">' . $this->translate('ITEMS_SAVE') . '</button> <button type="button" class="dw-btn" data-item-supplier-cancel>' . $this->translate('ITEMS_EDIT_CANCEL') . '</button>';
+if($this->canEdit) $this->headScript()->appendFile($this->baseUrl() . '/js/item-suppliers.js?v=' . substr(hash_file('sha256', dirname(__DIR__, 6) . '/js/item-suppliers.js'), 0, 12));
 ?>
 <div class="dw-section dw-item-suppliers" data-section="suppliers">
 	<p class="dw-field__description"><?php echo $this->translate('ITEMS_SUPPLIER_INFO'); ?></p>
@@ -40,6 +75,7 @@ $number = fn($value, int $digits = 2) => $value === null ? '' : $this->escape(Ze
 							<td>
 								<form method="post" action="<?php echo $this->escape($url); ?>" data-autosave="false">
 									<input type="hidden" name="supplier" value="<?php echo (int)$row['id']; ?>">
+									<?php if($row['supplier'] !== null) echo $editButton('item-supplier-edit-' . (int)$row['id']); ?>
 									<?php if(!$row['isdefault']): ?><button type="submit" class="dw-btn" name="step" value="supplierdefault"><?php echo $this->translate('ITEMS_SUPPLIER_MAKE_DEFAULT'); ?></button><?php endif; ?>
 									<button type="submit" class="dw-btn" name="step" value="supplierremove"><?php echo $this->translate('ITEMS_RELATION_REMOVE'); ?></button>
 								</form>
@@ -49,6 +85,16 @@ $number = fn($value, int $digits = 2) => $value === null ? '' : $this->escape(Ze
 				<?php endforeach; ?>
 			</tbody>
 		</table></div>
+		<?php if($this->canEdit): foreach($this->suppliers as $row): if($row['supplier'] === null) continue; ?>
+			<form method="post" action="<?php echo $this->escape($url); ?>" class="dw-item-relations__add" id="item-supplier-edit-<?php echo (int)$row['id']; ?>" data-autosave="false" data-item-supplier-form hidden>
+				<h4><?php echo sprintf($this->translate('ITEMS_SUPPLIER_EDIT'), $this->escape($row['supplier'])); ?></h4>
+				<input type="hidden" name="step" value="supplierupdate">
+				<input type="hidden" name="supplier" value="<?php echo (int)$row['id']; ?>">
+				<input type="hidden" name="contactid" value="<?php echo (int)$row['contactid']; ?>">
+				<div class="dw-item-relations__fields"><?php $supplierFields($row); ?></div>
+				<?php echo $editActions(); ?>
+			</form>
+		<?php endforeach; endif; ?>
 	<?php endif; ?>
 
 	<?php if($this->canEdit): ?>
@@ -61,35 +107,7 @@ $number = fn($value, int $digits = 2) => $value === null ? '' : $this->escape(Ze
 					<input type="text" name="suppliersearch" class="autocomplete dw-input" autocomplete="off" required placeholder="<?php echo $this->escape($this->translate('ITEMS_SUPPLIER_SEARCH')); ?>"
 						data-autocomplete-source="/contacts/contact/suggest" data-autocomplete-value="label" data-autocomplete-target="contactid" data-autocomplete-target-value="id" data-autocomplete-min-length="2">
 				</label>
-				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_SKU'); ?></span>
-					<input type="text" name="suppliersku" class="dw-input" maxlength="255">
-				</label>
-				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_COST'); ?></span>
-					<input type="text" name="cost" class="dw-input" inputmode="decimal">
-				</label>
-				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_CURRENCY'); ?></span>
-					<select name="currency" class="dw-input">
-						<?php foreach($this->currencies as $code => $label): ?><option value="<?php echo $this->escape($code); ?>"<?php echo $code === $this->currency ? ' selected' : ''; ?>><?php echo $this->escape($code); ?></option><?php endforeach; ?>
-					</select>
-				</label>
-				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_MIN_ORDER'); ?></span>
-					<input type="text" name="minorderqty" class="dw-input" inputmode="decimal">
-				</label>
-				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_DELIVERY_DAYS'); ?></span>
-					<input type="number" name="deliverydays" class="dw-input" min="0" max="3650" step="1">
-				</label>
-				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_FROM'); ?></span>
-					<input type="text" name="validfrom" class="dw-input datePicker" autocomplete="off">
-				</label>
-				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_UNTIL'); ?></span>
-					<input type="text" name="validuntil" class="dw-input datePicker" autocomplete="off">
-				</label>
-				<label class="dw-field dw-item-relations__note"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_NOTES'); ?></span>
-					<input type="text" name="notes" class="dw-input" maxlength="2000">
-				</label>
-				<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_DEFAULT'); ?></span>
-					<input type="checkbox" name="isdefault" value="1"<?php echo empty($this->suppliers) ? ' checked' : ''; ?>>
-				</label>
+				<?php $supplierFields(['isdefault' => empty($this->suppliers)]); ?>
 			</div>
 			<button type="submit" class="dw-btn dw-btn--primary"><?php echo $this->translate('ITEMS_SUPPLIER_ADD'); ?></button>
 		</form>
@@ -101,6 +119,42 @@ $number = fn($value, int $digits = 2) => $value === null ? '' : $this->escape(Ze
 	$names = [];
 	foreach($this->suppliers as $row) if($row['contactid'] !== null && $row['supplier'] !== null) $names[(int)$row['contactid']] = $row['supplier'];
 	$scope = fn(string $key) => $key === 'all' ? $this->translate('ITEMS_TERMS_SCOPE_ALL') : sprintf($this->translate('ITEMS_TERMS_SCOPE_' . strtoupper($key)), $this->escape((string)($this->scopes[$key] ?? '')));
+	$selected = fn(bool $on): string => $on ? ' selected' : '';
+	// The fields of a term, empty to add one or filled to change it.
+	$termFields = function(array $row) use ($names, $scope, $selected, $number, $date, $currencies): void { ?>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER'); ?></span>
+						<select name="contactid" class="dw-input" required>
+							<?php foreach($names as $contactId => $name): ?><option value="<?php echo (int)$contactId; ?>"<?php echo $selected($contactId === (int)($row['contactid'] ?? 0)); ?>><?php echo $this->escape($name); ?></option><?php endforeach; ?>
+						</select>
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_SCOPE'); ?></span>
+						<select name="scope" class="dw-input">
+							<?php foreach(array_keys($this->scopes) as $key): ?><option value="<?php echo $this->escape($key); ?>"<?php echo $selected($key === ($row['scope'] ?? '')); ?>><?php echo $scope($key); ?></option><?php endforeach; ?>
+						</select>
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_TYPE'); ?></span>
+						<select name="type" class="dw-input">
+							<option value="discount"><?php echo $this->translate('ITEMS_TERMS_TYPE_DISCOUNT'); ?></option>
+							<option value="net"<?php echo $selected(($row['type'] ?? '') === 'net'); ?>><?php echo $this->translate('ITEMS_TERMS_TYPE_NET'); ?></option>
+						</select>
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_VALUE_LABEL'); ?></span>
+						<input type="text" name="value" class="dw-input" inputmode="decimal" required value="<?php echo $number($row['value'] ?? null); ?>">
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_CURRENCY_LABEL'); ?></span>
+						<select name="currency" class="dw-input"><?php $currencies($row['currency'] ?? $this->currency); ?></select>
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_FROM'); ?></span>
+						<input type="text" name="validfrom" class="dw-input datePicker" autocomplete="off" value="<?php echo $date($row['validfrom'] ?? null); ?>">
+					</label>
+					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_UNTIL'); ?></span>
+						<input type="text" name="validuntil" class="dw-input datePicker" autocomplete="off" value="<?php echo $date($row['validuntil'] ?? null); ?>">
+					</label>
+					<label class="dw-field dw-item-relations__note"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_NOTES'); ?></span>
+						<input type="text" name="notes" class="dw-input" maxlength="2000" value="<?php echo $this->escape((string)($row['notes'] ?? '')); ?>">
+					</label>
+	<?php };
+	$editable = fn(array $row): bool => $this->canEdit && $row['contactid'] !== null && isset($names[(int)$row['contactid']]);
 	?>
 	<?php if(!empty($this->suppliers)): ?><div class="dw-item-supplier-terms">
 		<h4><?php echo $this->translate('ITEMS_TERMS'); ?></h4>
@@ -132,6 +186,7 @@ $number = fn($value, int $digits = 2) => $value === null ? '' : $this->escape(Ze
 								<td>
 									<form method="post" action="<?php echo $this->escape($url); ?>" data-autosave="false">
 										<input type="hidden" name="terms" value="<?php echo (int)$row['id']; ?>">
+										<?php if($editable($row)) echo $editButton('item-terms-edit-' . (int)$row['id']); ?>
 										<button type="submit" class="dw-btn" name="step" value="termsremove"><?php echo $this->translate('ITEMS_RELATION_REMOVE'); ?></button>
 									</form>
 								</td>
@@ -140,47 +195,23 @@ $number = fn($value, int $digits = 2) => $value === null ? '' : $this->escape(Ze
 					<?php endforeach; ?>
 				</tbody>
 			</table></div>
+			<?php foreach($this->terms as $row): if(!$editable($row)) continue; ?>
+				<form method="post" action="<?php echo $this->escape($url); ?>" class="dw-item-relations__add" id="item-terms-edit-<?php echo (int)$row['id']; ?>" data-autosave="false" data-item-supplier-form hidden>
+					<h4><?php echo $this->translate('ITEMS_TERMS_EDIT'); ?></h4>
+					<p class="dw-field__description"><?php echo $this->translate('ITEMS_TERMS_EDIT_INFO'); ?></p>
+					<input type="hidden" name="step" value="termsupdate">
+					<input type="hidden" name="terms" value="<?php echo (int)$row['id']; ?>">
+					<div class="dw-item-relations__fields"><?php $termFields($row); ?></div>
+					<?php echo $editActions(); ?>
+				</form>
+			<?php endforeach; ?>
 		<?php endif; ?>
 
 		<?php if($this->canEdit && $names): ?>
 			<form method="post" action="<?php echo $this->escape($url); ?>" class="dw-item-relations__add" data-autosave="false">
 				<h4><?php echo $this->translate('ITEMS_TERMS_ADD'); ?></h4>
 				<input type="hidden" name="step" value="termsadd">
-				<div class="dw-item-relations__fields">
-					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER'); ?></span>
-						<select name="contactid" class="dw-input" required>
-							<?php foreach($names as $contactId => $name): ?><option value="<?php echo (int)$contactId; ?>"><?php echo $this->escape($name); ?></option><?php endforeach; ?>
-						</select>
-					</label>
-					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_SCOPE'); ?></span>
-						<select name="scope" class="dw-input">
-							<?php foreach(array_keys($this->scopes) as $key): ?><option value="<?php echo $this->escape($key); ?>"><?php echo $scope($key); ?></option><?php endforeach; ?>
-						</select>
-					</label>
-					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_TYPE'); ?></span>
-						<select name="type" class="dw-input">
-							<option value="discount"><?php echo $this->translate('ITEMS_TERMS_TYPE_DISCOUNT'); ?></option>
-							<option value="net"><?php echo $this->translate('ITEMS_TERMS_TYPE_NET'); ?></option>
-						</select>
-					</label>
-					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_VALUE_LABEL'); ?></span>
-						<input type="text" name="value" class="dw-input" inputmode="decimal" required>
-					</label>
-					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_TERMS_CURRENCY_LABEL'); ?></span>
-						<select name="currency" class="dw-input">
-							<?php foreach($this->currencies as $code => $label): ?><option value="<?php echo $this->escape($code); ?>"<?php echo $code === $this->currency ? ' selected' : ''; ?>><?php echo $this->escape($code); ?></option><?php endforeach; ?>
-						</select>
-					</label>
-					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_FROM'); ?></span>
-						<input type="text" name="validfrom" class="dw-input datePicker" autocomplete="off">
-					</label>
-					<label class="dw-field"><span class="dw-field__label"><?php echo $this->translate('ITEMS_RELATION_VALID_UNTIL'); ?></span>
-						<input type="text" name="validuntil" class="dw-input datePicker" autocomplete="off">
-					</label>
-					<label class="dw-field dw-item-relations__note"><span class="dw-field__label"><?php echo $this->translate('ITEMS_SUPPLIER_NOTES'); ?></span>
-						<input type="text" name="notes" class="dw-input" maxlength="2000">
-					</label>
-				</div>
+				<div class="dw-item-relations__fields"><?php $termFields([]); ?></div>
 				<button type="submit" class="dw-btn dw-btn--primary"><?php echo $this->translate('ITEMS_TERMS_ADD'); ?></button>
 			</form>
 		<?php endif; ?>

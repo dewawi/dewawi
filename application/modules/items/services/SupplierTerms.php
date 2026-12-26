@@ -121,25 +121,51 @@ class Items_Service_SupplierTerms
 	public function add(int $itemId, array $values): int
 	{
 		$this->requireEdit();
-		$data = self::validate($values);
-		if(!in_array($data['contactid'], $this->suppliers->contactsOf($itemId), true)) throw new DomainException('ITEMS_TERMS_SUPPLIER');
-		$item = $this->item($itemId);
-		$field = self::SCOPES[$data['scope']];
-		unset($data['scope']);
-		if($field !== null) {
-			if((int)$item[$field] <= 0) throw new DomainException('ITEMS_TERMS_SCOPE_INVALID');
-			$data[$field] = (int)$item[$field];
-		}
+		$data = $this->scoped($itemId, $values);
 		$this->db->insert('supplierterms', $data + ['clientid' => $this->clientId(), 'created' => date('Y-m-d H:i:s'), 'createdby' => $this->userId(), 'modified' => null, 'modifiedby' => 0, 'deleted' => 0]);
 		return (int)$this->db->lastInsertId();
+	}
+
+	// Changes a term that applies to the item the page shows, by the same rules as when it is added; the change applies to
+	// every item the term applies to.
+	public function change(int $itemId, int $termId, array $values): void
+	{
+		$this->requireEdit();
+		$this->applying($itemId, $termId);
+		$data = $this->scoped($itemId, $values);
+		$this->transaction(function() use ($termId, $data) {
+			$this->term($termId);
+			$this->db->update('supplierterms', $data + ['modified' => date('Y-m-d H:i:s'), 'modifiedby' => $this->userId()], ['id = ?' => $termId, 'clientid = ?' => $this->clientId()]);
+		});
 	}
 
 	// Removes a term that applies to the item the page shows; it is removed for every item it applied to.
 	public function remove(int $itemId, int $termId): void
 	{
 		$this->requireEdit();
-		if($termId < 1 || !in_array($termId, array_map('intval', array_column($this->forItem($itemId), 'id')), true)) throw new DomainException('ITEMS_TERMS_NOT_FOUND');
+		$this->applying($itemId, $termId);
 		$this->db->update('supplierterms', ['deleted' => 1, 'modified' => date('Y-m-d H:i:s'), 'modifiedby' => $this->userId()], ['id = ?' => $termId, 'clientid = ?' => $this->clientId()]);
+	}
+
+	private function applying(int $itemId, int $termId): void
+	{
+		if($termId < 1 || !in_array($termId, array_map('intval', array_column($this->forItem($itemId), 'id')), true)) throw new DomainException('ITEMS_TERMS_NOT_FOUND');
+	}
+
+	// Checked values of a term entered on an item: the supplier one of the item's suppliers, the scope target the item's own.
+	private function scoped(int $itemId, array $values): array
+	{
+		$data = self::validate($values);
+		if(!in_array($data['contactid'], $this->suppliers->contactsOf($itemId), true)) throw new DomainException('ITEMS_TERMS_SUPPLIER');
+		$item = $this->item($itemId);
+		$field = self::SCOPES[$data['scope']];
+		unset($data['scope']);
+		foreach(array_filter(self::SCOPES) as $other) $data[$other] = null;
+		if($field !== null) {
+			if((int)$item[$field] <= 0) throw new DomainException('ITEMS_TERMS_SCOPE_INVALID');
+			$data[$field] = (int)$item[$field];
+		}
+		return $data;
 	}
 
 	// The product import's writes, inside its transaction: a term of the current tenant by its own scope target instead of an

@@ -733,8 +733,9 @@ class Items_ItemController extends DEEC_Controller_Action
 	}
 
 	// Bulk change from the item list: step preview plans and returns the changes, step apply writes the confirmed plan.
-	// Adds, confirms, withdraws or removes a relation, adds or removes a former or other number, or adds, removes or marks
-	// as usual a supplier, or adds or removes a term of its suppliers, of the item from its edit page and returns there; the tab cookie the page set when the relations tab was opened keeps that tab open.
+	// Adds, confirms, withdraws or removes a relation, adds or removes a former or other number, or adds, changes, removes or
+	// marks as usual a supplier, or adds, changes or removes a term of its suppliers, of the item from its edit page and
+	// returns there; the tab cookie the page set when the relations tab was opened keeps that tab open.
 	public function relationAction()
 	{
 		$request = $this->getRequest();
@@ -762,6 +763,9 @@ class Items_ItemController extends DEEC_Controller_Action
 				case 'supplieradd':
 					$suppliers->add($id, $request->getPost());
 					break;
+				case 'supplierupdate':
+					$suppliers->update($supplierId, $request->getPost());
+					break;
 				case 'supplierremove':
 					$suppliers->remove($supplierId);
 					break;
@@ -770,6 +774,9 @@ class Items_ItemController extends DEEC_Controller_Action
 					break;
 				case 'termsadd':
 					(new Items_Service_SupplierTerms())->add($id, $request->getPost());
+					break;
+				case 'termsupdate':
+					(new Items_Service_SupplierTerms())->change($id, (int)$post('terms'), $request->getPost());
 					break;
 				case 'termsremove':
 					(new Items_Service_SupplierTerms())->remove($id, (int)$post('terms'));

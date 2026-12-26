@@ -976,6 +976,37 @@ try:
     verify('data-section="suppliers"' not in hidden and "&lt;b&gt;L-1" not in hidden and "Rahmen" not in hidden and supplier_state().count(";") == 1 and ",1," in supplier_state(), "Without the purchase price right suppliers are shown or changed: " + supplier_state())
     request(relation_url, {"step": "supplierremove", "supplier": second_supplier}, expected=302)
     verify(supplier_state() == f"{plant},<b>L-1</b>,1,12.5000,EUR,0;{plant},-,0,-,-,1", "The removed supplier: " + supplier_state())
+    # A supplier row is changed in place through its filled form, by the same rules as when it is added; a row of another
+    # item or tenant, invalid values and a change without the right to edit purchase prices write nothing.
+    page = request(f"/items/item/edit/id/{old_item}")
+    verify(f'aria-controls="item-supplier-edit-{supplier}"' in page and re.search(rf'<form[^>]*id="item-supplier-edit-{supplier}"[^>]*hidden>', page) and 'value="&lt;b&gt;L-1&lt;/b&gt;"' in page
+        and 'value="12,50"' in page and f'aria-controls="item-supplier-edit-{second_supplier}"' not in page, "The supplier row lacks its filled change form")
+    changed = lambda: sql(f"SELECT CONCAT_WS(',', contactid, suppliersku, isdefault, cost, currency, minorderqty, deliverydays, validfrom, validuntil, notes, deleted) FROM itemsupplier WHERE id = {supplier}")
+    request(relation_url, {"step": "supplierupdate", "supplier": supplier, "contactid": str(plant), "suppliersku": "L-2", "cost": "14,75", "currency": "EUR", "minorderqty": "10", "deliverydays": "5",
+        "validfrom": "01.01.2027", "validuntil": "31.12.2027", "notes": "Neu", "isdefault": "1"}, expected=302)
+    verify(changed() == f"{plant},L-2,1,14.7500,EUR,10.0000,5,2027-01-01,2027-12-31,Neu,0", "The changed supplier: " + changed())
+    page = request(f"/items/item/edit/id/{old_item}")
+    verify("14,75 EUR" in page and 'value="01.01.2027"' in page and 'value="14,75"' in page, "The changed supplier is not shown")
+    sql(f"INSERT INTO itemsupplier (clientid, itemid, contactid, isdefault, created, createdby, modifiedby, deleted) VALUES ({client_id + 100}, {foreign_item}, {plant}, 0, NOW(), 0, 0, 0)")
+    foreign_supplier = sql("SELECT MAX(id) FROM itemsupplier")
+    for target, row, values, message in [
+        (new_item, supplier, {}, "Der Lieferanteneintrag wurde nicht gefunden."), (old_item, foreign_supplier, {}, "Der Lieferanteneintrag wurde nicht gefunden."),
+        (old_item, supplier, {"cost": "-1"}, "als Zahl ab 0"), (old_item, supplier, {"contactid": str(foreign_plant)}, "kann für diesen Artikel nicht verwendet werden"),
+        (old_item, supplier, {"validfrom": "31.12.2027", "validuntil": "01.01.2027"}, "Das Ende der Gültigkeit liegt vor ihrem Beginn."),
+    ]:
+        request(f"/items/item/relation/id/{target}", {"step": "supplierupdate", "supplier": row, "contactid": str(plant), "cost": "1", "currency": "EUR", **values}, expected=302)
+        verify(message in request(f"/items/item/edit/id/{target}") and changed().startswith(f"{plant},L-2,1,14.7500") and sql(f"SELECT IFNULL(cost, '-') FROM itemsupplier WHERE id = {foreign_supplier}") == "-",
+            f"Refused supplier change {values}: " + changed())
+    sql(f"DELETE FROM itemsupplier WHERE id = {foreign_supplier}")
+    sql("CREATE TABLE permission_backup AS SELECT id, items FROM permission")
+    try:
+        sql("""UPDATE permission SET items = '{"item":["view","edit"],"purchaseprice":["view"]}'""")
+        readonly = request(f"/items/item/edit/id/{old_item}")
+        request(relation_url, {"step": "supplierupdate", "supplier": supplier, "contactid": str(plant), "cost": "1", "currency": "EUR"}, expected=None)
+    finally:
+        sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
+        sql("DROP TABLE permission_backup")
+    verify("data-item-supplier-edit" not in readonly and "14,75 EUR" in readonly and changed().startswith(f"{plant},L-2,1,14.7500"), "Without the right to edit purchase prices a supplier is offered for change or changed: " + changed())
 
     # Supplier terms below the suppliers: for all items of a supplier or for the item's brand, the brand taken from the item;
     # shown escaped, refused entries say why, and a term is removed only through an item it applies to.
@@ -995,6 +1026,27 @@ try:
     ]:
         request(relation_url, {"step": "termsadd", "contactid": str(plant), "scope": "all", "type": "discount", "value": "5", "currency": "EUR", **values}, expected=302)
         verify(message in request(f"/items/item/edit/id/{old_item}") and terms_state().count(";") == 1, f"Refused terms {values}: " + terms_state())
+    # A term is changed in place through its filled form by the rules of adding it, for every item it applies to; the scope
+    # target again comes from the item. A term of another item or tenant and invalid values write nothing.
+    brand_terms = sql(f"SELECT MIN(id) FROM supplierterms WHERE contactid = {plant} AND deleted = 0")
+    page = request(f"/items/item/edit/id/{old_item}")
+    verify(f'aria-controls="item-terms-edit-{brand_terms}"' in page and re.search(rf'<form[^>]*id="item-terms-edit-{brand_terms}"[^>]*hidden>', page) and '<option value="brand" selected>' in page
+        and 'value="12,50"' in page and 'value="&lt;i&gt;Jahr&lt;/i&gt;"' in page and "Die Änderung gilt für alle Artikel, für die diese Kondition gilt." in page, "The term lacks its filled change form")
+    request(relation_url, {"step": "termsupdate", "terms": brand_terms, "contactid": str(plant), "scope": "all", "type": "discount", "value": "15", "currency": "EUR", "validfrom": "01.01.2027", "notes": "Neu"}, expected=302)
+    verify(terms_state() == f"{plant},-,-,-,discount,15.0000,-,0;{plant},-,-,-,net,99.0000,EUR,0" and sql(f"SELECT CONCAT_WS(',', validfrom, notes) FROM supplierterms WHERE id = {brand_terms}") == "2027-01-01,Neu", "The changed term: " + terms_state())
+    request(relation_url, {"step": "termsupdate", "terms": brand_terms, "contactid": str(plant), "scope": "brand", "type": "discount", "value": "12,5", "currency": "EUR", "notes": "<i>Jahr</i>"}, expected=302)
+    verify(terms_state() == f"{plant},{brand},-,-,discount,12.5000,-,0;{plant},-,-,-,net,99.0000,EUR,0", "The term did not take the item's brand again: " + terms_state())
+    sql(f"INSERT INTO supplierterms (clientid, contactid, type, value, created, createdby, modifiedby, deleted) VALUES ({client_id + 100}, {plant}, 'discount', 3, NOW(), 0, 0, 0)")
+    foreign_terms = sql("SELECT MAX(id) FROM supplierterms")
+    before = terms_state()
+    for target, row, values, message in [
+        (new_item, brand_terms, {}, "Die Kondition wurde nicht gefunden."), (old_item, foreign_terms, {}, "Die Kondition wurde nicht gefunden."),
+        (old_item, brand_terms, {"value": "150"}, "über 0 bis 100"), (old_item, brand_terms, {"scope": "manufacturer"}, "wofür die Kondition gilt"),
+        (old_item, brand_terms, {"contactid": str(foreign_plant)}, "einen Lieferanten dieses Artikels"),
+    ]:
+        request(f"/items/item/relation/id/{target}", {"step": "termsupdate", "terms": row, "contactid": str(plant), "scope": "all", "type": "discount", "value": "5", "currency": "EUR", **values}, expected=302)
+        verify(message in request(f"/items/item/edit/id/{target}") and terms_state() == before and sql(f"SELECT value FROM supplierterms WHERE id = {foreign_terms}") == "3.0000", f"Refused term change {values}: " + terms_state())
+    sql(f"DELETE FROM supplierterms WHERE id = {foreign_terms}")
     first_terms = sql(f"SELECT MIN(id) FROM supplierterms WHERE contactid = {plant}")
     request(f"/items/item/relation/id/{new_item}", {"step": "termsremove", "terms": first_terms}, expected=302)
     verify("Die Kondition wurde nicht gefunden." in request(f"/items/item/edit/id/{new_item}") and sql(f"SELECT COUNT(*) FROM supplierterms WHERE contactid = {plant} AND deleted = 1") == "0", "A term was removed through an item without that supplier")
@@ -1442,18 +1494,18 @@ try:
             driver.wait("return !!document.querySelector('.autocomplete__item')", 10)
             driver.execute("document.querySelector('.autocomplete__item').click();")
             layout = driver.execute("""var s = document.querySelector('[data-section=suppliers]'), r = s.getBoundingClientRect();
-                return {picked: s.querySelector('[name=contactid]').value, right: r.right, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
+                return {picked: s.querySelector('.dw-item-relations__add:not([data-item-supplier-form]) [name=contactid]').value, right: r.right, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
                     labelled: [...s.querySelectorAll('select, input:not([type=hidden])')].every(f => f.labels && f.labels.length > 0), raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(s.innerText)};""")
             if shots:
                 shots.mkdir(parents=True, exist_ok=True)
                 (shots / f"suppliers-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             verify(layout["picked"] == str(plant) and layout["right"] <= width and layout["overflow"] <= 1 and not layout["errors"] and layout["labelled"] and not layout["raw"], f"Suppliers tab at {width}px: {layout}")
-            driver.execute("var form = document.querySelector('[data-section=suppliers] .dw-item-relations__add'); form.querySelector('[name=suppliersku]').value = 'W-' + arguments[0]; form.submit();", [str(width)])
+            driver.execute("var form = document.querySelector('[data-section=suppliers] .dw-item-relations__add:not([data-item-supplier-form])'); form.querySelector('[name=suppliersku]').value = 'W-' + arguments[0]; form.submit();", [str(width)])
             driver.wait(f"return document.readyState === 'complete' && document.querySelectorAll('[data-section=suppliers] > .dw-table-wrap tbody tr').length === {count}", 10)
             verify(driver.execute("return document.querySelector('#tabsuppliers').classList.contains('is-active')"), f"Adding a supplier at {width}px does not return to the suppliers tab")
             verify(sql(f"SELECT COUNT(*) FROM itemsupplier WHERE itemid = {new_item} AND contactid = {plant} AND suppliersku = 'W-{width}' AND deleted = 0") == "1", f"The supplier at {width}px was not stored")
             # The terms of the suppliers below them: the form picks a supplier of the item, adding returns to the tab.
-            driver.execute("var form = document.querySelector('.dw-item-supplier-terms .dw-item-relations__add'); form.querySelector('[name=value]').value = arguments[0]; form.submit();", [str(width // 100)])
+            driver.execute("var form = document.querySelector('.dw-item-supplier-terms .dw-item-relations__add:not([data-item-supplier-form])'); form.querySelector('[name=value]').value = arguments[0]; form.submit();", [str(width // 100)])
             driver.wait(f"return document.readyState === 'complete' && document.querySelectorAll('.dw-item-supplier-terms tbody tr').length === {count}", 10)
             terms = driver.execute("""var s = document.querySelector('.dw-item-supplier-terms'); s.scrollIntoView(); var r = s.getBoundingClientRect();
                 return {tab: document.querySelector('#tabsuppliers').classList.contains('is-active'), right: r.right, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors,
@@ -1461,6 +1513,25 @@ try:
             if shots:
                 (shots / f"terms-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             verify(terms["tab"] and terms["right"] <= width and terms["overflow"] <= 1 and not terms["errors"] and terms["labelled"] and not terms["raw"] and f"{width // 100},00 % Rabatt" in terms["text"], f"Supplier terms at {width}px: {terms}")
+            # Changing a supplier row: its button opens the filled form below the table, one form at a time, inside the page;
+            # saving returns to the tab. A term's form opens the same way and closes again with Cancel.
+            row = sql(f"SELECT id FROM itemsupplier WHERE itemid = {new_item} AND suppliersku = 'W-{width}' AND deleted = 0")
+            driver.execute("document.querySelector('[aria-controls=item-supplier-edit-' + arguments[0] + ']').click();", [row])
+            opened = driver.execute("""var f = document.getElementById('item-supplier-edit-' + arguments[0]), r = f.getBoundingClientRect();
+                return {visible: !f.hidden && !!f.offsetParent, open: [...document.querySelectorAll('[data-item-supplier-form]')].filter(e => !e.hidden).length, sku: f.querySelector('[name=suppliersku]').value,
+                    focus: f.contains(document.activeElement), expanded: document.querySelector('[aria-controls=item-supplier-edit-' + arguments[0] + ']').getAttribute('aria-expanded'),
+                    right: r.right, overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors};""", [row])
+            if shots:
+                (shots / f"supplier-edit-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify(opened["visible"] and opened["open"] == 1 and opened["sku"] == f"W-{width}" and opened["focus"] and opened["expanded"] == "true" and opened["right"] <= width and opened["overflow"] <= 1 and not opened["errors"],
+                f"Supplier change form at {width}px: {opened}")
+            driver.execute("var f = document.getElementById('item-supplier-edit-' + arguments[0]); f.querySelector('[name=suppliersku]').value = 'E-' + arguments[1]; f.querySelector('[type=submit]').click();", [row, str(width)])
+            driver.wait(f"return document.readyState === 'complete' && !!document.querySelector('[aria-controls=item-supplier-edit-{row}]') && document.body.innerText.includes('E-{width}')", 10)
+            verify(driver.execute("return document.querySelector('#tabsuppliers').classList.contains('is-active')") and sql(f"SELECT suppliersku FROM itemsupplier WHERE id = {row}") == f"E-{width}", f"Changing a supplier at {width}px")
+            term = driver.execute("var b = document.querySelector('[aria-controls^=item-terms-edit-]'); b.click(); var f = document.getElementById(b.getAttribute('aria-controls')); return {visible: !f.hidden && !!f.offsetParent, value: f.querySelector('[name=value]').value, right: f.getBoundingClientRect().right};")
+            driver.execute("document.querySelector('[data-item-supplier-form]:not([hidden]) [data-item-supplier-cancel]').click();")
+            closed = driver.execute("return {open: [...document.querySelectorAll('[data-item-supplier-form]')].filter(e => !e.hidden).length, focus: document.activeElement.getAttribute('aria-controls') || '', errors: window.dwTestErrors};")
+            verify(term["visible"] and term["value"] and term["right"] <= width and closed["open"] == 0 and closed["focus"].startswith("item-terms-edit-") and not closed["errors"], f"Term change form at {width}px: {term} {closed}")
             checks += 1
         # The purchase price row on the permission tab: readable label, two boxes, inside the page.
         for width in [1280, 390]:
