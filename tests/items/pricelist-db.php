@@ -274,6 +274,6 @@ $xlsxRows = $reader->rows($workbook, $reader->mapping($workbook))['pricelist'];
 check($reader->mapping($workbook) === ['pricelist' => 'Tabelle2'] && array_map(static fn($r) => [$r['_line'], $r['manufacturersku'], $r['listprice']], $xlsxRows) === [[3, 'M-1', '101.25'], [4, 'M-9', '7']], 'Workbook rows ' . json_encode($xlsxRows));
 check(array_column($prices->preview($xlsxRows, $header, str_repeat('b', 64), $workbook['sheets']['Tabelle2']['errors'])['prices'], 'amount') === ['101.2500', '7.0000'], 'Workbook prices');
 // The product import keeps its areas: its header rows are still found by sku and parentsku.
-check(array_keys((new Items_Service_ExcelImport())->required()) === ['item', 'attribute', 'option', 'relation', 'document', 'supplier'], 'Product import areas changed');
+check(array_keys((new Items_Service_ExcelImport())->required()) === ['item', 'attribute', 'option', 'relation', 'document', 'supplier', 'term'], 'Product import areas changed');
 
 echo 'PASS: ' . $checks . " price list checks on isolated MariaDB (rights, header, matching, conflicts, preview, fingerprint, saving, withdrawal, lock, tenants, workbook)\n";
