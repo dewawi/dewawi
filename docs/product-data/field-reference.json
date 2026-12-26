@@ -103,7 +103,9 @@
             "keeps_unless_chosen": "keeps the stored value unless clearing the field is chosen in the preview; a new item gets the default",
             "no_check": "no check",
             "ignored": "no effect",
-            "latest": "the newest version the user can read applies, also to later versions"
+            "latest": "the newest version the user can read applies, also to later versions",
+            "other_key": "the row is matched by the other key column; a row without either is rejected",
+            "no_price": "the row gives no list price, never 0"
         },
         "operations": {
             "upsert": "an existing key updates the given columns only, an unknown key creates a record (unless only existing items are allowed); missing records are never deleted",
@@ -2631,6 +2633,120 @@
                     "template": false,
                     "example": null,
                     "notes": "Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n."
+                }
+            ],
+            "export_only": [
+                {
+                    "name": "listprice",
+                    "label": {
+                        "de": "Listenpreis des Herstellers (nur Export)",
+                        "en": "Manufacturer list price (export only)"
+                    },
+                    "type": "decimal",
+                    "length": null,
+                    "scale": 4,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export, in den Profilen Vollständig und Preise und nur mit dem Recht, Einkaufspreise zu sehen: Nettopreis aus der jüngsten gültigen Herstellerpreisliste, je Preiseinheit; leer ohne Liste. Der Import liest die Spalte nicht; Listenpreise ändert nur die Seite Herstellerpreisliste."
+                },
+                {
+                    "name": "listpricecurrency",
+                    "label": {
+                        "de": "Währung des Listenpreises (nur Export)",
+                        "en": "List price currency (export only)"
+                    },
+                    "type": "text",
+                    "length": 3,
+                    "scale": 0,
+                    "values": null,
+                    "reference": "currency.code",
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export: Währung der Herstellerpreisliste."
+                },
+                {
+                    "name": "listpriceunit",
+                    "label": {
+                        "de": "Preiseinheit des Listenpreises (nur Export)",
+                        "en": "List price unit (export only)"
+                    },
+                    "type": "integer",
+                    "length": null,
+                    "scale": 0,
+                    "values": [
+                        "1",
+                        "10",
+                        "100"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export: Menge, für die der Listenpreis gilt (1, 10 oder 100)."
+                },
+                {
+                    "name": "listpricedate",
+                    "label": {
+                        "de": "Preisstand des Listenpreises (nur Export)",
+                        "en": "List price date (export only)"
+                    },
+                    "type": "date",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export: Preisstand der Herstellerpreisliste, ab dem der Listenpreis gilt."
                 }
             ]
         },
@@ -5192,5 +5308,367 @@
                 "discontinuedate"
             ]
         }
-    }
+    },
+    "pricelist": {
+        "title": {
+            "de": "Herstellerpreisliste",
+            "en": "Manufacturer price list"
+        },
+        "page": {
+            "de": "Artikel › Import › Herstellerpreisliste",
+            "en": "Items › Import › Manufacturer price list"
+        },
+        "product_import": false,
+        "tables": [
+            "pricelist",
+            "itemprice"
+        ],
+        "formats": [
+            "csv",
+            "xlsx",
+            "xls"
+        ],
+        "sheet_names": [
+            "pricelist",
+            "prices",
+            "preisliste",
+            "preise"
+        ],
+        "required_columns": [
+            "listprice"
+        ],
+        "limits": {
+            "bytes": 10240000,
+            "rows": 50000,
+            "columns": 128,
+            "cells": 400000
+        },
+        "header": [
+            {
+                "name": "title",
+                "label": {
+                    "de": "Bezeichnung der Liste",
+                    "en": "Name of the list"
+                },
+                "type": "text",
+                "length": 255,
+                "values": null,
+                "reference": null,
+                "required": "always",
+                "notes": "Höchstens 255 Zeichen, etwa „Preisliste 2027“."
+            },
+            {
+                "name": "manufacturerid",
+                "label": {
+                    "de": "Hersteller",
+                    "en": "Manufacturer"
+                },
+                "type": "integer",
+                "length": null,
+                "values": null,
+                "reference": "manufacturer.id",
+                "required": "always",
+                "notes": "Hersteller des Mandanten; die Herstellernummern der Datei gelten für ihn."
+            },
+            {
+                "name": "version",
+                "label": {
+                    "de": "Version",
+                    "en": "Version"
+                },
+                "type": "text",
+                "length": 64,
+                "values": null,
+                "reference": null,
+                "required": "no",
+                "notes": "Höchstens 64 Zeichen; leer: ohne Version."
+            },
+            {
+                "name": "pricedate",
+                "label": {
+                    "de": "Preisstand",
+                    "en": "Price date"
+                },
+                "type": "date",
+                "length": null,
+                "values": null,
+                "reference": null,
+                "required": "always",
+                "notes": "Tag, ab dem die Preise gelten."
+            },
+            {
+                "name": "currency",
+                "label": {
+                    "de": "Währung",
+                    "en": "Currency"
+                },
+                "type": "text",
+                "length": 3,
+                "values": null,
+                "reference": "currency.code",
+                "required": "always",
+                "notes": "Währung des Mandanten; gilt für alle Preise der Liste."
+            },
+            {
+                "name": "priceunit",
+                "label": {
+                    "de": "Preiseinheit (Preis je Menge)",
+                    "en": "Price unit (price per quantity)"
+                },
+                "type": "integer",
+                "length": null,
+                "values": [
+                    "1",
+                    "10",
+                    "100"
+                ],
+                "reference": null,
+                "required": "always",
+                "notes": "Menge, für die ein Preis gilt."
+            },
+            {
+                "name": "basis",
+                "label": {
+                    "de": "Preise der Liste",
+                    "en": "Prices of the list"
+                },
+                "type": "text",
+                "length": null,
+                "values": [
+                    "net"
+                ],
+                "reference": null,
+                "required": "always",
+                "notes": "Nur Nettopreise: eine Bruttoliste wird abgelehnt, nie umgerechnet."
+            }
+        ],
+        "fields": [
+            {
+                "name": "sku",
+                "label": {
+                    "de": "Artikelnummer",
+                    "en": "Item number"
+                },
+                "type": "text",
+                "length": 255,
+                "scale": null,
+                "values": null,
+                "reference": "item.sku",
+                "required": "no",
+                "empty": "other_key",
+                "example": "DEMO-1000",
+                "notes": "Eigene Artikelnummer; hat Vorrang vor der Herstellernummer."
+            },
+            {
+                "name": "manufacturersku",
+                "label": {
+                    "de": "Herstellernummer",
+                    "en": "Manufacturer part number"
+                },
+                "type": "text",
+                "length": 255,
+                "scale": null,
+                "values": null,
+                "reference": "item.manufacturersku",
+                "required": "no",
+                "empty": "other_key",
+                "example": "MH-CW-10",
+                "notes": "Herstellernummer eines Artikels des gewählten Herstellers, auch eine frühere Herstellernummer des Artikels."
+            },
+            {
+                "name": "gtin",
+                "label": {
+                    "de": "GTIN (nur Prüfung)",
+                    "en": "GTIN (check only)"
+                },
+                "type": "text",
+                "length": 255,
+                "scale": null,
+                "values": null,
+                "reference": "item.gtin",
+                "required": "no",
+                "empty": "no_check",
+                "example": "2000000000015",
+                "notes": "Wird nur verglichen: Eine abweichende GTIN des Artikels (führende Nullen zählen nicht) ist ein Widerspruch, der Preis wird nicht übernommen."
+            },
+            {
+                "name": "listprice",
+                "label": {
+                    "de": "Listenpreis (netto)",
+                    "en": "List price (net)"
+                },
+                "type": "decimal",
+                "length": null,
+                "scale": 4,
+                "values": null,
+                "reference": null,
+                "required": "always",
+                "empty": "no_price",
+                "example": "9150,00",
+                "notes": "Nettopreis je Preiseinheit, in der Währung der Liste; nicht negativ. 0 wird übernommen und in der Vorschau markiert."
+            },
+            {
+                "name": "title",
+                "label": {
+                    "de": "Bezeichnung (nur zur Orientierung)",
+                    "en": "Description (for orientation only)"
+                },
+                "type": "text",
+                "length": 255,
+                "scale": null,
+                "values": null,
+                "reference": null,
+                "required": "no",
+                "empty": "ignored",
+                "example": "Kaltwassersatz 10 kW",
+                "notes": "Wird nicht gelesen."
+            }
+        ],
+        "rules": {
+            "de": [
+                "Nur mit den Rechten, Einkaufspreise und Artikel zu bearbeiten.",
+                "Eine Zeile wird über die Artikelnummer gefunden, sonst über die Herstellernummer des gewählten Herstellers; Zeilen ohne Artikel, mit mehreren Artikeln, einem anderen Hersteller, abweichender GTIN oder widersprüchlichen Nummern nennt die Vorschau und übernimmt sie nie.",
+                "Die Vorschau zeigt neue und geänderte Preise, Abweichungen über 10 %, Preise 0 und Artikel in anderer Währung.",
+                "Übernommen werden nur Listenpreise mit ihrer Liste als Herkunft: nie Einkaufs- oder Verkaufspreis, Status oder neue Artikel; die Datei wird nicht gespeichert.",
+                "Die jüngste Liste eines Herstellers lässt sich zurückziehen; ihre Preise bleiben als Verlauf, und die vorigen gelten wieder."
+            ],
+            "en": [
+                "Only with the rights to edit purchase prices and items.",
+                "A row is matched by the item number, else by the manufacturer part number of the chosen manufacturer; rows without an item, with several items, another manufacturer, a differing GTIN or contradicting numbers are listed in the preview and never taken.",
+                "The preview shows new and changed prices, deviations above 10 %, zero prices and items in another currency.",
+                "Only list prices are stored, with their list as source: never purchase or sales prices, status or new items; the file is not stored.",
+                "The latest list of a manufacturer can be withdrawn; its prices stay as history and the previous ones apply again."
+            ]
+        }
+    },
+    "outside": [
+        {
+            "name": "supplierterms",
+            "title": {
+                "de": "Lieferantenkonditionen",
+                "en": "Supplier terms"
+            },
+            "maintained": {
+                "de": "Artikel › Lieferanten (Konditionen der Lieferanten)",
+                "en": "Items › Suppliers (supplier terms)"
+            },
+            "export": "database",
+            "notes": {
+                "de": "Rabatt auf den Listenpreis oder Nettopreis, für alle Artikel eines Lieferanten oder je Hersteller, Marke oder Kategorie, mit Gültigkeit. Nur mit dem Recht Einkaufspreise; nie in Shop, Feed oder KI-Export.",
+                "en": "Discount on the list price or net price, for all items of a supplier or per manufacturer, brand or category, with validity. Only with the purchase price right; never in the shop, feed or AI export."
+            }
+        },
+        {
+            "name": "itemalias",
+            "title": {
+                "de": "Frühere und weitere Nummern",
+                "en": "Former and other numbers"
+            },
+            "maintained": {
+                "de": "Artikel › Beziehungen",
+                "en": "Items › Relations"
+            },
+            "export": "database",
+            "notes": {
+                "de": "Frühere Artikelnummern, Herstellernummern, GTINs und Modellbezeichnungen mit Zeitraum und Herkunft. Artikelliste und Artikelauswahl finden den Artikel über die genaue Nummer, die Herstellerpreisliste über frühere Herstellernummern; der Produktdatenimport gleicht nie darüber ab und nummeriert nicht um.",
+                "en": "Former item numbers, manufacturer part numbers, GTINs and model names with period and source. The item list and picker find the item by the exact number, the price list by former manufacturer part numbers; the product import never matches by them and never renumbers."
+            }
+        },
+        {
+            "name": "pricelist",
+            "title": {
+                "de": "Herstellerpreislisten",
+                "en": "Manufacturer price lists"
+            },
+            "maintained": {
+                "de": "Artikel › Import › Herstellerpreisliste (Abschnitt pricelist)",
+                "en": "Items › Import › Manufacturer price list (section pricelist)"
+            },
+            "export": "database",
+            "notes": {
+                "de": "Kopf jeder übernommenen Liste: Hersteller, Version, Preisstand, Währung, Preiseinheit, Dateiname und Prüfsumme.",
+                "en": "Header of each imported list: manufacturer, version, price date, currency, price unit, file name and checksum."
+            }
+        },
+        {
+            "name": "itemprice",
+            "title": {
+                "de": "Listenpreise und ihr Verlauf",
+                "en": "List prices and their history"
+            },
+            "maintained": {
+                "de": "Artikel › Import › Herstellerpreisliste; Anzeige im Reiter Preise",
+                "en": "Items › Import › Manufacturer price list; shown on the Prices tab"
+            },
+            "export": "database",
+            "notes": {
+                "de": "Der aktuelle Listenpreis steht als Exportspalte im Blatt items (export_only); frühere Preise nur im Datenbankexport.",
+                "en": "The current list price is an export column of the items sheet (export_only); earlier prices only in the database export."
+            }
+        },
+        {
+            "name": "item.producerid",
+            "title": {
+                "de": "Produktionspartner",
+                "en": "Production partner"
+            },
+            "maintained": {
+                "de": "Artikel › Details › Hersteller",
+                "en": "Items › Details › Manufacturer"
+            },
+            "export": "database",
+            "notes": {
+                "de": "Kontakt des Kontaktmandanten. Das Profil Vollständig nennt ihn in der Spalte producer (nur Export, mit dem Recht, Kontakte anzusehen); der Import ändert ihn nie.",
+                "en": "A contact of the contact tenant. The full profile names it in the column producer (export only, with the right to view contacts); the import never changes it."
+            }
+        },
+        {
+            "name": "pricerule",
+            "title": {
+                "de": "Preisregeln (Kundengruppen-, Staffel- und Rabattpreise)",
+                "en": "Price rules (customer group, tier and discount prices)"
+            },
+            "maintained": {
+                "de": "Artikel › Preisregeln",
+                "en": "Items › Price rules"
+            },
+            "export": "database",
+            "notes": {
+                "de": "Regelbasiert, nicht je Artikel; nie im Produktdatenexport.",
+                "en": "Rule-based, not per item; never in the product data export."
+            }
+        },
+        {
+            "name": "itemlifecyclelog",
+            "title": {
+                "de": "Statushistorie",
+                "en": "Status history"
+            },
+            "maintained": {
+                "de": "entsteht bei jeder Statusänderung (Artikelseite, Import, Sammelbearbeitung)",
+                "en": "written by every status change (item page, import, bulk edit)"
+            },
+            "export": "database",
+            "notes": {
+                "de": "Nur lesbar; der Import schreibt nur den neuen Status, nie die Historie.",
+                "en": "Read only; the import writes the new status only, never the history."
+            }
+        },
+        {
+            "name": "productimportlog",
+            "title": {
+                "de": "Importprotokoll",
+                "en": "Import log"
+            },
+            "maintained": {
+                "de": "entsteht bei jedem gespeicherten Produktdatenimport",
+                "en": "written by every saved product import"
+            },
+            "export": "none",
+            "notes": {
+                "de": "Hält nur Prüfsumme, Format, Bereiche, Modi und Zahlen, nie Zellwerte.",
+                "en": "Holds only checksum, format, areas, modes and counts, never cell values."
+            }
+        }
+    ]
 }

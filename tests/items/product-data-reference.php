@@ -38,8 +38,8 @@ try {
 	foreach(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) $generated[] = substr($file->getPathname(), strlen($directory) + 1);
 	sort($generated);
 	$expected = ['field-reference.json', 'field-reference.md'];
-	foreach(['items', 'attributes', 'options', 'relations', 'documents', 'suppliers', 'status', 'status-date'] as $name) array_push($expected, 'templates/'.$name.'.csv', 'templates/examples/'.$name.'.csv');
-	array_push($expected, 'templates/product-data.xlsx', 'templates/examples/product-data.xlsx');
+	foreach(['items', 'attributes', 'options', 'relations', 'documents', 'suppliers', 'status', 'status-date', 'pricelist'] as $name) array_push($expected, 'templates/'.$name.'.csv', 'templates/examples/'.$name.'.csv');
+	array_push($expected, 'templates/product-data.xlsx', 'templates/examples/product-data.xlsx', 'templates/pricelist.xlsx', 'templates/examples/pricelist.xlsx');
 	sort($expected);
 	referenceCheck($generated === $expected, 'generated files: '.implode(', ', $generated));
 	foreach($generated as $name) if(!str_ends_with($name, '.xlsx')) referenceCheck(file_get_contents($directory.'/'.$name) === file_get_contents($source.'/'.$name), $name.' equals the checked-in file');
@@ -69,7 +69,7 @@ try {
 			referenceCheck(!preg_match('/^[\x00-\x20]*[=+\-@]/', $row[$index]) || preg_match('/^-?\d+(?:[.,]\d+)?$/D', trim($row[$index])), $name.': no formula in '.$column);
 		}
 	}
-	foreach($reference['sheets'] as $sheet => $definition) foreach($definition['fields'] as $entry) {
+	foreach($reference['sheets'] as $sheet => $definition) foreach(array_merge($definition['fields'], $definition['export_only'] ?? []) as $entry) {
 		referenceCheck($entry['label']['de'] !== '' && $entry['label']['en'] !== '', $sheet.'.'.$entry['name'].' has labels');
 		referenceCheck(isset($reference['conventions']['empty'][$entry['empty']['csv']], $reference['conventions']['empty'][$entry['empty']['excel']]), $sheet.'.'.$entry['name'].' empty behaviour is described');
 	}
@@ -138,6 +138,29 @@ try {
 	referenceCheck($profiles['prices']['items'] === ['sku', 'cost', 'price', 'specialprice', 'margin', 'currency', 'taxid', 'specialpricefrom', 'specialpriceuntil', 'listprice', 'listpricecurrency', 'listpriceunit', 'listpricedate'] && $profiles['prices']['options'] === ['parentsku', 'sku', 'set', 'title', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'currency'], 'prices profile: '.json_encode($profiles['prices']));
 	referenceCheck($profiles['text']['items'] === ['sku', 'title', 'subtitle', 'shoptitle', 'description', 'shopdescription', 'shopdescriptionshort'] && $profiles['status']['items'] === ['sku', 'lifecycle', 'discontinuedate'], 'text and status profiles');
 	referenceCheck(!array_intersect(['cost', 'margin', 'notes', 'info', 'priceruleamount', 'priceruleaction'], array_merge(...array_values($profiles['ai']), ...array_values($profiles['text']), ...array_values($profiles['technical']))), 'no purchase data or price conditions in AI, text or technical profiles');
+	// Export-only columns are described apart from the import fields, and no import reads them.
+	$exportOnly = array_column($reference['sheets']['items']['export_only'] ?? [], null, 'name');
+	referenceCheck(array_keys($exportOnly) === $listPrices && !array_filter($exportOnly, static fn($entry) => $entry['import'] !== ['csv' => false, 'excel' => false] || $entry['template']), 'list prices are described as export-only columns');
+	referenceCheck(array_keys(array_filter($reference['sheets'], static fn($definition) => isset($definition['export_only']))) === ['items'], 'export-only columns on another sheet');
+	// The manufacturer price list is its own page: its template holds exactly the columns the page reads, its examples are
+	// synthetic, and the header the page asks for is described.
+	$pricelist = $reference['pricelist'];
+	$priceColumns = ['sku', 'manufacturersku', 'gtin', 'listprice', 'title'];
+	referenceCheck($pricelist['product_import'] === false && array_column($pricelist['fields'], 'name') === $priceColumns && $pricelist['required_columns'] === ['listprice'], 'price list columns');
+	referenceCheck(array_column($pricelist['header'], 'name') === ['title', 'manufacturerid', 'version', 'pricedate', 'currency', 'priceunit', 'basis'] && $pricelist['header'][6]['values'] === ['net'], 'price list header');
+	foreach(array_merge($pricelist['fields'], $pricelist['header']) as $entry) referenceCheck($entry['label']['de'] !== '' && $entry['label']['en'] !== '' && (!isset($entry['empty']) || isset($reference['conventions']['empty'][$entry['empty']])), 'price list '.$entry['name'].' labels or empty behaviour');
+	$priceTemplate = referenceCsv($source.'/templates/pricelist.csv');
+	$priceExamples = referenceCsv($source.'/templates/examples/pricelist.csv');
+	referenceCheck($priceTemplate === [$priceColumns] && $priceExamples[0] === $priceColumns && count($priceExamples) > 1, 'price list template');
+	foreach(array_slice($priceExamples, 1) as $row) referenceCheck(preg_match('/^(?:DEMO-\d+)?$/D', $row[0]) && preg_match('/^\d+(?:,\d{1,4})?$/D', $row[3]) && ($row[0] !== '' || $row[1] !== ''), 'price list example row '.json_encode($row));
+	// Structures left out of the exchange exist, are named once and appear in no profile.
+	$outside = array_column($reference['outside'], 'name');
+	referenceCheck(count($outside) === count(array_unique($outside)) && !array_diff(['supplierterms', 'itemalias', 'pricelist', 'itemprice', 'item.producerid', 'itemlifecyclelog', 'productimportlog'], $outside), 'structures outside the exchange');
+	foreach($reference['outside'] as $entry) {
+		referenceCheck($entry['title']['de'] !== '' && $entry['title']['en'] !== '' && $entry['maintained']['de'] !== '' && $entry['notes']['en'] !== '', $entry['name'].' outside entry texts');
+		$column = explode('.', $entry['name'])[1] ?? null;
+		if($column !== null) foreach($profiles as $profile => $profileSheets) foreach($profileSheets as $columns) referenceCheck(!in_array($column, $columns, true), $profile.' holds '.$entry['name']);
+	}
 	echo "PASS product data reference ({$checks} checks)\n";
 } finally {
 	exec('rm -rf '.escapeshellarg($directory));

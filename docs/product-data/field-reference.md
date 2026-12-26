@@ -109,6 +109,10 @@ Schlüssel `sku`; vorhandene Datensätze werden aktualisiert, unbekannte angeleg
 | `media{n}url` | Download n: Datei | text (255) |  |  | kein Eintrag (bei Ersetzen und alle leer: Liste leer) | DB-Export (media) |  | Download-Datei relativ zum Download-Ordner des Mandanten; ergänzt die Download-Liste wie bei Bildern, *Ersetzen* in der Vorschau. Die Shop-Artikelseite öffentlicher Artikel zeigt die Downloads mit ihrem Titel; Dateien im Medienordner sind öffentlich abrufbar. |
 | `media{n}title` | Download n: Titel | text (255) |  |  | behält, außer Leeren gewählt (neu: Standard) | DB-Export (media) |  | Nur zusammen mit der Datei-Spalte desselben n. |
 | `media{n}ordering` | Download n: Reihenfolge | integer |  |  | Standard (Position) | DB-Export (media) |  | Ganzzahl ≥ 0; leer = Position in der Datei. Nur zusammen mit der Datei-Spalte desselben n. |
+| `listprice` | Listenpreis des Herstellers (nur Export) | decimal (4 Stellen) |  |  | ohne Wirkung | DB-Export |  | Nur Export, in den Profilen Vollständig und Preise und nur mit dem Recht, Einkaufspreise zu sehen: Nettopreis aus der jüngsten gültigen Herstellerpreisliste, je Preiseinheit; leer ohne Liste. Der Import liest die Spalte nicht; Listenpreise ändert nur die Seite Herstellerpreisliste. |
+| `listpricecurrency` | Währung des Listenpreises (nur Export) | text (3) |  | → currency.code | ohne Wirkung | DB-Export |  | Nur Export: Währung der Herstellerpreisliste. |
+| `listpriceunit` | Preiseinheit des Listenpreises (nur Export) | integer |  | `1`, `10`, `100` | ohne Wirkung | DB-Export |  | Nur Export: Menge, für die der Listenpreis gilt (1, 10 oder 100). |
+| `listpricedate` | Preisstand des Listenpreises (nur Export) | date |  |  | ohne Wirkung | DB-Export |  | Nur Export: Preisstand der Herstellerpreisliste, ab dem der Listenpreis gilt. |
 
 ## Attribute (`attributes`)
 
@@ -247,3 +251,44 @@ Spalten je Profil und Blatt in der Reihenfolge der Vorlage; Medienspalten als Mu
 | Preise (`prices`) | `options` | `parentsku`, `sku`, `set`, `title`, `price`, `taxrate`, `priceruleamount`, `priceruleaction`, `currency` |
 | Texte (`text`) | `items` | `sku`, `title`, `subtitle`, `shoptitle`, `description`, `shopdescription`, `shopdescriptionshort` |
 | Status (`status`) | `items` | `sku`, `lifecycle`, `discontinuedate` |
+
+## Herstellerpreisliste (`pricelist`)
+
+Eigene Seite (Artikel › Import › Herstellerpreisliste), nicht Teil des Produktdatenimports. Tabellenblatt mit der Spalte `listprice`, etwa „Preisliste“; Formate csv, xlsx, xls. Nur mit den Rechten, Einkaufspreise und Artikel zu bearbeiten. Eine Zeile wird über die Artikelnummer gefunden, sonst über die Herstellernummer des gewählten Herstellers; Zeilen ohne Artikel, mit mehreren Artikeln, einem anderen Hersteller, abweichender GTIN oder widersprüchlichen Nummern nennt die Vorschau und übernimmt sie nie. Die Vorschau zeigt neue und geänderte Preise, Abweichungen über 10 %, Preise 0 und Artikel in anderer Währung. Übernommen werden nur Listenpreise mit ihrer Liste als Herkunft: nie Einkaufs- oder Verkaufspreis, Status oder neue Artikel; die Datei wird nicht gespeichert. Die jüngste Liste eines Herstellers lässt sich zurückziehen; ihre Preise bleiben als Verlauf, und die vorigen gelten wieder.
+
+Angaben auf der Seite:
+
+| Feld | Bezeichnung | Typ | Pflicht | Werte / Referenz | Hinweis |
+|---|---|---|---|---|---|
+| `title` | Bezeichnung der Liste | text (255) | ja |  | Höchstens 255 Zeichen, etwa „Preisliste 2027“. |
+| `manufacturerid` | Hersteller | integer | ja | → manufacturer.id | Hersteller des Mandanten; die Herstellernummern der Datei gelten für ihn. |
+| `version` | Version | text (64) |  |  | Höchstens 64 Zeichen; leer: ohne Version. |
+| `pricedate` | Preisstand | date | ja |  | Tag, ab dem die Preise gelten. |
+| `currency` | Währung | text (3) | ja | → currency.code | Währung des Mandanten; gilt für alle Preise der Liste. |
+| `priceunit` | Preiseinheit (Preis je Menge) | integer | ja | `1`, `10`, `100` | Menge, für die ein Preis gilt. |
+| `basis` | Preise der Liste | text | ja | `net` | Nur Nettopreise: eine Bruttoliste wird abgelehnt, nie umgerechnet. |
+
+Spalten der Datei:
+
+| Feld | Bezeichnung | Typ | Pflicht | Referenz | Leere Zelle | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|---|
+| `sku` | Artikelnummer | text |  | → item.sku | Zuordnung über die andere Schlüsselspalte (beide leer: Fehler) | DEMO-1000 | Eigene Artikelnummer; hat Vorrang vor der Herstellernummer. |
+| `manufacturersku` | Herstellernummer | text |  | → item.manufacturersku | Zuordnung über die andere Schlüsselspalte (beide leer: Fehler) | MH-CW-10 | Herstellernummer eines Artikels des gewählten Herstellers, auch eine frühere Herstellernummer des Artikels. |
+| `gtin` | GTIN (nur Prüfung) | text |  | → item.gtin | keine Prüfung | 2000000000015 | Wird nur verglichen: Eine abweichende GTIN des Artikels (führende Nullen zählen nicht) ist ein Widerspruch, der Preis wird nicht übernommen. |
+| `listprice` | Listenpreis (netto) | decimal (4 Stellen) | ja |  | kein Listenpreis (nie 0) | 9150,00 | Nettopreis je Preiseinheit, in der Währung der Liste; nicht negativ. 0 wird übernommen und in der Vorschau markiert. |
+| `title` | Bezeichnung (nur zur Orientierung) | text |  |  | ohne Wirkung | Kaltwassersatz 10 kW | Wird nicht gelesen. |
+
+## Nicht im Produktdatenaustausch
+
+Diese Daten der Artikel gehören bewusst zu keinem Blatt und keinem Exportprofil; sie werden an der genannten Stelle gepflegt.
+
+| Struktur | Inhalt | Gepflegt | Export | Hinweis |
+|---|---|---|---|---|
+| `supplierterms` | Lieferantenkonditionen | Artikel › Lieferanten (Konditionen der Lieferanten) | DB-Export | Rabatt auf den Listenpreis oder Nettopreis, für alle Artikel eines Lieferanten oder je Hersteller, Marke oder Kategorie, mit Gültigkeit. Nur mit dem Recht Einkaufspreise; nie in Shop, Feed oder KI-Export. |
+| `itemalias` | Frühere und weitere Nummern | Artikel › Beziehungen | DB-Export | Frühere Artikelnummern, Herstellernummern, GTINs und Modellbezeichnungen mit Zeitraum und Herkunft. Artikelliste und Artikelauswahl finden den Artikel über die genaue Nummer, die Herstellerpreisliste über frühere Herstellernummern; der Produktdatenimport gleicht nie darüber ab und nummeriert nicht um. |
+| `pricelist` | Herstellerpreislisten | Artikel › Import › Herstellerpreisliste (Abschnitt pricelist) | DB-Export | Kopf jeder übernommenen Liste: Hersteller, Version, Preisstand, Währung, Preiseinheit, Dateiname und Prüfsumme. |
+| `itemprice` | Listenpreise und ihr Verlauf | Artikel › Import › Herstellerpreisliste; Anzeige im Reiter Preise | DB-Export | Der aktuelle Listenpreis steht als Exportspalte im Blatt items (export_only); frühere Preise nur im Datenbankexport. |
+| `item.producerid` | Produktionspartner | Artikel › Details › Hersteller | DB-Export | Kontakt des Kontaktmandanten. Das Profil Vollständig nennt ihn in der Spalte producer (nur Export, mit dem Recht, Kontakte anzusehen); der Import ändert ihn nie. |
+| `pricerule` | Preisregeln (Kundengruppen-, Staffel- und Rabattpreise) | Artikel › Preisregeln | DB-Export | Regelbasiert, nicht je Artikel; nie im Produktdatenexport. |
+| `itemlifecyclelog` | Statushistorie | entsteht bei jeder Statusänderung (Artikelseite, Import, Sammelbearbeitung) | DB-Export | Nur lesbar; der Import schreibt nur den neuen Status, nie die Historie. |
+| `productimportlog` | Importprotokoll | entsteht bei jedem gespeicherten Produktdatenimport | – | Hält nur Prüfsumme, Format, Bereiche, Modi und Zahlen, nie Zellwerte. |

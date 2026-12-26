@@ -407,16 +407,23 @@ Die Feldreferenz führt je Blatt jedes importierbare Feld mit Bezeichnung (de/en
 Referenz, Verhalten einer leeren Zelle (CSV und Excel getrennt), Export, Beispiel und Hinweis. Nie importiert werden die
 Felder unter `excluded` (Mandant, Audit, Sperre, Löschung); `id` ist nur Prüfspalte. Felder ohne Nutzung in DEWAWI
 (eBay-/Amazon-Texte, `shoptitle`, `video`) stehen als `supported: false` in der Referenz, aber in keiner Vorlage.
+Reine Exportspalten ohne gespeicherte Spalte des Blatts (der aktuelle Listenpreis) stehen getrennt unter `export_only`.
+Der Abschnitt `pricelist` beschreibt die Datei der Herstellerpreisliste mit den Angaben der Seite, `outside` die Daten
+der Artikel, die bewusst nicht ausgetauscht werden, mit dem Ort ihrer Pflege.
 
-Vorlagen (CSV mit `;`, UTF-8; Excel mit den Blättern Artikel, Attribute, Optionen und Hilfe):
+Vorlagen (CSV mit `;`, UTF-8; Excel mit den Blättern Artikel, Attribute, Optionen, Beziehungen und Hilfe):
 
 | Vorlage | Spalten | Zweck |
 |---|---|---|
 | `items.csv` | häufige Stammdaten, Status, Marke/Baureihe (ID), Hersteller, Steuer, Einheit und Kategorie als Name bzw. Pfad | Artikel anlegen und pflegen |
 | `attributes.csv` | `sku`, `set`, `title`, `value`, `description`, `uom` | Attributliste je Artikel |
 | `options.csv` | `parentsku`, `sku`, `set`, `title`, `description`, `price`, Regeln | Optionsliste je Artikel |
+| `relations.csv` | `sku`, `type`, `relatedsku`, Zeitraum, Notiz | Beziehungen je Artikel |
+| `documents.csv` | `sku`, `document`, `version`, `public`, `ordering` | Unterlagen der Bibliothek zuordnen (Nummern je Mandant, daher nicht in der Excel-Vorlage) |
+| `suppliers.csv` | `sku`, `supplier` (Kontaktnummer), Bestellnummer, Einkaufspreis, Mindestmenge, Lieferzeit, Gültigkeit | Lieferanten je Artikel (Kontaktnummern je Mandant, daher nicht in der Excel-Vorlage) |
 | `status.csv`, `status-date.csv` | `sku`, `lifecycle` (und `discontinuedate`) | nur Statuspflege, ändert nichts anderes |
-| `product-data.xlsx` | Artikel, Attribute, Optionen wie oben; Blatt Hilfe mit allen Feldern | Gesamtimport in einem Schritt mit Vorschau |
+| `product-data.xlsx` | Artikel, Attribute, Optionen, Beziehungen wie oben; Blatt Hilfe mit allen Feldern | Gesamtimport in einem Schritt mit Vorschau |
+| `pricelist.csv`, `pricelist.xlsx` | `sku`, `manufacturersku`, `gtin`, `listprice`, `title` | Herstellerpreisliste (eigene Seite, nicht der Produktdatenimport) |
 
 Weitere Felder der Referenz dürfen ergänzt werden. Eine leere Zelle lässt den gespeicherten Wert stehen, außer das
 Leeren des Felds ist in der Vorschau gewählt.
