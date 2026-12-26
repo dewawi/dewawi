@@ -33,7 +33,7 @@ class Shops_SearchController extends Shops_Controller_Action
 		$taxrates = (new Shops_Model_DbTable_Taxrate())->getTaxRates();
 		$products = [];
 		foreach ($ids as $id) {
-			$item = $itemDb->getItem($id);
+			$item = $itemDb->getPublicById($id);
 			if (!$item) continue;
 			$images = array_values(array_filter($mediaDb->getMedia($id, 'items', 'item'), static fn(array $media): bool => ($media['type'] ?? '') === 'image'));
 			$products[$id] = ['price' => $this->getListPrice($item, $taxrates), 'image' => $images[0] ?? null];

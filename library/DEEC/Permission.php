@@ -93,6 +93,7 @@ class DEEC_Permission
 			'bulkedit',
 			'relation',
 			'attribute',
+			'texts',
 			'assigncontactperson',
 			'assigncontact',
 			'createquote',

@@ -174,6 +174,7 @@ class Items_ItemController extends DEEC_Controller_Action
 			'mayEditSuppliers' => DEEC_Permission::purchasePrices('edit') && $this->mayViewContacts(),
 			'supplierTerms' => DEEC_Permission::purchasePrices('view') ? (new Items_Service_SupplierTerms())->forItem($id) : null,
 			'termScopes' => DEEC_Permission::purchasePrices('view') ? (new Items_Service_SupplierTerms())->scopes($id) : [],
+			'texts' => $this->textView($id),
 		];
 	}
 
@@ -348,6 +349,22 @@ class Items_ItemController extends DEEC_Controller_Action
 		return ['relations' => $service->forItem($id), 'predecessors' => $service->predecessors($id), 'types' => Items_Service_ItemRelation::types(),
 			'confirmed' => Items_Service_ItemRelation::CONFIRMED, 'lifecycles' => Items_Model_DbTable_Item::lifecycles(),
 			'aliases' => (new Items_Service_ItemAlias())->forItem($id), 'aliasTypes' => Items_Service_ItemAlias::types()];
+	}
+
+	// Translations of the website texts for its translations tab: the languages of the tenant's other-language websites with
+	// their websites, the stored texts, a website whose own texts are being added (parameter textshop) and the input of a save
+	// that failed, so nothing typed is lost. Empty when no website needs a translation.
+	private function textView(int $id): array
+	{
+		$service = new Items_Service_ItemText();
+		$languages = $service->languages();
+		if(!$languages) return [];
+		$session = new Zend_Session_Namespace('ItemTexts');
+		$failed = ($session->failed['item'] ?? 0) === $id ? $session->failed : null;
+		unset($session->failed);
+		$shop = (int)$this->_getParam('textshop', 0);
+		return ['languages' => $languages, 'texts' => $service->forItem($id), 'master' => $service->master(), 'failed' => $failed,
+			'newshop' => $shop > 0 && array_filter($languages, static fn($websites) => isset($websites[$shop])) ? $shop : 0];
 	}
 
 	// Warehouse names by id; a warehouse that is gone keeps its number.
@@ -804,6 +821,36 @@ class Items_ItemController extends DEEC_Controller_Action
 			$message = str_starts_with($e->getMessage(), 'ITEMS_ATTRIBUTE_') ? $e->getMessage() : 'MESSAGES_INVALID_REQUEST';
 			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($message)]);
 		}
+	}
+
+	// Saves the website texts of one language of the item, or of one website of it, from its translations tab and returns to
+	// that language there. POST only; the CSRF plugin checks the token. A failed save keeps the input for the next page view.
+	// Like the item's auto-save it is refused while another user holds the item, and otherwise takes the item lock.
+	public function textsAction()
+	{
+		$request = $this->getRequest();
+		if(!$request->isPost()) throw new Zend_Controller_Action_Exception('Method not allowed', 405);
+		$id = filter_var($this->_getParam('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		$row = $id ? $this->getDb()->getById($id) : null;
+		if(!$row) throw new Zend_Controller_Action_Exception('Not found', 404);
+		$this->_helper->Access->lock($id, $this->_user['id'], $row['locked'] ?? 0, $row['lockedtime'] ?? null, $this->getDb());
+		$language = $request->getPost('language', '');
+		$shopId = $request->getPost('shopid', '0');
+		$values = array_filter(array_intersect_key((array)$request->getPost(), array_flip(Items_Service_ItemText::FIELDS)), 'is_string');
+		$language = is_string($language) ? Items_Service_ItemText::locale($language) : '';
+		$shopId = is_string($shopId) && ctype_digit($shopId) ? (int)$shopId : -1;
+		try {
+			(new Items_Service_ItemText())->save($id, $language, $shopId, $values, (int)$this->_user['id']);
+			$this->_flashMessenger->addMessage(['type' => 'success', 'message' => $this->view->translate('ITEMS_TEXTS_SAVED', [Items_Service_ItemText::languageName($language, (string)Zend_Registry::get('DEEC_Translate')->getLocale())])]);
+		} catch(DomainException | Items_Service_ImportValueError $e) {
+			$message = str_starts_with($e->getMessage(), 'ITEMS_TEXT_') ? $e->getMessage() : 'ITEMS_TEXT_INVALID';
+			if($e instanceof Items_Service_ImportValueError && $e->field !== '') $message = $this->view->translate(Items_Service_ItemText::LABELS[$e->field]).': '.$this->view->translate($message, [$e->context['max'] ?? 0]);
+			$this->_flashMessenger->addMessage(['type' => 'danger', 'message' => $this->view->translate($message)]);
+			$session = new Zend_Session_Namespace('ItemTexts');
+			$session->failed = ['item' => $id, 'language' => $language, 'shopid' => $shopId, 'values' => $values];
+		}
+		$anchor = preg_match('/^[A-Za-z_]{2,16}$/', $language) ? '#itemtexts-'.$language.($shopId > 0 ? '-'.$shopId : '') : '';
+		return $this->_helper->redirector->gotoUrl($this->view->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $id], null, true).$anchor, ['prependBase' => false]);
 	}
 
 	public function bulkeditAction()

@@ -142,11 +142,11 @@ class Shops_ItemController extends Shops_Controller_Action
 	private function itemsOnSale(Shops_Model_DbTable_Item $itemDb, array $ids): array
 	{
 		$slugDb = new Shops_Model_DbTable_Slug();
+		$public = $itemDb->getItemsById($ids);
 		$items = [];
 		foreach ($ids as $id) {
-			$path = $slugDb->getPublicPath('item', $id);
-			$item = $path ? $itemDb->getItem($id) : null;
-			if ($item) $items[] = ['title' => $this->view->SiteMetadata()->productTitle($item), 'path' => $path];
+			$path = isset($public[$id]) ? $slugDb->getPublicPath('item', $id) : null;
+			if ($path) $items[] = ['title' => $this->view->SiteMetadata()->productTitle($public[$id]), 'path' => $path];
 		}
 		return $items;
 	}

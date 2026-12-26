@@ -71,9 +71,24 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 		return (bool)$this->fetchRow($this->getPublicSelect()->where('id IN (?)', $media)->limit(1));
 	}
 
+	// Website texts in the website's language (Items_Service_ItemText) for items read through the public select.
+	public function localize(array $items): array
+	{
+		return (new Items_Service_ItemText($this->getClientId(), $this->getAdapter()))->overlay($items, (string)$this->_siteContext->getLanguage(), $this->getSiteId());
+	}
+
 	public function getItem(int $id): ?array
 	{
-		return $this->getPublicById($id);
+		$item = $this->getPublicById($id);
+		return $item ? $this->localize([$item])[0] : null;
+	}
+
+	// The public items of the given IDs with their website texts, keyed by ID.
+	public function getItemsById(array $ids): array
+	{
+		$ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+		if (!$ids) return [];
+		return array_column($this->localize($this->fetchAll($this->getPublicSelect()->where('id IN (?)', $ids))->toArray()), null, 'id');
 	}
 
 	// An ended item of this website, whether or not released as archive page (Items_Service_Publication::isArchivePublic).
@@ -81,7 +96,7 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 	{
 		$row = $this->fetchRow(parent::getPublicSelect()->where('id = ?', $id)
 			->where('lifecycle IN (?)', Items_Service_Publication::ENDED_LIFECYCLES)->limit(1));
-		return $row ? $row->toArray() : null;
+		return $row ? $this->localize([$row->toArray()])[0] : null;
 	}
 
 	public function getCartItem(int $id): ?array
@@ -112,9 +127,7 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 
 	public function getItems(): Zend_Db_Table_Rowset_Abstract
 	{
-		return $this->fetchAll(
-			$this->getPublicSelect()->order('id ASC')
-		);
+		return $this->localizedRowset($this->fetchAll($this->getPublicSelect()->order('id ASC')));
 	}
 
 	public function getItemsByCategory(int $categoryId, array $params = []): Zend_Db_Table_Rowset_Abstract
@@ -142,7 +155,13 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 			$select->limit($limit, $offset);
 		}
 
-		return $this->fetchAll($select);
+		return $this->localizedRowset($this->fetchAll($select));
+	}
+
+	// Read-only rows with the website texts overlaid; they are never saved.
+	private function localizedRowset(Zend_Db_Table_Rowset_Abstract $rows): Zend_Db_Table_Rowset_Abstract
+	{
+		return new $this->_rowsetClass(['table' => $this, 'data' => $this->localize($rows->toArray()), 'rowClass' => $this->getRowClass(), 'stored' => true, 'readOnly' => true]);
 	}
 
 	// Categories that hold at least one public item of the website.

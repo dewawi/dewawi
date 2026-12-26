@@ -397,7 +397,7 @@ class Shops_Service_InquirySelection
 			if($optionPrice !== null && (!is_finite($optionPrice) || $optionPrice < 0)) $priced = false;
 			$accessoryId = (int)$option['itemid'];
 			if($accessoryId > 0) {
-				$accessory = (new Shops_Model_DbTable_Item())->getItem($accessoryId);
+				$accessory = (new Shops_Model_DbTable_Item())->getPublicById($accessoryId);
 				if(!Items_Service_Publication::isPublic($accessory) || !(new Shops_Model_DbTable_Category())->getCategory((int)$accessory['shopcatid'])) { $priced = false; $accessoryId = 0; }
 			}
 			if(!$isIncluded && (($requested[$id]['compatibility_verified'] ?? false) !== true || !isset($requested[$id]['exclusivity']))) $priced = false;

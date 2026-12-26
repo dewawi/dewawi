@@ -1,0 +1,82 @@
+<?php
+$this->headLink()->appendStylesheet($this->baseUrl('/css/item-texts.css') . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/../css/item-texts.css'), 0, 12));
+// Website texts of the item in the languages of the tenant's other-language websites (Items_Service_ItemText). One form per
+// language for all its websites, and one per website with texts of its own; empty fields show the next text of the chain.
+$view = (array)$this->texts;
+$item = (array)$this->item;
+$failed = (array)($view['failed'] ?? []);
+$url = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'texts', 'id' => (int)$this->id], null, true);
+$editUrl = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => (int)$this->id], null, true);
+$master = ['shoptitle' => trim((string)($item['shoptitle'] ?? '')) ?: (string)($item['title'] ?? ''), 'shopdescriptionshort' => (string)($item['shopdescriptionshort'] ?? ''),
+	'shopdescription' => (string)($item['shopdescription'] ?? ''), 'metatitle' => (string)($item['metatitle'] ?? ''), 'metadescription' => (string)($item['metadescription'] ?? '')];
+$locale = (string)Zend_Registry::get('DEEC_Translate')->getLocale();
+$masterName = isset($view['master']) ? Items_Service_ItemText::languageName((string)$view['master'], $locale) : '';
+$filled = static fn(array $row): int => count(array_filter(Items_Service_ItemText::FIELDS, static fn($field) => trim((string)($row[$field] ?? '')) !== ''));
+// One form: the stored texts (or the input of a failed save), the next texts of the chain as placeholder and reference.
+$form = function (string $language, int $shopId, array $row, array $fallback, array $fallbackLabels) use ($url, $failed): string {
+	$key = $language . ($shopId ? '-' . $shopId : '');
+	if (($failed['language'] ?? null) === $language && (int)($failed['shopid'] ?? -1) === $shopId) $row = (array)$failed['values'] + $row;
+	$readonly = $this->canEdit ? '' : ' readonly';
+	$html = '<form method="post" action="' . $this->escape($url) . '" class="dw-item-texts__form" data-autosave="false">'
+		. '<input type="hidden" name="language" value="' . $this->escape($language) . '"><input type="hidden" name="shopid" value="' . $shopId . '"><div class="dw-form-layout">';
+	foreach (Items_Service_ItemText::LABELS as $field => $label) {
+		$id = 'itemtext-' . $key . '-' . $field;
+		$value = (string)($row[$field] ?? '');
+		$html .= '<div class="dw-field"><label class="dw-label" for="' . $this->escape($id) . '">' . $this->translate($label) . '</label>';
+		if (in_array($field, Items_Service_ItemText::HTML, true)) {
+			// An editor shows no placeholder: the text that applies otherwise follows it, closed and read-only.
+			$html .= '<textarea id="' . $this->escape($id) . '" name="' . $field . '" class="editor" rows="8" cols="75"' . $readonly . '>' . $this->escape($value) . '</textarea>';
+			$html .= $fallback[$field] !== ''
+				? '<details class="dw-item-texts__master"><summary>' . $this->escape($fallbackLabels[$field]) . '</summary><div class="dw-item-texts__reference">' . DEEC_HtmlSanitizer::sanitize($fallback[$field], Items_Service_ItemText::HTML_FORMAT) . '</div></details>'
+				: '<p class="dw-field__description">' . $this->translate('ITEMS_TEXTS_MASTER_EMPTY') . '</p>';
+		} elseif ($field === 'metadescription') {
+			$html .= '<textarea id="' . $this->escape($id) . '" name="' . $field . '" class="dw-textarea" rows="3" maxlength="255" placeholder="' . $this->escape($fallback[$field]) . '"' . $readonly . '>' . $this->escape($value) . '</textarea>';
+		} else {
+			$html .= '<input type="text" id="' . $this->escape($id) . '" name="' . $field . '" class="dw-input" maxlength="255" value="' . $this->escape($value) . '" placeholder="' . $this->escape($fallback[$field]) . '"' . $readonly . '>';
+		}
+		$html .= '</div>';
+	}
+	return $html . ($this->canEdit ? '<div><button type="submit" class="dw-btn dw-btn--primary">' . $this->translate('ITEMS_TEXTS_SAVE') . '</button></div>' : '') . '</div></form>';
+};
+?>
+<div class="dw-section dw-item-texts" data-section="translations">
+	<?php foreach ((array)($view['languages'] ?? []) as $language => $websites): ?>
+		<?php
+		$language = (string)$language;
+		$stored = (array)($view['texts'][$language] ?? []);
+		$general = (array)($stored[0] ?? []);
+		// A website block falls back to the texts for all websites of the language, then to the item.
+		$languageTexts = array_map(static fn($field) => trim((string)($general[$field] ?? '')) !== '' ? (string)$general[$field] : $master[$field], array_combine(Items_Service_ItemText::FIELDS, Items_Service_ItemText::FIELDS));
+		$name = Items_Service_ItemText::languageName($language, $locale);
+		$masterLabel = $masterName !== '' ? sprintf($this->translate('ITEMS_TEXTS_MASTER_IN'), $masterName) : $this->translate('ITEMS_TEXTS_MASTER');
+		// The reference above an editor names where its text comes from: the language's text, else the item.
+		$languageLabels = array_map(static fn($field) => trim((string)($general[$field] ?? '')) !== '' ? $name : $masterLabel, array_combine(Items_Service_ItemText::FIELDS, Items_Service_ItemText::FIELDS));
+		$own = array_filter(array_keys($websites), static fn($shopId) => isset($stored[$shopId]) || (int)($view['newshop'] ?? 0) === $shopId || (int)($failed['shopid'] ?? 0) === $shopId && ($failed['language'] ?? '') === $language);
+		?>
+		<section class="dw-item-texts__language" id="itemtexts-<?php echo $this->escape($language); ?>">
+			<h3><?php echo $this->escape($name); ?>
+				<span class="dw-badge dw-badge--info"><?php echo $this->escape(sprintf($this->translate('ITEMS_TEXTS_FILLED'), $filled($general), count(Items_Service_ItemText::FIELDS))); ?></span></h3>
+			<p class="dw-field__description"><?php echo $this->escape(sprintf($this->translate('ITEMS_TEXTS_WEBSITES'), implode(', ', $websites)) . ' · ' . $language); ?></p>
+			<p class="dw-field__description"><?php echo $this->escape($masterName !== '' ? sprintf($this->translate('ITEMS_TEXTS_FALLBACK'), $masterName) : $this->translate('ITEMS_TEXTS_FALLBACK_ITEM')); ?></p>
+			<?php echo $form($language, 0, $general, $master, array_fill_keys(Items_Service_ItemText::FIELDS, $masterLabel)); ?>
+			<?php foreach ($own as $shopId): ?>
+				<section class="dw-item-texts__website" id="itemtexts-<?php echo $this->escape($language . '-' . (int)$shopId); ?>">
+					<h4><?php echo $this->escape(sprintf($this->translate('ITEMS_TEXTS_ONLY_WEBSITE'), $websites[$shopId])); ?></h4>
+					<p class="dw-field__description"><?php echo $this->translate('ITEMS_TEXTS_FALLBACK_WEBSITE'); ?></p>
+					<?php echo $form($language, (int)$shopId, (array)($stored[$shopId] ?? []), $languageTexts, $languageLabels); ?>
+				</section>
+			<?php endforeach; ?>
+			<?php $others = array_diff_key($websites, array_flip($own)); ?>
+			<?php if ($this->canEdit && $others): ?>
+				<details class="dw-item-texts__advanced">
+					<summary><?php echo $this->translate('ITEMS_TEXTS_ADVANCED'); ?></summary>
+					<ul>
+						<?php foreach ($others as $shopId => $title): ?>
+							<li><a href="<?php echo $this->escape($editUrl . '/textshop/' . (int)$shopId . '#itemtexts-' . $language . '-' . (int)$shopId); ?>"><?php echo $this->escape(sprintf($this->translate('ITEMS_TEXTS_ADD_WEBSITE'), $title)); ?></a></li>
+						<?php endforeach; ?>
+					</ul>
+				</details>
+			<?php endif; ?>
+		</section>
+	<?php endforeach; ?>
+</div>

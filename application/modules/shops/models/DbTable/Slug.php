@@ -186,7 +186,7 @@ class Shops_Model_DbTable_Slug extends DEEC_Model_DbTable_SiteEntity
 			case 'category':
 				return (bool)(new Shops_Model_DbTable_Category())->getCategory($entityId);
 			case 'item':
-				$item = (new Shops_Model_DbTable_Item())->getItem($entityId);
+				$item = (new Shops_Model_DbTable_Item())->getPublicById($entityId);
 				return (bool)$item && (bool)(new Shops_Model_DbTable_Category())->getCategory((int)$item['shopcatid']);
 			case 'tag':
 				return (bool)(new Shops_Model_DbTable_Tag())->getTag($entityId);

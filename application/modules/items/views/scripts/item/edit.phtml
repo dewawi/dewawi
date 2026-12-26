@@ -103,6 +103,12 @@ echo $this->FileManager();
 		'prices' => ['title' => 'TABS_PRICES', 'after' => $this->listPrices === null ? '' : $this->partial('item/listprices.phtml', ['prices' => $this->listPrices])],
 		'details' => ['title' => 'TABS_DETAILS'],
 		'shop' => ['title' => 'TABS_SHOP'],
+		// Website texts in the languages of the tenant's other-language websites; hidden when every website speaks the master language.
+		'translations' => [
+			'title' => 'ITEMS_TEXTS',
+			'html' => $this->partial('item/translations.phtml', ['texts' => $this->texts, 'item' => $this->item, 'id' => (int)$this->id, 'canEdit' => !empty($this->permissions['edit'])]),
+			'show' => !empty($this->texts),
+		],
 		'ledger' => [
 			'title' => 'TABS_LEDGER',
 			'html' => $this->Ledger(),

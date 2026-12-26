@@ -241,7 +241,7 @@ class Shops_Model_Search
 			->order('i.id ASC')
 			->limit(max(self::PER_PAGE, $limit));
 
-		$items = $db->fetchAll($select);
+		$items = (new Items_Service_ItemText($this->siteContext->getClientId(), $db))->overlay($db->fetchAll($select), (string)$this->siteContext->getLanguage(), $this->siteContext->getSiteId());
 		$supplemental = $this->getItemSupplementalText(array_column($items, 'id'));
 		$candidates = [];
 		foreach ($items as $item) {
@@ -417,6 +417,19 @@ class Shops_Model_Search
 
 			foreach ($db->fetchCol($positions) as $id) $ids[(int)$id] = true;
 		}
+
+		// Texts in the website's language, of the website or of every website of the language; the item select applies the public rule.
+		$language = Items_Service_ItemText::locale((string)$this->siteContext->getLanguage());
+		$textWhere = [];
+		foreach ($terms as $term) {
+			$textWhere[] = 'LOCATE(' . $db->quote($term) . ', ' . $this->getSqlMatchExpression("CONCAT_WS(' ', t.shoptitle, t.shopdescriptionshort, t.shopdescription)") . ') > 0';
+		}
+		$texts = $db->select()->distinct()->from(['t' => 'itemtext'], ['itemid'])
+			->joinLeft(['s' => 'shop'], 's.id = t.shopid AND s.clientid = t.clientid AND s.deleted = 0', [])
+			->where('t.clientid = ?', $clientId)->where('t.language = ?', $language)
+			->where('t.shopid = 0 OR (t.shopid = ? AND s.id IS NOT NULL)', $this->siteContext->getSiteId())
+			->where(implode(' OR ', $textWhere));
+		foreach ($db->fetchCol($texts) as $id) $ids[(int)$id] = true;
 
 		unset($ids[0]);
 		return $this->supplementalMatchCache[$key] = array_keys($ids);
