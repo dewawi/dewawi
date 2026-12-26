@@ -3223,7 +3223,8 @@ function markFieldSaved($field) {
 			top: offset.top + $input.outerHeight(),
 			left: offset.left,
 			width: inputWidth,
-			zIndex: 9999
+			// Above the dialogs (.popup_block), so a search inside a dialog shows its suggestions.
+			zIndex: 100000
 		});
 	}
 

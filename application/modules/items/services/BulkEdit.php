@@ -1,7 +1,7 @@
 <?php
 
 // Bulk change of product status, end-of-sale date, archive page, brand, series and purchase and sales approval for a list
-// selection or all matches of the item list filter. preview() plans the change and keeps the plan for this user for 15 minutes; apply() locks the items, plans again
+// selection or all matches of the item list filter, and the usual supplier. preview() plans the change and keeps the plan for this user for 15 minutes; apply() locks the items, plans again
 // and writes only an unchanged plan, so nothing changes that the user has not seen. Variants take brand and series from
 // their main item; items another user is editing are skipped.
 class Items_Service_BulkEdit
@@ -13,6 +13,9 @@ class Items_Service_BulkEdit
 	private const INHERITED = ['brandid', 'seriesid'];
 	// Purchase and sales approval: allowed is stored as NULL (as on the item page), blocked as 0; each variant keeps its own.
 	private const TRADE = ['purchaseenabled', 'salesenabled'];
+	// The usual supplier is a contact, set through Items_Service_ItemSupplier: an item without it as supplier gets a row
+	// without price or order number; existing rows, prices and terms stay. Needs the purchase price edit right and the right
+	// to view contacts; each variant is an item of its own here.
 
 	private Zend_Session_Namespace $session;
 	private Items_Service_ItemSelection $selection;
@@ -58,8 +61,16 @@ class Items_Service_BulkEdit
 			$plan = $this->plan($stored['ids'], $stored['requested']);
 			if($plan !== $stored['plan']) throw new DomainException('ITEMS_BULK_CHANGED');
 			$lifecycles = [];
+			$supplierService = new Items_Service_ItemSupplier();
+			$suppliers = isset($stored['requested']['supplier']) ? $supplierService->forItems(array_keys($plan['changes'])) : [];
 			foreach($plan['changes'] as $id => $fields) {
-				$this->itemDb->updateById((int)$id, array_map(static fn(array $change) => $change[1], $fields));
+				if(isset($fields['supplier'])) {
+					$existing = array_values(array_filter($suppliers[$id] ?? [], static fn(array $row): bool => (int)$row['contactid'] === $fields['supplier'][1]));
+					if($existing) $supplierService->makeDefault((int)$existing[0]['id']);
+					else $supplierService->add((int)$id, ['contactid' => (string)$fields['supplier'][1], 'isdefault' => '1']);
+					unset($fields['supplier']);
+				}
+				if($fields) $this->itemDb->updateById((int)$id, array_map(static fn(array $change) => $change[1], $fields));
 				if(isset($fields['lifecycle'])) $lifecycles[] = [(int)$id, $fields['lifecycle'][0], $fields['lifecycle'][1]];
 				$inherited = array_intersect_key($fields, array_flip(self::INHERITED));
 				if(isset($plan['variants'][$id]) && $inherited) (new Items_Service_Variant())->syncInheritedFields((int)$id, array_map(static fn(array $change) => $change[1], $inherited));
@@ -72,7 +83,7 @@ class Items_Service_BulkEdit
 			throw $e;
 		}
 		unset($this->session->plan);
-		return ['changed' => count($plan['changes']), 'variants' => count($variants), 'skipped' => count($plan['skipped'])];
+		return ['changed' => count($plan['changes']), 'variants' => count($variants), 'skipped' => count($plan['skipped']), 'created' => count($plan['created'])];
 	}
 
 	private static function variantIds(array $plan): array
@@ -90,6 +101,13 @@ class Items_Service_BulkEdit
 	private function requested(array $changes): array
 	{
 		$requested = [];
+		$supplier = $changes['supplier'] ?? '';
+		if(!is_string($supplier)) throw new InvalidArgumentException('ITEMS_BULK_INVALID');
+		if(trim($supplier) !== '') {
+			if(!DEEC_Permission::purchasePrices('edit') || !(new DEEC_Permission((array)Zend_Registry::get('User')))->hasPermission('contacts', 'contact', 'view')) throw new InvalidArgumentException('MESSAGES_ACCESS_DENIED');
+			if(!preg_match('/^\d{1,10}$/D', trim($supplier)) || !(new Items_Service_ItemSupplier())->contactLabels([(int)$supplier])) throw new InvalidArgumentException('ITEMS_BULK_INVALID');
+			$requested['supplier'] = (int)$supplier;
+		}
 		foreach(self::FIELDS as $field) {
 			$value = $changes[$field] ?? '';
 			if(!is_string($value)) throw new InvalidArgumentException('ITEMS_BULK_INVALID');
@@ -139,10 +157,12 @@ class Items_Service_BulkEdit
 	}
 
 	// changes: id => field => [old, new]; skipped: id => locked|variant; unchanged: ids; variants: main item id => variant ids
-	// that follow its brand and series; items: id => [sku, title] of the changed and skipped items.
+	// that follow its brand and series; items: id => [sku, title] of the changed and skipped items; created: ids of items that
+	// get the usual supplier as a new supplier row.
 	private function plan(array $ids, array $requested): array
 	{
-		$plan = ['changes' => [], 'skipped' => [], 'unchanged' => [], 'variants' => [], 'items' => []];
+		$plan = ['changes' => [], 'skipped' => [], 'unchanged' => [], 'variants' => [], 'items' => [], 'created' => []];
+		$suppliers = isset($requested['supplier']) ? (new Items_Service_ItemSupplier())->forItems($ids) : [];
 		$userId = (int)(Zend_Registry::get('User')['id'] ?? 0);
 		$select = $this->itemDb->select()->from('item', ['id', 'sku', 'title', 'parentid', 'lifecycle', 'discontinuedate', 'archivepublic', 'brandid', 'seriesid', 'purchaseenabled', 'salesenabled', 'locked', 'lockedtime'])
 			->where('clientid = ?', $this->itemDb->getClientId())->where('deleted = 0')->where('id IN (?)', $ids)->order('id ASC');
@@ -154,6 +174,11 @@ class Items_Service_BulkEdit
 				$isInherited = in_array($field, self::INHERITED, true);
 				if($isInherited && (int)$row['parentid'] > 0) continue;
 				$inheritedOnly = false;
+				if($field === 'supplier') {
+					$default = array_values(array_filter($suppliers[$id] ?? [], static fn(array $supplier): bool => (int)$supplier['isdefault'] === 1));
+					if(($default ? (int)$default[0]['contactid'] : null) !== $value) $fields[$field] = [$default ? (int)$default[0]['contactid'] : null, $value];
+					continue;
+				}
 				if($field === 'archivepublic') $old = (int)$row[$field];
 				elseif(in_array($field, self::TRADE, true)) $old = Items_Model_Entity_Item::tradeBlocked($row, $field === 'purchaseenabled' ? 'purchase' : 'sales') ? 0 : null;
 				else $old = $isInherited ? ((int)$row[$field] > 0 ? (int)$row[$field] : null) : ($row[$field] === null || $row[$field] === '' ? null : (string)$row[$field]);
@@ -167,6 +192,7 @@ class Items_Service_BulkEdit
 			$plan['items'][$id] = [(string)$row['sku'], (string)$row['title']];
 			if($reason !== false) { $plan['skipped'][$id] = $reason; continue; }
 			$plan['changes'][$id] = $fields;
+			if(isset($fields['supplier']) && !in_array($fields['supplier'][1], array_map(static fn(array $supplier): int => (int)$supplier['contactid'], $suppliers[$id] ?? []), true)) $plan['created'][] = $id;
 			if((int)$row['parentid'] === 0 && array_intersect_key($fields, array_flip(self::INHERITED))) {
 				$variants = array_map(static fn($variant) => (int)$variant->id, iterator_to_array($this->itemDb->getVariants($id)));
 				sort($variants);

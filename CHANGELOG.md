@@ -163,6 +163,11 @@ ersten Migration eröffnet.
   oder als Nettopreis, für alle Artikel des Lieferanten oder für Hersteller, Marke oder Kategorie des Artikels und mit
   Gültigkeit. Sie sind nur mit dem Recht auf Einkaufspreise sichtbar, erscheinen nie im Shop oder im KI-Export und
   belegen Einkaufsbelege nicht automatisch vor.
+- Artikel › Sammelbearbeitung: Der Standardlieferant lässt sich für die Auswahl oder alle Treffer auf einmal setzen,
+  über die Kontaktsuche. Artikel, bei denen der Kontakt noch nicht Lieferant ist, erhalten ihn ohne Preis und
+  Bestellnummer; vorhandene Lieferanten, Preise und Konditionen bleiben unverändert. Die Vorschau nennt die Zahl der
+  neuen Lieferanteneinträge. Dafür sind das Recht zum Bearbeiten der Einkaufspreise und das Recht zum Ansehen von
+  Kontakten nötig.
 
 ### Verbesserungen
 

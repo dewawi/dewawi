@@ -32,6 +32,16 @@ if (isset($this->checks)) {
 			</fieldset>
 			<div class="dw-item-bulk-dialog__fields">
 				<?php foreach (['bulk-lifecycle', 'bulk-discontinue', 'bulk-discontinuedate', 'bulk-archivepublic', 'bulk-brandid', 'bulk-seriesid', 'bulk-purchaseenabled', 'bulk-salesenabled'] as $name) echo $this->toolbar->renderElement($name); ?>
+				<?php if (DEEC_Permission::purchasePrices('edit') && (new DEEC_Permission((array)Zend_Registry::get('User')))->hasPermission('contacts', 'contact', 'view')) : ?>
+					<?php // The contact search fills the hidden field of its own form; the form is never sent. ?>
+					<form class="dw-field dw-field--col-12" data-autosave="false" data-item-bulk-supplier>
+						<label class="dw-label" for="bulk-suppliersearch"><?php echo $this->escape($this->translate('ITEMS_BULK_SUPPLIER')); ?></label>
+						<input type="hidden" name="bulk-supplier" value="">
+						<input type="text" id="bulk-suppliersearch" name="bulk-suppliersearch" class="autocomplete dw-input" autocomplete="off" placeholder="<?php echo $this->escape($this->translate('ITEMS_BULK_SUPPLIER_KEEP')); ?>"
+							data-autocomplete-source="/contacts/contact/suggest" data-autocomplete-value="label" data-autocomplete-target="bulk-supplier" data-autocomplete-target-value="id" data-autocomplete-min-length="2">
+						<div class="dw-field__description"><?php echo $this->escape($this->translate('ITEMS_BULK_SUPPLIER_INFO')); ?></div>
+					</form>
+				<?php endif; ?>
 			</div>
 			<p class="dw-item-bulk-dialog__hint"><?php echo $this->escape($this->translate('ITEMS_BULK_HINT')); ?></p>
 			<div class="dw-item-bulk-dialog__preview" data-item-bulk-preview hidden>

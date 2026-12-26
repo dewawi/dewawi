@@ -70,6 +70,21 @@ class Items_Service_ItemSupplier
 		return $result;
 	}
 
+	// Labels "number · name" of contacts of the current tenant's contact client that are not removed, id => label; other
+	// ids are missing. Needs the right to view contacts.
+	public function contactLabels(array $contactIds): array
+	{
+		if(!$this->mayViewContacts()) throw new InvalidArgumentException('MESSAGES_ACCESS_DENIED');
+		$ids = array_values(array_unique(array_filter(array_map('intval', $contactIds), static fn(int $id): bool => $id > 0)));
+		$clientId = self::contactClient(Zend_Registry::get('Client'));
+		if(!$ids || $clientId <= 0) return [];
+		$result = [];
+		foreach($this->db->fetchAll($this->db->select()->from('contact', ['id', 'contactid', 'name1', 'name2'])->where('clientid = ?', $clientId)->where('deleted = 0')->where('id IN (?)', $ids)) as $row) {
+			$result[(int)$row['id']] = trim($row['contactid'] . ' · ' . $row['name1'] . ' ' . $row['name2']);
+		}
+		return $result;
+	}
+
 	// Contact numbers of the current tenant's contact client mapped to the list of their contacts, for the import; a number
 	// with several contacts is ambiguous, unknown, removed or foreign numbers are missing. Needs the right to view contacts.
 	public function contactIds(array $numbers): array

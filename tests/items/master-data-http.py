@@ -799,6 +799,18 @@ try:
     verify(bulk({"step": "apply", "token": preview["token"]})["ok"] and sql(f"SELECT IFNULL(salesenabled, '-') FROM item WHERE id IN ({first}, {second}, {variant}) ORDER BY id") == "0\n-\n0" and bulk_state() == state_before, "Bulk approval stored: " + sql(f"SELECT id, salesenabled FROM item WHERE id IN ({first}, {second}, {variant})"))
     preview = bulk({"step": "preview", "scope": "ids", "ids[0]": str(first), "ids[1]": str(variant), "changes[salesenabled]": "allow"})
     verify(bulk({"step": "apply", "token": preview["token"]})["ok"] and sql(f"SELECT COUNT(*) FROM item WHERE id IN ({first}, {variant}) AND salesenabled IS NULL") == "2", "Allowing again in bulk")
+    # The usual supplier in bulk: a contact of the tenant, found by the contact search; items without it as supplier get a
+    # row without price, a foreign contact is refused, and the items themselves stay unchanged.
+    verify(re.search(r'<form class="dw-field dw-field--col-12" data-autosave="false" data-item-bulk-supplier>.*?name="bulk-supplier".*?data-autocomplete-source="/contacts/contact/suggest"', dialog, re.S), "The bulk edit lacks the usual supplier")
+    own, foreign = sql(f"SELECT id FROM contact WHERE contactid = 9201 AND clientid = {client_id}"), sql("SELECT id FROM contact WHERE contactid = 9202")
+    verify(bulk({"step": "preview", "scope": "ids", "ids[]": str(first), "changes[supplier]": foreign})["ok"] is False and sql(f"SELECT COUNT(*) FROM itemsupplier WHERE itemid = {first}") == "0", "A foreign contact became a supplier in bulk")
+    state_before = sql(f"SELECT * FROM item WHERE id IN ({first}, {second}) ORDER BY id")
+    preview = bulk({"step": "preview", "scope": "ids", "ids[0]": str(first), "ids[1]": str(second), "changes[supplier]": own})
+    verify(preview["ok"] and "2 Artikel erhalten den Lieferanten neu" in preview["summary"] and all({"field": "Standardlieferant", "old": "- keine -", "new": "9201 · Werk Nord"} in row["changes"] for row in preview["rows"]), "Bulk supplier preview: " + json.dumps(preview, ensure_ascii=False))
+    applied = bulk({"step": "apply", "token": preview["token"]})
+    verify(applied["ok"] and "2 Artikel haben den Lieferanten neu erhalten" in applied["message"]
+        and sql(f"SELECT CONCAT(itemid, ':', isdefault, ':', IFNULL(cost, '-'), ':', IFNULL(suppliersku, '-')) FROM itemsupplier WHERE contactid = {own} AND deleted = 0 ORDER BY itemid") == f"{first}:1:-:-\n{second}:1:-:-"
+        and sql(f"SELECT * FROM item WHERE id IN ({first}, {second}) ORDER BY id") == state_before, "Bulk supplier stored: " + applied["message"])
     # A change after the preview refuses the plan with 409; nothing is written.
     preview = bulk({"step": "preview", "scope": "filter", "filter[keyword]": "BULK-", "filter[lifecycle]": "all", "changes[seriesid]": str(series)})
     verify(preview["ok"] and preview["changed"] == 2 and preview["skipped"] == 1, f"Bulk preview of all filter matches: {preview}")
@@ -1242,6 +1254,17 @@ try:
                 return {selected: d.querySelector('[name=bulk-scope][value=ids]').checked, label: d.querySelector('[data-item-bulk-selected]').textContent,
                     date: d.querySelector('[name=bulk-discontinuedate]').closest('.dw-field').offsetParent === null};""")
             verify(opened["selected"] and opened["label"] == "Ausgewählte Artikel (1)" and opened["date"], f"Bulk dialog at {width}px: {opened}")
+            # The usual supplier comes from the contact search; the list shows above the dialog and fills the hidden field.
+            driver.execute("var f = document.querySelector('#bulk-suppliersearch'); f.focus(); f.value = 'Werk N'; f.dispatchEvent(new Event('input', {bubbles: true}));")
+            driver.wait("return !!document.querySelector('.autocomplete__item')", 10)
+            listed = driver.execute("""var item = document.querySelector('.autocomplete__item'), r = item.getBoundingClientRect(), top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                return {text: item.innerText, top: !!top && item.contains(top), inside: r.left >= 0 && r.right <= innerWidth + 1};""")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                (shots / f"bulk-supplier-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            driver.execute("document.querySelector('.autocomplete__item').click();")
+            picked = driver.execute("return [document.querySelector('[name=bulk-supplier]').value, document.querySelector('#bulk-suppliersearch').value];")
+            verify("Werk Nord" in listed["text"] and listed["top"] and listed["inside"] and picked[0] == own and "Werk Nord" in picked[1], f"Bulk supplier search at {width}px: {listed} {picked}")
             driver.execute("var d = document.querySelector('#itemBulkEdit'); var f = d.querySelector('[name=bulk-lifecycle]'); f.value = arguments[0]; f.dispatchEvent(new Event('change', {bubbles: true})); d.querySelector('[name=bulk-archivepublic]').value = arguments[1]; d.querySelector('[name=bulk-purchaseenabled]').value = arguments[2]; d.querySelector('[data-item-bulk-preview-button]').click();", ["active" if width == 1280 else "archived", "1" if width == 1280 else "", "" if width == 1280 else "0"])
             driver.wait("return document.querySelector('[data-item-bulk-changes]').offsetParent !== null", 10)
             shown = driver.execute("""var d = document.querySelector('#itemBulkEdit'), r = d.getBoundingClientRect();

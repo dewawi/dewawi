@@ -8,7 +8,7 @@
 		var dialog = function () { return $('#itemBulkEdit'); };
 
 		var token = '';
-		var fields = {lifecycle: 'bulk-lifecycle', archivepublic: 'bulk-archivepublic', brandid: 'bulk-brandid', seriesid: 'bulk-seriesid', purchaseenabled: 'bulk-purchaseenabled', salesenabled: 'bulk-salesenabled'};
+		var fields = {lifecycle: 'bulk-lifecycle', archivepublic: 'bulk-archivepublic', brandid: 'bulk-brandid', seriesid: 'bulk-seriesid', purchaseenabled: 'bulk-purchaseenabled', salesenabled: 'bulk-salesenabled', supplier: 'bulk-supplier'};
 
 		function field(name) { return dialog().find('[name="' + name + '"]'); }
 
@@ -103,8 +103,12 @@
 
 		$(document).on('change input', '#itemBulkEdit input, #itemBulkEdit select', function () {
 			if (this.name === 'bulk-discontinue') toggleDate();
+			// An emptied supplier search keeps the usual supplier unchanged.
+			if (this.name === 'bulk-suppliersearch' && !String(this.value).trim()) field('bulk-supplier').val('');
 			if (token) reset();
 		});
+
+		$(document).on('submit', '#itemBulkEdit [data-item-bulk-supplier]', function (event) { event.preventDefault(); });
 
 		$(document).on('click', '#itemBulkEdit [data-item-bulk-preview-button]', function () {
 			var $dialog = dialog(), scope = String($dialog.find('[name="bulk-scope"]:checked').val() || 'filter');

@@ -819,7 +819,9 @@ class Items_ItemController extends DEEC_Controller_Action
 			if($request->getPost('step') === 'apply') {
 				$token = $request->getPost('token', '');
 				$result = $service->apply(is_string($token) ? $token : '');
-				return $this->_helper->json(['ok' => true] + $result + ['message' => sprintf($this->view->translate('ITEMS_BULK_DONE'), $result['changed'], $result['variants'], $result['skipped'])]);
+				$message = sprintf($this->view->translate('ITEMS_BULK_DONE'), $result['changed'], $result['variants'], $result['skipped']);
+				if($result['created']) $message .= ' ' . sprintf($this->view->translate('ITEMS_BULK_SUPPLIER_CREATED'), $result['created']);
+				return $this->_helper->json(['ok' => true] + $result + ['message' => $message]);
 			}
 			if($request->getPost('step') !== 'preview') throw new InvalidArgumentException('MESSAGES_INVALID_REQUEST');
 			$scope = $request->getPost('scope') === 'filter' ? ['filter' => $request->getPost('filter', [])] : ['ids' => $request->getPost('ids', [])];
@@ -842,9 +844,17 @@ class Items_ItemController extends DEEC_Controller_Action
 	private function bulkPreview(Items_Service_BulkEdit $service, array $preview): array
 	{
 		$plan = $preview['plan'];
-		$labels = ['lifecycle' => 'ITEMS_LIFECYCLE', 'discontinuedate' => 'ITEMS_DISCONTINUE_DATE', 'archivepublic' => 'ITEMS_ARCHIVE_PUBLIC', 'brandid' => 'ITEMS_BRAND', 'seriesid' => 'ITEMS_SERIES', 'purchaseenabled' => 'ITEMS_BULK_PURCHASE_ENABLED', 'salesenabled' => 'ITEMS_BULK_SALES_ENABLED'];
+		$labels = ['lifecycle' => 'ITEMS_LIFECYCLE', 'discontinuedate' => 'ITEMS_DISCONTINUE_DATE', 'archivepublic' => 'ITEMS_ARCHIVE_PUBLIC', 'brandid' => 'ITEMS_BRAND', 'seriesid' => 'ITEMS_SERIES', 'purchaseenabled' => 'ITEMS_BULK_PURCHASE_ENABLED', 'salesenabled' => 'ITEMS_BULK_SALES_ENABLED', 'supplier' => 'ITEMS_BULK_SUPPLIER'];
 		$lifecycles = Items_Model_DbTable_Item::lifecycles();
-		$value = function(string $field, $value) use ($service, $lifecycles): string {
+		// Supplier contacts of the shown rows by number and name; a contact no longer readable is named as gone.
+		$contacts = [];
+		if(isset($preview['requested']['supplier'])) {
+			$ids = [$preview['requested']['supplier']];
+			foreach($plan['changes'] as $fields) if(!empty($fields['supplier'][0])) $ids[] = (int)$fields['supplier'][0];
+			$contacts = (new Items_Service_ItemSupplier())->contactLabels($ids);
+		}
+		$value = function(string $field, $value) use ($service, $lifecycles, $contacts): string {
+			if($field === 'supplier') return $value === null ? $this->view->translate('ITEMS_NONE') : ($contacts[(int)$value] ?? $this->view->translate('ITEMS_SUPPLIER_GONE'));
 			if(in_array($field, ['purchaseenabled', 'salesenabled'], true)) return $this->view->translate($value === 0 ? 'ITEMS_TRADE_BLOCKED' : 'ITEMS_TRADE_ALLOWED');
 			if($value === null) return $this->view->translate('ITEMS_NONE');
 			if($field === 'lifecycle') return $this->view->translate($lifecycles[$value] ?? (string)$value);
@@ -864,7 +874,8 @@ class Items_ItemController extends DEEC_Controller_Action
 		}
 		$variants = array_sum(array_map('count', $plan['variants']));
 		return ['token' => $preview['token'], 'changed' => count($plan['changes']), 'unchanged' => count($plan['unchanged']), 'skipped' => count($plan['skipped']), 'variants' => $variants,
-			'rows' => $rows, 'skippedRows' => $skipped, 'summary' => sprintf($this->view->translate('ITEMS_BULK_SUMMARY'), count($plan['changes']), $variants, count($plan['unchanged']), count($plan['skipped']))];
+			'rows' => $rows, 'skippedRows' => $skipped, 'summary' => sprintf($this->view->translate('ITEMS_BULK_SUMMARY'), count($plan['changes']), $variants, count($plan['unchanged']), count($plan['skipped']))
+			. ($plan['created'] ? ' ' . sprintf($this->view->translate('ITEMS_BULK_SUPPLIER_NEW'), count($plan['created'])) : '')];
 	}
 
 	public function getProductCategoryIndex($type) {

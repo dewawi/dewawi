@@ -1,7 +1,7 @@
 <?php
 
 // Run with: python3 tests/items/item-bulk-edit-db.py (isolated MariaDB only).
-// Items_Service_BulkEdit: preview and apply of bulk changes of status, end-of-sale date, brand and series.
+// Items_Service_BulkEdit: preview and apply of bulk changes of status, end-of-sale date, brand, series, approvals and the usual supplier.
 if(PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 if(!isset($argv[1]) || !str_starts_with($argv[1], '/tmp/dewawi-item-bulk-edit-db-')) {
 	echo "SKIP: start the isolated database with python3 tests/items/item-bulk-edit-db.py\n";
@@ -50,7 +50,7 @@ $bootstrap = null;
 $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '',
 	'dbname' => 'dewawi_item_bulk_edit_test', 'charset' => 'utf8mb4']);
 $schema = file_get_contents($root . '/install/config/structure.sql');
-foreach(['item', 'itemstock', 'category', 'tag', 'tagentity', 'permission', 'brand', 'itemlifecyclelog', 'itemalias'] as $table) {
+foreach(['item', 'itemstock', 'category', 'tag', 'tagentity', 'permission', 'brand', 'itemlifecyclelog', 'itemalias', 'client', 'contact', 'itemsupplier'] as $table) {
 	if(!preg_match('/CREATE TABLE IF NOT EXISTS `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)
 		&& !preg_match('/CREATE TABLE `' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
 	$adapter->query($match[0]);
@@ -59,6 +59,7 @@ Zend_Db_Table::setDefaultAdapter($adapter);
 Zend_Session::$_unitTestEnabled = true;
 // The front controller registers the action helpers; the service uses the editor lock rule of the Access helper.
 Zend_Controller_Action_HelperBroker::addPath($root . '/application/controllers/helpers', 'Application_Controller_Action_Helper_');
+foreach([7, 8] as $tenant) $adapter->insert('client', ['id' => $tenant, 'parentid' => 0]);
 Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
 Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
 
@@ -131,7 +132,7 @@ checkBulk(refused(fn() => $bulk->apply(''), DomainException::class, 'ITEMS_BULK_
 checkBulk(refused(fn() => $bulk->apply(str_repeat('0', 64)), DomainException::class, 'ITEMS_BULK_EXPIRED'), 'A wrong token');
 checkBulk($state() === $before, 'A refused token wrote data');
 $result = $bulk->apply($preview['token']);
-checkBulk($result === ['changed' => 3, 'variants' => 2, 'skipped' => 1], 'Apply result ' . json_encode($result));
+checkBulk($result === ['changed' => 3, 'variants' => 2, 'skipped' => 1, 'created' => 0], 'Apply result ' . json_encode($result));
 $after = array_column($state(), null, 'id');
 checkBulk($after[1]['lifecycle'] === 'discontinued' && $after[1]['discontinuedate'] === '2027-03-01' && (int)$after[1]['brandid'] === 50 && (int)$after[1]['modifiedby'] === 42, 'Main item written');
 checkBulk($after[2]['lifecycle'] === 'discontinued' && (int)$after[2]['brandid'] === 50, 'Second item written');
@@ -225,6 +226,46 @@ $preview = $bulk->preview(['ids' => [1, 8]], ['salesenabled' => 'allow', 'purcha
 checkBulk($preview['plan']['changes'] === [1 => ['purchaseenabled' => [null, 0], 'salesenabled' => [0, null]], 8 => ['purchaseenabled' => [null, 0]]], 'Allowing again, a variant alone ' . json_encode($preview['plan']['changes']));
 $bulk->apply($preview['token']);
 checkBulk(array_column($trade(), null, 'id')[1] === ['id' => '1', 'purchaseenabled' => '0', 'salesenabled' => null] && array_column($trade(), null, 'id')[8]['purchaseenabled'] === '0', 'Allowed again ' . json_encode($trade()));
+
+// The usual supplier: a contact of the tenant becomes the usual supplier of each item; an item without it as supplier gets
+// a row without price or order number, an existing row only the mark. Rows, prices and the items themselves stay; foreign,
+// removed or unknown contacts and users without purchase price edit and contact view rights are refused.
+foreach([11 => [7, 0], 12 => [7, 0], 13 => [7, 1], 16 => [8, 0]] as $id => [$client, $deleted]) $adapter->insert('contact', ['id' => $id, 'contactid' => 1000 + $id, 'name1' => 'Lieferant ' . $id, 'catid' => 0, 'clientid' => $client, 'deleted' => $deleted]);
+$adapter->insert('itemsupplier', ['itemid' => 1, 'contactid' => 12, 'suppliersku' => 'A-1', 'isdefault' => 1, 'cost' => 5, 'currency' => 'EUR', 'clientid' => 7, 'deleted' => 0, 'created' => '2026-12-01 08:00:00']);
+$adapter->insert('itemsupplier', ['itemid' => 2, 'contactid' => 11, 'suppliersku' => 'B-2', 'isdefault' => 0, 'cost' => 3, 'currency' => 'EUR', 'deliverydays' => 4, 'clientid' => 7, 'deleted' => 0, 'created' => '2026-12-01 08:00:00']);
+$suppliers = static fn(): array => $adapter->fetchAll('SELECT itemid, contactid, suppliersku, isdefault, cost, currency, minorderqty, deliverydays, validfrom, validuntil, notes, clientid, deleted FROM itemsupplier ORDER BY id');
+$supplierRows = $suppliers();
+$permit = static fn(array $items, array $contacts) => $adapter->update('permission', ['items' => json_encode($items), 'contacts' => json_encode($contacts)], 'userid = 42');
+$permit(['item' => ['view', 'edit'], 'purchaseprice' => ['view']], ['contact' => ['view']]);
+checkBulk(refused(fn() => $bulk->preview(['ids' => [1]], ['supplier' => '11']), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'A usual supplier without the purchase price edit right');
+$permit(['item' => ['view', 'edit'], 'purchaseprice' => ['view', 'edit']], []);
+checkBulk(refused(fn() => $bulk->preview(['ids' => [1]], ['supplier' => '11']), InvalidArgumentException::class, 'MESSAGES_ACCESS_DENIED'), 'A usual supplier without the contact view right');
+$permit(['item' => ['view', 'edit'], 'purchaseprice' => ['view', 'edit']], ['contact' => ['view']]);
+foreach(['16', '13', '99', '0', 'x', ' 11x', ['11']] as $value) checkBulk(refused(fn() => $bulk->preview(['ids' => [1]], ['supplier' => $value]), InvalidArgumentException::class, 'ITEMS_BULK_INVALID'), 'Supplier value ' . json_encode($value));
+checkBulk($suppliers() === $supplierRows, 'A refused supplier wrote supplier rows');
+$items = static fn(): array => $adapter->fetchAll('SELECT * FROM item ORDER BY id');
+$itemsBefore = $items();
+$preview = $bulk->preview(['ids' => [1, 2, 4, 6]], ['supplier' => ' 11 ']);
+checkBulk($preview['plan']['changes'] === [1 => ['supplier' => [12, 11]], 2 => ['supplier' => [null, 11]], 4 => ['supplier' => [null, 11]]] && $preview['plan']['created'] === [1, 4] && $preview['plan']['variants'] === [], 'Supplier plan ' . json_encode($preview['plan']));
+checkBulk($suppliers() === $supplierRows, 'The supplier preview wrote data');
+// A supplier row added after the preview changes the plan: nothing is written.
+$adapter->insert('itemsupplier', ['itemid' => 4, 'contactid' => 11, 'isdefault' => 0, 'clientid' => 7, 'deleted' => 0, 'created' => '2026-12-01 08:00:00']);
+checkBulk(refused(fn() => $bulk->apply($preview['token']), DomainException::class, 'ITEMS_BULK_CHANGED'), 'A supplier row added after the preview');
+$adapter->delete('itemsupplier', 'itemid = 4');
+checkBulk($suppliers() === $supplierRows, 'A changed supplier plan wrote data');
+$preview = $bulk->preview(['ids' => [1, 2, 4, 6]], ['supplier' => '11']);
+$result = $bulk->apply($preview['token']);
+$after = $suppliers();
+$new = ['contactid' => '11', 'suppliersku' => null, 'isdefault' => '1', 'cost' => null, 'currency' => null, 'minorderqty' => null, 'deliverydays' => null, 'validfrom' => null, 'validuntil' => null, 'notes' => null, 'clientid' => '7', 'deleted' => '0'];
+checkBulk($result['changed'] === 3 && $result['created'] === 2 && count($after) === 4
+	&& $after[0] === array_replace($supplierRows[0], ['isdefault' => '0']) && $after[1] === array_replace($supplierRows[1], ['isdefault' => '1'])
+	&& $after[2] === ['itemid' => '1'] + $new && $after[3] === ['itemid' => '4'] + $new, 'Setting the usual supplier ' . json_encode([$result, $after]));
+checkBulk($items() === $itemsBefore && $stock() === $stockBefore, 'Setting the usual supplier changed items or stock');
+$preview = $bulk->preview(['ids' => [1, 2, 4]], ['supplier' => '11']);
+checkBulk($preview['plan']['changes'] === [] && $preview['plan']['created'] === [] && $preview['plan']['unchanged'] === [1, 2, 4], 'The usual supplier already set is no change');
+$preview = $bulk->preview(['ids' => [1]], ['supplier' => '12', 'salesenabled' => '0']);
+$result = $bulk->apply($preview['token']);
+checkBulk($result['created'] === 0 && array_column($suppliers(), 'isdefault') === ['1', '1', '0', '1'] && count($suppliers()) === 4 && $adapter->fetchOne('SELECT salesenabled FROM item WHERE id = 1') === '0', 'Supplier with another field ' . json_encode($suppliers()));
 
 // Status changes and every other bulk change never book stock.
 checkBulk($stock() === $stockBefore, 'A bulk change changed stock');
