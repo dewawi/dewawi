@@ -31,7 +31,7 @@ if (isset($this->checks)) {
 				<label><input type="radio" name="bulk-scope" value="filter"> <?php echo $this->escape($this->translate('ITEMS_BULK_SCOPE_FILTER')); ?></label>
 			</fieldset>
 			<div class="dw-item-bulk-dialog__fields">
-				<?php foreach (['bulk-lifecycle', 'bulk-discontinue', 'bulk-discontinuedate', 'bulk-archivepublic', 'bulk-brandid', 'bulk-seriesid'] as $name) echo $this->toolbar->renderElement($name); ?>
+				<?php foreach (['bulk-lifecycle', 'bulk-discontinue', 'bulk-discontinuedate', 'bulk-archivepublic', 'bulk-brandid', 'bulk-seriesid', 'bulk-purchaseenabled', 'bulk-salesenabled'] as $name) echo $this->toolbar->renderElement($name); ?>
 			</div>
 			<p class="dw-item-bulk-dialog__hint"><?php echo $this->escape($this->translate('ITEMS_BULK_HINT')); ?></p>
 			<div class="dw-item-bulk-dialog__preview" data-item-bulk-preview hidden>

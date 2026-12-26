@@ -791,6 +791,14 @@ try:
     verify(bulk_state() == "\n".join(f"{i}\tphasing_out\t2027-06-30\t{brand}\t-" for i in [first, second, variant]), "Bulk apply stored: " + bulk_state())
     verify(sql(f"SELECT COUNT(*) FROM itemlifecyclelog WHERE itemid IN ({first}, {second}, {variant}) AND source = 'bulk' AND previous = 'active' AND lifecycle = 'phasing_out'") == "3", "Bulk status changes are not logged")
     verify(bulk({"step": "apply", "token": preview["token"]})["ok"] is False, "A bulk preview applies twice")
+    # Purchase and sales approval in bulk: allowed or blocked per item, shown in words; nothing else changes.
+    verify(re.search(r'name="bulk-salesenabled".*?<option value="allow"[^>]*>Erlaubt</option>.*?<option value="0"[^>]*>Gesperrt</option>', dialog, re.S) and 'name="bulk-purchaseenabled"' in dialog, "The bulk edit lacks the approvals")
+    preview = bulk({"step": "preview", "scope": "ids", "ids[0]": str(first), "ids[1]": str(variant), "changes[salesenabled]": "0"})
+    verify(preview["ok"] and preview["changed"] == 2 and preview["variants"] == 0 and all({"field": "Verkaufsfreigabe", "old": "Erlaubt", "new": "Gesperrt"} in row["changes"] for row in preview["rows"]), f"Bulk approval preview: {preview}")
+    state_before = bulk_state()
+    verify(bulk({"step": "apply", "token": preview["token"]})["ok"] and sql(f"SELECT IFNULL(salesenabled, '-') FROM item WHERE id IN ({first}, {second}, {variant}) ORDER BY id") == "0\n-\n0" and bulk_state() == state_before, "Bulk approval stored: " + sql(f"SELECT id, salesenabled FROM item WHERE id IN ({first}, {second}, {variant})"))
+    preview = bulk({"step": "preview", "scope": "ids", "ids[0]": str(first), "ids[1]": str(variant), "changes[salesenabled]": "allow"})
+    verify(bulk({"step": "apply", "token": preview["token"]})["ok"] and sql(f"SELECT COUNT(*) FROM item WHERE id IN ({first}, {variant}) AND salesenabled IS NULL") == "2", "Allowing again in bulk")
     # A change after the preview refuses the plan with 409; nothing is written.
     preview = bulk({"step": "preview", "scope": "filter", "filter[keyword]": "BULK-", "filter[lifecycle]": "all", "changes[seriesid]": str(series)})
     verify(preview["ok"] and preview["changed"] == 2 and preview["skipped"] == 1, f"Bulk preview of all filter matches: {preview}")
@@ -1234,7 +1242,7 @@ try:
                 return {selected: d.querySelector('[name=bulk-scope][value=ids]').checked, label: d.querySelector('[data-item-bulk-selected]').textContent,
                     date: d.querySelector('[name=bulk-discontinuedate]').closest('.dw-field').offsetParent === null};""")
             verify(opened["selected"] and opened["label"] == "Ausgewählte Artikel (1)" and opened["date"], f"Bulk dialog at {width}px: {opened}")
-            driver.execute("var d = document.querySelector('#itemBulkEdit'); var f = d.querySelector('[name=bulk-lifecycle]'); f.value = arguments[0]; f.dispatchEvent(new Event('change', {bubbles: true})); d.querySelector('[name=bulk-archivepublic]').value = arguments[1]; d.querySelector('[data-item-bulk-preview-button]').click();", ["active" if width == 1280 else "archived", "1" if width == 1280 else ""])
+            driver.execute("var d = document.querySelector('#itemBulkEdit'); var f = d.querySelector('[name=bulk-lifecycle]'); f.value = arguments[0]; f.dispatchEvent(new Event('change', {bubbles: true})); d.querySelector('[name=bulk-archivepublic]').value = arguments[1]; d.querySelector('[name=bulk-purchaseenabled]').value = arguments[2]; d.querySelector('[data-item-bulk-preview-button]').click();", ["active" if width == 1280 else "archived", "1" if width == 1280 else "", "" if width == 1280 else "0"])
             driver.wait("return document.querySelector('[data-item-bulk-changes]').offsetParent !== null", 10)
             shown = driver.execute("""var d = document.querySelector('#itemBulkEdit'), r = d.getBoundingClientRect();
                 return {rows: d.querySelectorAll('[data-item-bulk-changes] tbody tr').length, text: d.querySelector('[data-item-bulk-changes]').innerText, apply: d.querySelector('[data-item-bulk-apply]').offsetParent !== null,
@@ -1245,7 +1253,7 @@ try:
                 shots.mkdir(parents=True, exist_ok=True)
                 (shots / f"bulk-edit-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
             verify(shown["rows"] == 1 and ("Produktstatus: Auslaufend → Aktiv" if width == 1280 else "Produktstatus: Aktiv → Archiviert") in shown["text"]
-                and (("Archivseite im Shop veröffentlichen: nicht veröffentlichen → veröffentlichen" in shown["text"]) == (width == 1280)) and shown["apply"] and shown["inside"] and shown["overflow"] <= 1 and shown["page"] <= 1
+                and (("Archivseite im Shop veröffentlichen: nicht veröffentlichen → veröffentlichen" in shown["text"]) == (width == 1280)) and (("Einkaufsfreigabe: Erlaubt → Gesperrt" in shown["text"]) == (width == 390)) and shown["apply"] and shown["inside"] and shown["overflow"] <= 1 and shown["page"] <= 1
                 and not shown["errors"] and shown["labelled"] and not shown["raw"], f"Bulk preview at {width}px: {shown}")
             if width == 1280:
                 driver.execute("document.querySelector('[data-item-bulk-apply]').click();")

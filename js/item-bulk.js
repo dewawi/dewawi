@@ -8,7 +8,7 @@
 		var dialog = function () { return $('#itemBulkEdit'); };
 
 		var token = '';
-		var fields = {lifecycle: 'bulk-lifecycle', archivepublic: 'bulk-archivepublic', brandid: 'bulk-brandid', seriesid: 'bulk-seriesid'};
+		var fields = {lifecycle: 'bulk-lifecycle', archivepublic: 'bulk-archivepublic', brandid: 'bulk-brandid', seriesid: 'bulk-seriesid', purchaseenabled: 'bulk-purchaseenabled', salesenabled: 'bulk-salesenabled'};
 
 		function field(name) { return dialog().find('[name="' + name + '"]'); }
 

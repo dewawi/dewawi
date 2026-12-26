@@ -271,6 +271,8 @@
 	'ITEMS_BULK_INVALID' => 'Die Angaben sind ungültig. Bitte Auswahl und Felder prüfen.',
 	'ITEMS_BULK_NOTHING' => 'Bitte mindestens ein Feld zum Ändern wählen.',
 	'ITEMS_BULK_DATE_INVALID' => 'Bitte ein gültiges Auslaufdatum eingeben (TT.MM.JJJJ).',
+	'ITEMS_BULK_PURCHASE_ENABLED' => 'Einkaufsfreigabe',
+	'ITEMS_BULK_SALES_ENABLED' => 'Verkaufsfreigabe',
 	'ITEMS_RELATIONS' => 'Beziehungen',
 	'ITEMS_RELATION_INFO' => 'Nachfolger, Ersatz, Alternativen, Zubehör, Ersatzteile, kompatible und ähnliche Artikel. Nachfolger, Ersatz und Kompatibilität gelten erst nach Bestätigung. Nur eine bestätigte Kompatibilität sagt etwas über die technische Eignung aus, „ähnlich“ nie.',
 	'ITEMS_RELATION_FOLLOWS_ON' => 'Nachfolger von:',

@@ -256,6 +256,9 @@ class Items_Form_Toolbar extends DEEC_Form
 				$this->addElement(['name' => 'bulk-archivepublic', 'type' => 'select', 'label' => 'ITEMS_ARCHIVE_PUBLIC', 'default' => '', 'options' => $keep + ['1' => 'ITEMS_BULK_ARCHIVE_ON', '0' => 'ITEMS_BULK_ARCHIVE_OFF'], 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
 				$this->addElement(['name' => 'bulk-brandid', 'type' => 'select', 'label' => 'ITEMS_BRAND', 'default' => '', 'options' => $keep + ['0' => 'ITEMS_NONE'], 'source' => 'brand', 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
 				$this->addElement(['name' => 'bulk-seriesid', 'type' => 'select', 'label' => 'ITEMS_SERIES', 'default' => '', 'options' => $keep + ['0' => 'ITEMS_NONE'], 'source' => 'category:series', 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
+				foreach(['purchaseenabled' => 'ITEMS_BULK_PURCHASE_ENABLED', 'salesenabled' => 'ITEMS_BULK_SALES_ENABLED'] as $name => $label) {
+					$this->addElement(['name' => 'bulk-'.$name, 'type' => 'select', 'label' => $label, 'default' => '', 'options' => $keep + ['allow' => 'ITEMS_TRADE_ALLOWED', '0' => 'ITEMS_TRADE_BLOCKED'], 'toolbar' => 'bulk-dialog', 'format' => ['type' => 'string']]);
+				}
 				// Product data export of the selection or of all matches; profile and format are chosen in its dialog.
 				$this->addElement([
 					'name' => 'productexport',

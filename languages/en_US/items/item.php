@@ -273,6 +273,8 @@
 	'ITEMS_BULK_INVALID' => 'The input is invalid. Please check the selection and fields.',
 	'ITEMS_BULK_NOTHING' => 'Please choose at least one field to change.',
 	'ITEMS_BULK_DATE_INVALID' => 'Please enter a valid end-of-sale date (DD.MM.YYYY).',
+	'ITEMS_BULK_PURCHASE_ENABLED' => 'Purchase approval',
+	'ITEMS_BULK_SALES_ENABLED' => 'Sales approval',
 	'ITEMS_RELATIONS' => 'Relations',
 	'ITEMS_RELATION_INFO' => 'Successors, replacements, alternatives, accessories, spare parts, compatible and similar items. Successors, replacements and compatibility apply only once confirmed. Only a confirmed compatibility says anything about technical suitability, “similar” never does.',
 	'ITEMS_RELATION_FOLLOWS_ON' => 'Successor of:',

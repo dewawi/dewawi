@@ -292,6 +292,8 @@ ersten Migration eröffnet.
   einer Gruppe mit Bearbeitungsrecht und Sperre des Artikels; ein vergebener Schlüssel bleibt fest, eine Zahl wird
   erst bei eindeutiger Schreibweise übernommen, und je Ausgabe ist ablesbar, ob und warum ein Merkmal erscheint.
   Die Oberfläche dazu folgt. <!-- intern -->
+- Artikel › Sammelbearbeitung: Einkaufs- und Verkaufsfreigabe lassen sich für die Auswahl oder alle Treffer auf einmal
+  erlauben oder sperren, mit Vorschau wie die übrigen Felder. Varianten behalten ihre eigene Freigabe.
 
 ### Fehlerbehebungen
 

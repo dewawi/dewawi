@@ -209,6 +209,23 @@ $preview = $bulk->preview(['ids' => [2]], ['archivepublic' => '0']);
 $bulk->apply($preview['token']);
 checkBulk($archive() === [1 => 1, 2 => 0, 4 => 1], 'Withdrawing the archive page ' . json_encode($archive()));
 
+// Purchase and sales approval: blocked is 0, allowed NULL as on the item page (a stored 1 is already allowed); each item and
+// variant keeps its own approval, a main item passes nothing to its variants, and only 'allow' and '0' are accepted.
+foreach(['1', 'yes', '', ' 0x'] as $value) if($value !== '') checkBulk(refused(fn() => $bulk->preview(['ids' => [1]], ['salesenabled' => $value]), InvalidArgumentException::class, 'ITEMS_BULK_INVALID'), 'Approval value ' . json_encode($value));
+$trade = static fn(): array => $adapter->fetchAll('SELECT id, purchaseenabled, salesenabled FROM item WHERE id IN (1, 2, 4, 8) ORDER BY id');
+$adapter->update('item', ['purchaseenabled' => 1], 'id = 2');
+$before = $state();
+$logged = count($log());
+$preview = $bulk->preview(['ids' => [1, 2, 4]], ['salesenabled' => '0', 'purchaseenabled' => 'allow']);
+checkBulk($preview['plan']['changes'] === [1 => ['salesenabled' => [null, 0]], 2 => ['salesenabled' => [null, 0]], 4 => ['salesenabled' => [null, 0]]] && $preview['plan']['variants'] === [], 'Approval plan ' . json_encode($preview['plan']));
+$bulk->apply($preview['token']);
+checkBulk($trade() === [['id' => '1', 'purchaseenabled' => null, 'salesenabled' => '0'], ['id' => '2', 'purchaseenabled' => '1', 'salesenabled' => '0'], ['id' => '4', 'purchaseenabled' => null, 'salesenabled' => '0'], ['id' => '8', 'purchaseenabled' => null, 'salesenabled' => null]]
+	&& array_map(static fn(array $row): array => array_diff_key($row, ['modifiedby' => 0]), $state()) == array_map(static fn(array $row): array => array_diff_key($row, ['modifiedby' => 0]), $before) && count($log()) === $logged, 'Blocking for sale ' . json_encode($trade()));
+$preview = $bulk->preview(['ids' => [1, 8]], ['salesenabled' => 'allow', 'purchaseenabled' => '0']);
+checkBulk($preview['plan']['changes'] === [1 => ['purchaseenabled' => [null, 0], 'salesenabled' => [0, null]], 8 => ['purchaseenabled' => [null, 0]]], 'Allowing again, a variant alone ' . json_encode($preview['plan']['changes']));
+$bulk->apply($preview['token']);
+checkBulk(array_column($trade(), null, 'id')[1] === ['id' => '1', 'purchaseenabled' => '0', 'salesenabled' => null] && array_column($trade(), null, 'id')[8]['purchaseenabled'] === '0', 'Allowed again ' . json_encode($trade()));
+
 // Status changes and every other bulk change never book stock.
 checkBulk($stock() === $stockBefore, 'A bulk change changed stock');
 
