@@ -64,6 +64,15 @@ function exportArchive(string $path): array
 	}
 	return [$sheets, json_decode($result['manifest.json'] ?? 'null', true), array_keys($result)];
 }
+// Every entry of a workbook or CSV archive, by name.
+function exportArchiveTexts(string $path): array
+{
+	$zip = new ZipArchive();
+	checkImport($zip->open($path, ZipArchive::RDONLY) === true, 'Export file does not open');
+	for($texts = [], $i = 0; $i < $zip->numFiles; $i++) $texts[$zip->getNameIndex($i)] = $zip->getFromIndex($i);
+	$zip->close();
+	return $texts;
+}
 // The objects of a JSON Lines file: UTF-8 without BOM, one per line, every line ended by a line break.
 function exportLines(string $path): array
 {
@@ -733,7 +742,7 @@ $adapter->delete('itematrcondition', ['id = ?' => $p3Condition]);
 // written; no file of the AI or technical profile, in any format, holds one.
 $leakItems = $adapter->fetchPairs("SELECT sku, id FROM item WHERE clientid = ? AND sku IN ('DEMO-1000', 'DEMO-1001')", [$tenant]);
 $leakItem = (int)$leakItems['DEMO-1000'];
-$leakBefore = $adapter->fetchRow('SELECT notes, info, cost, margin, producerid FROM item WHERE id = ?', [$leakItem]);
+$leakBefore = $adapter->fetchRow('SELECT notes, info, cost, margin, producerid, techgroupid FROM item WHERE id = ?', [$leakItem]);
 $ownClient = !$adapter->fetchOne('SELECT id FROM client WHERE id = ?', [$tenant]);
 if($ownClient) $adapter->insert('client', ['id' => $tenant]);
 $leakContacts = [];
@@ -775,7 +784,14 @@ $leakCondition = (int)$adapter->lastInsertId();
 $adapter->insert('technicaldataset', ['clientid' => $tenant, 'dataset_key' => 'LEAKDATASET', 'revision' => 1, 'dataset_type' => 'compressor', 'schema_version' => 1, 'source_json' => '{}', 'payload_json' => '{}', 'payload_sha256' => str_repeat('a', 64), 'status' => 'approved', 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
 $leakDataset = (int)$adapter->lastInsertId();
 $adapter->update('itematr', ['conditionid' => $leakCondition, 'sourcedatasetid' => $leakDataset, 'origin' => 'document', 'reviewed' => '2031-03-04 05:06:00', 'reviewhash' => str_repeat('0', 64)], ['id = ?' => end($leakAttributes)]);
-$markers = ['LEAKDATASET', '2031-03-04 05:06', 'LEAKMETATITLE', 'LEAKMETADESCRIPTION', 'LEAKNOTES', 'LEAKINFO', 'LEAKPRODUCER', 'LEAKSUPPLIER', 'LEAKSUPPLIERSKU', 'LEAKSUPPLIERNOTES', 'LEAKTERMSNOTES', 'LEAKRELATIONNOTE', 'LEAKATTRLEVEL', 'LEAKATTRSET', 'LEAKATTRTITLE', 'LEAKATTRKEY', 'LEAKATTRDOCS', '4711.1234', '4712.1234', '4713.1234', '4714.1234', '4715.1234', '4716.1234'];
+// The technical group of an item and the attribute templates of the group reach the full profile only.
+$adapter->insert('category', ['parentid' => 0, 'shopid' => 0, 'type' => 'technical', 'title' => 'LEAKGROUP', 'clientid' => $tenant]);
+$leakGroup = (int)$adapter->lastInsertId();
+$adapter->update('item', ['techgroupid' => $leakGroup], ['id = ?' => $leakItem]);
+$adapter->insert('itematrtemplate', ['clientid' => $tenant, 'categoryid' => $leakGroup, 'title' => 'LEAKGROUP', 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+$leakTemplate = (int)$adapter->lastInsertId();
+$adapter->insert('itematrtemplateline', ['clientid' => $tenant, 'templateid' => $leakTemplate, 'attrkey' => 'leakkey', 'settitle' => 'LEAKTEMPLATESET', 'title' => 'LEAKTEMPLATELINE', 'datatype' => 'enum', 'allowed_json' => '{"leakcode":"LEAKCHOICE"}', 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+$markers = ['LEAKGROUP', 'LEAKTEMPLATESET', 'LEAKTEMPLATELINE', 'LEAKCHOICE', 'LEAKDATASET', '2031-03-04 05:06', 'LEAKMETATITLE', 'LEAKMETADESCRIPTION', 'LEAKNOTES', 'LEAKINFO', 'LEAKPRODUCER', 'LEAKSUPPLIER', 'LEAKSUPPLIERSKU', 'LEAKSUPPLIERNOTES', 'LEAKTERMSNOTES', 'LEAKRELATIONNOTE', 'LEAKATTRLEVEL', 'LEAKATTRSET', 'LEAKATTRTITLE', 'LEAKATTRKEY', 'LEAKATTRDOCS', '4711.1234', '4712.1234', '4713.1234', '4714.1234', '4715.1234', '4716.1234'];
 // Every text of a file: the entries of a workbook or CSV archive, or the JSON Lines as they are.
 $leakText = static function(string $path): string {
 	if(str_ends_with($path, '.jsonl')) return file_get_contents($path);
@@ -810,11 +826,112 @@ $adapter->delete('pricelist', ['id = ?' => 90]);
 $adapter->delete('supplierterms', ['clientid = ?' => $tenant]);
 $adapter->delete('itemsupplier', ['clientid = ?' => $tenant]);
 $adapter->update('item', $leakBefore, ['id = ?' => $leakItem]);
+$adapter->delete('itematrtemplateline', ['templateid = ?' => $leakTemplate]);
+$adapter->delete('itematrtemplate', ['id = ?' => $leakTemplate]);
+$adapter->delete('category', ['id = ?' => $leakGroup]);
 $adapter->delete('contact', ['id IN (?)' => array_values($leakContacts)]);
 $adapter->delete('itemtext', ['itemid IN (?)' => [$leakItem, $leakForeign]]);
 $adapter->delete('shop', ['id = ?' => $leakShop]);
 if(isset($leakLanguage)) $adapter->delete('language', ['id = ?' => $leakLanguage]);
 if($ownClient) $adapter->delete('client', ['id = ?' => $tenant]);
+
+// PD-02 P4: the technical group of an item leaves the full profile as the path of a live technical group of the tenant,
+// never as its ID; a removed, retyped or ambiguous group leaves the cell empty. The read-only sheet „Merkmalsvorlagen"
+// (templates.csv, named under "readonly" in the manifest) lists the template lines of the exported items' groups once,
+// in template and line order, with the stored codes and labels of a choice; JSON Lines and other profiles have none.
+// Re-imported, the own workbook and archive change nothing.
+$groupSkus = $adapter->fetchPairs("SELECT sku, id FROM item WHERE clientid = ? AND sku IN ('DEMO-1000', 'DEMO-1001', '000123', '000123-V')", [$tenant]);
+$groupIds = [];
+foreach([['root', 0, 'technical', 'TG Kälte', 0], ['group', 'root', 'technical', 'TG Verdichter', 0], ['gone', 0, 'technical', 'TG Alt', 1], ['twice', 0, 'technical', 'TG Doppelt', 0], ['twin', 0, 'technical', 'TG Doppelt', 0], ['other', 'root', 'technical', 'TG Pumpe', 0]] as [$name, $parent, $type, $title, $deleted]) {
+	$adapter->insert('category', ['parentid' => $parent === 0 ? 0 : $groupIds[$parent], 'shopid' => 0, 'type' => $type, 'title' => $title, 'clientid' => $tenant, 'deleted' => $deleted]);
+	$groupIds[$name] = (int)$adapter->lastInsertId();
+}
+foreach(['DEMO-1000' => 'group', 'DEMO-1001' => 'twice', '000123' => 'other', '000123-V' => 'gone'] as $sku => $name) $adapter->update('item', ['techgroupid' => $groupIds[$name]], ['id = ?' => (int)$groupSkus[$sku]]);
+$templateIds = [];
+foreach(['group' => 2, 'root' => 0, 'twice' => 0, 'gone' => 0, 'other' => 1] as $name => $ordering) {
+	$adapter->insert('itematrtemplate', ['clientid' => $tenant, 'categoryid' => $groupIds[$name], 'title' => 'Vorlage '.$name, 'ordering' => $ordering, 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+	$templateIds[$name] = (int)$adapter->lastInsertId();
+}
+foreach([['group', 'refrigerant', 'Technik', 'Kältemittel', 'enum', '{"r290":"R290","r744":"CO2"}', null, 'public', 0, 1, 1, null, 2, 0], ['group', 'power', 'Technik', 'Leistung', 'number', null, 'kW', 'internal', 1, 0, 0, 'rating_point_air_water', 1, 0],
+	['group', 'removed', 'Technik', 'Entfernt', 'text', null, null, 'internal', 0, 0, 0, null, 0, 1], ['group', 'note', 'Allgemein', 'Hinweis', 'text', '{"x":"Y"}', null, 'documents', 0, 0, 0, null, 3, 0],
+	['root', 'rootkey', 'Technik', 'Wurzel', 'text', null, null, 'internal', 0, 0, 0, null, 0, 0], ['twice', 'twicekey', 'Technik', 'Doppelt', 'text', null, null, 'internal', 0, 0, 0, null, 0, 0],
+	['gone', 'gonekey', 'Technik', 'Alt', 'text', null, null, 'internal', 0, 0, 0, null, 0, 0], ['other', 'otherkey', 'Technik', 'Pumpe', 'boolean', null, null, 'public', 0, 0, 0, null, 0, 0]] as [$name, $key, $set, $title, $type, $allowed, $unit, $level, $multi, $filter, $compare, $kind, $ordering, $deleted]) {
+	$adapter->insert('itematrtemplateline', ['clientid' => $tenant, 'templateid' => $templateIds[$name], 'attrkey' => $key, 'settitle' => $set, 'title' => $title, 'datatype' => $type, 'allowed_json' => $allowed, 'unitcode' => $unit, 'visibility' => $level,
+		'multivalue' => $multi, 'filterable' => $filter, 'comparable' => $compare, 'conditionkind' => $kind, 'ordering' => $ordering, 'deleted' => $deleted, 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+}
+// Another tenant's template of a group with the same title stays out.
+$adapter->insert('category', ['parentid' => 0, 'shopid' => 0, 'type' => 'technical', 'title' => 'TG Verdichter', 'clientid' => $excelTenant]);
+$foreignGroup = (int)$adapter->lastInsertId();
+$adapter->insert('itematrtemplate', ['clientid' => $excelTenant, 'categoryid' => $foreignGroup, 'title' => 'Fremd', 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+$foreignTemplate = (int)$adapter->lastInsertId();
+$adapter->insert('itematrtemplateline', ['clientid' => $excelTenant, 'templateid' => $foreignTemplate, 'attrkey' => 'foreignkey', 'settitle' => 'Technik', 'title' => 'FREMDVORLAGE', 'datatype' => 'text', 'created' => '2026-12-26 10:00:00', 'createdby' => 11]);
+$templateRows = [
+	['technicalgroup' => 'TG Kälte > TG Pumpe', 'settitle' => 'Technik', 'title' => 'Pumpe', 'attrkey' => 'otherkey', 'datatype' => 'boolean', 'visibility' => 'public', 'multivalue' => '0', 'filterable' => '0', 'comparable' => '0'],
+	['technicalgroup' => 'TG Kälte > TG Verdichter', 'settitle' => 'Technik', 'title' => 'Leistung', 'attrkey' => 'power', 'datatype' => 'number', 'unitcode' => 'kW', 'visibility' => 'internal', 'multivalue' => '1', 'filterable' => '0', 'comparable' => '0', 'conditionkind' => 'rating_point_air_water'],
+	['technicalgroup' => 'TG Kälte > TG Verdichter', 'settitle' => 'Technik', 'title' => 'Kältemittel', 'attrkey' => 'refrigerant', 'datatype' => 'enum', 'choices' => '{"r290":"R290","r744":"CO2"}', 'visibility' => 'public', 'multivalue' => '0', 'filterable' => '1', 'comparable' => '1'],
+	['technicalgroup' => 'TG Kälte > TG Verdichter', 'settitle' => 'Allgemein', 'title' => 'Hinweis', 'attrkey' => 'note', 'datatype' => 'text', 'visibility' => 'documents', 'multivalue' => '0', 'filterable' => '0', 'comparable' => '0']];
+$sheetRows = static function(string $path): array {
+	$reader = new PhpOffice\PhpSpreadsheet\Reader\Xlsx();
+	$reader->setReadDataOnly(true);
+	$spreadsheet = $reader->load($path);
+	$sheet = $spreadsheet->getSheetByName(Items_Service_ProductArchive::READ_ONLY['templates']);
+	$rows = $sheet ? $sheet->toArray(null, false, false) : null;
+	$spreadsheet->disconnectWorksheets();
+	if($rows === null) return [null, null];
+	$columns = array_shift($rows);
+	return [$columns, array_map(static fn($row) => array_filter(array_combine($columns, array_map(static fn($value) => (string)$value, $row)), static fn($value) => $value !== ''), $rows)];
+};
+$groupColumn = static fn(array $rows): array => array_map(static fn($row) => $row['technicalgroup'] ?? '', array_column($rows, null, 'sku'));
+Zend_Registry::set('Client', ['id' => $tenant]);
+try {
+	[$plan, $path] = exportFile($tenant, 'full', 'xlsx');
+	$book = exportWorkbook($path);
+	[$columns, $rows] = $sheetRows($path);
+	$groups = $groupColumn($book['items']['rows']);
+	checkImport(array_keys($plan['sheets'])[count($plan['sheets']) - 1] === 'templates' && $plan['sheets']['templates'] === Items_Service_ProductProfiles::TEMPLATE_COLUMNS && $columns === Items_Service_ProductProfiles::TEMPLATE_COLUMNS && $rows === $templateRows, 'Full workbook templates wrong: '.json_encode([array_keys($plan['sheets']), $columns, $rows], JSON_UNESCAPED_UNICODE));
+	checkImport(in_array('technicalgroup', $book['items']['columns'], true) && !in_array('techgroupid', $book['items']['columns'], true) && $groups['DEMO-1000'] === 'TG Kälte > TG Verdichter' && $groups['000123-V'] === ''
+		&& $groups['DEMO-1001'] === '' && $groups['000123'] === 'TG Kälte > TG Pumpe', 'Full workbook technical groups wrong: '.json_encode($groups, JSON_UNESCAPED_UNICODE));
+	// A removed or retyped group leaves the cell empty and its template out.
+	$adapter->update('category', ['deleted' => 1], ['id = ?' => $groupIds['other']]);
+	$adapter->update('category', ['type' => 'item'], ['id = ?' => $groupIds['root']]);
+	[$plan, $path] = exportFile($tenant, 'full', 'csv');
+	[$archive, $manifest, $entries] = exportArchive($path);
+	checkImport(!isset($plan['sheets']['templates']) && !in_array('templates.csv', $entries, true) && !isset($manifest['readonly']) && !array_filter($groupColumn($archive['items']['rows'])), 'Removed or retyped groups exported: '.json_encode([$entries, $groupColumn($archive['items']['rows'])], JSON_UNESCAPED_UNICODE));
+	$adapter->update('category', ['type' => 'technical'], ['id = ?' => $groupIds['root']]);
+	[$plan, $path] = exportFile($tenant, 'full', 'csv');
+	[$archive, $manifest, $entries] = exportArchive($path);
+	checkImport($archive['templates']['columns'] === Items_Service_ProductProfiles::TEMPLATE_COLUMNS && $archive['templates']['rows'] === array_slice($templateRows, 1) && $groupColumn($archive['items']['rows'])['000123'] === ''
+		&& $manifest['readonly'] === ['templates'] && !isset($manifest['sheets']['templates']) && !isset($manifest['rows']['templates']) && array_keys($manifest['sheets']) === array_keys($manifest['rows']), 'CSV templates or manifest wrong: '.json_encode([$entries, $archive['templates'] ?? null, $manifest], JSON_UNESCAPED_UNICODE));
+	// The own archive and workbook import unchanged: the sheet is never read, the groups stay.
+	$state = roundtripState($tenant) + ['techgroupid' => $adapter->fetchPairs('SELECT id, techgroupid FROM item WHERE clientid = ? ORDER BY id', [$tenant])]; $writes = $adapter->writes;
+	$archiveBook = (new Items_Service_ProductArchive())->read($path, [Items_Service_WorkbookImport::class, 'known']);
+	$mapping = (new Items_Service_ExcelImport())->mapping($archiveBook);
+	$workbook = new Items_Service_WorkbookImport();
+	$preview = $workbook->process($archiveBook, $mapping);
+	$workbook->process($archiveBook, $mapping, $preview['fingerprint']);
+	$notices = array_column($archiveBook['warnings'], 'message');
+	checkImport($archiveBook['export'] === true && in_array('ITEMS_EXCEL_READ_ONLY', $notices, true) && $preview['summary']['changedItems'] === 0 && $preview['summary']['newItems'] === 0 && $adapter->writes === $writes
+		&& roundtripState($tenant) + ['techgroupid' => $adapter->fetchPairs('SELECT id, techgroupid FROM item WHERE clientid = ? ORDER BY id', [$tenant])] === $state, 'Own CSV archive with templates did not import unchanged: '.json_encode([$notices, $preview['summary']]));
+	$adapter->update('category', ['deleted' => 0], ['id = ?' => $groupIds['other']]);
+	[, $path] = exportFile($tenant, 'full', 'xlsx');
+	$state = roundtripState($tenant) + ['techgroupid' => $adapter->fetchPairs('SELECT id, techgroupid FROM item WHERE clientid = ? ORDER BY id', [$tenant])]; $writes = $adapter->writes;
+	$summary = exportImport($tenant, $path);
+	checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) + ['techgroupid' => $adapter->fetchPairs('SELECT id, techgroupid FROM item WHERE clientid = ? ORDER BY id', [$tenant])] === $state, 'Own workbook with templates did not import unchanged: '.json_encode($summary));
+	// JSON Lines carry the path in every item and no templates; the other profiles carry neither.
+	$lines = array_column(exportLines(exportFile($tenant, 'full', 'jsonl')[1]), null, 'sku');
+	checkImport($lines['DEMO-1000']['technicalgroup'] === 'TG Kälte > TG Verdichter' && $lines['DEMO-1001']['technicalgroup'] === null && !array_filter($lines, static fn($line) => isset($line['templates']) || array_key_exists('techgroupid', $line)), 'JSON Lines technical groups wrong');
+	foreach(array_diff(Items_Service_ProductProfiles::PROFILES, ['full']) as $profile) foreach(Items_Service_ProductExport::FORMATS as $format) {
+		[$plan, $path] = exportFile($tenant, $profile, $format);
+		$text = $format === 'jsonl' ? file_get_contents($path) : implode('', exportArchiveTexts($path));
+		checkImport(!isset($plan['sheets']['templates']) && !in_array('technicalgroup', $plan['sheets']['items'] ?? [], true) && !str_contains($text, 'TG Verdichter') && !str_contains($text, 'otherkey'), $profile.' '.$format.' export holds technical groups or templates');
+	}
+	checkImport(!str_contains(implode('', exportArchiveTexts(exportFile($tenant, 'full', 'xlsx')[1])), 'FREMDVORLAGE'), 'Full export holds another tenant\'s template');
+} finally { Zend_Registry::set('Client', ['id' => 7]); }
+$adapter->update('item', ['techgroupid' => null], ['clientid = ?' => $tenant]);
+$adapter->delete('itematrtemplateline', ['templateid IN (?)' => [...array_values($templateIds), $foreignTemplate]]);
+$adapter->delete('itematrtemplate', ['id IN (?)' => [...array_values($templateIds), $foreignTemplate]]);
+$adapter->delete('category', ['id IN (?)' => [$groupIds['group'], $groupIds['other'], $groupIds['gone'], $groupIds['twice'], $groupIds['twin'], $foreignGroup]]);
+$adapter->delete('category', ['id = ?' => $groupIds['root']]);
 
 // Scope: a category with its subcategories; another tenant's, another type's or an unknown category is refused.
 $parent = (int)$adapter->fetchOne("SELECT id FROM category WHERE clientid = ? AND title = 'Kältetechnik'", [$tenant]);

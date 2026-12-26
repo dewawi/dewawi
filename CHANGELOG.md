@@ -236,6 +236,11 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Produktdaten-Export: Das Profil *Vollständig* nennt die technische Produktgruppe eines Artikels mit ihrem Titel
+  (`technicalgroup`, nie die ID; leer, wenn die Gruppe entfernt oder nicht eindeutig ist). Arbeitsmappe
+  und CSV-Archiv enthalten zum Nachschlagen das Blatt *Merkmalsvorlagen* mit den Vorlagen der Produktgruppen der
+  exportierten Artikel, Auswahlwerte als gespeicherte Codes mit Bezeichnung; der Import liest es nie. Andere Profile
+  enthalten beides nicht ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
 - Produktdaten-Export: Das Blatt *Attribute* nennt die Bezugsbedingung (`condition`, Profile *Vollständig* und
   *Technisch*) und den Quelldatensatz eines Werts (`sourcedataset`, nur *Vollständig* und nur mit dem Recht, technische
   Datensätze zu sehen) als Schlüssel@Revision; *Vollständig* zeigt zum Lesen auch Herkunft und Prüfstand des Werts

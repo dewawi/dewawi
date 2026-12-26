@@ -72,6 +72,9 @@ class Items_Service_ProductExport
 			if($sheet === 'attributes' && !$this->mayViewDatasets()) $columns = array_values(array_diff($columns, ['sourcedataset']));
 			$sheets[$sheet] = $columns;
 		}
+		// The attribute templates of the items' technical groups, for reading in a workbook or CSV archive of the full profile,
+		// only if one has a line; JSON Lines hold one item per line and leave them out.
+		if($profile === 'full' && $format !== 'jsonl' && $this->templateLines($ids)) $sheets['templates'] = Items_Service_ProductProfiles::TEMPLATE_COLUMNS;
 		return ['profile' => $profile, 'format' => $format, 'category' => $categories ? $categories[0] : null, 'ids' => $ids, 'sheets' => $sheets, 'references' => $references];
 	}
 
@@ -100,7 +103,8 @@ class Items_Service_ProductExport
 			$key = array_search($sheet === 'options' ? 'parentsku' : 'sku', $columns, true);
 			$cells += $plan['format'] === 'xlsx' ? count($columns) : 0;
 			$line = 1;
-			foreach(array_chunk($plan['ids'], self::CHUNK) as $ids) {
+			// The templates sheet lists each template of the exported items once, not once per chunk of items.
+			foreach($sheet === 'templates' ? [$plan['ids']] : array_chunk($plan['ids'], self::CHUNK) as $ids) {
 				foreach($this->rows($sheet, $ids, $columns, $plan) as $row) {
 					$cells += $plan['format'] === 'xlsx' ? count(array_filter($row, static fn($value) => $value !== null && $value !== '')) : count($row);
 					if(++$line - 1 > $limits['rows'] || $cells > $limits['cells']) throw new InvalidArgumentException($refusal);
@@ -173,8 +177,10 @@ class Items_Service_ProductExport
 			'lists' => $plan['profile'] === 'full' ? 'complete' : 'partial',
 			'csv' => $plan['format'] === 'csv' ? ['separator' => ';', 'enclosure' => '"', 'bom' => true, 'apostrophe' => 'reversible'] : null,
 			'references' => $ids ? array_values($ids) : [],
-			'sheets' => array_map(static fn($columns) => ['columns' => $columns], $plan['sheets']),
-			'rows' => $counts,
+			'sheets' => array_map(static fn($columns) => ['columns' => $columns], array_diff_key($plan['sheets'], Items_Service_ProductArchive::READ_ONLY)),
+			'rows' => array_diff_key($counts, Items_Service_ProductArchive::READ_ONLY),
+			// Files of the archive that no import reads (the attribute templates).
+			...(($readOnly = array_keys(array_intersect_key($plan['sheets'], Items_Service_ProductArchive::READ_ONLY))) ? ['readonly' => $readOnly] : []),
 			'created' => date('Y-m-d'),
 		];
 	}
@@ -250,6 +256,30 @@ class Items_Service_ProductExport
 		return Zend_Registry::isRegistered('User') && (new DEEC_Permission((array)Zend_Registry::get('User')))->hasPermission('contacts', 'contact', 'view');
 	}
 
+	// [key => path] of the given technical groups (key => category id) of the tenant; a group that is removed, no longer
+	// technical or not named by a unique path is missing.
+	private function technicalGroups(array $groups): array
+	{
+		if(!$groups) return [];
+		$rows = array_column(Items_Service_CsvImport::references($this->adapter, $this->clientId, 'category'), null, 'id');
+		$paths = [];
+		foreach($groups as $key => $id) if(isset($rows[(int)$id]) && ($path = $this->path($rows, (int)$id, 'technical')) !== null) $paths[$key] = $path;
+		return $paths;
+	}
+
+	// The lines of the live templates of the technical groups of the given items, in template and line order, each with the
+	// path of its group; a group without a unique path stays out with its template.
+	private function templateLines(array $ids): array
+	{
+		$groups = [];
+		foreach(array_chunk($ids, self::CHUNK) as $chunk) $groups += array_flip(array_map('intval', $this->adapter->fetchCol('SELECT DISTINCT techgroupid FROM item WHERE clientid = ? AND deleted = 0 AND techgroupid IS NOT NULL AND id IN ('.implode(',', $chunk).')', [$this->clientId])));
+		$paths = $this->technicalGroups(array_combine(array_keys($groups), array_keys($groups)));
+		if(!$paths) return [];
+		$lines = $this->adapter->fetchAll('SELECT t.categoryid, l.* FROM itematrtemplate t JOIN itematrtemplateline l ON l.templateid = t.id AND l.clientid = t.clientid AND l.deleted = 0'
+			.' WHERE t.clientid = ? AND t.deleted = 0 AND t.categoryid IN ('.implode(',', array_keys($paths)).') ORDER BY t.ordering, t.id, l.ordering, l.id', [$this->clientId]);
+		return array_map(static fn($line) => ['path' => $paths[(int)$line['categoryid']]] + $line, $lines);
+	}
+
 	private function mayViewDatasets(): bool
 	{
 		return Zend_Registry::isRegistered('User') && (new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'technicaldataset', 'view');
@@ -265,6 +295,13 @@ class Items_Service_ProductExport
 
 	private function rows(string $sheet, array $ids, array $columns, array $plan): Generator
 	{
+		if($sheet === 'templates') {
+			foreach($this->templateLines($ids) as $line) yield (int)$line['categoryid'] => array_map(static fn($column) => match($column) {
+				'technicalgroup' => $line['path'],
+				'choices' => $line['datatype'] === 'enum' ? $line['allowed_json'] : null,
+				default => $line[$column] }, $columns);
+			return;
+		}
 		$in = implode(',', $ids);
 		$items = $this->adapter->fetchAssoc('SELECT * FROM item WHERE clientid = ? AND deleted = 0 AND id IN ('.$in.')', [$this->clientId]);
 		if($sheet === 'items') {
@@ -287,6 +324,8 @@ class Items_Service_ProductExport
 					$read['producer'][$producer['id']] = trim($producer['contactid'].' · '.$producer['name1'].' '.$producer['name2']);
 				}
 			}
+			// The path of the item's technical group; a removed, retyped or ambiguous group leaves the cell empty, never its id.
+			if(in_array('technicalgroup', $columns, true)) $read['technicalgroup'] = $this->technicalGroups($this->adapter->fetchPairs('SELECT id, techgroupid FROM item WHERE clientid = ? AND techgroupid IS NOT NULL AND id IN ('.$in.')', [$this->clientId]));
 			$listPrices = array_intersect($columns, Items_Service_ProductProfiles::LIST_PRICES) ? (new Items_Service_PriceList($this->adapter, $this->clientId))->current($ids) : [];
 			$listFields = ['listprice' => 'amount', 'listpricecurrency' => 'currency', 'listpriceunit' => 'priceunit', 'listpricedate' => 'validfrom'];
 			// Translated texts of the tenant's items for every website of a language; a language without a website stays out.

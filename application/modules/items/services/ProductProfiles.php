@@ -66,6 +66,11 @@ class Items_Service_ProductProfiles
 
 	const STATUS = ['sku', 'lifecycle', 'discontinuedate'];
 
+	// The read-only sheet of the full workbook and CSV export (Items_Service_ProductArchive::READ_ONLY): the attribute
+	// templates of the technical groups of the exported items, one row per template line (PD-02 P4). Templates are kept
+	// on their page only; the import never writes the sheet. choices are the stored codes and labels of a choice (enum).
+	const TEMPLATE_COLUMNS = ['technicalgroup', 'settitle', 'title', 'attrkey', 'datatype', 'unitcode', 'choices', 'visibility', 'multivalue', 'filterable', 'comparable', 'conditionkind'];
+
 	// Translated website texts (Items_Service_ItemText, the texts for every website of a language) as columns
 	// `<field>:<language>` directly after their field, one per website language even when empty. The AI profile carries
 	// the shop texts without the meta texts; other profiles carry none.
