@@ -491,7 +491,7 @@
 	'ITEMS_PRICELIST_COUNT_changed' => '%d changed',
 	'ITEMS_PRICELIST_COUNT_unchanged' => '%d unchanged',
 	'ITEMS_PRICELIST_COUNT_empty' => 'Rows without a price (give no list price)',
-	'ITEMS_PRICELIST_COUNT_deviations' => 'Prices that differ by more than 10 % from the previous list price',
+	'ITEMS_PRICELIST_COUNT_deviations' => 'Prices that differ by more than 10 percent from the previous list price',
 	'ITEMS_PRICELIST_COUNT_zero' => 'Prices of 0',
 	'ITEMS_PRICELIST_COUNT_currency' => 'Prices in another currency than the item (not converted)',
 	'ITEMS_PRICELIST_COUNT_unlisted' => 'Items of the manufacturer the list does not name (stay unchanged)',

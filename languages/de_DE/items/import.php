@@ -492,7 +492,7 @@
 	'ITEMS_PRICELIST_COUNT_changed' => '%d geändert',
 	'ITEMS_PRICELIST_COUNT_unchanged' => '%d unverändert',
 	'ITEMS_PRICELIST_COUNT_empty' => 'Zeilen ohne Preis (ergeben keinen Listenpreis)',
-	'ITEMS_PRICELIST_COUNT_deviations' => 'Preise mit mehr als 10 % Abweichung zum bisherigen Listenpreis',
+	'ITEMS_PRICELIST_COUNT_deviations' => 'Preise mit mehr als 10 Prozent Abweichung zum bisherigen Listenpreis',
 	'ITEMS_PRICELIST_COUNT_zero' => 'Preise 0',
 	'ITEMS_PRICELIST_COUNT_currency' => 'Preise in anderer Währung als der Artikel (werden nicht umgerechnet)',
 	'ITEMS_PRICELIST_COUNT_unlisted' => 'Artikel des Herstellers, die die Liste nicht nennt (bleiben unverändert)',
