@@ -201,6 +201,8 @@ class AlbisTestDb extends Zend_Db_Adapter_Pdo_Mysql {
 	}
 	public function query($sql, $bind = []) {
 		if ($bind) throw new RuntimeException('Unexpected database access');
+		// Website texts in other languages (Items_Service_ItemText::overlay()): the fixture has none.
+		if ($sql instanceof Zend_Db_Select && array_column($sql->getPart(Zend_Db_Select::FROM), 'tableName') === ['itemtext', 'shop']) return new class { public function fetchAll($mode) { return []; } };
 		if ($sql instanceof Zend_Db_Table_Select) {
 			$sql->assemble(); $from = $sql->getPart(Zend_Db_Select::FROM); $table = reset($from)['tableName']; $wheres = $sql->getPart(Zend_Db_Select::WHERE);
 		} elseif (is_string($sql) && preg_match('/^SELECT `(\w+)`\.\* FROM `\w+` WHERE \((.*)\) LIMIT \d+(?: FOR UPDATE| LOCK IN SHARE MODE)?$/s', $sql, $match)) {
