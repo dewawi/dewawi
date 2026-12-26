@@ -13,8 +13,11 @@ $url = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'con
 // The item the page was opened from, for the way back.
 $item = (int)Zend_Controller_Front::getInstance()->getRequest()->getParam('item', 0);
 $conditions = $this->conditions;
-$latest = [];
-foreach($conditions as $condition) if($condition['latest']) $latest[$condition['conditionkey']] = $condition;
+$latest = $revisions = [];
+foreach($conditions as $condition) {
+	if($condition['latest']) $latest[$condition['conditionkey']] = $condition;
+	$revisions[$condition['conditionkey']] = ($revisions[$condition['conditionkey']] ?? 0) + 1;
+}
 $points = array_filter($conditions, static fn(array $condition): bool => $condition['latest'] && str_starts_with($condition['kind'], 'rating_point_'));
 ?>
 <div class="dw-item-catalog" data-conditions data-url="<?php echo $e($url); ?>">
@@ -105,7 +108,7 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 				<tbody>
 				<?php foreach($conditions as $condition): $newest = $latest[$condition['conditionkey']]; ?>
 					<tr data-condition="<?php echo (int)$condition['id']; ?>"<?php if(!$condition['latest']) echo ' class="dw-item-catalog__older"'; ?>
-						data-values="<?php echo $e(json_encode(['id' => $condition['id'], 'kind' => $condition['kind'], 'title' => $condition['title'], 'basis' => (string)$condition['basis'], 'conditionkey' => $condition['conditionkey'], 'parameters' => (object)$condition['parameters']], JSON_UNESCAPED_UNICODE)); ?>">
+						data-values="<?php echo $e(json_encode(['id' => $condition['id'], 'kind' => $condition['kind'], 'title' => $condition['title'], 'basis' => (string)$condition['basis'], 'conditionkey' => $condition['conditionkey'], 'fixed' => $revisions[$condition['conditionkey']] > 1, 'parameters' => (object)$condition['parameters']], JSON_UNESCAPED_UNICODE)); ?>">
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_TITLE')); ?>">
 							<strong><?php echo $e($condition['title']); ?></strong>
 							<?php if($condition['label'] !== '' && !str_contains($condition['title'], $condition['label'])): ?><br><?php echo $e($condition['label']); ?><?php endif; ?>

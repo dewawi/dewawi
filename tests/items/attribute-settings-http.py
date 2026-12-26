@@ -406,6 +406,17 @@ try:
         driver.execute("document.querySelector('[data-condition-switch-confirm]').click()")
         driver.wait("return document.readyState === 'complete' && !!document.querySelector('[data-condition]') && document.querySelector('[data-condition-switch]').hidden", 15)
         verify(sql(f"SELECT conditionid FROM itematr WHERE id = {first}") == str(revised), "values not moved to the new revision")
+        # The older revision is unused now and may change, but kind and key stay with its further revision; a condition
+        # with a single revision keeps both open.
+        def form_locks(selector):
+            driver.execute(f"document.querySelector('{selector} [data-condition-op=\"update\"]').click()")
+            return driver.execute("var f = document.querySelector('[data-condition-form]'); return [f.elements.op.value, f.elements.kind.disabled, f.querySelector('.dw-item-catalog__key').hidden]")
+        locks = [form_locks(f'[data-condition=\"{point}\"]'), form_locks('[data-condition=\"' + sql("SELECT id FROM itematrcondition WHERE title = 'Netz 230 V'") + '\"]')]
+        verify(locks == [["update", True, True], ["update", False, False]], f"kind and key of a condition with revisions not fixed in the form: {locks}")
+        form_locks(f'[data-condition=\"{point}\"]')
+        driver.execute("var f = document.querySelector('[data-condition-form]'); f.elements.title.value = 'Kühlen A35/W7 (alt)'; f.requestSubmit();")
+        driver.wait("return document.readyState === 'complete' && document.body.textContent.includes('Kühlen A35/W7 (alt)')", 15)
+        verify(sql(f"SELECT CONCAT(kind, '/', conditionkey) FROM itematrcondition WHERE id = {point}") == sql(f"SELECT CONCAT(kind, '/', conditionkey) FROM itematrcondition WHERE id = {revised}"), "the change of the older revision lost its kind or key")
         supply = int(sql("SELECT id FROM itematrcondition WHERE conditionkey = 'supply_400'"))
         driver.execute(f"document.querySelector('[data-condition=\"{supply}\"] [data-condition-op=\"remove\"]').click()")
         driver.wait(f"return document.readyState === 'complete' && !document.querySelector('[data-condition=\"{supply}\"]')", 15)

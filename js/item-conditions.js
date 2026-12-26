@@ -34,9 +34,10 @@
 			$form.find('[name="basis"]').val(values.basis);
 			$form.find('[name="conditionkey"]').val(op === 'update' ? values.conditionkey : '');
 		}
-		// A new revision keeps kind and key of its condition.
-		$form.find('[name="kind"]').prop('disabled', op === 'revise');
-		$form.find('.dw-item-catalog__key').prop('hidden', op === 'revise');
+		// A new revision keeps kind and key of its condition, and so does a change once the key has further revisions.
+		var fixed = op === 'revise' || (op === 'update' && values.fixed);
+		$form.find('[name="kind"]').prop('disabled', fixed);
+		$form.find('.dw-item-catalog__key').prop('hidden', fixed);
 		var kind = $form.find('[name="kind"]').val();
 		showKind($form, kind);
 		if (values) {
@@ -69,7 +70,9 @@
 			event.preventDefault();
 			var $error = $form.find('[data-condition-error]').prop('hidden', true), $button = $form.find('[type="submit"]');
 			$button.prop('disabled', true);
-			post($root, $form.serialize())
+			// A fixed kind is shown disabled, which leaves it out of the form; the change still names it.
+			var $kind = $form.find('[name="kind"]'), data = $form.serialize() + ($kind.prop('disabled') ? '&' + $.param({kind: $kind.val()}) : '');
+			post($root, data)
 				.done(function (response) {
 					if (response && response.ok) { window.location.reload(); return; }
 					fail($error, response);
