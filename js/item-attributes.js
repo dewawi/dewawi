@@ -10,6 +10,16 @@
 		$select.val(value);
 	}
 
+	// Origin and check of an attribute: the badges by the value, the line who checked it when, and which action fits.
+	function renderReview($root, review) {
+		var $item = $root.find('[data-attribute="' + review.id + '"]'), $text = $item.find('[data-review-text]');
+		$item.find('[data-review-badge]').each(function () { this.hidden = this.getAttribute('data-review-badge') !== review.reviewState; });
+		$text.text(!review.reviewedAt ? $text.attr('data-none')
+			: $text.attr(review.reviewState === 'changed' ? 'data-changed' : 'data-checked').replace('%date%', review.reviewedAtText).replace('%user%', review.reviewedBy));
+		$item.find('[data-review="mark"]').prop('hidden', review.reviewState === 'checked');
+		$item.find('[data-review="unmark"]').prop('hidden', !review.reviewedAt);
+	}
+
 	function render($root, attribute) {
 		var $item = $root.find('[data-attribute="' + attribute.id + '"]');
 		$item.find('[data-attribute-summary]').text(attribute.summary);
@@ -34,6 +44,7 @@
 		// Without a unit text of its own, the value shows the symbol of the chosen unit, as item/attributes.phtml does.
 		$item.find('[data-attribute-value]').text(attribute.description !== '' ? attribute.description : (attribute.value + ' ' + (attribute.uom !== '' ? attribute.uom : attribute.unitSymbol)).trim());
 		$item.find('[data-attribute-datatype-hint]').prop('hidden', !attribute.suggestedDatatype);
+		renderReview($root, attribute);
 		// A key, once set, stays: the select gives way to the key as text.
 		var $key = $item.find('[data-attribute-key]');
 		if (attribute.attrkey !== null && $key.find('select').length) {
@@ -78,4 +89,25 @@
 			.always(function () { if ($select.data('dw-attribute-request') === request) $select.removeAttr('aria-busy'); });
 	});
 
+	// Marking a value as checked stores who checked which state; taking the check back is offered at once in its place.
+	$(document).on('click', '[data-attribute-settings] [data-review]', function () {
+		var $button = $(this), $root = $button.closest('[data-attribute-settings]'), $item = $button.closest('[data-attribute]'), action = $button.attr('data-review');
+		if ($button.attr('aria-busy')) return;
+		clearFieldState($button);
+		$button.attr('aria-busy', 'true');
+		$.ajax({url: $root.attr('data-review-url'), type: 'POST', data: {id: $root.attr('data-item'), attrid: $item.attr('data-attribute'), do: action}, dataType: 'json'})
+			.done(function (response) {
+				if (!response || !response.ok) {
+					markFieldError($button, response && response.message ? response.message : Dewawi.message('MESSAGES_SAVE_FAILED'));
+					return;
+				}
+				renderReview($root, response.attribute);
+				// The focus moves to the action that undoes this one, so the keyboard can take it back at once.
+				$item.find('[data-review="' + (action === 'mark' ? 'unmark' : 'mark') + '"]').trigger('focus');
+			})
+			.fail(function (xhr) {
+				markFieldError($button, xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : Dewawi.message('MESSAGES_SAVE_FAILED'));
+			})
+			.always(function () { $button.removeAttr('aria-busy'); });
+	});
 })(jQuery);

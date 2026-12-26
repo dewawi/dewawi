@@ -112,9 +112,47 @@
 	.dw-item-attribute {
 		grid-template-columns: minmax(0, 1fr);
 	}
-	.dw-item-attribute__settings > summary {
+	.dw-item-attribute__settings > summary,
+	.dw-item-attribute__check-actions .dw-btn {
 		min-height: 44px;
 	}
+}
+
+/* Check of a value: badges by the value, origin and check in the settings. */
+.dw-item-attribute__review {
+	display: flex;
+	margin-top: var(--dw-space-1);
+	font-weight: 400;
+	flex-wrap: wrap;
+	gap: var(--dw-space-1);
+}
+
+.dw-item-attribute__review:not(:has(> :not([hidden]))),
+.dw-item-attribute [hidden] {
+	display: none;
+}
+
+.dw-item-attribute__check {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--dw-space-1) var(--dw-space-3);
+	margin-top: var(--dw-space-3);
+}
+
+.dw-item-attribute__check .dw-label {
+	flex-basis: 100%;
+}
+
+.dw-item-attribute__origin,
+.dw-item-attribute__checked {
+	color: var(--dw-color-text-muted);
+}
+
+.dw-item-attribute__check-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--dw-space-2);
 }
 
 /* Catalogs of the item data (reference conditions item/condition.phtml): the form opens from its button, the list stays

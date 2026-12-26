@@ -423,6 +423,43 @@ try:
         verify(sql(f"SELECT deleted FROM itematrcondition WHERE id = {supply}") == "1", "unused condition not removed")
         open_conditions(390)
         shot("conditions-390")
+        # Check of a value: an imported value is unchecked; marked as checked it names who checked it and offers to take the
+        # check back; a change afterwards shows "Seit Prüfung geändert"; taken back, it is unchecked again.
+        sql(f"UPDATE itematr SET origin = 'import' WHERE id = {refrigerant}")
+        def review_state():
+            return driver.execute(f"""var li = document.querySelector('[data-attribute="{refrigerant}"]'); return {{badges: [...li.querySelectorAll('[data-review-badge]')].filter(b => !b.hidden).map(b => b.textContent.trim()),
+                text: li.querySelector('[data-review-text]').textContent.trim(), origin: (li.querySelector('.dw-item-attribute__origin') || {{}}).textContent || null,
+                mark: !li.querySelector('[data-review="mark"]').hidden, unmark: !li.querySelector('[data-review="unmark"]').hidden,
+                focus: document.activeElement ? document.activeElement.getAttribute('data-review') : null, failed: !!li.querySelector('.dw-field-error')}};""")
+        for width in [390, 1280]:
+            driver.emulate_viewport(width)
+            open_tab(width, "review")
+        before = review_state()
+        report.append({"reviewBefore": before})
+        verify(before["badges"] == ["Ungeprüft"] and before["text"] == "Noch nicht geprüft" and before["origin"] == "Aus Import" and before["mark"] and not before["unmark"], f"unchecked import wrong: {before}")
+        driver.execute(f"var li = document.querySelector('[data-attribute=\"{refrigerant}\"]'); li.querySelector('details').open = true; li.querySelector('[data-review=\"mark\"]').click();")
+        wait_idle()
+        marked = review_state()
+        report.append({"reviewMarked": marked})
+        verify(not marked["badges"] and re.fullmatch(r"Geprüft am \d\d\.\d\d\.\d{4} \d\d:\d\d von Admin", marked["text"]) and not marked["mark"] and marked["unmark"] and marked["focus"] == "unmark" and not marked["failed"]
+               and sql(f"SELECT reviewed IS NOT NULL AND reviewhash IS NOT NULL FROM itematr WHERE id = {refrigerant}") == "1", f"mark wrong: {marked}")
+        shot("attributes-review-1280")
+        sql(f"UPDATE itematr SET value = 'R600a', description = 'R600a' WHERE id = {refrigerant}")
+        open_tab(1280, "review-changed")
+        changed = review_state()
+        verify(changed["badges"] == ["Seit Prüfung geändert"] and "seitdem geändert" in changed["text"] and changed["mark"] and changed["unmark"], f"change after check not shown: {changed}")
+        driver.execute(f"var li = document.querySelector('[data-attribute=\"{refrigerant}\"]'); li.querySelector('details').open = true; li.querySelector('[data-review=\"unmark\"]').click();")
+        wait_idle()
+        undone = review_state()
+        verify(undone["badges"] == ["Ungeprüft"] and undone["text"] == "Noch nicht geprüft" and undone["focus"] == "mark"
+               and sql(f"SELECT COALESCE(reviewed, '') FROM itematr WHERE id = {refrigerant}") == "", f"unmark wrong: {undone}")
+        driver.emulate_viewport(390)
+        open_tab(390, "review-390")
+        driver.execute(f"document.querySelector('[data-attribute=\"{refrigerant}\"] details').open = true;")
+        m = driver.execute(METRICS); m.update({"page": "review-open", "width": 390}); report.append(m)
+        low = driver.execute(f"return [...document.querySelectorAll('[data-attribute=\"{refrigerant}\"] [data-review]')].filter(b => !b.hidden).map(b => b.getBoundingClientRect().height)")
+        verify(not m["errors"] and m["overflow"] <= 0 and not m["outside"] and low and min(low) >= 44, f"review 390: {m} {low}")
+        shot("attributes-review-390")
         # Without the right to see technical data the page names a source but offers none to choose.
         sql("CREATE TABLE permission_technical AS SELECT * FROM permission")
         sql("""UPDATE permission SET items = JSON_REMOVE(items, '$.technicaldataset') WHERE userid = 1""")
@@ -438,9 +475,10 @@ try:
             page = request(f"/items/item/edit/id/{item}", expected=None)
             view = request(f"/items/item/view/id/{item}", expected=None)
             refused = request(f"/items/item/attribute/id/{item}", {"attribute": str(noise), "field": "visibility", "value": "public"}, ajax=True, expected=None)
+            request(f"/items/item/review/id/{item}", {"attrid": str(refrigerant), "do": "mark"}, ajax=True, expected=None)
             report.append({"readerEdit": "data-attribute-settings" in page, "readerView": "data-attribute-settings" in view, "readerPost": re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", refused))[:160]})
             verify("data-attribute-settings" not in page and "data-attribute-settings" not in view, "a reader gets the attribute settings")
-            verify(sql(f"SELECT COALESCE(visibility, '') FROM itematr WHERE id = {noise}") == "", "a reader's POST changed the attribute")
+            verify(sql(f"SELECT COALESCE(visibility, '') FROM itematr WHERE id = {noise}") == "" and sql(f"SELECT COALESCE(reviewed, '') FROM itematr WHERE id = {refrigerant}") == "", "a reader's POST changed the attribute")
         finally:
             sql("UPDATE permission p JOIN permission_backup b ON b.id = p.id SET p.items = b.items")
     finally:
@@ -460,4 +498,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, refused number, unit, reference and condition, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, check status, refused number, unit, reference and condition, reader; DE 1280/390)")

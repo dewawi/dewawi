@@ -204,6 +204,10 @@ ersten Migration eröffnet.
   EN 14511) und eine technische Quelle angeben; Quellen sind nur mit dem Recht für technische Daten wählbar. Die neue
   Seite *Bezugsbedingungen* legt Bedingungen an, ändert unbenutzte und führt benutzte als neue Revision weiter; die
   Werte wechseln erst nach einer Vorschau, wie viele Werte in welchen Artikeln betroffen sind.
+- Artikel › Eigenschaften: Jedes Merkmal zeigt seine Herkunft (von Hand, Import, KI-Vorschlag, Unterlage, technischer
+  Datensatz) und ob es geprüft ist. Übernommene Werte ohne Prüfung tragen „Ungeprüft“, geänderte Werte nach einer
+  Prüfung „Seit Prüfung geändert“. „Als geprüft markieren“ speichert die Prüfung sofort mit Datum und Benutzer;
+  „Prüfung zurücknehmen“ steht gleich daneben.
 
 ### Verbesserungen
 

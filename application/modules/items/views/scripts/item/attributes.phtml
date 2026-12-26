@@ -24,7 +24,7 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 	data-refresh="positions"
 	data-parent="item"
 	data-type="atr"
-	data-attribute-settings data-url="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'attribute', 'id' => (int)$this->id], null, true)); ?>" data-shown="<?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_SHOWN')); ?>" data-hidden="<?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_HIDDEN')); ?>"
+	data-attribute-settings data-review-url="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'review'], null, true)); ?>" data-item="<?php echo (int)$this->id; ?>" data-url="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'attribute', 'id' => (int)$this->id], null, true)); ?>" data-shown="<?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_SHOWN')); ?>" data-hidden="<?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_HIDDEN')); ?>"
 >
 		<?php foreach($settings['groups'] as $group): ?>
 			<section class="dw-item-attributes__group" data-group="<?php echo (int)$group['id']; ?>">
@@ -41,7 +41,12 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 					<?php foreach($group['attributes'] as $attribute): $id = (int)$attribute['id']; $keys = $attribute['keySuggestions'];
 						if($attribute['keyPreview'] !== null && !in_array($attribute['keyPreview'], $keys, true)) $keys[] = $attribute['keyPreview']; ?>
 						<li class="dw-item-attribute" data-attribute="<?php echo $id; ?>">
-							<div class="dw-item-attribute__title"><?php echo $this->escape($attribute['title']); ?></div>
+							<div class="dw-item-attribute__title"><?php echo $this->escape($attribute['title']); ?>
+								<span class="dw-item-attribute__review" data-attribute-review-badges>
+									<span class="dw-badge dw-badge--warning" data-review-badge="changed"<?php if($attribute['reviewState'] !== 'changed') echo ' hidden'; ?>><?php echo $this->escape($this->translate('ITEMS_REVIEW_CHANGED')); ?></span>
+									<span class="dw-badge dw-badge--info" data-review-badge="unchecked"<?php if($attribute['reviewState'] !== 'unchecked') echo ' hidden'; ?>><?php echo $this->escape($this->translate('ITEMS_REVIEW_UNCHECKED')); ?></span>
+								</span>
+							</div>
 							<div class="dw-item-attribute__value" data-attribute-value><?php echo $this->escape($display($attribute)); ?></div>
 							<details class="dw-item-attribute__settings">
 								<summary>
@@ -117,6 +122,19 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 											<label class="dw-label" for="attribute-visibility-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_VISIBILITY'); ?></label>
 											<?php echo $select('attribute-visibility-' . $id, $settings['levels'], (string)$attribute['visibility'], ['data-attribute-field' => 'visibility']); ?>
 									</div>
+								</div>
+								<?php // Origin and check of the value: who checked it when, or that it is unchecked; a check counts only while the value stays as checked. ?>
+								<div class="dw-item-attribute__check" data-attribute-check>
+									<span class="dw-label"><?php echo $this->escape($this->translate('ITEMS_REVIEW_TITLE')); ?></span>
+									<?php if($attribute['sourceKind'] !== null): ?>
+										<span class="dw-item-attribute__origin"><?php echo $this->escape($this->translate('ITEMS_ORIGIN_' . strtoupper($attribute['sourceKind'])) . ($attribute['sourceLabel'] !== '' ? ' · ' . $attribute['sourceLabel'] : '')); ?></span>
+									<?php endif; ?>
+									<span class="dw-item-attribute__checked" data-review-text data-checked="<?php echo $this->escape($this->translate('ITEMS_REVIEW_CHECKED', ['%date%', '%user%'])); ?>" data-changed="<?php echo $this->escape($this->translate('ITEMS_REVIEW_CHANGED_SINCE', ['%date%', '%user%'])); ?>" data-none="<?php echo $this->escape($this->translate('ITEMS_REVIEW_NONE')); ?>"><?php
+										echo $this->escape($attribute['reviewedAt'] === null ? $this->translate('ITEMS_REVIEW_NONE') : $this->translate($attribute['reviewState'] === 'changed' ? 'ITEMS_REVIEW_CHANGED_SINCE' : 'ITEMS_REVIEW_CHECKED', [$attribute['reviewedAtText'], $attribute['reviewedBy']])); ?></span>
+									<span class="dw-item-attribute__check-actions">
+										<button type="button" class="dw-btn dw-btn--sm" data-review="mark"<?php if($attribute['reviewState'] === 'checked') echo ' hidden'; ?>><?php echo $this->escape($this->translate('ITEMS_REVIEW_MARK')); ?></button>
+										<button type="button" class="dw-btn dw-btn--sm" data-review="unmark"<?php if($attribute['reviewedAt'] === null) echo ' hidden'; ?>><?php echo $this->escape($this->translate('ITEMS_REVIEW_UNMARK')); ?></button>
+									</span>
 								</div>
 								<ul class="dw-item-attribute__channels" data-attribute-channels>
 									<?php foreach($attribute['channels'] as $channel): ?>
