@@ -166,6 +166,8 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Artikelliste: Die Prüfhinweise nennen auch öffentliche Artikel ohne Bild, Bilder ohne eigenen Titel, Downloads ohne
+  Titel, mehrfach zugeordnete Dateien und doppelte Merkmalswerte ([docs/product-data/README.md](docs/product-data/README.md)).
 - Posteingang › Aufräumen: Werbung, die nur die KI-Prüfung erkannt hat, steht in der Gruppe ihres Absenders.
   Zweifelsfälle bleiben abgewählt mit Grund in ihrer Gruppe (*Zu prüfen: Dokument angehängt*, *Frist genannt –
   Aktionsende?* …) und gehen nur einzeln angekreuzt mit, nie mit *Alle auswählen* oder der ganzen Gruppe; *Zu prüfen*

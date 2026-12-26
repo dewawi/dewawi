@@ -1,6 +1,6 @@
 <?php
 
-// Data quality hints of the item list (PD-04 stage 1). Each rule is a fixed SQL condition on the stored item row, reviewed
+// Data quality hints of the item list (PD-04 stages 1 and 2). Each rule is a fixed SQL condition on the stored item row, reviewed
 // in code; no rule, column or value comes from configuration or input. The check filter of the list, its counts and the
 // item selection of bulk changes and exports use the same conditions. A hint never changes, publishes or blocks anything:
 // it disappears once the data is right. Unknown values are NULL, not 0, except for the weight of a physical item.
@@ -8,9 +8,9 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 {
 	// Rule => severity, in the order of the filter and the counts.
 	public const RULES = [
-		'S3' => 'high', 'R1' => 'high', 'R4' => 'high', 'T2' => 'high',
-		'S1' => 'medium', 'S2' => 'medium', 'S4' => 'medium', 'S6' => 'medium', 'P1' => 'medium', 'P2' => 'medium', 'P3' => 'medium', 'R2' => 'medium', 'R5' => 'medium', 'T1' => 'medium',
-		'S5' => 'low', 'P4' => 'low', 'R3' => 'low', 'T3' => 'low',
+		'S3' => 'high', 'R1' => 'high', 'R4' => 'high', 'T2' => 'high', 'M1' => 'high',
+		'S1' => 'medium', 'S2' => 'medium', 'S4' => 'medium', 'S6' => 'medium', 'P1' => 'medium', 'P2' => 'medium', 'P3' => 'medium', 'R2' => 'medium', 'R5' => 'medium', 'T1' => 'medium', 'M4' => 'medium', 'K2' => 'medium',
+		'S5' => 'low', 'P4' => 'low', 'R3' => 'low', 'T3' => 'low', 'M2' => 'low', 'M3' => 'low',
 	];
 	public const SEVERITIES = ['high' => 'danger', 'medium' => 'warning', 'low' => 'info'];
 	// Filter value of the items with any hint.
@@ -95,6 +95,8 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 		// Like Items_Model_Entity_Item::activeSpecialPrice(): a special price above 0 whose period covers today.
 		$today = "'" . date('Y-m-d') . "'";
 		$special = "COALESCE($a.specialprice, 0) > 0 AND COALESCE($a.specialpricefrom, $today) <= $today AND COALESCE($a.specialpriceuntil, $today) >= $today";
+		// Images and downloads of the item as the item page lists them.
+		$media = "FROM media m WHERE m.clientid = $a.clientid AND m.parentid = $a.id AND m.module = 'items' AND m.controller = 'item' AND m.deleted = 0";
 		return match($rule) {
 			'S1' => "$physical AND COALESCE($a.manufacturersku, '') <> '' AND COALESCE($a.manufacturerid, 0) = 0",
 			'S2' => '((' . self::condition('S2g', $a, $clientId) . ') OR (' . self::condition('S2m', $a, $clientId) . '))',
@@ -123,6 +125,14 @@ class Items_Service_ProductChecks extends Items_Service_ItemSelection
 			'T2' => "$listed AND ($a.shopid <= 0 OR NOT EXISTS (SELECT 1 FROM category k WHERE k.id = $a.shopcatid AND k.clientid = $a.clientid AND k.shopid = $a.shopid"
 				. " AND k.type = 'shop' AND k.activated = 1 AND k.deleted = 0))",
 			'T3' => "$public AND " . $blank('shopdescriptionshort'),
+			'M1' => "$public AND NOT EXISTS (SELECT 1 $media AND m.type = 'image')",
+			// Without its own title an image takes the item title as alternative text and a download its file name as link.
+			'M2' => "EXISTS (SELECT 1 $media AND m.type = 'image' AND TRIM(COALESCE(m.title, '')) = '')",
+			'M3' => "EXISTS (SELECT 1 $media AND m.type = 'download' AND TRIM(COALESCE(m.title, '')) = '')",
+			'M4' => "EXISTS (SELECT 1 $media AND m.type IN ('image', 'download') GROUP BY m.type, m.url HAVING COUNT(*) > 1)",
+			// The same value twice under one title and group; several values of one attribute are right. One read for all
+			// items: itematr has no index on parentid.
+			'K2' => "$a.id IN (SELECT t.parentid FROM itematr t WHERE t.clientid = $clientId AND t.parentid > 0 AND t.deleted = 0 GROUP BY t.parentid, t.atrsetid, t.title, t.value HAVING COUNT(*) > 1)",
 		};
 	}
 

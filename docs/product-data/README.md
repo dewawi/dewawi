@@ -129,8 +129,8 @@ fest. Schon in der Entwicklung umgesetzt:
 Noch offen:
 
 - Medien als eigene Liste (E);
-- weitere Prüfhinweise: Medien (Bild, Titel, doppelte Dateien), Merkmale und technische Freigabe; Unterlagen erst mit
-  ihrer Zuordnung (E);
+- weitere Prüfhinweise: fehlende oder beschädigte Bilddateien, Merkmale ohne Einheit (nach dem Einheitenkatalog),
+  technische Freigabe und Unterlagen (E);
 - Mehrsprachigkeit (L13) und weitere neue Felder wie Staffeln oder Varianten (L14), nur nach einer Schemaentscheidung.
 
 ### Prüfhinweise in der Artikelliste
@@ -153,6 +153,7 @@ stimmen. Korrigiert wird wie bisher in der Artikelmaske, mit der Sammelbearbeitu
 | hoch | Öffentlich ohne Preis, und die Website hat kein Anfrageformular | öffentliche Artikel |
 | hoch | Kein Steuersatz | alle |
 | hoch | Öffentlich ohne erreichbare Shop-Kategorie (keine Website, Kategorie fehlt oder ist inaktiv) | öffentliche Artikel |
+| hoch | Öffentlich ohne Bild | öffentliche Artikel |
 | mittel | Herstellerartikelnummer ohne Hersteller | Lager- und Streckenartikel |
 | mittel | GTIN oder Hersteller-GTIN ungültig: nicht 8, 12, 13 oder 14 Ziffern oder falsche Prüfziffer (wie die Prüfung beim Speichern und im Feed) | nicht archivierte Artikel |
 | mittel | Keine Kategorie | alle |
@@ -162,10 +163,14 @@ stimmen. Korrigiert wird wie bisher in der Artikelmaske, mit der Sammelbearbeitu
 | mittel | Versandgewicht oder -maß kleiner als das des Produkts | Lager- und Streckenartikel |
 | mittel | Verkaufspreis unter Einkaufspreis | alle |
 | mittel | Öffentlich ohne Beschreibung (alle Beschreibungstexte ohne Inhalt) | öffentliche Artikel |
+| mittel | Dieselbe Bild- oder Download-Datei mehrfach am Artikel | alle |
+| mittel | Derselbe Merkmalswert zweimal unter derselben Bezeichnung und Gruppe (mehrere verschiedene Werte sind richtig) | alle |
 | niedrig | *Auslaufend* ohne Auslaufdatum | alle |
 | niedrig | Mengeneinheit fehlt | alle |
 | niedrig | Sonderpreis nicht unter dem Preis | alle |
 | niedrig | Öffentlich ohne Kurzbeschreibung | öffentliche Artikel |
+| niedrig | Bild ohne eigenen Titel (der Alternativtext ist dann der Artikeltitel) | alle |
+| niedrig | Download ohne Titel (der Link zeigt dann den Dateinamen) | alle |
 
 Öffentlich heißt: im Shop freigegeben, Status *Aktiv* oder *Auslaufend* und einer Website zugeordnet. Dienstleistungen
 haben keine Gewichts-, Maß- und Herstellerprüfung. Die Zählung ist eine Abfrage für alle Regeln; bei etwa 13.000

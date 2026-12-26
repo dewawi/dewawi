@@ -51,7 +51,7 @@ $bootstrap = null;
 $adapter = new Zend_Db_Adapter_Pdo_Mysql(['host' => 'localhost', 'unix_socket' => $socket, 'username' => 'root', 'password' => '',
 	'dbname' => 'dewawi_product_checks_test', 'charset' => 'utf8mb4']);
 $schema = file_get_contents($root . '/install/config/structure.sql');
-foreach(['item', 'itemstock', 'category', 'shop', 'tag', 'tagentity', 'permission', 'itemalias'] as $table) {
+foreach(['item', 'itemstock', 'category', 'shop', 'tag', 'tagentity', 'permission', 'itemalias', 'media', 'itematr'] as $table) {
 	if(!preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`' . $table . '` \(.*?\) ENGINE=InnoDB[^;]*;/s', $schema, $match)) throw new RuntimeException('Missing schema for ' . $table);
 	$adapter->query($match[0]);
 }
@@ -117,8 +117,34 @@ $cases = [
 	37 => [['price' => 100, 'specialprice' => 120, 'specialpriceuntil' => '2020-01-31'], []],
 	38 => [['price' => 100, 'specialprice' => 120, 'specialpricefrom' => '2099-01-01'], ['R3']],
 	39 => [['specialprice' => 5, 'specialpricefrom' => '2027-03-01', 'specialpriceuntil' => '2027-02-28'], ['R5']],
+	// Media (stage 2): a public item without image; an image or a download without its own title; the same file twice.
+	40 => [$public, ['M1']],
+	41 => [[], ['M2']],
+	42 => [[], ['M3']],
+	43 => [[], ['M4']],
+	// Attributes: the same value twice under one title and group; several values, or one value in two groups, are right.
+	44 => [[], ['K2']],
+	45 => [[], []],
 ];
 foreach($cases as $id => [$values]) $adapter->insert('item', ['id' => $id, 'sku' => 'CHK-' . $id, 'title' => 'Item ' . $id] + $values + $base);
+$file = static fn(int $item, string $type, string $url, ?string $title, array $values = []) => $adapter->insert('media', $values + ['parentid' => $item, 'module' => 'items', 'controller' => 'item', 'type' => $type, 'url' => $url, 'title' => $title, 'clientid' => 7]);
+// The public items of the stage 1 cases have their image; deleted rows, rows of other records and of the other tenant count for nothing.
+foreach([22, 23, 26, 35, 36] as $id) $file($id, 'image', 'item-' . $id . '.jpg', 'Image ' . $id);
+$file(40, 'image', 'gone.jpg', 'Gone', ['deleted' => 1]);
+$file(40, 'image', 'category.jpg', 'Category', ['controller' => 'category']);
+$file(40, 'image', 'foreign.jpg', 'Foreign', ['clientid' => 8]);
+$file(41, 'image', 'a.jpg', ' ');
+$file(41, 'image', 'b.jpg', 'Front');
+$file(42, 'download', 'sheet.pdf', null);
+$file(42, 'file', 'internal.pdf', null);
+$file(43, 'image', 'same.jpg', 'Front');
+$file(43, 'image', 'same.jpg', 'Front again');
+$file(43, 'download', 'same.jpg', 'Sheet');
+$file(45, 'image', 'twice.jpg', 'Front');
+$file(45, 'image', 'twice.jpg', 'Front', ['deleted' => 1]);
+foreach([[44, 0, 'Farbe', 'rot'], [44, 0, 'Farbe', 'rot'], [45, 0, 'Farbe', 'rot'], [45, 0, 'Farbe', 'blau'], [45, 5, 'Farbe', 'rot'], [45, 0, 'Länge', '2'], [45, 0, 'Länge', '2', 1], [0, 0, 'faktor', '1'], [0, 0, 'faktor', '1']] as $row) {
+	$adapter->insert('itematr', ['parentid' => $row[0], 'itemid' => $row[0], 'atrsetid' => $row[1], 'title' => $row[2], 'value' => $row[3], 'deleted' => $row[4] ?? 0, 'sku' => $row[0] ? 'CHK-' . $row[0] : 'FORM_CALC', 'ordering' => 1, 'clientid' => 7]);
+}
 $expected = array_filter(array_map(static fn(array $case) => $case[1], $cases), static fn($flags) => $flags !== null);
 $hinted = array_keys(array_filter($expected));
 
@@ -150,7 +176,7 @@ $listIds = static function(array $params): array {
 	sort($ids);
 	return $ids;
 };
-$filterCases = [['P1', [14, 15, 26]], ['S2', [30, 31, 32]], ['S3', [3, 4, 5, 9, 10]], ['R1', [22, 35]], [Items_Service_ProductChecks::ANY, $hinted], ['unknown', []], ['0', array_keys($expected)]];
+$filterCases = [['M1', [40]], ['K2', [44]], ['P1', [14, 15, 26]], ['S2', [30, 31, 32]], ['S3', [3, 4, 5, 9, 10]], ['R1', [22, 35]], [Items_Service_ProductChecks::ANY, $hinted], ['unknown', []], ['0', array_keys($expected)]];
 foreach($filterCases as [$value, $ids]) {
 	checkHints($selection->resolve(['filter' => ['check' => $value]], 100)['ids'] === $ids, "The selection of the check $value: " . json_encode($selection->resolve(['filter' => ['check' => $value]], 100)));
 	checkHints($listIds(['check' => $value]) === $ids, "The item list of the check $value: " . json_encode($listIds(['check' => $value])));
