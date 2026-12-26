@@ -309,10 +309,10 @@ check(!$validator->validate($draft, 'sales', 'invoice')['canFinalize'], 'Empty p
 
 // Items without a maintained price are named per position; only sizing quotes are blocked.
 $adapter->rows['item'] = [
-    ['id' => 31, 'clientid' => 7, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => null, 'specialprice' => null],
-    ['id' => 32, 'clientid' => 7, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => '250.0000', 'specialprice' => null],
-    ['id' => 33, 'clientid' => 8, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => null, 'specialprice' => null],
-    ['id' => 34, 'clientid' => 7, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => '0.0000', 'specialprice' => '90.0000'],
+    ['id' => 31, 'clientid' => 7, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => null, 'specialprice' => null, 'cost' => null],
+    ['id' => 32, 'clientid' => 7, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => '250.0000', 'specialprice' => null, 'cost' => '150.0000'],
+    ['id' => 33, 'clientid' => 8, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => null, 'specialprice' => null, 'cost' => null],
+    ['id' => 34, 'clientid' => 7, 'deleted' => 0, 'sku' => 'TEST-1', 'price' => '0.0000', 'specialprice' => '90.0000', 'cost' => '0.0000'],
 ];
 $adapter->rows['itemopt'] = [
     ['id' => 1, 'parentid' => 31, 'itemid' => 31, 'clientid' => 7, 'deleted' => 0, 'sku' => 'OPT-1', 'price' => '-1.0000'],
@@ -356,8 +356,20 @@ $adapter->rows['quotepos'][5]['price'] = '150.0000';
 $adapter->rows['quotepos'][7]['price'] = '80.0000';
 check($validator->validate($quoteDraft, 'sales', 'quote')['canFinalize'], 'Priced sizing quote stayed blocked');
 $adapter->rows['shopinquirydata'][1]['deleted'] = 1;
-$adapter->rows['purchaseorderpos'] = [lifecyclePosition('purchaseorder', 1, ['itemid' => 31, 'price' => 0])];
-check(!in_array('DOCUMENT_VALIDATION_POSITION_PRICE_MISSING', array_column($validator->validate($draft, 'purchases', 'purchaseorder')['warnings'], 'message'), true), 'Sales price note appeared on a purchase document');
+// A purchase document names no missing sales price. An item without a purchase price at 0 blocks the binding order; an
+// item with a purchase price (also 0) deliberately at 0 and an item of another client stay free positions.
+$adapter->rows['purchaseorderpos'] = [
+    lifecyclePosition('purchaseorder', 1, ['itemid' => 31, 'price' => 0]),
+    lifecyclePosition('purchaseorder', 1, ['id' => 2, 'ordering' => 2, 'itemid' => 32, 'price' => 0]),
+    lifecyclePosition('purchaseorder', 1, ['id' => 3, 'ordering' => 3, 'itemid' => 34, 'price' => 0]),
+    lifecyclePosition('purchaseorder', 1, ['id' => 4, 'ordering' => 4, 'itemid' => 33, 'price' => 0]),
+];
+$purchaseIssues = static fn(array $validation): array => array_map(static fn(array $issue): string => $issue['message'] . ':' . implode(',', $issue['args']), array_values(array_filter($validation['errors'], static fn(array $issue): bool => $issue['message'] === 'DOCUMENT_VALIDATION_POSITION_PURCHASE_PRICE_REQUIRED')));
+$validation = $validator->validate($draft, 'purchases', 'purchaseorder');
+check(!in_array('DOCUMENT_VALIDATION_POSITION_PRICE_MISSING', array_column($validation['warnings'], 'message'), true), 'Sales price note appeared on a purchase document');
+check(!$validation['canFinalize'] && $purchaseIssues($validation) === ['DOCUMENT_VALIDATION_POSITION_PURCHASE_PRICE_REQUIRED:1'], 'Uncosted item at 0 not refused on a purchase order: ' . json_encode($purchaseIssues($validation)));
+$adapter->rows['purchaseorderpos'][0]['price'] = '80.0000';
+check($purchaseIssues($validator->validate($draft, 'purchases', 'purchaseorder')) === [], 'Priced position of an uncosted item still refused');
 
 // Structured dates and quote validity remain optional.
 foreach ([

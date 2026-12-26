@@ -361,14 +361,17 @@ check(abs($adapter->rows['quote'][0]['total'] - 278.46) < 0.00001, 'Write-side t
 check($adapter->rows['quote'][0]['modifiedby'] === 42 && count($adapter->writes) === 3, 'Write-side modification metadata missing');
 check(abs($calculation['row']['total'] - 278.46) < 0.00001, 'Calculation response changed');
 
-// New copied/continued targets are calculated after master, children and rules are copied.
-foreach ([['sales', 'invoice'], ['purchases', 'purchaseorder']] as [$targetModule, $target]) {
+// New copied/continued targets are calculated after master, children and rules are copied. A purchase document made from
+// a sales document is priced at the purchase price without the sales price rules: 2 x 60 + 3 x 10 = 150 plus 19 % tax.
+$adapter->rows['quotepos'][0]['cost'] = 60;
+$adapter->rows['quotepos'][1]['cost'] = 10;
+foreach ([['sales', 'invoice', 234, 278.46], ['purchases', 'purchaseorder', 150, 178.5]] as [$targetModule, $target, $subtotal, $total]) {
     $sourceRows = [$adapter->rows['quote'], $adapter->rows['quotepos'], $adapter->rows['pricerulepos']];
     $adapter->rows[$target] = [array_replace($parent, ['id' => 2, 'state' => 100]) + [$target . 'id' => null]];
     $adapter->rows[$target . 'pos'] = [];
     $source = (new Sales_Model_DbTable_Quotepos())->getPositions(1);
     Zend_Controller_Action_HelperBroker::getStaticHelper('Position')->copyPositions($source, 2, ['sales', $targetModule], ['quote', $target], date('Y-m-d H:i:s'));
-    check(abs($adapter->rows[$target][0]['subtotal'] - 234) < 0.00001 && abs($adapter->rows[$target][0]['total'] - 278.46) < 0.00001, 'Copy did not calculate the complete target');
+    check(abs($adapter->rows[$target][0]['subtotal'] - $subtotal) < 0.00001 && abs($adapter->rows[$target][0]['total'] - $total) < 0.00001, 'Copy did not calculate the complete target');
     check($adapter->rows['quote'] === $sourceRows[0] && $adapter->rows['quotepos'] === $sourceRows[1], 'Target calculation changed source document');
     check(array_slice($adapter->rows['pricerulepos'], 0, count($sourceRows[2])) === $sourceRows[2], 'Target calculation changed source rules');
 }
