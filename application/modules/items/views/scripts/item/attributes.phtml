@@ -14,6 +14,8 @@ $select = function(string $id, array $options, $value, array $attribs): string {
 	return $html . '</select>';
 };
 // The value as the item shows it: the display text, otherwise the value with its unit as entered or from the catalog.
+// A reference condition by its title, with the formatted point unless the title names it already.
+$conditionText = fn(array $condition): string => $condition['label'] !== '' && !str_contains($condition['title'], $condition['label']) ? $condition['title'] . ' – ' . $condition['label'] : $condition['title'];
 $display = fn(array $attribute): string => $attribute['description'] !== '' ? $attribute['description'] : trim($attribute['value'] . ' ' . ($attribute['uom'] !== '' ? $attribute['uom'] : $attribute['unitSymbol']));
 ?>
 <div
@@ -77,6 +79,40 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 											</select>
 											<span class="dw-field__description" id="attribute-unit-hint-<?php echo $id; ?>" data-attribute-unit-hint<?php if(!$attribute['unitHint']) echo ' hidden'; ?>><?php echo $this->translate('ITEMS_ATTRIBUTE_UNIT_MISSING'); ?></span>
 									</div>
+									<?php $condition = $attribute['condition']; ?>
+									<div class="dw-field" data-attribute-condition<?php if($attribute['attrkey'] === null) echo ' hidden'; ?>>
+											<label class="dw-label" for="attribute-condition-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_CONDITION'); ?></label>
+											<select class="dw-select" id="attribute-condition-<?php echo $id; ?>" data-attribute-field="conditionid">
+												<option value=""><?php echo $this->translate('ITEMS_ATTRIBUTE_CONDITION_NONE'); ?></option>
+												<?php $listed = false; foreach($settings['conditions'] as $kind): ?>
+													<optgroup label="<?php echo $this->escape($kind['title']); ?>">
+														<?php foreach($kind['conditions'] as $option): $listed = $listed || ($condition && $condition['id'] === $option['id']); ?>
+															<option value="<?php echo (int)$option['id']; ?>"<?php if($condition && $condition['id'] === $option['id']) echo ' selected'; ?>><?php echo $this->escape($conditionText($option)); ?></option>
+														<?php endforeach; ?>
+													</optgroup>
+												<?php endforeach; ?>
+												<?php if($condition && !$listed): ?><option value="<?php echo (int)$condition['id']; ?>" selected><?php echo $this->escape($conditionText($condition)); ?></option><?php endif; ?>
+											</select>
+											<a class="dw-field__description" href="<?php echo $this->escape($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'condition'], null, true) . '?item=' . (int)$this->id); ?>"><?php echo $this->translate('ITEMS_CONDITION_MANAGE'); ?></a>
+									</div>
+									<?php if($settings['sources'] || $attribute['source']): $source = $attribute['source']; ?>
+									<div class="dw-field" data-attribute-source<?php if($attribute['attrkey'] === null) echo ' hidden'; ?>>
+											<?php if($settings['sources'] === null): ?>
+											<span class="dw-label"><?php echo $this->translate('ITEMS_ATTRIBUTE_SOURCE'); ?></span>
+											<span><?php echo $this->translate('ITEMS_ATTRIBUTE_SOURCE_HIDDEN'); ?></span>
+											<?php else: $listed = false; ?>
+											<label class="dw-label" for="attribute-source-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_SOURCE'); ?></label>
+											<select class="dw-select" id="attribute-source-<?php echo $id; ?>" data-attribute-field="sourcedatasetid">
+												<option value=""><?php echo $this->translate('ITEMS_ATTRIBUTE_SOURCE_NONE'); ?></option>
+												<?php foreach($settings['sources'] as $option): $listed = $listed || ($source && $source['id'] === $option['id']); ?>
+													<option value="<?php echo (int)$option['id']; ?>"<?php if($source && $source['id'] === $option['id']) echo ' selected'; ?>><?php echo $this->escape($option['label']); ?></option>
+												<?php endforeach; ?>
+												<?php if($source && $source['id'] !== null && !$listed): ?><option value="<?php echo (int)$source['id']; ?>" selected><?php echo $this->escape($source['label']); ?></option><?php endif; ?>
+											</select>
+											<span class="dw-field__description" data-attribute-source-withdrawn<?php if(empty($source['withdrawn'])) echo ' hidden'; ?>><?php echo $this->translate('ITEMS_ATTRIBUTE_SOURCE_WITHDRAWN'); ?></span>
+											<?php endif; ?>
+									</div>
+									<?php endif; ?>
 									<div class="dw-field">
 											<label class="dw-label" for="attribute-visibility-<?php echo $id; ?>"><?php echo $this->translate('ITEMS_ATTRIBUTE_VISIBILITY'); ?></label>
 											<?php echo $select('attribute-visibility-' . $id, $settings['levels'], (string)$attribute['visibility'], ['data-attribute-field' => 'visibility']); ?>

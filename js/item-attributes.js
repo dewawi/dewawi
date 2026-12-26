@@ -26,6 +26,11 @@
 		// A unit belongs to numbers; a unit already stored stays visible whatever the type.
 		$item.find('[data-attribute-unit]').prop('hidden', attribute.datatype !== 'number' && !attribute.unitcode);
 		$item.find('[data-attribute-unit-hint]').prop('hidden', !attribute.unitHint);
+		// A reference condition and a source need the key; the source select exists only with the right to see technical data.
+		$item.find('[data-attribute-condition], [data-attribute-source]').prop('hidden', attribute.attrkey === null);
+		keep($item.find('[data-attribute-field="conditionid"]'), attribute.condition ? String(attribute.condition.id) : '');
+		keep($item.find('[data-attribute-field="sourcedatasetid"]'), attribute.source && attribute.source.id !== null ? String(attribute.source.id) : '');
+		$item.find('[data-attribute-source-withdrawn]').prop('hidden', !(attribute.source && attribute.source.withdrawn));
 		// Without a unit text of its own, the value shows the symbol of the chosen unit, as item/attributes.phtml does.
 		$item.find('[data-attribute-value]').text(attribute.description !== '' ? attribute.description : (attribute.value + ' ' + (attribute.uom !== '' ? attribute.uom : attribute.unitSymbol)).trim());
 		$item.find('[data-attribute-datatype-hint]').prop('hidden', !attribute.suggestedDatatype);
@@ -72,4 +77,5 @@
 			})
 			.always(function () { if ($select.data('dw-attribute-request') === request) $select.removeAttr('aria-busy'); });
 	});
+
 })(jQuery);

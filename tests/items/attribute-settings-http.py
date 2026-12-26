@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Comparison and visibility of item attributes on the item edit page through the real front controller, with an isolated
-MariaDB and site copy: grouped display at 1280 and 390 px, saving level, group level, key and unit, a refused number type
-and unit, and a reader without access. DEWAWI_SHOTS=<dir> keeps screenshots and the measurements."""
+MariaDB and site copy: grouped display at 1280 and 390 px, saving level, group level, key, unit, reference condition and
+source, refused number type, unit and reference without key, and a reader without access. DEWAWI_SHOTS=<dir> keeps screenshots and the measurements."""
 
 from pathlib import Path
 import atexit
@@ -244,6 +244,19 @@ try:
     sql(f"INSERT INTO itematr (parentid, atrsetid, title, value, description, uom, ordering, clientid, created, datatype) VALUES ({item}, {perf}, 'Nennstrom', '16', '', NULL, 4, {client_id}, {now}, 'number')")
     current = int(sql(f"SELECT id FROM itematr WHERE parentid = {item} AND title = 'Nennstrom'"))
     refrigerant = int(sql(f"SELECT id FROM itematr WHERE parentid = {item} AND title = 'Kältemittel'"))
+    # Two reference conditions of the tenant and an approved technical revision of the item as source.
+    sql(f"""INSERT INTO itematrcondition (clientid, conditionkey, revision, kind, title, basis, parameters_json, created, createdby) VALUES
+        ({client_id}, 'a35_w7', 1, 'rating_point_air_water', 'Kühlen A35/W7', 'EN 14511', '{{"mode":"cooling","air_in":"35","water_out":"7"}}', {now}, 1),
+        ({client_id}, 'supply_400', 1, 'electrical_supply', 'Netz 400 V', NULL, '{{"voltage":"400","phases":"3","frequency":"50"}}', {now}, 1)""")
+    point = int(sql(f"SELECT id FROM itematrcondition WHERE conditionkey = 'a35_w7'"))
+    # Sources need the right to see technical data, which the administrator of data.sql does not have yet.
+    sql("""UPDATE permission SET items = JSON_SET(items, '$.technicaldataset', JSON_ARRAY('view')) WHERE userid = 1""")
+    zero = "0" * 64
+    sql(f"""INSERT INTO technicaldataset (clientid, dataset_key, revision, dataset_type, schema_version, manufacturer_name, source_json, payload_json, payload_sha256, status, created, createdby)
+        VALUES ({client_id}, 'kv001_rating', 1, 'compressor_polynomial', 1, 'Beispiel GmbH', '{{}}', '{{}}', '{zero}', 'approved', {now}, 1)""")
+    dataset = int(sql("SELECT id FROM technicaldataset WHERE dataset_key = 'kv001_rating'"))
+    sql(f"""INSERT INTO itemtechnicalprofile (clientid, profile_key, revision, itemid, datasetid, role, binding_json, binding_sha256, status, created, createdby)
+        VALUES ({client_id}, 'kv001', 1, {item}, {dataset}, 'compressor', '{{}}', '{zero}', 'approved', {now}, 1)""")
     out = Path(os.environ["DEWAWI_SHOTS"]) if os.environ.get("DEWAWI_SHOTS") else None
     if out:
         out.mkdir(parents=True, exist_ok=True)
@@ -310,6 +323,18 @@ try:
         key = driver.execute(f"var k = document.querySelector('[data-attribute=\"{first}\"] [data-attribute-key]'); return {{select: !!k.querySelector('select'), text: k.textContent.replace(/\\s+/g, ' ').trim(), focus: k.contains(document.activeElement)}};")
         report.append({"key": key})
         verify(sql(f"SELECT attrkey FROM itematr WHERE id = {first}") == "cooling_capacity" and not key["select"] and "cooling_capacity" in key["text"] and key["focus"], f"key not shown: {key}")
+        # Reference condition and source: shown once the key is set, saved at once; without a key the server refuses them.
+        hidden = driver.execute(f"return [['{noise}', 'condition'], ['{first}', 'condition'], ['{first}', 'source']].map(([id, field]) => {{ var e = document.querySelector('[data-attribute=\"' + id + '\"] [data-attribute-' + field + ']'); return e ? e.hidden : 'missing'; }})")
+        verify(hidden == [True, False, False], f"reference fields not tied to the key: {hidden}")
+        driver.execute(f"var s = document.getElementById('attribute-condition-{first}'); s.value = '{point}'; s.dispatchEvent(new Event('change', {{bubbles: true}}));")
+        wait_idle()
+        driver.execute(f"var s = document.getElementById('attribute-source-{first}'); s.value = '{dataset}'; s.dispatchEvent(new Event('change', {{bubbles: true}}));")
+        wait_idle()
+        refs = driver.execute(f"return [document.getElementById('attribute-condition-{first}').value, document.getElementById('attribute-source-{first}').value, document.getElementById('attribute-condition-{first}').selectedOptions[0].textContent, !!document.querySelector('[data-attribute=\"{first}\"] .dw-field-error')]")
+        report.append({"references": refs})
+        verify(sql(f"SELECT CONCAT(conditionid, '/', sourcedatasetid) FROM itematr WHERE id = {first}") == f"{point}/{dataset}" and refs[:2] == [str(point), str(dataset)] and "A35/W7" in refs[2] and not refs[3], f"references not saved: {refs}")
+        nokey = save(f"/items/item/attribute/id/{item}", {"attribute": str(noise), "field": "conditionid", "value": str(point)})
+        verify(not nokey.get("ok") and nokey.get("message") and sql(f"SELECT COALESCE(conditionid, '') FROM itematr WHERE id = {noise}") == "", f"reference without key not refused: {nokey}")
         driver.execute(f"var s = document.getElementById('attribute-datatype-{noise}'); s.value = 'number'; s.dispatchEvent(new Event('change', {{bubbles: true}}));")
         wait_idle()
         bad = driver.execute(f"var s = document.getElementById('attribute-datatype-{noise}'); var e = s.parentNode.querySelector('.dw-field-error'); return {{value: s.value, message: e ? e.textContent : null}};")
@@ -335,6 +360,66 @@ try:
         open_tab(390, "after")
         driver.execute("document.querySelectorAll('.dw-item-attribute__settings').forEach(d => d.open = true);")
         shot("attributes-saved-390")
+        # Reference conditions: the page from the attribute tab, a new condition, a new revision of the used one, the move
+        # of its values after a preview, and removing an unused one.
+        manage = driver.execute(f"return document.querySelector('[data-attribute=\"{first}\"] [data-attribute-condition] a').getAttribute('href')")
+        verify(manage.endswith(f"/items/item/condition?item={item}"), f"no way to the reference conditions: {manage}")
+        def open_conditions(width):
+            verify("data-condition-form" in request(manage), "the reference conditions page lacks its form")
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}{manage}")
+            driver.wait("return document.readyState === 'complete' && (!window.jQuery || jQuery.active === 0)", 15)
+            m = driver.execute(METRICS.replace(".dw-item-attributes", ".dw-item-catalog")); m.update({"page": "conditions", "width": width}); report.append(m)
+            verify(not m["errors"] and m["overflow"] <= 0 and not m["outside"] and not m["raw"], f"conditions {width}: {m}")
+        def condition_rows():
+            return driver.execute("return [...document.querySelectorAll('[data-condition]')].map(r => [r.getAttribute('data-condition'), [...r.querySelectorAll('[data-condition-op]')].map(b => b.getAttribute('data-condition-op')).join(' ')])")
+        open_conditions(390)
+        driver.execute("document.querySelector('[data-condition-new]').click()")
+        shot("conditions-new-390")
+        open_conditions(1280)
+        rows = dict(condition_rows())
+        verify(rows.get(str(point)) == "revise" and "update" in rows.get(next(k for k in rows if k != str(point)), ""), f"used condition offers changes: {rows}")
+        driver.execute("document.querySelector('[data-condition-new]').click()")
+        driver.execute("""var f = document.querySelector('[data-condition-form]'); f.elements.kind.value = 'electrical_supply'; f.elements.kind.dispatchEvent(new Event('change', {bubbles: true}));
+            f.elements.title.value = 'Netz 230 V'; f.querySelector('[data-condition-parameters="electrical_supply"] [data-parameter="voltage"]').value = '230';
+            f.querySelector('[data-condition-parameters="electrical_supply"] [data-parameter="phases"]').value = '1'; f.requestSubmit();""")
+        driver.wait("return document.readyState === 'complete' && document.querySelectorAll('[data-condition]').length === 3", 15)
+        verify(sql(f"SELECT CONCAT(kind, '/', conditionkey, '/', parameters_json) FROM itematrcondition WHERE title = 'Netz 230 V'").startswith("electrical_supply/"), "new condition not saved")
+        # An invalid value stays in the form with the message of the server.
+        driver.execute("document.querySelector('[data-condition-new]').click()")
+        driver.execute("""var f = document.querySelector('[data-condition-form]'); f.elements.kind.value = 'electrical_supply'; f.elements.kind.dispatchEvent(new Event('change', {bubbles: true}));
+            f.elements.title.value = 'Netz falsch'; f.querySelector('[data-condition-parameters="electrical_supply"] [data-parameter="voltage"]').value = '5000'; f.requestSubmit();""")
+        wait_idle()
+        error = driver.execute("var e = document.querySelector('[data-condition-error]'); return e.hidden ? null : e.textContent")
+        verify(error and sql("SELECT COUNT(*) FROM itematrcondition WHERE title = 'Netz falsch'") == "0", f"invalid condition not refused: {error}")
+        shot("conditions-error-1280")
+        driver.execute(f"document.querySelector('[data-condition=\"{point}\"] [data-condition-op=\"revise\"]').click()")
+        driver.execute("var f = document.querySelector('[data-condition-form]'); f.elements.title.value = 'Kühlen A35/W7 (2026)'; f.requestSubmit();")
+        driver.wait("return document.readyState === 'complete' && document.querySelectorAll('[data-condition]').length === 4", 15)
+        revised = int(sql("SELECT id FROM itematrcondition WHERE conditionkey = 'a35_w7' AND revision = 2"))
+        driver.execute(f"document.querySelector('[data-condition=\"{point}\"] [data-condition-op=\"preview\"]').click()")
+        wait_idle()
+        preview = driver.execute("var s = document.querySelector('[data-condition-switch]'); return {shown: !s.hidden, text: s.querySelector('[data-condition-switch-text]').textContent, items: s.querySelectorAll('li').length}")
+        report.append({"switchPreview": preview})
+        verify(preview["shown"] and "Werte: 1," in preview["text"] and preview["items"] == 1, f"switch preview wrong: {preview}")
+        shot("conditions-switch-1280")
+        driver.execute("document.querySelector('[data-condition-switch-confirm]').click()")
+        driver.wait("return document.readyState === 'complete' && !!document.querySelector('[data-condition]') && document.querySelector('[data-condition-switch]').hidden", 15)
+        verify(sql(f"SELECT conditionid FROM itematr WHERE id = {first}") == str(revised), "values not moved to the new revision")
+        supply = int(sql("SELECT id FROM itematrcondition WHERE conditionkey = 'supply_400'"))
+        driver.execute(f"document.querySelector('[data-condition=\"{supply}\"] [data-condition-op=\"remove\"]').click()")
+        driver.wait(f"return document.readyState === 'complete' && !document.querySelector('[data-condition=\"{supply}\"]')", 15)
+        verify(sql(f"SELECT deleted FROM itematrcondition WHERE id = {supply}") == "1", "unused condition not removed")
+        open_conditions(390)
+        shot("conditions-390")
+        # Without the right to see technical data the page names a source but offers none to choose.
+        sql("CREATE TABLE permission_technical AS SELECT * FROM permission")
+        sql("""UPDATE permission SET items = JSON_REMOVE(items, '$.technicaldataset') WHERE userid = 1""")
+        try:
+            page = request(f"/items/item/edit/id/{item}")
+            verify('data-attribute-field="sourcedatasetid"' not in page and "nur mit Recht für technische Daten sichtbar" in page, "a source is offered without the right to see technical data")
+        finally:
+            sql("UPDATE permission p JOIN permission_technical b ON b.id = p.id SET p.items = b.items")
         # Readers have no edit page and no attributes; a save from them is refused and changes nothing.
         sql("CREATE TABLE permission_backup AS SELECT * FROM permission")
         sql("""UPDATE permission SET items = '{"item":["view"]}'""")
@@ -364,4 +449,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, refused number and unit, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, refused number, unit, reference and condition, reader; DE 1280/390)")

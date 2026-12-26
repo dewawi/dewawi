@@ -116,3 +116,148 @@
 		min-height: 44px;
 	}
 }
+
+/* Catalogs of the item data (reference conditions item/condition.phtml): the form opens from its button, the list stays
+   a compact table. */
+.dw-item-catalog {
+	display: grid;
+	gap: var(--dw-space-4);
+}
+
+/* Fields shown only for some data types or modes stay hidden whatever their display. */
+.dw-item-catalog [hidden] {
+	display: none;
+}
+
+.dw-item-catalog__new > summary {
+	display: inline-flex;
+	align-items: center;
+	list-style: none;
+	cursor: pointer;
+}
+
+.dw-item-catalog__new > summary::-webkit-details-marker {
+	display: none;
+}
+
+.dw-item-catalog__form {
+	display: grid;
+	gap: var(--dw-space-4);
+	margin-top: var(--dw-space-4);
+	padding: var(--dw-space-4);
+	border: 1px solid var(--dw-color-border);
+	border-radius: var(--dw-radius-md);
+}
+
+.dw-item-catalog__form h3 {
+	margin: 0;
+}
+
+.dw-item-catalog__fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	gap: var(--dw-space-3) var(--dw-space-4);
+}
+
+.dw-item-catalog__parameters {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.dw-item-catalog__parameters legend {
+	margin-bottom: var(--dw-space-2);
+	font-weight: 600;
+}
+
+.dw-item-catalog__number {
+	display: flex;
+	align-items: center;
+	gap: var(--dw-space-2);
+}
+
+.dw-item-catalog__number .dw-input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.dw-item-catalog__optional,
+.dw-item-catalog__muted {
+	color: var(--dw-color-text-muted);
+	font-weight: 400;
+}
+
+.dw-item-catalog__error {
+	margin: 0;
+	color: var(--dw-color-danger);
+}
+
+.dw-item-catalog__actions,
+.dw-item-catalog__row-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--dw-space-2);
+}
+
+.dw-item-catalog__older td {
+	color: var(--dw-color-text-muted);
+}
+
+.dw-item-catalog__switch {
+	padding: var(--dw-space-4);
+	border: 1px solid var(--dw-color-border);
+	border-radius: var(--dw-radius-md);
+}
+
+@media (min-width: 768px) {
+	.dw-item-catalog__list {
+		table-layout: auto;
+	}
+
+	.dw-item-catalog__row-actions {
+		flex-wrap: nowrap;
+		justify-content: flex-end;
+	}
+
+	.dw-item-catalog__row-actions .dw-btn {
+		white-space: nowrap;
+	}
+}
+
+/* On a phone each entry is a card: label and value per line, the actions below. */
+@media (max-width: 767px) {
+	.dw-item-catalog__list thead {
+		display: none;
+	}
+
+	.dw-item-catalog__list,
+	.dw-item-catalog__list tbody,
+	.dw-item-catalog__list tr,
+	.dw-item-catalog__list td {
+		display: block;
+		width: auto;
+	}
+
+	.dw-item-catalog__list tr {
+		padding: var(--dw-space-3) 0;
+		border-bottom: 1px solid var(--dw-color-border);
+	}
+
+	.dw-item-catalog__list tbody td {
+		padding: var(--dw-space-1) var(--dw-space-3);
+		border: 0;
+	}
+
+	.dw-item-catalog__list td[data-label]::before {
+		content: attr(data-label);
+		display: block;
+		color: var(--dw-color-text-muted);
+		font-size: 0.85em;
+	}
+
+	.dw-item-catalog__new > summary,
+	.dw-item-catalog__actions .dw-btn,
+	.dw-item-catalog__row-actions .dw-btn {
+		min-height: 44px;
+	}
+}

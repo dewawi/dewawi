@@ -1,0 +1,137 @@
+<?php
+// Reference conditions of the tenant (Items_Service_AttributeConditions, ItemController::conditionAction()): the list
+// with kind, point, revision and use, and one form for a new condition, a change of an unused one and a new revision.
+// A revision in use stays; its values move to a newer revision only after a preview of what moves.
+$this->title = $this->translate('ITEMS_CONDITIONS');
+$this->headTitle($this->title);
+$asset = fn(string $path): string => $this->baseUrl($path) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/..' . $path), 0, 12);
+$this->headLink()->appendStylesheet($asset('/css/item-attributes.css'));
+$this->headScript()->appendFile($asset('/js/item-conditions.js'));
+$e = fn($value): string => $this->escape((string)$value);
+$t = fn(string $key, array $values = []): string => (string)$this->translate($key, $values);
+$url = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'condition'], null, true);
+// The item the page was opened from, for the way back.
+$item = (int)Zend_Controller_Front::getInstance()->getRequest()->getParam('item', 0);
+$conditions = $this->conditions;
+$latest = [];
+foreach($conditions as $condition) if($condition['latest']) $latest[$condition['conditionkey']] = $condition;
+$points = array_filter($conditions, static fn(array $condition): bool => $condition['latest'] && str_starts_with($condition['kind'], 'rating_point_'));
+?>
+<div class="dw-item-catalog" data-conditions data-url="<?php echo $e($url); ?>">
+	<?php if($item): ?><p><a href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item], null, true)); ?>"><?php echo $e($t('ITEMS_CONDITION_BACK')); ?></a></p><?php endif; ?>
+	<p><?php echo $e($t('ITEMS_CONDITIONS_INTRO')); ?></p>
+
+	<details class="dw-item-catalog__new" data-condition-panel<?php if(!$conditions) echo ' open'; ?>>
+		<summary class="dw-btn dw-btn--primary" data-condition-new><?php echo $e($t('ITEMS_CONDITION_NEW')); ?></summary>
+		<form class="dw-item-catalog__form" data-condition-form data-autosave="false" novalidate>
+			<h3 data-condition-heading data-new="<?php echo $e($t('ITEMS_CONDITION_NEW')); ?>" data-update="<?php echo $e($t('ITEMS_CONDITION_EDIT')); ?>" data-revise="<?php echo $e($t('ITEMS_CONDITION_REVISE')); ?>"><?php echo $e($t('ITEMS_CONDITION_NEW')); ?></h3>
+			<input type="hidden" name="op" value="create">
+			<input type="hidden" name="id" value="">
+			<div class="dw-item-catalog__fields">
+				<div class="dw-field">
+					<label class="dw-label" for="condition-kind"><?php echo $e($t('ITEMS_CONDITION_KIND')); ?></label>
+					<select class="dw-select" id="condition-kind" name="kind" data-condition-kind>
+						<?php foreach($this->kinds as $kind => $definition): ?><option value="<?php echo $e($kind); ?>"><?php echo $e($definition['title']); ?></option><?php endforeach; ?>
+					</select>
+				</div>
+				<div class="dw-field">
+					<label class="dw-label" for="condition-title"><?php echo $e($t('ITEMS_CONDITION_TITLE')); ?></label>
+					<input class="dw-input" type="text" id="condition-title" name="title" maxlength="255" required>
+				</div>
+				<div class="dw-field">
+					<label class="dw-label" for="condition-basis"><?php echo $e($t('ITEMS_CONDITION_BASIS')); ?> <span class="dw-item-catalog__optional"><?php echo $e($t('ITEMS_CONDITION_OPTIONAL')); ?></span></label>
+					<input class="dw-input" type="text" id="condition-basis" name="basis" maxlength="255">
+				</div>
+			</div>
+			<?php foreach($this->kinds as $kind => $definition): ?>
+				<fieldset class="dw-item-catalog__parameters" data-condition-parameters="<?php echo $e($kind); ?>" hidden disabled>
+					<legend><?php echo $e($definition['title']); ?></legend>
+					<div class="dw-item-catalog__fields">
+						<?php foreach($definition['parameters'] as $parameter): $id = 'condition-' . $kind . '-' . $parameter['name']; $name = 'parameters[' . $parameter['name'] . ']'; ?>
+							<div class="dw-field">
+								<label class="dw-label" for="<?php echo $e($id); ?>"><?php echo $e($parameter['label']); ?><?php if(!$parameter['required']): ?> <span class="dw-item-catalog__optional"><?php echo $e($t('ITEMS_CONDITION_OPTIONAL')); ?></span><?php endif; ?></label>
+								<?php if($parameter['type'] === 'number'): ?>
+									<span class="dw-item-catalog__number">
+										<input class="dw-input" type="text" inputmode="decimal" id="<?php echo $e($id); ?>" name="<?php echo $e($name); ?>" data-parameter="<?php echo $e($parameter['name']); ?>"<?php if($parameter['required']) echo ' required'; ?> aria-describedby="<?php echo $e($id); ?>-range">
+										<span><?php echo $e($parameter['unit']); ?></span>
+									</span>
+									<span class="dw-field__description" id="<?php echo $e($id); ?>-range"><?php echo $e($t('ITEMS_CONDITION_RANGE', [$parameter['min'], $parameter['max'], $parameter['unit']])); ?></span>
+								<?php elseif($parameter['type'] === 'choice'): ?>
+									<select class="dw-select" id="<?php echo $e($id); ?>" name="<?php echo $e($name); ?>" data-parameter="<?php echo $e($parameter['name']); ?>">
+										<?php if(!$parameter['required']): ?><option value=""></option><?php endif; ?>
+										<?php foreach($parameter['choices'] as $value => $label): ?><option value="<?php echo $e($value); ?>"><?php echo $e($label); ?></option><?php endforeach; ?>
+									</select>
+								<?php elseif($parameter['type'] === 'condition'): ?>
+									<select class="dw-select" id="<?php echo $e($id); ?>" name="<?php echo $e($name); ?>" data-parameter="<?php echo $e($parameter['name']); ?>">
+										<option value=""><?php echo $e($t('ITEMS_CONDITION_NO_POINT')); ?></option>
+										<?php foreach($points as $point): if(!in_array($point['kind'], $parameter['kinds'], true)) continue; ?><option value="<?php echo (int)$point['id']; ?>"><?php echo $e($point['title']); ?></option><?php endforeach; ?>
+									</select>
+								<?php else: ?>
+									<input class="dw-input" type="text" id="<?php echo $e($id); ?>" name="<?php echo $e($name); ?>" data-parameter="<?php echo $e($parameter['name']); ?>" maxlength="<?php echo (int)$parameter['maxlength']; ?>">
+								<?php endif; ?>
+							</div>
+						<?php endforeach; ?>
+					</div>
+				</fieldset>
+			<?php endforeach; ?>
+			<details class="dw-item-catalog__key">
+				<summary><?php echo $e($t('ITEMS_CONDITION_KEY')); ?></summary>
+				<div class="dw-field">
+					<label class="dw-label" for="condition-key"><?php echo $e($t('ITEMS_CONDITION_KEY')); ?></label>
+					<input class="dw-input" type="text" id="condition-key" name="conditionkey" maxlength="64" autocapitalize="off" spellcheck="false" aria-describedby="condition-key-hint">
+					<span class="dw-field__description" id="condition-key-hint"><?php echo $e($t('ITEMS_CONDITION_KEY_HINT')); ?></span>
+				</div>
+			</details>
+			<p class="dw-item-catalog__error" role="alert" data-condition-error hidden></p>
+			<div class="dw-item-catalog__actions">
+				<button type="submit" class="dw-btn dw-btn--primary"><?php echo $e($t('TOOLBAR_SAVE')); ?></button>
+				<button type="button" class="dw-btn" data-condition-cancel><?php echo $e($t('ITEMS_CONDITION_CANCEL')); ?></button>
+			</div>
+		</form>
+	</details>
+
+	<?php if(!$conditions): ?>
+		<p class="dw-item-catalog__empty"><?php echo $e($t('ITEMS_CONDITION_EMPTY')); ?></p>
+	<?php else: ?>
+		<div class="dw-table-wrap">
+			<table class="dw-table dw-item-catalog__list">
+				<thead><tr>
+					<th scope="col"><?php echo $e($t('ITEMS_CONDITION_TITLE')); ?></th>
+					<th scope="col"><?php echo $e($t('ITEMS_CONDITION_KIND')); ?></th>
+					<th scope="col"><?php echo $e($t('ITEMS_CONDITION_REVISION')); ?></th>
+					<th scope="col"><?php echo $e($t('ITEMS_CONDITION_USES')); ?></th>
+					<th scope="col" aria-label="<?php echo $e($t('ITEMS_CONDITION_ACTIONS')); ?>"></th>
+				</tr></thead>
+				<tbody>
+				<?php foreach($conditions as $condition): $newest = $latest[$condition['conditionkey']]; ?>
+					<tr data-condition="<?php echo (int)$condition['id']; ?>"<?php if(!$condition['latest']) echo ' class="dw-item-catalog__older"'; ?>
+						data-values="<?php echo $e(json_encode(['id' => $condition['id'], 'kind' => $condition['kind'], 'title' => $condition['title'], 'basis' => (string)$condition['basis'], 'conditionkey' => $condition['conditionkey'], 'parameters' => (object)$condition['parameters']], JSON_UNESCAPED_UNICODE)); ?>">
+						<td data-label="<?php echo $e($t('ITEMS_CONDITION_TITLE')); ?>">
+							<strong><?php echo $e($condition['title']); ?></strong>
+							<?php if($condition['label'] !== '' && !str_contains($condition['title'], $condition['label'])): ?><br><?php echo $e($condition['label']); ?><?php endif; ?>
+							<?php if($condition['basis'] !== null && $condition['basis'] !== ''): ?><br><span class="dw-item-catalog__muted"><?php echo $e($condition['basis']); ?></span><?php endif; ?>
+						</td>
+						<td data-label="<?php echo $e($t('ITEMS_CONDITION_KIND')); ?>"><?php echo $e($condition['kindTitle']); ?></td>
+						<td data-label="<?php echo $e($t('ITEMS_CONDITION_REVISION')); ?>"><?php echo (int)$condition['revision']; ?><?php if(!$condition['latest']): ?> <span class="dw-item-catalog__muted"><?php echo $e($t('ITEMS_CONDITION_OLDER')); ?></span><?php endif; ?></td>
+						<td data-label="<?php echo $e($t('ITEMS_CONDITION_USES')); ?>"><?php echo (int)$condition['uses']; ?></td>
+						<td class="dw-item-catalog__row-actions">
+							<?php if(!$condition['uses']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="update"><?php echo $e($t('TOOLBAR_EDIT')); ?></button><?php endif; ?>
+							<?php if($condition['latest']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="revise"><?php echo $e($t('ITEMS_CONDITION_REVISE')); ?></button><?php endif; ?>
+							<?php if(!$condition['latest'] && $condition['uses']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="preview" data-to="<?php echo (int)$newest['id']; ?>"><?php echo $e($t('ITEMS_CONDITION_SWITCH', [$newest['revision']])); ?></button><?php endif; ?>
+							<?php if(!$condition['uses']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="remove"><?php echo $e($t('ITEMS_CONDITION_REMOVE')); ?></button><?php endif; ?>
+						</td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+		<div class="dw-item-catalog__switch" data-condition-switch hidden role="region" aria-live="polite">
+			<p data-condition-switch-text data-template="<?php echo $e($t('ITEMS_CONDITION_SWITCH_PREVIEW', ['%count%', '%items%', '%revision%'])); ?>"></p>
+			<ul data-condition-switch-items></ul>
+			<div class="dw-item-catalog__actions">
+				<button type="button" class="dw-btn dw-btn--primary" data-condition-switch-confirm><?php echo $e($t('ITEMS_CONDITION_SWITCH_CONFIRM')); ?></button>
+				<button type="button" class="dw-btn" data-condition-switch-cancel><?php echo $e($t('ITEMS_CONDITION_CANCEL')); ?></button>
+			</div>
+		</div>
+	<?php endif; ?>
+</div>

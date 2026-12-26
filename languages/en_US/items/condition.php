@@ -1,0 +1,28 @@
+<?php
+
+return [
+	'ITEMS_CONDITIONS_INTRO' => 'A reference condition states under which conditions a value applies, for example a cooling capacity at A35/W7 according to EN 14511. It is chosen on the attribute under “Comparison and visibility”.',
+	'ITEMS_CONDITION_NEW' => 'New reference condition',
+	'ITEMS_CONDITION_EDIT' => 'Change reference condition',
+	'ITEMS_CONDITION_REVISE' => 'New revision',
+	'ITEMS_CONDITION_REMOVE' => 'Remove',
+	'ITEMS_CONDITION_CANCEL' => 'Cancel',
+	'ITEMS_CONDITION_KIND' => 'Kind',
+	'ITEMS_CONDITION_TITLE' => 'Name',
+	'ITEMS_CONDITION_BASIS' => 'Standard or source',
+	'ITEMS_CONDITION_OPTIONAL' => '(optional)',
+	'ITEMS_CONDITION_KEY' => 'Key',
+	'ITEMS_CONDITION_KEY_HINT' => 'Leave empty to derive it from the name. It can be changed as long as the reference condition is not in use.',
+	'ITEMS_CONDITION_RANGE' => '%s to %s %s',
+	'ITEMS_CONDITION_NO_POINT' => 'no operating point',
+	'ITEMS_CONDITION_REVISION' => 'Revision',
+	'ITEMS_CONDITION_USES' => 'In use',
+	'ITEMS_CONDITION_ACTIONS' => 'Actions',
+	'ITEMS_CONDITION_OLDER' => 'older revision',
+	'ITEMS_CONDITION_EMPTY' => 'No reference conditions yet.',
+	'ITEMS_CONDITION_SWITCH' => 'Switch to revision %s',
+	'ITEMS_CONDITION_SWITCH_PREVIEW' => 'Switch to revision %3$s – values: %1$s, items: %2$s',
+	'ITEMS_CONDITION_SWITCH_CONFIRM' => 'Switch now',
+	'ITEMS_CONDITION_BACK' => 'Back to the item',
+	'ITEMS_CONDITION_MANAGE' => 'Manage reference conditions',
+];

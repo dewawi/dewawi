@@ -1,0 +1,28 @@
+<?php
+
+return [
+	'ITEMS_CONDITIONS_INTRO' => 'Eine Bezugsbedingung sagt, unter welchen Bedingungen ein Wert gilt, zum Beispiel eine Kälteleistung bei A35/W7 nach EN 14511. Sie wird am Merkmal unter „Vergleich und Sichtbarkeit“ ausgewählt.',
+	'ITEMS_CONDITION_NEW' => 'Neue Bezugsbedingung',
+	'ITEMS_CONDITION_EDIT' => 'Bezugsbedingung ändern',
+	'ITEMS_CONDITION_REVISE' => 'Neue Revision',
+	'ITEMS_CONDITION_REMOVE' => 'Entfernen',
+	'ITEMS_CONDITION_CANCEL' => 'Abbrechen',
+	'ITEMS_CONDITION_KIND' => 'Art',
+	'ITEMS_CONDITION_TITLE' => 'Bezeichnung',
+	'ITEMS_CONDITION_BASIS' => 'Norm oder Quelle',
+	'ITEMS_CONDITION_OPTIONAL' => '(optional)',
+	'ITEMS_CONDITION_KEY' => 'Schlüssel',
+	'ITEMS_CONDITION_KEY_HINT' => 'Leer lassen: wird aus der Bezeichnung gebildet. Änderbar, solange die Bezugsbedingung nicht verwendet wird.',
+	'ITEMS_CONDITION_RANGE' => '%s bis %s %s',
+	'ITEMS_CONDITION_NO_POINT' => 'ohne Betriebspunkt',
+	'ITEMS_CONDITION_REVISION' => 'Revision',
+	'ITEMS_CONDITION_USES' => 'Verwendet',
+	'ITEMS_CONDITION_ACTIONS' => 'Aktionen',
+	'ITEMS_CONDITION_OLDER' => 'ältere Revision',
+	'ITEMS_CONDITION_EMPTY' => 'Noch keine Bezugsbedingungen.',
+	'ITEMS_CONDITION_SWITCH' => 'Auf Revision %s umstellen',
+	'ITEMS_CONDITION_SWITCH_PREVIEW' => 'Wechsel auf Revision %3$s – Werte: %1$s, Artikel: %2$s',
+	'ITEMS_CONDITION_SWITCH_CONFIRM' => 'Jetzt umstellen',
+	'ITEMS_CONDITION_BACK' => 'Zurück zum Artikel',
+	'ITEMS_CONDITION_MANAGE' => 'Bezugsbedingungen verwalten',
+];
