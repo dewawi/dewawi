@@ -444,7 +444,11 @@ const f=document.getElementById('f');
 f.onload=async function(){
  const d=f.contentDocument,w=f.contentWindow,wait=ms=>new Promise(r=>setTimeout(r,ms));
  const shown=el=>el.getClientRects().length>0;
- const until=async(test,label)=>{for(let i=0;i<300;i++){if(test())return;await wait(50);}throw new Error('timeout '+label);};
+ // Virtual time runs on while the page reads and hashes the chosen files, as that is no network work: a request holds it
+ // while such work is pending, so the limit counts only waiting without progress, as for a person.
+ let busy=0;const track=p=>{busy++;return p.finally(()=>busy--);},read=w.Blob.prototype.arrayBuffer,digest=w.SubtleCrypto.prototype.digest;
+ w.Blob.prototype.arrayBuffer=function(){return track(read.call(this));};w.SubtleCrypto.prototype.digest=function(...args){return track(digest.apply(this,args));};
+ const until=async(test,label)=>{for(let i=0;i<300;){if(test())return;if(busy){await w.fetch('/browser.html',{cache:'no-store'});continue;}await wait(50);i++;}throw new Error('timeout '+label);};
  try{
   d.querySelector('[data-documents-upload] > summary').click();
   const pick=d.getElementById('dw-documents-folder');
@@ -520,7 +524,11 @@ f.onload=async function(){
  const d=f.contentDocument,w=f.contentWindow,wait=ms=>new Promise(r=>setTimeout(r,ms)),errors=[];
  w.addEventListener('error',e=>errors.push(e.message));w.addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
  const shown=el=>el&&el.getClientRects().length>0;
- const until=async(test,label)=>{for(let i=0;i<600;i++){if(test())return;await wait(50);}throw new Error('timeout '+label+' '+errors.join(';'));};
+ // Virtual time runs on while the page reads and hashes the chosen files, as that is no network work: a request holds it
+ // while such work is pending, so the limit counts only waiting without progress, as for a person.
+ let busy=0;const track=p=>{busy++;return p.finally(()=>busy--);},read=w.Blob.prototype.arrayBuffer,digest=w.SubtleCrypto.prototype.digest;
+ w.Blob.prototype.arrayBuffer=function(){return track(read.call(this));};w.SubtleCrypto.prototype.digest=function(...args){return track(digest.apply(this,args));};
+ const until=async(test,label)=>{for(let i=0;i<600;){if(test())return;if(busy){await w.fetch('/browser.html',{cache:'no-store'});continue;}await wait(50);i++;}throw new Error('timeout '+label+' '+errors.join(';'));};
  const folder=name=>w.fetch('/documents/folder',{method:'POST',body:new w.URLSearchParams({op:'create',name:name,_csrf:d.querySelector('meta[name=dewawi-csrf-token]').content})});
  const out=[];
  try{
