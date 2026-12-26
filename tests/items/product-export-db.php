@@ -572,6 +572,67 @@ foreach($expected as $profile => $rows) {
 $adapter->delete('itematr', ['id IN (?)' => $p1Attributes]);
 $adapter->delete('itematrset', ['id = ?' => $p1Set]);
 
+// Internal product data never reaches the AI or technical export (KO, PIM-131 completion): every internal field gets a marker
+// of its own, also with the rights to view purchase prices and contacts. The full export carries each marker, so each one is
+// written; no file of the AI or technical profile, in any format, holds one.
+$leakItems = $adapter->fetchPairs("SELECT sku, id FROM item WHERE clientid = ? AND sku IN ('DEMO-1000', 'DEMO-1001')", [$tenant]);
+$leakItem = (int)$leakItems['DEMO-1000'];
+$leakBefore = $adapter->fetchRow('SELECT notes, info, cost, margin, producerid FROM item WHERE id = ?', [$leakItem]);
+$ownClient = !$adapter->fetchOne('SELECT id FROM client WHERE id = ?', [$tenant]);
+if($ownClient) $adapter->insert('client', ['id' => $tenant]);
+$leakContacts = [];
+foreach(['3100' => 'LEAKSUPPLIER', '3200' => 'LEAKPRODUCER'] as $number => $name) {
+	$adapter->insert('contact', ['catid' => 0, 'contactid' => $number, 'name1' => $name, 'clientid' => $tenant]);
+	$leakContacts[$number] = (int)$adapter->lastInsertId();
+}
+$adapter->update('item', ['notes' => 'LEAKNOTES', 'info' => 'LEAKINFO', 'cost' => '4711.1234', 'margin' => '4712.1234', 'producerid' => $leakContacts['3200']], ['id = ?' => $leakItem]);
+$adapter->insert('itemsupplier', ['clientid' => $tenant, 'itemid' => $leakItem, 'contactid' => $leakContacts['3100'], 'suppliersku' => 'LEAKSUPPLIERSKU', 'cost' => '4715.1234', 'currency' => 'EUR', 'notes' => 'LEAKSUPPLIERNOTES', 'created' => '2027-01-01 08:00:00']);
+$adapter->insert('supplierterms', ['clientid' => $tenant, 'contactid' => $leakContacts['3100'], 'type' => 'discount', 'value' => '4714.1234', 'notes' => 'LEAKTERMSNOTES', 'created' => '2027-01-01 08:00:00']);
+$adapter->insert('pricelist', ['id' => 90, 'clientid' => $tenant, 'title' => 'Liste 90', 'pricedate' => '2027-01-01', 'currency' => 'EUR', 'priceunit' => 1, 'sha256' => str_repeat('9', 64), 'state' => 'active', 'created' => '2027-01-01 08:00:00']);
+$adapter->insert('itemprice', ['clientid' => $tenant, 'itemid' => $leakItem, 'type' => 'listprice', 'amount' => '4713.1234', 'currency' => 'EUR', 'priceunit' => 1, 'validfrom' => '2027-01-01', 'pricelistid' => 90, 'created' => '2027-01-01 08:00:00']);
+$adapter->insert('itemrelation', ['clientid' => $tenant, 'itemid' => (int)$leakItems['DEMO-1001'], 'relateditemid' => $leakItem, 'type' => 'sparepart', 'note' => 'LEAKRELATIONNOTE', 'ordering' => 9, 'created' => '2027-01-01 08:00:00']);
+$adapter->insert('itematrset', ['parentid' => $leakItem, 'title' => 'Intern', 'ordering' => 95, 'clientid' => $tenant, 'visibility' => 'internal']);
+$leakSet = (int)$adapter->lastInsertId();
+$leakAttributes = [];
+// Internal by level, by group, by the title and by the key of the technical selection whatever their level, a documents
+// level, and the price condition of a public attribute.
+foreach([[0, 'Leck Stufe', 'LEAKATTRLEVEL', null, 'internal', null], [$leakSet, 'Leck Gruppe', 'LEAKATTRSET', null, null, null], [0, Items_Service_BergcoldAttributes::INTERNAL_TITLES[0], 'LEAKATTRTITLE', null, 'public', null],
+	[0, 'Leck Verfahren', 'LEAKATTRKEY', Items_Service_BergcoldAttributes::INTERNAL_KEYS[0], 'public', null], [0, 'Leck Unterlagen', 'LEAKATTRDOCS', null, 'documents', null], [0, 'Leck Preis', 'sichtbar', null, 'public', '4716.1234']] as $index => [$set, $title, $value, $key, $level, $rule]) {
+	$adapter->insert('itematr', ['parentid' => $leakItem, 'itemid' => $leakItem, 'atrsetid' => $set, 'sku' => 'DEMO-1000', 'title' => $title, 'value' => $value, 'attrkey' => $key, 'visibility' => $level, 'priceruleamount' => $rule, 'ordering' => 95 + $index, 'clientid' => $tenant]);
+	$leakAttributes[] = (int)$adapter->lastInsertId();
+}
+$markers = ['LEAKNOTES', 'LEAKINFO', 'LEAKPRODUCER', 'LEAKSUPPLIER', 'LEAKSUPPLIERSKU', 'LEAKSUPPLIERNOTES', 'LEAKTERMSNOTES', 'LEAKRELATIONNOTE', 'LEAKATTRLEVEL', 'LEAKATTRSET', 'LEAKATTRTITLE', 'LEAKATTRKEY', 'LEAKATTRDOCS', '4711.1234', '4712.1234', '4713.1234', '4714.1234', '4715.1234', '4716.1234'];
+// Every text of a file: the entries of a workbook or CSV archive, or the JSON Lines as they are.
+$leakText = static function(string $path): string {
+	if(str_ends_with($path, '.jsonl')) return file_get_contents($path);
+	$zip = new ZipArchive(); $zip->open($path, ZipArchive::RDONLY);
+	for($text = '', $i = 0; $i < $zip->numFiles; $i++) $text .= $zip->getFromIndex($i);
+	$zip->close();
+	return $text;
+};
+$permissionBefore = $adapter->fetchOne('SELECT contacts FROM permission WHERE userid = 11');
+$adapter->update('permission', ['contacts' => json_encode(['contact' => ['view']])], 'userid = 11');
+Zend_Registry::set('Client', ['id' => $tenant]);
+try {
+	$full = $leakText(exportFile($tenant, 'full', 'xlsx')[1]);
+	checkImport(!array_filter($markers, static fn($marker) => !str_contains($full, $marker)), 'Full export misses internal markers: '.json_encode(array_values(array_filter($markers, static fn($marker) => !str_contains($full, $marker)))));
+	foreach(['ai', 'technical'] as $profile) foreach(Items_Service_ProductExport::FORMATS as $format) {
+		$text = $leakText(exportFile($tenant, $profile, $format)[1]);
+		checkImport(!array_filter($markers, static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter($markers, static fn($marker) => str_contains($text, $marker)))));
+	}
+} finally { Zend_Registry::set('Client', ['id' => 7]); }
+$adapter->update('permission', ['contacts' => $permissionBefore], 'userid = 11');
+$adapter->delete('itematr', ['id IN (?)' => $leakAttributes]);
+$adapter->delete('itematrset', ['id = ?' => $leakSet]);
+$adapter->delete('itemrelation', ['clientid = ?' => $tenant, 'note = ?' => 'LEAKRELATIONNOTE']);
+$adapter->delete('itemprice', ['pricelistid = ?' => 90]);
+$adapter->delete('pricelist', ['id = ?' => 90]);
+$adapter->delete('supplierterms', ['clientid = ?' => $tenant]);
+$adapter->delete('itemsupplier', ['clientid = ?' => $tenant]);
+$adapter->update('item', $leakBefore, ['id = ?' => $leakItem]);
+$adapter->delete('contact', ['id IN (?)' => array_values($leakContacts)]);
+if($ownClient) $adapter->delete('client', ['id = ?' => $tenant]);
+
 // Scope: a category with its subcategories; another tenant's, another type's or an unknown category is refused.
 $parent = (int)$adapter->fetchOne("SELECT id FROM category WHERE clientid = ? AND title = 'Kältetechnik'", [$tenant]);
 $inCategory = $adapter->fetchCol('SELECT i.sku FROM item i JOIN category c ON c.id = i.catid WHERE i.clientid = ? AND i.deleted = 0 AND IFNULL(i.parentid, 0) = 0 AND (c.id = ? OR c.parentid = ?) ORDER BY i.id', [$tenant, $parent, $parent]);
