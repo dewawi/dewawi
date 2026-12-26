@@ -197,7 +197,7 @@ checkHints($listIds(['check' => 'S3']) === [28, 29], 'The item list of the other
 // The GTIN rule decides as Items_Service_ProductCodes::gtinValid() does on the trimmed value, for each length and check digit.
 $gtinInvalid = new ReflectionMethod(Items_Service_ProductChecks::class, 'gtinInvalid');
 $samples = ['', ' ', '0', '00000000', '96385074', '96385075', '036000291452', '036000291453', '4006381333931', '4006381333930', '00012345600012', '10012345600012',
-	'1234567', '123456789', '1234567890', '12345678901', '123456789012345', '4006381333931 ', ' 4006381333931', '40063813339-1', '400638133393a', '+4006381333931', '4.006381333931'];
+	'1234567', '123456789', '1234567890', '12345678901', '123456789012345', '4006381333931 ', ' 4006381333931', '40063813339-1', '400638133393a', '+96385074', '4.006381333931'];
 mt_srand(131);
 foreach([8, 12, 13, 14] as $length) for($sample = 0; $sample < 50; $sample++) {
 	// Half of them with the right check digit, the other half with a wrong one.
