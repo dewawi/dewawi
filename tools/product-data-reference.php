@@ -72,13 +72,13 @@ $sheets = [
 ];
 // Export-only columns of a sheet that are no stored column of its table: the current manufacturer list price, read from
 // itemprice as the product export reads it (Items_Service_ProductExport).
-$exportOnly = ['items' => array_combine(Items_Service_ProductProfiles::LIST_PRICES, ['amount', 'currency', 'priceunit', 'validfrom'])];
+$exportOnly = ['items' => array_combine(Items_Service_ProductProfiles::LIST_PRICES, ['amount', 'currency', 'priceunit', 'validfrom']), 'attributes' => array_combine(Items_Model_DbTable_Itematr::EXPORT_ONLY, Items_Model_DbTable_Itematr::EXPORT_ONLY)];
 $sheetKeys = ['items' => 'item', 'attributes' => 'attribute', 'options' => 'option', 'relations' => 'relation', 'documents' => 'document', 'suppliers' => 'supplier', 'terms' => 'term'];
 
 $field = static function(string $sheet, string $name) use ($tables, $sheets, $sheetKeys, $exportOnly, $notes, $label, $examples): array {
 	$table = $sheets[$sheet]['table'];
 	$pattern = str_contains($name, '{n}');
-	$listPrice = $exportOnly[$sheet][$name] ?? null;
+	$listPrice = $sheet === 'items' ? $exportOnly[$sheet][$name] ?? null : null;
 	if($listPrice) $table = 'itemprice';
 	$column = $tables[$table][$listPrice ?? $name] ?? ($pattern ? $tables['media'][preg_replace('/^(?:image|media)\{n\}/', '', $name)] : null);
 	$key = $sheet.'.'.$name;
@@ -109,6 +109,8 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 	// Identity, data type, unit and visibility of attributes (PD-02 P1, P2); the group visibility is the level of the row's group.
 	if($sheet === 'attributes' && $name === 'datatype') $values = Items_Service_AttributeIdentity::DATATYPES;
 	if($sheet === 'attributes' && $name === 'unitcode') $values = array_keys(Items_Service_AttributeUnits::UNITS);
+	if($sheet === 'attributes' && $name === 'origin') $values = Items_Service_AttributeReview::ORIGINS;
+	if($sheet === 'attributes' && $name === 'reviewstate') $values = ['checked', 'changed', 'unchecked'];
 	if($sheet === 'attributes' && in_array($name, ['visibility', 'setvisibility'], true)) $values = Items_Service_AttributeVisibility::LEVELS;
 	if($sheet === 'relations' && $name === 'type') $values = Items_Service_ItemRelation::TYPES;
 	if($sheet === 'relations' && in_array($name, ['sku', 'relatedsku'], true)) $reference = 'item.sku';
@@ -132,7 +134,7 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 	$required = in_array($name, Items_Service_ExcelImport::REQUIRED[$sheetKeys[$sheet]], true);
 	$entry['required'] = $required ? 'always' : ($key === 'items.title' ? 'new' : 'no');
 	// Export-only columns are read by the import without effect.
-	$ignored = $listPrice !== null || ($sheet === 'items' && in_array($name, Items_Model_DbTable_Item::IMPORT_IGNORED, true)) || ($sheet === 'suppliers' && in_array($name, Items_Service_SupplierImport::EXPORT_ONLY, true)) || ($sheet === 'terms' && in_array($name, Items_Service_TermImport::EXPORT_ONLY, true));
+	$ignored = $listPrice !== null || ($sheet === 'items' && in_array($name, Items_Model_DbTable_Item::IMPORT_IGNORED, true)) || ($sheet === 'suppliers' && in_array($name, Items_Service_SupplierImport::EXPORT_ONLY, true)) || ($sheet === 'attributes' && in_array($name, Items_Model_DbTable_Itematr::EXPORT_ONLY, true)) || ($sheet === 'terms' && in_array($name, Items_Service_TermImport::EXPORT_ONLY, true));
 	$entry['import'] = ['csv' => !$ignored, 'excel' => !$ignored];
 	$entry['export'] = $column && !$pattern && in_array($table, DEEC_Export_Database::TABLES, true) && $name !== 'set' ? 'database' : ($pattern ? 'database (media)' : 'none');
 	// Behaviour of an empty cell for an existing record. On the item sheet it keeps the stored value, unless clearing

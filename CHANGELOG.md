@@ -216,6 +216,11 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Produktdaten-Export: Das Blatt *Attribute* nennt die Bezugsbedingung (`condition`, Profile *Vollständig* und
+  *Technisch*) und den Quelldatensatz eines Werts (`sourcedataset`, nur *Vollständig* und nur mit dem Recht, technische
+  Datensätze zu sehen) als Schlüssel@Revision; *Vollständig* zeigt zum Lesen auch Herkunft und Prüfstand des Werts
+  (`origin`, `reviewstate`, `reviewed`). Das Profil *KI* enthält keine dieser Spalten
+  ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
 - Posteingang › Aufräumen: Werbung mit einer genannten, nicht bestätigten Frist steht auch dann unter *Aufräumen*,
   wenn die KI-Prüfung Rückmeldung oder Dringlichkeit offengelassen hat: abgewählt als Zweifelsfall mit dem konkreten
   Grund (*Zu prüfen: Frist genannt – Aktionsende? · Dringlichkeit unklar*) und nur einzeln angekreuzt zu verschieben.

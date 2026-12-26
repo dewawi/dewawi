@@ -3492,6 +3492,99 @@
                     "example": null,
                     "notes": null
                 }
+            ],
+            "export_only": [
+                {
+                    "name": "origin",
+                    "label": {
+                        "de": "Herkunft des Werts (nur Export)",
+                        "en": "Origin of the value (export only)"
+                    },
+                    "type": "text",
+                    "length": 16,
+                    "scale": 0,
+                    "values": [
+                        "manual",
+                        "import",
+                        "ai",
+                        "document",
+                        "dataset"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export, nur im Profil Vollständig: wie der Wert erfasst wurde (manual, import, ai, document, dataset); leer für ältere Werte. Der Import liest die Spalte nicht."
+                },
+                {
+                    "name": "reviewstate",
+                    "label": {
+                        "de": "Prüfstand des Werts (nur Export)",
+                        "en": "Check state of the value (export only)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": null,
+                    "values": [
+                        "checked",
+                        "changed",
+                        "unchecked"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "none",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export, nur im Profil Vollständig: checked (geprüft), changed (seit der Prüfung geändert), unchecked (aus Import, KI, Unterlage oder Datensatz, noch nicht geprüft) oder leer. Geprüft wird nur auf der Artikelseite, nie durch einen Import."
+                },
+                {
+                    "name": "reviewed",
+                    "label": {
+                        "de": "Zuletzt geprüft (nur Export)",
+                        "en": "Last checked (export only)"
+                    },
+                    "type": "text",
+                    "length": null,
+                    "scale": 0,
+                    "values": null,
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": false,
+                        "excel": false
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "ignored",
+                        "excel": "ignored"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Nur Export, nur im Profil Vollständig: Zeitpunkt der letzten Prüfung (JJJJ-MM-TT hh:mm), ohne die prüfende Person; leer ohne Prüfung."
+                }
             ]
         },
         "options": {
@@ -5420,7 +5513,10 @@
                 "condition",
                 "sourcedataset",
                 "visibility",
-                "setvisibility"
+                "setvisibility",
+                "origin",
+                "reviewstate",
+                "reviewed"
             ],
             "options": [
                 "parentsku",
@@ -5700,7 +5796,8 @@
                 "attrkey",
                 "instancekey",
                 "datatype",
-                "unitcode"
+                "unitcode",
+                "condition"
             ]
         },
         "prices": {

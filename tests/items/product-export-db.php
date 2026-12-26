@@ -185,6 +185,8 @@ foreach(Items_Service_ProductProfiles::PROFILES as $profile) {
 		if($sheet === 'items') $expected = array_merge(...array_map(static fn($column) => $column === 'image{n}url' ? ['image1url', 'image1title', 'image1ordering'] : (str_contains($column, '{n}') ? [] : [$column]), $expected));
 		// User 11 may not view contacts here, so the production partner stays out (its own block below).
 		if($sheet === 'items') $expected = array_values(array_diff($expected, ['producer']));
+		// Nor technical data sets, so the source data set of attribute values stays out (the P3 block below).
+		if($sheet === 'attributes') $expected = array_values(array_diff($expected, ['sourcedataset']));
 		checkImport($workbook[$sheet]['columns'] === $expected && $archive[$sheet]['columns'] === $expected && $plan['sheets'][$sheet] === $expected, $profile.'/'.$sheet.' columns differ: '.json_encode([$workbook[$sheet]['columns'], $expected]));
 		checkImport($workbook[$sheet]['rows'] === $archive[$sheet]['rows'], $profile.'/'.$sheet.' workbook and CSV rows differ: '.json_encode([$workbook[$sheet]['rows'][0] ?? null, $archive[$sheet]['rows'][0] ?? null]));
 	}
@@ -662,41 +664,69 @@ $adapter->delete('manufacturer', ['id IN (?)' => [$termManufacturer, $otherManuf
 $adapter->delete('contact', ['id IN (?)' => array_values($contacts)]);
 if($ownClient) $adapter->delete('client', ['id = ?' => $tenant]);
 
-// Typed attributes (P1, P2): the full export carries key, instance, data type, unit and both visibility levels with their
-// values; the AI and technical exports carry key, instance, data type and unit, never a visibility, and like every profile but the full one
-// only public attributes.
-// The full and AI files import without a write.
+// Typed attributes (P1–P3, PE-7a): the full export carries key, instance, data type, unit, reference condition, source
+// data set and both visibility levels with their values, and for reading the origin and check of each value; the technical
+// export carries key, instance, data type, unit and reference condition, the AI export no condition; neither a visibility,
+// a source or a check, and like every profile but the full one only public attributes. References are key@revision, never
+// an id. The full and AI files import without a write; without the right to view technical data sets the source column
+// stays out and its import keeps the stored source.
 $p1Item = (int)$adapter->fetchOne("SELECT id FROM item WHERE clientid = ? AND sku = 'DEMO-1000'", [$tenant]);
+$p1Permission = $adapter->fetchOne('SELECT items FROM permission WHERE userid = 11');
+$adapter->update('permission', ['items' => json_encode(['item' => ['view', 'edit'], 'technicaldataset' => ['view']])], 'userid = 11');
+$adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => 'p3_a35w7', 'revision' => 2, 'kind' => 'rating_point_air_water', 'title' => 'A35/W7', 'parameters_json' => '{"mode":"cooling","air_in":"35","water_out":"7"}', 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
+$p3Condition = (int)$adapter->lastInsertId();
+$adapter->insert('technicaldataset', ['clientid' => $tenant, 'dataset_key' => 'p3-ds', 'revision' => 3, 'dataset_type' => 'compressor', 'schema_version' => 1, 'source_json' => '{}',
+	'payload_json' => json_encode(['record' => ['file_ref' => ['itemid' => $p1Item]]]), 'payload_sha256' => str_repeat('a', 64), 'status' => 'approved', 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
+$p3Dataset = (int)$adapter->lastInsertId();
 $adapter->insert('itematrset', ['parentid' => $p1Item, 'title' => 'P1 Leistung', 'ordering' => 90, 'clientid' => $tenant, 'visibility' => 'documents']);
 $p1Set = (int)$adapter->lastInsertId();
 $p1Attributes = [];
-foreach([[0, 'P1 Kältemittel', 'R290', 'refrigerant', null, 'text', 'public'], [0, 'P1 Anschluss', '1/2', 'connection', 'inlet', 'text', 'public'], [$p1Set, 'P1 Leistung', '12.5', 'power', null, 'number', null], [0, 'P1 Prüfung', 'intern', 'check', null, 'text', 'internal'], [0, 'P1 Volumenstrom', '3.5', 'airflow', null, 'number', 'public']] as $index => [$set, $title, $value, $key, $instance, $type, $level]) {
+$reviewed = '2027-01-02 09:30:00';
+foreach([[0, 'P1 Kältemittel', 'R290', 'refrigerant', null, 'text', 'public', ['origin' => 'manual', 'reviewed' => $reviewed, 'reviewhash' => str_repeat('0', 64)]], [0, 'P1 Anschluss', '1/2', 'connection', 'inlet', 'text', 'public', []],
+	[$p1Set, 'P1 Leistung', '12.5', 'power', null, 'number', null, ['origin' => 'ai']], [0, 'P1 Prüfung', 'intern', 'check', null, 'text', 'internal', []],
+	[0, 'P1 Volumenstrom', '3.5', 'airflow', null, 'number', 'public', ['origin' => 'import', 'conditionid' => $p3Condition, 'sourcedatasetid' => $p3Dataset, 'reviewed' => $reviewed]]] as $index => [$set, $title, $value, $key, $instance, $type, $level, $more]) {
 	$unit = ['power' => 'kW', 'airflow' => 'm3_h'][$key] ?? null;
-	$adapter->insert('itematr', ['parentid' => $p1Item, 'itemid' => $p1Item, 'atrsetid' => $set, 'sku' => 'DEMO-1000', 'title' => $title, 'value' => $value, 'attrkey' => $key, 'instancekey' => $instance, 'datatype' => $type, 'unitcode' => $unit, 'visibility' => $level, 'ordering' => 90 + $index, 'clientid' => $tenant]);
+	$adapter->insert('itematr', ['parentid' => $p1Item, 'itemid' => $p1Item, 'atrsetid' => $set, 'sku' => 'DEMO-1000', 'title' => $title, 'value' => $value, 'attrkey' => $key, 'instancekey' => $instance, 'datatype' => $type, 'unitcode' => $unit, 'visibility' => $level, 'ordering' => 90 + $index, 'clientid' => $tenant] + $more);
 	$p1Attributes[] = (int)$adapter->lastInsertId();
 }
-$p1Columns = ['title', 'value', 'attrkey', 'instancekey', 'datatype', 'unitcode', 'visibility', 'setvisibility'];
+// The flow rate is checked in its current state, the refrigerant changed since its check.
+$adapter->update('itematr', ['reviewhash' => Items_Service_AttributeReview::hash($adapter->fetchRow('SELECT * FROM itematr WHERE id = ?', [end($p1Attributes)]))], ['id = ?' => end($p1Attributes)]);
+$p1Columns = ['title', 'value', 'attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'sourcedataset', 'visibility', 'setvisibility', 'origin', 'reviewstate', 'reviewed'];
 $p1Rows = static fn(array $book) => array_values(array_map(static fn($row) => array_intersect_key($row, array_flip($p1Columns)), array_filter($book['attributes']['rows'], static fn($row) => str_starts_with($row['title'] ?? '', 'P1 '))));
-$full = [['title' => 'P1 Kältemittel', 'value' => 'R290', 'attrkey' => 'refrigerant', 'datatype' => 'text', 'visibility' => 'public'], ['title' => 'P1 Anschluss', 'value' => '1/2', 'attrkey' => 'connection', 'instancekey' => 'inlet', 'datatype' => 'text', 'visibility' => 'public'],
-	['title' => 'P1 Prüfung', 'value' => 'intern', 'attrkey' => 'check', 'datatype' => 'text', 'visibility' => 'internal'], ['title' => 'P1 Volumenstrom', 'value' => '3.5', 'attrkey' => 'airflow', 'datatype' => 'number', 'unitcode' => 'm3_h', 'visibility' => 'public'],
-	['title' => 'P1 Leistung', 'value' => '12.5', 'attrkey' => 'power', 'datatype' => 'number', 'unitcode' => 'kW', 'setvisibility' => 'documents']];
-$withoutLevels = static fn(array $rows) => array_map(static fn($row) => array_diff_key($row, ['visibility' => true, 'setvisibility' => true]), $rows);
-$public = $withoutLevels([$full[0], $full[1], $full[3]]);
-$expected = ['full' => $full, 'technical' => $public, 'ai' => $public];
-foreach($expected as $profile => $rows) {
+$full = [['title' => 'P1 Kältemittel', 'value' => 'R290', 'attrkey' => 'refrigerant', 'datatype' => 'text', 'visibility' => 'public', 'origin' => 'manual', 'reviewstate' => 'changed', 'reviewed' => '2027-01-02 09:30'],
+	['title' => 'P1 Anschluss', 'value' => '1/2', 'attrkey' => 'connection', 'instancekey' => 'inlet', 'datatype' => 'text', 'visibility' => 'public'],
+	['title' => 'P1 Prüfung', 'value' => 'intern', 'attrkey' => 'check', 'datatype' => 'text', 'visibility' => 'internal'],
+	['title' => 'P1 Volumenstrom', 'value' => '3.5', 'attrkey' => 'airflow', 'datatype' => 'number', 'unitcode' => 'm3_h', 'condition' => 'p3_a35w7@2', 'sourcedataset' => 'p3-ds@3', 'visibility' => 'public', 'origin' => 'import', 'reviewstate' => 'checked', 'reviewed' => '2027-01-02 09:30'],
+	['title' => 'P1 Leistung', 'value' => '12.5', 'attrkey' => 'power', 'datatype' => 'number', 'unitcode' => 'kW', 'setvisibility' => 'documents', 'origin' => 'ai', 'reviewstate' => 'unchecked']];
+$without = static fn(array $rows, array $columns) => array_map(static fn($row) => array_diff_key($row, array_flip($columns)), $rows);
+$technical = $without([$full[0], $full[1], $full[3]], ['visibility', 'setvisibility', 'sourcedataset', 'origin', 'reviewstate', 'reviewed']);
+$expected = ['full' => [$full, ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition', 'sourcedataset']], 'technical' => [$technical, ['attrkey', 'instancekey', 'datatype', 'unitcode', 'condition']], 'ai' => [$without($technical, ['condition']), ['attrkey', 'instancekey', 'datatype', 'unitcode']]];
+foreach($expected as $profile => [$rows, $typedColumns]) {
 	[$plan, $path] = exportFile($tenant, $profile, 'xlsx');
 	$book = exportWorkbook($path);
 	[$archive] = exportArchive(exportFile($tenant, $profile, 'csv')[1]);
-	$levels = array_intersect(['visibility', 'setvisibility'], $plan['sheets']['attributes']);
-	$typed = array_slice($plan['sheets']['attributes'], array_search('attrkey', $plan['sheets']['attributes'], true), 4);
-	checkImport($p1Rows($book) === $rows && $p1Rows($archive) === $rows && $typed === ['attrkey', 'instancekey', 'datatype', 'unitcode'] && ($profile === 'full' ? count($levels) === 2 : $levels === []), $profile.' typed attributes wrong: '.json_encode([$plan['sheets']['attributes'], $p1Rows($book)]));
+	$lines = array_values(array_filter(array_merge(...array_map(static fn($line) => $line['attributes'] ?? [], exportLines(exportFile($tenant, $profile, 'jsonl')[1]))), static fn($row) => str_starts_with($row['title'] ?? '', 'P1 ')));
+	$columns = $plan['sheets']['attributes'];
+	$levels = array_intersect(['visibility', 'setvisibility'], $columns);
+	$typed = array_slice($columns, array_search('attrkey', $columns, true), count($typedColumns));
+	$reviewColumns = $profile === 'full' ? array_slice($columns, -3) === Items_Model_DbTable_Itematr::EXPORT_ONLY : !array_intersect(['sourcedataset', ...Items_Model_DbTable_Itematr::EXPORT_ONLY], $columns);
+	checkImport($p1Rows($book) === $rows && $p1Rows($archive) === $rows && $p1Rows(['attributes' => ['rows' => array_map(static fn($row) => array_filter($row, static fn($value) => $value !== null), $lines)]]) === $rows
+		&& $typed === $typedColumns && ($profile === 'full' ? count($levels) === 2 : $levels === []) && $reviewColumns && !preg_grep('/^\d+$/', array_column($rows, 'condition')), $profile.' typed attributes wrong: '.json_encode([$columns, $p1Rows($book)]));
 	if($profile === 'technical') continue;
 	$state = roundtripState($tenant); $writes = $adapter->writes;
 	$summary = exportImport($tenant, $path);
 	checkImport($summary['changedItems'] === 0 && $summary['newItems'] === 0 && $adapter->writes === $writes && roundtripState($tenant) === $state, $profile.' export with typed attributes did not import unchanged: '.json_encode($summary).' writes '.($adapter->writes - $writes));
 }
+$adapter->update('permission', ['items' => $p1Permission], 'userid = 11');
+[$plan, $path] = exportFile($tenant, 'full', 'xlsx');
+$state = roundtripState($tenant); $writes = $adapter->writes;
+$summary = exportImport($tenant, $path);
+checkImport(!in_array('sourcedataset', $plan['sheets']['attributes'], true) && in_array('condition', $plan['sheets']['attributes'], true) && !str_contains(file_get_contents($path), 'p3-ds')
+	&& $summary['changedItems'] === 0 && $adapter->writes === $writes && (int)$adapter->fetchOne('SELECT sourcedatasetid FROM itematr WHERE id = ?', [end($p1Attributes)]) === $p3Dataset, 'Full export without the right to view data sets: '.json_encode([$plan['sheets']['attributes'], $summary]));
 $adapter->delete('itematr', ['id IN (?)' => $p1Attributes]);
 $adapter->delete('itematrset', ['id = ?' => $p1Set]);
+$adapter->delete('technicaldataset', ['id = ?' => $p3Dataset]);
+$adapter->delete('itematrcondition', ['id = ?' => $p3Condition]);
 
 // Internal product data never reaches the AI or technical export (KO, PIM-131 completion): every internal field gets a marker
 // of its own, also with the rights to view purchase prices and contacts. The full export carries each marker, so each one is
@@ -738,7 +768,14 @@ foreach([[$tenant, $leakItem, 0, ['metatitle' => 'LEAKMETATITLE', 'metadescripti
 	$adapter->insert('itemtext', ['clientid' => $client, 'itemid' => $item, 'language' => 'en_US', 'shopid' => $shop, 'created' => '2027-01-01 08:00:00'] + $texts);
 }
 $absent = ['LEAKSHOPTEXT', 'LEAKFOREIGNTEXT'];
-$markers = ['LEAKMETATITLE', 'LEAKMETADESCRIPTION', 'LEAKNOTES', 'LEAKINFO', 'LEAKPRODUCER', 'LEAKSUPPLIER', 'LEAKSUPPLIERSKU', 'LEAKSUPPLIERNOTES', 'LEAKTERMSNOTES', 'LEAKRELATIONNOTE', 'LEAKATTRLEVEL', 'LEAKATTRSET', 'LEAKATTRTITLE', 'LEAKATTRKEY', 'LEAKATTRDOCS', '4711.1234', '4712.1234', '4713.1234', '4714.1234', '4715.1234', '4716.1234'];
+// The source data set and the check of a public value reach the full profile only, its reference condition the full and
+// technical profiles, never the AI one.
+$adapter->insert('itematrcondition', ['clientid' => $tenant, 'conditionkey' => 'LEAKCONDITION', 'revision' => 1, 'kind' => 'rating_point_air_water', 'title' => 'Leck', 'parameters_json' => '{"mode":"cooling","air_in":"35","water_out":"7"}', 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
+$leakCondition = (int)$adapter->lastInsertId();
+$adapter->insert('technicaldataset', ['clientid' => $tenant, 'dataset_key' => 'LEAKDATASET', 'revision' => 1, 'dataset_type' => 'compressor', 'schema_version' => 1, 'source_json' => '{}', 'payload_json' => '{}', 'payload_sha256' => str_repeat('a', 64), 'status' => 'approved', 'created' => '2026-12-26 10:00:00', 'createdby' => 1]);
+$leakDataset = (int)$adapter->lastInsertId();
+$adapter->update('itematr', ['conditionid' => $leakCondition, 'sourcedatasetid' => $leakDataset, 'origin' => 'document', 'reviewed' => '2031-03-04 05:06:00', 'reviewhash' => str_repeat('0', 64)], ['id = ?' => end($leakAttributes)]);
+$markers = ['LEAKDATASET', '2031-03-04 05:06', 'LEAKMETATITLE', 'LEAKMETADESCRIPTION', 'LEAKNOTES', 'LEAKINFO', 'LEAKPRODUCER', 'LEAKSUPPLIER', 'LEAKSUPPLIERSKU', 'LEAKSUPPLIERNOTES', 'LEAKTERMSNOTES', 'LEAKRELATIONNOTE', 'LEAKATTRLEVEL', 'LEAKATTRSET', 'LEAKATTRTITLE', 'LEAKATTRKEY', 'LEAKATTRDOCS', '4711.1234', '4712.1234', '4713.1234', '4714.1234', '4715.1234', '4716.1234'];
 // Every text of a file: the entries of a workbook or CSV archive, or the JSON Lines as they are.
 $leakText = static function(string $path): string {
 	if(str_ends_with($path, '.jsonl')) return file_get_contents($path);
@@ -749,18 +786,23 @@ $leakText = static function(string $path): string {
 };
 $permissionBefore = $adapter->fetchOne('SELECT contacts FROM permission WHERE userid = 11');
 $adapter->update('permission', ['contacts' => json_encode(['contact' => ['view']])], 'userid = 11');
+$leakPermission = $adapter->fetchOne('SELECT items FROM permission WHERE userid = 11');
+$adapter->update('permission', ['items' => json_encode(['technicaldataset' => ['view']] + json_decode($leakPermission, true))], 'userid = 11');
 Zend_Registry::set('Client', ['id' => $tenant]);
 try {
 	$full = $leakText(exportFile($tenant, 'full', 'xlsx')[1]);
 	checkImport(!array_filter($markers, static fn($marker) => !str_contains($full, $marker)), 'Full export misses internal markers: '.json_encode(array_values(array_filter($markers, static fn($marker) => !str_contains($full, $marker)))));
 	checkImport(!array_filter($absent, static fn($marker) => str_contains($full, $marker)), 'Full export holds a text of one website or another tenant');
+	checkImport(str_contains($full, 'LEAKCONDITION@1') && str_contains($leakText(exportFile($tenant, 'technical', 'csv')[1]), 'LEAKCONDITION@1'), 'Full or technical export misses the reference condition');
 	foreach(['ai', 'technical'] as $profile) foreach(Items_Service_ProductExport::FORMATS as $format) {
 		$text = $leakText(exportFile($tenant, $profile, $format)[1]);
-		checkImport(!array_filter([...$markers, ...$absent], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent], static fn($marker) => str_contains($text, $marker)))));
+		checkImport(!array_filter([...$markers, ...$absent, ...($profile === 'ai' ? ['LEAKCONDITION'] : [])], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent], static fn($marker) => str_contains($text, $marker)))));
 	}
 } finally { Zend_Registry::set('Client', ['id' => 7]); }
-$adapter->update('permission', ['contacts' => $permissionBefore], 'userid = 11');
+$adapter->update('permission', ['contacts' => $permissionBefore, 'items' => $leakPermission], 'userid = 11');
 $adapter->delete('itematr', ['id IN (?)' => $leakAttributes]);
+$adapter->delete('technicaldataset', ['id = ?' => $leakDataset]);
+$adapter->delete('itematrcondition', ['id = ?' => $leakCondition]);
 $adapter->delete('itematrset', ['id = ?' => $leakSet]);
 $adapter->delete('itemrelation', ['clientid = ?' => $tenant, 'note = ?' => 'LEAKRELATIONNOTE']);
 $adapter->delete('itemprice', ['pricelistid = ?' => 90]);

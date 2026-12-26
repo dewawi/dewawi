@@ -68,6 +68,8 @@ class Items_Service_ProductExport
 				}
 				$columns = Items_Service_ProductProfiles::translations($profile, $columns, array_keys((new Items_Service_ItemText($this->clientId, $this->adapter))->languages()));
 			}
+			// The source data set of a value is technical data: it leaves only with the right to view it, as on the item page.
+			if($sheet === 'attributes' && !$this->mayViewDatasets()) $columns = array_values(array_diff($columns, ['sourcedataset']));
 			$sheets[$sheet] = $columns;
 		}
 		return ['profile' => $profile, 'format' => $format, 'category' => $categories ? $categories[0] : null, 'ids' => $ids, 'sheets' => $sheets, 'references' => $references];
@@ -248,6 +250,11 @@ class Items_Service_ProductExport
 		return Zend_Registry::isRegistered('User') && (new DEEC_Permission((array)Zend_Registry::get('User')))->hasPermission('contacts', 'contact', 'view');
 	}
 
+	private function mayViewDatasets(): bool
+	{
+		return Zend_Registry::isRegistered('User') && (new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'technicaldataset', 'view');
+	}
+
 	// The contact client of the exported items (Items_Service_ItemSupplier::contactClient()), if it is the user's; else 0.
 	private function contactClient(): int
 	{
@@ -374,6 +381,8 @@ class Items_Service_ProductExport
 		$entries = [];
 		$level = $sheet === 'attributes' ? ', s.id AS _setid, s.visibility AS _setvisibility' : '';
 		foreach($this->adapter->fetchAll('SELECT e.*, s.title AS _set'.$level.' FROM '.$table.' e LEFT JOIN '.$sets.' s ON s.id = e.'.$setField.' AND s.clientid = e.clientid AND s.deleted = 0 WHERE e.clientid = ? AND e.deleted = 0 AND e.parentid IN ('.$in.') ORDER BY s.ordering, s.id, e.ordering, e.id', [$this->clientId]) as $entry) $entries[$entry['parentid']][] = $entry;
+		// Reference condition and source data set by key@revision, never by id, read once for all rows (PD-02 P3).
+		$references = $sheet === 'attributes' && array_intersect(['condition', 'sourcedataset'], $columns) ? (new Items_Service_AttributeReferences($this->adapter, $this->clientId))->references(array_merge([], ...array_values($entries))) : [];
 		foreach($ids as $id) foreach(isset($items[$id]) ? $entries[$id] ?? [] : [] as $entry) {
 			// The one place where attributes are read: only the full export contains every attribute, the other profiles only
 			// public ones (Items_Service_AttributeVisibility, channel ai).
@@ -384,6 +393,10 @@ class Items_Service_ProductExport
 				if($column === $key) $row[] = $items[$entry['parentid']]['sku'];
 				elseif($column === 'set') $row[] = $entry['_set'] ?? null;
 				elseif($column === 'setvisibility') $row[] = $entry['_setvisibility'] ?? null;
+				elseif($column === 'condition') $row[] = $references['conditions'][$entry['conditionid']] ?? null;
+				elseif($column === 'sourcedataset') $row[] = $references['datasets'][$entry['sourcedatasetid']] ?? null;
+				elseif($column === 'reviewstate') $row[] = Items_Service_AttributeReview::state($entry) ?: null;
+				elseif($column === 'reviewed') $row[] = $entry['reviewed'] === null ? null : substr($entry['reviewed'], 0, 16);
 				else $row[] = $entry[$column] ?? null;
 			}
 			yield (int)$entry['parentid'] => $row;

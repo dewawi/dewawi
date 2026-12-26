@@ -50,7 +50,7 @@ class Items_Service_ProductProfiles
 	// Technical item columns and the technical part of the attributes: no attribute prices or price conditions.
 	const TECHNICAL = [
 		'items' => ['sku', 'length', 'width', 'height', 'weight', 'packlength', 'packwidth', 'packheight', 'packweight', 'ctn', 'origincountry', 'originregion', 'manufacturerid', 'manufacturersku', 'manufacturergtin'],
-		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype', 'unitcode'],
+		'attributes' => ['sku', 'set', 'title', 'value', 'image', 'description', 'uom', 'manufacturerid', 'manufacturersku', 'attrkey', 'instancekey', 'datatype', 'unitcode', 'condition'],
 	];
 
 	// Prices with the keys that identify their rows.
@@ -101,7 +101,9 @@ class Items_Service_ProductProfiles
 			'text' => array_intersect($columns, self::TEXT),
 			'status' => array_intersect($columns, self::STATUS),
 		});
-		return $sheet === 'items' && in_array($profile, ['full', 'prices'], true) ? array_merge($result, self::LIST_PRICES) : $result;
+		if($sheet === 'items' && in_array($profile, ['full', 'prices'], true)) return array_merge($result, self::LIST_PRICES);
+		// Origin and check of attribute values (PE-7a) leave only with the full profile, for reading; the import ignores them.
+		return $sheet === 'attributes' && $profile === 'full' ? array_merge($result, Items_Model_DbTable_Itematr::EXPORT_ONLY) : $result;
 	}
 
 	// $columns of the items sheet with the translation columns of the given language codes after their field.

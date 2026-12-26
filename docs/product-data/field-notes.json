@@ -188,6 +188,18 @@
 			"de": "Quelle (technischer Datensatz)",
 			"en": "Source (technical data set)"
 		},
+		"attributes.origin": {
+			"de": "Herkunft des Werts (nur Export)",
+			"en": "Origin of the value (export only)"
+		},
+		"attributes.reviewstate": {
+			"de": "Prüfstand des Werts (nur Export)",
+			"en": "Check state of the value (export only)"
+		},
+		"attributes.reviewed": {
+			"de": "Zuletzt geprüft (nur Export)",
+			"en": "Last checked (export only)"
+		},
 		"attributes.visibility": {
 			"de": "Sichtbarkeit",
 			"en": "Visibility"
@@ -543,6 +555,9 @@
 		"attributes.unitcode": "Code der Einheit, in der eine Zahl gespeichert ist, z. B. kW, degC oder m3_h (Liste der Werte); uom bleibt der angezeigte Text. Leer = unverändert, eine Einheit wird durch den Import nie geleert. Wird ein Attribut zur Zahl (neu oder datatype number), ist die Einheit Pflicht; eine schon gespeicherte Zahl ohne Einheit bleibt mit einem Hinweis erhalten.",
 		"attributes.condition": "Schlüssel@Revision der Bezugsbedingung, unter der der Wert gilt, z. B. en12900_r404a@1; nur für Attribute mit Schlüssel (attrkey). Eine unbekannte oder gelöschte Bezugsbedingung wird abgelehnt, nie angelegt. Leer = unverändert, auch für die neue Zeile eines geänderten Werts.",
 		"attributes.sourcedataset": "Schlüssel@Revision des freigegebenen technischen Datensatzes, aus dem der Wert stammt, z. B. bitzer_4fes@2; nur für Attribute mit Schlüssel und nur ein Datensatz, der an den Artikel gebunden ist (technisches Profil oder Datei des Artikels). Nur mit dem Recht, technische Daten zu sehen. Leer = unverändert. Der Import setzt nie den Prüfstatus und keine Dokumentquelle.",
+		"attributes.origin": "Nur Export, nur im Profil Vollständig: wie der Wert erfasst wurde (manual, import, ai, document, dataset); leer für ältere Werte. Der Import liest die Spalte nicht.",
+		"attributes.reviewstate": "Nur Export, nur im Profil Vollständig: checked (geprüft), changed (seit der Prüfung geändert), unchecked (aus Import, KI, Unterlage oder Datensatz, noch nicht geprüft) oder leer. Geprüft wird nur auf der Artikelseite, nie durch einen Import.",
+		"attributes.reviewed": "Nur Export, nur im Profil Vollständig: Zeitpunkt der letzten Prüfung (JJJJ-MM-TT hh:mm), ohne die prüfende Person; leer ohne Prüfung.",
 		"attributes.visibility": "public, documents oder internal; leer = unverändert, bei einem neuen Attribut die bisherige Regel des Kanals. Die KI-Ausgabe enthält diese Spalte nicht.",
 		"attributes.setvisibility": "Sichtbarkeit der Gruppe der Zeile: public, documents oder internal. Alle Zeilen einer Gruppe geben dieselbe an oder lassen sie leer; leer = unverändert. Nur mit Gruppe (set).",
 		"options.parentsku": "Artikelnummer des Artikels. Die Datei ergänzt die Optionsliste jedes genannten Artikels; nicht gelieferte Optionen bleiben, eindeutig wiedererkannte behalten ihre ID. Mit *Ersetzen* in der Vorschau gilt genau die gelieferte Liste.",
