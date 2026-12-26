@@ -180,6 +180,8 @@ if ($standardArea) {
 	});
 	$role = $_GET['fixture_role'] ?? $_SERVER['HTTP_X_BUTTON_FIXTURE_ROLE'] ?? 'full';
 	$user['admin'] = preg_match('#^/admin(/|$)#', $route) === 1 && $role !== 'denied' ? 1 : 0;
+	// The active administrator account that admin services read again (Admin_Service_SelectionConfiguration::context()).
+	if ($user['admin']) $adapter->rows['user'] = [['id' => 42, 'clientid' => 70, 'admin' => 1, 'activated' => 1, 'deleted' => 0]];
 	// UI4: active undeleted operator account (system operator gate) and administrator of a child client.
 	if (($_GET['fixture_operator'] ?? '') === '1') $user += ['activated' => 1, 'deleted' => 0, 'systemoperator' => 1];
 	if (($_GET['fixture_child'] ?? '') === '1') {
