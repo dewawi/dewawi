@@ -1,7 +1,7 @@
 <?php
 
 // Run with: python3 tests/items/item-bulk-edit-db.py (isolated MariaDB only).
-// Items_Service_BulkEdit: preview and apply of bulk changes of status, end-of-sale date, brand, series, approvals and the usual supplier.
+// Items_Service_BulkEdit: preview and apply of bulk changes of status, end-of-sale date, brand, series, technical product group, approvals and the usual supplier.
 if(PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 if(!isset($argv[1]) || !str_starts_with($argv[1], '/tmp/dewawi-item-bulk-edit-db-')) {
 	echo "SKIP: start the isolated database with python3 tests/items/item-bulk-edit-db.py\n";
@@ -266,6 +266,38 @@ checkBulk($preview['plan']['changes'] === [] && $preview['plan']['created'] === 
 $preview = $bulk->preview(['ids' => [1]], ['supplier' => '12', 'salesenabled' => '0']);
 $result = $bulk->apply($preview['token']);
 checkBulk($result['created'] === 0 && array_column($suppliers(), 'isdefault') === ['1', '1', '0', '1'] && count($suppliers()) === 4 && $adapter->fetchOne('SELECT salesenabled FROM item WHERE id = 1') === '0', 'Supplier with another field ' . json_encode($suppliers()));
+
+// The technical product group: only an active group of type technical of the tenant; foreign, inactive and other category
+// types are refused. Each variant keeps its own group, a main item passes nothing on; locked and foreign items stay unchanged.
+foreach([[36, 7, 1], [37, 8, 1], [38, 7, 0]] as [$id, $client, $active]) $adapter->insert('category', ['id' => $id, 'parentid' => 0, 'type' => 'technical', 'title' => 'Group ' . $id, 'activated' => $active, 'ordering' => $id, 'shopid' => 0, 'clientid' => $client]);
+$groups = static fn(): array => $adapter->fetchPairs('SELECT id, techgroupid FROM item ORDER BY id');
+$groupsBefore = $groups();
+foreach(['37', '38', '34', '30', '99', '3x', '-1', ['36']] as $value) checkBulk(refused(fn() => $bulk->preview(['ids' => [1]], ['techgroupid' => $value]), InvalidArgumentException::class, 'ITEMS_BULK_INVALID'), 'Group value ' . json_encode($value));
+checkBulk($groups() === $groupsBefore, 'A refused group wrote data');
+$adapter->update('item', ['locked' => 99, 'lockedtime' => date('Y-m-d H:i:s')], 'id = 2');
+$preview = $bulk->preview(['ids' => [1, 2, 6]], ['techgroupid' => '36']);
+checkBulk($preview['plan']['changes'] === [1 => ['techgroupid' => [null, 36]]] && $preview['plan']['skipped'] === [2 => 'locked'] && $preview['plan']['variants'] === [] && !isset($preview['plan']['items'][6]), 'Group plan ' . json_encode($preview['plan']));
+checkBulk($groups() === $groupsBefore, 'The group preview wrote data');
+// A group removed after the preview is refused when applying; nothing is written.
+$adapter->update('category', ['deleted' => 1], 'id = 36');
+$fresh = new Items_Service_BulkEdit($session);
+checkBulk(refused(fn() => $fresh->apply($preview['token']), InvalidArgumentException::class, 'ITEMS_BULK_INVALID'), 'A group removed after the preview');
+checkBulk($groups() === $groupsBefore, 'A removed group wrote data');
+$adapter->update('category', ['deleted' => 0], 'id = 36');
+$fresh = new Items_Service_BulkEdit($session);
+$preview = $fresh->preview(['ids' => [1, 2, 6]], ['techgroupid' => '36']);
+$result = $fresh->apply($preview['token']);
+$after = $groups();
+checkBulk($result['changed'] === 1 && $result['variants'] === 0 && $after[1] === '36' && $after[2] === null && $after[4] === null && $after[6] === null, 'Setting the group ' . json_encode([$result, $after]));
+$adapter->update('item', ['locked' => 0, 'lockedtime' => null], 'id = 2');
+// The list filter selects items of a group or without one; a variant is chosen on its own.
+$preview = $fresh->preview(['filter' => ['techgroupid' => 'none', 'lifecycle' => 'all', 'catid' => 'all']], ['techgroupid' => '36']);
+checkBulk(!isset($preview['plan']['changes'][1]) && isset($preview['plan']['changes'][2], $preview['plan']['changes'][4]) && !isset($preview['plan']['items'][6]), 'Items without a group ' . json_encode(array_keys($preview['plan']['changes'])));
+$fresh->apply($preview['token']);
+$preview = $fresh->preview(['filter' => ['techgroupid' => '36', 'lifecycle' => 'all', 'catid' => 'all']], ['techgroupid' => '0']);
+$result = $fresh->apply($preview['token']);
+$after = $groups();
+checkBulk($result['changed'] >= 3 && $after[1] === null && $after[2] === null && $after[4] === null && $after[6] === null, 'Removing the group by the filter ' . json_encode([$result, $after]));
 
 // Status changes and every other bulk change never book stock.
 checkBulk($stock() === $stockBefore, 'A bulk change changed stock');

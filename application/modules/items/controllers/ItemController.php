@@ -1002,7 +1002,7 @@ class Items_ItemController extends DEEC_Controller_Action
 	private function bulkPreview(Items_Service_BulkEdit $service, array $preview): array
 	{
 		$plan = $preview['plan'];
-		$labels = ['lifecycle' => 'ITEMS_LIFECYCLE', 'discontinuedate' => 'ITEMS_DISCONTINUE_DATE', 'archivepublic' => 'ITEMS_ARCHIVE_PUBLIC', 'brandid' => 'ITEMS_BRAND', 'seriesid' => 'ITEMS_SERIES', 'purchaseenabled' => 'ITEMS_BULK_PURCHASE_ENABLED', 'salesenabled' => 'ITEMS_BULK_SALES_ENABLED', 'supplier' => 'ITEMS_BULK_SUPPLIER'];
+		$labels = ['lifecycle' => 'ITEMS_LIFECYCLE', 'discontinuedate' => 'ITEMS_DISCONTINUE_DATE', 'archivepublic' => 'ITEMS_ARCHIVE_PUBLIC', 'brandid' => 'ITEMS_BRAND', 'seriesid' => 'ITEMS_SERIES', 'techgroupid' => 'ITEMS_TECHGROUP', 'purchaseenabled' => 'ITEMS_BULK_PURCHASE_ENABLED', 'salesenabled' => 'ITEMS_BULK_SALES_ENABLED', 'supplier' => 'ITEMS_BULK_SUPPLIER'];
 		$lifecycles = Items_Model_DbTable_Item::lifecycles();
 		// Supplier contacts of the shown rows by number and name; a contact no longer readable is named as gone.
 		$contacts = [];

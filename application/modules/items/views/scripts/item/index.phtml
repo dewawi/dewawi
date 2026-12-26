@@ -31,7 +31,7 @@ if (isset($this->checks)) {
 				<label><input type="radio" name="bulk-scope" value="filter"> <?php echo $this->escape($this->translate('ITEMS_BULK_SCOPE_FILTER')); ?></label>
 			</fieldset>
 			<div class="dw-item-bulk-dialog__fields">
-				<?php foreach (['bulk-lifecycle', 'bulk-discontinue', 'bulk-discontinuedate', 'bulk-archivepublic', 'bulk-brandid', 'bulk-seriesid', 'bulk-purchaseenabled', 'bulk-salesenabled'] as $name) echo $this->toolbar->renderElement($name); ?>
+				<?php foreach (['bulk-lifecycle', 'bulk-discontinue', 'bulk-discontinuedate', 'bulk-archivepublic', 'bulk-brandid', 'bulk-seriesid', 'bulk-techgroupid', 'bulk-purchaseenabled', 'bulk-salesenabled'] as $name) echo $this->toolbar->renderElement($name); ?>
 				<?php if (DEEC_Permission::purchasePrices('edit') && (new DEEC_Permission((array)Zend_Registry::get('User')))->hasPermission('contacts', 'contact', 'view')) : ?>
 					<?php // The contact search fills the hidden field of its own form; the form is never sent. ?>
 					<form class="dw-field dw-field--col-12" data-autosave="false" data-item-bulk-supplier>

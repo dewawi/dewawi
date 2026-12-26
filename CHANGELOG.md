@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Neue Funktionen
+
+- Artikel: Die Sammelbearbeitung der Artikelliste setzt oder entfernt auch die *Technische Produktgruppe*, mit Vorschau
+  und denselben Schutzregeln wie die übrigen Felder; angeboten werden nur aktive technische Gruppen des Mandanten, jede
+  Variante behält ihre eigene Gruppe. Der neue Listenfilter *Technische Produktgruppe* findet die Artikel einer Gruppe
+  oder alle Artikel ohne Gruppe, etwa um Geräte gesammelt einer Vorlage zuzuordnen.
+
 ### Verbesserungen
 
 - Artikel › Import › Produktdaten exportieren: Der Export lässt sich auf einen Hersteller beschränken, allein oder

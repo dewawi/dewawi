@@ -1,7 +1,7 @@
 <?php
 
-// Bulk change of product status, end-of-sale date, archive page, brand, series and purchase and sales approval for a list
-// selection or all matches of the item list filter, and the usual supplier. preview() plans the change and keeps the plan for this user for 15 minutes; apply() locks the items, plans again
+// Bulk change of product status, end-of-sale date, archive page, brand, series, technical product group and purchase and
+// sales approval for a list selection or all matches of the item list filter, and the usual supplier. preview() plans the change and keeps the plan for this user for 15 minutes; apply() locks the items, plans again
 // and writes only an unchanged plan, so nothing changes that the user has not seen. Variants take brand and series from
 // their main item; items another user is editing are skipped.
 class Items_Service_BulkEdit
@@ -9,8 +9,11 @@ class Items_Service_BulkEdit
 	public const LIMIT = 500;
 	public const SHOWN = 50;
 	private const TTL = 900;
-	private const FIELDS = ['lifecycle', 'discontinuedate', 'archivepublic', 'brandid', 'seriesid', 'purchaseenabled', 'salesenabled'];
+	private const FIELDS = ['lifecycle', 'discontinuedate', 'archivepublic', 'brandid', 'seriesid', 'techgroupid', 'purchaseenabled', 'salesenabled'];
 	private const INHERITED = ['brandid', 'seriesid'];
+	// Brand, series and the technical product group are chosen from the tenant's offered lists; each variant keeps its own
+	// technical product group, as its own template.
+	private const REFERENCES = ['brandid', 'seriesid', 'techgroupid'];
 	// Purchase and sales approval: allowed is stored as NULL (as on the item page), blocked as 0; each variant keeps its own.
 	private const TRADE = ['purchaseenabled', 'salesenabled'];
 	// The usual supplier is a contact, set through Items_Service_ItemSupplier: an item without it as supplier gets a row
@@ -21,6 +24,7 @@ class Items_Service_BulkEdit
 	private Items_Service_ItemSelection $selection;
 	private Items_Model_DbTable_Item $itemDb;
 	private Application_Controller_Action_Helper_Access $access;
+	private array $references = [];
 
 	public function __construct(?Zend_Session_Namespace $session = null)
 	{
@@ -97,7 +101,7 @@ class Items_Service_BulkEdit
 	}
 
 	// Validated target values: lifecycle code, Y-m-d or null, 0 or 1 for the archive page, null (allowed) or 0 (blocked) for an
-	// approval, brand or series id or null for none.
+	// approval, brand, series or technical product group id or null for none.
 	private function requested(array $changes): array
 	{
 		$requested = [];
@@ -144,16 +148,15 @@ class Items_Service_BulkEdit
 		throw new InvalidArgumentException('ITEMS_BULK_DATE_INVALID');
 	}
 
-	// The brands and active series of the tenant, id => name, for validation and labels.
+	// The brands, active series and active technical product groups of the tenant, id => name, for validation and labels.
 	public function references(string $field): array
 	{
-		static $cache = [];
 		$key = $field.':'.$this->itemDb->getClientId();
-		if(!isset($cache[$key])) {
-			$cache[$key] = $field === 'brandid' ? array_map('strval', (new Application_Model_DbTable_Brand())->getSelectOptions())
-				: array_map(static fn(array $row) => (string)$row['breadcrumb'], (new Application_Model_DbTable_Category())->getCategories('series'));
+		if(!isset($this->references[$key])) {
+			$this->references[$key] = $field === 'brandid' ? array_map('strval', (new Application_Model_DbTable_Brand())->getSelectOptions())
+				: array_map(static fn(array $row) => (string)$row['breadcrumb'], (new Application_Model_DbTable_Category())->getCategories($field === 'techgroupid' ? 'technical' : 'series'));
 		}
-		return $cache[$key];
+		return $this->references[$key];
 	}
 
 	// changes: id => field => [old, new]; skipped: id => locked|variant; unchanged: ids; variants: main item id => variant ids
@@ -162,9 +165,11 @@ class Items_Service_BulkEdit
 	private function plan(array $ids, array $requested): array
 	{
 		$plan = ['changes' => [], 'skipped' => [], 'unchanged' => [], 'variants' => [], 'items' => [], 'created' => []];
+		// A brand, series or group removed since the preview is refused again when the plan is applied.
+		foreach(self::REFERENCES as $field) if(isset($requested[$field]) && !isset($this->references($field)[$requested[$field]])) throw new InvalidArgumentException('ITEMS_BULK_INVALID');
 		$suppliers = isset($requested['supplier']) ? (new Items_Service_ItemSupplier())->forItems($ids) : [];
 		$userId = (int)(Zend_Registry::get('User')['id'] ?? 0);
-		$select = $this->itemDb->select()->from('item', ['id', 'sku', 'title', 'parentid', 'lifecycle', 'discontinuedate', 'archivepublic', 'brandid', 'seriesid', 'purchaseenabled', 'salesenabled', 'locked', 'lockedtime'])
+		$select = $this->itemDb->select()->from('item', ['id', 'sku', 'title', 'parentid', 'lifecycle', 'discontinuedate', 'archivepublic', 'brandid', 'seriesid', 'techgroupid', 'purchaseenabled', 'salesenabled', 'locked', 'lockedtime'])
 			->where('clientid = ?', $this->itemDb->getClientId())->where('deleted = 0')->where('id IN (?)', $ids)->order('id ASC');
 		foreach($this->itemDb->getAdapter()->fetchAll($select) as $row) {
 			$id = (int)$row['id'];
@@ -181,7 +186,7 @@ class Items_Service_BulkEdit
 				}
 				if($field === 'archivepublic') $old = (int)$row[$field];
 				elseif(in_array($field, self::TRADE, true)) $old = Items_Model_Entity_Item::tradeBlocked($row, $field === 'purchaseenabled' ? 'purchase' : 'sales') ? 0 : null;
-				else $old = $isInherited ? ((int)$row[$field] > 0 ? (int)$row[$field] : null) : ($row[$field] === null || $row[$field] === '' ? null : (string)$row[$field]);
+				else $old = in_array($field, self::REFERENCES, true) ? ((int)$row[$field] > 0 ? (int)$row[$field] : null) : ($row[$field] === null || $row[$field] === '' ? null : (string)$row[$field]);
 				if($old !== $value) $fields[$field] = [$old, $value];
 			}
 			if($inheritedOnly) $reason = 'variant';

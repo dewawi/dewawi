@@ -117,6 +117,8 @@
 	'ITEMS_TECHGROUP' => 'Technische Produktgruppe',
 	'ITEMS_CATEGORY_INACTIVE' => 'inaktiv',
 	'ITEMS_SERIES_ALL' => 'Alle Baureihen',
+	'ITEMS_TECHGROUP_ALL' => 'Alle technischen Produktgruppen',
+	'ITEMS_TECHGROUP_NONE' => 'Ohne technische Produktgruppe',
 	'ITEMS_MANUFACTURER_SKU' => 'Herst.-Artnum',
 	'ITEMS_MANUFACTURER_GTIN' => 'Hersteller GTIN',
 	'ITEMS_SHOP_DESCRIPTION' => 'Shop-Beschreibung',

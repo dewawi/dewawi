@@ -139,6 +139,15 @@ class Items_Model_Entity_Item
 		}
 	}
 
+	// Items of one technical product group, or items without one, for example to assign groups in a bulk edit.
+	public static function filterTechgroup(Zend_Db_Select $select, $value, array $filter, array $config, array $params): void
+	{
+		$column = $config['alias'].'.techgroupid';
+		if($value === 'none') $select->where($column.' IS NULL');
+		elseif(preg_match('/^[1-9]\d{0,9}$/D', (string)$value)) $select->where($column.' = ?', (int)$value);
+		else $select->where('1 = 0');
+	}
+
 	// The physical stock of an item over all warehouses of its own tenant; variants keep their own stock.
 	private const STOCK = '(SELECT COALESCE(SUM(s.quantity), 0) FROM itemstock AS s WHERE s.itemid = %1$s.id AND s.clientid = %1$s.clientid AND s.deleted = 0)';
 
@@ -220,6 +229,10 @@ class Items_Model_Entity_Item
 					'categoryType' => 'series',
 					'column' => 'seriesid',
 					'clientModule' => 'items',
+				],
+				'techgroupid' => [
+					'type' => 'callback',
+					'callback' => [self::class, 'filterTechgroup'],
 				],
 			],
 

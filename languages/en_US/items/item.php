@@ -113,6 +113,8 @@
 	'ITEMS_TECHGROUP' => 'Technical product group',
 	'ITEMS_CATEGORY_INACTIVE' => 'inactive',
 	'ITEMS_SERIES_ALL' => 'All product series',
+	'ITEMS_TECHGROUP_ALL' => 'All technical product groups',
+	'ITEMS_TECHGROUP_NONE' => 'Without technical product group',
 	'ITEMS_MANUFACTURER_SKU' => 'Manufacturer SKU',
 	'ITEMS_MANUFACTURER_GTIN' => 'Manufacturer GTIN',
 	'ITEMS_SHOP_DESCRIPTION' => 'Shop description',

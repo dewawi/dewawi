@@ -865,6 +865,29 @@ try:
     verify(bulk({"step": "apply", "token": preview["token"]})["ok"] and sql(f"SELECT IFNULL(salesenabled, '-') FROM item WHERE id IN ({first}, {second}, {variant}) ORDER BY id") == "0\n-\n0" and bulk_state() == state_before, "Bulk approval stored: " + sql(f"SELECT id, salesenabled FROM item WHERE id IN ({first}, {second}, {variant})"))
     preview = bulk({"step": "preview", "scope": "ids", "ids[0]": str(first), "ids[1]": str(variant), "changes[salesenabled]": "allow"})
     verify(bulk({"step": "apply", "token": preview["token"]})["ok"] and sql(f"SELECT COUNT(*) FROM item WHERE id IN ({first}, {variant}) AND salesenabled IS NULL") == "2", "Allowing again in bulk")
+    # The technical product group in bulk and as list filter: only the tenant's active technical groups are offered and
+    # accepted, each variant gets the group of its own, and the filter finds items of a group or without one.
+    sql(f"INSERT INTO category (title, type, parentid, shopid, activated, clientid) VALUES ('Schraubenverdichter', 'technical', 0, 0, 1, {client_id})")
+    bulk_group = sql(f"SELECT MAX(id) FROM category WHERE title = 'Schraubenverdichter' AND clientid = {client_id}")
+    listing = request("/items/item/index?lifecycle=all")
+    dialog = listing[listing.find('id="itemBulkEdit"'):]
+    groups_offered = next(iter(re.findall(r'<select[^>]*name="bulk-techgroupid".*?</select>', dialog, re.S)), "")
+    verify(re.search(r'<option value="' + bulk_group + r'"[^>]*>Schraubenverdichter</option>', groups_offered) and "Fremdgruppe" not in groups_offered and "Serie K" not in groups_offered and ">unverändert<" in groups_offered, "The bulk edit does not offer only the tenant's technical groups: " + groups_offered)
+    group_filter = next(iter(re.findall(r'<select[^>]*name="techgroupid".*?</select>', listing, re.S)), "")
+    verify(">Alle technischen Produktgruppen<" in group_filter and ">Ohne technische Produktgruppe<" in group_filter and ">Schraubenverdichter<" in group_filter and "Fremdgruppe" not in group_filter, "The item list lacks the technical group filter: " + group_filter)
+    group_state = lambda: sql(f"SELECT IFNULL(techgroupid, '-') FROM item WHERE id IN ({first}, {second}, {variant}) ORDER BY id")
+    for value in [foreign_group, str(series), "999999"]:
+        answer = bulk({"step": "preview", "scope": "ids", "ids[]": str(first), "changes[techgroupid]": value})
+        verify(answer["ok"] is False and "ITEMS_" not in answer["message"] and group_state() == "-\n-\n-", f"An invalid technical group was accepted in bulk: {value} {answer}")
+    preview = bulk({"step": "preview", "scope": "filter", "filter[keyword]": "BULK-", "filter[lifecycle]": "all", "filter[techgroupid]": "none", "changes[techgroupid]": bulk_group})
+    verify(preview["ok"] and preview["changed"] == 3 and preview["variants"] == 0 and all({"field": "Technische Produktgruppe", "old": "- keine -", "new": "Schraubenverdichter"} in row["changes"] for row in preview["rows"]) and group_state() == "-\n-\n-", "Bulk group preview: " + json.dumps(preview, ensure_ascii=False))
+    state_before = bulk_state()
+    verify(bulk({"step": "apply", "token": preview["token"]})["ok"] and group_state() == "\n".join([bulk_group] * 3) and bulk_state() == state_before, "Bulk group stored: " + group_state())
+    in_group = request(f"/items/item/index?lifecycle=all&techgroupid={bulk_group}")
+    verify(all(f'/items/item/edit/id/{i}"' in in_group for i in [first, second, variant]) and f'/items/item/edit/id/{first}"' not in request("/items/item/index?lifecycle=all&techgroupid=none"), "The technical group filter does not find the items")
+    verify(f'/items/item/edit/id/{first}"' not in request(f"/items/item/index?lifecycle=all&techgroupid={foreign_group}"), "The filter by a foreign group finds items")
+    preview = bulk({"step": "preview", "scope": "ids", "ids[0]": str(first), "ids[1]": str(second), "ids[2]": str(variant), "changes[techgroupid]": "0"})
+    verify(bulk({"step": "apply", "token": preview["token"]})["ok"] and group_state() == "-\n-\n-", "Removing the technical group in bulk: " + group_state())
     # The usual supplier in bulk: a contact of the tenant, found by the contact search; items without it as supplier get a
     # row without price, a foreign contact is refused, and the items themselves stay unchanged.
     verify(re.search(r'<form class="dw-field dw-field--col-12" data-autosave="false" data-item-bulk-supplier>.*?name="bulk-supplier".*?data-autocomplete-source="/contacts/contact/suggest"', dialog, re.S), "The bulk edit lacks the usual supplier")
@@ -1457,6 +1480,41 @@ try:
             verify(set(minimum["ids"]) == {str(low), str(reported)} and "Unter Mindestbestand" in (minimum["chip"] or "") and minimum["overflow"] <= 1 and not minimum["errors"],
                 f"Minimum stock filter at {width}px: {minimum}")
             checks += 1
+        # The technical product group on desktop and phone: the filter panel finds items without a group, and the bulk dialog
+        # previews the group for the selection in words; the preview writes nothing. The list keeps its last filters, so the
+        # stock filter of the step before is reset first.
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/index?lifecycle=all&stock=0&techgroupid=all&keyword=BULK-")
+            driver.wait("return document.readyState === 'complete' && !!document.querySelector('[data-select-id]')", 10)
+            driver.execute("document.querySelector('button[data-action=filter]').click();")
+            driver.wait("var f = document.querySelector('[name=techgroupid]'); return !!f && f.offsetParent !== null", 5)
+            driver.execute("var f = document.querySelector('[name=techgroupid]'); f.value = 'none'; f.dispatchEvent(new Event('change', {bubbles: true}));")
+            driver.wait("return !document.querySelector('[data-list-loading]') && !!document.querySelector('.dw-filter-chip[data-filter=techgroupid]')", 15)
+            grouped = driver.execute("""var f = document.querySelector('[name=techgroupid]'), r = f.getBoundingClientRect();
+                return {ids: [...document.querySelectorAll('[data-select-id]')].map(b => b.value), label: f.labels && f.labels.length ? f.labels[0].textContent.trim() : f.getAttribute('aria-label'),
+                    chip: document.querySelector('.dw-filter-chip[data-filter=techgroupid]').textContent, inside: r.left >= 0 && r.right <= innerWidth + 1,
+                    overflow: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors, raw: /\\b(ITEMS|MESSAGES)_[A-Z_]{3,}\\b/.test(document.body.innerText)};""")
+            if shots:
+                shots.mkdir(parents=True, exist_ok=True)
+                (shots / f"techgroup-filter-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify({str(first), str(second)} <= set(grouped["ids"]) and grouped["label"] == "Technische Produktgruppe" and "Ohne technische Produktgruppe" in grouped["chip"] and grouped["inside"]
+                and grouped["overflow"] <= 1 and not grouped["errors"] and not grouped["raw"], f"Technical group filter at {width}px: {grouped}")
+            driver.execute("document.querySelectorAll('[data-select-id]').forEach(box => { if (box.value === arguments[0]) box.click(); });", [str(first)])
+            driver.execute("document.querySelector('[data-action=bulkedit]').click();")
+            driver.wait("return getComputedStyle(document.querySelector('#itemBulkEdit')).display !== 'none'", 5)
+            driver.execute("var d = document.querySelector('#itemBulkEdit'); d.querySelector('[name=bulk-scope][value=ids]').click(); d.querySelector('[name=bulk-techgroupid]').value = arguments[0]; d.querySelector('[data-item-bulk-preview-button]').click();", [bulk_group])
+            driver.wait("return document.querySelector('[data-item-bulk-changes]').offsetParent !== null", 10)
+            shown = driver.execute("""var d = document.querySelector('#itemBulkEdit'), r = d.getBoundingClientRect(), f = d.querySelector('[name=bulk-techgroupid]');
+                return {text: d.querySelector('[data-item-bulk-changes]').innerText, label: f.labels && f.labels.length ? f.labels[0].textContent.trim() : '', inside: r.left >= 0 && r.right <= innerWidth + 1,
+                    overflow: d.scrollWidth - d.clientWidth, page: document.documentElement.scrollWidth - innerWidth, errors: window.dwTestErrors};""")
+            if shots:
+                (shots / f"techgroup-bulk-{width}.png").write_bytes(base64.b64decode(driver.command("GET", "/screenshot")))
+            verify("Technische Produktgruppe: - keine - → Schraubenverdichter" in shown["text"] and shown["label"] == "Technische Produktgruppe" and shown["inside"] and shown["overflow"] <= 1 and shown["page"] <= 1
+                and not shown["errors"] and sql(f"SELECT IFNULL(techgroupid, '-') FROM item WHERE id = {first}") == "-", f"Technical group bulk preview at {width}px: {shown}")
+            driver.execute("modalWindowClose(true);")
+            checks += 1
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/index?lifecycle=all&techgroupid=all")
         # Choosing an item in a quote: the status shows as a badge in the list, and a marked item is still taken over.
         for width in [1280, 390]:
             driver.emulate_viewport(width)
