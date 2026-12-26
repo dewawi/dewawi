@@ -80,6 +80,8 @@ if (!$onRequest && $productUrl !== null && $price > 0 && preg_match('/^[A-Z]{3}$
 	$availability = isset($this->availability) ? $this->availability : null;
 	if ($availability) $productSchema['offers']['availability'] = Shops_Model_DbTable_Item::AVAILABILITY[$availability['status']];
 	if ($availability['date'] ?? null) $productSchema['offers']['availabilityStarts'] = $availability['date'];
+	// The condition the website states for all its products, as in the product feed.
+	if ($this->condition ?? null) $productSchema['offers']['itemCondition'] = Shops_Model_DbTable_Item::SCHEMA_CONDITIONS[$this->condition];
 }
 ?>
 <?php if ($itemTitle !== '') echo $seo->jsonLd($productSchema); ?>

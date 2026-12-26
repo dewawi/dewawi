@@ -8,6 +8,13 @@ class Shops_Model_DbTable_Item extends DEEC_Model_DbTable_SiteEntity
 	public const INQUIRY_VARIANT_LIMIT = 100;
 	// The condition a website states for all its products in the product feed (shop.feedcondition); NULL states none.
 	public const FEED_CONDITIONS = ['new', 'refurbished', 'used'];
+	public const SCHEMA_CONDITIONS = ['new' => 'https://schema.org/NewCondition', 'refurbished' => 'https://schema.org/RefurbishedCondition', 'used' => 'https://schema.org/UsedCondition'];
+
+	// The known condition a website states for its products, for feed and structured data alike; otherwise none.
+	public static function condition(array $shop): ?string
+	{
+		return in_array($shop['feedcondition'] ?? null, self::FEED_CONDITIONS, true) ? $shop['feedcondition'] : null;
+	}
 
 	// Availability of published items as search engines read it: Items_Service_StockPlanning::publicAvailability() for the
 	// tenant that owns the website's items (the sales block included), mapped to the Google feed and schema.org values. Items

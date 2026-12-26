@@ -95,6 +95,7 @@ class Shops_ItemController extends Shops_Controller_Action
 		$this->view->optionSets = $this->_helper->ItemOptions->getOptions((int)$item['id']);
 		$this->view->albisPrice = DEEC_Albis::eligiblePrice($this->_siteContext, $item);
 		$this->view->availability = $itemDb->getAvailability([(int)$item['id']])[(int)$item['id']] ?? null;
+		$this->view->condition = Shops_Model_DbTable_Item::condition($shop);
 
 		$this->assignMessages();
 	}
@@ -187,7 +188,7 @@ class Shops_ItemController extends Shops_Controller_Action
 		// Initialize the base URL
 		$baseUrl = $this->getRequest()->getScheme() . '://' . $this->getRequest()->getHttpHost();
 		$xml = static fn($value): string => htmlspecialchars((string)$value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-		$condition = in_array($shop['feedcondition'] ?? null, Shops_Model_DbTable_Item::FEED_CONDITIONS, true) ? $shop['feedcondition'] : null;
+		$condition = Shops_Model_DbTable_Item::condition($shop);
 
 		// Begin XML output
 		echo '<?xml version="1.0" encoding="UTF-8"?>';

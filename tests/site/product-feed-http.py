@@ -127,12 +127,22 @@ UPDATE item SET gtin = '12345678', manufacturergtin = NULL, manufacturersku = NU
     check('<g:price>' not in unpriced, 'Price offered for an item without price: %s' % unpriced)
     # Only the tenant's own, undeleted brand; the manufacturer never stands in for it.
     check(re.findall(r'<g:brand>(.*?)</g:brand>', feed) == ['Fixture Brand'] and '<g:brand>Fixture Brand</g:brand>' in priced, 'Feed brand wrong: %s' % feed[:1500])
-    # A website that states a known condition gives it to every product; an unknown stored value is never passed on.
+    # A website that states a known condition gives it to every product, in the feed and in the offer of the structured data;
+    # an unknown stored value is never passed on.
+    def offer_condition():
+        body = public(site, '/chiller-5')[1]
+        product = next((data for data in (json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', body, re.S)) if data.get('@type') == 'Product'), {})
+        return product.get('offers', {}).get('itemCondition', 'none') if 'offers' in product else 'no offer'
+    check(offer_condition() == 'none', 'Structured data invents a condition: %s' % offer_condition())
     site.sql("UPDATE shop SET feedcondition = 'used' WHERE id = 1")
     conditioned = public(site, '/products-de.xml')[1]
     check(re.findall(r'<g:condition>(.*?)</g:condition>', conditioned) == ['used'] * 3, 'Website condition not stated for each product: %s' % conditioned[:800])
+    check(offer_condition() == 'https://schema.org/UsedCondition', 'Website condition missing in the structured data: %s' % offer_condition())
+    site.sql("UPDATE shop SET feedcondition = 'refurbished' WHERE id = 1")
+    check(offer_condition() == 'https://schema.org/RefurbishedCondition', 'Refurbished condition wrong in the structured data: %s' % offer_condition())
     site.sql("UPDATE shop SET feedcondition = 'broken<' WHERE id = 1")
     check('g:condition' not in public(site, '/products-de.xml')[1], 'Unknown website condition passed to the feed')
+    check(offer_condition() == 'none', 'Unknown website condition passed to the structured data: %s' % offer_condition())
     site.sql("UPDATE shop SET feedcondition = NULL WHERE id = 1")
     # A GTIN only with a valid check digit, the own one first; the manufacturer's part number as MPN; nothing invented.
     pump = next(entry for entry in items if 'PU-1' in entry)
