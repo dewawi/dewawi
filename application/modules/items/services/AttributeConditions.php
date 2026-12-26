@@ -31,7 +31,8 @@ class Items_Service_AttributeConditions
 		$latest = [];
 		foreach($rows as $row) $latest[$row['conditionkey']] = max($latest[$row['conditionkey']] ?? 0, (int)$row['revision']);
 		$labels = $this->labels($rows);
-		return array_map(fn(array $row): array => $this->describe($row, $labels) + ['uses' => (int)($uses[$row['id']] ?? 0), 'latest' => (int)$row['revision'] === $latest[$row['conditionkey']]], $rows);
+		$same = $this->samePoints($rows);
+		return array_map(fn(array $row): array => $this->describe($row, $labels) + ['uses' => (int)($uses[$row['id']] ?? 0), 'latest' => (int)$row['revision'] === $latest[$row['conditionkey']], 'samePoint' => $same[(int)$row['id']]], $rows);
 	}
 
 	// The kinds with their parameters, as the form offers them.
@@ -61,6 +62,7 @@ class Items_Service_AttributeConditions
 			$kind = (string)($input['kind'] ?? '');
 			$values = $this->values($kind, $input);
 			$key = $this->key($input, $values['title']);
+			$this->labelFree($kind, $values, null);
 			return $this->insert(['conditionkey' => $key, 'revision' => 1, 'supersedesid' => null, 'kind' => $kind] + $values);
 		});
 	}
@@ -79,6 +81,7 @@ class Items_Service_AttributeConditions
 			if(($key !== $row['conditionkey'] || $kind !== $row['kind']) && (int)$this->db->fetchOne('SELECT COUNT(*) FROM itematrcondition WHERE clientid = ? AND conditionkey = ?', [$this->clientId(), $row['conditionkey']]) > 1) {
 				throw new DomainException($key !== $row['conditionkey'] ? 'ITEMS_CONDITION_KEY_FIXED' : 'ITEMS_CONDITION_KIND_FIXED');
 			}
+			$this->labelFree($kind, $values, (int)$row['id']);
 			$this->write(fn() => $this->db->update('itematrcondition', ['conditionkey' => $key, 'kind' => $kind] + $values, ['id = ?' => $id, 'clientid = ?' => $this->clientId()]));
 			return $this->get($id);
 		});
@@ -93,6 +96,7 @@ class Items_Service_AttributeConditions
 			$latest = (int)$this->db->fetchOne('SELECT MAX(revision) FROM itematrcondition WHERE clientid = ? AND conditionkey = ? FOR UPDATE', [$this->clientId(), $row['conditionkey']]);
 			if((int)$row['revision'] !== $latest) throw new DomainException('ITEMS_CONDITION_NOT_LATEST');
 			$values = $this->values($row['kind'], $input);
+			$this->labelFree($row['kind'], $values, null);
 			return $this->insert(['conditionkey' => $row['conditionkey'], 'revision' => $latest + 1, 'supersedesid' => (int)$row['id'], 'kind' => $row['kind']] + $values);
 		});
 	}
@@ -151,7 +155,8 @@ class Items_Service_AttributeConditions
 		$this->requirePermission('view');
 		$row = $this->db->fetchRow('SELECT ' . self::COLUMNS . ' FROM itematrcondition WHERE id = ? AND clientid = ? AND deleted = 0', [$id, $this->clientId()]);
 		if(!$row) throw new DomainException('ITEMS_CONDITION_NOT_FOUND');
-		return $this->describe($row, $this->labels([$row]));
+		$kindRows = $this->db->fetchAll('SELECT ' . self::COLUMNS . ' FROM itematrcondition WHERE clientid = ? AND kind = ? AND deleted = 0', [$this->clientId(), $row['kind']]);
+		return $this->describe($row, $this->labels([$row])) + ['samePoint' => $this->samePoints($kindRows)[(int)$row['id']] ?? []];
 	}
 
 	// The conditions of the given ids of the tenant, id => description; removed ones too, as old values may name them.
@@ -167,17 +172,68 @@ class Items_Service_AttributeConditions
 	}
 
 	// The public part of the conditions of the given ids for a site page: kind, title and basis of conditions of the site's
-	// owner that are not removed, id => values. The owner comes from the site context, never from the caller; key,
-	// revision and parameters stay internal. The caller shows only values the visibility check releases.
+	// owner that are not removed, and the opaque point of the measurement conditions, id => values. The owner comes from
+	// the site context, never from the caller; key, revision and parameters stay internal. A site compares values under
+	// one wording only where all its conditions have the same point. The caller shows only values the visibility check
+	// releases.
 	public function published(array $ids): array
 	{
 		if(!Zend_Registry::isRegistered('SiteContext')) throw new RuntimeException('Site context missing');
 		$ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn(int $id): bool => $id > 0)));
 		if(!$ids) return [];
-		$rows = $this->db->fetchAll('SELECT id, kind, title, basis FROM itematrcondition WHERE clientid = ? AND deleted = 0 AND ' . $this->db->quoteInto('id IN (?)', $ids),
+		$rows = $this->db->fetchAll('SELECT id, kind, title, basis, parameters_json FROM itematrcondition WHERE clientid = ? AND deleted = 0 AND ' . $this->db->quoteInto('id IN (?)', $ids),
 			[(int)Zend_Registry::get('SiteContext')->getClientId()]);
 		$result = [];
-		foreach($rows as $row) $result[(int)$row['id']] = ['kind' => $row['kind'], 'title' => (string)$row['title'], 'basis' => $row['basis']];
+		foreach($rows as $row) $result[(int)$row['id']] = ['kind' => $row['kind'], 'title' => (string)$row['title'], 'basis' => $row['basis'], 'point' => self::point($row)];
+		return $result;
+	}
+
+	// The one text a public page shows for a condition published() returned: its title and, in brackets, its basis. Kind,
+	// key, revision, parameters and point never appear; the caller escapes it.
+	public static function publicText(array $published): string
+	{
+		$title = trim((string)($published['title'] ?? ''));
+		$basis = trim((string)($published['basis'] ?? ''));
+		return $basis === '' ? $title : $title . ' (' . $basis . ')';
+	}
+
+	// The measurement conditions of a condition as an opaque value: SHA-256 of its kind and its parameters with sorted keys,
+	// equal exactly for equal kind and parameters, whatever key, revision or wording.
+	public static function point(array $row): string
+	{
+		$canonical = static function($value) use (&$canonical) {
+			if(!is_array($value)) return (string)$value;
+			ksort($value, SORT_STRING);
+			return array_map($canonical, $value);
+		};
+		$parameters = json_decode((string)$row['parameters_json'], true);
+		return hash('sha256', json_encode([(string)$row['kind'], $canonical(is_array($parameters) ? $parameters : [])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+	}
+
+	// One wording names one point: a condition of the tenant that is not removed, of the same kind, title and basis but other
+	// parameters, refuses the write, so a site never compares values of different measurement conditions under one label.
+	// The lock on the kind keeps a concurrent write from adding such a wording until the transaction ends.
+	private function labelFree(string $kind, array $values, ?int $ownId): void
+	{
+		$point = self::point(['kind' => $kind] + $values);
+		$rows = $this->db->fetchAll('SELECT id, kind, title, basis, parameters_json FROM itematrcondition WHERE clientid = ? AND kind = ? AND deleted = 0 FOR UPDATE', [$this->clientId(), $kind]);
+		foreach($rows as $row) {
+			if((int)$row['id'] === $ownId || self::point($row) === $point) continue;
+			if(mb_strtolower((string)$row['title'], 'UTF-8') === mb_strtolower($values['title'], 'UTF-8') && mb_strtolower((string)$row['basis'], 'UTF-8') === mb_strtolower((string)$values['basis'], 'UTF-8')) throw new DomainException('ITEMS_CONDITION_LABEL_TAKEN');
+		}
+	}
+
+	// For each row the references of conditions of other keys with the same point (PD-02 L3): a hint, as the same
+	// measurement conditions under two keys are compared as two, never a refusal. id => [key@revision, ...].
+	private function samePoints(array $rows): array
+	{
+		$byPoint = [];
+		foreach($rows as $row) if(!(int)$row['deleted']) $byPoint[self::point($row)][] = $row;
+		$result = [];
+		foreach($rows as $row) {
+			$others = array_filter($byPoint[self::point($row)] ?? [], static fn(array $other): bool => $other['conditionkey'] !== $row['conditionkey']);
+			$result[(int)$row['id']] = array_values(array_unique(array_map(static fn(array $other): string => $other['conditionkey'] . '@' . (int)$other['revision'], $others)));
+		}
 		return $result;
 	}
 

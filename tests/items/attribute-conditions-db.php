@@ -214,13 +214,44 @@ check($settings->forItem(1)['groups'][0]['attributes'][0]['source'] === ['id' =>
 try { $adapter->update('itematr', ['sourcedatasetid' => 55], 'id = 2'); $foreign = true; } catch(Zend_Db_Exception $error) { $foreign = false; }
 check(!$foreign, 'The database accepted a data set of another tenant');
 
-// A site page reads only kind, title and basis of its owner's conditions that are not removed; the owner comes from the
-// site context, and nothing is read without one.
+// One wording names one point: the same kind, title and basis (in any case) with other parameters is refused on create,
+// change and revision, also when a revision keeps the wording; another key with the same parameters only gets a hint.
+$heating = ['kind' => 'rating_point_air_water', 'title' => 'A7/W35', 'basis' => 'EN 14511', 'conditionkey' => 'a7w35', 'parameters' => ['mode' => 'heating', 'air_in' => '7', 'water_out' => '35']];
+$x = $conditions->create($heating);
+$other = ['conditionkey' => 'a7w35_other', 'parameters' => ['mode' => 'heating', 'air_in' => '2', 'water_out' => '35']] + $heating;
+check(refused(fn() => $conditions->create($other), 'ITEMS_CONDITION_LABEL_TAKEN'), 'One wording for two points created');
+check(refused(fn() => $conditions->create(['title' => 'a7/w35', 'basis' => 'en 14511'] + $other), 'ITEMS_CONDITION_LABEL_TAKEN'), 'One wording in another case for two points created');
+check(refused(fn() => $conditions->revise($x['id'], $other), 'ITEMS_CONDITION_LABEL_TAKEN'), 'A revision kept the wording for other parameters');
+$copy = $conditions->create(['conditionkey' => 'a7w35_copy'] + $heating);
+check($copy['samePoint'] === ['a7w35@1'] && array_column($conditions->all(), 'samePoint', 'id')[$x['id']] === ['a7w35_copy@1'], 'Same point under two keys without hint: ' . json_encode($copy['samePoint']));
+check($conditions->update($copy['id'], ['conditionkey' => 'a7w35_copy'] + $heating)['id'] === $copy['id'], 'An unchanged condition refused by its own wording');
+check(refused(fn() => $conditions->update($copy['id'], ['conditionkey' => 'a7w35_copy'] + $other), 'ITEMS_CONDITION_LABEL_TAKEN'), 'A change gave one wording to two points');
+$a2w35 = $conditions->create(['title' => 'A2/W35'] + $other);
+$x2 = $conditions->revise($x['id'], ['title' => 'A7/W35 Normpunkt'] + $other);
+check($x2['revision'] === 2 && $a2w35['samePoint'] === [] && $x2['samePoint'] === ['a7w35_other@1'], 'A revision with new wording or its hint: ' . json_encode($x2));
+check($conditions->create(['basis' => 'EN 14511:2022', 'conditionkey' => 'a7w35_2022'] + $other)['basis'] === 'EN 14511:2022', 'Another basis is another wording');
+check($conditions->create(['basis' => '', 'conditionkey' => 'a7w35_nobasis'] + $other)['basis'] === null && refused(fn() => $conditions->create(['basis' => ' ', 'conditionkey' => 'a7w35_nobasis2'] + $heating), 'ITEMS_CONDITION_LABEL_TAKEN'), 'A wording without basis names two points');
+// Another tenant has its own wordings.
+Zend_Registry::set('Client', ['id' => 8, 'parentid' => 0, 'modules' => []]);
+Zend_Registry::set('User', ['id' => 43, 'clientid' => 8]);
+$adapter->insert('permission', ['userid' => 43, 'items' => json_encode(['item' => ['view', 'edit']]), 'clientid' => 8]);
+check((new Items_Service_AttributeConditions())->create($other)['conditionkey'] === 'a7w35_other' && (new Items_Service_AttributeConditions())->get((int)$adapter->fetchOne("SELECT id FROM itematrcondition WHERE clientid = 8 AND conditionkey = 'a7w35_other'"))['samePoint'] === [], 'A wording of another tenant refused or hinted');
+Zend_Registry::set('Client', ['id' => 7, 'parentid' => 0, 'modules' => []]);
+Zend_Registry::set('User', ['id' => 42, 'clientid' => 7]);
+
+// A site page reads only kind, title and basis of its owner's conditions that are not removed, and the opaque point of
+// their parameters; the owner comes from the site context, and nothing is read without one.
 try { $conditions->published([$a2['id']]); $outside = true; } catch(RuntimeException $error) { $outside = false; }
 check(!$outside, 'Published conditions read without site context');
 Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 7; } });
 $published = $conditions->published([$a2['id'], $w['id'], 900, 0, -3]);
-check($published === [$a2['id'] => ['kind' => 'rating_point_air_water', 'title' => 'A35/W7 nach EN 14511:2022', 'basis' => 'EN 14511:2022']], 'Published conditions: ' . json_encode($published));
+$point = static fn(int $id): string => Items_Service_AttributeConditions::point($adapter->fetchRow('SELECT kind, parameters_json FROM itematrcondition WHERE id = ?', [$id]));
+check($published === [$a2['id'] => ['kind' => 'rating_point_air_water', 'title' => 'A35/W7 nach EN 14511:2022', 'basis' => 'EN 14511:2022', 'point' => $point($a2['id'])]], 'Published conditions: ' . json_encode($published));
+$points = array_column($conditions->published([$x['id'], $copy['id'], $x2['id'], $a2w35['id']]), 'point', 'title');
+check(count($points) === 3 && preg_match('/^[0-9a-f]{64}$/', $points['A7/W35']) && $points['A7/W35 Normpunkt'] === $points['A2/W35'] && $points['A7/W35'] !== $points['A2/W35'], 'Points of equal and different parameters: ' . json_encode($points));
+check($conditions->published([$x['id']])[$x['id']]['point'] === $conditions->published([$copy['id']])[$copy['id']]['point'] && !str_contains(json_encode($conditions->published([$x['id']])), 'water_out'), 'Point of two keys with the same parameters, or parameters in plain text');
+check(Items_Service_AttributeConditions::point(['kind' => 'k', 'parameters_json' => '{"b":"1","a":"2"}']) === Items_Service_AttributeConditions::point(['kind' => 'k', 'parameters_json' => '{"a":"2","b":"1"}']) && Items_Service_AttributeConditions::point(['kind' => 'k', 'parameters_json' => '{"a":"2"}']) !== Items_Service_AttributeConditions::point(['kind' => 'j', 'parameters_json' => '{"a":"2"}']), 'Point depends on key order or ignores the kind');
+check(Items_Service_AttributeConditions::publicText($published[$a2['id']]) === 'A35/W7 nach EN 14511:2022 (EN 14511:2022)' && Items_Service_AttributeConditions::publicText(['title' => ' A7/W35 ', 'basis' => null, 'point' => 'x', 'kind' => 'k']) === 'A7/W35', 'Public text of a condition');
 Zend_Registry::set('SiteContext', new class { public function getClientId(): int { return 8; } });
 check(array_keys($conditions->published([$a2['id'], 900])) === [900], 'A site read conditions of another owner');
 

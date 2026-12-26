@@ -98,6 +98,8 @@
 	'ITEMS_CONDITION_KEY_TAKEN' => 'This key is already taken.',
 	'ITEMS_CONDITION_KEY_FIXED' => 'The key has further revisions and stays unchanged.',
 	'ITEMS_CONDITION_KIND_FIXED' => 'The reference condition has further revisions; its kind stays unchanged.',
+	'ITEMS_CONDITION_LABEL_TAKEN' => 'A reference condition with this title and basis describes other measurement conditions. Please change the title or the basis.',
+	'ITEMS_CONDITION_SAME_POINT' => '%s has the same measurement conditions. Values under different keys are compared separately.',
 	'ITEMS_CONDITION_NOT_LATEST' => 'A new revision can only start from the latest revision.',
 	'ITEMS_CONDITION_SWITCH_CHANGED' => 'The affected values changed since the preview. Please open the preview again.',
 	'ITEMS_CONDITION_SWITCH_TOO_MANY' => 'Too many values at once (at most 500).',
