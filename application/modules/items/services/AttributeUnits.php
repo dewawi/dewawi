@@ -37,6 +37,26 @@ class Items_Service_AttributeUnits
 		'dBA' => ['sound_level', 'dB(A)', null],
 	];
 
+	// Display texts that never name a unit by themselves: K is a temperature difference in the catalog, but a free text
+	// "K" may mean an absolute temperature.
+	private const AMBIGUOUS = ['K'];
+
+	// The code a free display text names without doubt (PD-02 P2 suggestion, Q3 column heads): the code itself or the
+	// symbol of exactly one unit, with digits for ² and ³ and with or without one pair of enclosing brackets, compared
+	// exactly (case matters: KW is no kW). Anything else, an empty text included, names no unit; nothing is guessed.
+	public static function fromText(string $text): ?string
+	{
+		$text = trim((string)preg_replace('/\s+/u', ' ', $text));
+		if(preg_match('/^\[(.+)\]$/u', $text, $match) || preg_match('/^\((.+)\)$/u', $text, $match)) $text = trim($match[1]);
+		if($text === '' || in_array($text, self::AMBIGUOUS, true)) return null;
+		$plain = static fn(string $value): string => strtr($value, ['²' => '2', '³' => '3', ' ' => '']);
+		$found = [];
+		foreach(self::UNITS as $code => [, $symbol]) {
+			if($text === $code || ($symbol !== '' && $plain($text) === $plain($symbol))) $found[$code] = true;
+		}
+		return count($found) === 1 ? (string)array_key_first($found) : null;
+	}
+
 	public static function known(?string $code): bool
 	{
 		return $code !== null && isset(self::UNITS[$code]);

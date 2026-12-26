@@ -16,6 +16,10 @@ $select = function(string $id, array $options, $value, array $attribs): string {
 // The value as the item shows it: the display text, otherwise the value with its unit as entered or from the catalog.
 // A reference condition by its title, with the formatted point unless the title names it already.
 $conditionText = fn(array $condition): string => $condition['label'] !== '' && !str_contains($condition['title'], $condition['label']) ? $condition['title'] . ' – ' . $condition['label'] : $condition['title'];
+// Unit symbols by code, for the unit a display text names; the page for all values of one text needs the right to confirm.
+$symbols = array_replace([], ...array_map(static fn(array $quantity): array => $quantity['units'], array_values($settings['units'])));
+$mayConfirmUnits = (new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'item', 'units');
+$unitsUrl = $this->url(['module' => 'items', 'controller' => 'item', 'action' => 'units'], null, true);
 $display = fn(array $attribute): string => $attribute['description'] !== '' ? $attribute['description'] : trim($attribute['value'] . ' ' . ($attribute['uom'] !== '' ? $attribute['uom'] : $attribute['unitSymbol']));
 ?>
 <div
@@ -123,6 +127,13 @@ $display = fn(array $attribute): string => $attribute['description'] !== '' ? $a
 												<?php endforeach; ?>
 											</select>
 											<span class="dw-field__description" id="attribute-unit-hint-<?php echo $id; ?>" data-attribute-unit-hint<?php if(!$attribute['unitHint']) echo ' hidden'; ?>><?php echo $this->translate('ITEMS_ATTRIBUTE_UNIT_MISSING'); ?></span>
+											<?php // The unit the display text names: taken over with one click; nothing changes by itself.
+											$suggestion = $attribute['unitSuggestion']; ?>
+											<span class="dw-item-attribute__suggestion" data-attribute-unit-suggestion<?php if($suggestion === null) echo ' hidden'; ?>>
+												<span data-attribute-unit-suggestion-text data-template="<?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_UNIT_SUGGESTION', ['%unit%'])); ?>"><?php if($suggestion !== null) echo $this->escape($this->translate('ITEMS_ATTRIBUTE_UNIT_SUGGESTION', [$symbols[$suggestion] ?? $suggestion])); ?></span>
+												<button type="button" class="dw-btn dw-btn--sm" data-attribute-unit-apply value="<?php echo $this->escape((string)$suggestion); ?>"><?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_UNIT_APPLY')); ?></button>
+												<?php if($mayConfirmUnits): ?><a href="<?php echo $this->escape($unitsUrl . '?' . http_build_query(['uom' => (string)$attribute['uom'], 'item' => (int)$this->id])); ?>"><?php echo $this->escape($this->translate('ITEMS_ATTRIBUTE_UNIT_APPLY_ALL')); ?></a><?php endif; ?>
+											</span>
 									</div>
 									<?php $condition = $attribute['condition']; ?>
 									<div class="dw-field" data-attribute-condition<?php if($attribute['attrkey'] === null) echo ' hidden'; ?>>

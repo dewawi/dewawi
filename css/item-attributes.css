@@ -113,7 +113,8 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 	.dw-item-attribute__settings > summary,
-	.dw-item-attribute__check-actions .dw-btn {
+	.dw-item-attribute__check-actions .dw-btn,
+	.dw-item-attribute__suggestion .dw-btn {
 		min-height: 44px;
 	}
 }
@@ -283,9 +284,27 @@
 	font-weight: 400;
 }
 
-.dw-item-catalog__error {
+.dw-item-catalog__error,
+.dw-item-catalog__result.is-error {
 	margin: 0;
-	color: var(--dw-color-danger);
+	color: var(--dw-color-danger-text);
+}
+
+/* Units page: the row the item page opened it for, and the outcome of a step beside its action. */
+.dw-item-catalog__list tr.is-current > td {
+	background: var(--dw-color-info);
+}
+
+.dw-item-catalog__result {
+	align-self: center;
+}
+
+/* Item page: the unit the display text names, with its action and the way to all values of that text. */
+.dw-item-attribute__suggestion {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--dw-space-1) var(--dw-space-3);
 }
 
 .dw-item-catalog__actions,
@@ -338,6 +357,10 @@
 	.dw-item-catalog__list td {
 		display: block;
 		width: auto;
+	}
+
+	.dw-item-catalog__list td:empty {
+		display: none;
 	}
 
 	.dw-item-catalog__list tr {

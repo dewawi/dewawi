@@ -899,6 +899,36 @@ class Items_ItemController extends DEEC_Controller_Action
 		}
 	}
 
+	// Units for numbers stored without one (PIM-132 K3a): GET lists the display texts of the tenant's numbers without unit
+	// with the unit each names, if any; POST op=confirm gives that unit to the numbers of one display text (?uom), a step
+	// of at most 500. The unit is worked out on the server from the text, never taken from the request.
+	public function unitsAction()
+	{
+		$request = $this->getRequest();
+		$suggestions = new Items_Service_AttributeUnitSuggestions();
+		// The page itself is rendered on the server; its requests get JSON.
+		if(!$request->isPost() && !$request->isXmlHttpRequest()) {
+			try {
+				$this->view->groups = $suggestions->overview();
+			} catch(DomainException $e) {
+				throw new Zend_Controller_Action_Exception('Forbidden', 403);
+			}
+			return;
+		}
+		$this->disableView();
+		try {
+			if(!$request->isPost()) return $this->_helper->json(['ok' => true, 'groups' => $suggestions->overview()]);
+			$uom = $request->getPost('uom', '');
+			if($request->getPost('op') !== 'confirm' || !is_string($uom)) throw new DomainException('MESSAGES_INVALID_REQUEST');
+			return $this->_helper->json(['ok' => true, 'result' => $suggestions->confirm($uom)]);
+		} catch(DomainException $e) {
+			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
+			$message = $e->getMessage() === 'ITEMS_ATTRIBUTE_UNIT_NO_SUGGESTION' ? $e->getMessage() : 'MESSAGES_INVALID_REQUEST';
+			$this->getResponse()->setHttpResponseCode(422);
+			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($message)]);
+		}
+	}
+
 	// Attribute template of a technical product group (PD-02 P4): GET gives the template of ?group with its lines and
 	// choices; POST saves (op save, line 0 adds) or removes (op remove) a line. Lines come as line[field], choices of a
 	// choice attribute as line[allowed][code] = label.

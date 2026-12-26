@@ -545,6 +545,68 @@ try:
         low = driver.execute(f"return [...document.querySelectorAll('[data-attribute=\"{refrigerant}\"] [data-review]')].filter(b => !b.hidden).map(b => b.getBoundingClientRect().height)")
         verify(not m["errors"] and m["overflow"] <= 0 and not m["outside"] and low and min(low) >= 44, f"review 390: {m} {low}")
         shot("attributes-review-390")
+        # Units for numbers stored without one (K3a): the item page offers the unit its display text names, one click takes
+        # it over; the page for all values of a text marks the text it was opened for and confirms them in one step.
+        sql(f"""INSERT INTO itematr (parentid, atrsetid, title, value, description, uom, ordering, clientid, created, datatype) VALUES
+            ({item}, {perf}, 'Leistungsaufnahme', '3.2', '', 'kW', 5, {client_id}, {now}, 'number'),
+            ({item}, {perf}, 'Drehzahl', '1450', '', 'U/min', 6, {client_id}, {now}, 'number'),
+            ({other}, 0, 'Leistungsaufnahme', '2.8', '', 'kW', 2, {client_id}, {now}, 'number')""")
+        power = int(sql(f"SELECT id FROM itematr WHERE parentid = {item} AND title = 'Leistungsaufnahme'"))
+        speed = int(sql(f"SELECT id FROM itematr WHERE parentid = {item} AND title = 'Drehzahl'"))
+        other_power = int(sql(f"SELECT id FROM itematr WHERE parentid = {other} AND title = 'Leistungsaufnahme'"))
+        sql(f"UPDATE itematr SET reviewed = NOW(), reviewedby = 1, reviewhash = '{zero}' WHERE id = {other_power}")
+        def suggestion(attribute):
+            return driver.execute(f"""var li = document.querySelector('[data-attribute="{attribute}"]'), s = li.querySelector('[data-attribute-unit-suggestion]'), a = s.querySelector('a');
+                return {{shown: !s.hidden, text: s.querySelector('[data-attribute-unit-suggestion-text]').textContent.trim(), code: s.querySelector('[data-attribute-unit-apply]').value,
+                    link: a ? a.getAttribute('href') : null, unit: li.querySelector('[data-attribute-field="unitcode"]').value,
+                    heights: [...s.querySelectorAll('button')].map(b => b.getBoundingClientRect().height)}};""")
+        for width in [390, 1280]:
+            driver.emulate_viewport(width)
+            open_tab(width, "unit-suggestion")
+            driver.execute(f"document.querySelector('[data-attribute=\"{power}\"] details').open = true;")
+            offered, none = suggestion(power), suggestion(speed)
+            report.append({"unitSuggestion": offered, "unitNone": none, "width": width})
+            verify(offered["shown"] and offered["text"] == "Einheit laut Anzeigetext: kW." and offered["code"] and offered["unit"] == ""
+                   and offered["link"] == f"/items/item/units?uom=kW&item={item}" and min(offered["heights"]) >= (44 if width < 768 else 32), f"unit suggestion {width}: {offered}")
+            verify(not none["shown"], f"a display text naming no unit offers one: {none}")
+            m = driver.execute(METRICS); m.update({"page": "unit-suggestion-open", "width": width}); report.append(m)
+            verify(not m["errors"] and m["overflow"] <= 0 and not m["outside"] and not m["raw"], f"unit suggestion layout {width}: {m}")
+            shot(f"attributes-unit-suggestion-{width}")
+        driver.execute(f"document.querySelector('[data-attribute=\"{power}\"] [data-attribute-unit-apply]').click();")
+        wait_idle()
+        applied = suggestion(power)
+        verify(not applied["shown"] and applied["unit"] == offered["code"] and sql(f"SELECT unitcode FROM itematr WHERE id = {power}") == offered["code"]
+               and driver.execute("return document.activeElement && document.activeElement.getAttribute('data-attribute-field')") == "unitcode", f"taking over the unit: {applied}")
+        UNITS = """var rows = [...document.querySelectorAll('[data-unit-group]')];
+            return {rows: rows.map(r => [r.getAttribute('data-unit-group'), r.classList.contains('is-current'), !!r.querySelector('[data-unit-confirm]'), r.innerText.replace(/\\s+/g, ' ').trim()]),
+                focus: document.activeElement ? document.activeElement.hasAttribute('data-unit-confirm') && document.activeElement.closest('tr').getAttribute('data-unit-group') : null,
+                heights: [...document.querySelectorAll('[data-unit-confirm]')].map(b => b.getBoundingClientRect().height), overflow: document.documentElement.scrollWidth - innerWidth,
+                raw: (document.body.innerText.match(/\\b[A-Z][A-Z0-9]+_[A-Z0-9_]{3,}\\b/g) || []), errors: window.__errors || []};"""
+        for width in [1280, 390]:
+            driver.emulate_viewport(width)
+            driver.navigate(f"http://127.0.0.1:{port}/items/item/units?uom=kW&item={item}")
+            driver.wait("return document.readyState === 'complete'", 15)
+            units = driver.execute(UNITS); units["width"] = width; report.append({"units": units})
+            verify(not units["errors"] and units["overflow"] <= 0 and not units["raw"] and units["focus"] == "kW" and min(units["heights"]) >= (44 if width < 768 else 32), f"units page {width}: {units}")
+            rows = {row[0]: row for row in units["rows"]}
+            verify(rows["kW"][1] and rows["kW"][2] and "Werte: 1 · Artikel: 1" in rows["kW"][3] and "Davon geprüft: 1" in rows["kW"][3]
+                   and not rows["U/min"][1] and not rows["U/min"][2] and "keine eindeutige Einheit" in rows["U/min"][3], f"units rows {width}: {rows}")
+            shot(f"units-{width}")
+        driver.execute("document.querySelector('[data-unit-group=\"kW\"] [data-unit-confirm]').click();")
+        wait_idle()
+        done = driver.execute("""var r = document.querySelector('[data-unit-group="kW"]'), t = r.querySelector('[data-unit-result]');
+            return {result: t.hidden ? null : t.textContent.trim(), button: !!r.querySelector('[data-unit-confirm]'), checked: !!r.querySelector('[data-unit-checked]'), focus: document.activeElement === t};""")
+        report.append({"unitsConfirmed": done})
+        verify(done == {"result": "Übernommen (kW): 1", "button": False, "checked": False, "focus": True} and sql(f"SELECT unitcode FROM itematr WHERE id = {other_power}") == offered["code"]
+               and sql(f"SELECT COALESCE(unitcode, '') FROM itematr WHERE id = {speed}") == "", f"confirming a display text: {done}")
+        shot("units-confirmed-390")
+        # A display text that names no unit is refused with its reason; nothing changes.
+        refused = json.loads(request("/items/item/units", {"op": "confirm", "uom": "U/min"}, ajax=True, expected=422))
+        verify(not refused["ok"] and "keine eindeutige Einheit" in refused["message"] and sql(f"SELECT COALESCE(unitcode, '') FROM itematr WHERE id = {speed}") == "", f"a text without unit was confirmed: {refused}")
+        driver.emulate_viewport(1280)
+        driver.navigate(f"http://127.0.0.1:{port}/items/item/condition?item={item}")
+        driver.wait("return document.readyState === 'complete'", 15)
+        verify(driver.execute("return [...document.querySelectorAll('a')].some(a => a.getAttribute('href') === '/items/item/units?item=" + str(item) + "')"), "the conditions page lacks the way to the units page")
         # Without the right to see technical data the page names a source but offers none to choose.
         sql("CREATE TABLE permission_technical AS SELECT * FROM permission")
         sql("""UPDATE permission SET items = JSON_REMOVE(items, '$.technicaldataset') WHERE userid = 1""")
@@ -561,6 +623,9 @@ try:
             view = request(f"/items/item/view/id/{item}", expected=None)
             refused = request(f"/items/item/attribute/id/{item}", {"attribute": str(noise), "field": "visibility", "value": "public"}, ajax=True, expected=None)
             request(f"/items/item/review/id/{item}", {"attrid": str(refrigerant), "do": "mark"}, ajax=True, expected=None)
+            units = request("/items/item/units", expected=None)
+            unitsPost = request("/items/item/units", {"op": "confirm", "uom": "U/min"}, ajax=True, expected=None)
+            verify("data-units" not in units and '"ok":true' not in unitsPost.replace(" ", ""), "a reader opens the units page")
             report.append({"readerEdit": "data-attribute-settings" in page, "readerView": "data-attribute-settings" in view, "readerPost": re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", refused))[:160]})
             verify("data-attribute-settings" not in page and "data-attribute-settings" not in view, "a reader gets the attribute settings")
             verify(sql(f"SELECT COALESCE(visibility, '') FROM itematr WHERE id = {noise}") == "" and sql(f"SELECT COALESCE(reviewed, '') FROM itematr WHERE id = {refrigerant}") == "", "a reader's POST changed the attribute")
@@ -583,4 +648,4 @@ finally:
     session_file = root / "session" / ("sess_" + session_id)
     session_file.unlink(missing_ok=True)
 
-print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, check status, template, refused number, unit, reference and condition, reader; DE 1280/390)")
+print(f"PASS: {checks} real HTTP attribute comparison and visibility checks (groups, channels, saving, key, unit, condition, source, reference conditions, check status, template, unit suggestions and their page, refused number, unit, reference and condition, reader; DE 1280/390)")

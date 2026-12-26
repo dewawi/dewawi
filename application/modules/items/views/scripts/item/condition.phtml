@@ -23,6 +23,9 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 <div class="dw-item-catalog" data-conditions data-url="<?php echo $e($url); ?>">
 	<?php if($item): ?><p><a href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item], null, true)); ?>"><?php echo $e($t('ITEMS_CONDITION_BACK')); ?></a></p><?php endif; ?>
 	<p><?php echo $e($t('ITEMS_CONDITIONS_INTRO')); ?></p>
+	<?php if((new DEEC_Permission((array)Zend_Registry::get('User')))->hasActionPermission('items', 'item', 'units')): ?>
+		<p><a href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'units'], null, true) . ($item ? '?item=' . $item : '')); ?>"><?php echo $e($t('ITEMS_UNITS_MANAGE')); ?></a></p>
+	<?php endif; ?>
 
 	<details class="dw-item-catalog__new" data-condition-panel<?php if(!$conditions) echo ' open'; ?>>
 		<summary class="dw-btn dw-btn--primary" data-condition-new><?php echo $e($t('ITEMS_CONDITION_NEW')); ?></summary>
@@ -117,12 +120,12 @@ $points = array_filter($conditions, static fn(array $condition): bool => $condit
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_KIND')); ?>"><?php echo $e($condition['kindTitle']); ?></td>
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_REVISION')); ?>"><?php echo (int)$condition['revision']; ?><?php if(!$condition['latest']): ?> <span class="dw-item-catalog__muted"><?php echo $e($t('ITEMS_CONDITION_OLDER')); ?></span><?php endif; ?></td>
 						<td data-label="<?php echo $e($t('ITEMS_CONDITION_USES')); ?>"><?php echo (int)$condition['uses']; ?></td>
-						<td class="dw-item-catalog__row-actions">
+						<td><div class="dw-item-catalog__row-actions">
 							<?php if(!$condition['uses']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="update"><?php echo $e($t('TOOLBAR_EDIT')); ?></button><?php endif; ?>
 							<?php if($condition['latest']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="revise"><?php echo $e($t('ITEMS_CONDITION_REVISE')); ?></button><?php endif; ?>
 							<?php if(!$condition['latest'] && $condition['uses']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="preview" data-to="<?php echo (int)$newest['id']; ?>"><?php echo $e($t('ITEMS_CONDITION_SWITCH', [$newest['revision']])); ?></button><?php endif; ?>
 							<?php if(!$condition['uses']): ?><button type="button" class="dw-btn dw-btn--sm" data-condition-op="remove"><?php echo $e($t('ITEMS_CONDITION_REMOVE')); ?></button><?php endif; ?>
-						</td>
+						</div></td>
 					</tr>
 				<?php endforeach; ?>
 				</tbody>

@@ -36,6 +36,13 @@
 		// A unit belongs to numbers; a unit already stored stays visible whatever the type.
 		$item.find('[data-attribute-unit]').prop('hidden', attribute.datatype !== 'number' && !attribute.unitcode);
 		$item.find('[data-attribute-unit-hint]').prop('hidden', !attribute.unitHint);
+		// The unit the display text names, with the symbol the unit select shows for it.
+		var $suggestion = $item.find('[data-attribute-unit-suggestion]').prop('hidden', !attribute.unitSuggestion);
+		if (attribute.unitSuggestion) {
+			var $text = $suggestion.find('[data-attribute-unit-suggestion-text]'), symbol = $item.find('[data-attribute-field="unitcode"] option').filter(function () { return this.value === attribute.unitSuggestion; }).text();
+			$text.text($text.attr('data-template').replace('%unit%', function () { return symbol; }));
+			$suggestion.find('[data-attribute-unit-apply]').val(attribute.unitSuggestion);
+		}
 		// A reference condition and a source need the key; the source select exists only with the right to see technical data.
 		$item.find('[data-attribute-condition], [data-attribute-source]').prop('hidden', attribute.attrkey === null);
 		keep($item.find('[data-attribute-field="conditionid"]'), attribute.condition ? String(attribute.condition.id) : '');
@@ -87,6 +94,13 @@
 				markFieldError($select, Dewawi.message('MESSAGES_SAVE_FAILED'));
 			})
 			.always(function () { if ($select.data('dw-attribute-request') === request) $select.removeAttr('aria-busy'); });
+	});
+
+	// Taking over the suggested unit is choosing it in the unit select, which saves it as any choice there; the focus moves
+	// to the select, as the suggestion disappears once the unit is saved.
+	$(document).on('click', '[data-attribute-settings] [data-attribute-unit-apply]', function () {
+		var $select = $(this).closest('[data-attribute-unit]').find('[data-attribute-field="unitcode"]');
+		$select.val(this.value).trigger('focus').trigger('change');
 	});
 
 	// A missing value of the group's template: an entered value is added as a new attribute of the item; the line then

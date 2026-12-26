@@ -95,6 +95,7 @@ class DEEC_Permission
 			'attribute',
 			'condition',
 			'template',
+			'units',
 			'review',
 			'texts',
 			'assigncontactperson',

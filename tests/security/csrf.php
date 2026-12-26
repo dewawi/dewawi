@@ -87,12 +87,12 @@ foreach (Application_Plugin_Csrf::ADD_FORMS as $route) {
 // Mail message views and attachment downloads are read-only GET routes; the same action names elsewhere stay protected.
 foreach ([['mail', 'index', 'message', 200], ['mail', 'index', 'attachment', 200], ['mail', 'index', 'moveresult', 200], ['mail', 'index', 'move', 405], ['mail', 'mailbox', 'message', 405], ['sales', 'index', 'message', 405], ['contacts', 'contact', 'attachment', 405],
 	['mail', 'mailbox', 'sync', 405], ['mail', 'mailbox', 'save', 405], ['mail', 'mailbox', 'remove', 405], ['mail', 'index', 'read', 405], ['mail', 'index', 'readall', 405],
-	['items', 'item', 'condition', 200], ['items', 'item', 'template', 200], ['items', 'item', 'attribute', 405]] as [$module, $controller, $action, $status]) {
+	['items', 'item', 'condition', 200], ['items', 'item', 'template', 200], ['items', 'item', 'units', 200], ['items', 'item', 'attribute', 405]] as [$module, $controller, $action, $status]) {
     [$request, $response, $plugin] = csrfRequest('GET', $action, [], [$module, $controller]);
     $plugin->preDispatch($request);
     checkCsrf($response->getHttpResponseCode() === $status, "Mail read route list mismatch: $module/$controller/$action");
 }
-foreach (['condition', 'template'] as $action) {
+foreach (['condition', 'template', 'units'] as $action) {
     [$request, $response, $plugin] = csrfRequest('POST', $action, ['op' => 'remove', 'id' => 1], ['items', 'item']);
     $plugin->preDispatch($request);
     checkCsrf($response->getHttpResponseCode() === 403, "items/item/$action: POST without token accepted");

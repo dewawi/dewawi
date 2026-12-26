@@ -302,6 +302,8 @@ class Items_Service_AttributeSettings
 		return ['id' => (int)$row['id'], 'title' => $title, 'value' => (string)$row['value'], 'description' => (string)$row['description'], 'uom' => (string)$row['uom'],
 			'attrkey' => $row['attrkey'], 'instancekey' => $row['instancekey'], 'datatype' => $type, 'visibility' => $row['visibility'],
 			'unitcode' => $unit, 'unitSymbol' => Items_Service_AttributeUnits::known($unit) ? Items_Service_AttributeUnits::symbol($unit) : '', 'unitHint' => $type === 'number' && $unit === null,
+			// PIM-132 K3a: the unit the display text names without doubt, offered for confirmation, never set by itself.
+			'unitSuggestion' => $type === 'number' && $unit === null ? Items_Service_AttributeUnits::fromText((string)$row['uom']) : null,
 			'condition' => $this->conditionOf($row, $conditions), 'source' => $this->sourceOf($row, $sources),
 			// PE-7a: check state, when and by whom, origin and the short line of the document or data set the value comes from.
 			'reviewState' => Items_Service_AttributeReview::state($row), 'reviewedAt' => ($row['reviewed'] ?? null) === null ? null : date('Y-m-d H:i', strtotime($row['reviewed'])),

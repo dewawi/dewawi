@@ -8,6 +8,11 @@
   und denselben Schutzregeln wie die übrigen Felder; angeboten werden nur aktive technische Gruppen des Mandanten, jede
   Variante behält ihre eigene Gruppe. Der neue Listenfilter *Technische Produktgruppe* findet die Artikel einer Gruppe
   oder alle Artikel ohne Gruppe, etwa um Geräte gesammelt einer Vorlage zuzuordnen.
+- Artikel › Merkmale: Nennt der Anzeigetext einer Zahl ohne Einheit genau eine Einheit des Katalogs, etwa „kW“
+  oder „m³/h“, schlägt das Merkmal diese Einheit zum Übernehmen vor. Die neue Seite *Einheiten aus Anzeigetexten*
+  fasst alle Zahlen ohne Einheit nach ihrem Anzeigetext zusammen und übernimmt die Einheit für alle Werte eines Textes
+  auf einen Klick, in Schritten von 500. Nichts wird selbsttätig gesetzt oder umgerechnet; mehrdeutige Texte wie „K“
+  oder „KW“ bekommen keinen Vorschlag, Artikel in Bearbeitung werden übersprungen.
 
 ### Verbesserungen
 

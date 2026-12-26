@@ -1,0 +1,56 @@
+<?php
+// Units for numbers stored without one (Items_Service_AttributeUnitSuggestions, ItemController::unitsAction()): the
+// display texts of the tenant's numbers without unit, most frequent first, with the unit each names. One action per
+// text gives that unit to its numbers, in steps of at most 500; ?uom marks the text the page was opened for.
+$this->title = $this->translate('ITEMS_UNITS');
+$this->headTitle($this->title);
+$asset = fn(string $path): string => $this->baseUrl($path) . '?v=' . substr(hash_file('sha256', APPLICATION_PATH . '/..' . $path), 0, 12);
+$this->headLink()->appendStylesheet($asset('/css/item-attributes.css'));
+$this->headScript()->appendFile($asset('/js/item-units.js'));
+$e = fn($value): string => $this->escape((string)$value);
+$t = fn(string $key, array $values = []): string => (string)$this->translate($key, $values);
+$request = Zend_Controller_Front::getInstance()->getRequest();
+// The item the page was opened from, for the way back, and the display text it was opened for.
+$item = (int)$request->getParam('item', 0);
+$current = is_string($request->getParam('uom')) ? $request->getParam('uom') : null;
+?>
+<div class="dw-item-catalog" data-units data-url="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'units'], null, true)); ?>"
+	data-result="<?php echo $e($t('ITEMS_UNITS_RESULT', ['%confirmed%', '%unit%'])); ?>" data-locked="<?php echo $e($t('ITEMS_UNITS_LOCKED', ['%locked%'])); ?>"
+	data-remaining="<?php echo $e($t('ITEMS_UNITS_REMAINING', ['%remaining%'])); ?>" data-more="<?php echo $e($t('ITEMS_UNITS_MORE')); ?>">
+	<?php if($item): ?><p><a href="<?php echo $e($this->url(['module' => 'items', 'controller' => 'item', 'action' => 'edit', 'id' => $item], null, true)); ?>"><?php echo $e($t('ITEMS_CONDITION_BACK')); ?></a></p><?php endif; ?>
+	<p><?php echo $e($t('ITEMS_UNITS_INTRO')); ?></p>
+
+	<?php if(!$this->groups): ?>
+		<p class="dw-item-catalog__empty"><?php echo $e($t('ITEMS_UNITS_EMPTY')); ?></p>
+	<?php else: ?>
+		<div class="dw-table-wrap">
+			<table class="dw-table dw-item-catalog__list">
+				<thead><tr>
+					<th scope="col"><?php echo $e($t('ITEMS_UNITS_TEXT')); ?></th>
+					<th scope="col"><?php echo $e($t('ITEMS_ATTRIBUTE_UNIT')); ?></th>
+					<th scope="col"><?php echo $e($t('ITEMS_UNITS_VALUES')); ?></th>
+					<th scope="col" aria-label="<?php echo $e($t('ITEMS_CONDITION_ACTIONS')); ?>"></th>
+				</tr></thead>
+				<tbody>
+				<?php foreach($this->groups as $group): ?>
+					<tr data-unit-group="<?php echo $e($group['uom']); ?>" data-unit-symbol="<?php echo $e($group['unitSymbol']); ?>"<?php if($group['uom'] === $current) echo ' class="is-current"'; ?>>
+						<td data-label="<?php echo $e($t('ITEMS_UNITS_TEXT')); ?>"><strong><?php echo $e($group['uom']); ?></strong></td>
+						<td data-label="<?php echo $e($t('ITEMS_ATTRIBUTE_UNIT')); ?>">
+							<?php if($group['unitcode'] === null): ?><span class="dw-item-catalog__muted"><?php echo $e($t('ITEMS_UNITS_NONE')); ?></span><?php else: echo $e($group['unitSymbol']); endif; ?>
+						</td>
+						<td data-label="<?php echo $e($t('ITEMS_UNITS_VALUES')); ?>">
+							<span data-unit-count><?php echo $e($t('ITEMS_UNITS_COUNT', [$group['attributes'], $group['items']])); ?></span>
+							<?php if($group['unitcode'] !== null && $group['checked']): ?><br><span class="dw-item-catalog__muted" data-unit-checked><?php echo $e($t('ITEMS_UNITS_CHECKED', [$group['checked']])); ?></span><?php endif; ?>
+						</td>
+						<?php // A text without a unit has no action; its cell stays empty, which phones leave out. ?>
+						<td><?php if($group['unitcode'] !== null): ?><div class="dw-item-catalog__row-actions">
+							<button type="button" class="dw-btn dw-btn--sm<?php if($group['uom'] === $current) echo ' dw-btn--primary'; ?>" data-unit-confirm aria-label="<?php echo $e($t('ITEMS_UNITS_CONFIRM_FOR', [$group['uom'], $group['unitSymbol']])); ?>"><?php echo $e($t('ITEMS_UNITS_CONFIRM')); ?></button>
+							<span class="dw-item-catalog__result" data-unit-result role="status" hidden></span>
+						</div><?php endif; ?></td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+	<?php endif; ?>
+</div>
