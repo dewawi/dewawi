@@ -403,19 +403,19 @@ function exchangeRefused(string $csv, array $reasons, string $mode = 'add'): voi
 function exchangeRows(): array
 {
 	global $adapter;
-	return $adapter->fetchAll('SELECT a.id, a.title, a.value, a.attrkey, a.instancekey, a.datatype, a.visibility, a.ordering, a.deleted, s.title AS grp, s.visibility AS setvisibility FROM itematr a LEFT JOIN itematrset s ON s.id = a.atrsetid WHERE a.clientid = 7 AND a.parentid = 30 ORDER BY a.deleted, a.ordering, a.id');
+	return $adapter->fetchAll('SELECT a.id, a.title, a.value, a.attrkey, a.instancekey, a.datatype, a.unitcode, a.visibility, a.ordering, a.deleted, s.title AS grp, s.visibility AS setvisibility FROM itematr a LEFT JOIN itematrset s ON s.id = a.atrsetid WHERE a.clientid = 7 AND a.parentid = 30 ORDER BY a.deleted, a.ordering, a.id');
 }
-$head = "sku;set;title;value;attrkey;instancekey;datatype;visibility;setvisibility\n";
-$first = exchangeImport($head."P1-A;Technik;Kältemittel;R290;refrigerant;;text;public;documents\nP1-A;Technik;Leistung;12,5;power;;number;;\n");
+$head = "sku;set;title;value;attrkey;instancekey;datatype;unitcode;visibility;setvisibility\n";
+$first = exchangeImport($head."P1-A;Technik;Kältemittel;R290;refrigerant;;text;;public;documents\nP1-A;Technik;Leistung;12,5;power;;number;kW;;\n");
 $rows = exchangeRows();
 checkImport($first['result'] === ['created' => 2, 'updated' => 0, 'unchanged' => 0, 'removed' => 0], 'P1 first import: '.json_encode($first));
-checkImport(array_column($rows, 'attrkey') === ['refrigerant', 'power'] && $rows[1]['value'] === '12.5' && $rows[1]['datatype'] === 'number' && $rows[0]['visibility'] === 'public' && $rows[1]['visibility'] === null && $rows[0]['setvisibility'] === 'documents', 'P1 columns not stored as normalized: '.json_encode($rows));
-checkImport(exchangeImport($head."P1-A;Technik;Kältemittel;R290;refrigerant;;text;public;documents\nP1-A;Technik;Leistung;12.5;power;;number;;\n")['result']['unchanged'] === 2 && exchangeRows() === $rows, 'P1 re-import of the same values wrote');
+checkImport(array_column($rows, 'attrkey') === ['refrigerant', 'power'] && $rows[1]['value'] === '12.5' && $rows[1]['datatype'] === 'number' && $rows[1]['unitcode'] === 'kW' && $rows[0]['unitcode'] === null && $rows[0]['visibility'] === 'public' && $rows[1]['visibility'] === null && $rows[0]['setvisibility'] === 'documents', 'P1 columns not stored as normalized: '.json_encode($rows));
+checkImport(exchangeImport($head."P1-A;Technik;Kältemittel;R290;refrigerant;;text;;public;documents\nP1-A;Technik;Leistung;12.5;power;;number;kW;;\n")['result']['unchanged'] === 2 && exchangeRows() === $rows, 'P1 re-import of the same values wrote');
 // A file without the P1 columns keeps them; a changed value is a new row with the same identity in the same place.
 $changed = exchangeImport("sku;set;title;value\nP1-A;Technik;Leistung;13\n");
 $after = exchangeRows();
 checkImport($changed['result']['created'] === 1 && $changed['result']['removed'] === 1, 'P1 value change counts: '.json_encode($changed));
-checkImport($after[1]['attrkey'] === 'power' && $after[1]['datatype'] === 'number' && $after[1]['value'] === '13' && (int)$after[1]['ordering'] === (int)$rows[1]['ordering'] && $after[2]['id'] === $rows[1]['id'] && (int)$after[2]['deleted'] === 1, 'P1 changed value lost identity or place: '.json_encode($after));
+checkImport($after[1]['attrkey'] === 'power' && $after[1]['datatype'] === 'number' && $after[1]['unitcode'] === 'kW' && $after[1]['value'] === '13' && (int)$after[1]['ordering'] === (int)$rows[1]['ordering'] && $after[2]['id'] === $rows[1]['id'] && (int)$after[2]['deleted'] === 1, 'P1 changed value lost identity or place: '.json_encode($after));
 checkImport($after[0]['setvisibility'] === 'documents', 'P1 file without setvisibility changed the group level');
 // The stored data type checks a value without a datatype column.
 exchangeRefused("sku;set;title;value\nP1-A;Technik;Leistung;1.250\n", ['attribute_number_ambiguous']);
@@ -461,12 +461,26 @@ $adapter->insert('itematr', ['parentid' => 31, 'itemid' => 31, 'atrsetid' => 0, 
 exchangeRefused("sku;title;value;attrkey\nP1-B;Höhe;5;height\nP1-B;Höhe;6;height_max\n", ['attribute_stored_twice']);
 // Invalid cells refuse the row; nothing is written.
 foreach([
-	['P1-A;;Neu;abc;;;number;;', 'attribute_number'], ['P1-A;;Neu;2;;;boolean;;', 'attribute_boolean'], ['P1-A;;Neu;1;;;float;;', 'attribute_datatype'],
-	['P1-A;;Neu;1;;;;secret;', 'attribute_visibility'], ['P1-A;;Neu;1;Bad Key;;;;', 'attribute_key'], ['P1-A;;Neu;1;;2;;;', 'attribute_instance_without_key'],
-	['P1-A;;Neu;1;new;Bad Instance;;;', 'attribute_instance'], ['P1-A;;Neu;1;;;;;public', 'attribute_set_visibility_without_set'], ['P1-A;Technik;Neu;1;;;;;secret', 'attribute_visibility'],
+	['P1-A;;Neu;abc;;;number;kW;;', 'attribute_number'], ['P1-A;;Neu;2;;;boolean;;;', 'attribute_boolean'], ['P1-A;;Neu;1;;;float;;;', 'attribute_datatype'],
+	['P1-A;;Neu;1;;;;;secret;', 'attribute_visibility'], ['P1-A;;Neu;1;Bad Key;;;;;', 'attribute_key'], ['P1-A;;Neu;1;;2;;;;', 'attribute_instance_without_key'],
+	['P1-A;;Neu;1;new;Bad Instance;;;;', 'attribute_instance'], ['P1-A;;Neu;1;;;;;;public', 'attribute_set_visibility_without_set'], ['P1-A;Technik;Neu;1;;;;;;secret', 'attribute_visibility'],
+	['P1-A;;Neu;1;;;number;kw;;', 'attribute_unit'], ['P1-A;;Neu;1;;;number;;;', 'attribute_unit_missing'],
 ] as [$line, $reason]) exchangeRefused($head.$line."\n", [$reason]);
-exchangeRefused($head."P1-A;Technik;Neu;1;;;;;public\nP1-A;Technik;Neu2;1;;;;;internal\n", ['attribute_set_visibility_conflict']);
+exchangeRefused($head."P1-A;Technik;Neu;1;;;;;;public\nP1-A;Technik;Neu2;1;;;;;;internal\n", ['attribute_set_visibility_conflict']);
 exchangeRefused("sku;title;value;description;attrkey\nFORM_CALC;faktor;1;;factor\n", ['attribute_formcalc']);
+exchangeRefused("sku;title;value;description;unitcode\nFORM_CALC;faktor;1;;kW\n", ['attribute_formcalc']);
+// PD-02 P2: an empty unit cell keeps the stored unit; a stored text made a number needs one. A number stored without a unit
+// (before units existed) reads back unchanged with a notice, and a unit is set or changed by the file.
+$power = $adapter->fetchRow("SELECT id, unitcode FROM itematr WHERE clientid = 7 AND parentid = 30 AND attrkey = 'power' AND deleted = 0");
+checkImport($power['unitcode'] === 'kW', 'P2 unit lost before the unit checks: '.json_encode($power));
+$kept = exchangeImport("sku;set;title;value;attrkey;datatype;unitcode\nP1-A;Technik;Kälteleistung;13;power;number;\n");
+checkImport($kept['result']['unchanged'] >= 1 && $kept['notices'] === [] && $adapter->fetchOne('SELECT unitcode FROM itematr WHERE id = ?', [$power['id']]) === 'kW', 'P2 empty unit cell did not keep the unit: '.json_encode($kept));
+exchangeRefused("sku;set;title;value;attrkey;datatype\nP1-A;Technik;Kältemittel;290;refrigerant;number\n", ['attribute_unit_missing']);
+$adapter->update('itematr', ['unitcode' => null], ['id = ?' => $power['id']]);
+$legacy = exchangeImport("sku;set;title;value;attrkey;datatype;unitcode\nP1-A;Technik;Kälteleistung;13;power;number;\n");
+checkImport($legacy['result']['unchanged'] >= 1 && $legacy['notices'] === ['attribute_unit_missing'] && $adapter->fetchOne('SELECT unitcode FROM itematr WHERE id = ?', [$power['id']]) === null, 'P2 stored number without unit not kept with a notice: '.json_encode($legacy));
+$unit = exchangeImport("sku;set;title;value;attrkey;unitcode\nP1-A;Technik;Kälteleistung;13;power;W\n");
+checkImport($unit['result']['updated'] + $unit['result']['created'] === 1 && $unit['notices'] === [] && $adapter->fetchOne("SELECT unitcode FROM itematr WHERE clientid = 7 AND parentid = 30 AND attrkey = 'power' AND deleted = 0") === 'W', 'P2 unit not set by the file: '.json_encode($unit));
 // Keyless rows keep the stored row with their values, also in another order: replacing never swaps stored levels.
 $adapter->insert('item', ['id' => 32, 'catid' => 0, 'sku' => 'P1-C', 'title' => 'P1 C', 'shopid' => 0, 'clientid' => 7]);
 foreach([['A', 'internal'], ['B', null]] as $index => [$value, $level]) $adapter->insert('itematr', ['parentid' => 32, 'itemid' => 32, 'atrsetid' => 0, 'sku' => 'P1-C', 'title' => 'Typ', 'value' => $value, 'visibility' => $level, 'ordering' => $index + 1, 'clientid' => 7]);
@@ -539,5 +553,11 @@ $html = $presentation->view->render('attribute/import.phtml');
 checkImport(str_contains($html, '<li><strong>25.12.2026 14:05</strong> · &lt;b&gt;Konto&lt;/b&gt;') && str_contains($html, '· ITEMS_EXCEL_AREA_item, ITEMS_EXCEL_AREA_relation (XLSX) · ITEMS_IMPORT_LOG_ITEMS') && str_contains($html, '<small>2 ITEMS_EXCEL_COUNT_newItems; 1 ITEMS_EXCEL_COUNT_createdRelations</small>')
 	&& str_contains($html, '· ITEMS_IMPORT_LOG_OTHER_USER') && str_contains($html, '· ITEMS_EXCEL_AREA_attribute (CSV) ·') && str_contains($html, '<small>ITEMS_IMPORT_LOG_LISTS</small>') && !str_contains($html, '<b>Konto') && !str_contains($html, 'emptied'), 'Import log rendering: '.$html);
 $presentation->view->importLog = null;
+// PD-02 P2: a number kept without a unit is named among the notices of the preview, with its sheet and rows.
+$html = $presentation->view->partial('partials/import-changes.phtml', ['label' => static fn(string $field): string => $field, 'clear' => [],
+	'changes' => ['fields' => [], 'count' => ['visibility' => 0, 'cleared' => 0, 'kept' => 0, 'deviation' => 0, 'financial' => 0, 'other' => 0]],
+	'notices' => ['count' => 2, 'notices' => array_map(static fn(int $row): array => ['reason' => 'attribute_unit_missing', 'sheet' => 'Attribute', 'record' => $row, 'identifier' => 'P1-A', 'context' => []], [4, 5])]]);
+checkImport(substr_count($html, 'ITEMS_EXCEL_ATTRIBUTE_UNIT_MISSING') === 1 && str_contains($html, 'ITEMS_EXCEL_NOTICES'), 'P2 notice of a number without unit not shown: '.$html);
+foreach(['de_DE', 'en_US'] as $locale) checkImport(isset((require $root.'/languages/'.$locale.'/items/import.php')['ITEMS_EXCEL_ATTRIBUTE_UNIT_MISSING']), 'P2 notice text missing in '.$locale);
 
 echo "PASS: $checks attribute import, rollback, tenant, decimal, public Inquiry, concurrency and P1 identity checks\n";

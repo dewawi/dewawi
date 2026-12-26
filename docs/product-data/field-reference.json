@@ -3294,6 +3294,62 @@
                     "notes": "text, number oder boolean; leer = unverändert, bei einem neuen Attribut Text. number: Zahl ohne Einheit und Tausendertrennzeichen, gespeichert mit Punkt; boolean: 1 oder 0."
                 },
                 {
+                    "name": "unitcode",
+                    "label": {
+                        "de": "Einheit der Zahl",
+                        "en": "Unit of the number"
+                    },
+                    "type": "text",
+                    "length": 32,
+                    "scale": 0,
+                    "values": [
+                        "count",
+                        "ratio",
+                        "percent",
+                        "W",
+                        "kW",
+                        "kWh",
+                        "degC",
+                        "K",
+                        "Pa",
+                        "kPa",
+                        "bar",
+                        "m3_h",
+                        "l_s",
+                        "l_min",
+                        "kg_h",
+                        "kg_s",
+                        "kg",
+                        "g",
+                        "mm",
+                        "m",
+                        "m2",
+                        "l",
+                        "m3",
+                        "V",
+                        "A",
+                        "Hz",
+                        "rpm",
+                        "dBA"
+                    ],
+                    "reference": null,
+                    "required": "no",
+                    "import": {
+                        "csv": true,
+                        "excel": true
+                    },
+                    "export": "database",
+                    "empty": {
+                        "csv": "keeps",
+                        "excel": "keeps"
+                    },
+                    "protected": false,
+                    "supported": true,
+                    "template": false,
+                    "example": null,
+                    "notes": "Code der Einheit, in der eine Zahl gespeichert ist, z. B. kW, degC oder m3_h (Liste der Werte); uom bleibt der angezeigte Text. Leer = unverändert, eine Einheit wird durch den Import nie geleert. Wird ein Attribut zur Zahl (neu oder datatype number), ist die Einheit Pflicht; eine schon gespeicherte Zahl ohne Einheit bleibt mit einem Hinweis erhalten."
+                },
+                {
                     "name": "visibility",
                     "label": {
                         "de": "Sichtbarkeit",
@@ -5306,6 +5362,7 @@
                 "attrkey",
                 "instancekey",
                 "datatype",
+                "unitcode",
                 "visibility",
                 "setvisibility"
             ],

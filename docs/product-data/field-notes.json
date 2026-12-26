@@ -176,6 +176,10 @@
 			"de": "Datentyp",
 			"en": "Data type"
 		},
+		"attributes.unitcode": {
+			"de": "Einheit der Zahl",
+			"en": "Unit of the number"
+		},
 		"attributes.visibility": {
 			"de": "Sichtbarkeit",
 			"en": "Visibility"
@@ -528,6 +532,7 @@
 		"attributes.attrkey": "Gleiche Eigenschaft über alle Artikel des Mandanten, z. B. kaeltemittel; Kleinbuchstaben, Ziffern und Unterstriche. Mit Schlüssel wird die Zeile über Artikelnummer, attrkey und instancekey wiedererkannt, auch bei geänderter Bezeichnung; ohne Treffer übernimmt sie das einzige gespeicherte Attribut gleicher Gruppe und Bezeichnung ohne Schlüssel. Leer = unverändert; ein Schlüssel wird nie geleert oder durch Ergänzen geändert, nur mit *Ersetzen*. Zeilen ohne Schlüssel übernehmen den Schlüssel ihres gespeicherten Attributs, weitere Werte die nächste freie Unterscheidung ab 2.",
 		"attributes.instancekey": "Unterscheidet mehrere Werte desselben Schlüssels an einem Artikel, z. B. 2; nur zusammen mit attrkey. Leer = unverändert.",
 		"attributes.datatype": "text, number oder boolean; leer = unverändert, bei einem neuen Attribut Text. number: Zahl ohne Einheit und Tausendertrennzeichen, gespeichert mit Punkt; boolean: 1 oder 0.",
+		"attributes.unitcode": "Code der Einheit, in der eine Zahl gespeichert ist, z. B. kW, degC oder m3_h (Liste der Werte); uom bleibt der angezeigte Text. Leer = unverändert, eine Einheit wird durch den Import nie geleert. Wird ein Attribut zur Zahl (neu oder datatype number), ist die Einheit Pflicht; eine schon gespeicherte Zahl ohne Einheit bleibt mit einem Hinweis erhalten.",
 		"attributes.visibility": "public, documents oder internal; leer = unverändert, bei einem neuen Attribut die bisherige Regel des Kanals. Die KI-Ausgabe enthält diese Spalte nicht.",
 		"attributes.setvisibility": "Sichtbarkeit der Gruppe der Zeile: public, documents oder internal. Alle Zeilen einer Gruppe geben dieselbe an oder lassen sie leer; leer = unverändert. Nur mit Gruppe (set).",
 		"options.parentsku": "Artikelnummer des Artikels. Die Datei ergänzt die Optionsliste jedes genannten Artikels; nicht gelieferte Optionen bleiben, eindeutig wiedererkannte behalten ihre ID. Mit *Ersetzen* in der Vorschau gilt genau die gelieferte Liste.",

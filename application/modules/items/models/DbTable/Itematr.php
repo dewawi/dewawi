@@ -8,10 +8,10 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 
 	// Stored attribute values an import writes; columns missing in the import are stored as NULL.
 	const IMPORT_FIELDS = ['sku', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku',
-		'attrkey', 'instancekey', 'datatype', 'visibility'];
-	// Identity, data type and visibility of an attribute (PD-02 P1): an empty or missing cell keeps the stored value in every
-	// mode, and the identity can never be cleared. setvisibility is the visibility of the row's group.
-	const KEPT_FIELDS = ['attrkey', 'instancekey', 'datatype', 'visibility'];
+		'attrkey', 'instancekey', 'datatype', 'unitcode', 'visibility'];
+	// Identity, data type, unit and visibility of an attribute (PD-02 P1, P2): an empty or missing cell keeps the stored value
+	// in every mode, and the identity can never be cleared. setvisibility is the visibility of the row's group.
+	const KEPT_FIELDS = ['attrkey', 'instancekey', 'datatype', 'unitcode', 'visibility'];
 
 	public function importCsv($stream, string $separator = ',', string $enclosure = '"', ?Items_Service_ImportValidation $validation = null): array
 	{
@@ -152,8 +152,10 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	// attrkey pairs by its identity (attrkey and instancekey), else with the only keyless stored row of its group and title,
 	// which then takes the key. Rows without attrkey pair by group and title in stored order and take the key of their
 	// group and title when all its stored rows share one, further rows the next free instance. Only real ambiguities and
-	// contradictions are refused. Values take the form of their data type, the stored one when the file gives none.
-	// Shared formulas (item 0) and new items have no stored rows.
+	// contradictions are refused. Values take the form of their data type, the stored one when the file gives none. A row
+	// that makes an attribute a number needs a unit (PD-02 P2); a number already stored without one stays as it is, with
+	// a notice, so files exported before units existed still read back. Shared formulas (item 0) and new items have no
+	// stored rows.
 	private function resolveImportIdentities(array &$attributes, array $sources, Items_Service_ImportValidation $validation, string $mode): void
 	{
 		$ids = array_values(array_filter(array_keys($attributes), static fn($id): bool => $id > 0));
@@ -244,6 +246,10 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			foreach($rows as $index => $row) {
 				$match = isset($row['_stored']) ? $byId[$row['_stored']] : null;
 				$datatype = array_key_exists('datatype', $row) ? $row['datatype'] : ($match['datatype'] ?? null);
+				if($datatype === 'number' && (array_key_exists('unitcode', $row) ? $row['unitcode'] : ($match['unitcode'] ?? null)) === null) {
+					if(($match['datatype'] ?? null) === 'number') $validation->notice($sources[$itemId][$index], 'unitcode', 'attribute_unit_missing');
+					else { $fail($index, 'unitcode', 'attribute_unit_missing'); continue; }
+				}
 				if($datatype === null || !isset($row['value']) || trim((string)$row['value']) === '') continue;
 				try { $rows[$index]['value'] = Items_Service_AttributeIdentity::value($datatype, (string)$row['value']); }
 				catch(Items_Service_ImportValueError $e) { $fail($index, 'value', $e->reason); }

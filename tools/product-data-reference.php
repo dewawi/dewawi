@@ -106,8 +106,9 @@ $field = static function(string $sheet, string $name) use ($tables, $sheets, $sh
 	if($name === 'priceruleaction') $values = Items_Service_CsvImport::PRICE_RULE_ACTIONS;
 	if($name === 'deliverymode') $values = Items_Service_OptionRules::DELIVERY;
 	if($name === 'dewawidiscount') $type = 'decimal';
-	// Identity, data type and visibility of attributes (PD-02 P1); the group visibility is the level of the row's group.
+	// Identity, data type, unit and visibility of attributes (PD-02 P1, P2); the group visibility is the level of the row's group.
 	if($sheet === 'attributes' && $name === 'datatype') $values = Items_Service_AttributeIdentity::DATATYPES;
+	if($sheet === 'attributes' && $name === 'unitcode') $values = array_keys(Items_Service_AttributeUnits::UNITS);
 	if($sheet === 'attributes' && in_array($name, ['visibility', 'setvisibility'], true)) $values = Items_Service_AttributeVisibility::LEVELS;
 	if($sheet === 'relations' && $name === 'type') $values = Items_Service_ItemRelation::TYPES;
 	if($sheet === 'relations' && in_array($name, ['sku', 'relatedsku'], true)) $reference = 'item.sku';

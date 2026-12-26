@@ -54,6 +54,7 @@
 	'ITEMS_ATTRIBUTE_UNIT_NONE' => 'No unit',
 	'ITEMS_ATTRIBUTE_UNIT_MISSING' => 'Number without unit: not comparable.',
 	'ITEMS_ATTRIBUTE_INVALID_UNIT' => 'Choose a unit from the list.',
+	'ITEMS_ATTRIBUTE_INVALID_UNIT_MISSING' => 'Choose a unit; numbers need one to be compared.',
 	'ITEMS_ATTRIBUTE_UNIT_NOT_CONVERTIBLE' => 'These units cannot be converted into each other.',
 	'ITEMS_ATTRIBUTE_VISIBILITY_INVALID' => 'Choose a visibility from the list.',
 	'ITEMS_UNIT_QUANTITY_COUNT' => 'Count',

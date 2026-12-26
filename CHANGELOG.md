@@ -196,6 +196,10 @@ ersten Migration eröffnet.
 - Artikel › Eigenschaften: Zahlen bekommen ihre Einheit aus dem Einheitenkatalog, gruppiert nach Größe (zum
   Beispiel Strom, Leistung, Temperatur). Der Wert zeigt die gewählte Einheit gleich mit; eine Zahl ohne Einheit
   erhält den Hinweis, dass sie sich so nicht vergleichen lässt. Bei Textmerkmalen bleibt die Einheit ausgeblendet.
+- Produktdaten-Import: Die Spalte `unitcode` des Blatts *Attribute* liest die Einheit einer Zahl als Code des
+  Einheitenkatalogs ein (etwa `kW`, `degC`, `m3_h`); eine leere Zelle behält die gespeicherte Einheit. Wird ein
+  Attribut zur Zahl, ist die Einheit Pflicht; eine schon gespeicherte Zahl ohne Einheit bleibt mit einem Hinweis
+  erhalten. Das Profil *Vollständig* exportiert die Spalte ([docs/product-data/README.md](docs/product-data/README.md)).
 
 ### Verbesserungen
 

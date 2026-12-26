@@ -55,6 +55,7 @@
 	'ITEMS_ATTRIBUTE_UNIT_NONE' => 'Keine Einheit',
 	'ITEMS_ATTRIBUTE_UNIT_MISSING' => 'Zahl ohne Einheit: nicht vergleichbar.',
 	'ITEMS_ATTRIBUTE_INVALID_UNIT' => 'Wählen Sie eine Einheit aus der Liste.',
+	'ITEMS_ATTRIBUTE_INVALID_UNIT_MISSING' => 'Wählen Sie eine Einheit; Zahlen brauchen eine Einheit, damit sie sich vergleichen lassen.',
 	'ITEMS_ATTRIBUTE_UNIT_NOT_CONVERTIBLE' => 'Diese Einheiten lassen sich nicht ineinander umrechnen.',
 	'ITEMS_ATTRIBUTE_VISIBILITY_INVALID' => 'Wählen Sie eine Sichtbarkeit aus der Liste.',
 	'ITEMS_UNIT_QUANTITY_COUNT' => 'Anzahl',
