@@ -282,4 +282,37 @@ $check($records(4161)->source($secretVersion) === $records(4161)->source(999999)
 libraryActor(4201);
 $check($records(4161) === null, 'A foreign tenant opens the item');
 
+// A value names its source document through the item page (PE-7a, AttributeSettings field "source"): only a version
+// sourceAllowed() accepts, its owner and version always written together (a composite key with one NULL column is not
+// checked), cleared together; the value is then of document origin, and the short line names title, version and page.
+// The owner is the version's own (libraryversion.clientid), never taken from the request. Clearing the source keeps the
+// origin: it records where the value came from, as for a data set.
+libraryActor(4101);
+$db->insert('itematr', ['parentid' => 4161, 'itemid' => 4161, 'atrsetid' => 0, 'sku' => 'SYN-4161', 'title' => 'Fördermenge', 'value' => '7', 'ordering' => 1, 'clientid' => 41, 'deleted' => 0]);
+$value = (int)$db->lastInsertId();
+$settings = new Items_Service_AttributeSettings();
+$pair = static fn(): array => $db->fetchRow('SELECT origin, sourceclientid, sourceversionid, sourcepage FROM itematr WHERE id = ?', [$value]);
+$sourced = $settings->setAttribute(4161, $value, 'source', $sheetV1 . ':1');
+$check($pair() === ['origin' => 'document', 'sourceclientid' => '41', 'sourceversionid' => (string)$sheetV1, 'sourcepage' => '1'] && $sourced['sourceKind'] === 'document'
+	&& str_starts_with($sourced['sourceLabel'], 'Datenblatt Pumpe P7 · A1 · '), 'A document source is not stored as a pair: ' . json_encode([$pair(), $sourced['sourceLabel']]));
+$stored = $pair();
+foreach([$sheetV1 . ':0', $sheetV1 . ':65536', $sheetV1 . ':70000', $sheetV1 . ':', '0', $sheetV1 . ':1:2'] as $reference) $check($refused(static fn() => $settings->setAttribute(4161, $value, 'source', $reference)) === 'ITEMS_ATTRIBUTE_INVALID_REFERENCE' && $pair() === $stored, 'An invalid page or reference was stored: ' . $reference);
+foreach([$certificateV, 999999] as $version) $check($refused(static fn() => $settings->setAttribute(4161, $value, 'source', (string)$version)) === 'ITEMS_ATTRIBUTE_DOCUMENT_NOT_FOUND' && $pair() === $stored, 'A version the item does not use was stored: ' . $version);
+$db->update('libraryversion', ['withdrawn' => '2026-03-01 00:00:00'], ['id = ?' => $sheetV1]);
+$check($refused(static fn() => $settings->setAttribute(4161, $value, 'source', (string)$sheetV1)) === 'ITEMS_ATTRIBUTE_DOCUMENT_NOT_FOUND' && $pair() === $stored, 'A withdrawn version was stored as a new source');
+$check(str_contains($settings->forItem(4161)['groups'][0]['attributes'][0]['sourceLabel'], 'ITEMS_ATTRIBUTE_DOCUMENT_WITHDRAWN'), 'A withdrawn source is not named as such');
+$db->update('libraryversion', ['withdrawn' => null], ['id = ?' => $sheetV1]);
+$settings->review(4161, $value, true);
+$settings->setAttribute(4161, $value, 'source', (string)$sheetV1);
+$check($pair() === ['origin' => 'document', 'sourceclientid' => '41', 'sourceversionid' => (string)$sheetV1, 'sourcepage' => null] && $settings->forItem(4161)['groups'][0]['attributes'][0]['reviewState'] === 'changed', 'Another page kept the check: ' . json_encode($pair()));
+$settings->setAttribute(4161, $value, 'source', '');
+$check($pair() === ['origin' => 'document', 'sourceclientid' => null, 'sourceversionid' => null, 'sourcepage' => null], 'A source was not cleared as a pair');
+$check((int)$db->fetchOne('SELECT COUNT(*) FROM itematr WHERE (sourceclientid IS NULL) <> (sourceversionid IS NULL)') === 0, 'A source half without its owner or version');
+// Staff that does not read the confidential document cannot name it; a foreign tenant cannot reach the item.
+libraryActor(4104);
+$check($refused(static fn() => (new Items_Service_AttributeSettings())->setAttribute(4161, $value, 'source', (string)$secretVersion)) === 'ITEMS_ATTRIBUTE_DOCUMENT_NOT_FOUND' && $pair()['sourceversionid'] === null, 'Staff named a document it does not read');
+libraryActor(4201);
+$check($refused(static fn() => (new Items_Service_AttributeSettings())->setAttribute(4161, $value, 'source', (string)$sheetV1)) === 'ITEMS_ATTRIBUTE_NOT_FOUND' && $pair()['sourceversionid'] === null, 'A foreign tenant named a source');
+libraryActor(4101);
+
 echo "PASS: $checks checks of the documents sheet of the product import and of sources\n";

@@ -9,7 +9,7 @@ class Items_Service_AttributeSettings
 {
 	// The output channels the item page explains, in this order; the feed shows no attributes at all.
 	public const CHANNELS = ['website', 'search', 'inquiry', 'documents', 'marketplace', 'ai'];
-	public const FIELDS = ['attrkey', 'visibility', 'datatype', 'unitcode', 'conditionid', 'sourcedatasetid'];
+	public const FIELDS = ['attrkey', 'visibility', 'datatype', 'unitcode', 'conditionid', 'sourcedatasetid', 'source'];
 
 	private Items_Model_DbTable_Item $itemDb;
 	private Zend_Db_Adapter_Abstract $db;
@@ -31,14 +31,15 @@ class Items_Service_AttributeSettings
 		foreach($this->db->fetchAll('SELECT id, title, visibility FROM itematrset WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id', [$this->clientId(), $itemId]) as $set) {
 			$groups[(int)$set['id']] = ['id' => (int)$set['id'], 'title' => (string)$set['title'], 'visibility' => $set['visibility'], 'attributes' => []];
 		}
-		$rows = $this->db->fetchAll('SELECT id, atrsetid, title, value, description, uom, attrkey, instancekey, datatype, unitcode, conditionid, sourcedatasetid, visibility FROM itematr WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id',
-			[$this->clientId(), $itemId]);
+		$rows = $this->db->fetchAll('SELECT id, atrsetid, title, value, description, uom, attrkey, instancekey, datatype, unitcode, conditionid, sourcedatasetid, visibility, origin, sourceclientid, sourceversionid, sourcepage, reviewed, reviewedby, reviewhash'
+			. ' FROM itematr WHERE clientid = ? AND parentid = ? AND deleted = 0 ORDER BY ordering, id', [$this->clientId(), $itemId]);
 		$suggestions = $this->suggestions(array_column($rows, 'title'));
 		$conditions = (new Items_Service_AttributeConditions())->byIds(array_column($rows, 'conditionid'));
 		$sources = $this->sources($itemId);
+		$review = ['reviewers' => $this->reviewers(array_column($rows, 'reviewedby')), 'documents' => $this->documents($itemId, $rows)];
 		foreach($rows as $row) {
 			$group = $groups[(int)$row['atrsetid']] ?? $groups[0];
-			$groups[$group['id']]['attributes'][] = $this->attribute($row, $group, $suggestions, $conditions, $sources);
+			$groups[$group['id']]['attributes'][] = $this->attribute($row, $group, $suggestions, $conditions, $sources, $review);
 		}
 		$ungrouped = $groups[0];
 		unset($groups[0]);
@@ -65,6 +66,21 @@ class Items_Service_AttributeSettings
 					throw $error;
 				}
 			}
+			return $this->describe($itemId, $attributeId);
+		});
+	}
+
+	// Checks ($mark) or unchecks a value of the item (PE-7a): only this action writes the check, with time and person from
+	// the session and the hash of the value as it is stored now. Returns the attribute as forItem() describes it.
+	public function review(int $itemId, int $attributeId, bool $mark): array
+	{
+		$this->requirePermission('edit');
+		return $this->transaction(function() use ($itemId, $attributeId, $mark) {
+			$this->lockItem($itemId);
+			$row = $this->db->fetchRow('SELECT * FROM itematr WHERE id = ? AND clientid = ? AND parentid = ? AND deleted = 0 FOR UPDATE', [$attributeId, $this->clientId(), $itemId]);
+			if(!$row) throw new DomainException('ITEMS_ATTRIBUTE_NOT_FOUND');
+			$check = $mark ? ['reviewed' => date('Y-m-d H:i:s'), 'reviewedby' => $this->userId(), 'reviewhash' => Items_Service_AttributeReview::hash($row)] : ['reviewed' => null, 'reviewedby' => null, 'reviewhash' => null];
+			$this->db->update('itematr', $check, ['id = ?' => $attributeId, 'clientid = ?' => $this->clientId()]);
 			return $this->describe($itemId, $attributeId);
 		});
 	}
@@ -107,7 +123,22 @@ class Items_Service_AttributeSettings
 			if($id !== null && $row['attrkey'] === null) throw new DomainException('ITEMS_ATTRIBUTE_REFERENCE_NEEDS_KEY');
 			if($id !== null && $field === 'conditionid') (new Items_Service_AttributeConditions())->check($id);
 			if($id !== null && $field === 'sourcedatasetid' && !($this->sources($itemId, $id)[$id]['usable'] ?? false)) throw new DomainException('ITEMS_ATTRIBUTE_SOURCE_NOT_FOUND');
-			return [$field => $id];
+			// A value taken from an approved data set is of that origin (PE-7a).
+			return [$field => $id] + ($field === 'sourcedatasetid' && $id !== null ? ['origin' => 'dataset'] : []);
+		}
+		if($field === 'source') {
+			// The document version, and page, a value was taken from (PE-7a): a version of a document the item uses and the
+			// user may read, not withdrawn (Application_Service_RecordDocuments::sourceAllowed()); the value is then of
+			// document origin. Empty removes the reference; ids are never created.
+			if($value === '') return $row['sourceversionid'] === null ? [] : ['sourceclientid' => null, 'sourceversionid' => null, 'sourcepage' => null];
+			if(!preg_match('/^([1-9][0-9]{0,9})(?::([1-9][0-9]{0,4}))?$/D', $value, $match) || (int)($match[2] ?? 0) > 65535) throw new DomainException('ITEMS_ATTRIBUTE_INVALID_REFERENCE');
+			[$version, $page] = [(int)$match[1], isset($match[2]) ? (int)$match[2] : null];
+			$documents = Application_Service_RecordDocuments::open('items', 'item', $itemId);
+			if(!$documents || !$documents->sourceAllowed($version, $page)) throw new DomainException('ITEMS_ATTRIBUTE_DOCUMENT_NOT_FOUND');
+			$change = ['sourceclientid' => (int)$this->db->fetchOne('SELECT clientid FROM libraryversion WHERE id = ? LOCK IN SHARE MODE', [$version]), 'sourceversionid' => $version, 'sourcepage' => $page, 'origin' => 'document'];
+			$stored = ['sourceclientid' => $row['sourceclientid'] === null ? null : (int)$row['sourceclientid'], 'sourceversionid' => $row['sourceversionid'] === null ? null : (int)$row['sourceversionid'],
+				'sourcepage' => $row['sourcepage'] === null ? null : (int)$row['sourcepage'], 'origin' => $row['origin']];
+			return $change === $stored ? [] : $change;
 		}
 		if($field === 'datatype') {
 			// Text is the type without a stored type (NULL), as for every attribute before.
@@ -189,7 +220,35 @@ class Items_Service_AttributeSettings
 		return $conditions;
 	}
 
-	private function attribute(array $row, array $group, array $suggestions, array $conditions = [], ?array $sources = null): array
+	// Names of the accounts that checked values, only of the viewer's own client (as the import log); id => name.
+	private function reviewers(array $ids): array
+	{
+		$ids = array_values(array_unique(array_map('intval', array_filter($ids))));
+		if(!$ids) return [];
+		return array_map('strval', $this->db->fetchPairs('SELECT id, name FROM user WHERE clientid = ? AND id IN (' . implode(',', $ids) . ") AND name IS NOT NULL AND name <> ''",
+			[(int)(((array)Zend_Registry::get('User'))['clientid'] ?? 0)]));
+	}
+
+	// The document versions the values name, as the short line the item page shows: title, version label and page, and
+	// whether the version is withdrawn or no longer current. Only versions the user may read at the item; others stay
+	// unnamed. "version:page" => line.
+	private function documents(int $itemId, array $rows): array
+	{
+		$named = array_unique(array_map(static fn(array $row): string => $row['sourceversionid'] . ':' . $row['sourcepage'], array_filter($rows, static fn(array $row): bool => $row['sourceversionid'] !== null)));
+		$documents = $named ? Application_Service_RecordDocuments::open('items', 'item', $itemId) : null;
+		$lines = [];
+		foreach($documents ? $named : [] as $key) {
+			[$version, $page] = explode(':', $key);
+			$source = $documents->source((int)$version, $page === '' ? null : (int)$page);
+			if(!$source) continue;
+			$parts = [$source['title'], (string)$source['label'], $page === '' ? '' : $this->text('ITEMS_ATTRIBUTE_DOCUMENT_PAGE', [$page]),
+				['withdrawn' => $this->text('ITEMS_ATTRIBUTE_DOCUMENT_WITHDRAWN'), 'stale' => $this->text('ITEMS_ATTRIBUTE_DOCUMENT_STALE')][$source['state']] ?? ''];
+			$lines[$key] = implode(' · ', array_filter($parts, static fn(string $part): bool => $part !== ''));
+		}
+		return $lines;
+	}
+
+	private function attribute(array $row, array $group, array $suggestions, array $conditions = [], ?array $sources = null, array $review = []): array
 	{
 		$title = (string)$row['title'];
 		$channels = [];
@@ -206,11 +265,23 @@ class Items_Service_AttributeSettings
 			'attrkey' => $row['attrkey'], 'instancekey' => $row['instancekey'], 'datatype' => $type, 'visibility' => $row['visibility'],
 			'unitcode' => $unit, 'unitSymbol' => Items_Service_AttributeUnits::known($unit) ? Items_Service_AttributeUnits::symbol($unit) : '', 'unitHint' => $type === 'number' && $unit === null,
 			'condition' => $this->conditionOf($row, $conditions), 'source' => $this->sourceOf($row, $sources),
+			// PE-7a: check state, when and by whom, origin and the short line of the document or data set the value comes from.
+			'reviewState' => Items_Service_AttributeReview::state($row), 'reviewedAt' => ($row['reviewed'] ?? null) === null ? null : date('Y-m-d H:i', strtotime($row['reviewed'])),
+			'reviewedAtText' => ($row['reviewed'] ?? null) === null ? null : $this->dateTime((string)$row['reviewed']),
+			'reviewedBy' => ($row['reviewed'] ?? null) === null ? null : ($review['reviewers'][(int)$row['reviewedby']] ?? $this->text('ITEMS_ATTRIBUTE_REVIEWER_UNKNOWN')),
+			'sourceKind' => $row['origin'] ?? null, 'sourceLabel' => $this->originLine($row, $sources, $review['documents'] ?? []),
 			'datatypeLabel' => $this->datatypes()[in_array($type, ['number', 'boolean'], true) ? $type : ''], 'suggestedDatatype' => $type === null ? $this->suggestedType((string)$row['value']) : null,
 			'keyPreview' => $row['attrkey'] === null ? Items_Service_AttributeIdentity::keyFromTitle($title) : null,
 			'keySuggestions' => $row['attrkey'] === null ? ($suggestions[self::titleKey($title)] ?? []) : [],
 			'channels' => $channels, 'reason' => count($reasons) === 1 ? reset($reasons) : null,
 			'summary' => $this->text('ITEMS_ATTRIBUTE_SUMMARY', [$website['label'], $this->text($website['visible'] ? 'ITEMS_ATTRIBUTE_SHOWN' : 'ITEMS_ATTRIBUTE_HIDDEN'), $website['reason']])];
+	}
+
+	private function originLine(array $row, ?array $sources, array $documents): string
+	{
+		if(($row['sourceversionid'] ?? null) !== null) return $documents[$row['sourceversionid'] . ':' . $row['sourcepage']] ?? '';
+		if(($row['sourcedatasetid'] ?? null) !== null) return (string)($sources[(int)$row['sourcedatasetid']]['label'] ?? '');
+		return '';
 	}
 
 	private function conditionOf(array $row, array $conditions): ?array
@@ -305,6 +376,14 @@ class Items_Service_AttributeSettings
 			$this->db->rollBack();
 			throw $error;
 		}
+	}
+
+	// A stored time in the user's language, as dates elsewhere in DEWAWI (DEEC_Display): medium date and short time.
+	private function dateTime(string $value): string
+	{
+		$locale = Zend_Registry::isRegistered('Zend_Locale') ? Zend_Registry::get('Zend_Locale') : null;
+		$date = new Zend_Date($value, 'yyyy-MM-dd HH:mm:ss', $locale);
+		return $date->toString(Zend_Date::DATE_MEDIUM, $locale) . ' ' . $date->toString(Zend_Date::TIME_SHORT, $locale);
 	}
 
 	private function text(string $key, array $values = []): string

@@ -397,6 +397,11 @@ ersten Migration eröffnet.
   saisonalen Effizienz, Schallmessung oder elektrischer Anschluss) und den freigegebenen technischen Datensatz, aus dem
   er stammt. Bezugsbedingungen werden je Mandant mit Revisionen gepflegt; eine verwendete Revision bleibt unverändert.
   Die Oberfläche dazu folgt. <!-- intern -->
+- Technische Merkmale: Jeder Wert kennt seine Herkunft (manuell, Import, KI, Unterlage, Datensatz) und seinen
+  Prüfstand. Als geprüft markiert ihn nur eine Person mit Bearbeitungsrecht; die Prüfung gilt nur, solange der Wert
+  unverändert ist, und zeigt danach „geändert seit Prüfung“. Importe und Kopien prüfen nie, ein Import macht aus einem
+  KI-Wert keinen anderen; eine Unterlage als Quelle muss am Artikel verwendet und lesbar sein. Die Oberfläche dazu
+  folgt. <!-- intern -->
 
 ### Fehlerbehebungen
 

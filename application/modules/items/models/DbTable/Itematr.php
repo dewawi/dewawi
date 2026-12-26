@@ -41,12 +41,12 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 		parent::updatePosition($id, $data);
 	}
 
-	// A copy is a new value: never its generated identity, and for a keyed attribute the next free instance of the same key
-	// on the item, so the active identity stays unique (PD-02 P1). The caller holds the item lock.
+	// A copy is a new value: never its generated identity or its check (PE-7a), and for a keyed attribute the next free
+	// instance of the same key on the item, so the active identity stays unique (PD-02 P1). The caller holds the item lock.
 	protected function preparePositionCopyData(array $data): array
 	{
 		$data = parent::preparePositionCopyData($data);
-		unset($data['activekey']);
+		unset($data['activekey'], $data['reviewed'], $data['reviewedby'], $data['reviewhash']);
 		if(($data['attrkey'] ?? null) !== null) {
 			$data['instancekey'] = Items_Service_AttributeIdentity::nextInstance($this->getAdapter(), $this->getClientId(), (int)$data['parentid'], $data['attrkey']);
 		}
@@ -436,6 +436,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			$group = json_encode([$title, (string)$row['title']]);
 			$paired = isset($row['_stored']) ? $byId[$row['_stored']] ?? null : ($itemId === 0 && $mode === 'add' && !empty($previous[$group]) ? array_shift($previous[$group]) : null);
 			if($paired) foreach($mode === 'add' ? self::IMPORT_FIELDS : self::KEPT_FIELDS as $field) if(!array_key_exists($field, $row)) $row[$field] = $paired[$field];
+			// A row the import writes anew is of import origin and unchecked; a value from AI keeps that origin (PE-7a).
+			$row['origin'] = Items_Service_AttributeReview::imported($paired);
 			if(isset($row['setvisibility']) && $title !== '') $levels[$title] = $row['setvisibility'];
 			unset($row['_stored'], $row['setvisibility']);
 			if($title !== '' && !isset($sets[$title])) {

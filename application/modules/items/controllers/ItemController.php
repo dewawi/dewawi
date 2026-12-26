@@ -830,6 +830,30 @@ class Items_ItemController extends DEEC_Controller_Action
 		}
 	}
 
+	// Checks (do=mark) or unchecks (do=unmark) one attribute value of the item (PE-7a), under the item's record lock like the
+	// other attribute fields; time and person come from the session. The answer describes the attribute.
+	public function reviewAction()
+	{
+		$this->disableView();
+		$request = $this->getRequest();
+		if(!$request->isPost()) throw new Zend_Controller_Action_Exception('Method not allowed', 405);
+		$id = filter_var($this->_getParam('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+		$row = $id ? $this->getDb()->getById($id) : null;
+		if(!$row) return $this->_helper->json(['ok' => false, 'message' => 'not_found']);
+		$lock = $this->_helper->Access->lock($id, $this->_user['id'], $row['locked'] ?? 0, $row['lockedtime'] ?? null, $this->getDb());
+		if(is_array($lock) && empty($lock['ok'])) return $this->_helper->json($lock);
+		$do = $request->getPost('do');
+		try {
+			if(!in_array($do, ['mark', 'unmark'], true)) throw new DomainException('MESSAGES_INVALID_REQUEST');
+			$attribute = (new Items_Service_AttributeSettings())->review($id, (int)$request->getPost('attrid'), $do === 'mark');
+			return $this->_helper->json(['ok' => true, 'message' => '', 'attribute' => array_intersect_key($attribute, array_flip(['id', 'reviewState', 'reviewedAt', 'reviewedAtText', 'reviewedBy', 'sourceKind', 'sourceLabel']))]);
+		} catch(DomainException $e) {
+			if($e->getMessage() === 'MESSAGES_ACCESS_DENIED') throw new Zend_Controller_Action_Exception('Forbidden', 403);
+			$message = str_starts_with($e->getMessage(), 'ITEMS_ATTRIBUTE_') ? $e->getMessage() : 'MESSAGES_INVALID_REQUEST';
+			return $this->_helper->json(['ok' => false, 'message' => $this->view->translate($message)]);
+		}
+	}
+
 	// Reference conditions of the tenant (PD-02 P3): GET lists them with their kinds; POST creates, changes, revises or
 	// removes one, previews a switch of values to a later revision or performs it. Parameters come as parameters[name].
 	public function conditionAction()
