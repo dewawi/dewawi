@@ -207,6 +207,11 @@ ersten Migration eröffnet.
 
 ### Verbesserungen
 
+- Posteingang › Aufräumen: Werbung mit einer genannten, nicht bestätigten Frist steht auch dann unter *Aufräumen*,
+  wenn die KI-Prüfung Rückmeldung oder Dringlichkeit offengelassen hat: abgewählt als Zweifelsfall mit dem konkreten
+  Grund (*Zu prüfen: Frist genannt – Aktionsende? · Dringlichkeit unklar*) und nur einzeln angekreuzt zu verschieben.
+  Bestätigte Fristen, erbetene Antworten und Dringendes bleiben geschützt. Gilt auch für schon geprüfte Nachrichten,
+  ohne neue KI-Prüfung ([docs/mail-inbox.md](docs/mail-inbox.md)).
 - Produktdaten-Export: Die Profile *Technisch* und *KI* enthalten auch die Einheit einer Zahl (`unitcode`), wie alle
   Attribute dieser Profile nur für öffentliche Merkmale ([docs/product-data/field-reference.md](docs/product-data/field-reference.md)).
 - Einkauf: Wird ein Artikel neu in eine Anfrage an einen Lieferanten oder eine Bestellung aufgenommen, gilt der am

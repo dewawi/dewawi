@@ -2321,6 +2321,17 @@ filtering and paging request no AI check and change nothing on the mail server.
   AI check still running, a known contact not checked yet (*noch nicht mit KI geprüft* without the
   contact permission), business content, urgent, a reply asked for, a deadline named, a deadline
   left out (*Frist unklar*), an unclear AI result, or only an unsubscribe link (`Mail_Model_Inbox::tidyHold()`).
+- **Zu prüfen.** A suggested message the server is not sure about stays in its group, unticked and
+  with its reason (`Mail_Model_Inbox::tidyDoubt()`): a document or a file of unknown kind attached,
+  a deadline of advertising (*Frist genannt – Aktionsende?*), a deadline left out, an unclear AI
+  result, a known contact before a check. It never goes with *Alle auswählen* or its whole group,
+  only ticked one by one, and the hard holds are checked again under the lock when it is moved.
+  Advertising (AI category Werbung) that asks for no reply and is not urgent, also where the AI left
+  reply or urgency unclear, is suggested this way with its unconfirmed deadline (1.3.1); the reason
+  names what is unclear (*Frist genannt – Aktionsende? · Dringlichkeit unklar*, *Rückmeldung
+  unklar*). A deadline a person confirmed, a reply asked for and urgency still keep it out, and so
+  does the deadline of a list mail of another category. The rule reads the stored result only, so it
+  applies to messages checked before, without a new AI request.
 - **Zum Aufräumen** (mark `tidy`) is the opposite decision of a person for one message: offered on
   the message page and on a row of *Weitere Nachrichten* that gives a reason, it suggests the
   message for tidying up (kind by its spam or notification headers, otherwise *Newsletter und

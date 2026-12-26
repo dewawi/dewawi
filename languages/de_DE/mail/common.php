@@ -1215,6 +1215,8 @@ return [
 	'MAIL_TIDY_DOUBT_DEADLINE' => 'Frist genannt – Aktionsende?',
 	'MAIL_TIDY_DOUBT_OMITTED' => 'Frist unklar',
 	'MAIL_TIDY_DOUBT_UNCLEAR' => 'KI-Ergebnis unklar',
+	'MAIL_TIDY_DOUBT_REPLY' => 'Rückmeldung unklar',
+	'MAIL_TIDY_DOUBT_PRIORITY' => 'Dringlichkeit unklar',
 	'MAIL_TIDY_DOUBT_CONTACT' => 'Absender ist ein bekannter Kontakt, noch nicht mit KI geprüft',
 	'MAIL_TIDY_DOUBT_UNCHECKED' => 'noch nicht mit KI geprüft',
 	'MAIL_TIDY_SWITCH' => 'Nachrichten zum Aufräumen',

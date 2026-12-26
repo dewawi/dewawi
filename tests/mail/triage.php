@@ -754,8 +754,8 @@ check($tidyRows[$conflicts[0]]['tidybasis'] === 'manual' && $tidyRows[$conflicts
 	&& !array_intersect([$conflicts[0], $asking], $openIds) && $db->fetchRow('SELECT mark, markby FROM mailmessage WHERE id = ?', [$asking]) == ['mark' => 'tidy', 'markby' => 2108]
 	&& $db->fetchOne("SELECT value FROM mailfollowlog WHERE mailmessageid = ? AND action = 'mark' ORDER BY id DESC LIMIT 1", [$asking]) === 'tidy', 'Marked to tidy up: suggested by hand, nothing open, logged');
 $state = $inbox(2108)->tidyState($inbox(2108)->message($asking));
-check($state == ['kind' => 'news', 'basis' => 'manual', 'doubt' => null, 'hold' => null, 'markable' => true] && $inbox(2108)->tidyState($inbox(2108)->message($conflicts[1])) == ['kind' => 'news', 'basis' => 'ai', 'doubt' => 'unclear', 'hold' => null, 'markable' => true]
-	&& $inbox(2108)->tidyState($inbox(2108)->message($note)) == ['kind' => null, 'basis' => null, 'doubt' => null, 'hold' => null, 'markable' => true], 'The message page knows kind, basis, doubt and reason: ' . json_encode($state));
+check($state == ['kind' => 'news', 'basis' => 'manual', 'doubt' => null, 'unclear' => [], 'hold' => null, 'markable' => true] && $inbox(2108)->tidyState($inbox(2108)->message($conflicts[1])) == ['kind' => 'news', 'basis' => 'ai', 'doubt' => 'unclear', 'unclear' => ['priority'], 'hold' => null, 'markable' => true]
+	&& $inbox(2108)->tidyState($inbox(2108)->message($note)) == ['kind' => null, 'basis' => null, 'doubt' => null, 'unclear' => [], 'hold' => null, 'markable' => true], 'The message page knows kind, basis, doubt and reason: ' . json_encode($state));
 $inbox(2108)->flag($asking, 'clear');
 check(!isset($rowsOf(2108, $tray, ['view' => 'tidy'])[$asking]) && in_array($asking, array_keys($rowsOf(2108, $tray, ['view' => 'open'])), true), 'Mark removed: open again, not suggested');
 // Work on a message, an assignment and a matter keep it, whatever the mark; the reasons say so.
@@ -809,10 +809,65 @@ check(($basis(2108, $tray)[$messe['lost']] ?? null) === 'ai' && !isset($doubtsOf
 $db->update('mailfollow', ['deadline' => '2027-01-20'], ['mailmessageid = ?' => $messe['lost']]);
 check($holds(2108, $tray)[$messe['lost']] === 'matter', 'Deadline left out and confirmed by a person: kept as a matter');
 // An emptied matter binds no mark: the message asking for a reply can be marked to tidy up by hand.
-check($inbox(2108)->tidyState($inbox(2108)->message($messe['answer'])) == ['kind' => null, 'basis' => null, 'doubt' => null, 'hold' => 'reply', 'markable' => true], 'Emptied matter: the reason is the reply');
+check($inbox(2108)->tidyState($inbox(2108)->message($messe['answer'])) == ['kind' => null, 'basis' => null, 'doubt' => null, 'unclear' => [], 'hold' => 'reply', 'markable' => true], 'Emptied matter: the reason is the reply');
 $inbox(2108)->flag($messe['answer'], 'tidy');
 check(($basis(2108, $tray)[$messe['answer']] ?? null) === 'manual', 'Emptied matter: marked to tidy up by hand');
 check((int)$db->fetchOne('SELECT COUNT(*) FROM mailfollow WHERE mailmessageid IN (' . implode(',', array_map('intval', $messe)) . ')') === 8, 'The rows and their history stay (no row for the long summary)');
+// Advertising with a deadline (E1b P1/P2): every AI advertisement that asks for no reply and is not urgent, also where the
+// AI left reply or urgency unclear, is suggested for tidying; its deadline no person confirmed is a doubt that names what
+// is unclear ("Frist genannt – Aktionsende? · Dringlichkeit unklar"), never part of "all" or of moving its group. A reply
+// asked for, urgency and a deadline a person confirmed keep it out as before; a list mail of another category with a
+// deadline too. From the stored results alone, without a new AI request.
+$offers = $box('Aktionen', 'personal', 2108, [2108 => 0]);
+foreach (['INBOX' => 'inbox', 'Papierkorb' => 'trash'] as $folder => $role) $db->insert('mailfolder', ['clientid' => 1, 'mailboxid' => $offers, 'name' => $folder, 'role' => $role, 'pathdelimiter' => '/', 'selectable' => 1, 'created' => $now]);
+$matrix = $expected = [];
+foreach (['nein', 'unklar', 'ja'] as $reply) foreach (['normal', 'unklar', 'dringend'] as $priority) foreach (['none', 'open', 'confirmed'] as $deadline) {
+	$key = "$reply/$priority/$deadline";
+	$matrix[$key] = $id = $import($offers, $raw('Aktion <info@aktion.test>', "Aktion $key", $date(3)));
+	$result($id, 'Werbung', $priority, $reply, $deadline === 'none' ? '' : 'nur bis 31.12.');
+	if ($deadline === 'confirmed') $db->insert('mailfollow', ['clientid' => 1, 'mailboxid' => $offers, 'mailmessageid' => $id, 'userid' => 0, 'deadlineset' => 1, 'deadline' => '2027-01-15', 'revision' => 2, 'changedby' => 2108, 'changed' => $now]);
+	$unclear = array_keys(array_filter(['reply' => $reply === 'unklar', 'priority' => $priority === 'unklar']));
+	$expected[$key] = match (true) {
+		// A deadline a person confirmed is a matter, named before urgency and a reply (holds()).
+		$deadline === 'confirmed' => ['hold' => 'matter'], $priority === 'dringend' => ['hold' => 'urgent'], $reply === 'ja' => ['hold' => 'reply'],
+		$deadline === 'open' => ['doubt' => 'deadline', 'unclear' => $unclear], default => $unclear ? ['doubt' => 'unclear', 'unclear' => $unclear] : ['doubt' => null, 'unclear' => []],
+	};
+}
+$listOther = $import($offers, $raw('Blatt <news@blatt.test>', 'Blatt Messe bis Freitag', $date(3), ['List-Id: <blatt.test>']));
+$result($listOther, 'Sonstiges', 'normal', 'nein', 'bis Freitag');
+$listAdvert = $import($offers, $raw('Blatt <news@blatt.test>', 'Blatt Rabatt bis Freitag', $date(3), ['List-Id: <blatt.test>']));
+$result($listAdvert, 'Werbung', 'unklar', 'nein', 'bis Freitag');
+$tidyRows = $rowsOf(2108, $offers, ['view' => 'tidy']);
+$restHolds = $holds(2108, $offers);
+$seen = [];
+foreach ($matrix as $key => $id) {
+	$seen[$key] = isset($expected[$key]['hold']) ? ['hold' => $restHolds[$id] ?? null] + (isset($tidyRows[$id]) ? ['listed' => true] : [])
+		: (isset($tidyRows[$id]) ? ['doubt' => $tidyRows[$id]['tidydoubt'], 'unclear' => $tidyRows[$id]['tidyunclear']] : ['missing' => true]);
+}
+check($seen === $expected, 'Reply × urgency × deadline of advertising: suggested with its doubt, or kept by its hold: ' . json_encode(array_filter($seen, fn($value, $key) => $value !== $expected[$key], ARRAY_FILTER_USE_BOTH)));
+check(($restHolds[$listOther] ?? null) === 'deadline' && !isset($tidyRows[$listOther]) && $tidyRows[$listAdvert]['tidydoubt'] === 'deadline' && $tidyRows[$listAdvert]['tidyunclear'] === ['priority'] && $tidyRows[$listAdvert]['tidybasis'] === 'list',
+	'A list mail of another category with a deadline stays kept; one the AI found advertising is to check like it');
+$state = $inbox(2108)->tidyState($inbox(2108)->message($matrix['unklar/unklar/open']));
+check($state == ['kind' => 'news', 'basis' => 'ai', 'doubt' => 'deadline', 'unclear' => ['reply', 'priority'], 'hold' => null, 'markable' => true]
+	&& $inbox(2108)->tidyState($inbox(2108)->message($matrix['nein/normal/none']))['unclear'] === [] && $inbox(2108)->tidyState($inbox(2108)->message($matrix['unklar/normal/confirmed']))['hold'] === 'matter',
+	'The message page names the same doubt and what is unclear: ' . json_encode($state));
+// What the reason says, in both languages.
+$texts = static function (string $language, array $keys): string { $all = require BASE_PATH . "/languages/$language/mail/common.php"; return implode(' · ', array_map(static fn(string $key) => $all[$key], $keys)); };
+check(Mail_Model_Inbox::doubtKeys('deadline', ['priority']) === ['MAIL_TIDY_DOUBT_DEADLINE', 'MAIL_TIDY_DOUBT_PRIORITY'] && Mail_Model_Inbox::doubtKeys('unclear', ['reply']) === ['MAIL_TIDY_DOUBT_REPLY']
+	&& Mail_Model_Inbox::doubtKeys('unclear', []) === ['MAIL_TIDY_DOUBT_UNCLEAR'] && Mail_Model_Inbox::doubtKeys('contact', ['reply']) === ['MAIL_TIDY_DOUBT_CONTACT']
+	&& $texts('de_DE', Mail_Model_Inbox::doubtKeys('deadline', ['reply', 'priority'])) === 'Frist genannt – Aktionsende? · Rückmeldung unklar · Dringlichkeit unklar'
+	&& $texts('en_US', Mail_Model_Inbox::doubtKeys('unclear', ['priority'])) === 'urgency unclear', 'The reason names the deadline and the unclear fields');
+// Doubts move only one by one: never with "all" or with their group.
+$groups = array_column($inbox(2108)->tidy($offers, null, [], $utc)['groups'], null, 'id');
+$group = $offers . '.news.' . hash('sha256', 'from:info@aktion.test');
+$move = $inbox(2108)->groupMoves($offers, null, [$groups[$group]], [], $utc)[$group];
+$doubtful = array_values(array_map(fn(string $key) => $matrix[$key], array_keys(array_filter($expected, fn(array $value) => ($value['doubt'] ?? null) !== null))));
+$offer = $inbox(2108)->moveOffer($offers, null, ['view' => 'tidy'] + Mail_Model_Inbox::filter([]), $utc);
+sort($doubtful);
+$moveDoubt = $move['doubt'];
+sort($moveDoubt);
+check($move['ids'] === [$matrix['nein/normal/none']] && $moveDoubt === $doubtful && count($doubtful) === 7 && $offer['doubts'] === 8 && !array_intersect($move['ids'], $doubtful),
+	'Only the clear one moves with its group; the seven to check and the list mail stay out of every move of all: ' . json_encode([$move['ids'], $moveDoubt, $offer['doubts']]));
 // The server refuses the tidy mark where the page offers none: an own message and one outside the INBOX.
 $ownNote = $in('Postkorb <postkorb@triage.test>', 'Eigene Notiz', 1);
 $filedAway = $in('Messeforum <info@messeforum-reisen.test>', 'Delegationsreise abgelegt', 4);

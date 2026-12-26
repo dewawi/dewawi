@@ -681,7 +681,7 @@ class Mail_Model_Inbox
 	 * alone: suspected spam (the receiving server's spam flag), automatic notifications (Auto-Submitted), newsletters (a
 	 * mailing list) and advertising (AI category). Never: what holds() names (marks, bound ones, a check still on its way,
 	 * an AI result that names business, urgency, a reply, or a deadline no person confirmed or removed that is not the one
-	 * of plain advertising). The other doubts keep a candidate in its group, to be checked (tidyDoubt()). A long summary or
+	 * of advertising (advert())). The other doubts keep a candidate in its group, to be checked (tidyDoubt()). A long summary or
 	 * next step left out, or a matter emptied again, keeps nothing. tidyHold() names the reason in the same order.
 	 */
 	private function tidyKind(): string
@@ -692,10 +692,17 @@ class Mail_Model_Inbox
 			. ' WHEN ' . $this->aiResult() . " AND ait.category = 'Werbung' THEN 'news' END)";
 	}
 
-	// Advertising the AI found plainly harmless: no reply, normal priority; only its deadline (the end of an offer?) is a doubt.
-	private function plainAdvert(): string
+	// Advertising the AI asks nothing for: no reply and not urgent, or unclear; its deadline (the end of an offer?) is a
+	// doubt, never a hold. A reply asked for and urgency keep it out before (holds()), a deadline a person confirmed too.
+	private function advert(): string
 	{
-		return '(' . $this->aiResult() . " AND ait.category = 'Werbung' AND ait.reply = 'nein' AND ait.priority = 'normal')";
+		return '(' . $this->aiResult() . " AND ait.category = 'Werbung' AND ait.reply IN ('nein', 'unklar') AND ait.priority IN ('normal', 'unklar'))";
+	}
+
+	// Which fields of the stored AI result of m the AI left unclear (reply, priority), named with a doubt; NULL for none.
+	private function tidyUnclear(): string
+	{
+		return '(CASE WHEN ' . $this->aiResult() . " THEN NULLIF(CONCAT_WS(',', IF(ait.reply = 'unklar', 'reply', NULL), IF(ait.priority = 'unklar', 'priority', NULL)), '') END)";
 	}
 
 	/** Conditions that keep message m out of the tidy-up suggestions, each with its reason (TIDY_HOLDS), in order. @return array<string, string> */
@@ -708,15 +715,15 @@ class Mail_Model_Inbox
 			"(ait.checked IS NULL AND ait.state IN ('queued', 'waiting', 'running'))" => 'pending',
 			"($ai AND " . $this->db->quoteInto('ait.category IN (?))', array_values(array_diff(self::KEEP_CATEGORIES, ['Unklar']))) => 'business',
 			"($ai AND ait.priority = 'dringend')" => 'urgent', "($ai AND ait.reply = 'ja')" => 'reply',
-			// The AI's deadline counts until a person confirmed or removed it; that of plain advertising is a doubt (tidyDoubt()).
-			"($ai AND ait.deadline <> '' AND NOT (mf.deadlineset <=> 1) AND NOT " . $this->plainAdvert() . ')' => 'deadline'];
+			// The AI's deadline counts until a person confirmed or removed it; that of advertising is a doubt (tidyDoubt()).
+			"($ai AND ait.deadline <> '' AND NOT (mf.deadlineset <=> 1) AND NOT " . $this->advert() . ')' => 'deadline'];
 	}
 
 	/**
 	 * Why a candidate (tidyKind() not NULL) is to be checked before it is moved (TIDY_DOUBTS), in order; NULL when it is
 	 * clear and goes with "all" of its list. A person's tidy mark has no doubt. Files: images of IMAGE_TYPES only are clear,
 	 * a document or any other part (no or another type, an extension of another type, a part not stored) is a doubt. Then
-	 * the deadline of plain advertising or a deadline left out that no person confirmed, an unclear result, and a
+	 * the deadline of advertising (advert()) or a deadline left out that no person confirmed, an unclear result, and a
 	 * notification or list of a known contact before a check (known()). Only fields the rule of the kind reads count: a
 	 * newsletter recognized by its header needs no AI result.
 	 */
@@ -979,7 +986,7 @@ class Mail_Model_Inbox
 		$open = $zone !== null;
 		// Why a message of the tidy view is suggested (tidyKind()), and why one of the rest of the start view is not.
 		if (in_array($filter['view'] ?? '', ['tidy', 'single'], true)) $select->columns(['tidykind' => new Zend_Db_Expr($this->tidyKind()), 'tidybasis' => new Zend_Db_Expr($this->tidyBasis()),
-			'tidydoubt' => new Zend_Db_Expr($this->tidyDoubt())]);
+			'tidydoubt' => new Zend_Db_Expr($this->tidyDoubt()), 'tidyunclear' => new Zend_Db_Expr($this->tidyUnclear())]);
 		if (!empty($filter['rest'])) $select->columns(['tidyhold' => new Zend_Db_Expr($this->tidyHold())]);
 		if ($open) $select->columns(['openrank' => new Zend_Db_Expr($this->rank($zone)), 'replied' => new Zend_Db_Expr($this->replied()), 'aistate' => 'ait.state',
 			'aiexpected' => new Zend_Db_Expr($this->aiExpected()), 'need' => 'mf.need', 'waitingon' => 'mf.waitingon', 'duedate' => new Zend_Db_Expr($this->deadline()),
@@ -1003,6 +1010,7 @@ class Mail_Model_Inbox
 			// That the sender is a contact is named only to users who may see contacts.
 			if (isset($row['knowncontact'])) $row['knowncontact'] = (int)$row['knowncontact'] ? ($this->links()->allowed('contact') ? 'contact' : 'hidden') : null;
 			if (isset($row['tidydoubt'])) $row['tidydoubt'] = $this->doubtFor($row['tidydoubt']);
+			if (array_key_exists('tidyunclear', $row)) $row['tidyunclear'] = isset($row['tidydoubt']) ? self::unclearFields($row['tidyunclear']) : [];
 		}
 		return $rows;
 	}
@@ -1943,27 +1951,45 @@ class Mail_Model_Inbox
 	 * Tidy-up state of a readable message (message()) for its page: kind, basis and what to check (tidyDoubt()) when it is
 	 * suggested, otherwise why one that looks like mass mail is not (tidyHold()); all NULL outside the INBOX and for own
 	 * messages. markable: this user may mark it (flag()).
-	 * @return array{kind: ?string, basis: ?string, doubt: ?string, hold: ?string, markable: bool}
+	 * unclear: the fields of the AI result left unclear that the doubt names (doubtKeys()).
+	 * @return array{kind: ?string, basis: ?string, doubt: ?string, unclear: string[], hold: ?string, markable: bool}
 	 */
 	public function tidyState(array $message): array
 	{
-		$none = ['kind' => null, 'basis' => null, 'doubt' => null, 'hold' => null, 'markable' => false];
+		$none = ['kind' => null, 'basis' => null, 'doubt' => null, 'unclear' => [], 'hold' => null, 'markable' => false];
 		if (!in_array($message['folder'], [null, Mail_Service_Folders::INBOX], true)) return $none;
 		$row = $this->db->fetchRow($this->db->select()->from(['m' => 'mailmessage'], [])->join(['b' => 'mailbox'], 'b.clientid = m.clientid AND b.id = m.mailboxid', [])
 			->joinLeft(['ait' => 'mailai'], 'ait.clientid = m.clientid AND ait.mailmessageid = m.id', [])
 			->joinLeft(['mf' => 'mailfollow'], 'mf.clientid = m.clientid AND mf.mailmessageid = m.id AND mf.userid = 0', [])
 			->joinLeft(['mp' => 'mailfollow'], $this->db->quoteInto('mp.clientid = m.clientid AND mp.mailmessageid = m.id AND mp.userid = ?', $this->userId), [])
-			->columns(['kind' => new Zend_Db_Expr('IF(m.fromaddress <=> b.address, NULL, ' . $this->tidyKind() . ')'), 'basis' => new Zend_Db_Expr($this->tidyBasis()), 'doubt' => new Zend_Db_Expr($this->tidyDoubt()), 'hold' => new Zend_Db_Expr($this->tidyHold()), 'owner' => 'b.owneruserid', 'own' => new Zend_Db_Expr('m.fromaddress <=> b.address')])
+			->columns(['kind' => new Zend_Db_Expr('IF(m.fromaddress <=> b.address, NULL, ' . $this->tidyKind() . ')'), 'basis' => new Zend_Db_Expr($this->tidyBasis()), 'doubt' => new Zend_Db_Expr($this->tidyDoubt()), 'unclear' => new Zend_Db_Expr($this->tidyUnclear()), 'hold' => new Zend_Db_Expr($this->tidyHold()), 'owner' => 'b.owneruserid', 'own' => new Zend_Db_Expr('m.fromaddress <=> b.address')])
 			->where('m.clientid = ?', $this->clientId)->where('m.id = ?', (int)$message['id']));
 		if (!$row) return $none;
 		$markable = !(int)$row['own'] && ($message['mailboxtype'] === 'personal' ? (int)$row['owner'] === $this->userId : (bool)$message['canwork']);
-		return ['kind' => $row['kind'], 'basis' => $row['kind'] !== null ? $row['basis'] : null, 'doubt' => $row['kind'] !== null ? $this->doubtFor($row['doubt']) : null, 'hold' => $row['hold'], 'markable' => $markable];
+		$doubt = $row['kind'] !== null ? $this->doubtFor($row['doubt']) : null;
+		return ['kind' => $row['kind'], 'basis' => $row['kind'] !== null ? $row['basis'] : null, 'doubt' => $doubt, 'unclear' => $doubt !== null ? self::unclearFields($row['unclear']) : [], 'hold' => $row['hold'], 'markable' => $markable];
 	}
 
 	// A doubt as this user may read it: a known contact is named only to users who may see contacts.
 	public function doubtFor(?string $doubt): ?string
 	{
 		return $doubt === 'contact' && !$this->links()->allowed('contact') ? 'unchecked' : $doubt;
+	}
+
+	private static function unclearFields(?string $fields): array
+	{
+		return $fields === null || $fields === '' ? [] : explode(',', $fields);
+	}
+
+	/**
+	 * Text keys that name why a candidate is to check (TIDY_DOUBTS), with the fields the AI left unclear (tidyUnclear()):
+	 * "Frist genannt – Aktionsende?" with "Dringlichkeit unklar"; an unclear result by its fields where known. Before a check
+	 * (contact, unchecked) there is no AI result to name. @param string[] $unclear @return string[]
+	 */
+	public static function doubtKeys(string $doubt, array $unclear): array
+	{
+		$fields = in_array($doubt, ['contact', 'unchecked'], true) ? [] : array_map(static fn(string $field) => 'MAIL_TIDY_DOUBT_' . strtoupper($field), $unclear);
+		return $doubt === 'unclear' && $fields ? $fields : array_merge(['MAIL_TIDY_DOUBT_' . strtoupper($doubt)], $fields);
 	}
 
 	/**

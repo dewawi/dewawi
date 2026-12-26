@@ -1215,6 +1215,8 @@ return [
 	'MAIL_TIDY_DOUBT_DEADLINE' => 'deadline named – end of an offer?',
 	'MAIL_TIDY_DOUBT_OMITTED' => 'deadline unclear',
 	'MAIL_TIDY_DOUBT_UNCLEAR' => 'AI result unclear',
+	'MAIL_TIDY_DOUBT_REPLY' => 'reply unclear',
+	'MAIL_TIDY_DOUBT_PRIORITY' => 'urgency unclear',
 	'MAIL_TIDY_DOUBT_CONTACT' => 'the sender is a known contact, not checked with AI yet',
 	'MAIL_TIDY_DOUBT_UNCHECKED' => 'not checked with AI yet',
 	'MAIL_TIDY_SWITCH' => 'Messages to tidy up',
