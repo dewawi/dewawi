@@ -663,7 +663,18 @@ foreach([[0, 'Leck Stufe', 'LEAKATTRLEVEL', null, 'internal', null], [$leakSet, 
 	$adapter->insert('itematr', ['parentid' => $leakItem, 'itemid' => $leakItem, 'atrsetid' => $set, 'sku' => 'DEMO-1000', 'title' => $title, 'value' => $value, 'attrkey' => $key, 'visibility' => $level, 'priceruleamount' => $rule, 'ordering' => 95 + $index, 'clientid' => $tenant]);
 	$leakAttributes[] = (int)$adapter->lastInsertId();
 }
-$markers = ['LEAKNOTES', 'LEAKINFO', 'LEAKPRODUCER', 'LEAKSUPPLIER', 'LEAKSUPPLIERSKU', 'LEAKSUPPLIERNOTES', 'LEAKTERMSNOTES', 'LEAKRELATIONNOTE', 'LEAKATTRLEVEL', 'LEAKATTRSET', 'LEAKATTRTITLE', 'LEAKATTRKEY', 'LEAKATTRDOCS', '4711.1234', '4712.1234', '4713.1234', '4714.1234', '4715.1234', '4716.1234'];
+// Translated meta texts reach the full profile, never the AI or technical one. A text for one website only and another
+// tenant's translation reach no file at all.
+$leakMaster = (new Items_Service_ItemText($tenant, $adapter))->master();
+if($leakMaster === null) { $adapter->insert('language', ['code' => 'de_DE', 'name' => 'Deutsch', 'ordering' => 1, 'clientid' => $tenant]); $leakLanguage = (int)$adapter->lastInsertId(); }
+$adapter->insert('shop', ['title' => 'Website en_US', 'url' => '', 'language' => 'en_US', 'clientid' => $tenant]);
+$leakShop = (int)$adapter->lastInsertId();
+$leakForeign = (int)$adapter->fetchOne("SELECT id FROM item WHERE sku = 'FOREIGN-EXPORT'");
+foreach([[$tenant, $leakItem, 0, ['metatitle' => 'LEAKMETATITLE', 'metadescription' => 'LEAKMETADESCRIPTION']], [$tenant, $leakItem, $leakShop, ['shoptitle' => 'LEAKSHOPTEXT']], [$excelTenant + 100, $leakForeign, 0, ['shoptitle' => 'LEAKFOREIGNTEXT']]] as [$client, $item, $shop, $texts]) {
+	$adapter->insert('itemtext', ['clientid' => $client, 'itemid' => $item, 'language' => 'en_US', 'shopid' => $shop, 'created' => '2027-01-01 08:00:00'] + $texts);
+}
+$absent = ['LEAKSHOPTEXT', 'LEAKFOREIGNTEXT'];
+$markers = ['LEAKMETATITLE', 'LEAKMETADESCRIPTION', 'LEAKNOTES', 'LEAKINFO', 'LEAKPRODUCER', 'LEAKSUPPLIER', 'LEAKSUPPLIERSKU', 'LEAKSUPPLIERNOTES', 'LEAKTERMSNOTES', 'LEAKRELATIONNOTE', 'LEAKATTRLEVEL', 'LEAKATTRSET', 'LEAKATTRTITLE', 'LEAKATTRKEY', 'LEAKATTRDOCS', '4711.1234', '4712.1234', '4713.1234', '4714.1234', '4715.1234', '4716.1234'];
 // Every text of a file: the entries of a workbook or CSV archive, or the JSON Lines as they are.
 $leakText = static function(string $path): string {
 	if(str_ends_with($path, '.jsonl')) return file_get_contents($path);
@@ -678,9 +689,10 @@ Zend_Registry::set('Client', ['id' => $tenant]);
 try {
 	$full = $leakText(exportFile($tenant, 'full', 'xlsx')[1]);
 	checkImport(!array_filter($markers, static fn($marker) => !str_contains($full, $marker)), 'Full export misses internal markers: '.json_encode(array_values(array_filter($markers, static fn($marker) => !str_contains($full, $marker)))));
+	checkImport(!array_filter($absent, static fn($marker) => str_contains($full, $marker)), 'Full export holds a text of one website or another tenant');
 	foreach(['ai', 'technical'] as $profile) foreach(Items_Service_ProductExport::FORMATS as $format) {
 		$text = $leakText(exportFile($tenant, $profile, $format)[1]);
-		checkImport(!array_filter($markers, static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter($markers, static fn($marker) => str_contains($text, $marker)))));
+		checkImport(!array_filter([...$markers, ...$absent], static fn($marker) => str_contains($text, $marker)) && str_contains($text, 'DEMO-1000'), $profile.' '.$format.' export holds internal data: '.json_encode(array_values(array_filter([...$markers, ...$absent], static fn($marker) => str_contains($text, $marker)))));
 	}
 } finally { Zend_Registry::set('Client', ['id' => 7]); }
 $adapter->update('permission', ['contacts' => $permissionBefore], 'userid = 11');
@@ -693,6 +705,9 @@ $adapter->delete('supplierterms', ['clientid = ?' => $tenant]);
 $adapter->delete('itemsupplier', ['clientid = ?' => $tenant]);
 $adapter->update('item', $leakBefore, ['id = ?' => $leakItem]);
 $adapter->delete('contact', ['id IN (?)' => array_values($leakContacts)]);
+$adapter->delete('itemtext', ['itemid IN (?)' => [$leakItem, $leakForeign]]);
+$adapter->delete('shop', ['id = ?' => $leakShop]);
+if(isset($leakLanguage)) $adapter->delete('language', ['id = ?' => $leakLanguage]);
 if($ownClient) $adapter->delete('client', ['id = ?' => $tenant]);
 
 // Scope: a category with its subcategories; another tenant's, another type's or an unknown category is refused.
