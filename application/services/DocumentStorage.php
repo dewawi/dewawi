@@ -57,6 +57,18 @@ final class Application_Service_DocumentStorage
 	}
 
 	/**
+	 * read() as an open, checked handle (DEEC_Storage::open()), from the same place read() would take: for reading a
+	 * large document in parts without holding it in memory. The caller closes it.
+	 * @return resource
+	 * @throws RuntimeException STORAGE_UNREADABLE (404)
+	 */
+	public static function open(int $clientId, string $sha256, int $size)
+	{
+		$library = DEEC_Storage::library($clientId, $sha256);
+		return DEEC_Storage::open(DEEC_Storage::state($library, $size, $sha256, false) === 'missing' ? self::old($clientId, $sha256) : $library, $size, $sha256);
+	}
+
+	/**
 	 * Where the contents of a tenant's versions lie, each content once: files, library (intact in the library), old (only
 	 * in the older place), missing (intact nowhere), conflict (in the library, but not intact: used by nobody, replaced
 	 * by nothing), and files in either place that no version refers to (left; also unfinished temporary files). Without

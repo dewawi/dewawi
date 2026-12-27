@@ -75,29 +75,20 @@ final class DEEC_Pdf_Tables
 			if ($run['status'] === 'failed' && $first > 1 && str_contains($run['error'], 'Wrong page range')) break;
 			if ($run['status'] === 'limit') return $stop('limit');
 			if ($run['status'] !== 'ok') return $stop(preg_match('/password|permission|copying/i', $run['error']) ? 'protected' : 'defect');
-			$block = self::words($run['output'], $first);
+			$block = self::parse($run['output'], $first, self::PAGES);
 			unset($run);
 			if (!is_array($block)) return $stop($block);
-			foreach ($block as $number => $page) {
-				if ($number > self::PAGES) { $result['more'] = true; break; }
-				if (microtime(true) - $started > self::BUDGET || ($words += count($page['words'])) > self::DOCUMENT_WORDS) return $stop('limit');
-				$letters = 0;
-				foreach ($page['words'] as $word) $letters += (int)preg_match_all('/[\p{L}\p{N}]/u', $word['text']);
-				$state = $letters < self::PAGE_TEXT ? 'ocr' : 'ok';
-				$read = $state === 'ok' ? self::tables(self::lines($page['words']), $number) : ['tables' => [], 'unclear' => false];
-				if ($read === null) return $stop('limit');
-				$tables = $read['tables'];
-				if ($read['unclear']) $state = 'unclear';
-				$result['pages'][] = ['page' => $number, 'width' => self::round($page['width']), 'height' => self::round($page['height']), 'state' => $state, 'words' => count($page['words']), 'tables' => count($tables)];
-				foreach ($tables as $table) {
-					foreach ($table['rows'] as $row) $cells += count($row['cells']);
-					$found[] = $table;
-				}
-				if ($cells > self::DOCUMENT_CELLS) return $stop('limit');
+			foreach ($block['pages'] as $page) {
+				if (microtime(true) - $started > self::BUDGET || ($words += $page['words']) > self::DOCUMENT_WORDS) return $stop('limit');
+				$result['pages'][] = $page;
 			}
-			$count = count($block);
-			unset($block);
-			if ($count < $last - $first + 1) break;
+			foreach ($block['tables'] as $table) {
+				foreach ($table['rows'] as $row) $cells += count($row['cells']);
+				$found[] = $table;
+			}
+			if ($cells > self::DOCUMENT_CELLS) return $stop('limit');
+			if ($block['more']) { $result['more'] = true; break; }
+			if ($block['count'] < $last - $first + 1) break;
 		}
 		if (!$result['pages']) return $stop('defect');
 		$result['tables'] = self::continued($found);
@@ -107,6 +98,63 @@ final class DEEC_Pdf_Tables
 		$json = json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 		if (strlen($json) > self::RESULT) return $stop('limit');
 		return $result + ['sha256' => hash('sha256', $json)];
+	}
+
+	/**
+	 * Pages $first to $last (at most BLOCK) of the PDF open as $file, for reading a large document in parts: the same
+	 * reader, limits per run and rules as read(), with the pages read (count) and the tables of these pages before they
+	 * are joined across pages (merge()). State ok, end (no page from $first on), protected, defect, limit or failed; a run
+	 * that gives fewer pages than asked for reached the end of the document. Limits over the whole document are the
+	 * caller's.
+	 * @param resource $file
+	 * @return array{state: string, count: int, pages: array, tables: array, words: int, cells: int}
+	 */
+	public static function block(string $reader, $file, int $first, int $last): array
+	{
+		if ($first < 1 || $last < $first || $last - $first >= self::BLOCK) throw new InvalidArgumentException('Invalid page range');
+		$none = static fn(string $state): array => ['state' => $state, 'count' => 0, 'pages' => [], 'tables' => [], 'words' => 0, 'cells' => 0];
+		$run = DEEC_Pdf_Reader::runHandle($reader, ['-bbox-layout', '-enc', 'UTF-8', '-f', (string)$first, '-l', (string)$last], $file, self::OUTPUT, self::SECONDS, self::MEMORY);
+		if ($run['status'] === 'failed' && str_contains($run['error'], 'Wrong page range')) return $none('end');
+		if ($run['status'] === 'limit') return $none('limit');
+		if ($run['status'] !== 'ok') return $none(preg_match('/password|permission|copying/i', $run['error']) ? 'protected' : 'defect');
+		$block = self::parse($run['output'], $first, $last);
+		unset($run);
+		if (!is_array($block)) return $none($block);
+		$cells = 0;
+		foreach ($block['tables'] as $table) foreach ($table['rows'] as $row) $cells += count($row['cells']);
+		return ['state' => 'ok', 'count' => $block['count'], 'pages' => $block['pages'], 'tables' => $block['tables'], 'words' => array_sum(array_column($block['pages'], 'words')), 'cells' => $cells];
+	}
+
+	/** The tables of consecutive blocks (block(), in page order) joined across pages and numbered as in read(). */
+	public static function merge(array $tables): array
+	{
+		return self::continued($tables);
+	}
+
+	/**
+	 * The pages and tables of one reader run that started at page $first; pages after $last are only counted (more).
+	 * Returns the status defect or limit instead when the output is no readable result or a page has too many words or
+	 * cells.
+	 * @return array{count: int, more: bool, pages: array, tables: array}|string
+	 */
+	private static function parse(string $xhtml, int $first, int $last): array|string
+	{
+		$block = self::words($xhtml, $first);
+		if (!is_array($block)) return $block;
+		$result = ['count' => count($block), 'more' => false, 'pages' => [], 'tables' => []];
+		foreach ($block as $number => $page) {
+			if ($number > $last) { $result['more'] = true; break; }
+			$letters = 0;
+			foreach ($page['words'] as $word) $letters += (int)preg_match_all('/[\p{L}\p{N}]/u', $word['text']);
+			$state = $letters < self::PAGE_TEXT ? 'ocr' : 'ok';
+			$read = $state === 'ok' ? self::tables(self::lines($page['words']), $number) : ['tables' => [], 'unclear' => false];
+			if ($read === null) return 'limit';
+			$tables = $read['tables'];
+			if ($read['unclear']) $state = 'unclear';
+			$result['pages'][] = ['page' => $number, 'width' => self::round($page['width']), 'height' => self::round($page['height']), 'state' => $state, 'words' => count($page['words']), 'tables' => count($tables)];
+			array_push($result['tables'], ...$tables);
+		}
+		return $result;
 	}
 
 	/**

@@ -67,6 +67,31 @@ final class DEEC_Storage
 	}
 
 	/**
+	 * The file write() wrote, opened read-only for reading it in parts, only while it is the file checked: opened first,
+	 * then compared with what lies at the path (the same device and inode, a regular file, no symbolic link), its size
+	 * and the SHA-256 read through this handle; rewound. The caller closes it.
+	 * @return resource
+	 * @throws RuntimeException STORAGE_UNREADABLE (404)
+	 */
+	public static function open(string $relative, int $size, string $sha256)
+	{
+		$path = realpath(BASE_PATH) . '/' . $relative;
+		try { DEEC_Emailattachment::checkPath($path); }
+		catch (InvalidArgumentException $exception) { throw new RuntimeException('STORAGE_UNREADABLE', 404, $exception); }
+		$handle = is_file($path) && !is_link($path) ? @fopen($path, 'rb') : false;
+		if (!$handle) throw new RuntimeException('STORAGE_UNREADABLE', 404);
+		$opened = fstat($handle);
+		$there = @lstat($path);
+		$hash = hash_init('sha256');
+		if (!$opened || !$there || ($there['mode'] & 0170000) !== 0100000 || $opened['dev'] !== $there['dev'] || $opened['ino'] !== $there['ino'] || $opened['size'] !== $size
+			|| hash_update_stream($hash, $handle) !== $size || !hash_equals($sha256, hash_final($hash)) || !rewind($handle)) {
+			fclose($handle);
+			throw new RuntimeException('STORAGE_UNREADABLE', 404);
+		}
+		return $handle;
+	}
+
+	/**
 	 * What lies at $relative, read without trusting it: missing, ok, different (size or SHA-256 do not match) or invalid
 	 * (no regular file, a symbolic link on the way, outside the installation). $hash false: the size only.
 	 */
