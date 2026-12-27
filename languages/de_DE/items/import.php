@@ -25,6 +25,7 @@
 	'ITEMS_EXCEL_FILE' => 'Bitte eine gültige, unverschlüsselte XLS- oder XLSX-Datei oder einen CSV-Export als ZIP hochladen.',
 	'ITEMS_ZIP_FORMAT' => 'ZIP aus dem CSV-Export',
 	'ITEMS_IMPORT_LITERAL' => 'Die Datei stammt aus dem Produktdatenexport von DEWAWI: Platzhalter wie #Name# in Texten werden nicht aufgelöst, sondern wörtlich übernommen. Alle übrigen Prüfungen gelten unverändert.',
+	'ITEMS_IMPORT_AI' => 'Die Datei stammt aus dem KI-Export: neue und geänderte Merkmalswerte werden als „KI, ungeprüft“ gespeichert; unveränderte behalten Herkunft und Prüfung.',
 	'ITEMS_ZIP_INVALID' => 'Die ZIP-Datei ist kein unveränderter CSV-Export aus DEWAWI. Eingelesen werden nur unveränderte ZIP-Dateien des Produktdatenexports; zum Bearbeiten den Excel-Export verwenden oder einzelne CSV-Dateien über den CSV-Import des jeweiligen Bereichs einlesen.',
 	'ITEMS_ZIP_REASON' => 'Grund:',
 	'ITEMS_ZIP_REASON_file' => 'Die Datei ist kein lesbares ZIP-Archiv.',

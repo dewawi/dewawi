@@ -23,6 +23,7 @@
 	'ITEMS_IMPORT_OTHER_FILE' => 'Upload another file',
 	'ITEMS_ZIP_FORMAT' => 'ZIP from the CSV export',
 	'ITEMS_IMPORT_LITERAL' => 'The file comes from the DEWAWI product data export: placeholders such as #Name# in texts are not resolved but taken over literally. All other checks apply unchanged.',
+	'ITEMS_IMPORT_AI' => 'The file comes from the AI export: new and changed attribute values are stored as "AI, unchecked"; unchanged ones keep their source and check.',
 	'ITEMS_ZIP_INVALID' => 'The ZIP file is not an unchanged CSV export from DEWAWI. Only unchanged ZIP files of the product data export are read; to edit, use the Excel export, or import single CSV files through the CSV import of their area.',
 	'ITEMS_ZIP_REASON' => 'Reason:',
 	'ITEMS_ZIP_REASON_file' => 'The file is not a readable ZIP archive.',

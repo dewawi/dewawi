@@ -52,7 +52,7 @@ class Items_Service_ProductArchive
 			$selected[$area] = $name;
 		}
 		foreach(self::READ_ONLY as $key => $title) if(isset($files[$key.'.csv'])) Items_Service_ExcelImport::readOnly($warnings, $title);
-		$workbook = ['sheets' => $sheets, 'warnings' => array_values($warnings), 'sha256' => hash_file('sha256', $path), 'export' => true];
+		$workbook = ['sheets' => $sheets, 'warnings' => array_values($warnings), 'sha256' => hash_file('sha256', $path), 'export' => true, 'profile' => Items_Service_ExcelImport::profile($manifest)];
 		$workbook['areas'] = (new Items_Service_ExcelImport())->areas($workbook, $selected);
 		return $workbook;
 	}

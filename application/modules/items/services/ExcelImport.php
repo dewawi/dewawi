@@ -137,7 +137,7 @@ class Items_Service_ExcelImport
 			$areas = $this->areas(['sheets' => $sheets], $selected);
 			$warnings = [];
 			foreach(array_keys($sheets) as $name) if($this->isReadOnly((string)$name)) self::readOnly($warnings, (string)$name);
-			$result = ['sheets' => $sheets, 'areas' => $areas, 'warnings' => array_values($warnings), 'sha256' => hash_file('sha256', $path), 'export' => self::exported($book->getProperties()->getCustomPropertyValue(Items_Service_ProductWorkbook::PROPERTY))];
+			$result = ['sheets' => $sheets, 'areas' => $areas, 'warnings' => array_values($warnings), 'sha256' => hash_file('sha256', $path)] + self::exported($book->getProperties()->getCustomPropertyValue(Items_Service_ProductWorkbook::PROPERTY));
 			// Ambiguous or invalid areas are resolved by the user before any import cell is evaluated.
 			if(!self::resolved($areas)) return $result;
 			$mapping = array_filter($this->mapping($result));
@@ -519,11 +519,21 @@ class Items_Service_ExcelImport
 	}
 
 	// The product data export marks its workbook with a document property; an unreadable or foreign value is no marker.
-	private static function exported($value): bool
+	// 'export' and the profile of the export (see profile()).
+	private static function exported($value): array
 	{
-		if(!is_string($value) || strlen($value) > Items_Service_ProductArchive::MANIFEST_BYTES) return false;
-		try { $manifest = json_decode($value, true, 8, JSON_THROW_ON_ERROR); } catch(JsonException $e) { return false; }
-		return is_array($manifest) && ($manifest['format'] ?? null) === Items_Service_ProductWorkbook::PROPERTY && ($manifest['version'] ?? null) === 1;
+		$none = ['export' => false, 'profile' => null];
+		if(!is_string($value) || strlen($value) > Items_Service_ProductArchive::MANIFEST_BYTES) return $none;
+		try { $manifest = json_decode($value, true, 8, JSON_THROW_ON_ERROR); } catch(JsonException $e) { return $none; }
+		if(!is_array($manifest) || ($manifest['format'] ?? null) !== Items_Service_ProductWorkbook::PROPERTY || ($manifest['version'] ?? null) !== 1) return $none;
+		return ['export' => true, 'profile' => self::profile($manifest)];
+	}
+
+	// The profile a product data manifest names: only 'ai' is read, and only to store changed values as from AI and
+	// unchecked, which grants nothing; any other or missing profile imports as before.
+	public static function profile(array $manifest): ?string
+	{
+		return ($manifest['profile'] ?? null) === 'ai' ? 'ai' : null;
 	}
 
 	// Imported areas map to their worksheet, every other area to an empty string.

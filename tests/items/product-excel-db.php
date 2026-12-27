@@ -1218,7 +1218,9 @@ $adapter->insert('shop', ['title' => 'Website en_US', 'url' => '', 'language' =>
 $adapter->insert('itemtext', ['clientid' => 7, 'itemid' => (int)$adapter->fetchOne("SELECT id FROM item WHERE sku = '000123' AND clientid = 7 AND deleted = 0"), 'language' => 'en_US', 'shopid' => 0, 'metatitle' => 'Meta EN', 'created' => '2027-01-01 08:00:00']);
 excelFixture(dirname($socket).'/http-texts.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'shoptitle:en_US', 'metatitle:en_US'], null, 'A3')->fromArray(['000123', 'Chiller EN'], null, 'A4')->setCellValue('C4', null)->removeColumn('D', 3); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // The read-only attribute templates of an export (PD-02 P4) beside the import sheets: named once, never imported.
-excelFixture(dirname($socket).'/http-templates.xlsx', 'Xlsx', static function($book) { $sheet = $book->createSheet(); $sheet->setTitle('Merkmalsvorlagen'); $sheet->fromArray([['group', 'attrkey', 'sku', 'title'], ['Kälte', 'refrigerant', '000123', 'Kältemittel']]); });
+// An AI export: its read-only templates sheet and the note that new and changed values are stored as from AI.
+excelFixture(dirname($socket).'/http-templates.xlsx', 'Xlsx', static function($book) { $sheet = $book->createSheet(); $sheet->setTitle('Merkmalsvorlagen'); $sheet->fromArray([['group', 'attrkey', 'sku', 'title'], ['Kälte', 'refrigerant', '000123', 'Kältemittel']]);
+	$book->getProperties()->setCustomProperty(Items_Service_ProductWorkbook::PROPERTY, json_encode(['format' => Items_Service_ProductWorkbook::PROPERTY, 'version' => 1, 'profile' => 'ai'])); });
 excelFixture(dirname($socket).'/http-deviation.xlsx', 'Xlsx', static function($book) { $book->getSheet(0)->fromArray(['sku', 'price'], null, 'A3')->fromArray(['000123', '0'], null, 'A4')->removeColumn('C', 4); $book->removeSheetByIndex(2); $book->removeSheetByIndex(1); });
 // The item is on the website of the CSV tests' shop; clearing its shop category takes its address off the website.
 $adapter->update('item', ['shopid' => 1, 'shopcatid' => 101], ["sku = '000123'", 'clientid = 7']);

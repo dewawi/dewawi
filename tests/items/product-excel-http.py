@@ -346,6 +346,7 @@ def run(socket_path):
         result = post({'import_csrf': token, 'step': 'upload'}, [('file', 'templates.xlsx', (work / 'http-templates.xlsx').read_bytes())])
         markup = html.unescape(result['html'])
         assert markup.count('Merkmalsvorlagen: Die Merkmalsvorlagen sind nur zur Ansicht und werden nicht importiert. Sie werden bei den technischen Produktgruppen gepflegt.') == 1 and 'Merkmalsvorlagen: Unbekannte Spalten' not in markup and 'Merkmalsvorlagen, Spalte' not in markup and 'ITEMS_' not in markup and not result['error'], markup
+        assert 'Die Datei stammt aus dem KI-Export: neue und geänderte Merkmalswerte werden als „KI, ungeprüft“ gespeichert' in markup, markup
         if os.environ.get('DEWAWI_EXCEL_SHOTS'):
             (Path(os.environ['DEWAWI_EXCEL_SHOTS']) / 'excel-templates.html').write_text(result['html'])
         result = post({'import_csrf': token, 'step': 'cancel'})

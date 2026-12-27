@@ -62,6 +62,8 @@ class Items_Service_WorkbookImport
 			$state = $this->state($tables);
 			// A DEWAWI product data export holds stored texts: their placeholders are taken over literally, not resolved.
 			$literal = !empty($workbook['export']);
+			// Attribute values an AI export brings back new or changed are stored as from AI and unchecked.
+			$ai = $literal && ($workbook['profile'] ?? null) === 'ai';
 			$sheets = $checks = [];
 			$rounded = [];
 			foreach($mapping as $type => $name) {
@@ -85,7 +87,7 @@ class Items_Service_WorkbookImport
 					$check = $this->references('attribute', $rows['attribute'], $identities, $ambiguous, $spaced, $reliable, $checks['attribute']);
 					// Choices follow the technical group the item sheet assigns, also to a new item.
 					$groups = isset($checks['item']) ? $this->items->importGroups($rows['item'], $identities, $clear) : [];
-					$attributes = $this->attributes->prepareImport($check, $identities, $checks['attribute']['validation'], !$literal, self::listMode($modes['attributes']), $groups);
+					$attributes = $this->attributes->prepareImport($check, $identities, $checks['attribute']['validation'], !$literal, self::listMode($modes['attributes']), $groups, $ai);
 					$emptied['attributes'] = $this->attributes->previewImport(array_fill_keys(array_keys($unlisted['attributes']), []), 'replace', !Items_Model_DbTable_Itematr::listsInternal($attributes));
 					// Emptied lists are planned like an empty list in the file, so that values of the item use none of them.
 					if($modes['attributes'] === 'clear') foreach($emptied['attributes']['emptied'] as $id) $attributes[$id] = [];
@@ -151,7 +153,7 @@ class Items_Service_WorkbookImport
 			// Hash the normalized scope as well as the exact upload and the complete locked input state, row by row, so that no
 			// serialized copy of the whole import is held.
 			$context = hash_init('sha256');
-			self::hash($context, [$this->clientId, $workbook['sha256'], $literal, $mapping, $clear, $existing, $modes, $rows, $textRows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $relations, $documentPlan, $documentState, $supplierPlan, $termPlan, $textPlan, $summary], 3);
+			self::hash($context, [$this->clientId, $workbook['sha256'], $literal, $ai, $mapping, $clear, $existing, $modes, $rows, $textRows, $rounded, $state, $this->mediaState($items), $items, $attributes, $options, $relations, $documentPlan, $documentState, $supplierPlan, $termPlan, $textPlan, $summary], 3);
 			$fingerprint = hash_final($context);
 			if($confirmation !== null) {
 				if(!hash_equals($fingerprint, $confirmation)) throw new InvalidArgumentException('ITEMS_EXCEL_CHANGED');
@@ -172,7 +174,7 @@ class Items_Service_WorkbookImport
 			$notices = [];
 			foreach($checks as $type => $check) foreach($check['validation']->notices()['notices'] as $notice) $notices[] = ['sheet' => $mapping[$type]] + $notice;
 			$count = array_sum(array_map(static fn($check) => $check['validation']->notices()['count'], $checks));
-			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item'], $rows['item'], $textPlan), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'literal' => $literal, 'publications' => Application_Service_DocumentList::publications($documentPlan), 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
+			return ['summary' => $summary, 'rounded' => $rounded, 'changes' => $this->changes($items, $mapping['item'], $rows['item'], $textPlan), 'notices' => ['count' => $count, 'notices' => $notices], 'clear' => $clear, 'existing' => $existing, 'modes' => $modes, 'formulas' => $formulas, 'retained' => $retained, 'similar' => $similar, 'literal' => $literal, 'ai' => $ai, 'publications' => Application_Service_DocumentList::publications($documentPlan), 'fingerprint' => $fingerprint, 'saved' => $confirmation !== null];
 		};
 		try {
 			// The log and library tables are only checked to be transactional: DocumentList::state() locks and hashes exactly the rows the

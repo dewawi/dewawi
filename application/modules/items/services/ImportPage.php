@@ -78,6 +78,7 @@ class Items_Service_ImportPage
 				$view->workbookRetained = $result['retained'];
 				$view->workbookSimilar = $result['similar'];
 				$view->workbookLiteral = $result['literal'];
+				$view->workbookAi = $result['ai'];
 				$view->workbookPublications = $result['publications'];
 				$view->confirmation = $upload->nonce();
 			}

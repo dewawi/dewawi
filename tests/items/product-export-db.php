@@ -736,6 +736,55 @@ $state = roundtripState($tenant); $writes = $adapter->writes;
 $summary = exportImport($tenant, $path);
 checkImport(!in_array('sourcedataset', $plan['sheets']['attributes'], true) && in_array('condition', $plan['sheets']['attributes'], true) && !str_contains(file_get_contents($path), 'p3-ds')
 	&& $summary['changedItems'] === 0 && $adapter->writes === $writes && (int)$adapter->fetchOne('SELECT sourcedatasetid FROM itematr WHERE id = ?', [end($p1Attributes)]) === $p3Dataset, 'Full export without the right to view data sets: '.json_encode([$plan['sheets']['attributes'], $summary]));
+// An AI export brought back stores the values it changes or adds as from AI and unchecked; unchanged values keep their
+// origin and check. Only the profile of the manifest decides: a full export, a plain workbook and a profile set by hand
+// grant nothing, since 'ai' only counts as unchecked (K8 1f).
+$archiveImport = static function(string $path, ?callable $edit = null) use($tenant, $work): array {
+	if($edit) {
+		copy($path, $changed = $work.'/edited-'.basename($path));
+		$zip = new ZipArchive(); $zip->open($changed);
+		foreach(['attributes.csv', 'manifest.json'] as $name) $zip->addFromString($name, $edit($name, $zip->getFromName($name)));
+		$zip->close();
+		$path = $changed;
+	}
+	Zend_Registry::set('Client', ['id' => $tenant]);
+	try {
+		$book = (new Items_Service_ProductArchive())->read($path, [Items_Service_WorkbookImport::class, 'known']);
+		$mapping = (new Items_Service_ExcelImport())->mapping($book);
+		$workbook = new Items_Service_WorkbookImport();
+		$preview = $workbook->process($book, $mapping);
+		$workbook->process($book, $mapping, $preview['fingerprint']);
+		return [$book['profile'], $preview['ai']];
+	} finally { Zend_Registry::set('Client', ['id' => 7]); }
+};
+// Replaces one value of the attributes sheet (exactly one cell) and, if given, the profile of the manifest.
+$aiEdit = static fn(string $from, string $to, ?string $profile = null) => static function(string $name, string $content) use($from, $to, $profile): string {
+	if($name === 'manifest.json') return $profile === null ? $content : json_encode(['profile' => $profile] + json_decode($content, true), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n";
+	$edited = str_replace(';'.$from.';', ';'.$to.';', $content, $count);
+	if($count !== 1) throw new RuntimeException('Attribute cell '.$from.' found '.$count.' times');
+	return $edited;
+};
+$p1State = static fn(string $title) => $adapter->fetchRow('SELECT value, origin, reviewed FROM itematr WHERE clientid = ? AND parentid = ? AND title = ? AND deleted = 0', [$tenant, $p1Item, $title]);
+$checked = $p1State('P1 Volumenstrom');
+[$profile, $flag] = $archiveImport(exportFile($tenant, 'ai', 'csv')[1], $aiEdit('1/2', '3/4'));
+checkImport($profile === 'ai' && $flag === true && $p1State('P1 Anschluss') === ['value' => '3/4', 'origin' => 'ai', 'reviewed' => null] && $p1State('P1 Volumenstrom') === $checked
+	&& $p1State('P1 Kältemittel')['origin'] === 'manual' && $p1State('P1 Kältemittel')['reviewed'] !== null, 'AI export brought back: '.json_encode([$profile, $flag, $p1State('P1 Anschluss'), $p1State('P1 Volumenstrom'), $p1State('P1 Kältemittel')]));
+// A value from AI stays from AI (PE-7a); the following cases start from a value of import origin.
+$fromImport = static fn() => $adapter->update('itematr', ['origin' => 'import'], ['clientid = ?' => $tenant, 'parentid = ?' => $p1Item, "title = 'P1 Anschluss'", 'deleted = 0']);
+$fromImport();
+[$profile, $flag] = $archiveImport(exportFile($tenant, 'full', 'csv')[1], $aiEdit('3/4', '5/8'));
+checkImport($profile === null && $flag === false && $p1State('P1 Anschluss') === ['value' => '5/8', 'origin' => 'import', 'reviewed' => null], 'Full export took the AI origin: '.json_encode($p1State('P1 Anschluss')));
+// A full export marked as AI by hand changes nothing but the origin of the values it changes; checked values stay checked.
+[$profile, $flag] = $archiveImport(exportFile($tenant, 'full', 'csv')[1], $aiEdit('5/8', '1/2', 'ai'));
+checkImport($profile === 'ai' && $flag === true && $p1State('P1 Anschluss') === ['value' => '1/2', 'origin' => 'ai', 'reviewed' => null] && $p1State('P1 Volumenstrom') === $checked, 'Forged AI manifest: '.json_encode([$p1State('P1 Anschluss'), $p1State('P1 Volumenstrom')]));
+$fromImport();
+[$profile] = $archiveImport(exportFile($tenant, 'full', 'csv')[1], $aiEdit('1/2', '1/4', 'AI'));
+checkImport($profile === null && $p1State('P1 Anschluss')['origin'] === 'import', 'A profile other than ai took the AI origin');
+// The workbook names its profile in its document property; a workbook without it imports as before.
+$parser = new Items_Service_ExcelImport();
+checkImport($parser->read(exportFile($tenant, 'ai', 'xlsx')[1], 'xlsx')['profile'] === 'ai' && $parser->read(exportFile($tenant, 'full', 'xlsx')[1], 'xlsx')['profile'] === null
+	&& $parser->read(dirname(__DIR__, 2).'/docs/product-data/templates/examples/product-data.xlsx', 'xlsx')['profile'] === null, 'Workbook profile read wrong');
+$adapter->delete('itematr', ['clientid = ?' => $tenant, 'parentid = ?' => $p1Item, "title LIKE 'P1 %'", 'id NOT IN (?)' => $p1Attributes]);
 $adapter->delete('itematr', ['id IN (?)' => $p1Attributes]);
 $adapter->delete('itematrset', ['id = ?' => $p1Set]);
 $adapter->delete('technicaldataset', ['id = ?' => $p3Dataset]);

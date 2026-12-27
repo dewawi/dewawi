@@ -7,6 +7,8 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	protected string $setField = 'atrsetid';
 	// The technical groups the running import assigns, by planned item ID (see prepareImport()).
 	private array $importGroups = [];
+	// Whether the running import stores new and changed values as from AI (an AI export file, see prepareImport()).
+	private bool $importAi = false;
 
 	// Stored attribute values an import writes; columns missing in the import are stored as NULL.
 	const IMPORT_FIELDS = ['sku', 'title', 'value', 'image', 'description', 'price', 'taxrate', 'priceruleamount', 'priceruleaction', 'quantity', 'total', 'currency', 'uom', 'manufacturerid', 'manufacturersku',
@@ -73,9 +75,11 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 	// Without $resolvePlaceholders (a DEWAWI export file) #placeholders# are text and stay as they are.
 	// $mode is the list mode of the import: a changed identity of a stored attribute is refused unless replacing.
 	// $groups are the technical groups the file assigns, by planned item ID (Items_Model_DbTable_Item::importGroups()).
-	public function prepareImport(array $rows, ?array $items = null, ?Items_Service_ImportValidation $validation = null, bool $resolvePlaceholders = true, string $mode = 'replace', array $groups = []): array
+	// $ai stores the values the import writes anew as from AI (an AI export file); unchanged values keep their origin.
+	public function prepareImport(array $rows, ?array $items = null, ?Items_Service_ImportValidation $validation = null, bool $resolvePlaceholders = true, string $mode = 'replace', array $groups = [], bool $ai = false): array
 	{
 		$this->importGroups = $groups;
+		$this->importAi = $ai;
 		$validation = $validation ?? new Items_Service_ImportValidation();
 		$validation->setRows($rows);
 		$adapter = $this->getAdapter();
@@ -496,8 +500,9 @@ class Items_Model_DbTable_Itematr extends DEEC_Model_DbTable_Position
 			$group = json_encode([$title, (string)$row['title']]);
 			$paired = isset($row['_stored']) ? $byId[$row['_stored']] ?? null : ($itemId === 0 && $mode === 'add' && !empty($previous[$group]) ? array_shift($previous[$group]) : null);
 			if($paired) foreach(self::storedFields($mode === 'add' ? self::IMPORT_FIELDS : self::KEPT_FIELDS) as $field) if(!array_key_exists($field, $row)) $row[$field] = $paired[$field];
-			// A row the import writes anew is of import origin and unchecked; a value from AI keeps that origin (PE-7a).
-			$row['origin'] = Items_Service_AttributeReview::imported($paired);
+			// A row the import writes anew is of import origin and unchecked; a value from AI or an AI export file is from AI
+			// (PE-7a). A kept row keeps its stored origin and check.
+			$row['origin'] = Items_Service_AttributeReview::imported($paired, $this->importAi);
 			if(isset($row['setvisibility']) && $title !== '') $levels[$title] = $row['setvisibility'];
 			unset($row['_stored'], $row['setvisibility']);
 			if($title !== '' && !isset($sets[$title])) {

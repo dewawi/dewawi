@@ -86,6 +86,7 @@ $badges = ($mapping['item'] ?? '') !== '' ? ['newItems' => 'created', 'changedIt
 	<?php endif; ?>
 	<?php if($this->workbookPreview && $this->workbookLiteral): ?>
 	<p><small><?php echo $this->translate('ITEMS_IMPORT_LITERAL'); ?></small></p>
+	<?php if($this->workbookAi): ?><p><small><?php echo $this->translate('ITEMS_IMPORT_AI'); ?></small></p><?php endif; ?>
 	<?php endif; ?>
 	<?php if($this->workbookExisting || ($this->workbookPreview['newItems'] ?? 0)): ?>
 	<p><label><input type="checkbox" name="existing" value="1"<?php if($this->workbookExisting) echo ' checked'; ?>> <?php echo $this->translate('ITEMS_EXCEL_EXISTING'); ?></label>

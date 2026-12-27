@@ -45,9 +45,10 @@ class Items_Service_AttributeReview
 		return $source($incoming, $incoming['origin'] ?? 'import') === $source($stored, $stored['origin']) ? null : 'source';
 	}
 
-	// The origin an import gives a value it creates or changes: a value from AI stays a value from AI.
-	public static function imported(?array $stored): string
+	// The origin an import gives a value it creates or changes: a value from AI stays a value from AI, and $ai (an AI
+	// export file) makes it one. 'ai' only counts as unchecked like 'import' and grants nothing: no check, no publication.
+	public static function imported(?array $stored, bool $ai = false): string
 	{
-		return ($stored['origin'] ?? null) === 'ai' ? 'ai' : 'import';
+		return $ai || ($stored['origin'] ?? null) === 'ai' ? 'ai' : 'import';
 	}
 }
