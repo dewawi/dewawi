@@ -35,6 +35,8 @@
 - Technische Merkmale: Die öffentliche Sicht einer Bezugsbedingung enthält einen undurchsichtigen Vergleichswert ihrer
   Messbedingungen und einen festen Anzeigetext aus Titel und Grundlage, damit Shop und Exporte Werte nur bei gleichen
   Messbedingungen vergleichen; die Parameter selbst bleiben intern. <!-- intern -->
+- Downloads: Die Prüfung von Art, Sprache, Revision und Gültigkeit eines Downloads liegt in einer gemeinsamen Funktion,
+  die der Reiter *Downloads* und künftig der Produktdatenimport nutzen; das Verhalten des Reiters bleibt gleich. <!-- intern -->
 - Artikel › Import › Preisliste: Die Vorschau zählt geänderte, unveränderte und erstmals bepreiste Artikel getrennt
   von den Zeilen, die die Liste offenlässt: *ungeklärt* (mehrere passende Artikel oder ein Widerspruch) und *ohne
   Artikel*. Zu einer Zeile mit mehreren passenden Artikeln verlinkt sie die Artikel und sagt, wie sich die Zeile

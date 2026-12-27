@@ -26,6 +26,8 @@ final class Application_Service_Documents
 	public const DECISIONS = ['readers', 'answers', 'external', 'send'];
 	public const READERS = ['managers', 'staff'];
 	public const DOCTYPES = ['datasheet', 'manual', 'certificate', 'conformity', 'energylabel', 'spareparts', 'pricelist', 'drawing', 'other'];
+	// The facts a download states besides its file (media type download): kind, language, revision and validity.
+	public const DOWNLOAD_FACTS = ['doctype', 'language', 'revision', 'validfrom', 'validuntil'];
 	public const DETAILS = ['manufacturer', 'model', 'itemnumber', 'doctype'];
 	public const NAME = 120;
 	public const DETAIL = 100;
@@ -58,6 +60,29 @@ final class Application_Service_Documents
 	}
 
 	/** The documents for the user of the request in the home tenant (DEEC_Permission::home()), or null. */
+	// The checked facts of a download from their texts, for the media tab and the product data import alike: a kind of
+	// DOCTYPES, a language among $languages (code => name, the tenant's), a revision of at most 64 characters and the
+	// validity as real dates YYYY-MM-DD with its end not before its start. An empty or missing text is null. A refusal is
+	// a DomainException with its text key.
+	public static function downloadFacts(array $values, array $languages): array
+	{
+		$facts = [];
+		foreach (self::DOWNLOAD_FACTS as $field) {
+			$value = $values[$field] ?? '';
+			if (!is_string($value)) throw new DomainException('MESSAGES_INVALID_REQUEST');
+			$facts[$field] = trim($value) === '' ? null : trim($value);
+		}
+		if ($facts['doctype'] !== null && !in_array($facts['doctype'], self::DOCTYPES, true)
+			|| $facts['language'] !== null && !array_key_exists($facts['language'], $languages)
+			|| $facts['revision'] !== null && mb_strlen($facts['revision']) > 64) throw new DomainException('MESSAGES_INVALID_REQUEST');
+		foreach (['validfrom', 'validuntil'] as $field) {
+			$date = $facts[$field] === null ? null : DateTime::createFromFormat('!Y-m-d', $facts[$field]);
+			if ($date === false || $date && $date->format('Y-m-d') !== $facts[$field]) throw new DomainException('MESSAGES_MEDIA_DATE_INVALID');
+		}
+		if ($facts['validfrom'] !== null && $facts['validuntil'] !== null && $facts['validuntil'] < $facts['validfrom']) throw new DomainException('MESSAGES_MEDIA_VALIDITY_ORDER');
+		return $facts;
+	}
+
 	public static function home(): ?self
 	{
 		$context = DEEC_Permission::home();
