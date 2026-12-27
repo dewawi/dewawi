@@ -7,7 +7,7 @@
 	$is64Bit = PHP_INT_SIZE === 8;
 	if (!$phpVersionOk || !$is64Bit) $goToNextStep = false;
 
-	// runtime libraries (missing in source checkouts without the release package's vendor/)
+	// runtime libraries (missing until composer install --no-dev has run)
 	$librariesOk = is_file(dirname(__DIR__) . '/' . $requirements['libraries']);
 	if (!$librariesOk) $goToNextStep = false;
 	

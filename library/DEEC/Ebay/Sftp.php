@@ -3,7 +3,7 @@
 // SFTP upload of the eBay export files. The server must first prove the key an administrator confirmed for exactly its
 // host and port (ebayaccount.ftphostkey); only then is the password sent. Unknown or changed keys are never accepted
 // automatically, and a confirmation is not transferred to other server settings. phpseclib 3 (Composer runtime library
-// in vendor/ of the installation package) is loaded only here; getServerPublicHostKey() verifies the server's signature
+// in vendor/, installed with composer install --no-dev) is loaded only here; getServerPublicHostKey() verifies the server's signature
 // over the key exchange, and the login runs on that same connection. See docs/ebay-credentials.md.
 final class DEEC_Ebay_Sftp
 {
@@ -110,7 +110,7 @@ final class DEEC_Ebay_Sftp
 		});
 	}
 
-	/** The phpseclib SFTP class of vendor/, or null when the runtime libraries of the installation package are missing. */
+	/** The phpseclib SFTP class of vendor/, or null when the runtime libraries are missing (composer install --no-dev not run). */
 	public static function library(): ?string
 	{
 		$autoload = BASE_PATH . '/vendor/autoload.php';

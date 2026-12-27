@@ -3,8 +3,8 @@
 vendor/ (no simulated library) and the loopback SFTP server of tests/security/sftp_server.py (synthetic credentials, no
 external network): the administrator saves the password, fetches and confirms the server key as ssh-keygen shows it, the
 sync creates the article file, the upload sends exactly that archive after the key check on the same connection, and a
-changed server key stops the upload before the login. Copied into an unpacked installation package (with
-tests/security/sftp_server.py), it checks the package's own vendor/."""
+changed server key stops the upload before the login. Run in a fresh installation from the source code archive of a tag
+after `composer install --no-dev`, it checks the vendor/ that command installed from composer.lock."""
 import base64
 import grp
 import http.client
@@ -35,7 +35,7 @@ apache = shutil.which('apache2')
 if not apache:
     raise SystemExit('Apache is required for this HTTP regression test')
 if not (root / 'vendor/phpseclib/phpseclib').is_dir():
-    raise SystemExit('vendor/ without phpseclib: run composer install (the installation package contains it)')
+    raise SystemExit('vendor/ without phpseclib: run composer install --no-dev (the source archive has no vendor/)')
 PASSWORD = 'isolated-ebay-upload-test-only'
 DATABASE = 'dewawi_ebay_upload_test'
 SFTP_PASSWORD = 'Synthetisches Upload-Pässwort ' + os.urandom(4).hex()
@@ -100,7 +100,7 @@ try:
     site = work / 'site'
     for folder in ['cache', 'session', 'logs', 'files/ebay/1/0/1', 'media/1/0/1/images', 'configs']:
         (site / folder).mkdir(parents=True)
-    # The runtime libraries (vendor/, added below) are those of this source tree or installation package; nothing is simulated.
+    # The runtime libraries (vendor/, added below) are those composer install put into this source tree; nothing is simulated.
     for name in ['application', 'library', 'languages', 'templates', 'js', 'css', 'images']:
         (site / name).symlink_to(root / name, target_is_directory=True)
     for name in ['application.ini', 'version.php']:
@@ -209,7 +209,7 @@ php_admin_flag log_errors on
     request('GET', '/ebay/account')
     check(csrf, 'Login failed')
 
-    # Without vendor/ (package uploaded incompletely) the setup page says so; the article file does not need it.
+    # Without vendor/ (composer install not run) the setup page says so; the article file does not need it.
     status, page = request('GET', '/ebay/account/view/id/1')
     check('Installation unvollständig ist' in page, 'Missing runtime libraries not reported on the setup page')
     if os.environ.get('DEWAWI_EBAY_SHOTS') and shutil.which('chromedriver'):

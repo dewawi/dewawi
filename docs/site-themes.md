@@ -74,7 +74,7 @@ other built-in icons for a dark background. A dark theme must set every color pr
 ## Upgrading own themes and templates from Bootstrap 4
 
 Since 1.2.0 the public websites load Bootstrap 5.3.9 and jQuery 4.1.0 from `library/Bootstrap/` and `library/jQuery/`
-(no CDN; the web server must serve both folders, as the release package and `.htaccess` do). A theme that only sets the
+(no CDN; the web server must serve both folders, as the source code archive and `.htaccess` do). A theme that only sets the
 `--dw-site-*` properties above needs no change. Own CSS in a theme or own template files that use Bootstrap 4 class names
 or attributes must be updated, otherwise menus, dialogs and spacing stop working:
 

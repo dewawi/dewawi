@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sftp_server import HostKey, SftpServer  # noqa: E402
 
 if not (root / 'vendor/phpseclib/phpseclib').is_dir():
-    raise SystemExit('vendor/ without phpseclib: run composer install (the installation package contains it)')
+    raise SystemExit('vendor/ without phpseclib: run composer install --no-dev (the source archive has no vendor/)')
 PASSWORD = 'Synthetisches SFTP-Pässwort ' + os.urandom(4).hex()
 WRONG = 'wrong-' + os.urandom(4).hex()
 checks = 0

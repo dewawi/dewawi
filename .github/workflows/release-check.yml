@@ -1,8 +1,8 @@
-# Builds and checks the release files of a pushed version tag and keeps them as run artifacts.
-# It never creates or publishes a release and never pushes, tags or changes the repository;
-# creating and publishing the release stay with the maintainer, who compares the checksums of
-# this run with those the release session prepared (see tools/release/README.md). Every job has
-# read access only. No secrets beyond the job's own token.
+# Checks a pushed version tag in the form in which it is published: the source code archive of the
+# tag, installed with composer install --no-dev. It never creates or publishes a release and never
+# pushes, tags or changes the repository; creating and publishing the release stay with the
+# maintainer (see tools/release/README.md). Every job has read access only. No secrets beyond the
+# job's own token.
 name: release check
 
 on:
@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  check:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -52,8 +52,18 @@ jobs:
           test -z "$changed" || { echo "::error::published files changed since $previous: $changed"; exit 1; }
           git show "refs/tags/$previous:install/config/migrations/registry.json" > "$RUNNER_TEMP/registry-previous.json"
           python3 -I -c 'import json, sys; old, new = (json.load(open(p))["transitions"] for p in sys.argv[1:]); sys.exit(0 if new[:len(old)] == old else "published registry transitions changed")' "$RUNNER_TEMP/registry-previous.json" install/config/migrations/registry.json
+          python3 -B tests/install/catalog-static.py
           python3 -B tests/release/build-bundle.py
           python3 -B tests/release/github-notes.py
+
+      - name: Check the source archive
+        run: |
+          set -euo pipefail
+          # No private files, links, submodules or vendor/; Composer without scripts, repositories or plugins and with
+          # a current lock; the locked runtime libraries install from the archive; referenced runtime files exist.
+          python3 -B tools/release/check-source.py "$COMMIT"
+          # Repository rules for personal data and secrets (part A; the confidential identifier list stays local).
+          python3 -B tests/security/repo-data.py
 
       - name: Check Composer
         run: |
@@ -64,31 +74,19 @@ jobs:
           composer audit --locked --no-dev --format=json > "$RUNNER_TEMP/audit.json" || true
           python3 -I -c 'import json, sys; report = json.load(open(sys.argv[1])); advisories = sorted(a["advisoryId"] + " " + a["packageName"] + ": " + a["title"] for found in (report["advisories"] or {}).values() for a in (found.values() if isinstance(found, dict) else found)); print("\n".join(advisories) or "no advisories"); print("abandoned:", report.get("abandoned") or "none"); sys.exit(1 if advisories else 0)' "$RUNNER_TEMP/audit.json"
 
-      - name: Build the consolidated update
+      - name: Check the consolidated update
         run: |
           set -euo pipefail
+          # Built internally to check that it is reproducible and documented; it is not published.
           mkdir -p "$RUNNER_TEMP/files"
           last=$(python3 -I -c 'import json; t = json.load(open("install/config/migrations/registry.json"))["transitions"][-1]; print(t["from"] + "-" + t["to"])')
           if [ "${last#*-}" = "$TAG" ]; then
             python3 tools/release/build-bundle.py "$COMMIT" "$last" "$RUNNER_TEMP/files"
             digest=$(cut -d' ' -f1 "$RUNNER_TEMP/files/update-$last.sql.sha256")
             grep -q "$digest" "docs/release-$TAG.md" || { echo "::error::the bundle SHA-256 $digest is not documented in docs/release-$TAG.md"; exit 1; }
-            rm "$RUNNER_TEMP/files/update-$last.sql.sha256"
           else
             echo "No transition ends at $TAG; no consolidated update." >> "$GITHUB_STEP_SUMMARY"
           fi
-
-      - name: Build the installation package twice
-        run: |
-          set -euo pipefail
-          python3 tools/release/build-package.py "$COMMIT" "$RUNNER_TEMP/first"
-          python3 tools/release/build-package.py "$COMMIT" "$RUNNER_TEMP/second"
-          (cd "$RUNNER_TEMP/first" && sha256sum *.zip) > "$RUNNER_TEMP/first.sums"
-          (cd "$RUNNER_TEMP/second" && sha256sum *.zip) > "$RUNNER_TEMP/second.sums"
-          cmp "$RUNNER_TEMP/first.sums" "$RUNNER_TEMP/second.sums" || { echo "::error::two package builds differ"; exit 1; }
-          mv "$RUNNER_TEMP"/first/*.zip "$RUNNER_TEMP/files/"
-          (cd "$RUNNER_TEMP/files" && sha256sum -- * > SHA256SUMS)
-          cat "$RUNNER_TEMP/files/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Write the release text
         run: python3 tools/release/github-notes.py "--version=$TAG" > "$RUNNER_TEMP/notes.md"
@@ -96,31 +94,37 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ github.ref_name }}
-          path: |
-            ${{ runner.temp }}/files
-            ${{ runner.temp }}/notes.md
+          path: ${{ runner.temp }}/notes.md
           if-no-files-found: error
           retention-days: 7
 
-  # Runs the installer and the migration suite against a disposable MariaDB server, apart from
-  # the built files.
+  # Runs the installer and the migration suite on the source code archive of the tag, with the
+  # runtime libraries from composer install --no-dev, against a disposable MariaDB server.
   smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
+    env:
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Smoke test installer and upgrade
+      - name: Smoke test installer and upgrade from the source archive
         run: |
           set -euo pipefail
           sudo apt-get update -q
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q mariadb-server mariadb-client
+          source="$RUNNER_TEMP/source"
+          mkdir "$source"
+          git archive --format=tar "refs/tags/$TAG" | tar -x -C "$source"
+          cd "$source"
           composer install --no-dev --prefer-dist --no-scripts --no-plugins --no-progress
-          git diff --exit-code composer.lock
+          git -C "$GITHUB_WORKSPACE" show "refs/tags/$TAG:composer.lock" | cmp - composer.lock
+          # The suites read earlier releases with git show; the archive has no .git, so they use the checkout's.
+          export GIT_DIR="$GITHUB_WORKSPACE/.git"
           python3 -B tests/install/import-db.py
           python3 -B tests/install/migrations.py

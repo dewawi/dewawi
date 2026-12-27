@@ -55,6 +55,11 @@
 - Artikel: Lange Bezeichnungen im Filter *Prüfung* der Artikelliste sind kürzer und werden gewählt nicht mehr
   abgeschnitten, etwa *GTIN/Hersteller-Nr. doppelt* oder *Shop-Kategorie nicht erreichbar*; die Hinweise am Artikel
   nennen dieselben Bezeichnungen.
+- Veröffentlichung: Releases erscheinen nur noch als Quellcodearchiv ihres Tags, ohne Installationspaket und ohne
+  angehängte Dateien; nach dem Entpacken installiert `composer install --no-dev` die Laufzeitbibliotheken aus
+  `composer.lock`. Die Release-Prüfung auf GitHub prüft das Quellcodearchiv des Tags (`tools/release/check-source.py`)
+  und installiert daraus; sie baut kein Paket mehr. Server, die `.htaccess` nicht lesen, brauchen gleichwertige Regeln
+  für die ganze `.htaccess` ([tools/release/README.md](tools/release/README.md)). <!-- betrieb -->
 
 ### Fehlerbehebungen
 

@@ -393,8 +393,8 @@ database (it is part of `files/`, already in the file archive of the update back
 modes. A restored installation in another folder reports *nicht geprüft* until the check is repeated
 and meanwhile stores new files in the older place, so nothing is lost either way.
 
-**Installation and release.** The release package contains the empty `files/library/` (with
-`.gitkeep`); the installer checks that it is writable and asks for the protection check after the
+**Installation and release.** The source code archive of a release contains the empty `files/library/`
+(with `.gitkeep`); the installer checks that it is writable and asks for the protection check after the
 first login. Its content and `protection.json` are excluded from Git. No SQL change is needed.
 
 ## Data and update

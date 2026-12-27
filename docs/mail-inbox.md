@@ -241,7 +241,7 @@ app password. POP3, IDLE and folders other than `INBOX` are not supported.
   that are not yet converted, or converted without approval, are not reused until
   their owner enters them again.
 - The key file is created on the first stored password (mode 0600). It is ignored
-  by Git, never part of release packages and denied over HTTP with the rest of
+  by Git, never part of the source code archive of a release and denied over HTTP with the rest of
   `configs/`. **Back it up together with the database** and keep it when updating
   files.
 - If the key is missing while encrypted passwords exist, DEWAWI never creates a

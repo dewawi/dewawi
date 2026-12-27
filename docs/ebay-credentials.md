@@ -69,11 +69,11 @@ permits its network, and the connection uses the checked address.
 
 The upload and the key retrieval use phpseclib 3 (`phpseclib/phpseclib`, at least 3.0.59;
 the exact version is locked in `composer.lock`). It is a Composer runtime dependency in
-`vendor/`, which installation packages contain: the server needs no Composer, SSH access or
-operating system package, and a phpseclib of the operating system (`/usr/share/php`) is
-not used. `DEEC_Ebay_Sftp` loads `vendor/autoload.php` only for the upload and the key
-retrieval; the item file (*Aktualisieren*) does not need it. Source checkouts install it
-with `composer install --no-dev --prefer-dist --no-scripts`.
+`vendor/`, installed with `composer install --no-dev --prefer-dist --no-scripts` after
+unpacking the source code archive; the server needs no SSH access or operating system
+package, and a phpseclib of the operating system (`/usr/share/php`) is not used.
+`DEEC_Ebay_Sftp` loads `vendor/autoload.php` only for the upload and the key retrieval; the
+item file (*Aktualisieren*) does not need it.
 
 `getServerPublicHostKey()` verifies the server's signature over the key exchange; the
 fingerprint is compared before the login, which runs on the same connection. If phpseclib
@@ -81,7 +81,7 @@ reconnects during the login, the server must present the same key again, otherwi
 phpseclib stops without sending the password. The minimum 3.0.59 excludes the 3.0.x
 versions with published security advisories (`composer audit`). A connection waits up to
 15 seconds for the server; a server that accepts the connection but never identifies itself
-is given up after about 30 seconds. Without `vendor/` (incomplete upload of the package) the setup page,
+is given up after about 30 seconds. Without `vendor/` (`composer install --no-dev` not run) the setup page,
 uploads and key retrieval report that the installation is incomplete.
 
 ## Converting values of earlier versions
